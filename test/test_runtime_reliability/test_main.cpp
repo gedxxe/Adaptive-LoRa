@@ -50,10 +50,18 @@ struct Fixture {
         Frame f; TEST_ASSERT_EQUAL_INT(int(CodecResult::OK), int(decodeFrame(hardware.txBytes, hardware.txLength,
             get16(hardware.txBytes + 6), get16(hardware.txBytes + 10), f))); TEST_ASSERT_NOT_EQUAL(0, f.bootId); return f;
     }
-    void done(uint64_t time) { hardware.signal(radio_irq::txDone); at(time); }
-    void rx(const Frame& f, uint64_t time) {
+    void done(uint64_t time, uint64_t capturedAt = 0) {
+        hardware.signal(radio_irq::txDone);
+        hardware.irqTimeValid = capturedAt != 0;
+        hardware.irqTimeUs = capturedAt;
+        at(time);
+    }
+    void rx(const Frame& f, uint64_t time, uint64_t capturedAt = 0) {
         TEST_ASSERT_EQUAL_INT(int(CodecResult::OK), int(encodeFrame(f, hardware.rxBytes, sizeof(hardware.rxBytes), hardware.packetLength)));
-        hardware.signal(radio_irq::rxDone); at(time);
+        hardware.signal(radio_irq::rxDone);
+        hardware.irqTimeValid = capturedAt != 0;
+        hardware.irqTimeUs = capturedAt;
+        at(time);
     }
 };
 void has(const char* text) { TEST_ASSERT_NOT_EQUAL(std::string::npos, Serial.output.find(text)); }
@@ -206,6 +214,20 @@ void test_delayed_ack_rejection_across_uint32_wrap() {
     f.hardware.delayUs[static_cast<size_t>(HardwareCall::READ)] = 20; Serial.output.clear();
     f.rx(response(request), start + 1499990); f.drain(); lacks("result=accepted"); has("event=ACK_TIMEOUT");
 }
+void test_captured_ack_before_deadline_is_accepted_across_uint32_wrap() {
+    Fixture f;
+    f.start();
+    const uint64_t start = uint64_t(UINT32_MAX) - 1000000;
+    f.at(start);
+    const auto request = f.tx();
+    const auto done = start + 500000;
+    f.done(done + 10, done);
+    const auto deadline = done + kAckTimeoutUs;
+    f.rx(response(request), deadline + 1, deadline - 1);
+    f.drain();
+    has("result=accepted");
+    lacks("event=ACK_TIMEOUT");
+}
 void test_serial_wait_defers_ack_timeout_service_until_next_loop() {
     Fixture f; f.start(); f.at(1000000); f.done(1000010); Serial.output.clear();
     host_clock::set(2000000); Serial.writeDelayUs = 20; f.command("status\n");
@@ -253,6 +275,7 @@ int main() {
     RUN_TEST(test_gateway_rollover_zero_previous_and_alternating_fail_then_recover);
     RUN_TEST(test_client_rollover_failure_preserves_identity_until_recovery);
     RUN_TEST(test_delayed_ack_rejection_across_uint32_wrap);
+    RUN_TEST(test_captured_ack_before_deadline_is_accepted_across_uint32_wrap);
     RUN_TEST(test_serial_wait_defers_ack_timeout_service_until_next_loop);
     RUN_TEST(test_save_delay_defers_ack_timeout_but_cannot_accept_late_ack);
     RUN_TEST(test_tx_start_delay_remains_inside_existing_driver_deadline_budget);

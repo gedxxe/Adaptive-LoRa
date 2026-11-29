@@ -193,6 +193,36 @@ void test_delayed_ack_before_deadline() {
     TEST_ASSERT_EQUAL_UINT(1, f.accepted);
     TEST_ASSERT_EQUAL_UINT(0, f.timeouts);
 }
+void test_ack_captured_in_window_survives_delayed_service() {
+    Link f;
+    f.startHello(); f.completeHello();
+    const auto ack = f.completeAck(false);
+    f.clockOnly(f.helloDone + kAckTimeoutUs + 1);
+    auto event = f.clientRadio.deliver(ack);
+    event.hasCompletionTime = true;
+    event.completionUs = f.helloDone + kAckTimeoutUs - 1;
+    f.client.update(static_cast<uint32_t>(f.now), event);
+    f.flush();
+    TEST_ASSERT_EQUAL_UINT(1, f.accepted);
+    TEST_ASSERT_EQUAL_UINT(0, f.timeouts);
+}
+void test_delayed_tx_done_does_not_extend_ack_window() {
+    Link f;
+    f.startHello();
+    const auto hello = f.clientRadio.lastTx;
+    const auto done = f.now + 1000;
+    f.clockOnly(done + 50000);
+    auto completion = f.clientRadio.completeTx();
+    completion.hasCompletionTime = true;
+    completion.completionUs = done;
+    f.client.update(static_cast<uint32_t>(f.now), completion);
+    f.deliverGateway(hello);
+    const auto ack = f.completeAck(false);
+    f.clockOnly(done + kAckTimeoutUs);
+    f.deliverClient(ack);
+    TEST_ASSERT_EQUAL_UINT(0, f.accepted);
+    TEST_ASSERT_EQUAL_UINT(1, f.timeouts);
+}
 void test_ack_at_deadline_is_rejected() {
     Link f; f.startHello(); f.completeHello(); const auto ack = f.completeAck(false);
     f.clockOnly(f.helloDone + kAckTimeoutUs);
@@ -329,23 +359,37 @@ void test_gateway_tx_error_then_same_hello_recovery() {
     TEST_ASSERT_EQUAL_UINT(1, f.duplicates);
     TEST_ASSERT_EQUAL_UINT(1, f.accepted);
 }
-void test_client_rx_recovery_backoff_and_limit() {
-    Link f(3, 0); f.advanceTo(0);
+void test_client_rx_recovers_after_four_failed_starts() {
+    Link f(4, 0); f.advanceTo(0);
     TEST_ASSERT_EQUAL_UINT(1, f.clientRadio.rxCalls);
-    f.advanceTo(999999); TEST_ASSERT_EQUAL_UINT(1, f.clientRadio.rxCalls);
-    f.advanceTo(1000000); TEST_ASSERT_EQUAL_UINT(2, f.clientRadio.rxCalls);
-    f.advanceTo(2000000); TEST_ASSERT_EQUAL_UINT(3, f.clientRadio.rxCalls);
-    f.advanceTo(10000000); TEST_ASSERT_EQUAL_UINT(3, f.clientRadio.rxCalls);
+    for (unsigned attempt = 1; attempt < 4; ++attempt) {
+        f.advanceTo(attempt * kRadioRecoveryUs - 1);
+        TEST_ASSERT_EQUAL_UINT(attempt, f.clientRadio.rxCalls);
+        f.advanceTo(attempt * kRadioRecoveryUs);
+        TEST_ASSERT_EQUAL_UINT(attempt + 1, f.clientRadio.rxCalls);
+    }
     TEST_ASSERT_EQUAL_UINT(0, f.clientRadio.txCalls);
+    f.advanceTo(4 * kRadioRecoveryUs);
+    TEST_ASSERT_EQUAL_UINT(5, f.clientRadio.rxCalls);
+    f.completeHello(); f.completeAck();
+    TEST_ASSERT_EQUAL_UINT(1, f.accepted);
 }
-void test_gateway_rx_recovery_backoff_and_limit() {
-    Link f(0, 3);
+void test_gateway_rx_recovers_after_four_failed_starts() {
+    Link f(0, 4);
     TEST_ASSERT_EQUAL_UINT(1, f.gatewayRadio.rxCalls);
-    f.advanceTo(999999); TEST_ASSERT_EQUAL_UINT(1, f.gatewayRadio.rxCalls);
-    f.advanceTo(1000000); TEST_ASSERT_EQUAL_UINT(2, f.gatewayRadio.rxCalls);
-    f.advanceTo(2000000); TEST_ASSERT_EQUAL_UINT(3, f.gatewayRadio.rxCalls);
-    f.advanceTo(10000000); TEST_ASSERT_EQUAL_UINT(3, f.gatewayRadio.rxCalls);
+    for (unsigned attempt = 1; attempt < 4; ++attempt) {
+        f.advanceTo(attempt * kRadioRecoveryUs - 1);
+        TEST_ASSERT_EQUAL_UINT(attempt, f.gatewayRadio.rxCalls);
+        f.advanceTo(attempt * kRadioRecoveryUs);
+        TEST_ASSERT_EQUAL_UINT(attempt + 1, f.gatewayRadio.rxCalls);
+        if (attempt == 1) f.completeHello(false);
+    }
     TEST_ASSERT_EQUAL_UINT(0, f.gatewayRadio.txCalls);
+    f.advanceTo(4 * kRadioRecoveryUs);
+    TEST_ASSERT_EQUAL_UINT(5, f.gatewayRadio.rxCalls);
+    f.completeHello(); f.completeAck();
+    TEST_ASSERT_EQUAL_UINT(1, f.accepted);
+    TEST_ASSERT_EQUAL_UINT(1, f.timeouts);
 }
 void test_receive_errors_preserve_ack_deadline() {
     Link f; f.startHello(); f.completeHello(); const auto ack = f.completeAck(false);
@@ -497,7 +541,10 @@ void test_unavailable_transport_never_starts_hello() {
     Link f; f.clientRadio.ready = false;
     f.advanceTo(1000000); f.advanceTo(2000000); f.advanceTo(3000000); f.advanceTo(4000000);
     TEST_ASSERT_EQUAL_UINT(0, f.clientRadio.txCalls);
-    TEST_ASSERT_EQUAL_UINT(3, f.clientRadio.rxCalls);
+    TEST_ASSERT_EQUAL_UINT(4, f.clientRadio.rxCalls);
+    f.advanceTo(5000000 - 1);
+    TEST_ASSERT_EQUAL_UINT(4, f.clientRadio.rxCalls);
+    TEST_ASSERT_EQUAL_UINT(0, f.clientRadio.txCalls);
 }
 void test_max_payload_replay_is_byte_identical() {
     Link f; Frame h; h.networkId = 1; h.sourceId = 2; h.destinationId = 1; h.bootId = 123;
@@ -520,6 +567,8 @@ int main() {
     RUN_TEST(test_ack_loss_has_no_automatic_retry);
     RUN_TEST(test_same_packet_replay_preserves_identity_and_reacks_once);
     RUN_TEST(test_delayed_ack_before_deadline);
+    RUN_TEST(test_ack_captured_in_window_survives_delayed_service);
+    RUN_TEST(test_delayed_tx_done_does_not_extend_ack_window);
     RUN_TEST(test_ack_at_deadline_is_rejected);
     RUN_TEST(test_ack_after_deadline_is_rejected);
     RUN_TEST(test_previous_ack_during_new_transaction_is_rejected);
@@ -533,8 +582,8 @@ int main() {
     RUN_TEST(test_client_tx_error_never_counts_as_ack_success);
     RUN_TEST(test_gateway_ack_start_failure_then_same_hello_recovery);
     RUN_TEST(test_gateway_tx_error_then_same_hello_recovery);
-    RUN_TEST(test_client_rx_recovery_backoff_and_limit);
-    RUN_TEST(test_gateway_rx_recovery_backoff_and_limit);
+    RUN_TEST(test_client_rx_recovers_after_four_failed_starts);
+    RUN_TEST(test_gateway_rx_recovers_after_four_failed_starts);
     RUN_TEST(test_receive_errors_preserve_ack_deadline);
     RUN_TEST(test_repeated_transactions_200);
     RUN_TEST(test_client_reboot_rejects_prior_session_ack);

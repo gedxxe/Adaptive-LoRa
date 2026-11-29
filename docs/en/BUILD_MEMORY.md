@@ -2723,3 +2723,75 @@ files under `logs/test/`.
 - The reported two-board failure could not be reproduced over RF.
   Alpha.2 has not been flashed to either board. Start with both matching
   serial captures in the one-pair check before interpreting longer runs.
+
+## Iteration 041 radio deadlines and receive recovery
+
+2026-11-30 WIB. Software-only audit on `codex/software-link-audit` from
+fetched `origin/main` at `f02c85ba5c2337d0d540af4d778f61fa8b390471`.
+The build identifies itself as `0.2.0-alpha.3`. NVS schema 1, v7 schedule
+revision 2, the wire codecs, PHY, reporting period, deadlines and ADR
+parameters retain their prior values.
+
+- Traced configuration and radio activation through `FirmwareRuntime`,
+  `NvsConfigStore` and `SecureLink`. Traced Beacon, Request, Grant, DATA,
+  bitmap and retry transitions, including failed local sends and actual
+  radio completion versus poll latency. Reviewed radio ownership and
+  display/serial ordering. `main.cpp` still delegates setup and loop.
+- `multiclient_link.cpp` passes the existing secure slot limit to
+  `RadioTransport`. `radio_driver.cpp` forwards it and distinguishes
+  recorded IRQs from DIO1-level estimates. `sx1262_hardware.cpp` checks
+  before and after staging and refuses to issue SET_TX outside that
+  dispatch window. The v7 serial log distinguishes a late seal from
+  a late radio preparation. ERR-080 and ERR-081 contain the red tests.
+- `client_app.cpp` measures the existing v1 ACK window using captured
+  HELLO and ACK times. It uses fresh loop time when only the GPIO level is
+  available. It and `gateway_app.cpp` continue RX-start retry at the
+  existing one-second backoff. Both role paths recover after more than
+  three transient failures in the host tests. See ERR-082 and ERR-083.
+- `test_app_integration`, `test_runtime_reliability` and `test_radio_driver`
+  exercise the production v1 roles and driver, including the low 32-bit
+  clock wrap, late polls, ambiguous IRQs and no-IRQ-timestamp fallback.
+  `test_secure_link` runs production v7 state machines and Mbed TLS with
+  fake RF and clocks. The eight registered Clients submit 32-byte
+  samples across 48 simulated 15 s superframes. Injected signing and
+  verification delays use the existing software budgets. One Client
+  loses six frames of Grants and six frames of ACKs. Other Clients
+  continue delivery and the affected Client recovers. The staging
+  regression uses the production adapter with a scripted SPI/RadioLib
+  boundary. Builds and timed tests do not establish RF behavior.
+- Final ESP32 matrix, six commands and six exit codes of 0.
+  [Build log](../../logs/build/iteration-041-build-final.log).
+  Secure binary 464,000 B, SHA-256
+  `b6cf2cf3feea89bbf9840f105b7c6122d329138b81f19b729b768792ff812f19`.
+  Linker estimates 46,904 B static RAM and 451,248 B flash use.
+  PlatformIO Core 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11,
+  Xtensa 14.2.0+20260121, RadioLib 7.8.1, MinGW GCC 6.3.0 and Mbed TLS
+  3.6.6 for native secure tests.
+- Final native matrix, 452/452 with no skipped cases and exit code 0 in
+  every environment. `native` 361, `native_multiclient` 15,
+  `native_adaptive` 46, `native_rotating` 8 and `native_secure` 22.
+  The seven Python suites ran 70/70, including 15 capture, 16 airtime,
+  7 ADR shadow, 6 multiclient model, 21 documentation, 2 ADR simulator
+  and 3 secure provisioning cases. The consistency checker returned 0.
+  [Native log](../../logs/test/iteration-041-native-final.log) ·
+  [Python log](../../logs/test/iteration-041-python-final.log).
+  Failed runs are recorded in ERR-080 through ERR-083 and the fixture
+  notes in the error log. Saved output replaces workstation paths and
+  removes trailing whitespace.
+- No Heltec access or flashing in this iteration. Actual radio airtime
+  and turnaround, DIO1 capture latency, verification time, heap and stack
+  low-water marks, on-device NVS and field delivery are NOT MEASURED for
+  alpha.3. Initialization failure still prevents role activation.
+  The v7 guard checks software dispatch and cannot preempt a stuck
+  dependency call. ERR-021 and ERR-023 remain relevant. The next field
+  checkpoint is a matched v7 pair with both serial logs, then a controlled
+  Gateway interruption and the staged multi-Client run.
+
+### Iteration 041 publication review
+
+The owner requested publication to GitHub `main` through a normal PR merge.
+The English and Chinese READMEs now point to the launch deadline and its
+field-log result. The 21 documentation tests and `python tools/check_consistency.py`
+both returned 0 on the publication review. The firmware source is the
+same as in the final build and native matrix above.
+[Documentation review log](../../logs/test/iteration-041-publish-docs.log).

@@ -233,21 +233,59 @@ void test_tx_deadline_immediately_before_expiration() {
 }
 void test_tx_deadline_at_expiration() {
     Fixture f; f.tx(); eventIs(f.d.poll(100 + kTxTimeoutUs), RadioEventType::ERROR, radio_status::txTimeout);
-    state(f.d, true, true); order(f.h, {HardwareCall::STANDBY});
+    state(f.d, true, true); order(f.h, {HardwareCall::SIGNAL, HardwareCall::CLEAR_SIGNAL, HardwareCall::STANDBY});
 }
 void test_tx_deadline_immediately_after_expiration() {
     Fixture f; f.tx(); eventIs(f.d.poll(100 + kTxTimeoutUs + 1), RadioEventType::ERROR, radio_status::txTimeout);
-    state(f.d, true, true); order(f.h, {HardwareCall::STANDBY});
+    state(f.d, true, true); order(f.h, {HardwareCall::SIGNAL, HardwareCall::CLEAR_SIGNAL, HardwareCall::STANDBY});
 }
 void test_tx_deadline_precedes_pending_tx_done() {
     Fixture f; f.tx(); f.h.signal(radio_irq::txDone);
     eventIs(f.d.poll(100 + kTxTimeoutUs), RadioEventType::ERROR, radio_status::txTimeout);
-    order(f.h, {HardwareCall::STANDBY});
+    order(f.h, {HardwareCall::SIGNAL, HardwareCall::CLEAR_SIGNAL, HardwareCall::STANDBY});
+}
+void test_late_poll_preserves_tx_done_captured_before_deadline() {
+    for (const uint64_t start : {uint64_t{100}, uint64_t{UINT32_MAX} - kTxTimeoutUs / 2}) {
+        Fixture f;
+        f.tx(static_cast<uint32_t>(start));
+        const auto done = start + kTxTimeoutUs - 1;
+        f.h.signal(radio_irq::txDone);
+        f.h.irqTimeValid = true;
+        f.h.irqTimeUs = done;
+        const auto e = f.d.poll(done + 2);
+        eventIs(e, RadioEventType::TX_DONE, 0);
+        TEST_ASSERT_TRUE(e.hasCompletionTime);
+        TEST_ASSERT_FALSE(e.completionTimeEstimated);
+        TEST_ASSERT_EQUAL_UINT64(done, e.completionUs);
+        state(f.d, true, true);
+    }
+}
+void test_late_poll_rejects_stale_late_and_ambiguous_irq() {
+    constexpr uint32_t start = 100;
+    constexpr uint32_t deadline = start + kTxTimeoutUs;
+    for (const auto capturedAt : {start - 1, deadline, deadline + 2}) {
+        Fixture f;
+        f.tx(start);
+        f.h.signal(radio_irq::txDone);
+        f.h.irqTimeValid = true;
+        f.h.irqTimeUs = capturedAt;
+        eventIs(f.d.poll(deadline + 1), RadioEventType::ERROR, radio_status::txTimeout);
+        TEST_ASSERT_EQUAL_UINT(0, f.h.count(HardwareCall::FLAGS));
+    }
+    for (const auto flags : {uint32_t{0}, radio_irq::txDone | radio_irq::timeout}) {
+        Fixture f;
+        f.tx(start);
+        f.h.signal(flags);
+        f.h.irqTimeValid = true;
+        f.h.irqTimeUs = deadline - 1;
+        eventIs(f.d.poll(deadline + 1), RadioEventType::ERROR, radio_status::txTimeout);
+        TEST_ASSERT_EQUAL_UINT(0, f.h.count(HardwareCall::FINISH_TX));
+    }
 }
 void test_tx_deadline_standby_failure_and_receive_recovery() {
     Fixture f; f.tx(); f.h.standbyCode = injected;
     eventIs(f.d.poll(100 + kTxTimeoutUs), RadioEventType::ERROR, injected); state(f.d, true, false);
-    order(f.h, {HardwareCall::STANDBY}); f.h.standbyCode = 0;
+    order(f.h, {HardwareCall::SIGNAL, HardwareCall::CLEAR_SIGNAL, HardwareCall::STANDBY}); f.h.standbyCode = 0;
     TEST_ASSERT_EQUAL_INT16(0, f.d.receive()); state(f.d, true, true, true);
 }
 void test_tx_deadline_across_uint32_wrap() {
@@ -268,7 +306,7 @@ void test_irrelevant_irq_does_not_extend_tx_deadline() {
     Fixture f; f.tx(); f.h.signal(unrelated);
     eventIs(f.d.poll(100 + kTxTimeoutUs - 1), RadioEventType::NONE, 0);
     f.h.resetTrace(); eventIs(f.d.poll(100 + kTxTimeoutUs), RadioEventType::ERROR, radio_status::txTimeout);
-    order(f.h, {HardwareCall::STANDBY});
+    order(f.h, {HardwareCall::SIGNAL, HardwareCall::CLEAR_SIGNAL, HardwareCall::STANDBY});
 }
 void test_rx_minimum_packet_and_call_order() {
     Fixture f; f.rx(); const auto e = f.receiveEvent();
@@ -469,6 +507,8 @@ int main(int, char**) {
     RUN_TEST(test_tx_deadline_at_expiration);
     RUN_TEST(test_tx_deadline_immediately_after_expiration);
     RUN_TEST(test_tx_deadline_precedes_pending_tx_done);
+    RUN_TEST(test_late_poll_preserves_tx_done_captured_before_deadline);
+    RUN_TEST(test_late_poll_rejects_stale_late_and_ambiguous_irq);
     RUN_TEST(test_tx_deadline_standby_failure_and_receive_recovery);
     RUN_TEST(test_tx_deadline_across_uint32_wrap);
     RUN_TEST(test_tx_deadline_after_uint32_wrap);

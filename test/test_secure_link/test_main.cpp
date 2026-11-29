@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <memory>
 #include "app/firmware_runtime.h"
 #include "common/radio/sx1262_hardware.h"
 #include "../support/fake_radio_hardware.h"
@@ -144,8 +145,13 @@ struct Network {
     bool stallAcrossFirstFeedback = false;
     bool clientPaused = false;
     MessageType tamper = MessageType::HELLO;
+    MessageType dropForFirstClient = MessageType::HELLO;
     Peer gateway;
     Peer client;
+    std::array<std::unique_ptr<Peer>, kMaxClients - 1> otherClients;
+    std::array<uint64_t, kMaxClients - 1> peerFreeAt{};
+    std::array<unsigned, kMaxClients> deliveriesByClient{};
+    std::array<uint32_t, kMaxClients> lastDeliveryFrame{};
     Network(uint16_t count = 1, uint16_t id = 2) : gateway(1, accept, this, count), client(id, nullptr, nullptr, count) {}
     CapturedPacket beacon, grant, request, data, ack;
     unsigned dataAttempts = 0;
@@ -159,30 +165,46 @@ struct Network {
         auto& net = *static_cast<Network*>(context);
         TEST_ASSERT_EQUAL_UINT8(net.sampleBytes, data.size);
         TEST_ASSERT_EQUAL_UINT8(0x42, data.bytes[0]);
+        if (data.source >= 2 && data.source < 2 + kMaxClients) {
+            const auto index = data.source - 2;
+            TEST_ASSERT_NOT_EQUAL(net.lastDeliveryFrame[index], data.frame);
+            net.lastDeliveryFrame[index] = data.frame;
+            ++net.deliveriesByClient[index];
+        }
         ++net.deliveries;
         return true;
     }
     void submit() {
+        submit(client);
+    }
+    void submit(Peer& peer) {
         const uint8_t sample[32]{0x42, 0x61, 0x74, 0x61};
-        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(client.payload.submit(sample, sampleBytes)));
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(peer.payload.submit(sample, sampleBytes)));
     }
     void tick() {
         host_clock::set(now);
-        RadioEvent events[2];
+        std::array<Peer*, kMaxClients + 1> peers{&gateway, &client};
+        for (size_t i = 0; i < otherClients.size(); ++i)
+            peers[i + 2] = otherClients[i].get();
+        RadioEvent events[kMaxClients + 1];
         if (sender && now >= txEnd) {
-            auto* receiver = sender == &gateway ? &client : &gateway;
             auto packet = sender->radio.lastTx;
             const auto type = MessageType(packet.bytes[3]);
-            const auto source = sender == &gateway ? 0 : 1;
+            const auto source = std::find(peers.begin(), peers.end(), sender) - peers.begin();
             events[source] = sender->radio.completeTx();
             const bool firstBitmap = type == MessageType::ACK_BITMAP && get16(packet.bytes + 20) == 0;
-            const bool drop = (type == MessageType::DATA && losePrimary && dataAttempts == 1) ||
+            const bool drop = (source == 1 && type == MessageType::DATA && losePrimary && dataAttempts == 1) ||
                 (firstBitmap && stallAcrossFirstFeedback);
             if (type == MessageType::ACK_BITMAP && stallAcrossFirstFeedback)
                 clientPaused = firstBitmap;
             if (type == tamper) ++packet.bytes[packet.length - 1];
-            if (!drop && receiver->radio.receiving() && receiver->radio.sf == sender->radio.sf)
-                events[1 - source] = receiver->radio.deliver(packet);
+            for (size_t i = 0; i < peers.size(); ++i) {
+                auto* receiver = peers[i];
+                if (drop || !receiver || (source == 0) == (i == 0) ||
+                    (i == 1 && type == dropForFirstClient)) continue;
+                if (receiver->radio.receiving() && receiver->radio.sf == sender->radio.sf)
+                    events[i] = receiver->radio.deliver(packet);
+            }
             if (type == MessageType::SLOT_GRANT && failPrimaryLaunch)
                 client.radio.failNextTx = true;
             for (auto& event : events) { event.hasCompletionTime = true; event.completionUs = txEnd; }
@@ -191,16 +213,21 @@ struct Network {
         // Gateway time advances while sealing. The Client has its own clock.
         if (events[0].type != RadioEventType::RX_DONE) host_clock::delayAfterNextRead(signingDelay);
         gateway.link.update(now, events[0]);
-        if (!clientPaused && now >= clientFreeAt) {
+        for (size_t i = 1; i < peers.size(); ++i) {
+            if (!peers[i]) continue;
+            auto& freeAt = i == 1 ? clientFreeAt : peerFreeAt[i - 2];
+            if ((i == 1 && clientPaused) || now < freeAt) {
+                TEST_ASSERT_EQUAL_INT(int(RadioEventType::NONE), int(events[i].type));
+                continue;
+            }
             host_clock::set(now);
-            host_clock::delayAfterNextRead(events[1].type == RadioEventType::RX_DONE ? verificationDelay : 0);
-            client.link.update(now, events[1]);
-            clientFreeAt = host_clock::value();
-        } else {
-            TEST_ASSERT_EQUAL_INT(int(RadioEventType::NONE), int(events[1].type));
+            host_clock::delayAfterNextRead(events[i].type == RadioEventType::RX_DONE ? verificationDelay : 0);
+            peers[i]->link.update(now, events[i]);
+            freeAt = host_clock::value();
         }
         host_clock::delayAfterNextRead(0);
-        for (auto* peer : {&gateway, &client}) {
+        for (auto* peer : peers) {
+            if (!peer) continue;
             while (!peer->log.empty()) peer->log.drain();
             if (!peer->radio.transmitting() || peer == sender) continue;
             TEST_ASSERT_NULL(sender);
@@ -213,6 +240,7 @@ struct Network {
                 case MessageType::PAYLOAD_REQUEST: request = packet; break;
                 case MessageType::ACK_BITMAP: if (!ack.length) ack = packet; break;
                 case MessageType::DATA:
+                    if (peer != &client) break;
                     if (data.length && get32(data.bytes + 16) == get32(packet.bytes + 16)) {
                         TEST_ASSERT_EQUAL_UINT(data.length, packet.length);
                         TEST_ASSERT_EQUAL_UINT8_ARRAY(data.bytes, packet.bytes, data.length);
@@ -307,6 +335,53 @@ void secure_continuous_reports_resume_after_beacon_blackout() {
         TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
     }
     TEST_ASSERT_EQUAL_UINT(9, net.deliveries);
+}
+
+void eight_secure_clients_continue_through_grant_and_bitmap_loss() {
+    Network net(kMaxClients);
+    for (size_t i = 0; i < net.otherClients.size(); ++i)
+        net.otherClients[i] = std::make_unique<Peer>(uint16_t(i + 3), nullptr, nullptr, kMaxClients);
+    net.sampleBytes = 32;
+    net.signingDelay = signingBudgetUs;
+    net.verificationDelay = verificationBudgetUs;
+    std::array<unsigned, kMaxClients> confirmed{};
+    std::array<unsigned, kMaxClients> beforeLoss{};
+    const auto service = [&](Peer& peer) {
+        if (!peer.payload.pending()) net.submit(peer);
+    };
+    const auto countAccepted = [&confirmed](const Peer& peer) {
+        if (peer.payload.result() == PayloadResult::ACCEPTED) ++confirmed[peer.device.nodeId - 2];
+    };
+    for (unsigned frame = 0; frame < 48; ++frame) {
+        if (frame == 12) {
+            beforeLoss = confirmed;
+            net.dropForFirstClient = MessageType::SLOT_GRANT;
+        }
+        if (frame == 18) net.dropForFirstClient = MessageType::ACK_BITMAP;
+        if (frame == 24) net.dropForFirstClient = MessageType::HELLO;
+        service(net.client);
+        for (auto& peer : net.otherClients) service(*peer);
+        const auto firstClientConfirmations = confirmed[0];
+        const auto firstClientDeliveries = net.deliveriesByClient[0];
+        net.frame();
+        countAccepted(net.client);
+        for (auto& peer : net.otherClients) countAccepted(*peer);
+        if (frame >= 12 && frame < 24) TEST_ASSERT_EQUAL_UINT(firstClientConfirmations, confirmed[0]);
+        if (frame >= 12 && frame < 18) TEST_ASSERT_EQUAL_UINT(firstClientDeliveries, net.deliveriesByClient[0]);
+        if (frame == 23) {
+            for (size_t i = 1; i < confirmed.size(); ++i)
+                TEST_ASSERT_GREATER_THAN_UINT(beforeLoss[i], confirmed[i]);
+        }
+    }
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(8, confirmed[0]);
+    TEST_ASSERT_GREATER_THAN_UINT(confirmed[0], net.deliveriesByClient[0]);
+    for (size_t i = 1; i < confirmed.size(); ++i) {
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT(12, confirmed[i]);
+        TEST_ASSERT_EQUAL_UINT(confirmed[i], net.deliveriesByClient[i]);
+        TEST_ASSERT_EQUAL_UINT(0, net.otherClients[i - 1]->radio.contractViolations);
+    }
+    TEST_ASSERT_EQUAL_UINT(0, net.gateway.radio.contractViolations);
+    TEST_ASSERT_EQUAL_UINT(0, net.client.radio.contractViolations);
 }
 void altered_beacon_request_grant_ack_and_data_are_rejected() {
     for (auto type : {MessageType::BEACON, MessageType::PAYLOAD_REQUEST, MessageType::SLOT_GRANT,
@@ -591,12 +666,48 @@ void radio_stages_secure_packet_and_propagates_bounded_launch_failure() {
     TEST_ASSERT_EQUAL_INT(-123, chip.startTransmit(bytes, sizeof(bytes)));
     TEST_ASSERT_EQUAL_UINT(0, calls.calls[host_adapter::SET_TX]);
     calls.codes[host_adapter::TX] = 0;
+    calls.busyHigh = true;
+    TEST_ASSERT_EQUAL_INT(RADIOLIB_ERR_SPI_CMD_TIMEOUT, chip.startTransmit(bytes, sizeof(bytes)));
+    TEST_ASSERT_EQUAL_UINT(0, calls.calls[host_adapter::SET_TX]);
+    calls.busyHigh = false;
     calls.codes[host_adapter::SET_TX] = -456;
     TEST_ASSERT_EQUAL_INT(-456, chip.startTransmit(bytes, sizeof(bytes)));
     TEST_ASSERT_EQUAL_UINT(1, calls.calls[host_adapter::SET_TX]);
     TEST_ASSERT_EQUAL_UINT(maxPacket, calls.txLength);
     TEST_ASSERT_EQUAL_UINT(RADIOLIB_SX126X_CMD_SET_TX, calls.spiCommand);
     TEST_ASSERT_EQUAL_UINT(kTxTimeoutUs * uint64_t(64) / 1000, calls.hardwareTxTicks);
+}
+
+void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
+    for (const auto slowCall : {host_adapter::STANDBY, host_adapter::TX}) {
+        auto& calls = host_adapter::state();
+        calls = {};
+        Sx1262Hardware chip;
+        RadioDriver driver(chip);
+        TEST_ASSERT_EQUAL_INT(0, driver.begin());
+        const auto device = config(1);
+        Storage storage(device, 1);
+        SecureLink security;
+        TEST_ASSERT_NULL(security.load(storage, device, entropy));
+        PayloadPort payload;
+        SerialLogger log;
+        MulticlientLink gateway(device, driver, log, payload, unusedBoot, 1, 32, security);
+
+        host_clock::set(0);
+        gateway.update(0, {});
+        calls.delayUs[slowCall] = kControlLaunchUs;
+        host_clock::set(1);
+        gateway.update(1, {});
+        TEST_ASSERT_EQUAL_UINT(slowCall == host_adapter::TX ? 1 : 0, calls.calls[host_adapter::TX]);
+        TEST_ASSERT_EQUAL_UINT(0, calls.calls[host_adapter::SET_TX]);
+        TEST_ASSERT_TRUE(driver.receiving());
+
+        calls.delayUs[slowCall] = 0;
+        host_clock::set(1 + kAdaptivePeriodUs);
+        gateway.update(host_clock::value(), {});
+        TEST_ASSERT_EQUAL_UINT(1, calls.calls[host_adapter::SET_TX]);
+        TEST_ASSERT_TRUE(driver.transmitting());
+    }
 }
 }
 
@@ -612,6 +723,7 @@ int main() {
     RUN_TEST(signed_retry_grant_recovers_from_failed_primary_launch);
     RUN_TEST(signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall);
     RUN_TEST(secure_continuous_reports_resume_after_beacon_blackout);
+    RUN_TEST(eight_secure_clients_continue_through_grant_and_bitmap_loss);
     RUN_TEST(altered_beacon_request_grant_ack_and_data_are_rejected);
     RUN_TEST(failed_read_and_invalid_provisioning_keep_radio_off);
     RUN_TEST(serial_probe_requires_a_provisioned_client_and_preserves_pending_payload);
@@ -625,5 +737,6 @@ int main() {
     RUN_TEST(missed_crypto_deadline_does_not_start_radio_tx);
     RUN_TEST(capacity_accounts_for_each_secure_frame_and_guard);
     RUN_TEST(radio_stages_secure_packet_and_propagates_bounded_launch_failure);
+    RUN_TEST(secure_beacon_preparation_overrun_does_not_issue_set_tx);
     return UNITY_END();
 }

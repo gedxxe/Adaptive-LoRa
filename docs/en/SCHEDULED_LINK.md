@@ -503,7 +503,9 @@ The Gateway measured 121.595 ms to seal a Beacon on the Heltec before this updat
 | Gap before a bitmap, $\delta_{\mathrm{before}}$ and $\delta_{\mathrm{last}}$ | 160 ms |
 | Frame end reserve $\tau_{\mathrm{tail}}$ | 300 ms |
 
-Request and first DATA windows start from measured Beacon and Grant completion. Retries use the fixed ACK calendar, so their guard includes both the possible late ACK and time to verify it before retuning. Admission reserves the full timeline, including all four feedback windows. Late packets are withheld and the SX1262 has a separate TX hardware timeout.
+Request and first DATA windows start from measured Beacon and Grant completion. Retries use the fixed ACK calendar, so their guard includes both the possible late ACK and time to verify it before retuning. Admission reserves the full timeline, including all four feedback windows.
+
+For slot start $t_s$ and its launch allowance $\Delta_{\mathrm{tx}}$, the v7 radio adapter checks $t<t_s+\Delta_{\mathrm{tx}}$ after staging and immediately before handing SET_TX to SPI. If preparation has used the remaining time, the radio returns to listening and the slot is skipped. This check bounds the software dispatch decision. SPI service and radio turnaround still need measurement. The SX1262 uses a separate TX hardware timeout. If the loop polls after the software TX timeout, the driver still recognizes TX_DONE when it has a captured IRQ from within the original window and the chip reports TX_DONE without a timeout flag.
 
 | Registered Clients | All SF7 | All SF8 | All SF9 | All SF10 | Repeating SF7–SF10 |
 |---:|---:|---:|---:|---:|---:|

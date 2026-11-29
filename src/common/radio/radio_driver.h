@@ -8,7 +8,8 @@ public:
     explicit RadioDriver(RadioHardware& hardware) : hardware_(hardware) {}
     int16_t begin();
     int16_t receive() override;
-    int16_t transmit(const uint8_t* bytes, size_t length, uint32_t now) override;
+    int16_t transmit(const uint8_t* bytes, size_t length, uint32_t now,
+                     uint64_t launchBeforeUs = 0) override;
     int16_t stop();
     RadioEvent poll(uint64_t nowUs);
     bool transmitting() const override { return state_ == State::TX; }
@@ -25,6 +26,6 @@ private:
     RadioHardware& hardware_;
     State state_ = State::OFF;
     bool initialized_ = false;
-    uint32_t txDeadline_ = 0;
+    uint32_t txStartedAt_ = 0;
 };
 }  // namespace adaptive_lora

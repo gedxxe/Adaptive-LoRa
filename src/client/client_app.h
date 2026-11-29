@@ -27,9 +27,9 @@ private:
     Frame outstanding_{};
     State state_ = State::IDLE;
     uint64_t nextHelloUs_ = 0;
-    uint32_t ackDeadline_ = 0;
+    uint32_t ackWindowOpenedAt_ = 0;
     uint32_t recoverAt_ = 0;
-    unsigned recoveryAttempts_ = 0;
+    bool rxRetryPending_ = false;
     uint32_t attempts_ = 0;
     uint32_t successes_ = 0;
     uint32_t timeouts_ = 0;

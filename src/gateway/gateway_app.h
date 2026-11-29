@@ -23,7 +23,7 @@ private:
     SequenceTracker tracker_;
     Frame ack_{};
     uint32_t recoverAt_ = 0;
-    unsigned recoveryAttempts_ = 0;
+    bool rxRetryPending_ = false;
     GatewayTelemetry telemetry_;
     bool ackInFlight_ = false;
 };

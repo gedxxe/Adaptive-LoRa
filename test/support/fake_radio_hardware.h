@@ -55,7 +55,7 @@ public:
     }
     int16_t standby() override { record(HardwareCall::STANDBY); return standbyCode; }
     int16_t startReceive() override { record(HardwareCall::START_RX); return startRxCode; }
-    int16_t startTransmit(const uint8_t* bytes, size_t length) override {
+    int16_t startTransmit(const uint8_t* bytes, size_t length, uint64_t = 0) override {
         record(HardwareCall::START_TX);
         if (!bytes || length > sizeof(txBytes)) { violation = true; return radio_status::unknown; }
         txLength = length;

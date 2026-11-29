@@ -3,6 +3,16 @@
 This file records externally relevant firmware and documentation
 changes. It is not a substitute for the append-only build memory.
 
+## 0.2.0-alpha.3 — 2026-11-30
+
+- The v7 radio adapter rechecks the slot deadline after packet staging and
+  skips SET_TX if the window has expired. The next receive or retry uses
+  the existing schedule.
+- A delayed radio poll preserves an unambiguous TX_DONE IRQ captured
+  before the TX deadline.
+- Both v1 roles keep retrying transient RX-start failures with the existing
+  backoff. The v1 Client anchors its ACK window to radio completion times.
+
 ## 0.2.0-alpha.2 — 2026-11-29
 
 ### Secure rotating candidate

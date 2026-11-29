@@ -168,9 +168,9 @@ pio run -e heltec_wifi_lora_32_V3_rotating -t upload --upload-port COMx
 
 ## 测试安全候选版
 
-已配置的 v7 板卡可保留现有 NVS 凭据。仍使用调度修订版 1 的板卡均须更新为
-修订版 2，串口探测使用 `0.2.0-alpha.2` 客户端。当前镜像的 `status` 报告
-`fw=0.2.0-alpha.2`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
+已配置的 v7 板卡可保留现有 NVS 凭据。两块板使用同一个
+`heltec_wifi_lora_32_V3_secure` 构建测试，调度修订版为 2。当前镜像的 `status` 报告
+`fw=0.2.0-alpha.3`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
 先在网关确认 `V3_BEACON_TX`
 报告 `schedule_version=2` 和 `result=started`，再在客户端输入
 `status`，确认 `SECURE_PROFILE,schedule_version=2`。客户端的 `beacon=synced`
@@ -186,6 +186,8 @@ pio run -e heltec_wifi_lora_32_V3_rotating -t upload --upload-port COMx
 随后中断并恢复网关，确认双方能再次完成交付。若失败，则按帧号定位。网关启动
 Beacon 发射只能证明本地发射调用成功。`beacon=search`、`no_matching_grant`
 和 DATA 的 `retry_exhausted_unknown` 分别指向不同阶段。
+`security_launch_late` 表示报文认证或封装用完了发射窗口，`radio_launch_late`
+表示窗口在无线电准备期间耗尽。根据事件和帧号找到跳过的时隙，并检查下一次调度。
 
 使用合成样本并在获准的射频环境测试。安全版保留 915.0 MHz、BW125、SF9 控制、CR4/5 和 22 dBm 发射请求。辐射测试前核对实际允许的频率、天线增益、EIRP 和空口占用。
 

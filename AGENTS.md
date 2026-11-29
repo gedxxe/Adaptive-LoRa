@@ -16,7 +16,7 @@ Verify each board's physical SKU, antenna and peripheral behavior at the
 bench. Do not assume PSRAM.
 PlatformIO defaults to `heltec_wifi_lora_32_V3_adaptive` for the eight-Client
 field test. `heltec_wifi_lora_32_V3_multiclient` is the earlier fixed-SF comparison.
-Both use Arduino/C++17, `jgromes/RadioLib@7.8.1`, Firmware `0.2.0-alpha.2`
+Both use Arduino/C++17, `jgromes/RadioLib@7.8.1`, Firmware `0.2.0-alpha.3`
 and NVS schema `1`. See the [wire version table](docs/en/PROGRESS.md#papers-and-comparison-runs).
 VERSION records the firmware version. PROTOCOL_VERSION records the v1
 HELLO/ACK wire version. The scheduled wire versions are defined in the
@@ -133,6 +133,9 @@ reach 237 B. The secure role and credentials use separate NVS namespaces.
 Never fall back to a plaintext role or log credential or payload bytes
 from the secure profile. See the [v7 wire contract](docs/en/SCHEDULED_LINK.md#secure-wire-v7).
 ACK must match the outstanding client source/boot/sequence and deadline.
+When an IRQ time is available, use HELLO completion to open the ACK window
+and ACK completion to check it. A failed RX start retries at the existing
+backoff until recovery or controlled shutdown.
 The default reporting interval is 3 s and M2 ACK timeout is 1 s. Persisted
 intervals remain active until changed. The v3 superframe targets 1 s and
 admission derives a feasible period up to 10 s independently. The display
@@ -149,8 +152,10 @@ Keep RX armed and poll between display chunks while searching for a beacon. See
 [field test](docs/en/BENCH_RUNBOOK.md#check-the-pair-and-walk-the-route).
 Keep application hot paths allocation-free and avoid Arduino String,
 blocking delays, unbounded parsing and ISR SPI/logging/allocation. Check
-return codes and lengths. Dependency calls may still block: ERR-021 BUSY
-launch and ERR-023 pre-runtime NVS formatting remain open. A driver deadline
+return codes and lengths. For v7, carry the slot deadline through radio
+preparation and check it before issuing SET_TX. Dependency calls may still
+block. See ERR-021 for RadioLib BUSY handling and ERR-023 for pre-runtime
+NVS formatting. A driver deadline
 or unspecified watchdog does not prove bounded recovery. Do not patch
 third-party libraries or add abstractions speculatively.
 
@@ -221,11 +226,13 @@ private originals; it must preserve chronology and outcomes.
 
 ## Git and publication
 
-`main` is canonical. Start a scoped branch from fetched current origin/main;
-use codex/ by default unless the task names a branch. Preserve historical
-branches and records. Commit/push/create PR only when authorized by the user.
-Integrate reviewed work through normal merge commits. Never force-push,
-rebase, squash or delete historical branches during synchronization.
+`main` is canonical. Start a scoped branch from fetched `origin/main`.
+Use `codex/` unless the task names a branch. For completed Adaptive-LoRa
+changes, the owner requests publication by default. Commit and push the
+scoped branch, then merge its PR after review and the required checks pass.
+Follow any task-specific request to keep work local or leave the PR open.
+Use a normal merge commit, and preserve historical branches and records.
+Never force-push, rebase, squash or delete historical branches.
 PR #6 merged the V3.4 bench baseline at `541e2e8b985f7cd67ca4d1f1af323c46aed4333e`.
 PR #11 consolidated the manuals at `5ec1e7e6bf9839320cdd0ea6474b2b29d6d4980d`.
 

@@ -591,3 +591,19 @@ rounds by the radio timestamp before applying a verified bitmap.
 Unobserved feedback never authorizes a retry. Label the firmware
 `0.2.0-alpha.2` and use the secure schedule revision and wire version
 in the setup guide so operators can identify the running image.
+
+## ADR-048 — Enforce deadlines at the radio boundary and keep RX recovery live
+
+Pass the v7 slot's absolute launch deadline through `RadioTransport` to
+the SX1262 adapter. Check it around staging and skip SET_TX when it has
+expired. A skipped slot leaves the driver idle so the existing state
+machine can listen or await a later retry. Keep the existing PHY, v7
+schedule revision 2, wire layout and NVS records.
+
+Distinguish radio completion from loop service. After the software TX
+timeout, promote a completion only when its captured IRQ falls within the
+current TX window and the chip confirms TX_DONE without a timeout flag.
+For v1, use HELLO and ACK completion to measure the existing one-second
+ACK window when the hardware latch supplies timestamps. A DIO1-level
+fallback keeps the existing v1 loop-time policy. Continue one RX-start
+retry per existing backoff interval after transient failures.

@@ -4,6 +4,9 @@
 #include "project_config.h"
 
 namespace adaptive_lora {
+namespace radio_status {
+constexpr int16_t txLaunchExpired = -10001;  // Local scheduler result, not a RadioLib error.
+}
 enum class RadioEventType { NONE, TX_DONE, RX_DONE, RX_TIMEOUT, CRC_ERROR, ERROR };
 struct RadioEvent {
     RadioEventType type = RadioEventType::NONE;
@@ -14,6 +17,7 @@ struct RadioEvent {
     float snr = 0;
     bool metrics = false;
     bool hasCompletionTime = false;
+    bool completionTimeEstimated = false;  // DIO1 level seen without a captured edge.
     uint64_t completionUs = 0;
 
     uint64_t completedAt(uint64_t now) const {
@@ -27,7 +31,9 @@ class RadioTransport {
 public:
     virtual ~RadioTransport() = default;
     virtual int16_t receive() = 0;
-    virtual int16_t transmit(const uint8_t* bytes, size_t length, uint32_t now) = 0;
+    // A nonzero launch limit is an exclusive deadline on the monotonic clock.
+    virtual int16_t transmit(const uint8_t* bytes, size_t length, uint32_t now,
+                             uint64_t launchBeforeUs = 0) = 0;
     virtual bool transmitting() const = 0;
     virtual bool receiving() const = 0;
     virtual bool healthy() const = 0;

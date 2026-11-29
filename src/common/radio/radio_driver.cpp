@@ -30,16 +30,17 @@ int16_t RadioDriver::receive() {
     state_ = code == radio_status::none ? State::RX : State::FAULT;
     return code;
 }
-int16_t RadioDriver::transmit(const uint8_t* bytes, size_t length, uint32_t now) {
+int16_t RadioDriver::transmit(const uint8_t* bytes, size_t length, uint32_t now, uint64_t launchBeforeUs) {
     if (!initialized_ || transmitting() || !bytes || length < kHeaderSize || length > kRadioPacketLimit)
         return radio_status::packetTooLong;
     int16_t code = hardware_.standby();
     if (code == radio_status::none) {
         hardware_.clearIrqSignal();
-        code = hardware_.startTransmit(bytes, length);
+        code = hardware_.startTransmit(bytes, length, launchBeforeUs);
     }
-    state_ = code == radio_status::none ? State::TX : State::FAULT;
-    txDeadline_ = now + kTxTimeoutUs;
+    if (code == radio_status::none) state_ = State::TX;
+    else state_ = code == radio_status::txLaunchExpired ? State::IDLE : State::FAULT;
+    txStartedAt_ = now;
     return code;
 }
 int16_t RadioDriver::stop() {
@@ -61,22 +62,27 @@ int16_t RadioDriver::setSpreadingFactor(uint8_t sf) {
 RadioEvent RadioDriver::poll(uint64_t nowUs) {
     RadioEvent event;
     if (state_ != State::TX && state_ != State::RX) return event;
-    // Deadline must also run when DIO1 is stuck high or IRQ reads return no TX_DONE.
-    if (state_ == State::TX && deadlineReached(static_cast<uint32_t>(nowUs), txDeadline_)) {
+    const auto txElapsed = static_cast<uint32_t>(nowUs) - txStartedAt_;
+    const bool expired = state_ == State::TX && txElapsed >= kTxTimeoutUs;
+    // A high DIO1 also catches an edge arriving while the flag is consumed.
+    const bool signalled = hardware_.irqSignalled();
+    uint64_t timestamp = nowUs;
+    const bool captured = hardware_.takeIrqTimestampUs(timestamp);
+    if (!expired && !signalled && !captured) return event;
+    // After expiry, only an edge captured during this TX can establish when it finished.
+    const bool capturedInTxWindow = expired && captured && timestamp <= nowUs && nowUs - timestamp <= txElapsed &&
+        static_cast<uint32_t>(timestamp) - txStartedAt_ < kTxTimeoutUs;
+    // This RadioLib getter has no error return; zero/irrelevant flags are ignored.
+    const uint32_t flags = !expired || capturedInTxWindow ? hardware_.getIrqFlags() : 0;
+    if (expired && (!(flags & radio_irq::txDone) || (flags & radio_irq::timeout))) {
         const int16_t stopped = stop();
         event.type = RadioEventType::ERROR;
         event.code = stopped ? stopped : radio_status::txTimeout;
         return event;
     }
-    // A high DIO1 also catches an edge arriving while the flag is consumed.
-    const bool signalled = hardware_.irqSignalled();
-    uint64_t timestamp = nowUs;
-    const bool captured = hardware_.takeIrqTimestampUs(timestamp);
-    if (!signalled && !captured) return event;
     event.hasCompletionTime = true;
-    event.completionUs = timestamp;
-    // This RadioLib getter has no error return; zero/irrelevant flags are ignored.
-    const uint32_t flags = hardware_.getIrqFlags();
+    event.completionTimeEstimated = !captured;
+    event.completionUs = timestamp;  // Fall back to initial poll time if only the GPIO level was available.
     if (state_ == State::TX) {
         if (!(flags & (radio_irq::txDone | radio_irq::timeout))) return event;
         event.code = hardware_.finishTransmit();
