@@ -332,9 +332,10 @@ bool MulticlientLink::expectedSecurePacket(const RadioEvent& event, uint64_t at)
     if (type == MessageType::SLOT_GRANT)
         return phase_ == Phase::GRANT_TX &&
             receiveWindow(at, beaconAt_ + grantStart(roster_.count), grantAir(roster_.count), kControlRxLateUs);
-    return type == MessageType::ACK_BITMAP && phase_ == Phase::DATA && sentData_ &&
-        get16(event.bytes + 20) == round_ &&
-        receiveWindow(at, dataAt_ + plan_.feedbackStart(round_), feedbackAir(plan_.count), kControlRxLateUs);
+    // A matching Grant can authorize a retry even if the local primary TX failed.
+    // acceptFeedback still requires a started DATA TX before reporting acceptance.
+    return type == MessageType::ACK_BITMAP && phase_ == Phase::DATA &&
+        feedbackInWindow(at, get16(event.bytes + 20));
 }
 #endif
 
@@ -757,6 +758,34 @@ void MulticlientLink::clientFinish(PayloadResult result) {
     log_.event("V3_PAYLOAD_RESULT", text, &data_, nullptr, 0, 0, plan_.slots[index_].sf);
 }
 
+bool MulticlientLink::feedbackInWindow(uint64_t receivedAt, uint16_t round) const {
+    return round >= round_ && round < kAttempts &&
+        receiveWindow(receivedAt, dataAt_ + plan_.feedbackStart(round),
+                      feedbackAir(plan_.count), kControlRxLateUs);
+}
+
+bool MulticlientLink::processClientFeedback(uint64_t now, const Frame* control, const RadioEvent& event) {
+    const Frame* ack = control && control->type == MessageType::ACK_BITMAP ? control : nullptr;
+    const auto at = ack ? event.completedAt(now) : now;
+    const auto ackAir = feedbackAir(plan_.count);
+    while (at >= dataAt_ + plan_.feedbackStart(round_) + ackAir + kControlRxLateUs) {
+        log_.event("V3_BITMAP_RX", "unknown", &data_);
+        mask_ = 0;  // Without this round's grant, the retry slot cannot be inferred.
+        launched_ = false;
+        if (++round_ == kAttempts) {
+            if (sentData_) clientFinish(PayloadResult::UNKNOWN);
+            else {
+                telemetry_.clientIssue = ClientScheduleIssue::NO_DATA_TX;
+                phase_ = Phase::WAIT;
+            }
+            return true;
+        }
+    }
+    if (!ack || ack->sequence != round_ || !feedbackInWindow(at, ack->sequence)) return false;
+    acceptFeedback(at, *ack, event);
+    return true;
+}
+
 void MulticlientLink::acceptFeedback(uint64_t now, const Frame& ack, const RadioEvent& event) {
     const auto* p = ack.payload;
     if (p[0] != plan_.count || ((p[1] | p[2]) & ~plan_.activeMask())) return;
@@ -864,27 +893,7 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
         phase_ = Phase::DATA;
         return;
     }
-    if (phase_ != Phase::DATA) return;
-    const auto ackAir = feedbackAir(plan_.count);
-    const auto feedbackAt = control && control->type == MessageType::ACK_BITMAP ? receivedAt : now;
-    while (feedbackAt >= dataAt_ + plan_.feedbackStart(round_) + ackAir + kControlRxLateUs) {
-        log_.event("V3_BITMAP_RX", "unknown", &data_);
-        mask_ = 0;  // Without this round's grant, the retry slot cannot be inferred.
-        launched_ = false;
-        if (++round_ == kAttempts) {
-            if (sentData_) clientFinish(PayloadResult::UNKNOWN);
-            else {
-                telemetry_.clientIssue = ClientScheduleIssue::NO_DATA_TX;
-                phase_ = Phase::WAIT;
-            }
-            return;
-        }
-    }
-    if (control && control->type == MessageType::ACK_BITMAP && control->sequence == round_ &&
-        receiveWindow(receivedAt, dataAt_ + plan_.feedbackStart(round_), ackAir, kControlRxLateUs)) {
-        acceptFeedback(receivedAt, *control, event);
-        return;
-    }
+    if (phase_ != Phase::DATA || processClientFeedback(now, control, event)) return;
     const auto start = dataAt_ + plan_.dataStart(round_, index_, mask_);
     const bool assigned = (mask_ & slotBit(index_)) && !launched_;
     if (kAdaptive) {

@@ -1,0 +1,451 @@
+$ pio run -e heltec_wifi_lora_32_V3
+Processing heltec_wifi_lora_32_V3 (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Tool Manager: Installing https://github.com/pioarduino/registry/releases/download/0.0.1/esptoolpy-v5.3.0.zip
+Downloading 0% 10%
+Unpacking 0% 10% 20%
+Tool Manager: tool-esptoolpy@5.3.0 has been installed!
+Tool Manager: Installing file://<PLATFORMIO_HOME>\tools\tool-esptoolpy
+Tool Manager: tool-esptoolpy@5.3.0 has been installed!
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+TypeError: expected str, bytes or os.PathLike object, not NoneType:
+  File "<PLATFORMIO_HOME>\penv\Lib\site-packages\platformio\builder\main.py", line 173:
+    env.SConscript("$BUILD_SCRIPT")
+  File "<PLATFORMIO_HOME>\packages\tool-scons\scons-local-4.8.1\SCons\Script\SConscript.py", line 620:
+    return _SConscript(self.fs, *files, **subst_kw)
+  File "<PLATFORMIO_HOME>\packages\tool-scons\scons-local-4.8.1\SCons\Script\SConscript.py", line 280:
+    exec(compile(scriptdata, scriptname, 'exec'), call_stack[-1].globals)
+  File "<PLATFORMIO_HOME>\platforms\espressif32@src-f8b6dfa6ef8ac4595c2269bd049911b5\builder\main.py", line 1824:
+    target_elf = env.BuildProgram()
+  File "<PLATFORMIO_HOME>\packages\tool-scons\scons-local-4.8.1\SCons\Util\envs.py", line 252:
+    return self.method(*nargs, **kwargs)
+  File "<PLATFORMIO_HOME>\penv\Lib\site-packages\platformio\builder\tools\piobuild.py", line 61:
+    env.ProcessProgramDeps()
+  File "<PLATFORMIO_HOME>\packages\tool-scons\scons-local-4.8.1\SCons\Util\envs.py", line 252:
+    return self.method(*nargs, **kwargs)
+  File "<PLATFORMIO_HOME>\penv\Lib\site-packages\platformio\builder\tools\piobuild.py", line 123:
+    env.BuildFrameworks(env.get("PIOFRAMEWORK"))
+  File "<PLATFORMIO_HOME>\packages\tool-scons\scons-local-4.8.1\SCons\Util\envs.py", line 252:
+    return self.method(*nargs, **kwargs)
+  File "<PLATFORMIO_HOME>\penv\Lib\site-packages\platformio\builder\tools\piobuild.py", line 363:
+    SConscript(env.GetFrameworkScript(name), exports="env")
+  File "<PLATFORMIO_HOME>\packages\tool-scons\scons-local-4.8.1\SCons\Script\SConscript.py", line 684:
+    return method(*args, **kw)
+  File "<PLATFORMIO_HOME>\packages\tool-scons\scons-local-4.8.1\SCons\Script\SConscript.py", line 620:
+    return _SConscript(self.fs, *files, **subst_kw)
+  File "<PLATFORMIO_HOME>\packages\tool-scons\scons-local-4.8.1\SCons\Script\SConscript.py", line 280:
+    exec(compile(scriptdata, scriptname, 'exec'), call_stack[-1].globals)
+  File "<PLATFORMIO_HOME>\platforms\espressif32@src-f8b6dfa6ef8ac4595c2269bd049911b5\builder\frameworks\arduino.py", line 534:
+    build_script_path = str(Path(FRAMEWORK_DIR) / "tools" / "pioarduino-build.py")
+  File "<PLATFORMIO_HOME>\python3\Lib\pathlib.py", line 871:
+    self = cls._from_parts(args)
+  File "<PLATFORMIO_HOME>\python3\Lib\pathlib.py", line 509:
+    drv, root, parts = self._parse_args(args)
+  File "<PLATFORMIO_HOME>\python3\Lib\pathlib.py", line 493:
+    a = os.fspath(a)
+========================= [FAILED] Took 17.76 seconds =========================
+
+Environment             Status    Duration
+----------------------  --------  ------------
+heltec_wifi_lora_32_V3  FAILED    00:00:17.757
+==================== 1 failed, 0 succeeded in 00:00:17.757 ====================
+Exit code: 1
+
+$ pio run -e heltec_wifi_lora_32_V3_research
+Processing heltec_wifi_lora_32_V3_research (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Tool Manager: Installing https://github.com/espressif/arduino-esp32/releases/download/3.3.11/esp32-core-3.3.11.tar.xz
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Tool Manager: framework-arduinoespressif32@3.3.11 has been installed!
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 44 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\app\firmware_runtime.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\app\multiclient_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\app\provisioning_console.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\main.cpp.o
+Linking .pio\build\heltec_wifi_lora_32_V3_research\firmware.elf
+                            Memory Type Usage Summary
+┌─────────────────────┬──────────────┬──────────┬────────────────┬───────────────┐
+│ Memory Type/Section │ Used [bytes] │ Used [%] │ Remain [bytes] │ Total [bytes] │
+├─────────────────────┼──────────────┼──────────┼────────────────┼───────────────┤
+│ Flash Code          │       197640 │          │                │               │
+│    .text            │       197640 │          │                │               │
+│ Flash Data          │        78352 │          │                │               │
+│    .rodata          │        67808 │          │                │               │
+│    .eh_frame        │        10288 │          │                │               │
+│    .appdesc         │          256 │          │                │               │
+│ DIRAM               │        78000 │    22.82 │         263760 │        341760 │
+│    .text            │        46235 │    13.53 │                │               │
+│    .bss             │        17032 │     4.98 │                │               │
+│    .data            │        14733 │     4.31 │                │               │
+│ IRAM                │        16384 │    100.0 │              0 │         16384 │
+│    .text            │        15356 │    93.73 │                │               │
+│    .vectors         │         1028 │     6.27 │                │               │
+└─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘
+Total image size: 353344 bytes (.bin may be padded larger)
+Note: The reported total sizes may be smaller than those in the technical reference manual due to reserved memory and application configuration. The total flash size available for the application is not included by default, as it cannot be reliably determined due to the presence of other data like the bootloader, partition table, and application partition size. The total external RAM size is not included either, because the amount of RAM connected to the chip is detected at boot and is not known during the build.
+Retrieving maximum program size .pio\build\heltec_wifi_lora_32_V3_research\firmware.elf
+Checking size .pio\build\heltec_wifi_lora_32_V3_research\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]   9.7% (used 31768 bytes from 327680 bytes)
+Flash: [=         ]  10.3% (used 342800 bytes from 3342336 bytes)
+Building .pio\build\heltec_wifi_lora_32_V3_research\firmware.bin
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+Creating binary "firmware.factory.bin" with:
+    Offset   | File
+ -  0x0000   | bootloader.bin
+ -  0x8000   | partitions.bin
+ -  0xe000   | boot_app0.bin
+ -  0x10000  | firmware.bin
+Successfully created combined binary image.
+========================= [SUCCESS] Took 45.01 seconds =========================
+
+Environment                      Status    Duration
+-------------------------------  --------  ------------
+heltec_wifi_lora_32_V3_research  SUCCESS   00:00:45.013
+========================= 1 succeeded in 00:00:45.013 =========================
+Exit code: 0
+
+$ pio run -e heltec_wifi_lora_32_V3_multiclient
+Processing heltec_wifi_lora_32_V3_multiclient (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- Wire @ 3.3.11
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\app\firmware_runtime.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\app\multiclient_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\app\provisioning_console.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\main.cpp.o
+Linking .pio\build\heltec_wifi_lora_32_V3_multiclient\firmware.elf
+                            Memory Type Usage Summary
+┌─────────────────────┬──────────────┬──────────┬────────────────┬───────────────┐
+│ Memory Type/Section │ Used [bytes] │ Used [%] │ Remain [bytes] │ Total [bytes] │
+├─────────────────────┼──────────────┼──────────┼────────────────┼───────────────┤
+│ Flash Code          │       234328 │          │                │               │
+│    .text            │       234328 │          │                │               │
+│ Flash Data          │        89328 │          │                │               │
+│    .rodata          │        77556 │          │                │               │
+│    .eh_frame        │        11516 │          │                │               │
+│    .appdesc         │          256 │          │                │               │
+│ DIRAM               │        82068 │    24.01 │         259692 │        341760 │
+│    .text            │        47303 │    13.84 │                │               │
+│    .bss             │        19936 │     5.83 │                │               │
+│    .data            │        14829 │     4.34 │                │               │
+│ IRAM                │        16384 │    100.0 │              0 │         16384 │
+│    .text            │        15356 │    93.73 │                │               │
+│    .vectors         │         1028 │     6.27 │                │               │
+└─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘
+Total image size: 402172 bytes (.bin may be padded larger)
+Note: The reported total sizes may be smaller than those in the technical reference manual due to reserved memory and application configuration. The total flash size available for the application is not included by default, as it cannot be reliably determined due to the presence of other data like the bootloader, partition table, and application partition size. The total external RAM size is not included either, because the amount of RAM connected to the chip is detected at boot and is not known during the build.
+Retrieving maximum program size .pio\build\heltec_wifi_lora_32_V3_multiclient\firmware.elf
+Checking size .pio\build\heltec_wifi_lora_32_V3_multiclient\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]  10.6% (used 34768 bytes from 327680 bytes)
+Flash: [=         ]  11.7% (used 390400 bytes from 3342336 bytes)
+Building .pio\build\heltec_wifi_lora_32_V3_multiclient\firmware.bin
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+Creating binary "firmware.factory.bin" with:
+    Offset   | File
+ -  0x0000   | bootloader.bin
+ -  0x8000   | partitions.bin
+ -  0xe000   | boot_app0.bin
+ -  0x10000  | firmware.bin
+Successfully created combined binary image.
+========================= [SUCCESS] Took 21.93 seconds =========================
+
+Environment                         Status    Duration
+----------------------------------  --------  ------------
+heltec_wifi_lora_32_V3_multiclient  SUCCESS   00:00:21.927
+========================= 1 succeeded in 00:00:21.927 =========================
+Exit code: 0
+
+$ pio run -e heltec_wifi_lora_32_V3_adaptive
+Processing heltec_wifi_lora_32_V3_adaptive (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- Wire @ 3.3.11
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\app\firmware_runtime.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\app\multiclient_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\app\provisioning_console.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\main.cpp.o
+Linking .pio\build\heltec_wifi_lora_32_V3_adaptive\firmware.elf
+                            Memory Type Usage Summary
+┌─────────────────────┬──────────────┬──────────┬────────────────┬───────────────┐
+│ Memory Type/Section │ Used [bytes] │ Used [%] │ Remain [bytes] │ Total [bytes] │
+├─────────────────────┼──────────────┼──────────┼────────────────┼───────────────┤
+│ Flash Code          │       237036 │          │                │               │
+│    .text            │       237036 │          │                │               │
+│ Flash Data          │        90016 │          │                │               │
+│    .rodata          │        78196 │          │                │               │
+│    .eh_frame        │        11564 │          │                │               │
+│    .appdesc         │          256 │          │                │               │
+│ DIRAM               │        82516 │    24.14 │         259244 │        341760 │
+│    .text            │        47303 │    13.84 │                │               │
+│    .bss             │        20384 │     5.96 │                │               │
+│    .data            │        14829 │     4.34 │                │               │
+│ IRAM                │        16384 │    100.0 │              0 │         16384 │
+│    .text            │        15356 │    93.73 │                │               │
+│    .vectors         │         1028 │     6.27 │                │               │
+└─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘
+Total image size: 405568 bytes (.bin may be padded larger)
+Note: The reported total sizes may be smaller than those in the technical reference manual due to reserved memory and application configuration. The total flash size available for the application is not included by default, as it cannot be reliably determined due to the presence of other data like the bootloader, partition table, and application partition size. The total external RAM size is not included either, because the amount of RAM connected to the chip is detected at boot and is not known during the build.
+Retrieving maximum program size .pio\build\heltec_wifi_lora_32_V3_adaptive\firmware.elf
+Checking size .pio\build\heltec_wifi_lora_32_V3_adaptive\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]  10.7% (used 35216 bytes from 327680 bytes)
+Flash: [=         ]  11.8% (used 393748 bytes from 3342336 bytes)
+Building .pio\build\heltec_wifi_lora_32_V3_adaptive\firmware.bin
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+Creating binary "firmware.factory.bin" with:
+    Offset   | File
+ -  0x0000   | bootloader.bin
+ -  0x8000   | partitions.bin
+ -  0xe000   | boot_app0.bin
+ -  0x10000  | firmware.bin
+Successfully created combined binary image.
+========================= [SUCCESS] Took 22.33 seconds =========================
+
+Environment                      Status    Duration
+-------------------------------  --------  ------------
+heltec_wifi_lora_32_V3_adaptive  SUCCESS   00:00:22.330
+========================= 1 succeeded in 00:00:22.330 =========================
+Exit code: 0
+
+$ pio run -e heltec_wifi_lora_32_V3_rotating
+Processing heltec_wifi_lora_32_V3_rotating (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- Wire @ 3.3.11
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\app\firmware_runtime.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\app\multiclient_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\app\provisioning_console.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\main.cpp.o
+Linking .pio\build\heltec_wifi_lora_32_V3_rotating\firmware.elf
+                            Memory Type Usage Summary
+┌─────────────────────┬──────────────┬──────────┬────────────────┬───────────────┐
+│ Memory Type/Section │ Used [bytes] │ Used [%] │ Remain [bytes] │ Total [bytes] │
+├─────────────────────┼──────────────┼──────────┼────────────────┼───────────────┤
+│ Flash Code          │       238128 │          │                │               │
+│    .text            │       238128 │          │                │               │
+│ DIRAM               │        91228 │    26.69 │         250532 │        341760 │
+│    .text            │        47303 │    13.84 │                │               │
+│    .bss             │        29096 │     8.51 │                │               │
+│    .data            │        14829 │     4.34 │                │               │
+│ Flash Data          │        89960 │          │                │               │
+│    .rodata          │        78116 │          │                │               │
+│    .eh_frame        │        11588 │          │                │               │
+│    .appdesc         │          256 │          │                │               │
+│ IRAM                │        16384 │    100.0 │              0 │         16384 │
+│    .text            │        15356 │    93.73 │                │               │
+│    .vectors         │         1028 │     6.27 │                │               │
+└─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘
+Total image size: 406604 bytes (.bin may be padded larger)
+Note: The reported total sizes may be smaller than those in the technical reference manual due to reserved memory and application configuration. The total flash size available for the application is not included by default, as it cannot be reliably determined due to the presence of other data like the bootloader, partition table, and application partition size. The total external RAM size is not included either, because the amount of RAM connected to the chip is detected at boot and is not known during the build.
+Retrieving maximum program size .pio\build\heltec_wifi_lora_32_V3_rotating\firmware.elf
+Checking size .pio\build\heltec_wifi_lora_32_V3_rotating\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]  13.4% (used 43928 bytes from 327680 bytes)
+Flash: [=         ]  11.8% (used 394760 bytes from 3342336 bytes)
+Building .pio\build\heltec_wifi_lora_32_V3_rotating\firmware.bin
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+Creating binary "firmware.factory.bin" with:
+    Offset   | File
+ -  0x0000   | bootloader.bin
+ -  0x8000   | partitions.bin
+ -  0xe000   | boot_app0.bin
+ -  0x10000  | firmware.bin
+Successfully created combined binary image.
+========================= [SUCCESS] Took 21.59 seconds =========================
+
+Environment                      Status    Duration
+-------------------------------  --------  ------------
+heltec_wifi_lora_32_V3_rotating  SUCCESS   00:00:21.593
+========================= 1 succeeded in 00:00:21.593 =========================
+Exit code: 0
+
+$ pio run -e heltec_wifi_lora_32_V3_secure
+Processing heltec_wifi_lora_32_V3_secure (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- Wire @ 3.3.11
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\app\firmware_runtime.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\app\multiclient_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\app\provisioning_console.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\main.cpp.o
+Linking .pio\build\heltec_wifi_lora_32_V3_secure\firmware.elf
+                            Memory Type Usage Summary
+┌─────────────────────┬──────────────┬──────────┬────────────────┬───────────────┐
+│ Memory Type/Section │ Used [bytes] │ Used [%] │ Remain [bytes] │ Total [bytes] │
+├─────────────────────┼──────────────┼──────────┼────────────────┼───────────────┤
+│ Flash Code          │       284040 │          │                │               │
+│    .text            │       284040 │          │                │               │
+│ Flash Data          │       100612 │          │                │               │
+│    .rodata          │        88064 │          │                │               │
+│    .eh_frame        │        12292 │          │                │               │
+│    .appdesc         │          256 │          │                │               │
+│ DIRAM               │        94408 │    27.62 │         247352 │        341760 │
+│    .text            │        47507 │     13.9 │                │               │
+│    .bss             │        32000 │     9.36 │                │               │
+│    .data            │        14901 │     4.36 │                │               │
+│ IRAM                │        16384 │    100.0 │              0 │         16384 │
+│    .text            │        15356 │    93.73 │                │               │
+│    .vectors         │         1028 │     6.27 │                │               │
+└─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘
+Total image size: 463444 bytes (.bin may be padded larger)
+Note: The reported total sizes may be smaller than those in the technical reference manual due to reserved memory and application configuration. The total flash size available for the application is not included by default, as it cannot be reliably determined due to the presence of other data like the bootloader, partition table, and application partition size. The total external RAM size is not included either, because the amount of RAM connected to the chip is detected at boot and is not known during the build.
+Retrieving maximum program size .pio\build\heltec_wifi_lora_32_V3_secure\firmware.elf
+Checking size .pio\build\heltec_wifi_lora_32_V3_secure\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]  14.3% (used 46904 bytes from 327680 bytes)
+Flash: [=         ]  13.5% (used 450896 bytes from 3342336 bytes)
+Building .pio\build\heltec_wifi_lora_32_V3_secure\firmware.bin
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+Creating binary "firmware.factory.bin" with:
+    Offset   | File
+ -  0x0000   | bootloader.bin
+ -  0x8000   | partitions.bin
+ -  0xe000   | boot_app0.bin
+ -  0x10000  | firmware.bin
+Successfully created combined binary image.
+========================= [SUCCESS] Took 24.26 seconds =========================
+
+Environment                    Status    Duration
+-----------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  SUCCESS   00:00:24.261
+========================= 1 succeeded in 00:00:24.261 =========================
+Exit code: 0

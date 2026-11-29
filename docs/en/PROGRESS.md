@@ -5,13 +5,13 @@
 <!-- current-state:start -->
 | Check | Result |
 |---|---|
-| Firmware / protocol | `0.2.0-alpha.1` / `5` (default) · `6` (rotation) · `7` (secure) |
+| Firmware / protocol | `0.2.0-alpha.2` / `5` (default) · `6` (rotation) · `7` (secure) |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
 | Adaptive image | `heltec_wifi_lora_32_V3_adaptive`, ESP32 build passed. Native cases 46/46, including all three ADR rules. |
 | Rotating image | `heltec_wifi_lora_32_V3_rotating`, 8/8 native cases |
-| Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2 and 16/16 secure native cases passed |
+| Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2 and 20/20 secure native cases passed |
 | Fixed-SF image | `heltec_wifi_lora_32_V3_multiclient`, ESP32 build passed, 15/15 runtime cases |
-| Regression totals | 6 ESP32 builds, 441/441 native cases and 69/69 Python cases passed |
+| Regression totals | 6 ESP32 builds, 445/445 native cases and 70/70 Python cases passed |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
@@ -19,7 +19,12 @@
 **SOFTWARE VERIFIED / HARDWARE VALIDATION PENDING.** Both v7 roles
 loaded their provisioned credentials. The Gateway reproduced the original
 Beacon deadline failure. See ERR-075 for the physical retest after the
-fix. A complete two-board authenticated exchange remains to be measured.
+fix. Iteration 039 reproduces and fixes a Client retry failure on the
+host and adds a serial probe to exercise the stock build. No Heltec
+serial port was available to reproduce the reported two-board failure.
+Iteration 040 verifies that the Client can process a later ACK after a
+stalled poll and resume delivery after three missed Beacons in simulation.
+A complete authenticated exchange remains to be measured on both boards.
 Measure Client verification, runtime stack and heap, radio turnaround,
 coverage, power-loss recovery, NVS fault behavior and actual Gateway
 transmit airtime before arranging a controlled pilot. Confirm the on-site

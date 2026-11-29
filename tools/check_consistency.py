@@ -83,9 +83,13 @@ def check(root):
         errors.append("platformio.ini and protocol: rotating environment or wire version missing")
     secure_source = (root / "src/common/protocol/secure_wire.h").read_text(encoding="utf-8")
     secure_version = re.search(r"\bwireVersion\s*=\s*(\d+)\s*;", secure_source)
+    secure_schedule = re.search(
+        r"#if defined\(ADAPTIVE_LORA_SECURE\)\s+constexpr uint16_t kScheduleVersion\s*=\s*(\d+)\s*;",
+        protocol_source,
+    )
     secure_env = board + "_secure"
     secure_config = config[f"env:{secure_env}"] if secure_env in environments else {}
-    if (not secure_version or secure_config.get("extends") != f"env:{rotating}"
+    if (not secure_version or not secure_schedule or secure_config.get("extends") != f"env:{rotating}"
             or "ADAPTIVE_LORA_SECURE=1" not in secure_config.get("build_flags", "")):
         errors.append("platformio.ini and protocol: secure environment or wire version missing")
     roster = (root / "include/research_roster.h").read_text(encoding="utf-8")
@@ -119,6 +123,11 @@ def check(root):
             errors.append(f"{name}: adaptive serial status must match the firmware")
         if secure_version and (f"`protocol={secure_version.group(1)}`" not in text or "`profile=secure`" not in text):
             errors.append(f"{name}: secure serial status must match the firmware")
+        if secure_schedule and not all(token in text for token in (
+            f"`SECURE_PROFILE,schedule_version={secure_schedule.group(1)}`",
+            f"`fw={firmware}`", "`probe`", "`result=accepted`",
+        )):
+            errors.append(f"{name}: secure probe and schedule must match the firmware")
         if ceiling and f"`bench_payload_ceiling_bytes={ceiling.group(1)}`" not in text:
             errors.append(f"{name}: bench payload ceiling must match the firmware")
         for token in ("PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_FIXED_SF_COMPARISON",
@@ -132,6 +141,8 @@ def check(root):
             errors.append(f"{figure}: missing or invalid algorithm PNG")
     for name, guide, protocol_page in zip(READMES, GUIDES, PROTOCOLS):
         text = (root / name).read_text(encoding="utf-8")
+        if f"`{firmware}`" not in text or "`probe`" not in text:
+            errors.append(f"{name}: secure field candidate version and probe must be visible")
         if not all(f"]({target})" in text for target in (guide, protocol_page)):
             errors.append(f"{name}: link directly to setup and protocol")
         images = re.findall(r"!\[[^\]]+\]\(([^\s]+)\)", text)

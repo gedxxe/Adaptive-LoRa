@@ -463,7 +463,7 @@ Those estimates omitted the freshness exchange and the extra processing guard. T
 
 ## Secure wire v7
 
-Build `heltec_wifi_lora_32_V3_secure` for both roles. The current v7 firmware requires `schedule_version=2` in the authenticated header. Upgrade the Gateway and every Client together. Existing v7 credentials stay valid after firmware upload. The existing v1, v2, v3, v5 and v6 images remain comparison profiles. The secure radio buffer allows 237 B. The 28 B inner header and 96 B inner codec limit are unchanged. The inner length byte counts the body before the security trailer.
+Build `heltec_wifi_lora_32_V3_secure` for both roles. The current v7 firmware requires `schedule_version=2` in the authenticated header. When migrating from revision 1, upgrade the Gateway and every Client together. Existing v7 credentials stay valid after firmware upload. The existing v1, v2, v3, v5 and v6 images remain comparison profiles. The secure radio buffer allows 237 B. The 28 B inner header and 96 B inner codec limit are unchanged. The inner length byte counts the body before the security trailer.
 
 | Packet | Complete on-air bytes | Protection |
 |---|---:|---|
@@ -477,13 +477,18 @@ Here $n$ is the roster count and $\lambda$ is the application payload size. The 
 
 The Gateway verifies a per-Client MAC before saving a Request. Clients verify Gateway signatures using the network's provisioned public key. The signed bytes include the visible routing header, message type, schedule, frame, role-specific boot ID and payload, plus the credential generation and full Gateway epoch. A Client key allows that Client to submit records under its own ID. It cannot sign Gateway messages or submit as another Client.
 
-A verified Beacon from a new epoch gives the Client a tentative schedule. The Client generates a new 128-bit challenge for each Request. A valid, timely Grant must echo 96 bits of that challenge and match the frame, Client boot ID and requested size before the Client can confirm the epoch or send DATA. Until then, the Client retains the previous confirmed delivery state. A recorded Beacon can elicit a Request after loss of synchronization. A recorded Grant lacks the fresh challenge echo. The Client verifies feedback for the current session, frame and round after it has started a DATA transmission. Duplicate authenticated DATA calls the application at most once in that transaction.
+A verified Beacon from a new epoch gives the Client a tentative schedule. The Client generates a new 128-bit challenge for each Request. A valid, timely Grant must echo 96 bits of that challenge and match the frame, Client boot ID and requested size before the Client can confirm the epoch or send DATA. Until then, the Client retains the previous confirmed delivery state. A recorded Beacon can elicit a Request after loss of synchronization. A recorded Grant lacks the fresh challenge echo. After the matching Grant, the Client verifies feedback for the current session, frame and round. A signed retry grant can recover a local TX start failure. Delivery acceptance still requires the Client to have started a DATA transmission. Duplicate authenticated DATA calls the application at most once in that transaction.
 
 The devices seed Mbed TLS CTR-DRBG using the ESP32-S3 startup entropy source before enabling the radio. Each Gateway boot and frame-counter rollover generates a new 128-bit epoch. HKDF-SHA-256 derives a Request MAC key by credential generation and a DATA key by generation, Gateway epoch and full Client challenge. It uses separate labels for Request and DATA. DATA authenticates the inner header as associated data. Its 13-byte nonce uses bytes 12–23 (sender boot, frame, sequence and reserved configuration fields), followed by the v7 domain byte. A new frame changes the nonce under the same key. A new handshake changes the key, assuming the startup entropy source and HKDF are sound. Once sealed, every retry copies exactly the cached ciphertext and tag. No packet advances a flash counter. [CCM](https://csrc.nist.gov/pubs/sp/800/38/c/upd1/final) · [HKDF](https://datatracker.ietf.org/doc/html/rfc5869)
 
 The operator provisions the private trust material offline. Runtime never installs, repairs, or generates persistent credentials. The secure role record and key record live in separate namespaces from the plaintext role. Missing, unreadable, inconsistent or unseedable state keeps the radio off, including after default NVS formatting. Restoring the same valid credentials renews session keys through fresh handshakes. Flash rollback can still restore revoked trust material. Recovery after a restore therefore requires new credentials and a new generation for all active boards. Secure Boot, flash/NVS encryption and rollback controls need a separate board acceptance step. RF interference, traffic metadata and a compromised Gateway remain outside these protections.
 
 ### Secure schedule capacity
+
+The receiver checks feedback against the window of the round carried in
+the packet. Once authenticated, its radio completion timestamp lets the
+Client skip expired rounds before applying the bitmap. It never infers a
+retry slot from a missed bitmap.
 
 The Gateway measured 121.595 ms to seal a Beacon on the Heltec before this update. The former 60 ms launch window canceled it. The 200 ms signing allowance rounds that measurement plus 50% headroom up to the next 40 ms. The 300 ms Client verification allowance covers twice the measured signing time with headroom and still needs physical verification.
 

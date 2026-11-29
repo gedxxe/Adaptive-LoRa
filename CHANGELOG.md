@@ -3,9 +3,13 @@
 This file records externally relevant firmware and documentation
 changes. It is not a substitute for the append-only build memory.
 
-## Unreleased
+## 0.2.0-alpha.2 — 2026-11-29
 
 ### Secure rotating candidate
+
+- Use the received timestamp and authenticated round to process the first valid ACK after a Client loop stall. Report the release version and the Adaptive-LoRa build name in serial status.
+
+- A Client can use a matching signed retry grant after its first DATA launch fails. The secure serial console exposes the schedule revision and queues one test report with `probe`.
 
 - Fixed Gateway Beacon, Grant and ACK timing on ESP32-S3 with a separate signed control budget. Wire v7 schedule revision 2 requires both roles to update and uses the existing credentials.
 - Added wire v7 with P-256 Gateway signatures, authenticated Requests and AES-128-CCM DATA. Retries use the original ciphertext.

@@ -394,7 +394,8 @@ void test_simulated_reboot_loads_saved_role_and_new_session() {
 }
 void test_status_preserves_reset_reason_version_and_unset_diagnostics() {
     Fixture f; hostReset().reason = 11; f.start();
-    contains("fw=0.2.0-alpha.1,protocol=1"); contains("reset_reason=11"); contains("chip=N/A");
+    contains((std::string("fw=") + kFirmwareVersion + ",protocol=1,build_id=adaptive-lora").c_str());
+    contains("reset_reason=11"); contains("chip=N/A");
     contains("scope=inactive_defaults,role=UNSET"); contains("rssi_dbm=N/A,snr_db=N/A"); f.noRadio();
 }
 }  // namespace

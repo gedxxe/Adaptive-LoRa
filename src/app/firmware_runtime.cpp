@@ -81,6 +81,13 @@ void FirmwareRuntime::status() {
         radio_.initialized() ? radio_.chip() : "N/A", kFirmwareVersion, wireVersion, kBuildId,
         static_cast<int>(esp_reset_reason()), log_.dropped(), profile);
     log_.text(line);
+#if defined(ADAPTIVE_LORA_SECURE)
+    std::snprintf(line, sizeof(line),
+        "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u",
+        unsigned(multiclient::kScheduleVersion), unsigned(payload_.pending()),
+        unsigned(example_ && loaded_.role == DeviceRole::CLIENT));
+    log_.text(line);
+#endif
 #if defined(ADAPTIVE_LORA_MULTICLIENT)
     if (!loadError_ && loaded_.role == DeviceRole::GATEWAY) {
 #if defined(ADAPTIVE_LORA_ROTATING)
@@ -221,8 +228,22 @@ void FirmwareRuntime::command(ConsoleAction action) {
             log_.text("command=config set node-id <1..65534>");
             log_.text("command=config set gateway-id <1..65534>");
             log_.text("command=config set hello-interval-ms <1000..3600000>");
+#if defined(ADAPTIVE_LORA_SECURE)
+            log_.text("command=probe (queue one synthetic 32-byte report on the Client)");
+#endif
             break;
         case ConsoleAction::STATUS: status(); break;
+#if defined(ADAPTIVE_LORA_SECURE)
+        case ConsoleAction::PROBE: {
+            constexpr char sample[] = "Adaptive-LoRa secure link probe!";
+            static_assert(sizeof(sample) - 1 == multiclient::kBenchPayloadBytes,
+                          "The link probe must match the secure schedule payload ceiling");
+            const auto result = submitPayload(reinterpret_cast<const uint8_t*>(sample), sizeof(sample) - 1);
+            log_.event("SECURE_PROBE", result == SubmitResult::QUEUED ? "queued" :
+                (result == SubmitResult::BUSY ? "busy" : "inactive"));
+            break;
+        }
+#endif
         case ConsoleAction::SHOW: {
             const char* error = validateConfig(console_.staging());
             showConfig(console_.staging(), "staged", error ? error : "valid");
