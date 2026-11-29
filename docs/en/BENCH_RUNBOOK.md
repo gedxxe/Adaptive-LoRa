@@ -198,10 +198,9 @@ capture tool's eight Client ports for a sample of links across groups.
 
 ## Test the secure candidate
 
-For an already provisioned v7 pair, keep the existing NVS credentials and
-upload `heltec_wifi_lora_32_V3_secure` with schedule revision 2 to any board
-still using revision 1. Use the `0.2.0-alpha.2` Client build for the
-serial probe. `status` reports `fw=0.2.0-alpha.2`, `protocol=7`,
+For an already provisioned v7 pair, keep the existing NVS credentials.
+Use the same `heltec_wifi_lora_32_V3_secure` build on both boards for
+the test. It uses schedule revision 2. `status` reports `fw=0.2.0-alpha.3`, `protocol=7`,
 `profile=secure` and `build_id=adaptive-lora` on the current image.
 Confirm `V3_BEACON_TX` with `schedule_version=2` and `result=started`
 on the Gateway. On the Client send `status` and confirm
@@ -224,6 +223,10 @@ check that the pair delivers another report. Use the recorded frame IDs
 to identify the failing stage if the pair stalls. A Beacon TX start
 shows only the Gateway's launch. `beacon=search`, `no_matching_grant`,
 and a DATA result of `retry_exhausted_unknown` locate different failures.
+`security_launch_late` means sealing consumed the launch window.
+`radio_launch_late` means the window ran out during radio preparation.
+For either result, use the event and frame ID to identify which slot
+was skipped and check the next scheduled attempt.
 
 Use synthetic samples and an authorized RF setup. The secure image keeps 915.0 MHz, BW125, SF9 control, CR4/5 and a 22 dBm TX request. Confirm the permitted frequency, antenna gain, EIRP and airtime for the actual setup before radiating.
 

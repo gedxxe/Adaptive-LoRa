@@ -38,7 +38,7 @@ public:
         mode = Mode::RX;
         return 0;
     }
-    int16_t transmit(const uint8_t* bytes, size_t length, uint32_t now) override {
+    int16_t transmit(const uint8_t* bytes, size_t length, uint32_t now, uint64_t = 0) override {
         ++txCalls;
         if (!bytes || length < kHeaderSize || length > kRadioPacketLimit || transmitting() || !healthy()) {
             ++contractViolations;

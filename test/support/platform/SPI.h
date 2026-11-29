@@ -4,6 +4,7 @@
 #endif
 #include <cstddef>
 #include <cstdint>
+#include <esp_timer.h>
 #include "project_config.h"
 
 constexpr int MSBFIRST = 1, SPI_MODE0 = 0;
@@ -19,6 +20,7 @@ struct State {
     size_t traceLength = 0;
     bool overflow = false;
     int16_t codes[COUNT]{};
+    uint64_t delayUs[COUNT]{};
     int cs = -1, dio = -1, reset = -1, busy = -1;
     int spiSck = -1, spiMiso = -1, spiMosi = -1, spiCs = -1;
     uint32_t spiHz = 0;
@@ -27,7 +29,7 @@ struct State {
     uint8_t sf = 0, cr = 0, sync = 0, crc = 0;
     int8_t power = 0;
     uint16_t preamble = 0;
-    bool ldo = true, dioHigh = false;
+    bool ldo = true, dioHigh = false, busyHigh = false;
     void (*callback)() = nullptr;
     uint32_t rxTimeout = 0, rxFlags = 0, rxMask = 0, irqFlags = 0;
     size_t rxLength = 0, packetLength = 0, txLength = 0, readLength = 0, toaLength = 0;
@@ -39,6 +41,7 @@ struct State {
     uint32_t toa = 12345;
     int16_t record(Call call) {
         ++calls[call];
+        host_clock::advance(delayUs[call]);
         if (traceLength < 64) trace[traceLength++] = call;
         else overflow = true;
         return codes[call];
@@ -63,5 +66,6 @@ struct HostSPI {
 inline HostSPI& hostSPI() { static HostSPI value; return value; }
 #define SPI (hostSPI())
 inline int digitalRead(int pin) {
-    return pin == host_adapter::state().dio && host_adapter::state().dioHigh;
+    const auto& s = host_adapter::state();
+    return (pin == s.dio && s.dioHigh) || (pin == s.busy && s.busyHigh);
 }

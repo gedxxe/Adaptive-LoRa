@@ -36,7 +36,7 @@ public:
     virtual bool takeIrqTimestampUs(uint64_t& timestamp) = 0;
     virtual int16_t standby() = 0;
     virtual int16_t startReceive() = 0;
-    virtual int16_t startTransmit(const uint8_t* bytes, size_t length) = 0;
+    virtual int16_t startTransmit(const uint8_t* bytes, size_t length, uint64_t launchBeforeUs = 0) = 0;
     virtual int16_t finishTransmit() = 0;
     virtual int16_t finishReceive() = 0;
     virtual uint32_t getIrqFlags() = 0;

@@ -6,7 +6,7 @@
 #endif
 
 namespace adaptive_lora {
-constexpr char kFirmwareVersion[] = "0.2.0-alpha.2";
+constexpr char kFirmwareVersion[] = "0.2.0-alpha.3";
 constexpr char kBuildId[] = "adaptive-lora";
 constexpr uint8_t kProtocolVersion = 1;
 constexpr uint16_t kConfigSchema = 1;

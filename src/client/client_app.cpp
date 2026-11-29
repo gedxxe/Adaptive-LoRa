@@ -43,16 +43,18 @@ void ClientApp::finish(const char* result, const RadioEvent* event, bool txFailu
 }
 void ClientApp::update(uint32_t now, const RadioEvent& event, bool allowNew) {
     if (allowNew && sessionFailed_) renewSession(now);
+    const auto at = event.hasCompletionTime && !event.completionTimeEstimated ?
+        static_cast<uint32_t>(event.completedAt(static_cast<uint64_t>(esp_timer_get_time()))) : now;
     if (event.type == RadioEventType::TX_DONE && state_ == State::TRANSMITTING) {
         log_.event("TX_DONE", "hello_sent", &outstanding_);
         state_ = State::WAIT_ACK;
-        ackDeadline_ = now + kAckTimeoutUs;
+        ackWindowOpenedAt_ = at;
     } else if (event.type == RadioEventType::RX_DONE) {
         Frame ack;
         const auto decoded = decodeFrame(event.bytes, event.length, config_.networkId, config_.nodeId, ack);
         log_.event("RX_DONE", "packet", decoded == CodecResult::OK ? &ack : nullptr, &event);
         if (decoded != CodecResult::OK) log_.event("FRAME_REJECT", codecResultName(decoded), nullptr, &event);
-        else if (state_ != State::WAIT_ACK || deadlineReached(now, ackDeadline_) ||
+        else if (state_ != State::WAIT_ACK || at - ackWindowOpenedAt_ >= kAckTimeoutUs ||
                  !ackMatches(ack, outstanding_, config_.gatewayId))
             log_.event("FRAME_REJECT", "ack_identity_or_state_mismatch", &ack, &event);
         else finish("accepted", &event);
@@ -62,16 +64,16 @@ void ClientApp::update(uint32_t now, const RadioEvent& event, bool allowNew) {
                    "receive_or_tx_error", &outstanding_, &event, event.code);
         if (state_ == State::TRANSMITTING) finish("tx_failed", nullptr, true);
     }
-    if (state_ == State::WAIT_ACK && deadlineReached(now, ackDeadline_)) finish("timeout");
+    if (state_ == State::WAIT_ACK && deadlineReached(now, ackWindowOpenedAt_ + kAckTimeoutUs)) finish("timeout");
     if (!allowNew) return;
     if (!radio_.receiving() && !radio_.transmitting() &&
-        (recoveryAttempts_ == 0 || (recoveryAttempts_ < 3 && deadlineReached(now, recoverAt_)))) {
+        (!rxRetryPending_ || deadlineReached(now, recoverAt_))) {
         const int16_t code = radio_.receive();
+        rxRetryPending_ = code != 0;
         if (code) {
-            ++recoveryAttempts_;
             recoverAt_ = now + kRadioRecoveryUs;
             log_.event("RADIO_ERROR", "rx_start_failed", nullptr, nullptr, code);
-        } else recoveryAttempts_ = 0;
+        }
     }
     if (state_ != State::IDLE || !radio_.healthy() ||
         static_cast<uint64_t>(esp_timer_get_time()) < nextHelloUs_) return;

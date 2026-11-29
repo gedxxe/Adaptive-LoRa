@@ -1177,3 +1177,70 @@ check when applying the authenticated bitmap after expiring older
 rounds. Native tests accept round 1 on the first poll and deliver nine
 reports across a three-Beacon outage using the timing budget.
 [Regression](../../logs/test/iteration-040-secure-fixed.log)
+
+## ERR-080 — Secure radio staging could dispatch outside the slot
+
+Inject one Gateway launch allowance of delay into radio staging in
+`pio test -e native_secure -v`. The production adapter issued SET_TX after
+the slot closed (exit 1). The v7 scheduler now passes the absolute limit
+to the adapter, which checks before and after staging. The final test
+covers standby and staging delays, zero SET_TX calls for the skipped
+Beacon, and a normal launch in the next frame. A BUSY-high check also
+propagates a radio error without issuing SET_TX.
+[Reproduction](../../logs/test/iteration-041-red-secure.log) ·
+[Regression](../../logs/test/iteration-041-native-final.log)
+
+## ERR-081 — Delayed radio poll discarded an on-time TX_DONE
+
+With a TX_DONE IRQ captured one microsecond before expiry, poll one
+microsecond after expiry in `pio test -e native -f test_radio_driver -v`.
+The old driver returned an error (exit 1). The driver now checks the
+captured timestamp and terminal flags before stopping. Untimestamped,
+late and contradictory flags still time out. The regression includes
+a TX window crossing the low 32-bit clock wrap.
+[Reproduction](../../logs/test/iteration-041-red-driver.log) ·
+[Regression](../../logs/test/iteration-041-native-final.log)
+
+## ERR-082 — v1 RX stopped retrying after three failures
+
+Inject four transient RX-start failures on each role in
+`pio test -e native -f test_app_integration -v`. The fourth attempt was
+never made (exit 1). Both applications now retain the one-second
+backoff and a pending retry. The host cases complete a new HELLO/ACK
+exchange once RX becomes available.
+[Reproduction](../../logs/test/iteration-041-red-pair.log) ·
+[Regression](../../logs/test/iteration-041-native-final.log)
+
+## ERR-083 — v1 ACK timing depended on poll latency
+
+In the same pair suite, complete an ACK before the deadline and service it
+after expiry. In a second case, service TX_DONE late and deliver the ACK
+at the true deadline. The old Client rejected the first case and accepted
+the second (exit 1). It now measures the one-second ACK window from HELLO
+completion and checks the timestamp of the matching ACK when captured.
+With only a DIO1 level, v1 retains its fresh loop-time fallback.
+[Reproduction](../../logs/test/iteration-041-red-pair-timing.log) ·
+[Regression](../../logs/test/iteration-041-native-final.log)
+
+## Iteration 041 host fixture corrections
+
+- The first post-fix staging test set the scheduler time 1 µs ahead of
+  the fake adapter clock, so injection stopped 1 µs before the deadline.
+  `pio test -e native_secure -v` returned 1. Aligning both observations
+  produced the intended exact-boundary test and returned 0.
+  [Initial fixture](../../logs/test/iteration-041-secure.log) ·
+  [Aligned clock](../../logs/test/iteration-041-secure-clock-aligned.log)
+- The expanded secure link fixture initially used `<optional>`, absent from
+  the installed native libstdc++. Compilation exited 1. The fixture now
+  uses host-only `std::unique_ptr` for the additional Client instances.
+  [Compile failure](../../logs/test/iteration-041-secure-eight-clients.log) ·
+  [Eight-Client regression](../../logs/test/iteration-041-secure-eight-clients-run.log)
+- The first full native run returned 1 for `native` and 0 for the four
+  other environments. The v1 loop used estimated initial poll times in
+  three tests that require the fresh loop-time fallback. The driver now
+  marks estimates explicitly. A fourth assertion expected the previous
+  three-attempt RX limit, and now checks continued backoff and TX silence.
+  [Initial full run](../../logs/test/iteration-041-native.log)
+- The restricted `g++ --version` probe returned 1 with “The system cannot
+  execute the specified program.” The same probe on the host returned 0
+  and identified MinGW GCC 6.3.0.

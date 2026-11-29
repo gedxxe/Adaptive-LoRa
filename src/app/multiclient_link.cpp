@@ -277,6 +277,7 @@ Frame MulticlientLink::frame(MessageType type, uint16_t sequence) const {
 bool MulticlientLink::send(const Frame& f, uint64_t now, const char* event, uint64_t slotStart) {
     uint8_t bytes[kRadioPacketLimit];
     size_t length = 0;
+    uint64_t launchBeforeUs = 0;
 #if defined(ADAPTIVE_LORA_SECURE)
     const auto cryptoStart = static_cast<uint64_t>(esp_timer_get_time());
     if (!security_.seal(f, roster_, index_, bytes, length)) {
@@ -288,9 +289,10 @@ bool MulticlientLink::send(const Frame& f, uint64_t now, const char* event, uint
     const auto limit = config_.role == DeviceRole::GATEWAY ? kControlLaunchUs : kLaunchUs;
     if (!launchWindow(now, slotStart, limit)) {
         ++telemetry_.cryptoLate;
-        log_.event(event, "security_launch_late", &f);
+        log_.event(event, "security_launch_late", &f, nullptr, 0, 0, radioSf_);
         return false;
     }
+    launchBeforeUs = slotStart + limit;
 #else
     (void)slotStart;
     const auto result = encode(f, bytes, sizeof(bytes), length);
@@ -301,7 +303,11 @@ bool MulticlientLink::send(const Frame& f, uint64_t now, const char* event, uint
         log_.event(event, "radio_unavailable", &f);
         return false;
     }
-    const int16_t code = radio_.transmit(bytes, length, static_cast<uint32_t>(now));
+    const int16_t code = radio_.transmit(bytes, length, static_cast<uint32_t>(now), launchBeforeUs);
+    if (code == radio_status::txLaunchExpired) {
+        log_.event(event, "radio_launch_late", &f, nullptr, code, 0, radioSf_);
+        return false;
+    }
     if (code) ++telemetry_.radioErrors;
     log_.event(event, code ? "tx_error" : "started", &f, nullptr, code,
                kAdaptive ? airAtSf(length, radioSf_) : airtimeUs(length), radioSf_);

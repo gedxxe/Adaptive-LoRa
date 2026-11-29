@@ -25,12 +25,12 @@ void GatewayApp::begin(uint32_t now) {
 }
 void GatewayApp::listen(uint32_t now) {
     const int16_t code = radio_.receive();
+    rxRetryPending_ = code != 0;
     if (code) {
-        ++recoveryAttempts_;
         ++telemetry_.radioErrors;
         recoverAt_ = now + kRadioRecoveryUs;
         log_.event("RADIO_ERROR", "rx_start_failed", nullptr, nullptr, code);
-    } else recoveryAttempts_ = 0;
+    }
 }
 void GatewayApp::update(uint32_t now, const RadioEvent& event, bool allowNew) {
     if (allowNew && sessionFailed_) renewSession(now);
@@ -92,6 +92,6 @@ void GatewayApp::update(uint32_t now, const RadioEvent& event, bool allowNew) {
                    "receive_or_tx_error", nullptr, &event, event.code);
     }
     if (allowNew && !radio_.transmitting() && !radio_.receiving() &&
-        (recoveryAttempts_ == 0 || (recoveryAttempts_ < 3 && deadlineReached(now, recoverAt_)))) listen(now);
+        (!rxRetryPending_ || deadlineReached(now, recoverAt_))) listen(now);
 }
 }  // namespace adaptive_lora
