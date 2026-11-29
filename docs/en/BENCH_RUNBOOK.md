@@ -198,18 +198,39 @@ capture tool's eight Client ports for a sample of links across groups.
 
 ## Test the secure candidate
 
-For an already provisioned v7 pair, upload the current `heltec_wifi_lora_32_V3_secure`
-image to both boards. Keep the existing NVS images and credentials. The current
-firmware uses schedule revision 2 and rejects revision 1. Confirm
-`V3_BEACON_TX` with `schedule_version=2` and `result=started` on the Gateway.
-Then check Client verification and DATA/ACK on both serial outputs.
+For an already provisioned v7 pair, keep the existing NVS credentials and
+upload `heltec_wifi_lora_32_V3_secure` with schedule revision 2 to any board
+still using revision 1. Use the `0.2.0-alpha.2` Client build for the
+serial probe. `status` reports `fw=0.2.0-alpha.2`, `protocol=7`,
+`profile=secure` and `build_id=adaptive-lora` on the current image.
+Confirm `V3_BEACON_TX` with `schedule_version=2` and `result=started`
+on the Gateway. On the Client send `status` and confirm
+`SECURE_PROFILE,schedule_version=2`.
+On the Client, `beacon=synced` means it verified a recent Beacon. A
+Client can report `WAIT` while synced because it has no DATA result yet.
+
+Send `probe` on the Client at 115200 baud. The standard secure firmware
+queues one 32-byte test report for the next eligible Beacon. Expect
+`SECURE_PROBE,result=queued`, then look for the Client's `V3_REQUEST_TX`,
+the Gateway's `APP_PAYLOAD` with `bytes=32`, and the Client's
+`V3_PAYLOAD_RESULT` with `result=accepted` for the same frame. The
+probe reports `busy` when a payload is already pending and `inactive`
+on a Gateway or a Client without valid provisioning. Use the demo build
+flag below only for continuous synthetic traffic.
+
+Before a long field run, match three consecutive one-pair reports in both
+captures at close range. Then interrupt and restore the Gateway and
+check that the pair delivers another report. Use the recorded frame IDs
+to identify the failing stage if the pair stalls. A Beacon TX start
+shows only the Gateway's launch. `beacon=search`, `no_matching_grant`,
+and a DATA result of `retry_exhausted_unknown` locate different failures.
 
 Use synthetic samples and an authorized RF setup. The secure image keeps 915.0 MHz, BW125, SF9 control, CR4/5 and a 22 dBm TX request. Confirm the permitted frequency, antenna gain, EIRP and airtime for the actual setup before radiating.
 
 1. Back up each board and confirm its flash layout and security state using the [procedure above](#back-up-a-board-that-has-firmware-or-settings-to-keep). Work on provisionable test boards. The secure role uses a new NVS namespace, so saved plaintext roles do not migrate.
 2. On a trusted offline machine with Python `cryptography`, run `python tools/secure_provision.py --out PRIVATE_NEW_DIRECTORY --network 1 --gateway 1 --clients 1`. Use 4 or 8 for later runs. Each invocation creates a new trust generation. Store the files outside the checkout with restricted permissions. Never send the Gateway CSV to a Client.
 3. In the offline Python environment install `esp-idf-nvs-partition-gen==0.2.0`. Run `python -m esp_idf_nvs_partition_gen generate DEVICE.csv DEVICE.bin 0x5000` if the verified NVS partition is 20 KiB. The image contains the role and credentials for one board and replaces that board's NVS partition. Verify the file, board, offset and size before writing. The SDK default 8 MB layout uses `0x9000` for NVS. If encryption, security settings or layout differ, use the board's approved provisioning path.
-4. Build both roles with `pio run -e heltec_wifi_lora_32_V3_secure`. For a synthetic 32 B test, set `PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_DEMO=1` and a separate `PLATFORMIO_BUILD_DIR` before building and uploading. The standard image expects the application to submit payloads. Install the matching private NVS image via the verified port using esptool `write-flash` at the verified NVS offset. At boot check `protocol=7`, `profile=secure`, role, node ID, and `registered_count` in `SCHEDULE_CONFIG`. For a security error, expect `CONFIG_INVALID` followed by `PROVISIONING` with `result=radio_disabled`. Use offline provisioning to replace v7 credentials.
+4. Build both roles with `pio run -e heltec_wifi_lora_32_V3_secure`. For continuous synthetic reports, set `PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_DEMO=1` and a separate `PLATFORMIO_BUILD_DIR` before building and uploading. The standard image waits for payloads from the application or the explicit serial probe. Install the matching private NVS image via the verified port using esptool `write-flash` at the verified NVS offset. At boot check `protocol=7`, `profile=secure`, role, node ID, and `registered_count` in `SCHEDULE_CONFIG`. For a security error, expect `CONFIG_INVALID` followed by `PROVISIONING` with `result=radio_disabled`. Use offline provisioning to replace v7 credentials.
 5. Run 1, 4 and 8 Clients plus the Gateway. Capture two or more full sweeps, then test Client restart, Gateway restart, simultaneous restart and restored signal after loss. Test loss of SF9 control separately from DATA loss at SF10. Record worst and percentile delivery gaps, `SECURITY_TIMING`, `SECURITY_MEMORY`, radio retune timing, resets, retries and Gateway TX airtime. Exercise missing credentials and stuck BUSY on a controlled fixture with an RF load and record the exact outcome.
 
 To replace or revoke a credential, create a new generation with `--revoke ID` as needed, then install only that generation across the active fleet. Revoked positions have no usable key and still occupy registry positions. Reprovision all active boards after recovering from a flash backup. A valid old flash snapshot can restore old credentials without a hardware rollback control. The secure build never falls back to v6. Do not flash a plaintext profile on a provisioned production board.

@@ -573,3 +573,21 @@ actual completion. Retry timing uses nominal ACK completion, so reserve
 launch limit. Revise the authenticated schedule field to 2 so mixed
 calendars fail closed. Both roles use the new schedule with the existing
 packet layout, PHY and NVS credentials.
+
+## ADR-046 — Test one secure report through the standard serial console
+
+Add a bounded `probe` command for bench use on a provisioned v7 Client.
+It queues one fixed 32-byte test report through the ordinary application
+buffer, respects backpressure, and takes part in the authenticated
+exchange. Normal operation waits for application data. Report schedule
+revision, queue state and automatic sample mode via `status` so the
+operator can distinguish prior firmware, Beacon search and an empty queue.
+
+## ADR-047 — Use the radio timestamp for feedback recovery
+
+Keep authentication and application acceptance separate. Check the
+packet's feedback window before verification and advance expired
+rounds by the radio timestamp before applying a verified bitmap.
+Unobserved feedback never authorizes a retry. Label the firmware
+`0.2.0-alpha.2` and use the secure schedule revision and wire version
+in the setup guide so operators can identify the running image.

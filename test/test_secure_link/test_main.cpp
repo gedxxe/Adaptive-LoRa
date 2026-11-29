@@ -138,7 +138,11 @@ struct Peer {
 
 struct Network {
     unsigned deliveries = 0;
+    uint8_t sampleBytes = 4;
     bool losePrimary = false;
+    bool failPrimaryLaunch = false;
+    bool stallAcrossFirstFeedback = false;
+    bool clientPaused = false;
     MessageType tamper = MessageType::HELLO;
     Peer gateway;
     Peer client;
@@ -152,14 +156,15 @@ struct Network {
     uint32_t verificationDelay = 0;
     Peer* sender = nullptr;
     static bool accept(void* context, const PayloadDelivery& data) {
-        TEST_ASSERT_EQUAL_UINT8(4, data.size);
+        auto& net = *static_cast<Network*>(context);
+        TEST_ASSERT_EQUAL_UINT8(net.sampleBytes, data.size);
         TEST_ASSERT_EQUAL_UINT8(0x42, data.bytes[0]);
-        ++static_cast<Network*>(context)->deliveries;
+        ++net.deliveries;
         return true;
     }
     void submit() {
-        const uint8_t sample[]{0x42, 0x61, 0x74, 0x61};
-        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(client.payload.submit(sample, sizeof(sample))));
+        const uint8_t sample[32]{0x42, 0x61, 0x74, 0x61};
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(client.payload.submit(sample, sampleBytes)));
     }
     void tick() {
         host_clock::set(now);
@@ -170,17 +175,23 @@ struct Network {
             const auto type = MessageType(packet.bytes[3]);
             const auto source = sender == &gateway ? 0 : 1;
             events[source] = sender->radio.completeTx();
-            const bool drop = type == MessageType::DATA && losePrimary && dataAttempts == 1;
+            const bool firstBitmap = type == MessageType::ACK_BITMAP && get16(packet.bytes + 20) == 0;
+            const bool drop = (type == MessageType::DATA && losePrimary && dataAttempts == 1) ||
+                (firstBitmap && stallAcrossFirstFeedback);
+            if (type == MessageType::ACK_BITMAP && stallAcrossFirstFeedback)
+                clientPaused = firstBitmap;
             if (type == tamper) ++packet.bytes[packet.length - 1];
             if (!drop && receiver->radio.receiving() && receiver->radio.sf == sender->radio.sf)
                 events[1 - source] = receiver->radio.deliver(packet);
+            if (type == MessageType::SLOT_GRANT && failPrimaryLaunch)
+                client.radio.failNextTx = true;
             for (auto& event : events) { event.hasCompletionTime = true; event.completionUs = txEnd; }
             sender = nullptr;
         }
         // Gateway time advances while sealing. The Client has its own clock.
         if (events[0].type != RadioEventType::RX_DONE) host_clock::delayAfterNextRead(signingDelay);
         gateway.link.update(now, events[0]);
-        if (now >= clientFreeAt) {
+        if (!clientPaused && now >= clientFreeAt) {
             host_clock::set(now);
             host_clock::delayAfterNextRead(events[1].type == RadioEventType::RX_DONE ? verificationDelay : 0);
             client.link.update(now, events[1]);
@@ -202,7 +213,7 @@ struct Network {
                 case MessageType::PAYLOAD_REQUEST: request = packet; break;
                 case MessageType::ACK_BITMAP: if (!ack.length) ack = packet; break;
                 case MessageType::DATA:
-                    if (dataAttempts) {
+                    if (data.length && get32(data.bytes + 16) == get32(packet.bytes + 16)) {
                         TEST_ASSERT_EQUAL_UINT(data.length, packet.length);
                         TEST_ASSERT_EQUAL_UINT8_ARRAY(data.bytes, packet.bytes, data.length);
                     }
@@ -215,7 +226,8 @@ struct Network {
         Serial.output.clear();
     }
     void frame() {
-        for (; now < kAdaptivePeriodUs; now += 2000) tick();
+        const auto end = (now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs;
+        for (; now < end; now += 2000) tick();
     }
 };
 
@@ -248,6 +260,54 @@ void measured_signing_delay_allows_signed_control_and_retries() {
     }
 }
 
+void signed_retry_grant_recovers_from_failed_primary_launch() {
+    Network net;
+    net.failPrimaryLaunch = true;
+    net.submit();
+    net.frame();
+    TEST_ASSERT_EQUAL_UINT(1, net.client.link.telemetry().radioErrors);
+    TEST_ASSERT_EQUAL_UINT(1, net.client.link.telemetry().retries);
+    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
+}
+
+void signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall() {
+    Network net;
+    net.stallAcrossFirstFeedback = true;
+    net.submit();
+    for (; net.now < kAdaptivePeriodUs && net.client.link.telemetry().bitmap.round == 0; net.now += 2000)
+        net.tick();
+    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
+    TEST_ASSERT_EQUAL_UINT(1, net.client.link.telemetry().bitmap.round);
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
+}
+
+void secure_continuous_reports_resume_after_beacon_blackout() {
+    Network net;
+    net.sampleBytes = 32;
+    net.signingDelay = signingBudgetUs;
+    net.verificationDelay = verificationBudgetUs;
+    for (unsigned i = 0; i < 4; ++i) {
+        net.submit();
+        net.frame();
+        TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
+    }
+    net.submit();
+    net.tamper = MessageType::BEACON;
+    for (unsigned i = 0; i < 3; ++i) net.frame();
+    TEST_ASSERT_EQUAL_UINT(4, net.deliveries);
+    TEST_ASSERT_TRUE(net.client.payload.pending());
+    net.tamper = MessageType::HELLO;
+    net.frame();
+    TEST_ASSERT_EQUAL_UINT(5, net.deliveries);
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
+    for (unsigned i = 0; i < 4; ++i) {
+        net.submit();
+        net.frame();
+        TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
+    }
+    TEST_ASSERT_EQUAL_UINT(9, net.deliveries);
+}
 void altered_beacon_request_grant_ack_and_data_are_rejected() {
     for (auto type : {MessageType::BEACON, MessageType::PAYLOAD_REQUEST, MessageType::SLOT_GRANT,
                       MessageType::DATA, MessageType::ACK_BITMAP}) {
@@ -286,6 +346,32 @@ void failed_read_and_invalid_provisioning_keep_radio_off() {
     const uint8_t sample = 1;
     TEST_ASSERT_EQUAL_UINT(1, radio.count(HardwareCall::BEGIN));
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(runtime.submitPayload(&sample, 1)));
+}
+
+void serial_probe_requires_a_provisioned_client_and_preserves_pending_payload() {
+    for (uint16_t id : {1, 2, 3}) {
+        Serial.reset();
+        host_clock::set(0);
+        Storage storage(config(id == 1 ? 1 : 2));
+        storage.missing = id == 3;
+        FakeRadioHardware radio;
+        FirmwareRuntime runtime(storage, radio, false, nullptr, nullptr, nullptr, entropy);
+        runtime.setup();
+        constexpr char commands[] = "probe\nprobe\nstatus\n";
+        TEST_ASSERT_TRUE(Serial.inject(commands, sizeof(commands) - 1));
+        for (unsigned i = 0; i < 100; ++i) runtime.loop();
+        const auto& output = Serial.output;
+        if (id == 2) {
+            TEST_ASSERT_TRUE(output.find("result=queued") != std::string::npos);
+            TEST_ASSERT_TRUE(output.find("result=busy") != std::string::npos);
+            TEST_ASSERT_TRUE(output.find("payload_pending=1,auto_sample=0") != std::string::npos);
+            const uint8_t sample = 1;
+            TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(runtime.submitPayload(&sample, 1)));
+        } else {
+            TEST_ASSERT_TRUE(output.find("result=inactive") != std::string::npos);
+            TEST_ASSERT_TRUE(output.find("payload_pending=0,auto_sample=0") != std::string::npos);
+        }
+    }
 }
 
 void old_grant_cannot_activate_a_restarted_client() {
@@ -523,8 +609,12 @@ int main() {
     RUN_TEST(rfc5869_hkdf_known_answer);
     RUN_TEST(secure_exchange_and_retry_reuse_ciphertext);
     RUN_TEST(measured_signing_delay_allows_signed_control_and_retries);
+    RUN_TEST(signed_retry_grant_recovers_from_failed_primary_launch);
+    RUN_TEST(signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall);
+    RUN_TEST(secure_continuous_reports_resume_after_beacon_blackout);
     RUN_TEST(altered_beacon_request_grant_ack_and_data_are_rejected);
     RUN_TEST(failed_read_and_invalid_provisioning_keep_radio_off);
+    RUN_TEST(serial_probe_requires_a_provisioned_client_and_preserves_pending_payload);
     RUN_TEST(old_grant_cannot_activate_a_restarted_client);
     RUN_TEST(wire_shape_and_gateway_restart_reject_old_requests);
     RUN_TEST(data_rejects_each_altered_byte_and_all_short_lengths);

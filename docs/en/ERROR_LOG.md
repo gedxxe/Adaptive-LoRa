@@ -1137,3 +1137,43 @@ authenticated exchange requires a separate capture.
 The seeded model command failed with `WinError 623` while launching
 MinGW from the sandbox. The same command outside the sandbox returned
 0. Both outputs are retained under `logs/test/iteration-038-rotation-model*.log`.
+
+## ERR-077 — Client discarded a retry grant after a local TX failure
+
+In v7, the Client prefilter required `sentData_` before it authenticated
+any bitmap. A failed primary TX start left that flag clear. The Client
+therefore discarded the signed bitmap that offered recovery, leaving
+the sample queued across frames. Reproduced with
+`pio test -e native_secure -v` and the fake radio's primary start error
+after an authenticated Grant. The pre-fix test reported zero retries.
+[Failing run](../../logs/test/iteration-039-secure-repro.log)
+
+Allow the current frame and round's authenticated bitmap after the
+Grant, including before the first successful TX start. Delivery
+acceptance still requires a started DATA TX. The regression delivers
+once on retry and records acceptance. This failure path and the
+two-board issue reported by the operator have not been matched on RF.
+[Passing run](../../logs/test/iteration-039-secure-fixed.log)
+
+## ERR-078 — PlatformIO initially failed to resolve the Arduino framework
+
+The first `pio run -e heltec_wifi_lora_32_V3` returned 1 before
+compilation. The Espressif32 builder obtained no framework directory and
+failed to construct a path. The five other builds passed. Repeating the
+same command for the base profile returned 0.
+[Initial matrix](../../logs/build/iteration-039-build.log) ·
+[Base retry](../../logs/build/iteration-039-base-retry.log)
+
+## ERR-079 — Stalled Client skipped the first valid cumulative bitmap
+
+After losing the first bitmap and resuming its loop on the second
+bitmap's RX event, the v7 prefilter still compared the header round to
+the old local round. It dropped the valid ACK before the Client could
+advance. The pre-fix host case first applied round 2 (zero-indexed)
+where round 1 was valid. [Reproduction](../../logs/test/iteration-040-secure-repro.log)
+
+Use the packet's round to check the expected RX window and use the same
+check when applying the authenticated bitmap after expiring older
+rounds. Native tests accept round 1 on the first poll and deliver nine
+reports across a three-Beacon outage using the timing budget.
+[Regression](../../logs/test/iteration-040-secure-fixed.log)

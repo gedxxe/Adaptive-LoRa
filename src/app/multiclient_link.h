@@ -51,6 +51,8 @@ private:
     void client(uint64_t now, const Frame* incoming, const RadioEvent& event);
     void acceptBeacon(uint64_t now, const Frame& beacon);
     void resetClientPeer();
+    bool feedbackInWindow(uint64_t receivedAt, uint16_t round) const;
+    bool processClientFeedback(uint64_t now, const Frame* control, const RadioEvent& event);
     void acceptFeedback(uint64_t now, const Frame& ack, const RadioEvent& event);
     void clientFinish(PayloadResult result);
     void observePeer(uint64_t now, uint16_t peer, const RadioEvent& event);

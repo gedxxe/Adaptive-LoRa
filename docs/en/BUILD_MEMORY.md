@@ -2647,3 +2647,79 @@ files under `logs/test/`.
   reports and repeating SF7–SF10 takes 75 s for 8 Clients, 540 s for 70 and
   975 s for 128. The 128-Client delivery-window result has a modeled p95
   gap of 2,895 s. No field delivery gap is inferred from the model.
+
+## Iteration 039 — Secure Client retry and serial link probe, 2026-11-29
+
+- Reviewed the reported Gateway 1 and Client 2 handshake failure from
+  `630d4b130f0f9e4bd02ec3bfde93b06c7325fac8` on
+  `codex/v7-handshake-recovery`. Traced serial provisioning, Beacon and
+  Request handling, signed Grant and ACK validation, radio RX/TX size
+  bounds, and the application queue. Windows serial enumeration found no
+  USB Heltec port. No new firmware was flashed or tested over RF.
+- Reproduced a signed retry grant being discarded when primary DATA
+  failed to start. Fixed the ACK prefilter in `MulticlientLink` and kept
+  the separate requirement for a launched DATA before acceptance.
+  The host test uses actual wire v7 cryptography and injects a local
+  radio start failure. The fix delivered and acknowledged one retry.
+  See ERR-077. Whether this explains the reported physical failure
+  remains unverified.
+- `ProvisioningConsole` parses `probe` on the secure image.
+  `FirmwareRuntime` queues one 32-byte test report on a provisioned
+  Client and reports schedule revision, queue state and automatic
+  sample mode. The native test covers queueing, backpressure, Gateway
+  rejection and unprovisioned rejection. Matched the README, runbook,
+  protocol reference and decisions in both languages.
+- `pio test -e native_secure -v` reproduced the issue (exit 1) and then
+  passed 18 cases (exit 0). See `logs/test/iteration-039-secure-repro.log`
+  and `logs/test/iteration-039-secure-fixed.log`.
+- Ran the six ESP32 builds. The base profile initially failed in
+  PlatformIO package resolution, then passed on retry without code
+  changes. Exact commands and exit codes are in
+  `logs/build/iteration-039-build.log` and
+  `logs/build/iteration-039-base-retry.log`. The secure build reports
+  46,904 B static RAM and 450,896 B flash. The 463,600 B binary SHA-256
+  is `fb48b201c7273d55b286de65f21803c0325fd91e6ebcb59c9a29cb4e3dd80030`.
+  Resolved ESP32-S3 toolchain and RadioLib match Iteration 038.
+- All 443 native cases, 69 Python cases and the standalone consistency
+  check passed (exit 0). Exact native and Python commands are in
+  `logs/test/iteration-039-native.log` and
+  `logs/test/iteration-039-python.log`. Build and test logs replace local
+  paths and trim trailing whitespace. The next hardware check is the
+  serial probe with both previously provisioned boards powered on the
+  same v7 schedule revision.
+
+## Iteration 040 — Feedback recovery and firmware 0.2.0-alpha.2, 2026-11-29
+
+- Continued the uncommitted Iteration 039 work on
+  `codex/v7-handshake-recovery`, based on GitHub main `630d4b1`.
+  Reviewed startup, wire revision and credentials, the radio packet
+  limits, Request and Grant checks, DATA and ACK state, and retry deadlines.
+  No Heltec USB port was available during this iteration.
+- `MulticlientLink` now uses a common window check for the v7 ACK
+  prefilter and application. It advances missed rounds using the
+  received packet's timestamp. It only applies verified feedback and
+  never derives a retry assignment from missing feedback. See ERR-079.
+- The targeted test expected the second bitmap (round 1) on the first poll
+  after a stall. The old code applied round 2. `pio test -e native_secure -v`
+  reproduced the failure (exit 1) and passed after the refactor (exit 0).
+  A separate case queues reports across repeated transactions, rejects
+  three consecutive invalid Beacons, then verifies that all nine 32-byte
+  reports are delivered and acknowledged across the run.
+- Updated `VERSION`, the runtime build name and the English and Chinese
+  README, setup and results pages for `0.2.0-alpha.2`. The release uses v7
+  schedule revision 2 and the prior NVS credentials. The documentation
+  checker binds setup instructions to the firmware version, schedule
+  revision and probe behavior. The one-pair field procedure includes
+  matching reports and verifying recovery after Gateway interruption.
+- All six ESP32 builds passed (exit 0). The v7 binary is 463,712 B.
+  SHA-256 `5ee1e8398df6a6e5fd1e5c64ec322f6439d9321b976906fd949fa16626017dfe`.
+  Static RAM is 46,904 B and flash use is 450,964 B. Toolchain and RadioLib
+  versions match Iteration 038. All 445 native cases, 70 Python cases and
+  the consistency checker passed (exit 0). Exact commands are in
+  `logs/build/iteration-040-build.log`, `logs/test/iteration-040-native.log`,
+  `logs/test/iteration-040-python.log`, `logs/test/iteration-040-secure-repro.log`
+  and `logs/test/iteration-040-secure-fixed.log`. Logs replace workstation
+  paths and trim trailing whitespace.
+- The reported two-board failure could not be reproduced over RF.
+  Alpha.2 has not been flashed to either board. Start with both matching
+  serial captures in the one-pair check before interpreting longer runs.

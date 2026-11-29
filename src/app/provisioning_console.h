@@ -3,7 +3,12 @@
 #include "common/config/device_config.h"
 
 namespace adaptive_lora {
-enum class ConsoleAction { NONE, HELP, STATUS, SHOW, SAVE, REBOOT, UPDATED, ERROR };
+enum class ConsoleAction {
+    NONE, HELP, STATUS, SHOW, SAVE, REBOOT, UPDATED, ERROR,
+#if defined(ADAPTIVE_LORA_SECURE)
+    PROBE,
+#endif
+};
 class ProvisioningConsole {
 public:
     void begin(const DeviceConfig& staging) { staging_ = staging; }

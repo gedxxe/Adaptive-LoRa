@@ -122,6 +122,12 @@ class ConsistencyTests(unittest.TestCase):
         self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "protocol=5", "protocol=4")
         self.assertTrue(any("adaptive serial status" in e for e in check(self.root)))
 
+    def test_secure_probe_guide_rejects_missing_probe(self):
+        path = self.root / "docs/zh-CN/BENCH_RUNBOOK.md"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("`probe`", "`ping`"), encoding="utf-8")
+        self.assertTrue(any("secure probe and schedule" in e for e in check(self.root)))
+
     def test_bench_ceiling_and_capacity_rows_must_match(self):
         self.mutate("docs/en/BENCH_RUNBOOK.md", f"bench_payload_ceiling_bytes={ADAPTIVE_TEST_PAYLOAD}",
                     "bench_payload_ceiling_bytes=65")
