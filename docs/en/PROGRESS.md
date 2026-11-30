@@ -5,13 +5,13 @@
 <!-- current-state:start -->
 | Check | Result |
 |---|---|
-| Firmware / protocol | `0.2.0-alpha.3` / `5` (default) · `6` (rotation) · `7` (secure) |
+| Firmware / protocol | `0.2.0-alpha.4` / `5` (default) · `6` (rotation) · `7` (secure) |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
 | Adaptive image | `heltec_wifi_lora_32_V3_adaptive`, ESP32 build passed. Native cases 46/46, including all three ADR rules. |
 | Rotating image | `heltec_wifi_lora_32_V3_rotating`, 8/8 native cases |
-| Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2 and 22/22 secure native cases passed |
+| Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2, automatic test samples and 24/24 secure native cases passed |
 | Fixed-SF image | `heltec_wifi_lora_32_V3_multiclient`, ESP32 build passed, 15/15 runtime cases |
-| Regression totals | 6 ESP32 builds, 452/452 native cases and 81/81 Python cases passed |
+| Regression totals | 6 ESP32 builds plus the secure application-only build, 454/454 native cases and 82/82 Python cases passed |
 | Secure setup | Firmware-only updates reuse v7 credentials. The new-board installer passed host checks for empty NVS, layout, protections and readback. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
@@ -34,6 +34,12 @@ Grant and ACK loss. [Build record](BUILD_MEMORY.md#iteration-041-radio-deadlines
 A complete authenticated exchange with this image remains to be measured
 on both boards. A radio initialization error still stops role activation.
 The RX-start retry policy applies once the driver has initialized.
+
+The owner later reported one accepted alpha.3 secure probe on a provisioned
+pair. Subsequent Beacons kept the Client in sync while its last exchange
+aged. Alpha.4 queues samples automatically in the test build and shows
+these two states separately. The updated startup behavior still needs a
+physical run. [Secure setup and status](BENCH_RUNBOOK.md#test-the-secure-candidate)
 Measure Client verification, runtime stack and heap, radio turnaround,
 coverage, power-loss recovery, NVS fault behavior and actual Gateway
 transmit airtime before arranging a controlled pilot. Confirm the on-site

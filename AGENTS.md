@@ -16,7 +16,7 @@ Verify each board's physical SKU, antenna and peripheral behavior at the
 bench. Do not assume PSRAM.
 PlatformIO defaults to `heltec_wifi_lora_32_V3_adaptive` for the eight-Client
 field test. `heltec_wifi_lora_32_V3_multiclient` is the earlier fixed-SF comparison.
-Both use Arduino/C++17, `jgromes/RadioLib@7.8.1`, Firmware `0.2.0-alpha.3`
+Both use Arduino/C++17, `jgromes/RadioLib@7.8.1`, Firmware `0.2.0-alpha.4`
 and NVS schema `1`. See the [wire version table](docs/en/PROGRESS.md#papers-and-comparison-runs).
 VERSION records the firmware version. PROTOCOL_VERSION records the v1
 HELLO/ACK wire version. The scheduled wire versions are defined in the
@@ -133,6 +133,10 @@ reach 237 B. The secure role and credentials use separate NVS namespaces.
 Never fall back to a plaintext role or log credential or payload bytes
 from the secure profile. See the [v7 wire contract](docs/en/SCHEDULED_LINK.md#secure-wire-v7).
 Keep routine v7 firmware uploads separate from first-time credential writes.
+The standard v7 Client queues synthetic reports automatically, subject to
+validated provisioning and the existing schedule. Application integrations
+can build with `ADAPTIVE_LORA_SECURE_APP_ONLY=1`. Keep Beacon sync and the
+age of the last exchange distinct on the display.
 The host installer checks the chip, actual partition table and app0 before
 writing only empty NVS. Keep the manual backup and migration path for NVS
 that already holds data. See the [secure setup](docs/en/BENCH_RUNBOOK.md#test-the-secure-candidate).

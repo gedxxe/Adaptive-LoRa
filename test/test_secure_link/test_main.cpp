@@ -6,6 +6,7 @@
 #include <cstring>
 #include <memory>
 #include "app/firmware_runtime.h"
+#include "research_roster.h"
 #include "common/radio/sx1262_hardware.h"
 #include "../support/fake_radio_hardware.h"
 #include "../support/fake_radio_transport.h"
@@ -449,6 +450,60 @@ void serial_probe_requires_a_provisioned_client_and_preserves_pending_payload() 
     }
 }
 
+void default_secure_client_requests_32_bytes_without_serial_input() {
+    Network net;
+    net.frame();
+    for (bool useProductionDefault : {true, false}) {
+        Serial.reset();
+        host_clock::set(0);
+        Storage storage(config(2));
+        FakeRadioHardware radio;
+        FirmwareRuntime runtime(storage, radio, useProductionDefault && kSecureAutoSample,
+                                nullptr, nullptr, nullptr, entropy);
+        runtime.setup();
+        runtime.loop();
+        TEST_ASSERT_GREATER_THAN_UINT(0, radio.count(HardwareCall::START_RX));
+        TEST_ASSERT_EQUAL_UINT(0, radio.count(HardwareCall::START_TX));
+
+        const auto beaconAt = beaconAir(1);
+        host_clock::set(beaconAt);
+        std::memcpy(radio.rxBytes, net.beacon.bytes, net.beacon.length);
+        radio.packetLength = net.beacon.length;
+        radio.signal(radio_irq::rxDone);
+        runtime.loop();
+        radio.signal(0, false);
+        host_clock::set(beaconAt + requestStart(0));
+        runtime.loop();
+
+        TEST_ASSERT_EQUAL_UINT(useProductionDefault ? 1 : 0, radio.count(HardwareCall::START_TX));
+        if (useProductionDefault) {
+            TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::PAYLOAD_REQUEST), radio.txBytes[3]);
+            TEST_ASSERT_EQUAL_UINT8(kBenchPayloadBytes, radio.txBytes[kHeaderSize + 4]);
+        }
+    }
+}
+
+void secure_display_distinguishes_beacon_sync_and_exchange_age() {
+    DisplaySnapshot snapshot;
+    snapshot.protocol = wireVersion;
+    snapshot.config = config(2);
+    snapshot.multiclient.frame = 6;
+    TEST_ASSERT_EQUAL_STRING("SYNC LAST WAIT", formatOledStatus(snapshot, 0).rows[2]);
+
+    auto& telemetry = snapshot.multiclient;
+    telemetry.peer = {true, true, 1, 1000, -90, 5};
+    telemetry.peerPeriodUs = kAdaptivePeriodUs;
+    const uint64_t staleAt = telemetry.peer.atUs + 2 * uint64_t(kAdaptivePeriodUs);
+    TEST_ASSERT_EQUAL_STRING("SYNC LAST ONLINE", formatOledStatus(snapshot, staleAt - 1).rows[2]);
+    telemetry.clientIssue = ClientScheduleIssue::GROUP_WAIT;
+    auto screen = formatOledStatus(snapshot, staleAt);
+    TEST_ASSERT_EQUAL_STRING("CLIENT 2 GROUP WAIT", screen.rows[1]);
+    TEST_ASSERT_EQUAL_STRING("SYNC LAST STALE", screen.rows[2]);
+
+    snapshot.searchingForBeacon = true;
+    TEST_ASSERT_EQUAL_STRING("SEARCH LAST STALE", formatOledStatus(snapshot, staleAt).rows[2]);
+}
+
 void old_grant_cannot_activate_a_restarted_client() {
     Network net;
     net.submit();
@@ -727,6 +782,8 @@ int main() {
     RUN_TEST(altered_beacon_request_grant_ack_and_data_are_rejected);
     RUN_TEST(failed_read_and_invalid_provisioning_keep_radio_off);
     RUN_TEST(serial_probe_requires_a_provisioned_client_and_preserves_pending_payload);
+    RUN_TEST(default_secure_client_requests_32_bytes_without_serial_input);
+    RUN_TEST(secure_display_distinguishes_beacon_sync_and_exchange_age);
     RUN_TEST(old_grant_cannot_activate_a_restarted_client);
     RUN_TEST(wire_shape_and_gateway_restart_reject_old_requests);
     RUN_TEST(data_rejects_each_altered_byte_and_all_short_lengths);

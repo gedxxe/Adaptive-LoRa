@@ -130,6 +130,12 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t v3Pa
         std::snprintf(r[1], sizeof(r[1]), "%s %u%s%s", gateway ? "GATEWAY" : "CLIENT",
                       unsigned(s.config.nodeId), *suffix ? " " : "", suffix);
         if (page == 0) {
+#if defined(ADAPTIVE_LORA_SECURE)
+            if (!gateway) {
+                const char* control = s.searchingForBeacon || !v3.frame ? "SEARCH" : "SYNC";
+                std::snprintf(r[2], sizeof(r[2]), "%s LAST %s", control, linkName(v3.freshness(nowUs)));
+            } else
+#endif
             if (!gateway && !s.searchingForBeacon && v3.clientIssue == ClientScheduleIssue::GROUP_WAIT)
                 std::snprintf(r[2], sizeof(r[2]), "BEACON SYNC");
             else if (peer.seen)

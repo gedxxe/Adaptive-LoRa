@@ -6,7 +6,7 @@
 #endif
 
 namespace adaptive_lora {
-constexpr char kFirmwareVersion[] = "0.2.0-alpha.3";
+constexpr char kFirmwareVersion[] = "0.2.0-alpha.4";
 constexpr char kBuildId[] = "adaptive-lora";
 constexpr uint8_t kProtocolVersion = 1;
 constexpr uint16_t kConfigSchema = 1;
@@ -22,6 +22,11 @@ constexpr uint32_t kSessionRecoveryUs = 1000000;
 constexpr size_t kMaxFrameSize = 96;
 #if defined(ADAPTIVE_LORA_SECURE)
 constexpr size_t kRadioPacketLimit = secure::maxPacket;
+#if defined(ADAPTIVE_LORA_SECURE_APP_ONLY)
+constexpr bool kSecureAutoSample = false;
+#else
+constexpr bool kSecureAutoSample = true;
+#endif
 #else
 constexpr size_t kRadioPacketLimit = kMaxFrameSize;
 #endif

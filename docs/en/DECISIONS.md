@@ -618,3 +618,14 @@ rejects protected chips and occupied NVS, and verifies the written bytes
 before prompting for a reset. It needs an explicit port and `--apply`.
 This changes host tooling only. Wire v7, schedule 2 and schema 1 remain
 the same. LoRa encryption does not protect credentials in NVS at rest.
+
+## ADR-050 — Start secure test traffic without serial input
+
+The standard secure build runs the existing bounded 32-byte sample
+producer on a provisioned Client. It still uses a verified Beacon,
+authenticated slot assignment and the same 15-second scheduler. Keep
+the manual console command and provide `ADAPTIVE_LORA_SECURE_APP_ONLY=1`
+for firmware driven by application submissions. The secure Client screen
+shows control synchronization separately from the age of its last verified
+exchange. Keep the two-superframe age threshold and label group wait.
+There is no wire, PHY or credential change.
