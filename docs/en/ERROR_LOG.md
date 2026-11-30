@@ -1257,3 +1257,24 @@ Host tests cover mismatch and refusal paths. Initial provisioning, USB
 loader behavior and the SDK startup risk in ERR-023 remain to be tested on
 the actual boards. [Final host tests](../../logs/test/iteration-042-python-publish.log) ·
 [Offline layout review](../../logs/test/iteration-042-layout.log)
+
+## ERR-085 — The secure test Client starts with an empty transmit queue
+
+With a provisioned v7 pair on alpha.3, the owner observed no DATA for over
+60 seconds before sending `probe`. The posted Client log then showed a
+successful authenticated DATA/ACK exchange at frame 6 and Beacon sync at
+frame 16. A stale last exchange can coexist with a current control link.
+The default build had disabled its sample generator. The host regression
+delivers an authenticated Beacon to production `FirmwareRuntime` and expects
+a Request without serial input. Before the change it saw zero TX starts.
+The display regression also expected sync to be shown alongside the exchange
+age. The standard build now queues samples automatically and displays both
+conditions. Native timing and scheduling are simulated. This build still
+needs its first physical run.
+[Red behavior cases](../../logs/test/iteration-043-red-behavior.log) ·
+[Native regression](../../logs/test/iteration-043-native.log)
+
+The first regression compile exited 1 because the test used
+`kBenchPayloadBytes` without including `research_roster.h`. Adding the
+owning header enabled the two reproductions above.
+[Initial test compile](../../logs/test/iteration-043-red-startup.log)

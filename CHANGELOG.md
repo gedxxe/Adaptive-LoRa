@@ -3,6 +3,14 @@
 This file records externally relevant firmware and documentation
 changes. It is not a substitute for the append-only build memory.
 
+## 0.2.0-alpha.4 — 2026-11-30
+
+- Provisioned v7 test Clients queue synthetic reports automatically and
+  follow their assigned slots. Use `ADAPTIVE_LORA_SECURE_APP_ONLY=1` for an
+  application that supplies its own reports.
+- The v7 Client display shows Beacon synchronization alongside the age of
+  the last verified exchange.
+
 ## 0.2.0-alpha.3 — 2026-11-30
 
 - The v7 radio adapter rechecks the slot deadline after packet staging and

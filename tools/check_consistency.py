@@ -134,6 +134,10 @@ def check(root):
             "python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply",
         } <= {line.strip() for line in text.splitlines()}:
             errors.append(f"{name}: secure flash and provisioning commands must match the operator workflow")
+        if secure_version and not all(token in text for token in (
+            "`auto_sample=1`", "`auto_sample=0`", "ADAPTIVE_LORA_SECURE_APP_ONLY=1", "`LAST STALE`",
+        )):
+            errors.append(f"{name}: secure automatic sampling and display guidance must match the firmware")
         if ceiling and f"`bench_payload_ceiling_bytes={ceiling.group(1)}`" not in text:
             errors.append(f"{name}: bench payload ceiling must match the firmware")
         for token in ("PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_FIXED_SF_COMPARISON",

@@ -247,7 +247,7 @@ boards. Restrict access and keep them out of Git and shared logs.
 
 ### Confirm delivery
 
-On each board, `status` reports `fw=0.2.0-alpha.3`, `protocol=7`,
+On each board, `status` reports `fw=0.2.0-alpha.4`, `protocol=7`,
 `profile=secure` and `build_id=adaptive-lora` on the current image.
 Verify the role, node ID and `registered_count` in `SCHEDULE_CONFIG`.
 If credentials are missing or invalid, expect `CONFIG_INVALID` followed by
@@ -256,19 +256,28 @@ migrate to the secure profile.
 Confirm `V3_BEACON_TX` with `schedule_version=2` and `result=started`
 on the Gateway. On the Client send `status` and confirm
 `SECURE_PROFILE,schedule_version=2`.
-On the Client, `beacon=synced` means it verified a recent Beacon. A
-Client can report `WAIT` while synced because it has no DATA result yet.
+The standard secure Client reports `auto_sample=1` and queues 32-byte test
+samples automatically. It sends a Request at the next eligible Beacon and
+uses its assigned slot. `hello_interval_ms` controls local sample generation.
+The Gateway's 15-second superframes and rotation determine when a report
+can go on air. At 115200 baud, match `APP_PAYLOAD,` with `bytes=32` on
+the Gateway and `V3_PAYLOAD_RESULT` with `result=accepted` on the Client
+for the same frame ID.
 
-Send `probe` on the Client at 115200 baud. The standard secure firmware
-queues one 32-byte test report for the next eligible Beacon. Expect
-`SECURE_PROBE,result=queued`, then look for the Client's `V3_REQUEST_TX`,
-the Gateway's `APP_PAYLOAD` with `bytes=32`, and the Client's
-`V3_PAYLOAD_RESULT` with `result=accepted` for the same frame. The
-probe reports `busy` when a payload is already pending and `inactive`
-on a Gateway or a Client without valid provisioning. For continuous synthetic
-traffic, build with `PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_DEMO=1`
-and a separate `PLATFORMIO_BUILD_DIR`. Pass that environment's artifact
-directory to the installer with `--build-dir` if you use it for first setup.
+`beacon=synced` and the display's `SYNC` indicate a recent verified Beacon.
+`LAST WAIT` means no verified Grant or feedback yet. `LAST STALE` means
+the last such exchange is at least two superframes old. A Client waiting
+for its next group can still be in sync. `SEARCH` means it is listening
+for a new Beacon.
+
+For an application that supplies its own payloads, build with
+`PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_APP_ONLY=1` and a separate
+`PLATFORMIO_BUILD_DIR`. This Client reports `auto_sample=0`. The console
+command `probe` can queue one test report in either build when the queue
+is free. It reports `busy` for a pending report and `inactive` on a Gateway
+or a Client without valid provisioning. For initial provisioning of the
+application-only build, pass its artifact directory to the installer with
+`--build-dir`.
 
 Before a long field run, match three consecutive one-pair reports in both
 captures at close range. Then interrupt and restore the Gateway and

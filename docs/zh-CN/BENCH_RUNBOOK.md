@@ -209,21 +209,25 @@ NVS 含有数据或无法读取时工具会停止。更换密钥、使用其他�
 ### 确认交付
 
 当前镜像的 `status` 报告
-`fw=0.2.0-alpha.3`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
+`fw=0.2.0-alpha.4`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
 核对各板角色、节点 ID 和 `SCHEDULE_CONFIG` 中的 `registered_count`。凭据缺失或无效时会先出现
 `CONFIG_INVALID`，随后 `PROVISIONING` 报告 `result=radio_disabled`。明文角色配置不会自动迁移。
 先在网关确认 `V3_BEACON_TX`
 报告 `schedule_version=2` 和 `result=started`，再在客户端输入
-`status`，确认 `SECURE_PROFILE,schedule_version=2`。客户端的 `beacon=synced`
-表示近期信标已通过验签。即使已同步，尚无 DATA 结果时仍可显示 `WAIT`。
+`status`，确认 `SECURE_PROFILE,schedule_version=2`。常规安全客户端报告 `auto_sample=1`，
+自动排入 32 字节测试样本，并在下一次轮到本组时发送 Request，随后按授权时隙发送。
+`hello_interval_ms` 控制本地样本生成频率，实际发射时机由网关的 15 秒超帧和分组轮换决定。
+在 115200 波特率下匹配网关的 `APP_PAYLOAD`（`bytes=32`）与同帧客户端的
+`V3_PAYLOAD_RESULT`（`result=accepted`）。
 
-以 115200 波特率在客户端串口输入 `probe`。常规安全固件会为下一次符合条件的信标
-排入一条 32 字节测试报文。先确认 `SECURE_PROBE,result=queued`，再检查客户端
-的 `V3_REQUEST_TX`、网关的 `APP_PAYLOAD`（`bytes=32`）以及同帧客户端的
-`V3_PAYLOAD_RESULT`（`result=accepted`）。已有待发载荷时返回 `busy`，在网关
-或未正确配置的客户端上返回 `inactive`。连续生成样本时，设置
-`PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_DEMO=1` 和独立的 `PLATFORMIO_BUILD_DIR`。
-首次配置时通过 `--build-dir` 指定对应的构建产物目录。
+`beacon=synced` 和屏幕 `SYNC` 表示近期信标已通过验签。`LAST WAIT` 表示尚无已验证的 Grant
+或反馈，`LAST STALE` 表示上次这类交换距今至少两个超帧。等待本组时也可以保持信标同步。
+`SEARCH` 表示正在监听新的信标。
+
+应用自行提供载荷时，设置 `PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_APP_ONLY=1`
+和独立的 `PLATFORMIO_BUILD_DIR`。该构建的客户端报告 `auto_sample=0`。两种构建均可在队列
+空闲时通过 `probe` 排入一条测试报文。队列已占用时返回 `busy`，网关或未正确配置的客户端
+返回 `inactive`。首次安装应用构建的凭据时，通过 `--build-dir` 指定对应的构建产物目录。
 
 长时间现场测试前，先在近距离用一对板卡验证三次连续交付，并在两侧日志中匹配帧号。
 随后中断并恢复网关，确认双方能再次完成交付。若失败，则按帧号定位。网关启动

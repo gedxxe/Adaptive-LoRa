@@ -35,12 +35,7 @@ private:
             if (bytes[i] != bytes[0]) return 0;
         return -1;
     }
-#if defined(ADAPTIVE_LORA_SECURE_DEMO)
-    static constexpr bool demo = true;
-#else
-    static constexpr bool demo = false;
-#endif
-    FirmwareRuntime runtime_{configStorage_, radioHardware_, demo, nullptr, nullptr, &display_, startupEntropy};
+    FirmwareRuntime runtime_{configStorage_, radioHardware_, kSecureAutoSample, nullptr, nullptr, &display_, startupEntropy};
 #else
     FirmwareRuntime runtime_{configStorage_, radioHardware_, true, nullptr, nullptr, &display_};
 #endif

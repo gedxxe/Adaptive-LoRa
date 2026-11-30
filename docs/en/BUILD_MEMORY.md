@@ -2839,3 +2839,45 @@ same as in the final build and native matrix above.
   this iteration. Physical acceptance remains in progress. Next, back up
   settings to retain on the actual boards, establish a matching secure
   pair, and correlate a Gateway delivery with the Client ACK.
+
+## Iteration 043 automatic secure test traffic
+
+2026-11-30 WIB. Branch `codex/secure-auto-samples` from `main` at
+`304054c60b52f70d97524db6aa61de5df5ace09d`. Release `0.2.0-alpha.4`
+retains wire v7 schedule revision 2, PHY and NVS schema 1.
+
+- The owner supplied alpha.3 Client logs showing zero automatic samples,
+  one accepted report after `probe` and Beacon sync with a stale exchange
+  later. ERR-085 distinguishes this physical report from the host tests.
+- `project_config.h` enables the existing periodic sample policy on secure
+  test Clients unless `ADAPTIVE_LORA_SECURE_APP_ONLY` is set.
+  `esp32_firmware.h` supplies the same setting to production runtime.
+  `oled_status_display.cpp` shows the v7 Client's control sync and last
+  exchange age together. `main.cpp` still delegates setup and loop.
+- The startup regression feeds a valid Beacon to the production runtime
+  and checks a 32-byte Request without a console command. It checks that
+  the same runtime with automatic generation disabled stays quiet.
+  The display regression covers initial wait, recent exchange, group
+  wait with an old exchange, and Beacon search. The pre-change run returned
+  1. Both cases passed after the change. [Red run](../../logs/test/iteration-043-red-behavior.log)
+- The six standard ESP32 builds and the secure application-only build
+  each returned 0. Application-only used `ADAPTIVE_LORA_SECURE_APP_ONLY=1`
+  in `PLATFORMIO_BUILD_SRC_FLAGS` and `.pio/secure-app-build` separately.
+  Standard secure binary size 464,096 B, SHA-256
+  `2db9a79ef54caf0678e762dd537aa610357176090707b06339bd43df45af34be`.
+  Static RAM 46,904 B and program flash 451,344 B. PlatformIO 6.1.19,
+  Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121,
+  RadioLib 7.8.1. [Build matrix](../../logs/build/iteration-043-build.log) ·
+  [Application-only build](../../logs/build/iteration-043-app-only-build.log)
+- Native 454/454 passed across five environments (361, 15, 46, 8, 24).
+  Python 82/82 passed (15 capture, 16 airtime, 7 ADR shadow,
+  6 multiclient model, 23 documentation, 2 ADR simulator, 13 provisioning).
+  The consistency checker also passed. All final commands returned 0 with
+  zero skipped cases. Saved output replaces workstation paths and trims
+  trailing whitespace. [Native](../../logs/test/iteration-043-native.log) ·
+  [Python](../../logs/test/iteration-043-python.log)
+- Alpha.4 was not flashed in this iteration. Automatic exchange and
+  display behavior on the actual boards remain NOT MEASURED. Update both
+  already provisioned boards with the standard secure firmware, verify
+  `auto_sample=1` on the Client, and match three consecutive deliveries
+  and ACKs without typing `probe`.
