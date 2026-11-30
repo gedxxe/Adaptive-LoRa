@@ -463,6 +463,11 @@ Those estimates omitted the freshness exchange and the extra processing guard. T
 
 ## Secure wire v7
 
+Wire v7 protects packets on air. The standard test-board images store
+credentials in plaintext NVS at rest. Provision both roles from one
+private credential generation, and keep that generation for routine
+firmware updates. [Flash and provision the secure image](BENCH_RUNBOOK.md#test-the-secure-candidate)
+
 Build `heltec_wifi_lora_32_V3_secure` for both roles. The current v7 firmware requires `schedule_version=2` in the authenticated header. When migrating from revision 1, upgrade the Gateway and every Client together. Existing v7 credentials stay valid after firmware upload. The existing v1, v2, v3, v5 and v6 images remain comparison profiles. The secure radio buffer allows 237 B. The 28 B inner header and 96 B inner codec limit are unchanged. The inner length byte counts the body before the security trailer.
 
 | Packet | Complete on-air bytes | Protection |

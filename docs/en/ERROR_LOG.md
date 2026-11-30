@@ -1244,3 +1244,16 @@ With only a DIO1 level, v1 retains its fresh loop-time fallback.
 - The restricted `g++ --version` probe returned 1 with “The system cannot
   execute the specified program.” The same probe on the host returned 0
   and identified MinGW GCC 6.3.0.
+
+## ERR-084 — Manual provisioning could target the wrong NVS range
+
+The previous first-time setup required a separate CSV conversion and a
+manually entered address. The guide did not show a firmware-only upload
+command for a working v7 pair. No wrong write
+was observed on hardware. The normal upload ranges in the standard build
+exclude NVS. The optional host installer checks the chip protection flags,
+matched app0 and table, and empty NVS before a write, then checks readback.
+Host tests cover mismatch and refusal paths. Initial provisioning, USB
+loader behavior and the SDK startup risk in ERR-023 remain to be tested on
+the actual boards. [Final host tests](../../logs/test/iteration-042-python-publish.log) ·
+[Offline layout review](../../logs/test/iteration-042-layout.log)

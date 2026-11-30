@@ -2795,3 +2795,47 @@ field-log result. The 21 documentation tests and `python tools/check_consistency
 both returned 0 on the publication review. The firmware source is the
 same as in the final build and native matrix above.
 [Documentation review log](../../logs/test/iteration-041-publish-docs.log).
+
+## Iteration 042 secure flash and provisioning audit
+
+2026-11-30 WIB. Branch `codex/secure-flash-workflow` from `main` at
+`077cc4fc64e62c879472887694c09b498b5708bc`. The firmware remains
+`0.2.0-alpha.3`, secure wire v7, schedule revision 2 and NVS schema 1.
+`main.cpp` and the firmware source are byte-identical to the base.
+
+- `secure_provision.py --bin` uses the Espressif generator to write one
+  private image per board. CSV generation, fleet numbering and revocation
+  remain available. The full-registry test compares the direct image to
+  the SDK CLI output byte for byte without logging the contents.
+- `install_secure_nvs.py` checks the explicit port, ESP32-S3 protections,
+  8 MB flash, local and device partition tables, app0 digest and NVS.
+  The `--apply` path writes empty NVS only and verifies readback. Preserve
+  occupied NVS for the manual backup and recovery path. Write and refusal
+  scenarios execute through the host esptool seam. See ERR-084.
+- Both READMEs, runbooks and protocol guides distinguish routine firmware
+  updates from first provisioning. `check_consistency.py` verifies the
+  paired commands in each language, with a regression for a changed
+  installer invocation. Historical records remain byte-identical.
+- Six ESP32 builds returned 0. The existing secure firmware binary has
+  SHA-256 `b6cf2cf3feea89bbf9840f105b7c6122d329138b81f19b729b768792ff812f19`.
+  Resolved versions are PlatformIO Core 6.1.19, Espressif32 55.3.311,
+  Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 and
+  bundled esptool 5.3.0. The offline layout probe used PlatformIO Python
+  and local `.pio/iteration-042-layout.py` to inspect the secure build's
+  partition binary and upload metadata. Its exit code was 0. The upload
+  ranges leave the standard NVS sectors at `0x9000..0xe000` in place.
+  [Build log](../../logs/build/iteration-042-build.log) ·
+  [Layout probe](../../logs/test/iteration-042-layout.log)
+- Native tests passed 452/452 across five environments (361, 15, 46,
+  8 and 22). Python tests passed 81/81 across seven suites (15 capture,
+  16 airtime, 7 ADR shadow, 6 multiclient model, 22 documentation,
+  2 ADR simulator and 13 provisioning). Each command and the consistency
+  checker returned 0. No skipped cases. Captured output replaces
+  workstation paths and trims trailing whitespace.
+  [Native log](../../logs/test/iteration-042-native.log) ·
+  [Python log](../../logs/test/iteration-042-python-publish.log)
+- No boards were connected, flashed or provisioned. USB behavior, flash
+  retention, power-loss recovery and v7 RF delivery are NOT MEASURED in
+  this iteration. Physical acceptance remains in progress. Next, back up
+  settings to retain on the actual boards, establish a matching secure
+  pair, and correlate a Gateway delivery with the Client ACK.

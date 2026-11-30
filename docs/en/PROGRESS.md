@@ -11,7 +11,8 @@
 | Rotating image | `heltec_wifi_lora_32_V3_rotating`, 8/8 native cases |
 | Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2 and 22/22 secure native cases passed |
 | Fixed-SF image | `heltec_wifi_lora_32_V3_multiclient`, ESP32 build passed, 15/15 runtime cases |
-| Regression totals | 6 ESP32 builds, 452/452 native cases and 70/70 Python cases passed |
+| Regression totals | 6 ESP32 builds, 452/452 native cases and 81/81 Python cases passed |
+| Secure setup | Firmware-only updates reuse v7 credentials. The new-board installer passed host checks for empty NVS, layout, protections and readback. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->

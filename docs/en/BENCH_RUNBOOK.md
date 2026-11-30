@@ -198,10 +198,61 @@ capture tool's eight Client ports for a sample of links across groups.
 
 ## Test the secure candidate
 
-For an already provisioned v7 pair, keep the existing NVS credentials.
-Use the same `heltec_wifi_lora_32_V3_secure` build on both boards for
-the test. It uses schedule revision 2. `status` reports `fw=0.2.0-alpha.3`, `protocol=7`,
+### Update an existing v7 pair
+
+On the standard unprotected 8 MB test boards, upload the same secure image to
+each board on its own observed port. Close the serial monitor first. Back up
+settings you need to keep using the [same-board procedure](#back-up-a-board-that-has-firmware-or-settings-to-keep).
+
+```sh
+pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
+```
+
+The normal upload leaves the existing NVS sectors in place. Skip credential
+generation and installation for a working pair. The SDK can still reinitialize
+a damaged NVS partition at boot, which is why the backup procedure matters. LoRa DATA
+encryption is separate from ESP32 flash encryption. The test-board workflow
+uses plaintext NVS at rest. Devices with Secure Boot, flash encryption, or a
+different layout need their approved upload process.
+
+### Set up a fresh v7 pair
+
+1. Back up any data you need and check the board's [flash layout and protection status](#back-up-a-board-that-has-firmware-or-settings-to-keep) before uploading. Connect one board at a time and use the port from `pio device list`.
+2. In a trusted environment using PlatformIO's Python, install the generator dependencies once. Create both images together in a new private directory outside the checkout. The default IDs are Gateway 1 and Client 2 on network 1.
+
+   ```sh
+   python -m pip install cryptography esp-idf-nvs-partition-gen==0.2.0
+   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --clients 1
+   ```
+
+   On Windows, use `& $python` from the backup example if `python` points to
+   another interpreter. Quote any paths with spaces. Use the images only after
+   the generator reports success.
+
+3. Use the upload command above on the Gateway. Then install its image and repeat on the Client with `client-2.bin` and its observed port. Replace the directory and port placeholders. Keep the images from the same generation together and give each Client only its own image.
+
+   ```sh
+   python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply
+   ```
+
+The installer checks ESP32-S3 protection state, flash capacity, the partition
+table, and the installed app0 against the local secure build. It writes only
+an empty NVS partition and compares the readback. Omit `--apply` for checks
+without a flash write. Reset the board manually after successful installation.
+The tool refuses occupied or unreadable NVS. Preserve existing data and use
+the reviewed manual workflow for key rotation, other layouts or a v5-to-v7
+migration with data to keep. The legacy CSV output is available by omitting
+`--bin`. The images contain plaintext credentials for storage on the test
+boards. Restrict access and keep them out of Git and shared logs.
+
+### Confirm delivery
+
+On each board, `status` reports `fw=0.2.0-alpha.3`, `protocol=7`,
 `profile=secure` and `build_id=adaptive-lora` on the current image.
+Verify the role, node ID and `registered_count` in `SCHEDULE_CONFIG`.
+If credentials are missing or invalid, expect `CONFIG_INVALID` followed by
+`PROVISIONING` with `result=radio_disabled`. Saved plaintext roles do not
+migrate to the secure profile.
 Confirm `V3_BEACON_TX` with `schedule_version=2` and `result=started`
 on the Gateway. On the Client send `status` and confirm
 `SECURE_PROFILE,schedule_version=2`.
@@ -214,8 +265,10 @@ queues one 32-byte test report for the next eligible Beacon. Expect
 the Gateway's `APP_PAYLOAD` with `bytes=32`, and the Client's
 `V3_PAYLOAD_RESULT` with `result=accepted` for the same frame. The
 probe reports `busy` when a payload is already pending and `inactive`
-on a Gateway or a Client without valid provisioning. Use the demo build
-flag below only for continuous synthetic traffic.
+on a Gateway or a Client without valid provisioning. For continuous synthetic
+traffic, build with `PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_DEMO=1`
+and a separate `PLATFORMIO_BUILD_DIR`. Pass that environment's artifact
+directory to the installer with `--build-dir` if you use it for first setup.
 
 Before a long field run, match three consecutive one-pair reports in both
 captures at close range. Then interrupt and restore the Gateway and
@@ -230,11 +283,23 @@ was skipped and check the next scheduled attempt.
 
 Use synthetic samples and an authorized RF setup. The secure image keeps 915.0 MHz, BW125, SF9 control, CR4/5 and a 22 dBm TX request. Confirm the permitted frequency, antenna gain, EIRP and airtime for the actual setup before radiating.
 
-1. Back up each board and confirm its flash layout and security state using the [procedure above](#back-up-a-board-that-has-firmware-or-settings-to-keep). Work on provisionable test boards. The secure role uses a new NVS namespace, so saved plaintext roles do not migrate.
-2. On a trusted offline machine with Python `cryptography`, run `python tools/secure_provision.py --out PRIVATE_NEW_DIRECTORY --network 1 --gateway 1 --clients 1`. Use 4 or 8 for later runs. Each invocation creates a new trust generation. Store the files outside the checkout with restricted permissions. Never send the Gateway CSV to a Client.
-3. In the offline Python environment install `esp-idf-nvs-partition-gen==0.2.0`. Run `python -m esp_idf_nvs_partition_gen generate DEVICE.csv DEVICE.bin 0x5000` if the verified NVS partition is 20 KiB. The image contains the role and credentials for one board and replaces that board's NVS partition. Verify the file, board, offset and size before writing. The SDK default 8 MB layout uses `0x9000` for NVS. If encryption, security settings or layout differ, use the board's approved provisioning path.
-4. Build both roles with `pio run -e heltec_wifi_lora_32_V3_secure`. For continuous synthetic reports, set `PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_DEMO=1` and a separate `PLATFORMIO_BUILD_DIR` before building and uploading. The standard image waits for payloads from the application or the explicit serial probe. Install the matching private NVS image via the verified port using esptool `write-flash` at the verified NVS offset. At boot check `protocol=7`, `profile=secure`, role, node ID, and `registered_count` in `SCHEDULE_CONFIG`. For a security error, expect `CONFIG_INVALID` followed by `PROVISIONING` with `result=radio_disabled`. Use offline provisioning to replace v7 credentials.
-5. Run 1, 4 and 8 Clients plus the Gateway. Capture two or more full sweeps, then test Client restart, Gateway restart, simultaneous restart and restored signal after loss. Test loss of SF9 control separately from DATA loss at SF10. Record worst and percentile delivery gaps, `SECURITY_TIMING`, `SECURITY_MEMORY`, radio retune timing, resets, retries and Gateway TX airtime. Exercise missing credentials and stuck BUSY on a controlled fixture with an RF load and record the exact outcome.
+Run 1, 4 and 8 Clients plus the Gateway. Capture two or more full sweeps,
+then test Client restart, Gateway restart, simultaneous restart and restored
+signal after loss. Test loss of SF9 control separately from DATA loss at SF10.
+Record worst and percentile delivery gaps, `SECURITY_TIMING`, `SECURITY_MEMORY`,
+retune time, resets, retries and Gateway TX airtime. Check missing credentials
+and stuck BUSY on a controlled fixture with an RF load, and record the outcome.
+
+### Replace credentials or migrate existing data
+
+Keep a private backup and verify the actual NVS address, size and security
+state before a manual installation. On the unprotected standard layout,
+the 20 KiB image replaces the entire NVS partition. The default Arduino
+layout has NVS at `0x9000`. Do not use that address for a different layout.
+With a legacy CSV and a verified 20 KiB NVS partition, convert it with
+`python -m esp_idf_nvs_partition_gen generate DEVICE.csv DEVICE.bin 0x5000`.
+Use the readback and restoration procedure above and esptool `write-flash`
+only after confirming the board, image, partition and data you intend to replace.
 
 To replace or revoke a credential, create a new generation with `--revoke ID` as needed, then install only that generation across the active fleet. Revoked positions have no usable key and still occupy registry positions. Reprovision all active boards after recovering from a flash backup. A valid old flash snapshot can restore old credentials without a hardware rollback control. The secure build never falls back to v6. Do not flash a plaintext profile on a provisioned production board.
 

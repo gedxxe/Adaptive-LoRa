@@ -12,6 +12,9 @@ changes. It is not a substitute for the append-only build memory.
   before the TX deadline.
 - Both v1 roles keep retrying transient RX-start failures with the existing
   backoff. The v1 Client anchors its ACK window to radio completion times.
+- Secure setup can generate per-board NVS images directly. The host installer
+  checks the board and the installed secure build before writing empty NVS.
+  Routine firmware uploads can reuse the existing credential generation.
 
 ## 0.2.0-alpha.2 — 2026-11-29
 

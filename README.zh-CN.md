@@ -25,7 +25,7 @@
 网关与所有客户端使用同一配置。为各客户端分配唯一 ID，并在串口确认空口版本。
 
 - **空口 v5** 为固定名单测试生成 32 字节样本。[烧录与设置角色](docs/zh-CN/BENCH_RUNBOOK.md#flash-and-set-roles)
-- **空口 v7** 使用逐板凭据和调度修订版 2。测试 `0.2.0-alpha.3` 候选固件时，在客户端串口输入 `probe`，将一条 32 字节测试报文加入队列。在网关查看 `APP_PAYLOAD`，并在客户端确认 `result=accepted`。[配置并测试 v7](docs/zh-CN/BENCH_RUNBOOK.md#test-the-secure-candidate)
+- **空口 v7** 使用逐板凭据和调度修订版 2。已配置的板卡只需普通烧录安全固件。首次配置时一次生成两份 NVS 镜像，再分别安装到对应的板卡。启动 `0.2.0-alpha.3` 后，在客户端输入 `probe`，核对网关的 `APP_PAYLOAD` 和客户端的 `result=accepted`。[烧录、配置和测试 v7](docs/zh-CN/BENCH_RUNBOOK.md#test-the-secure-candidate)
 
 v7 在无线电准备好报文后再次检查发射时限。若错过时隙，日志记录 `radio_launch_late`，便于与未收到 Grant 或 ACK 的情况区分。[时序与恢复](docs/zh-CN/SCHEDULED_LINK.md#secure-schedule-capacity)
 

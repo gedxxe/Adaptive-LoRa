@@ -1,0 +1,8 @@
+bootloader.bin: 0x0..0x5000 (end exclusive, sector rounded)
+partitions.bin: 0x8000..0x9000 (end exclusive, sector rounded)
+boot_app0.bin: 0xe000..0x10000 (end exclusive, sector rounded)
+firmware.bin: 0x10000..0x82000 (end exclusive, sector rounded)
+NVS 0x9000..0xe000 is outside those write ranges
+Firmware SHA-256: b6cf2cf3feea89bbf9840f105b7c6122d329138b81f19b729b768792ff812f19
+esptool: 5.3.0
+Offline artifact audit PASS; no device accessed.
