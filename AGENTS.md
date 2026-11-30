@@ -132,6 +132,10 @@ The v7 inner codec retains the 96 B limit. Its security envelope can
 reach 237 B. The secure role and credentials use separate NVS namespaces.
 Never fall back to a plaintext role or log credential or payload bytes
 from the secure profile. See the [v7 wire contract](docs/en/SCHEDULED_LINK.md#secure-wire-v7).
+Keep routine v7 firmware uploads separate from first-time credential writes.
+The host installer checks the chip, actual partition table and app0 before
+writing only empty NVS. Keep the manual backup and migration path for NVS
+that already holds data. See the [secure setup](docs/en/BENCH_RUNBOOK.md#test-the-secure-candidate).
 ACK must match the outstanding client source/boot/sequence and deadline.
 When an IRQ time is available, use HELLO completion to open the ACK window
 and ACK completion to check it. A failed RX start retries at the existing

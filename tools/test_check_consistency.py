@@ -128,6 +128,10 @@ class ConsistencyTests(unittest.TestCase):
         path.write_text(text.replace("`probe`", "`ping`"), encoding="utf-8")
         self.assertTrue(any("secure probe and schedule" in e for e in check(self.root)))
 
+    def test_secure_install_guide_requires_matching_commands(self):
+        self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "gateway-1.bin --apply", "gateway-1.bin --force")
+        self.assertTrue(any("secure flash and provisioning commands" in e for e in check(self.root)))
+
     def test_bench_ceiling_and_capacity_rows_must_match(self):
         self.mutate("docs/en/BENCH_RUNBOOK.md", f"bench_payload_ceiling_bytes={ADAPTIVE_TEST_PAYLOAD}",
                     "bench_payload_ceiling_bytes=65")

@@ -25,7 +25,7 @@ The default wire-v5 profile serves a fixed roster of up to eight Clients. The op
 Use the same profile on the Gateway and every Client. Give each Client a unique ID and confirm the wire version in serial status.
 
 - **Wire v5** generates a 32-byte sample for the fixed-roster test. [Flash and set roles](docs/en/BENCH_RUNBOOK.md#flash-and-set-roles)
-- **Wire v7** uses per-board credentials and schedule revision 2. For the `0.2.0-alpha.3` field candidate, send `probe` on the Client serial console to queue one 32-byte test report. Check `APP_PAYLOAD` on the Gateway and `result=accepted` on the Client. [Provision and test v7](docs/en/BENCH_RUNBOOK.md#test-the-secure-candidate)
+- **Wire v7** uses per-board credentials and schedule revision 2. Update an existing pair with a normal secure firmware upload. For a fresh pair, generate both NVS images together and install the matching image on each board. After booting `0.2.0-alpha.3`, send `probe` on the Client and match `APP_PAYLOAD` on the Gateway with `result=accepted` on the Client. [Flash, provision, and test v7](docs/en/BENCH_RUNBOOK.md#test-the-secure-candidate)
 
 The radio checks the v7 slot deadline again after preparing the packet. A missed slot logs `radio_launch_late` so it can be distinguished from a missing Grant or ACK in the field logs. [Timing and recovery](docs/en/SCHEDULED_LINK.md#secure-schedule-capacity)
 

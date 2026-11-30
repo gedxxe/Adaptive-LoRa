@@ -607,3 +607,14 @@ For v1, use HELLO and ACK completion to measure the existing one-second
 ACK window when the hardware latch supplies timestamps. A DIO1-level
 fallback keeps the existing v1 loop-time policy. Continue one RX-start
 retry per existing backoff interval after transient failures.
+
+## ADR-049 — Separate firmware updates from initial secure provisioning
+
+Use the usual PlatformIO upload for a provisioned, unprotected v7 board
+on the standard layout. Create NVS images in one offline run for fresh
+boards. Preserve the CSV option for approved manual workflows. The host
+installer compares the on-device table and app0 with the secure build,
+rejects protected chips and occupied NVS, and verifies the written bytes
+before prompting for a reset. It needs an explicit port and `--apply`.
+This changes host tooling only. Wire v7, schedule 2 and schema 1 remain
+the same. LoRa encryption does not protect credentials in NVS at rest.

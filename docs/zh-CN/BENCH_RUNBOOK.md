@@ -168,9 +168,50 @@ pio run -e heltec_wifi_lora_32_V3_rotating -t upload --upload-port COMx
 
 ## 测试安全候选版
 
-已配置的 v7 板卡可保留现有 NVS 凭据。两块板使用同一个
-`heltec_wifi_lora_32_V3_secure` 构建测试，调度修订版为 2。当前镜像的 `status` 报告
+### 更新已配置的 v7 板卡
+
+对未开启芯片保护且使用标准 8 MB 布局的测试板，在各自已确认的端口烧录同一份安全固件。
+先关闭串口监视器。需要保留的设置请按[同板备份步骤](#back-up-a-board-that-has-firmware-or-settings-to-keep)备份。
+
+```sh
+pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
+```
+
+普通烧录保留 NVS 扇区。已配对的板卡可跳过凭据生成和安装。NVS 损坏时，SDK 仍可能在启动时
+重新初始化该分区，因此保留重要设置的备份。LoRa DATA 加密与 ESP32 闪存加密是两回事。
+此测试流程使用明文 NVS 存储。开启 Secure Boot、闪存加密或采用其他布局的设备，须使用获准的烧录流程。
+
+### 首次配置一对 v7 板卡
+
+1. 烧录前备份需要保留的数据，并核对[闪存布局和安全状态](#back-up-a-board-that-has-firmware-or-settings-to-keep)。每次只连接一块板，用 `pio device list` 确认端口。
+2. 在可信环境中使用 PlatformIO 的 Python 安装一次生成工具所需的包。在仓库外的受限新目录中一次生成同一代次的两份镜像。默认网络 ID 为 1，网关 ID 为 1，客户端 ID 为 2。
+
+   ```sh
+   python -m pip install cryptography esp-idf-nvs-partition-gen==0.2.0
+   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --clients 1
+   ```
+
+   Windows 中若 `python` 指向其他解释器，可改用备份示例中的 `& $python`。路径含空格时请加引号。
+   生成工具报告成功后再使用镜像。
+
+3. 先用上方命令烧录网关，再安装对应凭据。对客户端使用它的实际端口和 `client-2.bin` 重复操作。替换命令中的目录和端口，保持同一代次的文件配套，每个客户端只能取得自己的镜像。
+
+   ```sh
+   python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply
+   ```
+
+安装工具核对 ESP32-S3 的保护状态、闪存容量和分区表，并将板上的 app0 与本地安全构建比对。
+工具仅写入空的 NVS 分区，写后回读比对。省略 `--apply` 时只检查，不写入闪存。成功后手动复位板卡。
+NVS 含有数据或无法读取时工具会停止。更换密钥、使用其他布局或迁移需保留数据的 v5 板卡时，
+保全原数据并使用下方手工流程。省略 `--bin` 可继续生成 CSV。镜像含用于测试板的明文凭据，
+应限制访问，不得提交到 Git 或附在共享日志中。
+
+### 确认交付
+
+当前镜像的 `status` 报告
 `fw=0.2.0-alpha.3`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
+核对各板角色、节点 ID 和 `SCHEDULE_CONFIG` 中的 `registered_count`。凭据缺失或无效时会先出现
+`CONFIG_INVALID`，随后 `PROVISIONING` 报告 `result=radio_disabled`。明文角色配置不会自动迁移。
 先在网关确认 `V3_BEACON_TX`
 报告 `schedule_version=2` 和 `result=started`，再在客户端输入
 `status`，确认 `SECURE_PROFILE,schedule_version=2`。客户端的 `beacon=synced`
@@ -180,7 +221,9 @@ pio run -e heltec_wifi_lora_32_V3_rotating -t upload --upload-port COMx
 排入一条 32 字节测试报文。先确认 `SECURE_PROBE,result=queued`，再检查客户端
 的 `V3_REQUEST_TX`、网关的 `APP_PAYLOAD`（`bytes=32`）以及同帧客户端的
 `V3_PAYLOAD_RESULT`（`result=accepted`）。已有待发载荷时返回 `busy`，在网关
-或未正确配置的客户端上返回 `inactive`。下方构建参数用于连续生成样本。
+或未正确配置的客户端上返回 `inactive`。连续生成样本时，设置
+`PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_DEMO=1` 和独立的 `PLATFORMIO_BUILD_DIR`。
+首次配置时通过 `--build-dir` 指定对应的构建产物目录。
 
 长时间现场测试前，先在近距离用一对板卡验证三次连续交付，并在两侧日志中匹配帧号。
 随后中断并恢复网关，确认双方能再次完成交付。若失败，则按帧号定位。网关启动
@@ -191,11 +234,16 @@ Beacon 发射只能证明本地发射调用成功。`beacon=search`、`no_matchi
 
 使用合成样本并在获准的射频环境测试。安全版保留 915.0 MHz、BW125、SF9 控制、CR4/5 和 22 dBm 发射请求。辐射测试前核对实际允许的频率、天线增益、EIRP 和空口占用。
 
-1. 按前文步骤备份各板，并核对实际闪存布局与安全状态。安全角色使用新的 NVS 命名空间，明文角色配置不会迁移。
-2. 在可信离线机器上使用安装了 `cryptography` 的 Python，运行 `python tools/secure_provision.py --out PRIVATE_NEW_DIRECTORY --network 1 --gateway 1 --clients 1`。后续改为 4 或 8。每次生成新的信任代次。输出放在仓库外受限目录，网关 CSV 不得分配给客户端。
-3. 在离线 Python 环境安装 `esp-idf-nvs-partition-gen==0.2.0`。已核实 NVS 为 20 KiB 时，运行 `python -m esp_idf_nvs_partition_gen generate DEVICE.csv DEVICE.bin 0x5000`。每份镜像包含一块板的角色和凭据，并替换其 NVS 分区。写入前核对文件、板卡、偏移和大小。SDK 默认 8 MB 布局的 NVS 偏移为 `0x9000`。若布局、加密或安全设置不同，使用该设备获准的配置流程。
-4. 两种角色均使用 `pio run -e heltec_wifi_lora_32_V3_secure` 构建。连续生成样本时，在构建和上传前设置 `PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_DEMO=1` 和独立的 `PLATFORMIO_BUILD_DIR`。常规镜像等待应用提交载荷或显式串口探测命令。通过核实的端口，使用 esptool `write-flash` 将对应的私有 NVS 镜像写到核实的偏移。启动时核对 `protocol=7`、`profile=secure`、角色、节点 ID 和 `SCHEDULE_CONFIG` 中的 `registered_count`。凭据错误时应先看到 `CONFIG_INVALID`，随后 `PROVISIONING` 显示 `result=radio_disabled`。更换 v7 凭据使用离线配置。
-5. 使用 1、4 和 8 个客户端加网关测试。至少记录两轮，再测试客户端重启、网关重启、同时重启和信号恢复。分开测试 SF9 控制丢失和 SF10 DATA 丢失。记录交付间隔的最大值与百分位数、`SECURITY_TIMING`、`SECURITY_MEMORY`、射频切换时间、复位、重试与网关发射空口时间。在受控带负载的测试装置上检查凭据缺失和 BUSY 故障。
+使用 1、4 和 8 个客户端加网关测试。至少记录两轮，再测试客户端重启、网关重启、同时重启和信号恢复。
+分开测试 SF9 控制丢失和 SF10 DATA 丢失。记录交付间隔的最大值与百分位数、`SECURITY_TIMING`、
+`SECURITY_MEMORY`、射频切换时间、复位、重试与网关发射空口时间。在受控带负载的测试装置上检查凭据缺失和 BUSY 故障。
+
+### 更换凭据或迁移既有数据
+
+手工安装前做好私有备份，并核实 NVS 的实际地址、大小和安全状态。在未受保护的标准布局中，
+20 KiB 镜像替换整个 NVS 分区。Arduino 默认布局的 NVS 地址是 `0x9000`，其他布局不应沿用该地址。
+已确认 NVS 为 20 KiB 时，可用 `python -m esp_idf_nvs_partition_gen generate DEVICE.csv DEVICE.bin 0x5000`
+转换旧 CSV。核对对应板卡、镜像、分区及需要替换的数据，然后才可使用 esptool `write-flash`，并按前文回读和恢复步骤核验。
 
 更换或撤销凭据时生成新代次，按需使用 `--revoke ID`，再为全部活动板安装同一新代次。撤销的位置仍在登记表中，没有可用密钥。恢复闪存备份后重新配置全部活动板，因为没有硬件回退控制时，完整旧快照可能恢复已撤销的凭据。安全版不会降级到 v6。部署板应只使用安全版。
 

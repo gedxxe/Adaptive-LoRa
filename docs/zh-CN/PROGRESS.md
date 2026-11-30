@@ -11,7 +11,8 @@
 | 轮换镜像 | `heltec_wifi_lora_32_V3_rotating`，主机测试 8/8 |
 | 安全候选版 | `heltec_wifi_lora_32_V3_secure`，调度修订版 2，安全主机用例 22/22 通过 |
 | 固定 SF 镜像 | `heltec_wifi_lora_32_V3_multiclient`，ESP32 构建通过，运行时测试 15/15 |
-| 回归测试汇总 | 6 个 ESP32 构建、452/452 个主机用例和 70/70 个 Python 用例均通过 |
+| 回归测试汇总 | 6 个 ESP32 构建、452/452 个主机用例和 81/81 个 Python 用例均通过 |
+| 安全版配置 | 普通固件更新复用 v7 凭据。新板安装工具通过空 NVS、分区布局、保护状态和回读等主机检查，尚待实板烧录验证。 |
 | 工具链 | PlatformIO 6.1.19、Espressif32 55.3.311、Arduino ESP32 3.3.11、Xtensa 14.2.0+20260121、RadioLib 7.8.1 |
 | 现场试验 | 覆盖距离与无线时序仍待实测 |
 <!-- current-state:end -->
