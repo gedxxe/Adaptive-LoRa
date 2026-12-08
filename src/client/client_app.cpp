@@ -22,7 +22,7 @@ bool ClientApp::renewSession(uint32_t now) {
 }
 void ClientApp::begin(uint32_t now) {
     renewSession(now);
-    nextHelloUs_ = static_cast<uint64_t>(esp_timer_get_time()) + 1000000;
+    nextHelloUs_ = static_cast<uint64_t>(esp_timer_get_time()) + kFirstHelloDelayUs;
     recoverAt_ = now;
 }
 void ClientApp::finish(const char* result, const RadioEvent* event, bool txFailure) {

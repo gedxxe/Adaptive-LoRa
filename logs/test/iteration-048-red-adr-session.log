@@ -1,0 +1,62 @@
+$ pio test -e native_adaptive
+# Iteration 048 red run: the new ERR-093 test against multiclient_link.{h,cpp} from main at aa862fa, before the session fix. Standard error was not captured.
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 18 tests
+
+Processing test_adaptive_link in native_adaptive environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_adaptive_link\test_main.cpp:1302: adr_classifies_only_eligible_reports	[PASSED]
+test\test_adaptive_link\test_main.cpp:1303: adr_ewma_holds_missing_samples_and_prefers_request_snr	[PASSED]
+test\test_adaptive_link\test_main.cpp:1304: adr_kalman_converges_and_predicts_missing_samples	[PASSED]
+test\test_adaptive_link\test_main.cpp:1305: adr_margin_gates_weak_and_unconfirmed_loss	[PASSED]
+test\test_adaptive_link\test_main.cpp:1306: adr_ignores_absence_and_keeps_estimate_across_an_sf_change	[PASSED]
+test\test_adaptive_link\test_main.cpp:1307: adr_hysteresis_waits_for_good_margin_and_keeps_probe_rollback	[PASSED]
+test\test_adaptive_link\test_main.cpp:1308: adr_probe_expires_independently_of_success_and_observation_counts	[PASSED]
+test\test_adaptive_link\test_main.cpp:1309: adr_rejects_invalid_or_unreachable_tuning_values	[PASSED]
+test\test_adaptive_link\test_main.cpp:1310: recovery_search_rolls_back_when_healthy_requests_lose_their_grants	[PASSED]
+test\test_adaptive_link\test_main.cpp:1311: recovery_probe_respects_airtime_deadline_and_cooldown	[PASSED]
+test\test_adaptive_link\test_main.cpp:1312: recovery_requires_a_matching_delivery_from_the_current_trial	[PASSED]
+test\test_adaptive_link\test_main.cpp:1313: two_clients_recover_when_request_margin_overestimates_data_reach	[PASSED]
+test\test_adaptive_link\test_main.cpp:1314: recovery_search_cannot_displace_eight_client_reservations	[PASSED]
+test\test_adaptive_link\test_main.cpp:1315: failed_upshifts_release_airtime_for_a_recoverable_client	[PASSED]
+test\test_adaptive_link\test_main.cpp:1316: low_rssi_with_good_delivery_does_not_force_a_higher_sf	[PASSED]
+test\test_adaptive_link\test_main.cpp:1317: gateway_margin_policy_uses_request_snr_and_logs_absent_roster_slots	[PASSED]
+test\test_adaptive_link\test_main.cpp:1318: mixed_profile_codec_and_budget	[PASSED]
+test\test_adaptive_link\test_main.cpp:1319: roaming_client_adapts_while_three_peers_deliver	[PASSED]
+test\test_adaptive_link\test_main.cpp:1320: missing_grant_ack_and_gateway_outage_leave_peers_safe	[PASSED]
+test\test_adaptive_link\test_main.cpp:1321: one_failed_retune_recovers_with_full_roster	[PASSED]
+test\test_adaptive_link\test_main.cpp:1322: higher_sf_reservations_protect_two_existing_clients	[PASSED]
+test\test_adaptive_link\test_main.cpp:1323: stable_lock_requires_client_ack_receipt	[PASSED]
+test\test_adaptive_link\test_main.cpp:1324: accepted_data_remains_observable_when_final_ack_completion_fails	[PASSED]
+test\test_adaptive_link\test_main.cpp:1325: observed_primary_loss_still_recovers_after_final_ack_faults	[PASSED]
+test\test_adaptive_link\test_main.cpp:1326: primary_rx_fault_does_not_train_that_client_or_hide_peer_loss	[PASSED]
+test\test_adaptive_link\test_main.cpp:1327: intermittent_complete_misses_still_trigger_a_bounded_search	[PASSED]
+test\test_adaptive_link\test_main.cpp:1328: sf9_capacity_uses_the_production_calendar	[PASSED]
+test\test_adaptive_link\test_main.cpp:1329: reservation_matches_the_published_model	[PASSED]
+test\test_adaptive_link\test_main.cpp:1330: full_bench_roster_delivers_at_mixed_sf_with_32_byte_samples	[PASSED]
+test\test_adaptive_link\test_main.cpp:1331: bench_sf10_retries_keep_room_for_six_sf7_peers	[PASSED]
+test\test_adaptive_link\test_main.cpp:1332: runtime_sends_exact_ascii_sample_and_reuses_bytes_on_retry	[PASSED]
+test\test_adaptive_link\test_main.cpp:1333: display_reports_the_last_acknowledged_data_sf	[PASSED]
+test\test_adaptive_link\test_main.cpp:1334: oled_tracks_actual_data_on_both_roles_even_without_ack	[PASSED]
+test\test_adaptive_link\test_main.cpp:1335: gateway_stall_cannot_train_rf_loss_for_the_missed_slot	[PASSED]
+test\test_adaptive_link\test_main.cpp:958: gateway_grant_failures_keep_an_active_clients_sf_trial: Expected 9 Was 7. The Gateway restarted the search below SF9	[FAILED]
+test\test_adaptive_link\test_main.cpp:1337: fixed_comparison_keeps_peers_and_feedback_on_the_same_calendar	[PASSED]
+test\test_adaptive_link\test_main.cpp:1338: two_clients_use_sf10_with_sf9_control_and_retry	[PASSED]
+test\test_adaptive_link\test_main.cpp:1339: sf10_client_stops_data_when_control_is_lost	[PASSED]
+test\test_adaptive_link\test_main.cpp:1340: returning_client_does_not_displace_other_sf10_reservations	[PASSED]
+test\test_adaptive_link\test_main.cpp:1341: lower_sf_probe_expires_without_a_matching_ack_receipt	[PASSED]
+test\test_adaptive_link\test_main.cpp:1342: intermittent_first_attempt_loss_still_requests_a_higher_sf	[PASSED]
+test\test_adaptive_link\test_main.cpp:1343: outage_during_a_downshift_trial_recovers_the_previous_sf	[PASSED]
+test\test_adaptive_link\test_main.cpp:1344: first_request_after_outage_can_confirm_the_last_delivery	[PASSED]
+test\test_adaptive_link\test_main.cpp:1345: first_request_after_outage_can_retry_an_unacknowledged_higher_sf	[PASSED]
+test\test_adaptive_link\test_main.cpp:1346: display_distinguishes_grant_timeout_from_beacon_loss_and_ack_loss	[PASSED]
+test\test_adaptive_link\test_main.cpp:1347: display_identifies_local_failures_before_request_and_data	[PASSED]
+test\test_adaptive_link\test_main.cpp:1348: sf10_airtime_fits_driver_tx_deadline	[PASSED]
+test\test_adaptive_link\test_main.cpp:1349: driver_controls_adapter_retune_and_failure	[PASSED]
+test\test_adaptive_link\test_main.cpp:1350: gateway_restart_mid_frame_stays_silent_for_one_period	[PASSED]
+test\test_adaptive_link\test_main.cpp:1351: randomized_eight_client_soak_keeps_slots_and_ack_meaning	[PASSED]
+
+
+Exit code: 1

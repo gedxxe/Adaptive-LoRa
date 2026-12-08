@@ -4,6 +4,7 @@ import argparse
 import configparser
 from pathlib import Path
 import re
+import unicodedata
 
 from model_multiclient import adaptive_report, extended_sf_rows, rotation_sweep_s, secure_report
 
@@ -18,10 +19,21 @@ ALGORITHM_FIGURES = tuple(f"docs/research/figures/adaptive-algorithm-{role}.png"
 ALGORITHM_SOURCE = "docs/research/figures/adaptive-algorithm.tex"
 ADR_FIGURE = "docs/research/figures/adaptive-algorithm-adr.png"
 TIMELINE = "../research/figures/adaptive-frame.svg"
+AGENT_GUIDE = "docs/agents/README.md"
+AGENT_STATE = "docs/agents/STATE.md"
+# Steps 2-5 of the reading order, in order. Step 1 is AGENTS.md and the guide itself.
+READING_ORDER = ("CONTEXT.md", "STATE.md", "REPO_MAP.md", "roles/SOLO.md", "roles/SUPERVISOR.md", "roles/WORKER.md")
 AGENT_DOCS = tuple(f"docs/agents/{name}.md" for name in (
-    "README", "FIRMWARE", "VERIFY", "WRITING", "ORCHESTRATION", "BACKLOG", "INTEGRATION_PROMPT"))
+    "README", "CONTEXT", "STATE", "REPO_MAP", "FIRMWARE", "VERIFY", "WRITING", "ORCHESTRATION", "BACKLOG",
+    "INTEGRATION_PROMPT", "roles/SOLO", "roles/SUPERVISOR", "roles/WORKER", "templates/TASK_BRIEF",
+    "templates/HANDOFF", "templates/AUDIT_REPORT", "templates/SESSION_HANDOVER", "adapters/CODEX",
+    "adapters/CLAUDE_CODE"))
 ARCHIVE = "docs/agents/archive/CODEX_START_PROMPT.md"
 CLAUDE = "CLAUDE.md"
+BUILD_MEMORY = "docs/en/BUILD_MEMORY.md"
+ERROR_LOG = "docs/en/ERROR_LOG.md"
+DECISIONS = ("docs/en/DECISIONS.md", "docs/zh-CN/DECISIONS.md")
+RECORDS = (BUILD_MEMORY, ERROR_LOG, *DECISIONS, "CHANGELOG.md")
 LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + AGENT_DOCS + (
     "docs/research/ALGORITHM_TRACEABILITY.md", "docs/references/FIGURE_SOURCE_REGISTER.md",
     "logs/README.md", ARCHIVE, CLAUDE,
@@ -50,6 +62,87 @@ def current_text(text):
             raise ValueError("current-state markers must form one ordered pair")
         return text.split(START, 1)[1].split(END, 1)[0]
     return text
+
+
+def heading_slug(heading):
+    """GitHub heading anchor: lowercase, keep letters, marks, numbers, '_' and '-', spaces become '-'."""
+    text = re.sub(r"<[^>]+>", "", heading).replace("`", "").strip().lower()
+    kept = []
+    for character in text:
+        category = unicodedata.category(character)
+        if character == " ":
+            kept.append("-")
+        elif character in "-_" or category[0] in "LN" or category[0] == "M":
+            kept.append(character)
+    return "".join(kept)
+
+
+def anchors(text):
+    """Heading slugs, with GitHub's numeric suffixes for repeats, plus explicit <a name> targets."""
+    found, counts, fenced = set(), {}, False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        found.update(re.findall(r'<a\s+(?:name|id)="([^"]+)"', line))
+        heading = re.match(r"^#{1,6}\s+(.*?)\s*#*\s*$", line)
+        if heading:
+            base = heading_slug(heading.group(1))
+            seen = counts.get(base, 0)
+            counts[base] = seen + 1
+            found.add(base if not seen else f"{base}-{seen}")
+    return found
+
+
+def record_numbers(root):
+    """Highest iteration, ERR and ADR numbers in the append-only records."""
+    memory = (root / BUILD_MEMORY).read_text(encoding="utf-8")
+    errors = (root / ERROR_LOG).read_text(encoding="utf-8")
+    iterations = [int(n) for n in re.findall(r"^## (?:ITERATION-|Iteration )(\d+)", memory, re.M)]
+    faults = [int(n) for n in re.findall(r"^## ERR-(\d+)", errors, re.M)]
+    decisions = [[int(n) for n in re.findall(r"^## ADR-(\d+)", (root / name).read_text(encoding="utf-8"), re.M)]
+                 for name in DECISIONS]
+    return (max(iterations, default=0), max(faults, default=0), *(max(found, default=0) for found in decisions))
+
+
+def check_agent_guide(root, firmware, environment):
+    """The reading order, page index and STATE ledger of docs/agents."""
+    errors = []
+    guide_path = root / AGENT_GUIDE
+    guide = guide_path.read_text(encoding="utf-8")
+    linked = {(guide_path.parent / target.split("#", 1)[0]).resolve()
+              for target in re.findall(r"\]\(([^\s)#:]+)(?:#[^\s)]*)?\)", guide)}
+    for page in sorted((root / "docs/agents").rglob("*.md")):
+        if "archive" not in page.relative_to(root / "docs/agents").parts and page != guide_path \
+                and page.resolve() not in linked:
+            errors.append(f"{AGENT_GUIDE}: page {page.relative_to(root).as_posix()} is missing from the guide")
+    section = re.search(r"^## Reading order\n(.*?)^## ", guide, re.M | re.S)
+    order = [target for target in re.findall(r"\]\(([^\s)#]+)\)", section.group(1))] if section else []
+    positions = [order.index(page) if page in order else -1 for page in READING_ORDER]
+    if -1 in positions or positions[:3] != sorted(positions[:3]) or max(positions[:3]) > min(positions[3:]):
+        errors.append(f"{AGENT_GUIDE}: reading order must list context, state, map, then the role cards")
+    if "docs/agents/README.md#reading-order" not in (root / "AGENTS.md").read_text(encoding="utf-8"):
+        errors.append("AGENTS.md: link the agent reading order")
+    text = (root / AGENT_STATE).read_text(encoding="utf-8")
+    block = re.search(r"<!-- state:start -->(.*?)<!-- state:end -->", text, re.S)
+    rows = dict(re.findall(r"^\| ([^|]+?) \| (.+?) \|$", block.group(1), re.M)) if block else {}
+    iteration, fault, decision, chinese = record_numbers(root)
+    expected = {
+        "Firmware": f"`{firmware}`",
+        "Default build": f"`{environment}`",
+        "Last iteration": f"{iteration:03d}",
+        "Last error entry": f"ERR-{fault:03d}",
+        "Last decision": f"ADR-{decision:03d}",
+        "Next numbers": f"Iteration {iteration + 1:03d}, ERR-{fault + 1:03d}, ADR-{decision + 1:03d}",
+    }
+    for field, value in expected.items():
+        if rows.get(field) != value:
+            errors.append(f"{AGENT_STATE}: {field} must be {value}, found {rows.get(field, 'nothing')}")
+    if chinese != decision:
+        errors.append(f"{DECISIONS[1]}: last decision ADR-{chinese:03d} differs from ADR-{decision:03d}")
+    return errors
 
 
 def check(root):
@@ -256,25 +349,36 @@ def check(root):
                             else "| Field test | Radio range and timing measurements pending |")
             if field_status not in text:
                 errors.append(f"{name}: field test and timing measurements must remain pending")
+    anchor_cache = {}
     for name in LINK_DOCS:
         path = root / name
         if not path.exists():
             errors.append(f"{name}: missing current document")
             continue
-        text = current_text(path.read_text(encoding="utf-8"))
-        # Local Markdown links only; external URLs, anchors and code paths are not crawled.
+        text = path.read_text(encoding="utf-8")
+        current_text(text)  # Rejects malformed current-state markers.
+        # Local Markdown links and their fragments; external URLs are not crawled.
         for target in re.findall(r"\]\(([^\s)]+)(?:\s+\"[^\"]*\")?\)", text):
-            if ":" in target or target.startswith("#"):
+            if ":" in target:
                 continue
-            target = target.split("#", 1)[0]
-            if target and not (path.parent / target).exists():
-                errors.append(f"{name}: broken relative link {target}")
+            file_part, _, fragment = target.partition("#")
+            destination = path.parent / file_part if file_part else path
+            if file_part and not destination.exists():
+                errors.append(f"{name}: broken relative link {file_part}")
+                continue
+            if fragment and destination.suffix == ".md" and destination.is_file():
+                key = destination.resolve()
+                if key not in anchor_cache:
+                    anchor_cache[key] = anchors(destination.read_text(encoding="utf-8"))
+                if fragment not in anchor_cache[key]:
+                    errors.append(f"{name}: broken anchor {target}")
     for name in AGENT_DOCS:
         path = root / name
         if path.exists():
             for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", path.read_text(encoding="utf-8")):
                 if found not in environments:
                     errors.append(f"{name}: unknown build environment {found}")
+    errors.extend(check_agent_guide(root, firmware, environment))
     claude = root / CLAUDE
     if not claude.exists() or "@AGENTS.md" not in claude.read_text(encoding="utf-8").splitlines():
         errors.append(f"{CLAUDE}: must import AGENTS.md")

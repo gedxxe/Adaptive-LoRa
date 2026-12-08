@@ -18,14 +18,14 @@
 
 ![一台网关按空口预算轮换分组，每帧服务一组](docs/research/figures/rotation.svg)
 
-默认的空口 v5 配置使用固定名单，最多服务八个客户端。可选的空口 v7 候选版最多登记 128 个 ID，每个 15 秒帧选择一组符合空口预算的客户端。它对网关控制报文签名，验证 Request，并使用各客户端凭据派生的密钥加密 DATA。登记数量决定多少客户端可以轮流发送，实际交付间隔取决于各客户端完成报文交换的频率。[空口 v7 与容量](docs/zh-CN/SCHEDULED_LINK.md#secure-wire-v7) · [交付间隔模型](docs/zh-CN/PROGRESS.md#secure-rotation-experiment)
+默认的空口 v5 配置使用固定名单，最多服务八个客户端。可选的空口 v6 和 v7 配置每台网关最多登记 128 个客户端，每个 15 秒帧选择一组最多八个、符合空口预算的客户端。空口 v7 对网关控制报文签名，验证 Request，并使用各客户端凭据派生的密钥加密 DATA。登记数量决定多少客户端轮流发送，实际交付间隔取决于一轮轮换的长度和各客户端完成报文交换的频率。主机浸泡测试让全部 128 个登记位置经过实际状态机。[空口 v7 与容量](docs/zh-CN/SCHEDULED_LINK.md#secure-wire-v7) · [交付间隔模型](docs/zh-CN/PROGRESS.md#secure-rotation-experiment) · [128 客户端浸泡测试](docs/zh-CN/PROGRESS.md#randomized-multi-client-verification)
 
 ## 测试方法
 
-网关与所有客户端使用同一配置。为各客户端分配唯一 ID，并在串口确认空口版本。
+网关与所有客户端使用同一配置和同一版本（当前为 `0.2.0-alpha.7`）。为各客户端分配唯一 ID，并在串口确认空口版本。
 
 - **空口 v5** 为固定名单测试生成 32 字节样本。[烧录与设置角色](docs/zh-CN/BENCH_RUNBOOK.md#flash-and-set-roles)
-- **空口 v7** 使用逐板凭据和调度修订版 2。`0.2.0-alpha.6` 中，已配置的客户端自动排入 32 字节测试样本。对照网关的 `APP_PAYLOAD` 和客户端的 `result=accepted`。手工测试仍可用 `probe`。已配对的板卡更新固件时可继续使用原 NVS 凭据。[烧录、配置和测试 v7](docs/zh-CN/BENCH_RUNBOOK.md#test-the-secure-candidate)
+- **空口 v7** 使用逐板凭据和调度修订版 2。自 `0.2.0-alpha.4` 起，已配置的客户端自动排入 32 字节测试样本。对照网关的 `APP_PAYLOAD` 和客户端的 `result=accepted`。手工测试仍可用 `probe`。已配对的板卡更新固件时可继续使用原 NVS 凭据。[烧录、配置和测试 v7](docs/zh-CN/BENCH_RUNBOOK.md#test-the-secure-candidate)
 
 v7 在无线电准备好报文后再次检查发射时限。若错过时隙，日志记录 `radio_launch_late`，便于与未收到 Grant 或 ACK 的情况区分。[时序与恢复](docs/zh-CN/SCHEDULED_LINK.md#secure-schedule-capacity)
 

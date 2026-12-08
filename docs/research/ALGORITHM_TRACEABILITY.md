@@ -33,7 +33,7 @@ caches ciphertext for retries.
   selector across 1–128 logical IDs and exercise off-roster waiting and ADR
   through the actual Client and Gateway state machines over fake radio.
 - The [randomized soak](../../test/support/soak_network.h) runs the
-  production state machines for 8 to 24 Clients with loss, loop stalls,
+  production state machines for 8 to 128 Clients with loss, loop stalls,
   resets and SF changes. It checks that no packets overlap, that every
   packet starts in its calendar slot, and that ACK and MISSING results agree
   with what the Gateway accepted.

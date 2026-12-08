@@ -5,13 +5,13 @@
 <!-- current-state:start -->
 | Check | Result |
 |---|---|
-| Firmware / protocol | `0.2.0-alpha.6` / `5` (default) · `6` (rotation) · `7` (secure) |
+| Firmware / protocol | `0.2.0-alpha.7` / `5` (default) · `6` (rotation) · `7` (secure) |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Adaptive image | `heltec_wifi_lora_32_V3_adaptive`, ESP32 build passed. Native cases 49/49, including all three ADR rules and the randomized soak. |
-| Rotating image | `heltec_wifi_lora_32_V3_rotating`, 10/10 native cases |
-| Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2, automatic test samples and 27/27 secure native cases passed |
+| Adaptive image | `heltec_wifi_lora_32_V3_adaptive`, ESP32 build passed. Native cases 50/50, including all three ADR rules and the randomized soak. |
+| Rotating image | `heltec_wifi_lora_32_V3_rotating`, 13/13 native cases, including all 128 registry positions in the soak |
+| Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2, automatic test samples and 29/29 secure native cases passed, including 128 provisioned Clients in the soak |
 | Fixed-SF image | `heltec_wifi_lora_32_V3_multiclient`, ESP32 build passed, 15/15 runtime cases |
-| Regression totals | 6 ESP32 builds plus the secure application-only build, 462/462 native cases and 92/92 Python cases passed |
+| Regression totals | 6 ESP32 builds plus the secure application-only build, 470/470 native cases and 96/96 Python cases passed |
 | Secure setup | Firmware-only updates reuse v7 credentials. The new-board installer passed host checks for empty NVS, layout, protections and readback. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
@@ -70,7 +70,9 @@ range trial. The current profiles still need field tests with 32 B samples.
 | Low RSSI with good delivery can stay at SF7 | A paired fixture keeps a reliably delivering weak-RSSI Client at SF7 while its peer with stronger RSSI and DATA loss reaches SF10. |
 | The capture tool records nine streams with separate timestamps and hashes | Simulated serial ports. |
 | A Gateway that resets in the middle of a frame stays silent for one superframe and never transmits over the previous calendar | A deterministic restart test over eight Clients, and the randomized soak with resets at any time. Before the fix the soak caught the new Beacon overlapping a Client transmission. |
-| With random loss, loop stalls, resets and SF changes, no two packets overlap, every packet starts in its calendar slot, no ACK or MISSING result contradicts the Gateway, and no sample reaches the application twice | Randomized soak of the production state machines: 22 seeded runs, 1,440 simulated frames, 8 to 24 Clients on wire v5, v6 and v7. Model, not RF. |
+| With random loss, loop stalls, resets and SF changes, no two packets overlap, every packet starts in its calendar slot, no ACK or MISSING result contradicts the Gateway, and no sample reaches the application twice | Randomized soak of the production state machines: 28 seeded runs, 2,200 simulated frames, 8 to 128 Clients on wire v5, v6 and v7. Model, not RF. |
+| One Gateway serves all 128 registered Clients in turn | Production state machines over an ideal modeled channel. Wire v6 served every Client once per 16-frame sweep (240 s) for two sweeps, and wire v7 once in its 43-frame sweep (645 s), with no MISSING or UNKNOWN result. Model, not RF. |
+| A Grant that the Gateway fails to send cannot reset an active Client's SF search | Native test with three missed Grant slots during an SF9 search. Before the fix the next DATA used SF7. |
 | One registry position cannot stop the rotation | A build-time assertion for one Client at 64 B and SF10, and native tests that compare its closed form with the firmware reservation for every SF and size |
 | Two clean builds of one commit give the same firmware image | Two secure builds in different directories with no manual setting gave the same SHA-256. Host builds only. |
 | The firmware reservation equals the published v5 and v7 equations | Native tests check the microsecond values that the model computes from the published terms. The checker compares the v5, v6 and v7 tables in both languages with the model. |
@@ -104,6 +106,22 @@ need fell to SF7. Two peers that needed SF9 were refused for budget
 although the needs of all eight Clients fitted one frame. The default
 policy is unchanged. Item 5 of the [research plan](#extended-client-capacity)
 covers a reclaim rule. [Trace](../../logs/test/iteration-046-soak-trace.log)
+
+Since iteration 048 the soak also runs the full registry of 128 Clients
+with one Gateway, in wire v6 and v7. On an ideal channel every registry
+position delivered once per sweep: 16 frames (240 s) in v6 and 43 frames
+(645 s) in v7 at SF7 with 32 B samples. With stationary Clients whose
+DATA needs SF7 to SF10, 4% control and 6% DATA loss, every Client that
+SF9 or lower could reach delivered within 200 frames. Clients that need
+SF10 converge slowly under rotation: the policy moves one SF step per
+turn, and a missed Grant during the SF10 trial restarts the climb. In an
+opt-in sweep of 32 runs, one or two SF10 Clients per run were still
+waiting after 200 frames (50 min) in 4 of 16 runs without loop stalls and
+10 of 16 with them (ERR-095). The same soak found that a Grant the
+Gateway failed to send could reset an active Client's SF search
+(ERR-093), fixed in `0.2.0-alpha.7`.
+[Sweep](../../logs/test/iteration-048-soak-128.log) ·
+[Native](../../logs/test/iteration-048-native.log)
 
 ## Experimental ADR model
 
@@ -172,6 +190,7 @@ A delivered report additionally requires SF9 control coverage, successful DATA a
 3. Measure frame margins, Gateway TX airtime and cryptographic processing on both roles. Verify physical credential installation, reset, NVS fault recovery and backup restoration. A single Gateway failure interrupts service.
 4. Compare against matched scheduling and contention baselines before making a capacity claim. Record the antenna pattern and traffic assumptions. Directional coverage from a Moxon and concurrent reception on a concentrator describe different deployment conditions.
 5. Evaluate a rule that reclaims higher-SF reservations when a Client is refused for budget, for example an early lower-SF trial for the holder with the largest margin. Compare the worst per-Client gap and the number of SF changes with the current rule in the seeded soak, then in matched field runs.
+6. Evaluate faster SF convergence under rotation (ERR-095), for example a first DATA SF from the Request margin or keeping a missed SF10 trial while that margin stays low. Compare the worst per-Client gap and the airtime used with the current rule in the 128-Client soak, then in matched field runs.
 
 ## Secure rotation experiment
 

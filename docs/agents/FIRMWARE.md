@@ -186,6 +186,9 @@ aligned with scheduling, authentication and ADR policy.
 - A higher-SF reservation is temporary until a validated Request
   confirms a delivery from the trial. Release the extra reservation on
   rollback.
+- A validated Request marks the Client active for the idle timer, even if
+  the Gateway then fails to send the Grant (ERR-093). Only a missing
+  Request ages a session toward the idle reset.
 - Keep RSSI in the capture diagnostics. It does not trigger an SF change
   on its own.
 - Keep model decode thresholds independent of policy tuning. Calibrate
@@ -198,6 +201,10 @@ aligned with scheduling, authentication and ADR policy.
 - Keep application hot paths allocation-free. Avoid Arduino `String`,
   blocking delays, unbounded parsing, and SPI, logging or allocation in
   an ISR. Check return codes and lengths.
+- Size a formatted log line with `kLogLineBytes` from `serial_logger.h`.
+  A line that would be cut is counted as dropped, never queued in part,
+  because the capture tools read the last fields (ERR-094). Keep a new
+  line format within the slot and test its widest case.
 - Do not patch third-party libraries. Keep one radio adapter until
   another has a concrete reviewed need. Avoid factories,
   dependency-injection frameworks, speculative abstractions and unrelated

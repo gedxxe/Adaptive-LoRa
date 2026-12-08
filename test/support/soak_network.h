@@ -41,7 +41,7 @@ inline uint32_t freshBoot(uint32_t previous) {
 
 struct Settings {
     uint32_t seed = 1;
-    uint8_t clients = kMaxClients;
+    uint16_t clients = kMaxClients;
 #if defined(ADAPTIVE_LORA_ROTATING)
     uint16_t registered = 24;
 #endif
@@ -56,9 +56,11 @@ struct Settings {
     uint32_t clientRebootPerMille = 5;
     uint32_t gatewayRebootPerMille = 3;
     uint32_t mobilityPerMille = 60;  // New DATA SF floor for a Client.
+    bool stationaryFloors = false;   // Draw each Client's DATA SF floor once at start.
     uint32_t outagePerMille = 10;    // Two to six frames without any reception.
     unsigned starvationLimitFrames = 0;  // Zero disables the liveness bound.
     bool trace = false;
+    uint16_t traceNode = 0;  // With trace, print only the lines for this node ID.
 };
 
 #if defined(ADAPTIVE_LORA_SECURE)
@@ -159,11 +161,13 @@ public:
 #endif
         nodes_.emplace_back(new Node);
         nodes_[0]->id = 1;
-        for (uint8_t i = 0; i < s_.clients; ++i) {
+        for (uint16_t i = 0; i < s_.clients; ++i) {
             nodes_.emplace_back(new Node);
             nodes_.back()->id = uint16_t(i + 2);
         }
         for (size_t i = 0; i < nodes_.size(); ++i) start(i);
+        if (s_.stationaryFloors)
+            for (size_t i = 1; i < nodes_.size(); ++i) nodes_[i]->minSf = surveySf();
     }
 
     void run() {
@@ -178,12 +182,24 @@ public:
         }
     }
 
-    const Node& client(uint8_t i) const { return *nodes_[i + 1]; }
+    const Node& client(uint16_t i) const { return *nodes_[i + 1]; }
     unsigned transmissions() const { return transmissions_; }
     unsigned dataTransmissions() const { return dataTx_; }
     unsigned deliveries() const { return unsigned(accepted_.size()); }
     unsigned refusals() const { return refusals_; }
     unsigned gatewayReboots() const { return nodes_[0]->reboots; }
+    // Gateway application deliveries from one Client, counted once per sample.
+    unsigned deliveriesFrom(uint16_t id) const {
+        unsigned count = 0;
+        for (const auto& entry : accepted_) count += entry.first.first == id;
+        return count;
+    }
+    // Registered Clients whose samples never reached the Gateway application.
+    unsigned clientsWithoutDelivery() const {
+        unsigned count = 0;
+        for (size_t i = 1; i < nodes_.size(); ++i) count += !deliveriesFrom(nodes_[i]->id);
+        return count;
+    }
     void scheduleReboot(size_t node, uint64_t at) { nodes_[node]->rebootAt = at; }
     // Beacon start times in order, with the Gateway session that sent them.
     const std::vector<std::pair<uint32_t, uint64_t>>& beacons() const { return beacons_; }
@@ -324,7 +340,7 @@ private:
         if (airFrame_.type == MessageType::BEACON) record(airBoot_, airFrame_.frameId).beaconEnd = airEnd_;
         if (airFrame_.type == MessageType::SLOT_GRANT) record(airBoot_, airFrame_.frameId).grantEnd = airEnd_;
         for (size_t i = 0; i < nodes_.size(); ++i) {
-            if (i == size_t(airSender_) || !(airListening_ & (1u << i))) continue;
+            if (i == size_t(airSender_) || !airListening_[i]) continue;
             Node& rx = *nodes_[i];
             if (!rx.radio.receiving() || rx.radio.sf != airSf_) continue;
             if (lost(size_t(airSender_), i, airFrame_.type, airSf_)) continue;
@@ -461,9 +477,9 @@ private:
             airFrame_ = f;
             airBoot_ = gatewayBootOf(i, f);
             airEnd_ = now_ + airAtSf(bytes.length, airSf_);
-            airListening_ = 0;
+            airListening_.assign(nodes_.size(), false);
             for (size_t j = 0; j < nodes_.size(); ++j)
-                if (j != i && nodes_[j]->radio.receiving() && nodes_[j]->radio.sf == airSf_) airListening_ |= 1u << j;
+                airListening_[j] = j != i && nodes_[j]->radio.receiving() && nodes_[j]->radio.sf == airSf_;
         }
     }
 
@@ -504,7 +520,13 @@ private:
                 line.find("event=V3_GRANT_RX") != std::string::npos ||
                 line.find("event=ADR_PROBE") != std::string::npos;
             if (!sample && !result) continue;
-            std::printf("  %lu ms %s\n", static_cast<unsigned long>(now_ / 1000), line.substr(0, 400).c_str());
+            if (s_.traceNode) {
+                char key1[32], key2[32];
+                std::snprintf(key1, sizeof(key1), "source_id=%u,", unsigned(s_.traceNode));
+                std::snprintf(key2, sizeof(key2), "node_id=%u,", unsigned(s_.traceNode));
+                if (line.find(key1) == std::string::npos && line.find(key2) == std::string::npos) continue;
+            }
+            std::printf("  %lu ms %s\n", static_cast<unsigned long>(now_ / 1000), line.substr(0, 600).c_str());
         }
     }
 
@@ -534,11 +556,18 @@ private:
 #endif
     }
 
+    // Mostly short links, as in a site survey. SF10 is the rare case.
+    uint8_t surveySf() {
+        const uint32_t draw = rng_.below(100);
+        return uint8_t(draw < 55 ? 7 : draw < 75 ? 8 : draw < 92 ? 9 : 10);
+    }
+
     void frameBoundary() {
         const bool fits = floorsFit();
         if (s_.trace) {
             std::printf("TRACE,frame=%lu,fits=%u", static_cast<unsigned long>(now_ / kAdaptivePeriodUs), unsigned(fits));
             for (size_t i = 1; i < nodes_.size(); ++i) {
+                if (s_.traceNode && nodes_[i]->id != s_.traceNode) continue;
                 const auto t = nodes_[i]->link->telemetry();
                 std::printf(",c%u=%u/%u/%u", unsigned(nodes_[i]->id), unsigned(nodes_[i]->minSf),
                             unsigned(t.lastDataSf), nodes_[i]->healthyFramesSinceAccept);
@@ -566,9 +595,7 @@ private:
                 n.healthyFramesSinceAccept = 0;
             }
             if (rng_.perMille(s_.mobilityPerMille)) {
-                // Mostly short links, as in a site survey. SF10 is the rare case.
-                const uint32_t draw = rng_.below(100);
-                n.minSf = uint8_t(draw < 55 ? 7 : draw < 75 ? 8 : draw < 92 ? 9 : 10);
+                n.minSf = surveySf();
                 n.healthyFramesSinceAccept = 0;
             }
             if (rng_.perMille(s_.outagePerMille))
@@ -590,7 +617,7 @@ private:
     Frame airFrame_;
     uint32_t airBoot_ = 0;
     uint64_t airEnd_ = 0;
-    uint32_t airListening_ = 0;
+    std::vector<bool> airListening_;  // Receivers armed at the sender's SF when TX began.
     uint32_t lastBeaconBoot_ = 0;
     uint64_t lastBeaconStart_ = 0;
     unsigned transmissions_ = 0, dataTx_ = 0, refusals_ = 0;

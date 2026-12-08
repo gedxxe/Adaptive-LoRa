@@ -84,6 +84,7 @@ struct Network {
     bool failPrimaryRx = false;
     uint32_t lastPrimaryFaultFrame = 0;
     bool stallFirstRx = false;
+    unsigned skipGrants = 0;  // Frames in which the Gateway sleeps through its Grant slot after a Request.
     uint64_t resumeGateway = 0;
     bool outage = false;
 
@@ -163,6 +164,12 @@ struct Network {
             frame.type == MessageType::SLOT_GRANT) {
             // Grant completion was serviced. Sleep across the first RX retune and DATA.
             resumeGateway = txEnd + kSlotGuardUs + dataAir(8, kBaseSf);
+        }
+        if (skipGrants && events[0].type == RadioEventType::RX_DONE &&
+            frame.type == MessageType::PAYLOAD_REQUEST) {
+            // The Gateway validated the Request. Sleep past the Grant launch window.
+            --skipGrants;
+            resumeGateway = now + 2 * kSlotGuardUs + kControlLaunchUs + kRetuneLeadUs;
         }
         for (uint8_t i = 0; i <= count; ++i) {
             auto& p = peer(i);
@@ -922,6 +929,42 @@ void gateway_stall_cannot_train_rf_loss_for_the_missed_slot() {
     TEST_ASSERT_NOT_EQUAL(std::string::npos, Serial.output.find("locked=1,adr=locked,timing=ok"));
 }
 
+// ERR-093. A validated Request shows that the Client is active. Grants that
+// the Gateway itself fails to send must not age the session into the idle
+// reset, which would discard an unconfirmed SF9 trial and restart at SF7.
+void gateway_grant_failures_keep_an_active_clients_sf_trial() {
+    Network n(1);
+    n.minDataSf[0] = 9;
+    unsigned frames = 0;
+    while (!n.sent(1, 8) && frames < 12) {
+        n.rounds(1);
+        ++frames;
+    }
+    TEST_ASSERT_TRUE_MESSAGE(n.sent(1, 8), "The search did not reach an SF8 trial");
+    TEST_ASSERT_FALSE(n.sent(1, 9));
+    TEST_ASSERT_EQUAL_UINT(0, n.delivered[0]);
+    const auto before = n.tx.size();
+    n.skipGrants = kAdrParams.idleFrames - 1;
+    n.rounds(kAdrParams.idleFrames - 1);
+    TEST_ASSERT_EQUAL_UINT(0, n.skipGrants);
+    for (size_t i = before; i < n.tx.size(); ++i)
+        TEST_ASSERT_FALSE_MESSAGE(n.tx[i].type == MessageType::SLOT_GRANT, "A Grant left during the stalls");
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, Serial.output.find("schedule_unavailable"));
+    const auto resumed = n.tx.size();
+    n.rounds(1);
+    bool sf9 = false;
+    for (size_t i = resumed; i < n.tx.size(); ++i) {
+        if (n.tx[i].type != MessageType::DATA) continue;
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(9, n.tx[i].sf, "The Gateway restarted the search below SF9");
+        sf9 = true;
+    }
+    TEST_ASSERT_TRUE(sf9);
+    TEST_ASSERT_EQUAL_UINT(1, n.delivered[0]);
+    n.rounds(3);
+    TEST_ASSERT_EQUAL_UINT(4, n.delivered[0]);
+    TEST_ASSERT_EQUAL_UINT8(9, n.clients[0].link.telemetry().confirmedDataSf);
+}
+
 void fixed_comparison_keeps_peers_and_feedback_on_the_same_calendar() {
     Network n(8, 8, 16, false);
     n.minDataSf[0] = 8;
@@ -1290,6 +1333,7 @@ int main() {
     RUN_TEST(display_reports_the_last_acknowledged_data_sf);
     RUN_TEST(oled_tracks_actual_data_on_both_roles_even_without_ack);
     RUN_TEST(gateway_stall_cannot_train_rf_loss_for_the_missed_slot);
+    RUN_TEST(gateway_grant_failures_keep_an_active_clients_sf_trial);
     RUN_TEST(fixed_comparison_keeps_peers_and_feedback_on_the_same_calendar);
     RUN_TEST(two_clients_use_sf10_with_sf9_control_and_retry);
     RUN_TEST(sf10_client_stops_data_when_control_is_lost);

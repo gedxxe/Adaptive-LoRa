@@ -116,8 +116,10 @@ void MulticlientLink::logLinkSamples(bool timingOk) {
         char metrics[48] = "rssi_dbm=N/A,snr_db=N/A";
         if (rx.metrics && std::isfinite(rx.rssi) && std::isfinite(rx.snr))
             std::snprintf(metrics, sizeof(metrics), "rssi_dbm=%.4g,snr_db=%.4g", rx.rssi, rx.snr);
-        // SerialLogger reserves two bytes for newline and terminator.
-        char line[511];
+        // A line that fills this buffer was cut by snprintf. SerialLogger
+        // needs one more byte for the newline, so it counts such a line as
+        // dropped instead of queueing a partial record (ERR-094).
+        char line[kLogLineBytes];
         const bool sampleTimingOk = timingOk && !rx.rxWindowUnobserved;
         // Later timing faults cannot erase a completed observation of the primary slot.
         const bool primaryOnly = !sampleTimingOk && rx.primaryMiss && rx.result == Reception::NONE;
@@ -212,6 +214,31 @@ void MulticlientLink::invalidatePrimaryRx(uint64_t at) {
     }
 }
 
+void MulticlientLink::trackAdrSession(uint8_t i, uint32_t clientBoot) {
+    auto& state = adr_[adrIndex(i)];
+    if (clientBoot && state.boot != clientBoot) {
+        state = {};
+    } else if (state.lastRequest && opportunity(i) - state.lastRequest >= kAdrIdleFrames) {
+        // Free airtime and discard old samples. Preserve the session and
+        // last delivery so the next Request can still report its receipt.
+        AdrState inactive;
+        inactive.boot = state.boot;
+        inactive.deliveredFrame = state.deliveredFrame;
+#if defined(ADAPTIVE_LORA_ROTATING)
+        inactive.deliveredOpportunity = state.deliveredOpportunity;
+#endif
+        inactive.deliveredSf = state.deliveredSf;
+        inactive.recoverySf = state.recoverySf;
+        inactive.recoveryFailedFrame = state.recoveryFailedFrame;
+        state = inactive;
+    }
+    if (clientBoot) {
+        if (!state.lastRequest) resumeAdrAfterIdle(state, opportunity(i));
+        state.boot = clientBoot;
+        state.lastRequest = opportunity(i);
+    }
+}
+
 void MulticlientLink::admitProfiles() {
     // Reserve the full roster at its declared payload ceilings, including
     // inactive Clients and rollback profiles. A new probe cannot take the
@@ -219,30 +246,10 @@ void MulticlientLink::admitProfiles() {
     Plan reserved;
     reserved.count = roster_.count;
     for (uint8_t i = 0; i < plan_.count; ++i) {
-        const auto& slot = plan_.slots[i];
-        auto& state = adr_[adrIndex(i)];
-        if (slot.boot && state.boot != slot.boot) {
-            state = {};
-        } else if (state.lastRequest && opportunity(i) - state.lastRequest >= kAdrIdleFrames) {
-            // Free airtime and discard old samples. Preserve the session and
-            // last delivery so the next Request can still report its receipt.
-            AdrState inactive;
-            inactive.boot = state.boot;
-            inactive.deliveredFrame = state.deliveredFrame;
-#if defined(ADAPTIVE_LORA_ROTATING)
-            inactive.deliveredOpportunity = state.deliveredOpportunity;
-#endif
-            inactive.deliveredSf = state.deliveredSf;
-            inactive.recoverySf = state.recoverySf;
-            inactive.recoveryFailedFrame = state.recoveryFailedFrame;
-            state = inactive;
-        }
-        if (slot.boot) {
-            if (!state.lastRequest) resumeAdrAfterIdle(state, opportunity(i));
-            state.boot = slot.boot;
-            state.lastRequest = opportunity(i);
-        }
-        reserved.slots[i] = {1, roster_.nodes[i].budget, state.reservedSf};
+        // Requesters were tracked when their Request arrived, so this call
+        // changes only positions without a Request in this frame.
+        trackAdrSession(i, plan_.slots[i].boot);
+        reserved.slots[i] = {1, roster_.nodes[i].budget, adr_[adrIndex(i)].reservedSf};
     }
     // Rotate only the first choice among unreserved upgrades.
     for (uint8_t step = 0; step < plan_.count; ++step) {
@@ -542,6 +549,9 @@ void MulticlientLink::gatewayRequest(uint64_t now, uint64_t receivedAt, const Fr
                 const auto receipt = get32(f.payload + 5);
                 // The validated Request can confirm the trial even if later frame timing fails.
                 received_[i].recoveryConfirmed = applyAdrReceipt(state, state.boot == f.bootId ? receipt : 0);
+                // It also proves the Client is active. A Grant that the Gateway
+                // then fails to send must not age the session toward idle reset.
+                if (adaptDataSf_) trackAdrSession(static_cast<uint8_t>(i), f.bootId);
             }
         } else log_.event("V3_DROP", "request_identity_size_or_slot", &f);
     }

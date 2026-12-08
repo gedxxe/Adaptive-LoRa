@@ -21,8 +21,8 @@ const char* validateConfig(const DeviceConfig& c) {
     if (c.schema != kConfigSchema) return "unsupported_schema";
     if (c.role != DeviceRole::GATEWAY && c.role != DeviceRole::CLIENT) return "invalid_role";
     if (c.networkId == 0) return "invalid_network_id";
-    if (c.nodeId == 0 || c.nodeId == 65535) return "invalid_node_id";
-    if (c.gatewayId == 0 || c.gatewayId == 65535) return "invalid_gateway_id";
+    if (c.nodeId == 0 || c.nodeId > kMaxNodeId) return "invalid_node_id";
+    if (c.gatewayId == 0 || c.gatewayId > kMaxNodeId) return "invalid_gateway_id";
     if (c.role == DeviceRole::GATEWAY && c.nodeId != c.gatewayId) return "gateway_id_mismatch";
     if (c.role == DeviceRole::CLIENT && c.nodeId == c.gatewayId) return "client_id_conflict";
     if (c.helloIntervalMs < kMinHelloIntervalMs || c.helloIntervalMs > kMaxHelloIntervalMs)

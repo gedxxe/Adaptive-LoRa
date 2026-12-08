@@ -222,17 +222,24 @@ void FirmwareRuntime::setup() {
 }
 void FirmwareRuntime::command(ConsoleAction action) {
     switch (action) {
-        case ConsoleAction::HELP:
+        case ConsoleAction::HELP: {
             log_.text("command=help|status|config show|config save|reboot");
             log_.text("command=config set role gateway|client");
-            log_.text("command=config set network-id <1..65535>");
-            log_.text("command=config set node-id <1..65534>");
-            log_.text("command=config set gateway-id <1..65534>");
-            log_.text("command=config set hello-interval-ms <1000..3600000>");
+            char line[96];
+            std::snprintf(line, sizeof(line), "command=config set network-id <1..%u>", unsigned(kMaxNetworkId));
+            log_.text(line);
+            std::snprintf(line, sizeof(line), "command=config set node-id <1..%u>", unsigned(kMaxNodeId));
+            log_.text(line);
+            std::snprintf(line, sizeof(line), "command=config set gateway-id <1..%u>", unsigned(kMaxNodeId));
+            log_.text(line);
+            std::snprintf(line, sizeof(line), "command=config set hello-interval-ms <%" PRIu32 "..%" PRIu32 ">",
+                          kMinHelloIntervalMs, kMaxHelloIntervalMs);
+            log_.text(line);
 #if defined(ADAPTIVE_LORA_SECURE)
             log_.text("command=probe (queue one synthetic 32-byte report on the Client)");
 #endif
             break;
+        }
         case ConsoleAction::STATUS: status(); break;
 #if defined(ADAPTIVE_LORA_SECURE)
         case ConsoleAction::PROBE: {
@@ -358,13 +365,13 @@ void FirmwareRuntime::loop() {
     if (gateway_) gateway_->update(appNow, event, !rebootPending_);
     if (client_) client_->update(appNow, event, !rebootPending_);
 #endif
-    for (unsigned budget = 0; budget < 64 && Serial.available(); ++budget)
+    for (unsigned budget = 0; budget < kConsoleBytesPerLoop && Serial.available(); ++budget)
         command(console_.feed(static_cast<char>(Serial.read())));
     if (rebootPending_ && !rebootStopped_ && !radio_.transmitting()) {
         const int16_t code = radio_.stop();
         log_.event(code ? "RADIO_ERROR" : "REBOOT", code ? "standby_failed_restarting" : "radio_stopped", nullptr, nullptr, code);
         rebootStopped_ = true;
-        rebootAt_ = micros() + 100000;
+        rebootAt_ = micros() + kRebootSettleUs;
     }
     log_.drain();
     if (rebootStopped_ && deadlineReached(micros(), rebootAt_)) {

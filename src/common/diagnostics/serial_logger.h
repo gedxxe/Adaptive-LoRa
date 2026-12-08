@@ -5,6 +5,13 @@
 #include "common/radio/radio_transport.h"
 
 namespace adaptive_lora {
+// One queued line, including its newline and terminator. The widest
+// adaptive V3_LINK_SAMPLE line is 528 characters with every field at its
+// largest value. A longer line is counted as dropped, never cut.
+constexpr size_t kLogLineBytes = 640;
+constexpr size_t kLogQueueLines = 16;
+// Largest single Serial.write, so one call cannot hold the loop for long.
+constexpr size_t kLogWriteChunk = 128;
 class SerialLogger {
 public:
     void begin(const DeviceConfig& config) { config_ = config; }
@@ -16,7 +23,7 @@ public:
     uint32_t dropped() const { return dropped_; }
 private:
     DeviceConfig config_{};
-    char lines_[16][512]{};
+    char lines_[kLogQueueLines][kLogLineBytes]{};
     size_t head_ = 0;
     size_t tail_ = 0;
     size_t count_ = 0;

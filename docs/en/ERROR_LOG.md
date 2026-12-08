@@ -1462,3 +1462,83 @@ different directories, with no manual setting, gave SHA-256
 `05c57d24f5d60c6ac18acf1819458736450a4d9fe6b0d61495bffcc18df4a0a4`. A
 build from a source archive without Git still embeds its compile time.
 [Builds](../../logs/build/iteration-047-reproducible-build.log)
+
+## ERR-093 — A failed Grant aged an active Client toward the idle reset
+
+Severity MEDIUM. Status FIXED — UNVERIFIED on the boards, verified on the
+host. Iteration 048, `MulticlientLink` Gateway admission, firmware
+`0.2.0-alpha.6`, wire v5, v6 and v7.
+
+Algorithm 3 measures idleness from the last Request
+($\phi^{\mathrm{req}}_\iota$). The firmware updated that value only when
+the Gateway went on to admit the frame's Grant. When the Gateway received
+a valid Request but then missed its own Grant launch window, for example
+after a loop stall, the Client looked idle. After four such opportunities
+the next admission discarded the Client's SF state, including an
+unconfirmed higher-SF trial and its estimate, and restarted the search at
+the remembered SF. Under rotation an opportunity is one sweep, so a
+Client that needed SF10 could lose several sweeps of progress. The
+128-Client soak showed it with seed 42: one Client whose DATA needed SF10
+never delivered in 200 frames.
+
+`multiclient_link.cpp` now applies the session and idle bookkeeping when a
+validated Request arrives, after the receipt check, and repeats it at
+admission for the Clients that did not request. A Grant that the Gateway
+fails to send no longer ages the session. The new native test
+`gateway_grant_failures_keep_an_active_clients_sf_trial` stalls the
+Gateway through three Grant slots during an SF9 search. Before the fix the
+next DATA used SF7. After the fix it uses SF9 and the Client keeps
+delivering. The host models already updated the Request time this way.
+[Failing run](../../logs/test/iteration-048-red-adr-session.log) ·
+[Native](../../logs/test/iteration-048-native.log)
+
+## ERR-094 — A link-sample line could lose its last fields
+
+Severity LOW. Status FIXED — verified on the host. Iteration 048,
+`MulticlientLink::logLinkSamples` and `SerialLogger`, firmware
+`0.2.0-alpha.6`, wire v5, v6 and v7.
+
+The adaptive `V3_LINK_SAMPLE` line was built in a 511-byte buffer for a
+512-byte logger slot. With every field at its widest value the line is
+528 characters, so `snprintf` cut it and the logger queued a partial
+record without counting a drop. The cut removes the last ADR fields, such
+as `rule` and `params_version`, that `tools/adr_shadow.py` and the capture
+join read. Realistic lines measured about 474 characters, so the limit
+could be reached with long uptimes, large IDs and wide numbers.
+
+`serial_logger.h` now names the slot size `kLogLineBytes` (640 B), the
+queue length and the write chunk. The link sample uses a buffer of the
+slot size, so a line that would still be cut fills the buffer and the
+logger counts it as dropped instead of queueing it. Static RAM grows by
+2,048 B. `test_widest_link_sample_is_queued_whole` failed before the
+change and passes after it.
+[Failing run](../../logs/test/iteration-048-red-logger.log) ·
+[Native](../../logs/test/iteration-048-native.log)
+
+## ERR-095 — Under rotation a Client that needs SF10 can wait many sweeps
+
+Severity MEDIUM. Status OPEN — policy limitation reproduced on the host.
+Iteration 048, `AdrPolicy` under the wire-v6 and v7 rotation, firmware
+`0.2.0-alpha.7`.
+
+The SF policy advances one DATA SF step per review, and a rotating
+Gateway reviews a Client once per opportunity, which is once per sweep.
+A new or restarted Client starts at SF7, so one that needs SF10 needs at
+least five opportunities. Algorithm 3 rolls an SF10 trial back to its
+start SF after one frame with a usable primary window and no DATA, and
+then waits six opportunities. The Gateway cannot tell a lost Grant from
+lost DATA, so one missed Grant during the trial restarts the climb. In a
+128-Client registry with fixed link needs (55% SF7, 20% SF8, 17% SF9 and
+8% SF10), 4% control loss and 6% DATA loss, an opt-in sweep of eight
+seeds and two rules over 200 frames (50 min) left one or two SF10 Clients
+without a delivery in 4 of 16 runs without loop stalls (5 of 138 SF10
+Clients) and in 10 of 16 runs with the default stall model (12 of 138). Every Client that SF9 or lower could
+reach delivered. A traced case: the Client reached SF10 at its fifth
+opportunity, missed that Grant, rolled back to SF7 and was still climbing
+at frame 200.
+
+The default policy is unchanged, as the documented algorithm intends.
+Backlog item H10 lists options to model before an ADR. The committed
+stationary test asserts delivery for every Client below SF10 and reports
+the SF10 Clients still waiting.
+[Sweep](../../logs/test/iteration-048-soak-128.log)

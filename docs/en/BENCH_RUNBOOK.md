@@ -211,6 +211,17 @@ expected schedule, and the capture must measure the actual delivery gap.
 For larger tests, record all delivery events on the Gateway and use the
 capture tool's eight Client ports for a sample of links across groups.
 
+**Sizing a site registry.** Register the Clients you deploy, up to 128.
+Every registered position takes its turn, so an absent Client still adds
+to the sweep. With 32 B samples and every Client at SF7, one sweep of 128
+takes 240 s in v6 and 645 s in v7, and Clients that need a higher DATA SF
+make the groups smaller. The Gateway keeps SF state in RAM. After a
+Gateway restart every Client starts again at SF7, and one that needs
+SF10 can take several sweeps to reach it. Track those Clients through
+`ADR_PROBE` and the `adr=` value in `V3_LINK_SAMPLE`.
+[Rotating schedule](SCHEDULED_LINK.md#rotating-schedule) ·
+[Open item H10](../agents/BACKLOG.md#host-work)
+
 ## Test the secure candidate
 
 ### Update an existing v7 pair
@@ -262,7 +273,7 @@ boards. Restrict access and keep them out of Git and shared logs.
 
 ### Confirm delivery
 
-On each board, `status` reports `fw=0.2.0-alpha.6`, `protocol=7`,
+On each board, `status` reports `fw=0.2.0-alpha.7`, `protocol=7`,
 `profile=secure` and `build_id=adaptive-lora` on the current image.
 Verify the role, node ID and `registered_count` in `SCHEDULE_CONFIG`.
 If credentials are missing or invalid, expect `CONFIG_INVALID` followed by

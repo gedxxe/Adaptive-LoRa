@@ -23,6 +23,8 @@ constexpr uint64_t pageUs = 5000000;
 #if defined(ADAPTIVE_LORA_MULTICLIENT)
 constexpr uint64_t faultRetryUs = 2000000;
 #endif
+constexpr uint64_t vextSettleUs = 100000;  // Panel supply rise after Vext turns on.
+constexpr uint64_t resetPulseUs = 10000;   // SSD1306 reset low and recovery time.
 constexpr auto vextPin = static_cast<gpio_num_t>(Vext);
 constexpr auto resetPin = static_cast<gpio_num_t>(RST_OLED);
 static_assert(SDA_OLED == 17 && SCL_OLED == 18 && RST_OLED == 21 && Vext == 36,
@@ -232,7 +234,7 @@ void OledStatusDisplay::start(uint64_t nowUs) {
     if (busReady_) {
         // Reset only the display. Leave the shared Vext rail and Wire alone.
         if (gpio_set_level(resetPin, 0) != 0) { fail("gpio_reset"); return; }
-        deadlineUs_ = nowUs + 10000;
+        deadlineUs_ = nowUs + resetPulseUs;
         stage_ = Stage::POWER_SETTLE;
         return;
     }
@@ -241,7 +243,7 @@ void OledStatusDisplay::start(uint64_t nowUs) {
         fail("gpio_setup");
         return;
     }
-    deadlineUs_ = nowUs + 100000;
+    deadlineUs_ = nowUs + vextSettleUs;
     stage_ = Stage::POWER_SETTLE;
 }
 
@@ -355,7 +357,7 @@ void OledStatusDisplay::service(uint64_t nowUs) {
         case Stage::POWER_SETTLE:
             if (nowUs < deadlineUs_) return;
             if (gpio_set_level(resetPin, 1) != 0) { fail("gpio_reset"); return; }
-            deadlineUs_ = nowUs + 10000;
+            deadlineUs_ = nowUs + resetPulseUs;
             stage_ = Stage::RESET_SETTLE;
             return;
         case Stage::RESET_SETTLE:
