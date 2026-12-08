@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "sx1262_hardware.h"
 #include "radio_transport.h"
 #include <SPI.h>

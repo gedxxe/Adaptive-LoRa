@@ -1,0 +1,1150 @@
+$ pio run -e heltec_wifi_lora_32_V3
+Processing heltec_wifi_lora_32_V3 (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+Reproducible build: SOURCE_DATE_EPOCH=1796725444
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- Wire @ 3.3.11
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Retrieving maximum program size .pio\build\heltec_wifi_lora_32_V3\firmware.elf
+Checking size .pio\build\heltec_wifi_lora_32_V3\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]  10.4% (used 33976 bytes from 327680 bytes)
+Flash: [=         ]  11.3% (used 378048 bytes from 3342336 bytes)
+========================= [SUCCESS] Took 42.04 seconds =========================
+
+Environment             Status    Duration
+----------------------  --------  ------------
+heltec_wifi_lora_32_V3  SUCCESS   00:00:42.042
+========================= 1 succeeded in 00:00:42.042 =========================
+Exit code: 0
+
+$ pio run -e heltec_wifi_lora_32_V3_research
+Processing heltec_wifi_lora_32_V3_research (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+Reproducible build: SOURCE_DATE_EPOCH=1796725444
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 44 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\LR2021\LR2021.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\LR2021\LR2021_cmds_chip_control.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\LR2021\LR2021_cmds_flrc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\LR2021\LR2021_cmds_gfsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\LR2021\LR2021_cmds_lora.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\LR2021\LR2021_cmds_misc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\LR2021\LR2021_cmds_ook.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\LR2021\LR2021_cmds_oqpsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\LR2021\LR2021_cmds_radio.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\LR2021\LR2021_cmds_ranging.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\LR2021\LR2021_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\RF69\RF69.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX123x\SX1231.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX123x\SX1233.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX126x\STM32WLx.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX126x\SX1261.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX126x\SX1262.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX126x\SX1268.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX126x\SX126x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX126x\SX126x_LR_FHSS.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX126x\SX126x_commands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX126x\SX126x_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX127x\SX1272.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX127x\SX1273.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX127x\SX1276.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX127x\SX1277.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX127x\SX1278.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX127x\SX1279.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX127x\SX127x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX128x\SX1280.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX128x\SX1281.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX128x\SX1282.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\SX128x\SX128x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\Si443x\Si4430.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\Si443x\Si4431.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\Si443x\Si4432.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\Si443x\Si443x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\modules\nRF24\nRF24.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\ADSB\ADSB.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\AFSK\AFSK.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\APRS\APRS.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\AX25\AX25.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\BellModem\BellModem.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\ExternalRadio\ExternalRadio.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\FSK4\FSK4.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\Hellschreiber\Hellschreiber.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\LoRaWAN\LoRaWAN.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\LoRaWAN\LoRaWANBands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\LoRaWAN\LoRaWANPacMan.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS003.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS009.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\Morse\Morse.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\Pager\Pager.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\PhysicalLayer\PhysicalLayer.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\Print\ITA2String.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\Print\Print.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\RTTY\RTTY.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\protocols\SSTV\SSTV.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\utils\BCH.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\utils\CRC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\utils\ConvCode.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\utils\Cryptography.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\liba24\RadioLib\utils\Utils.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\libdc0\Preferences\Preferences.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\app\adr_policy.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\app\firmware_runtime.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\app\multiclient_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\app\nvs_config_store.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\app\preferences_config_storage.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\app\provisioning_console.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\app\scheduled_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\app\secure_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\client\client_app.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\common\config\device_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\common\diagnostics\oled_status_display.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\common\diagnostics\serial_logger.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\common\protocol\frame_codec.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\common\protocol\multiclient_protocol.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\common\protocol\scheduled_protocol.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\common\protocol\secure_crypto.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\common\protocol\sequence_tracker.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\common\radio\radio_driver.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\common\radio\sx1262_hardware.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\gateway\gateway_app.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\src\main.cpp.o
+Building .pio\build\heltec_wifi_lora_32_V3_research\bootloader.bin
+Generating partitions .pio\build\heltec_wifi_lora_32_V3_research\partitions.bin
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\ColorFormat.c.o
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 2 ELF sections.
+Successfully created ESP32-S3 image.
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\Esp.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\FirmwareMSC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\FunctionalInterrupt.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\HEXBuilder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\HWCDC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\HardwareSerial.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\HashBuilder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\IPAddress.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\MD5Builder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\MacAddress.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\Print.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\Stream.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\StreamString.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\StringUtils.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\Tone.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\USB.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\USBCDC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\USBMSC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\WMath.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\WString.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\base64.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\cbuf.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\chip-debug-report.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-adc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-bt.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-cpu.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-dac.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-gpio.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-hosted.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-i2c-ng.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-i2c-slave.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-i2c.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-ldo.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-ledc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-log-wrapper.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-matrix.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-misc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-periman.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-psram.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-rgb-led.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-rmt.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-sigmadelta.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-spi.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-time.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-timer.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-tinyusb.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-touch-ng.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-touch.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\esp32-hal-uart.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\firmware_msc_fat.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\freertos_stats.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\idf_openthread_mpool_wrapper.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\libb64\cdecode.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\libb64\cencode.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\main.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\stdlib_noniso.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\wiring_pulse.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_research\FrameworkArduino\wiring_shift.c.o
+Archiving .pio\build\heltec_wifi_lora_32_V3_research\libFrameworkArduino.a
+Indexing .pio\build\heltec_wifi_lora_32_V3_research\libFrameworkArduino.a
+Linking .pio\build\heltec_wifi_lora_32_V3_research\firmware.elf
+Firmware metrics can not be shown. Set the terminal codepage to "utf-8" or "cp65001" on Windows.
+Retrieving maximum program size .pio\build\heltec_wifi_lora_32_V3_research\firmware.elf
+Checking size .pio\build\heltec_wifi_lora_32_V3_research\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]   9.7% (used 31768 bytes from 327680 bytes)
+Flash: [=         ]  10.3% (used 342936 bytes from 3342336 bytes)
+Building .pio\build\heltec_wifi_lora_32_V3_research\firmware.bin
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+Creating binary "firmware.factory.bin" with:
+    Offset   | File
+ -  0x0000   | bootloader.bin
+ -  0x8000   | partitions.bin
+ -  0xe000   | boot_app0.bin
+ -  0x10000  | firmware.bin
+Successfully created combined binary image.
+======================== [SUCCESS] Took 315.16 seconds ========================
+
+Environment                      Status    Duration
+-------------------------------  --------  ------------
+heltec_wifi_lora_32_V3_research  SUCCESS   00:05:15.158
+========================= 1 succeeded in 00:05:15.158 =========================
+Exit code: 0
+
+$ pio run -e heltec_wifi_lora_32_V3_multiclient
+Processing heltec_wifi_lora_32_V3_multiclient (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+Reproducible build: SOURCE_DATE_EPOCH=1796725444
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- Wire @ 3.3.11
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\libcc9\SPI\SPI.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\Hal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\Module.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\hal\Arduino\ArduinoHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\hal\ESP-IDF\EspHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\hal\RPiPico\PicoHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\hal\Stm32duino\Stm32wlHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\CC1101\CC1101.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LLCC68\LLCC68.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR11x0\LR1110.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR11x0\LR1120.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR11x0\LR1121.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR11x0\LR11x0.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR11x0\LR11x0_commands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR11x0\LR11x0_crypto.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR11x0\LR11x0_gnss.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR11x0\LR11x0_wifi.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR11x0\LR_common.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR2021\LR2021.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR2021\LR2021_cmds_chip_control.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR2021\LR2021_cmds_flrc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR2021\LR2021_cmds_gfsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR2021\LR2021_cmds_lora.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR2021\LR2021_cmds_misc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR2021\LR2021_cmds_ook.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR2021\LR2021_cmds_oqpsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR2021\LR2021_cmds_radio.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR2021\LR2021_cmds_ranging.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\LR2021\LR2021_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\RF69\RF69.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX123x\SX1231.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX123x\SX1233.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX126x\STM32WLx.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX126x\SX1261.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX126x\SX1262.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX126x\SX1268.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX126x\SX126x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX126x\SX126x_LR_FHSS.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX126x\SX126x_commands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX126x\SX126x_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX127x\SX1272.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX127x\SX1273.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX127x\SX1276.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX127x\SX1277.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX127x\SX1278.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX127x\SX1279.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX127x\SX127x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX128x\SX1280.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX128x\SX1281.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX128x\SX1282.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\SX128x\SX128x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\Si443x\Si4430.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\Si443x\Si4431.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\Si443x\Si4432.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\Si443x\Si443x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\modules\nRF24\nRF24.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\ADSB\ADSB.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\AFSK\AFSK.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\APRS\APRS.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\AX25\AX25.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\BellModem\BellModem.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\ExternalRadio\ExternalRadio.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\FSK4\FSK4.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\Hellschreiber\Hellschreiber.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\LoRaWAN\LoRaWAN.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\LoRaWAN\LoRaWANBands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\LoRaWAN\LoRaWANPacMan.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS003.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS009.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\Morse\Morse.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\Pager\Pager.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\PhysicalLayer\PhysicalLayer.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\Print\ITA2String.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\Print\Print.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\RTTY\RTTY.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\protocols\SSTV\SSTV.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\utils\BCH.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\utils\CRC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\utils\ConvCode.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\utils\Cryptography.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib38a\RadioLib\utils\Utils.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\lib662\Wire\Wire.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\libdc0\Preferences\Preferences.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\app\adr_policy.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\app\firmware_runtime.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\app\multiclient_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\app\nvs_config_store.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\app\preferences_config_storage.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\app\provisioning_console.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\app\scheduled_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\app\secure_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\client\client_app.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\common\config\device_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\common\diagnostics\oled_status_display.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\common\diagnostics\serial_logger.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\common\protocol\frame_codec.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\common\protocol\multiclient_protocol.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\common\protocol\scheduled_protocol.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\common\protocol\secure_crypto.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\common\protocol\sequence_tracker.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\common\radio\radio_driver.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\common\radio\sx1262_hardware.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\gateway\gateway_app.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\src\main.cpp.o
+Building .pio\build\heltec_wifi_lora_32_V3_multiclient\bootloader.bin
+Generating partitions .pio\build\heltec_wifi_lora_32_V3_multiclient\partitions.bin
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\ColorFormat.c.o
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 2 ELF sections.
+Successfully created ESP32-S3 image.
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\Esp.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\FirmwareMSC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\FunctionalInterrupt.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\HEXBuilder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\HWCDC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\HardwareSerial.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\HashBuilder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\IPAddress.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\MD5Builder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\MacAddress.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\Print.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\Stream.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\StreamString.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\StringUtils.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\Tone.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\USB.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\USBCDC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\USBMSC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\WMath.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\WString.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\base64.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\cbuf.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\chip-debug-report.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-adc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-bt.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-cpu.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-dac.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-gpio.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-hosted.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-i2c-ng.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-i2c-slave.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-i2c.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-ldo.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-ledc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-log-wrapper.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-matrix.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-misc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-periman.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-psram.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-rgb-led.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-rmt.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-sigmadelta.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-spi.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-time.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-timer.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-tinyusb.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-touch-ng.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-touch.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\esp32-hal-uart.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\firmware_msc_fat.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\freertos_stats.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\idf_openthread_mpool_wrapper.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\libb64\cdecode.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\libb64\cencode.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\main.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\stdlib_noniso.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\wiring_pulse.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_multiclient\FrameworkArduino\wiring_shift.c.o
+Archiving .pio\build\heltec_wifi_lora_32_V3_multiclient\libFrameworkArduino.a
+Indexing .pio\build\heltec_wifi_lora_32_V3_multiclient\libFrameworkArduino.a
+Linking .pio\build\heltec_wifi_lora_32_V3_multiclient\firmware.elf
+Firmware metrics can not be shown. Set the terminal codepage to "utf-8" or "cp65001" on Windows.
+Retrieving maximum program size .pio\build\heltec_wifi_lora_32_V3_multiclient\firmware.elf
+Checking size .pio\build\heltec_wifi_lora_32_V3_multiclient\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]  10.6% (used 34768 bytes from 327680 bytes)
+Flash: [=         ]  11.7% (used 390724 bytes from 3342336 bytes)
+Building .pio\build\heltec_wifi_lora_32_V3_multiclient\firmware.bin
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+Creating binary "firmware.factory.bin" with:
+    Offset   | File
+ -  0x0000   | bootloader.bin
+ -  0x8000   | partitions.bin
+ -  0xe000   | boot_app0.bin
+ -  0x10000  | firmware.bin
+Successfully created combined binary image.
+======================== [SUCCESS] Took 339.79 seconds ========================
+
+Environment                         Status    Duration
+----------------------------------  --------  ------------
+heltec_wifi_lora_32_V3_multiclient  SUCCESS   00:05:39.788
+========================= 1 succeeded in 00:05:39.788 =========================
+Exit code: 0
+
+$ pio run -e heltec_wifi_lora_32_V3_adaptive
+Processing heltec_wifi_lora_32_V3_adaptive (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+Reproducible build: SOURCE_DATE_EPOCH=1796725444
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- Wire @ 3.3.11
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\libcc9\SPI\SPI.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\Hal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\Module.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\hal\Arduino\ArduinoHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\hal\ESP-IDF\EspHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\hal\RPiPico\PicoHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\hal\Stm32duino\Stm32wlHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\CC1101\CC1101.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LLCC68\LLCC68.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR11x0\LR1110.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR11x0\LR1120.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR11x0\LR1121.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR11x0\LR11x0.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR11x0\LR11x0_commands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR11x0\LR11x0_crypto.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR11x0\LR11x0_gnss.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR11x0\LR11x0_wifi.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR11x0\LR_common.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR2021\LR2021.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR2021\LR2021_cmds_chip_control.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR2021\LR2021_cmds_flrc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR2021\LR2021_cmds_gfsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR2021\LR2021_cmds_lora.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR2021\LR2021_cmds_misc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR2021\LR2021_cmds_ook.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR2021\LR2021_cmds_oqpsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR2021\LR2021_cmds_radio.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR2021\LR2021_cmds_ranging.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\LR2021\LR2021_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\RF69\RF69.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX123x\SX1231.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX123x\SX1233.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX126x\STM32WLx.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX126x\SX1261.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX126x\SX1262.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX126x\SX1268.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX126x\SX126x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX126x\SX126x_LR_FHSS.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX126x\SX126x_commands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX126x\SX126x_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX127x\SX1272.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX127x\SX1273.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX127x\SX1276.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX127x\SX1277.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX127x\SX1278.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX127x\SX1279.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX127x\SX127x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX128x\SX1280.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX128x\SX1281.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX128x\SX1282.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\SX128x\SX128x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\Si443x\Si4430.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\Si443x\Si4431.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\Si443x\Si4432.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\Si443x\Si443x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\modules\nRF24\nRF24.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\ADSB\ADSB.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\AFSK\AFSK.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\APRS\APRS.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\AX25\AX25.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\BellModem\BellModem.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\ExternalRadio\ExternalRadio.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\FSK4\FSK4.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\Hellschreiber\Hellschreiber.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\LoRaWAN\LoRaWAN.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\LoRaWAN\LoRaWANBands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\LoRaWAN\LoRaWANPacMan.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS003.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS009.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\Morse\Morse.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\Pager\Pager.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\PhysicalLayer\PhysicalLayer.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\Print\ITA2String.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\Print\Print.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\RTTY\RTTY.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\protocols\SSTV\SSTV.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\utils\BCH.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\utils\CRC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\utils\ConvCode.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\utils\Cryptography.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib410\RadioLib\utils\Utils.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\lib662\Wire\Wire.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\libdc0\Preferences\Preferences.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\app\adr_policy.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\app\firmware_runtime.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\app\multiclient_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\app\nvs_config_store.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\app\preferences_config_storage.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\app\provisioning_console.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\app\scheduled_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\app\secure_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\client\client_app.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\common\config\device_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\common\diagnostics\oled_status_display.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\common\diagnostics\serial_logger.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\common\protocol\frame_codec.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\common\protocol\multiclient_protocol.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\common\protocol\scheduled_protocol.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\common\protocol\secure_crypto.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\common\protocol\sequence_tracker.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\common\radio\radio_driver.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\common\radio\sx1262_hardware.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\gateway\gateway_app.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\src\main.cpp.o
+Building .pio\build\heltec_wifi_lora_32_V3_adaptive\bootloader.bin
+Generating partitions .pio\build\heltec_wifi_lora_32_V3_adaptive\partitions.bin
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\ColorFormat.c.o
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 2 ELF sections.
+Successfully created ESP32-S3 image.
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\Esp.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\FirmwareMSC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\FunctionalInterrupt.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\HEXBuilder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\HWCDC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\HardwareSerial.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\HashBuilder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\IPAddress.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\MD5Builder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\MacAddress.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\Print.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\Stream.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\StreamString.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\StringUtils.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\Tone.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\USB.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\USBCDC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\USBMSC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\WMath.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\WString.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\base64.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\cbuf.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\chip-debug-report.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-adc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-bt.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-cpu.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-dac.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-gpio.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-hosted.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-i2c-ng.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-i2c-slave.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-i2c.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-ldo.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-ledc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-log-wrapper.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-matrix.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-misc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-periman.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-psram.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-rgb-led.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-rmt.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-sigmadelta.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-spi.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-time.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-timer.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-tinyusb.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-touch-ng.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-touch.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\esp32-hal-uart.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\firmware_msc_fat.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\freertos_stats.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\idf_openthread_mpool_wrapper.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\libb64\cdecode.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\libb64\cencode.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\main.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\stdlib_noniso.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\wiring_pulse.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_adaptive\FrameworkArduino\wiring_shift.c.o
+Archiving .pio\build\heltec_wifi_lora_32_V3_adaptive\libFrameworkArduino.a
+Indexing .pio\build\heltec_wifi_lora_32_V3_adaptive\libFrameworkArduino.a
+Linking .pio\build\heltec_wifi_lora_32_V3_adaptive\firmware.elf
+Firmware metrics can not be shown. Set the terminal codepage to "utf-8" or "cp65001" on Windows.
+Retrieving maximum program size .pio\build\heltec_wifi_lora_32_V3_adaptive\firmware.elf
+Checking size .pio\build\heltec_wifi_lora_32_V3_adaptive\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]  10.7% (used 35216 bytes from 327680 bytes)
+Flash: [=         ]  11.8% (used 394052 bytes from 3342336 bytes)
+Building .pio\build\heltec_wifi_lora_32_V3_adaptive\firmware.bin
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+Creating binary "firmware.factory.bin" with:
+    Offset   | File
+ -  0x0000   | bootloader.bin
+ -  0x8000   | partitions.bin
+ -  0xe000   | boot_app0.bin
+ -  0x10000  | firmware.bin
+Successfully created combined binary image.
+======================== [SUCCESS] Took 332.10 seconds ========================
+
+Environment                      Status    Duration
+-------------------------------  --------  ------------
+heltec_wifi_lora_32_V3_adaptive  SUCCESS   00:05:32.104
+========================= 1 succeeded in 00:05:32.104 =========================
+Exit code: 0
+
+$ pio run -e heltec_wifi_lora_32_V3_rotating
+Processing heltec_wifi_lora_32_V3_rotating (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+Reproducible build: SOURCE_DATE_EPOCH=1796725444
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- Wire @ 3.3.11
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libcc9\SPI\SPI.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\Hal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\Module.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\hal\Arduino\ArduinoHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\hal\ESP-IDF\EspHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\hal\RPiPico\PicoHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\hal\Stm32duino\Stm32wlHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\CC1101\CC1101.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LLCC68\LLCC68.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR1110.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR1120.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR1121.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR11x0.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR11x0_commands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR11x0_crypto.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR11x0_gnss.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR11x0_wifi.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR_common.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_chip_control.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_flrc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_gfsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_lora.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_misc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_ook.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_oqpsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_radio.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_ranging.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\RF69\RF69.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX123x\SX1231.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX123x\SX1233.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\STM32WLx.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX1261.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX1262.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX1268.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX126x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX126x_LR_FHSS.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX126x_commands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX126x_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1272.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1273.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1276.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1277.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1278.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1279.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX127x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX128x\SX1280.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX128x\SX1281.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX128x\SX1282.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX128x\SX128x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\Si443x\Si4430.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\Si443x\Si4431.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\Si443x\Si4432.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\Si443x\Si443x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\nRF24\nRF24.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\ADSB\ADSB.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\AFSK\AFSK.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\APRS\APRS.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\AX25\AX25.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\BellModem\BellModem.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\ExternalRadio\ExternalRadio.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\FSK4\FSK4.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\Hellschreiber\Hellschreiber.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\LoRaWAN\LoRaWAN.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\LoRaWAN\LoRaWANBands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\LoRaWAN\LoRaWANPacMan.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS003.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS009.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\Morse\Morse.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\Pager\Pager.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\PhysicalLayer\PhysicalLayer.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\Print\ITA2String.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\Print\Print.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\RTTY\RTTY.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\SSTV\SSTV.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\utils\BCH.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\utils\CRC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\utils\ConvCode.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\utils\Cryptography.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\utils\Utils.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\lib662\Wire\Wire.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\libdc0\Preferences\Preferences.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\app\adr_policy.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\app\firmware_runtime.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\app\multiclient_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\app\nvs_config_store.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\app\preferences_config_storage.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\app\provisioning_console.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\app\scheduled_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\app\secure_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\client\client_app.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\common\config\device_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\common\diagnostics\oled_status_display.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\common\diagnostics\serial_logger.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\common\protocol\frame_codec.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\common\protocol\multiclient_protocol.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\common\protocol\scheduled_protocol.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\common\protocol\secure_crypto.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\common\protocol\sequence_tracker.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\common\radio\radio_driver.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\common\radio\sx1262_hardware.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\gateway\gateway_app.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\src\main.cpp.o
+Building .pio\build\heltec_wifi_lora_32_V3_rotating\bootloader.bin
+Generating partitions .pio\build\heltec_wifi_lora_32_V3_rotating\partitions.bin
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 2 ELF sections.
+Successfully created ESP32-S3 image.
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\ColorFormat.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\Esp.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\FirmwareMSC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\FunctionalInterrupt.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\HEXBuilder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\HWCDC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\HardwareSerial.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\HashBuilder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\IPAddress.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\MD5Builder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\MacAddress.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\Print.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\Stream.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\StreamString.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\StringUtils.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\Tone.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\USB.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\USBCDC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\USBMSC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\WMath.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\WString.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\base64.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\cbuf.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\chip-debug-report.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-adc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-bt.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-cpu.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-dac.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-gpio.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-hosted.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-i2c-ng.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-i2c-slave.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-i2c.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-ldo.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-ledc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-log-wrapper.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-matrix.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-misc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-periman.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-psram.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-rgb-led.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-rmt.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-sigmadelta.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-spi.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-time.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-timer.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-tinyusb.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-touch-ng.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-touch.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\esp32-hal-uart.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\firmware_msc_fat.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\freertos_stats.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\idf_openthread_mpool_wrapper.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\libb64\cdecode.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\libb64\cencode.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\main.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\stdlib_noniso.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\wiring_pulse.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\wiring_shift.c.o
+Archiving .pio\build\heltec_wifi_lora_32_V3_rotating\libFrameworkArduino.a
+Indexing .pio\build\heltec_wifi_lora_32_V3_rotating\libFrameworkArduino.a
+Linking .pio\build\heltec_wifi_lora_32_V3_rotating\firmware.elf
+Firmware metrics can not be shown. Set the terminal codepage to "utf-8" or "cp65001" on Windows.
+Retrieving maximum program size .pio\build\heltec_wifi_lora_32_V3_rotating\firmware.elf
+Checking size .pio\build\heltec_wifi_lora_32_V3_rotating\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]  13.4% (used 43928 bytes from 327680 bytes)
+Flash: [=         ]  11.8% (used 395048 bytes from 3342336 bytes)
+Building .pio\build\heltec_wifi_lora_32_V3_rotating\firmware.bin
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+Creating binary "firmware.factory.bin" with:
+    Offset   | File
+ -  0x0000   | bootloader.bin
+ -  0x8000   | partitions.bin
+ -  0xe000   | boot_app0.bin
+ -  0x10000  | firmware.bin
+Successfully created combined binary image.
+======================== [SUCCESS] Took 336.03 seconds ========================
+
+Environment                      Status    Duration
+-------------------------------  --------  ------------
+heltec_wifi_lora_32_V3_rotating  SUCCESS   00:05:36.029
+========================= 1 succeeded in 00:05:36.029 =========================
+Exit code: 0
+
+$ pio run -e heltec_wifi_lora_32_V3_secure
+Processing heltec_wifi_lora_32_V3_secure (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+Reproducible build: SOURCE_DATE_EPOCH=1796725444
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- Wire @ 3.3.11
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libcc9\SPI\SPI.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\Hal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\Module.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\hal\Arduino\ArduinoHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\hal\ESP-IDF\EspHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\hal\RPiPico\PicoHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\hal\Stm32duino\Stm32wlHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\CC1101\CC1101.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LLCC68\LLCC68.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR11x0\LR1110.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR11x0\LR1120.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR11x0\LR1121.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR11x0\LR11x0.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR11x0\LR11x0_commands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR11x0\LR11x0_crypto.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR11x0\LR11x0_gnss.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR11x0\LR11x0_wifi.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR11x0\LR_common.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR2021\LR2021.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR2021\LR2021_cmds_chip_control.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR2021\LR2021_cmds_flrc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR2021\LR2021_cmds_gfsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR2021\LR2021_cmds_lora.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR2021\LR2021_cmds_misc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR2021\LR2021_cmds_ook.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR2021\LR2021_cmds_oqpsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR2021\LR2021_cmds_radio.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR2021\LR2021_cmds_ranging.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\LR2021\LR2021_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\RF69\RF69.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX123x\SX1231.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX123x\SX1233.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX126x\STM32WLx.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX126x\SX1261.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX126x\SX1262.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX126x\SX1268.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX126x\SX126x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX126x\SX126x_LR_FHSS.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX126x\SX126x_commands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX126x\SX126x_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX127x\SX1272.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX127x\SX1273.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX127x\SX1276.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX127x\SX1277.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX127x\SX1278.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX127x\SX1279.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX127x\SX127x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX128x\SX1280.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX128x\SX1281.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX128x\SX1282.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\SX128x\SX128x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\Si443x\Si4430.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\Si443x\Si4431.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\Si443x\Si4432.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\Si443x\Si443x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\modules\nRF24\nRF24.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\ADSB\ADSB.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\AFSK\AFSK.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\APRS\APRS.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\AX25\AX25.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\BellModem\BellModem.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\ExternalRadio\ExternalRadio.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\FSK4\FSK4.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\Hellschreiber\Hellschreiber.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\LoRaWAN\LoRaWAN.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\LoRaWAN\LoRaWANBands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\LoRaWAN\LoRaWANPacMan.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS003.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS009.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\Morse\Morse.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\Pager\Pager.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\PhysicalLayer\PhysicalLayer.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\Print\ITA2String.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\Print\Print.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\RTTY\RTTY.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\protocols\SSTV\SSTV.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\utils\BCH.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\utils\CRC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\utils\ConvCode.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\utils\Cryptography.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libd00\RadioLib\utils\Utils.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\lib662\Wire\Wire.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdc0\Preferences\Preferences.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\app\adr_policy.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\app\firmware_runtime.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\app\multiclient_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\app\nvs_config_store.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\app\preferences_config_storage.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\app\provisioning_console.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\app\scheduled_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\app\secure_link.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\client\client_app.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\common\config\device_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\common\diagnostics\oled_status_display.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\common\diagnostics\serial_logger.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\common\protocol\frame_codec.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\common\protocol\multiclient_protocol.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\common\protocol\scheduled_protocol.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\common\protocol\secure_crypto.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\common\protocol\sequence_tracker.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\common\radio\radio_driver.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\common\radio\sx1262_hardware.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\gateway\gateway_app.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\src\main.cpp.o
+Building .pio\build\heltec_wifi_lora_32_V3_secure\bootloader.bin
+Generating partitions .pio\build\heltec_wifi_lora_32_V3_secure\partitions.bin
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\ColorFormat.c.o
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 2 ELF sections.
+Successfully created ESP32-S3 image.
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\Esp.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\FirmwareMSC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\FunctionalInterrupt.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\HEXBuilder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\HWCDC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\HardwareSerial.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\HashBuilder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\IPAddress.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\MD5Builder.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\MacAddress.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\Print.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\Stream.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\StreamString.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\StringUtils.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\Tone.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\USB.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\USBCDC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\USBMSC.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\WMath.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\WString.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\base64.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\cbuf.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\chip-debug-report.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-adc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-bt.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-cpu.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-dac.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-gpio.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-hosted.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-i2c-ng.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-i2c-slave.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-i2c.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-ldo.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-ledc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-log-wrapper.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-matrix.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-misc.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-periman.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-psram.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-rgb-led.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-rmt.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-sigmadelta.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-spi.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-time.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-timer.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-tinyusb.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-touch-ng.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-touch.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\esp32-hal-uart.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\firmware_msc_fat.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\freertos_stats.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\idf_openthread_mpool_wrapper.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\libb64\cdecode.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\libb64\cencode.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\main.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\stdlib_noniso.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\wiring_pulse.c.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\FrameworkArduino\wiring_shift.c.o
+Archiving .pio\build\heltec_wifi_lora_32_V3_secure\libFrameworkArduino.a
+Indexing .pio\build\heltec_wifi_lora_32_V3_secure\libFrameworkArduino.a
+Linking .pio\build\heltec_wifi_lora_32_V3_secure\firmware.elf
+Firmware metrics can not be shown. Set the terminal codepage to "utf-8" or "cp65001" on Windows.
+Retrieving maximum program size .pio\build\heltec_wifi_lora_32_V3_secure\firmware.elf
+Checking size .pio\build\heltec_wifi_lora_32_V3_secure\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]  14.3% (used 46904 bytes from 327680 bytes)
+Flash: [=         ]  13.5% (used 451392 bytes from 3342336 bytes)
+Building .pio\build\heltec_wifi_lora_32_V3_secure\firmware.bin
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+Creating binary "firmware.factory.bin" with:
+    Offset   | File
+ -  0x0000   | bootloader.bin
+ -  0x8000   | partitions.bin
+ -  0xe000   | boot_app0.bin
+ -  0x10000  | firmware.bin
+Successfully created combined binary image.
+======================== [SUCCESS] Took 338.36 seconds ========================
+
+Environment                    Status    Duration
+-----------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  SUCCESS   00:05:38.360
+========================= 1 succeeded in 00:05:38.360 =========================
+Exit code: 0

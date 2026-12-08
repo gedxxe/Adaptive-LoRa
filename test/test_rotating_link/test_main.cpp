@@ -54,6 +54,20 @@ void rotation_covers_each_population_once_at_each_sf() {
     }
 }
 
+void single_client_closed_form_matches_reservation() {
+    // The rotating build asserts that this value fits a frame at the largest size and SF.
+    const uint8_t sizes[] = {0, 1, 8, 32, kMaxData};
+    for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf) {
+        for (const auto bytes : sizes) {
+            Plan plan;
+            plan.count = 1;
+            plan.slots[0] = {1, bytes, sf};
+            TEST_ASSERT_EQUAL_UINT32(reservationUs(plan), singleReservationUs(bytes, sf));
+        }
+    }
+    TEST_ASSERT_TRUE(singleReservationUs(kMaxData, phy::maxDataSf) + kAdaptiveTailUs <= kAdaptivePeriodUs);
+}
+
 void expensive_group_leaves_next_client_at_cursor() {
     std::array<uint8_t, kPopulationLimit> profiles;
     profiles.fill(phy::maxDataSf);
@@ -303,6 +317,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(rotation_covers_each_population_once_at_each_sf);
     RUN_TEST(expensive_group_leaves_next_client_at_cursor);
+    RUN_TEST(single_client_closed_form_matches_reservation);
     RUN_TEST(estimate_authenticated_airtime_with_full_retry_reserve);
     RUN_TEST(registered_client_129_queues_until_its_slot);
     RUN_TEST(rejects_noncontiguous_groups_and_incompatible_wire_version);

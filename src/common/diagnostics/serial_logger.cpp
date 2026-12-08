@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "serial_logger.h"
 #include <Arduino.h>
 #include <cstdio>

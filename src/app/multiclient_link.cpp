@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "multiclient_link.h"
 #include <algorithm>
 #if defined(ADAPTIVE_LORA_SECURE)

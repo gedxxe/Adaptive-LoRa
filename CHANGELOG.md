@@ -3,6 +3,23 @@
 This file records externally relevant firmware and documentation
 changes. It is not a substitute for the append-only build memory.
 
+## 0.2.0-alpha.6 — 2026-12-08
+
+Configuration storage and build changes. Wire versions, PHY and
+credentials are unchanged.
+
+- The plaintext role record uses the NVS namespace `alora_cfg`. A board
+  configured by an earlier plaintext image starts in provisioning with
+  application transmission disabled. Set its role again. Secure credentials
+  are not affected.
+- Firmware builds pin `SOURCE_DATE_EPOCH` to the commit time, so clean
+  builds of one commit with one toolchain are identical.
+- Rotating and secure builds check that one Client at the largest payload
+  and SF10 fits a frame, so one registry position cannot stop the
+  rotation.
+- Source, test and tool files carry SPDX license lines, and the checker
+  enforces them.
+
 ## 0.2.0-alpha.5 — 2026-12-08
 
 Gateway startup changes. Wire versions, PHY, credentials and NVS are

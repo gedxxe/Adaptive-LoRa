@@ -17,7 +17,7 @@ systems and machine-specific paths out of it.
 
 | Item | Current state |
 |---|---|
-| Release | Firmware `0.2.0-alpha.5`, NVS schema 1, Arduino/C++17, `jgromes/RadioLib@7.8.1` |
+| Release | Firmware `0.2.0-alpha.6`, NVS schema 1, Arduino/C++17, `jgromes/RadioLib@7.8.1` |
 | Boards | Two Heltec WiFi LoRa 32 V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, stock monopoles. V3.2 schematic and Arduino V3 variant as references. Do not assume PSRAM. |
 | Default build | `heltec_wifi_lora_32_V3_adaptive`: wire v5, fixed roster of up to eight Clients, 15 s superframe, SF9 control, DATA SF7–SF10 |
 | Other builds | Wire v1, v2 and v3 comparison images. Opt-in wire v6 rotation and wire v7 authenticated candidate, both registering up to 128 Clients. [Build profiles](docs/agents/FIRMWARE.md#build-profiles) |
@@ -72,8 +72,10 @@ history, not instructions.
 - Keep fixed buffers, explicit little-endian serialization, the 28-byte
   header, the 96-byte frame limit and the nine-byte v1 ACK payload. The
   v7 security envelope can reach 237 B around the unchanged inner codec.
-- Preserve protocol v1 HELLO/ACK, the error classifications and NVS
-  namespace, key, schema and blob compatibility.
+- Preserve protocol v1 HELLO/ACK, the error classifications and the NVS
+  key, schema and blob layout. Namespaces are `alora_cfg` for the
+  plaintext role and `alora_v7cfg` and `alora_sec` for the secure profile
+  (ADR-053). Changing one needs an ADR and an operator note.
 - Use one wire version on every board in a run. Keep results from
   different profiles separate, and keep v7 provisioning, field results
   and readiness separate from the plaintext profiles.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 import csv
 from hashlib import md5
 from pathlib import Path

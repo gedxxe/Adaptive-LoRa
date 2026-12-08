@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Check selected current-document facts; historical records are intentionally excluded."""
 import argparse
 import configparser
@@ -38,6 +39,7 @@ APPROVED_SETTINGS = {
                                                   "kAdaptiveTailUs": "300000"},
     "src/common/protocol/scheduled_protocol.h": {"kVersion": "2", "kLegacyFeedbackBudgetUs": "10000000"},
 }
+SPDX = "SPDX-License-Identifier: GPL-3.0-only"
 START = "<!-- current-state:start -->"
 END = "<!-- current-state:end -->"
 
@@ -276,6 +278,13 @@ def check(root):
     claude = root / CLAUDE
     if not claude.exists() or "@AGENTS.md" not in claude.read_text(encoding="utf-8").splitlines():
         errors.append(f"{CLAUDE}: must import AGENTS.md")
+    # Empty files are placeholders in the checker's own test tree.
+    for folder in ("src", "include", "test", "tools"):
+        for path in sorted((root / folder).rglob("*")):
+            if path.suffix in (".cpp", ".h", ".py") and path.is_file():
+                head = path.read_text(encoding="utf-8").splitlines()[:2]
+                if head and not any(SPDX in line for line in head):
+                    errors.append(f"{path.relative_to(root).as_posix()}: missing {SPDX} in the first two lines")
     archive = (root / ARCHIVE).read_text(encoding="utf-8").splitlines()[:8]
     notice = "\n".join(archive)
     if "<!-- archived-contract -->" not in notice or "AGENTS.md" not in notice or "en/PROGRESS.md" not in notice:

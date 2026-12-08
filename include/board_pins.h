@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
 // Heltec WiFi LoRa 32 V3.4. The owner confirms the V3.2 wiring and pin map.

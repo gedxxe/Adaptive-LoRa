@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Evaluate candidate DATA spreading factors offline from Gateway logs."""
 
 import argparse

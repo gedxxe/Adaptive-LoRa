@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "client_app.h"
 #include <cstdio>
 #include <cinttypes>

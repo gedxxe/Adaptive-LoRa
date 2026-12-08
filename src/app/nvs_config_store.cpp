@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "nvs_config_store.h"
 #include <cstring>
 
@@ -7,9 +8,11 @@ namespace {
 // A plaintext firmware image cannot use a provisioned secure role record.
 constexpr char kConfigNamespace[] = "alora_v7cfg";
 #else
-// Retain the schema-1 on-device namespace bytes for saved-config compatibility.
-constexpr char kConfigNamespace[] = {0x6d, 0x69, 0x64, 0x65, 0x61, 0x2d, 0x70, 0x32, 0x70, 0};
+// The plaintext role record (ADR-053). A board saved by an image before
+// 0.2.0-alpha.6 starts in provisioning until its role is set again.
+constexpr char kConfigNamespace[] = "alora_cfg";
 #endif
+static_assert(sizeof(kConfigNamespace) <= 16, "NVS namespaces hold at most 15 characters");
 }
 
 const char* NvsConfigStore::load(DeviceConfig& config) {

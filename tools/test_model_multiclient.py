@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 import unittest
 
 from model_multiclient import (adaptive_budget, adaptive_report, budget, extended_sf_rows, mixed_sf_budget, report,

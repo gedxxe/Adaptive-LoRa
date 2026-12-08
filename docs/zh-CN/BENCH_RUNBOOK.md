@@ -80,6 +80,9 @@ config show
 config save
 ```
 
+自 `0.2.0-alpha.6` 起，明文镜像把角色保存在新的 NVS 命名空间。由更早的明文镜像配置过的板卡会报告
+`CONFIG_INVALID` 并进入配置模式，射频保持关闭，需要重新执行上述角色命令。安全凭据不受影响。
+
 后续 Client 使用不同的节点 ID 3–9。用 `config show` 核对设置，看到 `CONFIG_SAVED`
 后发送 `reboot`，再执行 `status`。在每块板上核对角色、ID、`protocol=5` 和 `profile=adaptive`。
 试验前同时升级 Gateway 和 Client 的旧自适应镜像。旧版 Gateway 若仍广播 16 B 上限，
@@ -219,7 +222,7 @@ NVS 含有数据或无法读取时工具会停止。更换密钥、使用其他�
 ### 确认交付
 
 当前镜像的 `status` 报告
-`fw=0.2.0-alpha.5`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
+`fw=0.2.0-alpha.6`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
 核对各板角色、节点 ID 和 `SCHEDULE_CONFIG` 中的 `registered_count`。凭据缺失或无效时会先出现
 `CONFIG_INVALID`，随后 `PROVISIONING` 报告 `result=radio_disabled`。明文角色配置不会自动迁移。
 先在网关确认 `V3_BEACON_TX`

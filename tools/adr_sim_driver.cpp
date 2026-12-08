@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "app/adr_policy.h"
 #include "common/protocol/multiclient_protocol.h"
 #include <algorithm>

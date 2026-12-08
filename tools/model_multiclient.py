@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Budget the fixed-SF calendar or the eight-Client adaptive calendar."""
 import argparse
 import json

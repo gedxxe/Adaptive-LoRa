@@ -3069,3 +3069,61 @@ Claude worked as the only agent.
 - No boards were connected, flashed or measured. The restart wait, its
   display behavior and all soak results are host evidence only. Next:
   bench item B1 with alpha.5 on both roles, including one Gateway restart.
+
+## Iteration 047 neutral namespace, reproducible images and license lines
+
+2026-12-08 WIB. Branch `gedxxe/research-publication-neutrality` on `main`
+at `2e7687eeabdfe1d3204056edc1816e52fbe06b8d` (PR #22 merge, same tree as
+`6382651`). Release `0.2.0-alpha.6`. Wire versions 1–7, PHY, credentials,
+the NVS key, schema 1 and the blob layout are unchanged. Claude worked as
+the only agent.
+
+- Objective: the owner chose to replace the plaintext NVS namespace with a
+  neutral project label and approved backlog items H6, H7 and H8.
+- `nvs_config_store.cpp` keeps the plaintext role in `alora_cfg`. A
+  `static_assert` holds the name within the 15-character NVS limit. The
+  secure namespaces `alora_v7cfg` and `alora_sec` are unchanged. There is
+  no migration: a plaintext board saved by an earlier image finds no role,
+  reports `CONFIG_INVALID` and stays in provisioning with application TX
+  disabled until `config set` runs again (ADR-053). The config-store test
+  asserts the new name. Both setup guides carry the operator note.
+- H7: every firmware environment runs `tools/reproducible_build.py`, which
+  sets `SOURCE_DATE_EPOCH` to the HEAD commit time unless the shell sets
+  it. Four Python tests cover the commit time, a missing checkout, the
+  build environment and an explicit value. Two clean secure builds in
+  separate directories and the secure build of the full matrix gave the
+  same image (ADR-054, ERR-090 closed).
+  [Builds](../../logs/build/iteration-047-reproducible-build.log)
+- H8: `singleReservationUs()` in `multiclient_protocol.h` gives the closed
+  form of one Client's reservation. The rotating and secure builds assert
+  that one Client at 64 B and SF10 fits a frame with the tail, so one
+  registry position cannot stop the sweep. The rotating and secure suites
+  check the closed form against `reservationUs()` for 0, 1, 8, 32 and
+  64 B at SF7–SF10.
+- H6: every non-empty `.cpp`, `.h` and `.py` file in `src/`, `include/`,
+  `test/` and `tools/` starts with `SPDX-License-Identifier: GPL-3.0-only`.
+  90 tracked files gained the line, 14 had it and the two new tool files
+  carry it. The checker rejects a source file without the line in its
+  first two lines, and a new checker test covers it.
+- `VERSION`, `project_config.h`, both READMEs, both setup guides and
+  PROGRESS report `0.2.0-alpha.6`. ADR-053 and ADR-054 are in both
+  languages.
+- Six ESP32 builds and the secure application-only build returned 0. The
+  secure image is 464,144 B with 46,904 B static RAM and 451,392 B program
+  flash, SHA-256 `05c57d24f5d60c6ac18acf1819458736450a4d9fe6b0d61495bffcc18df4a0a4`
+  with `SOURCE_DATE_EPOCH=1796725444`. The images were built from the
+  iteration working tree before the commit, so a build of the commit gets
+  a later time and a different digest. PlatformIO 6.1.19, Espressif32
+  55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1.
+  [Builds](../../logs/build/iteration-047-build.log) ·
+  [Application-only](../../logs/build/iteration-047-app-only-build.log)
+- Native 462/462 passed (361, 15, 49, 10, 27). Python 92/92 passed (15
+  capture, 16 airtime, 7 ADR shadow, 8 multiclient model, 27 documentation,
+  2 ADR simulator, 13 provisioning, 4 reproducible build) with zero
+  skipped cases. The checker passed. Saved output replaces workstation
+  paths and trims trailing whitespace.
+  [Native](../../logs/test/iteration-047-native.log) ·
+  [Python](../../logs/test/iteration-047-python.log)
+- No boards were connected, flashed or measured. Next: bench item B1 with
+  alpha.6 on both roles. Run the role commands again on plaintext boards
+  first.

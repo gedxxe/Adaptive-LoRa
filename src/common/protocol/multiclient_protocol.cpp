@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "multiclient_protocol.h"
 #include <cstring>
 

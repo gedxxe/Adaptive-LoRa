@@ -40,6 +40,7 @@ python -m unittest discover -s tools -p test_model_multiclient.py -v
 python -m unittest discover -s tools -p test_check_consistency.py -v
 python -m unittest discover -s tools -p test_adr_sim.py -v
 python -m unittest discover -s tools -p test_secure_provision.py -v
+python -m unittest discover -s tools -p test_reproducible_build.py -v
 python tools/check_consistency.py
 ```
 
@@ -87,19 +88,16 @@ you did. Never edit a completed log; add a new one.
 
 ## Reproducible images
 
-An ordinary build embeds the compile date and time from the Arduino core
-and RadioLib, so the image digest changes on every clean build. Pin the
-time to the commit when an image must match a published hash:
-
-```sh
-SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) PLATFORMIO_BUILD_DIR=.pio/release pio run -e heltec_wifi_lora_32_V3_secure
-```
-
-Two clean builds of the secure image in different directories gave the
-same SHA-256 this way in iteration 045, with the toolchain versions listed
-in PROGRESS. Other environments use the same mechanism but were not
-compared. Record the epoch, toolchain versions and digest with a release.
-[Evidence](../../logs/build/iteration-045-reproducible-build.log)
+The Arduino core and RadioLib embed the compile date and time. Since
+iteration 047, `tools/reproducible_build.py` sets `SOURCE_DATE_EPOCH` to
+the HEAD commit time for every firmware environment, so two clean builds
+of the same commit with the same toolchain give the same image. The build
+output prints the value. An explicit `SOURCE_DATE_EPOCH` wins, and a
+source archive without Git falls back to an ordinary build. A working tree
+with uncommitted changes still uses the HEAD time, so publish hashes only
+for clean commits. Record the commit, toolchain versions and digest with a
+release. [Iteration 045 evidence](../../logs/build/iteration-045-reproducible-build.log) ·
+[Iteration 047 evidence](../../logs/build/iteration-047-reproducible-build.log)
 
 ## Records
 

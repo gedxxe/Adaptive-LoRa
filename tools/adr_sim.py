@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Seeded single-Client channel experiment using the firmware ADR policy."""
 
 import argparse

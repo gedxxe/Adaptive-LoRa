@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "preferences_config_storage.h"
 
 namespace adaptive_lora {
