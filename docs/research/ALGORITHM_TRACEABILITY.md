@@ -32,6 +32,11 @@ caches ciphertext for retries.
 - [Rotation tests](../../test/test_rotating_link/test_main.cpp) run the production
   selector across 1–128 logical IDs and exercise off-roster waiting and ADR
   through the actual Client and Gateway state machines over fake radio.
+- The [randomized soak](../../test/support/soak_network.h) runs the
+  production state machines for 8 to 24 Clients with loss, loop stalls,
+  resets and SF changes. It checks that no packets overlap, that every
+  packet starts in its calendar slot, and that ACK and MISSING results agree
+  with what the Gateway accepted.
 - [Wire v7 tests](../../test/test_secure_link/test_main.cpp) exercise signed
   control, the Request challenge, encrypted DATA, replay, and launch deadlines
   with the production state machines and Mbed TLS.

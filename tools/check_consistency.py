@@ -4,7 +4,7 @@ import configparser
 from pathlib import Path
 import re
 
-from model_multiclient import adaptive_report, extended_sf_rows
+from model_multiclient import adaptive_report, extended_sf_rows, rotation_sweep_s, secure_report
 
 READMES = ("README.md", "README.zh-CN.md")
 GUIDES = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md")
@@ -17,9 +17,13 @@ ALGORITHM_FIGURES = tuple(f"docs/research/figures/adaptive-algorithm-{role}.png"
 ALGORITHM_SOURCE = "docs/research/figures/adaptive-algorithm.tex"
 ADR_FIGURE = "docs/research/figures/adaptive-algorithm-adr.png"
 TIMELINE = "../research/figures/adaptive-frame.svg"
-LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + (
+AGENT_DOCS = tuple(f"docs/agents/{name}.md" for name in (
+    "README", "FIRMWARE", "VERIFY", "WRITING", "ORCHESTRATION", "BACKLOG", "INTEGRATION_PROMPT"))
+ARCHIVE = "docs/agents/archive/CODEX_START_PROMPT.md"
+CLAUDE = "CLAUDE.md"
+LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + AGENT_DOCS + (
     "docs/research/ALGORITHM_TRACEABILITY.md", "docs/references/FIGURE_SOURCE_REGISTER.md",
-    "logs/README.md",
+    "logs/README.md", ARCHIVE, CLAUDE,
 )
 APPROVED_SETTINGS = {
     "include/project_config.h": {"kDefaultHelloIntervalMs": "3000", "kAckTimeoutUs": "1000000", "kConfigSchema": "1"},
@@ -182,6 +186,25 @@ def check(root):
                         f"{row['max_at_sf_with_others_at_sf7']} |")
             if row["sf"] >= 9 and expected not in text.splitlines():
                 errors.append(f"{page}: SF{row['sf']} study row differs from the airtime model")
+    secure = secure_report()
+    for page in PROTOCOLS:
+        lines = set((root / page).read_text(encoding="utf-8").splitlines())
+        unit = "秒" if "/zh-CN/" in page else "s"
+        for registered in (70, 84, 128):
+            cells = [f"{rotation_sweep_s(registered, [sf] * registered):,} {unit}" for sf in range(7, 11)]
+            if "| " + " | ".join([str(registered)] + cells) + " |" not in lines:
+                errors.append(f"{page}: rotation sweep row for {registered} Clients differs from the model")
+        for registered, sweeps in secure["sweep_s"].items():
+            cells = [f"{value:,} {unit}" for value in sweeps]
+            if "| " + " | ".join([str(registered)] + cells) + " |" not in lines:
+                errors.append(f"{page}: v7 sweep row for {registered} Clients differs from the model")
+        for row in secure["budget"]:
+            values = [row[key] / 1e6 for key in ("reserved_us", "gateway_control_tx_us", "request_tx_us",
+                                                  "primary_data_tx_us", "retry_data_tx_us",
+                                                  "guards_processing_tail_us")]
+            expected = f"| SF{row['sf']} | {row['clients']} | " + " | ".join(f"{v:.3f}" for v in values) + " |"
+            if expected not in lines:
+                errors.append(f"{page}: v7 frame budget row for SF{row['sf']} differs from the model")
     for pair, expected in ((READMES, 1), (PROTOCOLS, 9)):
         equations = [re.findall(r"^```math\n(.*?)^```$",
                                 (root / name).read_text(encoding="utf-8"), re.M | re.S) for name in pair]
@@ -244,10 +267,19 @@ def check(root):
             target = target.split("#", 1)[0]
             if target and not (path.parent / target).exists():
                 errors.append(f"{name}: broken relative link {target}")
-    archive = (root / "CODEX_START_PROMPT.md").read_text(encoding="utf-8").splitlines()[:8]
+    for name in AGENT_DOCS:
+        path = root / name
+        if path.exists():
+            for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", path.read_text(encoding="utf-8")):
+                if found not in environments:
+                    errors.append(f"{name}: unknown build environment {found}")
+    claude = root / CLAUDE
+    if not claude.exists() or "@AGENTS.md" not in claude.read_text(encoding="utf-8").splitlines():
+        errors.append(f"{CLAUDE}: must import AGENTS.md")
+    archive = (root / ARCHIVE).read_text(encoding="utf-8").splitlines()[:8]
     notice = "\n".join(archive)
-    if "<!-- archived-contract -->" not in notice or "AGENTS.md" not in notice or "docs/en/PROGRESS.md" not in notice:
-        errors.append("CODEX_START_PROMPT.md: archival notice/current-contract links missing")
+    if "<!-- archived-contract -->" not in notice or "AGENTS.md" not in notice or "en/PROGRESS.md" not in notice:
+        errors.append(f"{ARCHIVE}: archival notice/current-contract links missing")
     return errors
 
 

@@ -1278,3 +1278,177 @@ The first regression compile exited 1 because the test used
 `kBenchPayloadBytes` without including `research_roster.h`. Adding the
 owning header enabled the two reproductions above.
 [Initial test compile](../../logs/test/iteration-043-red-startup.log)
+
+## ERR-086 — Agent contract and integration notes drifted from the code
+
+Severity LOW. Status CLOSED — VERIFIED for the documents named below.
+Iteration 044, documentation, firmware `0.2.0-alpha.4`, wire v1–v7.
+
+An audit compared AGENTS.md, both READMEs, PROGRESS and the protocol
+pages with the source and logs. No firmware behavior was affected.
+
+- AGENTS.md gave the 1 s target and 10 s cap of the wire-v3 image as
+  "the v3 superframe" and never stated the fixed 15 s superframe of
+  wire v5–v7 (`kAdaptivePeriodUs`). The 250 ms display allowance also
+  applies only to that derived v3 period.
+- Its module table omitted `AdrPolicy` and the protocol scheduler
+  modules. Its toolchain line said "Both use" where all six images share
+  the toolchain.
+- It referred to milestones M0–M4 whose definitions exist only in the
+  pinned snapshot, and its verification list omitted the secure
+  application-only build that PROGRESS counts.
+- The integration prompt listed four of the five `SubmitResult` values
+  (`INVALID_BYTES` was missing), did not mention `NOT_ADMITTED`, and did
+  not state that rotation limits a submission to the 32 B ceiling.
+- PROGRESS called the 5–10 minute objective a service interval "for
+  suitable SF distributions" without stating that a 128-Client v7 sweep
+  takes at least 645 s.
+- `logs/README.md` suggested log names the project no longer uses and
+  listed the archived prompt at its old path.
+- The rule against marketing language existed only in the archived start
+  prompt, which agents are told not to follow.
+
+Fixed in AGENTS.md, `docs/agents/`, both protocol pages, both PROGRESS
+pages, both READMEs and `logs/README.md`. The consistency checker passed.
+[Python log](../../logs/test/iteration-044-python.log)
+
+## ERR-087 — PlatformIO Python lacked the NVS image generator
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 044, host tooling.
+
+Before running the matrix, an import check in the PlatformIO Python
+found `cryptography` 51.0.0 but not `esp_idf_nvs_partition_gen`, which
+`test_secure_provision.py` requires. The suite was not run in that
+state. Installing the documented `esp-idf-nvs-partition-gen==0.2.0` into
+that Python resolved it. The provisioning suite then ran with the rest of
+the matrix. The [verification guide](../agents/VERIFY.md#prerequisites)
+lists the requirement next to the commands.
+[Python log](../../logs/test/iteration-044-python.log)
+
+## ERR-088 — Consistency test sandbox lacked the linked log files
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 044, host tooling.
+
+The first iteration-044 matrix run returned 1 for
+`test_check_consistency.py`: two of 25 cases reported a broken link from
+`docs/agents/BACKLOG.md` to `logs/test/iteration-044-v7-budget.log`. The
+file exists and `tools/check_consistency.py` passed on the checkout. The
+test copies the repository into a temporary tree and creates empty
+placeholders only for files under `docs`, `tools`, `src`, `include` and
+`test`. Earlier current documents never linked a log inside the checked
+region, so the gap had not shown. The fixture now also creates
+placeholders for `logs/**/*.log`. The suite then passed 25/25.
+[First run](../../logs/test/iteration-044-python-first.log) ·
+[Final run](../../logs/test/iteration-044-python.log)
+
+## ERR-089 — Audit gaps in procedures and references
+
+Severity LOW. Status CLOSED — VERIFIED for the documents named below.
+Iteration 045, documentation, firmware `0.2.0-alpha.4`.
+
+A review of the firmware, host tools, models and current documents found
+no firmware defect. It found these gaps:
+
+- The stock Gateway receiver refuses DATA when its `APP_PAYLOAD` line
+  does not fit the 16-line serial queue. A refused packet is not
+  eligible for a retry, so the Client reports it as missing. The setup
+  guides did not say so, and a congested log could be counted as radio
+  loss.
+- The rotation test told operators to change
+  `ADAPTIVE_LORA_REGISTERED_CLIENTS` without giving a command.
+  `PLATFORMIO_BUILD_SRC_FLAGS` overrides the `platformio.ini` value with
+  a redefinition warning. A build with 200 stopped at the registry
+  `static_assert`, which shows that the override reaches the sources.
+  [Override check](../../logs/build/iteration-045-registry-override.log)
+- The Chinese walk-test step omitted the `ADR_APPLY` and
+  `V3_LINK_SAMPLE` events.
+- The figure register gave rebuild commands for two of the three
+  algorithm pages.
+- `THIRD_PARTY.md` listed an older `cryptography` version than the tests
+  used and described the README artwork by a count that no longer
+  matched.
+
+Fixed in both setup guides, the figure register and `THIRD_PARTY.md`.
+The consistency checker passed.
+[Python log](../../logs/test/iteration-045-python.log)
+
+## ERR-090 — Firmware images embed their build time
+
+Severity LOW. Status OPEN — workaround verified on the host. Iteration
+045, build reproducibility.
+
+Iteration 044 and ERR-032 saw different image digests from unchanged
+sources. Two clean secure builds in iteration 045 differed in 75 bytes:
+the compile date and time strings from the Arduino core and RadioLib, the
+ELF digest in the application descriptor and the image digest that
+follows from them. The build directory did not appear in the image.
+With `SOURCE_DATE_EPOCH` set to the commit time, two clean builds in
+different directories produced the same SHA-256,
+`a72711ccb70b66e851be8cf3437aefad83c3785c75ab430d4aef79a114ac470b`.
+Only the secure environment was compared. The ordinary build is
+unchanged. Whether releases should always pin the time is open in the
+[backlog](../agents/BACKLOG.md).
+[Evidence](../../logs/build/iteration-045-reproducible-build.log)
+
+## Open items after the iteration 045 review
+
+This list summarizes status without changing earlier entries. Many
+entries after ERR-028 state their outcome in prose rather than in a
+status line.
+
+- Open dependency risks found in source and not reproduced on a board:
+  ERR-008, ERR-009, ERR-010, ERR-021 and ERR-023.
+- Open host item with a verified workaround: ERR-090.
+- Firmware fixes in this log are verified by host tests. ERR-075 is the
+  only entry that cites a board capture after its fix, for Gateway
+  signing and Beacon launch. ERR-085 still needs its first run on the
+  boards. Bench items B1 to B6 in the [backlog](../agents/BACKLOG.md)
+  cover the rest.
+- ERR-039 and ERR-040 were never assigned.
+
+The remaining entries record build, test, tooling or documentation
+faults that their own text reports as fixed or worked around.
+
+## ERR-091 — A restarted Gateway beaconed over the previous calendar
+
+Severity MEDIUM. Status FIXED — UNVERIFIED on the boards, verified on the
+host. Iteration 046, `MulticlientLink`, firmware `0.2.0-alpha.4`, wire v3,
+v5, v6 and v7.
+
+A new Gateway session sent its first Beacon at once. After a reset in the
+middle of a frame, Clients still followed the previous session's calendar,
+so that Beacon could overlap a Request, DATA or retry. Clients also treated
+a Beacon from a new session as stale until one period and one guard after
+the last Beacon they accepted, so the first Beacon was wasted. The
+randomized soak found the overlap with seed 101.
+[Failing run](../../logs/test/iteration-046-red-restart.log)
+
+`multiclient_link.cpp` now schedules the first Beacon of a new session,
+at startup or after frame-counter renewal, one period plus one slot guard
+later. It also opens the display window for that wait. Without it the
+Gateway display would stay dark for one period. Test fixtures that
+expected a Beacon at time zero now start after the wait. Three loops in
+the native tests used absolute time bounds. One of them indexed an empty
+packet list and crashed the test process until the bound became relative.
+A retune fault test now lands on a DATA retune instead of the startup
+retune and recovers within the slot. A deterministic restart test and the
+soak pass. Physical restart timing is NOT MEASURED.
+[Native](../../logs/test/iteration-046-native.log)
+
+## ERR-092 — Higher-SF reservations outlast the need and starve peers
+
+Severity MEDIUM. Status OPEN — policy limitation reproduced on the host.
+Iteration 046, `AdrPolicy` and Gateway admission, wire v5.
+
+In the fixed eight-Client roster a Client keeps a higher-SF reservation
+until it locks a lower SF. That takes six consecutive clean first-attempt
+deliveries and enough SNR margin, and any retry, timing fault or absence
+restarts the count. A returning Client resumes at the highest SF it
+confirmed. Under loss, peers that need a higher SF are refused for budget
+(`adr=recovery_budget`) and wait. In soak seed 6 the Gateway granted one
+Client SF9 in 28 of the 38 frames after its need fell to SF7, and a peer
+needing SF9 went 14 frames without a delivery although every Client's
+need fitted one frame. Rotation forms smaller groups instead, so wire v6
+and v7 lengthen the sweep rather than refuse. The default policy is
+unchanged. Item 5 of the research plan in PROGRESS covers a reclaim rule.
+[Trace](../../logs/test/iteration-046-soak-trace.log)

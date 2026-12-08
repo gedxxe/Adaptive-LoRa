@@ -13,6 +13,8 @@
 桥接芯片已枚举但无串口时，安装 [Silicon Labs 驱动](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers)。
 端口未确认前不要上传或采集。
 
+<a name="back-up-a-board-that-has-firmware-or-settings-to-keep"></a>
+
 ## 备份需保留的原固件和配置
 
 打开串口监视器前，连接电源时按住 PRG/BOOT，待启动引脚采样后松开，即进入 ROM 下载模式。
@@ -84,6 +86,7 @@ config save
 新版 Client 不会发送 Request。串口配置中的间隔控制 Client 提交样本的时间，空口周期取自 Beacon。
 Gateway 的 `SCHEDULE_CONFIG` 应显示 `period_us=15000000`、`roster_count=8`
 和 `bench_payload_ceiling_bytes=32`。
+Gateway 启动后先监听一个超帧，因此第一条 `V3_BEACON_TX` 约 15 秒后出现。
 走测前核对 `data_sf_policy=adaptive`。Gateway 的链路样本应显示 `params_version=5`。
 出发前记录各板烧录的 Git 提交。
 
@@ -98,12 +101,13 @@ ASCII，不带字符串结束符或换行符。重传沿用相同字节和包标
 1. Client 2 与 Gateway 近距运行至少五个完整帧。核对同一帧的 Gateway `APP_PAYLOAD` 和 Client
    `V3_PAYLOAD_RESULT,result=accepted`。检查 Gateway 的 `bytes=32` 和十六进制载荷，再查看
    Client 的 `ACKED DATA SF`。另做一次 Gateway
-   断电上电，确认恢复。
+   断电上电，确认 Gateway 静默一个超帧后 Client 恢复。
 2. 增加固定 Client 3–5 并采集至少五个完整帧，再加入 Client 6–9，全部固定运行至少二十个
    完整帧。确认各节点都有 DATA 交付和 ACK，且没有应用重复交付、意外复位、串口数据缺失
    或无法解释的时序错误。
 3. 另开一轮，仅移动 Client 2，其他节点和 Gateway 保持原位。记录出发和停留时间、天线
-   朝向和障碍物。SF 变化后至少等待六个完整帧，查看锁定或回退，并对照其余节点交付情况。
+   朝向和障碍物。SF 变化后至少等待六个完整帧，查看锁定或回退，并结合 `ADR_APPLY` 与 `V3_LINK_SAMPLE`
+对照其余节点交付情况。
 4. 按节点记录首传及最终交付、SF、错过时隙、复位和丢日志。`SEARCH` 表示正在监听
    Beacon。屏幕 `ACKED DATA SF` 来自上次确认的 DATA。试验前后运行 `status` 保存
    `ADR_TIMING`。
@@ -158,8 +162,14 @@ pio run -e heltec_wifi_lora_32_V3_rotating -t upload --upload-port COMx
 
 使用实际端口和上文的[角色命令](#flash-and-set-roles)。在 `status` 中确认
 `protocol=6` 与 `profile=rotating`。网关 ID 为 1 时，默认登记的客户端 ID 为 2–129。
-小规模轮换测试可在所有板卡的构建配置中调整 `ADAPTIVE_LORA_REGISTERED_CLIENTS`。
-默认登记表中的 ID 2 和 10 可测试不同组。至少记录两轮。组外显示 `GROUP WAIT` 和
+默认登记表中的 ID 2 和 10 可测试不同组。若要缩小登记表，本轮所有板卡都用 1–128 之间的
+同一数值，并使用独立构建目录。编译器会提示该宏被重新定义，属正常现象；超过 128 时构建失败。
+
+```powershell
+cmd /d /c 'set PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_REGISTERED_CLIENTS=16&&set PLATFORMIO_BUILD_DIR=.pio/rotating-16&&pio run -e heltec_wifi_lora_32_V3_rotating -t upload --upload-port COMx'
+```
+
+在网关的 `SCHEDULE_CONFIG` 中确认 `registered_count=16`。至少记录两轮。组外显示 `GROUP WAIT` 和
 `BEACON SYNC` 属于正常情况。`SEARCH` 表示未能按时收到信标。仅使用合成数据。
 [轮换模型](SCHEDULED_LINK.md#rotating-schedule)给出预期调度，交付间隔从实际记录测量。
 规模较大时，在网关记录全部交付事件，并用采集工具的八个客户端端口抽查不同组的链路。
@@ -209,7 +219,7 @@ NVS 含有数据或无法读取时工具会停止。更换密钥、使用其他�
 ### 确认交付
 
 当前镜像的 `status` 报告
-`fw=0.2.0-alpha.4`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
+`fw=0.2.0-alpha.5`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
 核对各板角色、节点 ID 和 `SCHEDULE_CONFIG` 中的 `registered_count`。凭据缺失或无效时会先出现
 `CONFIG_INVALID`，随后 `PROVISIONING` 报告 `result=radio_disabled`。明文角色配置不会自动迁移。
 先在网关确认 `V3_BEACON_TX`
@@ -230,7 +240,7 @@ NVS 含有数据或无法读取时工具会停止。更换密钥、使用其他�
 返回 `inactive`。首次安装应用构建的凭据时，通过 `--build-dir` 指定对应的构建产物目录。
 
 长时间现场测试前，先在近距离用一对板卡验证三次连续交付，并在两侧日志中匹配帧号。
-随后中断并恢复网关，确认双方能再次完成交付。若失败，则按帧号定位。网关启动
+随后中断并恢复网关，确认双方能再次完成交付。网关重启后约 15 秒才发出第一个信标。若失败，则按帧号定位。网关启动
 Beacon 发射只能证明本地发射调用成功。`beacon=search`、`no_matching_grant`
 和 DATA 的 `retry_exhausted_unknown` 分别指向不同阶段。
 `security_launch_late` 表示报文认证或封装用完了发射窗口，`radio_launch_late`
@@ -287,6 +297,9 @@ run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_s
 `V3_DATA_TX`、`V3_PAYLOAD_RESULT`。遇到复位或人为中断时另开一段。去掉首尾不完整帧，
 缺失或无法匹配的结果标为未知。`class=ABSENT` 表示 Gateway 未收到有效 Request。
 仅凭缺少日志行无法判断发生了什么。
+常规 Gateway 接收端只有在 `APP_PAYLOAD` 行能放入 16 行串口队列时才接收 DATA。队列已满时
+Gateway 拒收该报文，记录 `app=refused` 且不分配重传，Client 因此显示 `APP MISSING`。
+将这类结果计为射频丢失之前，先在 `status` 中检查 `log_dropped`。
 `timing=invalid` 属于本地调度异常，从射频对比中排除，已记录的应用交付仍计入端到端结果。
 `rx_us` 为接收时的 Gateway 启动后时间，可用于统计同一会话内单个 Client 的交付间隔。
 若出现 `adr=rx_window_unobserved`，Gateway 既未在发送前确认已用指定 SF 监听，也未在该时隙

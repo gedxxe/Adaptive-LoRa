@@ -128,6 +128,80 @@ def adaptive_report():
             "eight_client_sf_sweep": extended_sf_rows()}
 
 
+# Wire v7, schedule revision 2: the on-air sizes and timing terms published in
+# docs/en/SCHEDULED_LINK.md. The native tests compare the same reservation with
+# the firmware's reservationUs().
+SECURE = {
+    "guard": 160_000,          # delta: Request and DATA slot guard
+    "after_control": 340_000,  # delta_request and delta_first
+    "after_feedback": 580_000,  # delta_after and delta_close
+    "before_feedback": 160_000,  # delta_before and delta_last
+    "signed": 240_000,         # delta_signed
+    "tail": ADAPTIVE_TAIL,
+}
+RETRY_ROUNDS = 3
+
+
+def secure_budget(profiles, size=ADAPTIVE_TEST_PAYLOAD):
+    """Reserve one v7 frame for granted Clients at the listed DATA SFs."""
+    count = len(profiles)
+    if not 1 <= count <= MAX_IMPLEMENTED or not 0 <= size <= CAP - HEADER - 4:
+        raise ValueError("expected 1-8 Clients and 0-64 payload bytes")
+    t = SECURE
+    beacon = airtime_us(113 + 3 * count, CONTROL_PHY)
+    request = airtime_us(69, CONTROL_PHY)
+    grant = airtime_us(93 + 18 * count, CONTROL_PHY)
+    bitmap = airtime_us(95 + 4 * count, CONTROL_PHY)
+    requests = t["after_control"] + count * (request + t["guard"]) + t["guard"]
+    bitmaps = ((RETRY_ROUNDS + 1) * bitmap + t["after_control"] +
+               RETRY_ROUNDS * (t["before_feedback"] + t["after_feedback"]) +
+               t["before_feedback"] + t["after_feedback"])
+    control = beacon + requests + grant + bitmaps + 2 * t["signed"]
+    air = [airtime_us(48 + size, Phy(sf=sf)) for sf in profiles]
+    slots = [value + t["guard"] for value in air]
+    retry = sorted(slots, reverse=True)[:min(count, 4)]
+    reserved = control + sum(slots) + RETRY_ROUNDS * sum(retry) + t["tail"]
+    parts = {
+        "gateway_control_tx_us": beacon + grant + (RETRY_ROUNDS + 1) * bitmap,
+        "request_tx_us": count * request,
+        "primary_data_tx_us": sum(air),
+        "retry_data_tx_us": RETRY_ROUNDS * sum(sorted(air, reverse=True)[:min(count, 4)]),
+    }
+    parts["guards_processing_tail_us"] = reserved - sum(parts.values())
+    return {"clients": count, "payload_ceiling_bytes": size, "reserved_us": reserved,
+            "headroom_us": ADAPTIVE_PERIOD - reserved, **parts}
+
+
+def rotation_sweep_s(registered, profiles, secure=False, size=ADAPTIVE_TEST_PAYLOAD):
+    """Greedy groups in registry order, as Rotation::select forms them."""
+    fits = (lambda group: secure_budget(group, size)["headroom_us"] >= 0) if secure else \
+        (lambda group: mixed_sf_budget(group, size)["headroom_us"] >= 0)
+    frames, position = 0, 0
+    while position < registered:
+        group = []
+        while position < registered and len(group) < MAX_IMPLEMENTED and fits(group + [profiles[position]]):
+            group.append(profiles[position])
+            position += 1
+        if not group:
+            raise ValueError("one registry position does not fit a frame")
+        frames += 1
+    return frames * ADAPTIVE_PERIOD // 1_000_000
+
+
+def secure_report():
+    """Per-term v7 frame budget and the sweep table quoted in the protocol pages."""
+    rows = []
+    for sf in range(7, 11):
+        count = max(n for n in range(1, MAX_IMPLEMENTED + 1) if secure_budget([sf] * n)["headroom_us"] >= 0)
+        rows.append({"sf": sf, **secure_budget([sf] * count)})
+    sweeps = {}
+    for registered in (1, 4, 8, 16, 32, 63, 64, 70, 84, 96, 128):
+        mixed = [7 + i % 4 for i in range(registered)]
+        sweeps[registered] = [rotation_sweep_s(registered, [sf] * registered, True) for sf in range(7, 11)]
+        sweeps[registered].append(rotation_sweep_s(registered, mixed, True))
+    return {"evidence": "analytical v7 reservation; not measured", "budget": rows, "sweep_s": sweeps}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path)

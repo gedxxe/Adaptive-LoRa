@@ -3,7 +3,8 @@ import shutil
 import tempfile
 import unittest
 
-from check_consistency import ADR_FIGURE, ALGORITHM_FIGURES, APPROVED_SETTINGS, LINK_DOCS, check, current_text
+from check_consistency import (ADR_FIGURE, ALGORITHM_FIGURES, APPROVED_SETTINGS, ARCHIVE, CLAUDE, LINK_DOCS, check,
+                               current_text)
 from model_multiclient import ADAPTIVE_TEST_PAYLOAD, extended_sf_rows
 
 
@@ -14,13 +15,13 @@ class ConsistencyTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         source = Path(__file__).resolve().parents[1]
         # Empty targets suffice for link existence checks; copy only inspected inputs.
-        for folder in ("docs", "tools", "src", "include", "test"):
+        for folder in ("docs", "tools", "src", "include", "test", "logs"):
             for original in (source / folder).rglob("*"):
-                if original.is_file() and original.suffix in (".md", ".py", ".svg", ".png", ".cpp", ".h", ".tex"):
+                if original.is_file() and original.suffix in (".md", ".py", ".svg", ".png", ".cpp", ".h", ".tex", ".log"):
                     target = self.root / original.relative_to(source)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.touch()
-        names = set(LINK_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | {ADR_FIGURE, "CODEX_START_PROMPT.md", "VERSION", "PROTOCOL_VERSION",
+        names = set(LINK_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | {ADR_FIGURE, ARCHIVE, CLAUDE, "VERSION", "PROTOCOL_VERSION",
                 "platformio.ini", "LICENSE", "THIRD_PARTY.md", "CHANGELOG.md", "include/project_config.h", "include/research_roster.h",
                 "src/common/radio/sx1262_hardware.h", "src/common/protocol/secure_wire.h", "src/app/esp32_firmware.h",
                 "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md"}
@@ -65,12 +66,32 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("field test and timing" in e for e in check(self.root)))
 
     def test_archived_body_is_preserved_but_notice_is_required(self):
-        path = self.root / "CODEX_START_PROMPT.md"
+        path = self.root / ARCHIVE
         with path.open("a", encoding="utf-8") as output:
             output.write("\nHistorical board and pio run -e historical_board\n")
         self.assertEqual([], check(self.root))
-        self.mutate("CODEX_START_PROMPT.md", "<!-- archived-contract -->", "<!-- missing -->")
+        self.mutate(ARCHIVE, "<!-- archived-contract -->", "<!-- missing -->")
         self.assertTrue(any("archival notice" in e for e in check(self.root)))
+
+    def test_agent_pages_name_real_builds_and_links(self):
+        self.mutate("docs/agents/VERIFY.md", "pio test -e native_secure -v", "pio test -e native_missing -v")
+        self.mutate("docs/agents/BACKLOG.md", "(../en/PROGRESS.md)", "(../en/MISSING.md)")
+        failures = check(self.root)
+        self.assertTrue(any("docs/agents/VERIFY.md" in e and "native_missing" in e for e in failures))
+        self.assertTrue(any("docs/agents/BACKLOG.md" in e and "broken relative link" in e for e in failures))
+
+    def test_claude_entry_point_imports_the_contract(self):
+        self.mutate(CLAUDE, "@AGENTS.md", "AGENTS.md")
+        self.assertTrue(any("must import AGENTS.md" in e for e in check(self.root)))
+
+    def test_rotation_tables_follow_the_published_equations(self):
+        self.mutate("docs/en/SCHEDULED_LINK.md", "| 128 | 645 s | 960 s |", "| 128 | 640 s | 960 s |")
+        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 84 | 165 秒 | 165 秒 |", "| 84 | 165 秒 | 160 秒 |")
+        self.mutate("docs/en/SCHEDULED_LINK.md", "| SF7 | 3 | 13.648 |", "| SF7 | 3 | 13.600 |")
+        failures = check(self.root)
+        self.assertTrue(any("v7 sweep row for 128" in e for e in failures))
+        self.assertTrue(any("zh-CN" in e and "rotation sweep row for 84" in e for e in failures))
+        self.assertTrue(any("v7 frame budget row for SF7" in e for e in failures))
 
     def test_bad_current_region_markers_are_rejected(self):
         with self.assertRaises(ValueError):

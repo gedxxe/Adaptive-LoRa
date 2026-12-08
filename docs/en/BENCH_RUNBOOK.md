@@ -93,6 +93,8 @@ if the Gateway still advertises a 16 B ceiling. The configured interval controls
 when the Client queues a sample. The over-the-air period comes from the Beacon.
 The Gateway must report `period_us=15000000`, `roster_count=8` and
 `bench_payload_ceiling_bytes=32` in `SCHEDULE_CONFIG`.
+After boot the Gateway listens for one superframe, so its first
+`V3_BEACON_TX` appears about 15 s later.
 Check `data_sf_policy=adaptive` before the walk. The Gateway reports
 `params_version=5` in its link samples. Record the flashed commit for all
 boards before moving them to the route.
@@ -111,7 +113,8 @@ A retry sends the same bytes and packet identity.
    Gateway `APP_PAYLOAD` with Client `V3_PAYLOAD_RESULT,result=accepted`
    for the same frame. Check `bytes=32` and the Gateway's hexadecimal payload,
    then check `ACKED DATA SF` on the Client. In a separate
-   run, power-cycle the Gateway and check that the Client reconnects.
+   run, power-cycle the Gateway and check that the Client reconnects
+   after the restarted Gateway's quiet superframe.
 2. Add stationary Clients 3–5 and collect at least five complete frames.
    Then add Clients 6–9 and collect at least 20 complete frames with all
    boards stationary. The bring-up gate is that every ID delivers and
@@ -185,10 +188,17 @@ pio run -e heltec_wifi_lora_32_V3_rotating -t upload --upload-port COMx
 
 Use the physical port and the [role commands](#flash-and-set-roles) above.
 In `status`, confirm `protocol=6` and `profile=rotating`. With Gateway ID
-1, the default registry contains Client IDs 2–129. For a small rotation
-test, set `ADAPTIVE_LORA_REGISTERED_CLIENTS` in the build environment
-for all boards. IDs 2 and 10 exercise separate groups with the default
-registry. Capture at least two complete sweeps. `GROUP WAIT` with
+1, the default registry contains Client IDs 2–129. IDs 2 and 10
+exercise separate groups with the default registry. For a smaller
+registry, build every board in the run with the same value from 1 to 128
+in its own build directory. The compiler warns that the macro is
+redefined. That is expected, and values above 128 stop the build.
+
+```powershell
+cmd /d /c 'set PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_REGISTERED_CLIENTS=16&&set PLATFORMIO_BUILD_DIR=.pio/rotating-16&&pio run -e heltec_wifi_lora_32_V3_rotating -t upload --upload-port COMx'
+```
+
+Check `registered_count=16` in the Gateway's `SCHEDULE_CONFIG`. Capture at least two complete sweeps. `GROUP WAIT` with
 `BEACON SYNC` is expected outside a Client's group. `SEARCH` means
 it has stopped receiving Beacons on time. Use synthetic data only.
 The [rotation model](SCHEDULED_LINK.md#rotating-schedule) gives the
@@ -247,7 +257,7 @@ boards. Restrict access and keep them out of Git and shared logs.
 
 ### Confirm delivery
 
-On each board, `status` reports `fw=0.2.0-alpha.4`, `protocol=7`,
+On each board, `status` reports `fw=0.2.0-alpha.5`, `protocol=7`,
 `profile=secure` and `build_id=adaptive-lora` on the current image.
 Verify the role, node ID and `registered_count` in `SCHEDULE_CONFIG`.
 If credentials are missing or invalid, expect `CONFIG_INVALID` followed by
@@ -281,7 +291,8 @@ application-only build, pass its artifact directory to the installer with
 
 Before a long field run, match three consecutive one-pair reports in both
 captures at close range. Then interrupt and restore the Gateway and
-check that the pair delivers another report. Use the recorded frame IDs
+check that the pair delivers another report. The first Beacon follows
+about 15 s after the Gateway restarts. Use the recorded frame IDs
 to identify the failing stage if the pair stalls. A Beacon TX start
 shows only the Gateway's launch. `beacon=search`, `no_matching_grant`,
 and a DATA result of `retry_exhausted_unknown` locate different failures.
@@ -352,6 +363,11 @@ Join `V3_LINK_SAMPLE`, `APP_PAYLOAD` and the Client `V3_DATA_TX` and
 any boot or intentional outage. Keep absent or ambiguous observations unknown.
 Exclude partial boundary frames. `class=ABSENT` means the Gateway saw no
 valid Request. A missing log row alone cannot establish what happened.
+The stock Gateway receiver accepts DATA only when its `APP_PAYLOAD` line
+fits in the 16-line serial queue. With a full queue the Gateway refuses
+the packet, logs `app=refused` and grants no retry, so the Client shows
+`APP MISSING`. Check `log_dropped` in `status` before counting such a
+report as radio loss.
 `timing=invalid` identifies a local
 schedule fault and is excluded from RF-only comparisons, while any recorded
 application delivery still counts in the end-to-end result. `rx_us` is

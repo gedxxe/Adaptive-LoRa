@@ -10,6 +10,7 @@
 #include "common/radio/sx1262_hardware.h"
 #include "../support/fake_radio_hardware.h"
 #include "../support/fake_radio_transport.h"
+#include "../support/soak_network.h"
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
@@ -153,7 +154,11 @@ struct Network {
     std::array<uint64_t, kMaxClients - 1> peerFreeAt{};
     std::array<unsigned, kMaxClients> deliveriesByClient{};
     std::array<uint32_t, kMaxClients> lastDeliveryFrame{};
-    Network(uint16_t count = 1, uint16_t id = 2) : gateway(1, accept, this, count), client(id, nullptr, nullptr, count) {}
+    Network(uint16_t count = 1, uint16_t id = 2) : gateway(1, accept, this, count), client(id, nullptr, nullptr, count) {
+        // A Gateway session listens for one period before its first Beacon.
+        const uint64_t first = gateway.link.telemetry().periodUs + kSlotGuardUs;
+        for (; now < first; now += 2000) tick();
+    }
     CapturedPacket beacon, grant, request, data, ack;
     unsigned dataAttempts = 0;
     uint64_t now = 0;
@@ -304,7 +309,8 @@ void signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall() {
     Network net;
     net.stallAcrossFirstFeedback = true;
     net.submit();
-    for (; net.now < kAdaptivePeriodUs && net.client.link.telemetry().bitmap.round == 0; net.now += 2000)
+    const uint64_t limit = net.now + kAdaptivePeriodUs;
+    for (; net.now < limit && net.client.link.telemetry().bitmap.round == 0; net.now += 2000)
         net.tick();
     TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
     TEST_ASSERT_EQUAL_UINT(1, net.client.link.telemetry().bitmap.round);
@@ -652,6 +658,7 @@ void wrong_and_revoked_client_credentials_are_rejected() {
 
 void last_registered_client_waits_and_delivers_on_its_group() {
     Network net(kPopulationLimit, 129);
+    const uint64_t firstBeacon = net.now;
     net.submit();
     net.frame();
     TEST_ASSERT_TRUE(net.client.payload.pending());
@@ -659,7 +666,7 @@ void last_registered_client_waits_and_delivers_on_its_group() {
     uint8_t profiles[kPopulationLimit];
     std::fill_n(profiles, kPopulationLimit, kBaseSf);
     Rotation schedule{kPopulationLimit};
-    uint64_t end = 0;
+    uint64_t end = firstBeacon;
     do {
         TEST_ASSERT_GREATER_THAN_UINT(0, schedule.select(1, 32, profiles).count);
         end += kAdaptivePeriodUs;
@@ -672,11 +679,28 @@ void last_registered_client_waits_and_delivers_on_its_group() {
 void missed_crypto_deadline_does_not_start_radio_tx() {
     Peer gateway(1);
     host_clock::set(0);
-    gateway.link.update(0, {}); // Let the adapter retune to control SF first.
+    gateway.link.update(0, {}); // Start the session and retune to control SF.
+    const uint64_t firstBeacon = kAdaptivePeriodUs + kSlotGuardUs;  // Quiet period after a new session.
+    host_clock::set(firstBeacon);
     host_clock::delayAfterNextRead(kControlLaunchUs);
-    gateway.link.update(0, {});
+    gateway.link.update(firstBeacon, {});
     TEST_ASSERT_EQUAL_UINT(0, gateway.radio.successfulTxStarts);
     TEST_ASSERT_EQUAL_UINT(1, gateway.link.telemetry().cryptoLate);
+}
+
+void secure_reservation_matches_the_published_model() {
+    // tools/model_multiclient.py computes these values from the published v7 terms.
+    Plan plan;
+    plan.count = 3;
+    for (uint8_t i = 0; i < plan.count; ++i) plan.slots[i] = {1, 32, kBaseSf};
+    TEST_ASSERT_EQUAL_UINT32(13648288, reservationUs(plan) + kAdaptiveTailUs);
+    plan.count = 4;
+    plan.slots[3] = {1, 32, kBaseSf};
+    TEST_ASSERT_EQUAL_UINT32(15597216, reservationUs(plan) + kAdaptiveTailUs);
+    Plan single;
+    single.count = 1;
+    single.slots[0] = {1, 32, phy::maxDataSf};
+    TEST_ASSERT_EQUAL_UINT32(12665760, reservationUs(single) + kAdaptiveTailUs);
 }
 
 void capacity_accounts_for_each_secure_frame_and_guard() {
@@ -750,20 +774,57 @@ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
 
         host_clock::set(0);
         gateway.update(0, {});
+        const uint64_t firstBeacon = kAdaptivePeriodUs + kSlotGuardUs;  // Quiet period after a new session.
         calls.delayUs[slowCall] = kControlLaunchUs;
-        host_clock::set(1);
-        gateway.update(1, {});
+        host_clock::set(firstBeacon);
+        gateway.update(firstBeacon, {});
         TEST_ASSERT_EQUAL_UINT(slowCall == host_adapter::TX ? 1 : 0, calls.calls[host_adapter::TX]);
         TEST_ASSERT_EQUAL_UINT(0, calls.calls[host_adapter::SET_TX]);
         TEST_ASSERT_TRUE(driver.receiving());
 
         calls.delayUs[slowCall] = 0;
-        host_clock::set(1 + kAdaptivePeriodUs);
+        host_clock::set(firstBeacon + kAdaptivePeriodUs);
         gateway.update(host_clock::value(), {});
         TEST_ASSERT_EQUAL_UINT(1, calls.calls[host_adapter::SET_TX]);
         TEST_ASSERT_TRUE(driver.transmitting());
     }
 }
+}
+
+void randomized_secure_soak_keeps_slots_and_ack_meaning() {
+    const AdrRule rules[] = {AdrRule::LEGACY, AdrRule::MARGIN_EWMA, AdrRule::MARGIN_KALMAN};
+    for (uint32_t seed = 21; seed <= 23; ++seed) {
+        soak::Settings settings;
+        settings.seed = seed;
+        settings.rule = rules[seed % 3];
+        settings.clients = seed == 22 ? 8 : 12;
+        settings.registered = seed == 22 ? 8 : 16;
+        settings.frames = 60;
+        soak::Network network(settings);
+        network.run();
+        network.report("secure");
+        TEST_ASSERT_GREATER_THAN_UINT(0, network.deliveries());
+    }
+    // Frequent resets exercise epoch changes, stale Grants and cached ciphertext.
+    for (uint32_t seed = 121; seed <= 123; ++seed) {
+        soak::Settings settings;
+        settings.seed = seed;
+        settings.rule = rules[seed % 3];
+        settings.clients = 8;
+        settings.registered = 8;
+        settings.frames = 60;
+        settings.controlLossPerMille = 150;
+        settings.dataLossPerMille = 200;
+        settings.stallPerMille = 1;
+        settings.maxStallUs = 300000;
+        settings.clientRebootPerMille = 40;
+        settings.gatewayRebootPerMille = 40;
+        settings.outagePerMille = 40;
+        settings.refusePerMille = 30;
+        soak::Network network(settings);
+        network.run();
+        network.report("secure_harsh");
+    }
 }
 
 void setUp() { Serial.output.clear(); }
@@ -793,7 +854,9 @@ int main() {
     RUN_TEST(last_registered_client_waits_and_delivers_on_its_group);
     RUN_TEST(missed_crypto_deadline_does_not_start_radio_tx);
     RUN_TEST(capacity_accounts_for_each_secure_frame_and_guard);
+    RUN_TEST(secure_reservation_matches_the_published_model);
     RUN_TEST(radio_stages_secure_packet_and_propagates_bounded_launch_failure);
     RUN_TEST(secure_beacon_preparation_overrun_does_not_issue_set_tx);
+    RUN_TEST(randomized_secure_soak_keeps_slots_and_ack_meaning);
     return UNITY_END();
 }

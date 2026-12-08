@@ -22,7 +22,11 @@ and Poppler. This assumes `.pio` exists.
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=.pio docs/research/figures/adaptive-algorithm.tex
 pdftoppm -r 288 -png -gray -f 1 -l 1 -singlefile .pio/adaptive-algorithm.pdf docs/research/figures/adaptive-algorithm-gateway
 pdftoppm -r 288 -png -gray -f 2 -l 2 -singlefile .pio/adaptive-algorithm.pdf docs/research/figures/adaptive-algorithm-client
+pdftoppm -r 288 -png -gray -f 3 -l 3 -singlefile .pio/adaptive-algorithm.pdf docs/research/figures/adaptive-algorithm-adr
 ```
+
+The third page is the [SF recovery listing](../en/SCHEDULED_LINK.md#adaptation-and-recovery)
+shown on the protocol page.
 
 The [v3 implementation diagram](../research/figures/v3-superframe.svg) was
 drawn for Iteration 020 from the production calendar and bitmap layout. The

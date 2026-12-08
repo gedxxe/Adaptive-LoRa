@@ -1,0 +1,274 @@
+$ pio test -e native_adaptive -v -f test_adaptive_link
+# Iteration 046 red run: randomized soak with resets at any point in a frame, before the Gateway quiet-start fix.
+Collected 18 tests (test_adaptive_link, test_app_integration, test_config_store, test_firmware_runtime, test_frame_codec, test_multiclient_link, test_multiclient_runtime, test_oled_telemetry, test_provisioning_console, test_radio_driver, test_role_config, test_rotating_link, test_runtime_reliability, test_scheduled_link, test_secure_link, test_sequence_tracker, test_serial_logger, test_sx1262_adapter)
+
+Processing test_adaptive_link in native_adaptive environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_adaptive_link\test_main.cpp:1216:adr_classifies_only_eligible_reports:PASS
+test\test_adaptive_link\test_main.cpp:1217:adr_ewma_holds_missing_samples_and_prefers_request_snr:PASS
+test\test_adaptive_link\test_main.cpp:1218:adr_kalman_converges_and_predicts_missing_samples:PASS
+test\test_adaptive_link\test_main.cpp:1219:adr_margin_gates_weak_and_unconfirmed_loss:PASS
+test\test_adaptive_link\test_main.cpp:1220:adr_ignores_absence_and_keeps_estimate_across_an_sf_change:PASS
+test\test_adaptive_link\test_main.cpp:1221:adr_hysteresis_waits_for_good_margin_and_keeps_probe_rollback:PASS
+test\test_adaptive_link\test_main.cpp:1222:adr_probe_expires_independently_of_success_and_observation_counts:PASS
+test\test_adaptive_link\test_main.cpp:1223:adr_rejects_invalid_or_unreachable_tuning_values:PASS
+test\test_adaptive_link\test_main.cpp:1224:recovery_search_rolls_back_when_healthy_requests_lose_their_grants:PASS
+test\test_adaptive_link\test_main.cpp:1225:recovery_probe_respects_airtime_deadline_and_cooldown:PASS
+test\test_adaptive_link\test_main.cpp:1226:recovery_requires_a_matching_delivery_from_the_current_trial:PASS
+test\test_adaptive_link\test_main.cpp:1227:two_clients_recover_when_request_margin_overestimates_data_reach:PASS
+test\test_adaptive_link\test_main.cpp:1228:recovery_search_cannot_displace_eight_client_reservations:PASS
+test\test_adaptive_link\test_main.cpp:1229:failed_upshifts_release_airtime_for_a_recoverable_client:PASS
+test\test_adaptive_link\test_main.cpp:1230:low_rssi_with_good_delivery_does_not_force_a_higher_sf:PASS
+test\test_adaptive_link\test_main.cpp:1231:gateway_margin_policy_uses_request_snr_and_logs_absent_roster_slots:PASS
+test\test_adaptive_link\test_main.cpp:1232:mixed_profile_codec_and_budget:PASS
+test\test_adaptive_link\test_main.cpp:1233:roaming_client_adapts_while_three_peers_deliver:PASS
+test\test_adaptive_link\test_main.cpp:1234:missing_grant_ack_and_gateway_outage_leave_peers_safe:PASS
+test\test_adaptive_link\test_main.cpp:1235:one_failed_retune_recovers_with_full_roster:PASS
+test\test_adaptive_link\test_main.cpp:1236:higher_sf_reservations_protect_two_existing_clients:PASS
+test\test_adaptive_link\test_main.cpp:1237:stable_lock_requires_client_ack_receipt:PASS
+test\test_adaptive_link\test_main.cpp:1238:accepted_data_remains_observable_when_final_ack_completion_fails:PASS
+test\test_adaptive_link\test_main.cpp:1239:observed_primary_loss_still_recovers_after_final_ack_faults:PASS
+test\test_adaptive_link\test_main.cpp:1240:primary_rx_fault_does_not_train_that_client_or_hide_peer_loss:PASS
+test\test_adaptive_link\test_main.cpp:1241:intermittent_complete_misses_still_trigger_a_bounded_search:PASS
+test\test_adaptive_link\test_main.cpp:1242:sf9_capacity_uses_the_production_calendar:PASS
+test\test_adaptive_link\test_main.cpp:1243:full_bench_roster_delivers_at_mixed_sf_with_32_byte_samples:PASS
+test\test_adaptive_link\test_main.cpp:1244:bench_sf10_retries_keep_room_for_six_sf7_peers:PASS
+test\test_adaptive_link\test_main.cpp:1245:runtime_sends_exact_ascii_sample_and_reuses_bytes_on_retry:PASS
+test\test_adaptive_link\test_main.cpp:1246:display_reports_the_last_acknowledged_data_sf:PASS
+test\test_adaptive_link\test_main.cpp:1247:oled_tracks_actual_data_on_both_roles_even_without_ack:PASS
+test\test_adaptive_link\test_main.cpp:1248:gateway_stall_cannot_train_rf_loss_for_the_missed_slot:PASS
+test\test_adaptive_link\test_main.cpp:1249:fixed_comparison_keeps_peers_and_feedback_on_the_same_calendar:PASS
+test\test_adaptive_link\test_main.cpp:1250:two_clients_use_sf10_with_sf9_control_and_retry:PASS
+test\test_adaptive_link\test_main.cpp:1251:sf10_client_stops_data_when_control_is_lost:PASS
+test\test_adaptive_link\test_main.cpp:1252:returning_client_does_not_displace_other_sf10_reservations:PASS
+test\test_adaptive_link\test_main.cpp:1253:lower_sf_probe_expires_without_a_matching_ack_receipt:PASS
+test\test_adaptive_link\test_main.cpp:1254:intermittent_first_attempt_loss_still_requests_a_higher_sf:PASS
+test\test_adaptive_link\test_main.cpp:1255:outage_during_a_downshift_trial_recovers_the_previous_sf:PASS
+test\test_adaptive_link\test_main.cpp:1256:first_request_after_outage_can_confirm_the_last_delivery:PASS
+test\test_adaptive_link\test_main.cpp:1257:first_request_after_outage_can_retry_an_unacknowledged_higher_sf:PASS
+test\test_adaptive_link\test_main.cpp:1258:display_distinguishes_grant_timeout_from_beacon_loss_and_ack_loss:PASS
+test\test_adaptive_link\test_main.cpp:1259:display_identifies_local_failures_before_request_and_data:PASS
+test\test_adaptive_link\test_main.cpp:1260:sf10_airtime_fits_driver_tx_deadline:PASS
+test\test_adaptive_link\test_main.cpp:1261:driver_controls_adapter_retune_and_failure:PASS
+SOAK,adaptive,seed=1,frames=60,clients=8,tx=1140,data_tx=414,gateway_accepted=322,client_accepted=319,missing=21,unknown=3,refused=6,gateway_reboots=0,worst_healthy_gap_frames=7
+SOAK,adaptive,seed=2,frames=60,clients=8,tx=1236,data_tx=472,gateway_accepted=361,client_accepted=360,missing=21,unknown=3,refused=5,gateway_reboots=0,worst_healthy_gap_frames=5
+SOAK,adaptive,seed=3,frames=60,clients=8,tx=1203,data_tx=441,gateway_accepted=358,client_accepted=358,missing=14,unknown=1,refused=3,gateway_reboots=0,worst_healthy_gap_frames=4
+SOAK,adaptive,seed=4,frames=60,clients=8,tx=1234,data_tx=478,gateway_accepted=339,client_accepted=338,missing=28,unknown=3,refused=2,gateway_reboots=1,worst_healthy_gap_frames=6
+SOAK,adaptive,seed=5,frames=60,clients=8,tx=1262,data_tx=510,gateway_accepted=306,client_accepted=306,missing=50,unknown=4,refused=4,gateway_reboots=0,worst_healthy_gap_frames=13
+SOAK,adaptive,seed=6,frames=60,clients=8,tx=1283,data_tx=516,gateway_accepted=336,client_accepted=336,missing=44,unknown=2,refused=6,gateway_reboots=0,worst_healthy_gap_frames=9
+test\test_adaptive_link\test_main.cpp:351:randomized_eight_client_soak_keeps_slots_and_ack_meaning:FAIL: Two transmissions overlap on the shared channel: seed 101, t=633188 ms, node 1, type 0x10, frame 1, sequence 0
+
+-----------------------
+47 Tests 1 Failures 0 Ignored
+FAIL
+Program received signal CTRL_BREAK_EVENT (None)
+------- native_adaptive:test_adaptive_link [ERRORED] Took 19.11 seconds -------
+
+=================================== SUMMARY ===================================
+Environment                         Test                       Status    Duration
+----------------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3              test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3              test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3              test_config_store          SKIPPED
+heltec_wifi_lora_32_V3              test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3              test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3              test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3              test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3              test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3              test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3              test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3              test_role_config           SKIPPED
+heltec_wifi_lora_32_V3              test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3              test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3              test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3              test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3              test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3              test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3              test_sx1262_adapter        SKIPPED
+heltec_wifi_lora_32_V3_research     test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3_research     test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3_research     test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_research     test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3_research     test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_research     test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3_research     test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3_research     test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3_research     test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_research     test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_research     test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_research     test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3_research     test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3_research     test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3_research     test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_research     test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3_research     test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_research     test_sx1262_adapter        SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_sx1262_adapter        SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_sx1262_adapter        SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_sx1262_adapter        SKIPPED
+heltec_wifi_lora_32_V3_secure       test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3_secure       test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3_secure       test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure       test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3_secure       test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_secure       test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3_secure       test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3_secure       test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3_secure       test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure       test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure       test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure       test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3_secure       test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3_secure       test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3_secure       test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure       test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3_secure       test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure       test_sx1262_adapter        SKIPPED
+native                              test_adaptive_link         SKIPPED
+native                              test_app_integration       SKIPPED
+native                              test_config_store          SKIPPED
+native                              test_firmware_runtime      SKIPPED
+native                              test_frame_codec           SKIPPED
+native                              test_multiclient_link      SKIPPED
+native                              test_multiclient_runtime   SKIPPED
+native                              test_oled_telemetry        SKIPPED
+native                              test_provisioning_console  SKIPPED
+native                              test_radio_driver          SKIPPED
+native                              test_role_config           SKIPPED
+native                              test_rotating_link         SKIPPED
+native                              test_runtime_reliability   SKIPPED
+native                              test_scheduled_link        SKIPPED
+native                              test_secure_link           SKIPPED
+native                              test_sequence_tracker      SKIPPED
+native                              test_serial_logger         SKIPPED
+native                              test_sx1262_adapter        SKIPPED
+native_multiclient                  test_adaptive_link         SKIPPED
+native_multiclient                  test_app_integration       SKIPPED
+native_multiclient                  test_config_store          SKIPPED
+native_multiclient                  test_firmware_runtime      SKIPPED
+native_multiclient                  test_frame_codec           SKIPPED
+native_multiclient                  test_multiclient_link      SKIPPED
+native_multiclient                  test_multiclient_runtime   SKIPPED
+native_multiclient                  test_oled_telemetry        SKIPPED
+native_multiclient                  test_provisioning_console  SKIPPED
+native_multiclient                  test_radio_driver          SKIPPED
+native_multiclient                  test_role_config           SKIPPED
+native_multiclient                  test_rotating_link         SKIPPED
+native_multiclient                  test_runtime_reliability   SKIPPED
+native_multiclient                  test_scheduled_link        SKIPPED
+native_multiclient                  test_secure_link           SKIPPED
+native_multiclient                  test_sequence_tracker      SKIPPED
+native_multiclient                  test_serial_logger         SKIPPED
+native_multiclient                  test_sx1262_adapter        SKIPPED
+native_adaptive                     test_adaptive_link         ERRORED   00:00:19.108
+native_adaptive                     test_app_integration       SKIPPED
+native_adaptive                     test_config_store          SKIPPED
+native_adaptive                     test_firmware_runtime      SKIPPED
+native_adaptive                     test_frame_codec           SKIPPED
+native_adaptive                     test_multiclient_link      SKIPPED
+native_adaptive                     test_multiclient_runtime   SKIPPED
+native_adaptive                     test_oled_telemetry        SKIPPED
+native_adaptive                     test_provisioning_console  SKIPPED
+native_adaptive                     test_radio_driver          SKIPPED
+native_adaptive                     test_role_config           SKIPPED
+native_adaptive                     test_rotating_link         SKIPPED
+native_adaptive                     test_runtime_reliability   SKIPPED
+native_adaptive                     test_scheduled_link        SKIPPED
+native_adaptive                     test_secure_link           SKIPPED
+native_adaptive                     test_sequence_tracker      SKIPPED
+native_adaptive                     test_serial_logger         SKIPPED
+native_adaptive                     test_sx1262_adapter        SKIPPED
+native_rotating                     test_adaptive_link         SKIPPED
+native_rotating                     test_app_integration       SKIPPED
+native_rotating                     test_config_store          SKIPPED
+native_rotating                     test_firmware_runtime      SKIPPED
+native_rotating                     test_frame_codec           SKIPPED
+native_rotating                     test_multiclient_link      SKIPPED
+native_rotating                     test_multiclient_runtime   SKIPPED
+native_rotating                     test_oled_telemetry        SKIPPED
+native_rotating                     test_provisioning_console  SKIPPED
+native_rotating                     test_radio_driver          SKIPPED
+native_rotating                     test_role_config           SKIPPED
+native_rotating                     test_rotating_link         SKIPPED
+native_rotating                     test_runtime_reliability   SKIPPED
+native_rotating                     test_scheduled_link        SKIPPED
+native_rotating                     test_secure_link           SKIPPED
+native_rotating                     test_sequence_tracker      SKIPPED
+native_rotating                     test_serial_logger         SKIPPED
+native_rotating                     test_sx1262_adapter        SKIPPED
+native_secure                       test_adaptive_link         SKIPPED
+native_secure                       test_app_integration       SKIPPED
+native_secure                       test_config_store          SKIPPED
+native_secure                       test_firmware_runtime      SKIPPED
+native_secure                       test_frame_codec           SKIPPED
+native_secure                       test_multiclient_link      SKIPPED
+native_secure                       test_multiclient_runtime   SKIPPED
+native_secure                       test_oled_telemetry        SKIPPED
+native_secure                       test_provisioning_console  SKIPPED
+native_secure                       test_radio_driver          SKIPPED
+native_secure                       test_role_config           SKIPPED
+native_secure                       test_rotating_link         SKIPPED
+native_secure                       test_runtime_reliability   SKIPPED
+native_secure                       test_scheduled_link        SKIPPED
+native_secure                       test_secure_link           SKIPPED
+native_secure                       test_sequence_tracker      SKIPPED
+native_secure                       test_serial_logger         SKIPPED
+native_secure                       test_sx1262_adapter        SKIPPED
+
+============ 48 test cases: 1 failed, 46 succeeded in 00:00:19.108 ============
+Exit code: 1

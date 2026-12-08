@@ -629,3 +629,34 @@ for firmware driven by application submissions. The secure Client screen
 shows control synchronization separately from the age of its last verified
 exchange. Keep the two-superframe age threshold and label group wait.
 There is no wire, PHY or credential change.
+
+## ADR-051 — Keep agent working rules in docs/agents
+
+Keep AGENTS.md as the short contract that every agent loads. Move the
+detailed working rules to `docs/agents/`: firmware rules, verification
+and records, writing and claims, orchestration, open work and the
+integration prompt. CLAUDE.md imports AGENTS.md so Codex and Claude read
+one contract. The archived M0–M2 start prompt moves to
+`docs/agents/archive/` with its original body unchanged. The protocol
+pages describe the payload API as plain integration notes and link to
+the prompt.
+
+When several agents share an iteration, one lead agent assigns the
+iteration, ERR and ADR numbers and alone edits the shared records. A PR
+that changes AGENTS.md or `docs/agents/` stays open for the owner's
+review. A documentation-only change runs at least the consistency
+checker and its tests. The checker now covers links and build names in
+the agent pages and the CLAUDE.md import. There is no firmware, wire,
+PHY or NVS change.
+
+## ADR-052 — Stay silent for one superframe when a Gateway session starts
+
+A new Gateway session listens for $\tau_{\mathrm{frame}}+\delta$ before its
+first Beacon, at startup and after frame-counter renewal. Clients follow
+the previous calendar until it ends and treat a new-session Beacon as stale
+for the same interval, so this is the shortest wait that keeps a restart
+free of collisions and makes the first new Beacon usable. The display may
+work during the wait. Release `0.2.0-alpha.5` carries the change. Wire
+versions, PHY, credentials and NVS are unchanged, so alpha.4 and alpha.5
+boards interoperate, and an alpha.4 Gateway keeps its immediate Beacon.
+Algorithm 1, both protocol pages and both setup guides state the rule.

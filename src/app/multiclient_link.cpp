@@ -388,6 +388,15 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
 #endif
             boot_ = fresh;
             frameId_ = 0;
+            // A new session cannot see the calendar announced before a reset.
+            // Listen for one period so Clients finish that frame, and so they
+            // accept the new Beacon instead of treating it as stale.
+            if (isGateway) {
+                nextBeacon_ = now + roster_.periodUs + kSlotGuardUs;
+                // No calendar is active yet, so the display may work until the Beacon.
+                displayQuietAt_ = now;
+                displayQuietUntil_ = nextBeacon_;
+            }
         }
         else log_.event("V3_SESSION", "unavailable");
     }

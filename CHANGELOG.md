@@ -3,6 +3,38 @@
 This file records externally relevant firmware and documentation
 changes. It is not a substitute for the append-only build memory.
 
+## 0.2.0-alpha.5 — 2026-12-08
+
+Gateway startup changes. Wire versions, PHY, credentials and NVS are
+unchanged.
+
+- A Gateway that starts or restarts stays silent for one superframe before
+  its first Beacon: 15.08 s in wire v5 and v6, 15.16 s in v7. A reset in
+  the middle of a frame no longer transmits over the previous calendar, and
+  Clients accept the first new Beacon. The display works during the wait.
+- Native tests add a randomized multi-Client soak for wire v5, v6 and v7, a
+  deterministic restart test, and checks that the firmware reservation
+  equals the published equations.
+- The protocol pages list the v7 frame budget by term. The consistency
+  checker compares the v5, v6 and v7 capacity tables with the model.
+- AGENTS.md is now a short contract. Detailed agent rules, verification
+  steps, writing guidance, multi-agent orchestration and open work live in
+  `docs/agents/`. CLAUDE.md imports the same contract.
+- The archived start prompt moved to `docs/agents/archive/`.
+- The protocol pages describe the payload API results in plain text,
+  including `INVALID_BYTES`, `NOT_ADMITTED` and the 32 B submit limit with
+  rotation. The AI integration prompt moved to `docs/agents/`.
+- The results pages state that a 128-Client v7 sweep exceeds 10 minutes in
+  every homogeneous SF case.
+- The consistency checker covers the agent pages and the CLAUDE.md import.
+- The setup guides explain that a full serial log queue makes the stock
+  Gateway refuse DATA without a retry, and give a tested command for a
+  smaller rotation registry.
+- The verification guide gives a `SOURCE_DATE_EPOCH` build that produced
+  identical secure images. Ordinary builds still embed their build time.
+- The results pages record that the ADR and rotation models reproduce
+  their published tables.
+
 ## 0.2.0-alpha.4 — 2026-11-30
 
 - Provisioned v7 test Clients queue synthetic reports automatically and

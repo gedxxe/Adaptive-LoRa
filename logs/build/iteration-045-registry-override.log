@@ -1,0 +1,200 @@
+$ PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_REGISTERED_CLIENTS=200 PLATFORMIO_BUILD_DIR=.pio/registry-override-check pio run -e heltec_wifi_lora_32_V3_rotating
+# Expected failure: 200 exceeds the 128-entry registry, so the static_assert in include/research_roster.h must stop the build if the override reaches the sources.
+Processing heltec_wifi_lora_32_V3_rotating (platform: espressif32; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- Wire @ 3.3.11
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libcc9\SPI\SPI.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\Hal.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\Module.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\hal\Arduino\ArduinoHal.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\hal\ESP-IDF\EspHal.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\hal\RPiPico\PicoHal.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\hal\Stm32duino\Stm32wlHal.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\CC1101\CC1101.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LLCC68\LLCC68.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR1110.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR1120.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR1121.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR11x0.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR11x0_commands.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR11x0_crypto.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR11x0_gnss.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR11x0_wifi.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR11x0\LR_common.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_chip_control.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_flrc.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_gfsk.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_lora.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_misc.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_ook.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_oqpsk.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_radio.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_cmds_ranging.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\LR2021\LR2021_config.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\RF69\RF69.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX123x\SX1231.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX123x\SX1233.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\STM32WLx.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX1261.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX1262.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX1268.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX126x.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX126x_LR_FHSS.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX126x_commands.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX126x\SX126x_config.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1272.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1273.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1276.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1277.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1278.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX1279.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX127x\SX127x.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX128x\SX1280.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX128x\SX1281.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX128x\SX1282.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\SX128x\SX128x.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\Si443x\Si4430.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\Si443x\Si4431.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\Si443x\Si4432.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\Si443x\Si443x.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\modules\nRF24\nRF24.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\ADSB\ADSB.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\AFSK\AFSK.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\APRS\APRS.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\AX25\AX25.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\BellModem\BellModem.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\ExternalRadio\ExternalRadio.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\FSK4\FSK4.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\Hellschreiber\Hellschreiber.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\LoRaWAN\LoRaWAN.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\LoRaWAN\LoRaWANBands.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\LoRaWAN\LoRaWANPacMan.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS003.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\LoRaWAN\LoRaWANPackageTS009.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\Morse\Morse.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\Pager\Pager.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\PhysicalLayer\PhysicalLayer.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\Print\ITA2String.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\Print\Print.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\RTTY\RTTY.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\protocols\SSTV\SSTV.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\utils\BCH.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\utils\CRC.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\utils\ConvCode.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\utils\Cryptography.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libe37\RadioLib\utils\Utils.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\lib662\Wire\Wire.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\libdc0\Preferences\Preferences.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\app\adr_policy.cpp.o
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\app\firmware_runtime.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\app\multiclient_link.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\app\nvs_config_store.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\app\preferences_config_storage.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\app\provisioning_console.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\app\scheduled_link.cpp.o
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\app\secure_link.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\client\client_app.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\common\config\device_config.cpp.o
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\common\diagnostics\oled_status_display.cpp.o
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\common\diagnostics\serial_logger.cpp.o
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\common\protocol\frame_codec.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\common\protocol\multiclient_protocol.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\common\protocol\scheduled_protocol.cpp.o
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\common\protocol\secure_crypto.cpp.o
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\common\protocol\sequence_tracker.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\common\radio\radio_driver.cpp.o
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\common\radio\sx1262_hardware.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\gateway\gateway_app.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\main.cpp.o
+Building .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\bootloader.bin
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+Generating partitions .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\partitions.bin
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\ColorFormat.c.o
+<command-line>: warning: "ADAPTIVE_LORA_REGISTERED_CLIENTS" redefined
+<command-line>: note: this is the location of the previous definition
+esptool v5.3.0
+Creating ESP32-S3 image...
+Merged 2 ELF sections.
+Successfully created ESP32-S3 image.
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\Esp.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\FirmwareMSC.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\FunctionalInterrupt.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\HEXBuilder.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\HWCDC.cpp.o
+Compiling .pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\FrameworkArduino\HardwareSerial.cpp.o
+In file included from src/app/firmware_runtime.cpp:14:
+include/research_roster.h:12:56: error: static assertion failed: Registered population must fit the Gateway registry
+   12 | static_assert(kRegisteredCount > 0 && kRegisteredCount <= kPopulationLimit,
+      |                                       ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~
+include/research_roster.h:12:56: note: the comparison reduces to '(200 <= 128)'
+*** [.pio\registry-override-check\heltec_wifi_lora_32_V3_rotating\src\app\firmware_runtime.cpp.o] Error 1
+========================= [FAILED] Took 166.35 seconds =========================
+
+Environment                      Status    Duration
+-------------------------------  --------  ------------
+heltec_wifi_lora_32_V3_rotating  FAILED    00:02:46.351
+==================== 1 failed, 0 succeeded in 00:02:46.351 ====================
+Exit code: 1
