@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 045, 2026-12-08.
+Last reviewed: iteration 046, 2026-12-08.
 
 ## Milestones
 
@@ -31,11 +31,12 @@ measurement on the boards with a saved log.
 The owner runs these. An agent prepares the commands, the expected
 serial tokens and the run record, and analyzes the logs afterwards.
 
-- **B1. Secure pair on alpha.4.** Upload the standard secure image to
+- **B1. Secure pair on the current image.** Upload the standard secure image to
   the provisioned pair. Check `auto_sample=1`, then match three
   consecutive Gateway `APP_PAYLOAD` lines with Client
   `result=accepted` without typing `probe`. Restart the Gateway and
-  check the next delivery. Closes the physical part of ERR-085.
+  check the next delivery, which follows the Gateway's quiet
+  superframe. Closes the physical parts of ERR-085 and ERR-091.
   [Procedure](../en/BENCH_RUNBOOK.md#test-the-secure-candidate)
 - **B2. Security timing and memory.** Two iteration-038 captures on the
   Gateway measured P-256 signing at 121.595 ms and 121.653 ms, under the
@@ -64,7 +65,10 @@ serial tokens and the run record, and analyzes the logs afterwards.
 
 Agents can do these without hardware.
 
-- **H1. Itemize the v7 frame budget.** Add a per-term breakdown to a
+- **H1. Itemize the v7 frame budget.** Done in iteration 046:
+  `secure_budget()` in `tools/model_multiclient.py`, the table in both
+  protocol pages, native equality with `reservationUs()` and the checker.
+  The original note follows. Add a per-term breakdown to a
   host tool: launch and processing guards, signed Gateway control,
   Requests, primary DATA and retry reservation. Then quote it in both
   protocol pages. A script in iteration 044 that mirrors the production
@@ -109,6 +113,14 @@ Agents can do these without hardware.
   both v6 and v7, and the capacity tests fail first if that changes.
   Decide on a skip or cap rule before raising the guards after B2 and
   B3, or the payload ceiling.
+- **H9. Reservation reclaim (ERR-092).** In the fixed roster, a Client
+  keeps a higher-SF reservation after its need falls, and peers that need
+  a higher SF are refused for budget. Prototype a reclaim rule behind a
+  build flag, for example an early lower-SF trial for the holder with the
+  largest margin when a peer is refused. Compare `worst_healthy_gap_frames`,
+  delivered samples and SF changes with the current rule over the same
+  soak seeds, then propose it with an ADR. Keep the receipt and rollback
+  rules. [Trace](../../logs/test/iteration-046-soak-trace.log)
 
 ## Scaling to 128 Clients
 

@@ -4,7 +4,7 @@ import configparser
 from pathlib import Path
 import re
 
-from model_multiclient import adaptive_report, extended_sf_rows
+from model_multiclient import adaptive_report, extended_sf_rows, rotation_sweep_s, secure_report
 
 READMES = ("README.md", "README.zh-CN.md")
 GUIDES = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md")
@@ -186,6 +186,25 @@ def check(root):
                         f"{row['max_at_sf_with_others_at_sf7']} |")
             if row["sf"] >= 9 and expected not in text.splitlines():
                 errors.append(f"{page}: SF{row['sf']} study row differs from the airtime model")
+    secure = secure_report()
+    for page in PROTOCOLS:
+        lines = set((root / page).read_text(encoding="utf-8").splitlines())
+        unit = "秒" if "/zh-CN/" in page else "s"
+        for registered in (70, 84, 128):
+            cells = [f"{rotation_sweep_s(registered, [sf] * registered):,} {unit}" for sf in range(7, 11)]
+            if "| " + " | ".join([str(registered)] + cells) + " |" not in lines:
+                errors.append(f"{page}: rotation sweep row for {registered} Clients differs from the model")
+        for registered, sweeps in secure["sweep_s"].items():
+            cells = [f"{value:,} {unit}" for value in sweeps]
+            if "| " + " | ".join([str(registered)] + cells) + " |" not in lines:
+                errors.append(f"{page}: v7 sweep row for {registered} Clients differs from the model")
+        for row in secure["budget"]:
+            values = [row[key] / 1e6 for key in ("reserved_us", "gateway_control_tx_us", "request_tx_us",
+                                                  "primary_data_tx_us", "retry_data_tx_us",
+                                                  "guards_processing_tail_us")]
+            expected = f"| SF{row['sf']} | {row['clients']} | " + " | ".join(f"{v:.3f}" for v in values) + " |"
+            if expected not in lines:
+                errors.append(f"{page}: v7 frame budget row for SF{row['sf']} differs from the model")
     for pair, expected in ((READMES, 1), (PROTOCOLS, 9)):
         equations = [re.findall(r"^```math\n(.*?)^```$",
                                 (root / name).read_text(encoding="utf-8"), re.M | re.S) for name in pair]

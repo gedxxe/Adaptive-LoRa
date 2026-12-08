@@ -3,11 +3,20 @@
 This file records externally relevant firmware and documentation
 changes. It is not a substitute for the append-only build memory.
 
-## Unreleased
+## 0.2.0-alpha.5 — 2026-12-08
 
-Documentation and tooling only. Firmware, wire versions, PHY and NVS are
+Gateway startup changes. Wire versions, PHY, credentials and NVS are
 unchanged.
 
+- A Gateway that starts or restarts stays silent for one superframe before
+  its first Beacon: 15.08 s in wire v5 and v6, 15.16 s in v7. A reset in
+  the middle of a frame no longer transmits over the previous calendar, and
+  Clients accept the first new Beacon. The display works during the wait.
+- Native tests add a randomized multi-Client soak for wire v5, v6 and v7, a
+  deterministic restart test, and checks that the firmware reservation
+  equals the published equations.
+- The protocol pages list the v7 frame budget by term. The consistency
+  checker compares the v5, v6 and v7 capacity tables with the model.
 - AGENTS.md is now a short contract. Detailed agent rules, verification
   steps, writing guidance, multi-agent orchestration and open work live in
   `docs/agents/`. CLAUDE.md imports the same contract.

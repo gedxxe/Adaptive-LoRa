@@ -136,6 +136,15 @@ Physical retune time and drift still need measurement.
 [Airtime and sizes](../../src/common/protocol/multiclient_protocol.h) ·
 [Slot scheduling](../../src/common/protocol/multiclient_protocol.cpp)
 
+**Gateway start and restart.** A new Gateway session listens for
+$\tau_{\mathrm{frame}}+\delta$ before its first Beacon. After a reset the
+Gateway cannot see the calendar it announced earlier, and Clients keep
+following that calendar until it ends. A Client also treats a Beacon from
+a new session as stale until $\tau_{\mathrm{frame}}+\delta$ after the last
+Beacon it accepted. The wait keeps a restart free of collisions with the
+previous calendar and makes the first new Beacon usable. It is 15.08 s in
+wire v5 and v6 and 15.16 s in v7. The display may work during the wait.
+
 ### Capacity at 15 seconds
 
 For equal payload ceilings $\lambda_\mathrm{cap}$, place $\nu'$ Clients at
@@ -517,6 +526,26 @@ The Gateway measured 121.595 ms to seal a Beacon on the Heltec before this updat
 Request and first DATA windows start from measured Beacon and Grant completion. Retries use the fixed ACK calendar, so their guard includes both the possible late ACK and time to verify it before retuning. Admission reserves the full timeline, including all four feedback windows.
 
 For slot start $t_s$ and its launch allowance $\Delta_{\mathrm{tx}}$, the v7 radio adapter checks $t<t_s+\Delta_{\mathrm{tx}}$ after staging and immediately before handing SET_TX to SPI. If preparation has used the remaining time, the radio returns to listening and the slot is skipped. This check bounds the software dispatch decision. SPI service and radio turnaround still need measurement. The SX1262 uses a separate TX hardware timeout. If the loop polls after the software TX timeout, the driver still recognizes TX_DONE when it has a captured IRQ from within the original window and the chip reports TX_DONE without a timeout flag.
+
+The reservation of the largest homogeneous group at 32 B splits into the
+terms of $\tau_{\mathrm{used}}$ as follows. Times are seconds. Signed
+Gateway control is the Beacon, Grant and four bitmaps. The last column
+holds every guard, processing allowance and the end reserve.
+
+| DATA SF | Clients per frame | Reservation | Signed Gateway control | Requests | Primary DATA | Retry DATA | Guards, processing and end reserve |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| SF7 | 3 | 13.648 | 3.713 | 1.232 | 0.431 | 1.293 | 6.980 |
+| SF8 | 2 | 12.664 | 3.611 | 0.821 | 0.513 | 1.539 | 6.180 |
+| SF9 | 2 | 14.225 | 3.611 | 0.821 | 0.903 | 2.710 | 6.180 |
+| SF10 | 1 | 12.666 | 3.426 | 0.411 | 0.862 | 2.587 | 5.380 |
+
+Primary DATA is 3–7% of each reservation. A fourth SF7 Client would need
+15.597 s. Guards and processing allowances set the group size more than
+the payload does, so the signing, verification and turnaround times to be
+measured under the [research plan](PROGRESS.md#extended-client-capacity)
+decide how far the groups can grow. The values are arithmetic from the published terms. The
+[model](../../tools/model_multiclient.py) and the native tests compute the
+same reservation as the firmware.
 
 | Registered Clients | All SF7 | All SF8 | All SF9 | All SF10 | Repeating SF7–SF10 |
 |---:|---:|---:|---:|---:|---:|

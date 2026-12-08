@@ -154,6 +154,11 @@ general event API are still open.
   resize it without a milestone reason.
 - Scheduled retries reuse the packet identity and payload in assigned
   slots.
+- A new Gateway session, at startup or after frame-counter renewal, stays
+  silent for one period plus one slot guard before its first Beacon
+  (ADR-052). Clients treat a new-session Beacon as stale for the same
+  interval. Do not shorten the wait without a way to know when the
+  previous calendar ends.
 - v3 display work uses the runtime's quiet-tail check. Protect peer
   retry slots and the expected Beacon window even after the local
   transaction ends. Keep RX armed and poll between display chunks while

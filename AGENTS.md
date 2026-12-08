@@ -17,7 +17,7 @@ systems and machine-specific paths out of it.
 
 | Item | Current state |
 |---|---|
-| Release | Firmware `0.2.0-alpha.4`, NVS schema 1, Arduino/C++17, `jgromes/RadioLib@7.8.1` |
+| Release | Firmware `0.2.0-alpha.5`, NVS schema 1, Arduino/C++17, `jgromes/RadioLib@7.8.1` |
 | Boards | Two Heltec WiFi LoRa 32 V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, stock monopoles. V3.2 schematic and Arduino V3 variant as references. Do not assume PSRAM. |
 | Default build | `heltec_wifi_lora_32_V3_adaptive`: wire v5, fixed roster of up to eight Clients, 15 s superframe, SF9 control, DATA SF7–SF10 |
 | Other builds | Wire v1, v2 and v3 comparison images. Opt-in wire v6 rotation and wire v7 authenticated candidate, both registering up to 128 Clients. [Build profiles](docs/agents/FIRMWARE.md#build-profiles) |

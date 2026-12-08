@@ -14,7 +14,7 @@
 
 ## How it works
 
-The Gateway sends a Beacon at SF9. Clients request space for their payload and transmit only after a matching Grant. The Gateway sets DATA SF7–SF10 per Client, reserves slots for retries, and reports which packets it accepted through an ACK bitmap. The same radio switches between control and DATA phases. Bandwidth, coding rate, and requested TX power stay fixed.
+The Gateway sends a Beacon at SF9. Clients request space for their payload and transmit only after a matching Grant. The Gateway sets DATA SF7–SF10 per Client, reserves slots for retries, and reports which packets it accepted through an ACK bitmap. The same radio switches between control and DATA phases. Bandwidth, coding rate, and requested TX power stay fixed. After a reset the Gateway stays silent for one superframe, so Clients finish the previous calendar first.
 
 ![One Gateway rotates through airtime-feasible groups, each using one frame](docs/research/figures/rotation.svg)
 
@@ -25,7 +25,7 @@ The default wire-v5 profile serves a fixed roster of up to eight Clients. The op
 Use the same profile on the Gateway and every Client. Give each Client a unique ID and confirm the wire version in serial status.
 
 - **Wire v5** generates a 32-byte sample for the fixed-roster test. [Flash and set roles](docs/en/BENCH_RUNBOOK.md#flash-and-set-roles)
-- **Wire v7** uses per-board credentials and schedule revision 2. In `0.2.0-alpha.4`, provisioned Clients queue 32-byte test samples automatically. Match `APP_PAYLOAD` on the Gateway with `result=accepted` on the Client. The `probe` command remains available for manual tests. An existing pair can reuse its NVS credentials when you upload the new firmware. [Flash, provision, and test v7](docs/en/BENCH_RUNBOOK.md#test-the-secure-candidate)
+- **Wire v7** uses per-board credentials and schedule revision 2. In `0.2.0-alpha.5`, provisioned Clients queue 32-byte test samples automatically. Match `APP_PAYLOAD` on the Gateway with `result=accepted` on the Client. The `probe` command remains available for manual tests. An existing pair can reuse its NVS credentials when you upload the new firmware. [Flash, provision, and test v7](docs/en/BENCH_RUNBOOK.md#test-the-secure-candidate)
 
 The radio checks the v7 slot deadline again after preparing the packet. A missed slot logs `radio_launch_late` so it can be distinguished from a missing Grant or ACK in the field logs. [Timing and recovery](docs/en/SCHEDULED_LINK.md#secure-schedule-capacity)
 

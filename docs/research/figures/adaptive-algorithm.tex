@@ -46,6 +46,7 @@
 \begin{document}
 \begin{algorithm}{1}{Gateway scheduling}
   \Step{In v7, sign Gateway control and verify DATA tags.}
+  \Step{After a reset, stay silent for $\tau_{\mathrm{frame}}+\delta$.}
   \Step{For a rotating profile, $\Omega\gets\Group(\tau_{\mathrm{frame}})$}
   \Step{$\Expire_\iota(\nu_\iota)$ for each $\iota\in\Omega$}
   \Step{$\Tx{\ctrl}{\mathrm{Beacon}(\phi,\Omega)}$}

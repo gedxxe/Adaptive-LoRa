@@ -7,6 +7,7 @@
 #include "app/multiclient_link.h"
 #include "common/diagnostics/oled_status_display.h"
 #include "../support/fake_radio_transport.h"
+#include "../support/soak_network.h"
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
@@ -126,6 +127,12 @@ struct Network {
     unsigned listening = 0;
     int sender = -1;
     Frame packet;
+
+    Network() {
+        // A Gateway session listens for one period before its first Beacon.
+        const uint64_t first = gateway.link.telemetry().periodUs + kSlotGuardUs;
+        for (; now < first; now += 2000) tick();
+    }
 
     static bool accept(void* context, const PayloadDelivery& data) {
         auto& n = *static_cast<Network*>(context);
@@ -273,6 +280,22 @@ void adr_state_survives_other_groups_without_affecting_peers() {
 }
 }
 
+void randomized_rotation_soak_keeps_slots_and_ack_meaning() {
+    const AdrRule rules[] = {AdrRule::LEGACY, AdrRule::MARGIN_EWMA, AdrRule::MARGIN_KALMAN};
+    for (uint32_t seed = 11; seed <= 14; ++seed) {
+        soak::Settings settings;
+        settings.seed = seed;
+        settings.rule = rules[seed % 3];
+        settings.clients = seed % 2 ? 24 : 16;
+        settings.registered = seed % 2 ? 24 : 40;
+        settings.frames = 90;
+        soak::Network network(settings);
+        network.run();
+        network.report("rotating");
+        TEST_ASSERT_GREATER_THAN_UINT(0, network.deliveries());
+    }
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -286,5 +309,6 @@ int main() {
     RUN_TEST(missed_group_beacon_recovers_next_sweep);
     RUN_TEST(retry_after_lost_ack_is_not_delivered_twice);
     RUN_TEST(adr_state_survives_other_groups_without_affecting_peers);
+    RUN_TEST(randomized_rotation_soak_keeps_slots_and_ack_meaning);
     return UNITY_END();
 }

@@ -57,7 +57,11 @@ struct Network {
         return true;
     }
     explicit Network(uint8_t n, Roster schedule, uint64_t start = 0)
-        : count(n), gateway(1, schedule, receive, this), now(start) {}
+        : count(n), gateway(1, schedule, receive, this), now(start) {
+        // A Gateway session listens for one period before its first Beacon.
+        const uint64_t first = start + gateway.link.telemetry().periodUs + kSlotGuardUs;
+        for (; now < first; now += 1000) tick();
+    }
     explicit Network(uint8_t n) : Network(n, roster(n)) {}
     Peer& peer(uint8_t i) { return i ? clients[i - 1] : gateway; }
     void submit(uint8_t i, const std::vector<uint8_t>& bytes) {
@@ -276,7 +280,8 @@ void feedback_fault_keeps_retry_closed(bool lateCompletion) {
     Network n(1);
     n.filter = [](uint8_t receiver, Frame& f) { return receiver || f.type != MessageType::DATA; };
     n.submit(0, bytes(8));
-    while (n.packets(MessageType::ACK_BITMAP).empty() && n.now < 2000000) n.run(1000);
+    const uint64_t limit = n.now + 2000000;
+    while (n.packets(MessageType::ACK_BITMAP).empty() && n.now < limit) n.run(1000);
     const auto acks = n.packets(MessageType::ACK_BITMAP);
     TEST_ASSERT_EQUAL_UINT(1, acks.size());
     TEST_ASSERT_EQUAL_UINT8(1, acks.front().frame.payload[2]);
@@ -424,7 +429,8 @@ void guard_edges_are_half_open() {
 void duplicate_and_conflict_are_not_delivered_again() {
     Network n(1);
     n.submit(0, bytes(8));
-    while (n.packets(MessageType::DATA).empty() && n.now < 1000000) n.run(1000);
+    const uint64_t limit = n.now + 1000000;
+    while (n.packets(MessageType::DATA).empty() && n.now < limit) n.run(1000);
     const auto data = n.packets(MessageType::DATA)[0];
     n.run((data.end + 999) / 1000 * 1000 - n.now + 1000);
     TEST_ASSERT_EQUAL_UINT(1, n.callbacks);
@@ -456,7 +462,8 @@ void early_late_and_unassigned_data_do_not_reach_application() {
     Network n(1);
     n.submit(0, bytes(8));
     n.filter = [](uint8_t receiver, Frame& f) { return receiver || f.type != MessageType::DATA; };
-    while (n.packets(MessageType::DATA).empty() && n.now < 1000000) n.run(1000);
+    const uint64_t limit = n.now + 1000000;
+    while (n.packets(MessageType::DATA).empty() && n.now < limit) n.run(1000);
     const auto sent = n.packets(MessageType::DATA)[0];
     auto& gateway = n.gateway;
     auto wrong = sent.packet;

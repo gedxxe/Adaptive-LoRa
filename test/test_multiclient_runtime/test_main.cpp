@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <cstdlib>
 #include <Arduino.h>
 #include <esp_random.h>
 #if defined(ADAPTIVE_LORA_OLED)
@@ -37,8 +38,19 @@ struct Fixture {
         }
         runtime.setup();
     }
+    uint64_t origin = 0;
+    // A new Gateway session listens for one period before its first Beacon.
+    // Start each Gateway scenario there, so its calendar keeps zero as origin.
+    void quietStart() {
+        // The logger drains a few bytes per loop. Time stays at zero meanwhile.
+        for (unsigned i = 0; i < 400 && Serial.output.find("adr_rule=") == std::string::npos; ++i) at(0);
+        const auto field = Serial.output.find("period_us=");
+        TEST_ASSERT_NOT_EQUAL(std::string::npos, field);
+        origin = std::strtoull(Serial.output.c_str() + field + 10, nullptr, 10) + kSlotGuardUs;
+    }
+    bool safe(uint64_t now) const { return runtime.safeToRefreshDisplay(origin + now); }
     void at(uint64_t now) {
-        host_clock::set(now);
+        host_clock::set(origin + now);
         hardware.resetTrace();
         runtime.loop();
         hardware.signal(0, false);
@@ -47,7 +59,7 @@ struct Fixture {
     void irq(uint32_t flags, uint64_t now, uint64_t edgeUs) {
         hardware.signal(flags);
         hardware.irqTimeValid = edgeUs != UINT64_MAX;
-        hardware.irqTimeUs = edgeUs;
+        hardware.irqTimeUs = edgeUs == UINT64_MAX ? edgeUs : origin + edgeUs;
         at(now);
     }
     void done(uint64_t now, uint64_t edgeUs = UINT64_MAX) { irq(radio_irq::txDone, now, edgeUs); }
@@ -110,6 +122,7 @@ void runtime_client_submits_arbitrary_bytes_to_actual_driver() {
 void runtime_gateway_delivers_binary_to_its_real_application_boundary() {
     Fixture f;
     f.setup(DeviceRole::GATEWAY);
+    f.quietStart();
     f.at(0);
     const auto beacon = f.tx(MessageType::BEACON, kGroup);
     Roster roster;
@@ -302,6 +315,7 @@ void v3_oled_renders_link_data_and_bitmap() {
 void v3_gateway_defers_all_i2c_until_after_final_feedback_and_protects_beacon() {
     Fixture f(true);
     f.setup(DeviceRole::GATEWAY);
+    f.quietStart();
     f.at(0);
     const auto beacon = f.tx(MessageType::BEACON, kGroup);
     Roster roster;
@@ -327,7 +341,7 @@ void v3_gateway_defers_all_i2c_until_after_final_feedback_and_protects_beacon() 
     f.done(grantEnd);
     const auto data = grantEnd + plan.dataStart(0, 0, plan.activeMask());
     f.at(data);
-    TEST_ASSERT_FALSE(f.runtime.safeToRefreshDisplay(data));
+    TEST_ASSERT_FALSE(f.safe(data));
     uint64_t lastEnd = 0;
     for (uint8_t round = 0; round < kAttempts; ++round) {
         const auto ackAt = grantEnd + plan.feedbackStart(round);
@@ -335,17 +349,17 @@ void v3_gateway_defers_all_i2c_until_after_final_feedback_and_protects_beacon() 
         const auto ack = f.tx(MessageType::ACK_BITMAP, kGroup);
         TEST_ASSERT_EQUAL_UINT8(round, ack.sequence);
         TEST_ASSERT_EQUAL_UINT8(round + 1 == kAttempts ? 0 : retryMask(0xff, roster.count, 1, round), ack.payload[2]);
-        TEST_ASSERT_FALSE(f.runtime.safeToRefreshDisplay(ackAt));
+        TEST_ASSERT_FALSE(f.safe(ackAt));
         lastEnd = ackAt + payloadAir(feedbackBytes(plan.count));
         f.done(lastEnd);
-        TEST_ASSERT_FALSE(f.runtime.safeToRefreshDisplay(lastEnd));
+        TEST_ASSERT_FALSE(f.safe(lastEnd));
         TEST_ASSERT_EQUAL_INT(-1, Wire.sda);
         TEST_ASSERT_EQUAL_UINT(0, Wire.writes);
     }
     const uint64_t quiet = lastEnd + kLaunchUs;
-    TEST_ASSERT_TRUE(f.runtime.safeToRefreshDisplay(quiet));
+    TEST_ASSERT_TRUE(f.safe(quiet));
     f.hardware.signal(radio_irq::rxDone);
-    TEST_ASSERT_FALSE(f.runtime.safeToRefreshDisplay(quiet));
+    TEST_ASSERT_FALSE(f.safe(quiet));
     f.hardware.signal(0, false);
     Wire.elapsedUs = 3000;
     for (unsigned i = 0; i < 57; ++i) f.at(quiet + i * 4000);
@@ -353,8 +367,8 @@ void v3_gateway_defers_all_i2c_until_after_final_feedback_and_protects_beacon() 
     TEST_ASSERT_EQUAL_UINT(3, Wire.timeout);
     TEST_ASSERT_LESS_OR_EQUAL_UINT(31, Wire.largest);
     const uint64_t boundary = roster.periodUs - kGuardUs / 2 - kOledStepBudgetUs;
-    TEST_ASSERT_TRUE(f.runtime.safeToRefreshDisplay(boundary));
-    TEST_ASSERT_FALSE(f.runtime.safeToRefreshDisplay(boundary + 1));
+    TEST_ASSERT_TRUE(f.safe(boundary));
+    TEST_ASSERT_FALSE(f.safe(boundary + 1));
     const auto writes = Wire.writes;
     // An earlier UART step can use the last available time budget.
     TEST_ASSERT_TRUE(Serial.inject("status\n", 7));
@@ -538,6 +552,7 @@ void v3_client_protects_peer_slots_then_refreshes_and_recovers_after_outage() {
 void v3_gateway_oled_progresses_when_beacon_launch_fails() {
     Fixture f(true);
     f.setup(DeviceRole::GATEWAY);
+    f.quietStart();
     f.hardware.startTxCode = radio_status::unknown;
     f.at(0);
     TEST_ASSERT_EQUAL_UINT(1, f.hardware.count(HardwareCall::START_TX));
@@ -596,6 +611,7 @@ void v3_oled_overrun_disables_display_and_preserves_provisioning() {
 void v3_gateway_keeps_next_beacon_after_oled_overrun_in_quiet_tail() {
     Fixture f(true);
     f.setup(DeviceRole::GATEWAY);
+    f.quietStart();
     f.at(0);
     const auto first = f.tx(MessageType::BEACON, kGroup);
     Roster roster;

@@ -5,13 +5,13 @@
 <!-- current-state:start -->
 | Check | Result |
 |---|---|
-| Firmware / protocol | `0.2.0-alpha.4` / `5` (default) · `6` (rotation) · `7` (secure) |
+| Firmware / protocol | `0.2.0-alpha.5` / `5` (default) · `6` (rotation) · `7` (secure) |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Adaptive image | `heltec_wifi_lora_32_V3_adaptive`, ESP32 build passed. Native cases 46/46, including all three ADR rules. |
-| Rotating image | `heltec_wifi_lora_32_V3_rotating`, 8/8 native cases |
-| Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2, automatic test samples and 24/24 secure native cases passed |
+| Adaptive image | `heltec_wifi_lora_32_V3_adaptive`, ESP32 build passed. Native cases 49/49, including all three ADR rules and the randomized soak. |
+| Rotating image | `heltec_wifi_lora_32_V3_rotating`, 9/9 native cases |
+| Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2, automatic test samples and 26/26 secure native cases passed |
 | Fixed-SF image | `heltec_wifi_lora_32_V3_multiclient`, ESP32 build passed, 15/15 runtime cases |
-| Regression totals | 6 ESP32 builds plus the secure application-only build, 454/454 native cases and 84/84 Python cases passed |
+| Regression totals | 6 ESP32 builds plus the secure application-only build, 460/460 native cases and 87/87 Python cases passed |
 | Secure setup | Firmware-only updates reuse v7 credentials. The new-board installer passed host checks for empty NVS, layout, protections and readback. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
@@ -69,8 +69,39 @@ range trial. The current profiles still need field tests with 32 B samples.
 | A confirmed SF survives the last ACK timing fault beyond the trial deadline | Native runs with two and eight Clients continue delivery after the normal deadline. A separate check rejects mismatched and pre-trial frame receipts. |
 | Low RSSI with good delivery can stay at SF7 | A paired fixture keeps a reliably delivering weak-RSSI Client at SF7 while its peer with stronger RSSI and DATA loss reaches SF10. |
 | The capture tool records nine streams with separate timestamps and hashes | Simulated serial ports. |
+| A Gateway that resets in the middle of a frame stays silent for one superframe and never transmits over the previous calendar | A deterministic restart test over eight Clients, and the randomized soak with resets at any time. Before the fix the soak caught the new Beacon overlapping a Client transmission. |
+| With random loss, loop stalls, resets and SF changes, no two packets overlap, every packet starts in its calendar slot, no ACK or MISSING result contradicts the Gateway, and no sample reaches the application twice | Randomized soak of the production state machines: 22 seeded runs, 1,440 simulated frames, 8 to 24 Clients on wire v5, v6 and v7. Model, not RF. |
+| The firmware reservation equals the published v5 and v7 equations | Native tests check the microsecond values that the model computes from the published terms. The checker compares the v5, v6 and v7 tables in both languages with the model. |
 
 [Capacity matrix](SCHEDULED_LINK.md#capacity-at-15-seconds) · [Build and test records](BUILD_MEMORY.md)
+
+## Randomized multi-Client verification
+
+A seeded soak drives the production Gateway and Client state machines over a
+modeled shared channel. It adds random control and DATA loss, loop stalls of
+up to 300 ms, outages, application refusals, changes in each Client's lowest
+usable DATA SF, and Client and Gateway resets at any point in a frame. Every
+packet on air is checked against the calendar that the production
+functions derive from the Beacon, Grant and bitmaps actually sent.
+[Harness](../../test/support/soak_network.h)
+
+The first version of the soak found that a Gateway reset in the middle of a
+frame sent its first Beacon over a Client still following the previous
+calendar. Clients also treated that Beacon as stale. Since `0.2.0-alpha.5`
+a new Gateway session stays silent for one superframe first, and the soak
+and a deterministic restart test pass.
+[Failing run](../../logs/test/iteration-046-red-restart.log)
+
+The soak also shows a fairness limit of the fixed eight-Client roster. A
+Client keeps a higher-SF reservation until it locks a lower SF, which takes
+six consecutive clean first-attempt deliveries and enough SNR margin. A
+returning Client resumes at the highest SF it confirmed. In seed 6 the
+Gateway granted one Client SF9 in 28 of the 38 frames after that Client's
+need fell to SF7. Two peers that needed SF9 were refused for budget
+(`adr=recovery_budget`), and one went 14 frames without a delivery
+although the needs of all eight Clients fitted one frame. The default
+policy is unchanged. Item 5 of the [research plan](#extended-client-capacity)
+covers a reclaim rule. [Trace](../../logs/test/iteration-046-soak-trace.log)
 
 ## Experimental ADR model
 
@@ -138,6 +169,7 @@ A delivered report additionally requires SF9 control coverage, successful DATA a
 2. Calibrate the shared-channel experiment with matched captures. Report per-Client gaps and confidence intervals across repeated runs before drawing conclusions at 70–128 nodes.
 3. Measure frame margins, Gateway TX airtime and cryptographic processing on both roles. Verify physical credential installation, reset, NVS fault recovery and backup restoration. A single Gateway failure interrupts service.
 4. Compare against matched scheduling and contention baselines before making a capacity claim. Record the antenna pattern and traffic assumptions. Directional coverage from a Moxon and concurrent reception on a concentrator describe different deployment conditions.
+5. Evaluate a rule that reclaims higher-SF reservations when a Client is refused for budget, for example an early lower-SF trial for the holder with the largest margin. Compare the worst per-Client gap and the number of SF changes with the current rule in the seeded soak, then in matched field runs.
 
 ## Secure rotation experiment
 

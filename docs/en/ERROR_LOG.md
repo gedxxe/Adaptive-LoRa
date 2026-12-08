@@ -1408,3 +1408,47 @@ status line.
 
 The remaining entries record build, test, tooling or documentation
 faults that their own text reports as fixed or worked around.
+
+## ERR-091 — A restarted Gateway beaconed over the previous calendar
+
+Severity MEDIUM. Status FIXED — UNVERIFIED on the boards, verified on the
+host. Iteration 046, `MulticlientLink`, firmware `0.2.0-alpha.4`, wire v3,
+v5, v6 and v7.
+
+A new Gateway session sent its first Beacon at once. After a reset in the
+middle of a frame, Clients still followed the previous session's calendar,
+so that Beacon could overlap a Request, DATA or retry. Clients also treated
+a Beacon from a new session as stale until one period and one guard after
+the last Beacon they accepted, so the first Beacon was wasted. The
+randomized soak found the overlap with seed 101.
+[Failing run](../../logs/test/iteration-046-red-restart.log)
+
+`multiclient_link.cpp` now schedules the first Beacon of a new session,
+at startup or after frame-counter renewal, one period plus one slot guard
+later. It also opens the display window for that wait. Without it the
+Gateway display would stay dark for one period. Test fixtures that
+expected a Beacon at time zero now start after the wait. Three loops in
+the native tests used absolute time bounds. One of them indexed an empty
+packet list and crashed the test process until the bound became relative.
+A retune fault test now lands on a DATA retune instead of the startup
+retune and recovers within the slot. A deterministic restart test and the
+soak pass. Physical restart timing is NOT MEASURED.
+[Native](../../logs/test/iteration-046-native.log)
+
+## ERR-092 — Higher-SF reservations outlast the need and starve peers
+
+Severity MEDIUM. Status OPEN — policy limitation reproduced on the host.
+Iteration 046, `AdrPolicy` and Gateway admission, wire v5.
+
+In the fixed eight-Client roster a Client keeps a higher-SF reservation
+until it locks a lower SF. That takes six consecutive clean first-attempt
+deliveries and enough SNR margin, and any retry, timing fault or absence
+restarts the count. A returning Client resumes at the highest SF it
+confirmed. Under loss, peers that need a higher SF are refused for budget
+(`adr=recovery_budget`) and wait. In soak seed 6 the Gateway granted one
+Client SF9 in 28 of the 38 frames after its need fell to SF7, and a peer
+needing SF9 went 14 frames without a delivery although every Client's
+need fitted one frame. Rotation forms smaller groups instead, so wire v6
+and v7 lengthen the sweep rather than refuse. The default policy is
+unchanged. Item 5 of the research plan in PROGRESS covers a reclaim rule.
+[Trace](../../logs/test/iteration-046-soak-trace.log)

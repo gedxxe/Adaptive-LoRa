@@ -58,6 +58,14 @@ Report the case count for each environment and suite, and any skipped
 case. `-v` on `native_rotating` and `native_secure` prints the capacity
 rows that the protocol tables quote.
 
+`native_adaptive`, `native_rotating` and `native_secure` include seeded
+soak runs from `test/support/soak_network.h`. They print one `SOAK` line
+per run. A failure names the invariant, seed, time and node. Set
+`settings.trace` for that seed to print each frame and the Gateway's SF
+reviews. Keep new seeds deterministic and keep the harness free of
+protocol logic: it models the channel and checks the calendar through
+the production functions.
+
 ## Review before commit
 
 - Inspect the complete diff and confirm `src/main.cpp` is still a thin

@@ -3010,3 +3010,62 @@ iteration. Claude worked as the only agent.
   [Python](../../logs/test/iteration-045-python.log)
 - No boards were connected, flashed or measured. Physical acceptance
   remains in progress. Next: bench item B1, then B3 timing.
+
+## Iteration 046 multi-Client soak and Gateway restart fix
+
+2026-12-08 WIB. Branch `gedxxe/research-publication-neutrality` at
+`b247617` (iterations 044–045, open as PR #22) on `main` at
+`e6181be081638f9ebb29b0a94bff488161cdcfbf`. Release `0.2.0-alpha.5`.
+Wire versions 1–7, PHY, credentials and NVS schema 1 are unchanged.
+Claude worked as the only agent.
+
+- Objective: the owner asked to find and fix critical faults for many
+  Clients, and to keep the formulas in the documents in step with the
+  firmware for publication.
+- `test/support/soak_network.h` drives the production Gateway and Client
+  state machines on a modeled shared channel with seeded loss, loop
+  stalls, outages, refusals, SF floor changes and resets at any time. It
+  fails on overlapping transmissions, on any packet outside the slot the
+  production calendar assigns from the Beacon, Grant and bitmaps sent, on
+  a false ACK or MISSING result, and on a duplicate or altered delivery.
+  The adaptive, rotating and secure suites run 22 seeds over 1,440 frames
+  with 8 to 24 Clients.
+- The soak found that a Gateway reset in the middle of a frame beaconed
+  over Clients still on the previous calendar, and that Clients rejected
+  that Beacon (ERR-091). `multiclient_link.cpp` now keeps a new Gateway
+  session silent for one period plus one slot guard and lets the display
+  work during the wait (ADR-052). A deterministic restart test covers it.
+  Test fixtures that assumed a Beacon at time zero now start after the
+  wait. [Failing run](../../logs/test/iteration-046-red-restart.log)
+- The soak also reproduces a fairness limit: higher-SF reservations
+  outlast the need and peers that need a higher SF are refused for budget
+  (ERR-092, backlog H9, research plan item 5). The policy is unchanged.
+  [Trace](../../logs/test/iteration-046-soak-trace.log)
+- Formulas: `tools/model_multiclient.py` adds `secure_budget()` and the
+  greedy rotation sweep from the published v7 sizes and terms. It
+  reproduces every cell of the v6 and v7 sweep tables. Native tests assert
+  that `reservationUs()` gives 14,905,952 and 15,722,336 µs for v5 and
+  13,648,288, 15,597,216 and 12,665,760 µs for v7, the model's values.
+  Both protocol pages gain the v7 budget by term and the restart rule. The
+  checker compares the v6, v7 and budget tables in both languages.
+- Algorithm 1 gains the restart step. Its PNG was rebuilt with TinyTeX
+  pdfLaTeX 3.141592653-2.6-1.40.26 and the documented `pdftoppm` command.
+  Both setup guides note the Beacon arriving about 15 s after a Gateway
+  start, and both READMEs state the rule. `VERSION`, `project_config.h`
+  and the current documents report `0.2.0-alpha.5`.
+- Six ESP32 builds and the secure application-only build returned 0. The
+  secure image is 464,144 B with 46,904 B static RAM and 451,392 B program
+  flash, SHA-256 `9d0485cee263d49b626daeeb5e71c86bd0a1449340ca7b9409365651f11835d8`
+  from an ordinary build. PlatformIO 6.1.19, Espressif32 55.3.311,
+  Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1.
+  [Builds](../../logs/build/iteration-046-build.log) ·
+  [Application-only](../../logs/build/iteration-046-app-only-build.log)
+- Native 460/460 passed (361, 15, 49, 9, 26). Python 87/87 passed (15
+  capture, 16 airtime, 7 ADR shadow, 8 multiclient model, 26 documentation,
+  2 ADR simulator, 13 provisioning) with zero skipped cases. The checker
+  passed. Saved output replaces workstation paths and trims trailing
+  whitespace. [Native](../../logs/test/iteration-046-native.log) ·
+  [Python](../../logs/test/iteration-046-python.log)
+- No boards were connected, flashed or measured. The restart wait, its
+  display behavior and all soak results are host evidence only. Next:
+  bench item B1 with alpha.5 on both roles, including one Gateway restart.

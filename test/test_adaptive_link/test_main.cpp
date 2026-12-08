@@ -12,6 +12,7 @@
 #include "../support/fake_config_storage.h"
 #include "../support/fake_radio_hardware.h"
 #include "../support/fake_radio_transport.h"
+#include "../support/soak_network.h"
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
@@ -89,6 +90,9 @@ struct Network {
                      AdrRule rule = AdrRule::LEGACY)
         : count(n), gateway(1, roster(rosterCount ? rosterCount : n, ceiling), accept, this, adaptDataSf, rule) {
         std::fill_n(rssi, kMaxClients, -95.0f);
+        // A Gateway session listens for one period before its first Beacon.
+        const uint64_t first = gateway.link.telemetry().periodUs + kSlotGuardUs;
+        for (; now < first; now += 1000) tick();
     }
     static bool accept(void* context, const PayloadDelivery& data) {
         auto& n = *static_cast<Network*>(context);
@@ -621,7 +625,9 @@ void one_failed_retune_recovers_with_full_roster() {
     n.rounds(2, 64);
     for (uint8_t i = 1; i < 8; ++i) TEST_ASSERT_EQUAL_UINT(2, n.delivered[i]);
     TEST_ASSERT_EQUAL_UINT(1, n.clients[0].link.telemetry().radioErrors);
-    TEST_ASSERT_EQUAL_UINT(1, n.delivered[0]);
+    // The failure hits the retune for the first DATA slot. The retry 5 ms
+    // later still falls inside the retune lead, so no frame is lost.
+    TEST_ASSERT_EQUAL_UINT(2, n.delivered[0]);
     TEST_ASSERT_EQUAL_UINT8(7, n.clients[0].link.telemetry().confirmedDataSf);
 }
 
@@ -718,6 +724,16 @@ void intermittent_complete_misses_still_trigger_a_bounded_search() {
     TEST_ASSERT_EQUAL_UINT8(kBaseSf + 1, n.clients[0].link.telemetry().confirmedDataSf);
     TEST_ASSERT_EQUAL_UINT(4, n.delivered[1]);
     TEST_ASSERT_FALSE(n.sent(2, kBaseSf + 1));
+}
+
+void reservation_matches_the_published_model() {
+    // tools/model_multiclient.py computes these values from the published terms.
+    Plan plan;
+    plan.count = kMaxClients;
+    for (uint8_t i = 0; i < plan.count; ++i) plan.slots[i] = {1, kBenchPayloadBytes, uint8_t(i < 5 ? 9 : 7)};
+    TEST_ASSERT_EQUAL_UINT32(14905952, reservationUs(plan) + kAdaptiveTailUs);
+    for (auto& slot : plan.slots) slot.sf = 9;
+    TEST_ASSERT_EQUAL_UINT32(15722336, reservationUs(plan) + kAdaptiveTailUs);
 }
 
 void sf9_capacity_uses_the_production_calendar() {
@@ -1177,6 +1193,63 @@ void driver_controls_adapter_retune_and_failure() {
 }
 }
 
+void gateway_restart_mid_frame_stays_silent_for_one_period() {
+    soak::Settings settings;
+    settings.seed = 7;
+    settings.frames = 8;
+    settings.controlLossPerMille = settings.dataLossPerMille = settings.stallPerMille = 0;
+    settings.refusePerMille = settings.clientRebootPerMille = settings.gatewayRebootPerMille = 0;
+    settings.mobilityPerMille = settings.outagePerMille = 0;
+    soak::Network network(settings);
+    // The first Beacon follows the startup quiet period. Restart halfway
+    // through the third frame, while Clients follow the old calendar.
+    const uint64_t firstBeacon = kAdaptivePeriodUs + kSlotGuardUs;
+    const uint64_t restart = firstBeacon + 2 * uint64_t(kAdaptivePeriodUs) + kAdaptivePeriodUs / 2;
+    network.scheduleReboot(0, restart);
+    network.run();  // Any overlap with the old calendar fails here.
+    TEST_ASSERT_EQUAL_UINT(1, network.gatewayReboots());
+    const auto& beacons = network.beacons();
+    TEST_ASSERT_TRUE(beacons.size() >= 4);
+    TEST_ASSERT_EQUAL_UINT64(firstBeacon, beacons.front().second);
+    size_t first = 0;
+    while (first < beacons.size() && beacons[first].first == beacons.front().first) ++first;
+    TEST_ASSERT_TRUE(first < beacons.size());
+    TEST_ASSERT_TRUE(beacons[first].second >= restart + kAdaptivePeriodUs + kSlotGuardUs);
+    // Clients accept that Beacon at once: every one requests in the new session's first frame.
+    TEST_ASSERT_EQUAL_UINT(kBenchRoster.count, network.requests(beacons[first].first, 1));
+    for (uint8_t i = 0; i < kBenchRoster.count; ++i) TEST_ASSERT_TRUE(network.client(i).accepted >= 4);
+}
+
+void randomized_eight_client_soak_keeps_slots_and_ack_meaning() {
+    const AdrRule rules[] = {AdrRule::LEGACY, AdrRule::MARGIN_EWMA, AdrRule::MARGIN_KALMAN};
+    for (uint32_t seed = 1; seed <= 6; ++seed) {
+        soak::Settings settings;
+        settings.seed = seed;
+        settings.rule = rules[seed % 3];
+        soak::Network network(settings);
+        network.run();
+        network.report("adaptive");
+        TEST_ASSERT_GREATER_THAN_UINT(0, network.deliveries());
+    }
+    // Harsh conditions: heavy loss, long loop stalls and frequent reboots.
+    for (uint32_t seed = 101; seed <= 106; ++seed) {
+        soak::Settings settings;
+        settings.seed = seed;
+        settings.rule = rules[seed % 3];
+        settings.controlLossPerMille = 200;
+        settings.dataLossPerMille = 250;
+        settings.stallPerMille = 1;
+        settings.maxStallUs = 300000;
+        settings.clientRebootPerMille = 40;
+        settings.gatewayRebootPerMille = 30;
+        settings.outagePerMille = 60;
+        settings.refusePerMille = 50;
+        soak::Network network(settings);
+        network.run();
+        network.report("adaptive_harsh");
+    }
+}
+
 void setUp() { Serial.output.clear(); }
 void tearDown() {}
 
@@ -1209,6 +1282,7 @@ int main() {
     RUN_TEST(primary_rx_fault_does_not_train_that_client_or_hide_peer_loss);
     RUN_TEST(intermittent_complete_misses_still_trigger_a_bounded_search);
     RUN_TEST(sf9_capacity_uses_the_production_calendar);
+    RUN_TEST(reservation_matches_the_published_model);
     RUN_TEST(full_bench_roster_delivers_at_mixed_sf_with_32_byte_samples);
     RUN_TEST(bench_sf10_retries_keep_room_for_six_sf7_peers);
     RUN_TEST(runtime_sends_exact_ascii_sample_and_reuses_bytes_on_retry);
@@ -1228,5 +1302,7 @@ int main() {
     RUN_TEST(display_identifies_local_failures_before_request_and_data);
     RUN_TEST(sf10_airtime_fits_driver_tx_deadline);
     RUN_TEST(driver_controls_adapter_retune_and_failure);
+    RUN_TEST(gateway_restart_mid_frame_stays_silent_for_one_period);
+    RUN_TEST(randomized_eight_client_soak_keeps_slots_and_ack_meaning);
     return UNITY_END();
 }

@@ -93,6 +93,8 @@ if the Gateway still advertises a 16 B ceiling. The configured interval controls
 when the Client queues a sample. The over-the-air period comes from the Beacon.
 The Gateway must report `period_us=15000000`, `roster_count=8` and
 `bench_payload_ceiling_bytes=32` in `SCHEDULE_CONFIG`.
+After boot the Gateway listens for one superframe, so its first
+`V3_BEACON_TX` appears about 15 s later.
 Check `data_sf_policy=adaptive` before the walk. The Gateway reports
 `params_version=5` in its link samples. Record the flashed commit for all
 boards before moving them to the route.
@@ -111,7 +113,8 @@ A retry sends the same bytes and packet identity.
    Gateway `APP_PAYLOAD` with Client `V3_PAYLOAD_RESULT,result=accepted`
    for the same frame. Check `bytes=32` and the Gateway's hexadecimal payload,
    then check `ACKED DATA SF` on the Client. In a separate
-   run, power-cycle the Gateway and check that the Client reconnects.
+   run, power-cycle the Gateway and check that the Client reconnects
+   after the restarted Gateway's quiet superframe.
 2. Add stationary Clients 3–5 and collect at least five complete frames.
    Then add Clients 6–9 and collect at least 20 complete frames with all
    boards stationary. The bring-up gate is that every ID delivers and
@@ -254,7 +257,7 @@ boards. Restrict access and keep them out of Git and shared logs.
 
 ### Confirm delivery
 
-On each board, `status` reports `fw=0.2.0-alpha.4`, `protocol=7`,
+On each board, `status` reports `fw=0.2.0-alpha.5`, `protocol=7`,
 `profile=secure` and `build_id=adaptive-lora` on the current image.
 Verify the role, node ID and `registered_count` in `SCHEDULE_CONFIG`.
 If credentials are missing or invalid, expect `CONFIG_INVALID` followed by
@@ -288,7 +291,8 @@ application-only build, pass its artifact directory to the installer with
 
 Before a long field run, match three consecutive one-pair reports in both
 captures at close range. Then interrupt and restore the Gateway and
-check that the pair delivers another report. Use the recorded frame IDs
+check that the pair delivers another report. The first Beacon follows
+about 15 s after the Gateway restarts. Use the recorded frame IDs
 to identify the failing stage if the pair stalls. A Beacon TX start
 shows only the Gateway's launch. `beacon=search`, `no_matching_grant`,
 and a DATA result of `retry_exhausted_unknown` locate different failures.

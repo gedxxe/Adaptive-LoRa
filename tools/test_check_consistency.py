@@ -84,6 +84,15 @@ class ConsistencyTests(unittest.TestCase):
         self.mutate(CLAUDE, "@AGENTS.md", "AGENTS.md")
         self.assertTrue(any("must import AGENTS.md" in e for e in check(self.root)))
 
+    def test_rotation_tables_follow_the_published_equations(self):
+        self.mutate("docs/en/SCHEDULED_LINK.md", "| 128 | 645 s | 960 s |", "| 128 | 640 s | 960 s |")
+        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 84 | 165 秒 | 165 秒 |", "| 84 | 165 秒 | 160 秒 |")
+        self.mutate("docs/en/SCHEDULED_LINK.md", "| SF7 | 3 | 13.648 |", "| SF7 | 3 | 13.600 |")
+        failures = check(self.root)
+        self.assertTrue(any("v7 sweep row for 128" in e for e in failures))
+        self.assertTrue(any("zh-CN" in e and "rotation sweep row for 84" in e for e in failures))
+        self.assertTrue(any("v7 frame budget row for SF7" in e for e in failures))
+
     def test_bad_current_region_markers_are_rejected(self):
         with self.assertRaises(ValueError):
             current_text("<!-- current-state:start --> no end")

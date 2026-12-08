@@ -86,6 +86,7 @@ config save
 新版 Client 不会发送 Request。串口配置中的间隔控制 Client 提交样本的时间，空口周期取自 Beacon。
 Gateway 的 `SCHEDULE_CONFIG` 应显示 `period_us=15000000`、`roster_count=8`
 和 `bench_payload_ceiling_bytes=32`。
+Gateway 启动后先监听一个超帧，因此第一条 `V3_BEACON_TX` 约 15 秒后出现。
 走测前核对 `data_sf_policy=adaptive`。Gateway 的链路样本应显示 `params_version=5`。
 出发前记录各板烧录的 Git 提交。
 
@@ -100,7 +101,7 @@ ASCII，不带字符串结束符或换行符。重传沿用相同字节和包标
 1. Client 2 与 Gateway 近距运行至少五个完整帧。核对同一帧的 Gateway `APP_PAYLOAD` 和 Client
    `V3_PAYLOAD_RESULT,result=accepted`。检查 Gateway 的 `bytes=32` 和十六进制载荷，再查看
    Client 的 `ACKED DATA SF`。另做一次 Gateway
-   断电上电，确认恢复。
+   断电上电，确认 Gateway 静默一个超帧后 Client 恢复。
 2. 增加固定 Client 3–5 并采集至少五个完整帧，再加入 Client 6–9，全部固定运行至少二十个
    完整帧。确认各节点都有 DATA 交付和 ACK，且没有应用重复交付、意外复位、串口数据缺失
    或无法解释的时序错误。
@@ -218,7 +219,7 @@ NVS 含有数据或无法读取时工具会停止。更换密钥、使用其他�
 ### 确认交付
 
 当前镜像的 `status` 报告
-`fw=0.2.0-alpha.4`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
+`fw=0.2.0-alpha.5`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
 核对各板角色、节点 ID 和 `SCHEDULE_CONFIG` 中的 `registered_count`。凭据缺失或无效时会先出现
 `CONFIG_INVALID`，随后 `PROVISIONING` 报告 `result=radio_disabled`。明文角色配置不会自动迁移。
 先在网关确认 `V3_BEACON_TX`
@@ -239,7 +240,7 @@ NVS 含有数据或无法读取时工具会停止。更换密钥、使用其他�
 返回 `inactive`。首次安装应用构建的凭据时，通过 `--build-dir` 指定对应的构建产物目录。
 
 长时间现场测试前，先在近距离用一对板卡验证三次连续交付，并在两侧日志中匹配帧号。
-随后中断并恢复网关，确认双方能再次完成交付。若失败，则按帧号定位。网关启动
+随后中断并恢复网关，确认双方能再次完成交付。网关重启后约 15 秒才发出第一个信标。若失败，则按帧号定位。网关启动
 Beacon 发射只能证明本地发射调用成功。`beacon=search`、`no_matching_grant`
 和 DATA 的 `retry_exhausted_unknown` 分别指向不同阶段。
 `security_launch_late` 表示报文认证或封装用完了发射窗口，`radio_launch_late`

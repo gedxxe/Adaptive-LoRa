@@ -1,6 +1,7 @@
 import unittest
 
-from model_multiclient import adaptive_budget, adaptive_report, budget, extended_sf_rows, mixed_sf_budget, report
+from model_multiclient import (adaptive_budget, adaptive_report, budget, extended_sf_rows, mixed_sf_budget, report,
+                               rotation_sweep_s, secure_budget, secure_report)
 
 
 class MulticlientBudgetTests(unittest.TestCase):
@@ -51,6 +52,26 @@ class MulticlientBudgetTests(unittest.TestCase):
         self.assertEqual(-2_244_000, mixed_sf_budget([7] * 5 + [10] * 3, 32)["headroom_us"])
         self.assertEqual(mixed_sf_budget([7] * 7 + [12], 32), mixed_sf_budget([12] + [7] * 7, 32))
 
+
+    def test_secure_budget_matches_the_published_terms(self):
+        three = secure_budget([7, 7, 7])
+        # The native secure test asserts the same reservation from reservationUs().
+        self.assertEqual(13_648_288, three["reserved_us"])
+        self.assertEqual(3_713_024, three["gateway_control_tx_us"])
+        self.assertEqual(430_848, three["primary_data_tx_us"])
+        self.assertEqual(6_980_000, three["guards_processing_tail_us"])
+        self.assertEqual(three["reserved_us"], sum(three[key] for key in (
+            "gateway_control_tx_us", "request_tx_us", "primary_data_tx_us", "retry_data_tx_us",
+            "guards_processing_tail_us")))
+        self.assertEqual(15_597_216, secure_budget([7] * 4)["reserved_us"])
+        self.assertEqual(12_665_760, secure_budget([10])["reserved_us"])
+        self.assertEqual([3, 2, 2, 1], [row["clients"] for row in secure_report()["budget"]])
+
+    def test_rotation_sweeps_match_the_protocol_tables(self):
+        self.assertEqual([645, 960, 960, 1920, 975], secure_report()["sweep_s"][128])
+        self.assertEqual([240, 240, 285, 645], [rotation_sweep_s(128, [sf] * 128) for sf in range(7, 11)])
+        with self.assertRaises(ValueError):
+            rotation_sweep_s(1, [12], secure=True)
 
 if __name__ == "__main__":
     unittest.main()
