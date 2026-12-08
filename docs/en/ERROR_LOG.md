@@ -1278,3 +1278,65 @@ The first regression compile exited 1 because the test used
 `kBenchPayloadBytes` without including `research_roster.h`. Adding the
 owning header enabled the two reproductions above.
 [Initial test compile](../../logs/test/iteration-043-red-startup.log)
+
+## ERR-086 — Agent contract and integration notes drifted from the code
+
+Severity LOW. Status CLOSED — VERIFIED for the documents named below.
+Iteration 044, documentation, firmware `0.2.0-alpha.4`, wire v1–v7.
+
+An audit compared AGENTS.md, both READMEs, PROGRESS and the protocol
+pages with the source and logs. No firmware behavior was affected.
+
+- AGENTS.md gave the 1 s target and 10 s cap of the wire-v3 image as
+  "the v3 superframe" and never stated the fixed 15 s superframe of
+  wire v5–v7 (`kAdaptivePeriodUs`). The 250 ms display allowance also
+  applies only to that derived v3 period.
+- Its module table omitted `AdrPolicy` and the protocol scheduler
+  modules. Its toolchain line said "Both use" where all six images share
+  the toolchain.
+- It referred to milestones M0–M4 whose definitions exist only in the
+  pinned snapshot, and its verification list omitted the secure
+  application-only build that PROGRESS counts.
+- The integration prompt listed four of the five `SubmitResult` values
+  (`INVALID_BYTES` was missing), did not mention `NOT_ADMITTED`, and did
+  not state that rotation limits a submission to the 32 B ceiling.
+- PROGRESS called the 5–10 minute objective a service interval "for
+  suitable SF distributions" without stating that a 128-Client v7 sweep
+  takes at least 645 s.
+- `logs/README.md` suggested log names the project no longer uses and
+  listed the archived prompt at its old path.
+- The rule against marketing language existed only in the archived start
+  prompt, which agents are told not to follow.
+
+Fixed in AGENTS.md, `docs/agents/`, both protocol pages, both PROGRESS
+pages, both READMEs and `logs/README.md`. The consistency checker passed.
+[Python log](../../logs/test/iteration-044-python.log)
+
+## ERR-087 — PlatformIO Python lacked the NVS image generator
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 044, host tooling.
+
+Before running the matrix, an import check in the PlatformIO Python
+found `cryptography` 51.0.0 but not `esp_idf_nvs_partition_gen`, which
+`test_secure_provision.py` requires. The suite was not run in that
+state. Installing the documented `esp-idf-nvs-partition-gen==0.2.0` into
+that Python resolved it. The provisioning suite then ran with the rest of
+the matrix. The [verification guide](../agents/VERIFY.md#prerequisites)
+lists the requirement next to the commands.
+[Python log](../../logs/test/iteration-044-python.log)
+
+## ERR-088 — Consistency test sandbox lacked the linked log files
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 044, host tooling.
+
+The first iteration-044 matrix run returned 1 for
+`test_check_consistency.py`: two of 25 cases reported a broken link from
+`docs/agents/BACKLOG.md` to `logs/test/iteration-044-v7-budget.log`. The
+file exists and `tools/check_consistency.py` passed on the checkout. The
+test copies the repository into a temporary tree and creates empty
+placeholders only for files under `docs`, `tools`, `src`, `include` and
+`test`. Earlier current documents never linked a log inside the checked
+region, so the gap had not shown. The fixture now also creates
+placeholders for `logs/**/*.log`. The suite then passed 25/25.
+[First run](../../logs/test/iteration-044-python-first.log) ·
+[Final run](../../logs/test/iteration-044-python.log)

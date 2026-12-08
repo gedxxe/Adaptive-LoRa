@@ -3,6 +3,22 @@
 This file records externally relevant firmware and documentation
 changes. It is not a substitute for the append-only build memory.
 
+## Unreleased
+
+Documentation and tooling only. Firmware, wire versions, PHY and NVS are
+unchanged.
+
+- AGENTS.md is now a short contract. Detailed agent rules, verification
+  steps, writing guidance, multi-agent orchestration and open work live in
+  `docs/agents/`. CLAUDE.md imports the same contract.
+- The archived start prompt moved to `docs/agents/archive/`.
+- The protocol pages describe the payload API results in plain text,
+  including `INVALID_BYTES`, `NOT_ADMITTED` and the 32 B submit limit with
+  rotation. The AI integration prompt moved to `docs/agents/`.
+- The results pages state that a 128-Client v7 sweep exceeds 10 minutes in
+  every homogeneous SF case.
+- The consistency checker covers the agent pages and the CLAUDE.md import.
+
 ## 0.2.0-alpha.4 — 2026-11-30
 
 - Provisioned v7 test Clients queue synthetic reports automatically and

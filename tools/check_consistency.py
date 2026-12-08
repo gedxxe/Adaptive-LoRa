@@ -17,9 +17,13 @@ ALGORITHM_FIGURES = tuple(f"docs/research/figures/adaptive-algorithm-{role}.png"
 ALGORITHM_SOURCE = "docs/research/figures/adaptive-algorithm.tex"
 ADR_FIGURE = "docs/research/figures/adaptive-algorithm-adr.png"
 TIMELINE = "../research/figures/adaptive-frame.svg"
-LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + (
+AGENT_DOCS = tuple(f"docs/agents/{name}.md" for name in (
+    "README", "FIRMWARE", "VERIFY", "WRITING", "ORCHESTRATION", "BACKLOG", "INTEGRATION_PROMPT"))
+ARCHIVE = "docs/agents/archive/CODEX_START_PROMPT.md"
+CLAUDE = "CLAUDE.md"
+LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + AGENT_DOCS + (
     "docs/research/ALGORITHM_TRACEABILITY.md", "docs/references/FIGURE_SOURCE_REGISTER.md",
-    "logs/README.md",
+    "logs/README.md", ARCHIVE, CLAUDE,
 )
 APPROVED_SETTINGS = {
     "include/project_config.h": {"kDefaultHelloIntervalMs": "3000", "kAckTimeoutUs": "1000000", "kConfigSchema": "1"},
@@ -244,10 +248,19 @@ def check(root):
             target = target.split("#", 1)[0]
             if target and not (path.parent / target).exists():
                 errors.append(f"{name}: broken relative link {target}")
-    archive = (root / "CODEX_START_PROMPT.md").read_text(encoding="utf-8").splitlines()[:8]
+    for name in AGENT_DOCS:
+        path = root / name
+        if path.exists():
+            for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", path.read_text(encoding="utf-8")):
+                if found not in environments:
+                    errors.append(f"{name}: unknown build environment {found}")
+    claude = root / CLAUDE
+    if not claude.exists() or "@AGENTS.md" not in claude.read_text(encoding="utf-8").splitlines():
+        errors.append(f"{CLAUDE}: must import AGENTS.md")
+    archive = (root / ARCHIVE).read_text(encoding="utf-8").splitlines()[:8]
     notice = "\n".join(archive)
-    if "<!-- archived-contract -->" not in notice or "AGENTS.md" not in notice or "docs/en/PROGRESS.md" not in notice:
-        errors.append("CODEX_START_PROMPT.md: archival notice/current-contract links missing")
+    if "<!-- archived-contract -->" not in notice or "AGENTS.md" not in notice or "en/PROGRESS.md" not in notice:
+        errors.append(f"{ARCHIVE}: archival notice/current-contract links missing")
     return errors
 
 

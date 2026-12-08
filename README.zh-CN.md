@@ -65,6 +65,6 @@ v7 在无线电准备好报文后再次检查发射时限。若错过时隙，�
 
 **这个项目用来做什么？** 在单个 LoRa 射频上为低速遥测安排传输时隙。研究面向能源监测，协议承载通用字节数据。
 
-**怎样借助 AI 接入其他系统？** 使用[集成提示词](docs/zh-CN/SCHEDULED_LINK.md#integration-prompt)，先明确载荷、确认语义、时序和测试，再编写适配层。
+**怎样接入其他系统？** [集成说明](docs/zh-CN/SCHEDULED_LINK.md#integration)介绍载荷接口、交付结果和样本持久化。编写适配层之前，先明确载荷、确认语义、时序和测试。
 
-项目原创代码采用 [GPL-3.0-only](LICENSE)。参见[第三方条款和发布义务](THIRD_PARTY.md)。
+项目原创代码采用 [GPL-3.0-only](LICENSE)。参见[第三方条款和发布义务](THIRD_PARTY.md)。修改须遵循英文[工程契约](AGENTS.md)。

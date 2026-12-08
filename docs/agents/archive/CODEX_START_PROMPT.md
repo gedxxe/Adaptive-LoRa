@@ -2,7 +2,7 @@
 # Archived implementation contract
 
 Do not execute the historical instructions below as the current task.
-Use [AGENTS.md](AGENTS.md) and the current [PROGRESS.md](docs/en/PROGRESS.md).
+Use [AGENTS.md](../../../AGENTS.md) and the current [PROGRESS.md](../../en/PROGRESS.md).
 The original contract is retained for engineering history.
 
 # Codex Task — Implement M0–M2 of Adaptive-LoRa Firmware

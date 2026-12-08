@@ -534,15 +534,30 @@ For slot start $t_s$ and its launch allowance $\Delta_{\mathrm{tx}}$, the v7 rad
 
 These are sweep times for a fixed 32-byte ceiling and uninterrupted scheduling. A successful report additionally needs SF9 control in both directions and a successful DATA slot. SF10 DATA does not extend SF9 control coverage. The [model results](PROGRESS.md#secure-rotation-experiment) show delivery gaps under shared interference. For RF tests use the setup and authorization limits in the [secure test procedure](BENCH_RUNBOOK.md#test-the-secure-candidate).
 
-## Integration prompt
+<a name="integration-prompt"></a>
 
-Use this prompt after checking the local code and the target system's license:
+## Integration
 
-> Read this repository's engineering contract, protocol and setup guide. Audit the target firmware and identify where sampled bytes originate and where received bytes are consumed. State the target's Client count, maximum payload length, report interval, acceptable delivery gap, and permitted RF profile. Check these against the active scheduler and the authentication status. Propose a versioned binary payload with explicit length, byte order, units, timestamp and stable sample identity.
->
-> Keep application dependencies outside the protocol. Use `FirmwareRuntime::submitPayload` and handle `QUEUED`, `BUSY`, `TOO_LARGE`, and `INACTIVE`. The single pending sample is retained between groups. Copy received bytes before the synchronous `PayloadPort::Receiver` returns and decide whether the local application accepted them. An ACK confirms that callback accepted the packet. If downstream storage needs a guarantee, define a separate idempotent acknowledgment. Account for resets, unknown delivery, queue overflow, and version mismatches. Include byte fixtures and host tests for retries and loss. Preserve the comparison firmware, avoid secrets and private data in logs or Git, and separate build, simulation, and physical results in the final report.
+A Client application submits bytes with `FirmwareRuntime::submitPayload`.
+The call returns `QUEUED`, `BUSY` while an earlier sample is pending,
+`TOO_LARGE` above the profile's limit (64 B with a fixed roster, the
+32 B ceiling with rotation), `INVALID_BYTES` for a null pointer with a
+nonzero length, or `INACTIVE` on a Gateway, a board without a valid
+Client role, or during a pending reboot. The transport holds one pending
+sample. With rotation it stays queued until the Client's group is
+scheduled. The outcome is `ACCEPTED`, `MISSING` when feedback omitted
+the attempted DATA, `UNKNOWN` when delivery could not be confirmed, or
+`NOT_ADMITTED` when the Beacon did not list the Client or advertised a
+smaller ceiling than the sample. The Gateway calls the synchronous
+`PayloadPort::Receiver` once per accepted wire identity. Copy the bytes
+before it returns, and return false to refuse the packet. An ACK
+confirms that this callback accepted the packet. It does not confirm
+storage downstream. [Payload API](../../src/app/payload_port.h)
 
 **Sampling and persistence.** Capture each measurement at its scheduled timestamp. Assign a stable sample ID before submitting it to LoRa. Keep that ID and the original timestamp in the binary payload on retries and after application restart. The transport owns a copy of one queued payload per Client, so the consuming application must keep its own bounded durable queue across outages if the measurement cannot be lost. Submit on the cooperative runtime loop via a synchronized handoff from any sampling task. On `BUSY` retain the sample in that queue. Set a queue limit and report overflow, oldest pending age and lost samples. After `MISSING`, `UNKNOWN` or reset, retry using the same application sample ID. The Gateway consumer deduplicates on authenticated Client identity plus sample ID across radio sessions. A receive callback must remain within the radio timing budget. A separate application acknowledgment is required for a durable sink guarantee.
+
+To plan an integration with an AI coding agent, start from the
+[integration prompt](../agents/INTEGRATION_PROMPT.md).
 
 ## Board reference
 

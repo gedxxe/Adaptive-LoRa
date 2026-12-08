@@ -11,7 +11,7 @@
 | Rotating image | `heltec_wifi_lora_32_V3_rotating`, 8/8 native cases |
 | Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2, automatic test samples and 24/24 secure native cases passed |
 | Fixed-SF image | `heltec_wifi_lora_32_V3_multiclient`, ESP32 build passed, 15/15 runtime cases |
-| Regression totals | 6 ESP32 builds plus the secure application-only build, 454/454 native cases and 82/82 Python cases passed |
+| Regression totals | 6 ESP32 builds plus the secure application-only build, 454/454 native cases and 84/84 Python cases passed |
 | Secure setup | Firmware-only updates reuse v7 credentials. The new-board installer passed host checks for empty NVS, layout, protections and readback. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
@@ -128,7 +128,9 @@ are selected by the build. All images share `VERSION` and NVS schema 1.
 
 The wire-v7 scheduler supports 128 registered Clients. With a 32 B ceiling and schedule revision 2, a frame fits three Clients at DATA SF7, two at SF8 or SF9, or one at SF10 in homogeneous groups. The [v7 capacity table](SCHEDULED_LINK.md#secure-schedule-capacity) includes signing, verification and the security fields.
 
-The 5–10 minute objective is a service interval for suitable SF distributions. A delivered report additionally requires SF9 control coverage, successful DATA and the relevant feedback. Measure the longest gap for each node and report the conditions behind any missed deadline.
+The 5–10 minute objective is a service interval. At 128 registered Clients, one v7 sweep takes 645 s with every Client at SF7 and 960 s at SF8 or SF9, so v7 exceeds 10 minutes at that size in every homogeneous SF case. Plaintext wire v6 fits up to eight Clients per frame and sweeps 128 in 240 s at SF7 or SF8 and 285 s at SF9. [Rotation table](SCHEDULED_LINK.md#rotating-schedule) · [v7 table](SCHEDULED_LINK.md#secure-schedule-capacity)
+
+A delivered report additionally requires SF9 control coverage, successful DATA and the relevant feedback. Measure the longest gap for each node and report the conditions behind any missed deadline.
 
 1. Capture repeated runs with 1, 4 and 8 physical Clients and one Gateway. Record first-attempt and final delivery, retransmissions, shared-retry use, SF changes, timing faults, reset recovery and per-Client arrival gaps. Keep sampling timestamps if reporting age of information.
 2. Calibrate the shared-channel experiment with matched captures. Report per-Client gaps and confidence intervals across repeated runs before drawing conclusions at 70–128 nodes.

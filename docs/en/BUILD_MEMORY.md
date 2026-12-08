@@ -2881,3 +2881,74 @@ retains wire v7 schedule revision 2, PHY and NVS schema 1.
   already provisioned boards with the standard secure firmware, verify
   `auto_sample=1` on the Client, and match three consecutive deliveries
   and ACKs without typing `probe`.
+
+## Iteration 044 documentation audit and agent guide
+
+2026-12-08 WIB. Branch `gedxxe/research-publication-neutrality` from
+`main` at `e6181be081638f9ebb29b0a94bff488161cdcfbf`. Firmware
+`0.2.0-alpha.4`, wire versions 1–7, PHY and NVS schema 1 are unchanged.
+`src/`, `include/`, `test/` and `platformio.ini` are byte-identical to the
+base. Claude worked this iteration as the only agent.
+
+- Objective: the owner asked for an audit of the documents against the
+  code, a separate folder for agent working rules, wording that matches
+  the existing pages, and an answer on serving 128 Clients from one
+  Gateway.
+- The audit compared AGENTS.md, both READMEs, both PROGRESS and protocol
+  pages, `logs/README.md` and the archived prompt with the source, the
+  checker and the saved logs. ERR-086 lists the drift. The capacity
+  tables, timing constants, PHY settings, pinned commits and test counts
+  in PROGRESS matched.
+- `AGENTS.md` keeps the rules that apply to every task, down from
+  15,358 to about 9,000 bytes. `docs/agents/` holds the detail:
+  `FIRMWARE.md` (profiles, board, roles, module ownership including
+  `AdrPolicy`, wire and timing rules), `VERIFY.md` (prerequisites,
+  matrix, log format, record templates), `WRITING.md` (voice, evidence
+  labels, neutrality, bilingual rules), `ORCHESTRATION.md` (roles, lanes,
+  shared records, task brief and handoff), `BACKLOG.md` (M0–M8 state,
+  bench and host work, the 128-Client question) and
+  `INTEGRATION_PROMPT.md`. `CLAUDE.md` imports AGENTS.md. ADR-051.
+- `CODEX_START_PROMPT.md` moved to `docs/agents/archive/`. Only the two
+  notice links changed. The original contract body is identical.
+- Both protocol pages replace the AI prompt with plain integration
+  notes on submit and delivery results, checked against
+  `payload_port.h`, `firmware_runtime.cpp` and `multiclient_link.cpp`.
+  Both PROGRESS pages state that a 128-Client v7 sweep takes at least
+  645 s. `logs/README.md` names the current log format.
+- `check_consistency.py` adds link and build-name checks for the agent
+  pages and the `CLAUDE.md` import, and reads the archive at its new
+  path. Its tests add two cases. The first matrix run exposed a fixture
+  gap for linked logs (ERR-088), fixed in the test setup.
+- A host script that mirrors the production airtime function split the
+  v7 frame budget. Three SF7 Clients at 32 B reserve 13.648 s of 15 s.
+  Primary DATA airtime is 0.431 s. Guards, processing allowances and the
+  end reserve take 6.980 s and signed Gateway control 3.713 s. It
+  reproduces every sweep in the v7 table. This is arithmetic, not a
+  measurement. [Script and output](../../logs/test/iteration-044-v7-budget.log)
+- Six ESP32 builds and the secure application-only build returned 0.
+  PlatformIO Core 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11,
+  Xtensa 14.2.0+20260121, RadioLib 7.8.1. The first build reinstalled
+  the Arduino framework package and continued. The secure image is
+  464,096 B with 46,904 B static RAM and 451,344 B program flash, as in
+  iteration 043. Its SHA-256 is
+  `8d9e5be7949f21830dfb953ea9cd32f9ba116a9ce69d18ae641b4a8133f4a533`,
+  different from iteration 043 although the source is unchanged. The
+  cause was not investigated.
+  [Build matrix](../../logs/build/iteration-044-build.log) ·
+  [Application-only build](../../logs/build/iteration-044-app-only-build.log)
+- Native 454/454 passed across five environments (361, 15, 46, 8, 24).
+  The `-v` capacity rows match both protocol tables. The first Python run
+  returned 1 for the consistency suite (23/25). After the fixture fix,
+  Python 84/84 passed (15 capture, 16 airtime, 7 ADR shadow,
+  6 multiclient model, 25 documentation, 2 ADR simulator,
+  13 provisioning) with zero skipped cases, and the checker passed. The
+  provisioning suite needed `esp-idf-nvs-partition-gen==0.2.0` in the
+  PlatformIO Python (ERR-087). Saved output replaces workstation paths
+  with placeholders and trims trailing whitespace.
+  [Native](../../logs/test/iteration-044-native.log) ·
+  [Python, first run](../../logs/test/iteration-044-python-first.log) ·
+  [Python, final](../../logs/test/iteration-044-python.log)
+- No boards were connected, flashed or measured. Physical acceptance
+  remains in progress. Next: bench item B1 in the
+  [backlog](../agents/BACKLOG.md), then the owner's review of the agent
+  guide before merge.

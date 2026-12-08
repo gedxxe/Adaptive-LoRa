@@ -61,6 +61,6 @@ The listings show the shared schedule and the additional checks in wire v7. [LaT
 
 **What is this for?** Low-rate telemetry with scheduled access on one LoRa radio. Energy monitoring is the research application. The protocol carries generic byte payloads.
 
-**How do I integrate it into another system with AI?** Use the [integration prompt](docs/en/SCHEDULED_LINK.md#integration-prompt) to define your payload, acknowledgment semantics, timing, and tests before writing adapters.
+**How do I connect it to another system?** The [integration notes](docs/en/SCHEDULED_LINK.md#integration) describe the payload API, delivery results and sample persistence. Define your payload, acknowledgment semantics, timing and tests before writing adapters.
 
-Project-authored code is offered under [GPL-3.0-only](LICENSE). See [third-party terms and release obligations](THIRD_PARTY.md).
+Project-authored code is offered under [GPL-3.0-only](LICENSE). See [third-party terms and release obligations](THIRD_PARTY.md). Changes follow the [engineering contract](AGENTS.md).

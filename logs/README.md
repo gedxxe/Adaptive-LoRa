@@ -7,18 +7,16 @@ publication bundle should cite a pinned commit and include its analysis
 settings, anonymized field data and the logs needed to reproduce its claims.
 Raw field captures and serial device identifiers stay in private storage.
 For a source-only review of a committed revision, use
-`git archive -o ../adaptive-lora-source.zip HEAD AGENTS.md CHANGELOG.md CODEX_START_PROMPT.md README.md README.zh-CN.md THIRD_PARTY.md VERSION PROTOCOL_VERSION platformio.ini include src test tools docs logs/README.md logs/test/RUN_RECORD_TEMPLATE.md`.
+`git archive -o ../adaptive-lora-source.zip HEAD AGENTS.md CLAUDE.md CHANGELOG.md README.md README.zh-CN.md THIRD_PARTY.md VERSION PROTOCOL_VERSION platformio.ini include src test tools docs logs/README.md logs/test/RUN_RECORD_TEMPLATE.md`.
 The full checkout retains the original timestamped build and test records.
 [Third-party rights](../THIRD_PARTY.md) · [Figure sources](../docs/references/FIGURE_SOURCE_REGISTER.md)
 
 Save full command output here when it is useful for debugging or audit.
-
-Suggested naming:
-
-- `logs/build/ITERATION-001-esp32-build.txt`
-- `logs/test/ITERATION-001-native-tests.txt`
-- `logs/test/ITERATION-002-two-device-serial-gateway.txt`
-- `logs/test/ITERATION-002-two-device-serial-client.txt`
+Current iterations use `logs/build/iteration-NNN-build.log`,
+`logs/test/iteration-NNN-native.log` and
+`logs/test/iteration-NNN-python.log`, with a short suffix for a focused
+run. The [verification guide](../docs/agents/VERIFY.md#saving-output)
+describes the format. Earlier files keep their original names.
 
 Every log referenced from `docs/en/BUILD_MEMORY.md` or
 `docs/en/ERROR_LOG.md` must exist at the referenced path.

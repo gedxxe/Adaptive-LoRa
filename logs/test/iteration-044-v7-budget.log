@@ -1,0 +1,55 @@
+$ python iteration-044-v7-budget.py
+# Host-only arithmetic, not production code and not a measurement. It mirrors airAtSf() in
+# src/common/protocol/multiclient_protocol.h and the v7 reservation terms in docs/en/SCHEDULED_LINK.md.
+# Script source:
+#   # Mirror of airAtSf() in multiclient_protocol.h and the v7 reservation terms in SCHEDULED_LINK.md.
+#   import math
+#   def air(b, sf):  # microseconds, BW125, CR4/5, preamble 8, explicit header, CRC, no LDRO up to SF10
+#       bits = 8*b + 44 - 4*sf
+#       groups = max(0, math.ceil(bits/(4*sf)))
+#       return (81 + 20*groups) * (2 << sf)
+#   H=28; SIG=64; EPOCH=16; CH=16; TAG=16; ECHO=12; PREFIX=4
+#   def beacon(n): return H + 5 + 3*n + EPOCH + SIG
+#   def request(): return H + (PREFIX+1+4) + CH + TAG
+#   def grant(n): return H + 1 + 6*n + ECHO*n + SIG
+#   def ack(n): return H + 3 + 4*n + SIG
+#   def data(l): return H + PREFIX + l + TAG
+#   d=160e3; dreq=340e3; dfirst=340e3; dafter=580e3; dclose=580e3; dbefore=160e3; dlast=160e3; dsig=240e3; tail=300e3; rho=3
+#   def frame(n, sf, l=32):
+#       tB=air(beacon(n),9); tR=air(request(),9); tG=air(grant(n),9); tA=air(ack(n),9); tD=air(data(l),sf)
+#       treq=dreq+n*(tR+d)+d
+#       tbm=(rho+1)*tA+dfirst+rho*(dbefore+dafter)+dlast+dclose
+#       tctrl=tB+treq+tG+tbm+2*dsig
+#       used=tctrl+n*(tD+d)+rho*min(n,4)*(tD+d)+tail
+#       part=dict(gateway_control_tx=tB+tG+(rho+1)*tA, request_tx=n*tR, primary_data_tx=n*tD,
+#                 retry_data_tx=rho*min(n,4)*tD)
+#       part['guards_processing_tail']=used-sum(part.values())
+#       return used, part
+#   for sf in (7,8,9,10):
+#       best=max(n for n in range(1,9) if frame(n,sf)[0]<=15e6)
+#       used, part = frame(best, sf)
+#       print(f"SF{sf}: {best} Clients fit, reservation {used/1e6:.3f} s of 15 s; next would need {frame(best+1,sf)[0]/1e6:.3f} s")
+#       print("   " + ", ".join(f"{k} {v/1e6:.3f} s ({100*v/used:.1f}%)" for k,v in part.items()))
+#   print('bytes: beacon(3)=%d request=%d grant(3)=%d ack(3)=%d data(32)=%d' % (beacon(3),request(),grant(3),ack(3),data(32)))
+#   print('airtime ms at SF9: beacon=%.1f request=%.1f grant=%.1f ack=%.1f; DATA at SF7=%.1f' % (air(beacon(3),9)/1e3, air(request(),9)/1e3, air(grant(3),9)/1e3, air(ack(3),9)/1e3, air(data(32),7)/1e3))
+#   print('sweep seconds (registered: {SF: s}); must equal the v7 table in SCHEDULED_LINK.md')
+#   for n_reg in (8,16,32,64,128):
+#       print(n_reg, {sf: math.ceil(n_reg/max(n for n in range(1,9) if frame(n,sf)[0]<=15e6))*15 for sf in (7,8,9,10)})
+
+SF7: 3 Clients fit, reservation 13.648 s of 15 s; next would need 15.597 s
+   gateway_control_tx 3.713 s (27.2%), request_tx 1.232 s (9.0%), primary_data_tx 0.431 s (3.2%), retry_data_tx 1.293 s (9.5%), guards_processing_tail 6.980 s (51.1%)
+SF8: 2 Clients fit, reservation 12.664 s of 15 s; next would need 15.003 s
+   gateway_control_tx 3.611 s (28.5%), request_tx 0.821 s (6.5%), primary_data_tx 0.513 s (4.1%), retry_data_tx 1.539 s (12.2%), guards_processing_tail 6.180 s (48.8%)
+SF9: 2 Clients fit, reservation 14.225 s of 15 s; next would need 17.344 s
+   gateway_control_tx 3.611 s (25.4%), request_tx 0.821 s (5.8%), primary_data_tx 0.903 s (6.3%), retry_data_tx 2.710 s (19.0%), guards_processing_tail 6.180 s (43.4%)
+SF10: 1 Clients fit, reservation 12.666 s of 15 s; next would need 17.510 s
+   gateway_control_tx 3.426 s (27.1%), request_tx 0.411 s (3.2%), primary_data_tx 0.862 s (6.8%), retry_data_tx 2.587 s (20.4%), guards_processing_tail 5.380 s (42.5%)
+bytes: beacon(3)=122 request=69 grant(3)=147 ack(3)=107 data(32)=80
+airtime ms at SF9: beacon=656.4 request=410.6 grant=758.8 ack=574.5; DATA at SF7=143.6
+sweep seconds (registered: {SF: s}); must equal the v7 table in SCHEDULED_LINK.md
+8 {7: 45, 8: 60, 9: 60, 10: 120}
+16 {7: 90, 8: 120, 9: 120, 10: 240}
+32 {7: 165, 8: 240, 9: 240, 10: 480}
+64 {7: 330, 8: 480, 9: 480, 10: 960}
+128 {7: 645, 8: 960, 9: 960, 10: 1920}
+Exit code: 0
