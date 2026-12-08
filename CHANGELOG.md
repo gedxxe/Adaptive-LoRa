@@ -18,6 +18,13 @@ unchanged.
 - The results pages state that a 128-Client v7 sweep exceeds 10 minutes in
   every homogeneous SF case.
 - The consistency checker covers the agent pages and the CLAUDE.md import.
+- The setup guides explain that a full serial log queue makes the stock
+  Gateway refuse DATA without a retry, and give a tested command for a
+  smaller rotation registry.
+- The verification guide gives a `SOURCE_DATE_EPOCH` build that produced
+  identical secure images. Ordinary builds still embed their build time.
+- The results pages record that the ADR and rotation models reproduce
+  their published tables.
 
 ## 0.2.0-alpha.4 — 2026-11-30
 

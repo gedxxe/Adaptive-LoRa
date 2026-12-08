@@ -80,6 +80,10 @@ identifiers out of tracked files and PR text. Refer to "the owner" or
 "the operator" in records. Energy monitoring is the application domain,
 not a product.
 
+The repository is public and its commit history names the author. For a
+double-blind venue, cite an anonymized snapshot at a pinned commit, not
+this repository.
+
 ## English and Chinese
 
 English is canonical. When a decision or operator procedure changes,

@@ -185,10 +185,17 @@ pio run -e heltec_wifi_lora_32_V3_rotating -t upload --upload-port COMx
 
 Use the physical port and the [role commands](#flash-and-set-roles) above.
 In `status`, confirm `protocol=6` and `profile=rotating`. With Gateway ID
-1, the default registry contains Client IDs 2–129. For a small rotation
-test, set `ADAPTIVE_LORA_REGISTERED_CLIENTS` in the build environment
-for all boards. IDs 2 and 10 exercise separate groups with the default
-registry. Capture at least two complete sweeps. `GROUP WAIT` with
+1, the default registry contains Client IDs 2–129. IDs 2 and 10
+exercise separate groups with the default registry. For a smaller
+registry, build every board in the run with the same value from 1 to 128
+in its own build directory. The compiler warns that the macro is
+redefined. That is expected, and values above 128 stop the build.
+
+```powershell
+cmd /d /c 'set PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_REGISTERED_CLIENTS=16&&set PLATFORMIO_BUILD_DIR=.pio/rotating-16&&pio run -e heltec_wifi_lora_32_V3_rotating -t upload --upload-port COMx'
+```
+
+Check `registered_count=16` in the Gateway's `SCHEDULE_CONFIG`. Capture at least two complete sweeps. `GROUP WAIT` with
 `BEACON SYNC` is expected outside a Client's group. `SEARCH` means
 it has stopped receiving Beacons on time. Use synthetic data only.
 The [rotation model](SCHEDULED_LINK.md#rotating-schedule) gives the
@@ -352,6 +359,11 @@ Join `V3_LINK_SAMPLE`, `APP_PAYLOAD` and the Client `V3_DATA_TX` and
 any boot or intentional outage. Keep absent or ambiguous observations unknown.
 Exclude partial boundary frames. `class=ABSENT` means the Gateway saw no
 valid Request. A missing log row alone cannot establish what happened.
+The stock Gateway receiver accepts DATA only when its `APP_PAYLOAD` line
+fits in the 16-line serial queue. With a full queue the Gateway refuses
+the packet, logs `app=refused` and grants no retry, so the Client shows
+`APP MISSING`. Check `log_dropped` in `status` before counting such a
+report as radio loss.
 `timing=invalid` identifies a local
 schedule fault and is excluded from RF-only comparisons, while any recorded
 application delivery still counts in the end-to-end result. `rx_us` is

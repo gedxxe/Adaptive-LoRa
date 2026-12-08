@@ -99,7 +99,9 @@ raised the mean response to 63.3 s for the delivery window, 92.2 s for
 EWMA and 92.1 s for Kalman. All 128 trials per rule reached the reference
 SF. The shift equals one step between the provisional SF thresholds.
 The model assumes ideal control. The native fault tests above separately
-exercise timing faults and peer traffic.
+exercise timing faults and peer traffic. Iteration 045 reran both
+commands and reproduced every value in this section.
+[Rerun output](../../logs/test/iteration-045-models.log)
 
 ## Papers and comparison runs
 
@@ -153,7 +155,9 @@ The gaps above are between Gateway deliveries on the same Client. The
 also reports unfinished gaps and TX airtime. The 128-Client
 delivery-window case uses about 20.9% modeled Gateway TX occupancy over
 the 24-hour run. This is not a regulatory or physical result. Keep the
-delivery-window default until field data support a change.
+delivery-window default until field data support a change. Iteration 045
+reran the same command and reproduced the saved output line for line.
+[Rerun output](../../logs/test/iteration-045-models.log)
 
 ## Past work
 

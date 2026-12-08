@@ -1340,3 +1340,71 @@ region, so the gap had not shown. The fixture now also creates
 placeholders for `logs/**/*.log`. The suite then passed 25/25.
 [First run](../../logs/test/iteration-044-python-first.log) ·
 [Final run](../../logs/test/iteration-044-python.log)
+
+## ERR-089 — Audit gaps in procedures and references
+
+Severity LOW. Status CLOSED — VERIFIED for the documents named below.
+Iteration 045, documentation, firmware `0.2.0-alpha.4`.
+
+A review of the firmware, host tools, models and current documents found
+no firmware defect. It found these gaps:
+
+- The stock Gateway receiver refuses DATA when its `APP_PAYLOAD` line
+  does not fit the 16-line serial queue. A refused packet is not
+  eligible for a retry, so the Client reports it as missing. The setup
+  guides did not say so, and a congested log could be counted as radio
+  loss.
+- The rotation test told operators to change
+  `ADAPTIVE_LORA_REGISTERED_CLIENTS` without giving a command.
+  `PLATFORMIO_BUILD_SRC_FLAGS` overrides the `platformio.ini` value with
+  a redefinition warning. A build with 200 stopped at the registry
+  `static_assert`, which shows that the override reaches the sources.
+  [Override check](../../logs/build/iteration-045-registry-override.log)
+- The Chinese walk-test step omitted the `ADR_APPLY` and
+  `V3_LINK_SAMPLE` events.
+- The figure register gave rebuild commands for two of the three
+  algorithm pages.
+- `THIRD_PARTY.md` listed an older `cryptography` version than the tests
+  used and described the README artwork by a count that no longer
+  matched.
+
+Fixed in both setup guides, the figure register and `THIRD_PARTY.md`.
+The consistency checker passed.
+[Python log](../../logs/test/iteration-045-python.log)
+
+## ERR-090 — Firmware images embed their build time
+
+Severity LOW. Status OPEN — workaround verified on the host. Iteration
+045, build reproducibility.
+
+Iteration 044 and ERR-032 saw different image digests from unchanged
+sources. Two clean secure builds in iteration 045 differed in 75 bytes:
+the compile date and time strings from the Arduino core and RadioLib, the
+ELF digest in the application descriptor and the image digest that
+follows from them. The build directory did not appear in the image.
+With `SOURCE_DATE_EPOCH` set to the commit time, two clean builds in
+different directories produced the same SHA-256,
+`a72711ccb70b66e851be8cf3437aefad83c3785c75ab430d4aef79a114ac470b`.
+Only the secure environment was compared. The ordinary build is
+unchanged. Whether releases should always pin the time is open in the
+[backlog](../agents/BACKLOG.md).
+[Evidence](../../logs/build/iteration-045-reproducible-build.log)
+
+## Open items after the iteration 045 review
+
+This list summarizes status without changing earlier entries. Many
+entries after ERR-028 state their outcome in prose rather than in a
+status line.
+
+- Open dependency risks found in source and not reproduced on a board:
+  ERR-008, ERR-009, ERR-010, ERR-021 and ERR-023.
+- Open host item with a verified workaround: ERR-090.
+- Firmware fixes in this log are verified by host tests. ERR-075 is the
+  only entry that cites a board capture after its fix, for Gateway
+  signing and Beacon launch. ERR-085 still needs its first run on the
+  boards. Bench items B1 to B6 in the [backlog](../agents/BACKLOG.md)
+  cover the rest.
+- ERR-039 and ERR-040 were never assigned.
+
+The remaining entries record build, test, tooling or documentation
+faults that their own text reports as fixed or worked around.

@@ -77,12 +77,29 @@ fix. Write each command as `$ command`, then its output, then
 placeholders, trim trailing whitespace, and say in the build memory that
 you did. Never edit a completed log; add a new one.
 
+## Reproducible images
+
+An ordinary build embeds the compile date and time from the Arduino core
+and RadioLib, so the image digest changes on every clean build. Pin the
+time to the commit when an image must match a published hash:
+
+```sh
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) PLATFORMIO_BUILD_DIR=.pio/release pio run -e heltec_wifi_lora_32_V3_secure
+```
+
+Two clean builds of the secure image in different directories gave the
+same SHA-256 this way in iteration 045, with the toolchain versions listed
+in PROGRESS. Other environments use the same mechanism but were not
+compared. Record the epoch, toolchain versions and digest with a release.
+[Evidence](../../logs/build/iteration-045-reproducible-build.log)
+
 ## Records
 
 Every coding or build iteration, including a failed one, updates these
 files. Number new entries after the last one in each file. When several
 agents work at once, the integrating agent assigns numbers; see
-[orchestration](ORCHESTRATION.md#shared-records).
+[orchestration](ORCHESTRATION.md#shared-records). ADR-029, ERR-039 and
+ERR-040 were never assigned. Do not fill those gaps.
 
 | File | When | What to write |
 |---|---|---|

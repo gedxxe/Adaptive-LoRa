@@ -2952,3 +2952,61 @@ base. Claude worked this iteration as the only agent.
   remains in progress. Next: bench item B1 in the
   [backlog](../agents/BACKLOG.md), then the owner's review of the agent
   guide before merge.
+
+## Iteration 045 full audit
+
+2026-12-08 WIB. Branch `gedxxe/research-publication-neutrality` at
+`2822a5a` (iteration 044, open as PR #22) on `main` at
+`e6181be081638f9ebb29b0a94bff488161cdcfbf`. Firmware `0.2.0-alpha.4`,
+wire versions 1–7, PHY and NVS schema 1 are unchanged. `src/`,
+`include/`, `test/`, `tools/` and `platformio.ini` are unchanged in this
+iteration. Claude worked as the only agent.
+
+- Objective: the owner asked for a full audit after iteration 044.
+- Firmware: read the protocol codec, scheduler, link state machines,
+  ADR policy, wire-v7 envelope and crypto, radio driver, SX1262 adapter,
+  runtime, configuration, console, logger, v1 and v2 roles. No defect
+  found. The reservation in `reservationUs` matches the protocol
+  equations term by term, and the Kalman, EWMA and evidence rules match
+  the SF policy section and Algorithm 3.
+- Wire v7: deterministic ECDSA, constant-time tag comparison, a DATA key
+  per handshake, retries from the cached ciphertext, revoked keys
+  rejected and the Gateway signing key cleared after loading. No defect
+  found for the documented threat model.
+- Documents: every serial and display token quoted in the setup guide,
+  protocol page, README and results exists in the firmware or tools.
+  The capacity rows, SF10 study, SF10-control figures, authentication
+  estimates and v7 sweep table match the model and the native output.
+  A comparison of numbers and code tokens found the English and Chinese
+  pages differing only in wording, such as numbers spelled out in one
+  language, apart from the walk-test step fixed under ERR-089. All fragment links in current
+  pages resolve after adding one missing Chinese anchor. The algorithm
+  PNGs match their LaTeX source.
+- Models: `adr_sim.py --seed 42`, the same with
+  `--policy-snr-shift-db -2.5`, and `secure_rotation_model.py --seed 42
+  --frames 5760` all returned 0 and reproduced the published values. The
+  rotation output matches the iteration-038 log line for line.
+  [Models](../../logs/test/iteration-045-models.log)
+- A rotating build with `ADAPTIVE_LORA_REGISTERED_CLIENTS=200` in
+  `PLATFORMIO_BUILD_SRC_FLAGS` failed at the registry `static_assert`
+  as intended, so the override reaches the sources (ERR-089).
+  [Override check](../../logs/build/iteration-045-registry-override.log)
+- Two ordinary secure builds differed only in compile timestamps and the
+  digests that follow from them. With `SOURCE_DATE_EPOCH` set to the
+  base commit time, two builds in different directories gave SHA-256
+  `a72711ccb70b66e851be8cf3437aefad83c3785c75ab430d4aef79a114ac470b`
+  (ERR-090). [Builds](../../logs/build/iteration-045-reproducible-build.log)
+- Documents changed: both setup guides (log-queue refusal, registry
+  command, Chinese walk-test events and backup anchor), both results
+  pages (model reproduction), the figure register (third algorithm
+  page), `THIRD_PARTY.md`, `CHANGELOG.md`, the error log (ERR-089,
+  ERR-090 and an open-items summary) and the agent pages (verification
+  recipe, numbering gaps, double-blind note, backlog B2 and H6–H8).
+- This iteration changed documents and logs only, so it ran the Python
+  suites and the checker: 84/84 passed (15, 16, 7, 6, 25, 2, 13) with
+  zero skipped cases, and the checker passed. The firmware builds and
+  native results of iteration 044 still apply to the unchanged sources.
+  Saved output replaces workstation paths and trims trailing whitespace.
+  [Python](../../logs/test/iteration-045-python.log)
+- No boards were connected, flashed or measured. Physical acceptance
+  remains in progress. Next: bench item B1, then B3 timing.

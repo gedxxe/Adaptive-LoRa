@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 044, 2026-12-08.
+Last reviewed: iteration 045, 2026-12-08.
 
 ## Milestones
 
@@ -37,9 +37,11 @@ serial tokens and the run record, and analyzes the logs afterwards.
   `result=accepted` without typing `probe`. Restart the Gateway and
   check the next delivery. Closes the physical part of ERR-085.
   [Procedure](../en/BENCH_RUNBOOK.md#test-the-secure-candidate)
-- **B2. Security timing and memory.** Record `SECURITY_TIMING` and
-  `SECURITY_MEMORY` on both roles. Compare Client verification with
-  the 300 ms allowance and Gateway signing with the 200 ms allowance.
+- **B2. Security timing and memory.** Two iteration-038 captures on the
+  Gateway measured P-256 signing at 121.595 ms and 121.653 ms, under the
+  200 ms allowance (ERR-075). Client verification, stack and heap are
+  NOT MEASURED. Record `SECURITY_TIMING` and `SECURITY_MEMORY` on both
+  roles and compare Client verification with the 300 ms allowance.
 - **B3. Radio timing.** Probe DIO1, NSS, BUSY and SCL. At least 30
   transitions per SF pair in both directions, the 20 ms retune lead,
   the 40 ms receive half-window and drift over complete 15 s frames.
@@ -90,6 +92,23 @@ Agents can do these without hardware.
 - **H5. Contention baseline.** Model a contention-based access scheme on
   the same single radio and payload, as listed in the
   [research map](../research/ALGORITHM_TRACEABILITY.md#close-the-research-gaps).
+- **H6. License headers.** The root `LICENSE` covers the repository, but
+  only 13 of the 99 project source, test and tool files carry
+  `SPDX-License-Identifier: GPL-3.0-only`. Add the header to the rest in
+  one comment-only change before a formal release or artifact submission.
+- **H7. Reproducible release images.** Ordinary builds differ only in
+  compile timestamps. Fixing `SOURCE_DATE_EPOCH` to the commit time gave
+  identical secure images in iteration 045 (ERR-090). Decide whether
+  releases always use it, compare the other environments, and publish
+  the digest with each release.
+  [Recipe](VERIFY.md#reproducible-images)
+- **H8. Rotation with an oversized position.** If one registry position
+  cannot fit a frame on its own, `Rotation::select` returns an empty
+  group without moving the cursor, and every later frame logs
+  `infeasible_group`. The current 32 B ceiling fits one SF10 Client in
+  both v6 and v7, and the capacity tests fail first if that changes.
+  Decide on a skip or cap rule before raising the guards after B2 and
+  B3, or the payload ceiling.
 
 ## Scaling to 128 Clients
 
