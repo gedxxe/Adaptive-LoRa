@@ -1,0 +1,33 @@
+$ pio test -e native_adaptive -v   # main at aa862fa, before the iteration 048 changes
+# SOAK lines and summary only, filtered with grep.
+SOAK,adaptive,seed=1,frames=60,clients=8,tx=1246,data_tx=506,gateway_accepted=331,client_accepted=331,missing=33,unknown=6,refused=2,gateway_reboots=0,worst_healthy_gap_frames=5
+SOAK,adaptive,seed=2,frames=60,clients=8,tx=1229,data_tx=501,gateway_accepted=296,client_accepted=296,missing=50,unknown=1,refused=1,gateway_reboots=0,worst_healthy_gap_frames=4
+SOAK,adaptive,seed=3,frames=60,clients=8,tx=1291,data_tx=538,gateway_accepted=307,client_accepted=307,missing=49,unknown=7,refused=3,gateway_reboots=0,worst_healthy_gap_frames=13
+SOAK,adaptive,seed=4,frames=60,clients=8,tx=1317,data_tx=576,gateway_accepted=283,client_accepted=283,missing=76,unknown=5,refused=4,gateway_reboots=0,worst_healthy_gap_frames=6
+SOAK,adaptive,seed=5,frames=60,clients=8,tx=1191,data_tx=463,gateway_accepted=311,client_accepted=311,missing=34,unknown=3,refused=3,gateway_reboots=0,worst_healthy_gap_frames=7
+SOAK,adaptive,seed=6,frames=60,clients=8,tx=1390,data_tx=628,gateway_accepted=299,client_accepted=299,missing=78,unknown=7,refused=3,gateway_reboots=0,worst_healthy_gap_frames=14
+SOAK,adaptive_harsh,seed=101,frames=60,clients=8,tx=926,data_tx=288,gateway_accepted=139,client_accepted=137,missing=32,unknown=15,refused=11,gateway_reboots=1,worst_healthy_gap_frames=9
+SOAK,adaptive_harsh,seed=102,frames=60,clients=8,tx=861,data_tx=278,gateway_accepted=97,client_accepted=94,missing=34,unknown=15,refused=2,gateway_reboots=1,worst_healthy_gap_frames=25
+SOAK,adaptive_harsh,seed=103,frames=60,clients=8,tx=908,data_tx=307,gateway_accepted=95,client_accepted=91,missing=51,unknown=22,refused=4,gateway_reboots=2,worst_healthy_gap_frames=24
+SOAK,adaptive_harsh,seed=104,frames=60,clients=8,tx=866,data_tx=267,gateway_accepted=121,client_accepted=118,missing=26,unknown=19,refused=7,gateway_reboots=2,worst_healthy_gap_frames=15
+SOAK,adaptive_harsh,seed=105,frames=60,clients=8,tx=870,data_tx=275,gateway_accepted=95,client_accepted=88,missing=42,unknown=18,refused=6,gateway_reboots=3,worst_healthy_gap_frames=8
+SOAK,adaptive_harsh,seed=106,frames=60,clients=8,tx=771,data_tx=214,gateway_accepted=104,client_accepted=98,missing=17,unknown=22,refused=4,gateway_reboots=5,worst_healthy_gap_frames=12
+================= 49 test cases: 49 succeeded in 00:00:31.839 =================
+Exit code: 0
+
+$ pio test -e native_adaptive -v   # iteration 048 tree
+# SOAK lines and summary only, filtered with grep.
+SOAK,adaptive,seed=1,frames=60,clients=8,tx=1246,data_tx=506,gateway_accepted=331,client_accepted=331,missing=33,unknown=6,refused=2,gateway_reboots=0,worst_healthy_gap_frames=5
+SOAK,adaptive,seed=2,frames=60,clients=8,tx=1229,data_tx=501,gateway_accepted=296,client_accepted=296,missing=50,unknown=1,refused=1,gateway_reboots=0,worst_healthy_gap_frames=4
+SOAK,adaptive,seed=3,frames=60,clients=8,tx=1291,data_tx=538,gateway_accepted=307,client_accepted=307,missing=49,unknown=7,refused=3,gateway_reboots=0,worst_healthy_gap_frames=13
+SOAK,adaptive,seed=4,frames=60,clients=8,tx=1317,data_tx=576,gateway_accepted=283,client_accepted=283,missing=76,unknown=5,refused=4,gateway_reboots=0,worst_healthy_gap_frames=6
+SOAK,adaptive,seed=5,frames=60,clients=8,tx=1191,data_tx=463,gateway_accepted=311,client_accepted=311,missing=34,unknown=3,refused=3,gateway_reboots=0,worst_healthy_gap_frames=7
+SOAK,adaptive,seed=6,frames=60,clients=8,tx=1390,data_tx=628,gateway_accepted=299,client_accepted=299,missing=78,unknown=7,refused=3,gateway_reboots=0,worst_healthy_gap_frames=14
+SOAK,adaptive_harsh,seed=101,frames=60,clients=8,tx=926,data_tx=288,gateway_accepted=139,client_accepted=137,missing=32,unknown=15,refused=11,gateway_reboots=1,worst_healthy_gap_frames=9
+SOAK,adaptive_harsh,seed=102,frames=60,clients=8,tx=861,data_tx=278,gateway_accepted=97,client_accepted=94,missing=34,unknown=15,refused=2,gateway_reboots=1,worst_healthy_gap_frames=25
+SOAK,adaptive_harsh,seed=103,frames=60,clients=8,tx=882,data_tx=273,gateway_accepted=97,client_accepted=94,missing=42,unknown=16,refused=7,gateway_reboots=0,worst_healthy_gap_frames=11
+SOAK,adaptive_harsh,seed=104,frames=60,clients=8,tx=865,data_tx=266,gateway_accepted=121,client_accepted=118,missing=26,unknown=19,refused=7,gateway_reboots=2,worst_healthy_gap_frames=15
+SOAK,adaptive_harsh,seed=105,frames=60,clients=8,tx=870,data_tx=275,gateway_accepted=95,client_accepted=88,missing=42,unknown=18,refused=6,gateway_reboots=3,worst_healthy_gap_frames=8
+SOAK,adaptive_harsh,seed=106,frames=60,clients=8,tx=771,data_tx=214,gateway_accepted=104,client_accepted=98,missing=17,unknown=22,refused=4,gateway_reboots=5,worst_healthy_gap_frames=12
+================= 50 test cases: 50 succeeded in 00:00:24.112 =================
+Exit code: 0

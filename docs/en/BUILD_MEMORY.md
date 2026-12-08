@@ -3127,3 +3127,115 @@ the only agent.
 - No boards were connected, flashed or measured. Next: bench item B1 with
   alpha.6 on both roles. Run the role commands again on plaintext boards
   first.
+
+## Iteration 048 agent handbook, 128-Client soak and ADR session fix
+
+2026-12-09 WIB. Branch `claude/048-agent-handbook-and-audit` from `main`
+at `aa862fab41effd8728644853a231d32cc5defae7`. Release `0.2.0-alpha.7`.
+Wire versions 1–7, PHY, credentials, the NVS namespaces, key, schema 1
+and blob layout are unchanged. Claude worked as the only agent, as
+supervisor and worker.
+
+- Objective: the owner asked for an audit of every Markdown file and the
+  progress records, an agent handbook that any agent reads in order before
+  touching the content and that lets Codex and Claude swap supervisor and
+  worker roles, and a thorough code audit with critical fixes so that one
+  Gateway serves up to 128 Clients in a factory deployment.
+- Baseline before any change: six ESP32 builds returned 0, native 462/462
+  (361, 15, 49, 10, 27), Python 92/92 and the checker passed.
+- Documents: a scan of all 98 tracked Markdown files resolved every
+  relative link and heading anchor except two links in the archived
+  iteration 006 and 007 log READMEs, which stay unchanged as completed
+  logs. `logs/test/iteration-035-python-verified.log`, cited by ERR-069,
+  existed only in the local checkout and is now tracked. It holds no
+  private paths. It ends with a blank line, which `git diff --cached
+  --check` reports; the file is kept byte for byte. Other untracked local
+  logs are not cited and stay local.
+- Agent handbook (ADR-055): `docs/agents/README.md` opens with an eight-step
+  reading order. New pages: `CONTEXT.md` (one superframe, profiles,
+  glossary, evidence state, scope), `STATE.md` (release, last and next
+  record numbers, work in flight, next steps, risks), `REPO_MAP.md`
+  (directories, test environments, host tools, sources of truth),
+  `roles/SOLO.md`, `roles/SUPERVISOR.md` (audit checklist, integration,
+  launch prompt), `roles/WORKER.md`, `templates/` (task brief, handoff,
+  audit report, session handover) and `adapters/` (Codex and Claude Code
+  notes). `ORCHESTRATION.md` describes the iteration sequence and how to
+  swap roles and agents. AGENTS.md and CLAUDE.md point to the reading
+  order and the roles, and `.github/pull_request_template.md` carries the
+  final report fields. The checker now compares the STATE table with
+  `VERSION`, `platformio.ini` and the last iteration, ERR and ADR numbers,
+  rejects a page missing from the guide or a changed reading order, and
+  resolves link anchors in the current pages. Four checker tests were added.
+- Soak harness: `test/support/soak_network.h` takes up to 128 Clients (a
+  per-node receiver list replaces the 32-bit mask), reports deliveries per
+  Client, can draw fixed DATA SF floors at start and can trace one node.
+  New tests: the full 128-Client registry on an ideal channel in v6 (two
+  16-frame sweeps) and v7 (one 43-frame sweep), a stationary mixed-SF
+  registry in v6, and harsh randomized runs in v6 and v7. An opt-in sweep
+  (`ADAPTIVE_LORA_LONG_SOAK`) repeats the stationary case over 32 runs.
+- ERR-093: in the stationary 128-Client soak one Client that needed SF10
+  never delivered. The trace showed that a Gateway which received a valid
+  Request and then missed its own Grant slot aged the session, so four such
+  opportunities reset the Client's SF search. `multiclient_link.cpp` now
+  tracks the session when the Request is validated. A deterministic native
+  test failed before the fix (DATA at SF7) and passes after it (SF9).
+  [Failing run](../../logs/test/iteration-048-red-adr-session.log)
+- ERR-094: the widest adaptive `V3_LINK_SAMPLE` is 528 characters and was
+  cut at 510 without a drop count. `serial_logger.h` names the 640-byte
+  slot, queue length and write chunk, and a line that would be cut now
+  counts as dropped. [Failing run](../../logs/test/iteration-048-red-logger.log)
+- ERR-095, open: under rotation a Client that needs SF10 converges one step
+  per sweep, and one missed Grant during its SF10 trial restarts the climb
+  as Algorithm 3 specifies. The policy is unchanged and backlog H10 lists
+  options. [Sweep](../../logs/test/iteration-048-soak-128.log)
+- Operator documents: both setup guides explain how to size a site
+  registry and what to expect for SF10 Clients after a restart. Both
+  protocol pages state that the idle timer counts from the last validated
+  Request. Both READMEs name the release and the 128-Client evidence.
+  `VERSION`, `project_config.h`, PROGRESS, AGENTS.md and the setup guides
+  report `0.2.0-alpha.7`. `.gitignore` excludes a stray
+  `src/idf_component.yml`.
+- Firmware literals: `project_config.h` names the ID limits, the console
+  input budget, the reboot settle time and the v1 first HELLO delay, and
+  `oled_status_display.cpp` names the display reset timing. The values
+  and the console help text are unchanged.
+- Six ESP32 builds and the secure application-only build returned 0.
+  PlatformIO Core 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11,
+  Xtensa 14.2.0+20260121, RadioLib 7.8.1. The secure image is 464,240 B
+  with 48,952 B static RAM and 451,464 B program flash. Static RAM grew by
+  2,048 B, the larger logger slots. The images were built from the
+  uncommitted iteration tree with `SOURCE_DATE_EPOCH=1796758901`, the base
+  commit time, so their digests do not identify a commit.
+  [Builds](../../logs/build/iteration-048-build.log) ·
+  [Application-only](../../logs/build/iteration-048-app-only-build.log)
+- Native 470/470 passed (363, 15, 50, 13, 29) with zero skipped cases.
+  v6: 256 deliveries in two 16-frame sweeps of 128 Clients, each Client
+  twice. v7: 128 deliveries in one 43-frame sweep, each Client once. The
+  stationary v6 runs delivered from every Client below SF10, with one SF10
+  Client still waiting in seed 42. Compared with the base, the secure soak
+  seeds and rotating seeds 11, 13 and 14 kept identical results. Rotating
+  seed 12 delivered 176 instead of 191 samples, because Clients whose Grant
+  failed now keep their higher-SF state. Adaptive seed 103 delivered 97
+  instead of 95, with 42 instead of 51 MISSING results and a worst healthy
+  gap of 11 instead of 24 frames. All invariants held.
+  [Native](../../logs/test/iteration-048-native.log) ·
+  [Adaptive comparison](../../logs/test/iteration-048-soak-compare.log)
+- The opt-in sweep passed and printed the ERR-095 counts.
+  [Sweep](../../logs/test/iteration-048-soak-128.log)
+- The first Python run returned 1 for the checker and three checker tests:
+  the iteration logs were not saved yet, and one test edited an AGENTS.md
+  link that the new text no longer has. The test now edits the context
+  link. The second run failed two checker tests because the test fixture
+  did not copy the new pull request template, which the verification page
+  links. The fixture now copies it. The third run passed Python 96/96
+  (15 capture, 16 airtime, 7 ADR shadow, 8 multiclient model,
+  31 documentation, 2 ADR simulator, 13 provisioning, 4 reproducible
+  build) with zero skipped cases, and the checker passed. Saved output replaces workstation
+  paths with placeholders and trims trailing whitespace.
+  [First run](../../logs/test/iteration-048-python-first.log) ·
+  [Second run](../../logs/test/iteration-048-python-second.log) ·
+  [Python](../../logs/test/iteration-048-python.log)
+- No boards were connected, flashed or measured. The 128-Client results
+  are a model of the channel driven through the production state machines,
+  not RF evidence. Next: bench item B1 with alpha.7 on both roles, then
+  the owner's decision on H10.

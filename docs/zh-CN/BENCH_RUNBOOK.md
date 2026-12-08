@@ -177,6 +177,14 @@ cmd /d /c 'set PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_REGISTERED_CLIENTS=16&
 [轮换模型](SCHEDULED_LINK.md#rotating-schedule)给出预期调度，交付间隔从实际记录测量。
 规模较大时，在网关记录全部交付事件，并用采集工具的八个客户端端口抽查不同组的链路。
 
+**确定现场登记规模。** 只登记实际部署的客户端，最多 128 个。每个登记位置都会轮到，因此不在线的
+客户端也会延长一轮轮换。32 B 样本且所有客户端使用 SF7 时，128 个位置的一轮在 v6 中需要 240 秒，
+在 v7 中需要 645 秒；需要较高 DATA SF 的客户端会使每组变小。网关的 SF 状态保存在内存中。网关重启后
+所有客户端从 SF7 重新开始，需要 SF10 的客户端可能要经过数轮才能达到。可通过 `ADR_PROBE` 和
+`V3_LINK_SAMPLE` 中的 `adr=` 值跟踪这些客户端。
+[轮换调度](SCHEDULED_LINK.md#rotating-schedule) ·
+[待办 H10](../agents/BACKLOG.md#host-work)
+
 <a name="test-the-secure-candidate"></a>
 
 ## 测试安全候选版
@@ -222,7 +230,7 @@ NVS 含有数据或无法读取时工具会停止。更换密钥、使用其他�
 ### 确认交付
 
 当前镜像的 `status` 报告
-`fw=0.2.0-alpha.6`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
+`fw=0.2.0-alpha.7`、`protocol=7`、`profile=secure` 和 `build_id=adaptive-lora`。
 核对各板角色、节点 ID 和 `SCHEDULE_CONFIG` 中的 `registered_count`。凭据缺失或无效时会先出现
 `CONFIG_INVALID`，随后 `PROVISIONING` 报告 `result=radio_disabled`。明文角色配置不会自动迁移。
 先在网关确认 `V3_BEACON_TX`

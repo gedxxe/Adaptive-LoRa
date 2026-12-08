@@ -4,8 +4,8 @@ import shutil
 import tempfile
 import unittest
 
-from check_consistency import (ADR_FIGURE, ALGORITHM_FIGURES, APPROVED_SETTINGS, ARCHIVE, CLAUDE, LINK_DOCS, check,
-                               current_text)
+from check_consistency import (ADR_FIGURE, AGENT_STATE, ALGORITHM_FIGURES, APPROVED_SETTINGS, ARCHIVE, CLAUDE, LINK_DOCS,
+                               RECORDS, anchors, check, current_text, heading_slug)
 from model_multiclient import ADAPTIVE_TEST_PAYLOAD, extended_sf_rows
 
 
@@ -22,10 +22,11 @@ class ConsistencyTests(unittest.TestCase):
                     target = self.root / original.relative_to(source)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.touch()
-        names = set(LINK_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | {ADR_FIGURE, ARCHIVE, CLAUDE, "VERSION", "PROTOCOL_VERSION",
+        names = set(LINK_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | set(RECORDS) | {
+                ADR_FIGURE, ARCHIVE, CLAUDE, "VERSION", "PROTOCOL_VERSION",
                 "platformio.ini", "LICENSE", "THIRD_PARTY.md", "CHANGELOG.md", "include/project_config.h", "include/research_roster.h",
                 "src/common/radio/sx1262_hardware.h", "src/common/protocol/secure_wire.h", "src/app/esp32_firmware.h",
-                "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md"}
+                "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ".github/pull_request_template.md"}
         for name in names:
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -58,7 +59,7 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("default firmware must include" in e for e in check(self.root)))
 
     def test_broken_current_link_is_reported(self):
-        self.mutate("AGENTS.md", "docs/en/SCHEDULED_LINK.md)", "docs/en/MISSING.md)")
+        self.mutate("AGENTS.md", "(docs/agents/CONTEXT.md)", "(docs/en/MISSING.md)")
         self.assertTrue(any("broken relative link" in e for e in check(self.root)))
 
     def test_physical_pass_claim_is_rejected(self):
@@ -80,6 +81,36 @@ class ConsistencyTests(unittest.TestCase):
         failures = check(self.root)
         self.assertTrue(any("docs/agents/VERIFY.md" in e and "native_missing" in e for e in failures))
         self.assertTrue(any("docs/agents/BACKLOG.md" in e and "broken relative link" in e for e in failures))
+
+    def test_github_heading_anchors(self):
+        self.assertEqual("err-089--audit-gaps-in-procedures-and-references",
+                         heading_slug("ERR-089 — Audit gaps in procedures and references"))
+        self.assertEqual("iteration-048-agent-handbook-128-client-soak-and-adr-session-fix",
+                         heading_slug("Iteration 048 agent handbook, 128-Client soak and ADR session fix"))
+        self.assertEqual({"a", "a-1", "b-c", "kept"}, anchors("# A\n## A\n```\n# Fenced\n```\n### B `c`\n<a name=\"kept\"></a>"))
+
+    def test_broken_anchor_in_current_page_is_reported(self):
+        self.mutate("AGENTS.md", "docs/agents/README.md#reading-order", "docs/agents/README.md#missing-section")
+        failures = check(self.root)
+        self.assertTrue(any("broken anchor docs/agents/README.md#missing-section" in e for e in failures))
+        self.assertTrue(any("link the agent reading order" in e for e in failures))
+
+    def test_state_ledger_follows_the_records(self):
+        state = (self.root / AGENT_STATE).read_text(encoding="utf-8")
+        iteration = next(line for line in state.splitlines() if line.startswith("| Last iteration |"))
+        self.mutate(AGENT_STATE, iteration, "| Last iteration | 001 |")
+        self.mutate("VERSION", (self.root / "VERSION").read_text(encoding="utf-8").strip(), "9.9.9")
+        failures = check(self.root)
+        self.assertTrue(any("STATE.md: Last iteration must be" in e for e in failures))
+        self.assertTrue(any("STATE.md: Firmware must be `9.9.9`" in e for e in failures))
+
+    def test_agent_pages_need_the_index_and_reading_order(self):
+        extra = self.root / "docs/agents/roles/EXTRA.md"
+        extra.write_text("# Extra\n", encoding="utf-8")
+        self.mutate("docs/agents/README.md", "## Reading order", "## Reading list")
+        failures = check(self.root)
+        self.assertTrue(any("roles/EXTRA.md is missing from the guide" in e for e in failures))
+        self.assertTrue(any("reading order must list" in e for e in failures))
 
     def test_claude_entry_point_imports_the_contract(self):
         self.mutate(CLAUDE, "@AGENTS.md", "AGENTS.md")

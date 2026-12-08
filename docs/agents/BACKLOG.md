@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 047, 2026-12-08.
+Last reviewed: iteration 048, 2026-12-09.
 
 ## Milestones
 
@@ -24,7 +24,7 @@ measurement on the boards with a saved log.
 | M5 SF adaptation | Three rules implemented and modeled | The operator reported SF adaptation through SF10 in an earlier two-board trial. Raw capture unavailable. | B4 matched runs |
 | M6 Sync recovery and rejoin | Beacon expiry, search and session IDs implemented. No separate rejoin messages. | NOT MEASURED | B5 restart cases |
 | M7 Moxon evaluation | — | NOT STARTED. Fabrication, matching and gain unmeasured. | A measured antenna comparison |
-| M8 Multi-node model | Models up to 128 Clients | Physical 4- and 8-Client runs pending | H2 after B4 and B5 |
+| M8 Multi-node model | Models up to 128 Clients. The native soak runs the full 128-Client registry through the production state machines in v6 and v7. | Physical 4- and 8-Client runs pending | H2 after B4 and B5 |
 
 ## Bench work
 
@@ -127,6 +127,18 @@ Agents can do these without hardware.
   delivered samples and SF changes with the current rule over the same
   soak seeds, then propose it with an ADR. Keep the receipt and rollback
   rules. [Trace](../../logs/test/iteration-046-soak-trace.log)
+- **H10. SF convergence under rotation (ERR-095).** The ADR advances at
+  most one SF step per opportunity, and under rotation one opportunity is
+  one sweep. A trial at SF10 rolls back to its start SF after one frame
+  without DATA, which includes a missed Grant, and then waits six
+  opportunities. In the 128-Client soak with fixed link needs, a few
+  Clients that need SF10 did not deliver within 200 frames. Options to
+  model before an ADR: start a new session at the SF its Request margin
+  supports, keep a missed max-SF trial when the Request margin stays low,
+  count cooldown in frames instead of opportunities under rotation, or
+  keep the confirmed SF per Client across a Gateway restart. Compare the
+  worst per-Client gap and the airtime used, with the same soak seeds and
+  the rotation model. [Soak](../../logs/test/iteration-048-soak-128.log)
 
 ## Scaling to 128 Clients
 
@@ -145,10 +157,15 @@ Clients at the same time:
 - With the three adaptive rules, the seeded v7 model puts the
   128-Client median delivery gap at 855–1,050 s and the 95th percentile
   at 2,565–2,895 s. [Model results](../en/PROGRESS.md#secure-rotation-experiment)
-- Evidence: the native tests run the production selector over 1–128 IDs
-  and deliver from the last registered ID. Full state machines run with
-  up to eight Clients over a fake radio. The records hold operator
-  reports of multi-Client runs but no saved multi-Client capture.
+- Evidence: the native tests run the production selector over 1–128 IDs.
+  Since iteration 048 the soak drives one Gateway and all 128 registered
+  Clients through the production state machines over a modeled channel,
+  in wire v6 and v7. With an ideal channel every Client delivers once per
+  sweep: 16 frames (240 s) in v6 and 43 frames (645 s) in v7 at SF7. With
+  loss, stalls, resets and changing links no packet leaves its slot and no
+  ACK contradicts the Gateway. Clients that need SF10 can take several
+  sweeps to converge (H10). The records hold operator reports of
+  multi-Client runs but no saved multi-Client capture.
 - A paper can claim a 128-Client registry with measured results for 1, 4
   and 8 Clients and modeled results for 128, once B4 and B5 calibrate
   the model (H2). Without calibration, the 128-Client numbers are model

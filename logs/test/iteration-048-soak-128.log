@@ -1,0 +1,371 @@
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=1 pio test -e native_rotating -v
+# Iteration 048 opt-in sweep for ERR-095. Run from a copy of the iteration tree taken before the behavior-neutral constant naming, alongside the full matrix.
+Collected 18 tests (test_adaptive_link, test_app_integration, test_config_store, test_firmware_runtime, test_frame_codec, test_multiclient_link, test_multiclient_runtime, test_oled_telemetry, test_provisioning_console, test_radio_driver, test_role_config, test_rotating_link, test_runtime_reliability, test_scheduled_link, test_secure_link, test_sequence_tracker, test_serial_logger, test_sx1262_adapter)
+
+Processing test_rotating_link in native_rotating environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+CAPACITY,n=1,sf=7,frames=1,period_s=15
+CAPACITY,n=1,sf=8,frames=1,period_s=15
+CAPACITY,n=1,sf=9,frames=1,period_s=15
+CAPACITY,n=1,sf=10,frames=1,period_s=15
+CAPACITY,n=4,sf=7,frames=1,period_s=15
+CAPACITY,n=4,sf=8,frames=1,period_s=15
+CAPACITY,n=4,sf=9,frames=1,period_s=15
+CAPACITY,n=4,sf=10,frames=2,period_s=30
+CAPACITY,n=8,sf=7,frames=1,period_s=15
+CAPACITY,n=8,sf=8,frames=1,period_s=15
+CAPACITY,n=8,sf=9,frames=2,period_s=30
+CAPACITY,n=8,sf=10,frames=3,period_s=45
+CAPACITY,n=16,sf=7,frames=2,period_s=30
+CAPACITY,n=16,sf=8,frames=2,period_s=30
+CAPACITY,n=16,sf=9,frames=3,period_s=45
+CAPACITY,n=16,sf=10,frames=6,period_s=90
+CAPACITY,n=32,sf=7,frames=4,period_s=60
+CAPACITY,n=32,sf=8,frames=4,period_s=60
+CAPACITY,n=32,sf=9,frames=5,period_s=75
+CAPACITY,n=32,sf=10,frames=11,period_s=165
+CAPACITY,n=64,sf=7,frames=8,period_s=120
+CAPACITY,n=64,sf=8,frames=8,period_s=120
+CAPACITY,n=64,sf=9,frames=10,period_s=150
+CAPACITY,n=64,sf=10,frames=22,period_s=330
+CAPACITY,n=70,sf=7,frames=9,period_s=135
+CAPACITY,n=70,sf=8,frames=9,period_s=135
+CAPACITY,n=70,sf=9,frames=10,period_s=150
+CAPACITY,n=70,sf=10,frames=24,period_s=360
+CAPACITY,n=84,sf=7,frames=11,period_s=165
+CAPACITY,n=84,sf=8,frames=11,period_s=165
+CAPACITY,n=84,sf=9,frames=12,period_s=180
+CAPACITY,n=84,sf=10,frames=28,period_s=420
+CAPACITY,n=128,sf=7,frames=16,period_s=240
+CAPACITY,n=128,sf=8,frames=16,period_s=240
+CAPACITY,n=128,sf=9,frames=19,period_s=285
+CAPACITY,n=128,sf=10,frames=43,period_s=645
+test\test_rotating_link\test_main.cpp:454:rotation_covers_each_population_once_at_each_sf:PASS
+test\test_rotating_link\test_main.cpp:455:expensive_group_leaves_next_client_at_cursor:PASS
+test\test_rotating_link\test_main.cpp:456:single_client_closed_form_matches_reservation:PASS
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=8,sf=7,group=8
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=8,sf=8,group=7
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=8,sf=9,group=5
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=8,sf=10,group=3
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=32,sf=7,group=8
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=32,sf=8,group=6
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=32,sf=9,group=4
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=32,sf=10,group=2
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=64,sf=7,group=7
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=64,sf=8,group=5
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=64,sf=9,group=3
+AUTH_PROJECTION,mechanism=per_client_tag16,bytes=64,sf=10,group=2
+AUTH_PROJECTION,mechanism=signature64,bytes=8,sf=7,group=8
+AUTH_PROJECTION,mechanism=signature64,bytes=8,sf=8,group=8
+AUTH_PROJECTION,mechanism=signature64,bytes=8,sf=9,group=5
+AUTH_PROJECTION,mechanism=signature64,bytes=8,sf=10,group=3
+AUTH_PROJECTION,mechanism=signature64,bytes=32,sf=7,group=8
+AUTH_PROJECTION,mechanism=signature64,bytes=32,sf=8,group=7
+AUTH_PROJECTION,mechanism=signature64,bytes=32,sf=9,group=4
+AUTH_PROJECTION,mechanism=signature64,bytes=32,sf=10,group=2
+AUTH_PROJECTION,mechanism=signature64,bytes=64,sf=7,group=8
+AUTH_PROJECTION,mechanism=signature64,bytes=64,sf=8,group=6
+AUTH_PROJECTION,mechanism=signature64,bytes=64,sf=9,group=3
+AUTH_PROJECTION,mechanism=signature64,bytes=64,sf=10,group=2
+test\test_rotating_link\test_main.cpp:457:estimate_authenticated_airtime_with_full_retry_reserve:PASS
+test\test_rotating_link\test_main.cpp:458:registered_client_129_queues_until_its_slot:PASS
+test\test_rotating_link\test_main.cpp:459:rejects_noncontiguous_groups_and_incompatible_wire_version:PASS
+test\test_rotating_link\test_main.cpp:460:missed_group_beacon_recovers_next_sweep:PASS
+test\test_rotating_link\test_main.cpp:461:retry_after_lost_ack_is_not_delivered_twice:PASS
+test\test_rotating_link\test_main.cpp:462:adr_state_survives_other_groups_without_affecting_peers:PASS
+SOAK,rotating,seed=11,frames=90,clients=24,tx=1657,data_tx=704,gateway_accepted=334,client_accepted=334,missing=83,unknown=10,refused=2,gateway_reboots=0,worst_healthy_gap_frames=29
+SOAK,rotating,seed=12,frames=90,clients=16,tx=808,data_tx=304,gateway_accepted=176,client_accepted=176,missing=29,unknown=4,refused=1,gateway_reboots=0,worst_healthy_gap_frames=29
+SOAK,rotating,seed=13,frames=90,clients=24,tx=1822,data_tx=747,gateway_accepted=459,client_accepted=459,missing=60,unknown=6,refused=2,gateway_reboots=0,worst_healthy_gap_frames=30
+SOAK,rotating,seed=14,frames=90,clients=16,tx=834,data_tx=328,gateway_accepted=174,client_accepted=174,missing=36,unknown=4,refused=2,gateway_reboots=0,worst_healthy_gap_frames=21
+test\test_rotating_link\test_main.cpp:463:randomized_rotation_soak_keeps_slots_and_ack_meaning:PASS
+SOAK,rotating_128_ideal,seed=128,frames=33,clients=128,tx=704,data_tx=256,gateway_accepted=256,client_accepted=256,missing=0,unknown=0,refused=0,gateway_reboots=0,worst_healthy_gap_frames=16
+SWEEP,profile=rotating,clients=128,sf=7,frames=16,seconds=240
+test\test_rotating_link\test_main.cpp:464:full_registry_serves_each_of_128_clients_once_per_sweep:PASS
+SOAK,rotating_128_stationary,seed=41,frames=200,clients=128,tx=4254,data_tx=1749,gateway_accepted=1117,client_accepted=1117,missing=146,unknown=15,refused=10,gateway_reboots=0,worst_healthy_gap_frames=116
+STATIONARY,seed=41,rule=MARGIN_KALMAN,sf10_without_delivery=0
+SOAK,rotating_128_stationary,seed=42,frames=200,clients=128,tx=4190,data_tx=1696,gateway_accepted=1082,client_accepted=1080,missing=145,unknown=12,refused=6,gateway_reboots=0,worst_healthy_gap_frames=199
+STATIONARY,seed=42,rule=LEGACY,sf10_without_delivery=1
+test\test_rotating_link\test_main.cpp:465:full_registry_with_fixed_link_mix_reaches_every_client_below_sf10:PASS
+SOAK,rotating_128_harsh,seed=31,frames=100,clients=128,tx=2465,data_tx=1208,gateway_accepted=394,client_accepted=394,missing=216,unknown=17,refused=6,gateway_reboots=1,worst_healthy_gap_frames=78
+SOAK,rotating_128_harsh,seed=32,frames=100,clients=128,tx=2384,data_tx=1127,gateway_accepted=404,client_accepted=404,missing=191,unknown=19,refused=6,gateway_reboots=0,worst_healthy_gap_frames=65
+SOAK,rotating_128_harsh,seed=33,frames=100,clients=128,tx=2321,data_tx=1078,gateway_accepted=390,client_accepted=390,missing=184,unknown=13,refused=3,gateway_reboots=0,worst_healthy_gap_frames=60
+test\test_rotating_link\test_main.cpp:466:randomized_128_client_rotation_keeps_invariants:PASS
+SOAK,rotating_128_long,seed=41,frames=200,clients=128,tx=4235,data_tx=1733,gateway_accepted=1089,client_accepted=1089,missing=155,unknown=13,refused=16,gateway_reboots=0,worst_healthy_gap_frames=116
+LONG_STATIONARY,seed=41,rule=LEGACY,stall_per_mille=3,sf10_clients=6,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=41,frames=200,clients=128,tx=4254,data_tx=1749,gateway_accepted=1117,client_accepted=1117,missing=146,unknown=15,refused=10,gateway_reboots=0,worst_healthy_gap_frames=116
+LONG_STATIONARY,seed=41,rule=MARGIN_KALMAN,stall_per_mille=3,sf10_clients=6,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=42,frames=200,clients=128,tx=4190,data_tx=1696,gateway_accepted=1082,client_accepted=1080,missing=145,unknown=12,refused=6,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=42,rule=LEGACY,stall_per_mille=3,sf10_clients=8,sf10_without_delivery=1
+SOAK,rotating_128_long,seed=42,frames=200,clients=128,tx=4237,data_tx=1713,gateway_accepted=1068,client_accepted=1067,missing=158,unknown=12,refused=10,gateway_reboots=0,worst_healthy_gap_frames=158
+LONG_STATIONARY,seed=42,rule=MARGIN_KALMAN,stall_per_mille=3,sf10_clients=8,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=43,frames=200,clients=128,tx=4234,data_tx=1734,gateway_accepted=1045,client_accepted=1045,missing=168,unknown=10,refused=9,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=43,rule=LEGACY,stall_per_mille=3,sf10_clients=10,sf10_without_delivery=1
+SOAK,rotating_128_long,seed=43,frames=200,clients=128,tx=4169,data_tx=1699,gateway_accepted=1049,client_accepted=1049,missing=159,unknown=10,refused=8,gateway_reboots=0,worst_healthy_gap_frames=113
+LONG_STATIONARY,seed=43,rule=MARGIN_KALMAN,stall_per_mille=3,sf10_clients=10,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=44,frames=200,clients=128,tx=4042,data_tx=1630,gateway_accepted=987,client_accepted=987,missing=152,unknown=14,refused=6,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=44,rule=LEGACY,stall_per_mille=3,sf10_clients=9,sf10_without_delivery=2
+SOAK,rotating_128_long,seed=44,frames=200,clients=128,tx=4116,data_tx=1662,gateway_accepted=984,client_accepted=983,missing=158,unknown=20,refused=9,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=44,rule=MARGIN_KALMAN,stall_per_mille=3,sf10_clients=9,sf10_without_delivery=1
+SOAK,rotating_128_long,seed=45,frames=200,clients=128,tx=4240,data_tx=1700,gateway_accepted=1114,client_accepted=1114,missing=144,unknown=10,refused=16,gateway_reboots=0,worst_healthy_gap_frames=166
+LONG_STATIONARY,seed=45,rule=LEGACY,stall_per_mille=3,sf10_clients=5,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=45,frames=200,clients=128,tx=4087,data_tx=1623,gateway_accepted=1058,client_accepted=1057,missing=136,unknown=10,refused=15,gateway_reboots=0,worst_healthy_gap_frames=179
+LONG_STATIONARY,seed=45,rule=MARGIN_KALMAN,stall_per_mille=3,sf10_clients=5,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=46,frames=200,clients=128,tx=4144,data_tx=1667,gateway_accepted=1055,client_accepted=1054,missing=144,unknown=16,refused=9,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=46,rule=LEGACY,stall_per_mille=3,sf10_clients=15,sf10_without_delivery=1
+SOAK,rotating_128_long,seed=46,frames=200,clients=128,tx=4218,data_tx=1721,gateway_accepted=1092,client_accepted=1089,missing=151,unknown=10,refused=6,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=46,rule=MARGIN_KALMAN,stall_per_mille=3,sf10_clients=15,sf10_without_delivery=2
+SOAK,rotating_128_long,seed=47,frames=200,clients=128,tx=4207,data_tx=1685,gateway_accepted=1059,client_accepted=1058,missing=142,unknown=25,refused=10,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=47,rule=LEGACY,stall_per_mille=3,sf10_clients=7,sf10_without_delivery=1
+SOAK,rotating_128_long,seed=47,frames=200,clients=128,tx=4216,data_tx=1699,gateway_accepted=1066,client_accepted=1066,missing=145,unknown=23,refused=14,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=47,rule=MARGIN_KALMAN,stall_per_mille=3,sf10_clients=7,sf10_without_delivery=1
+SOAK,rotating_128_long,seed=48,frames=200,clients=128,tx=4265,data_tx=1717,gateway_accepted=1102,client_accepted=1101,missing=147,unknown=15,refused=9,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=48,rule=LEGACY,stall_per_mille=3,sf10_clients=9,sf10_without_delivery=1
+SOAK,rotating_128_long,seed=48,frames=200,clients=128,tx=4265,data_tx=1735,gateway_accepted=1110,client_accepted=1110,missing=143,unknown=17,refused=13,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=48,rule=MARGIN_KALMAN,stall_per_mille=3,sf10_clients=9,sf10_without_delivery=1
+SOAK,rotating_128_long,seed=41,frames=200,clients=128,tx=4464,data_tx=1814,gateway_accepted=1175,client_accepted=1175,missing=149,unknown=4,refused=11,gateway_reboots=0,worst_healthy_gap_frames=152
+LONG_STATIONARY,seed=41,rule=LEGACY,stall_per_mille=0,sf10_clients=6,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=41,frames=200,clients=128,tx=4463,data_tx=1809,gateway_accepted=1203,client_accepted=1203,missing=145,unknown=3,refused=11,gateway_reboots=0,worst_healthy_gap_frames=111
+LONG_STATIONARY,seed=41,rule=MARGIN_KALMAN,stall_per_mille=0,sf10_clients=6,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=42,frames=200,clients=128,tx=4523,data_tx=1850,gateway_accepted=1213,client_accepted=1213,missing=153,unknown=5,refused=12,gateway_reboots=0,worst_healthy_gap_frames=131
+LONG_STATIONARY,seed=42,rule=LEGACY,stall_per_mille=0,sf10_clients=8,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=42,frames=200,clients=128,tx=4511,data_tx=1850,gateway_accepted=1205,client_accepted=1205,missing=151,unknown=9,refused=14,gateway_reboots=0,worst_healthy_gap_frames=114
+LONG_STATIONARY,seed=42,rule=MARGIN_KALMAN,stall_per_mille=0,sf10_clients=8,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=43,frames=200,clients=128,tx=4410,data_tx=1805,gateway_accepted=1161,client_accepted=1161,missing=147,unknown=9,refused=7,gateway_reboots=0,worst_healthy_gap_frames=108
+LONG_STATIONARY,seed=43,rule=LEGACY,stall_per_mille=0,sf10_clients=10,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=43,frames=200,clients=128,tx=4434,data_tx=1821,gateway_accepted=1152,client_accepted=1152,missing=157,unknown=9,refused=10,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=43,rule=MARGIN_KALMAN,stall_per_mille=0,sf10_clients=10,sf10_without_delivery=1
+SOAK,rotating_128_long,seed=44,frames=200,clients=128,tx=4437,data_tx=1823,gateway_accepted=1145,client_accepted=1145,missing=165,unknown=2,refused=7,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=44,rule=LEGACY,stall_per_mille=0,sf10_clients=9,sf10_without_delivery=1
+SOAK,rotating_128_long,seed=44,frames=200,clients=128,tx=4533,data_tx=1869,gateway_accepted=1200,client_accepted=1200,missing=167,unknown=2,refused=5,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=44,rule=MARGIN_KALMAN,stall_per_mille=0,sf10_clients=9,sf10_without_delivery=1
+SOAK,rotating_128_long,seed=45,frames=200,clients=128,tx=4515,data_tx=1797,gateway_accepted=1273,client_accepted=1273,missing=123,unknown=6,refused=11,gateway_reboots=0,worst_healthy_gap_frames=94
+LONG_STATIONARY,seed=45,rule=LEGACY,stall_per_mille=0,sf10_clients=5,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=45,frames=200,clients=128,tx=4535,data_tx=1816,gateway_accepted=1280,client_accepted=1280,missing=127,unknown=6,refused=15,gateway_reboots=0,worst_healthy_gap_frames=94
+LONG_STATIONARY,seed=45,rule=MARGIN_KALMAN,stall_per_mille=0,sf10_clients=5,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=46,frames=200,clients=128,tx=4364,data_tx=1772,gateway_accepted=1163,client_accepted=1163,missing=144,unknown=4,refused=9,gateway_reboots=0,worst_healthy_gap_frames=110
+LONG_STATIONARY,seed=46,rule=LEGACY,stall_per_mille=0,sf10_clients=15,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=46,frames=200,clients=128,tx=4267,data_tx=1723,gateway_accepted=1104,client_accepted=1103,missing=153,unknown=7,refused=11,gateway_reboots=0,worst_healthy_gap_frames=199
+LONG_STATIONARY,seed=46,rule=MARGIN_KALMAN,stall_per_mille=0,sf10_clients=15,sf10_without_delivery=2
+SOAK,rotating_128_long,seed=47,frames=200,clients=128,tx=4462,data_tx=1800,gateway_accepted=1183,client_accepted=1183,missing=152,unknown=6,refused=17,gateway_reboots=0,worst_healthy_gap_frames=110
+LONG_STATIONARY,seed=47,rule=LEGACY,stall_per_mille=0,sf10_clients=7,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=47,frames=200,clients=128,tx=4461,data_tx=1797,gateway_accepted=1185,client_accepted=1185,missing=151,unknown=5,refused=15,gateway_reboots=0,worst_healthy_gap_frames=110
+LONG_STATIONARY,seed=47,rule=MARGIN_KALMAN,stall_per_mille=0,sf10_clients=7,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=48,frames=200,clients=128,tx=4445,data_tx=1778,gateway_accepted=1211,client_accepted=1211,missing=144,unknown=1,refused=11,gateway_reboots=0,worst_healthy_gap_frames=113
+LONG_STATIONARY,seed=48,rule=LEGACY,stall_per_mille=0,sf10_clients=9,sf10_without_delivery=0
+SOAK,rotating_128_long,seed=48,frames=200,clients=128,tx=4440,data_tx=1781,gateway_accepted=1200,client_accepted=1200,missing=142,unknown=1,refused=9,gateway_reboots=0,worst_healthy_gap_frames=130
+LONG_STATIONARY,seed=48,rule=MARGIN_KALMAN,stall_per_mille=0,sf10_clients=9,sf10_without_delivery=0
+test\test_rotating_link\test_main.cpp:468:long_stationary_sweep_reports_sf10_convergence:PASS
+
+-----------------------
+14 Tests 0 Failures 0 Ignored
+OK
+
+------- native_rotating:test_rotating_link [PASSED] Took 1851.26 seconds -------
+
+=================================== SUMMARY ===================================
+Environment                         Test                       Status    Duration
+----------------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3              test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3              test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3              test_config_store          SKIPPED
+heltec_wifi_lora_32_V3              test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3              test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3              test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3              test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3              test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3              test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3              test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3              test_role_config           SKIPPED
+heltec_wifi_lora_32_V3              test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3              test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3              test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3              test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3              test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3              test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3              test_sx1262_adapter        SKIPPED
+heltec_wifi_lora_32_V3_research     test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3_research     test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3_research     test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_research     test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3_research     test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_research     test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3_research     test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3_research     test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3_research     test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_research     test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_research     test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_research     test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3_research     test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3_research     test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3_research     test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_research     test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3_research     test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_research     test_sx1262_adapter        SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_multiclient  test_sx1262_adapter        SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_adaptive     test_sx1262_adapter        SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_rotating     test_sx1262_adapter        SKIPPED
+heltec_wifi_lora_32_V3_secure       test_adaptive_link         SKIPPED
+heltec_wifi_lora_32_V3_secure       test_app_integration       SKIPPED
+heltec_wifi_lora_32_V3_secure       test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure       test_firmware_runtime      SKIPPED
+heltec_wifi_lora_32_V3_secure       test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_secure       test_multiclient_link      SKIPPED
+heltec_wifi_lora_32_V3_secure       test_multiclient_runtime   SKIPPED
+heltec_wifi_lora_32_V3_secure       test_oled_telemetry        SKIPPED
+heltec_wifi_lora_32_V3_secure       test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure       test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure       test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure       test_rotating_link         SKIPPED
+heltec_wifi_lora_32_V3_secure       test_runtime_reliability   SKIPPED
+heltec_wifi_lora_32_V3_secure       test_scheduled_link        SKIPPED
+heltec_wifi_lora_32_V3_secure       test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure       test_sequence_tracker      SKIPPED
+heltec_wifi_lora_32_V3_secure       test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure       test_sx1262_adapter        SKIPPED
+native                              test_adaptive_link         SKIPPED
+native                              test_app_integration       SKIPPED
+native                              test_config_store          SKIPPED
+native                              test_firmware_runtime      SKIPPED
+native                              test_frame_codec           SKIPPED
+native                              test_multiclient_link      SKIPPED
+native                              test_multiclient_runtime   SKIPPED
+native                              test_oled_telemetry        SKIPPED
+native                              test_provisioning_console  SKIPPED
+native                              test_radio_driver          SKIPPED
+native                              test_role_config           SKIPPED
+native                              test_rotating_link         SKIPPED
+native                              test_runtime_reliability   SKIPPED
+native                              test_scheduled_link        SKIPPED
+native                              test_secure_link           SKIPPED
+native                              test_sequence_tracker      SKIPPED
+native                              test_serial_logger         SKIPPED
+native                              test_sx1262_adapter        SKIPPED
+native_multiclient                  test_adaptive_link         SKIPPED
+native_multiclient                  test_app_integration       SKIPPED
+native_multiclient                  test_config_store          SKIPPED
+native_multiclient                  test_firmware_runtime      SKIPPED
+native_multiclient                  test_frame_codec           SKIPPED
+native_multiclient                  test_multiclient_link      SKIPPED
+native_multiclient                  test_multiclient_runtime   SKIPPED
+native_multiclient                  test_oled_telemetry        SKIPPED
+native_multiclient                  test_provisioning_console  SKIPPED
+native_multiclient                  test_radio_driver          SKIPPED
+native_multiclient                  test_role_config           SKIPPED
+native_multiclient                  test_rotating_link         SKIPPED
+native_multiclient                  test_runtime_reliability   SKIPPED
+native_multiclient                  test_scheduled_link        SKIPPED
+native_multiclient                  test_secure_link           SKIPPED
+native_multiclient                  test_sequence_tracker      SKIPPED
+native_multiclient                  test_serial_logger         SKIPPED
+native_multiclient                  test_sx1262_adapter        SKIPPED
+native_adaptive                     test_adaptive_link         SKIPPED
+native_adaptive                     test_app_integration       SKIPPED
+native_adaptive                     test_config_store          SKIPPED
+native_adaptive                     test_firmware_runtime      SKIPPED
+native_adaptive                     test_frame_codec           SKIPPED
+native_adaptive                     test_multiclient_link      SKIPPED
+native_adaptive                     test_multiclient_runtime   SKIPPED
+native_adaptive                     test_oled_telemetry        SKIPPED
+native_adaptive                     test_provisioning_console  SKIPPED
+native_adaptive                     test_radio_driver          SKIPPED
+native_adaptive                     test_role_config           SKIPPED
+native_adaptive                     test_rotating_link         SKIPPED
+native_adaptive                     test_runtime_reliability   SKIPPED
+native_adaptive                     test_scheduled_link        SKIPPED
+native_adaptive                     test_secure_link           SKIPPED
+native_adaptive                     test_sequence_tracker      SKIPPED
+native_adaptive                     test_serial_logger         SKIPPED
+native_adaptive                     test_sx1262_adapter        SKIPPED
+native_rotating                     test_adaptive_link         SKIPPED
+native_rotating                     test_app_integration       SKIPPED
+native_rotating                     test_config_store          SKIPPED
+native_rotating                     test_firmware_runtime      SKIPPED
+native_rotating                     test_frame_codec           SKIPPED
+native_rotating                     test_multiclient_link      SKIPPED
+native_rotating                     test_multiclient_runtime   SKIPPED
+native_rotating                     test_oled_telemetry        SKIPPED
+native_rotating                     test_provisioning_console  SKIPPED
+native_rotating                     test_radio_driver          SKIPPED
+native_rotating                     test_role_config           SKIPPED
+native_rotating                     test_rotating_link         PASSED    00:30:51.258
+native_rotating                     test_runtime_reliability   SKIPPED
+native_rotating                     test_scheduled_link        SKIPPED
+native_rotating                     test_secure_link           SKIPPED
+native_rotating                     test_sequence_tracker      SKIPPED
+native_rotating                     test_serial_logger         SKIPPED
+native_rotating                     test_sx1262_adapter        SKIPPED
+native_secure                       test_adaptive_link         SKIPPED
+native_secure                       test_app_integration       SKIPPED
+native_secure                       test_config_store          SKIPPED
+native_secure                       test_firmware_runtime      SKIPPED
+native_secure                       test_frame_codec           SKIPPED
+native_secure                       test_multiclient_link      SKIPPED
+native_secure                       test_multiclient_runtime   SKIPPED
+native_secure                       test_oled_telemetry        SKIPPED
+native_secure                       test_provisioning_console  SKIPPED
+native_secure                       test_radio_driver          SKIPPED
+native_secure                       test_role_config           SKIPPED
+native_secure                       test_rotating_link         SKIPPED
+native_secure                       test_runtime_reliability   SKIPPED
+native_secure                       test_scheduled_link        SKIPPED
+native_secure                       test_secure_link           SKIPPED
+native_secure                       test_sequence_tracker      SKIPPED
+native_secure                       test_serial_logger         SKIPPED
+native_secure                       test_sx1262_adapter        SKIPPED
+================= 14 test cases: 14 succeeded in 00:30:51.258 =================
+Exit code: 0

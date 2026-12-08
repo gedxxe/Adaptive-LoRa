@@ -9,15 +9,15 @@
 
 namespace adaptive_lora {
 void SerialLogger::text(const char* line) {
-    if (count_ == 16) { ++dropped_; return; }
+    if (count_ == kLogQueueLines) { ++dropped_; return; }
     const int size = std::snprintf(lines_[tail_], sizeof(lines_[tail_]), "%s\n", line);
     if (size < 0 || static_cast<size_t>(size) >= sizeof(lines_[tail_])) { ++dropped_; return; }
-    tail_ = (tail_ + 1) % 16;
+    tail_ = (tail_ + 1) % kLogQueueLines;
     ++count_;
 }
 void SerialLogger::event(const char* name, const char* result, const Frame* frame,
                          const RadioEvent* rx, int16_t code, uint32_t toa, uint8_t sf) {
-    char line[512];
+    char line[kLogLineBytes];
     char identity[192];
     if (frame) std::snprintf(identity, sizeof(identity),
         "source_id=%u,destination_id=%u,sequence=%u,boot_id=%" PRIu32 ",frame_id=%" PRIu32 ",config_version=%u,schedule_version=%u",
@@ -42,12 +42,12 @@ void SerialLogger::drain() {
     if (available <= 0) return;
     size_t bytes = std::strlen(lines_[head_]) - offset_;
     if (bytes > static_cast<size_t>(available)) bytes = static_cast<size_t>(available);
-    if (bytes > 128) bytes = 128;
+    if (bytes > kLogWriteChunk) bytes = kLogWriteChunk;
     const size_t written = Serial.write(reinterpret_cast<const uint8_t*>(lines_[head_] + offset_), bytes);
     offset_ += written;
     if (lines_[head_][offset_] == '\0') {
         offset_ = 0;
-        head_ = (head_ + 1) % 16;
+        head_ = (head_ + 1) % kLogQueueLines;
         --count_;
     }
 }

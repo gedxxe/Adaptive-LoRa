@@ -1,0 +1,27 @@
+$ pio test -e native -f test_serial_logger
+# Iteration 048 red run: the new ERR-094 tests against serial_logger.{h,cpp} from main at aa862fa, with kLogLineBytes defined as the old 512-byte slot so the tests compile.
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 18 tests
+
+Processing test_serial_logger in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_serial_logger\test_main.cpp:95: test_queue_bound_and_fifo	[PASSED]
+test\test_serial_logger\test_main.cpp:96: test_backpressure_retains_queued_line_without_write	[PASSED]
+test\test_serial_logger\test_main.cpp:97: test_short_writes_preserve_bytes_and_128_byte_budget	[PASSED]
+test\test_serial_logger\test_main.cpp:98: test_zero_byte_write_does_not_discard_line	[PASSED]
+test\test_serial_logger\test_main.cpp:99: test_oversized_text_counted_without_partial_line	[PASSED]
+test\test_serial_logger\test_main.cpp:68: test_widest_link_sample_is_queued_whole: Expected 0 Was 1	[FAILED]
+test\test_serial_logger\test_main.cpp:101: test_line_that_fills_the_slot_is_dropped_not_cut	[PASSED]
+test\test_serial_logger\test_main.cpp:102: test_unavailable_metrics_are_na_and_real_formatter_is_used	[PASSED]
+Program received signal CTRL_BREAK_EVENT (None)
+------------ native:test_serial_logger [ERRORED] Took 3.24 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment    Test                Status    Duration
+-------------  ------------------  --------  ------------
+native         test_serial_logger  ERRORED   00:00:03.243
+
+============= 9 test cases: 1 failed, 7 succeeded in 00:00:03.243 =============
+Exit code: 1

@@ -27,3 +27,6 @@ Thumbs.db
 
 # Keep local copies of research papers out of the publication tree.
 /paper-references/*.pdf
+
+# Stray ESP-IDF component manifest seen in local checkouts. The firmware does not use it.
+/src/idf_component.yml

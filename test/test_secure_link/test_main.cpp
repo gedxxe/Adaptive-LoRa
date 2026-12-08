@@ -841,6 +841,65 @@ void randomized_secure_soak_keeps_slots_and_ack_meaning() {
     }
 }
 
+namespace {
+// Frames in one v7 sweep of the full registry when every position needs one DATA SF.
+unsigned secureSweepFrames(uint8_t sf) {
+    std::array<uint8_t, kPopulationLimit> profiles;
+    profiles.fill(sf);
+    Rotation rotation{kPopulationLimit};
+    unsigned frames = 0;
+    do {
+        TEST_ASSERT_TRUE(rotation.select(1, kBenchPayloadBytes, profiles.data()).count);
+        ++frames;
+    } while (rotation.next);
+    return frames;
+}
+}
+
+// One Gateway with 128 provisioned Clients on an ideal channel. Signed
+// control, authenticated Requests and encrypted DATA serve every registry
+// position exactly once in one sweep. Every Client verifies every Beacon,
+// so this run is slow on the host. The rotating suite runs two sweeps.
+void full_secure_registry_serves_each_of_128_clients_once_per_sweep() {
+    soak::Settings settings;
+    settings.seed = 228;
+    settings.clients = kPopulationLimit;
+    settings.registered = kPopulationLimit;
+    settings.controlLossPerMille = settings.dataLossPerMille = 0;
+    settings.stallPerMille = settings.refusePerMille = 0;
+    settings.clientRebootPerMille = settings.gatewayRebootPerMille = 0;
+    settings.mobilityPerMille = settings.outagePerMille = 0;
+    const unsigned sweep = secureSweepFrames(kBaseSf);
+    settings.frames = 1 + sweep;  // The quiet superframe after boot, then one sweep.
+    soak::Network network(settings);
+    network.run();
+    network.report("secure_128_ideal");
+    std::printf("SWEEP,profile=secure,clients=%u,sf=%u,frames=%u,seconds=%lu\n", unsigned(kPopulationLimit),
+                unsigned(kBaseSf), sweep, static_cast<unsigned long>(sweep) * kAdaptivePeriodUs / 1000000u);
+    TEST_ASSERT_EQUAL_UINT(kPopulationLimit, network.deliveries());
+    for (uint16_t i = 0; i < kPopulationLimit; ++i) {
+        const auto& client = network.client(i);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(1, network.deliveriesFrom(client.id), "Gateway deliveries per Client");
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(1, client.accepted, "Client ACKs per Client");
+        TEST_ASSERT_EQUAL_UINT(0, client.missing + client.unknown);
+    }
+}
+
+// The full v7 registry with loss, stalls, refusals, resets and changing
+// links. Checks the calendar, authentication and ACK invariants.
+void randomized_128_client_secure_rotation_keeps_invariants() {
+    soak::Settings settings;
+    settings.seed = 231;
+    settings.rule = AdrRule::LEGACY;
+    settings.clients = kPopulationLimit;
+    settings.registered = kPopulationLimit;
+    settings.frames = 60;
+    soak::Network network(settings);
+    network.run();
+    network.report("secure_128_harsh");
+    TEST_ASSERT_GREATER_THAN_UINT(0, network.deliveries());
+}
+
 void setUp() { Serial.output.clear(); }
 void tearDown() {}
 
@@ -873,5 +932,7 @@ int main() {
     RUN_TEST(radio_stages_secure_packet_and_propagates_bounded_launch_failure);
     RUN_TEST(secure_beacon_preparation_overrun_does_not_issue_set_tx);
     RUN_TEST(randomized_secure_soak_keeps_slots_and_ack_meaning);
+    RUN_TEST(full_secure_registry_serves_each_of_128_clients_once_per_sweep);
+    RUN_TEST(randomized_128_client_secure_rotation_keeps_invariants);
     return UNITY_END();
 }

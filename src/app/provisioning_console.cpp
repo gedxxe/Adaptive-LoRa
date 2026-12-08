@@ -76,7 +76,7 @@ ConsoleAction ProvisioningConsole::execute() {
     } else {
         uint32_t n = 0;
         const uint32_t max = !std::strcmp(key, "hello-interval-ms") ? kMaxHelloIntervalMs :
-                             (!std::strcmp(key, "network-id") ? 65535 : 65534);
+                             (!std::strcmp(key, "network-id") ? kMaxNetworkId : kMaxNodeId);
         if (!number(value, max, n)) { error_ = "invalid_number"; return ConsoleAction::ERROR; }
         if (!std::strcmp(key, "network-id")) candidate.networkId = static_cast<uint16_t>(n);
         else if (!std::strcmp(key, "node-id")) candidate.nodeId = static_cast<uint16_t>(n);

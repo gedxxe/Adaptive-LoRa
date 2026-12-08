@@ -310,6 +310,142 @@ void randomized_rotation_soak_keeps_slots_and_ack_meaning() {
     }
 }
 
+namespace {
+// Frames in one sweep of the full registry when every position needs the same DATA SF.
+unsigned sweepFrames(uint8_t sf) {
+    std::array<uint8_t, kPopulationLimit> profiles;
+    profiles.fill(sf);
+    Rotation rotation{kPopulationLimit};
+    unsigned frames = 0;
+    do {
+        TEST_ASSERT_TRUE(rotation.select(1, kBenchPayloadBytes, profiles.data()).count);
+        ++frames;
+    } while (rotation.next);
+    return frames;
+}
+
+soak::Settings fullRegistry(uint32_t seed) {
+    soak::Settings settings;
+    settings.seed = seed;
+    settings.clients = kPopulationLimit;
+    settings.registered = kPopulationLimit;
+    return settings;
+}
+}
+
+// One Gateway, 128 registered Clients, an ideal channel and SF7 links. The
+// production state machines serve every registry position exactly once per
+// sweep and deliver each Client's sample on its turn.
+void full_registry_serves_each_of_128_clients_once_per_sweep() {
+    auto settings = fullRegistry(128);
+    settings.controlLossPerMille = settings.dataLossPerMille = 0;
+    settings.stallPerMille = settings.refusePerMille = 0;
+    settings.clientRebootPerMille = settings.gatewayRebootPerMille = 0;
+    settings.mobilityPerMille = settings.outagePerMille = 0;
+    const unsigned sweep = sweepFrames(kBaseSf);
+    TEST_ASSERT_EQUAL_UINT((kPopulationLimit + kMaxClients - 1) / kMaxClients, sweep);
+    settings.frames = 1 + 2 * sweep;  // The quiet superframe after boot, then two sweeps.
+    soak::Network network(settings);
+    network.run();
+    network.report("rotating_128_ideal");
+    std::printf("SWEEP,profile=rotating,clients=%u,sf=%u,frames=%u,seconds=%lu\n", unsigned(kPopulationLimit),
+                unsigned(kBaseSf), sweep, static_cast<unsigned long>(sweep) * kAdaptivePeriodUs / 1000000u);
+    TEST_ASSERT_EQUAL_UINT(2u * kPopulationLimit, network.deliveries());
+    for (uint16_t i = 0; i < kPopulationLimit; ++i) {
+        const auto& client = network.client(i);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(2, network.deliveriesFrom(client.id), "Gateway deliveries per Client");
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(2, client.accepted, "Client ACKs per Client");
+        TEST_ASSERT_EQUAL_UINT(0, client.missing + client.unknown);
+    }
+}
+
+// Stationary Clients with a site-survey mix of DATA SF floors from SF7 to
+// SF10, random control and DATA loss, loop stalls and application
+// refusals. Every Client starts at SF7, so the Gateway must find each
+// Client's SF one review per turn. Every Client that SF9 or lower can reach
+// delivers. A Client that needs SF10 can still be waiting after 200 frames,
+// because a single frame without its DATA ends an SF10 trial (ERR-095), so
+// those are counted and reported rather than bounded.
+void full_registry_with_fixed_link_mix_reaches_every_client_below_sf10() {
+    const AdrRule rules[] = {AdrRule::LEGACY, AdrRule::MARGIN_KALMAN};
+    for (uint32_t seed = 41; seed <= 42; ++seed) {
+        auto settings = fullRegistry(seed);
+        settings.rule = rules[seed % 2];
+        settings.stationaryFloors = true;
+        settings.mobilityPerMille = settings.outagePerMille = 0;
+        settings.clientRebootPerMille = settings.gatewayRebootPerMille = 0;
+        settings.frames = 200;
+        soak::Network network(settings);
+        network.run();
+        network.report("rotating_128_stationary");
+        unsigned waitingAtSf10 = 0;
+        for (uint16_t i = 0; i < kPopulationLimit; ++i) {
+            const auto& client = network.client(i);
+            if (network.deliveriesFrom(client.id)) continue;
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(phy::maxDataSf, client.minSf, "A Client reachable below SF10 never delivered");
+            ++waitingAtSf10;
+        }
+        std::printf("STATIONARY,seed=%lu,rule=%s,sf10_without_delivery=%u\n", static_cast<unsigned long>(seed),
+                    adrRuleName(settings.rule), waitingAtSf10);
+    }
+}
+
+// Full registry with every fault the harness models, including Gateway and
+// Client resets and changing link needs. Checks the calendar and ACK
+// invariants. Delivery gaps under this model are reported, not bounded.
+void randomized_128_client_rotation_keeps_invariants() {
+    const AdrRule rules[] = {AdrRule::LEGACY, AdrRule::MARGIN_EWMA, AdrRule::MARGIN_KALMAN};
+    for (uint32_t seed = 31; seed <= 33; ++seed) {
+        auto settings = fullRegistry(seed);
+        settings.rule = rules[seed % 3];
+        settings.frames = 100;
+        soak::Network network(settings);
+        network.run();
+        network.report("rotating_128_harsh");
+        TEST_ASSERT_GREATER_THAN_UINT(0, network.deliveries());
+    }
+}
+
+#if defined(ADAPTIVE_LORA_LONG_SOAK)
+// Opt-in evidence for ERR-095, about 25 minutes on a desktop:
+// PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=1 pio test -e native_rotating -v
+// Eight seeds, two rules, with the default loop-stall model and without
+// stalls. Reports how many Clients that need SF10 never delivered in 200 frames.
+void long_stationary_sweep_reports_sf10_convergence() {
+    const AdrRule rules[] = {AdrRule::LEGACY, AdrRule::MARGIN_KALMAN};
+    for (const uint32_t stall : {3u, 0u}) {
+        for (uint32_t seed = 41; seed <= 48; ++seed) {
+            for (const auto rule : rules) {
+                auto settings = fullRegistry(seed);
+                settings.rule = rule;
+                settings.stationaryFloors = true;
+                settings.mobilityPerMille = settings.outagePerMille = 0;
+                settings.clientRebootPerMille = settings.gatewayRebootPerMille = 0;
+                settings.stallPerMille = stall;
+                settings.frames = 200;
+                soak::Network network(settings);
+                network.run();
+                network.report("rotating_128_long");
+                unsigned sf10 = 0, waiting = 0;
+                for (uint16_t i = 0; i < kPopulationLimit; ++i) {
+                    const auto& client = network.client(i);
+                    if (client.minSf != phy::maxDataSf) {
+                        TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(0, network.deliveriesFrom(client.id),
+                                                              "A Client reachable below SF10 never delivered");
+                        continue;
+                    }
+                    ++sf10;
+                    waiting += !network.deliveriesFrom(client.id);
+                }
+                std::printf("LONG_STATIONARY,seed=%lu,rule=%s,stall_per_mille=%lu,sf10_clients=%u,"
+                            "sf10_without_delivery=%u\n", static_cast<unsigned long>(seed), adrRuleName(rule),
+                            static_cast<unsigned long>(stall), sf10, waiting);
+            }
+        }
+    }
+}
+#endif
+
 void setUp() {}
 void tearDown() {}
 
@@ -325,5 +461,11 @@ int main() {
     RUN_TEST(retry_after_lost_ack_is_not_delivered_twice);
     RUN_TEST(adr_state_survives_other_groups_without_affecting_peers);
     RUN_TEST(randomized_rotation_soak_keeps_slots_and_ack_meaning);
+    RUN_TEST(full_registry_serves_each_of_128_clients_once_per_sweep);
+    RUN_TEST(full_registry_with_fixed_link_mix_reaches_every_client_below_sf10);
+    RUN_TEST(randomized_128_client_rotation_keeps_invariants);
+#if defined(ADAPTIVE_LORA_LONG_SOAK)
+    RUN_TEST(long_stationary_sweep_reports_sf10_convergence);
+#endif
     return UNITY_END();
 }

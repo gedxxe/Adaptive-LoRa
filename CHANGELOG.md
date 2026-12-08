@@ -3,6 +3,30 @@
 This file records externally relevant firmware and documentation
 changes. It is not a substitute for the append-only build memory.
 
+## 0.2.0-alpha.7 — 2026-12-09
+
+Gateway SF policy bookkeeping and logging fixes. Wire versions, PHY,
+credentials and NVS are unchanged, so alpha.6 and alpha.7 boards
+interoperate. Update the Gateway to get the fixes.
+
+- A valid Request now keeps the Client's SF state active even when the
+  Gateway fails to send that frame's Grant. Before, four such frames
+  discarded an unconfirmed higher-SF trial and restarted the search
+  (ERR-093).
+- Adaptive `V3_LINK_SAMPLE` lines keep their last fields at the widest
+  values. A line that cannot fit the 640-byte logger slot is counted in
+  `log_dropped` instead of being cut (ERR-094).
+- The native soak runs all 128 registry positions through the production
+  Gateway and Client state machines in wire v6 and v7.
+- The agent guide adds a reading order, project context, a state ledger
+  checked by the consistency checker, a repository map, role cards for
+  solo, supervisor and worker agents, templates and tool notes, and a
+  pull request template. The checker also resolves link anchors in the
+  current pages.
+- Remaining firmware literals have names: ID limits, the console input
+  budget, the reboot settle time, the v1 first HELLO delay and the display
+  reset timing. Values are unchanged.
+
 ## 0.2.0-alpha.6 — 2026-12-08
 
 Configuration storage and build changes. Wire versions, PHY and

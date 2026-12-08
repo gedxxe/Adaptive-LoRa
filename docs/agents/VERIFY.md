@@ -63,9 +63,23 @@ rows that the protocol tables quote.
 soak runs from `test/support/soak_network.h`. They print one `SOAK` line
 per run. A failure names the invariant, seed, time and node. Set
 `settings.trace` for that seed to print each frame and the Gateway's SF
-reviews. Keep new seeds deterministic and keep the harness free of
-protocol logic: it models the channel and checks the calendar through
-the production functions.
+reviews, and `settings.traceNode` to keep only one Client's lines in a
+large run. `settings.stationaryFloors` draws each Client's DATA SF floor
+once, as for fixed meters. The rotating and secure suites run the full
+128-Client registry, so `native_rotating` takes about three minutes and
+`native_secure` longer. Keep new seeds deterministic and keep the harness
+free of protocol logic: it models the channel and checks the calendar
+through the production functions.
+
+An opt-in sweep repeats the stationary 128-Client case over 32 runs for
+ERR-095. It is not part of the matrix and takes 25 to 30 minutes:
+
+```sh
+PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=1 pio test -e native_rotating -v
+```
+
+On Windows PowerShell, set `$env:PLATFORMIO_BUILD_FLAGS` first and clear
+it afterwards, because the variable applies to every build in the shell.
 
 ## Review before commit
 
@@ -115,6 +129,8 @@ ERR-040 were never assigned. Do not fill those gaps.
 | [DECISIONS](../en/DECISIONS.md) and its [Chinese companion](../zh-CN/DECISIONS.md) | When a decision changes | A new `ADR-NNN` in both languages |
 | [CHANGELOG](../../CHANGELOG.md) | Release, behavior or user-visible documentation changes | An entry under the release or under Unreleased |
 | Chinese guides | When an operator procedure or decision changes | The matching section in `docs/zh-CN/` |
+| [STATE](STATE.md) | Every iteration | The ledger table, last iteration, in-flight rows, next steps and open risks. The checker compares the table with the records. |
+| [Backlog](BACKLOG.md) | Every iteration | Mark finished items with the iteration number and add new ones |
 
 ### Build memory entry
 
@@ -172,6 +188,9 @@ List:
 - Unresolved risks and the milestone state.
 - The next task.
 - Publication state: branch, commit, PR and merge status.
+
+The [pull request template](../../.github/pull_request_template.md)
+carries the same fields.
 
 Keep the evidence classes separate. A compile, a native test, an
 analytical model, a simulation and a physical measurement each prove

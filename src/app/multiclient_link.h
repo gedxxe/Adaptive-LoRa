@@ -60,6 +60,7 @@ private:
     void logLinkSamples(bool timingOk);
     void invalidatePrimaryRx(uint64_t at);
     bool prepareSf(uint8_t sf, uint64_t now);
+    void trackAdrSession(uint8_t slot, uint32_t clientBoot);
     void admitProfiles();
     size_t adrIndex(uint8_t slot) const;
     uint32_t opportunity(uint8_t slot) const;

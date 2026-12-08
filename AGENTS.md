@@ -1,10 +1,11 @@
 # AGENTS.md — Adaptive-LoRa engineering contract
 
 This contract applies to every person and AI agent that changes this
-repository. [CLAUDE.md](CLAUDE.md) imports it, so Codex and Claude work
-from the same rules. The [agent guide](docs/agents/README.md) holds the
-detail: firmware rules, verification, writing, orchestration and open
-work.
+repository. [CLAUDE.md](CLAUDE.md) imports it, so Codex, Claude and any
+other agent work from the same rules. The [agent guide](docs/agents/README.md)
+holds the detail: the reading order, project context, current state,
+repository map, role cards, templates, firmware rules, verification,
+writing, orchestration and open work.
 
 ## Project
 
@@ -17,33 +18,44 @@ systems and machine-specific paths out of it.
 
 | Item | Current state |
 |---|---|
-| Release | Firmware `0.2.0-alpha.6`, NVS schema 1, Arduino/C++17, `jgromes/RadioLib@7.8.1` |
+| Release | Firmware `0.2.0-alpha.7`, NVS schema 1, Arduino/C++17, `jgromes/RadioLib@7.8.1` |
 | Boards | Two Heltec WiFi LoRa 32 V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, stock monopoles. V3.2 schematic and Arduino V3 variant as references. Do not assume PSRAM. |
 | Default build | `heltec_wifi_lora_32_V3_adaptive`: wire v5, fixed roster of up to eight Clients, 15 s superframe, SF9 control, DATA SF7–SF10 |
-| Other builds | Wire v1, v2 and v3 comparison images. Opt-in wire v6 rotation and wire v7 authenticated candidate, both registering up to 128 Clients. [Build profiles](docs/agents/FIRMWARE.md#build-profiles) |
-| Evidence | Software verified on the host. M0–M2 physical acceptance is IN PROGRESS. Radio timing and range are NOT MEASURED. [Results](docs/en/PROGRESS.md) · [Open work](docs/agents/BACKLOG.md) |
+| Other builds | Wire v1, v2 and v3 comparison images. Opt-in wire v6 rotation and wire v7 authenticated candidate, both registering up to 128 Clients per Gateway and serving at most eight per frame in turn. [Build profiles](docs/agents/FIRMWARE.md#build-profiles) |
+| Evidence | Software verified on the host, including all 128 registry positions in the soak. M0–M2 physical acceptance is IN PROGRESS. Radio timing and range are NOT MEASURED. [Results](docs/en/PROGRESS.md) · [Open work](docs/agents/BACKLOG.md) · [Current state](docs/agents/STATE.md) |
 
 ## Before editing
 
 1. Inspect the workspace, `git status` and fetched remote refs. Preserve
    user work.
-2. Read [README.md](README.md), the [agent guide](docs/agents/README.md)
-   and the canonical documents for your task:
-   [setup and field test](docs/en/BENCH_RUNBOOK.md),
-   [protocol and equations](docs/en/SCHEDULED_LINK.md) and
-   [results](docs/en/PROGRESS.md).
+2. Follow the [reading order](docs/agents/README.md#reading-order) one
+   page at a time before you plan or edit: this contract, the agent guide,
+   [context](docs/agents/CONTEXT.md), [state](docs/agents/STATE.md),
+   [repository map](docs/agents/REPO_MAP.md), your role card, the pages
+   for your task, the latest record entries and the source. Do not start
+   from a single source file or document.
 3. The [build memory](docs/en/BUILD_MEMORY.md), [error log](docs/en/ERROR_LOG.md)
    and [decisions](docs/en/DECISIONS.md) are long append-only records.
    Read their latest entries, then search them for the modules, ERR and
    ADR numbers that touch your change.
-4. Read the source and tests for the boundary you will change.
-5. English is canonical. Align the Chinese companion when a decision or
+4. English is canonical. Align the Chinese companion when a decision or
    operator procedure changes.
 
 Earlier hardware audits, comparison formats and test plans are in the
 [pinned documentation snapshot](docs/en/PROGRESS.md#past-work). The
 [archived start prompt](docs/agents/archive/CODEX_START_PROMPT.md) is
 history, not instructions.
+
+## Roles
+
+A role belongs to the session, not to the tool. Codex and Claude can each
+work [solo](docs/agents/roles/SOLO.md), as the
+[supervisor](docs/agents/roles/SUPERVISOR.md) who plans, audits,
+integrates and writes the shared records, or as a
+[worker](docs/agents/roles/WORKER.md) on one lane. Swap roles or agents
+through the [handover procedure](docs/agents/ORCHESTRATION.md#swapping-roles-and-agents)
+and keep [STATE](docs/agents/STATE.md) current, so the next agent starts
+from the same facts.
 
 ## Bench and RF safety
 
@@ -123,9 +135,11 @@ unrelated libraries.
   check every exit code.
 - Every coding or build iteration, including a failed one, appends to
   BUILD_MEMORY, refreshes PROGRESS, records errors and blocking warnings
-  in ERROR_LOG, appends an ADR when a decision changes and updates
-  CHANGELOG for release or behavior changes. Align the Chinese decisions
-  and procedures. Save useful complete command output under `logs/`.
+  in ERROR_LOG, appends an ADR when a decision changes, updates
+  CHANGELOG for release or behavior changes, and updates
+  [STATE](docs/agents/STATE.md) and the backlog. Align the Chinese
+  decisions and procedures. Save useful complete command output under
+  `logs/`.
   [Records checklist](docs/agents/VERIFY.md#records)
 - Preserve earlier iteration, error and ADR records and completed logs
   byte for byte. Append a correction note instead of rewriting evidence.
@@ -146,12 +160,14 @@ unrelated libraries.
   commit and push the scoped branch, then merge its PR after review and
   the required checks pass. Follow any task-specific request to keep
   work local or leave the PR open. Leave a PR that changes this file or
-  `docs/agents/` open for the owner's review.
+  `docs/agents/` open for the owner's review unless the owner asks for it
+  to be merged.
 - Use a normal merge commit. Never force-push, rebase, squash or delete
   historical branches.
 - When several agents share a task, follow
-  [orchestration](docs/agents/ORCHESTRATION.md): one lead agent owns the
-  shared records and numbering.
+  [orchestration](docs/agents/ORCHESTRATION.md): one supervisor owns the
+  shared records and numbering, and audits every worker branch before
+  it merges.
 - Publish sanitized project files only. Exclude caches, binaries,
   credentials, local configuration, private backups and unlicensed
   research PDFs. Preserve third-party license references.

@@ -683,3 +683,24 @@ frame, which rules out a rotation that stops on one registry position. A
 closed form of the single-Client reservation serves the assertion, and
 native tests compare it with `reservationUs()`. Every source, test and
 tool file carries an SPDX line, and the checker enforces it.
+
+## ADR-055 — Role-neutral agent handbook with a checked state ledger
+
+Every agent follows one reading order before it plans or edits:
+AGENTS.md, the agent guide, a project context page, a state ledger, a
+repository map, its role card, the task pages, the latest records and the
+source. Roles belong to the session, not to the tool. Codex or Claude can
+work solo, supervise or work one lane, with the same cards, task brief,
+handoff, audit report and session handover templates, and tool notes in
+`docs/agents/adapters/`. The supervisor assigns numbers, audits every
+worker branch before it merges and writes the shared records. Roles and
+agents swap at an iteration boundary, or mid-iteration through a pushed
+branch, an "In flight" row in STATE and a written handover.
+
+`docs/agents/STATE.md` holds the release, the default build, the last
+iteration, ERR and ADR numbers and the next free ones. The consistency
+checker compares it with `VERSION`, `platformio.ini` and the records, and
+fails when a page in `docs/agents/` is missing from the guide, when the
+reading order changes shape, or when a link fragment in a current page
+does not resolve. This extends ADR-051. Firmware, wire, PHY and NVS are
+not part of this decision.

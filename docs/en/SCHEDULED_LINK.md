@@ -264,7 +264,7 @@ refer to the active Gateway session.
 | Symbol | Meaning | Current value |
 |---|---|---:|
 | $\nu_{\mathrm{obs}}$, $\nu_{\mathrm{up}}$ | Size of the eligible-report window and misses needed to request an increase | 3, 2 |
-| $\nu_{\mathrm{idle}}$ | Frame-ID gap that frees a higher-SF reservation | 4 |
+| $\nu_{\mathrm{idle}}$ | Frame-ID gap since the last validated Request that frees a higher-SF reservation. A Grant that the Gateway fails to send does not age it. | 4 |
 | $\nu_{\mathrm{lock}}$, $\nu_{\mathrm{probe}}$ | First-attempt deliveries required to lock or consider a lower SF | 3, 6 |
 | $\nu_{\mathrm{ack}}$, $\nu_{\mathrm{hold}}$ | Trial deadline and failed recovery cooldown in frame IDs, and first-attempt deliveries in the downshift hold | 6, 8 |
 
