@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include <unity.h>
 #include <cstring>
 #include <initializer_list>
@@ -14,7 +15,8 @@ constexpr uint8_t goldenClient[24] = {
     0x01, 0x00, 0x02, 0x00, 0x01, 0x00, 0x00, 0x00,
     0x88, 0x13, 0x00, 0x00, 0xe7, 0x73, 0xe5, 0x84
 };
-constexpr uint8_t expectedNamespace[] = {0x6d, 0x69, 0x64, 0x65, 0x61, 0x2d, 0x70, 0x32, 0x70, 0};
+// The plaintext role record uses the project's own namespace prefix (ADR-053).
+constexpr char expectedNamespace[] = "alora_cfg";
 // Keep the original schema-1 fixture to check existing saved intervals.
 DeviceConfig client() { DeviceConfig c; c.role = DeviceRole::CLIENT; c.helloIntervalMs = 5000; return c; }
 DeviceConfig gateway() { auto c = client(); c.role = DeviceRole::GATEWAY; c.nodeId = c.gatewayId; return c; }

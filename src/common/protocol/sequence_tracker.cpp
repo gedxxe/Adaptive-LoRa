@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "sequence_tracker.h"
 
 namespace adaptive_lora {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include <unity.h>
 #include <initializer_list>
 #include <cstdio>

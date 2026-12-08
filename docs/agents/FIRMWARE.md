@@ -116,7 +116,10 @@ general event API are still open.
 - Fixed buffers, explicit little-endian serialization, a 28-byte header,
   a 96-byte frame limit and a nine-byte v1 ACK payload.
 - Preserve protocol v1 HELLO/ACK, the error classifications and the NVS
-  namespace, keys, schema and blob layout.
+  keys, schema and blob layout. Since `0.2.0-alpha.6` the plaintext role
+  record lives in `alora_cfg` (ADR-053). A board saved by an earlier
+  plaintext image enters provisioning until its role is set again. There
+  is no migration from the earlier namespace.
 - The v7 inner codec keeps the 96 B limit. Its security envelope can
   reach 237 B. See the [v7 wire contract](../en/SCHEDULED_LINK.md#secure-wire-v7).
 - The adaptive Client generates a 32 B ASCII sample and the Gateway
@@ -202,3 +205,12 @@ aligned with scheduling, authentication and ADR policy.
 - `tools/check_consistency.py` pins selected constants. If you change one
   on purpose, update the checker, its test, the documents and an ADR in
   the same change.
+- Every source, test and tool file starts with
+  `SPDX-License-Identifier: GPL-3.0-only`. The checker enforces it.
+- Firmware builds pin `SOURCE_DATE_EPOCH` to the commit time through
+  `tools/reproducible_build.py` (ADR-054). Do not add other build-time
+  values such as paths or random seeds to the image.
+- `multiclient_protocol.h` asserts that one Client at the largest payload
+  and highest DATA SF fits a rotating frame. If a timing or size change
+  breaks that assertion, the rotation would stall on that position:
+  change the parameters, not the assertion.

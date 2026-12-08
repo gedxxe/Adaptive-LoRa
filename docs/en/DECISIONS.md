@@ -660,3 +660,26 @@ work during the wait. Release `0.2.0-alpha.5` carries the change. Wire
 versions, PHY, credentials and NVS are unchanged, so alpha.4 and alpha.5
 boards interoperate, and an alpha.4 Gateway keeps its immediate Beacon.
 Algorithm 1, both protocol pages and both setup guides state the rule.
+
+## ADR-053 — Store the plaintext role under the project namespace
+
+The plaintext role record moves to the NVS namespace `alora_cfg`,
+alongside the secure records in `alora_v7cfg` and `alora_sec`. The key
+`device`, schema 1 and the 24-byte blob are unchanged. The firmware does
+not read the earlier namespace, so a board configured by an image before
+`0.2.0-alpha.6` enters provisioning with the radio off until its role is
+set again. This replaces the namespace clause of ADR-011. Completed logs
+and the Git history keep the earlier bytes, since records are not
+rewritten.
+
+## ADR-054 — Reproducible images and a build-time rotation check
+
+Firmware environments run `tools/reproducible_build.py` before the build.
+It sets `SOURCE_DATE_EPOCH` to the HEAD commit time unless the variable is
+already set, so two clean builds of one commit with one toolchain give the
+same image. Without Git the build keeps its compile time. Rotating builds
+assert that one Client at the largest payload and highest DATA SF fits a
+frame, which rules out a rotation that stops on one registry position. A
+closed form of the single-Client reservation serves the assertion, and
+native tests compare it with `reservationUs()`. Every source, test and
+tool file carries an SPDX line, and the checker enforces it.

@@ -703,6 +703,20 @@ void secure_reservation_matches_the_published_model() {
     TEST_ASSERT_EQUAL_UINT32(12665760, reservationUs(single) + kAdaptiveTailUs);
 }
 
+void single_client_closed_form_matches_reservation() {
+    // The rotating build asserts that this value fits a frame at the largest size and SF.
+    const uint8_t sizes[] = {0, 1, 8, 32, kMaxData};
+    for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf) {
+        for (const auto bytes : sizes) {
+            Plan plan;
+            plan.count = 1;
+            plan.slots[0] = {1, bytes, sf};
+            TEST_ASSERT_EQUAL_UINT32(reservationUs(plan), singleReservationUs(bytes, sf));
+        }
+    }
+    TEST_ASSERT_TRUE(singleReservationUs(kMaxData, phy::maxDataSf) + kAdaptiveTailUs <= kAdaptivePeriodUs);
+}
+
 void capacity_accounts_for_each_secure_frame_and_guard() {
     for (uint16_t count : {1, 4, 8, 16, 32, 63, 64, 70, 84, 96, 128}) {
         for (uint8_t profile = kBaseSf; profile <= phy::maxDataSf + 1; ++profile) {
@@ -854,6 +868,7 @@ int main() {
     RUN_TEST(last_registered_client_waits_and_delivers_on_its_group);
     RUN_TEST(missed_crypto_deadline_does_not_start_radio_tx);
     RUN_TEST(capacity_accounts_for_each_secure_frame_and_guard);
+    RUN_TEST(single_client_closed_form_matches_reservation);
     RUN_TEST(secure_reservation_matches_the_published_model);
     RUN_TEST(radio_stages_secure_packet_and_propagates_bounded_launch_failure);
     RUN_TEST(secure_beacon_preparation_overrun_does_not_issue_set_tx);

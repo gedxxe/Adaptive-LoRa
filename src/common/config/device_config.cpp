@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "device_config.h"
 #include "common/protocol/frame_codec.h"
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Stream one board or a Gateway with up to eight Clients to a new directory.
 
 Only status commands are sent unless --no-status is used. Opening a port can

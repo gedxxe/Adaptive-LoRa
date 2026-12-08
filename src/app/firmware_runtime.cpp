@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "firmware_runtime.h"
 #if defined(ADAPTIVE_LORA_SECURE) && !defined(ADAPTIVE_LORA_NATIVE_TEST)
 #include <esp_heap_caps.h>

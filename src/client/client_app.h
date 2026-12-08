@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "common/diagnostics/serial_logger.h"
 #include "common/diagnostics/display_snapshot.h"

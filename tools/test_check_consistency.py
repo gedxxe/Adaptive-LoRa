@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 from pathlib import Path
 import shutil
 import tempfile
@@ -92,6 +93,10 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("v7 sweep row for 128" in e for e in failures))
         self.assertTrue(any("zh-CN" in e and "rotation sweep row for 84" in e for e in failures))
         self.assertTrue(any("v7 frame budget row for SF7" in e for e in failures))
+
+    def test_project_sources_keep_the_license_line(self):
+        self.mutate("include/radio_config.h", "// SPDX-License-Identifier: GPL-3.0-only", "// Radio settings")
+        self.assertTrue(any("include/radio_config.h: missing SPDX" in e for e in check(self.root)))
 
     def test_bad_current_region_markers_are_rejected(self):
         with self.assertRaises(ValueError):

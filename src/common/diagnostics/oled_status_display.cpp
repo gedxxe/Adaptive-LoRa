@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "oled_status_display.h"
 
 #if defined(ADAPTIVE_LORA_OLED)

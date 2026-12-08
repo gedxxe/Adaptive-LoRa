@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "scheduled_protocol.h"
 #include "radio_config.h"
 #include <cstring>

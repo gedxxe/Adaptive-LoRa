@@ -85,6 +85,11 @@ config show
 config save
 ```
 
+Since `0.2.0-alpha.6` the plaintext images keep the role in a new NVS
+namespace. A board configured by an earlier plaintext image reports
+`CONFIG_INVALID` and enters provisioning with the radio off. Run the role
+commands again. Secure credentials are not affected.
+
 Give additional Clients unique node IDs 3–9. Check `config show`, wait for
 `CONFIG_SAVED`, send `reboot` and run `status`. Verify the role, IDs,
 `protocol=5` and `profile=adaptive` on every board. Replace earlier
@@ -257,7 +262,7 @@ boards. Restrict access and keep them out of Git and shared logs.
 
 ### Confirm delivery
 
-On each board, `status` reports `fw=0.2.0-alpha.5`, `protocol=7`,
+On each board, `status` reports `fw=0.2.0-alpha.6`, `protocol=7`,
 `profile=secure` and `build_id=adaptive-lora` on the current image.
 Verify the role, node ID and `registered_count` in `SCHEDULE_CONFIG`.
 If credentials are missing or invalid, expect `CONFIG_INVALID` followed by

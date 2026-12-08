@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Finite instrumentation of the exact Iteration 011 production generator.
 
 Requires Git, native g++, and existing native SDK shims. Does not run a device.

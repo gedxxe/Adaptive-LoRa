@@ -1452,3 +1452,13 @@ need fitted one frame. Rotation forms smaller groups instead, so wire v6
 and v7 lengthen the sweep rather than refuse. The default policy is
 unchanged. Item 5 of the research plan in PROGRESS covers a reclaim rule.
 [Trace](../../logs/test/iteration-046-soak-trace.log)
+
+## ERR-090 status, iteration 047
+
+Status CLOSED — VERIFIED on the host. Firmware environments now run
+`tools/reproducible_build.py`, which sets `SOURCE_DATE_EPOCH` to the HEAD
+commit time unless it is already set (ADR-054). Two clean secure builds in
+different directories, with no manual setting, gave SHA-256
+`05c57d24f5d60c6ac18acf1819458736450a4d9fe6b0d61495bffcc18df4a0a4`. A
+build from a source archive without Git still embeds its compile time.
+[Builds](../../logs/build/iteration-047-reproducible-build.log)

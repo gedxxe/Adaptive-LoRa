@@ -5,13 +5,13 @@
 <!-- current-state:start -->
 | Check | Result |
 |---|---|
-| Firmware / protocol | `0.2.0-alpha.5` / `5` (default) · `6` (rotation) · `7` (secure) |
+| Firmware / protocol | `0.2.0-alpha.6` / `5` (default) · `6` (rotation) · `7` (secure) |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
 | Adaptive image | `heltec_wifi_lora_32_V3_adaptive`, ESP32 build passed. Native cases 49/49, including all three ADR rules and the randomized soak. |
-| Rotating image | `heltec_wifi_lora_32_V3_rotating`, 9/9 native cases |
-| Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2, automatic test samples and 26/26 secure native cases passed |
+| Rotating image | `heltec_wifi_lora_32_V3_rotating`, 10/10 native cases |
+| Secure candidate | `heltec_wifi_lora_32_V3_secure`, schedule revision 2, automatic test samples and 27/27 secure native cases passed |
 | Fixed-SF image | `heltec_wifi_lora_32_V3_multiclient`, ESP32 build passed, 15/15 runtime cases |
-| Regression totals | 6 ESP32 builds plus the secure application-only build, 460/460 native cases and 87/87 Python cases passed |
+| Regression totals | 6 ESP32 builds plus the secure application-only build, 462/462 native cases and 92/92 Python cases passed |
 | Secure setup | Firmware-only updates reuse v7 credentials. The new-board installer passed host checks for empty NVS, layout, protections and readback. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
@@ -71,6 +71,8 @@ range trial. The current profiles still need field tests with 32 B samples.
 | The capture tool records nine streams with separate timestamps and hashes | Simulated serial ports. |
 | A Gateway that resets in the middle of a frame stays silent for one superframe and never transmits over the previous calendar | A deterministic restart test over eight Clients, and the randomized soak with resets at any time. Before the fix the soak caught the new Beacon overlapping a Client transmission. |
 | With random loss, loop stalls, resets and SF changes, no two packets overlap, every packet starts in its calendar slot, no ACK or MISSING result contradicts the Gateway, and no sample reaches the application twice | Randomized soak of the production state machines: 22 seeded runs, 1,440 simulated frames, 8 to 24 Clients on wire v5, v6 and v7. Model, not RF. |
+| One registry position cannot stop the rotation | A build-time assertion for one Client at 64 B and SF10, and native tests that compare its closed form with the firmware reservation for every SF and size |
+| Two clean builds of one commit give the same firmware image | Two secure builds in different directories with no manual setting gave the same SHA-256. Host builds only. |
 | The firmware reservation equals the published v5 and v7 equations | Native tests check the microsecond values that the model computes from the published terms. The checker compares the v5, v6 and v7 tables in both languages with the model. |
 
 [Capacity matrix](SCHEDULED_LINK.md#capacity-at-15-seconds) · [Build and test records](BUILD_MEMORY.md)

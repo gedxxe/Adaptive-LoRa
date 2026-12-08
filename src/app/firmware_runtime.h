@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #if defined(ADAPTIVE_LORA_MULTICLIENT) && !defined(ADAPTIVE_LORA_OLED)
 #error "The v3 firmware requires the board display"

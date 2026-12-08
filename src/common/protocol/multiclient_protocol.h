@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "scheduled_protocol.h"
 #include "radio_config.h"
@@ -149,9 +150,21 @@ constexpr uint32_t requestStart(uint8_t index) {
 constexpr uint32_t grantStart(uint8_t count) { return requestStart(count) + kSlotGuardUs; }
 uint32_t reservationUs(const Plan& plan);
 uint32_t requiredPeriodUs(const Roster& roster);
+// reservationUs() for one granted Client, in closed form for build checks.
+// The native tests compare the two for every DATA SF and size.
+constexpr uint32_t singleReservationUs(uint8_t bytes, uint8_t sf) {
+    return 2 * kSignedDelayUs + beaconAir(1) + grantStart(1) + grantAir(1) + kAfterControlUs +
+        kAttempts * (dataAir(bytes, sf) + kSlotGuardUs) +
+        (kAttempts - 1) * (feedbackAir(1) + kSlotGuardUs + kAfterFeedbackUs) +
+        kSlotGuardUs + feedbackAir(1) + kAfterFeedbackUs;
+}
 
 #if defined(ADAPTIVE_LORA_ROTATING)
 constexpr uint16_t kPopulationLimit = 128;
+// Rotation::select cannot form a group around a position that does not fit
+// a frame alone. Rule that out for every valid payload ceiling and DATA SF.
+static_assert(singleReservationUs(kMaxData, phy::maxDataSf) + kAdaptiveTailUs <= kAdaptivePeriodUs,
+              "One Client at the largest payload and DATA SF must fit a rotating frame");
 // Map a stable registry position to a unicast ID, leaving out the Gateway ID.
 constexpr uint16_t registeredId(uint16_t position, uint16_t gateway) {
     return position + (position + 1 >= gateway ? 2 : 1);

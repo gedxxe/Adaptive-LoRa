@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 046, 2026-12-08.
+Last reviewed: iteration 047, 2026-12-08.
 
 ## Milestones
 
@@ -96,17 +96,23 @@ Agents can do these without hardware.
 - **H5. Contention baseline.** Model a contention-based access scheme on
   the same single radio and payload, as listed in the
   [research map](../research/ALGORITHM_TRACEABILITY.md#close-the-research-gaps).
-- **H6. License headers.** The root `LICENSE` covers the repository, but
+- **H6. License headers.** Done in iteration 047: every source, test and
+  tool file carries the SPDX line, and the checker enforces it. The
+  original note follows. The root `LICENSE` covers the repository, but
   only 13 of the 99 project source, test and tool files carry
   `SPDX-License-Identifier: GPL-3.0-only`. Add the header to the rest in
   one comment-only change before a formal release or artifact submission.
-- **H7. Reproducible release images.** Ordinary builds differ only in
+- **H7. Reproducible release images.** Done in iteration 047: firmware
+  builds pin the commit time by default (ADR-054). The original note
+  follows. Ordinary builds differ only in
   compile timestamps. Fixing `SOURCE_DATE_EPOCH` to the commit time gave
   identical secure images in iteration 045 (ERR-090). Decide whether
   releases always use it, compare the other environments, and publish
   the digest with each release.
   [Recipe](VERIFY.md#reproducible-images)
-- **H8. Rotation with an oversized position.** If one registry position
+- **H8. Rotation with an oversized position.** Done in iteration 047: a
+  build-time assertion rules it out for every valid payload ceiling and
+  DATA SF (ADR-054). The original note follows. If one registry position
   cannot fit a frame on its own, `Rotation::select` returns an empty
   group without moving the cursor, and every later frame logs
   `infeasible_group`. The current 32 B ceiling fits one SF10 Client in

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Acceptance-requirement tests for host capture only; never opens real ports."""
 import contextlib
 import hashlib

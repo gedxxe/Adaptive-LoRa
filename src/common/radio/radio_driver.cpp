@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "radio_driver.h"
 #include "radio_config.h"
 

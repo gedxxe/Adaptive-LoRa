@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Host-only airtime budget; no radio access or production scheduling policy.
 
 Current equations: docs/en/SCHEDULED_LINK.md. The scenario grid below models a cached schedule.

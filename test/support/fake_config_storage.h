@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #ifndef ADAPTIVE_LORA_NATIVE_TEST
 #error "Fake configuration storage must never be used in firmware"

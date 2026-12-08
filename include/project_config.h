@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -6,7 +7,7 @@
 #endif
 
 namespace adaptive_lora {
-constexpr char kFirmwareVersion[] = "0.2.0-alpha.5";
+constexpr char kFirmwareVersion[] = "0.2.0-alpha.6";
 constexpr char kBuildId[] = "adaptive-lora";
 constexpr uint8_t kProtocolVersion = 1;
 constexpr uint16_t kConfigSchema = 1;
