@@ -12,7 +12,6 @@
 #include <utility>
 #include <vector>
 #include "app/multiclient_link.h"
-#include "payload_config.h"
 #include "fake_radio_transport.h"
 
 namespace adaptive_lora::test::soak {
@@ -232,7 +231,7 @@ private:
         TEST_ASSERT_NULL_MESSAGE(n.security->load(*n.credentials, config(n.id), soakEntropy),
                                  "Soak credentials did not load");
         n.link.reset(new MulticlientLink(config(n.id), n.radio, n.log, *n.payload, s_.registered,
-                                         kBenchPayloadBytes, *n.security, true, s_.rule));
+                                         kDefaultPayloadCeiling, *n.security, true, s_.rule));
         n.radio.mode = FakeRadioTransport::Mode::IDLE;
         n.radio.sf = kBaseSf;  // RadioLib begin() configures the base DATA SF.
         n.hasPending = false;
@@ -242,7 +241,7 @@ private:
 
     static bool receive(void* context, const PayloadDelivery& d) {
         auto& net = *static_cast<Network*>(context);
-        TEST_ASSERT_EQUAL_UINT8_MESSAGE(kBenchPayloadBytes, d.size, "Gateway delivered a wrong-length payload");
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(kSyntheticSampleBytes, d.size, "Gateway delivered a wrong-length payload");
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xA5, d.bytes[0], "Gateway delivered corrupted payload bytes");
         const uint16_t source = get16(d.bytes + 1);
         const uint32_t counter = get32(d.bytes + 3);
@@ -258,7 +257,7 @@ private:
     }
 
     void submit(Node& n) {
-        uint8_t bytes[kBenchPayloadBytes];
+        uint8_t bytes[kSyntheticSampleBytes];
         ++n.counter;
         bytes[0] = 0xA5;
         put16(bytes + 1, n.id);

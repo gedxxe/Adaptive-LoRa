@@ -14,7 +14,7 @@ files.
 | `VERSION` | Firmware release |
 | `platformio.ini` | The firmware environment, the native test environment and pinned RadioLib |
 | `partitions.csv` | 8 MB flash layout with the dedicated `alora_nvs` partition |
-| `include/` | Board pins, PHY settings, project constants and build options, the payload ceiling |
+| `include/` | Board profile, modulation and RF defaults, project constants, resource limits and build options |
 | `src/` | Firmware. Pure protocol code and role state machines are host-testable. |
 | `test/` | Unity suites and the fakes, host platform shims and soak harness |
 | `tools/` | Host models, capture, provisioning, the consistency checker and their tests |
@@ -42,10 +42,9 @@ files.
 | `src/common/radio/` | `RadioDriver` state and deadline policy, `Sx1262Hardware` adapter, transport and hardware seams |
 | `src/common/config/` | `DeviceConfig` validation and the 24-byte NVS blob |
 | `src/common/diagnostics/` | Serial logger, OLED status display and its snapshot |
-| `include/radio_config.h` | PHY: frequency, bandwidth, SFs, coding rate, power, OCP, TCXO, regulator |
-| `include/board_pins.h` | SX1262 SPI and control pins |
-| `include/project_config.h` | Firmware version, schema, NVS partition, intervals, timeouts, packet limit, loop watchdog option |
-| `include/payload_config.h` | The 32 B payload ceiling of the synthetic sample |
+| `include/radio_config.h` | Modulation: bandwidth, SFs, coding rate, preamble, sync word; defaults of the provisioned frequency and TX power |
+| `include/board_profile.h` | Board profile: SX1262 pins, SPI clock, TCXO, regulator, PA OCP, RF band and TX power limits |
+| `include/project_config.h` | Firmware version, schema, NVS partition, intervals, timeouts, packet limit, payload ceiling, synthetic sample size, loop watchdog option |
 
 ## Tests
 
@@ -56,11 +55,11 @@ against a host stand-in that records each partition label.
 
 | Suite | Covers |
 |---|---|
-| `test_role_config`, `test_config_store`, `test_provisioning_console` | Role record, NVS blob, readback, the `alora_nvs` partition label of the `Preferences` adapter and the console parser |
+| `test_role_config`, `test_config_store`, `test_provisioning_console` | Role record schema 2 and the schema 1 migration, every field's range, golden vectors shared with the provisioning tool, a seeded round-trip property, NVS readback, the `alora_nvs` partition label of the `Preferences` adapter and the console parser |
 | `test_serial_logger` | Bounded log queue and whole-line drops |
 | `test_radio_driver`, `test_sx1262_adapter` | Radio state, deadlines, IRQ handling and the SX1262 adapter |
 | `test_adr_policy` | SF policy rules, trials, receipts and the SF build options |
-| `test_rotation` | Registry IDs and the group selector |
+| `test_rotation` | Registry IDs, the group selector and every payload ceiling from 1 to 64 B at each DATA SF |
 | `test_runtime` | Provisioning, status lines, config save, serial budget, reboot and display gating |
 | `test_display` | OLED pages and bus failure handling |
 | `test_secure_link` | Crypto vectors, envelope, provisioning, timing budget, log secrecy, ADR integration and soaks up to 128 Clients |
@@ -77,14 +76,15 @@ against a host stand-in that records each partition label.
 
 | Tool | Purpose | Test |
 |---|---|---|
-| `check_consistency.py` | Pins current facts in documents to the source, links, SPDX lines and this guide's ledger | `test_check_consistency.py` |
+| `check_consistency.py` | Pins current facts in documents to the source, the provisioning tool's limits to the headers, links, SPDX lines and this guide's ledger | `test_check_consistency.py` |
+| `test_architecture.py` | Checks the module layers, the absence of cycles and where SDK headers may appear | Itself |
 | `model_multiclient.py` | The v7 frame budget by term and the rotation sweeps | `test_model_multiclient.py` |
 | `adr_sim.py` + `adr_sim_driver.cpp` | One-Client ADR experiment with the production policy | `test_adr_sim.py` |
 | `secure_rotation_model.py` + `.cpp` | 128-Client rotation experiment with the production selector, policy and SF options | Run by hand, outputs in `logs/test/` |
 | `adr_shadow.py` | Offline SF evaluation from Gateway logs | `test_adr_shadow.py` |
 | `capture_bench.py` | Records a Gateway and up to eight Client ports with timestamps and hashes | `test_capture_bench.py` |
 | `capture_join.py` | Joins one capture into one CSV row per Client per Gateway frame | `test_capture_join.py` |
-| `secure_provision.py` | Offline credential and NVS image generation | `test_secure_provision.py` |
+| `secure_provision.py` | Offline credential and NVS image generation, from options or a deployment profile in `profiles/` | `test_secure_provision.py` |
 | `install_secure_nvs.py` | Checked installation into `alora_nvs`, migration from the default `nvs`, replacement | `test_secure_provision.py` |
 | `reproducible_build.py` | Pins `SOURCE_DATE_EPOCH` for firmware builds | `test_reproducible_build.py` |
 | `native_secure_crypto.py` | Adds the Mbed TLS sources to `native` | Used by the build |
@@ -99,8 +99,9 @@ Change a fact at its source, then update the copies in the same change.
 | Wire version and schedule revision | `src/common/protocol/secure_wire.h`, `multiclient_protocol.h` | PROGRESS, setup guides, [firmware rules](FIRMWARE.md#build-profiles) |
 | Flash layout | `partitions.csv`, `include/project_config.h` (`kNvsPartition`) | `tools/secure_provision.py`, setup guides, protocol page |
 | Build options | `include/project_config.h`, `src/app/adr_policy.h`, `src/app/firmware_runtime.cpp` | [Build options](../en/BUILD_OPTIONS.md) |
-| PHY settings | `include/radio_config.h` | AGENTS.md, firmware rules, protocol page |
-| Radio pins | `include/board_pins.h` | Protocol page, board reference |
+| Modulation and RF defaults | `include/radio_config.h` | AGENTS.md, firmware rules, protocol page, [configuration](../en/CONFIGURATION.md) |
+| Board profile: pins, band, TX power limits | `include/board_profile.h` | Protocol page, configuration page, `tools/secure_provision.py` |
+| Role record fields, ranges and defaults | `src/common/config/device_config.*` | Configuration page, `tools/secure_provision.py`, console help |
 | Timing constants | `multiclient_protocol.h`, `secure_wire.h`, `project_config.h` | Protocol page, firmware rules |
 | ADR parameters | `src/app/adr_policy.h` (`kAdrParams`) | Protocol page SF policy table, Algorithm 3 |
 | Registry size | The provisioned credentials | Setup guides, protocol page |

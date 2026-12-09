@@ -10,7 +10,6 @@
 #include <vector>
 #include <cmath>
 #include "app/firmware_runtime.h"
-#include "payload_config.h"
 #include "common/radio/sx1262_hardware.h"
 #include "../support/fake_radio_hardware.h"
 #include "../support/fake_radio_transport.h"
@@ -37,10 +36,12 @@ int entropy(void*, unsigned char* out, size_t length) {
 }
 int unavailableEntropy(void*, unsigned char*, size_t) { return -1; }
 
-DeviceConfig config(uint16_t id) {
+// Clients submit their own samples unless a test selects the synthetic workload.
+DeviceConfig config(uint16_t id, Workload workload = Workload::APPLICATION) {
     DeviceConfig c;
     c.role = id == 1 ? DeviceRole::GATEWAY : DeviceRole::CLIENT;
     c.nodeId = id;
+    c.workload = workload;
     return c;
 }
 
@@ -482,7 +483,7 @@ void failed_read_and_invalid_provisioning_keep_radio_off() {
         if (fault == 2) storage.record[6] ^= 1;
         storage.legacyRoleOnly = fault == 4;
         FakeRadioHardware radio;
-        FirmwareRuntime runtime(storage, radio, false, nullptr, nullptr, nullptr,
+        FirmwareRuntime runtime(storage, radio, nullptr, nullptr, nullptr,
                                 fault == 3 ? unavailableEntropy : entropy);
         runtime.setup();
         runtime.loop();
@@ -492,7 +493,7 @@ void failed_read_and_invalid_provisioning_keep_radio_off() {
     }
     Storage provisioned(config(2));
     FakeRadioHardware radio;
-    FirmwareRuntime runtime(provisioned, radio, false, nullptr, nullptr, nullptr, entropy);
+    FirmwareRuntime runtime(provisioned, radio, nullptr, nullptr, nullptr, entropy);
     runtime.setup();
     const uint8_t sample = 1;
     TEST_ASSERT_EQUAL_UINT(1, radio.count(HardwareCall::BEGIN));
@@ -506,7 +507,7 @@ void serial_probe_requires_a_provisioned_client_and_preserves_pending_payload() 
         Storage storage(config(id == 1 ? 1 : 2));
         storage.missing = id == 3;
         FakeRadioHardware radio;
-        FirmwareRuntime runtime(storage, radio, false, nullptr, nullptr, nullptr, entropy);
+        FirmwareRuntime runtime(storage, radio, nullptr, nullptr, nullptr, entropy);
         runtime.setup();
         constexpr char commands[] = "probe\nprobe\nstatus\n";
         TEST_ASSERT_TRUE(Serial.inject(commands, sizeof(commands) - 1));
@@ -551,7 +552,7 @@ void secure_logs_carry_no_payload_or_credential_bytes() {
         host_clock::set(0);
         Storage storage(config(id));
         FakeRadioHardware radio;
-        FirmwareRuntime runtime(storage, radio, false, nullptr, nullptr, nullptr, entropy);
+        FirmwareRuntime runtime(storage, radio, nullptr, nullptr, nullptr, entropy);
         runtime.setup();
         constexpr char commands[] = "status\nconfig show\nprobe\nstatus\nhelp\n";
         TEST_ASSERT_TRUE(Serial.inject(commands, sizeof(commands) - 1));
@@ -577,10 +578,13 @@ void default_secure_client_requests_32_bytes_without_serial_input() {
     for (bool useProductionDefault : {true, false}) {
         Serial.reset();
         host_clock::set(0);
-        Storage storage(config(2));
+        // The factory default workload, or an application that has not
+        // submitted a sample yet.
+        const auto workload = useProductionDefault ? kDefaultWorkload : Workload::APPLICATION;
+        const bool synthetic = workload == Workload::SYNTHETIC;
+        Storage storage(config(2, workload));
         FakeRadioHardware radio;
-        FirmwareRuntime runtime(storage, radio, useProductionDefault && kSecureAutoSample,
-                                nullptr, nullptr, nullptr, entropy);
+        FirmwareRuntime runtime(storage, radio, nullptr, nullptr, nullptr, entropy);
         runtime.setup();
         runtime.loop();
         TEST_ASSERT_GREATER_THAN_UINT(0, radio.count(HardwareCall::START_RX));
@@ -596,10 +600,10 @@ void default_secure_client_requests_32_bytes_without_serial_input() {
         host_clock::set(beaconAt + requestStart(0));
         runtime.loop();
 
-        TEST_ASSERT_EQUAL_UINT(useProductionDefault ? 1 : 0, radio.count(HardwareCall::START_TX));
-        if (useProductionDefault) {
+        TEST_ASSERT_EQUAL_UINT(synthetic ? 1 : 0, radio.count(HardwareCall::START_TX));
+        if (synthetic) {
             TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::PAYLOAD_REQUEST), radio.txBytes[3]);
-            TEST_ASSERT_EQUAL_UINT8(kBenchPayloadBytes, radio.txBytes[kHeaderSize + 4]);
+            TEST_ASSERT_EQUAL_UINT8(kSyntheticSampleBytes, radio.txBytes[kHeaderSize + 4]);
         }
     }
 }
@@ -1114,7 +1118,7 @@ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
         calls = {};
         Sx1262Hardware chip;
         RadioDriver driver(chip);
-        TEST_ASSERT_EQUAL_INT(0, driver.begin());
+        TEST_ASSERT_EQUAL_INT(0, driver.begin({}));
         const auto device = config(1);
         Storage storage(device, 1);
         SecureLink security;
@@ -1186,7 +1190,7 @@ unsigned secureSweepFrames(uint8_t sf) {
     Rotation rotation{kPopulationLimit};
     unsigned frames = 0;
     do {
-        TEST_ASSERT_TRUE(rotation.select(1, kBenchPayloadBytes, profiles.data()).count);
+        TEST_ASSERT_TRUE(rotation.select(1, kDefaultPayloadCeiling, profiles.data()).count);
         ++frames;
     } while (rotation.next);
     return frames;

@@ -10,7 +10,7 @@ namespace adaptive_lora {
 class Sx1262Hardware final : public RadioHardware {
 public:
     Sx1262Hardware();
-    int16_t begin() override;
+    int16_t begin(const phy::RfSettings& rf) override;
     int16_t explicitHeader() override { return radio_.explicitHeader(); }
     int16_t setCRC(uint8_t length) override { return radio_.setCRC(length); }
     void enableDio1() override;

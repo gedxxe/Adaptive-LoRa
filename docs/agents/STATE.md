@@ -15,16 +15,32 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 052 |
-| Last error entry | ERR-099 |
-| Last decision | ADR-062 |
-| Next numbers | Iteration 053, ERR-100, ADR-063 |
+| Last iteration | 053 |
+| Last error entry | ERR-100 |
+| Last decision | ADR-064 |
+| Next numbers | Iteration 054, ERR-101, ADR-065 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 053, 2026-12-10. Claude worked as the only agent.
+[Build record](../en/BUILD_MEMORY.md#iteration-053-configuration-lifecycle-and-module-boundaries)
+
+- Module boundaries (ADR-064, ERR-100): `tools/test_architecture.py`
+  checks the layers config, protocol, settings, radio, diagnostics, app
+  and entry. Three upward edges and a config, protocol, config cycle were
+  removed without changing a loaded firmware byte.
+- Configuration (ADR-063): the role record is schema 2 and carries the
+  frequency, TX power, payload ceiling and Client workload, bounded by
+  the new `include/board_profile.h`. Schema 1 still loads with the
+  defaults; invalid or newer records keep the radio off; `RF_CONFIG` and
+  `CONFIG` report the effective values. Wire v7 is unchanged.
+- `tools/secure_provision.py --profile` writes a network's records from
+  a deployment profile. The checker ties the tool's limits to the
+  headers. [Configuration](../en/CONFIGURATION.md)
 
 Iteration 052, 2026-12-10. Claude worked as the only agent.
 [Build record](../en/BUILD_MEMORY.md#iteration-052-assurance-watchdog-start-and-adr-coverage)
@@ -81,7 +97,8 @@ request merges or closes.
 ## Next
 
 1. Bench items B9 and B1: migrate the provisioned pair to `alora_nvs`,
-   then check delivery and one Gateway restart on `0.3.0-alpha.1`.
+   then check delivery and one Gateway restart on `0.3.0-alpha.1`. Check
+   `RF_CONFIG` and `stored_schema` on both boards.
    [Backlog](BACKLOG.md#bench-work)
 2. Bench item B6: erase the default `nvs` on a provisioned board, stop
    the loop on a fixture and boot with the radio held in reset, to observe
@@ -99,5 +116,7 @@ request merges or closes.
   delivery are NOT MEASURED.
 - A flash rollback can restore revoked credentials. The firmware has no
   rollback counter.
+- Boards of one network provisioned by hand with different frequencies
+  or payload ceilings are silent rather than refused (F15, TD11).
 - 915.0 MHz is provisional. The site RF profile is the owner's decision
   (B8).

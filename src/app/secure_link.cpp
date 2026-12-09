@@ -2,7 +2,6 @@
 #include "secure_link.h"
 #include <cstring>
 #include <mbedtls/platform_util.h>
-#include "payload_config.h"
 
 namespace adaptive_lora {
 using namespace secure;

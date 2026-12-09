@@ -7,7 +7,7 @@ airtime equations and SF policy.
 
 ## Build profiles
 
-The source tree builds one firmware image with `VERSION`, NVS schema 1,
+The source tree builds one firmware image with `VERSION`, role record schema 2,
 Arduino/C++17 and `jgromes/RadioLib@7.8.1` (ADR-056).
 
 | PlatformIO environment | Wire | Use | Schedule |
@@ -36,18 +36,20 @@ improvements. Use the V3.2 schematic and the Arduino V3 variant as
 references. Verify each board's physical SKU, antenna and peripheral
 behavior at the bench. Do not assume PSRAM.
 
-- Radio pins live in [board_pins.h](../../include/board_pins.h): GPIO 8,
+- Radio pins live in the [board profile](../../include/board_profile.h): GPIO 8,
   9, 10, 11, 12, 13 and 14 for NSS, SCK, MOSI, MISO, RESET, BUSY and
   DIO1. DIO2 drives the RF switch and DIO3 supplies the 1.8 V TCXO.
   Pass the oscillator and DC-DC selection explicitly.
 - Display pins come from the Arduino variant. A `static_assert` in
   `oled_status_display.cpp` checks SDA 17, SCL 18, reset 21 and Vext 36.
   Verify Vext polarity and the SSD1306 at 0x3C on the delivered boards.
-- PHY settings live in [radio_config.h](../../include/radio_config.h):
-  915.0 MHz (provisional), BW125, CR4/5, preamble 8, explicit header,
-  CRC, sync word 0x12, 22 dBm requested TX power, 140 mA PA OCP and
-  1 MHz SPI. Control uses SF9 and DATA uses SF7–SF10. SF11 and SF12
-  exist only as host-model scenarios.
+- The modulation lives in [radio_config.h](../../include/radio_config.h):
+  BW125, CR4/5, preamble 8, explicit header, CRC, sync word 0x12.
+  Control uses SF9 and DATA uses SF7–SF10. SF11 and SF12 exist only as
+  host-model scenarios. The role record provisions the frequency and TX
+  power, 915.0 MHz (provisional) and 22 dBm by default. The board
+  profile bounds them and sets the 140 mA PA OCP, the TCXO, the DC-DC
+  regulator and 1 MHz SPI. [Configuration](../en/CONFIGURATION.md)
 - The airtime functions assume this PHY. A `static_assert` in
   `multiclient_protocol.h` stops the build if bandwidth, coding rate,
   preamble or SF limits change without updating them.
@@ -75,6 +77,16 @@ behavior at the bench. Do not assume PSRAM.
 - The Gateway node ID equals the Gateway ID. A Client node ID differs and
   lies inside the registry. Network IDs are 1–65535 and node and Gateway
   IDs are 1–65534. Defaults are network 1, Gateway 1 and Client 2.
+- The role record is schema 2 and also carries the frequency, TX power,
+  payload ceiling and Client workload (ADR-063). `validateConfig` is the
+  single rule set for the record, the console and, through the
+  checker's limits, the provisioning tool. Read schema 1 with the
+  defaults and never rewrite a record at boot. A new field needs a new
+  schema, a migration test and the [configuration page](../en/CONFIGURATION.md).
+- Keep each setting at its lifecycle: modulation, timing, frame sizes and
+  ADR parameters at compile time; board facts in the board profile; site
+  settings in the role record. Never make a setting that changes airtime,
+  memory bounds or the wire agreement mutable at run time.
 - Keep the bounded serial commands and status fields described in the
   [setup guide](../en/BENCH_RUNBOOK.md#confirm-delivery).
 - Do not write per-packet telemetry to NVS. A persisted report interval
@@ -86,7 +98,7 @@ behavior at the bench. Do not assume PSRAM.
 |---|---|
 | `src/main.cpp` | Thin Arduino setup and loop delegate, about 15–40 lines. No protocol, radio or state policy. |
 | `Esp32Firmware` | Owns the concrete storage, radio and display adapters and the startup entropy source for longer than the coordinator. |
-| `FirmwareRuntime` | Loads configuration, initializes the radio, enables the loop watchdog, selects the role and dispatches bounded loop work. |
+| `FirmwareRuntime` | Loads configuration, initializes the radio with the provisioned RF settings, enables the loop watchdog, selects the role and workload, reports the effective configuration and dispatches bounded loop work. |
 | `MulticlientLink` / `PayloadPort` | Exact-length Grants, per-Client DATA SF, shared retries, group rotation and bounded payload delivery. |
 | `AdrPolicy` | Gateway DATA SF decisions: delivery window, EWMA and Kalman rules, trials, receipts, rollback and the SF build options. Pure C++, shared with the host models. |
 | `multiclient_protocol` | Wire codec helpers, airtime functions, slot calendar, admission and the rotation selector. |
@@ -95,9 +107,15 @@ behavior at the bench. Do not assume PSRAM.
 | `Sx1262Hardware` | Owns the SX1262, SPI and GPIO, and latches radio IRQ timestamps. |
 | `NvsConfigStore` | Load, save and verify policy through the non-owning `ConfigStorage`. |
 | `PreferencesConfigStorage` | The only Preferences/NVS adapter. Opens every namespace in `alora_nvs`. |
-| `DeviceConfig` / `FrameCodec` | Pure validation and explicit serialization. |
+| `DeviceConfig` / `FrameCodec` | Pure validation of every role record field and the cross-field rules, schema 2 serialization and the schema 1 migration. |
+| `board_profile.h` | The board facts that the radio adapter applies and validation bounds against. |
 | `OledStatusDisplay` | SSD1306 diagnostics after radio service. |
 | `ProvisioningConsole` / `SerialLogger` | Bounded command parsing and queued diagnostics. |
+
+Includes point down the layers config, protocol, settings, radio,
+diagnostics, app and entry, and SDK headers stay in the adapters
+(ADR-064). `tools/test_architecture.py` fails a change that breaks this.
+[Module boundaries](../en/CONFIGURATION.md#module-boundaries)
 
 Test the production modules through the existing low-level seams. Never
 copy a state machine into a fake. Keep protocol logic that is already

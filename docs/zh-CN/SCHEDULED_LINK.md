@@ -105,7 +105,7 @@ $\tau_{\mathrm{bitmaps}}$ 包含所有反馈帧、首次 DATA 前的间隔、重
 | 符号 | 含义 | 取值 |
 |---|---|---|
 | $\eta_{\mathrm{header}}$、$\eta_{\mathrm{session}}$、$\eta_{\mathrm{tag}}$ | 帧头、DATA 中的 Gateway boot ID、DATA 认证标签 | 28 B、4 B、16 B |
-| $\nu_\Omega$、$\lambda_\iota$ | 每帧客户端数、单节点载荷上限 | 最多 8 个、32 B。内层编码上限为 64 B。 |
+| $\nu_\Omega$、$\lambda_\iota$ | 每帧客户端数、单节点载荷上限 | 最多 8 个。上限在配置时设定为 1 至 64 B（内层编码上限），默认 32 B。 |
 | $\varrho$、$\varkappa$ | 重传轮数、每轮共享重传槽 | 3 轮、最多 4 槽 |
 | $\delta$、$\tau_{\mathrm{tail}}$、$\tau_{\mathrm{frame}}$ | Request 与 DATA 时隙保护、帧尾预留、超帧周期 | 160 ms、300 ms、15 s |
 
@@ -428,7 +428,10 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 
 ## 集成
 
-客户端应用通过 `FirmwareRuntime::submitPayload` 提交数据。返回值为 `QUEUED`；前一样本仍待发送时为 `BUSY`；超过 32 B 载荷上限时为 `TOO_LARGE`；空指针且长度非零时为 `INVALID_BYTES`；在网关、没有有效客户端角色的板卡或等待重启时为 `INACTIVE`。传输层只保留一份待发样本，样本一直排队，直到该客户端所在分组获得调度。结果为 `ACCEPTED`；反馈未包含已发送的 DATA 时为 `MISSING`；无法确认交付时为 `UNKNOWN`；信标未列出该客户端或通告的上限小于样本时为 `NOT_ADMITTED`。网关对每个已接收的报文标识同步调用一次 `PayloadPort::Receiver`。返回前复制所需字节，返回 false 表示拒收。ACK 表示该回调已接收报文，不代表下游已保存。[载荷接口](../../src/app/payload_port.h)
+客户端应用通过 `FirmwareRuntime::submitPayload` 提交数据。返回值为 `QUEUED`；前一样本仍待发送时为 `BUSY`；超过客户端配置的载荷上限（默认 32 B）时为 `TOO_LARGE`；空指针且长度非零时为 `INVALID_BYTES`；在网关、没有有效客户端角色的板卡或等待重启时为 `INACTIVE`。传输层只保留一份待发样本，样本一直排队，直到该客户端所在分组获得调度。结果为 `ACCEPTED`；反馈未包含已发送的 DATA 时为 `MISSING`；无法确认交付时为 `UNKNOWN`；信标未列出该客户端或通告的上限小于样本时为 `NOT_ADMITTED`。网关对每个已接收的报文标识同步调用一次 `PayloadPort::Receiver`。返回前复制所需字节，返回 false 表示拒收。ACK 表示该回调已接收报文，不代表下游已保存。[载荷接口](../../src/app/payload_port.h)
+
+应用客户端应配置为 `application` 负载类型，使固件只发送应用提交的数据，并在网络中的每块板卡上把载荷上限设为最大样本的长度。
+64 B 以内的每个上限都可调度；上限越大，每帧的客户端越少。[配置](CONFIGURATION.md)
 
 **采样与持久化。** 按计划时间采集，在提交 LoRa 前分配稳定样本 ID。应用重试或重启后继续使用原始时间戳和 ID。传输层仅持有一份待发载荷副本。要求在长时间中断中保留测量时，由消费应用实现有界持久队列。采样任务通过同步队列把不可变数据交给协作式运行循环。收到 `BUSY` 时保留样本，并报告队列溢出、最老样本等待时间和丢失数量。在 `MISSING`、`UNKNOWN` 或重启后，用同一应用样本 ID 重试。网关消费端按已认证的客户端 ID 和样本 ID 跨会话去重。接收回调必须满足射频时序。下游持久化使用独立的应用确认。
 
@@ -439,6 +442,7 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 Heltec V3.4 使用 ESP32-S3、SX1262 和 CP2102 UART0，以 V3.2 原理图为电气核对参考。
 GPIO 8–14 依次为 NSS、SCK、MOSI、MISO、复位、BUSY 和 DIO1。DIO2 控制射频开关，
 DIO3 给 1.8 V TCXO 供电。显示连接 SDA 17、SCL 18、复位 21 和低电平启用的 Vext 36。
-研究频率暂定 915.0 MHz，固件请求 22 dBm 及 140 mA PA 过流保护，走测前核实实板性能和射频版本。
-[引脚定义](../../include/board_pins.h) ·
+默认角色记录使用暂定的 915.0 MHz 并请求 22 dBm；部署配置文件可在板卡的 902–928 MHz 频段和 −9 至 22 dBm 范围内设定两者。
+PA 过流限制为 140 mA。走测前核实实板性能和射频版本。
+[板卡配置](../../include/board_profile.h) ·
 [Heltec 原理图](https://s.heltec.cn/download/WiFi_LoRa_32_V3/WiFi_LoRa_32_V3.2_Schematic_Diagram.pdf)

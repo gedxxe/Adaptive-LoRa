@@ -118,7 +118,7 @@ higher-SF reservation. Lower-SF trials retain the previous reservation.
 | Symbol | Meaning | Value |
 |---|---|---|
 | $\eta_{\mathrm{header}}$, $\eta_{\mathrm{session}}$, $\eta_{\mathrm{tag}}$ | Frame header, Gateway boot ID in DATA, DATA authentication tag | 28 B, 4 B, 16 B |
-| $\nu_\Omega$, $\lambda_\iota$ | Clients per frame and per-Client payload ceiling | At most 8, 32 B. The inner codec allows 64 B. |
+| $\nu_\Omega$, $\lambda_\iota$ | Clients per frame and per-Client payload ceiling | At most 8. The ceiling is provisioned from 1 to 64 B, the inner codec limit, and is 32 B by default. |
 | $\varrho$, $\varkappa$ | Retry rounds and shared retry slots per round | 3 rounds, up to 4 slots |
 | $\delta$, $\tau_{\mathrm{tail}}$, $\tau_{\mathrm{frame}}$ | Request and DATA slot guard, end reserve, superframe period | 160 ms, 300 ms, 15 s |
 
@@ -543,7 +543,8 @@ The operator provisions the private trust material offline. Runtime never instal
 
 A Client application submits bytes with `FirmwareRuntime::submitPayload`.
 The call returns `QUEUED`, `BUSY` while an earlier sample is pending,
-`TOO_LARGE` above the 32 B payload ceiling, `INVALID_BYTES` for a null
+`TOO_LARGE` above the Client's provisioned payload ceiling, 32 B by
+default, `INVALID_BYTES` for a null
 pointer with a nonzero length, or `INACTIVE` on a Gateway, a board
 without a valid Client role, or during a pending reboot. The transport
 holds one pending sample. It stays queued until the Client's group is
@@ -556,6 +557,12 @@ before it returns, and return false to refuse the packet. An ACK
 confirms that this callback accepted the packet. It does not confirm
 storage downstream. [Payload API](../../src/app/payload_port.h)
 
+Provision application Clients with the `application` workload, so the
+firmware sends only what the application submits, and set the payload
+ceiling to the largest sample on every board of the network. Each
+ceiling up to 64 B stays schedulable; a larger one puts fewer Clients
+in a frame. [Configuration](CONFIGURATION.md)
+
 **Sampling and persistence.** Capture each measurement at its scheduled timestamp. Assign a stable sample ID before submitting it to LoRa. Keep that ID and the original timestamp in the binary payload on retries and after application restart. The transport owns a copy of one queued payload per Client, so the consuming application must keep its own bounded durable queue across outages if the measurement cannot be lost. Submit on the cooperative runtime loop via a synchronized handoff from any sampling task. On `BUSY` retain the sample in that queue. Set a queue limit and report overflow, oldest pending age and lost samples. After `MISSING`, `UNKNOWN` or reset, retry using the same application sample ID. The Gateway consumer deduplicates on authenticated Client identity plus sample ID across radio sessions. A receive callback must remain within the radio timing budget. A separate application acknowledgment is required for a durable sink guarantee.
 
 To plan an integration with an AI coding agent, start from the
@@ -567,8 +574,9 @@ Heltec V3.4 uses ESP32-S3, SX1262 and CP2102 UART0. Use the V3.2 electrical
 reference when checking the board. Radio GPIOs 8–14 are NSS, SCK, MOSI,
 MISO, reset, BUSY and DIO1. DIO2 controls the RF switch and DIO3 powers
 the 1.8 V TCXO. The display uses SDA 17, SCL 18, reset 21 and active-low
-Vext 36. The research profile uses provisional 915.0 MHz and requests
-22 dBm with 140 mA PA overcurrent protection.
+Vext 36. The default role record uses the provisional 915.0 MHz and
+requests 22 dBm. A deployment profile sets both inside the board's
+902–928 MHz band and −9 to 22 dBm. The PA overcurrent limit is 140 mA.
 Verify actual power and RF variant before a field run.
-[Board pins](../../include/board_pins.h) ·
+[Board profile](../../include/board_profile.h) ·
 [Heltec schematic](https://s.heltec.cn/download/WiFi_LoRa_32_V3/WiFi_LoRa_32_V3.2_Schematic_Diagram.pdf)

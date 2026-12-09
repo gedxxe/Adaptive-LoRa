@@ -10,14 +10,18 @@ static_assert(sizeof(kConfigNamespace) <= 16, "NVS namespaces hold at most 15 ch
 }
 
 const char* NvsConfigStore::load(DeviceConfig& config) {
+    storedSchema_ = 0;
     if (!storage_.begin(kConfigNamespace, true)) return "nvs_missing_or_unreadable";
     uint8_t bytes[kConfigBlobSize]{};
     const size_t length = storage_.getBytesLength("device");
-    if (length != sizeof(bytes)) { storage_.end(); return "nvs_missing_or_length"; }
-    const size_t read = storage_.getBytes("device", bytes, sizeof(bytes));
+    if (length != kConfigBlobSize && length != kConfigBlobSizeV1) { storage_.end(); return "nvs_missing_or_length"; }
+    const size_t read = storage_.getBytes("device", bytes, length);
     storage_.end();
-    if (read != sizeof(bytes)) return "nvs_read_failed";
-    return decodeConfig(bytes, sizeof(bytes), config);
+    if (read != length) return "nvs_read_failed";
+    uint16_t schema = 0;
+    if (const char* error = decodeConfig(bytes, length, config, &schema)) return error;
+    storedSchema_ = schema;
+    return nullptr;
 }
 const char* NvsConfigStore::save(const DeviceConfig& config) {
     if (const char* error = validateConfig(config)) return error;
@@ -30,8 +34,10 @@ const char* NvsConfigStore::save(const DeviceConfig& config) {
     if (written != sizeof(bytes)) return "nvs_write_failed";
     DeviceConfig verified;
     if (const char* error = load(verified)) return error;
+    // The readback must be the schema 2 record just written, byte for byte.
     uint8_t readback[kConfigBlobSize]{};
-    if (!encodeConfig(verified, readback, sizeof(readback)) || std::memcmp(bytes, readback, sizeof(bytes)))
+    if (storedSchema_ != kConfigSchema || !encodeConfig(verified, readback, sizeof(readback)) ||
+        std::memcmp(bytes, readback, sizeof(bytes)))
         return "nvs_verify_failed";
     return nullptr;
 }

@@ -7,10 +7,10 @@
 |---|---|
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 463,888 B image, 49,448 B static RAM, 451,204 B program flash The application-only option build also passed. |
-| Native tests | 248/248 cases passed with the defaults and 248/248 with every SF option, none skipped: SF policy 16, rotation 5, runtime 8, display 5, wire v7 40, radio driver 73, SX1262 adapter 13, role record 13, NVS store 57, console 10, logger 8 |
-| Python tests | 85/85 passed: checker 32, provisioning and installer 17, capture 15, capture join 5, ADR shadow 7, reproducible build 4, airtime model 3, ADR simulator 2. The consistency checker passed. |
-| Provisioning | Role and credentials in the dedicated `alora_nvs` partition. Installation, migration from the default `nvs` and replacement passed host checks against a simulated board. Physical upload is pending. |
+| Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 465,792 B image, 49,512 B static RAM, 453,116 B program flash. The application-only option build also passed. |
+| Native tests | 265/265 cases passed with the defaults and 265/265 with every SF option, none skipped: SF policy 16, rotation 6, runtime 12, display 5, wire v7 40, radio driver 73, SX1262 adapter 14, role record 21, NVS store 59, console 11, logger 8 |
+| Python tests | 94/94 passed: checker 33, provisioning and installer 21, capture 15, capture join 5, ADR shadow 7, module layers 4, reproducible build 4, airtime model 3, ADR simulator 2. The consistency checker passed. |
+| Provisioning | Role record schema 2 and credentials in the dedicated `alora_nvs` partition; schema 1 still loads. Records come from a deployment profile. Installation, migration from the default `nvs` and replacement passed host checks against a simulated board. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
@@ -47,6 +47,9 @@ on a plaintext image.
 | After a Gateway start, every stationary Client delivers within 400 frames (100 min), including those that need SF10 | Stationary 128-Client soak: seed 42 in the native suite, and the opt-in sweep over seeds 41–44 with two ADR rules. The last first delivery came at frame 321 (ERR-095, ADR-060). Model, not RF. |
 | A Grant that the Gateway fails to send cannot reset an active Client's SF search | Native test with missed Grant slots during an SF9 search (ERR-093). |
 | A Gateway loop stall across a receive slot does not move the SF, a lower-SF trial without a receipt returns to the confirmed SF, and a Client that loses contact during a downshift trial resumes at its confirmed SF | Native tests over the production state machines (ERR-050, ERR-059, ERR-053). Each test fails when its rule is removed from the source. |
+| The role record's frequency, TX power, payload ceiling and workload reach the radio, the schedule and the sample path; a schema 1 record boots with the former values; an invalid or newer record keeps the radio off | Native tests of the codec (golden vectors shared with the provisioning tool, a seeded round-trip property), the console, the SX1262 adapter and the runtime boot paths (ADR-063). |
+| Every payload ceiling from 1 to 64 B serves all 128 registry positions once per sweep at each DATA SF | Native test over the production selector and the firmware reservation. Model, not RF. |
+| Firmware modules depend only downward, without cycles, and SDK headers stay in adapters | `tools/test_architecture.py` over the include graph (ADR-064). |
 | No log line carries credential or payload bytes | Native test of status, configuration, probe, delivery, retry and link-sample output on both roles against the fixture keys and sample bytes. |
 | The SF build options behave as documented and leave the default unchanged | `test_adr_policy` and `test_secure_link` run once with the defaults and once with every SF option. |
 | Credentials survive a format of the default `nvs` partition | The firmware opens only `alora_nvs` (ADR-057). A native test runs the production `Preferences` adapter over a host stand-in and checks that every open names `alora_nvs` and that a record in the default `nvs` is ignored. The installer's host tests cover an empty, foreign and occupied target, readback, migration and replacement. Physical test pending (B6). |

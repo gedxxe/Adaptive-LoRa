@@ -2,6 +2,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include "radio_config.h"
 
 namespace adaptive_lora {
 // RadioLib 7.8.1 status values and SX126x raw IRQ bits. The production adapter
@@ -24,11 +25,12 @@ constexpr uint32_t timeout = 0x0200;
 }
 
 // Non-owning driver seam, not a general radio/PHY configuration API. The adapter
-// owns PHY commands and IRQ signalling; RadioDriver owns state policy.
+// owns PHY commands and IRQ signalling; RadioDriver owns state policy. begin()
+// takes the provisioned RF settings; the modulation and board values are fixed.
 class RadioHardware {
 public:
     virtual ~RadioHardware() = default;
-    virtual int16_t begin() = 0;
+    virtual int16_t begin(const phy::RfSettings& rf) = 0;
     virtual int16_t explicitHeader() = 0;
     virtual int16_t setCRC(uint8_t length) = 0;
     virtual void enableDio1() = 0;

@@ -3,7 +3,7 @@
 #include "radio_transport.h"
 #include <SPI.h>
 #include <esp_timer.h>
-#include "board_pins.h"
+#include "board_profile.h"
 #include "project_config.h"
 #include "radio_config.h"
 
@@ -47,17 +47,20 @@ void IRAM_ATTR Sx1262Hardware::onDio1() {
 }
 Sx1262Hardware::Sx1262Hardware()
     : module_(pins::nss, pins::dio1, pins::reset, pins::busy, SPI,
-              SPISettings(phy::spiClockHz, MSBFIRST, SPI_MODE0)), radio_(&module_) {}
-int16_t Sx1262Hardware::begin() {
+              SPISettings(board::spiClockHz, MSBFIRST, SPI_MODE0)), radio_(&module_) {}
+int16_t Sx1262Hardware::begin(const phy::RfSettings& rf) {
+    // Configuration validation bounds these for the board. Refuse anything else.
+    if (!board::validFrequency(rf.frequencyKhz)) return RADIOLIB_ERR_INVALID_FREQUENCY;
+    if (!board::validTxPower(rf.txPowerDbm)) return RADIOLIB_ERR_INVALID_OUTPUT_POWER;
     SPI.begin(pins::sck, pins::miso, pins::mosi, pins::nss);
     // begin() enables DIO2 RF switching and CRC in pinned RadioLib 7.8.1.
     // Explicit oscillator/regulator arguments are board requirements.
-    const int16_t code = radio_.begin(phy::frequencyMhz, phy::bandwidthKhz, phy::dataSf,
-        phy::codingRateDenominator, phy::privateSyncWord, phy::txPowerDbm,
-        phy::preambleSymbols, phy::tcxoVoltage, phy::useRegulatorLdo);
+    const int16_t code = radio_.begin(rf.frequencyKhz / 1000.0f, phy::bandwidthKhz, phy::dataSf,
+        phy::codingRateDenominator, phy::privateSyncWord, rf.txPowerDbm,
+        phy::preambleSymbols, board::tcxoVoltage, board::useRegulatorLdo);
     // RadioLib preserves its 60 mA default across PA selection. Apply the
     // datasheet high-power OCP after begin(), before enabling driver IRQs.
-    return code ? code : radio_.setCurrentLimit(phy::txCurrentLimitMa);
+    return code ? code : radio_.setCurrentLimit(board::txCurrentLimitMa);
 }
 void Sx1262Hardware::enableDio1() { radio_.setDio1Action(onDio1); }
 void Sx1262Hardware::clearIrqSignal() {

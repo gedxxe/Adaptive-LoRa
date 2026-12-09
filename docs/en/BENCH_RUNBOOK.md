@@ -58,6 +58,12 @@ flash encryption. The test boards store credentials in plaintext.
    if `python` points to another interpreter. Quote any paths with
    spaces. Use the images only after the generator reports success.
 
+   For a site, describe the network in a
+   [deployment profile](CONFIGURATION.md#deployment-profiles) with its
+   frequency, TX power, payload ceiling and workload, and pass it with
+   `--profile` instead of the network options. The generator prints the
+   values it wrote.
+
 2. Flash the firmware, then install the board's own image. Repeat for each
    Client with its `client-N.bin` and its observed port.
 
@@ -125,9 +131,16 @@ the generation, `max_group=8`, `payload_ceiling_bytes=32`, `adr_rule=LEGACY`
 and `adr_options=none`. Option images report their own values.
 [Build options](BUILD_OPTIONS.md)
 
+Each board also reports `RF_CONFIG` with the `frequency_khz` and
+`tx_power_dbm` of its role record, and `CONFIG` with the payload
+ceiling, the workload and `stored_schema`. Check that every board of
+the network shows the same frequency and payload ceiling.
+[Configuration](CONFIGURATION.md#effective-configuration)
+
 After boot the Gateway listens for one superframe, so its first
 `V3_BEACON_TX` with `result=started` appears about 15 s later. A Client
-reports `auto_sample=1` and queues a 32-byte test sample every
+with the synthetic workload reports `auto_sample=1` and queues a
+32-byte test sample every
 `hello_interval_ms`, 3,000 ms by default. With Client 2 the first sample
 is `ID=0002|SEQ=0001|MSG=HELLO WORLD`. It sends a Request when its group
 is scheduled. At 115200 baud, match `APP_PAYLOAD,` with `bytes=32` on the
@@ -161,8 +174,9 @@ was skipped and check the next scheduled attempt.
 
 ## Run the field test
 
-Use synthetic samples and an authorized RF setup. The image keeps
-915.0 MHz, BW125, SF9 control, CR4/5 and a 22 dBm TX request. Confirm the
+Use synthetic samples and an authorized RF setup. The default records
+use 915.0 MHz and a 22 dBm TX request, with BW125, SF9 control and
+CR4/5; a deployment profile sets the frequency and power. Confirm the
 permitted frequency, antenna gain, EIRP and airtime for the actual setup
 before radiating.
 

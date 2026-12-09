@@ -2,12 +2,12 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
-#include "common/protocol/secure_wire.h"
 
 namespace adaptive_lora {
 constexpr char kFirmwareVersion[] = "0.3.0-alpha.1";
 constexpr char kBuildId[] = "adaptive-lora";
-constexpr uint16_t kConfigSchema = 1;
+// Role record schema. Schema 1 records are still read (docs/en/CONFIGURATION.md).
+constexpr uint16_t kConfigSchema = 2;
 constexpr uint32_t kSerialBaud = 115200;
 // The Client queues one synthetic sample per interval (config key hello-interval-ms).
 constexpr uint32_t kDefaultHelloIntervalMs = 3000;
@@ -21,15 +21,24 @@ constexpr uint32_t kSessionRecoveryUs = 1000000;
 constexpr uint32_t kRebootSettleUs = 100000;  // Serial drain after radio standby, before restart.
 constexpr unsigned kConsoleBytesPerLoop = 64;  // Serial input bytes parsed per loop pass.
 constexpr size_t kMaxFrameSize = 96;           // Inner frame before the security envelope.
-constexpr size_t kRadioPacketLimit = secure::maxPacket;
+// Largest radio packet: the wire-v7 envelope. secure_wire.h checks the value.
+constexpr size_t kRadioPacketLimit = 237;
 constexpr size_t kHeaderSize = 28;
 constexpr size_t kMaxPayloadSize = kMaxFrameSize - kHeaderSize;
+
+// Application traffic. A synthetic bench sample has a fixed size. The
+// payload ceiling, the DATA bytes reserved for each registry position, is
+// provisioned; this default applies to a schema 1 record. The protocol
+// header checks both against the DATA frame limit.
+constexpr uint8_t kSyntheticSampleBytes = 32;
+constexpr uint8_t kDefaultPayloadCeiling = 32;
 
 // NVS partition for the role record and credentials. The Arduino core
 // formats only the default "nvs" partition at startup (ERR-023).
 constexpr char kNvsPartition[] = "alora_nvs";
 
-// Build options. docs/en/BUILD_OPTIONS.md describes each one.
+// Build options. docs/en/BUILD_OPTIONS.md describes each one. The
+// application-only option selects the default Client workload.
 #if defined(ADAPTIVE_LORA_SECURE_APP_ONLY)
 constexpr bool kSecureAutoSample = false;
 #else

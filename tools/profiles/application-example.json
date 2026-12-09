@@ -1,0 +1,11 @@
+{
+  "profile_version": 1,
+  "network": 7,
+  "gateway": 1,
+  "clients": 8,
+  "revoke": [],
+  "frequency_khz": 915000,
+  "tx_power_dbm": 14,
+  "payload_bytes": 48,
+  "workload": "application"
+}

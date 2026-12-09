@@ -3590,3 +3590,90 @@ role card, VERIFY, the backlog and the latest records) at `56dfcab`.
   quality gates.
 - Next: B9, B1 and B6 on the bench, including a boot with the radio held
   in reset (ERR-098), then the owner decision of H12.
+
+## Iteration 053 configuration lifecycle and module boundaries
+
+2026-12-10 WIB. Branch `claude/053-config-architecture` from `main` at
+`d0e5c6f564ec006d8dcf2a32f2b62ef2cefd786f`. Release `0.3.0-alpha.1`,
+unreleased. Wire v7, the PHY modulation, the NVS keys, namespaces and
+partition, and the credential format are unchanged. The role record
+moves to schema 2 and schema 1 still loads. Claude worked as the only
+agent.
+
+- Objective: the owner asked for an architecture and configuration
+  modernization: explicit module boundaries, one source for board, RF,
+  network, traffic, scheduling, ADR and resource settings, a lifecycle
+  for each setting, schema versioning and migration, cross-field
+  validation, fail-closed loading, effective-configuration reporting,
+  deployment profiles without recompiling, and a generic payload path
+  separate from the synthetic bench workload, without changing wire v7.
+- Investigation: the include graph showed diagnostics depending on the
+  application layer and a config, protocol, config cycle (ERR-100). The
+  frequency, TX power and payload ceiling were compile-time constants
+  and the workload a build option, so a site change needed a source
+  edit. The 32 B payload limit applied to every application sample.
+- Step 1, module boundaries (ADR-064, commit `a787c60`):
+  `tools/test_architecture.py` checks the layers, cycles, SDK headers and
+  the purity of the SF policy. It failed on three edges and one cycle
+  before the fix. Payload types moved to
+  `src/common/protocol/payload_types.h`, the packet limit became a
+  resource constant checked by `secure_wire.h`, and
+  `include/payload_config.h` was removed. With the same
+  `SOURCE_DATE_EPOCH` the image differs from `main` only in the 32 B ELF
+  SHA-256 and the 33 B image digest. The first rebuild failed because
+  `oled_status_display.cpp` used `phy::` through a removed include; it
+  now includes `radio_config.h`.
+  [Red](../../logs/test/iteration-053-red-architecture.log) ·
+  [Image comparison](../../logs/build/iteration-053-image-compare.log)
+- Step 2, configuration schema 2 (ADR-063, commit `6369025`):
+  `include/board_profile.h` holds the pins, SPI clock, TCXO, regulator,
+  PA overcurrent limit, the 902–928 MHz band and the −9 to 22 dBm range.
+  The role record carries the frequency, TX power, payload ceiling and
+  workload with documented units, ranges and defaults; `validateConfig`
+  checks every field and the cross-field rules; schema 1 decodes with
+  the defaults, a newer schema fails closed, and saves verify the
+  readback byte for byte. The radio seam takes the RF settings and the
+  adapter refuses values outside the board. The runtime applies the
+  ceiling to the schedule and to `submitPayload`, the workload replaces
+  the `autoSample` constructor flag, the console sets the new fields, and
+  `CONFIG` and `RF_CONFIG` report the effective values and the stored
+  schema.
+- Step 3, deployment profiles (commit `1c95dbc`):
+  `tools/secure_provision.py --profile` writes schema 2 records from a
+  JSON profile with no default frequency or power. The checker ties the
+  tool's limits to the headers. Golden vectors from an independent
+  Python encoding match the C++ encoder and the tool. A test showed that
+  a planned reserved-ID check in the tool could never trigger, so it was
+  left out.
+- Tests added: role record 13 to 21 cases, NVS store 57 to 59, runtime 8
+  to 12, console 10 to 11, SX1262 adapter 13 to 14, rotation 5 to 6 with
+  every ceiling from 1 to 64 B at each DATA SF over the full registry,
+  Python 85 to 94 with the architecture, profile and checker cases.
+- ERR-099 status note: a shell here-document turned a regular-expression
+  escape into a backspace in the checker. It was repaired and a scan
+  found no other control character.
+- Builds: `pio run -e heltec_wifi_lora_32_V3_secure` returned 0:
+  465,792 B image, 49,512 B static RAM, 453,116 B program flash. Against
+  iteration 052 the image grew by 1,904 B, static RAM by 64 B and program
+  flash by 1,912 B, for the validation and the reports. The
+  application-only option build returned 0.
+  [Builds](../../logs/build/iteration-053-build.log)
+- Native: `pio test -e native -v` passed 265/265 with zero skipped
+  cases: SF policy 16, NVS store 59, display 5, console 11, radio driver
+  73, role record 21, rotation 6, runtime 12, wire v7 40, logger 8,
+  SX1262 adapter 14. With all three SF options `pio test -e native`
+  passed 265/265.
+  [Native](../../logs/test/iteration-053-native.log) ·
+  [SF options](../../logs/test/iteration-053-native-options.log)
+- Python: `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 94/94 and `python tools/check_consistency.py` passed.
+  [Python](../../logs/test/iteration-053-python.log)
+- Toolchain: PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32
+  3.3.11, RadioLib 7.8.1. Logs replace workstation paths with
+  `<WORKSPACE>` and `<USER_HOME>` and trim trailing whitespace.
+- Physical: NOT MEASURED. No board was connected.
+- Publication: the owner asked for integration into `main` after the
+  quality gates.
+- Next: B9, B1 and B6 on the bench, with `RF_CONFIG` checked on every
+  board; then TD11, binding the network profile to the credential
+  generation.

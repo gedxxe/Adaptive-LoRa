@@ -18,6 +18,20 @@ PHY and NVS layout are unchanged.
   `Preferences` adapter (ADR-062).
 - [Assurance](docs/en/ASSURANCE.md): requirement traceability, readiness,
   failure modes and technical debt.
+- The role record is schema 2 (32 B) and carries the channel frequency,
+  TX power, payload ceiling and Client workload (ADR-063). Schema 1
+  records still load with the former values as defaults. A record
+  outside the board or protocol limits keeps the radio off. `CONFIG` and
+  the new `RF_CONFIG` line report the effective settings and the stored
+  schema. The console sets `frequency-khz`, `tx-power-dbm`,
+  `payload-bytes` and `workload`. An image without this change keeps a
+  schema 2 board in provisioning.
+- `include/board_profile.h` replaces `include/board_pins.h` and holds
+  every board fact. `include/payload_config.h` is removed (ERR-100,
+  ADR-064). `tools/test_architecture.py` checks the module layers.
+- `tools/secure_provision.py --profile` writes the records of a network
+  from a deployment profile. Templates are in `tools/profiles/`.
+  [Configuration](docs/en/CONFIGURATION.md)
 
 ## 0.3.0-alpha.1 — 2026-12-09
 

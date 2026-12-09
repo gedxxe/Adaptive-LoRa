@@ -65,6 +65,8 @@ constexpr uint32_t dataAir(uint8_t length, uint8_t sf = kBaseSf) {
 static_assert(dataAir(kMaxData, phy::maxDataSf) + kSlotGuardUs < kTxTimeoutUs,
               "The radio TX deadline must cover the longest DATA packet plus guard");
 constexpr bool validDataSf(uint8_t sf) { return sf >= kBaseSf && sf <= phy::maxDataSf; }
+static_assert(kSyntheticSampleBytes <= kDefaultPayloadCeiling && kDefaultPayloadCeiling <= kMaxData,
+              "The synthetic sample must fit the payload ceiling, and the ceiling a DATA frame");
 
 struct Candidate { uint16_t id = 0; uint8_t budget = 0; };
 struct Roster {

@@ -13,8 +13,8 @@ const char* RadioDriver::stateName() const {
     }
     return "UNKNOWN";
 }
-int16_t RadioDriver::begin() {
-    int16_t code = hardware_.begin();
+int16_t RadioDriver::begin(const phy::RfSettings& rf) {
+    int16_t code = hardware_.begin(rf);
     if (code == radio_status::none) code = hardware_.explicitHeader();
     if (code == radio_status::none) code = hardware_.setCRC(2);
     if (code != radio_status::none) { state_ = State::FAULT; return code; }
