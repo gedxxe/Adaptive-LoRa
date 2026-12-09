@@ -58,7 +58,7 @@ The listings show the schedule and its security checks. [LaTeX source](docs/rese
 
 The factory image needs no options. Compile-time options select the ADR rule (delivery window, EWMA or Kalman), a fixed-SF7 baseline, three experimental SF policy changes, application-only Clients and the loop watchdog. Each option is reported in serial status. [Build options](docs/en/BUILD_OPTIONS.md)
 
-Site settings are not compiled in. The channel frequency, TX power, payload ceiling and Client workload live in each board's role record, written offline from a deployment profile and checked against the board profile before the radio starts. [Configuration](docs/en/CONFIGURATION.md)
+Site settings are not compiled in. The channel frequency, TX power, payload ceiling and Client workload live in each board's role record, written offline from a deployment profile and checked against the board profile before the radio starts. The record also names a regional RF profile, the antenna gain and the feeder loss: without a valid profile the radio stays off, and every transmission is counted against the profile's duty cycle. [Configuration](docs/en/CONFIGURATION.md) · [RF profiles](docs/en/RF_PROFILES.md)
 
 ## Q&A
 
