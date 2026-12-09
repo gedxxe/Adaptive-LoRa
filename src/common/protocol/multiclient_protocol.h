@@ -38,15 +38,13 @@ constexpr uint8_t rosterBytes(uint8_t count) { return 5 + 3 * count; }
 constexpr uint8_t kGrantEntryBytes = 6;
 constexpr uint8_t grantBytes(uint8_t count) { return 1 + kGrantEntryBytes * count; }
 constexpr uint8_t feedbackBytes(uint8_t count) { return 3 + 4 * count; }
-// Airtime for the scheduled PHY. At BW125 even SF10 is below the LDRO threshold.
-static_assert(phy::bandwidthKhz == 125.0f && phy::codingRateDenominator == 5 &&
-              phy::preambleSymbols == 8 && kBaseSf == 7 && phy::controlSf == 9 &&
-              phy::maxDataSf <= 10, "Update airtime accounting before changing these PHY settings");
+// Airtime of one packet on the scheduled PHY, from the airtime engine in
+// include/lora_airtime.h. test_airtime proves it equal to the closed form
+// that schedule revision 2 used before the engine existed.
 constexpr uint32_t airAtSf(size_t bytes, uint8_t sf) {
-    const auto bits = 8 * bytes + 44 - 4 * sf;
-    const auto symbolGroups = (bits + 4 * sf - 1) / (4 * sf);
-    return (81 + 20 * symbolGroups) * (2u << sf);
+    return static_cast<uint32_t>(lora::timeOnAirUs(phy::params(sf), bytes));
 }
+static_assert(airAtSf(kRadioPacketLimit, phy::maxDataSf) > 0, "Every scheduled packet must have an airtime");
 constexpr uint32_t beaconAir(uint8_t count) {
     return airAtSf(kHeaderSize + rosterBytes(count) + secure::epochBytes + secure::signatureBytes, kControlSf);
 }
