@@ -96,9 +96,9 @@ public:
         for (size_t i = 0; i < nodes_.size(); ++i) {
             PairNode& n = *nodes_[i];
             if (!n.powered || now < n.pausedUntil) continue;
-            if (n.hasPending && now < n.pending.completionUs) continue;  // Delayed event.
             RadioEvent event;
-            if (n.hasPending) { event = n.pending; n.hasPending = false; }
+            // A delayed event reaches the node late; the node keeps running.
+            if (n.hasPending && now >= n.pending.completionUs) { event = n.pending; n.hasPending = false; }
             host_clock::set(now);
             if (n.queue) n.queue->pump(*n.port, now);
             n.link->update(now, event);
@@ -134,7 +134,17 @@ private:
         for (size_t i = 0; i < nodes_.size(); ++i) {
             PairNode& n = *nodes_[i];
             if (!n.powered || !n.radio.transmitting() || (air_ && airSender_ == i)) continue;
-            TEST_ASSERT_FALSE_MESSAGE(air_, "Two transmissions overlap");
+            if (air_) {
+                char text[200];
+                std::snprintf(text, sizeof(text), "Two transmissions overlap: t=%lu ms, node %u type 0x%02X frame %lu "
+                              "starts while node %u type 0x%02X frame %lu is on air until %lu ms",
+                              static_cast<unsigned long>(now / 1000), unsigned(n.id), unsigned(n.radio.lastTx.bytes[3]),
+                              static_cast<unsigned long>(get32(n.radio.lastTx.bytes + 16)), unsigned(nodes_[airSender_]->id),
+                              unsigned(nodes_[airSender_]->radio.lastTx.bytes[3]),
+                              static_cast<unsigned long>(get32(nodes_[airSender_]->radio.lastTx.bytes + 16)),
+                              static_cast<unsigned long>(airEnd_ / 1000));
+                TEST_FAIL_MESSAGE(text);
+            }
             air_ = true;
             airSender_ = i;
             airSf_ = n.radio.sf;
