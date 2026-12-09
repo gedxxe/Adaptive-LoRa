@@ -8,10 +8,9 @@ enum class AdrRule : uint8_t { LEGACY = 0, MARGIN_EWMA = 1, MARGIN_KALMAN = 2 };
 enum class AdrOutcome : uint8_t { ABSENT, OK_FIRST, RESCUED_SAME_SF, LOST_ALL, PRIMARY_MISS, EXCLUDED };
 enum class AdrDecision : uint8_t { HOLD, UP, DOWN, ROLLBACK };
 
-// SF policy build options (docs/en/BUILD_OPTIONS.md). The request-margin
-// start is on by default (ADR-059). The other options are off unless defined to 1.
+// SF policy build options (docs/en/BUILD_OPTIONS.md). Each is off unless defined to 1.
 #if !defined(ADAPTIVE_LORA_REQUEST_SF_START)
-#define ADAPTIVE_LORA_REQUEST_SF_START 1
+#define ADAPTIVE_LORA_REQUEST_SF_START 0
 #endif
 #if !defined(ADAPTIVE_LORA_EARLY_DOWNSHIFT)
 #define ADAPTIVE_LORA_EARLY_DOWNSHIFT 0
@@ -44,6 +43,9 @@ struct AdrParams {
     uint8_t maxSfTrialLosses = ADAPTIVE_LORA_SF10_RETRY ? 2 : 1;
     uint8_t rollbackHold = 8;
     uint8_t idleFrames = 4;
+    // Misses that start the climb before a session's first delivery, when the
+    // Request margin is below downMarginDb or absent (ERR-095).
+    uint8_t freshMisses = 1;
     // Start a new session at the lowest SF its first Request margin supports.
     bool requestStart = ADAPTIVE_LORA_REQUEST_SF_START == 1;
     float requestStartMarginDb = 0.0f;
@@ -79,7 +81,7 @@ constexpr bool validAdrParams(const AdrParams& p) {
         p.probeReceiptLimit <= phy::maxDataSf - phy::dataSf || !p.recoveryCooldown ||
         p.recoveryCooldown > p.probeReceiptLimit || !p.maxSfTrialLosses ||
         !finiteAdrValue(p.requestStartMarginDb) ||
-        !p.idleFrames || !(p.alpha > 0 && p.alpha <= 1) || !(p.decay >= 0 && p.decay < 1) ||
+        !p.idleFrames || !p.freshMisses || p.freshMisses > p.legacyMisses || !(p.alpha > 0 && p.alpha <= 1) || !(p.decay >= 0 && p.decay < 1) ||
         !finiteAdrValue(p.lostWeight) || !(p.rescuedWeight >= 0 && p.rescuedWeight <= p.lostWeight) ||
         !(p.upScore > 0 && p.upScore * (1 - p.decay) < p.lostWeight) ||
         !finiteAdrValue(p.upMarginDb) || !finiteAdrValue(p.downMarginDb) ||

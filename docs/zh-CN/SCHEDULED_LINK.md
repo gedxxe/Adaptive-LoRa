@@ -254,6 +254,7 @@ ACK 回执归属于当前 Gateway 会话。
 | $\nu_{\mathrm{lock}}$、$\nu_{\mathrm{probe}}$ | 锁定或尝试降档所需的连续首传成功次数 | 3、6 |
 | $\nu_{\mathrm{ack}}$、$\nu_{\mathrm{cool}}$ | 试用期限和恢复失败后的冷却期 | 6、6 |
 | $\nu_{\mathrm{hold}}$ | 降档等待期要求的首传成功次数 | 8 |
+| $\nu_{\mathrm{fresh}}$ | 会话首次交付前，Request 余量低于 $M_{\mathrm{down}}$ 或缺失时开始爬升所需的丢失次数（`freshMisses`） | 1 |
 
 $\epsilon_\iota^{\mathrm{fail}}$ 表示首传失败，即使重传后来成功也计入。
 $\alpha_\iota$ 表示最新 Request 回报了已记录交付的帧，并确认对应 SF。
@@ -310,13 +311,14 @@ SF，但仍没有 ACK 回执，也可按相同期限和预算试用该 SF。预�
 降档试用锁定前，保留此前的恢复 SF。Client boot ID 改变或 Gateway 启动新会话时清除该记录。
 同步无线调用仍可能超出软件时序窗口。[LaTeX 源文件](../research/figures/adaptive-algorithm.tex) · [运行时代码](../../src/app/multiclient_link.cpp) · [已知时序风险](../en/ERROR_LOG.md)
 
-**会话起始（ADR-059）。** 轮换时每次评估相隔一轮，因此策略从三方面缩短会话的首次爬升。新会话或空闲后的会话
-从 Request 余量 $r_\sigma$ 不小于零的最低 DATA SF 开始试用。若本组预算限制了试用的 Grant，由于下一组按目标 SF 组建，
-试用保持该 SF、不进入冷却期，直到期限。会话首次交付之前，若 Request 余量低于 $M_{\mathrm{down}}$ 或缺失，一次有效丢失即
-开始爬升；余量充足时仍需两次丢失，单次随机丢包不会提高 SF。
+**会话起始（ADR-060）。** 轮换时每次评估相隔一轮，因此策略缩短会话的首次爬升。若本组预算限制了试用的 Grant，
+由于下一组按目标 SF 组建，试用保持该 SF、不进入冷却期，直到期限。会话首次交付之前，若 Request 余量低于 $M_{\mathrm{down}}$
+或缺失，$\nu_{\mathrm{fresh}}$ 次有效丢失即开始爬升；由于更低的 SF 从未交付成功，Request 余量未确认的 SF10 丢失会让试用保持
+到期限。余量充足时仍需 $\nu_{\mathrm{up}}$ 次丢失，单次随机丢包不会提高 SF。这些规则都不使用未标定的 Request 到 DATA 的
+SNR 偏移来选择 SF。
 
-**编译选项。** `ADAPTIVE_LORA_REQUEST_SF_START=0` 关闭 Request 余量起始，适用于会移动的客户端。另有两个可选标志用于
-对照实验：`ADAPTIVE_LORA_EARLY_DOWNSHIFT` 和 `ADAPTIVE_LORA_SF10_RETRY`。[编译选项](BUILD_OPTIONS.md)
+**编译选项。** 三个可选标志用于对照实验：`ADAPTIVE_LORA_REQUEST_SF_START`、`ADAPTIVE_LORA_EARLY_DOWNSHIFT` 和
+`ADAPTIVE_LORA_SF10_RETRY`。默认镜像均不启用。[编译选项](BUILD_OPTIONS.md)
 
 <a name="loss-cause-aware-adr"></a>
 

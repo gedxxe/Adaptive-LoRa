@@ -115,7 +115,8 @@ void resumeAdrAfterIdle(AdrState& state, uint32_t frame, const AdrParams& p) {
 }
 
 bool startAdrFromRequest(AdrState& state, float requestSnr, uint32_t frame, const AdrParams& p) {
-    if (!p.requestStart || !std::isfinite(requestSnr) || state.probeReturn) return false;
+    // A session with an earlier delivery resumes from that SF instead.
+    if (!p.requestStart || !std::isfinite(requestSnr) || state.probeReturn || state.deliveredSf) return false;
     uint8_t sf = phy::dataSf;
     while (sf < phy::maxDataSf && requestSnr + p.dataOffsetDb[sf - phy::dataSf] -
            p.requiredSnrDb[sf - phy::dataSf] < p.requestStartMarginDb) ++sf;
@@ -175,9 +176,11 @@ AdrReview reviewAdr(AdrState& state, AdrRule rule, uint8_t sf, uint32_t frame,
         // the trial without a cooldown until its deadline.
         if (!admitted && !expired) return {"recovery_budget"};
         // The Gateway cannot tell a lost Grant from lost DATA. At the highest
-        // SF, keep the trial while the Request margin supports that SF.
+        // SF, keep the trial while the Request margin supports that SF. A
+        // session that never delivered has no lower SF to return to, so it
+        // keeps the trial until the deadline (ERR-095).
         const bool retryMax = admitted && lost && sf == phy::maxDataSf && unconfirmedLoss &&
-            ++state.trialLosses < p.maxSfTrialLosses;
+            (!state.deliveredSf || ++state.trialLosses < p.maxSfTrialLosses);
         if (!admitted || expired || (lost && sf == phy::maxDataSf && !retryMax)) {
             rollbackProbe(state, frame, p);
             return {admitted ? "recovery_failed" : "recovery_budget", AdrDecision::ROLLBACK};
@@ -222,7 +225,7 @@ AdrReview reviewAdr(AdrState& state, AdrRule rule, uint8_t sf, uint32_t frame,
         // the DATA reach would otherwise cost two sweeps (ERR-095).
         const bool thinMargin = !std::isfinite(obs.requestSnr) ||
             obs.requestSnr + p.dataOffsetDb[index] - p.requiredSnrDb[index] < p.downMarginDb;
-        const unsigned needed = state.deliveredSf || !thinMargin ? p.legacyMisses : 1u;
+        const unsigned needed = state.deliveredSf || !thinMargin ? p.legacyMisses : p.freshMisses;
         const bool missing = lost && countMisses(state.missedHistory) >= needed;
         if (weak || missing) {
             const float score = state.score;

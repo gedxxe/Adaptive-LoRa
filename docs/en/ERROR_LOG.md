@@ -1632,6 +1632,21 @@ the one-miss rule.
 [Host driver](../../logs/test/iteration-050-soak-128.log) ·
 [Native](../../logs/test/iteration-050-native.log)
 
+### Status note — iteration 051, 2026-12-09
+
+FIXED — verified on the host, UNVERIFIED on the boards. The iteration
+050 fix relied on the request-margin start, which cost deliveries in the
+24-hour model with moving Clients. A trace of seed 42 without it found a
+third cause: a fresh SF10 Client that lost one SF10 Grant rolled back to
+SF7, which had already failed for it, and waited six sweeps. ADR-060
+keeps such a trial until its deadline and makes the request-margin start
+opt-in again. In the opt-in sweep over seeds 41–44 and two ADR rules
+every Client delivered within 321 frames, and the 24-hour model changed
+by −0.6% to +0.0%. `fresh_session_keeps_its_sf10_trial_until_the_deadline`
+covers the new rule.
+[Sweep](../../logs/test/iteration-051-soak-128.log) ·
+[Models](../../logs/test/iteration-051-models.log)
+
 ## ERR-096 — Long host runs started from an agent shell were stopped
 
 Severity LOW. Status FIXED — workaround documented. Iteration 049, host

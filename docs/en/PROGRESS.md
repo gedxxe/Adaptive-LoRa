@@ -8,7 +8,7 @@
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
 | Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 463,888 B image, 49,448 B static RAM, 451,204 B program flash The application-only option build also passed. |
-| Native tests | 241/241 cases passed with the defaults and 241/241 with every SF option switched, none skipped: SF policy 15, rotation 5, runtime 7, display 5, wire v7 36, radio driver 73, SX1262 adapter 13, role record 13, NVS store 56, console 10, logger 8 |
+| Native tests | 242/242 cases passed with the defaults and 242/242 with every SF option, none skipped: SF policy 16, rotation 5, runtime 7, display 5, wire v7 36, radio driver 73, SX1262 adapter 13, role record 13, NVS store 56, console 10, logger 8 |
 | Python tests | 85/85 passed: checker 32, provisioning and installer 17, capture 15, capture join 5, ADR shadow 7, reproducible build 4, airtime model 3, ADR simulator 2. The consistency checker passed. |
 | Provisioning | Role and credentials in the dedicated `alora_nvs` partition. Installation, migration from the default `nvs` and replacement passed host checks against a simulated board. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
@@ -44,13 +44,13 @@ on a plaintext image.
 | One registry position cannot stop the rotation | A build-time assertion for one Client at 64 B and SF10, and native tests that compare its closed form with the firmware reservation for every SF and size. |
 | With random loss, loop stalls, resets and SF changes, no two packets overlap, every packet starts in its calendar slot, no ACK or MISSING result contradicts the Gateway, and no sample reaches the application twice | Randomized soak of the production state machines: 9 seeded runs, 664 simulated frames, 8 to 128 Clients. Model, not RF. |
 | One Gateway serves all 128 registered Clients in turn | Production state machines over an ideal modeled channel. Every Client delivered once in the 43-frame sweep (645 s), with no MISSING or UNKNOWN result. Model, not RF. |
-| After a Gateway start, every stationary Client delivers within 300 frames (75 min), including those that need SF10 | Stationary 128-Client soak: seed 42 in the native suite, seeds 41–44 in a host driver. The last first delivery came at frame 232 (ERR-095, ADR-059). Model, not RF. |
+| After a Gateway start, every stationary Client delivers within 400 frames (100 min), including those that need SF10 | Stationary 128-Client soak: seed 42 in the native suite, and the opt-in sweep over seeds 41–44 with two ADR rules. The last first delivery came at frame 321 (ERR-095, ADR-060). Model, not RF. |
 | A Grant that the Gateway fails to send cannot reset an active Client's SF search | Native test with missed Grant slots during an SF9 search (ERR-093). |
 | The SF build options behave as documented and leave the default unchanged | `test_adr_policy` and `test_secure_link` run once with the defaults and once with every SF option. |
 | Credentials survive a format of the default `nvs` partition | By construction: the firmware opens only `alora_nvs` (ADR-057). The installer's host tests cover an empty, foreign and occupied target, readback, migration and replacement. Physical test pending (B6). |
 | A stopped loop resets the board | The runtime enables the task watchdog at setup and reports it, checked by a native test. The reset itself is NOT MEASURED (B6). |
 | The capture tools record nine streams and join them into one row per Client per frame | Simulated serial ports and synthetic logs. |
-| Two clean builds of one commit give the same firmware image | Iteration 049: two builds in separate build directories gave the same SHA-256 as the default build. Not repeated after the iteration 050 policy change. Host builds only. |
+| Two clean builds of one commit give the same firmware image | Iteration 049: two builds in separate build directories gave the same SHA-256 as the default build. Not repeated after the iteration 050 and 051 policy changes. Host builds only. |
 
 [Capacity tables](SCHEDULED_LINK.md#frame-capacity) · [Build and test records](BUILD_MEMORY.md)
 
@@ -82,23 +82,21 @@ The soak runs the full registry of 128 Clients with one Gateway. On an
 ideal channel every registry position delivered once per 43-frame sweep
 (645 s) at SF7 with 32 B samples. A second case draws stationary Clients
 whose DATA needs SF7 to SF10 (55%, 20%, 17% and 8%), with 4% control and
-6% DATA loss and loop stalls. Its Request SNR sits about one SF below the
-DATA reach, and each review of a Client is one sweep of 45–60 frames.
+6% DATA loss and loop stalls. Each review of a Client is one sweep of
+45–60 frames.
 
-Without the request-margin start and the one-miss climb, which
-reproduces the iteration 049 result for seed 42, 62 of 512 Clients in
-seeds 41–44 had not delivered 200 frames after the Gateway start, and the slowest SF9 Client
-first delivered at frame 336 (ERR-095). Three changes fix the start of a
-session (ADR-059): the request-margin start, a budget-limited trial that
-waits for its next group instead of rolling back, and a one-miss climb
-until the first delivery when the Request margin is thin. With them every
-Client in seeds 41–44 delivered within 232 frames, 2 of 512 after frame
-200, with 3–8% more samples and about 16% fewer DATA transmissions in 300
-frames. Without the request-margin start, 3 Clients still waited at
-frame 300. The native suite asserts that all 128 Clients of seed 42
-deliver within 300 frames.
-[Native](../../logs/test/iteration-050-native.log) ·
-[Host driver](../../logs/test/iteration-050-soak-128.log)
+With the iteration 049 policy, 62 of 512 Clients in seeds 41–44 had not
+delivered 200 frames after the Gateway start. A Client that needed SF10
+and lost one SF10 Grant rolled back to SF7, which had already failed for
+it, and waited six sweeps. ADR-060 fixes the start of a session without
+using the uncalibrated Request-to-DATA SNR offset: a budget-limited trial
+waits for its next group, a session with a thin margin climbs after one
+miss, and an unconfirmed SF10 loss keeps the trial while the session has
+not delivered. In the opt-in sweep over seeds 41–44 and two ADR rules
+every Client delivered within 321 frames (80 min). The native suite
+asserts all 128 Clients of seed 42 within 400 frames.
+[Native](../../logs/test/iteration-051-native.log) ·
+[Sweep](../../logs/test/iteration-051-soak-128.log)
 
 ## Experimental ADR model
 
@@ -129,7 +127,7 @@ shift equals one step between the provisional SF thresholds. The model
 assumes ideal control. The one-miss climb of ADR-059 shortened the
 blockage reaction from 59.2 s, 81.1 s and 81.1 s and lowered the loss
 from 0.618% and 0.802%. The interference rows are unchanged.
-[Model output](../../logs/test/iteration-050-models.log)
+[Model output](../../logs/test/iteration-051-models.log)
 
 ## Papers and comparison runs
 
@@ -138,10 +136,10 @@ from 0.618% and 0.802%. The interference rows are unchanged.
 
 | Use | Build | Reported in status |
 |---|---|---|
-| Field test and factory image | `heltec_wifi_lora_32_V3_secure` | `adr_rule=LEGACY`, `adr_options=request_sf_start` |
+| Field test and factory image | `heltec_wifi_lora_32_V3_secure` | `adr_rule=LEGACY`, `adr_options=none` |
 | Matched fixed-SF7 Gateway | `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | `adr_rule=FIXED_SF` |
 | EWMA or Kalman Gateway | `ADAPTIVE_LORA_ADR_RULE=1` or `2` | `adr_rule=MARGIN_EWMA` or `MARGIN_KALMAN` |
-| SF policy experiments | `ADAPTIVE_LORA_REQUEST_SF_START=0`, `ADAPTIVE_LORA_EARLY_DOWNSHIFT`, `ADAPTIVE_LORA_SF10_RETRY` | `adr_options` |
+| SF policy experiments | `ADAPTIVE_LORA_REQUEST_SF_START`, `ADAPTIVE_LORA_EARLY_DOWNSHIFT`, `ADAPTIVE_LORA_SF10_RETRY` | `adr_options` |
 
 Each comparison changes only the Gateway image. Keep the Clients, antenna
 placement, offered load and route fixed between runs.
@@ -165,7 +163,7 @@ A delivered report additionally requires SF9 control coverage, successful DATA a
 3. Measure frame margins, Gateway TX airtime and cryptographic processing on both roles. Verify physical credential installation, migration, reset and NVS fault recovery. A single Gateway failure interrupts service.
 4. Compare against matched scheduling and contention baselines before making a capacity claim. Record the antenna pattern and traffic assumptions. Directional coverage from a Moxon and concurrent reception on a concentrator describe different deployment conditions.
 5. Compare `ADAPTIVE_LORA_EARLY_DOWNSHIFT` with the default for reservations that outlast the need (ERR-092). Compare the worst per-Client gap and the number of SF changes in the seeded soak, then in matched field runs.
-6. Measure the first-delivery time after a Gateway start (ERR-095, ADR-059) in matched field runs with stationary and moving Clients, with and without `ADAPTIVE_LORA_REQUEST_SF_START`. Report the worst per-Client gap and the airtime used.
+6. Measure the first-delivery time after a Gateway start (ERR-095, ADR-060) in matched field runs with stationary and moving Clients. Calibrate the Request-to-DATA SNR offset before evaluating `ADAPTIVE_LORA_REQUEST_SF_START` again.
 
 ## Secure rotation experiment
 
@@ -174,21 +172,17 @@ A delivered report additionally requires SF9 control coverage, successful DATA a
 | 128-Client case | Maximum service gap | Median delivery gap | 95th percentile | Maximum observed delivery gap |
 |---|---:|---:|---:|---:|
 | Fixed SF7 | 645 s | 645 s | 2,580 s | 51,600 s |
-| Delivery window | 1,170 s | 1,050 s | 2,835 s | 11,235 s |
-| EWMA | 960 s | 915 s | 2,700 s | 10,800 s |
-| Kalman | 960 s | 900 s | 2,565 s | 9,000 s |
+| Delivery window | 1,110 s | 1,050 s | 2,925 s | 8,610 s |
+| EWMA | 930 s | 870 s | 2,520 s | 8,145 s |
+| Kalman | 930 s | 870 s | 2,520 s | 10,935 s |
 
 The gaps above are between Gateway deliveries on the same Client, with
-the ADR-059 default. The model's Clients move and see periodic blockage,
-so sessions restart often. Over seeds 41–48 the new default changed the
-delivery-window rule little: 1.3% fewer deliveries, mean median gap
-1,061 s to 1,063 s, mean 95th percentile 2,968 s to 2,979 s and mean
-worst gap 9,947 s to 10,252 s. EWMA and Kalman delivered 3.6% and 4.2%
-fewer samples. Without the request-margin start the other two changes
-were neutral or better: −0.6%, +0.0% and −0.5% deliveries and a lower
-mean worst gap for the delivery window and EWMA. Moving deployments can
-therefore build with `ADAPTIVE_LORA_REQUEST_SF_START=0`. This is not a
-regulatory or physical result, and the
+the ADR-060 default. The model's Clients move and see periodic blockage.
+Over seeds 41–48 the new default changed the deliveries by −0.6%, +0.0%
+and −0.5% for the delivery window, EWMA and Kalman, and lowered the mean
+maximum observed gap of the delivery window from 9,947 s to 9,789 s and
+of EWMA from 9,578 s to 9,034 s. The Kalman mean rose from 9,009 s to
+9,154 s. This is not a regulatory or physical result, and the
 [iteration 038 output](../../logs/test/iteration-038-rotation-model-final.log)
 keeps the earlier table.
 
@@ -197,15 +191,15 @@ With seed 42 each option changed the 128-Client gaps as follows
 
 | Option | Delivery window | EWMA | Kalman |
 |---|---|---|---|
-| Default | 1,050 / 2,835 / 11,235 s | 915 / 2,700 / 10,800 s | 900 / 2,565 / 9,000 s |
-| Request SF start off | 1,050 / 2,925 / 8,610 s | 870 / 2,520 / 8,145 s | 870 / 2,520 / 10,935 s |
-| Early downshift | 1,050 / 2,835 / 11,235 s | 930 / 2,700 / 10,800 s | 885 / 2,565 / 8,910 s |
-| SF10 retry | 1,050 / 3,000 / 13,425 s | 915 / 2,700 / 10,800 s | 885 / 2,565 / 9,660 s |
+| Default | 1,050 / 2,925 / 8,610 s | 870 / 2,520 / 8,145 s | 870 / 2,520 / 10,935 s |
+| Request SF start | 1,035 / 3,000 / 10,725 s | 885 / 2,655 / 10,800 s | 900 / 2,610 / 10,185 s |
+| Early downshift | 1,050 / 2,925 / 8,610 s | 900 / 2,655 / 11,100 s | 930 / 2,640 / 11,445 s |
+| SF10 retry | 1,050 / 2,925 / 8,610 s | 870 / 2,520 / 8,145 s | 870 / 2,520 / 10,935 s |
 
-The SF10 retry stays off: over seeds 41–48 it raised the mean worst gap
-of every rule in iteration 049.
-[Model output](../../logs/test/iteration-050-models.log) ·
-[Iteration 049](../../logs/test/iteration-049-models.log)
+Over seeds 41–48 the request-margin start cost 2.4–3.8% of the
+deliveries in this model, because a session that starts above its need
+stays there until the slower downshift (ADR-060). It stays off by default.
+[Model output](../../logs/test/iteration-051-models.log)
 
 ## Past work
 

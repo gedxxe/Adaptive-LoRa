@@ -3456,3 +3456,61 @@ the credential format are unchanged. Claude worked as the only agent.
   every result above comes from a run that completed and was saved.
 - Physical: NOT MEASURED.
 - Next: B9, B1 and B6 on the bench, then the rest of H11.
+
+## Iteration 051 ERR-095 without the SNR offset, and merge
+
+2026-12-09 WIB. Same branch, on top of iteration 050 (`ed733d0`). Release
+`0.3.0-alpha.1`, unreleased. Wire, PHY, NVS and the credential format
+are unchanged. Claude worked as the only agent.
+
+- Objective: the owner rejected the iteration 050 trade-off and asked
+  for ERR-095 to be fixed without a long-term cost, with no hardcoded
+  values, synchronized documents and a merge to `main`.
+- Analysis: the request-margin start picks an SF from the
+  Request-to-DATA SNR offset, which is uncalibrated. The stationary soak
+  and the 24-hour rotation model disagree on that offset, and a session
+  that starts above its need stays there until the slower downshift.
+  Restricting the start to sessions without a delivery still cost
+  2.4–3.8% in the rotation model. A trace of seed 42 without it found a
+  third cause of slow convergence: a fresh SF10 Client that lost one SF10
+  Grant rolled back to SF7, which had already failed for it, and waited
+  six sweeps.
+- Fix (ADR-060), `src/app/adr_policy.*`: the request-margin start is
+  opt-in again and applies only to a session without a delivery; the
+  one-miss climb count is the named parameter `freshMisses`, checked by
+  `validAdrParams`; a session without a delivery keeps an SF10 trial
+  through losses that the Request margin does not confirm until the
+  trial deadline. Algorithm 3 and its figure show the default rules.
+- Tests: `fresh_session_keeps_its_sf10_trial_until_the_deadline` is new;
+  the SF10 option test marks its sessions as established; the request
+  start test checks that a session with a delivery resumes instead. The
+  stationary case asserts every Client of seed 42 within 400 frames. The
+  opt-in sweep (`ADAPTIVE_LORA_LONG_SOAK`) now runs alone, takes one seed
+  per build, and asserts every Client.
+- Evidence: the opt-in sweep over seeds 41–44 with the delivery-window
+  and Kalman rules delivered every Client within 321 frames (80 min).
+  The rotation model over seeds 41–48 changed the deliveries by −0.6%,
+  +0.0% and −0.5% against the iteration 049 policy, with a lower mean
+  worst gap for the delivery window and EWMA. `adr_sim.py` reproduced the
+  iteration 050 values. `tools/secure_rotation_model.py` takes
+  `--request-sf-start` again. Out-of-tree drivers used for the traces are
+  not part of the evidence.
+  [Sweep](../../logs/test/iteration-051-soak-128.log) ·
+  [Models](../../logs/test/iteration-051-models.log)
+- Builds: `pio run -e heltec_wifi_lora_32_V3_secure` and the
+  application-only option build returned 0: 463,888 B image, 49,448 B
+  static RAM, 451,204 B program flash.
+  [Builds](../../logs/build/iteration-051-build.log)
+- Native: `pio test -e native -v`, run as the fast suites (206/206) and
+  `test_secure_link` (36/36), passed 242/242 with zero skipped cases. The
+  first `test_secure_link` run failed one case that still expected a fresh
+  SF10 trial to roll back; it now asserts the ADR-060 behavior. With all
+  three SF options, `pio test -e native` passed 242/242.
+  [Native](../../logs/test/iteration-051-native.log) ·
+  [SF options](../../logs/test/iteration-051-native-options.log)
+- Python: `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 85/85 and `python tools/check_consistency.py` passed.
+  [Python](../../logs/test/iteration-051-python.log)
+- Physical: NOT MEASURED.
+- Publication: the owner asked for the merge to `main` in this iteration.
+- Next: B9, B1 and B6 on the bench, then the rest of H11.

@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 050, 2026-12-09.
+Last reviewed: iteration 051, 2026-12-09.
 
 ## Milestones
 
@@ -105,13 +105,13 @@ Agents can do these without hardware.
   gaps and left the delivery-window rule unchanged. Compare it with the
   default in matched field runs (B4) before changing the default.
 - **H10. SF convergence under rotation (ERR-095).** Done on the host in
-  iteration 050 (ADR-059): request-margin start by default, budget hold
-  and a one-miss climb for a fresh session. Every Client of the
-  stationary soak delivers within 232 frames. Measure the first-delivery
-  time after a Gateway start in B4, with and without
-  `ADAPTIVE_LORA_REQUEST_SF_START`. A further option is to keep the
-  confirmed SF per Client across a Gateway restart.
-  [Host driver](../../logs/test/iteration-050-soak-128.log)
+  iteration 051 (ADR-060): budget hold, one-miss climb and SF10 hold for
+  a fresh session. Every Client of the stationary sweep delivers within
+  321 frames. Measure the first-delivery time after a Gateway start in
+  B4. Calibrate the Request-to-DATA SNR offset before evaluating the
+  request-margin start again. A further option is to keep the confirmed
+  SF per Client across a Gateway restart.
+  [Sweep](../../logs/test/iteration-051-soak-128.log)
 - **H11. ADR integration scenarios on wire v7.** In part in iteration
   050: `test_secure_link` covers a returning Client that resumes its
   confirmed SF, a strong Client that loses its first Grant, the one-miss
@@ -135,7 +135,7 @@ Clients at the same time:
   or SF9 and 1,920 s at SF10.
   [Capacity tables](../en/SCHEDULED_LINK.md#rotating-schedule)
 - With the three ADR rules, the seeded model puts the 128-Client median
-  delivery gap at 900–1,050 s and the 95th percentile at 2,565–2,835 s.
+  delivery gap at 870–1,050 s and the 95th percentile at 2,520–2,925 s.
   [Model results](../en/PROGRESS.md#secure-rotation-experiment)
 - Evidence: the native tests run the production selector over 1–128 IDs.
   The soak drives one Gateway and all 128 registered Clients through the
@@ -143,7 +143,7 @@ Clients at the same time:
   every Client delivers once per 43-frame sweep (645 s) at SF7. With
   loss, stalls, resets and changing links no packet leaves its slot and
   no ACK contradicts the Gateway. After a Gateway start every stationary
-  Client delivers within 232 frames (H10). The
+  Client delivers within 321 frames (H10). The
   records hold operator reports of multi-Client runs but no saved
   multi-Client capture.
 - A paper can claim a 128-Client registry with measured results for 1, 4

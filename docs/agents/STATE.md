@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 050 |
+| Last iteration | 051 |
 | Last error entry | ERR-097 |
-| Last decision | ADR-059 |
-| Next numbers | Iteration 051, ERR-098, ADR-060 |
+| Last decision | ADR-060 |
+| Next numbers | Iteration 052, ERR-098, ADR-061 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -26,15 +26,15 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
 
-Iteration 050, 2026-12-09. Claude worked as the only agent, as lead and
-worker. [Build record](../en/BUILD_MEMORY.md#iteration-050-session-start-fix-for-err-095-and-v7-adr-integration-tests)
+Iteration 051, 2026-12-09. Claude worked as the only agent, as lead and
+worker. [Build record](../en/BUILD_MEMORY.md#iteration-051-err-095-without-the-snr-offset-and-merge)
 
-- ERR-095 fixed on the host (ADR-059): the request-margin start is the
-  default, a budget-limited trial waits for its next group, and a fresh
-  session with a thin margin climbs after one miss. Every Client of the
-  stationary 128-Client soak delivers within 232 frames.
-- H11 in part: integration tests for a returning Client, a strong Client
-  that loses its first Grant and the one-miss climb.
+- ERR-095 fixed on the host without the uncalibrated SNR offset
+  (ADR-060): budget hold, one-miss climb and the SF10 hold for a fresh
+  session. Every Client of the stationary sweep delivers within 321
+  frames; the 24-hour model changes by −0.6% to +0.0%. The
+  request-margin start is opt-in again.
+- Iteration 050 added three v7 ADR integration tests (H11 in part).
 
 Iteration 049, the same day, built the single image:
 
@@ -59,7 +59,7 @@ request merges or closes.
 
 | Branch | Owner | Scope | State |
 |---|---|---|---|
-| `claude/049-v7-production-profile` | Claude | Iteration 049 | Pull request open for the owner's review |
+| — | — | — | — |
 
 ## Next
 
@@ -74,9 +74,8 @@ request merges or closes.
 
 ## Open risks
 
-- The session-start rules of ADR-059 are host results. The request-margin
-  start relies on the Request-to-DATA SNR offset, which is uncalibrated,
-  and it cost 1.3–4.2% of the deliveries in the model with moving Clients.
+- The session-start rules of ADR-060 are host results. Calibrate the
+  Request-to-DATA SNR offset before evaluating the request-margin start.
 - The `alora_nvs` installation, migration, the watchdog reset, radio
   timing, range, Client security timing and multi-Client delivery are NOT
   MEASURED.

@@ -28,12 +28,11 @@ python -m unittest discover -s tools -p "test_*.py" -v
 python tools/check_consistency.py
 ```
 
-Then run the native suites once more with every SF option switched from its
-default, in a
+Then run the native suites once more with every SF option enabled, in a
 separate shell so the variable does not leak into later builds:
 
 ```sh
-PLATFORMIO_BUILD_FLAGS="-DADAPTIVE_LORA_REQUEST_SF_START=0 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1" pio test -e native
+PLATFORMIO_BUILD_FLAGS="-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1" pio test -e native
 ```
 
 When a change touches the firmware runtime or the build options, also
@@ -63,12 +62,13 @@ about nine minutes. Keep new seeds deterministic and keep the harness
 free of protocol logic: it models the channel and checks the calendar
 through the production functions.
 
-An opt-in sweep repeats the stationary 128-Client case for 600 frames over
-16 runs for ERR-095 and prints the first-delivery frame per SF floor. It
-is not part of the matrix and takes about two hours:
+An opt-in build runs only the stationary 128-Client case over seeds 41–48
+and two ADR rules for ERR-095, and prints the first-delivery frame per SF
+floor. `ADAPTIVE_LORA_LONG_SOAK=1` runs every seed, a seed number runs that
+seed alone, about 12 minutes:
 
 ```sh
-PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=1 pio test -e native -f test_secure_link -v
+PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=41 pio test -e native -f test_secure_link -v
 ```
 
 On Windows PowerShell, set `$env:PLATFORMIO_BUILD_FLAGS` first and clear

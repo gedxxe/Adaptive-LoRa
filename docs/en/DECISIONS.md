@@ -773,3 +773,21 @@ blockage the request-margin start cost 1.3–4.2% of the deliveries, so
 `ADAPTIVE_LORA_REQUEST_SF_START=0` remains for moving deployments.
 Algorithm 3 shows the three rules. The early downshift and SF10 retry
 stay opt-in. This supersedes the default stated in ADR-058.
+
+## ADR-060 — Session start without the uncalibrated SNR offset
+
+The default policy keeps three session-start rules and drops the
+request-margin start of ADR-059 from the default. A trial whose Grant the
+current group's budget limits keeps its desired SF without rollback or
+cooldown until its deadline. Until the session delivers once, a usable
+miss with a Request margin below the downshift margin, or no margin,
+starts the climb after `freshMisses` misses (one). In such a session an
+SF10 loss that the Request margin does not confirm keeps the trial until
+its deadline, because no lower SF has delivered. None of the three uses
+the Request-to-DATA SNR offset to pick an SF. The request-margin start
+does: it cost 2.4–3.8% of the deliveries in the 24-hour rotation model,
+where a session that starts above its need stays there until the slower
+downshift, so it returns to an opt-in option and applies only to a
+session without an earlier delivery. In the stationary 128-Client soak
+every Client delivered within 321 frames, and the 24-hour model changed
+by −0.6% to +0.0%. This supersedes ADR-059.

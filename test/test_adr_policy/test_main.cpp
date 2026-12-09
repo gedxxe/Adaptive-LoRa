@@ -279,10 +279,12 @@ void sf10_trial_survives_one_loss_only_with_the_retry_option() {
         single.maxSfTrialLosses = 1;
         uint32_t frame = 0;
         auto state = climbToSf10(rule, -12.0f, frame, single);
+        state.deliveredSf = kBaseSf;  // An established session.
         TEST_ASSERT_EQUAL_STRING("recovery_failed", reviewAdr(state, rule, 10, frame++, missing, single).action);
         TEST_ASSERT_EQUAL_UINT8(7, state.desired);
 
         state = climbToSf10(rule, -12.0f, frame, retry);
+        state.deliveredSf = kBaseSf;
         TEST_ASSERT_EQUAL_STRING("recovery_retry", reviewAdr(state, rule, 10, frame++, missing, retry).action);
         TEST_ASSERT_EQUAL_UINT8(10, state.desired);
         TEST_ASSERT_EQUAL_INT(int(AdrDecision::ROLLBACK),
@@ -291,6 +293,7 @@ void sf10_trial_survives_one_loss_only_with_the_retry_option() {
 
         // A delivery after one retry still needs the receipt that confirms SF10.
         state = climbToSf10(rule, -12.0f, frame, retry);
+        state.deliveredSf = kBaseSf;
         reviewAdr(state, rule, 10, frame++, missing, retry);
         state.deliveredFrame = 500;
         state.deliveredSf = 10;
@@ -300,6 +303,26 @@ void sf10_trial_survives_one_loss_only_with_the_retry_option() {
         TEST_ASSERT_TRUE(applyAdrReceipt(state, 500));
         TEST_ASSERT_EQUAL_UINT8(10, state.desired);
         TEST_ASSERT_EQUAL_UINT8(0, state.probeReturn);
+    }
+}
+
+// ERR-095. A session that never delivered has no lower SF to return to. An
+// SF10 loss that the Request margin does not confirm keeps the trial until
+// its deadline; a confirmed loss still rolls back at once.
+void fresh_session_keeps_its_sf10_trial_until_the_deadline() {
+    for (const auto rule : {AdrRule::LEGACY, AdrRule::MARGIN_EWMA, AdrRule::MARGIN_KALMAN}) {
+        uint32_t frame = 0;
+        auto state = climbToSf10(rule, -12.0f, frame, kAdrParams);
+        const AdrObservation missing{AdrOutcome::LOST_ALL, -12.0f};
+        while (frame - state.probeStartedFrame < kAdrParams.probeReceiptLimit) {
+            TEST_ASSERT_EQUAL_STRING("recovery_retry", reviewAdr(state, rule, 10, frame++, missing).action);
+            TEST_ASSERT_EQUAL_UINT8(10, state.desired);
+        }
+        TEST_ASSERT_EQUAL_INT(int(AdrDecision::ROLLBACK), int(reviewAdr(state, rule, 10, frame, missing).decision));
+        TEST_ASSERT_EQUAL_UINT8(7, state.desired);
+
+        state = climbToSf10(rule, -16.0f, frame, kAdrParams);
+        TEST_ASSERT_EQUAL_STRING("recovery_failed", reviewAdr(state, rule, 10, frame, {AdrOutcome::LOST_ALL, -16.0f}).action);
     }
 }
 
@@ -329,6 +352,9 @@ void request_start_picks_the_lowest_supported_sf_only_when_enabled() {
         TEST_ASSERT_EQUAL_UINT8(c.sf > 7 ? 7 : 0, state.probeReturn);
         TEST_ASSERT_EQUAL_UINT8(7, state.reservedSf);  // Admission still has to fit it.
     }
+    AdrState returning;
+    returning.deliveredSf = kBaseSf;  // A session that delivered resumes from that SF instead.
+    TEST_ASSERT_FALSE(startAdrFromRequest(returning, -14.0f, 1, enabled));
     AdrState state;
     TEST_ASSERT_FALSE(startAdrFromRequest(state, kAdrMissingSnr, 1, enabled));
     AdrParams disabled = kAdrParams;
@@ -373,6 +399,7 @@ int main() {
     RUN_TEST(recovery_probe_respects_airtime_deadline_and_cooldown);
     RUN_TEST(recovery_requires_a_matching_delivery_from_the_current_trial);
     RUN_TEST(fresh_session_climbs_after_one_miss);
+    RUN_TEST(fresh_session_keeps_its_sf10_trial_until_the_deadline);
     RUN_TEST(sf10_trial_survives_one_loss_only_with_the_retry_option);
     RUN_TEST(sf10_trial_rolls_back_when_the_request_is_too_weak_for_sf10);
     RUN_TEST(request_start_picks_the_lowest_supported_sf_only_when_enabled);
