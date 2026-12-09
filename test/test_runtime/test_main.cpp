@@ -114,6 +114,35 @@ void status_reports_release_wire_profile_watchdog_and_policy() {
     TEST_ASSERT_EQUAL_UINT(1, device.radio.count(HardwareCall::BEGIN));
 }
 
+// ERR-098. A radio that does not answer keeps RadioLib in its detection
+// retries for longer than the 5 s task watchdog. The watchdog must start
+// after setup, so the board reports the failed start and keeps its console
+// instead of resetting in a loop. The provisioning path starts it as well.
+void loop_watchdog_starts_after_setup_even_when_the_radio_fails() {
+    Device device;
+    device.nvs.provision(role(DeviceRole::CLIENT, 2));
+    device.radio.beginCode = -2;  // RADIOLIB_ERR_CHIP_NOT_FOUND
+    device.radio.onBegin = [](void*) {
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0, loopWatchdogEnables(), "The loop watchdog runs during the radio start");
+    };
+    device.runtime.setup();
+    TEST_ASSERT_EQUAL_UINT(1, device.radio.count(HardwareCall::BEGIN));
+    TEST_ASSERT_EQUAL_UINT(kLoopWatchdog ? 1 : 0, loopWatchdogEnables());
+    device.loops(20);  // The loop drains the queued setup lines.
+    TEST_ASSERT_TRUE(device.logged("event=RADIO_INIT"));
+    TEST_ASSERT_TRUE(device.logged("result=failed"));
+    Serial.output.clear();
+    device.type("status\n");
+    device.loops(20);
+    TEST_ASSERT_TRUE(device.logged("event=STATUS"));
+
+    Device provisioning;
+    loopWatchdogEnables() = 0;
+    provisioning.runtime.setup();
+    TEST_ASSERT_EQUAL_UINT(0, provisioning.radio.count(HardwareCall::BEGIN));
+    TEST_ASSERT_EQUAL_UINT(kLoopWatchdog ? 1 : 0, loopWatchdogEnables());
+}
+
 void config_save_in_provisioning_verifies_and_waits_for_reboot() {
     Device device;
     device.runtime.setup();
@@ -245,6 +274,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display);
     RUN_TEST(status_reports_release_wire_profile_watchdog_and_policy);
+    RUN_TEST(loop_watchdog_starts_after_setup_even_when_the_radio_fails);
     RUN_TEST(config_save_in_provisioning_verifies_and_waits_for_reboot);
     RUN_TEST(running_node_refuses_config_save_and_registry_overflow);
     RUN_TEST(serial_input_is_bounded_per_loop_and_spans_loops);

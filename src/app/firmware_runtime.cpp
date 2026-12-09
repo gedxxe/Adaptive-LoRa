@@ -90,8 +90,6 @@ void FirmwareRuntime::status() {
 }
 void FirmwareRuntime::setup() {
     Serial.begin(kSerialBaud);
-    // A stalled loop restarts the board instead of leaving the node silent.
-    if (kLoopWatchdog) enableLoopWDT();
     loadError_ = store_.load(loaded_);
     if (!loadError_) loadError_ = security_.load(storage_, loaded_, entropy_);
     log_.begin(loaded_);
@@ -101,18 +99,22 @@ void FirmwareRuntime::setup() {
     log_.event(loadError_ ? "CONFIG_INVALID" : "CONFIG_VALID", loadError_ ? loadError_ : "loaded");
     if (loadError_) {
         log_.event("PROVISIONING", "radio_disabled");
-        status();
-        return;
-    }
-    const int16_t code = radio_.begin();
-    log_.event("RADIO_INIT", code ? "failed" : radio_.chip(), nullptr, nullptr, code);
-    if (!code) {
-        link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
-                      multiclient::kBenchPayloadBytes, security_, adaptDataSf);
-        if (loaded_.role == DeviceRole::CLIENT && display_ && !display_->error())
-            clientDisplayUntil_ = static_cast<uint64_t>(esp_timer_get_time()) + kClientDisplayStartupUs;
+    } else {
+        const int16_t code = radio_.begin();
+        log_.event("RADIO_INIT", code ? "failed" : radio_.chip(), nullptr, nullptr, code);
+        if (!code) {
+            link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
+                          multiclient::kBenchPayloadBytes, security_, adaptDataSf);
+            if (loaded_.role == DeviceRole::CLIENT && display_ && !display_->error())
+                clientDisplayUntil_ = static_cast<uint64_t>(esp_timer_get_time()) + kClientDisplayStartupUs;
+        }
     }
     status();
+    // A stalled loop restarts the board instead of leaving the node silent.
+    // Every setup step is bounded, but a radio that does not answer keeps
+    // RadioLib in its detection retries for longer than the 5 s timeout, so
+    // the watchdog starts here and the console stays usable (ERR-098).
+    if (kLoopWatchdog) enableLoopWDT();
 }
 void FirmwareRuntime::command(ConsoleAction action) {
     switch (action) {

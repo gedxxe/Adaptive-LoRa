@@ -28,6 +28,8 @@ caches ciphertext for retries.
 - [SF policy tests](../../test/test_adr_policy/test_main.cpp) cover the three
   rules, trials, receipts, rollback, cooldown and the SF build options.
 - [Progress](../en/PROGRESS.md) lists build, host and physical test status.
+  The [assurance page](../en/ASSURANCE.md) maps each requirement to its
+  code, tests and evidence class.
 - [Rotation tests](../../test/test_rotation/test_main.cpp) run the production
   selector across 1–128 logical IDs and the registry ID mapping.
 - The [randomized soak](../../test/support/soak_network.h) runs the

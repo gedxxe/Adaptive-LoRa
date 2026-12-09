@@ -15,16 +15,33 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 051 |
-| Last error entry | ERR-097 |
-| Last decision | ADR-060 |
-| Next numbers | Iteration 052, ERR-098, ADR-061 |
+| Last iteration | 052 |
+| Last error entry | ERR-099 |
+| Last decision | ADR-062 |
+| Next numbers | Iteration 053, ERR-100, ADR-063 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 052, 2026-12-10. Claude worked as the only agent.
+[Build record](../en/BUILD_MEMORY.md#iteration-052-assurance-watchdog-start-and-adr-coverage)
+
+- ERR-098 fixed on the host (ADR-061): the loop watchdog starts at the
+  end of setup. Before, a radio that does not answer kept RadioLib in
+  detection retries past the 5 s timeout, and the board would have reset
+  on every boot without a console.
+- H11 done: wire-v7 tests for a Gateway stall across a receive slot, a
+  lower-SF trial without a receipt and an outage during a downshift
+  trial. New tests for logs free of credential and payload bytes and for
+  the `alora_nvs` label of the `Preferences` adapter (ADR-062). Each new
+  test fails when its rule is removed from the source.
+- [Assurance](../en/ASSURANCE.md): requirement traceability, readiness,
+  failure modes and technical debt with five evidence classes.
+- ERR-099: a shell escape broke one local build, and a stopped
+  background run overlapped later runs. Those runs were repeated.
 
 Iteration 051, 2026-12-09. Claude worked as the only agent, as lead and
 worker. [Build record](../en/BUILD_MEMORY.md#iteration-051-err-095-without-the-snr-offset-and-merge)
@@ -66,20 +83,21 @@ request merges or closes.
 1. Bench items B9 and B1: migrate the provisioned pair to `alora_nvs`,
    then check delivery and one Gateway restart on `0.3.0-alpha.1`.
    [Backlog](BACKLOG.md#bench-work)
-2. Bench item B6: erase the default `nvs` on a provisioned board and stop
-   the loop on a fixture, to observe ERR-023 and ERR-021 fixed.
+2. Bench item B6: erase the default `nvs` on a provisioned board, stop
+   the loop on a fixture and boot with the radio held in reset, to observe
+   ERR-023, ERR-021 and ERR-098 fixed.
 3. Bench item B3: radio timing on the probes, so M3 and M4 can close.
-4. Host item H11: port the remaining fixed-roster ADR scenarios to the
-   wire-v7 harness.
+4. Owner decision on flash rollback protection before a pilot
+   ([F12](../en/ASSURANCE.md#failure-modes)).
 
 ## Open risks
 
 - The session-start rules of ADR-060 are host results. Calibrate the
   Request-to-DATA SNR offset before evaluating the request-margin start.
-- The `alora_nvs` installation, migration, the watchdog reset, radio
-  timing, range, Client security timing and multi-Client delivery are NOT
-  MEASURED.
-- Three fixed-roster ADR scenarios still lack a v7 integration test
-  (backlog H11).
+- The `alora_nvs` installation, migration, the watchdog reset, the setup
+  duration, radio timing, range, Client security timing and multi-Client
+  delivery are NOT MEASURED.
+- A flash rollback can restore revoked credentials. The firmware has no
+  rollback counter.
 - 915.0 MHz is provisional. The site RF profile is the owner's decision
   (B8).

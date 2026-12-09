@@ -5,7 +5,8 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 051, 2026-12-09.
+Last reviewed: iteration 052, 2026-12-10.
+[Technical debt and failure modes](../en/ASSURANCE.md)
 
 ## Milestones
 
@@ -36,7 +37,8 @@ serial tokens and the run record, and analyzes the logs afterwards.
   `loop_watchdog=1`. Match three consecutive Gateway `APP_PAYLOAD` lines
   with Client `result=accepted` without typing `probe`. Restart the
   Gateway and check the next delivery, which follows the Gateway's quiet
-  superframe. Closes the physical parts of ERR-085 and ERR-091.
+  superframe. Record the time from reset to the first `STATUS` line.
+  Closes the physical parts of ERR-085 and ERR-091.
   [Procedure](../en/BENCH_RUNBOOK.md#confirm-delivery)
 - **B2. Security timing and memory.** Two iteration-038 captures on the
   Gateway measured P-256 signing at 121.595 ms and 121.653 ms, under the
@@ -58,7 +60,10 @@ serial tokens and the run record, and analyzes the logs afterwards.
   a board with an RF load. Check that a stopped loop resets the board
   through the watchdog. Erase the default `nvs` partition with esptool
   and check that the board still loads its role and credentials
-  (ERR-023).
+  (ERR-023). Boot a provisioned board with the SX1262 held in reset or
+  its BUSY line held high: expect `RADIO_INIT` with `result=failed`, a
+  `STATUS` line with `mode=RADIO_FAULT` and a console that answers, with
+  no watchdog reset (ERR-098).
 - **B7. Board records.** For each board: SKU label, RF variant, antenna,
   supply voltage and current at idle and during TX.
 - **B8. Site RF profile.** The owner decides the permitted band, EIRP
@@ -112,14 +117,18 @@ Agents can do these without hardware.
   request-margin start again. A further option is to keep the confirmed
   SF per Client across a Gateway restart.
   [Sweep](../../logs/test/iteration-051-soak-128.log)
-- **H11. ADR integration scenarios on wire v7.** In part in iteration
-  050: `test_secure_link` covers a returning Client that resumes its
-  confirmed SF, a strong Client that loses its first Grant, the one-miss
-  climb, Grant failures during a trial, the SF10 and request-start paths,
-  eight Clients through Grant and bitmap loss, and the randomized soaks.
-  Still to port: a lower-SF trial that expires without a receipt, an
-  outage during a downshift trial and a Gateway stall across one primary
-  RX slot. The removed suites remain in the tag `v0.2.0-alpha.7`.
+- **H11. ADR integration scenarios on wire v7.** Done in iteration 052.
+  Iteration 050 added a returning Client, a strong Client that loses its
+  first Grant, the one-miss climb, Grant failures during a trial and the
+  SF10 and request-start paths. Iteration 052 added a Gateway stall
+  across one primary RX slot, a lower-SF trial that expires without a
+  receipt and an outage during a downshift trial. Each fails when its
+  rule is removed. [Mutation runs](../../logs/test/iteration-052-mutations.log)
+- **H12. Flash rollback protection.** Propose how a pilot keeps a
+  restored backup from bringing back revoked credentials: Secure Boot,
+  flash encryption and an anti-rollback counter, each with its board
+  acceptance step. Needs an owner decision and an ADR.
+  [F12](../en/ASSURANCE.md#failure-modes)
 
 ## Scaling to 128 Clients
 

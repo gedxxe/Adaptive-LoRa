@@ -3,8 +3,10 @@
 #include <unity.h>
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <vector>
 #include <cmath>
 #include "app/firmware_runtime.h"
@@ -143,9 +145,14 @@ struct Network {
     bool clientOutOfRange = false;     // No packet passes between the first Client and the Gateway.
     uint8_t clientMinSf = kBaseSf;     // Client DATA below this SF never reaches the Gateway.
     float requestSnr = kAdrMissingSnr; // SNR the Gateway measures on the Client's Request.
+    float dataSnr = kAdrMissingSnr;    // SNR the Gateway measures on the Client's DATA.
     unsigned skipGrants = 0;           // Frames in which the Gateway sleeps through its Grant slot.
     unsigned dropGrants = 0;           // Grants the first Client misses.
+    unsigned stallPrimaryRx = 0;       // Frames in which the Gateway stalls from its Grant to the end of the first Client's primary DATA.
+    bool gatewayStalled = false;
     uint64_t gatewayResumeAt = 0;
+    bool keepOutput = false;           // Collect the serial output of every peer in output.
+    std::string output;
     std::vector<uint8_t> clientDataSf;  // SF of each DATA attempt by the first Client.
     MessageType tamper = MessageType::NONE;
     MessageType dropForFirstClient = MessageType::NONE;
@@ -165,6 +172,7 @@ struct Network {
     uint64_t now = 0;
     uint64_t txEnd = 0;
     uint64_t clientFreeAt = 0;
+    bool grantSent = false;
     uint32_t signingDelay = 0;
     uint32_t verificationDelay = 0;
     Peer* sender = nullptr;
@@ -213,14 +221,21 @@ struct Network {
                 if (i == 1 && type == MessageType::SLOT_GRANT && dropGrants) { --dropGrants; continue; }
                 if (receiver->radio.receiving() && receiver->radio.sf == sender->radio.sf) {
                     events[i] = receiver->radio.deliver(packet);
-                    if (i == 0 && type == MessageType::PAYLOAD_REQUEST && std::isfinite(requestSnr)) {
+                    const float snr = i || source != 1 ? kAdrMissingSnr :
+                        type == MessageType::PAYLOAD_REQUEST ? requestSnr : type == MessageType::DATA ? dataSnr : kAdrMissingSnr;
+                    if (events[i].type == RadioEventType::RX_DONE && std::isfinite(snr)) {
                         events[i].metrics = true;
-                        events[i].snr = requestSnr;
+                        events[i].snr = snr;
                     }
                 }
             }
             if (type == MessageType::SLOT_GRANT && failPrimaryLaunch)
                 client.radio.failNextTx = true;
+            if (gatewayStalled && source == 1 && type == MessageType::DATA) {
+                gatewayStalled = false;
+                gatewayResumeAt = now;
+            }
+            grantSent = source == 0 && type == MessageType::SLOT_GRANT;
             for (auto& event : events) { event.hasCompletionTime = true; event.completionUs = txEnd; }
             sender = nullptr;
         }
@@ -228,6 +243,14 @@ struct Network {
         if (events[0].type != RadioEventType::RX_DONE) host_clock::delayAfterNextRead(signingDelay);
         if (now >= gatewayResumeAt) gateway.link.update(now, events[0]);
         else TEST_ASSERT_EQUAL_INT(int(RadioEventType::NONE), int(events[0].type));
+        if (grantSent && stallPrimaryRx) {
+            // The Gateway loop stalls after its Grant, before it retunes for
+            // the primary DATA slot. The frame end bounds a stall without DATA.
+            --stallPrimaryRx;
+            gatewayStalled = true;
+            gatewayResumeAt = (now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs;
+        }
+        grantSent = false;
         if (skipGrants && events[0].type == RadioEventType::RX_DONE &&
             MessageType(events[0].bytes[3]) == MessageType::PAYLOAD_REQUEST) {
             // The Gateway accepted the Request. Sleep past the Grant launch window.
@@ -273,6 +296,7 @@ struct Network {
                 default: TEST_FAIL_MESSAGE("unexpected secure packet");
             }
         }
+        if (keepOutput) output += Serial.output;
         Serial.output.clear();
     }
     void frame() {
@@ -287,6 +311,26 @@ struct Network {
     }
     bool sentAt(uint8_t sf) const {
         return std::find(clientDataSf.begin(), clientDataSf.end(), sf) != clientDataSf.end();
+    }
+    // Runs at most limit frames and stops in the tick where the first Client
+    // starts DATA at sf, before that frame's feedback.
+    bool untilClientSends(uint8_t sf, unsigned limit) {
+        const auto end = (now / kAdaptivePeriodUs + limit) * kAdaptivePeriodUs;
+        for (bool boundary = true; now < end; now += 2000, boundary = now % kAdaptivePeriodUs == 0) {
+            if (boundary && !client.payload.pending()) submit();
+            const auto sent = clientDataSf.size();
+            tick();
+            if (clientDataSf.size() > sent && clientDataSf.back() == sf) {
+                now += 2000;
+                return true;
+            }
+        }
+        return false;
+    }
+    unsigned outputCount(const char* text) const {
+        unsigned count = 0;
+        for (auto at = output.find(text); at != std::string::npos; at = output.find(text, at + 1)) ++count;
+        return count;
     }
 };
 
@@ -481,6 +525,52 @@ void serial_probe_requires_a_provisioned_client_and_preserves_pending_payload() 
     }
 }
 
+// Fixture secrets as text and as hex. Storage gives Client 2 and the first
+// Gateway entry the pair key 01..01, and the Client the public test point.
+constexpr const char* kFixtureSecrets[] = {
+    "01010101010101010101010101010101", "046b17d1f2e12c4247f8bce6e563a440", "Bata", "42617461", "42 61 74 61",
+    "Adaptive-LoRa secure link probe!", "4164617074697665"};
+
+std::string lowerCase(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    return text;
+}
+
+void assertNoSecrets(const std::string& output) {
+    const auto lower = lowerCase(output);
+    for (const char* secret : kFixtureSecrets)
+        TEST_ASSERT_TRUE_MESSAGE(lower.find(lowerCase(secret)) == std::string::npos, secret);
+}
+
+// AGENTS.md: the firmware never logs credential or payload bytes. Status,
+// configuration, probes, delivery, retries and link samples on both roles
+// stay free of the fixture key, the public point and the sample bytes.
+void secure_logs_carry_no_payload_or_credential_bytes() {
+    for (uint16_t id : {1, 2}) {
+        Serial.reset();
+        host_clock::set(0);
+        Storage storage(config(id));
+        FakeRadioHardware radio;
+        FirmwareRuntime runtime(storage, radio, false, nullptr, nullptr, nullptr, entropy);
+        runtime.setup();
+        constexpr char commands[] = "status\nconfig show\nprobe\nstatus\nhelp\n";
+        TEST_ASSERT_TRUE(Serial.inject(commands, sizeof(commands) - 1));
+        for (unsigned i = 0; i < 100; ++i) runtime.loop();
+        TEST_ASSERT_TRUE(Serial.output.find("event=STATUS") != std::string::npos);
+        assertNoSecrets(Serial.output);
+    }
+    Network net;
+    net.keepOutput = true;
+    net.losePrimary = true;
+    net.submit();
+    net.frame();
+    net.frames(2);
+    TEST_ASSERT_EQUAL_UINT(3, net.deliveries);
+    TEST_ASSERT_EQUAL_UINT(3, net.outputCount("event=V3_LINK_SAMPLE"));
+    TEST_ASSERT_GREATER_THAN_UINT(0, net.outputCount("event=V3_DATA_RX"));
+    assertNoSecrets(net.output);
+}
+
 void default_secure_client_requests_32_bytes_without_serial_input() {
     Network net;
     net.frame();
@@ -632,6 +722,109 @@ void fresh_client_with_a_thin_margin_climbs_after_one_miss() {
     TEST_ASSERT_GREATER_THAN_UINT(before, net.clientDataSf.size());
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(8, net.clientDataSf[before], "The fresh Client waited for a second miss");
     TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
+}
+
+// H11. The Gateway loop stalls after its Grant and misses the retune for the
+// Client's primary DATA slot. The retry round delivers, but the Gateway never
+// listened in the primary slot, so the frame is no evidence of RF loss and
+// must not move the SF. Under LEGACY two rescued frames in three would climb.
+void gateway_stall_across_a_primary_slot_does_not_train_adr() {
+    Network net;
+    net.frames(4);
+    TEST_ASSERT_EQUAL_UINT(4, net.deliveries);
+    const auto retries = net.gateway.link.telemetry().retries;
+    const unsigned stalls = kAdrParams.legacyWindow;
+    net.keepOutput = true;
+    net.stallPrimaryRx = stalls;
+    net.frames(stalls);
+    TEST_ASSERT_EQUAL_UINT(0, net.stallPrimaryRx);
+    TEST_ASSERT_EQUAL_UINT(4 + stalls, net.deliveries);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(retries + stalls, net.gateway.link.telemetry().retries,
+                                   "Each stalled frame should deliver in a retry round");
+    const auto keptSf7 = [&net] {
+        for (const auto sf : net.clientDataSf) TEST_ASSERT_EQUAL_UINT8_MESSAGE(kBaseSf, sf, "A Gateway stall moved the SF");
+    };
+    keptSf7();
+    TEST_ASSERT_EQUAL_UINT(stalls, net.outputCount("adr=rx_window_unobserved,timing=invalid"));
+    net.keepOutput = false;
+    net.frames(2);
+    TEST_ASSERT_EQUAL_UINT(6 + stalls, net.deliveries);
+    keptSf7();
+}
+
+// Confirms SF8 for a Client that cannot reach the Gateway at SF7, then
+// raises the margin until the Gateway grants an SF7 trial. Returns in the
+// tick where the first SF7 DATA starts.
+void startSf7TrialFromConfirmedSf8(Network& net) {
+    net.clientMinSf = 8;
+    net.requestSnr = -9.0f;  // 1.5 dB short of SF7, 1 dB above SF8.
+    net.dataSnr = -6.0f;     // Below the LEGACY threshold for an SF7 trial.
+    for (unsigned i = 0; i < 12 && net.deliveries < unsigned(kAdrParams.confirmations) + 1; ++i) net.frames(1);
+    TEST_ASSERT_EQUAL_UINT8(8, net.client.link.telemetry().confirmedDataSf);
+    TEST_ASSERT_FALSE(net.sentAt(9));
+    net.clientMinSf = kBaseSf;
+    net.requestSnr = 0.0f;
+    net.dataSnr = 5.0f;
+    TEST_ASSERT_TRUE_MESSAGE(net.untilClientSends(kBaseSf, kAdrParams.firstBeforeProbe + kAdrParams.confirmations + 6),
+                             "The Gateway did not try SF7");
+}
+
+// H11. The Gateway accepts the SF7 DATA of a lower-SF trial, but no ACK
+// bitmap reaches the Client, so its Requests never report a receipt for SF7.
+// The trial ends at its receipt limit and the Client returns to SF8, the SF
+// it still holds as confirmed. No frame is lost on the way.
+void lower_sf_trial_expires_without_a_receipt() {
+    Network net;
+    startSf7TrialFromConfirmedSf8(net);
+    net.dropForFirstClient = MessageType::ACK_BITMAP;
+    const auto delivered = net.deliveries;
+    net.frame();
+    unsigned frames = 1;
+    for (; frames <= kAdrParams.probeReceiptLimit + 1u && net.clientDataSf.back() != 8; ++frames) net.frames(1);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(8, net.clientDataSf.back(), "The SF7 trial outlived its receipt limit");
+    TEST_ASSERT_EQUAL_UINT(delivered + frames, net.deliveries);
+    TEST_ASSERT_EQUAL_UINT8(8, net.client.link.telemetry().confirmedDataSf);
+    net.dropForFirstClient = MessageType::NONE;
+    const auto rolledBack = net.clientDataSf.size() - 1;
+    net.frames(2);
+    TEST_ASSERT_EQUAL_UINT(delivered + frames + 2, net.deliveries);
+    TEST_ASSERT_EQUAL_UINT8(8, net.client.link.telemetry().confirmedDataSf);
+    for (size_t i = rolledBack; i < net.clientDataSf.size(); ++i)
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(8, net.clientDataSf[i], "The Gateway retried SF7 inside the rollback hold");
+}
+
+// H11. The Client confirms one SF7 frame of a lower-SF trial, then fades
+// below SF7 reach and loses contact. A short outage leaves the trial open,
+// so at most one frame after the return is lost before the rollback. An
+// outage past the idle limit resumes at the confirmed SF8 directly.
+void outage_during_a_downshift_trial_returns_to_the_previous_sf() {
+    for (const unsigned outage : {unsigned(kAdrParams.idleFrames) - 2u, unsigned(kAdrParams.idleFrames) + 1u}) {
+        Network net;
+        startSf7TrialFromConfirmedSf8(net);
+        net.frame();
+        TEST_ASSERT_EQUAL_UINT8(kBaseSf, net.client.link.telemetry().confirmedDataSf);
+        net.clientOutOfRange = true;
+        net.clientMinSf = 8;
+        net.requestSnr = -9.0f;
+        net.dataSnr = -6.0f;
+        net.frames(outage);
+        net.clientOutOfRange = false;
+        const auto delivered = net.deliveries;
+        const auto before = net.clientDataSf.size();
+        for (unsigned i = 0; i < 6 && net.clientDataSf.size() == before; ++i) net.frames(1);
+        TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(before, net.clientDataSf.size(), "The Client did not return");
+        const bool longOutage = outage >= kAdrParams.idleFrames;
+        if (net.deliveries == delivered) {
+            TEST_ASSERT_FALSE_MESSAGE(longOutage, "The Client did not resume at its confirmed SF8");
+            net.frames(1);
+        }
+        TEST_ASSERT_EQUAL_UINT(delivered + 1, net.deliveries);
+        TEST_ASSERT_EQUAL_UINT8(8, net.clientDataSf.back());
+        if (longOutage) TEST_ASSERT_EQUAL_UINT8(8, net.clientDataSf[before]);
+        net.frames(2);
+        TEST_ASSERT_EQUAL_UINT(delivered + 3, net.deliveries);
+        TEST_ASSERT_EQUAL_UINT8(8, net.client.link.telemetry().confirmedDataSf);
+    }
 }
 
 void secure_display_distinguishes_beacon_sync_and_exchange_age() {
@@ -1142,6 +1335,7 @@ int main() {
     RUN_TEST(failed_read_and_invalid_provisioning_keep_radio_off);
     RUN_TEST(serial_probe_requires_a_provisioned_client_and_preserves_pending_payload);
     RUN_TEST(default_secure_client_requests_32_bytes_without_serial_input);
+    RUN_TEST(secure_logs_carry_no_payload_or_credential_bytes);
     RUN_TEST(secure_display_distinguishes_beacon_sync_and_exchange_age);
     RUN_TEST(gateway_grant_failures_keep_an_active_clients_sf_trial);
     RUN_TEST(missed_sf10_grant_keeps_a_fresh_sessions_trial);
@@ -1149,6 +1343,9 @@ int main() {
     RUN_TEST(returning_client_resumes_its_confirmed_sf_after_an_outage);
     RUN_TEST(strong_client_keeps_sf7_after_a_lost_first_grant);
     RUN_TEST(fresh_client_with_a_thin_margin_climbs_after_one_miss);
+    RUN_TEST(gateway_stall_across_a_primary_slot_does_not_train_adr);
+    RUN_TEST(lower_sf_trial_expires_without_a_receipt);
+    RUN_TEST(outage_during_a_downshift_trial_returns_to_the_previous_sf);
     RUN_TEST(old_grant_cannot_activate_a_restarted_client);
     RUN_TEST(wire_shape_and_gateway_restart_reject_old_requests);
     RUN_TEST(data_rejects_each_altered_byte_and_all_short_lengths);

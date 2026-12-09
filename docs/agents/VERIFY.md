@@ -76,6 +76,9 @@ it afterwards, because the variable applies to every build in the shell.
 A run that must outlive the agent's shell session needs a process that
 the session does not own, and its output belongs in a folder that the
 session does not clean, such as the ignored `.pio/` folder (ERR-096).
+To stop a background run, end its whole process tree and check that no
+`pio` or `program.exe` process remains before the next build. Two runs
+in one build folder corrupt each other (ERR-099).
 
 ## Review before commit
 
@@ -125,6 +128,7 @@ ERR-040 were never assigned. Do not fill those gaps.
 | [DECISIONS](../en/DECISIONS.md) and its [Chinese companion](../zh-CN/DECISIONS.md) | When a decision changes | A new `ADR-NNN` in both languages |
 | [CHANGELOG](../../CHANGELOG.md) | Release, behavior or user-visible documentation changes | An entry under the release or under Unreleased |
 | Chinese guides | When an operator procedure or decision changes | The matching section in `docs/zh-CN/` |
+| [ASSURANCE](../en/ASSURANCE.md) | When a requirement, its code, its tests, a failure mode or the evidence class changes | The affected rows |
 | [STATE](STATE.md) | Every iteration | The ledger table, last iteration, in-flight rows, next steps and open risks. The checker compares the table with the records. |
 | [Backlog](BACKLOG.md) | Every iteration | Mark finished items with the iteration number and add new ones |
 

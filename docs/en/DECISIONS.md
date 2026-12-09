@@ -791,3 +791,27 @@ downshift, so it returns to an opt-in option and applies only to a
 session without an earlier delivery. In the stationary 128-Client soak
 every Client delivered within 321 frames, and the 24-hour model changed
 by −0.6% to +0.0%. This supersedes ADR-059.
+
+## ADR-061 — The loop watchdog starts at the end of setup
+
+The firmware adds the loop task to the task watchdog after setup, on every
+path. Setup runs only bounded steps, but RadioLib's detection of a radio
+that does not answer takes longer than the 5 s timeout. A watchdog that
+ran during setup would reset such a board on every boot and hide the
+failed start and the console (ERR-098). The watchdog still covers every
+loop pass, including the TX launch wait of ERR-021. The build option, its
+default, the timeout and the `loop_watchdog` status token are unchanged.
+This refines the watchdog of ADR-056.
+
+## ADR-062 — Assurance page and the `Preferences` adapter in native tests
+
+`docs/en/ASSURANCE.md` holds the requirement traceability, the readiness
+of each area, a qualitative failure-mode table and the technical debt
+register. It rolls the claim labels of the writing guide up into five
+evidence classes: HOST VERIFIED, SIMULATED, HARDWARE VERIFIED, FIELD
+VERIFIED and NOT VERIFIED. Like the records it is English only, and the
+checker checks its links. The native environment now also builds the
+Arduino `Preferences` adapter, against a host stand-in that refuses a
+firmware build, so the partition label of ERR-023 is tested at the
+adapter instead of only by construction. The firmware sources are
+unchanged by this.

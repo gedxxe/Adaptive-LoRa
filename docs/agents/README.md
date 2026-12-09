@@ -53,8 +53,8 @@ to swap roles or agents in the middle of the work. Tool notes:
 | Security and provisioning | [Wire v7](../en/SCHEDULED_LINK.md#secure-wire-v7), `src/app/secure_link.*`, `test/test_secure_link/` | [Provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network), `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
 | Documentation | [Writing](WRITING.md), the page and its Chinese companion | `tools/check_consistency.py` |
 | Bench or field support | [Setup guide](../en/BENCH_RUNBOOK.md), [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) | `tools/capture_bench.py`, `tools/capture_join.py`, [results](../en/PROGRESS.md) |
-| Research analysis or paper text | [Results](../en/PROGRESS.md), [research map](../research/ALGORITHM_TRACEABILITY.md), [references](../references/README.md) | [Claims and evidence](WRITING.md#claims-and-evidence), the model tools and their logs |
-| Release | [Verification](VERIFY.md), [changelog](../../CHANGELOG.md) | `VERSION`, `include/project_config.h`, both READMEs, [STATE](STATE.md) |
+| Research analysis or paper text | [Results](../en/PROGRESS.md), [assurance](../en/ASSURANCE.md), [research map](../research/ALGORITHM_TRACEABILITY.md), [references](../references/README.md) | [Claims and evidence](WRITING.md#claims-and-evidence), the model tools and their logs |
+| Release | [Verification](VERIFY.md), [changelog](../../CHANGELOG.md), [readiness](../en/ASSURANCE.md#readiness) | `VERSION`, `include/project_config.h`, both READMEs, [STATE](STATE.md) |
 | Agent guide itself | This page, [orchestration](ORCHESTRATION.md), [decisions](../en/DECISIONS.md) ADR-051 and ADR-055 | The checker's agent-guide checks |
 
 Check the [backlog](BACKLOG.md) for related open items before you plan.

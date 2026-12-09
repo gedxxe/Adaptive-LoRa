@@ -153,8 +153,10 @@ general event API are still open.
   for a Beacon.
 - Carry the slot deadline through radio preparation and check it before
   issuing SET_TX. Dependency calls can still block. The loop watchdog
-  resets a board whose loop stops returning for 5 s (ERR-021). Measure
-  the worst BUSY wait before relying on a shorter bound.
+  resets a board whose loop stops returning for 5 s (ERR-021). It starts
+  at the end of setup, because RadioLib's chip detection can take longer
+  than 5 s when the radio does not answer (ERR-098). Keep every setup step
+  bounded. Measure the worst BUSY wait before relying on a shorter bound.
 - Measure radio turnaround, IRQ latency and drift before closing M3 or
   M4. See the [backlog](BACKLOG.md#milestones).
 

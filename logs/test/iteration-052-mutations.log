@@ -1,0 +1,816 @@
+Iteration 052 mutation runs, 2026-12-09 23:37-23:52 WIB.
+
+Each run applied one temporary change to a production source file, built
+test_secure_link, ran the test binary for 60 s and restored the file from
+HEAD with `git checkout`. The 60 s limit stops the run in the soaks, after
+every ADR integration case has reported, so each run ends with exit code
+124 from `timeout`. A run passes its check when the targeted case FAILS.
+The stall runs used the test file before the log recorder became
+`keepOutput`; the receipt, resume and rollback runs used the final H11
+cases with that older recorder; the leak run used the final file. The
+case logic of the H11 tests did not change after these runs.
+
+== Mutation stall: The sample timing ignores the unobserved slot. The review stays skipped, so only the log check fails.
+File: src/app/multiclient_link.cpp
+Before: const bool sampleTimingOk = timingOk && !rx.rxWindowUnobserved;
+After:  const bool sampleTimingOk = timingOk;
+$ pio test -e native -f test_secure_link --without-testing
+Build: succeeded
+$ timeout 60 .pio/build/native/program.exe
+test\test_secure_link\test_main.cpp:1281:rfc3610_ccm_known_answer:PASS
+test\test_secure_link\test_main.cpp:1282:rfc5869_hkdf_known_answer:PASS
+test\test_secure_link\test_main.cpp:1283:secure_exchange_and_retry_reuse_ciphertext:PASS
+test\test_secure_link\test_main.cpp:1284:measured_signing_delay_allows_signed_control_and_retries:PASS
+test\test_secure_link\test_main.cpp:1285:signed_retry_grant_recovers_from_failed_primary_launch:PASS
+test\test_secure_link\test_main.cpp:1286:signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall:PASS
+test\test_secure_link\test_main.cpp:1287:secure_continuous_reports_resume_after_beacon_blackout:PASS
+test\test_secure_link\test_main.cpp:1288:eight_secure_clients_continue_through_grant_and_bitmap_loss:PASS
+test\test_secure_link\test_main.cpp:1289:altered_beacon_request_grant_ack_and_data_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1290:failed_read_and_invalid_provisioning_keep_radio_off:PASS
+test\test_secure_link\test_main.cpp:1291:serial_probe_requires_a_provisioned_client_and_preserves_pending_payload:PASS
+test\test_secure_link\test_main.cpp:1292:default_secure_client_requests_32_bytes_without_serial_input:PASS
+test\test_secure_link\test_main.cpp:1293:secure_display_distinguishes_beacon_sync_and_exchange_age:PASS
+test\test_secure_link\test_main.cpp:1294:gateway_grant_failures_keep_an_active_clients_sf_trial:PASS
+test\test_secure_link\test_main.cpp:1295:missed_sf10_grant_keeps_a_fresh_sessions_trial:PASS
+test\test_secure_link\test_main.cpp:1296:first_data_sf_follows_the_request_start_option:PASS
+test\test_secure_link\test_main.cpp:1297:returning_client_resumes_its_confirmed_sf_after_an_outage:PASS
+test\test_secure_link\test_main.cpp:1298:strong_client_keeps_sf7_after_a_lost_first_grant:PASS
+test\test_secure_link\test_main.cpp:1299:fresh_client_with_a_thin_margin_climbs_after_one_miss:PASS
+test\test_secure_link\test_main.cpp:703:gateway_stall_across_a_primary_slot_does_not_train_adr:FAIL: Expected 3 Was 0
+test\test_secure_link\test_main.cpp:1301:lower_sf_trial_expires_without_a_receipt:PASS
+test\test_secure_link\test_main.cpp:1302:outage_during_a_downshift_trial_returns_to_the_previous_sf:PASS
+test\test_secure_link\test_main.cpp:1303:old_grant_cannot_activate_a_restarted_client:PASS
+test\test_secure_link\test_main.cpp:1304:wire_shape_and_gateway_restart_reject_old_requests:PASS
+test\test_secure_link\test_main.cpp:1305:data_rejects_each_altered_byte_and_all_short_lengths:PASS
+test\test_secure_link\test_main.cpp:1306:restored_credentials_negotiate_fresh_keys_after_both_reboot:PASS
+test\test_secure_link\test_main.cpp:1307:tentative_epoch_does_not_clear_confirmed_delivery:PASS
+test\test_secure_link\test_main.cpp:1308:wrong_and_revoked_client_credentials_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1309:last_registered_client_waits_and_delivers_on_its_group:PASS
+test\test_secure_link\test_main.cpp:1310:missed_crypto_deadline_does_not_start_radio_tx:PASS
+SECURE_CAPACITY,n=1,sf=7,sweep_s=15
+SECURE_CAPACITY,n=1,sf=8,sweep_s=15
+SECURE_CAPACITY,n=1,sf=9,sweep_s=15
+SECURE_CAPACITY,n=1,sf=10,sweep_s=15
+SECURE_CAPACITY,n=1,profile=mixed,sweep_s=15
+SECURE_CAPACITY,n=4,sf=7,sweep_s=30
+SECURE_CAPACITY,n=4,sf=8,sweep_s=30
+SECURE_CAPACITY,n=4,sf=9,sweep_s=30
+SECURE_CAPACITY,n=4,sf=10,sweep_s=60
+SECURE_CAPACITY,n=4,profile=mixed,sweep_s=45
+SECURE_CAPACITY,n=8,sf=7,sweep_s=45
+SECURE_CAPACITY,n=8,sf=8,sweep_s=60
+SECURE_CAPACITY,n=8,sf=9,sweep_s=60
+SECURE_CAPACITY,n=8,sf=10,sweep_s=120
+SECURE_CAPACITY,n=8,profile=mixed,sweep_s=75
+SECURE_CAPACITY,n=16,sf=7,sweep_s=90
+SECURE_CAPACITY,n=16,sf=8,sweep_s=120
+SECURE_CAPACITY,n=16,sf=9,sweep_s=120
+SECURE_CAPACITY,n=16,sf=10,sweep_s=240
+SECURE_CAPACITY,n=16,profile=mixed,sweep_s=135
+SECURE_CAPACITY,n=32,sf=7,sweep_s=165
+SECURE_CAPACITY,n=32,sf=8,sweep_s=240
+SECURE_CAPACITY,n=32,sf=9,sweep_s=240
+SECURE_CAPACITY,n=32,sf=10,sweep_s=480
+SECURE_CAPACITY,n=32,profile=mixed,sweep_s=255
+SECURE_CAPACITY,n=63,sf=7,sweep_s=315
+SECURE_CAPACITY,n=63,sf=8,sweep_s=480
+SECURE_CAPACITY,n=63,sf=9,sweep_s=480
+SECURE_CAPACITY,n=63,sf=10,sweep_s=945
+SECURE_CAPACITY,n=63,profile=mixed,sweep_s=480
+SECURE_CAPACITY,n=64,sf=7,sweep_s=330
+SECURE_CAPACITY,n=64,sf=8,sweep_s=480
+SECURE_CAPACITY,n=64,sf=9,sweep_s=480
+SECURE_CAPACITY,n=64,sf=10,sweep_s=960
+SECURE_CAPACITY,n=64,profile=mixed,sweep_s=495
+SECURE_CAPACITY,n=70,sf=7,sweep_s=360
+SECURE_CAPACITY,n=70,sf=8,sweep_s=525
+SECURE_CAPACITY,n=70,sf=9,sweep_s=525
+SECURE_CAPACITY,n=70,sf=10,sweep_s=1050
+SECURE_CAPACITY,n=70,profile=mixed,sweep_s=540
+SECURE_CAPACITY,n=84,sf=7,sweep_s=420
+SECURE_CAPACITY,n=84,sf=8,sweep_s=630
+SECURE_CAPACITY,n=84,sf=9,sweep_s=630
+SECURE_CAPACITY,n=84,sf=10,sweep_s=1260
+SECURE_CAPACITY,n=84,profile=mixed,sweep_s=645
+SECURE_CAPACITY,n=96,sf=7,sweep_s=480
+SECURE_CAPACITY,n=96,sf=8,sweep_s=720
+SECURE_CAPACITY,n=96,sf=9,sweep_s=720
+SECURE_CAPACITY,n=96,sf=10,sweep_s=1440
+SECURE_CAPACITY,n=96,profile=mixed,sweep_s=735
+SECURE_CAPACITY,n=128,sf=7,sweep_s=645
+SECURE_CAPACITY,n=128,sf=8,sweep_s=960
+SECURE_CAPACITY,n=128,sf=9,sweep_s=960
+SECURE_CAPACITY,n=128,sf=10,sweep_s=1920
+SECURE_CAPACITY,n=128,profile=mixed,sweep_s=975
+test\test_secure_link\test_main.cpp:1311:capacity_accounts_for_each_secure_frame_and_guard:PASS
+test\test_secure_link\test_main.cpp:1312:single_client_closed_form_matches_reservation:PASS
+test\test_secure_link\test_main.cpp:1313:secure_reservation_matches_the_published_model:PASS
+test\test_secure_link\test_main.cpp:1314:radio_stages_secure_packet_and_propagates_bounded_launch_failure:PASS
+test\test_secure_link\test_main.cpp:1315:secure_beacon_preparation_overrun_does_not_issue_set_tx:PASS
+SOAK,secure,seed=21,frames=60,clients=12,tx=575,data_tx=190,gateway_accepted=66,client_accepted=66,missing=30,unknown=1,refused=0,gateway_reboots=0,worst_healthy_gap_frames=23
+SOAK,secure,seed=22,frames=60,clients=8,tx=682,data_tx=199,gateway_accepted=94,client_accepted=94,missing=24,unknown=1,refused=1,gateway_reboots=0,worst_healthy_gap_frames=11
+SOAK,secure,seed=23,frames=60,clients=12,tx=568,data_tx=159,gateway_accepted=80,client_accepted=80,missing=20,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=30
+SOAK,secure_harsh,seed=121,frames=60,clients=8,tx=591,data_tx=162,gateway_accepted=62,client_accepted=62,missing=18,unknown=7,refused=2,gateway_reboots=2,worst_healthy_gap_frames=19
+SOAK,secure_harsh,seed=122,frames=60,clients=8,tx=519,data_tx=126,gateway_accepted=44,client_accepted=43,missing=17,unknown=3,refused=2,gateway_reboots=1,worst_healthy_gap_frames=13
+SOAK,secure_harsh,seed=123,frames=60,clients=8,tx=509,data_tx=118,gateway_accepted=33,client_accepted=31,missing=17,unknown=8,refused=2,gateway_reboots=4,worst_healthy_gap_frames=21
+test\test_secure_link\test_main.cpp:1316:randomized_secure_soak_keeps_slots_and_ack_meaning:PASS
+Exit code: 124
+
+== Mutation stall2: The Gateway never records an unobserved slot. Run with the first version of the test, which checked the log first.
+File: src/app/multiclient_link.cpp
+Before: if (!observed) received_[i].rxWindowUnobserved = true;
+After:  (void)observed;
+$ pio test -e native -f test_secure_link --without-testing
+Build: succeeded
+$ timeout 60 .pio/build/native/program.exe
+test\test_secure_link\test_main.cpp:1281:rfc3610_ccm_known_answer:PASS
+test\test_secure_link\test_main.cpp:1282:rfc5869_hkdf_known_answer:PASS
+test\test_secure_link\test_main.cpp:1283:secure_exchange_and_retry_reuse_ciphertext:PASS
+test\test_secure_link\test_main.cpp:1284:measured_signing_delay_allows_signed_control_and_retries:PASS
+test\test_secure_link\test_main.cpp:1285:signed_retry_grant_recovers_from_failed_primary_launch:PASS
+test\test_secure_link\test_main.cpp:1286:signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall:PASS
+test\test_secure_link\test_main.cpp:1287:secure_continuous_reports_resume_after_beacon_blackout:PASS
+test\test_secure_link\test_main.cpp:1288:eight_secure_clients_continue_through_grant_and_bitmap_loss:PASS
+test\test_secure_link\test_main.cpp:1289:altered_beacon_request_grant_ack_and_data_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1290:failed_read_and_invalid_provisioning_keep_radio_off:PASS
+test\test_secure_link\test_main.cpp:1291:serial_probe_requires_a_provisioned_client_and_preserves_pending_payload:PASS
+test\test_secure_link\test_main.cpp:1292:default_secure_client_requests_32_bytes_without_serial_input:PASS
+test\test_secure_link\test_main.cpp:1293:secure_display_distinguishes_beacon_sync_and_exchange_age:PASS
+test\test_secure_link\test_main.cpp:1294:gateway_grant_failures_keep_an_active_clients_sf_trial:PASS
+test\test_secure_link\test_main.cpp:1295:missed_sf10_grant_keeps_a_fresh_sessions_trial:PASS
+test\test_secure_link\test_main.cpp:1296:first_data_sf_follows_the_request_start_option:PASS
+test\test_secure_link\test_main.cpp:1297:returning_client_resumes_its_confirmed_sf_after_an_outage:PASS
+test\test_secure_link\test_main.cpp:1298:strong_client_keeps_sf7_after_a_lost_first_grant:PASS
+test\test_secure_link\test_main.cpp:1299:fresh_client_with_a_thin_margin_climbs_after_one_miss:PASS
+test\test_secure_link\test_main.cpp:703:gateway_stall_across_a_primary_slot_does_not_train_adr:FAIL: Expected 3 Was 0
+test\test_secure_link\test_main.cpp:1301:lower_sf_trial_expires_without_a_receipt:PASS
+test\test_secure_link\test_main.cpp:1302:outage_during_a_downshift_trial_returns_to_the_previous_sf:PASS
+test\test_secure_link\test_main.cpp:1303:old_grant_cannot_activate_a_restarted_client:PASS
+test\test_secure_link\test_main.cpp:1304:wire_shape_and_gateway_restart_reject_old_requests:PASS
+test\test_secure_link\test_main.cpp:1305:data_rejects_each_altered_byte_and_all_short_lengths:PASS
+test\test_secure_link\test_main.cpp:1306:restored_credentials_negotiate_fresh_keys_after_both_reboot:PASS
+test\test_secure_link\test_main.cpp:1307:tentative_epoch_does_not_clear_confirmed_delivery:PASS
+test\test_secure_link\test_main.cpp:1308:wrong_and_revoked_client_credentials_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1309:last_registered_client_waits_and_delivers_on_its_group:PASS
+test\test_secure_link\test_main.cpp:1310:missed_crypto_deadline_does_not_start_radio_tx:PASS
+SECURE_CAPACITY,n=1,sf=7,sweep_s=15
+SECURE_CAPACITY,n=1,sf=8,sweep_s=15
+SECURE_CAPACITY,n=1,sf=9,sweep_s=15
+SECURE_CAPACITY,n=1,sf=10,sweep_s=15
+SECURE_CAPACITY,n=1,profile=mixed,sweep_s=15
+SECURE_CAPACITY,n=4,sf=7,sweep_s=30
+SECURE_CAPACITY,n=4,sf=8,sweep_s=30
+SECURE_CAPACITY,n=4,sf=9,sweep_s=30
+SECURE_CAPACITY,n=4,sf=10,sweep_s=60
+SECURE_CAPACITY,n=4,profile=mixed,sweep_s=45
+SECURE_CAPACITY,n=8,sf=7,sweep_s=45
+SECURE_CAPACITY,n=8,sf=8,sweep_s=60
+SECURE_CAPACITY,n=8,sf=9,sweep_s=60
+SECURE_CAPACITY,n=8,sf=10,sweep_s=120
+SECURE_CAPACITY,n=8,profile=mixed,sweep_s=75
+SECURE_CAPACITY,n=16,sf=7,sweep_s=90
+SECURE_CAPACITY,n=16,sf=8,sweep_s=120
+SECURE_CAPACITY,n=16,sf=9,sweep_s=120
+SECURE_CAPACITY,n=16,sf=10,sweep_s=240
+SECURE_CAPACITY,n=16,profile=mixed,sweep_s=135
+SECURE_CAPACITY,n=32,sf=7,sweep_s=165
+SECURE_CAPACITY,n=32,sf=8,sweep_s=240
+SECURE_CAPACITY,n=32,sf=9,sweep_s=240
+SECURE_CAPACITY,n=32,sf=10,sweep_s=480
+SECURE_CAPACITY,n=32,profile=mixed,sweep_s=255
+SECURE_CAPACITY,n=63,sf=7,sweep_s=315
+SECURE_CAPACITY,n=63,sf=8,sweep_s=480
+SECURE_CAPACITY,n=63,sf=9,sweep_s=480
+SECURE_CAPACITY,n=63,sf=10,sweep_s=945
+SECURE_CAPACITY,n=63,profile=mixed,sweep_s=480
+SECURE_CAPACITY,n=64,sf=7,sweep_s=330
+SECURE_CAPACITY,n=64,sf=8,sweep_s=480
+SECURE_CAPACITY,n=64,sf=9,sweep_s=480
+SECURE_CAPACITY,n=64,sf=10,sweep_s=960
+SECURE_CAPACITY,n=64,profile=mixed,sweep_s=495
+SECURE_CAPACITY,n=70,sf=7,sweep_s=360
+SECURE_CAPACITY,n=70,sf=8,sweep_s=525
+SECURE_CAPACITY,n=70,sf=9,sweep_s=525
+SECURE_CAPACITY,n=70,sf=10,sweep_s=1050
+SECURE_CAPACITY,n=70,profile=mixed,sweep_s=540
+SECURE_CAPACITY,n=84,sf=7,sweep_s=420
+SECURE_CAPACITY,n=84,sf=8,sweep_s=630
+SECURE_CAPACITY,n=84,sf=9,sweep_s=630
+SECURE_CAPACITY,n=84,sf=10,sweep_s=1260
+SECURE_CAPACITY,n=84,profile=mixed,sweep_s=645
+SECURE_CAPACITY,n=96,sf=7,sweep_s=480
+SECURE_CAPACITY,n=96,sf=8,sweep_s=720
+SECURE_CAPACITY,n=96,sf=9,sweep_s=720
+SECURE_CAPACITY,n=96,sf=10,sweep_s=1440
+SECURE_CAPACITY,n=96,profile=mixed,sweep_s=735
+SECURE_CAPACITY,n=128,sf=7,sweep_s=645
+SECURE_CAPACITY,n=128,sf=8,sweep_s=960
+SECURE_CAPACITY,n=128,sf=9,sweep_s=960
+SECURE_CAPACITY,n=128,sf=10,sweep_s=1920
+SECURE_CAPACITY,n=128,profile=mixed,sweep_s=975
+test\test_secure_link\test_main.cpp:1311:capacity_accounts_for_each_secure_frame_and_guard:PASS
+test\test_secure_link\test_main.cpp:1312:single_client_closed_form_matches_reservation:PASS
+test\test_secure_link\test_main.cpp:1313:secure_reservation_matches_the_published_model:PASS
+test\test_secure_link\test_main.cpp:1314:radio_stages_secure_packet_and_propagates_bounded_launch_failure:PASS
+test\test_secure_link\test_main.cpp:1315:secure_beacon_preparation_overrun_does_not_issue_set_tx:PASS
+SOAK,secure,seed=21,frames=60,clients=12,tx=532,data_tx=148,gateway_accepted=73,client_accepted=73,missing=18,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=25
+SOAK,secure,seed=22,frames=60,clients=8,tx=647,data_tx=174,gateway_accepted=102,client_accepted=102,missing=17,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=14
+SOAK,secure,seed=23,frames=60,clients=12,tx=556,data_tx=156,gateway_accepted=80,client_accepted=80,missing=19,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=20
+SOAK,secure_harsh,seed=121,frames=60,clients=8,tx=533,data_tx=130,gateway_accepted=54,client_accepted=53,missing=13,unknown=3,refused=2,gateway_reboots=3,worst_healthy_gap_frames=15
+SOAK,secure_harsh,seed=122,frames=60,clients=8,tx=575,data_tx=153,gateway_accepted=55,client_accepted=52,missing=19,unknown=7,refused=2,gateway_reboots=2,worst_healthy_gap_frames=13
+SOAK,secure_harsh,seed=123,frames=60,clients=8,tx=490,data_tx=105,gateway_accepted=31,client_accepted=29,missing=15,unknown=8,refused=2,gateway_reboots=3,worst_healthy_gap_frames=21
+test\test_secure_link\test_main.cpp:1316:randomized_secure_soak_keeps_slots_and_ack_meaning:PASS
+Exit code: 124
+
+== Mutation stall3: The same mutation with the final test, which checks the SF before the log.
+File: src/app/multiclient_link.cpp
+Before: if (!observed) received_[i].rxWindowUnobserved = true;
+After:  (void)observed;
+$ pio test -e native -f test_secure_link --without-testing
+Build: succeeded
+$ timeout 60 .pio/build/native/program.exe
+test\test_secure_link\test_main.cpp:1285:rfc3610_ccm_known_answer:PASS
+test\test_secure_link\test_main.cpp:1286:rfc5869_hkdf_known_answer:PASS
+test\test_secure_link\test_main.cpp:1287:secure_exchange_and_retry_reuse_ciphertext:PASS
+test\test_secure_link\test_main.cpp:1288:measured_signing_delay_allows_signed_control_and_retries:PASS
+test\test_secure_link\test_main.cpp:1289:signed_retry_grant_recovers_from_failed_primary_launch:PASS
+test\test_secure_link\test_main.cpp:1290:signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall:PASS
+test\test_secure_link\test_main.cpp:1291:secure_continuous_reports_resume_after_beacon_blackout:PASS
+test\test_secure_link\test_main.cpp:1292:eight_secure_clients_continue_through_grant_and_bitmap_loss:PASS
+test\test_secure_link\test_main.cpp:1293:altered_beacon_request_grant_ack_and_data_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1294:failed_read_and_invalid_provisioning_keep_radio_off:PASS
+test\test_secure_link\test_main.cpp:1295:serial_probe_requires_a_provisioned_client_and_preserves_pending_payload:PASS
+test\test_secure_link\test_main.cpp:1296:default_secure_client_requests_32_bytes_without_serial_input:PASS
+test\test_secure_link\test_main.cpp:1297:secure_display_distinguishes_beacon_sync_and_exchange_age:PASS
+test\test_secure_link\test_main.cpp:1298:gateway_grant_failures_keep_an_active_clients_sf_trial:PASS
+test\test_secure_link\test_main.cpp:1299:missed_sf10_grant_keeps_a_fresh_sessions_trial:PASS
+test\test_secure_link\test_main.cpp:1300:first_data_sf_follows_the_request_start_option:PASS
+test\test_secure_link\test_main.cpp:1301:returning_client_resumes_its_confirmed_sf_after_an_outage:PASS
+test\test_secure_link\test_main.cpp:1302:strong_client_keeps_sf7_after_a_lost_first_grant:PASS
+test\test_secure_link\test_main.cpp:1303:fresh_client_with_a_thin_margin_climbs_after_one_miss:PASS
+test\test_secure_link\test_main.cpp:704:gateway_stall_across_a_primary_slot_does_not_train_adr:FAIL: Expected 7 Was 8. A Gateway stall moved the SF
+test\test_secure_link\test_main.cpp:1305:lower_sf_trial_expires_without_a_receipt:PASS
+test\test_secure_link\test_main.cpp:1306:outage_during_a_downshift_trial_returns_to_the_previous_sf:PASS
+test\test_secure_link\test_main.cpp:1307:old_grant_cannot_activate_a_restarted_client:PASS
+test\test_secure_link\test_main.cpp:1308:wire_shape_and_gateway_restart_reject_old_requests:PASS
+test\test_secure_link\test_main.cpp:1309:data_rejects_each_altered_byte_and_all_short_lengths:PASS
+test\test_secure_link\test_main.cpp:1310:restored_credentials_negotiate_fresh_keys_after_both_reboot:PASS
+test\test_secure_link\test_main.cpp:1311:tentative_epoch_does_not_clear_confirmed_delivery:PASS
+test\test_secure_link\test_main.cpp:1312:wrong_and_revoked_client_credentials_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1313:last_registered_client_waits_and_delivers_on_its_group:PASS
+test\test_secure_link\test_main.cpp:1314:missed_crypto_deadline_does_not_start_radio_tx:PASS
+SECURE_CAPACITY,n=1,sf=7,sweep_s=15
+SECURE_CAPACITY,n=1,sf=8,sweep_s=15
+SECURE_CAPACITY,n=1,sf=9,sweep_s=15
+SECURE_CAPACITY,n=1,sf=10,sweep_s=15
+SECURE_CAPACITY,n=1,profile=mixed,sweep_s=15
+SECURE_CAPACITY,n=4,sf=7,sweep_s=30
+SECURE_CAPACITY,n=4,sf=8,sweep_s=30
+SECURE_CAPACITY,n=4,sf=9,sweep_s=30
+SECURE_CAPACITY,n=4,sf=10,sweep_s=60
+SECURE_CAPACITY,n=4,profile=mixed,sweep_s=45
+SECURE_CAPACITY,n=8,sf=7,sweep_s=45
+SECURE_CAPACITY,n=8,sf=8,sweep_s=60
+SECURE_CAPACITY,n=8,sf=9,sweep_s=60
+SECURE_CAPACITY,n=8,sf=10,sweep_s=120
+SECURE_CAPACITY,n=8,profile=mixed,sweep_s=75
+SECURE_CAPACITY,n=16,sf=7,sweep_s=90
+SECURE_CAPACITY,n=16,sf=8,sweep_s=120
+SECURE_CAPACITY,n=16,sf=9,sweep_s=120
+SECURE_CAPACITY,n=16,sf=10,sweep_s=240
+SECURE_CAPACITY,n=16,profile=mixed,sweep_s=135
+SECURE_CAPACITY,n=32,sf=7,sweep_s=165
+SECURE_CAPACITY,n=32,sf=8,sweep_s=240
+SECURE_CAPACITY,n=32,sf=9,sweep_s=240
+SECURE_CAPACITY,n=32,sf=10,sweep_s=480
+SECURE_CAPACITY,n=32,profile=mixed,sweep_s=255
+SECURE_CAPACITY,n=63,sf=7,sweep_s=315
+SECURE_CAPACITY,n=63,sf=8,sweep_s=480
+SECURE_CAPACITY,n=63,sf=9,sweep_s=480
+SECURE_CAPACITY,n=63,sf=10,sweep_s=945
+SECURE_CAPACITY,n=63,profile=mixed,sweep_s=480
+SECURE_CAPACITY,n=64,sf=7,sweep_s=330
+SECURE_CAPACITY,n=64,sf=8,sweep_s=480
+SECURE_CAPACITY,n=64,sf=9,sweep_s=480
+SECURE_CAPACITY,n=64,sf=10,sweep_s=960
+SECURE_CAPACITY,n=64,profile=mixed,sweep_s=495
+SECURE_CAPACITY,n=70,sf=7,sweep_s=360
+SECURE_CAPACITY,n=70,sf=8,sweep_s=525
+SECURE_CAPACITY,n=70,sf=9,sweep_s=525
+SECURE_CAPACITY,n=70,sf=10,sweep_s=1050
+SECURE_CAPACITY,n=70,profile=mixed,sweep_s=540
+SECURE_CAPACITY,n=84,sf=7,sweep_s=420
+SECURE_CAPACITY,n=84,sf=8,sweep_s=630
+SECURE_CAPACITY,n=84,sf=9,sweep_s=630
+SECURE_CAPACITY,n=84,sf=10,sweep_s=1260
+SECURE_CAPACITY,n=84,profile=mixed,sweep_s=645
+SECURE_CAPACITY,n=96,sf=7,sweep_s=480
+SECURE_CAPACITY,n=96,sf=8,sweep_s=720
+SECURE_CAPACITY,n=96,sf=9,sweep_s=720
+SECURE_CAPACITY,n=96,sf=10,sweep_s=1440
+SECURE_CAPACITY,n=96,profile=mixed,sweep_s=735
+SECURE_CAPACITY,n=128,sf=7,sweep_s=645
+SECURE_CAPACITY,n=128,sf=8,sweep_s=960
+SECURE_CAPACITY,n=128,sf=9,sweep_s=960
+SECURE_CAPACITY,n=128,sf=10,sweep_s=1920
+SECURE_CAPACITY,n=128,profile=mixed,sweep_s=975
+test\test_secure_link\test_main.cpp:1315:capacity_accounts_for_each_secure_frame_and_guard:PASS
+test\test_secure_link\test_main.cpp:1316:single_client_closed_form_matches_reservation:PASS
+test\test_secure_link\test_main.cpp:1317:secure_reservation_matches_the_published_model:PASS
+test\test_secure_link\test_main.cpp:1318:radio_stages_secure_packet_and_propagates_bounded_launch_failure:PASS
+test\test_secure_link\test_main.cpp:1319:secure_beacon_preparation_overrun_does_not_issue_set_tx:PASS
+SOAK,secure,seed=21,frames=60,clients=12,tx=532,data_tx=148,gateway_accepted=73,client_accepted=73,missing=18,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=25
+SOAK,secure,seed=22,frames=60,clients=8,tx=647,data_tx=174,gateway_accepted=102,client_accepted=102,missing=17,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=14
+SOAK,secure,seed=23,frames=60,clients=12,tx=556,data_tx=156,gateway_accepted=80,client_accepted=80,missing=19,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=20
+SOAK,secure_harsh,seed=121,frames=60,clients=8,tx=533,data_tx=130,gateway_accepted=54,client_accepted=53,missing=13,unknown=3,refused=2,gateway_reboots=3,worst_healthy_gap_frames=15
+SOAK,secure_harsh,seed=122,frames=60,clients=8,tx=575,data_tx=153,gateway_accepted=55,client_accepted=52,missing=19,unknown=7,refused=2,gateway_reboots=2,worst_healthy_gap_frames=13
+SOAK,secure_harsh,seed=123,frames=60,clients=8,tx=490,data_tx=105,gateway_accepted=31,client_accepted=29,missing=15,unknown=8,refused=2,gateway_reboots=3,worst_healthy_gap_frames=21
+test\test_secure_link\test_main.cpp:1320:randomized_secure_soak_keeps_slots_and_ack_meaning:PASS
+Exit code: 124
+
+== Mutation receipt: A lower SF can lock without a receipt.
+File: src/app/adr_policy.cpp
+Before: if (state.consecutiveFirst >= p.confirmations && !state.locked && clientConfirmed) {
+After:  if (state.consecutiveFirst >= p.confirmations && !state.locked) {
+$ pio test -e native -f test_secure_link --without-testing
+Build: succeeded
+$ timeout 60 .pio/build/native/program.exe
+test\test_secure_link\test_main.cpp:1285:rfc3610_ccm_known_answer:PASS
+test\test_secure_link\test_main.cpp:1286:rfc5869_hkdf_known_answer:PASS
+test\test_secure_link\test_main.cpp:1287:secure_exchange_and_retry_reuse_ciphertext:PASS
+test\test_secure_link\test_main.cpp:1288:measured_signing_delay_allows_signed_control_and_retries:PASS
+test\test_secure_link\test_main.cpp:1289:signed_retry_grant_recovers_from_failed_primary_launch:PASS
+test\test_secure_link\test_main.cpp:1290:signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall:PASS
+test\test_secure_link\test_main.cpp:1291:secure_continuous_reports_resume_after_beacon_blackout:PASS
+test\test_secure_link\test_main.cpp:1292:eight_secure_clients_continue_through_grant_and_bitmap_loss:PASS
+test\test_secure_link\test_main.cpp:1293:altered_beacon_request_grant_ack_and_data_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1294:failed_read_and_invalid_provisioning_keep_radio_off:PASS
+test\test_secure_link\test_main.cpp:1295:serial_probe_requires_a_provisioned_client_and_preserves_pending_payload:PASS
+test\test_secure_link\test_main.cpp:1296:default_secure_client_requests_32_bytes_without_serial_input:PASS
+test\test_secure_link\test_main.cpp:1297:secure_display_distinguishes_beacon_sync_and_exchange_age:PASS
+test\test_secure_link\test_main.cpp:1298:gateway_grant_failures_keep_an_active_clients_sf_trial:PASS
+test\test_secure_link\test_main.cpp:1299:missed_sf10_grant_keeps_a_fresh_sessions_trial:PASS
+test\test_secure_link\test_main.cpp:1300:first_data_sf_follows_the_request_start_option:PASS
+test\test_secure_link\test_main.cpp:1301:returning_client_resumes_its_confirmed_sf_after_an_outage:PASS
+test\test_secure_link\test_main.cpp:1302:strong_client_keeps_sf7_after_a_lost_first_grant:PASS
+test\test_secure_link\test_main.cpp:1303:fresh_client_with_a_thin_margin_climbs_after_one_miss:PASS
+test\test_secure_link\test_main.cpp:1304:gateway_stall_across_a_primary_slot_does_not_train_adr:PASS
+test\test_secure_link\test_main.cpp:743:lower_sf_trial_expires_without_a_receipt:FAIL: Expected 8 Was 7. The SF7 trial outlived its receipt limit
+test\test_secure_link\test_main.cpp:1306:outage_during_a_downshift_trial_returns_to_the_previous_sf:PASS
+test\test_secure_link\test_main.cpp:1307:old_grant_cannot_activate_a_restarted_client:PASS
+test\test_secure_link\test_main.cpp:1308:wire_shape_and_gateway_restart_reject_old_requests:PASS
+test\test_secure_link\test_main.cpp:1309:data_rejects_each_altered_byte_and_all_short_lengths:PASS
+test\test_secure_link\test_main.cpp:1310:restored_credentials_negotiate_fresh_keys_after_both_reboot:PASS
+test\test_secure_link\test_main.cpp:1311:tentative_epoch_does_not_clear_confirmed_delivery:PASS
+test\test_secure_link\test_main.cpp:1312:wrong_and_revoked_client_credentials_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1313:last_registered_client_waits_and_delivers_on_its_group:PASS
+test\test_secure_link\test_main.cpp:1314:missed_crypto_deadline_does_not_start_radio_tx:PASS
+SECURE_CAPACITY,n=1,sf=7,sweep_s=15
+SECURE_CAPACITY,n=1,sf=8,sweep_s=15
+SECURE_CAPACITY,n=1,sf=9,sweep_s=15
+SECURE_CAPACITY,n=1,sf=10,sweep_s=15
+SECURE_CAPACITY,n=1,profile=mixed,sweep_s=15
+SECURE_CAPACITY,n=4,sf=7,sweep_s=30
+SECURE_CAPACITY,n=4,sf=8,sweep_s=30
+SECURE_CAPACITY,n=4,sf=9,sweep_s=30
+SECURE_CAPACITY,n=4,sf=10,sweep_s=60
+SECURE_CAPACITY,n=4,profile=mixed,sweep_s=45
+SECURE_CAPACITY,n=8,sf=7,sweep_s=45
+SECURE_CAPACITY,n=8,sf=8,sweep_s=60
+SECURE_CAPACITY,n=8,sf=9,sweep_s=60
+SECURE_CAPACITY,n=8,sf=10,sweep_s=120
+SECURE_CAPACITY,n=8,profile=mixed,sweep_s=75
+SECURE_CAPACITY,n=16,sf=7,sweep_s=90
+SECURE_CAPACITY,n=16,sf=8,sweep_s=120
+SECURE_CAPACITY,n=16,sf=9,sweep_s=120
+SECURE_CAPACITY,n=16,sf=10,sweep_s=240
+SECURE_CAPACITY,n=16,profile=mixed,sweep_s=135
+SECURE_CAPACITY,n=32,sf=7,sweep_s=165
+SECURE_CAPACITY,n=32,sf=8,sweep_s=240
+SECURE_CAPACITY,n=32,sf=9,sweep_s=240
+SECURE_CAPACITY,n=32,sf=10,sweep_s=480
+SECURE_CAPACITY,n=32,profile=mixed,sweep_s=255
+SECURE_CAPACITY,n=63,sf=7,sweep_s=315
+SECURE_CAPACITY,n=63,sf=8,sweep_s=480
+SECURE_CAPACITY,n=63,sf=9,sweep_s=480
+SECURE_CAPACITY,n=63,sf=10,sweep_s=945
+SECURE_CAPACITY,n=63,profile=mixed,sweep_s=480
+SECURE_CAPACITY,n=64,sf=7,sweep_s=330
+SECURE_CAPACITY,n=64,sf=8,sweep_s=480
+SECURE_CAPACITY,n=64,sf=9,sweep_s=480
+SECURE_CAPACITY,n=64,sf=10,sweep_s=960
+SECURE_CAPACITY,n=64,profile=mixed,sweep_s=495
+SECURE_CAPACITY,n=70,sf=7,sweep_s=360
+SECURE_CAPACITY,n=70,sf=8,sweep_s=525
+SECURE_CAPACITY,n=70,sf=9,sweep_s=525
+SECURE_CAPACITY,n=70,sf=10,sweep_s=1050
+SECURE_CAPACITY,n=70,profile=mixed,sweep_s=540
+SECURE_CAPACITY,n=84,sf=7,sweep_s=420
+SECURE_CAPACITY,n=84,sf=8,sweep_s=630
+SECURE_CAPACITY,n=84,sf=9,sweep_s=630
+SECURE_CAPACITY,n=84,sf=10,sweep_s=1260
+SECURE_CAPACITY,n=84,profile=mixed,sweep_s=645
+SECURE_CAPACITY,n=96,sf=7,sweep_s=480
+SECURE_CAPACITY,n=96,sf=8,sweep_s=720
+SECURE_CAPACITY,n=96,sf=9,sweep_s=720
+SECURE_CAPACITY,n=96,sf=10,sweep_s=1440
+SECURE_CAPACITY,n=96,profile=mixed,sweep_s=735
+SECURE_CAPACITY,n=128,sf=7,sweep_s=645
+SECURE_CAPACITY,n=128,sf=8,sweep_s=960
+SECURE_CAPACITY,n=128,sf=9,sweep_s=960
+SECURE_CAPACITY,n=128,sf=10,sweep_s=1920
+SECURE_CAPACITY,n=128,profile=mixed,sweep_s=975
+test\test_secure_link\test_main.cpp:1315:capacity_accounts_for_each_secure_frame_and_guard:PASS
+test\test_secure_link\test_main.cpp:1316:single_client_closed_form_matches_reservation:PASS
+test\test_secure_link\test_main.cpp:1317:secure_reservation_matches_the_published_model:PASS
+test\test_secure_link\test_main.cpp:1318:radio_stages_secure_packet_and_propagates_bounded_launch_failure:PASS
+test\test_secure_link\test_main.cpp:1319:secure_beacon_preparation_overrun_does_not_issue_set_tx:PASS
+SOAK,secure,seed=21,frames=60,clients=12,tx=563,data_tx=185,gateway_accepted=67,client_accepted=67,missing=27,unknown=2,refused=0,gateway_reboots=0,worst_healthy_gap_frames=23
+SOAK,secure,seed=22,frames=60,clients=8,tx=647,data_tx=174,gateway_accepted=102,client_accepted=102,missing=17,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=14
+SOAK,secure,seed=23,frames=60,clients=12,tx=574,data_tx=165,gateway_accepted=82,client_accepted=82,missing=21,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=20
+Exit code: 124
+
+== Mutation resume: The idle resume uses the last delivered SF instead of the confirmed SF.
+File: src/app/adr_policy.cpp
+Before: state.desired = state.recoverySf;
+After:  state.desired = state.deliveredSf ? state.deliveredSf : state.recoverySf;
+$ pio test -e native -f test_secure_link --without-testing
+Build: succeeded
+$ timeout 60 .pio/build/native/program.exe
+test\test_secure_link\test_main.cpp:1285:rfc3610_ccm_known_answer:PASS
+test\test_secure_link\test_main.cpp:1286:rfc5869_hkdf_known_answer:PASS
+test\test_secure_link\test_main.cpp:1287:secure_exchange_and_retry_reuse_ciphertext:PASS
+test\test_secure_link\test_main.cpp:1288:measured_signing_delay_allows_signed_control_and_retries:PASS
+test\test_secure_link\test_main.cpp:1289:signed_retry_grant_recovers_from_failed_primary_launch:PASS
+test\test_secure_link\test_main.cpp:1290:signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall:PASS
+test\test_secure_link\test_main.cpp:1291:secure_continuous_reports_resume_after_beacon_blackout:PASS
+test\test_secure_link\test_main.cpp:1292:eight_secure_clients_continue_through_grant_and_bitmap_loss:PASS
+test\test_secure_link\test_main.cpp:1293:altered_beacon_request_grant_ack_and_data_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1294:failed_read_and_invalid_provisioning_keep_radio_off:PASS
+test\test_secure_link\test_main.cpp:1295:serial_probe_requires_a_provisioned_client_and_preserves_pending_payload:PASS
+test\test_secure_link\test_main.cpp:1296:default_secure_client_requests_32_bytes_without_serial_input:PASS
+test\test_secure_link\test_main.cpp:1297:secure_display_distinguishes_beacon_sync_and_exchange_age:PASS
+test\test_secure_link\test_main.cpp:1298:gateway_grant_failures_keep_an_active_clients_sf_trial:PASS
+test\test_secure_link\test_main.cpp:1299:missed_sf10_grant_keeps_a_fresh_sessions_trial:PASS
+test\test_secure_link\test_main.cpp:1300:first_data_sf_follows_the_request_start_option:PASS
+test\test_secure_link\test_main.cpp:1301:returning_client_resumes_its_confirmed_sf_after_an_outage:PASS
+test\test_secure_link\test_main.cpp:1302:strong_client_keeps_sf7_after_a_lost_first_grant:PASS
+test\test_secure_link\test_main.cpp:1303:fresh_client_with_a_thin_margin_climbs_after_one_miss:PASS
+test\test_secure_link\test_main.cpp:1304:gateway_stall_across_a_primary_slot_does_not_train_adr:PASS
+test\test_secure_link\test_main.cpp:1305:lower_sf_trial_expires_without_a_receipt:PASS
+test\test_secure_link\test_main.cpp:777:outage_during_a_downshift_trial_returns_to_the_previous_sf:FAIL: The Client did not resume at its confirmed SF8
+test\test_secure_link\test_main.cpp:1307:old_grant_cannot_activate_a_restarted_client:PASS
+test\test_secure_link\test_main.cpp:1308:wire_shape_and_gateway_restart_reject_old_requests:PASS
+test\test_secure_link\test_main.cpp:1309:data_rejects_each_altered_byte_and_all_short_lengths:PASS
+test\test_secure_link\test_main.cpp:1310:restored_credentials_negotiate_fresh_keys_after_both_reboot:PASS
+test\test_secure_link\test_main.cpp:1311:tentative_epoch_does_not_clear_confirmed_delivery:PASS
+test\test_secure_link\test_main.cpp:1312:wrong_and_revoked_client_credentials_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1313:last_registered_client_waits_and_delivers_on_its_group:PASS
+test\test_secure_link\test_main.cpp:1314:missed_crypto_deadline_does_not_start_radio_tx:PASS
+SECURE_CAPACITY,n=1,sf=7,sweep_s=15
+SECURE_CAPACITY,n=1,sf=8,sweep_s=15
+SECURE_CAPACITY,n=1,sf=9,sweep_s=15
+SECURE_CAPACITY,n=1,sf=10,sweep_s=15
+SECURE_CAPACITY,n=1,profile=mixed,sweep_s=15
+SECURE_CAPACITY,n=4,sf=7,sweep_s=30
+SECURE_CAPACITY,n=4,sf=8,sweep_s=30
+SECURE_CAPACITY,n=4,sf=9,sweep_s=30
+SECURE_CAPACITY,n=4,sf=10,sweep_s=60
+SECURE_CAPACITY,n=4,profile=mixed,sweep_s=45
+SECURE_CAPACITY,n=8,sf=7,sweep_s=45
+SECURE_CAPACITY,n=8,sf=8,sweep_s=60
+SECURE_CAPACITY,n=8,sf=9,sweep_s=60
+SECURE_CAPACITY,n=8,sf=10,sweep_s=120
+SECURE_CAPACITY,n=8,profile=mixed,sweep_s=75
+SECURE_CAPACITY,n=16,sf=7,sweep_s=90
+SECURE_CAPACITY,n=16,sf=8,sweep_s=120
+SECURE_CAPACITY,n=16,sf=9,sweep_s=120
+SECURE_CAPACITY,n=16,sf=10,sweep_s=240
+SECURE_CAPACITY,n=16,profile=mixed,sweep_s=135
+SECURE_CAPACITY,n=32,sf=7,sweep_s=165
+SECURE_CAPACITY,n=32,sf=8,sweep_s=240
+SECURE_CAPACITY,n=32,sf=9,sweep_s=240
+SECURE_CAPACITY,n=32,sf=10,sweep_s=480
+SECURE_CAPACITY,n=32,profile=mixed,sweep_s=255
+SECURE_CAPACITY,n=63,sf=7,sweep_s=315
+SECURE_CAPACITY,n=63,sf=8,sweep_s=480
+SECURE_CAPACITY,n=63,sf=9,sweep_s=480
+SECURE_CAPACITY,n=63,sf=10,sweep_s=945
+SECURE_CAPACITY,n=63,profile=mixed,sweep_s=480
+SECURE_CAPACITY,n=64,sf=7,sweep_s=330
+SECURE_CAPACITY,n=64,sf=8,sweep_s=480
+SECURE_CAPACITY,n=64,sf=9,sweep_s=480
+SECURE_CAPACITY,n=64,sf=10,sweep_s=960
+SECURE_CAPACITY,n=64,profile=mixed,sweep_s=495
+SECURE_CAPACITY,n=70,sf=7,sweep_s=360
+SECURE_CAPACITY,n=70,sf=8,sweep_s=525
+SECURE_CAPACITY,n=70,sf=9,sweep_s=525
+SECURE_CAPACITY,n=70,sf=10,sweep_s=1050
+SECURE_CAPACITY,n=70,profile=mixed,sweep_s=540
+SECURE_CAPACITY,n=84,sf=7,sweep_s=420
+SECURE_CAPACITY,n=84,sf=8,sweep_s=630
+SECURE_CAPACITY,n=84,sf=9,sweep_s=630
+SECURE_CAPACITY,n=84,sf=10,sweep_s=1260
+SECURE_CAPACITY,n=84,profile=mixed,sweep_s=645
+SECURE_CAPACITY,n=96,sf=7,sweep_s=480
+SECURE_CAPACITY,n=96,sf=8,sweep_s=720
+SECURE_CAPACITY,n=96,sf=9,sweep_s=720
+SECURE_CAPACITY,n=96,sf=10,sweep_s=1440
+SECURE_CAPACITY,n=96,profile=mixed,sweep_s=735
+SECURE_CAPACITY,n=128,sf=7,sweep_s=645
+SECURE_CAPACITY,n=128,sf=8,sweep_s=960
+SECURE_CAPACITY,n=128,sf=9,sweep_s=960
+SECURE_CAPACITY,n=128,sf=10,sweep_s=1920
+SECURE_CAPACITY,n=128,profile=mixed,sweep_s=975
+test\test_secure_link\test_main.cpp:1315:capacity_accounts_for_each_secure_frame_and_guard:PASS
+test\test_secure_link\test_main.cpp:1316:single_client_closed_form_matches_reservation:PASS
+test\test_secure_link\test_main.cpp:1317:secure_reservation_matches_the_published_model:PASS
+test\test_secure_link\test_main.cpp:1318:radio_stages_secure_packet_and_propagates_bounded_launch_failure:PASS
+test\test_secure_link\test_main.cpp:1319:secure_beacon_preparation_overrun_does_not_issue_set_tx:PASS
+SOAK,secure,seed=21,frames=60,clients=12,tx=563,data_tx=185,gateway_accepted=67,client_accepted=67,missing=27,unknown=2,refused=0,gateway_reboots=0,worst_healthy_gap_frames=23
+SOAK,secure,seed=22,frames=60,clients=8,tx=647,data_tx=174,gateway_accepted=102,client_accepted=102,missing=17,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=14
+Exit code: 124
+
+== Mutation rollback: A lost lower-SF trial frame does not roll back.
+File: src/app/adr_policy.cpp
+Before: if (!higherTrial && state.probeReturn && (!first ||
+After:  if (!higherTrial && state.probeReturn && (false ||
+$ pio test -e native -f test_secure_link --without-testing
+Build: succeeded
+$ timeout 60 .pio/build/native/program.exe
+test\test_secure_link\test_main.cpp:1285:rfc3610_ccm_known_answer:PASS
+test\test_secure_link\test_main.cpp:1286:rfc5869_hkdf_known_answer:PASS
+test\test_secure_link\test_main.cpp:1287:secure_exchange_and_retry_reuse_ciphertext:PASS
+test\test_secure_link\test_main.cpp:1288:measured_signing_delay_allows_signed_control_and_retries:PASS
+test\test_secure_link\test_main.cpp:1289:signed_retry_grant_recovers_from_failed_primary_launch:PASS
+test\test_secure_link\test_main.cpp:1290:signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall:PASS
+test\test_secure_link\test_main.cpp:1291:secure_continuous_reports_resume_after_beacon_blackout:PASS
+test\test_secure_link\test_main.cpp:1292:eight_secure_clients_continue_through_grant_and_bitmap_loss:PASS
+test\test_secure_link\test_main.cpp:1293:altered_beacon_request_grant_ack_and_data_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1294:failed_read_and_invalid_provisioning_keep_radio_off:PASS
+test\test_secure_link\test_main.cpp:1295:serial_probe_requires_a_provisioned_client_and_preserves_pending_payload:PASS
+test\test_secure_link\test_main.cpp:1296:default_secure_client_requests_32_bytes_without_serial_input:PASS
+test\test_secure_link\test_main.cpp:1297:secure_display_distinguishes_beacon_sync_and_exchange_age:PASS
+test\test_secure_link\test_main.cpp:1298:gateway_grant_failures_keep_an_active_clients_sf_trial:PASS
+test\test_secure_link\test_main.cpp:1299:missed_sf10_grant_keeps_a_fresh_sessions_trial:PASS
+test\test_secure_link\test_main.cpp:1300:first_data_sf_follows_the_request_start_option:PASS
+test\test_secure_link\test_main.cpp:1301:returning_client_resumes_its_confirmed_sf_after_an_outage:PASS
+test\test_secure_link\test_main.cpp:1302:strong_client_keeps_sf7_after_a_lost_first_grant:PASS
+test\test_secure_link\test_main.cpp:1303:fresh_client_with_a_thin_margin_climbs_after_one_miss:PASS
+test\test_secure_link\test_main.cpp:1304:gateway_stall_across_a_primary_slot_does_not_train_adr:PASS
+test\test_secure_link\test_main.cpp:1305:lower_sf_trial_expires_without_a_receipt:PASS
+test\test_secure_link\test_main.cpp:780:outage_during_a_downshift_trial_returns_to_the_previous_sf:FAIL: Expected 8 Was 7
+test\test_secure_link\test_main.cpp:1307:old_grant_cannot_activate_a_restarted_client:PASS
+test\test_secure_link\test_main.cpp:1308:wire_shape_and_gateway_restart_reject_old_requests:PASS
+test\test_secure_link\test_main.cpp:1309:data_rejects_each_altered_byte_and_all_short_lengths:PASS
+test\test_secure_link\test_main.cpp:1310:restored_credentials_negotiate_fresh_keys_after_both_reboot:PASS
+test\test_secure_link\test_main.cpp:1311:tentative_epoch_does_not_clear_confirmed_delivery:PASS
+test\test_secure_link\test_main.cpp:1312:wrong_and_revoked_client_credentials_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1313:last_registered_client_waits_and_delivers_on_its_group:PASS
+test\test_secure_link\test_main.cpp:1314:missed_crypto_deadline_does_not_start_radio_tx:PASS
+SECURE_CAPACITY,n=1,sf=7,sweep_s=15
+SECURE_CAPACITY,n=1,sf=8,sweep_s=15
+SECURE_CAPACITY,n=1,sf=9,sweep_s=15
+SECURE_CAPACITY,n=1,sf=10,sweep_s=15
+SECURE_CAPACITY,n=1,profile=mixed,sweep_s=15
+SECURE_CAPACITY,n=4,sf=7,sweep_s=30
+SECURE_CAPACITY,n=4,sf=8,sweep_s=30
+SECURE_CAPACITY,n=4,sf=9,sweep_s=30
+SECURE_CAPACITY,n=4,sf=10,sweep_s=60
+SECURE_CAPACITY,n=4,profile=mixed,sweep_s=45
+SECURE_CAPACITY,n=8,sf=7,sweep_s=45
+SECURE_CAPACITY,n=8,sf=8,sweep_s=60
+SECURE_CAPACITY,n=8,sf=9,sweep_s=60
+SECURE_CAPACITY,n=8,sf=10,sweep_s=120
+SECURE_CAPACITY,n=8,profile=mixed,sweep_s=75
+SECURE_CAPACITY,n=16,sf=7,sweep_s=90
+SECURE_CAPACITY,n=16,sf=8,sweep_s=120
+SECURE_CAPACITY,n=16,sf=9,sweep_s=120
+SECURE_CAPACITY,n=16,sf=10,sweep_s=240
+SECURE_CAPACITY,n=16,profile=mixed,sweep_s=135
+SECURE_CAPACITY,n=32,sf=7,sweep_s=165
+SECURE_CAPACITY,n=32,sf=8,sweep_s=240
+SECURE_CAPACITY,n=32,sf=9,sweep_s=240
+SECURE_CAPACITY,n=32,sf=10,sweep_s=480
+SECURE_CAPACITY,n=32,profile=mixed,sweep_s=255
+SECURE_CAPACITY,n=63,sf=7,sweep_s=315
+SECURE_CAPACITY,n=63,sf=8,sweep_s=480
+SECURE_CAPACITY,n=63,sf=9,sweep_s=480
+SECURE_CAPACITY,n=63,sf=10,sweep_s=945
+SECURE_CAPACITY,n=63,profile=mixed,sweep_s=480
+SECURE_CAPACITY,n=64,sf=7,sweep_s=330
+SECURE_CAPACITY,n=64,sf=8,sweep_s=480
+SECURE_CAPACITY,n=64,sf=9,sweep_s=480
+SECURE_CAPACITY,n=64,sf=10,sweep_s=960
+SECURE_CAPACITY,n=64,profile=mixed,sweep_s=495
+SECURE_CAPACITY,n=70,sf=7,sweep_s=360
+SECURE_CAPACITY,n=70,sf=8,sweep_s=525
+SECURE_CAPACITY,n=70,sf=9,sweep_s=525
+SECURE_CAPACITY,n=70,sf=10,sweep_s=1050
+SECURE_CAPACITY,n=70,profile=mixed,sweep_s=540
+SECURE_CAPACITY,n=84,sf=7,sweep_s=420
+SECURE_CAPACITY,n=84,sf=8,sweep_s=630
+SECURE_CAPACITY,n=84,sf=9,sweep_s=630
+SECURE_CAPACITY,n=84,sf=10,sweep_s=1260
+SECURE_CAPACITY,n=84,profile=mixed,sweep_s=645
+SECURE_CAPACITY,n=96,sf=7,sweep_s=480
+SECURE_CAPACITY,n=96,sf=8,sweep_s=720
+SECURE_CAPACITY,n=96,sf=9,sweep_s=720
+SECURE_CAPACITY,n=96,sf=10,sweep_s=1440
+SECURE_CAPACITY,n=96,profile=mixed,sweep_s=735
+SECURE_CAPACITY,n=128,sf=7,sweep_s=645
+SECURE_CAPACITY,n=128,sf=8,sweep_s=960
+SECURE_CAPACITY,n=128,sf=9,sweep_s=960
+SECURE_CAPACITY,n=128,sf=10,sweep_s=1920
+SECURE_CAPACITY,n=128,profile=mixed,sweep_s=975
+test\test_secure_link\test_main.cpp:1315:capacity_accounts_for_each_secure_frame_and_guard:PASS
+test\test_secure_link\test_main.cpp:1316:single_client_closed_form_matches_reservation:PASS
+test\test_secure_link\test_main.cpp:1317:secure_reservation_matches_the_published_model:PASS
+test\test_secure_link\test_main.cpp:1318:radio_stages_secure_packet_and_propagates_bounded_launch_failure:PASS
+test\test_secure_link\test_main.cpp:1319:secure_beacon_preparation_overrun_does_not_issue_set_tx:PASS
+SOAK,secure,seed=21,frames=60,clients=12,tx=563,data_tx=185,gateway_accepted=67,client_accepted=67,missing=27,unknown=2,refused=0,gateway_reboots=0,worst_healthy_gap_frames=23
+SOAK,secure,seed=22,frames=60,clients=8,tx=647,data_tx=174,gateway_accepted=102,client_accepted=102,missing=17,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=14
+SOAK,secure,seed=23,frames=60,clients=12,tx=574,data_tx=165,gateway_accepted=82,client_accepted=82,missing=21,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=20
+Exit code: 124
+
+== Mutation leak: The Gateway logs the accepted plaintext.
+File: src/app/multiclient_link.cpp
+Before: log_.event("V3_DATA_RX", result, &f, &event, 0, 0, radioSf_);
+After:  log_.text(reinterpret_cast<const char*>(bytes)); log_.event("V3_DATA_RX", result, &f, &event, 0, 0, radioSf_);
+$ pio test -e native -f test_secure_link --without-testing
+Build: succeeded
+$ timeout 60 .pio/build/native/program.exe
+test\test_secure_link\test_main.cpp:1326:rfc3610_ccm_known_answer:PASS
+test\test_secure_link\test_main.cpp:1327:rfc5869_hkdf_known_answer:PASS
+test\test_secure_link\test_main.cpp:1328:secure_exchange_and_retry_reuse_ciphertext:PASS
+test\test_secure_link\test_main.cpp:1329:measured_signing_delay_allows_signed_control_and_retries:PASS
+test\test_secure_link\test_main.cpp:1330:signed_retry_grant_recovers_from_failed_primary_launch:PASS
+test\test_secure_link\test_main.cpp:1331:signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall:PASS
+test\test_secure_link\test_main.cpp:1332:secure_continuous_reports_resume_after_beacon_blackout:PASS
+test\test_secure_link\test_main.cpp:1333:eight_secure_clients_continue_through_grant_and_bitmap_loss:PASS
+test\test_secure_link\test_main.cpp:1334:altered_beacon_request_grant_ack_and_data_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1335:failed_read_and_invalid_provisioning_keep_radio_off:PASS
+test\test_secure_link\test_main.cpp:1336:serial_probe_requires_a_provisioned_client_and_preserves_pending_payload:PASS
+test\test_secure_link\test_main.cpp:1337:default_secure_client_requests_32_bytes_without_serial_input:PASS
+test\test_secure_link\test_main.cpp:542:secure_logs_carry_no_payload_or_credential_bytes:FAIL: Bata
+test\test_secure_link\test_main.cpp:1339:secure_display_distinguishes_beacon_sync_and_exchange_age:PASS
+test\test_secure_link\test_main.cpp:1340:gateway_grant_failures_keep_an_active_clients_sf_trial:PASS
+test\test_secure_link\test_main.cpp:1341:missed_sf10_grant_keeps_a_fresh_sessions_trial:PASS
+test\test_secure_link\test_main.cpp:1342:first_data_sf_follows_the_request_start_option:PASS
+test\test_secure_link\test_main.cpp:1343:returning_client_resumes_its_confirmed_sf_after_an_outage:PASS
+test\test_secure_link\test_main.cpp:1344:strong_client_keeps_sf7_after_a_lost_first_grant:PASS
+test\test_secure_link\test_main.cpp:1345:fresh_client_with_a_thin_margin_climbs_after_one_miss:PASS
+test\test_secure_link\test_main.cpp:1346:gateway_stall_across_a_primary_slot_does_not_train_adr:PASS
+test\test_secure_link\test_main.cpp:1347:lower_sf_trial_expires_without_a_receipt:PASS
+test\test_secure_link\test_main.cpp:1348:outage_during_a_downshift_trial_returns_to_the_previous_sf:PASS
+test\test_secure_link\test_main.cpp:1349:old_grant_cannot_activate_a_restarted_client:PASS
+test\test_secure_link\test_main.cpp:1350:wire_shape_and_gateway_restart_reject_old_requests:PASS
+test\test_secure_link\test_main.cpp:1351:data_rejects_each_altered_byte_and_all_short_lengths:PASS
+test\test_secure_link\test_main.cpp:1352:restored_credentials_negotiate_fresh_keys_after_both_reboot:PASS
+test\test_secure_link\test_main.cpp:1353:tentative_epoch_does_not_clear_confirmed_delivery:PASS
+test\test_secure_link\test_main.cpp:1354:wrong_and_revoked_client_credentials_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1355:last_registered_client_waits_and_delivers_on_its_group:PASS
+test\test_secure_link\test_main.cpp:1356:missed_crypto_deadline_does_not_start_radio_tx:PASS
+SECURE_CAPACITY,n=1,sf=7,sweep_s=15
+SECURE_CAPACITY,n=1,sf=8,sweep_s=15
+SECURE_CAPACITY,n=1,sf=9,sweep_s=15
+SECURE_CAPACITY,n=1,sf=10,sweep_s=15
+SECURE_CAPACITY,n=1,profile=mixed,sweep_s=15
+SECURE_CAPACITY,n=4,sf=7,sweep_s=30
+SECURE_CAPACITY,n=4,sf=8,sweep_s=30
+SECURE_CAPACITY,n=4,sf=9,sweep_s=30
+SECURE_CAPACITY,n=4,sf=10,sweep_s=60
+SECURE_CAPACITY,n=4,profile=mixed,sweep_s=45
+SECURE_CAPACITY,n=8,sf=7,sweep_s=45
+SECURE_CAPACITY,n=8,sf=8,sweep_s=60
+SECURE_CAPACITY,n=8,sf=9,sweep_s=60
+SECURE_CAPACITY,n=8,sf=10,sweep_s=120
+SECURE_CAPACITY,n=8,profile=mixed,sweep_s=75
+SECURE_CAPACITY,n=16,sf=7,sweep_s=90
+SECURE_CAPACITY,n=16,sf=8,sweep_s=120
+SECURE_CAPACITY,n=16,sf=9,sweep_s=120
+SECURE_CAPACITY,n=16,sf=10,sweep_s=240
+SECURE_CAPACITY,n=16,profile=mixed,sweep_s=135
+SECURE_CAPACITY,n=32,sf=7,sweep_s=165
+SECURE_CAPACITY,n=32,sf=8,sweep_s=240
+SECURE_CAPACITY,n=32,sf=9,sweep_s=240
+SECURE_CAPACITY,n=32,sf=10,sweep_s=480
+SECURE_CAPACITY,n=32,profile=mixed,sweep_s=255
+SECURE_CAPACITY,n=63,sf=7,sweep_s=315
+SECURE_CAPACITY,n=63,sf=8,sweep_s=480
+SECURE_CAPACITY,n=63,sf=9,sweep_s=480
+SECURE_CAPACITY,n=63,sf=10,sweep_s=945
+SECURE_CAPACITY,n=63,profile=mixed,sweep_s=480
+SECURE_CAPACITY,n=64,sf=7,sweep_s=330
+SECURE_CAPACITY,n=64,sf=8,sweep_s=480
+SECURE_CAPACITY,n=64,sf=9,sweep_s=480
+SECURE_CAPACITY,n=64,sf=10,sweep_s=960
+SECURE_CAPACITY,n=64,profile=mixed,sweep_s=495
+SECURE_CAPACITY,n=70,sf=7,sweep_s=360
+SECURE_CAPACITY,n=70,sf=8,sweep_s=525
+SECURE_CAPACITY,n=70,sf=9,sweep_s=525
+SECURE_CAPACITY,n=70,sf=10,sweep_s=1050
+SECURE_CAPACITY,n=70,profile=mixed,sweep_s=540
+SECURE_CAPACITY,n=84,sf=7,sweep_s=420
+SECURE_CAPACITY,n=84,sf=8,sweep_s=630
+SECURE_CAPACITY,n=84,sf=9,sweep_s=630
+SECURE_CAPACITY,n=84,sf=10,sweep_s=1260
+SECURE_CAPACITY,n=84,profile=mixed,sweep_s=645
+SECURE_CAPACITY,n=96,sf=7,sweep_s=480
+SECURE_CAPACITY,n=96,sf=8,sweep_s=720
+SECURE_CAPACITY,n=96,sf=9,sweep_s=720
+SECURE_CAPACITY,n=96,sf=10,sweep_s=1440
+SECURE_CAPACITY,n=96,profile=mixed,sweep_s=735
+SECURE_CAPACITY,n=128,sf=7,sweep_s=645
+SECURE_CAPACITY,n=128,sf=8,sweep_s=960
+SECURE_CAPACITY,n=128,sf=9,sweep_s=960
+SECURE_CAPACITY,n=128,sf=10,sweep_s=1920
+SECURE_CAPACITY,n=128,profile=mixed,sweep_s=975
+test\test_secure_link\test_main.cpp:1357:capacity_accounts_for_each_secure_frame_and_guard:PASS
+test\test_secure_link\test_main.cpp:1358:single_client_closed_form_matches_reservation:PASS
+test\test_secure_link\test_main.cpp:1359:secure_reservation_matches_the_published_model:PASS
+test\test_secure_link\test_main.cpp:1360:radio_stages_secure_packet_and_propagates_bounded_launch_failure:PASS
+test\test_secure_link\test_main.cpp:1361:secure_beacon_preparation_overrun_does_not_issue_set_tx:PASS
+SOAK,secure,seed=21,frames=60,clients=12,tx=563,data_tx=185,gateway_accepted=67,client_accepted=67,missing=27,unknown=2,refused=0,gateway_reboots=0,worst_healthy_gap_frames=23
+SOAK,secure,seed=22,frames=60,clients=8,tx=647,data_tx=174,gateway_accepted=102,client_accepted=102,missing=17,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=14
+Exit code: 124
+
+== Mutation err023: the adapter opens the default nvs partition
+File: src/app/preferences_config_storage.cpp
+Before: return preferences_.begin(name, readOnly, kNvsPartition);
+After:  return preferences_.begin(name, readOnly);
+$ pio test -e native -f test_config_store
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 11 tests
+
+Processing test_config_store in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_config_store\test_main.cpp:394: test_load_valid_client_and_preserved_fields	[PASSED]
+test\test_config_store\test_main.cpp:395: test_load_valid_gateway	[PASSED]
+test\test_config_store\test_main.cpp:396: test_load_begin_failure_has_no_end_or_reads	[PASSED]
+test\test_config_store\test_main.cpp:397: test_load_missing_key	[PASSED]
+test\test_config_store\test_main.cpp:398: test_load_empty_blob	[PASSED]
+test\test_config_store\test_main.cpp:399: test_load_all_undersized_blobs_close_without_read	[PASSED]
+test\test_config_store\test_main.cpp:400: test_load_oversized_lengths_never_read_buffer	[PASSED]
+test\test_config_store\test_main.cpp:401: test_load_all_short_read_counts_leave_output_unchanged	[PASSED]
+test\test_config_store\test_main.cpp:402: test_load_overreported_read_count_is_rejected	[PASSED]
+test\test_config_store\test_main.cpp:403: test_load_invalid_magic_with_valid_hash	[PASSED]
+test\test_config_store\test_main.cpp:404: test_load_invalid_checksum	[PASSED]
+test\test_config_store\test_main.cpp:405: test_load_valid_hash_unsupported_schema	[PASSED]
+test\test_config_store\test_main.cpp:406: test_load_valid_hash_invalid_role	[PASSED]
+test\test_config_store\test_main.cpp:407: test_load_valid_hash_invalid_network	[PASSED]
+test\test_config_store\test_main.cpp:408: test_load_valid_hash_invalid_node	[PASSED]
+test\test_config_store\test_main.cpp:409: test_load_valid_hash_invalid_gateway	[PASSED]
+test\test_config_store\test_main.cpp:410: test_load_gateway_id_mismatch	[PASSED]
+test\test_config_store\test_main.cpp:411: test_load_client_id_conflict	[PASSED]
+test\test_config_store\test_main.cpp:412: test_load_valid_hash_invalid_intervals	[PASSED]
+test\test_config_store\test_main.cpp:413: test_load_each_reserved_byte_with_valid_hash	[PASSED]
+test\test_config_store\test_main.cpp:414: test_load_corruption_at_every_blob_byte	[PASSED]
+test\test_config_store\test_main.cpp:415: test_load_begin_failure_precedes_length_and_decode_errors	[PASSED]
+test\test_config_store\test_main.cpp:416: test_load_length_failure_precedes_corruption	[PASSED]
+test\test_config_store\test_main.cpp:417: test_load_short_read_precedes_decode_failure	[PASSED]
+test\test_config_store\test_main.cpp:418: test_load_corruption_then_schema_then_role_error_priority	[PASSED]
+test\test_config_store\test_main.cpp:419: test_load_readonly_exact_namespace_key_and_order	[PASSED]
+test\test_config_store\test_main.cpp:420: test_save_client_exact_golden_blob_and_verification_order	[PASSED]
+test\test_config_store\test_main.cpp:421: test_save_gateway_roundtrip_and_exact_size	[PASSED]
+test\test_config_store\test_main.cpp:422: test_save_all_invalid_configs_rejected_before_storage	[PASSED]
+test\test_config_store\test_main.cpp:423: test_save_validation_error_precedes_open_error	[PASSED]
+test\test_config_store\test_main.cpp:424: test_save_open_failure_has_no_end_or_readback	[PASSED]
+test\test_config_store\test_main.cpp:425: test_save_zero_write_result	[PASSED]
+test\test_config_store\test_main.cpp:426: test_save_all_short_write_counts_close_without_readback	[PASSED]
+test\test_config_store\test_main.cpp:427: test_save_overreported_write_count_is_rejected	[PASSED]
+test\test_config_store\test_main.cpp:428: test_save_write_failure_precedes_scripted_readback_failure	[PASSED]
+test\test_config_store\test_main.cpp:429: test_save_write_failure_can_follow_backing_mutation_without_success	[PASSED]
+test\test_config_store\test_main.cpp:430: test_save_readback_open_failure_no_extra_end	[PASSED]
+test\test_config_store\test_main.cpp:431: test_save_readback_all_wrong_lengths	[PASSED]
+test\test_config_store\test_main.cpp:432: test_save_readback_all_short_read_counts	[PASSED]
+test\test_config_store\test_main.cpp:433: test_save_readback_overreported_count	[PASSED]
+test\test_config_store\test_main.cpp:434: test_save_readback_invalid_magic_with_valid_hash	[PASSED]
+test\test_config_store\test_main.cpp:435: test_save_readback_checksum_corruption	[PASSED]
+test\test_config_store\test_main.cpp:436: test_save_readback_unsupported_schema_propagates	[PASSED]
+test\test_config_store\test_main.cpp:437: test_save_readback_invalid_role_propagates	[PASSED]
+test\test_config_store\test_main.cpp:438: test_save_readback_invalid_device_ids_propagate	[PASSED]
+test\test_config_store\test_main.cpp:439: test_save_readback_reserved_bytes_propagate	[PASSED]
+test\test_config_store\test_main.cpp:440: test_save_readback_invalid_interval_propagates	[PASSED]
+test\test_config_store\test_main.cpp:441: test_save_different_valid_readback_reports_verify_failed	[PASSED]
+test\test_config_store\test_main.cpp:442: test_save_does_not_modify_input_configuration	[PASSED]
+test\test_config_store\test_main.cpp:443: test_failed_readback_reports_failure_even_if_new_bytes_are_present	[PASSED]
+test\test_config_store\test_main.cpp:444: test_save_client_then_load	[PASSED]
+test\test_config_store\test_main.cpp:445: test_save_gateway_then_load	[PASSED]
+test\test_config_store\test_main.cpp:446: test_save_updated_ids_and_hello_interval	[PASSED]
+test\test_config_store\test_main.cpp:447: test_invalid_save_preserves_existing_blob_and_key	[PASSED]
+test\test_config_store\test_main.cpp:448: test_failed_then_successful_sessions_do_not_leak_handles	[PASSED]
+test\test_config_store\test_main.cpp:449: test_repeated_role_updates_and_loads	[PASSED]
+test\test_config_store\test_main.cpp:202: test_firmware_adapter_uses_only_the_dedicated_partition: Expected 'nvs_missing_or_unreadable' Was NULL	[FAILED]
+Program received signal CTRL_BREAK_EVENT (None)
+------------- native:test_config_store [ERRORED] Took 2.38 seconds -------------
+
+=================================== SUMMARY ===================================
+Environment    Test               Status    Duration
+-------------  -----------------  --------  ------------
+native         test_config_store  ERRORED   00:00:02.382
+
+============ 58 test cases: 1 failed, 56 succeeded in 00:00:02.382 ============
+Exit code: 1

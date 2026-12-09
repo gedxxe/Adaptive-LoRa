@@ -56,6 +56,9 @@ labels, and do not promote one to another.
 | Operator report | "The operator reported …" with "raw capture unavailable" when true |
 | Physical measurement | Instrument, setup, sample count and log path |
 
+- The [assurance page](../en/ASSURANCE.md#evidence-classes) rolls these
+  labels up into HOST VERIFIED, SIMULATED, HARDWARE VERIFIED, FIELD
+  VERIFIED and NOT VERIFIED. Use the classes only in its tables.
 - Unknown physical quantities are NOT MEASURED, NOT AVAILABLE or TBD.
 - A simulation or model is never RF proof. Say which assumptions it
   makes: ideal timing, independent loss, provisional thresholds.

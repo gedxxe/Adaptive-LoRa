@@ -1,6 +1,6 @@
 # Results and research
 
-[Home](../../README.md) · [Field test](BENCH_RUNBOOK.md) · [Protocol](SCHEDULED_LINK.md) · [Build options](BUILD_OPTIONS.md) · [简体中文](../zh-CN/PROGRESS.md)
+[Home](../../README.md) · [Field test](BENCH_RUNBOOK.md) · [Protocol](SCHEDULED_LINK.md) · [Build options](BUILD_OPTIONS.md) · [Assurance](ASSURANCE.md) · [简体中文](../zh-CN/PROGRESS.md)
 
 <!-- current-state:start -->
 | Check | Result |
@@ -8,7 +8,7 @@
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
 | Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 463,888 B image, 49,448 B static RAM, 451,204 B program flash The application-only option build also passed. |
-| Native tests | 242/242 cases passed with the defaults and 242/242 with every SF option, none skipped: SF policy 16, rotation 5, runtime 7, display 5, wire v7 36, radio driver 73, SX1262 adapter 13, role record 13, NVS store 56, console 10, logger 8 |
+| Native tests | 248/248 cases passed with the defaults and 248/248 with every SF option, none skipped: SF policy 16, rotation 5, runtime 8, display 5, wire v7 40, radio driver 73, SX1262 adapter 13, role record 13, NVS store 57, console 10, logger 8 |
 | Python tests | 85/85 passed: checker 32, provisioning and installer 17, capture 15, capture join 5, ADR shadow 7, reproducible build 4, airtime model 3, ADR simulator 2. The consistency checker passed. |
 | Provisioning | Role and credentials in the dedicated `alora_nvs` partition. Installation, migration from the default `nvs` and replacement passed host checks against a simulated board. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
@@ -46,13 +46,15 @@ on a plaintext image.
 | One Gateway serves all 128 registered Clients in turn | Production state machines over an ideal modeled channel. Every Client delivered once in the 43-frame sweep (645 s), with no MISSING or UNKNOWN result. Model, not RF. |
 | After a Gateway start, every stationary Client delivers within 400 frames (100 min), including those that need SF10 | Stationary 128-Client soak: seed 42 in the native suite, and the opt-in sweep over seeds 41–44 with two ADR rules. The last first delivery came at frame 321 (ERR-095, ADR-060). Model, not RF. |
 | A Grant that the Gateway fails to send cannot reset an active Client's SF search | Native test with missed Grant slots during an SF9 search (ERR-093). |
+| A Gateway loop stall across a receive slot does not move the SF, a lower-SF trial without a receipt returns to the confirmed SF, and a Client that loses contact during a downshift trial resumes at its confirmed SF | Native tests over the production state machines (ERR-050, ERR-059, ERR-053). Each test fails when its rule is removed from the source. |
+| No log line carries credential or payload bytes | Native test of status, configuration, probe, delivery, retry and link-sample output on both roles against the fixture keys and sample bytes. |
 | The SF build options behave as documented and leave the default unchanged | `test_adr_policy` and `test_secure_link` run once with the defaults and once with every SF option. |
-| Credentials survive a format of the default `nvs` partition | By construction: the firmware opens only `alora_nvs` (ADR-057). The installer's host tests cover an empty, foreign and occupied target, readback, migration and replacement. Physical test pending (B6). |
-| A stopped loop resets the board | The runtime enables the task watchdog at setup and reports it, checked by a native test. The reset itself is NOT MEASURED (B6). |
+| Credentials survive a format of the default `nvs` partition | The firmware opens only `alora_nvs` (ADR-057). A native test runs the production `Preferences` adapter over a host stand-in and checks that every open names `alora_nvs` and that a record in the default `nvs` is ignored. The installer's host tests cover an empty, foreign and occupied target, readback, migration and replacement. Physical test pending (B6). |
+| A stopped loop resets the board | The runtime enables the task watchdog at the end of setup and reports it. Native tests check that it starts after the radio start, also when the radio fails (ERR-098). The reset itself is NOT MEASURED (B6). |
 | The capture tools record nine streams and join them into one row per Client per frame | Simulated serial ports and synthetic logs. |
 | Two clean builds of one commit give the same firmware image | Iteration 049: two builds in separate build directories gave the same SHA-256 as the default build. Not repeated after the iteration 050 and 051 policy changes. Host builds only. |
 
-[Capacity tables](SCHEDULED_LINK.md#frame-capacity) · [Build and test records](BUILD_MEMORY.md)
+[Capacity tables](SCHEDULED_LINK.md#frame-capacity) · [Build and test records](BUILD_MEMORY.md) · [Requirements, failure modes and readiness](ASSURANCE.md)
 
 ## Randomized multi-Client verification
 

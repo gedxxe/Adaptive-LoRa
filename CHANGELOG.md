@@ -3,6 +3,22 @@
 This file records externally relevant firmware and documentation
 changes. It is not a substitute for the append-only build memory.
 
+## Unreleased
+
+Changes after the 0.3.0-alpha.1 notes were written. The firmware still
+reports `0.3.0-alpha.1`, and no board runs a tagged image of it yet. Wire,
+PHY and NVS layout are unchanged.
+
+- The loop watchdog starts at the end of setup, so a board whose radio
+  does not answer logs `RADIO_INIT` with `result=failed` and keeps its
+  console instead of resetting on every boot (ERR-098, ADR-061).
+- New host tests: a Gateway stall across a receive slot, a lower-SF trial
+  without a receipt, an outage during a downshift trial, logs free of
+  credential and payload bytes, and the `alora_nvs` label of the
+  `Preferences` adapter (ADR-062).
+- [Assurance](docs/en/ASSURANCE.md): requirement traceability, readiness,
+  failure modes and technical debt.
+
 ## 0.3.0-alpha.1 — 2026-12-09
 
 One factory image. Every board runs `heltec_wifi_lora_32_V3_secure`,
