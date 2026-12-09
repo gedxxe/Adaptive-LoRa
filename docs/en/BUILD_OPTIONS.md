@@ -1,0 +1,70 @@
+# Build options
+
+[Home](../../README.md) · [Setup and field test](BENCH_RUNBOOK.md) · [Protocol](SCHEDULED_LINK.md) · [Results](PROGRESS.md) · [简体中文](../zh-CN/BUILD_OPTIONS.md)
+
+The factory image is `pio run -e heltec_wifi_lora_32_V3_secure` with no
+options. Each option below is a compile-time macro. Build every board of a
+run with the same options and record them with the run. The Gateway
+reports its SF options in `SCHEDULE_CONFIG`, and every board reports
+`loop_watchdog` in `STATUS`.
+
+## Firmware options
+
+| Macro | Values | Default | Effect | Shown in serial status |
+|---|---|---|---|---|
+| `ADAPTIVE_LORA_ADR_RULE` | `0`, `1`, `2` | `0` | SF rule on the Gateway. `0` is the delivery-window rule, `1` the EWMA margin rule, `2` the Kalman margin rule. | `adr_rule=LEGACY`, `MARGIN_EWMA` or `MARGIN_KALMAN` |
+| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | The Gateway grants every DATA slot at SF7. Use it for a matched baseline run. | `adr_rule=FIXED_SF` |
+| `ADAPTIVE_LORA_REQUEST_SF_START` | `0`, `1` | `0` | A session without an earlier delivery starts a trial at the lowest DATA SF that its first Request margin supports, instead of SF7. It relies on the Request-to-DATA SNR offset, which needs calibration first (ADR-060). | `adr_options=request_sf_start` |
+| `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | `0`, `1` | `0` | A locked Client tries the next lower SF after three first-attempt deliveries instead of six, so a stale higher-SF reservation ends sooner (ERR-092). The lower SF still needs the rule's SNR or margin condition. | `adr_options=early_downshift` |
+| `ADAPTIVE_LORA_SF10_RETRY` | `0`, `1` | `0` | An SF10 trial survives one loss when the Request margin supports SF10, because the Gateway cannot tell a lost Grant from lost DATA (ERR-095). | `adr_options=sf10_retry` |
+| `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | A Client queues no synthetic sample. The application submits payloads, or the operator sends `probe`. | `auto_sample=0` |
+| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Adds the Arduino loop task to the ESP-IDF task watchdog. A loop that stops returning for 5 s resets the board. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
+
+Combined SF options appear joined by `+`, for example
+`adr_options=request_sf_start+sf10_retry`, and the factory image reports
+`adr_options=none`. The SF options only change the
+Gateway's decisions, so Clients can keep the factory image. The
+application-only option only changes Clients. Invalid values stop the
+build.
+
+**Evidence.** The default policy is Algorithm 3 with the session-start
+rules of ADR-060. The SF options are host-model results and are NOT
+MEASURED in the field. The request-margin start relies on the
+Request-to-DATA SNR offset: in the 24-hour rotation model it cost
+2.4–3.8% of the deliveries, because a session that starts above its need
+stays there until the slower downshift. `ADAPTIVE_LORA_SF10_RETRY` raised
+the mean worst delivery gap of every ADR rule over eight seeds. Both stay
+off. [Model results](PROGRESS.md#secure-rotation-experiment)
+
+## Build an option image
+
+Use a separate build directory for each option set, so the factory build
+stays unchanged. This example builds and uploads a Kalman Gateway on
+Windows. Replace `COMx` with the observed port.
+
+```powershell
+cmd /d /c 'set PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_ADR_RULE=2&&set PLATFORMIO_BUILD_DIR=.pio/adr-kalman&&pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx'
+```
+
+Separate several macros with spaces inside one quoted value:
+
+```powershell
+cmd /d /c 'set "PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_SF10_RETRY=1"&&set PLATFORMIO_BUILD_DIR=.pio/sf-options&&pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx'
+```
+
+When provisioning a board that runs an option image, pass its artifacts
+to the installer with `--build-dir .pio/adr-kalman/heltec_wifi_lora_32_V3_secure`.
+Send `status` after the upload and check the reported tokens.
+
+## Host options
+
+| Name | Kind | Effect |
+|---|---|---|
+| `ADAPTIVE_LORA_NATIVE_TEST` | Macro set by `env:native` | Builds the production modules against the host fakes. Never set it for firmware. |
+| `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41–48, or one seed from 41 to 48. |
+| `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the native tests, when PlatformIO's copy is elsewhere. |
+
+The native tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example
+`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_SF10_RETRY=1 pio test -e native -f test_adr_policy -f test_secure_link`.
+The [verification matrix](../agents/VERIFY.md#verification-matrix) runs
+the suites once with the defaults and once with all SF options.

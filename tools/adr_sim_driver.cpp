@@ -83,6 +83,7 @@ void run(Counts& counts, uint32_t seed, Profile profile, unsigned frames, float 
                                                          requestSnr, delivered ? dataSnr : kAdrMissingSnr}, params);
         if (delivered) {
             state.deliveredFrame = frame + 1;
+            state.deliveredOpportunity = frame + 1;  // One Client: every frame is its opportunity.
             state.deliveredSf = sf;
         }
     }

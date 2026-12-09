@@ -19,11 +19,11 @@ The [README](../../README.md) states the topic and the
 
 ## How one superframe works
 
-The Gateway owns a fixed 15 s superframe in the adaptive profiles. The
-single radio does one thing at a time.
+The Gateway owns a fixed 15 s superframe. The single radio does one
+thing at a time.
 
-1. The Gateway sends a Beacon at the control SF (SF9). It lists the
-   Clients of this frame and their payload ceilings.
+1. The Gateway sends a signed Beacon at the control SF (SF9). It lists
+   the Clients of this frame and their payload ceilings.
 2. Each listed Client with a pending sample sends a Request in its own
    window. The Request carries the Gateway session, the sample size and
    the last frame the Gateway acknowledged for this Client.
@@ -41,25 +41,27 @@ Every slot comes from the airtime equations in the
 the firmware asserts that the calendar fits the frame.
 [Frame figure](../research/figures/adaptive-frame.svg)
 
-## Profiles
+## Profile
 
-One source tree builds six firmware images. Every board in one run uses
-the same image. The [build profiles](FIRMWARE.md#build-profiles) table
-lists the environments and wire versions.
+Since `0.3.0` the source tree builds one firmware image,
+`heltec_wifi_lora_32_V3_secure`, with wire v7 (ADR-056). The Gateway and
+every Client run it. A valid credential record in the `alora_nvs`
+partition selects the role.
 
-- **Wire v5, adaptive (PlatformIO default).** Fixed roster of up to eight
-  Clients, IDs 2–9 with Gateway 1. The field baseline for the research.
-- **Wire v6, rotating.** A registry of up to 128 Clients. Each frame
-  serves the next airtime-feasible group of at most eight. Plaintext.
-- **Wire v7, secure.** The v6 rotation with signed Gateway control,
-  authenticated Requests and encrypted DATA. The registry size comes from
-  the provisioned credentials. The deployment candidate.
-- **Wire v1, v2, v3.** Earlier comparison images: HELLO/ACK, one-Client
-  TDMA and fixed-SF7 multi-Client.
+- **Rotation.** A registry of up to 128 Clients, sized by the provisioned
+  credentials. Each frame serves the next airtime-feasible group of at
+  most eight.
+- **Security.** Signed Gateway control, authenticated Requests and
+  encrypted DATA.
+- **Build options.** Compile-time macros select the ADR rule, a fixed-SF7
+  baseline, three experimental SF policy changes, application-only
+  Clients and the loop watchdog. The factory image uses none.
+  [Build options](../en/BUILD_OPTIONS.md)
 
-One Gateway serves up to 128 registered Clients only in v6 and v7, and it
-serves them in turns. Grant, bitmap and retry masks are one byte wide, so
-eight Clients per frame is a wire limit. The
+The plaintext comparison images (wire v1, v2, v3, v5 and v6) remain in
+the Git tag `v0.2.0-alpha.7`. One Gateway serves its registered Clients
+in turns. Grant, bitmap and retry masks are one byte wide, so eight
+Clients per frame is a wire limit. The
 [scaling section](BACKLOG.md#scaling-to-128-clients) gives sweep times.
 
 ## Glossary
@@ -75,22 +77,22 @@ eight Clients per frame is a wire limit. The
 | Control SF / DATA SF | SF9 for Beacon, Request, Grant and bitmaps. SF7–SF10 for DATA. |
 | Trial, probe | A temporary higher or lower DATA SF waiting for a confirmed delivery |
 | Receipt | The last acknowledged frame that a Client reports in its Request |
-| Guard | The gap that absorbs software and radio timing around each slot: 80 ms in v5 and v6, 160 ms in v7 with its processing allowance |
-| Wire version | Byte 2 of the 28-byte header. Boards with different values ignore each other. |
+| Guard | The gap that absorbs software and radio timing around each slot: 160 ms, including the processing allowance |
+| Wire version | Byte 2 of the 28-byte header, 7. Boards with different values ignore each other. |
 | Schedule revision | Header field that separates v7 schedule layouts. Currently 2. |
+| `alora_nvs` | The dedicated NVS partition for the role and credential records. The Arduino core never formats it. |
 
 Gateway, Client, Beacon, Request, Grant, DATA and ACK bitmap are
 capitalized protocol terms in every document.
 
 ## Code in one paragraph
 
-`src/main.cpp` hands control to `Esp32Firmware`, which owns the storage
-and radio adapters. `FirmwareRuntime` loads the NVS role, starts the
-radio and runs the role state machine for the build: `GatewayApp` and
-`ClientApp` (v1), `ScheduledLink` (v2) or `MulticlientLink` (v3, v5–v7).
-`MulticlientLink` uses the pure schedule functions in
-`multiclient_protocol` and the SF policy in `AdrPolicy`. `SecureLink`
-seals and opens v7 packets. `RadioDriver` owns radio state and deadlines
+`src/main.cpp` hands control to `Esp32Firmware`, which owns the storage,
+radio and display adapters. `FirmwareRuntime` loads the role and
+credentials from `alora_nvs`, starts the radio and the loop watchdog,
+and runs `MulticlientLink` for the role. `MulticlientLink` uses the pure
+schedule functions in `multiclient_protocol` and the SF policy in
+`AdrPolicy`. `SecureLink` seals and opens every packet. `RadioDriver` owns radio state and deadlines
 over `Sx1262Hardware`. Host tests run these production classes over fake
 radios and fake storage. The [repository map](REPO_MAP.md) lists every
 directory and the [firmware rules](FIRMWARE.md#module-ownership) give the
@@ -102,7 +104,8 @@ The repository separates five kinds of evidence: a compile, a native
 test, an analytical model, a simulation and a physical measurement.
 [Claims and evidence](WRITING.md#claims-and-evidence)
 
-- Software: every image builds, and the native and Python suites pass.
+- Software: the firmware image builds, and the native and Python suites
+  pass with the defaults and with every SF option.
   The current counts are in the [results table](../en/PROGRESS.md).
 - Physical: M0–M2 acceptance is in progress. Radio timing, range,
   multi-Client delivery and security timing on the Client are NOT

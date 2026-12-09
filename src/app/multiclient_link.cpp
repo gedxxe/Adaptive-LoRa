@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "multiclient_link.h"
 #include <algorithm>
-#if defined(ADAPTIVE_LORA_SECURE)
 #include <esp_timer.h>
-#endif
 #include "radio_config.h"
 #include <cinttypes>
 #include <cmath>
@@ -22,50 +20,23 @@ void formatAdrNumber(char (&buffer)[16], float value) {
 }
 
 MulticlientLink::MulticlientLink(const DeviceConfig& c, RadioTransport& radio, SerialLogger& log,
-#if defined(ADAPTIVE_LORA_ROTATING)
-                                 PayloadPort& payload, BootIdSource bootId, uint16_t registered, uint8_t payloadCeiling,
-#if defined(ADAPTIVE_LORA_SECURE)
-                                 SecureLink& security,
-#endif
-                                 bool adaptDataSf, AdrRule adrRule)
-    :
-#if defined(ADAPTIVE_LORA_SECURE)
-      security_(security),
-#endif
-      config_(c), radio_(radio), log_(log), payload_(payload), bootIdSource_(bootId),
-      adaptDataSf_(adaptDataSf), adrRule_(adrRule), rotation_{registered}, payloadCeiling_(payloadCeiling) {
+                                 PayloadPort& payload, uint16_t registered, uint8_t payloadCeiling,
+                                 SecureLink& security, bool adaptDataSf, AdrRule adrRule)
+    : security_(security), config_(c), radio_(radio), log_(log), payload_(payload), adaptDataSf_(adaptDataSf), adrRule_(adrRule), rotation_{registered}, payloadCeiling_(payloadCeiling) {
     validConfig_ = !validateConfig(c) && registered && registered <= kPopulationLimit &&
         payloadCeiling <= kMaxData &&
         (c.role == DeviceRole::GATEWAY || registeredClient(c.nodeId, c.gatewayId, registered));
     roster_.periodUs = kAdaptivePeriodUs;
-#else
-                                 PayloadPort& payload, BootIdSource bootId, Roster roster, bool adaptDataSf, AdrRule adrRule)
-    : config_(c), radio_(radio), log_(log), payload_(payload), bootIdSource_(bootId),
-      adaptDataSf_(kAdaptive && adaptDataSf), adrRule_(adrRule), roster_(roster) {
-    validConfig_ = !validateConfig(c) && (c.role == DeviceRole::CLIENT || roster_.valid(c.gatewayId));
-    if (validConfig_ && c.role == DeviceRole::GATEWAY && !roster_.periodUs)
-        roster_.periodUs = requiredPeriodUs(roster_);
-#endif
 }
 
 size_t MulticlientLink::adrIndex(uint8_t slot) const {
-#if defined(ADAPTIVE_LORA_ROTATING)
     return registryPosition(roster_.nodes[slot].id, config_.gatewayId);
-#else
-    return kAdaptive ? slot : 0;
-#endif
 }
 
 uint32_t MulticlientLink::opportunity(uint8_t slot) const {
-#if defined(ADAPTIVE_LORA_ROTATING)
     return opportunities_[adrIndex(slot)];
-#else
-    (void)slot;
-    return frameId_;
-#endif
 }
 
-#if defined(ADAPTIVE_LORA_ROTATING)
 bool MulticlientLink::selectGroup() {
     uint8_t profiles[kPopulationLimit];
     for (uint16_t i = 0; i < rotation_.count; ++i)
@@ -76,7 +47,6 @@ bool MulticlientLink::selectGroup() {
     for (uint8_t i = 0; i < roster_.count; ++i) ++opportunities_[adrIndex(i)];
     return true;
 }
-#endif
 
 MulticlientTelemetry MulticlientLink::telemetry() const {
     auto snapshot = telemetry_;
@@ -108,7 +78,6 @@ void MulticlientLink::observePeer(uint64_t now, uint16_t peer, const RadioEvent&
 void MulticlientLink::logLinkSamples(bool timingOk) {
     for (uint8_t i = 0; i < plan_.count; ++i) {
         const auto& slot = plan_.slots[i];
-        if (!slot.boot && !kAdaptive) continue;
         const auto& rx = received_[i];
         const char* outcome = rx.result == Reception::NONE ? "missed" : rx.retried ? "retry" : "first";
         const char* application = rx.result == Reception::NONE ? "n/a" :
@@ -141,21 +110,17 @@ void MulticlientLink::logLinkSamples(bool timingOk) {
             ",frame_id=%" PRIu32 ",source_id=%u,client_boot=%" PRIu32 ",sf=%u,outcome=%s,app=%s,%s",
             unsigned(config_.networkId), unsigned(config_.nodeId), boot_, frameId_, unsigned(roster_.nodes[i].id),
             plan_.slots[i].boot, unsigned(plan_.slots[i].sf), outcome, application, metrics);
-        if (kAdaptive) {
-            const auto prefix = std::strlen(line);
-            std::snprintf(line + prefix, sizeof(line) - prefix, ",next_sf=%u,locked=%u,adr=%s",
-                unsigned(adr.desired), unsigned(adr.locked), review.action);
-        }
-        const auto prefix = std::strlen(line);
+        auto prefix = std::strlen(line);
+        std::snprintf(line + prefix, sizeof(line) - prefix, ",next_sf=%u,locked=%u,adr=%s",
+            unsigned(adr.desired), unsigned(adr.locked), review.action);
+        prefix = std::strlen(line);
         char rxTime[24] = "N/A";
         if (rx.result != Reception::NONE)
             std::snprintf(rxTime, sizeof(rxTime), "%" PRIu64, rx.completedAt);
         std::snprintf(line + prefix, sizeof(line) - prefix, ",timing=%s,payload_bytes=%u,rx_us=%s",
             sampleTimingOk ? "ok" : "invalid", unsigned(plan_.slots[i].bytes), rxTime);
-        if (kAdaptive) {
-            const auto end = std::strlen(line);
-            logAdrFields(line + end, sizeof(line) - end, i, obs, review);
-        }
+        const auto end = std::strlen(line);
+        logAdrFields(line + end, sizeof(line) - end, i, obs, review);
         log_.text(line);
     }
 }
@@ -201,7 +166,7 @@ bool MulticlientLink::prepareSf(uint8_t sf, uint64_t now) {
 }
 
 void MulticlientLink::invalidatePrimaryRx(uint64_t at) {
-    if (!kAdaptive || config_.role != DeviceRole::GATEWAY || phase_ != Phase::DATA || round_) return;
+    if (config_.role != DeviceRole::GATEWAY || phase_ != Phase::DATA || round_) return;
     for (uint8_t i = 0; i < plan_.count; ++i) {
         const auto bit = slotBit(i);
         if (!(rxReadyMask_ & bit)) continue;
@@ -214,7 +179,7 @@ void MulticlientLink::invalidatePrimaryRx(uint64_t at) {
     }
 }
 
-void MulticlientLink::trackAdrSession(uint8_t i, uint32_t clientBoot) {
+void MulticlientLink::trackAdrSession(uint8_t i, uint32_t clientBoot, float requestSnr) {
     auto& state = adr_[adrIndex(i)];
     if (clientBoot && state.boot != clientBoot) {
         state = {};
@@ -224,16 +189,17 @@ void MulticlientLink::trackAdrSession(uint8_t i, uint32_t clientBoot) {
         AdrState inactive;
         inactive.boot = state.boot;
         inactive.deliveredFrame = state.deliveredFrame;
-#if defined(ADAPTIVE_LORA_ROTATING)
         inactive.deliveredOpportunity = state.deliveredOpportunity;
-#endif
         inactive.deliveredSf = state.deliveredSf;
         inactive.recoverySf = state.recoverySf;
         inactive.recoveryFailedFrame = state.recoveryFailedFrame;
         state = inactive;
     }
     if (clientBoot) {
-        if (!state.lastRequest) resumeAdrAfterIdle(state, opportunity(i));
+        if (!state.lastRequest) {
+            resumeAdrAfterIdle(state, opportunity(i));
+            startAdrFromRequest(state, requestSnr, opportunity(i));
+        }
         state.boot = clientBoot;
         state.lastRequest = opportunity(i);
     }
@@ -286,7 +252,6 @@ bool MulticlientLink::send(const Frame& f, uint64_t now, const char* event, uint
     uint8_t bytes[kRadioPacketLimit];
     size_t length = 0;
     uint64_t launchBeforeUs = 0;
-#if defined(ADAPTIVE_LORA_SECURE)
     const auto cryptoStart = static_cast<uint64_t>(esp_timer_get_time());
     if (!security_.seal(f, roster_, index_, bytes, length)) {
         log_.event(event, "security_seal_failed", &f);
@@ -301,11 +266,6 @@ bool MulticlientLink::send(const Frame& f, uint64_t now, const char* event, uint
         return false;
     }
     launchBeforeUs = slotStart + limit;
-#else
-    (void)slotStart;
-    const auto result = encode(f, bytes, sizeof(bytes), length);
-    if (result != CodecResult::OK) { log_.event(event, codecResultName(result), &f); return false; }
-#endif
     if (!radio_.healthy() || radio_.transmitting()) {
         ++telemetry_.radioErrors;
         log_.event(event, "radio_unavailable", &f);
@@ -318,11 +278,10 @@ bool MulticlientLink::send(const Frame& f, uint64_t now, const char* event, uint
     }
     if (code) ++telemetry_.radioErrors;
     log_.event(event, code ? "tx_error" : "started", &f, nullptr, code,
-               kAdaptive ? airAtSf(length, radioSf_) : airtimeUs(length), radioSf_);
+               airAtSf(length, radioSf_), radioSf_);
     return !code;
 }
 
-#if defined(ADAPTIVE_LORA_SECURE)
 bool MulticlientLink::expectedSecurePacket(const RadioEvent& event, uint64_t at) const {
     if (event.length < kHeaderSize || get16(event.bytes + 6) != config_.networkId ||
         get16(event.bytes + 24) != kScheduleVersion) return false;
@@ -351,11 +310,10 @@ bool MulticlientLink::expectedSecurePacket(const RadioEvent& event, uint64_t at)
     return type == MessageType::ACK_BITMAP && phase_ == Phase::DATA &&
         feedbackInWindow(at, get16(event.bytes + 20));
 }
-#endif
 
 void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx) {
     if (!validConfig_ || !allowTx) return;
-    if (kAdaptive && phyReadinessPending_ && (radio_.receiving() || event.type == RadioEventType::RX_DONE)) {
+    if (phyReadinessPending_ && (radio_.receiving() || event.type == RadioEventType::RX_DONE)) {
         phyReadinessPending_ = false;
         const auto elapsed = now - phyRequestedAt_;
         if (elapsed > telemetry_.worstPhyReadyUs)
@@ -384,16 +342,10 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
     const bool renew = isGateway && frameId_ == UINT32_MAX && now >= nextBeacon_ && !radio_.transmitting();
     if ((!boot_ || renew) && now >= nextBoot_) {
         nextBoot_ = now + kSessionRecoveryUs;
-#if defined(ADAPTIVE_LORA_SECURE)
         const auto fresh = security_.newBoot(boot_);
-#else
-        const auto fresh = bootIdSource_(boot_);
-#endif
         if (fresh && fresh != boot_) {
             if (renew) for (auto& peer : adr_) peer = {};
-#if defined(ADAPTIVE_LORA_ROTATING)
             if (renew) for (auto& count : opportunities_) count = 0;
-#endif
             boot_ = fresh;
             frameId_ = 0;
             // A new session cannot see the calendar announced before a reset.
@@ -411,7 +363,6 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
     Frame f;
     const Frame* incoming = nullptr;
     if (event.type == RadioEventType::RX_DONE) {
-#if defined(ADAPTIVE_LORA_SECURE)
         const auto receivedAt = event.completedAt(now);
         if (expectedSecurePacket(event, receivedAt)) {
             const auto cryptoStart = static_cast<uint64_t>(esp_timer_get_time());
@@ -426,11 +377,6 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
         } else if (isGateway) {
             invalidatePrimaryRx(receivedAt);
         }
-#else
-        const auto result = decode(event.bytes, event.length, config_.networkId, config_.nodeId, f);
-        if (result == CodecResult::OK) incoming = &f;
-        else log_.event("V3_DROP", codecResultName(result), nullptr, &event);
-#endif
     } else if (event.type != RadioEventType::NONE && event.type != RadioEventType::TX_DONE) {
         if (event.type == RadioEventType::ERROR) {
             frameTimingOk_ = false;
@@ -442,12 +388,12 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
     if (boot_) {
         const bool control = phase_ != Phase::DATA ||
             (isGateway ? now >= nextBeacon_ : searchingForBeacon(now));
-        if (!kAdaptive || !control || prepareSf(kControlSf, now)) {
+        if (!control || prepareSf(kControlSf, now)) {
             if (isGateway) gateway(now, event, incoming);
             else client(now, incoming, event);
         }
     }
-    if ((!kAdaptive || radioSf_) && !radio_.transmitting() && !radio_.receiving() && now >= nextRecovery_) {
+    if (radioSf_ && !radio_.transmitting() && !radio_.receiving() && now >= nextRecovery_) {
         const int16_t code = radio_.receive();
         nextRecovery_ = code ? now + kRadioRecoveryUs : now;
         if (code) {
@@ -466,13 +412,11 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event, const Frame
         phase_ = Phase::WAIT;
         if (frameId_ == UINT32_MAX) return;
         ++frameId_;
-#if defined(ADAPTIVE_LORA_ROTATING)
         if (!selectGroup()) {
             log_.event("V3_BEACON_TX", "infeasible_group");
             nextBeacon_ = now + kAdaptivePeriodUs;
             return;
         }
-#endif
         if (adaptDataSf_) {
             for (uint8_t i = 0; i < roster_.count; ++i) {
                 if (expireAdrProbe(adr_[adrIndex(i)], opportunity(i))) {
@@ -490,9 +434,7 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event, const Frame
             grantStart(roster_.count) + kSlotGuardUs / 2;
         plan_ = Plan{};
         plan_.count = roster_.count;
-#if defined(ADAPTIVE_LORA_SECURE)
         security_.beginGatewayFrame();
-#endif
         for (uint8_t i = 0; i < roster_.count; ++i) received_[i] = Received{};
         auto beacon = frame(MessageType::BEACON, 0);
         writeRoster(beacon, roster_);
@@ -508,15 +450,15 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event, const Frame
         if (event.type != RadioEventType::TX_DONE ||
             !receiveWindow(completedAt, controlStart_, air, kControlRxLateUs)) {
             log_.event("V3_CONTROL", "completion_missing_or_late");
-            if (kAdaptive && !beacon) logLinkSamples(false);
+            if (!beacon) logLinkSamples(false);
             return;
         }
         if (beacon) { beaconAt_ = completedAt; phase_ = Phase::REQUEST; return; }
         const uint64_t lastTxEnd = completedAt + plan_.feedbackStart(kAttempts - 1) +
-            feedbackAir(plan_.count) + (kSignedDelayUs ? kAfterFeedbackUs : kLaunchUs);
+            feedbackAir(plan_.count) + kAfterFeedbackUs;
         if (lastTxEnd >= nextBeacon_) {
             log_.event("V3_GRANT_TX", "deadline_miss");
-            if (kAdaptive) logLinkSamples(false);
+            logLinkSamples(false);
             return;
         }
         dataAt_ = completedAt;
@@ -540,19 +482,15 @@ void MulticlientLink::gatewayRequest(uint64_t now, uint64_t receivedAt, const Fr
             get32(f.payload) == boot_ && f.payload[4] <= roster_.nodes[i].budget &&
             receiveWindow(receivedAt, beaconAt_ + requestStart(i), requestAir()) && !plan_.slots[i].boot) {
             plan_.slots[i] = {f.bootId, f.payload[4]};
-#if defined(ADAPTIVE_LORA_SECURE)
             security_.acceptRequest(static_cast<uint8_t>(i), secureAuxiliary_);
-#endif
-            if (kAdaptive) {
-                if (event.metrics && std::isfinite(event.snr)) received_[i].requestSnr = event.snr;
-                auto& state = adr_[adrIndex(i)];
-                const auto receipt = get32(f.payload + 5);
-                // The validated Request can confirm the trial even if later frame timing fails.
-                received_[i].recoveryConfirmed = applyAdrReceipt(state, state.boot == f.bootId ? receipt : 0);
-                // It also proves the Client is active. A Grant that the Gateway
-                // then fails to send must not age the session toward idle reset.
-                if (adaptDataSf_) trackAdrSession(static_cast<uint8_t>(i), f.bootId);
-            }
+            if (event.metrics && std::isfinite(event.snr)) received_[i].requestSnr = event.snr;
+            auto& state = adr_[adrIndex(i)];
+            const auto receipt = get32(f.payload + 5);
+            // The validated Request can confirm the trial even if later frame timing fails.
+            received_[i].recoveryConfirmed = applyAdrReceipt(state, state.boot == f.bootId ? receipt : 0);
+            // It also proves the Client is active. A Grant that the Gateway
+            // then fails to send must not age the session toward idle reset.
+            if (adaptDataSf_) trackAdrSession(static_cast<uint8_t>(i), f.bootId, received_[i].requestSnr);
         } else log_.event("V3_DROP", "request_identity_size_or_slot", &f);
     }
     const auto start = beaconAt_ + grantStart(roster_.count);
@@ -560,29 +498,28 @@ void MulticlientLink::gatewayRequest(uint64_t now, uint64_t receivedAt, const Fr
     phase_ = Phase::WAIT;
     displayQuietAt_ = now;
     if (!plan_.activeMask()) {
-        if (kAdaptive) logLinkSamples(launchWindow(now, start, kControlLaunchUs));
+        logLinkSamples(launchWindow(now, start, kControlLaunchUs));
         return;
     }
     if (!launchWindow(now, start, kControlLaunchUs) || !plan_.matches(roster_)) {
         log_.event("V3_GRANT_TX", "schedule_unavailable");
-        if (kAdaptive) logLinkSamples(false);
+        logLinkSamples(false);
         return;
     }
     if (adaptDataSf_) admitProfiles();
-    if (kAdaptive && !plan_.matches(roster_)) {
+    if (!plan_.matches(roster_)) {
         log_.event("V3_GRANT_TX", "adaptive_schedule_unavailable");
         logLinkSamples(false);
         return;
     }
     auto grant = frame(MessageType::SLOT_GRANT, 0);
     writePlan(grant, plan_);
-    controlStart_ = kSignedDelayUs ? start : now;
+    controlStart_ = start;
     // A reported grant TX failure can still leave peers with a usable grant.
     displayQuietAt_ = now + grantAir(plan_.count) + kControlRxLateUs +
-        plan_.feedbackStart(kAttempts - 1) + feedbackAir(plan_.count) +
-        (kSignedDelayUs ? kAfterFeedbackUs : kLaunchUs);
+        plan_.feedbackStart(kAttempts - 1) + feedbackAir(plan_.count) + kAfterFeedbackUs;
     if (send(grant, now, "V3_GRANT_TX", start)) phase_ = Phase::GRANT_TX;
-    else if (kAdaptive) logLinkSamples(false);
+    else logLinkSamples(false);
 }
 
 void MulticlientLink::gatewayData(uint64_t now, const Frame* incoming, const RadioEvent& event) {
@@ -593,7 +530,7 @@ void MulticlientLink::gatewayData(uint64_t now, const Frame* incoming, const Rad
         if (f.type != MessageType::DATA || i < 0 || f.frameId != frameId_ || get32(f.payload) != boot_ ||
             !(mask_ & slotBit(i)) || f.bootId != plan_.slots[i].boot ||
             f.payloadLength != kPayloadPrefix + plan_.slots[i].bytes ||
-            (kAdaptive && radioSf_ != plan_.slots[i].sf) ||
+            radioSf_ != plan_.slots[i].sf ||
             !receiveWindow(receivedAt, dataAt_ + plan_.dataStart(round_, i, mask_),
                            dataAir(plan_.slots[i].bytes, plan_.slots[i].sf))) {
             log_.event("V3_DROP", "data_identity_size_or_slot", &f, &event);
@@ -618,14 +555,10 @@ void MulticlientLink::gatewayData(uint64_t now, const Frame* incoming, const Rad
                 received.result = accepted ? Reception::ACCEPTED : Reception::REFUSED;
                 if (accepted) {
                     ++telemetry_.accepted;
-                    if (kAdaptive) {
-                        auto& state = adr_[adrIndex(i)];
-                        state.deliveredFrame = frameId_;
-                        state.deliveredSf = plan_.slots[i].sf;
-#if defined(ADAPTIVE_LORA_ROTATING)
-                        state.deliveredOpportunity = opportunity(i);
-#endif
-                    }
+                    auto& state = adr_[adrIndex(i)];
+                    state.deliveredFrame = frameId_;
+                    state.deliveredSf = plan_.slots[i].sf;
+                    state.deliveredOpportunity = opportunity(i);
                 } else ++telemetry_.refused;
                 result = accepted ? "accepted" : "application_refused";
             } else {
@@ -637,25 +570,23 @@ void MulticlientLink::gatewayData(uint64_t now, const Frame* incoming, const Rad
         }
     }
     const auto start = dataAt_ + plan_.feedbackStart(round_);
-    if (kAdaptive) {
-        uint8_t nextSf = radioSf_;
-        for (uint8_t i = 0; i < plan_.count; ++i) {
-            if (!(mask_ & slotBit(i))) continue;
-            const auto slot = dataAt_ + plan_.dataStart(round_, i, mask_);
-            if (now + kRetuneLeadUs < slot) break;
-            nextSf = plan_.slots[i].sf;
-            if (now <= slot && radioSf_ == nextSf && radio_.receiving()) rxReadyMask_ |= slotBit(i);
-        }
-        if (now + kRetuneLeadUs >= start) nextSf = kControlSf;
-        if (nextSf && !prepareSf(nextSf, now) && now < start + kControlLaunchUs) return;
+    uint8_t nextSf = radioSf_;
+    for (uint8_t i = 0; i < plan_.count; ++i) {
+        if (!(mask_ & slotBit(i))) continue;
+        const auto slot = dataAt_ + plan_.dataStart(round_, i, mask_);
+        if (now + kRetuneLeadUs < slot) break;
+        nextSf = plan_.slots[i].sf;
+        if (now <= slot && radioSf_ == nextSf && radio_.receiving()) rxReadyMask_ |= slotBit(i);
     }
+    if (now + kRetuneLeadUs >= start) nextSf = kControlSf;
+    if (nextSf && !prepareSf(nextSf, now) && now < start + kControlLaunchUs) return;
     if (now < start) return;
     auto ack = frame(MessageType::ACK_BITMAP, round_);
     ack.payloadLength = feedbackBytes(plan_.count);
     ack.payload[0] = plan_.count;
     uint8_t eligible = 0;
     for (uint8_t i = 0; i < plan_.count; ++i) {
-        if (kAdaptive && (mask_ & slotBit(i))) {
+        if (mask_ & slotBit(i)) {
             const bool observed = rxReadyMask_ & slotBit(i);
             if (!observed) received_[i].rxWindowUnobserved = true;
             if (!round_ && observed && received_[i].result == Reception::NONE) received_[i].primaryMiss = true;
@@ -672,7 +603,7 @@ void MulticlientLink::gatewayData(uint64_t now, const Frame* incoming, const Rad
     if (round_ + 1 < kAttempts) ack.payload[2] = retryMask(eligible, plan_.count, opportunity(0), round_);
     mask_ = 0;
     rxReadyMask_ = 0;
-    if (launchWindow(now, start, kControlLaunchUs) && (!kAdaptive || radioSf_ == kControlSf)) {
+    if (launchWindow(now, start, kControlLaunchUs) && radioSf_ == kControlSf) {
         if (send(ack, now, "V3_BITMAP_TX", start)) {
             pendingBitmap_ = {true, frameId_, round_, ack.payload[1], ack.payload[2]};
         } else frameTimingOk_ = false;
@@ -698,7 +629,6 @@ void MulticlientLink::resetClientPeer() {
 void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
     Roster announced;
     if (!readRoster(beacon, announced)) return;
-#if defined(ADAPTIVE_LORA_ROTATING)
     const auto first = registryPosition(announced.nodes[0].id, config_.gatewayId);
     if (announced.periodUs != kAdaptivePeriodUs || first + announced.count > rotation_.count) {
         log_.event("V3_DROP", "invalid_group", &beacon);
@@ -711,18 +641,11 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
             return;
         }
     }
-#endif
-#if defined(ADAPTIVE_LORA_SECURE)
     const bool sameBoot = security_.sameEpoch(secureAuxiliary_);
     const bool known = security_.confirmedEpoch(secureAuxiliary_);
     const bool stale = security_.retiredEpoch(secureAuxiliary_) ||
         (known && beacon.frameId <= security_.confirmedFrame());
     const bool restoreConfirmed = known && !sameBoot;
-#else
-    const bool sameBoot = gatewayBoot_ == beacon.bootId;
-    const bool stale = beacon.bootId == retiredBoot_;
-    constexpr bool restoreConfirmed = false;
-#endif
     if (stale || (!restoreConfirmed && gatewayBoot_ &&
         (sameBoot ? (beacon.frameId <= frameId_ || now + kSlotGuardUs + kSignedDelayUs < beaconAt_ + roster_.periodUs)
                   : now < beaconAt_ + roster_.periodUs + kSlotGuardUs))) {
@@ -730,14 +653,7 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
         return;
     }
     if (sentData_) clientFinish(PayloadResult::UNKNOWN);
-#if defined(ADAPTIVE_LORA_SECURE)
     security_.acceptBeacon(secureAuxiliary_, beacon.frameId);
-#else
-    if (!sameBoot) {
-        retiredBoot_ = gatewayBoot_;
-        resetClientPeer();
-    }
-#endif
     gatewayBoot_ = beacon.bootId;
     frameId_ = beacon.frameId;
     beaconAt_ = now;
@@ -746,10 +662,8 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
     const auto air = beaconAir(roster_.count);
     displayQuietUntil_ = now + roster_.periodUs - air - kSignedDelayUs;
     // With no observed grant, a grant to other nodes may have been lost.
-    displayQuietAt_ = kAdaptive ? displayQuietUntil_ - kAdaptiveTailUs / 2 :
-        now + requiredPeriodUs(roster_) - air - kSlotGuardUs / 2;
+    displayQuietAt_ = displayQuietUntil_ - kAdaptiveTailUs / 2;
     const int index = roster_.indexOf(config_.nodeId);
-#if defined(ADAPTIVE_LORA_ROTATING)
     // A pending report stays owned by the port until its group is offered.
     if (index < 0) {
         telemetry_.clientIssue = ClientScheduleIssue::GROUP_WAIT;
@@ -757,12 +671,11 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
     }
     if (telemetry_.clientIssue == ClientScheduleIssue::GROUP_WAIT)
         telemetry_.clientIssue = ClientScheduleIssue::NONE;
-#endif
     if (!payload_.pending_) return;
-    if (index < 0 || payload_.size_ > roster_.nodes[index].budget) {
+    if (payload_.size_ > roster_.nodes[index].budget) {
         telemetry_.result = PayloadResult::NOT_ADMITTED;
         payload_.finish(PayloadResult::NOT_ADMITTED);
-        log_.event("V3_REQUEST_TX", index < 0 ? "node_not_on_roster" : "payload_exceeds_roster_budget", &beacon);
+        log_.event("V3_REQUEST_TX", "payload_exceeds_roster_budget", &beacon);
         return;
     }
     index_ = uint8_t(index);
@@ -873,13 +786,7 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
         req.payloadLength = kRequestSize;
         put32(req.payload, gatewayBoot_);
         req.payload[4] = payload_.size_;
-        if (kAdaptive) {
-#if defined(ADAPTIVE_LORA_SECURE)
-            put32(req.payload + 5, security_.candidateConfirmed() ? acknowledgedFrame_ : 0);
-#else
-            put32(req.payload + 5, acknowledgedFrame_);
-#endif
-        }
+        put32(req.payload + 5, security_.candidateConfirmed() ? acknowledgedFrame_ : 0);
         if (send(req, now, "V3_REQUEST_TX", start)) phase_ = Phase::GRANT_TX;
         else telemetry_.clientIssue = ClientScheduleIssue::REQUEST_TX;
         return;
@@ -896,17 +803,13 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
             }
             return;
         }
-#if defined(ADAPTIVE_LORA_SECURE)
         if (security_.confirmGrant(frameId_)) resetClientPeer();
-#endif
         plan_ = grant;
         telemetry_.clientIssue = ClientScheduleIssue::NONE;
-        if (kAdaptive) {
-            char line[104];
-            std::snprintf(line, sizeof(line), "event=ADR_APPLY,frame_id=%" PRIu32 ",node_id=%u,sf=%u",
-                frameId_, unsigned(config_.nodeId), unsigned(plan_.slots[index_].sf));
-            log_.text(line);
-        }
+        char line[104];
+        std::snprintf(line, sizeof(line), "event=ADR_APPLY,frame_id=%" PRIu32 ",node_id=%u,sf=%u",
+            frameId_, unsigned(config_.nodeId), unsigned(plan_.slots[index_].sf));
+        log_.text(line);
         observePeer(receivedAt, control->sourceId, event);
         dataAt_ = receivedAt;
         round_ = 0;
@@ -922,11 +825,9 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
     if (phase_ != Phase::DATA || processClientFeedback(now, control, event)) return;
     const auto start = dataAt_ + plan_.dataStart(round_, index_, mask_);
     const bool assigned = (mask_ & slotBit(index_)) && !launched_;
-    if (kAdaptive) {
-        const auto sf = assigned && now + kRetuneLeadUs >= start && now < start + kLaunchUs ?
-            plan_.slots[index_].sf : kControlSf;
-        if (!prepareSf(sf, now) && !(assigned && now >= start + kLaunchUs)) return;
-    }
+    const auto sf = assigned && now + kRetuneLeadUs >= start && now < start + kLaunchUs ?
+        plan_.slots[index_].sf : kControlSf;
+    if (!prepareSf(sf, now) && !(assigned && now >= start + kLaunchUs)) return;
     if (assigned && now >= start) {
         launched_ = true;
         if (!launchWindow(now, start)) { log_.event("V3_DATA_TX", "deadline_miss", &data_); return; }

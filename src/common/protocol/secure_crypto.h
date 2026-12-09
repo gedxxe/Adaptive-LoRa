@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
-#if defined(ADAPTIVE_LORA_SECURE)
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/ecp.h>
 #include "secure_wire.h"
@@ -38,4 +37,3 @@ private:
     mbedtls_mpi private_;
 };
 }
-#endif

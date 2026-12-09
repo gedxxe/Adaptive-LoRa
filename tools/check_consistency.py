@@ -2,15 +2,18 @@
 """Check selected current-document facts; historical records are intentionally excluded."""
 import argparse
 import configparser
+from functools import lru_cache
 from pathlib import Path
 import re
+import sys
 import unicodedata
 
-from model_multiclient import adaptive_report, extended_sf_rows, rotation_sweep_s, secure_report
+from model_multiclient import secure_report
 
 READMES = ("README.md", "README.zh-CN.md")
 GUIDES = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md")
 PROTOCOLS = ("docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md")
+BUILD_OPTIONS = ("docs/en/BUILD_OPTIONS.md", "docs/zh-CN/BUILD_OPTIONS.md")
 CURRENT_DOCS = ("AGENTS.md", "docs/en/PROGRESS.md", "docs/zh-CN/PROGRESS.md")
 ARCHITECTURE = "docs/research/figures/adaptive-architecture.svg"
 ROTATION = "docs/research/figures/rotation.svg"
@@ -34,26 +37,33 @@ BUILD_MEMORY = "docs/en/BUILD_MEMORY.md"
 ERROR_LOG = "docs/en/ERROR_LOG.md"
 DECISIONS = ("docs/en/DECISIONS.md", "docs/zh-CN/DECISIONS.md")
 RECORDS = (BUILD_MEMORY, ERROR_LOG, *DECISIONS, "CHANGELOG.md")
-LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + AGENT_DOCS + (
+LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_DOCS + (
     "docs/research/ALGORITHM_TRACEABILITY.md", "docs/references/FIGURE_SOURCE_REGISTER.md",
-    "logs/README.md", ARCHIVE, CLAUDE,
+    "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ARCHIVE, CLAUDE,
 )
+BOARD = "heltec_wifi_lora_32_V3"
+FIRMWARE_ENV = BOARD + "_secure"
+PARTITIONS = "partitions.csv"
+NVS_PARTITION = ("alora_nvs", "data", "nvs", 0x670000, 0x5000)
 APPROVED_SETTINGS = {
-    "include/project_config.h": {"kDefaultHelloIntervalMs": "3000", "kAckTimeoutUs": "1000000", "kConfigSchema": "1"},
+    "include/project_config.h": {"kDefaultHelloIntervalMs": "3000", "kConfigSchema": "1"},
+    "include/payload_config.h": {"kBenchPayloadBytes": "32"},
     "include/radio_config.h": {"frequencyMhz": "915.0f", "bandwidthKhz": "125.0f", "dataSf": "7", "controlSf": "9",
                                "maxDataSf": "10", "codingRateDenominator": "5", "txPowerDbm": "22", "txCurrentLimitMa": "140.0f",
                                "preambleSymbols": "8", "privateSyncWord": "0x12"},
     "src/common/config/device_config.h": {"networkId": "1", "gatewayId": "1", "nodeId": "2",
                                           "helloIntervalMs": "kDefaultHelloIntervalMs"},
-    "src/common/protocol/multiclient_protocol.h": {"kVersion": "3", "kAttempts": "4", "kRetrySlots": "4",
-                                                  "kTargetPeriodUs": "1000000", "kMaxPeriodUs": "10000000",
-                                                  "kGuardUs": "50000", "kAdaptivePeriodUs": "15000000",
-                                                  "kAdaptiveTailUs": "300000"},
-    "src/common/protocol/scheduled_protocol.h": {"kVersion": "2", "kLegacyFeedbackBudgetUs": "10000000"},
+    "src/common/protocol/multiclient_protocol.h": {"kScheduleVersion": "2", "kMaxClients": "8", "kAttempts": "4",
+                                                  "kRetrySlots": "4", "kAdaptivePeriodUs": "15000000",
+                                                  "kAdaptiveTailUs": "300000", "kRadioGuardUs": "80000",
+                                                  "kPopulationLimit": "128"},
+    "src/common/protocol/secure_wire.h": {"wireVersion": "7", "cryptoTxBudgetUs": "40000",
+                                         "signingBudgetUs": "200000", "verificationBudgetUs": "300000"},
 }
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"
 START = "<!-- current-state:start -->"
 END = "<!-- current-state:end -->"
+MACRO = re.compile(r"\bADAPTIVE_LORA_[A-Z0-9_]+\b")
 
 
 def current_text(text):
@@ -145,115 +155,123 @@ def check_agent_guide(root, firmware, environment):
     return errors
 
 
+@lru_cache(maxsize=1)
+def cached_secure_report():
+    return secure_report()
+
+
+def source_macros(root, folders):
+    """Every ADAPTIVE_LORA_* name in the C++ and Python sources of the given folders."""
+    found = set()
+    for folder in folders:
+        for path in sorted((root / folder).rglob("*")):
+            if path.suffix in (".cpp", ".h", ".c", ".py") and path.is_file():
+                found.update(MACRO.findall(path.read_text(encoding="utf-8")))
+    return found
+
+
+def check_build(root, config):
+    """The firmware and native environments, the flash layout and the build options pages."""
+    errors = []
+    environments = {name[4:] for name in config.sections() if name.startswith("env:")}
+    if config["platformio"].get("default_envs", "").strip() != FIRMWARE_ENV or environments != {FIRMWARE_ENV, "native"}:
+        errors.append(f"platformio.ini: expected only {FIRMWARE_ENV} (default) and native")
+        return errors, environments
+    firmware = config[f"env:{FIRMWARE_ENV}"]
+    if firmware.get("board") != BOARD or "jgromes/RadioLib@7.8.1" not in firmware.get("lib_deps", ""):
+        errors.append("platformio.ini: board or pinned RadioLib 7.8.1 differs")
+    if "RADIOLIB_STATIC_ONLY=1" not in firmware.get("build_flags", ""):
+        errors.append("platformio.ini: RadioLib must build with RADIOLIB_STATIC_ONLY=1 (ERR-009)")
+    if firmware.get("board_build.partitions", "").strip() != PARTITIONS:
+        errors.append(f"platformio.ini: the firmware must use {PARTITIONS}")
+    rows = [[cell.strip() for cell in line.split(",")]
+            for line in (root / PARTITIONS).read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+    layout = {row[0]: (row[1], row[2], int(row[3], 0), int(row[4], 0)) for row in rows if len(row) >= 5}
+    label, *entry = NVS_PARTITION
+    if layout.get(label) != tuple(entry) or layout.get("nvs", (None,))[0] != "data":
+        errors.append(f"{PARTITIONS}: expected the default nvs and {label} at 0x{entry[2]:X}, 0x{entry[3]:X} bytes")
+    header = (root / "include/project_config.h").read_text(encoding="utf-8")
+    provision = (root / "tools/secure_provision.py").read_text(encoding="utf-8")
+    if (f'kNvsPartition[] = "{label}";' not in header
+            or not re.search(rf'^PARTITION_LABEL = "{label}"', provision, re.M)):
+        errors.append(f"project_config.h and secure_provision.py: the NVS partition label must be {label}")
+    firmware_macros = source_macros(root, ("src", "include"))
+    every_macro = firmware_macros | source_macros(root, ("test", "tools"))
+    for name in BUILD_OPTIONS:
+        text = (root / name).read_text(encoding="utf-8")
+        documented = set(re.findall(r"`(ADAPTIVE_LORA_[A-Z0-9_]+)", text))
+        for macro in sorted(firmware_macros - documented):
+            errors.append(f"{name}: build option {macro} used in the source is undocumented")
+        for macro in sorted(documented - every_macro):
+            errors.append(f"{name}: {macro} does not exist in the source")
+    return errors, environments
+
+
 def check(root):
     root = Path(root).resolve()
     errors = []
-    config = configparser.ConfigParser()
+    config = configparser.ConfigParser(inline_comment_prefixes=(";",))
     config.read(root / "platformio.ini", encoding="utf-8")
     firmware = (root / "VERSION").read_text(encoding="utf-8").strip()
-    legacy_protocol = (root / "PROTOCOL_VERSION").read_text(encoding="utf-8").strip()
-    protocol = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kVersion"]
-    environment = config["platformio"]["default_envs"].strip()
-    environments = {name[4:] for name in config.sections() if name.startswith("env:")}
-    board = "heltec_wifi_lora_32_V3"
-    base = config[f"env:{board}"]
-    multiclient = board + "_multiclient"
-    adaptive = board + "_adaptive"
-    comparison = config[f"env:{multiclient}"] if multiclient in environments else {}
-    if (environment != adaptive or environment not in environments
-            or comparison.get("extends") != f"env:{board}" or base.get("board") != board):
-        errors.append("platformio.ini: default firmware environment/board mismatch")
-    if "jgromes/RadioLib@7.8.1" not in base.get("lib_deps", ""):
-        errors.append("platformio.ini: RadioLib must remain pinned to 7.8.1")
-    if ("ADAPTIVE_LORA_MULTICLIENT=1" not in comparison.get("build_flags", "")
-            or "ADAPTIVE_LORA_OLED=1" not in base.get("build_flags", "")):
-        errors.append("platformio.ini: default firmware must include the scheduled link and board display")
-    candidate = config[f"env:{adaptive}"] if adaptive in environments else {}
-    if (candidate.get("extends") != f"env:{multiclient}"
-            or "ADAPTIVE_LORA_LINK_ADAPTATION=1" not in candidate.get("build_flags", "")):
-        errors.append("platformio.ini: expected the adaptive walk-test environment")
+    build_errors, environments = check_build(root, config)
+    errors.extend(build_errors)
     protocol_source = (root / "src/common/protocol/multiclient_protocol.h").read_text(encoding="utf-8")
-    adaptive_version = re.search(r"kWireVersion\s*=\s*kAdaptive\s*\?\s*(\d+)\s*:", protocol_source)
-    if not adaptive_version:
-        errors.append("multiclient_protocol.h: adaptive wire version missing")
-    rotating_version = re.search(r"kWireVersion\s*=\s*(\d+)\s*;", protocol_source)
-    rotating = board + "_rotating"
-    if not rotating_version or rotating not in environments:
-        errors.append("platformio.ini and protocol: rotating environment or wire version missing")
-    secure_source = (root / "src/common/protocol/secure_wire.h").read_text(encoding="utf-8")
-    secure_version = re.search(r"\bwireVersion\s*=\s*(\d+)\s*;", secure_source)
-    secure_schedule = re.search(
-        r"#if defined\(ADAPTIVE_LORA_SECURE\)\s+constexpr uint16_t kScheduleVersion\s*=\s*(\d+)\s*;",
-        protocol_source,
-    )
-    secure_env = board + "_secure"
-    secure_config = config[f"env:{secure_env}"] if secure_env in environments else {}
-    if (not secure_version or not secure_schedule or secure_config.get("extends") != f"env:{rotating}"
-            or "ADAPTIVE_LORA_SECURE=1" not in secure_config.get("build_flags", "")):
-        errors.append("platformio.ini and protocol: secure environment or wire version missing")
-    roster = (root / "include/research_roster.h").read_text(encoding="utf-8")
-    ceiling = re.search(r"kBenchPayloadBytes\s*=\s*kAdaptive\s*\?\s*(\d+)\s*:\s*kMaxData", roster)
-    if not ceiling:
-        errors.append("research_roster.h: adaptive bench payload ceiling missing")
+    wire = APPROVED_SETTINGS["src/common/protocol/secure_wire.h"]["wireVersion"]
+    schedule = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kScheduleVersion"]
+    period = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kAdaptivePeriodUs"]
+    group = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kMaxClients"]
+    ceiling = APPROVED_SETTINGS["include/payload_config.h"]["kBenchPayloadBytes"]
+    if "kWireVersion = secure::wireVersion;" not in protocol_source:
+        errors.append("multiclient_protocol.h: the wire version must come from secure_wire.h")
     for name, settings in APPROVED_SETTINGS.items():
         contents = (root / name).read_text(encoding="utf-8")
         for key, value in settings.items():
             if not re.search(rf"\b{key}\s*=\s*{re.escape(value)}\s*;", contents):
                 errors.append(f"{name}: approved {key} must equal {value}")
-    ids = APPROVED_SETTINGS["src/common/config/device_config.h"]
-    interval = APPROVED_SETTINGS["include/project_config.h"]["kDefaultHelloIntervalMs"]
-    expected_commands = [
-        [f"config set role {role}", f"config set network-id {ids['networkId']}",
-         f"config set node-id {node}", f"config set gateway-id {ids['gatewayId']}",
-         f"config set hello-interval-ms {interval}", "config show", "config save"]
-        for role, node in (("gateway", ids["gatewayId"]), ("client", ids["nodeId"]))
-    ]
+    runtime = (root / "src/app/firmware_runtime.cpp").read_text(encoding="utf-8")
+    if 'profile = "secure";' not in runtime or "loop_watchdog=%u" not in runtime:
+        errors.append("firmware_runtime.cpp: status must report profile=secure and loop_watchdog")
+    monitor = config[f"env:{FIRMWARE_ENV}"].get("monitor_speed", "") if FIRMWARE_ENV in environments else ""
+    commands = {
+        "pio device list",
+        f"pio run -e {FIRMWARE_ENV} -t upload --upload-port COMx",
+        f"pio device monitor --port COMx --baud {monitor}",
+        "python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --clients 1",
+        "python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply",
+        "python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply",
+        "& $python tools/capture_join.py $run --out (Join-Path $run 'frames.csv')",
+    }
+    tokens = (f"`fw={firmware}`", f"`protocol={wire}`", "`profile=secure`", "`loop_watchdog=1`",
+              f"`SECURE_PROFILE,schedule_version={schedule}`", f"`period_us={period}`", f"`max_group={group}`",
+              f"`payload_ceiling_bytes={ceiling}`", "`adr_options=none`", "`probe`", "`result=accepted`",
+              "`auto_sample=1`", "`auto_sample=0`", "`ADAPTIVE_LORA_SECURE_APP_ONLY=1`", "`LAST STALE`", "`--replace`")
     for name in GUIDES:
         text = (root / name).read_text(encoding="utf-8")
-        blocks = re.findall(r"^```text\n(config set role [^\n]+\n.*?)^```", text, re.M | re.S)
-        if [block.splitlines() for block in blocks] != expected_commands:
-            errors.append(f"{name}: gateway and client provisioning examples must match IDs and {interval} ms")
-        upload = f"pio run -e {adaptive} -t upload --upload-port $port"
-        monitor = f"pio device monitor --port $port --baud {base.get('monitor_speed')}"
-        if not {"pio device list", upload, monitor} <= set(text.splitlines()):
-            errors.append(f"{name}: adaptive upload and serial commands must match platformio.ini")
-        if adaptive_version and (f"`protocol={adaptive_version.group(1)}`" not in text
-                                 or "`profile=adaptive`" not in text):
-            errors.append(f"{name}: adaptive serial status must match the firmware")
-        if secure_version and (f"`protocol={secure_version.group(1)}`" not in text or "`profile=secure`" not in text):
-            errors.append(f"{name}: secure serial status must match the firmware")
-        if secure_schedule and not all(token in text for token in (
-            f"`SECURE_PROFILE,schedule_version={secure_schedule.group(1)}`",
-            f"`fw={firmware}`", "`probe`", "`result=accepted`",
-        )):
-            errors.append(f"{name}: secure probe and schedule must match the firmware")
-        if secure_version and not {
-            f"pio run -e {secure_env} -t upload --upload-port COMx",
-            "python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --clients 1",
-            "python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply",
-        } <= {line.strip() for line in text.splitlines()}:
-            errors.append(f"{name}: secure flash and provisioning commands must match the operator workflow")
-        if secure_version and not all(token in text for token in (
-            "`auto_sample=1`", "`auto_sample=0`", "ADAPTIVE_LORA_SECURE_APP_ONLY=1", "`LAST STALE`",
-        )):
-            errors.append(f"{name}: secure automatic sampling and display guidance must match the firmware")
-        if ceiling and f"`bench_payload_ceiling_bytes={ceiling.group(1)}`" not in text:
-            errors.append(f"{name}: bench payload ceiling must match the firmware")
-        for token in ("PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_FIXED_SF_COMPARISON",
-                      "PLATFORMIO_BUILD_DIR=.pio/comparison-build", "data_sf_policy=fixed_sf7", "data_sf_policy=adaptive"):
-            if token not in text:
-                errors.append(f"{name}: missing matched comparison setting {token}")
+        missing = sorted(commands - {line.strip() for line in text.splitlines()})
+        if missing:
+            errors.append(f"{name}: flash and provisioning commands must match the firmware ({missing[0]})")
+        absent = [token for token in tokens if token not in text]
+        if absent:
+            errors.append(f"{name}: serial status and provisioning tokens must match the firmware ({absent[0]})")
+        for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", text):
+            if found not in environments:
+                errors.append(f"{name}: unknown build environment {found}")
+    for name in BUILD_OPTIONS:
+        text = (root / name).read_text(encoding="utf-8")
+        if f"pio run -e {FIRMWARE_ENV}" not in text or "PLATFORMIO_BUILD_DIR=" not in text:
+            errors.append(f"{name}: show an option build in its own build directory")
 
     for figure in (*ALGORITHM_FIGURES, ADR_FIGURE):
         path = root / figure
         if not path.is_file() or not path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
             errors.append(f"{figure}: missing or invalid algorithm PNG")
-    for name, guide, protocol_page in zip(READMES, GUIDES, PROTOCOLS):
+    for name, guide, protocol_page, options in zip(READMES, GUIDES, PROTOCOLS, BUILD_OPTIONS):
         text = (root / name).read_text(encoding="utf-8")
         if f"`{firmware}`" not in text or "`probe`" not in text:
-            errors.append(f"{name}: secure field candidate version and probe must be visible")
-        if not all(f"]({target})" in text for target in (guide, protocol_page)):
-            errors.append(f"{name}: link directly to setup and protocol")
+            errors.append(f"{name}: the firmware version and probe must be visible")
+        if not all(f"]({target})" in text for target in (guide, protocol_page, options)):
+            errors.append(f"{name}: link directly to setup, protocol and build options")
         images = re.findall(r"!\[[^\]]+\]\(([^\s]+)\)", text)
         if images != [ARCHITECTURE, ROTATION]:
             errors.append(f"{name}: expected the shared architecture figure and rotating schedule")
@@ -266,29 +284,10 @@ def check(root):
         algorithms = re.findall(r'<img\s+src="([^"]+)"\s+alt="[^"]+"[^>]*>', text)
         if tuple(algorithms) != ALGORITHM_FIGURES or f"]({ALGORITHM_SOURCE})" not in text:
             errors.append(f"{name}: embed both algorithm figures with alt text and link the LaTeX source")
-    expected_capacity_rows = {}
-    for case in adaptive_report()["cases"]:
-        capacity = case["most_sf9_that_fit"]
-        expected_capacity_rows.setdefault(capacity["clients"], []).append(capacity["sf9_clients"])
-    for page in PROTOCOLS:
-        text = (root / page).read_text(encoding="utf-8")
-        for clients, caps in expected_capacity_rows.items():
-            row = "| " + " | ".join(map(str, (clients, *caps))) + " |"
-            if row not in text.splitlines():
-                errors.append(f"{page}: capacity row for {clients} Clients differs from the model")
-        for row in extended_sf_rows():
-            expected = (f"| SF{row['sf']} | {row['data_air_us'] / 1e6:.3f} | {row['headroom_one_us'] / 1e6:.3f} | "
-                        f"{row['max_at_sf_with_others_at_sf7']} |")
-            if row["sf"] >= 9 and expected not in text.splitlines():
-                errors.append(f"{page}: SF{row['sf']} study row differs from the airtime model")
-    secure = secure_report()
+    secure = cached_secure_report()
     for page in PROTOCOLS:
         lines = set((root / page).read_text(encoding="utf-8").splitlines())
         unit = "秒" if "/zh-CN/" in page else "s"
-        for registered in (70, 84, 128):
-            cells = [f"{rotation_sweep_s(registered, [sf] * registered):,} {unit}" for sf in range(7, 11)]
-            if "| " + " | ".join([str(registered)] + cells) + " |" not in lines:
-                errors.append(f"{page}: rotation sweep row for {registered} Clients differs from the model")
         for registered, sweeps in secure["sweep_s"].items():
             cells = [f"{value:,} {unit}" for value in sweeps]
             if "| " + " | ".join([str(registered)] + cells) + " |" not in lines:
@@ -300,7 +299,7 @@ def check(root):
             expected = f"| SF{row['sf']} | {row['clients']} | " + " | ".join(f"{v:.3f}" for v in values) + " |"
             if expected not in lines:
                 errors.append(f"{page}: v7 frame budget row for SF{row['sf']} differs from the model")
-    for pair, expected in ((READMES, 1), (PROTOCOLS, 9)):
+    for pair, expected in ((READMES, 1), (PROTOCOLS, 8)):
         equations = [re.findall(r"^```math\n(.*?)^```$",
                                 (root / name).read_text(encoding="utf-8"), re.M | re.S) for name in pair]
         if len(equations[0]) != expected or equations[0] != equations[1] or not all(equations[0]):
@@ -310,8 +309,6 @@ def check(root):
     header = (root / "include/project_config.h").read_text(encoding="utf-8")
     if not re.search(r'kFirmwareVersion\[\]\s*=\s*"' + re.escape(firmware) + '"', header):
         errors.append("project_config.h: firmware version differs from VERSION")
-    if not re.search(r"kProtocolVersion\s*=\s*" + re.escape(legacy_protocol) + r"\s*;", header):
-        errors.append("project_config.h: protocol version differs from PROTOCOL_VERSION")
     adapter = (root / "src/common/radio/sx1262_hardware.h").read_text(encoding="utf-8")
     composition = (root / "src/app/esp32_firmware.h").read_text(encoding="utf-8")
     if not re.search(r"\bSX1262\s+radio_", adapter) or not re.search(r"\bSx1262Hardware\s+radioHardware_", composition):
@@ -325,26 +322,15 @@ def check(root):
         versions = set(re.findall(r"(?:\bFirmware|固件)(?: / (?:protocol|协议) \|)?\s*`([^`]+)`", text))
         if versions != {firmware}:
             errors.append(f"{name}: current firmware references differ from VERSION")
-        if environment not in text or "SX1262" not in text:
+        if FIRMWARE_ENV not in text or "SX1262" not in text:
             errors.append(f"{name}: current board environment or radio missing")
         for found in re.findall(r"pio run -e ([A-Za-z0-9_]+)", text):
             if found not in environments:
                 errors.append(f"{name}: unknown build environment {found}")
         if name.endswith("PROGRESS.md"):
-            body = (root / name).read_text(encoding="utf-8")
             row = re.search(r"\| (?:Firmware / protocol|固件 / 协议) \| `([^`]+)` / `([^`]+)`", text)
-            if adaptive_version and (not row or row.groups() != (firmware, adaptive_version.group(1))):
+            if not row or row.groups() != (firmware, wire):
                 errors.append(f"{name}: current firmware/protocol row mismatch")
-            wire_versions = dict(re.findall(r"\| `([A-Za-z0-9_]+)` \| (\d+) \|", body))
-            if adaptive_version and rotating_version and secure_version and wire_versions != {
-                board: legacy_protocol,
-                board + "_research": APPROVED_SETTINGS["src/common/protocol/scheduled_protocol.h"]["kVersion"],
-                multiclient: protocol,
-                adaptive: adaptive_version.group(1),
-                rotating: rotating_version.group(1),
-                secure_env: secure_version.group(1),
-            }:
-                errors.append(f"{name}: comparison wire versions differ from firmware")
             field_status = ("| 现场试验 | 覆盖距离与无线时序仍待实测 |" if "/zh-CN/" in name
                             else "| Field test | Radio range and timing measurements pending |")
             if field_status not in text:
@@ -378,7 +364,7 @@ def check(root):
             for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", path.read_text(encoding="utf-8")):
                 if found not in environments:
                     errors.append(f"{name}: unknown build environment {found}")
-    errors.extend(check_agent_guide(root, firmware, environment))
+    errors.extend(check_agent_guide(root, firmware, FIRMWARE_ENV))
     claude = root / CLAUDE
     if not claude.exists() or "@AGENTS.md" not in claude.read_text(encoding="utf-8").splitlines():
         errors.append(f"{CLAUDE}: must import AGENTS.md")
@@ -400,6 +386,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args()
+    # Chinese anchors must print on any console code page.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     try:
         errors = check(args.root)
     except (OSError, KeyError, ValueError) as error:

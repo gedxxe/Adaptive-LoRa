@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 #include "app/multiclient_link.h"
-#include "research_roster.h"
+#include "payload_config.h"
 #include "fake_radio_transport.h"
 
 namespace adaptive_lora::test::soak {
@@ -32,19 +32,10 @@ struct Rng {
     bool perMille(uint32_t p) { return below(1000) < p; }
 };
 
-inline uint32_t& bootCounter() { static uint32_t value = 0x100; return value; }
-inline uint32_t freshBoot(uint32_t previous) {
-    uint32_t value = ++bootCounter();
-    if (value == previous) value = ++bootCounter();
-    return value;
-}
-
 struct Settings {
     uint32_t seed = 1;
     uint16_t clients = kMaxClients;
-#if defined(ADAPTIVE_LORA_ROTATING)
     uint16_t registered = 24;
-#endif
     AdrRule rule = AdrRule::LEGACY;
     unsigned frames = 60;
     uint32_t tickUs = 2000;
@@ -63,7 +54,6 @@ struct Settings {
     uint16_t traceNode = 0;  // With trace, print only the lines for this node ID.
 };
 
-#if defined(ADAPTIVE_LORA_SECURE)
 // Test credentials in the production record layout: one generation, the
 // curve generator as Gateway key, and a distinct 16-byte key per Client.
 constexpr uint8_t kSoakPublicPoint[secure::publicKeyBytes]{
@@ -116,16 +106,13 @@ inline int soakEntropy(void*, unsigned char* out, size_t length) {
     for (size_t i = 0; i < length; ++i) out[i] = uint8_t((calls >> (8 * (i % 4))) ^ (i * 29 + 7));
     return 0;
 }
-#endif
 
 struct Node {
     uint16_t id = 0;
     FakeRadioTransport radio;
     SerialLogger log;
-#if defined(ADAPTIVE_LORA_SECURE)
     std::unique_ptr<Credentials> credentials;
     std::unique_ptr<SecureLink> security;
-#endif
     std::unique_ptr<PayloadPort> payload;
     std::unique_ptr<MulticlientLink> link;
     RadioEvent pending;
@@ -154,11 +141,7 @@ class Network {
 public:
     explicit Network(const Settings& settings) : s_(settings), rng_(settings.seed) {
         TEST_ASSERT_TRUE(s_.clients >= 1);
-#if defined(ADAPTIVE_LORA_ROTATING)
         TEST_ASSERT_TRUE(s_.clients <= s_.registered && s_.registered <= kPopulationLimit);
-#else
-        TEST_ASSERT_TRUE(s_.clients <= kBenchRoster.count);
-#endif
         nodes_.emplace_back(new Node);
         nodes_[0]->id = 1;
         for (uint16_t i = 0; i < s_.clients; ++i) {
@@ -193,6 +176,13 @@ public:
         unsigned count = 0;
         for (const auto& entry : accepted_) count += entry.first.first == id;
         return count;
+    }
+    // Simulated frame of the first Gateway application delivery from one Client.
+    bool firstDelivery(uint16_t id, uint32_t& frame) const {
+        const auto it = firstDelivery_.find(id);
+        if (it == firstDelivery_.end()) return false;
+        frame = it->second;
+        return true;
     }
     // Registered Clients whose samples never reached the Gateway application.
     unsigned clientsWithoutDelivery() const {
@@ -237,20 +227,12 @@ private:
         n.link.reset();
         n.payload.reset(new PayloadPort(gateway ? receive : nullptr, gateway ? this : nullptr));
         n.log.begin(config(n.id));
-#if defined(ADAPTIVE_LORA_SECURE)
         n.credentials.reset(new Credentials(config(n.id), s_.registered));
         n.security.reset(new SecureLink);
         TEST_ASSERT_NULL_MESSAGE(n.security->load(*n.credentials, config(n.id), soakEntropy),
                                  "Soak credentials did not load");
-        n.link.reset(new MulticlientLink(config(n.id), n.radio, n.log, *n.payload, freshBoot, s_.registered,
+        n.link.reset(new MulticlientLink(config(n.id), n.radio, n.log, *n.payload, s_.registered,
                                          kBenchPayloadBytes, *n.security, true, s_.rule));
-#elif defined(ADAPTIVE_LORA_ROTATING)
-        n.link.reset(new MulticlientLink(config(n.id), n.radio, n.log, *n.payload, freshBoot, s_.registered,
-                                         kBenchPayloadBytes, true, s_.rule));
-#else
-        n.link.reset(new MulticlientLink(config(n.id), n.radio, n.log, *n.payload, freshBoot,
-                                         gateway ? kBenchRoster : Roster{}, true, s_.rule));
-#endif
         n.radio.mode = FakeRadioTransport::Mode::IDLE;
         n.radio.sf = kBaseSf;  // RadioLib begin() configures the base DATA SF.
         n.hasPending = false;
@@ -271,6 +253,7 @@ private:
         TEST_ASSERT_TRUE_MESSAGE(!net.accepted_.count(key), "The application received one sample twice");
         if (net.rng_.perMille(net.s_.refusePerMille)) { ++net.refusals_; return false; }
         net.accepted_.insert(std::make_pair(key, d.frame));
+        net.firstDelivery_.emplace(source, uint32_t(net.now_ / kAdaptivePeriodUs));
         return true;
     }
 
@@ -376,9 +359,7 @@ private:
 
     uint32_t gatewayBootOf(size_t sender, const Frame& f) const {
         if (!sender) return f.bootId;
-#if defined(ADAPTIVE_LORA_SECURE)
         if (f.type == MessageType::DATA) return lastBeaconBoot_;  // Encrypted session prefix.
-#endif
         return get32(f.payload);
     }
 
@@ -462,10 +443,8 @@ private:
             const auto& bytes = n.radio.lastTx;
             const auto dest = get16(bytes.bytes + 10);
             size_t inner = bytes.length;
-#if defined(ADAPTIVE_LORA_SECURE)
             // The v7 envelope keeps the inner header visible. DATA bodies are ciphertext.
             if (inner > kHeaderSize) inner = kHeaderSize + bytes.bytes[26];
-#endif
             if (decode(bytes.bytes, inner, 1, dest, f) != CodecResult::OK) fail("Undecodable packet on air", f, i);
             if (air_) fail("Two transmissions overlap on the shared channel", f, i);
             if (f.type != MessageType::DATA && n.radio.sf != kControlSf) fail("Control packet off the control SF", f, i);
@@ -539,23 +518,6 @@ private:
         start(index);  // A pending sample is lost with RAM. The application submits a new one.
     }
 
-    // True when every Client's current DATA SF floor fits one frame together.
-    bool floorsFit() const {
-#if defined(ADAPTIVE_LORA_ROTATING)
-        return true;  // Rotation shrinks the group instead.
-#else
-        Plan plan;
-        plan.count = kBenchRoster.count;
-        for (uint8_t i = 0; i < plan.count; ++i) {
-            uint8_t sf = kBaseSf;
-            if (size_t(i) + 1 < nodes_.size()) sf = nodes_[i + 1]->minSf;
-            if (sf > phy::maxDataSf) return false;
-            plan.slots[i] = {1, kBenchRoster.nodes[i].budget, sf};
-        }
-        return reservationUs(plan) + kAdaptiveTailUs <= kBenchRoster.periodUs;
-#endif
-    }
-
     // Mostly short links, as in a site survey. SF10 is the rare case.
     uint8_t surveySf() {
         const uint32_t draw = rng_.below(100);
@@ -563,9 +525,8 @@ private:
     }
 
     void frameBoundary() {
-        const bool fits = floorsFit();
         if (s_.trace) {
-            std::printf("TRACE,frame=%lu,fits=%u", static_cast<unsigned long>(now_ / kAdaptivePeriodUs), unsigned(fits));
+            std::printf("TRACE,frame=%lu", static_cast<unsigned long>(now_ / kAdaptivePeriodUs));
             for (size_t i = 1; i < nodes_.size(); ++i) {
                 if (s_.traceNode && nodes_[i]->id != s_.traceNode) continue;
                 const auto t = nodes_[i]->link->telemetry();
@@ -577,7 +538,7 @@ private:
         if (rng_.perMille(s_.gatewayRebootPerMille)) nodes_[0]->rebootAt = now_ + rng_.below(kAdaptivePeriodUs);
         for (size_t i = 1; i < nodes_.size(); ++i) {
             Node& n = *nodes_[i];
-            const bool healthy = fits && now_ >= n.outageUntil && n.minSf <= phy::maxDataSf;
+            const bool healthy = now_ >= n.outageUntil && n.minSf <= phy::maxDataSf;
             if (healthy) {
                 ++n.healthyFramesSinceAccept;
                 if (n.healthyFramesSinceAccept > n.worstHealthyGap) n.worstHealthyGap = n.healthyFramesSinceAccept;
@@ -607,6 +568,7 @@ private:
     Rng rng_;
     std::vector<std::unique_ptr<Node>> nodes_;
     std::map<std::pair<uint16_t, uint32_t>, uint32_t> accepted_;
+    std::map<uint16_t, uint32_t> firstDelivery_;
     std::map<std::pair<uint32_t, uint32_t>, FrameRecord> frames_;
     std::vector<std::pair<uint32_t, uint64_t>> beacons_;
     std::map<std::pair<uint32_t, uint32_t>, unsigned> requests_;

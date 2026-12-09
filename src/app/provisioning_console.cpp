@@ -55,9 +55,7 @@ ConsoleAction ProvisioningConsole::execute() {
         if (!std::strcmp(tokens[0], "help")) return ConsoleAction::HELP;
         if (!std::strcmp(tokens[0], "status")) return ConsoleAction::STATUS;
         if (!std::strcmp(tokens[0], "reboot")) return ConsoleAction::REBOOT;
-#if defined(ADAPTIVE_LORA_SECURE)
         if (!std::strcmp(tokens[0], "probe")) return ConsoleAction::PROBE;
-#endif
     }
     if (count == 2 && !std::strcmp(tokens[0], "config")) {
         if (!std::strcmp(tokens[1], "show")) return ConsoleAction::SHOW;

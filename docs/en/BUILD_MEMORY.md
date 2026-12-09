@@ -3239,3 +3239,278 @@ supervisor and worker.
   are a model of the channel driven through the production state machines,
   not RF evidence. Next: bench item B1 with alpha.7 on both roles, then
   the owner's decision on H10.
+
+## Iteration 049 single wire-v7 image, alora_nvs partition and build options
+
+2026-12-09 WIB. Branch `claude/049-v7-production-profile` from `main` at
+`c93e1baa8d6bf94a6187d19c4597fde754c03997`, tagged `v0.2.0-alpha.7`
+first. Release `0.3.0-alpha.1`. Wire v7 with schedule revision 2, the
+PHY, the inner codec, the security envelope, the credential record and
+NVS schema 1 are unchanged. The role and credential records move to a new
+partition. Claude worked as the only agent, as supervisor and worker.
+
+- Objective: the owner asked for the fixes of the two packages proposed
+  after iteration 048, a production-ready answer to ERR-023 instead of a
+  backup procedure, optional methods as documented build flags, and the
+  removal of the wire v1, v2, v3, v5 and v6 builds so the repository is
+  ready for factory tests.
+- Profiles (ADR-056): `platformio.ini` has one firmware environment,
+  `heltec_wifi_lora_32_V3_secure` (default), and one `native` test
+  environment. Removed: `src/gateway/`, `src/client/`,
+  `src/app/scheduled_link.*`, `scheduled_protocol.*`, `sequence_tracker.*`,
+  `PROTOCOL_VERSION`, `tools/tdma_feasibility.py` and its test,
+  `tools/reproduce_boot_id_liveness.py`, and the suites
+  `test_app_integration`, `test_firmware_runtime`,
+  `test_runtime_reliability`, `test_frame_codec`, `test_sequence_tracker`,
+  `test_scheduled_link`, `test_multiclient_link`, `test_multiclient_runtime`,
+  `test_oled_telemetry`, `test_adaptive_link` and `test_rotating_link`.
+  `multiclient_protocol`, `multiclient_link`, `firmware_runtime`, the
+  display snapshot and formatter, `secure_link` and the soak harness keep
+  only the v7 path. `include/research_roster.h` became
+  `include/payload_config.h`. New suites: `test_adr_policy` (14),
+  `test_rotation` (5), `test_runtime` (7) and `test_display` (5).
+  `test_secure_link` gained Grant-failure, SF10, request-start and
+  stationary 128-Client cases. The secure soak lines of the base were
+  saved before the refactor. With the default options every one of them
+  is reproduced line for line, so the default behavior did not change.
+- ERR-023 (ADR-057): `partitions.csv` keeps the Arduino 8 MB layout and
+  puts the 20 KiB `alora_nvs` partition at 0x670000, in the unused SPIFFS
+  area. `PreferencesConfigStorage` opens both namespaces there.
+  `tools/install_secure_nvs.py` writes only `alora_nvs`, classifies the
+  target as empty, foreign, NVS or unreadable, needs `--replace` for NVS
+  data, and copies the default `nvs` with `--from-default-nvs` after
+  checking both namespaces. The firmware must contain the partition label.
+  `tools/test_secure_provision.py` covers these cases (17 tests).
+- ERR-009: RadioLib builds with `RADIOLIB_STATIC_ONLY=1`, two 268-byte
+  stack arrays per SPI transfer, asserted in `sx1262_hardware.cpp`.
+  ERR-021: `FirmwareRuntime::setup` enables the loop task watchdog
+  (5 s, panic) unless `ADAPTIVE_LORA_LOOP_WATCHDOG=0`, and `status`
+  reports `loop_watchdog`.
+- SF policy (ADR-058): `AdrParams` version 6 adds `recoveryCooldown` (6,
+  as before), `maxSfTrialLosses`, `requestStart` and its margin.
+  `trackAdrSession` starts a request-margin trial for a new or idle
+  session when the option is on. Options: `ADAPTIVE_LORA_REQUEST_SF_START`,
+  `ADAPTIVE_LORA_EARLY_DOWNSHIFT` and `ADAPTIVE_LORA_SF10_RETRY`, all off
+  by default, reported as `adr_options` in `SCHEDULE_CONFIG`. A first draft
+  enabled the SF10 retry and a two-opportunity cooldown by default. The
+  rotation model did not support it: over seeds 41–48 the retry raised the
+  mean worst gap of every rule, so both returned to the published
+  Algorithm 3 values. The rotation model takes `--request-sf-start`,
+  `--early-downshift` and `--sf10-retry`.
+  [Model output](../../logs/test/iteration-049-models.log)
+- Documents: `docs/en/BUILD_OPTIONS.md` and its Chinese companion list
+  every option with values, default, effect and status token. The
+  checker now fails when a macro used in `src/` or `include/` is missing
+  from either page, or when a documented macro does not exist. Both setup
+  guides, protocol pages, READMEs and PROGRESS pages describe the single
+  image, the partition, migration and replacement. Algorithms 1 and 2
+  were rebuilt without profile conditions (pdfLaTeX and Poppler as in the
+  figure register). Algorithm 3 is unchanged. The agent pages, AGENTS.md
+  and the run record follow. `tools/check_consistency.py` was rewritten
+  for one environment, the partition table, the build options and the v7
+  tables, with 32 tests.
+- H3 and H4: `tools/capture_join.py` joins a capture into one CSV row per
+  Client per Gateway frame (5 tests). The run record has a multi-Client
+  section.
+- ERR-095: the stationary 128-Client case was ported to v7. Its iteration
+  048 assertion, every Client below SF10 within 200 frames, failed in v7
+  because a v7 sweep of the mixed registry takes about 45–60 frames. A
+  trace of an SF8 Client showed two Requests lost by the 4% channel model
+  (measured Request loss 22 of 540, 4.1%), not a firmware fault. The
+  default test now asserts every SF7 Client within 200 frames and prints
+  the first-delivery frame per SF floor. The opt-in 600-frame sweep ran
+  in four builds (defaults, request start, SF10 retry, both). Each
+  completed two of its 16 runs, seed 41 with both rules, before a host
+  restart stopped all four. Every Client delivered within 600 frames in
+  those runs. The results are in PROGRESS and the
+  [sweep log](../../logs/test/iteration-049-soak-128.log). The four
+  binaries were built from the tree before the last edits, which touched
+  only a comment in `test_config_store` and the checker's tests.
+- ERR-096: four opt-in sweeps started from the agent's shell stopped with
+  the session, then twice by a console Ctrl+C. They completed as detached
+  processes. A routine cleanup of the agent's temporary folder also
+  removed in-progress logs once, so the build and native runs were
+  repeated with their logs in the ignored `.pio/` folder. ERR-097: three
+  tests assumed the default SF policy and failed in option builds. They
+  now read the active parameters.
+- Build errors fixed on the way, not recorded as ERR entries because they
+  never reached a commit: host-only `mbedtls_platform_zeroize` missing in
+  suites without the secure link (shared `test/support/platform/mbedtls_zeroize.c`),
+  `std::initializer_list` deduction in two tests, a missing
+  `esp_system.h` include, and an undeclared `RADIOLIB_STATIC_ONLY` in the
+  native build (the assertion is firmware-only).
+- Builds: `pio run -e heltec_wifi_lora_32_V3_secure` and the
+  application-only option build returned 0. The image is 463,760 B with
+  49,448 B static RAM and 451,072 B program flash. Two more builds in the
+  separate build directories `.pio/repro-a` and `.pio/repro-b` gave the
+  same SHA-256 as the default build, and the application-only image
+  differs. All were built from the uncommitted iteration tree with
+  `SOURCE_DATE_EPOCH=1796764998`, the base commit time, so their digests
+  do not identify a commit. PlatformIO Core 6.1.19, Espressif32 55.3.311,
+  Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1.
+  [Builds](../../logs/build/iteration-049-build.log)
+- Native: `pio test -e native -v` passed 237/237 with zero skipped cases
+  (SF policy 14, NVS store 56, display 5, console 10, radio driver 73,
+  role record 13, rotation 5, runtime 7, wire v7 33, logger 8, SX1262
+  adapter 13). With every SF option, `pio test -e native` also passed
+  237/237. The stationary 128-Client case, seed 42, 200 frames, printed
+  `sf7=72/0/84,sf8=26/2/177,sf9=22/7/200,sf10=8/6/186`
+  (Clients, still waiting, latest first-delivery frame).
+  [Native](../../logs/test/iteration-049-native.log) ·
+  [SF options](../../logs/test/iteration-049-native-options.log) ·
+  [Stationary sweep](../../logs/test/iteration-049-soak-128.log)
+- Python: the first full run failed three checker tests. Two needed the
+  sweep log, which did not exist yet. One placed a fake macro name in the
+  test's own source, where the scan for existing macros found it; the
+  name is now built at run time. `test_capture_join` printed a temporary
+  path to stderr and now captures it. The final run of
+  `python -m unittest discover -s tools -p "test_*.py" -v` passed 85/85
+  and `python tools/check_consistency.py` passed.
+  [First run](../../logs/test/iteration-049-python-first.log) ·
+  [Python](../../logs/test/iteration-049-python.log)
+- Models: `adr_sim.py --seed 42` with and without the 2.5 dB threshold
+  shift reproduced the published values. `secure_rotation_model.py --seed
+  42` reproduced the published 128-Client rows.
+- Logs replace workstation paths with placeholders and trim trailing
+  whitespace.
+- Physical: NOT MEASURED. No board was connected in this iteration.
+- Next: B9 and B1 on the bench pair, then B6 for ERR-023 and ERR-021, and
+  H11 on the host.
+
+## Iteration 050 session-start fix for ERR-095 and v7 ADR integration tests
+
+2026-12-09 WIB. Same branch, on top of iteration 049 (`3907ad0`). Release
+`0.3.0-alpha.1` is unreleased and keeps its number. Wire, PHY, NVS and
+the credential format are unchanged. Claude worked as the only agent.
+
+- Objective: the owner asked for ERR-095 to be fixed robustly, without
+  risking the first connection after a factory flash, and asked whether
+  removing the fixed-roster ADR integration tests weakened the search for
+  faults.
+- Cause: a request-margin trial began during the Request phase, after the
+  group's budget was fixed, so its Grant was often budget-limited, rolled
+  back and waited six opportunities. A session that had never delivered
+  needed two misses per SF step, each one a sweep apart. The soak's
+  Request SNR sits about one SF below the DATA reach, as an uncalibrated
+  offset would.
+- Fix (ADR-059), `src/app/adr_policy.*`: a budget-limited trial holds its
+  desired SF without rollback or cooldown until its deadline; the
+  request-margin start is the default (`ADAPTIVE_LORA_REQUEST_SF_START`
+  default 1); until the session delivers once, one usable miss starts the
+  climb when the Request margin is below the downshift margin or absent.
+  Algorithm 3 and its figure show the three rules. The status token for
+  the factory image is `adr_options=request_sf_start`.
+- Evidence, stationary 128-Client soak, seeds 41–44, through a host
+  driver that runs the production state machines: with budget hold only,
+  62 of 512 Clients were still waiting at frame 200 (seed 42 equals the
+  iteration 049 default). An intermediate rule that climbed after one
+  miss regardless of margin left 2 of 512 waiting at frame 200, but made
+  two policy unit tests step up on a single random loss with a strong
+  margin, so the rule now requires a thin margin. The final default
+  delivered every Client within 232 frames, with 573–616 samples and
+  836–883 DATA transmissions in 300 frames. Without the request-margin
+  start 3 Clients still waited at frame 300, with 554–586 samples and
+  964–1,005 DATA transmissions.
+  [Host driver](../../logs/test/iteration-050-soak-128.log)
+- Rotation model, seeds 41–48: `tools/secure_rotation_model.py` now
+  follows the firmware default and takes `--no-request-sf-start`. Two
+  earlier runs of this iteration compiled the model with the
+  request-margin start off by mistake and are not used. With the new
+  default the delivery window delivered 1.3% fewer samples, EWMA 3.6% and
+  Kalman 4.2%, in a model whose Clients move and see blockage. Without
+  the request-margin start the changes were neutral or better. The
+  `adr_sim.py` blockage reaction fell from 59.2 s to 44.2 s for the
+  delivery window and from 81.1 s to 64.2 s for EWMA and Kalman; the
+  interference rows are unchanged.
+  [Models](../../logs/test/iteration-050-models.log)
+- Tests: `test_adr_policy` gained `fresh_session_climbs_after_one_miss`
+  and keeps a budget-limited trial until its deadline; tests of
+  established sessions set a previous delivery. `test_secure_link` gained
+  `returning_client_resumes_its_confirmed_sf_after_an_outage`,
+  `strong_client_keeps_sf7_after_a_lost_first_grant` and
+  `fresh_client_with_a_thin_margin_climbs_after_one_miss`, with a harness
+  flag for a full radio outage of one Client. The stationary case asserts
+  every Client of seed 42 within 300 frames (below SF10 without the
+  request-margin start). With the one-miss rule removed, the new
+  integration test failed with "The fresh Client waited for a second
+  miss"; that run's output was not saved.
+- Answer on the removed tests (H11): the fixed-roster suites tested a
+  scheduler that no longer exists. The shared policy keeps its unit
+  tests, the v7 suite now covers the returning, strong and fresh Client
+  cases, Grant failures, the SF10 and request-start paths and the soaks.
+  Three scenarios remain to port.
+- Builds: `pio run -e heltec_wifi_lora_32_V3_secure` and the
+  application-only option build returned 0: 463,888 B image, 49,448 B
+  static RAM, 451,204 B program flash. The reproducibility check of
+  iteration 049 was not repeated. [Builds](../../logs/build/iteration-050-build.log)
+- Native: `pio test -e native -v`, run as the fast suites (205/205) and
+  `test_secure_link` (36/36), passed 241/241 with zero skipped cases. The
+  stationary case printed `sf7=72/0/143,sf8=26/0/232,sf9=22/0/185,sf10=8/0/142`.
+  With `ADAPTIVE_LORA_REQUEST_SF_START=0` and the two other SF options on,
+  `pio test -e native` passed 241/241. [Native](../../logs/test/iteration-050-native.log) ·
+  [SF options](../../logs/test/iteration-050-native-options.log)
+- Python: `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 85/85 and `python tools/check_consistency.py` passed.
+  [Python](../../logs/test/iteration-050-python.log)
+- Several Orca restarts stopped background runs during this iteration;
+  every result above comes from a run that completed and was saved.
+- Physical: NOT MEASURED.
+- Next: B9, B1 and B6 on the bench, then the rest of H11.
+
+## Iteration 051 ERR-095 without the SNR offset, and merge
+
+2026-12-09 WIB. Same branch, on top of iteration 050 (`ed733d0`). Release
+`0.3.0-alpha.1`, unreleased. Wire, PHY, NVS and the credential format
+are unchanged. Claude worked as the only agent.
+
+- Objective: the owner rejected the iteration 050 trade-off and asked
+  for ERR-095 to be fixed without a long-term cost, with no hardcoded
+  values, synchronized documents and a merge to `main`.
+- Analysis: the request-margin start picks an SF from the
+  Request-to-DATA SNR offset, which is uncalibrated. The stationary soak
+  and the 24-hour rotation model disagree on that offset, and a session
+  that starts above its need stays there until the slower downshift.
+  Restricting the start to sessions without a delivery still cost
+  2.4–3.8% in the rotation model. A trace of seed 42 without it found a
+  third cause of slow convergence: a fresh SF10 Client that lost one SF10
+  Grant rolled back to SF7, which had already failed for it, and waited
+  six sweeps.
+- Fix (ADR-060), `src/app/adr_policy.*`: the request-margin start is
+  opt-in again and applies only to a session without a delivery; the
+  one-miss climb count is the named parameter `freshMisses`, checked by
+  `validAdrParams`; a session without a delivery keeps an SF10 trial
+  through losses that the Request margin does not confirm until the
+  trial deadline. Algorithm 3 and its figure show the default rules.
+- Tests: `fresh_session_keeps_its_sf10_trial_until_the_deadline` is new;
+  the SF10 option test marks its sessions as established; the request
+  start test checks that a session with a delivery resumes instead. The
+  stationary case asserts every Client of seed 42 within 400 frames. The
+  opt-in sweep (`ADAPTIVE_LORA_LONG_SOAK`) now runs alone, takes one seed
+  per build, and asserts every Client.
+- Evidence: the opt-in sweep over seeds 41–44 with the delivery-window
+  and Kalman rules delivered every Client within 321 frames (80 min).
+  The rotation model over seeds 41–48 changed the deliveries by −0.6%,
+  +0.0% and −0.5% against the iteration 049 policy, with a lower mean
+  worst gap for the delivery window and EWMA. `adr_sim.py` reproduced the
+  iteration 050 values. `tools/secure_rotation_model.py` takes
+  `--request-sf-start` again. Out-of-tree drivers used for the traces are
+  not part of the evidence.
+  [Sweep](../../logs/test/iteration-051-soak-128.log) ·
+  [Models](../../logs/test/iteration-051-models.log)
+- Builds: `pio run -e heltec_wifi_lora_32_V3_secure` and the
+  application-only option build returned 0: 463,888 B image, 49,448 B
+  static RAM, 451,204 B program flash.
+  [Builds](../../logs/build/iteration-051-build.log)
+- Native: `pio test -e native -v`, run as the fast suites (206/206) and
+  `test_secure_link` (36/36), passed 242/242 with zero skipped cases. The
+  first `test_secure_link` run failed one case that still expected a fresh
+  SF10 trial to roll back; it now asserts the ADR-060 behavior. With all
+  three SF options, `pio test -e native` passed 242/242.
+  [Native](../../logs/test/iteration-051-native.log) ·
+  [SF options](../../logs/test/iteration-051-native-options.log)
+- Python: `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 85/85 and `python tools/check_consistency.py` passed.
+  [Python](../../logs/test/iteration-051-python.log)
+- Physical: NOT MEASURED.
+- Publication: the owner asked for the merge to `main` in this iteration.
+- Next: B9, B1 and B6 on the bench, then the rest of H11.

@@ -4,14 +4,8 @@
 
 namespace adaptive_lora {
 namespace {
-#if defined(ADAPTIVE_LORA_SECURE)
-// A plaintext firmware image cannot use a provisioned secure role record.
+// The wire-v7 role record (ADR-053), in the alora_nvs partition (ADR-057).
 constexpr char kConfigNamespace[] = "alora_v7cfg";
-#else
-// The plaintext role record (ADR-053). A board saved by an image before
-// 0.2.0-alpha.6 starts in provisioning until its role is set again.
-constexpr char kConfigNamespace[] = "alora_cfg";
-#endif
 static_assert(sizeof(kConfigNamespace) <= 16, "NVS namespaces hold at most 15 characters");
 }
 

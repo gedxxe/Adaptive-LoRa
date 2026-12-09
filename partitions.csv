@@ -1,0 +1,11 @@
+# Adaptive-LoRa layout for the 8 MB Heltec WiFi LoRa 32 V3. It matches the
+# Arduino default_8MB.csv except that the unused SPIFFS area holds alora_nvs.
+# The firmware keeps its role record and credentials in alora_nvs, which the
+# Arduino core never formats (ERR-023, ADR-057).
+# Name,    Type, SubType,  Offset,   Size,
+nvs,       data, nvs,      0x9000,   0x5000,
+otadata,   data, ota,      0xe000,   0x2000,
+app0,      app,  ota_0,    0x10000,  0x330000,
+app1,      app,  ota_1,    0x340000, 0x330000,
+alora_nvs, data, nvs,      0x670000, 0x5000,
+coredump,  data, coredump, 0x7F0000, 0x10000,

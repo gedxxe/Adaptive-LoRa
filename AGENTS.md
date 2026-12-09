@@ -18,10 +18,10 @@ systems and machine-specific paths out of it.
 
 | Item | Current state |
 |---|---|
-| Release | Firmware `0.2.0-alpha.7`, NVS schema 1, Arduino/C++17, `jgromes/RadioLib@7.8.1` |
+| Release | Firmware `0.3.0-alpha.1`, NVS schema 1, Arduino/C++17, `jgromes/RadioLib@7.8.1` |
 | Boards | Two Heltec WiFi LoRa 32 V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, stock monopoles. V3.2 schematic and Arduino V3 variant as references. Do not assume PSRAM. |
-| Default build | `heltec_wifi_lora_32_V3_adaptive`: wire v5, fixed roster of up to eight Clients, 15 s superframe, SF9 control, DATA SF7–SF10 |
-| Other builds | Wire v1, v2 and v3 comparison images. Opt-in wire v6 rotation and wire v7 authenticated candidate, both registering up to 128 Clients per Gateway and serving at most eight per frame in turn. [Build profiles](docs/agents/FIRMWARE.md#build-profiles) |
+| Default build | `heltec_wifi_lora_32_V3_secure`, the only firmware image: wire v7, up to 128 registered Clients per Gateway served at most eight per 15 s frame in turn, SF9 control, DATA SF7–SF10, signed control and encrypted DATA |
+| Build options | Compile-time options for the ADR rule, a fixed-SF7 baseline, three SF experiments, application-only Clients and the loop watchdog. [Build options](docs/en/BUILD_OPTIONS.md). The wire v1, v2, v3, v5 and v6 comparison images remain in the tag `v0.2.0-alpha.7` (ADR-056). |
 | Evidence | Software verified on the host, including all 128 registry positions in the soak. M0–M2 physical acceptance is IN PROGRESS. Radio timing and range are NOT MEASURED. [Results](docs/en/PROGRESS.md) · [Open work](docs/agents/BACKLOG.md) · [Current state](docs/agents/STATE.md) |
 
 ## Before editing
@@ -79,23 +79,23 @@ from the same facts.
 - Keep the PHY in `include/radio_config.h`: 915.0 MHz provisional,
   BW125, CR4/5, preamble 8, explicit header, CRC, sync word 0x12,
   22 dBm requested TX power, 140 mA SX1262 PA OCP and 1 MHz SPI. DATA
-  uses SF7–SF10 in the adaptive profiles and control uses SF9. SF11 and
-  SF12 stay host-model scenarios.
+  uses SF7–SF10 and control uses SF9. SF11 and SF12 stay host-model
+  scenarios.
 - Keep fixed buffers, explicit little-endian serialization, the 28-byte
-  header, the 96-byte frame limit and the nine-byte v1 ACK payload. The
-  v7 security envelope can reach 237 B around the unchanged inner codec.
-- Preserve protocol v1 HELLO/ACK, the error classifications and the NVS
-  key, schema and blob layout. Namespaces are `alora_cfg` for the
-  plaintext role and `alora_v7cfg` and `alora_sec` for the secure profile
-  (ADR-053). Changing one needs an ADR and an operator note.
-- Use one wire version on every board in a run. Keep results from
-  different profiles separate, and keep v7 provisioning, field results
-  and readiness separate from the plaintext profiles.
+  header and the 96-byte inner frame limit. The security envelope can
+  reach 237 B around the unchanged inner codec.
+- Preserve the error classifications and the NVS keys, schema and blob
+  layout. The role and credential records live in the `alora_v7cfg` and
+  `alora_sec` namespaces of the dedicated `alora_nvs` partition
+  (ADR-053, ADR-057). Changing a namespace or the partition needs an
+  ADR, a migration path in the installer and an operator note.
+- Use one release and one set of build options on every board in a run.
+  Keep results from different option sets separate.
 - A PHY or wire change needs a versioned agreement, a recovery path, a
   measured retune budget and an ADR.
-- The secure profile never falls back to a plaintext role and never logs
-  credential or payload bytes. Keep routine v7 firmware uploads separate
-  from first-time credential writes.
+- The firmware never falls back to a plaintext role and never logs
+  credential or payload bytes. Keep routine firmware uploads separate
+  from credential writes.
 - Keep [Algorithm 1](README.md#algorithm-1-gateway-scheduling),
   [Algorithm 2](README.md#algorithm-2-client-delivery) and the
   [SF recovery listing](docs/en/SCHEDULED_LINK.md#adaptation-and-recovery)
@@ -103,8 +103,8 @@ from the same facts.
 
 ## Firmware code
 
-- Use one firmware image. A valid NVS role selects the Gateway or Client
-  path. Missing, corrupt or incompatible configuration enters
+- Use one firmware image. A valid credential record selects the Gateway
+  or Client path. Missing, corrupt or incompatible configuration enters
   provisioning with application TX disabled. Never infer a role from
   identical hardware.
 - Keep `src/main.cpp` a thin setup and loop delegate of about 15–40

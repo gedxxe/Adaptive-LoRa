@@ -13,7 +13,7 @@ your [task brief](../templates/TASK_BRIEF.md).
   DECISIONS, CHANGELOG, STATE and the backlog. Return their text in the
   handoff with placeholder IDs such as `ERR-NEW-1` and `ADR-NEW-1`.
 - Do not edit `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, `platformio.ini`,
-  `VERSION`, `PROTOCOL_VERSION`, `include/` or `tools/check_consistency.py`
+  `partitions.csv`, `VERSION`, `include/` or `tools/check_consistency.py`
   unless the brief names the file.
 - Start from the base in the brief. Commit on your branch with normal
   commits. Never rebase, squash or force-push.

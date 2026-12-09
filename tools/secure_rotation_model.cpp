@@ -99,8 +99,11 @@ void run(uint16_t population, uint32_t seed, uint32_t frames, Profile profile) {
             requested |= slotBit(slot);
             if (profile.adaptive) {
                 applyAdrReceipt(peer.adr, peer.receipt);
-                if (peer.adr.lastRequest && peer.opportunity - peer.adr.lastRequest >= kAdrParams.idleFrames)
+                // As MulticlientLink::trackAdrSession does for a validated Request.
+                if (!peer.adr.lastRequest || peer.opportunity - peer.adr.lastRequest >= kAdrParams.idleFrames) {
                     resumeAdrAfterIdle(peer.adr, peer.opportunity);
+                    startAdrFromRequest(peer.adr, link.requestSnr, peer.opportunity);
+                }
                 peer.adr.lastRequest = peer.opportunity;
                 peer.adr.reservedSf = std::max(peer.adr.reservedSf, std::min(sf[i], peer.adr.desired));
             }

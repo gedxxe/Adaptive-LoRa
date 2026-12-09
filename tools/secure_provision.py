@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Generate offline, per-board NVS files for the wire-v7 image."""
+"""Generate offline, per-board NVS images for the alora_nvs partition of the wire-v7 image."""
 import argparse
 import csv
 from io import BytesIO
@@ -14,7 +14,8 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 DEVICE_NAMESPACE = "alora_v7cfg"
 MAX_CLIENTS = 128
-NVS_SIZE = 0x5000  # NVS in the supported Heltec 8 MB layout.
+PARTITION_LABEL = "alora_nvs"  # Dedicated partition in partitions.csv (ADR-057).
+NVS_SIZE = 0x5000  # Size of alora_nvs in the supported Heltec 8 MB layout.
 
 
 def registry(gateway, clients):

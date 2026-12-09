@@ -8,8 +8,8 @@ records. [AGENTS.md](../../AGENTS.md) states when each step is required.
 - Use the PlatformIO Python for host tools. On Windows it is
   `%USERPROFILE%\.platformio\penv\Scripts\python.exe`. The `pio` launcher
   sits in the same folder.
-- `native_secure` compiles the installed ESP-IDF Mbed TLS 3.6.6 sources,
-  or the copy named by `ADAPTIVE_LORA_MBEDTLS_DIR`.
+- `native` compiles the installed ESP-IDF Mbed TLS 3.6.6 sources, or
+  the copy named by `ADAPTIVE_LORA_MBEDTLS_DIR`.
 - The provisioning tests need `cryptography` and
   `esp-idf-nvs-partition-gen==0.2.0` in that Python.
 - A first build on a clean machine downloads the Arduino framework and
@@ -22,30 +22,21 @@ Run all of these before reporting a coding iteration complete, and
 check each exit code.
 
 ```sh
-pio run -e heltec_wifi_lora_32_V3
-pio run -e heltec_wifi_lora_32_V3_research
-pio run -e heltec_wifi_lora_32_V3_multiclient
-pio run -e heltec_wifi_lora_32_V3_adaptive
-pio run -e heltec_wifi_lora_32_V3_rotating
 pio run -e heltec_wifi_lora_32_V3_secure
-pio test -e native
-pio test -e native_multiclient
-pio test -e native_adaptive
-pio test -e native_rotating -v
-pio test -e native_secure -v
-python -m unittest discover -s tools -p test_capture_bench.py -v
-python -m unittest discover -s tools -p test_tdma_feasibility.py -v
-python -m unittest discover -s tools -p test_adr_shadow.py -v
-python -m unittest discover -s tools -p test_model_multiclient.py -v
-python -m unittest discover -s tools -p test_check_consistency.py -v
-python -m unittest discover -s tools -p test_adr_sim.py -v
-python -m unittest discover -s tools -p test_secure_provision.py -v
-python -m unittest discover -s tools -p test_reproducible_build.py -v
+pio test -e native -v
+python -m unittest discover -s tools -p "test_*.py" -v
 python tools/check_consistency.py
 ```
 
-When a change touches the secure profile, also build the
-application-only variant in its own build directory:
+Then run the native suites once more with every SF option enabled, in a
+separate shell so the variable does not leak into later builds:
+
+```sh
+PLATFORMIO_BUILD_FLAGS="-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1" pio test -e native
+```
+
+When a change touches the firmware runtime or the build options, also
+build the application-only variant in its own build directory:
 
 ```powershell
 cmd /d /c 'set PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_APP_ONLY=1&&set PLATFORMIO_BUILD_DIR=.pio/secure-app-build&&pio run -e heltec_wifi_lora_32_V3_secure'
@@ -55,31 +46,36 @@ A documentation-only change needs at least the consistency checker and
 its test suite. State in the build memory which parts of the matrix you
 ran and why.
 
-Report the case count for each environment and suite, and any skipped
-case. `-v` on `native_rotating` and `native_secure` prints the capacity
-rows that the protocol tables quote.
+Report the case count for each suite, and any skipped case. `-v` on
+`native` prints the capacity rows that the protocol tables quote. Tests
+whose expectation depends on an SF option read it from `kAdrParams` or
+the option macro, so both runs check the behavior of their own build.
 
-`native_adaptive`, `native_rotating` and `native_secure` include seeded
-soak runs from `test/support/soak_network.h`. They print one `SOAK` line
-per run. A failure names the invariant, seed, time and node. Set
-`settings.trace` for that seed to print each frame and the Gateway's SF
-reviews, and `settings.traceNode` to keep only one Client's lines in a
-large run. `settings.stationaryFloors` draws each Client's DATA SF floor
-once, as for fixed meters. The rotating and secure suites run the full
-128-Client registry, so `native_rotating` takes about three minutes and
-`native_secure` longer. Keep new seeds deterministic and keep the harness
+`test_secure_link` includes seeded soak runs from
+`test/support/soak_network.h`. They print one `SOAK` line per run. A
+failure names the invariant, seed, time and node. Set `settings.trace`
+for that seed to print each frame and the Gateway's SF reviews, and
+`settings.traceNode` to keep only one Client's lines in a large run.
+`settings.stationaryFloors` draws each Client's DATA SF floor once, as
+for fixed meters. The suite runs the full 128-Client registry and takes
+about nine minutes. Keep new seeds deterministic and keep the harness
 free of protocol logic: it models the channel and checks the calendar
 through the production functions.
 
-An opt-in sweep repeats the stationary 128-Client case over 32 runs for
-ERR-095. It is not part of the matrix and takes 25 to 30 minutes:
+An opt-in build runs only the stationary 128-Client case over seeds 41–48
+and two ADR rules for ERR-095, and prints the first-delivery frame per SF
+floor. `ADAPTIVE_LORA_LONG_SOAK=1` runs every seed, a seed number runs that
+seed alone, about 12 minutes:
 
 ```sh
-PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=1 pio test -e native_rotating -v
+PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=41 pio test -e native -f test_secure_link -v
 ```
 
 On Windows PowerShell, set `$env:PLATFORMIO_BUILD_FLAGS` first and clear
 it afterwards, because the variable applies to every build in the shell.
+A run that must outlive the agent's shell session needs a process that
+the session does not own, and its output belongs in a folder that the
+session does not clean, such as the ignored `.pio/` folder (ERR-096).
 
 ## Review before commit
 

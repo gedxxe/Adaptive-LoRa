@@ -48,11 +48,11 @@ to swap roles or agents in the middle of the work. Tool notes:
 | Task | Read first | Also check |
 |---|---|---|
 | Firmware or protocol change | [Firmware rules](FIRMWARE.md), [protocol](../en/SCHEDULED_LINK.md), the affected `src/` and `test/` files | Related ADRs in [decisions](../en/DECISIONS.md) and ERR entries in the [error log](../en/ERROR_LOG.md) |
-| SF policy | [Adaptation and recovery](../en/SCHEDULED_LINK.md#adaptation-and-recovery), `src/app/adr_policy.*`, `test/test_adaptive_link/` | README algorithms, [LaTeX source](../research/figures/adaptive-algorithm.tex), `tools/adr_sim.py` |
-| Rotation or many Clients | [Rotating schedule](../en/SCHEDULED_LINK.md#rotating-schedule), [scaling to 128 Clients](BACKLOG.md#scaling-to-128-clients), `test/test_rotating_link/` | `test/support/soak_network.h`, `tools/secure_rotation_model.py` |
-| Secure profile | [Wire v7](../en/SCHEDULED_LINK.md#secure-wire-v7), `src/app/secure_link.*`, `test/test_secure_link/` | [Secure setup](../en/BENCH_RUNBOOK.md#test-the-secure-candidate), `tools/secure_provision.py` |
+| SF policy | [Adaptation and recovery](../en/SCHEDULED_LINK.md#adaptation-and-recovery), `src/app/adr_policy.*`, `test/test_adr_policy/`, [build options](../en/BUILD_OPTIONS.md) | README algorithms, [LaTeX source](../research/figures/adaptive-algorithm.tex), `tools/adr_sim.py` |
+| Rotation or many Clients | [Rotating schedule](../en/SCHEDULED_LINK.md#rotating-schedule), [scaling to 128 Clients](BACKLOG.md#scaling-to-128-clients), `test/test_rotation/` | `test/support/soak_network.h`, `tools/secure_rotation_model.py` |
+| Security and provisioning | [Wire v7](../en/SCHEDULED_LINK.md#secure-wire-v7), `src/app/secure_link.*`, `test/test_secure_link/` | [Provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network), `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
 | Documentation | [Writing](WRITING.md), the page and its Chinese companion | `tools/check_consistency.py` |
-| Bench or field support | [Setup guide](../en/BENCH_RUNBOOK.md), [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) | `tools/capture_bench.py`, [results](../en/PROGRESS.md) |
+| Bench or field support | [Setup guide](../en/BENCH_RUNBOOK.md), [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) | `tools/capture_bench.py`, `tools/capture_join.py`, [results](../en/PROGRESS.md) |
 | Research analysis or paper text | [Results](../en/PROGRESS.md), [research map](../research/ALGORITHM_TRACEABILITY.md), [references](../references/README.md) | [Claims and evidence](WRITING.md#claims-and-evidence), the model tools and their logs |
 | Release | [Verification](VERIFY.md), [changelog](../../CHANGELOG.md) | `VERSION`, `include/project_config.h`, both READMEs, [STATE](STATE.md) |
 | Agent guide itself | This page, [orchestration](ORCHESTRATION.md), [decisions](../en/DECISIONS.md) ADR-051 and ADR-055 | The checker's agent-guide checks |

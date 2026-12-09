@@ -1,0 +1,548 @@
+$ pio test -e native -v -f test_adr_policy -f test_config_store -f test_display -f test_provisioning_console -f test_radio_driver -f test_role_config -f test_rotation -f test_runtime -f test_serial_logger -f test_sx1262_adapter
+Collected 11 tests (test_adr_policy, test_config_store, test_display, test_provisioning_console, test_radio_driver, test_role_config, test_rotation, test_runtime, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_adr_policy in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_adr_policy\test_main.cpp:391:adr_classifies_only_eligible_reports:PASS
+test\test_adr_policy\test_main.cpp:392:adr_ewma_holds_missing_samples_and_prefers_request_snr:PASS
+test\test_adr_policy\test_main.cpp:393:adr_kalman_converges_and_predicts_missing_samples:PASS
+test\test_adr_policy\test_main.cpp:394:adr_margin_gates_weak_and_unconfirmed_loss:PASS
+test\test_adr_policy\test_main.cpp:395:adr_ignores_absence_and_keeps_estimate_across_an_sf_change:PASS
+test\test_adr_policy\test_main.cpp:396:adr_hysteresis_waits_for_good_margin_and_keeps_probe_rollback:PASS
+test\test_adr_policy\test_main.cpp:397:adr_probe_expires_independently_of_success_and_observation_counts:PASS
+test\test_adr_policy\test_main.cpp:398:adr_rejects_invalid_or_unreachable_tuning_values:PASS
+test\test_adr_policy\test_main.cpp:399:recovery_probe_respects_airtime_deadline_and_cooldown:PASS
+test\test_adr_policy\test_main.cpp:400:recovery_requires_a_matching_delivery_from_the_current_trial:PASS
+test\test_adr_policy\test_main.cpp:401:fresh_session_climbs_after_one_miss:PASS
+test\test_adr_policy\test_main.cpp:402:fresh_session_keeps_its_sf10_trial_until_the_deadline:PASS
+test\test_adr_policy\test_main.cpp:403:sf10_trial_survives_one_loss_only_with_the_retry_option:PASS
+test\test_adr_policy\test_main.cpp:404:sf10_trial_rolls_back_when_the_request_is_too_weak_for_sf10:PASS
+test\test_adr_policy\test_main.cpp:405:request_start_picks_the_lowest_supported_sf_only_when_enabled:PASS
+test\test_adr_policy\test_main.cpp:406:early_downshift_tries_a_lower_sf_after_the_lock_count:PASS
+
+-----------------------
+16 Tests 0 Failures 0 Ignored
+OK
+
+-------------- native:test_adr_policy [PASSED] Took 1.55 seconds --------------
+
+Processing test_config_store in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_config_store\test_main.cpp:364:test_load_valid_client_and_preserved_fields:PASS
+test\test_config_store\test_main.cpp:365:test_load_valid_gateway:PASS
+test\test_config_store\test_main.cpp:366:test_load_begin_failure_has_no_end_or_reads:PASS
+test\test_config_store\test_main.cpp:367:test_load_missing_key:PASS
+test\test_config_store\test_main.cpp:368:test_load_empty_blob:PASS
+test\test_config_store\test_main.cpp:369:test_load_all_undersized_blobs_close_without_read:PASS
+test\test_config_store\test_main.cpp:370:test_load_oversized_lengths_never_read_buffer:PASS
+test\test_config_store\test_main.cpp:371:test_load_all_short_read_counts_leave_output_unchanged:PASS
+test\test_config_store\test_main.cpp:372:test_load_overreported_read_count_is_rejected:PASS
+test\test_config_store\test_main.cpp:373:test_load_invalid_magic_with_valid_hash:PASS
+test\test_config_store\test_main.cpp:374:test_load_invalid_checksum:PASS
+test\test_config_store\test_main.cpp:375:test_load_valid_hash_unsupported_schema:PASS
+test\test_config_store\test_main.cpp:376:test_load_valid_hash_invalid_role:PASS
+test\test_config_store\test_main.cpp:377:test_load_valid_hash_invalid_network:PASS
+test\test_config_store\test_main.cpp:378:test_load_valid_hash_invalid_node:PASS
+test\test_config_store\test_main.cpp:379:test_load_valid_hash_invalid_gateway:PASS
+test\test_config_store\test_main.cpp:380:test_load_gateway_id_mismatch:PASS
+test\test_config_store\test_main.cpp:381:test_load_client_id_conflict:PASS
+test\test_config_store\test_main.cpp:382:test_load_valid_hash_invalid_intervals:PASS
+test\test_config_store\test_main.cpp:383:test_load_each_reserved_byte_with_valid_hash:PASS
+test\test_config_store\test_main.cpp:384:test_load_corruption_at_every_blob_byte:PASS
+test\test_config_store\test_main.cpp:385:test_load_begin_failure_precedes_length_and_decode_errors:PASS
+test\test_config_store\test_main.cpp:386:test_load_length_failure_precedes_corruption:PASS
+test\test_config_store\test_main.cpp:387:test_load_short_read_precedes_decode_failure:PASS
+test\test_config_store\test_main.cpp:388:test_load_corruption_then_schema_then_role_error_priority:PASS
+test\test_config_store\test_main.cpp:389:test_load_readonly_exact_namespace_key_and_order:PASS
+test\test_config_store\test_main.cpp:390:test_save_client_exact_golden_blob_and_verification_order:PASS
+test\test_config_store\test_main.cpp:391:test_save_gateway_roundtrip_and_exact_size:PASS
+test\test_config_store\test_main.cpp:392:test_save_all_invalid_configs_rejected_before_storage:PASS
+test\test_config_store\test_main.cpp:393:test_save_validation_error_precedes_open_error:PASS
+test\test_config_store\test_main.cpp:394:test_save_open_failure_has_no_end_or_readback:PASS
+test\test_config_store\test_main.cpp:395:test_save_zero_write_result:PASS
+test\test_config_store\test_main.cpp:396:test_save_all_short_write_counts_close_without_readback:PASS
+test\test_config_store\test_main.cpp:397:test_save_overreported_write_count_is_rejected:PASS
+test\test_config_store\test_main.cpp:398:test_save_write_failure_precedes_scripted_readback_failure:PASS
+test\test_config_store\test_main.cpp:399:test_save_write_failure_can_follow_backing_mutation_without_success:PASS
+test\test_config_store\test_main.cpp:400:test_save_readback_open_failure_no_extra_end:PASS
+test\test_config_store\test_main.cpp:401:test_save_readback_all_wrong_lengths:PASS
+test\test_config_store\test_main.cpp:402:test_save_readback_all_short_read_counts:PASS
+test\test_config_store\test_main.cpp:403:test_save_readback_overreported_count:PASS
+test\test_config_store\test_main.cpp:404:test_save_readback_invalid_magic_with_valid_hash:PASS
+test\test_config_store\test_main.cpp:405:test_save_readback_checksum_corruption:PASS
+test\test_config_store\test_main.cpp:406:test_save_readback_unsupported_schema_propagates:PASS
+test\test_config_store\test_main.cpp:407:test_save_readback_invalid_role_propagates:PASS
+test\test_config_store\test_main.cpp:408:test_save_readback_invalid_device_ids_propagate:PASS
+test\test_config_store\test_main.cpp:409:test_save_readback_reserved_bytes_propagate:PASS
+test\test_config_store\test_main.cpp:410:test_save_readback_invalid_interval_propagates:PASS
+test\test_config_store\test_main.cpp:411:test_save_different_valid_readback_reports_verify_failed:PASS
+test\test_config_store\test_main.cpp:412:test_save_does_not_modify_input_configuration:PASS
+test\test_config_store\test_main.cpp:413:test_failed_readback_reports_failure_even_if_new_bytes_are_present:PASS
+test\test_config_store\test_main.cpp:414:test_save_client_then_load:PASS
+test\test_config_store\test_main.cpp:415:test_save_gateway_then_load:PASS
+test\test_config_store\test_main.cpp:416:test_save_updated_ids_and_hello_interval:PASS
+test\test_config_store\test_main.cpp:417:test_invalid_save_preserves_existing_blob_and_key:PASS
+test\test_config_store\test_main.cpp:418:test_failed_then_successful_sessions_do_not_leak_handles:PASS
+test\test_config_store\test_main.cpp:419:test_repeated_role_updates_and_loads:PASS
+
+-----------------------
+56 Tests 0 Failures 0 Ignored
+OK
+
+------------- native:test_config_store [PASSED] Took 1.78 seconds -------------
+
+Processing test_display in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_display\test_main.cpp:192:provisioning_screen_and_maximum_counters:PASS
+test\test_display\test_main.cpp:193:link_data_and_ack_pages:PASS
+test\test_display\test_main.cpp:194:client_issue_labels_and_search:PASS
+test\test_display\test_main.cpp:195:test_oled_power_reset_then_bus_and_bounded_changed_pages:PASS
+test\test_display\test_main.cpp:196:test_display_mid_frame_error_stops_future_bus_work:PASS
+
+-----------------------
+5 Tests 0 Failures 0 Ignored
+OK
+
+---------------- native:test_display [PASSED] Took 1.72 seconds ----------------
+
+Processing test_provisioning_console in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_provisioning_console\test_main.cpp:94:test_command_contract:PASS
+test\test_provisioning_console\test_main.cpp:94:test_gateway_and_client_workflow:PASS
+test\test_provisioning_console\test_main.cpp:95:test_invalid_numeric_input_preserves_staging:PASS
+test\test_provisioning_console\test_main.cpp:95:test_full_network_range_and_interval:PASS
+test\test_provisioning_console\test_main.cpp:96:test_unknown_extra_and_partial_commands:PASS
+test\test_provisioning_console\test_main.cpp:96:test_overflow_discards_entire_line_then_recovers:PASS
+test\test_provisioning_console\test_main.cpp:97:test_crlf_empty_and_spacing:PASS
+test\test_provisioning_console\test_main.cpp:97:test_staging_does_not_change_loaded_config:PASS
+test\test_provisioning_console\test_main.cpp:98:test_invalid_config_cannot_encode_for_save:PASS
+test\test_provisioning_console\test_main.cpp:98:test_binary_input_rejected:PASS
+
+-----------------------
+10 Tests 0 Failures 0 Ignored
+OK
+
+--------- native:test_provisioning_console [PASSED] Took 1.74 seconds ---------
+
+Processing test_radio_driver in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_radio_driver\test_main.cpp:473:test_init_success_and_order:PASS
+test\test_radio_driver\test_main.cpp:474:test_init_radio_failure_short_circuits:PASS
+test\test_radio_driver\test_main.cpp:475:test_init_header_failure_short_circuits:PASS
+test\test_radio_driver\test_main.cpp:476:test_init_crc_failure_does_not_enable_irq:PASS
+test\test_radio_driver\test_main.cpp:477:test_failed_init_rejects_operations_and_poll:PASS
+test\test_radio_driver\test_main.cpp:478:test_init_retry_after_failure:PASS
+test\test_radio_driver\test_main.cpp:479:test_repeated_begin_failure_retains_prior_initialized_flag:PASS
+test\test_radio_driver\test_main.cpp:480:test_uninitialized_poll_ignores_irq:PASS
+test\test_radio_driver\test_main.cpp:481:test_receive_before_init:PASS
+test\test_radio_driver\test_main.cpp:482:test_receive_while_transmitting_preserves_tx:PASS
+test\test_radio_driver\test_main.cpp:483:test_receive_start_clears_latch_and_enters_rx:PASS
+test\test_radio_driver\test_main.cpp:484:test_receive_start_failure_and_recovery:PASS
+test\test_radio_driver\test_main.cpp:485:test_receive_restart_while_receiving:PASS
+test\test_radio_driver\test_main.cpp:486:test_transmit_null_buffer:PASS
+test\test_radio_driver\test_main.cpp:487:test_transmit_every_short_length:PASS
+test\test_radio_driver\test_main.cpp:488:test_transmit_oversize_lengths:PASS
+test\test_radio_driver\test_main.cpp:489:test_transmit_maximum_valid_packet_and_order:PASS
+test\test_radio_driver\test_main.cpp:490:test_transmit_before_init:PASS
+test\test_radio_driver\test_main.cpp:491:test_transmit_while_transmitting_preserves_packet_and_deadline:PASS
+test\test_radio_driver\test_main.cpp:492:test_transmit_standby_failure:PASS
+test\test_radio_driver\test_main.cpp:493:test_transmit_start_failure_then_receive_recovery:PASS
+test\test_radio_driver\test_main.cpp:494:test_transmit_from_rx_and_fault:PASS
+test\test_radio_driver\test_main.cpp:495:test_airtime_forwards_length_and_result:PASS
+test\test_radio_driver\test_main.cpp:496:test_idle_poll_does_not_touch_hardware:PASS
+test\test_radio_driver\test_main.cpp:497:test_tx_poll_no_pending_irq:PASS
+test\test_radio_driver\test_main.cpp:498:test_rx_poll_no_pending_irq:PASS
+test\test_radio_driver\test_main.cpp:499:test_latched_irq_with_low_gpio_is_consumed:PASS
+test\test_radio_driver\test_main.cpp:500:test_high_gpio_without_latched_irq_is_consumed:PASS
+test\test_radio_driver\test_main.cpp:501:test_tx_ignores_unrelated_and_zero_flags:PASS
+test\test_radio_driver\test_main.cpp:502:test_tx_done_and_completion_order:PASS
+test\test_radio_driver\test_main.cpp:503:test_tx_hardware_timeout_keeps_idle_after_successful_finish:PASS
+test\test_radio_driver\test_main.cpp:504:test_tx_done_and_timeout_prefers_timeout:PASS
+test\test_radio_driver\test_main.cpp:505:test_tx_finish_failure_and_stop_recovery:PASS
+test\test_radio_driver\test_main.cpp:506:test_tx_finish_failure_overrides_timeout_flag:PASS
+test\test_radio_driver\test_main.cpp:507:test_tx_deadline_immediately_before_expiration:PASS
+test\test_radio_driver\test_main.cpp:508:test_tx_deadline_at_expiration:PASS
+test\test_radio_driver\test_main.cpp:509:test_tx_deadline_immediately_after_expiration:PASS
+test\test_radio_driver\test_main.cpp:510:test_tx_deadline_precedes_pending_tx_done:PASS
+test\test_radio_driver\test_main.cpp:511:test_late_poll_preserves_tx_done_captured_before_deadline:PASS
+test\test_radio_driver\test_main.cpp:512:test_late_poll_rejects_stale_late_and_ambiguous_irq:PASS
+test\test_radio_driver\test_main.cpp:513:test_tx_deadline_standby_failure_and_receive_recovery:PASS
+test\test_radio_driver\test_main.cpp:514:test_tx_deadline_across_uint32_wrap:PASS
+test\test_radio_driver\test_main.cpp:515:test_tx_deadline_after_uint32_wrap:PASS
+test\test_radio_driver\test_main.cpp:516:test_irrelevant_irq_does_not_extend_tx_deadline:PASS
+test\test_radio_driver\test_main.cpp:517:test_rx_minimum_packet_and_call_order:PASS
+test\test_radio_driver\test_main.cpp:518:test_rx_maximum_packet_no_buffer_overrun:PASS
+test\test_radio_driver\test_main.cpp:519:test_rx_timeout_no_payload_or_metrics:PASS
+test\test_radio_driver\test_main.cpp:520:test_rx_crc_error_without_rx_done:PASS
+test\test_radio_driver\test_main.cpp:521:test_rx_header_error_without_valid_header:PASS
+test\test_radio_driver\test_main.cpp:522:test_rx_header_error_with_valid_header_and_rx_done_is_accepted:PASS
+test\test_radio_driver\test_main.cpp:523:test_rx_header_error_with_valid_header_alone_waits:PASS
+test\test_radio_driver\test_main.cpp:524:test_rx_crc_overrides_valid_header_and_rx_done:PASS
+test\test_radio_driver\test_main.cpp:525:test_rx_timeout_precedes_crc_and_data:PASS
+test\test_radio_driver\test_main.cpp:526:test_rx_ignores_nonterminal_flags:PASS
+test\test_radio_driver\test_main.cpp:527:test_rx_every_short_packet_length:PASS
+test\test_radio_driver\test_main.cpp:528:test_rx_oversize_lengths_never_read_buffer:PASS
+test\test_radio_driver\test_main.cpp:529:test_rx_read_failure_propagates_without_metrics:PASS
+test\test_radio_driver\test_main.cpp:530:test_rx_read_crc_failure_is_classified:PASS
+test\test_radio_driver\test_main.cpp:531:test_rx_read_timeout_retains_generic_error_classification:PASS
+test\test_radio_driver\test_main.cpp:532:test_rx_standby_failure_skips_payload_and_finish:PASS
+test\test_radio_driver\test_main.cpp:533:test_rx_finish_failure_retains_successful_read_metrics:PASS
+test\test_radio_driver\test_main.cpp:534:test_rx_finish_failure_overrides_timeout_or_crc:PASS
+test\test_radio_driver\test_main.cpp:535:test_rx_finish_failure_overrides_length_error:PASS
+test\test_radio_driver\test_main.cpp:536:test_rx_finish_failure_overrides_read_error:PASS
+test\test_radio_driver\test_main.cpp:537:test_rx_recovery_after_cleanup_failure:PASS
+test\test_radio_driver\test_main.cpp:538:test_metrics_not_reused_after_previous_success:PASS
+test\test_radio_driver\test_main.cpp:539:test_stop_before_initialization:PASS
+test\test_radio_driver\test_main.cpp:540:test_stop_success_from_rx:PASS
+test\test_radio_driver\test_main.cpp:541:test_stop_success_from_tx_cancels_deadline:PASS
+test\test_radio_driver\test_main.cpp:542:test_stop_success_from_idle:PASS
+test\test_radio_driver\test_main.cpp:543:test_stop_failure_from_rx_and_successful_stop_recovery:PASS
+test\test_radio_driver\test_main.cpp:544:test_stop_failure_from_tx:PASS
+test\test_radio_driver\test_main.cpp:545:test_repeated_rx_tx_transactions_reset_events_and_deadlines:PASS
+
+-----------------------
+73 Tests 0 Failures 0 Ignored
+OK
+
+------------- native:test_radio_driver [PASSED] Took 1.73 seconds -------------
+
+Processing test_role_config in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_role_config\test_main.cpp:114:test_unset_and_unknown_role:PASS
+test\test_role_config\test_main.cpp:114:test_valid_client_and_gateway:PASS
+test\test_role_config\test_main.cpp:115:test_role_id_constraints:PASS
+test\test_role_config\test_main.cpp:115:test_network_full_range:PASS
+test\test_role_config\test_main.cpp:116:test_reserved_ids:PASS
+test\test_role_config\test_main.cpp:116:test_schema_and_interval:PASS
+test\test_role_config\test_main.cpp:117:test_blob_roundtrip:PASS
+test\test_role_config\test_main.cpp:117:test_blob_corruption_each_byte:PASS
+test\test_role_config\test_main.cpp:118:test_blob_partial_missing_oversize_and_invalid_save:PASS
+test\test_role_config\test_main.cpp:119:test_valid_integrity_blob_unsupported_schema:PASS
+test\test_role_config\test_main.cpp:120:test_valid_integrity_blob_unsupported_role:PASS
+test\test_role_config\test_main.cpp:121:test_valid_integrity_blob_invalid_ids:PASS
+test\test_role_config\test_main.cpp:122:test_valid_integrity_blob_reserved_bytes:PASS
+
+-----------------------
+13 Tests 0 Failures 0 Ignored
+OK
+
+-------------- native:test_role_config [PASSED] Took 1.72 seconds --------------
+
+Processing test_rotation in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+CAPACITY,n=1,sf=7,frames=1,period_s=15
+CAPACITY,n=1,sf=8,frames=1,period_s=15
+CAPACITY,n=1,sf=9,frames=1,period_s=15
+CAPACITY,n=1,sf=10,frames=1,period_s=15
+CAPACITY,n=4,sf=7,frames=2,period_s=30
+CAPACITY,n=4,sf=8,frames=2,period_s=30
+CAPACITY,n=4,sf=9,frames=2,period_s=30
+CAPACITY,n=4,sf=10,frames=4,period_s=60
+CAPACITY,n=8,sf=7,frames=3,period_s=45
+CAPACITY,n=8,sf=8,frames=4,period_s=60
+CAPACITY,n=8,sf=9,frames=4,period_s=60
+CAPACITY,n=8,sf=10,frames=8,period_s=120
+CAPACITY,n=16,sf=7,frames=6,period_s=90
+CAPACITY,n=16,sf=8,frames=8,period_s=120
+CAPACITY,n=16,sf=9,frames=8,period_s=120
+CAPACITY,n=16,sf=10,frames=16,period_s=240
+CAPACITY,n=32,sf=7,frames=11,period_s=165
+CAPACITY,n=32,sf=8,frames=16,period_s=240
+CAPACITY,n=32,sf=9,frames=16,period_s=240
+CAPACITY,n=32,sf=10,frames=32,period_s=480
+CAPACITY,n=64,sf=7,frames=22,period_s=330
+CAPACITY,n=64,sf=8,frames=32,period_s=480
+CAPACITY,n=64,sf=9,frames=32,period_s=480
+CAPACITY,n=64,sf=10,frames=64,period_s=960
+CAPACITY,n=70,sf=7,frames=24,period_s=360
+CAPACITY,n=70,sf=8,frames=35,period_s=525
+CAPACITY,n=70,sf=9,frames=35,period_s=525
+CAPACITY,n=70,sf=10,frames=70,period_s=1050
+CAPACITY,n=84,sf=7,frames=28,period_s=420
+CAPACITY,n=84,sf=8,frames=42,period_s=630
+CAPACITY,n=84,sf=9,frames=42,period_s=630
+CAPACITY,n=84,sf=10,frames=84,period_s=1260
+CAPACITY,n=128,sf=7,frames=43,period_s=645
+CAPACITY,n=128,sf=8,frames=64,period_s=960
+CAPACITY,n=128,sf=9,frames=64,period_s=960
+CAPACITY,n=128,sf=10,frames=128,period_s=1920
+test\test_rotation\test_main.cpp:110:rotation_covers_each_population_once_at_each_sf:PASS
+test\test_rotation\test_main.cpp:111:expensive_group_leaves_next_client_at_cursor:PASS
+test\test_rotation\test_main.cpp:112:registry_ids_skip_the_gateway_and_round_trip:PASS
+test\test_rotation\test_main.cpp:113:full_registry_sweep_at_32_bytes:PASS
+test\test_rotation\test_main.cpp:114:invalid_inputs_form_no_group_and_keep_the_cursor:PASS
+
+-----------------------
+5 Tests 0 Failures 0 Ignored
+OK
+
+--------------- native:test_rotation [PASSED] Took 1.73 seconds ---------------
+
+Processing test_runtime in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_runtime\test_main.cpp:246:provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display:PASS
+test\test_runtime\test_main.cpp:247:status_reports_release_wire_profile_watchdog_and_policy:PASS
+test\test_runtime\test_main.cpp:248:config_save_in_provisioning_verifies_and_waits_for_reboot:PASS
+test\test_runtime\test_main.cpp:249:running_node_refuses_config_save_and_registry_overflow:PASS
+test\test_runtime\test_main.cpp:250:serial_input_is_bounded_per_loop_and_spans_loops:PASS
+test\test_runtime\test_main.cpp:251:reboot_stops_the_radio_then_restarts_after_the_settle_time:PASS
+test\test_runtime\test_main.cpp:252:gateway_display_stays_off_the_bus_during_beacon_and_requests:PASS
+
+-----------------------
+7 Tests 0 Failures 0 Ignored
+OK
+
+---------------- native:test_runtime [PASSED] Took 2.15 seconds ----------------
+
+Processing test_serial_logger in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_serial_logger\test_main.cpp:95:test_queue_bound_and_fifo:PASS
+test\test_serial_logger\test_main.cpp:96:test_backpressure_retains_queued_line_without_write:PASS
+test\test_serial_logger\test_main.cpp:97:test_short_writes_preserve_bytes_and_128_byte_budget:PASS
+test\test_serial_logger\test_main.cpp:98:test_zero_byte_write_does_not_discard_line:PASS
+test\test_serial_logger\test_main.cpp:99:test_oversized_text_counted_without_partial_line:PASS
+test\test_serial_logger\test_main.cpp:100:test_widest_link_sample_is_queued_whole:PASS
+test\test_serial_logger\test_main.cpp:101:test_line_that_fills_the_slot_is_dropped_not_cut:PASS
+test\test_serial_logger\test_main.cpp:102:test_unavailable_metrics_are_na_and_real_formatter_is_used:PASS
+
+-----------------------
+8 Tests 0 Failures 0 Ignored
+OK
+
+------------- native:test_serial_logger [PASSED] Took 1.72 seconds -------------
+
+Processing test_sx1262_adapter in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_sx1262_adapter\test_main.cpp:107:test_module_constructor_uses_v32_radio_pins_and_spi_settings:PASS
+test\test_sx1262_adapter\test_main.cpp:108:test_begin_selects_v32_tcxo_dcdc_and_restored_research_phy:PASS
+test\test_sx1262_adapter\test_main.cpp:109:test_begin_failure_reaches_actual_driver_without_enabling_irq:PASS
+test\test_sx1262_adapter\test_main.cpp:110:test_current_limit_failure_keeps_radio_inactive:PASS
+test\test_sx1262_adapter\test_main.cpp:111:test_actual_driver_reasserts_header_crc_before_irq_registration:PASS
+test\test_sx1262_adapter\test_main.cpp:112:test_header_and_crc_failures_stop_driver_initialization:PASS
+test\test_sx1262_adapter\test_main.cpp:113:test_dio_callback_only_latches_until_consumed:PASS
+test\test_sx1262_adapter\test_main.cpp:114:test_dio_level_survives_software_latch_clear:PASS
+test\test_sx1262_adapter\test_main.cpp:115:test_receive_forwards_infinite_timeout_and_full_error_mask:PASS
+test\test_sx1262_adapter\test_main.cpp:116:test_transmit_preserves_payload_length_bytes_and_error:PASS
+test\test_sx1262_adapter\test_main.cpp:117:test_standby_and_completion_statuses_are_not_discarded:PASS
+test\test_sx1262_adapter\test_main.cpp:118:test_read_forwards_bytes_length_and_integrity_failure:PASS
+test\test_sx1262_adapter\test_main.cpp:119:test_irq_length_metrics_and_airtime_are_forwarded:PASS
+
+-----------------------
+13 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_sx1262_adapter [PASSED] Took 1.70 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            PASSED    00:00:01.548
+native                         test_config_store          PASSED    00:00:01.783
+native                         test_display               PASSED    00:00:01.722
+native                         test_provisioning_console  PASSED    00:00:01.737
+native                         test_radio_driver          PASSED    00:00:01.733
+native                         test_role_config           PASSED    00:00:01.715
+native                         test_rotation              PASSED    00:00:01.732
+native                         test_runtime               PASSED    00:00:02.150
+native                         test_secure_link           SKIPPED
+native                         test_serial_logger         PASSED    00:00:01.721
+native                         test_sx1262_adapter        PASSED    00:00:01.701
+================ 206 test cases: 206 succeeded in 00:00:17.542 ================
+Exit code: 0
+
+$ pio test -e native -v -f test_secure_link
+Collected 11 tests (test_adr_policy, test_config_store, test_display, test_provisioning_console, test_radio_driver, test_role_config, test_rotation, test_runtime, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_secure_link\test_main.cpp:1133:rfc3610_ccm_known_answer:PASS
+test\test_secure_link\test_main.cpp:1134:rfc5869_hkdf_known_answer:PASS
+test\test_secure_link\test_main.cpp:1135:secure_exchange_and_retry_reuse_ciphertext:PASS
+test\test_secure_link\test_main.cpp:1136:measured_signing_delay_allows_signed_control_and_retries:PASS
+test\test_secure_link\test_main.cpp:1137:signed_retry_grant_recovers_from_failed_primary_launch:PASS
+test\test_secure_link\test_main.cpp:1138:signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall:PASS
+test\test_secure_link\test_main.cpp:1139:secure_continuous_reports_resume_after_beacon_blackout:PASS
+test\test_secure_link\test_main.cpp:1140:eight_secure_clients_continue_through_grant_and_bitmap_loss:PASS
+test\test_secure_link\test_main.cpp:1141:altered_beacon_request_grant_ack_and_data_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1142:failed_read_and_invalid_provisioning_keep_radio_off:PASS
+test\test_secure_link\test_main.cpp:1143:serial_probe_requires_a_provisioned_client_and_preserves_pending_payload:PASS
+test\test_secure_link\test_main.cpp:1144:default_secure_client_requests_32_bytes_without_serial_input:PASS
+test\test_secure_link\test_main.cpp:1145:secure_display_distinguishes_beacon_sync_and_exchange_age:PASS
+test\test_secure_link\test_main.cpp:1146:gateway_grant_failures_keep_an_active_clients_sf_trial:PASS
+test\test_secure_link\test_main.cpp:1147:missed_sf10_grant_keeps_a_fresh_sessions_trial:PASS
+test\test_secure_link\test_main.cpp:1148:first_data_sf_follows_the_request_start_option:PASS
+test\test_secure_link\test_main.cpp:1149:returning_client_resumes_its_confirmed_sf_after_an_outage:PASS
+test\test_secure_link\test_main.cpp:1150:strong_client_keeps_sf7_after_a_lost_first_grant:PASS
+test\test_secure_link\test_main.cpp:1151:fresh_client_with_a_thin_margin_climbs_after_one_miss:PASS
+test\test_secure_link\test_main.cpp:1152:old_grant_cannot_activate_a_restarted_client:PASS
+test\test_secure_link\test_main.cpp:1153:wire_shape_and_gateway_restart_reject_old_requests:PASS
+test\test_secure_link\test_main.cpp:1154:data_rejects_each_altered_byte_and_all_short_lengths:PASS
+test\test_secure_link\test_main.cpp:1155:restored_credentials_negotiate_fresh_keys_after_both_reboot:PASS
+test\test_secure_link\test_main.cpp:1156:tentative_epoch_does_not_clear_confirmed_delivery:PASS
+test\test_secure_link\test_main.cpp:1157:wrong_and_revoked_client_credentials_are_rejected:PASS
+test\test_secure_link\test_main.cpp:1158:last_registered_client_waits_and_delivers_on_its_group:PASS
+test\test_secure_link\test_main.cpp:1159:missed_crypto_deadline_does_not_start_radio_tx:PASS
+SECURE_CAPACITY,n=1,sf=7,sweep_s=15
+SECURE_CAPACITY,n=1,sf=8,sweep_s=15
+SECURE_CAPACITY,n=1,sf=9,sweep_s=15
+SECURE_CAPACITY,n=1,sf=10,sweep_s=15
+SECURE_CAPACITY,n=1,profile=mixed,sweep_s=15
+SECURE_CAPACITY,n=4,sf=7,sweep_s=30
+SECURE_CAPACITY,n=4,sf=8,sweep_s=30
+SECURE_CAPACITY,n=4,sf=9,sweep_s=30
+SECURE_CAPACITY,n=4,sf=10,sweep_s=60
+SECURE_CAPACITY,n=4,profile=mixed,sweep_s=45
+SECURE_CAPACITY,n=8,sf=7,sweep_s=45
+SECURE_CAPACITY,n=8,sf=8,sweep_s=60
+SECURE_CAPACITY,n=8,sf=9,sweep_s=60
+SECURE_CAPACITY,n=8,sf=10,sweep_s=120
+SECURE_CAPACITY,n=8,profile=mixed,sweep_s=75
+SECURE_CAPACITY,n=16,sf=7,sweep_s=90
+SECURE_CAPACITY,n=16,sf=8,sweep_s=120
+SECURE_CAPACITY,n=16,sf=9,sweep_s=120
+SECURE_CAPACITY,n=16,sf=10,sweep_s=240
+SECURE_CAPACITY,n=16,profile=mixed,sweep_s=135
+SECURE_CAPACITY,n=32,sf=7,sweep_s=165
+SECURE_CAPACITY,n=32,sf=8,sweep_s=240
+SECURE_CAPACITY,n=32,sf=9,sweep_s=240
+SECURE_CAPACITY,n=32,sf=10,sweep_s=480
+SECURE_CAPACITY,n=32,profile=mixed,sweep_s=255
+SECURE_CAPACITY,n=63,sf=7,sweep_s=315
+SECURE_CAPACITY,n=63,sf=8,sweep_s=480
+SECURE_CAPACITY,n=63,sf=9,sweep_s=480
+SECURE_CAPACITY,n=63,sf=10,sweep_s=945
+SECURE_CAPACITY,n=63,profile=mixed,sweep_s=480
+SECURE_CAPACITY,n=64,sf=7,sweep_s=330
+SECURE_CAPACITY,n=64,sf=8,sweep_s=480
+SECURE_CAPACITY,n=64,sf=9,sweep_s=480
+SECURE_CAPACITY,n=64,sf=10,sweep_s=960
+SECURE_CAPACITY,n=64,profile=mixed,sweep_s=495
+SECURE_CAPACITY,n=70,sf=7,sweep_s=360
+SECURE_CAPACITY,n=70,sf=8,sweep_s=525
+SECURE_CAPACITY,n=70,sf=9,sweep_s=525
+SECURE_CAPACITY,n=70,sf=10,sweep_s=1050
+SECURE_CAPACITY,n=70,profile=mixed,sweep_s=540
+SECURE_CAPACITY,n=84,sf=7,sweep_s=420
+SECURE_CAPACITY,n=84,sf=8,sweep_s=630
+SECURE_CAPACITY,n=84,sf=9,sweep_s=630
+SECURE_CAPACITY,n=84,sf=10,sweep_s=1260
+SECURE_CAPACITY,n=84,profile=mixed,sweep_s=645
+SECURE_CAPACITY,n=96,sf=7,sweep_s=480
+SECURE_CAPACITY,n=96,sf=8,sweep_s=720
+SECURE_CAPACITY,n=96,sf=9,sweep_s=720
+SECURE_CAPACITY,n=96,sf=10,sweep_s=1440
+SECURE_CAPACITY,n=96,profile=mixed,sweep_s=735
+SECURE_CAPACITY,n=128,sf=7,sweep_s=645
+SECURE_CAPACITY,n=128,sf=8,sweep_s=960
+SECURE_CAPACITY,n=128,sf=9,sweep_s=960
+SECURE_CAPACITY,n=128,sf=10,sweep_s=1920
+SECURE_CAPACITY,n=128,profile=mixed,sweep_s=975
+test\test_secure_link\test_main.cpp:1160:capacity_accounts_for_each_secure_frame_and_guard:PASS
+test\test_secure_link\test_main.cpp:1161:single_client_closed_form_matches_reservation:PASS
+test\test_secure_link\test_main.cpp:1162:secure_reservation_matches_the_published_model:PASS
+test\test_secure_link\test_main.cpp:1163:radio_stages_secure_packet_and_propagates_bounded_launch_failure:PASS
+test\test_secure_link\test_main.cpp:1164:secure_beacon_preparation_overrun_does_not_issue_set_tx:PASS
+SOAK,secure,seed=21,frames=60,clients=12,tx=563,data_tx=185,gateway_accepted=67,client_accepted=67,missing=27,unknown=2,refused=0,gateway_reboots=0,worst_healthy_gap_frames=23
+SOAK,secure,seed=22,frames=60,clients=8,tx=647,data_tx=174,gateway_accepted=102,client_accepted=102,missing=17,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=14
+SOAK,secure,seed=23,frames=60,clients=12,tx=574,data_tx=165,gateway_accepted=82,client_accepted=82,missing=21,unknown=0,refused=1,gateway_reboots=0,worst_healthy_gap_frames=20
+SOAK,secure_harsh,seed=121,frames=60,clients=8,tx=533,data_tx=130,gateway_accepted=54,client_accepted=53,missing=13,unknown=3,refused=2,gateway_reboots=3,worst_healthy_gap_frames=15
+SOAK,secure_harsh,seed=122,frames=60,clients=8,tx=512,data_tx=124,gateway_accepted=39,client_accepted=38,missing=18,unknown=10,refused=4,gateway_reboots=2,worst_healthy_gap_frames=18
+SOAK,secure_harsh,seed=123,frames=60,clients=8,tx=490,data_tx=105,gateway_accepted=31,client_accepted=29,missing=15,unknown=8,refused=2,gateway_reboots=3,worst_healthy_gap_frames=21
+test\test_secure_link\test_main.cpp:1165:randomized_secure_soak_keeps_slots_and_ack_meaning:PASS
+SOAK,secure_128_ideal,seed=228,frames=44,clients=128,tx=514,data_tx=128,gateway_accepted=128,client_accepted=128,missing=0,unknown=0,refused=0,gateway_reboots=0,worst_healthy_gap_frames=43
+SWEEP,profile=secure,clients=128,sf=7,frames=43,seconds=645
+test\test_secure_link\test_main.cpp:1166:full_secure_registry_serves_each_of_128_clients_once_per_sweep:PASS
+SOAK,secure_128_harsh,seed=231,frames=60,clients=128,tx=809,data_tx=307,gateway_accepted=88,client_accepted=88,missing=55,unknown=0,refused=0,gateway_reboots=0,worst_healthy_gap_frames=46
+test\test_secure_link\test_main.cpp:1167:randomized_128_client_secure_rotation_keeps_invariants:PASS
+SOAK,secure_128_stationary,seed=42,frames=400,clients=128,tx=4555,data_tx=1226,gateway_accepted=785,client_accepted=785,missing=97,unknown=4,refused=8,gateway_reboots=0,worst_healthy_gap_frames=280
+STATIONARY,seed=42,rule=LEGACY,frames=400,options=none,sf7=72/0/134,sf8=26/0/143,sf9=22/0/281,sf10=8/0/241
+test\test_secure_link\test_main.cpp:1168:stationary_128_client_registry_reaches_every_client:PASS
+
+-----------------------
+36 Tests 0 Failures 0 Ignored
+OK
+
+------------- native:test_secure_link [PASSED] Took 461.93 seconds -------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_display               SKIPPED
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               SKIPPED
+native                         test_secure_link           PASSED    00:07:41.932
+native                         test_serial_logger         SKIPPED
+native                         test_sx1262_adapter        SKIPPED
+================= 36 test cases: 36 succeeded in 00:07:41.932 =================
+Exit code: 0

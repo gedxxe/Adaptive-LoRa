@@ -1,0 +1,207 @@
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=41 pio test -e native -f test_secure_link -v
+Collected 11 tests (test_adr_policy, test_config_store, test_display, test_provisioning_console, test_radio_driver, test_role_config, test_rotation, test_runtime, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+Library Manager: Installing throwtheswitch/Unity @ ^2.6.1
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Library Manager: Unity@2.6.1 has been installed!
+
+
+Testing...
+SOAK,secure_128_stationary,seed=41,frames=400,clients=128,tx=4450,data_tx=1167,gateway_accepted=750,client_accepted=750,missing=98,unknown=3,refused=8,gateway_reboots=0,worst_healthy_gap_frames=266
+STATIONARY,seed=41,rule=LEGACY,frames=400,options=none,sf7=74/0/85,sf8=21/0/165,sf9=27/0/267,sf10=6/0/190
+SOAK,secure_128_stationary,seed=41,frames=400,clients=128,tx=4494,data_tx=1186,gateway_accepted=770,client_accepted=770,missing=99,unknown=3,refused=9,gateway_reboots=0,worst_healthy_gap_frames=265
+STATIONARY,seed=41,rule=MARGIN_KALMAN,frames=400,options=none,sf7=74/0/85,sf8=21/0/165,sf9=27/0/266,sf10=6/0/190
+test\test_secure_link\test_main.cpp:1136:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------- native:test_secure_link [PASSED] Took 762.00 seconds -------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_display               SKIPPED
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               SKIPPED
+native                         test_secure_link           PASSED    00:12:41.998
+native                         test_serial_logger         SKIPPED
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:12:41.998 ==================
+Exit code: 0
+
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=42 pio test -e native -f test_secure_link -v
+Collected 11 tests (test_adr_policy, test_config_store, test_display, test_provisioning_console, test_radio_driver, test_role_config, test_rotation, test_runtime, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+Library Manager: Installing throwtheswitch/Unity @ ^2.6.1
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Library Manager: Unity@2.6.1 has been installed!
+
+
+Testing...
+SOAK,secure_128_stationary,seed=42,frames=400,clients=128,tx=4555,data_tx=1226,gateway_accepted=785,client_accepted=785,missing=97,unknown=4,refused=8,gateway_reboots=0,worst_healthy_gap_frames=280
+STATIONARY,seed=42,rule=LEGACY,frames=400,options=none,sf7=72/0/134,sf8=26/0/143,sf9=22/0/281,sf10=8/0/241
+SOAK,secure_128_stationary,seed=42,frames=400,clients=128,tx=4596,data_tx=1233,gateway_accepted=787,client_accepted=787,missing=100,unknown=5,refused=12,gateway_reboots=0,worst_healthy_gap_frames=280
+STATIONARY,seed=42,rule=MARGIN_KALMAN,frames=400,options=none,sf7=72/0/134,sf8=26/0/143,sf9=22/0/281,sf10=8/0/241
+test\test_secure_link\test_main.cpp:1136:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------- native:test_secure_link [PASSED] Took 764.49 seconds -------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_display               SKIPPED
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               SKIPPED
+native                         test_secure_link           PASSED    00:12:44.489
+native                         test_serial_logger         SKIPPED
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:12:44.489 ==================
+Exit code: 0
+
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=43 pio test -e native -f test_secure_link -v
+Collected 11 tests (test_adr_policy, test_config_store, test_display, test_provisioning_console, test_radio_driver, test_role_config, test_rotation, test_runtime, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+Library Manager: Installing throwtheswitch/Unity @ ^2.6.1
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Library Manager: Unity@2.6.1 has been installed!
+
+
+Testing...
+SOAK,secure_128_stationary,seed=43,frames=400,clients=128,tx=4481,data_tx=1187,gateway_accepted=751,client_accepted=751,missing=100,unknown=4,refused=10,gateway_reboots=0,worst_healthy_gap_frames=315
+STATIONARY,seed=43,rule=LEGACY,frames=400,options=none,sf7=72/0/140,sf8=22/0/87,sf9=24/0/239,sf10=10/0/316
+SOAK,secure_128_stationary,seed=43,frames=400,clients=128,tx=4462,data_tx=1164,gateway_accepted=737,client_accepted=737,missing=103,unknown=4,refused=14,gateway_reboots=0,worst_healthy_gap_frames=285
+STATIONARY,seed=43,rule=MARGIN_KALMAN,frames=400,options=none,sf7=72/0/140,sf8=22/0/87,sf9=24/0/239,sf10=10/0/286
+test\test_secure_link\test_main.cpp:1136:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------- native:test_secure_link [PASSED] Took 765.90 seconds -------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_display               SKIPPED
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               SKIPPED
+native                         test_secure_link           PASSED    00:12:45.897
+native                         test_serial_logger         SKIPPED
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:12:45.897 ==================
+Exit code: 0
+
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=44 pio test -e native -f test_secure_link -v
+Collected 11 tests (test_adr_policy, test_config_store, test_display, test_provisioning_console, test_radio_driver, test_role_config, test_rotation, test_runtime, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+Library Manager: Installing throwtheswitch/Unity @ ^2.6.1
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Library Manager: Unity@2.6.1 has been installed!
+
+
+Testing...
+SOAK,secure_128_stationary,seed=44,frames=400,clients=128,tx=4549,data_tx=1230,gateway_accepted=752,client_accepted=752,missing=107,unknown=5,refused=10,gateway_reboots=0,worst_healthy_gap_frames=320
+STATIONARY,seed=44,rule=LEGACY,frames=400,options=none,sf7=66/0/136,sf8=31/0/133,sf9=22/0/321,sf10=9/0/283
+SOAK,secure_128_stationary,seed=44,frames=400,clients=128,tx=4526,data_tx=1217,gateway_accepted=749,client_accepted=749,missing=105,unknown=5,refused=9,gateway_reboots=0,worst_healthy_gap_frames=320
+STATIONARY,seed=44,rule=MARGIN_KALMAN,frames=400,options=none,sf7=66/0/136,sf8=31/0/133,sf9=22/0/321,sf10=9/0/283
+test\test_secure_link\test_main.cpp:1136:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------- native:test_secure_link [PASSED] Took 766.02 seconds -------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_display               SKIPPED
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               SKIPPED
+native                         test_secure_link           PASSED    00:12:46.017
+native                         test_serial_logger         SKIPPED
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:12:46.017 ==================
+Exit code: 0

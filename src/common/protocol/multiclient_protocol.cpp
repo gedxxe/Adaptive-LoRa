@@ -39,7 +39,7 @@ bool Plan::matches(const Roster& roster) const {
     if (count != roster.count) return false;
     for (uint8_t i = 0; i < count; ++i)
         if (slots[i].bytes > roster.nodes[i].budget || !validDataSf(slots[i].sf)) return false;
-    return activeMask() && reservationUs(*this) + (kAdaptive ? kAdaptiveTailUs : 0) <= roster.periodUs;
+    return activeMask() && reservationUs(*this) + kAdaptiveTailUs <= roster.periodUs;
 }
 
 uint32_t Plan::dataSpan() const {
@@ -90,11 +90,9 @@ uint32_t requiredPeriodUs(const Roster& roster) {
     Plan max;
     max.count = roster.count;
     for (uint8_t i = 0; i < max.count; ++i) max.slots[i] = {1, roster.nodes[i].budget};
-    const uint32_t rounded = (reservationUs(max) + (kAdaptive ? kAdaptiveTailUs : 0) + 999) / 1000 * 1000;
-    return rounded < kTargetPeriodUs ? kTargetPeriodUs : rounded;
+    return (reservationUs(max) + kAdaptiveTailUs + 999) / 1000 * 1000;
 }
 
-#if defined(ADAPTIVE_LORA_ROTATING)
 Roster Rotation::select(uint16_t gateway, uint8_t budget, const uint8_t* profiles) {
     Roster roster{kAdaptivePeriodUs};
     if (count == 0 || count > kPopulationLimit || next >= count || !profiles ||
@@ -119,7 +117,12 @@ Roster Rotation::select(uint16_t gateway, uint8_t budget, const uint8_t* profile
     if (next == count) next = 0;
     return roster;
 }
-#endif
+
+bool validBitmap(uint8_t count, const uint8_t* bits, size_t length) {
+    if (!bits || !validCount(count) || length != (size_t(count) + 7) / 8) return false;
+    const unsigned used = count % 8;
+    return !used || (bits[length - 1] >> used) == 0;
+}
 
 uint8_t retryMask(uint8_t eligible, uint8_t count, uint32_t frame, uint8_t round) {
     uint8_t assigned = 0;
@@ -165,7 +168,7 @@ void writePlan(Frame& f, const Plan& plan) {
         auto* entry = f.payload + 1 + i * kGrantEntryBytes;
         entry[0] = plan.slots[i].boot ? plan.slots[i].bytes : kAbsent;
         put32(entry + 1, plan.slots[i].boot);
-        if (kAdaptive) entry[5] = plan.slots[i].boot ? plan.slots[i].sf : 0;
+        entry[5] = plan.slots[i].boot ? plan.slots[i].sf : 0;
     }
 }
 
@@ -179,12 +182,12 @@ bool readPlan(const Frame& f, Plan& plan) {
         const auto* entry = f.payload + 1 + i * kGrantEntryBytes;
         const uint8_t length = entry[0];
         const uint32_t boot = get32(entry + 1);
-        const uint8_t sf = kAdaptive ? entry[5] : kBaseSf;
+        const uint8_t sf = entry[5];
         if (boot ? length > kMaxData : length != kAbsent) return false;
         if (boot) {
             if (!validDataSf(sf)) return false;
             result.slots[i] = {boot, length, sf};
-        } else if (kAdaptive && sf) return false;
+        } else if (sf) return false;
     }
     if (!result.activeMask()) return false;
     plan = result;
@@ -213,14 +216,14 @@ CodecResult validate(const Frame& f) {
         case MessageType::PAYLOAD_REQUEST:
         case MessageType::DATA:
             if (f.type == MessageType::PAYLOAD_REQUEST && (f.payloadLength != kRequestSize ||
-                p[4] > kMaxData || (kAdaptive && get32(p + 5) >= f.frameId)))
+                p[4] > kMaxData || get32(p + 5) >= f.frameId))
                 return CodecResult::PAYLOAD;
             return f.payloadLength >= kPayloadPrefix && get32(p) && f.sequence == uint16_t(f.frameId)
                 ? CodecResult::OK : CodecResult::PAYLOAD;
         case MessageType::ACK_BITMAP: {
             if (f.payloadLength < 3 || !validCount(p[0]) || f.payloadLength != feedbackBytes(p[0]) ||
                 f.sequence >= kAttempts || (f.sequence == kAttempts - 1 && p[2]) || (p[1] & p[2]) ||
-                !scheduled::validBitmap(p[0], p + 1, 1) || !scheduled::validBitmap(p[0], p + 2, 1))
+                !validBitmap(p[0], p + 1, 1) || !validBitmap(p[0], p + 2, 1))
                 return CodecResult::PAYLOAD;
             for (uint8_t i = 0; i < p[0]; ++i) {
                 if (bool(p[1] & slotBit(i)) != bool(get32(p + 3 + 4 * i))) return CodecResult::PAYLOAD;

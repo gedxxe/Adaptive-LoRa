@@ -5,8 +5,10 @@
 #include <array>
 #include <cstring>
 #include <memory>
+#include <vector>
+#include <cmath>
 #include "app/firmware_runtime.h"
-#include "research_roster.h"
+#include "payload_config.h"
 #include "common/radio/sx1262_hardware.h"
 #include "../support/fake_radio_hardware.h"
 #include "../support/fake_radio_transport.h"
@@ -16,13 +18,6 @@ using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
 using namespace adaptive_lora::secure;
 using namespace adaptive_lora::test;
-
-#if defined(MBEDTLS_PLATFORM_ZEROIZE_ALT)
-extern "C" void mbedtls_platform_zeroize(void* buffer, size_t size) {
-    volatile auto* byte = static_cast<volatile uint8_t*>(buffer);
-    while (size--) *byte++ = 0;
-}
-#endif
 
 namespace {
 constexpr uint8_t publicPoint[publicKeyBytes]{
@@ -39,7 +34,6 @@ int entropy(void*, unsigned char* out, size_t length) {
     return 0;
 }
 int unavailableEntropy(void*, unsigned char*, size_t) { return -1; }
-uint32_t unusedBoot(uint32_t) { return 0; }
 
 DeviceConfig config(uint16_t id) {
     DeviceConfig c;
@@ -133,7 +127,7 @@ struct Peer {
     MulticlientLink link;
     Peer(uint16_t id, PayloadPort::Receiver receiver = nullptr, void* context = nullptr, uint16_t count = 1)
         : device(config(id)), storage(device, count), payload(receiver, context),
-          link(device, radio, log, payload, unusedBoot, count, 32, security) {
+          link(device, radio, log, payload, count, 32, security) {
         TEST_ASSERT_NULL(security.load(storage, device, entropy));
         log.begin(device);
     }
@@ -146,8 +140,15 @@ struct Network {
     bool failPrimaryLaunch = false;
     bool stallAcrossFirstFeedback = false;
     bool clientPaused = false;
-    MessageType tamper = MessageType::HELLO;
-    MessageType dropForFirstClient = MessageType::HELLO;
+    bool clientOutOfRange = false;     // No packet passes between the first Client and the Gateway.
+    uint8_t clientMinSf = kBaseSf;     // Client DATA below this SF never reaches the Gateway.
+    float requestSnr = kAdrMissingSnr; // SNR the Gateway measures on the Client's Request.
+    unsigned skipGrants = 0;           // Frames in which the Gateway sleeps through its Grant slot.
+    unsigned dropGrants = 0;           // Grants the first Client misses.
+    uint64_t gatewayResumeAt = 0;
+    std::vector<uint8_t> clientDataSf;  // SF of each DATA attempt by the first Client.
+    MessageType tamper = MessageType::NONE;
+    MessageType dropForFirstClient = MessageType::NONE;
     Peer gateway;
     Peer client;
     std::array<std::unique_ptr<Peer>, kMaxClients - 1> otherClients;
@@ -207,9 +208,16 @@ struct Network {
             for (size_t i = 0; i < peers.size(); ++i) {
                 auto* receiver = peers[i];
                 if (drop || !receiver || (source == 0) == (i == 0) ||
-                    (i == 1 && type == dropForFirstClient)) continue;
-                if (receiver->radio.receiving() && receiver->radio.sf == sender->radio.sf)
+                    (i == 1 && type == dropForFirstClient) || (clientOutOfRange && (i == 1 || source == 1))) continue;
+                if (i == 0 && source == 1 && type == MessageType::DATA && sender->radio.sf < clientMinSf) continue;
+                if (i == 1 && type == MessageType::SLOT_GRANT && dropGrants) { --dropGrants; continue; }
+                if (receiver->radio.receiving() && receiver->radio.sf == sender->radio.sf) {
                     events[i] = receiver->radio.deliver(packet);
+                    if (i == 0 && type == MessageType::PAYLOAD_REQUEST && std::isfinite(requestSnr)) {
+                        events[i].metrics = true;
+                        events[i].snr = requestSnr;
+                    }
+                }
             }
             if (type == MessageType::SLOT_GRANT && failPrimaryLaunch)
                 client.radio.failNextTx = true;
@@ -218,7 +226,14 @@ struct Network {
         }
         // Gateway time advances while sealing. The Client has its own clock.
         if (events[0].type != RadioEventType::RX_DONE) host_clock::delayAfterNextRead(signingDelay);
-        gateway.link.update(now, events[0]);
+        if (now >= gatewayResumeAt) gateway.link.update(now, events[0]);
+        else TEST_ASSERT_EQUAL_INT(int(RadioEventType::NONE), int(events[0].type));
+        if (skipGrants && events[0].type == RadioEventType::RX_DONE &&
+            MessageType(events[0].bytes[3]) == MessageType::PAYLOAD_REQUEST) {
+            // The Gateway accepted the Request. Sleep past the Grant launch window.
+            --skipGrants;
+            gatewayResumeAt = now + 2 * kSlotGuardUs + kControlLaunchUs + kRetuneLeadUs;
+        }
         for (size_t i = 1; i < peers.size(); ++i) {
             if (!peers[i]) continue;
             auto& freeAt = i == 1 ? clientFreeAt : peerFreeAt[i - 2];
@@ -247,6 +262,7 @@ struct Network {
                 case MessageType::ACK_BITMAP: if (!ack.length) ack = packet; break;
                 case MessageType::DATA:
                     if (peer != &client) break;
+                    clientDataSf.push_back(peer->radio.sf);
                     if (data.length && get32(data.bytes + 16) == get32(packet.bytes + 16)) {
                         TEST_ASSERT_EQUAL_UINT(data.length, packet.length);
                         TEST_ASSERT_EQUAL_UINT8_ARRAY(data.bytes, packet.bytes, data.length);
@@ -262,6 +278,15 @@ struct Network {
     void frame() {
         const auto end = (now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs;
         for (; now < end; now += 2000) tick();
+    }
+    void frames(unsigned count) {
+        for (unsigned i = 0; i < count; ++i) {
+            if (!client.payload.pending()) submit();
+            frame();
+        }
+    }
+    bool sentAt(uint8_t sf) const {
+        return std::find(clientDataSf.begin(), clientDataSf.end(), sf) != clientDataSf.end();
     }
 };
 
@@ -332,7 +357,7 @@ void secure_continuous_reports_resume_after_beacon_blackout() {
     for (unsigned i = 0; i < 3; ++i) net.frame();
     TEST_ASSERT_EQUAL_UINT(4, net.deliveries);
     TEST_ASSERT_TRUE(net.client.payload.pending());
-    net.tamper = MessageType::HELLO;
+    net.tamper = MessageType::NONE;
     net.frame();
     TEST_ASSERT_EQUAL_UINT(5, net.deliveries);
     TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
@@ -365,7 +390,7 @@ void eight_secure_clients_continue_through_grant_and_bitmap_loss() {
             net.dropForFirstClient = MessageType::SLOT_GRANT;
         }
         if (frame == 18) net.dropForFirstClient = MessageType::ACK_BITMAP;
-        if (frame == 24) net.dropForFirstClient = MessageType::HELLO;
+        if (frame == 24) net.dropForFirstClient = MessageType::NONE;
         service(net.client);
         for (auto& peer : net.otherClients) service(*peer);
         const auto firstClientConfirmations = confirmed[0];
@@ -489,14 +514,133 @@ void default_secure_client_requests_32_bytes_without_serial_input() {
     }
 }
 
+// ERR-093. A validated Request shows that the Client is active. Grants that
+// the Gateway itself fails to send must not age the session into the idle
+// reset, which would discard an unconfirmed SF9 trial and restart at SF7.
+void gateway_grant_failures_keep_an_active_clients_sf_trial() {
+    Network net;
+    net.clientMinSf = 9;
+    // Weak at SF7 and SF8, enough for SF9. With ADAPTIVE_LORA_REQUEST_SF_START
+    // that margin would open the session at SF9, so leave it out to keep the climb.
+    net.requestSnr = kAdrParams.requestStart ? kAdrMissingSnr : -11.0f;
+    for (unsigned i = 0; i < 12 && !net.sentAt(8); ++i) net.frames(1);
+    TEST_ASSERT_TRUE_MESSAGE(net.sentAt(8), "The search did not reach an SF8 trial");
+    TEST_ASSERT_FALSE(net.sentAt(9));
+    TEST_ASSERT_EQUAL_UINT(0, net.deliveries);
+    const auto before = net.clientDataSf.size();
+    net.skipGrants = kAdrParams.idleFrames - 1;
+    net.frames(kAdrParams.idleFrames - 1);
+    TEST_ASSERT_EQUAL_UINT(0, net.skipGrants);
+    TEST_ASSERT_EQUAL_UINT(before, net.clientDataSf.size());
+    net.frames(1);
+    TEST_ASSERT_GREATER_THAN_UINT(before, net.clientDataSf.size());
+    for (size_t i = before; i < net.clientDataSf.size(); ++i)
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(9, net.clientDataSf[i], "The Gateway restarted the search below SF9");
+    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
+    net.frames(3);
+    TEST_ASSERT_EQUAL_UINT(4, net.deliveries);
+    TEST_ASSERT_EQUAL_UINT8(9, net.client.link.telemetry().confirmedDataSf);
+}
+
+// ERR-095. A new Client that needs SF10 misses its first SF10 Grant, and the
+// Gateway cannot tell a lost Grant from lost DATA. The Request margin still
+// supports SF10 and no lower SF ever delivered, so the trial continues and
+// the next frame delivers at SF10 instead of returning to SF7 (ADR-060).
+void missed_sf10_grant_keeps_a_fresh_sessions_trial() {
+    Network net;
+    net.clientMinSf = 10;
+    net.requestSnr = -12.0f;  // Weak below SF9, enough for SF10.
+    for (unsigned i = 0; i < 12 && !net.sentAt(9); ++i) net.frames(1);
+    TEST_ASSERT_TRUE_MESSAGE(net.sentAt(9), "The search did not reach an SF9 trial");
+    TEST_ASSERT_FALSE(net.sentAt(10));
+    const auto before = net.clientDataSf.size();
+    net.dropGrants = 1;
+    net.frames(1);
+    TEST_ASSERT_EQUAL_UINT(0, net.dropGrants);
+    TEST_ASSERT_EQUAL_UINT(before, net.clientDataSf.size());
+    net.frames(1);
+    TEST_ASSERT_GREATER_THAN_UINT(before, net.clientDataSf.size());
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(10, net.clientDataSf[before], "The trial rolled back after one missed Grant");
+    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
+    net.frames(2);
+    TEST_ASSERT_EQUAL_UINT(3, net.deliveries);
+    TEST_ASSERT_EQUAL_UINT8(10, net.client.link.telemetry().confirmedDataSf);
+}
+
+// ERR-095. With ADAPTIVE_LORA_REQUEST_SF_START the first DATA of a session
+// uses the lowest SF that the Request margin supports. By default the
+// session starts at SF7 and climbs one SF per opportunity.
+void first_data_sf_follows_the_request_start_option() {
+    Network net;
+    net.clientMinSf = 9;
+    net.requestSnr = -11.0f;  // Weak at SF7 and SF8, enough for SF9.
+    net.frames(1);
+    TEST_ASSERT_FALSE(net.clientDataSf.empty());
+    TEST_ASSERT_EQUAL_UINT8(kAdrParams.requestStart ? 9 : kBaseSf, net.clientDataSf.front());
+    TEST_ASSERT_EQUAL_UINT(kAdrParams.requestStart ? 1 : 0, net.deliveries);
+}
+
+// H11. A Client that confirmed SF9 and then went silent past the idle
+// limit returns at SF9 from the remembered delivery, without a Request SNR
+// to help and without climbing from SF7 again.
+void returning_client_resumes_its_confirmed_sf_after_an_outage() {
+    Network net;
+    net.clientMinSf = 9;
+    net.requestSnr = -11.0f;  // Weak at SF7 and SF8, enough for SF9.
+    for (unsigned i = 0; i < 10 && net.deliveries < 3; ++i) net.frames(1);
+    TEST_ASSERT_EQUAL_UINT(3, net.deliveries);
+    TEST_ASSERT_EQUAL_UINT8(9, net.client.link.telemetry().confirmedDataSf);
+    const auto delivered = net.deliveries;
+    net.requestSnr = kAdrMissingSnr;
+    net.clientOutOfRange = true;
+    net.frames(kAdrParams.idleFrames + 2);
+    net.clientOutOfRange = false;
+    const auto before = net.clientDataSf.size();
+    for (unsigned i = 0; i < 6 && net.clientDataSf.size() == before; ++i) net.frames(1);
+    TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(before, net.clientDataSf.size(), "The Client did not return");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(9, net.clientDataSf[before], "The returning Client restarted below SF9");
+    net.frames(1);
+    TEST_ASSERT_GREATER_THAN_UINT(delivered, net.deliveries);
+}
+
+// H11. A new Client with a strong Request margin that misses its first
+// Grant stays at SF7: one random loss is not evidence of a weak link.
+void strong_client_keeps_sf7_after_a_lost_first_grant() {
+    Network net;
+    net.requestSnr = -2.0f;  // 5.5 dB above the SF7 threshold.
+    net.dropGrants = 1;
+    for (unsigned i = 0; i < 6 && net.dropGrants; ++i) net.frames(1);
+    TEST_ASSERT_EQUAL_UINT(0, net.dropGrants);
+    net.frames(3);
+    TEST_ASSERT_FALSE(net.clientDataSf.empty());
+    for (const auto sf : net.clientDataSf) TEST_ASSERT_EQUAL_UINT8(kBaseSf, sf);
+    TEST_ASSERT_GREATER_THAN_UINT(1, net.deliveries);
+}
+
+// ERR-095. A new Client whose Request margin at SF7 is thin, but whose DATA
+// needs SF8, climbs after one miss and delivers at the next opportunity.
+void fresh_client_with_a_thin_margin_climbs_after_one_miss() {
+    Network net;
+    net.clientMinSf = 8;
+    net.requestSnr = -7.0f;  // 0.5 dB above the SF7 threshold: the start stays at SF7.
+    for (unsigned i = 0; i < 6 && net.clientDataSf.empty(); ++i) net.frames(1);
+    TEST_ASSERT_FALSE(net.clientDataSf.empty());
+    for (const auto sf : net.clientDataSf) TEST_ASSERT_EQUAL_UINT8(kBaseSf, sf);  // Primary and retries.
+    TEST_ASSERT_EQUAL_UINT(0, net.deliveries);
+    const auto before = net.clientDataSf.size();
+    net.frames(1);
+    TEST_ASSERT_GREATER_THAN_UINT(before, net.clientDataSf.size());
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(8, net.clientDataSf[before], "The fresh Client waited for a second miss");
+    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
+}
+
 void secure_display_distinguishes_beacon_sync_and_exchange_age() {
     DisplaySnapshot snapshot;
-    snapshot.protocol = wireVersion;
     snapshot.config = config(2);
-    snapshot.multiclient.frame = 6;
+    snapshot.link.frame = 6;
     TEST_ASSERT_EQUAL_STRING("SYNC LAST WAIT", formatOledStatus(snapshot, 0).rows[2]);
 
-    auto& telemetry = snapshot.multiclient;
+    auto& telemetry = snapshot.link;
     telemetry.peer = {true, true, 1, 1000, -90, 5};
     telemetry.peerPeriodUs = kAdaptivePeriodUs;
     const uint64_t staleAt = telemetry.peer.atUs + 2 * uint64_t(kAdaptivePeriodUs);
@@ -784,7 +928,7 @@ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
         TEST_ASSERT_NULL(security.load(storage, device, entropy));
         PayloadPort payload;
         SerialLogger log;
-        MulticlientLink gateway(device, driver, log, payload, unusedBoot, 1, 32, security);
+        MulticlientLink gateway(device, driver, log, payload, 1, 32, security);
 
         host_clock::set(0);
         gateway.update(0, {});
@@ -900,11 +1044,92 @@ void randomized_128_client_secure_rotation_keeps_invariants() {
     TEST_ASSERT_GREATER_THAN_UINT(0, network.deliveries());
 }
 
+// Stationary Clients with fixed DATA SF floors drawn from a site survey
+// (55% SF7, 20% SF8, 17% SF9, 8% SF10), 4% control and 6% DATA loss and loop
+// stalls. The Request SNR in this model sits about one SF below the DATA
+// reach, and a v7 sweep of the mixed registry takes about 45-60 frames, so
+// each review is one sweep (ERR-095).
+struct FloorResult {
+    unsigned clients[4]{};
+    unsigned waiting[4]{};
+    uint32_t latestFirst[4]{};  // Latest first delivery among Clients that delivered.
+};
+
+FloorResult stationarySweep(uint32_t seed, AdrRule rule, unsigned frames) {
+    soak::Settings settings;
+    settings.seed = seed;
+    settings.rule = rule;
+    settings.clients = kPopulationLimit;
+    settings.registered = kPopulationLimit;
+    settings.stationaryFloors = true;
+    settings.mobilityPerMille = settings.outagePerMille = 0;
+    settings.clientRebootPerMille = settings.gatewayRebootPerMille = 0;
+    settings.frames = frames;
+    soak::Network network(settings);
+    network.run();
+    network.report("secure_128_stationary");
+    FloorResult result;
+    for (uint16_t i = 0; i < kPopulationLimit; ++i) {
+        const auto& client = network.client(i);
+        const unsigned floor = client.minSf - kBaseSf;
+        TEST_ASSERT_TRUE(floor < 4);
+        ++result.clients[floor];
+        uint32_t first = 0;
+        if (!network.firstDelivery(client.id, first)) ++result.waiting[floor];
+        else result.latestFirst[floor] = std::max(result.latestFirst[floor], first + 1);
+    }
+    std::printf("STATIONARY,seed=%lu,rule=%s,frames=%u,options=%s", static_cast<unsigned long>(seed),
+                adrRuleName(rule), frames, adrOptionsName());
+    for (unsigned floor = 0; floor < 4; ++floor)
+        std::printf(",sf%u=%u/%u/%lu", kBaseSf + floor, result.clients[floor], result.waiting[floor],
+                    static_cast<unsigned long>(result.latestFirst[floor]));
+    std::printf("\n");
+    return result;
+}
+
+// ERR-095. With the budget hold and the one-miss climb of a fresh session,
+// every Client delivers within kStationaryFrames of the Gateway start,
+// including the Clients that need SF10.
+constexpr unsigned kStationaryFrames = 400;  // 100 min at 15 s per frame.
+void stationary_128_client_registry_reaches_every_client() {
+    const auto result = stationarySweep(42, AdrRule::LEGACY, kStationaryFrames);
+    for (unsigned floor = 0; floor < 4; ++floor) {
+        TEST_ASSERT_GREATER_THAN_UINT(0, result.clients[floor]);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0, result.waiting[floor], "A Client never delivered");
+    }
+}
+
+#if defined(ADAPTIVE_LORA_LONG_SOAK)
+// Opt-in ERR-095 evidence: the stationary case over seeds 41-48 and two ADR
+// rules, printed per SF floor as clients/waiting/latest first-delivery frame.
+// ADAPTIVE_LORA_LONG_SOAK=1 runs every seed, a value from 41 to 48 runs that
+// seed alone so the sweep can be split across processes. The opt-in build
+// runs only this case.
+static_assert(ADAPTIVE_LORA_LONG_SOAK == 1 || (ADAPTIVE_LORA_LONG_SOAK >= 41 && ADAPTIVE_LORA_LONG_SOAK <= 48),
+              "ADAPTIVE_LORA_LONG_SOAK must be 1 or a seed from 41 to 48");
+void long_stationary_sweep_reaches_every_client() {
+    const uint32_t first = ADAPTIVE_LORA_LONG_SOAK == 1 ? 41 : ADAPTIVE_LORA_LONG_SOAK;
+    const uint32_t last = ADAPTIVE_LORA_LONG_SOAK == 1 ? 48 : ADAPTIVE_LORA_LONG_SOAK;
+    unsigned waiting = 0;
+    for (uint32_t seed = first; seed <= last; ++seed) {
+        for (const auto rule : {AdrRule::LEGACY, AdrRule::MARGIN_KALMAN}) {
+            const auto result = stationarySweep(seed, rule, kStationaryFrames);
+            for (unsigned floor = 0; floor < 4; ++floor) waiting += result.waiting[floor];
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, waiting, "A Client never delivered");
+}
+#endif
+
 void setUp() { Serial.output.clear(); }
 void tearDown() {}
 
 int main() {
     UNITY_BEGIN();
+#if defined(ADAPTIVE_LORA_LONG_SOAK)
+    RUN_TEST(long_stationary_sweep_reaches_every_client);
+    return UNITY_END();
+#endif
     RUN_TEST(rfc3610_ccm_known_answer);
     RUN_TEST(rfc5869_hkdf_known_answer);
     RUN_TEST(secure_exchange_and_retry_reuse_ciphertext);
@@ -918,6 +1143,12 @@ int main() {
     RUN_TEST(serial_probe_requires_a_provisioned_client_and_preserves_pending_payload);
     RUN_TEST(default_secure_client_requests_32_bytes_without_serial_input);
     RUN_TEST(secure_display_distinguishes_beacon_sync_and_exchange_age);
+    RUN_TEST(gateway_grant_failures_keep_an_active_clients_sf_trial);
+    RUN_TEST(missed_sf10_grant_keeps_a_fresh_sessions_trial);
+    RUN_TEST(first_data_sf_follows_the_request_start_option);
+    RUN_TEST(returning_client_resumes_its_confirmed_sf_after_an_outage);
+    RUN_TEST(strong_client_keeps_sf7_after_a_lost_first_grant);
+    RUN_TEST(fresh_client_with_a_thin_margin_climbs_after_one_miss);
     RUN_TEST(old_grant_cannot_activate_a_restarted_client);
     RUN_TEST(wire_shape_and_gateway_restart_reject_old_requests);
     RUN_TEST(data_rejects_each_altered_byte_and_all_short_lengths);
@@ -934,5 +1165,6 @@ int main() {
     RUN_TEST(randomized_secure_soak_keeps_slots_and_ack_meaning);
     RUN_TEST(full_secure_registry_serves_each_of_128_clients_once_per_sweep);
     RUN_TEST(randomized_128_client_secure_rotation_keeps_invariants);
+    RUN_TEST(stationary_128_client_registry_reaches_every_client);
     return UNITY_END();
 }

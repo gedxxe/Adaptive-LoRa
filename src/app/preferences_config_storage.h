@@ -2,6 +2,7 @@
 #pragma once
 #include <Preferences.h>
 #include "config_storage.h"
+#include "project_config.h"
 
 namespace adaptive_lora {
 // Exactly one instance in Esp32Firmware composition. No config policy here.

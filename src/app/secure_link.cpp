@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "secure_link.h"
-#if defined(ADAPTIVE_LORA_SECURE)
 #include <cstring>
 #include <mbedtls/platform_util.h>
-#include "research_roster.h"
+#include "payload_config.h"
 
 namespace adaptive_lora {
 using namespace secure;
@@ -48,7 +47,7 @@ const char* SecureLink::load(ConfigStorage& storage, const DeviceConfig& device,
         get16(record_ + 7) != device.gatewayId || get16(record_ + 9) != device.nodeId ||
         equal(record_ + 12, zero, epochBytes)) return "security_invalid_record";
     const uint16_t count = record_[11];
-    if (!count || count > kRegisteredCount || (!isGateway() && !registeredClient(device.nodeId, device.gatewayId, count)))
+    if (!count || count > kPopulationLimit || (!isGateway() && !registeredClient(device.nodeId, device.gatewayId, count)))
         return "security_invalid_registry";
     const size_t expected = recordPrefix + (isGateway() ? privateKeyBytes + count * keyBytes : publicKeyBytes + keyBytes);
     if (length != expected) return "security_invalid_length";
@@ -234,4 +233,3 @@ bool SecureLink::open(const uint8_t* bytes, size_t length, const Roster& roster,
     return ok;
 }
 }
-#endif

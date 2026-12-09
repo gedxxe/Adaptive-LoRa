@@ -18,6 +18,7 @@ bool probingHigher(const AdrState& state) {
 void clearProbe(AdrState& state) {
     state.probeReturn = 0;
     state.probeStartedFrame = 0;
+    state.trialLosses = 0;
 }
 
 void rollbackProbe(AdrState& state, uint32_t frame, const AdrParams& params) {
@@ -34,10 +35,11 @@ void rollbackProbe(AdrState& state, uint32_t frame, const AdrParams& params) {
 
 bool startRecoveryProbe(AdrState& state, uint8_t candidate, uint32_t frame, const AdrParams& params) {
     if (candidate <= state.desired || candidate > phy::maxDataSf ||
-        (state.recoveryFailedFrame && frame - state.recoveryFailedFrame < params.probeReceiptLimit))
+        (state.recoveryFailedFrame && frame - state.recoveryFailedFrame < params.recoveryCooldown))
         return false;
     state.probeReturn = state.desired;
     state.probeStartedFrame = frame;
+    state.trialLosses = 0;
     state.desired = candidate;
     state.locked = false;
     clearEvidence(state);
@@ -112,15 +114,21 @@ void resumeAdrAfterIdle(AdrState& state, uint32_t frame, const AdrParams& p) {
     startRecoveryProbe(state, state.deliveredSf, frame, p);
 }
 
+bool startAdrFromRequest(AdrState& state, float requestSnr, uint32_t frame, const AdrParams& p) {
+    // A session with an earlier delivery resumes from that SF instead.
+    if (!p.requestStart || !std::isfinite(requestSnr) || state.probeReturn || state.deliveredSf) return false;
+    uint8_t sf = phy::dataSf;
+    while (sf < phy::maxDataSf && requestSnr + p.dataOffsetDb[sf - phy::dataSf] -
+           p.requiredSnrDb[sf - phy::dataSf] < p.requestStartMarginDb) ++sf;
+    // The trial stays temporary until a receipt confirms it, like any higher SF.
+    return startRecoveryProbe(state, sf, frame, p);
+}
+
 bool applyAdrReceipt(AdrState& state, uint32_t receipt) {
     state.acknowledgedSf = receipt && receipt == state.deliveredFrame ? state.deliveredSf : 0;
     // A higher acknowledged SF is safe to remember. Lowering the hint requires a lock.
     state.recoverySf = std::max(state.recoverySf, state.acknowledgedSf);
-#if defined(ADAPTIVE_LORA_ROTATING)
     const auto deliveredOpportunity = state.deliveredOpportunity;
-#else
-    const auto deliveredOpportunity = receipt;
-#endif
     if (!probingHigher(state) || state.acknowledgedSf != state.desired || deliveredOpportunity < state.probeStartedFrame)
         return false;
     clearProbe(state);
@@ -162,11 +170,22 @@ AdrReview reviewAdr(AdrState& state, AdrRule rule, uint8_t sf, uint32_t frame,
     const bool higherTrial = probingHigher(state);
     if (higherTrial) {
         const bool admitted = sf == state.desired;
-        if (!admitted || frame - state.probeStartedFrame >= p.probeReceiptLimit ||
-            (lost && sf == phy::maxDataSf)) {
+        const bool expired = frame - state.probeStartedFrame >= p.probeReceiptLimit;
+        // The rotation forms the next group around the desired SF, so a Grant
+        // limited by this group's budget is not a failed trial (ERR-095). Keep
+        // the trial without a cooldown until its deadline.
+        if (!admitted && !expired) return {"recovery_budget"};
+        // The Gateway cannot tell a lost Grant from lost DATA. At the highest
+        // SF, keep the trial while the Request margin supports that SF. A
+        // session that never delivered has no lower SF to return to, so it
+        // keeps the trial until the deadline (ERR-095).
+        const bool retryMax = admitted && lost && sf == phy::maxDataSf && unconfirmedLoss &&
+            (!state.deliveredSf || ++state.trialLosses < p.maxSfTrialLosses);
+        if (!admitted || expired || (lost && sf == phy::maxDataSf && !retryMax)) {
             rollbackProbe(state, frame, p);
             return {admitted ? "recovery_failed" : "recovery_budget", AdrDecision::ROLLBACK};
         }
+        if (retryMax) return {"recovery_retry"};
         if (lost) {
             ++state.desired;
             return {"recovery_next", AdrDecision::UP};
@@ -200,7 +219,14 @@ AdrReview reviewAdr(AdrState& state, AdrRule rule, uint8_t sf, uint32_t frame,
         if (higherTrial) return {"recovery_wait_ack"};
         const bool weak = !unconfirmedLoss && (legacy ? countMisses(state.degradedHistory) >= p.legacyMisses :
             state.score >= p.upScore && state.estimate.margin(rule, sf, p) < p.upMarginDb);
-        const bool missing = lost && countMisses(state.missedHistory) >= p.legacyMisses;
+        // Until the session delivers once, one usable miss starts the climb
+        // unless the Request margin is good enough to try a lower SF. Under
+        // rotation each review is one sweep, and a Request SNR that overstates
+        // the DATA reach would otherwise cost two sweeps (ERR-095).
+        const bool thinMargin = !std::isfinite(obs.requestSnr) ||
+            obs.requestSnr + p.dataOffsetDb[index] - p.requiredSnrDb[index] < p.downMarginDb;
+        const unsigned needed = state.deliveredSf || !thinMargin ? p.legacyMisses : p.freshMisses;
+        const bool missing = lost && countMisses(state.missedHistory) >= needed;
         if (weak || missing) {
             const float score = state.score;
             if (sf == phy::maxDataSf) {
@@ -274,5 +300,12 @@ const char* adrDecisionName(AdrDecision decision) {
         case AdrDecision::ROLLBACK: return "rollback";
     }
     return "unknown";
+}
+
+const char* adrOptionsName() {
+    static constexpr const char* names[] = {
+        "none", "request_sf_start", "early_downshift", "request_sf_start+early_downshift", "sf10_retry",
+        "request_sf_start+sf10_retry", "early_downshift+sf10_retry", "request_sf_start+early_downshift+sf10_retry"};
+    return names[ADAPTIVE_LORA_REQUEST_SF_START | ADAPTIVE_LORA_EARLY_DOWNSHIFT << 1 | ADAPTIVE_LORA_SF10_RETRY << 2];
 }
 }

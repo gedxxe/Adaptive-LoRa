@@ -8,15 +8,47 @@ enum class AdrRule : uint8_t { LEGACY = 0, MARGIN_EWMA = 1, MARGIN_KALMAN = 2 };
 enum class AdrOutcome : uint8_t { ABSENT, OK_FIRST, RESCUED_SAME_SF, LOST_ALL, PRIMARY_MISS, EXCLUDED };
 enum class AdrDecision : uint8_t { HOLD, UP, DOWN, ROLLBACK };
 
+// SF policy build options (docs/en/BUILD_OPTIONS.md). Each is off unless defined to 1.
+#if !defined(ADAPTIVE_LORA_REQUEST_SF_START)
+#define ADAPTIVE_LORA_REQUEST_SF_START 0
+#endif
+#if !defined(ADAPTIVE_LORA_EARLY_DOWNSHIFT)
+#define ADAPTIVE_LORA_EARLY_DOWNSHIFT 0
+#endif
+#if !defined(ADAPTIVE_LORA_SF10_RETRY)
+#define ADAPTIVE_LORA_SF10_RETRY 0
+#endif
+static_assert(ADAPTIVE_LORA_REQUEST_SF_START == 0 || ADAPTIVE_LORA_REQUEST_SF_START == 1,
+              "ADAPTIVE_LORA_REQUEST_SF_START must be 0 or 1");
+static_assert(ADAPTIVE_LORA_EARLY_DOWNSHIFT == 0 || ADAPTIVE_LORA_EARLY_DOWNSHIFT == 1,
+              "ADAPTIVE_LORA_EARLY_DOWNSHIFT must be 0 or 1");
+static_assert(ADAPTIVE_LORA_SF10_RETRY == 0 || ADAPTIVE_LORA_SF10_RETRY == 1,
+              "ADAPTIVE_LORA_SF10_RETRY must be 0 or 1");
+
+// Counts are in this Client's scheduled opportunities: under rotation one
+// opportunity is one sweep of the registry.
 struct AdrParams {
-    uint8_t version = 5;
+    uint8_t version = 6;
     uint8_t legacyWindow = 3;
     uint8_t legacyMisses = 2;
     uint8_t confirmations = 3;
-    uint8_t firstBeforeProbe = 6;
+    // First-attempt deliveries before a lower SF is tried. Early downshift
+    // uses the lock count, so a stale higher-SF reservation ends sooner.
+    uint8_t firstBeforeProbe = ADAPTIVE_LORA_EARLY_DOWNSHIFT ? 3 : 6;
     uint8_t probeReceiptLimit = 6;
+    // Opportunities after a failed higher-SF trial before the next one.
+    uint8_t recoveryCooldown = 6;
+    // Losses at the highest DATA SF that one trial may take while the Request
+    // margin supports that SF. A lost Grant looks like lost DATA (ERR-095).
+    uint8_t maxSfTrialLosses = ADAPTIVE_LORA_SF10_RETRY ? 2 : 1;
     uint8_t rollbackHold = 8;
     uint8_t idleFrames = 4;
+    // Misses that start the climb before a session's first delivery, when the
+    // Request margin is below downMarginDb or absent (ERR-095).
+    uint8_t freshMisses = 1;
+    // Start a new session at the lowest SF its first Request margin supports.
+    bool requestStart = ADAPTIVE_LORA_REQUEST_SF_START == 1;
+    float requestStartMarginDb = 0.0f;
     float alpha = 0.25f;
     float decay = 0.75f;
     float lostWeight = 1.0f;
@@ -46,8 +78,10 @@ constexpr bool finiteAdrValue(float value) {
 constexpr bool validAdrParams(const AdrParams& p) {
     if (!p.legacyMisses || p.legacyMisses > p.legacyWindow || p.legacyWindow > 8 ||
         !p.confirmations || p.confirmations > p.firstBeforeProbe || p.confirmations > p.probeReceiptLimit ||
-        p.probeReceiptLimit <= phy::maxDataSf - phy::dataSf ||
-        !p.idleFrames || !(p.alpha > 0 && p.alpha <= 1) || !(p.decay >= 0 && p.decay < 1) ||
+        p.probeReceiptLimit <= phy::maxDataSf - phy::dataSf || !p.recoveryCooldown ||
+        p.recoveryCooldown > p.probeReceiptLimit || !p.maxSfTrialLosses ||
+        !finiteAdrValue(p.requestStartMarginDb) ||
+        !p.idleFrames || !p.freshMisses || p.freshMisses > p.legacyMisses || !(p.alpha > 0 && p.alpha <= 1) || !(p.decay >= 0 && p.decay < 1) ||
         !finiteAdrValue(p.lostWeight) || !(p.rescuedWeight >= 0 && p.rescuedWeight <= p.lostWeight) ||
         !(p.upScore > 0 && p.upScore * (1 - p.decay) < p.lostWeight) ||
         !finiteAdrValue(p.upMarginDb) || !finiteAdrValue(p.downMarginDb) ||
@@ -98,9 +132,7 @@ struct AdrState {
     uint32_t boot = 0;
     uint32_t lastRequest = 0;
     uint32_t deliveredFrame = 0;
-#if defined(ADAPTIVE_LORA_ROTATING)
     uint32_t deliveredOpportunity = 0;
-#endif
     uint32_t probeStartedFrame = 0;
     uint32_t recoveryFailedFrame = 0;
     uint8_t desired = phy::dataSf;
@@ -113,6 +145,7 @@ struct AdrState {
     uint8_t degradedHistory = 0;
     uint8_t missedHistory = 0;
     uint8_t probeReturn = 0;
+    uint8_t trialLosses = 0;  // Losses at the highest SF in the current higher-SF trial.
     uint8_t hold = 0;
     bool locked = false;
     float filteredSnr = kAdrMissingSnr;
@@ -128,6 +161,8 @@ struct AdrReview {
 
 AdrOutcome classifyAdr(bool requested, bool usable, bool accepted, bool retried);
 void resumeAdrAfterIdle(AdrState& state, uint32_t frame, const AdrParams& params = kAdrParams);
+// With requestStart, try the lowest SF that the first Request of a session supports.
+bool startAdrFromRequest(AdrState& state, float requestSnr, uint32_t frame, const AdrParams& params = kAdrParams);
 bool applyAdrReceipt(AdrState& state, uint32_t receipt);
 bool expireAdrProbe(AdrState& state, uint32_t frame, const AdrParams& params = kAdrParams);
 AdrReview reviewAdr(AdrState& state, AdrRule rule, uint8_t observedSf, uint32_t frame,
@@ -135,4 +170,6 @@ AdrReview reviewAdr(AdrState& state, AdrRule rule, uint8_t observedSf, uint32_t 
 const char* adrRuleName(AdrRule rule);
 const char* adrOutcomeName(AdrOutcome outcome);
 const char* adrDecisionName(AdrDecision decision);
+// Build options that change the SF policy, as reported by status, or "none".
+const char* adrOptionsName();
 }
