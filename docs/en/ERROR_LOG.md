@@ -313,6 +313,13 @@ instead of hanging. `status` reports `loop_watchdog=1`. Only the single
 wire-v7 TX path remains, and it checks the slot deadline before SET_TX.
 A stuck BUSY line on a fixture (B6) is still needed to observe the reset.
 
+### Status note — iteration 052, 2026-12-10
+
+The loop watchdog now starts at the end of setup instead of its start
+(ERR-098, ADR-061). It still covers every loop pass, so the TX launch
+wait of this entry still resets the board after 5 s. A stuck BUSY line on
+a fixture (B6) is still needed to observe the reset.
+
 ## ERR-022 - Capture interruption reported as successful completion
 
 REPRODUCED, correction pending, Iteration013. Exact012 tools/capture_bench.py executed with fake serial objects and an injected KeyboardInterrupt: exit0, errors=[], no interruption marker, no chunk timestamp files. No physical port opened. Evidence logs/test/iteration-013-capture-reproduction.log. Root cause: interrupt except branch passes without recording incomplete state. Missing timestamp/offset and final-fragment evidence also prevents reliable CSV extraction; bounded4096-byte raw streaming itself is preserved.
@@ -346,6 +353,17 @@ reads. `tools/install_secure_nvs.py` installs into `alora_nvs` and, with
 `0.3.0`. The backup procedure is no longer part of the operator flow.
 Erasing the default `nvs` on a provisioned board (B6) remains to be
 observed.
+
+### Status note — iteration 052, 2026-12-10
+
+The fix is now tested at the adapter on the host. The native build
+compiles `PreferencesConfigStorage` against a host `Preferences`
+stand-in that records each partition label (ADR-062).
+`test_firmware_adapter_uses_only_the_dedicated_partition` checks that
+every open names `alora_nvs` and that a role record that an older image
+wrote to the default `nvs` is not read. It fails when the adapter omits
+the label. The erase test on a board is still pending (B6).
+[Mutation runs](../../logs/test/iteration-052-mutations.log)
 
 ## ERR-024 - Publication auto-review did not recognize attached authorization
 
@@ -833,6 +851,15 @@ The corresponding display test checks TX, RX and ACK history independently.
 Both pass in `logs/test/iteration-025-final-native_adaptive.log`. Actual
 IRQ service and display timing on the boards remain unmeasured.
 
+### Status note — iteration 052, 2026-12-10
+
+Wire-v7 regression test: `gateway_stall_across_a_primary_slot_does_not_train_adr`
+stalls the Gateway after its Grant across three primary slots. Every
+frame delivers in a retry, each link sample reads
+`adr=rx_window_unobserved,timing=invalid`, and the Client stays at SF7.
+It fails when the Gateway stops recording the unobserved slot.
+[Mutation runs](../../logs/test/iteration-052-mutations.log)
+
 ## ERR-051 — SF10 DATA range and separation from control in the host test
 
 The new cases initially failed because the decoder and the ADR policy
@@ -885,6 +912,16 @@ needed to verify that receipt on the returning Request. See
 All three reproductions exited 1. The recovery hint and receipt evidence
 now survive reservation expiry in the same session. See ADR-036 and the
 final adaptive test log. Physical reproduction and retest are pending.
+
+### Status note — iteration 052, 2026-12-10
+
+Wire-v7 regression test: `outage_during_a_downshift_trial_returns_to_the_previous_sf`.
+A Client confirmed at SF8 starts an SF7 trial, then fades below SF7 and
+loses contact. After an outage past the idle limit it resumes at SF8 in
+the first frame. After a shorter outage at most one frame is lost before
+the rollback. It fails when the idle resume uses the last delivered SF or
+when a lost trial frame does not roll back.
+[Mutation runs](../../logs/test/iteration-052-mutations.log)
 
 ## ERR-054 — Optional Markdown preview dependency missing
 
@@ -957,6 +994,15 @@ Client ACK receipts, and continue reporting. The earlier success-counter
 test never reached the limit. Without a review, it could not evaluate
 the old deadline at all. Native cases now verify frame-based rollback
 with capped counters and after missing reviews. Field behavior is pending.
+
+### Status note — iteration 052, 2026-12-10
+
+Wire-v7 regression test: `lower_sf_trial_expires_without_a_receipt`. The
+Gateway accepts every SF7 trial frame, but no ACK bitmap reaches the
+Client, so no Request carries an SF7 receipt. Within the receipt limit the
+Grants return to SF8, no frame is lost, and the Client keeps SF8 as its
+confirmed SF. It fails when a lower SF can lock without a receipt.
+[Mutation runs](../../logs/test/iteration-052-mutations.log)
 
 ## ERR-060 — Documentation verification launcher and log path
 
@@ -1688,3 +1734,58 @@ builds. The verification matrix now runs the native suites once with the
 defaults and once with every SF option.
 [Native, defaults](../../logs/test/iteration-049-native.log) ·
 [Native, SF options](../../logs/test/iteration-049-native-options.log)
+
+## ERR-098 — The loop watchdog could reset a board whose radio does not answer
+
+Severity MEDIUM. Status FIXED — verified on the host, UNVERIFIED on the
+boards. Iteration 052, `FirmwareRuntime`, firmware `0.3.0-alpha.1`,
+wire v7.
+
+Found by source inspection during the iteration 052 failure-mode review,
+not on a board. Since iteration 049 `FirmwareRuntime::setup` added the
+loop task to the task watchdog before it loaded the configuration and
+started the radio. The installed Arduino ESP32 3.3.11 core sets a 5 s
+timeout with a panic (`CONFIG_ESP_TASK_WDT_TIMEOUT_S=5`,
+`CONFIG_ESP_TASK_WDT_PANIC=y`). When the SX1262 does not answer,
+RadioLib 7.8.1 `SX126x::findChip` makes up to ten detection attempts.
+Each runs `reset(true)`, which retries standby for 1000 ms, and reads the
+version register, whose BUSY wait has its own 1000 ms timeout. The
+detection alone outlasts the watchdog, so such a board would reset inside
+setup on every boot. It would never log `RADIO_INIT` with
+`result=failed`, never reach `STATUS` and never accept a console command.
+The total detection time is NOT MEASURED.
+
+The watchdog now starts at the end of setup, on the provisioning path and
+on the radio path (ADR-061). Every setup step is bounded: NVS reads, the
+credential load and RadioLib's own timeouts.
+`loop_watchdog_starts_after_setup_even_when_the_radio_fails` checks that
+the watchdog is not running while the radio starts, that the failed start
+is logged and that the console answers `status`. It fails against the
+unfixed source. Its first version also checked the log before a loop
+pass had drained it; that assertion now follows a loop pass, and the
+saved red run uses the final test. A board with a disconnected radio is
+needed to observe the boot (B6).
+[Red](../../logs/test/iteration-052-red-watchdog.log) ·
+[Native](../../logs/test/iteration-052-native.log)
+
+## ERR-099 — A shell escape and a stopped run broke two local builds
+
+Severity LOW. Status FIXED — workaround documented. Iteration 052, host
+test tooling on Windows, no firmware impact.
+
+Neither fault reached a commit. A Python edit script passed inline
+through the agent's shell turned the two characters of a C++ `\n` escape
+into a line break, and the native build failed with "missing terminating
+' character". Edit scripts now go to a file first.
+
+Later a background verification script was stopped after a source
+change. The agent's stop request ended only the wrapping shell. The
+script went on to its next step, a native run with every SF option, in
+the same `.pio/build/native` folder as the agent's later runs. PlatformIO
+failed to remove `.pio/build` (`WinError 145`) and to link against
+missing objects, and a second verification run overlapped the first.
+Both script process trees were ended, `.pio/build` was removed, and every
+run from that window was discarded and repeated: the failing watchdog
+test against the unfixed source, then the full matrix. Before stopping a
+background run, end its whole process tree and check that no `pio` or
+`program.exe` process remains.

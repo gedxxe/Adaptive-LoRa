@@ -115,7 +115,8 @@ test, an analytical model, a simulation and a physical measurement.
   nothing physical yet. Their numbers are model output.
 
 Write and report with these labels. Never promote a model or a fake-radio
-test to RF proof.
+test to RF proof. The [assurance page](../en/ASSURANCE.md#evidence-classes)
+groups them into five classes for its traceability and readiness tables.
 
 ## Out of scope
 

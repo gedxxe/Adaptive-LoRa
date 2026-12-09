@@ -3514,3 +3514,79 @@ are unchanged. Claude worked as the only agent.
 - Physical: NOT MEASURED.
 - Publication: the owner asked for the merge to `main` in this iteration.
 - Next: B9, B1 and B6 on the bench, then the rest of H11.
+
+## Iteration 052 assurance, watchdog start and ADR coverage
+
+2026-12-10 WIB. Branch `claude/052-assurance-and-adr-coverage` from
+`main` at `56dfcabb6372b0ea38537318de739397fb013304`. Release
+`0.3.0-alpha.1`, unreleased. Wire, PHY, NVS layout and the credential
+format are unchanged. Claude worked as the only agent and read the
+reading order (AGENTS.md, agent guide, CONTEXT, STATE, REPO_MAP, the solo
+role card, VERIFY, the backlog and the latest records) at `56dfcab`.
+
+- Objective: the owner asked for an implementation pass as principal
+  engineer: close the highest-priority open host items, keep a
+  requirement-to-test trace, a failure-mode review, a technical debt
+  register and a readiness matrix with explicit evidence classes, and
+  integrate after the quality gates.
+- ERR-098 (ADR-061), `src/app/firmware_runtime.cpp`: the failure-mode
+  review found by source inspection that the loop watchdog started before
+  the radio. With an SX1262 that does not answer, RadioLib 7.8.1 makes up
+  to ten detection attempts with 1000 ms waits, longer than the 5 s
+  task watchdog with panic of the installed core, so such a board would
+  have reset on every boot without a console. The watchdog now starts at
+  the end of setup on both paths. `loop_watchdog_starts_after_setup_even_when_the_radio_fails`
+  failed against the unfixed source and passes now.
+  [Red](../../logs/test/iteration-052-red-watchdog.log)
+- H11, `test/test_secure_link`: `gateway_stall_across_a_primary_slot_does_not_train_adr`,
+  `lower_sf_trial_expires_without_a_receipt` and
+  `outage_during_a_downshift_trial_returns_to_the_previous_sf` (ERR-050,
+  ERR-059, ERR-053). The harness gained a DATA SNR for the first Client,
+  a Gateway stall from its Grant to the end of that Client's primary
+  DATA, and an output recorder. No production defect was found. All
+  three passed on the first run.
+- `secure_logs_carry_no_payload_or_credential_bytes` checks status,
+  configuration, probe, delivery, retry and link-sample output on both
+  roles against the fixture keys, the public point and the sample bytes,
+  as text and as hex.
+- ERR-023 (ADR-062): the native build now compiles
+  `PreferencesConfigStorage` against the host stand-in
+  `test/support/platform/Preferences.h`, which records each partition
+  label and refuses a firmware build.
+  `test_firmware_adapter_uses_only_the_dedicated_partition` checks the
+  `alora_nvs` label and that a record in the default `nvs` is ignored.
+- Mutation check: each new test was run against a source with its rule
+  removed and failed, seven runs for the link tests and one for the
+  adapter. The sources were restored from `HEAD` after each run.
+  [Mutation runs](../../logs/test/iteration-052-mutations.log)
+- Assurance: `docs/en/ASSURANCE.md` with 25 traced requirements, the
+  readiness of 12 areas, 14 failure modes and 10 debt items. PROGRESS,
+  REPO_MAP, VERIFY, the guide, CONTEXT, WRITING, FIRMWARE, the research
+  map, the build options page and the changelog point to it or follow the
+  watchdog change. The checker checks its links.
+- ERR-099: an inline edit script broke a C++ escape, and a stopped
+  background run kept running and overlapped later runs in the same
+  build folder. Every run from that window was discarded and repeated
+  from a clean `.pio/build`.
+- Builds: `pio run -e heltec_wifi_lora_32_V3_secure` returned 0:
+  463,888 B image, 49,448 B static RAM, 451,204 B program flash, the
+  same as iteration 051. The application-only option build returned 0.
+  [Builds](../../logs/build/iteration-052-build.log)
+- Native: `pio test -e native -v` passed 248/248 with zero skipped
+  cases: SF policy 16, NVS store 57, display 5, console 10, radio driver
+  73, role record 13, rotation 5, runtime 8, wire v7 40, logger 8,
+  SX1262 adapter 13. With all three SF options `pio test -e native`
+  passed 248/248.
+  [Native](../../logs/test/iteration-052-native.log) ·
+  [SF options](../../logs/test/iteration-052-native-options.log)
+- Python: `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 85/85 and `python tools/check_consistency.py` passed.
+  [Python](../../logs/test/iteration-052-python.log)
+- Toolchain: PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32
+  3.3.11, RadioLib 7.8.1. Logs replace workstation paths with
+  `<WORKSPACE>` and `<USER_HOME>` and trim trailing whitespace.
+- Physical: NOT MEASURED. No board was connected.
+- Publication: the owner asked for integration into `main` after the
+  quality gates.
+- Next: B9, B1 and B6 on the bench, including a boot with the radio held
+  in reset (ERR-098), then the owner decision of H12.

@@ -18,7 +18,7 @@ reports its SF options in `SCHEDULE_CONFIG`, and every board reports
 | `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | `0`, `1` | `0` | A locked Client tries the next lower SF after three first-attempt deliveries instead of six, so a stale higher-SF reservation ends sooner (ERR-092). The lower SF still needs the rule's SNR or margin condition. | `adr_options=early_downshift` |
 | `ADAPTIVE_LORA_SF10_RETRY` | `0`, `1` | `0` | An SF10 trial survives one loss when the Request margin supports SF10, because the Gateway cannot tell a lost Grant from lost DATA (ERR-095). | `adr_options=sf10_retry` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | A Client queues no synthetic sample. The application submits payloads, or the operator sends `probe`. | `auto_sample=0` |
-| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Adds the Arduino loop task to the ESP-IDF task watchdog. A loop that stops returning for 5 s resets the board. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
+| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Adds the Arduino loop task to the ESP-IDF task watchdog at the end of setup. A loop that stops returning for 5 s resets the board. Setup runs before the watchdog, so a radio that does not answer reports `RADIO_INIT` with `result=failed` and the console stays usable (ERR-098). Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
 
 Combined SF options appear joined by `+`, for example
 `adr_options=request_sf_start+sf10_retry`, and the factory image reports

@@ -18,7 +18,7 @@ files.
 | `src/` | Firmware. Pure protocol code and role state machines are host-testable. |
 | `test/` | Unity suites and the fakes, host platform shims and soak harness |
 | `tools/` | Host models, capture, provisioning, the consistency checker and their tests |
-| `docs/en/`, `docs/zh-CN/` | Canonical English pages and the Chinese companion |
+| `docs/en/`, `docs/zh-CN/` | Canonical English pages and the Chinese companion. The records and the [assurance page](../en/ASSURANCE.md) are English only. |
 | `docs/agents/` | This guide. English only. |
 | `docs/research/`, `docs/references/` | Research map, figures, figure sources and paper notes |
 | `logs/` | Saved build, test and capture output by iteration. [Index](../../logs/README.md) |
@@ -49,20 +49,21 @@ files.
 
 ## Tests
 
-The `native` environment builds the production sources in `src/common/`
-and `src/app/` with host shims from `test/support/platform/`. Only the
-Arduino `Preferences` adapter stays out.
+The `native` environment builds every production source in `src/common/`
+and `src/app/` with host shims from `test/support/platform/`. Since
+iteration 052 that includes the Arduino `Preferences` adapter, built
+against a host stand-in that records each partition label.
 
 | Suite | Covers |
 |---|---|
-| `test_role_config`, `test_config_store`, `test_provisioning_console` | Role record, NVS blob, readback and the console parser |
+| `test_role_config`, `test_config_store`, `test_provisioning_console` | Role record, NVS blob, readback, the `alora_nvs` partition label of the `Preferences` adapter and the console parser |
 | `test_serial_logger` | Bounded log queue and whole-line drops |
 | `test_radio_driver`, `test_sx1262_adapter` | Radio state, deadlines, IRQ handling and the SX1262 adapter |
 | `test_adr_policy` | SF policy rules, trials, receipts and the SF build options |
 | `test_rotation` | Registry IDs and the group selector |
 | `test_runtime` | Provisioning, status lines, config save, serial budget, reboot and display gating |
 | `test_display` | OLED pages and bus failure handling |
-| `test_secure_link` | Crypto vectors, envelope, provisioning, timing budget, ADR integration and soaks up to 128 Clients |
+| `test_secure_link` | Crypto vectors, envelope, provisioning, timing budget, log secrecy, ADR integration and soaks up to 128 Clients |
 
 | Support file | Role |
 |---|---|
@@ -70,7 +71,7 @@ Arduino `Preferences` adapter stays out.
 | `test/support/fake_radio_hardware.h` | Fake `RadioHardware` for driver tests |
 | `test/support/fake_config_storage.h` | Fake NVS for configuration tests |
 | `test/support/soak_network.h` | Seeded shared-channel soak over the production state machines |
-| `test/support/platform/` | Host versions of Arduino, RadioLib, ESP-IDF and Mbed TLS headers. Never built into firmware. |
+| `test/support/platform/` | Host versions of Arduino, `Preferences`, RadioLib, ESP-IDF and Mbed TLS headers. Never built into firmware. |
 
 ## Host tools
 
@@ -105,6 +106,7 @@ Change a fact at its source, then update the copies in the same change.
 | Registry size | The provisioned credentials | Setup guides, protocol page |
 | Capacity tables | Native test output (`-v`), `tools/model_multiclient.py` | Protocol pages |
 | Build and test results | `logs/`, BUILD_MEMORY | PROGRESS current-state table |
+| Requirement traceability, failure modes, readiness and technical debt | [ASSURANCE](../en/ASSURANCE.md) | PROGRESS claims table, [backlog](BACKLOG.md) |
 | Iteration, ERR and ADR numbers | BUILD_MEMORY, ERROR_LOG, DECISIONS | [STATE](STATE.md) |
 | Decisions | DECISIONS, English and Chinese | — |
 | Faults and status | ERROR_LOG | — |
