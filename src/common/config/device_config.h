@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "project_config.h"
 #include "radio_config.h"
+#include "regional_profiles.h"
 
 namespace adaptive_lora {
 enum class DeviceRole : uint8_t { UNSET = 0, GATEWAY = 1, CLIENT = 2 };
@@ -25,16 +26,27 @@ struct DeviceConfig {
     phy::RfSettings rf{};                                // Channel centre, kHz, and TX power, dBm.
     uint8_t payloadCeiling = kDefaultPayloadCeiling;     // DATA bytes per registry position.
     Workload workload = kDefaultWorkload;
+    regulatory::Installation site{};                     // Regional profile, antenna and feeder.
 };
 const char* roleName(DeviceRole role);
 const char* workloadName(Workload workload);
-const char* validateConfig(const DeviceConfig& config);  // nullptr means valid.
-// Schema 2 record, and the schema 1 record that the decoder still reads.
-constexpr size_t kConfigBlobSize = 32;
+const char* regionalProfileName(regulatory::ProfileId profile);
+// nullptr means valid. The last rules are the regional RF profile checks
+// of checkRfCompliance, so a valid record may transmit on this board.
+const char* validateConfig(const DeviceConfig& config);
+// A record that is valid except that it names no regional RF profile.
+constexpr char kRfProfileMissing[] = "rf_profile_missing";
+// Schema 3 record, and the schema 2 and 1 records that the decoder still reads.
+constexpr size_t kConfigBlobSize = 36;
+constexpr size_t kConfigBlobSizeV2 = 32;
 constexpr size_t kConfigBlobSizeV1 = 24;
 bool encodeConfig(const DeviceConfig& config, uint8_t* bytes, size_t capacity);
-// A schema 1 record decodes with the defaults for the fields it lacks.
-// storedSchema, when given, receives the schema of the stored bytes.
+// A schema 1 or 2 record decodes with the defaults for the fields it lacks
+// and no regional RF profile. Such a record, or any record whose only fault
+// is the missing profile, returns kRfProfileMissing and still fills config
+// and storedSchema, so the console can stage the profile. Every other error
+// leaves both untouched. storedSchema receives the schema of the stored bytes.
 const char* decodeConfig(const uint8_t* bytes, size_t length, DeviceConfig& config,
                          uint16_t* storedSchema = nullptr);
+bool rfProfileMissing(const char* error);
 }  // namespace adaptive_lora

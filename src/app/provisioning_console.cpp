@@ -31,6 +31,27 @@ bool smallSigned(const char* text, int32_t& value) {
     value = negative ? -magnitude : magnitude;
     return true;
 }
+// A decibel value with at most one decimal, such as 2.5, in 0.1 dB units.
+bool tenths(const char* text, int32_t& value) {
+    if (!text || !*text) return false;
+    const bool negative = *text == '-';
+    const char* p = negative ? text + 1 : text;
+    int32_t whole = 0;
+    int digits = 0;
+    for (; *p >= '0' && *p <= '9'; ++p, ++digits) {
+        if (whole > 1000) return false;
+        whole = whole * 10 + (*p - '0');
+    }
+    int32_t fraction = 0;
+    if (*p == '.') {
+        ++p;
+        if (*p < '0' || *p > '9' || p[1]) return false;
+        fraction = *p++ - '0';
+    }
+    if (!digits || *p) return false;
+    value = (negative ? -1 : 1) * (whole * 10 + fraction);
+    return true;
+}
 }
 ConsoleAction ProvisioningConsole::feed(char byte) {
     if (byte == '\r' || byte == '\n') {
@@ -91,6 +112,28 @@ ConsoleAction ProvisioningConsole::execute() {
         if (!std::strcmp(value, "application")) candidate.workload = Workload::APPLICATION;
         else if (!std::strcmp(value, "synthetic")) candidate.workload = Workload::SYNTHETIC;
         else { error_ = "invalid_workload"; return ConsoleAction::ERROR; }
+    } else if (!std::strcmp(key, "rf-profile")) {
+        const regulatory::Profile* found = nullptr;
+        for (const auto& profile : regulatory::kProfiles)
+            if (!std::strcmp(value, profile.name)) found = &profile;
+        if (!found) { error_ = "invalid_rf_profile"; return ConsoleAction::ERROR; }
+        candidate.site.profile = found->id;
+        candidate.site.revision = found->revision;
+    } else if (!std::strcmp(key, "band-filter")) {
+        if (!std::strcmp(value, "fitted")) candidate.site.bandFilter = true;
+        else if (!std::strcmp(value, "none")) candidate.site.bandFilter = false;
+        else { error_ = "invalid_band_filter"; return ConsoleAction::ERROR; }
+    } else if (!std::strcmp(key, "antenna-gain-dbi") || !std::strcmp(key, "feeder-loss-db")) {
+        int32_t ddb = 0;
+        if (!tenths(value, ddb)) { error_ = "invalid_number"; return ConsoleAction::ERROR; }
+        const bool gain = key[0] == 'a';
+        if (gain ? (ddb < regulatory::kMinAntennaGainDdbi || ddb > regulatory::kMaxAntennaGainDdbi)
+                 : (ddb < 0 || ddb > regulatory::kMaxFeederLossDdb)) {
+            error_ = "invalid_field_or_range";
+            return ConsoleAction::ERROR;
+        }
+        if (gain) candidate.site.antennaGainDdbi = static_cast<int16_t>(ddb);
+        else candidate.site.feederLossDdb = static_cast<uint16_t>(ddb);
     } else if (!std::strcmp(key, "tx-power-dbm")) {
         int32_t dbm = 0;
         if (!smallSigned(value, dbm)) { error_ = "invalid_number"; return ConsoleAction::ERROR; }

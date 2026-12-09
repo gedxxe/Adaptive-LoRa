@@ -45,7 +45,10 @@ private:
     void serviceDisplay(uint64_t now);
     static bool receivePayload(void* context, const PayloadDelivery& packet);
 
+    void showRfProfile(const DeviceConfig& config);
+    void showAirtime();
     DeviceConfig loaded_{};
+    multiclient::Feasibility feasibility_{};
     const char* loadError_ = "not_loaded";
     ConfigStorage& storage_;
     secure::Entropy entropy_;

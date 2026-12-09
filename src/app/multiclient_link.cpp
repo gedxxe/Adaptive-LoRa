@@ -12,6 +12,8 @@ using namespace multiclient;
 namespace {
 constexpr uint8_t kAdrIdleFrames = kAdrParams.idleFrames;
 constexpr uint32_t kRetuneRetryUs = 5000;
+// How often a Gateway held back by its airtime budget checks it again.
+constexpr uint32_t kAirtimeRetryUs = 1000000;
 
 void formatAdrNumber(char (&buffer)[16], float value) {
     if (std::isfinite(value)) std::snprintf(buffer, sizeof(buffer), "%.4g", value);
@@ -37,11 +39,15 @@ uint32_t MulticlientLink::opportunity(uint8_t slot) const {
     return opportunities_[adrIndex(slot)];
 }
 
-bool MulticlientLink::selectGroup() {
+Roster MulticlientLink::nextGroup(Rotation& rotation) const {
     uint8_t profiles[kPopulationLimit];
-    for (uint16_t i = 0; i < rotation_.count; ++i)
+    for (uint16_t i = 0; i < rotation.count; ++i)
         profiles[i] = std::max(adr_[i].desired, adr_[i].reservedSf);
-    const auto group = rotation_.select(config_.gatewayId, payloadCeiling_, profiles);
+    return rotation.select(config_.gatewayId, payloadCeiling_, profiles);
+}
+
+bool MulticlientLink::selectGroup() {
+    const auto group = nextGroup(rotation_);
     if (!group.count) return false;
     roster_ = group;
     for (uint8_t i = 0; i < roster_.count; ++i) ++opportunities_[adrIndex(i)];
@@ -271,9 +277,13 @@ bool MulticlientLink::send(const Frame& f, uint64_t now, const char* event, uint
         log_.event(event, "radio_unavailable", &f);
         return false;
     }
-    const int16_t code = radio_.transmit(bytes, length, static_cast<uint32_t>(now), launchBeforeUs);
+    const int16_t code = radio_.transmit(bytes, length, now, launchBeforeUs);
     if (code == radio_status::txLaunchExpired) {
         log_.event(event, "radio_launch_late", &f, nullptr, code, 0, radioSf_);
+        return false;
+    }
+    if (code == radio_status::txAirtimeRefused) {
+        log_.event(event, "airtime_refused", &f, nullptr, code, airAtSf(length, radioSf_), radioSf_);
         return false;
     }
     if (code) ++telemetry_.radioErrors;
@@ -411,6 +421,24 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event, const Frame
         if (phase_ == Phase::DATA) logLinkSamples(false);
         phase_ = Phase::WAIT;
         if (frameId_ == UINT32_MAX) return;
+        // Start a frame only when the airtime budget holds every Gateway
+        // transmission it may need. Otherwise stay silent and check again;
+        // Clients search for the next Beacon meanwhile.
+        // The selector runs on a copy, so a deferred frame moves no cursor.
+        Rotation probe = rotation_;
+        const auto next = nextGroup(probe);
+        const uint8_t group = next.count ? next.count : 1;
+        if (!radio_.reserveFrame(now, gatewayFrameTxUs(group), roster_.periodUs)) {
+            if (!airtimeWaiting_) log_.event("V3_BEACON_TX", "airtime_wait");
+            airtimeWaiting_ = true;
+            ++telemetry_.airtimeDeferrals;
+            nextBeacon_ = now + kAirtimeRetryUs;
+            displayQuietAt_ = now;
+            displayQuietUntil_ = nextBeacon_;
+            return;
+        }
+        if (airtimeWaiting_) log_.event("V3_BEACON_TX", "airtime_resumed");
+        airtimeWaiting_ = false;
         ++frameId_;
         if (!selectGroup()) {
             log_.event("V3_BEACON_TX", "infeasible_group");
@@ -780,6 +808,14 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
         if (!launchWindow(now, start)) {
             telemetry_.clientIssue = ClientScheduleIssue::REQUEST_TX;
             log_.event("V3_REQUEST_TX", "deadline_miss");
+            return;
+        }
+        // A Request commits the Client to up to four DATA attempts. Withhold
+        // it while the airtime budget cannot hold them; the sample stays queued.
+        if (!radio_.reserveFrame(now, clientFrameTxUs(payload_.size_), roster_.periodUs)) {
+            if (telemetry_.clientIssue != ClientScheduleIssue::AIRTIME_WAIT) log_.event("V3_REQUEST_TX", "airtime_wait");
+            telemetry_.clientIssue = ClientScheduleIssue::AIRTIME_WAIT;
+            ++telemetry_.airtimeDeferrals;
             return;
         }
         auto req = frame(MessageType::PAYLOAD_REQUEST, uint16_t(frameId_));

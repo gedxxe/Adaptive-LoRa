@@ -2,6 +2,7 @@
 #pragma once
 #include "frame_codec.h"
 #include "radio_config.h"
+#include "regional_profiles.h"
 #include "secure_wire.h"
 
 namespace adaptive_lora::multiclient {
@@ -103,6 +104,31 @@ constexpr uint32_t singleReservationUs(uint8_t bytes, uint8_t sf) {
         (kAttempts - 1) * (feedbackAir(1) + kSlotGuardUs + kAfterFeedbackUs) +
         kSlotGuardUs + feedbackAir(1) + kAfterFeedbackUs;
 }
+
+// Worst-case transmit time of one frame for each role, for airtime
+// admission. The Gateway sends a Beacon, a Grant and four bitmaps for a
+// group of count Clients; a Client sends a Request and up to four DATA
+// attempts at the highest DATA SF.
+constexpr uint32_t gatewayFrameTxUs(uint8_t count) {
+    return beaconAir(count) + grantAir(count) + kAttempts * feedbackAir(count);
+}
+constexpr uint32_t clientFrameTxUs(uint8_t bytes) {
+    return requestAir() + kAttempts * dataAir(bytes, phy::maxDataSf);
+}
+// Start-time check of a network against the access rules of its regional
+// profile (docs/en/RF_PROFILES.md#schedule-feasibility). reason is nullptr
+// when one worst-case frame fits every rule of both roles. Rules that limit
+// transmit time per window then bound how many frames a window can hold.
+struct Feasibility {
+    const char* reason = nullptr;
+    uint8_t group = 0;                 // Largest group the check assumes.
+    uint32_t gatewayFrameTxUs = 0;
+    uint32_t clientFrameTxUs = 0;
+    uint32_t gatewayFramesPerWindow = 0;  // 0: no duty-cycle rule.
+    uint64_t minFrameSpacingUs = 0;       // Average Gateway frame spacing the duty cycle allows.
+};
+Feasibility scheduleFeasibility(const regulatory::AccessRules& gateway, const regulatory::AccessRules& client,
+                                uint16_t registry, uint8_t payloadCeiling);
 
 constexpr uint16_t kPopulationLimit = 128;
 // Rotation::select cannot form a group around a position that does not fit

@@ -27,6 +27,16 @@ public:
     unsigned contractViolations = 0;
     uint32_t lastTxStartedAt = 0;
     CapturedPacket lastTx;
+    // Frame admission answer, standing in for the airtime accountant that
+    // RadioDriver owns. The accountant itself is tested in test_radio_driver.
+    bool admitFrames = true;
+    unsigned frameReservations = 0;
+    uint64_t lastReservedTxUs = 0;
+    bool reserveFrame(uint64_t, uint64_t txUs, uint64_t) override {
+        ++frameReservations;
+        lastReservedTxUs = txUs;
+        return admitFrames;
+    }
 
     int16_t receive() override {
         ++rxCalls;
@@ -39,7 +49,7 @@ public:
         mode = Mode::RX;
         return 0;
     }
-    int16_t transmit(const uint8_t* bytes, size_t length, uint32_t now, uint64_t = 0) override {
+    int16_t transmit(const uint8_t* bytes, size_t length, uint64_t now, uint64_t = 0) override {
         ++txCalls;
         if (!bytes || length < kHeaderSize || length > kRadioPacketLimit || transmitting() || !healthy()) {
             ++contractViolations;
@@ -48,7 +58,7 @@ public:
         lastTx.length = length;
         std::memcpy(lastTx.bytes, bytes, length);
         if (failNextTx) { failNextTx = false; mode = Mode::FAULT; return -904; }
-        lastTxStartedAt = now;
+        lastTxStartedAt = static_cast<uint32_t>(now);
         ++successfulTxStarts;
         mode = Mode::TX;
         return 0;

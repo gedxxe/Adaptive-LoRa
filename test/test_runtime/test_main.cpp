@@ -24,7 +24,7 @@ DeviceConfig role(DeviceRole value, uint16_t node, Workload workload = Workload:
     c.role = value;
     c.nodeId = node;
     c.workload = workload;
-    return c;
+    return withTestSite(c);
 }
 
 // Role record in alora_v7cfg and credentials in alora_sec, as the
@@ -185,12 +185,19 @@ void provisioned_settings_reach_the_radio_schedule_and_report() {
                                    "data_sf=7-10,ocp_ma=140,band_khz=902000-928000"));
     TEST_ASSERT_TRUE(device.logged("payload_ceiling_bytes=48,adr_rule="));
     TEST_ASSERT_TRUE(device.logged("frequency_khz=923200,tx_power_dbm=14,payload_ceiling_bytes=48,"
-                                   "workload=application,stored_schema=2"));
+                                   "workload=application,stored_schema=3"));
+    TEST_ASSERT_TRUE(device.logged("event=RF_PROFILE,profile=US_FCC_15_249,revision=1,table_version=1,"
+                                   "evidence=verified,antenna_gain_ddbi=-100,feeder_loss_ddb=300,band_filter=0,"
+                                   "eirp_ddbm=-250,eirp_limit_ddbm=-13,duty_ppm=1000000,duty_window_s=0,"
+                                   "tx_allowed=1,reason=ok"));
+    TEST_ASSERT_TRUE(device.logged("event=AIRTIME,limited=0,"));
+    TEST_ASSERT_TRUE(device.logged("available_us=unlimited"));
 }
 
-// A board provisioned before schema 2 boots with the documented defaults and
-// reports that its record is schema 1.
-void schema_1_record_boots_with_defaults_and_reports_its_schema() {
+// A board provisioned before schema 3 has no regional RF profile. It keeps
+// the radio off, reports its stored schema and the reason, and its fields
+// stay staged for the console. Boot never rewrites the record.
+void schema_1_and_2_records_keep_the_radio_off_until_reprovisioned() {
     // Gateway 1 of network 1 with a 3 s interval, as the pre-0.3.0 tool wrote it.
     uint8_t v1[kConfigBlobSizeV1]{};
     const uint8_t body[] = {0x4d, 0x46, 0x44, 0x43, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00,
@@ -199,17 +206,66 @@ void schema_1_record_boots_with_defaults_and_reports_its_schema() {
     uint32_t hash = 2166136261u;
     for (uint8_t byte : body) hash = (hash ^ byte) * 16777619u;
     put32(v1 + 20, hash);
+    // Gateway 1 as 0.3.0-alpha.1 wrote it: schema 2, 921500 kHz, 14 dBm.
+    uint8_t v2[kConfigBlobSizeV2] = {
+        0x4d, 0x46, 0x44, 0x43, 0x02, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x20, 0x00,
+        0xb8, 0x0b, 0x00, 0x00, 0x9c, 0x0f, 0x0e, 0x00, 0x0e, 0x00, 0x00, 0x00};
+    hash = 2166136261u;
+    for (size_t i = 0; i < 28; ++i) hash = (hash ^ v2[i]) * 16777619u;
+    put32(v2 + 28, hash);
+    struct Record { const uint8_t* bytes; size_t length; const char* schema; };
+    for (const auto& record : {Record{v1, sizeof(v1), "stored_schema=1"}, Record{v2, sizeof(v2), "stored_schema=2"}}) {
+        Serial.reset();
+        Device device;
+        device.nvs.store(record.bytes, record.length, role(DeviceRole::GATEWAY, 1), 16);
+        device.runtime.setup();
+        for (uint64_t t = 0; t < 3 * uint64_t(kAdaptivePeriodUs); t += 50000) {
+            host_clock::set(t);
+            device.runtime.loop();
+        }
+        TEST_ASSERT_EQUAL_UINT(0, device.radio.traceLength);  // Never even started.
+        TEST_ASSERT_TRUE(device.logged("event=CONFIG_INVALID"));
+        TEST_ASSERT_TRUE(device.logged("event=CONFIG,scope=needs_rf_profile,role=GATEWAY,network_id=1,node_id=1,"
+                                       "gateway_id=1,schema=3,validity=rf_profile_missing,hello_interval_ms=3000"));
+        TEST_ASSERT_TRUE_MESSAGE(device.logged(record.schema), record.schema);
+        TEST_ASSERT_TRUE(device.logged("event=RF_PROFILE,profile=none,"));
+        TEST_ASSERT_TRUE(device.logged("tx_allowed=0,reason=rf_profile_missing"));
+        TEST_ASSERT_TRUE(device.logged("mode=PROVISIONING"));
+        TEST_ASSERT_EQUAL_UINT(0, device.nvs.roleWrites);
+    }
+}
+
+// A Gateway under the Indonesian profile (1 % duty cycle over 1 h) assumes
+// at boot that its whole budget was used just before the reset. It defers
+// every Beacon until one window and one bucket have passed, then starts.
+void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
     Device device;
-    device.nvs.store(v1, sizeof(v1), role(DeviceRole::GATEWAY, 1), 16);
+    auto c = role(DeviceRole::GATEWAY, 1);
+    c.rf.frequencyKhz = 921500;
+    c.rf.txPowerDbm = 14;
+    c.site = {regulatory::ProfileId::ID_920_923, 1, 20, 0, true};
+    device.nvs.provision(c, 8);
     device.runtime.setup();
-    device.loops(50);
-    TEST_ASSERT_EQUAL_UINT32(phy::defaultFrequencyKhz, device.radio.rf.frequencyKhz);
-    TEST_ASSERT_EQUAL_INT8(phy::defaultTxPowerDbm, device.radio.rf.txPowerDbm);
-    TEST_ASSERT_TRUE(device.logged("event=CONFIG,scope=loaded,role=GATEWAY,network_id=1,node_id=1,gateway_id=1,schema=2,"
-                                   "validity=valid,hello_interval_ms=3000,frequency_khz=915000,tx_power_dbm=22,"
-                                   "payload_ceiling_bytes=32"));
-    TEST_ASSERT_TRUE(device.logged("stored_schema=1"));
-    TEST_ASSERT_EQUAL_UINT(0, device.nvs.roleWrites);  // Migration never writes NVS at boot.
+    const uint64_t window = 3600ull * 1000000u;
+    const uint64_t bucket = window / AirtimeAccountant::kBucketsPerWindow;
+    uint64_t t = 0;
+    for (; t < window + bucket && !device.radio.count(HardwareCall::START_TX); t += 100000) {
+        host_clock::set(t);
+        device.runtime.loop();
+    }
+    TEST_ASSERT_EQUAL_UINT(0, device.radio.count(HardwareCall::START_TX));
+    TEST_ASSERT_TRUE(device.logged("event=V3_BEACON_TX"));
+    TEST_ASSERT_TRUE(device.logged("result=airtime_wait"));
+    TEST_ASSERT_TRUE(device.logged("eirp_ddbm=170,eirp_limit_ddbm=260,duty_ppm=10000,duty_window_s=3600,tx_allowed=1"));
+    TEST_ASSERT_TRUE(device.logged("frames_per_window="));
+    for (; t < window + 3 * bucket && !device.radio.count(HardwareCall::START_TX); t += 100000) {
+        host_clock::set(t);
+        device.runtime.loop();
+    }
+    TEST_ASSERT_EQUAL_UINT(1, device.radio.count(HardwareCall::START_TX));
+    TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::BEACON), device.radio.txBytes[3]);
+    device.loops(50);  // Drain the queued log lines.
+    TEST_ASSERT_TRUE(device.logged("result=airtime_resumed"));
 }
 
 // A record with a value outside the board or protocol limits, or from a
@@ -217,7 +273,8 @@ void schema_1_record_boots_with_defaults_and_reports_its_schema() {
 void invalid_or_newer_records_fail_closed() {
     struct Case { size_t offset; uint32_t value; const char* error; };
     for (const auto& item : {Case{20, 868100, "invalid_frequency"}, Case{24, 30, "invalid_tx_power"},
-                             Case{14, 200, "invalid_payload_ceiling"}, Case{4, 3, "unsupported_schema"}}) {
+                             Case{14, 200, "invalid_payload_ceiling"}, Case{4, 4, "unsupported_schema"},
+                             Case{25, 4, "rf_band_outside_board"}, Case{26, 7, "rf_profile_revision"}}) {
         Serial.reset();
         const auto c = role(DeviceRole::GATEWAY, 1);
         uint8_t bytes[kConfigBlobSize];
@@ -226,8 +283,8 @@ void invalid_or_newer_records_fail_closed() {
         else if (item.offset == 4) put16(bytes + 4, uint16_t(item.value));
         else bytes[item.offset] = uint8_t(item.value);
         uint32_t hash = 2166136261u;
-        for (size_t i = 0; i < 28; ++i) hash = (hash ^ bytes[i]) * 16777619u;
-        put32(bytes + 28, hash);
+        for (size_t i = 0; i < 32; ++i) hash = (hash ^ bytes[i]) * 16777619u;
+        put32(bytes + 32, hash);
         Device device;
         device.nvs.store(bytes, sizeof(bytes), c);
         device.runtime.setup();
@@ -264,7 +321,7 @@ void client_workload_and_payload_ceiling_follow_the_record() {
         device.runtime.setup();
         device.loops(20);
         device.type("status\n");
-        device.loops(20);
+        device.loops(60);  // The status block spans several 128 B serial writes.
         TEST_ASSERT_TRUE(device.logged("payload_pending=1,auto_sample=1"));
         TEST_ASSERT_TRUE(device.logged("workload=synthetic"));
     }
@@ -274,6 +331,10 @@ void config_save_in_provisioning_verifies_and_waits_for_reboot() {
     Device device;
     device.runtime.setup();
     device.type("config set role client\nconfig set node-id 5\nconfig save\n");
+    device.loops(400);
+    TEST_ASSERT_TRUE(device.logged("result=rf_profile_missing"));
+    TEST_ASSERT_EQUAL_UINT(0, device.nvs.roleWrites);
+    device.type("config set rf-profile US_FCC_15_249\nconfig set tx-power-dbm -3\nconfig save\n");
     device.loops(400);
     TEST_ASSERT_TRUE(device.logged("result=verified_reboot_required"));
     TEST_ASSERT_EQUAL_UINT(1, device.nvs.roleWrites);
@@ -297,7 +358,8 @@ void running_node_refuses_config_save_and_registry_overflow() {
     Device provisioning;
     provisioning.runtime.setup();
     // Gateway 1 leaves Client IDs 2-129 in the 128-position registry.
-    provisioning.type("config set role client\nconfig set node-id 130\nconfig save\n");
+    provisioning.type("config set role client\nconfig set node-id 130\nconfig set rf-profile US_FCC_15_249\n"
+                      "config set tx-power-dbm -3\nconfig save\n");
     provisioning.loops(400);
     TEST_ASSERT_TRUE(provisioning.logged("result=client_outside_registry"));
     TEST_ASSERT_EQUAL_UINT(0, provisioning.nvs.roleWrites);
@@ -403,7 +465,8 @@ int main() {
     RUN_TEST(status_reports_release_wire_profile_watchdog_and_policy);
     RUN_TEST(loop_watchdog_starts_after_setup_even_when_the_radio_fails);
     RUN_TEST(provisioned_settings_reach_the_radio_schedule_and_report);
-    RUN_TEST(schema_1_record_boots_with_defaults_and_reports_its_schema);
+    RUN_TEST(schema_1_and_2_records_keep_the_radio_off_until_reprovisioned);
+    RUN_TEST(duty_cycle_profile_defers_the_first_beacon_after_a_reset);
     RUN_TEST(invalid_or_newer_records_fail_closed);
     RUN_TEST(client_workload_and_payload_ceiling_follow_the_record);
     RUN_TEST(config_save_in_provisioning_verifies_and_waits_for_reboot);

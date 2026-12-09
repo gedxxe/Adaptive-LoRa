@@ -55,6 +55,7 @@ private:
     void admitProfiles();
     size_t adrIndex(uint8_t slot) const;
     uint32_t opportunity(uint8_t slot) const;
+    multiclient::Roster nextGroup(multiclient::Rotation& rotation) const;
     bool selectGroup();
     bool expectedSecurePacket(const RadioEvent& event, uint64_t receivedAt) const;
     SecureLink& security_;
@@ -83,6 +84,7 @@ private:
     bool sentData_ = false;
     bool validConfig_ = false;
     bool frameTimingOk_ = false;
+    bool airtimeWaiting_ = false;  // The Gateway holds its Beacon for the airtime budget.
     uint8_t index_ = 0;
     uint32_t boot_ = 0;
     uint32_t gatewayBoot_ = 0;

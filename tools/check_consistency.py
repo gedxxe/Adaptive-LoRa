@@ -39,6 +39,7 @@ DECISIONS = ("docs/en/DECISIONS.md", "docs/zh-CN/DECISIONS.md")
 RECORDS = (BUILD_MEMORY, ERROR_LOG, *DECISIONS, "CHANGELOG.md")
 LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_DOCS + (
     "docs/en/ASSURANCE.md", "docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md",
+    "docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md",
     "docs/research/ALGORITHM_TRACEABILITY.md", "docs/references/FIGURE_SOURCE_REGISTER.md",
     "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ARCHIVE, CLAUDE,
 )
@@ -47,14 +48,14 @@ FIRMWARE_ENV = BOARD + "_secure"
 PARTITIONS = "partitions.csv"
 NVS_PARTITION = ("alora_nvs", "data", "nvs", 0x670000, 0x5000)
 APPROVED_SETTINGS = {
-    "include/project_config.h": {"kDefaultHelloIntervalMs": "3000", "kConfigSchema": "2",
+    "include/project_config.h": {"kDefaultHelloIntervalMs": "3000", "kConfigSchema": "3",
                                  "kDefaultPayloadCeiling": "32", "kSyntheticSampleBytes": "32"},
     "include/radio_config.h": {"defaultFrequencyKhz": "915000", "bandwidthKhz": "125.0f", "dataSf": "7", "controlSf": "9",
                                "maxDataSf": "10", "codingRateDenominator": "5", "defaultTxPowerDbm": "22",
                                "preambleSymbols": "8", "privateSyncWord": "0x12"},
     "include/board_profile.h": {"txCurrentLimitMa": "140.0f", "spiClockHz": "1000000", "tcxoVoltage": "1.8f",
                                 "bandLowKhz": "902000", "bandHighKhz": "928000", "minTxPowerDbm": "-9",
-                                "maxTxPowerDbm": "22"},
+                                "maxTxPowerDbm": "22", "txPowerAllowanceDdb": "10"},
     "src/common/config/device_config.h": {"networkId": "1", "gatewayId": "1", "nodeId": "2",
                                           "helloIntervalMs": "kDefaultHelloIntervalMs"},
     "src/common/protocol/multiclient_protocol.h": {"kScheduleVersion": "2", "kMaxClients": "8", "kAttempts": "4",
@@ -196,6 +197,69 @@ def header_number(root, path, name):
     return float(match.group(1)) if match else None
 
 
+# Board facts that tools/regional_profiles.py mirrors for the compliance check.
+REGIONAL_BOARD_FACTS = {
+    "BOARD_BAND_LOW_KHZ": ("include/board_profile.h", "bandLowKhz"),
+    "BOARD_BAND_HIGH_KHZ": ("include/board_profile.h", "bandHighKhz"),
+    "TX_POWER_ALLOWANCE_DDB": ("include/board_profile.h", "txPowerAllowanceDdb"),
+    "CHANNELS_USED": ("include/board_profile.h", "channelsUsed"),
+    "MIN_ANTENNA_GAIN_DDBI": ("include/regional_profiles.h", "kMinAntennaGainDdbi"),
+    "MAX_ANTENNA_GAIN_DDBI": ("include/regional_profiles.h", "kMaxAntennaGainDdbi"),
+    "MAX_FEEDER_LOSS_DDB": ("include/regional_profiles.h", "kMaxFeederLossDdb"),
+    "TABLE_VERSION": ("include/regional_profiles.h", "kTableVersion"),
+    "NO_POWER_LIMIT": ("include/regional_profiles.h", "kNoPowerLimit"),
+    "NO_DUTY_LIMIT": ("include/regional_profiles.h", "kNoDutyLimit"),
+}
+PROFILE_ROW = re.compile(r"^\s*\{ProfileId::(\w+), (.*)\},\s*$", re.M)
+
+
+def check_regional_profiles(root):
+    """The firmware's regional table and the provisioning tool's mirror agree."""
+    errors = []
+    mirror = (root / "tools/regional_profiles.py").read_text(encoding="utf-8")
+
+    def tool(name):
+        match = re.search(rf"^{name} = (-?\d+|True|False)$", mirror, re.M)
+        return match.group(1) if match else None
+
+    for name, (path, source) in REGIONAL_BOARD_FACTS.items():
+        value = header_number(root, path, source)
+        if tool(name) is None or value is None or float(tool(name)) != value:
+            errors.append(f"tools/regional_profiles.py: {name} must equal {source} in {path}")
+    namespace = {}
+    try:
+        exec(compile(mirror, "regional_profiles.py", "exec"), namespace)  # Trusted repository source.
+    except Exception as error:  # noqa: BLE001 - report any failure as a check error
+        return errors + [f"tools/regional_profiles.py: cannot load ({error})"]
+    profiles = namespace["PROFILES"]
+    header = (root / "include/regional_profiles.h").read_text(encoding="utf-8")
+    constants = {"kNoPowerLimit": str(namespace["NO_POWER_LIMIT"]), "kNoDutyLimit": str(namespace["NO_DUTY_LIMIT"]),
+                 "true": "True", "false": "False", "Evidence::VERIFIED": "VERIFIED",
+                 "Evidence::NOT_VERIFIED": "NOT_VERIFIED"}
+    rows = {}
+    for name, body in PROFILE_ROW.findall(header):
+        cells = [cell.strip() for cell in body.split(",")]
+        rows[name] = [constants.get(cell, cell) for cell in cells]
+    if set(rows) != set(profiles):
+        errors.append("include/regional_profiles.h and tools/regional_profiles.py: different profile names")
+    for name, cells in rows.items():
+        p = profiles.get(name)
+        if p is None:
+            continue
+        expected = [str(p["revision"]), f'"{name}"', str(p["band_khz"][0]), str(p["band_khz"][1]),
+                    str(p["max_bandwidth_hz"]), str(p["eirp_ddbm"]["gateway"]), str(p["eirp_ddbm"]["client"]),
+                    str(p["conducted_ddbm"]["gateway"]), str(p["conducted_ddbm"]["client"]),
+                    str(p["duty_ppm"]["gateway"]), str(p["duty_ppm"]["client"]), str(p["duty_window_s"]),
+                    str(p["dwell_limit_us"]), str(p["dwell_window_s"]), str(p["min_channels"]), str(p["lbt"]),
+                    str(p["gateway_band_filter"]), p["evidence"]]
+        if cells != expected:
+            errors.append(f"include/regional_profiles.h: {name} differs from tools/regional_profiles.py")
+        id_match = re.search(rf"\b{name} = (\d+)", header)
+        if not id_match or int(id_match.group(1)) != p["id"]:
+            errors.append(f"include/regional_profiles.h: {name} ProfileId differs from tools/regional_profiles.py")
+    return errors
+
+
 def check_provisioning_limits(root, provision):
     """The provisioning tool writes only what the firmware accepts."""
     errors = []
@@ -242,6 +306,7 @@ def check_build(root, config):
             or not re.search(rf'^PARTITION_LABEL = "{label}"', provision, re.M)):
         errors.append(f"project_config.h and secure_provision.py: the NVS partition label must be {label}")
     errors.extend(check_provisioning_limits(root, provision))
+    errors.extend(check_regional_profiles(root))
     firmware_macros = source_macros(root, ("src", "include"))
     every_macro = firmware_macros | source_macros(root, ("test", "tools"))
     for name in BUILD_OPTIONS:
@@ -283,7 +348,7 @@ def check(root):
         "pio device list",
         f"pio run -e {FIRMWARE_ENV} -t upload --upload-port COMx",
         f"pio device monitor --port COMx --baud {monitor}",
-        "python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --clients 1",
+        "python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json",
         "python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply",
         "python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply",
         "& $python tools/capture_join.py $run --out (Join-Path $run 'frames.csv')",

@@ -24,7 +24,7 @@ struct BitmapTelemetry {
     uint8_t retries = 0;
 };
 
-enum class ClientScheduleIssue : uint8_t { NONE, REQUEST_TX, NO_GRANT, NO_DATA_TX, GROUP_WAIT };
+enum class ClientScheduleIssue : uint8_t { NONE, REQUEST_TX, NO_GRANT, NO_DATA_TX, GROUP_WAIT, AIRTIME_WAIT };
 
 struct MulticlientTelemetry {
     uint32_t authDrops = 0;
@@ -47,6 +47,7 @@ struct MulticlientTelemetry {
     uint8_t confirmedDataSf = 0;
     uint32_t retunes = 0;
     uint32_t worstPhyReadyUs = 0;
+    uint32_t airtimeDeferrals = 0;  // Frames the airtime budget held back.
     BitmapTelemetry bitmap;
 
     LinkFreshness freshness(uint64_t now) const {

@@ -7,6 +7,7 @@
 namespace adaptive_lora {
 namespace radio_status {
 constexpr int16_t txLaunchExpired = -10001;  // Local scheduler result, not a RadioLib error.
+constexpr int16_t txAirtimeRefused = -10002;  // The airtime accountant refused the transmission.
 }
 enum class RadioEventType { NONE, TX_DONE, RX_DONE, RX_TIMEOUT, CRC_ERROR, ERROR };
 struct RadioEvent {
@@ -33,12 +34,17 @@ public:
     virtual ~RadioTransport() = default;
     virtual int16_t receive() = 0;
     // A nonzero launch limit is an exclusive deadline on the monotonic clock.
-    virtual int16_t transmit(const uint8_t* bytes, size_t length, uint32_t now,
+    // now is the monotonic time in microseconds.
+    virtual int16_t transmit(const uint8_t* bytes, size_t length, uint64_t now,
                              uint64_t launchBeforeUs = 0) = 0;
     virtual bool transmitting() const = 0;
     virtual bool receiving() const = 0;
     virtual bool healthy() const = 0;
     virtual uint32_t timeOnAir(size_t length) = 0;
     virtual int16_t setSpreadingFactor(uint8_t) { return -1; }
+    // Admit a frame that may transmit for up to txUs while it occupies
+    // calendarUs (AirtimeAccountant::reserveFrame). A transport without
+    // access rules admits every frame.
+    virtual bool reserveFrame(uint64_t, uint64_t, uint64_t) { return true; }
 };
 }  // namespace adaptive_lora

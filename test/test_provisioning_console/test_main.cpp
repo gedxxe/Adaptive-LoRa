@@ -24,6 +24,11 @@ void test_gateway_and_client_workflow() {
     TEST_ASSERT_EQUAL(int(ConsoleAction::UPDATED), int(send(c, "config set network-id 1")));
     TEST_ASSERT_EQUAL(int(ConsoleAction::UPDATED), int(send(c, "config set node-id 1")));
     TEST_ASSERT_EQUAL(int(ConsoleAction::UPDATED), int(send(c, "config set gateway-id 1")));
+    // Without a regional profile the record cannot be saved.
+    TEST_ASSERT_EQUAL_STRING(kRfProfileMissing, validateConfig(c.staging()));
+    TEST_ASSERT_EQUAL(int(ConsoleAction::UPDATED), int(send(c, "config set rf-profile US_FCC_15_249")));
+    TEST_ASSERT_EQUAL_STRING("rf_eirp_exceeds_limit", validateConfig(c.staging()));
+    TEST_ASSERT_EQUAL(int(ConsoleAction::UPDATED), int(send(c, "config set tx-power-dbm -3")));
     TEST_ASSERT_NULL(validateConfig(c.staging()));
     TEST_ASSERT_EQUAL(int(ConsoleAction::UPDATED), int(send(c, "config set role client")));
     TEST_ASSERT_NOT_NULL(validateConfig(c.staging()));
@@ -111,10 +116,45 @@ void test_staging_does_not_change_loaded_config() {
 }
 void test_invalid_config_cannot_encode_for_save() {
     ProvisioningConsole c; send(c, "config set role gateway");
+    send(c, "config set rf-profile US_FCC_15_249"); send(c, "config set tx-power-dbm -3");
     uint8_t blob[kConfigBlobSize];
     TEST_ASSERT_FALSE(encodeConfig(c.staging(), blob, sizeof(blob)));
     send(c, "config set node-id 1");
     TEST_ASSERT_TRUE(encodeConfig(c.staging(), blob, sizeof(blob)));
+}
+// The regional profile, antenna gain, feeder loss and band filter keys.
+void test_regional_profile_fields() {
+    ProvisioningConsole c;
+    const auto set = [&c](const char* key, const char* value) {
+        char command[96]; std::snprintf(command, sizeof(command), "config set %s %s", key, value);
+        return int(send(c, command));
+    };
+    const int updated = int(ConsoleAction::UPDATED), error = int(ConsoleAction::ERROR);
+    for (const auto& profile : regulatory::kProfiles) {
+        TEST_ASSERT_EQUAL(updated, set("rf-profile", profile.name));
+        TEST_ASSERT_EQUAL_UINT8(uint8_t(profile.id), uint8_t(c.staging().site.profile));
+        TEST_ASSERT_EQUAL_UINT8(profile.revision, c.staging().site.revision);
+    }
+    TEST_ASSERT_EQUAL(updated, set("rf-profile", "ID_920_923"));
+    for (const char* v : {"id_920_923", "none", "EU868", "ID_920_923x"}) {
+        TEST_ASSERT_EQUAL(error, set("rf-profile", v)); TEST_ASSERT_EQUAL_STRING("invalid_rf_profile", c.error());
+        TEST_ASSERT_EQUAL_UINT8(uint8_t(regulatory::ProfileId::ID_920_923), uint8_t(c.staging().site.profile));
+    }
+    TEST_ASSERT_EQUAL(updated, set("antenna-gain-dbi", "2.5")); TEST_ASSERT_EQUAL_INT16(25, c.staging().site.antennaGainDdbi);
+    TEST_ASSERT_EQUAL(updated, set("antenna-gain-dbi", "-10.0")); TEST_ASSERT_EQUAL_INT16(-100, c.staging().site.antennaGainDdbi);
+    TEST_ASSERT_EQUAL(updated, set("antenna-gain-dbi", "30")); TEST_ASSERT_EQUAL_INT16(300, c.staging().site.antennaGainDdbi);
+    TEST_ASSERT_EQUAL(updated, set("antenna-gain-dbi", "-0.5")); TEST_ASSERT_EQUAL_INT16(-5, c.staging().site.antennaGainDdbi);
+    for (const char* v : {"30.1", "-10.1", "2.55", "2.", ".5", "x", "1e1", "--1"}) {
+        TEST_ASSERT_EQUAL(error, set("antenna-gain-dbi", v)); TEST_ASSERT_EQUAL_INT16(-5, c.staging().site.antennaGainDdbi);
+    }
+    TEST_ASSERT_EQUAL(updated, set("feeder-loss-db", "0.5")); TEST_ASSERT_EQUAL_UINT16(5, c.staging().site.feederLossDdb);
+    TEST_ASSERT_EQUAL(updated, set("feeder-loss-db", "30.0")); TEST_ASSERT_EQUAL_UINT16(300, c.staging().site.feederLossDdb);
+    for (const char* v : {"-0.1", "30.1", "abc"}) {
+        TEST_ASSERT_EQUAL(error, set("feeder-loss-db", v)); TEST_ASSERT_EQUAL_UINT16(300, c.staging().site.feederLossDdb);
+    }
+    TEST_ASSERT_EQUAL(updated, set("band-filter", "fitted")); TEST_ASSERT_TRUE(c.staging().site.bandFilter);
+    TEST_ASSERT_EQUAL(updated, set("band-filter", "none")); TEST_ASSERT_FALSE(c.staging().site.bandFilter);
+    TEST_ASSERT_EQUAL(error, set("band-filter", "yes")); TEST_ASSERT_EQUAL_STRING("invalid_band_filter", c.error());
 }
 void test_binary_input_rejected() {
     ProvisioningConsole c;
@@ -132,5 +172,6 @@ int main() {
     RUN_TEST(test_crlf_empty_and_spacing); RUN_TEST(test_staging_does_not_change_loaded_config);
     RUN_TEST(test_invalid_config_cannot_encode_for_save); RUN_TEST(test_binary_input_rejected);
     RUN_TEST(test_rf_payload_and_workload_fields);
+    RUN_TEST(test_regional_profile_fields);
     return UNITY_END();
 }

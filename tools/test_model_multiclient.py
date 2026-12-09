@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import unittest
 
-from model_multiclient import Phy, airtime_us, rotation_sweep_s, secure_budget, secure_report
+from model_multiclient import (Phy, airtime_us, client_frame_tx_us, gateway_frame_tx_us, regulatory_capacity,
+                               regulatory_report, rotation_sweep_s, secure_budget, secure_report)
 
 
 class SecureBudgetTests(unittest.TestCase):
@@ -34,6 +35,49 @@ class SecureBudgetTests(unittest.TestCase):
         self.assertEqual(645, rotation_sweep_s(128, [7] * 128))
         with self.assertRaises(ValueError):
             rotation_sweep_s(1, [12])
+
+
+class RegulatoryCapacityTests(unittest.TestCase):
+    def test_frame_bounds_match_the_firmware(self):
+        # test_rotation prints the same values from gatewayFrameTxUs and clientFrameTxUs.
+        self.assertEqual(4_593_664, gateway_frame_tx_us(8))
+        self.assertEqual(3_859_456, client_frame_tx_us(32))
+        self.assertEqual(3_426_304, gateway_frame_tx_us(1))
+
+    def test_unlimited_profile_keeps_the_calendar(self):
+        row = regulatory_capacity("US_FCC_15_249", 128, [7] * 128)
+        self.assertEqual(645, row["service_interval_s"])
+        self.assertFalse(row["duty_limited"])
+        self.assertEqual(0, row["boot_wait_s"])
+
+    def test_one_percent_duty_cycle_sets_the_service_interval(self):
+        row = regulatory_capacity("ID_920_923", 128, [7] * 128)
+        self.assertTrue(row["duty_limited"])
+        self.assertEqual(43, row["frames_per_sweep"])
+        # Gateway transmit time per sweep divided by 1 %.
+        self.assertAlmostEqual(row["gateway_tx_per_sweep_us"] * 100 / 1e6, row["service_interval_s"])
+        self.assertAlmostEqual(3656.25, row["boot_wait_s"])
+        # One Client: its own budget holds 9 worst-case frames per hour.
+        self.assertEqual(400, regulatory_capacity("ID_920_923", 1, [7])["service_interval_s"])
+
+    def test_infeasible_deployments_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "service interval"):
+            regulatory_capacity("ID_920_923", 128, [7] * 128, max_service_s=3600)
+        with self.assertRaisesRegex(ValueError, "rf_band_outside_board"):
+            regulatory_capacity("EU_868_SRD", 8, [7] * 8)
+        with self.assertRaisesRegex(ValueError, "rf_hopping_required"):
+            regulatory_capacity("US_FCC_15_247_FHSS", 8, [7] * 8)
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            regulatory_capacity("XX", 8, [7] * 8)
+
+    def test_report_covers_both_profiles_and_the_options(self):
+        report = regulatory_report()
+        self.assertEqual({"US_FCC_15_249", "ID_920_923"}, {row["profile"] for row in report["rows"]})
+        options = {row["option"]: row for row in report["options"]}
+        current = options["current: 4 signed bitmaps, 64 B signatures"]["service_interval_s"]
+        self.assertLess(options["2 retry rounds: 3 bitmaps"]["service_interval_s"], current)
+        grouped = options["grouping: 4 x 16 B samples per 64 B payload"]
+        self.assertAlmostEqual(current / 4, grouped["service_interval_per_16B_sample_s"])
 
 
 if __name__ == "__main__":

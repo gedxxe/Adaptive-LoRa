@@ -7,6 +7,7 @@
 #include "app/preferences_config_storage.h"
 #include "common/protocol/frame_codec.h"
 #include "../support/fake_config_storage.h"
+#include "../support/rf_test_site.h"
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::test;
@@ -20,13 +21,20 @@ constexpr uint8_t goldenClient[24] = {
 constexpr uint8_t goldenClientV2[32] = {
     0x4d, 0x46, 0x44, 0x43, 0x02, 0x00, 0x02, 0x00, 0x01, 0x00, 0x02, 0x00, 0x01, 0x00, 0x20, 0x00,
     0x88, 0x13, 0x00, 0x00, 0x38, 0xf6, 0x0d, 0x00, 0x16, 0x00, 0x00, 0x00, 0x59, 0x74, 0x8b, 0x77};
+// The same Client as the schema 3 record that saving client() writes, with
+// the test installation of rf_test_site.h.
+constexpr uint8_t goldenClientV3[36] = {
+    0x4d, 0x46, 0x44, 0x43, 0x03, 0x00, 0x02, 0x00, 0x01, 0x00, 0x02, 0x00, 0x01, 0x00, 0x20, 0x00,
+    0x88, 0x13, 0x00, 0x00, 0x38, 0xf6, 0x0d, 0x00, 0x16, 0x02, 0x01, 0x00, 0x9c, 0xff, 0x2c, 0x01,
+    0x95, 0xf2, 0x3f, 0x2c};
 // The role record lives in the wire-v7 namespace of alora_nvs (ADR-053, ADR-057).
 constexpr char expectedNamespace[] = "alora_v7cfg";
-// The stored fixture is the original schema 1 record, so every load test
-// also covers the migration. Saves write schema 2.
+// The stored fixture is the original schema 1 record. Its field errors still
+// come first; a valid schema 1 record loads without a regional profile and
+// reports rf_profile_missing. Saves write schema 3.
 DeviceConfig client() {
     DeviceConfig c; c.role = DeviceRole::CLIENT; c.helloIntervalMs = 5000; c.workload = Workload::APPLICATION;
-    return c;
+    return withTestSite(c);
 }
 DeviceConfig gateway() { auto c = client(); c.role = DeviceRole::GATEWAY; c.nodeId = c.gatewayId; return c; }
 DeviceConfig sentinel() { auto c = gateway(); c.networkId = 91; c.nodeId = c.gatewayId = 73; c.helloIntervalMs = 9000; return c; }
@@ -59,7 +67,8 @@ void cleanup(const FakeConfigStorage& b) {
             TEST_ASSERT_EQUAL_MEMORY(expectedNamespace, t.identifier, sizeof(expectedNamespace));
         else if (t.call != StorageCall::END) TEST_ASSERT_EQUAL_STRING("device", t.identifier);
         if (t.call == StorageCall::READ)
-            TEST_ASSERT_TRUE(t.length == kConfigBlobSizeV1 || t.length == kConfigBlobSize);
+            TEST_ASSERT_TRUE(t.length == kConfigBlobSizeV1 || t.length == kConfigBlobSizeV2 ||
+                             t.length == kConfigBlobSize);
         if (t.call == StorageCall::WRITE) TEST_ASSERT_EQUAL_UINT(kConfigBlobSize, t.length);
     }
 }
@@ -82,21 +91,37 @@ struct Fixture {
         TEST_ASSERT_EQUAL_STRING(expected, store.save(c)); sameConfig(before, c); cleanup(b);
     }
     // The readback session returns these bytes instead of the stored ones:
-    // by default the schema 2 record that saving client() writes.
+    // by default the schema 3 record that saving client() writes.
     StorageSession& readback() {
         auto& plan = b.sessions[1]; plan.replaceReadBytes = true;
-        std::memcpy(plan.readBytes, goldenClientV2, sizeof(goldenClientV2));
+        std::memcpy(plan.readBytes, goldenClientV3, sizeof(goldenClientV3));
         return plan;
     }
 };
 
 void test_load_valid_client_and_preserved_fields() {
-    Fixture f; DeviceConfig out; TEST_ASSERT_NULL(f.store.load(out)); sameConfig(client(), out); cleanup(f.b);
+    Fixture f; std::memcpy(f.b.bytes, goldenClientV3, sizeof(goldenClientV3)); f.b.length = sizeof(goldenClientV3);
+    DeviceConfig out; TEST_ASSERT_NULL(f.store.load(out)); sameConfig(client(), out); cleanup(f.b);
+    TEST_ASSERT_EQUAL_UINT8(uint8_t(regulatory::ProfileId::US_FCC_15_249), uint8_t(out.site.profile));
+}
+// A valid schema 1 or 2 record has no regional profile. It loads its fields
+// for the console but the load fails with rf_profile_missing.
+void test_load_of_a_record_without_profile_keeps_the_radio_off() {
+    Fixture f; DeviceConfig out;
+    TEST_ASSERT_EQUAL_STRING(kRfProfileMissing, f.store.load(out));
+    auto expected = client(); expected.site = {};
+    sameConfig(expected, out);
+    TEST_ASSERT_EQUAL_UINT8(uint8_t(regulatory::ProfileId::NONE), uint8_t(out.site.profile));
+    TEST_ASSERT_EQUAL_UINT16(1, f.store.storedSchema());
+    std::memcpy(f.b.bytes, goldenClientV2, sizeof(goldenClientV2)); f.b.length = sizeof(goldenClientV2);
+    TEST_ASSERT_EQUAL_STRING(kRfProfileMissing, f.store.load(out));
+    TEST_ASSERT_EQUAL_UINT16(2, f.store.storedSchema());
+    cleanup(f.b);
 }
 void test_load_valid_gateway() {
     Fixture f; TEST_ASSERT_TRUE(encodeConfig(gateway(), f.b.bytes, sizeof(f.b.bytes))); f.b.length = kConfigBlobSize;
     DeviceConfig out; TEST_ASSERT_NULL(f.store.load(out)); sameConfig(gateway(), out); cleanup(f.b);
-    TEST_ASSERT_EQUAL_UINT16(2, f.store.storedSchema());
+    TEST_ASSERT_EQUAL_UINT16(3, f.store.storedSchema());
 }
 void test_load_begin_failure_has_no_end_or_reads() {
     Fixture f; f.b.sessions[0].beginOk = false; f.loadError("nvs_missing_or_unreadable");
@@ -228,13 +253,14 @@ void test_firmware_adapter_uses_only_the_dedicated_partition() {
     TEST_ASSERT_EQUAL_STRING("alora_sec", opened.back().name.c_str());
 }
 void test_load_readonly_exact_namespace_key_and_order() {
-    Fixture f; DeviceConfig out; TEST_ASSERT_NULL(f.store.load(out));
+    Fixture f; std::memcpy(f.b.bytes, goldenClientV3, sizeof(goldenClientV3)); f.b.length = sizeof(goldenClientV3);
+    DeviceConfig out; TEST_ASSERT_NULL(f.store.load(out));
     order(f.b, {StorageCall::BEGIN_READ, StorageCall::LENGTH, StorageCall::READ, StorageCall::END});
 }
 // A schema 1 record loads with defaults for the newer fields and reports its
-// schema, so status can show a migrated board.
+// schema, so status can show a board that needs a regional profile.
 void test_load_reports_the_stored_schema() {
-    Fixture f; DeviceConfig out; TEST_ASSERT_NULL(f.store.load(out));
+    Fixture f; DeviceConfig out; TEST_ASSERT_EQUAL_STRING(kRfProfileMissing, f.store.load(out));
     TEST_ASSERT_EQUAL_UINT16(1, f.store.storedSchema());
     TEST_ASSERT_EQUAL_UINT16(kConfigSchema, out.schema);
     TEST_ASSERT_EQUAL_UINT32(phy::defaultFrequencyKhz, out.rf.frequencyKhz);
@@ -242,17 +268,20 @@ void test_load_reports_the_stored_schema() {
     TEST_ASSERT_EQUAL_UINT8(kDefaultPayloadCeiling, out.payloadCeiling);
     TEST_ASSERT_EQUAL_UINT8(uint8_t(kDefaultWorkload), uint8_t(out.workload));
     std::memcpy(f.b.bytes, goldenClientV2, sizeof(goldenClientV2)); f.b.length = sizeof(goldenClientV2);
-    TEST_ASSERT_NULL(f.store.load(out)); sameConfig(client(), out);
+    TEST_ASSERT_EQUAL_STRING(kRfProfileMissing, f.store.load(out)); sameConfig(client(), out);
     TEST_ASSERT_EQUAL_UINT16(2, f.store.storedSchema());
     TEST_ASSERT_EQUAL_UINT8(uint8_t(Workload::APPLICATION), uint8_t(out.workload));
+    std::memcpy(f.b.bytes, goldenClientV3, sizeof(goldenClientV3)); f.b.length = sizeof(goldenClientV3);
+    TEST_ASSERT_NULL(f.store.load(out)); sameConfig(client(), out);
+    TEST_ASSERT_EQUAL_UINT16(3, f.store.storedSchema());
     f.b.bytes[0] ^= 1; f.loadError("config_corrupt");
     TEST_ASSERT_EQUAL_UINT16(0, f.store.storedSchema());
 }
 void test_save_client_exact_golden_blob_and_verification_order() {
     Fixture f; TEST_ASSERT_NULL(f.store.save(client()));
     TEST_ASSERT_EQUAL_UINT(kConfigBlobSize, f.b.lastWriteLength);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(goldenClientV2, f.b.lastWrite, kConfigBlobSize);
-    TEST_ASSERT_EQUAL_UINT16(2, f.store.storedSchema());
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(goldenClientV3, f.b.lastWrite, kConfigBlobSize);
+    TEST_ASSERT_EQUAL_UINT16(3, f.store.storedSchema());
     order(f.b, {StorageCall::BEGIN_WRITE, StorageCall::WRITE, StorageCall::END,
         StorageCall::BEGIN_READ, StorageCall::LENGTH, StorageCall::READ, StorageCall::END});
 }
@@ -262,7 +291,7 @@ void test_save_gateway_roundtrip_and_exact_size() {
 }
 void test_save_all_invalid_configs_rejected_before_storage() {
     struct Invalid { DeviceConfig config; const char* error; };
-    Invalid cases[18]{};
+    Invalid cases[19]{};
     for (auto& item : cases) item.config = client();
     cases[0].config.schema = 1; cases[0].error = "unsupported_schema";
     cases[1].config.role = DeviceRole::UNSET; cases[1].error = "invalid_role";
@@ -283,6 +312,7 @@ void test_save_all_invalid_configs_rejected_before_storage() {
     cases[16].config.workload = static_cast<Workload>(2); cases[16].error = "invalid_workload";
     cases[17].config.workload = Workload::SYNTHETIC; cases[17].config.payloadCeiling = 16;
     cases[17].error = "synthetic_sample_exceeds_ceiling";
+    cases[18].config.site = {}; cases[18].error = kRfProfileMissing;
     for (const auto& item : cases) {
         Fixture f; f.saveError(item.error, item.config); order(f.b, {});
         TEST_ASSERT_EQUAL_UINT8_ARRAY(goldenClient, f.b.bytes, 24);
@@ -326,7 +356,7 @@ void test_save_readback_open_failure_no_extra_end() {
 }
 void test_save_readback_all_wrong_lengths() {
     for (size_t n = 0; n < kConfigBlobSize + 2; ++n) {
-        if (n == kConfigBlobSizeV1 || n == kConfigBlobSize) continue;
+        if (n == kConfigBlobSizeV1 || n == kConfigBlobSizeV2 || n == kConfigBlobSize) continue;
         Fixture f; f.b.sessions[1].overrideLength = true; f.b.sessions[1].reportedLength = n;
         f.saveError("nvs_missing_or_length");
         order(f.b, {StorageCall::BEGIN_WRITE, StorageCall::WRITE, StorageCall::END,
@@ -351,16 +381,16 @@ void test_save_readback_checksum_corruption() {
     Fixture f; f.readback().readBytes[28] ^= 1; f.saveError("config_corrupt");
 }
 void test_save_readback_unsupported_schema_propagates() {
-    Fixture f; auto& plan = f.readback(); put16(plan.readBytes + 4, 3); reseal(plan.readBytes, kConfigBlobSize);
+    Fixture f; auto& plan = f.readback(); put16(plan.readBytes + 4, 4); reseal(plan.readBytes, kConfigBlobSize);
     f.saveError("unsupported_schema");
 }
-// A readback of an older record, even one that decodes, is not the record
-// just written.
+// A readback of an older record is not the record just written. It decodes
+// without a regional profile, so the save fails with that reason.
 void test_save_readback_of_an_older_schema_fails_verification() {
     Fixture f; auto& plan = f.readback(); std::memcpy(plan.readBytes, goldenClient, sizeof(goldenClient));
     plan.overrideLength = true; plan.reportedLength = sizeof(goldenClient);
     plan.overrideReadCount = true; plan.readCount = sizeof(goldenClient);
-    f.saveError("nvs_verify_failed"); TEST_ASSERT_EQUAL_UINT(2, f.b.ends);
+    f.saveError(kRfProfileMissing); TEST_ASSERT_EQUAL_UINT(2, f.b.ends);
 }
 void test_save_readback_invalid_role_propagates() {
     Fixture f; auto& plan = f.readback(); plan.readBytes[6] = 255; reseal(plan.readBytes, kConfigBlobSize);
@@ -375,8 +405,8 @@ void test_save_readback_invalid_device_ids_propagate() {
     }
 }
 void test_save_readback_reserved_bytes_propagate() {
-    for (size_t offset : {size_t(15), size_t(25), size_t(26), size_t(27)}) {
-        Fixture f; auto& plan = f.readback(); plan.readBytes[offset] = 1; reseal(plan.readBytes, kConfigBlobSize);
+    for (size_t offset : {size_t(15), size_t(27)}) {
+        Fixture f; auto& plan = f.readback(); plan.readBytes[offset] = 2; reseal(plan.readBytes, kConfigBlobSize);
         f.saveError("config_corrupt");
     }
 }
@@ -385,7 +415,7 @@ void test_save_readback_invalid_interval_propagates() {
     f.saveError("invalid_hello_interval");
 }
 void test_save_different_valid_readback_reports_verify_failed() {
-    for (unsigned field = 0; field < 9; ++field) {
+    for (unsigned field = 0; field < 11; ++field) {
         Fixture f; auto different = client();
         if (field == 0) different.networkId = 91;
         if (field == 1) different.nodeId = 19;
@@ -396,6 +426,8 @@ void test_save_different_valid_readback_reports_verify_failed() {
         if (field == 6) different.rf.txPowerDbm = 14;
         if (field == 7) different.payloadCeiling = 48;
         if (field == 8) different.workload = Workload::SYNTHETIC;
+        if (field == 9) different.site.feederLossDdb = 299;
+        if (field == 10) different.site.bandFilter = true;
         auto& plan = f.readback(); TEST_ASSERT_TRUE(encodeConfig(different, plan.readBytes, sizeof(plan.readBytes)));
         f.saveError("nvs_verify_failed"); TEST_ASSERT_EQUAL_UINT(2, f.b.ends);
     }
@@ -474,6 +506,7 @@ int main() {
     RUN_TEST(test_load_corruption_then_schema_then_role_error_priority);
     RUN_TEST(test_load_readonly_exact_namespace_key_and_order);
     RUN_TEST(test_load_reports_the_stored_schema);
+    RUN_TEST(test_load_of_a_record_without_profile_keeps_the_radio_off);
     RUN_TEST(test_save_client_exact_golden_blob_and_verification_order);
     RUN_TEST(test_save_gateway_roundtrip_and_exact_size);
     RUN_TEST(test_save_all_invalid_configs_rejected_before_storage);
