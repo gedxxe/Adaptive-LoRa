@@ -103,11 +103,53 @@ SF 选项。`STATUS` 报告版本、空口版本和主循环看门狗。处于�
 
 配置在离线状态下进行，重启后生效。
 
-1. 对整个网络，用 `tools/secure_provision.py` 生成新记录，再用 `tools/install_secure_nvs.py` 安装，步骤见
-   [现场测试指南](BENCH_RUNBOOK.md#provision-a-new-network)。
+1. 对整个网络，用 `tools/secure_provision.py` 根据[部署配置文件](#deployment-profiles)或其参数生成新记录，再用
+   `tools/install_secure_nvs.py` 安装，步骤见[现场测试指南](BENCH_RUNBOOK.md#provision-a-new-network)。修改频率、
+   发射功率或载荷上限时，网络中的每块板卡都需要新记录。
 2. 在处于配置模式的板卡上，控制台用 `config set <键> <值>` 暂存修改，用 `config show` 查看，用 `config save` 写入。
    保存时校验整条记录，写入架构 2，回读并比较，然后要求重启。运行中的板卡以 `secure_config_install_offline` 拒绝
    `config save`。
+
+<a name="deployment-profiles"></a>
+
+## 部署配置文件
+
+部署配置文件是描述一个网络的 JSON 文件，供 `tools/secure_provision.py` 使用，其中不含密钥。工具按固件的规则校验该文件，
+把同一频率、发射功率和载荷上限写入网络中的每条记录，并把负载类型写入每个客户端的记录。网关记录的负载类型为 application。
+
+```json
+{
+  "profile_version": 1,
+  "network": 7,
+  "gateway": 1,
+  "clients": 8,
+  "revoke": [],
+  "frequency_khz": 915000,
+  "tx_power_dbm": 14,
+  "payload_bytes": 48,
+  "workload": "application"
+}
+```
+
+| 字段 | 必填 | 含义 |
+|---|---|---|
+| `profile_version` | 是 | 文件格式，1 |
+| `network`、`gateway` | 是 | 网络 ID 和网关 ID |
+| `clients` | 是 | 登记数量，1–128 |
+| `frequency_khz`、`tx_power_dbm` | 是 | 站点的射频设置。此处没有默认值，因此站点不会沿用暂定的测试频率。 |
+| `revoke` | 否 | 本代次排除的客户端 ID，默认无 |
+| `payload_bytes` | 否 | 载荷上限，默认 32 |
+| `workload` | 否 | 客户端负载类型，默认 `synthetic` |
+| `interval_ms` | 否 | 上报间隔，默认 3000 |
+
+出现未知字段或缺少字段、值超出范围，或与 `--profile` 同时给出网络参数时，工具在创建输出目录之前停止。
+[`tools/profiles/`](../../tools/profiles/) 提供两个模板：测试板对和八个应用客户端。在站点使用前请确认允许的频率和 EIRP。
+
+```sh
+python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
+```
+
+不使用配置文件时，`--frequency-khz`、`--tx-power-dbm`、`--payload-bytes` 和 `--workload` 设置相同的字段，默认值同上。
 
 ## 模块边界
 

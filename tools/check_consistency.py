@@ -174,6 +174,47 @@ def source_macros(root, folders):
     return found
 
 
+# Each value that the provisioning tool writes or validates, and its source
+# in the firmware (docs/en/CONFIGURATION.md).
+PROVISIONING_LIMITS = {
+    "CONFIG_SCHEMA": ("include/project_config.h", "kConfigSchema"),
+    "BAND_LOW_KHZ": ("include/board_profile.h", "bandLowKhz"),
+    "BAND_HIGH_KHZ": ("include/board_profile.h", "bandHighKhz"),
+    "BANDWIDTH_KHZ": ("include/radio_config.h", "bandwidthKhz"),
+    "MIN_TX_POWER_DBM": ("include/board_profile.h", "minTxPowerDbm"),
+    "MAX_TX_POWER_DBM": ("include/board_profile.h", "maxTxPowerDbm"),
+    "SYNTHETIC_SAMPLE_BYTES": ("include/project_config.h", "kSyntheticSampleBytes"),
+    "DEFAULT_PAYLOAD_BYTES": ("include/project_config.h", "kDefaultPayloadCeiling"),
+    "DEFAULT_FREQUENCY_KHZ": ("include/radio_config.h", "defaultFrequencyKhz"),
+    "DEFAULT_TX_POWER_DBM": ("include/radio_config.h", "defaultTxPowerDbm"),
+    "DEFAULT_INTERVAL_MS": ("include/project_config.h", "kDefaultHelloIntervalMs"),
+}
+
+
+def header_number(root, path, name):
+    match = re.search(rf"\b{name}\s*=\s*(-?[0-9][0-9.]*)f?\s*;", (root / path).read_text(encoding="utf-8"))
+    return float(match.group(1)) if match else None
+
+
+def check_provisioning_limits(root, provision):
+    """The provisioning tool writes only what the firmware accepts."""
+    errors = []
+
+    def tool(name):
+        match = re.search(rf"^{name} = (-?\d+)$", provision, re.M)
+        return float(match.group(1)) if match else None
+
+    for name, (path, source) in PROVISIONING_LIMITS.items():
+        if tool(name) is None or tool(name) != header_number(root, path, source):
+            errors.append(f"tools/secure_provision.py: {name} must equal {source} in {path}")
+    data_limit = (header_number(root, "include/project_config.h", "kMaxFrameSize") -
+                  header_number(root, "include/project_config.h", "kHeaderSize") -
+                  header_number(root, "src/common/protocol/multiclient_protocol.h", "kPayloadPrefix"))
+    if tool("MAX_PAYLOAD_BYTES") != data_limit:
+        errors.append("tools/secure_provision.py: MAX_PAYLOAD_BYTES must equal the DATA frame limit kMaxData")
+    return errors
+
+
 def check_build(root, config):
     """The firmware and native environments, the flash layout and the build options pages."""
     errors = []
@@ -200,6 +241,7 @@ def check_build(root, config):
     if (f'kNvsPartition[] = "{label}";' not in header
             or not re.search(rf'^PARTITION_LABEL = "{label}"', provision, re.M)):
         errors.append(f"project_config.h and secure_provision.py: the NVS partition label must be {label}")
+    errors.extend(check_provisioning_limits(root, provision))
     firmware_macros = source_macros(root, ("src", "include"))
     every_macro = firmware_macros | source_macros(root, ("test", "tools"))
     for name in BUILD_OPTIONS:

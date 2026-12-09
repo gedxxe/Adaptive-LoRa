@@ -174,6 +174,16 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("approved dataSf" in error for error in failures))
         self.assertTrue(any("approved kDefaultPayloadCeiling" in error for error in failures))
 
+    def test_provisioning_tool_limits_follow_the_firmware(self):
+        self.assertEqual([], [e for e in check(self.root) if "secure_provision.py" in e])
+        self.mutate("tools/secure_provision.py", "MAX_TX_POWER_DBM = 22", "MAX_TX_POWER_DBM = 20")
+        self.mutate("include/board_profile.h", "bandLowKhz = 902000", "bandLowKhz = 863000")
+        self.mutate("tools/secure_provision.py", "MAX_PAYLOAD_BYTES = 64", "MAX_PAYLOAD_BYTES = 68")
+        failures = check(self.root)
+        self.assertTrue(any("MAX_TX_POWER_DBM must equal maxTxPowerDbm" in e for e in failures))
+        self.assertTrue(any("BAND_LOW_KHZ must equal bandLowKhz" in e for e in failures))
+        self.assertTrue(any("MAX_PAYLOAD_BYTES must equal the DATA frame limit" in e for e in failures))
+
     def test_readmes_share_the_same_figures(self):
         self.mutate("README.zh-CN.md", "adaptive-architecture.svg", "adaptive-frame.svg")
         self.assertTrue(any("shared architecture figure" in e for e in check(self.root)))

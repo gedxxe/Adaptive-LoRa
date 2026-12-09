@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
+import contextlib
 import csv
 from hashlib import md5
+import io
+import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -13,7 +17,13 @@ from esp_idf_nvs_partition_gen import nvs_partition_gen
 
 from install_secure_nvs import (ENTRY, MD5_ENTRY_PREFIX, TABLE_ADDRESS, TABLE_SIZE, classify, install,
                                 nvs_is_empty, partition_ranges)
-from secure_provision import NVS_SIZE, board_entries, config_blob, provision, render_nvs
+from secure_provision import (MAX_FREQUENCY_KHZ, MIN_FREQUENCY_KHZ, NVS_SIZE, board_entries, config_blob,
+                              load_profile, main, provision, render_nvs)
+
+PROFILES = Path(__file__).with_name("profiles")
+# Schema 2 golden vectors shared with test/test_role_config/test_main.cpp.
+GOLDEN_CLIENT = bytes.fromhex("4d46444302000200090005000400300060ea000040160e000e0000003fa1568d")
+GOLDEN_GATEWAY = bytes.fromhex("4d464443020001010100010001004000b80b000038f60d00f70000001368beef")
 
 
 def blobs(path):
@@ -30,7 +40,8 @@ class SecureProvisionTests(unittest.TestCase):
             first = blobs(output / "client-1.csv")
             last = blobs(output / "client-4.csv")
             self.assertFalse((output / "client-3.csv").exists())
-            self.assertEqual(config_blob(2, 9, 4, 2, 3000), last["device"])
+            self.assertEqual(config_blob(2, 9, 4, 2, 3000, workload="synthetic"), last["device"])
+            self.assertEqual(config_blob(1, 9, 2, 2, 3000), gateway["device"])
             record = gateway["v7"]
             self.assertEqual(28 + 32 + 3 * 16, len(record))
             public = ec.derive_private_key(int.from_bytes(record[28:60], "big"), ec.SECP256R1()).public_key()
@@ -41,6 +52,71 @@ class SecureProvisionTests(unittest.TestCase):
             self.assertEqual(record[92:108], last["v7"][-16:])
             with self.assertRaises(FileExistsError):
                 provision(output, 9, 2, 3, set(), 3000)
+
+    def test_role_record_matches_the_firmware_golden_vectors(self):
+        self.assertEqual(GOLDEN_CLIENT, config_blob(2, 9, 5, 4, 60000, frequency_khz=923200, tx_power_dbm=14,
+                                                    payload_bytes=48, workload="application"))
+        self.assertEqual(GOLDEN_GATEWAY, config_blob(1, 1, 1, 1, 3000, tx_power_dbm=-9, payload_bytes=64,
+                                                     workload="synthetic"))
+        self.assertEqual((902063, 927937), (MIN_FREQUENCY_KHZ, MAX_FREQUENCY_KHZ))
+
+    def test_example_profiles_generate_matching_records(self):
+        profiles = sorted(PROFILES.glob("*.json"))
+        self.assertGreaterEqual(len(profiles), 2)
+        for path in profiles:
+            settings = load_profile(path)
+            with tempfile.TemporaryDirectory() as tmp:
+                output = Path(tmp) / "offline"
+                arguments = dict(settings)
+                count = provision(output, arguments.pop("network"), arguments.pop("gateway"), arguments.pop("clients"),
+                                  arguments.pop("revoked"), arguments.pop("interval"), **arguments)
+                self.assertEqual(settings["clients"] - len(settings["revoked"]), count)
+                for board in output.iterdir():
+                    record = blobs(board)["device"]
+                    fields = struct.unpack("<IHBBHHHBBIIbBBBI", record)
+                    role, workload, network = fields[2], fields[3], fields[4]
+                    self.assertEqual((2, settings["network"]), (fields[1], network), path.name)
+                    self.assertEqual(settings["payload_bytes"], fields[7], path.name)
+                    self.assertEqual(settings["interval"], fields[9], path.name)
+                    self.assertEqual(settings["frequency_khz"], fields[10], path.name)
+                    self.assertEqual(settings["tx_power_dbm"], fields[11], path.name)
+                    self.assertEqual(0 if role == 1 else {"application": 0, "synthetic": 1}[settings["workload"]],
+                                     workload, path.name)
+
+    def test_profile_errors_stop_before_creation(self):
+        base = json.loads((PROFILES / "bench-pair.json").read_text(encoding="utf-8"))
+        cases = [{"profile_version": 2}, {"unknown": 1}, {"frequency_khz": None}, {"clients": "8"},
+                 {"network": True}, {"frequency_khz": MIN_FREQUENCY_KHZ - 1}, {"frequency_khz": MAX_FREQUENCY_KHZ + 1},
+                 {"frequency_khz": 868100}, {"tx_power_dbm": -10}, {"tx_power_dbm": 23}, {"payload_bytes": 0},
+                 {"payload_bytes": 65}, {"payload_bytes": 16}, {"workload": "bench"}, {"revoke": 3},
+                 {"revoke": [2]}, {"interval_ms": 999}, {"gateway": 65535}]
+        with tempfile.TemporaryDirectory() as tmp:
+            for change in cases:
+                profile = dict(base)
+                profile.update(change)
+                if change.get("frequency_khz", 0) is None:
+                    del profile["frequency_khz"]
+                path = Path(tmp) / "profile.json"
+                path.write_text(json.dumps(profile), encoding="utf-8")
+                output = Path(tmp) / "offline"
+                messages = io.StringIO()
+                with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit) as stop:
+                    main(["--out", str(output), "--profile", str(path)])
+                self.assertEqual(1, stop.exception.code, change)
+                self.assertIn("Provisioning stopped", messages.getvalue(), change)
+                self.assertFalse(output.exists(), change)
+
+    def test_profile_replaces_the_network_options(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            messages = io.StringIO()
+            with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit):
+                main(["--out", str(Path(tmp) / "offline"), "--profile", str(PROFILES / "bench-pair.json"),
+                      "--clients", "2"])
+            self.assertIn("remove clients", messages.getvalue())
+            with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit):
+                main(["--out", str(Path(tmp) / "offline")])
+            self.assertIn("--clients or --profile is required", messages.getvalue())
+            self.assertFalse((Path(tmp) / "offline").exists())
 
     def test_invalid_inputs_fail_before_creation(self):
         with tempfile.TemporaryDirectory() as tmp:

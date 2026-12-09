@@ -58,6 +58,12 @@ flash encryption. The test boards store credentials in plaintext.
    if `python` points to another interpreter. Quote any paths with
    spaces. Use the images only after the generator reports success.
 
+   For a site, describe the network in a
+   [deployment profile](CONFIGURATION.md#deployment-profiles) with its
+   frequency, TX power, payload ceiling and workload, and pass it with
+   `--profile` instead of the network options. The generator prints the
+   values it wrote.
+
 2. Flash the firmware, then install the board's own image. Repeat for each
    Client with its `client-N.bin` and its observed port.
 

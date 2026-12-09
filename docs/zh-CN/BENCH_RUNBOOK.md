@@ -49,6 +49,9 @@ pio device monitor --port COMx --baud 115200
    `& (Join-Path $env:USERPROFILE '.platformio/penv/Scripts/python.exe')`。路径含空格时请加引号。
    生成工具报告成功后再使用镜像。
 
+   用于站点时，请在[部署配置文件](CONFIGURATION.md#deployment-profiles)中写明网络的频率、发射功率、载荷上限和负载类型，
+   并用 `--profile` 代替网络参数传入。生成工具会输出其写入的值。
+
 2. 先烧录固件，再安装该板自己的镜像。对每个客户端使用其 `client-N.bin` 和实测端口重复操作。
 
    ```sh

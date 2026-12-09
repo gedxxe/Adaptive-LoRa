@@ -1,0 +1,11 @@
+{
+  "profile_version": 1,
+  "network": 1,
+  "gateway": 1,
+  "clients": 1,
+  "frequency_khz": 915000,
+  "tx_power_dbm": 22,
+  "payload_bytes": 32,
+  "workload": "synthetic",
+  "interval_ms": 3000
+}

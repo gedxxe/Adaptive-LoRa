@@ -124,15 +124,65 @@ provisioning reports `scope=inactive_defaults` and the reason in
 
 Provisioning is offline and changes take effect after a reboot.
 
-1. For a network, generate new records with `tools/secure_provision.py`
-   and install them with `tools/install_secure_nvs.py`, as in the
-   [setup guide](BENCH_RUNBOOK.md#provision-a-new-network).
+1. For a network, generate new records with `tools/secure_provision.py`,
+   from a [deployment profile](#deployment-profiles) or its options, and
+   install them with `tools/install_secure_nvs.py`, as in the
+   [setup guide](BENCH_RUNBOOK.md#provision-a-new-network). A new
+   frequency, TX power or payload ceiling needs new records on every
+   board of the network.
 2. On a board in provisioning mode, the console stages changes with
    `config set <key> <value>`, shows them with `config show` and
    writes them with `config save`. A save validates the whole record,
    writes schema 2, reads it back and compares it, then asks for a
    reboot. A running board refuses `config save` with
    `secure_config_install_offline`.
+
+## Deployment profiles
+
+A deployment profile is a JSON file that describes one network for
+`tools/secure_provision.py`. It holds no secrets. The tool checks it
+against the firmware's rules and writes the same frequency, TX power and
+payload ceiling into every record of the network, and the workload into
+each Client record. The Gateway record names the application workload.
+
+```json
+{
+  "profile_version": 1,
+  "network": 7,
+  "gateway": 1,
+  "clients": 8,
+  "revoke": [],
+  "frequency_khz": 915000,
+  "tx_power_dbm": 14,
+  "payload_bytes": 48,
+  "workload": "application"
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `profile_version` | Yes | Format of the file, 1 |
+| `network`, `gateway` | Yes | Network ID and Gateway ID |
+| `clients` | Yes | Registry size, 1–128 |
+| `frequency_khz`, `tx_power_dbm` | Yes | The site's RF settings. They have no default here, so a site never inherits the provisional bench frequency. |
+| `revoke` | No | Client IDs left out of this generation, default none |
+| `payload_bytes` | No | Payload ceiling, default 32 |
+| `workload` | No | Client workload, default `synthetic` |
+| `interval_ms` | No | Report interval, default 3000 |
+
+An unknown or missing field, a value outside its range, or a network
+option given together with `--profile` stops the tool before it creates
+the output directory.
+[`tools/profiles/`](../../tools/profiles/) holds two templates: the bench
+pair and eight application Clients. Confirm the permitted frequency and
+EIRP before using either at a site.
+
+```sh
+python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
+```
+
+Without a profile, `--frequency-khz`, `--tx-power-dbm`, `--payload-bytes`
+and `--workload` set the same fields, with the defaults above.
 
 ## Module boundaries
 
