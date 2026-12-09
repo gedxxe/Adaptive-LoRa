@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include <cstdint>
-#include "app/payload_port.h"
+#include "common/protocol/payload_types.h"
 #include "common/config/device_config.h"
 
 namespace adaptive_lora {

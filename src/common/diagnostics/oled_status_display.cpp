@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "oled_status_display.h"
+#include "radio_config.h"
 
 #include <Arduino.h>
 #include <Wire.h>

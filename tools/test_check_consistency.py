@@ -169,10 +169,10 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_phy_and_payload_regressions(self):
         self.mutate("include/radio_config.h", "dataSf = 7", "dataSf = 9")
-        self.mutate("include/payload_config.h", "kBenchPayloadBytes = 32", "kBenchPayloadBytes = 48")
+        self.mutate("include/project_config.h", "kDefaultPayloadCeiling = 32", "kDefaultPayloadCeiling = 48")
         failures = check(self.root)
         self.assertTrue(any("approved dataSf" in error for error in failures))
-        self.assertTrue(any("approved kBenchPayloadBytes" in error for error in failures))
+        self.assertTrue(any("approved kDefaultPayloadCeiling" in error for error in failures))
 
     def test_readmes_share_the_same_figures(self):
         self.mutate("README.zh-CN.md", "adaptive-architecture.svg", "adaptive-frame.svg")

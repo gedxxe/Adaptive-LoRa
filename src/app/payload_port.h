@@ -2,21 +2,9 @@
 #pragma once
 #include <cstring>
 #include "common/protocol/multiclient_protocol.h"
+#include "common/protocol/payload_types.h"
 
 namespace adaptive_lora {
-enum class SubmitResult { QUEUED, BUSY, TOO_LARGE, INVALID_BYTES, INACTIVE };
-enum class PayloadResult { NONE, ACCEPTED, MISSING, UNKNOWN, NOT_ADMITTED };
-
-struct PayloadDelivery {
-    uint16_t source;
-    uint32_t clientBoot;
-    uint32_t gatewayBoot;
-    uint32_t frame;
-    uint16_t sequence;
-    const uint8_t* bytes;
-    uint8_t size;
-};
-
 class PayloadPort {
 public:
     // Call on the runtime's cooperative loop. An application sampling task

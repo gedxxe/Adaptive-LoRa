@@ -2,7 +2,6 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
-#include "common/protocol/secure_wire.h"
 
 namespace adaptive_lora {
 constexpr char kFirmwareVersion[] = "0.3.0-alpha.1";
@@ -21,9 +20,16 @@ constexpr uint32_t kSessionRecoveryUs = 1000000;
 constexpr uint32_t kRebootSettleUs = 100000;  // Serial drain after radio standby, before restart.
 constexpr unsigned kConsoleBytesPerLoop = 64;  // Serial input bytes parsed per loop pass.
 constexpr size_t kMaxFrameSize = 96;           // Inner frame before the security envelope.
-constexpr size_t kRadioPacketLimit = secure::maxPacket;
+// Largest radio packet: the wire-v7 envelope. secure_wire.h checks the value.
+constexpr size_t kRadioPacketLimit = 237;
 constexpr size_t kHeaderSize = 28;
 constexpr size_t kMaxPayloadSize = kMaxFrameSize - kHeaderSize;
+
+// Application traffic. A synthetic bench sample has a fixed size. The
+// payload ceiling is the DATA bytes reserved for each registry position;
+// multiclient_protocol.h checks it against the DATA frame limit.
+constexpr uint8_t kSyntheticSampleBytes = 32;
+constexpr uint8_t kDefaultPayloadCeiling = 32;
 
 // NVS partition for the role record and credentials. The Arduino core
 // formats only the default "nvs" partition at startup (ERR-023).

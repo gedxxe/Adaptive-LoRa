@@ -46,8 +46,8 @@ FIRMWARE_ENV = BOARD + "_secure"
 PARTITIONS = "partitions.csv"
 NVS_PARTITION = ("alora_nvs", "data", "nvs", 0x670000, 0x5000)
 APPROVED_SETTINGS = {
-    "include/project_config.h": {"kDefaultHelloIntervalMs": "3000", "kConfigSchema": "1"},
-    "include/payload_config.h": {"kBenchPayloadBytes": "32"},
+    "include/project_config.h": {"kDefaultHelloIntervalMs": "3000", "kConfigSchema": "1",
+                                 "kDefaultPayloadCeiling": "32", "kSyntheticSampleBytes": "32"},
     "include/radio_config.h": {"frequencyMhz": "915.0f", "bandwidthKhz": "125.0f", "dataSf": "7", "controlSf": "9",
                                "maxDataSf": "10", "codingRateDenominator": "5", "txPowerDbm": "22", "txCurrentLimitMa": "140.0f",
                                "preambleSymbols": "8", "privateSyncWord": "0x12"},
@@ -221,7 +221,7 @@ def check(root):
     schedule = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kScheduleVersion"]
     period = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kAdaptivePeriodUs"]
     group = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kMaxClients"]
-    ceiling = APPROVED_SETTINGS["include/payload_config.h"]["kBenchPayloadBytes"]
+    ceiling = APPROVED_SETTINGS["include/project_config.h"]["kDefaultPayloadCeiling"]
     if "kWireVersion = secure::wireVersion;" not in protocol_source:
         errors.append("multiclient_protocol.h: the wire version must come from secure_wire.h")
     for name, settings in APPROVED_SETTINGS.items():

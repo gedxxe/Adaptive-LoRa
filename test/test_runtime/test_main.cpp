@@ -10,7 +10,6 @@
 #include <cstring>
 #include <string>
 #include "app/firmware_runtime.h"
-#include "payload_config.h"
 #include "../support/fake_radio_hardware.h"
 #include "../support/soak_network.h"
 

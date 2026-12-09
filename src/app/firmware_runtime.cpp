@@ -10,7 +10,6 @@
 #include <esp_timer.h>
 #include <cstdio>
 #include <cinttypes>
-#include "payload_config.h"
 
 namespace adaptive_lora {
 namespace {
@@ -49,7 +48,7 @@ void FirmwareRuntime::status() {
         std::snprintf(line, sizeof(line), "event=SCHEDULE_CONFIG,period_us=%" PRIu32
                       ",registered_count=%u,max_group=%u,payload_ceiling_bytes=%u,adr_rule=%s,adr_options=%s",
                       multiclient::kAdaptivePeriodUs, unsigned(security_.population()),
-                      unsigned(multiclient::kMaxClients), unsigned(multiclient::kBenchPayloadBytes),
+                      unsigned(multiclient::kMaxClients), unsigned(kDefaultPayloadCeiling),
                       adaptDataSf ? adrRuleName(kFirmwareAdrRule) : "FIXED_SF", adrOptionsName());
         log_.text(line);
     }
@@ -104,7 +103,7 @@ void FirmwareRuntime::setup() {
         log_.event("RADIO_INIT", code ? "failed" : radio_.chip(), nullptr, nullptr, code);
         if (!code) {
             link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
-                          multiclient::kBenchPayloadBytes, security_, adaptDataSf);
+                          kDefaultPayloadCeiling, security_, adaptDataSf);
             if (loaded_.role == DeviceRole::CLIENT && display_ && !display_->error())
                 clientDisplayUntil_ = static_cast<uint64_t>(esp_timer_get_time()) + kClientDisplayStartupUs;
         }
@@ -137,8 +136,8 @@ void FirmwareRuntime::command(ConsoleAction action) {
         case ConsoleAction::STATUS: status(); break;
         case ConsoleAction::PROBE: {
             constexpr char sample[] = "Adaptive-LoRa secure link probe!";
-            static_assert(sizeof(sample) - 1 == multiclient::kBenchPayloadBytes,
-                          "The link probe must match the secure schedule payload ceiling");
+            static_assert(sizeof(sample) - 1 == kSyntheticSampleBytes,
+                          "The link probe is one synthetic sample");
             const auto result = submitPayload(reinterpret_cast<const uint8_t*>(sample), sizeof(sample) - 1);
             log_.event("SECURE_PROBE", result == SubmitResult::QUEUED ? "queued" :
                 (result == SubmitResult::BUSY ? "busy" : "inactive"));
@@ -171,7 +170,7 @@ void FirmwareRuntime::command(ConsoleAction action) {
 }
 SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length) {
     if (!link_ || loaded_.role != DeviceRole::CLIENT || rebootPending_) return SubmitResult::INACTIVE;
-    if (length > multiclient::kBenchPayloadBytes) return SubmitResult::TOO_LARGE;
+    if (length > kDefaultPayloadCeiling) return SubmitResult::TOO_LARGE;
     return payload_.submit(bytes, length);
 }
 
@@ -193,8 +192,8 @@ void FirmwareRuntime::queueSample(uint64_t now) {
     nextReport_ = now + uint64_t(loaded_.helloIntervalMs) * 1000;
     if (payload_.pending()) return;
     char sample[sizeof("ID=0000|SEQ=0000|MSG=HELLO WORLD")];
-    static_assert(sizeof(sample) - 1 == multiclient::kBenchPayloadBytes,
-                  "The synthetic sample must match the payload ceiling");
+    static_assert(sizeof(sample) - 1 == kSyntheticSampleBytes,
+                  "The synthetic sample has a fixed size");
     const int length = std::snprintf(sample, sizeof(sample), "ID=%04X|SEQ=%04X|MSG=HELLO WORLD",
         unsigned(loaded_.nodeId), unsigned(sampleSequence_));
     if (length == static_cast<int>(sizeof(sample) - 1) &&

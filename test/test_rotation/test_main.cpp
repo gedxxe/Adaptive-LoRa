@@ -4,7 +4,7 @@
 #include <unity.h>
 #include <array>
 #include <cstdio>
-#include "payload_config.h"
+#include "common/protocol/multiclient_protocol.h"
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
@@ -78,7 +78,7 @@ void full_registry_sweep_at_32_bytes() {
     Rotation rotation{kPopulationLimit};
     unsigned frames = 0, served = 0;
     do {
-        const auto group = rotation.select(1, kBenchPayloadBytes, profiles.data());
+        const auto group = rotation.select(1, kDefaultPayloadCeiling, profiles.data());
         TEST_ASSERT_EQUAL_UINT(served + 2, group.nodes[0].id);
         served += group.count;
         ++frames;
@@ -92,13 +92,13 @@ void invalid_inputs_form_no_group_and_keep_the_cursor() {
     profiles.fill(kBaseSf);
     Rotation rotation{8};
     TEST_ASSERT_EQUAL_UINT(0, rotation.select(1, kMaxData + 1, profiles.data()).count);
-    TEST_ASSERT_EQUAL_UINT(0, rotation.select(0, kBenchPayloadBytes, profiles.data()).count);
-    TEST_ASSERT_EQUAL_UINT(0, rotation.select(1, kBenchPayloadBytes, nullptr).count);
+    TEST_ASSERT_EQUAL_UINT(0, rotation.select(0, kDefaultPayloadCeiling, profiles.data()).count);
+    TEST_ASSERT_EQUAL_UINT(0, rotation.select(1, kDefaultPayloadCeiling, nullptr).count);
     profiles[0] = phy::maxDataSf + 1;
-    TEST_ASSERT_EQUAL_UINT(0, rotation.select(1, kBenchPayloadBytes, profiles.data()).count);
+    TEST_ASSERT_EQUAL_UINT(0, rotation.select(1, kDefaultPayloadCeiling, profiles.data()).count);
     TEST_ASSERT_EQUAL_UINT(0, rotation.next);
     Rotation empty{0};
-    TEST_ASSERT_EQUAL_UINT(0, empty.select(1, kBenchPayloadBytes, profiles.data()).count);
+    TEST_ASSERT_EQUAL_UINT(0, empty.select(1, kDefaultPayloadCeiling, profiles.data()).count);
 }
 }  // namespace
 

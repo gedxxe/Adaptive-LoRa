@@ -10,7 +10,6 @@
 #include <vector>
 #include <cmath>
 #include "app/firmware_runtime.h"
-#include "payload_config.h"
 #include "common/radio/sx1262_hardware.h"
 #include "../support/fake_radio_hardware.h"
 #include "../support/fake_radio_transport.h"
@@ -599,7 +598,7 @@ void default_secure_client_requests_32_bytes_without_serial_input() {
         TEST_ASSERT_EQUAL_UINT(useProductionDefault ? 1 : 0, radio.count(HardwareCall::START_TX));
         if (useProductionDefault) {
             TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::PAYLOAD_REQUEST), radio.txBytes[3]);
-            TEST_ASSERT_EQUAL_UINT8(kBenchPayloadBytes, radio.txBytes[kHeaderSize + 4]);
+            TEST_ASSERT_EQUAL_UINT8(kSyntheticSampleBytes, radio.txBytes[kHeaderSize + 4]);
         }
     }
 }
@@ -1186,7 +1185,7 @@ unsigned secureSweepFrames(uint8_t sf) {
     Rotation rotation{kPopulationLimit};
     unsigned frames = 0;
     do {
-        TEST_ASSERT_TRUE(rotation.select(1, kBenchPayloadBytes, profiles.data()).count);
+        TEST_ASSERT_TRUE(rotation.select(1, kDefaultPayloadCeiling, profiles.data()).count);
         ++frames;
     } while (rotation.next);
     return frames;

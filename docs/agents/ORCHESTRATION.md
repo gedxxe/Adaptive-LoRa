@@ -56,7 +56,7 @@ Small fixes and most documentation changes go faster with one agent.
 
 | Lane | Files | Checks |
 |---|---|---|
-| Protocol and scheduler | `src/common/protocol/`, `include/payload_config.h` | `test_rotation`, `test_secure_link`, the firmware build |
+| Protocol and scheduler | `src/common/protocol/`, `include/project_config.h` | `test_rotation`, `test_secure_link`, the firmware build |
 | Link state machines | `src/app/multiclient_link.*`, `payload_port.h` | `test_secure_link`, `test_runtime` |
 | SF policy and models | `src/app/adr_policy.*`, `tools/adr_*`, `tools/secure_rotation_model.*` | `test_adr_policy`, `test_secure_link` with and without the SF options, ADR simulator and shadow tests |
 | Secure link and provisioning | `src/app/secure_link.*`, `src/common/protocol/secure_*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py`, `partitions.csv` | `test_secure_link`, provisioning tests, the firmware and application-only builds |

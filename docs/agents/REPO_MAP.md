@@ -44,8 +44,7 @@ files.
 | `src/common/diagnostics/` | Serial logger, OLED status display and its snapshot |
 | `include/radio_config.h` | PHY: frequency, bandwidth, SFs, coding rate, power, OCP, TCXO, regulator |
 | `include/board_pins.h` | SX1262 SPI and control pins |
-| `include/project_config.h` | Firmware version, schema, NVS partition, intervals, timeouts, packet limit, loop watchdog option |
-| `include/payload_config.h` | The 32 B payload ceiling of the synthetic sample |
+| `include/project_config.h` | Firmware version, schema, NVS partition, intervals, timeouts, packet limit, payload ceiling, synthetic sample size, loop watchdog option |
 
 ## Tests
 
