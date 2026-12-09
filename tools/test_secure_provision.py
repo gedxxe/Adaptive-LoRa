@@ -11,7 +11,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from esp_idf_nvs_partition_gen import nvs_partition_gen
 
-from install_secure_nvs import ENTRY, MD5_ENTRY_PREFIX, TABLE_ADDRESS, TABLE_SIZE, install, nvs_is_empty, partition_ranges
+from install_secure_nvs import (ENTRY, MD5_ENTRY_PREFIX, TABLE_ADDRESS, TABLE_SIZE, classify, install,
+                                nvs_is_empty, partition_ranges)
 from secure_provision import NVS_SIZE, board_entries, config_blob, provision, render_nvs
 
 
@@ -77,13 +78,16 @@ class SecureProvisionTests(unittest.TestCase):
                 provision(output, 1, 1, 1, set(), 3000, binary=True)
 
 
+DEFAULT_NVS = 0x9000
+TARGET = 0x670000  # alora_nvs in partitions.csv.
+
+
 class InstallerFixture:
     CHIP_NAME = "ESP32-S3"
 
     def __init__(self, table, firmware):
-        self.table = table
         self.firmware = firmware
-        self.nvs = b"\xff" * NVS_SIZE
+        self.flash = {TABLE_ADDRESS: table, DEFAULT_NVS: b"\xff" * NVS_SIZE, TARGET: b"\xff" * NVS_SIZE}
         self.flags = {"SECURE_BOOT_EN": False, "SECURE_DOWNLOAD_ENABLE": False}
         self.crypt_count = 0
         self.flash_size = "8MB"
@@ -119,13 +123,13 @@ class InstallerFixture:
 
     def read_flash(self, chip, address, length, *, no_progress):
         self.events.append(("read", address, length))
-        return self.table if address == TABLE_ADDRESS else self.nvs
+        return self.flash[address]
 
     def write_flash(self, chip, images):
         for address, image in images:
             self.events.append(("write", address, len(image)))
             if self.store_write:
-                self.nvs = image
+                self.flash[address] = image
 
 
 class SecureInstallTests(unittest.TestCase):
@@ -133,31 +137,45 @@ class SecureInstallTests(unittest.TestCase):
     def with_checksum(entries):
         return (entries + MD5_ENTRY_PREFIX + md5(entries, usedforsecurity=False).digest()).ljust(TABLE_SIZE, b"\xff")
 
+    @staticmethod
+    def entries(target_flags=0, target_address=TARGET):
+        # Fields follow partitions.csv: the default nvs, app0 and the dedicated alora_nvs.
+        return [ENTRY.pack(0x50AA, 1, 2, DEFAULT_NVS, NVS_SIZE, b"nvs", 0),
+                ENTRY.pack(0x50AA, 0, 0x10, 0x10000, 0x330000, b"app0", 0),
+                ENTRY.pack(0x50AA, 1, 2, target_address, NVS_SIZE, b"alora_nvs", target_flags)]
+
     def setUp(self):
-        # Partition entry fields come from the Arduino default 8 MB table.
-        nvs = ENTRY.pack(0x50AA, 1, 2, 0x9000, NVS_SIZE, b"nvs", 0)
-        app0 = ENTRY.pack(0x50AA, 0, 0x10, 0x10000, 0x330000, b"app0", 0)
-        self.table = self.with_checksum(nvs + app0)
-        self.firmware = b"\xe9alora_v7cfg\0event=SECURE_PROFILE,"
+        self.table = self.with_checksum(b"".join(self.entries()))
+        self.firmware = b"\xe9alora_v7cfg\0alora_nvs\0event=SECURE_PROFILE,"
         self.image = render_nvs(nvs_partition_gen, board_entries(b"mock role", b"mock credential"))
         self.fixture = InstallerFixture(self.table, self.firmware)
 
-    def run_install(self, apply=False):
-        return install(self.fixture, "COMx", self.table, self.firmware, self.image, apply)
+    def run_install(self, apply=False, **options):
+        return install(self.fixture, "COMx", self.table, self.firmware, self.image, apply, **options)
 
-    def assert_no_write(self):
-        self.assertNotIn(("write", 0x9000, NVS_SIZE), self.fixture.events)
+    def writes(self):
+        return [event for event in self.fixture.events if event[0] == "write"]
 
-    def test_default_is_read_only_and_apply_verifies_one_nvs_write(self):
+    def test_table_offsets_match_the_partition_file(self):
+        self.assertEqual((TARGET, DEFAULT_NVS, 0x10000, 0x330000), partition_ranges(self.table))
+        text = (Path(__file__).resolve().parents[1] / "partitions.csv").read_text(encoding="utf-8")
+        rows = [line.split(",") for line in text.splitlines() if line.strip() and not line.startswith("#")]
+        layout = {row[0].strip(): (int(row[3], 0), int(row[4], 0)) for row in rows}
+        self.assertEqual((TARGET, NVS_SIZE), layout["alora_nvs"])
+        self.assertEqual((DEFAULT_NVS, NVS_SIZE), layout["nvs"])
+        self.assertEqual((0x10000, 0x330000), layout["app0"])
+
+    def test_default_is_read_only_and_apply_verifies_one_write_to_alora_nvs(self):
         self.assertIn("Checks passed", self.run_install())
-        self.assert_no_write()
+        self.assertEqual([], self.writes())
         self.fixture.events.clear()
         self.assertIn("read back", self.run_install(apply=True))
-        self.assertEqual([("read", 0x9000, NVS_SIZE), ("write", 0x9000, NVS_SIZE),
-                          ("read", 0x9000, NVS_SIZE), "close"], self.fixture.events[-4:])
+        self.assertEqual([("read", TARGET, NVS_SIZE), ("write", TARGET, NVS_SIZE),
+                          ("read", TARGET, NVS_SIZE), "close"], self.fixture.events[-4:])
+        self.assertEqual(b"\xff" * NVS_SIZE, self.fixture.flash[DEFAULT_NVS])
         self.fixture.events.clear()
-        self.assertIn("already installed", self.run_install(apply=True))
-        self.assert_no_write()
+        self.assertIn("already in alora_nvs", self.run_install(apply=True))
+        self.assertEqual([], self.writes())
 
     def test_protected_or_wrong_chip_stops_before_stub(self):
         for field, value in (("crypt_count", 1), ("CHIP_NAME", "ESP32-C3"),
@@ -169,46 +187,84 @@ class SecureInstallTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.run_install(apply=True)
                 self.assertNotIn("stub", self.fixture.events)
-                self.assert_no_write()
+                self.assertEqual([], self.writes())
 
     def test_different_flash_size_table_or_firmware_rejected(self):
         for field, value in (("flash_size", "4MB"), ("table", bytes(TABLE_SIZE)), ("firmware", b"other")):
             with self.subTest(field=field):
                 self.fixture = InstallerFixture(self.table, self.firmware)
-                setattr(self.fixture, field, value)
+                if field == "table":
+                    self.fixture.flash[TABLE_ADDRESS] = value
+                else:
+                    setattr(self.fixture, field, value)
                 with self.assertRaises(ValueError):
                     self.run_install(apply=True)
-                self.assert_no_write()
+                self.assertEqual([], self.writes())
 
-    def test_occupied_or_unreadable_nvs_is_preserved(self):
-        for value in (self.image[:-1] + b"\0", b"partial read", None):
-            self.fixture.nvs = value
-            with self.assertRaises(ValueError):
-                self.run_install(apply=True)
-            self.assert_no_write()
+    def test_existing_nvs_needs_replace_and_unreadable_data_is_preserved(self):
+        for value in (self.image[:-1] + b"\0", b"partial read"):
+            with self.subTest(value=value[:8]):
+                self.fixture.flash[TARGET] = value
+                with self.assertRaises(ValueError):
+                    self.run_install(apply=True)
+                self.assertEqual([], self.writes())
+        self.fixture.flash[TARGET] = self.image[:-1] + b"\0"
+        self.assertIn("--replace will overwrite", self.run_install(replace=True))
+        self.assertIn("read back", self.run_install(apply=True, replace=True))
+        self.assertEqual(self.image, self.fixture.flash[TARGET])
+
+    def test_data_from_an_earlier_layout_is_overwritten_without_replace(self):
+        # Before 0.3.0 the same flash range held part of app1.
+        self.fixture.flash[TARGET] = bytes(range(256)) * (NVS_SIZE // 256)
+        self.assertEqual("foreign", classify(self.fixture.flash[TARGET]))
+        self.assertIn("earlier layout", self.run_install())
+        self.assertIn("read back", self.run_install(apply=True))
+        self.assertEqual(self.image, self.fixture.flash[TARGET])
+
+    def test_migration_copies_the_default_nvs_record_into_alora_nvs(self):
+        self.fixture.flash[DEFAULT_NVS] = self.image
+        self.image = None
+        self.assertIn("Checks passed", self.run_install(migrate=True))
+        self.assertEqual([], self.writes())
+        self.assertIn("read back", self.run_install(apply=True, migrate=True))
+        self.assertEqual(self.fixture.flash[DEFAULT_NVS], self.fixture.flash[TARGET])
+        self.assertEqual([("write", TARGET, NVS_SIZE)], self.writes())
+
+    def test_migration_without_credentials_in_the_default_nvs_stops(self):
+        self.image = None
+        for value in (b"\xff" * NVS_SIZE, render_nvs(nvs_partition_gen, [])):
+            with self.subTest(empty=value[:4]):
+                self.fixture.flash[DEFAULT_NVS] = value
+                with self.assertRaisesRegex(ValueError, "no wire-v7 role"):
+                    self.run_install(apply=True, migrate=True)
+                self.assertEqual([], self.writes())
 
     def test_empty_initialized_page_is_distinct_from_used_or_erased_entry(self):
         page = nvs_partition_gen.Page(0, nvs_partition_gen.Page.VERSION2)
         initialized = bytes(page.page_buf).ljust(NVS_SIZE, b"\xff")
         self.assertTrue(nvs_is_empty(initialized))
+        self.assertEqual("empty", classify(initialized))
         used = bytearray(initialized)
         used[32] = 0  # Slot was written and erased.
         self.assertFalse(nvs_is_empty(used))
+        self.assertEqual("nvs", classify(bytes(used)))
         corrupt = bytearray(initialized)
         corrupt[28] ^= 1
         self.assertFalse(nvs_is_empty(corrupt))
+        self.assertEqual("unreadable", classify(None))
 
     def test_readback_mismatch_fails_after_one_write(self):
         self.fixture.store_write = False
         with self.assertRaisesRegex(RuntimeError, "readback differs"):
             self.run_install(apply=True)
-        self.assertEqual(1, self.fixture.events.count(("write", 0x9000, NVS_SIZE)))
+        self.assertEqual([("write", TARGET, NVS_SIZE)], self.writes())
 
-    def test_overlapping_and_encrypted_layouts_fail_before_connection(self):
-        for address, flags in ((0x10000, 0), (0x9000, 1)):
-            nvs = ENTRY.pack(0x50AA, 1, 2, address, NVS_SIZE, b"nvs", flags)
-            with self.assertRaises(ValueError):
-                partition_ranges(self.with_checksum(nvs + self.table[ENTRY.size:2 * ENTRY.size]))
+    def test_missing_overlapping_or_encrypted_target_fails_before_connection(self):
+        default, app0, _ = self.entries()
+        for entries in ([default, app0], self.entries(target_address=0x10000), self.entries(target_flags=1)):
+            with self.subTest(entries=len(entries)):
+                with self.assertRaises(ValueError):
+                    partition_ranges(self.with_checksum(b"".join(entries)))
 
     def test_corrupt_local_table_and_unrecognized_nvs_image_are_rejected_before_connecting(self):
         table = bytearray(self.table)
@@ -220,8 +276,14 @@ class SecureInstallTests(unittest.TestCase):
             self.run_install(apply=True)
         self.assertEqual([], self.fixture.events)
 
-    def test_local_plaintext_image_is_rejected_before_connection(self):
-        self.firmware = b"\xe9plain v5"
-        with self.assertRaisesRegex(ValueError, "secure firmware"):
-            self.run_install(apply=True)
-        self.assertEqual([], self.fixture.events)
+    def test_firmware_without_the_dedicated_partition_is_rejected_before_connection(self):
+        for firmware in (b"\xe9plain v5", b"\xe9alora_v7cfg\0event=SECURE_PROFILE,"):
+            with self.subTest(firmware=firmware):
+                self.firmware = firmware
+                with self.assertRaisesRegex(ValueError, "secure firmware"):
+                    self.run_install(apply=True)
+                self.assertEqual([], self.fixture.events)
+
+
+if __name__ == "__main__":
+    unittest.main()

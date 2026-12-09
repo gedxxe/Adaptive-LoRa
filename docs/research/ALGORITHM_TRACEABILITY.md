@@ -1,7 +1,7 @@
 # Research-to-code map
 
 Adaptive-LoRa models one half-duplex SX1262 as a serial resource.
-Its [adaptive image](../en/SCHEDULED_LINK.md#airtime-and-slot-budget) checks
+Its [firmware](../en/SCHEDULED_LINK.md#airtime-and-slot-budget) checks
 each SF increase against airtime reserved for the full roster, including
 retry slots. The [references](../references/README.md) give the context
 for testing that policy.
@@ -17,29 +17,28 @@ for testing that policy.
 
 [Algorithm 1 (Gateway scheduling)](../../README.md#algorithm-1-gateway-scheduling)
 and [Algorithm 2 (Client delivery)](../../README.md#algorithm-2-client-delivery)
-show where wire v7 checks authentication in the shared exchange. The
+show where wire v7 checks authentication in the exchange. The
 [secure link](../../src/app/secure_link.cpp) implements the checks and
 caches ciphertext for retries.
 
 ## Check the results
 
-- [Runtime tests](../../test/test_multiclient_runtime/test_main.cpp) cover the
-  actual driver, delayed completion handling, and resume after an outage.
-- [Adaptive link tests](../../test/test_adaptive_link/test_main.cpp) cover
-  mixed-SF traffic, interleaved first-attempt loss, same-session recovery,
-  ACK receipts across an idle gap, rollback and peer delivery in simulation.
+- [Runtime tests](../../test/test_runtime/test_main.cpp) cover provisioning,
+  status, the loop watchdog, serial input, reboot and display gating.
+- [SF policy tests](../../test/test_adr_policy/test_main.cpp) cover the three
+  rules, trials, receipts, rollback, cooldown and the SF build options.
 - [Progress](../en/PROGRESS.md) lists build, host and physical test status.
-- [Rotation tests](../../test/test_rotating_link/test_main.cpp) run the production
-  selector across 1–128 logical IDs and exercise off-roster waiting and ADR
-  through the actual Client and Gateway state machines over fake radio.
+- [Rotation tests](../../test/test_rotation/test_main.cpp) run the production
+  selector across 1–128 logical IDs and the registry ID mapping.
 - The [randomized soak](../../test/support/soak_network.h) runs the
   production state machines for 8 to 128 Clients with loss, loop stalls,
   resets and SF changes. It checks that no packets overlap, that every
   packet starts in its calendar slot, and that ACK and MISSING results agree
   with what the Gateway accepted.
 - [Wire v7 tests](../../test/test_secure_link/test_main.cpp) exercise signed
-  control, the Request challenge, encrypted DATA, replay, and launch deadlines
-  with the production state machines and Mbed TLS.
+  control, the Request challenge, encrypted DATA, replay, launch deadlines,
+  off-roster waiting and ADR integration with the production state machines
+  and Mbed TLS.
 - [Protocol reference](../en/SCHEDULED_LINK.md) contains the wire layout,
   slot calculation, retries and the live [SF review](../en/SCHEDULED_LINK.md#adaptation-and-recovery).
   The [offline evaluator](../../tools/adr_shadow.py) uses its own window
@@ -59,7 +58,7 @@ caches ciphertext for retries.
 
 1. Test whether SF admission preserves peer slot availability and improves
    delivery. Compare adaptive and fixed SF under matched period, control SF,
-   load and retry policy using the [matched SF7 Gateway](../en/BENCH_RUNBOOK.md#check-the-pair-and-walk-the-route).
+   load and retry policy using the [matched SF7 Gateway](../en/BUILD_OPTIONS.md#build-an-option-image).
    Count an unobserved Gateway receive window separately from RF loss.
 2. Test whether the serial airtime model predicts the occupied frame. Measure
    packet duration, SX1262 retune and RX re-arm, then explain residuals by

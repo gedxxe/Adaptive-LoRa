@@ -15,8 +15,8 @@ constexpr uint8_t goldenClient[24] = {
     0x01, 0x00, 0x02, 0x00, 0x01, 0x00, 0x00, 0x00,
     0x88, 0x13, 0x00, 0x00, 0xe7, 0x73, 0xe5, 0x84
 };
-// The plaintext role record uses the project's own namespace prefix (ADR-053).
-constexpr char expectedNamespace[] = "alora_cfg";
+// The role record lives in the wire-v7 namespace of alora_nvs (ADR-053, ADR-057).
+constexpr char expectedNamespace[] = "alora_v7cfg";
 // Keep the original schema-1 fixture to check existing saved intervals.
 DeviceConfig client() { DeviceConfig c; c.role = DeviceRole::CLIENT; c.helloIntervalMs = 5000; return c; }
 DeviceConfig gateway() { auto c = client(); c.role = DeviceRole::GATEWAY; c.nodeId = c.gatewayId; return c; }

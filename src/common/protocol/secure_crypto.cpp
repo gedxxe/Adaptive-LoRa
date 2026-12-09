@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "secure_crypto.h"
-#if defined(ADAPTIVE_LORA_SECURE)
 #include <climits>
 #include <cstring>
 #include <mbedtls/ccm.h>
@@ -116,4 +115,3 @@ bool Crypto::verify(const uint8_t* bytes, size_t length, const uint8_t* signatur
     return ok;
 }
 }
-#endif

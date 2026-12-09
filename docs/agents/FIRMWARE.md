@@ -1,37 +1,31 @@
 # Firmware and protocol rules
 
-Rules for changes under `src/`, `include/`, `test/` and `platformio.ini`.
-[AGENTS.md](../../AGENTS.md) keeps the short form. The
-[protocol reference](../en/SCHEDULED_LINK.md) has the wire layouts,
+Rules for changes under `src/`, `include/`, `test/`, `platformio.ini`
+and `partitions.csv`. [AGENTS.md](../../AGENTS.md) keeps the short form.
+The [protocol reference](../en/SCHEDULED_LINK.md) has the wire layouts,
 airtime equations and SF policy.
 
 ## Build profiles
 
-All images share `VERSION`, NVS schema 1, Arduino/C++17 and
-`jgromes/RadioLib@7.8.1`. `PROTOCOL_VERSION` records the v1 HELLO/ACK
-wire version only. The protocol headers define wire versions 2–7 and
-`platformio.ini` selects them.
+The source tree builds one firmware image with `VERSION`, NVS schema 1,
+Arduino/C++17 and `jgromes/RadioLib@7.8.1` (ADR-056).
 
 | PlatformIO environment | Wire | Use | Schedule |
 |---|---:|---|---|
-| `heltec_wifi_lora_32_V3` | 1 | HELLO/ACK comparison | 3 s default report interval, 1 s ACK timeout |
-| `heltec_wifi_lora_32_V3_research` | 2 | Single-Client TDMA comparison, Client ID 2, SF7 | Period equals the configured report interval |
-| `heltec_wifi_lora_32_V3_multiclient` | 3 | Earlier fixed-SF7 comparison, up to eight Clients | Targets 1 s. Admission derives a feasible period up to 10 s. The display Gateway adds 250 ms when that still fits. |
-| `heltec_wifi_lora_32_V3_adaptive` (default) | 5 | Field test, fixed roster IDs 2–9, 32 B synthetic sample | Fixed 15 s superframe, SF9 control, DATA SF7–SF10 |
-| `heltec_wifi_lora_32_V3_rotating` | 6 | Opt-in rotation, up to eight of 128 registered IDs per frame, plaintext | Fixed 15 s |
-| `heltec_wifi_lora_32_V3_secure` | 7 | Opt-in authenticated control and encrypted DATA, schedule revision 2 | Fixed 15 s, signed-control timing budget |
+| `heltec_wifi_lora_32_V3_secure` (default) | 7 | Gateway and Client. Up to eight of 128 registered IDs per frame, signed control, authenticated Requests and encrypted DATA, schedule revision 2 | Fixed 15 s superframe, SF9 control, DATA SF7–SF10 |
+| `native` | — | Host tests of the production modules | — |
 
-The adaptive image can be rebuilt as the matched SF7 Gateway with
-`ADAPTIVE_LORA_FIXED_SF_COMPARISON`, and the Gateway ADR rule can be
-switched with `ADAPTIVE_LORA_ADR_RULE`. The secure image has an
-application-only variant, `ADAPTIVE_LORA_SECURE_APP_ONLY=1`, that waits
-for submitted payloads. The exact commands are in the
-[setup guide](../en/BENCH_RUNBOOK.md).
+Compile-time options select the ADR rule, a fixed-SF7 Gateway, three
+experimental SF policy changes, application-only Clients and the loop
+watchdog. Every option is reported in serial status and documented in
+[BUILD_OPTIONS](../en/BUILD_OPTIONS.md). A new option needs a row there,
+a status token and a test that runs with the option enabled. The checker
+compares the macros in the source with that page.
 
-Keep results from different profiles apart. Wire v6 and v7 results are
-not the wire-v5 field baseline. Keep v7 credential provisioning, field
-results and readiness separate from the plaintext comparison profiles.
-Historical records keep their original hardware and results.
+Keep results from different option sets apart. The plaintext comparison
+images (wire v1, v2, v3, v5 and v6) live only in the tag
+`v0.2.0-alpha.7`. Historical records keep their original hardware and
+results.
 
 ## Board and PHY
 
@@ -52,52 +46,56 @@ behavior at the bench. Do not assume PSRAM.
 - PHY settings live in [radio_config.h](../../include/radio_config.h):
   915.0 MHz (provisional), BW125, CR4/5, preamble 8, explicit header,
   CRC, sync word 0x12, 22 dBm requested TX power, 140 mA PA OCP and
-  1 MHz SPI. Control uses SF9 in the adaptive profiles. DATA uses SF7 in
-  the fixed comparisons and SF7–SF10 in the adaptive profiles. SF11 and
-  SF12 exist only as host-model scenarios.
+  1 MHz SPI. Control uses SF9 and DATA uses SF7–SF10. SF11 and SF12
+  exist only as host-model scenarios.
 - The airtime functions assume this PHY. A `static_assert` in
   `multiclient_protocol.h` stops the build if bandwidth, coding rate,
   preamble or SF limits change without updating them.
 - A PHY switch needs a versioned agreement, a recovery path and a
   measured retune budget.
+- RadioLib builds with `RADIOLIB_STATIC_ONLY=1`, so its SPI buffers are
+  static (ERR-009). The SX1262 adapter asserts the flag.
 
 ## Roles and configuration
 
-- One firmware image. A valid NVS role selects the Gateway or Client
-  path. Missing, corrupt or incompatible configuration enters
-  provisioning with application TX disabled. Never infer a role from
+- One firmware image. A valid credential record in `alora_nvs` selects
+  the Gateway or Client path. Missing, corrupt or inconsistent records
+  enter provisioning with the radio off. Never infer a role from
   identical hardware.
-- Configuration edits are staged, validated, saved with readback and
-  activated only after a controlled reboot.
-- The Gateway node ID equals the Gateway ID. A Client node ID differs.
-  Network IDs are 1–65535 and node and Gateway IDs are 1–65534.
-  Defaults are network 1, Gateway 1 and Client 2.
+- The role record and the credential record live in the `alora_v7cfg`
+  and `alora_sec` namespaces of the dedicated `alora_nvs` partition
+  (ADR-053, ADR-057). The Arduino core initializes and may format only
+  the default `nvs` partition, so a fault there cannot erase them.
+  Changing the partition label, offset or size needs an ADR, a migration
+  path in `tools/install_secure_nvs.py` and an operator note.
+- Runtime never installs, repairs or generates persistent credentials.
+  `config save` works only while the radio is off and must match the
+  credential record. Configuration edits are staged, validated, saved
+  with readback and activated only after a controlled reboot.
+- The Gateway node ID equals the Gateway ID. A Client node ID differs and
+  lies inside the registry. Network IDs are 1–65535 and node and Gateway
+  IDs are 1–65534. Defaults are network 1, Gateway 1 and Client 2.
 - Keep the bounded serial commands and status fields described in the
-  [setup guide](../en/BENCH_RUNBOOK.md#flash-and-set-roles).
+  [setup guide](../en/BENCH_RUNBOOK.md#confirm-delivery).
 - Do not write per-packet telemetry to NVS. A persisted report interval
   stays active until changed.
-- The secure role and its credentials use namespaces separate from the
-  plaintext role. Runtime never installs, repairs or generates persistent
-  credentials.
 
 ## Module ownership
 
 | Module | Responsibility |
 |---|---|
 | `src/main.cpp` | Thin Arduino setup and loop delegate, about 15–40 lines. No protocol, radio or state policy. |
-| `Esp32Firmware` | Owns the concrete storage and radio adapters for longer than the coordinator. |
-| `FirmwareRuntime` | Loads configuration, initializes the radio, selects the role and dispatches bounded loop work. |
-| `GatewayApp` / `ClientApp` | v1 HELLO/ACK role state machines through `RadioTransport`. |
-| `ScheduledLink` | Opt-in v2 role state machines and the one-Client schedule. |
+| `Esp32Firmware` | Owns the concrete storage, radio and display adapters and the startup entropy source for longer than the coordinator. |
+| `FirmwareRuntime` | Loads configuration, initializes the radio, enables the loop watchdog, selects the role and dispatches bounded loop work. |
 | `MulticlientLink` / `PayloadPort` | Exact-length Grants, per-Client DATA SF, shared retries, group rotation and bounded payload delivery. |
-| `AdrPolicy` | Gateway DATA SF decisions: delivery window, EWMA and Kalman rules, trials, receipts and rollback. Pure C++, shared with the host models. |
-| `multiclient_protocol` / `scheduled_protocol` | Wire codecs, airtime functions, slot calendar, admission and the rotation selector. |
-| `SecureLink` / `secure_crypto` | Wire-v7 envelopes, session freshness, the retransmission cache and Mbed TLS calls. |
+| `AdrPolicy` | Gateway DATA SF decisions: delivery window, EWMA and Kalman rules, trials, receipts, rollback and the SF build options. Pure C++, shared with the host models. |
+| `multiclient_protocol` | Wire codec helpers, airtime functions, slot calendar, admission and the rotation selector. |
+| `SecureLink` / `secure_crypto` | Envelopes, session freshness, the retransmission cache and Mbed TLS calls. |
 | `RadioDriver` | The only radio state, deadline and error policy, through `RadioHardware`. |
 | `Sx1262Hardware` | Owns the SX1262, SPI and GPIO, and latches radio IRQ timestamps. |
 | `NvsConfigStore` | Load, save and verify policy through the non-owning `ConfigStorage`. |
-| `PreferencesConfigStorage` | The only Preferences/NVS adapter. |
-| `DeviceConfig` / `FrameCodec` / `SequenceTracker` | Pure validation, explicit serialization and bounded session history. |
+| `PreferencesConfigStorage` | The only Preferences/NVS adapter. Opens every namespace in `alora_nvs`. |
+| `DeviceConfig` / `FrameCodec` | Pure validation and explicit serialization. |
 | `OledStatusDisplay` | SSD1306 diagnostics after radio service. |
 | `ProvisioningConsole` / `SerialLogger` | Bounded command parsing and queued diagnostics. |
 
@@ -113,65 +111,50 @@ general event API are still open.
 
 ## Wire invariants
 
-- Fixed buffers, explicit little-endian serialization, a 28-byte header,
-  a 96-byte frame limit and a nine-byte v1 ACK payload.
-- Preserve protocol v1 HELLO/ACK, the error classifications and the NVS
-  keys, schema and blob layout. Since `0.2.0-alpha.6` the plaintext role
-  record lives in `alora_cfg` (ADR-053). A board saved by an earlier
-  plaintext image enters provisioning until its role is set again. There
-  is no migration from the earlier namespace.
-- The v7 inner codec keeps the 96 B limit. Its security envelope can
-  reach 237 B. See the [v7 wire contract](../en/SCHEDULED_LINK.md#secure-wire-v7).
-- The adaptive Client generates a 32 B ASCII sample and the Gateway
-  reserves 32 B per roster position. The wire format carries up to
-  64 B of application data.
+- Fixed buffers, explicit little-endian serialization, a 28-byte header
+  and a 96-byte inner frame limit. The security envelope can reach
+  237 B. See the [v7 wire contract](../en/SCHEDULED_LINK.md#secure-wire-v7).
+- Preserve the error classifications and the NVS keys, schema and blob
+  layout.
+- The test Client generates a 32 B ASCII sample and the Gateway reserves
+  32 B per roster position. The inner codec carries up to 64 B of
+  application data.
 - Up to eight Clients per frame. Grant, bitmap and retry masks are one
   byte wide, so a larger group is a wire change, not a tuning change.
-- The rotating registry holds at most 128 IDs (`kPopulationLimit`).
-  `ADAPTIVE_LORA_REGISTERED_CLIENTS` sets the size at build time.
-- The secure profile never falls back to a plaintext role and never logs
-  credential or payload bytes. Update both roles to the same
+- The registry holds at most 128 IDs (`kPopulationLimit`). The
+  provisioned credential record sets its size.
+- The firmware never falls back to a plaintext role and never logs
+  credential or payload bytes. Update every board to the same
   authenticated schedule revision.
-- The standard v7 test Client queues synthetic reports automatically
-  once its provisioning is valid, and still follows the schedule. The
+- The standard test Client queues synthetic reports automatically once
+  its provisioning is valid, and still follows the schedule. The
   application-only build waits for submitted payloads. The Client
   display keeps Beacon sync and the age of the last verified exchange
   separate.
-- Keep routine v7 firmware uploads separate from first-time credential
-  writes. The host installer checks the chip, the actual partition table
-  and app0 before writing only empty NVS. Keep the manual backup and
-  migration path for NVS that already holds data. See the
-  [secure setup](../en/BENCH_RUNBOOK.md#test-the-secure-candidate).
+- Keep routine firmware uploads separate from credential writes. The host
+  installer checks the chip, the actual partition table and app0, writes
+  only `alora_nvs`, and needs `--replace` to overwrite existing NVS data.
+  See the [setup guide](../en/BENCH_RUNBOOK.md#provision-a-new-network).
 
 ## Timing
 
 - Use monotonic, wrap-safe deadlines within half the range of their
   timer type.
-- v1: the default report interval is 3 s and the ACK timeout is 1 s. An
-  ACK must match the outstanding Client source, boot ID, sequence and
-  deadline. When an IRQ time is available, HELLO completion opens the
-  ACK window and ACK completion checks it. A failed RX start retries at
-  the existing backoff until recovery or controlled shutdown.
-- The eight-session, 64-sequence volatile duplicate cache is bounded v1
-  behavior. It is not a 70-Client or reboot replay guarantee. Do not
-  resize it without a milestone reason.
-- Scheduled retries reuse the packet identity and payload in assigned
-  slots.
+- Scheduled retries reuse the packet identity and the sealed bytes in
+  assigned slots.
 - A new Gateway session, at startup or after frame-counter renewal, stays
   silent for one period plus one slot guard before its first Beacon
   (ADR-052). Clients treat a new-session Beacon as stale for the same
   interval. Do not shorten the wait without a way to know when the
   previous calendar ends.
-- v3 display work uses the runtime's quiet-tail check. Protect peer
-  retry slots and the expected Beacon window even after the local
-  transaction ends. Keep RX armed and poll between display chunks while
-  searching for a Beacon.
-- v7: carry the slot deadline through radio preparation and check it
-  before issuing SET_TX. Dependency calls can still block.
-- A driver deadline or an unspecified watchdog does not prove bounded
-  recovery. See ERR-021 for the RadioLib BUSY wait and ERR-023 for NVS
-  formatting before the runtime starts, both in the
-  [error log](../en/ERROR_LOG.md).
+- Display work uses the runtime's quiet-tail check. Protect peer retry
+  slots and the expected Beacon window even after the local transaction
+  ends. Keep RX armed and poll between display chunks while searching
+  for a Beacon.
+- Carry the slot deadline through radio preparation and check it before
+  issuing SET_TX. Dependency calls can still block. The loop watchdog
+  resets a board whose loop stops returning for 5 s (ERR-021). Measure
+  the worst BUSY wait before relying on a shorter bound.
 - Measure radio turnaround, IRQ latency and drift before closing M3 or
   M4. See the [backlog](BACKLOG.md#milestones).
 
@@ -181,7 +164,9 @@ Keep [Algorithm 1](../../README.md#algorithm-1-gateway-scheduling),
 [Algorithm 2](../../README.md#algorithm-2-client-delivery), the
 [SF recovery listing](../en/SCHEDULED_LINK.md#adaptation-and-recovery)
 and its [LaTeX source](../research/figures/adaptive-algorithm.tex)
-aligned with scheduling, authentication and ADR policy.
+aligned with scheduling, authentication and the default ADR policy. The
+SF build options are documented on the build options page and stay out
+of Algorithm 3 until field data make one a default.
 
 - A higher-SF reservation is temporary until a validated Request
   confirms a delivery from the trial. Release the extra reservation on
@@ -193,8 +178,8 @@ aligned with scheduling, authentication and ADR policy.
   on its own.
 - Keep model decode thresholds independent of policy tuning. Calibrate
   Request-to-DATA SNR offsets and loss weights from matched captures.
-- The delivery-window rule stays the default until field data support a
-  change.
+- The delivery-window rule and the default policy stay the default until
+  field data support a change (ADR-058).
 
 ## Code rules
 

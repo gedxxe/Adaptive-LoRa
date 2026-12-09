@@ -11,17 +11,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--frames", type=int, default=5760)
+    parser.add_argument("--request-sf-start", action="store_true", help="build option ADAPTIVE_LORA_REQUEST_SF_START")
+    parser.add_argument("--early-downshift", action="store_true", help="build option ADAPTIVE_LORA_EARLY_DOWNSHIFT")
+    parser.add_argument("--sf10-retry", action="store_true", help="build option ADAPTIVE_LORA_SF10_RETRY")
     args = parser.parse_args()
+    options = [f"-DADAPTIVE_LORA_REQUEST_SF_START={int(args.request_sf_start)}",
+               f"-DADAPTIVE_LORA_EARLY_DOWNSHIFT={int(args.early_downshift)}",
+               f"-DADAPTIVE_LORA_SF10_RETRY={int(args.sf10_retry)}"]
     root = Path(__file__).resolve().parents[1]
     sources = ["tools/secure_rotation_model.cpp", "src/app/adr_policy.cpp",
-               "src/common/protocol/multiclient_protocol.cpp", "src/common/protocol/scheduled_protocol.cpp",
-               "src/common/protocol/frame_codec.cpp"]
+               "src/common/protocol/multiclient_protocol.cpp", "src/common/protocol/frame_codec.cpp"]
     with tempfile.TemporaryDirectory(prefix="adaptive-lora-model-") as directory:
         program = Path(directory) / ("rotation.exe" if os.name == "nt" else "rotation")
         subprocess.run([
             os.environ.get("CXX", "g++"), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
-            "-Iinclude", "-Isrc", "-DADAPTIVE_LORA_LINK_ADAPTATION=1", "-DADAPTIVE_LORA_ROTATING=1",
-            "-DADAPTIVE_LORA_SECURE=1", *sources, "-o", str(program),
+            "-Iinclude", "-Isrc", *options, *sources, "-o", str(program),
         ], cwd=root, check=True)
         subprocess.run([str(program), str(args.seed), str(args.frames)], check=True)
 

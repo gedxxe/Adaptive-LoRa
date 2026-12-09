@@ -56,21 +56,21 @@ Small fixes and most documentation changes go faster with one agent.
 
 | Lane | Files | Checks |
 |---|---|---|
-| Protocol and scheduler | `src/common/protocol/`, `include/research_roster.h` | `native_multiclient`, `native_adaptive`, `native_rotating`, `native_secure`, all ESP32 builds |
-| Link state machines | `src/app/multiclient_link.*`, `scheduled_link.*`, `payload_port.h` | Native suites for the affected profiles |
-| SF policy and models | `src/app/adr_policy.*`, `tools/adr_*`, `tools/secure_rotation_model.*` | `native_adaptive`, ADR simulator and shadow tests |
-| Secure profile | `src/app/secure_link.*`, `src/common/protocol/secure_*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py` | `native_secure`, provisioning tests, secure and application-only builds |
-| Radio and runtime | `src/common/radio/`, `src/app/firmware_runtime.*`, `esp32_firmware.h`, NVS adapters | `native`, all ESP32 builds |
-| Display and console | `src/common/diagnostics/`, `src/app/provisioning_console.*` | `native` |
-| Test harness | `test/support/` | Every native environment that includes the changed file |
+| Protocol and scheduler | `src/common/protocol/`, `include/payload_config.h` | `test_rotation`, `test_secure_link`, the firmware build |
+| Link state machines | `src/app/multiclient_link.*`, `payload_port.h` | `test_secure_link`, `test_runtime` |
+| SF policy and models | `src/app/adr_policy.*`, `tools/adr_*`, `tools/secure_rotation_model.*` | `test_adr_policy`, `test_secure_link` with and without the SF options, ADR simulator and shadow tests |
+| Secure link and provisioning | `src/app/secure_link.*`, `src/common/protocol/secure_*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py`, `partitions.csv` | `test_secure_link`, provisioning tests, the firmware and application-only builds |
+| Radio and runtime | `src/common/radio/`, `src/app/firmware_runtime.*`, `esp32_firmware.h`, NVS adapters | `pio test -e native`, the firmware build |
+| Display and console | `src/common/diagnostics/`, `src/app/provisioning_console.*` | `test_display`, `test_provisioning_console`, `test_runtime` |
+| Test harness | `test/support/` | Every native suite that includes the changed file |
 | Host tools | Other `tools/*.py` | The matching Python suites |
 | English guides | `README.md`, `docs/en/BENCH_RUNBOOK.md`, `docs/en/SCHEDULED_LINK.md` | Consistency checker |
 | Chinese guides | `README.zh-CN.md`, `docs/zh-CN/` | Consistency checker |
 | Research pages | `docs/research/`, `docs/references/` | Link check, figure register |
 
 Only the supervisor edits these, because every lane depends on them:
-`AGENTS.md`, `CLAUDE.md`, `docs/agents/`, `platformio.ini`, `VERSION`,
-`PROTOCOL_VERSION`, `include/project_config.h`, `include/radio_config.h`,
+`AGENTS.md`, `CLAUDE.md`, `docs/agents/`, `platformio.ini`, `partitions.csv`,
+`VERSION`, `include/project_config.h`, `include/radio_config.h`,
 `include/board_pins.h`, `tools/check_consistency.py` and the shared
 records below.
 

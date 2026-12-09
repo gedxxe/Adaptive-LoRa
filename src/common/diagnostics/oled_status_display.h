@@ -11,7 +11,7 @@ struct OledText {
     char rows[kOledRows][kOledColumns + 1]{};
 };
 
-OledText formatOledStatus(const DisplaySnapshot& snapshot, uint64_t nowUs, uint8_t v3Page = 0);
+OledText formatOledStatus(const DisplaySnapshot& snapshot, uint64_t nowUs, uint8_t page = 0);
 
 class OledStatusDisplay {
 public:
@@ -20,9 +20,7 @@ public:
     bool needsSnapshot(uint64_t nowUs) const;
     void render(const DisplaySnapshot& snapshot, uint64_t nowUs);
     void service(uint64_t nowUs);
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
     bool canService(uint64_t nowUs) const { return !error_ || nowUs >= deadlineUs_; }
-#endif
     void stopOnOverrun() { if (!error_) fail("service_budget_overrun"); }
     const char* error() const { return error_; }
     bool ready() const { return lit_; }
@@ -47,7 +45,6 @@ private:
     uint32_t worstIoUs_ = 0;
     uint32_t refreshIoUs_ = 0;
     uint32_t worstRefreshUs_ = 0;
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
     uint64_t nextPageAt_ = 0;
     uint8_t nextPage_ = 0;
     uint8_t visiblePage_ = 0;
@@ -55,6 +52,5 @@ private:
     bool rotateAfterDraw_ = false;
     bool rotating_ = false;
     bool busReady_ = false;
-#endif
 };
 }  // namespace adaptive_lora

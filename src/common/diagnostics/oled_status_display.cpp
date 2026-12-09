@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "oled_status_display.h"
 
-#if defined(ADAPTIVE_LORA_OLED)
 #include <Arduino.h>
 #include <Wire.h>
 #include <driver/gpio.h>
@@ -20,9 +19,7 @@ constexpr uint8_t pixelColumns = 128;
 constexpr uint8_t pixelsPerChunk = 24;
 constexpr uint64_t refreshUs = 1000000;
 constexpr uint64_t pageUs = 5000000;
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
 constexpr uint64_t faultRetryUs = 2000000;
-#endif
 constexpr uint64_t vextSettleUs = 100000;  // Panel supply rise after Vext turns on.
 constexpr uint64_t resetPulseUs = 10000;   // SSD1306 reset low and recovery time.
 constexpr auto vextPin = static_cast<gpio_num_t>(Vext);
@@ -87,15 +84,12 @@ bool output(gpio_num_t pin, uint32_t level) {
 }
 }  // namespace
 
-OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t v3Page) {
-#if !defined(ADAPTIVE_LORA_MULTICLIENT)
-    (void)v3Page;
-#endif
+OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t page) {
     OledText screen;
     auto& r = screen.rows;
-    const bool counts = (nowUs / pageUs) % 2 != 0;
     if (s.configError) {
-        std::snprintf(r[0], sizeof(r[0]), "ADAPTIVE-LORA %s", counts ? "2/2" : "1/2");
+        const bool second = (nowUs / pageUs) % 2 != 0;
+        std::snprintf(r[0], sizeof(r[0]), "ADAPTIVE-LORA %s", second ? "2/2" : "1/2");
         std::snprintf(r[1], sizeof(r[1]), "PROVISIONING");
         std::snprintf(r[2], sizeof(r[2]), "CONFIG INVALID");
         std::snprintf(r[3], sizeof(r[3]), "RADIO %s", s.radioState);
@@ -104,129 +98,81 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t v3Pa
         return screen;
     }
     const bool gateway = s.config.role == DeviceRole::GATEWAY;
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
-    if (s.protocol == multiclient::kWireVersion) {
-        const auto& v3 = s.multiclient;
-        const auto& peer = v3.peer;
-        const unsigned page = v3Page % 3;
-        const char* title = page == 0 ? "LINK" : page == 1 ? "DATA" : "ACK";
-        if (multiclient::kAdaptive) {
-            const char* direction = gateway ? "RX" : "TX";
-            if (v3.lastDataSf)
-                std::snprintf(r[0], sizeof(r[0]), "%u/3 %s SF%u CR4/%u", page + 1, direction,
-                              unsigned(v3.lastDataSf), unsigned(phy::codingRateDenominator));
-            else
-                std::snprintf(r[0], sizeof(r[0]), "%u/3 %s -- CR4/%u", page + 1, direction,
-                              unsigned(phy::codingRateDenominator));
-        } else std::snprintf(r[0], sizeof(r[0]), "V%u %s %u/3", unsigned(s.protocol), title, page + 1);
-        const char* suffix = multiclient::kAdaptive ? title : "";
-        if (!gateway && multiclient::kAdaptive) {
-            switch (v3.clientIssue) {
-                case ClientScheduleIssue::REQUEST_TX: suffix = "REQ FAIL"; break;
-                case ClientScheduleIssue::NO_GRANT: suffix = "NO GRANT"; break;
-                case ClientScheduleIssue::NO_DATA_TX: suffix = "NO TX"; break;
-                case ClientScheduleIssue::GROUP_WAIT: suffix = "GROUP WAIT"; break;
-                case ClientScheduleIssue::NONE: break;
-            }
-        }
-        if (s.searchingForBeacon) suffix = "SEARCH";
-        std::snprintf(r[1], sizeof(r[1]), "%s %u%s%s", gateway ? "GATEWAY" : "CLIENT",
-                      unsigned(s.config.nodeId), *suffix ? " " : "", suffix);
-        if (page == 0) {
-#if defined(ADAPTIVE_LORA_SECURE)
-            if (!gateway) {
-                const char* control = s.searchingForBeacon || !v3.frame ? "SEARCH" : "SYNC";
-                std::snprintf(r[2], sizeof(r[2]), "%s LAST %s", control, linkName(v3.freshness(nowUs)));
-            } else
-#endif
-            if (!gateway && !s.searchingForBeacon && v3.clientIssue == ClientScheduleIssue::GROUP_WAIT)
-                std::snprintf(r[2], sizeof(r[2]), "BEACON SYNC");
-            else if (peer.seen)
-                std::snprintf(r[2], sizeof(r[2]), "LAST %s P %u", linkName(v3.freshness(nowUs)), unsigned(peer.peer));
-            else
-                std::snprintf(r[2], sizeof(r[2]), "LAST WAIT");
-            metric(r[3], "RSSI", peer.rssi, peer.metrics, "DBM");
-            metric(r[4], "SNR", peer.snr, peer.metrics, "DB");
-            age(r[5], peer, nowUs);
-            if (v3.frame) std::snprintf(r[6], sizeof(r[6]), "FRAME %" PRIu32, v3.frame);
-            else std::snprintf(r[6], sizeof(r[6]), "FRAME N/A");
-            if (v3.periodUs) std::snprintf(r[7], sizeof(r[7]), "PERIOD %" PRIu32 " MS", v3.periodUs / 1000);
-            else std::snprintf(r[7], sizeof(r[7]), "PERIOD N/A");
-        } else if (page == 1) {
-            std::snprintf(r[2], sizeof(r[2]), "%s %" PRIu32, gateway ? "DATA RX" : "DATA TX", v3.data);
-            std::snprintf(r[3], sizeof(r[3]), "RETRY %" PRIu32, v3.retries);
-            std::snprintf(r[4], sizeof(r[4]), "APP OK %" PRIu32, v3.accepted);
-            if (gateway) {
-                std::snprintf(r[5], sizeof(r[5]), "REFUSED %" PRIu32, v3.refused);
-                std::snprintf(r[6], sizeof(r[6]), "DUP %" PRIu32, v3.duplicates);
-            } else {
-                const char* result = "N/A";
-                switch (v3.result) {
-                    case PayloadResult::NONE: break;
-                    case PayloadResult::ACCEPTED: result = "ACCEPTED"; break;
-                    case PayloadResult::MISSING: result = "MISSING"; break;
-                    case PayloadResult::UNKNOWN: result = "UNKNOWN"; break;
-                    case PayloadResult::NOT_ADMITTED: result = "NOT ADMITTED"; break;
-                }
-                std::snprintf(r[5], sizeof(r[5]), "APP %s", result);
-                if (multiclient::kAdaptive) {
-                    if (v3.confirmedDataSf)
-                        std::snprintf(r[6], sizeof(r[6]), "ACKED DATA SF%u", unsigned(v3.confirmedDataSf));
-                    else std::snprintf(r[6], sizeof(r[6]), "ACKED DATA SF N/A");
-                }
-            }
-            std::snprintf(r[7], sizeof(r[7]), "RADIO ERR %" PRIu32, v3.radioErrors);
-        } else {
-            if (v3.bitmap.seen) {
-                std::snprintf(r[2], sizeof(r[2]), "ACK FRAME %" PRIu32, v3.bitmap.frame);
-                std::snprintf(r[3], sizeof(r[3]), "ROUND %u", unsigned(v3.bitmap.round));
-                std::snprintf(r[4], sizeof(r[4]), "ACCEPT MASK %02X", unsigned(v3.bitmap.accepted));
-                std::snprintf(r[5], sizeof(r[5]), "RETRY MASK %02X", unsigned(v3.bitmap.retries));
-            } else std::snprintf(r[2], sizeof(r[2]), "BITMAP N/A");
-            std::snprintf(r[6], sizeof(r[6]), "RADIO %s %s", s.radioReady ? "OK" : "ERR", s.radioState);
-            std::snprintf(r[7], sizeof(r[7]), "LOG DROP %" PRIu32, s.logDropped);
-        }
-        return screen;
-    }
-#endif
-    std::snprintf(r[0], sizeof(r[0]), "ADAPTIVE-LORA %s", counts ? "2/2" : "1/2");
-    const auto& last = gateway ? s.gateway.hello : s.client.ack;
-    const char* link = linkName(last.freshness(nowUs, s.config.helloIntervalMs));
-    if (gateway)
-        std::snprintf(r[1], sizeof(r[1]), "GATEWAY %u", unsigned(s.config.nodeId));
+    const auto& link = s.link;
+    const auto& peer = link.peer;
+    page %= 3;
+    const char* title = page == 0 ? "LINK" : page == 1 ? "DATA" : "ACK";
+    const char* direction = gateway ? "RX" : "TX";
+    if (link.lastDataSf)
+        std::snprintf(r[0], sizeof(r[0]), "%u/3 %s SF%u CR4/%u", page + 1u, direction,
+                      unsigned(link.lastDataSf), unsigned(phy::codingRateDenominator));
     else
-        std::snprintf(r[1], sizeof(r[1]), "CLIENT %u GW %u", unsigned(s.config.nodeId), unsigned(s.config.gatewayId));
-    std::snprintf(r[2], sizeof(r[2]), "RADIO %s %s", s.radioReady ? "OK" : "ERR", s.radioState);
-    if (counts && gateway) {
-        std::snprintf(r[3], sizeof(r[3]), "HELLO %" PRIu32, s.gateway.uniqueHellos);
-        std::snprintf(r[4], sizeof(r[4]), "DUP %" PRIu32, s.gateway.duplicates);
-        std::snprintf(r[5], sizeof(r[5]), "ACK START %" PRIu32, s.gateway.ackStarts);
-        std::snprintf(r[6], sizeof(r[6]), "ACK DONE %" PRIu32, s.gateway.ackCompletions);
-        std::snprintf(r[7], sizeof(r[7]), "RADIO ERR %" PRIu32, s.gateway.radioErrors);
-    } else if (counts) {
-        std::snprintf(r[3], sizeof(r[3]), "HELLO %" PRIu32, s.client.attempts);
-        std::snprintf(r[4], sizeof(r[4]), "ACK %" PRIu32, s.client.successes);
-        std::snprintf(r[5], sizeof(r[5]), "TIMEOUT %" PRIu32, s.client.timeouts);
-        std::snprintf(r[6], sizeof(r[6]), "TX FAIL %" PRIu32, s.client.txFailures);
-        std::snprintf(r[7], sizeof(r[7]), "LOG DROP %" PRIu32, s.logDropped);
+        std::snprintf(r[0], sizeof(r[0]), "%u/3 %s -- CR4/%u", page + 1u, direction,
+                      unsigned(phy::codingRateDenominator));
+    const char* suffix = title;
+    if (!gateway) {
+        switch (link.clientIssue) {
+            case ClientScheduleIssue::REQUEST_TX: suffix = "REQ FAIL"; break;
+            case ClientScheduleIssue::NO_GRANT: suffix = "NO GRANT"; break;
+            case ClientScheduleIssue::NO_DATA_TX: suffix = "NO TX"; break;
+            case ClientScheduleIssue::GROUP_WAIT: suffix = "GROUP WAIT"; break;
+            case ClientScheduleIssue::NONE: break;
+        }
+    }
+    if (s.searchingForBeacon) suffix = "SEARCH";
+    std::snprintf(r[1], sizeof(r[1]), "%s %u%s%s", gateway ? "GATEWAY" : "CLIENT",
+                  unsigned(s.config.nodeId), *suffix ? " " : "", suffix);
+    if (page == 0) {
+        if (!gateway) {
+            const char* control = s.searchingForBeacon || !link.frame ? "SEARCH" : "SYNC";
+            std::snprintf(r[2], sizeof(r[2]), "%s LAST %s", control, linkName(link.freshness(nowUs)));
+        } else if (peer.seen)
+            std::snprintf(r[2], sizeof(r[2]), "LAST %s P %u", linkName(link.freshness(nowUs)), unsigned(peer.peer));
+        else
+            std::snprintf(r[2], sizeof(r[2]), "LAST WAIT");
+        metric(r[3], "RSSI", peer.rssi, peer.metrics, "DBM");
+        metric(r[4], "SNR", peer.snr, peer.metrics, "DB");
+        age(r[5], peer, nowUs);
+        if (link.frame) std::snprintf(r[6], sizeof(r[6]), "FRAME %" PRIu32, link.frame);
+        else std::snprintf(r[6], sizeof(r[6]), "FRAME N/A");
+        if (link.periodUs) std::snprintf(r[7], sizeof(r[7]), "PERIOD %" PRIu32 " MS", link.periodUs / 1000);
+        else std::snprintf(r[7], sizeof(r[7]), "PERIOD N/A");
+    } else if (page == 1) {
+        std::snprintf(r[2], sizeof(r[2]), "%s %" PRIu32, gateway ? "DATA RX" : "DATA TX", link.data);
+        std::snprintf(r[3], sizeof(r[3]), "RETRY %" PRIu32, link.retries);
+        std::snprintf(r[4], sizeof(r[4]), "APP OK %" PRIu32, link.accepted);
+        if (gateway) {
+            std::snprintf(r[5], sizeof(r[5]), "REFUSED %" PRIu32, link.refused);
+            std::snprintf(r[6], sizeof(r[6]), "DUP %" PRIu32, link.duplicates);
+        } else {
+            const char* result = "N/A";
+            switch (link.result) {
+                case PayloadResult::NONE: break;
+                case PayloadResult::ACCEPTED: result = "ACCEPTED"; break;
+                case PayloadResult::MISSING: result = "MISSING"; break;
+                case PayloadResult::UNKNOWN: result = "UNKNOWN"; break;
+                case PayloadResult::NOT_ADMITTED: result = "NOT ADMITTED"; break;
+            }
+            std::snprintf(r[5], sizeof(r[5]), "APP %s", result);
+            if (link.confirmedDataSf)
+                std::snprintf(r[6], sizeof(r[6]), "ACKED DATA SF%u", unsigned(link.confirmedDataSf));
+            else std::snprintf(r[6], sizeof(r[6]), "ACKED DATA SF N/A");
+        }
+        std::snprintf(r[7], sizeof(r[7]), "RADIO ERR %" PRIu32, link.radioErrors);
     } else {
-        if (last.seen)
-            std::snprintf(r[3], sizeof(r[3]), "%s PEER %u", link, unsigned(last.peer));
-        else
-            std::snprintf(r[3], sizeof(r[3]), "%s PEER N/A", link);
-        metric(r[4], "RSSI", last.rssi, last.metrics, "DBM");
-        metric(r[5], "SNR", last.snr, last.metrics, "DB");
-        age(r[6], last, nowUs);
-        if (gateway ? s.gateway.sessionUnavailable : s.client.sessionUnavailable)
-            std::snprintf(r[7], sizeof(r[7]), "SESSION ERROR");
-        else
-            std::snprintf(r[7], sizeof(r[7]), "LOG DROP %" PRIu32, s.logDropped);
+        if (link.bitmap.seen) {
+            std::snprintf(r[2], sizeof(r[2]), "ACK FRAME %" PRIu32, link.bitmap.frame);
+            std::snprintf(r[3], sizeof(r[3]), "ROUND %u", unsigned(link.bitmap.round));
+            std::snprintf(r[4], sizeof(r[4]), "ACCEPT MASK %02X", unsigned(link.bitmap.accepted));
+            std::snprintf(r[5], sizeof(r[5]), "RETRY MASK %02X", unsigned(link.bitmap.retries));
+        } else std::snprintf(r[2], sizeof(r[2]), "BITMAP N/A");
+        std::snprintf(r[6], sizeof(r[6]), "RADIO %s %s", s.radioReady ? "OK" : "ERR", s.radioState);
+        std::snprintf(r[7], sizeof(r[7]), "LOG DROP %" PRIu32, s.logDropped);
     }
     return screen;
 }
 
 void OledStatusDisplay::start(uint64_t nowUs) {
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
     error_ = nullptr;
     lit_ = false;
     rotating_ = false;
@@ -238,7 +184,6 @@ void OledStatusDisplay::start(uint64_t nowUs) {
         stage_ = Stage::POWER_SETTLE;
         return;
     }
-#endif
     if (!output(vextPin, 1) || !output(resetPin, 0) || gpio_set_level(vextPin, 0) != 0) {
         fail("gpio_setup");
         return;
@@ -250,30 +195,22 @@ void OledStatusDisplay::start(uint64_t nowUs) {
 void OledStatusDisplay::fail(const char* reason) {
     error_ = reason;
     stage_ = Stage::FAILED;
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
     lit_ = false;
     deadlineUs_ = static_cast<uint64_t>(esp_timer_get_time()) + faultRetryUs;
-#endif
 }
 
 bool OledStatusDisplay::needsSnapshot(uint64_t nowUs) const {
     if (stage_ != Stage::DRAW || row_ != kOledRows) return false;
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
     if (rotating_ && nowUs >= nextPageAt_) return true;
-#endif
     return nowUs >= deadlineUs_;
 }
 
 void OledStatusDisplay::render(const DisplaySnapshot& snapshot, uint64_t nowUs) {
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
-    v3Screen_ = !snapshot.configError && snapshot.protocol == multiclient::kWireVersion;
+    v3Screen_ = !snapshot.configError;
     rotateAfterDraw_ = v3Screen_;
     nextPage_ = rotateAfterDraw_ && rotating_
         ? (nowUs >= nextPageAt_ ? (visiblePage_ + 1) % 3 : visiblePage_) : 0;
     desired_ = formatOledStatus(snapshot, nowUs, nextPage_);
-#else
-    desired_ = formatOledStatus(snapshot, nowUs);
-#endif
     deadlineUs_ = nowUs + refreshUs;
     row_ = 0;
     col_ = 0;
@@ -301,7 +238,6 @@ void OledStatusDisplay::finishDraw() {
         return;
     }
     if (refreshIoUs_ > worstRefreshUs_) worstRefreshUs_ = refreshIoUs_;
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
     if (v3Screen_) {
         const auto now = static_cast<uint64_t>(esp_timer_get_time());
         if (rotateAfterDraw_ && (!rotating_ || nextPage_ != visiblePage_))
@@ -310,15 +246,12 @@ void OledStatusDisplay::finishDraw() {
     }
     rotating_ = rotateAfterDraw_;
     visiblePage_ = nextPage_;
-#endif
 }
 
 void OledStatusDisplay::drawChunk() {
     const auto physicalRow = [this] {
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
         // During a split repaint, keep the old title until the new body is drawn.
         if (v3Screen_) return uint8_t((row_ + 1) % kOledRows);
-#endif
         return row_;
     };
     // Unchanged text pages need no bus transfer. The first frame writes all
@@ -362,18 +295,12 @@ void OledStatusDisplay::service(uint64_t nowUs) {
             return;
         case Stage::RESET_SETTLE:
             if (nowUs < deadlineUs_) return;
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
             stage_ = busReady_ ? Stage::INIT : Stage::BUS_BEGIN;
-#else
-            stage_ = Stage::BUS_BEGIN;
-#endif
             return;
         case Stage::BUS_BEGIN:
             if (!Wire.begin(SDA_OLED, SCL_OLED, busHz)) { fail("i2c_begin"); return; }
             Wire.setTimeOut(timeoutMs);
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
             busReady_ = true;
-#endif
             stage_ = Stage::INIT;
             return;
         case Stage::INIT: {
@@ -399,13 +326,10 @@ void OledStatusDisplay::service(uint64_t nowUs) {
             return;
         }
         case Stage::FAILED:
-#if defined(ADAPTIVE_LORA_MULTICLIENT)
             if (nowUs >= deadlineUs_) start(nowUs);
-#endif
             return;
         case Stage::OFF:
             return;
     }
 }
 }  // namespace adaptive_lora
-#endif

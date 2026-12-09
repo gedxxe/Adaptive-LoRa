@@ -7,7 +7,7 @@ publication bundle should cite a pinned commit and include its analysis
 settings, anonymized field data and the logs needed to reproduce its claims.
 Raw field captures and serial device identifiers stay in private storage.
 For a source-only review of a committed revision, use
-`git archive -o ../adaptive-lora-source.zip HEAD AGENTS.md CLAUDE.md CHANGELOG.md README.md README.zh-CN.md THIRD_PARTY.md VERSION PROTOCOL_VERSION platformio.ini include src test tools docs logs/README.md logs/test/RUN_RECORD_TEMPLATE.md`.
+`git archive -o ../adaptive-lora-source.zip HEAD AGENTS.md CLAUDE.md CHANGELOG.md README.md README.zh-CN.md THIRD_PARTY.md VERSION platformio.ini partitions.csv include src test tools docs logs/README.md logs/test/RUN_RECORD_TEMPLATE.md`.
 The full checkout retains the original timestamped build and test records.
 [Third-party rights](../THIRD_PARTY.md) · [Figure sources](../docs/references/FIGURE_SOURCE_REGISTER.md)
 

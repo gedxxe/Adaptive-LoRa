@@ -67,3 +67,6 @@ private:
 inline HostSerial& hostSerial() { static HostSerial serial; return serial; }
 #define Serial (hostSerial())
 inline uint32_t micros() { return static_cast<uint32_t>(host_clock::value()); }
+// Counts calls instead of arming the task watchdog.
+inline unsigned& loopWatchdogEnables() { static unsigned count = 0; return count; }
+inline void enableLoopWDT() { ++loopWatchdogEnables(); }

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
-#if defined(ADAPTIVE_LORA_SECURE)
 #include "config_storage.h"
 #include "common/config/device_config.h"
 #include "common/protocol/multiclient_protocol.h"
@@ -51,4 +50,3 @@ private:
     size_t cachedLength_ = 0;
 };
 }
-#endif

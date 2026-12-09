@@ -37,9 +37,9 @@ Read:        reading order, roles/WORKER.md, docs/agents/FIRMWARE.md#timing,
 May edit:    src/app/multiclient_link.*, test/test_secure_link/test_main.cpp
 Must not:    shared records, secure_wire.h budgets, wire layout, NVS
 Done when:   SECURITY_TIMING reports the worst Client verification time;
-             native_secure passes with one new case; the secure build returns 0
-Evidence:    pio test -e native_secure -v; pio run -e heltec_wifi_lora_32_V3_secure;
-             logs/test/iteration-049-secure-native.log
+             test_secure_link passes with one new case; the firmware build returns 0
+Evidence:    pio test -e native -f test_secure_link -v; pio run -e heltec_wifi_lora_32_V3_secure;
+             logs/test/iteration-NNN-secure-native.log
 Report:      docs/agents/templates/HANDOFF.md
 Deadline:    none
 ```

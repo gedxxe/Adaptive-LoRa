@@ -45,13 +45,13 @@
 
 \begin{document}
 \begin{algorithm}{1}{Gateway scheduling}
-  \Step{In v7, sign Gateway control and verify DATA tags.}
+  \Step{Sign Gateway control and verify DATA tags.}
   \Step{After a reset, stay silent for $\tau_{\mathrm{frame}}+\delta$.}
-  \Step{For a rotating profile, $\Omega\gets\Group(\tau_{\mathrm{frame}})$}
+  \Step{$\Omega\gets\Group(\tau_{\mathrm{frame}})$}
   \Step{$\Expire_\iota(\nu_\iota)$ for each $\iota\in\Omega$}
   \Step{$\Tx{\ctrl}{\mathrm{Beacon}(\phi,\Omega)}$}
   \Step{$(\Theta_0,\boldsymbol{\phi}_{\mathrm{ack}},\boldsymbol{\kappa}) \gets \Requests(\phi,\Omega)$}
-  \Step{In v7, $\Requests$ verifies each Request MAC.}
+  \Step{$\Requests$ verifies each Request MAC.}
   \Step{\textbf{if} $\Theta_0=\varnothing$ \textbf{then return}}
   \Step{$(\boldsymbol{\sigma}^{\mathrm{want}},\boldsymbol{\sigma}^{\mathrm{res}})
     \gets \Recover(\phi,\Omega,\Theta_0,\boldsymbol{\phi}_{\mathrm{ack}})$}
@@ -59,7 +59,7 @@
     \Reserve(\Omega,\boldsymbol{\sigma}^{\mathrm{want}},\boldsymbol{\sigma}^{\mathrm{res}})$}
   \Step{\hspace{1em}subject to $\tau_{\mathrm{used}}(\Omega,\boldsymbol{\sigma}^{\mathrm{res}})\le\tau_{\mathrm{frame}}$}
   \Step{$\sigma_\iota\gets\min(\sigma_\iota^{\mathrm{want}},\sigma_\iota^{\mathrm{res}}),\quad \iota\in\Theta_0$}
-  \Step{In v7, include a signed echo of $\kappa_\iota$ in the Grant}
+  \Step{Include a signed echo of $\kappa_\iota$ in the Grant}
   \Step{$\Tx{\ctrl}{\mathrm{Grant}(\phi,\Theta_0,\boldsymbol{\lambda},\boldsymbol{\sigma})}$}
   \Step{\textbf{if} $\neg\OnTime(\mathrm{Grant})$ \textbf{then return}}
   \Step{$\Xi\gets\varnothing$}
@@ -83,21 +83,20 @@
 \end{algorithm}
 
 \begin{algorithm}{2}{Client delivery}
-  \Step{In v7, verify signatures on Gateway control.}
+  \Step{Verify signatures on Gateway control.}
   \Step{$(\phi,\Omega)\gets\Rx{\ctrl}{\mathrm{Beacon}}$}
   \Step{\textbf{if} $\neg\mathrm{ValidBeacon}(\phi,\Omega)$ \textbf{then return} \textsc{search}}
   \Step{\textbf{if} $\iota\notin\Omega$ or $\Delta_\iota=\bot$ \textbf{then return}}
-  \Step{In v7, add a fresh $\kappa_\iota$ and a Request MAC.}
+  \Step{Add a fresh $\kappa_\iota$ and a Request MAC.}
   \Step{$\Tx{\ctrl}{\mathrm{Request}(\phi,\lambda_\iota,\phi_{\mathrm{ack}})}$}
   \Step{\textbf{if} Request TX did not start \textbf{then return} \textsc{req fail}}
-  \Step{In v7, $\ValidGrant$ checks the echo of $\kappa_\iota$.}
+  \Step{$\ValidGrant$ checks the echo of $\kappa_\iota$.}
   \Step{$\Gamma\gets\ValidGrant_\iota(\phi,\lambda_\iota)$}
   \Step{\textbf{if} $\Gamma=\bot$ \textbf{then return} \textsc{no grant}}
   \Step{$\sigma_\iota\gets\Gamma.\sigma_\iota,\quad \epsilon_0\gets\mathrm{true}$}
-  \Step{$\Delta_\iota^{\mathrm{tx}}\gets\Delta_\iota$ in plaintext profiles}
   \Block{\textbf{for} $\jmath=0,\ldots,\varrho$ \textbf{while} $\mathrm{Fresh}(\phi)$}{%
     \Block{\textbf{if} $\epsilon_\jmath\land(0\le\tau-\tau_{\iota,\jmath}<\delta_{\mathrm{tx}})$ \textbf{then}}{%
-      \Step{In v7, $\Delta_\iota^{\mathrm{tx}}\gets\Seal(\Delta_\iota,\Gamma,\kappa_\iota)$}%
+      \Step{$\Delta_\iota^{\mathrm{tx}}\gets\Seal(\Delta_\iota,\Gamma,\kappa_\iota)$}%
       \Step{$\Tx{\sigma_\iota}{\Delta_\iota^{\mathrm{tx}}}$ within the launch window}%
     }
     \Step{$(\Xi_\jmath,\Pi_\jmath)\gets\ValidACK_{\ctrl}(\phi,\jmath)$}

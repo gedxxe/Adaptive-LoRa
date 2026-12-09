@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The SSD1306 status display: power and bus sequence, bounded writes and
+// the wire-v7 status pages.
+#include <unity.h>
+#include <Arduino.h>
+#include <Wire.h>
+#include <driver/gpio.h>
+#include <cstring>
+#include "common/diagnostics/oled_status_display.h"
+#include "common/protocol/multiclient_protocol.h"
+
+using namespace adaptive_lora;
+
+namespace {
+DeviceConfig config(DeviceRole role) {
+    DeviceConfig value;
+    value.role = role;
+    value.nodeId = role == DeviceRole::CLIENT ? 2 : 1;
+    return value;
+}
+
+void provisioning_screen_and_maximum_counters() {
+    DisplaySnapshot snapshot;
+    snapshot.configError = "nvs_missing_or_unreadable";
+    snapshot.radioState = "OFF";
+    snapshot.logDropped = UINT32_MAX;
+    auto screen = formatOledStatus(snapshot, 0);
+    TEST_ASSERT_EQUAL_STRING("ADAPTIVE-LORA 1/2", screen.rows[0]);
+    TEST_ASSERT_EQUAL_STRING("PROVISIONING", screen.rows[1]);
+    TEST_ASSERT_EQUAL_STRING("CONFIG INVALID", screen.rows[2]);
+    TEST_ASSERT_EQUAL_STRING("RADIO OFF", screen.rows[3]);
+    TEST_ASSERT_EQUAL_STRING("LOG DROP 4294967295", screen.rows[5]);
+    TEST_ASSERT_EQUAL_STRING("ADAPTIVE-LORA 2/2", formatOledStatus(snapshot, 5000000).rows[0]);
+}
+
+void link_data_and_ack_pages() {
+    DisplaySnapshot snapshot;
+    snapshot.config = config(DeviceRole::CLIENT);
+    snapshot.link.frame = 34;
+    snapshot.link.periodUs = multiclient::kAdaptivePeriodUs;
+    auto screen = formatOledStatus(snapshot, 0);
+    TEST_ASSERT_EQUAL_STRING("1/3 TX -- CR4/5", screen.rows[0]);
+    TEST_ASSERT_EQUAL_STRING("CLIENT 2 LINK", screen.rows[1]);
+    TEST_ASSERT_EQUAL_STRING("SYNC LAST WAIT", screen.rows[2]);
+    TEST_ASSERT_EQUAL_STRING("RSSI N/A", screen.rows[3]);
+    TEST_ASSERT_EQUAL_STRING("AGE N/A", screen.rows[5]);
+    TEST_ASSERT_EQUAL_STRING("FRAME 34", screen.rows[6]);
+    TEST_ASSERT_EQUAL_STRING("PERIOD 15000 MS", screen.rows[7]);
+
+    auto& link = snapshot.link;
+    link.lastDataSf = 10;
+    link.peer = {true, true, 1, 11000000, -81.5f, 5.0f};
+    link.peerPeriodUs = multiclient::kAdaptivePeriodUs;
+    screen = formatOledStatus(snapshot, 12000000);
+    TEST_ASSERT_EQUAL_STRING("1/3 TX SF10 CR4/5", screen.rows[0]);
+    TEST_ASSERT_EQUAL_STRING("SYNC LAST ONLINE", screen.rows[2]);
+    TEST_ASSERT_EQUAL_STRING("RSSI -81.5 DBM", screen.rows[3]);
+    TEST_ASSERT_EQUAL_STRING("SNR 5.0 DB", screen.rows[4]);
+    TEST_ASSERT_EQUAL_STRING("AGE 1 S", screen.rows[5]);
+
+    link.data = 12; link.accepted = 9; link.retries = 3; link.radioErrors = 1;
+    link.result = PayloadResult::MISSING;
+    link.confirmedDataSf = 8;
+    screen = formatOledStatus(snapshot, 0, 1);
+    TEST_ASSERT_EQUAL_STRING("2/3 TX SF10 CR4/5", screen.rows[0]);
+    TEST_ASSERT_EQUAL_STRING("CLIENT 2 DATA", screen.rows[1]);
+    TEST_ASSERT_EQUAL_STRING("DATA TX 12", screen.rows[2]);
+    TEST_ASSERT_EQUAL_STRING("RETRY 3", screen.rows[3]);
+    TEST_ASSERT_EQUAL_STRING("APP OK 9", screen.rows[4]);
+    TEST_ASSERT_EQUAL_STRING("APP MISSING", screen.rows[5]);
+    TEST_ASSERT_EQUAL_STRING("ACKED DATA SF8", screen.rows[6]);
+    TEST_ASSERT_EQUAL_STRING("RADIO ERR 1", screen.rows[7]);
+
+    snapshot.config = config(DeviceRole::GATEWAY);
+    link.refused = 2; link.duplicates = 4;
+    link.bitmap = {true, 34, 1, 0x05, 0x02};
+    snapshot.radioReady = true;
+    snapshot.radioState = "RX";
+    screen = formatOledStatus(snapshot, 0, 1);
+    TEST_ASSERT_EQUAL_STRING("2/3 RX SF10 CR4/5", screen.rows[0]);
+    TEST_ASSERT_EQUAL_STRING("DATA RX 12", screen.rows[2]);
+    TEST_ASSERT_EQUAL_STRING("REFUSED 2", screen.rows[5]);
+    TEST_ASSERT_EQUAL_STRING("DUP 4", screen.rows[6]);
+    screen = formatOledStatus(snapshot, 0, 2);
+    TEST_ASSERT_EQUAL_STRING("GATEWAY 1 ACK", screen.rows[1]);
+    TEST_ASSERT_EQUAL_STRING("ACK FRAME 34", screen.rows[2]);
+    TEST_ASSERT_EQUAL_STRING("ROUND 1", screen.rows[3]);
+    TEST_ASSERT_EQUAL_STRING("ACCEPT MASK 05", screen.rows[4]);
+    TEST_ASSERT_EQUAL_STRING("RETRY MASK 02", screen.rows[5]);
+    TEST_ASSERT_EQUAL_STRING("RADIO OK RX", screen.rows[6]);
+    screen = formatOledStatus(snapshot, 12000000);
+    TEST_ASSERT_EQUAL_STRING("LAST ONLINE P 1", screen.rows[2]);
+}
+
+void client_issue_labels_and_search() {
+    DisplaySnapshot snapshot;
+    snapshot.config = config(DeviceRole::CLIENT);
+    snapshot.link.frame = 3;
+    const struct { ClientScheduleIssue issue; const char* row; } cases[] = {
+        {ClientScheduleIssue::REQUEST_TX, "CLIENT 2 REQ FAIL"},
+        {ClientScheduleIssue::NO_GRANT, "CLIENT 2 NO GRANT"},
+        {ClientScheduleIssue::NO_DATA_TX, "CLIENT 2 NO TX"},
+        {ClientScheduleIssue::GROUP_WAIT, "CLIENT 2 GROUP WAIT"},
+        {ClientScheduleIssue::NONE, "CLIENT 2 LINK"},
+    };
+    for (const auto& c : cases) {
+        snapshot.link.clientIssue = c.issue;
+        TEST_ASSERT_EQUAL_STRING(c.row, formatOledStatus(snapshot, 0).rows[1]);
+    }
+    snapshot.searchingForBeacon = true;
+    const auto screen = formatOledStatus(snapshot, 0);
+    TEST_ASSERT_EQUAL_STRING("CLIENT 2 SEARCH", screen.rows[1]);
+    TEST_ASSERT_EQUAL_STRING("SEARCH LAST WAIT", screen.rows[2]);
+}
+
+void service(OledStatusDisplay& display, uint64_t now) {
+    host_clock::set(now);
+    display.service(now);
+}
+
+void initialize(OledStatusDisplay& display) {
+    display.start(0);
+    service(display, 99999);
+    TEST_ASSERT_EQUAL_INT(5, hostOledGpio().calls);
+    service(display, 100000);
+    service(display, 109999);
+    TEST_ASSERT_EQUAL_INT(-1, Wire.sda);
+    service(display, 110000);
+    service(display, 110001);
+    service(display, 110002);
+}
+
+void test_oled_power_reset_then_bus_and_bounded_changed_pages() {
+    OledStatusDisplay display;
+    Wire.elapsedUs = 120;
+    initialize(display);
+    TEST_ASSERT_EQUAL_INT(36, hostOledGpio().pins[0]);
+    TEST_ASSERT_EQUAL_INT(1, hostOledGpio().values[0]);
+    TEST_ASSERT_EQUAL_INT(21, hostOledGpio().pins[2]);
+    TEST_ASSERT_EQUAL_INT(0, hostOledGpio().values[2]);
+    TEST_ASSERT_EQUAL_INT(0, hostOledGpio().values[4]);
+    TEST_ASSERT_EQUAL_INT(1, hostOledGpio().values[5]);
+    TEST_ASSERT_EQUAL_INT(17, Wire.sda);
+    TEST_ASSERT_EQUAL_INT(18, Wire.scl);
+    TEST_ASSERT_EQUAL_UINT32(400000, Wire.frequency);
+    TEST_ASSERT_EQUAL_UINT16(3, Wire.timeout);
+    TEST_ASSERT_EQUAL_HEX8(0x3C, Wire.address);
+    TEST_ASSERT_EQUAL_HEX8(0xAE, Wire.bytes[1]);
+    DisplaySnapshot snapshot;
+    snapshot.configError = "invalid";
+    TEST_ASSERT_TRUE(display.needsSnapshot(110200));
+    display.render(snapshot, 110200);
+    TEST_ASSERT_FALSE(display.ready());
+    for (unsigned i = 0; i < 49; ++i) {
+        const auto before = Wire.writes;
+        service(display, 111000 + i * 130);
+        TEST_ASSERT_EQUAL_UINT(before + 1, Wire.writes);
+        TEST_ASSERT_FALSE(display.needsSnapshot(200000));
+    }
+    TEST_ASSERT_TRUE(display.ready());
+    TEST_ASSERT_EQUAL_UINT(31, Wire.largest);
+    TEST_ASSERT_EQUAL_HEX8(0xAF, Wire.bytes[1]);
+    TEST_ASSERT_EQUAL_UINT32(120, display.worstIoUs());
+    TEST_ASSERT_EQUAL_UINT32(49 * 120, display.worstRefreshUs());
+    TEST_ASSERT_TRUE(display.needsSnapshot(1110200));
+    display.render(snapshot, 1110200);
+    service(display, 1110200);
+    TEST_ASSERT_EQUAL_UINT(50, Wire.writes);
+}
+
+void test_display_mid_frame_error_stops_future_bus_work() {
+    OledStatusDisplay display;
+    initialize(display);
+    display.render({}, 110200);
+    Wire.failure = 5;
+    service(display, 111000);
+    TEST_ASSERT_EQUAL_STRING("i2c_transfer", display.error());
+    Wire.failure = 0;
+    service(display, 2000000);
+    TEST_ASSERT_EQUAL_UINT(2, Wire.writes);
+}
+}  // namespace
+
+void setUp() {
+    Wire = HostWire{};
+    hostOledGpio() = HostOledGpio{};
+    host_clock::set(0);
+}
+void tearDown() {}
+int main() {
+    UNITY_BEGIN();
+    RUN_TEST(provisioning_screen_and_maximum_counters);
+    RUN_TEST(link_data_and_ack_pages);
+    RUN_TEST(client_issue_labels_and_search);
+    RUN_TEST(test_oled_power_reset_then_bus_and_bounded_changed_pages);
+    RUN_TEST(test_display_mid_frame_error_stops_future_bus_work);
+    return UNITY_END();
+}

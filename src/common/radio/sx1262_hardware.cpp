@@ -23,6 +23,9 @@ static_assert(radio_irq::txDone == RADIOLIB_SX126X_IRQ_TX_DONE &&
               radio_irq::timeout == RADIOLIB_SX126X_IRQ_TIMEOUT,
               "RadioHardware IRQ bits must match SX1262 raw flags");
 
+#if !defined(ADAPTIVE_LORA_NATIVE_TEST)
+static_assert(RADIOLIB_STATIC_ONLY, "RadioLib must use static SPI buffers (ERR-009)");
+#endif
 static_assert(pins::nss == SS && pins::sck == SCK &&
               pins::miso == MISO && pins::mosi == MOSI,
               "Radio SPI pins must match the Heltec V3 variant");
@@ -81,7 +84,6 @@ int16_t Sx1262Hardware::startReceive() {
         RADIOLIB_IRQ_RX_DEFAULT_FLAGS, RADIOLIB_IRQ_RX_DEFAULT_FLAGS, 0);
 }
 int16_t Sx1262Hardware::startTransmit(const uint8_t* bytes, size_t length, uint64_t launchBeforeUs) {
-#if defined(ADAPTIVE_LORA_SECURE)
     const auto expired = [launchBeforeUs] {
         return launchBeforeUs && static_cast<uint64_t>(esp_timer_get_time()) >= launchBeforeUs;
     };
@@ -102,9 +104,5 @@ int16_t Sx1262Hardware::startTransmit(const uint8_t* bytes, size_t length, uint6
     if (digitalRead(pins::busy)) return RADIOLIB_ERR_SPI_CMD_TIMEOUT;
     module_.setRfSwitchState(Module::MODE_TX);
     return module_.SPIwriteStream(RADIOLIB_SX126X_CMD_SET_TX, timeout, sizeof(timeout));
-#else
-    (void)launchBeforeUs;
-    return radio_.startTransmit(bytes, length);
-#endif
 }
 }  // namespace adaptive_lora

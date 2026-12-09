@@ -3,6 +3,35 @@
 This file records externally relevant firmware and documentation
 changes. It is not a substitute for the append-only build memory.
 
+## 0.3.0-alpha.1 — 2026-12-09
+
+One factory image. Every board runs `heltec_wifi_lora_32_V3_secure`,
+wire v7 with schedule revision 2. The wire, PHY and credential format are
+unchanged from alpha.7, but the credentials move to a new partition, so
+migrate each provisioned board once after the upload.
+
+- The wire v1, v2, v3, v5 and v6 images, their role state machines,
+  tests and host models are removed (ADR-056). The tag `v0.2.0-alpha.7`
+  keeps them. `PROTOCOL_VERSION` and the plaintext namespace `alora_cfg`
+  are retired.
+- The role and credentials live in the dedicated `alora_nvs` partition
+  of a project `partitions.csv`, which the Arduino core never formats
+  (ERR-023, ADR-057). `tools/install_secure_nvs.py --from-default-nvs`
+  copies the record of a board provisioned before 0.3.0. Installing over
+  existing NVS data needs `--replace`.
+- A loop that stops returning for 5 s resets the board through the task
+  watchdog (ERR-021). `status` reports `loop_watchdog`.
+- RadioLib builds with static SPI buffers (ERR-009).
+- Build options select the ADR rule, a fixed-SF7 Gateway,
+  application-only Clients, the loop watchdog and three opt-in SF policy
+  experiments: request-margin start, early downshift and an SF10 retry
+  (ADR-058). The Gateway reports them as `adr_rule` and `adr_options` in
+  `SCHEDULE_CONFIG`, and `params_version` becomes 6. The default policy
+  is unchanged. [Build options](docs/en/BUILD_OPTIONS.md)
+- `tools/capture_join.py` joins a capture into one CSV row per Client per
+  Gateway frame. The run record has fields for multi-Client runs.
+- Algorithms 1 and 2 show the wire-v7 checks without profile conditions.
+
 ## 0.2.0-alpha.7 — 2026-12-09
 
 Gateway SF policy bookkeeping and logging fixes. Wire versions, PHY,

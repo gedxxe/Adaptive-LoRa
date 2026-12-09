@@ -14,8 +14,9 @@ inline uint16_t get16(const uint8_t* b) { return uint16_t(b[0]) | (uint16_t(b[1]
 inline uint32_t get32(const uint8_t* b) {
     return uint32_t(b[0]) | (uint32_t(b[1]) << 8) | (uint32_t(b[2]) << 16) | (uint32_t(b[3]) << 24);
 }
+// The decoded 28-byte header and inner payload. Little-endian on the wire.
 struct Frame {
-    MessageType type = MessageType::HELLO;
+    MessageType type = MessageType::NONE;
     uint16_t networkId = 0;
     uint16_t sourceId = 0;
     uint16_t destinationId = 0;
@@ -29,13 +30,7 @@ struct Frame {
 };
 enum class CodecResult {
     OK, BUFFER, MAGIC, VERSION, HEADER, RESERVED, TYPE, LENGTH,
-    NETWORK, DESTINATION, SOURCE, SESSION, M2_FIELDS, PAYLOAD
+    NETWORK, DESTINATION, SOURCE, SESSION, PAYLOAD
 };
 const char* codecResultName(CodecResult result);
-CodecResult encodeFrame(const Frame& frame, uint8_t* bytes, size_t capacity, size_t& length);
-CodecResult decodeFrame(const uint8_t* bytes, size_t length, uint16_t networkId,
-                        uint16_t localId, Frame& frame);
-constexpr uint8_t kAckPayloadSize = 9;
-void setAckPayload(Frame& ack, const Frame& hello);
-bool ackMatches(const Frame& ack, const Frame& hello, uint16_t gatewayId);
 }  // namespace adaptive_lora

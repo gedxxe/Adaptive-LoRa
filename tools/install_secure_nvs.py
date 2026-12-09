@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Check and install one wire-v7 NVS image on a fresh Heltec test board."""
+"""Check and install one wire-v7 NVS image into the alora_nvs partition of a Heltec board.
+
+The firmware keeps its role record and credentials in the dedicated alora_nvs
+partition, which the Arduino core never formats at startup (ERR-023). Upload
+the firmware first, so the board has the partition table this tool expects.
+"""
 import argparse
 from hashlib import md5
 import os
@@ -9,7 +14,7 @@ import struct
 import sys
 from zlib import crc32
 
-from secure_provision import NVS_SIZE
+from secure_provision import NVS_SIZE, PARTITION_LABEL
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,11 +25,13 @@ TABLE_ADDRESS = 0x8000  # ESP32-S3 Arduino layout used by this PlatformIO enviro
 TABLE_SIZE = 0xC00
 ENTRY = struct.Struct("<HBBII16sI")
 MD5_ENTRY_PREFIX = b"\xeb\xeb" + b"\xff" * 14
+NAMESPACES = (b"alora_v7cfg\0", b"alora_sec\0")
 
 
 def partition_ranges(table):
+    """Return the offsets of alora_nvs, the default nvs and app0, and the app0 size."""
     if len(table) != TABLE_SIZE:
-        raise ValueError("expected the Arduino 8 MB partition table binary")
+        raise ValueError("expected the 8 MB partition table binary")
     entries = {}
     ranges = []
     for start in range(0, len(table), ENTRY.size):
@@ -46,13 +53,25 @@ def partition_ranges(table):
     ranges.sort()
     if any(left[1] > right[0] for left, right in zip(ranges, ranges[1:])):
         raise ValueError("partition ranges overlap")
-    nvs = entries.get(b"nvs")
+    target = entries.get(PARTITION_LABEL.encode())
+    default = entries.get(b"nvs")
     app = entries.get(b"app0")
-    if not nvs or nvs[:2] != (1, 2) or nvs[3:] != (NVS_SIZE, 0):
-        raise ValueError("expected one plain, writable 20 KiB nvs partition")
+    for name, entry in ((PARTITION_LABEL, target), ("nvs", default)):
+        if not entry or entry[:2] != (1, 2) or entry[3:] != (NVS_SIZE, 0):
+            raise ValueError(f"expected one plain, writable 20 KiB {name} partition")
     if not app or app[:2] != (0, 0x10) or app[4] != 0:
         raise ValueError("expected the Arduino app0 partition")
-    return nvs[2], app[2], app[3]
+    return target[2], default[2], app[2], app[3]
+
+
+def nvs_pages(data):
+    """Count pages with a valid NVS header. Erased pages are not counted."""
+    count = 0
+    for start in range(0, len(data), SECTOR_SIZE):
+        page = data[start:start + SECTOR_SIZE]
+        if page[:4] != b"\xff" * 4 and int.from_bytes(page[28:32], "little") == crc32(page[4:28], 0xffffffff):
+            count += 1
+    return count
 
 
 def nvs_is_empty(data):
@@ -71,13 +90,25 @@ def nvs_is_empty(data):
     return True
 
 
-def install(esptool, port, table, firmware, image, apply):
-    nvs_at, app_at, app_size = partition_ranges(table)
-    if (len(firmware) > app_size or not firmware.startswith(b"\xe9") or
-            b"alora_v7cfg\0" not in firmware or b"SECURE_PROFILE," not in firmware):
+def classify(data):
+    """empty, foreign (no NVS page, left by an earlier layout) or nvs (holds entries)."""
+    if data is None or len(data) != NVS_SIZE:
+        return "unreadable"
+    if nvs_is_empty(data):
+        return "empty"
+    return "nvs" if nvs_pages(data) else "foreign"
+
+
+def holds_credentials(data):
+    return data is not None and len(data) == NVS_SIZE and all(name in data for name in NAMESPACES)
+
+
+def install(esptool, port, table, firmware, image, apply, *, replace=False, migrate=False):
+    target_at, default_at, app_at, app_size = partition_ranges(table)
+    if (len(firmware) > app_size or not firmware.startswith(b"\xe9") or b"alora_v7cfg\0" not in firmware
+            or PARTITION_LABEL.encode() + b"\0" not in firmware or b"SECURE_PROFILE," not in firmware):
         raise ValueError("build the secure firmware in the selected build directory")
-    if (len(image) != NVS_SIZE or b"alora_v7cfg\0" not in image or b"alora_sec\0" not in image
-            or image[-SECTOR_SIZE:] != b"\xff" * SECTOR_SIZE):
+    if not migrate and (not holds_credentials(image) or image[-SECTOR_SIZE:] != b"\xff" * SECTOR_SIZE):
         raise ValueError("expected a generated 20 KiB secure NVS image")
 
     with esptool.detect_chip(port=port) as rom:
@@ -93,29 +124,45 @@ def install(esptool, port, table, firmware, image, apply):
         if esptool.detect_flash_size(chip) != "8MB":
             raise ValueError("only the verified 8 MB layout is supported")
         if esptool.read_flash(chip, TABLE_ADDRESS, TABLE_SIZE, no_progress=True) != table:
-            raise ValueError("partition table differs from the local secure build")
+            raise ValueError("partition table differs from the local secure build. Upload that build first")
         if chip.flash_md5sum(app_at, len(firmware)).lower() != md5(firmware, usedforsecurity=False).hexdigest():
             raise ValueError("app0 differs from the local secure build. Upload that build first")
-        current = esptool.read_flash(chip, nvs_at, NVS_SIZE, no_progress=True)
+        if migrate:
+            image = esptool.read_flash(chip, default_at, NVS_SIZE, no_progress=True)
+            if not holds_credentials(image):
+                raise ValueError("the default nvs partition holds no wire-v7 role and credentials to migrate")
+        current = esptool.read_flash(chip, target_at, NVS_SIZE, no_progress=True)
         if current == image:
-            return "The selected NVS image is already installed. No flash write was needed."
-        if current is None or not nvs_is_empty(current):
-            raise ValueError("NVS contains data or could not be read safely. Preserve it and use the manual procedure")
+            return f"The selected image is already in {PARTITION_LABEL}. No flash write was needed."
+        state = classify(current)
+        if state == "unreadable":
+            raise ValueError(f"{PARTITION_LABEL} could not be read safely")
+        if state == "nvs" and not replace:
+            raise ValueError(f"{PARTITION_LABEL} already holds NVS data. Use --replace only to rotate or "
+                             "reprovision this board's credentials")
         if not apply:
-            return "Checks passed. Re-run with --apply to install into empty NVS."
-        esptool.write_flash(chip, [(nvs_at, image)])
-        if esptool.read_flash(chip, nvs_at, NVS_SIZE, no_progress=True) != image:
-            raise RuntimeError("NVS readback differs. Keep the board in the loader and investigate")
-        return "NVS installed and read back. Reset the board, then check its role and node ID with status."
+            note = {"empty": "is empty", "foreign": "holds data from an earlier layout and will be overwritten",
+                    "nvs": "holds NVS data that --replace will overwrite"}[state]
+            return f"Checks passed. {PARTITION_LABEL} {note}. Re-run with --apply to install."
+        esptool.write_flash(chip, [(target_at, image)])
+        if esptool.read_flash(chip, target_at, NVS_SIZE, no_progress=True) != image:
+            raise RuntimeError("readback differs. Keep the board in the loader and investigate")
+        return (f"Installed into {PARTITION_LABEL} and read back. Reset the board, then check its role "
+                "and node ID with status.")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", required=True, help="explicit port from pio device list")
-    parser.add_argument("--image", type=Path, required=True, help="private gateway-N.bin or client-N.bin")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--image", type=Path, help="private gateway-N.bin or client-N.bin")
+    source.add_argument("--from-default-nvs", action="store_true",
+                        help="move the role and credentials of a board provisioned before 0.3.0 into alora_nvs")
     parser.add_argument("--build-dir", type=Path, default=ROOT / ".pio" / "build" / ENV,
                         help="directory containing the secure build's firmware.bin and partitions.bin")
-    parser.add_argument("--apply", action="store_true", help="write verified empty NVS after the checks")
+    parser.add_argument("--apply", action="store_true", help="write after the checks pass")
+    parser.add_argument("--replace", action="store_true",
+                        help="allow overwriting existing NVS data in alora_nvs (credential rotation)")
     args = parser.parse_args()
     esptool_dir = Path(os.environ.get("PLATFORMIO_CORE_DIR", Path.home() / ".platformio")) / "packages/tool-esptoolpy"
     if not (esptool_dir / "esptool" / "__init__.py").is_file():
@@ -126,13 +173,19 @@ def main():
     except ImportError:
         parser.exit(1, "Use PlatformIO's Python and install its ESP32 toolchain by building the secure environment.\n")
     try:
-        path = args.image.resolve()
-        if (ROOT in path.parents or not re.fullmatch(r"(?:gateway|client)-[1-9][0-9]{0,4}\.bin", path.name)
-                or path.stat().st_size != NVS_SIZE):
-            raise ValueError("select a generated per-board NVS image from the private directory outside this checkout")
-        print(f"Selected {path.name} on {args.port}. Only connect the intended board.")
+        image = None
+        if args.image:
+            path = args.image.resolve()
+            if (ROOT in path.parents or not re.fullmatch(r"(?:gateway|client)-[1-9][0-9]{0,4}\.bin", path.name)
+                    or path.stat().st_size != NVS_SIZE):
+                raise ValueError("select a generated per-board NVS image from the private directory outside this checkout")
+            image = path.read_bytes()
+            print(f"Selected {path.name} on {args.port}. Only connect the intended board.")
+        else:
+            print(f"Migrating the default nvs partition on {args.port}. Only connect the intended board.")
         print(install(esptool, args.port, (args.build_dir / "partitions.bin").read_bytes(),
-                      (args.build_dir / "firmware.bin").read_bytes(), path.read_bytes(), args.apply))
+                      (args.build_dir / "firmware.bin").read_bytes(), image, args.apply,
+                      replace=args.replace, migrate=args.from_default_nvs))
     except (OSError, RuntimeError, ValueError, KeyError) as error:
         parser.exit(1, f"Installation stopped: {error}\n")
 

@@ -704,3 +704,53 @@ fails when a page in `docs/agents/` is missing from the guide, when the
 reading order changes shape, or when a link fragment in a current page
 does not resolve. This extends ADR-051. Firmware, wire, PHY and NVS are
 not part of this decision.
+
+## ADR-056 — One firmware image: wire v7 with build options
+
+From `0.3.0-alpha.1` the source tree builds one firmware image,
+`heltec_wifi_lora_32_V3_secure`, for the Gateway and every Client. It
+runs wire v7, schedule revision 2, with a registry of up to 128 Clients
+and at most eight per 15 s frame. The wire v1 HELLO/ACK, v2 one-Client
+TDMA, v3 fixed-SF7, v5 fixed-roster and v6 plaintext rotation images,
+their role state machines, tests and host models left the tree. They
+remain buildable from the tag `v0.2.0-alpha.7`, and their results stay
+in the records. `PROTOCOL_VERSION` and the plaintext namespace
+`alora_cfg` are retired. Variants that the research still needs are
+compile-time options of the one image, each reported in serial status
+and documented on the build options page: the ADR rule, a fixed-SF7
+baseline, application-only Clients, the loop watchdog and the SF
+experiments of ADR-058. RadioLib builds with `RADIOLIB_STATIC_ONLY=1`.
+The PHY, the inner codec, the security envelope and the NVS schema are
+unchanged. This retires the plaintext role namespace of ADR-053.
+
+## ADR-057 — Dedicated `alora_nvs` partition for role and credentials
+
+The role record (`alora_v7cfg`) and the credential record (`alora_sec`)
+move from the default `nvs` partition to a dedicated 20 KiB NVS
+partition, `alora_nvs` at 0x670000, in a project `partitions.csv`. The
+Arduino core initializes and may format only the default partition at
+startup (ERR-023), and the firmware opens `alora_nvs` without erasing
+it. The two 3.2 MB application slots and the default `nvs` keep their
+offsets, so a normal upload keeps credentials. The installer writes only
+`alora_nvs`, overwrites data left there by the earlier layout, needs
+`--replace` to overwrite existing NVS data, and with `--from-default-nvs`
+copies the record of a board provisioned before `0.3.0` after checking
+both namespaces. Runtime still never installs, repairs or generates
+credentials. Encrypted NVS and Secure Boot remain separate decisions.
+
+## ADR-058 — SF policy experiments are opt-in build options
+
+The default SF policy stays as Algorithm 3 states, with the
+delivery-window rule. Three changes are available as build options for
+matched experiments: `ADAPTIVE_LORA_REQUEST_SF_START` starts a new or
+idle session at the lowest DATA SF its first Request margin supports,
+`ADAPTIVE_LORA_EARLY_DOWNSHIFT` tries a lower SF after three instead of
+six first-attempt deliveries, and `ADAPTIVE_LORA_SF10_RETRY` keeps an
+SF10 trial through one loss while the Request margin supports SF10. The
+policy parameters gain an explicit cooldown, still six opportunities,
+and a maximum-SF loss count, and `params_version` becomes 6. Over eight
+seeds of the 128-Client rotation model the SF10 retry raised the mean
+worst delivery gap of every rule and slightly lowered the delivery-window
+95th percentile, so no option became the default. A default changes only after matched field
+runs support it. The Gateway reports the active options as
+`adr_options` in `SCHEDULE_CONFIG`.

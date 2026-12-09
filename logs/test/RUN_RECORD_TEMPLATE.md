@@ -4,7 +4,8 @@ Copy into a new run directory as `RUN_RECORD.md`. Never overwrite an earlier run
 
 - Mode: TERMINATED SINGLE BOARD / TWO-DEVICE / CONTROLLED FIXTURE (select; NOT RUN)
 - Local date/time (WIB), operator alias: TBD
-- Firmware version / BUILD_ID / protocol: TBD
+- Firmware version / BUILD_ID / protocol / schedule revision: TBD
+- Build options (`adr_rule`, `adr_options`, `auto_sample`, `loop_watchdog`) per board: TBD
 - Actual flashed Git branch / commit (distinct from capture script): TBD
 - Firmware binary SHA-256: TBD
 - Gateway role / network / node / gateway IDs: TBD
@@ -17,12 +18,13 @@ Copy into a new run directory as `RUN_RECORD.md`. Never overwrite an earlier run
 - PHY / sync word / TX power / interval: TBD
 - Distance / LOS-NLOS / heights / polarization / orientation / machinery: TBD
 - Capture start/end / actual monotonic duration / final status tail / port-open/close resets: TBD
-- Backup/security/partition layout/NVS baseline SHA and restore verification (private references only): NOT RUN
+- Security state / partition table SHA-256 / `alora_nvs` offset and size / installer output (private references only): NOT RUN
+- Credential generation reference (never the key material) / install, migration or replacement per board: TBD
 - Intentional NVS erase/write scope and operator decision, or NOT AUTHORIZED: TBD
 - Single board: integrated radio present, RF load connected before power: NOT RUN
 - OLED build on/off / Vext polarity / SSD1306 address / display pages: TBD
 - OLED status worst I²C and completed refresh I/O time / comparison run ID: NOT MEASURED
-- ERR-021 approved bounded recovery disposition / current hold: OPEN, NOT VERIFIED
+- Loop watchdog reset observed or not / stuck BUSY behavior (ERR-021): NOT MEASURED
 - Instruments/calibration/sample rate/current-limit/physical power-removal method: TBD
 
 | Check | Gateway | Client | Evidence |
@@ -51,21 +53,31 @@ Copy into a new run directory as `RUN_RECORD.md`. Never overwrite an earlier run
 
 Bench pair: Heltec WiFi LoRa 32 V3.4, owner-confirmed 902–928 MHz procurement variant and stock monopoles. Record the observed SKU, antenna and USB bridge for each board. The integrated radio remains present in a single-board run; connect a suitable antenna/load before power and follow the current runbook. No cross-chip full-flash restore.
 
-## Adaptive eight-Client run
+## Multi-Client run
 
-Use the [current field procedure](../../docs/en/BENCH_RUNBOOK.md). Record
-the Gateway ID, Client IDs, COM mapping, channel authorization, firmware
-hash, `SCHEDULE_CONFIG` including `data_sf_policy` and `bench_payload_ceiling_bytes`,
-the observed `APP_PAYLOAD` byte count, start/end `status`, and segment boundaries.
-List which streams are present (`gateway`, `client`, `client-2` through
-`client-8`). Record completed frames per node, deliveries, ACK receipts,
-retries, consecutive delivery gaps, and `timing=invalid` rows. Exclude
-partial frames and note any reset that prevents matching sessions. The
-single-board HELLO/ACK checks above are optional when using this section.
+Use the [current field procedure](../../docs/en/BENCH_RUNBOOK.md#run-the-field-test).
+Record for the run:
+
+- Network ID, Gateway ID and the generation's `registered_count`.
+- `SCHEDULE_CONFIG` from the Gateway: `period_us`, `max_group`,
+  `payload_ceiling_bytes`, `adr_rule` and `adr_options`.
+- Schedule revision from `SECURE_PROFILE` on every board.
+- Firmware SHA-256 and build directory of every distinct image.
+- One row per Client: node ID, board alias, capture port and stream name
+  (`client`, `client-2` and onward), antenna and position.
+- Start and end `status` on every board, `log_dropped`, segment
+  boundaries and any reset.
+- The `capture_join.py` command and its CSV file name.
+
+Record completed frames per node, deliveries, ACK receipts, retries,
+consecutive delivery gaps, `timing=invalid` rows and the worst
+first-delivery time after each Gateway start. Exclude partial frames and
+note any reset that prevents matching sessions. The single-board checks
+above are optional when using this section.
 
 For a walk recovery run, record the last confirmed DATA SF, the times
 when `SEARCH`, `NO GRANT` or `APP UNKNOWN` appeared, and the first DATA SF
 and ACK after returning. Record whether the Gateway or Client restarted.
-For ADR comparisons, record `adr_rule`, `params_version`, Request and DATA
-SNR, `adr=loss_unconfirmed`, and `ADR_PROBE` expiry events. Match
-`V3_DATA_TX` and Gateway samples by session, frame and node.
+For ADR comparisons, record `adr_rule`, `adr_options`, `params_version`,
+Request and DATA SNR, `adr=loss_unconfirmed`, and `ADR_PROBE` expiry
+events. Match `V3_DATA_TX` and Gateway samples by session, frame and node.

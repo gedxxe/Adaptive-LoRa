@@ -178,6 +178,16 @@ Status CLOSED — VERIFIED for the source defect. The filter now matches pinned 
 - Source evidence: RadioLib 7.8.1 BuildOpt.h defaults RADIOLIB_STATIC_ONLY=0; Module::SPItransferStream uses new[]/delete[] scratch buffers. Fixed application buffers are not a whole-firmware allocation-free guarantee.
 - Disposition: retain the pinned driver/memory mode for this behavior-preserving seam task. A future static-buffer change must review all command bounds and stack budget; no dependency upgrade or allocation-failure behavior claimed verified.
 
+### Status note — iteration 049, 2026-12-09
+
+FIXED — UNVERIFIED on the boards. The firmware environment builds
+RadioLib with `RADIOLIB_STATIC_ONLY=1` (ADR-056). `Module::SPItransferStream`
+then uses two 268-byte stack arrays (`RADIOLIB_STATIC_SPI_ARRAY_SIZE`)
+instead of `new[]` and `delete[]`. The largest transfer, a 237 B secure
+packet with its command bytes, fits. `Sx1262Hardware` asserts the flag
+at compile time. The loop-task stack margin is reported by
+`SECURITY_MEMORY` and is NOT MEASURED.
+
 ## ERR-010 — Logger capacity check does not prove nonblocking SDK I/O
 
 - First seen: 2026-11-12, iteration 006; severity LOW; status OPEN (SDK timing limitation).
@@ -292,6 +302,17 @@ OPEN — SOURCE-IDENTIFIED RISK, NOT PHYSICALLY REPRODUCED. RadioLib7.8.1 Physic
 
 Still OPEN. Installed IDF5.5.5 nvs_commit is no-op after validation; set_blob does flash work under NVS locks. HWCDC available/write mutex default100ms, connected write consecutive-failure cap20; no measured end-to-end guarantee. RadioLib repeated two-buffer new[] scratch per command, no local recoverable allocation failure handling; STATIC_ONLY moves536 bytes to automatic buffers and leaves other SDK/HAL allocations, so unchanged. Static size is not peak heap/stack. See audit for exact sources, call sites and measurement plan. ERR-005 USB physical warning remains.
 
+### Status note — iteration 049, 2026-12-09
+
+MITIGATED — UNVERIFIED on the boards. The RadioLib BUSY loop is still
+unbounded inside the dependency. Since `0.3.0-alpha.1` the firmware adds
+the Arduino loop task to the ESP-IDF task watchdog at setup
+(`ADAPTIVE_LORA_LOOP_WATCHDOG`, default 1). The installed core configures
+a 5 s timeout with a panic, so a loop held in that wait resets the board
+instead of hanging. `status` reports `loop_watchdog=1`. Only the single
+wire-v7 TX path remains, and it checks the slot deadline before SET_TX.
+A stuck BUSY line on a fixture (B6) is still needed to observe the reset.
+
 ## ERR-022 - Capture interruption reported as successful completion
 
 REPRODUCED, correction pending, Iteration013. Exact012 tools/capture_bench.py executed with fake serial objects and an injected KeyboardInterrupt: exit0, errors=[], no interruption marker, no chunk timestamp files. No physical port opened. Evidence logs/test/iteration-013-capture-reproduction.log. Root cause: interrupt except branch passes without recording incomplete state. Missing timestamp/offset and final-fragment evidence also prevents reliable CSV extraction; bounded4096-byte raw streaming itself is preserved.
@@ -311,6 +332,20 @@ OPEN - SOURCE-IDENTIFIED PRESERVATION RISK, NOT PHYSICALLY EXERCISED. Installed 
 ### ERR-021 / hardware acceptance hold - Iteration013
 
 Still OPEN; exact path/conditions/watchdog/defaults/options documented in DEPENDENCY_BUDGET_AUDIT.md. No source risk is reclassified as a physical failure. Unattended/stuck-BUSY recovery acceptance held; normal attended observations cannot close it. All board/revision/continuity/USB/supply/oscillator/antenna/regulatory and controlled RF/NVS fixture gates remain unverified. Incremental013 build emits no warning, but ERR-005 and other dependency/physical limits are not closed.
+
+### Status note — iteration 049, 2026-12-09
+
+FIXED — UNVERIFIED on the boards. The role and credential records moved
+to a dedicated 20 KiB NVS partition, `alora_nvs` at 0x670000, defined in
+`partitions.csv` (ADR-057). `PreferencesConfigStorage` opens it with
+`Preferences::begin(name, readOnly, "alora_nvs")`, which initializes that
+partition without erasing it. `initArduino` still initializes and may
+format only the default `nvs` partition, which the firmware no longer
+reads. `tools/install_secure_nvs.py` installs into `alora_nvs` and, with
+`--from-default-nvs`, copies the record of a board provisioned before
+`0.3.0`. The backup procedure is no longer part of the operator flow.
+Erasing the default `nvs` on a provisioned board (B6) remains to be
+observed.
 
 ## ERR-024 - Publication auto-review did not recognize attached authorization
 
@@ -1453,6 +1488,17 @@ and v7 lengthen the sweep rather than refuse. The default policy is
 unchanged. Item 5 of the research plan in PROGRESS covers a reclaim rule.
 [Trace](../../logs/test/iteration-046-soak-trace.log)
 
+### Status note — iteration 049, 2026-12-09
+
+MITIGATION AVAILABLE, default unchanged. The build option
+`ADAPTIVE_LORA_EARLY_DOWNSHIFT` lowers the first-attempt count before a
+lower-SF trial from six to the lock count of three (ADR-058). In the
+seeded 128-Client rotation model it shortened the EWMA and Kalman
+95th-percentile gaps (2,565 s to 2,430 s and 2,475 s) and left the
+delivery-window rule unchanged. The fixed-roster trace that found this
+fault came from wire v5, which left the tree in this iteration.
+[Model output](../../logs/test/iteration-049-models.log)
+
 ## ERR-090 status, iteration 047
 
 Status CLOSED — VERIFIED on the host. Firmware environments now run
@@ -1542,3 +1588,70 @@ Backlog item H10 lists options to model before an ADR. The committed
 stationary test asserts delivery for every Client below SF10 and reports
 the SF10 Clients still waiting.
 [Sweep](../../logs/test/iteration-048-soak-128.log)
+
+### Status note — iteration 049, 2026-12-09
+
+OPEN — default unchanged, two options available. The stationary
+128-Client case now runs on wire v7, the only profile. A v7 sweep of the
+mixed registry takes about 45–60 frames, so a new session needs several
+hundred frames to climb to SF9 or SF10. In seed 42 after 200 frames, 2 of
+26 SF8, 7 of 22 SF9 and 6 of 8 SF10 Clients had not delivered, while
+every SF7 Client had. A traced SF8 Client lost two Requests to the
+modeled 4% control loss (22 of 540 Requests overall), not to a firmware
+fault. The default test now asserts the SF7 floor within 200 frames and
+prints the first-delivery frame per floor.
+
+The opt-in sweep now runs 600 frames and fails if a Client below SF10
+never delivers. Its first two runs, seed 41 with both rules, completed in
+four builds before a host restart stopped them. Every Client delivered.
+With the defaults the last first delivery came at frame 336 for SF9 and
+263 for SF10. `ADAPTIVE_LORA_SF10_RETRY` gave identical runs.
+`ADAPTIVE_LORA_REQUEST_SF_START` delivered more samples with fewer DATA
+transmissions, but its slowest SF9 and SF10 Clients first delivered at
+frames 459–502 and 575–590 (ADR-058). Neither option is a clear
+improvement on this evidence. The complete sweep and matched field runs
+remain (backlog H10).
+[Sweep](../../logs/test/iteration-049-soak-128.log) ·
+[Native](../../logs/test/iteration-049-native.log)
+
+## ERR-096 — Long host runs started from an agent shell were stopped
+
+Severity LOW. Status FIXED — workaround documented. Iteration 049, host
+test tooling on Windows, no firmware impact.
+
+The opt-in 600-frame stationary sweep takes about two hours. Four copies
+started with `Start-Process` from the agent's shell stopped together
+after 16 minutes with exit code `0x40010004`, when the shell session that
+owned them ended. Copies started through WMI, and through the Task
+Scheduler running `pio test`, stopped within a minute with a console
+Ctrl+C (`0xC000013A`). The same happened to the built test binary under
+the Task Scheduler. No result was lost, because every stopped run was
+repeated. The runs completed when the built test binary was started
+without a console, in a new process group and outside the session's job
+(`DETACHED_PROCESS`, `CREATE_NEW_PROCESS_GROUP`,
+`CREATE_BREAKAWAY_FROM_JOB`). During the same iteration a routine cleanup
+of the agent's temporary folder removed the logs of a build and two
+native runs while they were being written. Those runs were repeated with
+their output in the ignored `.pio/` folder. The verification guide notes
+that a run that must outlive the agent's shell needs a process the
+session does not own, and a log folder that the session does not clean.
+
+## ERR-097 — Three tests assumed the default SF policy
+
+Severity LOW. Status FIXED — verified on the host. Iteration 049,
+`test_adr_policy` and `test_secure_link`, firmware `0.3.0-alpha.1`.
+
+With every SF build option enabled, `pio test -e native` failed one
+case: `adr_probe_expires_independently_of_success_and_observation_counts`
+expected the first-attempt count to saturate at six, but early downshift
+lowers that limit to three. In the earlier long sweep the request-start
+build failed `gateway_grant_failures_keep_an_active_clients_sf_trial`,
+whose scenario needs a climb from SF7, and the SF10 integration test
+expected the retry behavior in every build. The tests now read the limit
+from the parameters, leave out the Request SNR where a request-start
+session would skip the climb, and assert the documented behavior for the
+active option. A new integration test checks the first DATA SF in both
+builds. The verification matrix now runs the native suites once with the
+defaults and once with every SF option.
+[Native, defaults](../../logs/test/iteration-049-native.log) ·
+[Native, SF options](../../logs/test/iteration-049-native-options.log)

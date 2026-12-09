@@ -427,3 +427,33 @@ SPDX 行，一致性检查负责核对。
 `docs/agents/STATE.md` 记录当前版本、默认构建、最后的迭代、ERR 和 ADR 编号以及下一个可用编号。一致性
 检查将其与 `VERSION`、`platformio.ini` 和各记录对照；若 `docs/agents/` 中的页面未列入指南、阅读顺序的
 结构改变，或当前文档中的链接锚点无法解析，检查即失败。本决策扩展 ADR-051，不涉及固件、空口、PHY 和 NVS。
+
+## ADR-056 — 单一固件镜像：空口 v7 加编译选项
+
+自 `0.3.0-alpha.1` 起，源码树只构建一个固件镜像 `heltec_wifi_lora_32_V3_secure`，供网关和所有客户端
+使用。它运行空口 v7 与调度修订版 2，最多登记 128 个客户端，每个 15 秒帧最多服务八个。空口 v1 HELLO/ACK、
+v2 单客户端 TDMA、v3 固定 SF7、v5 固定名单和 v6 明文轮换镜像，以及它们的角色状态机、测试和主机模型
+已移出源码树，仍可从 Git 标签 `v0.2.0-alpha.7` 构建，其结果保留在记录中。`PROTOCOL_VERSION` 和明文命名
+空间 `alora_cfg` 停用。研究仍需的变体改为同一镜像的编译期选项，每个选项都在串口状态中报告，并在编译选项
+页面中说明：ADR 规则、固定 SF7 基线、仅应用载荷的客户端、主循环看门狗以及 ADR-058 的 SF 实验。RadioLib
+以 `RADIOLIB_STATIC_ONLY=1` 构建。PHY、内层编码、安全封装和 NVS 模式不变。本决策停用 ADR-053 的明文角色
+命名空间。
+
+## ADR-057 — 角色与凭据使用专用 `alora_nvs` 分区
+
+角色记录（`alora_v7cfg`）和凭据记录（`alora_sec`）从默认 `nvs` 分区移到项目 `partitions.csv` 中位于
+0x670000 的 20 KiB 专用 NVS 分区 `alora_nvs`。Arduino 内核启动时只初始化并可能格式化默认分区（ERR-023），
+固件打开 `alora_nvs` 时不会擦除。两个 3.2 MB 应用分区和默认 `nvs` 的偏移不变，因此普通烧录会保留凭据。
+安装工具只写入 `alora_nvs`，可覆盖旧分区布局留在该处的数据，覆盖已有 NVS 数据时需要 `--replace`；使用
+`--from-default-nvs` 时，在确认两个命名空间都存在后复制 `0.3.0` 之前配置的记录。运行时仍不安装、修复或
+生成凭据。NVS 加密与 Secure Boot 另行决定。
+
+## ADR-058 — SF 策略实验采用可选编译选项
+
+默认 SF 策略仍按算法 3 执行，使用交付窗口规则。三项调整作为编译选项供同条件对照实验使用：
+`ADAPTIVE_LORA_REQUEST_SF_START` 使新会话或空闲后的会话从首个 Request 余量支持的最低 DATA SF 开始；
+`ADAPTIVE_LORA_EARLY_DOWNSHIFT` 在三次而非六次首传成功后试用较低 SF；`ADAPTIVE_LORA_SF10_RETRY` 在
+Request 余量支持 SF10 时，使 SF10 试用可承受一次丢失。策略参数新增明确的冷却期（仍为六次机会）和最高 SF
+丢失次数，`params_version` 改为 6。在 128 客户端轮换模型的八个种子上，SF10 重试使每种规则的平均最大交付间隔变长，
+仅略微降低交付窗口规则的 95 百分位，因此没有选项成为默认。只有同条件现场测试支持时才改变默认。网关在
+`SCHEDULE_CONFIG` 中以 `adr_options` 报告当前选项。

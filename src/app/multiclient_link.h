@@ -4,25 +4,16 @@
 #include "payload_port.h"
 #include "common/diagnostics/serial_logger.h"
 #include "common/diagnostics/display_snapshot.h"
-#if defined(ADAPTIVE_LORA_SECURE)
 #include "secure_link.h"
-#endif
 
 namespace adaptive_lora {
 class MulticlientLink {
 public:
-    using BootIdSource = uint32_t (*)(uint32_t);
+    // One Gateway or Client of the wire-v7 rotating schedule. The registry
+    // size comes from the loaded credentials. adaptDataSf false keeps DATA at SF7.
     MulticlientLink(const DeviceConfig& config, RadioTransport& radio, SerialLogger& log,
-#if defined(ADAPTIVE_LORA_ROTATING)
-                    PayloadPort& payload, BootIdSource bootId, uint16_t registered, uint8_t payloadCeiling,
-#if defined(ADAPTIVE_LORA_SECURE)
-                    SecureLink& security,
-#endif
-                    bool adaptDataSf = multiclient::kAdaptive, AdrRule adrRule = kFirmwareAdrRule);
-#else
-                    PayloadPort& payload, BootIdSource bootId, multiclient::Roster roster = {},
-                    bool adaptDataSf = multiclient::kAdaptive, AdrRule adrRule = kFirmwareAdrRule);
-#endif
+                    PayloadPort& payload, uint16_t registered, uint8_t payloadCeiling,
+                    SecureLink& security, bool adaptDataSf = true, AdrRule adrRule = kFirmwareAdrRule);
     void update(uint64_t now, const RadioEvent& event, bool allowTx = true);
     MulticlientTelemetry telemetry() const;
     bool safeToRefreshDisplay(uint64_t now, uint32_t stepBudgetUs) const;
@@ -60,38 +51,29 @@ private:
     void logLinkSamples(bool timingOk);
     void invalidatePrimaryRx(uint64_t at);
     bool prepareSf(uint8_t sf, uint64_t now);
-    void trackAdrSession(uint8_t slot, uint32_t clientBoot);
+    void trackAdrSession(uint8_t slot, uint32_t clientBoot, float requestSnr = kAdrMissingSnr);
     void admitProfiles();
     size_t adrIndex(uint8_t slot) const;
     uint32_t opportunity(uint8_t slot) const;
-#if defined(ADAPTIVE_LORA_ROTATING)
     bool selectGroup();
-#endif
-#if defined(ADAPTIVE_LORA_SECURE)
     bool expectedSecurePacket(const RadioEvent& event, uint64_t receivedAt) const;
     SecureLink& security_;
     uint8_t secureAuxiliary_[secure::challengeBytes]{};
-#endif
     void logAdrFields(char* buffer, size_t size, uint8_t index, const AdrObservation& obs, const AdrReview& review) const;
 
     DeviceConfig config_;
     RadioTransport& radio_;
     SerialLogger& log_;
     PayloadPort& payload_;
-    BootIdSource bootIdSource_;
     const bool adaptDataSf_;
     const AdrRule adrRule_;
     multiclient::Roster roster_;
     multiclient::Plan plan_;
     Received received_[multiclient::kMaxClients]{};
-#if defined(ADAPTIVE_LORA_ROTATING)
     multiclient::Rotation rotation_;
     const uint8_t payloadCeiling_;
     AdrState adr_[multiclient::kPopulationLimit]{};
     uint32_t opportunities_[multiclient::kPopulationLimit]{};
-#else
-    AdrState adr_[multiclient::kAdaptive ? multiclient::kMaxClients : 1]{};
-#endif
     Frame data_{};
     Phase phase_ = Phase::WAIT;
     uint8_t round_ = 0;
@@ -104,7 +86,6 @@ private:
     uint8_t index_ = 0;
     uint32_t boot_ = 0;
     uint32_t gatewayBoot_ = 0;
-    uint32_t retiredBoot_ = 0;
     uint32_t frameId_ = 0;
     uint32_t acknowledgedFrame_ = 0;
     uint64_t beaconAt_ = 0;

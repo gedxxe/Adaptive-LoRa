@@ -6,7 +6,6 @@ import unittest
 
 from check_consistency import (ADR_FIGURE, AGENT_STATE, ALGORITHM_FIGURES, APPROVED_SETTINGS, ARCHIVE, CLAUDE, LINK_DOCS,
                                RECORDS, anchors, check, current_text, heading_slug)
-from model_multiclient import ADAPTIVE_TEST_PAYLOAD, extended_sf_rows
 
 
 class ConsistencyTests(unittest.TestCase):
@@ -16,17 +15,19 @@ class ConsistencyTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         source = Path(__file__).resolve().parents[1]
         # Empty targets suffice for link existence checks; copy only inspected inputs.
-        for folder in ("docs", "tools", "src", "include", "test", "logs"):
+        for folder in ("docs", "logs"):
             for original in (source / folder).rglob("*"):
                 if original.is_file() and original.suffix in (".md", ".py", ".svg", ".png", ".cpp", ".h", ".tex", ".log"):
                     target = self.root / original.relative_to(source)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.touch()
+        # The build option check reads every source, test and tool file.
+        for folder in ("src", "include", "test", "tools"):
+            shutil.copytree(source / folder, self.root / folder, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("__pycache__"))
         names = set(LINK_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | set(RECORDS) | {
-                ADR_FIGURE, ARCHIVE, CLAUDE, "VERSION", "PROTOCOL_VERSION",
-                "platformio.ini", "LICENSE", "THIRD_PARTY.md", "CHANGELOG.md", "include/project_config.h", "include/research_roster.h",
-                "src/common/radio/sx1262_hardware.h", "src/common/protocol/secure_wire.h", "src/app/esp32_firmware.h",
-                "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ".github/pull_request_template.md"}
+                ADR_FIGURE, ARCHIVE, CLAUDE, "VERSION", "platformio.ini", "partitions.csv", "LICENSE", "THIRD_PARTY.md",
+                "CHANGELOG.md", "tools/secure_provision.py", ".github/pull_request_template.md"}
         for name in names:
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -44,19 +45,45 @@ class ConsistencyTests(unittest.TestCase):
     def test_history_cannot_hide_wrong_current_version(self):
         version = (self.root / "VERSION").read_text().strip()
         self.mutate("docs/en/PROGRESS.md", f"`{version}`", "`9.9.9-alpha.9`")
-        self.assertTrue(any("current firmware" in e for e in check(self.root)))
-        protocol = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kVersion"]
-        self.mutate("docs/zh-CN/PROGRESS.md", f"`heltec_wifi_lora_32_V3_multiclient` | {protocol} |",
-                    "`heltec_wifi_lora_32_V3_multiclient` | 99 |")
-        self.assertTrue(any("comparison wire versions differ" in e for e in check(self.root)))
+        self.mutate("docs/zh-CN/PROGRESS.md", f"`{version}` / `7`", f"`{version}` / `6`")
+        failures = check(self.root)
+        self.assertTrue(any("en/PROGRESS.md: current firmware" in e for e in failures))
+        self.assertTrue(any("zh-CN/PROGRESS.md: current firmware/protocol row" in e for e in failures))
+
+    def test_only_the_firmware_and_native_environments_exist(self):
+        path = self.root / "platformio.ini"
+        path.write_text(path.read_text(encoding="utf-8") + "\n[env:heltec_wifi_lora_32_V3_adaptive]\nboard = x\n",
+                        encoding="utf-8")
+        self.assertTrue(any("expected only heltec_wifi_lora_32_V3_secure" in e for e in check(self.root)))
+
+    def test_static_radiolib_and_partition_table_are_required(self):
+        self.mutate("platformio.ini", "-D RADIOLIB_STATIC_ONLY=1", "")
+        self.mutate("partitions.csv", "alora_nvs, data, nvs,      0x670000", "alora_nvs, data, nvs,      0x680000")
+        failures = check(self.root)
+        self.assertTrue(any("RADIOLIB_STATIC_ONLY=1" in e for e in failures))
+        self.assertTrue(any("partitions.csv: expected the default nvs and alora_nvs" in e for e in failures))
+
+    def test_partition_label_matches_in_firmware_and_tools(self):
+        self.mutate("tools/secure_provision.py", 'PARTITION_LABEL = "alora_nvs"', 'PARTITION_LABEL = "nvs"')
+        self.assertTrue(any("NVS partition label must be alora_nvs" in e for e in check(self.root)))
+
+    def test_every_build_option_is_documented_in_both_languages(self):
+        header = self.root / "include/project_config.h"
+        header.write_text(header.read_text(encoding="utf-8") + "\n#if defined(ADAPTIVE_LORA_UNDOCUMENTED)\n#endif\n",
+                          encoding="utf-8")
+        # Built at run time, so the name does not occur in this test's own source.
+        missing = "ADAPTIVE_LORA_" + "SF10_RETRIES"
+        self.mutate("docs/zh-CN/BUILD_OPTIONS.md", "`ADAPTIVE_LORA_SF10_RETRY`", f"`{missing}`")
+        failures = check(self.root)
+        self.assertTrue(any("en/BUILD_OPTIONS.md: build option ADAPTIVE_LORA_UNDOCUMENTED" in e for e in failures))
+        self.assertTrue(any(f"zh-CN/BUILD_OPTIONS.md: {missing} does not exist" in e for e in failures))
 
     def test_bad_build_environment_is_reported(self):
-        self.mutate("docs/en/BENCH_RUNBOOK.md", "pio run -e heltec_wifi_lora_32_V3", "pio run -e absent_board")
-        self.assertTrue(any("adaptive upload" in e for e in check(self.root)))
-
-    def test_default_build_requires_display(self):
-        self.mutate("platformio.ini", "-D ADAPTIVE_LORA_OLED=1", "")
-        self.assertTrue(any("default firmware must include" in e for e in check(self.root)))
+        self.mutate("docs/en/BENCH_RUNBOOK.md", "pio run -e heltec_wifi_lora_32_V3_secure -t upload",
+                    "pio run -e heltec_wifi_lora_32_V3_adaptive -t upload")
+        failures = check(self.root)
+        self.assertTrue(any("flash and provisioning commands" in e for e in failures))
+        self.assertTrue(any("unknown build environment heltec_wifi_lora_32_V3_adaptive" in e for e in failures))
 
     def test_broken_current_link_is_reported(self):
         self.mutate("AGENTS.md", "(docs/agents/CONTEXT.md)", "(docs/en/MISSING.md)")
@@ -76,7 +103,7 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("archival notice" in e for e in check(self.root)))
 
     def test_agent_pages_name_real_builds_and_links(self):
-        self.mutate("docs/agents/VERIFY.md", "pio test -e native_secure -v", "pio test -e native_missing -v")
+        self.mutate("docs/agents/VERIFY.md", "pio test -e native -v", "pio test -e native_missing -v")
         self.mutate("docs/agents/BACKLOG.md", "(../en/PROGRESS.md)", "(../en/MISSING.md)")
         failures = check(self.root)
         self.assertTrue(any("docs/agents/VERIFY.md" in e and "native_missing" in e for e in failures))
@@ -85,8 +112,8 @@ class ConsistencyTests(unittest.TestCase):
     def test_github_heading_anchors(self):
         self.assertEqual("err-089--audit-gaps-in-procedures-and-references",
                          heading_slug("ERR-089 — Audit gaps in procedures and references"))
-        self.assertEqual("iteration-048-agent-handbook-128-client-soak-and-adr-session-fix",
-                         heading_slug("Iteration 048 agent handbook, 128-Client soak and ADR session fix"))
+        self.assertEqual("migrate-a-board-provisioned-before-030",
+                         heading_slug("Migrate a board provisioned before 0.3.0"))
         self.assertEqual({"a", "a-1", "b-c", "kept"}, anchors("# A\n## A\n```\n# Fenced\n```\n### B `c`\n<a name=\"kept\"></a>"))
 
     def test_broken_anchor_in_current_page_is_reported(self):
@@ -118,11 +145,11 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_rotation_tables_follow_the_published_equations(self):
         self.mutate("docs/en/SCHEDULED_LINK.md", "| 128 | 645 s | 960 s |", "| 128 | 640 s | 960 s |")
-        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 84 | 165 秒 | 165 秒 |", "| 84 | 165 秒 | 160 秒 |")
+        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 84 | 420 秒 | 630 秒 |", "| 84 | 420 秒 | 600 秒 |")
         self.mutate("docs/en/SCHEDULED_LINK.md", "| SF7 | 3 | 13.648 |", "| SF7 | 3 | 13.600 |")
         failures = check(self.root)
-        self.assertTrue(any("v7 sweep row for 128" in e for e in failures))
-        self.assertTrue(any("zh-CN" in e and "rotation sweep row for 84" in e for e in failures))
+        self.assertTrue(any("en/SCHEDULED_LINK.md: v7 sweep row for 128" in e for e in failures))
+        self.assertTrue(any("zh-CN" in e and "v7 sweep row for 84" in e for e in failures))
         self.assertTrue(any("v7 frame budget row for SF7" in e for e in failures))
 
     def test_project_sources_keep_the_license_line(self):
@@ -133,23 +160,19 @@ class ConsistencyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             current_text("<!-- current-state:start --> no end")
 
-    def test_timing_constants_are_independent(self):
-        self.mutate("include/project_config.h", "kAckTimeoutUs = 1000000", "kAckTimeoutUs = 3000000")
-        self.mutate("src/common/protocol/multiclient_protocol.h", "kTargetPeriodUs = 1000000", "kTargetPeriodUs = 3000000")
+    def test_timing_and_wire_constants_are_pinned(self):
+        self.mutate("src/common/protocol/multiclient_protocol.h", "kRadioGuardUs = 80000", "kRadioGuardUs = 60000")
+        self.mutate("src/common/protocol/secure_wire.h", "signingBudgetUs = 200000", "signingBudgetUs = 100000")
         failures = check(self.root)
-        self.assertTrue(any("approved kAckTimeoutUs" in error for error in failures))
-        self.assertTrue(any("approved kTargetPeriodUs" in error for error in failures))
+        self.assertTrue(any("approved kRadioGuardUs" in error for error in failures))
+        self.assertTrue(any("approved signingBudgetUs" in error for error in failures))
 
-    def test_phy_and_chinese_provisioning_regressions(self):
+    def test_phy_and_payload_regressions(self):
         self.mutate("include/radio_config.h", "dataSf = 7", "dataSf = 9")
-        self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "hello-interval-ms 3000", "hello-interval-ms 15000")
+        self.mutate("include/payload_config.h", "kBenchPayloadBytes = 32", "kBenchPayloadBytes = 48")
         failures = check(self.root)
         self.assertTrue(any("approved dataSf" in error for error in failures))
-        self.assertTrue(any("docs/zh-CN/BENCH_RUNBOOK.md" in error and "3000 ms" in error for error in failures))
-
-    def test_client_example_requires_distinct_node_id(self):
-        self.mutate("docs/en/BENCH_RUNBOOK.md", "config set node-id 2", "config set node-id 1")
-        self.assertTrue(any("provisioning examples" in error for error in check(self.root)))
+        self.assertTrue(any("approved kBenchPayloadBytes" in error for error in failures))
 
     def test_readmes_share_the_same_figures(self):
         self.mutate("README.zh-CN.md", "adaptive-architecture.svg", "adaptive-frame.svg")
@@ -158,6 +181,13 @@ class ConsistencyTests(unittest.TestCase):
     def test_readmes_share_the_two_role_algorithm(self):
         self.mutate("README.zh-CN.md", "adaptive-algorithm-client.png", "missing-client.png")
         self.assertTrue(any("embed both algorithm figures" in e for e in check(self.root)))
+
+    def test_readmes_link_the_build_options(self):
+        path = self.root / "README.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("](docs/en/BUILD_OPTIONS.md)", "](docs/en/PROGRESS.md)"),
+                        encoding="utf-8")
+        self.assertTrue(any("README.md: link directly to setup, protocol and build options" in e
+                            for e in check(self.root)))
 
     def test_algorithm_requires_a_png(self):
         (self.root / ALGORITHM_FIGURES[0]).write_text("", encoding="utf-8")
@@ -175,41 +205,33 @@ class ConsistencyTests(unittest.TestCase):
         self.mutate("docs/en/SCHEDULED_LINK.md", r"\mathrm{Tail}", r"\operatorname{Tail}")
         self.assertTrue(any("GitHub-compatible math macros" in e for e in check(self.root)))
 
-    def test_walk_test_serial_status_must_match_wire_version(self):
-        self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "protocol=5", "protocol=4")
-        self.assertTrue(any("adaptive serial status" in e for e in check(self.root)))
+    def test_serial_status_must_match_the_firmware(self):
+        self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "`protocol=7`", "`protocol=5`")
+        self.mutate("docs/en/BENCH_RUNBOOK.md", "`loop_watchdog=1`", "`loop_watchdog=on`")
+        failures = check(self.root)
+        self.assertTrue(any("zh-CN/BENCH_RUNBOOK.md: serial status" in e and "protocol=7" in e for e in failures))
+        self.assertTrue(any("en/BENCH_RUNBOOK.md: serial status" in e and "loop_watchdog=1" in e for e in failures))
 
-    def test_secure_probe_guide_rejects_missing_probe(self):
+    def test_probe_and_app_only_guidance_are_required(self):
         path = self.root / "docs/zh-CN/BENCH_RUNBOOK.md"
-        text = path.read_text(encoding="utf-8")
-        path.write_text(text.replace("`probe`", "`ping`"), encoding="utf-8")
-        self.assertTrue(any("secure probe and schedule" in e for e in check(self.root)))
-
-    def test_secure_install_guide_requires_matching_commands(self):
-        self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "gateway-1.bin --apply", "gateway-1.bin --force")
-        self.assertTrue(any("secure flash and provisioning commands" in e for e in check(self.root)))
-
-    def test_secure_startup_guide_requires_app_only_setting(self):
+        path.write_text(path.read_text(encoding="utf-8").replace("`probe`", "`ping`"), encoding="utf-8")
         self.mutate("docs/en/BENCH_RUNBOOK.md", "ADAPTIVE_LORA_SECURE_APP_ONLY=1", "ADAPTIVE_LORA_SECURE_DEMO=1")
-        self.assertTrue(any("secure automatic sampling and display guidance" in e for e in check(self.root)))
-
-    def test_bench_ceiling_and_capacity_rows_must_match(self):
-        self.mutate("docs/en/BENCH_RUNBOOK.md", f"bench_payload_ceiling_bytes={ADAPTIVE_TEST_PAYLOAD}",
-                    "bench_payload_ceiling_bytes=65")
-        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 8 | 8 | 8 | 5 | 2 |", "| 8 | 8 | 7 | 5 | 2 |")
         failures = check(self.root)
-        self.assertTrue(any("bench payload ceiling" in e for e in failures))
-        self.assertTrue(any("capacity row for 8 Clients" in e for e in failures))
+        self.assertTrue(any("zh-CN/BENCH_RUNBOOK.md" in e and "`probe`" in e for e in failures))
+        self.assertTrue(any("en/BENCH_RUNBOOK.md" in e and "SECURE_APP_ONLY" in e for e in failures))
 
-    def test_extended_capacity_and_matched_comparison_in_both_languages(self):
-        sf12 = next(row for row in extended_sf_rows() if row["sf"] == 12)
-        air = sf12["data_air_us"] / 1e6
-        spare = sf12["headroom_one_us"] / 1e6
-        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", f"{air:.3f} | {spare:.3f}", f"{air:.3f} | {spare + 1:.3f}")
-        self.mutate("docs/en/BENCH_RUNBOOK.md", ".pio/comparison-build", ".pio/build")
+    def test_install_and_migration_commands_are_required(self):
+        self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "gateway-1.bin --apply", "gateway-1.bin --force")
+        self.mutate("docs/en/BENCH_RUNBOOK.md", "--from-default-nvs --apply", "--from-default-nvs")
         failures = check(self.root)
-        self.assertTrue(any("SF12 study row" in e for e in failures))
-        self.assertTrue(any("missing matched comparison setting" in e for e in failures))
+        self.assertTrue(any("zh-CN/BENCH_RUNBOOK.md: flash and provisioning commands" in e for e in failures))
+        self.assertTrue(any("en/BENCH_RUNBOOK.md: flash and provisioning commands" in e for e in failures))
+
+    def test_option_pages_show_a_separate_build_directory(self):
+        path = self.root / "docs/en/BUILD_OPTIONS.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("PLATFORMIO_BUILD_DIR=", "BUILD_DIR="),
+                        encoding="utf-8")
+        self.assertTrue(any("en/BUILD_OPTIONS.md: show an option build" in e for e in check(self.root)))
 
 
 if __name__ == "__main__":

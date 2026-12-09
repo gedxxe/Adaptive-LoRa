@@ -33,7 +33,7 @@ void order(const FakeRadioHardware& h, std::initializer_list<HardwareCall> expec
 struct Fixture {
     FakeRadioHardware h;
     RadioDriver d{h};
-    uint8_t packet[kMaxFrameSize]{};
+    uint8_t packet[kRadioPacketLimit]{};
     Fixture() {
         for (size_t i = 0; i < sizeof(packet); ++i) packet[i] = static_cast<uint8_t>(i ^ 0xa5);
         std::memcpy(h.rxBytes, packet, sizeof(packet));
@@ -131,16 +131,16 @@ void test_transmit_every_short_length() {
 }
 void test_transmit_oversize_lengths() {
     Fixture f; f.init();
-    for (size_t length : {kMaxFrameSize + 1, size_t(256), std::numeric_limits<size_t>::max()})
+    for (size_t length : {kRadioPacketLimit + 1, size_t(256), std::numeric_limits<size_t>::max()})
         TEST_ASSERT_EQUAL_INT16(radio_status::packetTooLong, f.d.transmit(f.packet, length, 0));
     state(f.d, true, true); order(f.h, {});
 }
 void test_transmit_maximum_valid_packet_and_order() {
     Fixture f; f.init(); f.h.irqFlag = true;
-    TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kMaxFrameSize, 100));
+    TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kRadioPacketLimit, 100));
     state(f.d, true, true, false, true); TEST_ASSERT_FALSE(f.h.irqFlag);
-    TEST_ASSERT_EQUAL_UINT(kMaxFrameSize, f.h.txLength);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(f.packet, f.h.txBytes, kMaxFrameSize);
+    TEST_ASSERT_EQUAL_UINT(kRadioPacketLimit, f.h.txLength);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(f.packet, f.h.txBytes, kRadioPacketLimit);
     order(f.h, {HardwareCall::STANDBY, HardwareCall::CLEAR_SIGNAL, HardwareCall::START_TX});
 }
 void test_transmit_before_init() {
@@ -149,7 +149,7 @@ void test_transmit_before_init() {
 }
 void test_transmit_while_transmitting_preserves_packet_and_deadline() {
     Fixture f; f.tx();
-    TEST_ASSERT_EQUAL_INT16(radio_status::packetTooLong, f.d.transmit(f.packet, kMaxFrameSize, 500));
+    TEST_ASSERT_EQUAL_INT16(radio_status::packetTooLong, f.d.transmit(f.packet, kRadioPacketLimit, 500));
     state(f.d, true, true, false, true); order(f.h, {});
     TEST_ASSERT_EQUAL_UINT(kHeaderSize, f.h.txLength);
     eventIs(f.d.poll(100 + kTxTimeoutUs), RadioEventType::ERROR, radio_status::txTimeout);
@@ -175,8 +175,8 @@ void test_transmit_from_rx_and_fault() {
 }
 void test_airtime_forwards_length_and_result() {
     Fixture f; f.init(); f.h.airtime = 43210;
-    TEST_ASSERT_EQUAL_UINT32(43210, f.d.timeOnAir(kMaxFrameSize));
-    TEST_ASSERT_EQUAL_UINT(kMaxFrameSize, f.h.airtimeLength); order(f.h, {HardwareCall::AIRTIME});
+    TEST_ASSERT_EQUAL_UINT32(43210, f.d.timeOnAir(kRadioPacketLimit));
+    TEST_ASSERT_EQUAL_UINT(kRadioPacketLimit, f.h.airtimeLength); order(f.h, {HardwareCall::AIRTIME});
 }
 void test_idle_poll_does_not_touch_hardware() {
     Fixture f; f.init(); f.h.signal(radio_irq::rxDone);
@@ -319,9 +319,9 @@ void test_rx_minimum_packet_and_call_order() {
         HardwareCall::LENGTH, HardwareCall::READ, HardwareCall::RSSI, HardwareCall::SNR, HardwareCall::FINISH_RX});
 }
 void test_rx_maximum_packet_no_buffer_overrun() {
-    Fixture f; f.rx(); f.h.packetLength = kMaxFrameSize; const auto e = f.receiveEvent();
-    eventIs(e, RadioEventType::RX_DONE, 0, true); TEST_ASSERT_EQUAL_UINT(kMaxFrameSize, e.length);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(f.packet, e.bytes, kMaxFrameSize); TEST_ASSERT_FALSE(f.h.violation);
+    Fixture f; f.rx(); f.h.packetLength = kRadioPacketLimit; const auto e = f.receiveEvent();
+    eventIs(e, RadioEventType::RX_DONE, 0, true); TEST_ASSERT_EQUAL_UINT(kRadioPacketLimit, e.length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(f.packet, e.bytes, kRadioPacketLimit); TEST_ASSERT_FALSE(f.h.violation);
 }
 void test_rx_timeout_no_payload_or_metrics() {
     Fixture f; f.rx(); eventIs(f.receiveEvent(radio_irq::timeout), RadioEventType::RX_TIMEOUT, radio_status::rxTimeout);
@@ -369,7 +369,7 @@ void test_rx_every_short_packet_length() {
     }
 }
 void test_rx_oversize_lengths_never_read_buffer() {
-    for (size_t length : {kMaxFrameSize + 1, size_t(256), std::numeric_limits<size_t>::max()}) {
+    for (size_t length : {kRadioPacketLimit + 1, size_t(256), std::numeric_limits<size_t>::max()}) {
         Fixture f; f.rx(); f.h.packetLength = length; const auto e = f.receiveEvent();
         eventIs(e, RadioEventType::ERROR, radio_status::packetTooLong); TEST_ASSERT_EQUAL_UINT(length, e.length);
         TEST_ASSERT_EQUAL_UINT(0, f.h.count(HardwareCall::READ)); TEST_ASSERT_FALSE(f.h.violation); f.noMetrics();
@@ -406,7 +406,7 @@ void test_rx_finish_failure_overrides_timeout_or_crc() {
     }
 }
 void test_rx_finish_failure_overrides_length_error() {
-    Fixture f; f.rx(); f.h.packetLength = kMaxFrameSize + 1; f.h.finishRxCode = cleanupError;
+    Fixture f; f.rx(); f.h.packetLength = kRadioPacketLimit + 1; f.h.finishRxCode = cleanupError;
     eventIs(f.receiveEvent(), RadioEventType::ERROR, cleanupError); state(f.d, true, false); f.noMetrics();
 }
 void test_rx_finish_failure_overrides_read_error() {
