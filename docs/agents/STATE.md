@@ -92,7 +92,8 @@ request merges or closes.
 
 | Branch | Owner | Scope | State |
 |---|---|---|---|
-| — | — | — | — |
+| `claude/054-rf-airtime` | Claude worker | Iteration 054, prompt 3: regional RF profiles, airtime engine, airtime accounting and admission, timing and hardware validation procedure | Dispatched from `main` at `feecf13`. Returns a handoff with draft records. |
+| `claude/054-integration` | Claude supervisor | Iteration 054 integration: audit, shared records, verification matrix, merge | Open. Holds this row. |
 
 ## Next
 
