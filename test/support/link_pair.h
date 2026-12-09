@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+// A small deterministic channel for one Gateway and a few Clients over the
+// production MulticlientLink, SecureLink and PayloadQueue. Every fault is a
+// scripted hook, so a test names the exact packet it drops, duplicates or
+// delays. The channel is a model, not RF evidence.
+#include <unity.h>
+#include <functional>
+#include <memory>
+#include <vector>
+#include "app/multiclient_link.h"
+#include "app/payload_queue.h"
+#include "fake_radio_transport.h"
+#include "soak_network.h"
+
+namespace adaptive_lora {
+// Lets host tests finish a PayloadPort sample without a link.
+struct PayloadPortTestAccess {
+    static void finish(PayloadPort& port, PayloadResult result) { port.finish(result); }
+    static SinkResult deliver(PayloadPort& port, const PayloadDelivery& packet) { return port.deliver(packet); }
+    static const uint8_t* bytes(const PayloadPort& port) { return port.bytes_; }
+    static uint8_t size(const PayloadPort& port) { return port.size_; }
+};
+}  // namespace adaptive_lora
+
+namespace adaptive_lora::test {
+using namespace adaptive_lora::multiclient;
+
+struct PairNode {
+    uint16_t id = 0;
+    FakeRadioTransport radio;
+    SerialLogger log;
+    std::unique_ptr<soak::Credentials> credentials;
+    std::unique_ptr<SecureLink> security;
+    std::unique_ptr<PayloadPort> port;
+    std::unique_ptr<MulticlientLink> link;
+    PayloadQueue* queue = nullptr;
+    RadioEvent pending;
+    bool hasPending = false;
+    bool powered = true;
+    uint64_t pausedUntil = 0;  // Loop stall: the node does not run.
+    unsigned boots = 0;
+};
+
+class LinkPair {
+public:
+    // Return true to drop this packet on the way from one node to another.
+    std::function<bool(MessageType type, size_t from, size_t to, uint64_t now)> drop;
+    // Return extra microseconds by which a receiver sees this event late.
+    std::function<uint64_t(MessageType type, size_t to)> delay;
+    uint64_t now = 0;
+    uint32_t tickUs = 2000;
+    unsigned transmissions = 0;
+    unsigned clientDataTx = 0;
+    std::vector<CapturedPacket> history;  // Every packet that went on air.
+
+    LinkPair(uint16_t clients, PayloadPort::Sink sink, void* context, uint16_t registered = 0,
+             PayloadPort::Receiver receiver = nullptr)
+        : sink_(sink), receiver_(receiver), context_(context),
+          registered_(registered ? registered : clients) {
+        for (uint16_t i = 0; i <= clients; ++i) {
+            nodes_.emplace_back(new PairNode);
+            nodes_.back()->id = uint16_t(i + 1);
+            start(i);
+        }
+    }
+    PairNode& node(size_t i) { return *nodes_[i]; }
+    PairNode& gateway() { return *nodes_[0]; }
+    PairNode& client(size_t i = 0) { return *nodes_[i + 1]; }
+    size_t size() const { return nodes_.size(); }
+
+    // A reset: RAM state, the pending sample and the radio state are lost.
+    void restart(size_t i) {
+        start(i);
+        ++nodes_[i]->boots;
+    }
+    void power(size_t i, bool on) {
+        nodes_[i]->powered = on;
+        if (on) restart(i);
+        else nodes_[i]->radio.mode = FakeRadioTransport::Mode::IDLE;
+    }
+    // Delivers a copy of an earlier packet to node i now, if it is listening.
+    bool inject(size_t i, const CapturedPacket& packet) {
+        PairNode& n = *nodes_[i];
+        if (!n.powered || !n.radio.receiving() || n.hasPending) return false;
+        n.pending = n.radio.deliver(packet);
+        n.pending.hasCompletionTime = true;
+        n.pending.completionUs = now;
+        n.hasPending = true;
+        return true;
+    }
+
+    void tick() {
+        host_clock::set(now);
+        if (air_ && now >= airEnd_) finishAir();
+        for (size_t i = 0; i < nodes_.size(); ++i) {
+            PairNode& n = *nodes_[i];
+            if (!n.powered || now < n.pausedUntil) continue;
+            if (n.hasPending && now < n.pending.completionUs) continue;  // Delayed event.
+            RadioEvent event;
+            if (n.hasPending) { event = n.pending; n.hasPending = false; }
+            host_clock::set(now);
+            if (n.queue) n.queue->pump(*n.port, now);
+            n.link->update(now, event);
+            while (!n.log.empty()) n.log.drain();
+        }
+        startAir();
+        Serial.output.clear();
+        now += tickUs;
+    }
+    void runUntil(uint64_t end) { while (now < end) tick(); }
+    void runFrames(unsigned frames) { runUntil((now / kAdaptivePeriodUs + frames) * kAdaptivePeriodUs); }
+
+private:
+    void start(size_t i) {
+        PairNode& n = *nodes_[i];
+        const bool gw = i == 0;
+        DeviceConfig c;
+        c.role = gw ? DeviceRole::GATEWAY : DeviceRole::CLIENT;
+        c.nodeId = n.id;
+        n.link.reset();
+        if (gw && sink_) n.port.reset(new PayloadPort(sink_, context_));
+        else n.port.reset(new PayloadPort(gw ? receiver_ : nullptr, gw ? context_ : nullptr));
+        n.log.begin(c);
+        n.credentials.reset(new soak::Credentials(c, registered_));
+        n.security.reset(new SecureLink);
+        TEST_ASSERT_NULL(n.security->load(*n.credentials, c, soak::soakEntropy));
+        n.link.reset(new MulticlientLink(c, n.radio, n.log, *n.port, registered_, kDefaultPayloadCeiling, *n.security));
+        n.radio = FakeRadioTransport{};
+        n.hasPending = false;
+        if (air_ && airSender_ == i) air_ = false;
+    }
+    void startAir() {
+        for (size_t i = 0; i < nodes_.size(); ++i) {
+            PairNode& n = *nodes_[i];
+            if (!n.powered || !n.radio.transmitting() || (air_ && airSender_ == i)) continue;
+            TEST_ASSERT_FALSE_MESSAGE(air_, "Two transmissions overlap");
+            air_ = true;
+            airSender_ = i;
+            airSf_ = n.radio.sf;
+            airEnd_ = now + airAtSf(n.radio.lastTx.length, airSf_);
+            ++transmissions;
+            history.push_back(n.radio.lastTx);
+            if (i && MessageType(n.radio.lastTx.bytes[3]) == MessageType::DATA) ++clientDataTx;
+        }
+    }
+    void finishAir() {
+        air_ = false;
+        PairNode& tx = *nodes_[airSender_];
+        const CapturedPacket packet = tx.radio.lastTx;
+        const auto type = MessageType(packet.bytes[3]);
+        if (tx.powered && tx.radio.transmitting()) {
+            tx.pending = tx.radio.completeTx();
+            tx.pending.hasCompletionTime = true;
+            tx.pending.completionUs = airEnd_;
+            tx.hasPending = true;
+        }
+        for (size_t i = 0; i < nodes_.size(); ++i) {
+            PairNode& rx = *nodes_[i];
+            if (i == airSender_ || !rx.powered || rx.hasPending || !rx.radio.receiving() || rx.radio.sf != airSf_)
+                continue;
+            if ((i == 0) == (airSender_ == 0)) continue;  // Clients do not need each other's packets.
+            if (drop && drop(type, airSender_, i, airEnd_)) continue;
+            rx.pending = rx.radio.deliver(packet);
+            rx.pending.hasCompletionTime = true;
+            rx.pending.completionUs = airEnd_ + (delay ? delay(type, i) : 0);
+            rx.hasPending = true;
+        }
+    }
+
+    PayloadPort::Sink sink_;
+    PayloadPort::Receiver receiver_;
+    void* context_;
+    uint16_t registered_;
+    std::vector<std::unique_ptr<PairNode>> nodes_;
+    bool air_ = false;
+    size_t airSender_ = 0;
+    uint8_t airSf_ = kBaseSf;
+    uint64_t airEnd_ = 0;
+};
+}  // namespace adaptive_lora::test

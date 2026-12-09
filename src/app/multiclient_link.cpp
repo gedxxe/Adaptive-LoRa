@@ -37,6 +37,44 @@ uint32_t MulticlientLink::opportunity(uint8_t slot) const {
     return opportunities_[adrIndex(slot)];
 }
 
+void MulticlientLink::noteSinkResult(SinkResult stage, uint64_t startedAt) {
+    const auto elapsed = static_cast<uint64_t>(esp_timer_get_time()) - startedAt;
+    const uint32_t bounded = elapsed > UINT32_MAX ? uint32_t(UINT32_MAX) : static_cast<uint32_t>(elapsed);
+    telemetry_.worstSinkUs = std::max(telemetry_.worstSinkUs, bounded);
+    if (stage == SinkResult::PERSISTED) ++telemetry_.persisted;
+    if (stage == SinkResult::DUPLICATE) ++telemetry_.recordDuplicates;
+}
+
+// Health only: a roster turn whose Beacon went on air and brought no valid
+// Request. A Gateway failure before the Beacon never counts against a Client.
+void MulticlientLink::reviewReachability() {
+    if (requestWindowOpen_) {
+        for (uint8_t i = 0; i < roster_.count && i < plan_.count; ++i) {
+            auto& silent = silentTurns_[adrIndex(i)];
+            if (plan_.slots[i].boot) silent = 0;
+            else if (silent < UINT8_MAX) ++silent;
+        }
+    }
+    requestWindowOpen_ = false;
+    uint16_t count = 0, first = 0;
+    for (uint16_t p = 0; p < rotation_.count; ++p) {
+        if (silentTurns_[p] < kUnreachableTurns) continue;
+        if (!count) first = registeredId(p, config_.gatewayId);
+        ++count;
+    }
+    telemetry_.unreachableClients = count;
+    telemetry_.firstUnreachable = first;
+}
+
+void MulticlientLink::radioRestarted() {
+    // RadioDriver::begin leaves the radio idle at the base DATA SF.
+    radioSf_ = kBaseSf;
+    phyReadinessPending_ = false;
+    nextRetune_ = 0;
+    nextRecovery_ = 0;
+    frameTimingOk_ = false;
+}
+
 bool MulticlientLink::selectGroup() {
     uint8_t profiles[kPopulationLimit];
     for (uint16_t i = 0; i < rotation_.count; ++i)
@@ -320,6 +358,13 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
             telemetry_.worstPhyReadyUs = elapsed > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(elapsed);
     }
     const bool isGateway = config_.role == DeviceRole::GATEWAY;
+    if (!started_) { started_ = true; startedAt_ = now; }
+    if (!isGateway) {
+        // Health only: whole periods since the last verified Beacon, or since start.
+        const auto since = gatewayBoot_ ? beaconAt_ : startedAt_;
+        const auto periods = now > since ? (now - since) / roster_.periodUs : 0;
+        telemetry_.beaconMissedPeriods = periods > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(periods);
+    }
     if (pendingBitmap_.seen && !radio_.transmitting()) {
         const auto bitmap = pendingBitmap_;
         pendingBitmap_ = {};
@@ -364,12 +409,13 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
     const Frame* incoming = nullptr;
     if (event.type == RadioEventType::RX_DONE) {
         const auto receivedAt = event.completedAt(now);
+        ++telemetry_.rxPackets;
         if (expectedSecurePacket(event, receivedAt)) {
             const auto cryptoStart = static_cast<uint64_t>(esp_timer_get_time());
             const bool valid = security_.open(event.bytes, event.length, roster_, index_, f, secureAuxiliary_);
             now = std::max(now, static_cast<uint64_t>(esp_timer_get_time()));
             telemetry_.worstCryptoRxUs = std::max(telemetry_.worstCryptoRxUs, uint32_t(now - cryptoStart));
-            if (valid) incoming = &f;
+            if (valid) { incoming = &f; ++telemetry_.authenticated; }
             else {
                 ++telemetry_.authDrops;
                 if (isGateway) invalidatePrimaryRx(receivedAt);
@@ -411,6 +457,7 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event, const Frame
         if (phase_ == Phase::DATA) logLinkSamples(false);
         phase_ = Phase::WAIT;
         if (frameId_ == UINT32_MAX) return;
+        reviewReachability();
         ++frameId_;
         if (!selectGroup()) {
             log_.event("V3_BEACON_TX", "infeasible_group");
@@ -453,7 +500,7 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event, const Frame
             if (!beacon) logLinkSamples(false);
             return;
         }
-        if (beacon) { beaconAt_ = completedAt; phase_ = Phase::REQUEST; return; }
+        if (beacon) { beaconAt_ = completedAt; phase_ = Phase::REQUEST; requestWindowOpen_ = true; return; }
         const uint64_t lastTxEnd = completedAt + plan_.feedbackStart(kAttempts - 1) +
             feedbackAir(plan_.count) + kAfterFeedbackUs;
         if (lastTxEnd >= nextBeacon_) {
@@ -551,7 +598,12 @@ void MulticlientLink::gatewayData(uint64_t now, const Frame* incoming, const Rad
                 received.snr = event.snr;
                 received.metrics = event.metrics;
                 received.retried = round_ != 0;
-                const bool accepted = payload_.deliver({f.sourceId, f.bootId, boot_, f.frameId, f.sequence, bytes, size});
+                const auto sinkStart = static_cast<uint64_t>(esp_timer_get_time());
+                const auto stage = payload_.deliver({f.sourceId, f.bootId, boot_, f.frameId, f.sequence, bytes, size});
+                noteSinkResult(stage, sinkStart);
+                // The ACK bit means the Gateway application accepted the
+                // payload: ACCEPTED, PERSISTED or an earlier copy (DUPLICATE).
+                const bool accepted = sinkAcknowledges(stage);
                 received.result = accepted ? Reception::ACCEPTED : Reception::REFUSED;
                 if (accepted) {
                     ++telemetry_.accepted;
@@ -560,7 +612,7 @@ void MulticlientLink::gatewayData(uint64_t now, const Frame* incoming, const Rad
                     state.deliveredSf = plan_.slots[i].sf;
                     state.deliveredOpportunity = opportunity(i);
                 } else ++telemetry_.refused;
-                result = accepted ? "accepted" : "application_refused";
+                result = sinkResultName(stage);
             } else {
                 const bool same = std::memcmp(received.bytes, bytes, size) == 0;
                 if (same) ++telemetry_.duplicates;

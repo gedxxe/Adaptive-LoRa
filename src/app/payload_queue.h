@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+#include "payload_port.h"
+
+namespace adaptive_lora {
+// Optional record header that PayloadQueue prepends and RecordSink removes:
+// the Client's record stream (u32) and sequence (u16), little-endian. It is
+// part of the opaque application payload, not of the wire-v7 header, and is
+// protected by the DATA encryption like the rest of the payload.
+constexpr uint8_t kRecordHeaderBytes = 6;
+
+// One record as PayloadQueue keeps it and RecordStore persists it. bytes
+// hold the payload as it goes on air, with the record header if enabled.
+struct StoredRecord {
+    uint32_t stream = 0;
+    uint16_t sequence = 0;
+    uint8_t size = 0;
+    uint8_t bytes[multiclient::kMaxData]{};
+};
+
+// Durable FIFO for STORE_AND_FORWARD, supplied by the application (FRAM, an
+// SD card, a host link). The queue never writes NVS: the firmware rules
+// forbid per-sample NVS writes. Contract:
+// - append and popFront are atomic across power loss: after a reset the
+//   store holds the state before or after the call, never a mix.
+// - Both return true only once the change is durable.
+// - load returns the records in append order, at most capacity of them.
+// - The store bounds itself and refuses an append when it is full.
+class RecordStore {
+public:
+    virtual ~RecordStore() = default;
+    virtual bool append(const StoredRecord& record) = 0;
+    virtual bool popFront() = 0;
+    virtual size_t load(StoredRecord* records, size_t capacity) = 0;
+};
+
+// LATEST_VALUE keeps only the newest waiting sample (telemetry where an old
+// value is worthless). ORDERED sends samples in submission order (history).
+// STORE_AND_FORWARD is ORDERED with every record in a RecordStore, removed
+// only after the Gateway's ACK.
+enum class QueuePolicy : uint8_t { LATEST_VALUE, ORDERED, STORE_AND_FORWARD };
+// What a full ORDERED queue does with a new sample. STORE_AND_FORWARD
+// accepts only REJECT_NEW: the queue never drops a durable record to make room.
+enum class OverflowRule : uint8_t { REJECT_NEW, DROP_OLDEST };
+
+struct QueueSettings {
+    QueuePolicy policy = QueuePolicy::ORDERED;
+    OverflowRule overflow = OverflowRule::REJECT_NEW;
+    uint8_t capacity = kPayloadQueueDepth;  // 1..kPayloadQueueDepth
+    // Frames in which one sample may be sent before it expires, 1..
+    // kPayloadAttemptLimit. 0 means no limit and is allowed only for
+    // STORE_AND_FORWARD, whose retries the schedule bounds to one DATA
+    // transaction per roster turn.
+    uint8_t attemptLimit = 8;
+    bool recordHeader = false;  // Prepend the record header for RecordSink.
+};
+
+// Every sample leaves the queue through exactly one counter, so
+// submitted == delivered + superseded + evicted + expired + notAdmitted + depth
+// (+ restored records, which were submitted before the reset).
+struct QueueCounters {
+    uint32_t submitted = 0;     // Accepted by submit().
+    uint32_t rejectedFull = 0;  // submit() returned QUEUE_FULL.
+    uint32_t storeFailed = 0;   // submit() returned STORE_FAILED.
+    uint32_t superseded = 0;    // LATEST_VALUE: replaced by a newer value.
+    uint32_t evicted = 0;       // DROP_OLDEST removed it to make room.
+    uint32_t delivered = 0;     // The Gateway's ACK (PayloadResult::ACCEPTED).
+    uint32_t retried = 0;       // MISSING or UNKNOWN; sent again in a later frame.
+    uint32_t expired = 0;       // Reached the attempt limit without an ACK.
+    uint32_t notAdmitted = 0;   // Larger than the Gateway's announced ceiling.
+    uint32_t restored = 0;      // Loaded from the RecordStore at begin().
+    uint32_t storeErrors = 0;   // A RecordStore call failed after an ACK or expiry.
+    uint8_t highWater = 0;
+};
+
+// Bounded Client-side queue in front of PayloadPort. All storage is fixed;
+// every call is O(capacity) and allocation-free. Call it on the runtime loop.
+class PayloadQueue {
+public:
+    // stream identifies this boot's records and must be nonzero and differ
+    // from every restored record's stream. ceiling is the payload ceiling.
+    // Returns false for invalid settings; the queue then refuses samples.
+    bool begin(const QueueSettings& settings, uint8_t ceiling, uint32_t stream,
+               RecordStore* store = nullptr, uint64_t now = 0);
+    // Copies the bytes; the caller may reuse its buffer at once.
+    SubmitResult submit(const uint8_t* bytes, size_t length, uint64_t now = 0);
+    // Moves the head into the port when the port is free and accounts for
+    // the outcome of the sample the queue handed over before.
+    void pump(PayloadPort& port, uint64_t now = 0);
+
+    uint8_t depth() const { return count_; }
+    bool inFlight() const { return inFlight_; }
+    bool active() const { return active_; }
+    const QueueCounters& counters() const { return counters_; }
+    // Age of the oldest sample, 0 when empty. Restored records count from begin().
+    uint64_t oldestAgeUs(uint64_t now) const;
+    uint8_t headAttempts() const { return count_ ? slots_[0].attempts : 0; }
+
+private:
+    struct Slot {
+        StoredRecord record;
+        uint64_t queuedAt = 0;
+        uint8_t attempts = 0;
+    };
+    Slot& at(uint8_t index) { return slots_[index]; }
+    void removeAt(uint8_t index);
+    void popHead();
+    void settle(PayloadResult result);
+    bool durable() const { return settings_.policy == QueuePolicy::STORE_AND_FORWARD; }
+
+    QueueSettings settings_{};
+    RecordStore* store_ = nullptr;
+    Slot slots_[kPayloadQueueDepth]{};
+    uint8_t count_ = 0;
+    uint8_t ceiling_ = 0;
+    bool active_ = false;
+    bool inFlight_ = false;
+    uint32_t handedSerial_ = 0;
+    uint32_t stream_ = 0;
+    uint16_t nextSequence_ = 0;
+    QueueCounters counters_{};
+};
+}  // namespace adaptive_lora

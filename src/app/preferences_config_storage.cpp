@@ -3,9 +3,9 @@
 
 namespace adaptive_lora {
 bool PreferencesConfigStorage::begin(const char* name, bool readOnly) {
-    // The dedicated partition is initialized here without erase. The Arduino
+    // The partition is initialized here without erase. The Arduino
     // core formats only the default nvs partition at startup (ERR-023).
-    return preferences_.begin(name, readOnly, kNvsPartition);
+    return preferences_.begin(name, readOnly, partition_);
 }
 size_t PreferencesConfigStorage::getBytesLength(const char* key) {
     return preferences_.getBytesLength(key);

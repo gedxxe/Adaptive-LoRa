@@ -10,6 +10,7 @@
 #include "common/radio/radio_driver.h"
 #include "common/diagnostics/oled_status_display.h"
 #include "multiclient_link.h"
+#include "health_report.h"
 
 namespace adaptive_lora {
 #if __has_include(<optional>)
@@ -25,18 +26,33 @@ class FirmwareRuntime {
 public:
     // The role record selects the role, RF settings, payload ceiling and
     // workload. Without a receiver, accepted payloads are only logged.
+    // history, if given, keeps the reset history for the restart backoff
+    // (RestartGuard). Without it the backoff counts only this boot.
     FirmwareRuntime(ConfigStorage& storage, RadioHardware& hardware,
                     PayloadPort::Receiver receiver = nullptr, void* context = nullptr,
-                    OledStatusDisplay* display = nullptr, secure::Entropy entropy = nullptr)
+                    OledStatusDisplay* display = nullptr, secure::Entropy entropy = nullptr,
+                    ConfigStorage* history = nullptr)
         : storage_(storage), entropy_(entropy), store_(storage), radio_(hardware),
           payload_(receiver ? receiver : receivePayload, receiver ? context : this),
-          display_(display) {}
+          display_(display), restart_(history) {}
     SubmitResult submitPayload(const uint8_t* bytes, size_t length);
     PayloadResult payloadResult() const { return payload_.result(); }
     bool safeToRefreshDisplay(uint64_t now) const;
     void setup();
     void loop();
+    // A Client application may route its samples through a bounded queue.
+    // The runtime pumps it into the link each loop. The queue is not owned.
+    void attachQueue(PayloadQueue* queue) { queue_ = queue; }
+    uint8_t payloadCeiling() const { return loaded_.payloadCeiling; }
+    const RestartGuard& restartGuard() const { return restart_; }
+    const RadioSupervisor& radioSupervisor() const { return supervisor_; }
+    NodeState nodeState() const;
 private:
+    // Reliability hooks (docs/en/OPERATIONS.md).
+    HealthInputs healthInputs(uint64_t now) const;
+    void startRadio();
+    void superviseRadio(uint64_t now);
+    void reportHealth(uint64_t now, bool full);
     void command(ConsoleAction action);
     void showConfig(const DeviceConfig& config, const char* scope, const char* validity, uint16_t storedSchema = 0);
     void status();
@@ -66,5 +82,9 @@ private:
     bool displayErrorLogged_ = false;
     uint32_t worstDisplayStepUs_ = 0;
     uint64_t clientDisplayUntil_ = 0;
+    RestartGuard restart_;
+    RadioSupervisor supervisor_;
+    PayloadQueue* queue_ = nullptr;
+    bool radioDeferred_ = false;  // RESTART_HOLD: the radio starts when the hold ends.
 };
 }  // namespace adaptive_lora

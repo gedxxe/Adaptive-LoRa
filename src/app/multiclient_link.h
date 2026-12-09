@@ -18,6 +18,11 @@ public:
     MulticlientTelemetry telemetry() const;
     bool safeToRefreshDisplay(uint64_t now, uint32_t stepBudgetUs) const;
     bool searchingForBeacon(uint64_t now) const;
+    // FirmwareRuntime calls this after it restarted the radio (RadioSupervisor).
+    void radioRestarted();
+    // A registered Client without a valid Request in this many of its own
+    // roster turns is reported as unreachable. It keeps its roster turns.
+    static constexpr uint8_t kUnreachableTurns = 8;
 
 private:
     enum class Phase { WAIT, BEACON_TX, REQUEST, GRANT_TX, DATA };
@@ -102,5 +107,12 @@ private:
     uint64_t displayQuietUntil_ = 0;
     MulticlientTelemetry telemetry_;
     BitmapTelemetry pendingBitmap_;
+    // Delivery stages and health (docs/en/OPERATIONS.md).
+    void noteSinkResult(SinkResult stage, uint64_t startedAt);
+    void reviewReachability();
+    uint8_t silentTurns_[multiclient::kPopulationLimit]{};
+    bool requestWindowOpen_ = false;
+    bool started_ = false;
+    uint64_t startedAt_ = 0;
 };
 }
