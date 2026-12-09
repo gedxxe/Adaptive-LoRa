@@ -495,14 +495,17 @@ void test_airtime_budget_exhausts_and_rolls_over() {
     const auto air = headerAir();
     uint64_t now = kPastBoot;
     unsigned sent = 0;
-    for (;; ++sent) {
-        const int16_t code = f.d.transmit(f.packet, kHeaderSize, now);
-        if (code) { TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused, code); break; }
+    // Bounded, so a driver that never refuses fails instead of looping.
+    int16_t code = 0;
+    for (; sent < 2 * 1000000 / air; ++sent) {
+        code = f.d.transmit(f.packet, kHeaderSize, now);
+        if (code) break;
         f.h.signal(radio_irq::txDone); f.h.irqTimeValid = true; f.h.irqTimeUs = now + air;
         eventIs(f.d.poll(now + air), RadioEventType::TX_DONE, 0);
         now += air + 1000;
     }
     // Exactly the packets that fit in 1 s, and never more.
+    TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused, code);
     TEST_ASSERT_EQUAL_UINT(1000000 / air, sent);
     TEST_ASSERT_TRUE(f.d.airtime().usedUs(0, now) <= 1000000);
     // The budget returns one window and one bucket after the last charge.
