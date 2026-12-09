@@ -126,6 +126,10 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 客户端返回 `inactive`。`config show` 显示已安装的角色。`config save` 只在射频关闭时可用，保存的角色
 必须与已安装的凭据记录一致。
 
+`status` 还输出一行 `HEALTH`，正常运行时为 `state=OK`。`health` 命令另外输出 `DELIVERY`（网关上分别
+给出射频接收、认证、应用接收和持久保存的计数），应用挂接队列时还输出 `QUEUE`。连续第三次异常复位后，
+`mode=RESTART_HOLD` 表示射频推迟启动，控制台仍可使用。状态、诊断和恢复步骤见[运行](OPERATIONS.md)。
+
 长时间现场测试前，先在近距离用一对板卡验证三次连续交付，并在两侧日志中匹配帧号。随后中断并恢复网关，
 确认双方能再次完成交付。若失败，则按帧号定位。网关启动 Beacon 发射只能证明本地发射调用成功。
 `beacon=search`、`no_matching_grant` 和 DATA 的 `retry_exhausted_unknown` 分别指向不同阶段。

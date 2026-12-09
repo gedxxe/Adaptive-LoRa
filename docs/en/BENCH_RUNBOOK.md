@@ -161,6 +161,14 @@ on a Gateway or a Client without valid provisioning. `config show`
 prints the installed role. `config save` works only while the radio is
 off, and the saved role must match the installed credential record.
 
+`status` also prints one `HEALTH` line, `state=OK` in normal operation.
+The command `health` adds `DELIVERY`, which on a Gateway counts radio
+reception, authentication, application acceptance and durable storage
+separately, and `QUEUE` when the application attached a queue. After the
+third abnormal reset in a row, `mode=RESTART_HOLD` means the radio start
+is deferred while the console stays usable. States, diagnostics and
+recovery: [Operations](OPERATIONS.md).
+
 Before a long field run, match three consecutive one-pair reports in both
 captures at close range. Then interrupt and restore the Gateway and
 check that the pair delivers another report. Use the recorded frame IDs

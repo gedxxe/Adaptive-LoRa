@@ -5,6 +5,8 @@
 #include <Arduino.h>
 #include <unity.h>
 #include <cstring>
+#include <chrono>
+#include <cstdio>
 #include <deque>
 #include <set>
 #include <string>
@@ -617,6 +619,44 @@ void store_and_forward_record_is_delivered_once_across_a_client_reset() {
     TEST_ASSERT_EQUAL_UINT(1, gw.app.payloads.size());
     TEST_ASSERT_EQUAL_UINT32(1, gw.records.counters().duplicates);
 }
+// Host-only resource figures for docs/en/OPERATIONS.md#resource-analysis:
+// object sizes on this host and host time per operation. Neither is an
+// ESP32-S3 value. The bound checked here is the fixed work per call.
+void resource_report_host_only() {
+    std::printf("RESOURCE,host_only=1,sizeof_payload_queue=%u,sizeof_record_filter=%u,sizeof_record_sink=%u,"
+                "sizeof_restart_guard=%u,sizeof_radio_supervisor=%u,sizeof_link=%u,sizeof_telemetry=%u\n",
+                unsigned(sizeof(PayloadQueue)), unsigned(sizeof(RecordFilter)), unsigned(sizeof(RecordSink)),
+                unsigned(sizeof(RestartGuard)), unsigned(sizeof(RadioSupervisor)), unsigned(sizeof(MulticlientLink)),
+                unsigned(sizeof(MulticlientTelemetry)));
+    TEST_ASSERT_TRUE(sizeof(RecordFilter) <= 2u * kPopulationLimit * 12u);
+    TEST_ASSERT_TRUE(sizeof(PayloadQueue) <= 800u);
+    constexpr unsigned kRounds = 200000;
+    PayloadQueue q;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::ORDERED, kPayloadQueueDepth, OverflowRule::DROP_OLDEST, 8, true),
+                             kMaxData, 9));
+    uint8_t sample[kMaxData - kRecordHeaderBytes]{};
+    const auto t0 = std::chrono::steady_clock::now();
+    for (unsigned i = 0; i < kRounds; ++i) {
+        q.submit(sample, sizeof(sample));  // A full queue: each call evicts and shifts 7 slots.
+        if (i % 9 == 0) { q.pump(port); finish(port, PayloadResult::ACCEPTED); }
+    }
+    const auto t1 = std::chrono::steady_clock::now();
+    RecordFilter filter;
+    unsigned duplicates = 0;
+    for (unsigned i = 0; i < kRounds; ++i) {
+        const uint16_t position = uint16_t(i % kPopulationLimit);
+        duplicates += filter.check(position, 5, uint16_t(i / 128 - (i % 2))) == RecordFilter::Verdict::DUPLICATE;
+        filter.accept(position, 5, uint16_t(i / 128));
+    }
+    const auto t2 = std::chrono::steady_clock::now();
+    const auto ns = [](std::chrono::steady_clock::duration d) {
+        return unsigned(std::chrono::duration_cast<std::chrono::nanoseconds>(d).count() / kRounds);
+    };
+    std::printf("RESOURCE,host_only=1,queue_submit_full_ns=%u,record_filter_check_accept_ns=%u,duplicates=%u\n",
+                ns(t1 - t0), ns(t2 - t1), duplicates);
+    TEST_ASSERT_TRUE(duplicates > 0);
+}
 }  // namespace
 
 void setUp() { Serial.reset(); host_clock::set(0); }
@@ -648,5 +688,6 @@ int main() {
     RUN_TEST(lost_ack_resend_reaches_the_application_once);
     RUN_TEST(without_record_sink_a_resent_sample_is_delivered_twice);
     RUN_TEST(store_and_forward_record_is_delivered_once_across_a_client_reset);
+    RUN_TEST(resource_report_host_only);
     return UNITY_END();
 }

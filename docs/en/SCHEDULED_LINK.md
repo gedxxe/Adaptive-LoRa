@@ -563,7 +563,60 @@ ceiling to the largest sample on every board of the network. Each
 ceiling up to 64 B stays schedulable; a larger one puts fewer Clients
 in a frame. [Configuration](CONFIGURATION.md)
 
-**Sampling and persistence.** Capture each measurement at its scheduled timestamp. Assign a stable sample ID before submitting it to LoRa. Keep that ID and the original timestamp in the binary payload on retries and after application restart. The transport owns a copy of one queued payload per Client, so the consuming application must keep its own bounded durable queue across outages if the measurement cannot be lost. Submit on the cooperative runtime loop via a synchronized handoff from any sampling task. On `BUSY` retain the sample in that queue. Set a queue limit and report overflow, oldest pending age and lost samples. After `MISSING`, `UNKNOWN` or reset, retry using the same application sample ID. The Gateway consumer deduplicates on authenticated Client identity plus sample ID across radio sessions. A receive callback must remain within the radio timing budget. A separate application acknowledgment is required for a durable sink guarantee.
+### Delivery semantics
+
+The firmware reports four stages separately: radio reception
+(`rx_packets`), authenticated acceptance (`authenticated`), application
+acceptance (`app_accepted`) and durable persistence (`app_persisted`).
+A Gateway application can answer through `PayloadPort::Sink`, which
+returns `REFUSED`, `ACCEPTED`, `PERSISTED` or `DUPLICATE`. The boolean
+`Receiver` stays available: `true` is `ACCEPTED`, `false` is `REFUSED`.
+The ACK bit is set for `ACCEPTED`, `PERSISTED` and `DUPLICATE`, so a
+Client's `ACCEPTED` means the Gateway application accepted the sample.
+Only the application can report `PERSISTED`, and only the Gateway sees
+it: wire v7 carries no durability back to the Client. An application
+that needs the ACK to mean durable storage refuses what it could not
+persist. The callback runs inside the DATA slot, and the link records its
+longest run as `worst_sink_us`; a slow store buffers and refuses when
+full instead of blocking. The bytes are valid only during the call.
+[Operations](OPERATIONS.md#delivery-semantics)
+
+The link holds one sample per Client and sends it in one frame. After
+`MISSING`, `UNKNOWN` or a reset it does not send it again on its own: an
+ACK lost after the Gateway application accepted the sample would make a
+resend a second delivery. Within one frame, a retry of DATA the Gateway
+already has is counted as a duplicate and not delivered again.
+
+### Bounded queue and duplicate filter
+
+`PayloadQueue` (`src/app/payload_queue.h`) is an optional bounded queue
+in front of the link. The application chooses a policy:
+
+| Policy | Use | When full |
+|---|---|---|
+| `LATEST_VALUE` | Telemetry where only the newest value matters | The newest value replaces the waiting one (`superseded`) |
+| `ORDERED` | Historical samples in order | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample the link does not hold (`evicted`) |
+| `STORE_AND_FORWARD` | Samples that must survive a Client reset | Returns `QUEUE_FULL`; records stay in the application's `RecordStore` until the ACK |
+
+`submit` copies the bytes at once, so the caller may reuse its buffer.
+Each sample leaves the queue through exactly one counter: `delivered`,
+`superseded`, `evicted`, `expired` after its attempt limit, or
+`not_admitted`. A store failure returns `STORE_FAILED` or counts
+`store_errors`. The queue never writes NVS: the `RecordStore` is the
+application's durable FIFO (FRAM, an SD card or a host link), atomic per
+append and per removal. `FirmwareRuntime::attachQueue` makes the runtime
+pump the queue once per loop pass.
+
+With `recordHeader`, the queue prepends 6 bytes to each sample: a 32-bit
+stream ID chosen at each Client start and a 16-bit sequence that wraps.
+They travel inside the encrypted DATA payload; the wire-v7 layout is
+unchanged. On the Gateway, `RecordSink` removes the header, hands each new
+record to the application once with its stream and sequence, and answers
+a repeat with `DUPLICATE` without a second delivery. Its `RecordFilter`
+keeps two streams per Client and a window of 32 sequence numbers, in RAM.
+After a Gateway reset an application store must key records by Client
+ID, stream and sequence to stay idempotent. Capture each measurement at
+its own timestamp and keep it in the payload.
 
 To plan an integration with an AI coding agent, start from the
 [integration prompt](../agents/INTEGRATION_PROMPT.md).
