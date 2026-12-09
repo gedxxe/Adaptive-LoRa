@@ -4,6 +4,7 @@
 #include <initializer_list>
 #include <limits>
 #include "app/nvs_config_store.h"
+#include "app/preferences_config_storage.h"
 #include "common/protocol/frame_codec.h"
 #include "../support/fake_config_storage.h"
 
@@ -184,6 +185,35 @@ void test_load_corruption_then_schema_then_role_error_priority() {
     Fixture f; put16(f.b.bytes + 4, 2); f.b.bytes[6] = 255;
     f.loadError("config_corrupt"); reseal(f.b.bytes); f.loadError("unsupported_schema");
     put16(f.b.bytes + 4, 1); reseal(f.b.bytes); f.loadError("invalid_role");
+}
+// ERR-023. The firmware adapter opens every namespace in the dedicated
+// partition. The Arduino core formats only the default nvs partition at
+// startup, and a record left there by an older image is not read.
+void test_firmware_adapter_uses_only_the_dedicated_partition() {
+    Preferences::reset();
+    PreferencesConfigStorage storage;
+    NvsConfigStore store(storage);
+    DeviceConfig out;
+    TEST_ASSERT_EQUAL_STRING("nvs_missing_or_unreadable", store.load(out));
+    Preferences old;
+    TEST_ASSERT_TRUE(old.begin(expectedNamespace, false));
+    TEST_ASSERT_EQUAL_UINT(sizeof(goldenClient), old.putBytes("device", goldenClient, sizeof(goldenClient)));
+    old.end();
+    TEST_ASSERT_EQUAL_STRING("nvs_missing_or_unreadable", store.load(out));
+    TEST_ASSERT_NULL(store.save(gateway()));
+    TEST_ASSERT_NULL(store.load(out));
+    sameConfig(gateway(), out);
+    TEST_ASSERT_FALSE(storage.begin("alora_sec", true));
+    TEST_ASSERT_EQUAL_UINT(1, Preferences::entriesIn(kNvsPartition));
+    TEST_ASSERT_EQUAL_UINT(1, Preferences::entriesIn("nvs"));
+    const auto& opened = Preferences::opened();
+    TEST_ASSERT_EQUAL_UINT(7, opened.size());
+    TEST_ASSERT_EQUAL_STRING("nvs", opened[1].partition.c_str());
+    for (size_t i = 0; i < opened.size(); ++i) {
+        if (i == 1) continue;  // The older image's write above.
+        TEST_ASSERT_EQUAL_STRING(kNvsPartition, opened[i].partition.c_str());
+    }
+    TEST_ASSERT_EQUAL_STRING("alora_sec", opened.back().name.c_str());
 }
 void test_load_readonly_exact_namespace_key_and_order() {
     Fixture f; DeviceConfig out; TEST_ASSERT_NULL(f.store.load(out));
@@ -417,5 +447,6 @@ int main() {
     RUN_TEST(test_invalid_save_preserves_existing_blob_and_key);
     RUN_TEST(test_failed_then_successful_sessions_do_not_leak_handles);
     RUN_TEST(test_repeated_role_updates_and_loads);
+    RUN_TEST(test_firmware_adapter_uses_only_the_dedicated_partition);
     return UNITY_END();
 }
