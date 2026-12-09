@@ -113,6 +113,10 @@ Feasibility scheduleFeasibility(const regulatory::AccessRules& gateway, const re
     else if (!fits(client, result.clientFrameTxUs)) result.reason = "schedule_client_frame_exceeds_access_rule";
     if (!result.reason && gateway.duty.active()) {
         result.gatewayFramesPerWindow = uint32_t(gateway.duty.limitUs / result.gatewayFrameTxUs);
+        if (!result.gatewayFramesPerWindow) {  // Unreachable after the check above; never divide by zero.
+            result.reason = "schedule_gateway_frame_exceeds_access_rule";
+            return result;
+        }
         const uint64_t spacing = gateway.duty.windowUs / result.gatewayFramesPerWindow;
         result.minFrameSpacingUs = spacing > kAdaptivePeriodUs ? spacing : kAdaptivePeriodUs;
     }
