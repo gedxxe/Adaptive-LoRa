@@ -28,11 +28,12 @@ python -m unittest discover -s tools -p "test_*.py" -v
 python tools/check_consistency.py
 ```
 
-Then run the native suites once more with every SF option enabled, in a
+Then run the native suites once more with every SF option switched from its
+default, in a
 separate shell so the variable does not leak into later builds:
 
 ```sh
-PLATFORMIO_BUILD_FLAGS="-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1" pio test -e native
+PLATFORMIO_BUILD_FLAGS="-DADAPTIVE_LORA_REQUEST_SF_START=0 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1" pio test -e native
 ```
 
 When a change touches the firmware runtime or the build options, also

@@ -104,7 +104,7 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 每块板的 `status` 报告 `fw=0.3.0-alpha.1`、`protocol=7`、`profile=secure`、`build_id=adaptive-lora`
 和 `loop_watchdog=1`，下一行为 `SECURE_PROFILE,schedule_version=2`。网关还报告 `SCHEDULE_CONFIG`，
 包括 `period_us=15000000`、该代次的 `registered_count`、`max_group=8`、`payload_ceiling_bytes=32`、
-`adr_rule=LEGACY` 和 `adr_options=none`。选项镜像报告各自的取值。[编译选项](BUILD_OPTIONS.md)
+`adr_rule=LEGACY` 和 `adr_options=request_sf_start`。选项镜像报告各自的取值。[编译选项](BUILD_OPTIONS.md)
 
 网关启动后先监听一个超帧，约 15 秒后才出现 `result=started` 的第一个 `V3_BEACON_TX`。客户端报告
 `auto_sample=1`，每隔 `hello_interval_ms`（默认 3,000 ms）排入一份 32 字节测试样本。客户端 2 的
@@ -154,8 +154,8 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 
 **规划现场登记表。** 登记实际部署的客户端，最多 128 个。每个登记位置都会轮到，缺席的客户端也会延长
 一轮。32 B 样本且全部为 SF7 时，128 个客户端一轮需要 645 秒；需要更高 DATA SF 的客户端会使分组变小。
-网关在 RAM 中保存 SF 状态，网关重启后所有客户端从 SF7 重新开始。主机浸泡测试中，需要 SF9 或 SF10 的
-客户端最长等待 336 帧（84 分钟）才首次交付。通过 `ADR_PROBE` 和 `V3_LINK_SAMPLE` 的 `adr=` 跟踪这类
+网关在 RAM 中保存 SF 状态，网关重启后所有客户端重新开始。默认启用 Request 余量起始时，主机静止浸泡测试中的
+所有客户端都在网关启动后 232 帧（58 分钟）内首次交付。通过 `ADR_PROBE` 和 `V3_LINK_SAMPLE` 的 `adr=` 跟踪这类
 客户端。[轮换调度](SCHEDULED_LINK.md#rotating-schedule) · [ERR-095](../en/ERROR_LOG.md)
 
 **同条件对照。** 做固定 SF7 基线或其他 ADR 规则对照时，只更换网关镜像，保持相同客户端、路线和负载。

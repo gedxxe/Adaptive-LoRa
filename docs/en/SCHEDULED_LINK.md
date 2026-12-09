@@ -393,10 +393,20 @@ only lowers the remembered SF once it locks. A new Client boot ID or
 Gateway session clears the hint. Synchronous radio dependencies can still
 overrun software windows. [LaTeX source](../research/figures/adaptive-algorithm.tex) · [Runtime](../../src/app/multiclient_link.cpp) · [Known timing risks](ERROR_LOG.md)
 
-**Build options.** Three opt-in build flags change this policy for
-matched experiments: `ADAPTIVE_LORA_REQUEST_SF_START`,
-`ADAPTIVE_LORA_EARLY_DOWNSHIFT` and `ADAPTIVE_LORA_SF10_RETRY`. The
-default image uses none of them. [Build options](BUILD_OPTIONS.md)
+**Session start (ADR-059).** Under rotation each review is one sweep,
+so the policy shortens the first climb of a session in three ways. A new
+or idle session starts a trial at the lowest DATA SF whose Request margin
+$r_\sigma$ is at least zero. A trial whose Grant this group's budget
+limits keeps its SF without a cooldown until its deadline, because the
+next group is sized for the desired SF. Until the session delivers once,
+one usable miss starts the climb when the Request margin is below
+$M_{\mathrm{down}}$ or absent. A strong margin still needs two misses, so
+one random loss does not raise the SF.
+
+**Build options.** `ADAPTIVE_LORA_REQUEST_SF_START=0` turns the
+request-margin start off, for Clients that move. Two opt-in flags change
+the policy for matched experiments: `ADAPTIVE_LORA_EARLY_DOWNSHIFT` and
+`ADAPTIVE_LORA_SF10_RETRY`. [Build options](BUILD_OPTIONS.md)
 
 ### Loss-cause-aware ADR
 

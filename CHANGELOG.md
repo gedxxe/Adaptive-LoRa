@@ -22,12 +22,17 @@ migrate each provisioned board once after the upload.
 - A loop that stops returning for 5 s resets the board through the task
   watchdog (ERR-021). `status` reports `loop_watchdog`.
 - RadioLib builds with static SPI buffers (ERR-009).
+- A new or restarted Client reaches its DATA SF sooner (ERR-095,
+  ADR-059): the session starts at the SF its Request margin supports, a
+  trial limited by one group's budget waits for the next group, and a
+  fresh session with a thin margin climbs after one miss. In the
+  stationary 128-Client soak every Client delivers within 232 frames of a
+  Gateway start, against more than 300 before. `params_version` becomes 6.
 - Build options select the ADR rule, a fixed-SF7 Gateway,
-  application-only Clients, the loop watchdog and three opt-in SF policy
-  experiments: request-margin start, early downshift and an SF10 retry
-  (ADR-058). The Gateway reports them as `adr_rule` and `adr_options` in
-  `SCHEDULE_CONFIG`, and `params_version` becomes 6. The default policy
-  is unchanged. [Build options](docs/en/BUILD_OPTIONS.md)
+  application-only Clients, the loop watchdog, the request-margin start
+  (on by default) and two opt-in SF experiments: early downshift and an
+  SF10 retry (ADR-058). The Gateway reports them as `adr_rule` and
+  `adr_options` in `SCHEDULE_CONFIG`. [Build options](docs/en/BUILD_OPTIONS.md)
 - `tools/capture_join.py` joins a capture into one CSV row per Client per
   Gateway frame. The run record has fields for multi-Client runs.
 - Algorithms 1 and 2 show the wire-v7 checks without profile conditions.

@@ -1614,6 +1614,24 @@ remain (backlog H10).
 [Sweep](../../logs/test/iteration-049-soak-128.log) ·
 [Native](../../logs/test/iteration-049-native.log)
 
+### Status note — iteration 050, 2026-12-09
+
+FIXED — verified on the host, UNVERIFIED on the boards. Two causes
+slowed the first delivery. A request-margin trial began after the
+group's budget was fixed, so its Grant was often budget-limited, rolled
+back and waited six opportunities. And a session that had never
+delivered needed two misses per step, each one a sweep apart. ADR-059
+holds a budget-limited trial until its deadline, makes the
+request-margin start the default, and lets one miss start the climb
+while the session has not delivered and the Request margin is thin. In
+seeds 41–44 of the stationary 128-Client soak every Client delivered
+within 232 frames, against 62 of 512 still waiting at frame 200 before.
+The native suite asserts all 128 Clients of seed 42 within 300 frames.
+`fresh_client_with_a_thin_margin_climbs_after_one_miss` fails without
+the one-miss rule.
+[Host driver](../../logs/test/iteration-050-soak-128.log) ·
+[Native](../../logs/test/iteration-050-native.log)
+
 ## ERR-096 — Long host runs started from an agent shell were stopped
 
 Severity LOW. Status FIXED — workaround documented. Iteration 049, host

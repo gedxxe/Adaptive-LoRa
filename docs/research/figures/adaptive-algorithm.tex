@@ -132,6 +132,9 @@
     \Step{$\sigma^{\mathrm{want}}_\iota\gets\sigma^{\mathrm{mem}}_\iota$}
     \Step{Try $\sigma^{\mathrm{del}}_\iota$ if higher and cooldown has elapsed}%
   }
+  \Block{\textbf{else if} new or idle session and $x_{\mathrm{req}}\ne\bot$ \textbf{then}}{%
+    \Step{Try the lowest $\sigma$ with $r_\sigma\ge0$ if cooldown has elapsed}%
+  }
   \vspace{3pt}
   \Step{\textbf{After feedback:} $\Review_\iota$ for an eligible report}
   \Step{$m_\iota\gets q_\iota\land(\iota\notin\Xi)$}
@@ -145,6 +148,8 @@
     \Step{$S\gets\rho S+w$, where $w=0$ if $\neg e$}%
   }
   \Block{\textbf{if} higher-SF trial \textbf{then}}{%
+    \Step{\textbf{if} $\sigma_\iota\ne\sigma^{\mathrm{want}}_\iota\land
+      \phi-\phi_{\mathrm{probe}}<\nu_{\mathrm{ack}}$ \textbf{then} hold \textbf{return}}
     \Step{\textbf{if} $\sigma_\iota\ne\sigma^{\mathrm{want}}_\iota
       \lor(\phi-\phi_{\mathrm{probe}}\ge\nu_{\mathrm{ack}})
       \lor(m_\iota\land\sigma_\iota=\sigma_{\max})$ \textbf{then} roll back}
@@ -173,9 +178,11 @@
     \Step{$d\gets(m_{\sigma-1}\ge M_{\mathrm{down}})$ for $\sigma>\sigma_{\min}$}
   }
   \Step{$\boldsymbol{\chi}_\iota\gets\Tail_{\nu_{\mathrm{obs}}}(\boldsymbol{\chi}_\iota,m_\iota)$}
+  \Step{$\nu'_{\mathrm{up}}\gets1$ if $\sigma^{\mathrm{del}}_\iota=\bot\land
+    (x_{\mathrm{req}}=\bot\lor r_\sigma<M_{\mathrm{down}})$, else $\nu_{\mathrm{up}}$}
   \Block{\textbf{if} $\epsilon_\iota^{\mathrm{fail}}$ \textbf{then}}{%
     \Step{$\beta_\iota\gets(e\land u)\lor
-      \left(m_\iota\land\sum_j\chi_{\iota,j}\ge\nu_{\mathrm{up}}\right)$}
+      \left(m_\iota\land\sum_j\chi_{\iota,j}\ge\nu'_{\mathrm{up}}\right)$}
     \Block{\textbf{if} $\beta_\iota$ and $\sigma_\iota<\sigma_{\max}$ and cooldown has elapsed
       \textbf{then}}{%
       \Step{$\Probe(\sigma_\iota+1)$ and $\phi_{\mathrm{probe}}\gets\phi$}%

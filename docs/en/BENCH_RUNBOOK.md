@@ -122,7 +122,7 @@ On each board, `status` reports `fw=0.3.0-alpha.1`, `protocol=7`,
 next line is `SECURE_PROFILE,schedule_version=2`. The Gateway also reports
 `SCHEDULE_CONFIG` with `period_us=15000000`, the `registered_count` of
 the generation, `max_group=8`, `payload_ceiling_bytes=32`, `adr_rule=LEGACY`
-and `adr_options=none`. Option images report their own values.
+and `adr_options=request_sf_start`. Option images report their own values.
 [Build options](BUILD_OPTIONS.md)
 
 After boot the Gateway listens for one superframe, so its first
@@ -209,8 +209,9 @@ Every registered position takes its turn, so an absent Client still adds
 to the sweep. With 32 B samples and every Client at SF7, one sweep of 128
 takes 645 s, and Clients that need a higher DATA SF make the groups
 smaller. The Gateway keeps SF state in RAM. After a Gateway restart every
-Client starts again at SF7. In the host soak a Client that needs SF9 or
-SF10 waited up to 336 frames (84 min) for its first delivery. Track such
+Client starts again. With the default request-margin start every Client
+of the stationary host soak delivered within 232 frames (58 min) of a
+Gateway start. Track slow
 Clients through `ADR_PROBE` and the `adr=` value in `V3_LINK_SAMPLE`.
 [Rotating schedule](SCHEDULED_LINK.md#rotating-schedule) ·
 [ERR-095](ERROR_LOG.md)

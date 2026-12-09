@@ -310,8 +310,13 @@ SF，但仍没有 ACK 回执，也可按相同期限和预算试用该 SF。预�
 降档试用锁定前，保留此前的恢复 SF。Client boot ID 改变或 Gateway 启动新会话时清除该记录。
 同步无线调用仍可能超出软件时序窗口。[LaTeX 源文件](../research/figures/adaptive-algorithm.tex) · [运行时代码](../../src/app/multiclient_link.cpp) · [已知时序风险](../en/ERROR_LOG.md)
 
-**编译选项。** 三个可选的编译标志会改变该策略，用于对照实验：`ADAPTIVE_LORA_REQUEST_SF_START`、
-`ADAPTIVE_LORA_EARLY_DOWNSHIFT` 和 `ADAPTIVE_LORA_SF10_RETRY`。默认镜像均不启用。[编译选项](BUILD_OPTIONS.md)
+**会话起始（ADR-059）。** 轮换时每次评估相隔一轮，因此策略从三方面缩短会话的首次爬升。新会话或空闲后的会话
+从 Request 余量 $r_\sigma$ 不小于零的最低 DATA SF 开始试用。若本组预算限制了试用的 Grant，由于下一组按目标 SF 组建，
+试用保持该 SF、不进入冷却期，直到期限。会话首次交付之前，若 Request 余量低于 $M_{\mathrm{down}}$ 或缺失，一次有效丢失即
+开始爬升；余量充足时仍需两次丢失，单次随机丢包不会提高 SF。
+
+**编译选项。** `ADAPTIVE_LORA_REQUEST_SF_START=0` 关闭 Request 余量起始，适用于会移动的客户端。另有两个可选标志用于
+对照实验：`ADAPTIVE_LORA_EARLY_DOWNSHIFT` 和 `ADAPTIVE_LORA_SF10_RETRY`。[编译选项](BUILD_OPTIONS.md)
 
 <a name="loss-cause-aware-adr"></a>
 

@@ -11,11 +11,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--frames", type=int, default=5760)
-    parser.add_argument("--request-sf-start", action="store_true", help="build option ADAPTIVE_LORA_REQUEST_SF_START")
+    parser.add_argument("--no-request-sf-start", action="store_true",
+                        help="build with ADAPTIVE_LORA_REQUEST_SF_START=0 (the firmware default is 1)")
     parser.add_argument("--early-downshift", action="store_true", help="build option ADAPTIVE_LORA_EARLY_DOWNSHIFT")
     parser.add_argument("--sf10-retry", action="store_true", help="build option ADAPTIVE_LORA_SF10_RETRY")
     args = parser.parse_args()
-    options = [f"-DADAPTIVE_LORA_REQUEST_SF_START={int(args.request_sf_start)}",
+    options = [f"-DADAPTIVE_LORA_REQUEST_SF_START={int(not args.no_request_sf_start)}",
                f"-DADAPTIVE_LORA_EARLY_DOWNSHIFT={int(args.early_downshift)}",
                f"-DADAPTIVE_LORA_SF10_RETRY={int(args.sf10_retry)}"]
     root = Path(__file__).resolve().parents[1]

@@ -140,6 +140,7 @@ struct Network {
     bool failPrimaryLaunch = false;
     bool stallAcrossFirstFeedback = false;
     bool clientPaused = false;
+    bool clientOutOfRange = false;     // No packet passes between the first Client and the Gateway.
     uint8_t clientMinSf = kBaseSf;     // Client DATA below this SF never reaches the Gateway.
     float requestSnr = kAdrMissingSnr; // SNR the Gateway measures on the Client's Request.
     unsigned skipGrants = 0;           // Frames in which the Gateway sleeps through its Grant slot.
@@ -207,7 +208,7 @@ struct Network {
             for (size_t i = 0; i < peers.size(); ++i) {
                 auto* receiver = peers[i];
                 if (drop || !receiver || (source == 0) == (i == 0) ||
-                    (i == 1 && type == dropForFirstClient)) continue;
+                    (i == 1 && type == dropForFirstClient) || (clientOutOfRange && (i == 1 || source == 1))) continue;
                 if (i == 0 && source == 1 && type == MessageType::DATA && sender->radio.sf < clientMinSf) continue;
                 if (i == 1 && type == MessageType::SLOT_GRANT && dropGrants) { --dropGrants; continue; }
                 if (receiver->radio.receiving() && receiver->radio.sf == sender->radio.sf) {
@@ -583,6 +584,60 @@ void first_data_sf_follows_the_request_start_option() {
     TEST_ASSERT_FALSE(net.clientDataSf.empty());
     TEST_ASSERT_EQUAL_UINT8(kAdrParams.requestStart ? 9 : kBaseSf, net.clientDataSf.front());
     TEST_ASSERT_EQUAL_UINT(kAdrParams.requestStart ? 1 : 0, net.deliveries);
+}
+
+// H11. A Client that confirmed SF9 and then went silent past the idle
+// limit returns at SF9 from the remembered delivery, without a Request SNR
+// to help and without climbing from SF7 again.
+void returning_client_resumes_its_confirmed_sf_after_an_outage() {
+    Network net;
+    net.clientMinSf = 9;
+    net.requestSnr = -11.0f;  // Weak at SF7 and SF8, enough for SF9.
+    for (unsigned i = 0; i < 10 && net.deliveries < 3; ++i) net.frames(1);
+    TEST_ASSERT_EQUAL_UINT(3, net.deliveries);
+    TEST_ASSERT_EQUAL_UINT8(9, net.client.link.telemetry().confirmedDataSf);
+    const auto delivered = net.deliveries;
+    net.requestSnr = kAdrMissingSnr;
+    net.clientOutOfRange = true;
+    net.frames(kAdrParams.idleFrames + 2);
+    net.clientOutOfRange = false;
+    const auto before = net.clientDataSf.size();
+    for (unsigned i = 0; i < 6 && net.clientDataSf.size() == before; ++i) net.frames(1);
+    TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(before, net.clientDataSf.size(), "The Client did not return");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(9, net.clientDataSf[before], "The returning Client restarted below SF9");
+    net.frames(1);
+    TEST_ASSERT_GREATER_THAN_UINT(delivered, net.deliveries);
+}
+
+// H11. A new Client with a strong Request margin that misses its first
+// Grant stays at SF7: one random loss is not evidence of a weak link.
+void strong_client_keeps_sf7_after_a_lost_first_grant() {
+    Network net;
+    net.requestSnr = -2.0f;  // 5.5 dB above the SF7 threshold.
+    net.dropGrants = 1;
+    for (unsigned i = 0; i < 6 && net.dropGrants; ++i) net.frames(1);
+    TEST_ASSERT_EQUAL_UINT(0, net.dropGrants);
+    net.frames(3);
+    TEST_ASSERT_FALSE(net.clientDataSf.empty());
+    for (const auto sf : net.clientDataSf) TEST_ASSERT_EQUAL_UINT8(kBaseSf, sf);
+    TEST_ASSERT_GREATER_THAN_UINT(1, net.deliveries);
+}
+
+// ERR-095. A new Client whose Request margin at SF7 is thin, but whose DATA
+// needs SF8, climbs after one miss and delivers at the next opportunity.
+void fresh_client_with_a_thin_margin_climbs_after_one_miss() {
+    Network net;
+    net.clientMinSf = 8;
+    net.requestSnr = -7.0f;  // 0.5 dB above the SF7 threshold: the start stays at SF7.
+    for (unsigned i = 0; i < 6 && net.clientDataSf.empty(); ++i) net.frames(1);
+    TEST_ASSERT_FALSE(net.clientDataSf.empty());
+    for (const auto sf : net.clientDataSf) TEST_ASSERT_EQUAL_UINT8(kBaseSf, sf);  // Primary and retries.
+    TEST_ASSERT_EQUAL_UINT(0, net.deliveries);
+    const auto before = net.clientDataSf.size();
+    net.frames(1);
+    TEST_ASSERT_GREATER_THAN_UINT(before, net.clientDataSf.size());
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(8, net.clientDataSf[before], "The fresh Client waited for a second miss");
+    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
 }
 
 void secure_display_distinguishes_beacon_sync_and_exchange_age() {
@@ -997,10 +1052,9 @@ void randomized_128_client_secure_rotation_keeps_invariants() {
 
 // Stationary Clients with fixed DATA SF floors drawn from a site survey
 // (55% SF7, 20% SF8, 17% SF9, 8% SF10), 4% control and 6% DATA loss and loop
-// stalls. A new Client starts at SF7 and climbs one SF per scheduled
-// opportunity, and a v7 sweep of the mixed registry takes about 45-60 frames,
-// so a Client that needs SF9 or SF10 can wait more than 200 frames for its
-// first delivery (ERR-095).
+// stalls. The Request SNR in this model sits about one SF below the DATA
+// reach, and a v7 sweep of the mixed registry takes about 45-60 frames, so
+// each review is one sweep (ERR-095).
 struct FloorResult {
     unsigned clients[4]{};
     unsigned waiting[4]{};
@@ -1039,10 +1093,18 @@ FloorResult stationarySweep(uint32_t seed, AdrRule rule, unsigned frames) {
     return result;
 }
 
-void stationary_128_client_registry_serves_every_sf7_client() {
-    const auto result = stationarySweep(42, AdrRule::LEGACY, 200);
-    for (unsigned floor = 0; floor < 4; ++floor) TEST_ASSERT_GREATER_THAN_UINT(0, result.clients[floor]);
-    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, result.waiting[0], "A Client that SF7 reaches never delivered in 200 frames");
+// ERR-095. With the request-margin start, the budget hold and the one-miss
+// climb of a fresh session, every Client delivers within 300 frames (75 min)
+// of the Gateway start, including the Clients that need SF10. Without the
+// request-margin start the Clients below SF10 still do.
+void stationary_128_client_registry_reaches_every_client() {
+    const auto result = stationarySweep(42, AdrRule::LEGACY, 300);
+    const unsigned checked = kAdrParams.requestStart ? 4 : 3;
+    for (unsigned floor = 0; floor < 4; ++floor) {
+        TEST_ASSERT_GREATER_THAN_UINT(0, result.clients[floor]);
+        if (floor < checked)
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(0, result.waiting[floor], "A Client never delivered in 300 frames");
+    }
 }
 
 #if defined(ADAPTIVE_LORA_LONG_SOAK)
@@ -1093,6 +1155,9 @@ int main() {
     RUN_TEST(gateway_grant_failures_keep_an_active_clients_sf_trial);
     RUN_TEST(missed_sf10_grant_follows_the_sf10_retry_option);
     RUN_TEST(first_data_sf_follows_the_request_start_option);
+    RUN_TEST(returning_client_resumes_its_confirmed_sf_after_an_outage);
+    RUN_TEST(strong_client_keeps_sf7_after_a_lost_first_grant);
+    RUN_TEST(fresh_client_with_a_thin_margin_climbs_after_one_miss);
     RUN_TEST(old_grant_cannot_activate_a_restarted_client);
     RUN_TEST(wire_shape_and_gateway_restart_reject_old_requests);
     RUN_TEST(data_rejects_each_altered_byte_and_all_short_lengths);
@@ -1109,7 +1174,7 @@ int main() {
     RUN_TEST(randomized_secure_soak_keeps_slots_and_ack_meaning);
     RUN_TEST(full_secure_registry_serves_each_of_128_clients_once_per_sweep);
     RUN_TEST(randomized_128_client_secure_rotation_keeps_invariants);
-    RUN_TEST(stationary_128_client_registry_serves_every_sf7_client);
+    RUN_TEST(stationary_128_client_registry_reaches_every_client);
 #if defined(ADAPTIVE_LORA_LONG_SOAK)
     RUN_TEST(long_stationary_sweep_reaches_every_client_below_sf10);
 #endif

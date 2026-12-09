@@ -1,0 +1,87 @@
+Host driver for the stationary 128-Client soak, iteration 050. It calls the production
+state machines through test/support/soak_network.h. Source of the driver:
+
+// SPDX-License-Identifier: GPL-3.0-only
+// Host-only evaluation driver for the stationary 128-Client soak (not part of the tree).
+#include <Arduino.h>
+#include <unity.h>
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include "app/firmware_runtime.h"
+#include "../support/fake_radio_hardware.h"
+#include "../support/fake_radio_transport.h"
+#include "../support/soak_network.h"
+using namespace adaptive_lora;
+using namespace adaptive_lora::multiclient;
+using namespace adaptive_lora::test;
+
+void diag() {
+    const char* seedText = std::getenv("DIAG_SEED");
+    const char* framesText = std::getenv("DIAG_FRAMES");
+    const char* ruleText = std::getenv("DIAG_RULE");
+    soak::Settings s;
+    s.seed = seedText ? uint32_t(std::atoi(seedText)) : 42;
+    s.rule = ruleText ? AdrRule(std::atoi(ruleText)) : AdrRule::LEGACY;
+    s.clients = kPopulationLimit;
+    s.registered = kPopulationLimit;
+    s.stationaryFloors = true;
+    s.mobilityPerMille = s.outagePerMille = 0;
+    s.clientRebootPerMille = s.gatewayRebootPerMille = 0;
+    s.frames = framesText ? unsigned(std::atoi(framesText)) : 200;
+    soak::Network n(s);
+    n.run();
+    n.report("diag");
+    unsigned clients[4]{}, waiting[4]{};
+    uint32_t latest[4]{};
+    for (uint16_t i = 0; i < kPopulationLimit; ++i) {
+        const auto& c = n.client(i);
+        const unsigned f = c.minSf - kBaseSf;
+        ++clients[f];
+        uint32_t first = 0;
+        if (!n.firstDelivery(c.id, first)) ++waiting[f];
+        else latest[f] = std::max(latest[f], first + 1);
+    }
+    std::printf("DIAG,seed=%lu,rule=%s,frames=%u,options=%s", static_cast<unsigned long>(s.seed), adrRuleName(s.rule),
+                s.frames, adrOptionsName());
+    for (unsigned f = 0; f < 4; ++f)
+        std::printf(",sf%u=%u/%u/%lu", kBaseSf + f, clients[f], waiting[f], static_cast<unsigned long>(latest[f]));
+    std::printf(",accepted=%u,data_tx=%u\n", n.deliveries(), n.dataTransmissions());
+    std::fflush(stdout);
+}
+void setUp() {}
+void tearDown() {}
+int main() { UNITY_BEGIN(); RUN_TEST(diag); return UNITY_END(); }
+
+Each run: build with the stated flags, then run the test binary with DIAG_SEED, DIAG_FRAMES and DIAG_RULE.
+Columns sfN=Clients/still waiting/latest first-delivery frame.
+
+A. Budget hold only, request-margin start off, no one-miss climb (seed 42 matches the iteration 049 default):
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=0 ... DIAG_SEED=41 DIAG_FRAMES=200 program.exe
+DIAG,seed=41,rule=LEGACY,frames=200,options=none,sf7=74/0/109,sf8=21/0/178,sf9=27/8/191,sf10=6/4/200,accepted=357,data_tx=936
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=0 ... DIAG_SEED=42 DIAG_FRAMES=200 program.exe
+DIAG,seed=42,rule=LEGACY,frames=200,options=none,sf7=72/0/84,sf8=26/2/177,sf9=22/7/200,sf10=8/6/186,accepted=353,data_tx=930
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=0 ... DIAG_SEED=43 DIAG_FRAMES=200 program.exe
+DIAG,seed=43,rule=LEGACY,frames=200,options=none,sf7=72/0/117,sf8=22/1/194,sf9=24/10/191,sf10=10/7/196,accepted=331,data_tx=923
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=0 ... DIAG_SEED=44 DIAG_FRAMES=200 program.exe
+DIAG,seed=44,rule=LEGACY,frames=200,options=none,sf7=66/0/160,sf8=31/2/192,sf9=22/9/181,sf10=9/6/196,accepted=321,data_tx=970
+
+B. Final default (ADR-059): request-margin start, budget hold, one-miss climb with a thin margin:
+$ DIAG_SEED=41 DIAG_FRAMES=300 program.exe
+DIAG,seed=41,rule=LEGACY,frames=300,options=request_sf_start,sf7=74/0/92,sf8=21/0/97,sf9=27/0/192,sf10=6/0/144,accepted=604,data_tx=838
+$ DIAG_SEED=42 DIAG_FRAMES=300 program.exe
+DIAG,seed=42,rule=LEGACY,frames=300,options=request_sf_start,sf7=72/0/143,sf8=26/0/232,sf9=22/0/185,sf10=8/0/142,accepted=616,data_tx=883
+$ DIAG_SEED=43 DIAG_FRAMES=300 program.exe
+DIAG,seed=43,rule=LEGACY,frames=300,options=request_sf_start,sf7=72/0/138,sf8=22/0/109,sf9=24/0/177,sf10=10/0/160,accepted=573,data_tx=836
+$ DIAG_SEED=44 DIAG_FRAMES=300 program.exe
+DIAG,seed=44,rule=LEGACY,frames=300,options=request_sf_start,sf7=66/0/94,sf8=31/0/202,sf9=22/0/196,sf10=9/0/140,accepted=598,data_tx=837
+
+C. Final policy with ADAPTIVE_LORA_REQUEST_SF_START=0:
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=0 ... DIAG_SEED=41 DIAG_FRAMES=300 program.exe
+DIAG,seed=41,rule=LEGACY,frames=300,options=none,sf7=74/0/85,sf8=21/0/165,sf9=27/0/267,sf10=6/0/190,accepted=563,data_tx=964
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=0 ... DIAG_SEED=42 DIAG_FRAMES=300 program.exe
+DIAG,seed=42,rule=LEGACY,frames=300,options=none,sf7=72/0/134,sf8=26/0/143,sf9=22/0/280,sf10=8/1/238,accepted=586,data_tx=1003
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=0 ... DIAG_SEED=43 DIAG_FRAMES=300 program.exe
+DIAG,seed=43,rule=LEGACY,frames=300,options=none,sf7=72/0/140,sf8=22/0/87,sf9=24/0/239,sf10=10/1/275,accepted=563,data_tx=980
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=0 ... DIAG_SEED=44 DIAG_FRAMES=300 program.exe
+DIAG,seed=44,rule=LEGACY,frames=300,options=none,sf7=66/0/136,sf8=31/0/133,sf9=22/1/223,sf10=9/0/283,accepted=554,data_tx=1005

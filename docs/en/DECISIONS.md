@@ -754,3 +754,22 @@ worst delivery gap of every rule and slightly lowered the delivery-window
 95th percentile, so no option became the default. A default changes only after matched field
 runs support it. The Gateway reports the active options as
 `adr_options` in `SCHEDULE_CONFIG`.
+
+## ADR-059 — Start each session close to the SF it needs
+
+Under rotation each review of a Client is one sweep of 45–60 frames, so
+the climb from SF7 after a Gateway start took up to 336 frames in the
+stationary soak (ERR-095). Three rules now shorten the start of a
+session. The request-margin start of ADR-058 becomes the default: a new
+or idle session starts a trial at the lowest DATA SF whose Request margin
+is at least zero. A trial whose Grant the current group's budget limits
+keeps its desired SF without a rollback or cooldown until its deadline,
+because the next group is sized for that SF. Until the session delivers
+once, one usable miss starts the climb when the Request margin is below
+the downshift margin or absent; a strong margin still needs two misses.
+In seeds 41–44 of the stationary 128-Client soak every Client delivered
+within 232 frames. In the 24-hour rotation model with moving Clients and
+blockage the request-margin start cost 1.3–4.2% of the deliveries, so
+`ADAPTIVE_LORA_REQUEST_SF_START=0` remains for moving deployments.
+Algorithm 3 shows the three rules. The early downshift and SF10 retry
+stay opt-in. This supersedes the default stated in ADR-058.

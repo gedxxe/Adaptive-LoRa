@@ -64,6 +64,7 @@ void adr_margin_gates_weak_and_unconfirmed_loss() {
         TEST_ASSERT_EQUAL_UINT8(7, healthy.desired);
 
         AdrState blocked;
+        blocked.deliveredSf = 7;  // The link records the deliveries below.
         for (unsigned i = 1; i <= 20; ++i) reviewAdr(blocked, rule, 7, i, {AdrOutcome::OK_FIRST, -2});
         TEST_ASSERT_EQUAL_INT(int(AdrDecision::HOLD), int(reviewAdr(blocked, rule, 7, 21, {AdrOutcome::LOST_ALL, -16}).decision));
         const auto fade = reviewAdr(blocked, rule, 7, 22, {AdrOutcome::LOST_ALL, -16});
@@ -86,6 +87,7 @@ void adr_margin_gates_weak_and_unconfirmed_loss() {
 void adr_ignores_absence_and_keeps_estimate_across_an_sf_change() {
     for (auto rule : {AdrRule::MARGIN_EWMA, AdrRule::MARGIN_KALMAN}) {
         AdrState state;
+        state.deliveredSf = 7;  // An established session: one loss starts no trial.
         reviewAdr(state, rule, 7, 1, {AdrOutcome::LOST_ALL, -12});
         const auto before = state.estimate;
         for (auto outcome : {AdrOutcome::ABSENT, AdrOutcome::EXCLUDED})
@@ -167,10 +169,23 @@ void recovery_probe_respects_airtime_deadline_and_cooldown() {
         params.recoveryCooldown = cooldown;
         TEST_ASSERT_TRUE(validAdrParams(params));
         AdrState state;
-        const uint32_t denied = params.legacyMisses + 1;
-        for (uint32_t frame = 1; frame < denied; ++frame) reviewAdr(state, rule, 7, frame, missing, params);
+        state.deliveredSf = kBaseSf;  // Delivered before, so two misses start a trial.
+        const uint32_t step = params.legacyMisses;
+        for (uint32_t frame = 1; frame <= step; ++frame) reviewAdr(state, rule, 7, frame, missing, params);
         TEST_ASSERT_EQUAL_UINT8(8, state.desired);
-        TEST_ASSERT_EQUAL_STRING("recovery_budget", reviewAdr(state, rule, 7, denied, missing, params).action);
+        // ERR-095. The rotation sizes the next group for the desired SF, so a
+        // Grant limited by this group's budget keeps the trial, without a cooldown.
+        uint32_t denied = step + 1;
+        for (; denied - step < params.probeReceiptLimit; ++denied) {
+            const auto held = reviewAdr(state, rule, 7, denied, missing, params);
+            TEST_ASSERT_EQUAL_STRING("recovery_budget", held.action);
+            TEST_ASSERT_EQUAL_INT(int(AdrDecision::HOLD), int(held.decision));
+            TEST_ASSERT_EQUAL_UINT8(8, state.desired);
+        }
+        // A trial still denied at its deadline rolls back and starts the cooldown.
+        const auto expired = reviewAdr(state, rule, 7, denied, missing, params);
+        TEST_ASSERT_EQUAL_STRING("recovery_budget", expired.action);
+        TEST_ASSERT_EQUAL_INT(int(AdrDecision::ROLLBACK), int(expired.decision));
         TEST_ASSERT_EQUAL_UINT8(7, state.desired);
         // Evidence restarts after the rollback. The cooldown counts this Client's opportunities.
         const uint32_t start = denied + (cooldown > params.legacyMisses ? cooldown : params.legacyMisses);
@@ -189,6 +204,7 @@ void recovery_probe_respects_airtime_deadline_and_cooldown() {
 
 void recovery_requires_a_matching_delivery_from_the_current_trial() {
     AdrState state;
+    state.deliveredSf = kBaseSf;  // Delivered before, so two misses start a trial.
     const AdrObservation missing{AdrOutcome::LOST_ALL};
     const uint32_t start = kAdrParams.legacyMisses;
     for (uint32_t frame = 1; frame <= start; ++frame)
@@ -206,7 +222,33 @@ void recovery_requires_a_matching_delivery_from_the_current_trial() {
     TEST_ASSERT_EQUAL_UINT8(kBaseSf + 1, state.reservedSf);
 }
 
-// Climb an SF7 Client to an SF10 trial: two misses, then a loss at SF8 and SF9.
+// ERR-095. Until a session delivers once, one usable miss starts the climb.
+// A session that delivered before still needs two misses in the window.
+void fresh_session_climbs_after_one_miss() {
+    const AdrObservation missing{AdrOutcome::LOST_ALL};
+    for (const auto rule : {AdrRule::LEGACY, AdrRule::MARGIN_EWMA, AdrRule::MARGIN_KALMAN}) {
+        for (const float snr : {kAdrMissingSnr, -6.0f}) {  // No Request SNR, or a thin margin.
+            AdrState fresh;
+            const auto review = reviewAdr(fresh, rule, kBaseSf, 1, {AdrOutcome::LOST_ALL, snr});
+            TEST_ASSERT_EQUAL_INT(int(AdrDecision::UP), int(review.decision));
+            TEST_ASSERT_EQUAL_UINT8(kBaseSf + 1, fresh.desired);
+        }
+        // A margin good enough to try a lower SF makes a single loss look random.
+        AdrState strong;
+        TEST_ASSERT_EQUAL_INT(int(AdrDecision::HOLD),
+                              int(reviewAdr(strong, rule, kBaseSf, 1, {AdrOutcome::LOST_ALL, -2.0f}).decision));
+        TEST_ASSERT_EQUAL_UINT8(kBaseSf, strong.desired);
+
+        AdrState returning;
+        returning.deliveredSf = kBaseSf;
+        TEST_ASSERT_EQUAL_INT(int(AdrDecision::HOLD), int(reviewAdr(returning, rule, kBaseSf, 1, missing).decision));
+        TEST_ASSERT_EQUAL_UINT8(kBaseSf, returning.desired);
+        TEST_ASSERT_EQUAL_INT(int(AdrDecision::UP), int(reviewAdr(returning, rule, kBaseSf, 2, missing).decision));
+        TEST_ASSERT_EQUAL_UINT8(kBaseSf + 1, returning.desired);
+    }
+}
+
+// Climb an SF7 Client to an SF10 trial: misses at SF7, then a loss at SF8 and SF9.
 AdrState climbToSf10(AdrRule rule, float requestSnr, uint32_t& frame, const AdrParams& params) {
     AdrState state;
     const AdrObservation missing{AdrOutcome::LOST_ALL, requestSnr};
@@ -330,6 +372,7 @@ int main() {
     RUN_TEST(adr_rejects_invalid_or_unreachable_tuning_values);
     RUN_TEST(recovery_probe_respects_airtime_deadline_and_cooldown);
     RUN_TEST(recovery_requires_a_matching_delivery_from_the_current_trial);
+    RUN_TEST(fresh_session_climbs_after_one_miss);
     RUN_TEST(sf10_trial_survives_one_loss_only_with_the_retry_option);
     RUN_TEST(sf10_trial_rolls_back_when_the_request_is_too_weak_for_sf10);
     RUN_TEST(request_start_picks_the_lowest_supported_sf_only_when_enabled);

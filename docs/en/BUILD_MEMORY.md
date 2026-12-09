@@ -3376,3 +3376,83 @@ partition. Claude worked as the only agent, as supervisor and worker.
 - Physical: NOT MEASURED. No board was connected in this iteration.
 - Next: B9 and B1 on the bench pair, then B6 for ERR-023 and ERR-021, and
   H11 on the host.
+
+## Iteration 050 session-start fix for ERR-095 and v7 ADR integration tests
+
+2026-12-09 WIB. Same branch, on top of iteration 049 (`3907ad0`). Release
+`0.3.0-alpha.1` is unreleased and keeps its number. Wire, PHY, NVS and
+the credential format are unchanged. Claude worked as the only agent.
+
+- Objective: the owner asked for ERR-095 to be fixed robustly, without
+  risking the first connection after a factory flash, and asked whether
+  removing the fixed-roster ADR integration tests weakened the search for
+  faults.
+- Cause: a request-margin trial began during the Request phase, after the
+  group's budget was fixed, so its Grant was often budget-limited, rolled
+  back and waited six opportunities. A session that had never delivered
+  needed two misses per SF step, each one a sweep apart. The soak's
+  Request SNR sits about one SF below the DATA reach, as an uncalibrated
+  offset would.
+- Fix (ADR-059), `src/app/adr_policy.*`: a budget-limited trial holds its
+  desired SF without rollback or cooldown until its deadline; the
+  request-margin start is the default (`ADAPTIVE_LORA_REQUEST_SF_START`
+  default 1); until the session delivers once, one usable miss starts the
+  climb when the Request margin is below the downshift margin or absent.
+  Algorithm 3 and its figure show the three rules. The status token for
+  the factory image is `adr_options=request_sf_start`.
+- Evidence, stationary 128-Client soak, seeds 41–44, through a host
+  driver that runs the production state machines: with budget hold only,
+  62 of 512 Clients were still waiting at frame 200 (seed 42 equals the
+  iteration 049 default). An intermediate rule that climbed after one
+  miss regardless of margin left 2 of 512 waiting at frame 200, but made
+  two policy unit tests step up on a single random loss with a strong
+  margin, so the rule now requires a thin margin. The final default
+  delivered every Client within 232 frames, with 573–616 samples and
+  836–883 DATA transmissions in 300 frames. Without the request-margin
+  start 3 Clients still waited at frame 300, with 554–586 samples and
+  964–1,005 DATA transmissions.
+  [Host driver](../../logs/test/iteration-050-soak-128.log)
+- Rotation model, seeds 41–48: `tools/secure_rotation_model.py` now
+  follows the firmware default and takes `--no-request-sf-start`. Two
+  earlier runs of this iteration compiled the model with the
+  request-margin start off by mistake and are not used. With the new
+  default the delivery window delivered 1.3% fewer samples, EWMA 3.6% and
+  Kalman 4.2%, in a model whose Clients move and see blockage. Without
+  the request-margin start the changes were neutral or better. The
+  `adr_sim.py` blockage reaction fell from 59.2 s to 44.2 s for the
+  delivery window and from 81.1 s to 64.2 s for EWMA and Kalman; the
+  interference rows are unchanged.
+  [Models](../../logs/test/iteration-050-models.log)
+- Tests: `test_adr_policy` gained `fresh_session_climbs_after_one_miss`
+  and keeps a budget-limited trial until its deadline; tests of
+  established sessions set a previous delivery. `test_secure_link` gained
+  `returning_client_resumes_its_confirmed_sf_after_an_outage`,
+  `strong_client_keeps_sf7_after_a_lost_first_grant` and
+  `fresh_client_with_a_thin_margin_climbs_after_one_miss`, with a harness
+  flag for a full radio outage of one Client. The stationary case asserts
+  every Client of seed 42 within 300 frames (below SF10 without the
+  request-margin start). With the one-miss rule removed, the new
+  integration test failed with "The fresh Client waited for a second
+  miss"; that run's output was not saved.
+- Answer on the removed tests (H11): the fixed-roster suites tested a
+  scheduler that no longer exists. The shared policy keeps its unit
+  tests, the v7 suite now covers the returning, strong and fresh Client
+  cases, Grant failures, the SF10 and request-start paths and the soaks.
+  Three scenarios remain to port.
+- Builds: `pio run -e heltec_wifi_lora_32_V3_secure` and the
+  application-only option build returned 0: 463,888 B image, 49,448 B
+  static RAM, 451,204 B program flash. The reproducibility check of
+  iteration 049 was not repeated. [Builds](../../logs/build/iteration-050-build.log)
+- Native: `pio test -e native -v`, run as the fast suites (205/205) and
+  `test_secure_link` (36/36), passed 241/241 with zero skipped cases. The
+  stationary case printed `sf7=72/0/143,sf8=26/0/232,sf9=22/0/185,sf10=8/0/142`.
+  With `ADAPTIVE_LORA_REQUEST_SF_START=0` and the two other SF options on,
+  `pio test -e native` passed 241/241. [Native](../../logs/test/iteration-050-native.log) ·
+  [SF options](../../logs/test/iteration-050-native-options.log)
+- Python: `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 85/85 and `python tools/check_consistency.py` passed.
+  [Python](../../logs/test/iteration-050-python.log)
+- Several Orca restarts stopped background runs during this iteration;
+  every result above comes from a run that completed and was saved.
+- Physical: NOT MEASURED.
+- Next: B9, B1 and B6 on the bench, then the rest of H11.

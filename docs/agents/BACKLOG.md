@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 049, 2026-12-09.
+Last reviewed: iteration 050, 2026-12-09.
 
 ## Milestones
 
@@ -104,24 +104,22 @@ Agents can do these without hardware.
   seeded rotation model it shortened the EWMA and Kalman 95th-percentile
   gaps and left the delivery-window rule unchanged. Compare it with the
   default in matched field runs (B4) before changing the default.
-- **H10. SF convergence under rotation (ERR-095).** Prototyped in
-  iteration 049 as `ADAPTIVE_LORA_REQUEST_SF_START` and
-  `ADAPTIVE_LORA_SF10_RETRY` (ADR-058). Over eight model seeds the SF10
-  retry raised the mean worst gap of every rule and slightly lowered the
-  delivery-window 95th percentile. Compare
-  both options with the default in the stationary soak and in matched
-  field runs. A further option is to keep the confirmed SF per Client
-  across a Gateway restart.
-  [Model output](../../logs/test/iteration-049-models.log)
-- **H11. ADR integration scenarios on wire v7.** Iteration 049 removed the
-  wire-v5 and v6 suites with their profiles. `test_adr_policy` covers the
-  policy and `test_secure_link` covers the Grant-failure, request-start
-  and SF10 paths with the production link. Port the remaining fixed-roster
-  scenarios to the v7 harness: a returning Client that reuses its
-  confirmed SF, a lower-SF trial that expires without a receipt, an
-  outage during a downshift trial, a Gateway stall across one primary RX
-  slot, a final-ACK timing fault, and weak RSSI with good delivery. The
-  removed suites remain in the tag `v0.2.0-alpha.7`.
+- **H10. SF convergence under rotation (ERR-095).** Done on the host in
+  iteration 050 (ADR-059): request-margin start by default, budget hold
+  and a one-miss climb for a fresh session. Every Client of the
+  stationary soak delivers within 232 frames. Measure the first-delivery
+  time after a Gateway start in B4, with and without
+  `ADAPTIVE_LORA_REQUEST_SF_START`. A further option is to keep the
+  confirmed SF per Client across a Gateway restart.
+  [Host driver](../../logs/test/iteration-050-soak-128.log)
+- **H11. ADR integration scenarios on wire v7.** In part in iteration
+  050: `test_secure_link` covers a returning Client that resumes its
+  confirmed SF, a strong Client that loses its first Grant, the one-miss
+  climb, Grant failures during a trial, the SF10 and request-start paths,
+  eight Clients through Grant and bitmap loss, and the randomized soaks.
+  Still to port: a lower-SF trial that expires without a receipt, an
+  outage during a downshift trial and a Gateway stall across one primary
+  RX slot. The removed suites remain in the tag `v0.2.0-alpha.7`.
 
 ## Scaling to 128 Clients
 
@@ -137,15 +135,15 @@ Clients at the same time:
   or SF9 and 1,920 s at SF10.
   [Capacity tables](../en/SCHEDULED_LINK.md#rotating-schedule)
 - With the three ADR rules, the seeded model puts the 128-Client median
-  delivery gap at 855–1,050 s and the 95th percentile at 2,565–2,895 s.
+  delivery gap at 900–1,050 s and the 95th percentile at 2,565–2,835 s.
   [Model results](../en/PROGRESS.md#secure-rotation-experiment)
 - Evidence: the native tests run the production selector over 1–128 IDs.
   The soak drives one Gateway and all 128 registered Clients through the
   production state machines over a modeled channel. With an ideal channel
   every Client delivers once per 43-frame sweep (645 s) at SF7. With
   loss, stalls, resets and changing links no packet leaves its slot and
-  no ACK contradicts the Gateway. After a Gateway restart, Clients that
-  need SF9 or SF10 can take more than 200 frames to deliver (H10). The
+  no ACK contradicts the Gateway. After a Gateway start every stationary
+  Client delivers within 232 frames (H10). The
   records hold operator reports of multi-Client runs but no saved
   multi-Client capture.
 - A paper can claim a 128-Client registry with measured results for 1, 4

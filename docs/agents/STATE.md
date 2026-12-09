@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 049 |
+| Last iteration | 050 |
 | Last error entry | ERR-097 |
-| Last decision | ADR-058 |
-| Next numbers | Iteration 050, ERR-098, ADR-059 |
+| Last decision | ADR-059 |
+| Next numbers | Iteration 051, ERR-098, ADR-060 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -26,8 +26,17 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
 
-Iteration 049, 2026-12-09. Claude worked as the only agent, as lead and
-worker. [Build record](../en/BUILD_MEMORY.md#iteration-049-single-wire-v7-image-alora_nvs-partition-and-build-options)
+Iteration 050, 2026-12-09. Claude worked as the only agent, as lead and
+worker. [Build record](../en/BUILD_MEMORY.md#iteration-050-session-start-fix-for-err-095-and-v7-adr-integration-tests)
+
+- ERR-095 fixed on the host (ADR-059): the request-margin start is the
+  default, a budget-limited trial waits for its next group, and a fresh
+  session with a thin margin climbs after one miss. Every Client of the
+  stationary 128-Client soak delivers within 232 frames.
+- H11 in part: integration tests for a returning Client, a strong Client
+  that loses its first Grant and the one-miss climb.
+
+Iteration 049, the same day, built the single image:
 
 - One firmware image, wire v7, for every board (ADR-056). The wire v1,
   v2, v3, v5 and v6 images, their tests and models left the tree. The tag
@@ -65,14 +74,13 @@ request merges or closes.
 
 ## Open risks
 
-- After a Gateway start the ADR advances one SF step per opportunity, and
-  under rotation each opportunity is one sweep. In the host soak, Clients
-  that need SF8 to SF10 took more than 200 frames to deliver (ERR-095,
-  backlog H10).
+- The session-start rules of ADR-059 are host results. The request-margin
+  start relies on the Request-to-DATA SNR offset, which is uncalibrated,
+  and it cost 1.3–4.2% of the deliveries in the model with moving Clients.
 - The `alora_nvs` installation, migration, the watchdog reset, radio
   timing, range, Client security timing and multi-Client delivery are NOT
   MEASURED.
-- The wire-v5 and v6 integration suites left with their profiles. H11
-  ports their ADR scenarios to the v7 harness.
+- Three fixed-roster ADR scenarios still lack a v7 integration test
+  (backlog H11).
 - 915.0 MHz is provisional. The site RF profile is the owner's decision
   (B8).

@@ -169,12 +169,16 @@ AdrReview reviewAdr(AdrState& state, AdrRule rule, uint8_t sf, uint32_t frame,
     const bool higherTrial = probingHigher(state);
     if (higherTrial) {
         const bool admitted = sf == state.desired;
+        const bool expired = frame - state.probeStartedFrame >= p.probeReceiptLimit;
+        // The rotation forms the next group around the desired SF, so a Grant
+        // limited by this group's budget is not a failed trial (ERR-095). Keep
+        // the trial without a cooldown until its deadline.
+        if (!admitted && !expired) return {"recovery_budget"};
         // The Gateway cannot tell a lost Grant from lost DATA. At the highest
         // SF, keep the trial while the Request margin supports that SF.
-        const bool retryMax = lost && sf == phy::maxDataSf && unconfirmedLoss &&
+        const bool retryMax = admitted && lost && sf == phy::maxDataSf && unconfirmedLoss &&
             ++state.trialLosses < p.maxSfTrialLosses;
-        if (!admitted || frame - state.probeStartedFrame >= p.probeReceiptLimit ||
-            (lost && sf == phy::maxDataSf && !retryMax)) {
+        if (!admitted || expired || (lost && sf == phy::maxDataSf && !retryMax)) {
             rollbackProbe(state, frame, p);
             return {admitted ? "recovery_failed" : "recovery_budget", AdrDecision::ROLLBACK};
         }
@@ -212,7 +216,14 @@ AdrReview reviewAdr(AdrState& state, AdrRule rule, uint8_t sf, uint32_t frame,
         if (higherTrial) return {"recovery_wait_ack"};
         const bool weak = !unconfirmedLoss && (legacy ? countMisses(state.degradedHistory) >= p.legacyMisses :
             state.score >= p.upScore && state.estimate.margin(rule, sf, p) < p.upMarginDb);
-        const bool missing = lost && countMisses(state.missedHistory) >= p.legacyMisses;
+        // Until the session delivers once, one usable miss starts the climb
+        // unless the Request margin is good enough to try a lower SF. Under
+        // rotation each review is one sweep, and a Request SNR that overstates
+        // the DATA reach would otherwise cost two sweeps (ERR-095).
+        const bool thinMargin = !std::isfinite(obs.requestSnr) ||
+            obs.requestSnr + p.dataOffsetDb[index] - p.requiredSnrDb[index] < p.downMarginDb;
+        const unsigned needed = state.deliveredSf || !thinMargin ? p.legacyMisses : 1u;
+        const bool missing = lost && countMisses(state.missedHistory) >= needed;
         if (weak || missing) {
             const float score = state.score;
             if (sf == phy::maxDataSf) {

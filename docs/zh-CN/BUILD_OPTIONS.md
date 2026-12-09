@@ -14,18 +14,19 @@
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_ADR_RULE` | `0`、`1`、`2` | `0` | 网关的 SF 规则。`0` 为交付窗口规则，`1` 为 EWMA 余量规则，`2` 为卡尔曼余量规则。 | `adr_rule=LEGACY`、`MARGIN_EWMA` 或 `MARGIN_KALMAN` |
 | `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | 定义即启用 | 关 | 网关把所有 DATA 时隙都授权为 SF7，用于同条件基线。 | `adr_rule=FIXED_SF` |
-| `ADAPTIVE_LORA_REQUEST_SF_START` | `0`、`1` | `0` | 新会话或空闲后的会话直接试用首个 Request 余量所支持的最低 DATA SF，而不是从 SF7 开始（ERR-095）。 | `adr_options=request_sf_start` |
+| `ADAPTIVE_LORA_REQUEST_SF_START` | `0`、`1` | `1` | 新会话或空闲后的会话直接试用首个 Request 余量所支持的最低 DATA SF，而不是从 SF7 开始（ERR-095、ADR-059）。客户端会移动时设为 `0`。 | `adr_options=request_sf_start`，设为 `0` 时不显示 |
 | `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | `0`、`1` | `0` | 已锁定的客户端在三次而非六次首传成功后试用低一级 SF，使过时的高 SF 预留更早结束（ERR-092）。低一级 SF 仍需满足该规则的 SNR 或余量条件。 | `adr_options=early_downshift` |
 | `ADAPTIVE_LORA_SF10_RETRY` | `0`、`1` | `0` | Request 余量支持 SF10 时，SF10 试用可承受一次丢失，因为网关无法区分 Grant 丢失与 DATA 丢失（ERR-095）。 | `adr_options=sf10_retry` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 客户端不排入合成样本，由应用提交载荷，或由操作员发送 `probe`。 | `auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 把 Arduino 主循环任务加入 ESP-IDF 任务看门狗。主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
-多个 SF 选项用 `+` 连接显示，例如 `adr_options=request_sf_start+sf10_retry`。SF 选项只改变网关的决策，
+多个 SF 选项用 `+` 连接显示，例如 `adr_options=request_sf_start+sf10_retry`，出厂镜像显示 `adr_options=request_sf_start`。SF 选项只改变网关的决策，
 客户端可继续使用出厂镜像。仅应用载荷选项只影响客户端。非法取值会使编译失败。
 
-**证据。** 默认策略即公开的算法 3。三个 SF 选项只有主机模型结果，现场未测（NOT MEASURED）。在定种子的
-128 客户端轮换模型中，`ADAPTIVE_LORA_SF10_RETRY` 在八个种子上使每种 ADR 规则的平均最大交付间隔变长，
-因此默认关闭。[模型结果](PROGRESS.md#secure-rotation-experiment)
+**证据。** 默认策略为带 Request 余量起始的算法 3。SF 选项只有主机模型结果，现场未测（NOT MEASURED）。在静止的
+128 客户端浸泡测试中，Request 余量起始使所有客户端在网关启动后 232 帧内完成交付，不启用时需要 336 帧以上。
+在含移动客户端和遮挡的 24 小时轮换模型中，它少交付 1.3–4.2% 的样本，因此客户端会移动的部署可设为 `0`。
+`ADAPTIVE_LORA_SF10_RETRY` 在八个种子上使每种 ADR 规则的平均最大交付间隔变长，因此默认关闭。[模型结果](PROGRESS.md#secure-rotation-experiment)
 
 <a name="build-an-option-image"></a>
 
@@ -41,7 +42,7 @@ cmd /d /c 'set PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_ADR_RULE=2&&set PLATFO
 多个宏写在同一个带引号的值中，以空格分隔：
 
 ```powershell
-cmd /d /c 'set "PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_SF10_RETRY=1"&&set PLATFORMIO_BUILD_DIR=.pio/sf-options&&pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx'
+cmd /d /c 'set "PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=0 -DADAPTIVE_LORA_SF10_RETRY=1"&&set PLATFORMIO_BUILD_DIR=.pio/sf-options&&pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx'
 ```
 
 为运行选项镜像的板卡安装凭据时，用 `--build-dir .pio/adr-kalman/heltec_wifi_lora_32_V3_secure`

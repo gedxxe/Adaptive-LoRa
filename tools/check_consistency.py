@@ -244,7 +244,7 @@ def check(root):
     }
     tokens = (f"`fw={firmware}`", f"`protocol={wire}`", "`profile=secure`", "`loop_watchdog=1`",
               f"`SECURE_PROFILE,schedule_version={schedule}`", f"`period_us={period}`", f"`max_group={group}`",
-              f"`payload_ceiling_bytes={ceiling}`", "`adr_options=none`", "`probe`", "`result=accepted`",
+              f"`payload_ceiling_bytes={ceiling}`", "`adr_options=request_sf_start`", "`probe`", "`result=accepted`",
               "`auto_sample=1`", "`auto_sample=0`", "`ADAPTIVE_LORA_SECURE_APP_ONLY=1`", "`LAST STALE`", "`--replace`")
     for name in GUIDES:
         text = (root / name).read_text(encoding="utf-8")
