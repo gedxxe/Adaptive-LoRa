@@ -109,7 +109,10 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 包括 `period_us=15000000`、该代次的 `registered_count`、`max_group=8`、`payload_ceiling_bytes=32`、
 `adr_rule=LEGACY` 和 `adr_options=none`。选项镜像报告各自的取值。[编译选项](BUILD_OPTIONS.md)
 
-网关启动后先监听一个超帧，约 15 秒后才出现 `result=started` 的第一个 `V3_BEACON_TX`。客户端报告
+每块板还报告 `RF_CONFIG`，其中包括角色记录的 `frequency_khz` 和 `tx_power_dbm`；`CONFIG` 报告载荷上限、负载类型和
+`stored_schema`。请确认网络中每块板卡的频率和载荷上限相同。[配置](CONFIGURATION.md#effective-configuration)
+
+网关启动后先监听一个超帧，约 15 秒后才出现 `result=started` 的第一个 `V3_BEACON_TX`。合成负载的客户端报告
 `auto_sample=1`，每隔 `hello_interval_ms`（默认 3,000 ms）排入一份 32 字节测试样本。客户端 2 的
 第一份样本为 `ID=0002|SEQ=0001|MSG=HELLO WORLD`。轮到本组时客户端发送 Request。在 115200 波特率下
 匹配网关的 `APP_PAYLOAD,`（`bytes=32`）与同帧客户端的 `V3_PAYLOAD_RESULT`（`result=accepted`）。
@@ -133,7 +136,7 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 
 ## 现场测试
 
-使用合成样本并在获准的射频环境测试。镜像保留 915.0 MHz、BW125、SF9 控制、CR4/5 和 22 dBm 发射请求。
+使用合成样本并在获准的射频环境测试。默认记录使用 915.0 MHz 和 22 dBm 发射请求，BW125、SF9 控制、CR4/5 不变；部署配置文件可设定频率和功率。
 辐射测试前核对实际允许的频率、天线增益、EIRP 和空口占用。
 
 1. 网关与客户端 2 近距运行至少五个完整帧。随后网关断电上电，确认网关静默一个超帧后客户端恢复。

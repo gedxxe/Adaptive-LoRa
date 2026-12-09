@@ -1,0 +1,47 @@
+$ python -m unittest tools/test_architecture.py -v
+test_module_graph_has_no_cycle (tools.test_architecture.ArchitectureTests.test_module_graph_has_no_cycle) ... FAIL
+test_project_includes_resolve_and_point_down_the_layers (tools.test_architecture.ArchitectureTests.test_project_includes_resolve_and_point_down_the_layers) ... FAIL
+test_sdk_headers_stay_in_adapters_and_the_composition_root (tools.test_architecture.ArchitectureTests.test_sdk_headers_stay_in_adapters_and_the_composition_root) ... ok
+test_sf_policy_includes_only_its_parameters (tools.test_architecture.ArchitectureTests.test_sf_policy_includes_only_its_parameters) ... ok
+
+======================================================================
+FAIL: test_module_graph_has_no_cycle (tools.test_architecture.ArchitectureTests.test_module_graph_has_no_cycle)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<WORKSPACE>\tools\test_architecture.py", line 110, in test_module_graph_has_no_cycle
+    visit(module, [])
+  File "<WORKSPACE>\tools\test_architecture.py", line 105, in visit
+    visit(nxt, trail + [module])
+  File "<WORKSPACE>\tools\test_architecture.py", line 105, in visit
+    visit(nxt, trail + [module])
+  File "<WORKSPACE>\tools\test_architecture.py", line 105, in visit
+    visit(nxt, trail + [module])
+  File "<WORKSPACE>\tools\test_architecture.py", line 100, in visit
+    self.assertNotIn(module, visiting, " -> ".join(trail + [module]))
+AssertionError: 'config' unexpectedly found in {'config', 'app', 'protocol'} : app -> config -> protocol -> config
+
+======================================================================
+FAIL: test_project_includes_resolve_and_point_down_the_layers (tools.test_architecture.ArchitectureTests.test_project_includes_resolve_and_point_down_the_layers)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<WORKSPACE>\tools\test_architecture.py", line 90, in test_project_includes_resolve_and_point_down_the_layers
+    self.assertEqual([], errors)
+AssertionError: Lists differ: [] != ['include/payload_config.h (config) includ[229 chars]pp)']
+
+Second list contains 3 additional elements.
+First extra element 0:
+'include/payload_config.h (config) includes common/protocol/multiclient_protocol.h (protocol)'
+
+- []
++ ['include/payload_config.h (config) includes '
++  'common/protocol/multiclient_protocol.h (protocol)',
++  'include/project_config.h (config) includes common/protocol/secure_wire.h '
++  '(protocol)',
++  'src/common/diagnostics/display_snapshot.h (diagnostics) includes '
++  'app/payload_port.h (app)']
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.095s
+
+FAILED (failures=2)
+Exit code: 1

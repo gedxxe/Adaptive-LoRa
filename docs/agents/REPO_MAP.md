@@ -55,11 +55,11 @@ against a host stand-in that records each partition label.
 
 | Suite | Covers |
 |---|---|
-| `test_role_config`, `test_config_store`, `test_provisioning_console` | Role record, NVS blob, readback, the `alora_nvs` partition label of the `Preferences` adapter and the console parser |
+| `test_role_config`, `test_config_store`, `test_provisioning_console` | Role record schema 2 and the schema 1 migration, every field's range, golden vectors shared with the provisioning tool, a seeded round-trip property, NVS readback, the `alora_nvs` partition label of the `Preferences` adapter and the console parser |
 | `test_serial_logger` | Bounded log queue and whole-line drops |
 | `test_radio_driver`, `test_sx1262_adapter` | Radio state, deadlines, IRQ handling and the SX1262 adapter |
 | `test_adr_policy` | SF policy rules, trials, receipts and the SF build options |
-| `test_rotation` | Registry IDs and the group selector |
+| `test_rotation` | Registry IDs, the group selector and every payload ceiling from 1 to 64 B at each DATA SF |
 | `test_runtime` | Provisioning, status lines, config save, serial budget, reboot and display gating |
 | `test_display` | OLED pages and bus failure handling |
 | `test_secure_link` | Crypto vectors, envelope, provisioning, timing budget, log secrecy, ADR integration and soaks up to 128 Clients |
@@ -76,14 +76,15 @@ against a host stand-in that records each partition label.
 
 | Tool | Purpose | Test |
 |---|---|---|
-| `check_consistency.py` | Pins current facts in documents to the source, links, SPDX lines and this guide's ledger | `test_check_consistency.py` |
+| `check_consistency.py` | Pins current facts in documents to the source, the provisioning tool's limits to the headers, links, SPDX lines and this guide's ledger | `test_check_consistency.py` |
+| `test_architecture.py` | Checks the module layers, the absence of cycles and where SDK headers may appear | Itself |
 | `model_multiclient.py` | The v7 frame budget by term and the rotation sweeps | `test_model_multiclient.py` |
 | `adr_sim.py` + `adr_sim_driver.cpp` | One-Client ADR experiment with the production policy | `test_adr_sim.py` |
 | `secure_rotation_model.py` + `.cpp` | 128-Client rotation experiment with the production selector, policy and SF options | Run by hand, outputs in `logs/test/` |
 | `adr_shadow.py` | Offline SF evaluation from Gateway logs | `test_adr_shadow.py` |
 | `capture_bench.py` | Records a Gateway and up to eight Client ports with timestamps and hashes | `test_capture_bench.py` |
 | `capture_join.py` | Joins one capture into one CSV row per Client per Gateway frame | `test_capture_join.py` |
-| `secure_provision.py` | Offline credential and NVS image generation | `test_secure_provision.py` |
+| `secure_provision.py` | Offline credential and NVS image generation, from options or a deployment profile in `profiles/` | `test_secure_provision.py` |
 | `install_secure_nvs.py` | Checked installation into `alora_nvs`, migration from the default `nvs`, replacement | `test_secure_provision.py` |
 | `reproducible_build.py` | Pins `SOURCE_DATE_EPOCH` for firmware builds | `test_reproducible_build.py` |
 | `native_secure_crypto.py` | Adds the Mbed TLS sources to `native` | Used by the build |

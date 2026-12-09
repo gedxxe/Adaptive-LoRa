@@ -8,7 +8,7 @@ far. It also ranks the known failure modes and the technical debt. Counts
 and measurements stay in [PROGRESS](PROGRESS.md). Open work stays in the
 [backlog](../agents/BACKLOG.md). This page points to both.
 
-Last reviewed: iteration 052, 2026-12-09.
+Last reviewed: iteration 053, 2026-12-10.
 
 ## Evidence classes
 
@@ -35,7 +35,7 @@ The requirements come from [AGENTS.md](../../AGENTS.md) and the
 
 | ID | Requirement | Implementation | Tests | Evidence |
 |---|---|---|---|---|
-| R1 | One PHY definition: 915.0 MHz provisional, BW125, CR4/5, preamble 8, sync word 0x12, 22 dBm, 140 mA OCP | `include/radio_config.h`, `src/common/radio/sx1262_hardware.cpp` | `test_sx1262_adapter`, `test_begin_selects_v32_tcxo_dcdc_and_restored_research_phy`; the checker pins every value | HOST VERIFIED. RF output NOT VERIFIED (B7, B8). |
+| R1 | One modulation definition: BW125, CR4/5, preamble 8, sync word 0x12. The provisioned frequency and TX power stay inside the board profile: 902,063–927,937 kHz, −9 to 22 dBm, 140 mA OCP | `include/radio_config.h`, `include/board_profile.h`, `src/common/radio/sx1262_hardware.cpp` | `test_sx1262_adapter`, `test_begin_applies_provisioned_rf_and_refuses_values_outside_the_board`, `test_frequency_stays_inside_the_board_band`, `test_tx_power_stays_inside_the_pa_range`; the checker pins every value | HOST VERIFIED. RF output NOT VERIFIED (B7, B8). |
 | R2 | One radio: control at SF9, DATA at SF7–SF10, never two SFs at once | `src/app/multiclient_link.cpp` (`prepareSf`), `src/common/radio/radio_driver.*` | `test_radio_driver`; the soaks in `test_secure_link` check that no two packets overlap | HOST VERIFIED, SIMULATED. Retune time NOT VERIFIED (B3). |
 | R3 | Slot calendar: 15 s frame, 20 ms retune lead, 80 ms receive half-window, at most 8 Clients per frame | `src/common/protocol/multiclient_protocol.*` | `capacity_accounts_for_each_secure_frame_and_guard`, `secure_reservation_matches_the_published_model`, `single_client_closed_form_matches_reservation`, soaks | SIMULATED. Timing NOT VERIFIED (B3). |
 | R4 | Fixed buffers, little-endian codec, 28-byte header, 96-byte inner frame, envelope up to 237 B | `src/common/protocol/frame_codec.*`, `secure_wire.h` | `data_rejects_each_altered_byte_and_all_short_lengths`, `wire_shape_and_gateway_restart_reject_old_requests`, `test_role_config` | HOST VERIFIED |
@@ -45,7 +45,7 @@ The requirements come from [AGENTS.md](../../AGENTS.md) and the
 | R8 | Up to 128 registered Clients served in turn | `multiclient_protocol.*` (selector), `multiclient_link.cpp` | `test_rotation`, `full_secure_registry_serves_each_of_128_clients_once_per_sweep`, `randomized_128_client_secure_rotation_keeps_invariants`, `last_registered_client_waits_and_delivers_on_its_group` | SIMULATED. Only one pair has run on hardware. |
 | R9 | A slot whose preparation runs late is skipped without SET_TX | `src/common/radio/radio_driver.*`, `multiclient_link.cpp` | `missed_crypto_deadline_does_not_start_radio_tx`, `secure_beacon_preparation_overrun_does_not_issue_set_tx`, `radio_stages_secure_packet_and_propagates_bounded_launch_failure` | HOST VERIFIED |
 | R10 | One image. The credential record selects the role. Missing or invalid records keep the radio off. | `src/app/firmware_runtime.cpp`, `secure_link.cpp` | `failed_read_and_invalid_provisioning_keep_radio_off`, `provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display`, `wrong_and_revoked_client_credentials_are_rejected` | HOST VERIFIED. Both roles loaded their credentials on `0.2.0`. `0.3.0-alpha.1` NOT VERIFIED (B1). |
-| R11 | Role and credentials only in `alora_nvs`, NVS schema 1, keys and blob unchanged | `src/app/preferences_config_storage.cpp`, `nvs_config_store.cpp`, `partitions.csv`, `tools/install_secure_nvs.py` | `test_firmware_adapter_uses_only_the_dedicated_partition`, `test_config_store`, `test_secure_provision.py`; the checker compares the partition label | HOST VERIFIED. Upload, migration and an erased default `nvs` NOT VERIFIED (B6, B9). |
+| R11 | Role and credentials only in `alora_nvs`; the role record is schema 2 and schema 1 still loads with defaults; keys and blob layout of each schema unchanged | `src/app/preferences_config_storage.cpp`, `nvs_config_store.cpp`, `src/common/config/device_config.cpp`, `partitions.csv`, `tools/install_secure_nvs.py` | `test_firmware_adapter_uses_only_the_dedicated_partition`, `test_load_reports_the_stored_schema`, `test_schema_1_record_migrates_with_defaults`, `test_config_store`, `test_secure_provision.py`; the checker compares the partition label | HOST VERIFIED. Upload, migration and an erased default `nvs` NOT VERIFIED (B6, B9). |
 | R12 | No credential or payload bytes in any log | `src/common/diagnostics/serial_logger.*`, `multiclient_link.cpp`, `firmware_runtime.cpp` | `secure_logs_carry_no_payload_or_credential_bytes` | HOST VERIFIED for the fixture secrets on the tested paths |
 | R13 | A running node refuses configuration writes. Credentials are installed offline. | `firmware_runtime.cpp` | `running_node_refuses_config_save_and_registry_overflow`, `config_save_in_provisioning_verifies_and_waits_for_reboot`; the `test_secure_link` storage fails any write | HOST VERIFIED |
 | R14 | Bounded hot paths: no heap allocation, no `String`, bounded parsing and logging | `provisioning_console.*`, `serial_logger.*`, RadioLib with `RADIOLIB_STATIC_ONLY=1` | `serial_input_is_bounded_per_loop_and_spans_loops`, `test_provisioning_console`, `test_serial_logger` | HOST VERIFIED by test and inspection. Heap and stack NOT VERIFIED (B2). |
@@ -60,6 +60,10 @@ The requirements come from [AGENTS.md](../../AGENTS.md) and the
 | R23 | Captures keep every port and join into one row per Client per frame | `tools/capture_bench.py`, `tools/capture_join.py` | `tools/test_capture_bench.py`, `tools/test_capture_join.py` | HOST VERIFIED on synthetic logs |
 | R24 | Two clean builds of one commit give the same image | `tools/reproducible_build.py` | `tools/test_reproducible_build.py`, the iteration 049 build pair | HOST VERIFIED in iteration 049, not repeated since |
 | R25 | Current documents match the source | `tools/check_consistency.py` | `tools/test_check_consistency.py` | HOST VERIFIED |
+| R26 | Every provisioned setting has a unit, a range and a default; invalid, inconsistent or newer records keep the radio off; the effective settings are reported | `src/common/config/device_config.*`, `src/app/provisioning_console.cpp`, `firmware_runtime.cpp` | `test_role_config` (21 cases, a seeded round-trip property and golden vectors), `test_rf_payload_and_workload_fields`, `provisioned_settings_reach_the_radio_schedule_and_report`, `schema_1_record_boots_with_defaults_and_reports_its_schema`, `invalid_or_newer_records_fail_closed`, `client_workload_and_payload_ceiling_follow_the_record` | HOST VERIFIED. `RF_CONFIG` on a board NOT VERIFIED (B1). |
+| R27 | Every payload ceiling from 1 to 64 B stays schedulable for the full registry | `multiclient_protocol.*`, the build-time assertion for one Client at 64 B and SF10 | `every_payload_ceiling_serves_the_full_registry_at_each_sf`, `single_client_closed_form_matches_reservation` | HOST VERIFIED |
+| R28 | Module layers point down, without cycles; SDK headers stay in adapters | Every firmware file | `tools/test_architecture.py` | HOST VERIFIED |
+| R29 | The provisioning tool writes only records the firmware accepts, from options or a deployment profile | `tools/secure_provision.py`, `tools/profiles/` | `test_role_record_matches_the_firmware_golden_vectors`, `test_example_profiles_generate_matching_records`, `test_profile_errors_stop_before_creation`; the checker ties the tool's limits to the headers | HOST VERIFIED |
 
 ## Readiness
 
@@ -109,6 +113,8 @@ MEASURED. It needs field data, so the table does not rate it.
 | F12 | A flash rollback restores revoked credentials | A revoked Client is accepted again | Operator procedure: a new generation for all active boards after a restore | [Replace or revoke credentials](BENCH_RUNBOOK.md#replace-or-revoke-credentials) | HIGH | No firmware rollback counter. Secure Boot and flash encryption need their own board acceptance. |
 | F13 | Altered or replayed packets | Forged control or DATA | Signatures, CCM tags, session boot IDs | R5 and R6 tests | CRITICAL if it failed | HOST VERIFIED only. A compromised Gateway is out of scope. |
 | F14 | Wrong RF variant, no antenna or a weak supply | PA damage or brownout resets | Bench safety rules in [AGENTS.md](../../AGENTS.md#bench-and-rf-safety) | Operator checks | HIGH | Board records pending (B7) |
+| F15 | Boards of one network provisioned with different frequencies or payload ceilings | A Client never hears the Gateway, or drops its Beacons as `invalid_group` | One deployment profile writes every record of a network; `RF_CONFIG` and `CONFIG` report the values | Status lines on every board; `V3_DROP` with `invalid_group` | HIGH | The frequency is not carried in a signed frame, so a mismatch shows as silence. See TD11. |
+| F16 | A schema 2 record on an image without schema 2 support | The board stays in provisioning | Fail-closed decode: unknown size or schema | `CONFIG_INVALID` | MEDIUM | Update every board to one release (AGENTS.md) |
 
 ## Technical debt
 
@@ -126,6 +132,7 @@ Ranked by severity, then by how much it blocks the next milestone.
 | TD8 | LOW | Image reproducibility not checked since iteration 049 | Release hashes need a fresh pair of builds | Repeat the recipe before the next release | [Reproducible images](../agents/VERIFY.md#reproducible-images) |
 | TD9 | LOW | The wire-v7 suite runs about ten minutes | Slower verification | Keep; split the soaks only if the matrix becomes a bottleneck | — |
 | TD10 | LOW | No contention baseline and no per-option capacity study | Comparative claims are limited | H5 and H2 | H2, H5 |
+| TD11 | LOW | The network's frequency and payload ceiling are not bound to the credential generation | A board provisioned by hand with another value is silent instead of refused with a reason | Bind a digest of the network profile into the credential record; needs an ADR and a credential format version | H13 |
 
 ## Updating this page
 

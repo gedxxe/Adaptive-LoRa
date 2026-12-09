@@ -85,6 +85,8 @@
 15 秒的帧。主机测试对 1 到 64 字节的每个上限和每个 DATA SF 运行全部 128 个登记位置，每轮各服务一次，且每组都放得进帧。
 上限越大，每帧的客户端越少，一轮所需时间越长。[容量表](SCHEDULED_LINK.md#frame-capacity)按 32 字节计算。
 
+<a name="effective-configuration"></a>
+
 ## 实际生效的配置
 
 启动时和执行 `status` 时，固件报告正在使用的值：

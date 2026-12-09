@@ -815,3 +815,35 @@ Arduino `Preferences` adapter, against a host stand-in that refuses a
 firmware build, so the partition label of ERR-023 is tested at the
 adapter instead of only by construction. The firmware sources are
 unchanged by this.
+
+## ADR-063 — Provisioned RF, payload and workload settings in role record schema 2
+
+The channel frequency, TX power, payload ceiling and Client workload move
+from compile-time constants and a build option into the role record,
+schema 2 (32 B). `include/board_profile.h` holds every board fact and
+bounds the RF values: 902–928 MHz with half a channel inside each edge,
+and −9 to 22 dBm. The modulation, the slot calendar, the crypto
+allowances, the frame and buffer sizes and the ADR parameters stay
+compile-time invariants, because airtime, memory bounds and the wire
+agreement depend on them. The firmware still reads schema 1 with the
+documented defaults and never rewrites it at boot. A save writes schema 2
+and verifies the readback byte for byte. A newer schema or any value out
+of range keeps the radio off. The Gateway announces its ceiling in the
+signed Beacon as before, so wire v7 is unchanged, and every ceiling up to
+64 B is shown schedulable for the full registry. `ADAPTIVE_LORA_SECURE_APP_ONLY`
+now only selects the default workload. The provisioning tool writes the
+records from a deployment profile without a default frequency or power,
+and the consistency checker ties its limits to the headers. The NVS keys,
+namespaces and partition of ADR-053 and ADR-057 are unchanged. This
+refines ADR-056.
+
+## ADR-064 — Module layers checked by the include graph
+
+The firmware modules form the layers config, protocol, settings, radio,
+diagnostics, app and entry. Includes point down only, the module graph
+has no cycle, SDK and board headers stay in the adapters and the
+composition root, and the SF policy includes only its parameters.
+`tools/test_architecture.py` checks these rules in every Python test run.
+The payload result types move to the protocol layer and
+`include/payload_config.h` is removed (ERR-100). Existing seams stay:
+`ConfigStorage`, `RadioHardware`, `RadioTransport` and `PayloadPort`.

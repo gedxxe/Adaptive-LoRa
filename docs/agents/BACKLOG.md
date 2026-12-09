@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 052, 2026-12-10.
+Last reviewed: iteration 053, 2026-12-10.
 [Technical debt and failure modes](../en/ASSURANCE.md)
 
 ## Milestones
@@ -34,7 +34,8 @@ serial tokens and the run record, and analyzes the logs afterwards.
 
 - **B1. Pair on the current image.** Flash `0.3.0-alpha.1` on both
   boards, provision or migrate them, and check `auto_sample=1` and
-  `loop_watchdog=1`. Match three consecutive Gateway `APP_PAYLOAD` lines
+  `loop_watchdog=1`, and that `RF_CONFIG` shows the frequency and TX
+  power of the records. Match three consecutive Gateway `APP_PAYLOAD` lines
   with Client `result=accepted` without typing `probe`. Restart the
   Gateway and check the next delivery, which follows the Gateway's quiet
   superframe. Record the time from reset to the first `STATUS` line.
@@ -129,6 +130,11 @@ Agents can do these without hardware.
   flash encryption and an anti-rollback counter, each with its board
   acceptance step. Needs an owner decision and an ADR.
   [F12](../en/ASSURANCE.md#failure-modes)
+- **H13. Bind the network profile to the credential generation.**
+  Carry a digest of the frequency, TX power and payload ceiling in the
+  credential record, so a board with other values is refused with a
+  reason instead of staying silent (TD11, F15). Needs a credential format
+  version, an ADR and a migration path in the installer.
 
 ## Scaling to 128 Clients
 

@@ -8,7 +8,7 @@
 
 <a name="flash-and-configure"></a>
 
-[Flash and provision](docs/en/BENCH_RUNBOOK.md) · [Protocol and equations](docs/en/SCHEDULED_LINK.md) · [Build options](docs/en/BUILD_OPTIONS.md) · [Results and research plan](docs/en/PROGRESS.md)
+[Flash and provision](docs/en/BENCH_RUNBOOK.md) · [Protocol and equations](docs/en/SCHEDULED_LINK.md) · [Configuration](docs/en/CONFIGURATION.md) · [Build options](docs/en/BUILD_OPTIONS.md) · [Results and research plan](docs/en/PROGRESS.md)
 
 ![Gateway and Clients share a fixed control PHY and use per-Client DATA spreading factors](docs/research/figures/adaptive-architecture.svg)
 
@@ -57,6 +57,8 @@ The listings show the schedule and its security checks. [LaTeX source](docs/rese
 ## Build options
 
 The factory image needs no options. Compile-time options select the ADR rule (delivery window, EWMA or Kalman), a fixed-SF7 baseline, three experimental SF policy changes, application-only Clients and the loop watchdog. Each option is reported in serial status. [Build options](docs/en/BUILD_OPTIONS.md)
+
+Site settings are not compiled in. The channel frequency, TX power, payload ceiling and Client workload live in each board's role record, written offline from a deployment profile and checked against the board profile before the radio starts. [Configuration](docs/en/CONFIGURATION.md)
 
 ## Q&A
 

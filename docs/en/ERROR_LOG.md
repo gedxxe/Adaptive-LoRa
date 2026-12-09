@@ -1789,3 +1789,38 @@ run from that window was discarded and repeated: the failing watchdog
 test against the unfixed source, then the full matrix. Before stopping a
 background run, end its whole process tree and check that no `pio` or
 `program.exe` process remains.
+
+### Status note — iteration 053, 2026-12-10
+
+The same class of fault recurred once. A checker edit passed through a
+shell here-document turned the regular-expression escape for a word
+boundary into a backspace character, and the checker then failed on its
+own run. The file was repaired with a script written to disk, and a scan
+of every changed file found no other control character. Edit scripts go
+to a file first, without exception.
+
+## ERR-100 — Module layers depended upward and in a cycle
+
+Severity LOW. Status FIXED — verified on the host. Iteration 053, firmware
+module structure, firmware `0.3.0-alpha.1`, no behavior change.
+
+The new include-graph test `tools/test_architecture.py` failed on `main`
+at `d0e5c6f` with three edges against the documented direction and one
+module cycle. `common/diagnostics/display_snapshot.h` included
+`app/payload_port.h` for the payload result type, so diagnostics
+depended on the application layer. `include/project_config.h` included
+`common/protocol/secure_wire.h` for the radio packet limit while the
+protocol headers include `project_config.h`, a config, protocol, config
+cycle. `include/payload_config.h` included the protocol header for one
+`static_assert`. Constants and result types sat where they were first
+needed. The payload types moved to `common/protocol/payload_types.h`,
+the packet limit became a resource constant that `secure_wire.h` checks,
+and `payload_config.h` was removed: `project_config.h` holds the payload
+ceiling default and the synthetic sample size, and the protocol header
+checks both against a DATA frame (ADR-064). Two files that compiled only
+through the removed transitive includes now include what they use. With
+the same `SOURCE_DATE_EPOCH` the firmware image differs from `main` only
+in the 32 B ELF SHA-256 of the application descriptor and the 33 B image
+digest, so every loaded byte is unchanged.
+[Red](../../logs/test/iteration-053-red-architecture.log) ·
+[Image comparison](../../logs/build/iteration-053-image-compare.log)

@@ -490,3 +490,20 @@ ADR-056 中的看门狗。
 HOST VERIFIED、SIMULATED、HARDWARE VERIFIED、FIELD VERIFIED 和 NOT VERIFIED。与工程记录一样，该页面只有英文版，一致性检查会核对其链接。
 主机测试环境现在也构建 Arduino `Preferences` 适配器，使用拒绝固件构建的主机替身，因此 ERR-023 的分区标签在适配器层面得到测试，
 不再只依靠设计保证。固件源码不因此改变。
+
+## ADR-063 — 在角色记录架构 2 中配置射频、载荷与负载类型
+
+信道频率、发射功率、载荷上限和客户端负载类型从编译期常量和编译选项移入角色记录架构 2（32 字节）。`include/board_profile.h`
+保存所有板卡事实，并限定射频取值：902–928 MHz 且信道两侧各留半个带宽，发射功率 −9 至 22 dBm。调制、时隙表、加密时间预算、
+帧与缓冲区大小以及 ADR 参数仍为编译期不变量，因为空口时间、内存上界和空口约定依赖这些值。固件仍按文档中的默认值读取架构 1，
+启动时从不改写。保存时写入架构 2 并逐字节核对回读。更新的架构或任何超出范围的值都会使无线芯片保持关闭。网关仍在签名信标中
+公布其上限，因此空口 v7 不变，且已验证 64 字节以内的每个上限都能调度全部登记位置。`ADAPTIVE_LORA_SECURE_APP_ONLY` 现在只选择
+默认负载类型。配置工具根据部署配置文件写入记录，其中频率和功率没有默认值，一致性检查把工具的限值与头文件绑定。ADR-053 和
+ADR-057 的 NVS 键、命名空间和分区不变。本决策细化了 ADR-056。
+
+## ADR-064 — 由包含关系图检查的模块分层
+
+固件模块分为 config、protocol、settings、radio、diagnostics、app 和 entry 各层。包含关系只向下指向，模块图无环，SDK 和板卡
+头文件只出现在适配器和组装入口中，SF 策略只包含其参数。`tools/test_architecture.py` 在每次运行 Python 测试时检查这些规则。
+载荷结果类型移至 protocol 层，`include/payload_config.h` 被删除（ERR-100）。现有接缝保持不变：`ConfigStorage`、`RadioHardware`、
+`RadioTransport` 和 `PayloadPort`。
