@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "firmware_runtime.h"
+#include "board_profile.h"
 #if !defined(ADAPTIVE_LORA_NATIVE_TEST)
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
@@ -21,15 +22,20 @@ constexpr bool adaptDataSf = true;
 constexpr const char* profile = "secure";
 constexpr uint32_t kClientDisplayStartupUs = 400000;
 }
-void FirmwareRuntime::showConfig(const DeviceConfig& c, const char* scope, const char* validity) {
-    char line[320];
+void FirmwareRuntime::showConfig(const DeviceConfig& c, const char* scope, const char* validity, uint16_t storedSchema) {
+    char stored[8] = "N/A";
+    if (storedSchema) std::snprintf(stored, sizeof(stored), "%u", unsigned(storedSchema));
+    char line[384];
     std::snprintf(line, sizeof(line),
-        "event=CONFIG,scope=%s,role=%s,network_id=%u,node_id=%u,gateway_id=%u,schema=%u,validity=%s,hello_interval_ms=%" PRIu32,
-        scope, roleName(c.role), c.networkId, c.nodeId, c.gatewayId, c.schema, validity, c.helloIntervalMs);
+        "event=CONFIG,scope=%s,role=%s,network_id=%u,node_id=%u,gateway_id=%u,schema=%u,validity=%s,hello_interval_ms=%" PRIu32
+        ",frequency_khz=%" PRIu32 ",tx_power_dbm=%d,payload_ceiling_bytes=%u,workload=%s,stored_schema=%s",
+        scope, roleName(c.role), c.networkId, c.nodeId, c.gatewayId, c.schema, validity, c.helloIntervalMs,
+        c.rf.frequencyKhz, int(c.rf.txPowerDbm), unsigned(c.payloadCeiling), workloadName(c.workload), stored);
     log_.text(line);
 }
 void FirmwareRuntime::status() {
-    showConfig(loaded_, loadError_ ? "inactive_defaults" : "loaded", loadError_ ? loadError_ : "valid");
+    showConfig(loaded_, loadError_ ? "inactive_defaults" : "loaded", loadError_ ? loadError_ : "valid",
+               loadError_ ? 0 : store_.storedSchema());
     char line[320];
     std::snprintf(line, sizeof(line),
         "event=STATUS,mode=%s,radio=%s,chip=%s,fw=%s,protocol=%u,build_id=%s,reset_reason=%d,log_dropped=%" PRIu32
@@ -42,13 +48,23 @@ void FirmwareRuntime::status() {
     std::snprintf(line, sizeof(line),
         "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u",
         unsigned(multiclient::kScheduleVersion), unsigned(payload_.pending()),
-        unsigned(autoSample_ && loaded_.role == DeviceRole::CLIENT));
+        unsigned(syntheticWorkload()));
+    log_.text(line);
+    // The effective radio settings: provisioned RF values, fixed modulation
+    // and the board profile that bounds them.
+    std::snprintf(line, sizeof(line),
+        "event=RF_CONFIG,board=%s,frequency_khz=%" PRIu32 ",tx_power_dbm=%d,bandwidth_khz=%.0f,coding_rate=4/%u"
+        ",preamble_symbols=%u,sync_word=0x%02X,control_sf=%u,data_sf=%u-%u,ocp_ma=%.0f,band_khz=%" PRIu32 "-%" PRIu32,
+        board::name, loaded_.rf.frequencyKhz, int(loaded_.rf.txPowerDbm), phy::bandwidthKhz,
+        unsigned(phy::codingRateDenominator), unsigned(phy::preambleSymbols), unsigned(phy::privateSyncWord),
+        unsigned(phy::controlSf), unsigned(phy::dataSf), unsigned(phy::maxDataSf), board::txCurrentLimitMa,
+        board::bandLowKhz, board::bandHighKhz);
     log_.text(line);
     if (!loadError_ && loaded_.role == DeviceRole::GATEWAY) {
         std::snprintf(line, sizeof(line), "event=SCHEDULE_CONFIG,period_us=%" PRIu32
                       ",registered_count=%u,max_group=%u,payload_ceiling_bytes=%u,adr_rule=%s,adr_options=%s",
                       multiclient::kAdaptivePeriodUs, unsigned(security_.population()),
-                      unsigned(multiclient::kMaxClients), unsigned(kDefaultPayloadCeiling),
+                      unsigned(multiclient::kMaxClients), unsigned(loaded_.payloadCeiling),
                       adaptDataSf ? adrRuleName(kFirmwareAdrRule) : "FIXED_SF", adrOptionsName());
         log_.text(line);
     }
@@ -99,11 +115,11 @@ void FirmwareRuntime::setup() {
     if (loadError_) {
         log_.event("PROVISIONING", "radio_disabled");
     } else {
-        const int16_t code = radio_.begin();
+        const int16_t code = radio_.begin(loaded_.rf);
         log_.event("RADIO_INIT", code ? "failed" : radio_.chip(), nullptr, nullptr, code);
         if (!code) {
             link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
-                          kDefaultPayloadCeiling, security_, adaptDataSf);
+                          loaded_.payloadCeiling, security_, adaptDataSf);
             if (loaded_.role == DeviceRole::CLIENT && display_ && !display_->error())
                 clientDisplayUntil_ = static_cast<uint64_t>(esp_timer_get_time()) + kClientDisplayStartupUs;
         }
@@ -130,6 +146,15 @@ void FirmwareRuntime::command(ConsoleAction action) {
             std::snprintf(line, sizeof(line), "command=config set hello-interval-ms <%" PRIu32 "..%" PRIu32 ">",
                           kMinHelloIntervalMs, kMaxHelloIntervalMs);
             log_.text(line);
+            std::snprintf(line, sizeof(line), "command=config set frequency-khz <%" PRIu32 "..%" PRIu32 ">",
+                          board::minFrequencyKhz, board::maxFrequencyKhz);
+            log_.text(line);
+            std::snprintf(line, sizeof(line), "command=config set tx-power-dbm <%d..%d>",
+                          int(board::minTxPowerDbm), int(board::maxTxPowerDbm));
+            log_.text(line);
+            std::snprintf(line, sizeof(line), "command=config set payload-bytes <1..%u>", unsigned(multiclient::kMaxData));
+            log_.text(line);
+            log_.text("command=config set workload application|synthetic");
             log_.text("command=probe (queue one synthetic 32-byte report on the Client)");
             break;
         }
@@ -140,7 +165,7 @@ void FirmwareRuntime::command(ConsoleAction action) {
                           "The link probe is one synthetic sample");
             const auto result = submitPayload(reinterpret_cast<const uint8_t*>(sample), sizeof(sample) - 1);
             log_.event("SECURE_PROBE", result == SubmitResult::QUEUED ? "queued" :
-                (result == SubmitResult::BUSY ? "busy" : "inactive"));
+                result == SubmitResult::BUSY ? "busy" : result == SubmitResult::TOO_LARGE ? "too_large" : "inactive");
             break;
         }
         case ConsoleAction::SHOW: {
@@ -170,7 +195,7 @@ void FirmwareRuntime::command(ConsoleAction action) {
 }
 SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length) {
     if (!link_ || loaded_.role != DeviceRole::CLIENT || rebootPending_) return SubmitResult::INACTIVE;
-    if (length > kDefaultPayloadCeiling) return SubmitResult::TOO_LARGE;
+    if (length > loaded_.payloadCeiling) return SubmitResult::TOO_LARGE;
     return payload_.submit(bytes, length);
 }
 
@@ -188,7 +213,7 @@ bool FirmwareRuntime::receivePayload(void* context, const PayloadDelivery& packe
 }
 
 void FirmwareRuntime::queueSample(uint64_t now) {
-    if (!autoSample_ || loaded_.role != DeviceRole::CLIENT || now < nextReport_) return;
+    if (!syntheticWorkload() || now < nextReport_) return;
     nextReport_ = now + uint64_t(loaded_.helloIntervalMs) * 1000;
     if (payload_.pending()) return;
     char sample[sizeof("ID=0000|SEQ=0000|MSG=HELLO WORLD")];

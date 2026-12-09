@@ -4,6 +4,7 @@
 #include <initializer_list>
 #include "common/radio/sx1262_hardware.h"
 #include "common/radio/radio_driver.h"
+#include "board_profile.h"
 using namespace adaptive_lora;
 using namespace host_adapter;
 namespace {
@@ -15,7 +16,7 @@ void test_module_constructor_uses_v32_radio_pins_and_spi_settings() {
     TEST_ASSERT_EQUAL_INT(MSBFIRST, s.bitOrder); TEST_ASSERT_EQUAL_INT(SPI_MODE0, s.mode);
 }
 void test_begin_selects_v32_tcxo_dcdc_and_restored_research_phy() {
-    Sx1262Hardware h; TEST_ASSERT_EQUAL_INT(0, h.begin()); const auto& s = state();
+    Sx1262Hardware h; TEST_ASSERT_EQUAL_INT(0, h.begin({})); const auto& s = state();
     TEST_ASSERT_EQUAL_INT(9, s.spiSck); TEST_ASSERT_EQUAL_INT(11, s.spiMiso);
     TEST_ASSERT_EQUAL_INT(10, s.spiMosi); TEST_ASSERT_EQUAL_INT(8, s.spiCs);
     TEST_ASSERT_EQUAL_INT(SPI_BEGIN, s.trace[0]); TEST_ASSERT_EQUAL_INT(BEGIN, s.trace[1]);
@@ -27,20 +28,35 @@ void test_begin_selects_v32_tcxo_dcdc_and_restored_research_phy() {
     TEST_ASSERT_EQUAL_INT(CURRENT_LIMIT, s.trace[2]);
     TEST_ASSERT_FALSE(s.ldo);
 }
+// Provisioned RF settings reach RadioLib; the modulation and board values do
+// not change. Values outside the board profile never reach the radio.
+void test_begin_applies_provisioned_rf_and_refuses_values_outside_the_board() {
+    phy::RfSettings rf; rf.frequencyKhz = 923200; rf.txPowerDbm = 14;
+    { Sx1262Hardware h; TEST_ASSERT_EQUAL_INT(0, h.begin(rf)); const auto& s = state();
+      TEST_ASSERT_EQUAL_FLOAT(923.2f, s.frequency); TEST_ASSERT_EQUAL_INT8(14, s.power);
+      TEST_ASSERT_EQUAL_FLOAT(125, s.bandwidth); TEST_ASSERT_EQUAL_UINT8(0x12, s.sync);
+      TEST_ASSERT_EQUAL_FLOAT(140.0f, s.currentLimit); }
+    rf.frequencyKhz = board::maxFrequencyKhz + 1;
+    { state() = State{}; Sx1262Hardware h; TEST_ASSERT_EQUAL_INT(RADIOLIB_ERR_INVALID_FREQUENCY, h.begin(rf));
+      TEST_ASSERT_EQUAL_UINT(0, state().calls[BEGIN]); TEST_ASSERT_EQUAL_UINT(0, state().calls[SPI_BEGIN]); }
+    rf.frequencyKhz = board::minFrequencyKhz; rf.txPowerDbm = board::maxTxPowerDbm + 1;
+    { state() = State{}; Sx1262Hardware h; TEST_ASSERT_EQUAL_INT(RADIOLIB_ERR_INVALID_OUTPUT_POWER, h.begin(rf));
+      TEST_ASSERT_EQUAL_UINT(0, state().calls[BEGIN]); }
+}
 void test_begin_failure_reaches_actual_driver_without_enabling_irq() {
     Sx1262Hardware h; RadioDriver driver(h); state().codes[BEGIN] = -701;
-    TEST_ASSERT_EQUAL_INT(-701, driver.begin());
+    TEST_ASSERT_EQUAL_INT(-701, driver.begin({}));
     TEST_ASSERT_EQUAL_UINT(0, state().calls[CURRENT_LIMIT]); TEST_ASSERT_EQUAL_UINT(0, state().calls[HEADER]);
     TEST_ASSERT_EQUAL_UINT(0, state().calls[IRQ]);
 }
 void test_current_limit_failure_keeps_radio_inactive() {
     Sx1262Hardware h; RadioDriver driver(h); state().codes[CURRENT_LIMIT] = -708;
-    TEST_ASSERT_EQUAL_INT(-708, driver.begin());
+    TEST_ASSERT_EQUAL_INT(-708, driver.begin({}));
     TEST_ASSERT_FALSE(driver.healthy());
     TEST_ASSERT_EQUAL_UINT(0, state().calls[HEADER]); TEST_ASSERT_EQUAL_UINT(0, state().calls[IRQ]);
 }
 void test_actual_driver_reasserts_header_crc_before_irq_registration() {
-    Sx1262Hardware h; RadioDriver driver(h); TEST_ASSERT_EQUAL_INT(0, driver.begin());
+    Sx1262Hardware h; RadioDriver driver(h); TEST_ASSERT_EQUAL_INT(0, driver.begin({}));
     const auto& s = state(); TEST_ASSERT_EQUAL_UINT8(2, s.crc);
     TEST_ASSERT_EQUAL_INT(HEADER, s.trace[3]); TEST_ASSERT_EQUAL_INT(CRC, s.trace[4]);
     TEST_ASSERT_EQUAL_INT(IRQ, s.trace[5]); TEST_ASSERT_NOT_NULL(s.callback);
@@ -49,7 +65,7 @@ void test_actual_driver_reasserts_header_crc_before_irq_registration() {
 void test_header_and_crc_failures_stop_driver_initialization() {
     for (auto call : {HEADER, CRC}) {
         state() = State{}; Sx1262Hardware h; RadioDriver driver(h); state().codes[call] = -702;
-        TEST_ASSERT_EQUAL_INT(-702, driver.begin()); TEST_ASSERT_EQUAL_UINT(0, state().calls[IRQ]);
+        TEST_ASSERT_EQUAL_INT(-702, driver.begin({})); TEST_ASSERT_EQUAL_UINT(0, state().calls[IRQ]);
     }
 }
 void test_dio_callback_only_latches_until_consumed() {
@@ -106,6 +122,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(test_module_constructor_uses_v32_radio_pins_and_spi_settings);
     RUN_TEST(test_begin_selects_v32_tcxo_dcdc_and_restored_research_phy);
+    RUN_TEST(test_begin_applies_provisioned_rf_and_refuses_values_outside_the_board);
     RUN_TEST(test_begin_failure_reaches_actual_driver_without_enabling_irq);
     RUN_TEST(test_current_limit_failure_keeps_radio_inactive);
     RUN_TEST(test_actual_driver_reasserts_header_crc_before_irq_registration);

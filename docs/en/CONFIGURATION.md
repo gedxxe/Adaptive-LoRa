@@ -1,0 +1,174 @@
+# Configuration
+
+[Home](../../README.md) · [Field test](BENCH_RUNBOOK.md) · [Protocol](SCHEDULED_LINK.md) · [Build options](BUILD_OPTIONS.md) · [Results](PROGRESS.md) · [简体中文](../zh-CN/CONFIGURATION.md)
+
+Every setting has one source and one lifecycle. The firmware validates
+the provisioned settings at boot, before the radio starts. A value
+outside its range, a damaged record or a newer schema keeps the radio
+off and the board in provisioning. The settings on this page do not
+change wire v7.
+
+## Lifecycle
+
+| Lifecycle | Changes | Source | Settings | Reason |
+|---|---|---|---|---|
+| Compile-time invariant | With a firmware release | `include/radio_config.h`, `include/project_config.h`, `src/common/protocol/`, `src/app/adr_policy.h` | Modulation, SFs, superframe, guards, crypto budgets, frame and buffer sizes, the registry limit, ADR parameters | Airtime, the slot calendar, memory bounds and the wire agreement depend on them. Every node must agree. `static_assert` checks and the [consistency checker](../../tools/check_consistency.py) enforce them. |
+| Board profile | With the build environment | `include/board_profile.h` | SX1262 pins, SPI clock, TCXO, regulator, PA overcurrent limit, RF band, TX power limits | Hardware facts of one board and RF variant |
+| Build option | With an option build | [Build options](BUILD_OPTIONS.md) | ADR rule, fixed-SF baseline, SF experiments, default workload, loop watchdog | Research comparisons. `status` reports each one. |
+| Provisioned | Offline, then a reboot | Role record `alora_v7cfg/device` and credential record `alora_sec/v7` in `alora_nvs` | Role, IDs, frequency, TX power, payload ceiling, workload, report interval, registry size, keys | Site and network settings |
+| Negotiated | Every frame, in signed wire-v7 messages | Beacon and Grant | Superframe period, the budget of each registry position, DATA SF | The Gateway decides and the Clients verify |
+| Runtime | While running | Serial console | `status`, `probe`, `reboot`, staged changes | No setting changes while the radio runs |
+
+## Provisioned settings
+
+The role record holds these fields. The console keys work in
+provisioning mode; [changing a setting](#changing-a-setting) describes
+both routes.
+
+| Field | Console key | Unit | Range | Default | Notes |
+|---|---|---|---|---|---|
+| Role | `role` | — | `gateway`, `client` | Unset | Must be set |
+| Network ID | `network-id` | — | 1–65535 | 1 | |
+| Node ID | `node-id` | — | 1–65534 | 2 | A Gateway's node ID equals its Gateway ID |
+| Gateway ID | `gateway-id` | — | 1–65534 | 1 | |
+| Report interval | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | Synthetic workload only |
+| Channel frequency | `frequency-khz` | kHz | 902,063–927,937 | 915,000, provisional | The 125 kHz channel stays inside the board's 902–928 MHz band. Use one value on every board of a network. |
+| TX power | `tx-power-dbm` | dBm | −9 to 22 | 22 | Requested SX1262 output. Confirm the permitted EIRP at the site. |
+| Payload ceiling | `payload-bytes` | B | 1–64 | 32 | On the Gateway: the DATA bytes reserved for each registry position and announced in the Beacon. On a Client: its largest sample and the largest budget it accepts. Use one value on every board of a network. |
+| Workload | `workload` | — | `application`, `synthetic` | `synthetic`; `application` with `ADAPTIVE_LORA_SECURE_APP_ONLY` | Client only. `synthetic` queues a 32 B bench sample each report interval. `application` sends only what the application submits. |
+
+The credential record holds the registry size, 1–128, the credential
+generation and the keys. Only `tools/secure_provision.py` creates it.
+
+Cross-field rules:
+
+- A Gateway's node ID equals its Gateway ID. A Client's node ID differs
+  from it and lies inside the registry of its credential record.
+- A synthetic Client needs a payload ceiling of at least 32 B.
+- The role and IDs of the role record match the credential record, or
+  the board stays in provisioning with `security_invalid_record`.
+- A Client drops a Beacon that announces a budget above its own ceiling
+  and logs `V3_DROP` with `invalid_group`. A sample above the announced
+  budget ends as `NOT_ADMITTED`.
+
+| Error | Meaning |
+|---|---|
+| `config_length` | The record is neither 24 B (schema 1) nor 32 B (schema 2) |
+| `config_corrupt` | Wrong magic number, checksum or a reserved byte |
+| `unsupported_schema` | The schema does not match the record size, or is newer than 2 |
+| `invalid_role`, `invalid_network_id`, `invalid_node_id`, `invalid_gateway_id` | A field outside its range |
+| `gateway_id_mismatch`, `client_id_conflict` | The role and IDs disagree |
+| `invalid_hello_interval`, `invalid_frequency`, `invalid_tx_power`, `invalid_payload_ceiling`, `invalid_workload` | A field outside its range |
+| `synthetic_sample_exceeds_ceiling` | A synthetic Client whose ceiling is below 32 B |
+
+## Role record format
+
+Schema 2 is 32 B, little endian:
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 4 | Magic `0x4344464D` |
+| 4 | 2 | Schema, 2 |
+| 6 | 1 | Role: 1 Gateway, 2 Client |
+| 7 | 1 | Workload: 0 application, 1 synthetic |
+| 8 | 2 | Network ID |
+| 10 | 2 | Node ID |
+| 12 | 2 | Gateway ID |
+| 14 | 1 | Payload ceiling, B |
+| 15 | 1 | Reserved, 0 |
+| 16 | 4 | Report interval, ms |
+| 20 | 4 | Channel frequency, kHz |
+| 24 | 1 | TX power, dBm, two's complement |
+| 25 | 3 | Reserved, 0 |
+| 28 | 4 | FNV-1a checksum of bytes 0–27 |
+
+Schema 1, written before this change, is 24 B: the same fields up to
+offset 19 with a reserved byte at 7 and two at 14, then the checksum at
+20. The firmware still reads it and applies the defaults above to the
+newer fields. It never rewrites the record at boot. `config save` and
+the provisioning tool write schema 2. An image older than this change
+reads only schema 1, so a schema 2 board stays in provisioning there.
+
+The checksum detects accidental damage, not tampering. Every save reads
+the record back and compares it byte for byte. Flash encryption and
+rollback protection need a separate board acceptance step
+([F12](ASSURANCE.md#failure-modes)).
+
+## Schedulability and memory
+
+Every buffer holds the 64 B DATA limit, so the payload ceiling changes
+no memory bound. A build-time assertion checks that one Client at 64 B
+and SF10 fits a 15 s frame. A native test serves all 128 registry
+positions once per sweep for every ceiling from 1 to 64 B at every DATA
+SF, with each group inside the frame. A larger ceiling puts fewer
+Clients in a frame, so a sweep takes longer. The
+[capacity tables](SCHEDULED_LINK.md#frame-capacity) use 32 B.
+
+## Effective configuration
+
+At boot and on `status` the firmware reports the values it runs with:
+
+```text
+event=CONFIG,scope=loaded,role=CLIENT,network_id=1,node_id=2,gateway_id=1,schema=2,validity=valid,hello_interval_ms=3000,frequency_khz=915000,tx_power_dbm=22,payload_ceiling_bytes=32,workload=synthetic,stored_schema=2
+event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=915000,tx_power_dbm=22,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000
+```
+
+`stored_schema=1` marks a board that still holds a schema 1 record. The
+Gateway's `SCHEDULE_CONFIG` line repeats the payload ceiling with the
+superframe, the registry size, the ADR rule and the SF options. `STATUS`
+reports the release, the wire version and the loop watchdog. A board in
+provisioning reports `scope=inactive_defaults` and the reason in
+`validity`.
+
+## Changing a setting
+
+Provisioning is offline and changes take effect after a reboot.
+
+1. For a network, generate new records with `tools/secure_provision.py`
+   and install them with `tools/install_secure_nvs.py`, as in the
+   [setup guide](BENCH_RUNBOOK.md#provision-a-new-network).
+2. On a board in provisioning mode, the console stages changes with
+   `config set <key> <value>`, shows them with `config show` and
+   writes them with `config save`. A save validates the whole record,
+   writes schema 2, reads it back and compares it, then asks for a
+   reboot. A running board refuses `config save` with
+   `secure_config_install_offline`.
+
+## Module boundaries
+
+```mermaid
+flowchart TD
+    entry["entry: src/main.cpp"] --> app["app: runtime, link, SF policy, security, storage adapter"]
+    app --> diagnostics["diagnostics: serial log, OLED"]
+    app --> radio["radio: driver, SX1262 adapter"]
+    app --> settings["settings: role record codec and validation"]
+    diagnostics --> radio
+    diagnostics --> settings
+    settings --> protocol["protocol: codec, calendar, rotation, wire v7, payload types"]
+    diagnostics --> protocol
+    app --> protocol
+    protocol --> config["config: modulation, board profile, resource limits"]
+    radio --> config
+    settings --> config
+```
+
+Dependencies point down only. SDK and board headers stay in the
+adapters and the composition root, and the SF policy includes only its
+parameters. [`tools/test_architecture.py`](../../tools/test_architecture.py)
+checks these rules on every Python test run.
+
+## Compile-time parameters
+
+| Parameter | Value | Source |
+|---|---|---|
+| Modulation | BW125, CR4/5, preamble 8, explicit header, CRC, sync word 0x12 | `include/radio_config.h` |
+| Spreading factors | Control SF9, DATA SF7–SF10 | `include/radio_config.h` |
+| Superframe | 15 s, 300 ms tail | `multiclient_protocol.h` |
+| Radio guard and retune lead | 80 ms and 20 ms | `multiclient_protocol.h` |
+| Crypto allowances | 40 ms symmetric, 200 ms signing, 300 ms verification | `secure_wire.h` |
+| Frames | 28 B header, 96 B inner frame, 237 B envelope, 64 B DATA | `project_config.h`, `secure_wire.h` |
+| Group and retries | 8 Clients per frame, 4 attempts, 4 retry slots | `multiclient_protocol.h` |
+| Registry | Up to 128 Clients | `multiclient_protocol.h` |
+| SF policy | `kAdrParams`, `params_version` 6 | `src/app/adr_policy.h` |
+
+[Protocol reference](SCHEDULED_LINK.md) · [Build options](BUILD_OPTIONS.md) · [Assurance](ASSURANCE.md)

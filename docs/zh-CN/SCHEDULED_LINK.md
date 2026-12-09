@@ -440,5 +440,5 @@ Heltec V3.4 使用 ESP32-S3、SX1262 和 CP2102 UART0，以 V3.2 原理图为电
 GPIO 8–14 依次为 NSS、SCK、MOSI、MISO、复位、BUSY 和 DIO1。DIO2 控制射频开关，
 DIO3 给 1.8 V TCXO 供电。显示连接 SDA 17、SCL 18、复位 21 和低电平启用的 Vext 36。
 研究频率暂定 915.0 MHz，固件请求 22 dBm 及 140 mA PA 过流保护，走测前核实实板性能和射频版本。
-[引脚定义](../../include/board_pins.h) ·
+[板卡配置](../../include/board_profile.h) ·
 [Heltec 原理图](https://s.heltec.cn/download/WiFi_LoRa_32_V3/WiFi_LoRa_32_V3.2_Schematic_Diagram.pdf)

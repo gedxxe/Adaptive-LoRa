@@ -23,12 +23,14 @@ namespace runtime_optional = std::experimental;
 // provisioning with application TX disabled.
 class FirmwareRuntime {
 public:
-    FirmwareRuntime(ConfigStorage& storage, RadioHardware& hardware, bool autoSample = false,
+    // The role record selects the role, RF settings, payload ceiling and
+    // workload. Without a receiver, accepted payloads are only logged.
+    FirmwareRuntime(ConfigStorage& storage, RadioHardware& hardware,
                     PayloadPort::Receiver receiver = nullptr, void* context = nullptr,
                     OledStatusDisplay* display = nullptr, secure::Entropy entropy = nullptr)
         : storage_(storage), entropy_(entropy), store_(storage), radio_(hardware),
           payload_(receiver ? receiver : receivePayload, receiver ? context : this),
-          autoSample_(autoSample), display_(display) {}
+          display_(display) {}
     SubmitResult submitPayload(const uint8_t* bytes, size_t length);
     PayloadResult payloadResult() const { return payload_.result(); }
     bool safeToRefreshDisplay(uint64_t now) const;
@@ -36,9 +38,10 @@ public:
     void loop();
 private:
     void command(ConsoleAction action);
-    void showConfig(const DeviceConfig& config, const char* scope, const char* validity);
+    void showConfig(const DeviceConfig& config, const char* scope, const char* validity, uint16_t storedSchema = 0);
     void status();
     void queueSample(uint64_t now);
+    bool syntheticWorkload() const { return loaded_.role == DeviceRole::CLIENT && loaded_.workload == Workload::SYNTHETIC; }
     void serviceDisplay(uint64_t now);
     static bool receivePayload(void* context, const PayloadDelivery& packet);
 
@@ -53,7 +56,6 @@ private:
     SerialLogger log_;
     PayloadPort payload_;
     runtime_optional::optional<MulticlientLink> link_;
-    bool autoSample_;
     uint64_t nextReport_ = 0;
     uint16_t sampleSequence_ = 1;
     bool rebootPending_ = false;

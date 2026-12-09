@@ -71,7 +71,7 @@ Small fixes and most documentation changes go faster with one agent.
 Only the supervisor edits these, because every lane depends on them:
 `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, `platformio.ini`, `partitions.csv`,
 `VERSION`, `include/project_config.h`, `include/radio_config.h`,
-`include/board_pins.h`, `tools/check_consistency.py` and the shared
+`include/board_profile.h`, `tools/check_consistency.py` and the shared
 records below.
 
 ## Shared records

@@ -38,7 +38,8 @@ ERROR_LOG = "docs/en/ERROR_LOG.md"
 DECISIONS = ("docs/en/DECISIONS.md", "docs/zh-CN/DECISIONS.md")
 RECORDS = (BUILD_MEMORY, ERROR_LOG, *DECISIONS, "CHANGELOG.md")
 LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_DOCS + (
-    "docs/en/ASSURANCE.md", "docs/research/ALGORITHM_TRACEABILITY.md", "docs/references/FIGURE_SOURCE_REGISTER.md",
+    "docs/en/ASSURANCE.md", "docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md",
+    "docs/research/ALGORITHM_TRACEABILITY.md", "docs/references/FIGURE_SOURCE_REGISTER.md",
     "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ARCHIVE, CLAUDE,
 )
 BOARD = "heltec_wifi_lora_32_V3"
@@ -46,11 +47,14 @@ FIRMWARE_ENV = BOARD + "_secure"
 PARTITIONS = "partitions.csv"
 NVS_PARTITION = ("alora_nvs", "data", "nvs", 0x670000, 0x5000)
 APPROVED_SETTINGS = {
-    "include/project_config.h": {"kDefaultHelloIntervalMs": "3000", "kConfigSchema": "1",
+    "include/project_config.h": {"kDefaultHelloIntervalMs": "3000", "kConfigSchema": "2",
                                  "kDefaultPayloadCeiling": "32", "kSyntheticSampleBytes": "32"},
-    "include/radio_config.h": {"frequencyMhz": "915.0f", "bandwidthKhz": "125.0f", "dataSf": "7", "controlSf": "9",
-                               "maxDataSf": "10", "codingRateDenominator": "5", "txPowerDbm": "22", "txCurrentLimitMa": "140.0f",
+    "include/radio_config.h": {"defaultFrequencyKhz": "915000", "bandwidthKhz": "125.0f", "dataSf": "7", "controlSf": "9",
+                               "maxDataSf": "10", "codingRateDenominator": "5", "defaultTxPowerDbm": "22",
                                "preambleSymbols": "8", "privateSyncWord": "0x12"},
+    "include/board_profile.h": {"txCurrentLimitMa": "140.0f", "spiClockHz": "1000000", "tcxoVoltage": "1.8f",
+                                "bandLowKhz": "902000", "bandHighKhz": "928000", "minTxPowerDbm": "-9",
+                                "maxTxPowerDbm": "22"},
     "src/common/config/device_config.h": {"networkId": "1", "gatewayId": "1", "nodeId": "2",
                                           "helloIntervalMs": "kDefaultHelloIntervalMs"},
     "src/common/protocol/multiclient_protocol.h": {"kScheduleVersion": "2", "kMaxClients": "8", "kAttempts": "4",

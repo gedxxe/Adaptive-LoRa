@@ -38,7 +38,7 @@ struct Fixture {
         for (size_t i = 0; i < sizeof(packet); ++i) packet[i] = static_cast<uint8_t>(i ^ 0xa5);
         std::memcpy(h.rxBytes, packet, sizeof(packet));
     }
-    void init() { TEST_ASSERT_EQUAL_INT16(0, d.begin()); h.resetTrace(); }
+    void init() { TEST_ASSERT_EQUAL_INT16(0, d.begin({})); h.resetTrace(); }
     void rx() { init(); TEST_ASSERT_EQUAL_INT16(0, d.receive()); h.resetTrace(); }
     void tx(uint32_t now = 100) {
         init(); TEST_ASSERT_EQUAL_INT16(0, d.transmit(packet, kHeaderSize, now)); h.resetTrace();
@@ -52,7 +52,7 @@ struct Fixture {
 
 void test_init_success_and_order() {
     Fixture f;
-    TEST_ASSERT_EQUAL_INT16(0, f.d.begin());
+    TEST_ASSERT_EQUAL_INT16(0, f.d.begin({}));
     state(f.d, true, true);
     TEST_ASSERT_EQUAL_UINT8(2, f.h.crcLength);
     order(f.h, {HardwareCall::BEGIN, HardwareCall::HEADER, HardwareCall::CRC, HardwareCall::ENABLE_IRQ});
@@ -60,21 +60,21 @@ void test_init_success_and_order() {
 }
 void test_init_radio_failure_short_circuits() {
     Fixture f; f.h.beginCode = injected;
-    TEST_ASSERT_EQUAL_INT16(injected, f.d.begin());
+    TEST_ASSERT_EQUAL_INT16(injected, f.d.begin({}));
     state(f.d, false, false); order(f.h, {HardwareCall::BEGIN});
 }
 void test_init_header_failure_short_circuits() {
     Fixture f; f.h.headerCode = injected;
-    TEST_ASSERT_EQUAL_INT16(injected, f.d.begin());
+    TEST_ASSERT_EQUAL_INT16(injected, f.d.begin({}));
     state(f.d, false, false); order(f.h, {HardwareCall::BEGIN, HardwareCall::HEADER});
 }
 void test_init_crc_failure_does_not_enable_irq() {
     Fixture f; f.h.crcCode = injected;
-    TEST_ASSERT_EQUAL_INT16(injected, f.d.begin());
+    TEST_ASSERT_EQUAL_INT16(injected, f.d.begin({}));
     state(f.d, false, false); order(f.h, {HardwareCall::BEGIN, HardwareCall::HEADER, HardwareCall::CRC});
 }
 void test_failed_init_rejects_operations_and_poll() {
-    Fixture f; f.h.beginCode = injected; TEST_ASSERT_EQUAL_INT16(injected, f.d.begin()); f.h.resetTrace();
+    Fixture f; f.h.beginCode = injected; TEST_ASSERT_EQUAL_INT16(injected, f.d.begin({})); f.h.resetTrace();
     TEST_ASSERT_EQUAL_INT16(radio_status::unknown, f.d.receive());
     TEST_ASSERT_EQUAL_INT16(radio_status::packetTooLong, f.d.transmit(f.packet, kHeaderSize, 0));
     TEST_ASSERT_EQUAL_INT16(0, f.d.stop());
@@ -82,13 +82,13 @@ void test_failed_init_rejects_operations_and_poll() {
     eventIs(f.d.poll(0), RadioEventType::NONE, 0); state(f.d, false, false); order(f.h, {});
 }
 void test_init_retry_after_failure() {
-    Fixture f; f.h.beginCode = injected; TEST_ASSERT_EQUAL_INT16(injected, f.d.begin());
+    Fixture f; f.h.beginCode = injected; TEST_ASSERT_EQUAL_INT16(injected, f.d.begin({}));
     f.h.beginCode = 0; f.init(); state(f.d, true, true);
     TEST_ASSERT_EQUAL_INT16(0, f.d.receive()); state(f.d, true, true, true);
 }
 void test_repeated_begin_failure_retains_prior_initialized_flag() {
     Fixture f; f.init(); f.h.headerCode = injected;
-    TEST_ASSERT_EQUAL_INT16(injected, f.d.begin()); state(f.d, true, false);
+    TEST_ASSERT_EQUAL_INT16(injected, f.d.begin({})); state(f.d, true, false);
     TEST_ASSERT_EQUAL_INT16(0, f.d.stop()); state(f.d, true, true);
 }
 void test_uninitialized_poll_ignores_irq() {

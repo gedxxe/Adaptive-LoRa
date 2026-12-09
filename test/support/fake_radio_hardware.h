@@ -30,6 +30,7 @@ public:
     size_t traceLength = 0;
     unsigned calls[static_cast<size_t>(HardwareCall::COUNT)]{};
     uint64_t delayUs[static_cast<size_t>(HardwareCall::COUNT)]{};
+    phy::RfSettings rf{};  // Settings of the last begin().
     void (*onBegin)(void*) = nullptr;
     void* beginContext = nullptr;
 
@@ -38,8 +39,9 @@ public:
     void signal(uint32_t value, bool level = true, bool latched = false) {
         flags = value; dioHigh = level; irqFlag = latched;
     }
-    int16_t begin() override {
+    int16_t begin(const phy::RfSettings& settings) override {
         record(HardwareCall::BEGIN);
+        rf = settings;
         if (onBegin) onBegin(beginContext);
         return beginCode;
     }

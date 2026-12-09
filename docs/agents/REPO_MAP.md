@@ -14,7 +14,7 @@ files.
 | `VERSION` | Firmware release |
 | `platformio.ini` | The firmware environment, the native test environment and pinned RadioLib |
 | `partitions.csv` | 8 MB flash layout with the dedicated `alora_nvs` partition |
-| `include/` | Board pins, PHY settings, project constants and build options, the payload ceiling |
+| `include/` | Board profile, modulation and RF defaults, project constants, resource limits and build options |
 | `src/` | Firmware. Pure protocol code and role state machines are host-testable. |
 | `test/` | Unity suites and the fakes, host platform shims and soak harness |
 | `tools/` | Host models, capture, provisioning, the consistency checker and their tests |
@@ -42,8 +42,8 @@ files.
 | `src/common/radio/` | `RadioDriver` state and deadline policy, `Sx1262Hardware` adapter, transport and hardware seams |
 | `src/common/config/` | `DeviceConfig` validation and the 24-byte NVS blob |
 | `src/common/diagnostics/` | Serial logger, OLED status display and its snapshot |
-| `include/radio_config.h` | PHY: frequency, bandwidth, SFs, coding rate, power, OCP, TCXO, regulator |
-| `include/board_pins.h` | SX1262 SPI and control pins |
+| `include/radio_config.h` | Modulation: bandwidth, SFs, coding rate, preamble, sync word; defaults of the provisioned frequency and TX power |
+| `include/board_profile.h` | Board profile: SX1262 pins, SPI clock, TCXO, regulator, PA OCP, RF band and TX power limits |
 | `include/project_config.h` | Firmware version, schema, NVS partition, intervals, timeouts, packet limit, payload ceiling, synthetic sample size, loop watchdog option |
 
 ## Tests
@@ -98,8 +98,9 @@ Change a fact at its source, then update the copies in the same change.
 | Wire version and schedule revision | `src/common/protocol/secure_wire.h`, `multiclient_protocol.h` | PROGRESS, setup guides, [firmware rules](FIRMWARE.md#build-profiles) |
 | Flash layout | `partitions.csv`, `include/project_config.h` (`kNvsPartition`) | `tools/secure_provision.py`, setup guides, protocol page |
 | Build options | `include/project_config.h`, `src/app/adr_policy.h`, `src/app/firmware_runtime.cpp` | [Build options](../en/BUILD_OPTIONS.md) |
-| PHY settings | `include/radio_config.h` | AGENTS.md, firmware rules, protocol page |
-| Radio pins | `include/board_pins.h` | Protocol page, board reference |
+| Modulation and RF defaults | `include/radio_config.h` | AGENTS.md, firmware rules, protocol page, [configuration](../en/CONFIGURATION.md) |
+| Board profile: pins, band, TX power limits | `include/board_profile.h` | Protocol page, configuration page, `tools/secure_provision.py` |
+| Role record fields, ranges and defaults | `src/common/config/device_config.*` | Configuration page, `tools/secure_provision.py`, console help |
 | Timing constants | `multiclient_protocol.h`, `secure_wire.h`, `project_config.h` | Protocol page, firmware rules |
 | ADR parameters | `src/app/adr_policy.h` (`kAdrParams`) | Protocol page SF policy table, Algorithm 3 |
 | Registry size | The provisioned credentials | Setup guides, protocol page |

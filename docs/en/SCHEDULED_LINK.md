@@ -570,5 +570,5 @@ the 1.8 V TCXO. The display uses SDA 17, SCL 18, reset 21 and active-low
 Vext 36. The research profile uses provisional 915.0 MHz and requests
 22 dBm with 140 mA PA overcurrent protection.
 Verify actual power and RF variant before a field run.
-[Board pins](../../include/board_pins.h) ·
+[Board profile](../../include/board_profile.h) ·
 [Heltec schematic](https://s.heltec.cn/download/WiFi_LoRa_32_V3/WiFi_LoRa_32_V3.2_Schematic_Diagram.pdf)

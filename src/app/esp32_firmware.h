@@ -29,6 +29,6 @@ private:
             if (bytes[i] != bytes[0]) return 0;
         return -1;
     }
-    FirmwareRuntime runtime_{configStorage_, radioHardware_, kSecureAutoSample, nullptr, nullptr, &display_, startupEntropy};
+    FirmwareRuntime runtime_{configStorage_, radioHardware_, nullptr, nullptr, &display_, startupEntropy};
 };
 }  // namespace adaptive_lora

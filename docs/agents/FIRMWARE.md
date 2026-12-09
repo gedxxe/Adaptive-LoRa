@@ -7,7 +7,7 @@ airtime equations and SF policy.
 
 ## Build profiles
 
-The source tree builds one firmware image with `VERSION`, NVS schema 1,
+The source tree builds one firmware image with `VERSION`, role record schema 2,
 Arduino/C++17 and `jgromes/RadioLib@7.8.1` (ADR-056).
 
 | PlatformIO environment | Wire | Use | Schedule |
@@ -36,18 +36,20 @@ improvements. Use the V3.2 schematic and the Arduino V3 variant as
 references. Verify each board's physical SKU, antenna and peripheral
 behavior at the bench. Do not assume PSRAM.
 
-- Radio pins live in [board_pins.h](../../include/board_pins.h): GPIO 8,
+- Radio pins live in the [board profile](../../include/board_profile.h): GPIO 8,
   9, 10, 11, 12, 13 and 14 for NSS, SCK, MOSI, MISO, RESET, BUSY and
   DIO1. DIO2 drives the RF switch and DIO3 supplies the 1.8 V TCXO.
   Pass the oscillator and DC-DC selection explicitly.
 - Display pins come from the Arduino variant. A `static_assert` in
   `oled_status_display.cpp` checks SDA 17, SCL 18, reset 21 and Vext 36.
   Verify Vext polarity and the SSD1306 at 0x3C on the delivered boards.
-- PHY settings live in [radio_config.h](../../include/radio_config.h):
-  915.0 MHz (provisional), BW125, CR4/5, preamble 8, explicit header,
-  CRC, sync word 0x12, 22 dBm requested TX power, 140 mA PA OCP and
-  1 MHz SPI. Control uses SF9 and DATA uses SF7–SF10. SF11 and SF12
-  exist only as host-model scenarios.
+- The modulation lives in [radio_config.h](../../include/radio_config.h):
+  BW125, CR4/5, preamble 8, explicit header, CRC, sync word 0x12.
+  Control uses SF9 and DATA uses SF7–SF10. SF11 and SF12 exist only as
+  host-model scenarios. The role record provisions the frequency and TX
+  power, 915.0 MHz (provisional) and 22 dBm by default. The board
+  profile bounds them and sets the 140 mA PA OCP, the TCXO, the DC-DC
+  regulator and 1 MHz SPI. [Configuration](../en/CONFIGURATION.md)
 - The airtime functions assume this PHY. A `static_assert` in
   `multiclient_protocol.h` stops the build if bandwidth, coding rate,
   preamble or SF limits change without updating them.

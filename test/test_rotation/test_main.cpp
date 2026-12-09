@@ -41,6 +41,34 @@ void rotation_covers_each_population_once_at_each_sf() {
     }
 }
 
+// Every payload ceiling that a role record may hold stays schedulable: at
+// each DATA SF the full registry is served once per sweep, and each group's
+// reservation at that ceiling fits the frame.
+void every_payload_ceiling_serves_the_full_registry_at_each_sf() {
+    for (unsigned ceiling = 1; ceiling <= kMaxData; ++ceiling) {
+        for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf) {
+            std::array<uint8_t, kPopulationLimit> profiles;
+            profiles.fill(sf);
+            Rotation rotation{kPopulationLimit};
+            unsigned visits = 0;
+            do {
+                const auto group = rotation.select(1, uint8_t(ceiling), profiles.data());
+                TEST_ASSERT_GREATER_THAN_UINT(0, group.count);
+                TEST_ASSERT_TRUE(group.valid(1));
+                Plan reserved;
+                reserved.count = group.count;
+                for (uint8_t i = 0; i < group.count; ++i) {
+                    TEST_ASSERT_EQUAL_UINT8(ceiling, group.nodes[i].budget);
+                    reserved.slots[i] = {1, group.nodes[i].budget, sf};
+                    ++visits;
+                }
+                TEST_ASSERT_TRUE(reserved.matches(group));
+            } while (rotation.next);
+            TEST_ASSERT_EQUAL_UINT(kPopulationLimit, visits);
+        }
+    }
+}
+
 void expensive_group_leaves_next_client_at_cursor() {
     std::array<uint8_t, kPopulationLimit> profiles;
     profiles.fill(phy::maxDataSf);
@@ -108,6 +136,7 @@ void tearDown() {}
 int main() {
     UNITY_BEGIN();
     RUN_TEST(rotation_covers_each_population_once_at_each_sf);
+    RUN_TEST(every_payload_ceiling_serves_the_full_registry_at_each_sf);
     RUN_TEST(expensive_group_leaves_next_client_at_cursor);
     RUN_TEST(registry_ids_skip_the_gateway_and_round_trip);
     RUN_TEST(full_registry_sweep_at_32_bytes);

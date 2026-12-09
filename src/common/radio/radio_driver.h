@@ -7,7 +7,7 @@ namespace adaptive_lora {
 class RadioDriver final : public RadioTransport {
 public:
     explicit RadioDriver(RadioHardware& hardware) : hardware_(hardware) {}
-    int16_t begin();
+    int16_t begin(const phy::RfSettings& rf);
     int16_t receive() override;
     int16_t transmit(const uint8_t* bytes, size_t length, uint32_t now,
                      uint64_t launchBeforeUs = 0) override;

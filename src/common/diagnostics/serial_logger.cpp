@@ -32,7 +32,7 @@ void SerialLogger::event(const char* name, const char* result, const Frame* fram
     const int size = std::snprintf(line, sizeof(line),
         "uptime_us=%" PRId64 ",role=%s,network_id=%u,node_id=%u,event=%s,%s,sf=%u,bw_khz=%.0f,freq_mhz=%.3f,%s,toa_us=%s,code=%d,result=%s",
         esp_timer_get_time(), roleName(config_.role), config_.networkId, config_.nodeId, name, identity,
-        unsigned(sf ? sf : phy::dataSf), phy::bandwidthKhz, phy::frequencyMhz, metrics, airtime, code, result);
+        unsigned(sf ? sf : phy::dataSf), phy::bandwidthKhz, config_.rf.frequencyKhz / 1000.0, metrics, airtime, code, result);
     if (size < 0 || static_cast<size_t>(size) >= sizeof(line)) { ++dropped_; return; }
     text(line);
 }

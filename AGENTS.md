@@ -18,7 +18,7 @@ systems and machine-specific paths out of it.
 
 | Item | Current state |
 |---|---|
-| Release | Firmware `0.3.0-alpha.1`, NVS schema 1, Arduino/C++17, `jgromes/RadioLib@7.8.1` |
+| Release | Firmware `0.3.0-alpha.1`, role record schema 2 (schema 1 still read), Arduino/C++17, `jgromes/RadioLib@7.8.1` |
 | Boards | Two Heltec WiFi LoRa 32 V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, stock monopoles. V3.2 schematic and Arduino V3 variant as references. Do not assume PSRAM. |
 | Default build | `heltec_wifi_lora_32_V3_secure`, the only firmware image: wire v7, up to 128 registered Clients per Gateway served at most eight per 15 s frame in turn, SF9 control, DATA SF7–SF10, signed control and encrypted DATA |
 | Build options | Compile-time options for the ADR rule, a fixed-SF7 baseline, three SF experiments, application-only Clients and the loop watchdog. [Build options](docs/en/BUILD_OPTIONS.md). The wire v1, v2, v3, v5 and v6 comparison images remain in the tag `v0.2.0-alpha.7` (ADR-056). |
@@ -76,16 +76,22 @@ from the same facts.
 
 - One radio time-shares control and DATA. It cannot receive several SFs
   at once.
-- Keep the PHY in `include/radio_config.h`: 915.0 MHz provisional,
-  BW125, CR4/5, preamble 8, explicit header, CRC, sync word 0x12,
-  22 dBm requested TX power, 140 mA SX1262 PA OCP and 1 MHz SPI. DATA
-  uses SF7–SF10 and control uses SF9. SF11 and SF12 stay host-model
-  scenarios.
+- Keep the modulation in `include/radio_config.h`: BW125, CR4/5,
+  preamble 8, explicit header, CRC, sync word 0x12. DATA uses SF7–SF10
+  and control uses SF9. SF11 and SF12 stay host-model scenarios.
+- The channel frequency and TX power are provisioned per network in the
+  role record. The board profile `include/board_profile.h` bounds them
+  (902–928 MHz variant, −9 to 22 dBm) and holds the pins, 140 mA SX1262
+  PA OCP and 1 MHz SPI. The defaults are 915.0 MHz, provisional, and
+  22 dBm. [Configuration](docs/en/CONFIGURATION.md)
 - Keep fixed buffers, explicit little-endian serialization, the 28-byte
   header and the 96-byte inner frame limit. The security envelope can
   reach 237 B around the unchanged inner codec.
-- Preserve the error classifications and the NVS keys, schema and blob
-  layout. The role and credential records live in the `alora_v7cfg` and
+- Preserve the error classifications and the NVS keys and the blob
+  layout of each schema. The role record is schema 2 and the firmware
+  still reads schema 1 without writing it. A new schema needs an ADR, a
+  migration test and the reference in the configuration page. The role
+  and credential records live in the `alora_v7cfg` and
   `alora_sec` namespaces of the dedicated `alora_nvs` partition
   (ADR-053, ADR-057). Changing a namespace or the partition needs an
   ADR, a migration path in the installer and an operator note.
