@@ -146,7 +146,7 @@ event=QUEUE,active=1,depth=2,high_water=5,in_flight=1,head_attempts=1,submitted=
 
 **堆。** 新模块不分配内存，所有缓冲区都是固定大小的成员。RadioLib 使用静态 SPI 缓冲区构建（ERR-009）。
 
-**静态内存。** 固件 RAM 和闪存占用取自构建输出，第 055 次迭代的构建日志记录了改动前后的数值。`RecordFilter`（3 KiB）和 `PayloadQueue`（主机上 784 B）只在应用创建时存在。链路增加 128 B 的可达性计数。
+**静态内存。** 固件 RAM 和闪存占用取自构建输出，第 055 次迭代的构建日志记录了改动前后的数值。`RecordFilter`（3 KiB）和 `PayloadQueue`（主机上 728 B）只在应用创建时存在。链路增加 128 B 的可达性计数。
 
 **栈。** `tools/stack_report.py` 列出使用 `-fstack-usage` 构建时编译器给出的栈帧大小。它报告单个栈帧；最深调用链需要调用图。板上循环栈的剩余量由 `SECURITY_MEMORY` 报告，本版本为 NOT MEASURED。
 

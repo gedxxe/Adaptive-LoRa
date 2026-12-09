@@ -212,7 +212,7 @@ fixed sizes. RadioLib builds with static SPI buffers (ERR-009).
 
 **Static memory.** Firmware RAM and flash usage come from the build
 output; the iteration 055 build log holds the values before and after.
-`RecordFilter` (3 KiB) and `PayloadQueue` (784 B on the host) exist only when
+`RecordFilter` (3 KiB) and `PayloadQueue` (728 B on the host) exist only when
 an application creates them. The link adds 128 B of reachability counts.
 
 **Stack.** `tools/stack_report.py` lists the compiler's frame sizes from a

@@ -2,9 +2,27 @@
 #include "payload_queue.h"
 
 namespace adaptive_lora {
+void PayloadQueue::reset() {
+    settings_ = QueueSettings{};
+    store_ = nullptr;
+    for (uint8_t i = 0; i < kPayloadQueueDepth; ++i) {
+        records_[i] = StoredRecord{};
+        queuedAt_[i] = 0;
+        attempts_[i] = 0;
+    }
+    count_ = 0;
+    ceiling_ = 0;
+    active_ = false;
+    inFlight_ = false;
+    handedSerial_ = 0;
+    stream_ = 0;
+    nextSequence_ = 0;
+    counters_ = QueueCounters{};
+}
+
 bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_t stream,
                          RecordStore* store, uint64_t now) {
-    *this = PayloadQueue{};
+    reset();
     const bool durableQueue = settings.policy == QueuePolicy::STORE_AND_FORWARD;
     const uint8_t header = settings.recordHeader ? kRecordHeaderBytes : 0;
     if (!settings.capacity || settings.capacity > kPayloadQueueDepth ||
@@ -12,28 +30,33 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
         (durableQueue && (!store || settings.overflow != OverflowRule::REJECT_NEW)) ||
         !ceiling || ceiling > multiclient::kMaxData || header >= ceiling || !stream)
         return false;
+    if (durableQueue) {
+        const size_t loaded = store->load(records_, settings.capacity);
+        for (size_t i = 0; i < loaded && i < settings.capacity; ++i) {
+            // A new stream must not reuse the identity of a stored record.
+            if (records_[i].stream == stream || records_[i].size > ceiling || !records_[i].stream) {
+                reset();
+                return false;
+            }
+            queuedAt_[i] = now;
+            ++count_;
+            ++counters_.restored;
+        }
+        for (size_t i = count_; i < kPayloadQueueDepth; ++i) records_[i] = StoredRecord{};
+        counters_.highWater = count_;
+        store_ = store;
+    }
     settings_ = settings;
     ceiling_ = ceiling;
     stream_ = stream;
-    if (durableQueue) {
-        store_ = store;
-        StoredRecord restored[kPayloadQueueDepth];
-        const size_t loaded = store->load(restored, settings.capacity);
-        for (size_t i = 0; i < loaded && i < settings.capacity; ++i) {
-            // A new stream must not reuse the identity of a stored record.
-            if (restored[i].stream == stream || restored[i].size > ceiling || !restored[i].stream) {
-                *this = PayloadQueue{};
-                return false;
-            }
-            Slot& slot = slots_[count_++];
-            slot.record = restored[i];
-            slot.queuedAt = now;
-            ++counters_.restored;
-        }
-        counters_.highWater = count_;
-    }
     active_ = true;
     return true;
+}
+
+void PayloadQueue::put(uint8_t index, const StoredRecord& record, uint64_t now) {
+    records_[index] = record;
+    queuedAt_[index] = now;
+    attempts_[index] = 0;
 }
 
 SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t now) {
@@ -53,8 +76,7 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
 
     if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > (inFlight_ ? 1 : 0)) {
         // One waiting value at most: the newest replaces it.
-        Slot& waiting = at(uint8_t(count_ - 1));
-        waiting = Slot{record, now, 0};
+        put(uint8_t(count_ - 1), record, now);
         ++counters_.superseded;
         ++counters_.submitted;
         ++nextSequence_;
@@ -79,7 +101,7 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
         ++counters_.storeFailed;
         return SubmitResult::STORE_FAILED;
     }
-    at(count_) = Slot{record, now, 0};
+    put(count_, record, now);
     ++count_;
     ++nextSequence_;  // Wraps at 65536; RecordFilter compares in serial order.
     ++counters_.submitted;
@@ -98,16 +120,14 @@ void PayloadQueue::pump(PayloadPort& port, uint64_t) {
         settle(port.finishedSerial() == handedSerial_ + 1 ? port.result() : PayloadResult::UNKNOWN);
     }
     if (!count_ || port.pending()) return;
-    Slot& head = slots_[0];
-    if (port.submit(head.record.bytes, head.record.size) != SubmitResult::QUEUED) return;
+    if (port.submit(records_[0].bytes, records_[0].size) != SubmitResult::QUEUED) return;
     inFlight_ = true;
     handedSerial_ = port.finishedSerial();
-    ++head.attempts;
+    ++attempts_[0];
 }
 
 void PayloadQueue::settle(PayloadResult result) {
     if (!count_) return;
-    Slot& head = slots_[0];
     switch (result) {
         case PayloadResult::ACCEPTED:
             ++counters_.delivered;
@@ -125,7 +145,7 @@ void PayloadQueue::settle(PayloadResult result) {
     if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > 1) {
         ++counters_.superseded;
         popHead();
-    } else if (settings_.attemptLimit && head.attempts >= settings_.attemptLimit) {
+    } else if (settings_.attemptLimit && attempts_[0] >= settings_.attemptLimit) {
         ++counters_.expired;
         popHead();
     }
@@ -138,14 +158,17 @@ void PayloadQueue::popHead() {
 
 void PayloadQueue::removeAt(uint8_t index) {
     if (index >= count_) return;
-    for (uint8_t i = index; i + 1 < count_; ++i) at(i) = at(uint8_t(i + 1));
-    at(uint8_t(count_ - 1)) = Slot{};
+    for (uint8_t i = index; i + 1 < count_; ++i) {
+        records_[i] = records_[i + 1];
+        queuedAt_[i] = queuedAt_[i + 1];
+        attempts_[i] = attempts_[i + 1];
+    }
+    put(uint8_t(count_ - 1), StoredRecord{}, 0);
     --count_;
 }
 
 uint64_t PayloadQueue::oldestAgeUs(uint64_t now) const {
     if (!count_) return 0;
-    const auto queuedAt = slots_[0].queuedAt;
-    return now > queuedAt ? now - queuedAt : 0;
+    return now > queuedAt_[0] ? now - queuedAt_[0] : 0;
 }
 }  // namespace adaptive_lora

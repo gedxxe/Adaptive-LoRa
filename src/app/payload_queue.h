@@ -94,23 +94,23 @@ public:
     const QueueCounters& counters() const { return counters_; }
     // Age of the oldest sample, 0 when empty. Restored records count from begin().
     uint64_t oldestAgeUs(uint64_t now) const;
-    uint8_t headAttempts() const { return count_ ? slots_[0].attempts : 0; }
+    uint8_t headAttempts() const { return count_ ? attempts_[0] : 0; }
 
 private:
-    struct Slot {
-        StoredRecord record;
-        uint64_t queuedAt = 0;
-        uint8_t attempts = 0;
-    };
-    Slot& at(uint8_t index) { return slots_[index]; }
+    // Parallel arrays: the store loads restored records straight into
+    // records_, so begin() needs no large temporary on the loop stack.
+    void put(uint8_t index, const StoredRecord& record, uint64_t now);
     void removeAt(uint8_t index);
     void popHead();
     void settle(PayloadResult result);
+    void reset();
     bool durable() const { return settings_.policy == QueuePolicy::STORE_AND_FORWARD; }
 
     QueueSettings settings_{};
     RecordStore* store_ = nullptr;
-    Slot slots_[kPayloadQueueDepth]{};
+    StoredRecord records_[kPayloadQueueDepth]{};
+    uint64_t queuedAt_[kPayloadQueueDepth]{};
+    uint8_t attempts_[kPayloadQueueDepth]{};
     uint8_t count_ = 0;
     uint8_t ceiling_ = 0;
     bool active_ = false;
