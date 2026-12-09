@@ -92,7 +92,9 @@ request merges or closes.
 
 | Branch | Owner | Scope | State |
 |---|---|---|---|
-| — | — | — | — |
+| `claude/054-rf-airtime` | Claude worker | Iteration 054, prompt 3: regional RF profiles, airtime engine, airtime accounting and admission, timing and hardware validation procedure | Dispatched from `main` at `feecf13`. Returns a handoff with draft records. |
+| `claude/055-reliability` | Claude worker | Iteration 055, prompt 4: delivery semantics, bounded application queues, restart and power-loss recovery, crash-consistent storage, fault injection and stress tests | Dispatched from `main` after this row merged. Returns a handoff with draft records. |
+| `claude/054-integration` | Claude supervisor | Integration of 054 and then 055: audit each worker branch, merge in that order, assign ERR and ADR numbers, write the shared records, run the verification matrix, merge to `main` | Open. Holds these rows. |
 
 ## Next
 
