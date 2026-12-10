@@ -271,12 +271,13 @@ name any registered Clients in increasing ID order, not only a contiguous
 run, and a Client accepts such a group (ADR-075). The build option
 `ADAPTIVE_LORA_SCHEDULER=1` selects the
 [freshness rule](../research/FRESHNESS_SCHEDULING.md): the Gateway ranks
-registry positions by the expected reduction of information age per
-microsecond of calendar, learned from which polls brought a Request and
-which Requests ended in DATA, and adds them in that order while the group
+registry positions by the expected reduction of information age,
+learned from which polls brought a Request and which Requests ended in
+DATA, and adds them in that order while the group
 still passes the same frame reservation. A position that waited twice the
 rotation sweep joins first, so every position is polled again within
-2 × sweep + N − 1 sent frames for N registered positions. The selection costs
+2 × sweep + N − 1 sent frames for N registered positions. A frame counts
+as sent once the Gateway saw its Beacon complete on air. The selection costs
 O(N log N + N·G²) for groups of G ≤ 8 and 32 bytes of history per
 position. ADR history is indexed by Client ID, and
 idle timers and trial deadlines count that Client's own scheduled
@@ -637,9 +638,10 @@ full instead of blocking. The bytes are valid only during the call.
 The link holds one sample per Client and sends it in one frame. After
 `MISSING`, `UNKNOWN` or a reset it does not send it again on its own: an
 ACK lost after the Gateway application accepted the sample would make a
-resend a second delivery. The sample is committed from the Beacon that
-admits its size until its turn ends; before that, `PayloadPort::replace`
-lets a queue put a newer value in its place (ERR-109). Within one frame, a retry of DATA the Gateway
+resend a second delivery. The sample is committed from the Request that
+announces its size until its turn ends; before that, `PayloadPort::replace`
+lets the queue that handed it over put a newer value in its place
+(ERR-109). Within one frame, a retry of DATA the Gateway
 already has is counted as a duplicate and not delivered again.
 
 ### Bounded queue and duplicate filter
@@ -649,7 +651,7 @@ in front of the link. The application chooses a policy:
 
 | Policy | Use | When full |
 |---|---|---|
-| `LATEST_VALUE` | Telemetry where only the newest value matters | The newest value replaces the waiting one (`superseded`). It also replaces the value in the link until a roster turn commits that value (ERR-109) |
+| `LATEST_VALUE` | Telemetry where only the newest value matters | The newest value replaces the waiting one (`superseded`). It also replaces the value in the link until a Request commits that value (ERR-109) |
 | `ORDERED` | Historical samples in order | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample the link does not hold (`evicted`) |
 | `STORE_AND_FORWARD` | Samples that must survive a Client reset | Returns `QUEUE_FULL`; records stay in the application's `RecordStore` until the ACK |
 

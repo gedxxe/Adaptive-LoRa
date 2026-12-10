@@ -4088,3 +4088,101 @@ revision 4. Claude worked as the only agent.
   because it changes `docs/agents/`.
 - Next: B13 on the boards; H19 control-plane airtime; H20 the SF10
   boost for idle positions.
+
+## Iteration 058 review and revision
+
+2026-12-11 WIB. Same branch, after commit `173ec88` (PR #32). This entry
+corrects the entry above; that entry stays as written.
+
+- Review: a Codex worker in its own worktree reviewed `173ec88` read-only
+  against `722d95e`, with five fixed checks, and reported to this session.
+  Every finding was reproduced here before a change. Findings: (1) the
+  sample was committed at the admitting Beacon, so a turn that ended
+  without a Request (deadline miss, session or airtime hold, failed
+  Request TX, no DATA sent) kept the old sample across every later
+  Beacon, because `acceptBeacon` cleared and set the flag in one call;
+  (2) `PayloadQueue::pump` could replace a sample another submitter had
+  put in the port and count its own acknowledged sample as superseded;
+  (3) `packInOrder` accepted a non-permutation order; (4) a Beacon that
+  missed its launch still counted as a turn, so the revisit bound did not
+  hold for sent frames; (5) ten published numbers were wrong or
+  mis-scoped: the revisit ratio came from seed means and the model bound
+  was `R + N`, the duty frame-rate range, the unguarded worst-Client
+  example, Max-Age "best" under saturation, a ratio paired with a regret,
+  the ablations' losses, the cost term's claimed benefit, the light-load
+  poll gaps, the handoff "halves" and the selection-time maximum. Roster
+  acceptance and the model's information use passed.
+- Fixes: the sample is committed when its Request goes out, and the
+  Client checks its size against the roster limit before the Request; the
+  queue replaces only its own unfinished sample (`finishedSerial`);
+  `packInOrder` returns no group for a non-permutation; a turn and the
+  position history now advance when the Gateway sees its Beacon complete
+  on air; the model's bound is `R + N − 1` and the report takes the
+  largest single-run ratio. New tests
+  `latest_value_refreshes_after_a_turn_without_a_request` and
+  `latest_value_never_replaces_another_submitters_sample` fail with their
+  fix reverted (checked once each); `packInOrder` cases joined
+  `freshness_groups_always_fit_and_are_canonical`.
+- Cost divisor (H2): the counts behind the review's finding showed that
+  the index without the slot-cost divisor had a lower mean in 33 of 48
+  scenarios (8 beyond the interval, 1 the other way) and a lower worst
+  Client in 38 (grid v2, seeds 1–10). A validation grid on seeds 11–20
+  with the same code gave 31 (6, 0) and 35, and the divisor was removed
+  (`airtimeNormalized = false`); the variant stays as the `FR_COST`
+  ablation. [Validation](../../logs/test/iteration-058-freshness-validation-report.txt)
+- Final grid: `python tools/freshness_model.py --seeds 1-20 --raw
+  .pio/iter058/final/raw.csv --summary .pio/iter058/final/summary.csv
+  --report .pio/iter058/final/report.txt`, 8,640 runs in about 32 min
+  beside the native suite; Orca restarted during the run and both runs
+  continued. The outputs were copied to `logs/test/` as
+  `iteration-058-freshness-final-*`, and `tools/freshness_analysis.py`
+  wrote every quoted number to `iteration-058-freshness-final-analysis.txt`.
+  Against the rotation: mean lower in 46 of 48 scenarios, all beyond the
+  interval, in both seed halves; significantly higher in 2 (16 Clients,
+  Poisson, no duty: +1.2 % and +2.0 %); worst Client lower in 45; time
+  above 2T lower in 44; largest single-run revisit ratio 22/31, none above
+  the bound in 1,080 runs. Regret of the mean at most 4.7 % (rotation
+  39.9 %, Max-Age 422.1 %). The worst-Client loss with 128 Clients,
+  log-uniform periods and mixed SFs is gone (18.81 → 16.95). Max-Age has
+  a lower mean in 15 of the 16 deep-duty scenarios, by at most 3.0 %.
+  [Report](../../logs/test/iteration-058-freshness-final-report.txt)
+- Selection time: `python tools/freshness_model.py --bench 2000` on a
+  quiet host, each input selected 100 times per timed block because the
+  host clock ticks in milliseconds: mean 12.5, 44.2 and 82.6 µs, maximum
+  25.5, 72.8 and 152.6 µs for 16, 64 and 128 positions. The first bench
+  version timed single calls and reported 0 µs medians; it was replaced.
+  [Bench](../../logs/test/iteration-058-selection-bench.log)
+- Earlier evidence kept as written: grid v1 summary
+  (`iteration-058-freshness-v1-summary.csv`), grid v2
+  (`iteration-058-freshness-{raw,summary}.csv`, `-report.txt`), the
+  validation grid and the first native, Python, build and end-to-end
+  logs. New runs have new file names.
+- Matrix: `pio test -e native -v` passed 371/371 with none skipped
+  (delivery 28, scheduler 7, the other suites as above), and 371/371 with
+  every SF option. End to end: freshness 0.654 and 0.671 against 0.843
+  and 0.842, fast Clients above 2T 0.000 against 0.351 and 0.356; with
+  the replacement disabled for one ablation run, the rotation gave 1.243
+  and 1.142 (1.000 above 2T) and the freshness rule 0.711 and 0.790
+  (0.115 and 0.305), and `src/app/payload_queue.cpp` was restored and
+  checked. `pio run -e heltec_wifi_lora_32_V3_secure` returned 0:
+  489,136 B image, 56,896 B static RAM, 475,712 B program flash. The
+  application-only and `ADAPTIVE_LORA_SCHEDULER=1` builds first failed
+  inside the matrix script because `cmd` did not accept the quoted path
+  from `sh`; run from PowerShell they returned 0 with the same sizes, and
+  their images differ from the default in 123 and 95 bytes. `python -m
+  unittest discover -s tools -p "test_*.py" -v` passed 123/123 (the
+  matrix run failed two checker tests only because the review logs were
+  not yet copied), and `python tools/check_consistency.py` passed with 0
+  errors.
+  [Native](../../logs/test/iteration-058-review-native.log) ·
+  [SF options](../../logs/test/iteration-058-review-native-options.log) ·
+  [Ablation](../../logs/test/iteration-058-review-one-behind-ablation.log) ·
+  [Builds](../../logs/build/iteration-058-review-build.log) ·
+  [Python](../../logs/test/iteration-058-review-python.log)
+- Documents: the research page (contribution, H2 rejected, algorithm
+  without the divisor, seed protocol, final results, failure analysis
+  with the review), ADR-075, ERR-109 and ERR-110 in place for this
+  unmerged iteration, protocol, build options, progress, assurance,
+  state, repository map and changelog.
+- Agents: Claude solo, with one Codex reviewer worker (read-only, its own
+  worktree). The owner allowed up to three Codex workers.

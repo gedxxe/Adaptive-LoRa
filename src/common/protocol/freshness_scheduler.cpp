@@ -112,6 +112,11 @@ Roster packInOrder(uint16_t gateway, uint8_t budget, const uint8_t* profiles, co
     if (!profiles || !requestSf || !order || !usableGateway(gateway) || budget > kMaxData ||
         count > kPopulationLimit)
         return Roster{};
+    bool seen[kPopulationLimit]{};
+    for (uint16_t k = 0; k < count; ++k) {
+        if (order[k] >= count || seen[order[k]]) return Roster{};
+        seen[order[k]] = true;
+    }
     Roster roster{kAdaptivePeriodUs};
     Plan ceiling;
     for (uint16_t k = 0; k < count && roster.count < kMaxClients; ++k) {

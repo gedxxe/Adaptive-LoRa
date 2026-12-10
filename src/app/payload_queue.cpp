@@ -114,9 +114,12 @@ void PayloadQueue::pump(PayloadPort& port, uint64_t) {
     if (inFlight_) {
         if (port.pending()) {
             // LATEST_VALUE: a newer waiting value replaces the one in the port
-            // while no roster turn has committed it, so the freshest value goes out
-            // (ERR-109). The replaced value counts as superseded.
+            // while no Request has committed it, so the freshest value goes out
+            // (ERR-109). The replaced value counts as superseded. Only the
+            // sample this queue handed over and that is still unfinished is
+            // replaced; a sample another submitter put there stays.
             if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > 1 &&
+                port.finishedSerial() == handedSerial_ &&
                 port.replace(records_[count_ - 1].bytes, records_[count_ - 1].size)) {
                 while (count_ > 1) {
                     removeAt(0);

@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ["tools/freshness_model.cpp", "src/common/protocol/freshness_scheduler.cpp",
            "src/common/protocol/multiclient_protocol.cpp", "src/common/protocol/frame_codec.cpp",
            "src/common/radio/airtime_accountant.cpp"]
-POLICIES = ["ROTATION", "FRESHNESS", "FR_NO_COST", "FR_NO_LEARN", "FR_UNIFORM", "FR_NO_REVISIT", "FR_NO_GUARD",
+POLICIES = ["ROTATION", "FRESHNESS", "FR_COST", "FR_NO_LEARN", "FR_UNIFORM", "FR_NO_REVISIT", "FR_NO_GUARD",
             "MAX_AGE"]
 PROFILES = {"US_FCC_15_249": 24.0, "ID_920_923": 168.0}  # Simulated hours per run.
 TRAFFIC = ["HOMOGENEOUS", "TWO_CLASS", "LOG_UNIFORM", "POISSON"]
@@ -35,7 +35,8 @@ T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8:
        10: 2.228, 11: 2.201, 12: 2.179, 13: 2.160, 14: 2.145, 15: 2.131, 19: 2.093, 29: 2.045}
 METRICS = ["mean_norm_age", "p95_norm_age", "max_norm_age", "mean_over_2T", "max_over_2T", "jain",
            "delivery_ratio", "polls_per_h", "productive_share", "frames_per_h", "mean_group",
-           "gateway_tx_s_per_h", "client_tx_s_per_h", "max_gap_turns", "bound_turns", "select_us"]
+           "gateway_tx_s_per_h", "client_tx_s_per_h", "max_gap_turns", "bound_turns", "select_us",
+           "select_max_us"]
 LOWER_IS_BETTER = {"mean_norm_age": True, "p95_norm_age": True, "max_norm_age": True,
                    "mean_over_2T": True, "max_over_2T": True, "jain": False, "delivery_ratio": False}
 
@@ -108,8 +109,11 @@ def summarize(rows):
     return out
 
 
-def report(summary, baseline="ROTATION", candidate="FRESHNESS"):
+def report(summary, rows=(), baseline="ROTATION", candidate="FRESHNESS"):
     """Text report: paired counts against the baseline and the regret of every policy.
+
+    rows are the raw runs; the revisit gap and the selection time come from
+    single runs, not from means over seeds.
 
     The regret of a policy in a scenario is its mean over seeds divided by the
     best policy's mean in that scenario, minus one. Only scenarios with the
@@ -131,11 +135,14 @@ def report(summary, baseline="ROTATION", candidate="FRESHNESS"):
                    f"higher with the interval above zero in {higher}")
     worst = sum(float(groups[k][candidate]["max_norm_age"]) < float(groups[k][baseline]["max_norm_age"]) for k in fresh)
     out.append(f"max_norm_age: lower in {worst}")
-    exceed = [k for k in groups if candidate in groups[k] and
-              float(groups[k][candidate]["max_gap_turns"]) > float(groups[k][candidate]["bound_turns"])]
-    ratio = max(float(groups[k][candidate]["max_gap_turns"]) / float(groups[k][candidate]["bound_turns"])
-                for k in groups if candidate in groups[k])
-    out.append(f"revisit: largest observed gap / bound = {ratio:.3f}, scenarios above the bound = {len(exceed)}")
+    runs = [r for r in rows if r["policy"] == candidate and float(r["bound_turns"]) > 0]
+    if runs:
+        worst = max(runs, key=lambda r: float(r["max_gap_turns"]) / float(r["bound_turns"]))
+        exceed = sum(float(r["max_gap_turns"]) > float(r["bound_turns"]) for r in runs)
+        out.append(f"revisit: largest gap / bound in one run = {worst['max_gap_turns']}/{worst['bound_turns']} = "
+                   f"{float(worst['max_gap_turns']) / float(worst['bound_turns']):.3f} ({worst['clients']} Clients, "
+                   f"{worst['profile']}, {worst['traffic']}, {worst['sf_mix']}, seed {worst['seed']}); "
+                   f"runs above the bound = {exceed} of {len(runs)}")
     policies = [p for p in POLICIES if all(p in groups[k] for k in fresh)]
     for metric in ("mean_norm_age", "max_norm_age"):
         out.append(f"regret of {metric} against the best policy per scenario (median, max):")
@@ -145,12 +152,13 @@ def report(summary, baseline="ROTATION", candidate="FRESHNESS"):
                 best = min(float(groups[k][q][metric]) for q in policies)
                 regret.append(float(groups[k][p][metric]) / best - 1 if best > 0 else 0.0)
             out.append(f"  {p:14s} {100 * statistics.median(regret):6.1f} % {100 * max(regret):7.1f} %")
-    for n in sorted({k[0] for k in groups}, key=int):
-        times = [float(groups[k][p]["select_us"]) for k in groups if k[0] == n for p in (candidate, baseline)
-                 if p in groups[k]]
-        cand = [float(groups[k][candidate]["select_us"]) for k in groups if k[0] == n and candidate in groups[k]]
-        if cand and times:
-            out.append(f"host select_us, {n} Clients: {candidate} mean {statistics.fmean(cand):.1f}, max {max(cand):.1f}")
+    for n in sorted({r["clients"] for r in rows}, key=int):
+        cand = [r for r in rows if r["clients"] == n and r["policy"] == candidate]
+        if cand:
+            mean = statistics.fmean(float(r["select_us"]) for r in cand)
+            longest = max(float(r.get("select_max_us") or r["select_us"]) for r in cand)
+            out.append(f"host selection time, {n} Clients: {candidate} mean over runs {mean:.1f} us, "
+                       f"longest single selection {longest:.1f} us")
     return "\n".join(out) + "\n"
 
 
@@ -165,7 +173,17 @@ def main():
     parser.add_argument("--summary", type=Path, help="write the per-scenario summary to this CSV file")
     parser.add_argument("--report", type=Path, help="write the paired counts and regret report to this file")
     parser.add_argument("--from-raw", type=Path, help="summarize an earlier --raw file instead of running")
+    parser.add_argument("--bench", type=int, metavar="CALLS",
+                        help="time selections of CALLS random inputs per registry size on this host and print the result")
     args = parser.parse_args()
+    if args.bench:
+        if not 100 <= args.bench <= 100000:
+            parser.error("--bench needs 100 to 100,000 inputs")
+        with tempfile.TemporaryDirectory(prefix="adaptive-lora-freshness-") as directory:
+            program = build(directory)
+            sys.stdout.write(subprocess.run([str(program), "--bench", str(args.bench)], check=True,
+                                            capture_output=True, text=True).stdout)
+        return
     if "-" in args.seeds:
         a, b = (int(x) for x in args.seeds.split("-"))
         seeds = list(range(a, b + 1))
@@ -202,7 +220,7 @@ def main():
     else:
         sys.stdout.write(buffer.getvalue())
     if args.report:
-        args.report.write_text(report(summary), encoding="utf-8", newline="\n")
+        args.report.write_text(report(summary, rows), encoding="utf-8", newline="\n")
     print(f"MODEL-ONLY runs={len(rows)} scenarios={len({(r['clients'], r['profile'], r['traffic'], r['sf_mix'], r['handoff']) for r in rows})}"
           f" seeds={len({r['seed'] for r in rows})}", file=sys.stderr)
 

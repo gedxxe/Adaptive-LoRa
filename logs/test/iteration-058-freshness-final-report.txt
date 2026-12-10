@@ -1,0 +1,26 @@
+MODEL-ONLY report: FRESHNESS against ROTATION, 48 scenarios with the FRESH handoff
+mean_norm_age: lower in 46, lower with the 95 % interval below zero in 46, higher with the interval above zero in 2
+mean_over_2T: lower in 44, lower with the 95 % interval below zero in 41, higher with the interval above zero in 2
+max_norm_age: lower in 45
+revisit: largest gap / bound in one run = 22/31 = 0.710 (16 Clients, US_FCC_15_249, LOG_UNIFORM, MIXED, seed 10); runs above the bound = 0 of 1080
+regret of mean_norm_age against the best policy per scenario (median, max):
+  ROTATION         25.4 %    39.9 %
+  FRESHNESS         1.8 %     4.7 %
+  FR_COST           1.7 %     5.0 %
+  FR_NO_LEARN       2.2 %    76.7 %
+  FR_UNIFORM        1.9 %    39.9 %
+  FR_NO_REVISIT     1.3 %     5.3 %
+  FR_NO_GUARD       1.6 %    17.1 %
+  MAX_AGE           2.0 %   422.1 %
+regret of max_norm_age against the best policy per scenario (median, max):
+  ROTATION         40.9 %   450.1 %
+  FRESHNESS         6.8 %   232.1 %
+  FR_COST          12.2 %   290.8 %
+  FR_NO_LEARN      20.1 %   108.4 %
+  FR_UNIFORM        9.9 %    76.0 %
+  FR_NO_REVISIT     6.7 %   212.8 %
+  FR_NO_GUARD      10.5 %   454.7 %
+  MAX_AGE           2.4 %   808.6 %
+host selection time, 16 Clients: FRESHNESS mean over runs 17.8 us, longest single selection 53958.0 us
+host selection time, 64 Clients: FRESHNESS mean over runs 82.3 us, longest single selection 211451.0 us
+host selection time, 128 Clients: FRESHNESS mean over runs 152.2 us, longest single selection 253291.0 us

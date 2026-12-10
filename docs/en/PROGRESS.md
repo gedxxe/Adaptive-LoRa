@@ -7,8 +7,8 @@
 |---|---|
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 488,960 B image, 56,896 B static RAM, 475,536 B program flash. The application-only and freshness-rule option builds also passed. |
-| Native tests | 369/369 cases passed with the defaults and 369/369 with every SF option, none skipped: SF policy 16, airtime 6, NVS store 60, delivery 26, display 5, fault injection 14, fuzz 5, console 12, radio driver 79, recovery 19, role record 26, rotation 10, runtime 13, scheduler 7, wire v7 49, logger 8, SX1262 adapter 14 |
+| Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 489,136 B image, 56,896 B static RAM, 475,712 B program flash. The application-only and freshness-rule option builds also passed. |
+| Native tests | 371/371 cases passed with the defaults and 371/371 with every SF option, none skipped: SF policy 16, airtime 6, NVS store 60, delivery 28, display 5, fault injection 14, fuzz 5, console 12, radio driver 79, recovery 19, role record 26, rotation 10, runtime 13, scheduler 7, wire v7 49, logger 8, SX1262 adapter 14 |
 | Python tests | 123/123 passed: checker 34, provisioning and installer 31, capture 15, capture join 5, frame model 8, ADR shadow 7, airtime model 6, freshness model 4, module layers 4, reproducible build 4, stack report 3, ADR simulator 2. The consistency checker passed. |
 | Provisioning | Role record schema 3 with a regional RF profile and credentials in the dedicated `alora_nvs` partition; schema 1 and 2 still load but never transmit. Records come from a deployment profile; each generation has a manifest, and the installer checks its lineage and revocations. Installation, migration from the default `nvs` and replacement passed host checks against a simulated board. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
@@ -57,7 +57,7 @@ on a plaintext image.
 | Installation refuses a changed image, an older or foreign generation and a revoked Client registered again | Python tests of the generation manifest, its lineage and the installer checks (ADR-072). |
 | A stuck or biased entropy source keeps the radio off, signatures match RFC 6979, and every parser refuses or round-trips hostile input | Native known-answer tests (RFC 6979, RFC 4231, RFC 3610, RFC 5869), an entropy test and the seeded `test_fuzz` suite without sanitizers (ADR-073). [Threat model](THREAT_MODEL.md) |
 | A Request has the margin of the DATA it schedules, and a Client that only SF10 reaches can join | Native tests with an SF10 Client whose SF9 Requests stop reaching the Gateway and a Client beyond the SF9 uplink from the start; codec and calendar tests (ADR-070, ERR-102). Model, not RF. |
-| Every group of either selection rule fits its frame, names registered IDs in increasing order and keeps each position's Request SF; the freshness rule polls every position again within `2 × sweep + N − 1` sent frames | `test_scheduler`: 4,000 random registries, SFs, boosts and histories; a hostile half-idle mix of 40 positions over 3,000 turns (worst gap 42 against a bound of 82); round-robin order with equal demand after 90 turns (ADR-075). Model, not RF. |
+| Every group of either selection rule fits its frame, names registered IDs in increasing order and keeps each position's Request SF; the freshness rule polls every position again within `2 × sweep + N − 1` sent frames | `test_scheduler`: 4,000 random registries, SFs, boosts and histories; a hostile half-idle mix of 40 positions over 3,000 turns (worst gap 42 against a bound of 81); round-robin order with equal demand after 90 turns (ADR-075). Model, not RF. |
 | A `LATEST_VALUE` queue sends the newest value it holds when a roster turn starts | `test_delivery` and its reference model; end to end, the fast Clients' time above twice their period fell from 1.000 to 0.351 under the rotation (ERR-109). |
 | No log line carries credential or payload bytes | Native test of status, configuration, probe, delivery, retry and link-sample output on both roles against the fixture keys and sample bytes. |
 | The SF build options behave as documented and leave the default unchanged | `test_adr_policy` and `test_secure_link` run once with the defaults and once with every SF option. |
@@ -220,27 +220,27 @@ stays there until the slower downshift (ADR-060). It stays off by default.
 `ADAPTIVE_LORA_SCHEDULER=1` selects the freshness rule (ADR-075); the
 rotation stays the default. Over the production state machines, with two
 Clients reporting every 30 s and eight every 300 s, the mean normalized
-age was 0.655 and 0.658 for seeds 11 and 12 against 0.843 and 0.842 for
+age was 0.654 and 0.671 for seeds 11 and 12 against 0.843 and 0.842 for
 the rotation, and the fast Clients spent no time above twice their period
-against 0.351 and 0.356.
-[Log](../../logs/test/iteration-058-scheduler-delivery.log)
+against 0.351 and 0.356 of the time.
+[Log](../../logs/test/iteration-058-review-native.log)
 
-`python tools/freshness_model.py --seeds 1-10` runs eight policies over
+`python tools/freshness_model.py --seeds 1-20` runs eight policies over
 54 scenarios: 16, 64 and 128 Clients, no duty rule or the 1 % rule of
 `ID_920_923`, four reporting mixes and two SF mixes. The selectors,
 calendar, airtime equations, retry masks and airtime accountant are
 production code; the channel, the sources and the timing are modeled.
 Against the rotation, the freshness rule lowered the mean normalized age
 in 46 of the 48 scenarios with the fixed queue handoff, each with a
-paired 95 % interval below zero, and stayed within 5.7 % of the best
-policy in every scenario; the rotation was up to 39.8 % worse than the
-best. It gained nothing under light Poisson load, and with 128 Clients,
-mixed SFs and log-uniform periods its worst Client was older (27.2
-against 19.5). Under `ID_920_923` the Gateway sends about eleven frames
-per hour and no rule keeps 64 or 128 Clients fresh. These are model
-results, NOT MEASURED on air.
+paired 95 % interval below zero, in both halves of the seeds, and stayed
+within 4.7 % of the best policy in every scenario; the rotation was up to
+39.9 % worse than the best. With 16 Clients and light Poisson load its
+mean age was 1–2 % higher, and under deep duty-cycle saturation a
+Max-Age policy did up to 3 % better. Under `ID_920_923` the Gateway
+sends 10–14 frames per hour and no rule keeps 64 or 128 Clients fresh.
+These are model results, NOT MEASURED on air.
 [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md) ·
-[Report](../../logs/test/iteration-058-freshness-report.txt)
+[Report](../../logs/test/iteration-058-freshness-final-report.txt)
 
 ## Past work
 

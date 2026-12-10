@@ -215,9 +215,9 @@ Request 和四次 DATA 尝试时客户端才发送 Request。在每小时 1 % �
 
 该轮换为出厂规则。自调度修订版 4 起，信标可以列出任意一组按 ID 递增排列的已登记客户端，不再限于连续名单，
 客户端接受这样的分组（ADR-075）。编译选项 `ADAPTIVE_LORA_SCHEDULER=1` 选择[新鲜度规则](../research/FRESHNESS_SCHEDULING.md)：
-网关按“每微秒日历时间的信息年龄期望降幅”对登记位置排序，需求从哪些轮询带来 Request、哪些 Request 以 DATA 结束中学习，
+网关按信息年龄的期望降幅对登记位置排序，需求从哪些轮询带来 Request、哪些 Request 以 DATA 结束中学习，
 并在分组仍通过同一帧预留时依次加入。等待超过两倍轮换周期的位置优先入组，因此 N 个登记位置中的每一个都在
-2 × 轮换帧数 + N − 1 个已发送帧内再次被轮询。分组选择的复杂度为 O(N log N + N·G²)（G ≤ 8），每个位置保存 32 字节历史。
+2 × 轮换帧数 + N − 1 个已发送帧内再次被轮询。网关看到信标在空中发送完成后，该帧才计为已发送。分组选择的复杂度为 O(N log N + N·G²)（G ≤ 8），每个位置保存 32 字节历史。
 ADR 状态按
 客户端 ID 索引，空闲与试用期限按该客户端自己的服务机会计算。网关重启会清空这些易失状态。
 
@@ -469,7 +469,7 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 
 固件分别报告四个阶段：射频接收（`rx_packets`）、认证接收（`authenticated`）、应用接收（`app_accepted`）和持久保存（`app_persisted`）。网关应用可以通过 `PayloadPort::Sink` 应答，返回 `REFUSED`、`ACCEPTED`、`PERSISTED` 或 `DUPLICATE`。布尔型 `Receiver` 仍然可用：`true` 等于 `ACCEPTED`，`false` 等于 `REFUSED`。`ACCEPTED`、`PERSISTED` 和 `DUPLICATE` 会置位 ACK，因此客户端的 `ACCEPTED` 表示网关应用已接收样本。只有应用能报告 `PERSISTED`，且只有网关可见：v7 空口不把持久化结果传回客户端。若应用要求 ACK 等同于持久保存，则对未能保存的数据返回拒收。回调在 DATA 时隙内运行，链路把最长耗时记为 `worst_sink_us`；慢速存储应先缓冲，满时拒收，而不是阻塞。字节只在回调期间有效。[运行](OPERATIONS.md)
 
-链路为每个客户端保留一个样本，并在一帧内发送。出现 `MISSING`、`UNKNOWN` 或重启后，链路不会自行重发：若网关应用已接收而 ACK 丢失，重发会造成第二次交付。从接纳其长度的信标起到该轮结束，样本处于锁定状态；在此之前，队列可通过 `PayloadPort::replace` 换入更新的值（ERR-109）。同一帧内，网关已收到的 DATA 重传计为重复，不再交付。
+链路为每个客户端保留一个样本，并在一帧内发送。出现 `MISSING`、`UNKNOWN` 或重启后，链路不会自行重发：若网关应用已接收而 ACK 丢失，重发会造成第二次交付。从宣告其长度的 Request 发出起到该轮结束，样本处于锁定状态；在此之前，交出该样本的队列可通过 `PayloadPort::replace` 换入更新的值（ERR-109）。同一帧内，网关已收到的 DATA 重传计为重复，不再交付。
 
 ### 有界队列与重复过滤
 
@@ -477,7 +477,7 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 
 | 策略 | 用途 | 队列满时 |
 |---|---|---|
-| `LATEST_VALUE` | 只关心最新值的遥测 | 新值替换等待中的值（`superseded`）；在名单轮次锁定前，也替换链路中的值（ERR-109） |
+| `LATEST_VALUE` | 只关心最新值的遥测 | 新值替换等待中的值（`superseded`）；在 Request 锁定前，也替换链路中的值（ERR-109） |
 | `ORDERED` | 按顺序发送历史样本 | `REJECT_NEW` 返回 `QUEUE_FULL`；`DROP_OLDEST` 删除链路未持有的最老样本（`evicted`） |
 | `STORE_AND_FORWARD` | 必须跨客户端重启保留的样本 | 返回 `QUEUE_FULL`；记录保存在应用的 `RecordStore` 中，直到收到 ACK |
 

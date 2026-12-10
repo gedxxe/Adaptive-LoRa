@@ -42,9 +42,11 @@ class SummaryTest(unittest.TestCase):
             rows += [row("ROTATION", seed, rr), row("FRESHNESS", seed, fr), row("MAX_AGE", seed, ma)]
         for r in rows:
             r["max_gap_turns"], r["bound_turns"] = "5", "10"
-        text = freshness_model.report(freshness_model.summarize(rows))
+        rows[4]["max_gap_turns"] = "8"  # One FRESHNESS run comes closer to its bound.
+        text = freshness_model.report(freshness_model.summarize(rows), rows)
         self.assertIn("mean_norm_age: lower in 1, lower with the 95 % interval below zero in 1", text)
-        self.assertIn("largest observed gap / bound = 0.500, scenarios above the bound = 0", text)
+        self.assertIn("largest gap / bound in one run = 8/10 = 0.800", text)
+        self.assertIn("runs above the bound = 0 of 3", text)
         self.assertRegex(text, r"FRESHNESS\s+0\.0 %\s+0\.0 %")
         self.assertRegex(text, r"ROTATION\s+100\.0 %\s+100\.0 %")
 

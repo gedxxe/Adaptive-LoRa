@@ -100,12 +100,10 @@ bool MulticlientLink::selectGroup() {
     const auto group = nextGroup(rotation_, frameId_);
     if (!group.count) return false;
     roster_ = group;
-    ++turns_;
     for (uint8_t i = 0; i < roster_.count; ++i) {
         ++opportunities_[adrIndex(i)];
         auto& hold = requestHold_[adrIndex(i)];
         if (hold) --hold;
-        history_[adrIndex(i)].turn(frameId_, turns_);
     }
     return true;
 }
@@ -650,7 +648,17 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event, const Frame
             if (!beacon) logLinkSamples(false);
             return;
         }
-        if (beacon) { beaconAt_ = completedAt; phase_ = Phase::REQUEST; requestWindowOpen_ = true; return; }
+        if (beacon) {
+            beaconAt_ = completedAt;
+            phase_ = Phase::REQUEST;
+            requestWindowOpen_ = true;
+            // A turn counts once its Beacon completed on air, so a Beacon
+            // that missed its launch spends no position's revisit bound
+            // (ADR-075).
+            ++turns_;
+            for (uint8_t i = 0; i < roster_.count; ++i) history_[adrIndex(i)].turn(frameId_, turns_);
+            return;
+        }
         const uint64_t lastTxEnd = completedAt + plan_.feedbackStart(kAttempts - 1) +
             feedbackAir(plan_.count) + kAfterFeedbackUs;
         if (lastTxEnd >= nextBeacon_) {
@@ -884,7 +892,7 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
         return;
     }
     if (sentData_) clientFinish(PayloadResult::UNKNOWN);
-    else payload_.committed_ = false;  // No DATA left: a fresher sample may replace it (ERR-109).
+    else payload_.committed_ = false;  // No DATA went out: a fresher sample may replace it (ERR-109).
     security_.acceptBeacon(secureAuxiliary_, beacon.frameId);
     gatewayBoot_ = beacon.bootId;
     frameId_ = beacon.frameId;
@@ -917,7 +925,6 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
     }
     index_ = uint8_t(index);
     phase_ = Phase::REQUEST;
-    payload_.committed_ = true;  // This turn admitted this size; it stays until the turn ends (ERR-109).
 }
 
 void MulticlientLink::clientFinish(PayloadResult result) {
@@ -1030,6 +1037,14 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
             telemetry_.clientIssue = ClientScheduleIssue::SESSION_HOLD;
             return;
         }
+        // A queue may have put a newer sample in the port since the Beacon
+        // (ERR-109); it must still fit the roster's byte limit.
+        if (payload_.size_ > roster_.nodes[index_].budget) {
+            telemetry_.result = PayloadResult::NOT_ADMITTED;
+            payload_.finish(PayloadResult::NOT_ADMITTED);
+            log_.event("V3_REQUEST_TX", "payload_exceeds_roster_budget");
+            return;
+        }
         // A Request commits the Client to up to four DATA attempts. Withhold
         // it while the airtime budget cannot hold them; the sample stays queued.
         if (!radio_.reserveFrame(now, clientFrameTxUs(payload_.size_), roster_.periodUs)) {
@@ -1043,6 +1058,9 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
         put32(req.payload, gatewayBoot_);
         req.payload[4] = payload_.size_;
         put32(req.payload + 5, security_.candidateConfirmed() ? acknowledgedFrame_ : 0);
+        // From the Request that announces its size until the turn ends, the
+        // sample cannot be replaced (ERR-109).
+        payload_.committed_ = true;
         if (send(req, now, "V3_REQUEST_TX", start)) {
             phase_ = Phase::GRANT_TX;
             if (unconfirmed) {
@@ -1051,7 +1069,10 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
                 candidateHoldUntil_ = now + (uint64_t(kAdaptivePeriodUs) << shift) - kAdaptivePeriodUs / 2;
                 if (candidateProbes_ < UINT8_MAX) ++candidateProbes_;
             }
-        } else telemetry_.clientIssue = ClientScheduleIssue::REQUEST_TX;
+        } else {
+            telemetry_.clientIssue = ClientScheduleIssue::REQUEST_TX;
+            payload_.committed_ = false;
+        }
         return;
     }
     if (phase_ == Phase::GRANT_TX) {

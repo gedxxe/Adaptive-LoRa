@@ -38,7 +38,7 @@ files.
 | `src/app/payload_queue.*`, `record_filter.*` | Bounded application queue with latest-value, ordered and store-and-forward policies; record-level duplicate suppression on the Gateway |
 | `src/app/restart_guard.*`, `radio_supervisor.*`, `health_report.*` | Reset history in `alora_rst` and the restart hold, bounded radio restarts, the `HEALTH` line and node states |
 | `src/app/secure_link.*` | Credential load, signatures, Request tags, DATA encryption, retry cache |
-| `src/app/payload_port.h` | Application payload API: one pending sample that a queue may replace until a roster turn commits it, synchronous receive callback |
+| `src/app/payload_port.h` | Application payload API: one pending sample that its queue may replace until a Request commits it, synchronous receive callback |
 | `src/app/nvs_config_store.*`, `preferences_config_storage.*`, `config_storage.h` | Role record load, save and readback through the NVS seam, in the `alora_nvs` partition |
 | `src/app/provisioning_console.*` | Bounded serial command parser |
 | `src/common/protocol/` | Codec, airtime, slot calendar, admission, rotation and freshness selectors, v7 wire constants and crypto calls |
@@ -95,6 +95,7 @@ against a host stand-in that records each partition label.
 | `adr_sim.py` + `adr_sim_driver.cpp` | One-Client ADR experiment with the production policy | `test_adr_sim.py` |
 | `secure_rotation_model.py` + `.cpp` | 128-Client rotation experiment with the production selector, policy and SF options | Run by hand, outputs in `logs/test/` |
 | `freshness_model.py` + `.cpp` | Frame-level experiment of the group selection rules and their ablations with the production selectors, calendar and airtime accountant | `test_freshness_model.py` for the statistics; the grid runs by hand, outputs in `logs/test/` |
+| `freshness_analysis.py` | Every number the freshness scheduling page quotes, from a raw grid | Run by hand on `logs/test/iteration-058-freshness-final-raw.csv` |
 | `adr_shadow.py` | Offline SF evaluation from Gateway logs | `test_adr_shadow.py` |
 | `lora_airtime.py` | Independent rational airtime reference tied to the firmware engine | `test_lora_airtime.py` |
 | `radiolib_airtime_crosscheck.py` | Compiles RadioLib's SX126x airtime formula for comparison | Run by hand, output in `logs/test/` |

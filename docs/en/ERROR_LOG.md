@@ -2040,19 +2040,30 @@ and replaces older waiting values, but the port kept the first one until
 the link finished it. A Client polled less often than it samples
 therefore sent a value up to one poll gap older than the newest value it
 held. In the end-to-end run of `test_scheduler`, two Clients sampling
-every 30 s and polled every 75 s spent 100 % of the time above twice
-their period under the rotation. The port now marks its sample committed
-from the Beacon that admits its size until the turn ends, by `finish`, a
-missing Grant, the next Beacon without DATA sent or a lost schedule.
-Before that, `PayloadPort::replace` lets the queue put its newest value
-in the port; the replaced value counts as superseded and the queue's
-accounting identity holds. A committed sample is never changed, so the
+every 30 s spent 100 % of the time above twice their period under the
+rotation. The port now marks its sample committed when the Request that
+announces its size goes out, until the turn ends by `finish`, a missing
+Grant, the next Beacon without DATA sent or a lost schedule. Before
+that, `PayloadPort::replace` lets the queue put its newest value in the
+port, if the port still holds the queue's own unfinished sample; the
+replaced value counts as superseded and the queue's accounting identity
+holds. The Client checks the sample against the roster's byte limit
+again before the Request. A committed sample is never changed, so the
 Request size, the Grant and the DATA still match. The same run now gives
-0.351 and 0.356 of the time above 2T, and the model halves the mean
-normalized age under both rules. `latest_value_refreshes_the_uncommitted_sample`
-and the reference model in `queue_matches_its_reference_model` cover it.
-[Log](../../logs/test/iteration-058-scheduler-delivery.log) ·
-[Ablation](../../logs/test/iteration-058-scheduler-one-behind-ablation.log)
+0.351 and 0.356 of the time above 2T, and in the model the fix lowers the
+mean normalized age by 46–65 % under both rules.
+`latest_value_refreshes_the_uncommitted_sample`,
+`latest_value_refreshes_after_a_turn_without_a_request`,
+`latest_value_never_replaces_another_submitters_sample` and the reference
+model in `queue_matches_its_reference_model` cover it. An independent
+review of the first version found that it committed the sample at the
+Beacon, so a turn that ended without a Request (a missed Request
+deadline, an airtime or session hold) kept the old sample across every
+later Beacon, and that the queue could replace a sample another
+submitter had put in the port; both are fixed and each new test fails
+without its fix.
+[Log](../../logs/test/iteration-058-review-native.log) ·
+[Ablation](../../logs/test/iteration-058-review-one-behind-ablation.log)
 
 ## ERR-110 — The freshness estimate starved rarely polled positions
 
@@ -2069,8 +2080,13 @@ weight and was polled less, until the revisit bound forced it. Under
 the rotation, and a Max-Age baseline had a lower mean age in all 16
 scenarios with 64 or 128 Clients. The fix clamps the inversion gap at the
 rotation sweep (`FreshnessParams::saturationGuard`). The second grid,
-same seeds, shows no scenario under `ID_920_923` with an older worst
+same seeds, showed no scenario under `ID_920_923` with an older worst
 Client than the rotation, and the worst-case regret of the mean fell from
-26.5 % to 5.7 %. The rule had not been released; the factory image uses
-the rotation. `saturation_guard_breaks_the_poll_rate_feedback` covers it.
-[Report](../../logs/test/iteration-058-freshness-report.txt)
+26.5 % to 5.7 %. The final rule, which also drops the cost divisor
+(ADR-075), keeps that over 20 seeds: no older worst Client under
+`ID_920_923` (7 of 24 without the guard) and 4.7 % against 17.1 % worst-case
+regret of the mean. The rule had not been released; the factory image
+uses the rotation. `saturation_guard_breaks_the_poll_rate_feedback`
+covers it.
+[Grid v2](../../logs/test/iteration-058-freshness-report.txt) ·
+[Final](../../logs/test/iteration-058-freshness-final-report.txt)

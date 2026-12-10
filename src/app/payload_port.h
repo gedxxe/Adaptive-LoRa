@@ -42,8 +42,8 @@ public:
 
     bool pending() const { return pending_; }
     // Replaces a pending sample that the link has not yet committed to a
-    // roster turn, so a newer value goes out instead (ERR-109). The submission
-    // and its serial stay the same. False from the Beacon that admitted the
+    // Request, so a newer value goes out instead (ERR-109). The submission
+    // and its serial stay the same. False from the Request that announced the
     // sample's size until that turn ends.
     bool replace(const uint8_t* bytes, size_t length) {
         if (!pending_ || committed_ || length > sizeof(bytes_) || (!bytes && length)) return false;
@@ -77,7 +77,7 @@ private:
     uint8_t bytes_[multiclient::kMaxData]{};
     uint8_t size_ = 0;
     bool pending_ = false;
-    bool committed_ = false;  // A roster turn admitted this sample's size; no replacement until it ends.
+    bool committed_ = false;  // A Request announced this sample's size; no replacement until the turn ends.
     PayloadResult result_ = PayloadResult::NONE;
     uint32_t finishedSerial_ = 0;
 };

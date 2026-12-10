@@ -38,14 +38,17 @@ iteration on group selection.
   each position's demand from poll outcomes and keeps a revisit bound of
   `2 × sweep + N − 1` sent frames. `SCHEDULE_CONFIG` reports `scheduler=`.
 - ERR-109 fixed on the host: a `LATEST_VALUE` queue now replaces the
-  link's sample until a roster turn commits it; before, it sent a sample
-  up to one poll gap old. ERR-110: the first freshness estimator starved
+  link's sample until a Request commits it; before, it sent a sample up
+  to one poll gap old. A read-only Codex review of the first version
+  found two queue defects, a revisit gap after missed Beacon launches and
+  several wrong published numbers; all were corrected in this iteration. ERR-110: the first freshness estimator starved
   rarely polled positions under saturation; the inversion gap is now
   clamped at the rotation sweep.
-- `tools/freshness_model.py`: 54 scenarios, 8 policies, 10 seeds. The
+- `tools/freshness_model.py`: 54 scenarios, 8 policies, 20 seeds. The
   rule lowered the mean normalized age against the rotation in 46 of 48
-  scenarios, with negative results recorded for light Poisson load, the
-  worst Client under heavy mixed-SF load and the duty-limited regime.
+  scenarios in both seed halves, with negative results recorded for light
+  Poisson load, deep duty-cycle saturation and the duty-limited regime.
+  Dividing the index by the slot cost was rejected on two seed sets.
 
 Iteration 057, 2026-12-10. Claude worked as the only agent: a
 threat-model-driven security iteration.
