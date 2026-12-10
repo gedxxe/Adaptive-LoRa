@@ -1,0 +1,52 @@
+$ "%USERPROFILE%/.platformio/penv/Scripts/python.exe" -m unittest tools/test_experiment_engine.py -v
+test_aloha_does_not_count_a_launch_after_the_horizon (tools.test_experiment_engine.ExperimentEngine.test_aloha_does_not_count_a_launch_after_the_horizon) ... ok
+test_aloha_overlap_and_the_common_sf (tools.test_experiment_engine.ExperimentEngine.test_aloha_overlap_and_the_common_sf) ... ok
+test_cli_and_contract_columns (tools.test_experiment_engine.ExperimentEngine.test_cli_and_contract_columns) ... ok
+test_conservation_and_bounds_on_twenty_scenarios (tools.test_experiment_engine.ExperimentEngine.test_conservation_and_bounds_on_twenty_scenarios) ... ok
+test_determinism_and_common_random_numbers_across_every_policy_pair (tools.test_experiment_engine.ExperimentEngine.test_determinism_and_common_random_numbers_across_every_policy_pair) ... ok
+test_invalid_scenarios_name_the_key_and_exit_two (tools.test_experiment_engine.ExperimentEngine.test_invalid_scenarios_name_the_key_and_exit_two) ... ok
+test_policy_sanity_on_a_clear_single_client_link (tools.test_experiment_engine.ExperimentEngine.test_policy_sanity_on_a_clear_single_client_link) ... ok
+test_regression_comparison_with_iteration_058 (tools.test_experiment_engine.ExperimentEngine.test_regression_comparison_with_iteration_058) ... MODEL ROTATION seeds 1–20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1–20 aoi_norm_mean 059=0.6847 058=0.7866
+ok
+test_runtime_of_128_clients_for_24_hours (tools.test_experiment_engine.ExperimentEngine.test_runtime_of_128_clients_for_24_hours) ... MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=1.081193
+ok
+test_timing_restarts_and_optional_energy (tools.test_experiment_engine.ExperimentEngine.test_timing_restarts_and_optional_energy) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 15.911s
+
+OK
+Exit code: 0
+
+Initial run with the one-hour sanity fixture. The final ALOHA launch fell
+after the horizon. The suite now checks both complete exposure and the
+one-hour cutoff. The traceback path is repository-relative.
+
+$ "%USERPROFILE%/.platformio/penv/Scripts/python.exe" -m unittest tools/test_experiment_engine.py -v
+test_cli_and_contract_columns (tools.test_experiment_engine.ExperimentEngine.test_cli_and_contract_columns) ... ok
+test_conservation_and_bounds_on_twenty_scenarios (tools.test_experiment_engine.ExperimentEngine.test_conservation_and_bounds_on_twenty_scenarios) ... ok
+test_determinism_and_common_random_numbers_across_every_policy_pair (tools.test_experiment_engine.ExperimentEngine.test_determinism_and_common_random_numbers_across_every_policy_pair) ... ok
+test_invalid_scenarios_name_the_key_and_exit_two (tools.test_experiment_engine.ExperimentEngine.test_invalid_scenarios_name_the_key_and_exit_two) ... ok
+test_policy_sanity_on_a_clear_single_client_link (tools.test_experiment_engine.ExperimentEngine.test_policy_sanity_on_a_clear_single_client_link) ...
+  test_policy_sanity_on_a_clear_single_client_link (tools.test_experiment_engine.ExperimentEngine.test_policy_sanity_on_a_clear_single_client_link) (access='ALOHA') ... FAIL
+test_regression_comparison_with_iteration_058 (tools.test_experiment_engine.ExperimentEngine.test_regression_comparison_with_iteration_058) ... MODEL ROTATION seeds 1–20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1–20 aoi_norm_mean 059=0.6847 058=0.7866
+ok
+test_runtime_of_128_clients_for_24_hours (tools.test_experiment_engine.ExperimentEngine.test_runtime_of_128_clients_for_24_hours) ... MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=1.108895
+ok
+test_timing_restarts_and_optional_energy (tools.test_experiment_engine.ExperimentEngine.test_timing_restarts_and_optional_energy) ... ok
+
+======================================================================
+FAIL: test_policy_sanity_on_a_clear_single_client_link (tools.test_experiment_engine.ExperimentEngine.test_policy_sanity_on_a_clear_single_client_link) (access='ALOHA')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "tools/test_experiment_engine.py", line 211, in test_policy_sanity_on_a_clear_single_client_link
+    self.assertEqual(row["delivered_distinct"], row["generated"])
+AssertionError: '11' != '12'
+
+----------------------------------------------------------------------
+Ran 8 tests in 14.870s
+
+FAILED (failures=1)
+Exit code: 1

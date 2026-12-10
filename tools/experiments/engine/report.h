@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include "scenario.h"
+
+#include <cstdio>
+
+namespace experiment {
+constexpr const char* kEngineVersion = "059.1";
+constexpr const char* kEvidence = "MODEL";
+constexpr const char* kRunHeader =
+    "evidence,engine_version,scenario_hash,seed,sf_policy,access,clients,hours,generated,offered_samples_per_h,"
+    "offered_bytes_per_h,delivered_distinct,app_delivery_ratio,data_tx,data_rx_ok,pdr,goodput_bytes_per_h,"
+    "first_attempt_success,retx_per_delivery,retx_airtime_share,gap_p50_s,gap_p95_s,gap_p99_s,gap_max_s,"
+    "aoi_mean_s,aoi_norm_mean,peak_aoi_mean_s,aoi_max_s,deadline_miss_ratio,time_over_deadline,jain_delivery,"
+    "jain_norm_aoi,starved_clients,first_delivery_mean_s,first_delivery_max_s,restart_recovery_mean_s,"
+    "restart_recovery_max_s,sf_changes_per_client_h,sf_settle_mean_s,gw_tx_s_per_h,client_tx_s_per_h_mean,"
+    "client_tx_s_per_h_max,reserved_unused_s_per_h,frames_sent_per_h,frames_deferred_per_h,energy_client_mj_per_h,"
+    "select_us_mean,select_us_max,state_bytes,wall_s";
+constexpr const char* kClientHeader =
+    "seed,sf_policy,access,client,period_s,deadline_s,final_sf,generated,delivered_distinct,app_delivery_ratio,"
+    "aoi_mean_s,aoi_norm_mean,peak_aoi_mean_s,deadline_miss_ratio,gap_max_s,first_delivery_s,sf_changes,tx_s_per_h";
+constexpr const char* kFrameHeader =
+    "evidence,frame,time_s,roster,beacon_tx,requests,granted,data_tx,data_rx_ok,delivered_distinct,"
+    "launch_misses,airtime_deferred";
+
+class CsvFile {
+public:
+    CsvFile(const std::string& directory, const char* name, const char* header, bool enabled = true) : name_(name) {
+        if (!enabled) return;
+        file_ = std::fopen((directory + '/' + name).c_str(), "wb");
+        if (!file_) throw std::runtime_error(std::string(name_) + ": cannot open in output directory");
+        std::fputs(header, file_);
+        std::fputc('\n', file_);
+    }
+    CsvFile(const CsvFile&) = delete;
+    CsvFile& operator=(const CsvFile&) = delete;
+    ~CsvFile() { if (file_) std::fclose(file_); }
+
+    bool enabled() const { return file_ != nullptr; }
+    void line(const std::string& row) { std::fputs(row.c_str(), file_); }
+    void finish() {
+        if (!file_) return;
+        const bool failed = std::ferror(file_) != 0;
+        const int result = std::fclose(file_);
+        file_ = nullptr;
+        if (failed || result != 0) throw std::runtime_error(std::string(name_) + ": write failed");
+    }
+
+private:
+    const char* name_;
+    std::FILE* file_ = nullptr;
+};
+
+class Row {
+public:
+    explicit Row(CsvFile& file) : file_(file) { stream_ << std::setprecision(12); }
+
+    template <typename T>
+    Row& put(const T& value, bool present = true) {
+        if (!first_) stream_ << ',';
+        first_ = false;
+        if (present) stream_ << value;
+        return *this;
+    }
+
+    Row& ratio(double numerator, double denominator) {
+        return put(denominator ? numerator / denominator : 0, denominator != 0);
+    }
+
+    void finish() { file_.line(stream_.str() + '\n'); }
+
+private:
+    CsvFile& file_;
+    std::ostringstream stream_;
+    bool first_ = true;
+};
+
+struct Measure {
+    double from, end;
+    bool contains(double t) const { return t >= from && t < end; }
+    double span() const { return end - from; }
+    double hours() const { return span() / kSecondsPerHour; }
+    double overlap(double a, double b) const { return std::max(0.0, std::min(b, end) - std::max(a, from)); }
+};
+
+struct Moments {
+    uint64_t count = 0;
+    double total = 0, high = 0;
+    void add(double value) {
+        ++count;
+        total += value;
+        high = std::max(high, value);
+    }
+};
+
+struct ClientStats {
+    uint64_t generated = 0, offeredBytes = 0, distinct = 0, deliveredBytes = 0, onTime = 0, sfChanges = 0;
+    double area = 0, over = 0, ageMax = 0, txSeconds = 0;
+    double first = -1, measuredFirst = -1, measuredLast = -1, gapMax = 0, lastSfChange = 0;
+    double freshest = 0, integratedTo = 0, pendingRestart = -1;
+    uint8_t finalSf = kBaseSf;
+    Moments peaks;
+
+    void offer(const Measure& measure, double at, uint8_t bytes) {
+        if (!measure.contains(at)) return;
+        ++generated;
+        offeredBytes += bytes;
+    }
+
+    void advance(const Measure& measure, double at, double deadline) {
+        const double from = std::max(measure.from, integratedTo);
+        const double to = std::min(measure.end, at);
+        if (to > from) {
+            const double ageFrom = from - freshest, ageTo = to - freshest;
+            area += (ageFrom + ageTo) * (to - from) / 2;
+            over += std::max(0.0, to - std::max(from, freshest + deadline));
+            ageMax = std::max(ageMax, ageTo);
+        }
+        integratedTo = at;
+    }
+
+    void appliedSf(const Measure& measure, uint8_t sf, double at) {
+        if (sf != finalSf) {
+            if (measure.contains(at)) ++sfChanges;
+            lastSfChange = at;
+            finalSf = sf;
+        }
+    }
+
+    bool starved(const Measure& measure, double period) const {
+        if (measuredFirst < 0) return measure.span() >= 10 * period;
+        return std::max(gapMax, std::max(measuredFirst - measure.from, measure.end - measuredLast)) >= 10 * period;
+    }
+};
+
+struct RunStats {
+    uint64_t dataTx = 0, dataRx = 0, retryTx = 0, grants = 0, firstRx = 0, sent = 0, deferred = 0;
+    uint64_t reservedUs = 0;
+    double dataSeconds = 0, retrySeconds = 0, usedFromReservations = 0, gatewayTx = 0;
+    double pendingGatewayRestart = -1;
+    Moments recovery, selections;
+    std::vector<double> gaps;
+
+    void deliver(const Measure& measure, ClientStats& node, double deadline, double taken, uint8_t bytes, double at) {
+        node.advance(measure, at, deadline);
+        if (node.first < 0) node.first = at;
+        if (pendingGatewayRestart >= 0) {
+            recovery.add(at - pendingGatewayRestart);
+            pendingGatewayRestart = -1;
+        }
+        if (node.pendingRestart >= 0) {
+            recovery.add(at - node.pendingRestart);
+            node.pendingRestart = -1;
+        }
+        if (measure.contains(at)) {
+            node.peaks.add(at - node.freshest);
+            if (node.measuredFirst < 0) node.measuredFirst = at;
+            if (node.measuredLast >= 0) {
+                const double gap = at - node.measuredLast;
+                node.gapMax = std::max(node.gapMax, gap);
+                gaps.push_back(gap);
+            }
+            node.measuredLast = at;
+            if (measure.contains(taken)) {
+                ++node.distinct;
+                node.deliveredBytes += bytes;
+                if (at - taken <= deadline) ++node.onTime;
+            }
+        }
+        node.freshest = std::max(node.freshest, taken);
+    }
+};
+
+struct FrameStats {
+    unsigned roster = 0, beaconTx = 0, requests = 0, granted = 0;
+    uint64_t dataTx = 0, dataRx = 0, distinct = 0, launchMisses = 0;
+    bool deferred = false;
+
+    void write(CsvFile& file, uint32_t frame, double start, bool scheduled) const {
+        if (file.enabled())
+            Row(file).put(kEvidence).put(frame + 1).put(start).put(roster, scheduled).put(beaconTx, scheduled)
+                .put(requests, scheduled).put(granted, scheduled).put(dataTx).put(dataRx).put(distinct)
+                .put(launchMisses, scheduled).put(unsigned(deferred), scheduled).finish();
+    }
+};
+
+struct Jain {
+    double sum = 0, squareSum = 0;
+    unsigned n = 0;
+    void add(double value) { sum += value; squareSum += value * value; ++n; }
+    double index() const { return squareSum > 0 ? std::min(1.0, sum * sum / (n * squareSum)) : 1; }
+};
+
+template <typename Nodes>
+void writeReports(const Scenario& s, const SfPolicy& sf, const AccessPolicy& access, uint64_t seed,
+                  const Measure& m, Nodes& nodes, RunStats& totals, size_t stateBytes, double wall,
+                  CsvFile& run, CsvFile& clients) {
+    const bool scheduled = access.id != Access::ALOHA;
+    const double n = s.clients, hours = m.hours();
+    uint64_t generated = 0, offeredBytes = 0, delivered = 0, goodBytes = 0, misses = 0, starved = 0, changes = 0;
+    double meanAge = 0, meanNorm = 0, ageMax = 0, over = 0, tx = 0, txMax = 0;
+    Jain deliveryFairness, ageFairness;
+    Moments first, settle, peak;
+    for (uint16_t p = 0; p < s.clients; ++p) {
+        const auto& c = nodes[p].config;
+        auto& stats = nodes[p].stats;
+        stats.advance(m, m.end, c.deadline);
+        const auto age = stats.area / m.span();
+        const auto norm = age / c.period;
+        generated += stats.generated;
+        offeredBytes += stats.offeredBytes;
+        delivered += stats.distinct;
+        goodBytes += stats.deliveredBytes;
+        misses += stats.generated - stats.onTime;
+        changes += stats.sfChanges;
+        meanAge += age / n;
+        meanNorm += norm / n;
+        peak.total += stats.peaks.total;
+        peak.count += stats.peaks.count;
+        ageMax = std::max(ageMax, stats.ageMax);
+        over += stats.over / m.span() / n;
+        if (stats.generated) deliveryFairness.add(double(stats.distinct) / stats.generated);
+        ageFairness.add(norm);
+        starved += stats.starved(m, c.period);
+        if (stats.first >= 0) {
+            first.add(stats.first);
+            if (sf.adaptive) settle.add(stats.lastSfChange);
+        }
+        tx += stats.txSeconds;
+        txMax = std::max(txMax, stats.txSeconds);
+        const auto deadlineMisses = stats.generated - stats.onTime;
+        Row(clients).put(seed).put(sf.name).put(access.name).put(registeredId(p, kGateway)).put(c.period)
+            .put(c.deadline).put(unsigned(stats.finalSf)).put(stats.generated).put(stats.distinct)
+            .ratio(stats.distinct, stats.generated).put(age).put(norm).ratio(stats.peaks.total, stats.peaks.count)
+            .ratio(deadlineMisses, stats.generated).put(stats.gapMax, stats.peaks.count > 1)
+            .put(stats.first, stats.first >= 0).put(stats.sfChanges).put(stats.txSeconds / hours).finish();
+    }
+    std::sort(totals.gaps.begin(), totals.gaps.end());
+    const auto quantile = [&](size_t percent) {
+        return totals.gaps.empty() ? 0 : totals.gaps[(totals.gaps.size() * percent + 99) / 100 - 1];
+    };
+    const bool hasGaps = !totals.gaps.empty();
+    const auto meanTx = tx / n;
+    const auto meanRx = scheduled ? std::max(0.0, m.span() - meanTx) : 0;
+    const auto energyPerHour = (s.energyTxMa * s.energyV) * (meanTx / hours) +
+        (s.energyRxMa * s.energyV) * (meanRx / hours);
+    Row(run).put(kEvidence).put(kEngineVersion).put(s.id).put(seed).put(sf.name).put(access.name).put(s.clients)
+        .put(s.hours).put(generated).put(generated / hours).put(offeredBytes / hours)
+        .put(delivered).ratio(delivered, generated).put(totals.dataTx).put(totals.dataRx).ratio(totals.dataRx, totals.dataTx)
+        .put(goodBytes / hours).ratio(totals.firstRx, scheduled ? totals.grants : totals.dataTx)
+        .ratio(totals.retryTx, scheduled ? delivered : 0).ratio(totals.retrySeconds, scheduled ? totals.dataSeconds : 0)
+        .put(quantile(50), hasGaps).put(quantile(95), hasGaps).put(quantile(99), hasGaps).put(quantile(100), hasGaps)
+        .put(meanAge).put(meanNorm).ratio(peak.total, peak.count).put(ageMax).ratio(misses, generated).put(std::min(1.0, over))
+        .put(deliveryFairness.index(), deliveryFairness.n != 0).put(ageFairness.index()).put(starved)
+        .ratio(first.total, first.count).put(first.high, first.count != 0).ratio(totals.recovery.total, totals.recovery.count)
+        .put(totals.recovery.high, totals.recovery.count != 0).put(changes / n / hours).ratio(settle.total, settle.count)
+        .put(totals.gatewayTx / hours).put(meanTx / hours).put(txMax / hours)
+        .put(std::max(0.0, seconds(totals.reservedUs) - totals.usedFromReservations) / hours, scheduled)
+        .put(totals.sent / hours, scheduled).put(totals.deferred / hours, scheduled).put(energyPerHour, s.energy)
+        .ratio(totals.selections.total, totals.selections.count).put(totals.selections.high, scheduled)
+        .put(stateBytes, scheduled).put(wall).finish();
+}
+}  // namespace experiment
