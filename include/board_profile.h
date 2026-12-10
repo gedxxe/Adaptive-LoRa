@@ -34,6 +34,15 @@ constexpr uint32_t maxFrequencyKhz = bandHighKhz - halfChannelKhz;
 // SX1262 high-power PA output range; the board has no external amplifier.
 constexpr int8_t minTxPowerDbm = -9;
 constexpr int8_t maxTxPowerDbm = 22;
+// Allowance added to the requested power before every regulatory power
+// check, 0.1 dB. Provisional conservative assumption, not a measurement:
+// the conducted output at the antenna connector is NOT MEASURED (bench
+// procedure in docs/en/BENCH_RUNBOOK.md). Replace with the measured worst
+// excess over the requested power.
+constexpr int16_t txPowerAllowanceDdb = 10;
+// The firmware transmits on one channel and has no carrier sense.
+constexpr uint16_t channelsUsed = 1;
+constexpr bool listenBeforeTalk = false;
 
 constexpr bool validFrequency(uint32_t khz) { return khz >= minFrequencyKhz && khz <= maxFrequencyKhz; }
 constexpr bool validTxPower(int8_t dbm) { return dbm >= minTxPowerDbm && dbm <= maxTxPowerDbm; }

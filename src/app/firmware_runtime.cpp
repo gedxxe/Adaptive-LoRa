@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "firmware_runtime.h"
 #include "board_profile.h"
+#include "common/config/rf_compliance.h"
 #if !defined(ADAPTIVE_LORA_NATIVE_TEST)
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
@@ -33,10 +34,49 @@ void FirmwareRuntime::showConfig(const DeviceConfig& c, const char* scope, const
         c.rf.frequencyKhz, int(c.rf.txPowerDbm), unsigned(c.payloadCeiling), workloadName(c.workload), stored);
     log_.text(line);
 }
+void FirmwareRuntime::showRfProfile(const DeviceConfig& c) {
+    const auto* profile = regulatory::find(c.site.profile);
+    const bool gateway = c.role == DeviceRole::GATEWAY;
+    const char* reason = c.site.profile == regulatory::ProfileId::NONE ? kRfProfileMissing :
+        checkRfCompliance(c.site, c.rf, gateway);
+    char line[kLogLineBytes];
+    std::snprintf(line, sizeof(line),
+        "event=RF_PROFILE,profile=%s,revision=%u,table_version=%u,evidence=%s,antenna_gain_ddbi=%d"
+        ",feeder_loss_ddb=%u,band_filter=%u,eirp_ddbm=%d,eirp_limit_ddbm=%d,duty_ppm=%" PRIu32
+        ",duty_window_s=%" PRIu32 ",tx_allowed=%u,reason=%s",
+        regionalProfileName(c.site.profile), unsigned(c.site.revision), unsigned(regulatory::kTableVersion),
+        profile ? (profile->evidence == regulatory::Evidence::VERIFIED ? "verified" : "not_verified") : "none",
+        int(c.site.antennaGainDdbi), unsigned(c.site.feederLossDdb), unsigned(c.site.bandFilter),
+        int(eirpDdbm(c.site, c.rf)), profile ? int(regulatory::eirpLimit(*profile, gateway)) : 0,
+        profile ? regulatory::dutyPpm(*profile, gateway) : 0u, profile ? profile->dutyWindowS : 0u,
+        unsigned(!loadError_ && radio_.initialized()), reason ? reason : (loadError_ ? loadError_ : "ok"));
+    log_.text(line);
+}
+void FirmwareRuntime::showAirtime() {
+    const auto& airtime = radio_.airtime();
+    const auto& totals = airtime.totals();
+    const auto now = static_cast<uint64_t>(esp_timer_get_time());
+    const auto available = airtime.availableUs(now);
+    char availableText[24] = "unlimited";
+    if (airtime.limited()) std::snprintf(availableText, sizeof(availableText), "%" PRIu64, available);
+    char line[kLogLineBytes];
+    // Actual transmit time is charged per packet; reserved time is the
+    // worst case of the admitted frames; calendar time is how long they ran.
+    std::snprintf(line, sizeof(line),
+        "event=AIRTIME,limited=%u,tx_us=%" PRIu64 ",transmissions=%" PRIu32 ",refused=%" PRIu32
+        ",reserved_tx_us=%" PRIu64 ",calendar_us=%" PRIu64 ",frames_deferred=%" PRIu32
+        ",window_used_us=%" PRIu64 ",window_limit_us=%" PRIu64 ",window_s=%" PRIu64 ",available_us=%s",
+        unsigned(airtime.limited()), totals.txUs, totals.transmissions, totals.refused, totals.reservedTxUs,
+        totals.calendarUs, totals.framesDeferred, airtime.usedUs(0, now), airtime.limitUs(0),
+        airtime.windowUs(0) / 1000000u, availableText);
+    log_.text(line);
+}
 void FirmwareRuntime::status() {
-    showConfig(loaded_, loadError_ ? "inactive_defaults" : "loaded", loadError_ ? loadError_ : "valid",
-               loadError_ ? 0 : store_.storedSchema());
-    char line[320];
+    const bool migrated = loadError_ && rfProfileMissing(loadError_) && store_.storedSchema();
+    showConfig(loaded_, loadError_ ? (migrated ? "needs_rf_profile" : "inactive_defaults") : "loaded",
+               loadError_ ? loadError_ : "valid", loadError_ && !migrated ? 0 : store_.storedSchema());
+    showRfProfile(loaded_);
+    char line[kLogLineBytes];
     std::snprintf(line, sizeof(line),
         "event=STATUS,mode=%s,radio=%s,chip=%s,fw=%s,protocol=%u,build_id=%s,reset_reason=%d,log_dropped=%" PRIu32
         ",profile=%s,loop_watchdog=%u",
@@ -62,12 +102,17 @@ void FirmwareRuntime::status() {
     log_.text(line);
     if (!loadError_ && loaded_.role == DeviceRole::GATEWAY) {
         std::snprintf(line, sizeof(line), "event=SCHEDULE_CONFIG,period_us=%" PRIu32
-                      ",registered_count=%u,max_group=%u,payload_ceiling_bytes=%u,adr_rule=%s,adr_options=%s",
+                      ",registered_count=%u,max_group=%u,payload_ceiling_bytes=%u,adr_rule=%s,adr_options=%s"
+                      ",gateway_frame_tx_us=%" PRIu32 ",client_frame_tx_us=%" PRIu32 ",frames_per_window=%" PRIu32
+                      ",min_frame_spacing_us=%" PRIu64,
                       multiclient::kAdaptivePeriodUs, unsigned(security_.population()),
                       unsigned(multiclient::kMaxClients), unsigned(loaded_.payloadCeiling),
-                      adaptDataSf ? adrRuleName(kFirmwareAdrRule) : "FIXED_SF", adrOptionsName());
+                      adaptDataSf ? adrRuleName(kFirmwareAdrRule) : "FIXED_SF", adrOptionsName(),
+                      feasibility_.gatewayFrameTxUs, feasibility_.clientFrameTxUs,
+                      feasibility_.gatewayFramesPerWindow, feasibility_.minFrameSpacingUs);
         log_.text(line);
     }
+    if (radio_.initialized()) showAirtime();
     if (!display_) return;
     if (link_) {
         const auto snapshot = link_->telemetry();
@@ -107,6 +152,19 @@ void FirmwareRuntime::setup() {
     Serial.begin(kSerialBaud);
     loadError_ = store_.load(loaded_);
     if (!loadError_) loadError_ = security_.load(storage_, loaded_, entropy_);
+    if (!loadError_) {
+        // validateConfig accepted the regional profile. The network must also
+        // fit its access rules, and every transmission is then accounted.
+        const auto& profile = *regulatory::find(loaded_.site.profile);
+        const bool gateway = loaded_.role == DeviceRole::GATEWAY;
+        const auto gatewayRules = regulatory::accessRules(profile, true);
+        const auto clientRules = regulatory::accessRules(profile, false);
+        feasibility_ = multiclient::scheduleFeasibility(gatewayRules, clientRules, security_.population(),
+                                                        loaded_.payloadCeiling);
+        if (feasibility_.reason) loadError_ = feasibility_.reason;
+        else radio_.configureAirtime(gateway ? gatewayRules : clientRules,
+                                     static_cast<uint64_t>(esp_timer_get_time()));
+    }
     log_.begin(loaded_);
     console_.begin(loaded_);
     if (display_) display_->start(static_cast<uint64_t>(esp_timer_get_time()));
@@ -155,6 +213,13 @@ void FirmwareRuntime::command(ConsoleAction action) {
             std::snprintf(line, sizeof(line), "command=config set payload-bytes <1..%u>", unsigned(multiclient::kMaxData));
             log_.text(line);
             log_.text("command=config set workload application|synthetic");
+            for (const auto& profile : regulatory::kProfiles) {
+                std::snprintf(line, sizeof(line), "command=config set rf-profile %s", profile.name);
+                log_.text(line);
+            }
+            log_.text("command=config set antenna-gain-dbi <-10.0..30.0>");
+            log_.text("command=config set feeder-loss-db <0.0..30.0>");
+            log_.text("command=config set band-filter none|fitted");
             log_.text("command=probe (queue one synthetic 32-byte report on the Client)");
             break;
         }

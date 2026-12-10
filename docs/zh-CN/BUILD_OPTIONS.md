@@ -17,7 +17,7 @@
 | `ADAPTIVE_LORA_REQUEST_SF_START` | `0`、`1` | `0` | 尚未交付过的会话直接试用首个 Request 余量所支持的最低 DATA SF，而不是从 SF7 开始。它依赖 Request 到 DATA 的 SNR 偏移，需先完成标定（ADR-060）。 | `adr_options=request_sf_start` |
 | `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | `0`、`1` | `0` | 已锁定的客户端在三次而非六次首传成功后试用低一级 SF，使过时的高 SF 预留更早结束（ERR-092）。低一级 SF 仍需满足该规则的 SNR 或余量条件。 | `adr_options=early_downshift` |
 | `ADAPTIVE_LORA_SF10_RETRY` | `0`、`1` | `0` | Request 余量支持 SF10 时，SF10 试用可承受一次丢失，因为网关无法区分 Grant 丢失与 DATA 丢失（ERR-095）。 | `adr_options=sf10_retry` |
-| `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为客户端的默认负载类型，用于架构 1 的记录和控制台暂存。架构 2 的记录自带负载类型并以其为准。负载类型为 `application` 时，客户端不排入合成样本，由应用提交载荷，或由操作员发送 `probe`。[配置](CONFIGURATION.md) | `workload=application`、`auto_sample=0` |
+| `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为客户端的默认负载类型，用于架构 1 的记录和控制台暂存。架构 2 或 3 的记录自带负载类型并以其为准。负载类型为 `application` 时，客户端不排入合成样本，由应用提交载荷，或由操作员发送 `probe`。[配置](CONFIGURATION.md) | `workload=application`、`auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 在启动流程结束时把 Arduino 主循环任务加入 ESP-IDF 任务看门狗。主循环 5 秒未返回时复位板卡。启动流程在看门狗之前运行，因此无应答的无线芯片会报告 `RADIO_INIT` 和 `result=failed`，控制台仍可使用（ERR-098）。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
 多个 SF 选项用 `+` 连接显示，例如 `adr_options=request_sf_start+sf10_retry`，出厂镜像显示 `adr_options=none`。SF 选项只改变网关的决策，

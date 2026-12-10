@@ -167,11 +167,17 @@ Grant 和四个位图。最后一列包含全部保护间隔、处理时间预�
 和主机测试得到与固件相同的预留时间。
 
 BW125 下 SF10 每个符号 8.192 ms，无需低速率优化。最长的 DATA 报文为 SF10 下 112 B，用时
-1.108 s，在 2 s 驱动时限内。SF11 和 SF12 需要低速率优化，不在固件范围内。Beacon、Request、
+1.108 s，在 2 s 驱动时限内。SF11 和 SF12 需要低速率优化，不在固件的 DATA SF 范围内；`include/lora_airtime.h`
+中的空口时间计算覆盖它们及 SX1262 的全部参数，且对调度物理层而言 `airAtSf` 等于上述闭式公式。
+[区域射频配置](RF_PROFILES.md#airtime-engine) Beacon、Request、
 Grant 和 ACK 位图都用 SF9 发送。DATA 时隙双方切换到授权 SF，反馈时返回 SF9。控制接收中断后，
 客户端等待新的有效信标和 Grant。提高 DATA SF 只延伸 DATA 链路。
 [RadioLib SF 范围](https://github.com/jgromes/RadioLib/blob/7.8.1/src/modules/SX126x/SX126x_config.cpp) ·
 [RadioLib 低速率优化选择](https://github.com/jgromes/RadioLib/blob/7.8.1/src/modules/SX126x/SX126x_commands.cpp)
+
+**接入规则。** 在有占空比限制的区域配置下，只有预算容得下分组的 Beacon、Grant 和四个位图时网关才开始一帧；只有预算容得下
+Request 和四次 DATA 尝试时客户端才发送 Request。在每小时 1 % 的 `ID_920_923` 下，三个 SF7 客户端的一帧需要 3.713 秒网关发射，
+因此帧率由预算决定，而不是由 15 秒超帧决定。[调度可行性](RF_PROFILES.md#schedule-feasibility)
 
 <a name="rotating-schedule"></a>
 
@@ -442,7 +448,7 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 Heltec V3.4 使用 ESP32-S3、SX1262 和 CP2102 UART0，以 V3.2 原理图为电气核对参考。
 GPIO 8–14 依次为 NSS、SCK、MOSI、MISO、复位、BUSY 和 DIO1。DIO2 控制射频开关，
 DIO3 给 1.8 V TCXO 供电。显示连接 SDA 17、SCL 18、复位 21 和低电平启用的 Vext 36。
-默认角色记录使用暂定的 915.0 MHz 并请求 22 dBm；部署配置文件可在板卡的 902–928 MHz 频段和 −9 至 22 dBm 范围内设定两者。
-PA 过流限制为 140 mA。走测前核实实板性能和射频版本。
+部署配置文件在板卡的 902–928 MHz 频段和 −9 至 22 dBm 范围内设定频率和发射功率，并指定进一步约束两者的区域射频配置；
+没有区域配置时固件不发射。PA 过流限制为 140 mA。走测前核实实板性能和射频版本。[区域射频配置](RF_PROFILES.md)
 [板卡配置](../../include/board_profile.h) ·
 [Heltec 原理图](https://s.heltec.cn/download/WiFi_LoRa_32_V3/WiFi_LoRa_32_V3.2_Schematic_Diagram.pdf)

@@ -230,6 +230,17 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("zh-CN/BENCH_RUNBOOK.md" in e and "`probe`" in e for e in failures))
         self.assertTrue(any("en/BENCH_RUNBOOK.md" in e and "SECURE_APP_ONLY" in e for e in failures))
 
+    def test_regional_profiles_follow_the_firmware_table(self):
+        self.assertEqual([], [e for e in check(self.root) if "regional_profiles" in e])
+        self.mutate("tools/regional_profiles.py", '"eirp_ddbm": {"gateway": 260, "client": 200}',
+                    '"eirp_ddbm": {"gateway": 270, "client": 200}')
+        self.mutate("include/regional_profiles.h", '"US_FCC_15_249", 902000', '"US_FCC_15_249", 903000')
+        self.mutate("include/board_profile.h", "txPowerAllowanceDdb = 10", "txPowerAllowanceDdb = 0")
+        failures = check(self.root)
+        self.assertTrue(any("ID_920_923 differs from tools/regional_profiles.py" in e for e in failures))
+        self.assertTrue(any("US_FCC_15_249 differs from tools/regional_profiles.py" in e for e in failures))
+        self.assertTrue(any("TX_POWER_ALLOWANCE_DDB must equal txPowerAllowanceDdb" in e for e in failures))
+
     def test_install_and_migration_commands_are_required(self):
         self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "gateway-1.bin --apply", "gateway-1.bin --force")
         self.mutate("docs/en/BENCH_RUNBOOK.md", "--from-default-nvs --apply", "--from-default-nvs")

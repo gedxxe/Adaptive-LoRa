@@ -111,6 +111,115 @@ def rotation_sweep_s(registered, profiles, size=TEST_PAYLOAD):
     return frames * FRAME_US // 1_000_000
 
 
+def rotation_groups(registered, profiles, size=TEST_PAYLOAD):
+    """The groups Rotation::select forms in one sweep, as lists of DATA SFs."""
+    groups, position = [], 0
+    while position < registered:
+        group = []
+        while (position < registered and len(group) < MAX_GROUP and
+               secure_budget(group + [profiles[position]], size)["headroom_us"] >= 0):
+            group.append(profiles[position])
+            position += 1
+        if not group:
+            raise ValueError("one registry position does not fit a frame")
+        groups.append(group)
+    return groups
+
+
+def gateway_frame_tx_us(count, bitmaps=RETRY_ROUNDS + 1, signature_bytes=64):
+    """Beacon, Grant and bitmaps of one frame (multiclient::gatewayFrameTxUs)."""
+    trim = 64 - signature_bytes
+    return (airtime_us(113 + 3 * count - trim, CONTROL_PHY) + airtime_us(93 + 18 * count - trim, CONTROL_PHY) +
+            bitmaps * airtime_us(95 + 4 * count - trim, CONTROL_PHY))
+
+
+def client_frame_tx_us(size, attempts=RETRY_ROUNDS + 1, max_sf=10):
+    """Request and every DATA attempt at the highest DATA SF (multiclient::clientFrameTxUs)."""
+    return airtime_us(69, CONTROL_PHY) + attempts * airtime_us(48 + size, Phy(sf=max_sf))
+
+
+def regulatory_capacity(profile, registered, profiles, size=TEST_PAYLOAD, max_service_s=None,
+                        bitmaps=RETRY_ROUNDS + 1, signature_bytes=64):
+    """Sweep and service interval of a registry under a regional profile.
+
+    The Gateway admits a frame only when its duty-cycle budget holds the
+    frame's Beacon, Grant and bitmaps, as MulticlientLink does. In steady
+    state a sweep therefore lasts at least its Gateway transmit time divided
+    by the duty cycle. A Client is served once per sweep. Raises ValueError
+    for a deployment the profile cannot carry: one frame above a budget, or a
+    service interval above max_service_s.
+    """
+    import regional_profiles
+    if profile not in regional_profiles.PROFILES:
+        raise ValueError(f"infeasible: unknown regional profile {profile}")
+    entry = regional_profiles.PROFILES[profile]
+    # The profile-level checks need no site values: test the band centre at the lowest power.
+    centre = sum(entry["band_khz"]) // 2
+    reason = regional_profiles.check(profile, entry["revision"], centre, -9, 0, 0, True, True)
+    if reason:
+        raise ValueError(f"infeasible: the firmware refuses {profile} on this board ({reason})")
+    gateway_rules = regional_profiles.access_rules(profile, True)
+    client_rules = regional_profiles.access_rules(profile, False)
+    groups = rotation_groups(registered, profiles, size)
+    frame_tx = [gateway_frame_tx_us(len(group), bitmaps, signature_bytes) for group in groups]
+    worst_gateway = gateway_frame_tx_us(min(MAX_GROUP, registered), bitmaps, signature_bytes)
+    worst_client = client_frame_tx_us(size, bitmaps)
+    for rules, worst, role in ((gateway_rules, worst_gateway, "Gateway"), (client_rules, worst_client, "Client")):
+        for rule in rules:
+            if rule is not None and worst > rule[1]:
+                raise ValueError(f"infeasible: one {role} frame needs {worst} us, above the {rule[1]} us "
+                                 f"allowed in {rule[0] // 1_000_000} s under {profile}")
+    calendar_s = len(groups) * FRAME_US / 1e6
+    gateway_tx = sum(frame_tx)
+    duty = gateway_rules[0]
+    if duty is None:
+        sweep_s = calendar_s
+        boot_wait_s = 0.0
+    else:
+        sweep_s = max(calendar_s, gateway_tx * duty[0] / duty[1] / 1e6)
+        boot_wait_s = duty[0] * (1 + 1 / 64) / 1e6
+    client_limited_s = 0.0
+    if client_rules[0] is not None:
+        # A Client withholds its Request until its own budget holds a worst-case frame.
+        window, limit = client_rules[0]
+        client_limited_s = window / (limit // worst_client) / 1e6
+        sweep_s = max(sweep_s, client_limited_s)
+    if max_service_s is not None and sweep_s > max_service_s:
+        raise ValueError(f"infeasible: {registered} Clients need a {sweep_s:.0f} s service interval under "
+                         f"{profile}, above the required {max_service_s} s")
+    return {"profile": profile, "registered": registered, "payload_bytes": size, "frames_per_sweep": len(groups),
+            "gateway_tx_per_sweep_us": gateway_tx, "gateway_tx_per_client_us": gateway_tx / registered,
+            "calendar_sweep_s": calendar_s, "service_interval_s": sweep_s, "boot_wait_s": boot_wait_s,
+            "worst_gateway_frame_tx_us": worst_gateway, "worst_client_frame_tx_us": worst_client,
+            "client_limited_interval_s": client_limited_s, "duty_limited": sweep_s > calendar_s}
+
+
+def regulatory_report():
+    """Capacity and service interval per profile, registry size, payload and SF mix."""
+    rows = []
+    for profile in ("US_FCC_15_249", "ID_920_923"):
+        for size in (16, 32, 64):
+            for registered in (1, 8, 32, 128):
+                for mix_name, mix in (("SF7", [7] * registered), ("SF10", [10] * registered),
+                                      ("SF7-SF10", [7 + i % 4 for i in range(registered)])):
+                    rows.append({"sf_mix": mix_name, **regulatory_capacity(profile, registered, mix, size)})
+    options = []
+    base = dict(profile="ID_920_923", registered=128, profiles=[7] * 128, size=32)
+    for name, change in (("current: 4 signed bitmaps, 64 B signatures", {}),
+                         ("2 retry rounds: 3 bitmaps", {"bitmaps": 3}),
+                         ("1 retry round: 2 bitmaps", {"bitmaps": 2}),
+                         ("hypothetical 32 B signature", {"signature_bytes": 32})):
+        result = regulatory_capacity(**base, **change)
+        options.append({"option": name, **result})
+    for size in (16, 32, 64):
+        result = regulatory_capacity("ID_920_923", 128, [7] * 128, size)
+        samples = size // 16
+        options.append({"option": f"grouping: {samples} x 16 B samples per {size} B payload", **result,
+                        "service_interval_per_16B_sample_s": result["service_interval_s"] / samples})
+    return {"evidence": "analytical model of the access rules; airtime from the PHY equations; not measured",
+            "rows": rows, "options": options}
+
+
 def secure_report():
     """Per-term frame budget and the sweep table quoted in the protocol pages."""
     rows = []
@@ -128,7 +237,37 @@ def secure_report():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, help="write the report as JSON")
+    parser.add_argument("--regulatory", action="store_true", help="print the per-profile capacity tables instead")
+    parser.add_argument("--profile", help="check one deployment: regional profile name")
+    parser.add_argument("--registered", type=int, default=8)
+    parser.add_argument("--payload-bytes", type=int, default=TEST_PAYLOAD)
+    parser.add_argument("--sf", type=int, default=7, help="DATA SF of every Client")
+    parser.add_argument("--max-service-s", type=float, help="reject a longer service interval")
     args = parser.parse_args()
+    if args.profile:
+        try:
+            result = regulatory_capacity(args.profile, args.registered, [args.sf] * args.registered,
+                                         args.payload_bytes, args.max_service_s)
+        except ValueError as error:
+            parser.exit(1, f"Deployment rejected: {error}\n")
+        print(json.dumps(result, indent=2))
+        return
+    if args.regulatory:
+        report = regulatory_report()
+        if args.out:
+            args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+        print("profile payload_bytes registered sf_mix frames_per_sweep gateway_tx_per_sweep_s calendar_sweep_s "
+              "service_interval_s duty_limited")
+        for row in report["rows"]:
+            print(row["profile"], row["payload_bytes"], row["registered"], row["sf_mix"], row["frames_per_sweep"],
+                  f"{row['gateway_tx_per_sweep_us'] / 1e6:.3f}", f"{row['calendar_sweep_s']:.0f}",
+                  f"{row['service_interval_s']:.0f}", int(row["duty_limited"]))
+        print("option worst_gateway_frame_tx_s service_interval_s interval_per_16B_sample_s")
+        for row in report["options"]:
+            per_sample = row.get("service_interval_per_16B_sample_s", row["service_interval_s"] * 16 / 32)
+            print(f"{row['option']}: {row['worst_gateway_frame_tx_us'] / 1e6:.3f} {row['service_interval_s']:.0f} "
+                  f"{per_sample:.0f}")
+        return
     details = secure_report()
     if args.out:
         args.out.write_text(json.dumps(details, indent=2) + "\n", encoding="utf-8", newline="\n")

@@ -13,6 +13,7 @@
 #include <vector>
 #include "app/multiclient_link.h"
 #include "fake_radio_transport.h"
+#include "rf_test_site.h"
 
 namespace adaptive_lora::test::soak {
 using namespace adaptive_lora::multiclient;
@@ -217,7 +218,7 @@ private:
         DeviceConfig device;
         device.role = id == 1 ? DeviceRole::GATEWAY : DeviceRole::CLIENT;
         device.nodeId = id;
-        return device;
+        return withTestSite(device);
     }
 
     void start(size_t index) {

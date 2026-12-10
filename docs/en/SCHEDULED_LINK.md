@@ -198,13 +198,24 @@ native tests compute the same reservation as the firmware.
 
 SF10 gives 8.192 ms per symbol at BW125 and uses no LDRO. The longest
 DATA packet, 112 B at SF10, takes 1.108 s, within the 2 s driver deadline.
-SF11 and SF12 need LDRO and stay outside the firmware. The radio sends
+SF11 and SF12 need LDRO and stay outside the firmware's DATA SFs; the
+airtime engine in `include/lora_airtime.h` covers them and the whole
+SX1262 parameter space, and `airAtSf` equals the closed form above for
+the scheduled PHY. [RF profiles](RF_PROFILES.md#airtime-engine) The radio sends
 Beacon, Request, Grant and ACK bitmaps at SF9. Both ends retune to the
 granted SF for a DATA slot and return to SF9 for feedback. If control
 reception is lost, the Client waits for a new valid Beacon and Grant. A
 higher DATA SF extends only the DATA link.
 [RadioLib SF limits](https://github.com/jgromes/RadioLib/blob/7.8.1/src/modules/SX126x/SX126x_config.cpp) ·
 [RadioLib LDRO selection](https://github.com/jgromes/RadioLib/blob/7.8.1/src/modules/SX126x/SX126x_commands.cpp)
+
+**Access rules.** Under a regional profile with a duty cycle the
+Gateway starts a frame only when its budget holds the Beacon, Grant and
+four bitmaps of the group, and a Client sends a Request only when its
+budget holds the Request and four DATA attempts. Under `ID_920_923`, 1 %
+per hour, one frame of three SF7 Clients needs 3.713 s of Gateway
+transmission, so the frame rate is set by the budget rather than the 15 s
+superframe. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility)
 
 ## Rotating schedule
 
@@ -574,9 +585,10 @@ Heltec V3.4 uses ESP32-S3, SX1262 and CP2102 UART0. Use the V3.2 electrical
 reference when checking the board. Radio GPIOs 8–14 are NSS, SCK, MOSI,
 MISO, reset, BUSY and DIO1. DIO2 controls the RF switch and DIO3 powers
 the 1.8 V TCXO. The display uses SDA 17, SCL 18, reset 21 and active-low
-Vext 36. The default role record uses the provisional 915.0 MHz and
-requests 22 dBm. A deployment profile sets both inside the board's
-902–928 MHz band and −9 to 22 dBm. The PA overcurrent limit is 140 mA.
-Verify actual power and RF variant before a field run.
+Vext 36. A deployment profile sets the frequency and TX power inside the
+board's 902–928 MHz band and −9 to 22 dBm and names the regional RF
+profile that bounds them further; the firmware does not transmit without
+one. The PA overcurrent limit is 140 mA. Verify actual power and RF
+variant before a field run. [RF profiles](RF_PROFILES.md)
 [Board profile](../../include/board_profile.h) ·
 [Heltec schematic](https://s.heltec.cn/download/WiFi_LoRa_32_V3/WiFi_LoRa_32_V3.2_Schematic_Diagram.pdf)
