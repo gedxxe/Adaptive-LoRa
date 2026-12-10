@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include "scenario.h"
+
+namespace experiment {
+// SplitMix streams and Box-Muller transform from tools/freshness_model.cpp.
+uint64_t mix(uint64_t x) {
+    x += 0x9E3779B97F4A7C15ull;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+    return x ^ (x >> 31);
+}
+
+enum Purpose : uint64_t {
+    PERIOD = 1, DEADLINE, RF, PHASE, ARRIVAL, BURST, BYTES, ALOHA_DELAY,
+    WALK, SHADOW, GILBERT, BLOCK_START, BLOCK_TIME, BLOCK_MEMBER, CLIENT_RESET,
+    BEACON_RX = 32, REQUEST_RX, GRANT_RX, DATA_RX = 36, BITMAP_RX = 40,
+    EXTRA_BEACON_LOSS = 48, EXTRA_GRANT_LOSS, EXTRA_BITMAP_LOSS = 52,
+    BEACON_JITTER = 64, REQUEST_JITTER, GRANT_JITTER, DATA_JITTER = 68, BITMAP_JITTER = 72,
+};
+
+struct Stream {
+    uint64_t state;
+    Stream(uint64_t seed, uint64_t purpose, uint16_t client)
+        : state(mix(mix(mix(seed) ^ purpose) ^ client)) {}
+    uint64_t next() { return mix(state += 0x9E3779B97F4A7C15ull); }
+    double unit() { return double(next() >> 11) * (1.0 / 9007199254740992.0); }
+    double normal() {
+        const double u = std::max(unit(), 1e-12), v = unit();
+        return std::sqrt(-2 * std::log(u)) * std::cos(6.283185307179586 * v);
+    }
+    double exponential(double mean) { return -std::log(std::max(unit(), 1e-12)) * mean; }
+};
+
+Stream frameStream(uint64_t seed, uint64_t purpose, uint16_t client, uint32_t frame) {
+    Stream rng(seed, purpose, client);
+    rng.state = mix(rng.state ^ frame);
+    return rng;
+}
+
+double nextTime(double t, double interval) {
+    return t + std::max(kMinSeconds, interval);
+}
+
+// Provisional model values from tools/secure_rotation_model.cpp.
+constexpr double kDecodeThreshold[]{-7.5, -10.0, -12.5, -15.0};
+constexpr double kDecodeWidth = 0.75;
+constexpr double kFixedMargin = 3;
+static_assert(sizeof(kDecodeThreshold) / sizeof(double) == phy::maxDataSf - kBaseSf + 1, "One threshold per SF");
+
+struct ClientConfig {
+    double period, deadline, startSnr;
+    uint8_t sf;
+};
+
+ClientConfig configureClient(const Scenario& s, const SfPolicy& policy, uint64_t seed, uint16_t client) {
+    const double mixDraw = Stream(seed, PERIOD, client).unit();
+    double period = s.periodA;
+    if (s.periodMix == PeriodMix::TWO_CLASS) period = mixDraw < s.fastShare ? s.periodA : s.periodB;
+    if (s.periodMix == PeriodMix::LOG_UNIFORM)
+        period = std::max(s.periodA, std::min(s.periodB, std::exp(std::log(s.periodA) +
+            mixDraw * (std::log(s.periodB) - std::log(s.periodA)))));
+    const double factor = s.deadlineMix
+        ? (Stream(seed, DEADLINE, client).unit() < s.deadlineShare ? s.deadlineF1 : s.deadlineF2) : s.deadlineFactor;
+    double snr = kDecodeThreshold[0] + s.margin;
+    if (s.rf == Rf::SF_MIX) {
+        double draw = Stream(seed, RF, client).unit();
+        unsigned band = 0;
+        while (band < 3 && draw >= s.sfWeights[band]) draw -= s.sfWeights[band++];
+        snr = kDecodeThreshold[band] + kFixedMargin;
+    }
+    uint8_t sf = policy.fixedSf;
+    if (!sf) {
+        sf = kBaseSf;
+        while (!policy.adaptive && sf < phy::maxDataSf && snr - kDecodeThreshold[sf - kBaseSf] < kFixedMargin) ++sf;
+    }
+    return {period, period * factor, snr, sf};
+}
+
+struct Sample {
+    uint64_t serial = 0;
+    double generatedAt = 0;
+    uint8_t bytes = 0;
+};
+
+class Source {
+public:
+    Source(const Scenario& s, uint64_t seed, uint16_t client, double period)
+        : scenario_(s), period_(period), horizon_(s.hours * kSecondsPerHour),
+          arrivals_(seed, ARRIVAL, client), transitions_(seed, BURST, client),
+          payloads_(seed, BYTES, client), delay_(seed, ALOHA_DELAY, client) {
+        if (s.traffic == Traffic::PERIODIC) next_ = Stream(seed, PHASE, client).unit() * period;
+        else {
+            if (s.traffic == Traffic::BURSTY) change_ = nextTime(0, transitions_.exponential(s.burstOffS));
+            next_ = following(0);
+        }
+    }
+
+    double next() const { return next_; }
+
+    Sample take() {
+        const double now = next_;
+        const auto choices = unsigned(scenario_.payloadMax - scenario_.payloadMin) + 1;
+        const auto bytes = uint8_t(scenario_.payloadMin + unsigned(payloads_.unit() * choices));
+        next_ = following(now);
+        return {++serial_, now, bytes};
+    }
+
+    double alohaDelay() { return delay_.unit() * period_; }
+
+private:
+    double following(double now) {
+        if (scenario_.traffic == Traffic::PERIODIC) return nextTime(now, period_);
+        if (scenario_.traffic == Traffic::POISSON) return nextTime(now, arrivals_.exponential(period_));
+        for (;;) {
+            const double candidate = nextTime(now, arrivals_.exponential(on_ ? period_ / scenario_.burstRateFactor : period_));
+            if (std::min(candidate, change_) >= horizon_) return kNever;
+            if (candidate < change_ || change_ == kNever) return candidate;
+            now = change_;
+            on_ = !on_;
+            change_ = nextTime(now, transitions_.exponential(on_ ? scenario_.burstOnS : scenario_.burstOffS));
+        }
+    }
+
+    const Scenario& scenario_;
+    const double period_, horizon_;
+    Stream arrivals_, transitions_, payloads_, delay_;
+    double next_ = 0, change_ = kNever;
+    bool on_ = false;
+    uint64_t serial_ = 0;
+};
+
+class Link {
+public:
+    Link(const Scenario& s, uint64_t seed, uint16_t client, double startSnr)
+        : base_(startSnr), walk_(seed, WALK, client), gilbert_(seed, GILBERT, client),
+          blockStarts_(seed, BLOCK_START, client), blockTimes_(seed, BLOCK_TIME, client),
+          walkStep_(s.walkSigma * std::sqrt(kFrameSeconds / kSecondsPerHour)),
+          prolonged_(s.blockage == Blockage::PROLONGED && Stream(seed, BLOCK_MEMBER, client).unit() < s.blockShare) {
+        if (s.blockage == Blockage::TEMPORARY && s.blockRate > 0)
+            nextBlock_ = nextTime(0, blockStarts_.exponential(kSecondsPerHour / s.blockRate));
+    }
+
+    void advance(const Scenario& s, double t) {
+        if (t > 0) {
+            if (walkStep_) base_ += walkStep_ * walk_.normal();
+            if (s.gilbertEnter || s.gilbertExit) bad_ = gilbert_.unit() < (bad_ ? 1 - s.gilbertExit : s.gilbertEnter);
+        }
+        while (nextBlock_ <= t) {
+            blockUntil_ = std::max(blockUntil_, nextTime(nextBlock_, blockTimes_.exponential(s.blockMeanS)));
+            nextBlock_ = nextTime(nextBlock_, blockStarts_.exponential(kSecondsPerHour / s.blockRate));
+        }
+        const bool blocked = t < blockUntil_ || (prolonged_ && t >= s.blockStartS && t - s.blockStartS < s.blockMeanS);
+        margin_ = base_ - (bad_ ? s.gilbertDepth : 0) - (blocked ? s.blockDepth : 0);
+    }
+
+    double snr(uint64_t seed, uint16_t client, uint32_t frame) const {
+        return margin_ + frameStream(seed, SHADOW, client, frame).normal();
+    }
+
+private:
+    double base_;
+    Stream walk_, gilbert_, blockStarts_, blockTimes_;
+    const double walkStep_;
+    const bool prolonged_;
+    bool bad_ = false;
+    double nextBlock_ = kNever, blockUntil_ = 0, margin_ = 0;
+};
+
+bool heard(uint64_t seed, uint32_t frame, uint16_t client, uint64_t purpose, uint8_t sf, double snr) {
+    const double probability = 1 / (1 + std::exp((kDecodeThreshold[sf - kBaseSf] - snr) / kDecodeWidth));
+    return frameStream(seed, purpose, client, frame).unit() < probability;
+}
+}  // namespace experiment
