@@ -4186,3 +4186,43 @@ corrects the entry above; that entry stays as written.
   state, repository map and changelog.
 - Agents: Claude solo, with one Codex reviewer worker (read-only, its own
   worktree). The owner allowed up to three Codex workers.
+
+## Iteration 058 second review
+
+2026-12-11 WIB. Same branch, after commit `0cc274b`. This entry corrects
+the review entry above; both earlier entries stay as written.
+
+- Review: the Codex worker of the first review could not be reopened
+  after an Orca restart, so the follow-up ran as a retry in the same
+  worktree, read-only, against `0cc274b`. It verified the commit at
+  Request transmission, the queue's serial check, the `packInOrder`
+  permutation check, the Beacon-completion turn and the counts behind the
+  cost-divisor decision.
+- Findings and fixes: (1) LOW: when a Request and Grant succeeded but no
+  DATA left the Client, both last-feedback exits entered WAIT without
+  clearing the commit, so a fitting newer value waited until the next
+  Beacon, and a lower ceiling in that Beacon could drop the old value
+  first; both exits now clear it. (2) The mixed-SF light-load loss is
+  1.9 %, not 2.0 % (the entry above says +2.0 %). (3) The revisit result
+  named the ratio closest to the bound as the largest gap; the page now
+  gives both, 22 of 31 and 154 of 259. (4) The grid's largest selection
+  times were scoped to the freshness rule; the page now gives both scopes
+  and does not use them. (5) The guard cost is 1.1 % at one decimal, not
+  1.2 %.
+- Matrix after the fix: `pio test -e native -v` passed 371/371 with none
+  skipped, and 371/371 with every SF option; the end-to-end rows are
+  unchanged (freshness 0.654 and 0.671, rotation 0.843 and 0.842; with the
+  replacement disabled for the ablation run 1.243 and 1.142 against 0.711
+  and 0.790, and `src/app/payload_queue.cpp` was restored and checked).
+  The default build returned 0: 489,152 B image, 56,896 B static RAM,
+  475,728 B program flash; the application-only and
+  `ADAPTIVE_LORA_SCHEDULER=1` builds, run from PowerShell, returned 0
+  with the same sizes and images that differ from the default in 127 and
+  98 bytes. `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 123/123 and `python tools/check_consistency.py` passed with 0
+  errors.
+  [Native](../../logs/test/iteration-058-review2-native.log) ·
+  [SF options](../../logs/test/iteration-058-review2-native-options.log) ·
+  [Ablation](../../logs/test/iteration-058-review2-one-behind-ablation.log) ·
+  [Builds](../../logs/build/iteration-058-review2-build.log) ·
+  [Python](../../logs/test/iteration-058-review2-python.log)
