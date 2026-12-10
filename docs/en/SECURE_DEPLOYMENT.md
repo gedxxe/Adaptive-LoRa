@@ -104,10 +104,10 @@ would refuse it (ADR-071).
 Secure Boot, flash encryption, NVS encryption, JTAG disable and secure
 download mode are supported by the ESP32-S3 and off in this build
 ([platform table](THREAT_MODEL.md#esp32-s3-platform-security)). Each one
-burns eFuses and cannot be undone. Enable none of them on a project board
-without the owner's written decision. Trial them first on a sacrificial
-board, with a recovery plan for USB reprovisioning, and record the result
-as a new ADR.
+burns eFuses and cannot be undone. The owner decided that none of them is
+enabled during research, on any board (ADR-074). Keep boards in
+enclosures without USB access instead, and erase the whole flash when a
+board leaves service.
 
 ## Acceptance on the boards
 

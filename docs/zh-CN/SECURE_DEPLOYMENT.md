@@ -74,9 +74,9 @@
 ## 硬件安全功能
 
 ESP32-S3 支持 Secure Boot、闪存加密、NVS 加密、禁用 JTAG 和安全下载模式，本构建均未启用
-（[平台表](../en/THREAT_MODEL.md#esp32-s3-platform-security)）。每项都会烧写 eFuse，且不可撤销。没有项目
-负责人的书面决定，不得在项目板卡上启用。应先在可报废的板卡上试验，并准备 USB 重新配置的恢复方案，结果以新的
-ADR 记录。
+（[平台表](../en/THREAT_MODEL.md#esp32-s3-platform-security)）。每项都会烧写 eFuse，且不可撤销。项目负责人
+已决定研究阶段任何板卡都不启用这些功能（ADR-074）。应改为把板卡放在无法接触 USB 的外壳中，并在板卡退役时擦除
+整片闪存。
 
 ## 实板验收
 
