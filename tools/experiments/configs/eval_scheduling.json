@@ -1,0 +1,282 @@
+{
+  "name": "eval_scheduling",
+  "purpose": "evaluation",
+  "evidence": "MODEL",
+  "engine": {
+    "path": "{out}/build/lora_experiment{exe}",
+    "build_command": [
+      "{cxx}",
+      "-std=c++17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Iinclude",
+      "-Isrc",
+      "tools/experiments/engine/lora_experiment.cpp",
+      "src/app/adr_policy.cpp",
+      "src/common/protocol/freshness_scheduler.cpp",
+      "src/common/protocol/multiclient_protocol.cpp",
+      "src/common/protocol/frame_codec.cpp",
+      "src/common/radio/airtime_accountant.cpp",
+      "src/common/config/rf_compliance.cpp",
+      "-o",
+      "{engine}"
+    ],
+    "compiler_version_command": [
+      "{cxx}",
+      "--version"
+    ],
+    "sources": [
+      "tools/experiments/engine",
+      "src/app/adr_policy.cpp",
+      "src/app/adr_policy.h",
+      "src/common/protocol",
+      "src/common/radio",
+      "src/common/config",
+      "include"
+    ]
+  },
+  "base_scenario": {
+    "clients": 16,
+    "hours": 24,
+    "period_mix": "two_class:60:900:0.2"
+  },
+  "factors": {
+    "clients": {
+      "8": {"clients": 8},
+      "16": {},
+      "64": {"clients": 64},
+      "128": {"clients": 128}
+    },
+    "period_mix": {
+      "fixed": {"period_mix": "fixed:300"},
+      "two_class": {},
+      "log_uniform": {"period_mix": "log_uniform:60:3600"}
+    },
+    "deadline_mix": {
+      "twice_period": {},
+      "once_period": {"deadline_factor": 1},
+      "classes": {"deadline_mix": "classes:1:4:0.3"}
+    },
+    "traffic": {
+      "periodic": {},
+      "poisson": {"traffic": "poisson"},
+      "bursty": {
+        "traffic": "bursty",
+        "burst_rate_factor": 4,
+        "burst_on_s": 120,
+        "burst_off_s": 480
+      }
+    },
+    "payload": {
+      "fixed_32": {},
+      "uniform_8_32": {"payload": "uniform:8:32"}
+    },
+    "overload": {
+      "base_periods": {},
+      "quarter_periods": {"period_mix": "two_class:15:225:0.2"},
+      "tenth_periods": {"period_mix": "two_class:6:90:0.2"}
+    },
+    "profile": {
+      "US_FCC_15_249": {},
+      "ID_920_923": {"profile": "ID_920_923"},
+      "model_1000": {
+        "profile": "MODEL_DUTY",
+        "model_duty_ppm": 1000
+      },
+      "model_10000": {
+        "profile": "MODEL_DUTY",
+        "model_duty_ppm": 10000
+      },
+      "model_100000": {
+        "profile": "MODEL_DUTY",
+        "model_duty_ppm": 100000
+      }
+    }
+  },
+  "factorial_blocks": {
+    "population_by_profile": {
+      "clients": [
+        "16",
+        "128"
+      ],
+      "profile": ["US_FCC_15_249", "ID_920_923"]
+    }
+  },
+  "policies": [
+    ["FIXED_SF7", "ROTATION"],
+    ["FIXED_SF7", "FRESHNESS"],
+    ["FIXED_SF7", "FR_COST"],
+    ["FIXED_SF7", "FR_NO_LEARN"],
+    ["FIXED_SF7", "FR_UNIFORM"],
+    ["FIXED_SF7", "FR_NO_REVISIT"],
+    ["FIXED_SF7", "FR_NO_GUARD"],
+    ["FIXED_SF7", "MAX_AGE"],
+    ["FIXED_SF7", "EDF_DEADLINE"],
+    ["FIXED_SF7", "MAX_NORM_AGE"],
+    ["FIXED_SF7", "ALOHA"],
+    ["FIXED_SF8", "ROTATION"],
+    ["FIXED_SF8", "FRESHNESS"],
+    ["FIXED_SF8", "FR_COST"],
+    ["FIXED_SF8", "FR_NO_LEARN"],
+    ["FIXED_SF8", "FR_UNIFORM"],
+    ["FIXED_SF8", "FR_NO_REVISIT"],
+    ["FIXED_SF8", "FR_NO_GUARD"],
+    ["FIXED_SF8", "MAX_AGE"],
+    ["FIXED_SF8", "EDF_DEADLINE"],
+    ["FIXED_SF8", "MAX_NORM_AGE"],
+    ["FIXED_SF8", "ALOHA"],
+    ["FIXED_SF9", "ROTATION"],
+    ["FIXED_SF9", "FRESHNESS"],
+    ["FIXED_SF9", "FR_COST"],
+    ["FIXED_SF9", "FR_NO_LEARN"],
+    ["FIXED_SF9", "FR_UNIFORM"],
+    ["FIXED_SF9", "FR_NO_REVISIT"],
+    ["FIXED_SF9", "FR_NO_GUARD"],
+    ["FIXED_SF9", "MAX_AGE"],
+    ["FIXED_SF9", "EDF_DEADLINE"],
+    ["FIXED_SF9", "MAX_NORM_AGE"],
+    ["FIXED_SF9", "ALOHA"],
+    ["FIXED_SF10", "ROTATION"],
+    ["FIXED_SF10", "FRESHNESS"],
+    ["FIXED_SF10", "FR_COST"],
+    ["FIXED_SF10", "FR_NO_LEARN"],
+    ["FIXED_SF10", "FR_UNIFORM"],
+    ["FIXED_SF10", "FR_NO_REVISIT"],
+    ["FIXED_SF10", "FR_NO_GUARD"],
+    ["FIXED_SF10", "MAX_AGE"],
+    ["FIXED_SF10", "EDF_DEADLINE"],
+    ["FIXED_SF10", "MAX_NORM_AGE"],
+    ["FIXED_SF10", "ALOHA"],
+    ["FIXED_LINK", "ROTATION"],
+    ["FIXED_LINK", "FRESHNESS"],
+    ["FIXED_LINK", "FR_COST"],
+    ["FIXED_LINK", "FR_NO_LEARN"],
+    ["FIXED_LINK", "FR_UNIFORM"],
+    ["FIXED_LINK", "FR_NO_REVISIT"],
+    ["FIXED_LINK", "FR_NO_GUARD"],
+    ["FIXED_LINK", "MAX_AGE"],
+    ["FIXED_LINK", "EDF_DEADLINE"],
+    ["FIXED_LINK", "MAX_NORM_AGE"],
+    ["FIXED_LINK", "ALOHA"],
+    ["LEGACY", "ROTATION"],
+    ["LEGACY", "FRESHNESS"],
+    ["LEGACY", "FR_COST"],
+    ["LEGACY", "FR_NO_LEARN"],
+    ["LEGACY", "FR_UNIFORM"],
+    ["LEGACY", "FR_NO_REVISIT"],
+    ["LEGACY", "FR_NO_GUARD"],
+    ["LEGACY", "MAX_AGE"],
+    ["LEGACY", "EDF_DEADLINE"],
+    ["LEGACY", "MAX_NORM_AGE"],
+    ["LEGACY", "ALOHA"],
+    ["MARGIN_EWMA", "ROTATION"],
+    ["MARGIN_EWMA", "FRESHNESS"],
+    ["MARGIN_EWMA", "FR_COST"],
+    ["MARGIN_EWMA", "FR_NO_LEARN"],
+    ["MARGIN_EWMA", "FR_UNIFORM"],
+    ["MARGIN_EWMA", "FR_NO_REVISIT"],
+    ["MARGIN_EWMA", "FR_NO_GUARD"],
+    ["MARGIN_EWMA", "MAX_AGE"],
+    ["MARGIN_EWMA", "EDF_DEADLINE"],
+    ["MARGIN_EWMA", "MAX_NORM_AGE"],
+    ["MARGIN_EWMA", "ALOHA"],
+    ["MARGIN_KALMAN", "ROTATION"],
+    ["MARGIN_KALMAN", "FRESHNESS"],
+    ["MARGIN_KALMAN", "FR_COST"],
+    ["MARGIN_KALMAN", "FR_NO_LEARN"],
+    ["MARGIN_KALMAN", "FR_UNIFORM"],
+    ["MARGIN_KALMAN", "FR_NO_REVISIT"],
+    ["MARGIN_KALMAN", "FR_NO_GUARD"],
+    ["MARGIN_KALMAN", "MAX_AGE"],
+    ["MARGIN_KALMAN", "EDF_DEADLINE"],
+    ["MARGIN_KALMAN", "MAX_NORM_AGE"],
+    ["MARGIN_KALMAN", "ALOHA"]
+  ],
+  "match_reference_by": "sf_policy",
+  "additional_comparisons": [
+    {
+      "policy": ["FIXED_SF7", "FR_COST"],
+      "reference": ["FIXED_SF7", "FRESHNESS"]
+    },
+    {
+      "policy": ["FIXED_SF8", "FR_COST"],
+      "reference": ["FIXED_SF8", "FRESHNESS"]
+    },
+    {
+      "policy": ["FIXED_SF9", "FR_COST"],
+      "reference": ["FIXED_SF9", "FRESHNESS"]
+    },
+    {
+      "policy": ["FIXED_SF10", "FR_COST"],
+      "reference": ["FIXED_SF10", "FRESHNESS"]
+    },
+    {
+      "policy": ["FIXED_LINK", "FR_COST"],
+      "reference": ["FIXED_LINK", "FRESHNESS"]
+    },
+    {
+      "policy": ["LEGACY", "FR_COST"],
+      "reference": ["LEGACY", "FRESHNESS"]
+    },
+    {
+      "policy": ["MARGIN_EWMA", "FR_COST"],
+      "reference": ["MARGIN_EWMA", "FRESHNESS"]
+    },
+    {
+      "policy": ["MARGIN_KALMAN", "FR_COST"],
+      "reference": ["MARGIN_KALMAN", "FRESHNESS"]
+    }
+  ],
+  "metric_families": {
+    "freshness": {
+      "aoi_norm_mean": "lower",
+      "aoi_mean_s": "lower",
+      "peak_aoi_mean_s": "lower",
+      "aoi_max_s": "lower",
+      "deadline_miss_ratio": "lower",
+      "time_over_deadline": "lower",
+      "gap_p95_s": "lower",
+      "gap_p99_s": "lower"
+    },
+    "delivery": {
+      "app_delivery_ratio": "higher",
+      "pdr": "higher",
+      "goodput_bytes_per_h": "higher",
+      "first_attempt_success": "higher",
+      "retx_per_delivery": "lower"
+    },
+    "fairness": {
+      "jain_norm_aoi": "higher",
+      "jain_delivery": "higher",
+      "starved_clients": "lower"
+    },
+    "airtime": {
+      "gw_tx_s_per_h": "lower",
+      "client_tx_s_per_h_mean": "lower",
+      "client_tx_s_per_h_max": "lower",
+      "reserved_unused_s_per_h": "lower",
+      "frames_sent_per_h": "higher",
+      "frames_deferred_per_h": "lower",
+      "energy_client_mj_per_h": "lower"
+    },
+    "scheduler_cost": {
+      "select_us_mean": "lower",
+      "select_us_max": "lower",
+      "state_bytes": "lower"
+    }
+  },
+  "reference_policy": ["LEGACY", "ROTATION"],
+  "primary_metric": "aoi_norm_mean",
+  "precision": {
+    "start": 10,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "max": 60
+  },
+  "seed_start": 1000,
+  "bootstrap": {
+    "resamples": 1000,
+    "seed": 59001
+  }
+}

@@ -1,0 +1,138 @@
+{
+  "name": "eval_robustness",
+  "purpose": "evaluation",
+  "evidence": "MODEL",
+  "engine": {
+    "path": "{out}/build/lora_experiment{exe}",
+    "build_command": [
+      "{cxx}",
+      "-std=c++17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Iinclude",
+      "-Isrc",
+      "tools/experiments/engine/lora_experiment.cpp",
+      "src/app/adr_policy.cpp",
+      "src/common/protocol/freshness_scheduler.cpp",
+      "src/common/protocol/multiclient_protocol.cpp",
+      "src/common/protocol/frame_codec.cpp",
+      "src/common/radio/airtime_accountant.cpp",
+      "src/common/config/rf_compliance.cpp",
+      "-o",
+      "{engine}"
+    ],
+    "compiler_version_command": [
+      "{cxx}",
+      "--version"
+    ],
+    "sources": [
+      "tools/experiments/engine",
+      "src/app/adr_policy.cpp",
+      "src/app/adr_policy.h",
+      "src/common/protocol",
+      "src/common/radio",
+      "src/common/config",
+      "include"
+    ]
+  },
+  "base_scenario": {
+    "clients": 16,
+    "hours": 24,
+    "period_mix": "two_class:60:900:0.2"
+  },
+  "factors": {
+    "clock_drift_ppm": {
+      "0": {},
+      "100": {"clock_drift_ppm": 100},
+      "250": {"clock_drift_ppm": 250},
+      "500": {"clock_drift_ppm": 500}
+    },
+    "timing_jitter_us": {
+      "0": {},
+      "5000": {"timing_jitter_us": 5000},
+      "40000": {"timing_jitter_us": 40000},
+      "100000": {"timing_jitter_us": 100000}
+    },
+    "gateway_restarts": {
+      "none": {},
+      "once": {"gateway_restarts": "at:6"},
+      "three": {"gateway_restarts": "at:6,12,18"}
+    },
+    "client_restarts": {
+      "none": {},
+      "one_per_day": {"client_restarts": "rate:1"},
+      "four_per_day": {"client_restarts": "rate:4"}
+    }
+  },
+  "factorial_blocks": {
+    "drift_by_jitter": {
+      "clock_drift_ppm": [
+        "0",
+        "500"
+      ],
+      "timing_jitter_us": [
+        "0",
+        "100000"
+      ]
+    }
+  },
+  "policies": [
+    ["LEGACY", "ROTATION"],
+    ["LEGACY", "FRESHNESS"],
+    ["MARGIN_KALMAN", "ROTATION"],
+    ["MARGIN_KALMAN", "FRESHNESS"]
+  ],
+  "match_reference_by": "sf_policy",
+  "metric_families": {
+    "freshness": {
+      "aoi_norm_mean": "lower",
+      "aoi_mean_s": "lower",
+      "peak_aoi_mean_s": "lower",
+      "aoi_max_s": "lower",
+      "deadline_miss_ratio": "lower",
+      "time_over_deadline": "lower",
+      "gap_p95_s": "lower",
+      "gap_p99_s": "lower"
+    },
+    "delivery": {
+      "app_delivery_ratio": "higher",
+      "pdr": "higher",
+      "goodput_bytes_per_h": "higher",
+      "first_attempt_success": "higher",
+      "retx_per_delivery": "lower"
+    },
+    "fairness": {
+      "jain_norm_aoi": "higher",
+      "jain_delivery": "higher",
+      "starved_clients": "lower"
+    },
+    "airtime": {
+      "gw_tx_s_per_h": "lower",
+      "client_tx_s_per_h_mean": "lower",
+      "client_tx_s_per_h_max": "lower",
+      "reserved_unused_s_per_h": "lower",
+      "frames_deferred_per_h": "lower",
+      "energy_client_mj_per_h": "lower"
+    },
+    "recovery": {
+      "first_delivery_mean_s": "lower",
+      "first_delivery_max_s": "lower",
+      "restart_recovery_mean_s": "lower",
+      "restart_recovery_max_s": "lower"
+    }
+  },
+  "reference_policy": ["LEGACY", "ROTATION"],
+  "primary_metric": "aoi_norm_mean",
+  "precision": {
+    "start": 10,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "max": 60
+  },
+  "seed_start": 1000,
+  "bootstrap": {
+    "resamples": 1000,
+    "seed": 59001
+  }
+}
