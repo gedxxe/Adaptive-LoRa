@@ -112,7 +112,20 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
 void PayloadQueue::pump(PayloadPort& port, uint64_t) {
     if (!active_) return;
     if (inFlight_) {
-        if (port.pending()) return;
+        if (port.pending()) {
+            // LATEST_VALUE: a newer waiting value replaces the one in the port
+            // while no roster turn has committed it, so the freshest value goes out
+            // (ERR-109). The replaced value counts as superseded.
+            if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > 1 &&
+                port.replace(records_[count_ - 1].bytes, records_[count_ - 1].size)) {
+                while (count_ > 1) {
+                    removeAt(0);
+                    ++counters_.superseded;
+                }
+                attempts_[0] = 1;
+            }
+            return;
+        }
         inFlight_ = false;
         // The port's serial moved by one when it finished our sample. Any
         // other value means another submitter replaced the outcome: treat it

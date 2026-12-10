@@ -3,7 +3,7 @@
 [Home](../../README.md) · [Security policy](../../SECURITY.md) · [Secure deployment](SECURE_DEPLOYMENT.md) · [Protocol](SCHEDULED_LINK.md) · [Assurance](ASSURANCE.md) · [Error log](ERROR_LOG.md)
 
 This page models the threats to release `0.3.0-alpha.1`, wire v7,
-schedule revision 3, and ties each security requirement to the code and
+schedule revision 4, and ties each security requirement to the code and
 the tests that check it. IEC 62443-4-2 (component requirements), IEC
 62443-3-3 (system requirements) and ETSI EN 303 645 served as checklists
 for the topics; the project claims no conformity, certification or
@@ -224,7 +224,7 @@ These checks need hardware and stay NOT VERIFIED until a saved log
 exists. The [secure deployment checklist](SECURE_DEPLOYMENT.md#acceptance-on-the-boards)
 gives the steps.
 
-1. `SECURE_PROFILE` shows `schedule_version=3`, the generation tag of
+1. `SECURE_PROFILE` shows `schedule_version=4`, the generation tag of
    the installed manifest, `session=` on the Gateway and `session_floor=`
    on each Client.
 2. A Gateway reset increases `session=` by one; a Client reset keeps its

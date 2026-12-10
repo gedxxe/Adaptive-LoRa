@@ -5,8 +5,8 @@
 The factory image is `pio run -e heltec_wifi_lora_32_V3_secure` with no
 options. Each option below is a compile-time macro. Build every board of a
 run with the same options and record them with the run. The Gateway
-reports its SF options in `SCHEDULE_CONFIG`, and every board reports
-`loop_watchdog` in `STATUS`.
+reports its SF options and its group selection rule in `SCHEDULE_CONFIG`,
+and every board reports `loop_watchdog` in `STATUS`.
 
 ## Firmware options
 
@@ -17,13 +17,15 @@ reports its SF options in `SCHEDULE_CONFIG`, and every board reports
 | `ADAPTIVE_LORA_REQUEST_SF_START` | `0`, `1` | `0` | A session without an earlier delivery starts a trial at the lowest DATA SF that its first Request margin supports, instead of SF7. It relies on the Request-to-DATA SNR offset, which needs calibration first (ADR-060). | `adr_options=request_sf_start` |
 | `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | `0`, `1` | `0` | A locked Client tries the next lower SF after three first-attempt deliveries instead of six, so a stale higher-SF reservation ends sooner (ERR-092). The lower SF still needs the rule's SNR or margin condition. | `adr_options=early_downshift` |
 | `ADAPTIVE_LORA_SF10_RETRY` | `0`, `1` | `0` | An SF10 trial survives one loss when the Request margin supports SF10, because the Gateway cannot tell a lost Grant from lost DATA (ERR-095). | `adr_options=sf10_retry` |
+| `ADAPTIVE_LORA_SCHEDULER` | `0`, `1` | `0` | Group selection rule on the Gateway (ADR-075). `0` is the rotation in registry order. `1` is the freshness rule: it ranks registry positions by an airtime-normalized expected reduction of information age, learned from what each poll returned, and forces a position in once it waited twice the rotation sweep. Both rules use the same frame reservation, Request SF, payload ceiling and airtime admission. Clients accept either rule's groups. [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md) | `scheduler=ROTATION` or `FRESHNESS` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default Client workload: for a schema 1 record and for console staging. A schema 2 or 3 record names its own workload, which wins. With `application` the Client queues no synthetic sample; the application submits payloads, or the operator sends `probe`. [Configuration](CONFIGURATION.md#provisioned-settings) | `workload=application`, `auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Adds the Arduino loop task to the ESP-IDF task watchdog at the end of setup. A loop that stops returning for 5 s resets the board. Setup runs before the watchdog, so a radio that does not answer reports `RADIO_INIT` with `result=failed` and the console stays usable (ERR-098). Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
 
 Combined SF options appear joined by `+`, for example
 `adr_options=request_sf_start+sf10_retry`, and the factory image reports
-`adr_options=none`. The SF options only change the
-Gateway's decisions, so Clients can keep the factory image. The
+`adr_options=none`. The SF options and the scheduler rule only change
+the Gateway's decisions, so Clients can keep the factory image of the
+same release. The
 application-only option only changes Clients. Invalid values stop the
 build.
 
@@ -35,6 +37,12 @@ Request-to-DATA SNR offset: in the 24-hour rotation model it cost
 stays there until the slower downshift. `ADAPTIVE_LORA_SF10_RETRY` raised
 the mean worst delivery gap of every ADR rule over eight seeds. Both stay
 off. [Model results](PROGRESS.md#secure-rotation-experiment)
+
+The freshness rule is a host result: native tests over the production
+state machines and a frame-level model. Its gains and its costs depend
+on the reporting mix and the load, and they are NOT MEASURED on air. It
+stays off until a bench run compares both rules.
+[Freshness scheduling](../research/FRESHNESS_SCHEDULING.md#results)
 
 ## Build an option image
 

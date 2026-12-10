@@ -26,8 +26,9 @@ void formatAdrNumber(char (&buffer)[16], float value) {
 
 MulticlientLink::MulticlientLink(const DeviceConfig& c, RadioTransport& radio, SerialLogger& log,
                                  PayloadPort& payload, uint16_t registered, uint8_t payloadCeiling,
-                                 SecureLink& security, bool adaptDataSf, AdrRule adrRule)
-    : security_(security), config_(c), radio_(radio), log_(log), payload_(payload), adaptDataSf_(adaptDataSf), adrRule_(adrRule), rotation_{registered}, payloadCeiling_(payloadCeiling) {
+                                 SecureLink& security, bool adaptDataSf, AdrRule adrRule,
+                                 SchedulerRule scheduler)
+    : security_(security), config_(c), radio_(radio), log_(log), payload_(payload), adaptDataSf_(adaptDataSf), adrRule_(adrRule), rotation_{registered}, payloadCeiling_(payloadCeiling), scheduler_(scheduler) {
     validConfig_ = !validateConfig(c) && registered && registered <= kPopulationLimit &&
         payloadCeiling <= kMaxData &&
         (c.role == DeviceRole::GATEWAY || registeredClient(c.nodeId, c.gatewayId, registered));
@@ -80,24 +81,31 @@ void MulticlientLink::radioRestarted() {
     frameTimingOk_ = false;
 }
 
-Roster MulticlientLink::nextGroup(Rotation& rotation) const {
+// The group for lattice frame `frame`, which becomes turn turns_ + 1. Both
+// rules see the same DATA SFs, Request SFs, payload ceiling and frame limit.
+Roster MulticlientLink::nextGroup(Rotation& rotation, uint32_t frame) const {
     uint8_t profiles[kPopulationLimit];
     uint8_t requestSfs[kPopulationLimit];
     for (uint16_t i = 0; i < rotation.count; ++i) {
         profiles[i] = std::max(adr_[i].desired, adr_[i].reservedSf);
         requestSfs[i] = boostRequest(silentTurns_[i]) || requestHold_[i] ? phy::maxDataSf : kControlSf;
     }
+    if (scheduler_ == SchedulerRule::FRESHNESS)
+        return selectFreshness(config_.gatewayId, payloadCeiling_, profiles, requestSfs, history_, rotation.count,
+                               frame, turns_ + 1);
     return rotation.select(config_.gatewayId, payloadCeiling_, profiles, requestSfs);
 }
 
 bool MulticlientLink::selectGroup() {
-    const auto group = nextGroup(rotation_);
+    const auto group = nextGroup(rotation_, frameId_);
     if (!group.count) return false;
     roster_ = group;
+    ++turns_;
     for (uint8_t i = 0; i < roster_.count; ++i) {
         ++opportunities_[adrIndex(i)];
         auto& hold = requestHold_[adrIndex(i)];
         if (hold) --hold;
+        history_[adrIndex(i)].turn(frameId_, turns_);
     }
     return true;
 }
@@ -466,6 +474,8 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
             if (renew) for (auto& peer : adr_) peer = {};
             if (renew) for (auto& count : opportunities_) count = 0;
             if (renew) for (auto& hold : requestHold_) hold = 0;
+            if (renew) for (auto& position : history_) position = {};
+            if (renew) turns_ = 0;
             boot_ = fresh;
             frameId_ = 0;
             if (isGateway) {
@@ -555,7 +565,7 @@ void MulticlientLink::sealBeacon(uint64_t now) {
     // Clients search for the next Beacon meanwhile.
     // The selector runs on a copy, so a deferred frame moves no cursor.
     Rotation probe = rotation_;
-    const auto next = nextGroup(probe);
+    const auto next = nextGroup(probe, frameId_ + 1);  // The same group selectGroup() picks after ++frameId_.
     const uint8_t group = next.count ? next.count : 1;
     if (!radio_.reserveFrame(now, gatewayFrameTxUs(group), roster_.periodUs)) {
         if (!airtimeWaiting_) log_.event("V3_BEACON_TX", "airtime_wait");
@@ -672,6 +682,7 @@ void MulticlientLink::gatewayRequest(uint64_t now, uint64_t receivedAt, const Fr
             !plan_.slots[i].boot) {
             plan_.slots[i] = {f.bootId, f.payload[4]};
             security_.acceptRequest(static_cast<uint8_t>(i), secureAuxiliary_);
+            history_[adrIndex(i)].request();
             if (event.metrics && std::isfinite(event.snr)) received_[i].requestSnr = event.snr;
             auto& state = adr_[adrIndex(i)];
             const auto receipt = get32(f.payload + 5);
@@ -762,6 +773,7 @@ void MulticlientLink::gatewayData(uint64_t now, const Frame* incoming, const Rad
                     ++telemetry_.accepted;
                     auto& state = adr_[adrIndex(i)];
                     state.deliveredFrame = frameId_;
+                    history_[adrIndex(i)].delivery(frameId_);
                     state.deliveredSf = plan_.slots[i].sf;
                     state.deliveredOpportunity = opportunity(i);
                 } else ++telemetry_.refused;
@@ -834,13 +846,15 @@ void MulticlientLink::resetClientPeer() {
 void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
     Roster announced;
     if (!readRoster(beacon, announced)) return;
-    const auto first = registryPosition(announced.nodes[0].id, config_.gatewayId);
-    if (announced.periodUs != kAdaptivePeriodUs || first + announced.count > rotation_.count) {
+    // Since schedule revision 4 a group is any set of registered Clients in
+    // increasing ID order, not only a contiguous run (ADR-075).
+    if (announced.periodUs != kAdaptivePeriodUs) {
         log_.event("V3_DROP", "invalid_group", &beacon);
         return;
     }
     for (uint8_t i = 0; i < announced.count; ++i) {
-        if (announced.nodes[i].id != registeredId(first + i, config_.gatewayId) ||
+        if (!registeredClient(announced.nodes[i].id, config_.gatewayId, rotation_.count) ||
+            (i && announced.nodes[i].id <= announced.nodes[i - 1].id) ||
             announced.nodes[i].budget > payloadCeiling_) {
             log_.event("V3_DROP", "invalid_group", &beacon);
             return;
@@ -870,6 +884,7 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
         return;
     }
     if (sentData_) clientFinish(PayloadResult::UNKNOWN);
+    else payload_.committed_ = false;  // No DATA left: a fresher sample may replace it (ERR-109).
     security_.acceptBeacon(secureAuxiliary_, beacon.frameId);
     gatewayBoot_ = beacon.bootId;
     frameId_ = beacon.frameId;
@@ -902,6 +917,7 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
     }
     index_ = uint8_t(index);
     phase_ = Phase::REQUEST;
+    payload_.committed_ = true;  // This turn admitted this size; it stays until the turn ends (ERR-109).
 }
 
 void MulticlientLink::clientFinish(PayloadResult result) {
@@ -978,6 +994,7 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
         // Keep the old beacon identity for replay checks. Drop its TX calendar
         // but keep queued bytes which have not been transmitted.
         if (sentData_) clientFinish(PayloadResult::UNKNOWN);
+        else payload_.committed_ = false;
         phase_ = Phase::WAIT;
         return;
     }
@@ -1046,6 +1063,7 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
                 telemetry_.clientIssue = ClientScheduleIssue::NO_GRANT;
                 log_.event("V3_GRANT_RX", "no_matching_grant");
                 phase_ = Phase::WAIT;
+                payload_.committed_ = false;
             }
             return;
         }

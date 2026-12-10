@@ -139,9 +139,9 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 ## 确认交付
 
 每块板的 `status` 报告 `fw=0.3.0-alpha.1`、`protocol=7`、`profile=secure`、`build_id=adaptive-lora`
-和 `loop_watchdog=1`，下一行为 `SECURE_PROFILE,schedule_version=3`。网关还报告 `SCHEDULE_CONFIG`，
+和 `loop_watchdog=1`，下一行为 `SECURE_PROFILE,schedule_version=4`。网关还报告 `SCHEDULE_CONFIG`，
 包括 `period_us=15000000`、该代次的 `registered_count`、`max_group=8`、`payload_ceiling_bytes=32`、
-`adr_rule=LEGACY` 和 `adr_options=none`。选项镜像报告各自的取值。[编译选项](BUILD_OPTIONS.md)
+`adr_rule=LEGACY`、`adr_options=none` 和 `scheduler=ROTATION`。选项镜像报告各自的取值。[编译选项](BUILD_OPTIONS.md)
 
 每块板还报告 `RF_CONFIG`，其中包括角色记录的 `frequency_khz` 和 `tx_power_dbm`；`CONFIG` 报告载荷上限、负载类型和
 `stored_schema`。请确认网络中每块板卡的频率和载荷上限相同。[配置](CONFIGURATION.md#effective-configuration)

@@ -41,6 +41,17 @@ public:
     }
 
     bool pending() const { return pending_; }
+    // Replaces a pending sample that the link has not yet committed to a
+    // roster turn, so a newer value goes out instead (ERR-109). The submission
+    // and its serial stay the same. False from the Beacon that admitted the
+    // sample's size until that turn ends.
+    bool replace(const uint8_t* bytes, size_t length) {
+        if (!pending_ || committed_ || length > sizeof(bytes_) || (!bytes && length)) return false;
+        size_ = static_cast<uint8_t>(length);
+        if (size_) std::memcpy(bytes_, bytes, size_);
+        return true;
+    }
+    bool committed() const { return committed_; }
     PayloadResult result() const { return result_; }
     // Changes each time a sample is submitted and each time it finishes, so a
     // queue can see an outcome even if it did not poll between two samples.
@@ -49,7 +60,12 @@ public:
 private:
     friend class MulticlientLink;
     friend struct PayloadPortTestAccess;  // Host tests only; never defined in firmware.
-    void finish(PayloadResult result) { result_ = result; pending_ = false; ++finishedSerial_; }
+    void finish(PayloadResult result) {
+        result_ = result;
+        pending_ = false;
+        committed_ = false;
+        ++finishedSerial_;
+    }
     SinkResult deliver(const PayloadDelivery& packet) {
         if (sink_) return sink_(context_, packet);
         return receiver_ && receiver_(context_, packet) ? SinkResult::ACCEPTED : SinkResult::REFUSED;
@@ -61,6 +77,7 @@ private:
     uint8_t bytes_[multiclient::kMaxData]{};
     uint8_t size_ = 0;
     bool pending_ = false;
+    bool committed_ = false;  // A roster turn admitted this sample's size; no replacement until it ends.
     PayloadResult result_ = PayloadResult::NONE;
     uint32_t finishedSerial_ = 0;
 };

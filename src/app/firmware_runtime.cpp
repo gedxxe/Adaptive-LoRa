@@ -106,11 +106,13 @@ void FirmwareRuntime::status() {
     if (!loadError_ && loaded_.role == DeviceRole::GATEWAY) {
         std::snprintf(line, sizeof(line), "event=SCHEDULE_CONFIG,period_us=%" PRIu32
                       ",registered_count=%u,max_group=%u,payload_ceiling_bytes=%u,adr_rule=%s,adr_options=%s"
+                      ",scheduler=%s"
                       ",gateway_frame_tx_us=%" PRIu32 ",client_frame_tx_us=%" PRIu32 ",frames_per_window=%" PRIu32
                       ",min_frame_spacing_us=%" PRIu64,
                       multiclient::kAdaptivePeriodUs, unsigned(security_.population()),
                       unsigned(multiclient::kMaxClients), unsigned(loaded_.payloadCeiling),
                       adaptDataSf ? adrRuleName(kFirmwareAdrRule) : "FIXED_SF", adrOptionsName(),
+                      multiclient::schedulerRuleName(multiclient::kFirmwareSchedulerRule),
                       feasibility_.gatewayFrameTxUs, feasibility_.clientFrameTxUs,
                       feasibility_.gatewayFramesPerWindow, feasibility_.minFrameSpacingUs);
         log_.text(line);

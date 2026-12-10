@@ -3,7 +3,7 @@
 [首页](../../README.zh-CN.md) · [烧录与现场测试](BENCH_RUNBOOK.md) · [协议](SCHEDULED_LINK.md) · [结果](PROGRESS.md) · [English](../en/BUILD_OPTIONS.md)
 
 出厂镜像为不带任何选项的 `pio run -e heltec_wifi_lora_32_V3_secure`。下列每个选项都是编译期宏。
-同一轮测试的所有板卡使用相同选项，并随试验一同记录。网关在 `SCHEDULE_CONFIG` 中报告 SF 选项，
+同一轮测试的所有板卡使用相同选项，并随试验一同记录。网关在 `SCHEDULE_CONFIG` 中报告 SF 选项和分组选择规则，
 每块板在 `STATUS` 中报告 `loop_watchdog`。
 
 <a name="firmware-options"></a>
@@ -17,16 +17,20 @@
 | `ADAPTIVE_LORA_REQUEST_SF_START` | `0`、`1` | `0` | 尚未交付过的会话直接试用首个 Request 余量所支持的最低 DATA SF，而不是从 SF7 开始。它依赖 Request 到 DATA 的 SNR 偏移，需先完成标定（ADR-060）。 | `adr_options=request_sf_start` |
 | `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | `0`、`1` | `0` | 已锁定的客户端在三次而非六次首传成功后试用低一级 SF，使过时的高 SF 预留更早结束（ERR-092）。低一级 SF 仍需满足该规则的 SNR 或余量条件。 | `adr_options=early_downshift` |
 | `ADAPTIVE_LORA_SF10_RETRY` | `0`、`1` | `0` | Request 余量支持 SF10 时，SF10 试用可承受一次丢失，因为网关无法区分 Grant 丢失与 DATA 丢失（ERR-095）。 | `adr_options=sf10_retry` |
+| `ADAPTIVE_LORA_SCHEDULER` | `0`、`1` | `0` | 网关的分组选择规则（ADR-075）。`0` 为按注册顺序轮换。`1` 为新鲜度规则：按“每单位日历时间的信息年龄期望降幅”对注册位置排序，需求从每次轮询的结果中学习；某位置等待超过两倍轮换周期时强制入组。两种规则使用相同的帧预留、Request SF、载荷上限和空口时间准入。客户端接受两种规则的分组。[新鲜度调度](../research/FRESHNESS_SCHEDULING.md) | `scheduler=ROTATION` 或 `FRESHNESS` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为客户端的默认负载类型，用于架构 1 的记录和控制台暂存。架构 2 或 3 的记录自带负载类型并以其为准。负载类型为 `application` 时，客户端不排入合成样本，由应用提交载荷，或由操作员发送 `probe`。[配置](CONFIGURATION.md) | `workload=application`、`auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 在启动流程结束时把 Arduino 主循环任务加入 ESP-IDF 任务看门狗。主循环 5 秒未返回时复位板卡。启动流程在看门狗之前运行，因此无应答的无线芯片会报告 `RADIO_INIT` 和 `result=failed`，控制台仍可使用（ERR-098）。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
-多个 SF 选项用 `+` 连接显示，例如 `adr_options=request_sf_start+sf10_retry`，出厂镜像显示 `adr_options=none`。SF 选项只改变网关的决策，
-客户端可继续使用出厂镜像。仅应用载荷选项只影响客户端。非法取值会使编译失败。
+多个 SF 选项用 `+` 连接显示，例如 `adr_options=request_sf_start+sf10_retry`，出厂镜像显示 `adr_options=none`。SF 选项和调度规则只改变网关的决策，
+客户端可继续使用同一版本的出厂镜像。仅应用载荷选项只影响客户端。非法取值会使编译失败。
 
 **证据。** 默认策略为带 ADR-060 会话起始规则的算法 3。SF 选项只有主机模型结果，现场未测（NOT MEASURED）。
 Request 余量起始依赖 Request 到 DATA 的 SNR 偏移：在 24 小时轮换模型中它少交付 2.4–3.8%，因为起始 SF 高于需要的会话要等
 较慢的降档才能回落。`ADAPTIVE_LORA_SF10_RETRY` 在八个种子上使每种 ADR 规则的平均最大交付间隔变长。两者默认关闭。
 [模型结果](PROGRESS.md#secure-rotation-experiment)
+
+新鲜度规则只有主机结果：基于生产状态机的本机测试和帧级模型。其收益与代价取决于上报组合和负载，空口未测（NOT MEASURED）。
+在台架对比两种规则之前保持关闭。[新鲜度调度](../research/FRESHNESS_SCHEDULING.md#results)
 
 <a name="build-an-option-image"></a>
 

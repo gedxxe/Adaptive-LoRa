@@ -2027,3 +2027,50 @@ the `coredump` partition (secure deployment checklist). Disabling the
 dump needs a custom SDK build; encrypting it needs flash encryption
 (ADR-073, H12). Whether a dump on this board contains key bytes is NOT
 VERIFIED.
+
+## ERR-109 — A latest-value queue delivered a sample one period old
+
+Severity MEDIUM. Status FIXED — VERIFIED on the host. Iteration 058,
+`src/app/payload_queue.cpp`, `src/app/payload_port.h`,
+`src/app/multiclient_link.cpp`.
+
+`PayloadQueue` hands its oldest sample to the link as soon as the link's
+port is free. With `LATEST_VALUE`, a newer value then waits in the queue
+and replaces older waiting values, but the port kept the first one until
+the link finished it. A Client polled less often than it samples
+therefore sent a value up to one poll gap older than the newest value it
+held. In the end-to-end run of `test_scheduler`, two Clients sampling
+every 30 s and polled every 75 s spent 100 % of the time above twice
+their period under the rotation. The port now marks its sample committed
+from the Beacon that admits its size until the turn ends, by `finish`, a
+missing Grant, the next Beacon without DATA sent or a lost schedule.
+Before that, `PayloadPort::replace` lets the queue put its newest value
+in the port; the replaced value counts as superseded and the queue's
+accounting identity holds. A committed sample is never changed, so the
+Request size, the Grant and the DATA still match. The same run now gives
+0.351 and 0.356 of the time above 2T, and the model halves the mean
+normalized age under both rules. `latest_value_refreshes_the_uncommitted_sample`
+and the reference model in `queue_matches_its_reference_model` cover it.
+[Log](../../logs/test/iteration-058-scheduler-delivery.log) ·
+[Ablation](../../logs/test/iteration-058-scheduler-one-behind-ablation.log)
+
+## ERR-110 — The freshness estimate starved rarely polled positions
+
+Severity MEDIUM. Status FIXED — VERIFIED in the model before release.
+Iteration 058, `src/common/protocol/freshness_scheduler.cpp`.
+
+The first version of the freshness rule inverted the share of productive
+polls at each position's own mean poll gap. When a position is polled
+less often than it samples, nearly every poll is productive and lost
+Beacons or Requests are the only idle polls, so the estimated rate falls
+in proportion to the gap. A rarely polled position then got a lower
+weight and was polled less, until the revisit bound forced it. Under
+`ID_920_923` the worst Client of 9 of 24 scenarios was older than under
+the rotation, and a Max-Age baseline had a lower mean age in all 16
+scenarios with 64 or 128 Clients. The fix clamps the inversion gap at the
+rotation sweep (`FreshnessParams::saturationGuard`). The second grid,
+same seeds, shows no scenario under `ID_920_923` with an older worst
+Client than the rotation, and the worst-case regret of the mean fell from
+26.5 % to 5.7 %. The rule had not been released; the factory image uses
+the rotation. `saturation_guard_breaks_the_poll_rate_feedback` covers it.
+[Report](../../logs/test/iteration-058-freshness-report.txt)

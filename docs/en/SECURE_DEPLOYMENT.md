@@ -3,7 +3,7 @@
 [Home](../../README.md) · [Threat model](THREAT_MODEL.md) · [Security policy](../../SECURITY.md) · [Field test](BENCH_RUNBOOK.md) · [简体中文](../zh-CN/SECURE_DEPLOYMENT.md)
 
 A checklist for an operator who installs a network of release
-`0.3.0-alpha.1`, schedule revision 3. Each step names what to record.
+`0.3.0-alpha.1`, schedule revision 4. Each step names what to record.
 The [threat model](THREAT_MODEL.md) explains why each step exists and
 what stays unprotected. The project claims no conformity with IEC 62443
 or any other standard.
