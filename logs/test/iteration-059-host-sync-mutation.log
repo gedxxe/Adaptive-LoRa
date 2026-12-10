@@ -1,0 +1,16 @@
+$ python -c 'import sys, tempfile, unittest; from pathlib import Path; from tools import test_research_sync as sync; original = sync.HEADER.read_text(encoding="utf-8"); scratch = tempfile.TemporaryDirectory(); sync.HEADER = Path(scratch.name) / "freshness_scheduler.h"; sync.HEADER.write_text(original.replace("1.0f / 16", "1.0f / 15", 1), encoding="utf-8"); suite = unittest.TestSuite([sync.ResearchSyncTest("test_history_decay_prior_gap_and_revisit_factor")]); result = unittest.TextTestRunner(verbosity=2).run(suite); sync.HEADER.write_text(original, encoding="utf-8"); scratch.cleanup(); sys.exit(not result.wasSuccessful())'
+test_history_decay_prior_gap_and_revisit_factor (tools.test_research_sync.ResearchSyncTest.test_history_decay_prior_gap_and_revisit_factor) ... FAIL
+
+======================================================================
+FAIL: test_history_decay_prior_gap_and_revisit_factor (tools.test_research_sync.ResearchSyncTest.test_history_decay_prior_gap_and_revisit_factor)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "tools/test_research_sync.py", line 47, in test_history_decay_prior_gap_and_revisit_factor
+    self.assertEqual(Fraction(decay), fraction(numerator) / fraction(denominator), "kHistoryDecay")
+AssertionError: Fraction(1, 16) != Fraction(1, 15) : kHistoryDecay
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)
+Exit code: 1
