@@ -1,0 +1,15 @@
+$ python -m unittest tools/test_experiment_host.py tools/test_research_sync.py -v
+test_cli_writes_paired_intervals_and_sign_counts (tools.test_experiment_host.HostExperimentParserTest.test_cli_writes_paired_intervals_and_sign_counts) ... ok
+test_omits_unobserved_recovery_from_each_pair (tools.test_experiment_host.HostExperimentParserTest.test_omits_unobserved_recovery_from_each_pair) ... ok
+test_rejects_invalid_rows_and_unmatched_seeds (tools.test_experiment_host.HostExperimentParserTest.test_rejects_invalid_rows_and_unmatched_seeds) ... ok
+test_default_index_and_its_switches (tools.test_research_sync.ResearchSyncTest.test_default_index_and_its_switches) ... ok
+test_history_decay_prior_gap_and_revisit_factor (tools.test_research_sync.ResearchSyncTest.test_history_decay_prior_gap_and_revisit_factor) ... ok
+test_markdown_links_resolve_to_files (tools.test_research_sync.ResearchSyncTest.test_markdown_links_resolve_to_files) ... ok
+test_productive_prior_and_rate_clamp (tools.test_research_sync.ResearchSyncTest.test_productive_prior_and_rate_clamp) ... ok
+test_revisit_bound_and_gateway_listing (tools.test_research_sync.ResearchSyncTest.test_revisit_bound_and_gateway_listing) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.021s
+
+OK
+Exit code: 0
