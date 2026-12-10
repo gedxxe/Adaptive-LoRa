@@ -94,6 +94,14 @@ serial tokens and the run record, and analyzes the logs afterwards.
   recorded and replayed Beacon, the Client's worst verification time over
   24 h, the installer refusals and a decommissioned board's read-back.
   [Checks](../en/SECURE_DEPLOYMENT.md#acceptance-on-the-boards)
+- **B13. Group selection rules on air.** With the same Clients, payloads
+  and reporting mix (for example two Clients every 30 s and the rest
+  every 300 s through `LATEST_VALUE` queues), run the factory image and an
+  `ADAPTIVE_LORA_SCHEDULER=1` Gateway image for the same duration. Record
+  each delivered sample's generation time, `scheduler=` in
+  `SCHEDULE_CONFIG`, the airtime lines and the Gateway's loop timing, and
+  compare the normalized age and the time above twice the period with
+  the host results (ADR-075). The freshness rule stays off until then.
 
 ## Host work
 
@@ -175,6 +183,19 @@ Agents can do these without hardware.
   bootloader built with Secure Boot v2 and flash encryption, encrypted NVS
   images from the provisioning tool, and a core dump policy (ERR-108).
   Part of H12.
+- **H19. Control-plane airtime under a duty cycle.** Four signed bitmaps
+  are 62–65 % of the Gateway's worst-case frame airtime, which limits a
+  1 % profile to about ten frames per hour. Model ending the feedback
+  once every granted Client is acknowledged, and what a Client must
+  assume when a bitmap does not come; it changes the Client calendar and
+  needs a versioned agreement and an ADR.
+  [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md#next-steps)
+- **H20. Idle positions and the SF10 Request boost.** ADR-070 gives a
+  position that brought no Request in two turns an SF10 Request slot,
+  also when its Client simply had no sample. Measure in the model how much
+  calendar this costs under each group selection rule, and whether a
+  boost that the Client can decline keeps the joining guarantee of
+  ERR-102.
 
 ## Scaling to 128 Clients
 

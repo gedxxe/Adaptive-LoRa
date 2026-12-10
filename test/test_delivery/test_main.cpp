@@ -223,6 +223,49 @@ void latest_value_replaces_the_waiting_sample() {
     assertAccounting(q);
 }
 
+// ERR-109: the value in the port is replaced by the newest waiting value
+// until a roster turn commits it, so a delivered sample is never one sampling
+// period older than the newest value the queue held when its turn began.
+void latest_value_refreshes_the_uncommitted_sample() {
+    PayloadQueue q;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::LATEST_VALUE, 1), 32, 7));
+    submitByte(q, 1);
+    q.pump(port);
+    const auto serial = port.finishedSerial();
+    submitByte(q, 2);
+    q.pump(port);  // No turn yet: 2 replaces 1 in the port.
+    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port));
+    TEST_ASSERT_EQUAL_UINT8(1, q.depth());
+    TEST_ASSERT_EQUAL_UINT8(1, q.headAttempts());
+    TEST_ASSERT_EQUAL_UINT32(1, q.counters().superseded);
+    TEST_ASSERT_EQUAL_UINT32(serial, port.finishedSerial());  // Same submission, same serial.
+    PayloadPortTestAccess::commit(port);  // A Beacon admitted 2 for this turn.
+    submitByte(q, 3);
+    q.pump(port);
+    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port));  // Committed: no replacement.
+    TEST_ASSERT_EQUAL_UINT8(2, q.depth());
+    finish(port, PayloadResult::MISSING);  // The turn ends; 3 waits, so 2 is superseded.
+    TEST_ASSERT_FALSE(port.committed());
+    q.pump(port);
+    TEST_ASSERT_EQUAL_UINT8(3, portFirst(port));
+    TEST_ASSERT_EQUAL_UINT32(2, q.counters().superseded);
+    finish(port, PayloadResult::ACCEPTED);
+    q.pump(port);
+    TEST_ASSERT_EQUAL_UINT32(1, q.counters().delivered);
+    assertAccounting(q);
+    // ORDERED never replaces the sample in the port.
+    PayloadQueue ordered;
+    PayloadPort other;
+    TEST_ASSERT_TRUE(ordered.begin(settings(QueuePolicy::ORDERED, 3), 32, 8));
+    submitByte(ordered, 1);
+    ordered.pump(other);
+    submitByte(ordered, 2);
+    ordered.pump(other);
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(other));
+    TEST_ASSERT_EQUAL_UINT8(2, ordered.depth());
+}
+
 void attempts_are_bounded_and_expiry_is_counted() {
     PayloadQueue q;
     PayloadPort port;
@@ -435,11 +478,22 @@ void queue_matches_its_reference_model() {
                 TEST_ASSERT_EQUAL_INT(int(expected), int(submitByte(q, next)));
                 ++next;
             } else if (op < 7) {
+                const bool committed = port.committed();
                 q.pump(port);
+                // ERR-109: an uncommitted LATEST_VALUE sample takes the newest value.
+                if (model.inFlight && model.s.policy == QueuePolicy::LATEST_VALUE && model.items.size() > 1 &&
+                    !committed) {
+                    model.superseded += uint32_t(model.items.size() - 1);
+                    auto newest = model.items.back();
+                    newest.attempts = 1;
+                    model.items.assign(1, newest);
+                }
                 if (!model.inFlight && !model.items.empty()) {
                     model.inFlight = true;
                     ++model.items.front().attempts;
                 }
+            } else if (op == 7 && port.pending()) {
+                PayloadPortTestAccess::commit(port);  // A roster turn admitted the sample.
             } else if (port.pending()) {
                 const PayloadResult results[] = {PayloadResult::ACCEPTED, PayloadResult::MISSING,
                                                  PayloadResult::UNKNOWN, PayloadResult::NOT_ADMITTED};
@@ -673,6 +727,7 @@ int main() {
     RUN_TEST(ordered_queue_keeps_order_and_refuses_when_full);
     RUN_TEST(drop_oldest_evicts_a_sample_the_link_does_not_own);
     RUN_TEST(latest_value_replaces_the_waiting_sample);
+    RUN_TEST(latest_value_refreshes_the_uncommitted_sample);
     RUN_TEST(attempts_are_bounded_and_expiry_is_counted);
     RUN_TEST(not_admitted_sample_is_dropped_and_counted);
     RUN_TEST(submitted_bytes_are_copied_at_once);

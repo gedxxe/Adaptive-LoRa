@@ -12,7 +12,7 @@ pilot.
 
 | Version | Supported | Notes |
 |---|---|---|
-| `main` with firmware `0.3.0-alpha.1`, wire v7, schedule revision 3 | Yes | The only maintained line. Fixes land on `main`. |
+| `main` with firmware `0.3.0-alpha.1`, wire v7, schedule revision 4 | Yes | The only maintained line. Fixes land on `main`. |
 | Schedule revision 2 images on `main` before iteration 056 | No | Replace with the current image on every board of a network. |
 | Tags up to `v0.2.0-alpha.7` (wire v1–v6) | No | Comparison images; wire v1, v2, v3, v5 and v6 carry no authentication. |
 

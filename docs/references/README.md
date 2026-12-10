@@ -119,6 +119,14 @@ Adaptive-LoRa the paper is a **comparator** for frame budgeting. Geographic
 SF zoning, autonomous channel/slot assignment and use of a simulator’s
 frame-size results as factory sizing evidence are **Not adopted**.
 
+## Freshness scheduling references
+
+The [freshness scheduling page](../research/FRESHNESS_SCHEDULING.md#literature-and-gap)
+lists the LoRa scheduling and age-of-information works behind ADR-075,
+F1–F13, with their DOIs and what this project takes from each. Each entry
+was checked against its Crossref record on 2026-12-10. The project holds
+no copies of these papers.
+
 ## Hardware specifications
 
 - [Semtech SX1262 product and datasheet](https://www.semtech.com/products/wireless-rf/lora-connect/sx1262)

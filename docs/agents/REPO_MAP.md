@@ -33,15 +33,15 @@ files.
 | `src/main.cpp` | Arduino `setup` and `loop` delegate only |
 | `src/app/esp32_firmware.h` | Owns the NVS and SX1262 adapters, display and entropy source |
 | `src/app/firmware_runtime.*` | Configuration load, radio start, loop watchdog, role selection, console, display gating, status lines |
-| `src/app/multiclient_link.*` | Gateway and Client state machines, rotation, ADR bookkeeping, link-sample logs |
+| `src/app/multiclient_link.*` | Gateway and Client state machines, group selection rule and position history, ADR bookkeeping, link-sample logs |
 | `src/app/adr_policy.*` | Pure DATA SF policy: delivery window, EWMA and Kalman rules, trials, receipts, SF build options |
 | `src/app/payload_queue.*`, `record_filter.*` | Bounded application queue with latest-value, ordered and store-and-forward policies; record-level duplicate suppression on the Gateway |
 | `src/app/restart_guard.*`, `radio_supervisor.*`, `health_report.*` | Reset history in `alora_rst` and the restart hold, bounded radio restarts, the `HEALTH` line and node states |
 | `src/app/secure_link.*` | Credential load, signatures, Request tags, DATA encryption, retry cache |
-| `src/app/payload_port.h` | Application payload API: one pending sample, synchronous receive callback |
+| `src/app/payload_port.h` | Application payload API: one pending sample that a queue may replace until a roster turn commits it, synchronous receive callback |
 | `src/app/nvs_config_store.*`, `preferences_config_storage.*`, `config_storage.h` | Role record load, save and readback through the NVS seam, in the `alora_nvs` partition |
 | `src/app/provisioning_console.*` | Bounded serial command parser |
-| `src/common/protocol/` | Codec, airtime, slot calendar, admission, rotation selector, v7 wire constants and crypto calls |
+| `src/common/protocol/` | Codec, airtime, slot calendar, admission, rotation and freshness selectors, v7 wire constants and crypto calls |
 | `src/common/radio/` | `RadioDriver` state and deadline policy, the `AirtimeAccountant` before every SET_TX, `Sx1262Hardware` adapter, transport and hardware seams |
 | `src/common/config/` | `DeviceConfig` validation, the role record codec and `rf_compliance.*`, the regional profile checks |
 | `src/common/diagnostics/` | Serial logger, OLED status display and its snapshot |
@@ -65,6 +65,7 @@ against a host stand-in that records each partition label.
 | `test_radio_driver`, `test_sx1262_adapter` | Radio state, deadlines, IRQ handling and the SX1262 adapter |
 | `test_adr_policy` | SF policy rules, trials, receipts and the SF build options |
 | `test_rotation` | Registry IDs, the group selector, every payload ceiling from 1 to 64 B at each DATA SF, the Request SF flag and per-position Request calendar |
+| `test_scheduler` | Freshness selector invariants over random inputs, estimator behavior, the saturation guard, the revisit bound, round-robin under homogeneous demand, revision 4 roster acceptance, and both rules end to end over the production state machines |
 | `test_runtime` | Provisioning, status lines, config save, serial budget, reboot and display gating |
 | `test_display` | OLED pages and bus failure handling |
 | `test_secure_link` | Crypto vectors, envelope, provisioning, timing budget, log secrecy, ADR integration and soaks up to 128 Clients |
@@ -93,6 +94,7 @@ against a host stand-in that records each partition label.
 | `model_multiclient.py` | The v7 frame budget by term and the rotation sweeps | `test_model_multiclient.py` |
 | `adr_sim.py` + `adr_sim_driver.cpp` | One-Client ADR experiment with the production policy | `test_adr_sim.py` |
 | `secure_rotation_model.py` + `.cpp` | 128-Client rotation experiment with the production selector, policy and SF options | Run by hand, outputs in `logs/test/` |
+| `freshness_model.py` + `.cpp` | Frame-level experiment of the group selection rules and their ablations with the production selectors, calendar and airtime accountant | `test_freshness_model.py` for the statistics; the grid runs by hand, outputs in `logs/test/` |
 | `adr_shadow.py` | Offline SF evaluation from Gateway logs | `test_adr_shadow.py` |
 | `lora_airtime.py` | Independent rational airtime reference tied to the firmware engine | `test_lora_airtime.py` |
 | `radiolib_airtime_crosscheck.py` | Compiles RadioLib's SX126x airtime formula for comparison | Run by hand, output in `logs/test/` |

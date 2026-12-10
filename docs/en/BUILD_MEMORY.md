@@ -3968,3 +3968,123 @@ as the only agent.
   `docs/agents/`.
 - Next: B12 security acceptance on the boards, H17 sanitizer run, and the
   owner's decisions on private vulnerability reporting and H12/H18.
+
+## Iteration 058 freshness-aware group selection
+
+2026-12-10 WIB. Branch `claude/058-freshness-scheduling` from `origin/main`
+(`722d95e`). Release `0.3.0-alpha.1`, unreleased, wire v7, schedule
+revision 4. Claude worked as the only agent.
+
+- Objective: the owner's research prompt, a defensible scheduling
+  contribution for the single-radio, authenticated Gateway, implemented,
+  tested, documented and benchmarked against the current scheduler, with
+  failed hypotheses kept.
+- Literature: TS-LoRa, FREE, RTPL, LoRaHART, TS-VP-LoRa, ATS-LoRa, Blind
+  ADR, Adelantado et al., and the age-of-information work of Kadota et al.,
+  Hsu et al., Tripathi and Modiano, Jiang, Chiariotti et al.,
+  Liyanaarachchi et al., Kosta et al., Whittle and Papadimitriou and
+  Tsitsiklis; each title, author list, venue and DOI was checked against
+  its Crossref record. An earlier recollection of the TS-LoRa author list
+  was wrong and was corrected from the record. The joint
+  reliability-freshness-deadline-fairness-regulation optimizer of the
+  prompt was narrowed to hypothesis H1; adaptive superframe sizing was
+  rejected. [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md)
+- Algorithm (ADR-075): `src/common/protocol/freshness_scheduler.{h,cpp}`
+  with the rule enum and build option `ADAPTIVE_LORA_SCHEDULER`,
+  `PositionHistory`, the estimator, the index, `resolveRequestSfs`,
+  `packInOrder` and `selectFreshness`. `MulticlientLink::nextGroup`
+  dispatches on the rule, updates the history at each turn, valid Request
+  and accepted DATA, and clears it with a new session. Schedule revision 4
+  Clients accept any increasing set of registered IDs. `SCHEDULE_CONFIG`
+  reports `scheduler=`. The rotation stays the default.
+- ERR-109: the first end-to-end run showed the rotation's fast Clients
+  above twice their period 100 % of the time although they were polled
+  every 75 s. `PayloadPort::replace` and a commit flag from the admitting
+  Beacon to the end of the turn let a `LATEST_VALUE` queue put its newest
+  value in the port. New test `latest_value_refreshes_the_uncommitted_sample`;
+  the queue's reference model now replaces too.
+- Development failures: the first `test_scheduler` run failed two
+  assertions. An estimate test compared a fresh position's prior rate with
+  a busy position's learned rate, which the prior does not promise; it now
+  compares with the idle position and checks the pending probability. The
+  round-robin test expected every gap to equal the sweep; the first gaps
+  depend on when a position was first polled, so it now checks the gaps
+  after turn 200 and the revisit bound for the transient, and prints the
+  last irregular turn (90). A printf with a literal newline broke the
+  build of the test once. The Xtensa toolchain again rejected `return {}`
+  for a `Roster` in the new selector (as in ERR-106); it now returns
+  `Roster{}`.
+- Research loop (ERR-110): grid v1 with seven policies showed that the
+  first estimator starved rarely polled positions under saturation. A
+  single-seed trial that guarded only positions without idle polls changed
+  little; clamping the inversion gap at the rotation sweep fixed it. A
+  single-seed trial that dropped the delivery factor did not help and was
+  kept only as an ablation flag (`deliveryWeights`). Grid v2 added
+  `FR_NO_GUARD`, which reproduces all 54 grid v1 summaries of the first
+  estimator exactly.
+- Model: `tools/freshness_model.{cpp,py}` link the production selectors,
+  `reservationUs()`, airtime equations, `retryMask()`, the ADR-070 boost
+  and the `AirtimeAccountant`. `python tools/freshness_model.py --seeds 1-10
+  --raw .pio/iter058/grid2/raw.csv --summary .pio/iter058/grid2/summary.csv`
+  ran 4,320 runs in 10 min 16 s; the files were copied to `logs/test/`,
+  and `--from-raw` with `--report` reproduced the summary byte for byte
+  and wrote the report. Against the rotation, over 48 scenarios: lower
+  mean normalized age in 46, each with a paired 95 % interval below zero;
+  lower time above 2T in 42; lower worst Client in 43; largest revisit gap
+  0.594 of the bound. Regret of the mean against the best of eight
+  policies: freshness 5.7 % at most, rotation 39.8 %, Max-Age 408.0 %.
+  Negative results: no gain under light Poisson load; a worse worst
+  Client with 128 Clients, mixed SFs and log-uniform periods (27.2 against
+  19.5); under `ID_920_923` about eleven frames per hour for any rule.
+  [Report](../../logs/test/iteration-058-freshness-report.txt)
+- End to end over the production state machines (`test_scheduler`):
+  normalized age 0.655 and 0.658 against 0.843 and 0.842 for the rotation,
+  fast Clients above 2T 0.000 against 0.351 and 0.356. With the
+  replacement disabled for one ablation run, the rotation gave 1.243 and
+  1.142 with 1.000 above 2T; the source was restored before every other
+  run. [Log](../../logs/test/iteration-058-scheduler-delivery.log) ·
+  [Ablation](../../logs/test/iteration-058-scheduler-one-behind-ablation.log)
+- Documents: the research page with the verified literature table, model,
+  problem, algorithm, revisit bound, results and failures; ADR-075 in both
+  languages; ERR-109 and ERR-110; protocol, build option, setup, security,
+  threat model, deployment, progress, assurance, repository map,
+  references, state and backlog (B13, H19, H20); Algorithm 1 in the LaTeX
+  source and its re-rendered PNG; the checker pins schedule revision 4
+  and `scheduler=ROTATION` and now checks the links of the research page
+  and the reference list.
+- Builds: `pio run -e heltec_wifi_lora_32_V3_secure` first failed: the
+  Xtensa toolchain rejected `return {}` for a `Roster` in
+  `freshness_scheduler.cpp` (ERR-106 again); that output was not kept.
+  After the fix it returned 0: 488,960 B image, 56,896 B static RAM,
+  475,536 B program flash, against iteration 057 +5,552 B, +4,104 B and
+  +5,476 B; the position history is 4,096 B of the RAM. The
+  application-only build and the `ADAPTIVE_LORA_SCHEDULER=1` build, each
+  in its own build directory, returned 0 with the same sizes; their
+  images differ from the default image in 115 and 87 bytes.
+  [Builds](../../logs/build/iteration-058-build.log)
+- Native: `pio test -e native -v` passed 369/369 cases with none
+  skipped: SF policy 16, airtime 6, NVS store 60, delivery 26, display 5,
+  fault injection 14, fuzz 5, console 12, radio driver 79, recovery 19,
+  role record 26, rotation 10, runtime 13, scheduler 7, wire v7 49,
+  logger 8, SX1262 adapter 14. With every SF option `pio test -e native`
+  passed 369/369.
+  [Native](../../logs/test/iteration-058-native.log) ·
+  [SF options](../../logs/test/iteration-058-native-options.log)
+- Python: `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 123/123: checker 34, provisioning and installer 31, capture 15,
+  capture join 5, frame model 8, ADR shadow 7, airtime model 6, freshness
+  model 4, module layers 4, reproducible build 4, stack report 3, ADR
+  simulator 2. The first run failed two checker tests: the checker's test
+  tree made no placeholders for `.csv` and `.txt` logs, so links to the
+  model outputs looked broken; the tree now includes both suffixes.
+  `python tools/check_consistency.py` passed with 0 errors.
+  [Python](../../logs/test/iteration-058-python.log)
+- Toolchain: PlatformIO 6.1.19, pioarduino platform 55.03.311, Arduino
+  ESP32 3.3.11, Mbed TLS 3.6.6, Xtensa GCC 14.2.0+20260121, RadioLib
+  7.8.1; native tests and the model built by MinGW GCC 6.3.0; pdfLaTeX
+  from MiKTeX and Poppler `pdftoppm` for the algorithm figure.
+- Physical: NOT MEASURED. No board was connected.
+- Publication: the pull request stays open for the owner's review,
+  because it changes `docs/agents/`.
+- Next: B13 on the boards; H19 control-plane airtime; H20 the SF10
+  boost for idle positions.

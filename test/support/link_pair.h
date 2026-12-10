@@ -20,6 +20,7 @@ struct PayloadPortTestAccess {
     static SinkResult deliver(PayloadPort& port, const PayloadDelivery& packet) { return port.deliver(packet); }
     static const uint8_t* bytes(const PayloadPort& port) { return port.bytes_; }
     static uint8_t size(const PayloadPort& port) { return port.size_; }
+    static void commit(PayloadPort& port) { port.committed_ = true; }
 };
 }  // namespace adaptive_lora
 
@@ -55,9 +56,9 @@ public:
     std::vector<CapturedPacket> history;  // Every packet that went on air.
 
     LinkPair(uint16_t clients, PayloadPort::Sink sink, void* context, uint16_t registered = 0,
-             PayloadPort::Receiver receiver = nullptr)
+             PayloadPort::Receiver receiver = nullptr, SchedulerRule scheduler = kFirmwareSchedulerRule)
         : sink_(sink), receiver_(receiver), context_(context),
-          registered_(registered ? registered : clients) {
+          registered_(registered ? registered : clients), scheduler_(scheduler) {
         for (uint16_t i = 0; i <= clients; ++i) {
             nodes_.emplace_back(new PairNode);
             nodes_.back()->id = uint16_t(i + 1);
@@ -127,7 +128,8 @@ private:
         if (!n.credentials) n.credentials.reset(new soak::Credentials(c, registered_));
         n.security.reset(new SecureLink);
         TEST_ASSERT_NULL(n.security->load(*n.credentials, c, soak::soakEntropy));
-        n.link.reset(new MulticlientLink(c, n.radio, n.log, *n.port, registered_, kDefaultPayloadCeiling, *n.security));
+        n.link.reset(new MulticlientLink(c, n.radio, n.log, *n.port, registered_, kDefaultPayloadCeiling, *n.security,
+                                         true, kFirmwareAdrRule, scheduler_));
         n.radio = FakeRadioTransport{};
         n.hasPending = false;
         if (air_ && airSender_ == i) air_ = false;
@@ -184,6 +186,7 @@ private:
     PayloadPort::Receiver receiver_;
     void* context_;
     uint16_t registered_;
+    SchedulerRule scheduler_;
     std::vector<std::unique_ptr<PairNode>> nodes_;
     bool air_ = false;
     size_t airSender_ = 0;

@@ -50,13 +50,14 @@
   \Step{Sign Gateway control and verify DATA tags.}
   \Step{After a reset, save the next session number $s$ and stay silent for $\tau_{\mathrm{frame}}+\delta$.}
   \Step{Frame $\phi$ owns lattice point $L_\phi$; skip it if the airtime budget cannot hold it.}
-  \Step{$\Omega\gets\Group(\tau_{\mathrm{frame}})$ with $\req=\max(\ctrl,\sigma_\iota)$,
+  \Step{$\Omega\gets\Group_\pi(\tau_{\mathrm{frame}},H)$ with $\req=\max(\ctrl,\sigma_\iota)$,
     or SF10 in every second turn of a silent $\iota$}
+  \Step{\hspace{1em}$\pi$: rotation, or the freshness index with a revisit bound (ADR-075)}
   \Step{$\Expire_\iota(\nu_\iota)$ for each $\iota\in\Omega$}
   \Step{Sign the Beacon before $L_\phi$.}
   \Step{$\Tx{\ctrl}{\mathrm{Beacon}(\phi,\Omega)}$ at $L_\phi$}
   \Step{$(\Theta_0,\boldsymbol{\phi}_{\mathrm{ack}},\boldsymbol{\kappa}) \gets \Requests(\phi,\Omega)$, slot $\iota$ at $\req$}
-  \Step{$\Requests$ verifies each Request MAC. A Request that only an SF10 slot carried starts an SF10 trial.}
+  \Step{$\Requests$ verifies each Request MAC and updates $H_\iota$. A Request that only an SF10 slot carried starts an SF10 trial.}
   \Step{\textbf{if} $\Theta_0=\varnothing$ \textbf{then return}}
   \Step{$(\boldsymbol{\sigma}^{\mathrm{want}},\boldsymbol{\sigma}^{\mathrm{res}})
     \gets \Recover(\phi,\Omega,\Theta_0,\boldsymbol{\phi}_{\mathrm{ack}})$}
@@ -72,7 +73,7 @@
     \Block{\textbf{for} $\iota\in\Theta_\jmath$ in slot order \textbf{do}}{%
       \Step{$\Delta_\iota\gets\Rx{\sigma_\iota}{\phi,\jmath,\iota}$}
       \Step{\textbf{if} $\jmath=0$ \textbf{then} $q_\iota\gets\ObservePrimary(\phi,\iota)$}
-      \Step{\textbf{if} $\ValidDATA(\Delta_\iota)$ \textbf{then} $\Xi\gets\Xi\cup\Deliver(\Delta_\iota)$}%
+      \Step{\textbf{if} $\ValidDATA(\Delta_\iota)$ \textbf{then} $\Xi\gets\Xi\cup\Deliver(\Delta_\iota)$, update $H_\iota$}%
     }
     \Step{$\Pi_\jmath\gets\begin{cases}
       \Pick_{\varkappa}(\Missing(\Theta_0),\nu_{\iota_0},\jmath), & \jmath<\varrho\\

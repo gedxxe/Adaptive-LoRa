@@ -1,0 +1,492 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Frame-level experiment for the Gateway group selection policies (ADR-075,
+// docs/research/FRESHNESS_SCHEDULING.md). Production code: Rotation::select,
+// selectFreshness, packInOrder, PositionHistory, the frame reservation, the
+// airtime equations, retry masks, the SF10 Request boost and the airtime
+// accountant under the access rules of a regional profile. Model: the
+// sources, the channel and its decode draws, and ideal software timing.
+// MODEL-ONLY output, never RF evidence. Every policy of one run sees the
+// same arrivals and, for each lattice frame and Client, the same draws.
+#include "common/protocol/freshness_scheduler.h"
+#include "common/radio/airtime_accountant.h"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <string>
+#include <vector>
+
+namespace {
+using namespace adaptive_lora;
+using namespace adaptive_lora::multiclient;
+
+// ------------------------------------------------------------ random numbers
+
+uint64_t mix(uint64_t x) {
+    x += 0x9E3779B97F4A7C15ull;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+    return x ^ (x >> 31);
+}
+struct Stream {
+    uint64_t state;
+    Stream(uint64_t a, uint64_t b = 0, uint64_t c = 0) : state(mix(mix(mix(a) ^ b) ^ c)) {}
+    uint64_t next() { return mix(state += 0x9E3779B97F4A7C15ull); }
+    double unit() { return double(next() >> 11) * (1.0 / 9007199254740992.0); }
+    double normal() {
+        const double u = std::max(unit(), 1e-12), v = unit();
+        return std::sqrt(-2.0 * std::log(u)) * std::cos(6.283185307179586 * v);
+    }
+};
+
+// ------------------------------------------------------------ scenario
+
+enum class Policy : uint8_t {
+    ROTATION, FRESHNESS, FR_NO_COST, FR_NO_LEARN, FR_UNIFORM, FR_NO_REVISIT, FR_NO_GUARD, FR_NO_DELIVERY, MAX_AGE
+};
+struct PolicyInfo { Policy id; const char* name; };
+constexpr PolicyInfo kPolicies[] = {
+    {Policy::ROTATION, "ROTATION"},       {Policy::FRESHNESS, "FRESHNESS"},
+    {Policy::FR_NO_COST, "FR_NO_COST"},   {Policy::FR_NO_LEARN, "FR_NO_LEARN"},
+    {Policy::FR_UNIFORM, "FR_UNIFORM"},   {Policy::FR_NO_REVISIT, "FR_NO_REVISIT"},
+    {Policy::FR_NO_GUARD, "FR_NO_GUARD"}, {Policy::FR_NO_DELIVERY, "FR_NO_DELIVERY"},
+    {Policy::MAX_AGE, "MAX_AGE"},
+};
+
+enum class Traffic : uint8_t { HOMOGENEOUS, TWO_CLASS, LOG_UNIFORM, POISSON };
+const char* const kTrafficNames[] = {"HOMOGENEOUS", "TWO_CLASS", "LOG_UNIFORM", "POISSON"};
+enum class SfMix : uint8_t { SF7, MIXED };
+const char* const kSfNames[] = {"SF7", "MIXED"};
+enum class Handoff : uint8_t { FRESH, ONE_BEHIND };
+const char* const kHandoffNames[] = {"FRESH", "ONE_BEHIND"};
+
+struct Scenario {
+    uint16_t clients = 16;
+    regulatory::ProfileId profile = regulatory::ProfileId::US_FCC_15_249;
+    Traffic traffic = Traffic::TWO_CLASS;
+    SfMix sfMix = SfMix::MIXED;
+    Handoff handoff = Handoff::FRESH;
+    uint32_t seed = 1;
+    double hours = 24;
+};
+
+constexpr float kDecodeThreshold[]{-7.5f, -10.0f, -12.5f, -15.0f};  // SF7..SF10, dB; model values.
+static_assert(sizeof(kDecodeThreshold) / sizeof(float) == phy::maxDataSf - phy::dataSf + 1, "One threshold per SF");
+constexpr uint16_t kGateway = 1;
+constexpr uint8_t kBudget = kDefaultPayloadCeiling;
+
+struct Config {
+    double periodS = 300;
+    bool poisson = false;
+    double phaseS = 0;
+    uint8_t sf = kBaseSf;
+    float snr = 0;
+    uint8_t bytes = 32;
+};
+
+// Per-Client configuration, drawn from the seed only, so every policy of a
+// run sees the same network.
+std::vector<Config> network(const Scenario& s) {
+    std::vector<Config> nodes(s.clients);
+    Stream rng(s.seed, 0xC0FFEE, s.clients);
+    const uint16_t fast = std::max<uint16_t>(1, uint16_t(s.clients / 5));
+    for (uint16_t i = 0; i < s.clients; ++i) {
+        auto& n = nodes[i];
+        switch (s.traffic) {
+            case Traffic::HOMOGENEOUS: n.periodS = 300; break;
+            case Traffic::TWO_CLASS: n.periodS = i < fast ? 60 : 900; break;
+            case Traffic::LOG_UNIFORM:
+            case Traffic::POISSON: n.periodS = std::exp(std::log(60.0) + rng.unit() * std::log(3600.0 / 60.0)); break;
+        }
+        n.poisson = s.traffic == Traffic::POISSON;
+        n.phaseS = rng.unit() * n.periodS;
+        if (s.sfMix == SfMix::SF7) n.sf = kBaseSf;
+        else {
+            const double u = rng.unit();
+            n.sf = uint8_t(kBaseSf + (u < 0.4 ? 0 : u < 0.7 ? 1 : u < 0.9 ? 2 : 3));
+        }
+        n.snr = kDecodeThreshold[n.sf - kBaseSf] + float(2.0 + 4.0 * rng.unit());
+        n.bytes = uint8_t(8 + rng.next() % (kBudget - 7));
+    }
+    return nodes;
+}
+
+bool heard(double draw, float snr, uint8_t sf, bool burst) {
+    const double overlap = burst ? 0.65 : 0.03;
+    const double curve = 1.0 / (1.0 + std::exp((kDecodeThreshold[sf - kBaseSf] - snr) / 0.75));
+    return draw < (1.0 - overlap) * curve;
+}
+
+// ------------------------------------------------------------ one run
+
+struct Node {
+    Config c;
+    Stream arrivals{0};
+    double nextArrival = 0;
+    // Client buffer. FRESH: the newest sample, given to the port until a
+    // turn commits it (ERR-109). ONE_BEHIND: the sample in the port and the
+    // newest waiting one, as before ERR-109.
+    bool has = false;
+    double gen = 0;
+    bool waiting = false;
+    double waitGen = 0;
+    AirtimeAccountant air;
+    // Gateway state.
+    PositionHistory history;
+    uint8_t silent = 0;
+    uint8_t hold = 0;
+    uint32_t opportunity = 0;
+    double freshest = 0;  // Generation time of the freshest delivered sample.
+    uint32_t lastTurn = 0;
+    double lastPollS = 0;
+    // Metrics after the warm-up.
+    double since = 0, area = 0, over = 0;
+    uint64_t generated = 0, newDeliveries = 0, polls = 0, productive = 0;
+    uint32_t maxGapTurns = 0;
+    double maxGapS = 0;
+    double clientTxS = 0;
+};
+
+struct Result {
+    double offeredPerH = 0, framesPerH = 0, deferredPerH = 0, meanGroup = 0, pollsPerH = 0, productiveShare = 0;
+    double newPerH = 0, deliveryRatio = 0, meanAge = 0, p95Age = 0, maxAge = 0, meanOver = 0, maxOver = 0;
+    double jain = 0, maxGapS = 0, gatewayTxSPerH = 0, clientTxSPerH = 0, selectUs = 0;
+    uint32_t maxGapTurns = 0, boundTurns = 0, sweep = 0;
+};
+
+void advance(Node& n, double to, double from) {
+    const double a = std::max(n.since, from);
+    if (to > a) {
+        const double ageA = a - n.freshest, ageB = to - n.freshest;
+        n.area += (ageA + ageB) / 2 * (to - a);
+        const double limit = n.freshest + 2 * n.c.periodS;
+        const double over = to - std::max(a, limit);
+        if (over > 0) n.over += over;
+    }
+    n.since = std::max(n.since, to);
+}
+
+FreshnessParams paramsOf(Policy p) {
+    FreshnessParams params;
+    if (p == Policy::FR_NO_COST) params.airtimeNormalized = false;
+    if (p == Policy::FR_NO_LEARN) params.learnDemand = false;
+    if (p == Policy::FR_UNIFORM) params.rateWeights = false;
+    if (p == Policy::FR_NO_REVISIT) params.revisitFactor = 255;
+    if (p == Policy::FR_NO_GUARD) params.saturationGuard = false;
+    if (p == Policy::FR_NO_DELIVERY) params.deliveryWeights = false;
+    return params;
+}
+
+Result run(const Scenario& s, Policy policy) {
+    const auto* profile = regulatory::find(s.profile);
+    const auto gatewayRules = regulatory::accessRules(*profile, true);
+    const auto clientRules = regulatory::accessRules(*profile, false);
+    const auto configs = network(s);
+    const uint16_t n = s.clients;
+    std::vector<Node> nodes(n);
+    // The accountants charge the whole budget at boot; start one window and
+    // two buckets later, when a fresh node may first transmit.
+    const double windowS = gatewayRules.duty.active() ? double(gatewayRules.duty.windowUs) / 1e6 : 0;
+    const double t0 = windowS ? windowS * (1.0 + 2.0 / AirtimeAccountant::kBucketsPerWindow) : 0;
+    AirtimeAccountant gateway;
+    gateway.configure(gatewayRules, 0);
+    for (uint16_t i = 0; i < n; ++i) {
+        auto& node = nodes[i];
+        node.c = configs[i];
+        node.arrivals = Stream(s.seed, 0xA77, i);
+        node.nextArrival = t0 + node.c.phaseS;
+        node.air.configure(clientRules, 0);
+        node.freshest = t0;
+        node.since = t0;
+    }
+    const double periodS = kAdaptivePeriodUs / 1e6;
+    const uint32_t frames = uint32_t(s.hours * 3600 / periodS);
+    const double from = t0 + 0.2 * frames * periodS;  // Warm-up: the first fifth is not counted.
+    const double end = t0 + frames * periodS;
+    // Shared interference: a two-state chain over lattice frames.
+    std::vector<uint8_t> burst(frames + 2);
+    {
+        Stream b(s.seed, 0xB0057);
+        bool on = false;
+        for (auto& x : burst) { on = b.unit() < (on ? 0.82 : 0.035); x = on; }
+    }
+    Rotation rotation{n};
+    const auto params = paramsOf(policy);
+    uint32_t turns = 0, sent = 0, deferred = 0, places = 0;
+    uint64_t gatewayTxUs = 0;
+    double selectUs = 0;
+    uint32_t selections = 0;
+    uint8_t profiles[kPopulationLimit], requestSfs[kPopulationLimit], resolved[kPopulationLimit], order[kPopulationLimit];
+    for (uint16_t i = 0; i < n; ++i) profiles[i] = nodes[i].c.sf;
+    for (uint16_t i = 0; i < n; ++i) requestSfs[i] = kControlSf;
+    const uint32_t sweep = rotationSweepFrames(kGateway, kBudget, profiles, requestSfs, n);
+
+    for (uint32_t frame = 1; frame <= frames; ++frame) {
+        const double t = t0 + (frame - 1) * periodS;
+        const uint64_t nowUs = uint64_t(t * 1e6);
+        // Arrivals up to the Beacon of this lattice point.
+        for (auto& node : nodes) {
+            while (node.nextArrival <= t) {
+                const double g = node.nextArrival;
+                if (g >= from) ++node.generated;
+                if (s.handoff == Handoff::FRESH || !node.has) { node.has = true; node.gen = g; }
+                else { node.waiting = true; node.waitGen = g; }
+                node.nextArrival += node.c.poisson ? -std::log(std::max(node.arrivals.unit(), 1e-12)) * node.c.periodS
+                                                   : node.c.periodS;
+            }
+        }
+        // The Gateway's group for this lattice point, then the airtime admission.
+        for (uint16_t i = 0; i < n; ++i)
+            requestSfs[i] = boostRequest(nodes[i].silent) || nodes[i].hold ? phy::maxDataSf : kControlSf;
+        Rotation probe = rotation;
+        Roster roster;
+        const auto clock0 = std::chrono::steady_clock::now();
+        if (policy == Policy::ROTATION) roster = probe.select(kGateway, kBudget, profiles, requestSfs);
+        else if (policy == Policy::MAX_AGE) {
+            if (!resolveRequestSfs(profiles, requestSfs, n, resolved)) return {};
+            for (uint16_t i = 0; i < n; ++i) order[i] = uint8_t(i);
+            // The Gateway's own view: frames since the last accepted DATA.
+            const auto age = [&](uint8_t p) {
+                const auto last = nodes[p].history.lastDeliveryFrame;
+                return last ? frame - last : frame + 1;
+            };
+            std::sort(order, order + n, [&](uint8_t a, uint8_t b) {
+                if (age(a) != age(b)) return age(a) > age(b);
+                return a < b;
+            });
+            roster = packInOrder(kGateway, kBudget, profiles, resolved, order, n);
+        } else {
+            PositionHistory h[kPopulationLimit];
+            for (uint16_t i = 0; i < n; ++i) h[i] = nodes[i].history;
+            roster = selectFreshness(kGateway, kBudget, profiles, requestSfs, h, n, frame, turns + 1, params);
+        }
+        selectUs += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - clock0).count();
+        ++selections;
+        if (!roster.count) { std::fprintf(stderr, "no group\n"); std::exit(3); }
+        if (!gateway.reserveFrame(nowUs, gatewayFrameTxUs(roster.count), kAdaptivePeriodUs)) {
+            ++deferred;
+            continue;
+        }
+        rotation = probe;
+        ++turns;
+        ++sent;
+        places += roster.count;
+        uint8_t pos[kMaxClients];
+        for (uint8_t k = 0; k < roster.count; ++k) {
+            const uint16_t p = registryPosition(roster.nodes[k].id, kGateway);
+            pos[k] = uint8_t(p);
+            auto& node = nodes[p];
+            ++node.opportunity;
+            if (node.hold) --node.hold;
+            node.history.turn(frame, turns);
+            if (t >= from) {
+                ++node.polls;
+                if (node.lastTurn) {
+                    node.maxGapTurns = std::max(node.maxGapTurns, turns - node.lastTurn);
+                    node.maxGapS = std::max(node.maxGapS, t - node.lastPollS);
+                }
+            }
+            node.lastTurn = turns;
+            node.lastPollS = t;
+        }
+        // Beacon and Requests.
+        const auto beaconUs = beaconAir(roster.count);
+        gateway.admit(nowUs, beaconUs);
+        gatewayTxUs += beaconUs;
+        const bool b = burst[frame];
+        struct Draws { double snr, beacon, request, grant, data[kAttempts], feedback[kAttempts]; } d[kMaxClients];
+        uint8_t requested = 0, granted = 0;
+        double sentGen[kMaxClients]{};
+        for (uint8_t k = 0; k < roster.count; ++k) {
+            Stream draw(s.seed, frame, 0x1000 + pos[k]);
+            auto& x = d[k];
+            x.snr = draw.normal();
+            x.beacon = draw.unit(); x.request = draw.unit(); x.grant = draw.unit();
+            for (uint8_t r = 0; r < kAttempts; ++r) { x.data[r] = draw.unit(); x.feedback[r] = draw.unit(); }
+            auto& node = nodes[pos[k]];
+            const float snr = node.c.snr + float(x.snr);
+            if (!node.has || !heard(x.beacon, snr, kControlSf, b)) continue;
+            if (!node.air.reserveFrame(nowUs, clientFrameTxUs(node.c.bytes), kAdaptivePeriodUs)) continue;
+            const uint8_t rsf = roster.nodes[k].requestSf;
+            node.air.admit(nowUs, requestAir(rsf));
+            if (t >= from) node.clientTxS += requestAir(rsf) / 1e6;
+            sentGen[k] = node.gen;  // Committed for this turn.
+            if (!heard(x.request, snr, rsf, b)) continue;
+            requested |= slotBit(k);
+            node.history.request();
+            if (t >= from) ++node.productive;
+            if (rsf > requestSfFor(node.c.sf)) node.hold = kRequestBoostHold;
+        }
+        uint8_t delivered = 0, sentData = 0, knowsAccepted = 0;
+        if (requested) {
+            const auto grantUs = grantAir(roster.count);
+            gateway.admit(nowUs, grantUs);
+            gatewayTxUs += grantUs;
+            Plan plan;
+            plan.count = roster.count;
+            for (uint8_t k = 0; k < roster.count; ++k) {
+                const auto& node = nodes[pos[k]];
+                plan.slots[k] = {uint32_t(requested & slotBit(k) ? 1 : 0), node.c.bytes, node.c.sf};
+                if ((requested & slotBit(k)) && heard(d[k].grant, node.c.snr + float(d[k].snr), kControlSf, b))
+                    granted |= slotBit(k);
+            }
+            const double dataAt = t + (kSignedDelayUs + beaconUs + roster.grantStart() + kSignedDelayUs + grantUs) / 1e6;
+            uint8_t mask = plan.activeMask(), clientMask = granted;
+            for (uint8_t round = 0; round < kAttempts; ++round) {
+                for (uint8_t k = 0; k < roster.count; ++k) {
+                    const auto bit = slotBit(k);
+                    if (!(mask & bit) || !(clientMask & bit)) continue;
+                    auto& node = nodes[pos[k]];
+                    const auto air = dataAir(node.c.bytes, node.c.sf);
+                    node.air.admit(nowUs, air);
+                    if (t >= from) node.clientTxS += air / 1e6;
+                    sentData |= bit;
+                    if (delivered & bit) continue;
+                    if (!heard(d[k].data[round], node.c.snr + float(d[k].snr), node.c.sf, b)) continue;
+                    delivered |= bit;
+                    const double at = dataAt + (plan.dataStart(round, k, mask) + air) / 1e6;
+                    node.history.delivery(frame);
+                    if (sentGen[k] > node.freshest) {
+                        advance(node, at, from);
+                        node.freshest = sentGen[k];
+                        if (at >= from) ++node.newDeliveries;
+                    }
+                }
+                const auto feedbackUs = feedbackAir(roster.count);
+                gateway.admit(nowUs, feedbackUs);
+                gatewayTxUs += feedbackUs;
+                const uint8_t eligible = requested & ~delivered;
+                const uint8_t next = round + 1 < kAttempts
+                    ? retryMask(eligible, roster.count, nodes[pos[0]].opportunity, round) : 0;
+                clientMask = 0;
+                for (uint8_t k = 0; k < roster.count; ++k) {
+                    const auto bit = slotBit(k);
+                    if (!heard(d[k].feedback[round], nodes[pos[k]].c.snr + float(d[k].snr), kControlSf, b)) continue;
+                    if ((sentData & bit) && (delivered & bit)) knowsAccepted |= bit;
+                    if (next & bit) clientMask |= bit;
+                }
+                mask = next;
+            }
+        }
+        // Client outcomes, as PayloadQueue settles them.
+        for (uint8_t k = 0; k < roster.count; ++k) {
+            const auto bit = slotBit(k);
+            auto& node = nodes[pos[k]];
+            node.silent = requested & bit ? 0 : uint8_t(std::min(255, node.silent + 1));
+            if (!(sentData & bit)) continue;  // No DATA: the sample stays (and FRESH may replace it).
+            if (s.handoff == Handoff::FRESH) {
+                if ((knowsAccepted & bit) && node.gen == sentGen[k]) node.has = false;
+            } else if ((knowsAccepted & bit) || node.waiting) {
+                node.has = node.waiting;
+                node.gen = node.waitGen;
+                node.waiting = false;
+            }
+        }
+    }
+    for (auto& node : nodes) advance(node, end, from);
+
+    Result r;
+    const double hours = (end - from) / 3600.0;
+    const double span = end - from;
+    std::vector<double> ages(n);
+    double sumAge = 0, sumSq = 0;
+    uint64_t generated = 0, fresh = 0, polls = 0, productive = 0;
+    for (uint16_t i = 0; i < n; ++i) {
+        const auto& node = nodes[i];
+        ages[i] = node.area / span / node.c.periodS;
+        sumAge += ages[i];
+        sumSq += ages[i] * ages[i];
+        const double over = node.over / span;
+        r.meanOver += over / n;
+        r.maxOver = std::max(r.maxOver, over);
+        r.offeredPerH += 3600.0 / node.c.periodS;
+        generated += node.generated;
+        fresh += node.newDeliveries;
+        polls += node.polls;
+        productive += node.productive;
+        r.maxGapTurns = std::max(r.maxGapTurns, node.maxGapTurns);
+        r.maxGapS = std::max(r.maxGapS, node.maxGapS);
+        r.clientTxSPerH += node.clientTxS / hours / n;
+    }
+    std::vector<double> sorted = ages;
+    std::sort(sorted.begin(), sorted.end());
+    r.meanAge = sumAge / n;
+    r.p95Age = sorted[std::min<size_t>(n - 1, size_t(std::ceil(0.95 * n)) - 1)];
+    r.maxAge = sorted.back();
+    r.jain = sumSq > 0 ? sumAge * sumAge / (n * sumSq) : 1;
+    const double allHours = frames * periodS / 3600.0;
+    r.framesPerH = sent / allHours;
+    r.deferredPerH = deferred / allHours;
+    r.meanGroup = sent ? double(places) / sent : 0;
+    r.pollsPerH = polls / hours;
+    r.productiveShare = polls ? double(productive) / polls : 0;
+    r.newPerH = fresh / hours;
+    r.deliveryRatio = generated ? double(fresh) / generated : 0;
+    r.gatewayTxSPerH = gatewayTxUs / 1e6 / allHours;
+    r.selectUs = selections ? selectUs / selections : 0;
+    r.sweep = sweep;
+    r.boundTurns = policy == Policy::ROTATION || policy == Policy::MAX_AGE
+        ? 0 : uint32_t(std::max<uint32_t>(2, params.revisitFactor * sweep)) + n;
+    return r;
+}
+
+const char* profileName(regulatory::ProfileId id) { return regulatory::find(id)->name; }
+
+void header() {
+    std::printf("MODEL-ONLY,clients,profile,traffic,sf_mix,handoff,seed,hours,policy,offered_per_h,frames_per_h,"
+                "deferred_per_h,mean_group,polls_per_h,productive_share,new_per_h,delivery_ratio,mean_norm_age,"
+                "p95_norm_age,max_norm_age,mean_over_2T,max_over_2T,jain,max_gap_turns,bound_turns,sweep_frames,"
+                "max_gap_s,gateway_tx_s_per_h,client_tx_s_per_h,select_us\n");
+}
+
+int usage() {
+    std::fprintf(stderr, "usage: freshness_model SEED HOURS CLIENTS PROFILE TRAFFIC SF_MIX HANDOFF [POLICY...]\n"
+                         "       freshness_model --header\n");
+    return 2;
+}
+
+template <typename E, size_t K>
+bool parse(const char* text, const char* const (&names)[K], E& out) {
+    for (size_t i = 0; i < K; ++i)
+        if (!std::strcmp(text, names[i])) { out = E(i); return true; }
+    return false;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc == 2 && !std::strcmp(argv[1], "--header")) { header(); return 0; }
+    if (argc < 8) return usage();
+    Scenario s;
+    s.seed = uint32_t(std::strtoul(argv[1], nullptr, 10));
+    s.hours = std::strtod(argv[2], nullptr);
+    s.clients = uint16_t(std::strtoul(argv[3], nullptr, 10));
+    bool profileOk = false;
+    for (const auto& p : regulatory::kProfiles)
+        if (!std::strcmp(argv[4], p.name) && p.evidence == regulatory::Evidence::VERIFIED) {
+            s.profile = p.id;
+            profileOk = true;
+        }
+    if (!profileOk || !s.clients || s.clients > kPopulationLimit || !(s.hours > 0 && s.hours <= 24 * 60) ||
+        !parse(argv[5], kTrafficNames, s.traffic) || !parse(argv[6], kSfNames, s.sfMix) ||
+        !parse(argv[7], kHandoffNames, s.handoff))
+        return usage();
+    for (const auto& policy : kPolicies) {
+        bool wanted = argc == 8;
+        for (int i = 8; i < argc; ++i) wanted = wanted || !std::strcmp(argv[i], policy.name);
+        if (!wanted) continue;
+        const auto r = run(s, policy.id);
+        std::printf("MODEL-ONLY,%u,%s,%s,%s,%s,%lu,%.1f,%s,%.2f,%.2f,%.2f,%.3f,%.2f,%.4f,%.2f,%.4f,%.4f,%.4f,%.4f,"
+                    "%.4f,%.4f,%.4f,%lu,%lu,%lu,%.0f,%.3f,%.4f,%.1f\n",
+                    unsigned(s.clients), profileName(s.profile), kTrafficNames[unsigned(s.traffic)],
+                    kSfNames[unsigned(s.sfMix)], kHandoffNames[unsigned(s.handoff)], static_cast<unsigned long>(s.seed),
+                    s.hours, policy.name, r.offeredPerH, r.framesPerH, r.deferredPerH, r.meanGroup, r.pollsPerH,
+                    r.productiveShare, r.newPerH, r.deliveryRatio, r.meanAge, r.p95Age, r.maxAge, r.meanOver,
+                    r.maxOver, r.jain, static_cast<unsigned long>(r.maxGapTurns),
+                    static_cast<unsigned long>(r.boundTurns), static_cast<unsigned long>(r.sweep), r.maxGapS,
+                    r.gatewayTxSPerH, r.clientTxSPerH, r.selectUs);
+    }
+    return 0;
+}

@@ -81,6 +81,20 @@ partition; the credential record and `alora_nvs` are unchanged.
   and [secure deployment checklist](docs/en/SECURE_DEPLOYMENT.md).
   Core dumps can hold stack contents in plaintext flash; decommissioning
   erases the whole flash (ERR-108).
+- Schedule revision 4. A Beacon may name any registered Clients in
+  increasing ID order, and the Gateway chooses groups through one
+  interface with two rules: the rotation (default) and a freshness rule,
+  `ADAPTIVE_LORA_SCHEDULER=1`, that ranks positions by an
+  airtime-normalized expected age reduction learned from poll outcomes,
+  with a revisit bound of `2 × sweep + N − 1` sent frames (ADR-075,
+  ERR-110). `SCHEDULE_CONFIG` reports `scheduler=`. Revision 3 and 4
+  boards do not interoperate. The freshness rule is a host result; it
+  stays off until a bench comparison.
+- A `LATEST_VALUE` queue now sends the newest value it holds when a
+  roster turn starts; before, the link kept the first sample it was
+  handed, up to one poll gap old (ERR-109).
+- [Freshness scheduling](docs/research/FRESHNESS_SCHEDULING.md) and the
+  frame-level model `tools/freshness_model.py`.
 
 ## 0.3.0-alpha.1 — 2026-12-09
 

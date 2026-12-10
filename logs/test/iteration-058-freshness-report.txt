@@ -1,0 +1,26 @@
+MODEL-ONLY report: FRESHNESS against ROTATION, 48 scenarios with the FRESH handoff
+mean_norm_age: lower in 46, lower with the 95 % interval below zero in 46, higher with the interval above zero in 0
+mean_over_2T: lower in 42, lower with the 95 % interval below zero in 38, higher with the interval above zero in 0
+max_norm_age: lower in 43
+revisit: largest observed gap / bound = 0.594, scenarios above the bound = 0
+regret of mean_norm_age against the best policy per scenario (median, max):
+  ROTATION         25.8 %    39.8 %
+  FRESHNESS         2.0 %     5.7 %
+  FR_NO_COST        1.8 %     4.9 %
+  FR_NO_LEARN       3.3 %    78.6 %
+  FR_UNIFORM        2.3 %    38.5 %
+  FR_NO_REVISIT     1.7 %     6.6 %
+  FR_NO_GUARD       1.9 %    26.5 %
+  MAX_AGE           3.1 %   408.0 %
+regret of max_norm_age against the best policy per scenario (median, max):
+  ROTATION         40.2 %   382.1 %
+  FRESHNESS        11.4 %   251.9 %
+  FR_NO_COST        5.2 %   203.7 %
+  FR_NO_LEARN      31.5 %   166.5 %
+  FR_UNIFORM       14.2 %    86.0 %
+  FR_NO_REVISIT    10.8 %   287.0 %
+  FR_NO_GUARD      18.9 %   663.2 %
+  MAX_AGE           2.6 %   790.8 %
+host select_us, 16 Clients: FRESHNESS mean 21.2, max 31.3
+host select_us, 64 Clients: FRESHNESS mean 88.2, max 105.0
+host select_us, 128 Clients: FRESHNESS mean 161.8, max 335.3

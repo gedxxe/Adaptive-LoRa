@@ -15,16 +15,37 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 057 |
-| Last error entry | ERR-108 |
-| Last decision | ADR-074 |
-| Next numbers | Iteration 058, ERR-109, ADR-075 |
+| Last iteration | 058 |
+| Last error entry | ERR-110 |
+| Last decision | ADR-075 |
+| Next numbers | Iteration 059, ERR-111, ADR-076 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 058, 2026-12-10. Claude worked as the only agent: a research
+iteration on group selection.
+[Build record](../en/BUILD_MEMORY.md#iteration-058-freshness-aware-group-selection) ·
+[Freshness scheduling](../research/FRESHNESS_SCHEDULING.md)
+
+- ADR-075: schedule revision 4 lets a Beacon name any registered Clients
+  in increasing ID order. The Gateway chooses groups through one
+  interface with two rules sharing every constraint: the rotation
+  (default) and `ADAPTIVE_LORA_SCHEDULER=1`, a freshness rule that learns
+  each position's demand from poll outcomes and keeps a revisit bound of
+  `2 × sweep + N − 1` sent frames. `SCHEDULE_CONFIG` reports `scheduler=`.
+- ERR-109 fixed on the host: a `LATEST_VALUE` queue now replaces the
+  link's sample until a roster turn commits it; before, it sent a sample
+  up to one poll gap old. ERR-110: the first freshness estimator starved
+  rarely polled positions under saturation; the inversion gap is now
+  clamped at the rotation sweep.
+- `tools/freshness_model.py`: 54 scenarios, 8 policies, 10 seeds. The
+  rule lowered the mean normalized age against the rotation in 46 of 48
+  scenarios, with negative results recorded for light Poisson load, the
+  worst Client under heavy mixed-SF load and the duty-limited regime.
 
 Iteration 057, 2026-12-10. Claude worked as the only agent: a
 threat-model-driven security iteration.
@@ -171,6 +192,9 @@ request merges or closes.
    propose eFuse work.
 7. Host item H17: run `test_fuzz` under address and undefined-behavior
    sanitizers on a Linux host.
+8. When boards are available, bench item B13: compare the rotation and
+   the freshness rule with the same Clients and reporting mix, and
+   measure the selection time on the ESP32-S3.
 
 ## Open risks
 
@@ -193,7 +217,9 @@ request merges or closes.
   of any session, with backoff (RR3).
 - The Beacon freshness bound assumes 100 ppm relative clock error, NOT
   MEASURED. With equal EIRP the SF9 downlink still sets the coverage.
-- Schedule revision 3 boards and revision 2 boards do not interoperate;
+- Schedule revision 4 boards and older boards do not interoperate;
   update every board of a network together.
+- The freshness rule's gains are host results with a modeled channel,
+  NOT MEASURED on air; it stays off until a bench comparison (B13).
 - The regional checks apply the listed limits; they do not establish
   regulatory compliance. The site profile is the owner's decision (B8).

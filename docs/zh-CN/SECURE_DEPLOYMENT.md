@@ -2,7 +2,7 @@
 
 [首页](../../README.zh-CN.md) · [威胁模型（英文）](../en/THREAT_MODEL.md) · [安全策略（英文）](../../SECURITY.md) · [现场测试](BENCH_RUNBOOK.md) · [English](../en/SECURE_DEPLOYMENT.md)
 
-供运维人员部署 `0.3.0-alpha.1`、调度修订版 3 网络时使用的检查表。每一步都写明需要记录的内容。
+供运维人员部署 `0.3.0-alpha.1`、调度修订版 4 网络时使用的检查表。每一步都写明需要记录的内容。
 [威胁模型](../en/THREAT_MODEL.md)说明每一步的原因以及仍未受保护的部分。本项目不声称符合 IEC 62443
 或任何其他标准。
 

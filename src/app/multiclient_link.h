@@ -5,6 +5,7 @@
 #include "common/diagnostics/serial_logger.h"
 #include "common/diagnostics/display_snapshot.h"
 #include "secure_link.h"
+#include "common/protocol/freshness_scheduler.h"
 
 namespace adaptive_lora {
 class MulticlientLink {
@@ -13,7 +14,8 @@ public:
     // size comes from the loaded credentials. adaptDataSf false keeps DATA at SF7.
     MulticlientLink(const DeviceConfig& config, RadioTransport& radio, SerialLogger& log,
                     PayloadPort& payload, uint16_t registered, uint8_t payloadCeiling,
-                    SecureLink& security, bool adaptDataSf = true, AdrRule adrRule = kFirmwareAdrRule);
+                    SecureLink& security, bool adaptDataSf = true, AdrRule adrRule = kFirmwareAdrRule,
+                    multiclient::SchedulerRule scheduler = multiclient::kFirmwareSchedulerRule);
     void update(uint64_t now, const RadioEvent& event, bool allowTx = true);
     MulticlientTelemetry telemetry() const;
     bool safeToRefreshDisplay(uint64_t now, uint32_t stepBudgetUs) const;
@@ -68,7 +70,7 @@ private:
     void admitProfiles();
     size_t adrIndex(uint8_t slot) const;
     uint32_t opportunity(uint8_t slot) const;
-    multiclient::Roster nextGroup(multiclient::Rotation& rotation) const;
+    multiclient::Roster nextGroup(multiclient::Rotation& rotation, uint32_t frame) const;
     bool selectGroup();
     bool expectedSecurePacket(const RadioEvent& event, uint64_t receivedAt) const;
     SecureLink& security_;
@@ -122,6 +124,11 @@ private:
     void reviewReachability();
     uint8_t silentTurns_[multiclient::kPopulationLimit]{};
     uint8_t requestHold_[multiclient::kPopulationLimit]{};  // Turns an SF10 Request slot stays (ADR-070).
+    // Group selection (ADR-075): the rule, what each position returned, and
+    // the number of frames this session sent.
+    const multiclient::SchedulerRule scheduler_;
+    multiclient::PositionHistory history_[multiclient::kPopulationLimit]{};
+    uint32_t turns_ = 0;
     // Beacon lattice (ADR-069). Gateway: the Beacon signed ahead of its
     // lattice point. Client: the estimated start of the last accepted Beacon
     // of the current and of the confirmed session, and the Request backoff

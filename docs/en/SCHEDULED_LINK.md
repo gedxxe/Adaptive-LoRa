@@ -6,7 +6,7 @@
 
 ![Order of control, DATA and retry slots on the single radio](../research/figures/adaptive-frame.svg)
 
-The firmware has one wire profile, wire v7 with schedule revision 3.
+The firmware has one wire profile, wire v7 with schedule revision 4.
 Every board in a network runs the same image. The inner frame uses
 little-endian fields in a 28-byte header and a 96-byte maximum. The
 header carries the network, source, destination, sender boot ID, frame
@@ -163,7 +163,7 @@ The Gateway measured 121.595 ms to seal a Beacon on the Heltec. The
 the next 40 ms. The 300 ms Client verification allowance covers twice the
 measured signing time with headroom and still needs physical verification.
 
-| Timing term | Schedule revision 3 |
+| Timing term | Schedule revisions 3 and 4 |
 |---|---:|
 | Retune lead | 20 ms |
 | Beacon signing lead before its lattice point | 220 ms |
@@ -264,7 +264,21 @@ guards. When an entry cannot fit, it starts the next group. The build
 checks that one Client with the largest payload at SF10 fits a frame
 alone, so a single registry position cannot stop the sweep. A sweep ends
 at the end of the registry and restarts at its first ID. Off-roster
-Clients retain queued payloads. ADR history is indexed by Client ID, and
+Clients retain queued payloads.
+
+This rotation is the factory rule. Since schedule revision 4 a Beacon may
+name any registered Clients in increasing ID order, not only a contiguous
+run, and a Client accepts such a group (ADR-075). The build option
+`ADAPTIVE_LORA_SCHEDULER=1` selects the
+[freshness rule](../research/FRESHNESS_SCHEDULING.md): the Gateway ranks
+registry positions by the expected reduction of information age per
+microsecond of calendar, learned from which polls brought a Request and
+which Requests ended in DATA, and adds them in that order while the group
+still passes the same frame reservation. A position that waited twice the
+rotation sweep joins first, so every position is polled again within
+2 × sweep + N − 1 sent frames for N registered positions. The selection costs
+O(N log N + N·G²) for groups of G ≤ 8 and 32 bytes of history per
+position. ADR history is indexed by Client ID, and
 idle timers and trial deadlines count that Client's own scheduled
 opportunities. Gateway restart clears this volatile state.
 
@@ -623,7 +637,9 @@ full instead of blocking. The bytes are valid only during the call.
 The link holds one sample per Client and sends it in one frame. After
 `MISSING`, `UNKNOWN` or a reset it does not send it again on its own: an
 ACK lost after the Gateway application accepted the sample would make a
-resend a second delivery. Within one frame, a retry of DATA the Gateway
+resend a second delivery. The sample is committed from the Beacon that
+admits its size until its turn ends; before that, `PayloadPort::replace`
+lets a queue put a newer value in its place (ERR-109). Within one frame, a retry of DATA the Gateway
 already has is counted as a duplicate and not delivered again.
 
 ### Bounded queue and duplicate filter
@@ -633,7 +649,7 @@ in front of the link. The application chooses a policy:
 
 | Policy | Use | When full |
 |---|---|---|
-| `LATEST_VALUE` | Telemetry where only the newest value matters | The newest value replaces the waiting one (`superseded`) |
+| `LATEST_VALUE` | Telemetry where only the newest value matters | The newest value replaces the waiting one (`superseded`). It also replaces the value in the link until a roster turn commits that value (ERR-109) |
 | `ORDERED` | Historical samples in order | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample the link does not hold (`evicted`) |
 | `STORE_AND_FORWARD` | Samples that must survive a Client reset | Returns `QUEUE_FULL`; records stay in the application's `RecordStore` until the ACK |
 

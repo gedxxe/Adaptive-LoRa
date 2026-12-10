@@ -42,7 +42,8 @@ LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_
     "docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md",
     "docs/en/OPERATIONS.md", "docs/zh-CN/OPERATIONS.md",
     "docs/en/THREAT_MODEL.md", "docs/en/SECURE_DEPLOYMENT.md", "docs/zh-CN/SECURE_DEPLOYMENT.md", "SECURITY.md",
-    "docs/research/ALGORITHM_TRACEABILITY.md", "docs/references/FIGURE_SOURCE_REGISTER.md",
+    "docs/research/ALGORITHM_TRACEABILITY.md", "docs/research/FRESHNESS_SCHEDULING.md",
+    "docs/references/FIGURE_SOURCE_REGISTER.md", "docs/references/README.md",
     "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ARCHIVE, CLAUDE,
 )
 BOARD = "heltec_wifi_lora_32_V3"
@@ -60,7 +61,7 @@ APPROVED_SETTINGS = {
                                 "maxTxPowerDbm": "22", "txPowerAllowanceDdb": "10"},
     "src/common/config/device_config.h": {"networkId": "1", "gatewayId": "1", "nodeId": "2",
                                           "helloIntervalMs": "kDefaultHelloIntervalMs"},
-    "src/common/protocol/multiclient_protocol.h": {"kScheduleVersion": "3", "kMaxClients": "8", "kAttempts": "4",
+    "src/common/protocol/multiclient_protocol.h": {"kScheduleVersion": "4", "kMaxClients": "8", "kAttempts": "4",
                                                   "kRetrySlots": "4", "kAdaptivePeriodUs": "15000000",
                                                   "kAdaptiveTailUs": "300000", "kRadioGuardUs": "80000",
                                                   "kPopulationLimit": "128"},
@@ -357,7 +358,7 @@ def check(root):
     }
     tokens = (f"`fw={firmware}`", f"`protocol={wire}`", "`profile=secure`", "`loop_watchdog=1`",
               f"`SECURE_PROFILE,schedule_version={schedule}`", f"`period_us={period}`", f"`max_group={group}`",
-              f"`payload_ceiling_bytes={ceiling}`", "`adr_options=none`", "`probe`", "`result=accepted`",
+              f"`payload_ceiling_bytes={ceiling}`", "`adr_options=none`", "`scheduler=ROTATION`", "`probe`", "`result=accepted`",
               "`auto_sample=1`", "`auto_sample=0`", "`ADAPTIVE_LORA_SECURE_APP_ONLY=1`", "`LAST STALE`", "`--replace`")
     for name in GUIDES:
         text = (root / name).read_text(encoding="utf-8")

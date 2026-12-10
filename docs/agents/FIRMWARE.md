@@ -12,7 +12,7 @@ Arduino/C++17 and `jgromes/RadioLib@7.8.1` (ADR-056).
 
 | PlatformIO environment | Wire | Use | Schedule |
 |---|---:|---|---|
-| `heltec_wifi_lora_32_V3_secure` (default) | 7 | Gateway and Client. Up to eight of 128 registered IDs per frame, signed control, authenticated Requests and encrypted DATA, schedule revision 3 | Fixed 15 s superframe on a Beacon lattice, SF9 control, Requests at SF9 or SF10, DATA SF7–SF10 |
+| `heltec_wifi_lora_32_V3_secure` (default) | 7 | Gateway and Client. Up to eight of 128 registered IDs per frame, signed control, authenticated Requests and encrypted DATA, schedule revision 4 | Fixed 15 s superframe on a Beacon lattice, SF9 control, Requests at SF9 or SF10, DATA SF7–SF10 |
 | `native` | — | Host tests of the production modules | — |
 
 Compile-time options select the ADR rule, a fixed-SF7 Gateway, three
