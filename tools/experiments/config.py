@@ -232,7 +232,12 @@ def _scenario(base):
     elif "model_duty_ppm" in values:
         raise ValueError("model_duty_ppm requires profile MODEL_DUTY")
 
-    _choice(values["traffic"], ("periodic", "poisson", "bursty"), "traffic")
+    traffic = _choice(values["traffic"], ("periodic", "poisson", "bursty"), "traffic")
+    burst_keys = {"burst_rate_factor", "burst_on_s", "burst_off_s"}
+    if traffic == "bursty" and not burst_keys <= values.keys():
+        raise ValueError("traffic bursty requires burst_rate_factor, burst_on_s and burst_off_s")
+    if traffic != "bursty" and values.keys() & burst_keys:
+        raise ValueError("burst_rate_factor, burst_on_s and burst_off_s require traffic bursty")
     period = _parts(values["period_mix"], "period_mix", {
         "fixed": (positive,), "two_class": (positive, positive, probability),
         "log_uniform": (positive, positive),

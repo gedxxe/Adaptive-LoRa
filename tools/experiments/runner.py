@@ -126,7 +126,12 @@ def _compiler_info(command, root):
         if literal:
             version = re.sub(re.escape(literal), "<redacted>", version, flags=re.IGNORECASE)
     version = re.sub(r'(?<!\S)(?:[A-Za-z]:[\\/]|\\\\|/)\S+', "<path>", version)
-    return Path(command[0]).name, version
+    # The compiler is identified by its version line; how its path was
+    # spelled (absolute, PATH lookup, with or without .exe) does not matter.
+    name = Path(command[0]).name
+    if name.lower().endswith(".exe"):
+        name = name[:-4]
+    return name, version
 
 
 def _policy_classes(command, root, policies):
@@ -338,7 +343,7 @@ def run_experiment(config_path, directory, jobs, *, dry_run=False, root=ROOT):
     path, command, build, version = _engine_commands(config, config_path, directory, root)
     compiler, compiler_version = _compiler_info(version, root)
     recipe = [config.engine.path, config.engine.build_command, config.engine.compiler_version_command,
-              compiler, compiler_version, os.environ.get("CXX", "g++")]
+              compiler, compiler_version]
     recipe_hash = sha256(json.dumps(recipe).encode()).hexdigest()
     manifest_path = directory / "manifest.json"
     previous = {}
@@ -346,6 +351,10 @@ def run_experiment(config_path, directory, jobs, *, dry_run=False, root=ROOT):
         previous = json.loads(manifest_path.read_text(encoding="utf-8"))
         if previous.get("experiment") != config.name or previous.get("purpose") != config.purpose:
             raise ValueError("--out already belongs to another experiment or purpose")
+        if previous.get("config_hash") != config.file_hash:
+            # A preregistered plan is immutable per output directory: a changed
+            # primary metric, reference, factor or rule must not reuse its runs.
+            raise ValueError("--out holds results of another version of this plan; a changed plan needs a new --out")
         if previous.get("engine_build_hash") != recipe_hash:
             raise ValueError("--out was built with a different engine build recipe or compiler")
     runs_dir, scenarios_dir = directory / "runs", directory / "scenarios"

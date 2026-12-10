@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -76,6 +77,17 @@ class ConfigTest(unittest.TestCase):
         del value["base_scenario"]["client"]
         value["factors"]["clients"]["three"]["clients"] = 129
         with self.assertRaisesRegex(ValueError, "clients/three: clients is out of range"):
+            self.validate(value)
+
+    def test_bursty_traffic_requires_its_three_inputs(self):
+        value = plan()
+        value["base_scenario"]["traffic"] = "bursty"
+        with self.assertRaisesRegex(ValueError, "traffic bursty requires"):
+            self.validate(value)
+        value["base_scenario"].update({"burst_rate_factor": 5, "burst_on_s": 600, "burst_off_s": 3000})
+        self.validate(value)
+        value["base_scenario"]["traffic"] = "periodic"
+        with self.assertRaisesRegex(ValueError, "require traffic bursty"):
             self.validate(value)
 
     def test_duty_budget_requires_model_profile(self):
@@ -275,6 +287,20 @@ class RunnerTest(unittest.TestCase):
         aggregates = json.loads((self.output / "aggregate.json").read_bytes())
         self.assertEqual(aggregates[0]["client_ecdf"], [[20, 10], [21, 10]])
 
+    def test_changed_plan_cannot_reuse_an_output_directory(self):
+        self.assertEqual(self.run_fixture()["run_count"], 60)
+        value = plan()
+        value["primary_metric"] = "app_delivery_ratio"
+        write_test_json(self.config_path, value)
+        with self.assertRaisesRegex(ValueError, "changed plan needs a new --out"):
+            self.run_fixture()
+
+    def test_compiler_identity_ignores_how_its_path_is_spelled(self):
+        version = [sys.executable, "-c", "print('g++ 6.3.0')"]
+        name, line = runner._compiler_info(version, self.root)
+        self.assertEqual(line, "g++ 6.3.0")
+        self.assertFalse(name.lower().endswith(".exe"))
+
     def test_resume_reexecutes_only_deleted_runs_and_keeps_summaries(self):
         value = plan()
         value["base_scenario"]["trace"] = 1
@@ -338,6 +364,7 @@ class RunnerTest(unittest.TestCase):
 
         with self.config_path.open("a", encoding="utf-8") as stream:
             stream.write("\n")
+        self.output = self.directory / "output-dirty"  # A changed plan file needs its own --out.
         dirty_manifest = self.run_fixture()
         self.assertTrue(dirty_manifest["git_dirty"])
         self.assertEqual(dirty_manifest["git_untracked_count"], 2)
