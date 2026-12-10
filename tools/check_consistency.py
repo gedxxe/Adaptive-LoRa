@@ -41,6 +41,7 @@ LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_
     "docs/en/ASSURANCE.md", "docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md",
     "docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md",
     "docs/en/OPERATIONS.md", "docs/zh-CN/OPERATIONS.md",
+    "docs/en/THREAT_MODEL.md", "docs/en/SECURE_DEPLOYMENT.md", "docs/zh-CN/SECURE_DEPLOYMENT.md", "SECURITY.md",
     "docs/research/ALGORITHM_TRACEABILITY.md", "docs/references/FIGURE_SOURCE_REGISTER.md",
     "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ARCHIVE, CLAUDE,
 )
@@ -59,7 +60,7 @@ APPROVED_SETTINGS = {
                                 "maxTxPowerDbm": "22", "txPowerAllowanceDdb": "10"},
     "src/common/config/device_config.h": {"networkId": "1", "gatewayId": "1", "nodeId": "2",
                                           "helloIntervalMs": "kDefaultHelloIntervalMs"},
-    "src/common/protocol/multiclient_protocol.h": {"kScheduleVersion": "2", "kMaxClients": "8", "kAttempts": "4",
+    "src/common/protocol/multiclient_protocol.h": {"kScheduleVersion": "3", "kMaxClients": "8", "kAttempts": "4",
                                                   "kRetrySlots": "4", "kAdaptivePeriodUs": "15000000",
                                                   "kAdaptiveTailUs": "300000", "kRadioGuardUs": "80000",
                                                   "kPopulationLimit": "128"},
@@ -411,7 +412,7 @@ def check(root):
             expected = f"| SF{row['sf']} | {row['clients']} | " + " | ".join(f"{v:.3f}" for v in values) + " |"
             if expected not in lines:
                 errors.append(f"{page}: v7 frame budget row for SF{row['sf']} differs from the model")
-    for pair, expected in ((READMES, 1), (PROTOCOLS, 8)):
+    for pair, expected in ((READMES, 1), (PROTOCOLS, 9)):
         equations = [re.findall(r"^```math\n(.*?)^```$",
                                 (root / name).read_text(encoding="utf-8"), re.M | re.S) for name in pair]
         if len(equations[0]) != expected or equations[0] != equations[1] or not all(equations[0]):

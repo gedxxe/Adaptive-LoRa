@@ -87,9 +87,11 @@ void FirmwareRuntime::status() {
         static_cast<int>(esp_reset_reason()), log_.dropped(), profile, unsigned(kLoopWatchdog));
     log_.text(line);
     std::snprintf(line, sizeof(line),
-        "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u",
+        "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u"
+        ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32,
         unsigned(multiclient::kScheduleVersion), unsigned(payload_.pending()),
-        unsigned(syntheticWorkload()));
+        unsigned(syntheticWorkload()), security_.generationTag(), link_ ? link_->telemetry().session : 0u,
+        security_.sessionFloor());
     log_.text(line);
     // The effective radio settings: provisioned RF values, fixed modulation
     // and the board profile that bounds them.

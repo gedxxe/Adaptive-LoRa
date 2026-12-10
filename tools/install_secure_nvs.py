@@ -6,7 +6,8 @@ partition, which the Arduino core never formats at startup (ERR-023). Upload
 the firmware first, so the board has the partition table this tool expects.
 """
 import argparse
-from hashlib import md5
+from hashlib import md5, sha256
+import json
 import os
 from pathlib import Path
 import re
@@ -14,7 +15,7 @@ import struct
 import sys
 from zlib import crc32
 
-from secure_provision import NVS_SIZE, PARTITION_LABEL
+from secure_provision import MANIFEST, NVS_SIZE, PARTITION_LABEL, generation_id
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,7 +104,63 @@ def holds_credentials(data):
     return data is not None and len(data) == NVS_SIZE and all(name in data for name in NAMESPACES)
 
 
-def install(esptool, port, table, firmware, image, apply, *, replace=False, migrate=False):
+RECORD_HEADER = struct.Struct("<4sBHHHB")
+
+
+def credential_record(data):
+    """The wire-v7 credential record in an NVS image, or None.
+
+    An installed record is one NVS blob; its 28 B header lies inside one
+    32 B entry, and the keys follow it when the blob fits one page.
+    """
+    if not data:
+        return None
+    start = data.find(b"AL07")
+    if start < 0 or start + 28 > len(data):
+        return None
+    _, role, network, gateway, node, count = RECORD_HEADER.unpack_from(data, start)
+    keys = data[start + 28 + 32:start + 28 + 32 + 16 * count] if role == 1 else b""
+    return {"role": role, "network": network, "gateway": gateway, "node": node, "count": count,
+            "generation": generation_id(data[start + 12:start + 28]), "keys": keys}
+
+
+def check_lineage(current, image, manifest, *, allow_unrelated=False, allow_reinstate=False):
+    """Refuse an installation that would roll back a credential generation or undo a revocation."""
+    board, new = credential_record(current), credential_record(image)
+    if board is None or new is None:
+        return
+    if board["generation"] == new["generation"]:
+        if board["role"] == new["role"] == 1 and not allow_reinstate:
+            for position in range(min(board["count"], new["count"])):
+                old_key = board["keys"][16 * position:16 * position + 16]
+                new_key = new["keys"][16 * position:16 * position + 16]
+                if len(old_key) == len(new_key) == 16 and old_key == bytes(16) and new_key != bytes(16):
+                    raise ValueError(f"the image registers registry position {position} again, which this board "
+                                     "has revoked. Use --allow-reinstate only on purpose")
+        return
+    if manifest and board["generation"] in manifest.get("ancestors", []):
+        return
+    if not allow_unrelated:
+        raise ValueError(f"{PARTITION_LABEL} holds credential generation {board['generation']}, which is not an "
+                         f"ancestor of the image's generation {new['generation']}. Installing it could restore an "
+                         "older or foreign generation. Use --allow-unrelated only after comparing the manifests")
+
+
+def verified_manifest(path, image):
+    """The generation manifest next to an image, after checking the image's digest."""
+    manifest_path = path.with_name(MANIFEST)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise ValueError(f"cannot read {MANIFEST} next to the image ({error}). "
+                         "Use --legacy-image only for an image made before generation manifests") from error
+    if manifest.get("images", {}).get(path.name) != sha256(image).hexdigest():
+        raise ValueError(f"{path.name} differs from its generation manifest; do not install it")
+    return manifest
+
+
+def install(esptool, port, table, firmware, image, apply, *, replace=False, migrate=False, manifest=None,
+            allow_unrelated=False, allow_reinstate=False):
     target_at, default_at, app_at, app_size = partition_ranges(table)
     if (len(firmware) > app_size or not firmware.startswith(b"\xe9") or b"alora_v7cfg\0" not in firmware
             or PARTITION_LABEL.encode() + b"\0" not in firmware or b"SECURE_PROFILE," not in firmware):
@@ -137,6 +194,8 @@ def install(esptool, port, table, firmware, image, apply, *, replace=False, migr
         state = classify(current)
         if state == "unreadable":
             raise ValueError(f"{PARTITION_LABEL} could not be read safely")
+        if not migrate:
+            check_lineage(current, image, manifest, allow_unrelated=allow_unrelated, allow_reinstate=allow_reinstate)
         if state == "nvs" and not replace:
             raise ValueError(f"{PARTITION_LABEL} already holds NVS data. Use --replace only to rotate or "
                              "reprovision this board's credentials")
@@ -163,6 +222,12 @@ def main():
     parser.add_argument("--apply", action="store_true", help="write after the checks pass")
     parser.add_argument("--replace", action="store_true",
                         help="allow overwriting existing NVS data in alora_nvs (credential rotation)")
+    parser.add_argument("--legacy-image", action="store_true",
+                        help="install an image made before generation manifests (no digest check)")
+    parser.add_argument("--allow-unrelated", action="store_true",
+                        help="install a generation that does not descend from the one on the board")
+    parser.add_argument("--allow-reinstate", action="store_true",
+                        help="register a Client again that the board's Gateway record revoked")
     args = parser.parse_args()
     esptool_dir = Path(os.environ.get("PLATFORMIO_CORE_DIR", Path.home() / ".platformio")) / "packages/tool-esptoolpy"
     if not (esptool_dir / "esptool" / "__init__.py").is_file():
@@ -180,12 +245,15 @@ def main():
                     or path.stat().st_size != NVS_SIZE):
                 raise ValueError("select a generated per-board NVS image from the private directory outside this checkout")
             image = path.read_bytes()
+            manifest = None if args.legacy_image else verified_manifest(path, image)
             print(f"Selected {path.name} on {args.port}. Only connect the intended board.")
         else:
+            manifest = None
             print(f"Migrating the default nvs partition on {args.port}. Only connect the intended board.")
         print(install(esptool, args.port, (args.build_dir / "partitions.bin").read_bytes(),
                       (args.build_dir / "firmware.bin").read_bytes(), image, args.apply,
-                      replace=args.replace, migrate=args.from_default_nvs))
+                      replace=args.replace, migrate=args.from_default_nvs, manifest=manifest,
+                      allow_unrelated=args.allow_unrelated, allow_reinstate=args.allow_reinstate))
     except (OSError, RuntimeError, ValueError, KeyError) as error:
         parser.exit(1, f"Installation stopped: {error}\n")
 

@@ -80,7 +80,7 @@ event=QUEUE,active=1,depth=2,high_water=5,in_flight=1,head_attempts=1,submitted=
 | `RADIO_DEGRADED` | 三次射频重启失败 | 控制台；每 300 s 探测一次射频 | 某次探测成功且射频持续健康 60 s |
 | `RADIO_RECOVERING` | 射频已重启或尚未启动 | 控制台 | 射频持续健康 60 s |
 | `LINK_LOST` | 客户端 8 个周期未收到经验证信标；或网关 8 次轮换未听到任何注册客户端 | 节点继续监听；客户端不发送 | 收到经验证的信标或请求 |
-| `PEERS_UNREACHABLE` | 网关正常服务，但至少一个注册客户端沉默 | 其他客户端正常交付 | 该客户端发送有效请求 |
+| `PEERS_UNREACHABLE` | 网关正常服务，但至少一个注册客户端沉默 | 其他客户端正常交付；该沉默位置获得 SF10 请求时隙（收到请求时记录 `REQUEST_SF`） | 该客户端发送有效请求 |
 | `OK` | 以上均不成立 | 全部 | — |
 
 链路沉默时每次只重启一次射频，以防接收机停滞。它不会使射频进入 `degraded`，因为重启无法让缺席的对端恢复。
@@ -102,7 +102,7 @@ event=QUEUE,active=1,depth=2,high_water=5,in_flight=1,head_attempts=1,submitted=
 | 恢复期间对端公平：每个客户端都得到服务，任一客户端的速率不低于另一客户端的一半 | 压力运行 |
 | 中断或损坏的记录写入最多只丢失本次更新 | `interrupted_or_corrupt_writes_keep_the_previous_history`、`restart_history_matches_its_model_under_random_faults` |
 
-存在一个在攻击下破坏时隙表不变量的未解决缺口：客户端错过某个信标后，会接受同一会话内稍后重放的该信标副本，并把请求时隙锚定到重放时刻（ERR-103，未解决）。因此压力运行不重放信标；用 `ADAPTIVE_LORA_KNOWN_GAPS=1` 构建时，`missed_beacon_replay_shifts_the_client_calendar` 可复现该缺口。
+信标落在会话格点上（ADR-069）。若本会话信标的起始时间偏离预测格点超过 80 ms 加间隔的 100 ppm，客户端拒收，因此事后重放的漏收信标最多使其时隙表偏移该界限（ERR-103，已在主机上修复，`missed_beacon_replay_moves_the_request_at_most_by_the_tolerance`）。压力运行会重放此前的所有报文，包括各会话的信标。较早网关会话的信标所带会话号低于客户端保存的下限，即使在复位后也会被拒收（ERR-105、ADR-071、`replayed_old_session_beacons_are_refused_by_the_session_floor`）。从未确认过会话的客户端没有下限，其对未确认会话的 Request 按 1 至 16 个周期退避（`requests_to_an_unconfirmed_session_back_off`）。
 
 ## 诊断步骤
 

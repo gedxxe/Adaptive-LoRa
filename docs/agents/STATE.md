@@ -15,16 +15,52 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 055 |
-| Last error entry | ERR-104 |
-| Last decision | ADR-068 |
-| Next numbers | Iteration 056, ERR-105, ADR-069 |
+| Last iteration | 057 |
+| Last error entry | ERR-108 |
+| Last decision | ADR-073 |
+| Next numbers | Iteration 058, ERR-109, ADR-074 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 057, 2026-12-10. Claude worked as the only agent: a
+threat-model-driven security iteration.
+[Build record](../en/BUILD_MEMORY.md#iteration-057-threat-model-and-security-engineering) ·
+[Threat model](../en/THREAT_MODEL.md)
+
+- ADR-071, ERR-105 fixed on the host: Gateway sessions are numbered in
+  `alora_ses` and a Client saves its highest confirmed session, so
+  replayed Beacons of older sessions are refused across resets.
+- ADR-072: `generation.json` per credential generation; the installer
+  refuses image digests that differ, generations that do not descend from
+  the board's and revoked positions registered again. `SECURE_PROFILE`
+  reports `generation`, `session` and `session_floor`.
+- ADR-073: entropy check before the DRBG seed, RFC 6979 and RFC 4231
+  known-answer tests, the `test_fuzz` suite, the platform pinned to its
+  release URL (ERR-107). ERR-108 (core dumps in plaintext flash) is open
+  and mitigated by the decommissioning procedure.
+- `SECURITY.md`, [threat model](../en/THREAT_MODEL.md) and the
+  [secure deployment checklist](../en/SECURE_DEPLOYMENT.md).
+
+Iteration 056, 2026-12-10. Claude worked as the only agent. Schedule
+revision 3 fixes ERR-103 and ERR-102 on the host.
+[Build record](../en/BUILD_MEMORY.md#iteration-056-schedule-revision-3-beacon-lattice-and-request-sf)
+
+- ADR-069, ERR-103: Beacons start on a session lattice; a Client refuses
+  a Beacon of its session that starts more than 80 ms plus 100 ppm of the
+  gap off the predicted lattice point, before the signature check. An
+  anchor expires after an hour. Requests to an unconfirmed session back
+  off from 1 to 16 periods.
+- ADR-070, ERR-102: an SF10 Client sends its Request at SF10, and a
+  silent position gets an SF10 Request slot, so a Client that only SF10
+  reaches joins while the unchanged SF policy climbs. The downlink stays
+  at SF9.
+- ERR-105 (open): a replayed Beacon of an older Gateway session can still
+  elicit a Request once the Client's session is silent. ERR-106: the
+  ESP32 toolchain rejected `return {}` for a roster.
 
 Iterations 054 and 055, 2026-12-10. Two Claude workers ran one lane each;
 this session supervised, audited and integrated them, and wrote the
@@ -109,7 +145,7 @@ request merges or closes.
 
 | Branch | Owner | Scope | State |
 |---|---|---|---|
-| — | — | — | — |
+| `claude/056-schedule-security` | Claude | Iterations 056 (schedule revision 3) and 057 (security engineering) | Pull request open for the owner's review |
 
 ## Next
 
@@ -125,9 +161,15 @@ request merges or closes.
    ERR-023, ERR-021 and ERR-098 fixed.
 4. Bench items B10 and B11: the RF validation and reliability acceptance
    procedures. B3: radio timing on the probes, so M3 and M4 can close.
-5. Host items H14 (ERR-103) and H15 (ERR-102).
-6. Owner decision on flash rollback protection before a pilot
-   ([F12](../en/ASSURANCE.md#failure-modes)).
+5. Bench item B12: the security acceptance checks of the
+   [secure deployment checklist](../en/SECURE_DEPLOYMENT.md#acceptance-on-the-boards),
+   and the relative clock drift that the Beacon freshness bound assumes
+   (B10).
+6. Owner decisions: enable GitHub private vulnerability reporting
+   ([SECURITY.md](../../SECURITY.md)); Secure Boot, flash encryption and
+   the core dump policy before a pilot (H12, ERR-108).
+7. Host item H17: run `test_fuzz` under address and undefined-behavior
+   sanitizers on a Linux host.
 
 ## Open risks
 
@@ -144,7 +186,13 @@ request merges or closes.
   reprovisioned with a regional profile (F17).
 - Under a duty-cycle profile every reset silences a board for one
   window, 3656.25 s at 1 h (F18, TD13).
-- A replayed Beacon that a Client missed shifts its calendar (ERR-103).
-- SF9 control has 2.5 dB less margin than SF10 DATA (ERR-102).
+- Physical access to a board exposes every key: flash and core dumps are
+  plaintext and the console is open (RR1, RR2, ERR-108).
+- A Client that has never confirmed a session answers a replayed Beacon
+  of any session, with backoff (RR3).
+- The Beacon freshness bound assumes 100 ppm relative clock error, NOT
+  MEASURED. With equal EIRP the SF9 downlink still sets the coverage.
+- Schedule revision 3 boards and revision 2 boards do not interoperate;
+  update every board of a network together.
 - The regional checks apply the listed limits; they do not establish
   regulatory compliance. The site profile is the owner's decision (B8).

@@ -123,7 +123,8 @@ private:
         if (gw && sink_) n.port.reset(new PayloadPort(sink_, context_));
         else n.port.reset(new PayloadPort(gw ? receiver_ : nullptr, gw ? context_ : nullptr));
         n.log.begin(c);
-        n.credentials.reset(new soak::Credentials(c, registered_));
+        // The credentials and alora_ses survive a reset, as flash does.
+        if (!n.credentials) n.credentials.reset(new soak::Credentials(c, registered_));
         n.security.reset(new SecureLink);
         TEST_ASSERT_NULL(n.security->load(*n.credentials, c, soak::soakEntropy));
         n.link.reset(new MulticlientLink(c, n.radio, n.log, *n.port, registered_, kDefaultPayloadCeiling, *n.security));

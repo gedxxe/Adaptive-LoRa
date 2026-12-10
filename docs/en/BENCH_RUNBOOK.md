@@ -152,24 +152,34 @@ assumes the whole budget was used just before the reset.
 
 ## Replace or revoke credentials
 
-Create a new generation with `--revoke ID` as needed. Install it on every
-active board with `--replace`, which allows the installer to overwrite
-existing NVS data:
+Create a new generation from the previous one, so it keeps its
+revocations, and add `--revoke ID` as needed. Each output directory holds
+`generation.json` with the lineage and a digest of every image (ADR-072).
+Install the new generation on every active board with `--replace`, which
+allows the installer to overwrite existing NVS data:
 
 ```sh
+python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json --previous PRIVATE_OLD_DIRECTORY --revoke 3
 python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --apply --replace
 ```
 
-Revoked positions have no usable key and still take their turn in the
-registry. A valid old flash snapshot can restore old credentials without
-a hardware rollback control. After restoring a board from a flash backup,
-provision a new generation for all active boards.
+The installer refuses an image whose digest differs from its manifest, a
+generation that does not descend from the one on the board, and a Gateway
+image that registers a revoked position again. Revoked positions have no
+usable key and still take their turn in the registry. A valid old flash
+snapshot written directly to a board can still restore old credentials
+without a hardware rollback control. After restoring a board from a flash
+backup, provision a new generation for all active boards. To reinstall a
+Gateway of a live generation, start its sessions above the Clients'
+floor with `--gateway-session-floor`. The
+[secure deployment checklist](SECURE_DEPLOYMENT.md) covers these steps
+and decommissioning.
 
 ## Confirm delivery
 
 On each board, `status` reports `fw=0.3.0-alpha.1`, `protocol=7`,
 `profile=secure`, `build_id=adaptive-lora` and `loop_watchdog=1`. The
-next line is `SECURE_PROFILE,schedule_version=2`. The Gateway also reports
+next line is `SECURE_PROFILE,schedule_version=3`. The Gateway also reports
 `SCHEDULE_CONFIG` with `period_us=15000000`, the `registered_count` of
 the generation, `max_group=8`, `payload_ceiling_bytes=32`, `adr_rule=LEGACY`
 and `adr_options=none`. Option images report their own values.

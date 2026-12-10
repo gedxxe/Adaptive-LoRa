@@ -42,6 +42,13 @@ private:
     };
     Frame frame(MessageType type, uint16_t sequence) const;
     bool send(const Frame& frame, uint64_t now, const char* event, uint64_t slotStart);
+    bool seal(const Frame& frame, uint8_t* bytes, size_t& length, const char* event);
+    bool transmit(const Frame& frame, const uint8_t* bytes, size_t length, uint64_t now, const char* event,
+                  uint64_t slotStart, uint32_t launchUs);
+    void sealBeacon(uint64_t now);
+    void skipLatticePoint(uint64_t now);
+    static bool beaconOnLattice(uint64_t start, uint32_t frame, uint64_t anchorStart, uint32_t anchorFrame,
+                                uint64_t anchorAt, uint64_t now);
     void gateway(uint64_t now, const RadioEvent& event, const Frame* incoming);
     void gatewayRequest(uint64_t now, uint64_t receivedAt, const Frame* incoming, const RadioEvent& event);
     void gatewayData(uint64_t now, const Frame* incoming, const RadioEvent& event);
@@ -56,6 +63,7 @@ private:
     void logLinkSamples(bool timingOk);
     void invalidatePrimaryRx(uint64_t at);
     bool prepareSf(uint8_t sf, uint64_t now);
+    uint8_t controlPhaseSf(uint64_t now) const;
     void trackAdrSession(uint8_t slot, uint32_t clientBoot, float requestSnr = kAdrMissingSnr);
     void admitProfiles();
     size_t adrIndex(uint8_t slot) const;
@@ -113,6 +121,20 @@ private:
     void noteSinkResult(SinkResult stage, uint64_t startedAt);
     void reviewReachability();
     uint8_t silentTurns_[multiclient::kPopulationLimit]{};
+    uint8_t requestHold_[multiclient::kPopulationLimit]{};  // Turns an SF10 Request slot stays (ADR-070).
+    // Beacon lattice (ADR-069). Gateway: the Beacon signed ahead of its
+    // lattice point. Client: the estimated start of the last accepted Beacon
+    // of the current and of the confirmed session, and the Request backoff
+    // towards an unconfirmed session.
+    uint8_t beaconBytes_[kRadioPacketLimit]{};
+    size_t beaconLength_ = 0;
+    bool beaconSealed_ = false;
+    Frame beaconFrame_{};
+    uint64_t anchorStart_ = 0;
+    uint64_t confirmedAnchorStart_ = 0;
+    uint64_t confirmedAnchorAt_ = 0;
+    uint64_t candidateHoldUntil_ = 0;
+    uint8_t candidateProbes_ = 0;
     bool requestWindowOpen_ = false;
     bool started_ = false;
     uint64_t startedAt_ = 0;

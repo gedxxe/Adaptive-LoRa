@@ -12,8 +12,11 @@ using namespace multiclient;
 namespace {
 constexpr uint8_t kAdrIdleFrames = kAdrParams.idleFrames;
 constexpr uint32_t kRetuneRetryUs = 5000;
-// How often a Gateway held back by its airtime budget checks it again.
-constexpr uint32_t kAirtimeRetryUs = 1000000;
+// The start of a Beacon that ended at end, from its airtime.
+uint64_t beaconStart(uint64_t end, uint8_t count) {
+    const uint64_t air = beaconAir(count);
+    return end > air ? end - air : 0;
+}
 
 void formatAdrNumber(char (&buffer)[16], float value) {
     if (std::isfinite(value)) std::snprintf(buffer, sizeof(buffer), "%.4g", value);
@@ -79,16 +82,23 @@ void MulticlientLink::radioRestarted() {
 
 Roster MulticlientLink::nextGroup(Rotation& rotation) const {
     uint8_t profiles[kPopulationLimit];
-    for (uint16_t i = 0; i < rotation.count; ++i)
+    uint8_t requestSfs[kPopulationLimit];
+    for (uint16_t i = 0; i < rotation.count; ++i) {
         profiles[i] = std::max(adr_[i].desired, adr_[i].reservedSf);
-    return rotation.select(config_.gatewayId, payloadCeiling_, profiles);
+        requestSfs[i] = boostRequest(silentTurns_[i]) || requestHold_[i] ? phy::maxDataSf : kControlSf;
+    }
+    return rotation.select(config_.gatewayId, payloadCeiling_, profiles, requestSfs);
 }
 
 bool MulticlientLink::selectGroup() {
     const auto group = nextGroup(rotation_);
     if (!group.count) return false;
     roster_ = group;
-    for (uint8_t i = 0; i < roster_.count; ++i) ++opportunities_[adrIndex(i)];
+    for (uint8_t i = 0; i < roster_.count; ++i) {
+        ++opportunities_[adrIndex(i)];
+        auto& hold = requestHold_[adrIndex(i)];
+        if (hold) --hold;
+    }
     return true;
 }
 
@@ -96,7 +106,22 @@ MulticlientTelemetry MulticlientLink::telemetry() const {
     auto snapshot = telemetry_;
     snapshot.frame = frameId_;
     snapshot.periodUs = roster_.periodUs;
+    snapshot.session = config_.role == DeviceRole::GATEWAY ? boot_ : gatewayBoot_;
     return snapshot;
+}
+
+// Frame N of a session starts (N - anchorFrame) periods after the anchor
+// Beacon, within the launch spread and the clock drift over that gap
+// (ADR-069). An anchor older than kBeaconAnchorLifetimeUs no longer bounds
+// the time, so a newer frame ID alone suffices.
+bool MulticlientLink::beaconOnLattice(uint64_t start, uint32_t frame, uint64_t anchorStart, uint32_t anchorFrame,
+                                      uint64_t anchorAt, uint64_t now) {
+    if (frame <= anchorFrame) return false;
+    if (now >= anchorAt && now - anchorAt >= kBeaconAnchorLifetimeUs) return true;
+    const uint64_t gap = uint64_t(frame - anchorFrame) * kAdaptivePeriodUs;
+    const uint64_t expected = anchorStart + gap;
+    const uint64_t deviation = start > expected ? start - expected : expected - start;
+    return deviation <= beaconToleranceUs(gap);
 }
 
 bool MulticlientLink::searchingForBeacon(uint64_t now) const {
@@ -209,6 +234,25 @@ bool MulticlientLink::prepareSf(uint8_t sf, uint64_t now) {
     return false;
 }
 
+// Outside DATA the radio stays at the control SF, except around a Request
+// slot whose position sends at SF10 (ADR-070): the Gateway listens to each
+// Request slot at its SF, and a Client retunes for its own Request.
+uint8_t MulticlientLink::controlPhaseSf(uint64_t now) const {
+    if (phase_ != Phase::REQUEST || !roster_.count) return kControlSf;
+    if (config_.role == DeviceRole::CLIENT) {
+        if (index_ >= roster_.count) return kControlSf;
+        return now + kRetuneLeadUs >= beaconAt_ + roster_.requestStart(index_) ? roster_.nodes[index_].requestSf
+                                                                                : kControlSf;
+    }
+    if (now + kRetuneLeadUs >= beaconAt_ + roster_.grantStart()) return kControlSf;
+    uint8_t sf = kControlSf;
+    for (uint8_t i = 0; i < roster_.count; ++i) {
+        if (now + kRetuneLeadUs < beaconAt_ + roster_.requestStart(i)) break;
+        sf = roster_.nodes[i].requestSf;
+    }
+    return sf;
+}
+
 void MulticlientLink::invalidatePrimaryRx(uint64_t at) {
     if (config_.role != DeviceRole::GATEWAY || phase_ != Phase::DATA || round_) return;
     for (uint8_t i = 0; i < plan_.count; ++i) {
@@ -292,24 +336,34 @@ Frame MulticlientLink::frame(MessageType type, uint16_t sequence) const {
     return f;
 }
 
-bool MulticlientLink::send(const Frame& f, uint64_t now, const char* event, uint64_t slotStart) {
-    uint8_t bytes[kRadioPacketLimit];
-    size_t length = 0;
-    uint64_t launchBeforeUs = 0;
+bool MulticlientLink::seal(const Frame& f, uint8_t* bytes, size_t& length, const char* event) {
     const auto cryptoStart = static_cast<uint64_t>(esp_timer_get_time());
     if (!security_.seal(f, roster_, index_, bytes, length)) {
         log_.event(event, "security_seal_failed", &f);
         return false;
     }
+    const auto end = static_cast<uint64_t>(esp_timer_get_time());
+    telemetry_.worstCryptoTxUs = std::max(telemetry_.worstCryptoTxUs, uint32_t(end - cryptoStart));
+    return true;
+}
+
+bool MulticlientLink::send(const Frame& f, uint64_t now, const char* event, uint64_t slotStart) {
+    uint8_t bytes[kRadioPacketLimit];
+    size_t length = 0;
+    if (!seal(f, bytes, length, event)) return false;
     now = std::max(now, static_cast<uint64_t>(esp_timer_get_time()));
-    telemetry_.worstCryptoTxUs = std::max(telemetry_.worstCryptoTxUs, uint32_t(now - cryptoStart));
     const auto limit = config_.role == DeviceRole::GATEWAY ? kControlLaunchUs : kLaunchUs;
     if (!launchWindow(now, slotStart, limit)) {
         ++telemetry_.cryptoLate;
         log_.event(event, "security_launch_late", &f, nullptr, 0, 0, radioSf_);
         return false;
     }
-    launchBeforeUs = slotStart + limit;
+    return transmit(f, bytes, length, now, event, slotStart, limit);
+}
+
+bool MulticlientLink::transmit(const Frame& f, const uint8_t* bytes, size_t length, uint64_t now,
+                               const char* event, uint64_t slotStart, uint32_t limit) {
+    const uint64_t launchBeforeUs = slotStart + limit;
     if (!radio_.healthy() || radio_.transmitting()) {
         ++telemetry_.radioErrors;
         log_.event(event, "radio_unavailable", &f);
@@ -340,19 +394,29 @@ bool MulticlientLink::expectedSecurePacket(const RadioEvent& event, uint64_t at)
         if (i < 0) return false;
         if (type == MessageType::PAYLOAD_REQUEST)
             return phase_ == Phase::REQUEST && !plan_.slots[i].boot &&
-                receiveWindow(at, beaconAt_ + requestStart(i), requestAir());
+                receiveWindow(at, beaconAt_ + roster_.requestStart(i), requestAir(roster_.nodes[i].requestSf));
         return type == MessageType::DATA && phase_ == Phase::DATA && (mask_ & slotBit(i)) &&
             get32(event.bytes + 12) == plan_.slots[i].boot &&
             receiveWindow(at, dataAt_ + plan_.dataStart(round_, i, mask_),
                           dataAir(plan_.slots[i].bytes, plan_.slots[i].sf));
     }
     if (get16(event.bytes + 8) != config_.gatewayId) return false;
-    if (type == MessageType::BEACON)
+    if (type == MessageType::BEACON) {
+        // A Beacon of a session older than the highest confirmed one is
+        // stale (ERR-105). One that names the current session must fit its
+        // lattice (ERR-103). Both checks run before the signature check.
+        if (get32(event.bytes + 12) < security_.sessionFloor()) return false;
+        if (gatewayBoot_ && get32(event.bytes + 12) == gatewayBoot_) {
+            const uint8_t count = event.length > kHeaderSize + 4 ? event.bytes[kHeaderSize + 4] : 0;
+            return count && count <= kMaxClients &&
+                beaconOnLattice(beaconStart(at, count), get32(event.bytes + 16), anchorStart_, frameId_, beaconAt_, at);
+        }
         return !security_.candidateConfirmed() || at + kSlotGuardUs + kSignedDelayUs >= beaconAt_ + roster_.periodUs;
+    }
     if (get32(event.bytes + 12) != gatewayBoot_ || get32(event.bytes + 16) != frameId_) return false;
     if (type == MessageType::SLOT_GRANT)
         return phase_ == Phase::GRANT_TX &&
-            receiveWindow(at, beaconAt_ + grantStart(roster_.count), grantAir(roster_.count), kControlRxLateUs);
+            receiveWindow(at, beaconAt_ + roster_.grantStart(), grantAir(roster_.count), kControlRxLateUs);
     // A matching Grant can authorize a retry even if the local primary TX failed.
     // acceptFeedback still requires a started DATA TX before reporting acceptance.
     return type == MessageType::ACK_BITMAP && phase_ == Phase::DATA &&
@@ -401,16 +465,24 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
         if (fresh && fresh != boot_) {
             if (renew) for (auto& peer : adr_) peer = {};
             if (renew) for (auto& count : opportunities_) count = 0;
+            if (renew) for (auto& hold : requestHold_) hold = 0;
             boot_ = fresh;
             frameId_ = 0;
+            if (isGateway) {
+                char line[80];
+                std::snprintf(line, sizeof(line), "event=V3_SESSION,result=started,session=%" PRIu32, boot_);
+                log_.text(line);
+            }
             // A new session cannot see the calendar announced before a reset.
             // Listen for one period so Clients finish that frame, and so they
             // accept the new Beacon instead of treating it as stale.
             if (isGateway) {
+                // The first lattice point of the session (ADR-069).
                 nextBeacon_ = now + roster_.periodUs + kSlotGuardUs;
+                beaconSealed_ = false;
                 // No calendar is active yet, so the display may work until the Beacon.
                 displayQuietAt_ = now;
-                displayQuietUntil_ = nextBeacon_;
+                displayQuietUntil_ = nextBeacon_ - kBeaconSealLeadUs;
             }
         }
         else log_.event("V3_SESSION", "unavailable");
@@ -443,8 +515,8 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
     }
     if (boot_) {
         const bool control = phase_ != Phase::DATA ||
-            (isGateway ? now >= nextBeacon_ : searchingForBeacon(now));
-        if (!control || prepareSf(kControlSf, now)) {
+            (isGateway ? now + kBeaconSealLeadUs >= nextBeacon_ : searchingForBeacon(now));
+        if (!control || prepareSf(controlPhaseSf(now), now)) {
             if (isGateway) gateway(now, event, incoming);
             else client(now, incoming, event);
         }
@@ -461,60 +533,100 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
     }
 }
 
-void MulticlientLink::gateway(uint64_t now, const RadioEvent& event, const Frame* incoming) {
-    const auto completedAt = event.completedAt(now);
-    if (now >= nextBeacon_ && !radio_.transmitting()) {
-        if (phase_ == Phase::DATA) logLinkSamples(false);
-        phase_ = Phase::WAIT;
-        if (frameId_ == UINT32_MAX) return;
-        reviewReachability();
-        // Start a frame only when the airtime budget holds every Gateway
-        // transmission it may need. Otherwise stay silent and check again;
-        // Clients search for the next Beacon meanwhile.
-        // The selector runs on a copy, so a deferred frame moves no cursor.
-        Rotation probe = rotation_;
-        const auto next = nextGroup(probe);
-        const uint8_t group = next.count ? next.count : 1;
-        if (!radio_.reserveFrame(now, gatewayFrameTxUs(group), roster_.periodUs)) {
-            if (!airtimeWaiting_) log_.event("V3_BEACON_TX", "airtime_wait");
-            airtimeWaiting_ = true;
-            ++telemetry_.airtimeDeferrals;
-            nextBeacon_ = now + kAirtimeRetryUs;
-            displayQuietAt_ = now;
-            displayQuietUntil_ = nextBeacon_;
-            return;
-        }
-        if (airtimeWaiting_) log_.event("V3_BEACON_TX", "airtime_resumed");
-        airtimeWaiting_ = false;
-        ++frameId_;
-        if (!selectGroup()) {
-            log_.event("V3_BEACON_TX", "infeasible_group");
-            nextBeacon_ = now + kAdaptivePeriodUs;
-            return;
-        }
-        if (adaptDataSf_) {
-            for (uint8_t i = 0; i < roster_.count; ++i) {
-                if (expireAdrProbe(adr_[adrIndex(i)], opportunity(i))) {
-                    char line[96];
-                    std::snprintf(line, sizeof(line), "event=ADR_PROBE,frame_id=%" PRIu32
-                        ",node_id=%u,result=expired", frameId_, unsigned(roster_.nodes[i].id));
-                    log_.text(line);
-                }
+// The frame passes without a Beacon. Its lattice point still counts, so the
+// frame ID keeps measuring session time for the Clients (ADR-069).
+void MulticlientLink::skipLatticePoint(uint64_t now) {
+    if (frameId_ < UINT32_MAX) ++frameId_;
+    nextBeacon_ += roster_.periodUs;
+    displayQuietAt_ = now;
+    displayQuietUntil_ = nextBeacon_ - kBeaconSealLeadUs;
+}
+
+// Frame start work, kBeaconSealLeadUs before the lattice point: the airtime
+// admission, the group and the signed Beacon, which update() then sends at
+// the lattice point itself.
+void MulticlientLink::sealBeacon(uint64_t now) {
+    if (phase_ == Phase::DATA) logLinkSamples(false);
+    phase_ = Phase::WAIT;
+    if (frameId_ == UINT32_MAX) return;
+    reviewReachability();
+    // Start a frame only when the airtime budget holds every Gateway
+    // transmission it may need. Otherwise skip this lattice point;
+    // Clients search for the next Beacon meanwhile.
+    // The selector runs on a copy, so a deferred frame moves no cursor.
+    Rotation probe = rotation_;
+    const auto next = nextGroup(probe);
+    const uint8_t group = next.count ? next.count : 1;
+    if (!radio_.reserveFrame(now, gatewayFrameTxUs(group), roster_.periodUs)) {
+        if (!airtimeWaiting_) log_.event("V3_BEACON_TX", "airtime_wait");
+        airtimeWaiting_ = true;
+        ++telemetry_.airtimeDeferrals;
+        skipLatticePoint(now);
+        return;
+    }
+    if (airtimeWaiting_) log_.event("V3_BEACON_TX", "airtime_resumed");
+    airtimeWaiting_ = false;
+    ++frameId_;
+    if (!selectGroup()) {
+        log_.event("V3_BEACON_TX", "infeasible_group");
+        --frameId_;
+        skipLatticePoint(now);
+        return;
+    }
+    if (adaptDataSf_) {
+        for (uint8_t i = 0; i < roster_.count; ++i) {
+            if (expireAdrProbe(adr_[adrIndex(i)], opportunity(i))) {
+                char line[96];
+                std::snprintf(line, sizeof(line), "event=ADR_PROBE,frame_id=%" PRIu32
+                    ",node_id=%u,result=expired", frameId_, unsigned(roster_.nodes[i].id));
+                log_.text(line);
             }
         }
-        nextBeacon_ = now + roster_.periodUs;
-        displayQuietUntil_ = nextBeacon_;
+    }
+    plan_ = Plan{};
+    plan_.count = roster_.count;
+    security_.beginGatewayFrame();
+    for (uint8_t i = 0; i < roster_.count; ++i) received_[i] = Received{};
+    beaconFrame_ = frame(MessageType::BEACON, 0);
+    writeRoster(beaconFrame_, roster_);
+    if (!seal(beaconFrame_, beaconBytes_, beaconLength_, "V3_BEACON_TX")) {
+        --frameId_;
+        skipLatticePoint(now);
+        return;
+    }
+    // Signing that overran the launch window cannot reach the lattice point.
+    const auto sealed = std::max(now, static_cast<uint64_t>(esp_timer_get_time()));
+    if (sealed >= nextBeacon_ + kBeaconLaunchUs) {
+        ++telemetry_.cryptoLate;
+        log_.event("V3_BEACON_TX", "security_launch_late", &beaconFrame_, nullptr, 0, 0, radioSf_);
+        --frameId_;
+        skipLatticePoint(sealed);
+        return;
+    }
+    beaconSealed_ = true;
+}
+
+void MulticlientLink::gateway(uint64_t now, const RadioEvent& event, const Frame* incoming) {
+    const auto completedAt = event.completedAt(now);
+    if (beaconSealed_ && now >= nextBeacon_ && !radio_.transmitting()) {
+        beaconSealed_ = false;
+        const auto slot = nextBeacon_;
+        nextBeacon_ = slot + roster_.periodUs;
+        displayQuietUntil_ = nextBeacon_ - kBeaconSealLeadUs;
         // If beacon TX fails, reserve a request window in case it went on air.
-        displayQuietAt_ = now + kSignedDelayUs + beaconAir(roster_.count) +
-            grantStart(roster_.count) + kSlotGuardUs / 2;
-        plan_ = Plan{};
-        plan_.count = roster_.count;
-        security_.beginGatewayFrame();
-        for (uint8_t i = 0; i < roster_.count; ++i) received_[i] = Received{};
-        auto beacon = frame(MessageType::BEACON, 0);
-        writeRoster(beacon, roster_);
-        controlStart_ = now;
-        if (send(beacon, now, "V3_BEACON_TX", now)) phase_ = Phase::BEACON_TX;
+        displayQuietAt_ = slot + kBeaconLaunchUs + beaconAir(roster_.count) +
+            roster_.grantStart() + kSlotGuardUs / 2;
+        controlStart_ = slot;
+        if (!launchWindow(now, slot, kBeaconLaunchUs)) {
+            log_.event("V3_BEACON_TX", "launch_late", &beaconFrame_, nullptr, 0, 0, radioSf_);
+            return;
+        }
+        if (transmit(beaconFrame_, beaconBytes_, beaconLength_, now, "V3_BEACON_TX", slot, kBeaconLaunchUs))
+            phase_ = Phase::BEACON_TX;
+        return;
+    }
+    if (!beaconSealed_ && now + kBeaconSealLeadUs >= nextBeacon_ && !radio_.transmitting()) {
+        sealBeacon(now);
         return;
     }
     if (phase_ == Phase::BEACON_TX || phase_ == Phase::GRANT_TX) {
@@ -555,7 +667,9 @@ void MulticlientLink::gatewayRequest(uint64_t now, uint64_t receivedAt, const Fr
         const int i = roster_.indexOf(f.sourceId);
         if (f.type == MessageType::PAYLOAD_REQUEST && i >= 0 && f.frameId == frameId_ &&
             get32(f.payload) == boot_ && f.payload[4] <= roster_.nodes[i].budget &&
-            receiveWindow(receivedAt, beaconAt_ + requestStart(i), requestAir()) && !plan_.slots[i].boot) {
+            radioSf_ == roster_.nodes[i].requestSf &&
+            receiveWindow(receivedAt, beaconAt_ + roster_.requestStart(i), requestAir(roster_.nodes[i].requestSf)) &&
+            !plan_.slots[i].boot) {
             plan_.slots[i] = {f.bootId, f.payload[4]};
             security_.acceptRequest(static_cast<uint8_t>(i), secureAuxiliary_);
             if (event.metrics && std::isfinite(event.snr)) received_[i].requestSnr = event.snr;
@@ -566,9 +680,20 @@ void MulticlientLink::gatewayRequest(uint64_t now, uint64_t receivedAt, const Fr
             // It also proves the Client is active. A Grant that the Gateway
             // then fails to send must not age the session toward idle reset.
             if (adaptDataSf_) trackAdrSession(static_cast<uint8_t>(i), f.bootId, received_[i].requestSnr);
+            // A Request that arrived in an SF10 slot opened for a silent
+            // position keeps that slot while the SF policy finds the DATA SF
+            // (ADR-070).
+            if (roster_.nodes[i].requestSf > requestSfFor(std::max(state.desired, state.reservedSf))) {
+                requestHold_[adrIndex(i)] = kRequestBoostHold;
+                char line[112];
+                std::snprintf(line, sizeof(line), "event=REQUEST_SF,frame_id=%" PRIu32
+                    ",node_id=%u,sf=%u,hold_turns=%u", frameId_, unsigned(f.sourceId),
+                    unsigned(roster_.nodes[i].requestSf), unsigned(kRequestBoostHold));
+                log_.text(line);
+            }
         } else log_.event("V3_DROP", "request_identity_size_or_slot", &f);
     }
-    const auto start = beaconAt_ + grantStart(roster_.count);
+    const auto start = beaconAt_ + roster_.grantStart();
     if (now < start) return;
     phase_ = Phase::WAIT;
     displayQuietAt_ = now;
@@ -721,15 +846,27 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
             return;
         }
     }
+    const auto start = beaconStart(now, announced.count);
     const bool sameBoot = security_.sameEpoch(secureAuxiliary_);
     const bool known = security_.confirmedEpoch(secureAuxiliary_);
     const bool stale = security_.retiredEpoch(secureAuxiliary_) ||
-        (known && beacon.frameId <= security_.confirmedFrame());
+        beacon.bootId < security_.sessionFloor() ||
+        (known && beacon.frameId <= security_.confirmedFrame()) ||
+        (sameBoot && gatewayBoot_ && beacon.frameId <= frameId_);
     const bool restoreConfirmed = known && !sameBoot;
-    if (stale || (!restoreConfirmed && gatewayBoot_ &&
-        (sameBoot ? (beacon.frameId <= frameId_ || now + kSlotGuardUs + kSignedDelayUs < beaconAt_ + roster_.periodUs)
-                  : now < beaconAt_ + roster_.periodUs + kSlotGuardUs))) {
-        log_.event("V3_DROP", "stale_beacon", &beacon);
+    // A Beacon of the current or the confirmed session must start on that
+    // session's lattice; a missed Beacon replayed later does not (ERR-103).
+    // A new session is fresh to the Client once its current one has been
+    // silent for a period and a guard (ADR-052).
+    bool onTime;
+    if (sameBoot && gatewayBoot_) onTime = beaconOnLattice(start, beacon.frameId, anchorStart_, frameId_, beaconAt_, now);
+    else if (restoreConfirmed)
+        onTime = beaconOnLattice(start, beacon.frameId, confirmedAnchorStart_, security_.confirmedFrame(),
+                                 confirmedAnchorAt_, now);
+    else onTime = !gatewayBoot_ || now >= beaconAt_ + roster_.periodUs + kSlotGuardUs;
+    if (stale || !onTime) {
+        ++telemetry_.staleBeacons;
+        log_.event("V3_DROP", stale ? "stale_beacon" : "beacon_off_lattice", &beacon);
         return;
     }
     if (sentData_) clientFinish(PayloadResult::UNKNOWN);
@@ -737,6 +874,11 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
     gatewayBoot_ = beacon.bootId;
     frameId_ = beacon.frameId;
     beaconAt_ = now;
+    anchorStart_ = start;
+    if (security_.candidateConfirmed()) {
+        confirmedAnchorStart_ = start;
+        confirmedAnchorAt_ = now;
+    }
     phase_ = Phase::WAIT;
     roster_ = announced;
     const auto air = beaconAir(roster_.count);
@@ -842,7 +984,7 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
     if (control && (control->bootId != gatewayBoot_ || control->frameId != frameId_)) control = nullptr;
     Plan grant;
     if (control && control->type == MessageType::SLOT_GRANT && (phase_ == Phase::WAIT || phase_ == Phase::GRANT_TX)) {
-        const auto start = beaconAt_ + grantStart(roster_.count);
+        const auto start = beaconAt_ + roster_.grantStart();
         const auto air = grantAir(roster_.count);
         if (!receiveWindow(receivedAt, start, air, kControlRxLateUs) ||
             !readPlan(*control, grant) || !grant.matches(roster_)) {
@@ -854,12 +996,21 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
         }
     }
     if (phase_ == Phase::REQUEST) {
-        const auto start = beaconAt_ + requestStart(index_);
+        const auto start = beaconAt_ + roster_.requestStart(index_);
         if (now < start) return;
         phase_ = Phase::WAIT;
         if (!launchWindow(now, start)) {
             telemetry_.clientIssue = ClientScheduleIssue::REQUEST_TX;
             log_.event("V3_REQUEST_TX", "deadline_miss");
+            return;
+        }
+        // Requests to a session that no Grant has confirmed back off, so a
+        // replayed Beacon of another session cannot spend the airtime budget
+        // (ERR-103). The sample stays queued.
+        const bool unconfirmed = !security_.candidateConfirmed();
+        if (unconfirmed && now < candidateHoldUntil_) {
+            if (telemetry_.clientIssue != ClientScheduleIssue::SESSION_HOLD) log_.event("V3_REQUEST_TX", "session_hold");
+            telemetry_.clientIssue = ClientScheduleIssue::SESSION_HOLD;
             return;
         }
         // A Request commits the Client to up to four DATA attempts. Withhold
@@ -875,12 +1026,19 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
         put32(req.payload, gatewayBoot_);
         req.payload[4] = payload_.size_;
         put32(req.payload + 5, security_.candidateConfirmed() ? acknowledgedFrame_ : 0);
-        if (send(req, now, "V3_REQUEST_TX", start)) phase_ = Phase::GRANT_TX;
-        else telemetry_.clientIssue = ClientScheduleIssue::REQUEST_TX;
+        if (send(req, now, "V3_REQUEST_TX", start)) {
+            phase_ = Phase::GRANT_TX;
+            if (unconfirmed) {
+                // Next unconfirmed Request after 1, 2, 4, 8 then 16 periods.
+                const uint8_t shift = std::min(candidateProbes_, kCandidateBackoffShift);
+                candidateHoldUntil_ = now + (uint64_t(kAdaptivePeriodUs) << shift) - kAdaptivePeriodUs / 2;
+                if (candidateProbes_ < UINT8_MAX) ++candidateProbes_;
+            }
+        } else telemetry_.clientIssue = ClientScheduleIssue::REQUEST_TX;
         return;
     }
     if (phase_ == Phase::GRANT_TX) {
-        const auto start = beaconAt_ + grantStart(roster_.count);
+        const auto start = beaconAt_ + roster_.grantStart();
         const auto air = grantAir(roster_.count);
         if (!control || control->type != MessageType::SLOT_GRANT || grant.slots[index_].boot != boot_ ||
             grant.slots[index_].bytes != payload_.size_) {
@@ -891,7 +1049,21 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
             }
             return;
         }
-        if (security_.confirmGrant(frameId_)) resetClientPeer();
+        const uint32_t floor = security_.sessionFloor();
+        if (security_.confirmGrant(frameId_, gatewayBoot_)) {
+            resetClientPeer();
+            if (security_.sessionFloor() != floor) {
+                char line[96];
+                std::snprintf(line, sizeof(line), "event=V3_SESSION,result=%s,session=%" PRIu32,
+                              security_.floorPersisted() ? "floor_saved" : "floor_write_failed",
+                              security_.sessionFloor());
+                log_.text(line);
+            }
+            confirmedAnchorStart_ = anchorStart_;
+            confirmedAnchorAt_ = beaconAt_;
+            candidateProbes_ = 0;
+            candidateHoldUntil_ = 0;
+        }
         plan_ = grant;
         telemetry_.clientIssue = ClientScheduleIssue::NONE;
         char line[104];

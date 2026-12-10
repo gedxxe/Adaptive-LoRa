@@ -187,6 +187,65 @@ void frame_transmit_bounds_cover_the_calendar() {
 }
 }  // namespace
 
+// ADR-070: an SF10 position sends its Request at SF10. The Beacon carries
+// that in bit 7 of the byte limit; the calendar uses each position's
+// Request airtime, and Rotation::select reserves it.
+void request_sf_follows_the_data_sf_and_round_trips_in_the_beacon() {
+    TEST_ASSERT_EQUAL_UINT8(kControlSf, requestSfFor(kBaseSf));
+    TEST_ASSERT_EQUAL_UINT8(kControlSf, requestSfFor(kControlSf));
+    TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, requestSfFor(phy::maxDataSf));
+    uint8_t profiles[4] = {7, 10, 9, 10};
+    Rotation rotation{4};
+    const auto roster = rotation.select(1, 32, profiles);
+    TEST_ASSERT_TRUE(roster.count >= 1);
+    for (uint8_t i = 0; i < roster.count; ++i)
+        TEST_ASSERT_EQUAL_UINT8(requestSfFor(profiles[i]), roster.nodes[i].requestSf);
+    Frame beacon;
+    beacon.sourceId = 1;
+    writeRoster(beacon, roster);
+    for (uint8_t i = 0; i < roster.count; ++i)
+        TEST_ASSERT_EQUAL_UINT8(roster.nodes[i].requestSf > kControlSf ? 0x80u : 0u, beacon.payload[7 + 3 * i] & 0x80u);
+    Roster decoded;
+    TEST_ASSERT_TRUE(readRoster(beacon, decoded));
+    uint32_t start = kAfterControlUs;
+    for (uint8_t i = 0; i < roster.count; ++i) {
+        TEST_ASSERT_EQUAL_UINT8(roster.nodes[i].budget, decoded.nodes[i].budget);
+        TEST_ASSERT_EQUAL_UINT8(roster.nodes[i].requestSf, decoded.nodes[i].requestSf);
+        TEST_ASSERT_EQUAL_UINT32(start, decoded.requestStart(i));
+        start += requestAir(decoded.nodes[i].requestSf) + kSlotGuardUs;
+    }
+    TEST_ASSERT_EQUAL_UINT32(start + kSlotGuardUs, decoded.grantStart());
+    // A uniform SF9 roster keeps the revision 2 calendar.
+    Roster plain{kAdaptivePeriodUs, 3, {{2, 32}, {3, 32}, {4, 32}}};
+    TEST_ASSERT_EQUAL_UINT32(grantStart(3), plain.grantStart());
+    TEST_ASSERT_EQUAL_UINT32(requestAir(10) - requestAir(9), grantStart(1, 10) - grantStart(1));
+}
+
+// A silent position's boosted SF10 Request slot costs calendar time, so the
+// selector reserves it, and a boost never lowers an SF10 position.
+void boosted_request_slots_are_reserved() {
+    uint8_t profiles[3] = {7, 7, 7};
+    uint8_t boosted[3] = {phy::maxDataSf, kControlSf, phy::maxDataSf};
+    Rotation rotation{3};
+    const auto roster = rotation.select(1, 32, profiles, boosted);
+    TEST_ASSERT_EQUAL_UINT8(3, roster.count);
+    TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, roster.nodes[0].requestSf);
+    TEST_ASSERT_EQUAL_UINT8(kControlSf, roster.nodes[1].requestSf);
+    TEST_ASSERT_EQUAL_UINT32(grantStart(3) + 2 * (requestAir(10) - requestAir(9)), roster.grantStart());
+    Plan plan;
+    plan.count = 3;
+    for (uint8_t i = 0; i < 3; ++i) plan.slots[i] = {1, 32, kBaseSf};
+    TEST_ASSERT_TRUE(reservationUs(plan, roster) > reservationUs(plan));
+    TEST_ASSERT_TRUE(roster.valid(1));
+    uint8_t invalid[3] = {12, kControlSf, kControlSf};  // Not a Request SF of this PHY.
+    Rotation other{3};
+    TEST_ASSERT_EQUAL_UINT8(0, other.select(1, 32, profiles, invalid).count);
+    TEST_ASSERT_FALSE(boostRequest(0));
+    TEST_ASSERT_FALSE(boostRequest(1));
+    TEST_ASSERT_TRUE(boostRequest(kRequestBoostTurns));
+    TEST_ASSERT_TRUE(boostRequest(UINT8_MAX));
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -200,5 +259,7 @@ int main() {
     RUN_TEST(invalid_inputs_form_no_group_and_keep_the_cursor);
     RUN_TEST(schedule_feasibility_rejects_frames_the_rules_cannot_hold);
     RUN_TEST(frame_transmit_bounds_cover_the_calendar);
+    RUN_TEST(request_sf_follows_the_data_sf_and_round_trips_in_the_beacon);
+    RUN_TEST(boosted_request_slots_are_reserved);
     return UNITY_END();
 }

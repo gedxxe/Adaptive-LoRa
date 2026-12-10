@@ -35,8 +35,9 @@ caches ciphertext for retries.
 - The [randomized soak](../../test/support/soak_network.h) runs the
   production state machines for 8 to 128 Clients with loss, loop stalls,
   resets and SF changes. It checks that no packets overlap, that every
-  packet starts in its calendar slot, and that ACK and MISSING results agree
-  with what the Gateway accepted.
+  packet starts in its calendar slot, that Beacons start on the session
+  lattice and Requests at their roster SF, and that ACK and MISSING results
+  agree with what the Gateway accepted.
 - [Wire v7 tests](../../test/test_secure_link/test_main.cpp) exercise signed
   control, the Request challenge, encrypted DATA, replay, launch deadlines,
   off-roster waiting and ADR integration with the production state machines

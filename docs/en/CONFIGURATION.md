@@ -17,6 +17,7 @@ v7.
 | Board profile | With the build environment | `include/board_profile.h` | SX1262 pins, SPI clock, TCXO, regulator, PA overcurrent limit, RF band, TX power limits | Hardware facts of one board and RF variant |
 | Build option | With an option build | [Build options](BUILD_OPTIONS.md) | ADR rule, fixed-SF baseline, SF experiments, default workload, loop watchdog | Research comparisons. `status` reports each one. |
 | Provisioned | Offline, then a reboot | Role record `alora_v7cfg/device` and credential record `alora_sec/v7` in `alora_nvs` | Role, IDs, frequency, TX power, regional profile, antenna gain, feeder loss, band filter, payload ceiling, workload, report interval, registry size, keys | Site and network settings |
+| Session order | At each Gateway session start; at a Client's first confirmation of a newer session | `alora_ses/gateway` (Gateway) and `alora_ses/floor` (Client) in `alora_nvs`, 4 B each | The Gateway's last session number; the highest Gateway session a Client confirmed | Clients refuse Beacons of older sessions across resets (ADR-071). Absent means 0; `--replace` clears it; `--gateway-session-floor` sets it in a Gateway image. |
 | Negotiated | Every frame, in signed wire-v7 messages | Beacon and Grant | Superframe period, the budget of each registry position, DATA SF | The Gateway decides and the Clients verify |
 | Runtime | While running | Serial console | `status`, `probe`, `reboot`, staged changes | No setting changes while the radio runs |
 

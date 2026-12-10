@@ -78,7 +78,9 @@ from the same facts.
   at once.
 - Keep the modulation in `include/radio_config.h`: BW125, CR4/5,
   preamble 8, explicit header, CRC, sync word 0x12. DATA uses SF7–SF10
-  and control uses SF9. SF11 and SF12 stay host-model scenarios.
+  and control uses SF9; a Request uses SF10 when its roster position
+  announces it (ADR-070). Beacons start on the session lattice (ADR-069).
+  SF11 and SF12 stay host-model scenarios.
 - The channel frequency and TX power are provisioned per network in the
   role record. The board profile `include/board_profile.h` bounds them
   (902–928 MHz variant, −9 to 22 dBm) and holds the pins, 140 mA SX1262
@@ -97,7 +99,8 @@ from the same facts.
   migration test and the reference in the configuration page. The role
   and credential records live in the `alora_v7cfg` and
   `alora_sec` namespaces of the dedicated `alora_nvs` partition
-  (ADR-053, ADR-057). Changing a namespace or the partition needs an
+  (ADR-053, ADR-057), and the session order in `alora_ses` (ADR-071).
+  Changing a namespace or the partition needs an
   ADR, a migration path in the installer and an operator note.
 - Use one release and one set of build options on every board in a run.
   Keep results from different option sets separate.

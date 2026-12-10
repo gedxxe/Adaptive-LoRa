@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import contextlib
 import csv
+import hashlib
 from hashlib import md5
 import io
 import json
@@ -15,10 +16,10 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from esp_idf_nvs_partition_gen import nvs_partition_gen
 
-from install_secure_nvs import (ENTRY, MD5_ENTRY_PREFIX, TABLE_ADDRESS, TABLE_SIZE, classify, install,
-                                nvs_is_empty, partition_ranges)
-from secure_provision import (MAX_FREQUENCY_KHZ, MIN_FREQUENCY_KHZ, NVS_SIZE, board_entries, config_blob,
-                              load_profile, main, provision, render_nvs, tenths)
+from install_secure_nvs import (ENTRY, MD5_ENTRY_PREFIX, TABLE_ADDRESS, TABLE_SIZE, check_lineage, classify,
+                                credential_record, install, nvs_is_empty, partition_ranges, verified_manifest)
+from secure_provision import (MANIFEST, MAX_FREQUENCY_KHZ, MIN_FREQUENCY_KHZ, NVS_SIZE, board_entries, config_blob,
+                              credential_blob, generation_id, load_profile, main, provision, render_nvs, tenths)
 import regional_profiles
 
 PROFILES = Path(__file__).with_name("profiles")
@@ -78,7 +79,7 @@ class SecureProvisionTests(unittest.TestCase):
                 count = provision(output, arguments.pop("network"), arguments.pop("gateway"), arguments.pop("clients"),
                                   arguments.pop("revoked"), arguments.pop("interval"), **arguments)
                 self.assertEqual(settings["clients"] - len(settings["revoked"]), count)
-                for board in output.iterdir():
+                for board in output.glob("*.csv"):
                     record = blobs(board)["device"]
                     fields = struct.unpack(RECORD, record)
                     role, workload, network = fields[2], fields[3], fields[4]
@@ -164,8 +165,8 @@ class SecureProvisionTests(unittest.TestCase):
                                      "--tx-power-dbm", "-5", "--antenna-gain-dbi", "2.0", "--feeder-loss-db", "0"],
                                     check=True, capture_output=True)
             self.assertIn(b"one Gateway and 1 Client NVS images", result.stdout)
-            self.assertEqual({"gateway-1.bin", "client-2.bin"}, {p.name for p in output.iterdir()})
-            for image in output.iterdir():
+            self.assertEqual({"gateway-1.bin", "client-2.bin", MANIFEST}, {p.name for p in output.iterdir()})
+            for image in output.glob("*.bin"):
                 self.assertEqual(NVS_SIZE, image.stat().st_size)
                 self.assertFalse(nvs_is_empty(image.read_bytes()))
             with self.assertRaises(FileExistsError):
@@ -227,6 +228,104 @@ class SecureProvisionTests(unittest.TestCase):
                 if profile["evidence"] == "VERIFIED":
                     self.assertTrue(source["url"].startswith("https://"))
 
+
+    # ADR-072: every generation writes a manifest without key material. A
+    # generation made with --previous names its ancestors and keeps their
+    # revocations unless --reinstate lifts one.
+    def test_manifest_records_lineage_revocations_and_digests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second, third = (Path(tmp) / name for name in ("g1", "g2", "g3"))
+            provision(first, 9, 2, 3, {3}, 3000, **RF)
+            one = json.loads((first / MANIFEST).read_text(encoding="utf-8"))
+            record = blobs(first / "gateway-2.csv")["v7"]
+            self.assertEqual(generation_id(record[12:28]), one["generation"])
+            self.assertEqual((1, [], [3], [1, 4], 0), (one["sequence"], one["ancestors"], one["revoked"],
+                                                       one["clients"], one["gateway_session_floor"]))
+            for name, digest in one["images"].items():
+                self.assertEqual(hashlib.sha256((first / name).read_bytes()).hexdigest(), digest)
+            self.assertNotIn(record[28:60].hex(), (first / MANIFEST).read_text(encoding="utf-8"))
+            provision(second, 9, 2, 3, set(), 3000, previous=first, **RF)
+            two = json.loads((second / MANIFEST).read_text(encoding="utf-8"))
+            self.assertEqual((2, [one["generation"]], [3]), (two["sequence"], two["ancestors"], two["revoked"]))
+            self.assertFalse((second / "client-3.csv").exists())
+            provision(third, 9, 2, 3, set(), 3000, previous=second, reinstate=[3], **RF)
+            three = json.loads((third / MANIFEST).read_text(encoding="utf-8"))
+            self.assertEqual(([one["generation"], two["generation"]], []), (three["ancestors"], three["revoked"]))
+            self.assertTrue((third / "client-3.csv").exists())
+            for options, message in (({"reinstate": [3]}, "needs --previous"),
+                                     ({"previous": first, "reinstate": [4]}, "did not revoke")):
+                with self.assertRaisesRegex(ValueError, message):
+                    provision(Path(tmp) / "bad", 9, 2, 3, set(), 3000, **options, **RF)
+            with self.assertRaisesRegex(ValueError, "another network"):
+                provision(Path(tmp) / "other", 8, 2, 3, set(), 3000, previous=first, **RF)
+            self.assertFalse((Path(tmp) / "bad").exists() or (Path(tmp) / "other").exists())
+
+    # ADR-071: a Gateway reinstalled with a live generation starts its sessions
+    # above the highest session_floor that a Client reports.
+    def test_gateway_session_floor_is_written_only_to_the_gateway(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "offline"
+            provision(output, 1, 1, 1, set(), 3000, gateway_session_floor=9, **RF)
+            with (output / "gateway-1.csv").open(encoding="utf-8", newline="") as file:
+                rows = list(csv.DictReader(file))
+            self.assertIn({"key": "alora_ses", "type": "namespace", "encoding": "", "value": ""}, rows)
+            self.assertEqual("09000000", next(r["value"] for r in rows if r["key"] == "gateway"))
+            self.assertNotIn("alora_ses", (output / "client-2.csv").read_text(encoding="utf-8"))
+            self.assertEqual(9, json.loads((output / MANIFEST).read_text(encoding="utf-8"))["gateway_session_floor"])
+            for floor in (-1, 0xFFFFFFFF, True):
+                with self.assertRaisesRegex(ValueError, "session floor"):
+                    provision(Path(tmp) / f"bad{floor}", 1, 1, 1, set(), 3000, gateway_session_floor=floor, **RF)
+
+
+def nvs_with_record(role, generation, keys=b"", network=1, count=2):
+    """A partition image holding one credential record, as an installed board does."""
+    record = credential_blob(role, network, 1 if role == 1 else 2, 1, count, generation,
+                             (bytes(32) + keys) if role == 1 else bytes(65 + 16))
+    return render_nvs(nvs_partition_gen, board_entries(b"role", record))
+
+
+class LineageTests(unittest.TestCase):
+    """ADR-072: the installer refuses a rollback of the credential generation and an undone revocation."""
+
+    def setUp(self):
+        self.old, self.new = bytes(range(16)), bytes(range(16, 32))
+        self.live = b"\x11" * 16 + b"\x22" * 16
+
+    def test_record_is_found_in_an_installed_image(self):
+        record = credential_record(nvs_with_record(1, self.old, self.live))
+        self.assertEqual((1, 1, 2, generation_id(self.old), self.live),
+                         (record["role"], record["network"], record["count"], record["generation"], record["keys"]))
+        self.assertIsNone(credential_record(b"\xff" * NVS_SIZE))
+
+    def test_descendant_installs_and_rollback_or_foreign_generation_is_refused(self):
+        board, image = nvs_with_record(2, self.old), nvs_with_record(2, self.new)
+        check_lineage(board, image, {"ancestors": [generation_id(self.old)]})
+        check_lineage(b"\xff" * NVS_SIZE, image, None)
+        for manifest in (None, {"ancestors": []}, {"ancestors": [generation_id(self.new)]}):
+            with self.assertRaisesRegex(ValueError, "not an ancestor"):
+                check_lineage(board, image, manifest)
+        check_lineage(board, image, None, allow_unrelated=True)
+
+    def test_same_generation_cannot_register_a_revoked_client_again(self):
+        revoked = bytes(16) + b"\x22" * 16
+        board, image = nvs_with_record(1, self.old, revoked), nvs_with_record(1, self.old, self.live)
+        with self.assertRaisesRegex(ValueError, "revoked"):
+            check_lineage(board, image, None)
+        check_lineage(board, image, None, allow_reinstate=True)
+        check_lineage(image, board, None)  # Revoking more is always allowed.
+
+    def test_image_must_match_its_manifest_digest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "offline"
+            provision(output, 1, 1, 1, set(), 3000, binary=True, **RF)
+            image_path = output / "client-2.bin"
+            image = image_path.read_bytes()
+            self.assertEqual(1, verified_manifest(image_path, image)["sequence"])
+            with self.assertRaisesRegex(ValueError, "differs from its generation manifest"):
+                verified_manifest(image_path, image[:-1] + b"\x00")
+            (output / MANIFEST).unlink()
+            with self.assertRaisesRegex(ValueError, "--legacy-image"):
+                verified_manifest(image_path, image)
 
 DEFAULT_NVS = 0x9000
 TARGET = 0x670000  # alora_nvs in partitions.csv.
@@ -434,6 +533,16 @@ class SecureInstallTests(unittest.TestCase):
                     self.run_install(apply=True)
                 self.assertEqual([], self.fixture.events)
 
+
+    def test_install_refuses_a_generation_that_does_not_descend_from_the_board(self):
+        old, new = bytes(range(16)), bytes(range(16, 32))
+        self.fixture.flash[TARGET] = nvs_with_record(2, old)
+        self.image = nvs_with_record(2, new)
+        with self.assertRaisesRegex(ValueError, "not an ancestor"):
+            self.run_install(apply=True, replace=True)
+        self.assertEqual([], self.writes())
+        self.assertIn("read back", self.run_install(apply=True, replace=True,
+                                                    manifest={"ancestors": [generation_id(old)]}))
 
 if __name__ == "__main__":
     unittest.main()

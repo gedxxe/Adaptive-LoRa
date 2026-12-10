@@ -18,7 +18,7 @@ FRAME_US = 15_000_000
 TAIL_US = 300_000
 TEST_PAYLOAD = 32
 RETRY_ROUNDS = 3
-# Wire v7, schedule revision 2: timing terms in microseconds.
+# Wire v7, schedule revision 3: timing terms in microseconds.
 SECURE = {
     "guard": 160_000,           # delta: Request and DATA slot guard
     "after_control": 340_000,   # delta_request and delta_first
@@ -64,6 +64,12 @@ def airtime_us(packet_bytes, phy):
 
 
 CONTROL_PHY = Phy(sf=9)
+REQUEST_BYTES = 69
+
+
+def request_phy(sf):
+    """A Client sends its Request at its DATA SF when that exceeds the control SF (ADR-070)."""
+    return Phy(sf=max(CONTROL_PHY.sf, sf))
 
 
 def secure_budget(profiles, size=TEST_PAYLOAD):
@@ -73,10 +79,10 @@ def secure_budget(profiles, size=TEST_PAYLOAD):
         raise ValueError("expected 1-8 Clients and 0-64 payload bytes")
     t = SECURE
     beacon = airtime_us(113 + 3 * count, CONTROL_PHY)
-    request = airtime_us(69, CONTROL_PHY)
+    request = [airtime_us(REQUEST_BYTES, request_phy(sf)) for sf in profiles]
     grant = airtime_us(93 + 18 * count, CONTROL_PHY)
     bitmap = airtime_us(95 + 4 * count, CONTROL_PHY)
-    requests = t["after_control"] + count * (request + t["guard"]) + t["guard"]
+    requests = t["after_control"] + sum(value + t["guard"] for value in request) + t["guard"]
     bitmaps = ((RETRY_ROUNDS + 1) * bitmap + t["after_control"] +
                RETRY_ROUNDS * (t["before_feedback"] + t["after_feedback"]) +
                t["before_feedback"] + t["after_feedback"])
@@ -87,7 +93,7 @@ def secure_budget(profiles, size=TEST_PAYLOAD):
     reserved = control + sum(slots) + RETRY_ROUNDS * sum(retry) + TAIL_US
     parts = {
         "gateway_control_tx_us": beacon + grant + (RETRY_ROUNDS + 1) * bitmap,
-        "request_tx_us": count * request,
+        "request_tx_us": sum(request),
         "primary_data_tx_us": sum(air),
         "retry_data_tx_us": RETRY_ROUNDS * sum(sorted(air, reverse=True)[:min(count, 4)]),
     }
@@ -135,7 +141,7 @@ def gateway_frame_tx_us(count, bitmaps=RETRY_ROUNDS + 1, signature_bytes=64):
 
 def client_frame_tx_us(size, attempts=RETRY_ROUNDS + 1, max_sf=10):
     """Request and every DATA attempt at the highest DATA SF (multiclient::clientFrameTxUs)."""
-    return airtime_us(69, CONTROL_PHY) + attempts * airtime_us(48 + size, Phy(sf=max_sf))
+    return airtime_us(REQUEST_BYTES, request_phy(max_sf)) + attempts * airtime_us(48 + size, Phy(sf=max_sf))
 
 
 def regulatory_capacity(profile, registered, profiles, size=TEST_PAYLOAD, max_service_s=None,

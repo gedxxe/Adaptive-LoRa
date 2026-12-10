@@ -2,6 +2,7 @@
 #include "secure_link.h"
 #include <cstring>
 #include <mbedtls/platform_util.h>
+#include <mbedtls/sha256.h>
 
 namespace adaptive_lora {
 using namespace secure;
@@ -13,6 +14,11 @@ constexpr uint8_t format[] = {'A', 'L', '0', '7'};
 constexpr uint8_t requestLabel[] = "Adaptive-LoRa/v7/request";
 constexpr uint8_t dataLabel[] = "Adaptive-LoRa/v7/data";
 constexpr uint8_t zero[challengeBytes]{};
+// Session order (ADR-071): the Gateway's last session number and a
+// Client's highest confirmed one, in the dedicated alora_nvs partition.
+constexpr char sessionNamespace[] = "alora_ses";
+constexpr char gatewaySessionKey[] = "gateway";
+constexpr char clientFloorKey[] = "floor";
 static_assert(epochBytes == challengeBytes);
 static_assert(kHeaderSize + grantBytes(kMaxClients) + kMaxClients * echoBytes + signatureBytes == maxPacket);
 static_assert(maxPacket <= 255);
@@ -35,6 +41,7 @@ bool gatewayMessage(MessageType type) {
 
 const char* SecureLink::load(ConfigStorage& storage, const DeviceConfig& device, Entropy entropy) {
     population_ = 0;
+    generationTag_ = 0;
     config_ = device;
     if (validateConfig(device) || !storage.begin(credentialNamespace, true)) return "security_missing";
     const size_t length = storage.getBytesLength(credentialRecord);
@@ -62,7 +69,41 @@ const char* SecureLink::load(ConfigStorage& storage, const DeviceConfig& device,
     if (!present || !crypto_.begin(isGateway(), record_ + recordPrefix, entropy)) return "security_unavailable";
     if (isGateway()) mbedtls_platform_zeroize(record_ + recordPrefix, privateKeyBytes);
     population_ = count;
+    storage_ = &storage;
+    uint8_t digest[32];
+    generationTag_ = mbedtls_sha256(record_ + 12, epochBytes, digest, 0) ? 0 :
+        (uint32_t(digest[0]) << 24) | (uint32_t(digest[1]) << 16) | (uint32_t(digest[2]) << 8) | digest[3];
+    floor_ = 0;
+    floorPersisted_ = true;
+    uint32_t floor = 0;
+    // An unreadable floor leaves 0, so a damaged entry costs replay
+    // protection across resets but never the link.
+    if (!isGateway() && readSession(clientFloorKey, floor) == 1) floor_ = floor;
     return nullptr;
+}
+
+// 1: read, 0: absent, -1: present but unreadable.
+int SecureLink::readSession(const char* key, uint32_t& value) {
+    value = 0;
+    if (!storage_) return -1;
+    if (!storage_->begin(sessionNamespace, true)) return 0;
+    uint8_t bytes[4]{};
+    const size_t length = storage_->getBytesLength(key);
+    const int result = !length ? 0 :
+        length == sizeof(bytes) && storage_->getBytes(key, bytes, sizeof(bytes)) == sizeof(bytes) ? 1 : -1;
+    storage_->end();
+    if (result == 1) value = get32(bytes);
+    return result;
+}
+
+bool SecureLink::writeSession(const char* key, uint32_t value) {
+    if (!storage_ || !storage_->begin(sessionNamespace, false)) return false;
+    uint8_t bytes[4];
+    put32(bytes, value);
+    const bool written = storage_->putBytes(key, bytes, sizeof(bytes)) == sizeof(bytes);
+    storage_->end();
+    uint32_t check = 0;
+    return written && readSession(key, check) == 1 && check == value;
 }
 
 const uint8_t* SecureLink::peerKey(uint16_t id) const {
@@ -77,10 +118,18 @@ const uint8_t* SecureLink::peerKey(uint16_t id) const {
 uint32_t SecureLink::newBoot(uint32_t previous) {
     uint8_t fresh[epochBytes];
     if (!population_ || !crypto_.random(fresh, sizeof(fresh))) return 0;
-    const auto id = get32(fresh);
-    if (!id || id == previous) return 0;
-    if (isGateway()) std::memcpy(epoch_, fresh, epochBytes);
-    return id;
+    if (!isGateway()) {
+        const auto id = get32(fresh);
+        return id && id != previous ? id : 0;
+    }
+    // The Gateway numbers its sessions and saves the number before the first
+    // Beacon, so Clients can refuse Beacons of older sessions (ERR-105).
+    uint32_t stored = 0;
+    if (readSession(gatewaySessionKey, stored) < 0 || stored == UINT32_MAX) return 0;
+    const uint32_t next = stored + 1;
+    if (!writeSession(gatewaySessionKey, next)) return 0;
+    std::memcpy(epoch_, fresh, epochBytes);
+    return next;
 }
 
 bool SecureLink::sameEpoch(const uint8_t* epoch) const { return equal(epoch_, epoch, epochBytes); }
@@ -96,11 +145,15 @@ void SecureLink::acceptBeacon(const uint8_t* epoch, uint32_t frame) {
     cachedLength_ = 0;
 }
 
-bool SecureLink::confirmGrant(uint32_t frame) {
+bool SecureLink::confirmGrant(uint32_t frame, uint32_t gatewaySession) {
     if (candidateConfirmed()) return false;
     std::memcpy(retired_, confirmed_, epochBytes);
     std::memcpy(confirmed_, epoch_, epochBytes);
     confirmedFrame_ = frame;
+    if (gatewaySession > floor_) {
+        floor_ = gatewaySession;
+        floorPersisted_ = writeSession(clientFloorKey, gatewaySession);
+    }
     return true;
 }
 

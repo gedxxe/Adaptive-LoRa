@@ -91,15 +91,39 @@ struct Credentials final : ConfigStorage {
                 record[28 + secure::publicKeyBytes + b] = uint8_t(position + 1 + 31 * b);
         }
     }
-    bool begin(const char* name, bool) override { return !std::strcmp(name, "alora_sec"); }
-    size_t getBytesLength(const char*) override { return length; }
-    size_t getBytes(const char*, void* output, size_t capacity) override {
+    // The alora_ses namespace (ADR-071): the Gateway session number and a
+    // Client's session floor. It survives a node reset, as flash does.
+    using Map = std::map<std::string, std::vector<uint8_t>>;
+    Map session;
+    bool sessionOpen = false;
+    bool failSessionWrites = false;
+    bool begin(const char* name, bool) override {
+        sessionOpen = !std::strcmp(name, "alora_ses");
+        return sessionOpen || !std::strcmp(name, "alora_sec");
+    }
+    size_t getBytesLength(const char* key) override {
+        if (!sessionOpen) return length;
+        const auto it = session.find(key);
+        return it == session.end() ? 0 : it->second.size();
+    }
+    size_t getBytes(const char* key, void* output, size_t capacity) override {
+        if (sessionOpen) {
+            const auto it = session.find(key);
+            if (it == session.end() || capacity < it->second.size()) return 0;
+            std::memcpy(output, it->second.data(), it->second.size());
+            return it->second.size();
+        }
         if (capacity < length) return 0;
         std::memcpy(output, record, length);
         return length;
     }
-    size_t putBytes(const char*, const void*, size_t) override { return 0; }
-    void end() override {}
+    size_t putBytes(const char* key, const void* bytes, size_t size) override {
+        if (!sessionOpen || failSessionWrites) return 0;  // Credentials are never written.
+        const auto* first = static_cast<const uint8_t*>(bytes);
+        session[key].assign(first, first + size);
+        return size;
+    }
+    void end() override { sessionOpen = false; }
 };
 
 // Deterministic and unique for every boot in a run, unlike an 8-bit counter.
@@ -231,7 +255,7 @@ private:
         n.link.reset();
         n.payload.reset(new PayloadPort(gateway ? receive : nullptr, gateway ? this : nullptr));
         n.log.begin(config(n.id));
-        n.credentials.reset(new Credentials(config(n.id), s_.registered));
+        if (!n.credentials) n.credentials.reset(new Credentials(config(n.id), s_.registered));
         n.security.reset(new SecureLink);
         TEST_ASSERT_NULL_MESSAGE(n.security->load(*n.credentials, config(n.id), soakEntropy),
                                  "Soak credentials did not load");
@@ -308,6 +332,8 @@ private:
         if (sender && receiver) return rng_.perMille(s_.controlLossPerMille);  // Peer overhears a Client.
         if (!sender) return rng_.perMille(s_.controlLossPerMille);
         if (type == MessageType::DATA) return sf < from.minSf || rng_.perMille(s_.dataLossPerMille);
+        // A Request below the Client's floor is lost like its DATA (ERR-102).
+        if (type == MessageType::PAYLOAD_REQUEST && sf < from.minSf) return true;
         return rng_.perMille(s_.controlLossPerMille);
     }
 
@@ -380,10 +406,17 @@ private:
             if (!readRoster(f, r.roster)) fail("Beacon roster does not decode", f, sender);
             r.beacon = true;
             r.beaconStart = now_;
-            if (lastBeaconBoot_ == f.bootId && now_ < lastBeaconStart_ + r.roster.periodUs)
-                fail("Beacons closer than one period", f, sender);
+            // A session's Beacons start on its lattice (ADR-069): frame N
+            // (N - M) periods after frame M, within the Beacon launch window.
+            if (lastBeaconBoot_ == f.bootId) {
+                if (f.frameId <= lastBeaconFrame_) fail("Beacon frame ID did not advance", f, sender);
+                const uint64_t expected = lastBeaconStart_ + uint64_t(f.frameId - lastBeaconFrame_) * r.roster.periodUs;
+                const uint64_t deviation = now_ > expected ? now_ - expected : expected - now_;
+                if (deviation >= kBeaconLaunchUs + s_.tickUs) fail("Beacon off the session lattice", f, sender);
+            }
             lastBeaconBoot_ = f.bootId;
             lastBeaconStart_ = now_;
+            lastBeaconFrame_ = f.frameId;
             beacons_.push_back(std::make_pair(f.bootId, now_));
             return;
         }
@@ -396,13 +429,14 @@ private:
         switch (f.type) {
             case MessageType::PAYLOAD_REQUEST:
                 if (gateway || index < 0) fail("Request from a node outside the roster", f, sender);
-                if (!within(r.beaconEnd + requestStart(uint8_t(index)), kLaunchUs))
+                if (!within(r.beaconEnd + r.roster.requestStart(uint8_t(index)), kLaunchUs))
                     fail("Request outside its slot", f, sender);
+                if (sf != r.roster.nodes[index].requestSf) fail("Request off its roster Request SF", f, sender);
                 ++requests_[std::make_pair(gatewayBoot, f.frameId)];
                 break;
             case MessageType::SLOT_GRANT:
                 if (!gateway || !readPlan(f, r.plan)) fail("Invalid Grant", f, sender);
-                if (!within(r.beaconEnd + grantStart(r.roster.count), kControlLaunchUs))
+                if (!within(r.beaconEnd + r.roster.grantStart(), kControlLaunchUs))
                     fail("Grant outside its slot", f, sender);
                 if (!r.plan.matches(r.roster)) fail("Grant exceeds the frame budget", f, sender);
                 r.grant = true;
@@ -452,7 +486,9 @@ private:
             if (inner > kHeaderSize) inner = kHeaderSize + bytes.bytes[26];
             if (decode(bytes.bytes, inner, 1, dest, f) != CodecResult::OK) fail("Undecodable packet on air", f, i);
             if (air_) fail("Two transmissions overlap on the shared channel", f, i);
-            if (f.type != MessageType::DATA && n.radio.sf != kControlSf) fail("Control packet off the control SF", f, i);
+            // Requests are checked against their roster position's Request SF.
+            if (f.type != MessageType::DATA && f.type != MessageType::PAYLOAD_REQUEST && n.radio.sf != kControlSf)
+                fail("Control packet off the control SF", f, i);
             checkSchedule(i, f, n.radio.sf);
             ++transmissions_;
             air_ = true;
@@ -594,6 +630,7 @@ private:
     std::vector<bool> airListening_;  // Receivers armed at the sender's SF when TX began.
     uint32_t lastBeaconBoot_ = 0;
     uint64_t lastBeaconStart_ = 0;
+    uint32_t lastBeaconFrame_ = 0;
     unsigned transmissions_ = 0, dataTx_ = 0, refusals_ = 0, brownouts_ = 0;
     uint64_t jamUntil_ = 0;
 };

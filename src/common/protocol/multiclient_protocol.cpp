@@ -21,13 +21,22 @@ bool Roster::valid(uint16_t gateway) const {
     if (!validCount(count)) return false;
     for (uint8_t i = 0; i < count; ++i) {
         const auto& node = nodes[i];
-        if (!unicast(node.id) || node.id == gateway || node.budget > kMaxData || indexOf(node.id) != i)
+        if (!unicast(node.id) || node.id == gateway || node.budget > kMaxData || indexOf(node.id) != i ||
+            (node.requestSf != kControlSf && node.requestSf != phy::maxDataSf))
             return false;
     }
     const auto required = requiredPeriodUs(*this);
     return required <= kCalendarLimitUs &&
         (!periodUs || (periodUs <= kCalendarLimitUs && periodUs % 1000 == 0 && periodUs >= required));
 }
+
+uint32_t Roster::requestStart(uint8_t index) const {
+    uint32_t start = kAfterControlUs;
+    for (uint8_t i = 0; i < index && i < count; ++i) start += requestSlotUs(nodes[i].requestSf);
+    return start;
+}
+
+uint32_t Roster::grantStart() const { return requestStart(count) + kSlotGuardUs; }
 
 uint8_t Plan::activeMask() const {
     uint8_t mask = 0;
@@ -39,7 +48,7 @@ bool Plan::matches(const Roster& roster) const {
     if (count != roster.count) return false;
     for (uint8_t i = 0; i < count; ++i)
         if (slots[i].bytes > roster.nodes[i].budget || !validDataSf(slots[i].sf)) return false;
-    return activeMask() && reservationUs(*this) + kAdaptiveTailUs <= roster.periodUs;
+    return activeMask() && reservationUs(*this, roster) + kAdaptiveTailUs <= roster.periodUs;
 }
 
 uint32_t Plan::dataSpan() const {
@@ -79,10 +88,21 @@ uint32_t Plan::dataStart(uint8_t round, uint8_t index, uint8_t mask) const {
     return start;
 }
 
-uint32_t reservationUs(const Plan& plan) {
-    return kSignedDelayUs + beaconAir(plan.count) + grantStart(plan.count) +
+namespace {
+uint32_t reservation(const Plan& plan, uint32_t grantStartUs) {
+    return kSignedDelayUs + beaconAir(plan.count) + grantStartUs +
            kSignedDelayUs + grantAir(plan.count) + plan.feedbackStart(kAttempts - 1) +
            feedbackAir(plan.count) + kAfterFeedbackUs;
+}
+}
+
+uint32_t reservationUs(const Plan& plan, const Roster& roster) { return reservation(plan, roster.grantStart()); }
+
+uint32_t reservationUs(const Plan& plan) {
+    Roster roster;
+    roster.count = plan.count;
+    for (uint8_t i = 0; i < plan.count && i < kMaxClients; ++i) roster.nodes[i].requestSf = requestSfFor(plan.slots[i].sf);
+    return reservation(plan, roster.grantStart());
 }
 
 uint32_t requiredPeriodUs(const Roster& roster) {
@@ -90,7 +110,7 @@ uint32_t requiredPeriodUs(const Roster& roster) {
     Plan max;
     max.count = roster.count;
     for (uint8_t i = 0; i < max.count; ++i) max.slots[i] = {1, roster.nodes[i].budget};
-    return (reservationUs(max) + kAdaptiveTailUs + 999) / 1000 * 1000;
+    return (reservationUs(max, roster) + kAdaptiveTailUs + 999) / 1000 * 1000;
 }
 
 Feasibility scheduleFeasibility(const regulatory::AccessRules& gateway, const regulatory::AccessRules& client,
@@ -123,11 +143,11 @@ Feasibility scheduleFeasibility(const regulatory::AccessRules& gateway, const re
     return result;
 }
 
-Roster Rotation::select(uint16_t gateway, uint8_t budget, const uint8_t* profiles) {
+Roster Rotation::select(uint16_t gateway, uint8_t budget, const uint8_t* profiles, const uint8_t* requestSfs) {
     Roster roster{kAdaptivePeriodUs};
     if (count == 0 || count > kPopulationLimit || next >= count || !profiles ||
         !unicast(gateway) || budget > kMaxData)
-        return {};
+        return Roster{};
 
     Plan ceiling;
     // Finish the sweep before wrapping, so each registry position appears
@@ -135,14 +155,19 @@ Roster Rotation::select(uint16_t gateway, uint8_t budget, const uint8_t* profile
     for (uint16_t position = next; position < count && roster.count < kMaxClients; ++position) {
         const auto index = roster.count;
         const auto sf = profiles[position];
-        if (!validDataSf(sf)) return {};
+        if (!validDataSf(sf)) return Roster{};
+        const uint8_t asked = requestSfs ? requestSfs[position] : kControlSf;
+        const uint8_t requestSf = asked > requestSfFor(sf) ? asked : requestSfFor(sf);
+        if (requestSf != kControlSf && requestSf != phy::maxDataSf) return Roster{};
         ceiling.slots[index] = {1, budget, sf};
         ceiling.count = index + 1;
-        if (reservationUs(ceiling) + kAdaptiveTailUs > roster.periodUs) break;
-        roster.nodes[index] = {registeredId(position, gateway), budget};
-        ++roster.count;
+        Roster trial = roster;
+        trial.nodes[index] = {registeredId(position, gateway), budget, requestSf};
+        trial.count = uint8_t(index + 1);
+        if (reservationUs(ceiling, trial) + kAdaptiveTailUs > roster.periodUs) break;
+        roster = trial;
     }
-    if (!roster.count) return {};
+    if (!roster.count) return Roster{};
     next += roster.count;
     if (next == count) next = 0;
     return roster;
@@ -176,7 +201,8 @@ void writeRoster(Frame& f, const Roster& roster) {
     f.payload[4] = roster.count;
     for (uint8_t i = 0; i < roster.count; ++i) {
         put16(f.payload + 5 + i * 3, roster.nodes[i].id);
-        f.payload[7 + i * 3] = roster.nodes[i].budget;
+        f.payload[7 + i * 3] = uint8_t(roster.nodes[i].budget |
+                                       (roster.nodes[i].requestSf > kControlSf ? kRequestSfFlag : 0));
     }
 }
 
@@ -185,7 +211,11 @@ bool readRoster(const Frame& f, Roster& roster) {
     const uint8_t count = f.payload[4];
     if (!validCount(count) || f.payloadLength != rosterBytes(count)) return false;
     Roster result{get32(f.payload), count, {}};
-    for (uint8_t i = 0; i < count; ++i) result.nodes[i] = {get16(f.payload + 5 + i * 3), f.payload[7 + i * 3]};
+    for (uint8_t i = 0; i < count; ++i) {
+        const uint8_t limit = f.payload[7 + i * 3];
+        result.nodes[i] = {get16(f.payload + 5 + i * 3), uint8_t(limit & ~kRequestSfFlag),
+                           (limit & kRequestSfFlag) ? phy::maxDataSf : kControlSf};
+    }
     if (!result.periodUs || !result.valid(f.sourceId)) return false;
     roster = result;
     return true;

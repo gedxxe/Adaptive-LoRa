@@ -266,9 +266,10 @@ struct ProvisionedNvs final : ConfigStorage {
         TEST_ASSERT_TRUE(encodeConfig(c, role, sizeof(role)));
         credentials.reset(new soak::Credentials(c, 8));
     }
-    bool begin(const char* name, bool) override {
-        credentialSession = !std::strcmp(name, "alora_sec");
-        return credentialSession || !std::strcmp(name, "alora_v7cfg");
+    bool begin(const char* name, bool readOnly) override {
+        credentialSession = !std::strcmp(name, "alora_sec") || !std::strcmp(name, "alora_ses");
+        if (credentialSession) return credentials->begin(name, readOnly);
+        return !std::strcmp(name, "alora_v7cfg");
     }
     size_t getBytesLength(const char* key) override {
         return credentialSession ? credentials->getBytesLength(key) : sizeof(role);
@@ -279,8 +280,12 @@ struct ProvisionedNvs final : ConfigStorage {
         std::memcpy(out, role, sizeof(role));
         return sizeof(role);
     }
-    size_t putBytes(const char*, const void*, size_t) override { ++roleWrites; return 0; }
-    void end() override {}
+    size_t putBytes(const char* key, const void* bytes, size_t length) override {
+        if (credentialSession) return credentials->putBytes(key, bytes, length);  // Only alora_ses accepts.
+        ++roleWrites;
+        return 0;
+    }
+    void end() override { if (credentialSession) credentials->end(); credentialSession = false; }
 };
 
 DeviceConfig client() {

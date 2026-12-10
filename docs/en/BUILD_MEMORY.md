@@ -3818,3 +3818,153 @@ this session supervised and integrated both lanes.
   `main` while away.
 - Next: B10 and B11 on the bench, the ERR-103 Beacon freshness rule
   (H14), and the ERR-102 control coverage options (H15).
+
+## Iteration 056 schedule revision 3, Beacon lattice and Request SF
+
+2026-12-10 WIB. Branch `claude/056-schedule-security` from `main` at
+`fae8c6cf4fa238fecb42db49e333c3ba2c101b01`. Release `0.3.0-alpha.1`, unreleased. Wire v7 bytes are
+unchanged; schedule revision 3 replaces revision 2. Claude worked as the
+only agent.
+
+- Objective: the owner asked why ERR-102 and ERR-103 were still open and
+  ordered both fixed, together with a security iteration (057).
+- Beacon lattice (ADR-069, ERR-103), commit `05bd02c`: frame N of a
+  Gateway session belongs to the lattice point first + (N − 1) × 15 s and
+  the frame ID advances at every lattice point, also for an airtime
+  deferral or an infeasible group. The Gateway signs the Beacon 220 ms
+  ahead (`sealBeacon`) and starts it within 60 ms of the lattice point;
+  signing that overruns the window counts as `cryptoLate` and skips the
+  frame. A Client accepts a Beacon of its current or confirmed session
+  only if it starts within 80 ms plus 100 ppm of the gap of the predicted
+  lattice point (`beaconOnLattice`), checked before the signature. An
+  anchor expires after an hour without an accepted Beacon. Requests to an
+  unconfirmed session back off from 1 to 16 periods (`SESS HOLD`).
+- Request SF (ADR-070, ERR-102): `requestSfFor`, a Request SF flag in bit 7
+  of the Beacon's byte limit, `Roster::requestStart` and
+  `Roster::grantStart`; the Gateway listens to each Request slot at its SF
+  (`controlPhaseSf`). A position without a valid Request in two of its
+  turns gets an SF10 Request slot, held for eight turns once a Request
+  arrives there (`REQUEST_SF`). A first design started an SF10 trial in
+  the SF policy instead; it changed the downshift-after-outage case and
+  interacted with the session backoff, so the SF policy stays unchanged.
+- Model and documents: `tools/model_multiclient.py` uses the per-position
+  Request SF. Only the SF10 budget row changes, 12.666 s to 12.994 s, and
+  under `ID_920_923` one registered Client is served every 450 s instead of
+  400 s at 32 B. Both protocol pages gain the lattice equation; the
+  checker expects nine equation blocks. Algorithms 1 and 2 were rendered
+  with MiKTeX pdfTeX 4.18 and the documented `pdftoppm` commands; the
+  Algorithm 3 page rendered byte-identical to the stored PNG.
+- Tests: the guarded known-gap test became
+  `missed_beacon_replay_moves_the_request_at_most_by_the_tolerance` (6 s,
+  1 s, just beyond the bound, and 30 ms), with
+  `replayed_old_session_beacons_back_off_the_client` and
+  `beacon_anchor_expires_after_an_hour_without_beacons`. The stress run
+  replays Beacons of the current session; the soak checks the lattice of
+  every Beacon and the SF of every Request and loses a Request below a
+  Client's SF floor. New Request SF tests in `test_rotation` and
+  `test_secure_link`. Harness changes: the secure-link `Network` stops
+  before the frame start work, and three tests follow the lattice.
+- Errors: the stress run found ERR-105 (a replayed Beacon of an older
+  session elicits a Request) once it replayed Beacons; the first ESP32
+  build failed on `return {}` (ERR-106).
+  [Lattice run](../../logs/test/iteration-056-beacon-lattice-native.log)
+- Builds: `pio run -e heltec_wifi_lora_32_V3_secure` returned 0:
+  482,544 B image, 52,784 B static RAM, 469,232 B program flash, against
+  iteration 055 +2,544 B, +512 B and +2,436 B. The application-only build
+  returned 0.
+  [Builds](../../logs/build/iteration-056-build.log)
+- Native: `pio test -e native -v` passed 350/350 cases with none
+  skipped: SF policy 16, airtime 6, NVS store 60, delivery 25, display 5,
+  fault injection 13, console 12, radio driver 79, recovery 19, role
+  record 26, rotation 10, runtime 13, wire v7 44, logger 8, SX1262 adapter
+  14. With every SF option `pio test -e native` passed 350/350. The
+  secure-link suite took between 7 and 15 min across runs of the same
+  code; the duration follows the host load and is not evidence.
+  [Native](../../logs/test/iteration-056-native.log) ·
+  [SF options](../../logs/test/iteration-056-native-options.log)
+- Python: `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 112/112 after three model tests took the SF10 Request values;
+  `python tools/check_consistency.py` passed with 0 errors.
+  [Python](../../logs/test/iteration-056-python.log)
+- Toolchain: PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32
+  3.3.11, Xtensa GCC 14.2.0+20260121, RadioLib 7.8.1; native tests built
+  by MinGW GCC 6.3.0. Logs replace workstation paths with `<WORKSPACE>`
+  and `<USER_HOME>`.
+- Physical: NOT MEASURED. No board was connected. The 100 ppm drift bound,
+  Beacon launch timing and SF10 Request reception are bench items (B10).
+- Publication: pull request open for the owner's review, because it
+  changes `AGENTS.md` and `docs/agents/`.
+- Next: iteration 057, the security engineering iteration, starting with
+  an ordered Gateway session identity for ERR-105 (H16).
+
+## Iteration 057 threat model and security engineering
+
+2026-12-10 WIB. Branch `claude/056-schedule-security` after iteration 056
+(`823c2ba`). Release `0.3.0-alpha.1`, unreleased, wire v7, schedule
+revision 3. A new namespace, `alora_ses`, joins `alora_nvs`. Claude worked
+as the only agent.
+
+- Objective: the owner's prompt 5, a threat-model-driven security
+  iteration over the whole trust lifecycle, with remediation, tests,
+  documentation and no irreversible hardware action.
+- Review: the cryptographic core already used deterministic ECDSA
+  (`mbedtls_ecdsa_sign_det_ext`), a CTR-DRBG seeded once per boot with no
+  run-time reseed, per-exchange CCM keys, HKDF labels per purpose and
+  zeroized derived keys; Client keys are independent random values. The
+  findings were ERR-105 (open since 056), the unpinned platform (ERR-107)
+  and core dumps to plaintext flash (ERR-108). The installed SDK's
+  `soc_caps.h` and `sdkconfig` show the ESP32-S3 support for Secure Boot
+  v2 (RSA-3072, 3 key digests), XTS-AES-128/256 flash encryption, HMAC
+  and DS peripherals and JTAG controls, all disabled in this build. GitHub
+  private vulnerability reporting is disabled on the repository.
+- Session order (ADR-071, ERR-105): the Gateway numbers its sessions in
+  `alora_ses/gateway` before its first Beacon and fails closed when it
+  cannot save; a Client saves its highest confirmed session in
+  `alora_ses/floor` and refuses older sessions before the signature check.
+  The stress run now replays every earlier packet.
+- Credential lifecycle (ADR-072): `generation.json` with lineage,
+  revocations and image digests; `--previous`, `--reinstate` and
+  `--gateway-session-floor`; installer checks for digests, lineage and
+  revoked positions with explicit overrides. `SECURE_PROFILE` reports
+  `generation`, `session` and `session_floor`.
+- Baseline (ADR-073): an entropy check before the DRBG seed; RFC 6979 and
+  RFC 4231 known-answer tests, whose vectors were checked against an
+  independent Python implementation and pyca/cryptography 51.0.0; the
+  `test_fuzz` suite (200,000 frames, 24,000 envelopes, 100,000 role
+  records, 60,000 console lines, 6,000 credential records, seeded); the
+  platform pinned to the pioarduino 55.03.311 release URL, which resolves
+  to the installed package.
+- Documents: `SECURITY.md` (policy, reporting, supported versions,
+  dependency inventory), [threat model](THREAT_MODEL.md) (assets,
+  boundaries, attackers, objectives, assumptions, lifecycle, SR1–SR15,
+  platform table, residual risks) and the secure deployment checklist in
+  both languages. Setup guides, configuration, protocol pages, contract,
+  firmware rules, state, backlog, assurance, progress and changelog follow.
+- Builds: `pio run -e heltec_wifi_lora_32_V3_secure` returned 0 with
+  `PLATFORM: Espressif 32 (55.3.311)` from the pinned URL: 483,408 B
+  image, 52,792 B static RAM, 470,060 B program flash, against iteration
+  056 +864 B, +8 B and +828 B. The application-only build returned 0.
+  [Builds](../../logs/build/iteration-057-build.log)
+- Native: `pio test -e native -v` passed 361/361 cases with none
+  skipped: SF policy 16, airtime 6, NVS store 60, delivery 25, display 5,
+  fault injection 14, fuzz 5, console 12, radio driver 79, recovery 19,
+  role record 26, rotation 10, runtime 13, wire v7 49, logger 8, SX1262
+  adapter 14. With every SF option `pio test -e native` passed 361/361.
+  [Native](../../logs/test/iteration-057-native.log) ·
+  [SF options](../../logs/test/iteration-057-native-options.log)
+- Python: `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 119/119: checker 34, provisioning and installer 31, capture 15,
+  capture join 5, frame model 8, ADR shadow 7, airtime model 6, module
+  layers 4, reproducible build 4, stack report 3, ADR simulator 2.
+  `python tools/check_consistency.py` passed with 0 errors.
+  [Python](../../logs/test/iteration-057-python.log)
+- Toolchain: PlatformIO 6.1.19, pioarduino platform 55.03.311, Arduino
+  ESP32 3.3.11, ESP-IDF libraries 5.5.5, Mbed TLS 3.6.6, Xtensa GCC
+  14.2.0+20260121, RadioLib 7.8.1; native tests built by MinGW GCC 6.3.0.
+- Physical: NOT MEASURED. No board was connected and no eFuse, debug or
+  credential state of any board was changed.
+- Publication: the pull request with iterations 056 and 057 stays open
+  for the owner's review, because it changes `AGENTS.md` and
+  `docs/agents/`.
+- Next: B12 security acceptance on the boards, H17 sanitizer run, and the
+  owner's decisions on private vulnerability reporting and H12/H18.
