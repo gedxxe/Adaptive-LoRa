@@ -7,7 +7,7 @@
 |---|---|
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 489,136 B image, 56,896 B static RAM, 475,712 B program flash. The application-only and freshness-rule option builds also passed. |
+| Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 489,152 B image, 56,896 B static RAM, 475,728 B program flash. The application-only and freshness-rule option builds also passed. |
 | Native tests | 371/371 cases passed with the defaults and 371/371 with every SF option, none skipped: SF policy 16, airtime 6, NVS store 60, delivery 28, display 5, fault injection 14, fuzz 5, console 12, radio driver 79, recovery 19, role record 26, rotation 10, runtime 13, scheduler 7, wire v7 49, logger 8, SX1262 adapter 14 |
 | Python tests | 123/123 passed: checker 34, provisioning and installer 31, capture 15, capture join 5, frame model 8, ADR shadow 7, airtime model 6, freshness model 4, module layers 4, reproducible build 4, stack report 3, ADR simulator 2. The consistency checker passed. |
 | Provisioning | Role record schema 3 with a regional RF profile and credentials in the dedicated `alora_nvs` partition; schema 1 and 2 still load but never transmit. Records come from a deployment profile; each generation has a manifest, and the installer checks its lineage and revocations. Installation, migration from the default `nvs` and replacement passed host checks against a simulated board. Physical upload is pending. |
