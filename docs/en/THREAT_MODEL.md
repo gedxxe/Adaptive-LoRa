@@ -187,8 +187,8 @@ The second column comes from `soc_caps.h` and the third from the
 ships for the ESP32-S3 in this toolchain. None of these features is
 enabled. Enabling Secure Boot, flash encryption, NVS encryption with an
 eFuse key, JTAG disable or secure download mode burns eFuses and cannot
-be undone. Do not try them on the bench pair without the owner's written
-decision and a sacrificial board.
+be undone. The owner decided that none of them is enabled during
+research, on any board (ADR-074).
 
 | Feature | The chip supports | This build | Needed to enable |
 |---|---|---|---|
@@ -207,7 +207,7 @@ encryption state and stops when any is set.
 
 | ID | Risk | Why it remains | Next step |
 |---|---|---|---|
-| RR1 | Physical access exposes every key: flash is plaintext and the console is open | Flash encryption and Secure Boot are off; enabling them is irreversible | Owner decision (H12); trial on a sacrificial board |
+| RR1 | Physical access exposes every key: flash is plaintext and the console is open | Flash encryption and Secure Boot are off; enabling them is irreversible | Deferred during research (ADR-074); enclosures without USB access |
 | RR2 | A core dump can store stack contents, including derived keys | Core dump to flash is on in the SDK build | Erase at decommissioning; evaluate a custom SDK build |
 | RR3 | A Client that has never confirmed a session answers a replayed Beacon of any session, with backoff | It has no floor yet | Install Clients before the Gateway's first session, or accept |
 | RR4 | After a Client reset, a replayed earlier Beacon of the current session can elicit one Request | No lattice anchor exists yet | Accept; bounded to one Request per reset plus backoff |

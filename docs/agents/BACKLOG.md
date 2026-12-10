@@ -149,7 +149,7 @@ Agents can do these without hardware.
 - **H12. Flash rollback protection.** Propose how a pilot keeps a
   restored backup from bringing back revoked credentials: Secure Boot,
   flash encryption and an anti-rollback counter, each with its board
-  acceptance step. Needs an owner decision and an ADR.
+  acceptance step. Deferred by the owner during research (ADR-074).
   [F12](../en/ASSURANCE.md#failure-modes)
 - **H13. Bind the network profile to the credential generation.**
   Carry a digest of the frequency, TX power and payload ceiling in the
@@ -170,10 +170,11 @@ Agents can do these without hardware.
 - **H17. Fuzzing under sanitizers.** Build `test_fuzz` on a Linux host
   with `-fsanitize=address,undefined` and run it; MinGW GCC 6.3.0 has
   neither (RR7 in the threat model).
-- **H18. Hardware security trial.** With the owner's written decision and
-  a sacrificial board: a bootloader built with Secure Boot v2 and flash
-  encryption, encrypted NVS images from the provisioning tool, and a core
-  dump policy (ERR-108). Part of H12.
+- **H18. Hardware security trial.** Deferred by the owner during research
+  (ADR-074): no eFuse writes on any board. If a field pilot is planned: a
+  bootloader built with Secure Boot v2 and flash encryption, encrypted NVS
+  images from the provisioning tool, and a core dump policy (ERR-108).
+  Part of H12.
 
 ## Scaling to 128 Clients
 

@@ -1002,3 +1002,17 @@ Decommissioning erases the whole flash, including the core dump partition
 (ERR-108). The threat model, the security policy and the secure
 deployment checklist record what remains; the project claims no IEC 62443
 conformity.
+
+## ADR-074 — No irreversible hardware security during research
+
+The owner decided on 2026-12-10 that no board of this project receives an
+eFuse write during research and development: no Secure Boot, flash or NVS
+encryption with eFuse keys, application anti-rollback, JTAG disable or
+secure download mode, also not on a spare board. Each of them burns
+eFuses irreversibly and can lock a board out of USB reprovisioning, at
+the cost of the board. Agents do not script, run or propose these steps.
+H12 and H18 stay deferred until the owner raises a field pilot. Physical
+access to a board therefore still exposes its keys and core dumps (RR1,
+RR2, ERR-108); enclosures without USB access and the whole-flash erase at
+decommissioning remain the controls. The software baseline of ADR-073 is
+unchanged.
