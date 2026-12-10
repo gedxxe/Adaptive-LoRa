@@ -961,6 +961,7 @@ bool MulticlientLink::processClientFeedback(uint64_t now, const Frame* control, 
             else {
                 telemetry_.clientIssue = ClientScheduleIssue::NO_DATA_TX;
                 phase_ = Phase::WAIT;
+                payload_.committed_ = false;  // The turn ended without DATA (ERR-109).
             }
             return true;
         }
@@ -989,6 +990,7 @@ void MulticlientLink::acceptFeedback(uint64_t now, const Frame& ack, const Radio
         else {
             telemetry_.clientIssue = ClientScheduleIssue::NO_DATA_TX;
             phase_ = Phase::WAIT;
+            payload_.committed_ = false;  // The turn ended without DATA (ERR-109).
         }
     }
 }

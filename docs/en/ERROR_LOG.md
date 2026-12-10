@@ -2043,7 +2043,8 @@ held. In the end-to-end run of `test_scheduler`, two Clients sampling
 every 30 s spent 100 % of the time above twice their period under the
 rotation. The port now marks its sample committed when the Request that
 announces its size goes out, until the turn ends by `finish`, a missing
-Grant, the next Beacon without DATA sent or a lost schedule. Before
+Grant, the last feedback round without DATA sent, the next Beacon or a
+lost schedule. Before
 that, `PayloadPort::replace` lets the queue put its newest value in the
 port, if the port still holds the queue's own unfinished sample; the
 replaced value counts as superseded and the queue's accounting identity

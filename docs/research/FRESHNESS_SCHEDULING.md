@@ -379,14 +379,17 @@ handoff, paired by seed:
 
 The two scenarios where the mean rose are 16 Clients with Poisson
 arrivals and no duty rule: +0.016 ± 0.008 at SF7 (1.2 %) and
-+0.029 ± 0.025 with mixed SFs (2.0 %). There the rotation's sweep is 6
++0.029 ± 0.025 with mixed SFs (1.9 %). There the rotation's sweep is 6
 frames at SF7 and 6–9 frames with mixed SFs. The worst Client was older
 in those two scenarios and with 128 Clients, all 300 s, mixed SFs and no
 duty rule (9.38 against 9.49).
 
-Revisit: the largest gap in one run was 22 sent frames against a bound
-of 31 (0.710; 16 Clients, no duty rule, log-uniform, mixed SFs, seed 10),
-and no run of 1,080 exceeded its bound. The model computes the bound
+Revisit: the gap closest to its bound in one run was 22 sent frames
+against a bound of 31 (0.710; 16 Clients, no duty rule, log-uniform,
+mixed SFs, seed 10); the largest gap was 154 against a bound of 259
+(0.595; 128 Clients, same profile and mixes, seed 6). No run of the
+1,080 freshness runs exceeded its bound, the 120 one-behind runs
+included. The model computes the bound
 from the sweep without Request boosts; boosts only lengthen the sweep,
 so the production bound is at least as large.
 
@@ -457,9 +460,10 @@ inputs selected 100 times in one timed block): mean 12.5, 44.2 and
 82.6 µs for 16, 64 and 128 positions; 99th percentile 22.0, 61.1 and
 120.2 µs; maximum 25.5, 72.8 and 152.6 µs. The rotation took about 1 µs
 in the grid. The Gateway selects twice per 15 s frame. The grid's own
-per-selection maxima (`select_max_us`) came from runs that shared the
-host with 18 other runs and the native suite and reached 54–253 ms; they
-measure host preemption, not the selector. ESP32-S3 time is NOT
+largest single selection times (`select_max_us`) reached 54, 211 and
+253 ms for the freshness rule and up to 299 ms across all policies; they
+are wall-clock times of runs that shared the host with the other grid
+runs and the native suite, and this page does not use them. ESP32-S3 time is NOT
 MEASURED. The position history adds 4,096 bytes of static RAM.
 [Benchmark](../../logs/test/iteration-058-selection-bench.log)
 
@@ -494,7 +498,7 @@ Each item states the observation, its evidence and what changed.
    loop: in the final grid no worst Client under `ID_920_923` is older
    than under the rotation, against 7 of 24 without the guard, and the
    worst-case regret of the mean is 4.7 % against 17.1 %. Without a duty
-   rule and with 16 Clients the guard costs up to 1.2 % of mean age.
+   rule and with 16 Clients the guard costs up to 1.1 % of mean age.
    [Grid v1](../../logs/test/iteration-058-freshness-v1-summary.csv) ·
    [Grid v2](../../logs/test/iteration-058-freshness-summary.csv)
 2. **The cost divisor did not help (H2 rejected).** The first rule
@@ -527,7 +531,7 @@ Each item states the observation, its evidence and what changed.
 5. **A small loss under light Poisson load.** With 16 Clients, Poisson
    arrivals and no duty rule, the rotation polls every Client within 6–11
    frames and the productive-poll signal is noisy; the rule's mean age is
-   1.2 % and 2.0 % higher, beyond the interval with 20 seeds.
+   1.2 % and 1.9 % higher, beyond the interval with 20 seeds.
 6. **The control plane sets the capacity under a duty cycle.** About ten
    frames per hour fit 1 % of an hour when Requests arrive, and the four
    signed bitmaps are 62–65 % of a frame's worst-case Gateway airtime.
