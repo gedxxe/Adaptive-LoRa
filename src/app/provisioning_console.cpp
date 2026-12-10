@@ -93,6 +93,7 @@ ConsoleAction ProvisioningConsole::execute() {
         if (!std::strcmp(tokens[0], "status")) return ConsoleAction::STATUS;
         if (!std::strcmp(tokens[0], "reboot")) return ConsoleAction::REBOOT;
         if (!std::strcmp(tokens[0], "probe")) return ConsoleAction::PROBE;
+        if (!std::strcmp(tokens[0], "health")) return ConsoleAction::HEALTH;
     }
     if (count == 2 && !std::strcmp(tokens[0], "config")) {
         if (!std::strcmp(tokens[1], "show")) return ConsoleAction::SHOW;

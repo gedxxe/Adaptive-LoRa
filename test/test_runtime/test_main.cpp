@@ -304,11 +304,11 @@ void client_workload_and_payload_ceiling_follow_the_record() {
         c.payloadCeiling = 16;
         device.nvs.provision(c);
         device.runtime.setup();
-        device.loops(20);
+        device.loops(40);  // Status carries the HEALTH line (iteration 055).
         uint8_t sample[17]{};
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOO_LARGE), int(device.runtime.submitPayload(sample, 17)));
         device.type("probe\nstatus\n");
-        device.loops(20);
+        device.loops(40);  // Status carries the HEALTH line (iteration 055).
         TEST_ASSERT_TRUE(device.logged("event=SECURE_PROBE"));
         TEST_ASSERT_TRUE(device.logged("result=too_large"));
         TEST_ASSERT_TRUE(device.logged("payload_pending=0,auto_sample=0"));
@@ -319,9 +319,9 @@ void client_workload_and_payload_ceiling_follow_the_record() {
         Device device;
         device.nvs.provision(role(DeviceRole::CLIENT, 2, Workload::SYNTHETIC));
         device.runtime.setup();
-        device.loops(20);
+        device.loops(40);  // Status carries the HEALTH line (iteration 055).
         device.type("status\n");
-        device.loops(60);  // The status block spans several 128 B serial writes.
+        device.loops(100);  // The status block with its AIRTIME and HEALTH lines spans many 128 B writes.
         TEST_ASSERT_TRUE(device.logged("payload_pending=1,auto_sample=1"));
         TEST_ASSERT_TRUE(device.logged("workload=synthetic"));
     }

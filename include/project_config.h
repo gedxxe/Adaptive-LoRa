@@ -34,6 +34,15 @@ constexpr size_t kMaxPayloadSize = kMaxFrameSize - kHeaderSize;
 constexpr uint8_t kSyntheticSampleBytes = 32;
 constexpr uint8_t kDefaultPayloadCeiling = 32;
 
+// Reliability resource limits (docs/en/OPERATIONS.md#operational-limits).
+// PayloadQueue holds at most this many Client samples in RAM. The Gateway's
+// RecordFilter judges duplicates within a window of 32 sequence numbers,
+// so a queue must stay shallower than that window.
+constexpr uint8_t kPayloadQueueDepth = 8;
+constexpr uint8_t kPayloadAttemptLimit = 32;  // Most frames one queued sample may use.
+constexpr uint8_t kRecordWindow = 32;
+static_assert(kPayloadQueueDepth < kRecordWindow, "Retransmitted records must stay inside the duplicate window");
+
 // NVS partition for the role record and credentials. The Arduino core
 // formats only the default "nvs" partition at startup (ERR-023).
 constexpr char kNvsPartition[] = "alora_nvs";

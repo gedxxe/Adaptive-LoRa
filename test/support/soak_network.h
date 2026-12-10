@@ -49,6 +49,9 @@ struct Settings {
     uint32_t mobilityPerMille = 60;  // New DATA SF floor for a Client.
     bool stationaryFloors = false;   // Draw each Client's DATA SF floor once at start.
     uint32_t outagePerMille = 10;    // Two to six frames without any reception.
+    // Iteration 055 faults. Zero leaves the random sequence of older seeds unchanged.
+    uint32_t brownoutPerMille = 0;   // Per frame: every node resets at one instant.
+    uint32_t jamPerMille = 0;        // Per frame: two to nine frames in which no packet arrives.
     unsigned starvationLimitFrames = 0;  // Zero disables the liveness bound.
     bool trace = false;
     uint16_t traceNode = 0;  // With trace, print only the lines for this node ID.
@@ -171,6 +174,7 @@ public:
     unsigned deliveries() const { return unsigned(accepted_.size()); }
     unsigned refusals() const { return refusals_; }
     unsigned gatewayReboots() const { return nodes_[0]->reboots; }
+    unsigned brownouts() const { return brownouts_; }
     // Gateway application deliveries from one Client, counted once per sample.
     unsigned deliveriesFrom(uint16_t id) const {
         unsigned count = 0;
@@ -298,6 +302,7 @@ private:
     bool lost(size_t sender, size_t receiver, MessageType type, uint8_t sf) {
         const Node& from = *nodes_[sender];
         const Node& to = *nodes_[receiver];
+        if (now_ < jamUntil_) return true;
         if (sender && now_ < from.outageUntil) return true;
         if (receiver && now_ < to.outageUntil) return true;
         if (sender && receiver) return rng_.perMille(s_.controlLossPerMille);  // Peer overhears a Client.
@@ -536,6 +541,13 @@ private:
             std::printf("\n");
         }
         if (rng_.perMille(s_.gatewayRebootPerMille)) nodes_[0]->rebootAt = now_ + rng_.below(kAdaptivePeriodUs);
+        if (s_.brownoutPerMille && rng_.perMille(s_.brownoutPerMille)) {
+            const uint64_t at = now_ + rng_.below(kAdaptivePeriodUs);
+            for (auto& node : nodes_) node->rebootAt = at;
+            ++brownouts_;
+        }
+        if (s_.jamPerMille && rng_.perMille(s_.jamPerMille))
+            jamUntil_ = now_ + uint64_t(2 + rng_.below(8)) * kAdaptivePeriodUs;
         for (size_t i = 1; i < nodes_.size(); ++i) {
             Node& n = *nodes_[i];
             const bool healthy = now_ >= n.outageUntil && n.minSf <= phy::maxDataSf;
@@ -582,6 +594,7 @@ private:
     std::vector<bool> airListening_;  // Receivers armed at the sender's SF when TX began.
     uint32_t lastBeaconBoot_ = 0;
     uint64_t lastBeaconStart_ = 0;
-    unsigned transmissions_ = 0, dataTx_ = 0, refusals_ = 0;
+    unsigned transmissions_ = 0, dataTx_ = 0, refusals_ = 0, brownouts_ = 0;
+    uint64_t jamUntil_ = 0;
 };
 }  // namespace adaptive_lora::test::soak

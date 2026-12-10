@@ -439,7 +439,25 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 应用客户端应配置为 `application` 负载类型，使固件只发送应用提交的数据，并在网络中的每块板卡上把载荷上限设为最大样本的长度。
 64 B 以内的每个上限都可调度；上限越大，每帧的客户端越少。[配置](CONFIGURATION.md)
 
-**采样与持久化。** 按计划时间采集，在提交 LoRa 前分配稳定样本 ID。应用重试或重启后继续使用原始时间戳和 ID。传输层仅持有一份待发载荷副本。要求在长时间中断中保留测量时，由消费应用实现有界持久队列。采样任务通过同步队列把不可变数据交给协作式运行循环。收到 `BUSY` 时保留样本，并报告队列溢出、最老样本等待时间和丢失数量。在 `MISSING`、`UNKNOWN` 或重启后，用同一应用样本 ID 重试。网关消费端按已认证的客户端 ID 和样本 ID 跨会话去重。接收回调必须满足射频时序。下游持久化使用独立的应用确认。
+### 交付语义
+
+固件分别报告四个阶段：射频接收（`rx_packets`）、认证接收（`authenticated`）、应用接收（`app_accepted`）和持久保存（`app_persisted`）。网关应用可以通过 `PayloadPort::Sink` 应答，返回 `REFUSED`、`ACCEPTED`、`PERSISTED` 或 `DUPLICATE`。布尔型 `Receiver` 仍然可用：`true` 等于 `ACCEPTED`，`false` 等于 `REFUSED`。`ACCEPTED`、`PERSISTED` 和 `DUPLICATE` 会置位 ACK，因此客户端的 `ACCEPTED` 表示网关应用已接收样本。只有应用能报告 `PERSISTED`，且只有网关可见：v7 空口不把持久化结果传回客户端。若应用要求 ACK 等同于持久保存，则对未能保存的数据返回拒收。回调在 DATA 时隙内运行，链路把最长耗时记为 `worst_sink_us`；慢速存储应先缓冲，满时拒收，而不是阻塞。字节只在回调期间有效。[运行](OPERATIONS.md)
+
+链路为每个客户端保留一个样本，并在一帧内发送。出现 `MISSING`、`UNKNOWN` 或重启后，链路不会自行重发：若网关应用已接收而 ACK 丢失，重发会造成第二次交付。同一帧内，网关已收到的 DATA 重传计为重复，不再交付。
+
+### 有界队列与重复过滤
+
+`PayloadQueue`（`src/app/payload_queue.h`）是位于链路之前的可选有界队列。应用选择策略：
+
+| 策略 | 用途 | 队列满时 |
+|---|---|---|
+| `LATEST_VALUE` | 只关心最新值的遥测 | 新值替换等待中的值（`superseded`） |
+| `ORDERED` | 按顺序发送历史样本 | `REJECT_NEW` 返回 `QUEUE_FULL`；`DROP_OLDEST` 删除链路未持有的最老样本（`evicted`） |
+| `STORE_AND_FORWARD` | 必须跨客户端重启保留的样本 | 返回 `QUEUE_FULL`；记录保存在应用的 `RecordStore` 中，直到收到 ACK |
+
+`submit` 立即复制字节，调用者可以马上复用缓冲区。每个样本只经由一个计数器离开队列：`delivered`、`superseded`、`evicted`、达到尝试上限的 `expired` 或 `not_admitted`。存储失败返回 `STORE_FAILED` 或计入 `store_errors`。队列从不写 NVS：`RecordStore` 是应用提供的持久 FIFO（FRAM、SD 卡或主机链路），每次追加和删除都是原子操作。`FirmwareRuntime::attachQueue` 让运行时每个循环推进一次队列。
+
+启用 `recordHeader` 后，队列在每个样本前加 6 字节：客户端每次启动时选定的 32 位流 ID 和会回绕的 16 位序号。它们位于加密的 DATA 载荷内，v7 空口格式不变。网关上的 `RecordSink` 去掉记录头，把每条新记录连同流 ID 和序号交给应用一次；重复记录返回 `DUPLICATE`，不再交付。其 `RecordFilter` 在内存中为每个客户端保留两个流，每个流有 32 个序号的窗口。网关重启后，应用存储必须按客户端 ID、流 ID 和序号建立键，才能保持幂等。每次测量记录自己的时间戳并放在载荷中。
 
 借助 AI 编程代理规划集成时，可从[集成提示词](../agents/INTEGRATION_PROMPT.md)开始。
 

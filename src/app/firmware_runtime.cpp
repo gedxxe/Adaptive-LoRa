@@ -80,7 +80,8 @@ void FirmwareRuntime::status() {
     std::snprintf(line, sizeof(line),
         "event=STATUS,mode=%s,radio=%s,chip=%s,fw=%s,protocol=%u,build_id=%s,reset_reason=%d,log_dropped=%" PRIu32
         ",profile=%s,loop_watchdog=%u",
-        loadError_ ? "PROVISIONING" : (radio_.healthy() ? roleName(loaded_.role) : "RADIO_FAULT"),
+        loadError_ ? "PROVISIONING" : radioDeferred_ ? "RESTART_HOLD" :
+            (radio_.healthy() ? roleName(loaded_.role) : "RADIO_FAULT"),
         radio_.initialized() ? (radio_.healthy() ? "ready" : "fault") : "disabled",
         radio_.initialized() ? radio_.chip() : "N/A", kFirmwareVersion, unsigned(multiclient::kWireVersion), kBuildId,
         static_cast<int>(esp_reset_reason()), log_.dropped(), profile, unsigned(kLoopWatchdog));
@@ -113,6 +114,7 @@ void FirmwareRuntime::status() {
         log_.text(line);
     }
     if (radio_.initialized()) showAirtime();
+    reportHealth(static_cast<uint64_t>(esp_timer_get_time()), false);
     if (!display_) return;
     if (link_) {
         const auto snapshot = link_->telemetry();
@@ -173,14 +175,12 @@ void FirmwareRuntime::setup() {
     if (loadError_) {
         log_.event("PROVISIONING", "radio_disabled");
     } else {
-        const int16_t code = radio_.begin(loaded_.rf);
-        log_.event("RADIO_INIT", code ? "failed" : radio_.chip(), nullptr, nullptr, code);
-        if (!code) {
-            link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
-                          loaded_.payloadCeiling, security_, adaptDataSf);
-            if (loaded_.role == DeviceRole::CLIENT && display_ && !display_->error())
-                clientDisplayUntil_ = static_cast<uint64_t>(esp_timer_get_time()) + kClientDisplayStartupUs;
-        }
+        // Count this reset and defer the radio after repeated abnormal resets.
+        const auto bootAt = static_cast<uint64_t>(esp_timer_get_time());
+        restart_.boot(static_cast<int>(esp_reset_reason()), bootAt);
+        radioDeferred_ = restart_.holding(bootAt);
+        if (radioDeferred_) log_.event("RESTART_HOLD", "radio_deferred");
+        else startRadio();
     }
     status();
     // A stalled loop restarts the board instead of leaving the node silent.
@@ -189,10 +189,76 @@ void FirmwareRuntime::setup() {
     // the watchdog starts here and the console stays usable (ERR-098).
     if (kLoopWatchdog) enableLoopWDT();
 }
+void FirmwareRuntime::startRadio() {
+    const int16_t code = radio_.begin(loaded_.rf);
+    log_.event("RADIO_INIT", code ? "failed" : radio_.chip(), nullptr, nullptr, code);
+    if (code) return;
+    link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
+                  loaded_.payloadCeiling, security_, adaptDataSf);
+    if (loaded_.role == DeviceRole::CLIENT && display_ && !display_->error())
+        clientDisplayUntil_ = static_cast<uint64_t>(esp_timer_get_time()) + kClientDisplayStartupUs;
+}
+HealthInputs FirmwareRuntime::healthInputs(uint64_t now) const {
+    HealthInputs in;
+    in.provisioning = loadError_ != nullptr;
+    in.holding = radioDeferred_;
+    in.gateway = loaded_.role == DeviceRole::GATEWAY;
+    in.registered = security_.population();
+    in.holdRemainingUs = radioDeferred_ && restart_.holdUntil() > now ? restart_.holdUntil() - now : 0;
+    in.radio = supervisor_.health();
+    in.restart = &restart_;
+    in.supervisor = &supervisor_;
+    in.hasLink = bool(link_);
+    if (link_) in.link = link_->telemetry();
+    return in;
+}
+NodeState FirmwareRuntime::nodeState() const {
+    return adaptive_lora::nodeState(healthInputs(static_cast<uint64_t>(esp_timer_get_time())));
+}
+// Operational recovery, kept apart from the SF policy: the restart hold,
+// bounded radio restarts and the stable-run clear of the reset history.
+void FirmwareRuntime::superviseRadio(uint64_t now) {
+    if (loadError_ || rebootPending_) return;
+    if (radioDeferred_) {
+        if (restart_.holding(now)) return;
+        radioDeferred_ = false;
+        log_.event("RESTART_HOLD", "radio_starting");
+        if (kLoopWatchdog) disableLoopWDT();  // RadioLib detection can outlast 5 s (ERR-098).
+        startRadio();
+        if (kLoopWatchdog) enableLoopWDT();
+        return;
+    }
+    const bool running = bool(link_) && radio_.healthy();
+    const auto in = healthInputs(now);
+    if (supervisor_.review(now, running, linkSilent(in))) {
+        if (kLoopWatchdog) disableLoopWDT();
+        const int16_t code = radio_.begin(loaded_.rf);
+        if (kLoopWatchdog) enableLoopWDT();
+        const auto after = static_cast<uint64_t>(esp_timer_get_time());
+        supervisor_.restarted(after, code == 0);
+        log_.event("RADIO_RESTART", code ? "failed" : radioHealthName(supervisor_.health()), nullptr, nullptr, code);
+        if (!code) {
+            if (link_) link_->radioRestarted();
+            else link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
+                               loaded_.payloadCeiling, security_, adaptDataSf);
+        }
+        return;
+    }
+    restart_.service(now, running,
+        link_ && link_->safeToRefreshDisplay(now, kHistoryWriteBudgetUs) && !radio_.irqPending());
+}
+void FirmwareRuntime::reportHealth(uint64_t now, bool full) {
+    char line[kLogLineBytes];
+    const auto in = healthInputs(now);
+    if (formatHealth(line, sizeof(line), in)) log_.text(line);
+    if (!full) return;  // status keeps its line count; the health command adds the rest.
+    if (link_ && formatDelivery(line, sizeof(line), in.link, in.gateway)) log_.text(line);
+    if (queue_ && formatQueue(line, sizeof(line), *queue_, now)) log_.text(line);
+}
 void FirmwareRuntime::command(ConsoleAction action) {
     switch (action) {
         case ConsoleAction::HELP: {
-            log_.text("command=help|status|config show|config save|reboot");
+            log_.text("command=help|status|health|config show|config save|reboot");
             log_.text("command=config set role gateway|client");
             char line[96];
             std::snprintf(line, sizeof(line), "command=config set network-id <1..%u>", unsigned(kMaxNetworkId));
@@ -224,6 +290,7 @@ void FirmwareRuntime::command(ConsoleAction action) {
             break;
         }
         case ConsoleAction::STATUS: status(); break;
+        case ConsoleAction::HEALTH: reportHealth(static_cast<uint64_t>(esp_timer_get_time()), true); break;
         case ConsoleAction::PROBE: {
             constexpr char sample[] = "Adaptive-LoRa secure link probe!";
             static_assert(sizeof(sample) - 1 == kSyntheticSampleBytes,
@@ -240,7 +307,7 @@ void FirmwareRuntime::command(ConsoleAction action) {
         }
         case ConsoleAction::SAVE: {
             // A running node keeps its installed role. Provisioning writes it offline.
-            const char* error = radio_.initialized() ? "secure_config_install_offline" : nullptr;
+            const char* error = radio_.initialized() || radioDeferred_ ? "secure_config_install_offline" : nullptr;
             const auto& staging = console_.staging();
             if (!error && !validateConfig(staging) && staging.role == DeviceRole::CLIENT &&
                 !multiclient::registeredClient(staging.nodeId, staging.gatewayId, multiclient::kPopulationLimit))
@@ -304,8 +371,10 @@ void FirmwareRuntime::loop() {
     }
     if (link_ && !clientDisplayUntil_) {
         queueSample(appNow);
+        if (queue_ && loaded_.role == DeviceRole::CLIENT) queue_->pump(payload_, appNow);
         link_->update(appNow, event, !rebootPending_);
     }
+    if (!clientDisplayUntil_) superviseRadio(appNow);
     for (unsigned budget = 0; budget < kConsoleBytesPerLoop && Serial.available(); ++budget)
         command(console_.feed(static_cast<char>(Serial.read())));
     if (rebootPending_ && !rebootStopped_ && !radio_.transmitting()) {

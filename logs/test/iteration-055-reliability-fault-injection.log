@@ -1,0 +1,142 @@
+$ pio test -e native -f test_delivery -f test_recovery -f test_fault_injection -v
+Collected 14 tests (test_adr_policy, test_config_store, test_delivery, test_display, test_fault_injection, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_delivery in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_delivery\test_main.cpp:667:ack_means_application_acceptance_not_durability:PASS
+test\test_delivery\test_main.cpp:668:durable_stage_is_reported_only_by_the_sink:PASS
+test\test_delivery\test_main.cpp:669:refusing_sink_never_produces_an_ack:PASS
+test\test_delivery\test_main.cpp:670:boolean_receiver_keeps_its_meaning:PASS
+test\test_delivery\test_main.cpp:671:sink_duration_is_measured:PASS
+test\test_delivery\test_main.cpp:672:replayed_packet_counts_as_radio_but_not_authenticated:PASS
+test\test_delivery\test_main.cpp:673:ordered_queue_keeps_order_and_refuses_when_full:PASS
+test\test_delivery\test_main.cpp:674:drop_oldest_evicts_a_sample_the_link_does_not_own:PASS
+test\test_delivery\test_main.cpp:675:latest_value_replaces_the_waiting_sample:PASS
+test\test_delivery\test_main.cpp:676:attempts_are_bounded_and_expiry_is_counted:PASS
+test\test_delivery\test_main.cpp:677:not_admitted_sample_is_dropped_and_counted:PASS
+test\test_delivery\test_main.cpp:678:submitted_bytes_are_copied_at_once:PASS
+test\test_delivery\test_main.cpp:679:another_submitter_cannot_hide_an_outcome:PASS
+test\test_delivery\test_main.cpp:680:record_header_carries_stream_and_wrapping_sequence:PASS
+test\test_delivery\test_main.cpp:681:store_and_forward_survives_power_loss:PASS
+test\test_delivery\test_main.cpp:682:store_failures_are_reported_never_hidden:PASS
+test\test_delivery\test_main.cpp:683:invalid_queue_settings_are_refused:PASS
+test\test_delivery\test_main.cpp:684:queue_matches_its_reference_model:PASS
+test\test_delivery\test_main.cpp:685:record_filter_detects_duplicates_across_the_sequence_wrap:PASS
+test\test_delivery\test_main.cpp:686:record_filter_keeps_the_previous_stream_after_a_client_restart:PASS
+test\test_delivery\test_main.cpp:687:record_sink_strips_the_header_and_delivers_once:PASS
+test\test_delivery\test_main.cpp:688:lost_ack_resend_reaches_the_application_once:PASS
+test\test_delivery\test_main.cpp:689:without_record_sink_a_resent_sample_is_delivered_twice:PASS
+test\test_delivery\test_main.cpp:690:store_and_forward_record_is_delivered_once_across_a_client_reset:PASS
+RESOURCE,host_only=1,sizeof_payload_queue=728,sizeof_record_filter=3072,sizeof_record_sink=3108,sizeof_restart_guard=80,sizeof_radio_supervisor=56,sizeof_link=11176,sizeof_telemetry=136
+RESOURCE,host_only=1,queue_submit_full_ns=157,record_filter_check_accept_ns=10,duplicates=99936
+test\test_delivery\test_main.cpp:691:resource_report_host_only:PASS
+
+-----------------------
+25 Tests 0 Failures 0 Ignored
+OK
+
+--------------- native:test_delivery [PASSED] Took 2.56 seconds ---------------
+
+Processing test_fault_injection in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_fault_injection\test_main.cpp:446:gateway_outage_backpressures_and_recovers_in_order:PASS
+test\test_fault_injection\test_main.cpp:447:unreachable_client_is_reported_while_peers_deliver:PASS
+test\test_fault_injection\test_main.cpp:448:radio_stall_is_bounded_and_recovers:PASS
+test\test_fault_injection\test_main.cpp:449:prolonged_interference_sends_nothing_unscheduled:PASS
+test\test_fault_injection\test_main.cpp:450:late_events_never_produce_a_false_ack:PASS
+test\test_fault_injection\test_main.cpp:451:replayed_packets_are_never_delivered:PASS
+test\test_fault_injection\test_main.cpp:452:gateway_reset_before_the_ack_is_absorbed_by_the_record_id:PASS
+test\test_fault_injection\test_main.cpp:453:repeated_brownouts_lose_nothing_durable:PASS
+STRESS,seed=20261210,frames=400,clients=4,submitted=336,queue_full=538,stored=336,offers=336,duplicate_offers=0,gateway_resets=2,client_resets=10,brownouts=3,replays=2433,record_duplicates=1
+STRESS_CLIENT,id=2,stored=93,queued=0,in_flight=0,head_attempts=0,issue=4,beacon_missed=0,result=1,accepted=25
+STRESS_CLIENT,id=3,stored=80,queued=0,in_flight=0,head_attempts=0,issue=4,beacon_missed=0,result=1,accepted=33
+STRESS_CLIENT,id=4,stored=84,queued=0,in_flight=0,head_attempts=0,issue=4,beacon_missed=0,result=1,accepted=41
+STRESS_CLIENT,id=5,stored=79,queued=0,in_flight=0,head_attempts=0,issue=4,beacon_missed=0,result=1,accepted=16
+test\test_fault_injection\test_main.cpp:454:long_randomized_stress_keeps_every_invariant:PASS
+SOAK,reliability_brownout_jam,seed=551,frames=150,clients=8,tx=1113,data_tx=324,gateway_accepted=142,client_accepted=141,missing=43,unknown=1,refused=0,gateway_reboots=11,worst_healthy_gap_frames=20
+SOAK_FAULTS,seed=551,brownouts=8
+SOAK,reliability_brownout_jam,seed=552,frames=150,clients=8,tx=1152,data_tx=404,gateway_accepted=98,client_accepted=97,missing=72,unknown=7,refused=0,gateway_reboots=5,worst_healthy_gap_frames=42
+SOAK_FAULTS,seed=552,brownouts=4
+SOAK,reliability_brownout_jam,seed=553,frames=150,clients=8,tx=1189,data_tx=370,gateway_accepted=124,client_accepted=123,missing=60,unknown=2,refused=1,gateway_reboots=6,worst_healthy_gap_frames=37
+SOAK_FAULTS,seed=553,brownouts=5
+test\test_fault_injection\test_main.cpp:455:soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning:PASS
+
+-----------------------
+10 Tests 0 Failures 0 Ignored
+OK
+
+----------- native:test_fault_injection [PASSED] Took 76.86 seconds -----------
+
+Processing test_recovery in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_recovery\test_main.cpp:499:reset_reasons_are_classified:PASS
+test\test_recovery\test_main.cpp:500:hold_doubles_from_the_third_abnormal_reset_and_is_capped:PASS
+test\test_recovery\test_main.cpp:501:repeated_abnormal_resets_build_a_persisted_backoff:PASS
+test\test_recovery\test_main.cpp:502:stable_run_clears_the_count_once_inside_a_write_window:PASS
+test\test_recovery\test_main.cpp:503:interrupted_or_corrupt_writes_keep_the_previous_history:PASS
+test\test_recovery\test_main.cpp:504:unreadable_or_corrupt_history_never_blocks_the_start:PASS
+test\test_recovery\test_main.cpp:505:newest_copy_wins_across_the_sequence_wrap:PASS
+test\test_recovery\test_main.cpp:506:restart_history_matches_its_model_under_random_faults:PASS
+test\test_recovery\test_main.cpp:507:radio_restarts_are_bounded_then_degraded:PASS
+test\test_recovery\test_main.cpp:508:radio_attempts_per_day_stay_bounded:PASS
+test\test_recovery\test_main.cpp:509:silent_link_earns_one_restart_per_episode:PASS
+test\test_recovery\test_main.cpp:510:third_watchdog_reset_holds_the_radio_and_keeps_the_console:PASS
+test\test_recovery\test_main.cpp:511:power_on_boot_neither_holds_nor_writes:PASS
+test\test_recovery\test_main.cpp:512:failed_radio_start_is_retried_a_bounded_number_of_times:PASS
+test\test_recovery\test_main.cpp:513:radio_fault_while_running_restarts_the_radio:PASS
+test\test_recovery\test_main.cpp:514:health_line_fits_with_every_field_at_its_widest:PASS
+test\test_recovery\test_main.cpp:515:deadline_comparison_is_wrap_safe:PASS
+test\test_recovery\test_main.cpp:516:reboot_settles_across_the_micros_wrap:PASS
+test\test_recovery\test_main.cpp:517:link_delivers_across_clock_wrap_points:PASS
+
+-----------------------
+19 Tests 0 Failures 0 Ignored
+OK
+
+--------------- native:test_recovery [PASSED] Took 2.29 seconds ---------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_delivery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fault_injection       SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_recovery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_delivery              PASSED    00:00:02.562
+native                         test_display               SKIPPED
+native                         test_fault_injection       PASSED    00:01:16.864
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_recovery              PASSED    00:00:02.288
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               SKIPPED
+native                         test_secure_link           SKIPPED
+native                         test_serial_logger         SKIPPED
+native                         test_sx1262_adapter        SKIPPED
+================= 54 test cases: 54 succeeded in 00:01:21.714 =================
+Exit code: 0
