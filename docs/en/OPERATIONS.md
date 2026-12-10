@@ -211,12 +211,17 @@ The widest case of each line is tested against the 640 B log slot.
 fixed sizes. RadioLib builds with static SPI buffers (ERR-009).
 
 **Static memory.** Firmware RAM and flash usage come from the build
-output; the iteration 055 build log holds the values before and after.
+output: the default image uses 49,848 B of RAM and 459,532 B of flash,
+against 49,512 B and 453,116 B on `main` before this change (+336 B,
++6,416 B; compile evidence, iteration 055 build and base-size logs).
 `RecordFilter` (3 KiB) and `PayloadQueue` (728 B on the host) exist only when
 an application creates them. The link adds 128 B of reachability counts.
 
 **Stack.** `tools/stack_report.py` lists the compiler's frame sizes from a
-build with `-fstack-usage`. It reports single frames; the deepest chain
+build with `-fstack-usage`. In the iteration 055 build every frame is
+static; the largest is the existing `SerialLogger::event` at 1,056 B, and
+the largest new one is `FirmwareRuntime::reportHealth` at 864 B (one
+640 B line), run only on `status` and `health`. It reports single frames; the deepest chain
 needs a call graph, and the free loop stack on the board is reported by
 `SECURITY_MEMORY` and is NOT MEASURED on this release.
 

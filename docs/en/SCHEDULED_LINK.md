@@ -579,7 +579,7 @@ that needs the ACK to mean durable storage refuses what it could not
 persist. The callback runs inside the DATA slot, and the link records its
 longest run as `worst_sink_us`; a slow store buffers and refuses when
 full instead of blocking. The bytes are valid only during the call.
-[Operations](OPERATIONS.md#delivery-semantics)
+[Operations](OPERATIONS.md)
 
 The link holds one sample per Client and sends it in one frame. After
 `MISSING`, `UNKNOWN` or a reset it does not send it again on its own: an

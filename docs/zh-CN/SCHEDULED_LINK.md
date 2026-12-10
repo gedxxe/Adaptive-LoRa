@@ -435,7 +435,7 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 
 ### 交付语义
 
-固件分别报告四个阶段：射频接收（`rx_packets`）、认证接收（`authenticated`）、应用接收（`app_accepted`）和持久保存（`app_persisted`）。网关应用可以通过 `PayloadPort::Sink` 应答，返回 `REFUSED`、`ACCEPTED`、`PERSISTED` 或 `DUPLICATE`。布尔型 `Receiver` 仍然可用：`true` 等于 `ACCEPTED`，`false` 等于 `REFUSED`。`ACCEPTED`、`PERSISTED` 和 `DUPLICATE` 会置位 ACK，因此客户端的 `ACCEPTED` 表示网关应用已接收样本。只有应用能报告 `PERSISTED`，且只有网关可见：v7 空口不把持久化结果传回客户端。若应用要求 ACK 等同于持久保存，则对未能保存的数据返回拒收。回调在 DATA 时隙内运行，链路把最长耗时记为 `worst_sink_us`；慢速存储应先缓冲，满时拒收，而不是阻塞。字节只在回调期间有效。[运行](OPERATIONS.md#交付语义)
+固件分别报告四个阶段：射频接收（`rx_packets`）、认证接收（`authenticated`）、应用接收（`app_accepted`）和持久保存（`app_persisted`）。网关应用可以通过 `PayloadPort::Sink` 应答，返回 `REFUSED`、`ACCEPTED`、`PERSISTED` 或 `DUPLICATE`。布尔型 `Receiver` 仍然可用：`true` 等于 `ACCEPTED`，`false` 等于 `REFUSED`。`ACCEPTED`、`PERSISTED` 和 `DUPLICATE` 会置位 ACK，因此客户端的 `ACCEPTED` 表示网关应用已接收样本。只有应用能报告 `PERSISTED`，且只有网关可见：v7 空口不把持久化结果传回客户端。若应用要求 ACK 等同于持久保存，则对未能保存的数据返回拒收。回调在 DATA 时隙内运行，链路把最长耗时记为 `worst_sink_us`；慢速存储应先缓冲，满时拒收，而不是阻塞。字节只在回调期间有效。[运行](OPERATIONS.md)
 
 链路为每个客户端保留一个样本，并在一帧内发送。出现 `MISSING`、`UNKNOWN` 或重启后，链路不会自行重发：若网关应用已接收而 ACK 丢失，重发会造成第二次交付。同一帧内，网关已收到的 DATA 重传计为重复，不再交付。
 

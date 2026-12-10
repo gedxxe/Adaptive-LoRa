@@ -1,0 +1,420 @@
+Iteration 055 reliability mutation runs. Each run removes one rule from the
+source, runs the suite that covers it, and restores the file. A run must fail.
+
+## M1 a refusal counts as an ACK
+File: src/common/protocol/payload_types.h
+Removed:
+    constexpr bool sinkAcknowledges(SinkResult result) { return result != SinkResult::REFUSED; }
+Replaced by:
+    constexpr bool sinkAcknowledges(SinkResult) { return true; }
+$ pio test -e native -f test_delivery
+test\test_delivery\test_main.cpp:667: ack_means_application_acceptance_not_durability	[PASSED]
+test\test_delivery\test_main.cpp:668: durable_stage_is_reported_only_by_the_sink	[PASSED]
+test\test_delivery\test_main.cpp:113: refusing_sink_never_produces_an_ack: Expected 2 Was 1	[FAILED]
+test\test_delivery\test_main.cpp:670: boolean_receiver_keeps_its_meaning	[PASSED]
+test\test_delivery\test_main.cpp:671: sink_duration_is_measured	[PASSED]
+test\test_delivery\test_main.cpp:672: replayed_packet_counts_as_radio_but_not_authenticated	[PASSED]
+test\test_delivery\test_main.cpp:673: ordered_queue_keeps_order_and_refuses_when_full	[PASSED]
+test\test_delivery\test_main.cpp:674: drop_oldest_evicts_a_sample_the_link_does_not_own	[PASSED]
+test\test_delivery\test_main.cpp:675: latest_value_replaces_the_waiting_sample	[PASSED]
+test\test_delivery\test_main.cpp:676: attempts_are_bounded_and_expiry_is_counted	[PASSED]
+test\test_delivery\test_main.cpp:677: not_admitted_sample_is_dropped_and_counted	[PASSED]
+test\test_delivery\test_main.cpp:678: submitted_bytes_are_copied_at_once	[PASSED]
+test\test_delivery\test_main.cpp:679: another_submitter_cannot_hide_an_outcome	[PASSED]
+test\test_delivery\test_main.cpp:680: record_header_carries_stream_and_wrapping_sequence	[PASSED]
+test\test_delivery\test_main.cpp:681: store_and_forward_survives_power_loss	[PASSED]
+test\test_delivery\test_main.cpp:682: store_failures_are_reported_never_hidden	[PASSED]
+test\test_delivery\test_main.cpp:683: invalid_queue_settings_are_refused	[PASSED]
+test\test_delivery\test_main.cpp:684: queue_matches_its_reference_model	[PASSED]
+test\test_delivery\test_main.cpp:685: record_filter_detects_duplicates_across_the_sequence_wrap	[PASSED]
+test\test_delivery\test_main.cpp:686: record_filter_keeps_the_previous_stream_after_a_client_restart	[PASSED]
+test\test_delivery\test_main.cpp:687: record_sink_strips_the_header_and_delivers_once	[PASSED]
+test\test_delivery\test_main.cpp:688: lost_ack_resend_reaches_the_application_once	[PASSED]
+test\test_delivery\test_main.cpp:689: without_record_sink_a_resent_sample_is_delivered_twice	[PASSED]
+test\test_delivery\test_main.cpp:690: store_and_forward_record_is_delivered_once_across_a_client_reset	[PASSED]
+test\test_delivery\test_main.cpp:691: resource_report_host_only	[PASSED]
+--------------- native:test_delivery [ERRORED] Took 3.81 seconds ---------------
+native         test_delivery  ERRORED   00:00:03.812
+Exit code: 1
+Verdict: KILLED
+
+## M2 the durable stage is not counted
+File: src/app/multiclient_link.cpp
+Removed:
+        if (stage == SinkResult::PERSISTED) ++telemetry_.persisted;
+Replaced by:
+    (nothing)
+$ pio test -e native -f test_delivery
+test\test_delivery\test_main.cpp:667: ack_means_application_acceptance_not_durability	[PASSED]
+test\test_delivery\test_main.cpp:102: durable_stage_is_reported_only_by_the_sink: Expected 1 Was 0	[FAILED]
+test\test_delivery\test_main.cpp:669: refusing_sink_never_produces_an_ack	[PASSED]
+test\test_delivery\test_main.cpp:670: boolean_receiver_keeps_its_meaning	[PASSED]
+test\test_delivery\test_main.cpp:671: sink_duration_is_measured	[PASSED]
+test\test_delivery\test_main.cpp:672: replayed_packet_counts_as_radio_but_not_authenticated	[PASSED]
+test\test_delivery\test_main.cpp:673: ordered_queue_keeps_order_and_refuses_when_full	[PASSED]
+test\test_delivery\test_main.cpp:674: drop_oldest_evicts_a_sample_the_link_does_not_own	[PASSED]
+test\test_delivery\test_main.cpp:675: latest_value_replaces_the_waiting_sample	[PASSED]
+test\test_delivery\test_main.cpp:676: attempts_are_bounded_and_expiry_is_counted	[PASSED]
+test\test_delivery\test_main.cpp:677: not_admitted_sample_is_dropped_and_counted	[PASSED]
+test\test_delivery\test_main.cpp:678: submitted_bytes_are_copied_at_once	[PASSED]
+test\test_delivery\test_main.cpp:679: another_submitter_cannot_hide_an_outcome	[PASSED]
+test\test_delivery\test_main.cpp:680: record_header_carries_stream_and_wrapping_sequence	[PASSED]
+test\test_delivery\test_main.cpp:681: store_and_forward_survives_power_loss	[PASSED]
+test\test_delivery\test_main.cpp:682: store_failures_are_reported_never_hidden	[PASSED]
+test\test_delivery\test_main.cpp:683: invalid_queue_settings_are_refused	[PASSED]
+test\test_delivery\test_main.cpp:684: queue_matches_its_reference_model	[PASSED]
+test\test_delivery\test_main.cpp:685: record_filter_detects_duplicates_across_the_sequence_wrap	[PASSED]
+test\test_delivery\test_main.cpp:686: record_filter_keeps_the_previous_stream_after_a_client_restart	[PASSED]
+test\test_delivery\test_main.cpp:687: record_sink_strips_the_header_and_delivers_once	[PASSED]
+test\test_delivery\test_main.cpp:688: lost_ack_resend_reaches_the_application_once	[PASSED]
+test\test_delivery\test_main.cpp:689: without_record_sink_a_resent_sample_is_delivered_twice	[PASSED]
+test\test_delivery\test_main.cpp:690: store_and_forward_record_is_delivered_once_across_a_client_reset	[PASSED]
+test\test_delivery\test_main.cpp:691: resource_report_host_only	[PASSED]
+--------------- native:test_delivery [ERRORED] Took 3.73 seconds ---------------
+native         test_delivery  ERRORED   00:00:03.728
+Exit code: 1
+Verdict: KILLED
+
+## M3 the queue ignores its capacity
+File: src/app/payload_queue.cpp
+Removed:
+    if (settings_.policy != QueuePolicy::LATEST_VALUE && count_ >= settings_.capacity) {
+Replaced by:
+    if (settings_.policy != QueuePolicy::LATEST_VALUE && count_ >= kPayloadQueueDepth) {
+$ pio test -e native -f test_delivery
+test\test_delivery\test_main.cpp:667: ack_means_application_acceptance_not_durability	[PASSED]
+test\test_delivery\test_main.cpp:668: durable_stage_is_reported_only_by_the_sink	[PASSED]
+test\test_delivery\test_main.cpp:669: refusing_sink_never_produces_an_ack	[PASSED]
+test\test_delivery\test_main.cpp:670: boolean_receiver_keeps_its_meaning	[PASSED]
+test\test_delivery\test_main.cpp:671: sink_duration_is_measured	[PASSED]
+test\test_delivery\test_main.cpp:672: replayed_packet_counts_as_radio_but_not_authenticated	[PASSED]
+test\test_delivery\test_main.cpp:170: ordered_queue_keeps_order_and_refuses_when_full: Expected 5 Was 0	[FAILED]
+test\test_delivery\test_main.cpp:194: drop_oldest_evicts_a_sample_the_link_does_not_own: Expected 1 Was 0	[FAILED]
+test\test_delivery\test_main.cpp:675: latest_value_replaces_the_waiting_sample	[PASSED]
+test\test_delivery\test_main.cpp:676: attempts_are_bounded_and_expiry_is_counted	[PASSED]
+test\test_delivery\test_main.cpp:677: not_admitted_sample_is_dropped_and_counted	[PASSED]
+test\test_delivery\test_main.cpp:678: submitted_bytes_are_copied_at_once	[PASSED]
+test\test_delivery\test_main.cpp:679: another_submitter_cannot_hide_an_outcome	[PASSED]
+test\test_delivery\test_main.cpp:680: record_header_carries_stream_and_wrapping_sequence	[PASSED]
+test\test_delivery\test_main.cpp:681: store_and_forward_survives_power_loss	[PASSED]
+test\test_delivery\test_main.cpp:682: store_failures_are_reported_never_hidden	[PASSED]
+test\test_delivery\test_main.cpp:683: invalid_queue_settings_are_refused	[PASSED]
+test\test_delivery\test_main.cpp:435: queue_matches_its_reference_model: Expected 5 Was 6	[FAILED]
+test\test_delivery\test_main.cpp:685: record_filter_detects_duplicates_across_the_sequence_wrap	[PASSED]
+test\test_delivery\test_main.cpp:686: record_filter_keeps_the_previous_stream_after_a_client_restart	[PASSED]
+test\test_delivery\test_main.cpp:687: record_sink_strips_the_header_and_delivers_once	[PASSED]
+test\test_delivery\test_main.cpp:688: lost_ack_resend_reaches_the_application_once	[PASSED]
+test\test_delivery\test_main.cpp:689: without_record_sink_a_resent_sample_is_delivered_twice	[PASSED]
+test\test_delivery\test_main.cpp:690: store_and_forward_record_is_delivered_once_across_a_client_reset	[PASSED]
+test\test_delivery\test_main.cpp:691: resource_report_host_only	[PASSED]
+--------------- native:test_delivery [ERRORED] Took 2.89 seconds ---------------
+native         test_delivery  ERRORED   00:00:02.891
+Exit code: 1
+Verdict: KILLED
+
+## M4 RecordSink forwards duplicates
+File: src/app/record_filter.cpp
+Removed:
+                ++counters_.duplicates;
+                return SinkResult::DUPLICATE;
+            case RecordFilter::Verdict::STALE:
+Replaced by:
+                break;
+            case RecordFilter::Verdict::STALE:
+$ pio test -e native -f test_delivery
+test\test_delivery\test_main.cpp:667: ack_means_application_acceptance_not_durability	[PASSED]
+test\test_delivery\test_main.cpp:668: durable_stage_is_reported_only_by_the_sink	[PASSED]
+test\test_delivery\test_main.cpp:669: refusing_sink_never_produces_an_ack	[PASSED]
+test\test_delivery\test_main.cpp:670: boolean_receiver_keeps_its_meaning	[PASSED]
+test\test_delivery\test_main.cpp:671: sink_duration_is_measured	[PASSED]
+test\test_delivery\test_main.cpp:672: replayed_packet_counts_as_radio_but_not_authenticated	[PASSED]
+test\test_delivery\test_main.cpp:673: ordered_queue_keeps_order_and_refuses_when_full	[PASSED]
+test\test_delivery\test_main.cpp:674: drop_oldest_evicts_a_sample_the_link_does_not_own	[PASSED]
+test\test_delivery\test_main.cpp:675: latest_value_replaces_the_waiting_sample	[PASSED]
+test\test_delivery\test_main.cpp:676: attempts_are_bounded_and_expiry_is_counted	[PASSED]
+test\test_delivery\test_main.cpp:677: not_admitted_sample_is_dropped_and_counted	[PASSED]
+test\test_delivery\test_main.cpp:678: submitted_bytes_are_copied_at_once	[PASSED]
+test\test_delivery\test_main.cpp:679: another_submitter_cannot_hide_an_outcome	[PASSED]
+test\test_delivery\test_main.cpp:680: record_header_carries_stream_and_wrapping_sequence	[PASSED]
+test\test_delivery\test_main.cpp:681: store_and_forward_survives_power_loss	[PASSED]
+test\test_delivery\test_main.cpp:682: store_failures_are_reported_never_hidden	[PASSED]
+test\test_delivery\test_main.cpp:683: invalid_queue_settings_are_refused	[PASSED]
+test\test_delivery\test_main.cpp:684: queue_matches_its_reference_model	[PASSED]
+test\test_delivery\test_main.cpp:685: record_filter_detects_duplicates_across_the_sequence_wrap	[PASSED]
+test\test_delivery\test_main.cpp:686: record_filter_keeps_the_previous_stream_after_a_client_restart	[PASSED]
+test\test_delivery\test_main.cpp:516: record_sink_strips_the_header_and_delivers_once: Expected 3 Was 1	[FAILED]
+test\test_delivery\test_main.cpp:572: lost_ack_resend_reaches_the_application_once: Expected 1 Was 2	[FAILED]
+test\test_delivery\test_main.cpp:689: without_record_sink_a_resent_sample_is_delivered_twice	[PASSED]
+test\test_delivery\test_main.cpp:619: store_and_forward_record_is_delivered_once_across_a_client_reset: Expected 1 Was 2	[FAILED]
+test\test_delivery\test_main.cpp:691: resource_report_host_only	[PASSED]
+--------------- native:test_delivery [ERRORED] Took 2.65 seconds ---------------
+native         test_delivery  ERRORED   00:00:02.655
+Exit code: 1
+Verdict: KILLED
+
+## M5 RecordFilter compares sequences without serial order
+File: src/app/record_filter.cpp
+Removed:
+        const auto ahead = static_cast<int16_t>(uint16_t(sequence - window.highest));
+        if (ahead > 0) return Verdict::NEW;
+Replaced by:
+        const auto ahead = int(sequence) - int(window.highest);
+        if (ahead > 0) return Verdict::NEW;
+$ pio test -e native -f test_delivery
+test\test_delivery\test_main.cpp:667: ack_means_application_acceptance_not_durability	[PASSED]
+test\test_delivery\test_main.cpp:668: durable_stage_is_reported_only_by_the_sink	[PASSED]
+test\test_delivery\test_main.cpp:669: refusing_sink_never_produces_an_ack	[PASSED]
+test\test_delivery\test_main.cpp:670: boolean_receiver_keeps_its_meaning	[PASSED]
+test\test_delivery\test_main.cpp:671: sink_duration_is_measured	[PASSED]
+test\test_delivery\test_main.cpp:672: replayed_packet_counts_as_radio_but_not_authenticated	[PASSED]
+test\test_delivery\test_main.cpp:673: ordered_queue_keeps_order_and_refuses_when_full	[PASSED]
+test\test_delivery\test_main.cpp:674: drop_oldest_evicts_a_sample_the_link_does_not_own	[PASSED]
+test\test_delivery\test_main.cpp:675: latest_value_replaces_the_waiting_sample	[PASSED]
+test\test_delivery\test_main.cpp:676: attempts_are_bounded_and_expiry_is_counted	[PASSED]
+test\test_delivery\test_main.cpp:677: not_admitted_sample_is_dropped_and_counted	[PASSED]
+test\test_delivery\test_main.cpp:678: submitted_bytes_are_copied_at_once	[PASSED]
+test\test_delivery\test_main.cpp:679: another_submitter_cannot_hide_an_outcome	[PASSED]
+test\test_delivery\test_main.cpp:680: record_header_carries_stream_and_wrapping_sequence	[PASSED]
+test\test_delivery\test_main.cpp:681: store_and_forward_survives_power_loss	[PASSED]
+test\test_delivery\test_main.cpp:682: store_failures_are_reported_never_hidden	[PASSED]
+test\test_delivery\test_main.cpp:683: invalid_queue_settings_are_refused	[PASSED]
+test\test_delivery\test_main.cpp:684: queue_matches_its_reference_model	[PASSED]
+test\test_delivery\test_main.cpp:480: record_filter_detects_duplicates_across_the_sequence_wrap: Expected 0 Was 2	[FAILED]
+test\test_delivery\test_main.cpp:686: record_filter_keeps_the_previous_stream_after_a_client_restart	[PASSED]
+test\test_delivery\test_main.cpp:687: record_sink_strips_the_header_and_delivers_once	[PASSED]
+test\test_delivery\test_main.cpp:688: lost_ack_resend_reaches_the_application_once	[PASSED]
+test\test_delivery\test_main.cpp:689: without_record_sink_a_resent_sample_is_delivered_twice	[PASSED]
+test\test_delivery\test_main.cpp:690: store_and_forward_record_is_delivered_once_across_a_client_reset	[PASSED]
+test\test_delivery\test_main.cpp:691: resource_report_host_only	[PASSED]
+--------------- native:test_delivery [ERRORED] Took 2.55 seconds ---------------
+native         test_delivery  ERRORED   00:00:02.554
+Exit code: 1
+Verdict: KILLED
+
+## M6 the reset history writes one key only
+File: src/app/restart_guard.cpp
+Removed:
+        const uint8_t next = uint8_t(slot_ ^ 1u);
+Replaced by:
+        const uint8_t next = 0;
+$ pio test -e native -f test_recovery
+test\test_recovery\test_main.cpp:499: reset_reasons_are_classified	[PASSED]
+test\test_recovery\test_main.cpp:500: hold_doubles_from_the_third_abnormal_reset_and_is_capped	[PASSED]
+test\test_recovery\test_main.cpp:501: repeated_abnormal_resets_build_a_persisted_backoff	[PASSED]
+test\test_recovery\test_main.cpp:502: stable_run_clears_the_count_once_inside_a_write_window	[PASSED]
+test\test_recovery\test_main.cpp:123: interrupted_or_corrupt_writes_keep_the_previous_history: Expected 2 Was 0. The previous copy was lost	[FAILED]
+test\test_recovery\test_main.cpp:504: unreadable_or_corrupt_history_never_blocks_the_start	[PASSED]
+test\test_recovery\test_main.cpp:505: newest_copy_wins_across_the_sequence_wrap	[PASSED]
+test\test_recovery\test_main.cpp:188: restart_history_matches_its_model_under_random_faults: Expected 2 Was 0	[FAILED]
+test\test_recovery\test_main.cpp:507: radio_restarts_are_bounded_then_degraded	[PASSED]
+test\test_recovery\test_main.cpp:508: radio_attempts_per_day_stay_bounded	[PASSED]
+test\test_recovery\test_main.cpp:509: silent_link_earns_one_restart_per_episode	[PASSED]
+test\test_recovery\test_main.cpp:510: third_watchdog_reset_holds_the_radio_and_keeps_the_console	[PASSED]
+test\test_recovery\test_main.cpp:511: power_on_boot_neither_holds_nor_writes	[PASSED]
+test\test_recovery\test_main.cpp:512: failed_radio_start_is_retried_a_bounded_number_of_times	[PASSED]
+test\test_recovery\test_main.cpp:513: radio_fault_while_running_restarts_the_radio	[PASSED]
+test\test_recovery\test_main.cpp:514: health_line_fits_with_every_field_at_its_widest	[PASSED]
+test\test_recovery\test_main.cpp:515: deadline_comparison_is_wrap_safe	[PASSED]
+test\test_recovery\test_main.cpp:516: reboot_settles_across_the_micros_wrap	[PASSED]
+test\test_recovery\test_main.cpp:517: link_delivers_across_clock_wrap_points	[PASSED]
+--------------- native:test_recovery [ERRORED] Took 3.13 seconds ---------------
+native         test_recovery  ERRORED   00:00:03.132
+Exit code: 1
+Verdict: KILLED
+
+## M7 no restart hold
+File: src/app/restart_guard.cpp
+Removed:
+        holdUs_ = restartHoldUs(history_.consecutive);
+Replaced by:
+        holdUs_ = 0;
+$ pio test -e native -f test_recovery
+test\test_recovery\test_main.cpp:499: reset_reasons_are_classified	[PASSED]
+test\test_recovery\test_main.cpp:500: hold_doubles_from_the_third_abnormal_reset_and_is_capped	[PASSED]
+test\test_recovery\test_main.cpp:64: repeated_abnormal_resets_build_a_persisted_backoff: Expected TRUE Was FALSE	[FAILED]
+test\test_recovery\test_main.cpp:502: stable_run_clears_the_count_once_inside_a_write_window	[PASSED]
+test\test_recovery\test_main.cpp:120: interrupted_or_corrupt_writes_keep_the_previous_history: Expected TRUE Was FALSE	[FAILED]
+test\test_recovery\test_main.cpp:504: unreadable_or_corrupt_history_never_blocks_the_start	[PASSED]
+test\test_recovery\test_main.cpp:505: newest_copy_wins_across_the_sequence_wrap	[PASSED]
+test\test_recovery\test_main.cpp:189: restart_history_matches_its_model_under_random_faults: Expected 30000000 Was 0	[FAILED]
+test\test_recovery\test_main.cpp:507: radio_restarts_are_bounded_then_degraded	[PASSED]
+test\test_recovery\test_main.cpp:508: radio_attempts_per_day_stay_bounded	[PASSED]
+test\test_recovery\test_main.cpp:509: silent_link_earns_one_restart_per_episode	[PASSED]
+test\test_recovery\test_main.cpp:322: third_watchdog_reset_holds_the_radio_and_keeps_the_console: Expected 0 Was 1	[FAILED]
+test\test_recovery\test_main.cpp:511: power_on_boot_neither_holds_nor_writes	[PASSED]
+test\test_recovery\test_main.cpp:512: failed_radio_start_is_retried_a_bounded_number_of_times	[PASSED]
+test\test_recovery\test_main.cpp:513: radio_fault_while_running_restarts_the_radio	[PASSED]
+test\test_recovery\test_main.cpp:514: health_line_fits_with_every_field_at_its_widest	[PASSED]
+test\test_recovery\test_main.cpp:515: deadline_comparison_is_wrap_safe	[PASSED]
+test\test_recovery\test_main.cpp:516: reboot_settles_across_the_micros_wrap	[PASSED]
+test\test_recovery\test_main.cpp:517: link_delivers_across_clock_wrap_points	[PASSED]
+--------------- native:test_recovery [ERRORED] Took 2.30 seconds ---------------
+native         test_recovery  ERRORED   00:00:02.301
+Exit code: 1
+Verdict: KILLED
+
+## M8 radio restarts never stop
+File: src/app/radio_supervisor.cpp
+Removed:
+        if (attempts_ >= kRadioRestartLimit) {
+            health_ = RadioHealth::DEGRADED;
+Replaced by:
+        if (false) {
+            health_ = RadioHealth::DEGRADED;
+$ pio test -e native -f test_recovery
+test\test_recovery\test_main.cpp:499: reset_reasons_are_classified	[PASSED]
+test\test_recovery\test_main.cpp:500: hold_doubles_from_the_third_abnormal_reset_and_is_capped	[PASSED]
+test\test_recovery\test_main.cpp:501: repeated_abnormal_resets_build_a_persisted_backoff	[PASSED]
+test\test_recovery\test_main.cpp:502: stable_run_clears_the_count_once_inside_a_write_window	[PASSED]
+test\test_recovery\test_main.cpp:503: interrupted_or_corrupt_writes_keep_the_previous_history	[PASSED]
+test\test_recovery\test_main.cpp:504: unreadable_or_corrupt_history_never_blocks_the_start	[PASSED]
+test\test_recovery\test_main.cpp:505: newest_copy_wins_across_the_sequence_wrap	[PASSED]
+test\test_recovery\test_main.cpp:506: restart_history_matches_its_model_under_random_faults	[PASSED]
+test\test_recovery\test_main.cpp:223: radio_restarts_are_bounded_then_degraded: Expected 2 Was 1	[FAILED]
+test\test_recovery\test_main.cpp:244: radio_attempts_per_day_stay_bounded: Expected TRUE Was FALSE	[FAILED]
+test\test_recovery\test_main.cpp:509: silent_link_earns_one_restart_per_episode	[PASSED]
+test\test_recovery\test_main.cpp:510: third_watchdog_reset_holds_the_radio_and_keeps_the_console	[PASSED]
+test\test_recovery\test_main.cpp:511: power_on_boot_neither_holds_nor_writes	[PASSED]
+test\test_recovery\test_main.cpp:361: failed_radio_start_is_retried_a_bounded_number_of_times: Expected 4 Was 5	[FAILED]
+test\test_recovery\test_main.cpp:513: radio_fault_while_running_restarts_the_radio	[PASSED]
+test\test_recovery\test_main.cpp:514: health_line_fits_with_every_field_at_its_widest	[PASSED]
+test\test_recovery\test_main.cpp:515: deadline_comparison_is_wrap_safe	[PASSED]
+test\test_recovery\test_main.cpp:516: reboot_settles_across_the_micros_wrap	[PASSED]
+test\test_recovery\test_main.cpp:517: link_delivers_across_clock_wrap_points	[PASSED]
+--------------- native:test_recovery [ERRORED] Took 2.37 seconds ---------------
+native         test_recovery  ERRORED   00:00:02.374
+Exit code: 1
+Verdict: KILLED
+
+## M9 the watchdog runs during a deferred radio start
+File: src/app/firmware_runtime.cpp
+Removed:
+            if (kLoopWatchdog) disableLoopWDT();  // RadioLib detection can outlast 5 s (ERR-098).
+Replaced by:
+    (nothing)
+$ pio test -e native -f test_recovery
+test\test_recovery\test_main.cpp:499: reset_reasons_are_classified	[PASSED]
+test\test_recovery\test_main.cpp:500: hold_doubles_from_the_third_abnormal_reset_and_is_capped	[PASSED]
+test\test_recovery\test_main.cpp:501: repeated_abnormal_resets_build_a_persisted_backoff	[PASSED]
+test\test_recovery\test_main.cpp:502: stable_run_clears_the_count_once_inside_a_write_window	[PASSED]
+test\test_recovery\test_main.cpp:503: interrupted_or_corrupt_writes_keep_the_previous_history	[PASSED]
+test\test_recovery\test_main.cpp:504: unreadable_or_corrupt_history_never_blocks_the_start	[PASSED]
+test\test_recovery\test_main.cpp:505: newest_copy_wins_across_the_sequence_wrap	[PASSED]
+test\test_recovery\test_main.cpp:506: restart_history_matches_its_model_under_random_faults	[PASSED]
+test\test_recovery\test_main.cpp:507: radio_restarts_are_bounded_then_degraded	[PASSED]
+test\test_recovery\test_main.cpp:508: radio_attempts_per_day_stay_bounded	[PASSED]
+test\test_recovery\test_main.cpp:509: silent_link_earns_one_restart_per_episode	[PASSED]
+test\test_recovery\test_main.cpp:338: third_watchdog_reset_holds_the_radio_and_keeps_the_console: Expected 1 Was 0	[FAILED]
+test\test_recovery\test_main.cpp:511: power_on_boot_neither_holds_nor_writes	[PASSED]
+test\test_recovery\test_main.cpp:512: failed_radio_start_is_retried_a_bounded_number_of_times	[PASSED]
+test\test_recovery\test_main.cpp:513: radio_fault_while_running_restarts_the_radio	[PASSED]
+test\test_recovery\test_main.cpp:514: health_line_fits_with_every_field_at_its_widest	[PASSED]
+test\test_recovery\test_main.cpp:515: deadline_comparison_is_wrap_safe	[PASSED]
+test\test_recovery\test_main.cpp:516: reboot_settles_across_the_micros_wrap	[PASSED]
+test\test_recovery\test_main.cpp:517: link_delivers_across_clock_wrap_points	[PASSED]
+--------------- native:test_recovery [ERRORED] Took 2.46 seconds ---------------
+native         test_recovery  ERRORED   00:00:02.465
+Exit code: 1
+Verdict: KILLED
+
+## M10 unreachable Clients are not counted
+File: src/app/multiclient_link.cpp
+Removed:
+                else if (silent < UINT8_MAX) ++silent;
+Replaced by:
+                else silent = 0;
+$ pio test -e native -f test_fault_injection
+test\test_fault_injection\test_main.cpp:446: gateway_outage_backpressures_and_recovers_in_order	[PASSED]
+test\test_fault_injection\test_main.cpp:167: unreachable_client_is_reported_while_peers_deliver: Expected 1 Was 0	[FAILED]
+test\test_fault_injection\test_main.cpp:448: radio_stall_is_bounded_and_recovers	[PASSED]
+test\test_fault_injection\test_main.cpp:449: prolonged_interference_sends_nothing_unscheduled	[PASSED]
+test\test_fault_injection\test_main.cpp:450: late_events_never_produce_a_false_ack	[PASSED]
+test\test_fault_injection\test_main.cpp:451: replayed_packets_are_never_delivered	[PASSED]
+test\test_fault_injection\test_main.cpp:452: gateway_reset_before_the_ack_is_absorbed_by_the_record_id	[PASSED]
+test\test_fault_injection\test_main.cpp:453: repeated_brownouts_lose_nothing_durable	[PASSED]
+test\test_fault_injection\test_main.cpp:454: long_randomized_stress_keeps_every_invariant	[PASSED]
+test\test_fault_injection\test_main.cpp:455: soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning	[PASSED]
+----------- native:test_fault_injection [ERRORED] Took 76.49 seconds -----------
+native         test_fault_injection  ERRORED   00:01:16.492
+Exit code: 1
+Verdict: KILLED
+
+## M11 a Client never reports lost Beacons
+File: src/app/multiclient_link.cpp
+Removed:
+            telemetry_.beaconMissedPeriods = periods > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(periods);
+Replaced by:
+            telemetry_.beaconMissedPeriods = 0 * periods;
+$ pio test -e native -f test_fault_injection
+test\test_fault_injection\test_main.cpp:147: gateway_outage_backpressures_and_recovers_in_order: Expected TRUE Was FALSE	[FAILED]
+test\test_fault_injection\test_main.cpp:447: unreachable_client_is_reported_while_peers_deliver	[PASSED]
+test\test_fault_injection\test_main.cpp:448: radio_stall_is_bounded_and_recovers	[PASSED]
+test\test_fault_injection\test_main.cpp:449: prolonged_interference_sends_nothing_unscheduled	[PASSED]
+test\test_fault_injection\test_main.cpp:450: late_events_never_produce_a_false_ack	[PASSED]
+test\test_fault_injection\test_main.cpp:451: replayed_packets_are_never_delivered	[PASSED]
+test\test_fault_injection\test_main.cpp:452: gateway_reset_before_the_ack_is_absorbed_by_the_record_id	[PASSED]
+test\test_fault_injection\test_main.cpp:453: repeated_brownouts_lose_nothing_durable	[PASSED]
+test\test_fault_injection\test_main.cpp:454: long_randomized_stress_keeps_every_invariant	[PASSED]
+test\test_fault_injection\test_main.cpp:455: soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning	[PASSED]
+----------- native:test_fault_injection [ERRORED] Took 76.35 seconds -----------
+native         test_fault_injection  ERRORED   00:01:16.346
+Exit code: 1
+Verdict: KILLED
+
+## M12 an UNKNOWN outcome is taken as delivered
+File: src/app/payload_queue.cpp
+Removed:
+            case PayloadResult::ACCEPTED:
+                ++counters_.delivered;
+Replaced by:
+            case PayloadResult::UNKNOWN:
+            case PayloadResult::ACCEPTED:
+                ++counters_.delivered;
+$ pio test -e native -f test_fault_injection
+test\test_fault_injection\test_main.cpp:446: gateway_outage_backpressures_and_recovers_in_order	[PASSED]
+test\test_fault_injection\test_main.cpp:447: unreachable_client_is_reported_while_peers_deliver	[PASSED]
+test\test_fault_injection\test_main.cpp:448: radio_stall_is_bounded_and_recovers	[PASSED]
+test\test_fault_injection\test_main.cpp:449: prolonged_interference_sends_nothing_unscheduled	[PASSED]
+test\test_fault_injection\test_main.cpp:450: late_events_never_produce_a_false_ack	[PASSED]
+test\test_fault_injection\test_main.cpp:451: replayed_packets_are_never_delivered	[PASSED]
+test\test_fault_injection\test_main.cpp:272: gateway_reset_before_the_ack_is_absorbed_by_the_record_id: Expected 1 Was 0	[FAILED]
+test\test_fault_injection\test_main.cpp:453: repeated_brownouts_lose_nothing_durable	[PASSED]
+test\test_fault_injection\test_main.cpp:67: long_randomized_stress_keeps_every_invariant: False ACK: a record left the Client store before the Gateway stored it	[FAILED]
+test\test_fault_injection\test_main.cpp:455: soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning	[PASSED]
+----------- native:test_fault_injection [ERRORED] Took 48.46 seconds -----------
+native         test_fault_injection  ERRORED   00:00:48.455
+Exit code: 1
+Verdict: KILLED
+
+## M13 health lines are never reported
+File: src/app/firmware_runtime.cpp
+Removed:
+        if (formatHealth(line, sizeof(line), in)) log_.text(line);
+Replaced by:
+        (void)in;
+$ pio test -e native -f test_recovery
+test\test_recovery\test_main.cpp:499: reset_reasons_are_classified	[PASSED]
+test\test_recovery\test_main.cpp:500: hold_doubles_from_the_third_abnormal_reset_and_is_capped	[PASSED]
+test\test_recovery\test_main.cpp:501: repeated_abnormal_resets_build_a_persisted_backoff	[PASSED]
+test\test_recovery\test_main.cpp:502: stable_run_clears_the_count_once_inside_a_write_window	[PASSED]
+test\test_recovery\test_main.cpp:503: interrupted_or_corrupt_writes_keep_the_previous_history	[PASSED]
+test\test_recovery\test_main.cpp:504: unreadable_or_corrupt_history_never_blocks_the_start	[PASSED]
+test\test_recovery\test_main.cpp:505: newest_copy_wins_across_the_sequence_wrap	[PASSED]
+test\test_recovery\test_main.cpp:506: restart_history_matches_its_model_under_random_faults	[PASSED]
+test\test_recovery\test_main.cpp:507: radio_restarts_are_bounded_then_degraded	[PASSED]
+test\test_recovery\test_main.cpp:508: radio_attempts_per_day_stay_bounded	[PASSED]
+test\test_recovery\test_main.cpp:509: silent_link_earns_one_restart_per_episode	[PASSED]
+test\test_recovery\test_main.cpp:327: third_watchdog_reset_holds_the_radio_and_keeps_the_console: Expected TRUE Was FALSE	[FAILED]
+test\test_recovery\test_main.cpp:511: power_on_boot_neither_holds_nor_writes	[PASSED]
+test\test_recovery\test_main.cpp:366: failed_radio_start_is_retried_a_bounded_number_of_times: Expected TRUE Was FALSE	[FAILED]
+test\test_recovery\test_main.cpp:513: radio_fault_while_running_restarts_the_radio	[PASSED]
+test\test_recovery\test_main.cpp:514: health_line_fits_with_every_field_at_its_widest	[PASSED]
+test\test_recovery\test_main.cpp:515: deadline_comparison_is_wrap_safe	[PASSED]
+test\test_recovery\test_main.cpp:516: reboot_settles_across_the_micros_wrap	[PASSED]
+test\test_recovery\test_main.cpp:517: link_delivers_across_clock_wrap_points	[PASSED]
+--------------- native:test_recovery [ERRORED] Took 2.48 seconds ---------------
+native         test_recovery  ERRORED   00:00:02.481
+Exit code: 1
+Verdict: KILLED
+
+Mutations: 13, survived: 0

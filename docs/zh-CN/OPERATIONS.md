@@ -146,9 +146,9 @@ event=QUEUE,active=1,depth=2,high_water=5,in_flight=1,head_attempts=1,submitted=
 
 **堆。** 新模块不分配内存，所有缓冲区都是固定大小的成员。RadioLib 使用静态 SPI 缓冲区构建（ERR-009）。
 
-**静态内存。** 固件 RAM 和闪存占用取自构建输出，第 055 次迭代的构建日志记录了改动前后的数值。`RecordFilter`（3 KiB）和 `PayloadQueue`（主机上 728 B）只在应用创建时存在。链路增加 128 B 的可达性计数。
+**静态内存。** 固件 RAM 和闪存占用取自构建输出：默认镜像使用 49,848 B RAM 和 459,532 B 闪存，改动前的 `main` 为 49,512 B 和 453,116 B（+336 B，+6,416 B；编译证据，见第 055 次迭代的构建日志和基线日志）。`RecordFilter`（3 KiB）和 `PayloadQueue`（主机上 728 B）只在应用创建时存在。链路增加 128 B 的可达性计数。
 
-**栈。** `tools/stack_report.py` 列出使用 `-fstack-usage` 构建时编译器给出的栈帧大小。它报告单个栈帧；最深调用链需要调用图。板上循环栈的剩余量由 `SECURITY_MEMORY` 报告，本版本为 NOT MEASURED。
+**栈。** `tools/stack_report.py` 列出使用 `-fstack-usage` 构建时编译器给出的栈帧大小。第 055 次迭代的构建中所有栈帧均为静态；最大的是原有的 `SerialLogger::event`，1,056 B；新增代码中最大的是 `FirmwareRuntime::reportHealth`，864 B（含一行 640 B），只在 `status` 和 `health` 时运行。它报告单个栈帧；最深调用链需要调用图。板上循环栈的剩余量由 `SECURITY_MEMORY` 报告，本版本为 NOT MEASURED。
 
 **争用。** 应用队列在每个循环中、链路之前推进一次，从不等待。显示、复位记录写入和日志只使用链路报告的空闲窗口。网关接收回调是唯一位于射频截止时间内的应用路径。
 
