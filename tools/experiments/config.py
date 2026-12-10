@@ -30,7 +30,7 @@ RUN_COLUMNS = (
     "restart_recovery_max_s", "sf_changes_per_client_h", "sf_settle_mean_s", "gw_tx_s_per_h",
     "client_tx_s_per_h_mean", "client_tx_s_per_h_max", "reserved_unused_s_per_h", "frames_sent_per_h",
     "frames_deferred_per_h", "energy_client_mj_per_h", "select_us_mean", "select_us_max",
-    "state_bytes", "wall_s",
+    "state_bytes", "wall_s", "feasible",
 )
 CLIENT_COLUMNS = (
     "seed", "sf_policy", "access", "client", "period_s", "deadline_s", "final_sf", "generated",

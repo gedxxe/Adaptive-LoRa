@@ -613,3 +613,16 @@ H12 和 H18 保持搁置。因此，接触板卡仍可读出其密钥和 core du
 新会话开始时清空。`LATEST_VALUE` 队列现在可以在 Request 锁定之前替换链路中的样本（ERR-109）。轮换仍是默认规则
 和基线：新鲜度收益来自使用信道模型的主机结果，空口未测（NOT MEASURED）。
 [新鲜度调度](../research/FRESHNESS_SCHEDULING.md)
+
+## ADR-076 — 实验框架与评估流程
+
+策略比较统一通过一个预先登记的框架进行（[约定](../research/experiments/CONTRACT.md)、[指南](../research/EXPERIMENTS.md)）。
+每个结果只带一个证据类别：`ANALYTICAL`、`MODEL`、`HOST_SM`、`HIL`、`BENCH` 或 `FIELD`；目前只有前三类有结果。
+MODEL 引擎（`tools/experiments/engine/`）调用生产代码中的 SF 规则、选择器、日历、重传掩码和空口时间核算器，
+信道、数据源和故障为模型，同一种子使用相同的随机数。每个计划在运行前就写明参考策略、主要指标、指标族和停止规则，
+一个输出目录只接受创建它的那份计划。种子 1–999 用于标定，1000–1999 用于评估，2000–2999 用于验证；标定结果
+不进入评估表格。重复次数以十个为一批增加，直到主要指标配对差的 95% 半宽不超过参考均值的 5%，或达到 60 个种子。
+比较报告 t 区间和自助法区间、d_z、Hodges–Lehmann、Wilcoxon 以及 Holm 校正后的 p 值，并列出每一个退化。
+固件启动时会拒绝的网络（`scheduleFeasibility`）标为 `feasible=0`，不参与比较。基线标为 `production` 或 `adapted`；
+`ALOHA` 为改编的竞争接入基线，`EDF_DEADLINE` 和 `MAX_NORM_AGE` 使用网关可以获知的预置截止时间和周期。不与任何已发表
+的数值比较。`HOST_SM` 场景在 `test/test_experiments` 中运行生产状态机；台架流程在实板运行前保持未测（NOT MEASURED）。

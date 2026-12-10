@@ -8,8 +8,8 @@
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
 | Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 489,152 B image, 56,896 B static RAM, 475,728 B program flash. The application-only and freshness-rule option builds also passed. |
-| Native tests | 371/371 cases passed with the defaults and 371/371 with every SF option, none skipped: SF policy 16, airtime 6, NVS store 60, delivery 28, display 5, fault injection 14, fuzz 5, console 12, radio driver 79, recovery 19, role record 26, rotation 10, runtime 13, scheduler 7, wire v7 49, logger 8, SX1262 adapter 14 |
-| Python tests | 123/123 passed: checker 34, provisioning and installer 31, capture 15, capture join 5, frame model 8, ADR shadow 7, airtime model 6, freshness model 4, module layers 4, reproducible build 4, stack report 3, ADR simulator 2. The consistency checker passed. |
+| Native tests | 374/374 cases passed with the defaults and 374/374 with every SF option, none skipped: SF policy 16, airtime 6, NVS store 60, delivery 28, display 5, host experiments 3, fault injection 14, fuzz 5, console 12, radio driver 79, recovery 19, role record 26, rotation 10, runtime 13, scheduler 7, wire v7 49, logger 8, SX1262 adapter 14 |
+| Python tests | 165/167 passed, 2 skipped (matplotlib and scipy are not in the project Python): checker 34, provisioning and installer 31, experiment framework 25, capture 15, experiment engine 11, frame model 8, ADR shadow 7, airtime model 6, research sync 5, freshness model 4, module layers 4, reproducible build 4, host experiments 3, stack report 3, ADR simulator 2. The consistency checker passed. |
 | Provisioning | Role record schema 3 with a regional RF profile and credentials in the dedicated `alora_nvs` partition; schema 1 and 2 still load but never transmit. Records come from a deployment profile; each generation has a manifest, and the installer checks its lineage and revocations. Installation, migration from the default `nvs` and replacement passed host checks against a simulated board. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
@@ -241,6 +241,26 @@ sends 10–14 frames per hour and no rule keeps 64 or 128 Clients fresh.
 These are model results, NOT MEASURED on air.
 [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md) ·
 [Report](../../logs/test/iteration-058-freshness-final-report.txt)
+
+## Experiment framework
+
+Iteration 059 added a preregistered experiment framework (ADR-076):
+a MODEL engine over the production SF rules, selectors, calendar and
+airtime accountant, HOST_SM scenarios over the production state
+machines, paired statistics with precision-based replication, and a
+[claim-to-evidence matrix](../research/CLAIMS.md). 43,610 MODEL runs and
+240 HOST_SM runs compared eight SF policies and eleven access policies,
+including fixed SF7–SF10, the three production SF rules, a deadline
+baseline, a fairness baseline with provisioned periods and an adapted
+contention baseline. The freshness rule had a lower normalized age than
+the rotation in 16 of 17 feasible scheduling scenarios and in every SF,
+robustness and validation scenario; it was higher under a 10 % model
+duty budget. With provisioned periods a normalized-age rule matched or
+beat it for periodic traffic, and the contention baseline beat every
+scheduled rule under a duty cycle. Model and host results only; bench
+procedures are NOT MEASURED.
+[Results](../research/EXPERIMENT_RESULTS.md) ·
+[Procedures](EXPERIMENT_PROCEDURES.md)
 
 ## Past work
 

@@ -2091,3 +2091,21 @@ uses the rotation. `saturation_guard_breaks_the_poll_rate_feedback`
 covers it.
 [Grid v2](../../logs/test/iteration-058-freshness-report.txt) ·
 [Final](../../logs/test/iteration-058-freshness-final-report.txt)
+
+## ERR-111 — The experiment engine simulated networks the firmware refuses
+
+Severity MEDIUM. Status FIXED — VERIFIED on the host. Iteration 059,
+`tools/experiments/engine/lora_experiment.cpp`, `tools/experiments/runner.py`.
+
+The first sweeps of the iteration 059 experiment framework ran a 0.1 %
+model duty budget for 16 and 128 Clients. The firmware refuses such a
+network at start, because one worst-case frame of eight Clients needs
+4.59 s of Gateway transmit time and the budget holds 3.6 s per hour
+(`scheduleFeasibility`, ADR-066). The engine simulated it anyway; every
+scheduled policy sent no frame and reached the age of the whole horizon,
+and the contention baseline appeared to win by two orders of magnitude.
+The engine now writes `feasible` from the production check, the runner
+and the contrast tool exclude a comparison with a refused network, and
+all four plans were rerun. An engine test checks the flag at 0.1 %, at
+1 % and for `ALOHA`.
+[Results](../research/EXPERIMENT_RESULTS.md)

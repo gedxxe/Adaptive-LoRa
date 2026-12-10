@@ -66,6 +66,7 @@ against a host stand-in that records each partition label.
 | `test_adr_policy` | SF policy rules, trials, receipts and the SF build options |
 | `test_rotation` | Registry IDs, the group selector, every payload ceiling from 1 to 64 B at each DATA SF, the Request SF flag and per-position Request calendar |
 | `test_scheduler` | Freshness selector invariants over random inputs, estimator behavior, the saturation guard, the revisit bound, round-robin under homogeneous demand, revision 4 roster acceptance, and both rules end to end over the production state machines |
+| `test_experiments` | HOST_SM experiments over the production state machines with independent oracles: an invariant smoke by default, six scenarios (mixed reporting, control-plane loss, DATA loss, restarts, timing uncertainty, blockage) with `ADAPTIVE_LORA_HOST_EXPERIMENTS=1` |
 | `test_runtime` | Provisioning, status lines, config save, serial budget, reboot and display gating |
 | `test_display` | OLED pages and bus failure handling |
 | `test_secure_link` | Crypto vectors, envelope, provisioning, timing budget, log secrecy, ADR integration and soaks up to 128 Clients |
@@ -96,6 +97,11 @@ against a host stand-in that records each partition label.
 | `secure_rotation_model.py` + `.cpp` | 128-Client rotation experiment with the production selector, policy and SF options | Run by hand, outputs in `logs/test/` |
 | `freshness_model.py` + `.cpp` | Frame-level experiment of the group selection rules and their ablations with the production selectors, calendar and airtime accountant | `test_freshness_model.py` for the statistics; the grid runs by hand, outputs in `logs/test/` |
 | `freshness_analysis.py` | Every number the freshness scheduling page quotes, from a raw grid | Run by hand on `logs/test/iteration-058-freshness-final-raw.csv` |
+| `experiments/engine/` | MODEL experiment engine `lora_experiment`: SF and access policies over the production selectors, SF rules, calendar and airtime accountant, with seeded channel, workload and fault processes ([contract](../research/experiments/CONTRACT.md)) | `test_experiment_engine.py` |
+| `experiments/runner.py`, `config.py`, `stats.py`, `plots.py`, `claims.py`, `configs/` | Resumable preregistered sweeps with manifests, paired statistics, figures and the claim-to-evidence matrix ([guide](../research/EXPERIMENTS.md)) | `test_experiment_framework.py` |
+| `experiments/contrasts.py`, `experiments/summarize.py` | Paired contrasts between any two policies of a finished sweep, and every number of the results page | Run by hand; the summary is in `logs/test/` |
+| `experiments/host/parse_hostexp.py` | `HOSTEXP` lines of `test_experiments` to CSV with paired intervals | `test_experiment_host.py` |
+| `test_research_sync.py` | The freshness constants of the research page and Algorithm 1 against the source | Itself |
 | `adr_shadow.py` | Offline SF evaluation from Gateway logs | `test_adr_shadow.py` |
 | `lora_airtime.py` | Independent rational airtime reference tied to the firmware engine | `test_lora_airtime.py` |
 | `radiolib_airtime_crosscheck.py` | Compiles RadioLib's SX126x airtime formula for comparison | Run by hand, output in `logs/test/` |

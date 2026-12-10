@@ -263,6 +263,7 @@ The contract definitions are reproduced below.
 | `energy_client_mj_per_h` | `V × (TX mA × TX s/h + RX mA × RX s/h)` averaged over Clients. Model a scheduled Client in RX for the observation time outside its TX. ALOHA Clients have TX energy only. |
 | `select_us_mean`, `select_us_max`, `wall_s` | Host `steady_clock` time of scheduled selections and the simulation. On a coarse clock replay identical selector inputs in blocks of at least 200 calls covering at least two ticks. Mean and maximum then refer to per-call block averages. The full simulation time includes timing replay, trace writes and warm-up. |
 | `state_bytes` | Static Gateway `PositionHistory` array for 128 positions, rotation cursor state and sent-turn counter. Ranked baselines also retain the array of last acceptance times. |
+| `feasible` | 1 when production `scheduleFeasibility` accepts the network (profile, registry size, payload ceiling), else 0: the firmware refuses it at start. The run is still simulated and sends no frame. Always 1 for `ALOHA`. The runner excludes comparisons that involve a refused network. |
 
 The optional trace gives one `MODEL` row per lattice point, including
 warm-up, with a one-based `frame` and the lattice `time_s`. It records

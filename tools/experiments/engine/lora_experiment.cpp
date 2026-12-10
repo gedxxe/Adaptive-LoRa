@@ -687,13 +687,21 @@ int mainCommand(int argc, char** argv) {
     CsvFile run(out, "run.csv", kRunHeader);
     CsvFile clients(out, "clients.csv", kClientHeader);
     CsvFile frames(out, "frames.csv", kFrameHeader, scenario.trace);
+    // The firmware refuses at start a network whose worst-case frame exceeds
+    // the access rules of its profile (ADR-066, scheduleFeasibility). Such a
+    // run is still simulated, and it never sends a frame, but it is flagged
+    // feasible=0 so that no comparison treats it as a working network. The
+    // check does not apply to ALOHA, which has no Gateway frames.
+    const bool feasible = access.id == Access::ALOHA ||
+        !scheduleFeasibility(scenario.gatewayRules, scenario.clientRules, scenario.clients, scenario.ceiling).reason;
     const auto start = Clock::now();
     Environment env(scenario, sf, seed, frames);
     size_t stateBytes = 0;
     if (access.id == Access::ALOHA) Aloha(env).run();
     else stateBytes = Scheduled(env, access.id).run();
     const auto wall = std::chrono::duration<double>(Clock::now() - start).count();
-    writeReports(scenario, sf, access, seed, env.measure, env.nodes, env.stats, stateBytes, wall, run, clients);
+    writeReports(scenario, sf, access, seed, env.measure, env.nodes, env.stats, stateBytes, wall, feasible, run,
+                 clients);
     frames.finish();
     clients.finish();
     run.finish();

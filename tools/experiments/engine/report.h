@@ -16,7 +16,7 @@ constexpr const char* kRunHeader =
     "jain_norm_aoi,starved_clients,first_delivery_mean_s,first_delivery_max_s,restart_recovery_mean_s,"
     "restart_recovery_max_s,sf_changes_per_client_h,sf_settle_mean_s,gw_tx_s_per_h,client_tx_s_per_h_mean,"
     "client_tx_s_per_h_max,reserved_unused_s_per_h,frames_sent_per_h,frames_deferred_per_h,energy_client_mj_per_h,"
-    "select_us_mean,select_us_max,state_bytes,wall_s";
+    "select_us_mean,select_us_max,state_bytes,wall_s,feasible";
 constexpr const char* kClientHeader =
     "seed,sf_policy,access,client,period_s,deadline_s,final_sf,generated,delivered_distinct,app_delivery_ratio,"
     "aoi_mean_s,aoi_norm_mean,peak_aoi_mean_s,deadline_miss_ratio,gap_max_s,first_delivery_s,sf_changes,tx_s_per_h";
@@ -195,7 +195,7 @@ struct Jain {
 template <typename Nodes>
 void writeReports(const Scenario& s, const SfPolicy& sf, const AccessPolicy& access, uint64_t seed,
                   const Measure& m, Nodes& nodes, RunStats& totals, size_t stateBytes, double wall,
-                  CsvFile& run, CsvFile& clients) {
+                  bool feasible, CsvFile& run, CsvFile& clients) {
     const bool scheduled = access.id != Access::ALOHA;
     const double n = s.clients, hours = m.hours();
     uint64_t generated = 0, offeredBytes = 0, delivered = 0, goodBytes = 0, misses = 0, starved = 0, changes = 0;
@@ -259,6 +259,6 @@ void writeReports(const Scenario& s, const SfPolicy& sf, const AccessPolicy& acc
         .put(std::max(0.0, seconds(totals.reservedUs) - totals.usedFromReservations) / hours, scheduled)
         .put(totals.sent / hours, scheduled).put(totals.deferred / hours, scheduled).put(energyPerHour, s.energy)
         .ratio(totals.selections.total, totals.selections.count).put(totals.selections.high, scheduled)
-        .put(stateBytes, scheduled).put(wall).finish();
+        .put(stateBytes, scheduled).put(wall).put(feasible ? 1 : 0).finish();
 }
 }  // namespace experiment

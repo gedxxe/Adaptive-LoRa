@@ -292,10 +292,18 @@ def _aggregate(config, scenario, results, seeds):
             }
 
 
+def _refused(runs):
+    """True when the firmware would refuse the network of any of these runs (feasible=0)."""
+    return any(run.metrics.get("feasible") == 0 for run in runs)
+
+
 def _comparisons(config, scenario, results, seeds):
     for comparison in config.comparisons:
         candidate = results[comparison.policy]
         reference = results[comparison.reference]
+        # A network the firmware refuses at start is not compared (CONTRACT.md, feasible).
+        if _refused(candidate[seed] for seed in seeds) or _refused(reference[seed] for seed in seeds):
+            continue
         for family, metrics in config.metric_families.items():
             for metric in metrics:
                 pairs = [(seed, candidate[seed].metrics[metric.name], reference[seed].metrics[metric.name])

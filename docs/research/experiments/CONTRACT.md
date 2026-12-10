@@ -141,7 +141,7 @@ SF boost and airtime admission.
 `client_tx_s_per_h_mean`, `client_tx_s_per_h_max`,
 `reserved_unused_s_per_h`, `frames_sent_per_h`, `frames_deferred_per_h`,
 `energy_client_mj_per_h`, `select_us_mean`, `select_us_max`,
-`state_bytes`, `wall_s`.
+`state_bytes`, `wall_s`, `feasible`.
 
 `clients.csv` columns: `seed`, `sf_policy`, `access`, `client`,
 `period_s`, `deadline_s`, `final_sf`, `generated`, `delivered_distinct`,
@@ -173,6 +173,12 @@ Definitions (engine README repeats them exactly):
   citation); the engine never holds default currents.
 - `state_bytes` = static scheduler state per Gateway (for example
   `sizeof(PositionHistory) × 128`).
+- `feasible` = 1 when production `scheduleFeasibility` accepts the
+  network for its profile, registry size and payload ceiling, else 0:
+  the firmware refuses such a network at start. Always 1 for `ALOHA`.
+  Comparisons exclude scenarios whose scheduled rows have `feasible=0`.
+  (Added by the supervisor after the first sweeps: the engine had
+  simulated a 0.1 % budget that the firmware refuses.)
 - Empty cell = not applicable; never 0 for "not applicable".
 
 ## Statistical protocol (Worker F implements)

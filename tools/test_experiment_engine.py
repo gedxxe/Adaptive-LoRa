@@ -202,6 +202,19 @@ class ExperimentEngine(unittest.TestCase):
                         if value and field not in {"evidence", "engine_version", "scenario_hash", "sf_policy", "access"}:
                             self.assertTrue(math.isfinite(float(value)), (field, value))
 
+    def test_feasible_flag_follows_the_firmware_start_check(self):
+        # 0.1 % of an hour cannot hold one worst-case frame of eight Clients, so
+        # the firmware refuses the network at start; 1 % can. ALOHA has no frames.
+        refused = {"clients": 16, "hours": 1, "profile": "MODEL_DUTY", "model_duty_ppm": 1000}
+        row, _, _ = self.run_model(refused, sf="FIXED_LINK", access="ROTATION")
+        self.assertEqual(row["feasible"], "0")
+        self.assertEqual(float(row["frames_sent_per_h"]), 0.0)
+        row, _, _ = self.run_model(refused, sf="FIXED_LINK", access="ALOHA")
+        self.assertEqual(row["feasible"], "1")
+        row, _, _ = self.run_model({"clients": 16, "hours": 1, "profile": "ID_920_923"}, sf="FIXED_LINK",
+                                   access="ROTATION")
+        self.assertEqual(row["feasible"], "1")
+
     def test_policy_sanity_on_a_clear_single_client_link(self):
         # Seed 1 generates its twelfth sample at 3584.531 s and schedules it
         # for ALOHA at 3817.358 s. Observe both events before sample 13 at 3884.531 s.

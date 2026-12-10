@@ -96,6 +96,11 @@ partition; the credential record and `alora_nvs` are unchanged.
   handed, up to one poll gap old (ERR-109).
 - [Freshness scheduling](docs/research/FRESHNESS_SCHEDULING.md) and the
   frame-level model `tools/freshness_model.py`.
+- A preregistered experiment framework (ADR-076): the MODEL engine
+  `tools/experiments/engine/`, the runner, statistics, figures and
+  claim-to-evidence matrix, HOST_SM scenarios in `test/test_experiments`,
+  and bench procedures marked NOT MEASURED.
+  [Results](docs/research/EXPERIMENT_RESULTS.md)
 
 ## 0.3.0-alpha.1 — 2026-12-09
 

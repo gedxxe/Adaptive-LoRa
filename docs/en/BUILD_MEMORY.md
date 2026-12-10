@@ -4226,3 +4226,79 @@ the review entry above; both earlier entries stay as written.
   [Ablation](../../logs/test/iteration-058-review2-one-behind-ablation.log) ·
   [Builds](../../logs/build/iteration-058-review2-build.log) ·
   [Python](../../logs/test/iteration-058-review2-python.log)
+
+## Iteration 059 experiment framework and evaluation
+
+2026-12-11 WIB. Branch `claude/059-experiment-framework` from
+`claude/058-freshness-scheduling` (`a127358`, PR #32 still open), so the
+two pull requests stack. Release `0.3.0-alpha.1`, unreleased, wire v7,
+schedule revision 4; no production source changed in this iteration.
+Claude supervised; three Codex workers (`gpt-6.2-sol`, effort max) each
+had one lane and one worktree.
+
+- Objective: the owner's prompt for a publication-grade experimental
+  framework with matched baselines, broad sweeps, paired statistics,
+  ablations, separated calibration and evaluation, separated evidence
+  classes, manifests, figures and a claim-to-evidence matrix, executed.
+- Contract first: `docs/research/experiments/CONTRACT.md` (commit
+  `f0592cd`) fixed the evidence classes, file ownership, engine command
+  line, scenario keys, policies, output columns, statistical protocol and
+  toolchain facts before any worker started (ADR-076).
+- Worker E (engine) delivered `tools/experiments/engine/` and its tests;
+  audited (owned paths only, tests rerun, real smoke through the runner)
+  and merged. Worker F (framework) delivered the runner, configs,
+  statistics, figures and claims; the audit found ALOHA paired with
+  adaptive SF policies (the engine exits 2), a 95,040-run scheduling cap
+  and a dirty flag that counted untracked files, which F fixed. Worker E
+  then reviewed F read-only and found that a changed plan could reuse an
+  output directory, that bursty traffic without its inputs passed the
+  validator, and that resume refused an equivalent compiler path; the
+  Codex usage limit stopped E mid-review, and the supervisor fixed the
+  three findings and finished the review (t quantiles for df 1–200 and
+  Wilcoxon exact and normal p-values agree with scipy to 4e-11). Worker H
+  (host) stopped on the same limit after its full run finished; the
+  supervisor wrote its logs from the completed output, parsed them,
+  checked every serial token of the procedures against the source, and
+  committed and merged the lane.
+- First sweeps: 43,610 MODEL runs in about 25 min. The investigation of
+  the duty-cycle rows found that the engine simulated a 0.1 % budget the
+  firmware refuses at start (ERR-111); the engine now writes `feasible`,
+  refused networks are not compared, and all plans were rerun (25 min
+  18 s). A supervisor contrast tool had counted the refused scenario too
+  and was fixed.
+- Results (MODEL, HOST_SM): see the [results page](../research/EXPERIMENT_RESULTS.md)
+  and the [summary](../../logs/test/iteration-059-results-summary.txt).
+  The freshness rule is lower than the rotation in 16 of 17 feasible
+  scheduling scenarios with each of three SF groups and in all SF-policy,
+  robustness and validation scenarios; higher under a 10 % model duty
+  budget (H21). `MAX_NORM_AGE` with provisioned periods is lower in 9 of
+  17 (H22); `ALOHA` is lower in the four duty-limited scenarios (H19).
+  HOST_SM: lower normalized age and higher app delivery in every scenario
+  except 30 % control loss, where the age interval includes zero.
+- Evidence kept: run rows, statistics, aggregates and manifests of all
+  five plans, gzip-compressed with a fixed timestamp, in
+  `logs/test/iteration-059-experiments/` (18 MB); 18 curated figures in
+  `docs/research/figures/experiments/` (2.0 MB); the HOST_SM logs, CSV
+  and summary; the worker test and dry-run logs.
+- Matrix: `pio test -e native -v` passed 374/374 with none skipped
+  (the new `test_experiments` smoke adds 3), and 374/374 with every SF
+  option. `pio run -e heltec_wifi_lora_32_V3_secure` returned 0 with
+  56,896 B static RAM and 475,728 B program flash, unchanged from
+  iteration 058 because no production source changed; the option builds
+  were not repeated for the same reason. `python -m unittest discover -s
+  tools -p "test_*.py" -v` passed 165 of 167 with 2 skipped (matplotlib
+  and scipy are not installed in the project Python); the first run
+  failed two checker tests because the checker's test tree made no
+  placeholders for `.gz` and `.json` evidence, now added.
+  `python tools/check_consistency.py` passed with 0 errors. The full
+  HOST_SM set ran once in Worker H's worktree (6/6, 50 min 47 s).
+  [Native](../../logs/test/iteration-059-native.log) ·
+  [SF options](../../logs/test/iteration-059-native-options.log) ·
+  [Build](../../logs/build/iteration-059-build.log) ·
+  [Python](../../logs/test/iteration-059-python.log) ·
+  [Host](../../logs/test/iteration-059-host-full.log)
+- Physical: NOT MEASURED. No board was connected.
+- Publication: the pull request stays open for the owner's review,
+  stacked on PR #32, because it changes `docs/agents/`.
+- Next: merge PR #32 and this iteration, then the queued CI and release
+  quality gate task; H21, H22, H19 and B13.
