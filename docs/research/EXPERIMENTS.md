@@ -71,7 +71,7 @@ Plans are strict JSON objects in [configs](../../tools/experiments/configs).
 | `base_scenario` | Object with contract scenario keys. The runner expands the documented defaults into scenario text. It emits the applicable deadline form and emits a model duty budget only for `MODEL_DUTY`. |
 | `factors` | Map from factor name to ordered level names and their scenario overrides. Each level changes the base independently. An empty override names the base level. A null override removes an explicit base key and restores its default where one applies. |
 | `factorial_blocks` | Optional map from block name to at least two factor names and selected level lists. The runner crosses only those levels. Overlapping levels may set the same value for a key. |
-| `policies`, `reference_policy` | List of distinct `[SF policy, access policy]` pairs and one reference pair from that list. |
+| `policies`, `reference_policy` | List of distinct `[SF policy, access policy]` pairs and one reference pair from that list. Adaptive SF requires scheduled access. |
 | `match_reference_by` | Optional `sf_policy` or `access`. Holds the named policy component fixed and uses the other component from the reference pair. |
 | `additional_comparisons` | Optional list of directed `{"policy": [SF, access], "reference": [SF, access]}` contrasts. |
 | `primary_metric`, `metric_families` | One numeric `run.csv` outcome and a map from family name to outcomes with `lower` or `higher` as the favorable direction. Put each outcome in a single family and include the primary metric. |
@@ -87,12 +87,21 @@ with their relative filenames.
 Factor levels may change several keys together to define one treatment.
 For example, a `MODEL_DUTY` level sets both the profile and its budget
 in ppm. Identical scenario text runs once and retains all its sweep
-memberships. The scheduling plan crosses all 11 access policies with
-the eight SF policies. It changes offered load through the reporting
-periods and includes a population by profile block. The SF plan crosses
-the eight SF policies with `ROTATION` and `FRESHNESS`. The launch and
-restart plan includes a drift by jitter block. Validation repeats a
-subset of evaluation conditions on a new stream.
+memberships.
+
+The scheduling plan crosses ten scheduled access policies with
+`FIXED_LINK`, `LEGACY` and `MARGIN_KALMAN`. It adds one ALOHA contention
+baseline at `FIXED_LINK` for 31 pairs total. Comparing access policies
+within these three SF groups preserves matched conditions and limits
+the run count. The configured reference is `LEGACY/ROTATION`. Matched
+comparisons use `ROTATION` in the same SF group. The scheduling plan
+changes offered load through the reporting periods and includes a
+population by profile block.
+
+The SF plan compares all eight SF policies under `ROTATION` and
+`FRESHNESS`. The launch and restart plan includes a drift by jitter
+block. Validation repeats a subset of evaluation conditions on a new
+stream.
 
 ## Seed streams and statistics
 
@@ -146,6 +155,10 @@ investigate it. Record the evidence and the cause when established.
 | `aggregate.csv`, `aggregate.json` | Per-scenario and per-policy means and t intervals over seeds. The two Client outcomes include exact frequency distributions from `clients.csv` for their ECDFs. |
 | `stats.csv`, `stats.json` | Paired statistics and the seed IDs used for each family and comparison. |
 | `sweep-*.svg`, `ecdf-*.svg`, `regret.svg` | Primary-metric contrasts with 95% paired intervals, pooled Client-seed ECDFs, and median and maximum percentage regret against the best observed policy in each comparable scenario. |
+
+The manifest's `git_dirty` flag covers tracked changes.
+`git_untracked_count` counts individual non-ignored untracked files
+at the start of the invocation.
 
 CSV empty cells and JSON nulls mark unavailable values. An ECDF pools
 available Client-seed observations and includes no uncertainty band.

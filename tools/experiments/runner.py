@@ -82,9 +82,13 @@ def _source_hash(root, sources):
 
 def _git_state(root):
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True)
-    status = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True)
+    status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                            cwd=root, capture_output=True)
+    untracked = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "-z"],
+                               cwd=root, capture_output=True)
     return (commit.stdout.strip() if commit.returncode == 0 else None,
-            bool(status.stdout) if status.returncode == 0 else None)
+            bool(status.stdout) if status.returncode == 0 else None,
+            untracked.stdout.count(b"\0") if untracked.returncode == 0 else None)
 
 
 def _run_command(command, root, description):
@@ -329,7 +333,7 @@ def run_experiment(config_path, directory, jobs, *, dry_run=False, root=ROOT):
 
     root, directory = Path(root).resolve(), Path(directory).resolve()
     start = _utc()
-    git_commit, git_dirty = _git_state(root)
+    git_commit, git_dirty, git_untracked_count = _git_state(root)
     engine_hash = _source_hash(root, config.engine.sources)
     path, command, build, version = _engine_commands(config, config_path, directory, root)
     compiler, compiler_version = _compiler_info(version, root)
@@ -363,6 +367,7 @@ def run_experiment(config_path, directory, jobs, *, dry_run=False, root=ROOT):
 
     manifest = {
         "framework_version": FRAMEWORK_VERSION, "git_commit": git_commit, "git_dirty": git_dirty,
+        "git_untracked_count": git_untracked_count,
         "compiler": compiler, "compiler_version": compiler_version, "engine_source_hash": engine_hash,
         "engine_build_hash": recipe_hash, "engine_binary_hash": binary_hash,
         "config_hash": config.file_hash, "experiment": config.name,

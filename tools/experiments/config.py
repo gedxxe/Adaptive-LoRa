@@ -11,8 +11,9 @@ import re
 
 EVIDENCE_CLASSES = {"ANALYTICAL", "MODEL", "HOST_SM", "HIL", "BENCH", "FIELD"}
 SEED_STREAMS = {"calibration": (1, 999), "evaluation": (1000, 1999), "validation": (2000, 2999)}
+ADAPTIVE_SF_POLICIES = ("LEGACY", "MARGIN_EWMA", "MARGIN_KALMAN")
 SF_POLICIES = ("FIXED_SF7", "FIXED_SF8", "FIXED_SF9", "FIXED_SF10", "FIXED_LINK",
-               "LEGACY", "MARGIN_EWMA", "MARGIN_KALMAN")
+               *ADAPTIVE_SF_POLICIES)
 ACCESS_POLICIES = ("ROTATION", "FRESHNESS", "FR_COST", "FR_NO_LEARN", "FR_UNIFORM",
                    "FR_NO_REVISIT", "FR_NO_GUARD", "MAX_AGE", "EDF_DEADLINE",
                    "MAX_NORM_AGE", "ALOHA")
@@ -67,6 +68,8 @@ class Policy:
         if (not isinstance(value, list) or len(value) != 2
                 or value[0] not in SF_POLICIES or value[1] not in ACCESS_POLICIES):
             raise ValueError(f"{where} must be a pair of contract SF and access policy names")
+        if value[0] in ADAPTIVE_SF_POLICIES and value[1] == "ALOHA":
+            raise ValueError(f"{where} {value[0]}/ALOHA: adaptive SF needs a scheduled access policy")
         return cls(*value)
 
 

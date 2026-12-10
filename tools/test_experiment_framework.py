@@ -99,9 +99,21 @@ class ConfigTest(unittest.TestCase):
         del value["reference_policy"]
         with self.assertRaisesRegex(ValueError, "missing 'reference_policy'"):
             self.validate(value)
-        value["reference_policy"] = ["LEGACY", "ALOHA"]
+        value["reference_policy"] = ["FIXED_LINK", "ROTATION"]
         with self.assertRaisesRegex(ValueError, "reference_policy is missing from policies"):
             self.validate(value)
+
+    def test_adaptive_sf_requires_scheduled_access(self):
+        for sf_policy in ("LEGACY", "MARGIN_EWMA", "MARGIN_KALMAN"):
+            value = plan()
+            value["policies"].append([sf_policy, "ALOHA"])
+            with self.subTest(sf_policy=sf_policy), self.assertRaisesRegex(
+                ValueError, "adaptive SF needs a scheduled access policy"
+            ):
+                self.validate(value)
+        value = plan()
+        value["policies"].append(["FIXED_LINK", "ALOHA"])
+        self.assertIn(config.Policy("FIXED_LINK", "ALOHA"), self.validate(value).policies)
 
 
 class StatisticsTest(unittest.TestCase):
@@ -298,14 +310,20 @@ class RunnerTest(unittest.TestCase):
         value = plan() | {"factors": {}}
         write_test_json(self.config_path, value)
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, capture_output=True)
-        subprocess.run(["git", "add", "config.json", "fake_engine.py"], cwd=self.root,
+        (self.root / ".gitignore").write_text("counter.log\n", encoding="utf-8")
+        subprocess.run(["git", "add", ".gitignore", "config.json", "fake_engine.py"], cwd=self.root,
                        check=True, capture_output=True)
         subprocess.run(["git", "-c", "user.name=Fixture Observer", "-c", "user.email=fixture@example.invalid",
                         "-c", "commit.gpgsign=false", "commit", "-qm", "Fixture"],
                        cwd=self.root, check=True, capture_output=True)
+        scratch = self.root / "scratch"
+        scratch.mkdir()
+        (scratch / "one.txt").write_text("Untracked configuration", encoding="utf-8")
+        (scratch / "two.txt").write_text("Untracked results", encoding="utf-8")
         manifest = self.run_fixture()
         self.assertEqual(manifest["status"], "complete")
         self.assertFalse(manifest["git_dirty"])
+        self.assertEqual(manifest["git_untracked_count"], 2)
         self.assertRegex(manifest["git_commit"], r"[0-9a-f]{40,64}")
         self.assertEqual(manifest["config_hash"], hashlib.sha256(self.config_path.read_bytes()).hexdigest())
         for key in ("framework_version", "compiler", "compiler_version", "engine_source_hash",
@@ -315,6 +333,14 @@ class RunnerTest(unittest.TestCase):
         for value in ("framework_test_user_", "Fixture Observer", "fixture@example.invalid", str(Path.home()),
                       str(self.output), str(self.root)):
             self.assertNotIn(value, written)
+        for name in ("scratch", "one.txt", "two.txt"):
+            self.assertNotIn(name, written)
+
+        with self.config_path.open("a", encoding="utf-8") as stream:
+            stream.write("\n")
+        dirty_manifest = self.run_fixture()
+        self.assertTrue(dirty_manifest["git_dirty"])
+        self.assertEqual(dirty_manifest["git_untracked_count"], 2)
 
     def test_optional_plots_from_summaries_only(self):
         try:

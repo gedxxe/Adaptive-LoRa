@@ -104,50 +104,6 @@
     }
   },
   "policies": [
-    ["FIXED_SF7", "ROTATION"],
-    ["FIXED_SF7", "FRESHNESS"],
-    ["FIXED_SF7", "FR_COST"],
-    ["FIXED_SF7", "FR_NO_LEARN"],
-    ["FIXED_SF7", "FR_UNIFORM"],
-    ["FIXED_SF7", "FR_NO_REVISIT"],
-    ["FIXED_SF7", "FR_NO_GUARD"],
-    ["FIXED_SF7", "MAX_AGE"],
-    ["FIXED_SF7", "EDF_DEADLINE"],
-    ["FIXED_SF7", "MAX_NORM_AGE"],
-    ["FIXED_SF7", "ALOHA"],
-    ["FIXED_SF8", "ROTATION"],
-    ["FIXED_SF8", "FRESHNESS"],
-    ["FIXED_SF8", "FR_COST"],
-    ["FIXED_SF8", "FR_NO_LEARN"],
-    ["FIXED_SF8", "FR_UNIFORM"],
-    ["FIXED_SF8", "FR_NO_REVISIT"],
-    ["FIXED_SF8", "FR_NO_GUARD"],
-    ["FIXED_SF8", "MAX_AGE"],
-    ["FIXED_SF8", "EDF_DEADLINE"],
-    ["FIXED_SF8", "MAX_NORM_AGE"],
-    ["FIXED_SF8", "ALOHA"],
-    ["FIXED_SF9", "ROTATION"],
-    ["FIXED_SF9", "FRESHNESS"],
-    ["FIXED_SF9", "FR_COST"],
-    ["FIXED_SF9", "FR_NO_LEARN"],
-    ["FIXED_SF9", "FR_UNIFORM"],
-    ["FIXED_SF9", "FR_NO_REVISIT"],
-    ["FIXED_SF9", "FR_NO_GUARD"],
-    ["FIXED_SF9", "MAX_AGE"],
-    ["FIXED_SF9", "EDF_DEADLINE"],
-    ["FIXED_SF9", "MAX_NORM_AGE"],
-    ["FIXED_SF9", "ALOHA"],
-    ["FIXED_SF10", "ROTATION"],
-    ["FIXED_SF10", "FRESHNESS"],
-    ["FIXED_SF10", "FR_COST"],
-    ["FIXED_SF10", "FR_NO_LEARN"],
-    ["FIXED_SF10", "FR_UNIFORM"],
-    ["FIXED_SF10", "FR_NO_REVISIT"],
-    ["FIXED_SF10", "FR_NO_GUARD"],
-    ["FIXED_SF10", "MAX_AGE"],
-    ["FIXED_SF10", "EDF_DEADLINE"],
-    ["FIXED_SF10", "MAX_NORM_AGE"],
-    ["FIXED_SF10", "ALOHA"],
     ["FIXED_LINK", "ROTATION"],
     ["FIXED_LINK", "FRESHNESS"],
     ["FIXED_LINK", "FR_COST"],
@@ -169,18 +125,6 @@
     ["LEGACY", "MAX_AGE"],
     ["LEGACY", "EDF_DEADLINE"],
     ["LEGACY", "MAX_NORM_AGE"],
-    ["LEGACY", "ALOHA"],
-    ["MARGIN_EWMA", "ROTATION"],
-    ["MARGIN_EWMA", "FRESHNESS"],
-    ["MARGIN_EWMA", "FR_COST"],
-    ["MARGIN_EWMA", "FR_NO_LEARN"],
-    ["MARGIN_EWMA", "FR_UNIFORM"],
-    ["MARGIN_EWMA", "FR_NO_REVISIT"],
-    ["MARGIN_EWMA", "FR_NO_GUARD"],
-    ["MARGIN_EWMA", "MAX_AGE"],
-    ["MARGIN_EWMA", "EDF_DEADLINE"],
-    ["MARGIN_EWMA", "MAX_NORM_AGE"],
-    ["MARGIN_EWMA", "ALOHA"],
     ["MARGIN_KALMAN", "ROTATION"],
     ["MARGIN_KALMAN", "FRESHNESS"],
     ["MARGIN_KALMAN", "FR_COST"],
@@ -190,27 +134,10 @@
     ["MARGIN_KALMAN", "FR_NO_GUARD"],
     ["MARGIN_KALMAN", "MAX_AGE"],
     ["MARGIN_KALMAN", "EDF_DEADLINE"],
-    ["MARGIN_KALMAN", "MAX_NORM_AGE"],
-    ["MARGIN_KALMAN", "ALOHA"]
+    ["MARGIN_KALMAN", "MAX_NORM_AGE"]
   ],
   "match_reference_by": "sf_policy",
   "additional_comparisons": [
-    {
-      "policy": ["FIXED_SF7", "FR_COST"],
-      "reference": ["FIXED_SF7", "FRESHNESS"]
-    },
-    {
-      "policy": ["FIXED_SF8", "FR_COST"],
-      "reference": ["FIXED_SF8", "FRESHNESS"]
-    },
-    {
-      "policy": ["FIXED_SF9", "FR_COST"],
-      "reference": ["FIXED_SF9", "FRESHNESS"]
-    },
-    {
-      "policy": ["FIXED_SF10", "FR_COST"],
-      "reference": ["FIXED_SF10", "FRESHNESS"]
-    },
     {
       "policy": ["FIXED_LINK", "FR_COST"],
       "reference": ["FIXED_LINK", "FRESHNESS"]
@@ -218,10 +145,6 @@
     {
       "policy": ["LEGACY", "FR_COST"],
       "reference": ["LEGACY", "FRESHNESS"]
-    },
-    {
-      "policy": ["MARGIN_EWMA", "FR_COST"],
-      "reference": ["MARGIN_EWMA", "FRESHNESS"]
     },
     {
       "policy": ["MARGIN_KALMAN", "FR_COST"],
