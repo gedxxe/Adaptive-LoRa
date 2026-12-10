@@ -8,7 +8,7 @@
 
 <a name="烧录与配置"></a>
 
-[烧录与配置](docs/zh-CN/BENCH_RUNBOOK.md) · [协议和公式](docs/zh-CN/SCHEDULED_LINK.md) · [配置](docs/zh-CN/CONFIGURATION.md) · [编译选项](docs/zh-CN/BUILD_OPTIONS.md) · [结果与研究计划](docs/zh-CN/PROGRESS.md)
+[烧录与配置](docs/zh-CN/BENCH_RUNBOOK.md) · [协议和公式](docs/zh-CN/SCHEDULED_LINK.md) · [配置](docs/zh-CN/CONFIGURATION.md) · [射频配置文件](docs/zh-CN/RF_PROFILES.md) · [运行](docs/zh-CN/OPERATIONS.md) · [编译选项](docs/zh-CN/BUILD_OPTIONS.md) · [结果与研究计划](docs/zh-CN/PROGRESS.md)
 
 ![网关和客户端共用固定控制参数，DATA 的扩频因子按客户端分配](docs/research/figures/adaptive-architecture.svg)
 

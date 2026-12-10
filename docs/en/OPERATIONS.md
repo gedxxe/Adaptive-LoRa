@@ -123,8 +123,8 @@ The tests check these on the host. The channel is a model.
 
 One open gap breaks the calendar invariant under attack: a Client that
 missed a Beacon accepts a copy replayed later in the same session and
-anchors its Request to the replay time (ERR-NEW-1 in the iteration 055
-handoff). The stress run leaves Beacon replays out for that reason, and
+anchors its Request to the replay time (ERR-103, open). The stress run
+leaves Beacon replays out for that reason, and
 `missed_beacon_replay_shifts_the_client_calendar` reproduces the gap when
 built with `ADAPTIVE_LORA_KNOWN_GAPS=1`.
 
@@ -152,13 +152,21 @@ built with `ADAPTIVE_LORA_KNOWN_GAPS=1`.
 
 | Condition | Automatic action | Operator action |
 |---|---|---|
-| Watchdog, panic or brownout reset | Counted; from the third in a row the radio waits 30 s, doubling to 15 min | Find the cause from `reset`. For `brownout`, measure the supply under TX load (AGENTS.md bench rules). Power-cycle to start the radio at once: a power-on reset never holds. |
+| Watchdog, panic or brownout reset | Counted; from the third in a row the radio waits 30 s, doubling to 15 min | Find the cause from `reset`. For `brownout`, measure the supply under TX load (AGENTS.md bench rules). A power-on reset never holds the radio; under a duty-cycle profile the airtime wait below still applies. |
 | Radio fault while running | Restart after 3 s of fault, then after 1 s and 4 s; `degraded` after three | Check the radio module, its supply and the SPI wiring. `reboot` starts a new attempt cycle. |
 | Radio does not answer at boot | The same restarts, each with the loop watchdog paused (ERR-098) | As above; the console stays usable between attempts |
 | Gateway outage | Clients keep their samples, report `LINK_LOST` and send nothing. A store-and-forward queue keeps records across Client resets. | Restore the Gateway. Samples follow in order, one per Client per roster turn. |
 | Unreachable Client | It keeps its roster turn; the Gateway reports it | Visit the Client. Remove it from the generation only by reprovisioning ([revoke](BENCH_RUNBOOK.md#replace-or-revoke-credentials)). |
 | Damaged reset history | The other copy is used; a damaged pair means no backoff, never a blocked start | None; the next abnormal reset rewrites it |
 | Lost reset history (default `nvs` erased) | The count starts at zero | None. The role and credentials are in `alora_nvs` and are not affected. |
+
+**Restart and airtime.** A reset also clears the airtime history. Under a
+profile with a duty-cycle limit the accountant charges the whole limit at
+boot ([RF profiles](RF_PROFILES.md#airtime-accounting)), so after any reset,
+a power-on reset included, the board transmits again only when the window
+frees: 3656.25 s under `ID_920_923`. The restart hold above adds to this
+wait only where it is longer. A profile without a duty-cycle limit, such
+as `US_FCC_15_249`, has no such wait.
 
 ## Single-Gateway failure boundary
 

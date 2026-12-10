@@ -8,7 +8,7 @@ far. It also ranks the known failure modes and the technical debt. Counts
 and measurements stay in [PROGRESS](PROGRESS.md). Open work stays in the
 [backlog](../agents/BACKLOG.md). This page points to both.
 
-Last reviewed: iteration 053, 2026-12-10.
+Last reviewed: iteration 055, 2026-12-10.
 
 ## Evidence classes
 
@@ -68,6 +68,11 @@ The requirements come from [AGENTS.md](../../AGENTS.md) and the
 | R31 | LoRa time on air for the whole SX1262 parameter space | `include/lora_airtime.h` | `test_airtime` (3,932,160-point grid against `tools/lora_airtime.py`, properties, boundaries, revision 2 equality), `tools/test_lora_airtime.py`, `tools/radiolib_airtime_crosscheck.py` | HOST VERIFIED. Time on air on the board NOT VERIFIED (bench validation step 5). |
 | R32 | Every transmission passes one airtime accountant before SET_TX; a reset cannot reopen a budget; actual and reserved time are reported | `src/common/radio/airtime_accountant.*`, `radio_driver.cpp`, `multiclient_link.cpp`, `firmware_runtime.cpp` | `test_airtime_refusal_never_touches_the_radio`, `test_airtime_budget_exhausts_and_rolls_over`, `test_airtime_charges_the_current_spreading_factor`, `test_airtime_refunds_an_expired_launch_only`, `test_airtime_charges_measured_overrun_and_tx_timeout`, `duty_cycle_profile_defers_the_first_beacon_after_a_reset`, `gateway_without_airtime_defers_the_beacon`, `client_without_airtime_withholds_its_request` | HOST VERIFIED. Duty cycle on the air NOT VERIFIED (bench validation step 6). |
 | R33 | A network whose frames exceed the profile's access rules is refused at start; the model rejects infeasible deployments | `multiclient_protocol.cpp` (`scheduleFeasibility`), `firmware_runtime.cpp`, `tools/model_multiclient.py` | `schedule_feasibility_rejects_frames_the_rules_cannot_hold`, `frame_transmit_bounds_cover_the_calendar`, `tools/test_model_multiclient.py` | HOST VERIFIED; capacity tables are model output |
+| R34 | Delivery stages are reported separately; an ACK means application acceptance, never storage | `src/app/payload_port.h`, `multiclient_link.cpp` | `test_delivery` (`ack_means_application_acceptance_not_durability`, `durable_stage_is_reported_only_by_the_sink`, `refusing_sink_never_produces_an_ack`) | HOST VERIFIED |
+| R35 | Bounded application queue with explicit full results, overflow counts and three policies | `src/app/payload_queue.*` | `test_delivery` with a model-based queue test, `gateway_outage_backpressures_and_recovers_in_order` | HOST VERIFIED |
+| R36 | A record reaches the application once across retries and Client resets | `src/app/record_filter.*` | `lost_ack_resend_reaches_the_application_once`, `store_and_forward_record_is_delivered_once_across_a_client_reset`, `gateway_reset_before_the_ack_is_absorbed_by_the_record_id` | HOST VERIFIED; lost at a Gateway reset (see Operations) |
+| R37 | Repeated abnormal resets hold the radio with backoff; radio faults get bounded restarts; the console stays usable | `src/app/restart_guard.*`, `radio_supervisor.*`, `firmware_runtime.cpp` | `test_recovery`, `radio_stall_is_bounded_and_recovers`, `repeated_brownouts_lose_nothing_durable` | HOST VERIFIED. On a board NOT VERIFIED (B11). |
+| R38 | The link invariants hold under injected faults and a seeded stress run | `test/support/link_pair.h`, `fault_storage.h` | `test_fault_injection`, `long_randomized_stress_keeps_every_invariant` | SIMULATED. Beacon replays are excluded until ERR-103 is fixed. |
 
 ## Readiness
 
@@ -122,6 +127,9 @@ MEASURED. It needs field data, so the table does not rate it.
 | F17 | A board with a schema 1 or 2 record after the update | The board stays silent with `rf_profile_missing` | Operator procedure: add a regional profile | `CONFIG`, `RF_PROFILE` with `tx_allowed=0` | HIGH | Every provisioned board needs new records or a console edit ([procedure](BENCH_RUNBOOK.md#add-a-regional-rf-profile-to-an-older-record)) |
 | F18 | Resets under a duty-cycle profile | Each reset silences the board for one window plus one bucket, 3,656 s at 1 h | Conservative boot charge; no clock survives a power cycle | `AIRTIME`, `V3_BEACON_TX` with `airtime_wait` | MEDIUM | A reset loop keeps the node off the air; the watchdog cannot shorten the wait |
 | F19 | The declared antenna gain, feeder loss or band filter is wrong | The computed EIRP or the filter requirement does not match the site | Installer declaration in the record; bench validation steps 2 and 13 | `RF_PROFILE` shows the values used | HIGH | The firmware cannot measure the antenna or the filter |
+| F20 | A Beacon that a Client missed is replayed later in the session | The Client's Request leaves the calendar and can collide; the frame is lost | None yet (ERR-103) | `missed_beacon_replay_shifts_the_client_calendar` with `ADAPTIVE_LORA_KNOWN_GAPS=1` | MEDIUM | Open; H14 |
+| F21 | A fault resets the board again and again | Reboot loop | Restart hold from the third abnormal reset, 30 s doubling to 15 min (ERR-104) | `HEALTH` with `mode=RESTART_HOLD`, reset counts | MEDIUM | Hold on a board NOT VERIFIED (B11) |
+| F22 | The Gateway resets after accepting but before persisting | Accepted, unpersisted samples are lost; the record filter forgets | Only `PERSISTED` survives; an application store keyed by record ID stays correct | Operations page | HIGH | Single-Gateway boundary; no redundancy |
 
 ## Technical debt
 
@@ -143,6 +151,8 @@ Ranked by severity, then by how much it blocks the next milestone.
 | TD12 | MEDIUM | The 1.0 dB power allowance, the 80 ms radio guard, the 20 ms retune lead and the verification allowance are provisional | EIRP checks and the calendar rest on assumptions | Bench validation steps 1, 7–9 and B2 | B3 |
 | TD13 | MEDIUM | No persisted airtime record | Every reset under a duty cycle costs one full window | A bounded write-ahead of the budget needs a clock that survives a power cycle and an ADR | — |
 | TD14 | LOW | SF9 control has 2.5 dB less margin than SF10 DATA | A Client that needs SF10 loses its Request first | Per-Client Request SF or SF10 control, each a schedule revision; see [coverage](RF_PROFILES.md#control-and-data-coverage) | — |
+| TD15 | MEDIUM | Beacon acceptance has no freshness bound | A replay can shift a Client's calendar | Add the bound with an ADR and make the known-gap test pass | H14 |
+| TD16 | LOW | Wire v7 carries no durability result back to the Client | A Client's `ACCEPTED` cannot mean stored | Keep the application-level acknowledgment; a wire field needs a new version | — |
 
 ## Updating this page
 

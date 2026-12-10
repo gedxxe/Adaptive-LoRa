@@ -3677,3 +3677,144 @@ agent.
 - Next: B9, B1 and B6 on the bench, with `RF_CONFIG` checked on every
   board; then TD11, binding the network profile to the credential
   generation.
+
+## Iteration 054 regional RF profiles and airtime management
+
+2026-12-10 WIB. Worker branch `claude/054-rf-airtime` from `main` at
+`feecf136757664459c64d1fd88e6ac7bfa1f1dc3`, head `eb58687`, merged into `claude/054-integration` as
+`4bf8da6`. Release `0.3.0-alpha.1`, unreleased. Wire v7 and the PHY
+modulation are unchanged. The role record moves to schema 3. A Claude
+worker ran the lane under the supervision of this session.
+
+- Objective: the owner's prompt 3, a regulatory-aware radio and airtime
+  architecture: verified regional RF profiles, fail-closed transmission,
+  an exact airtime engine, accounting of every transmission with
+  conservative restart behavior, schedule feasibility, timing and
+  coverage analysis and a hardware validation procedure.
+- Regional profiles (ADR-065, ERR-101): `include/regional_profiles.h`
+  with `ID_920_923` and `US_FCC_15_249` (verified), `US_FCC_15_247_FHSS`
+  (refused: hopping) and `EU_868_SRD` (not verified, outside the board
+  band); `rf_compliance.*` runs 13 ordered checks; role record schema 3
+  adds the profile, revision, antenna gain, feeder loss and band filter;
+  schema 1 and 2 records report `rf_profile_missing` and never transmit.
+  `tools/regional_profiles.py` carries the source of every limit and the
+  checker compares the two tables.
+- Supervisor audit of the sources: the `ID_920_923` limits match
+  PM Kominfo 2/2023 Lampiran II bagian II nomor 2 and KepMen Kominfo
+  05/2024 Lampiran Bab II angka 6 Tabel 1 nomor 2, angka 7 and Bab III
+  angka 3 huruf c, read from the official PDFs' page images. The FCC
+  values and the derived −1.25 dBm EIRP of 15.249 are consistent with the
+  cited sections. ETSI EN 300 220-1, the source of the 1 h window, was
+  not reread by the supervisor.
+- Airtime (ADR-066): `include/lora_airtime.h` for SF5–SF12, every SX1262
+  bandwidth, CR 4/5–4/8, preamble, CRC, header mode and LDRO, equal to
+  the revision 2 closed form; `tools/lora_airtime.py` and a RadioLib
+  7.8.1 cross-check. `AirtimeAccountant` in `RadioDriver::transmit`,
+  frame reservation before each Beacon and Request, a full-window charge
+  at boot (3656.25 s under a 1 h duty cycle), `scheduleFeasibility` and
+  model capacity tables. `AIRTIME` reports actual, reserved and calendar
+  time. ERR-102 records the SF9 control margin gap, left open.
+- Documents: `docs/en/RF_PROFILES.md` and its Chinese companion, the
+  bench validation procedure with instruments, probe points, captures and
+  acceptance criteria in both setup guides, and configuration, protocol,
+  build options, assurance and README updates.
+- Worker evidence on its branch: firmware and application-only builds
+  exit 0; `pio test -e native -v` 289/289 and with every SF option
+  289/289; Python 109/109 with the checker passing; red runs for each new
+  rule. During the red runs a removed check exposed a division by zero in
+  `scheduleFeasibility`, fixed with a guard.
+  [Red runs](../../logs/test/iteration-054-rf-airtime-red.log) ·
+  [Native](../../logs/test/iteration-054-rf-airtime-native.log) ·
+  [Model](../../logs/test/iteration-054-rf-airtime-model.log)
+- The worker stopped twice at the account's usage limit. After the second
+  stop its runs were complete but four logs were uncommitted; the
+  supervisor stopped the worker, trimmed and committed the logs, and
+  wrote the records without a worker handoff.
+- Physical: NOT MEASURED.
+- Next: bench validation of conducted power, EIRP, occupied bandwidth and
+  duty cycle under the chosen profile (B10); ERR-102 options.
+
+## Iteration 055 reliability, delivery semantics and integration
+
+2026-12-10 WIB. Worker branch `claude/055-reliability` from `main` at
+`cdc5d403f37c954e071b77dbebde6f11c3c48c5c`, head `024f9e3`, merged into `claude/054-integration` as
+`6897b22` after iteration 054. Release `0.3.0-alpha.1`, unreleased.
+Wire v7 is unchanged. A new NVS namespace, `alora_rst`, holds the reset
+history in the default `nvs` partition. A Claude worker ran the lane;
+this session supervised and integrated both lanes.
+
+- Objective: the owner's prompt 4, reliability engineering for
+  long-running telemetry: explicit delivery semantics, bounded
+  application buffering, restart, brownout and radio-fault recovery,
+  duplicate suppression, wraparound, fault injection, invariants, resource
+  analysis and operations documentation.
+- Delivery and application interface (ADR-067): four delivery stages;
+  `PayloadPort::Sink` with `REFUSED`, `ACCEPTED`, `PERSISTED` and
+  `DUPLICATE`; the ACK means application acceptance, never storage;
+  `PayloadQueue` with latest-value, ordered and store-and-forward
+  policies, a `RecordStore` interface and overflow counters;
+  `RecordFilter` suppresses duplicate records per Client stream.
+- Recovery (ADR-068, ERR-104): `RestartGuard` with a two-copy reset
+  history in `alora_rst` and a restart hold from the third abnormal reset
+  (30 s doubling to 15 min); `RadioSupervisor` with bounded restarts,
+  `RADIO_DEGRADED` and a 300 s probe; `HEALTH`, `DELIVERY` and `QUEUE`
+  lines; unreachable Clients and `LINK_LOST` reported.
+- Tests: `test_delivery`, `test_recovery` and `test_fault_injection`
+  (Gateway outage, unreachable Clients, radio stalls, jamming, late
+  events, replays, resets, brownouts, a model-based queue test and a
+  seeded stress run). A guarded known-gap test reproduces ERR-103: a
+  replayed Beacon that a Client missed shifts its calendar. Thirteen
+  mutation runs each fail their suite.
+  [Mutation runs](../../logs/test/iteration-055-reliability-red-mutations-final.log) ·
+  [Known gap](../../logs/test/iteration-055-reliability-known-gap-beacon-replay.log)
+- Resource analysis (compile evidence): the default image on the
+  worker's branch used 49,848 B RAM and 459,532 B flash; the largest new
+  stack frame is `FirmwareRuntime::reportHealth` at 864 B;
+  `tools/stack_report.py` reads `-fstack-usage` output. On-board stack
+  and heap are NOT MEASURED.
+- Documents: `docs/en/OPERATIONS.md` and its Chinese companion with
+  limits, health metrics, failure states, invariants, procedures, the
+  single-Gateway boundary, flash wear and acceptance criteria.
+- Worker evidence on its branch: builds exit 0; native 319/319 with the
+  defaults and with every SF option; Python 97/97 with the checker
+  passing. Two native runs were cut by an application restart and
+  repeated; their logs are kept. The worker stopped twice at the usage
+  limit; the supervisor committed its last page edits and logs.
+- Integration: three conflicts, in `multiclient_link.cpp` (the Gateway
+  reviews reachability before the airtime check, so a deferred frame never
+  counts against a Client), `firmware_runtime.cpp` (status reports the
+  airtime line and then the health line) and `test_runtime` (more loop
+  passes for the longer status block). The link-pair and recovery
+  fixtures received the test installation, because records without a
+  profile no longer transmit. A radio restart keeps the airtime
+  accountant. OPERATIONS now states the airtime wait after a reset under
+  a duty-cycle profile, and `ERR-NEW-1` became ERR-103. All 301 fast
+  native cases passed before the full matrix.
+- Builds: `pio run -e heltec_wifi_lora_32_V3_secure` returned 0:
+  480,000 B image, 52,272 B static RAM, 466,796 B program flash. The
+  application-only build returned 0.
+  [Builds](../../logs/build/iteration-055-integration-build.log)
+- Native: `pio test -e native -v` passed 343/343 cases with none
+  skipped: SF policy 16, airtime 6, NVS store 60, delivery 25, display
+  5, fault injection 10, console 12, radio driver 79, recovery 19, role
+  record 26, rotation 8, runtime 13, wire v7 42, logger 8, SX1262
+  adapter 14. With every SF option `pio test -e native` passed 343/343.
+  A comment in `test_fault_injection` changed from the placeholder to
+  ERR-103 while the default run was past that suite; the option run
+  compiled it.
+  [Native](../../logs/test/iteration-055-integration-native.log) ·
+  [SF options](../../logs/test/iteration-055-integration-native-options.log)
+- Python: `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 112/112: checker 34, provisioning and installer 24, capture 15,
+  capture join 5, frame model 8, ADR shadow 7, airtime model 6, module
+  layers 4, reproducible build 4, stack report 3, ADR simulator 2.
+  `python tools/check_consistency.py` passed with 0 errors.
+  [Python](../../logs/test/iteration-055-integration-python.log)
+- Toolchain: PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32
+  3.3.11, RadioLib 7.8.1. Logs replace workstation paths with
+  `<WORKSPACE>` and `<USER_HOME>`.
+- Physical: NOT MEASURED. No board was connected.
+- Publication: the owner asked for one integrated, tracked result on
+  `main` while away.
+- Next: B10 and B11 on the bench, the ERR-103 Beacon freshness rule
+  (H14), and the ERR-102 control coverage options (H15).

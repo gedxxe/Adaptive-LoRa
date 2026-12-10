@@ -8,7 +8,7 @@
 
 <a name="flash-and-configure"></a>
 
-[Flash and provision](docs/en/BENCH_RUNBOOK.md) · [Protocol and equations](docs/en/SCHEDULED_LINK.md) · [Configuration](docs/en/CONFIGURATION.md) · [Build options](docs/en/BUILD_OPTIONS.md) · [Results and research plan](docs/en/PROGRESS.md)
+[Flash and provision](docs/en/BENCH_RUNBOOK.md) · [Protocol and equations](docs/en/SCHEDULED_LINK.md) · [Configuration](docs/en/CONFIGURATION.md) · [RF profiles](docs/en/RF_PROFILES.md) · [Operations](docs/en/OPERATIONS.md) · [Build options](docs/en/BUILD_OPTIONS.md) · [Results and research plan](docs/en/PROGRESS.md)
 
 ![Gateway and Clients share a fixed control PHY and use per-Client DATA spreading factors](docs/research/figures/adaptive-architecture.svg)
 

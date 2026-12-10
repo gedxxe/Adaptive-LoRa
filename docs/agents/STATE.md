@@ -15,16 +15,33 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 053 |
-| Last error entry | ERR-100 |
-| Last decision | ADR-064 |
-| Next numbers | Iteration 054, ERR-101, ADR-065 |
+| Last iteration | 055 |
+| Last error entry | ERR-104 |
+| Last decision | ADR-068 |
+| Next numbers | Iteration 056, ERR-105, ADR-069 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iterations 054 and 055, 2026-12-10. Two Claude workers ran one lane each;
+this session supervised, audited and integrated them, and wrote the
+records. [Build record 054](../en/BUILD_MEMORY.md#iteration-054-regional-rf-profiles-and-airtime-management) ·
+[Build record 055](../en/BUILD_MEMORY.md#iteration-055-reliability-delivery-semantics-and-integration)
+
+- 054 (ADR-065, ADR-066, ERR-101): every role record names a regional RF
+  profile (schema 3); without a valid one the radio stays off. Every
+  transmission passes one airtime accountant, which charges a full
+  window at boot. The Gateway refuses a network its profile cannot carry.
+  The `ID_920_923` limits were checked against the official documents.
+  ERR-102 (SF9 control margin) is open.
+- 055 (ADR-067, ADR-068, ERR-104): delivery stages with a `Sink`, a
+  bounded application queue, record-level duplicate suppression, a
+  restart hold and bounded radio restarts, health lines, fault injection
+  and a seeded stress run. ERR-103 (replayed Beacon shifts a Client's
+  calendar) is open.
 
 Iteration 053, 2026-12-10. Claude worked as the only agent.
 [Build record](../en/BUILD_MEMORY.md#iteration-053-configuration-lifecycle-and-module-boundaries)
@@ -92,21 +109,24 @@ request merges or closes.
 
 | Branch | Owner | Scope | State |
 |---|---|---|---|
-| `claude/054-rf-airtime` | Claude worker | Iteration 054, prompt 3: regional RF profiles, airtime engine, airtime accounting and admission, timing and hardware validation procedure | Dispatched from `main` at `feecf13`. Returns a handoff with draft records. |
-| `claude/055-reliability` | Claude worker | Iteration 055, prompt 4: delivery semantics, bounded application queues, restart and power-loss recovery, crash-consistent storage, fault injection and stress tests | Dispatched from `main` after this row merged. Returns a handoff with draft records. |
-| `claude/054-integration` | Claude supervisor | Integration of 054 and then 055: audit each worker branch, merge in that order, assign ERR and ADR numbers, write the shared records, run the verification matrix, merge to `main` | Open. Holds these rows. |
+| — | — | — | — |
 
 ## Next
 
-1. Bench items B9 and B1: migrate the provisioned pair to `alora_nvs`,
+1. Owner decision on the regional profile, antenna and feeder loss for
+   the bench (B8), then reprovision the pair with schema 3 records: a
+   board with an older record no longer transmits.
+2. Bench items B9 and B1: migrate the provisioned pair to `alora_nvs`,
    then check delivery and one Gateway restart on `0.3.0-alpha.1`. Check
-   `RF_CONFIG` and `stored_schema` on both boards.
+   `RF_CONFIG`, `RF_PROFILE`, `AIRTIME` and `stored_schema` on both boards.
    [Backlog](BACKLOG.md#bench-work)
-2. Bench item B6: erase the default `nvs` on a provisioned board, stop
+3. Bench item B6: erase the default `nvs` on a provisioned board, stop
    the loop on a fixture and boot with the radio held in reset, to observe
    ERR-023, ERR-021 and ERR-098 fixed.
-3. Bench item B3: radio timing on the probes, so M3 and M4 can close.
-4. Owner decision on flash rollback protection before a pilot
+4. Bench items B10 and B11: the RF validation and reliability acceptance
+   procedures. B3: radio timing on the probes, so M3 and M4 can close.
+5. Host items H14 (ERR-103) and H15 (ERR-102).
+6. Owner decision on flash rollback protection before a pilot
    ([F12](../en/ASSURANCE.md#failure-modes)).
 
 ## Open risks
@@ -120,5 +140,11 @@ request merges or closes.
   rollback counter.
 - Boards of one network provisioned by hand with different frequencies
   or payload ceilings are silent rather than refused (F15, TD11).
-- 915.0 MHz is provisional. The site RF profile is the owner's decision
-  (B8).
+- A board with a schema 1 or 2 record stays silent until it is
+  reprovisioned with a regional profile (F17).
+- Under a duty-cycle profile every reset silences a board for one
+  window, 3656.25 s at 1 h (F18, TD13).
+- A replayed Beacon that a Client missed shifts its calendar (ERR-103).
+- SF9 control has 2.5 dB less margin than SF10 DATA (ERR-102).
+- The regional checks apply the listed limits; they do not establish
+  regulatory compliance. The site profile is the owner's decision (B8).

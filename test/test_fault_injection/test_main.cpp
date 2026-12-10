@@ -318,7 +318,7 @@ void long_randomized_stress_keeps_every_invariant() {
             // Replays of any earlier Request, Grant, DATA or bitmap, from any
             // session. Beacon replays are left out: a delayed Beacon that the
             // Client missed is accepted at the wrong time, the open gap
-            // ERR-NEW-1 (missed_beacon_replay_shifts_the_client_calendar).
+            // ERR-103 (missed_beacon_replay_shifts_the_client_calendar).
             // The newest packet may still be on air; a replay cannot precede it.
             if (rng.perMille(1) && fleet.net.history.size() > 1) {
                 const auto& packet = fleet.net.history[rng.below(unsigned(fleet.net.history.size() - 1))];
@@ -397,7 +397,7 @@ void soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning() {
 }
 
 #if defined(ADAPTIVE_LORA_KNOWN_GAPS)
-// ERR-NEW-1, open. Expected to FAIL until the Beacon acceptance rule
+// ERR-103, open. Expected to FAIL until the Beacon acceptance rule
 // changes. A Client that missed Beacon N accepts a copy of it replayed
 // later in the same frame, because a newer frame ID from the same session
 // is fresh to it, and anchors its Request slot to the replay time instead
