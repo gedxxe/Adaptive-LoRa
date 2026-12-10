@@ -7,7 +7,7 @@
 
 namespace adaptive_lora::multiclient {
 constexpr uint8_t kWireVersion = secure::wireVersion;
-constexpr uint16_t kScheduleVersion = 2;
+constexpr uint16_t kScheduleVersion = 3;
 constexpr uint8_t kBaseSf = phy::dataSf;
 constexpr uint8_t kControlSf = phy::controlSf;  // Beacon, Request, Grant and bitmaps.
 constexpr uint8_t kMaxClients = 8;              // Grant, bitmap and retry masks are one byte.
@@ -32,6 +32,33 @@ constexpr uint32_t kAfterControlUs = secure::verificationBudgetUs + kRadioGuardU
 // Retry rounds are anchored to the nominal ACK completion and need both bounds.
 constexpr uint32_t kAfterFeedbackUs = kAfterControlUs + kSignedDelayUs;
 constexpr uint32_t kControlRxLateUs = kSignedDelayUs;
+
+// Beacon lattice and freshness (schedule revision 3, ADR-069, ERR-103).
+// Frame N of a Gateway session belongs to the lattice point
+// first + (N - 1) * period. The frame ID advances at every lattice point,
+// also when the Gateway defers the frame for airtime or finds no group.
+// The Gateway signs the Beacon kBeaconSealLeadUs ahead of its lattice point
+// and starts it within kLaunchUs of that point. A Client accepts a Beacon of
+// its current session only if the Beacon starts within beaconToleranceUs of
+// the lattice point predicted from the last accepted Beacon.
+constexpr uint32_t kBeaconSealLeadUs = kControlLaunchUs;
+constexpr uint32_t kBeaconLaunchUs = kLaunchUs;
+// Launch spread of two Beacons plus the receive timestamp error.
+constexpr uint32_t kBeaconToleranceUs = kBeaconLaunchUs + kRetuneLeadUs;
+// Assumed worst relative clock error of two boards. NOT MEASURED; the bench
+// validation measures it (docs/en/BENCH_RUNBOOK.md).
+constexpr uint32_t kClockDriftPpm = 100;
+// After this long without an accepted Beacon of its session a Client drops
+// the anchor, so a clock error above kClockDriftPpm cannot lock it out.
+constexpr uint64_t kBeaconAnchorLifetimeUs = 3600ull * 1000000u;
+constexpr uint64_t beaconToleranceUs(uint64_t gapUs) {
+    return kBeaconToleranceUs + gapUs / (1000000u / kClockDriftPpm);
+}
+static_assert(1000000u % kClockDriftPpm == 0, "The drift term divides exactly");
+// Requests to a session that the Client has not confirmed back off from one
+// to 2^kCandidateBackoffShift periods, so replayed Beacons of other sessions
+// cannot spend a Client's airtime budget (ERR-103).
+constexpr uint8_t kCandidateBackoffShift = 4;
 
 constexpr uint8_t slotBit(uint8_t index) { return uint8_t(1u << index); }
 constexpr uint8_t poolLimit(uint8_t count) { return count < kRetrySlots ? count : kRetrySlots; }

@@ -118,6 +118,7 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t page
             case ClientScheduleIssue::NO_DATA_TX: suffix = "NO TX"; break;
             case ClientScheduleIssue::GROUP_WAIT: suffix = "GROUP WAIT"; break;
             case ClientScheduleIssue::AIRTIME_WAIT: suffix = "AIR WAIT"; break;
+            case ClientScheduleIssue::SESSION_HOLD: suffix = "SESS HOLD"; break;
             case ClientScheduleIssue::NONE: break;
         }
     }

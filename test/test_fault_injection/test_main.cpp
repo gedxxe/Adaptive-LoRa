@@ -292,6 +292,13 @@ void repeated_brownouts_lose_nothing_durable() {
 
 // ---------------------------------------------------------------- stress
 
+// The boot ID of the newest Gateway session that has sent a Beacon.
+uint32_t currentGatewayBoot(const LinkPair& net) {
+    for (auto it = net.history.rbegin(); it != net.history.rend(); ++it)
+        if (MessageType(it->bytes[3]) == MessageType::BEACON) return get32(it->bytes + 12);
+    return 0;
+}
+
 // A long randomized run with a fixed seed. Faults: packet loss, late events,
 // replays, loop stalls, Client and Gateway resets, brownouts and jamming
 // windows. Invariants: no false ACK (CheckedStore), no record stored twice,
@@ -315,14 +322,17 @@ void long_randomized_stress_keeps_every_invariant() {
         const uint64_t end = (fleet.net.now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs;
         while (fleet.net.now < end) {
             fleet.net.tick();
-            // Replays of any earlier Request, Grant, DATA or bitmap, from any
-            // session. Beacon replays are left out: a delayed Beacon that the
-            // Client missed is accepted at the wrong time, the open gap
-            // ERR-103 (missed_beacon_replay_shifts_the_client_calendar).
-            // The newest packet may still be on air; a replay cannot precede it.
+            // Replays of any earlier Request, Grant, DATA or bitmap from any
+            // session, and of any earlier Beacon of the current Gateway session
+            // (ERR-103, fixed by the Beacon lattice, ADR-069). Beacons of older
+            // sessions are left out: a Client whose session went silent still
+            // answers one, with backoff (ERR-105,
+            // replayed_old_session_beacons_back_off_the_client). The newest
+            // packet may still be on air; a replay cannot precede it.
             if (rng.perMille(1) && fleet.net.history.size() > 1) {
                 const auto& packet = fleet.net.history[rng.below(unsigned(fleet.net.history.size() - 1))];
-                if (MessageType(packet.bytes[3]) != MessageType::BEACON)
+                if (MessageType(packet.bytes[3]) != MessageType::BEACON ||
+                    get32(packet.bytes + 12) == currentGatewayBoot(fleet.net))
                     injected += fleet.net.inject(rng.below(kClients + 1), packet);
             }
             if (rng.perMille(1)) fleet.net.node(rng.below(kClients + 1)).pausedUntil = fleet.net.now + rng.below(200000);
@@ -396,46 +406,135 @@ void soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning() {
     }
 }
 
-#if defined(ADAPTIVE_LORA_KNOWN_GAPS)
-// ERR-103, open. Expected to FAIL until the Beacon acceptance rule
-// changes. A Client that missed Beacon N accepts a copy of it replayed
-// later in the same frame, because a newer frame ID from the same session
-// is fresh to it, and anchors its Request slot to the replay time instead
-// of the Gateway's calendar. Build with -DADAPTIVE_LORA_KNOWN_GAPS=1.
-void missed_beacon_replay_shifts_the_client_calendar() {
-    struct Count {
-        static SinkResult sink(void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }
-    };
-    LinkPair net(1, Count::sink, nullptr);
-    const uint32_t target = 3;
-    uint64_t realBeaconEnd = 0;
-    net.drop = [&](MessageType type, size_t, size_t to, uint64_t at) {
-        if (type != MessageType::BEACON || to != 1) return false;
-        const auto& p = net.history.back();
-        if (get32(p.bytes + 16) != target) return false;
-        realBeaconEnd = at;
-        return true;  // The Client misses Beacon 3.
-    };
-    net.runFrames(1);
-    while (!realBeaconEnd) net.tick();
-    CapturedPacket beacon = net.history.back();
-    const uint8_t sample[4] = {1, 2, 3, 4};
-    net.client().port->submit(sample, 4);
-    net.runUntil(realBeaconEnd + 6000000);  // An attacker replays it 6 s later.
-    bool injected = false;
-    while (!injected) { net.tick(); injected = net.inject(1, beacon); }
-    const uint64_t expected = realBeaconEnd + requestStart(0);
-    for (unsigned i = 0; i < 2000; ++i) {
+struct AcceptAll {
+    static SinkResult sink(void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }
+};
+
+// The first Request the Client sends after time from, and when it starts.
+uint64_t nextClientRequest(LinkPair& net, uint64_t until) {
+    while (net.now < until) {
         net.tick();
         auto& radio = net.client().radio;
-        if (radio.transmitting() && MessageType(radio.lastTx.bytes[3]) == MessageType::PAYLOAD_REQUEST) {
-            const bool inSlot = net.now >= expected && net.now <= expected + kLaunchUs + net.tickUs;
-            TEST_ASSERT_TRUE_MESSAGE(inSlot, "The Client sent its Request outside the Gateway's calendar");
-            return;
+        if (radio.transmitting() && MessageType(radio.lastTx.bytes[3]) == MessageType::PAYLOAD_REQUEST)
+            return radio.lastTxStartedAt;
+    }
+    return 0;
+}
+
+// ERR-103, fixed by the Beacon lattice (ADR-069). A Client that missed
+// Beacon N receives a copy replayed later. A copy that starts outside the
+// tolerance around N's lattice point is refused, so the Client sends no
+// Request on the attacker's timing; it requests in its slot after the next
+// real Beacon. A copy inside the tolerance is indistinguishable from the
+// original and can shift the Request by at most that tolerance.
+void missed_beacon_replay_moves_the_request_at_most_by_the_tolerance() {
+    const uint32_t target = 3;
+    const uint64_t tolerance = beaconToleranceUs(kAdaptivePeriodUs);
+    for (const uint64_t replayDelay : {uint64_t(6000000), uint64_t(1000000), tolerance + 6000, uint64_t(30000)}) {
+        LinkPair net(1, AcceptAll::sink, nullptr);
+        uint64_t realBeaconEnd = 0, lastDelivered = 0;
+        net.drop = [&](MessageType type, size_t, size_t to, uint64_t at) {
+            if (type != MessageType::BEACON || to != 1) return false;
+            if (get32(net.history.back().bytes + 16) != target) { lastDelivered = at; return false; }
+            realBeaconEnd = at;
+            return true;  // The Client misses Beacon 3.
+        };
+        net.runFrames(1);
+        while (!realBeaconEnd) net.tick();
+        const CapturedPacket beacon = net.history.back();
+        const uint8_t sample[4] = {1, 2, 3, 4};
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
+        net.runUntil(realBeaconEnd + replayDelay);
+        bool injected = false;
+        while (!injected) { net.tick(); injected = net.inject(1, beacon); }
+        const uint64_t replayedEnd = net.now - net.tickUs;
+        const uint64_t sent = nextClientRequest(net, realBeaconEnd + 2 * kAdaptivePeriodUs);
+        TEST_ASSERT_NOT_EQUAL(0, sent);
+        if (replayDelay > tolerance) {
+            // Refused: the Request follows the next real Beacon, in its slot.
+            TEST_ASSERT_TRUE(lastDelivered > replayedEnd);
+            const uint64_t slot = lastDelivered + requestStart(0);
+            TEST_ASSERT_TRUE_MESSAGE(sent >= slot && sent < slot + kLaunchUs + net.tickUs,
+                                     "The Client requested outside the Gateway's calendar");
+        } else {
+            // Accepted: the shift stays inside the tolerance.
+            const uint64_t slot = realBeaconEnd + requestStart(0);
+            TEST_ASSERT_TRUE(sent >= slot);
+            TEST_ASSERT_TRUE_MESSAGE(sent - slot <= tolerance + kLaunchUs + net.tickUs,
+                                     "A replay inside the tolerance moved the Request further than the tolerance");
         }
     }
 }
-#endif
+
+// Beacons of an older Gateway session, replayed in lattice order while the
+// confirmed session is silent, are new to the Client. Its Requests to that
+// unconfirmed session back off: 1, 1, 2, 4, 8 and then 16 periods apart.
+// When a real Gateway returns, the Client confirms the new session.
+void replayed_old_session_beacons_back_off_the_client() {
+    LinkPair net(1, AcceptAll::sink, nullptr);
+    const uint8_t sample[4] = {5, 6, 7, 8};
+    net.runFrames(42);
+    std::vector<CapturedPacket> old;  // Session 1 Beacons, in frame order.
+    for (const auto& p : net.history) if (MessageType(p.bytes[3]) == MessageType::BEACON) old.push_back(p);
+    TEST_ASSERT_TRUE(old.size() >= 40);
+    // Two more Gateway sessions: the Client confirms the newest and retires
+    // the one before, so session 1 is neither confirmed nor retired.
+    for (int session = 0; session < 2; ++session) {
+        net.restart(0);
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
+        net.runFrames(4);
+        TEST_ASSERT_FALSE(net.client().port->pending());
+    }
+    net.power(0, false);  // The confirmed session falls silent.
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
+    net.runFrames(2);
+    unsigned requests = 0;
+    const unsigned transmitted = net.client().radio.successfulTxStarts;
+    for (size_t i = 0; i < 40; ++i) {
+        // Each replay ends one period after the previous one, on session 1's lattice.
+        net.runUntil((net.now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs + 5000000);
+        bool injected = false;
+        while (!injected) { net.tick(); injected = net.inject(1, old[i]); }
+        const uint64_t sent = nextClientRequest(net, net.now + 3000000);
+        if (sent) ++requests;
+    }
+    std::printf("CANDIDATE_BACKOFF,replays=40,requests=%u\n", requests);
+    TEST_ASSERT_EQUAL_UINT(requests, net.client().radio.successfulTxStarts - transmitted);
+    TEST_ASSERT_TRUE_MESSAGE(requests >= 2 && requests <= 6, "Requests to an unconfirmed session did not back off");
+    net.power(0, true);  // A new Gateway session.
+    net.runFrames(20);
+    TEST_ASSERT_FALSE_MESSAGE(net.client().port->pending(), "The Client did not confirm the returning Gateway");
+}
+
+// A Client whose clock error exceeded the assumed drift would refuse every
+// Beacon of its session. Without an accepted Beacon for an hour the anchor
+// expires, so the lockout is bounded. Here the Client sees each Beacon 1 s
+// late: refused after 10 min of silence, accepted after an hour.
+void beacon_anchor_expires_after_an_hour_without_beacons() {
+    for (const unsigned silentFrames : {40u, 241u}) {
+        LinkPair net(1, AcceptAll::sink, nullptr);
+        net.runFrames(2);
+        const auto before = net.client().link->telemetry();
+        const uint64_t silentUntil = net.now + uint64_t(silentFrames) * kAdaptivePeriodUs;
+        bool late = false;
+        net.drop = [&](MessageType type, size_t, size_t to, uint64_t at) {
+            return type == MessageType::BEACON && to == 1 && at < silentUntil;
+        };
+        net.delay = [&](MessageType type, size_t to) -> uint64_t {
+            late = late || (type == MessageType::BEACON && to == 1);
+            return type == MessageType::BEACON && to == 1 ? 1000000 : 0;
+        };
+        net.runUntil(silentUntil + 2 * kAdaptivePeriodUs);
+        TEST_ASSERT_TRUE(late);
+        const auto after = net.client().link->telemetry();
+        if (silentFrames * uint64_t(kAdaptivePeriodUs) < kBeaconAnchorLifetimeUs) {
+            // The check before the signature refuses each late Beacon.
+            TEST_ASSERT_EQUAL_UINT32(before.frame, after.frame);
+        } else {
+            TEST_ASSERT_TRUE(after.frame > before.frame + silentFrames);
+        }
+    }
+}
 }  // namespace
 
 void setUp() { Serial.reset(); host_clock::set(0); }
@@ -453,8 +552,8 @@ int main() {
     RUN_TEST(repeated_brownouts_lose_nothing_durable);
     RUN_TEST(long_randomized_stress_keeps_every_invariant);
     RUN_TEST(soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning);
-#if defined(ADAPTIVE_LORA_KNOWN_GAPS)
-    RUN_TEST(missed_beacon_replay_shifts_the_client_calendar);
-#endif
+    RUN_TEST(missed_beacon_replay_moves_the_request_at_most_by_the_tolerance);
+    RUN_TEST(replayed_old_session_beacons_back_off_the_client);
+    RUN_TEST(beacon_anchor_expires_after_an_hour_without_beacons);
     return UNITY_END();
 }

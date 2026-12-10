@@ -380,10 +380,17 @@ private:
             if (!readRoster(f, r.roster)) fail("Beacon roster does not decode", f, sender);
             r.beacon = true;
             r.beaconStart = now_;
-            if (lastBeaconBoot_ == f.bootId && now_ < lastBeaconStart_ + r.roster.periodUs)
-                fail("Beacons closer than one period", f, sender);
+            // A session's Beacons start on its lattice (ADR-069): frame N
+            // (N - M) periods after frame M, within the Beacon launch window.
+            if (lastBeaconBoot_ == f.bootId) {
+                if (f.frameId <= lastBeaconFrame_) fail("Beacon frame ID did not advance", f, sender);
+                const uint64_t expected = lastBeaconStart_ + uint64_t(f.frameId - lastBeaconFrame_) * r.roster.periodUs;
+                const uint64_t deviation = now_ > expected ? now_ - expected : expected - now_;
+                if (deviation >= kBeaconLaunchUs + s_.tickUs) fail("Beacon off the session lattice", f, sender);
+            }
             lastBeaconBoot_ = f.bootId;
             lastBeaconStart_ = now_;
+            lastBeaconFrame_ = f.frameId;
             beacons_.push_back(std::make_pair(f.bootId, now_));
             return;
         }
@@ -594,6 +601,7 @@ private:
     std::vector<bool> airListening_;  // Receivers armed at the sender's SF when TX began.
     uint32_t lastBeaconBoot_ = 0;
     uint64_t lastBeaconStart_ = 0;
+    uint32_t lastBeaconFrame_ = 0;
     unsigned transmissions_ = 0, dataTx_ = 0, refusals_ = 0, brownouts_ = 0;
     uint64_t jamUntil_ = 0;
 };

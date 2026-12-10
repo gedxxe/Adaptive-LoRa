@@ -163,10 +163,14 @@ struct Network {
     std::array<uint64_t, kMaxClients - 1> peerFreeAt{};
     std::array<unsigned, kMaxClients> deliveriesByClient{};
     std::array<uint32_t, kMaxClients> lastDeliveryFrame{};
+    // A Gateway session listens for one period and a guard before the first
+    // lattice point, and signs each Beacon kBeaconSealLeadUs ahead of its
+    // lattice point (ADR-069). The constructor and frame() stop just before
+    // that frame start work, so a test sees the finished frame and can set
+    // conditions before the next one begins.
+    static constexpr uint64_t kFirstFrameWork = kAdaptivePeriodUs + kSlotGuardUs - kBeaconSealLeadUs;
     Network(uint16_t count = 1, uint16_t id = 2) : gateway(1, accept, this, count), client(id, nullptr, nullptr, count) {
-        // A Gateway session listens for one period before its first Beacon.
-        const uint64_t first = gateway.link.telemetry().periodUs + kSlotGuardUs;
-        for (; now < first; now += 2000) tick();
+        for (; now < kFirstFrameWork; now += 2000) tick();
     }
     CapturedPacket beacon, grant, request, data, ack;
     unsigned dataAttempts = 0;
@@ -301,7 +305,8 @@ struct Network {
         Serial.output.clear();
     }
     void frame() {
-        const auto end = (now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs;
+        const auto end = now < kFirstFrameWork ? kFirstFrameWork :
+            kFirstFrameWork + ((now - kFirstFrameWork) / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs;
         for (; now < end; now += 2000) tick();
     }
     void frames(unsigned count) {
@@ -988,7 +993,14 @@ void tentative_epoch_does_not_clear_confirmed_delivery() {
     TEST_ASSERT_EQUAL_UINT(1, current.deliveries);
     const auto confirmed = current.client.link.telemetry();
     TEST_ASSERT_TRUE(confirmed.peer.seen);
-    const auto later = current.now + 2 * kAdaptivePeriodUs;
+    // The Client confirmed frame F, whose Beacon started at lattice point F.
+    // A Beacon of another session is tentative once the confirmed one has
+    // been silent for a period and a guard.
+    const uint32_t confirmedFrame = get32(current.beacon.bytes + 16);
+    const uint64_t latticeF = kAdaptivePeriodUs + kSlotGuardUs + uint64_t(confirmedFrame - 1) * kAdaptivePeriodUs;
+    const auto air = beaconAir(1);
+    const auto later = latticeF + air + kAdaptivePeriodUs + kSlotGuardUs + 2000;
+    TEST_ASSERT_TRUE(later >= current.now);
     host_clock::set(later);
     current.client.link.update(later, current.client.radio.deliver(previous.beacon));
     const auto tentative = current.client.link.telemetry();
@@ -1000,11 +1012,13 @@ void tentative_epoch_does_not_clear_confirmed_delivery() {
     Frame live;
     TEST_ASSERT_EQUAL_INT(int(CodecResult::OK),
         int(decode(current.beacon.bytes, kHeaderSize + current.beacon.bytes[26], 1, 2, live)));
-    ++live.frameId;
+    // The confirmed session returns with frame F + 2 on its lattice.
+    live.frameId += 2;
     CapturedPacket packet;
     TEST_ASSERT_TRUE(current.gateway.security.seal(live, group, 0, packet.bytes, packet.length));
-    host_clock::set(later + 2000);
-    current.client.link.update(later + 2000, current.client.radio.deliver(packet));
+    const auto restoredAt = latticeF + 2 * kAdaptivePeriodUs + air;
+    host_clock::set(restoredAt);
+    current.client.link.update(restoredAt, current.client.radio.deliver(packet));
     TEST_ASSERT_EQUAL_UINT(live.frameId, current.client.link.telemetry().frame);
     TEST_ASSERT_EQUAL_UINT64(confirmed.peer.atUs, current.client.link.telemetry().peer.atUs);
 }
@@ -1168,6 +1182,11 @@ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
         host_clock::set(0);
         gateway.update(0, {});
         const uint64_t firstBeacon = kAdaptivePeriodUs + kSlotGuardUs;  // Quiet period after a new session.
+        // The Gateway signs the Beacon ahead of its lattice point (ADR-069),
+        // then prepares the radio at the lattice point.
+        host_clock::set(firstBeacon - kBeaconSealLeadUs);
+        gateway.update(host_clock::value(), {});
+        TEST_ASSERT_EQUAL_UINT(0, calls.calls[host_adapter::TX]);
         calls.delayUs[slowCall] = kControlLaunchUs;
         host_clock::set(firstBeacon);
         gateway.update(firstBeacon, {});
@@ -1176,6 +1195,8 @@ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
         TEST_ASSERT_TRUE(driver.receiving());
 
         calls.delayUs[slowCall] = 0;
+        host_clock::set(firstBeacon + kAdaptivePeriodUs - kBeaconSealLeadUs);
+        gateway.update(host_clock::value(), {});
         host_clock::set(firstBeacon + kAdaptivePeriodUs);
         gateway.update(host_clock::value(), {});
         TEST_ASSERT_EQUAL_UINT(1, calls.calls[host_adapter::SET_TX]);
