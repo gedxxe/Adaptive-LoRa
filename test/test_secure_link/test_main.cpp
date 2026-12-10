@@ -42,7 +42,7 @@ DeviceConfig config(uint16_t id, Workload workload = Workload::APPLICATION) {
     c.role = id == 1 ? DeviceRole::GATEWAY : DeviceRole::CLIENT;
     c.nodeId = id;
     c.workload = workload;
-    return c;
+    return adaptive_lora::test::withTestSite(c);
 }
 
 struct Storage final : ConfigStorage {
@@ -345,6 +345,44 @@ void secure_exchange_and_retry_reuse_ciphertext() {
     TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
     TEST_ASSERT_EQUAL_UINT(kHeaderSize + kPayloadPrefix + 4 + tagBytes, net.data.length);
     TEST_ASSERT_NOT_EQUAL(0, std::memcmp(net.data.bytes + kHeaderSize + kPayloadPrefix, "\x42\x61\x74\x61", 4));
+}
+
+// A Gateway whose airtime budget cannot hold a whole frame sends no Beacon,
+// and starts again once the budget returns. It reserves the worst case of a
+// Beacon, a Grant and four bitmaps for its largest group.
+void gateway_without_airtime_defers_the_beacon() {
+    Network net;
+    net.gateway.radio.admitFrames = false;
+    net.submit();
+    net.frame();
+    TEST_ASSERT_EQUAL_UINT(0, net.gateway.radio.successfulTxStarts);
+    TEST_ASSERT_EQUAL_UINT(0, net.client.radio.successfulTxStarts);
+    TEST_ASSERT_TRUE(net.gateway.radio.frameReservations > 0);
+    TEST_ASSERT_EQUAL_UINT64(gatewayFrameTxUs(1), net.gateway.radio.lastReservedTxUs);
+    TEST_ASSERT_TRUE(net.gateway.link.telemetry().airtimeDeferrals > 0);
+    TEST_ASSERT_TRUE(net.client.payload.pending());
+    net.gateway.radio.admitFrames = true;
+    for (unsigned i = 0; i < 4 && !net.deliveries; ++i) net.frame();
+    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
+}
+
+// A Client whose budget cannot hold a Request and four DATA attempts at the
+// highest DATA SF withholds its Request and keeps the sample queued.
+void client_without_airtime_withholds_its_request() {
+    Network net;
+    net.client.radio.admitFrames = false;
+    net.submit();
+    for (unsigned i = 0; i < 4; ++i) net.frame();  // The first Beacon follows the 15.16 s start wait.
+    TEST_ASSERT_TRUE(net.gateway.radio.successfulTxStarts > 0);
+    TEST_ASSERT_EQUAL_UINT(0, net.client.radio.successfulTxStarts);
+    TEST_ASSERT_EQUAL_UINT(0, net.deliveries);
+    TEST_ASSERT_TRUE(net.client.payload.pending());
+    TEST_ASSERT_EQUAL_UINT64(clientFrameTxUs(4), net.client.radio.lastReservedTxUs);
+    TEST_ASSERT_EQUAL_INT(int(ClientScheduleIssue::AIRTIME_WAIT), int(net.client.link.telemetry().clientIssue));
+    net.client.radio.admitFrames = true;
+    for (unsigned i = 0; i < 4 && !net.deliveries; ++i) net.frame();
+    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
 }
 
 void measured_signing_delay_allows_signed_control_and_retries() {
@@ -1330,6 +1368,8 @@ int main() {
     RUN_TEST(rfc3610_ccm_known_answer);
     RUN_TEST(rfc5869_hkdf_known_answer);
     RUN_TEST(secure_exchange_and_retry_reuse_ciphertext);
+    RUN_TEST(gateway_without_airtime_defers_the_beacon);
+    RUN_TEST(client_without_airtime_withholds_its_request);
     RUN_TEST(measured_signing_delay_allows_signed_control_and_retries);
     RUN_TEST(signed_retry_grant_recovers_from_failed_primary_launch);
     RUN_TEST(signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall);

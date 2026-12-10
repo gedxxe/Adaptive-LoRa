@@ -7,6 +7,7 @@
 #include <cstring>
 #include <esp_timer.h>
 #include "app/config_storage.h"
+#include "common/config/device_config.h"
 
 namespace adaptive_lora::test {
 enum class StorageCall { BEGIN_READ, BEGIN_WRITE, LENGTH, READ, WRITE, END };
@@ -22,7 +23,7 @@ struct StorageSession {
     bool overrideReadCount = false;
     size_t readCount = 0;
     bool replaceReadBytes = false;
-    uint8_t readBytes[32]{};
+    uint8_t readBytes[kConfigBlobSize]{};
 };
 
 // Storage responses and bytes only: no schema, hash, validator, codec or store
@@ -35,7 +36,7 @@ public:
     uint64_t delayUs[6]{};
     size_t traceLength = 0, begins = 0, successfulBegins = 0, ends = 0;
     bool active = false, readOnly = false, violation = false, exists = true;
-    uint8_t bytes[32]{}, lastWrite[32]{};
+    uint8_t bytes[kConfigBlobSize]{}, lastWrite[kConfigBlobSize]{};
     size_t length = 0, lastWriteLength = 0;
     bool overrideWriteCount = false, mutateOnWriteFailure = false;
     size_t writeCount = 0;

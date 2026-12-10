@@ -1,10 +1,13 @@
 {
-  "profile_version": 1,
+  "profile_version": 2,
   "network": 1,
   "gateway": 1,
   "clients": 1,
   "frequency_khz": 915000,
-  "tx_power_dbm": 22,
+  "tx_power_dbm": -5,
+  "rf_profile": "US_FCC_15_249",
+  "antenna_gain_dbi": 2.0,
+  "feeder_loss_db": 0.0,
   "payload_bytes": 32,
   "workload": "synthetic",
   "interval_ms": 3000

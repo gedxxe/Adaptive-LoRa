@@ -7,7 +7,7 @@ airtime equations and SF policy.
 
 ## Build profiles
 
-The source tree builds one firmware image with `VERSION`, role record schema 2,
+The source tree builds one firmware image with `VERSION`, role record schema 3,
 Arduino/C++17 and `jgromes/RadioLib@7.8.1` (ADR-056).
 
 | PlatformIO environment | Wire | Use | Schedule |
@@ -77,12 +77,16 @@ behavior at the bench. Do not assume PSRAM.
 - The Gateway node ID equals the Gateway ID. A Client node ID differs and
   lies inside the registry. Network IDs are 1–65535 and node and Gateway
   IDs are 1–65534. Defaults are network 1, Gateway 1 and Client 2.
-- The role record is schema 2 and also carries the frequency, TX power,
-  payload ceiling and Client workload (ADR-063). `validateConfig` is the
-  single rule set for the record, the console and, through the
-  checker's limits, the provisioning tool. Read schema 1 with the
-  defaults and never rewrite a record at boot. A new field needs a new
+- The role record is schema 3. It carries the frequency, TX power,
+  payload ceiling and Client workload (ADR-063) and names a regional RF
+  profile with the antenna gain and feeder loss (ADR-065).
+  `validateConfig` is the single rule set for the record, the console
+  and, through the checker's limits, the provisioning tool. Read schema
+  1 and 2 without transmitting and never rewrite a record at boot. A new field needs a new
   schema, a migration test and the [configuration page](../en/CONFIGURATION.md).
+- Every transmission goes through `RadioDriver::transmit` and the airtime
+  accountant (ADR-066); add no path to SET_TX that bypasses them. An ACK
+  means application acceptance, never storage (ADR-067).
 - Keep each setting at its lifecycle: modulation, timing, frame sizes and
   ADR parameters at compile time; board facts in the board profile; site
   settings in the role record. Never make a setting that changes airtime,
@@ -107,8 +111,12 @@ behavior at the bench. Do not assume PSRAM.
 | `Sx1262Hardware` | Owns the SX1262, SPI and GPIO, and latches radio IRQ timestamps. |
 | `NvsConfigStore` | Load, save and verify policy through the non-owning `ConfigStorage`. |
 | `PreferencesConfigStorage` | The only Preferences/NVS adapter. Opens every namespace in `alora_nvs`. |
-| `DeviceConfig` / `FrameCodec` | Pure validation of every role record field and the cross-field rules, schema 2 serialization and the schema 1 migration. |
+| `DeviceConfig` / `FrameCodec` | Pure validation of every role record field and the cross-field rules, schema 3 serialization and the schema 1 and 2 migration. |
 | `board_profile.h` | The board facts that the radio adapter applies and validation bounds against. |
+| `rf_compliance` / `regional_profiles.h` | The regional profile checks that a role record must pass before any transmission. |
+| `AirtimeAccountant` | Admits every transmission before SET_TX against the profile's duty and dwell rules; charges the full limit at boot. |
+| `PayloadQueue` / `RecordFilter` | Bounded application queue and record-level duplicate suppression, outside the link. |
+| `RestartGuard` / `RadioSupervisor` | Operational recovery: the restart hold and bounded radio restarts, apart from the SF policy. |
 | `OledStatusDisplay` | SSD1306 diagnostics after radio service. |
 | `ProvisioningConsole` / `SerialLogger` | Bounded command parsing and queued diagnostics. |
 

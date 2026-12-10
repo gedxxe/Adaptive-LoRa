@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 053, 2026-12-10.
+Last reviewed: iteration 055, 2026-12-10.
 [Technical debt and failure modes](../en/ASSURANCE.md)
 
 ## Milestones
@@ -69,10 +69,25 @@ serial tokens and the run record, and analyzes the logs afterwards.
   supply voltage and current at idle and during TX.
 - **B8. Site RF profile.** The owner decides the permitted band, EIRP
   and airtime limits for the test site. 915.0 MHz is provisional.
+- **B8 note, iteration 054.** The firmware now enforces the profile the
+  record names. The owner still chooses the profile, antenna, feeder
+  loss and band filter for the site, and confirms legality.
 - **B9. Migrate the existing pair.** Upload `0.3.0-alpha.1`, check
   `PROVISIONING`, run `tools/install_secure_nvs.py --from-default-nvs`
   without and then with `--apply`, and check `status`.
   [Procedure](../en/BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)
+
+- **B10. RF validation under the chosen profile.** Run the bench
+  validation procedure of the setup guide: conducted power through
+  attenuators, EIRP from the declared antenna gain and feeder loss,
+  occupied bandwidth, frequency error, time on air, duty cycle over the
+  profile's window, retune, turnaround, RX re-arm and drift. Replace the
+  1.0 dB power allowance and the provisional guards with the measured
+  values (TD12). [Procedure](../en/BENCH_RUNBOOK.md#validate-the-radio-on-the-bench)
+- **B11. Reliability acceptance.** Run the acceptance criteria of the
+  operations page on the fault fixture: three watchdog resets and the
+  restart hold, a radio held in reset, Gateway outage and return,
+  brownouts and an unreachable Client. [Criteria](../en/OPERATIONS.md#acceptance-criteria)
 
 ## Host work
 
@@ -135,6 +150,14 @@ Agents can do these without hardware.
   credential record, so a board with other values is refused with a
   reason instead of staying silent (TD11, F15). Needs a credential format
   version, an ADR and a migration path in the installer.
+- **H14. Beacon freshness (ERR-103).** Bound the acceptance of a Beacon
+  that a Client missed, for example by its frame ID against the time
+  since the last accepted Beacon, so a replay cannot shift the calendar.
+  Needs an ADR and a test that makes the known-gap case pass.
+- **H15. Control coverage (ERR-102).** Choose between Requests at the
+  Client's DATA SF, SF10 control and a DATA cap at SF9, with the model's
+  airtime and service-interval cost under each profile. Any choice is a
+  schedule revision with an ADR.
 
 ## Scaling to 128 Clients
 

@@ -34,16 +34,20 @@ files.
 | `src/app/firmware_runtime.*` | Configuration load, radio start, loop watchdog, role selection, console, display gating, status lines |
 | `src/app/multiclient_link.*` | Gateway and Client state machines, rotation, ADR bookkeeping, link-sample logs |
 | `src/app/adr_policy.*` | Pure DATA SF policy: delivery window, EWMA and Kalman rules, trials, receipts, SF build options |
+| `src/app/payload_queue.*`, `record_filter.*` | Bounded application queue with latest-value, ordered and store-and-forward policies; record-level duplicate suppression on the Gateway |
+| `src/app/restart_guard.*`, `radio_supervisor.*`, `health_report.*` | Reset history in `alora_rst` and the restart hold, bounded radio restarts, the `HEALTH` line and node states |
 | `src/app/secure_link.*` | Credential load, signatures, Request tags, DATA encryption, retry cache |
 | `src/app/payload_port.h` | Application payload API: one pending sample, synchronous receive callback |
 | `src/app/nvs_config_store.*`, `preferences_config_storage.*`, `config_storage.h` | Role record load, save and readback through the NVS seam, in the `alora_nvs` partition |
 | `src/app/provisioning_console.*` | Bounded serial command parser |
 | `src/common/protocol/` | Codec, airtime, slot calendar, admission, rotation selector, v7 wire constants and crypto calls |
-| `src/common/radio/` | `RadioDriver` state and deadline policy, `Sx1262Hardware` adapter, transport and hardware seams |
-| `src/common/config/` | `DeviceConfig` validation and the 24-byte NVS blob |
+| `src/common/radio/` | `RadioDriver` state and deadline policy, the `AirtimeAccountant` before every SET_TX, `Sx1262Hardware` adapter, transport and hardware seams |
+| `src/common/config/` | `DeviceConfig` validation, the role record codec and `rf_compliance.*`, the regional profile checks |
 | `src/common/diagnostics/` | Serial logger, OLED status display and its snapshot |
 | `include/radio_config.h` | Modulation: bandwidth, SFs, coding rate, preamble, sync word; defaults of the provisioned frequency and TX power |
 | `include/board_profile.h` | Board profile: SX1262 pins, SPI clock, TCXO, regulator, PA OCP, RF band and TX power limits |
+| `include/regional_profiles.h` | Versioned regional RF profiles: band, channel width, EIRP and conducted power per role, duty cycle, dwell, evidence |
+| `include/lora_airtime.h` | LoRa time on air for the SX1262 parameter space |
 | `include/project_config.h` | Firmware version, schema, NVS partition, intervals, timeouts, packet limit, payload ceiling, synthetic sample size, loop watchdog option |
 
 ## Tests
@@ -63,6 +67,10 @@ against a host stand-in that records each partition label.
 | `test_runtime` | Provisioning, status lines, config save, serial budget, reboot and display gating |
 | `test_display` | OLED pages and bus failure handling |
 | `test_secure_link` | Crypto vectors, envelope, provisioning, timing budget, log secrecy, ADR integration and soaks up to 128 Clients |
+| `test_airtime` | The airtime engine over the parameter grid, properties and boundaries |
+| `test_delivery` | Delivery stages, queue policies, a model-based queue test, the record filter and sink |
+| `test_recovery` | Reset history under storage faults, radio restart bounds, the restart hold and wrap points |
+| `test_fault_injection` | Gateway outage, unreachable Clients, radio stalls, jamming, late events, replays, resets, brownouts and a seeded stress run |
 
 | Support file | Role |
 |---|---|
@@ -70,6 +78,8 @@ against a host stand-in that records each partition label.
 | `test/support/fake_radio_hardware.h` | Fake `RadioHardware` for driver tests |
 | `test/support/fake_config_storage.h` | Fake NVS for configuration tests |
 | `test/support/soak_network.h` | Seeded shared-channel soak over the production state machines |
+| `test/support/link_pair.h`, `fault_storage.h` | Two-node link with injected drops, duplicates and delays; storage that cuts or corrupts writes |
+| `test/support/rf_test_site.h` | The test installation that gives fixture records a regional profile |
 | `test/support/platform/` | Host versions of Arduino, `Preferences`, RadioLib, ESP-IDF and Mbed TLS headers. Never built into firmware. |
 
 ## Host tools
@@ -82,6 +92,10 @@ against a host stand-in that records each partition label.
 | `adr_sim.py` + `adr_sim_driver.cpp` | One-Client ADR experiment with the production policy | `test_adr_sim.py` |
 | `secure_rotation_model.py` + `.cpp` | 128-Client rotation experiment with the production selector, policy and SF options | Run by hand, outputs in `logs/test/` |
 | `adr_shadow.py` | Offline SF evaluation from Gateway logs | `test_adr_shadow.py` |
+| `lora_airtime.py` | Independent rational airtime reference tied to the firmware engine | `test_lora_airtime.py` |
+| `radiolib_airtime_crosscheck.py` | Compiles RadioLib's SX126x airtime formula for comparison | Run by hand, output in `logs/test/` |
+| `regional_profiles.py` | The regional profile table with the source of every limit | Checker comparison |
+| `stack_report.py` | Summarizes `-fstack-usage` output | `test_stack_report.py` |
 | `capture_bench.py` | Records a Gateway and up to eight Client ports with timestamps and hashes | `test_capture_bench.py` |
 | `capture_join.py` | Joins one capture into one CSV row per Client per Gateway frame | `test_capture_join.py` |
 | `secure_provision.py` | Offline credential and NVS image generation, from options or a deployment profile in `profiles/` | `test_secure_provision.py` |
@@ -108,6 +122,8 @@ Change a fact at its source, then update the copies in the same change.
 | Capacity tables | Native test output (`-v`), `tools/model_multiclient.py` | Protocol pages |
 | Build and test results | `logs/`, BUILD_MEMORY | PROGRESS current-state table |
 | Requirement traceability, failure modes, readiness and technical debt | [ASSURANCE](../en/ASSURANCE.md) | PROGRESS claims table, [backlog](BACKLOG.md) |
+| Regional RF limits and their sources | `include/regional_profiles.h`, `tools/regional_profiles.py` | [RF profiles](../en/RF_PROFILES.md) |
+| Delivery stages, operating limits, health and recovery | `src/app/` reliability modules | [Operations](../en/OPERATIONS.md) |
 | Iteration, ERR and ADR numbers | BUILD_MEMORY, ERROR_LOG, DECISIONS | [STATE](STATE.md) |
 | Decisions | DECISIONS, English and Chinese | — |
 | Faults and status | ERROR_LOG | — |

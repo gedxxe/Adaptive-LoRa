@@ -18,12 +18,17 @@ from esp_idf_nvs_partition_gen import nvs_partition_gen
 from install_secure_nvs import (ENTRY, MD5_ENTRY_PREFIX, TABLE_ADDRESS, TABLE_SIZE, classify, install,
                                 nvs_is_empty, partition_ranges)
 from secure_provision import (MAX_FREQUENCY_KHZ, MIN_FREQUENCY_KHZ, NVS_SIZE, board_entries, config_blob,
-                              load_profile, main, provision, render_nvs)
+                              load_profile, main, provision, render_nvs, tenths)
+import regional_profiles
 
 PROFILES = Path(__file__).with_name("profiles")
-# Schema 2 golden vectors shared with test/test_role_config/test_main.cpp.
-GOLDEN_CLIENT = bytes.fromhex("4d46444302000200090005000400300060ea000040160e000e0000003fa1568d")
-GOLDEN_GATEWAY = bytes.fromhex("4d464443020001010100010001004000b80b000038f60d00f70000001368beef")
+# Schema 3 golden vectors shared with test/test_role_config/test_main.cpp.
+GOLDEN_CLIENT = bytes.fromhex("4d46444303000200090005000400300060ea00009c0f0e000e01010014000500" "5a726878")
+GOLDEN_GATEWAY = bytes.fromhex("4d464443030001010100010001004001b80b000038f60d00f702010000000000" "fa880df8")
+# The test installation of test/support/rf_test_site.h: every board power and
+# channel passes. A test fixture, not a site recommendation.
+RF = {"rf_profile": "US_FCC_15_249", "antenna_gain_ddbi": -100, "feeder_loss_ddb": 300}
+RECORD = "<IHBBHHHBBIIbBBBhHI"
 
 
 def blobs(path):
@@ -35,13 +40,13 @@ class SecureProvisionTests(unittest.TestCase):
     def test_matching_credentials_bound_to_role_and_revocation(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "offline"
-            self.assertEqual(2, provision(output, 9, 2, 3, {3}, 3000))
+            self.assertEqual(2, provision(output, 9, 2, 3, {3}, 3000, **RF))
             gateway = blobs(output / "gateway-2.csv")
             first = blobs(output / "client-1.csv")
             last = blobs(output / "client-4.csv")
             self.assertFalse((output / "client-3.csv").exists())
-            self.assertEqual(config_blob(2, 9, 4, 2, 3000, workload="synthetic"), last["device"])
-            self.assertEqual(config_blob(1, 9, 2, 2, 3000), gateway["device"])
+            self.assertEqual(config_blob(2, 9, 4, 2, 3000, workload="synthetic", **RF), last["device"])
+            self.assertEqual(config_blob(1, 9, 2, 2, 3000, **RF), gateway["device"])
             record = gateway["v7"]
             self.assertEqual(28 + 32 + 3 * 16, len(record))
             public = ec.derive_private_key(int.from_bytes(record[28:60], "big"), ec.SECP256R1()).public_key()
@@ -51,13 +56,15 @@ class SecureProvisionTests(unittest.TestCase):
             self.assertEqual(bytes(16), record[76:92])
             self.assertEqual(record[92:108], last["v7"][-16:])
             with self.assertRaises(FileExistsError):
-                provision(output, 9, 2, 3, set(), 3000)
+                provision(output, 9, 2, 3, set(), 3000, **RF)
 
     def test_role_record_matches_the_firmware_golden_vectors(self):
-        self.assertEqual(GOLDEN_CLIENT, config_blob(2, 9, 5, 4, 60000, frequency_khz=923200, tx_power_dbm=14,
-                                                    payload_bytes=48, workload="application"))
+        self.assertEqual(GOLDEN_CLIENT, config_blob(2, 9, 5, 4, 60000, frequency_khz=921500, tx_power_dbm=14,
+                                                    payload_bytes=48, workload="application", rf_profile="ID_920_923",
+                                                    antenna_gain_ddbi=20, feeder_loss_ddb=5))
         self.assertEqual(GOLDEN_GATEWAY, config_blob(1, 1, 1, 1, 3000, tx_power_dbm=-9, payload_bytes=64,
-                                                     workload="synthetic"))
+                                                     workload="synthetic", rf_profile="US_FCC_15_249",
+                                                     antenna_gain_ddbi=0, feeder_loss_ddb=0, band_filter=True))
         self.assertEqual((902063, 927937), (MIN_FREQUENCY_KHZ, MAX_FREQUENCY_KHZ))
 
     def test_example_profiles_generate_matching_records(self):
@@ -73,9 +80,14 @@ class SecureProvisionTests(unittest.TestCase):
                 self.assertEqual(settings["clients"] - len(settings["revoked"]), count)
                 for board in output.iterdir():
                     record = blobs(board)["device"]
-                    fields = struct.unpack("<IHBBHHHBBIIbBBBI", record)
+                    fields = struct.unpack(RECORD, record)
                     role, workload, network = fields[2], fields[3], fields[4]
-                    self.assertEqual((2, settings["network"]), (fields[1], network), path.name)
+                    self.assertEqual((3, settings["network"]), (fields[1], network), path.name)
+                    profile = regional_profiles.PROFILES[settings["rf_profile"]]
+                    self.assertEqual((profile["id"], profile["revision"]), (fields[12], fields[13]), path.name)
+                    self.assertEqual((settings["antenna_gain_ddbi"], settings["feeder_loss_ddb"]),
+                                     (fields[15], fields[16]), path.name)
+                    self.assertEqual(int(settings["band_filter"]), fields[8], path.name)
                     self.assertEqual(settings["payload_bytes"], fields[7], path.name)
                     self.assertEqual(settings["interval"], fields[9], path.name)
                     self.assertEqual(settings["frequency_khz"], fields[10], path.name)
@@ -85,17 +97,21 @@ class SecureProvisionTests(unittest.TestCase):
 
     def test_profile_errors_stop_before_creation(self):
         base = json.loads((PROFILES / "bench-pair.json").read_text(encoding="utf-8"))
-        cases = [{"profile_version": 2}, {"unknown": 1}, {"frequency_khz": None}, {"clients": "8"},
+        cases = [{"profile_version": 3}, {"unknown": 1}, {"frequency_khz": None}, {"clients": "8"},
                  {"network": True}, {"frequency_khz": MIN_FREQUENCY_KHZ - 1}, {"frequency_khz": MAX_FREQUENCY_KHZ + 1},
                  {"frequency_khz": 868100}, {"tx_power_dbm": -10}, {"tx_power_dbm": 23}, {"payload_bytes": 0},
                  {"payload_bytes": 65}, {"payload_bytes": 16}, {"workload": "bench"}, {"revoke": 3},
-                 {"revoke": [2]}, {"interval_ms": 999}, {"gateway": 65535}]
+                 {"revoke": [2]}, {"interval_ms": 999}, {"gateway": 65535}, {"profile_version": 1},
+                 {"rf_profile": "EU_868_SRD"}, {"rf_profile": "XX"}, {"rf_profile": None}, {"antenna_gain_dbi": 2.55},
+                 {"antenna_gain_dbi": "x"}, {"feeder_loss_db": -0.1}, {"tx_power_dbm": 0}, {"band_filter": "yes"},
+                 {"tx_power_dbm": -4}, {"antenna_gain_dbi": None}]
         with tempfile.TemporaryDirectory() as tmp:
             for change in cases:
                 profile = dict(base)
                 profile.update(change)
-                if change.get("frequency_khz", 0) is None:
-                    del profile["frequency_khz"]
+                for name in ("frequency_khz", "rf_profile", "antenna_gain_dbi"):
+                    if name in change and change[name] is None:
+                        del profile[name]
                 path = Path(tmp) / "profile.json"
                 path.write_text(json.dumps(profile), encoding="utf-8")
                 output = Path(tmp) / "offline"
@@ -123,13 +139,13 @@ class SecureProvisionTests(unittest.TestCase):
             path = Path(tmp) / "offline"
             for count, revoked in ((129, set()), (1, {2}), (4, {6})):
                 with self.assertRaises(ValueError):
-                    provision(path, 1, 1, count, revoked, 3000)
+                    provision(path, 1, 1, count, revoked, 3000, **RF)
                 self.assertFalse(path.exists())
 
     def test_sdk_builds_nvs_image_with_full_registry_record(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "offline"
-            provision(output, 1, 1, 128, set(range(3, 130)), 3000)
+            provision(output, 1, 1, 128, set(range(3, 130)), 3000, **RF)
             for name in ("gateway-1", "client-2"):
                 image = output / f"{name}.bin"
                 subprocess.run([sys.executable, "-m", "esp_idf_nvs_partition_gen", "generate", str(output / f"{name}.csv"),
@@ -144,14 +160,72 @@ class SecureProvisionTests(unittest.TestCase):
             output = Path(tmp) / "offline"
             script = Path(__file__).with_name("secure_provision.py")
             result = subprocess.run([sys.executable, str(script), "--out", str(output), "--bin",
-                                     "--clients", "2", "--revoke", "3"], check=True, capture_output=True)
+                                     "--clients", "2", "--revoke", "3", "--rf-profile", "US_FCC_15_249",
+                                     "--tx-power-dbm", "-5", "--antenna-gain-dbi", "2.0", "--feeder-loss-db", "0"],
+                                    check=True, capture_output=True)
             self.assertIn(b"one Gateway and 1 Client NVS images", result.stdout)
             self.assertEqual({"gateway-1.bin", "client-2.bin"}, {p.name for p in output.iterdir()})
             for image in output.iterdir():
                 self.assertEqual(NVS_SIZE, image.stat().st_size)
                 self.assertFalse(nvs_is_empty(image.read_bytes()))
             with self.assertRaises(FileExistsError):
-                provision(output, 1, 1, 1, set(), 3000, binary=True)
+                provision(output, 1, 1, 1, set(), 3000, binary=True, **RF)
+
+    def test_regional_profile_is_required_and_checked_for_both_roles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "offline"
+            with self.assertRaises(ValueError) as missing:
+                provision(output, 1, 1, 1, set(), 3000)
+            self.assertIn("regional RF profile is required", str(missing.exception))
+            # The Indonesian Gateway needs the declared band filter; the Client does not.
+            indonesia = {"rf_profile": "ID_920_923", "antenna_gain_ddbi": 20, "feeder_loss_ddb": 0,
+                         "frequency_khz": 921500, "tx_power_dbm": 14}
+            with self.assertRaises(ValueError) as gateway:
+                provision(output, 1, 1, 1, set(), 3000, **indonesia)
+            self.assertIn("Gateway record fails the regional RF profile ID_920_923: rf_band_filter_required",
+                          str(gateway.exception))
+            # Client EIRP: 17 dBm + 1.0 dB allowance + 2.0 dBi = 20.0 dBm is the limit.
+            indonesia.update(band_filter=True, tx_power_dbm=18)
+            with self.assertRaises(ValueError) as eirp:
+                provision(output, 1, 1, 1, set(), 3000, **indonesia)
+            self.assertIn("Client record fails the regional RF profile ID_920_923: rf_eirp_exceeds_limit",
+                          str(eirp.exception))
+            self.assertFalse(output.exists())
+            indonesia.update(tx_power_dbm=17)
+            self.assertEqual(1, provision(output, 1, 1, 1, set(), 3000, **indonesia))
+
+    def test_command_line_needs_every_site_value(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            messages = io.StringIO()
+            with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit):
+                main(["--out", str(Path(tmp) / "offline"), "--clients", "1", "--rf-profile", "US_FCC_15_249"])
+            self.assertIn("--antenna-gain-dbi, --feeder-loss-db required", messages.getvalue())
+            self.assertFalse((Path(tmp) / "offline").exists())
+        self.assertEqual((25, -100, 0, 300), (tenths("2.5", "x"), tenths(-10, "x"), tenths("0", "x"), tenths(30.0, "x")))
+        for bad in ("2.55", ".5", "1e1", "", None, True, "--1"):
+            with self.assertRaises(ValueError):
+                tenths(bad, "x")
+
+    def test_profile_mirror_reports_the_firmware_reasons(self):
+        check = regional_profiles.check
+        self.assertIsNone(check("ID_920_923", 1, 921500, 17, 20, 0, False, False))
+        self.assertEqual("rf_eirp_exceeds_limit", check("ID_920_923", 1, 921500, 18, 20, 0, False, False))
+        self.assertEqual("rf_channel_not_permitted", check("ID_920_923", 1, 920062, 14, 20, 0, False, False))
+        self.assertIsNone(check("ID_920_923", 1, 920063, 14, 20, 0, False, False))
+        self.assertEqual("rf_band_filter_required", check("ID_920_923", 1, 921500, 14, 20, 0, False, True))
+        self.assertEqual("rf_profile_revision", check("ID_920_923", 2, 921500, 14, 20, 0, False, False))
+        self.assertEqual("rf_band_outside_board", check("EU_868_SRD", 1, 868300, 0, 0, 0, False, False))
+        self.assertEqual("rf_hopping_required", check("US_FCC_15_247_FHSS", 1, 915000, 0, 0, 0, False, False))
+        self.assertEqual("rf_eirp_exceeds_limit", check("US_FCC_15_249", 1, 915000, -2, 0, 0, False, False))
+        self.assertIsNone(check("US_FCC_15_249", 1, 915000, -3, 0, 0, False, False))
+        self.assertEqual("invalid_antenna_gain", check("US_FCC_15_249", 1, 915000, -3, 301, 0, False, False))
+        self.assertEqual((3600000000, 36000000), regional_profiles.access_rules("ID_920_923", True)[0])
+        for profile in regional_profiles.PROFILES.values():
+            self.assertTrue(profile["sources"])
+            for source in profile["sources"].values():
+                self.assertEqual(regional_profiles.RETRIEVED, source["retrieved"])
+                if profile["evidence"] == "VERIFIED":
+                    self.assertTrue(source["url"].startswith("https://"))
 
 
 DEFAULT_NVS = 0x9000

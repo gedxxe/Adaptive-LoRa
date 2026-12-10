@@ -5,6 +5,7 @@ import csv
 from io import BytesIO
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import struct
@@ -12,16 +13,19 @@ import struct
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
+import regional_profiles
+
 
 DEVICE_NAMESPACE = "alora_v7cfg"
 MAX_CLIENTS = 128
 PARTITION_LABEL = "alora_nvs"  # Dedicated partition in partitions.csv (ADR-057).
 NVS_SIZE = 0x5000  # Size of alora_nvs in the supported Heltec 8 MB layout.
 
-# Role record schema 2 and the limits that the firmware enforces. The
+# Role record schema 3 and the limits that the firmware enforces. The
 # consistency checker compares each value with its header in include/ and
-# src/ (docs/en/CONFIGURATION.md).
-CONFIG_SCHEMA = 2
+# src/ (docs/en/CONFIGURATION.md), and the regional profiles with
+# include/regional_profiles.h.
+CONFIG_SCHEMA = 3
 CONFIG_MAGIC = 0x4344464D
 BAND_LOW_KHZ = 902000
 BAND_HIGH_KHZ = 928000
@@ -39,22 +43,39 @@ HALF_CHANNEL_KHZ = (BANDWIDTH_KHZ * 1000 + 1999) // 2000  # Rounded up, as in bo
 MIN_FREQUENCY_KHZ = BAND_LOW_KHZ + HALF_CHANNEL_KHZ
 MAX_FREQUENCY_KHZ = BAND_HIGH_KHZ - HALF_CHANNEL_KHZ
 
-# A deployment profile describes one network. It holds no secrets.
-PROFILE_VERSION = 1
-PROFILE_REQUIRED = ("network", "gateway", "clients", "frequency_khz", "tx_power_dbm")
+BAND_FILTER_FLAG = 0x01
+
+# A deployment profile describes one network. It holds no secrets. Version 2
+# adds the regional RF profile and the antenna and feeder of the site.
+PROFILE_VERSION = 2
+PROFILE_REQUIRED = ("network", "gateway", "clients", "frequency_khz", "tx_power_dbm", "rf_profile",
+                    "antenna_gain_dbi", "feeder_loss_db")
 PROFILE_DEFAULTS = {"revoke": [], "interval_ms": DEFAULT_INTERVAL_MS, "payload_bytes": DEFAULT_PAYLOAD_BYTES,
-                    "workload": "synthetic"}
+                    "workload": "synthetic", "band_filter": False}
+
+
+def tenths(value, name):
+    """A decibel value with at most one decimal, as an integer in 0.1 dB."""
+    text = str(value) if isinstance(value, (int, float, str)) and not isinstance(value, bool) else ""
+    match = re.fullmatch(r"(-?)(\d+)(?:\.(\d))?", text)
+    if not match:
+        raise ValueError(f"{name} must be a number of dB with at most one decimal")
+    magnitude = int(match.group(2)) * 10 + int(match.group(3) or 0)
+    return -magnitude if match.group(1) else magnitude
 
 
 def registry(gateway, clients):
     return [i + (2 if i + 1 >= gateway else 1) for i in range(clients)]
 
 
-def config_blob(role, network, node, gateway, interval, *, frequency_khz=DEFAULT_FREQUENCY_KHZ,
-                tx_power_dbm=DEFAULT_TX_POWER_DBM, payload_bytes=DEFAULT_PAYLOAD_BYTES, workload="application"):
-    """The 32-byte schema 2 role record, as device_config.cpp encodes it."""
-    body = struct.pack("<IHBBHHHBBIIbBBB", CONFIG_MAGIC, CONFIG_SCHEMA, role, WORKLOADS[workload], network, node,
-                       gateway, payload_bytes, 0, interval, frequency_khz, tx_power_dbm, 0, 0, 0)
+def config_blob(role, network, node, gateway, interval, *, rf_profile, antenna_gain_ddbi, feeder_loss_ddb,
+                band_filter=False, frequency_khz=DEFAULT_FREQUENCY_KHZ, tx_power_dbm=DEFAULT_TX_POWER_DBM,
+                payload_bytes=DEFAULT_PAYLOAD_BYTES, workload="application"):
+    """The 36-byte schema 3 role record, as device_config.cpp encodes it."""
+    profile = regional_profiles.PROFILES[rf_profile]
+    body = struct.pack("<IHBBHHHBBIIbBBBhH", CONFIG_MAGIC, CONFIG_SCHEMA, role, WORKLOADS[workload], network, node,
+                       gateway, payload_bytes, BAND_FILTER_FLAG if band_filter else 0, interval, frequency_khz,
+                       tx_power_dbm, profile["id"], profile["revision"], 0, antenna_gain_ddbi, feeder_loss_ddb)
     checksum = 2166136261
     for byte in body:
         checksum = ((checksum ^ byte) * 16777619) & 0xFFFFFFFF
@@ -62,7 +83,7 @@ def config_blob(role, network, node, gateway, interval, *, frequency_khz=DEFAULT
 
 
 def validate_settings(network, gateway, clients, revoked, interval, frequency_khz, tx_power_dbm, payload_bytes,
-                      workload):
+                      workload, rf_profile=None, antenna_gain_ddbi=0, feeder_loss_ddb=0, band_filter=False):
     """The firmware's validation rules for every board of one network."""
     values = (network, gateway, clients, interval, frequency_khz, tx_power_dbm, payload_bytes)
     if any(isinstance(value, bool) or not isinstance(value, int) for value in values):
@@ -84,6 +105,16 @@ def validate_settings(network, gateway, clients, revoked, interval, frequency_kh
         raise ValueError(f"workload must be one of {', '.join(sorted(WORKLOADS))}")
     if workload == "synthetic" and payload_bytes < SYNTHETIC_SAMPLE_BYTES:
         raise ValueError(f"a synthetic workload needs a payload ceiling of at least {SYNTHETIC_SAMPLE_BYTES} bytes")
+    if rf_profile is None:
+        raise ValueError("a regional RF profile is required: " + ", ".join(regional_profiles.PROFILES))
+    if rf_profile not in regional_profiles.PROFILES:
+        raise ValueError(f"unknown regional RF profile {rf_profile}")
+    revision = regional_profiles.PROFILES[rf_profile]["revision"]
+    for role, gateway_role in (("Gateway", True), ("Client", False)):
+        reason = regional_profiles.check(rf_profile, revision, frequency_khz, tx_power_dbm, antenna_gain_ddbi,
+                                         feeder_loss_ddb, band_filter, gateway_role)
+        if reason:
+            raise ValueError(f"the {role} record fails the regional RF profile {rf_profile}: {reason}")
     return ids
 
 
@@ -93,6 +124,9 @@ def load_profile(path):
         profile = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise ValueError(f"cannot read the deployment profile: {error}") from error
+    if isinstance(profile, dict) and profile.get("profile_version") == 1:
+        raise ValueError("profile_version 1 names no regional RF profile; add rf_profile, antenna_gain_dbi and "
+                         f"feeder_loss_db and set profile_version {PROFILE_VERSION}")
     if not isinstance(profile, dict) or profile.get("profile_version") != PROFILE_VERSION:
         raise ValueError(f"the deployment profile must be an object with profile_version {PROFILE_VERSION}")
     fields = dict(profile)
@@ -105,10 +139,15 @@ def load_profile(path):
     revoke = settings["revoke"]
     if not isinstance(revoke, list) or any(isinstance(n, bool) or not isinstance(n, int) for n in revoke):
         raise ValueError("revoke must be a list of Client IDs")
+    if not isinstance(settings["band_filter"], bool) or not isinstance(settings["rf_profile"], str):
+        raise ValueError("band_filter must be true or false and rf_profile a profile name")
     return {"network": settings["network"], "gateway": settings["gateway"], "clients": settings["clients"],
             "revoked": set(revoke), "interval": settings["interval_ms"], "frequency_khz": settings["frequency_khz"],
             "tx_power_dbm": settings["tx_power_dbm"], "payload_bytes": settings["payload_bytes"],
-            "workload": settings["workload"]}
+            "workload": settings["workload"], "rf_profile": settings["rf_profile"],
+            "antenna_gain_ddbi": tenths(settings["antenna_gain_dbi"], "antenna_gain_dbi"),
+            "feeder_loss_ddb": tenths(settings["feeder_loss_db"], "feeder_loss_db"),
+            "band_filter": settings["band_filter"]}
 
 
 def credential_blob(role, network, node, gateway, clients, generation, key_material):
@@ -154,10 +193,13 @@ def write_board(path, device, credential, generator=None):
 
 def provision(directory, network, gateway, clients, revoked, interval, *, binary=False,
               frequency_khz=DEFAULT_FREQUENCY_KHZ, tx_power_dbm=DEFAULT_TX_POWER_DBM,
-              payload_bytes=DEFAULT_PAYLOAD_BYTES, workload="synthetic"):
+              payload_bytes=DEFAULT_PAYLOAD_BYTES, workload="synthetic", rf_profile=None, antenna_gain_ddbi=0,
+              feeder_loss_ddb=0, band_filter=False):
     ids = validate_settings(network, gateway, clients, revoked, interval, frequency_khz, tx_power_dbm,
-                            payload_bytes, workload)
-    radio = {"frequency_khz": frequency_khz, "tx_power_dbm": tx_power_dbm, "payload_bytes": payload_bytes}
+                            payload_bytes, workload, rf_profile, antenna_gain_ddbi, feeder_loss_ddb, band_filter)
+    radio = {"frequency_khz": frequency_khz, "tx_power_dbm": tx_power_dbm, "payload_bytes": payload_bytes,
+             "rf_profile": rf_profile, "antenna_gain_ddbi": antenna_gain_ddbi, "feeder_loss_ddb": feeder_loss_ddb,
+             "band_filter": band_filter}
     directory = directory.resolve()
     checkout = Path(__file__).resolve().parents[1]
     if directory == checkout or checkout in directory.parents:
@@ -204,11 +246,18 @@ def main(argv=None):
     network.add_argument("--tx-power-dbm", type=int, help=f"default {DEFAULT_TX_POWER_DBM}")
     network.add_argument("--payload-bytes", type=int, help=f"default {DEFAULT_PAYLOAD_BYTES}")
     network.add_argument("--workload", choices=sorted(WORKLOADS), help="Client sample source, default synthetic")
+    network.add_argument("--rf-profile", choices=sorted(regional_profiles.PROFILES), help="regional RF profile, required")
+    network.add_argument("--antenna-gain-dbi", help="antenna gain in dBi, one decimal, required")
+    network.add_argument("--feeder-loss-db", help="cable and connector loss in dB, one decimal, required")
+    network.add_argument("--band-filter", action="store_true", default=None,
+                         help="the Gateway has an external band filter fitted")
     parser.add_argument("--bin", action="store_true", help="write ready-to-install NVS images instead of CSV")
     args = parser.parse_args(argv)
     options = {"network": args.network, "gateway": args.gateway, "clients": args.clients, "revoked": args.revoke,
                "interval": args.interval_ms, "frequency_khz": args.frequency_khz, "tx_power_dbm": args.tx_power_dbm,
-               "payload_bytes": args.payload_bytes, "workload": args.workload}
+               "payload_bytes": args.payload_bytes, "workload": args.workload, "rf_profile": args.rf_profile,
+               "antenna_gain_ddbi": args.antenna_gain_dbi, "feeder_loss_ddb": args.feeder_loss_db,
+               "band_filter": args.band_filter}
     try:
         if args.profile:
             given = sorted(name for name, value in options.items() if value is not None)
@@ -218,9 +267,16 @@ def main(argv=None):
         else:
             if args.clients is None:
                 raise ValueError("--clients or --profile is required")
+            missing = [flag for flag, value in (("--rf-profile", args.rf_profile),
+                                                ("--antenna-gain-dbi", args.antenna_gain_dbi),
+                                                ("--feeder-loss-db", args.feeder_loss_db)) if value is None]
+            if missing:
+                raise ValueError(f"{', '.join(missing)} required: a site never inherits RF assumptions")
+            options["antenna_gain_ddbi"] = tenths(args.antenna_gain_dbi, "--antenna-gain-dbi")
+            options["feeder_loss_ddb"] = tenths(args.feeder_loss_db, "--feeder-loss-db")
             defaults = {"network": 1, "gateway": 1, "revoked": [], "interval": DEFAULT_INTERVAL_MS,
                         "frequency_khz": DEFAULT_FREQUENCY_KHZ, "tx_power_dbm": DEFAULT_TX_POWER_DBM,
-                        "payload_bytes": DEFAULT_PAYLOAD_BYTES, "workload": "synthetic"}
+                        "payload_bytes": DEFAULT_PAYLOAD_BYTES, "workload": "synthetic", "band_filter": False}
             settings = {name: defaults[name] if value is None else value for name, value in options.items()}
             settings["revoked"] = set(settings["revoked"])
         directory = args.out
@@ -232,6 +288,9 @@ def main(argv=None):
     print(f"Created one Gateway and {count} Client {kind} in the private output directory.")
     print(f"Role records: schema {CONFIG_SCHEMA}, {settings['frequency_khz']} kHz, {settings['tx_power_dbm']} dBm, "
           f"{settings['payload_bytes']} B payload ceiling, {settings['workload']} Client workload.")
+    print(f"Regional RF profile {settings['rf_profile']}: antenna {settings['antenna_gain_ddbi'] / 10:.1f} dBi, "
+          f"feeder {settings['feeder_loss_ddb'] / 10:.1f} dB. Confirm the site's permitted frequency, EIRP and "
+          "airtime before transmitting.")
 
 
 if __name__ == "__main__":

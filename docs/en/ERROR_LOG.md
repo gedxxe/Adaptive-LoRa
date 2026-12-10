@@ -1824,3 +1824,91 @@ in the 32 B ELF SHA-256 of the application descriptor and the 33 B image
 digest, so every loaded byte is unchanged.
 [Red](../../logs/test/iteration-053-red-architecture.log) ·
 [Image comparison](../../logs/build/iteration-053-image-compare.log)
+
+## ERR-101 — Transmission needed no regional RF profile and no airtime accounting
+
+Severity HIGH. Status FIXED — verified on the host, UNVERIFIED on the
+boards. Iteration 054, role record, radio driver and runtime, firmware
+`0.3.0-alpha.1`, wire v7.
+
+Until iteration 053 a valid role record transmitted at its provisioned
+frequency and power, 915.0 MHz and 22 dBm by default, without any check
+against a jurisdiction's band, channel width, EIRP, duty cycle or dwell
+rules, and without a record of the airtime it used. Role record schema 3
+now names a regional RF profile, its revision, the antenna gain, the
+feeder loss and a declared band filter; `checkRfCompliance` refuses a
+record that breaks any limit, and a record without a profile keeps the
+radio off (ADR-065). `RadioDriver::transmit` admits every transmission
+through one `AirtimeAccountant`, which charges the full limit at boot, and
+`scheduleFeasibility` refuses a network whose frames the profile cannot
+hold (ADR-066). Each new rule has a red run that fails without it.
+The supervisor checked the `ID_920_923` limits against the official
+documents on 2026-12-10, from the page images of the regulator's PDFs:
+Peraturan Menteri Komunikasi dan Informatika Nomor 2 Tahun 2023,
+Lampiran II bagian II nomor 2 (920–923 MHz, Gateway/Base Station 400 mW
+EIRP, End Node/Subscriber Station 100 mW EIRP, 250 kHz, downlink and
+uplink duty cycle 1 %), and Keputusan Menteri Komunikasi dan Informatika
+Nomor 05 Tahun 2024, Lampiran Bab II angka 6 Tabel 1 nomor 2 (the same
+limits), angka 7 (a Gateway filter with more than 50 dB rejection at
+915 MHz and 925 MHz) and Bab III angka 3 huruf c (duty cycle measured
+according to ETSI EN 300 220-1). The 1 h observation period comes from
+ETSI EN 300 220-1 as cited by the worker; the supervisor did not reread
+that standard. Conducted power, EIRP and duty cycle on a board are NOT
+MEASURED.
+[Red runs](../../logs/test/iteration-054-rf-airtime-red.log) ·
+[Profiles](RF_PROFILES.md)
+
+## ERR-102 — SF9 control has less link margin than SF10 DATA
+
+Severity MEDIUM. Status OPEN — limitation quantified on the host.
+Iteration 054, wire-v7 control plane.
+
+With the provisional demodulation thresholds of the SF policy, an SF9
+Request has 2.5 dB less margin than SF10 DATA at equal EIRP, so a Client
+that needs SF10 for DATA loses its Request first. Under `ID_920_923` the
+Gateway's SF9 control gains 3.5 dB from its higher EIRP limit; the
+Client's Request does not. The options each change the calendar or the
+wire: Requests at the Client's DATA SF, SF10 control, or DATA capped at
+SF9. In the model SF10 control raises the Gateway's control airtime per
+frame from 3.426 s to 6.197 s for one Client and lengthens the service
+interval by 84 % under a 1 % duty cycle. These are model values from
+provisional thresholds. No change in this iteration.
+[Coverage](RF_PROFILES.md#control-and-data-coverage)
+
+## ERR-103 — A replayed Beacon that a Client missed shifts its calendar
+
+Severity MEDIUM. Status OPEN — reproduced on the host. Iteration 055,
+Client Beacon acceptance in `MulticlientLink`, wire v7.
+
+A Client that missed a Beacon accepts a copy replayed later in the same
+Gateway session: the signature and session are valid and the frame ID is
+newer than the last one the Client accepted. The Client anchors its
+Request window to the replay time, so its Request leaves the Gateway's
+calendar, where it can collide with other transmissions, and the Gateway
+drops it. In `missed_beacon_replay_shifts_the_client_calendar`, built with
+`ADAPTIVE_LORA_KNOWN_GAPS=1`, a replay 6 s after the real Beacon moves the
+Request out of its slot. No forged or replayed DATA reaches an
+application. A fix needs a freshness bound on Beacon acceptance, for
+example the frame ID against the time since the last accepted Beacon,
+which changes the Client's acceptance rule and needs an ADR. The
+randomized stress run leaves Beacon replays out until then.
+[Known-gap run](../../logs/test/iteration-055-reliability-known-gap-beacon-replay.log)
+
+## ERR-104 — Repeated abnormal resets had no backoff and a failed radio no restart
+
+Severity MEDIUM. Status FIXED — verified on the host, UNVERIFIED on the
+boards. Iteration 055, `FirmwareRuntime`, firmware `0.3.0-alpha.1`.
+
+Before iteration 055 a fault that stalled the loop reset the board
+through the watchdog every few seconds without limit, and a radio that
+failed to start stayed off until the next boot, with no bounded restart
+policy for a radio fault while running. `RestartGuard` keeps a two-copy
+reset history in the namespace `alora_rst` of the default `nvs`
+partition and, from the third abnormal reset in a row, holds the radio
+for 30 s, doubling to 15 min, while the console answers; a power-on reset
+never holds. `RadioSupervisor` restarts a faulty radio after 3 s of
+fault, then after 1 s and 4 s, reports `RADIO_DEGRADED` after three
+failures and then probes once per 300 s (ADR-068). The suites
+`test_recovery` and `test_fault_injection` cover both, and each removed
+rule fails its suite.
+[Mutation runs](../../logs/test/iteration-055-reliability-red-mutations-final.log)

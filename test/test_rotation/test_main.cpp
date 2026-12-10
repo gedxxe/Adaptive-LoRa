@@ -128,6 +128,63 @@ void invalid_inputs_form_no_group_and_keep_the_cursor() {
     Rotation empty{0};
     TEST_ASSERT_EQUAL_UINT(0, empty.select(1, kDefaultPayloadCeiling, profiles.data()).count);
 }
+
+regulatory::AccessRules duty(uint64_t windowS, uint64_t limitUs) {
+    regulatory::AccessRules rules;
+    rules.duty = {windowS * 1000000u, limitUs};
+    return rules;
+}
+// Start-time feasibility against the access rules of both roles.
+void schedule_feasibility_rejects_frames_the_rules_cannot_hold() {
+    // Without rules every valid network is feasible and unbounded.
+    auto f = scheduleFeasibility({}, {}, 128, 64);
+    TEST_ASSERT_NULL(f.reason);
+    TEST_ASSERT_EQUAL_UINT8(kMaxClients, f.group);
+    TEST_ASSERT_EQUAL_UINT32(gatewayFrameTxUs(kMaxClients), f.gatewayFrameTxUs);
+    TEST_ASSERT_EQUAL_UINT32(clientFrameTxUs(64), f.clientFrameTxUs);
+    TEST_ASSERT_EQUAL_UINT32(0, f.gatewayFramesPerWindow);
+    // A registry smaller than a group needs a smaller Grant and bitmaps.
+    TEST_ASSERT_EQUAL_UINT32(gatewayFrameTxUs(1), scheduleFeasibility({}, {}, 1, 32).gatewayFrameTxUs);
+    // Indonesia: 1 % of 3600 s for both roles.
+    const auto id = duty(3600, 36000000);
+    f = scheduleFeasibility(id, id, 128, 32);
+    TEST_ASSERT_NULL(f.reason);
+    TEST_ASSERT_EQUAL_UINT32(36000000 / gatewayFrameTxUs(kMaxClients), f.gatewayFramesPerWindow);
+    TEST_ASSERT_EQUAL_UINT64(3600000000ull / f.gatewayFramesPerWindow, f.minFrameSpacingUs);
+    std::printf("FEASIBILITY,profile=ID_920_923,registry=128,payload=32,gateway_frame_tx_us=%u,client_frame_tx_us=%u,"
+                "frames_per_hour=%u,min_frame_spacing_s=%.3f\n", unsigned(f.gatewayFrameTxUs),
+                unsigned(f.clientFrameTxUs), unsigned(f.gatewayFramesPerWindow), f.minFrameSpacingUs / 1e6);
+    // Boundaries: a limit of exactly one frame passes, one microsecond less fails.
+    TEST_ASSERT_NULL(scheduleFeasibility(duty(60, gatewayFrameTxUs(8)), id, 128, 32).reason);
+    TEST_ASSERT_EQUAL_STRING("schedule_gateway_frame_exceeds_access_rule",
+                             scheduleFeasibility(duty(60, gatewayFrameTxUs(8) - 1), id, 128, 32).reason);
+    TEST_ASSERT_NULL(scheduleFeasibility(id, duty(60, clientFrameTxUs(32)), 128, 32).reason);
+    TEST_ASSERT_EQUAL_STRING("schedule_client_frame_exceeds_access_rule",
+                             scheduleFeasibility(id, duty(60, clientFrameTxUs(32) - 1), 128, 32).reason);
+    // A dwell rule applies the same way.
+    regulatory::AccessRules dwell;
+    dwell.dwell = {20000000, 400000};
+    TEST_ASSERT_EQUAL_STRING("schedule_gateway_frame_exceeds_access_rule",
+                             scheduleFeasibility(dwell, {}, 1, 1).reason);
+    // A short spacing never undercuts the superframe.
+    f = scheduleFeasibility(duty(3600, 3600000000ull - 1), {}, 1, 1);
+    TEST_ASSERT_EQUAL_UINT64(kAdaptivePeriodUs, f.minFrameSpacingUs);
+    TEST_ASSERT_EQUAL_STRING("schedule_invalid_network", scheduleFeasibility({}, {}, 0, 32).reason);
+    TEST_ASSERT_EQUAL_STRING("schedule_invalid_network", scheduleFeasibility({}, {}, 129, 32).reason);
+    TEST_ASSERT_EQUAL_STRING("schedule_invalid_network", scheduleFeasibility({}, {}, 8, 0).reason);
+    TEST_ASSERT_EQUAL_STRING("schedule_invalid_network", scheduleFeasibility({}, {}, 8, kMaxData + 1).reason);
+}
+// Property: over every group size and payload, the frame bounds cover the
+// transmissions the calendar can schedule.
+void frame_transmit_bounds_cover_the_calendar() {
+    for (uint8_t n = 1; n <= kMaxClients; ++n) {
+        TEST_ASSERT_EQUAL_UINT32(beaconAir(n) + grantAir(n) + kAttempts * feedbackAir(n), gatewayFrameTxUs(n));
+        if (n > 1) TEST_ASSERT_TRUE(gatewayFrameTxUs(n) > gatewayFrameTxUs(n - 1));
+    }
+    for (uint8_t bytes = 1; bytes <= kMaxData; ++bytes)
+        for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf)
+            TEST_ASSERT_TRUE(requestAir() + kAttempts * dataAir(bytes, sf) <= clientFrameTxUs(bytes));
+}
 }  // namespace
 
 void setUp() {}
@@ -141,5 +198,7 @@ int main() {
     RUN_TEST(registry_ids_skip_the_gateway_and_round_trip);
     RUN_TEST(full_registry_sweep_at_32_bytes);
     RUN_TEST(invalid_inputs_form_no_group_and_keep_the_cursor);
+    RUN_TEST(schedule_feasibility_rejects_frames_the_rules_cannot_hold);
+    RUN_TEST(frame_transmit_bounds_cover_the_calendar);
     return UNITY_END();
 }

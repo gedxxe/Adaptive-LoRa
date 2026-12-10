@@ -93,6 +93,36 @@ uint32_t requiredPeriodUs(const Roster& roster) {
     return (reservationUs(max) + kAdaptiveTailUs + 999) / 1000 * 1000;
 }
 
+Feasibility scheduleFeasibility(const regulatory::AccessRules& gateway, const regulatory::AccessRules& client,
+                                uint16_t registry, uint8_t payloadCeiling) {
+    Feasibility result;
+    if (!registry || registry > kPopulationLimit || !payloadCeiling || payloadCeiling > kMaxData) {
+        result.reason = "schedule_invalid_network";
+        return result;
+    }
+    result.group = registry < kMaxClients ? uint8_t(registry) : kMaxClients;
+    result.gatewayFrameTxUs = gatewayFrameTxUs(result.group);
+    result.clientFrameTxUs = clientFrameTxUs(payloadCeiling);
+    // A rule whose window is shorter than a frame sees at most the whole
+    // frame, so the same comparison is conservative for it.
+    const auto fits = [](const regulatory::AccessRules& rules, uint32_t frameTx) {
+        return (!rules.duty.active() || frameTx <= rules.duty.limitUs) &&
+               (!rules.dwell.active() || frameTx <= rules.dwell.limitUs);
+    };
+    if (!fits(gateway, result.gatewayFrameTxUs)) result.reason = "schedule_gateway_frame_exceeds_access_rule";
+    else if (!fits(client, result.clientFrameTxUs)) result.reason = "schedule_client_frame_exceeds_access_rule";
+    if (!result.reason && gateway.duty.active()) {
+        result.gatewayFramesPerWindow = uint32_t(gateway.duty.limitUs / result.gatewayFrameTxUs);
+        if (!result.gatewayFramesPerWindow) {  // Unreachable after the check above; never divide by zero.
+            result.reason = "schedule_gateway_frame_exceeds_access_rule";
+            return result;
+        }
+        const uint64_t spacing = gateway.duty.windowUs / result.gatewayFramesPerWindow;
+        result.minFrameSpacingUs = spacing > kAdaptivePeriodUs ? spacing : kAdaptivePeriodUs;
+    }
+    return result;
+}
+
 Roster Rotation::select(uint16_t gateway, uint8_t budget, const uint8_t* profiles) {
     Roster roster{kAdaptivePeriodUs};
     if (count == 0 || count > kPopulationLimit || next >= count || !profiles ||

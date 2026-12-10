@@ -24,7 +24,7 @@ struct BitmapTelemetry {
     uint8_t retries = 0;
 };
 
-enum class ClientScheduleIssue : uint8_t { NONE, REQUEST_TX, NO_GRANT, NO_DATA_TX, GROUP_WAIT };
+enum class ClientScheduleIssue : uint8_t { NONE, REQUEST_TX, NO_GRANT, NO_DATA_TX, GROUP_WAIT, AIRTIME_WAIT };
 
 struct MulticlientTelemetry {
     uint32_t authDrops = 0;
@@ -47,7 +47,21 @@ struct MulticlientTelemetry {
     uint8_t confirmedDataSf = 0;
     uint32_t retunes = 0;
     uint32_t worstPhyReadyUs = 0;
+    uint32_t airtimeDeferrals = 0;  // Frames the airtime budget held back.
     BitmapTelemetry bitmap;
+    // Delivery stages (docs/en/SCHEDULED_LINK.md#delivery-semantics). Each
+    // counter wraps at 2^32 and is a diagnostic, never a protocol input.
+    uint32_t rxPackets = 0;       // RX_DONE events of the expected shape (RADIO).
+    uint32_t authenticated = 0;   // Packets that passed the v7 envelope (AUTHENTICATED).
+    uint32_t persisted = 0;       // Gateway: application reported durable storage (DURABLE).
+    uint32_t recordDuplicates = 0;  // Gateway: application saw an earlier copy of the record.
+    uint32_t worstSinkUs = 0;     // Gateway: longest receive callback.
+    // Health. A Gateway counts registered Clients without a valid Request in
+    // kUnreachableOpportunities of their own roster turns. A Client counts
+    // periods since its last verified Beacon.
+    uint16_t unreachableClients = 0;
+    uint16_t firstUnreachable = 0;
+    uint32_t beaconMissedPeriods = 0;
 
     LinkFreshness freshness(uint64_t now) const {
         if (!peer.seen) return LinkFreshness::WAIT;

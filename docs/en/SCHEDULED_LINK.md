@@ -198,13 +198,24 @@ native tests compute the same reservation as the firmware.
 
 SF10 gives 8.192 ms per symbol at BW125 and uses no LDRO. The longest
 DATA packet, 112 B at SF10, takes 1.108 s, within the 2 s driver deadline.
-SF11 and SF12 need LDRO and stay outside the firmware. The radio sends
+SF11 and SF12 need LDRO and stay outside the firmware's DATA SFs; the
+airtime engine in `include/lora_airtime.h` covers them and the whole
+SX1262 parameter space, and `airAtSf` equals the closed form above for
+the scheduled PHY. [RF profiles](RF_PROFILES.md#airtime-engine) The radio sends
 Beacon, Request, Grant and ACK bitmaps at SF9. Both ends retune to the
 granted SF for a DATA slot and return to SF9 for feedback. If control
 reception is lost, the Client waits for a new valid Beacon and Grant. A
 higher DATA SF extends only the DATA link.
 [RadioLib SF limits](https://github.com/jgromes/RadioLib/blob/7.8.1/src/modules/SX126x/SX126x_config.cpp) ·
 [RadioLib LDRO selection](https://github.com/jgromes/RadioLib/blob/7.8.1/src/modules/SX126x/SX126x_commands.cpp)
+
+**Access rules.** Under a regional profile with a duty cycle the
+Gateway starts a frame only when its budget holds the Beacon, Grant and
+four bitmaps of the group, and a Client sends a Request only when its
+budget holds the Request and four DATA attempts. Under `ID_920_923`, 1 %
+per hour, one frame of three SF7 Clients needs 3.713 s of Gateway
+transmission, so the frame rate is set by the budget rather than the 15 s
+superframe. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility)
 
 ## Rotating schedule
 
@@ -563,7 +574,60 @@ ceiling to the largest sample on every board of the network. Each
 ceiling up to 64 B stays schedulable; a larger one puts fewer Clients
 in a frame. [Configuration](CONFIGURATION.md)
 
-**Sampling and persistence.** Capture each measurement at its scheduled timestamp. Assign a stable sample ID before submitting it to LoRa. Keep that ID and the original timestamp in the binary payload on retries and after application restart. The transport owns a copy of one queued payload per Client, so the consuming application must keep its own bounded durable queue across outages if the measurement cannot be lost. Submit on the cooperative runtime loop via a synchronized handoff from any sampling task. On `BUSY` retain the sample in that queue. Set a queue limit and report overflow, oldest pending age and lost samples. After `MISSING`, `UNKNOWN` or reset, retry using the same application sample ID. The Gateway consumer deduplicates on authenticated Client identity plus sample ID across radio sessions. A receive callback must remain within the radio timing budget. A separate application acknowledgment is required for a durable sink guarantee.
+### Delivery semantics
+
+The firmware reports four stages separately: radio reception
+(`rx_packets`), authenticated acceptance (`authenticated`), application
+acceptance (`app_accepted`) and durable persistence (`app_persisted`).
+A Gateway application can answer through `PayloadPort::Sink`, which
+returns `REFUSED`, `ACCEPTED`, `PERSISTED` or `DUPLICATE`. The boolean
+`Receiver` stays available: `true` is `ACCEPTED`, `false` is `REFUSED`.
+The ACK bit is set for `ACCEPTED`, `PERSISTED` and `DUPLICATE`, so a
+Client's `ACCEPTED` means the Gateway application accepted the sample.
+Only the application can report `PERSISTED`, and only the Gateway sees
+it: wire v7 carries no durability back to the Client. An application
+that needs the ACK to mean durable storage refuses what it could not
+persist. The callback runs inside the DATA slot, and the link records its
+longest run as `worst_sink_us`; a slow store buffers and refuses when
+full instead of blocking. The bytes are valid only during the call.
+[Operations](OPERATIONS.md)
+
+The link holds one sample per Client and sends it in one frame. After
+`MISSING`, `UNKNOWN` or a reset it does not send it again on its own: an
+ACK lost after the Gateway application accepted the sample would make a
+resend a second delivery. Within one frame, a retry of DATA the Gateway
+already has is counted as a duplicate and not delivered again.
+
+### Bounded queue and duplicate filter
+
+`PayloadQueue` (`src/app/payload_queue.h`) is an optional bounded queue
+in front of the link. The application chooses a policy:
+
+| Policy | Use | When full |
+|---|---|---|
+| `LATEST_VALUE` | Telemetry where only the newest value matters | The newest value replaces the waiting one (`superseded`) |
+| `ORDERED` | Historical samples in order | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample the link does not hold (`evicted`) |
+| `STORE_AND_FORWARD` | Samples that must survive a Client reset | Returns `QUEUE_FULL`; records stay in the application's `RecordStore` until the ACK |
+
+`submit` copies the bytes at once, so the caller may reuse its buffer.
+Each sample leaves the queue through exactly one counter: `delivered`,
+`superseded`, `evicted`, `expired` after its attempt limit, or
+`not_admitted`. A store failure returns `STORE_FAILED` or counts
+`store_errors`. The queue never writes NVS: the `RecordStore` is the
+application's durable FIFO (FRAM, an SD card or a host link), atomic per
+append and per removal. `FirmwareRuntime::attachQueue` makes the runtime
+pump the queue once per loop pass.
+
+With `recordHeader`, the queue prepends 6 bytes to each sample: a 32-bit
+stream ID chosen at each Client start and a 16-bit sequence that wraps.
+They travel inside the encrypted DATA payload; the wire-v7 layout is
+unchanged. On the Gateway, `RecordSink` removes the header, hands each new
+record to the application once with its stream and sequence, and answers
+a repeat with `DUPLICATE` without a second delivery. Its `RecordFilter`
+keeps two streams per Client and a window of 32 sequence numbers, in RAM.
+After a Gateway reset an application store must key records by Client
+ID, stream and sequence to stay idempotent. Capture each measurement at
+its own timestamp and keep it in the payload.
 
 To plan an integration with an AI coding agent, start from the
 [integration prompt](../agents/INTEGRATION_PROMPT.md).
@@ -574,9 +638,10 @@ Heltec V3.4 uses ESP32-S3, SX1262 and CP2102 UART0. Use the V3.2 electrical
 reference when checking the board. Radio GPIOs 8–14 are NSS, SCK, MOSI,
 MISO, reset, BUSY and DIO1. DIO2 controls the RF switch and DIO3 powers
 the 1.8 V TCXO. The display uses SDA 17, SCL 18, reset 21 and active-low
-Vext 36. The default role record uses the provisional 915.0 MHz and
-requests 22 dBm. A deployment profile sets both inside the board's
-902–928 MHz band and −9 to 22 dBm. The PA overcurrent limit is 140 mA.
-Verify actual power and RF variant before a field run.
+Vext 36. A deployment profile sets the frequency and TX power inside the
+board's 902–928 MHz band and −9 to 22 dBm and names the regional RF
+profile that bounds them further; the firmware does not transmit without
+one. The PA overcurrent limit is 140 mA. Verify actual power and RF
+variant before a field run. [RF profiles](RF_PROFILES.md)
 [Board profile](../../include/board_profile.h) ·
 [Heltec schematic](https://s.heltec.cn/download/WiFi_LoRa_32_V3/WiFi_LoRa_32_V3.2_Schematic_Diagram.pdf)

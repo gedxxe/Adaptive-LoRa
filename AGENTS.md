@@ -18,7 +18,7 @@ systems and machine-specific paths out of it.
 
 | Item | Current state |
 |---|---|
-| Release | Firmware `0.3.0-alpha.1`, role record schema 2 (schema 1 still read), Arduino/C++17, `jgromes/RadioLib@7.8.1` |
+| Release | Firmware `0.3.0-alpha.1`, role record schema 3 with a regional RF profile (schema 1 and 2 still read, never transmit), Arduino/C++17, `jgromes/RadioLib@7.8.1` |
 | Boards | Two Heltec WiFi LoRa 32 V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, stock monopoles. V3.2 schematic and Arduino V3 variant as references. Do not assume PSRAM. |
 | Default build | `heltec_wifi_lora_32_V3_secure`, the only firmware image: wire v7, up to 128 registered Clients per Gateway served at most eight per 15 s frame in turn, SF9 control, DATA SF7–SF10, signed control and encrypted DATA |
 | Build options | Compile-time options for the ADR rule, a fixed-SF7 baseline, three SF experiments, application-only Clients and the loop watchdog. [Build options](docs/en/BUILD_OPTIONS.md). The wire v1, v2, v3, v5 and v6 comparison images remain in the tag `v0.2.0-alpha.7` (ADR-056). |
@@ -84,12 +84,16 @@ from the same facts.
   (902–928 MHz variant, −9 to 22 dBm) and holds the pins, 140 mA SX1262
   PA OCP and 1 MHz SPI. The defaults are 915.0 MHz, provisional, and
   22 dBm. [Configuration](docs/en/CONFIGURATION.md)
+- Every role record names a regional RF profile. Without a valid profile
+  the radio stays off. Every transmission passes the airtime accountant.
+  A regulatory limit needs its official source; an unverified one never
+  permits transmission. [RF profiles](docs/en/RF_PROFILES.md)
 - Keep fixed buffers, explicit little-endian serialization, the 28-byte
   header and the 96-byte inner frame limit. The security envelope can
   reach 237 B around the unchanged inner codec.
 - Preserve the error classifications and the NVS keys and the blob
-  layout of each schema. The role record is schema 2 and the firmware
-  still reads schema 1 without writing it. A new schema needs an ADR, a
+  layout of each schema. The role record is schema 3 and the firmware
+  still reads schema 1 and 2 without writing them. A new schema needs an ADR, a
   migration test and the reference in the configuration page. The role
   and credential records live in the `alora_v7cfg` and
   `alora_sec` namespaces of the dedicated `alora_nvs` partition

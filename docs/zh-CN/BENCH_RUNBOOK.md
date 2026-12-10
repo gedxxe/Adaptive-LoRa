@@ -36,21 +36,23 @@ pio device monitor --port COMx --baud 115200
 
 ## 配置新网络
 
-1. 在可信环境中使用 PlatformIO 的 Python 安装一次生成工具所需的包。在仓库外的受限新目录中
-   一次生成同一网络的全部镜像。`--clients` 设定登记数量，范围为 1 到 128。默认网络 ID 为 1，
-   网关 ID 为 1，因此 `--clients 8` 生成客户端 2–9。
+1. 在可信环境中使用 PlatformIO 的 Python 安装一次生成工具所需的包。在[部署配置文件](CONFIGURATION.md#deployment-profiles)
+   中写明登记数量、频率、发射功率、[区域射频配置](RF_PROFILES.md)、安装现场的天线增益和馈线损耗、载荷上限和负载类型。
+   在仓库外的受限新目录中一次生成同一网络的全部镜像。台架模板描述一个网关和客户端 2。
 
    ```sh
    python -m pip install cryptography esp-idf-nvs-partition-gen==0.2.0
-   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --clients 1
+   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
    ```
 
    Windows 中若 `python` 指向其他解释器，可改用
    `& (Join-Path $env:USERPROFILE '.platformio/penv/Scripts/python.exe')`。路径含空格时请加引号。
    生成工具报告成功后再使用镜像。
 
-   用于站点时，请在[部署配置文件](CONFIGURATION.md#deployment-profiles)中写明网络的频率、发射功率、载荷上限和负载类型，
-   并用 `--profile` 代替网络参数传入。生成工具会输出其写入的值。
+   区域射频配置不允许该网络在本板卡上发射时，生成工具拒绝生成，并给出固件的原因，例如
+   `rf_eirp_exceeds_limit` 或 `rf_band_filter_required`。生成工具会输出其写入的值。台架模板使用
+   `US_FCC_15_249`、915.0 MHz、−5 dBm，并假定 2.0 dBi 天线。辐射前请换成实际站点的区域配置、频率、
+   功率和天线参数。
 
 2. 先烧录固件，再安装该板自己的镜像。对每个客户端使用其 `client-N.bin` 和实测端口重复操作。
 
@@ -87,6 +89,34 @@ python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 安装工具先确认默认 `nvs` 分区同时包含 `alora_v7cfg` 和 `alora_sec` 命名空间。按 RESET 后检查
 `status`。此后固件不再读取 `nvs` 中的副本。若默认分区已被格式化，须为整个网络配置新代次。
 
+<a name="add-a-regional-rf-profile-to-an-older-record"></a>
+
+## 为旧记录添加区域射频配置
+
+角色记录为 schema 3 的固件仍可读取 schema 1 和 2 记录，但不会用它们发射，因为这些记录没有区域射频配置。
+上传固件后，这类板卡报告 `CONFIG_INVALID` 和 `rf_profile_missing`，`CONFIG` 报告 `scope=needs_rf_profile`
+及其 `stored_schema`，`RF_PROFILE` 报告 `tx_allowed=0`，射频保持关闭。任选一种方式：
+
+1. 用 `profile_version` 为 2 的部署配置文件生成新网络，并按[配置新网络](#provision-a-new-network)用
+   `--replace` 安装。整个网络应采用这种方式。
+2. 在单块板的控制台添加区域配置后保存。暂存记录保留旧记录的角色、ID 和射频参数。
+
+   ```text
+   config set rf-profile ID_920_923
+   config set antenna-gain-dbi 2.0
+   config set feeder-loss-db 0.5
+   config set band-filter fitted
+   config show
+   config save
+   reboot
+   ```
+
+   只有整条记录通过区域配置检查，`config save` 才写入 schema 3。`band-filter fitted` 是安装者的声明，
+   表示网关已装有符合该区域配置的外置带通滤波器；未安装时不要设置。
+
+区域配置带有占空比限制时，网关每次复位后在该配置的统计窗口内保持静默，1 小时窗口约为 61 分钟。固件无法
+知道板卡断电多久，因此假定复位前已用完全部预算。[空口时间核算](RF_PROFILES.md#airtime-accounting)
+
 <a name="replace-or-revoke-credentials"></a>
 
 ## 更换或撤销凭据
@@ -112,6 +142,12 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 每块板还报告 `RF_CONFIG`，其中包括角色记录的 `frequency_khz` 和 `tx_power_dbm`；`CONFIG` 报告载荷上限、负载类型和
 `stored_schema`。请确认网络中每块板卡的频率和载荷上限相同。[配置](CONFIGURATION.md#effective-configuration)
 
+`RF_PROFILE` 给出区域配置名称、修订号、计算得到的 `eirp_ddbm` 与本角色的 `eirp_limit_ddbm`（单位 0.1 dBm）、
+占空比和 `tx_allowed`。`AIRTIME` 报告启动以来计入的发射时间（`tx_us`）、被拒绝的发射、已准入帧的最坏发射时间
+（`reserved_tx_us`）、被推迟的帧（`frames_deferred`），以及当前窗口已用和允许的时间。在有占空比限制的区域配置下，
+网关预算容不下一帧时记录 `V3_BEACON_TX` 的 `result=airtime_wait`，恢复时记录 `result=airtime_resumed`。
+客户端记录 `V3_REQUEST_TX` 的 `result=airtime_wait`，屏幕显示 `AIR WAIT`。[区域射频配置](RF_PROFILES.md)
+
 网关启动后先监听一个超帧，约 15 秒后才出现 `result=started` 的第一个 `V3_BEACON_TX`。合成负载的客户端报告
 `auto_sample=1`，每隔 `hello_interval_ms`（默认 3,000 ms）排入一份 32 字节测试样本。客户端 2 的
 第一份样本为 `ID=0002|SEQ=0001|MSG=HELLO WORLD`。轮到本组时客户端发送 Request。在 115200 波特率下
@@ -126,6 +162,10 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 客户端返回 `inactive`。`config show` 显示已安装的角色。`config save` 只在射频关闭时可用，保存的角色
 必须与已安装的凭据记录一致。
 
+`status` 还输出一行 `HEALTH`，正常运行时为 `state=OK`。`health` 命令另外输出 `DELIVERY`（网关上分别
+给出射频接收、认证、应用接收和持久保存的计数），应用挂接队列时还输出 `QUEUE`。连续第三次异常复位后，
+`mode=RESTART_HOLD` 表示射频推迟启动，控制台仍可使用。状态、诊断和恢复步骤见[运行](OPERATIONS.md)。
+
 长时间现场测试前，先在近距离用一对板卡验证三次连续交付，并在两侧日志中匹配帧号。随后中断并恢复网关，
 确认双方能再次完成交付。若失败，则按帧号定位。网关启动 Beacon 发射只能证明本地发射调用成功。
 `beacon=search`、`no_matching_grant` 和 DATA 的 `retry_exhausted_unknown` 分别指向不同阶段。
@@ -136,8 +176,9 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 
 ## 现场测试
 
-使用合成样本并在获准的射频环境测试。默认记录使用 915.0 MHz 和 22 dBm 发射请求，BW125、SF9 控制、CR4/5 不变；部署配置文件可设定频率和功率。
-辐射测试前核对实际允许的频率、天线增益、EIRP 和空口占用。
+使用合成样本并在获准的射频环境测试。每条角色记录都指定区域射频配置；没有配置时固件拒绝发射，并按配置检查频率、
+EIRP 和占空比。这些检查不能替代型式认证和站点自身条件。辐射前核对实际允许的频率、天线增益、EIRP 和空口占用，
+并先完成[台架验证](#validate-the-radio-on-the-bench)。
 
 1. 网关与客户端 2 近距运行至少五个完整帧。随后网关断电上电，确认网关静默一个超帧后客户端恢复。
 2. 固定放置全部板卡，先增加到 4 个客户端，再增加到 8 个，至少记录两轮完整轮换。验收要求每个 ID
@@ -221,6 +262,54 @@ run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_s
 `recovery_budget` 表示预算不足，`recovery_cooldown` 表示回退后的等待期，`ADR_PROBE` 的 `result=expired`
 表示试用未确认且已到期限。怀疑有干扰时同时记录 RSSI、SNR 和交付结果。
 
-用高阻探头观察 DIO1、NSS、BUSY 和 SCL。每种测试使用的 SF 切换方向至少记录 30 次，包含回到控制 SF
-的切换，核对延迟尾部和最大值能否满足 20 毫秒切换提前量及 80 毫秒接收半窗。在完整 15 秒帧内测量漂移。
 先查清错过时隙和意外复位，再用走测比较射频表现。
+
+<a name="validate-the-radio-on-the-bench"></a>
+
+## 台架射频验证
+
+本流程把[时序预算](RF_PROFILES.md#timing-budget)中的暂定射频和时序数值变为实测值。在一轮测试通过之前，
+下列各项均为 NOT MEASURED。第 1–4 步使用屏蔽箱或传导连接，不得接辐射天线。
+
+**仪器及最低规格。**
+
+| 仪器 | 要求 |
+|---|---|
+| 频谱分析仪 | 9 kHz–3 GHz，RBW 1 kHz–1 MHz，RMS 检波，信道功率，99 % 占用带宽，零跨度分辨率 ≤ 10 µs，幅度精度 ±0.5 dB 或更好，可接外部 10 MHz 参考 |
+| 频率参考 | 10 MHz，≤ 0.1 ppm，例如 GPS 驯服振荡器，接到频谱仪 |
+| 平均功率探头 | 800 MHz–1 GHz，−30 至 +20 dBm，±0.2 dB，用于核对频谱仪信道功率 |
+| 衰减器与线缆 | 50 Ω，DC–3 GHz，额定 ≥ 2 W，30 dB 加 10 dB，含 U.FL 转 SMA 跳线；用跟踪源或矢量网络分析仪测量测试频率下整条路径的损耗并记录 |
+| 逻辑分析仪 | ≥ 4 通道；边沿计时 ≥ 25 MS/s；占空比测试 ≥ 1 MS/s，存储或流式记录 ≥ 2 小时；3.3 V 门限 |
+| 电源 | 稳压 5 V，≥ 500 mA，带电流读数 |
+| 滤波器检查（`ID_920_923` 下的网关） | 矢量网络分析仪或带跟踪源的频谱仪，测量外置带通滤波器在 915 MHz 和 925 MHz 的抑制 |
+
+**测量点。** SX1262 的 NSS（GPIO 8）、BUSY（GPIO 13）和 DIO1（GPIO 14），在 ESP32-S3 引脚或最近焊盘上测量，
+地线接射频屏蔽罩；射频信号从板卡天线接口经跳线和衰减器引出；以及 5 V 供电电流。漂移和收发切换步骤中，
+网关和客户端接在同一台逻辑分析仪上并共地。
+
+**采集格式与文件名。** 原始采集保存在 Git 之外，放在[保存结果](#save-the-results)的本轮目录中。文件命名为
+`<test>-<board>-<sf>-<power>.<ext>`，例如 `toa-gateway-sf9-14dbm.csv`。逻辑分析仪导出 CSV，列为
+`time_s,nss,busy,dio1`；频谱仪曲线导出 CSV，列为 `frequency_hz,level_dbm` 或 `time_s,level_dbm`，另附截图；
+功率读数导出 CSV，列为 `time_s,power_dbm`。在[试验记录](../../logs/test/RUN_RECORD_TEMPLATE.md)中记下固件哈希、
+区域配置、每个衰减器和线缆的损耗、仪器设置以及两块板的串口采集。
+
+**步骤、样本数与验收标准。**
+
+| 步骤 | 测量量 | 方法 | 样本 | 验收 |
+|---:|---|---|---|---|
+| 1 | 传导功率 | 125 kHz 信道功率，RMS；在站点使用的各请求功率以及 −9、0、14、22 dBm 下，分别用 SF7、SF9、SF10；加回路径损耗 | 每种设置 10 个报文 | 每个读数 ≤ 请求功率 + 1.0 dB（`txPowerAllowanceDdb`）。否则记录错误条目，在任何辐射使用前提高该余量。 |
+| 2 | EIRP | 第 1 步结果 + 天线增益 − 馈线损耗，天线增益取自数据手册或经校准的测试场 | 每个安装 | ≤ 该区域配置对本角色的 EIRP 限值。辐射 EIRP 测量需要经校准的天线测试场，不在本流程内。 |
+| 3 | 占用带宽 | 99 % OBW，RBW 1 kHz，SF7 和 SF10 | 每个 SF 10 次扫描 | ≤ 该区域配置的最大信道宽度，且中心频率 ± OBW/2 位于配置频段内 |
+| 4 | 频率误差 | 以 10 MHz 参考测量峰值或解调载波，使用配置的频率 | 每块板 10 个报文，分别在上电 1 分钟和 30 分钟后 | \|误差\| 使占用信道仍在配置频段内；记录 ppm 值 |
+| 5 | 空口时间 | 逻辑分析仪：SET_TX 后 NSS 上升沿至 DIO1 上升沿（TX_DONE）；用频谱仪零跨度核对 5 个报文 | 每类报文 30 个：Beacon、Request、Grant、位图、SF7–SF10 的 DATA | 与该长度的 `lora::timeOnAirUs` 相差不超过一个符号加 1 ms |
+| 6 | 占空比 | `ID_920_923`、登记 8 个客户端、合成负载，用逻辑分析仪记录网关和一个客户端的 DIO1 与 NSS ≥ 2 小时；以 1 秒步长滑动，统计每个 3600 秒窗口内的发射时间 | 每个角色一次连续记录，≥ 2 小时 | 每个窗口每个角色 ≤ 36.000 秒；复位后前 3656.25 秒内无发射 |
+| 7 | SF 切换 | 第一条 SetModulationParams 的 NSS 至接收就绪后 BUSY 变低；SF9 到各 DATA SF 并返回 | 每个方向和 SF 30 次 | 最坏值小于 20 ms 切换提前量；报告 p50、p99 和最大值 |
+| 8 | 收发切换 | DIO1 TX_DONE 至 SetRx 后 BUSY 变低；DIO1 RX_DONE 至下一次 SET_TX 的 NSS | 各 30 次 | 最坏收发切换加最坏 SF 切换 ≤ 80 ms 射频保护间隔 |
+| 9 | 接收重启 | DIO1 RX_DONE 或被拒绝的发射结束，至下一次 SetRx 后 BUSY 变低 | 30 次 | ≤ 80 ms 接收半窗 |
+| 10 | 迟发 | SET_TX 的 NSS 边沿与串口日志给出的时隙起点比较 | 第 6 步中的每次 DATA 和控制发射 | 不得在时隙起点加发射窗口（DATA 60 ms，签名控制帧 220 ms）之时或之后发出 SET_TX |
+| 11 | 漂移 | 同一逻辑分析仪上，网关 Beacon 的 TX_DONE 对比客户端 Beacon 的 RX_DONE | ≥ 240 帧或 2 小时 | 相对漂移 × 15 秒 ≤ 1 ms；报告 ppm |
+| 12 | BUSY | 每条命令的最长 BUSY 高电平 | 第 5–9 步的全部命令 | 记录最大值；超过 1 ms 的值须记录错误条目 |
+| 13 | 带通滤波器 | 外置滤波器在 915 MHz 和 925 MHz 相对 921.5 MHz 的 S21 | 每个滤波器 1 次 | 抑制 ≥ 50 dB（Kepmen 05/2024，Lampiran Bab II angka 7） |
+
+任一步骤未通过，即停止在该区域配置下的辐射使用。在构建记录中写明结果、仪器设置和日志文件名；只有通过的测试
+才能更新[时序预算](RF_PROFILES.md#timing-budget)中的标注。

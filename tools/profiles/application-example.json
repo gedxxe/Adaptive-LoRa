@@ -1,11 +1,15 @@
 {
-  "profile_version": 1,
+  "profile_version": 2,
   "network": 7,
   "gateway": 1,
   "clients": 8,
   "revoke": [],
-  "frequency_khz": 915000,
+  "frequency_khz": 921500,
   "tx_power_dbm": 14,
+  "rf_profile": "ID_920_923",
+  "antenna_gain_dbi": 2.0,
+  "feeder_loss_db": 0.5,
+  "band_filter": true,
   "payload_bytes": 48,
   "workload": "application"
 }

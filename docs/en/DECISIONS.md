@@ -847,3 +847,69 @@ composition root, and the SF policy includes only its parameters.
 The payload result types move to the protocol layer and
 `include/payload_config.h` is removed (ERR-100). Existing seams stay:
 `ConfigStorage`, `RadioHardware`, `RadioTransport` and `PayloadPort`.
+
+## ADR-065 — A regional RF profile gates every transmission
+
+Role record schema 3 names a regional RF profile from the versioned table
+in `include/regional_profiles.h`, its revision, the antenna gain, the
+feeder loss and a declared band filter. The firmware checks the band and
+the board's RF variant, hopping and carrier-sense duties it cannot meet,
+the evidence of every limit, the channel edges and width, the Gateway
+band filter, the conducted power and the EIRP of each role with a 1.0 dB
+provisional allowance, and the dwell and duty limits. A record without a
+profile, with an unknown or outdated revision, or with any failed check
+keeps the radio off and reports the reason. A profile with an unverified
+limit never permits transmission. Schema 1 and 2 records still load for
+the console. No profile is a global default; Indonesian LPWAN rules
+motivated the system. Every limit carries its official source in
+`tools/regional_profiles.py` and the RF profiles page, and the checker
+compares the two tables. The checks apply the listed limits; they do not
+establish regulatory compliance. This refines ADR-063.
+
+## ADR-066 — One airtime accountant before SET_TX, a full charge at boot and a feasibility check
+
+`include/lora_airtime.h` computes LoRa time on air for the SX1262
+parameter space and replaces the closed form without changing a calendar
+value. `RadioDriver::transmit` asks one `AirtimeAccountant` before SET_TX,
+so every Beacon, Request, Grant, DATA, bitmap, retry, recovery and console
+probe is charged; a refused transmission does not touch the radio. The
+accountant keeps sliding windows that can only overcount, refunds expired
+launches and charges measured overrun and TX timeouts. A reset loses the
+history and no clock survives a power cycle, so the accountant charges
+the full limit at boot: under a 1 h duty cycle a board waits 3656.25 s
+after any reset. The Gateway reserves a whole frame before its Beacon and
+a Client a whole exchange before its Request. At start the Gateway
+refuses a network whose frames exceed the profile's rules, and the
+capacity model rejects infeasible deployments. Actual transmit time,
+reserved transmit time and calendar time are reported separately.
+
+## ADR-067 — Delivery stages, a bounded application queue and record-level idempotency
+
+The firmware reports four delivery stages separately: radio reception,
+authenticated acceptance, application acceptance and durable
+persistence. A Gateway `PayloadPort::Sink` returns `REFUSED`, `ACCEPTED`,
+`PERSISTED` or `DUPLICATE`; the ACK bit, and so a Client's `ACCEPTED`,
+means application acceptance, never storage, because wire v7 carries no
+durability field. The boolean receiver keeps its meaning. `PayloadQueue`
+adds latest-value, ordered and store-and-forward policies with a depth of
+1 to 8, explicit queue-full results and overflow counters, and a
+`RecordStore` interface for persistence that the application provides.
+`RecordFilter` suppresses duplicate records per Client stream on the
+Gateway within a 32-sequence window. The link still holds one sample per
+Client and never resends on its own. Application formats and fieldbus,
+MQTT, HTTP or database code stay out of the core.
+
+## ADR-068 — Operational recovery: restart guard and radio supervisor
+
+Operational recovery stays apart from the experimental SF policy.
+`RestartGuard` keeps a two-copy reset history in a new namespace,
+`alora_rst`, in the default `nvs` partition, never in `alora_nvs`:
+losing it only removes the backoff. From the third abnormal reset in a
+row the radio waits 30 s, doubling to 15 min, while the console stays
+usable; a power-on reset never holds; a normal boot writes nothing.
+`RadioSupervisor` restarts a faulty radio a bounded number of times with
+the loop watchdog paused during RadioLib detection (ERR-098), then
+reports `RADIO_DEGRADED` and probes once per 300 s. A radio restart keeps
+the airtime accountant, so it neither reopens nor recharges a budget.
+`HEALTH`, `DELIVERY` and `QUEUE` lines report the state. The network has
+one Gateway and no redundancy or high availability.

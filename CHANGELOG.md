@@ -6,8 +6,10 @@ changes. It is not a substitute for the append-only build memory.
 ## Unreleased
 
 Changes after the 0.3.0-alpha.1 notes were written. The firmware still
-reports `0.3.0-alpha.1`, and no board runs a tagged image of it yet. Wire,
-PHY and NVS layout are unchanged.
+reports `0.3.0-alpha.1`, and no board runs a tagged image of it yet. Wire
+v7 and the PHY modulation are unchanged. The role record moved to schema 3
+and a reset history namespace, `alora_rst`, joined the default `nvs`
+partition; the credential record and `alora_nvs` are unchanged.
 
 - The loop watchdog starts at the end of setup, so a board whose radio
   does not answer logs `RADIO_INIT` with `result=failed` and keeps its
@@ -32,6 +34,24 @@ PHY and NVS layout are unchanged.
 - `tools/secure_provision.py --profile` writes the records of a network
   from a deployment profile. Templates are in `tools/profiles/`.
   [Configuration](docs/en/CONFIGURATION.md)
+- Every role record names a regional RF profile (schema 3). Without a
+  valid profile the radio stays off and the board reports why. The table
+  holds `ID_920_923` and `US_FCC_15_249`, verified against the official
+  documents, and `US_FCC_15_247_FHSS` and `EU_868_SRD`, which this board
+  cannot use. Boards provisioned before this change must be reprovisioned
+  before they transmit (ADR-065, ERR-101).
+- Every transmission passes one airtime accountant; under a duty-cycle
+  profile a board waits one window after any reset. The Gateway refuses
+  a network that its profile cannot carry. An exact LoRa airtime engine
+  replaces the closed form without changing the calendar (ADR-066).
+- Delivery stages, a bounded application queue with latest-value, ordered
+  and store-and-forward policies, record-level duplicate suppression, a
+  restart guard against reboot loops and bounded radio restarts, and
+  `HEALTH`, `DELIVERY`, `QUEUE` and `AIRTIME` status lines (ADR-067,
+  ADR-068, ERR-104). A replayed Beacon that a Client missed can still
+  shift its calendar (ERR-103, open).
+- [RF profiles](docs/en/RF_PROFILES.md), [Operations](docs/en/OPERATIONS.md)
+  and a bench validation procedure in the setup guide.
 
 ## 0.3.0-alpha.1 — 2026-12-09
 

@@ -1,0 +1,95 @@
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1 PLATFORMIO_BUILD_DIR=.pio/options-build pio test -e native
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 14 tests
+
+Processing test_adr_policy in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_adr_policy\test_main.cpp:391: adr_classifies_only_eligible_reports	[PASSED]
+test\test_adr_policy\test_main.cpp:392: adr_ewma_holds_missing_samples_and_prefers_request_snr	[PASSED]
+test\test_adr_policy\test_main.cpp:393: adr_kalman_converges_and_predicts_missing_samples	[PASSED]
+test\test_adr_policy\test_main.cpp:394: adr_margin_gates_weak_and_unconfirmed_loss	[PASSED]
+test\test_adr_policy\test_main.cpp:395: adr_ignores_absence_and_keeps_estimate_across_an_sf_change	[PASSED]
+test\test_adr_policy\test_main.cpp:396: adr_hysteresis_waits_for_good_margin_and_keeps_probe_rollback	[PASSED]
+test\test_adr_policy\test_main.cpp:397: adr_probe_expires_independently_of_success_and_observation_counts	[PASSED]
+test\test_adr_policy\test_main.cpp:398: adr_rejects_invalid_or_unreachable_tuning_values	[PASSED]
+test\test_adr_policy\test_main.cpp:399: recovery_probe_respects_airtime_deadline_and_cooldown	[PASSED]
+test\test_adr_policy\test_main.cpp:400: recovery_requires_a_matching_delivery_from_the_current_trial	[PASSED]
+test\test_adr_policy\test_main.cpp:401: fresh_session_climbs_after_one_miss	[PASSED]
+test\test_adr_policy\test_main.cpp:402: fresh_session_keeps_its_sf10_trial_until_the_deadline	[PASSED]
+test\test_adr_policy\test_main.cpp:403: sf10_trial_survives_one_loss_only_with_the_retry_option	[PASSED]
+test\test_adr_policy\test_main.cpp:404: sf10_trial_rolls_back_when_the_request_is_too_weak_for_sf10	[PASSED]
+test\test_adr_policy\test_main.cpp:405: request_start_picks_the_lowest_supported_sf_only_when_enabled	[PASSED]
+test\test_adr_policy\test_main.cpp:406: early_downshift_tries_a_lower_sf_after_the_lock_count	[PASSED]
+-------------- native:test_adr_policy [PASSED] Took 3.61 seconds --------------
+
+Processing test_config_store in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_config_store\test_main.cpp:450: test_load_valid_client_and_preserved_fields	[PASSED]
+test\test_config_store\test_main.cpp:451: test_load_valid_gateway	[PASSED]
+test\test_config_store\test_main.cpp:452: test_load_begin_failure_has_no_end_or_reads	[PASSED]
+test\test_config_store\test_main.cpp:453: test_load_missing_key	[PASSED]
+test\test_config_store\test_main.cpp:454: test_load_empty_blob	[PASSED]
+test\test_config_store\test_main.cpp:455: test_load_all_undersized_blobs_close_without_read	[PASSED]
+test\test_config_store\test_main.cpp:456: test_load_oversized_lengths_never_read_buffer	[PASSED]
+test\test_config_store\test_main.cpp:457: test_load_all_short_read_counts_leave_output_unchanged	[PASSED]
+test\test_config_store\test_main.cpp:458: test_load_overreported_read_count_is_rejected	[PASSED]
+test\test_config_store\test_main.cpp:459: test_load_invalid_magic_with_valid_hash	[PASSED]
+test\test_config_store\test_main.cpp:460: test_load_invalid_checksum	[PASSED]
+test\test_config_store\test_main.cpp:461: test_load_valid_hash_unsupported_schema	[PASSED]
+test\test_config_store\test_main.cpp:462: test_load_valid_hash_invalid_role	[PASSED]
+test\test_config_store\test_main.cpp:463: test_load_valid_hash_invalid_network	[PASSED]
+test\test_config_store\test_main.cpp:464: test_load_valid_hash_invalid_node	[PASSED]
+test\test_config_store\test_main.cpp:465: test_load_valid_hash_invalid_gateway	[PASSED]
+test\test_config_store\test_main.cpp:466: test_load_gateway_id_mismatch	[PASSED]
+test\test_config_store\test_main.cpp:467: test_load_client_id_conflict	[PASSED]
+test\test_config_store\test_main.cpp:468: test_load_valid_hash_invalid_intervals	[PASSED]
+test\test_config_store\test_main.cpp:469: test_load_each_reserved_byte_with_valid_hash	[PASSED]
+test\test_config_store\test_main.cpp:470: test_load_corruption_at_every_blob_byte	[PASSED]
+test\test_config_store\test_main.cpp:471: test_load_begin_failure_precedes_length_and_decode_errors	[PASSED]
+test\test_config_store\test_main.cpp:472: test_load_length_failure_precedes_corruption	[PASSED]
+test\test_config_store\test_main.cpp:473: test_load_short_read_precedes_decode_failure	[PASSED]
+test\test_config_store\test_main.cpp:474: test_load_corruption_then_schema_then_role_error_priority	[PASSED]
+test\test_config_store\test_main.cpp:475: test_load_readonly_exact_namespace_key_and_order	[PASSED]
+test\test_config_store\test_main.cpp:476: test_load_reports_the_stored_schema	[PASSED]
+test\test_config_store\test_main.cpp:477: test_save_client_exact_golden_blob_and_verification_order	[PASSED]
+test\test_config_store\test_main.cpp:478: test_save_gateway_roundtrip_and_exact_size	[PASSED]
+test\test_config_store\test_main.cpp:479: test_save_all_invalid_configs_rejected_before_storage	[PASSED]
+test\test_config_store\test_main.cpp:480: test_save_validation_error_precedes_open_error	[PASSED]
+test\test_config_store\test_main.cpp:481: test_save_open_failure_has_no_end_or_readback	[PASSED]
+test\test_config_store\test_main.cpp:482: test_save_zero_write_result	[PASSED]
+test\test_config_store\test_main.cpp:483: test_save_all_short_write_counts_close_without_readback	[PASSED]
+test\test_config_store\test_main.cpp:484: test_save_overreported_write_count_is_rejected	[PASSED]
+test\test_config_store\test_main.cpp:485: test_save_write_failure_precedes_scripted_readback_failure	[PASSED]
+test\test_config_store\test_main.cpp:486: test_save_write_failure_can_follow_backing_mutation_without_success	[PASSED]
+test\test_config_store\test_main.cpp:487: test_save_readback_open_failure_no_extra_end	[PASSED]
+test\test_config_store\test_main.cpp:488: test_save_readback_all_wrong_lengths	[PASSED]
+test\test_config_store\test_main.cpp:489: test_save_readback_all_short_read_counts	[PASSED]
+test\test_config_store\test_main.cpp:490: test_save_readback_overreported_count	[PASSED]
+test\test_config_store\test_main.cpp:491: test_save_readback_invalid_magic_with_valid_hash	[PASSED]
+test\test_config_store\test_main.cpp:492: test_save_readback_checksum_corruption	[PASSED]
+test\test_config_store\test_main.cpp:493: test_save_readback_unsupported_schema_propagates	[PASSED]
+test\test_config_store\test_main.cpp:494: test_save_readback_of_an_older_schema_fails_verification	[PASSED]
+test\test_config_store\test_main.cpp:495: test_save_readback_invalid_role_propagates	[PASSED]
+test\test_config_store\test_main.cpp:496: test_save_readback_invalid_device_ids_propagate	[PASSED]
+test\test_config_store\test_main.cpp:497: test_save_readback_reserved_bytes_propagate	[PASSED]
+test\test_config_store\test_main.cpp:498: test_save_readback_invalid_interval_propagates	[PASSED]
+test\test_config_store\test_main.cpp:499: test_save_different_valid_readback_reports_verify_failed	[PASSED]
+test\test_config_store\test_main.cpp:500: test_save_does_not_modify_input_configuration	[PASSED]
+test\test_config_store\test_main.cpp:501: test_failed_readback_reports_failure_even_if_new_bytes_are_present	[PASSED]
+test\test_config_store\test_main.cpp:502: test_save_client_then_load	[PASSED]
+test\test_config_store\test_main.cpp:503: test_save_gateway_then_load	[PASSED]
+test\test_config_store\test_main.cpp:504: test_save_updated_ids_and_hello_interval	[PASSED]
+test\test_config_store\test_main.cpp:505: test_invalid_save_preserves_existing_blob_and_key	[PASSED]
+test\test_config_store\test_main.cpp:506: test_failed_then_successful_sessions_do_not_leak_handles	[PASSED]
+test\test_config_store\test_main.cpp:507: test_repeated_role_updates_and_loads	[PASSED]
+test\test_config_store\test_main.cpp:508: test_firmware_adapter_uses_only_the_dedicated_partition	[PASSED]
+------------- native:test_config_store [PASSED] Took 2.25 seconds -------------
+
+Processing test_delivery in native environment
+--------------------------------------------------------------------------------
+Building...
+Exit code: 1
