@@ -913,3 +913,39 @@ reports `RADIO_DEGRADED` and probes once per 300 s. A radio restart keeps
 the airtime accountant, so it neither reopens nor recharges a budget.
 `HEALTH`, `DELIVERY` and `QUEUE` lines report the state. The network has
 one Gateway and no redundancy or high availability.
+
+## ADR-069 — Beacon lattice and Beacon freshness (schedule revision 3)
+
+Frame N of a Gateway session belongs to the lattice point
+first + (N − 1) × 15 s, and the frame ID advances at every lattice point,
+also when the airtime budget defers the frame or no group fits. The
+Gateway signs the Beacon 220 ms ahead and starts it within 60 ms of its
+lattice point. A Client accepts a Beacon of its current or confirmed
+session only if it starts within 80 ms plus 100 ppm of the gap of the
+lattice point predicted from the last accepted Beacon of that session, and
+checks this before the signature, so a missed Beacon replayed later moves
+its calendar by at most that bound (ERR-103). An anchor expires after an
+hour without an accepted Beacon, so a clock error above the assumed 100 ppm
+cannot lock a Client out for longer. Requests to a session that no Grant
+has confirmed back off from 1 to 16 periods, which limits what replayed
+Beacons of older sessions can spend (ERR-105). An airtime-deferred frame
+now waits for the next lattice point instead of 1 s. Wire v7 bytes are
+unchanged; schedule revision 3 keeps revision 2 boards out of the network.
+The drift bound is NOT MEASURED.
+
+## ADR-070 — Requests at the DATA SF and SF10 Request slots for silent positions
+
+A Client whose DATA SF is SF10 sends its Request at SF10, so its Request
+has the margin of its DATA (ERR-102). The Beacon marks such a roster
+position in bit 7 of its byte limit, the Gateway listens to that Request
+slot at SF10, and every calendar term uses each position's Request
+airtime. A registered position without a valid Request in two of its
+turns also gets an SF10 Request slot, held for eight turns once a Request
+arrives there, so a Client that only SF10 reaches can join while the
+unchanged SF policy climbs. The frame period is fixed, so these slots cost
+calendar time that the selector reserves; a Client reserves its airtime
+with an SF10 Request, so under `ID_920_923` one Client is served every
+450 s instead of 400 s at 32 B. The Beacon, Grant and bitmaps stay at SF9.
+SF10 control and a DATA cap at SF9 were rejected: the first raises the
+Gateway's control airtime per frame by 81 % and the second removes the
+SF10 fade margin.

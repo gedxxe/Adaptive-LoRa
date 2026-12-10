@@ -6,22 +6,23 @@
 
 ![单射频上的控制帧、DATA 与重传顺序](../research/figures/adaptive-frame.svg)
 
-固件只有一种空口配置，即空口 v7 与调度修订版 2，同一网络的所有板卡运行同一镜像。内层帧
+固件只有一种空口配置，即空口 v7 与调度修订版 3，同一网络的所有板卡运行同一镜像。内层帧
 使用小端编码，帧头 28 字节，整帧最多 96 字节。帧头包含网络、源地址、目的地址、发送方
 boot ID、帧号、序号及调度版本。Gateway 广播控制帧，Client 向 Gateway 发送 Request 和
 DATA。[安全封装](#secure-wire-v7)包裹每个内层帧。
 
 | 帧 | 发送方 | 帧头之后的内层字段 |
 |---|---|---|
-| Beacon | Gateway | 周期 µs (u32)、节点数 (u8)，每个节点的 ID (u16) 和字节上限 (u8) |
+| Beacon | Gateway | 周期 µs (u32)、节点数 (u8)，每个节点的 ID (u16) 和字节上限 (u8)。字节上限的第 7 位表示该位置以 SF10 发送 Request。 |
 | Request | Client | Gateway boot ID (u32)、请求字节数 (u8)、本会话上次确认的帧号 (u32，无则填零) |
 | Grant | Gateway | 节点数 (u8)，每项为授权字节数 (u8)、Client boot ID (u32) 和 DATA SF (u8) |
 | DATA | Client | Gateway boot ID (u32)，随后是授权的应用字节 |
 | ACK 位图 | Gateway | 节点数、接收和重传位图（各 u8），随后是各位置的 Client boot ID (u32)，未确认填零 |
 
 Grant 空项长度为 `0xFF`，boot ID 和 SF 为零。解码器检查长度、版本、网络、目的地址和
-载荷布局。运行时核对当前帧、会话 ID、Grant 和接收窗口。控制帧共用一个 SF，DATA 首传与
-重传使用授权 SF。认证帧头中的空口版本和调度版本使调度不同的镜像无法加入网络。`0.3.0`
+载荷布局。运行时核对当前帧、会话 ID、Grant 和接收窗口。Beacon、Grant 和位图使用控制 SF。Request
+使用控制 SF；若客户端的 DATA SF 为 SF10，或网关为长期无请求的位置开放 SF10 请求时隙，则使用
+SF10（ADR-070）。DATA 首传与重传使用授权 SF。认证帧头中的空口版本和调度版本使调度不同的镜像无法加入网络。`0.3.0`
 之前的版本还提供空口 v1、v2、v3、v5 和 v6 对照镜像，保留在 Git 标签 `v0.2.0-alpha.7`
 中（ADR-056）。
 
@@ -63,6 +64,7 @@ $\sigma$ 为扩频因子，$\beta$ 为以 Hz 表示的带宽。
 | $\pi$、$\psi$、$\xi$ | 配置的前导符号、固定同步后缀、基础载荷符号 | 8、4.25、8 |
 | $\gamma$ | 每编码组符号数，即编码率的分母 | CR 4/5 时为 5 |
 | $\beta$、$\sigma_{\mathrm{ctrl}}$、$\sigma_\iota$ | 带宽、共用控制 SF、各 Client 的 DATA SF | 125 kHz、SF9、SF7–SF10 |
+| $\sigma_{\mathrm{R},\iota}$ | 名单位置 $\iota$ 的 Request SF | $\max(\sigma_{\mathrm{ctrl}},\sigma_\iota)$，无请求的位置为 SF10 |
 
 $\Omega$ 为信标公告的名单，$\nu_\Omega=|\Omega|$ 包含有请求窗口的空闲节点。预留时取
 $\Theta=\Omega$，$\lambda_\iota$ 为载荷上限；实际调度时 $\Theta$ 只包含获授权节点，
@@ -80,7 +82,7 @@ $\lambda_\iota$ 为授权长度。$\Theta^\star$ 由 $\Theta$ 内最多 $\varkap
 
 ```math
 \begin{aligned}
-\tau_{\mathrm{requests}} &= \delta_{\mathrm{request}}+\nu_\Omega(\tau_{\mathrm{R}}+\delta)+\delta,\\
+\tau_{\mathrm{requests}} &= \delta_{\mathrm{request}}+\sum_{\iota\in\Omega}(\tau_{\mathrm{R},\iota}+\delta)+\delta,\\
 \tau_{\mathrm{bitmaps}} &= (\varrho+1)\tau_{\mathrm{A}} + \delta_{\mathrm{first}}
     +\varrho(\delta_{\mathrm{before}}+\delta_{\mathrm{after}})\\
     &\quad+\delta_{\mathrm{last}}+\delta_{\mathrm{close}},\\
@@ -95,8 +97,8 @@ $\lambda_\iota$ 为授权长度。$\Theta^\star$ 由 $\Theta$ 内最多 $\varkap
 \le \tau_{\mathrm{frame}}.
 ```
 
-$\tau_{\mathrm{B}}$、$\tau_{\mathrm{R}}$、$\tau_{\mathrm{G}}$、$\tau_{\mathrm{A}}$
-分别为控制 SF 下的 Beacon、Request、Grant 和位图空口时间，按[安全封装](#secure-wire-v7)
+$\tau_{\mathrm{B}}$、$\tau_{\mathrm{G}}$、$\tau_{\mathrm{A}}$ 分别为控制 SF 下的 Beacon、Grant
+和位图空口时间，$\tau_{\mathrm{R},\iota}$ 为位置 $\iota$ 在 $\sigma_{\mathrm{R},\iota}$ 下的 Request 空口时间，按[安全封装](#secure-wire-v7)
 的完整空口长度计算。$\tau_{\mathrm{requests}}$ 包含请求窗口及它们与 Grant 前的间隔。
 $\tau_{\mathrm{bitmaps}}$ 包含所有反馈帧、首次 DATA 前的间隔、重传轮次前后的间隔、最后
 一帧反馈前的间隔及尾部保护时间。各间隔见[时序预算](#schedule-timing)。Gateway 先核对
@@ -114,6 +116,20 @@ $\tau_{\mathrm{bitmaps}}$ 包含所有反馈帧、首次 DATA 前的间隔、重
 $\tau_{\mathrm{frame}}+\delta$ 之内，也会把新会话的信标视为过期。这段 15.16 秒的等待使重启不会与
 旧时隙表冲突，并使第一个新信标即可被接收。等待期间可刷新显示屏。
 
+**信标格点（ADR-069）。** 会话的第 $\phi$ 帧对应格点 $L_\phi=L_1+(\phi-1)\tau_{\mathrm{frame}}$。
+即使因空口预算推迟或没有可容纳的分组，帧号仍在每个格点递增，因此帧号度量会话时间。网关在
+$L_\phi$ 之前 220 毫秒完成签名，并在其后 60 毫秒内开始发送。客户端根据同一会话中最后接受的
+信标 $\phi_0$ 预测信标 $\phi$ 的起始时间，仅当满足下式时接受：
+
+```math
+\left|t_\phi-\bigl(t_{\phi_0}+(\phi-\phi_0)\tau_{\mathrm{frame}}\bigr)\right|
+\le \varepsilon_0+\rho\,(\phi-\phi_0)\tau_{\mathrm{frame}},
+```
+
+其中 $\varepsilon_0=80$ 毫秒（发射偏差与接收时间戳），$\rho=100$ ppm 为假定的时钟误差，尚未实测。
+该检查在验签之前进行。因此，事后重放的漏收信标最多使客户端时隙表偏移上述界限（ERR-103）。
+一小时内未接受任何信标时，锚点失效，较大的时钟误差不会使客户端更长时间无法入网。
+
 <a name="schedule-timing"></a>
 
 ### 调度时序
@@ -121,9 +137,12 @@ $\tau_{\mathrm{frame}}+\delta$ 之内，也会把新会话的信标视为过期�
 Heltec 网关对 Beacon 的封装耗时实测为 121.595 毫秒。签名预算在实测值上加 50% 余量，再按
 40 毫秒向上取整为 200 毫秒。客户端验签预算为 300 毫秒，超过两倍实测签名时间，仍需实板验证。
 
-| 时序参数 | 调度修订版 2 |
+| 时序参数 | 调度修订版 3 |
 |---|---:|
 | 换频提前量 | 20 毫秒 |
+| 信标在格点前完成签名的提前量 | 220 毫秒 |
+| 信标在格点后的发射窗口 | 60 毫秒 |
+| 信标新鲜度界限 $\varepsilon_0+\rho\,\Delta t$ | 80 毫秒 + 100 ppm |
 | Request 与 DATA 发射窗口 $\delta_{\mathrm{tx}}$ | 60 毫秒 |
 | Request 与 DATA 时隙保护 $\delta$ | 160 毫秒 |
 | 接收半窗口 $\delta_{\mathrm{rx}}$ | 80 毫秒 |
@@ -159,7 +178,7 @@ Grant 和四个位图。最后一列包含全部保护间隔、处理时间预�
 | SF7 | 3 | 13.648 | 3.713 | 1.232 | 0.431 | 1.293 | 6.980 |
 | SF8 | 2 | 12.664 | 3.611 | 0.821 | 0.513 | 1.539 | 6.180 |
 | SF9 | 2 | 14.225 | 3.611 | 0.821 | 0.903 | 2.710 | 6.180 |
-| SF10 | 1 | 12.666 | 3.426 | 0.411 | 0.862 | 2.587 | 5.380 |
+| SF10 | 1 | 12.994 | 3.426 | 0.739 | 0.862 | 2.587 | 5.380 |
 
 首次 DATA 仅占各预留的 3–7%。第四个 SF7 客户端需要 15.597 秒。分组大小主要由保护间隔和处理时间
 预算决定，而非载荷长度，因此[研究计划](PROGRESS.md#extended-client-capacity)中待测的签名、验签和
@@ -423,7 +442,7 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 
 网关在记录 Request 前验证逐客户端 MAC。客户端用预置网关公钥验证控制帧。签名覆盖可见路由帧头、类型、调度、帧编号、发送方启动 ID 与载荷，并绑定凭据代次和完整网关纪元。被攻破的客户端可以冒充自身，但无法签署网关报文或冒充其他客户端。
 
-客户端验签后将新纪元的 Beacon 作为待确认调度。每次发送 Request 前生成 128 位挑战值。只有及时收到匹配帧、客户端启动 ID、请求载荷大小并回显 96 位挑战的有效 Grant 才确认新纪元并发送 DATA，此前会保留已确认的交付状态。失去同步后，录制的旧 Beacon 可能引发 Request，录制的 Grant 缺少本次挑战回显。收到匹配的 Grant 后，客户端验证当前会话、帧和轮次的反馈。本地未能启动发射时，可通过已签名的重试授权恢复。确认交付仍需要客户端已启动 DATA 发射。同一事务中的重复认证 DATA 最多调用一次应用回调。
+客户端验签后将新纪元的 Beacon 作为待确认调度。每次发送 Request 前生成 128 位挑战值。只有及时收到匹配帧、客户端启动 ID、请求载荷大小并回显 96 位挑战的有效 Grant 才确认新纪元并发送 DATA，此前会保留已确认的交付状态。当前会话或已确认会话的 Beacon 必须落在该会话的[格点](#airtime-and-slot-budget)上，因此事后重放的录制信标最多使客户端时隙表偏移新鲜度界限（ERR-103）。当前会话失去信号后，其他会话的录制信标仍可能引发 Request；对未确认会话的 Request 按 1 至 16 个周期退避（ERR-105）。录制的 Grant 缺少本次挑战回显。收到匹配的 Grant 后，客户端验证当前会话、帧和轮次的反馈。本地未能启动发射时，可通过已签名的重试授权恢复。确认交付仍需要客户端已启动 DATA 发射。同一事务中的重复认证 DATA 最多调用一次应用回调。
 
 启用无线前，用 ESP32-S3 启动熵源为 Mbed TLS CTR-DRBG 播种。网关每次启动或帧计数回绕时生成新的 128 位纪元。HKDF-SHA-256 用凭据代次派生请求 MAC 密钥，用凭据代次、网关纪元和完整挑战值派生 DATA 密钥，两种用途的标签不同。DATA 的内层帧头作为认证附加数据。13 字节 nonce 使用帧头第 12–23 字节及 v7 域字节。新帧改变 nonce，新握手在熵源和 HKDF 正常的条件下产生新密钥。重传复用缓存的密文和标签，报文收发无需写入闪存更新计数器。
 

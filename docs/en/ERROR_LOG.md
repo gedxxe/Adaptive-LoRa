@@ -1875,6 +1875,23 @@ interval by 84 % under a 1 % duty cycle. These are model values from
 provisional thresholds. No change in this iteration.
 [Coverage](RF_PROFILES.md#control-and-data-coverage)
 
+### Status note — iteration 056, 2026-12-10
+
+FIXED — UNVERIFIED on the boards. Schedule revision 3 sends the Request of
+an SF10 Client at SF10 and opens an SF10 Request slot for a position that
+sent no valid Request in two of its turns, held for eight turns once a
+Request arrives there (ADR-070). The uplink control now has the margin of
+the DATA it schedules, and a Client that only SF10 reaches joins while the
+SF policy climbs. The Beacon, Grant and bitmaps stay at SF9: with equal
+EIRP the downlink still has 2.5 dB less margin than SF10 DATA and sets the
+coverage, as documented on the RF profiles page. The soak channel now
+loses a Request below a Client's SF floor, like its DATA. Native tests
+`sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway` and
+`client_beyond_sf9_uplink_joins_through_an_sf10_request_slot`, plus the
+codec and calendar tests in `test_rotation`. Range and link margin are NOT
+MEASURED.
+[Native](../../logs/test/iteration-056-native.log)
+
 ## ERR-103 — A replayed Beacon that a Client missed shifts its calendar
 
 Severity MEDIUM. Status OPEN — reproduced on the host. Iteration 055,
@@ -1894,6 +1911,20 @@ which changes the Client's acceptance rule and needs an ADR. The
 randomized stress run leaves Beacon replays out until then.
 [Known-gap run](../../logs/test/iteration-055-reliability-known-gap-beacon-replay.log)
 
+### Status note — iteration 056, 2026-12-10
+
+FIXED — UNVERIFIED on the boards. Beacons start on a session lattice and a
+Client checks each Beacon of its session against it before the signature
+(ADR-069). A missed Beacon replayed 6 s, 1 s or just beyond the tolerance
+later is refused and the Client requests in its slot after the next real
+Beacon; a copy inside the tolerance moves the Request by at most the
+tolerance, 81.5 ms after one period. The guarded known-gap test became
+`missed_beacon_replay_moves_the_request_at_most_by_the_tolerance`, and the
+stress run replays Beacons of the current Gateway session. Replays of
+older sessions are tracked as ERR-105. The 100 ppm drift assumption is NOT
+MEASURED.
+[Native](../../logs/test/iteration-056-beacon-lattice-native.log)
+
 ## ERR-104 — Repeated abnormal resets had no backoff and a failed radio no restart
 
 Severity MEDIUM. Status FIXED — verified on the host, UNVERIFIED on the
@@ -1912,3 +1943,42 @@ failures and then probes once per 300 s (ADR-068). The suites
 `test_recovery` and `test_fault_injection` cover both, and each removed
 rule fails its suite.
 [Mutation runs](../../logs/test/iteration-055-reliability-red-mutations-final.log)
+
+## ERR-105 — A replayed Beacon of an older Gateway session elicits a Request
+
+Severity MEDIUM. Status OPEN — mitigated on the host. Iteration 056, Client
+Beacon acceptance in `MulticlientLink`, wire v7, schedule revision 3.
+
+Found when the stress run started to replay Beacons. A Client whose
+session went silent accepts a validly signed Beacon of an older Gateway
+session as a new session, because a Gateway epoch carries no order, and
+sends one Request on the recording's timing. In the run that Request
+overlapped the current Gateway's bitmap: `Two transmissions overlap:
+t=1221160 ms, node 1 type 0x12 frame 20 starts while node 2 type 0x13
+frame 25 is on air`. No forged or replayed DATA reaches an application,
+and a later real Beacon of the confirmed session restores the Client.
+Mitigation in this iteration: Requests to a session that no Grant has
+confirmed back off from 1 to 16 periods (ADR-069), so 40 replayed Beacons
+elicit at most six Requests
+(`replayed_old_session_beacons_back_off_the_client`). The stress run
+replays Beacons of the current session only. A fix needs an ordered
+session identity that survives resets: a persisted Gateway session
+counter that Clients compare, planned for iteration 057.
+[Native](../../logs/test/iteration-056-native.log)
+
+## ERR-106 — The ESP32 toolchain rejected `return {}` for a roster
+
+Severity LOW. Status FIXED — VERIFIED on the host build. Iteration 056,
+`src/common/protocol/multiclient_protocol.cpp`, Xtensa GCC
+14.2.0+20260121, wire v7.
+
+The first firmware build of iteration 056 failed. Xtensa GCC rejected the
+four `return {};` statements of `Rotation::select` with "could not convert
+'<brace-enclosed initializer list>()' from '<brace-enclosed initializer
+list>' to 'adaptive_lora::multiclient::Roster'" after this iteration gave
+`Roster` two member functions and `Candidate` a third member with a
+default. The native suites, built by MinGW GCC 6.3.0, accepted the same
+code, so they cannot catch this class of fault. The cause is unproven.
+`return Roster{};` builds with both compilers. The firmware build is part
+of the verification matrix, which found it.
+[Failed build](../../logs/build/iteration-056-xtensa-brace-return-failed.log)

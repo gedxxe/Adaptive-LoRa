@@ -15,16 +15,33 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 055 |
-| Last error entry | ERR-104 |
-| Last decision | ADR-068 |
-| Next numbers | Iteration 056, ERR-105, ADR-069 |
+| Last iteration | 056 |
+| Last error entry | ERR-106 |
+| Last decision | ADR-070 |
+| Next numbers | Iteration 057, ERR-107, ADR-071 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 056, 2026-12-10. Claude worked as the only agent. Schedule
+revision 3 fixes ERR-103 and ERR-102 on the host.
+[Build record](../en/BUILD_MEMORY.md#iteration-056-schedule-revision-3-beacon-lattice-and-request-sf)
+
+- ADR-069, ERR-103: Beacons start on a session lattice; a Client refuses
+  a Beacon of its session that starts more than 80 ms plus 100 ppm of the
+  gap off the predicted lattice point, before the signature check. An
+  anchor expires after an hour. Requests to an unconfirmed session back
+  off from 1 to 16 periods.
+- ADR-070, ERR-102: an SF10 Client sends its Request at SF10, and a
+  silent position gets an SF10 Request slot, so a Client that only SF10
+  reaches joins while the unchanged SF policy climbs. The downlink stays
+  at SF9.
+- ERR-105 (open): a replayed Beacon of an older Gateway session can still
+  elicit a Request once the Client's session is silent. ERR-106: the
+  ESP32 toolchain rejected `return {}` for a roster.
 
 Iterations 054 and 055, 2026-12-10. Two Claude workers ran one lane each;
 this session supervised, audited and integrated them, and wrote the
@@ -109,7 +126,7 @@ request merges or closes.
 
 | Branch | Owner | Scope | State |
 |---|---|---|---|
-| — | — | — | — |
+| `claude/056-schedule-security` | Claude | Iteration 056 (schedule revision 3); iteration 057 (security) follows | Pull request open for the owner's review |
 
 ## Next
 
@@ -125,7 +142,9 @@ request merges or closes.
    ERR-023, ERR-021 and ERR-098 fixed.
 4. Bench items B10 and B11: the RF validation and reliability acceptance
    procedures. B3: radio timing on the probes, so M3 and M4 can close.
-5. Host items H14 (ERR-103) and H15 (ERR-102).
+5. Iteration 057: threat model and security engineering, starting with
+   an ordered Gateway session identity for ERR-105 (H16). Measure the
+   relative clock drift that the Beacon freshness bound assumes (B10).
 6. Owner decision on flash rollback protection before a pilot
    ([F12](../en/ASSURANCE.md#failure-modes)).
 
@@ -144,7 +163,11 @@ request merges or closes.
   reprovisioned with a regional profile (F17).
 - Under a duty-cycle profile every reset silences a board for one
   window, 3656.25 s at 1 h (F18, TD13).
-- A replayed Beacon that a Client missed shifts its calendar (ERR-103).
-- SF9 control has 2.5 dB less margin than SF10 DATA (ERR-102).
+- A replayed Beacon of an older Gateway session can elicit a Request
+  once a Client's session is silent (ERR-105); backoff limits it.
+- The Beacon freshness bound assumes 100 ppm relative clock error, NOT
+  MEASURED. With equal EIRP the SF9 downlink still sets the coverage.
+- Schedule revision 3 boards and revision 2 boards do not interoperate;
+  update every board of a network together.
 - The regional checks apply the listed limits; they do not establish
   regulatory compliance. The site profile is the owner's decision (B8).

@@ -97,7 +97,7 @@ status fields are unchanged.
 | `RADIO_DEGRADED` | Three radio restarts failed | Console; one radio probe per 300 s | A probe succeeds and the radio stays healthy for 60 s |
 | `RADIO_RECOVERING` | The radio was restarted or has not started yet | Console | 60 s of a healthy radio |
 | `LINK_LOST` | A Client heard no verified Beacon for 8 periods; or a Gateway heard no registered Client in 8 turns | The node listens; a Client sends nothing | A verified Beacon or Request arrives |
-| `PEERS_UNREACHABLE` | A Gateway serves, but at least one registered Client is silent | Delivery for every other Client | The Client sends a valid Request |
+| `PEERS_UNREACHABLE` | A Gateway serves, but at least one registered Client is silent | Delivery for every other Client; the silent position gets an SF10 Request slot (`REQUEST_SF` when one arrives) | The Client sends a valid Request |
 | `OK` | None of the above | Everything | — |
 
 A silent link earns one radio restart per episode, in case the receiver
@@ -121,12 +121,17 @@ The tests check these on the host. The channel is a model.
 | Peer fairness under recovery: every Client is served, none at less than half the rate of another | stress run |
 | A cut or corrupt history write loses at most its own update | `interrupted_or_corrupt_writes_keep_the_previous_history`, `restart_history_matches_its_model_under_random_faults` |
 
-One open gap breaks the calendar invariant under attack: a Client that
-missed a Beacon accepts a copy replayed later in the same session and
-anchors its Request to the replay time (ERR-103, open). The stress run
-leaves Beacon replays out for that reason, and
-`missed_beacon_replay_shifts_the_client_calendar` reproduces the gap when
-built with `ADAPTIVE_LORA_KNOWN_GAPS=1`.
+Beacons start on a session lattice (ADR-069). A Client refuses a Beacon
+of its session that starts more than 80 ms plus 100 ppm of the gap away
+from the predicted lattice point, so a missed Beacon replayed later moves
+its calendar by at most that bound (ERR-103, fixed on the host,
+`missed_beacon_replay_moves_the_request_at_most_by_the_tolerance`). The
+stress run replays Beacons of the current Gateway session. One gap
+remains under attack: once a Client's session falls silent, a recorded
+Beacon of an older Gateway session can still elicit a Request on the
+recording's timing. Requests to an unconfirmed session back off from 1 to
+16 periods (ERR-105, open, `replayed_old_session_beacons_back_off_the_client`),
+and the stress run leaves such replays out.
 
 ## Diagnostic procedures
 

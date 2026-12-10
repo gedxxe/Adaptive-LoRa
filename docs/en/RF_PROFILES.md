@@ -167,11 +167,11 @@ Model output of `python tools/model_multiclient.py --regulatory`
 (analytical; airtime from the PHY equations; no measured timing). The
 service interval is the time in which every registered Client is served
 once. Under `ID_920_923` it is set by the Gateway's 1 % budget, 36 s of
-transmission per hour. [Log](../../logs/test/iteration-054-rf-airtime-model.log)
+transmission per hour. [Log](../../logs/test/iteration-056-models.log)
 
 | Registered Clients | DATA SF | Frames per sweep | Gateway TX per sweep | Service interval, `US_FCC_15_249` | Service interval, `ID_920_923` |
 |---:|---|---:|---:|---:|---:|
-| 1 | SF7 | 1 | 3.426 s | 15 s | 400 s |
+| 1 | SF7 | 1 | 3.426 s | 15 s | 450 s |
 | 8 | SF7 | 3 | 11.037 s | 45 s | 1,104 s |
 | 8 | SF7–SF10 | 5 | 17.684 s | 75 s | 1,768 s |
 | 8 | SF10 | 8 | 27.410 s | 120 s | 2,741 s |
@@ -181,8 +181,8 @@ transmission per hour. [Log](../../logs/test/iteration-054-rf-airtime-model.log)
 | 128 | SF10 | 128 | 438.567 s | 1,920 s | 43,857 s |
 
 With 32 B payloads. One registered Client is limited by its own budget:
-its worst-case frame, a Request and four SF10 DATA attempts, takes
-3.859 s, so 9 frames fit an hour. After every reset add 3,656 s under
+its worst-case frame, a Request and four DATA attempts, all at SF10,
+takes 4.188 s, so 8 frames fit an hour. After every reset add 3,656 s under
 `ID_920_923`. The payload ceiling changes these numbers little, because
 Gateway control transmissions dominate: at 128 SF7 Clients the service
 interval is 15,956 s at 16, 32 and 64 B.
@@ -214,26 +214,33 @@ reliability or the wire.
 
 ## Control and DATA coverage
 
-Control uses SF9 in both directions; DATA uses SF7–SF10. With the
-provisional demodulation thresholds of the SF policy (SF7 −7.5 dB, SF8
-−10 dB, SF9 −12.5 dB, SF10 −15 dB SNR) and the same receiver on both
-boards, the link margin of a message differs from SF10 DATA by:
+Beacons, Grants and bitmaps use SF9. Since schedule revision 3 a Client
+whose DATA SF is SF10 sends its Request at SF10. The Gateway also opens an
+SF10 Request slot for a registered position that sent no valid Request in
+two of its turns, and holds it for eight turns once a Request arrives
+there, while the SF policy climbs (ADR-070, ERR-102). With the provisional
+demodulation thresholds of the SF policy (SF7 −7.5 dB, SF8 −10 dB, SF9
+−12.5 dB, SF10 −15 dB SNR) and the same receiver on both boards, the link
+margin of a message differs from SF10 DATA by:
 
 | Message | Direction | Margin relative to SF10 DATA, equal EIRP | Under `ID_920_923` at the EIRP limits |
 |---|---|---:|---:|
-| Request (SF9) | Client to Gateway | −2.5 dB | −2.5 dB |
+| Request of an SF10 Client or a silent position (SF10) | Client to Gateway | 0 dB | 0 dB |
+| Request of a Client at SF7–SF9 (SF9) | Client to Gateway | At least the margin of its own DATA | At least the margin of its own DATA |
 | Beacon, Grant, bitmaps (SF9) | Gateway to Client | −2.5 dB | +3.5 dB (26 dBm against 20 dBm) |
-| DATA at SF9 | Client to Gateway | −2.5 dB | −2.5 dB |
 
-A Client that needs SF10 for DATA therefore loses its SF9 Request first:
-SF10 extends only the DATA link. The Gateway's SF policy already reads the
-Request SNR. Options, none implemented because each changes the calendar
-or the wire: Requests at the Client's DATA SF (per-Client Request windows,
-a new schedule revision); SF10 control (Gateway control TX per frame rises
-from 3.426 s to 6.197 s for one Client, and Gateway TX per sweep of 128
-SF7 Clients from 159.6 s to 294.3 s, so a 1 % duty cycle lengthens the
-service interval by 84 %); or a DATA SF capped at SF9. These numbers are model values from provisional thresholds, not
-measurements.
+The uplink control now has the margin of the DATA it schedules, and a
+Client that only SF10 reaches can join. The downlink control stays at
+SF9. Under `ID_920_923` at the EIRP limits it has 3.5 dB more margin than
+SF10 DATA, so the SF10 uplink sets the coverage. With equal EIRP, as
+under `US_FCC_15_249`, the SF9 downlink has 2.5 dB less margin and sets
+the coverage; SF10 DATA then adds margin against fading inside it. The
+Gateway's control EIRP must exceed the Clients' by 2.5 dB or more for SF10
+to extend coverage. SF10 control would extend the downlink, but it raises
+the Gateway's control TX per frame from 3.426 s to 6.197 s for one Client
+and the service interval under a 1 % duty cycle by 84 %, so it stays
+rejected. An SF10 Request takes 0.739 s instead of 0.411 s. These are model
+values from provisional thresholds, not measurements.
 
 ## Timing budget
 
@@ -258,6 +265,9 @@ documented conservative assumption still to be measured with the
 | Power allowance | 1.0 dB | Excess of conducted over requested power | Provisional |
 | Accountant overcount | ≤ 1 bucket | 1/64 of the window | Design bound |
 | Silence after reset | window + 1 bucket | 3,656.25 s for 1 h | Design bound |
+| Beacon signing lead | 220 ms | Signed control launch window, ahead of the lattice point | Derived |
+| Beacon launch window | 60 ms | Request and DATA launch window, after the lattice point | Derived from provisional terms |
+| Beacon freshness bound | 80 ms + 100 ppm of the gap | Two launch windows' spread plus the retune lead; assumed clock error | Provisional |
 
 **Drift.** The SX1262 uses a 1.8 V TCXO and the ESP32-S3 timer runs from
 its crystal; neither tolerance is measured on these boards. Each Client
@@ -266,7 +276,10 @@ frame. An assumed 20 ppm relative error gives 0.3 ms per frame against
 the 80 ms receive half-window; drift would need to exceed 5,000 ppm to
 use it. Duty-cycle deferral lengthens the time between Beacons but not
 the anchor interval: a Client without a Beacon searches at SF9. The
-relative drift is NOT MEASURED.
+Beacon freshness check (ADR-069) assumes 100 ppm, five times that figure,
+over the whole gap since the last accepted Beacon: 80 ms + 40 ms after a
+400 s gap. A larger real error would refuse genuine Beacons until the
+anchor expires after an hour. The relative drift is NOT MEASURED.
 
 **BUSY and IRQ.** The adapter stages TX with RadioLib, then refuses SET_TX
 when BUSY is still high instead of starting another wait inside a slot.

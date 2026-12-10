@@ -52,6 +52,17 @@ partition; the credential record and `alora_nvs` are unchanged.
   shift its calendar (ERR-103, open).
 - [RF profiles](docs/en/RF_PROFILES.md), [Operations](docs/en/OPERATIONS.md)
   and a bench validation procedure in the setup guide.
+- Schedule revision 3. Beacons start on a session lattice and a Client
+  refuses a Beacon of its session that starts off it, so a replayed Beacon
+  moves its calendar by at most 80 ms plus 100 ppm of the gap (ERR-103,
+  ADR-069). An airtime-deferred frame waits for the next lattice point.
+  Requests to an unconfirmed session back off from 1 to 16 periods
+  (ERR-105, open). An SF10 Client sends its Request at SF10, and a silent
+  position gets an SF10 Request slot, so a Client that only SF10 reaches
+  can join (ERR-102, ADR-070). Under `ID_920_923` one registered Client is
+  served every 450 s instead of 400 s at 32 B. Revision 2 and 3 boards do
+  not interoperate. New log lines `beacon_off_lattice`, `session_hold` and
+  `REQUEST_SF`; the Client display shows `SESS HOLD`.
 
 ## 0.3.0-alpha.1 — 2026-12-09
 

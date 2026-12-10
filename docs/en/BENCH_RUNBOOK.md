@@ -169,7 +169,7 @@ provision a new generation for all active boards.
 
 On each board, `status` reports `fw=0.3.0-alpha.1`, `protocol=7`,
 `profile=secure`, `build_id=adaptive-lora` and `loop_watchdog=1`. The
-next line is `SECURE_PROFILE,schedule_version=2`. The Gateway also reports
+next line is `SECURE_PROFILE,schedule_version=3`. The Gateway also reports
 `SCHEDULE_CONFIG` with `period_us=15000000`, the `registered_count` of
 the generation, `max_group=8`, `payload_ceiling_bytes=32`, `adr_rule=LEGACY`
 and `adr_options=none`. Option images report their own values.

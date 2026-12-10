@@ -8,7 +8,7 @@ far. It also ranks the known failure modes and the technical debt. Counts
 and measurements stay in [PROGRESS](PROGRESS.md). Open work stays in the
 [backlog](../agents/BACKLOG.md). This page points to both.
 
-Last reviewed: iteration 055, 2026-12-10.
+Last reviewed: iteration 056, 2026-12-10.
 
 ## Evidence classes
 
@@ -72,7 +72,9 @@ The requirements come from [AGENTS.md](../../AGENTS.md) and the
 | R35 | Bounded application queue with explicit full results, overflow counts and three policies | `src/app/payload_queue.*` | `test_delivery` with a model-based queue test, `gateway_outage_backpressures_and_recovers_in_order` | HOST VERIFIED |
 | R36 | A record reaches the application once across retries and Client resets | `src/app/record_filter.*` | `lost_ack_resend_reaches_the_application_once`, `store_and_forward_record_is_delivered_once_across_a_client_reset`, `gateway_reset_before_the_ack_is_absorbed_by_the_record_id` | HOST VERIFIED; lost at a Gateway reset (see Operations) |
 | R37 | Repeated abnormal resets hold the radio with backoff; radio faults get bounded restarts; the console stays usable | `src/app/restart_guard.*`, `radio_supervisor.*`, `firmware_runtime.cpp` | `test_recovery`, `radio_stall_is_bounded_and_recovers`, `repeated_brownouts_lose_nothing_durable` | HOST VERIFIED. On a board NOT VERIFIED (B11). |
-| R38 | The link invariants hold under injected faults and a seeded stress run | `test/support/link_pair.h`, `fault_storage.h` | `test_fault_injection`, `long_randomized_stress_keeps_every_invariant` | SIMULATED. Beacon replays are excluded until ERR-103 is fixed. |
+| R39 | A Beacon of a Client's session is accepted only on that session's lattice; a replay moves the calendar by at most 80 ms plus 100 ppm of the gap | `multiclient_link.cpp` (`beaconOnLattice`, `sealBeacon`) | `missed_beacon_replay_moves_the_request_at_most_by_the_tolerance`, `beacon_anchor_expires_after_an_hour_without_beacons`, the soak lattice check | HOST VERIFIED. Drift bound NOT MEASURED (B10). |
+| R40 | A Request has the margin of the DATA it schedules, and a Client that only SF10 reaches can join | `multiclient_protocol.*` (`requestSfFor`, `Roster::requestStart`, `Rotation::select`), `multiclient_link.cpp` (`controlPhaseSf`) | `request_sf_follows_the_data_sf_and_round_trips_in_the_beacon`, `boosted_request_slots_are_reserved`, `sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway`, `client_beyond_sf9_uplink_joins_through_an_sf10_request_slot` | HOST VERIFIED. Link margin NOT MEASURED. |
+| R38 | The link invariants hold under injected faults and a seeded stress run | `test/support/link_pair.h`, `fault_storage.h` | `test_fault_injection`, `long_randomized_stress_keeps_every_invariant` | SIMULATED. Beacon replays of the current session are included; replays of older sessions are excluded (ERR-105). |
 
 ## Readiness
 
@@ -127,7 +129,8 @@ MEASURED. It needs field data, so the table does not rate it.
 | F17 | A board with a schema 1 or 2 record after the update | The board stays silent with `rf_profile_missing` | Operator procedure: add a regional profile | `CONFIG`, `RF_PROFILE` with `tx_allowed=0` | HIGH | Every provisioned board needs new records or a console edit ([procedure](BENCH_RUNBOOK.md#add-a-regional-rf-profile-to-an-older-record)) |
 | F18 | Resets under a duty-cycle profile | Each reset silences the board for one window plus one bucket, 3,656 s at 1 h | Conservative boot charge; no clock survives a power cycle | `AIRTIME`, `V3_BEACON_TX` with `airtime_wait` | MEDIUM | A reset loop keeps the node off the air; the watchdog cannot shorten the wait |
 | F19 | The declared antenna gain, feeder loss or band filter is wrong | The computed EIRP or the filter requirement does not match the site | Installer declaration in the record; bench validation steps 2 and 13 | `RF_PROFILE` shows the values used | HIGH | The firmware cannot measure the antenna or the filter |
-| F20 | A Beacon that a Client missed is replayed later in the session | The Client's Request leaves the calendar and can collide; the frame is lost | None yet (ERR-103) | `missed_beacon_replay_shifts_the_client_calendar` with `ADAPTIVE_LORA_KNOWN_GAPS=1` | MEDIUM | Open; H14 |
+| F20 | A Beacon that a Client missed is replayed later in the session | Before 056 the Client's Request left the calendar | Beacon lattice checked before the signature (ADR-069, ERR-103) | `V3_DROP` with `beacon_off_lattice`; `missed_beacon_replay_moves_the_request_at_most_by_the_tolerance` | LOW | A copy inside the bound moves the calendar by at most 80 ms plus 100 ppm of the gap |
+| F23 | A Beacon of an older Gateway session is replayed after a Client's session falls silent | The Client sends one Request on the recording's timing and can collide | Requests to an unconfirmed session back off from 1 to 16 periods (ERR-105) | `SESS HOLD` on the display, `session_hold` in the log; `replayed_old_session_beacons_back_off_the_client` | MEDIUM | Open; H16 |
 | F21 | A fault resets the board again and again | Reboot loop | Restart hold from the third abnormal reset, 30 s doubling to 15 min (ERR-104) | `HEALTH` with `mode=RESTART_HOLD`, reset counts | MEDIUM | Hold on a board NOT VERIFIED (B11) |
 | F22 | The Gateway resets after accepting but before persisting | Accepted, unpersisted samples are lost; the record filter forgets | Only `PERSISTED` survives; an application store keyed by record ID stays correct | Operations page | HIGH | Single-Gateway boundary; no redundancy |
 
@@ -150,8 +153,9 @@ Ranked by severity, then by how much it blocks the next milestone.
 | TD11 | LOW | The network's frequency and payload ceiling are not bound to the credential generation | A board provisioned by hand with another value is silent instead of refused with a reason | Bind a digest of the network profile into the credential record; needs an ADR and a credential format version | H13 |
 | TD12 | MEDIUM | The 1.0 dB power allowance, the 80 ms radio guard, the 20 ms retune lead and the verification allowance are provisional | EIRP checks and the calendar rest on assumptions | Bench validation steps 1, 7–9 and B2 | B3 |
 | TD13 | MEDIUM | No persisted airtime record | Every reset under a duty cycle costs one full window | A bounded write-ahead of the budget needs a clock that survives a power cycle and an ADR | — |
-| TD14 | LOW | SF9 control has 2.5 dB less margin than SF10 DATA | A Client that needs SF10 loses its Request first | Per-Client Request SF or SF10 control, each a schedule revision; see [coverage](RF_PROFILES.md#control-and-data-coverage) | — |
-| TD15 | MEDIUM | Beacon acceptance has no freshness bound | A replay can shift a Client's calendar | Add the bound with an ADR and make the known-gap test pass | H14 |
+| TD14 | LOW | With equal EIRP the SF9 downlink has 2.5 dB less margin than SF10 DATA | The downlink sets the coverage; the Request uplink was fixed in 056 (ADR-070) | SF10 control costs 81 % more Gateway control airtime; see [coverage](RF_PROFILES.md#control-and-data-coverage) | — |
+| TD15 | LOW | The Beacon freshness bound rests on an assumed 100 ppm drift | A larger drift refuses genuine Beacons until the anchor expires | Measure the drift (B10) and set the bound from it | B10 |
+| TD17 | MEDIUM | Gateway sessions carry no order that survives a reset | A replayed Beacon of an older session elicits a Request (ERR-105) | A persisted session counter with a recovery path | H16 |
 | TD16 | LOW | Wire v7 carries no durability result back to the Client | A Client's `ACCEPTED` cannot mean stored | Keep the application-level acknowledgment; a wire field needs a new version | — |
 
 ## Updating this page

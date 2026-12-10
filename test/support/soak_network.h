@@ -308,6 +308,8 @@ private:
         if (sender && receiver) return rng_.perMille(s_.controlLossPerMille);  // Peer overhears a Client.
         if (!sender) return rng_.perMille(s_.controlLossPerMille);
         if (type == MessageType::DATA) return sf < from.minSf || rng_.perMille(s_.dataLossPerMille);
+        // A Request below the Client's floor is lost like its DATA (ERR-102).
+        if (type == MessageType::PAYLOAD_REQUEST && sf < from.minSf) return true;
         return rng_.perMille(s_.controlLossPerMille);
     }
 
@@ -403,13 +405,14 @@ private:
         switch (f.type) {
             case MessageType::PAYLOAD_REQUEST:
                 if (gateway || index < 0) fail("Request from a node outside the roster", f, sender);
-                if (!within(r.beaconEnd + requestStart(uint8_t(index)), kLaunchUs))
+                if (!within(r.beaconEnd + r.roster.requestStart(uint8_t(index)), kLaunchUs))
                     fail("Request outside its slot", f, sender);
+                if (sf != r.roster.nodes[index].requestSf) fail("Request off its roster Request SF", f, sender);
                 ++requests_[std::make_pair(gatewayBoot, f.frameId)];
                 break;
             case MessageType::SLOT_GRANT:
                 if (!gateway || !readPlan(f, r.plan)) fail("Invalid Grant", f, sender);
-                if (!within(r.beaconEnd + grantStart(r.roster.count), kControlLaunchUs))
+                if (!within(r.beaconEnd + r.roster.grantStart(), kControlLaunchUs))
                     fail("Grant outside its slot", f, sender);
                 if (!r.plan.matches(r.roster)) fail("Grant exceeds the frame budget", f, sender);
                 r.grant = true;
@@ -459,7 +462,9 @@ private:
             if (inner > kHeaderSize) inner = kHeaderSize + bytes.bytes[26];
             if (decode(bytes.bytes, inner, 1, dest, f) != CodecResult::OK) fail("Undecodable packet on air", f, i);
             if (air_) fail("Two transmissions overlap on the shared channel", f, i);
-            if (f.type != MessageType::DATA && n.radio.sf != kControlSf) fail("Control packet off the control SF", f, i);
+            // Requests are checked against their roster position's Request SF.
+            if (f.type != MessageType::DATA && f.type != MessageType::PAYLOAD_REQUEST && n.radio.sf != kControlSf)
+                fail("Control packet off the control SF", f, i);
             checkSchedule(i, f, n.radio.sf);
             ++transmissions_;
             air_ = true;

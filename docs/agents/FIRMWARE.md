@@ -12,7 +12,7 @@ Arduino/C++17 and `jgromes/RadioLib@7.8.1` (ADR-056).
 
 | PlatformIO environment | Wire | Use | Schedule |
 |---|---:|---|---|
-| `heltec_wifi_lora_32_V3_secure` (default) | 7 | Gateway and Client. Up to eight of 128 registered IDs per frame, signed control, authenticated Requests and encrypted DATA, schedule revision 2 | Fixed 15 s superframe, SF9 control, DATA SF7–SF10 |
+| `heltec_wifi_lora_32_V3_secure` (default) | 7 | Gateway and Client. Up to eight of 128 registered IDs per frame, signed control, authenticated Requests and encrypted DATA, schedule revision 3 | Fixed 15 s superframe on a Beacon lattice, SF9 control, Requests at SF9 or SF10, DATA SF7–SF10 |
 | `native` | — | Host tests of the production modules | — |
 
 Compile-time options select the ADR rule, a fixed-SF7 Gateway, three
@@ -173,6 +173,15 @@ general event API are still open.
   (ADR-052). Clients treat a new-session Beacon as stale for the same
   interval. Do not shorten the wait without a way to know when the
   previous calendar ends.
+- Beacons start on the session lattice and the frame ID advances at every
+  lattice point, also when a frame is deferred for airtime (ADR-069). Sign
+  the Beacon before the lattice point; never move a Beacon off it. A
+  Client checks a Beacon of its session against the lattice before the
+  signature. The freshness bound assumes 100 ppm relative clock error until
+  the bench measures it.
+- A Request uses the SF its roster position announces: SF10 for an SF10
+  Client and for a silent position's SF10 slot, SF9 otherwise (ADR-070).
+  Calendar code uses `Roster::requestStart` and `Roster::grantStart`.
 - Display work uses the runtime's quiet-tail check. Protect peer retry
   slots and the expected Beacon window even after the local transaction
   ends. Keep RX armed and poll between display chunks while searching

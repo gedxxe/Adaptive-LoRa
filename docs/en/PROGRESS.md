@@ -7,8 +7,8 @@
 |---|---|
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 480,000 B image, 52,272 B static RAM, 466,796 B program flash. The application-only option build also passed. |
-| Native tests | 343/343 cases passed with the defaults and 343/343 with every SF option, none skipped: SF policy 16, airtime 6, NVS store 60, delivery 25, display 5, fault injection 10, console 12, radio driver 79, recovery 19, role record 26, rotation 8, runtime 13, wire v7 42, logger 8, SX1262 adapter 14 |
+| Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 482,544 B image, 52,784 B static RAM, 469,232 B program flash. The application-only option build also passed. |
+| Native tests | 350/350 cases passed with the defaults and 350/350 with every SF option, none skipped: SF policy 16, airtime 6, NVS store 60, delivery 25, display 5, fault injection 13, console 12, radio driver 79, recovery 19, role record 26, rotation 10, runtime 13, wire v7 44, logger 8, SX1262 adapter 14 |
 | Python tests | 112/112 passed: checker 34, provisioning and installer 24, capture 15, capture join 5, frame model 8, ADR shadow 7, airtime model 6, module layers 4, reproducible build 4, stack report 3, ADR simulator 2. The consistency checker passed. |
 | Provisioning | Role record schema 3 with a regional RF profile and credentials in the dedicated `alora_nvs` partition; schema 1 and 2 still load but never transmit. Records come from a deployment profile. Installation, migration from the default `nvs` and replacement passed host checks against a simulated board. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
@@ -51,7 +51,9 @@ on a plaintext image.
 | Every payload ceiling from 1 to 64 B serves all 128 registry positions once per sweep at each DATA SF | Native test over the production selector and the firmware reservation. Model, not RF. |
 | Firmware modules depend only downward, without cycles, and SDK headers stay in adapters | `tools/test_architecture.py` over the include graph (ADR-064). |
 | A role record without a valid regional RF profile never transmits; every transmission is admitted by one airtime accountant; a reset cannot reopen a budget; a network the profile cannot carry is refused | Native tests of the profile checks, the accountant, frame admission and schedule feasibility, with red runs (ERR-101, ADR-065, ADR-066). The `ID_920_923` limits were checked against the official documents. Bench values NOT MEASURED. |
-| Delivery stages are separate, an ACK never means storage, the application queue is bounded, records reach the application once, and resets and radio faults recover with bounded backoff | Native suites `test_delivery`, `test_recovery` and `test_fault_injection` with mutation runs (ADR-067, ADR-068, ERR-104). A replayed missed Beacon still shifts a Client's calendar (ERR-103). |
+| Delivery stages are separate, an ACK never means storage, the application queue is bounded, records reach the application once, and resets and radio faults recover with bounded backoff | Native suites `test_delivery`, `test_recovery` and `test_fault_injection` with mutation runs (ADR-067, ADR-068, ERR-104). |
+| A replayed Beacon of a Client's session moves its calendar by at most 80 ms plus 100 ppm of the gap; Requests to an unconfirmed session back off | Native tests replay a missed Beacon 6 s, 1 s, just past the bound and 30 ms later, replay 40 old-session Beacons and expire an anchor; the soak checks the lattice of every Beacon (ADR-069, ERR-103). An old-session replay still elicits backed-off Requests (ERR-105). The drift bound is NOT MEASURED. |
+| A Request has the margin of the DATA it schedules, and a Client that only SF10 reaches can join | Native tests with an SF10 Client whose SF9 Requests stop reaching the Gateway and a Client beyond the SF9 uplink from the start; codec and calendar tests (ADR-070, ERR-102). Model, not RF. |
 | No log line carries credential or payload bytes | Native test of status, configuration, probe, delivery, retry and link-sample output on both roles against the fixture keys and sample bytes. |
 | The SF build options behave as documented and leave the default unchanged | `test_adr_policy` and `test_secure_link` run once with the defaults and once with every SF option. |
 | Credentials survive a format of the default `nvs` partition | The firmware opens only `alora_nvs` (ADR-057). A native test runs the production `Preferences` adapter over a host stand-in and checks that every open names `alora_nvs` and that a record in the default `nvs` is ignored. The installer's host tests cover an empty, foreign and occupied target, readback, migration and replacement. Physical test pending (B6). |
@@ -159,7 +161,7 @@ the build memory.
 
 ## Extended Client capacity
 
-The scheduler supports 128 registered Clients. With a 32 B ceiling and schedule revision 2, a frame fits three Clients at DATA SF7, two at SF8 or SF9, or one at SF10 in homogeneous groups. The [frame capacity table](SCHEDULED_LINK.md#frame-capacity) includes signing, verification and the security fields.
+The scheduler supports 128 registered Clients. With a 32 B ceiling and schedule revision 3, a frame fits three Clients at DATA SF7, two at SF8 or SF9, or one at SF10 in homogeneous groups. The [frame capacity table](SCHEDULED_LINK.md#frame-capacity) includes signing, verification and the security fields.
 
 The 5–10 minute objective is a service interval. At 128 registered Clients, one sweep takes 645 s with every Client at SF7 and 960 s at SF8 or SF9, so it exceeds 10 minutes at that size in every homogeneous SF case. [Rotation table](SCHEDULED_LINK.md#rotating-schedule)
 

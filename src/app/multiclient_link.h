@@ -63,6 +63,7 @@ private:
     void logLinkSamples(bool timingOk);
     void invalidatePrimaryRx(uint64_t at);
     bool prepareSf(uint8_t sf, uint64_t now);
+    uint8_t controlPhaseSf(uint64_t now) const;
     void trackAdrSession(uint8_t slot, uint32_t clientBoot, float requestSnr = kAdrMissingSnr);
     void admitProfiles();
     size_t adrIndex(uint8_t slot) const;
@@ -120,6 +121,7 @@ private:
     void noteSinkResult(SinkResult stage, uint64_t startedAt);
     void reviewReachability();
     uint8_t silentTurns_[multiclient::kPopulationLimit]{};
+    uint8_t requestHold_[multiclient::kPopulationLimit]{};  // Turns an SF10 Request slot stays (ADR-070).
     // Beacon lattice (ADR-069). Gateway: the Beacon signed ahead of its
     // lattice point. Client: the estimated start of the last accepted Beacon
     // of the current and of the confirmed session, and the Request backoff

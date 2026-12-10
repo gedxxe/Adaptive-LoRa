@@ -136,6 +136,11 @@ struct Peer {
     }
 };
 
+// The Request SF that a captured Beacon gives its first roster position.
+uint8_t get8Roster(const CapturedPacket& beacon) {
+    return (beacon.bytes[kHeaderSize + 7] & kRequestSfFlag) ? phy::maxDataSf : kControlSf;
+}
+
 struct Network {
     unsigned deliveries = 0;
     uint8_t sampleBytes = 4;
@@ -145,6 +150,7 @@ struct Network {
     bool clientPaused = false;
     bool clientOutOfRange = false;     // No packet passes between the first Client and the Gateway.
     uint8_t clientMinSf = kBaseSf;     // Client DATA below this SF never reaches the Gateway.
+    uint8_t requestMinSf = kBaseSf;    // Client Requests below this SF never reach the Gateway (ERR-102).
     float requestSnr = kAdrMissingSnr; // SNR the Gateway measures on the Client's Request.
     float dataSnr = kAdrMissingSnr;    // SNR the Gateway measures on the Client's DATA.
     unsigned skipGrants = 0;           // Frames in which the Gateway sleeps through its Grant slot.
@@ -155,6 +161,7 @@ struct Network {
     bool keepOutput = false;           // Collect the serial output of every peer in output.
     std::string output;
     std::vector<uint8_t> clientDataSf;  // SF of each DATA attempt by the first Client.
+    std::vector<uint8_t> clientRequestSf;  // SF of each Request by the first Client.
     MessageType tamper = MessageType::NONE;
     MessageType dropForFirstClient = MessageType::NONE;
     Peer gateway;
@@ -223,6 +230,8 @@ struct Network {
                 if (drop || !receiver || (source == 0) == (i == 0) ||
                     (i == 1 && type == dropForFirstClient) || (clientOutOfRange && (i == 1 || source == 1))) continue;
                 if (i == 0 && source == 1 && type == MessageType::DATA && sender->radio.sf < clientMinSf) continue;
+                if (i == 0 && source == 1 && type == MessageType::PAYLOAD_REQUEST && sender->radio.sf < requestMinSf)
+                    continue;
                 if (i == 1 && type == MessageType::SLOT_GRANT && dropGrants) { --dropGrants; continue; }
                 if (receiver->radio.receiving() && receiver->radio.sf == sender->radio.sf) {
                     events[i] = receiver->radio.deliver(packet);
@@ -286,7 +295,10 @@ struct Network {
             switch (MessageType(packet.bytes[3])) {
                 case MessageType::BEACON: beacon = packet; break;
                 case MessageType::SLOT_GRANT: grant = packet; break;
-                case MessageType::PAYLOAD_REQUEST: request = packet; break;
+                case MessageType::PAYLOAD_REQUEST:
+                    request = packet;
+                    if (peer == &client) clientRequestSf.push_back(peer->radio.sf);
+                    break;
                 case MessageType::ACK_BITMAP: if (!ack.length) ack = packet; break;
                 case MessageType::DATA:
                     if (peer != &client) break;
@@ -704,6 +716,45 @@ void missed_sf10_grant_keeps_a_fresh_sessions_trial() {
     TEST_ASSERT_EQUAL_UINT8(10, net.client.link.telemetry().confirmedDataSf);
 }
 
+// ERR-102, fixed by ADR-070. A Client at SF10 sends its Request at SF10,
+// so it keeps its slot when SF9 no longer reaches the Gateway.
+void sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway() {
+    Network net;
+    net.clientMinSf = 10;
+    net.requestSnr = -12.0f;  // Weak below SF9, enough for SF10.
+    for (unsigned i = 0; i < 16 && net.client.link.telemetry().confirmedDataSf != 10; ++i) net.frames(1);
+    TEST_ASSERT_EQUAL_UINT8(10, net.client.link.telemetry().confirmedDataSf);
+    TEST_ASSERT_EQUAL_UINT8(9, net.clientRequestSf.front());
+    net.requestMinSf = 10;
+    const auto delivered = net.deliveries;
+    const auto requests = net.clientRequestSf.size();
+    net.frames(4);
+    TEST_ASSERT_EQUAL_UINT(delivered + 4, net.deliveries);
+    for (size_t i = requests; i < net.clientRequestSf.size(); ++i) TEST_ASSERT_EQUAL_UINT8(10, net.clientRequestSf[i]);
+    TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, get8Roster(net.beacon));
+}
+
+// ERR-102. A Client whose uplink needs SF10 from its first Request cannot
+// reach the Gateway at SF9. After two silent turns its position gets an
+// SF10 Request slot; a Request that arrives there keeps the slot while the
+// SF policy climbs to SF10, so the Client delivers.
+void client_beyond_sf9_uplink_joins_through_an_sf10_request_slot() {
+    Network net;
+    net.clientMinSf = 10;
+    net.requestMinSf = 10;
+    net.requestSnr = -12.0f;
+    net.keepOutput = true;
+    for (unsigned i = 0; i < 12 && !net.deliveries; ++i) net.frames(1);
+    TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(0, net.deliveries, "A Client beyond the SF9 uplink never joined");
+    TEST_ASSERT_EQUAL_UINT8(9, net.clientRequestSf.front());
+    TEST_ASSERT_EQUAL_UINT8(10, net.clientRequestSf.back());
+    TEST_ASSERT_EQUAL_UINT8(10, net.clientDataSf.back());
+    TEST_ASSERT_TRUE(net.output.find("event=REQUEST_SF,") != std::string::npos);
+    TEST_ASSERT_TRUE(net.output.find(",sf=10,hold_turns=8") != std::string::npos);
+    net.frames(4);
+    TEST_ASSERT_TRUE(net.deliveries >= 4);
+}
+
 // ERR-095. With ADAPTIVE_LORA_REQUEST_SF_START the first DATA of a session
 // uses the lowest SF that the Request margin supports. By default the
 // session starts at SF7 and climbs one SF per opportunity.
@@ -1093,7 +1144,8 @@ void secure_reservation_matches_the_published_model() {
     Plan single;
     single.count = 1;
     single.slots[0] = {1, 32, phy::maxDataSf};
-    TEST_ASSERT_EQUAL_UINT32(12665760, reservationUs(single) + kAdaptiveTailUs);
+    // An SF10 Client sends its Request at SF10 (ADR-070).
+    TEST_ASSERT_EQUAL_UINT32(12994464, reservationUs(single) + kAdaptiveTailUs);
 }
 
 void single_client_closed_form_matches_reservation() {
@@ -1405,6 +1457,8 @@ int main() {
     RUN_TEST(gateway_grant_failures_keep_an_active_clients_sf_trial);
     RUN_TEST(missed_sf10_grant_keeps_a_fresh_sessions_trial);
     RUN_TEST(first_data_sf_follows_the_request_start_option);
+    RUN_TEST(sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway);
+    RUN_TEST(client_beyond_sf9_uplink_joins_through_an_sf10_request_slot);
     RUN_TEST(returning_client_resumes_its_confirmed_sf_after_an_outage);
     RUN_TEST(strong_client_keeps_sf7_after_a_lost_first_grant);
     RUN_TEST(fresh_client_with_a_thin_margin_climbs_after_one_miss);

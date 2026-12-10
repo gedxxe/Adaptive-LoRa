@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 055, 2026-12-10.
+Last reviewed: iteration 056, 2026-12-10.
 [Technical debt and failure modes](../en/ASSURANCE.md)
 
 ## Milestones
@@ -81,7 +81,8 @@ serial tokens and the run record, and analyzes the logs afterwards.
   validation procedure of the setup guide: conducted power through
   attenuators, EIRP from the declared antenna gain and feeder loss,
   occupied bandwidth, frequency error, time on air, duty cycle over the
-  profile's window, retune, turnaround, RX re-arm and drift. Replace the
+  profile's window, retune, turnaround, RX re-arm and drift. The Beacon
+  freshness bound assumes 100 ppm relative drift (ADR-069). Replace the
   1.0 dB power allowance and the provisional guards with the measured
   values (TD12). [Procedure](../en/BENCH_RUNBOOK.md#validate-the-radio-on-the-bench)
 - **B11. Reliability acceptance.** Run the acceptance criteria of the
@@ -150,14 +151,18 @@ Agents can do these without hardware.
   credential record, so a board with other values is refused with a
   reason instead of staying silent (TD11, F15). Needs a credential format
   version, an ADR and a migration path in the installer.
-- **H14. Beacon freshness (ERR-103).** Bound the acceptance of a Beacon
-  that a Client missed, for example by its frame ID against the time
-  since the last accepted Beacon, so a replay cannot shift the calendar.
-  Needs an ADR and a test that makes the known-gap case pass.
-- **H15. Control coverage (ERR-102).** Choose between Requests at the
-  Client's DATA SF, SF10 control and a DATA cap at SF9, with the model's
-  airtime and service-interval cost under each profile. Any choice is a
-  schedule revision with an ADR.
+- **H14. Beacon freshness (ERR-103).** Done on the host in iteration
+  056 (ADR-069): a Beacon lattice and a freshness bound of 80 ms plus
+  100 ppm of the gap, checked before the signature. The drift assumption
+  needs B10.
+- **H15. Control coverage (ERR-102).** Done on the host in iteration 056
+  (ADR-070): Requests at SF10 for SF10 Clients and SF10 Request slots for
+  silent positions. The downlink stays at SF9; SF10 control was rejected
+  for its airtime cost.
+- **H16. Ordered Gateway session identity (ERR-105).** Give each Gateway
+  session an order that survives resets, so a Client refuses a replayed
+  Beacon of an older session instead of answering it with backoff. Needs
+  persisted state, a recovery path when the Gateway loses it, and an ADR.
 
 ## Scaling to 128 Clients
 

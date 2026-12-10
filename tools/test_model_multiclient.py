@@ -25,7 +25,7 @@ class SecureBudgetTests(unittest.TestCase):
             "gateway_control_tx_us", "request_tx_us", "primary_data_tx_us", "retry_data_tx_us",
             "guards_processing_tail_us")))
         self.assertEqual(15_597_216, secure_budget([7] * 4)["reserved_us"])
-        self.assertEqual(12_665_760, secure_budget([10])["reserved_us"])
+        self.assertEqual(12_994_464, secure_budget([10])["reserved_us"])  # SF10 Request (ADR-070)
         self.assertEqual([3, 2, 2, 1], [row["clients"] for row in secure_report()["budget"]])
         with self.assertRaises(ValueError):
             secure_budget([7] * 9)
@@ -41,7 +41,7 @@ class RegulatoryCapacityTests(unittest.TestCase):
     def test_frame_bounds_match_the_firmware(self):
         # test_rotation prints the same values from gatewayFrameTxUs and clientFrameTxUs.
         self.assertEqual(4_593_664, gateway_frame_tx_us(8))
-        self.assertEqual(3_859_456, client_frame_tx_us(32))
+        self.assertEqual(4_188_160, client_frame_tx_us(32))  # SF10 Request (ADR-070)
         self.assertEqual(3_426_304, gateway_frame_tx_us(1))
 
     def test_unlimited_profile_keeps_the_calendar(self):
@@ -58,7 +58,7 @@ class RegulatoryCapacityTests(unittest.TestCase):
         self.assertAlmostEqual(row["gateway_tx_per_sweep_us"] * 100 / 1e6, row["service_interval_s"])
         self.assertAlmostEqual(3656.25, row["boot_wait_s"])
         # One Client: its own budget holds 9 worst-case frames per hour.
-        self.assertEqual(400, regulatory_capacity("ID_920_923", 1, [7])["service_interval_s"])
+        self.assertEqual(450, regulatory_capacity("ID_920_923", 1, [7])["service_interval_s"])
 
     def test_infeasible_deployments_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "service interval"):

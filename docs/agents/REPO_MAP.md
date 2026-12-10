@@ -63,21 +63,21 @@ against a host stand-in that records each partition label.
 | `test_serial_logger` | Bounded log queue and whole-line drops |
 | `test_radio_driver`, `test_sx1262_adapter` | Radio state, deadlines, IRQ handling and the SX1262 adapter |
 | `test_adr_policy` | SF policy rules, trials, receipts and the SF build options |
-| `test_rotation` | Registry IDs, the group selector and every payload ceiling from 1 to 64 B at each DATA SF |
+| `test_rotation` | Registry IDs, the group selector, every payload ceiling from 1 to 64 B at each DATA SF, the Request SF flag and per-position Request calendar |
 | `test_runtime` | Provisioning, status lines, config save, serial budget, reboot and display gating |
 | `test_display` | OLED pages and bus failure handling |
 | `test_secure_link` | Crypto vectors, envelope, provisioning, timing budget, log secrecy, ADR integration and soaks up to 128 Clients |
 | `test_airtime` | The airtime engine over the parameter grid, properties and boundaries |
 | `test_delivery` | Delivery stages, queue policies, a model-based queue test, the record filter and sink |
 | `test_recovery` | Reset history under storage faults, radio restart bounds, the restart hold and wrap points |
-| `test_fault_injection` | Gateway outage, unreachable Clients, radio stalls, jamming, late events, replays, resets, brownouts and a seeded stress run |
+| `test_fault_injection` | Gateway outage, unreachable Clients, radio stalls, jamming, late events, replays, Beacon replays against the lattice, resets, brownouts and a seeded stress run |
 
 | Support file | Role |
 |---|---|
 | `test/support/fake_radio_transport.h` | One-packet half-duplex fake at the `RadioTransport` seam |
 | `test/support/fake_radio_hardware.h` | Fake `RadioHardware` for driver tests |
 | `test/support/fake_config_storage.h` | Fake NVS for configuration tests |
-| `test/support/soak_network.h` | Seeded shared-channel soak over the production state machines |
+| `test/support/soak_network.h` | Seeded shared-channel soak over the production state machines; checks the Beacon lattice and each Request's SF |
 | `test/support/link_pair.h`, `fault_storage.h` | Two-node link with injected drops, duplicates and delays; storage that cuts or corrupts writes |
 | `test/support/rf_test_site.h` | The test installation that gives fixture records a regional profile |
 | `test/support/platform/` | Host versions of Arduino, `Preferences`, RadioLib, ESP-IDF and Mbed TLS headers. Never built into firmware. |

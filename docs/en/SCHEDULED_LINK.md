@@ -6,7 +6,7 @@
 
 ![Order of control, DATA and retry slots on the single radio](../research/figures/adaptive-frame.svg)
 
-The firmware has one wire profile, wire v7 with schedule revision 2.
+The firmware has one wire profile, wire v7 with schedule revision 3.
 Every board in a network runs the same image. The inner frame uses
 little-endian fields in a 28-byte header and a 96-byte maximum. The
 header carries the network, source, destination, sender boot ID, frame
@@ -16,7 +16,7 @@ the group. Requests and DATA go to the Gateway. The
 
 | Frame | Sender | Inner body after the header |
 |---|---|---|
-| Beacon | Gateway | Period in µs (u32), roster count (u8), then node ID (u16) and byte limit (u8) per Client |
+| Beacon | Gateway | Period in µs (u32), roster count (u8), then node ID (u16) and byte limit (u8) per Client. Bit 7 of the byte limit marks a position that sends its Request at SF10. |
 | Request | Client | Gateway boot ID (u32), requested bytes (u8), last ACKed frame in this session (u32, zero if absent) |
 | Grant | Gateway | Count (u8), then granted bytes (u8), Client boot ID (u32) and DATA SF (u8) per entry |
 | DATA | Client | Gateway boot ID (u32), then the granted application bytes |
@@ -25,8 +25,11 @@ the group. Requests and DATA go to the Gateway. The
 Empty Grant entries carry length `0xFF` and zero boot ID and SF. The
 codec checks length, wire version, network, destination, and payload
 shape. The runtime also checks the current frame, the expected session
-IDs, the Grant and the receive window. Control uses a shared SF. DATA
-uses the granted SF for both its first transmission and retries. The
+IDs, the Grant and the receive window. Beacons, Grants and bitmaps use
+the control SF. A Request uses the control SF, or SF10 when the Client's
+DATA SF is SF10 or the Gateway opened an SF10 Request slot for a silent
+position (ADR-070). DATA uses the granted SF for both its first
+transmission and retries. The
 wire version and schedule version in the authenticated header keep
 images with a different schedule out of the network. Releases before
 `0.3.0` also built wire v1, v2, v3, v5 and v6 comparison images. They
@@ -69,6 +72,7 @@ overhead and coding groups. [Semtech LoRa Calculator](https://www.semtech.com/de
 | $\pi$, $\psi$, $\xi$ | Programmed preamble symbols, fixed synchronization suffix, baseline payload symbols | 8, 4.25, 8 |
 | $\gamma$ | Symbols per coding group, the denominator of the LoRa coding rate | 5 for CR 4/5 |
 | $\beta$, $\sigma_{\mathrm{ctrl}}$, $\sigma_\iota$ | Bandwidth, common control SF, per-Client DATA SF | 125 kHz, SF9, SF7–SF10 |
+| $\sigma_{\mathrm{R},\iota}$ | Request SF of roster position $\iota$ | $\max(\sigma_{\mathrm{ctrl}},\sigma_\iota)$, or SF10 for a silent position |
 
 $\Omega$ is the roster that the Beacon advertises and $\nu_\Omega=|\Omega|$
 includes idle Clients with Request windows. Use $\Theta=\Omega$ and each
@@ -89,7 +93,7 @@ longest slots in $\Theta$.
 
 ```math
 \begin{aligned}
-\tau_{\mathrm{requests}} &= \delta_{\mathrm{request}}+\nu_\Omega(\tau_{\mathrm{R}}+\delta)+\delta,\\
+\tau_{\mathrm{requests}} &= \delta_{\mathrm{request}}+\sum_{\iota\in\Omega}(\tau_{\mathrm{R},\iota}+\delta)+\delta,\\
 \tau_{\mathrm{bitmaps}} &= (\varrho+1)\tau_{\mathrm{A}} + \delta_{\mathrm{first}}
     +\varrho(\delta_{\mathrm{before}}+\delta_{\mathrm{after}})\\
     &\quad+\delta_{\mathrm{last}}+\delta_{\mathrm{close}},\\
@@ -104,9 +108,10 @@ longest slots in $\Theta$.
 \le \tau_{\mathrm{frame}}.
 ```
 
-$\tau_{\mathrm{B}}$, $\tau_{\mathrm{R}}$, $\tau_{\mathrm{G}}$ and
-$\tau_{\mathrm{A}}$ are the airtimes of one Beacon, Request, Grant and
-bitmap at $\sigma_{\mathrm{ctrl}}$, using the complete on-air sizes in the
+$\tau_{\mathrm{B}}$, $\tau_{\mathrm{G}}$ and $\tau_{\mathrm{A}}$ are the
+airtimes of one Beacon, Grant and bitmap at $\sigma_{\mathrm{ctrl}}$, and
+$\tau_{\mathrm{R},\iota}$ is the airtime of position $\iota$'s Request at
+$\sigma_{\mathrm{R},\iota}$, using the complete on-air sizes in the
 [security envelope](#secure-wire-v7). $\tau_{\mathrm{requests}}$ includes
 the Request windows and the gaps before those windows and the Grant.
 $\tau_{\mathrm{bitmaps}}$ covers all feedback frames, the gap before the
@@ -131,6 +136,26 @@ Beacon it accepted. The wait, 15.16 s, keeps a restart free of collisions
 with the previous calendar and makes the first new Beacon usable. The
 display may work during the wait.
 
+**Beacon lattice (ADR-069).** Frame $\phi$ of a session belongs to the
+lattice point $L_\phi=L_1+(\phi-1)\tau_{\mathrm{frame}}$. The frame ID
+advances at every lattice point, also when the airtime budget defers the
+frame or no group fits, so it counts session time. The Gateway signs the
+Beacon 220 ms before $L_\phi$ and starts it within 60 ms after. A Client
+predicts the start of Beacon $\phi$ from the last Beacon $\phi_0$ it
+accepted in that session and accepts it only if
+
+```math
+\left|t_\phi-\bigl(t_{\phi_0}+(\phi-\phi_0)\tau_{\mathrm{frame}}\bigr)\right|
+\le \varepsilon_0+\rho\,(\phi-\phi_0)\tau_{\mathrm{frame}},
+```
+
+with $\varepsilon_0=80$ ms (launch spread and receive timestamp) and
+$\rho=100$ ppm, an assumed clock error that is NOT MEASURED. The check runs
+before the signature check. A missed Beacon replayed later therefore
+moves a Client's calendar by at most that bound (ERR-103). After an hour
+without an accepted Beacon the anchor expires, so a larger clock error
+cannot lock a Client out for longer.
+
 ### Schedule timing
 
 The Gateway measured 121.595 ms to seal a Beacon on the Heltec. The
@@ -138,9 +163,12 @@ The Gateway measured 121.595 ms to seal a Beacon on the Heltec. The
 the next 40 ms. The 300 ms Client verification allowance covers twice the
 measured signing time with headroom and still needs physical verification.
 
-| Timing term | Schedule revision 2 |
+| Timing term | Schedule revision 3 |
 |---|---:|
 | Retune lead | 20 ms |
+| Beacon signing lead before its lattice point | 220 ms |
+| Beacon launch window after its lattice point | 60 ms |
+| Beacon freshness bound $\varepsilon_0+\rho\,\Delta t$ | 80 ms + 100 ppm |
 | Request and DATA launch window $\delta_{\mathrm{tx}}$ | 60 ms |
 | Request and DATA slot guard $\delta$ | 160 ms |
 | Receive half-window $\delta_{\mathrm{rx}}$ | 80 ms |
@@ -186,7 +214,7 @@ holds every guard, processing allowance and the end reserve.
 | SF7 | 3 | 13.648 | 3.713 | 1.232 | 0.431 | 1.293 | 6.980 |
 | SF8 | 2 | 12.664 | 3.611 | 0.821 | 0.513 | 1.539 | 6.180 |
 | SF9 | 2 | 14.225 | 3.611 | 0.821 | 0.903 | 2.710 | 6.180 |
-| SF10 | 1 | 12.666 | 3.426 | 0.411 | 0.862 | 2.587 | 5.380 |
+| SF10 | 1 | 12.994 | 3.426 | 0.739 | 0.862 | 2.587 | 5.380 |
 
 Primary DATA is 3–7% of each reservation. A fourth SF7 Client would need
 15.597 s. Guards and processing allowances set the group size more than
@@ -542,7 +570,7 @@ Here $n$ is the roster count and $\lambda$ is the application payload size. The 
 
 The Gateway verifies a per-Client MAC before saving a Request. Clients verify Gateway signatures using the network's provisioned public key. The signed bytes include the visible routing header, message type, schedule, frame, role-specific boot ID and payload, plus the credential generation and full Gateway epoch. A Client key allows that Client to submit records under its own ID. It cannot sign Gateway messages or submit as another Client.
 
-A verified Beacon from a new epoch gives the Client a tentative schedule. The Client generates a new 128-bit challenge for each Request. A valid, timely Grant must echo 96 bits of that challenge and match the frame, Client boot ID and requested size before the Client can confirm the epoch or send DATA. Until then, the Client retains the previous confirmed delivery state. A recorded Beacon can elicit a Request after loss of synchronization. A recorded Grant lacks the fresh challenge echo. After the matching Grant, the Client verifies feedback for the current session, frame and round. A signed retry grant can recover a local TX start failure. Delivery acceptance still requires the Client to have started a DATA transmission. Duplicate authenticated DATA calls the application at most once in that transaction.
+A verified Beacon from a new epoch gives the Client a tentative schedule. The Client generates a new 128-bit challenge for each Request. A valid, timely Grant must echo 96 bits of that challenge and match the frame, Client boot ID and requested size before the Client can confirm the epoch or send DATA. Until then, the Client retains the previous confirmed delivery state. A Beacon of the current or confirmed session must start on that session's [lattice](#airtime-and-slot-budget), so a recorded Beacon replayed later moves a Client's calendar by at most the freshness bound (ERR-103). A recorded Beacon of another session can still elicit a Request once the current session falls silent; Requests to an unconfirmed session back off from 1 to 16 periods (ERR-105). A recorded Grant lacks the fresh challenge echo. After the matching Grant, the Client verifies feedback for the current session, frame and round. A signed retry grant can recover a local TX start failure. Delivery acceptance still requires the Client to have started a DATA transmission. Duplicate authenticated DATA calls the application at most once in that transaction.
 
 The devices seed Mbed TLS CTR-DRBG using the ESP32-S3 startup entropy source before enabling the radio. Each Gateway boot and frame-counter rollover generates a new 128-bit epoch. HKDF-SHA-256 derives a Request MAC key by credential generation and a DATA key by generation, Gateway epoch and full Client challenge. It uses separate labels for Request and DATA. DATA authenticates the inner header as associated data. Its 13-byte nonce uses bytes 12–23 (sender boot, frame, sequence and reserved configuration fields), followed by the v7 domain byte. A new frame changes the nonce under the same key. A new handshake changes the key, assuming the startup entropy source and HKDF are sound. Once sealed, every retry copies exactly the cached ciphertext and tag. No packet advances a flash counter. [CCM](https://csrc.nist.gov/pubs/sp/800/38/c/upd1/final) · [HKDF](https://datatracker.ietf.org/doc/html/rfc5869)
 
