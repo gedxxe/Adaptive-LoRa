@@ -102,7 +102,7 @@ event=QUEUE,active=1,depth=2,high_water=5,in_flight=1,head_attempts=1,submitted=
 | 恢复期间对端公平：每个客户端都得到服务，任一客户端的速率不低于另一客户端的一半 | 压力运行 |
 | 中断或损坏的记录写入最多只丢失本次更新 | `interrupted_or_corrupt_writes_keep_the_previous_history`、`restart_history_matches_its_model_under_random_faults` |
 
-信标落在会话格点上（ADR-069）。若本会话信标的起始时间偏离预测格点超过 80 ms 加间隔的 100 ppm，客户端拒收，因此事后重放的漏收信标最多使其时隙表偏移该界限（ERR-103，已在主机上修复，`missed_beacon_replay_moves_the_request_at_most_by_the_tolerance`）。压力运行会重放当前网关会话的信标。攻击下仍有一个缺口：客户端的会话失去信号后，较早网关会话的录制信标仍可按录制时序引发 Request。对未确认会话的 Request 按 1 至 16 个周期退避（ERR-105，未解决，`replayed_old_session_beacons_back_off_the_client`），压力运行不包含此类重放。
+信标落在会话格点上（ADR-069）。若本会话信标的起始时间偏离预测格点超过 80 ms 加间隔的 100 ppm，客户端拒收，因此事后重放的漏收信标最多使其时隙表偏移该界限（ERR-103，已在主机上修复，`missed_beacon_replay_moves_the_request_at_most_by_the_tolerance`）。压力运行会重放此前的所有报文，包括各会话的信标。较早网关会话的信标所带会话号低于客户端保存的下限，即使在复位后也会被拒收（ERR-105、ADR-071、`replayed_old_session_beacons_are_refused_by_the_session_floor`）。从未确认过会话的客户端没有下限，其对未确认会话的 Request 按 1 至 16 个周期退避（`requests_to_an_unconfirmed_session_back_off`）。
 
 ## 诊断步骤
 

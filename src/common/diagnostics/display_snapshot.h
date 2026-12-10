@@ -52,6 +52,8 @@ struct MulticlientTelemetry {
     uint32_t airtimeDeferrals = 0;  // Frames the airtime budget held back.
     // Client: verified Beacons refused as stale or off the session lattice (ERR-103).
     uint32_t staleBeacons = 0;
+    // Gateway: its session number. Client: the session it follows (ADR-071).
+    uint32_t session = 0;
     BitmapTelemetry bitmap;
     // Delivery stages (docs/en/SCHEDULED_LINK.md#delivery-semantics). Each
     // counter wraps at 2^32 and is a diagnostic, never a protocol input.

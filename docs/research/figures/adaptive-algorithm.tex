@@ -48,7 +48,7 @@
 \begin{document}
 \begin{algorithm}{1}{Gateway scheduling}
   \Step{Sign Gateway control and verify DATA tags.}
-  \Step{After a reset, stay silent for $\tau_{\mathrm{frame}}+\delta$.}
+  \Step{After a reset, save the next session number $s$ and stay silent for $\tau_{\mathrm{frame}}+\delta$.}
   \Step{Frame $\phi$ owns lattice point $L_\phi$; skip it if the airtime budget cannot hold it.}
   \Step{$\Omega\gets\Group(\tau_{\mathrm{frame}})$ with $\req=\max(\ctrl,\sigma_\iota)$,
     or SF10 in every second turn of a silent $\iota$}
@@ -90,7 +90,7 @@
 \begin{algorithm}{2}{Client delivery}
   \Step{Verify signatures on Gateway control.}
   \Step{$(\phi,\Omega)\gets\Rx{\ctrl}{\mathrm{Beacon}}$}
-  \Step{\textbf{if} $\neg\OnLattice(\phi)\lor\neg\mathrm{ValidBeacon}(\phi,\Omega)$ \textbf{then return} \textsc{search}}
+  \Step{\textbf{if} $s<s_{\mathrm{floor}}\lor\neg\OnLattice(\phi)\lor\neg\mathrm{ValidBeacon}(\phi,\Omega)$ \textbf{then return} \textsc{search}}
   \Step{\textbf{if} $\iota\notin\Omega$ or $\Delta_\iota=\bot$ \textbf{then return}}
   \Step{\textbf{if} the session is unconfirmed and backing off \textbf{then return} \textsc{hold}}
   \Step{Add a fresh $\kappa_\iota$ and a Request MAC.}
@@ -99,7 +99,7 @@
   \Step{$\ValidGrant$ checks the echo of $\kappa_\iota$.}
   \Step{$\Gamma\gets\ValidGrant_\iota(\phi,\lambda_\iota)$}
   \Step{\textbf{if} $\Gamma=\bot$ \textbf{then return} \textsc{no grant}}
-  \Step{$\sigma_\iota\gets\Gamma.\sigma_\iota,\quad \epsilon_0\gets\mathrm{true}$}
+  \Step{$s_{\mathrm{floor}}\gets\max(s_{\mathrm{floor}},s)$ in flash; $\sigma_\iota\gets\Gamma.\sigma_\iota,\quad \epsilon_0\gets\mathrm{true}$}
   \Block{\textbf{for} $\jmath=0,\ldots,\varrho$ \textbf{while} $\mathrm{Fresh}(\phi)$}{%
     \Block{\textbf{if} $\epsilon_\jmath\land(0\le\tau-\tau_{\iota,\jmath}<\delta_{\mathrm{tx}})$ \textbf{then}}{%
       \Step{$\Delta_\iota^{\mathrm{tx}}\gets\Seal(\Delta_\iota,\Gamma,\kappa_\iota)$}%

@@ -23,6 +23,7 @@ files.
 | `docs/research/`, `docs/references/` | Research map, figures, figure sources and paper notes |
 | `logs/` | Saved build, test and capture output by iteration. [Index](../../logs/README.md) |
 | `CHANGELOG.md`, `THIRD_PARTY.md`, `LICENSE` | Release notes, third-party terms, GPL-3.0-only |
+| `SECURITY.md` | Supported versions, vulnerability reporting and the dependency security inventory |
 | `.github/pull_request_template.md` | Pull request fields that match the final report |
 
 ## Firmware source
@@ -69,6 +70,7 @@ against a host stand-in that records each partition label.
 | `test_secure_link` | Crypto vectors, envelope, provisioning, timing budget, log secrecy, ADR integration and soaks up to 128 Clients |
 | `test_airtime` | The airtime engine over the parameter grid, properties and boundaries |
 | `test_delivery` | Delivery stages, queue policies, a model-based queue test, the record filter and sink |
+| `test_fuzz` | Seeded, structure-aware fuzzing of the frame codec, roster and plan readers, the v7 envelope, the role record, the console and the credential loader |
 | `test_recovery` | Reset history under storage faults, radio restart bounds, the restart hold and wrap points |
 | `test_fault_injection` | Gateway outage, unreachable Clients, radio stalls, jamming, late events, replays, Beacon replays against the lattice, resets, brownouts and a seeded stress run |
 
@@ -98,8 +100,8 @@ against a host stand-in that records each partition label.
 | `stack_report.py` | Summarizes `-fstack-usage` output | `test_stack_report.py` |
 | `capture_bench.py` | Records a Gateway and up to eight Client ports with timestamps and hashes | `test_capture_bench.py` |
 | `capture_join.py` | Joins one capture into one CSV row per Client per Gateway frame | `test_capture_join.py` |
-| `secure_provision.py` | Offline credential and NVS image generation, from options or a deployment profile in `profiles/` | `test_secure_provision.py` |
-| `install_secure_nvs.py` | Checked installation into `alora_nvs`, migration from the default `nvs`, replacement | `test_secure_provision.py` |
+| `secure_provision.py` | Offline credential and NVS image generation, from options or a deployment profile in `profiles/`, with `generation.json` | `test_secure_provision.py` |
+| `install_secure_nvs.py` | Checked installation into `alora_nvs`, migration from the default `nvs`, replacement, generation lineage and revocation checks | `test_secure_provision.py` |
 | `reproducible_build.py` | Pins `SOURCE_DATE_EPOCH` for firmware builds | `test_reproducible_build.py` |
 | `native_secure_crypto.py` | Adds the Mbed TLS sources to `native` | Used by the build |
 
@@ -122,6 +124,8 @@ Change a fact at its source, then update the copies in the same change.
 | Capacity tables | Native test output (`-v`), `tools/model_multiclient.py` | Protocol pages |
 | Build and test results | `logs/`, BUILD_MEMORY | PROGRESS current-state table |
 | Requirement traceability, failure modes, readiness and technical debt | [ASSURANCE](../en/ASSURANCE.md) | PROGRESS claims table, [backlog](BACKLOG.md) |
+| Threats, security requirements SR1–SR15, residual risks, platform security state | [Threat model](../en/THREAT_MODEL.md) | ASSURANCE, secure deployment checklist |
+| Dependency versions | `platformio.ini`, the installed packages | [SECURITY.md](../../SECURITY.md) inventory |
 | Regional RF limits and their sources | `include/regional_profiles.h`, `tools/regional_profiles.py` | [RF profiles](../en/RF_PROFILES.md) |
 | Delivery stages, operating limits, health and recovery | `src/app/` reliability modules | [Operations](../en/OPERATIONS.md) |
 | Iteration, ERR and ADR numbers | BUILD_MEMORY, ERROR_LOG, DECISIONS | [STATE](STATE.md) |

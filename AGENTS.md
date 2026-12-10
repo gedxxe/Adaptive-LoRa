@@ -99,7 +99,8 @@ from the same facts.
   migration test and the reference in the configuration page. The role
   and credential records live in the `alora_v7cfg` and
   `alora_sec` namespaces of the dedicated `alora_nvs` partition
-  (ADR-053, ADR-057). Changing a namespace or the partition needs an
+  (ADR-053, ADR-057), and the session order in `alora_ses` (ADR-071).
+  Changing a namespace or the partition needs an
   ADR, a migration path in the installer and an operator note.
 - Use one release and one set of build options on every board in a run.
   Keep results from different option sets separate.

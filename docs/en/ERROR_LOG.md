@@ -1966,6 +1966,18 @@ session identity that survives resets: a persisted Gateway session
 counter that Clients compare, planned for iteration 057.
 [Native](../../logs/test/iteration-056-native.log)
 
+### Status note — iteration 057, 2026-12-10
+
+FIXED — UNVERIFIED on the boards. Gateway sessions are numbered and saved
+in `alora_ses`, and a Client saves its highest confirmed session and
+refuses older sessions before the signature check, across resets of
+either side (ADR-071). `replayed_old_session_beacons_are_refused_by_the_session_floor`
+replays 40 Beacons of session 1 to a reset Client with floor 3 and sees
+no Request; the stress run replays every earlier packet, Beacons of every
+session included, without an overlap. A Client that has never confirmed a
+session keeps the backoff (`requests_to_an_unconfirmed_session_back_off`).
+[Native](../../logs/test/iteration-057-native.log)
+
 ## ERR-106 — The ESP32 toolchain rejected `return {}` for a roster
 
 Severity LOW. Status FIXED — VERIFIED on the host build. Iteration 056,
@@ -1982,3 +1994,36 @@ code, so they cannot catch this class of fault. The cause is unproven.
 `return Roster{};` builds with both compilers. The firmware build is part
 of the verification matrix, which found it.
 [Failed build](../../logs/build/iteration-056-xtensa-brace-return-failed.log)
+
+## ERR-107 — The build platform was not pinned
+
+Severity MEDIUM. Status FIXED — VERIFIED on the host build. Iteration 057,
+`platformio.ini`.
+
+The firmware environment named `platform = espressif32` without a
+version. PlatformIO resolves that name to the highest installed
+`espressif32`; on this host that is the pioarduino release 55.03.311,
+installed from its release URL beside the registry platform 6.9.0. A new
+machine would install the registry platform, with another Arduino core,
+ESP-IDF and Mbed TLS, so a build of the same commit would differ and the
+dependency inventory would not hold. The environment now names the release
+URL. The build reports `PLATFORM: Espressif 32 (55.3.311)` and reuses the
+installed package without a download.
+[Build](../../logs/build/iteration-057-build.log)
+
+## ERR-108 — Core dumps can store stack contents in plaintext flash
+
+Severity MEDIUM. Status OPEN — mitigated by procedure. Iteration 057, SDK
+configuration of Arduino-ESP32 3.3.11 for the ESP32-S3, `partitions.csv`.
+
+The SDK configuration enables core dumps to flash
+(`CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y`, ELF format, task stacks), and
+`partitions.csv` keeps the 64 KiB `coredump` partition at 0x7F0000. After
+a crash, a dump can hold derived HKDF keys, plaintext payload bytes or the
+stack of a signing call, and flash is not encrypted. The firmware
+zeroizes derived keys after use, which narrows the window but does not
+close it. Mitigation: decommissioning erases the whole flash and checks
+the `coredump` partition (secure deployment checklist). Disabling the
+dump needs a custom SDK build; encrypting it needs flash encryption
+(ADR-073, H12). Whether a dump on this board contains key bytes is NOT
+VERIFIED.

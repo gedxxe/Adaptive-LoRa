@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 056, 2026-12-10.
+Last reviewed: iteration 057, 2026-12-10.
 [Technical debt and failure modes](../en/ASSURANCE.md)
 
 ## Milestones
@@ -89,6 +89,11 @@ serial tokens and the run record, and analyzes the logs afterwards.
   operations page on the fault fixture: three watchdog resets and the
   restart hold, a radio held in reset, Gateway outage and return,
   brownouts and an unreachable Client. [Criteria](../en/OPERATIONS.md#acceptance-criteria)
+- **B12. Security acceptance.** Run the six board checks of the secure
+  deployment checklist: status fields, session numbers across resets, a
+  recorded and replayed Beacon, the Client's worst verification time over
+  24 h, the installer refusals and a decommissioned board's read-back.
+  [Checks](../en/SECURE_DEPLOYMENT.md#acceptance-on-the-boards)
 
 ## Host work
 
@@ -159,10 +164,16 @@ Agents can do these without hardware.
   (ADR-070): Requests at SF10 for SF10 Clients and SF10 Request slots for
   silent positions. The downlink stays at SF9; SF10 control was rejected
   for its airtime cost.
-- **H16. Ordered Gateway session identity (ERR-105).** Give each Gateway
-  session an order that survives resets, so a Client refuses a replayed
-  Beacon of an older session instead of answering it with backoff. Needs
-  persisted state, a recovery path when the Gateway loses it, and an ADR.
+- **H16. Ordered Gateway session identity (ERR-105).** Done on the host
+  in iteration 057 (ADR-071): session numbers in `alora_ses`, a saved
+  Client floor and `--gateway-session-floor` for a Gateway reinstall.
+- **H17. Fuzzing under sanitizers.** Build `test_fuzz` on a Linux host
+  with `-fsanitize=address,undefined` and run it; MinGW GCC 6.3.0 has
+  neither (RR7 in the threat model).
+- **H18. Hardware security trial.** With the owner's written decision and
+  a sacrificial board: a bootloader built with Secure Boot v2 and flash
+  encryption, encrypted NVS images from the provisioning tool, and a core
+  dump policy (ERR-108). Part of H12.
 
 ## Scaling to 128 Clients
 

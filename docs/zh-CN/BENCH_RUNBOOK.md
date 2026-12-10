@@ -121,14 +121,18 @@ python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 
 ## 更换或撤销凭据
 
-按需使用 `--revoke ID` 生成新代次，并用 `--replace` 安装到每块活动板，允许覆盖已有 NVS 数据：
+以上一代次为基础生成新代次，使其沿用撤销记录，并按需加 `--revoke ID`。每个输出目录都有 `generation.json`，
+记录代次谱系和每个镜像的摘要（ADR-072）。用 `--replace` 把新代次安装到每块活动板，允许覆盖已有 NVS 数据：
 
 ```sh
+python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json --previous PRIVATE_OLD_DIRECTORY --revoke 3
 python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --apply --replace
 ```
 
-撤销的位置没有可用密钥，但仍在登记表中轮到。没有硬件回退控制时，完整旧闪存快照可能恢复旧凭据。
-从闪存备份恢复板卡后，为全部活动板配置新代次。
+安装工具会拒绝摘要与清单不符的镜像、并非板上代次后代的代次，以及重新登记已撤销位置的网关镜像。撤销的位置
+没有可用密钥，但仍在登记表中轮到。没有硬件回退控制时，直接写入板卡的完整旧闪存快照仍可能恢复旧凭据。从闪存
+备份恢复板卡后，为全部活动板配置新代次。在现行代次下重新安装网关时，用 `--gateway-session-floor` 使其会话号
+高于客户端的会话下限。[安全部署检查表](SECURE_DEPLOYMENT.md)涵盖这些步骤和退役流程。
 
 <a name="confirm-delivery"></a>
 

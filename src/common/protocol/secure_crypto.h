@@ -12,6 +12,13 @@ bool hkdf(const uint8_t* key, size_t keySize, const uint8_t* salt, size_t saltSi
           const uint8_t* info, size_t infoSize, uint8_t* output, size_t outputSize);
 bool mac(const uint8_t* key, size_t keySize, const uint8_t* bytes, size_t length, uint8_t* tag);
 bool equal(const uint8_t* a, const uint8_t* b, size_t length);
+// Startup health check of raw entropy, in the spirit of the NIST SP 800-90B
+// repetition count and adaptive proportion tests: no byte value repeats
+// more than kEntropyRepeatLimit times in a row, and none fills more than
+// half of a block of at least 16 B. It detects a stuck or strongly biased
+// source; it is not an entropy estimate.
+constexpr size_t kEntropyRepeatLimit = 8;
+bool entropyHealthy(const uint8_t* bytes, size_t size);
 bool ccm(bool encrypt, const uint8_t* key, const uint8_t* nonce, const uint8_t* aad, size_t aadLen,
          const uint8_t* input, uint8_t* output, size_t length, uint8_t* tag, size_t tagSize = tagBytes);
 

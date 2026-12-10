@@ -31,6 +31,19 @@ bool equal(const uint8_t* a, const uint8_t* b, size_t length) {
     return mbedtls_ct_memcmp(a, b, length) == 0;
 }
 
+bool entropyHealthy(const uint8_t* bytes, size_t size) {
+    if (!bytes || size < 16) return false;
+    size_t run = 1;
+    uint16_t counts[256]{};
+    ++counts[bytes[0]];
+    for (size_t i = 1; i < size; ++i) {
+        run = bytes[i] == bytes[i - 1] ? run + 1 : 1;
+        if (run > kEntropyRepeatLimit) return false;
+        if (++counts[bytes[i]] > size / 2) return false;
+    }
+    return true;
+}
+
 bool ccm(bool encrypt, const uint8_t* key, const uint8_t* nonce, const uint8_t* aad, size_t aadLen,
          const uint8_t* input, uint8_t* output, size_t length, uint8_t* tag, size_t tagSize) {
     mbedtls_ccm_context context;
@@ -61,7 +74,11 @@ Crypto::~Crypto() {
 
 int Crypto::initialEntropy(void* context, unsigned char* output, size_t size) {
     auto entropy = static_cast<Crypto*>(context)->entropy_;
-    return entropy ? entropy(nullptr, output, size) : MBEDTLS_ERR_CTR_DRBG_ENTROPY_SOURCE_FAILED;
+    if (!entropy) return MBEDTLS_ERR_CTR_DRBG_ENTROPY_SOURCE_FAILED;
+    const int result = entropy(nullptr, output, size);
+    // A stuck or biased source keeps the radio off (security_unavailable).
+    if (result) return result;
+    return entropyHealthy(output, size) ? 0 : MBEDTLS_ERR_CTR_DRBG_ENTROPY_SOURCE_FAILED;
 }
 
 bool Crypto::begin(bool gateway, const uint8_t* signingKey, Entropy entropy) {

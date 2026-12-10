@@ -2,6 +2,7 @@
 """Generate offline, per-board NVS images for the alora_nvs partition of the wire-v7 image."""
 import argparse
 import csv
+import hashlib
 from io import BytesIO
 import json
 import os
@@ -44,6 +45,15 @@ MIN_FREQUENCY_KHZ = BAND_LOW_KHZ + HALF_CHANNEL_KHZ
 MAX_FREQUENCY_KHZ = BAND_HIGH_KHZ - HALF_CHANNEL_KHZ
 
 BAND_FILTER_FLAG = 0x01
+
+# Every output directory carries generation.json: the lineage of credential
+# generations, the revoked Client IDs and a SHA-256 digest of every image.
+# It holds no key material. The installer refuses an image that differs from
+# its manifest, or a generation that is not a descendant of the one on the
+# board (ADR-072).
+MANIFEST = "generation.json"
+MANIFEST_FORMAT = 1
+SESSION_NAMESPACE = "alora_ses"  # Gateway session order (ADR-071).
 
 # A deployment profile describes one network. It holds no secrets. Version 2
 # adds the regional RF profile and the antenna and feeder of the site.
@@ -154,13 +164,37 @@ def credential_blob(role, network, node, gateway, clients, generation, key_mater
     return struct.pack("<4sBHHHB", b"AL07", role, network, gateway, node, clients) + generation + key_material
 
 
-def board_entries(device, credential):
-    return (
+def generation_id(generation):
+    """The public name of a credential generation: SHA-256 of its 16 B value, first 8 bytes in hex.
+
+    The firmware reports the first 8 hex digits as `generation=` in SECURE_PROFILE.
+    """
+    return hashlib.sha256(generation).hexdigest()[:16]
+
+
+def board_entries(device, credential, session_floor=None):
+    entries = [
         (DEVICE_NAMESPACE, "namespace", "", ""),
         ("device", "data", "hex2bin", device.hex()),
         ("alora_sec", "namespace", "", ""),
         ("v7", "data", "hex2bin", credential.hex()),
-    )
+    ]
+    if session_floor is not None:
+        # The Gateway's first session is session_floor + 1 (ADR-071).
+        entries += [(SESSION_NAMESPACE, "namespace", "", ""),
+                    ("gateway", "data", "hex2bin", struct.pack("<I", session_floor).hex())]
+    return tuple(entries)
+
+
+def load_manifest(directory):
+    path = Path(directory) / MANIFEST
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise ValueError(f"cannot read {path.name} in the previous generation: {error}") from error
+    if manifest.get("format") != MANIFEST_FORMAT or not isinstance(manifest.get("ancestors"), list):
+        raise ValueError(f"{path.name} has an unsupported format")
+    return manifest
 
 
 def render_nvs(generator, entries):
@@ -176,8 +210,8 @@ def render_nvs(generator, entries):
     return image
 
 
-def write_board(path, device, credential, generator=None):
-    entries = board_entries(device, credential)
+def write_board(path, device, credential, generator=None, session_floor=None):
+    entries = board_entries(device, credential, session_floor)
     if generator is not None:
         image = render_nvs(generator, entries)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -194,7 +228,25 @@ def write_board(path, device, credential, generator=None):
 def provision(directory, network, gateway, clients, revoked, interval, *, binary=False,
               frequency_khz=DEFAULT_FREQUENCY_KHZ, tx_power_dbm=DEFAULT_TX_POWER_DBM,
               payload_bytes=DEFAULT_PAYLOAD_BYTES, workload="synthetic", rf_profile=None, antenna_gain_ddbi=0,
-              feeder_loss_ddb=0, band_filter=False):
+              feeder_loss_ddb=0, band_filter=False, previous=None, reinstate=(), gateway_session_floor=None):
+    revoked = set(revoked)
+    reinstate = set(reinstate)
+    lineage = {"sequence": 1, "ancestors": []}
+    if previous is not None:
+        # Revocations carry forward; only an explicit --reinstate lifts one.
+        earlier = load_manifest(previous)
+        if (earlier.get("network"), earlier.get("gateway")) != (network, gateway):
+            raise ValueError("the previous generation belongs to another network or Gateway")
+        if not reinstate.issubset(set(earlier.get("revoked", []))):
+            raise ValueError("--reinstate names a Client that the previous generation did not revoke")
+        revoked |= {node for node in earlier.get("revoked", []) if node in registry(gateway, clients)} - reinstate
+        lineage = {"sequence": int(earlier["sequence"]) + 1,
+                   "ancestors": list(earlier["ancestors"]) + [earlier["generation"]]}
+    elif reinstate:
+        raise ValueError("--reinstate needs --previous")
+    if gateway_session_floor is not None and (isinstance(gateway_session_floor, bool) or
+                                              not 0 <= gateway_session_floor < 0xFFFFFFFF):
+        raise ValueError("the Gateway session floor must lie between 0 and 4294967294")
     ids = validate_settings(network, gateway, clients, revoked, interval, frequency_khz, tx_power_dbm,
                             payload_bytes, workload, rf_profile, antenna_gain_ddbi, feeder_loss_ddb, band_filter)
     radio = {"frequency_khz": frequency_khz, "tx_power_dbm": tx_power_dbm, "payload_bytes": payload_bytes,
@@ -223,12 +275,24 @@ def provision(directory, network, gateway, clients, revoked, interval, *, binary
     directory.mkdir(mode=0o700)  # A new directory prevents mixing generations or overwriting keys.
     gateway_keys = signing + b"".join(credentials.get(node, bytes(16)) for node in ids)
     # The Gateway does not sample; its record names the application workload.
-    write_board(directory / f"gateway-{gateway}.{suffix}", config_blob(1, network, gateway, gateway, interval, **radio),
-                credential_blob(1, network, gateway, gateway, clients, generation, gateway_keys), generator)
+    names = [f"gateway-{gateway}.{suffix}"]
+    write_board(directory / names[0], config_blob(1, network, gateway, gateway, interval, **radio),
+                credential_blob(1, network, gateway, gateway, clients, generation, gateway_keys), generator,
+                gateway_session_floor)
     for node, pair_key in credentials.items():
-        write_board(directory / f"client-{node}.{suffix}",
+        names.append(f"client-{node}.{suffix}")
+        write_board(directory / names[-1],
                     config_blob(2, network, node, gateway, interval, workload=workload, **radio),
                     credential_blob(2, network, node, gateway, clients, generation, verifying + pair_key), generator)
+    manifest = {"format": MANIFEST_FORMAT, "network": network, "gateway": gateway,
+                "generation": generation_id(generation), **lineage,
+                "revoked": sorted(revoked), "clients": sorted(credentials),
+                "gateway_session_floor": gateway_session_floor or 0,
+                "images": {name: hashlib.sha256((directory / name).read_bytes()).hexdigest() for name in names}}
+    fd = os.open(directory / MANIFEST, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as file:
+        json.dump(manifest, file, indent=2, sort_keys=True)
+        file.write("\n")
     return len(credentials)
 
 
@@ -252,6 +316,12 @@ def main(argv=None):
     network.add_argument("--band-filter", action="store_true", default=None,
                          help="the Gateway has an external band filter fitted")
     parser.add_argument("--bin", action="store_true", help="write ready-to-install NVS images instead of CSV")
+    parser.add_argument("--previous", type=Path,
+                        help="output directory of the generation this one replaces; carries its revocations")
+    parser.add_argument("--reinstate", type=int, action="append", default=[],
+                        help="Client ID revoked in --previous to register again, repeatable")
+    parser.add_argument("--gateway-session-floor", type=int,
+                        help="highest session_floor any Client reports; the Gateway starts above it")
     args = parser.parse_args(argv)
     options = {"network": args.network, "gateway": args.gateway, "clients": args.clients, "revoked": args.revoke,
                "interval": args.interval_ms, "frequency_khz": args.frequency_khz, "tx_power_dbm": args.tx_power_dbm,
@@ -281,11 +351,13 @@ def main(argv=None):
             settings["revoked"] = set(settings["revoked"])
         directory = args.out
         count = provision(directory, settings.pop("network"), settings.pop("gateway"), settings.pop("clients"),
-                          settings.pop("revoked"), settings.pop("interval"), binary=args.bin, **settings)
+                          settings.pop("revoked"), settings.pop("interval"), binary=args.bin,
+                          previous=args.previous, reinstate=args.reinstate,
+                          gateway_session_floor=args.gateway_session_floor, **settings)
     except (OSError, RuntimeError, ValueError) as error:
         parser.exit(1, f"Provisioning stopped: {error}\n")
     kind = "NVS images" if args.bin else "CSV files"
-    print(f"Created one Gateway and {count} Client {kind} in the private output directory.")
+    print(f"Created one Gateway and {count} Client {kind} and {MANIFEST} in the private output directory.")
     print(f"Role records: schema {CONFIG_SCHEMA}, {settings['frequency_khz']} kHz, {settings['tx_power_dbm']} dBm, "
           f"{settings['payload_bytes']} B payload ceiling, {settings['workload']} Client workload.")
     print(f"Regional RF profile {settings['rf_profile']}: antenna {settings['antenna_gain_ddbi'] / 10:.1f} dBi, "

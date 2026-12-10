@@ -126,12 +126,13 @@ of its session that starts more than 80 ms plus 100 ppm of the gap away
 from the predicted lattice point, so a missed Beacon replayed later moves
 its calendar by at most that bound (ERR-103, fixed on the host,
 `missed_beacon_replay_moves_the_request_at_most_by_the_tolerance`). The
-stress run replays Beacons of the current Gateway session. One gap
-remains under attack: once a Client's session falls silent, a recorded
-Beacon of an older Gateway session can still elicit a Request on the
-recording's timing. Requests to an unconfirmed session back off from 1 to
-16 periods (ERR-105, open, `replayed_old_session_beacons_back_off_the_client`),
-and the stress run leaves such replays out.
+stress run replays every earlier packet, Beacons of every session
+included. Beacons of an older Gateway session carry a session number
+below the Client's saved floor and are refused, also after a reset
+(ERR-105, ADR-071, `replayed_old_session_beacons_are_refused_by_the_session_floor`).
+A Client that has never confirmed a session has no floor; its Requests to
+an unconfirmed session back off from 1 to 16 periods
+(`requests_to_an_unconfirmed_session_back_off`).
 
 ## Diagnostic procedures
 

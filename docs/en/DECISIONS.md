@@ -949,3 +949,56 @@ with an SF10 Request, so under `ID_920_923` one Client is served every
 SF10 control and a DATA cap at SF9 were rejected: the first raises the
 Gateway's control airtime per frame by 81 % and the second removes the
 SF10 fade margin.
+
+## ADR-071 — Ordered Gateway sessions and a saved Client session floor
+
+Each Gateway session takes the next number from `alora_ses/gateway` in
+`alora_nvs`. The Gateway saves it with readback before its first Beacon
+and sends it as its boot ID. A Client saves the highest Gateway session it
+confirmed through a Grant in `alora_ses/floor`, and refuses any Beacon with
+a lower number before the signature check, also after either side resets
+(ERR-105). A failed or unreadable save, or an exhausted counter, gives the
+Gateway no session and keeps its radio silent; a Client whose save fails
+keeps the floor in RAM and logs `floor_write_failed`. Older boards have no
+`alora_ses`, which reads as 0, so no migration step is needed. Installing
+with `--replace` clears it, so a Gateway of a live generation is
+reinstalled with `--gateway-session-floor`, the highest `session_floor`
+its Clients report. Writes happen once per Gateway session and once per
+newer session on a Client. A Client that has never confirmed a session
+still answers a replayed Beacon of any session, with the backoff of
+ADR-069.
+
+## ADR-072 — Credential generation manifests and installer lineage checks
+
+`secure_provision.py` writes `generation.json` next to the images: the
+public name of the generation (the first 8 bytes of SHA-256 over its
+16 B value), its sequence and ancestors, the revoked and live Client IDs,
+the Gateway session floor and the SHA-256 of every image. It holds no key
+material. `--previous` chains a new generation to the last one and keeps
+its revocations; only `--reinstate` lifts one. The installer checks the
+image against its manifest, reads the credential record already on the
+board, and refuses a generation that does not descend from it and a
+Gateway image that registers a revoked position again, unless the
+operator passes `--allow-unrelated` or `--allow-reinstate`.
+`--legacy-image` installs an image made before manifests. The firmware
+reports the first 4 bytes of the generation name as `generation` in
+`SECURE_PROFILE`. The checks cover the installer path; a raw flash write
+can still restore an older generation while Secure Boot and flash
+encryption are off.
+
+## ADR-073 — Security baseline without irreversible hardware features
+
+The firmware checks the startup entropy before it seeds CTR-DRBG: a block
+that repeats one byte more than eight times in a row, or fills more than
+half its length with one value, keeps the radio off. Known-answer tests
+cover RFC 6979 P-256 ECDSA, RFC 4231 HMAC-SHA-256, RFC 3610 CCM and RFC 5869
+HKDF, and a seeded fuzz suite, `test_fuzz`, covers every parser of radio,
+console and flash input. The build platform is pinned to the pioarduino
+release URL that the recorded builds used (ERR-107). Secure Boot, flash
+encryption, NVS encryption, anti-rollback, JTAG disable and secure
+download mode stay off: each burns eFuses irreversibly and needs the
+owner's decision and a trial on a sacrificial board (H12).
+Decommissioning erases the whole flash, including the core dump partition
+(ERR-108). The threat model, the security policy and the secure
+deployment checklist record what remains; the project claims no IEC 62443
+conformity.

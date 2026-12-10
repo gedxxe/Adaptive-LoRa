@@ -91,15 +91,39 @@ struct Credentials final : ConfigStorage {
                 record[28 + secure::publicKeyBytes + b] = uint8_t(position + 1 + 31 * b);
         }
     }
-    bool begin(const char* name, bool) override { return !std::strcmp(name, "alora_sec"); }
-    size_t getBytesLength(const char*) override { return length; }
-    size_t getBytes(const char*, void* output, size_t capacity) override {
+    // The alora_ses namespace (ADR-071): the Gateway session number and a
+    // Client's session floor. It survives a node reset, as flash does.
+    using Map = std::map<std::string, std::vector<uint8_t>>;
+    Map session;
+    bool sessionOpen = false;
+    bool failSessionWrites = false;
+    bool begin(const char* name, bool) override {
+        sessionOpen = !std::strcmp(name, "alora_ses");
+        return sessionOpen || !std::strcmp(name, "alora_sec");
+    }
+    size_t getBytesLength(const char* key) override {
+        if (!sessionOpen) return length;
+        const auto it = session.find(key);
+        return it == session.end() ? 0 : it->second.size();
+    }
+    size_t getBytes(const char* key, void* output, size_t capacity) override {
+        if (sessionOpen) {
+            const auto it = session.find(key);
+            if (it == session.end() || capacity < it->second.size()) return 0;
+            std::memcpy(output, it->second.data(), it->second.size());
+            return it->second.size();
+        }
         if (capacity < length) return 0;
         std::memcpy(output, record, length);
         return length;
     }
-    size_t putBytes(const char*, const void*, size_t) override { return 0; }
-    void end() override {}
+    size_t putBytes(const char* key, const void* bytes, size_t size) override {
+        if (!sessionOpen || failSessionWrites) return 0;  // Credentials are never written.
+        const auto* first = static_cast<const uint8_t*>(bytes);
+        session[key].assign(first, first + size);
+        return size;
+    }
+    void end() override { sessionOpen = false; }
 };
 
 // Deterministic and unique for every boot in a run, unlike an 8-bit counter.
@@ -231,7 +255,7 @@ private:
         n.link.reset();
         n.payload.reset(new PayloadPort(gateway ? receive : nullptr, gateway ? this : nullptr));
         n.log.begin(config(n.id));
-        n.credentials.reset(new Credentials(config(n.id), s_.registered));
+        if (!n.credentials) n.credentials.reset(new Credentials(config(n.id), s_.registered));
         n.security.reset(new SecureLink);
         TEST_ASSERT_NULL_MESSAGE(n.security->load(*n.credentials, config(n.id), soakEntropy),
                                  "Soak credentials did not load");

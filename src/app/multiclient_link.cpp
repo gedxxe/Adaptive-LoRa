@@ -106,6 +106,7 @@ MulticlientTelemetry MulticlientLink::telemetry() const {
     auto snapshot = telemetry_;
     snapshot.frame = frameId_;
     snapshot.periodUs = roster_.periodUs;
+    snapshot.session = config_.role == DeviceRole::GATEWAY ? boot_ : gatewayBoot_;
     return snapshot;
 }
 
@@ -401,8 +402,10 @@ bool MulticlientLink::expectedSecurePacket(const RadioEvent& event, uint64_t at)
     }
     if (get16(event.bytes + 8) != config_.gatewayId) return false;
     if (type == MessageType::BEACON) {
-        // A Beacon that names the current session must fit its lattice before
-        // the Client spends a signature verification on it (ERR-103).
+        // A Beacon of a session older than the highest confirmed one is
+        // stale (ERR-105). One that names the current session must fit its
+        // lattice (ERR-103). Both checks run before the signature check.
+        if (get32(event.bytes + 12) < security_.sessionFloor()) return false;
         if (gatewayBoot_ && get32(event.bytes + 12) == gatewayBoot_) {
             const uint8_t count = event.length > kHeaderSize + 4 ? event.bytes[kHeaderSize + 4] : 0;
             return count && count <= kMaxClients &&
@@ -465,6 +468,11 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
             if (renew) for (auto& hold : requestHold_) hold = 0;
             boot_ = fresh;
             frameId_ = 0;
+            if (isGateway) {
+                char line[80];
+                std::snprintf(line, sizeof(line), "event=V3_SESSION,result=started,session=%" PRIu32, boot_);
+                log_.text(line);
+            }
             // A new session cannot see the calendar announced before a reset.
             // Listen for one period so Clients finish that frame, and so they
             // accept the new Beacon instead of treating it as stale.
@@ -842,6 +850,7 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
     const bool sameBoot = security_.sameEpoch(secureAuxiliary_);
     const bool known = security_.confirmedEpoch(secureAuxiliary_);
     const bool stale = security_.retiredEpoch(secureAuxiliary_) ||
+        beacon.bootId < security_.sessionFloor() ||
         (known && beacon.frameId <= security_.confirmedFrame()) ||
         (sameBoot && gatewayBoot_ && beacon.frameId <= frameId_);
     const bool restoreConfirmed = known && !sameBoot;
@@ -1040,8 +1049,16 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
             }
             return;
         }
-        if (security_.confirmGrant(frameId_)) {
+        const uint32_t floor = security_.sessionFloor();
+        if (security_.confirmGrant(frameId_, gatewayBoot_)) {
             resetClientPeer();
+            if (security_.sessionFloor() != floor) {
+                char line[96];
+                std::snprintf(line, sizeof(line), "event=V3_SESSION,result=%s,session=%" PRIu32,
+                              security_.floorPersisted() ? "floor_saved" : "floor_write_failed",
+                              security_.sessionFloor());
+                log_.text(line);
+            }
             confirmedAnchorStart_ = anchorStart_;
             confirmedAnchorAt_ = beaconAt_;
             candidateProbes_ = 0;

@@ -70,6 +70,10 @@ behavior at the bench. Do not assume PSRAM.
   the default `nvs` partition, so a fault there cannot erase them.
   Changing the partition label, offset or size needs an ADR, a migration
   path in `tools/install_secure_nvs.py` and an operator note.
+- Session order lives in the `alora_ses` namespace of `alora_nvs`
+  (ADR-071). The Gateway saves its next session number before its first
+  Beacon and starts no session when it cannot; a Client saves its highest
+  confirmed session once per newer session. Never write it per frame.
 - Runtime never installs, repairs or generates persistent credentials.
   `config save` works only while the radio is off and must match the
   credential record. Configuration edits are staged, validated, saved

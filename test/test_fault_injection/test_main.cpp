@@ -292,13 +292,6 @@ void repeated_brownouts_lose_nothing_durable() {
 
 // ---------------------------------------------------------------- stress
 
-// The boot ID of the newest Gateway session that has sent a Beacon.
-uint32_t currentGatewayBoot(const LinkPair& net) {
-    for (auto it = net.history.rbegin(); it != net.history.rend(); ++it)
-        if (MessageType(it->bytes[3]) == MessageType::BEACON) return get32(it->bytes + 12);
-    return 0;
-}
-
 // A long randomized run with a fixed seed. Faults: packet loss, late events,
 // replays, loop stalls, Client and Gateway resets, brownouts and jamming
 // windows. Invariants: no false ACK (CheckedStore), no record stored twice,
@@ -322,18 +315,13 @@ void long_randomized_stress_keeps_every_invariant() {
         const uint64_t end = (fleet.net.now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs;
         while (fleet.net.now < end) {
             fleet.net.tick();
-            // Replays of any earlier Request, Grant, DATA or bitmap from any
-            // session, and of any earlier Beacon of the current Gateway session
-            // (ERR-103, fixed by the Beacon lattice, ADR-069). Beacons of older
-            // sessions are left out: a Client whose session went silent still
-            // answers one, with backoff (ERR-105,
-            // replayed_old_session_beacons_back_off_the_client). The newest
-            // packet may still be on air; a replay cannot precede it.
+            // Replays of any earlier packet, Beacons included, from any session:
+            // the Beacon lattice (ADR-069, ERR-103) and the session floor
+            // (ADR-071, ERR-105) refuse stale Beacons. The newest packet may
+            // still be on air; a replay cannot precede it.
             if (rng.perMille(1) && fleet.net.history.size() > 1) {
                 const auto& packet = fleet.net.history[rng.below(unsigned(fleet.net.history.size() - 1))];
-                if (MessageType(packet.bytes[3]) != MessageType::BEACON ||
-                    get32(packet.bytes + 12) == currentGatewayBoot(fleet.net))
-                    injected += fleet.net.inject(rng.below(kClients + 1), packet);
+                injected += fleet.net.inject(rng.below(kClients + 1), packet);
             }
             if (rng.perMille(1)) fleet.net.node(rng.below(kClients + 1)).pausedUntil = fleet.net.now + rng.below(200000);
         }
@@ -466,44 +454,76 @@ void missed_beacon_replay_moves_the_request_at_most_by_the_tolerance() {
     }
 }
 
-// Beacons of an older Gateway session, replayed in lattice order while the
-// confirmed session is silent, are new to the Client. Its Requests to that
-// unconfirmed session back off: 1, 1, 2, 4, 8 and then 16 periods apart.
-// When a real Gateway returns, the Client confirms the new session.
-void replayed_old_session_beacons_back_off_the_client() {
+// ERR-105, fixed by ordered Gateway sessions (ADR-071). Beacons of an
+// older Gateway session, replayed in lattice order while the confirmed
+// session is silent and after the Client has reset, carry a session number
+// below the Client's saved floor. The Client refuses them before the
+// signature check and sends nothing. When the Gateway returns with a new
+// session, the Client confirms it and raises its floor.
+void replayed_old_session_beacons_are_refused_by_the_session_floor() {
     LinkPair net(1, AcceptAll::sink, nullptr);
     const uint8_t sample[4] = {5, 6, 7, 8};
     net.runFrames(42);
     std::vector<CapturedPacket> old;  // Session 1 Beacons, in frame order.
     for (const auto& p : net.history) if (MessageType(p.bytes[3]) == MessageType::BEACON) old.push_back(p);
     TEST_ASSERT_TRUE(old.size() >= 40);
-    // Two more Gateway sessions: the Client confirms the newest and retires
-    // the one before, so session 1 is neither confirmed nor retired.
+    TEST_ASSERT_EQUAL_UINT32(1, get32(old.front().bytes + 12));
     for (int session = 0; session < 2; ++session) {
         net.restart(0);
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
         net.runFrames(4);
         TEST_ASSERT_FALSE(net.client().port->pending());
     }
+    uint32_t lastBeaconSession = 0;  // Sessions are numbered 1, 2, 3.
+    for (const auto& p : net.history)
+        if (MessageType(p.bytes[3]) == MessageType::BEACON) lastBeaconSession = get32(p.bytes + 12);
+    TEST_ASSERT_EQUAL_UINT32(3, lastBeaconSession);
+    TEST_ASSERT_EQUAL_UINT32(3, net.client().security->sessionFloor());
     net.power(0, false);  // The confirmed session falls silent.
+    net.restart(1);       // The Client resets; its floor is in flash.
+    TEST_ASSERT_EQUAL_UINT32(3, net.client().security->sessionFloor());
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
     net.runFrames(2);
-    unsigned requests = 0;
     const unsigned transmitted = net.client().radio.successfulTxStarts;
     for (size_t i = 0; i < 40; ++i) {
         // Each replay ends one period after the previous one, on session 1's lattice.
         net.runUntil((net.now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs + 5000000);
         bool injected = false;
         while (!injected) { net.tick(); injected = net.inject(1, old[i]); }
-        const uint64_t sent = nextClientRequest(net, net.now + 3000000);
-        if (sent) ++requests;
+        TEST_ASSERT_EQUAL_UINT64(0, nextClientRequest(net, net.now + 3000000));
+    }
+    TEST_ASSERT_EQUAL_UINT(transmitted, net.client().radio.successfulTxStarts);
+    TEST_ASSERT_EQUAL_UINT32(0, net.client().link->telemetry().frame);
+    net.power(0, true);  // A new Gateway session, number 4.
+    net.runFrames(4);
+    TEST_ASSERT_FALSE_MESSAGE(net.client().port->pending(), "The Client did not confirm the returning Gateway");
+    TEST_ASSERT_EQUAL_UINT32(4, net.client().security->sessionFloor());
+}
+
+// A Client that has never confirmed a session has no floor. Beacons of an
+// unconfirmed session elicit Requests that back off: 1, 1, 2, 4, 8 and then
+// 16 periods apart, so replays cannot spend its airtime budget.
+void requests_to_an_unconfirmed_session_back_off() {
+    LinkPair net(1, AcceptAll::sink, nullptr);
+    net.runFrames(42);
+    std::vector<CapturedPacket> old;
+    for (const auto& p : net.history) if (MessageType(p.bytes[3]) == MessageType::BEACON) old.push_back(p);
+    TEST_ASSERT_TRUE(old.size() >= 40);
+    net.power(0, false);
+    net.restart(1);
+    TEST_ASSERT_EQUAL_UINT32(0, net.client().security->sessionFloor());
+    const uint8_t sample[4] = {5, 6, 7, 8};
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
+    net.runFrames(2);
+    unsigned requests = 0;
+    for (size_t i = 0; i < 40; ++i) {
+        net.runUntil((net.now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs + 5000000);
+        bool injected = false;
+        while (!injected) { net.tick(); injected = net.inject(1, old[i]); }
+        if (nextClientRequest(net, net.now + 3000000)) ++requests;
     }
     std::printf("CANDIDATE_BACKOFF,replays=40,requests=%u\n", requests);
-    TEST_ASSERT_EQUAL_UINT(requests, net.client().radio.successfulTxStarts - transmitted);
     TEST_ASSERT_TRUE_MESSAGE(requests >= 2 && requests <= 6, "Requests to an unconfirmed session did not back off");
-    net.power(0, true);  // A new Gateway session.
-    net.runFrames(20);
-    TEST_ASSERT_FALSE_MESSAGE(net.client().port->pending(), "The Client did not confirm the returning Gateway");
 }
 
 // A Client whose clock error exceeded the assumed drift would refuse every
@@ -553,7 +573,8 @@ int main() {
     RUN_TEST(long_randomized_stress_keeps_every_invariant);
     RUN_TEST(soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning);
     RUN_TEST(missed_beacon_replay_moves_the_request_at_most_by_the_tolerance);
-    RUN_TEST(replayed_old_session_beacons_back_off_the_client);
+    RUN_TEST(replayed_old_session_beacons_are_refused_by_the_session_floor);
+    RUN_TEST(requests_to_an_unconfirmed_session_back_off);
     RUN_TEST(beacon_anchor_expires_after_an_hour_without_beacons);
     return UNITY_END();
 }

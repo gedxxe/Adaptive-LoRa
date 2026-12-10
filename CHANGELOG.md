@@ -63,6 +63,24 @@ partition; the credential record and `alora_nvs` are unchanged.
   served every 450 s instead of 400 s at 32 B. Revision 2 and 3 boards do
   not interoperate. New log lines `beacon_off_lattice`, `session_hold` and
   `REQUEST_SF`; the Client display shows `SESS HOLD`.
+- Gateway sessions are numbered and saved in a new `alora_ses` namespace
+  of `alora_nvs`; a Client saves its highest confirmed session and refuses
+  Beacons of older sessions across resets (ERR-105, ADR-071).
+  `SECURE_PROFILE` reports `generation`, `session` and `session_floor`.
+  Installing with `--replace` clears `alora_ses`; reinstall a Gateway of a
+  live generation with `--gateway-session-floor`.
+- `secure_provision.py` writes `generation.json`; `--previous` chains
+  generations and keeps revocations. The installer refuses changed images,
+  generations that do not descend from the board's and revoked positions
+  registered again (ADR-072).
+- A stuck or biased startup entropy source keeps the radio off. New
+  known-answer tests (RFC 6979, RFC 4231) and the `test_fuzz` suite. The
+  platform is pinned to the pioarduino 55.03.311 release URL (ERR-107,
+  ADR-073).
+- [Security policy](SECURITY.md), [threat model](docs/en/THREAT_MODEL.md)
+  and [secure deployment checklist](docs/en/SECURE_DEPLOYMENT.md).
+  Core dumps can hold stack contents in plaintext flash; decommissioning
+  erases the whole flash (ERR-108).
 
 ## 0.3.0-alpha.1 — 2026-12-09
 

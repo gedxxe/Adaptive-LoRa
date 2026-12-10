@@ -34,7 +34,7 @@ struct Nvs final : ConfigStorage {
     uint8_t roleBlob[kConfigBlobSize]{};
     size_t roleLength = 0;
     std::unique_ptr<soak::Credentials> credentials;
-    bool session = false, credentialSession = false;
+    bool session = false, credentialSession = false, sessionState = false;
     unsigned roleWrites = 0;
     void provision(const DeviceConfig& c, uint16_t registered = 8) {
         TEST_ASSERT_TRUE(encodeConfig(c, roleBlob, sizeof(roleBlob)));
@@ -52,7 +52,8 @@ struct Nvs final : ConfigStorage {
     }
     bool begin(const char* name, bool) override {
         TEST_ASSERT_FALSE_MESSAGE(session, "nested NVS session");
-        credentialSession = !std::strcmp(name, "alora_sec");
+        credentialSession = !std::strcmp(name, "alora_sec") || !std::strcmp(name, "alora_ses");
+        sessionState = !std::strcmp(name, "alora_ses");
         if (credentialSession) {
             if (!credentials) return false;
             session = true;
@@ -72,7 +73,8 @@ struct Nvs final : ConfigStorage {
         std::memcpy(output, roleBlob, roleLength);
         return roleLength;
     }
-    size_t putBytes(const char*, const void* bytes, size_t length) override {
+    size_t putBytes(const char* key, const void* bytes, size_t length) override {
+        if (sessionState) return credentials->putBytes(key, bytes, length);  // alora_ses (ADR-071).
         TEST_ASSERT_FALSE_MESSAGE(credentialSession, "runtime must never write credentials");
         if (length != sizeof(roleBlob)) return 0;
         std::memcpy(roleBlob, bytes, length);
@@ -81,7 +83,10 @@ struct Nvs final : ConfigStorage {
         ++roleWrites;
         return length;
     }
-    void end() override { session = credentialSession = false; }
+    void end() override {
+        if (credentialSession && credentials) credentials->end();
+        session = credentialSession = sessionState = false;
+    }
 };
 
 struct Device {
