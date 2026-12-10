@@ -1,0 +1,181 @@
+{
+  "claims": [
+    {
+      "id": "058-H1",
+      "text": "Freshness selection lowers mean normalized age and the share of time above twice the reporting period against rotation.",
+      "scope": "Frame-level model with the corrected handoff. Mean age was lower in 46 of 48 scenarios and time above twice the period was lower in 44.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {"path": "docs/research/FRESHNESS_SCHEDULING.md", "evidence": "MODEL"},
+        {"path": "logs/test/iteration-058-freshness-final-analysis.txt", "evidence": "MODEL"}
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "058-H2",
+      "text": "Dividing the freshness index by the calendar slot cost lowers mean normalized age further.",
+      "scope": "The H2 objective in the iteration 058 model grid and its independent ten-seed validation.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {"path": "docs/research/FRESHNESS_SCHEDULING.md", "evidence": "MODEL"},
+        {"path": "logs/test/iteration-058-freshness-validation-report.txt", "evidence": "MODEL"}
+      ],
+      "status": "REFUTED"
+    },
+    {
+      "id": "058-revisit",
+      "text": "With freshness selection, each position is visited again within 2 × sweep + N − 1 sent frames.",
+      "scope": "The group-selection bound for N positions and the current rotation sweep. A turn counts when the Gateway observes Beacon completion.",
+      "evidence": "ANALYTICAL",
+      "physical": false,
+      "artifacts": [
+        {"path": "docs/research/FRESHNESS_SCHEDULING.md", "evidence": "ANALYTICAL"},
+        {"path": "src/common/protocol/freshness_scheduler.cpp", "evidence": "ANALYTICAL"}
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "058-ERR-109",
+      "text": "Replacing an uncommitted latest-value sample reduces normalized age with either selection rule.",
+      "scope": "Ten Clients over the fake radio with two reporting periods and seeds 11 and 12. The ablation disables port replacement.",
+      "evidence": "HOST_SM",
+      "physical": false,
+      "artifacts": [
+        {"path": "logs/test/iteration-058-review-native.log", "evidence": "HOST_SM"},
+        {"path": "logs/test/iteration-058-review-one-behind-ablation.log", "evidence": "HOST_SM"}
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "058-duty-capacity",
+      "text": "The signed control plane limits the number of transmissions available under the 1% duty budget.",
+      "scope": "Iteration 058 ID_920_923 scenarios. The model observed 10.4–14.3 sent frames per hour across policies and scenarios.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {"path": "docs/research/FRESHNESS_SCHEDULING.md", "evidence": "MODEL"},
+        {"path": "logs/test/iteration-058-freshness-final-analysis.txt", "evidence": "MODEL"}
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "058-host-selection",
+      "text": "The model benchmark averaged 12.5, 44.2 and 82.6 µs per freshness selection at 16, 64 and 128 positions.",
+      "scope": "Host benchmark with 2,000 inputs per size and 100 selections per timed block.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {"path": "logs/test/iteration-058-selection-bench.log", "evidence": "MODEL"}
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "059-H1",
+      "text": "Freshness improves normalized age relative to matched rotation under heterogeneous load.",
+      "scope": "Access-policy comparisons within SF groups. The scheduling sweep varies population, traffic, payload, deadline and airtime budget.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {"path": "tools/experiments/configs/eval_scheduling.json", "evidence": "MODEL"},
+        {"path": "tools/experiments/configs/validation.json", "evidence": "MODEL"}
+      ],
+      "status": "PENDING"
+    },
+    {
+      "id": "059-H2",
+      "text": "The cost divisor improves normalized age relative to the freshness index without it.",
+      "scope": "Direct FR_COST versus FRESHNESS contrasts within each SF group, with held-out seed checks.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {"path": "tools/experiments/configs/eval_scheduling.json", "evidence": "MODEL"},
+        {"path": "tools/experiments/configs/validation.json", "evidence": "MODEL"}
+      ],
+      "status": "PENDING"
+    },
+    {
+      "id": "059-duty-capacity",
+      "text": "As the modeled duty budget drops, fewer frames are sent and normalized age rises.",
+      "scope": "The scheduling profile sweep across fixed offered load, with a population and profile block.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {"path": "tools/experiments/configs/eval_scheduling.json", "evidence": "MODEL"}
+      ],
+      "status": "PENDING"
+    },
+    {
+      "id": "059-selection",
+      "text": "Freshness selection takes longer on the host as the registry grows.",
+      "scope": "Selection timing within SF groups across 8, 16, 64 and 128 Clients.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {"path": "tools/experiments/configs/eval_scheduling.json", "evidence": "MODEL"}
+      ],
+      "status": "PENDING"
+    },
+    {
+      "id": "059-sf",
+      "text": "Adaptive SF policies improve normalized age across the modeled link regimes.",
+      "scope": "All eight SF policies crossed with rotation and freshness at matched seeds.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {"path": "tools/experiments/configs/eval_sf_policy.json", "evidence": "MODEL"}
+      ],
+      "status": "PENDING"
+    },
+    {
+      "id": "059-recovery",
+      "text": "The effect of restarts and launch errors on normalized age differs across policies.",
+      "scope": "Gateway and Client restart, clock drift and timing-jitter sweeps.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {"path": "tools/experiments/configs/eval_robustness.json", "evidence": "MODEL"}
+      ],
+      "status": "PENDING"
+    },
+    {
+      "id": "physical-range",
+      "text": "Range and delivery versus distance on the SX1262 pair.",
+      "scope": "Field path with documented site, antennas and RF settings.",
+      "evidence": "FIELD",
+      "physical": true,
+      "artifacts": [],
+      "status": "NOT MEASURED"
+    },
+    {
+      "id": "physical-timing",
+      "text": "Radio retune, software launch, clock drift and group selection times on the ESP32-S3.",
+      "scope": "Instrumented SX1262 and ESP32-S3 bench run.",
+      "evidence": "BENCH",
+      "physical": true,
+      "artifacts": [],
+      "status": "NOT MEASURED"
+    },
+    {
+      "id": "physical-energy",
+      "text": "Radio and Client energy for the two scheduling rules.",
+      "scope": "Bench current and voltage trace with the radio state and workload recorded.",
+      "evidence": "BENCH",
+      "physical": true,
+      "artifacts": [],
+      "status": "NOT MEASURED"
+    },
+    {
+      "id": "physical-B13",
+      "text": "Freshness and rotation differ in on-air normalized age and time over twice the period.",
+      "scope": "B13 matched-workload and same-Client bench comparison.",
+      "evidence": "BENCH",
+      "physical": true,
+      "artifacts": [
+        {"path": "docs/agents/BACKLOG.md", "evidence": "BENCH"}
+      ],
+      "status": "NOT MEASURED"
+    }
+  ]
+}

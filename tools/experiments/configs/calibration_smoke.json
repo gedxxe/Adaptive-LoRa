@@ -1,0 +1,67 @@
+{
+  "name": "calibration_smoke",
+  "purpose": "calibration",
+  "evidence": "MODEL",
+  "engine": {
+    "path": "{out}/build/lora_experiment{exe}",
+    "build_command": [
+      "{cxx}",
+      "-std=c++17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Iinclude",
+      "-Isrc",
+      "tools/experiments/engine/lora_experiment.cpp",
+      "src/app/adr_policy.cpp",
+      "src/common/protocol/freshness_scheduler.cpp",
+      "src/common/protocol/multiclient_protocol.cpp",
+      "src/common/protocol/frame_codec.cpp",
+      "src/common/radio/airtime_accountant.cpp",
+      "src/common/config/rf_compliance.cpp",
+      "-o",
+      "{engine}"
+    ],
+    "compiler_version_command": [
+      "{cxx}",
+      "--version"
+    ],
+    "sources": [
+      "tools/experiments/engine",
+      "src/app/adr_policy.cpp",
+      "src/app/adr_policy.h",
+      "src/common/protocol",
+      "src/common/radio",
+      "src/common/config",
+      "include"
+    ]
+  },
+  "base_scenario": {
+    "clients": 4,
+    "hours": 1,
+    "period_mix": "fixed:60",
+    "rf": "homogeneous:6"
+  },
+  "factors": {},
+  "policies": [
+    ["LEGACY", "ROTATION"],
+    ["LEGACY", "FRESHNESS"]
+  ],
+  "metric_families": {
+    "freshness": {"aoi_norm_mean": "lower"},
+    "delivery": {"app_delivery_ratio": "higher"}
+  },
+  "precision": {
+    "start": 10,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "max": 10
+  },
+  "reference_policy": ["LEGACY", "ROTATION"],
+  "primary_metric": "aoi_norm_mean",
+  "seed_start": 1,
+  "bootstrap": {
+    "resamples": 100,
+    "seed": 59001
+  }
+}
