@@ -154,7 +154,14 @@ $\rho=100$ ppm, an assumed clock error that is NOT MEASURED. The check runs
 before the signature check. A missed Beacon replayed later therefore
 moves a Client's calendar by at most that bound (ERR-103). After an hour
 without an accepted Beacon the anchor expires, so a larger clock error
-cannot lock a Client out for longer.
+cannot lock a Client out for longer. A Beacon never starts before its
+lattice point, so an anchor that no Grant has confirmed gives way to a
+newer frame that starts earlier than the anchor predicts by more than the
+bound: such an anchor came from a stale copy, for example the first
+Beacon after a reset. A Beacon that replaced an anchor, and the first
+Beacon of the floor's session after a reset, only anchor the Client; it
+sends its Request after the next Beacon lands on the lattice (ADR-079,
+ERR-119).
 
 ### Schedule timing
 

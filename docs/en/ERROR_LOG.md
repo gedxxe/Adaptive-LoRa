@@ -2300,3 +2300,35 @@ delivery, and the listing states both rules as the firmware runs them.
 The stored figures reproduced byte for byte from the source before the
 edit (MiKTeX pdfTeX 4.18, `pdftoppm -r 288`); only the Gateway page
 changed after it.
+
+## ERR-119 — A stale Beacon copy could lock a reset Client out of its session
+
+Severity MEDIUM. Status FIXED — VERIFIED on the host. Iteration 062,
+`src/app/multiclient_link.cpp` (`acceptBeacon`, `expectedSecurePacket`).
+
+After iteration 061 the native run with every SF option failed
+`long_randomized_stress_keeps_every_invariant`: Client 2 kept eight
+records after the drain and had missed Beacons for 110 periods. The case
+passed before only because its random sequence did not reach the path.
+Trace of the Client (iteration 062 lane S): the stress test reset it,
+which keeps the session floor in flash but not the lattice anchor; a
+re-injected copy of session 5, frame 31, recorded about 820 s earlier,
+became its first Beacon and its anchor; every live Beacon of session 5
+then missed that lattice and was refused, until the one-hour anchor
+expiry. With the stress schedule on its own random stream, the same run
+then found a second path of the same cause: a reset Client took a stale
+copy of its floor's session as its first Beacon and sent a Request on
+that calendar while the restarted Gateway's Beacon was on air.
+
+Fix (ADR-079): a Beacon never starts before its lattice point, so a
+newer frame that starts before the point an unconfirmed anchor predicts,
+by more than the tolerance, replaces that anchor; a delayed copy still
+fails the lattice (ERR-103). A Beacon that replaced an anchor, and the
+first Beacon of the floor's session after a reset, only anchor the
+Client; it sends its Request after the next Beacon lands on that
+lattice. `stale_beacon_after_a_reset_cannot_lock_out_the_live_session`
+fails before the fix (the Client stayed at frame 6 while the Gateway was
+at frame 50) and passes after it. The stress test now draws samples,
+resets, brownouts and jams from their own stream, so a protocol change
+cannot remove the faults its last assertions require.
+[Red run](../../logs/test/iteration-062-red-stale-anchor.log)

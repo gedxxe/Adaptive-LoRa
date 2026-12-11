@@ -390,6 +390,19 @@ bool MulticlientLink::transmit(const Frame& f, const uint8_t* bytes, size_t leng
     return !code;
 }
 
+// A Beacon never starts before its lattice point; a delay only moves a copy
+// later. A newer frame that starts before the point an unconfirmed anchor
+// predicts, by more than the tolerance, therefore shows that the anchor came
+// from a stale copy of an older Beacon, for example the first Beacon after a
+// reset. Without this every live Beacon misses that lattice until the anchor
+// expires an hour later (ERR-119, ADR-079). A delayed copy still fails the
+// lattice (ERR-103), and a confirmed anchor stays strict.
+bool MulticlientLink::replacesUnconfirmedAnchor(uint64_t start, uint32_t frame) const {
+    if (security_.candidateConfirmed() || frame <= frameId_) return false;
+    const uint64_t gap = uint64_t(frame - frameId_) * kAdaptivePeriodUs;
+    return start + beaconToleranceUs(gap) < anchorStart_ + gap;
+}
+
 bool MulticlientLink::expectedSecurePacket(const RadioEvent& event, uint64_t at) const {
     if (event.length < kHeaderSize || get16(event.bytes + 6) != config_.networkId ||
         get16(event.bytes + 24) != kScheduleVersion) return false;
@@ -415,7 +428,8 @@ bool MulticlientLink::expectedSecurePacket(const RadioEvent& event, uint64_t at)
         if (gatewayBoot_ && get32(event.bytes + 12) == gatewayBoot_) {
             const uint8_t count = event.length > kHeaderSize + 4 ? event.bytes[kHeaderSize + 4] : 0;
             return count && count <= kMaxClients &&
-                beaconOnLattice(beaconStart(at, count), get32(event.bytes + 16), anchorStart_, frameId_, beaconAt_, at);
+                (beaconOnLattice(beaconStart(at, count), get32(event.bytes + 16), anchorStart_, frameId_, beaconAt_, at) ||
+                 replacesUnconfirmedAnchor(beaconStart(at, count), get32(event.bytes + 16)));
         }
         return !security_.candidateConfirmed() || at + kSlotGuardUs + kSignedDelayUs >= beaconAt_ + roster_.periodUs;
     }
@@ -884,11 +898,23 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
     // A new session is fresh to the Client once its current one has been
     // silent for a period and a guard (ADR-052).
     bool onTime;
-    if (sameBoot && gatewayBoot_) onTime = beaconOnLattice(start, beacon.frameId, anchorStart_, frameId_, beaconAt_, now);
-    else if (restoreConfirmed)
+    // Set when this Beacon only anchors the Client, which then sends nothing
+    // until a Beacon lands on that lattice (ERR-119, ADR-079).
+    bool anchorOnly = false;
+    if (sameBoot && gatewayBoot_) {
+        onTime = beaconOnLattice(start, beacon.frameId, anchorStart_, frameId_, beaconAt_, now);
+        anchorOnly = !onTime && replacesUnconfirmedAnchor(start, beacon.frameId);
+        onTime = onTime || anchorOnly;
+    } else if (restoreConfirmed) {
         onTime = beaconOnLattice(start, beacon.frameId, confirmedAnchorStart_, security_.confirmedFrame(),
                                  confirmedAnchorAt_, now);
-    else onTime = !gatewayBoot_ || now >= beaconAt_ + roster_.periodUs + kSlotGuardUs;
+    } else {
+        onTime = !gatewayBoot_ || now >= beaconAt_ + roster_.periodUs + kSlotGuardUs;
+        // After a reset the Client keeps its floor but not its anchor. A Beacon
+        // of the floor's own session may be a stale copy of an older frame,
+        // so its calendar is not trusted for a Request yet.
+        anchorOnly = !security_.candidateConfirmed() && beacon.bootId == security_.sessionFloor();
+    }
     if (stale || !onTime) {
         ++telemetry_.staleBeacons;
         log_.event("V3_DROP", stale ? "stale_beacon" : "beacon_off_lattice", &beacon);
@@ -911,6 +937,14 @@ void MulticlientLink::acceptBeacon(uint64_t now, const Frame& beacon) {
     displayQuietUntil_ = now + roster_.periodUs - air - kSignedDelayUs;
     // With no observed grant, a grant to other nodes may have been lost.
     displayQuietAt_ = displayQuietUntil_ - kAdaptiveTailUs / 2;
+    // A replaced anchor, or the first Beacon of the floor's session after a
+    // reset, may be a stale copy: a newer stale copy also starts early against
+    // a stale anchor. The Client anchors on it but sends nothing until a
+    // Beacon lands on that lattice, one period later (ERR-119, ADR-079).
+    if (anchorOnly) {
+        log_.event("V3_REQUEST_TX", "anchor_unconfirmed", &beacon);
+        return;
+    }
     const int index = roster_.indexOf(config_.nodeId);
     // A pending report stays owned by the port until its group is offered.
     if (index < 0) {

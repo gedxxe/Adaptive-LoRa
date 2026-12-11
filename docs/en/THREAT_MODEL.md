@@ -209,7 +209,7 @@ encryption state and stops when any is set.
 |---|---|---|---|
 | RR1 | Physical access exposes every key: flash is plaintext and the console is open | Flash encryption and Secure Boot are off; enabling them is irreversible | Deferred during research (ADR-074); enclosures without USB access |
 | RR2 | A core dump can store stack contents, including derived keys | Core dump to flash is on in the SDK build | Erase at decommissioning; evaluate a custom SDK build |
-| RR3 | A Client that has never confirmed a session answers a replayed Beacon of any session, with backoff | It has no floor yet | Install Clients before the Gateway's first session, or accept |
+| RR3 | A Client that has never confirmed a session answers a replayed Beacon of any session, with backoff | It has no floor yet. Since ADR-079 a reset Client sends no Request on the first Beacon of its floor's session until a second one lands on that lattice, and a stale anchor gives way to an earlier live frame (ERR-119) | Install Clients before the Gateway's first session, or accept |
 | RR4 | After a Client reset, a replayed earlier Beacon of the current session can elicit one Request | No lattice anchor exists yet | Accept; bounded to one Request per reset plus backoff |
 | RR5 | The freshness bound rests on an assumed 100 ppm drift | NOT MEASURED | Bench drift measurement (B10) |
 | RR6 | A raw flash write can restore an older generation or Gateway registry | No hardware anti-rollback | As RR1 |

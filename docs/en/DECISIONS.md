@@ -1112,3 +1112,18 @@ ordinary recovery, so the downshift-after-outage behavior that ADR-070
 protected is unchanged, and the trial stays temporary until a receipt
 confirms it. The cost is SF10 airtime for a Client whose SF9 Requests
 were lost for another reason, until the usual downshift.
+
+## ADR-079 — Unconfirmed Beacon anchors give way to earlier live frames
+
+A Client's lattice anchor (ADR-069) that no Grant has confirmed may come
+from a stale copy of an older Beacon, for example the first Beacon after a
+reset, when the Client keeps its session floor (ADR-071) but not its
+anchor. A Beacon never starts before its lattice point; only a delay moves
+a copy later. A newer frame of the same session that starts before the
+point such an anchor predicts, by more than the lattice tolerance,
+therefore replaces the anchor. A Beacon that replaced an anchor, and the
+first Beacon of the floor's own session after a reset, only anchor the
+Client: it sends no Request in that frame and joins when the next Beacon
+lands on the lattice, one period later. A confirmed anchor stays strict
+(ERR-103), a delayed copy still fails the lattice, a new session above the
+floor keeps the backoff of RR3, and the wire is unchanged (ERR-119).

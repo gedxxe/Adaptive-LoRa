@@ -16,9 +16,9 @@ both decision logs. Change the row values only. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
 | Last iteration | 061 |
-| Last error entry | ERR-118 |
-| Last decision | ADR-078 |
-| Next numbers | Iteration 062, ERR-119, ADR-079 |
+| Last error entry | ERR-119 |
+| Last decision | ADR-079 |
+| Next numbers | Iteration 062, ERR-120, ADR-080 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 

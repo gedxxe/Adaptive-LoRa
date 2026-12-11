@@ -73,6 +73,7 @@ private:
     multiclient::Roster nextGroup(multiclient::Rotation& rotation, uint32_t frame) const;
     bool selectGroup();
     bool expectedSecurePacket(const RadioEvent& event, uint64_t receivedAt) const;
+    bool replacesUnconfirmedAnchor(uint64_t start, uint32_t frame) const;
     SecureLink& security_;
     uint8_t secureAuxiliary_[secure::challengeBytes]{};
     void logAdrFields(char* buffer, size_t size, uint8_t index, const AdrObservation& obs, const AdrReview& review) const;
