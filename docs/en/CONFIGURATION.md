@@ -44,7 +44,8 @@ both routes.
 | Workload | `workload` | — | `application`, `synthetic` | `synthetic`; `application` with `ADAPTIVE_LORA_SECURE_APP_ONLY` | Client only. `synthetic` queues a 32 B bench sample each report interval. `application` sends only what the application submits. |
 
 The credential record holds the registry size, 1–128, the credential
-generation and the keys. Only `tools/secure_provision.py` creates it.
+generation, the keys and, in format `AL08`, the network profile digest.
+`tools/secure_provision.py` creates it. The NVS key remains `alora_sec/v7`.
 
 Cross-field rules:
 
@@ -53,6 +54,9 @@ Cross-field rules:
 - A synthetic Client needs a payload ceiling of at least 32 B.
 - The role and IDs of the role record match the credential record, or
   the board stays in provisioning with `security_invalid_record`.
+- An `AL08` credential requires the provisioned frequency, TX power,
+  payload ceiling and regional profile ID to match its digest. A mismatch
+  reports `security_profile_mismatch` and keeps the radio disabled.
 - A Client drops a Beacon that announces a budget above its own ceiling
   and logs `V3_DROP` with `invalid_group`. A sample above the announced
   budget ends as `NOT_ADMITTED`.
@@ -110,6 +114,22 @@ so a schema 3 board stays in provisioning there.
 The checksum detects accidental damage. Every save reads the record
 back and compares it byte for byte. [Migrate or roll back firmware](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
 
+## Credential network profile binding
+
+`AL08` changes the credential magic from `AL07` and appends 32 B after
+the existing keys. The digest is SHA-256 over 7 B in this order: frequency
+in kHz as a little-endian 32-bit unsigned integer, TX power in dBm as a
+signed byte, payload ceiling in bytes and regional profile ID as two
+unsigned bytes. Format 2 of `generation.json` records these four values
+under `network_profile`. The installer checks the manifest against both
+records before connecting to the board. The role schema and wire version
+stay at 3 and 7, respectively.
+
+Older `AL07` credentials still load with a valid role record. Boot logs
+`SECURITY_WARNING` with `legacy_unbound_profile`, and `SECURE_PROFILE`
+reports `profile_binding=legacy`. New credentials that pass the check
+report `profile_binding=bound`.
+
 ## Schedulability and memory
 
 Every buffer holds the 64 B DATA limit, so the payload ceiling changes
@@ -150,15 +170,18 @@ Provisioning is offline and changes take effect after a reboot.
    from a [deployment profile](#deployment-profiles) or its options, and
    install them with `tools/install_secure_nvs.py`, as in the
    [setup guide](BENCH_RUNBOOK.md#provision-a-new-network). A new
-   frequency, TX power or payload ceiling needs new records on every
-   board of the network.
+   frequency, TX power, payload ceiling or regional profile ID needs a new
+   credential generation on every active board. Follow the
+   [re-provisioning procedure](SECURE_DEPLOYMENT.md#re-provision-the-network-profile).
 2. On a board in provisioning mode, the console stages changes with
    `config set <key> <value>`, shows them with `config show` and
    writes them with `config save`. A save validates the whole role record,
    including the regional profile checks, writes schema 3, reads it back
    and compares it, then asks for a
-   reboot. Recheck `status` after reboot for the credential match and
-   schedule feasibility. A running board refuses `config save` with
+   reboot. The console writes only the role record. For a board with
+   `AL08` credentials, keep its four bound fields at the generation's
+   values when saving local settings. Recheck `status` after reboot for
+   the credential match and schedule feasibility. A running board refuses `config save` with
    `secure_config_install_offline`.
 
 ## Deployment profiles

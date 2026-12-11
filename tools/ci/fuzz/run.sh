@@ -14,7 +14,7 @@ fi
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:abort_on_error=1}"
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1:halt_on_error=1}"
 for target in "$@"; do
-    # AL07 Gateway records can hold 128 keys (2108 bytes plus headroom).
+    # AL08 Gateway records can hold 128 keys (2140 bytes plus headroom).
     max_len=512
     if [ "$target" = credentials ]; then max_len=2304; fi
     mkdir -p "$OUT/artifacts/$target"

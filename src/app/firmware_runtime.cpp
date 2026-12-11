@@ -88,10 +88,10 @@ void FirmwareRuntime::status() {
     log_.text(line);
     std::snprintf(line, sizeof(line),
         "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u"
-        ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32,
+        ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32 ",profile_binding=%s",
         unsigned(multiclient::kScheduleVersion), unsigned(payload_.pending()),
         unsigned(syntheticWorkload()), security_.generationTag(), link_ ? link_->telemetry().session : 0u,
-        security_.sessionFloor());
+        security_.sessionFloor(), security_.profileBound() ? "bound" : security_.population() ? "legacy" : "unavailable");
     log_.text(line);
     // The effective radio settings: provisioned RF values, fixed modulation
     // and the board profile that bounds them.
@@ -175,6 +175,7 @@ void FirmwareRuntime::setup() {
     console_.begin(loaded_);
     if (display_) display_->start(static_cast<uint64_t>(esp_timer_get_time()));
     log_.event("BOOT", kFirmwareVersion);
+    if (security_.population() && !security_.profileBound()) log_.event("SECURITY_WARNING", "legacy_unbound_profile");
     log_.event(loadError_ ? "CONFIG_INVALID" : "CONFIG_VALID", loadError_ ? loadError_ : "loaded");
     if (loadError_) {
         log_.event("PROVISIONING", "radio_disabled");
