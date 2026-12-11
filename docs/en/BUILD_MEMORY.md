@@ -4619,3 +4619,39 @@ Codex usage limit held.
   SNR table.
 - Next: the full HOST_SM rerun with the fix and the claim 059-host
   status; bench items when boards are available.
+
+## Iteration 066 security, audit and partial lanes
+
+2026-12-12 WIB. Branch `claude/066-integration` from `main` `b352003`,
+merging `codex/066-audit` (lane D), which stacks on `codex/066-security`
+(lane C). Release `0.3.0-alpha.1`, unreleased, wire v7, schedule revision
+4, NVS layout and partition table unchanged. Claude supervised up to nine
+Codex workers (`gpt-6.2-sol`, effort medium). A stale login stopped one
+session, the 5 h usage limit stopped all of them once, and the Codex
+workspace then ran out of credits at about 05:00 WIB, an external
+blocker. Only lanes C and D finished; the others stay on their branches.
+
+- Lane C (ERR-108, ADR-082; H23): linker wrappers suppress SDK core dumps
+  and a linker script fails the build if the dump storage code links;
+  libFuzzer targets for the secure envelope and the credential loader
+  ran 601 s each without a finding; Unity is pinned to 2.6.1. Both
+  firmware builds returned 0 (54,056 B RAM, 465,104 B flash).
+- Lane D (audit): ERR-122 (a failed radio reinitialization kept the
+  driver initialized), ERR-123 (a timing-dependent capture test and a
+  byte-order-mark build log), the native platform pinned to 1.2.1, CI
+  timeouts and release gates measured against hosted runs, and a
+  contribution-to-evidence table in ALGORITHM_TRACEABILITY.md.
+- Lane evidence: native 407/407 with the defaults and with every SF
+  option, Python 204/204 on Linux, both firmware builds, actionlint,
+  `check_consistency.py` and `claims --check` returned 0.
+  [Native](../../logs/test/iteration-066-audit-native-green.log) ·
+  [Python](../../logs/test/iteration-066-audit-python-final.log)
+- Not integrated, on their branches: lane A `codex/066-evidence` (rerun
+  after ADR-081, unfinished), lane B `codex/066-turns` (aired-turn
+  bookkeeping done; the H20 idle exemption failed its preregistered host
+  gate), lane E `codex/066-control-airtime` (H19 model plans), lane F
+  `codex/066-profile-binding` (H13), and lanes G, J and K with no push.
+  Each needs a worker report and an audit before it merges.
+- Physical: NOT MEASURED.
+- Next: refill the Codex workspace credits, finish and integrate lanes
+  A, B, E, F, G, J and K.

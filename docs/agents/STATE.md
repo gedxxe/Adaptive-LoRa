@@ -15,16 +15,24 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 065 |
-| Last error entry | ERR-121 |
-| Last decision | ADR-081 |
-| Next numbers | Iteration 066, ERR-122, ADR-082 |
+| Last iteration | 066 |
+| Last error entry | ERR-123 |
+| Last decision | ADR-082 |
+| Next numbers | Iteration 067, ERR-124, ADR-083 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 066, 2026-12-12. Claude supervised up to nine Codex workers;
+the Codex workspace ran out of credits before most lanes finished.
+[Build record](../en/BUILD_MEMORY.md#iteration-066-security-audit-and-partial-lanes)
+
+- Merged: lane C (ERR-108 fixed for new dumps, ADR-082; security fuzz
+  targets; Unity pin) and lane D (ERR-122, ERR-123, CI hardening).
+- Open on branches: lanes A, B, E, F, G, J and K (see the build record).
 
 Iteration 065, 2026-12-11. Claude worked solo on H26 while the Codex
 usage limit held.

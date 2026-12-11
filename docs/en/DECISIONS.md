@@ -1163,3 +1163,17 @@ without an SNR, the ADR-078 trial starts unchanged. The rule uses only
 existing parameters and the Request SNR the Gateway already measures;
 the wire, calendar and NVS layout are unchanged. The threshold inherits
 the provisional SNR table and is NOT MEASURED on air.
+
+## ADR-082 — Suppress SDK core dumps with linker wrappers
+
+The prebuilt Arduino-ESP32 SDK writes ELF core dumps with task stacks to
+an unencrypted flash partition (ERR-108). The configuration cannot change
+without rebuilding the SDK libraries, removing the partition changes the
+flash map, and erasing at boot leaves a dump readable between a crash and
+the next boot. The firmware therefore links `esp_core_dump_init` and
+`esp_core_dump_write` to empty wrappers (`-Wl,--wrap`), the panic writer
+in IRAM, and `src/app/no_core_dump.ld` fails the link if the SDK dump
+storage code is linked. The partition table, NVS layout and wire are
+unchanged, and no eFuse, Secure Boot or flash encryption is involved
+(ADR-074). Crash diagnostics come from the reset reason and the serial
+log. A board run that crashes on purpose is NOT VERIFIED.

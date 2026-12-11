@@ -2404,3 +2404,39 @@ the fix, with the same SNR: 1.068, 0.454 and 78.9); freshness 0.645 and
 [Red run](../../logs/test/iteration-065-red-idle-boost.log) ·
 [Before](../../logs/test/iteration-065-hostsm-mixed-before-summary.csv) ·
 [After](../../logs/test/iteration-065-hostsm-mixed-after-summary.csv)
+
+Status note on ERR-108, iteration 066: FIXED for new dumps — VERIFIED on
+the host build, NOT VERIFIED on a board (ADR-082). Linker wrappers
+replace the prebuilt SDK's core dump initialization and panic writer, and
+a linker script fails the build if the SDK dump storage code is linked.
+A dump written by an older image stays in flash until the documented
+region erase, and a rollback to such an image restores the exposure.
+
+## ERR-122 — A failed radio reinitialization kept the driver initialized
+
+Severity MEDIUM. Status FIXED — VERIFIED on the host. Iteration 066,
+`src/common/radio/radio_driver.cpp`.
+
+After a radio restart whose `begin()` failed, the driver kept its earlier
+initialized flag, so a later receive start returned success on a radio
+that had not been configured. The driver now requires a new successful
+initialization before any radio operation. The new radio driver test
+fails on the previous driver and passes after the fix; the native suite
+passed 407/407 with the defaults and with every SF option.
+[Native](../../logs/test/iteration-066-audit-native-green.log) ·
+[Before](../../logs/test/iteration-066-audit-radio-original.log)
+
+## ERR-123 — Two tool checks depended on timing and file encoding
+
+Severity LOW. Status FIXED — VERIFIED on the host. Iteration 066,
+`tools/test_capture_bench.py`, `tools/ci/firmware_report.py`.
+
+`test_long_partial_line_is_streamed_with_4096_byte_reads` failed once in
+a full Windows run: its fake serial port relied on a 30 ms read and a
+100 ms join, and an injected 200 ms first read reproduced the failure.
+The fake ports now synchronize explicitly. The firmware report read a
+build log that started with a UTF-8 byte order mark and lost the source
+epoch; it now decodes with `utf-8-sig`. Both have red and green logs.
+[Capture red](../../logs/test/iteration-066-audit-capture-red.log) ·
+[Capture green](../../logs/test/iteration-066-audit-capture-green.log) ·
+[BOM red](../../logs/test/iteration-066-audit-bom-red.log)
