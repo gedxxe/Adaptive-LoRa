@@ -14,6 +14,7 @@ const char* RadioDriver::stateName() const {
     return "UNKNOWN";
 }
 int16_t RadioDriver::begin(const phy::RfSettings& rf) {
+    initialized_ = false;
     int16_t code = hardware_.begin(rf);
     if (code == radio_status::none) code = hardware_.explicitHeader();
     if (code == radio_status::none) code = hardware_.setCRC(2);
@@ -80,8 +81,8 @@ RadioEvent RadioDriver::poll(uint64_t nowUs) {
     const bool captured = hardware_.takeIrqTimestampUs(timestamp);
     if (!expired && !signalled && !captured) return event;
     // After expiry, only an edge captured during this TX can establish when it finished.
-    const bool capturedInTxWindow = expired && captured && timestamp <= nowUs && nowUs - timestamp <= txElapsed &&
-        timestamp >= txStartedAt_ && timestamp - txStartedAt_ < kTxTimeoutUs;
+    const bool capturedInTxWindow = expired && captured && timestamp >= txStartedAt_ &&
+        timestamp <= nowUs && timestamp - txStartedAt_ < kTxTimeoutUs;
     // This RadioLib getter has no error return; zero/irrelevant flags are ignored.
     const uint32_t flags = !expired || capturedInTxWindow ? hardware_.getIrqFlags() : 0;
     if (expired && (!(flags & radio_irq::txDone) || (flags & radio_irq::timeout))) {

@@ -109,6 +109,20 @@ $espTool = Join-Path $pioCore 'packages/tool-esptoolpy/esptool.py'
 5. 台架板卡恢复到当前版本时，重新构建当前镜像，为所有板卡安装沿用已保存撤销记录的全新架构 3 代次，再逐板检查。
    恢复流程不使用旧闪存快照。原始快照会恢复已撤销的密钥，并可能回退会话计数器或下限。
 
+### 升级时清除已有的核心转储
+
+当前固件会阻止 SDK 写入新的核心转储。升级后，旧固件写入的字节仍留在闪存中。曾运行旧固件的板卡上传当前镜像后，
+先核对当前分区表，再擦除从 `0x7F0000` 起的整个 64 KiB `coredump` 区域，然后恢复运行。使用已确认的端口和上文
+的 esptool 解释器。在私有工作目录中核对两条命令的退出码，并确认回读的每个字节都是 `0xFF`。
+
+```powershell
+& $espPython $espTool --chip esp32s3 --port COMx erase-region 0x7F0000 0x10000
+& $espPython $espTool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
+python -c "from pathlib import Path; raise SystemExit(Path('coredump.bin').read_bytes() != bytes([255]) * 0x10000)"
+```
+
+保留校验结果并删除回读文件。回退到旧镜像后，固件可能写入新的核心转储。再次升级后重复此步骤。
+
 <a name="decommission-a-board"></a>
 
 ## 退役板卡

@@ -1,0 +1,8 @@
+$ python .pio/audit-capture-stall.py (synchronized fixture, injected 200 ms read stall)
+test_long_partial_line_is_streamed_with_4096_byte_reads (test_capture_bench.CaptureTests.test_long_partial_line_is_streamed_with_4096_byte_reads) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.350s
+
+OK
+Exit code: 0

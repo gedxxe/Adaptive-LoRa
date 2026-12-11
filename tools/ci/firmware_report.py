@@ -83,7 +83,7 @@ def main(argv=None):
     parser.add_argument("--variant", default="default", help="name of the build option set")
     args = parser.parse_args(argv)
 
-    parsed = parse_log(args.log.read_text(encoding="utf-8", errors="replace"))
+    parsed = parse_log(args.log.read_text(encoding="utf-8-sig", errors="replace"))
     budget = json.loads(args.budget.read_text(encoding="utf-8"))
     slot = app_slot_bytes(args.partitions)
     files, problems = {}, []

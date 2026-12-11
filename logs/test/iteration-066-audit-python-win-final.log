@@ -1,0 +1,47 @@
+$ python -m unittest test_capture_bench test_ci_tools -v (Windows)
+test_disconnect_preserves_partial_bytes_and_error (test_capture_bench.CaptureTests.test_disconnect_preserves_partial_bytes_and_error) ... ok
+test_distinct_port_check_understands_win32_alias (test_capture_bench.CaptureTests.test_distinct_port_check_understands_win32_alias) ... ok
+test_existing_directory_is_not_overwritten (test_capture_bench.CaptureTests.test_existing_directory_is_not_overwritten) ... ok
+test_final_metadata_failure_leaves_running_marker (test_capture_bench.CaptureTests.test_final_metadata_failure_leaves_running_marker) ... ok
+test_gateway_and_eight_clients_keep_independent_streams (test_capture_bench.CaptureTests.test_gateway_and_eight_clients_keep_independent_streams) ... ok
+test_group_rejects_duplicate_clients_and_more_than_eight (test_capture_bench.CaptureTests.test_group_rejects_duplicate_clients_and_more_than_eight) ... ok
+test_initial_metadata_failure_never_opens_ports (test_capture_bench.CaptureTests.test_initial_metadata_failure_never_opens_ports) ... ok
+test_interrupt_is_incomplete_exit130 (test_capture_bench.CaptureTests.test_interrupt_is_incomplete_exit130) ... ok
+test_long_partial_line_is_streamed_with_4096_byte_reads (test_capture_bench.CaptureTests.test_long_partial_line_is_streamed_with_4096_byte_reads) ... ok
+test_missing_port_stops_pair_with_error (test_capture_bench.CaptureTests.test_missing_port_stops_pair_with_error) ... ok
+test_operator_metadata_is_bounded_and_validated (test_capture_bench.CaptureTests.test_operator_metadata_is_bounded_and_validated) ... ok
+test_pair_raw_timestamps_hashes_and_preopen_modem_lines (test_capture_bench.CaptureTests.test_pair_raw_timestamps_hashes_and_preopen_modem_lines) ... ok
+test_short_status_write_is_error (test_capture_bench.CaptureTests.test_short_status_write_is_error) ... ok
+test_single_board_passive_sends_no_bytes (test_capture_bench.CaptureTests.test_single_board_passive_sends_no_bytes) ... ok
+test_unjoined_reader_is_incomplete_not_success (test_capture_bench.CaptureTests.test_unjoined_reader_is_incomplete_not_success) ... ok
+test_app_slot_comes_from_the_partition_table (test_ci_tools.FirmwareReportTests.test_app_slot_comes_from_the_partition_table) ... ok
+test_budget_violations_are_reported (test_ci_tools.FirmwareReportTests.test_budget_violations_are_reported) ... ok
+test_build_output_is_parsed (test_ci_tools.FirmwareReportTests.test_build_output_is_parsed) ... ok
+test_build_report_accepts_powershell_utf8_bom_and_paths_with_spaces (test_ci_tools.FirmwareReportTests.test_build_report_accepts_powershell_utf8_bom_and_paths_with_spaces) ... ok
+test_committed_budget_holds_the_recorded_baseline (test_ci_tools.FirmwareReportTests.test_committed_budget_holds_the_recorded_baseline) ... ok
+test_action_by_tag_is_refused (test_ci_tools.InventoryTests.test_action_by_tag_is_refused) ... ok
+test_build_report_checks_the_resolved_versions (test_ci_tools.InventoryTests.test_build_report_checks_the_resolved_versions) ... ok
+test_components_carry_only_recorded_licenses (test_ci_tools.InventoryTests.test_components_carry_only_recorded_licenses) ... ok
+test_native_platform_needs_an_exact_pin (test_ci_tools.InventoryTests.test_native_platform_needs_an_exact_pin) ... ok
+test_repository_pins_pass (test_ci_tools.InventoryTests.test_repository_pins_pass) ... ok
+test_stale_or_unhashed_lock_is_refused (test_ci_tools.InventoryTests.test_stale_or_unhashed_lock_is_refused) ... ok
+test_third_party_must_match_the_pins (test_ci_tools.InventoryTests.test_third_party_must_match_the_pins) ... ok
+test_unpinned_library_and_platform_are_refused (test_ci_tools.InventoryTests.test_unpinned_library_and_platform_are_refused) ... ok
+test_lock_lines_need_a_sha256 (test_ci_tools.LockAndAdvisoryTests.test_lock_lines_need_a_sha256) ... ok
+test_osv_reports_only_packages_with_advisories (test_ci_tools.LockAndAdvisoryTests.test_osv_reports_only_packages_with_advisories) ... ok
+test_altered_image_or_budget_violation_is_refused (test_ci_tools.ReleaseManifestTests.test_altered_image_or_budget_violation_is_refused) ... ok
+test_release_directory_is_complete_and_checksummed (test_ci_tools.ReleaseManifestTests.test_release_directory_is_complete_and_checksummed) ... ok
+test_tag_must_match_the_firmware_version (test_ci_tools.ReleaseManifestTests.test_tag_must_match_the_firmware_version) ... ok
+test_versions_come_from_the_source (test_ci_tools.ReleaseManifestTests.test_versions_come_from_the_source) ... ok
+
+----------------------------------------------------------------------
+Ran 34 tests in 16.937s
+
+OK
+ram: 56896 B (+0 B against the baseline 56896 B, budget 61440 B)
+flash: 475728 B (+0 B against the baseline 475728 B, budget 524288 B)
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.elf  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  bootloader.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  partitions.bin  4 B
+Exit code: 0

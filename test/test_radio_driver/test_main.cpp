@@ -86,10 +86,19 @@ void test_init_retry_after_failure() {
     f.h.beginCode = 0; f.init(); state(f.d, true, true);
     TEST_ASSERT_EQUAL_INT16(0, f.d.receive()); state(f.d, true, true, true);
 }
-void test_repeated_begin_failure_retains_prior_initialized_flag() {
+void test_failed_reinitialization_requires_a_successful_begin() {
     Fixture f; f.init(); f.h.headerCode = injected;
-    TEST_ASSERT_EQUAL_INT16(injected, f.d.begin({})); state(f.d, true, false);
-    TEST_ASSERT_EQUAL_INT16(0, f.d.stop()); state(f.d, true, true);
+    TEST_ASSERT_EQUAL_INT16(injected, f.d.begin({}));
+    f.h.resetTrace();
+    TEST_ASSERT_EQUAL_INT16(radio_status::unknown, f.d.receive());
+    TEST_ASSERT_EQUAL_INT16(radio_status::unknown, f.d.setSpreadingFactor(phy::dataSf));
+    TEST_ASSERT_EQUAL_INT16(radio_status::packetTooLong, f.d.transmit(f.packet, kHeaderSize, 0));
+    TEST_ASSERT_EQUAL_INT16(0, f.d.stop());
+    state(f.d, false, false);
+    order(f.h, {});
+    f.h.headerCode = 0;
+    f.init();
+    state(f.d, true, true);
 }
 void test_uninitialized_poll_ignores_irq() {
     Fixture f; f.h.signal(radio_irq::txDone | radio_irq::rxDone);
@@ -567,7 +576,7 @@ int main(int, char**) {
     RUN_TEST(test_init_crc_failure_does_not_enable_irq);
     RUN_TEST(test_failed_init_rejects_operations_and_poll);
     RUN_TEST(test_init_retry_after_failure);
-    RUN_TEST(test_repeated_begin_failure_retains_prior_initialized_flag);
+    RUN_TEST(test_failed_reinitialization_requires_a_successful_begin);
     RUN_TEST(test_uninitialized_poll_ignores_irq);
     RUN_TEST(test_receive_before_init);
     RUN_TEST(test_receive_while_transmitting_preserves_tx);

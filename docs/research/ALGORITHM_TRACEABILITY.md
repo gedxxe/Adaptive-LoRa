@@ -21,6 +21,16 @@ show where wire v7 checks authentication in the exchange. The
 [secure link](../../src/app/secure_link.cpp) implements the checks and
 caches ciphertext for retries.
 
+## Contributions and evidence
+
+| Contribution | Evidence class and status | Publication gap |
+|---|---|---|
+| Gateway session lattice with ordered sessions, confirmed anchors and a rule for replacing a stale unconfirmed anchor | Native tests of the production state machines cover replay, re-anchoring and launch timing. [Wire v7 tests](../../test/test_secure_link/test_main.cpp) · [Anchor decision](../en/DECISIONS.md#adr-079--unconfirmed-beacon-anchors-give-way-to-earlier-live-frames) | Measure drift, IRQ timing and restart recovery with two boards. The relative drift allowance is a design assumption. |
+| Airtime-accounted single-radio TDMA with per-position DATA SF and announced SF10 Request boost | Analytical slot budget and native tests verify serialized slots, airtime admission and announced Request SF. [Slot budget](../en/SCHEDULED_LINK.md#airtime-and-slot-budget) · [Radio driver tests](../../test/test_radio_driver/test_main.cpp) · [Production soak](../../test/support/soak_network.h) | Measure occupied airtime, SF retune and RX re-arm. Measure Request and DATA coverage independently. |
+| Learned freshness scheduling with a forced-revisit bound in completed Beacon turns | Native scheduler tests exercise overdue ordering and feasible packing. The paired MODEL study compares normalized age against rotation. The firmware option is off by default. [Scheduler tests](../../test/test_scheduler/test_main.cpp) · [Scheduling results](EXPERIMENT_RESULTS.md#scheduling-model) | Compare delivered age and revisit times on hardware at matched load. Duty deferral can extend wall-clock gaps. |
+| ADR-081 qualifies an SF10 Request before it starts an SF10 DATA trial | Native regressions exercise a strong idle Client and a weak Client under the same boost mechanism. [ADR-081](../en/DECISIONS.md#adr-081--a-boosted-request-with-an-sf9-margin-keeps-the-sessions-sf) · [Wire v7 tests](../../test/test_secure_link/test_main.cpp) | Measure the Request margin near the SF9 decision threshold and measure first delivery after idle periods. |
+| Preregistered paired MODEL and HOST_SM evaluation | Archived MODEL and HOST_SM results keep policy comparisons and evidence classes separate. The claim matrix records which contrasts have partial evidence. [Evaluation protocol](../en/DECISIONS.md#adr-076--experiment-framework-and-evaluation-protocol) · [Run artifacts and results](EXPERIMENT_RESULTS.md) · [Claim matrix](CLAIMS.md) | Calibrate the modeled channel and timing with measured traces. Repeat matched policy comparisons on hardware before attributing an effect to RF behavior. |
+
 ## Check the results
 
 - [Runtime tests](../../test/test_runtime/test_main.cpp) cover provisioning,

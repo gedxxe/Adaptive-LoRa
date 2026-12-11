@@ -1,0 +1,5 @@
+PASS: selected current-document consistency (0 errors)
+check_consistency.py exit=0
+claims --check exit=0
+inventory: 0 errors
+inventory.py exit=0

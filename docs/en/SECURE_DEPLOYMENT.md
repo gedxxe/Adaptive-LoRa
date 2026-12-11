@@ -158,6 +158,25 @@ generation on every active board. [Replace or revoke credentials](BENCH_RUNBOOK.
    snapshots out of the recovery procedure. A raw restore can revive
    revoked keys and roll back a session counter or floor.
 
+### Remove an existing core dump on upgrade
+
+The current firmware suppresses new SDK core dumps. An upgrade leaves
+bytes written by an older image in flash. After uploading the protected
+image to a board that ran older firmware, verify its current partition
+table, then erase the entire 64 KiB `coredump` region at `0x7F0000`
+before returning it to service. Use the verified port and the esptool
+interpreter above. Check both exit codes and confirm every byte read
+back is `0xFF` using a private working directory.
+
+```powershell
+& $espPython $espTool --chip esp32s3 --port COMx erase-region 0x7F0000 0x10000
+& $espPython $espTool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
+python -c "from pathlib import Path; raise SystemExit(Path('coredump.bin').read_bytes() != bytes([255]) * 0x10000)"
+```
+
+Keep the check result and delete the read-back file. An older rollback
+image can write new dumps. Apply this step again after re-upgrading.
+
 ## Decommission a board
 
 1. Remove the board's Client ID from service with a new generation that

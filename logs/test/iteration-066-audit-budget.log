@@ -1,0 +1,14 @@
+$ python tools/ci/firmware_report.py for the default and application-only firmware builds
+ram: 54056 B (-2840 B against the baseline 56896 B, budget 61440 B)
+flash: 465084 B (-10644 B against the baseline 475728 B, budget 524288 B)
+4dc0f49d2f16f8c5c1c97b01492e58cef8c761b0f35dfe153f4fc14694a48156  firmware.bin  478528 B
+835fec89c006adddd65598daab89fb9aa061484b983c1416527303402b6b9f82  firmware.elf  11727684 B
+73bd425e380c709f6abd83aa987cb51c042a9aa8de44a37a9edb22d53bca08dd  bootloader.bin  19968 B
+ce5fbd972d35e9a9f826d8c49119a17b95471bca03d6c023a969484f4d322206  partitions.bin  3072 B
+ram: 54056 B (-2840 B against the baseline 56896 B, budget 61440 B)
+flash: 465084 B (-10644 B against the baseline 475728 B, budget 524288 B)
+65f476af4eb9303672efd28346530e9072a31eabc2d49698ed60249e2bdaf347  firmware.bin  478528 B
+66fdd9767e8509be14393cd79e06f0d815b033f93dc55eb53bdefdbf70afab89  firmware.elf  11727684 B
+73bd425e380c709f6abd83aa987cb51c042a9aa8de44a37a9edb22d53bca08dd  bootloader.bin  19968 B
+ce5fbd972d35e9a9f826d8c49119a17b95471bca03d6c023a969484f4d322206  partitions.bin  3072 B
+Exit code: 0
