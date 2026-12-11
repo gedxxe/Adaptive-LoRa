@@ -1,0 +1,51 @@
+{
+  "capture_schema": 2,
+  "state": "COMPLETE",
+  "errors": [],
+  "quality_flags": [],
+  "run_id": "host-rotation",
+  "operator_metadata": {
+    "evidence": "HOST",
+    "case": "steady",
+    "scheduler": "ROTATION",
+    "client_ids": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "rf_profile": "US_FCC_15_249"
+  },
+  "streams": {
+    "client-2": {
+      "raw_file": "client-2.log",
+      "error": null,
+      "bytes": 2700,
+      "sha256": "cd7bbea191ca268e7a06526f30cbc3371dad031187f2e7dd904e484fc2a1cb1f"
+    },
+    "client-3": {
+      "raw_file": "client-3.log",
+      "error": null,
+      "bytes": 2709,
+      "sha256": "c16556d95f32264aa4288be72796530088345a73c73df3215c5c51474d5cceb5"
+    },
+    "client-4": {
+      "raw_file": "client-4.log",
+      "error": null,
+      "bytes": 2709,
+      "sha256": "f6b98608ac587b71df98f7547ee5eaa3e1c350a3028a6ff11e52543a49dfe0e7"
+    },
+    "client": {
+      "raw_file": "client.log",
+      "error": null,
+      "bytes": 2700,
+      "sha256": "cdd193334217b374a5845b5b6a6b33bcc0ef03497ecc155ef07498fad9e0ad0f"
+    },
+    "gateway": {
+      "raw_file": "gateway.log",
+      "error": null,
+      "bytes": 18452,
+      "sha256": "ac2b181b60dac49e410ec7a42bce7e917948e085757553e21b003eb7a59e16f8"
+    }
+  }
+}
