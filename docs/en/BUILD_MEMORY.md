@@ -4523,6 +4523,14 @@ revision 4, NVS layout unchanged. Claude worked solo.
   carry a correction and claim 059-host is PARTIAL until the rerun (H25).
   [Red run](../../logs/test/iteration-063-red-rotation-cursor.log)
 - Matrix: `pio test -e native` passed 400/400 locally.
+  HOST_SM with the fix: `mixed_reporting`, `control_loss`, `data_loss`
+  and `restart_recovery` passed before the 90 min job limit stopped the
+  full run inside `timing_uncertainty`; a rerun limited to the timing
+  scenario by a local, uncommitted filter passed all 80 runs (8, 24, 40
+  and 120 ms, seeds 1000–1009, both rules). `temporary_blockage` and the
+  long soak run in the nightly job.
+  [HOST_SM partial](../../logs/test/iteration-063-hostsm-partial.log) ·
+  [HOST_SM timing](../../logs/test/iteration-063-hostsm-timing.log)
   `pio run -e heltec_wifi_lora_32_V3_secure` returned 0 with 56,896 B
   static RAM and 475,976 B flash. `python -m unittest discover -s tools
   -p "test_*.py"` passed 186 of 188 with 2 skipped (matplotlib and scipy
