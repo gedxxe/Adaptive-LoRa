@@ -99,6 +99,8 @@ rounds. The production policy owns the SF transition rules.
 |---|---|---|
 | `ROTATION` | `production` | Use `Rotation::select`. Advance its cursor when the Beacon completes on air. |
 | `FRESHNESS` | `production` | Call `selectFreshness` with its production defaults. |
+| `FR_GW_DUTY_RATIO` | `production` | Price squared-age gain per expected Gateway TX time when the duty budget binds. |
+| `FR_GW_DUTY_LINEAR` | `production` | Use the same duty price with linear age gain for ranking and scoring. |
 | `FR_COST` | `production` | Set `airtimeNormalized = true`. |
 | `FR_NO_LEARN` | `production` | Set `learnDemand = false`. |
 | `FR_UNIFORM` | `production` | Set `rateWeights = false`. |

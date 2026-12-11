@@ -1,0 +1,121 @@
+{
+  "name": "iteration_064_duty_baseline",
+  "purpose": "evaluation",
+  "evidence": "MODEL",
+  "engine": {
+    "path": "{out}/build/lora_experiment{exe}",
+    "build_command": [
+      "{cxx}",
+      "-std=c++17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Iinclude",
+      "-Isrc",
+      "tools/experiments/engine/lora_experiment.cpp",
+      "src/app/adr_policy.cpp",
+      "src/common/protocol/freshness_scheduler.cpp",
+      "src/common/protocol/multiclient_protocol.cpp",
+      "src/common/protocol/frame_codec.cpp",
+      "src/common/radio/airtime_accountant.cpp",
+      "src/common/config/rf_compliance.cpp",
+      "-o",
+      "{engine}"
+    ],
+    "compiler_version_command": [
+      "{cxx}",
+      "--version"
+    ],
+    "sources": [
+      "tools/experiments/engine",
+      "src/app/adr_policy.cpp",
+      "src/app/adr_policy.h",
+      "src/common/protocol",
+      "src/common/radio",
+      "src/common/config",
+      "include"
+    ]
+  },
+  "base_scenario": {
+    "clients": 16,
+    "hours": 24,
+    "period_mix": "two_class:60:900:0.2",
+    "trace": 1
+  },
+  "factors": {
+    "profile": {
+      "model_100000": {
+        "profile": "MODEL_DUTY",
+        "model_duty_ppm": 100000
+      },
+      "model_10000": {
+        "profile": "MODEL_DUTY",
+        "model_duty_ppm": 10000
+      }
+    }
+  },
+  "policies": [
+    [
+      "LEGACY",
+      "ROTATION"
+    ],
+    [
+      "LEGACY",
+      "FRESHNESS"
+    ]
+  ],
+  "metric_families": {
+    "freshness": {
+      "aoi_norm_mean": "lower",
+      "aoi_mean_s": "lower",
+      "peak_aoi_mean_s": "lower",
+      "aoi_max_s": "lower",
+      "deadline_miss_ratio": "lower",
+      "time_over_deadline": "lower",
+      "gap_p95_s": "lower",
+      "gap_p99_s": "lower"
+    },
+    "delivery": {
+      "app_delivery_ratio": "higher",
+      "pdr": "higher",
+      "goodput_bytes_per_h": "higher",
+      "first_attempt_success": "higher",
+      "retx_per_delivery": "lower"
+    },
+    "fairness": {
+      "jain_norm_aoi": "higher",
+      "jain_delivery": "higher",
+      "starved_clients": "lower"
+    },
+    "airtime": {
+      "gw_tx_s_per_h": "lower",
+      "client_tx_s_per_h_mean": "lower",
+      "client_tx_s_per_h_max": "lower",
+      "reserved_unused_s_per_h": "lower",
+      "frames_sent_per_h": "higher",
+      "frames_deferred_per_h": "lower",
+      "energy_client_mj_per_h": "lower"
+    },
+    "scheduler_cost": {
+      "select_us_mean": "lower",
+      "select_us_max": "lower",
+      "state_bytes": "lower"
+    }
+  },
+  "reference_policy": [
+    "LEGACY",
+    "ROTATION"
+  ],
+  "primary_metric": "aoi_norm_mean",
+  "precision": {
+    "start": 10,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "max": 60
+  },
+  "seed_start": 1000,
+  "bootstrap": {
+    "resamples": 1000,
+    "seed": 59001
+  }
+}

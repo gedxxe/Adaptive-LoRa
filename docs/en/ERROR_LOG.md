@@ -2365,3 +2365,28 @@ checks that each Beacon on air starts where the previous one ended in
 the registry. It fails before the fix (expected position 9, was 0) and
 passes after it.
 [Red run](../../logs/test/iteration-063-red-rotation-cursor.log)
+
+## ERR-121 — Idle Clients start an SF10 trial and shrink the rotation's groups
+
+Severity MEDIUM. Status OPEN, found on the host. Iteration 064,
+`src/app/adr_policy.cpp` (`startAdrFromBoostedRequest`) with
+`src/app/multiclient_link.cpp` (Request SF boost).
+
+The iteration 064 HOST_SM rerun showed the rotation baseline much worse
+than in iteration 059 while the freshness rule barely moved. In mixed
+reporting the rotation's normalized age rose from 0.783 to 1.069 and its
+application delivery ratio fell from 0.634 to 0.454; the freshness rule
+moved from 0.645 to 0.685 and from 0.990 to 0.983. The rotation sent 78.9
+DATA packets per run instead of 108.0 while its mean Client transmit
+time rose from 7.18 to 7.52 s. ERR-120 and ADR-079 do not act in that
+fault-free scenario. Working explanation: ADR-070 gives a position an
+SF10 Request slot after two turns without a valid Request, also when its
+Client simply had no sample; that Client's first Request then arrives
+only in the boosted slot, and ADR-078 starts an SF10 trial for a session
+without a delivery, although a lower SF would serve it. SF10 DATA slots
+shrink the groups, and the rotation serves fewer Clients per frame. The
+MODEL plans show the same shift where adaptive SF behavior matters.
+Next: confirm with the SF of each first delivery, then gate the SF10
+trial on evidence that a lower SF failed (for example the Request's
+measured margin), keeping the ERR-117 long soak passing.
+[HOST_SM summary](../../logs/test/iteration-064-host-summary.csv)

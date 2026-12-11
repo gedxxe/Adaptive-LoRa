@@ -155,6 +155,8 @@ FreshnessParams freshnessParams(Access access) {
     if (access == Access::FR_UNIFORM) p.rateWeights = false;
     if (access == Access::FR_NO_REVISIT) p.revisitFactor = 255;
     if (access == Access::FR_NO_GUARD) p.saturationGuard = false;
+    if (access == Access::FR_GW_DUTY_RATIO) p.gatewayDutyPricing = GatewayDutyPricing::SQUARED_AGE;
+    if (access == Access::FR_GW_DUTY_LINEAR) p.gatewayDutyPricing = GatewayDutyPricing::LINEAR_AGE;
     return p;
 }
 
@@ -169,6 +171,7 @@ struct SelectionInput {
     std::array<uint8_t, kPopulationLimit> profiles{}, requests{};
     std::array<PositionHistory, kPopulationLimit> history{};
     std::array<double, kPopulationLimit> lastAccepted{};
+    GatewayDutyBudget duty{};
 };
 
 struct Selected { Roster roster; Rotation next; };
@@ -240,7 +243,7 @@ private:
             return {rotation.select(kGateway, budget, in.profiles.data(), in.requests.data()), rotation};
         if (!ranked(access_))
             return {selectFreshness(kGateway, budget, in.profiles.data(), in.requests.data(), in.history.data(),
-                                    count, in.frame, in.turn, params_), rotation};
+                                    count, in.frame, in.turn, params_, in.duty), rotation};
 
         uint8_t order[kPopulationLimit], resolved[kPopulationLimit];
         if (!resolveRequestSfs(in.profiles.data(), in.requests.data(), count, resolved)) return {Roster{}, rotation};
@@ -320,6 +323,12 @@ private:
             const auto& peer = peers_[p];
             input_.profiles[p] = e_.sf.adaptive ? std::max(peer.adr.desired, peer.adr.reservedSf) : e_.nodes[p].config.sf;
             input_.requests[p] = boostRequest(peer.silent) || peer.hold ? phy::maxDataSf : kControlSf;
+        }
+        if ((access_ == Access::FR_GW_DUTY_RATIO || access_ == Access::FR_GW_DUTY_LINEAR) && e_.gateway.windowUs(0)) {
+            const auto now = micros(t), window = e_.gateway.windowUs(0);
+            constexpr auto buckets = AirtimeAccountant::kBucketsPerWindow;
+            input_.duty = gatewayDutyBudget(e_.gateway.availableUs(now), e_.gateway.limitUs(0),
+                                            e_.gateway.usedUs(0, now), window, (window + buckets - 1) / buckets);
         }
         const auto selected = selector_.select(input_, e_.stats.selections);
         const auto& roster = selected.roster;

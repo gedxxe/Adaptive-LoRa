@@ -1,0 +1,14 @@
+event=RF_PROFILE,profile=US_FCC_15_249,revision=1,duty_ppm=1000000,duty_window_s=0
+uptime_us=32298000,role=CLIENT,network_id=1,node_id=5,event=V3_REQUEST_TX,source_id=5,destination_id=1,sequence=2,boot_id=1543785650,frame_id=2,config_version=0,schedule_version=4,sf=9,bw_khz=125,freq_mhz=915.000,rssi_dbm=N/A,snr_db=N/A,toa_us=410624,code=0,result=started
+event=V3_SESSION,result=floor_saved,session=1
+event=ADR_APPLY,frame_id=2,node_id=5,sf=7
+uptime_us=34738000,role=CLIENT,network_id=1,node_id=5,event=V3_DATA_TX,source_id=5,destination_id=1,sequence=2,boot_id=1543785650,frame_id=2,config_version=0,schedule_version=4,sf=7,bw_khz=125,freq_mhz=915.000,rssi_dbm=N/A,snr_db=N/A,toa_us=143616,code=0,result=started
+uptime_us=35776000,role=CLIENT,network_id=1,node_id=5,event=V3_PAYLOAD_RESULT,source_id=5,destination_id=1,sequence=2,boot_id=1543785650,frame_id=2,config_version=0,schedule_version=4,sf=7,bw_khz=125,freq_mhz=915.000,rssi_dbm=N/A,snr_db=N/A,toa_us=N/A,code=0,result=accepted
+uptime_us=62298000,role=CLIENT,network_id=1,node_id=5,event=V3_REQUEST_TX,source_id=5,destination_id=1,sequence=4,boot_id=1543785650,frame_id=4,config_version=0,schedule_version=4,sf=9,bw_khz=125,freq_mhz=915.000,rssi_dbm=N/A,snr_db=N/A,toa_us=410624,code=0,result=started
+event=ADR_APPLY,frame_id=4,node_id=5,sf=7
+uptime_us=64738000,role=CLIENT,network_id=1,node_id=5,event=V3_DATA_TX,source_id=5,destination_id=1,sequence=4,boot_id=1543785650,frame_id=4,config_version=0,schedule_version=4,sf=7,bw_khz=125,freq_mhz=915.000,rssi_dbm=N/A,snr_db=N/A,toa_us=143616,code=0,result=started
+uptime_us=65776000,role=CLIENT,network_id=1,node_id=5,event=V3_PAYLOAD_RESULT,source_id=5,destination_id=1,sequence=4,boot_id=1543785650,frame_id=4,config_version=0,schedule_version=4,sf=7,bw_khz=125,freq_mhz=915.000,rssi_dbm=N/A,snr_db=N/A,toa_us=N/A,code=0,result=accepted
+uptime_us=92298000,role=CLIENT,network_id=1,node_id=5,event=V3_REQUEST_TX,source_id=5,destination_id=1,sequence=6,boot_id=1543785650,frame_id=6,config_version=0,schedule_version=4,sf=9,bw_khz=125,freq_mhz=915.000,rssi_dbm=N/A,snr_db=N/A,toa_us=410624,code=0,result=started
+event=ADR_APPLY,frame_id=6,node_id=5,sf=7
+uptime_us=94738000,role=CLIENT,network_id=1,node_id=5,event=V3_DATA_TX,source_id=5,destination_id=1,sequence=6,boot_id=1543785650,frame_id=6,config_version=0,schedule_version=4,sf=7,bw_khz=125,freq_mhz=915.000,rssi_dbm=N/A,snr_db=N/A,toa_us=143616,code=0,result=started
+uptime_us=95776000,role=CLIENT,network_id=1,node_id=5,event=V3_PAYLOAD_RESULT,source_id=5,destination_id=1,sequence=6,boot_id=1543785650,frame_id=6,config_version=0,schedule_version=4,sf=7,bw_khz=125,freq_mhz=915.000,rssi_dbm=N/A,snr_db=N/A,toa_us=N/A,code=0,result=accepted

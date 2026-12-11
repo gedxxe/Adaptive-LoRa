@@ -4541,3 +4541,47 @@ revision 4, NVS layout unchanged. Claude worked solo.
 - Physical: NOT MEASURED.
 - Next: the plan and HOST_SM rerun (H25); owner decisions on required
   checks and a release tag.
+
+## Iteration 064 rerun, duty pricing and bench acceptance
+
+2026-12-11 WIB. Branch `claude/064-integration` from `main` `fc69a87`,
+merging the lane branches `codex/064-rerun`, `codex/064-duty-index` and
+`codex/064-bench-acceptance`. Release `0.3.0-alpha.1`, unreleased, wire
+v7, schedule revision 4, NVS layout unchanged. Claude supervised three
+Codex workers (`gpt-6.2-sol`, effort medium); all three stopped at the
+Codex usage limit, and Claude finished, audited and integrated each
+lane.
+
+- Nightly 48760123068 on `fc69a87` passed every job, including the full
+  HOST_SM suite and the long soak, which confirms ERR-120.
+- Lane A (H25): the five preregistered 059 plans reran unchanged
+  (43,630 MODEL runs) and the HOST_SM suite ran 240 runs with every
+  oracle holding (2 h 33 min). The freshness rule still beat the
+  rotation in 16 of 17 feasible scheduling scenarios; the provisioned-
+  period ranking against `MAX_NORM_AGE` and `EDF_DEADLINE` shifted with
+  the ADR-078 SF behavior. Both summaries regenerate byte for byte
+  (`test_experiment_replay.py`). The HOST_SM rotation baseline regressed
+  (ERR-121, open); claim 059-host stays PARTIAL. The worker's raw HOST_SM
+  transcript mixed an ASCII header with UTF-16 text; the supervisor
+  converted it to UTF-8 before parsing.
+  [Results](../research/EXPERIMENT_RESULTS.md#iteration-064-rerun)
+- Lane B (H21, ADR-080): two opt-in Gateway duty pricing policies under
+  `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING`, each with a plan preregistered
+  before its run. The squared-age ratio lowered normalized age against
+  freshness at 10 % and 1 % duty but not against the rotation at 10 %;
+  the linear variant raised it. Neither was promoted. Its native run was
+  cut by the usage limit; the supervisor reran it (402/402).
+  [Duty pricing](../research/FRESHNESS_SCHEDULING.md#gateway-duty-pricing-iteration-064)
+- Lane C (gate 6): `tools/bench_acceptance.py` scores a captured run
+  per criterion as PASS, FAIL or NOT MEASURED from HOST fixtures made by
+  the production logger, and fails on each injected fault; the bench
+  runbook gives the procedure for B4, B11 and B13 in both languages.
+  Its push failed on a DNS error before the usage limit; the supervisor
+  pushed it after review.
+- Matrix on the integrated tree: `pio test -e native` passed 405/405
+  locally. [Native](../../logs/test/iteration-064-native.log)
+  The lane runs: default, freshness and duty-pricing builds returned 0;
+  the Python suite passed 200 of 202 with 2 skipped on the integrated
+  tree (matplotlib and scipy are not in the project Python).
+- Physical: NOT MEASURED. Gate 6 stays NOT PASSED.
+- Next: H26 (ERR-121), then a HOST_SM rerun of the rotation baseline.

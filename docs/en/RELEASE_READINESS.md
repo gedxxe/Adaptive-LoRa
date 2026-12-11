@@ -35,8 +35,8 @@ the [release workflow](CI.md#release) and needs the owner's decision.
 | 2. Protocol correctness and security | PASSED on the host, residual risks accepted in the threat model | Golden wire bytes and every codec refusal class (`test_frame_codec`); bounded exhaustive queue exploration (`test_model_check`); libFuzzer targets and the seeded fuzz suite under ASan and UBSan; replay, session and stale-anchor regressions (ERR-103, ERR-105, ERR-119); crypto known-answer tests. ERR-117 to ERR-119 fixed in iterations 061 and 062. | RR1 physical access with plaintext flash, by the owner's decision (ADR-074); RR3 unconfirmed Clients answer replayed Beacons with backoff, narrowed by ADR-079. Radio timing of signed control NOT MEASURED (B3). |
 | 3. Configuration and RF compliance | NOT PASSED | Role record schema 3 with a regional profile; every transmission passes the airtime accountant; the profile table names its sources ([RF profiles](RF_PROFILES.md)). | The site's profile, antenna and feeder loss are an owner decision (B8). The checks apply the listed limits; they do not establish regulatory compliance. EIRP and antenna gain NOT MEASURED. |
 | 4. Industrial integration | PARTIAL | Delivery semantics, bounded queue policies, durable store contract and record filter verified on the host ([integration](SCHEDULED_LINK.md#integration)); operator procedures checked from a clean clone in iteration 062, including migration and rollback ([secure deployment](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)). | No integration with a meter or an application store has run. Backhaul is out of scope. |
-| 5. Reproducible research | PARTIAL | The iteration 059 results summary regenerates byte for byte from the recorded evidence ([replay](../../logs/test/iteration-062-replay-059.log)); `claims.py --check` passes in CI; the freshness page's numbers are cross-checked from the recorded grid ([log](../../logs/test/iteration-062-research-freshness.log)). | The iteration 059 plans predate ADR-078 and ADR-079, and the HOST_SM 120 ms timing rows ERR-120; a rerun with the current engine and firmware is open (H25). |
-| 6. Physical hardware acceptance | NOT PASSED | None for this image. M0–M2 physical IN PROGRESS. | Bench items B1, B3, B6, B9–B13 ([backlog](../agents/BACKLOG.md#bench-work)); no board was available. |
+| 5. Reproducible research | PARTIAL | The iteration 059 results summary regenerates byte for byte from the recorded evidence ([replay](../../logs/test/iteration-062-replay-059.log)); `claims.py --check` passes in CI; the freshness page's numbers are cross-checked from the recorded grid ([log](../../logs/test/iteration-062-research-freshness.log)). | The iteration 064 rerun replaced the 059 numbers ([results](../research/EXPERIMENT_RESULTS.md#iteration-064-rerun)). The HOST_SM rotation baseline regressed (ERR-121, open), so claim 059-host is PARTIAL. |
+| 6. Physical hardware acceptance | NOT PASSED | None for this image. M0–M2 physical IN PROGRESS. | Bench items B1, B3, B6, B9–B13 ([backlog](../agents/BACKLOG.md#bench-work)); score B4, B11 and B13 evidence with [`tools/bench_acceptance.py`](BENCH_RUNBOOK.md#score-a-hardware-acceptance-run). No board was available. |
 | 7. Field deployment acceptance | NOT STARTED | None. | Needs gates 3 and 6 first. |
 
 ## Migration and rollback
@@ -51,16 +51,16 @@ revision 4 boards and older boards do not interoperate.
 
 Supported by host or model evidence (none is RF evidence): the
 freshness rule's lower normalized age against the rotation in the
-iteration 058 grid and the 059 plans except under a 10 % duty budget;
+iteration 058 grid and the 064 rerun except under a 10 % duty budget;
 the rejection of the cost divisor; the duty-cycle capacity limits; the
-SF policy comparisons; HOST_SM delivery and age results except the
-120 ms timing rows (ERR-120); the selection
-cost on the host. [Claims](../research/CLAIMS.md)
+SF policy comparisons; the selection cost on the host.
+[Claims](../research/CLAIMS.md)
 
 Not supported yet: any on-air timing, range, reliability, energy or
-regulatory result; any claim about the current SF policy in the 059
-numbers until the rerun (H25); MAX_NORM_AGE and ALOHA results describe
-model baselines, not firmware features.
+regulatory result; the size of the HOST_SM freshness advantage while the
+rotation baseline carries ERR-121; Gateway duty pricing as a default
+(ADR-080); MAX_NORM_AGE and ALOHA results describe model baselines, not
+firmware features.
 
 ## Next action
 

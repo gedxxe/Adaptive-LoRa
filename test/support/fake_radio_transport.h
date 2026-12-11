@@ -26,6 +26,7 @@ public:
     unsigned dropped = 0;
     unsigned contractViolations = 0;
     uint32_t lastTxStartedAt = 0;
+    uint64_t lastTxDeadline = 0;  // Host bench fixture observation.
     CapturedPacket lastTx;
     // Frame admission answer, standing in for the airtime accountant that
     // RadioDriver owns. The accountant itself is tested in test_radio_driver.
@@ -49,7 +50,7 @@ public:
         mode = Mode::RX;
         return 0;
     }
-    int16_t transmit(const uint8_t* bytes, size_t length, uint64_t now, uint64_t = 0) override {
+    int16_t transmit(const uint8_t* bytes, size_t length, uint64_t now, uint64_t launchBefore = 0) override {
         ++txCalls;
         if (!bytes || length < kHeaderSize || length > kRadioPacketLimit || transmitting() || !healthy()) {
             ++contractViolations;
@@ -59,6 +60,7 @@ public:
         std::memcpy(lastTx.bytes, bytes, length);
         if (failNextTx) { failNextTx = false; mode = Mode::FAULT; return -904; }
         lastTxStartedAt = static_cast<uint32_t>(now);
+        lastTxDeadline = launchBefore;
         ++successfulTxStarts;
         mode = Mode::TX;
         return 0;

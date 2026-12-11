@@ -121,6 +121,14 @@ partition; the credential record and `alora_nvs` are unchanged.
   session until the next one lands on that lattice (ADR-079, ERR-119).
 - The rotation cursor moves once a Beacon completed on air. A Beacon that
   missed its launch no longer costs its group a turn (ERR-120).
+- `tools/bench_acceptance.py` scores a captured hardware run per
+  criterion as PASS, FAIL or NOT MEASURED; the bench runbook gives the
+  procedure for B4, B11 and B13. No board has been scored yet.
+- Experimental build option `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` (default
+  `0`) prices Gateway control airtime in the freshness rule when a duty
+  budget binds. It did not meet its promotion criterion (ADR-080).
+- The iteration 059 experiments were rerun on the current firmware and
+  engine; the results and claims pages carry both runs.
 - [Release readiness](docs/en/RELEASE_READINESS.md): seven gates with
   their evidence; corrected operator procedures with migration and
   rollback; `tools/experiments/replay.py` regenerates a results summary

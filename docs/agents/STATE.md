@@ -15,16 +15,31 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 063 |
-| Last error entry | ERR-120 |
-| Last decision | ADR-079 |
-| Next numbers | Iteration 064, ERR-121, ADR-080 |
+| Last iteration | 064 |
+| Last error entry | ERR-121 |
+| Last decision | ADR-080 |
+| Next numbers | Iteration 065, ERR-122, ADR-081 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 064, 2026-12-11. Claude supervised three Codex workers
+(`gpt-6.2-sol`, effort medium) and finished each lane when the Codex
+usage limit stopped them.
+[Build record](../en/BUILD_MEMORY.md#iteration-064-rerun-duty-pricing-and-bench-acceptance)
+
+- H25: the five 059 plans and the HOST_SM suite reran on the current
+  firmware. The model conclusions mostly held; the provisioned-period
+  ranking against `MAX_NORM_AGE` shifted. ERR-121 (open): idle Clients
+  start an SF10 trial through the Request boost, which degraded the
+  HOST_SM rotation baseline.
+- ADR-080: Gateway duty pricing (H21) stays an opt-in build option; it
+  did not meet its promotion criterion.
+- Gate 6 tooling: `tools/bench_acceptance.py` scores a captured board run
+  per criterion; gate 6 stays NOT PASSED.
 
 Iteration 063, 2026-12-11. Claude worked solo on the nightly HOST_SM
 failure.

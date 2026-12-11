@@ -1,0 +1,15 @@
+python -m tools.experiments.runner tools/experiments/configs/calibration_smoke.json --out .pio/iteration-064-model/calibration_smoke
+MODEL calibration_smoke: 20 runs across 1 scenarios
+Exit code: 0
+python -m tools.experiments.runner tools/experiments/configs/eval_scheduling.json --out .pio/iteration-064-model/eval_scheduling
+MODEL eval_scheduling: 30690 runs across 18 scenarios
+Exit code: 0
+python -m tools.experiments.runner tools/experiments/configs/eval_sf_policy.json --out .pio/iteration-064-model/eval_sf_policy
+MODEL eval_sf_policy: 10560 runs across 11 scenarios
+Exit code: 0
+python -m tools.experiments.runner tools/experiments/configs/eval_robustness.json --out .pio/iteration-064-model/eval_robustness
+MODEL eval_robustness: 1280 runs across 12 scenarios
+Exit code: 0
+python -m tools.experiments.runner tools/experiments/configs/validation.json --out .pio/iteration-064-model/validation
+MODEL validation: 1080 runs across 6 scenarios
+Exit code: 0

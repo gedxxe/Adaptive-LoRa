@@ -40,6 +40,8 @@ struct PositionHistory {
 };
 constexpr float kHistoryDecay = 1.0f / 16;
 
+enum class GatewayDutyPricing : uint8_t { OFF, SQUARED_AGE, LINEAR_AGE };
+
 struct FreshnessParams {
     // A position is forced into the group once this many turns passed since
     // its last one: revisitFactor times the rotation sweep length.
@@ -68,8 +70,18 @@ struct FreshnessParams {
     bool saturationGuard = true;
     // Multiply the index by the learned delivery probability.
     bool deliveryWeights = true;
+    // Compare roster prefixes by expected age gain per Gateway TX time
+    // when the duty budget binds.
+    GatewayDutyPricing gatewayDutyPricing = GatewayDutyPricing::OFF;
 };
 constexpr FreshnessParams kFreshnessParams{};
+
+struct GatewayDutyBudget {
+    uint64_t availableUs = UINT64_MAX;  // Headroom under every access rule.
+    bool binding = false;              // Duty headroom is scarce.
+};
+GatewayDutyBudget gatewayDutyBudget(uint64_t availableUs, uint64_t dutyLimitUs, uint64_t dutyUsedUs,
+                                    uint64_t windowUs, uint64_t bucketUs);
 
 // The estimates behind one position's index, exposed for tests and models.
 struct FreshnessEstimate {
@@ -112,5 +124,5 @@ Roster packInOrder(uint16_t gateway, uint8_t budget, const uint8_t* profiles, co
 // O(N log N + N * G^2) for N registered positions and groups of G <= 8.
 Roster selectFreshness(uint16_t gateway, uint8_t budget, const uint8_t* profiles, const uint8_t* requestSfs,
                        const PositionHistory* history, uint16_t registry, uint32_t frame, uint32_t turn,
-                       const FreshnessParams& params = kFreshnessParams);
+                       const FreshnessParams& params = kFreshnessParams, GatewayDutyBudget duty = {});
 }  // namespace adaptive_lora::multiclient
