@@ -22,7 +22,10 @@
 
 ## 测试方法
 
-用 `pio run -e heltec_wifi_lora_32_V3_secure -t upload` 为网关和所有客户端烧录 `0.3.0-alpha.1` 版本。为整个网络生成同一代凭据，并把每块板卡自己的镜像写入其 `alora_nvs` 分区。更新固件不会清除这些凭据。已配置的客户端自动排入 32 字节测试样本。对照网关的 `APP_PAYLOAD` 和客户端的 `result=accepted`。`probe` 命令可手工排入一份测试报告。[烧录、配置和测试](docs/zh-CN/BENCH_RUNBOOK.md)
+从干净检出的仓库开始。接板前，先配置项目 Python 和 PlatformIO，编译默认镜像并运行主机检查。
+[工具链与验证（英文）](docs/agents/VERIFY.md#prerequisites) · [CI 门禁（英文）](docs/en/CI.md)
+
+用 `pio run -e heltec_wifi_lora_32_V3_secure -t upload` 为网关和所有客户端烧录 `0.3.0-alpha.1` 版本。为整个网络生成同一代凭据，并把每块板卡自己的镜像写入其 `alora_nvs` 分区。只上传固件且分区布局相同时，凭据得以保留。使用 `synthetic` 负载的客户端自动排入 32 字节测试样本。对照网关的 `APP_PAYLOAD` 和客户端的 `result=accepted`。载荷上限允许 32 B 时，`probe` 命令可手工排入一份测试报告。[烧录、配置和测试](docs/zh-CN/BENCH_RUNBOOK.md)
 
 无线电准备好报文后会再次检查发射时限。若错过时隙，日志记录 `radio_launch_late`，便于与未收到 Grant 或 ACK 的情况区分。主循环停止 5 秒时，任务看门狗会复位板卡。[时序与恢复](docs/zh-CN/SCHEDULED_LINK.md#schedule-timing)
 
@@ -60,7 +63,7 @@
 
 ## 编译选项
 
-出厂镜像无需任何选项。编译期选项可选择 ADR 规则（交付窗口、EWMA 或卡尔曼）、固定 SF7 基线、三项实验性 SF 策略调整、仅应用载荷的客户端以及主循环看门狗。每个选项都会在串口状态中报告。[编译选项](docs/zh-CN/BUILD_OPTIONS.md)
+出厂镜像无需任何选项。编译期选项可选择网关调度器、ADR 规则（交付窗口、EWMA 或卡尔曼）、固定 SF7 基线、三项实验性 SF 策略调整、默认客户端负载和主循环看门狗。已配置的客户端按角色记录选择负载。[编译选项与状态](docs/zh-CN/BUILD_OPTIONS.md)
 
 站点设置不编译进固件。信道频率、发射功率、载荷上限和客户端负载类型保存在每块板卡的角色记录中，由部署配置文件离线写入，并在无线芯片启动前按板卡配置校验。记录还指定区域射频配置、天线增益和馈线损耗：没有有效的区域配置时射频保持关闭，每次发射都计入该配置的占空比。[配置](docs/zh-CN/CONFIGURATION.md) · [区域射频配置](docs/zh-CN/RF_PROFILES.md)
 

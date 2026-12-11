@@ -2,9 +2,9 @@
 
 [首页](../../README.zh-CN.md) · [烧录与现场测试](BENCH_RUNBOOK.md) · [协议](SCHEDULED_LINK.md) · [结果](PROGRESS.md) · [English](../en/BUILD_OPTIONS.md)
 
-出厂镜像为不带任何选项的 `pio run -e heltec_wifi_lora_32_V3_secure`。下列每个选项都是编译期宏。
+出厂镜像为不带任何选项的 `pio run -e heltec_wifi_lora_32_V3_secure`。先安装项目工具链。下列每个选项都是编译期宏。
 同一轮测试的所有板卡使用相同选项，并随试验一同记录。网关在 `SCHEDULE_CONFIG` 中报告 SF 选项和分组选择规则，
-每块板在 `STATUS` 中报告 `loop_watchdog`。
+每块板在 `STATUS` 中报告 `loop_watchdog`。[工具链配置（英文）](../agents/VERIFY.md#prerequisites)
 
 <a name="firmware-options"></a>
 
@@ -21,10 +21,10 @@
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为客户端的默认负载类型，用于架构 1 的记录和控制台暂存。架构 2 或 3 的记录自带负载类型并以其为准。负载类型为 `application` 时，客户端不排入合成样本，由应用提交载荷，或由操作员发送 `probe`。[配置](CONFIGURATION.md) | `workload=application`、`auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 在启动流程结束时把 Arduino 主循环任务加入 ESP-IDF 任务看门狗。主循环 5 秒未返回时复位板卡。启动流程在看门狗之前运行，因此无应答的无线芯片会报告 `RADIO_INIT` 和 `result=failed`，控制台仍可使用（ERR-098）。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
-多个 SF 选项用 `+` 连接显示，例如 `adr_options=request_sf_start+sf10_retry`，出厂镜像显示 `adr_options=none`。SF 选项和调度规则只改变网关的决策，
-客户端可继续使用同一版本的出厂镜像。仅应用载荷选项只影响客户端。非法取值会使编译失败。
+多个 SF 选项用 `+` 连接显示，例如 `adr_options=request_sf_start+sf10_retry`，出厂镜像显示 `adr_options=none`。SF 选项和调度规则改变网关的决策。
+仅应用载荷选项改变客户端的默认负载。关闭标为“定义即启用”的宏时省略该宏。设为 `0` 仍算定义。
 
-**证据。** 默认策略为带 ADR-060 会话起始规则的算法 3。SF 选项只有主机模型结果，现场未测（NOT MEASURED）。
+**证据。** 默认策略为带 ADR-060 会话起始规则和 ADR-078 提升时隙 Request 规则的算法 3。SF 选项只有主机模型结果，现场未测（NOT MEASURED）。
 Request 余量起始依赖 Request 到 DATA 的 SNR 偏移：在 24 小时轮换模型中它少交付 2.4–3.8%，因为起始 SF 高于需要的会话要等
 较慢的降档才能回落。`ADAPTIVE_LORA_SF10_RETRY` 在八个种子上使每种 ADR 规则的平均最大交付间隔变长。两者默认关闭。
 [模型结果](PROGRESS.md#secure-rotation-experiment)
@@ -36,21 +36,29 @@ Request 余量起始依赖 Request 到 DATA 的 SNR 偏移：在 24 小时轮换
 
 ## 构建选项镜像
 
-每组选项使用独立的构建目录，出厂构建保持不变。下例在 Windows 上构建并烧录卡尔曼版网关，将 `COMx`
-换为实测端口。
+每组选项使用独立的构建目录和专用终端。以下五组选项与出厂镜像对应
+[CI 固件矩阵（英文）](../en/CI.md#what-each-gate-checks)。
+
+| 构建目录 | `PLATFORMIO_BUILD_SRC_FLAGS` |
+|---|---|
+| `.pio/secure-app-build` | `-DADAPTIVE_LORA_SECURE_APP_ONLY=1` |
+| `.pio/secure-freshness` | `-DADAPTIVE_LORA_SCHEDULER=1` |
+| `.pio/secure-ewma-options` | `-DADAPTIVE_LORA_ADR_RULE=1 -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1` |
+| `.pio/secure-kalman-debug` | `-DADAPTIVE_LORA_ADR_RULE=2 -DADAPTIVE_LORA_LOOP_WATCHDOG=0` |
+| `.pio/secure-fixed-sf` | `-DADAPTIVE_LORA_FIXED_SF_COMPARISON=1` |
+
+在 PowerShell 中选择表中一行的目录和参数再构建。该行的所有宏写在同一个引号内。
 
 ```powershell
-cmd /d /c 'set PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_ADR_RULE=2&&set PLATFORMIO_BUILD_DIR=.pio/adr-kalman&&pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx'
+$env:PLATFORMIO_BUILD_DIR = '.pio/secure-freshness'
+$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SCHEDULER=1'
+pio run -e heltec_wifi_lora_32_V3_secure
 ```
 
-多个宏写在同一个带引号的值中，以空格分隔：
-
-```powershell
-cmd /d /c 'set "PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_SF10_RETRY=1"&&set PLATFORMIO_BUILD_DIR=.pio/sf-options&&pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx'
-```
-
-为运行选项镜像的板卡安装凭据时，用 `--build-dir .pio/adr-kalman/heltec_wifi_lora_32_V3_secure`
-把对应构建产物传给安装工具。烧录后发送 `status` 并核对显示的取值。
+在 POSIX 终端，用 `PLATFORMIO_BUILD_DIR=… PLATFORMIO_BUILD_SRC_FLAGS='…' pio run -e heltec_wifi_lora_32_V3_secure`
+为命令指定相同的变量。上传选项镜像时沿用目录和参数，并加 `-t upload --upload-port COMx`。将 `COMx` 换为实测端口。
+安装凭据时向安装工具传入对应产物，例如 `--build-dir .pio/secure-freshness/heltec_wifi_lora_32_V3_secure`。
+烧录后发送 `status`，核对报告的选项。[烧录与配置](BENCH_RUNBOOK.md)
 
 <a name="host-options"></a>
 

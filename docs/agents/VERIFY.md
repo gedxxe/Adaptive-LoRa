@@ -5,16 +5,70 @@ records. [AGENTS.md](../../AGENTS.md) states when each step is required.
 
 ## Prerequisites
 
-- Use the PlatformIO Python for host tools. On Windows it is
-  `%USERPROFILE%\.platformio\penv\Scripts\python.exe`. The `pio` launcher
-  sits in the same folder.
-- `native` compiles the installed ESP-IDF Mbed TLS 3.6.6 sources, or
-  the copy named by `ADAPTIVE_LORA_MBEDTLS_DIR`.
-- The provisioning tests need `cryptography` and
-  `esp-idf-nvs-partition-gen==0.2.0` in that Python.
-- A first build on a clean machine downloads the Arduino framework and
-  can take several minutes. Record a download or resolution failure in
-  the error log rather than retrying silently.
+Install Git, 64-bit Python 3.11 with `venv`, and a host C/C++ toolchain
+with `gcc` and `g++` on `PATH`. The host C++ compiler needs C++17. On
+Windows, MSYS2's UCRT64 compiler package is
+`mingw-w64-ucrt-x86_64-gcc`. Add that installation's `ucrt64/bin` to the
+PowerShell `PATH`. Check `gcc --version` and `g++ --version` in the shell
+that will run the tests. [Python on Windows](https://docs.python.org/3.11/using/windows.html) · [MSYS2 GCC package](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-gcc?repo=ucrt64)
+
+Run the following from the checkout root in PowerShell. If the Python
+launcher cannot find 3.11, use the full path of a 3.11 interpreter for
+the first command. An existing 3.11 PlatformIO Python can create this
+environment. Its usual path is `%USERPROFILE%\.platformio\penv\Scripts\python.exe`.
+Use the same environment's `python` and `pio` for the remaining commands.
+
+```powershell
+py -3.11 -m venv .pio/host-venv
+$env:Path = (Resolve-Path .pio/host-venv/Scripts).Path + ';' + $env:Path
+python --version
+python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
+python -m pip check
+pio --version
+```
+
+The `.in` files pin direct dependencies, including PlatformIO Core and
+the provisioning packages. The `.txt` locks select CPython 3.11 Linux
+x86-64 wheel hashes. On the matching Linux runner use `python3.11 -m venv
+.pio/host-venv`, `. .pio/host-venv/bin/activate` and `python -m pip install
+--require-hashes -r tools/ci/platformio.txt -r tools/ci/requirements.txt`.
+Record `python -m pip freeze` for a local run.
+
+To reproduce first-time package resolution, set `PLATFORMIO_CORE_DIR`
+to a new writable directory before the first `pio` command. The first
+firmware build downloads the pinned ESP32 platform, toolchain, Arduino
+framework and RadioLib. Build it before the Python suites so the
+RadioLib airtime cross-check can find its source. Record any package
+download or resolution failure in the error log.
+
+### Native Mbed TLS sources
+
+`native` needs Mbed TLS 3.6.6 source files. The Arduino firmware build
+installs Arduino framework packages, so fetch the source explicitly on a
+clean host. Use the release and SHA-256 in the CI fetch script. On Linux,
+run `sh tools/ci/fetch_mbedtls.sh .pio/mbedtls` and export
+`ADAPTIVE_LORA_MBEDTLS_DIR` as the absolute path to the printed directory.
+On Windows use the PowerShell commands below from the checkout root.
+[CI fetch script](../../tools/ci/fetch_mbedtls.sh)
+
+```powershell
+$mbedRoot = (New-Item -ItemType Directory -Force .pio/mbedtls).FullName
+$mbedArchive = Join-Path $mbedRoot 'mbedtls-3.6.6.tar.bz2'
+$mbedUrl = 'https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.6/mbedtls-3.6.6.tar.bz2'
+curl.exe -fL --retry 3 -o $mbedArchive $mbedUrl
+if ($LASTEXITCODE -ne 0) { throw 'Mbed TLS download failed' }
+$mbedHash = '8fb65fae8dcae5840f793c0a334860a411f884cc537ea290ce1c52bb64ca007a'
+if ((Get-FileHash -LiteralPath $mbedArchive -Algorithm SHA256).Hash -ne $mbedHash) {
+    throw 'Mbed TLS archive SHA-256 mismatch'
+}
+tar.exe -xjf $mbedArchive -C $mbedRoot
+if ($LASTEXITCODE -ne 0) { throw 'Mbed TLS extraction failed' }
+$env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
+```
+
+An existing ESP-IDF installation under the active PlatformIO core also
+works if it contains the 3.6.6 source tree. The native hook checks
+`include/mbedtls/build_info.h` inside the selected source directory.
 
 ## Verification matrix
 
@@ -28,19 +82,29 @@ python -m unittest discover -s tools -p "test_*.py" -v
 python tools/check_consistency.py
 ```
 
-Then run the native suites once more with every SF option enabled, in a
-separate shell so the variable does not leak into later builds:
+Then run the native suites once more with every SF option enabled. Give
+the second run a separate build directory. In a POSIX shell run:
 
 ```sh
-PLATFORMIO_BUILD_FLAGS="-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1" pio test -e native
+PLATFORMIO_BUILD_DIR=.pio/native-sf-options PLATFORMIO_BUILD_FLAGS="-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1" pio test -e native -v
+```
+
+In PowerShell use a dedicated shell with the same Python and
+`ADAPTIVE_LORA_MBEDTLS_DIR`:
+
+```powershell
+$env:PLATFORMIO_BUILD_DIR = '.pio/native-sf-options'
+$env:PLATFORMIO_BUILD_FLAGS = '-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1'
+pio test -e native -v
+$nativeExit = $LASTEXITCODE
+Remove-Item Env:PLATFORMIO_BUILD_DIR,Env:PLATFORMIO_BUILD_FLAGS
+if ($nativeExit -ne 0) { throw "Native SF option tests exited $nativeExit" }
 ```
 
 When a change touches the firmware runtime or the build options, also
-build the application-only variant in its own build directory:
-
-```powershell
-cmd /d /c 'set PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_APP_ONLY=1&&set PLATFORMIO_BUILD_DIR=.pio/secure-app-build&&pio run -e heltec_wifi_lora_32_V3_secure'
-```
+build the application-only variant in its own build directory. The
+option build instructions cover all six firmware sets exercised by CI.
+[Build an option image](../en/BUILD_OPTIONS.md#build-an-option-image)
 
 GitHub Actions runs this matrix and more on every pull request: the
 sanitizers, fuzzing, six option builds with a size budget, static

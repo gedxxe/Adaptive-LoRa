@@ -163,9 +163,13 @@ required checks. Current state: see [STATE](../agents/STATE.md).
 
 ## Running the gates locally
 
-- Every gate except the sanitizers and libFuzzer runs on Windows with the
-  PlatformIO Python, as in the [verification matrix](../agents/VERIFY.md#verification-matrix).
-- The sanitizers and libFuzzer need Linux with GCC and clang.
+- On Windows, run the firmware builds, native tests, Python tests and
+  consistency checks in the project environment. Install from the
+  pinned `.in` files and fetch the native Mbed TLS sources before the
+  matrix. Use the Linux x86-64 hashes for reproductions on the CI runner.
+  [Toolchain setup](../agents/VERIFY.md#prerequisites) · [Firmware option sets](BUILD_OPTIONS.md#build-an-option-image)
+- Use the Ubuntu runner environment for the full gate set, including
+  ASan and UBSan, libFuzzer and the pinned static tools.
   `sh tools/ci/fuzz/build.sh --replay OUT` builds the fuzz targets with
   any C++17 compiler and a replay driver, so a crash file from CI can be
   replayed with `OUT/fuzz_TARGET FILE`.

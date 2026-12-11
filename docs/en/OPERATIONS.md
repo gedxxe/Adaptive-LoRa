@@ -28,7 +28,9 @@ The Client learns only the third stage: wire v7 has no field that carries
 durability back. A Client's `ACCEPTED` therefore means "the Gateway
 application took it", never "it is stored". A Gateway application that
 needs the ACK to mean durable storage returns `REFUSED` for anything it
-could not persist; the Client then retries.
+could not persist. The Gateway leaves that position out of its ACK and
+retry masks. A Client application can submit again through its queue
+policy.
 
 ## Operational limits
 
@@ -54,10 +56,10 @@ could not persist; the Client then retries.
 
 ## Health metrics
 
-`status` prints one `HEALTH` line after `RF_CONFIG`. The console command
-`health` prints `HEALTH`, `DELIVERY` and, when the application attached a
-queue, `QUEUE`. The extra lines are not part of `status`, so the status
-burst at boot stays inside the 16-line log queue.
+`status` prints one `HEALTH` line after the configuration and airtime
+lines that apply to the board. The console command `health` prints
+`HEALTH`, `DELIVERY` when a link exists and `QUEUE` when the application
+attached a queue.
 
 ```text
 event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0
@@ -136,14 +138,21 @@ an unconfirmed session back off from 1 to 16 periods
 
 ## Diagnostic procedures
 
-1. Run `status`. Read `mode` and the `HEALTH` line. `mode=RESTART_HOLD`
-   or `state=RESTART_HOLD` means repeated abnormal resets; read `reset`,
+1. Run `status`. In `mode=PROVISIONING`, check the `CONFIG` `validity`
+   and the `RF_PROFILE` `reason`. `rf_profile_missing` with
+   `stored_schema=1` or `2` needs the schema upgrade. `security_missing`
+   or `security_invalid_record` needs the correct per-board image. If
+   `mode=RESTART_HOLD` or `state=RESTART_HOLD`, check `reset`,
    `abnormal_streak` and the per-class totals.
-2. Run `health`. On a Gateway compare `rx_packets`, `authenticated` and
-   `app_accepted`. Many packets but few authenticated ones point at a
-   wrong network, a stale generation or replays. Many authenticated
-   Requests but few accepted DATA point at the application
-   (`app_refused`) or at timing (`V3_LINK_SAMPLE` with `timing=invalid`).
+   [Migrate or roll back firmware](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
+2. Run `health`. Use `DELIVERY` to compare `rx_packets`, `authenticated`,
+   `auth_drops`, `app_accepted` and `app_refused`. A receive completion
+   can be outside the expected slot before any authentication runs.
+   For rising `auth_drops`, compare IDs and generation on both boards.
+   For delivery gaps, follow `V3_LINK_SAMPLE` by session, frame and
+   Client. `app=refused` identifies a sink refusal, and `timing=invalid`
+   identifies a schedule fault. Check `log_dropped` before counting
+   missing serial rows.
 3. A Client in `LINK_LOST`: check the Gateway first. A Gateway whose
    `state` is `LINK_LOST` hears no Client at all: check its antenna and
    radio (`radio`, `radio_restarts`). A Gateway with `PEERS_UNREACHABLE`
@@ -151,8 +160,15 @@ an unconfirmed session back off from 1 to 16 periods
 4. `QUEUE` with `rejected_full` rising: the Client produces faster than
    its roster turns carry samples, or the link is down. `oldest_age_ms`
    shows how far behind the queue is.
-5. `worst_sink_us` near the slot guard: the Gateway application blocks
-   the radio loop. Move storage work out of the callback.
+5. `worst_sink_us` near the slot guard means the Gateway application
+   blocks the radio loop. Move storage work out of the callback.
+6. If a new Gateway boots but Clients stay silent, compare its `session`
+   with their `session_floor` in `SECURE_PROFILE`. A lower Gateway
+   session calls for session recovery. `V3_SESSION` with
+   `result=unavailable` on the Gateway means it could not start a
+   session. On a Client, `result=floor_write_failed` means the updated
+   floor is in RAM and needs a successful save to survive a reset.
+   [Recover a Gateway session](SECURE_DEPLOYMENT.md#recover-a-gateway-session)
 
 ## Recovery procedures
 
@@ -164,7 +180,7 @@ an unconfirmed session back off from 1 to 16 periods
 | Gateway outage | Clients keep their samples, report `LINK_LOST` and send nothing. A store-and-forward queue keeps records across Client resets. | Restore the Gateway. Samples follow in order, one per Client per roster turn. |
 | Unreachable Client | It keeps its roster turn; the Gateway reports it | Visit the Client. Remove it from the generation only by reprovisioning ([revoke](BENCH_RUNBOOK.md#replace-or-revoke-credentials)). |
 | Damaged reset history | The other copy is used; a damaged pair means no backoff, never a blocked start | None; the next abnormal reset rewrites it |
-| Lost reset history (default `nvs` erased) | The count starts at zero | None. The role and credentials are in `alora_nvs` and are not affected. |
+| Lost reset history (default `nvs` erased) | The count starts at zero | The role, credentials and session order are in `alora_nvs`. Use the deployment recovery procedure if that partition was also erased. |
 
 **Restart and airtime.** A reset also clears the airtime history. Under a
 profile with a duty-cycle limit the accountant charges the whole limit at
@@ -173,6 +189,12 @@ a power-on reset included, the board transmits again only when the window
 frees: 3656.25 s under `ID_920_923`. The restart hold above adds to this
 wait only where it is longer. A profile without a duty-cycle limit, such
 as `US_FCC_15_249`, has no such wait.
+
+Keep the network on one wire and schedule revision during recovery.
+Compare `schedule_version`, `stored_schema`, `generation` and the
+regional RF settings before reconnecting peers. Use the migration and
+rollback procedure when the image and saved records come from different
+releases. [Migrate or roll back firmware](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
 
 ## Single-Gateway failure boundary
 
@@ -246,9 +268,9 @@ callback is the one application path inside a radio deadline.
 
 ## Flash wear
 
-The reset history is the only record the firmware writes at run time. A
-normal boot writes nothing. An abnormal reset writes one 40 B copy and
-reads it back; a stable run of 10 min writes one more. With the restart
+The reset history writes to default `nvs`. An abnormal reset writes one
+40 B copy and reads it back. A stable run of 10 min after an abnormal
+reset writes one more. With the restart
 hold, a fault that resets the board as fast as it can still produces at
 most about 100 abnormal resets a day after the first hour, so at most
 about 200 history writes a day. Estimate (analytical model, not
@@ -256,7 +278,10 @@ measured): a 40 B blob takes about four 32 B NVS entries, so 200 writes
 fill about six 4 KiB pages a day across the four usable pages of the
 20 KiB default `nvs` partition, under two erases per page a day. At the
 SPI flash data sheet's typical endurance of 100,000 cycles that is more
-than 100 years. Sample data are never written to NVS.
+than 100 years for the reset record. Session order uses `alora_nvs` and
+adds a 4 B write at each Gateway session start or a Client's confirmation
+of a newer session. The reset-history estimate covers default `nvs` only.
+[Session order](CONFIGURATION.md#lifecycle)
 
 ## Acceptance criteria
 
@@ -265,11 +290,11 @@ host evidence only.
 
 | ID | Procedure | Pass |
 |---|---|---|
-| A1 | Fault fixture (B6): make the loop stop so the watchdog resets the board three times | The third boot shows `mode=RESTART_HOLD`, `hold_ms=30000`, a console that answers within 1 s, and `RADIO_INIT` 30 s ± 1 s later |
-| A2 | Boot with the SX1262 held in reset (B6) | `RADIO_RESTART` with `result=failed` three times within 15 s, then `state=RADIO_DEGRADED`, one probe per 300 s, no watchdog reset |
+| A1 | Fault fixture (B6): make the loop stop so the watchdog resets the board three times | The third boot shows `mode=RESTART_HOLD`. `hold_ms` counts down from the configured 30,000 ms. The console answers within 1 s and `RADIO_INIT` appears 30 s ± 1 s after the hold begins. |
+| A2 | Boot with the SX1262 held in reset (B6) | The acceptance target is three `RADIO_RESTART` events with `result=failed` within 15 s, then `state=RADIO_DEGRADED`, one probe per 300 s and zero watchdog resets. Record the initial `RADIO_INIT` failure, each attempt's duration and the backoff. RadioLib detection time can affect this gate (ERR-098). |
 | A3 | Gateway power cut ten times during traffic, store-and-forward Clients, an application that keys by record ID | Every record stored once; `store_errors=0`; no record missing after the Gateway returns |
-| A4 | Switch the Gateway off for 3 min | Every Client reports `LINK_LOST` within 135 s and logs no `V3_REQUEST_TX` or `V3_DATA_TX` until the Gateway returns |
-| A5 | Unplug one Client of a running pair | The Gateway reports `PEERS_UNREACHABLE` with that ID within 8 of its roster turns; the other Client keeps delivering |
+| A4 | Switch the Gateway off for 3 min | Every Client reports `LINK_LOST` within 135 s. From `LINK_LOST` to Gateway return there are zero `V3_REQUEST_TX` and `V3_DATA_TX` events with `result=started`. |
+| A5 | Unplug one Client of a running network with two Clients | The Gateway reports `PEERS_UNREACHABLE` with that ID within 8 of its roster turns. The other Client keeps delivering. |
 | A6 | Normal traffic with the intended Gateway application | `worst_sink_us` below 10,000 |
 | A7 | 24 h run without faults | `history_writes` unchanged; `log_dropped` unchanged after boot |
 | A8 | Lower the supply until brownouts occur, then restore it | `brownouts` counts each one; the hold engages from the third in a row and the board recovers once the supply is restored |

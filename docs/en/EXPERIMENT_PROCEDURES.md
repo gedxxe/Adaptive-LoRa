@@ -58,8 +58,10 @@ separate monitor session for extra counters when needed.
 | `event=SECURE_PROFILE` and `event=SCHEDULE_CONFIG` | `schedule_version`, `session`, `session_floor`, `scheduler`, `adr_rule`, `adr_options`, `registered_count`, `period_us`, `payload_ceiling_bytes` |
 | `event=AIRTIME` | `tx_us`, `refused`, `reserved_tx_us`, `frames_deferred`, `window_used_us`, `window_limit_us` |
 | `event=HEALTH` and `event=DELIVERY` | `reset`, `hold_ms`, `radio`, `authenticated`, `app_accepted`, `app_refused`, `frame_duplicates` |
-| `event=V3_LINK_SAMPLE` and `event=APP_PAYLOAD` | `gateway_boot` where emitted, Client `client_boot` or `boot_id`, `frame_id`, `source_id`, `outcome`, `app`, `timing`, `rx_us` |
-| `event=ADR_APPLY`, `event=V3_DATA_TX`, `event=V3_PAYLOAD_RESULT` | `node_id`, `frame_id`, `boot_id` where emitted, `sf`, `result=started` or `result=accepted` on the corresponding event |
+| `event=V3_LINK_SAMPLE` | `gateway_boot`, `client_boot`, `frame_id`, `source_id`, `outcome`, `app`, `timing`, `rx_us` |
+| `event=APP_PAYLOAD` | `source_id`, `boot_id` (Client), `frame_id`, `bytes` |
+| `event=ADR_APPLY` | `node_id`, `frame_id`, `sf` |
+| `event=V3_DATA_TX`, `event=V3_PAYLOAD_RESULT` | `node_id`, `frame_id`, `boot_id` (Client), `sf`, `result`. A launch reports `started`. A confirmed payload reports `accepted`. |
 
 Use the receiver's local timestamps and instrument edges for timing.
 Chunk timestamps align the serial files coarsely. Exclude partial frames
@@ -82,10 +84,17 @@ from the raw streams within the matching Gateway boot segment.
    the upload command in the setup guide from that shell.
    [Build options](BUILD_OPTIONS.md#build-an-option-image)
 
+   Run the rotation build in its shell.
+
    ```powershell
    $env:PLATFORMIO_BUILD_DIR = '.pio/bench-rotation'
    $env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SCHEDULER=0'
    pio run -e heltec_wifi_lora_32_V3_secure
+   ```
+
+   Run the freshness build in its shell.
+
+   ```powershell
    $env:PLATFORMIO_BUILD_DIR = '.pio/bench-freshness'
    $env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SCHEDULER=1'
    pio run -e heltec_wifi_lora_32_V3_secure
@@ -371,8 +380,9 @@ Apply the runbook's separate drift gate if using the capture for B10.
    ```
 
 Accept a trial when the Gateway sends the first Beacon of its new
-session after the quiet interval of one frame plus the slot guard
-and any airtime hold. For either restart, check that the Client
+session on the eligible lattice point. The first lattice point is one
+frame plus the slot guard after session start. Under an airtime hold,
+the Gateway advances to later lattice points. For either restart, check that the Client
 follows the valid session and confirms new delivery within eight
 eligible roster opportunities after TX becomes available. Start the
 latency at reset release, including startup and holds. Check that
@@ -405,9 +415,10 @@ Record the timeouts in the denominator.
    sample and log the outcome as Request started or absent. Confirm
    Grants with `ADR_APPLY` or `V3_GRANT_RX` with
    `result=no_matching_grant`. For bitmaps, compare `V3_BITMAP_TX`
-   to `V3_BITMAP_RX` with `result=unknown` or `result=missing`, and
-   `V3_PAYLOAD_RESULT`. Use only the final outcome for cumulative
-   ACK delivery. For primary DATA, match `V3_DATA_TX` with
+   to `V3_BITMAP_RX` and `V3_PAYLOAD_RESULT`. An expired bitmap
+   receive window logs `result=unknown`. A valid bitmap without the
+   Client's ACK logs `result=missing`. Use the final payload outcome
+   for cumulative ACK delivery. For primary DATA, match `V3_DATA_TX` with
    `result=started` to `first_received` in the joined capture.
    Confirm application acceptance with `APP_PAYLOAD`. Count retries
    separately from primary attempts. Keep unobserved local receive
