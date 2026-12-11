@@ -270,8 +270,10 @@ Grant, primary DATA, the longest eligible retry slots, feedback and
 guards. When an entry cannot fit, it starts the next group. The build
 checks that one Client with the largest payload at SF10 fits a frame
 alone, so a single registry position cannot stop the sweep. A sweep ends
-at the end of the registry and restarts at its first ID. Off-roster
-Clients retain queued payloads.
+at the end of the registry and restarts at its first ID. The cursor
+moves once the group's Beacon completed on air, so a Beacon that missed
+its launch leaves the same group first for the next frame (ERR-120).
+Off-roster Clients retain queued payloads.
 
 This rotation is the factory rule. Since schedule revision 4 a Beacon may
 name any registered Clients in increasing ID order, not only a contiguous

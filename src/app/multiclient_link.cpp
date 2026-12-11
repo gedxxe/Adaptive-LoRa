@@ -96,9 +96,14 @@ Roster MulticlientLink::nextGroup(Rotation& rotation, uint32_t frame) const {
     return rotation.select(config_.gatewayId, payloadCeiling_, profiles, requestSfs);
 }
 
+// The rotation cursor moves when the Beacon completes on air, like the
+// turn count, so a Beacon that misses its launch leaves its group first in
+// line (ERR-120).
 bool MulticlientLink::selectGroup() {
-    const auto group = nextGroup(rotation_, frameId_);
+    Rotation selected = rotation_;
+    const auto group = nextGroup(selected, frameId_);
     if (!group.count) return false;
+    sealedNext_ = selected.next;
     roster_ = group;
     for (uint8_t i = 0; i < roster_.count; ++i) {
         ++opportunities_[adrIndex(i)];
@@ -668,7 +673,8 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event, const Frame
             requestWindowOpen_ = true;
             // A turn counts once its Beacon completed on air, so a Beacon
             // that missed its launch spends no position's revisit bound
-            // (ADR-075).
+            // (ADR-075), and moves no rotation cursor (ERR-120).
+            rotation_.next = sealedNext_;
             ++turns_;
             for (uint8_t i = 0; i < roster_.count; ++i) history_[adrIndex(i)].turn(frameId_, turns_);
             return;

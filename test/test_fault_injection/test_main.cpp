@@ -593,6 +593,53 @@ void beacon_anchor_expires_after_an_hour_without_beacons() {
         }
     }
 }
+
+// ERR-120: a Beacon that misses its lattice point spends no group's turn.
+// Gateway stalls cover either the seal or only the launch of every third
+// Beacon. Each Beacon on air must start where the previous one ended in the
+// registry, so the rotation sweep loses no position.
+void missed_beacon_launch_keeps_the_rotation_cursor() {
+    constexpr uint16_t kClients = 10;
+    LinkPair net(kClients, nullptr, nullptr, 0, nullptr, SchedulerRule::ROTATION);
+    size_t seen = 0;
+    unsigned beacons = 0, stalls = 0, skipped = 0;
+    int expected = -1;
+    uint32_t lastFrame = 0;
+    uint64_t stallAt = 0, stallUntil = 0;
+    while (net.now < 60 * uint64_t(kAdaptivePeriodUs)) {
+        if (stallAt && net.now >= stallAt) {
+            net.gateway().pausedUntil = stallUntil;
+            stallAt = 0;
+            ++stalls;
+        }
+        net.tick();
+        for (; seen < net.history.size(); ++seen) {
+            const auto& packet = net.history[seen];
+            if (MessageType(packet.bytes[3]) != MessageType::BEACON) continue;
+            Frame f;
+            Roster roster;
+            TEST_ASSERT_EQUAL_INT(int(CodecResult::OK),
+                                  int(decode(packet.bytes, kHeaderSize + packet.bytes[26], 1, kGroup, f)));
+            TEST_ASSERT_TRUE(readRoster(f, roster));
+            TEST_ASSERT_TRUE(roster.count > 0);
+            const int first = registryPosition(roster.nodes[0].id, 1);
+            if (expected >= 0) TEST_ASSERT_EQUAL_INT_MESSAGE(expected, first, "A missed Beacon lost its group's turn");
+            expected = (registryPosition(roster.nodes[roster.count - 1].id, 1) + 1) % kClients;
+            if (lastFrame && f.frameId > lastFrame + 1) skipped += f.frameId - lastFrame - 1;
+            lastFrame = f.frameId;
+            // The launch tick is the lattice point within one tick.
+            const uint64_t lattice = net.now - net.tickUs + kAdaptivePeriodUs;
+            if (++beacons % 3 == 0) {
+                const bool seal = beacons % 2 == 0;
+                stallAt = lattice - (seal ? kBeaconSealLeadUs + 4 * net.tickUs : net.tickUs / 2);
+                stallUntil = lattice + kBeaconLaunchUs + 2 * net.tickUs;
+            }
+        }
+    }
+    TEST_ASSERT_TRUE(stalls >= 8);
+    TEST_ASSERT_TRUE(skipped >= 8);  // The stalls really cost lattice points.
+    TEST_ASSERT_TRUE(beacons >= 30);
+}
 }  // namespace
 
 void setUp() { Serial.reset(); host_clock::set(0); }
@@ -615,5 +662,6 @@ int main() {
     RUN_TEST(stale_beacon_after_a_reset_cannot_lock_out_the_live_session);
     RUN_TEST(requests_to_an_unconfirmed_session_back_off);
     RUN_TEST(beacon_anchor_expires_after_an_hour_without_beacons);
+    RUN_TEST(missed_beacon_launch_keeps_the_rotation_cursor);
     return UNITY_END();
 }

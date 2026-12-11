@@ -88,6 +88,7 @@ private:
     multiclient::Plan plan_;
     Received received_[multiclient::kMaxClients]{};
     multiclient::Rotation rotation_;
+    uint16_t sealedNext_ = 0;  // Cursor after the sealed group; committed when its Beacon completes (ERR-120).
     const uint8_t payloadCeiling_;
     AdrState adr_[multiclient::kPopulationLimit]{};
     uint32_t opportunities_[multiclient::kPopulationLimit]{};

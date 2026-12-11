@@ -4504,3 +4504,32 @@ usage limit and its content notices stopped them.
 - Physical: NOT MEASURED.
 - Next: owner decisions on required checks and a release tag; the plan
   rerun (H25); bench items B10 and B13 when boards are available.
+
+## Iteration 063 rotation cursor after a missed Beacon
+
+2026-12-11 WIB. Branch `claude/063-rotation-cursor` from `main`
+`135412f`. Release `0.3.0-alpha.1`, unreleased, wire v7, schedule
+revision 4, NVS layout unchanged. Claude worked solo.
+
+- Objective: the nightly HOST_SM failure on `main` ("A position missed
+  its bounded revisit" in `timing_uncertainty`).
+- ERR-120: a Beacon that missed its seal or launch window had already
+  moved the rotation cursor, so its group lost a turn. With ADR-078 more
+  Clients reached SF10 in `timing_120ms`, seed 1000, the groups shrank to
+  one Client and the lost turn broke the revisit bound. The cursor now
+  moves where the Gateway counts the turn, once the Beacon completed on
+  air, as ADR-075 and the model engine already did. The 059 HOST_SM
+  120 ms timing rows ran with the defect; the results and claims pages
+  carry a correction and claim 059-host is PARTIAL until the rerun (H25).
+  [Red run](../../logs/test/iteration-063-red-rotation-cursor.log)
+- Matrix: `pio test -e native` passed 400/400 locally.
+  `pio run -e heltec_wifi_lora_32_V3_secure` returned 0 with 56,896 B
+  static RAM and 475,976 B flash. `python -m unittest discover -s tools
+  -p "test_*.py"` passed 186 of 188 with 2 skipped (matplotlib and scipy
+  are not in the project Python); `python tools/check_consistency.py`
+  and `python -m tools.experiments.claims --check` passed.
+  [Native](../../logs/test/iteration-063-native.log) ·
+  [Build](../../logs/build/iteration-063-build.log)
+- Physical: NOT MEASURED.
+- Next: the plan and HOST_SM rerun (H25); owner decisions on required
+  checks and a release tag.

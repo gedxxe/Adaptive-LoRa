@@ -160,6 +160,13 @@ Clients (two every 30 s, eight every 300 s), ten seeds per scenario,
 | Launch delay 120 ms (beyond the windows) | 0.942 → 0.758 | 0.536 → 0.820 |
 | Blockage of two Clients, 10 frames | 0.828 → 0.691 | 0.616 → 0.937 |
 
+**Correction (iteration 063, ERR-120).** In these runs the firmware's
+rotation moved its cursor when it sealed a Beacon, so a Beacon that
+missed its launch cost its group a turn. The freshness rule and the
+model engine counted only completed Beacons. The 120 ms launch-delay row
+is therefore biased against the rotation; the other rows had no missed
+launches. A rerun with the fixed firmware is open (H25).
+
 The oracles (airtime replay of every packet, the revisit bound over
 completed Beacons, sample generation times) held in every run. One
 sample reached the application twice in ten seeds of 30 % control loss
