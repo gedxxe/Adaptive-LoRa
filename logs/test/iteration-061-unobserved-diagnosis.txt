@@ -1,0 +1,38 @@
+# Iteration 061 diagnosis of rx_window_unobserved (ERR-117). Out-of-tree instrumented build of 9b24dfd:
+# the Gateway counted its readiness checks in the 20 ms before each DATA slot. Seed 41, MARGIN_KALMAN, 150 frames.
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=41 pio test -e native -f test_secure_link -v
+DIAG_UNOBSERVED,frame=9,round=2,i=2,sf=7,slot_after_data_ms=5094,txdone_before_slot_ms=881,checks=0,first_check_before_slot_ms=2245,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=11,round=2,i=2,sf=7,slot_after_data_ms=5397,txdone_before_slot_ms=1184,checks=0,first_check_before_slot_ms=2244,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=14,round=0,i=0,sf=7,slot_after_data_ms=340,txdone_before_slot_ms=338,checks=0,first_check_before_slot_ms=8342,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=14,round=1,i=2,sf=7,slot_after_data_ms=2565,txdone_before_slot_ms=880,checks=0,first_check_before_slot_ms=1940,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=19,round=0,i=2,sf=7,slot_after_data_ms=643,txdone_before_slot_ms=642,checks=0,first_check_before_slot_ms=14714,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=27,round=0,i=0,sf=7,slot_after_data_ms=340,txdone_before_slot_ms=338,checks=0,first_check_before_slot_ms=24254,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=27,round=3,i=2,sf=7,slot_after_data_ms=7015,txdone_before_slot_ms=576,checks=0,first_check_before_slot_ms=2244,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=33,round=3,i=2,sf=7,slot_after_data_ms=6105,txdone_before_slot_ms=577,checks=0,first_check_before_slot_ms=1939,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=34,round=1,i=2,sf=7,slot_after_data_ms=2868,txdone_before_slot_ms=881,checks=0,first_check_before_slot_ms=1939,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=35,round=0,i=2,sf=7,slot_after_data_ms=947,txdone_before_slot_ms=946,checks=0,first_check_before_slot_ms=8646,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=39,round=1,i=1,sf=7,slot_after_data_ms=2261,txdone_before_slot_ms=576,checks=0,first_check_before_slot_ms=1940,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=42,round=1,i=1,sf=7,slot_after_data_ms=2565,txdone_before_slot_ms=578,checks=0,first_check_before_slot_ms=1940,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=42,round=3,i=2,sf=7,slot_after_data_ms=7319,txdone_before_slot_ms=880,checks=0,first_check_before_slot_ms=2244,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=43,round=2,i=1,sf=7,slot_after_data_ms=4487,txdone_before_slot_ms=881,checks=0,first_check_before_slot_ms=1939,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=69,round=3,i=0,sf=8,slot_after_data_ms=5532,txdone_before_slot_ms=577,checks=0,first_check_before_slot_ms=1749,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=72,round=0,i=1,sf=8,slot_after_data_ms=756,txdone_before_slot_ms=755,checks=0,first_check_before_slot_ms=14457,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=76,round=1,i=1,sf=8,slot_after_data_ms=2678,txdone_before_slot_ms=880,checks=0,first_check_before_slot_ms=2052,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=76,round=3,i=1,sf=8,slot_after_data_ms=6747,txdone_before_slot_ms=880,checks=0,first_check_before_slot_ms=2054,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=77,round=1,i=0,sf=7,slot_after_data_ms=2678,txdone_before_slot_ms=526,checks=0,first_check_before_slot_ms=2356,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=82,round=3,i=0,sf=7,slot_after_data_ms=7354,txdone_before_slot_ms=577,checks=0,first_check_before_slot_ms=2357,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=84,round=2,i=1,sf=7,slot_after_data_ms=5016,txdone_before_slot_ms=565,checks=1,first_check_before_slot_ms=19,reason=1,radio_sf=9
+DIAG_UNOBSERVED,frame=91,round=0,i=0,sf=8,slot_after_data_ms=340,txdone_before_slot_ms=338,checks=0,first_check_before_slot_ms=15018,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=94,round=0,i=0,sf=8,slot_after_data_ms=340,txdone_before_slot_ms=338,checks=0,first_check_before_slot_ms=14344,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=98,round=0,i=2,sf=8,slot_after_data_ms=947,txdone_before_slot_ms=946,checks=0,first_check_before_slot_ms=13288,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=107,round=1,i=1,sf=7,slot_after_data_ms=2565,txdone_before_slot_ms=578,checks=0,first_check_before_slot_ms=1940,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=107,round=1,i=2,sf=7,slot_after_data_ms=2868,txdone_before_slot_ms=881,checks=0,first_check_before_slot_ms=1939,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=116,round=0,i=1,sf=7,slot_after_data_ms=643,txdone_before_slot_ms=642,checks=0,first_check_before_slot_ms=16236,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=116,round=1,i=1,sf=7,slot_after_data_ms=2868,txdone_before_slot_ms=881,checks=0,first_check_before_slot_ms=18461,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=121,round=0,i=0,sf=8,slot_after_data_ms=340,txdone_before_slot_ms=338,checks=0,first_check_before_slot_ms=15692,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=129,round=0,i=1,sf=7,slot_after_data_ms=340,txdone_before_slot_ms=338,checks=0,first_check_before_slot_ms=14602,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=146,round=0,i=0,sf=7,slot_after_data_ms=340,txdone_before_slot_ms=338,checks=0,first_check_before_slot_ms=30018,reason=0,radio_sf=9
+DIAG_UNOBSERVED,frame=147,round=0,i=0,sf=7,slot_after_data_ms=340,txdone_before_slot_ms=338,checks=0,first_check_before_slot_ms=12680,reason=0,radio_sf=9
+STATIONARY,seed=41,rule=MARGIN_KALMAN,frames=150,options=none,sf7=74/1/82,sf8=21/0/126,sf9=27/5/136,sf10=6/6/0
+============= 2 test cases: 1 failed, 0 succeeded in 00:05:03.783 =============
+# unobserved slots: 32; with checks=0: 31

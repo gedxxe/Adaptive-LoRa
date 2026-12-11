@@ -124,6 +124,23 @@ bool startAdrFromRequest(AdrState& state, float requestSnr, uint32_t frame, cons
     return startRecoveryProbe(state, sf, frame, p);
 }
 
+bool startAdrFromBoostedRequest(AdrState& state, uint32_t frame, const AdrParams& p) {
+    // Only a session without a delivery: one that delivered has an SF to
+    // return to and keeps the ordinary recovery (ADR-070).
+    if (state.deliveredSf || state.desired >= phy::maxDataSf) return false;
+    if (probingHigher(state)) {
+        // A climb already under way goes straight to the highest SF, with a
+        // fresh deadline for the trial.
+        state.desired = phy::maxDataSf;
+        state.probeStartedFrame = frame;
+        state.trialLosses = 0;
+        state.locked = false;
+        clearEvidence(state);
+        return true;
+    }
+    return startRecoveryProbe(state, phy::maxDataSf, frame, p);
+}
+
 bool applyAdrReceipt(AdrState& state, uint32_t receipt) {
     state.acknowledgedSf = receipt && receipt == state.deliveredFrame ? state.deliveredSf : 0;
     // A higher acknowledged SF is safe to remember. Lowering the hint requires a lock.

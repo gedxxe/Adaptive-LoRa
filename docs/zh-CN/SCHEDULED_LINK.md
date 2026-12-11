@@ -346,8 +346,10 @@ SF，但仍没有 ACK 回执，也可按相同期限和预算试用该 SF。预�
 **会话起始（ADR-060）。** 轮换时每次评估相隔一轮，因此策略缩短会话的首次爬升。若本组预算限制了试用的 Grant，
 由于下一组按目标 SF 组建，试用保持该 SF、不进入冷却期，直到期限。会话首次交付之前，若 Request 余量低于 $M_{\mathrm{down}}$
 或缺失，$\nu_{\mathrm{fresh}}$ 次有效丢失即开始爬升；由于更低的 SF 从未交付成功，Request 余量未确认的 SF10 丢失会让试用保持
-到期限。余量充足时仍需 $\nu_{\mathrm{up}}$ 次丢失，单次随机丢包不会提高 SF。这些规则都不使用未标定的 Request 到 DATA 的
-SNR 偏移来选择 SF。
+到期限。余量充足时仍需 $\nu_{\mathrm{up}}$ 次丢失，单次随机丢包不会提高 SF。若 Request 只在网关为长期无请求位置开放的
+SF10 请求时隙中到达，且该会话尚未交付，则直接开始 SF10 试用：其 SF9 Request 在两个轮次内都未到达，而 DATA 比 Request
+更长。已在进行的爬升直接升到 SF10，并重新计算期限。否则这类客户端在首次交付前约需六个自身轮次，在满载 128 个客户端的
+网络中超过 400 帧（ADR-078，ERR-117）。这些规则都不使用未标定的 Request 到 DATA 的 SNR 偏移来选择 SF。
 
 **编译选项。** 三个可选标志用于对照实验：`ADAPTIVE_LORA_REQUEST_SF_START`、`ADAPTIVE_LORA_EARLY_DOWNSHIFT` 和
 `ADAPTIVE_LORA_SF10_RETRY`。默认镜像均不启用。[编译选项](BUILD_OPTIONS.md)

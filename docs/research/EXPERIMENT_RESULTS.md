@@ -8,6 +8,13 @@ machines over the fake radio). There is no `HIL`, `BENCH` or `FIELD`
 result; every physical quantity is NOT MEASURED. Nothing here is RF
 evidence.
 
+**Engine version.** These results come from the iteration 059 engine and
+firmware sources recorded in each manifest. Iteration 061 (ADR-078)
+changed the SF policy for a session whose Request reaches the Gateway
+only in a boosted SF10 slot, and the engine follows the firmware, so a
+rerun reports a new engine version. Until the plans are rerun, the
+numbers below describe the policy before ADR-078.
+
 ## What ran
 
 | Plan | Purpose | Seeds | Scenarios | Policy pairs | Runs | Stopping |

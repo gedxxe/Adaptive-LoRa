@@ -1096,3 +1096,19 @@ fixed, never skipped. No workflow touches hardware, so hardware acceptance stays
 the bench records. Required status checks, branch protection and the
 dependency graph are repository settings: the owner enables them, not an
 agent. The local verification matrix stays the record of each iteration.
+
+## ADR-078 — SF10 trial after a Request heard only in a boosted slot
+
+When a Request reaches the Gateway only in the SF10 Request slot of a
+silent position (ADR-070) and the Client's session has not delivered, the
+SF policy starts an SF10 DATA trial at once instead of climbing from SF7
+one SF per missed turn; a climb under way goes to SF10 with a new
+deadline (`startAdrFromBoostedRequest`). The Client's SF9 Requests did not
+arrive in two turns and DATA is longer than a Request, so SF7 to SF9 DATA
+would very likely fail too. With 128 Clients a turn comes about every
+50 frames, and the climb made SF10-floor Clients miss the 400-frame
+first-delivery bound (ERR-117). A session that has delivered keeps the
+ordinary recovery, so the downshift-after-outage behavior that ADR-070
+protected is unchanged, and the trial stays temporary until a receipt
+confirms it. The cost is SF10 airtime for a Client whose SF9 Requests
+were lost for another reason, until the usual downshift.

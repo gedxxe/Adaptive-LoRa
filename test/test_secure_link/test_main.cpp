@@ -911,6 +911,24 @@ void client_beyond_sf9_uplink_joins_through_an_sf10_request_slot() {
     TEST_ASSERT_TRUE(net.deliveries >= 4);
 }
 
+// ERR-117, ADR-078. Once its Request is heard only in the boosted SF10 slot,
+// a Client that never delivered sends SF10 DATA next instead of climbing
+// through SF8 and SF9, one missed turn each.
+void fresh_client_heard_in_a_boosted_slot_skips_the_climb() {
+    Network net;
+    net.clientMinSf = 10;
+    net.requestMinSf = 10;
+    net.requestSnr = -12.0f;
+    unsigned frames = 0;
+    for (; frames < 12 && !net.deliveries; ++frames) net.frames(1);
+    TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(0, net.deliveries, "A Client beyond the SF9 uplink never joined");
+    for (const auto sf : net.clientDataSf)
+        TEST_ASSERT_TRUE_MESSAGE(sf == kBaseSf || sf == phy::maxDataSf, "The session climbed through SF8 or SF9");
+    TEST_ASSERT_EQUAL_UINT8(10, net.clientDataSf.back());
+    std::printf("BOOSTED_JOIN,frames=%u,data_attempt_sfs=%u\n", frames, unsigned(net.clientDataSf.size()));
+    TEST_ASSERT_TRUE_MESSAGE(frames <= 4, "The boosted Client took more than four frames to deliver");
+}
+
 // ERR-095. With ADAPTIVE_LORA_REQUEST_SF_START the first DATA of a session
 // uses the lowest SF that the Request margin supports. By default the
 // session starts at SF7 and climbs one SF per opportunity.
@@ -1620,6 +1638,7 @@ int main() {
     RUN_TEST(first_data_sf_follows_the_request_start_option);
     RUN_TEST(sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway);
     RUN_TEST(client_beyond_sf9_uplink_joins_through_an_sf10_request_slot);
+    RUN_TEST(fresh_client_heard_in_a_boosted_slot_skips_the_climb);
     RUN_TEST(returning_client_resumes_its_confirmed_sf_after_an_outage);
     RUN_TEST(strong_client_keeps_sf7_after_a_lost_first_grant);
     RUN_TEST(fresh_client_with_a_thin_margin_climbs_after_one_miss);

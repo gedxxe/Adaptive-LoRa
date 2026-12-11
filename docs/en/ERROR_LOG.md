@@ -2263,3 +2263,40 @@ identical; only `.debug_info`, `.debug_line` and `.debug_line_str`
 differed between the Windows and Linux toolchain hosts. Code and data are
 reproducible across machines; the image digest is reproducible only on
 one host type until the debug sections are.
+
+### Status note — ERR-117, iteration 061, 2026-12-11
+
+Fixed under ADR-078. A diagnostic build counted the Gateway's readiness
+checks in the 20 ms before each DATA slot: 31 of 32 unobserved windows in
+150 frames had no check at all, because the soak stalls a node's loop on
+0.3 % of 2 ms ticks for up to 100 ms (`stallPerMille`, `maxStallUs`). The
+firmware is right to exclude those samples, so the exclusions stay. The
+fix shortens the climb instead: a Request that only a boosted SF10 slot
+carried starts an SF10 trial for a session that has not delivered
+(`startAdrFromBoostedRequest`), and a climb under way goes to SF10 with a
+new deadline. The MODEL engine follows the same rule. The opt-in sweep,
+each seed in its own build (`ADAPTIVE_LORA_LONG_SOAK=41` to `48`), passed
+all 16 seed and rule runs: no Client waited, the latest SF10 first
+delivery was frame 297 (seed 46, delivery-window rule) and the latest SF9
+first delivery frame 310 (seed 48). Seed 42 with the delivery-window rule
+moved from frame 343 to 279. A test Client heard only in the boosted slot
+now delivers in its fourth frame with one DATA attempt at SF10
+(`fresh_client_heard_in_a_boosted_slot_skips_the_climb`).
+[Long soak](../../logs/test/iteration-061-long-soak.log) ·
+[Diagnosis](../../logs/test/iteration-061-unobserved-diagnosis.txt)
+
+## ERR-118 — Algorithm 1 described an SF10 trial the firmware did not start
+
+Severity LOW. Status FIXED — VERIFIED on the host. Iteration 061,
+`docs/research/figures/adaptive-algorithm.tex` and its Gateway figure.
+
+Since iteration 056 the Gateway listing said that a Request carried only
+by an SF10 slot starts an SF10 trial, while ADR-070 kept the SF policy
+unchanged and the firmware only held the SF10 Request slot. The same
+listing said a silent position gets SF10 "in every second turn"; the
+firmware boosts every turn once a position has two turns without a
+Request. ADR-078 now implements the trial for a session without a
+delivery, and the listing states both rules as the firmware runs them.
+The stored figures reproduced byte for byte from the source before the
+edit (MiKTeX pdfTeX 4.18, `pdftoppm -r 288`); only the Gateway page
+changed after it.
