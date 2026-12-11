@@ -46,7 +46,14 @@ jobs:
           mkdir -p ci-logs
           { python --version; g++ --version | head -1; git --version; } | tee ci-logs/versions.txt
       - name: Python test suites
-        run: python -m unittest discover -s tools -p "test_*.py" -v 2>&1 | tee ci-logs/python.log
+        run: |
+          python -m unittest discover -s tools -p "test_*.py" -v 2>&1 | tee ci-logs/python.log
+          # The RadioLib cross-check needs the library source and runs in the
+          # default firmware job. Any other skip fails the gate.
+          if grep -- "... skipped" ci-logs/python.log | grep -v "test_engine_equals_radiolib_on_exact_bandwidths"; then
+            echo "Unexpected skipped Python test" >&2
+            exit 1
+          fi
       - name: Documentation and record consistency
         run: python tools/check_consistency.py 2>&1 | tee ci-logs/consistency.log
       - name: Claim matrix is current
@@ -143,6 +150,10 @@ jobs:
           mkdir -p ci-logs
           # The 128-Client soak runs sanitized in nightly.yml.
           pio test -e native -i test_secure_link -v 2>&1 | tee ci-logs/sanitizers.log
+          # A pass counts only if the last test program carries both runtimes.
+          ldd .pio/build/native/program | tee ci-logs/runtimes.txt
+          grep -q libasan ci-logs/runtimes.txt
+          grep -q libubsan ci-logs/runtimes.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -217,6 +228,14 @@ jobs:
           python tools/ci/firmware_report.py --log ci-logs/build.log --variant "$VARIANT" \
             --build-dir ".pio/build/$FIRMWARE_ENV" --out ci-logs/firmware-report.json
           python tools/ci/inventory.py --build-report ci-logs/firmware-report.json
+      - name: Airtime engine against the resolved RadioLib source
+        if: matrix.variant == 'default'
+        run: |
+          python -m unittest discover -s tools -p "test_lora_airtime.py" -v 2>&1 | tee ci-logs/radiolib-crosscheck.log
+          if grep -- "... skipped" ci-logs/radiolib-crosscheck.log; then
+            echo "The RadioLib cross-check did not run" >&2
+            exit 1
+          fi
       - name: Collect the images
         run: |
           mkdir -p ci-images
@@ -284,9 +303,23 @@ jobs:
           "$RUNNER_TEMP/gitleaks" git --no-banner --redact --exit-code 1 .
           "$RUNNER_TEMP/gitleaks" dir --no-banner --redact --exit-code 1 .
 
+  advisories:
+    name: Known vulnerabilities in locked packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Query OSV for every locked Python package
+        run: python3 tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt
+
+  # GitHub's dependency review needs the repository's dependency graph,
+  # which is a repository setting the owner controls (docs/en/CI.md). The
+  # job runs once the repository variable DEPENDENCY_GRAPH is "enabled".
   dependency-review:
     name: Dependency review
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && vars.DEPENDENCY_GRAPH == 'enabled'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

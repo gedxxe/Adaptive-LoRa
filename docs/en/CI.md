@@ -1,0 +1,185 @@
+# Continuous integration and release gates
+
+[Home](../../README.md) · [Verification](../agents/VERIFY.md) · [Results](PROGRESS.md) · [Assurance](ASSURANCE.md)
+
+GitHub Actions runs the project's checks on every pull request, on every
+push to `main`, every night and for every version tag (ADR-077). A run is
+host and build evidence: compiles, native tests, Python tests, analysis
+and fuzzing on a hosted Linux runner. It never stands for a radio, bench or
+field measurement. Hardware acceptance stays in [PROGRESS](PROGRESS.md)
+and stays NOT MEASURED until a person measures it.
+
+## Workflows
+
+| Workflow | Trigger | Jobs | Typical time |
+|---|---|---|---|
+| [`ci.yml`](../../.github/workflows/ci.yml) | Pull request, push to `main`, manual | Python tools and documents; native tests in four shards (all suites without and with the SF options, the 128-Client soak separate); native tests under ASan and UBSan; coverage-guided fuzzing, 60 s per target; six firmware option builds with the size budget; cppcheck, shellcheck and actionlint; gitleaks over the history and the tree; an OSV query for the locked Python packages; GitHub dependency review once the owner enables the dependency graph | about 15 min, jobs in parallel |
+| [`nightly.yml`](../../.github/workflows/nightly.yml) | 02:17 WIB daily, manual | The 128-Client soak under ASan and UBSan; the long soak (`ADAPTIVE_LORA_LONG_SOAK=1`); the HOST_SM experiments; fuzzing 15 min per target with the corpus kept between nights; the calibration smoke plan; two clean firmware builds compared byte for byte; an OSV query for every locked Python package | up to 3 h |
+| [`release.yml`](../../.github/workflows/release.yml) | Push of a tag `v*` | The full host verification and the OSV query, then a reproducible build, the budget and inventory checks, the release directory, a build provenance attestation and a GitHub prerelease | about 1 h |
+
+A failing job fails the run. Fix the cause; never skip, weaken or delete a
+test to get a green run. A suppression needs the reason on the line above
+it. Record a real failure in the [error log](ERROR_LOG.md).
+
+## What each gate checks
+
+| Gate | Command | Fails when |
+|---|---|---|
+| Python suites | `python -m unittest discover -s tools -p "test_*.py" -v` | Any test fails, errors or is skipped. The one exception is the RadioLib airtime cross-check, which needs the library source and runs after the default firmware build, where a skip fails. |
+| Documents and records | `python tools/check_consistency.py`, `python tools/experiments/claims.py --check` | A link, anchor, record number, firmware token or stated value disagrees with the source |
+| Experiment plans | `tools/experiments/runner.py CONFIG --dry-run` for every plan | A plan does not validate |
+| Pins and inventory | `python tools/ci/inventory.py` | An action is not pinned to a full commit SHA, a library or platform is not exact, a lock is stale or unhashed, or [THIRD_PARTY](../../THIRD_PARTY.md) disagrees with a pin or with the packages a firmware build resolved |
+| Native tests | `pio test -e native -v`, also with the SF options | Any case fails. Mbed TLS 3.6.6 comes from the upstream release archive, checked by SHA-256 ([`fetch_mbedtls.sh`](../../tools/ci/fetch_mbedtls.sh)). |
+| Sanitizers | `ADAPTIVE_LORA_SANITIZE=1 pio test -e native` | AddressSanitizer, LeakSanitizer or UndefinedBehaviorSanitizer reports anything; recovery is off. The job also fails if the test program does not link both runtimes. |
+| Fuzzing | [`tools/ci/fuzz/build.sh`](../../tools/ci/fuzz/build.sh), [`run.sh`](../../tools/ci/fuzz/run.sh) | A crash, a sanitizer report, a timeout or a failed oracle in the frame codec, roster and plan readers, role record decoder or provisioning console |
+| Firmware | `pio run -e heltec_wifi_lora_32_V3_secure` with each option set | A project source warning (`-Wall -Wextra -Werror` in `build_src_flags`), a build error, or RAM, flash or image size over [`size_budget.json`](../../tools/ci/size_budget.json) or the app slot |
+| Static analysis | [`tools/ci/cppcheck.sh`](../../tools/ci/cppcheck.sh) | Any cppcheck warning, performance or portability finding in `src/`, the experiment engine or the fuzz targets |
+| Secrets | gitleaks 8.30.1, `git` and `dir` modes | A credential pattern in any commit of the branch or in the tree |
+| Dependencies | [`tools/ci/osv_check.py`](../../tools/ci/osv_check.py), dependency review | A locked Python package has a published advisory; a pull request adds a dependency with a moderate or worse advisory (dependency review runs only when the repository variable `DEPENDENCY_GRAPH` is `enabled`, see [Required checks](#required-checks)) |
+| Reproducibility | [`tools/ci/reproducible_build.sh`](../../tools/ci/reproducible_build.sh) | Two clean builds of the same commit give a different firmware, bootloader or partition image |
+
+The firmware option builds are: the default image; `ADAPTIVE_LORA_SECURE_APP_ONLY=1`;
+`ADAPTIVE_LORA_SCHEDULER=1`; the EWMA rule with all three SF options;
+the Kalman rule with `ADAPTIVE_LORA_LOOP_WATCHDOG=0`; and
+`ADAPTIVE_LORA_FIXED_SF_COMPARISON=1`. Each uploads its images, their
+SHA-256, the build log and the [firmware report](../../tools/ci/firmware_report.py)
+with the resolved packages.
+
+## Stronger oracles
+
+- **Golden wire bytes.** `test/test_frame_codec` was ported from the
+  suite that `v0.2.0-alpha.7` kept and extended to wire v7. Its golden
+  DATA frame is written by hand, and every refusal class of the codec
+  (length, magic, version, header, reserved and schedule version,
+  network, source, destination, session, type, payload) has a case. A
+  wire or schedule version change must update the golden bytes on purpose.
+- **Bounded exhaustive exploration.** `test/test_model_check` runs every
+  sequence of up to seven operations (submit, pump, Request commit and its
+  release, the four outcomes, another submitter) over the production
+  `PayloadQueue` and `PayloadPort`, for five queue configurations, about
+  390,000 sequences. It checks conservation of samples, the depth bound,
+  the durable store, that a committed sample never changes, that another
+  submitter's sample is never replaced, that LATEST_VALUE puts the newest
+  value in an uncommitted port, and that no sample is delivered twice or
+  out of order. Removing the committed check in `PayloadPort::replace` or
+  the serial check in `PayloadQueue::pump` makes it fail with the shortest
+  sequence. `-DADAPTIVE_LORA_MODEL_DEPTH=N` raises the bound.
+- **Fuzz oracles.** The libFuzzer targets in `tools/ci/fuzz/` check that a
+  refused frame leaves the output untouched, that an accepted frame
+  re-encodes to the same bytes and its roster or plan writes back the same
+  payload, that an accepted role record validates and re-encodes, and that
+  only an `UPDATED` console line changes the staged record. The seeds are
+  written by the production encoders, not committed as binaries.
+- **Independent references.** The airtime engine is compared with an
+  independent Python reference over the whole grid, the experiment
+  statistics with scipy, and the consistency checker compares documents
+  with the source.
+
+Bounded model checkers that work on the source (CBMC, ESBMC) were
+considered. The queue and port are C++17 classes with fixed arrays that a
+host test drives directly, and an exhaustive bounded search over the
+production code runs in seconds with the existing toolchain. A source-level
+model checker would add a tool and a harness without covering more of the
+contract at this size. It stays an option for the airtime accountant and
+the calendar arithmetic.
+
+## Adversarial scenarios
+
+| Scenario | Where it is checked |
+|---|---|
+| Malformed and truncated frames, every refusal class | `test_frame_codec`, `test_fuzz`, libFuzzer `fuzz_frame_codec` |
+| Altered, replayed or foreign envelopes | `test_fuzz` (`secure_envelope_opens_only_unaltered_packets`), `test_secure_link` (`altered_beacon_request_grant_ack_and_data_are_rejected`), `test_fault_injection` (`replayed_packets_are_never_delivered`) |
+| Invalid and corrupt configuration | `test_config_store` (corruption at every blob byte, short reads and writes), `test_role_config`, `test_fuzz`, libFuzzer `fuzz_role_record` and `fuzz_console` |
+| Time wraparound | `test_recovery` (`deadline_comparison_is_wrap_safe`, `reboot_settles_across_the_micros_wrap`, `link_delivers_across_clock_wrap_points`), `test_delivery` (sequence wrap) |
+| Entropy failure | `test_secure_link` (`stuck_or_biased_entropy_keeps_the_radio_off`) |
+| Interrupted writes and power loss | `test_recovery` (`interrupted_or_corrupt_writes_keep_the_previous_history`), `test_delivery` (`store_and_forward_survives_power_loss`), `test_fault_injection` (`repeated_brownouts_lose_nothing_durable`) |
+| Radio faults and stalls | `test_radio_driver`, `test_sx1262_adapter`, `test_fault_injection` (`radio_stall_is_bounded_and_recovers`, `late_events_never_produce_a_false_ack`) |
+| Resets and stale sessions | `test_secure_link` (`gateway_session_numbers_persist_and_fail_closed`, `client_session_floor_survives_a_reset`, `old_grant_cannot_activate_a_restarted_client`), `test_fault_injection` (`replayed_old_session_beacons_are_refused_by_the_session_floor`) |
+| Lost control frames | `test_secure_link` (`eight_secure_clients_continue_through_grant_and_bitmap_loss`, `secure_continuous_reports_resume_after_beacon_blackout`), `test_fault_injection` (`missed_beacon_replay_moves_the_request_at_most_by_the_tolerance`) |
+| Exhausted airtime | `test_radio_driver` (`test_airtime_budget_exhausts_and_rolls_over`), `test_secure_link` (`gateway_without_airtime_defers_the_beacon`), `test_airtime` |
+| Queue overflow and replacement | `test_delivery`, `test_model_check` |
+| Overload, 128 registered Clients | `test_secure_link` soak, `test_rotation`, `test_runtime` (`running_node_refuses_config_save_and_registry_overflow`) |
+
+Each row is host evidence with fakes for the radio and storage seams.
+
+## Pins and how to update them
+
+| Item | Pin | Update |
+|---|---|---|
+| GitHub Actions | Full commit SHA with the tag in a comment | Dependabot opens a monthly pull request; review the upstream release notes |
+| Runner | `ubuntu-24.04` | Change it in all three workflows in one pull request |
+| Python | 3.11 from `actions/setup-python` (the patch level is printed in the logs) | Change all workflows together and re-lock |
+| Python packages | [`requirements.txt`](../../tools/ci/requirements.txt) and [`platformio.txt`](../../tools/ci/platformio.txt), every package with one SHA-256 | Edit the `.in` file, run `python tools/ci/pin_requirements.py tools/ci/NAME.in`, review the diff, update THIRD_PARTY for a recorded package |
+| PlatformIO Core | 6.2.0 in CI | As for the Python packages. Release 6.2.0 fixed a package-archive path traversal and moved Starlette past published advisories that 6.1.19 pulled in (ERR-114). |
+| ESP32 platform and libraries | The pioarduino release archive and `jgromes/RadioLib@7.8.1` in `platformio.ini` | A firmware change with an ADR; the inventory check compares the resolved versions with THIRD_PARTY |
+| Mbed TLS for native tests | 3.6.6 archive and SHA-256 in `fetch_mbedtls.sh` | Take the SHA-256 from the upstream release's checksum file |
+| gitleaks, actionlint | Version and archive SHA-256 in `ci.yml` | Take the SHA-256 from the upstream checksum file and compare it with a local download |
+| cppcheck, clang, shellcheck | The Ubuntu 24.04 packages of the runner image | Record the printed version when it changes |
+
+The Unity test framework is resolved by PlatformIO Core within its own
+range (`^2.6.1`); the logs print the resolved version.
+
+## Resource budget
+
+[`size_budget.json`](../../tools/ci/size_budget.json) holds the default
+build's RAM and flash use at iteration 060 as the baseline and a ceiling
+for every option build. The report prints the difference from the
+baseline. Raising a ceiling needs the reason in the pull request and the
+build memory.
+
+## Release
+
+Push a tag `v` followed by `VERSION`, for example `v0.3.0-alpha.1`, on a
+commit of `main`. The workflow refuses a tag that differs from the
+firmware version. It publishes a prerelease with:
+
+- `firmware.bin`, `bootloader.bin`, `partitions.bin` and `firmware.elf` of
+  the default build;
+- `release-manifest.json`: firmware, wire and schedule versions, role
+  record schema and the schemas still read, NVS partition, commit, source
+  epoch, toolchain packages and the SHA-256 of every file;
+- `sbom.cdx.json`, a CycloneDX 1.5 SBOM of the linked components with the
+  licenses THIRD_PARTY records;
+- `partitions.csv`, `THIRD_PARTY.md`, `LICENSE`, `DEPLOY.md` and `SHA256SUMS`;
+- a build provenance attestation. Check it with
+  `gh attestation verify firmware.bin --repo OWNER/REPOSITORY`.
+
+`DEPLOY.md` points to the [secure deployment](SECURE_DEPLOYMENT.md) and
+[bench](BENCH_RUNBOOK.md) procedures at the tagged commit. A release never
+marks hardware acceptance as passed.
+
+## Required checks
+
+Branch protection or a ruleset can require these checks before a merge
+to `main`: `Python tools and documents`, the four `Native tests` shards,
+`Native tests with ASan and UBSan`, `Coverage-guided fuzzing (60 s per target)`,
+the six `Firmware` builds, `Static analysis and workflow lint`,
+`Secret scan of the history` and `Known vulnerabilities in locked packages`.
+Enabling them changes the repository settings, so the owner decides it.
+GitHub's dependency review needs the repository's dependency graph, which
+is off; after the owner turns it on, set the repository variable
+`DEPENDENCY_GRAPH` to `enabled` and add `Dependency review` to the
+required checks. Current state: see [STATE](../agents/STATE.md).
+
+## Running the gates locally
+
+- Every gate except the sanitizers and libFuzzer runs on Windows with the
+  PlatformIO Python, as in the [verification matrix](../agents/VERIFY.md#verification-matrix).
+- The sanitizers and libFuzzer need Linux with GCC and clang.
+  `sh tools/ci/fuzz/build.sh --replay OUT` builds the fuzz targets with
+  any C++17 compiler and a replay driver, so a crash file from CI can be
+  replayed with `OUT/fuzz_TARGET FILE`.
+- `sh tools/ci/cppcheck.sh` needs cppcheck on the path. Newer cppcheck
+  releases can report more than the runner's version.
+
+## Limitations
+
+- No hardware is in the loop. Radio timing, range, current and the M0–M2
+  acceptance are NOT MEASURED by any workflow.
+- The libFuzzer targets do not cover the secure envelope and the
+  credential loader; the seeded `test_fuzz` cases cover them under the
+  sanitizers.
+- The OSV query covers the locked Python packages only. RadioLib, the
+  Arduino core, ESP-IDF and the toolchain are inventoried, not scanned for
+  advisories.
+- Dependency review sees only the manifests GitHub understands.

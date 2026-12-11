@@ -27,7 +27,8 @@ class ConsistencyTests(unittest.TestCase):
                             ignore=shutil.ignore_patterns("__pycache__"))
         names = set(LINK_DOCS) | set(OPERATOR_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | set(RECORDS) | {
                 ADR_FIGURE, ARCHIVE, CLAUDE, "VERSION", "platformio.ini", "partitions.csv", "LICENSE", "THIRD_PARTY.md",
-                "CHANGELOG.md", "tools/secure_provision.py", ".github/pull_request_template.md"}
+                "CHANGELOG.md", "tools/secure_provision.py", ".github/pull_request_template.md",
+                ".github/workflows/ci.yml", ".github/workflows/nightly.yml", ".github/workflows/release.yml"}
         for name in names:
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)

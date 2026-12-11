@@ -11,6 +11,7 @@ import argparse
 import json
 import re
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -50,11 +51,15 @@ def main(argv=None):
     if not pairs:
         print("osv: no locked packages found", file=sys.stderr)
         return 2
-    try:
-        found = query(pairs)
-    except (OSError, ValueError, KeyError) as error:
-        print(f"osv: query failed: {error}", file=sys.stderr)
-        return 2
+    for attempt in range(3):
+        try:
+            found = query(pairs)
+            break
+        except (OSError, ValueError, KeyError) as error:
+            print(f"osv: query failed: {error}", file=sys.stderr)
+            if attempt == 2:
+                return 2
+            time.sleep(5 * (attempt + 1))
     for (name, version), ids in sorted(found.items()):
         print(f"OSV: {name}=={version}: {', '.join(sorted(ids))}", file=sys.stderr)
     print(f"osv: {len(pairs)} packages, {len(found)} with advisories")
