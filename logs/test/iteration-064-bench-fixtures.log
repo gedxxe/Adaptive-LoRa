@@ -1,0 +1,85 @@
+HOST fixture command results
+fixture=host-rotation
+Joined 12 Client frames from 4 Client logs.
+Evidence: HOST
+PASS          capture_join          12 rows compared with a fresh join of the raw streams
+PASS          configuration         scheduler, stream identities and profile agree
+PASS          log_privacy           0 lines violate the serial metadata rules
+PASS          application_delivery  12/12 accepted and acknowledged (100.00%); 4/4 Clients; 0 unmatched APP events
+PASS          application_duplicates 0 extra callbacks for the same Gateway session, frame, Client and Client boot
+PASS          group_revisit         max complete gap 2/4 sent frames, 4/4 Clients observed twice in a session, 0 roster/gap violations
+PASS          serial_schedule       0 timing faults, 0 Beacon sessions outside relative launch envelope
+PASS          tx_slots              0 of 60 outside launch/completion windows, 0 duration errors, 0 missing
+PASS          accounted_airtime     0 budget violations; gateway=21417984 us, client=1662720 us, client-2=1662720 us, client-3=1662720 us, client-4=1662720 us
+NOT MEASURED  measured_airtime      selected profile has no duty or dwell cap
+NOT MEASURED  gateway_reset_recovery reset was not scheduled in this run
+NOT MEASURED  client_reset_recovery reset was not scheduled in this run
+NOT MEASURED  current_supply        instrument summary CSV absent
+NOT MEASURED  conducted_power       instrument summary CSV absent
+NOT MEASURED  timing_probes         instrument summary CSV absent
+NOT MEASURED  operations_A1         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A2         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A3         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A4         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A5         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A6         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A7         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A8         dedicated fault fixture evidence absent
+NOT MEASURED  b13_sample_age        P1 application generation and delivery ledger absent
+exit_code=0
+fixture=host-freshness
+Joined 18 Client frames from 4 Client logs.
+Evidence: HOST
+PASS          capture_join          18 rows compared with a fresh join of the raw streams
+PASS          configuration         scheduler, stream identities and profile agree
+PASS          log_privacy           0 lines violate the serial metadata rules
+PASS          application_delivery  18/18 accepted and acknowledged (100.00%); 4/4 Clients; 0 unmatched APP events
+PASS          application_duplicates 0 extra callbacks for the same Gateway session, frame, Client and Client boot
+PASS          group_revisit         max complete gap 2/11 sent frames, 4/4 Clients observed twice in a session, 0 roster/gap violations
+PASS          serial_schedule       0 timing faults, 0 Beacon sessions outside relative launch envelope
+PASS          tx_slots              0 of 72 outside launch/completion windows, 0 duration errors, 0 missing
+PASS          accounted_airtime     0 budget violations; gateway=22278144 us, client=3325440 us, client-2=3325440 us, client-3=1662720 us, client-4=1662720 us
+NOT MEASURED  measured_airtime      selected profile has no duty or dwell cap
+NOT MEASURED  gateway_reset_recovery reset was not scheduled in this run
+NOT MEASURED  client_reset_recovery reset was not scheduled in this run
+NOT MEASURED  current_supply        instrument summary CSV absent
+NOT MEASURED  conducted_power       instrument summary CSV absent
+NOT MEASURED  timing_probes         instrument summary CSV absent
+NOT MEASURED  operations_A1         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A2         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A3         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A4         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A5         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A6         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A7         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A8         dedicated fault fixture evidence absent
+NOT MEASURED  b13_sample_age        P1 application generation and delivery ledger absent
+exit_code=0
+fixture=host-reset
+Joined 7 Client frames from 1 Client logs.
+Evidence: HOST
+PASS          capture_join          7 rows compared with a fresh join of the raw streams
+PASS          configuration         scheduler, stream identities and profile agree
+PASS          log_privacy           0 lines violate the serial metadata rules
+PASS          application_delivery  7/7 accepted and acknowledged (100.00%); 1/1 Clients; 0 unmatched APP events
+PASS          application_duplicates 0 extra callbacks for the same Gateway session, frame, Client and Client boot
+PASS          group_revisit         max complete gap 1/1 sent frames, 1/1 Clients observed twice in a session, 0 roster/gap violations
+PASS          serial_schedule       0 timing faults, 0 Beacon sessions outside relative launch envelope
+PASS          tx_slots              0 of 56 outside launch/completion windows, 0 duration errors, 0 missing
+PASS          accounted_airtime     0 budget violations; gateway=23984128 us, client=3879680 us
+NOT MEASURED  measured_airtime      selected profile has no duty or dwell cap
+PASS          gateway_reset_recovery 1 expected-stream boots, 0 extra Client boots, 1/1 recovered within 8 eligible roster turns
+PASS          client_reset_recovery 1 expected-stream boots, 0 extra Client boots, 1/1 recovered within 8 eligible roster turns
+NOT MEASURED  current_supply        instrument summary CSV absent
+NOT MEASURED  conducted_power       instrument summary CSV absent
+NOT MEASURED  timing_probes         instrument summary CSV absent
+NOT MEASURED  operations_A1         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A2         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A3         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A4         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A5         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A6         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A7         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A8         dedicated fault fixture evidence absent
+NOT MEASURED  b13_sample_age        P1 application generation and delivery ledger absent
+exit_code=0

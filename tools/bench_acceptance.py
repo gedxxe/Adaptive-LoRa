@@ -1,0 +1,712 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Evaluate one capture_bench run and its capture_join CSV, offline."""
+import argparse
+from collections import Counter, defaultdict, deque
+import csv
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+import hashlib
+import json
+from pathlib import Path
+import re
+
+try:
+    from .capture_join import COLUMNS, fields, join
+    from .lora_airtime import time_on_air_us
+    from .regional_profiles import NO_DUTY_LIMIT, PROFILES
+except ImportError:  # Direct script entry point.
+    from capture_join import COLUMNS, fields, join
+    from lora_airtime import time_on_air_us
+    from regional_profiles import NO_DUTY_LIMIT, PROFILES
+
+PERIOD_US = 15_000_000
+RECOVERY_TURNS = 8  # EXPERIMENT_PROCEDURES.md P5
+LAUNCH_US = {"V3_BEACON_TX": 60_000, "V3_REQUEST_TX": 60_000, "V3_DATA_TX": 60_000,
+             "V3_GRANT_TX": 220_000, "V3_BITMAP_TX": 220_000}
+TIMING_FAILURES = {"deadline_miss", "launch_late", "security_launch_late", "radio_launch_late",
+                   "completion_missing_or_late", "schedule_unavailable", "adaptive_schedule_unavailable"}
+# Signed control lengths, including the wire header and security envelope.
+# SCHEDULED_LINK.md "Wire format" and "Secure wire v7".
+CONTROL_LENGTHS = {"V3_BEACON_TX": (113, 3), "V3_GRANT_TX": (93, 18), "V3_BITMAP_TX": (95, 4)}
+TX_COLUMNS = ("stream", "tx_index", "event", "frame_id", "sequence", "slot_us", "edge_us", "end_us")
+INSTRUMENT_COLUMNS = ("stream", "supply_v_min", "supply_capacity_ma", "idle_ma", "tx_ma",
+                      "requested_dbm", "conducted_dbm_max", "antenna_gain_dbi", "feeder_loss_db",
+                      "retune_us_max", "turnaround_us_max", "rearm_us_max", "relative_drift_ppm")
+RELIABILITY_COLUMNS = ("case", "metric", "value")
+AGE_COLUMNS = ("node_id", "period_s", "sample_id", "rx_s", "generated_s")
+# The bounds are the OPERATIONS.md acceptance table, expressed in ms
+# unless a field names another unit. The board/app exports give the operands.
+RELIABILITY_LIMITS = {
+    "A1": {"watchdog_resets": (3, 3), "first_hold_boot": (3, 3), "initial_hold_ms": (29_000, 30_000),
+           "final_hold_ms": (0, 0), "max_console_ms": (0, 1000), "hold_to_init_ms": (29_000, 31_000)},
+    "A2": {"initial_init_failures": (1, 1), "initial_restart_failures": (3, 3),
+           "last_initial_restart_ms": (0, 15_000), "degraded_states": (1, None),
+           "degraded_probes": (2, None), "min_probe_gap_ms": (300_000, None), "watchdog_resets": (0, 0)},
+    "A3": {"gateway_cuts": (10, 10), "offered_records": (1, None), "missing_records": (0, 0),
+           "unexpected_records": (0, 0), "duplicate_stores": (0, 0), "store_errors": (0, 0)},
+    "A4": {"outage_ms": (180_000, None), "latest_client_link_lost_ms": (0, 135_000),
+           "clients_without_link_lost": (0, 0), "starts_after_link_lost": (0, 0),
+           "clients_without_recovery": (0, 0)},
+    "A5": {"registered_clients": (2, 2), "turns_to_unreachable": (1, 8),
+           "wrong_unreachable_ids": (0, 0), "other_client_deliveries": (1, None)},
+    "A6": {"worst_sink_us": (0, 9_999)},
+    "A7": {"healthy_seconds": (86_400, None), "history_write_delta": (0, 0),
+           "log_drop_delta": (0, 0), "in_run_boots": (0, 0)},
+    "A8": {"induced_brownouts": (3, None), "uncounted_brownouts": (0, 0),
+           "first_hold_boot": (3, 3), "recovered_boards": (1, None), "unrecovered_boards": (0, 0)},
+}
+APP_FIELDS = {"event", "source_id", "boot_id", "frame_id", "bytes"}
+EVENT_FIELDS = {"uptime_us", "role", "network_id", "node_id", "event", "source_id", "destination_id", "sequence",
+                "boot_id", "frame_id", "config_version", "schedule_version", "sf", "bw_khz", "freq_mhz",
+                "rssi_dbm", "snr_db", "toa_us", "code", "result"}
+FORBIDDEN_FIELD = re.compile(
+    r"(?:^|[\s,])(?:payload(?:_byte|_hex|_data|_dump)?|data|data_hex|secret|key|key_hex|"
+    r"(?:\w+_)?(?:private_key|secret_key|root_key|client_key|hmac_key|psk|credentials?(?:_blob)?))\s*[:=]",
+    re.I)
+SYNTHETIC_TEXT = re.compile(r"HELLO WORLD|ID=[0-9]{4}\|SEQ=|48454c4c4f20574f524c44", re.I)
+
+
+@dataclass(frozen=True)
+class Result:
+    name: str
+    status: str
+    detail: str
+
+
+def check(name, ok, detail):
+    return Result(name, "PASS" if ok else "FAIL", detail)
+
+
+def missing(name, detail):
+    return Result(name, "NOT MEASURED", detail)
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def read_csv(path, columns):
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        require(tuple(reader.fieldnames or ()) == columns, "unexpected CSV header")
+        rows = list(reader)
+    require(all(None not in row and None not in row.values() for row in rows), "malformed CSV row")
+    return rows
+
+
+def nonnegative(value):
+    number = int(value)
+    require(number >= 0, "negative counter or timestamp")
+    return number
+
+
+def requested_configuration(meta):
+    nodes = meta["client_ids"]
+    require(isinstance(nodes, list) and 1 <= len(nodes) <= 8
+            and all(type(node) is int and 1 <= node < 65535 for node in nodes)
+            and sorted(set(nodes)) == nodes, "invalid client_ids")
+    require(meta["evidence"] in ("HOST", "PHYSICAL"), "invalid evidence class")
+    require(meta["case"] in ("steady", "mixed", "reset-gateway", "reset-client", "reset-both"),
+            "invalid case")
+    require(meta["scheduler"] in ("ROTATION", "FRESHNESS"), "invalid scheduler")
+    profile = PROFILES[meta["rf_profile"]]
+    require(profile["evidence"] == "VERIFIED" and profile["min_channels"] == 1
+            and profile["band_khz"][1] > 902000, "RF profile cannot transmit on the current board")
+    return nodes, profile
+
+
+def stream_names(nodes):
+    return ["gateway", "client", *(f"client-{i}" for i in range(2, len(nodes) + 1))]
+
+
+def load_capture(directory, record, names):
+    require(record["capture_schema"] == 2 and record["state"] == "COMPLETE"
+            and not record["errors"] and not record["quality_flags"], "capture incomplete or flagged")
+    require(set(record["streams"]) == set(names), "capture streams differ from run record")
+    require(record["run_id"] == directory.name, "capture directory name differs from run ID")
+    streams = {}
+    for name in names:
+        info = record["streams"][name]
+        require(info["raw_file"] == name + ".log" and not info["error"], f"{name}: invalid raw stream")
+        raw = (directory / info["raw_file"]).read_bytes()
+        require(raw and raw.endswith(b"\n") and len(raw) == info["bytes"]
+                and hashlib.sha256(raw).hexdigest() == info["sha256"], f"{name}: raw bytes do not match capture")
+        streams[name] = raw
+    return streams
+
+
+def parse_logs(streams):
+    lines = {name: raw.decode("utf-8").splitlines() for name, raw in streams.items()}
+    return lines, {name: [fields(line) for line in stream] for name, stream in lines.items()}
+
+
+def privacy(lines):
+    violations = 0
+    for stream in lines.values():
+        for line in stream:
+            event = fields(line)
+            keys = set(event)
+            if FORBIDDEN_FIELD.search(line) or SYNTHETIC_TEXT.search(line):
+                violations += 1
+            elif event.get("event") == "APP_PAYLOAD":
+                pieces = line.split(",")
+                violations += int(keys != APP_FIELDS or len(pieces) != len(APP_FIELDS)
+                                  or any(not event[key].isascii() or not event[key].isdecimal()
+                                         for key in APP_FIELDS - {"event"}))
+            elif "uptime_us" in event:
+                violations += int(keys != EVENT_FIELDS or len(line.split(",")) != len(EVENT_FIELDS))
+    return check("log_privacy", violations == 0, f"{violations} lines violate the serial metadata rules")
+
+
+def select_events(events, name, result=None):
+    return [event for event in events if event.get("event") == name
+            and (result is None or event.get("result") == result)]
+
+
+def config_check(logs, meta, nodes, profile):
+    errors = []
+    configs = set()
+    schedule = select_events(logs["gateway"], "SCHEDULE_CONFIG")
+    if not schedule or any(row.get("scheduler") != meta["scheduler"]
+                           or int(row["registered_count"]) != len(nodes)
+                           or int(row["period_us"]) != PERIOD_US for row in schedule):
+        errors.append("Gateway schedule")
+    for name, events in logs.items():
+        rf = select_events(events, "RF_PROFILE")
+        status = select_events(events, "STATUS")
+        role = "gateway" if name == "gateway" else "client"
+        if not rf or any(row.get("profile") != meta["rf_profile"]
+                         or int(row["revision"]) != profile["revision"]
+                         or int(row["duty_ppm"]) != profile["duty_ppm"][role]
+                         or int(row["duty_window_s"]) != profile["duty_window_s"] for row in rf):
+            errors.append(f"{name} RF profile")
+        if meta["evidence"] == "PHYSICAL":
+            if len(status) < 2 or any(row["protocol"] != "7" or row["profile"] != "secure"
+                                     or int(row["log_dropped"]) != 0 for row in status):
+                errors.append(f"{name} logger/status")
+            active = select_events(events, "CONFIG")
+            active = [row for row in active if row.get("scope") == "loaded"]
+            node = nodes[stream_names(nodes).index(name) - 1] if role == "client" else None
+            if not active or any(row["stored_schema"] != "3" or row["role"].lower() != role
+                                 or (node is not None and int(row["node_id"]) != node) for row in active):
+                errors.append(f"{name} identity/schema")
+            configs.update((row["network_id"], row["gateway_id"], row["frequency_khz"],
+                            row["payload_ceiling_bytes"]) for row in active)
+            secure = select_events(events, "SECURE_PROFILE")
+            if not secure or any(row["schedule_version"] != "4" for row in secure):
+                errors.append(f"{name} schedule revision")
+    if len(configs) > 1:
+        errors.append("boards disagree on network, Gateway, frequency or payload ceiling")
+    return check("configuration", not errors, ", ".join(errors) or "scheduler, stream identities and profile agree")
+
+
+def gateway_frames(events):
+    """Use complete Beacon groups. LINK_SAMPLE is emitted for idle roster seats too."""
+    frames = {}
+    current = None
+    apps = Counter()
+    orphan = 0
+    for row in events:
+        event = row.get("event")
+        if event == "V3_BEACON_TX" and row.get("result") == "started":
+            current = (row["boot_id"], row["frame_id"])
+            require(current not in frames, "duplicate Beacon session/frame")
+            frames[current] = []
+        elif event == "V3_LINK_SAMPLE":
+            key = (row["gateway_boot"], row["frame_id"])
+            if key in frames:
+                frames[key].append(row)
+        elif event == "APP_PAYLOAD" and current is not None:
+            if row.get("frame_id") == current[1] and APP_FIELDS <= row.keys():
+                apps[(*current, row["source_id"], row["boot_id"])] += 1
+            else:
+                orphan += 1
+    return frames, apps, orphan
+
+
+def completed_frames(frames, events):
+    # Keep fully sampled frames and reject holes inside each session.
+    by_boot = defaultdict(list)
+    for key, rows in frames.items():
+        by_boot[key[0]].append((key, rows))
+    reset_sessions = set()
+    bodies = defaultdict(list)
+    current = None
+    for row in events:
+        if row.get("event") == "V3_BEACON_TX" and row.get("result") == "started":
+            current = row["boot_id"]
+        elif row.get("event") == "BOOT" and current is not None:
+            reset_sessions.add(current)
+        if row.get("event") in CONTROL_LENGTHS and row.get("result") == "started":
+            bodies[(row["boot_id"], row["frame_id"])].append(row)
+    complete = {}
+    holes = 0
+    for boot, segment in by_boot.items():
+        for index, (key, rows) in enumerate(segment):
+            if rows:
+                complete[key] = rows
+                for packet in bodies[key]:
+                    fixed, seat = CONTROL_LENGTHS[packet["event"]]
+                    length = fixed + seat * len(rows)
+                    expected = time_on_air_us(9, 125, 5, 8, 1, 1, "off", length)
+                    holes += int(int(packet["toa_us"]) != expected)
+            elif index < len(segment) - 1 or (boot != next(reversed(by_boot)) and boot not in reset_sessions):
+                holes += 1
+    return complete, holes
+
+
+def tx_events(logs):
+    transmissions = {}
+    for name, events in logs.items():
+        starts = [row for row in events if row.get("event") in LAUNCH_US and row.get("result") == "started"]
+        for row in starts:
+            is_control = row["event"] in CONTROL_LENGTHS
+            require(is_control == (name == "gateway") and row["source_id"] == row["node_id"]
+                    and row["schedule_version"] == "4" and row["bw_khz"] == "125" and row["code"] == "0",
+                    "inconsistent TX metadata")
+            valid_sf = {"9"} if is_control else {"9", "10"} if row["event"] == "V3_REQUEST_TX" else {"7", "8", "9", "10"}
+            require(row["sf"] in valid_sf, "unexpected TX spreading factor")
+        transmissions[name] = starts
+    return transmissions
+
+
+def duty_restart_hold_us(profile):
+    window = profile["duty_window_s"] * 1_000_000
+    return window + (window + 63) // 64
+
+
+def slot_checks(logs, transmissions, frames, timing_path):
+    late = sum(row.get("result") in TIMING_FAILURES or row.get("timing") == "invalid"
+               for events in logs.values() for row in events)
+    # Each Beacon's logged dispatch is after SET_TX. A relative lattice
+    # spread alone cannot establish the absolute Beacon launch offset.
+    anchors = defaultdict(list)
+    for row in transmissions["gateway"]:
+        if row["event"] == "V3_BEACON_TX":
+            anchors[row["boot_id"]].append(nonnegative(row["uptime_us"]))
+    lattice_errors = 0
+    for times in anchors.values():
+        offsets = [((stamp - times[0] + PERIOD_US // 2) % PERIOD_US) - PERIOD_US // 2 for stamp in times]
+        lattice_errors += int(max(offsets) - min(offsets) >= LAUNCH_US["V3_BEACON_TX"])
+    serial = check("serial_schedule", not late and not lattice_errors and bool(frames),
+                   f"{late} timing faults, {lattice_errors} Beacon sessions outside relative launch envelope")
+    if timing_path is None:
+        return serial, missing("tx_slots", "absolute slot proof needs the P3 per-TX probe CSV"), {}
+    probes = {name: [] for name in transmissions}
+    bad = duration_errors = 0
+    rows = read_csv(timing_path, TX_COLUMNS)
+    for row in rows:
+        name = row["stream"]
+        require(name in transmissions, "unknown timing stream")
+        index = len(probes[name])
+        require(int(row["tx_index"]) == index + 1 and index < len(transmissions[name]),
+                f"{name}: timing CSV has extra, duplicate or out-of-order starts")
+        tx = transmissions[name][index]
+        require(all(tx[key] == row[key] for key in ("event", "frame_id", "sequence")),
+                f"{name}: timing CSV does not match serial TX identity")
+        slot, start, end = (nonnegative(row[key]) for key in ("slot_us", "edge_us", "end_us"))
+        require(start < end and (not probes[name] or probes[name][-1][1] <= start),
+                f"{name}: overlapping, zero or reversed timing interval")
+        nominal = nonnegative(tx["toa_us"])
+        signed = name == "gateway"
+        completion_limit = 240_000 if signed else 80_000
+        bad += int(not slot <= start < slot + LAUNCH_US[tx["event"]]
+                   or not slot + nominal - 80_000 <= end < slot + nominal + completion_limit)
+        symbol_us = (1 << int(tx["sf"])) * 8  # BW125, SCHEDULED_LINK.md
+        duration_errors += int(abs(end - start - nominal) > symbol_us + 1000)
+        probes[name].append((start, end))
+    missing_count = sum(len(transmissions[name]) - len(probes[name]) for name in transmissions)
+    return serial, check("tx_slots", bool(rows) and not bad and not missing_count and not duration_errors,
+                         f"{bad} of {len(rows)} outside launch/completion windows, "
+                         f"{duration_errors} duration errors, {missing_count} missing"), probes
+
+
+def peak_airtime(intervals, window):
+    """Max airtime intersected by any sliding interval ending at a TX end."""
+    active = deque()
+    total = peak = 0
+    for start, end in intervals:
+        active.append((start, end))
+        total += end - start
+        left = end - window
+        while active[0][1] <= left:
+            old_start, old_end = active.popleft()
+            total -= old_end - old_start
+        peak = max(peak, total - max(0, left - active[0][0]))
+    return peak
+
+
+def airtime_checks(logs, transmissions, probes, profile):
+    accounted, measured, errors = [], [], 0
+    coverage = bool(probes)
+    for name, packets in transmissions.items():
+        role = "gateway" if name == "gateway" else "client"
+        ppm, window_s = profile["duty_ppm"][role], profile["duty_window_s"]
+        total = sum(nonnegative(row["toa_us"]) for row in packets)
+        errors += int(any(int(row["toa_us"]) == 0 for row in packets))
+        accounted.append(f"{name}={total} us")
+        if ppm == NO_DUTY_LIMIT and not profile["dwell_limit_us"]:
+            continue
+        limit = ppm * window_s
+        for status in select_events(logs[name], "AIRTIME"):
+            errors += int(int(status["window_limit_us"]) != limit or int(status["window_used_us"]) > limit)
+        saw_boot = False
+        for row in logs[name]:
+            if row.get("event") == "BOOT":
+                saw_boot = True
+            elif saw_boot and row.get("event") in LAUNCH_US and row.get("result") == "started":
+                errors += int(int(row["uptime_us"]) < duty_restart_hold_us(profile))
+                saw_boot = False
+        boots = defaultdict(list)
+        for row in packets:
+            start = nonnegative(row["uptime_us"])
+            boots[row["boot_id"]].append((start, start + int(row["toa_us"])))
+        nominal_peak = max((peak_airtime(events, window_s * 1_000_000) for events in boots.values()), default=0)
+        errors += int(nominal_peak > limit)
+        accounted[-1] += f" (peak {nominal_peak}/{limit} us)"
+        if len(probes.get(name, [])) == len(packets) and packets:
+            measured.append((name, peak_airtime(probes[name], window_s * 1_000_000), limit))
+            coverage &= probes[name][-1][1] - probes[name][0][0] >= window_s * 1_000_000
+        else:
+            coverage = False
+    failures = [f"{name} {peak}/{limit} us" for name, peak, limit in measured if peak > limit]
+    if failures:
+        physical = check("measured_airtime", False, ", ".join(failures))
+    elif not profile["duty_window_s"]:
+        physical = missing("measured_airtime", "selected profile has no duty or dwell cap")
+    elif not coverage:
+        physical = missing("measured_airtime", "continuous per-board probes spanning a full profile window required")
+    else:
+        physical = check("measured_airtime", True, ", ".join(f"{n} {p}/{lim} us" for n, p, lim in measured))
+    return check("accounted_airtime", not errors, f"{errors} budget violations; " + ", ".join(accounted)), physical
+
+
+def ack_events(logs, names, nodes, sessions):
+    """Resolve the Client's Gateway session at the same point as grant confirmation."""
+    acks = Counter()
+    for name, node in zip(names[1:], nodes):
+        session = None
+        sent = set()
+        for row in logs[name]:
+            event, result = row.get("event"), row.get("result")
+            if event == "BOOT":
+                session = None
+                sent.clear()
+            elif event == "V3_SESSION" and result in ("floor_saved", "floor_write_failed"):
+                session = row["session"]
+            elif event == "SECURE_PROFILE" and row.get("session_floor", "0") != "0":
+                session = row["session_floor"]
+            elif event in ("V3_DATA_TX", "V3_PAYLOAD_RESULT"):
+                require(int(row["node_id"]) == node and row["source_id"] == str(node),
+                        f"{name}: inconsistent Client identity")
+                key = (session, row["frame_id"], str(node), row["boot_id"])
+                if event == "V3_DATA_TX" and result == "started":
+                    sent.add(key)
+                elif event == "V3_PAYLOAD_RESULT" and result == "accepted" and key in sent:
+                    match = sessions[key[1:]]
+                    if match and session in match:
+                        acks[key] += 1
+                    elif session is None and len(match) == 1:
+                        acks[(next(iter(match)), *key[1:])] += 1
+                    sent.remove(key)
+    return acks
+
+
+def delivery_checks(frames, apps, orphan, logs, names, nodes, meta):
+    sessions = defaultdict(set)
+    seen, offered = set(), set()
+    counts = Counter()
+    for (boot, frame), rows in frames.items():
+        for row in rows:
+            key = (boot, frame, row["source_id"], row["client_boot"])
+            sessions[key[1:]].add(boot)
+            seen.add(key)
+            if row["client_boot"] != "0":
+                offered.add(key)
+            counts[row["source_id"]] += 1
+    acks = ack_events(logs, names, nodes, sessions)
+    confirmed = {key for key in offered if apps[key] == 1 and acks[key] == 1}
+    duplicates = sum(count - 1 for count in apps.values())
+    unsupported = sum(key not in offered for key in apps if key[:2] in frames)
+    # With continuous synthetic traffic, every roster turn is an opportunity.
+    # Mixed cadence leaves intentional idle seats; any valid Request is offered
+    # and every Client still needs an end-to-end delivery.
+    denominator = len(seen if meta["case"] == "steady" else offered)
+    complete_nodes = {int(key[2]) for key in confirmed}
+    ratio = 100 * len(confirmed) / denominator if denominator else 0
+    delivery = check("application_delivery", denominator > 0 and denominator == len(confirmed)
+                     and complete_nodes == set(nodes) and not unsupported and not orphan,
+                     f"{len(confirmed)}/{denominator} accepted and acknowledged ({ratio:.2f}%); "
+                     f"{len(complete_nodes)}/{len(nodes)} Clients; {unsupported + orphan} unmatched APP events")
+    duplicate = check("application_duplicates", duplicates == 0,
+                      f"{duplicates} extra callbacks for the same Gateway session, frame, Client and Client boot")
+    return delivery, duplicate, confirmed
+
+
+def revisit_check(frames, nodes, meta, holes):
+    per_boot = defaultdict(list)
+    node_set = set(nodes)
+    for (boot, _), rows in frames.items():
+        per_boot[boot].append([int(row["source_id"]) for row in rows])
+    rotation = meta["scheduler"] == "ROTATION"
+    # At least one seat fits, so the worst sweep under changing SF is N frames.
+    bound = len(nodes) if rotation else 3 * len(nodes) - 1
+    violations = holes
+    visits = Counter()
+    longest = 0
+    for groups in per_boot.values():
+        last = {}
+        next_node = None
+        for turn, group in enumerate(groups, 1):
+            valid = 0 < len(group) <= 8 and group == sorted(set(group)) and set(group) <= node_set
+            violations += int(not valid)
+            if rotation and valid:
+                offset = nodes.index(group[0])
+                violations += int(group != nodes[offset:offset + len(group)]
+                                  or (next_node is not None and next_node != group[0]))
+                next_node = nodes[(offset + len(group)) % len(nodes)]
+            for node in group:
+                if node in last:
+                    gap = turn - last[node]
+                    longest = max(longest, gap)
+                    violations += int(gap > bound)
+                    visits[node] += 1
+                else:
+                    violations += int(turn > bound)
+                last[node] = turn
+        for node in nodes:
+            # Unknown pre-capture visit cannot be more recent than turn 0.
+            violations += int(len(groups) - last.get(node, 0) >= bound)
+    success = bool(frames) and not violations and all(visits[node] for node in nodes)
+    return check("group_revisit", success,
+                 f"max complete gap {longest}/{bound} sent frames, "
+                 f"{sum(bool(visits[node]) for node in nodes)}/{len(nodes)} Clients observed twice "
+                 f"in a session, {violations} roster/gap violations")
+
+
+def receipt_times(directory, record, name, raw):
+    """Map each complete line to the host timestamp of its terminating byte."""
+    info = record["streams"][name]
+    require(info["chunk_file"] == f"{name}.chunks.jsonl", "unexpected journal name")
+    ends, stamps = [], []
+    with (directory / info["chunk_file"]).open(encoding="utf-8") as file:
+        length = 0
+        for line in file:
+            row = json.loads(line)
+            stamp = nonnegative(row["monotonic_ns"])
+            require(row["offset"] == length and row["length"] > 0
+                    and (not stamps or stamps[-1] <= stamp), "discontinuous serial chunk journal")
+            length += row["length"]
+            ends.append(length)
+            stamps.append(stamp)
+    require(ends and ends[-1] == len(raw), "journal does not cover raw capture")
+    result = []
+    offset = index = 0
+    for line in raw.splitlines(keepends=True):
+        offset += len(line)
+        while ends[index] < offset:
+            index += 1
+        result.append(stamps[index])
+    return result
+
+
+def recovery_checks(directory, record, logs, streams, meta, names, nodes, frames, confirmed, profile):
+    results = []
+    reset_client = meta.get("reset_client_id")
+    if meta["case"] in ("reset-client", "reset-both"):
+        require(reset_client in nodes, "reset_client_id must name a captured Client")
+    gateway_sessions = {key[0] for key in frames}
+    beacon_stamps = {}
+    boot_events = {}
+    for name, events in logs.items():
+        if meta["evidence"] == "PHYSICAL" and meta["case"].startswith("reset-"):
+            times = receipt_times(directory, record, name, streams[name])
+        else:
+            # HOST reset fixtures use the LinkPair shared clock.
+            times = [int(row.get("uptime_us", "0")) * 1000 for row in events]
+        boot_events[name] = [time for row, time in zip(events, times) if row.get("event") == "BOOT"]
+        if name == "gateway":
+            beacon_stamps = {(row["boot_id"], row["frame_id"]): time for row, time in zip(events, times)
+                             if row.get("event") == "V3_BEACON_TX" and row.get("result") == "started"}
+    for target, name in (("gateway", "gateway"),
+                         ("client", names[nodes.index(reset_client) + 1] if reset_client in nodes else None)):
+        criterion = target + "_reset_recovery"
+        if meta["case"] not in ("reset-" + target, "reset-both"):
+            unexpected = sum(len(boot_events[n]) for n in logs if (n == "gateway") == (target == "gateway"))
+            # In-run boots are always unexpected on the unscheduled side.
+            results.append(check(criterion, False, f"{unexpected} unexpected BOOT events") if unexpected
+                           else missing(criterion, "reset was not scheduled in this run"))
+            continue
+        affected = nodes if target == "gateway" else [reset_client]
+        unexpected = (sum(len(boot_events[n]) for n in names[1:] if n != name)
+                      if target == "client" else 0)
+        boots = boot_events[name]
+        recovered = []
+        if len(boots) == 1:
+            for node in affected:
+                # Captures begin after initial boot. Allow an optional full
+                # profile hold before evaluating the first roster opportunities.
+                ready = boots[0]
+                if target == "client" and meta["case"] != "reset-both":
+                    ready += duty_restart_hold_us(profile) * 1000
+                before = {key for key in confirmed if int(key[2]) == node
+                          and beacon_stamps[key[:2]] < boots[0]}
+                available = [key for key, rows in frames.items() if beacon_stamps[key] >= ready
+                             and any(int(row["source_id"]) == node for row in rows)]
+                first = available[:RECOVERY_TURNS]
+                hit = {key for key in confirmed if int(key[2]) == node and key[:2] in first}
+                identity = (any(key[0] not in {old[0] for old in before} for key in hit) if target == "gateway"
+                            else any(key[3] not in {old[3] for old in before} for key in hit))
+                if before and hit and identity:
+                    recovered.append(node)
+        success = (len(boots) == 1 and not unexpected and len(recovered) == len(affected)
+                   and len(gateway_sessions) == (2 if meta["case"] in ("reset-gateway", "reset-both") else 1))
+        results.append(check(criterion, success, f"{len(boots)} expected-stream boots, {unexpected} extra Client boots, "
+                             f"{len(recovered)}/{len(affected)} recovered within {RECOVERY_TURNS} eligible roster turns"))
+    return results
+
+
+def instruments(path, names, profile):
+    labels = ("current_supply", "conducted_power", "timing_probes")
+    if path is None:
+        return [missing(label, "instrument summary CSV absent") for label in labels]
+    rows = read_csv(path, INSTRUMENT_COLUMNS)
+    require(sorted(row["stream"] for row in rows) == sorted(names), "instrument CSV must cover each stream once")
+    errors = Counter()
+    for row in rows:
+        d = {key: Decimal(row[key]) for key in INSTRUMENT_COLUMNS[1:]}
+        require(all(value.is_finite() for value in d.values()), "nonfinite instrument value")
+        role = "gateway" if row["stream"] == "gateway" else "client"
+        errors["current_supply"] += int(not (d["supply_v_min"] > 0 and d["supply_capacity_ma"] >= 500
+                                             and 0 < d["idle_ma"] <= d["tx_ma"] <= d["supply_capacity_ma"]))
+        eirp = d["conducted_dbm_max"] + d["antenna_gain_dbi"] - d["feeder_loss_db"]
+        errors["conducted_power"] += int(d["conducted_dbm_max"] > d["requested_dbm"] + 1
+                                         or eirp * 10 > profile["eirp_ddbm"][role])
+        errors["timing_probes"] += int(not (0 < d["retune_us_max"] < 20_000
+                                          and 0 < d["turnaround_us_max"] <= 80_000 - d["retune_us_max"]
+                                          and 0 < d["rearm_us_max"] <= 80_000
+                                          and abs(d["relative_drift_ppm"]) * 15 <= 1000))
+    return [check(label, errors[label] == 0, f"{errors[label]} of {len(rows)} boards outside bounds")
+            for label in labels]
+
+
+def reliability_checks(path):
+    observed = defaultdict(dict)
+    if path is not None:
+        for row in read_csv(path, RELIABILITY_COLUMNS):
+            case, metric = row["case"], row["metric"]
+            require(case in RELIABILITY_LIMITS and metric in RELIABILITY_LIMITS[case]
+                    and metric not in observed[case], "unknown or repeated Operations evidence field")
+            observed[case][metric] = nonnegative(row["value"])
+    for case, limits in RELIABILITY_LIMITS.items():
+        name = "operations_" + case
+        if case not in observed:
+            yield missing(name, "dedicated fault fixture evidence absent")
+            continue
+        failures = []
+        for metric, (minimum, maximum) in limits.items():
+            value = observed[case].get(metric)
+            if value is None:
+                failures.append(f"{metric} missing")
+            elif value < minimum or (maximum is not None and value > maximum):
+                upper = str(maximum) if maximum is not None else "unbounded"
+                failures.append(f"{metric}={value}, expected [{minimum}, {upper}]")
+        yield check(name, not failures, "; ".join(failures) or f"all {len(limits)} Operations limits met")
+
+
+def age_check(path, nodes, meta):
+    if path is None:
+        return missing("b13_sample_age", "P1 application generation and delivery ledger absent")
+    require(meta["case"] == "mixed", "P1 age ledger belongs to a mixed run")
+    groups = defaultdict(list)
+    errors = 0
+    for row in read_csv(path, AGE_COLUMNS):
+        node = int(row["node_id"])
+        period, rx, generated = (Decimal(row[key]) for key in ("period_s", "rx_s", "generated_s"))
+        require(all(value.is_finite() for value in (period, rx, generated))
+                and node in nodes and 0 < period and generated <= rx and row["sample_id"], "invalid P1 delivery")
+        groups[node].append((rx, generated, period, row["sample_id"]))
+    summaries = []
+    observation = meta.get("mixed_observation_seconds", 2700)
+    require(type(observation) is int and observation >= 2700, "invalid P1 observation duration")
+    start, stop = 900, 900 + observation
+    for node in nodes:
+        events = sorted(groups[node])
+        periods = {event[2] for event in events}
+        ids = [event[3] for event in events]
+        if len(periods) != 1 or len(set(ids)) != len(ids):
+            errors += 1
+            continue
+        warmup = [generated for rx, generated, _, _ in events if rx <= start]
+        if not warmup or not any(start < rx <= stop for rx, *_ in events):
+            errors += 1
+            continue
+        period = periods.pop()
+        freshest, last = max(warmup), start
+        area = over = 0
+        measured = [(rx, generated) for rx, generated, _, _ in events if start < rx <= stop]
+        for rx, generated in measured + [(stop, freshest)]:
+            span = rx - last
+            area += span * (last - freshest + Decimal(span) / 2)
+            over += max(0, rx - max(last, freshest + 2 * period))
+            freshest, last = max(freshest, generated), rx
+        normalized = area / ((stop - start) * period)
+        above = over / (stop - start)
+        summaries.append(f"ID {node}: normalized age {normalized:.3f}, over twice period {above:.2%}")
+    return check("b13_sample_age", not errors,
+                 f"{errors} incomplete or duplicate-ID Client ledgers"
+                 + (", " + ", ".join(summaries) if summaries else ""))
+
+
+def evaluate(directory, joined_path, timing_path=None, instrument_path=None, reliability_path=None, age_path=None):
+    record = json.loads((directory / "capture.json").read_text(encoding="utf-8-sig"))
+    meta = record["operator_metadata"]
+    nodes, profile = requested_configuration(meta)
+    names = stream_names(nodes)
+    streams = load_capture(directory, record, names)
+    lines, logs = parse_logs(streams)
+    joined = read_csv(joined_path, COLUMNS)
+    computed_join = join(record["run_id"], lines["gateway"], [lines[name] for name in names[1:]])
+    results = [check("capture_join", bool(joined) and joined == computed_join,
+                     f"{len(joined)} rows compared with a fresh join of the raw streams")]
+    results.append(config_check(logs, meta, nodes, profile))
+    results.append(privacy(lines))
+    frames, apps, orphan = gateway_frames(logs["gateway"])
+    complete, holes = completed_frames(frames, logs["gateway"])
+    delivery, duplicate, confirmed = delivery_checks(complete, apps, orphan, logs, names, nodes, meta)
+    results.extend((delivery, duplicate, revisit_check(complete, nodes, meta, holes)))
+    transmissions = tx_events(logs)
+    serial, slots, probes = slot_checks(logs, transmissions, complete, timing_path)
+    results.extend((serial, slots, *airtime_checks(logs, transmissions, probes, profile)))
+    results.extend(recovery_checks(directory, record, logs, streams, meta, names, nodes, complete, confirmed, profile))
+    results.extend(instruments(instrument_path, names, profile))
+    results.extend(reliability_checks(reliability_path))
+    results.append(age_check(age_path, nodes, meta))
+    return meta["evidence"], results
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("capture", type=Path)
+    parser.add_argument("joined_csv", type=Path)
+    parser.add_argument("--timing", type=Path, help="common-clock P3 TX probe CSV")
+    parser.add_argument("--instruments", type=Path, help="per-board supply, RF power and timing summary CSV")
+    parser.add_argument("--reliability", type=Path, help="A1–A8 numeric fault fixture evidence CSV")
+    parser.add_argument("--deliveries", type=Path, help="P1 application sample generation and delivery CSV")
+    args = parser.parse_args(argv)
+    try:
+        evidence, results = evaluate(args.capture, args.joined_csv, args.timing, args.instruments,
+                                     args.reliability, args.deliveries)
+    except (OSError, ValueError, KeyError, IndexError, TypeError, csv.Error, InvalidOperation) as exc:
+        # Raw captures can contain leaked material. Do not print the input line or value.
+        print(f"FAIL          input                 Invalid or incomplete evidence ({type(exc).__name__})")
+        return 2
+    print(f"Evidence: {evidence}")
+    for result in results:
+        print(f"{result.status:13} {result.name:21} {result.detail}")
+    return int(any(result.status == "FAIL" for result in results))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

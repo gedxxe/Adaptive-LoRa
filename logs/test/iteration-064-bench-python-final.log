@@ -1,0 +1,14 @@
+command=python -m unittest discover -s tools -p test_*.py
+MODEL ROTATION seeds 1�20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1�20 aoi_norm_mean 059=0.6847 058=0.7866
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=1.864572
+............................................................................................................................s.....s...................................................................no .su files for src/ found; build with -fstack-usage first
+..
+----------------------------------------------------------------------
+Ran 200 tests in 1415.963s
+
+OK (skipped=2)
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time
+exit_code=0

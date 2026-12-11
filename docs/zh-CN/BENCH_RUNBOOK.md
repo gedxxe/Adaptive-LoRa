@@ -276,6 +276,123 @@ run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_s
 
 <a name="validate-the-radio-on-the-bench"></a>
 
+## 生成硬件验收报告
+
+发布门槛 6 的串口和时序验收采用本流程。先完成下面的台架射频验证。
+从一台网关和一台客户端开始。使用 902–928 MHz 版 V3.4 板卡。
+上电前，将每台板卡的 U.FL 端口接入有足够衰减的 50 Ω 传导网络、
+带终端负载的测试夹具或获准辐射的天线。每台板卡使用一路额定至少
+500 mA 的稳压 5 V 电源。记录最低供电电压、空闲电流和发射电流。
+每台板卡用 USB 数据连接以 115200 波特率采集串口。避免并接 USB
+与外部供电路径。按 [P3](../en/EXPERIMENT_PROCEDURES.md#p3-check-timing-against-the-production-windows)
+在同一时基和公共地上采集 NSS、SCK、MOSI、BUSY 和 DIO1。
+
+为每种注册规模在私有目录复制台架部署配置。稳态和复位运行设置
+`clients` 为实际台数、`payload_bytes=32`、`workload=synthetic`、
+`interval_ms=3000`，射频字段使用已获准配置。按上面的烧录和配置
+流程操作。每次运行统一固件和凭据代次，在
+[运行记录](../../logs/test/RUN_RECORD_TEMPLATE.md)保存固件哈希与接线。
+先确认已加载的角色、ID 和 `stored_schema=3`，再等待流量稳定。
+受占空比限制的配置启动后可暂停发射 3656.25 s。采集时关闭其他串口监视器，
+保持 USB 串口桥供电，用 RESET 或隔离故障夹具执行指定复位。若打开
+端口触发复位，改用保持复位线释放的接收接线并重采。
+
+| 运行 | 设置和动作 | 采集时长 |
+|---|---|---|
+| B4 稳态 | ROTATION，近距离分别连接 1、4、8 台已注册的客户端，每台连续产生合成流量。 | 无占空比上限时分别为 120、180、300 s。有上限时至少记录 2 h，延长至每个 ID 至少有两次完整轮询。 |
+| B4/B11 复位 | 在已有流量时分别采集单客户端网络的网关复位、客户端复位和同时复位。无占空比上限时在开始后 60 s 触发。有上限时等待两次完整轮询再复位。 | 无启动暂停时每次 300 s，有暂停时每次至少 2 h。按需延长，启动暂停后每个客户端至少有八次轮询。 |
+| B13 配对 | 两种镜像使用相同客户端、载荷、上报组合和射频配置。每种板卡数做三对配对运行，交替先运行的规则。按 [P1](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules) 选择板卡数、应用夹具和年龄测量，按[构建选项](BUILD_OPTIONS.md)构建 FRESHNESS。 | 每次预热 900 s、观测 2700 s。两种镜像等量延长，直至满足 P1 的发射帧数和样本数。 |
+
+B4 还包括上面现场流程中的独立控制丢失、DATA 丢失、走测和固定
+SF7 对比。使用可控衰减或故障夹具并记录受影响的阶段。稳态交付门槛
+用于近距离运行。B11 按 [Operations](../en/OPERATIONS.md#acceptance-criteria)
+在专用夹具执行 A1–A8，保存带时间戳的 `status`、`health` 和所需的
+应用记录 ID 台账。需主动轮询 `health` 时，用能记录命令及响应时间的
+独立终端采集故障运行。`capture_bench.py` 只在采集开始和结束时发送
+`status`。下面的复位检查评分链路恢复，A1–A8 CSV 评分其他故障项。
+B13 的应用夹具在网关接收时输出与原固件一致的 `APP_PAYLOAD`
+元数据。另存生成和接收时间、客户端 ID 和记录 ID。原固件的合成流量
+没有生成时间或指定的 `LATEST_VALUE` 上报组合。
+
+把示例保存为私有的 `acceptance.json`，将客户端 ID 按 `--client`
+端口顺序填写。`case` 可取 `steady`、`mixed`、`reset-gateway`、
+`reset-client`、`reset-both`。复位客户端时（包括同时复位），加入
+`"reset_client_id": 2` 并填入实际 ID。采集工具把这些字段写入
+`capture.json`。
+
+```json
+{"evidence":"PHYSICAL","case":"steady","client_ids":[2],"scheduler":"ROTATION","rf_profile":"US_FCC_15_249"}
+```
+
+```powershell
+$python = Join-Path $env:USERPROFILE '.platformio/penv/Scripts/python.exe'
+$run = Join-Path $env:LOCALAPPDATA 'Adaptive-LoRa/captures/B4-one'
+$ports = @('--gateway', 'COM_GATEWAY', '--client', 'COM_ID2')
+& $python tools/capture_bench.py @ports --seconds 120 --metadata acceptance.json --out $run
+& $python tools/capture_join.py $run --out (Join-Path $run 'frames.csv')
+& $python tools/bench_acceptance.py $run (Join-Path $run 'frames.csv')
+```
+
+每次使用新目录。增加客户端时逐个追加 `--client COM_IDn`，采集时长
+按表填写。将 `capture.json`、原始串口日志和 chunk 日志保存在一起。
+复位运行用主机单调时钟对齐复位和 Beacon 的接收顺序。实体发射时序
+使用探针采集。
+
+按 P3 导出 `timing.csv`。每次开始发射写一行，包括重试和边界帧。
+`stream` 为串口别名（`gateway`、`client`、`client-2` 等），
+`tx_index` 为该串口从 1 开始的发射序号。`event`、`frame_id`
+和 `sequence` 与对应串口行一致。`slot_us` 为重建的时隙起点，
+`edge_us` 为 SET_TX 边沿，`end_us` 为 TX_DONE 边沿。所有板卡和
+复位前后使用同一整数微秒时基。保留解码的 roster、Grant、重试位图
+及物理锚点。Beacon 需要会话格点的起始锚点，才能判定绝对时隙。
+
+```text
+stream,tx_index,event,frame_id,sequence,slot_us,edge_us,end_us
+```
+
+按 B10 操作从仪器记录导出 `instruments.csv`。每板一行，填写 5 V
+供电路径的实测最低电压、电源额定值、空闲和发射电流、扣除测量路径
+影响后的最大传导功率和最差时序。网关为时钟参考，填写 0 ppm，
+客户端填写相对网关实测漂移。保留原始波形。
+
+```text
+stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm_max,antenna_gain_dbi,feeder_loss_db,retune_us_max,turnaround_us_max,rearm_us_max,relative_drift_ppm
+```
+
+```powershell
+& $python tools/bench_acceptance.py $run (Join-Path $run 'frames.csv') `
+    --timing (Join-Path $run 'timing.csv') --instruments (Join-Path $run 'instruments.csv')
+```
+
+B11 可追加 `--reliability reliability.csv`，表头为 `case,metric,value`。
+从专用故障夹具记录导出每项的整数观测值。以实际动作作为耗时零点，
+多个板卡或时刻合并时取最差值。保留原始证据并按
+[英文 A1–A8 字段表](../en/BENCH_RUNBOOK.md#score-a-hardware-acceptance-run)
+填写各指标。
+
+B13 添加 `--deliveries (Join-Path $run 'deliveries.csv')`。使用 P1
+字段 `node_id,period_s,sample_id,rx_s,generated_s`，以负载开始作为
+零点并保留预热期交付。每个客户端的样本 ID 重复数须为 0。工具报告
+每个客户端的平均归一化年龄和超过两倍周期的时间占比。配对观测需要
+延长时，在两次运行记录的 `mixed_observation_seconds` 填相同的
+预热后计划时长，并比较两次年龄结果。
+
+| 判定项 | 数值目标 |
+|---|---|
+| 交付和重复 | 同一网关会话、帧、客户端和客户端启动 ID 的应用回调重复数为 0。稳态运行要求 100% 完整轮询有应用接收和客户端 ACK；混合流量和复位运行以网关看到的有效 Request 为分母。每台客户端都须交付。 |
+| 时序 | 串口时序故障为 0，单会话 Beacon 的相对发射偏差范围小于 60 ms。有完整探针记录时，每次 SET_TX 须满足从时隙开始（含）到结束（不含）；Beacon、Request 和 DATA 为 60 ms，Grant 和 Bitmap 为 220 ms。TX_DONE 不得比标称结束提前超过 80 ms，Request 和 DATA 的迟到量小于 80 ms，签名控制帧的迟到量小于 240 ms。时长偏差不超过一个符号加 1 ms。 |
+| 空中时间 | 每台板卡的滑动窗口符合所选区域限制。`ID_920_923` 在任意 3600 s 内最多 36.000 s。串口 `toa_us` 是理论值，实体判定用至少覆盖一个完整窗口的探针边沿。 |
+| 轮询间隔 | 每个 ID 在同一会话至少出现两次。ROTATION 连续按注册顺序选组，最大间隔为 `N` 个已发 Beacon。FRESHNESS 用保守上限 `3N − 1`，因为每帧至少容纳一个客户端。1、4、8 台客户端分别为 1、4、8 帧或 2、11、23 帧。 |
+| 复位恢复 | 指定板卡恰有一次 BOOT。每个受影响的客户端在复位后最多八次可用轮询内完成交付和 ACK，并观察到新的网关会话或客户端启动 ID。计数排除客户端的法规启动暂停。 |
+| 日志隐私 | 带时间戳的协议事件及 `APP_PAYLOAD` 不得带额外字段；字节转储、密钥字段和原固件合成载荷标记出现数均为 0。 |
+
+退出码 0 表示已评分项均未失败。缺少仪器 CSV 或未计划复位的判定项显示
+`NOT MEASURED`。B4 三次稳态运行都须通过采集、配置、交付、重复、
+轮询、时序、区域空中时间和隐私检查。B11 在相应夹具上通过计划复位及
+A1–A8。B13 两种规则都须通过链路和调度检查，并使用 P1 样本年龄导出
+进行配对比较。把实体仪器结果附入发布门槛 6 的证据。
+`tools/fixtures/bench` 中的样例为 HOST 证据。
+
 ## 台架射频验证
 
 本流程把[时序预算](RF_PROFILES.md#timing-budget)中的暂定射频和时序数值变为实测值。在一轮测试通过之前，

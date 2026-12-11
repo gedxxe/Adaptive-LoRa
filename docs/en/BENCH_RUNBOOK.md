@@ -404,6 +404,164 @@ result when interference is suspected.
 A missed deadline or unexpected reset merits investigation before
 using the walk test to compare RF performance.
 
+## Score a hardware acceptance run
+
+Use this procedure for the serial and timing portion of release gate 6.
+Set up the [RF bench](#validate-the-radio-on-the-bench) first. Start with
+one Gateway and one Client. Use the 902–928 MHz V3.4 boards and connect
+each U.FL port to a 50 Ω conducted network with sufficient attenuation,
+a terminated fixture, or an antenna in an authorized test setup before
+applying power. Use one regulated 5 V supply path per board rated for at
+least 500 mA. Record minimum supply voltage and idle and TX current.
+Use a data USB connection per board for the 115200 baud serial capture.
+Avoid paralleling USB and external power paths. For the timing checks,
+probe NSS, SCK, MOSI, BUSY and DIO1 with a common ground and shared
+clock as in [P3](EXPERIMENT_PROCEDURES.md#p3-check-timing-against-the-production-windows).
+
+For every population, copy the bench deployment profile to private
+storage. Set `clients` to the number on the bench, `payload_bytes` to
+32, `workload` to `synthetic` and `interval_ms` to 3000 for the steady
+and reset runs. Set the RF fields to the authorized arrangement. Use
+[Flash](#flash-the-firmware) and [Provision](#provision-a-new-network) on
+all boards. Use one image and credential generation per run. Save the
+image hash and setup in the [run record](../../logs/test/RUN_RECORD_TEMPLATE.md).
+Check loaded role, ID, and `stored_schema=3` before starting capture.
+Wait for traffic to settle. A limited profile can hold TX for 3656.25 s
+after boot. Leave the UART bridge powered and use the board RESET switch
+or the isolated fixture for the specified reset. Keep serial monitors
+closed during the capture. A capture that resets a board on port open
+must be repeated with a receive setup that leaves reset deasserted.
+
+| Run | Settings and actions | Capture duration |
+|---|---|---|
+| B4 steady | Three separate ROTATION runs with 1, 4 and 8 registered and connected Clients, at close range. Synthetic traffic on every Client. | 120, 180 and 300 s, respectively, with an unlimited airtime profile. With a duty limit, use at least two hours and extend until every Client has at least two complete roster turns. |
+| B4/B11 reset | Three separate one-Client runs. With established traffic capture one Gateway RESET, one Client RESET, and one simultaneous RESET in separate runs. Trigger 60 s into each unlimited-profile capture. With a limited profile, trigger after two complete roster turns. | 300 s per run without the boot hold. Use at least 2 h per run with the hold. Extend to leave at least eight opportunities per Client after the hold. |
+| B13 matched | Use the same Clients, payload, reporting mix and RF setup for both images. Run three matched pairs per board count, alternating the starting rule. Use [P1](EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules) for board counts, application fixture and age measurements, and [Build options](BUILD_OPTIONS.md#build-an-option-image) for FRESHNESS. | 900 s warm-up plus 2700 s observation per image. Extend both images equally until the P1 sent-frame and sample counts are met. |
+
+For B4, also perform the separate control-loss, DATA-loss, walk and
+fixed-SF7 comparisons in [Run the field test](#run-the-field-test).
+Use a controlled attenuator or fault fixture and record the affected
+phase. The steady acceptance ratio is for the close-range bring-up run.
+For B11, run the eight [Operations fault checks](OPERATIONS.md#acceptance-criteria)
+on their dedicated fixture. Record the loop stop and third hold, radio
+reset, ten Gateway power cuts with the idempotent store, 180 s Gateway
+outage, removal of one of two Clients, sink timing, 24 h healthy run and
+brownout recovery. Save time-stamped `status`/`health` responses and
+the application's record-ID ledger as applicable. The reset check below
+scores the link's return to service. Use the A1–A8 CSV below to score the
+other fixture checks. Use a separately controlled serial terminal for
+tests requiring active `health` polling, with timed commands and
+responses saved by that terminal. `capture_bench.py` sends only
+opening and closing `status` requests. For B13, have the fixture emit
+the stock metadata-only `APP_PAYLOAD` event on the Gateway on each
+acceptance and keep synthetic payloads. Record only
+generation and delivery timestamps, Client IDs and record
+IDs for the age comparison. Stock synthetic traffic does not provide
+the generation timestamps or the intended `LATEST_VALUE` reporting mix.
+
+Copy this example into a private `acceptance.json` file. Replace the
+IDs with the exact roster in the order of `--client` ports. Use
+`case` values `steady`, `mixed`, `reset-gateway`, `reset-client`
+or `reset-both`. Add `"reset_client_id": 2` for a Client reset (including
+`reset-both`), with the actual target ID. `capture_bench.py` embeds
+these fields in its machine-readable run record `capture.json`.
+
+```json
+{"evidence":"PHYSICAL","case":"steady","client_ids":[2],"scheduler":"ROTATION","rf_profile":"US_FCC_15_249"}
+```
+
+```powershell
+$python = Join-Path $env:USERPROFILE '.platformio/penv/Scripts/python.exe'
+$run = Join-Path $env:LOCALAPPDATA 'Adaptive-LoRa/captures/B4-one'
+$ports = @('--gateway', 'COM_GATEWAY', '--client', 'COM_ID2')
+& $python tools/capture_bench.py @ports --seconds 120 --metadata acceptance.json --out $run
+& $python tools/capture_join.py $run --out (Join-Path $run 'frames.csv')
+& $python tools/bench_acceptance.py $run (Join-Path $run 'frames.csv')
+```
+
+Use a fresh directory each time and repeat `--client COM_IDn` for each
+additional Client. Use the capture duration from the table. Keep
+`capture.json`, the raw logs and the chunk journals together. For reset
+runs the checker orders boot and Gateway Beacon receipts with the
+host monotonic timestamps. Probe traces supply the physical TX timing.
+
+For exact TX checks, follow P3 and export `timing.csv` with one row per
+TX start, including retries and boundary frames. Use a shared timebase.
+`stream` is the serial alias (`gateway`, `client`, `client-2`, and so
+on), and `tx_index` is the 1-based start ordinal on that stream.
+Copy `event`, `frame_id` and `sequence` from the matching serial row.
+`slot_us` is the reconstructed scheduled start, `edge_us` the
+SET_TX edge, and `end_us` the TX_DONE edge. Use integer microseconds
+with one common origin, including across resets. Preserve the decoded
+roster, Grant, retry masks and physical anchors with the raw trace.
+For the Beacon use the session lattice origin. A probe export without
+the necessary anchor does not establish an exact TX check.
+
+```text
+stream,tx_index,event,frame_id,sequence,slot_us,edge_us,end_us
+```
+
+Export one summary row per board from the instrument traces using the
+B10 method and keep the original traces. Report the supply voltage
+minimum for the nominal 5 V path, source rating, idle and TX current,
+maximum measured conducted power corrected for path loss, and worst
+timings per board. Use 0 ppm for the Gateway reference and each
+Client's measured drift relative to it.
+
+```text
+stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm_max,antenna_gain_dbi,feeder_loss_db,retune_us_max,turnaround_us_max,rearm_us_max,relative_drift_ppm
+```
+
+```powershell
+& $python tools/bench_acceptance.py $run (Join-Path $run 'frames.csv') `
+    --timing (Join-Path $run 'timing.csv') --instruments (Join-Path $run 'instruments.csv')
+```
+
+For B11 add `--reliability reliability.csv` using the schema
+`case,metric,value`. Export one integer value per named metric from
+the dedicated A1–A8 fixture runs. Use the time of the physical action
+as zero for elapsed times. Use the worst board or time where a field
+combines several boards or times. Keep the underlying fixture traces.
+
+| Case | Metric names and how to collect them |
+|---|---|
+| A1 | `watchdog_resets`, `first_hold_boot`, `initial_hold_ms`, `final_hold_ms` from boot and HEALTH. Poll during the third hold. Record `max_console_ms` from request to response and `hold_to_init_ms` between `radio_deferred` and `RADIO_INIT` on the board clock. |
+| A2 | `initial_init_failures`, `initial_restart_failures`, `last_initial_restart_ms` from failed init to last fast restart, `degraded_states` from HEALTH, `degraded_probes`, `min_probe_gap_ms` from the late RADIO_RESTART events while holding the fault, and `watchdog_resets`. Continue for at least two degraded probes. |
+| A3 | Take `gateway_cuts` from the fixture. Compare the offered and persisted record-key ledgers for `offered_records`, `missing_records`, `unexpected_records` and `duplicate_stores`. Sum `store_errors` from the Client queue counters across all fault segments. |
+| A4 | `outage_ms` from the fixture, `latest_client_link_lost_ms` from the final Client to first report LINK_LOST, `clients_without_link_lost`, `starts_after_link_lost` before power returns, and `clients_without_recovery` after return. Poll each Client near the 135 s bound and retain the request/response timestamps. |
+| A5 | `registered_clients`, `turns_to_unreachable` (count that ID's complete roster turns after removal), `wrong_unreachable_ids` from `first_unreachable` in Gateway HEALTH, `other_client_deliveries` while the target is absent. |
+| A6 | `worst_sink_us` from Gateway DELIVERY with the intended application under load. |
+| A7 | `healthy_seconds`, `history_write_delta` and `log_drop_delta` between the initial and final status snapshots, and `in_run_boots` after the initial snapshot. |
+| A8 | `induced_brownouts` from the fixture, `uncounted_brownouts` from matching the fixture events to the HEALTH counters, `first_hold_boot` in the consecutive sequence, `recovered_boards` and `unrecovered_boards` from delivery and ACK after restoring supply. |
+
+For B13 add `--deliveries (Join-Path $run 'deliveries.csv')` using the
+P1 schema `node_id,period_s,sample_id,rx_s,generated_s`. Include warm-up
+deliveries and use the workload start as zero. Use zero duplicate
+sample IDs per Client as the record-level gate. The tool reports
+normalized mean age and time above twice the period for each Client.
+For an extended matched observation set `mixed_observation_seconds`
+to the planned duration after warm-up in both run records. Compare
+the age results between the two runs.
+
+| Report criterion | Invariant and source |
+|---|---|
+| Application delivery and duplicates | Zero repeated `APP_PAYLOAD` callbacks for a session, frame, Client and Client boot. Require one acceptance and one matching Client ACK for 100% of complete roster opportunities in the steady run, and 100% of Gateway-observed Requests in mixed and reset runs. Every Client must deliver. These are close-range acceptance targets for the B4 bring-up gate, using the [delivery semantics](SCHEDULED_LINK.md#delivery-semantics). The stock log distinguishes application acceptance from a durable write. |
+| Schedule | Zero timing faults and Beacon dispatch spread below 60 ms at lattice points in each session. With complete probes, require every SET_TX edge in `[slot, slot + window)`, with a 60 ms window for Beacon, Request and DATA, and 220 ms for Grant and bitmap. Require TX_DONE no earlier than 80 ms before nominal completion and less than 80 ms after it for Request and DATA or 240 ms for signed control. Measured duration must be within one symbol plus 1 ms of the nominal value. [Schedule timing](SCHEDULED_LINK.md#schedule-timing) |
+| Airtime | Every board stays within the declared profile's window limit. For `ID_920_923` the limit is 36.000 s in every 3600 s window. Serial `toa_us` is nominal. The probe check uses measured edges and needs continuous coverage of at least one full window. [RF profiles](RF_PROFILES.md#airtime-accounting) |
+| Revisit | Observe each ID at least twice in one session. Maximum gap is `N` sent Beacons for ROTATION, with consecutive groups in registry order. For FRESHNESS use `3N − 1`, the conservative form of `2 × sweep + N − 1` since at least one Client fits per frame. For 1, 4 and 8 Clients the bounds are 1, 4 and 8, or 2, 11 and 23 sent Beacons, respectively. [Rotating schedule](SCHEDULED_LINK.md#rotating-schedule) |
+| Reset recovery | Exactly one observed BOOT on the specified board in each reset run. Require post-boot delivery with ACK within eight eligible turns per affected Client, with a new Gateway session or Client boot as applicable. A regulatory hold is excluded before counting a reset Client's eligible turns. [P5 recovery](EXPERIMENT_PROCEDURES.md#p5-measure-restart-recovery) |
+| Log privacy | Zero extra fields in framed events and `APP_PAYLOAD`, zero byte-dump/secret fields and zero stock synthetic markers. This checks observable output against the metadata-only logging rule. Use synthetic data and keep raw logs private. |
+
+Exit code 0 means no evaluated criterion failed. A missing instrument
+CSV or an unscheduled reset is `NOT MEASURED`. For B4 require capture,
+configuration, delivery, duplicates, revisit, timing, profile airtime
+and privacy checks to pass in all three steady runs. For B11 require the
+planned reset checks and all A1–A8 rows to pass in their corresponding
+fixtures. For B13 require the same link and scheduler checks for both
+rules and the P1 sample-age export for the comparison. File the
+instrumented results with the gate 6 evidence. The fixtures in
+`tools/fixtures/bench` are HOST evidence.
+
 <a name="validate-the-radio-on-the-bench"></a>
 
 ## Validate the radio on the bench

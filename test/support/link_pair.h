@@ -50,6 +50,8 @@ public:
     std::function<bool(MessageType type, size_t from, size_t to, uint64_t now)> drop;
     // Return extra microseconds by which a receiver sees this event late.
     std::function<uint64_t(MessageType type, size_t to)> delay;
+    // Optional fixture recorder. Receives bytes from the production logger.
+    std::function<void(size_t node, const std::string& bytes)> serialCapture;
     uint64_t now = 0;
     uint32_t tickUs = 2000;
     unsigned transmissions = 0;
@@ -105,6 +107,10 @@ public:
             if (n.queue) n.queue->pump(*n.port, now);
             n.link->update(now, event);
             while (!n.log.empty()) n.log.drain();
+            if (serialCapture && !Serial.output.empty()) {
+                serialCapture(i, Serial.output);
+                Serial.output.clear();
+            }
         }
         startAir();
         Serial.output.clear();
