@@ -4404,3 +4404,53 @@ the Codex usage limit had stopped them in iteration 059.
   application descriptor differed (ERR-116 status note). Nightly
   48702929948 on the same commit again passed six of seven jobs and
   failed the long soak with the same 17 waiting Client runs (ERR-117).
+
+## Iteration 061 SF10 first delivery under a full registry
+
+2026-12-11 WIB. Branch `claude/060-ci-quality-gates` (PR #34), on top of
+iteration 060, so the fix runs through the nightly and release workflows
+of that pull request. Release `0.3.0-alpha.1`, unreleased, wire v7,
+schedule revision 4, NVS layout unchanged. Claude worked solo.
+
+- Objective: the owner ordered every open finding fixed before the
+  release-readiness review; ERR-117 was the last one.
+- Diagnosis: a bisect over four commits placed the change in iteration
+  056. A diagnostic build (not committed) counted the Gateway's readiness
+  checks before each DATA slot: 31 of 32 unobserved windows had no check,
+  because the soak stalls a node's loop by design. The exclusions are
+  correct; the long climb was the cause.
+  [Diagnosis](../../logs/test/iteration-061-unobserved-diagnosis.txt)
+- Change (ADR-078): `startAdrFromBoostedRequest` in `src/app/adr_policy.*`,
+  called by `MulticlientLink::gatewayRequest` for a Request that only a
+  boosted SF10 slot carried, and by the MODEL engine at the same point.
+  Sessions with a delivery are unchanged.
+- Documents: the Gateway listing now states the rule and the boost after
+  two silent turns (ERR-118: since 056 it described an SF10 trial the
+  firmware did not start and a boost in every second turn); the stored
+  figures reproduced byte for byte before the edit, and only the Gateway
+  page changed. The adaptation section of both protocol pages, and a note
+  on the results page that the iteration 059 numbers predate ADR-078.
+- Tests: `boosted_request_starts_a_fresh_session_at_sf10`
+  (`test_adr_policy`) and `fresh_client_heard_in_a_boosted_slot_skips_the_climb`
+  (`test_secure_link`): the boosted Client now delivers in its fourth
+  frame with one DATA attempt.
+- Long soak, every seed in its own build directory: 16 of 16 seed and
+  rule runs passed, no Client waited, latest SF10 first delivery frame
+  297, latest SF9 first delivery frame 310 (before: 17 Client runs never
+  delivered). [Long soak](../../logs/test/iteration-061-long-soak.log)
+- Matrix: `pio test -e native -v` passed 398/398. With every SF option
+  397 of 398 cases passed: `long_randomized_stress_keeps_every_invariant` failed, Client 2
+  missing Beacons for 110 periods with eight records left after the drain;
+  the same run passed at `9b24dfd`. Iteration 062 lane S investigates it
+  before the release gates. `pio run -e heltec_wifi_lora_32_V3_secure` returned 0 with
+  56,896 B static RAM and 475,664 B program flash (489,088 B image); the
+  application-only build returned 0 with 475,664 B flash.
+  [Native](../../logs/test/iteration-061-native.log) ·
+  [SF options](../../logs/test/iteration-061-native-options.log) ·
+  [Build](../../logs/build/iteration-061-build.log)
+- Publication: PR #32 was merged by the owner at `173ec88`, before the
+  iteration 058 review fixes (`0cc274b`, `a127358`, `7b899f9`); those reach
+  `main` through PR #33.
+- Physical: NOT MEASURED.
+- Next: iteration 062, the release-readiness review with three Codex
+  workers, after PR #33 and #34 merge.

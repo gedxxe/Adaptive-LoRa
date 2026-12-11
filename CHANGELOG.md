@@ -110,6 +110,11 @@ partition; the credential record and `alora_nvs` are unchanged.
   (`test_model_check`). The secure deployment guides now state schedule
   version 4 (ERR-112). `Plan::retrySpan` stops when no position is left
   (ERR-113); firmware behavior is otherwise unchanged.
+- A Client whose Request reaches the Gateway only in the boosted SF10
+  Request slot, and whose session has not delivered, gets an SF10 DATA
+  trial at once instead of climbing one SF per missed turn (ADR-078,
+  ERR-117). In the 128-Client long soak every Client now delivers within
+  400 frames. Gateway behavior changes; Clients are unchanged.
 
 ## 0.3.0-alpha.1 — 2026-12-09
 

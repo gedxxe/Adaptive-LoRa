@@ -15,16 +15,25 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 060 |
-| Last error entry | ERR-117 |
-| Last decision | ADR-077 |
-| Next numbers | Iteration 061, ERR-118, ADR-078 |
+| Last iteration | 061 |
+| Last error entry | ERR-118 |
+| Last decision | ADR-078 |
+| Next numbers | Iteration 062, ERR-119, ADR-079 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 061, 2026-12-11. Claude worked solo on ERR-117.
+[Build record](../en/BUILD_MEMORY.md#iteration-061-sf10-first-delivery-under-a-full-registry)
+
+- ADR-078: a Request that only a boosted SF10 slot carried starts an SF10
+  trial for a session that has not delivered. The opt-in long soak passes
+  all 16 seed and rule runs (before: 17 Client runs never delivered).
+- ERR-118: the Gateway listing described that trial since iteration 056,
+  before the firmware had it; the listing and figure now match the code.
 
 Iteration 060, 2026-12-11. Claude worked solo on the owner's queued CI
 and release quality gate task.
@@ -44,10 +53,9 @@ and release quality gate task.
   guides, an unguarded index and cppcheck findings, Starlette advisories
   under PlatformIO 6.1.19, the first two CI runs, and build paths in the
   images.
-- ERR-117, OPEN: the first nightly run found that SF10-floor Clients can
-  miss the 400-frame first-delivery bound of the long soak since
-  iteration 056 (17 of 2,048 Client runs). The fix needs the owner's
-  choice and an ADR (H24).
+- ERR-117: the first nightly run found that SF10-floor Clients can miss
+  the 400-frame first-delivery bound of the long soak since iteration 056
+  (17 of 2,048 Client runs); fixed in iteration 061 (ADR-078).
 
 Iteration 059, 2026-12-11. Claude supervised three Codex workers (engine,
 framework, host experiments), audited their branches and took over each
@@ -242,9 +250,7 @@ request merges or closes.
    ([SECURITY.md](../../SECURITY.md) describes the fallback until then).
    Hardware security features stay off during research (ADR-074): never
    propose eFuse work.
-7. Owner choice for ERR-117 (H24): how SF10-floor Clients reach a first
-   delivery within the long soak bound. The nightly long soak fails until
-   then.
+7. Iteration 062: the release-readiness review (three Codex workers).
 8. Owner settings for CI (H23): required status checks or a ruleset for
    `main`, and the dependency graph for dependency review
    ([required checks](../en/CI.md#required-checks)). PlatformIO Core
@@ -285,5 +291,3 @@ request merges or closes.
 - CI runs on every pull request, but no required check is enforced on
   `main` yet, so a merge can still land a red run until the owner enables
   required checks (H23). CI never exercises hardware.
-- SF10-floor Clients can take more than 400 frames to a first delivery
-  in a full 128-Client network (ERR-117, host model).

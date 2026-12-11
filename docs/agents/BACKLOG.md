@@ -179,7 +179,9 @@ Agents can do these without hardware.
   runs every native suite under ASan and UBSan on each pull request, the
   128-Client soak nightly, and libFuzzer targets for the codec, role
   record and console. Envelope and credential loader targets remain (RR7).
-- **H24. SF10 first delivery under a full registry (ERR-117).** The
+- **H24. SF10 first delivery under a full registry (ERR-117).** Done in
+  iteration 061 (ADR-078): a fresh session heard only in a boosted SF10
+  slot starts an SF10 trial; the long soak passes. The original item: the
   nightly long soak fails since iteration 056: an SF10-floor Client needs
   two silent turns, three one-step climbs and a delivery, about six turns
   of roughly 50 frames each with 128 Clients, and lost Requests or
