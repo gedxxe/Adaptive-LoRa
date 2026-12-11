@@ -1,0 +1,11 @@
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 20 tests
+
+Processing test_experiments in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_experiments\test_main.cpp:400: mixed_reporting	[PASSED]
+test\test_experiments\test_main.cpp:401: control_loss	[PASSED]
+test\test_experiments\test_main.cpp:402: data_loss	[PASSED]
+test\test_experiments\test_main.cpp:403: restart_recovery	[PASSED]

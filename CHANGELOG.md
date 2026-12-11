@@ -119,6 +119,8 @@ partition; the credential record and `alora_nvs` are unchanged.
   newer live Beacon that starts earlier than the anchor predicts, and a
   reset Client sends no Request on the first Beacon of its floor's
   session until the next one lands on that lattice (ADR-079, ERR-119).
+- The rotation cursor moves once a Beacon completed on air. A Beacon that
+  missed its launch no longer costs its group a turn (ERR-120).
 - [Release readiness](docs/en/RELEASE_READINESS.md): seven gates with
   their evidence; corrected operator procedures with migration and
   rollback; `tools/experiments/replay.py` regenerates a results summary

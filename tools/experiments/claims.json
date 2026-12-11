@@ -328,7 +328,7 @@
     {
       "id": "059-host",
       "text": "Over the production state machines, the freshness rule lowers normalized age and raises the app delivery ratio against the rotation in the mixed-reporting, loss, restart, timing and blockage scenarios.",
-      "scope": "Ten Clients, ten seeds per scenario, LEGACY; with 30 % control loss the age interval includes zero.",
+      "scope": "Ten Clients, ten seeds per scenario, LEGACY; with 30 % control loss the age interval includes zero. The 120 ms timing runs had ERR-120 in the rotation baseline; rerun open (H25).",
       "evidence": "HOST_SM",
       "physical": false,
       "artifacts": [
@@ -345,7 +345,7 @@
           "evidence": "MODEL"
         }
       ],
-      "status": "SUPPORTED"
+      "status": "PARTIAL"
     }
   ]
 }

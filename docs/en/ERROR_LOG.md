@@ -2332,3 +2332,36 @@ at frame 50) and passes after it. The stress test now draws samples,
 resets, brownouts and jams from their own stream, so a protocol change
 cannot remove the faults its last assertions require.
 [Red run](../../logs/test/iteration-062-red-stale-anchor.log)
+
+## ERR-120 — A Beacon that missed its launch spent its group's rotation turn
+
+Severity MEDIUM. Status FIXED — VERIFIED on the host. Iteration 063,
+`src/app/multiclient_link.cpp` (`selectGroup`, Beacon completion in
+`gateway`).
+
+The nightly HOST_SM run failed `timing_uncertainty` with "A position
+missed its bounded revisit" on `7bc262d` and `02bfb0c`; it passed on
+`9b24dfd`. Trace of `timing_120ms`, rotation rule, seed 1000: the
+Gateway stalls for 120 ms every eighth period. When a stall covered a
+lattice point, the Beacon missed its seal or launch window, but
+`selectGroup` had already moved the rotation cursor. The group of that
+frame lost its turn: after Client 11 the next Beacon on air named
+Clients 5–7, not 2–4, and later Client 7 followed Client 5, so position
+4 (Client 6) waited 10 completed Beacons with 10 registered positions. ADR-075 counts a turn only when its Beacon
+completed on air, and the sealing comment states that a deferred frame
+moves no cursor; the model engine already committed the cursor after a
+complete Beacon. ADR-078 did not cause the defect. It moved more
+Clients to SF10 in that run, which shrank the groups to one Client each,
+so the sweep had no slack left to hide the lost turn.
+
+Fix: `selectGroup` selects on a copy and keeps the cursor after the
+group; the Gateway commits it where it counts the turn, once the Beacon
+completed on air. A Beacon that misses its seal, launch or completion
+window leaves the same group first for the next frame. The ADR
+opportunity count and the SF10 Request hold still count a sealed group,
+as before. `missed_beacon_launch_keeps_the_rotation_cursor` stalls the
+Gateway across the seal or only the launch of every third Beacon and
+checks that each Beacon on air starts where the previous one ended in
+the registry. It fails before the fix (expected position 9, was 0) and
+passes after it.
+[Red run](../../logs/test/iteration-063-red-rotation-cursor.log)
