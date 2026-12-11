@@ -1,0 +1,143 @@
+{
+  "name": "iteration_066_control",
+  "purpose": "evaluation",
+  "evidence": "MODEL",
+  "engine": {
+    "path": "{out}/build/lora_experiment{exe}",
+    "build_command": [
+      "{cxx}",
+      "-std=c++17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Iinclude",
+      "-Isrc",
+      "tools/experiments/engine/lora_experiment.cpp",
+      "src/app/adr_policy.cpp",
+      "src/common/protocol/freshness_scheduler.cpp",
+      "src/common/protocol/multiclient_protocol.cpp",
+      "src/common/protocol/frame_codec.cpp",
+      "src/common/radio/airtime_accountant.cpp",
+      "src/common/config/rf_compliance.cpp",
+      "-o",
+      "{engine}"
+    ],
+    "compiler_version_command": [
+      "{cxx}",
+      "--version"
+    ],
+    "sources": [
+      "tools/experiments/engine",
+      "src/app/adr_policy.cpp",
+      "src/app/adr_policy.h",
+      "src/common/protocol",
+      "src/common/radio",
+      "src/common/config",
+      "include"
+    ]
+  },
+  "base_scenario": {
+    "clients": 16,
+    "hours": 24,
+    "period_mix": "two_class:60:900:0.2",
+    "trace": 1
+  },
+  "factors": {
+    "profile": {
+      "model_10000": {
+        "profile": "MODEL_DUTY",
+        "model_duty_ppm": 10000
+      },
+      "model_100000": {
+        "profile": "MODEL_DUTY",
+        "model_duty_ppm": 100000
+      },
+      "ID_920_923": {
+        "profile": "ID_920_923"
+      }
+    },
+    "clients": {
+      "16": {},
+      "128": {
+        "clients": 128
+      }
+    },
+    "control_loss": {
+      "default": {},
+      "extra_10pct": {
+        "control_loss": 0.1
+      }
+    }
+  },
+  "policies": [
+    [
+      "FIXED_LINK",
+      "ROTATION"
+    ],
+    [
+      "FIXED_LINK",
+      "FRESHNESS"
+    ],
+    [
+      "FIXED_LINK",
+      "ALOHA"
+    ],
+    [
+      "FIXED_LINK",
+      "FR_ACK_EARLY"
+    ],
+    [
+      "FIXED_LINK",
+      "FR_ACK_COMPACT"
+    ]
+  ],
+  "metric_families": {
+    "freshness": {
+      "aoi_norm_mean": "lower",
+      "deadline_miss_ratio": "lower"
+    },
+    "delivery": {
+      "app_delivery_ratio": "higher",
+      "retx_airtime_share": "lower"
+    },
+    "airtime": {
+      "gw_tx_s_per_h": "lower",
+      "client_tx_s_per_h_max": "lower",
+      "frames_sent_per_h": "higher",
+      "frames_deferred_per_h": "lower"
+    }
+  },
+  "reference_policy": [
+    "FIXED_LINK",
+    "FRESHNESS"
+  ],
+  "primary_metric": "aoi_norm_mean",
+  "precision": {
+    "start": 10,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "max": 60
+  },
+  "seed_start": 1000,
+  "bootstrap": {
+    "resamples": 1000,
+    "seed": 59001
+  },
+  "factorial_blocks": {
+    "duty_population_loss": {
+      "profile": [
+        "model_10000",
+        "model_100000",
+        "ID_920_923"
+      ],
+      "clients": [
+        "16",
+        "128"
+      ],
+      "control_loss": [
+        "default",
+        "extra_10pct"
+      ]
+    }
+  }
+}
