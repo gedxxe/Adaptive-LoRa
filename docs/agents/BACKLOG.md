@@ -179,7 +179,13 @@ Agents can do these without hardware.
   runs every native suite under ASan and UBSan on each pull request, the
   128-Client soak nightly, and libFuzzer targets for the codec, role
   record and console. Envelope and credential loader targets remain (RR7).
-- **H25. Experiment rerun after ADR-078, ADR-079 and ERR-120.** The
+- **H26. SF10 trial for idle Clients (ERR-121).** Confirm from the SF of
+  each first delivery that boosted Requests of Clients that only lacked a
+  sample start SF10 trials, then gate the trial on evidence that a lower
+  SF failed, keep the ERR-117 long soak passing, and rerun HOST_SM.
+- **H25. Experiment rerun after ADR-078, ADR-079 and ERR-120.** Done in
+  iteration 064: [results](../research/EXPERIMENT_RESULTS.md#iteration-064-rerun);
+  it found ERR-121 (H26). The original item: the
   iteration 059 numbers predate all three. Rerun the five plans with the
   current engine and the HOST_SM experiments with the current firmware
   (the 120 ms timing rows had ERR-120 in the rotation baseline), archive
