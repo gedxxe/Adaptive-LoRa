@@ -14,7 +14,8 @@ SEED_STREAMS = {"calibration": (1, 999), "evaluation": (1000, 1999), "validation
 ADAPTIVE_SF_POLICIES = ("LEGACY", "MARGIN_EWMA", "MARGIN_KALMAN")
 SF_POLICIES = ("FIXED_SF7", "FIXED_SF8", "FIXED_SF9", "FIXED_SF10", "FIXED_LINK",
                *ADAPTIVE_SF_POLICIES)
-ACCESS_POLICIES = ("ROTATION", "FRESHNESS", "FR_GW_DUTY_RATIO", "FR_COST", "FR_NO_LEARN", "FR_UNIFORM",
+ACCESS_POLICIES = ("ROTATION", "FRESHNESS", "FR_GW_DUTY_RATIO", "FR_GW_DUTY_LINEAR",
+                   "FR_COST", "FR_NO_LEARN", "FR_UNIFORM",
                    "FR_NO_REVISIT", "FR_NO_GUARD", "MAX_AGE", "EDF_DEADLINE",
                    "MAX_NORM_AGE", "ALOHA")
 BASELINE_CLASSES = {"production", "faithful", "adapted", "inspired"}

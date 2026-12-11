@@ -155,7 +155,8 @@ FreshnessParams freshnessParams(Access access) {
     if (access == Access::FR_UNIFORM) p.rateWeights = false;
     if (access == Access::FR_NO_REVISIT) p.revisitFactor = 255;
     if (access == Access::FR_NO_GUARD) p.saturationGuard = false;
-    if (access == Access::FR_GW_DUTY_RATIO) p.gatewayDutyPricing = true;
+    if (access == Access::FR_GW_DUTY_RATIO) p.gatewayDutyPricing = GatewayDutyPricing::SQUARED_AGE;
+    if (access == Access::FR_GW_DUTY_LINEAR) p.gatewayDutyPricing = GatewayDutyPricing::LINEAR_AGE;
     return p;
 }
 
@@ -170,7 +171,7 @@ struct SelectionInput {
     std::array<uint8_t, kPopulationLimit> profiles{}, requests{};
     std::array<PositionHistory, kPopulationLimit> history{};
     std::array<double, kPopulationLimit> lastAccepted{};
-    GatewayDutyBudget duty;
+    GatewayDutyBudget duty{};
 };
 
 struct Selected { Roster roster; Rotation next; };
@@ -323,7 +324,7 @@ private:
             input_.profiles[p] = e_.sf.adaptive ? std::max(peer.adr.desired, peer.adr.reservedSf) : e_.nodes[p].config.sf;
             input_.requests[p] = boostRequest(peer.silent) || peer.hold ? phy::maxDataSf : kControlSf;
         }
-        if (access_ == Access::FR_GW_DUTY_RATIO && e_.gateway.windowUs(0)) {
+        if ((access_ == Access::FR_GW_DUTY_RATIO || access_ == Access::FR_GW_DUTY_LINEAR) && e_.gateway.windowUs(0)) {
             const auto now = micros(t), window = e_.gateway.windowUs(0);
             constexpr auto buckets = AirtimeAccountant::kBucketsPerWindow;
             input_.duty = gatewayDutyBudget(e_.gateway.availableUs(now), e_.gateway.limitUs(0),

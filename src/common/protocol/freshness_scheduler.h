@@ -40,6 +40,8 @@ struct PositionHistory {
 };
 constexpr float kHistoryDecay = 1.0f / 16;
 
+enum class GatewayDutyPricing : uint8_t { OFF, SQUARED_AGE, LINEAR_AGE };
+
 struct FreshnessParams {
     // A position is forced into the group once this many turns passed since
     // its last one: revisitFactor times the rotation sweep length.
@@ -70,7 +72,7 @@ struct FreshnessParams {
     bool deliveryWeights = true;
     // Compare roster prefixes by expected age gain per Gateway TX time
     // when the duty budget binds.
-    bool gatewayDutyPricing = false;
+    GatewayDutyPricing gatewayDutyPricing = GatewayDutyPricing::OFF;
 };
 constexpr FreshnessParams kFreshnessParams{};
 

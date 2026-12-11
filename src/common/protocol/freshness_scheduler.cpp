@@ -24,6 +24,11 @@ float freshestAge(float rate, float gap) {
     return std::max(0.0f, 1.0f / rate - gap * e / (1.0f - e));
 }
 
+float weightedGain(const FreshnessEstimate& estimate, const FreshnessParams& params, float gain) {
+    const float weight = params.rateWeights ? estimate.ratePerFrame : 1.0f;
+    return weight * estimate.pending * (params.deliveryWeights ? estimate.delivery : 1.0f) * gain;
+}
+
 struct GroupPacking {
     Roster roster{kAdaptivePeriodUs};
     Plan plan;
@@ -137,9 +142,8 @@ FreshnessEstimate freshnessEstimate(const PositionHistory& h, uint8_t dataSf, ui
                                                                       : float(frame) + 1.0f;
     e.packetAgeFrames = std::min(e.ageFrames, freshestAge(e.ratePerFrame, gapNow));
     e.costUs = float(requestSlotUs(requestSf) + dataAir(budget, dataSf) + kSlotGuardUs);
-    const float weight = params.rateWeights ? e.ratePerFrame : 1.0f;
     const float gain = std::max(0.0f, e.ageFrames * e.ageFrames - e.packetAgeFrames * e.packetAgeFrames);
-    e.index = weight * e.pending * (params.deliveryWeights ? e.delivery : 1.0f) * gain;
+    e.index = weightedGain(e, params, gain);
     if (params.airtimeNormalized) e.index /= e.costUs * 1.0e-6f;
     const uint32_t waited = h.lastTurn ? turn - h.lastTurn : turn;
     e.forced = waited >= revisitTurns;
@@ -198,6 +202,9 @@ Roster selectFreshness(uint16_t gateway, uint8_t budget, const uint8_t* profiles
     const uint32_t sweep = rotationSweepFrames(gateway, budget, profiles, requestSf, registry);
     if (!sweep) return Roster{};
     const uint32_t revisit = std::max<uint32_t>(2, uint32_t(params.revisitFactor) * sweep);
+    const bool priceDuty = params.gatewayDutyPricing != GatewayDutyPricing::OFF && duty.binding &&
+                           duty.availableUs >= gatewayFrameTxUs(1);
+    const bool linear = priceDuty && params.gatewayDutyPricing == GatewayDutyPricing::LINEAR_AGE;
 
     float index[kPopulationLimit];
     float pending[kPopulationLimit];
@@ -207,8 +214,9 @@ Roster selectFreshness(uint16_t gateway, uint8_t budget, const uint8_t* profiles
     for (uint16_t p = 0; p < registry; ++p) {
         const auto e =
             freshnessEstimate(history[p], profiles[p], requestSf[p], budget, frame, turn, revisit, sweep, params);
-        index[p] = std::isfinite(e.index) ? e.index : 0.0f;
-        pending[p] = e.pending;
+        const float gain = linear ? weightedGain(e, params, e.ageFrames - e.packetAgeFrames) : e.index;
+        index[p] = std::isfinite(gain) ? gain : 0.0f;
+        if (priceDuty) pending[p] = e.pending;
         waited[p] = history[p].lastTurn ? turn - history[p].lastTurn : turn;
         forced[p] = e.forced;
         order[p] = uint8_t(p);
@@ -222,7 +230,7 @@ Roster selectFreshness(uint16_t gateway, uint8_t budget, const uint8_t* profiles
         return a < b;
     });
 
-    if (params.gatewayDutyPricing && duty.binding && duty.availableUs >= gatewayFrameTxUs(1))
+    if (priceDuty)
         return packDutyPriced(gateway, budget, profiles, requestSf, order, registry, index, pending, forced,
                               duty.availableUs);
     return packInOrder(gateway, budget, profiles, requestSf, order, registry);

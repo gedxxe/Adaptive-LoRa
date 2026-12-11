@@ -18,6 +18,7 @@
 | `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | `0`、`1` | `0` | 已锁定的客户端在三次而非六次首传成功后试用低一级 SF，使过时的高 SF 预留更早结束（ERR-092）。低一级 SF 仍需满足该规则的 SNR 或余量条件。 | `adr_options=early_downshift` |
 | `ADAPTIVE_LORA_SF10_RETRY` | `0`、`1` | `0` | Request 余量支持 SF10 时，SF10 试用可承受一次丢失，因为网关无法区分 Grant 丢失与 DATA 丢失（ERR-095）。 | `adr_options=sf10_retry` |
 | `ADAPTIVE_LORA_SCHEDULER` | `0`、`1` | `0` | 网关的分组选择规则（ADR-075）。`0` 为按注册顺序轮换。`1` 为新鲜度规则：按信息年龄的期望降幅对注册位置排序，需求从每次轮询的结果中学习，并按精确帧预留装入分组；某位置等待超过两倍轮换周期时强制入组。两种规则使用相同的帧预留、Request SF、载荷上限和空口时间准入。客户端接受两种规则的分组。[新鲜度调度](../research/FRESHNESS_SCHEDULING.md) | `scheduler=ROTATION` 或 `FRESHNESS` |
+| `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` | `0`、`1`、`2` | `0` | 适用于 `ADAPTIVE_LORA_SCHEDULER=1` 的实验性网关空口时间计价。当占空比预算成为约束时，`1` 将分组前缀的平方年龄期望降幅除以预期的签名控制帧空口时间。`2` 使用线性年龄降幅。[模型对比](../research/FRESHNESS_SCHEDULING.md#gateway-duty-pricing-iteration-064)后，两种方式仍须手动启用。 | `scheduler=FRESHNESS` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为客户端的默认负载类型，用于架构 1 的记录和控制台暂存。架构 2 或 3 的记录自带负载类型并以其为准。负载类型为 `application` 时，客户端不排入合成样本，由应用提交载荷，或由操作员发送 `probe`。[配置](CONFIGURATION.md) | `workload=application`、`auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 在启动流程结束时把 Arduino 主循环任务加入 ESP-IDF 任务看门狗。主循环 5 秒未返回时复位板卡。启动流程在看门狗之前运行，因此无应答的无线芯片会报告 `RADIO_INIT` 和 `result=failed`，控制台仍可使用（ERR-098）。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 

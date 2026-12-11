@@ -14,9 +14,9 @@ namespace {
 #ifndef ADAPTIVE_LORA_GATEWAY_DUTY_PRICING
 #define ADAPTIVE_LORA_GATEWAY_DUTY_PRICING 0
 #endif
-static_assert(ADAPTIVE_LORA_GATEWAY_DUTY_PRICING == 0 || ADAPTIVE_LORA_GATEWAY_DUTY_PRICING == 1,
-              "ADAPTIVE_LORA_GATEWAY_DUTY_PRICING must be 0 or 1");
-constexpr bool kDutyPricing = ADAPTIVE_LORA_GATEWAY_DUTY_PRICING == 1;
+static_assert(ADAPTIVE_LORA_GATEWAY_DUTY_PRICING >= 0 && ADAPTIVE_LORA_GATEWAY_DUTY_PRICING <= 2,
+              "ADAPTIVE_LORA_GATEWAY_DUTY_PRICING must be 0, 1 or 2");
+constexpr auto kDutyPricing = static_cast<GatewayDutyPricing>(ADAPTIVE_LORA_GATEWAY_DUTY_PRICING);
 constexpr uint8_t kAdrIdleFrames = kAdrParams.idleFrames;
 constexpr uint32_t kRetuneRetryUs = 5000;
 // The start of a Beacon that ended at end, from its airtime.
@@ -47,7 +47,7 @@ MulticlientLink::MulticlientLink(const DeviceConfig& c, RadioDriver& radio, Seri
                                SecureLink& security, bool adaptDataSf, AdrRule adrRule, SchedulerRule scheduler)
     : MulticlientLink(c, static_cast<RadioTransport&>(radio), log, payload, registered, payloadCeiling, security,
                       adaptDataSf, adrRule, scheduler) {
-    if (kDutyPricing) gatewayAirtime_ = &radio.airtime();
+    if (kDutyPricing != GatewayDutyPricing::OFF) gatewayAirtime_ = &radio.airtime();
 }
 
 size_t MulticlientLink::adrIndex(uint8_t slot) const {
@@ -108,12 +108,12 @@ Roster MulticlientLink::nextGroup(Rotation& rotation, uint32_t frame, uint64_t n
     if (scheduler_ == SchedulerRule::FRESHNESS) {
         auto params = kFreshnessParams;
         GatewayDutyBudget duty;
-        if (kDutyPricing && gatewayAirtime_ && gatewayAirtime_->windowUs(0)) {
+        if (gatewayAirtime_ && gatewayAirtime_->windowUs(0)) {
             const auto window = gatewayAirtime_->windowUs(0);
             constexpr auto buckets = AirtimeAccountant::kBucketsPerWindow;
             duty = gatewayDutyBudget(gatewayAirtime_->availableUs(now), gatewayAirtime_->limitUs(0),
                                      gatewayAirtime_->usedUs(0, now), window, (window + buckets - 1) / buckets);
-            params.gatewayDutyPricing = true;
+            params.gatewayDutyPricing = kDutyPricing;
         }
         return selectFreshness(config_.gatewayId, payloadCeiling_, profiles, requestSfs, history_, rotation.count,
                                frame, turns_ + 1, params, duty);
