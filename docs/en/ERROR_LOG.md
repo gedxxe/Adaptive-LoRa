@@ -2248,3 +2248,18 @@ soak stays failing until then; the bound of 400 frames is not raised.
 [Bisect](../../logs/test/iteration-060-long-soak-bisect.log) ·
 [Trace](../../logs/test/iteration-060-long-soak-trace76.log) ·
 [Review counts](../../logs/test/iteration-060-long-soak-review-counts.txt)
+
+### Status note — ERR-116, iteration 060, 2026-12-11
+
+Cross-machine check after the fix: the CI release dry run 48702930120
+built the pull request merge commit `8630d56`, whose tree equals branch
+commit `199a60e`, with `SOURCE_DATE_EPOCH=1796958214`. A workstation
+build of `199a60e` with the same epoch used the same 475,564 B of flash,
+and `bootloader.bin` and `partitions.bin` matched. `firmware.bin`
+differed in 65 bytes: the 32-byte ELF SHA-256 that ESP-IDF stores in the
+application descriptor (image bytes 176–207) and the image digest and
+checksum at the end, which cover it. Every loadable ELF section was
+identical; only `.debug_info`, `.debug_line` and `.debug_line_str`
+differed between the Windows and Linux toolchain hosts. Code and data are
+reproducible across machines; the image digest is reproducible only on
+one host type until the debug sections are.

@@ -4397,3 +4397,10 @@ the Codex usage limit had stopped them in iteration 059.
 - Next: ERR-117 (H24) after the owner's choice; merge PR #32, #33 and
   #34 in order; the owner's settings above; H23; then H21, H22, H19 and
   B13.
+- Final commit `199a60e`: CI 48702929954 passed all 16 jobs (dependency
+  review skipped by design) and Release 48702930120 passed verification
+  and packaging. Its image matched a workstation build of the same tree
+  and epoch in every loadable section; only the ELF digest in the
+  application descriptor differed (ERR-116 status note). Nightly
+  48702929948 on the same commit again passed six of seven jobs and
+  failed the long soak with the same 17 waiting Client runs (ERR-117).
