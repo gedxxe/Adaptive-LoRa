@@ -3,11 +3,20 @@
 # verification, a reproducible firmware build, the release manifest, SBOM,
 # checksums and deployment notes, a build provenance attestation, and a
 # GitHub prerelease. Hardware acceptance is not part of this workflow.
+# A pull request that changes the release machinery runs everything except
+# the publish job, so the packaging is checked before it merges.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - tools/ci/firmware_report.py
+      - tools/ci/inventory.py
+      - tools/ci/release_manifest.py
+      - tools/ci/reproducible_build.sh
 
 permissions:
   contents: read
@@ -65,14 +74,10 @@ jobs:
           retention-days: 90
 
   package:
-    name: Build, attest and publish
+    name: Reproducible build and release directory
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,25 +91,15 @@ jobs:
         run: sh tools/ci/reproducible_build.sh "$FIRMWARE_ENV" ci-logs
       - name: Budget, inventory and release directory
         env:
-          TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: |
-          python tools/ci/firmware_report.py --log ci-logs/build-2.log --build-dir ".pio/build/$FIRMWARE_ENV" \
-            --out ci-logs/firmware-report.json
+          python tools/ci/firmware_report.py --log ci-logs/build-2.log --build-dir ".pio/build/$FIRMWARE_ENV"             --out ci-logs/firmware-report.json
           python tools/ci/inventory.py --build-report ci-logs/firmware-report.json
-          python tools/ci/release_manifest.py --report ci-logs/firmware-report.json --dist dist \
-            --commit "$GITHUB_SHA" --repository "$REPOSITORY" --tag "$TAG"
+          tag_option=()
+          if [ -n "$TAG" ]; then tag_option=(--tag "$TAG"); fi
+          python tools/ci/release_manifest.py --report ci-logs/firmware-report.json --dist dist             --commit "$GITHUB_SHA" --repository "$REPOSITORY" "${tag_option[@]}"
           (cd dist && sha256sum -c SHA256SUMS)
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: dist/*
-      - name: Publish a prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          gh release create "$TAG" dist/* --verify-tag --prerelease --title "$TAG" \
-            --notes-file dist/DEPLOY.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -113,3 +108,31 @@ jobs:
             ci-logs/
             dist/
           retention-days: 90
+
+  publish:
+    name: Attest and publish the prerelease
+    needs: package
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-package
+          path: package
+      - name: Check the files against their checksums
+        run: cd package/dist && sha256sum -c SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: package/dist/*
+      - name: Publish a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          gh release create "$TAG" package/dist/* --repo "$REPOSITORY" --verify-tag --prerelease             --title "$TAG" --notes-file package/dist/DEPLOY.md

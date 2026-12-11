@@ -2,20 +2,27 @@
 # Heavy suites that are too slow for every pull request (docs/en/CI.md):
 # the sanitized 128-Client soak, the long soak, long fuzzing with a kept
 # corpus, the HOST_SM experiments, a calibration plan, a reproducible
-# rebuild and a vulnerability query for the locked Python packages.
+# rebuild and a vulnerability query for the locked Python packages. A pull
+# request that changes this workflow or a script it runs also runs it.
 name: Nightly
 
 on:
   schedule:
     - cron: "17 19 * * *"  # 02:17 WIB
   workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/nightly.yml
+      - tools/ci/fuzz/**
+      - tools/ci/reproducible_build.sh
+      - tools/ci/osv_check.py
 
 permissions:
   contents: read
 
 concurrency:
-  group: nightly
-  cancel-in-progress: false
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
