@@ -288,9 +288,11 @@ rotation sweep joins first, so every position is polled again within
 2 × sweep + N − 1 sent frames for N registered positions. A frame counts
 as sent once the Gateway saw its Beacon complete on air. The selection costs
 O(N log N + N·G²) for groups of G ≤ 8 and 32 bytes of history per
-position. ADR history is indexed by Client ID, and
-idle timers and trial deadlines count that Client's own scheduled
-opportunities. Gateway restart clears this volatile state.
+position. ADR history is indexed by Client ID. Idle timers, trial
+deadlines and the SF10 Request hold count a position's turn only when
+its roster appears in a Beacon that completes within the Gateway's
+completion window. The Gateway applies trial expiry before opening the
+Request slots of that turn. Gateway restart clears this volatile state.
 
 | Registered Clients | All SF7 | All SF8 | All SF9 | All SF10 | Repeating SF7–SF10 |
 |---:|---:|---:|---:|---:|---:|
