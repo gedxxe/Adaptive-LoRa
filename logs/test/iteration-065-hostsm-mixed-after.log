@@ -1,0 +1,87 @@
+Collected 21 tests (test_adr_policy, test_airtime, test_bench_acceptance, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_experiments in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=ROTATION,adr=LEGACY,seed=1000,app_delivery_ratio=0.636905,aoi_norm_mean=0.714610,time_over_2T=0.019757,first_delivery_mean_s=217.901600,first_delivery_max_s=335.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=108,retries=0,gateway_tx_s=259.461120,client_tx_s_mean=7.176499,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=FRESHNESS,adr=LEGACY,seed=1000,app_delivery_ratio=0.988095,aoi_norm_mean=0.657125,time_over_2T=0.000000,first_delivery_mean_s=224.045600,first_delivery_max_s=380.496000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=169,retries=0,gateway_tx_s=421.109760,client_tx_s_mean=10.338739,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=ROTATION,adr=LEGACY,seed=1001,app_delivery_ratio=0.625000,aoi_norm_mean=0.744587,time_over_2T=0.045175,first_delivery_mean_s=211.848800,first_delivery_max_s=320.112000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=108,retries=0,gateway_tx_s=296.140800,client_tx_s_mean=7.176499,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=FRESHNESS,adr=LEGACY,seed=1001,app_delivery_ratio=0.982143,aoi_norm_mean=0.598774,time_over_2T=0.000000,first_delivery_mean_s=218.117600,first_delivery_max_s=320.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=168,retries=0,gateway_tx_s=442.506240,client_tx_s_mean=10.254029,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=ROTATION,adr=LEGACY,seed=1002,app_delivery_ratio=0.630952,aoi_norm_mean=0.847774,time_over_2T=0.069128,first_delivery_mean_s=151.535200,first_delivery_max_s=350.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=108,retries=0,gateway_tx_s=259.461120,client_tx_s_mean=7.176499,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=FRESHNESS,adr=LEGACY,seed=1002,app_delivery_ratio=0.988095,aoi_norm_mean=0.687717,time_over_2T=0.001250,first_delivery_mean_s=150.077600,first_delivery_max_s=380.112000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=169,retries=0,gateway_tx_s=427.223040,client_tx_s_mean=10.338739,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=ROTATION,adr=LEGACY,seed=1003,app_delivery_ratio=0.636905,aoi_norm_mean=0.760941,time_over_2T=0.029245,first_delivery_mean_s=187.717600,first_delivery_max_s=350.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=108,retries=0,gateway_tx_s=296.140800,client_tx_s_mean=7.176499,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=FRESHNESS,adr=LEGACY,seed=1003,app_delivery_ratio=0.994048,aoi_norm_mean=0.629571,time_over_2T=0.000000,first_delivery_mean_s=188.099200,first_delivery_max_s=365.112000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=169,retries=0,gateway_tx_s=359.976960,client_tx_s_mean=10.338739,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=ROTATION,adr=LEGACY,seed=1004,app_delivery_ratio=0.642857,aoi_norm_mean=0.717100,time_over_2T=0.018763,first_delivery_mean_s=157.639200,first_delivery_max_s=335.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=108,retries=0,gateway_tx_s=259.461120,client_tx_s_mean=7.176499,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=FRESHNESS,adr=LEGACY,seed=1004,app_delivery_ratio=1.000000,aoi_norm_mean=0.612118,time_over_2T=0.000000,first_delivery_mean_s=159.340000,first_delivery_max_s=365.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=169,retries=0,gateway_tx_s=350.807040,client_tx_s_mean=10.338739,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=ROTATION,adr=LEGACY,seed=1005,app_delivery_ratio=0.630952,aoi_norm_mean=0.806456,time_over_2T=0.062352,first_delivery_mean_s=181.737600,first_delivery_max_s=303.224000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=108,retries=0,gateway_tx_s=259.461120,client_tx_s_mean=7.176499,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=FRESHNESS,adr=LEGACY,seed=1005,app_delivery_ratio=0.982143,aoi_norm_mean=0.660386,time_over_2T=0.000000,first_delivery_mean_s=186.427200,first_delivery_max_s=350.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=169,retries=0,gateway_tx_s=408.883200,client_tx_s_mean=10.338739,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=ROTATION,adr=LEGACY,seed=1006,app_delivery_ratio=0.636905,aoi_norm_mean=0.756314,time_over_2T=0.037388,first_delivery_mean_s=175.612800,first_delivery_max_s=335.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=108,retries=0,gateway_tx_s=277.800960,client_tx_s_mean=7.176499,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=FRESHNESS,adr=LEGACY,seed=1006,app_delivery_ratio=0.994048,aoi_norm_mean=0.647726,time_over_2T=0.000000,first_delivery_mean_s=168.378400,first_delivery_max_s=335.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=168,retries=0,gateway_tx_s=359.976960,client_tx_s_mean=10.286899,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=ROTATION,adr=LEGACY,seed=1007,app_delivery_ratio=0.636905,aoi_norm_mean=0.792875,time_over_2T=0.050475,first_delivery_mean_s=163.678400,first_delivery_max_s=275.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=108,retries=0,gateway_tx_s=277.800960,client_tx_s_mean=7.176499,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=FRESHNESS,adr=LEGACY,seed=1007,app_delivery_ratio=0.994048,aoi_norm_mean=0.648135,time_over_2T=0.000000,first_delivery_mean_s=177.372800,first_delivery_max_s=335.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=168,retries=0,gateway_tx_s=399.713280,client_tx_s_mean=10.286899,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=ROTATION,adr=LEGACY,seed=1008,app_delivery_ratio=0.630952,aoi_norm_mean=0.829116,time_over_2T=0.074557,first_delivery_mean_s=193.744000,first_delivery_max_s=350.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=108,retries=0,gateway_tx_s=277.800960,client_tx_s_mean=7.176499,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=FRESHNESS,adr=LEGACY,seed=1008,app_delivery_ratio=0.988095,aoi_norm_mean=0.663381,time_over_2T=0.000000,first_delivery_mean_s=195.445600,first_delivery_max_s=305.168000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=168,retries=0,gateway_tx_s=445.562880,client_tx_s_mean=10.286899,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=ROTATION,adr=LEGACY,seed=1009,app_delivery_ratio=0.630952,aoi_norm_mean=0.856635,time_over_2T=0.087338,first_delivery_mean_s=145.540800,first_delivery_max_s=290.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=108,retries=0,gateway_tx_s=259.461120,client_tx_s_mean=7.176499,duplicates_at_app=0
+HOSTEXP,evidence=HOST_SM,scenario=mixed_reporting,rule=FRESHNESS,adr=LEGACY,seed=1009,app_delivery_ratio=0.988095,aoi_norm_mean=0.648131,time_over_2T=0.000000,first_delivery_mean_s=148.900000,first_delivery_max_s=290.232000,restart_recovery_mean_s=,restart_recovery_max_s=,data_tx=168,retries=0,gateway_tx_s=353.863680,client_tx_s_mean=10.286899,duplicates_at_app=0
+test\test_experiments\test_main.cpp:403:mixed_reporting:PASS
+test\test_experiments\test_main.cpp:404:control_loss:PASS
+test\test_experiments\test_main.cpp:405:data_loss:PASS
+test\test_experiments\test_main.cpp:406:restart_recovery:PASS
+test\test_experiments\test_main.cpp:407:timing_uncertainty:PASS
+test\test_experiments\test_main.cpp:408:temporary_blockage:PASS
+
+-----------------------
+6 Tests 0 Failures 0 Ignored 
+OK
+
+------------- native:test_experiments [PASSED] Took 269.42 seconds -------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_airtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_bench_acceptance      SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_delivery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_experiments           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fault_injection       SKIPPED
+heltec_wifi_lora_32_V3_secure  test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fuzz                  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_model_check           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_recovery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_scheduler             SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_airtime               SKIPPED
+native                         test_bench_acceptance      SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_delivery              SKIPPED
+native                         test_display               SKIPPED
+native                         test_experiments           PASSED    00:04:29.419
+native                         test_fault_injection       SKIPPED
+native                         test_frame_codec           SKIPPED
+native                         test_fuzz                  SKIPPED
+native                         test_model_check           SKIPPED
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_recovery              SKIPPED
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               SKIPPED
+native                         test_scheduler             SKIPPED
+native                         test_secure_link           SKIPPED
+native                         test_serial_logger         SKIPPED
+native                         test_sx1262_adapter        SKIPPED
+================== 6 test cases: 6 succeeded in 00:04:29.419 ==================

@@ -179,7 +179,9 @@ Agents can do these without hardware.
   runs every native suite under ASan and UBSan on each pull request, the
   128-Client soak nightly, and libFuzzer targets for the codec, role
   record and console. Envelope and credential loader targets remain (RR7).
-- **H26. SF10 trial for idle Clients (ERR-121).** Confirm from the SF of
+- **H26. SF10 trial for idle Clients (ERR-121).** Done on the host in
+  iteration 065 (ADR-081); the full HOST_SM rerun with the fix runs in
+  the nightly job. The original item: confirm from the SF of
   each first delivery that boosted Requests of Clients that only lacked a
   sample start SF10 trials, then gate the trial on evidence that a lower
   SF failed, keep the ERR-117 long soak passing, and rerun HOST_SM.

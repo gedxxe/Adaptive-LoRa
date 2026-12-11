@@ -1,0 +1,13 @@
+evidence,scenario,adr,metric,rotation_n,rotation_mean,rotation_low,rotation_high,freshness_n,freshness_mean,freshness_low,freshness_high,paired_n,paired_mean,paired_low,paired_high,freshness_lower,equal,freshness_higher
+HOST_SM,mixed_reporting,LEGACY,app_delivery_ratio,10,0.453571,0.435196,0.471946,10,0.982738,0.973661,0.991815,10,0.529167,0.511163,0.547171,0,0,10
+HOST_SM,mixed_reporting,LEGACY,aoi_norm_mean,10,1.068470,1.028132,1.108809,10,0.684926,0.670202,0.699650,10,-0.383544,-0.427174,-0.339914,10,0,0
+HOST_SM,mixed_reporting,LEGACY,time_over_2T,10,0.123517,0.116733,0.130301,10,0.000233,-0.000109,0.000574,10,-0.123285,-0.130069,-0.116501,10,0,0
+HOST_SM,mixed_reporting,LEGACY,first_delivery_mean_s,10,189.452080,165.123249,213.780911,10,189.168080,169.590039,208.746121,10,-0.284000,-7.643548,7.075548,5,0,5
+HOST_SM,mixed_reporting,LEGACY,first_delivery_max_s,10,357.147200,329.724173,384.570227,10,380.332000,336.478632,424.185368,10,23.184800,-28.718448,75.088048,5,0,5
+HOST_SM,mixed_reporting,LEGACY,restart_recovery_mean_s,0,,,,0,,,,0,,,,0,0,0
+HOST_SM,mixed_reporting,LEGACY,restart_recovery_max_s,0,,,,0,,,,0,,,,0,0,0
+HOST_SM,mixed_reporting,LEGACY,data_tx,10,78.900000,76.388881,81.411119,10,168.000000,166.382738,169.617262,10,89.100000,86.566339,91.633661,0,0,10
+HOST_SM,mixed_reporting,LEGACY,retries,10,0.000000,0.000000,0.000000,10,0.000000,0.000000,0.000000,10,0.000000,0.000000,0.000000,0,10,0
+HOST_SM,mixed_reporting,LEGACY,gateway_tx_s,10,245.818880,239.153283,252.484477,10,429.167104,418.850484,439.483724,10,183.348224,168.999168,197.697280,0,0,10
+HOST_SM,mixed_reporting,LEGACY,client_tx_s_mean,10,7.392604,7.101370,7.683839,10,11.942705,11.710737,12.174672,10,4.550100,4.327868,4.772333,0,0,10
+HOST_SM,mixed_reporting,LEGACY,duplicates_at_app,10,0.000000,0.000000,0.000000,10,0.000000,0.000000,0.000000,10,0.000000,0.000000,0.000000,0,10,0

@@ -2390,3 +2390,17 @@ Next: confirm with the SF of each first delivery, then gate the SF10
 trial on evidence that a lower SF failed (for example the Request's
 measured margin), keeping the ERR-117 long soak passing.
 [HOST_SM summary](../../logs/test/iteration-064-host-summary.csv)
+
+Status note, iteration 065: FIXED — VERIFIED on the host (ADR-081). The
+working explanation held, with one addition: the HOST_SM fake radio
+reported no radio metrics, so the Gateway saw no Request SNR, which an
+SX1262 always reports. With the SNR rule and a lossless-link SNR of 5 dB,
+mixed reporting returned to the iteration 059 numbers: rotation age
+0.783 and delivery ratio 0.634 with 108.0 DATA packets per run (before
+the fix, with the same SNR: 1.068, 0.454 and 78.9); freshness 0.645 and
+0.990. Without radio metrics the fix has no effect, as designed.
+`idle_client_with_a_strong_request_keeps_its_sf` fails before the fix
+(SF10 instead of SF7) and passes after it.
+[Red run](../../logs/test/iteration-065-red-idle-boost.log) ·
+[Before](../../logs/test/iteration-065-hostsm-mixed-before-summary.csv) ·
+[After](../../logs/test/iteration-065-hostsm-mixed-after-summary.csv)
