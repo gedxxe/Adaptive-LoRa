@@ -1,0 +1,18 @@
+# Out-of-tree debug build, seed 41, MARGIN_KALMAN, every node traced; review actions of V3_LINK_SAMPLE lines
+    548 adr=observe
+    113 adr=locked
+     84 adr=absent
+     59 adr=recovery_probe
+     57 adr=recovery_wait_ack
+     57 adr=recovery_confirmed
+     39 adr=recovery_next
+     29 adr=rx_window_unobserved
+     29 adr=loss_unconfirmed
+      7 adr=app_refused
+      3 adr=primary_loss
+     54 timing=invalid
+    971 timing=ok
+# rx_window_unobserved by DATA SF
+     20 ,sf=7
+      8 ,sf=8
+      1 ,sf=9

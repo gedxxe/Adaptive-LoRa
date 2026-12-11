@@ -25,6 +25,7 @@ files.
 | `CHANGELOG.md`, `THIRD_PARTY.md`, `LICENSE` | Release notes, third-party terms, GPL-3.0-only |
 | `SECURITY.md` | Supported versions, vulnerability reporting and the dependency security inventory |
 | `.github/pull_request_template.md` | Pull request fields that match the final report |
+| `.github/workflows/`, `.github/dependabot.yml` | CI, nightly and release workflows and the monthly action pin updates ([CI](../en/CI.md)) |
 
 ## Firmware source
 
@@ -73,6 +74,8 @@ against a host stand-in that records each partition label.
 | `test_airtime` | The airtime engine over the parameter grid, properties and boundaries |
 | `test_delivery` | Delivery stages, queue policies, a model-based queue test, the record filter and sink |
 | `test_fuzz` | Seeded, structure-aware fuzzing of the frame codec, roster and plan readers, the v7 envelope, the role record, the console and the credential loader |
+| `test_frame_codec` | Golden wire v7 bytes written by hand, every truncation and the refusal class of each header and payload fault (ported from `v0.2.0-alpha.7`) |
+| `test_model_check` | Bounded exhaustive exploration of the production `PayloadQueue` and `PayloadPort` over every operation sequence up to depth 7, with contract invariants |
 | `test_recovery` | Reset history under storage faults, radio restart bounds, the restart hold and wrap points |
 | `test_fault_injection` | Gateway outage, unreachable Clients, radio stalls, jamming, late events, replays, Beacon replays against the lattice, resets, brownouts and a seeded stress run |
 
@@ -112,7 +115,14 @@ against a host stand-in that records each partition label.
 | `secure_provision.py` | Offline credential and NVS image generation, from options or a deployment profile in `profiles/`, with `generation.json` | `test_secure_provision.py` |
 | `install_secure_nvs.py` | Checked installation into `alora_nvs`, migration from the default `nvs`, replacement, generation lineage and revocation checks | `test_secure_provision.py` |
 | `reproducible_build.py` | Pins `SOURCE_DATE_EPOCH` for firmware builds | `test_reproducible_build.py` |
-| `native_secure_crypto.py` | Adds the Mbed TLS sources to `native` | Used by the build |
+| `native_secure_crypto.py` | Adds the Mbed TLS sources to `native`; `ADAPTIVE_LORA_SANITIZE=1` adds ASan and UBSan | Used by the build |
+| `ci/inventory.py` | Pin policy (action SHAs, exact library versions, hash locks) and THIRD_PARTY against the pins and a build's resolved packages | `test_ci_tools.py` |
+| `ci/firmware_report.py`, `ci/size_budget.json` | RAM, flash and image budget of a firmware build, output hashes and resolved packages | `test_ci_tools.py` |
+| `ci/release_manifest.py` | Release directory: images, manifest, CycloneDX SBOM, checksums, deployment notes | `test_ci_tools.py` |
+| `ci/pin_requirements.py`, `ci/*.in`, `ci/*.txt` | Hash-pinned Python locks for the CI runner | `test_ci_tools.py` |
+| `ci/osv_check.py` | OSV advisory query for every locked Python package | `test_ci_tools.py` |
+| `ci/fetch_mbedtls.sh`, `ci/cppcheck.sh`, `ci/reproducible_build.sh` | Pinned Mbed TLS download, cppcheck gate, two clean builds compared | Run by CI |
+| `ci/fuzz/` | libFuzzer targets for the frame codec, role record and console, seed writer, replay driver, build and run scripts | Run by CI |
 
 ## Sources of truth
 

@@ -152,7 +152,7 @@ Client's verification time is a bench item.
 | TH6 | T3 floods Requests in its own turns | One Request slot per turn; rotation; revocation | Bounded to its own slots |
 | TH7 | T2 floods packets to spend Client CPU on signatures | Cheap window, lattice and floor checks before verification | Bounded by the expected-packet windows |
 | TH8 | T2 replays Beacons to spend a Client's airtime | Floor and lattice; backoff for unconfirmed sessions | Controlled; a never-confirmed Client sends at most 6 Requests in 40 frames |
-| TH9 | Malformed frames, records or console input | Fixed buffers, explicit lengths, validation; fuzz suite | Host-tested without sanitizers |
+| TH9 | Malformed frames, records or console input | Fixed buffers, explicit lengths, validation; fuzz suite | Host-tested under ASan and UBSan in CI; coverage-guided fuzzing of the codec, role record and console |
 | TH10 | Weak entropy at boot | Stuck and bias check before seeding; deterministic ECDSA | The source's entropy is assumed (S2) |
 | TH11 | T4 reads keys from flash or a core dump | None in this build | Open: flash encryption and core dump policy |
 | TH12 | T4 installs modified firmware | None in this build | Open: Secure Boot |
@@ -173,7 +173,7 @@ Client's verification time is a bench item.
 | SR7 | Counters cannot wrap into reuse | Session renewal at the frame limit; session limit refuses | `gateway_session_numbers_persist_and_fail_closed`; wrap points in `test_recovery` | HOST VERIFIED |
 | SR8 | A stuck or biased entropy source keeps the radio off | `entropyHealthy`, `Crypto::initialEntropy` | `stuck_or_biased_entropy_keeps_the_radio_off`, `failed_read_and_invalid_provisioning_keep_radio_off` | HOST VERIFIED; the board source NOT VERIFIED |
 | SR9 | Missing or damaged credentials, profile or session state keep the radio off | `SecureLink::load`, `validateConfig`, `newBoot` | `failed_read_and_invalid_provisioning_keep_radio_off`, `invalid_or_newer_records_fail_closed`, `gateway_session_numbers_persist_and_fail_closed` | HOST VERIFIED |
-| SR10 | Every parser refuses or round-trips hostile input | `frame_codec`, `multiclient_protocol.cpp`, `device_config.cpp`, `provisioning_console.cpp`, `SecureLink::load` | `test_fuzz` (five targets, seeded) | HOST VERIFIED without sanitizers |
+| SR10 | Every parser refuses or round-trips hostile input | `frame_codec`, `multiclient_protocol.cpp`, `device_config.cpp`, `provisioning_console.cpp`, `SecureLink::load` | `test_fuzz` (five targets, seeded), `test_frame_codec`, libFuzzer targets in `tools/ci/fuzz/` | HOST VERIFIED under ASan and UBSan ([CI](CI.md)) |
 | SR11 | No key or payload bytes in any log | `SerialLogger` fields | `secure_logs_carry_no_payload_or_credential_bytes` | HOST VERIFIED |
 | SR12 | Installation cannot restore an older generation or a revoked Client without an explicit override; images match their manifest | `secure_provision.py`, `install_secure_nvs.py` (`check_lineage`, `verified_manifest`) | `LineageTests`, `test_manifest_records_lineage_revocations_and_digests`, `test_install_refuses_a_generation_that_does_not_descend_from_the_board` | HOST VERIFIED |
 | SR13 | Hostile traffic cannot exhaust queues, airtime or signature checks beyond stated bounds | Bounded queue, airtime accountant, pre-checks, session backoff | `test_delivery`, `requests_to_an_unconfirmed_session_back_off`, `test_fault_injection` | HOST VERIFIED |
@@ -213,7 +213,7 @@ encryption state and stops when any is set.
 | RR4 | After a Client reset, a replayed earlier Beacon of the current session can elicit one Request | No lattice anchor exists yet | Accept; bounded to one Request per reset plus backoff |
 | RR5 | The freshness bound rests on an assumed 100 ppm drift | NOT MEASURED | Bench drift measurement (B10) |
 | RR6 | A raw flash write can restore an older generation or Gateway registry | No hardware anti-rollback | As RR1 |
-| RR7 | The fuzz suite runs without address or undefined-behavior sanitizers | MinGW GCC 6.3.0 on the host lacks them | Run `test_fuzz` on a Linux host with `-fsanitize=address,undefined` |
+| RR7 | The secure envelope and the credential loader have no coverage-guided fuzz target | Their seeded `test_fuzz` cases run under ASan and UBSan in CI since iteration 060; the libFuzzer targets cover the codec, role record and console | Add envelope and loader targets with fixed test keys |
 | RR8 | Traffic metadata (IDs, sizes, timing, SF) is visible | Inherent to the schedule | Accept |
 | RR9 | No signed firmware or over-the-air update | Out of scope for the prototype | Secure Boot decision (RR1) |
 | RR10 | The console has no authentication | Physical access already exposes flash (RR1) | Revisit with flash encryption |

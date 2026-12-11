@@ -39,6 +39,16 @@ class ReproducibleBuildTests(unittest.TestCase):
                 self.assertEqual("1700000000", reproducible_build.apply(env, Path(".")))
         self.assertEqual("1700000000", env["ENV"]["SOURCE_DATE_EPOCH"])
 
+    def test_prefix_maps_cover_both_separator_forms(self):
+        flags = reproducible_build.prefix_maps(r"C:\tools\pio", "D:\\work\\repo\\")
+        self.assertEqual([r"-ffile-prefix-map=C:\tools\pio=PLATFORMIO_CORE",
+                          "-ffile-prefix-map=C:/tools/pio=PLATFORMIO_CORE",
+                          r"-ffile-prefix-map=D:\work\repo=PROJECT",
+                          "-ffile-prefix-map=D:/work/repo=PROJECT"], flags)
+        self.assertEqual(["-ffile-prefix-map=/home/runner/.platformio=PLATFORMIO_CORE",
+                          "-ffile-prefix-map=/w/repo=PROJECT"],
+                         reproducible_build.prefix_maps("/home/runner/.platformio", "/w/repo"))
+
 
 if __name__ == "__main__":
     unittest.main()

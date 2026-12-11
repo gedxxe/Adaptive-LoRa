@@ -626,3 +626,16 @@ MODEL 引擎（`tools/experiments/engine/`）调用生产代码中的 SF 规则�
 固件启动时会拒绝的网络（`scheduleFeasibility`）标为 `feasible=0`，不参与比较。基线标为 `production` 或 `adapted`；
 `ALOHA` 为改编的竞争接入基线，`EDF_DEADLINE` 和 `MAX_NORM_AGE` 使用网关可以获知的预置截止时间和周期。不与任何已发表
 的数值比较。`HOST_SM` 场景在 `test/test_experiments` 中运行生产状态机；台架流程在实板运行前保持未测（NOT MEASURED）。
+
+## ADR-077 — 持续集成与发布门禁
+
+GitHub Actions 在每个拉取请求和每次推送到 `main` 时强制执行验证（[CI](../en/CI.md)）：Python 测试套件（不允许意外跳过）、
+文档与记录检查、带与不带 SF 选项的本机测试套件、在 AddressSanitizer 和 UndefinedBehaviorSanitizer 下运行的本机测试
+（`ADAPTIVE_LORA_SANITIZE=1`，这是本机构建的环境开关，不是固件选项）、针对帧编解码器、角色记录和控制台的 libFuzzer 目标、
+六种固件选项构建（项目源码使用 `-Wall -Wextra -Werror`，并检查 RAM、闪存和镜像预算）、cppcheck、shellcheck、actionlint、
+gitleaks，以及对锁定 Python 包的 OSV 查询。每晚运行较慢的测试：带 sanitizer 的 128 客户端长时测试和长时 soak、HOST_SM
+实验、长时模糊测试、一个标定计划和一次可复现重建。版本标签会以可复现方式构建，并发布一个预发布版本，包含镜像、发布清单、
+CycloneDX SBOM、校验和、部署说明以及构建来源证明。每个 Action 固定到提交 SHA，每个 Python 包固定到哈希，每个下载的工具和
+本机测试使用的 Mbed TLS 归档固定到 SHA-256；CI 使用 PlatformIO Core 6.2.0（ERR-114）。固件构建把 PlatformIO 核心目录和项目目录映射为固定名称，因此镜像不依赖构建它的机器（ERR-116）。失败的门禁必须修复，绝不跳过。
+任何工作流都不接触硬件，因此硬件验收仍以台架记录为准。必需状态检查、分支保护和依赖关系图属于仓库设置，由所有者启用，
+不由代理启用。本地验证矩阵仍是每次迭代的记录。

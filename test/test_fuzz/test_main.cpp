@@ -2,10 +2,9 @@
 // Seeded, structure-aware fuzzing of every parser that takes bytes from the
 // radio, the serial console or flash: the inner frame codec, the roster and
 // plan readers, the wire v7 envelope, the role record decoder, the console
-// and the credential loader. Each run is deterministic. The host compiler
-// has no address or undefined-behavior sanitizer here, so a run shows that
-// the parsers keep their invariants and refuse altered input; it does not
-// prove the absence of out-of-bounds reads (docs/en/THREAT_MODEL.md).
+// and the credential loader. Each run is deterministic. It shows that the
+// parsers keep their invariants and refuse altered input. MinGW GCC has no
+// sanitizers; CI runs this suite under ASan and UBSan (docs/en/CI.md).
 #include <Arduino.h>
 #include <unity.h>
 #include <algorithm>

@@ -17,6 +17,8 @@ on:
       - tools/ci/inventory.py
       - tools/ci/release_manifest.py
       - tools/ci/reproducible_build.sh
+      - tools/reproducible_build.py
+      - platformio.ini
 
 permissions:
   contents: read

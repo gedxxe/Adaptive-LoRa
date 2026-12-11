@@ -42,6 +42,12 @@ build the application-only variant in its own build directory:
 cmd /d /c 'set PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_SECURE_APP_ONLY=1&&set PLATFORMIO_BUILD_DIR=.pio/secure-app-build&&pio run -e heltec_wifi_lora_32_V3_secure'
 ```
 
+GitHub Actions runs this matrix and more on every pull request: the
+sanitizers, fuzzing, six option builds with a size budget, static
+analysis, secret scanning and the dependency pins. A green CI run does not
+replace the local run and its record in the build memory; record the run
+ID next to it. [CI](../en/CI.md)
+
 A documentation-only change needs at least the consistency checker and
 its test suite. State in the build memory which parts of the matrix you
 ran and why.
@@ -104,7 +110,9 @@ you did. Never edit a completed log; add a new one.
 The Arduino core and RadioLib embed the compile date and time. Since
 iteration 047, `tools/reproducible_build.py` sets `SOURCE_DATE_EPOCH` to
 the HEAD commit time for every firmware environment, so two clean builds
-of the same commit with the same toolchain give the same image. The build
+of the same commit with the same toolchain give the same image. Since
+iteration 060 it also maps the PlatformIO core and project directories to
+fixed names, so the image carries no path of the build machine (ERR-116). The build
 output prints the value. An explicit `SOURCE_DATE_EPOCH` wins, and a
 source archive without Git falls back to an ordinary build. A working tree
 with uncommitted changes still uses the HEAD time, so publish hashes only

@@ -1,0 +1,430 @@
+# GitHub Actions run 48684368135, job "Native (long soak)", log as downloaded with gh api
+﻿2026-12-11T00:45:33.3657031Z Current runner version: '2.338.2'
+2026-12-11T00:45:33.3685249Z ##[group]Runner Image Provisioner
+2026-12-11T00:45:33.3686399Z Hosted Compute Agent
+2026-12-11T00:45:33.3687116Z Version: 20261111.635
+2026-12-11T00:45:33.3687937Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-11T00:45:33.3688859Z Build Date: 2026-11-11T01:49:01Z
+2026-12-11T00:45:33.3689718Z Worker ID: {35a86838-ad35-4d65-a54e-9a347bb4cd40}
+2026-12-11T00:45:33.3690722Z Region: westus3
+2026-12-11T00:45:33.3691393Z Cloud: Azure
+2026-12-11T00:45:33.3692073Z ##[endgroup]
+2026-12-11T00:45:33.3694119Z ##[group]Operating System
+2026-12-11T00:45:33.3694869Z Ubuntu
+2026-12-11T00:45:33.3695618Z 24.04.5
+2026-12-11T00:45:33.3696227Z LTS
+2026-12-11T00:45:33.3696812Z ##[endgroup]
+2026-12-11T00:45:33.3697544Z ##[group]Runner Image
+2026-12-11T00:45:33.3698309Z Image: ubuntu-24.04
+2026-12-11T00:45:33.3699078Z Version: 20261129.29.1
+2026-12-11T00:45:33.3700632Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-11T00:45:33.3702587Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-11T00:45:33.3704017Z ##[endgroup]
+2026-12-11T00:45:33.3705434Z ##[group]GITHUB_TOKEN Permissions
+2026-12-11T00:45:33.3707522Z Contents: read
+2026-12-11T00:45:33.3708294Z Metadata: read
+2026-12-11T00:45:33.3708998Z ##[endgroup]
+2026-12-11T00:45:33.3711412Z Secret source: Actions
+2026-12-11T00:45:33.3712663Z Cache mode: write
+2026-12-11T00:45:33.3713683Z Prepare workflow directory
+2026-12-11T00:45:33.4144860Z Prepare all required actions
+2026-12-11T00:45:33.4199388Z Getting action download info
+2026-12-11T00:45:33.8427738Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-11T00:45:33.9561680Z Download action repository 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0' (SHA:6d4fd22b20465ccc0f7354476588e8df7c9ca0e0)
+2026-12-11T00:45:34.0841373Z Download action repository 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9' (SHA:55cc8345863c7cc4c66a329aec7e433d2d1c52a9)
+2026-12-11T00:45:34.2333504Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-11T00:45:34.4294083Z Complete job name: Native (long soak)
+2026-12-11T00:45:34.5110280Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-11T00:45:34.5111713Z with:
+2026-12-11T00:45:34.5112451Z   persist-credentials: false
+2026-12-11T00:45:34.5113486Z   repository: gedxxe/Adaptive-LoRa
+2026-12-11T00:45:34.5120682Z   token: ***
+2026-12-11T00:45:34.5121480Z   ssh-strict: true
+2026-12-11T00:45:34.5122456Z   ssh-user: git
+2026-12-11T00:45:34.5123462Z   clean: true
+2026-12-11T00:45:34.5124423Z   sparse-checkout-cone-mode: true
+2026-12-11T00:45:34.5125641Z   fetch-depth: 1
+2026-12-11T00:45:34.5126590Z   fetch-tags: false
+2026-12-11T00:45:34.5127595Z   show-progress: true
+2026-12-11T00:45:34.5128487Z   lfs: false
+2026-12-11T00:45:34.5129200Z   submodules: false
+2026-12-11T00:45:34.5129972Z   set-safe-directory: true
+2026-12-11T00:45:34.5130822Z   allow-unsafe-pr-checkout: false
+2026-12-11T00:45:34.5132098Z env:
+2026-12-11T00:45:34.5133039Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-11T00:45:34.5133945Z   PYTHONUNBUFFERED: 1
+2026-12-11T00:45:34.5134784Z   PLATFORMIO_NO_ANSI: 1
+2026-12-11T00:45:34.5135631Z   FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure
+2026-12-11T00:45:34.5136588Z ##[endgroup]
+2026-12-11T00:45:34.7402255Z Syncing repository: gedxxe/Adaptive-LoRa
+2026-12-11T00:45:34.7405778Z ##[group]Getting Git version info
+2026-12-11T00:45:34.7407419Z Working directory is '/home/runner/work/Adaptive-LoRa/Adaptive-LoRa'
+2026-12-11T00:45:34.7409490Z [command]/usr/bin/git version
+2026-12-11T00:45:34.7469981Z git version 2.56.1
+2026-12-11T00:45:34.7490672Z ##[endgroup]
+2026-12-11T00:45:34.7498205Z Temporarily overriding HOME='/home/runner/work/_temp/8743f32f-8ce1-49f3-99fa-b2edbb4ca26b' before making global git config changes
+2026-12-11T00:45:34.7501943Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-11T00:45:34.7505081Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Adaptive-LoRa/Adaptive-LoRa
+2026-12-11T00:45:34.7547819Z Deleting the contents of '/home/runner/work/Adaptive-LoRa/Adaptive-LoRa'
+2026-12-11T00:45:34.7551086Z ##[group]Determining repository object format
+2026-12-11T00:45:34.7553456Z ##[endgroup]
+2026-12-11T00:45:34.7555199Z ##[group]Initializing the repository
+2026-12-11T00:45:34.7557308Z [command]/usr/bin/git init /home/runner/work/Adaptive-LoRa/Adaptive-LoRa
+2026-12-11T00:45:34.7665517Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-11T00:45:34.7667985Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-11T00:45:34.7670319Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-11T00:45:34.7672212Z hint: call:
+2026-12-11T00:45:34.7673460Z hint:
+2026-12-11T00:45:34.7674742Z hint: 	git config --global init.defaultBranch <name>
+2026-12-11T00:45:34.7676263Z hint:
+2026-12-11T00:45:34.7677688Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-11T00:45:34.7679972Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-11T00:45:34.7681797Z hint:
+2026-12-11T00:45:34.7682869Z hint: 	git branch -m <name>
+2026-12-11T00:45:34.7684029Z hint:
+2026-12-11T00:45:34.7685554Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-11T00:45:34.7688134Z Initialized empty Git repository in /home/runner/work/Adaptive-LoRa/Adaptive-LoRa/.git/
+2026-12-11T00:45:34.7692228Z [command]/usr/bin/git remote add origin https://github.com/gedxxe/Adaptive-LoRa
+2026-12-11T00:45:34.7743085Z ##[endgroup]
+2026-12-11T00:45:34.7745002Z ##[group]Disabling automatic garbage collection
+2026-12-11T00:45:34.7748460Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-11T00:45:34.7782420Z ##[endgroup]
+2026-12-11T00:45:34.7784487Z ##[group]Setting up auth
+2026-12-11T00:45:34.7785726Z Removing SSH command configuration
+2026-12-11T00:45:34.7787584Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-11T00:45:34.7822686Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-11T00:45:34.8160488Z Removing HTTP extra header
+2026-12-11T00:45:34.8177043Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-11T00:45:34.8294225Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-11T00:45:34.8431664Z Removing includeIf entries pointing to credentials config files
+2026-12-11T00:45:34.8436658Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-11T00:45:34.8474131Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-11T00:45:34.8679554Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-57847dcd-9b58-4cd6-a314-5a3c0ae6a86d.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-11T00:45:34.8719451Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Adaptive-LoRa/Adaptive-LoRa/.git.path /home/runner/work/_temp/git-credentials-57847dcd-9b58-4cd6-a314-5a3c0ae6a86d.config
+2026-12-11T00:45:34.8756579Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Adaptive-LoRa/Adaptive-LoRa/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-57847dcd-9b58-4cd6-a314-5a3c0ae6a86d.config
+2026-12-11T00:45:34.8796076Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-57847dcd-9b58-4cd6-a314-5a3c0ae6a86d.config
+2026-12-11T00:45:34.8834118Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-57847dcd-9b58-4cd6-a314-5a3c0ae6a86d.config
+2026-12-11T00:45:34.8869469Z ##[endgroup]
+2026-12-11T00:45:34.8871316Z ##[group]Fetching the repository
+2026-12-11T00:45:34.8876645Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +ea2f47c50df5d48f00314639850b72e98d72d9b0:refs/remotes/pull/34/merge
+2026-12-11T00:45:36.3240270Z From https://github.com/gedxxe/Adaptive-LoRa
+2026-12-11T00:45:36.3240838Z  * [new ref]         ea2f47c50df5d48f00314639850b72e98d72d9b0 -> pull/34/merge
+2026-12-11T00:45:36.3245499Z ##[endgroup]
+2026-12-11T00:45:36.3246168Z ##[group]Determining the checkout info
+2026-12-11T00:45:36.3246767Z ##[endgroup]
+2026-12-11T00:45:36.3250224Z [command]/usr/bin/git sparse-checkout disable
+2026-12-11T00:45:36.3351825Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-11T00:45:36.3389051Z ##[group]Checking out the ref
+2026-12-11T00:45:36.3393779Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/34/merge
+2026-12-11T00:45:36.4501950Z Note: switching to 'refs/remotes/pull/34/merge'.
+2026-12-11T00:45:36.4502367Z
+2026-12-11T00:45:36.4502558Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-11T00:45:36.4503271Z changes and commit them, and you can discard any commits you make in this
+2026-12-11T00:45:36.4503687Z state without impacting any branches by switching back to a branch.
+2026-12-11T00:45:36.4503935Z
+2026-12-11T00:45:36.4504128Z If you want to create a new branch to retain commits you create, you may
+2026-12-11T00:45:36.4504520Z do so (now or later) by using -c with the switch command. Example:
+2026-12-11T00:45:36.4504747Z
+2026-12-11T00:45:36.4504845Z   git switch -c <new-branch-name>
+2026-12-11T00:45:36.4505010Z
+2026-12-11T00:45:36.4505127Z Or undo this operation with:
+2026-12-11T00:45:36.4505271Z
+2026-12-11T00:45:36.4505358Z   git switch -
+2026-12-11T00:45:36.4505503Z
+2026-12-11T00:45:36.4506060Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-11T00:45:36.4506467Z
+2026-12-11T00:45:36.4507227Z HEAD is now at ea2f47c Merge 66892f5646738de4553116d64b5f50e33f591020 into 1c22e256a30fed13ae2b003609ecaa9850ac24a4
+2026-12-11T00:45:36.4520348Z ##[endgroup]
+2026-12-11T00:45:36.4571361Z [command]/usr/bin/git log -1 --format=%H
+2026-12-11T00:45:36.4602174Z ea2f47c50df5d48f00314639850b72e98d72d9b0
+2026-12-11T00:45:36.4610085Z ##[group]Removing auth
+2026-12-11T00:45:36.4610472Z Removing SSH command configuration
+2026-12-11T00:45:36.4613835Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-11T00:45:36.4649793Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-11T00:45:36.4854501Z Removing HTTP extra header
+2026-12-11T00:45:36.4858020Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-11T00:45:36.4893908Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-11T00:45:36.5097283Z Removing includeIf entries pointing to credentials config files
+2026-12-11T00:45:36.5100247Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-11T00:45:36.5132511Z includeif.gitdir:/home/runner/work/Adaptive-LoRa/Adaptive-LoRa/.git.path
+2026-12-11T00:45:36.5134512Z includeif.gitdir:/home/runner/work/Adaptive-LoRa/Adaptive-LoRa/.git/worktrees/*.path
+2026-12-11T00:45:36.5135137Z includeif.gitdir:/github/workspace/.git.path
+2026-12-11T00:45:36.5135579Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-11T00:45:36.5141235Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Adaptive-LoRa/Adaptive-LoRa/.git.path
+2026-12-11T00:45:36.5170405Z /home/runner/work/_temp/git-credentials-57847dcd-9b58-4cd6-a314-5a3c0ae6a86d.config
+2026-12-11T00:45:36.5179944Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Adaptive-LoRa/Adaptive-LoRa/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-57847dcd\-9b58\-4cd6\-a314\-5a3c0ae6a86d\.config
+2026-12-11T00:45:36.5223665Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Adaptive-LoRa/Adaptive-LoRa/.git/worktrees/*.path
+2026-12-11T00:45:36.5251976Z /home/runner/work/_temp/git-credentials-57847dcd-9b58-4cd6-a314-5a3c0ae6a86d.config
+2026-12-11T00:45:36.5259010Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Adaptive-LoRa/Adaptive-LoRa/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-57847dcd\-9b58\-4cd6\-a314\-5a3c0ae6a86d\.config
+2026-12-11T00:45:36.5296585Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-11T00:45:36.5328843Z /github/runner_temp/git-credentials-57847dcd-9b58-4cd6-a314-5a3c0ae6a86d.config
+2026-12-11T00:45:36.5335457Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-57847dcd\-9b58\-4cd6\-a314\-5a3c0ae6a86d\.config
+2026-12-11T00:45:36.5373133Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-11T00:45:36.5402968Z /github/runner_temp/git-credentials-57847dcd-9b58-4cd6-a314-5a3c0ae6a86d.config
+2026-12-11T00:45:36.5408977Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-57847dcd\-9b58\-4cd6\-a314\-5a3c0ae6a86d\.config
+2026-12-11T00:45:36.5446119Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-11T00:45:36.5653096Z Removing credentials config '/home/runner/work/_temp/git-credentials-57847dcd-9b58-4cd6-a314-5a3c0ae6a86d.config'
+2026-12-11T00:45:36.5654100Z ##[endgroup]
+2026-12-11T00:45:36.5884703Z ##[group]Run actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+2026-12-11T00:45:36.5885037Z with:
+2026-12-11T00:45:36.5885219Z   python-version: 3.11
+2026-12-11T00:45:36.5885416Z   check-latest: false
+2026-12-11T00:45:36.5887417Z   token: ***
+2026-12-11T00:45:36.5887698Z   mirror: https://raw.githubusercontent.com/actions/python-versions/main
+2026-12-11T00:45:36.5888027Z   update-environment: true
+2026-12-11T00:45:36.5888235Z   allow-prereleases: false
+2026-12-11T00:45:36.5888435Z   freethreaded: false
+2026-12-11T00:45:36.5888618Z env:
+2026-12-11T00:45:36.5888797Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-11T00:45:36.5889014Z   PYTHONUNBUFFERED: 1
+2026-12-11T00:45:36.5889201Z   PLATFORMIO_NO_ANSI: 1
+2026-12-11T00:45:36.5889442Z   FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure
+2026-12-11T00:45:36.5889677Z ##[endgroup]
+2026-12-11T00:45:36.6830154Z ##[group]Installed versions
+2026-12-11T00:45:36.7017475Z Successfully set up CPython (3.11.18)
+2026-12-11T00:45:36.7018215Z ##[endgroup]
+2026-12-11T00:45:36.7120662Z ##[group]Run python -m pip install --require-hashes -r tools/ci/platformio.txt
+2026-12-11T00:45:36.7121200Z [36;1mpython -m pip install --require-hashes -r tools/ci/platformio.txt[0m
+2026-12-11T00:45:36.7247870Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-11T00:45:36.7248192Z env:
+2026-12-11T00:45:36.7248386Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-11T00:45:36.7248623Z   PYTHONUNBUFFERED: 1
+2026-12-11T00:45:36.7248817Z   PLATFORMIO_NO_ANSI: 1
+2026-12-11T00:45:36.7249032Z   FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure
+2026-12-11T00:45:36.7249334Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:36.7249680Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-11T00:45:36.7250233Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:36.7250549Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:36.7250904Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:36.7251217Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-11T00:45:36.7251564Z ##[endgroup]
+2026-12-11T00:45:39.5627457Z Collecting ajsonrpc==1.2.0 (from -r tools/ci/platformio.txt (line 4))
+2026-12-11T00:45:39.6208489Z   Downloading ajsonrpc-1.2.0-py3-none-any.whl (22 kB)
+2026-12-11T00:45:39.6508343Z Collecting anyio==4.16.0 (from -r tools/ci/platformio.txt (line 5))
+2026-12-11T00:45:39.6607911Z   Downloading anyio-4.16.0-py3-none-any.whl (134 kB)
+2026-12-11T00:45:39.6981464Z Collecting bottle==0.13.5 (from -r tools/ci/platformio.txt (line 6))
+2026-12-11T00:45:39.7080869Z   Downloading bottle-0.13.5-py2.py3-none-any.whl (104 kB)
+2026-12-11T00:45:39.7287562Z Collecting certifi==2026.11.20 (from -r tools/ci/platformio.txt (line 7))
+2026-12-11T00:45:39.7386965Z   Downloading certifi-2026.11.20-py3-none-any.whl (127 kB)
+2026-12-11T00:45:39.8617091Z Collecting charset-normalizer==3.5.3 (from -r tools/ci/platformio.txt (line 8))
+2026-12-11T00:45:39.8719828Z   Downloading charset_normalizer-3.5.3-cp311-cp311-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (263 kB)
+2026-12-11T00:45:39.8954255Z Collecting click==8.5.1 (from -r tools/ci/platformio.txt (line 9))
+2026-12-11T00:45:39.9054314Z   Downloading click-8.5.1-py3-none-any.whl (126 kB)
+2026-12-11T00:45:39.9219780Z Collecting colorama==0.4.6 (from -r tools/ci/platformio.txt (line 10))
+2026-12-11T00:45:39.9316451Z   Downloading colorama-0.4.6-py2.py3-none-any.whl (25 kB)
+2026-12-11T00:45:39.9603743Z Collecting h11==0.16.0 (from -r tools/ci/platformio.txt (line 11))
+2026-12-11T00:45:39.9701882Z   Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+2026-12-11T00:45:39.9868681Z Collecting idna==3.22 (from -r tools/ci/platformio.txt (line 12))
+2026-12-11T00:45:39.9968878Z   Downloading idna-3.22-py3-none-any.whl (70 kB)
+2026-12-11T00:45:40.0230920Z Collecting marshmallow==4.4.0 (from -r tools/ci/platformio.txt (line 13))
+2026-12-11T00:45:40.0328813Z   Downloading marshmallow-4.4.0-py3-none-any.whl (53 kB)
+2026-12-11T00:45:40.0553443Z Collecting pip==26.3.1 (from -r tools/ci/platformio.txt (line 14))
+2026-12-11T00:45:40.0651268Z   Downloading pip-26.3.1-py3-none-any.whl (2.0 MB)
+2026-12-11T00:45:40.1093839Z      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.0/2.0 MB 58.8 MB/s  0:00:00
+2026-12-11T00:45:40.1424833Z Collecting platformio==6.2.0 (from -r tools/ci/platformio.txt (line 15))
+2026-12-11T00:45:40.1532225Z   Downloading platformio-6.2.0-py3-none-any.whl (418 kB)
+2026-12-11T00:45:40.1705148Z Collecting pyelftools==0.33 (from -r tools/ci/platformio.txt (line 16))
+2026-12-11T00:45:40.1807903Z   Downloading pyelftools-0.33-py3-none-any.whl (201 kB)
+2026-12-11T00:45:40.1961077Z Collecting pyserial==3.5 (from -r tools/ci/platformio.txt (line 17))
+2026-12-11T00:45:40.2059726Z   Downloading pyserial-3.5-py2.py3-none-any.whl (90 kB)
+2026-12-11T00:45:40.2267254Z Collecting requests==2.34.2 (from -r tools/ci/platformio.txt (line 18))
+2026-12-11T00:45:40.2366691Z   Downloading requests-2.34.2-py3-none-any.whl (73 kB)
+2026-12-11T00:45:40.2528503Z Collecting semantic-version==2.10.0 (from -r tools/ci/platformio.txt (line 19))
+2026-12-11T00:45:40.2624407Z   Downloading semantic_version-2.10.0-py2.py3-none-any.whl (15 kB)
+2026-12-11T00:45:40.2853539Z Collecting starlette==1.10.0 (from -r tools/ci/platformio.txt (line 20))
+2026-12-11T00:45:40.2950269Z   Downloading starlette-1.10.0-py3-none-any.whl (80 kB)
+2026-12-11T00:45:40.3111456Z Collecting tabulate==0.10.0 (from -r tools/ci/platformio.txt (line 21))
+2026-12-11T00:45:40.3207773Z   Downloading tabulate-0.10.0-py3-none-any.whl (39 kB)
+2026-12-11T00:45:40.3466457Z Collecting typing-extensions==4.16.0 (from -r tools/ci/platformio.txt (line 22))
+2026-12-11T00:45:40.3562987Z   Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+2026-12-11T00:45:40.3761269Z Collecting urllib3==2.8.0 (from -r tools/ci/platformio.txt (line 23))
+2026-12-11T00:45:40.3858567Z   Downloading urllib3-2.8.0-py3-none-any.whl (135 kB)
+2026-12-11T00:45:40.4087432Z Collecting uvicorn==0.56.0 (from -r tools/ci/platformio.txt (line 24))
+2026-12-11T00:45:40.4185290Z   Downloading uvicorn-0.56.0-py3-none-any.whl (88 kB)
+2026-12-11T00:45:40.4341966Z Collecting wsproto==1.3.2 (from -r tools/ci/platformio.txt (line 25))
+2026-12-11T00:45:40.4438243Z   Downloading wsproto-1.3.2-py3-none-any.whl (24 kB)
+2026-12-11T00:45:40.6347534Z Installing collected packages: pyserial, bottle, urllib3, typing-extensions, tabulate, semantic-version, pyelftools, pip, marshmallow, idna, h11, colorama, click, charset-normalizer, certifi, ajsonrpc, wsproto, uvicorn, requests, anyio, starlette, platformio
+2026-12-11T00:45:40.9331260Z   Attempting uninstall: pip
+2026-12-11T00:45:40.9342497Z     Found existing installation: pip 26.3
+2026-12-11T00:45:40.9817757Z     Uninstalling pip-26.3:
+2026-12-11T00:45:40.9864532Z       Successfully uninstalled pip-26.3
+2026-12-11T00:45:43.4188233Z
+2026-12-11T00:45:43.4199813Z Successfully installed ajsonrpc-1.2.0 anyio-4.16.0 bottle-0.13.5 certifi-2026.11.20 charset-normalizer-3.5.3 click-8.5.1 colorama-0.4.6 h11-0.16.0 idna-3.22 marshmallow-4.4.0 pip-26.3.1 platformio-6.2.0 pyelftools-0.33 pyserial-3.5 requests-2.34.2 semantic-version-2.10.0 starlette-1.10.0 tabulate-0.10.0 typing-extensions-4.16.0 urllib3-2.8.0 uvicorn-0.56.0 wsproto-1.3.2
+2026-12-11T00:45:43.5308556Z ##[group]Run actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+2026-12-11T00:45:43.5308865Z with:
+2026-12-11T00:45:43.5309043Z   path: ~/.platformio
+2026-12-11T00:45:43.5309378Z   key: pio-native-Linux-ef5c0434508340413a11ae5d951b1d93ad1689c332addef1ac76d5996aa02bbd
+2026-12-11T00:45:43.5309758Z   enableCrossOsArchive: false
+2026-12-11T00:45:43.5309970Z   fail-on-cache-miss: false
+2026-12-11T00:45:43.5310170Z   lookup-only: false
+2026-12-11T00:45:43.5310357Z   save-always: false
+2026-12-11T00:45:43.5310547Z env:
+2026-12-11T00:45:43.5310720Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-11T00:45:43.5310937Z   PYTHONUNBUFFERED: 1
+2026-12-11T00:45:43.5311120Z   PLATFORMIO_NO_ANSI: 1
+2026-12-11T00:45:43.5311326Z   FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure
+2026-12-11T00:45:43.5311613Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:43.5311947Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-11T00:45:43.5312328Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:43.5312627Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:43.5313191Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:43.5313620Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-11T00:45:43.5313880Z ##[endgroup]
+2026-12-11T00:45:43.8553893Z Cache hit for: pio-native-Linux-ef5c0434508340413a11ae5d951b1d93ad1689c332addef1ac76d5996aa02bbd
+2026-12-11T00:45:44.7011060Z Received 1645529 of 1645529 (100.0%), 2.6 MBs/sec
+2026-12-11T00:45:44.7011475Z Cache Size: ~2 MB (1645529 B)
+2026-12-11T00:45:44.7033161Z [command]/usr/bin/tar -xf /home/runner/work/_temp/cce5e190-f9c6-491b-bbbc-21acda2ccfe9/cache.tzst -P -C /home/runner/work/Adaptive-LoRa/Adaptive-LoRa --use-compress-program unzstd
+2026-12-11T00:45:44.7230547Z Cache restored successfully
+2026-12-11T00:45:44.7370728Z Cache restored from key: pio-native-Linux-ef5c0434508340413a11ae5d951b1d93ad1689c332addef1ac76d5996aa02bbd
+2026-12-11T00:45:44.7483267Z ##[group]Run echo "ADAPTIVE_LORA_MBEDTLS_DIR=$(sh tools/ci/fetch_mbedtls.sh "$RUNNER_TEMP/mbedtls" | tail -1)" >> "$GITHUB_ENV"
+2026-12-11T00:45:44.7483951Z [36;1mecho "ADAPTIVE_LORA_MBEDTLS_DIR=$(sh tools/ci/fetch_mbedtls.sh "$RUNNER_TEMP/mbedtls" | tail -1)" >> "$GITHUB_ENV"[0m
+2026-12-11T00:45:44.7522515Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-11T00:45:44.7522934Z env:
+2026-12-11T00:45:44.7523119Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-11T00:45:44.7523485Z   PYTHONUNBUFFERED: 1
+2026-12-11T00:45:44.7523679Z   PLATFORMIO_NO_ANSI: 1
+2026-12-11T00:45:44.7523897Z   FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure
+2026-12-11T00:45:44.7524195Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:44.7524542Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-11T00:45:44.7524881Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:44.7525232Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:44.7525540Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:44.7525846Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-11T00:45:44.7526112Z ##[endgroup]
+2026-12-11T00:45:45.9803152Z ##[group]Run mkdir -p ci-logs
+2026-12-11T00:45:45.9803437Z [36;1mmkdir -p ci-logs[0m
+2026-12-11T00:45:45.9803722Z [36;1m# shellcheck disable=SC2086  # ARGS holds several options.[0m
+2026-12-11T00:45:45.9804086Z [36;1mpio test -e native $ARGS -v 2>&1 | tee ci-logs/native.log[0m
+2026-12-11T00:45:45.9804421Z [36;1mif [ "$ADAPTIVE_LORA_SANITIZE" = "1" ]; then[0m
+2026-12-11T00:45:45.9804741Z [36;1m  ldd .pio/build/native/program | tee ci-logs/runtimes.txt[0m
+2026-12-11T00:45:45.9805047Z [36;1m  grep -q libasan ci-logs/runtimes.txt[0m
+2026-12-11T00:45:45.9805314Z [36;1m  grep -q libubsan ci-logs/runtimes.txt[0m
+2026-12-11T00:45:45.9805552Z [36;1mfi[0m
+2026-12-11T00:45:45.9843641Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-11T00:45:45.9843918Z env:
+2026-12-11T00:45:45.9844099Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-11T00:45:45.9844327Z   PYTHONUNBUFFERED: 1
+2026-12-11T00:45:45.9844530Z   PLATFORMIO_NO_ANSI: 1
+2026-12-11T00:45:45.9844796Z   FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure
+2026-12-11T00:45:45.9845095Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:45.9845442Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-11T00:45:45.9845797Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:45.9846116Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:45.9846435Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T00:45:45.9846744Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-11T00:45:45.9847101Z   ADAPTIVE_LORA_MBEDTLS_DIR: /home/runner/work/_temp/mbedtls/mbedtls-3.6.6
+2026-12-11T00:45:45.9847466Z   PLATFORMIO_BUILD_FLAGS: -DADAPTIVE_LORA_LONG_SOAK=1
+2026-12-11T00:45:45.9847736Z   ADAPTIVE_LORA_SANITIZE: 0
+2026-12-11T00:45:45.9847946Z   ARGS: -f test_secure_link
+2026-12-11T00:45:45.9848297Z   ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1:detect_stack_use_after_return=1
+2026-12-11T00:45:45.9848702Z   UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+2026-12-11T00:45:45.9848950Z ##[endgroup]
+2026-12-11T00:45:46.2891235Z Collected 20 tests (test_adr_policy, test_airtime, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+2026-12-11T00:45:46.2901896Z
+2026-12-11T00:45:46.2902173Z Processing test_secure_link in native environment
+2026-12-11T00:45:46.2902531Z --------------------------------------------------------------------------------
+2026-12-11T00:45:46.2903156Z Building...
+2026-12-11T00:45:46.3385214Z Library Manager: Installing throwtheswitch/Unity @ ^2.6.1
+2026-12-11T00:45:46.3595675Z Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+2026-12-11T00:45:46.3690486Z Library Manager: Unity@2.6.1 has been installed!
+2026-12-11T00:45:55.7661587Z
+2026-12-11T00:45:55.7661605Z
+2026-12-11T00:45:55.7662146Z Testing...
+2026-12-11T01:17:51.7261427Z SOAK,secure_128_stationary,seed=41,frames=400,clients=128,tx=4477,data_tx=1197,gateway_accepted=762,client_accepted=761,missing=99,unknown=6,refused=8,gateway_reboots=0,worst_healthy_gap_frames=382
+2026-12-11T01:17:51.7263374Z STATIONARY,seed=41,rule=LEGACY,frames=400,options=none,sf7=74/0/152,sf8=21/0/126,sf9=27/0/210,sf10=6/0/383
+2026-12-11T01:17:51.7264723Z SOAK,secure_128_stationary,seed=41,frames=400,clients=128,tx=4609,data_tx=1258,gateway_accepted=794,client_accepted=793,missing=100,unknown=7,refused=7,gateway_reboots=0,worst_healthy_gap_frames=399
+2026-12-11T01:17:51.7266102Z STATIONARY,seed=41,rule=MARGIN_KALMAN,frames=400,options=none,sf7=74/0/152,sf8=21/0/126,sf9=27/0/209,sf10=6/2/285
+2026-12-11T01:17:51.7267716Z SOAK,secure_128_stationary,seed=42,frames=400,clients=128,tx=4444,data_tx=1180,gateway_accepted=750,client_accepted=750,missing=97,unknown=5,refused=5,gateway_reboots=0,worst_healthy_gap_frames=342
+2026-12-11T01:17:51.7269058Z STATIONARY,seed=42,rule=LEGACY,frames=400,options=none,sf7=72/0/183,sf8=26/0/166,sf9=22/0/266,sf10=8/0/343
+2026-12-11T01:17:51.7270336Z SOAK,secure_128_stationary,seed=42,frames=400,clients=128,tx=4556,data_tx=1241,gateway_accepted=793,client_accepted=792,missing=97,unknown=8,refused=7,gateway_reboots=0,worst_healthy_gap_frames=399
+2026-12-11T01:17:51.7271712Z STATIONARY,seed=42,rule=MARGIN_KALMAN,frames=400,options=none,sf7=72/0/184,sf8=26/0/172,sf9=22/0/216,sf10=8/2/336
+2026-12-11T01:17:51.7273171Z SOAK,secure_128_stationary,seed=43,frames=400,clients=128,tx=4589,data_tx=1249,gateway_accepted=771,client_accepted=771,missing=105,unknown=5,refused=7,gateway_reboots=0,worst_healthy_gap_frames=399
+2026-12-11T01:17:51.7274447Z STATIONARY,seed=43,rule=LEGACY,frames=400,options=none,sf7=72/0/105,sf8=22/0/173,sf9=24/0/209,sf10=10/1/396
+2026-12-11T01:17:51.7284163Z SOAK,secure_128_stationary,seed=43,frames=400,clients=128,tx=4514,data_tx=1222,gateway_accepted=746,client_accepted=745,missing=105,unknown=6,refused=8,gateway_reboots=0,worst_healthy_gap_frames=399
+2026-12-11T01:17:51.7285514Z STATIONARY,seed=43,rule=MARGIN_KALMAN,frames=400,options=none,sf7=72/0/105,sf8=22/0/173,sf9=24/0/202,sf10=10/1/384
+2026-12-11T01:17:51.7286854Z SOAK,secure_128_stationary,seed=44,frames=400,clients=128,tx=4537,data_tx=1237,gateway_accepted=744,client_accepted=744,missing=116,unknown=1,refused=11,gateway_reboots=0,worst_healthy_gap_frames=399
+2026-12-11T01:17:51.7288151Z STATIONARY,seed=44,rule=LEGACY,frames=400,options=none,sf7=66/0/130,sf8=31/0/133,sf9=22/0/392,sf10=9/1/345
+2026-12-11T01:17:51.7289395Z SOAK,secure_128_stationary,seed=44,frames=400,clients=128,tx=4515,data_tx=1252,gateway_accepted=743,client_accepted=743,missing=113,unknown=1,refused=7,gateway_reboots=0,worst_healthy_gap_frames=399
+2026-12-11T01:17:51.7290403Z STATIONARY,seed=44,rule=MARGIN_KALMAN,frames=400,options=none,sf7=66/0/130,sf8=31/0/133,sf9=22/0/283,sf10=9/4/307
+2026-12-11T01:17:51.7291168Z SOAK,secure_128_stationary,seed=45,frames=400,clients=128,tx=4536,data_tx=1198,gateway_accepted=807,client_accepted=807,missing=86,unknown=3,refused=14,gateway_reboots=0,worst_healthy_gap_frames=360
+2026-12-11T01:17:51.7291896Z STATIONARY,seed=45,rule=LEGACY,frames=400,options=none,sf7=79/0/163,sf8=28/0/187,sf9=16/0/309,sf10=5/0/361
+2026-12-11T01:17:51.7292624Z SOAK,secure_128_stationary,seed=45,frames=400,clients=128,tx=4550,data_tx=1197,gateway_accepted=823,client_accepted=823,missing=83,unknown=3,refused=12,gateway_reboots=0,worst_healthy_gap_frames=354
+2026-12-11T01:17:51.7293547Z STATIONARY,seed=45,rule=MARGIN_KALMAN,frames=400,options=none,sf7=79/0/163,sf8=28/0/187,sf9=16/0/225,sf10=5/0/355
+2026-12-11T01:17:51.7294274Z SOAK,secure_128_stationary,seed=46,frames=400,clients=128,tx=4528,data_tx=1207,gateway_accepted=777,client_accepted=777,missing=97,unknown=1,refused=4,gateway_reboots=0,worst_healthy_gap_frames=399
+2026-12-11T01:17:51.7294987Z STATIONARY,seed=46,rule=LEGACY,frames=400,options=none,sf7=79/0/149,sf8=19/0/158,sf9=15/0/161,sf10=15/2/364
+2026-12-11T01:17:51.7295703Z SOAK,secure_128_stationary,seed=46,frames=400,clients=128,tx=4515,data_tx=1199,gateway_accepted=776,client_accepted=776,missing=92,unknown=3,refused=3,gateway_reboots=0,worst_healthy_gap_frames=399
+2026-12-11T01:17:51.7296580Z STATIONARY,seed=46,rule=MARGIN_KALMAN,frames=400,options=none,sf7=79/0/149,sf8=19/0/170,sf9=15/0/161,sf10=15/1/334
+2026-12-11T01:17:51.7297297Z SOAK,secure_128_stationary,seed=47,frames=400,clients=128,tx=4532,data_tx=1210,gateway_accepted=768,client_accepted=768,missing=98,unknown=8,refused=11,gateway_reboots=0,worst_healthy_gap_frames=399
+2026-12-11T01:17:51.7298005Z STATIONARY,seed=47,rule=LEGACY,frames=400,options=none,sf7=71/0/89,sf8=28/0/138,sf9=22/0/298,sf10=7/1/351
+2026-12-11T01:22:26.0991479Z SOAK,secure_128_stationary,seed=47,frames=400,clients=128,tx=4626,data_tx=1255,gateway_accepted=800,client_accepted=800,missing=102,unknown=7,refused=13,gateway_reboots=0,worst_healthy_gap_frames=399
+2026-12-11T01:22:26.0993444Z STATIONARY,seed=47,rule=MARGIN_KALMAN,frames=400,options=none,sf7=71/0/89,sf8=28/0/138,sf9=22/0/227,sf10=7/1/353
+2026-12-11T01:22:26.0994879Z SOAK,secure_128_stationary,seed=48,frames=400,clients=128,tx=4544,data_tx=1206,gateway_accepted=782,client_accepted=781,missing=89,unknown=4,refused=5,gateway_reboots=0,worst_healthy_gap_frames=399
+2026-12-11T01:22:26.0996622Z STATIONARY,seed=48,rule=LEGACY,frames=400,options=none,sf7=78/0/118,sf8=23/0/180,sf9=18/0/244,sf10=9/1/335
+2026-12-11T01:22:26.0997730Z SOAK,secure_128_stationary,seed=48,frames=400,clients=128,tx=4526,data_tx=1203,gateway_accepted=780,client_accepted=780,missing=89,unknown=3,refused=5,gateway_reboots=0,worst_healthy_gap_frames=385
+2026-12-11T01:22:26.0998996Z STATIONARY,seed=48,rule=MARGIN_KALMAN,frames=400,options=none,sf7=78/0/118,sf8=23/0/180,sf9=18/0/244,sf10=9/0/386
+2026-12-11T01:22:26.0999961Z test/test_secure_link/test_main.cpp:1584:long_stationary_sweep_reaches_every_client:FAIL: Expected 0 Was 17. A Client never delivered
+2026-12-11T01:22:26.1000569Z
+2026-12-11T01:22:26.1000688Z -----------------------
+2026-12-11T01:22:26.1001018Z 1 Tests 1 Failures 0 Ignored
+2026-12-11T01:22:26.1001322Z FAIL
+2026-12-11T01:22:26.1005137Z Program received signal SIGHUP (Hangup)
+2026-12-11T01:22:26.1005770Z ------------ native:test_secure_link [ERRORED] Took 2199.81 seconds ------------
+2026-12-11T01:22:26.1008668Z
+2026-12-11T01:22:26.1010097Z =================================== SUMMARY ===================================
+2026-12-11T01:22:26.1016181Z Environment    Test              Status    Duration
+2026-12-11T01:22:26.1016559Z -------------  ----------------  --------  ------------
+2026-12-11T01:22:26.1016837Z native         test_secure_link  ERRORED   00:36:39.810
+2026-12-11T01:22:26.1017006Z
+2026-12-11T01:22:26.1017513Z ============= 2 test cases: 1 failed, 0 succeeded in 00:36:39.810 =============
+2026-12-11T01:22:26.1298475Z ##[error]Process completed with exit code 1.
+2026-12-11T01:22:26.1360688Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+2026-12-11T01:22:26.1361018Z with:
+2026-12-11T01:22:26.1361199Z   name: nightly-native-1
+2026-12-11T01:22:26.1361399Z   path: ci-logs/
+2026-12-11T01:22:26.1361580Z   retention-days: 30
+2026-12-11T01:22:26.1361779Z   if-no-files-found: warn
+2026-12-11T01:22:26.1361996Z   compression-level: 6
+2026-12-11T01:22:26.1362186Z   overwrite: false
+2026-12-11T01:22:26.1362378Z   include-hidden-files: false
+2026-12-11T01:22:26.1362592Z   archive: true
+2026-12-11T01:22:26.1362930Z env:
+2026-12-11T01:22:26.1363153Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-11T01:22:26.1363377Z   PYTHONUNBUFFERED: 1
+2026-12-11T01:22:26.1363566Z   PLATFORMIO_NO_ANSI: 1
+2026-12-11T01:22:26.1363785Z   FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure
+2026-12-11T01:22:26.1364071Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T01:22:26.1364413Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-11T01:22:26.1364783Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T01:22:26.1365100Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T01:22:26.1365408Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-11T01:22:26.1365725Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-11T01:22:26.1366255Z   ADAPTIVE_LORA_MBEDTLS_DIR: /home/runner/work/_temp/mbedtls/mbedtls-3.6.6
+2026-12-11T01:22:26.1366561Z ##[endgroup]
+2026-12-11T01:22:26.2559798Z With the provided path, there will be 1 file uploaded
+2026-12-11T01:22:26.2577915Z Artifact name is valid!
+2026-12-11T01:22:26.2578597Z Root directory input is valid!
+2026-12-11T01:22:26.5957667Z Uploading artifact: nightly-native-1.zip
+2026-12-11T01:22:26.5987726Z Beginning upload of artifact content to blob storage
+2026-12-11T01:22:26.8254344Z Uploaded bytes 1622
+2026-12-11T01:22:26.8817777Z Finished uploading artifact content to blob storage!
+2026-12-11T01:22:26.8818666Z SHA256 digest of uploaded artifact is ce5141146b23c511957ac5b3fdcfd00153b327f981c291ecb3e686afaf1ba32b
+2026-12-11T01:22:26.8819458Z Finalizing artifact upload
+2026-12-11T01:22:27.3545919Z Artifact nightly-native-1 successfully finalized. Artifact ID 16475423137
+2026-12-11T01:22:27.3546771Z Artifact nightly-native-1 has been successfully uploaded! Final size is 1622 bytes. Artifact ID is 16475423137
+2026-12-11T01:22:27.3549741Z Artifact download URL: https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48684368135/artifacts/16475423137
+2026-12-11T01:22:27.3724819Z Post job cleanup.
+2026-12-11T01:22:27.4446410Z [command]/usr/bin/git version
+2026-12-11T01:22:27.4515602Z git version 2.56.1
+2026-12-11T01:22:27.4545676Z Temporarily overriding HOME='/home/runner/work/_temp/7f148437-8a60-4a44-8339-ec84979a0a70' before making global git config changes
+2026-12-11T01:22:27.4546901Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-11T01:22:27.4550510Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Adaptive-LoRa/Adaptive-LoRa
+2026-12-11T01:22:27.4590317Z Removing SSH command configuration
+2026-12-11T01:22:27.4596677Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-11T01:22:27.4632481Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-11T01:22:27.4880560Z Removing HTTP extra header
+2026-12-11T01:22:27.4885793Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-11T01:22:27.4921150Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-11T01:22:27.5143564Z Removing includeIf entries pointing to credentials config files
+2026-12-11T01:22:27.5149933Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-11T01:22:27.5190201Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-11T01:22:27.5554743Z Cleaning up orphan processes

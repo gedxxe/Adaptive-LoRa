@@ -15,16 +15,39 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 059 |
-| Last error entry | ERR-111 |
-| Last decision | ADR-076 |
-| Next numbers | Iteration 060, ERR-112, ADR-077 |
+| Last iteration | 060 |
+| Last error entry | ERR-117 |
+| Last decision | ADR-077 |
+| Next numbers | Iteration 061, ERR-118, ADR-078 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 060, 2026-12-11. Claude worked solo on the owner's queued CI
+and release quality gate task.
+[Build record](../en/BUILD_MEMORY.md#iteration-060-ci-and-release-quality-gates) ·
+[CI](../en/CI.md)
+
+- ADR-077: GitHub Actions gates on every pull request (Python and native
+  suites, ASan and UBSan, libFuzzer, six option builds with a size budget
+  and warnings as errors, cppcheck, shellcheck, actionlint, gitleaks, OSV),
+  a nightly run and a tag release with a manifest, SBOM, checksums and
+  provenance. Actions, packages and tools are pinned. Remote run
+  48684367998 passed all 16 jobs; the release dry run 48684368549 passed.
+- New suites: `test_frame_codec` (golden bytes, every refusal class,
+  ported from `v0.2.0-alpha.7`) and `test_model_check` (bounded exhaustive
+  exploration of the payload queue and port).
+- ERR-112 to ERR-116: a stale schedule version in the secure deployment
+  guides, an unguarded index and cppcheck findings, Starlette advisories
+  under PlatformIO 6.1.19, the first two CI runs, and build paths in the
+  images.
+- ERR-117, OPEN: the first nightly run found that SF10-floor Clients can
+  miss the 400-frame first-delivery bound of the long soak since
+  iteration 056 (17 of 2,048 Client runs). The fix needs the owner's
+  choice and an ADR (H24).
 
 Iteration 059, 2026-12-11. Claude supervised three Codex workers (engine,
 framework, host experiments), audited their branches and took over each
@@ -193,7 +216,9 @@ request merges or closes.
 
 | Branch | Owner | Scope | State |
 |---|---|---|---|
-| — | — | — | — |
+| `claude/058-freshness-scheduling` | Claude | Iteration 058, PR #32 | Open for the owner's review |
+| `claude/059-experiment-framework` | Claude | Iteration 059, PR #33, stacked on #32 | Open for the owner's review |
+| `claude/060-ci-quality-gates` | Claude | Iteration 060, PR #34, stacked on #33 | Open for the owner's review |
 
 ## Next
 
@@ -217,14 +242,18 @@ request merges or closes.
    ([SECURITY.md](../../SECURITY.md) describes the fallback until then).
    Hardware security features stay off during research (ADR-074): never
    propose eFuse work.
-7. Host item H17: run `test_fuzz` under address and undefined-behavior
-   sanitizers on a Linux host.
-8. When boards are available, bench item B13: compare the rotation and
+7. Owner choice for ERR-117 (H24): how SF10-floor Clients reach a first
+   delivery within the long soak bound. The nightly long soak fails until
+   then.
+8. Owner settings for CI (H23): required status checks or a ruleset for
+   `main`, and the dependency graph for dependency review
+   ([required checks](../en/CI.md#required-checks)). PlatformIO Core
+   6.2.0 on the workstations (ERR-114).
+9. When boards are available, bench item B13: compare the rotation and
    the freshness rule with the same Clients and reporting mix, and
    measure the selection time on the ESP32-S3. The procedures are in
    [experiment procedures](../en/EXPERIMENT_PROCEDURES.md).
-9. Queued owner task: real CI and release quality gates (GitHub Actions,
-   sanitizers, fuzzing, SBOM, provenance), after iteration 059 merges.
+10. Merge PR #32, #33 and #34 in order. Then H21, H22 and H19.
 
 ## Open risks
 
@@ -253,3 +282,8 @@ request merges or closes.
   NOT MEASURED on air; it stays off until a bench comparison (B13).
 - The regional checks apply the listed limits; they do not establish
   regulatory compliance. The site profile is the owner's decision (B8).
+- CI runs on every pull request, but no required check is enforced on
+  `main` yet, so a merge can still land a red run until the owner enables
+  required checks (H23). CI never exercises hardware.
+- SF10-floor Clients can take more than 400 frames to a first delivery
+  in a full 128-Client network (ERR-117, host model).

@@ -101,6 +101,15 @@ partition; the credential record and `alora_nvs` are unchanged.
   claim-to-evidence matrix, HOST_SM scenarios in `test/test_experiments`,
   and bench procedures marked NOT MEASURED.
   [Results](docs/research/EXPERIMENT_RESULTS.md)
+- [Continuous integration and release gates](docs/en/CI.md) (ADR-077):
+  GitHub Actions on every pull request, a nightly run and a tag release
+  with a manifest, SBOM, checksums and provenance. Project firmware
+  sources build with warnings as errors. New host suites: golden wire
+  bytes and every codec refusal class (`test_frame_codec`), and a bounded
+  exhaustive exploration of the payload queue and port
+  (`test_model_check`). The secure deployment guides now state schedule
+  version 4 (ERR-112). `Plan::retrySpan` stops when no position is left
+  (ERR-113); firmware behavior is otherwise unchanged.
 
 ## 0.3.0-alpha.1 — 2026-12-09
 

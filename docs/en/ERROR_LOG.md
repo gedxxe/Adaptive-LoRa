@@ -2109,3 +2109,142 @@ and the contrast tool exclude a comparison with a refused network, and
 all four plans were rerun. An engine test checks the flag at 0.1 %, at
 1 % and for `ALOHA`.
 [Results](../research/EXPERIMENT_RESULTS.md)
+
+## ERR-112 — The secure deployment guides stated schedule version 3
+
+Severity MEDIUM. Status FIXED — VERIFIED on the host. Iteration 060,
+`docs/en/SECURE_DEPLOYMENT.md`, `docs/zh-CN/SECURE_DEPLOYMENT.md`,
+`tools/check_consistency.py`.
+
+The board check table of both secure deployment guides told the operator
+to expect `SECURE_PROFILE` `schedule_version` `3` on every board. Schedule
+revision 4 arrived in iteration 058 (ADR-075), and the firmware prints 4.
+An operator following the guide would have failed every correct board and
+passed a board still running revision 3, whose frames the others refuse.
+The checker compared the bench runbooks with the firmware token but not
+the other operator pages. Both guides now state `4`, and the checker reads
+every `schedule_version` value in the runbooks, the secure deployment
+guides, the operations pages, the threat model and the experiment
+procedures. `test_operator_pages_state_the_firmware_schedule_version`
+covers the rule. Found while the CI documentation gate was written.
+[Red run](../../logs/test/iteration-060-red-schedule-version.log)
+
+## ERR-113 — Plan::retrySpan had an unguarded index and cppcheck findings
+
+Severity LOW. Status FIXED — VERIFIED on the host. Iteration 060,
+`src/common/protocol/multiclient_protocol.cpp` and the aggregates below.
+
+The first cppcheck run of the CI gate (cppcheck 2.22.0, warning,
+performance and portability checks) reported 72 findings. Two were one
+path: `Plan::retrySpan` indexes `slots[largest]` after a search that
+leaves `largest` at −1 if no position below `count` carries a set bit of
+`activeMask()`. `activeMask()` sets only bits below `count`, so the path
+is unreachable today, but nothing in the function kept it so. The loop now
+stops when the search finds nothing. The other 70 were members without an
+initializer in aggregates that every use site value-initializes:
+`PayloadDelivery`, `Rotation::count`, `AdrObservation::outcome`,
+`AdrReview::action`, the host `Preferences` shim, and the experiment
+engine's `Scenario`, `SfPolicy` and `Event`. They now have initializers
+that equal the value-initialized state. The experiment engine's source
+hash changes with them, so a rerun of a plan reports a new engine version;
+the recorded iteration 059 results keep theirs.
+
+## ERR-114 — PlatformIO Core 6.1.19 pulls Starlette with published advisories
+
+Severity LOW. Status FIXED — VERIFIED in CI; the workstations still run
+6.1.19. Iteration 060, `tools/ci/platformio.in`.
+
+The first OSV query of the CI lock reported ten advisories for Starlette
+0.52.1, the newest release that PlatformIO Core 6.1.19 allows
+(GHSA-82w8-qh3p-5jfq, GHSA-86qp-5c8j-p5mr, GHSA-jp82-jpqv-5vv3,
+GHSA-wqp7-x3pw-xc5r, GHSA-x746-7m8f-x49c, PYSEC-2026-161,
+PYSEC-2026-248, PYSEC-2026-249, PYSEC-2026-2280, PYSEC-2026-2281).
+Starlette serves only `pio home`, which neither the builds nor CI start.
+PlatformIO Core 6.2.0 (2026-09-05) allows Starlette 1.x and also fixes a
+package-archive path traversal. CI pins 6.2.0 with Starlette 1.10.0, and
+the query reports no advisory. A workstation upgrade is an owner step:
+`python -m pip install platformio==6.2.0` in the PlatformIO Python.
+
+## ERR-115 — The first remote CI run failed two jobs
+
+Severity LOW. Status FIXED — VERIFIED in CI. Iteration 060,
+`.github/workflows/ci.yml`, `tools/ci/requirements.in`.
+
+Run 48682069556 on commit `b97376a` passed 14 of 16 jobs. The Python job
+failed because `tools/capture_bench.py` imports pyserial, which the
+PlatformIO Python carries but the CI lock did not. Dependency review
+returned `Forbidden` because the repository's dependency graph is off, a
+repository setting. The lock now holds pyserial 3.5; dependency review
+waits for the repository variable `DEPENDENCY_GRAPH`; an OSV query of the
+locked packages runs on every pull request instead. The same run showed
+that one Python test, the RadioLib airtime cross-check, skips without the
+library source; it now runs after the default firmware build, and any
+other skip fails the Python job. The second run, 48683388500 on
+`5ab819d`, failed the Python job once more: the workflow started
+`tools/experiments/claims.py` as a script, but the experiment tools are
+a package and run as `python -m tools.experiments.claims`, as the
+experiment guide says. Both workflows now use the module form.
+
+## ERR-116 — Firmware images embedded the build machine's paths
+
+Severity LOW. Status FIXED — VERIFIED on the host. Iteration 060,
+`tools/reproducible_build.py`.
+
+The Arduino core and its SPI, Wire and Preferences libraries embed
+`__FILE__`, so every image carried the absolute path of the PlatformIO
+packages on the machine that built it: a workstation build carried the
+user's home directory, a CI build `/home/runner/.platformio`. The CI
+release dry run built the same sources as a workstation and used 475,708 B
+of flash against 475,740 B, and only the bootloader and partition table
+matched. Two builds on one machine were identical, so the reproducible
+build check had not seen it. The firmware build hook now adds
+`-ffile-prefix-map` for the PlatformIO core and project directories, so
+the strings read `PLATFORMIO_CORE/...`. A workstation build has no user
+path left (`strings` finds none) and uses 475,564 B of flash.
+`test_prefix_maps_cover_both_separator_forms` covers the flags.
+
+## ERR-117 — SF10 Clients can miss the 400-frame first-delivery bound
+
+Severity MEDIUM. Status OPEN. Found in iteration 060 by the first nightly
+run; introduced in iteration 056. `src/app/multiclient_link.cpp` (Request
+SF boost, ADR-070), `src/app/adr_policy.cpp` (fresh-session climb),
+`test/test_secure_link` (`long_stationary_sweep_reaches_every_client`).
+
+The opt-in long soak (`ADAPTIVE_LORA_LONG_SOAK=1`: 128 Clients with fixed
+SF floors, seeds 41–48, the delivery-window and Kalman rules, 400 frames)
+asserts that every Client delivers at least once. Nightly run 48684368135
+failed it: 17 of the 2,048 Client runs never delivered, all with an SF10
+floor, in 11 of the 16 seed and rule runs. The default suite runs only
+seed 42 with the delivery-window rule, which still passes, so no
+pull request run showed it. Iteration 051 last ran the sweep, for seeds
+41–44 only, and every Client delivered within 321 frames; seeds 45–48
+were never run before. A bisect with seed 41 passes at `fae8c6c`
+(iteration 055) and at `56dfcab` (051) and fails at `b331b90` (056 and
+057) and `173ec88` (058) with two Clients waiting under the Kalman rule.
+The recorded native logs agree: the SF10 latest first delivery of seed 42
+moved from frame 241 (iterations 051–055) to 343 (056 onward).
+
+Cause, from a trace of Client 76 (seed 41, Kalman): iteration 056 made the
+soak lose a Request sent below the Client's floor (ERR-102) and added the
+SF10 Request slot after two silent turns (ADR-070). With 128 Clients the
+rotation serves about 2.6 Clients per frame, so a Client's turn comes
+about every 50 frames and 400 frames hold about eight turns. An SF10-floor
+Client needs at least six: two silent turns before its slot moves to
+SF10, three misses that climb SF7 to SF10 one step each, and the
+delivery. Client 76 lost one Request to random control loss and had two
+turns excluded from SF evidence because the Gateway's DATA receive window
+was not observed (`rx_window_unobserved`), so its SF10 turn fell after
+frame 400. Over all Clients of that run, 29 of 1,025 link samples (2.8 %)
+had an unobserved window, 20 of them at SF7, and 54 (5.3 %) had invalid
+frame timing; these exclusions are not specific to SF10.
+
+Not fixed in this iteration. Shortening the climb, for example starting a
+fresh session's DATA trial at SF10 when its Request is heard only in a
+boosted SF10 slot, changes the SF policy that ADR-070 left unchanged on
+purpose, and the cause of the unobserved windows needs its own
+investigation. Both need an ADR and the owner's choice. The nightly long
+soak stays failing until then; the bound of 400 frames is not raised.
+[Nightly log](../../logs/test/iteration-060-nightly-long-soak.log) ·
+[Bisect](../../logs/test/iteration-060-long-soak-bisect.log) ·
+[Trace](../../logs/test/iteration-060-long-soak-trace76.log) ·
+[Review counts](../../logs/test/iteration-060-long-soak-review-counts.txt)

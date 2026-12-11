@@ -4302,3 +4302,98 @@ had one lane and one worktree.
   stacked on PR #32, because it changes `docs/agents/`.
 - Next: merge PR #32 and this iteration, then the queued CI and release
   quality gate task; H21, H22, H19 and B13.
+
+## Iteration 060 CI and release quality gates
+
+2026-12-11 WIB. Branch `claude/060-ci-quality-gates` from
+`claude/059-experiment-framework` (`1c22e25`, PR #33 still open), so the
+three pull requests stack. Release `0.3.0-alpha.1`, unreleased, wire v7,
+schedule revision 4, role record schema 3 and NVS layout unchanged.
+Claude worked solo: the owner's queued prompt allowed Codex workers, but
+the Codex usage limit had stopped them in iteration 059.
+
+- Objective: the owner's queued request for real, independently enforced
+  CI and release gates, pinned toolchains, fast pull request checks and
+  heavier scheduled suites, ported historical regressions, adversarial
+  tests with stronger oracles, release artifacts with an SBOM and
+  provenance, and remote runs with recorded IDs (ADR-077).
+- Workflows: `.github/workflows/ci.yml` (16 jobs on every pull request
+  and push to `main`), `nightly.yml` (sanitized and long soaks, HOST_SM
+  experiments, 15 min fuzzing per target, calibration plan, reproducible
+  rebuild, OSV query) and `release.yml` (verification, reproducible
+  build, manifest, CycloneDX SBOM, checksums, deployment notes; for a tag
+  only, a provenance attestation and a prerelease in a separate job that
+  alone may write). A pull request that changes the nightly or release
+  machinery runs that workflow too. `dependabot.yml` updates the action
+  pins monthly. [CI](CI.md)
+- `tools/ci/`: pin and inventory checks, firmware budget report,
+  release manifest and SBOM, hash-locked requirements with their
+  generator, OSV query, pinned Mbed TLS download, cppcheck and
+  reproducible build scripts, and three libFuzzer targets (frame codec
+  with the roster and plan readers, role record, console) with a seed
+  writer and a replay driver. `tools/test_ci_tools.py` has 17 cases.
+- Ported and new tests: `test_frame_codec` (18 cases) ports the
+  `v0.2.0-alpha.7` codec suite to wire v7 with hand-written golden bytes.
+  Before it, only the `RESERVED` refusal class was asserted anywhere.
+  `test_model_check` (4 cases) explores every sequence of up to seven
+  queue and port operations for five queue configurations (392,157
+  sequences) with contract invariants. Removing the `committed_` check in
+  `PayloadPort::replace` or the serial check in `PayloadQueue::pump`
+  fails it with a seven-step counterexample, and two decoder mutations
+  fail `test_frame_codec`; all mutations were reverted. Source-level
+  bounded model checkers (CBMC, ESBMC) were evaluated and not adopted.
+- Findings: ERR-112 (secure deployment guides stated schedule version 3;
+  checker rule added), ERR-113 (unguarded index in `Plan::retrySpan` and
+  70 uninitialized-member findings from cppcheck 2.22.0), ERR-114
+  (PlatformIO Core 6.1.19 pulls Starlette with ten advisories; CI pins
+  6.2.0), ERR-115 (the first two remote runs failed the Python job and
+  dependency review), ERR-116 (images embedded the build machine's paths;
+  prefix maps added). Firmware sources now build with `-Wall -Wextra
+  -Werror` in `build_src_flags`, which `PLATFORMIO_BUILD_SRC_FLAGS` option
+  builds keep.
+- Remote runs on PR #34: CI 48682069556 on `b97376a` (14 of 16 jobs,
+  ERR-115), 48683388500 on `5ab819d` (15 of 16, ERR-115), 48684149892 on
+  `3eb85c0` (cancelled by the next push), 48684367998 on `66892f5` (all
+  16 passed, dependency review skipped by design); Release 48684368549
+  on `66892f5` passed verification and packaging, publish skipped on a
+  pull request; its reproducible build gave identical images twice
+  (`firmware.bin` e02dfecc…, `bootloader.bin` 73bd425e…,
+  `partitions.bin` ce5fbd97…). The sanitizer job ran 347 cases under ASan
+  and UBSan. Nightly 48684368135 on `66892f5` passed six of seven jobs:
+  the 128-Client soak under ASan and UBSan, the HOST_SM experiments,
+  15 min of fuzzing per target, the calibration plan, the reproducible
+  rebuild and the OSV query. The long soak failed (ERR-117, OPEN): 17 of
+  2,048 Client runs with an SF10 floor never delivered within 400
+  frames. A bisect over four commits places the change in iteration 056.
+  The runs of the final commit are listed in the pull request.
+- Local matrix (PlatformIO 6.1.19 on Windows): `pio test -e native -v`
+  passed 396/396 and 396/396 with every SF option, none skipped.
+  `pio run -e heltec_wifi_lora_32_V3_secure` returned 0 with 56,896 B
+  static RAM and 475,740 B flash before the prefix maps and 475,564 B
+  after (488,992 B image); the application-only build returned 0.
+  `python -m unittest discover -s tools -p "test_*.py" -v` passed 184 of
+  186 with 2 skipped (matplotlib and scipy are not in the project
+  Python; CI installs them). `python tools/check_consistency.py` passed
+  with 0 errors. A first local Python run failed two checker tests
+  because the error entries were appended while it ran and STATE was not
+  yet updated; the rerun after the STATE update passed.
+  [Native](../../logs/test/iteration-060-native.log) ·
+  [SF options](../../logs/test/iteration-060-native-options.log) ·
+  [Build](../../logs/build/iteration-060-build.log) ·
+  [Python](../../logs/test/iteration-060-python.log) ·
+  [CI runs](../../logs/test/iteration-060-ci-runs.txt)
+- Workstation paths and the user name were replaced with placeholders in
+  the saved logs.
+- Physical: NOT MEASURED. No board was connected, and no workflow touches
+  hardware.
+- Owner decision on ERR-117: how an SF10-floor Client should reach its
+  first delivery sooner (a fresh-session SF10 trial after a boosted
+  Request, the unobserved receive windows, or both), with an ADR.
+- Owner decisions: required status checks or a ruleset for `main`, and
+  the repository's dependency graph, are repository settings and were not
+  changed (H23). PlatformIO Core 6.2.0 on the workstations (ERR-114).
+- Publication: PR #34 stays open for the owner's review, stacked on #33,
+  because it changes `docs/agents/`.
+- Next: ERR-117 (H24) after the owner's choice; merge PR #32, #33 and
+  #34 in order; the owner's settings above; H23; then H21, H22, H19 and
+  B13.

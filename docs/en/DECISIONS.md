@@ -1070,3 +1070,29 @@ periods, which the Gateway could know. No published number is compared.
 `HOST_SM` scenarios run the production state machines in
 `test/test_experiments`; bench procedures stay NOT MEASURED until boards
 run them.
+
+## ADR-077 — Continuous integration and release gates
+
+GitHub Actions enforces the verification on every pull request and push to
+`main` ([CI](CI.md)): the Python suites with no unexpected skip, the
+document and record checks, the native suites with and without the SF
+options, the native suites under AddressSanitizer and
+UndefinedBehaviorSanitizer (`ADAPTIVE_LORA_SANITIZE=1`, an environment
+switch of the native build, not a firmware option), libFuzzer targets for
+the frame codec, role record and console, six firmware option builds with
+`-Wall -Wextra -Werror` on project sources and a RAM, flash and image
+budget, cppcheck, shellcheck, actionlint, gitleaks and an OSV query of the
+locked packages. A nightly run takes the slow suites: the sanitized and
+long 128-Client soaks, HOST_SM experiments, long fuzzing, a calibration
+plan and a reproducible rebuild. A version tag builds reproducibly and
+publishes a prerelease with the images, a release manifest, a CycloneDX
+SBOM, checksums, deployment notes and a build provenance attestation.
+Every action is pinned to a commit SHA, every Python package to a hash,
+and every downloaded tool and the native Mbed TLS archive to a SHA-256;
+CI uses PlatformIO Core 6.2.0 (ERR-114). Firmware builds map the
+PlatformIO core and project directories to fixed names, so an image does
+not depend on the machine that built it (ERR-116). A failing gate is
+fixed, never skipped. No workflow touches hardware, so hardware acceptance stays with
+the bench records. Required status checks, branch protection and the
+dependency graph are repository settings: the owner enables them, not an
+agent. The local verification matrix stays the record of each iteration.
