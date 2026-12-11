@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "multiclient_link.h"
+#include "common/radio/radio_driver.h"
 #include <algorithm>
 #include <esp_timer.h>
 #include "radio_config.h"
@@ -10,6 +11,12 @@
 namespace adaptive_lora {
 using namespace multiclient;
 namespace {
+#ifndef ADAPTIVE_LORA_GATEWAY_DUTY_PRICING
+#define ADAPTIVE_LORA_GATEWAY_DUTY_PRICING 0
+#endif
+static_assert(ADAPTIVE_LORA_GATEWAY_DUTY_PRICING == 0 || ADAPTIVE_LORA_GATEWAY_DUTY_PRICING == 1,
+              "ADAPTIVE_LORA_GATEWAY_DUTY_PRICING must be 0 or 1");
+constexpr bool kDutyPricing = ADAPTIVE_LORA_GATEWAY_DUTY_PRICING == 1;
 constexpr uint8_t kAdrIdleFrames = kAdrParams.idleFrames;
 constexpr uint32_t kRetuneRetryUs = 5000;
 // The start of a Beacon that ended at end, from its airtime.
@@ -33,6 +40,14 @@ MulticlientLink::MulticlientLink(const DeviceConfig& c, RadioTransport& radio, S
         payloadCeiling <= kMaxData &&
         (c.role == DeviceRole::GATEWAY || registeredClient(c.nodeId, c.gatewayId, registered));
     roster_.periodUs = kAdaptivePeriodUs;
+}
+
+MulticlientLink::MulticlientLink(const DeviceConfig& c, RadioDriver& radio, SerialLogger& log,
+                               PayloadPort& payload, uint16_t registered, uint8_t payloadCeiling,
+                               SecureLink& security, bool adaptDataSf, AdrRule adrRule, SchedulerRule scheduler)
+    : MulticlientLink(c, static_cast<RadioTransport&>(radio), log, payload, registered, payloadCeiling, security,
+                      adaptDataSf, adrRule, scheduler) {
+    if (kDutyPricing) gatewayAirtime_ = &radio.airtime();
 }
 
 size_t MulticlientLink::adrIndex(uint8_t slot) const {
@@ -83,34 +98,40 @@ void MulticlientLink::radioRestarted() {
 
 // The group for lattice frame `frame`, which becomes turn turns_ + 1. Both
 // rules see the same DATA SFs, Request SFs, payload ceiling and frame limit.
-Roster MulticlientLink::nextGroup(Rotation& rotation, uint32_t frame) const {
+Roster MulticlientLink::nextGroup(Rotation& rotation, uint32_t frame, uint64_t now) const {
     uint8_t profiles[kPopulationLimit];
     uint8_t requestSfs[kPopulationLimit];
     for (uint16_t i = 0; i < rotation.count; ++i) {
         profiles[i] = std::max(adr_[i].desired, adr_[i].reservedSf);
         requestSfs[i] = boostRequest(silentTurns_[i]) || requestHold_[i] ? phy::maxDataSf : kControlSf;
     }
-    if (scheduler_ == SchedulerRule::FRESHNESS)
+    if (scheduler_ == SchedulerRule::FRESHNESS) {
+        auto params = kFreshnessParams;
+        GatewayDutyBudget duty;
+        if (kDutyPricing && gatewayAirtime_ && gatewayAirtime_->windowUs(0)) {
+            const auto window = gatewayAirtime_->windowUs(0);
+            constexpr auto buckets = AirtimeAccountant::kBucketsPerWindow;
+            duty = gatewayDutyBudget(gatewayAirtime_->availableUs(now), gatewayAirtime_->limitUs(0),
+                                     gatewayAirtime_->usedUs(0, now), window, (window + buckets - 1) / buckets);
+            params.gatewayDutyPricing = true;
+        }
         return selectFreshness(config_.gatewayId, payloadCeiling_, profiles, requestSfs, history_, rotation.count,
-                               frame, turns_ + 1);
+                               frame, turns_ + 1, params, duty);
+    }
     return rotation.select(config_.gatewayId, payloadCeiling_, profiles, requestSfs);
 }
 
 // The rotation cursor moves when the Beacon completes on air, like the
 // turn count, so a Beacon that misses its launch leaves its group first in
 // line (ERR-120).
-bool MulticlientLink::selectGroup() {
-    Rotation selected = rotation_;
-    const auto group = nextGroup(selected, frameId_);
-    if (!group.count) return false;
-    sealedNext_ = selected.next;
+void MulticlientLink::selectGroup(const Roster& group, uint16_t next) {
+    sealedNext_ = next;
     roster_ = group;
     for (uint8_t i = 0; i < roster_.count; ++i) {
         ++opportunities_[adrIndex(i)];
         auto& hold = requestHold_[adrIndex(i)];
         if (hold) --hold;
     }
-    return true;
 }
 
 MulticlientTelemetry MulticlientLink::telemetry() const {
@@ -582,7 +603,7 @@ void MulticlientLink::sealBeacon(uint64_t now) {
     // Clients search for the next Beacon meanwhile.
     // The selector runs on a copy, so a deferred frame moves no cursor.
     Rotation probe = rotation_;
-    const auto next = nextGroup(probe, frameId_ + 1);  // The same group selectGroup() picks after ++frameId_.
+    const auto next = nextGroup(probe, frameId_ + 1, now);
     const uint8_t group = next.count ? next.count : 1;
     if (!radio_.reserveFrame(now, gatewayFrameTxUs(group), roster_.periodUs)) {
         if (!airtimeWaiting_) log_.event("V3_BEACON_TX", "airtime_wait");
@@ -594,12 +615,13 @@ void MulticlientLink::sealBeacon(uint64_t now) {
     if (airtimeWaiting_) log_.event("V3_BEACON_TX", "airtime_resumed");
     airtimeWaiting_ = false;
     ++frameId_;
-    if (!selectGroup()) {
+    if (!next.count) {
         log_.event("V3_BEACON_TX", "infeasible_group");
         --frameId_;
         skipLatticePoint(now);
         return;
     }
+    selectGroup(next, probe.next);
     if (adaptDataSf_) {
         for (uint8_t i = 0; i < roster_.count; ++i) {
             if (expireAdrProbe(adr_[adrIndex(i)], opportunity(i))) {

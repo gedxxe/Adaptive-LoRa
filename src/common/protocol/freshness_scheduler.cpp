@@ -23,7 +23,68 @@ float freshestAge(float rate, float gap) {
     const float e = std::exp(-x);
     return std::max(0.0f, 1.0f / rate - gap * e / (1.0f - e));
 }
+
+struct GroupPacking {
+    Roster roster{kAdaptivePeriodUs};
+    Plan plan;
+
+    bool append(uint16_t id, uint8_t budget, uint8_t dataSf, uint8_t requestSf) {
+        const uint8_t slot = roster.count++;
+        ++plan.count;
+        roster.nodes[slot] = {id, budget, requestSf};
+        plan.slots[slot] = {1, budget, dataSf};
+        if (reservationUs(plan, roster) + kAdaptiveTailUs <= roster.periodUs) return true;
+        roster.nodes[slot] = {};
+        --roster.count;
+        --plan.count;
+        return false;
+    }
+};
+
+Roster canonicalGroup(Roster roster) {
+    if (!roster.count) return Roster{};
+    std::sort(roster.nodes, roster.nodes + roster.count,
+              [](const Candidate& a, const Candidate& b) { return a.id < b.id; });
+    return roster;
+}
+
+Roster packDutyPriced(uint16_t gateway, uint8_t budget, const uint8_t* profiles, const uint8_t* requestSf,
+                      const uint8_t* order, uint16_t count, const float* index, const float* pending,
+                      const bool* forced, uint64_t availableUs) {
+    GroupPacking group;
+    uint8_t bestCount = 0, bestForced = 0, forcedCount = 0;
+    float gain = 0, noRequest = 1, bestScore = 0;
+    for (uint16_t k = 0; k < count && group.roster.count < kMaxClients; ++k) {
+        const uint8_t p = order[k];
+        if (!group.append(registeredId(p, gateway), budget, profiles[p], requestSf[p])) continue;
+        const uint8_t n = group.roster.count;
+        if (gatewayFrameTxUs(n) > availableUs) break;  // Airtime is nondecreasing in roster size.
+        forcedCount += forced[p];
+        gain += index[p];
+        noRequest *= 1.0f - pending[p];
+        const float expectedUs = beaconAir(n) + (1.0f - noRequest) * (grantAir(n) + kAttempts * feedbackAir(n));
+        const float score = gain / expectedUs;
+        if (!bestCount || forcedCount > bestForced || (forcedCount == bestForced && score >= bestScore)) {
+            bestCount = n;
+            bestForced = forcedCount;
+            bestScore = score;
+        }
+    }
+    Roster result{kAdaptivePeriodUs};
+    result.count = bestCount;
+    std::copy_n(group.roster.nodes, bestCount, result.nodes);
+    return canonicalGroup(result);
+}
 }  // namespace
+
+GatewayDutyBudget gatewayDutyBudget(uint64_t availableUs, uint64_t dutyLimitUs, uint64_t dutyUsedUs,
+                                    uint64_t windowUs, uint64_t bucketUs) {
+    constexpr uint64_t fullFrameUs = gatewayFrameTxUs(kMaxClients);
+    const uint64_t framesPerWindow = (windowUs + kAdaptivePeriodUs - 1) / kAdaptivePeriodUs;
+    const uint64_t protectedFrames = 1 + (bucketUs + kAdaptivePeriodUs - 1) / kAdaptivePeriodUs;
+    const uint64_t dutyLeft = dutyLimitUs - std::min(dutyLimitUs, dutyUsedUs);
+    return {availableUs, dutyLimitUs < framesPerWindow * fullFrameUs && dutyLeft < protectedFrames * fullFrameUs};
+}
 
 const char* schedulerRuleName(SchedulerRule rule) {
     switch (rule) {
@@ -117,31 +178,18 @@ Roster packInOrder(uint16_t gateway, uint8_t budget, const uint8_t* profiles, co
         if (order[k] >= count || seen[order[k]]) return Roster{};
         seen[order[k]] = true;
     }
-    Roster roster{kAdaptivePeriodUs};
-    Plan ceiling;
-    for (uint16_t k = 0; k < count && roster.count < kMaxClients; ++k) {
+    GroupPacking group;
+    for (uint16_t k = 0; k < count && group.roster.count < kMaxClients; ++k) {
         const uint8_t p = order[k];
         if (!validDataSf(profiles[p])) return Roster{};
-        const uint8_t slot = roster.count;
-        Roster trial = roster;
-        trial.nodes[slot] = {registeredId(p, gateway), budget, requestSf[p]};
-        trial.count = uint8_t(slot + 1);
-        Plan plan = ceiling;
-        plan.slots[slot] = {1, budget, profiles[p]};
-        plan.count = uint8_t(slot + 1);
-        if (reservationUs(plan, trial) + kAdaptiveTailUs > roster.periodUs) continue;
-        roster = trial;
-        ceiling = plan;
+        group.append(registeredId(p, gateway), budget, profiles[p], requestSf[p]);
     }
-    if (!roster.count) return Roster{};
-    std::sort(roster.nodes, roster.nodes + roster.count,
-              [](const Candidate& a, const Candidate& b) { return a.id < b.id; });
-    return roster;
+    return canonicalGroup(group.roster);
 }
 
 Roster selectFreshness(uint16_t gateway, uint8_t budget, const uint8_t* profiles, const uint8_t* requestSfs,
                        const PositionHistory* history, uint16_t registry, uint32_t frame, uint32_t turn,
-                       const FreshnessParams& params) {
+                       const FreshnessParams& params, GatewayDutyBudget duty) {
     if (!registry || registry > kPopulationLimit || !profiles || !history || !usableGateway(gateway) ||
         budget > kMaxData || !params.revisitFactor)
         return Roster{};
@@ -152,6 +200,7 @@ Roster selectFreshness(uint16_t gateway, uint8_t budget, const uint8_t* profiles
     const uint32_t revisit = std::max<uint32_t>(2, uint32_t(params.revisitFactor) * sweep);
 
     float index[kPopulationLimit];
+    float pending[kPopulationLimit];
     uint32_t waited[kPopulationLimit];
     bool forced[kPopulationLimit];
     uint8_t order[kPopulationLimit];
@@ -159,6 +208,7 @@ Roster selectFreshness(uint16_t gateway, uint8_t budget, const uint8_t* profiles
         const auto e =
             freshnessEstimate(history[p], profiles[p], requestSf[p], budget, frame, turn, revisit, sweep, params);
         index[p] = std::isfinite(e.index) ? e.index : 0.0f;
+        pending[p] = e.pending;
         waited[p] = history[p].lastTurn ? turn - history[p].lastTurn : turn;
         forced[p] = e.forced;
         order[p] = uint8_t(p);
@@ -172,6 +222,9 @@ Roster selectFreshness(uint16_t gateway, uint8_t budget, const uint8_t* profiles
         return a < b;
     });
 
+    if (params.gatewayDutyPricing && duty.binding && duty.availableUs >= gatewayFrameTxUs(1))
+        return packDutyPriced(gateway, budget, profiles, requestSf, order, registry, index, pending, forced,
+                              duty.availableUs);
     return packInOrder(gateway, budget, profiles, requestSf, order, registry);
 }
 }  // namespace adaptive_lora::multiclient

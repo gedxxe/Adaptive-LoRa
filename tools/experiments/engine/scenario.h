@@ -46,12 +46,13 @@ constexpr SfPolicy kSfPolicies[] = {
 };
 
 enum class Access {
-    ROTATION, FRESHNESS, FR_COST, FR_NO_LEARN, FR_UNIFORM, FR_NO_REVISIT, FR_NO_GUARD,
+    ROTATION, FRESHNESS, FR_COST, FR_NO_LEARN, FR_UNIFORM, FR_NO_REVISIT, FR_NO_GUARD, FR_GW_DUTY_RATIO,
     MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA
 };
 struct AccessPolicy { const char* name; const char* implementation; Access id; };
 constexpr AccessPolicy kAccessPolicies[] = {
     {"ROTATION", "production", Access::ROTATION}, {"FRESHNESS", "production", Access::FRESHNESS},
+    {"FR_GW_DUTY_RATIO", "production", Access::FR_GW_DUTY_RATIO},
     {"FR_COST", "production", Access::FR_COST}, {"FR_NO_LEARN", "production", Access::FR_NO_LEARN},
     {"FR_UNIFORM", "production", Access::FR_UNIFORM}, {"FR_NO_REVISIT", "production", Access::FR_NO_REVISIT},
     {"FR_NO_GUARD", "production", Access::FR_NO_GUARD}, {"MAX_AGE", "adapted", Access::MAX_AGE},
