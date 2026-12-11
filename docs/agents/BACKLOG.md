@@ -179,6 +179,10 @@ Agents can do these without hardware.
   runs every native suite under ASan and UBSan on each pull request, the
   128-Client soak nightly, and libFuzzer targets for the codec, role
   record and console. Envelope and credential loader targets remain (RR7).
+- **H25. Experiment rerun after ADR-078 and ADR-079.** The iteration 059
+  numbers predate both. Rerun the five plans with the current engine,
+  archive them with `tools/experiments/replay.py`, and update the results
+  and claims pages with the changed numbers.
 - **H24. SF10 first delivery under a full registry (ERR-117).** Done in
   iteration 061 (ADR-078): a fresh session heard only in a boosted SF10
   slot starts an SF10 trial; the long soak passes. The original item: the

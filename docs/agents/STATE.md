@@ -15,16 +15,28 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 061 |
+| Last iteration | 062 |
 | Last error entry | ERR-119 |
 | Last decision | ADR-079 |
-| Next numbers | Iteration 062, ERR-120, ADR-080 |
+| Next numbers | Iteration 063, ERR-120, ADR-080 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 062, 2026-12-11. Claude supervised three Codex workers for the
+release-readiness review and took over each lane when the Codex limit
+stopped it.
+[Build record](../en/BUILD_MEMORY.md#iteration-062-release-readiness-review) ·
+[Release readiness](../en/RELEASE_READINESS.md)
+
+- ERR-119, ADR-079: an earlier live Beacon replaces a stale unconfirmed
+  anchor; a reset Client waits one Beacon on its floor's session.
+- Operator procedures corrected from a clean clone, with migration and
+  rollback. The iteration 059 summary replays byte for byte.
+- Verdict: SOFTWARE VERIFIED, HARDWARE VALIDATION PENDING.
 
 Iteration 061, 2026-12-11. Claude worked solo on ERR-117.
 [Build record](../en/BUILD_MEMORY.md#iteration-061-sf10-first-delivery-under-a-full-registry)
@@ -250,7 +262,8 @@ request merges or closes.
    ([SECURITY.md](../../SECURITY.md) describes the fallback until then).
    Hardware security features stay off during research (ADR-074): never
    propose eFuse work.
-7. Iteration 062: the release-readiness review (three Codex workers).
+7. Rerun the experiment plans with the current engine (H25) and update
+   the results and claims pages.
 8. Owner settings for CI (H23): required status checks or a ruleset for
    `main`, and the dependency graph for dependency review
    ([required checks](../en/CI.md#required-checks)). PlatformIO Core

@@ -49,6 +49,7 @@ LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_
     "docs/research/EXPERIMENTS.md", "docs/research/CLAIMS.md", "docs/research/experiments/CONTRACT.md",
     "docs/research/EXPERIMENT_RESULTS.md",
     "docs/en/EXPERIMENT_PROCEDURES.md", "tools/experiments/engine/README.md", "docs/en/CI.md",
+    "docs/en/RELEASE_READINESS.md",
     "docs/references/FIGURE_SOURCE_REGISTER.md", "docs/references/README.md",
     "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ARCHIVE, CLAUDE,
 )

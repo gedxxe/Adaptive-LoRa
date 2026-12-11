@@ -4454,3 +4454,53 @@ schedule revision 4, NVS layout unchanged. Claude worked solo.
 - Physical: NOT MEASURED.
 - Next: iteration 062, the release-readiness review with three Codex
   workers, after PR #33 and #34 merge.
+
+## Iteration 062 release-readiness review
+
+2026-12-11 WIB. Branch `claude/060-ci-quality-gates` (PR #34), on top of
+iteration 061. Release `0.3.0-alpha.1`, unreleased, wire v7, schedule
+revision 4, NVS layout unchanged. Claude supervised three Codex workers
+(`gpt-6.2-sol`, effort max) and took over every lane when the Codex
+usage limit and its content notices stopped them.
+
+- Objective: the owner's queued release-readiness review: challenge the
+  implementation and the claims, verify from a clean clone, fix every
+  actionable defect, and give each release gate its evidence.
+- Lanes: S (source audit) traced the SF-option stress failure and was
+  stopped twice by a model content notice on the Beacon acceptance topic;
+  O (clean-room onboarding) and R (research) stopped at the usage limit.
+  Orca restarts lost all three once and zeroed two lane branch refs
+  during a fast-forward; the supervisor restored them from `ORIG_HEAD`
+  and the reflog. The supervisor audited and merged lane O's operator
+  procedures (17 pages in both languages, flags and NVS keys checked
+  against the source) and lane R's freshness page edits; lane R's
+  unfinished plan rerun and lane S's trace hooks were not merged.
+- ERR-119 (ADR-079): a reset Client could anchor on a stale copy of its
+  floor's session and be locked out for up to an hour, or send a Request
+  on the stale calendar. An earlier live frame now replaces an
+  unconfirmed anchor, and a replaced anchor or the first Beacon of the
+  floor's session after a reset only anchors the Client. A first,
+  wider rule broke ERR-103 tests, and a general one-frame hold broke 17
+  secure-link tests and the first-sweep capacity; both were withdrawn.
+  The stress test now draws its fault schedule from its own stream.
+  [Red run](../../logs/test/iteration-062-red-stale-anchor.log)
+- Research replay: `tools/experiments/replay.py` unpacks recorded
+  evidence; the iteration 059 summary regenerates byte for byte
+  (`test_experiment_replay.py`). [Replay](../../logs/test/iteration-062-replay-059.log)
+- Matrix: `pio test -e native -v` passed 399/399 in CI run 48731990506 and locally (secure link 50/50, every other suite 349/349); with every SF
+  option the SF-option shards passed in the same CI run, and the SF-option fault suite 15/15 locally. Long soak, every seed in its own build:
+  16 of 16 seed and rule runs passed, no Client waited, latest SF10 first delivery frame 297. `pio run -e heltec_wifi_lora_32_V3_secure` returned 0 with
+  56,896 B static RAM and 475,664 (iteration 061; ADR-079 changes only Client Beacon handling, rebuilt in CI) B flash; the application-only
+  build returned 0. `python -m unittest discover -s tools -p "test_*.py"`
+  passed 186 of 188 with 2 skipped (matplotlib and scipy are not in the project Python; CI runs them); `python tools/check_consistency.py` passed.
+  An Orca restart stopped the local full native and build matrix; the
+  remote CI run on `02bfb0c` (all 16 jobs, ASan and UBSan, six option
+  builds) is the evidence for those, with the local suite runs above.
+  [Long soak](../../logs/test/iteration-062-long-soak.log) ·
+  [Python](../../logs/test/iteration-062-python.log)
+- Release gates: [release readiness](RELEASE_READINESS.md). Verdict
+  SOFTWARE VERIFIED, HARDWARE VALIDATION PENDING; gates 3 and 6 open,
+  gate 7 not started.
+- Physical: NOT MEASURED.
+- Next: owner decisions on required checks and a release tag; the plan
+  rerun (H25); bench items B10 and B13 when boards are available.

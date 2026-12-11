@@ -102,6 +102,7 @@ against a host stand-in that records each partition label.
 | `freshness_analysis.py` | Every number the freshness scheduling page quotes, from a raw grid | Run by hand on `logs/test/iteration-058-freshness-final-raw.csv` |
 | `experiments/engine/` | MODEL experiment engine `lora_experiment`: SF and access policies over the production selectors, SF rules, calendar and airtime accountant, with seeded channel, workload and fault processes ([contract](../research/experiments/CONTRACT.md)) | `test_experiment_engine.py` |
 | `experiments/runner.py`, `config.py`, `stats.py`, `plots.py`, `claims.py`, `configs/` | Resumable preregistered sweeps with manifests, paired statistics, figures and the claim-to-evidence matrix ([guide](../research/EXPERIMENTS.md)) | `test_experiment_framework.py` |
+| `experiments/replay.py` | Archives a finished sweep as compressed evidence, or unpacks recorded evidence for the summary and figures | `test_experiment_replay.py` |
 | `experiments/contrasts.py`, `experiments/summarize.py` | Paired contrasts between any two policies of a finished sweep, and every number of the results page | Run by hand; the summary is in `logs/test/` |
 | `experiments/host/parse_hostexp.py` | `HOSTEXP` lines of `test_experiments` to CSV with paired intervals | `test_experiment_host.py` |
 | `test_research_sync.py` | The freshness constants of the research page and Algorithm 1 against the source | Itself |

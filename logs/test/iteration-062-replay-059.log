@@ -1,0 +1,10 @@
+$ python -m tools.experiments.replay unpack logs/test/iteration-059-experiments .pio/replay059b
+calibration_smoke: 20 archived run rows available for replay
+eval_scheduling: 30690 archived run rows available for replay
+eval_sf_policy: 10560 archived run rows available for replay
+eval_robustness: 1400 archived run rows available for replay
+validation: 960 archived run rows available for replay
+Exit code: 0
+$ python -m tools.experiments.summarize .pio/replay059b > replayed-summary.txt
+$ compare replayed-summary.txt with logs/test/iteration-059-results-summary.txt without its first (command) line
+result: identical, 492 lines (cmp exit code 0)

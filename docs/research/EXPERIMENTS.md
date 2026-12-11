@@ -172,6 +172,23 @@ runs. The other engine outputs are deterministic under the contract.
 The manifest carries invocation timestamps, so compare the scenario
 files and results separately when checking reproducibility.
 
+### Replay recorded evidence
+
+The recorded evidence of a finished sweep (compressed run rows,
+statistics, aggregates and manifests, as in
+`logs/test/iteration-059-experiments/`) regenerates the results summary
+without running the engine. The unpacker refuses a manifest whose
+config hash differs from the preregistered plan.
+
+```powershell
+& $projectPython -m tools.experiments.replay unpack logs/test/iteration-059-experiments .pio/replay059
+& $projectPython -m tools.experiments.summarize .pio/replay059
+```
+
+The output equals `logs/test/iteration-059-results-summary.txt` without
+its first line (`test_experiment_replay.py`, iteration 062).
+[Replay record](../../logs/test/iteration-062-replay-059.log)
+
 ## Baseline classes
 
 `production` calls the project's existing policy implementation.

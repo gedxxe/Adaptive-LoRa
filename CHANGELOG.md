@@ -115,6 +115,14 @@ partition; the credential record and `alora_nvs` are unchanged.
   trial at once instead of climbing one SF per missed turn (ADR-078,
   ERR-117). In the 128-Client long soak every Client now delivers within
   400 frames. Gateway behavior changes; Clients are unchanged.
+- A Client's lattice anchor that no Grant has confirmed gives way to a
+  newer live Beacon that starts earlier than the anchor predicts, and a
+  reset Client sends no Request on the first Beacon of its floor's
+  session until the next one lands on that lattice (ADR-079, ERR-119).
+- [Release readiness](docs/en/RELEASE_READINESS.md): seven gates with
+  their evidence; corrected operator procedures with migration and
+  rollback; `tools/experiments/replay.py` regenerates a results summary
+  from recorded evidence.
 
 ## 0.3.0-alpha.1 — 2026-12-09
 
