@@ -43,6 +43,20 @@ class FirmwareReportTests(unittest.TestCase):
         self.assertEqual("7.8.1", parsed["libraries"]["RadioLib"])
         self.assertEqual(1796941398, parsed["source_date_epoch"])
 
+    def test_build_report_accepts_powershell_utf8_bom_and_paths_with_spaces(self):
+        with tempfile.TemporaryDirectory(prefix="build report ") as directory:
+            root = Path(directory)
+            build = root / "build files"
+            build.mkdir()
+            for name in firmware_report.OUTPUTS:
+                (build / name).write_bytes(b"test")
+            log = root / "build output.log"
+            log.write_bytes(BUILD_LOG.replace("\n", "\r\n").encode("utf-8-sig"))
+            report = root / "build report.json"
+            self.assertEqual(0, firmware_report.main(
+                ["--log", str(log), "--build-dir", str(build), "--out", str(report)]))
+            self.assertEqual(1796941398, json.loads(report.read_text(encoding="utf-8"))["source_date_epoch"])
+
     def test_app_slot_comes_from_the_partition_table(self):
         self.assertEqual(0x330000, firmware_report.app_slot_bytes(ROOT / "partitions.csv"))
 
@@ -99,7 +113,12 @@ class InventoryTests(unittest.TestCase):
                      "55.03.311/platform-espressif32.zip", "espressif32")
         errors = inventory.check(self.root)
         self.assertTrue(any("needs an exact version" in e for e in errors))
-        self.assertTrue(any("must be a release archive" in e for e in errors))
+        self.assertTrue(any("needs an exact native pin or release archive" in e for e in errors))
+
+    def test_native_platform_needs_an_exact_pin(self):
+        self.replace("platformio.ini", "platform = platformio/native@1.2.1", "platform = native")
+        self.assertTrue(any("[env:native]: platform needs an exact native pin" in e
+                            for e in inventory.check(self.root)))
 
     def test_third_party_must_match_the_pins(self):
         self.replace("tools/ci/fetch_mbedtls.sh", "VERSION=3.6.6", "VERSION=3.6.7")

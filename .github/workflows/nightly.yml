@@ -14,10 +14,14 @@ on:
     paths:
       - .github/workflows/nightly.yml
       - tools/ci/fuzz/**
+      - tools/ci/fetch_mbedtls.sh
       - tools/ci/reproducible_build.sh
       - tools/reproducible_build.py
       - platformio.ini
       - tools/ci/osv_check.py
+      - tools/ci/platformio.txt
+      - tools/ci/requirements.txt
+      - tools/native_secure_crypto.py
 
 permissions:
   contents: read
@@ -40,7 +44,7 @@ jobs:
   native-heavy:
     name: Native (${{ matrix.name }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: ${{ matrix.job_minutes }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,14 +53,20 @@ jobs:
             args: -f test_secure_link
             flags: ""
             sanitize: "1"
+            run_minutes: 45
+            job_minutes: 60
           - name: long soak
             args: -f test_secure_link
             flags: -DADAPTIVE_LORA_LONG_SOAK=1
             sanitize: "0"
+            run_minutes: 90
+            job_minutes: 105
           - name: HOST_SM experiments
             args: -f test_experiments
             flags: -DADAPTIVE_LORA_HOST_EXPERIMENTS=1
             sanitize: "0"
+            run_minutes: 195
+            job_minutes: 210
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,11 +78,14 @@ jobs:
         run: python -m pip install --require-hashes -r tools/ci/platformio.txt
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.platformio
-          key: pio-native-${{ runner.os }}-${{ hashFiles('platformio.ini', 'tools/ci/platformio.txt') }}
+          path: |
+            ~/.platformio/platforms
+            ~/.platformio/packages
+          key: pio-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('platformio.ini', 'tools/ci/platformio.txt') }}
       - name: Fetch the pinned Mbed TLS sources
         run: echo "ADAPTIVE_LORA_MBEDTLS_DIR=$(sh tools/ci/fetch_mbedtls.sh "$RUNNER_TEMP/mbedtls" | tail -1)" >> "$GITHUB_ENV"
       - name: Run
+        timeout-minutes: ${{ matrix.run_minutes }}
         env:
           PLATFORMIO_BUILD_FLAGS: ${{ matrix.flags }}
           ADAPTIVE_LORA_SANITIZE: ${{ matrix.sanitize }}
@@ -98,7 +111,7 @@ jobs:
   fuzz:
     name: Fuzzing (15 min per target)
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,24 +119,27 @@ jobs:
       - name: Build the fuzz targets
         run: sh tools/ci/fuzz/build.sh .ci/fuzz
       - name: Restore the corpus of earlier runs
+        id: fuzz-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ci/fuzz/corpus
-          key: fuzz-corpus-${{ github.run_id }}
-          restore-keys: fuzz-corpus-
+          key: fuzz-corpus-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci/fuzz/**', 'tools/ci/fetch_mbedtls.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci/fuzz/**', 'tools/ci/fetch_mbedtls.sh') }}-
       - name: Fuzz
+        timeout-minutes: 95
         run: sh tools/ci/fuzz/run.sh .ci/fuzz 900
       - name: Keep the grown corpus
         if: success()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ci/fuzz/corpus
-          key: fuzz-corpus-${{ github.run_id }}
+          key: ${{ steps.fuzz-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: always()
         with:
           name: fuzz-crashes
           path: .ci/fuzz/artifacts/
+          if-no-files-found: ignore
           retention-days: 30
 
   experiments:
@@ -163,8 +179,10 @@ jobs:
         run: python -m pip install --require-hashes -r tools/ci/platformio.txt
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.platformio
-          key: pio-esp32-${{ runner.os }}-${{ hashFiles('platformio.ini', 'tools/ci/platformio.txt') }}
+          path: |
+            ~/.platformio/platforms
+            ~/.platformio/packages
+          key: pio-esp32-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('platformio.ini', 'tools/ci/platformio.txt') }}
       - name: Two clean builds give the same images
         run: sh tools/ci/reproducible_build.sh "$FIRMWARE_ENV" ci-logs
 

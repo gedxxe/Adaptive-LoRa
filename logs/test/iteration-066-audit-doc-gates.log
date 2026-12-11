@@ -1,0 +1,4 @@
+$ python tools/check_consistency.py && python -m tools.experiments.claims --check && python tools/ci/inventory.py
+PASS: selected current-document consistency (0 errors)
+inventory: 0 errors
+Exit code: 0

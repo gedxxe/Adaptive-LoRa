@@ -1,0 +1,16 @@
+$ python .pio/audit-capture-stall.py (baseline fixture, injected 200 ms read stall)
+test_long_partial_line_is_streamed_with_4096_byte_reads (test_capture_bench.CaptureTests.test_long_partial_line_is_streamed_with_4096_byte_reads) ... FAIL
+
+======================================================================
+FAIL: test_long_partial_line_is_streamed_with_4096_byte_reads (test_capture_bench.CaptureTests.test_long_partial_line_is_streamed_with_4096_byte_reads)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\tools\test_capture_bench.py", line 182, in test_long_partial_line_is_streamed_with_4096_byte_reads
+    self.assertEqual(0, self.run_capture(["--board", "FAKE_BOARD", "--no-status"]))
+AssertionError: 0 != 1
+
+----------------------------------------------------------------------
+Ran 1 test in 1.889s
+
+FAILED (failures=1)
+Exit code: 1

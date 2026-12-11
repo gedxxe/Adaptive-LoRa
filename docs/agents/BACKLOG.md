@@ -204,7 +204,9 @@ Agents can do these without hardware.
   heard only in a boosted SF10 slot; find why 2.8 % of DATA receive
   windows go unobserved, 20 of 29 of them at SF7; or both. Needs an ADR.
   [Error log](../en/ERROR_LOG.md#err-117--sf10-clients-can-miss-the-400-frame-first-delivery-bound)
-- **H23. CI follow-ups.** Owner settings: required status checks or a
+- **H23. CI follow-ups.** Iteration 066 added the secure envelope and
+  credential loader fuzz targets and pinned Unity 2.6.1 and the native
+  platform 1.2.1. Owner settings: required status checks or a
   ruleset for `main`, and the dependency graph for dependency review
   ([CI](../en/CI.md#required-checks)). Agent work: libFuzzer targets for
   the secure envelope and the credential loader with fixed test keys;

@@ -14,6 +14,8 @@ from unittest.mock import patch
 
 import capture_bench as capture
 
+FIXTURE_WATCHDOG_SECONDS = 60
+
 
 class Port:
     def __init__(self, owner, **kwargs):
@@ -41,13 +43,17 @@ class Port:
         self.owner.read_sizes.append(size)
         self.owner.entered.set()
         if self.owner.block:
-            self.owner.release.wait(2)
+            self.owner.release.wait()
         if self.owner.disconnect and self.reads:
             raise OSError("Simulated disconnect")
         self.reads += 1
         result = self.data[self.offset:self.offset + size]
         self.offset += len(result)
         if not result:
+            # Starting the next read means the previous chunk was written.
+            with self.owner.progress:
+                self.owner.drained.add(self.port)
+                self.owner.progress.notify_all()
             time.sleep(0.001)
         return result
 
@@ -61,6 +67,9 @@ class Backend:
         self.opened, self.lines, self.read_sizes = [], [], []
         self.short_write = self.disconnect = self.block = False
         self.entered, self.release = threading.Event(), threading.Event()
+        self.progress = threading.Condition()
+        self.drained = set()
+        self.expected_ports = 0
 
     def Serial(self, **kwargs):
         return Port(self, **kwargs)
@@ -69,42 +78,51 @@ class Backend:
 class CaptureTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="adaptive-lora-capture-test-")
+        self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
         self.out = self.directory / "run"
         self.backend = Backend()
         self.interrupt = False
         backend = self.backend
 
-        def event():
-            value = threading.Event()
-            wait = value.wait
+        test = self
 
-            def bounded_wait(seconds):
-                if backend.block:
-                    backend.entered.wait(0.5)
-                result = wait(min(seconds, 0.03))
-                if self.interrupt:
+        class StopEvent(threading.Event):
+            def set(self):
+                with backend.progress:
+                    super().set()
+                    backend.progress.notify_all()
+
+            def wait(self, _seconds):
+                if backend.block or test.interrupt:
+                    if not backend.entered.wait(FIXTURE_WATCHDOG_SECONDS):
+                        raise AssertionError("Fake reader did not start")
+                if test.interrupt:
                     raise KeyboardInterrupt
-                return result
-            value.wait = bounded_wait
-            return value
+                if not backend.block:
+                    with backend.progress:
+                        if not backend.progress.wait_for(
+                                lambda: self.is_set() or len(backend.drained) == backend.expected_ports,
+                                FIXTURE_WATCHDOG_SECONDS):
+                            raise AssertionError("Fake readers did not drain")
+                return self.is_set()
 
         self.patches = [patch.object(capture, "serial", types.SimpleNamespace(Serial=backend.Serial, VERSION="fake")),
-                        patch.object(capture, "threading", types.SimpleNamespace(Event=event, Thread=threading.Thread)),
-                        patch.object(capture, "FINAL_STATUS_SECONDS", 0.01), patch.object(capture, "JOIN_SECONDS", 0.1)]
+                        patch.object(capture, "threading", types.SimpleNamespace(Event=StopEvent, Thread=threading.Thread)),
+                        patch.object(capture, "FINAL_STATUS_SECONDS", 0.01),
+                        patch.object(capture, "JOIN_SECONDS", FIXTURE_WATCHDOG_SECONDS)]
         for p in self.patches:
             p.start()
+            self.addCleanup(p.stop)
 
     def tearDown(self):
         self.backend.release.set()
         for port in self.backend.opened:
-            self.assertTrue(port.closed.wait(1), "Fake port did not close")
-        for p in reversed(self.patches):
-            p.stop()
-        self.temp.cleanup()
+            self.assertTrue(port.closed.wait(FIXTURE_WATCHDOG_SECONDS), "Fake port did not close")
 
     def run_capture(self, args=None):
         args = args if args is not None else ["--board", "FAKE_BOARD"]
+        self.backend.expected_ports = sum(arg in ("--board", "--gateway", "--client") for arg in args)
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return capture.main(args + ["--seconds", "1", "--out", str(self.out)])
 
@@ -232,7 +250,8 @@ class CaptureTests(unittest.TestCase):
 
     def test_unjoined_reader_is_incomplete_not_success(self):
         self.backend.block = True
-        self.assertEqual(1, self.run_capture(["--board", "FAKE_BOARD", "--no-status"]))
+        with patch.object(capture, "JOIN_SECONDS", 0):
+            self.assertEqual(1, self.run_capture(["--board", "FAKE_BOARD", "--no-status"]))
         self.assertEqual("ERROR", self.record()["state"])
         self.assertEqual(["board"], self.record()["unjoined_workers"])
         self.assertIn("Unjoined writers: hashes/lengths are not finalized", self.record()["quality_flags"])

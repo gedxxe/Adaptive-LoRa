@@ -1,0 +1,6 @@
+PLATFORMIO_CORE\packages\toolchain-xtensa-esp-elf\bin\xtensa-esp-elf-ld.exe: SDK panic core dump writer is not suppressed
+PLATFORMIO_CORE\packages\toolchain-xtensa-esp-elf\bin\xtensa-esp-elf-ld.exe: SDK core dump initialization is not suppressed
+4200001c T __wrap_esp_core_dump_init
+42000010 T __wrap_esp_core_dump_write
+42000000 T entry
+both_wraps=0 without_writer_wrap=1 without_init_wrap=1

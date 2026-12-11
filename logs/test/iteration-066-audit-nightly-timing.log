@@ -1,0 +1,9 @@
+$ gh run view 48797063502 --json jobs (job names, start and end times, conclusions)
+Reproducible firmware build	2026-12-11T13:56:37Z	2026-12-11T13:59:14Z	success
+Native (HOST_SM experiments)	2026-12-11T13:56:36Z	2026-12-11T14:12:47Z	success
+Fuzzing (15 min per target)	2026-12-11T13:56:36Z	2026-12-11T14:41:56Z	success
+Native (sanitized secure link)	2026-12-11T13:56:36Z	2026-12-11T14:11:47Z	success
+Calibration plan (MODEL)	2026-12-11T13:56:37Z	2026-12-11T13:57:02Z	success
+Native (long soak)	2026-12-11T13:56:37Z	2026-12-11T14:42:01Z	success
+Known vulnerabilities in locked packages	2026-12-11T13:56:36Z	2026-12-11T13:56:47Z	success
+Exit code: 0

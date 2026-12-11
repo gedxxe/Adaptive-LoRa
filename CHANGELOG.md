@@ -132,6 +132,10 @@ partition; the credential record and `alora_nvs` are unchanged.
 - A Client that only had no sample keeps its SF when its Request arrives
   in the boosted SF10 slot with an SF9 margin, instead of starting an
   SF10 trial (ADR-081, ERR-121).
+- The firmware no longer writes core dumps to flash (ADR-082, ERR-108).
+  CI fuzzes the secure envelope and the credential loader.
+- A failed radio reinitialization no longer leaves the driver reporting
+  ready (ERR-122).
 - [Release readiness](docs/en/RELEASE_READINESS.md): seven gates with
   their evidence; corrected operator procedures with migration and
   rollback; `tools/experiments/replay.py` regenerates a results summary
