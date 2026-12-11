@@ -93,8 +93,12 @@ class ExperimentEngine(unittest.TestCase):
         sf = [f"sf:{p},{'adapted' if p.startswith('FIXED_') else 'production'}" for p in self.sf_policies]
         adapted = {"MAX_AGE", "EDF_DEADLINE", "MAX_NORM_AGE", "ALOHA"}
         access = [f"access:{p},{'adapted' if p in adapted else 'production'}" for p in self.access_policies]
-        access.insert(2, "access:FR_GW_DUTY_RATIO,production")
-        access.insert(3, "access:FR_GW_DUTY_LINEAR,production")
+        access[2:2] = [
+            "access:ROTATION_IDLE_EXEMPT,adapted",
+            "access:FRESHNESS_IDLE_EXEMPT,adapted",
+            "access:FR_GW_DUTY_RATIO,production",
+            "access:FR_GW_DUTY_LINEAR,production",
+        ]
         self.assertEqual(listing.stdout.splitlines(), sf + access)
         run, clients, output = self.run_model("# default scenario\n")
         self.assertEqual(list(run), self.headers[0])
