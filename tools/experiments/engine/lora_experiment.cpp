@@ -422,7 +422,8 @@ private:
         ++fs.requests;
         input_.history[p].request();
         auto& peer = peers_[p];
-        if (rsf > requestSfFor(input_.profiles[p])) peer.hold = kRequestBoostHold;
+        const bool boosted = rsf > requestSfFor(input_.profiles[p]);
+        if (boosted) peer.hold = kRequestBoostHold;
         if (e_.sf.adaptive) {
             auto& adr = peer.adr;
             if (adr.boot != node.boot) adr = AdrState{};
@@ -433,6 +434,9 @@ private:
             }
             adr.boot = node.boot;
             adr.lastRequest = peer.opportunity;
+            // As MulticlientLink::gatewayRequest does for a Request that only
+            // a boosted SF10 slot carried (ADR-078).
+            if (boosted) startAdrFromBoostedRequest(adr, peer.opportunity);
             result.sf = std::min(result.sf, adr.desired);
             adr.reservedSf = std::max(adr.reservedSf, result.sf);
         }
@@ -542,9 +546,9 @@ private:
 
 enum class EventKind { RESET, FINISH, ARRIVAL, LAUNCH };
 struct Event {
-    double at;
-    EventKind kind;
-    uint16_t position;
+    double at = 0;
+    EventKind kind = EventKind::RESET;
+    uint16_t position = 0;
     uint32_t boot = 0;
     Sample sample{};
 };

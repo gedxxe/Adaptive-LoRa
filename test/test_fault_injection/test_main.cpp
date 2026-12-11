@@ -304,6 +304,10 @@ void long_randomized_stress_keeps_every_invariant() {
     constexpr unsigned kDrainFrames = 80;  // No faults and no new samples: every record must arrive.
     Fleet fleet(kClients, 6);
     soak::Rng rng(20261210);
+    // Samples, resets, brownouts and jams draw from their own stream, so a
+    // protocol change that alters the packet count cannot change the fault
+    // schedule or skip the faults the last assertions require (ERR-119).
+    soak::Rng schedule(20261211);
     uint64_t jamUntil = 0;
     unsigned gatewayResets = 0, clientResets = 0, brownouts = 0, injected = 0;
     fleet.net.drop = [&](MessageType, size_t, size_t, uint64_t at) { return at < jamUntil || rng.perMille(120); };
@@ -311,7 +315,7 @@ void long_randomized_stress_keeps_every_invariant() {
     for (unsigned frame = 0; frame < kFrames; ++frame) {
         const unsigned dataBefore = fleet.net.clientDataTx;
         for (size_t i = 0; i < kClients; ++i)
-            if (frame + kDrainFrames < kFrames && rng.perMille(700)) fleet.submit(i);
+            if (frame + kDrainFrames < kFrames && schedule.perMille(700)) fleet.submit(i);
         const uint64_t end = (fleet.net.now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs;
         while (fleet.net.now < end) {
             fleet.net.tick();
@@ -331,20 +335,20 @@ void long_randomized_stress_keeps_every_invariant() {
                                  "DATA attempts exceed the retry rounds of one frame");
         for (const auto& q : fleet.queues) TEST_ASSERT_TRUE(q.depth() <= kPayloadQueueDepth);
         if (frame + kDrainFrames < kFrames) {
-            if (rng.perMille(15)) { fleet.restartGateway(); ++gatewayResets; }
-            if (rng.perMille(30)) { fleet.restartClient(rng.below(kClients)); ++clientResets; }
-            if (rng.perMille(8)) {
+            if (schedule.perMille(15)) { fleet.restartGateway(); ++gatewayResets; }
+            if (schedule.perMille(30)) { fleet.restartClient(schedule.below(kClients)); ++clientResets; }
+            if (schedule.perMille(8)) {
                 fleet.restartGateway();
                 for (size_t i = 0; i < kClients; ++i) fleet.restartClient(i);
                 ++brownouts;
             }
-            if (rng.perMille(10)) jamUntil = fleet.net.now + uint64_t(2 + rng.below(8)) * kAdaptivePeriodUs;
+            if (schedule.perMille(10)) jamUntil = fleet.net.now + uint64_t(2 + schedule.below(8)) * kAdaptivePeriodUs;
         } else {
             fleet.net.drop = nullptr;  // The faults end; the fleet drains.
             fleet.net.delay = nullptr;
         }
     }
-    std::printf("STRESS,seed=20261210,frames=%u,clients=%u,submitted=%u,queue_full=%u,stored=%u,offers=%u,"
+    std::printf("STRESS,seed=20261210,schedule_seed=20261211,frames=%u,clients=%u,submitted=%u,queue_full=%u,stored=%u,offers=%u,"
                 "duplicate_offers=%u,gateway_resets=%u,client_resets=%u,brownouts=%u,replays=%u,record_duplicates=%u\n",
                 kFrames, unsigned(kClients), fleet.submitted, fleet.refusedFull, unsigned(fleet.app.stored.size()),
                 fleet.app.offers, fleet.app.duplicateOffers, gatewayResets, clientResets, brownouts, injected,
@@ -500,6 +504,40 @@ void replayed_old_session_beacons_are_refused_by_the_session_floor() {
     TEST_ASSERT_EQUAL_UINT32(4, net.client().security->sessionFloor());
 }
 
+// ERR-119, ADR-079. After a reset a Client has its session floor but no
+// lattice anchor. A stale copy of an older Beacon of the live session can
+// become its first, unconfirmed anchor; every live Beacon then misses that
+// lattice. Found by the SF-option stress run, where the Client stayed out
+// for 110 periods. An unconfirmed anchor gives way to a newer frame after a
+// period and a guard without an accepted Beacon, so the Client rejoins.
+void stale_beacon_after_a_reset_cannot_lock_out_the_live_session() {
+    LinkPair net(1, AcceptAll::sink, nullptr);
+    const uint8_t sample[4] = {9, 8, 7, 6};
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
+    net.runFrames(42);
+    TEST_ASSERT_FALSE(net.client().port->pending());  // The exchange confirmed session 1.
+    std::vector<CapturedPacket> old;  // Session 1 Beacons, in frame order.
+    for (const auto& p : net.history) if (MessageType(p.bytes[3]) == MessageType::BEACON) old.push_back(p);
+    TEST_ASSERT_TRUE(old.size() >= 10);
+    TEST_ASSERT_EQUAL_UINT32(1, net.client().security->sessionFloor());
+    // Restart the Client right after a live Beacon, so the stale copy is
+    // its first Beacon and the next live one is about one period away.
+    net.runUntil((net.now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs + 2000000);
+    net.restart(1);  // The Gateway stays in session 1; the Client keeps its floor.
+    bool injected = false;
+    while (!injected) { net.tick(); injected = net.inject(1, old[5]); }
+    net.runUntil(net.now + 1000000);
+    const uint32_t staleFrame = get32(old[5].bytes + 16);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(staleFrame, net.client().link->telemetry().frame,
+                                     "The stale copy was not the reset Client's first anchor");
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
+    net.runFrames(8);
+    // The Gateway may already count the next lattice point.
+    TEST_ASSERT_TRUE_MESSAGE(net.client().link->telemetry().frame + 1 >= net.gateway().link->telemetry().frame,
+                             "The Client did not re-anchor to the live session");
+    TEST_ASSERT_FALSE_MESSAGE(net.client().port->pending(), "The Client did not deliver after the stale anchor");
+}
+
 // A Client that has never confirmed a session has no floor. Beacons of an
 // unconfirmed session elicit Requests that back off: 1, 1, 2, 4, 8 and then
 // 16 periods apart, so replays cannot spend its airtime budget.
@@ -574,6 +612,7 @@ int main() {
     RUN_TEST(soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning);
     RUN_TEST(missed_beacon_replay_moves_the_request_at_most_by_the_tolerance);
     RUN_TEST(replayed_old_session_beacons_are_refused_by_the_session_floor);
+    RUN_TEST(stale_beacon_after_a_reset_cannot_lock_out_the_live_session);
     RUN_TEST(requests_to_an_unconfirmed_session_back_off);
     RUN_TEST(beacon_anchor_expires_after_an_hour_without_beacons);
     return UNITY_END();

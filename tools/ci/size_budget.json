@@ -1,0 +1,11 @@
+{
+  "comment": "Firmware resource budget checked by tools/ci/firmware_report.py. The baseline is the default build at iteration 060. Raising max_bytes needs a reason in the pull request and the build memory (docs/en/CI.md).",
+  "ram": {
+    "baseline_bytes": 56896,
+    "max_bytes": 61440
+  },
+  "flash": {
+    "baseline_bytes": 475728,
+    "max_bytes": 524288
+  }
+}

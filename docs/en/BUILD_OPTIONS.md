@@ -3,10 +3,12 @@
 [Home](../../README.md) · [Setup and field test](BENCH_RUNBOOK.md) · [Protocol](SCHEDULED_LINK.md) · [Results](PROGRESS.md) · [简体中文](../zh-CN/BUILD_OPTIONS.md)
 
 The factory image is `pio run -e heltec_wifi_lora_32_V3_secure` with no
-options. Each option below is a compile-time macro. Build every board of a
-run with the same options and record them with the run. The Gateway
+options. Install the project toolchain first. Each option below is a
+compile-time macro. Build every board of a run with the same options and
+record them with the run. The Gateway
 reports its SF options and its group selection rule in `SCHEDULE_CONFIG`,
 and every board reports `loop_watchdog` in `STATUS`.
+[Toolchain setup](../agents/VERIFY.md#prerequisites)
 
 ## Firmware options
 
@@ -23,14 +25,13 @@ and every board reports `loop_watchdog` in `STATUS`.
 
 Combined SF options appear joined by `+`, for example
 `adr_options=request_sf_start+sf10_retry`, and the factory image reports
-`adr_options=none`. The SF options and the scheduler rule only change
-the Gateway's decisions, so Clients can keep the factory image of the
-same release. The
-application-only option only changes Clients. Invalid values stop the
-build.
+`adr_options=none`. The SF options and the scheduler rule change Gateway
+decisions. The application-only option changes the default Client
+workload. Omit macros marked `defined` to turn them off. A value of `0`
+still defines the macro.
 
 **Evidence.** The default policy is Algorithm 3 with the session-start
-rules of ADR-060. The SF options are host-model results and are NOT
+rules of ADR-060 and the boosted Request rule of ADR-078. The SF options are host-model results and are NOT
 MEASURED in the field. The request-margin start relies on the
 Request-to-DATA SNR offset: in the 24-hour rotation model it cost
 2.4–3.8% of the deliveries, because a session that starts above its need
@@ -46,23 +47,35 @@ stays off until a bench run compares both rules.
 
 ## Build an option image
 
-Use a separate build directory for each option set, so the factory build
-stays unchanged. This example builds and uploads a Kalman Gateway on
-Windows. Replace `COMx` with the observed port.
+Use a separate build directory and a dedicated shell for each option
+set. The following five sets and the factory image cover the firmware
+matrix in [CI](CI.md#what-each-gate-checks).
+
+| Build directory | `PLATFORMIO_BUILD_SRC_FLAGS` |
+|---|---|
+| `.pio/secure-app-build` | `-DADAPTIVE_LORA_SECURE_APP_ONLY=1` |
+| `.pio/secure-freshness` | `-DADAPTIVE_LORA_SCHEDULER=1` |
+| `.pio/secure-ewma-options` | `-DADAPTIVE_LORA_ADR_RULE=1 -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1` |
+| `.pio/secure-kalman-debug` | `-DADAPTIVE_LORA_ADR_RULE=2 -DADAPTIVE_LORA_LOOP_WATCHDOG=0` |
+| `.pio/secure-fixed-sf` | `-DADAPTIVE_LORA_FIXED_SF_COMPARISON=1` |
+
+In PowerShell, select the directory and flags from one row and build.
+Use a single quoted value for all its flags.
 
 ```powershell
-cmd /d /c 'set PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_ADR_RULE=2&&set PLATFORMIO_BUILD_DIR=.pio/adr-kalman&&pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx'
+$env:PLATFORMIO_BUILD_DIR = '.pio/secure-freshness'
+$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SCHEDULER=1'
+pio run -e heltec_wifi_lora_32_V3_secure
 ```
 
-Separate several macros with spaces inside one quoted value:
-
-```powershell
-cmd /d /c 'set "PLATFORMIO_BUILD_SRC_FLAGS=-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_SF10_RETRY=1"&&set PLATFORMIO_BUILD_DIR=.pio/sf-options&&pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx'
-```
-
-When provisioning a board that runs an option image, pass its artifacts
-to the installer with `--build-dir .pio/adr-kalman/heltec_wifi_lora_32_V3_secure`.
-Send `status` after the upload and check the reported tokens.
+In a POSIX shell, set the same variables on the `pio` command with
+`PLATFORMIO_BUILD_DIR=… PLATFORMIO_BUILD_SRC_FLAGS='…' pio run -e heltec_wifi_lora_32_V3_secure`.
+To upload an option image, use the same directory and flags with
+`-t upload --upload-port COMx`, replacing `COMx` with the observed port.
+Pass the matching artifacts to the installer, for example
+`--build-dir .pio/secure-freshness/heltec_wifi_lora_32_V3_secure`.
+Send `status` after upload and check the reported options.
+[Upload and provision](BENCH_RUNBOOK.md)
 
 ## Host options
 

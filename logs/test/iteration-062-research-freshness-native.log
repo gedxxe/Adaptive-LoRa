@@ -1,0 +1,118 @@
+Build directory: .pio/062-research-freshness-native
+$ pio test -e native -f test_scheduler -f test_delivery -v
+Collected 20 tests (test_adr_policy, test_airtime, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_delivery in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_delivery\test_main.cpp:783:ack_means_application_acceptance_not_durability:PASS
+test\test_delivery\test_main.cpp:784:durable_stage_is_reported_only_by_the_sink:PASS
+test\test_delivery\test_main.cpp:785:refusing_sink_never_produces_an_ack:PASS
+test\test_delivery\test_main.cpp:786:boolean_receiver_keeps_its_meaning:PASS
+test\test_delivery\test_main.cpp:787:sink_duration_is_measured:PASS
+test\test_delivery\test_main.cpp:788:replayed_packet_counts_as_radio_but_not_authenticated:PASS
+test\test_delivery\test_main.cpp:789:ordered_queue_keeps_order_and_refuses_when_full:PASS
+test\test_delivery\test_main.cpp:790:drop_oldest_evicts_a_sample_the_link_does_not_own:PASS
+test\test_delivery\test_main.cpp:791:latest_value_replaces_the_waiting_sample:PASS
+test\test_delivery\test_main.cpp:792:latest_value_refreshes_the_uncommitted_sample:PASS
+test\test_delivery\test_main.cpp:793:latest_value_never_replaces_another_submitters_sample:PASS
+test\test_delivery\test_main.cpp:794:latest_value_refreshes_after_a_turn_without_a_request:PASS
+test\test_delivery\test_main.cpp:795:attempts_are_bounded_and_expiry_is_counted:PASS
+test\test_delivery\test_main.cpp:796:not_admitted_sample_is_dropped_and_counted:PASS
+test\test_delivery\test_main.cpp:797:submitted_bytes_are_copied_at_once:PASS
+test\test_delivery\test_main.cpp:798:another_submitter_cannot_hide_an_outcome:PASS
+test\test_delivery\test_main.cpp:799:record_header_carries_stream_and_wrapping_sequence:PASS
+test\test_delivery\test_main.cpp:800:store_and_forward_survives_power_loss:PASS
+test\test_delivery\test_main.cpp:801:store_failures_are_reported_never_hidden:PASS
+test\test_delivery\test_main.cpp:802:invalid_queue_settings_are_refused:PASS
+test\test_delivery\test_main.cpp:803:queue_matches_its_reference_model:PASS
+test\test_delivery\test_main.cpp:804:record_filter_detects_duplicates_across_the_sequence_wrap:PASS
+test\test_delivery\test_main.cpp:805:record_filter_keeps_the_previous_stream_after_a_client_restart:PASS
+test\test_delivery\test_main.cpp:806:record_sink_strips_the_header_and_delivers_once:PASS
+test\test_delivery\test_main.cpp:807:lost_ack_resend_reaches_the_application_once:PASS
+test\test_delivery\test_main.cpp:808:without_record_sink_a_resent_sample_is_delivered_twice:PASS
+test\test_delivery\test_main.cpp:809:store_and_forward_record_is_delivered_once_across_a_client_reset:PASS
+RESOURCE,host_only=1,sizeof_payload_queue=728,sizeof_record_filter=3072,sizeof_record_sink=3108,sizeof_restart_guard=80,sizeof_radio_supervisor=56,sizeof_link=15808,sizeof_telemetry=144
+RESOURCE,host_only=1,queue_submit_full_ns=229,record_filter_check_accept_ns=10,duplicates=99936
+test\test_delivery\test_main.cpp:810:resource_report_host_only:PASS
+
+-----------------------
+28 Tests 0 Failures 0 Ignored
+OK
+
+--------------- native:test_delivery [PASSED] Took 10.13 seconds ---------------
+
+Processing test_scheduler in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_scheduler\test_main.cpp:418:freshness_groups_always_fit_and_are_canonical:PASS
+test\test_scheduler\test_main.cpp:419:estimates_follow_poll_outcomes:PASS
+test\test_scheduler\test_main.cpp:420:saturation_guard_breaks_the_poll_rate_feedback:PASS
+REVISIT,registry=40,sweep=21,bound=81,worst_gap=42
+test\test_scheduler\test_main.cpp:421:revisit_bound_holds_against_a_hostile_demand_mix:PASS
+HOMOGENEOUS,registry=24,sweep=8,worst_gap=10,last_irregular_turn=90
+test\test_scheduler\test_main.cpp:422:homogeneous_demand_is_served_in_round_robin_order:PASS
+test\test_scheduler\test_main.cpp:423:clients_accept_any_increasing_registered_group:PASS
+E2E,rule=ROTATION,seed=11,clients=10,frames=160,normalized_age=1.083,fast_age=2.669,slow_age=0.687,fast_over_2T=0.667,slow_over_2T=0.000
+E2E,rule=FRESHNESS,seed=11,clients=10,frames=160,normalized_age=0.702,fast_age=1.017,slow_age=0.623,fast_over_2T=0.000,slow_over_2T=0.000
+E2E,rule=ROTATION,seed=12,clients=10,frames=160,normalized_age=1.177,fast_age=2.938,slow_age=0.737,fast_over_2T=0.714,slow_over_2T=0.000
+E2E,rule=FRESHNESS,seed=12,clients=10,frames=160,normalized_age=0.677,fast_age=0.948,slow_age=0.610,fast_over_2T=0.000,slow_over_2T=0.000
+test\test_scheduler\test_main.cpp:424:freshness_rule_serves_mixed_reporting_better_end_to_end:PASS
+
+-----------------------
+7 Tests 0 Failures 0 Ignored
+OK
+
+-------------- native:test_scheduler [PASSED] Took 129.64 seconds --------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_airtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_delivery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_experiments           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fault_injection       SKIPPED
+heltec_wifi_lora_32_V3_secure  test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fuzz                  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_model_check           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_recovery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_scheduler             SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_airtime               SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_delivery              PASSED    00:00:10.130
+native                         test_display               SKIPPED
+native                         test_experiments           SKIPPED
+native                         test_fault_injection       SKIPPED
+native                         test_frame_codec           SKIPPED
+native                         test_fuzz                  SKIPPED
+native                         test_model_check           SKIPPED
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_recovery              SKIPPED
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               SKIPPED
+native                         test_scheduler             PASSED    00:02:09.644
+native                         test_secure_link           SKIPPED
+native                         test_serial_logger         SKIPPED
+native                         test_sx1262_adapter        SKIPPED
+================= 35 test cases: 35 succeeded in 00:02:19.774 =================
+Exit code: 0

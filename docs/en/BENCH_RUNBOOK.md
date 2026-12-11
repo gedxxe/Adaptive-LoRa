@@ -20,8 +20,10 @@ Wait for a confirmed port before upload or capture.
 
 ## Flash the firmware
 
-Every board, Gateway or Client, runs the same image. Close any open
-monitor and replace `COMx` with the board's observed port.
+Set up the project Python and PlatformIO from the checkout root. Every
+board, Gateway or Client, runs the same image. Close any open monitor
+and replace `COMx` with the board's observed port.
+[Toolchain setup](../agents/VERIFY.md#prerequisites)
 
 ```powershell
 pio device list
@@ -43,8 +45,8 @@ flash encryption. The test boards store credentials in plaintext.
 
 ## Provision a new network
 
-1. In a trusted environment using PlatformIO's Python, install the
-   generator dependencies once. Describe the network in a
+1. Use the project Python on the trusted provisioning host. The
+   toolchain setup installs the generator dependencies. Describe the network in a
    [deployment profile](CONFIGURATION.md#deployment-profiles): registry
    size, frequency, TX power, the [regional RF profile](RF_PROFILES.md),
    the antenna gain and feeder loss of the installation, the payload
@@ -53,13 +55,14 @@ flash encryption. The test boards store credentials in plaintext.
    describes one Gateway and Client 2.
 
    ```sh
-   python -m pip install cryptography esp-idf-nvs-partition-gen==0.2.0
    python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
    ```
 
-   On Windows, use `& (Join-Path $env:USERPROFILE '.platformio/penv/Scripts/python.exe')`
-   if `python` points to another interpreter. Quote any paths with
-   spaces. Use the images only after the generator reports success.
+   Quote any paths with spaces. Use the images only after the generator
+   reports success. For a host-only check, generate test images in a
+   temporary directory outside the checkout, run the offline tests and
+   remove the test images and manifest afterward.
+   [Offline checks](SECURE_DEPLOYMENT.md#install)
 
    The generator refuses a network that its regional profile does not
    permit on this board, and names the firmware's reason, for example
@@ -69,14 +72,18 @@ flash encryption. The test boards store credentials in plaintext.
    frequency, power and antenna values with those of the actual site
    before radiating.
 
-2. Flash the firmware, then install the board's own image. Repeat for each
-   Client with its `client-N.bin` and its observed port.
+2. Flash the firmware, then check the board's own image with the
+   installation command below without `--apply`. Rerun with `--apply`
+   when the checks pass. Repeat for each Client with its `client-N.bin`
+   and its observed port. Use the installer Python selected in the
+   secure deployment guide. [Installer Python](SECURE_DEPLOYMENT.md#select-the-installer-python)
 
    ```sh
    python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply
    ```
 
-3. Press RESET and send `status`. Check the role and node ID.
+3. Press RESET and send `status`. Check the role, the node ID, the
+   credential generation, `stored_schema=3` and the selected profile.
 
 The installer checks the ESP32-S3 protection state, the flash size, the
 partition table and the installed application against the local build.
@@ -89,27 +96,34 @@ them out of Git and shared logs. Give each board only its own image.
 
 ## Update a provisioned network
 
-Upload the new firmware to each board with the [flash command](#flash-the-firmware).
-Skip credential generation and installation. Wire v7 needs the same
-release on the Gateway and every Client, so update all boards of a network
-before the next run.
+For a layout- and credential-compatible update, upload the new firmware
+to each board with the flash command. Keep `alora_nvs` intact. Match
+the wire version, schedule revision and build options across the entire
+network before resuming service. [Flash command](#flash-the-firmware) ·
+[Migrate or roll back firmware](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
 
 ## Migrate a board provisioned before 0.3.0
 
 Releases before `0.3.0` kept the role and credentials in the default
 `nvs` partition, which the Arduino core can format at startup (ERR-023).
-After uploading `0.3.0` such a board reports `PROVISIONING` with the radio
-off. Copy its existing record into `alora_nvs` without generating new
-credentials:
+Keep the board on the bench and upload the current image first. A board
+that has no record in `alora_nvs` reports `PROVISIONING` with the radio
+off. Use the installer Python to run the following command without
+`--apply` as a preflight. Rerun with `--apply` to copy the old partition
+into `alora_nvs`.
 
 ```sh
 python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 ```
 
-The installer first checks that the default `nvs` partition holds both
-the `alora_v7cfg` and `alora_sec` namespaces. Press RESET and check
-`status`. The copy in `nvs` is no longer read. If the default partition
+The installer checks for both `alora_v7cfg` and `alora_sec` in default
+`nvs`. Use this route when the target is empty or holds data from an
+earlier layout. If the target holds a current network's NVS data, keep
+it and use that network's recovery procedure. Reset and check `status`.
+The current firmware reads the new copy. Schema 1 or 2 still needs a
+regional RF profile before the radio starts. If the default partition
 was already formatted, provision a new generation for the whole network.
+[Recover a Gateway session](SECURE_DEPLOYMENT.md#recover-a-gateway-session)
 
 <a name="add-a-regional-rf-profile-to-an-older-record"></a>
 
@@ -139,8 +153,13 @@ profile. After the firmware upload such a board reports
    reboot
    ```
 
-   `config save` writes schema 3 only if the whole record passes the
-   profile checks. `band-filter fitted` is a declaration by the installer
+   The commands show an `ID_920_923` setting. Use the approved profile
+   and actual RF values. If the staged frequency or power needs to
+   change, set `frequency-khz` or `tx-power-dbm` before saving and keep
+   the network on a common channel. Wait for `CONFIG_SAVED` with
+   `result=verified_reboot_required` before sending `reboot`. The save
+   writes schema 3 when the whole record passes validation.
+   `band-filter fitted` is a declaration by the installer
    that an external band filter meeting the profile is fitted to the
    Gateway; do not set it otherwise.
 
@@ -153,13 +172,14 @@ assumes the whole budget was used just before the reset.
 ## Replace or revoke credentials
 
 Create a new generation from the previous one, so it keeps its
-revocations, and add `--revoke ID` as needed. Each output directory holds
+revocations. Add any further IDs to the deployment profile's `revoke`
+list, for example `[3]` for Client 3. Each output directory holds
 `generation.json` with the lineage and a digest of every image (ADR-072).
 Install the new generation on every active board with `--replace`, which
 allows the installer to overwrite existing NVS data:
 
 ```sh
-python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json --previous PRIVATE_OLD_DIRECTORY --revoke 3
+python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json --previous PRIVATE_OLD_DIRECTORY
 python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --apply --replace
 ```
 
@@ -168,12 +188,9 @@ generation that does not descend from the one on the board, and a Gateway
 image that registers a revoked position again. Revoked positions have no
 usable key and still take their turn in the registry. A valid old flash
 snapshot written directly to a board can still restore old credentials
-without a hardware rollback control. After restoring a board from a flash
-backup, provision a new generation for all active boards. To reinstall a
-Gateway of a live generation, start its sessions above the Clients'
-floor with `--gateway-session-floor`. The
-[secure deployment checklist](SECURE_DEPLOYMENT.md) covers these steps
-and decommissioning.
+without a hardware rollback control. Use a firmware-only reinstall to
+keep `alora_ses`. If the Gateway's storage needs to be replaced, rotate
+the entire network. [Recover a Gateway session](SECURE_DEPLOYMENT.md#recover-a-gateway-session)
 
 ## Confirm delivery
 
@@ -181,7 +198,7 @@ On each board, `status` reports `fw=0.3.0-alpha.1`, `protocol=7`,
 `profile=secure`, `build_id=adaptive-lora` and `loop_watchdog=1`. The
 next line is `SECURE_PROFILE,schedule_version=4`. The Gateway also reports
 `SCHEDULE_CONFIG` with `period_us=15000000`, the `registered_count` of
-the generation, `max_group=8`, `payload_ceiling_bytes=32`, `adr_rule=LEGACY`,
+the generation, `max_group=8`, `payload_ceiling_bytes=32` for the bench template, `adr_rule=LEGACY`,
 `adr_options=none` and `scheduler=ROTATION`. Option images report their
 own values.
 [Build options](BUILD_OPTIONS.md)
@@ -204,8 +221,9 @@ starts again. A Client logs `V3_REQUEST_TX` with `result=airtime_wait`
 and its display shows `AIR WAIT`.
 [RF profiles](RF_PROFILES.md)
 
-After boot the Gateway listens for one superframe, so its first
-`V3_BEACON_TX` with `result=started` appears about 15 s later. A Client
+When airtime is available, the first Gateway `V3_BEACON_TX` with
+`result=started` follows one superframe and one slot guard after session
+start. A Client
 with the synthetic workload reports `auto_sample=1` and queues a
 32-byte test sample every
 `hello_interval_ms`, 3,000 ms by default. With Client 2 the first sample
@@ -220,13 +238,16 @@ the last such exchange is at least two superframes old. A Client waiting
 for its next group can still be in sync. `SEARCH` means it is listening
 for a new Beacon.
 
-An application that supplies its own payloads uses the build option
-`ADAPTIVE_LORA_SECURE_APP_ONLY=1`. Such a Client reports `auto_sample=0`.
-The console command `probe` queues one test report in either build when
-the queue is free. It reports `busy` for a pending report and `inactive`
-on a Gateway or a Client without valid provisioning. `config show`
-prints the installed role. `config save` works only while the radio is
-off, and the saved role must match the installed credential record.
+For an application Client, select `workload=application` in its role
+record. `SECURE_PROFILE` then shows `auto_sample=0`. The option
+`ADAPTIVE_LORA_SECURE_APP_ONLY=1` changes the build's default workload.
+The provisioned role record selects the workload at boot. The console command
+`probe` reports `SECURE_PROBE` with `result=queued` when a 32 B report
+fits and the payload slot is free. It reports `busy` for a pending
+report, `too_large` for a smaller ceiling, and `inactive` on a Gateway or
+an inactive Client. `config show` prints the staged record. Use `status`
+to see the active role. Save settings only in provisioning mode, and
+keep the role and IDs consistent with the installed credential record.
 
 `status` also prints one `HEALTH` line, `state=OK` in normal operation.
 The command `health` adds `DELIVERY`, which on a Gateway counts radio
@@ -285,8 +306,8 @@ first.
 last DATA transmission started at SF8. It survives the switch back to
 SF9 for control. On page 2, `ACKED DATA SF` changes only after a matching
 ACK. Client AGE on page 1 measures time since a valid Grant or bitmap. An
-old TX value can persist through an outage. `GROUP WAIT` with
-`BEACON SYNC` is expected outside a Client's group. `NO GRANT` means its
+old TX value can persist through an outage. `GROUP WAIT` with `SYNC`
+is expected outside a Client's group. `NO GRANT` means its
 Request started but no matching Grant arrived. `REQ FAIL` or `NO TX`
 reports a local send failure before DATA or a granted frame with no DATA
 launch. On page 2, `APP MISSING` means that feedback omitted the
@@ -307,18 +328,19 @@ Clients through `ADR_PROBE` and the `adr=` value in `V3_LINK_SAMPLE`.
 [ERR-095](ERROR_LOG.md)
 
 **Matched comparisons.** For a fixed-SF7 baseline or another ADR rule,
-change only the Gateway image and keep the same Clients, route and
-offered load. [Build options](BUILD_OPTIONS.md#build-an-option-image)
+build all boards with the selected options for each run. Keep the same
+firmware commit, Client settings, route and offered load across runs.
+[Build options](BUILD_OPTIONS.md#build-an-option-image)
 
 ## Save the results
 
-Close monitors before recording. Use the observed ports and a new
+Use the project Python and close monitors before recording. Use the observed ports and a new
 directory for each run. Use repeated `--client` arguments in node-ID order.
 Use `--board COMx` to record just the Gateway. Opening a serial session
 may reset a board. Check boot boundaries before joining runs.
 
 ```powershell
-$python = Join-Path $env:USERPROFILE '.platformio/penv/Scripts/python.exe'
+$python = (Get-Command python -CommandType Application).Source
 $run = Join-Path $env:LOCALAPPDATA 'Adaptive-LoRa/captures/RUN-YYYYMMDD-HHMMSS'
 Get-FileHash .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
 & $python tools/capture_bench.py --gateway COM_GATEWAY --client COM_CLIENT --seconds 120 --out $run
@@ -435,7 +457,7 @@ the serial capture of both boards.
 | 7 | Retune | NSS of the first SetModulationParams command to BUSY low after RX is armed, SF9 to each DATA SF and back | 30 per direction and SF | Worst case below the 20 ms retune lead; report p50, p99 and maximum |
 | 8 | Turnaround | DIO1 TX_DONE to BUSY low after SetRx, and DIO1 RX_DONE to NSS of the next SET_TX | 30 each | Worst turnaround plus worst retune ≤ the 80 ms radio guard |
 | 9 | RX re-arm | DIO1 RX_DONE or the end of a refused TX to BUSY low after the next SetRx | 30 | ≤ the 80 ms receive half-window |
-| 10 | Late TX | SET_TX NSS edge against the slot start the serial log names | Every DATA and control TX of step 6 | No SET_TX at or after slot start + launch window (60 ms DATA, 220 ms signed control) |
+| 10 | Late TX | SET_TX NSS edge against the slot start reconstructed from the calendar and a common timebase ([P3](EXPERIMENT_PROCEDURES.md#p3-check-timing-against-the-production-windows)) | Every DATA and control TX of step 6 | No SET_TX at or after slot start + launch window (60 ms Beacon, Request and DATA, 220 ms Grant and ACK bitmap) |
 | 11 | Drift | Gateway Beacon TX_DONE against Client Beacon RX_DONE on one analyser | ≥ 240 frames or 2 h | Relative drift × 15 s ≤ 1 ms; report ppm |
 | 12 | BUSY | Longest BUSY high per command | All commands of steps 5–9 | Record the maximum; any value > 1 ms needs an error entry |
 | 13 | Band filter | S21 of the external filter at 915 MHz and 925 MHz relative to 921.5 MHz | 1 per filter | ≥ 50 dB rejection (Kepmen 05/2024, Lampiran Bab II angka 7) |

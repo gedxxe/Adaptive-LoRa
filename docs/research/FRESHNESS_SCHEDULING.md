@@ -2,12 +2,12 @@
 
 [Home](../../README.md) · [Protocol](../en/SCHEDULED_LINK.md#rotating-schedule) · [Build options](../en/BUILD_OPTIONS.md) · [Results](../en/PROGRESS.md) · [Decisions](../en/DECISIONS.md)
 
-Evidence class: host only. The native tests run the production Gateway
-and Client state machines over a fake radio, and a frame-level model
-links the production selectors, calendar, airtime equations, retry masks
-and airtime accountant. The channel, the sources and the software timing
-are modeled. Nothing on this page is RF evidence; every on-air quantity
-is NOT MEASURED.
+The original grid and queue ablation come from iteration 058. The
+`HOST_SM` tests run the production Gateway and Client state machines
+over a fake radio. The `MODEL` grid uses static DATA SFs and links the
+production group selectors, calendar, airtime equations, retry masks
+and airtime accountant. Every on-air quantity is NOT MEASURED.
+[Evaluation with adaptive SF](EXPERIMENT_RESULTS.md)
 
 ## Summary
 
@@ -33,15 +33,15 @@ The contribution is a freshness rule for that setting (ADR-075):
    every policy, so no policy can announce a group the frame cannot hold.
    The calendar enters only here: dividing the index by each position's
    slot cost was tested and rejected on two independent seed sets.
-4. A deterministic revisit bound: every position is polled again within
-   `R + N − 1` sent frames, with `R = 2 ×` the rotation sweep.
+4. A deterministic revisit bound within a Gateway session. Every
+   position is polled again within `R + N − 1` sent frames, with
+   `R = 2 ×` the largest rotation sweep in that interval.
 5. A saturation guard that removes a starvation feedback loop found in
    the first version of the estimator (ERR-110).
 
-The same analysis found a defect independent of the rule: a
-`LATEST_VALUE` queue delivered a sample one sampling period older than
-the newest value it held (ERR-109). The fix lets the queue replace the
-link's sample until a Request commits it.
+The same analysis found that a `LATEST_VALUE` queue could deliver an
+older sample while holding a newer value (ERR-109). The fix lets the
+queue replace the link's sample until a Request commits it.
 
 In the frame-level model, over 48 scenarios and 20 seeds each, the rule
 lowered the mean normalized age against the rotation in 46 scenarios,
@@ -50,9 +50,9 @@ the best of eight policies in every scenario, where the rotation was up
 to 39.9 % and a pure Max-Age policy up to 422 % worse. It does not win
 everywhere: under light Poisson load with 16 Clients its mean age is
 1–2 % higher, and under deep duty-cycle saturation a Max-Age policy
-does slightly better. Over the production state machines, the fast
-Clients' share of time above twice their period fell from 0.351 and
-0.356 to 0.000. Under a 1 % duty cycle the signed control plane, not the
+does slightly better. In the iteration 058 production-state-machine
+test, the fast Clients' share of time above twice their period fell
+from 0.351 and 0.356 to 0.000. Under a 1 % duty cycle the signed control plane, not the
 selection rule, limits freshness. An independent review found defects
 in the first version of this work; they are fixed and listed in
 [Failure analysis](#failure-analysis-and-negative-results).
@@ -169,7 +169,8 @@ Constraints shared by every policy:
 6. Wire: unchanged wire v7 fields; schedule revision 4 only widens which
    groups a Client accepts.
 
-Gateway airtime per frame, from the production equations (32 B ceiling):
+Gateway airtime per frame (`ANALYTICAL`, 32 B ceiling).
+[Recomputed airtime](../../logs/test/iteration-062-research-freshness.log)
 
 | Group | Beacon | Grant | One bitmap | Worst-case Gateway TX per frame |
 |---:|---:|---:|---:|---:|
@@ -178,9 +179,9 @@ Gateway airtime per frame, from the production equations (32 B ceiling):
 | 3 | 0.656 s | 0.759 s | 0.574 s | 3.713 s |
 
 Under `ID_920_923` (1 % of 3,600 s for each role) the Gateway admits
-about ten frames per hour when every frame carries Requests, and a frame
-holds at most three SF7 Clients. The four signed bitmaps are 62–65 % of
-the worst-case frame airtime.
+about ten frames per hour when every frame carries Requests. At a 32 B
+ceiling the calendar holds at most three SF7 Clients. The four signed
+bitmaps are 62–65 % of the Gateway transmit time in the table.
 Under `US_FCC_15_249` no duty rule applies and the 15 s calendar is the
 limit: 240 frames per hour.
 
@@ -339,12 +340,13 @@ some samples are superseded under any rule.
 
 ## Results
 
-### End to end over the production state machines
+### End to end over the production state machines (HOST_SM)
 
-Ten Clients, two reporting every 30 s and eight every 300 s, 160 frames
-on the host clock, normalized age averaged over Clients after a quarter
-of warm-up. "Fast over 2T" is the share of time the two fast Clients
-spent above twice their period. Final code after the review.
+Iteration 058 used ten Clients, two reporting every 30 s and eight
+every 300 s, for 160 frames on the host clock. The test averaged
+normalized age over Clients after the first quarter of the run.
+"Fast over 2T" is the share of time the two fast Clients spent above
+twice their period. These rows come from the post-review code.
 [Log](../../logs/test/iteration-058-review-native.log) ·
 [one-behind ablation](../../logs/test/iteration-058-review-one-behind-ablation.log)
 
@@ -359,14 +361,25 @@ The one-behind rows are a deliberate ablation: the replacement in
 `PayloadQueue::pump` was disabled for that run only and restored before
 every other run.
 
-### Frame-level model
+Iteration 062 repeated the corrected-handoff test after ADR-078. The
+lower normalized age and lower time above twice the fast Clients' period
+both reproduced with the following values.
+[Iteration 062 scheduler test](../../logs/test/iteration-062-research-freshness-native.log)
+
+| Rule | Normalized age, seed 11 / 12 | Fast Clients over 2T, seed 11 / 12 |
+|---|---:|---:|
+| Rotation | 1.083 / 1.177 | 0.667 / 0.714 |
+| Freshness | 0.702 / 0.677 | 0.000 / 0.000 |
+
+### Frame-level model (MODEL)
 
 Final code, 8,640 runs: 54 scenarios × 8 policies × 20 seeds, 24 h per
 run without a duty rule and 168 h under `ID_920_923`.
 [Raw rows](../../logs/test/iteration-058-freshness-final-raw.csv) ·
 [Summary](../../logs/test/iteration-058-freshness-final-summary.csv) ·
 [Report](../../logs/test/iteration-058-freshness-final-report.txt) ·
-[Every quoted number](../../logs/test/iteration-058-freshness-final-analysis.txt)
+[Final grid analysis](../../logs/test/iteration-058-freshness-final-analysis.txt) ·
+[Cross-checks from the raw grid and ablations](../../logs/test/iteration-062-research-freshness.log)
 
 Freshness against rotation over the 48 scenarios with the fixed queue
 handoff, paired by seed:
@@ -459,13 +472,16 @@ Cost. Host time of one selection (`--bench 2000`, each of 2,000 random
 inputs selected 100 times in one timed block): mean 12.5, 44.2 and
 82.6 µs for 16, 64 and 128 positions; 99th percentile 22.0, 61.1 and
 120.2 µs; maximum 25.5, 72.8 and 152.6 µs. The rotation took about 1 µs
-in the grid. The Gateway selects twice per 15 s frame. The grid's own
+in the grid. The Gateway previews a group and selects the admitted
+group on the 15 s lattice. The grid's own
 largest single selection times (`select_max_us`) reached 54, 211 and
 253 ms for the freshness rule and up to 299 ms across all policies; they
 are wall-clock times of runs that shared the host with the other grid
 runs and the native suite, and this page does not use them. ESP32-S3 time is NOT
 MEASURED. The position history adds 4,096 bytes of static RAM.
-[Benchmark](../../logs/test/iteration-058-selection-bench.log)
+[Benchmark](../../logs/test/iteration-058-selection-bench.log) ·
+[Gateway selection](../../src/app/multiclient_link.cpp) ·
+[Position history](../../src/common/protocol/freshness_scheduler.h)
 
 Duty-limited capacity. Under `ID_920_923` the Gateway sent 10.4–14.3 of
 the 240 lattice frames per hour across scenarios and policies, and
@@ -480,8 +496,8 @@ Each item states the observation, its evidence and what changed.
 
 1. **The first estimator starved positions under saturation (ERR-110).**
    Grid v1 (seeds 1–10) ran the rule without the saturation guard; in
-   grid v2 the same algorithm is the `FR_NO_GUARD` column and reproduces
-   v1. Under `ID_920_923` it lowered the mean age but left the worst
+   grid v2 the `FR_NO_GUARD` column reproduces the 54 normalized-age
+   means from v1. Under `ID_920_923` it lowered the mean age but left the worst
    Client older than under the rotation in 9 of 24 scenarios (18 of all
    48), for example 383 against 242 (128 Clients, all 300 s, mixed SFs)
    and at most 888 against 753 (128 Clients, two-class, mixed SFs), and
@@ -491,10 +507,9 @@ Each item states the observation, its evidence and what changed.
    idle polls. The inversion $-\ln(1-s)/\bar g$ then returns a rate
    inversely proportional to the position's own mean gap, so a position
    polled less gets a lower weight and is polled even less, until the
-   revisit bound forces it. A first fix, tried in single-seed runs that
-   were not kept, treated only positions without any idle poll as
-   saturated and changed little, because channel losses supply idle
-   polls. Clamping the inversion gap at the rotation sweep removed the
+   revisit bound forces it. A first trial treated only positions without
+   any idle poll as saturated. Its output is NOT AVAILABLE. Clamping the
+   inversion gap at the rotation sweep removed the
    loop: in the final grid no worst Client under `ID_920_923` is older
    than under the rotation, against 7 of 24 without the guard, and the
    worst-case regret of the mean is 4.7 % against 17.1 %. Without a duty
@@ -515,7 +530,7 @@ Each item states the observation, its evidence and what changed.
    [Validation](../../logs/test/iteration-058-freshness-validation-report.txt)
 3. **Age alone is the wrong signal when demand is latent.** `MAX_AGE`,
    a greedy Max-Age policy with the same packing, does best under deep
-   saturation, where every Client always has a sample: its mean is lower
+   saturation: its mean is lower
    than the freshness rule's in 15 of the 16 scenarios with 64 or 128
    Clients under `ID_920_923`, and it is the best of the eight policies in
    12 of them (`FR_UNIFORM` in 3, `FR_NO_LEARN` in 1). The freshness rule
@@ -532,11 +547,9 @@ Each item states the observation, its evidence and what changed.
    arrivals and no duty rule, the rotation polls every Client within 6–11
    frames and the productive-poll signal is noisy; the rule's mean age is
    1.2 % and 1.9 % higher, beyond the interval with 20 seeds.
-6. **The control plane sets the capacity under a duty cycle.** About ten
-   frames per hour fit 1 % of an hour when Requests arrive, and the four
-   signed bitmaps are 62–65 % of a frame's worst-case Gateway airtime.
-   No group selection rule can make 64 or 128 Clients fresh under
-   `ID_920_923`.
+6. **The control plane sets the capacity under a duty cycle.** The
+   signed control packets consume the shared Gateway budget. The
+   duty-limited comparison above covers all eight modeled policies.
 7. **The queue defect dominated every rule (ERR-109).** The one-behind
    handoff roughly doubled the age under both rules (table above). It was
    found because the rotation's fast Clients spent 100 % of the time above
@@ -548,9 +561,9 @@ Each item states the observation, its evidence and what changed.
    the queue could replace a sample another submitter had put in the
    port; a Beacon that missed its launch still counted as a turn, so the
    revisit bound did not hold for frames actually sent; `packInOrder`
-   accepted a non-permutation order; and ten published numbers or
-   comparisons were wrong or mis-scoped. All were fixed in this iteration;
-   the two queue fixes have tests that fail without them.
+   accepted a non-permutation order. The review also corrected published
+   comparisons. The two queue fixes have tests that fail without them.
+   [Iteration 058 review](../en/BUILD_MEMORY.md#iteration-058-review-and-revision)
 9. **The SF10 Request boost costs calendar for idle Clients.** A Client
    that is silent because it has no sample gets the boosted SF10 Request
    slot of ADR-070 after two silent turns, as an unreachable Client does.
@@ -597,11 +610,11 @@ python tools/freshness_model.py --bench 2000
 ```
 
 The second command builds the model with the host `g++` (C++17) and runs
-the grid with one worker fewer than the logical processors; the final
-grid took about 32 min here while the native suite ran beside it. The
-third recomputes the summary and the report from the recorded rows. The
-fourth prints every number this page quotes from the model. The fifth
-times the selector on the host.
+the grid. The third recomputes the summary and report from the recorded
+rows. The fourth prints the final-grid results. The supplemental audit
+replays the older ablations and the analytical airtime table. The fifth
+command times the selector on the host.
+[Supplemental audit](../../logs/test/iteration-062-research-freshness.log)
 
 ## Next steps
 

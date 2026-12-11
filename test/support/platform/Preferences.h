@@ -19,7 +19,7 @@ public:
     struct Open {
         std::string name;
         std::string partition;
-        bool readOnly;
+        bool readOnly = false;
     };
     static std::vector<Open>& opened() { static std::vector<Open> calls; return calls; }
     static std::map<std::string, std::vector<uint8_t>>& entries() {

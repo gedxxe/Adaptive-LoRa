@@ -31,10 +31,10 @@ double seconds(uint64_t us) { return us / kUsPerSecond; }
 uint64_t micros(double s) { return uint64_t(std::llround(s * kUsPerSecond)); }
 
 struct SfPolicy {
-    const char* name;
-    const char* implementation;
-    uint8_t fixedSf;  // 0: derive the initial SF from the link or run ADR.
-    bool adaptive;
+    const char* name = nullptr;
+    const char* implementation = nullptr;
+    uint8_t fixedSf = 0;  // 0: derive the initial SF from the link or run ADR.
+    bool adaptive = false;
     AdrRule rule = AdrRule::LEGACY;
 };
 constexpr SfPolicy kSfPolicies[] = {
@@ -73,24 +73,25 @@ enum class Blockage { NONE, TEMPORARY, PROLONGED };
 
 struct Scenario {
     std::string id;
-    uint16_t clients;
-    uint8_t ceiling, payloadMin, payloadMax, alohaSf;
-    double hours, warmup, deadlineFactor, deadlineF1, deadlineF2, deadlineShare;
-    bool deadlineMix, trace;
-    regulatory::AccessRules gatewayRules, clientRules;
-    Traffic traffic;
-    PeriodMix periodMix;
-    double periodA, periodB, fastShare;
-    double burstRateFactor, burstOnS, burstOffS;
-    Rf rf;
-    double margin, sfWeights[4];
-    double walkSigma, gilbertEnter, gilbertExit, gilbertDepth;
-    Blockage blockage;
-    double blockStartS, blockRate, blockMeanS, blockShare, blockDepth;
-    double controlLoss, clockDrift, jitter, restartsPerDay, captureDb;
+    // Every field starts at zero; parseScenario() assigns each from its key.
+    uint16_t clients{};
+    uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{};
+    double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
+    bool deadlineMix{}, trace{};
+    regulatory::AccessRules gatewayRules{}, clientRules{};
+    Traffic traffic{};
+    PeriodMix periodMix{};
+    double periodA{}, periodB{}, fastShare{};
+    double burstRateFactor{}, burstOnS{}, burstOffS{};
+    Rf rf{};
+    double margin{}, sfWeights[4]{};
+    double walkSigma{}, gilbertEnter{}, gilbertExit{}, gilbertDepth{};
+    Blockage blockage{};
+    double blockStartS{}, blockRate{}, blockMeanS{}, blockShare{}, blockDepth{};
+    double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{};
     std::vector<double> gatewayRestarts;
-    double energyTxMa, energyRxMa, energyV;
-    bool energy;
+    double energyTxMa{}, energyRxMa{}, energyV{};
+    bool energy{};
 };
 
 std::string trim(const std::string& text) {

@@ -1,0 +1,23 @@
+$ PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=41 pio test -e native -f test_secure_link -v   # at four commits, iteration 060 bisect
+== 56dfcab
+STATIONARY,seed=41,rule=LEGACY,frames=400,options=none,sf7=74/0/85,sf8=21/0/165,sf9=27/0/267,sf10=6/0/190
+STATIONARY,seed=41,rule=MARGIN_KALMAN,frames=400,options=none,sf7=74/0/85,sf8=21/0/165,sf9=27/0/266,sf10=6/0/190
+================== 1 test cases: 1 succeeded in 00:23:24.122 ==================
+Exit code: 0
+== fae8c6c
+STATIONARY,seed=41,rule=LEGACY,frames=400,options=none,sf7=74/0/85,sf8=21/0/165,sf9=27/0/267,sf10=6/0/190
+STATIONARY,seed=41,rule=MARGIN_KALMAN,frames=400,options=none,sf7=74/0/85,sf8=21/0/165,sf9=27/0/266,sf10=6/0/190
+================== 1 test cases: 1 succeeded in 00:23:41.841 ==================
+Exit code: 0
+== b331b90
+STATIONARY,seed=41,rule=LEGACY,frames=400,options=none,sf7=74/0/152,sf8=21/0/126,sf9=27/0/210,sf10=6/0/383
+STATIONARY,seed=41,rule=MARGIN_KALMAN,frames=400,options=none,sf7=74/0/152,sf8=21/0/126,sf9=27/0/209,sf10=6/2/285
+test\test_secure_link\test_main.cpp:1584:long_stationary_sweep_reaches_every_client:FAIL: Expected 0 Was 2. A Client never delivered
+============= 2 test cases: 1 failed, 0 succeeded in 00:23:28.154 =============
+Exit code: 1
+== 173ec88
+STATIONARY,seed=41,rule=LEGACY,frames=400,options=none,sf7=74/0/152,sf8=21/0/126,sf9=27/0/210,sf10=6/0/383
+STATIONARY,seed=41,rule=MARGIN_KALMAN,frames=400,options=none,sf7=74/0/152,sf8=21/0/126,sf9=27/0/209,sf10=6/2/285
+test\test_secure_link\test_main.cpp:1584:long_stationary_sweep_reaches_every_client:FAIL: Expected 0 Was 2. A Client never delivered
+============= 2 test cases: 1 failed, 0 succeeded in 00:23:32.020 =============
+Exit code: 1

@@ -1,0 +1,226 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Tests of the CI and release helpers in tools/ci (docs/en/CI.md)."""
+import hashlib
+import io
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+import unittest.mock
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/ci"))
+
+import firmware_report  # noqa: E402
+import inventory  # noqa: E402
+import osv_check  # noqa: E402
+import pin_requirements  # noqa: E402
+import release_manifest  # noqa: E402
+
+BUILD_LOG = """Reproducible build: SOURCE_DATE_EPOCH=1796941398
+PACKAGES:
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- SPI @ 3.3.11
+RAM:   [==        ]  17.4% (used 56896 bytes from 327680 bytes)
+Flash: [=         ]  14.2% (used 475728 bytes from 3342336 bytes)
+"""
+BUDGET = {"ram": {"baseline_bytes": 56896, "max_bytes": 61440},
+          "flash": {"baseline_bytes": 475728, "max_bytes": 524288}}
+
+
+class FirmwareReportTests(unittest.TestCase):
+    def test_build_output_is_parsed(self):
+        parsed = firmware_report.parse_log(BUILD_LOG)
+        self.assertEqual({"used": 56896, "total": 327680}, parsed["usage"]["ram"])
+        self.assertEqual(475728, parsed["usage"]["flash"]["used"])
+        self.assertEqual("3.3.11", parsed["packages"]["framework-arduinoespressif32"])
+        self.assertEqual("7.8.1", parsed["libraries"]["RadioLib"])
+        self.assertEqual(1796941398, parsed["source_date_epoch"])
+
+    def test_app_slot_comes_from_the_partition_table(self):
+        self.assertEqual(0x330000, firmware_report.app_slot_bytes(ROOT / "partitions.csv"))
+
+    def test_budget_violations_are_reported(self):
+        usage = firmware_report.parse_log(BUILD_LOG)["usage"]
+        self.assertEqual([], firmware_report.check_budget(usage, 489152, BUDGET, 0x330000))
+        tight = json.loads(json.dumps(BUDGET))
+        tight["flash"]["max_bytes"] = 475727
+        self.assertEqual(["flash: 475728 B used, budget 475727 B"],
+                         firmware_report.check_budget(usage, 489152, tight, 0x330000))
+        self.assertEqual([f"firmware.bin: {0x330001} B, app slot {0x330000} B"],
+                         firmware_report.check_budget(usage, 0x330001, BUDGET, 0x330000))
+        self.assertEqual(["ram: no usage line in the build output", "flash: no usage line in the build output"],
+                         firmware_report.check_budget({}, None, BUDGET, 0x330000))
+
+    def test_committed_budget_holds_the_recorded_baseline(self):
+        budget = json.loads((ROOT / "tools/ci/size_budget.json").read_text(encoding="utf-8"))
+        for kind in ("ram", "flash"):
+            self.assertLessEqual(budget[kind]["baseline_bytes"], budget[kind]["max_bytes"])
+
+
+class InventoryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        for name in ("THIRD_PARTY.md", "platformio.ini", "tools/ci/fetch_mbedtls.sh", "tools/ci/requirements.in",
+                     "tools/ci/requirements.txt", "tools/ci/platformio.in", "tools/ci/platformio.txt"):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / name, self.root / name)
+        shutil.copytree(ROOT / ".github/workflows", self.root / ".github/workflows")
+
+    def replace(self, name, old, new):
+        path = self.root / name
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def test_repository_pins_pass(self):
+        self.assertEqual([], inventory.check(ROOT))
+        self.assertEqual([], inventory.check(self.root))
+
+    def test_action_by_tag_is_refused(self):
+        (self.root / ".github/workflows/extra.yml").write_text(
+            "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v7\n"
+            "      - uses: actions/cache@0123456789abcdef0123456789abcdef01234567\n", encoding="utf-8")
+        errors = inventory.check(self.root)
+        self.assertTrue(any("actions/checkout@v7 must be pinned to a full commit SHA" in e for e in errors))
+        self.assertTrue(any("needs its release tag in a comment" in e for e in errors))
+
+    def test_unpinned_library_and_platform_are_refused(self):
+        self.replace("platformio.ini", "jgromes/RadioLib@7.8.1", "jgromes/RadioLib@^7.8.1")
+        self.replace("platformio.ini", "https://github.com/pioarduino/platform-espressif32/releases/download/"
+                     "55.03.311/platform-espressif32.zip", "espressif32")
+        errors = inventory.check(self.root)
+        self.assertTrue(any("needs an exact version" in e for e in errors))
+        self.assertTrue(any("must be a release archive" in e for e in errors))
+
+    def test_third_party_must_match_the_pins(self):
+        self.replace("tools/ci/fetch_mbedtls.sh", "VERSION=3.6.6", "VERSION=3.6.7")
+        self.assertTrue(any("Mbed TLS records 3.6.6, the build uses 3.6.7" in e for e in inventory.check(self.root)))
+
+    def test_stale_or_unhashed_lock_is_refused(self):
+        self.replace("tools/ci/requirements.in", "scipy==1.17.1", "scipy==1.17.2")
+        self.replace("tools/ci/platformio.txt", " --hash=sha256:", " --hash=md5:")
+        errors = inventory.check(self.root)
+        self.assertTrue(any("scipy==1.17.2 is not locked" in e for e in errors))
+        self.assertTrue(any("platformio.txt: not hash-pinned" in e for e in errors))
+
+    def test_build_report_checks_the_resolved_versions(self):
+        report = self.root / "report.json"
+        parsed = firmware_report.parse_log(BUILD_LOG)
+        report.write_text(json.dumps(parsed), encoding="utf-8")
+        self.assertEqual([], inventory.check(self.root, report))
+        parsed["libraries"]["RadioLib"] = "7.9.0"
+        parsed["packages"]["framework-arduinoespressif32"] = "3.3.12"
+        report.write_text(json.dumps(parsed), encoding="utf-8")
+        errors = inventory.check(self.root, report)
+        self.assertTrue(any("RadioLib resolved to 7.9.0" in e for e in errors))
+        self.assertTrue(any("Arduino-ESP32 records 3.3.11, the build uses 3.3.12" in e for e in errors))
+
+    def test_components_carry_only_recorded_licenses(self):
+        items = inventory.components(ROOT, firmware_report.parse_log(BUILD_LOG))
+        names = {item["name"]: item for item in items}
+        self.assertEqual("MIT", names["RadioLib"]["license"])
+        self.assertEqual("pkg:github/jgromes/radiolib@7.8.1", names["RadioLib"]["purl"])
+        self.assertNotIn("license", names["toolchain-xtensa-esp-elf (GCC runtime libraries)"])
+
+
+class ReleaseManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.work = Path(self.temp.name)
+        self.build = self.work / "build"
+        self.build.mkdir()
+        files = {}
+        for name in ("firmware.bin", "firmware.elf", "bootloader.bin", "partitions.bin"):
+            data = f"image {name}".encode()
+            (self.build / name).write_bytes(data)
+            files[name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        self.report = {**firmware_report.parse_log(BUILD_LOG), "build_dir": self.build.as_posix(), "files": files,
+                       "violations": []}
+        self.report_path = self.work / "report.json"
+        self.report_path.write_text(json.dumps(self.report), encoding="utf-8")
+
+    def test_versions_come_from_the_source(self):
+        facts = release_manifest.versions(ROOT)
+        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), facts["firmware"])
+        self.assertEqual(7, facts["wire_version"])
+        self.assertEqual(4, facts["schedule_version"])
+        self.assertEqual(3, facts["role_record_schema"])
+        self.assertEqual("alora_nvs", facts["nvs_partition"])
+
+    def test_release_directory_is_complete_and_checksummed(self):
+        dist = self.work / "dist"
+        manifest = release_manifest.build(ROOT, self.report_path, dist, "a" * 40, "example/adaptive-lora")
+        names = sorted(path.name for path in dist.iterdir())
+        self.assertEqual(sorted(["DEPLOY.md", "LICENSE", "SHA256SUMS", "THIRD_PARTY.md", "bootloader.bin",
+                                 "firmware.bin", "firmware.elf", "partitions.bin", "partitions.csv",
+                                 "release-manifest.json", "sbom.cdx.json"]), names)
+        sums = (dist / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(names) - 1, len(sums))
+        for line in sums:
+            digest, name = line.split("  ")
+            self.assertEqual(hashlib.sha256((dist / name).read_bytes()).hexdigest(), digest)
+        self.assertEqual("a" * 40, manifest["commit"])
+        self.assertIn("NOT MEASURED", (dist / "DEPLOY.md").read_text(encoding="utf-8"))
+        sbom = json.loads((dist / "sbom.cdx.json").read_text(encoding="utf-8"))
+        self.assertEqual("CycloneDX", sbom["bomFormat"])
+        self.assertEqual(manifest["firmware"], sbom["metadata"]["component"]["version"])
+        self.assertIn("pkg:github/jgromes/radiolib@7.8.1", sbom["dependencies"][0]["dependsOn"])
+
+    def test_altered_image_or_budget_violation_is_refused(self):
+        (self.build / "firmware.bin").write_bytes(b"other bytes")
+        with self.assertRaisesRegex(ValueError, "firmware.bin: differs from the build report"):
+            release_manifest.build(ROOT, self.report_path, self.work / "dist", "a" * 40, "example/x")
+        self.report["violations"] = ["flash: too large"]
+        self.report_path.write_text(json.dumps(self.report), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "budget violations"):
+            release_manifest.build(ROOT, self.report_path, self.work / "dist2", "a" * 40, "example/x")
+
+    def test_tag_must_match_the_firmware_version(self):
+        stderr = io.StringIO()
+        with self.assertRaises(SystemExit), unittest.mock.patch("sys.stderr", stderr):
+            release_manifest.main(["--report", str(self.report_path), "--dist", str(self.work / "d"),
+                                   "--commit", "b" * 40, "--repository", "example/x", "--tag", "v9.9.9"])
+        self.assertIn("does not match the firmware version", stderr.getvalue())
+
+
+class LockAndAdvisoryTests(unittest.TestCase):
+    def test_lock_lines_need_a_sha256(self):
+        report = {"install": [{"metadata": {"name": "Some_Package", "version": "1.0"},
+                               "download_info": {"archive_info": {"hashes": {"sha256": "ab" * 32}}}}]}
+        self.assertEqual([f"some-package==1.0 --hash=sha256:{'ab' * 32}"], pin_requirements.lock_lines(report))
+        report["install"][0]["download_info"] = {"url": "x"}
+        with self.assertRaisesRegex(ValueError, "no SHA-256"):
+            pin_requirements.lock_lines(report)
+
+    def test_osv_reports_only_packages_with_advisories(self):
+        class Response(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        sent = {}
+
+        def opener(request, timeout):
+            sent["body"] = json.loads(request.data.decode())
+            return Response(json.dumps({"results": [{}, {"vulns": [{"id": "GHSA-test"}]}]}).encode())
+
+        found = osv_check.query([("alpha", "1.0"), ("beta", "2.0")], opener=opener)
+        self.assertEqual({("beta", "2.0"): ["GHSA-test"]}, found)
+        self.assertEqual("PyPI", sent["body"]["queries"][0]["package"]["ecosystem"])
+        self.assertIn(("platformio", "6.2.0"), osv_check.locked([ROOT / "tools/ci/platformio.txt"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

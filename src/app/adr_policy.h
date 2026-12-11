@@ -110,7 +110,7 @@ constexpr auto kFirmwareAdrRule = AdrRule::LEGACY;
 constexpr float kAdrMissingSnr = std::numeric_limits<float>::quiet_NaN();
 
 struct AdrObservation {
-    AdrOutcome outcome;
+    AdrOutcome outcome{};
     float requestSnr = kAdrMissingSnr;
     float dataSnr = kAdrMissingSnr;
 };
@@ -154,7 +154,7 @@ struct AdrState {
 };
 
 struct AdrReview {
-    const char* action;
+    const char* action = nullptr;
     AdrDecision decision = AdrDecision::HOLD;
     float decisionScore = kAdrMissingSnr;
 };
@@ -163,6 +163,12 @@ AdrOutcome classifyAdr(bool requested, bool usable, bool accepted, bool retried)
 void resumeAdrAfterIdle(AdrState& state, uint32_t frame, const AdrParams& params = kAdrParams);
 // With requestStart, try the lowest SF that the first Request of a session supports.
 bool startAdrFromRequest(AdrState& state, float requestSnr, uint32_t frame, const AdrParams& params = kAdrParams);
+// A Request heard only in an SF10 Request slot that the Gateway opened for a
+// silent position (ADR-070): its SF9 Requests did not arrive in two turns,
+// and DATA is longer than a Request. A session without a delivery starts its
+// DATA trial at SF10 instead of climbing one SF per missed turn (ERR-117,
+// ADR-078). The trial stays temporary until a receipt confirms it.
+bool startAdrFromBoostedRequest(AdrState& state, uint32_t frame, const AdrParams& params = kAdrParams);
 bool applyAdrReceipt(AdrState& state, uint32_t receipt);
 bool expireAdrProbe(AdrState& state, uint32_t frame, const AdrParams& params = kAdrParams);
 AdrReview reviewAdr(AdrState& state, AdrRule rule, uint8_t observedSf, uint32_t frame,

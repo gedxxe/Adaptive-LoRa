@@ -193,7 +193,7 @@ constexpr bool registeredClient(uint16_t id, uint16_t gateway, uint16_t count) {
 }
 
 struct Rotation {
-    uint16_t count;
+    uint16_t count = 0;
     uint16_t next = 0;
 
     // profiles holds each registry position's DATA SF. requestSfs, if given,

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Host tools and their tests in CI. Lock: python tools/ci/pin_requirements.py tools/ci/requirements.in
+cryptography==51.0.0
+esp-idf-nvs-partition-gen==0.2.0
+# Figures and the statistics cross-check of tools/experiments.
+matplotlib==3.11.2
+scipy==1.17.1
+# Serial capture tools (tools/capture_bench.py).
+pyserial==3.5

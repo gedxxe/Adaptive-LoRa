@@ -22,7 +22,11 @@ The firmware has one profile, wire v7. One Gateway registers up to 128 Clients a
 
 ## Testing method
 
-Flash release `0.3.0-alpha.1` on the Gateway and every Client with `pio run -e heltec_wifi_lora_32_V3_secure -t upload`. Generate one credential generation for the network and install each board's image into its `alora_nvs` partition. Firmware updates keep these credentials. Provisioned Clients queue 32-byte test samples automatically. Match `APP_PAYLOAD` on the Gateway with `result=accepted` on the Client. The `probe` command queues one manual test report. [Flash, provision and test](docs/en/BENCH_RUNBOOK.md)
+From a clean checkout, set up the project Python and PlatformIO, build the
+default image and run the host checks before connecting a board.
+[Toolchain and verification](docs/agents/VERIFY.md#prerequisites) · [CI gates](docs/en/CI.md)
+
+Flash release `0.3.0-alpha.1` on the Gateway and every Client with `pio run -e heltec_wifi_lora_32_V3_secure -t upload`. Generate one credential generation for the network and install each board's image into its `alora_nvs` partition. A firmware-only upload that keeps the partition layout preserves these credentials. Clients with the `synthetic` workload queue 32-byte test samples automatically. Match `APP_PAYLOAD` on the Gateway with `result=accepted` on the Client. The `probe` command queues one manual test report if the payload ceiling permits 32 B. [Flash, provision and test](docs/en/BENCH_RUNBOOK.md)
 
 The radio checks the slot deadline again after preparing the packet. A missed slot logs `radio_launch_late` so it can be distinguished from a missing Grant or ACK in the field logs. A loop that stops for 5 s resets the board through the task watchdog. [Timing and recovery](docs/en/SCHEDULED_LINK.md#schedule-timing)
 
@@ -56,7 +60,7 @@ The listings show the schedule and its security checks. [LaTeX source](docs/rese
 
 ## Build options
 
-The factory image needs no options. Compile-time options select the ADR rule (delivery window, EWMA or Kalman), a fixed-SF7 baseline, three experimental SF policy changes, application-only Clients and the loop watchdog. Each option is reported in serial status. [Build options](docs/en/BUILD_OPTIONS.md)
+The factory image needs no options. Compile-time options select the Gateway scheduler, the ADR rule (delivery window, EWMA or Kalman), a fixed-SF7 baseline, three experimental SF policy changes, the default Client workload and the loop watchdog. A provisioned Client takes its workload from the role record. [Build options and status](docs/en/BUILD_OPTIONS.md)
 
 Site settings are not compiled in. The channel frequency, TX power, payload ceiling and Client workload live in each board's role record, written offline from a deployment profile and checked against the board profile before the radio starts. The record also names a regional RF profile, the antenna gain and the feeder loss: without a valid profile the radio stays off, and every transmission is counted against the profile's duty cycle. [Configuration](docs/en/CONFIGURATION.md) · [RF profiles](docs/en/RF_PROFILES.md)
 

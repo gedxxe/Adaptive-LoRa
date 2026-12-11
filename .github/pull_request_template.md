@@ -19,6 +19,8 @@ Toolchain versions:
 
 Logs:
 
+CI run IDs of the final commit ([CI](../docs/en/CI.md)):
+
 ## Compatibility
 
 Wire, PHY, NVS, serial tokens, display text and default build: unchanged,

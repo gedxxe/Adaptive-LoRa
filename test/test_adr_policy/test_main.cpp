@@ -365,6 +365,39 @@ void request_start_picks_the_lowest_supported_sf_only_when_enabled() {
     TEST_ASSERT_FALSE(startAdrFromRequest(state, -14.0f, 5, enabled));
 }
 
+// ERR-117, ADR-078. A Request heard only in a boosted SF10 Request slot
+// starts a session without a delivery at SF10, also in the middle of a climb.
+void boosted_request_starts_a_fresh_session_at_sf10() {
+    AdrState fresh;
+    TEST_ASSERT_TRUE(startAdrFromBoostedRequest(fresh, 3));
+    TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, fresh.desired);
+    TEST_ASSERT_EQUAL_UINT8(kBaseSf, fresh.probeReturn);
+    TEST_ASSERT_EQUAL_UINT32(3, fresh.probeStartedFrame);
+    TEST_ASSERT_EQUAL_UINT8(kBaseSf, fresh.reservedSf);  // Admission still has to fit it.
+    TEST_ASSERT_FALSE(startAdrFromBoostedRequest(fresh, 4));  // Already at SF10.
+
+    AdrState climbing;
+    climbing.desired = 8;
+    climbing.probeReturn = kBaseSf;
+    climbing.probeStartedFrame = 2;
+    climbing.trialLosses = 1;
+    TEST_ASSERT_TRUE(startAdrFromBoostedRequest(climbing, 6));
+    TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, climbing.desired);
+    TEST_ASSERT_EQUAL_UINT8(kBaseSf, climbing.probeReturn);
+    TEST_ASSERT_EQUAL_UINT32(6, climbing.probeStartedFrame);
+    TEST_ASSERT_EQUAL_UINT8(0, climbing.trialLosses);
+
+    AdrState delivered;
+    delivered.deliveredSf = 9;  // A session that delivered keeps the ordinary recovery.
+    TEST_ASSERT_FALSE(startAdrFromBoostedRequest(delivered, 3));
+    TEST_ASSERT_EQUAL_UINT8(kBaseSf, delivered.desired);
+
+    AdrState cooling;
+    cooling.recoveryFailedFrame = 4;  // A failed trial waits for the cooldown.
+    TEST_ASSERT_FALSE(startAdrFromBoostedRequest(cooling, 5));
+    TEST_ASSERT_TRUE(startAdrFromBoostedRequest(cooling, 4 + kAdrParams.recoveryCooldown));
+}
+
 void early_downshift_tries_a_lower_sf_after_the_lock_count() {
     AdrParams early = kAdrParams;
     early.firstBeforeProbe = early.confirmations;
@@ -403,6 +436,7 @@ int main() {
     RUN_TEST(sf10_trial_survives_one_loss_only_with_the_retry_option);
     RUN_TEST(sf10_trial_rolls_back_when_the_request_is_too_weak_for_sf10);
     RUN_TEST(request_start_picks_the_lowest_supported_sf_only_when_enabled);
+    RUN_TEST(boosted_request_starts_a_fresh_session_at_sf10);
     RUN_TEST(early_downshift_tries_a_lower_sf_after_the_lock_count);
     return UNITY_END();
 }

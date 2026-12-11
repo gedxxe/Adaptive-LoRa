@@ -12,6 +12,9 @@ from model_multiclient import secure_report
 
 READMES = ("README.md", "README.zh-CN.md")
 GUIDES = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md")
+OPERATOR_DOCS = GUIDES + (
+    "docs/en/SECURE_DEPLOYMENT.md", "docs/zh-CN/SECURE_DEPLOYMENT.md", "docs/en/OPERATIONS.md",
+    "docs/zh-CN/OPERATIONS.md", "docs/en/THREAT_MODEL.md", "docs/en/EXPERIMENT_PROCEDURES.md")
 PROTOCOLS = ("docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md")
 BUILD_OPTIONS = ("docs/en/BUILD_OPTIONS.md", "docs/zh-CN/BUILD_OPTIONS.md")
 CURRENT_DOCS = ("AGENTS.md", "docs/en/PROGRESS.md", "docs/zh-CN/PROGRESS.md")
@@ -45,7 +48,8 @@ LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_
     "docs/research/ALGORITHM_TRACEABILITY.md", "docs/research/FRESHNESS_SCHEDULING.md",
     "docs/research/EXPERIMENTS.md", "docs/research/CLAIMS.md", "docs/research/experiments/CONTRACT.md",
     "docs/research/EXPERIMENT_RESULTS.md",
-    "docs/en/EXPERIMENT_PROCEDURES.md", "tools/experiments/engine/README.md",
+    "docs/en/EXPERIMENT_PROCEDURES.md", "tools/experiments/engine/README.md", "docs/en/CI.md",
+    "docs/en/RELEASE_READINESS.md",
     "docs/references/FIGURE_SOURCE_REGISTER.md", "docs/references/README.md",
     "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ARCHIVE, CLAUDE,
 )
@@ -374,6 +378,19 @@ def check(root):
         for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", text):
             if found not in environments:
                 errors.append(f"{name}: unknown build environment {found}")
+    # Operator pages tell people which schedule version a correct board prints
+    # (ERR-112): every value they state must be the firmware's.
+    for name in OPERATOR_DOCS:
+        path = root / name
+        if not path.is_file():
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            stated = re.findall(r"schedule_version=(\d+)", line)
+            if line.lstrip().startswith("|") and "`schedule_version`" in line:
+                stated += re.findall(r"`(\d+)`", line.rstrip().rstrip("|").rsplit("|", 1)[-1])
+            for value in stated:
+                if value != str(schedule):
+                    errors.append(f"{name}:{number}: schedule_version {value}, the firmware prints {schedule}")
     for name in BUILD_OPTIONS:
         text = (root / name).read_text(encoding="utf-8")
         if f"pio run -e {FIRMWARE_ENV}" not in text or "PLATFORMIO_BUILD_DIR=" not in text:

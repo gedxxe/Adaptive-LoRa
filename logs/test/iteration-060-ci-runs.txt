@@ -1,0 +1,124 @@
+GitHub Actions runs of iteration 060 on pull request #34 (repository gedxxe/Adaptive-LoRa).
+Source: gh run view RUN --json ...; times are job wall-clock seconds.
+
+Run 48682069556  workflow=CI  event=pull_request  head=b97376a  created=2026-12-11T00:29:53Z  status=completed  conclusion=failure
+  success       205  Coverage-guided fuzzing (60 s per target)
+  success       114  Native tests (SF options suites)
+  failure         7  Dependency review
+  success        25  Static analysis and workflow lint
+  success       344  Native tests with ASan and UBSan
+  success       212  Native tests (secure link)
+  success       161  Firmware (kalman-no-watchdog)
+  success       164  Firmware (fixed-sf7)
+  success        16  Secret scan of the history
+  success       270  Native tests (SF options secure link)
+  success       173  Firmware (freshness)
+  failure        89  Python tools and documents
+  success       156  Firmware (sf-options-ewma)
+  success       157  Firmware (default)
+  success        93  Native tests (suites)
+  success       199  Firmware (app-only)
+
+Run 48683388500  workflow=CI  event=pull_request  head=5ab819d  created=2026-12-11T00:38:46Z  status=completed  conclusion=failure
+  success       211  Native tests with ASan and UBSan
+  success        43  Static analysis and workflow lint
+  success       267  Native tests (secure link)
+  success       111  Native tests (suites)
+  success        15  Secret scan of the history
+  failure        76  Python tools and documents
+  success       207  Coverage-guided fuzzing (60 s per target)
+  success       102  Firmware (kalman-no-watchdog)
+  success       203  Native tests (SF options secure link)
+  success        74  Firmware (app-only)
+  success        97  Native tests (SF options suites)
+  success         5  Known vulnerabilities in locked packages
+  success        83  Firmware (fixed-sf7)
+  success       110  Firmware (default)
+  success        87  Firmware (sf-options-ewma)
+  success        94  Firmware (freshness)
+  skipped         0  Dependency review
+
+Run 48684149892  workflow=CI  event=pull_request  head=3eb85c0  created=2026-12-11T00:43:59Z  status=completed  conclusion=cancelled
+  success        64  Native tests (suites)
+  cancelled     105  Firmware (sf-options-ewma)
+  cancelled     102  Native tests (secure link)
+  cancelled     102  Coverage-guided fuzzing (60 s per target)
+  cancelled     104  Native tests (SF options suites)
+  success        76  Firmware (freshness)
+  cancelled     102  Firmware (default)
+  cancelled      93  Firmware (fixed-sf7)
+  success         7  Known vulnerabilities in locked packages
+  success        76  Firmware (kalman-no-watchdog)
+  success        77  Firmware (app-only)
+  cancelled     102  Native tests (SF options secure link)
+  success        81  Python tools and documents
+  success        25  Static analysis and workflow lint
+  success        10  Secret scan of the history
+  cancelled     105  Native tests with ASan and UBSan
+  skipped        -1  Dependency review
+
+Run 48684367998  workflow=CI  event=pull_request  head=66892f5  created=2026-12-11T00:45:29Z  status=completed  conclusion=success
+  success       265  Native tests with ASan and UBSan
+  success        91  Firmware (fixed-sf7)
+  success        96  Native tests (suites)
+  success         8  Secret scan of the history
+  success       197  Coverage-guided fuzzing (60 s per target)
+  success        95  Python tools and documents
+  success         5  Known vulnerabilities in locked packages
+  success        78  Firmware (app-only)
+  success       138  Native tests (SF options secure link)
+  success       262  Native tests (secure link)
+  success        35  Static analysis and workflow lint
+  success       136  Firmware (default)
+  success       110  Firmware (sf-options-ewma)
+  success       101  Native tests (SF options suites)
+  success        97  Firmware (kalman-no-watchdog)
+  success       102  Firmware (freshness)
+  skipped        -1  Dependency review
+
+Run 48684368135  workflow=Nightly  event=pull_request  head=66892f5  created=2026-12-11T00:45:29Z  status=completed  conclusion=failure
+  success       127  Reproducible firmware build
+  failure      2217  Native (long soak)
+  success      2712  Fuzzing (15 min per target)
+  success        20  Calibration plan (MODEL)
+  success       949  Native (HOST_SM experiments)
+  success        10  Known vulnerabilities in locked packages
+  success       821  Native (sanitized secure link)
+
+Run 48684368549  workflow=Release  event=pull_request  head=66892f5  created=2026-12-11T00:45:29Z  status=completed  conclusion=success
+  success       458  Host verification
+  success       182  Reproducible build and release directory
+  skipped         0  Attest and publish the prerelease
+
+Run 48702929954  workflow=CI  event=pull_request  head=199a60e  created=2026-12-11T03:03:36Z  status=completed  conclusion=success
+  success       197  Coverage-guided fuzzing (60 s per target)
+  success       373  Native tests with ASan and UBSan
+  success        26  Static analysis and workflow lint
+  success        15  Secret scan of the history
+  success       101  Firmware (kalman-no-watchdog)
+  success        96  Python tools and documents
+  success         7  Known vulnerabilities in locked packages
+  success       104  Native tests (suites)
+  success        87  Firmware (app-only)
+  success       200  Native tests (SF options secure link)
+  success       114  Native tests (SF options suites)
+  success        96  Firmware (freshness)
+  success       276  Native tests (secure link)
+  success        90  Firmware (sf-options-ewma)
+  success        92  Firmware (fixed-sf7)
+  success       138  Firmware (default)
+  skipped        -1  Dependency review
+
+Run 48702929948  workflow=Nightly  event=pull_request  head=199a60e  created=2026-12-11T03:03:36Z  status=completed  conclusion=failure
+  success        14  Known vulnerabilities in locked packages
+  success       988  Native (HOST_SM experiments)
+  success       825  Native (sanitized secure link)
+  success        33  Calibration plan (MODEL)
+  success       150  Reproducible firmware build
+  failure      2228  Native (long soak)
+  success      2734  Fuzzing (15 min per target)
+
+Run 48702930120  workflow=Release  event=pull_request  head=199a60e  created=2026-12-11T03:03:36Z  status=completed  conclusion=success
+  success       457  Host verification
+  success       186  Reproducible build and release directory
+  skipped         0  Attest and publish the prerelease

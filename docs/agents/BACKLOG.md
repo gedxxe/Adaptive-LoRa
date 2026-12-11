@@ -175,9 +175,32 @@ Agents can do these without hardware.
 - **H16. Ordered Gateway session identity (ERR-105).** Done on the host
   in iteration 057 (ADR-071): session numbers in `alora_ses`, a saved
   Client floor and `--gateway-session-floor` for a Gateway reinstall.
-- **H17. Fuzzing under sanitizers.** Build `test_fuzz` on a Linux host
-  with `-fsanitize=address,undefined` and run it; MinGW GCC 6.3.0 has
-  neither (RR7 in the threat model).
+- **H17. Fuzzing under sanitizers.** Done in iteration 060 (ADR-077): CI
+  runs every native suite under ASan and UBSan on each pull request, the
+  128-Client soak nightly, and libFuzzer targets for the codec, role
+  record and console. Envelope and credential loader targets remain (RR7).
+- **H25. Experiment rerun after ADR-078 and ADR-079.** The iteration 059
+  numbers predate both. Rerun the five plans with the current engine,
+  archive them with `tools/experiments/replay.py`, and update the results
+  and claims pages with the changed numbers.
+- **H24. SF10 first delivery under a full registry (ERR-117).** Done in
+  iteration 061 (ADR-078): a fresh session heard only in a boosted SF10
+  slot starts an SF10 trial; the long soak passes. The original item: the
+  nightly long soak fails since iteration 056: an SF10-floor Client needs
+  two silent turns, three one-step climbs and a delivery, about six turns
+  of roughly 50 frames each with 128 Clients, and lost Requests or
+  unobserved receive windows push it past 400 frames. Options for the
+  owner: start a fresh session's DATA trial at SF10 when its Request is
+  heard only in a boosted SF10 slot; find why 2.8 % of DATA receive
+  windows go unobserved, 20 of 29 of them at SF7; or both. Needs an ADR.
+  [Error log](../en/ERROR_LOG.md#err-117--sf10-clients-can-miss-the-400-frame-first-delivery-bound)
+- **H23. CI follow-ups.** Owner settings: required status checks or a
+  ruleset for `main`, and the dependency graph for dependency review
+  ([CI](../en/CI.md#required-checks)). Agent work: libFuzzer targets for
+  the secure envelope and the credential loader with fixed test keys;
+  pin Unity exactly instead of PlatformIO's `^2.6.1`; a hardware-in-the-
+  loop runner when a board can stay connected (B-items stay manual until
+  then); upgrade the workstations to PlatformIO Core 6.2.0 (ERR-114).
 - **H18. Hardware security trial.** Deferred by the owner during research
   (ADR-074): no eFuse writes on any board. If a field pilot is planned: a
   bootloader built with Secure Boot v2 and flash encryption, encrypted NVS

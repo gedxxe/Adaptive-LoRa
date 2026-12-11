@@ -17,7 +17,8 @@
 
 ## 烧录固件
 
-网关和客户端运行同一镜像。先关闭串口监视器，将 `COMx` 换为该板的实测端口。
+先在仓库根目录配置项目 Python 和 PlatformIO。网关和客户端运行同一镜像。先关闭串口监视器，将 `COMx`
+换为该板的实测端口。[工具链配置（英文）](../agents/VERIFY.md#prerequisites)
 
 ```powershell
 pio device list
@@ -36,31 +37,31 @@ pio device monitor --port COMx --baud 115200
 
 ## 配置新网络
 
-1. 在可信环境中使用 PlatformIO 的 Python 安装一次生成工具所需的包。在[部署配置文件](CONFIGURATION.md#deployment-profiles)
+1. 在可信的配置主机上使用项目 Python。工具链配置已安装生成工具所需的包。在[部署配置文件](CONFIGURATION.md#deployment-profiles)
    中写明登记数量、频率、发射功率、[区域射频配置](RF_PROFILES.md)、安装现场的天线增益和馈线损耗、载荷上限和负载类型。
    在仓库外的受限新目录中一次生成同一网络的全部镜像。台架模板描述一个网关和客户端 2。
 
    ```sh
-   python -m pip install cryptography esp-idf-nvs-partition-gen==0.2.0
    python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
    ```
 
-   Windows 中若 `python` 指向其他解释器，可改用
-   `& (Join-Path $env:USERPROFILE '.platformio/penv/Scripts/python.exe')`。路径含空格时请加引号。
-   生成工具报告成功后再使用镜像。
+   路径含空格时请加引号。生成工具报告成功后再使用镜像。只进行主机检查时，在仓库外的临时目录中生成测试镜像，
+   运行离线测试，然后删除测试镜像和清单。[离线检查](SECURE_DEPLOYMENT.md#install)
 
    区域射频配置不允许该网络在本板卡上发射时，生成工具拒绝生成，并给出固件的原因，例如
    `rf_eirp_exceeds_limit` 或 `rf_band_filter_required`。生成工具会输出其写入的值。台架模板使用
    `US_FCC_15_249`、915.0 MHz、−5 dBm，并假定 2.0 dBi 天线。辐射前请换成实际站点的区域配置、频率、
    功率和天线参数。
 
-2. 先烧录固件，再安装该板自己的镜像。对每个客户端使用其 `client-N.bin` 和实测端口重复操作。
+2. 先烧录固件，然后用下方命令去掉 `--apply` 来检查该板自己的镜像。检查通过后，加 `--apply` 重跑。
+   对每个客户端使用其 `client-N.bin` 和实测端口重复操作。使用安全部署指南规定的安装工具解释器。
+   [安装工具的 Python](SECURE_DEPLOYMENT.md#select-the-installer-python)
 
    ```sh
    python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply
    ```
 
-3. 按 RESET 后输入 `status`，核对角色和节点 ID。
+3. 按 RESET 后输入 `status`，核对角色、节点 ID、凭据代次、`stored_schema=3` 和所选区域配置。
 
 安装工具核对 ESP32-S3 的保护状态、闪存容量、分区表以及板上应用与本地构建是否一致。工具只写入
 `alora_nvs`，写后回读比对。省略 `--apply` 时只检查，不写入闪存。分区为空或仅含旧分区布局留下的数据时
@@ -71,23 +72,25 @@ pio device monitor --port COMx --baud 115200
 
 ## 更新已配置的网络
 
-用[烧录命令](#flash-the-firmware)为每块板上传新固件，跳过凭据生成和安装。空口 v7 要求网关和
-所有客户端使用同一版本，因此在下一轮测试前更新整个网络。
+布局和凭据相容时，用烧录命令为每块板上传新固件，并保留 `alora_nvs`。恢复运行前核对整个网络的空口版本、
+调度修订版和编译选项相同。[烧录命令](#flash-the-firmware) · [迁移或回退固件](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
 
 <a name="migrate-a-board-provisioned-before-030"></a>
 
 ## 迁移 0.3.0 之前配置的板卡
 
 `0.3.0` 之前的版本把角色和凭据存放在默认 `nvs` 分区，Arduino 内核启动时可能格式化该分区
-（ERR-023）。上传 `0.3.0` 后，这类板卡报告 `PROVISIONING`，射频保持关闭。以下命令把原有记录
-复制到 `alora_nvs`，无需生成新凭据：
+（ERR-023）。将板卡留在台架上，先上传当前镜像。`alora_nvs` 中没有记录的板卡报告 `PROVISIONING`，射频关闭。
+用安装工具的 Python 运行下方命令，省略 `--apply` 预检。再加 `--apply` 重跑，将旧分区复制到 `alora_nvs`。
 
 ```sh
 python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 ```
 
-安装工具先确认默认 `nvs` 分区同时包含 `alora_v7cfg` 和 `alora_sec` 命名空间。按 RESET 后检查
-`status`。此后固件不再读取 `nvs` 中的副本。若默认分区已被格式化，须为整个网络配置新代次。
+安装工具检查默认 `nvs` 是否同时包含 `alora_v7cfg` 和 `alora_sec`。目标分区为空或只留有旧布局数据时采用此方式。
+若目标含当前网络的 NVS 数据，保留这些数据并使用该网络的恢复流程。复位后检查 `status`。当前固件读取新副本。
+架构 1 或 2 仍须增加区域射频配置后才能启动射频。默认分区已被格式化时，为整个网络配置新代次。
+[恢复网关会话](SECURE_DEPLOYMENT.md#recover-a-gateway-session)
 
 <a name="add-a-regional-rf-profile-to-an-older-record"></a>
 
@@ -111,7 +114,9 @@ python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
    reboot
    ```
 
-   只有整条记录通过区域配置检查，`config save` 才写入 schema 3。`band-filter fitted` 是安装者的声明，
+   以上命令演示 `ID_920_923` 配置。使用获准的配置和实际射频参数。频率或功率需要更改时，在保存前设置
+   `frequency-khz` 或 `tx-power-dbm`，并使全网使用同一信道。等 `CONFIG_SAVED` 报告 `result=verified_reboot_required`
+   再发送 `reboot`。整条记录通过校验时，保存会写入架构 3。`band-filter fitted` 是安装者的声明，
    表示网关已装有符合该区域配置的外置带通滤波器；未安装时不要设置。
 
 区域配置带有占空比限制时，网关每次复位后在该配置的统计窗口内保持静默，1 小时窗口约为 61 分钟。固件无法
@@ -121,18 +126,18 @@ python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 
 ## 更换或撤销凭据
 
-以上一代次为基础生成新代次，使其沿用撤销记录，并按需加 `--revoke ID`。每个输出目录都有 `generation.json`，
+以上一代次为基础生成新代次，使其沿用撤销记录。如需进一步撤销，将 ID 加入部署配置文件的 `revoke` 列表，例如
+`[3]` 对应客户端 3。每个输出目录都有 `generation.json`，
 记录代次谱系和每个镜像的摘要（ADR-072）。用 `--replace` 把新代次安装到每块活动板，允许覆盖已有 NVS 数据：
 
 ```sh
-python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json --previous PRIVATE_OLD_DIRECTORY --revoke 3
+python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json --previous PRIVATE_OLD_DIRECTORY
 python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --apply --replace
 ```
 
 安装工具会拒绝摘要与清单不符的镜像、并非板上代次后代的代次，以及重新登记已撤销位置的网关镜像。撤销的位置
-没有可用密钥，但仍在登记表中轮到。没有硬件回退控制时，直接写入板卡的完整旧闪存快照仍可能恢复旧凭据。从闪存
-备份恢复板卡后，为全部活动板配置新代次。在现行代次下重新安装网关时，用 `--gateway-session-floor` 使其会话号
-高于客户端的会话下限。[安全部署检查表](SECURE_DEPLOYMENT.md)涵盖这些步骤和退役流程。
+没有可用密钥，但仍在登记表中轮到。没有硬件回退控制时，直接写入板卡的完整旧闪存快照仍可能恢复旧凭据。
+只重装固件时保留 `alora_ses`。网关存储必须替换时，轮换整个网络。[恢复网关会话](SECURE_DEPLOYMENT.md#recover-a-gateway-session)
 
 <a name="confirm-delivery"></a>
 
@@ -140,7 +145,7 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 
 每块板的 `status` 报告 `fw=0.3.0-alpha.1`、`protocol=7`、`profile=secure`、`build_id=adaptive-lora`
 和 `loop_watchdog=1`，下一行为 `SECURE_PROFILE,schedule_version=4`。网关还报告 `SCHEDULE_CONFIG`，
-包括 `period_us=15000000`、该代次的 `registered_count`、`max_group=8`、`payload_ceiling_bytes=32`、
+包括 `period_us=15000000`、该代次的 `registered_count`、`max_group=8`、台架模板的 `payload_ceiling_bytes=32`、
 `adr_rule=LEGACY`、`adr_options=none` 和 `scheduler=ROTATION`。选项镜像报告各自的取值。[编译选项](BUILD_OPTIONS.md)
 
 每块板还报告 `RF_CONFIG`，其中包括角色记录的 `frequency_khz` 和 `tx_power_dbm`；`CONFIG` 报告载荷上限、负载类型和
@@ -152,7 +157,7 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 网关预算容不下一帧时记录 `V3_BEACON_TX` 的 `result=airtime_wait`，恢复时记录 `result=airtime_resumed`。
 客户端记录 `V3_REQUEST_TX` 的 `result=airtime_wait`，屏幕显示 `AIR WAIT`。[区域射频配置](RF_PROFILES.md)
 
-网关启动后先监听一个超帧，约 15 秒后才出现 `result=started` 的第一个 `V3_BEACON_TX`。合成负载的客户端报告
+空口预算允许发射时，从网关会话开始，经过一个超帧和一个时隙保护间隔，再出现 `result=started` 的第一个 `V3_BEACON_TX`。合成负载的客户端报告
 `auto_sample=1`，每隔 `hello_interval_ms`（默认 3,000 ms）排入一份 32 字节测试样本。客户端 2 的
 第一份样本为 `ID=0002|SEQ=0001|MSG=HELLO WORLD`。轮到本组时客户端发送 Request。在 115200 波特率下
 匹配网关的 `APP_PAYLOAD,`（`bytes=32`）与同帧客户端的 `V3_PAYLOAD_RESULT`（`result=accepted`）。
@@ -161,10 +166,11 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 或反馈，`LAST STALE` 表示上次这类交换距今至少两个超帧。等待本组时也可以保持信标同步。
 `SEARCH` 表示正在监听新的信标。
 
-应用自行提供载荷时，使用编译选项 `ADAPTIVE_LORA_SECURE_APP_ONLY=1`，该客户端报告 `auto_sample=0`。
-两种构建均可在队列空闲时通过 `probe` 排入一条测试报文。队列已占用时返回 `busy`，网关或未正确配置的
-客户端返回 `inactive`。`config show` 显示已安装的角色。`config save` 只在射频关闭时可用，保存的角色
-必须与已安装的凭据记录一致。
+应用客户端在角色记录中选择 `workload=application`。此时 `SECURE_PROFILE` 显示 `auto_sample=0`。选项
+`ADAPTIVE_LORA_SECURE_APP_ONLY=1` 改变构建的默认负载。启动时由已配置的角色记录选择负载。
+载荷槽空闲且装得下 32 B 报文时，`probe` 输出 `SECURE_PROBE` 和 `result=queued`。有待发样本时报告 `busy`，
+载荷上限不足时报告 `too_large`，网关或未启用的客户端报告 `inactive`。`config show` 显示暂存记录。用 `status`
+查看生效角色。只在配置模式下保存，保存的角色和 ID 须与已安装的凭据记录一致。
 
 `status` 还输出一行 `HEALTH`，正常运行时为 `state=OK`。`health` 命令另外输出 `DELIVERY`（网关上分别
 给出射频接收、认证、应用接收和持久保存的计数），应用挂接队列时还输出 `QUEUE`。连续第三次异常复位后，
@@ -197,7 +203,7 @@ EIRP 和占空比。这些检查不能替代型式认证和站点自身条件。
 
 **读取屏幕。** 客户端各页的 `TX SF8 CR4/5` 表示最近一次 DATA 已在 SF8 启动发送，切回 SF9 收控制帧后
 仍保留该读数。第二页的 `ACKED DATA SF` 只在收到匹配 ACK 后更新。第一页的 AGE 从最近一次有效 Grant
-或位图算起，断联后仍会保留上一次的 TX 值。不在本组时显示 `GROUP WAIT` 和 `BEACON SYNC` 属于正常。
+或位图算起，断联后仍会保留上一次的 TX 值。不在本组时显示 `GROUP WAIT` 和 `SYNC` 属于正常。
 `NO GRANT` 表示 Request 已启动发送，但未收到匹配 Grant。`REQ FAIL` 表示本地请求发送失败，`NO TX`
 表示已授权但未启动 DATA。第二页的 `APP MISSING` 表示反馈未确认本次 DATA，`APP UNKNOWN` 表示无法
 确认是否交付。网关显示最近一次有效 DATA 的 `RX`，第一页显示发送者。短横线表示本会话尚无 DATA 事件。
@@ -209,18 +215,18 @@ EIRP 和占空比。这些检查不能替代型式认证和站点自身条件。
 所有客户端都在网关启动后 321 帧（80 分钟）内首次交付。通过 `ADR_PROBE` 和 `V3_LINK_SAMPLE` 的 `adr=` 跟踪这类
 客户端。[轮换调度](SCHEDULED_LINK.md#rotating-schedule) · [ERR-095](../en/ERROR_LOG.md)
 
-**同条件对照。** 做固定 SF7 基线或其他 ADR 规则对照时，只更换网关镜像，保持相同客户端、路线和负载。
+**同条件对照。** 做固定 SF7 基线或其他 ADR 规则对照时，每轮按所选选项构建全部板卡。各轮的固件提交、客户端设置、路线和负载保持相同。
 [编译选项](BUILD_OPTIONS.md#build-an-option-image)
 
 <a name="save-the-results"></a>
 
 ## 保存结果
 
-采集前关闭监视器。用实测端口，每轮使用新目录。按节点 ID 顺序重复传入 `--client`。
+使用项目 Python，采集前关闭监视器。用实测端口，每轮使用新目录。按节点 ID 顺序重复传入 `--client`。
 仅采网关时可用 `--board COMx`。打开串口可能复位板卡，匹配记录前核对启动边界。
 
 ```powershell
-$python = Join-Path $env:USERPROFILE '.platformio/penv/Scripts/python.exe'
+$python = (Get-Command python -CommandType Application).Source
 $run = Join-Path $env:LOCALAPPDATA 'Adaptive-LoRa/captures/RUN-YYYYMMDD-HHMMSS'
 Get-FileHash .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
 & $python tools/capture_bench.py --gateway COM_GATEWAY --client COM_CLIENT --seconds 120 --out $run
@@ -310,7 +316,7 @@ run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_s
 | 7 | SF 切换 | 第一条 SetModulationParams 的 NSS 至接收就绪后 BUSY 变低；SF9 到各 DATA SF 并返回 | 每个方向和 SF 30 次 | 最坏值小于 20 ms 切换提前量；报告 p50、p99 和最大值 |
 | 8 | 收发切换 | DIO1 TX_DONE 至 SetRx 后 BUSY 变低；DIO1 RX_DONE 至下一次 SET_TX 的 NSS | 各 30 次 | 最坏收发切换加最坏 SF 切换 ≤ 80 ms 射频保护间隔 |
 | 9 | 接收重启 | DIO1 RX_DONE 或被拒绝的发射结束，至下一次 SetRx 后 BUSY 变低 | 30 次 | ≤ 80 ms 接收半窗 |
-| 10 | 迟发 | SET_TX 的 NSS 边沿与串口日志给出的时隙起点比较 | 第 6 步中的每次 DATA 和控制发射 | 不得在时隙起点加发射窗口（DATA 60 ms，签名控制帧 220 ms）之时或之后发出 SET_TX |
+| 10 | 迟发 | 将 SET_TX 的 NSS 边沿与根据时隙表和共同时基重建的时隙起点比较（[P3（英文）](../en/EXPERIMENT_PROCEDURES.md#p3-check-timing-against-the-production-windows)） | 第 6 步中的每次 DATA 和控制发射 | 不得在时隙起点加发射窗口之时或之后发出 SET_TX。Beacon、Request 和 DATA 为 60 ms，Grant 和 ACK 位图为 220 ms。 |
 | 11 | 漂移 | 同一逻辑分析仪上，网关 Beacon 的 TX_DONE 对比客户端 Beacon 的 RX_DONE | ≥ 240 帧或 2 小时 | 相对漂移 × 15 秒 ≤ 1 ms；报告 ppm |
 | 12 | BUSY | 每条命令的最长 BUSY 高电平 | 第 5–9 步的全部命令 | 记录最大值；超过 1 ms 的值须记录错误条目 |
 | 13 | 带通滤波器 | 外置滤波器在 915 MHz 和 925 MHz 相对 921.5 MHz 的 S21 | 每个滤波器 1 次 | 抑制 ≥ 50 dB（Kepmen 05/2024，Lampiran Bab II angka 7） |

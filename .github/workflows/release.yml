@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Release packaging for a version tag (docs/en/CI.md): the full host
+# verification, a reproducible firmware build, the release manifest, SBOM,
+# checksums and deployment notes, a build provenance attestation, and a
+# GitHub prerelease. Hardware acceptance is not part of this workflow.
+# A pull request that changes the release machinery runs everything except
+# the publish job, so the packaging is checked before it merges.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - tools/ci/firmware_report.py
+      - tools/ci/inventory.py
+      - tools/ci/release_manifest.py
+      - tools/ci/reproducible_build.sh
+      - tools/reproducible_build.py
+      - platformio.ini
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUNBUFFERED: "1"
+  PLATFORMIO_NO_ANSI: "1"
+  FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure
+
+jobs:
+  verify:
+    name: Host verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install the locked Python packages and PlatformIO
+        run: |
+          python -m pip install --require-hashes -r tools/ci/requirements.txt
+          python -m pip install --require-hashes -r tools/ci/platformio.txt
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-native-${{ runner.os }}-${{ hashFiles('platformio.ini', 'tools/ci/platformio.txt') }}
+      - name: Fetch the pinned Mbed TLS sources
+        run: echo "ADAPTIVE_LORA_MBEDTLS_DIR=$(sh tools/ci/fetch_mbedtls.sh "$RUNNER_TEMP/mbedtls" | tail -1)" >> "$GITHUB_ENV"
+      - name: Verification matrix
+        run: |
+          mkdir -p ci-logs
+          python -m unittest discover -s tools -p "test_*.py" -v 2>&1 | tee ci-logs/python.log
+          python tools/check_consistency.py 2>&1 | tee ci-logs/consistency.log
+          python tools/ci/inventory.py
+          pio test -e native -v 2>&1 | tee ci-logs/native.log
+      - name: Known vulnerabilities in locked packages
+        run: python tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-verification-logs
+          path: ci-logs/
+          retention-days: 90
+
+  package:
+    name: Reproducible build and release directory
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install PlatformIO
+        run: python -m pip install --require-hashes -r tools/ci/platformio.txt
+      - name: Reproducible build
+        run: sh tools/ci/reproducible_build.sh "$FIRMWARE_ENV" ci-logs
+      - name: Budget, inventory and release directory
+        env:
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          python tools/ci/firmware_report.py --log ci-logs/build-2.log --build-dir ".pio/build/$FIRMWARE_ENV"             --out ci-logs/firmware-report.json
+          python tools/ci/inventory.py --build-report ci-logs/firmware-report.json
+          tag_option=()
+          if [ -n "$TAG" ]; then tag_option=(--tag "$TAG"); fi
+          python tools/ci/release_manifest.py --report ci-logs/firmware-report.json --dist dist             --commit "$GITHUB_SHA" --repository "$REPOSITORY" "${tag_option[@]}"
+          (cd dist && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-package
+          path: |
+            ci-logs/
+            dist/
+          retention-days: 90
+
+  publish:
+    name: Attest and publish the prerelease
+    needs: package
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-package
+          path: package
+      - name: Check the files against their checksums
+        run: cd package/dist && sha256sum -c SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: package/dist/*
+      - name: Publish a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          gh release create "$TAG" package/dist/* --repo "$REPOSITORY" --verify-tag --prerelease             --title "$TAG" --notes-file package/dist/DEPLOY.md

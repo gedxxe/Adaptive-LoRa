@@ -13,8 +13,9 @@ or any other standard.
 1. Build every board's firmware from one commit with
    `pio run -e heltec_wifi_lora_32_V3_secure`. Record the commit, the
    `PLATFORM:` line (`Espressif 32 (55.3.311)`) and the SHA-256 of
-   `firmware.bin`. Builds of one commit with this toolchain are identical
-   (ADR-054).
+   `firmware.bin`. Record the build options and host OS. The ELF digest
+   embedded in `firmware.bin` can differ between Linux and Windows builds
+   of the same commit (ERR-116). [Toolchain setup](../agents/VERIFY.md#prerequisites)
 2. Check the [dependency inventory](../../SECURITY.md#dependency-security-inventory)
    against the advisories of each dependency.
 3. Prepare an offline host for credentials. Keep its output directories
@@ -28,8 +29,10 @@ or any other standard.
    generation; it refuses an existing directory.
 2. Rotation or revocation: add `--previous OLD_DIR`. The new
    `generation.json` names the old generation as an ancestor and keeps its
-   revocations. Revoke with `--revoke ID`. Lift a revocation only with
-   `--reinstate ID`, on purpose.
+   revocations. Add IDs to the profile's `revoke` list. The `--revoke ID`
+   flag is for the command-line settings route without `--profile`.
+   To lift a revocation on purpose, remove the ID from the profile list
+   and pass `--reinstate ID` with `--previous`.
 3. Record the `generation` value of `generation.json`. Its first eight
    hex digits are the tag that every board reports.
 4. Never copy key material, images or manifests into the repository,
@@ -37,17 +40,45 @@ or any other standard.
 
 ## Install
 
-1. Upload the firmware to the board first.
+1. Connect one board at a time and upload the selected build. Use the
+   observed port and close any serial monitor. [Bench setup](BENCH_RUNBOOK.md#flash-the-firmware)
 2. `python tools/install_secure_nvs.py --port COMx --image NEW_DIR/client-N.bin`
    checks the chip, the partition table, `app0`, the chip's protection
    state, the image digest in `generation.json`, the generation on the
-   board and the Gateway's revocations. Add `--apply` after the checks
-   pass, and `--replace` when the board already holds NVS data.
+   board and the Gateway's revocations. Use `gateway-N.bin` for the
+   Gateway. Add `--build-dir` when the matching `firmware.bin` and
+   `partitions.bin` are outside `.pio/build/heltec_wifi_lora_32_V3_secure`.
+   Use the same arguments for both runs. Include `--replace` during
+   checks and installation when deliberately replacing the installed
+   generation. After the checks pass, rerun with `--apply`. Even the
+   check-only run opens a real port. On a host without a board use
+   `python tools/install_secure_nvs.py --help` and
+   `python -m unittest discover -s tools -p test_secure_provision.py -v`.
 3. Do not use `--allow-unrelated`, `--allow-reinstate` or
    `--legacy-image` without a written reason in the run record.
 4. Install every Client before the Gateway's first session where
    possible: a Client that has never confirmed a session answers replayed
    Beacons of any session, with backoff (RR3).
+
+### Select the installer Python
+
+The installer imports esptool from the active PlatformIO core's
+`packages/tool-esptoolpy` directory. In a standalone project venv, its
+Python dependencies can be absent. Use the pioarduino Python prepared
+by the ESP32 build for the installer and the bundled `esptool.py`. In
+PowerShell, confirm it answers before connecting a board:
+
+```powershell
+$pioCore = if ($env:PLATFORMIO_CORE_DIR) { $env:PLATFORMIO_CORE_DIR } else { Join-Path $env:USERPROFILE '.platformio' }
+$espPython = Join-Path $pioCore 'penv/Scripts/python.exe'
+$espTool = Join-Path $pioCore 'packages/tool-esptoolpy/esptool.py'
+& $espPython $espTool --help
+& $espPython tools/install_secure_nvs.py --help
+```
+
+Substitute `& $espPython` for `python` in the installer commands. On
+Linux the pioarduino interpreter is under `penv/bin/python` in the active
+core. Keep using the project Python for the generator and Python suites.
 
 ## Check every board
 
@@ -55,12 +86,12 @@ Run `status` and save the output.
 
 | Field | Expect |
 |---|---|
-| `SECURE_PROFILE` `schedule_version` | `3` on every board |
+| `SECURE_PROFILE` `schedule_version` | `4` on every board |
 | `SECURE_PROFILE` `generation` | The first eight hex digits of the manifest's `generation` |
-| `SECURE_PROFILE` `session` | Gateway: increases by one at every reset |
-| `SECURE_PROFILE` `session_floor` | Client: the Gateway's session after the first exchange; kept across a Client reset |
+| `SECURE_PROFILE` `session` | Gateway: increases by one when it starts a new session with its saved counter |
+| `SECURE_PROFILE` `session_floor` | Client: the Gateway's session after a matching Grant; kept across a Client reset after a successful save |
 | `RF_PROFILE` | `tx_allowed=1` and the site's profile |
-| Logs | No key or payload bytes; `V3_DROP` reasons only |
+| Logs | `V3_DROP` reports reasons and frame metadata when present. Keep key and payload bytes out of the run record. |
 
 ## Operate
 
@@ -68,21 +99,64 @@ Run `status` and save the output.
   encryption off, anyone with the port can read every key (RR1).
 - Watch `V3_DROP` with `stale_beacon` or `beacon_off_lattice`, the
   Client display `SESS HOLD`, and `auth_drops` in the `DELIVERY` and
-  `SECURITY_TIMING` lines. A rise means
-  replays or a misconfigured board.
+  `SECURITY_TIMING` lines. A rise calls for checking the generation,
+  network IDs and recent session changes on both ends.
 - Treat a lost or stolen board as compromised: generate a new
   generation that revokes it and install it on every remaining board.
 
-## Reinstall a Gateway of a live generation
+## Recover a Gateway session
 
-A Gateway that loses `alora_ses`, for example after `--replace`, would
-restart its sessions at 1, below the Clients' floors, and every Client
-would refuse it (ADR-071).
+For a firmware-only reinstall, keep `alora_nvs` intact. It holds the
+Gateway counter at `alora_ses/gateway` and each Client's floor at
+`alora_ses/floor`. A Gateway whose counter is lost starts its sessions
+at 1. Any Client with a higher floor refuses its Beacons (ADR-071).
 
-1. Read `session_floor` on every Client and take the highest value N.
-2. Generate the Gateway image with `--gateway-session-floor N`, or
-   generate a new generation for the whole network.
-3. Install it and check that the Gateway reports `session` above N.
+When the Gateway's NVS must be replaced, rotate the entire network from
+the current generation with `--previous OLD_DIR`. Every generator run
+creates new keys. To carry a session-number lower bound into the new
+generation, read `session_floor` on all active Clients, take the maximum
+`N`, and add `--gateway-session-floor N` to that generation command.
+Check that the Gateway's new `session` is above `N`. Install that
+generation on every active board. [Replace or revoke credentials](BENCH_RUNBOOK.md#replace-or-revoke-credentials)
+
+## Migrate or roll back firmware
+
+1. Take the network out of service. Record the current and target
+   commits, their firmware hashes, wire and schedule versions, NVS
+   layouts and the stored role schema. Save the current provisioning
+   profile and generation privately. Attach an RF load or use an
+   isolated conducted setup before powering any board with an unknown
+   or older image.
+2. Upgrade with the current build on every board. For old wire-v7
+   credentials in the default `nvs`, use the migration route only if
+   you intend to carry forward those credentials and the default
+   partition is intact. Schema 1 and 2 records stage their settings and
+   report `rf_profile_missing`. Save validated schema 3 on each migrated
+   board, or install a new generation for the whole network. Choose a
+   new generation if an old record or credential is missing. Verify
+   schedule revision 4, the profile, and one delivered and acknowledged
+   sample before returning the network to service.
+   [Migration and schema upgrade](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)
+3. For a firmware-only rollback, verify that the target accepts the
+   installed role schema and credentials and uses the same NVS layout
+   and session-order records. Build and upload from the target checkout
+   to every board. Keep `alora_nvs` intact. Use the target firmware's
+   status and delivery checks before returning the network to service.
+4. A target that reads only schema 1 or 2 cannot use a schema 3 role.
+   A target that looks in default `nvs` may pick up stale pre-migration
+   credentials on its first boot. Keep an incompatible rollback on an
+   isolated bench. After saving the settings needed to recover, use
+   the [whole-flash erase and read-back procedure](#decommission-a-board)
+   for each board that will be rebuilt, then build, upload and generate
+   fresh bench credentials using that checkout's setup guide and
+   installer. The current `--from-default-nvs` is a one-way copy into
+   `alora_nvs`. Use the target installer for its own layout. Keep
+   releases without regional airtime enforcement on the isolated bench.
+5. To return that bench set to this release, rebuild the current image,
+   provision all boards with a fresh schema 3 generation carrying the
+   saved revocations and check every board again. Keep old flash
+   snapshots out of the recovery procedure. A raw restore can revive
+   revoked keys and roll back a session counter or floor.
 
 ## Decommission a board
 
@@ -91,11 +165,21 @@ would refuse it (ADR-071).
 2. Erase the whole flash: `pio run -e heltec_wifi_lora_32_V3_secure -t erase --upload-port COMx`.
    This removes the firmware, `alora_nvs`, the default `nvs` and the
    `coredump` partition, which can hold stack contents (RR2).
-3. Read back the three data partitions and check that every byte is
-   `0xFF`:
-   `python -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 alora_nvs.bin`,
-   then `0x9000 0x5000` and `0x7F0000 0x10000`. Delete the read-back
-   files after the check.
+3. Read back the three data regions of the current 8 MB layout into a
+   private directory outside the checkout. Use the esptool interpreter
+   above and replace `COMx` with the verified port. Check every exit code.
+
+   ```powershell
+   & $espPython $espTool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 alora_nvs.bin
+   & $espPython $espTool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 nvs.bin
+   & $espPython $espTool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
+   python -c "from pathlib import Path; files = {'alora_nvs.bin': 0x5000, 'nvs.bin': 0x5000, 'coredump.bin': 0x10000}; raise SystemExit(any(Path(name).read_bytes() != bytes([255]) * size for name, size in files.items()))"
+   ```
+
+   The last command passes only when all three files have the expected
+   size and every byte is `0xFF`. Keep the check result and delete the
+   read-back files. Use the target's partition map for any additional
+   data regions of a different layout.
 4. Delete the board's images from the offline host once no generation in
    service uses them.
 

@@ -4302,3 +4302,205 @@ had one lane and one worktree.
   stacked on PR #32, because it changes `docs/agents/`.
 - Next: merge PR #32 and this iteration, then the queued CI and release
   quality gate task; H21, H22, H19 and B13.
+
+## Iteration 060 CI and release quality gates
+
+2026-12-11 WIB. Branch `claude/060-ci-quality-gates` from
+`claude/059-experiment-framework` (`1c22e25`, PR #33 still open), so the
+three pull requests stack. Release `0.3.0-alpha.1`, unreleased, wire v7,
+schedule revision 4, role record schema 3 and NVS layout unchanged.
+Claude worked solo: the owner's queued prompt allowed Codex workers, but
+the Codex usage limit had stopped them in iteration 059.
+
+- Objective: the owner's queued request for real, independently enforced
+  CI and release gates, pinned toolchains, fast pull request checks and
+  heavier scheduled suites, ported historical regressions, adversarial
+  tests with stronger oracles, release artifacts with an SBOM and
+  provenance, and remote runs with recorded IDs (ADR-077).
+- Workflows: `.github/workflows/ci.yml` (16 jobs on every pull request
+  and push to `main`), `nightly.yml` (sanitized and long soaks, HOST_SM
+  experiments, 15 min fuzzing per target, calibration plan, reproducible
+  rebuild, OSV query) and `release.yml` (verification, reproducible
+  build, manifest, CycloneDX SBOM, checksums, deployment notes; for a tag
+  only, a provenance attestation and a prerelease in a separate job that
+  alone may write). A pull request that changes the nightly or release
+  machinery runs that workflow too. `dependabot.yml` updates the action
+  pins monthly. [CI](CI.md)
+- `tools/ci/`: pin and inventory checks, firmware budget report,
+  release manifest and SBOM, hash-locked requirements with their
+  generator, OSV query, pinned Mbed TLS download, cppcheck and
+  reproducible build scripts, and three libFuzzer targets (frame codec
+  with the roster and plan readers, role record, console) with a seed
+  writer and a replay driver. `tools/test_ci_tools.py` has 17 cases.
+- Ported and new tests: `test_frame_codec` (18 cases) ports the
+  `v0.2.0-alpha.7` codec suite to wire v7 with hand-written golden bytes.
+  Before it, only the `RESERVED` refusal class was asserted anywhere.
+  `test_model_check` (4 cases) explores every sequence of up to seven
+  queue and port operations for five queue configurations (392,157
+  sequences) with contract invariants. Removing the `committed_` check in
+  `PayloadPort::replace` or the serial check in `PayloadQueue::pump`
+  fails it with a seven-step counterexample, and two decoder mutations
+  fail `test_frame_codec`; all mutations were reverted. Source-level
+  bounded model checkers (CBMC, ESBMC) were evaluated and not adopted.
+- Findings: ERR-112 (secure deployment guides stated schedule version 3;
+  checker rule added), ERR-113 (unguarded index in `Plan::retrySpan` and
+  70 uninitialized-member findings from cppcheck 2.22.0), ERR-114
+  (PlatformIO Core 6.1.19 pulls Starlette with ten advisories; CI pins
+  6.2.0), ERR-115 (the first two remote runs failed the Python job and
+  dependency review), ERR-116 (images embedded the build machine's paths;
+  prefix maps added). Firmware sources now build with `-Wall -Wextra
+  -Werror` in `build_src_flags`, which `PLATFORMIO_BUILD_SRC_FLAGS` option
+  builds keep.
+- Remote runs on PR #34: CI 48682069556 on `b97376a` (14 of 16 jobs,
+  ERR-115), 48683388500 on `5ab819d` (15 of 16, ERR-115), 48684149892 on
+  `3eb85c0` (cancelled by the next push), 48684367998 on `66892f5` (all
+  16 passed, dependency review skipped by design); Release 48684368549
+  on `66892f5` passed verification and packaging, publish skipped on a
+  pull request; its reproducible build gave identical images twice
+  (`firmware.bin` e02dfecc…, `bootloader.bin` 73bd425e…,
+  `partitions.bin` ce5fbd97…). The sanitizer job ran 347 cases under ASan
+  and UBSan. Nightly 48684368135 on `66892f5` passed six of seven jobs:
+  the 128-Client soak under ASan and UBSan, the HOST_SM experiments,
+  15 min of fuzzing per target, the calibration plan, the reproducible
+  rebuild and the OSV query. The long soak failed (ERR-117, OPEN): 17 of
+  2,048 Client runs with an SF10 floor never delivered within 400
+  frames. A bisect over four commits places the change in iteration 056.
+  The runs of the final commit are listed in the pull request.
+- Local matrix (PlatformIO 6.1.19 on Windows): `pio test -e native -v`
+  passed 396/396 and 396/396 with every SF option, none skipped.
+  `pio run -e heltec_wifi_lora_32_V3_secure` returned 0 with 56,896 B
+  static RAM and 475,740 B flash before the prefix maps and 475,564 B
+  after (488,992 B image); the application-only build returned 0.
+  `python -m unittest discover -s tools -p "test_*.py" -v` passed 184 of
+  186 with 2 skipped (matplotlib and scipy are not in the project
+  Python; CI installs them). `python tools/check_consistency.py` passed
+  with 0 errors. A first local Python run failed two checker tests
+  because the error entries were appended while it ran and STATE was not
+  yet updated; the rerun after the STATE update passed.
+  [Native](../../logs/test/iteration-060-native.log) ·
+  [SF options](../../logs/test/iteration-060-native-options.log) ·
+  [Build](../../logs/build/iteration-060-build.log) ·
+  [Python](../../logs/test/iteration-060-python.log) ·
+  [CI runs](../../logs/test/iteration-060-ci-runs.txt)
+- Workstation paths and the user name were replaced with placeholders in
+  the saved logs.
+- Physical: NOT MEASURED. No board was connected, and no workflow touches
+  hardware.
+- Owner decision on ERR-117: how an SF10-floor Client should reach its
+  first delivery sooner (a fresh-session SF10 trial after a boosted
+  Request, the unobserved receive windows, or both), with an ADR.
+- Owner decisions: required status checks or a ruleset for `main`, and
+  the repository's dependency graph, are repository settings and were not
+  changed (H23). PlatformIO Core 6.2.0 on the workstations (ERR-114).
+- Publication: PR #34 stays open for the owner's review, stacked on #33,
+  because it changes `docs/agents/`.
+- Next: ERR-117 (H24) after the owner's choice; merge PR #32, #33 and
+  #34 in order; the owner's settings above; H23; then H21, H22, H19 and
+  B13.
+- Final commit `199a60e`: CI 48702929954 passed all 16 jobs (dependency
+  review skipped by design) and Release 48702930120 passed verification
+  and packaging. Its image matched a workstation build of the same tree
+  and epoch in every loadable section; only the ELF digest in the
+  application descriptor differed (ERR-116 status note). Nightly
+  48702929948 on the same commit again passed six of seven jobs and
+  failed the long soak with the same 17 waiting Client runs (ERR-117).
+
+## Iteration 061 SF10 first delivery under a full registry
+
+2026-12-11 WIB. Branch `claude/060-ci-quality-gates` (PR #34), on top of
+iteration 060, so the fix runs through the nightly and release workflows
+of that pull request. Release `0.3.0-alpha.1`, unreleased, wire v7,
+schedule revision 4, NVS layout unchanged. Claude worked solo.
+
+- Objective: the owner ordered every open finding fixed before the
+  release-readiness review; ERR-117 was the last one.
+- Diagnosis: a bisect over four commits placed the change in iteration
+  056. A diagnostic build (not committed) counted the Gateway's readiness
+  checks before each DATA slot: 31 of 32 unobserved windows had no check,
+  because the soak stalls a node's loop by design. The exclusions are
+  correct; the long climb was the cause.
+  [Diagnosis](../../logs/test/iteration-061-unobserved-diagnosis.txt)
+- Change (ADR-078): `startAdrFromBoostedRequest` in `src/app/adr_policy.*`,
+  called by `MulticlientLink::gatewayRequest` for a Request that only a
+  boosted SF10 slot carried, and by the MODEL engine at the same point.
+  Sessions with a delivery are unchanged.
+- Documents: the Gateway listing now states the rule and the boost after
+  two silent turns (ERR-118: since 056 it described an SF10 trial the
+  firmware did not start and a boost in every second turn); the stored
+  figures reproduced byte for byte before the edit, and only the Gateway
+  page changed. The adaptation section of both protocol pages, and a note
+  on the results page that the iteration 059 numbers predate ADR-078.
+- Tests: `boosted_request_starts_a_fresh_session_at_sf10`
+  (`test_adr_policy`) and `fresh_client_heard_in_a_boosted_slot_skips_the_climb`
+  (`test_secure_link`): the boosted Client now delivers in its fourth
+  frame with one DATA attempt.
+- Long soak, every seed in its own build directory: 16 of 16 seed and
+  rule runs passed, no Client waited, latest SF10 first delivery frame
+  297, latest SF9 first delivery frame 310 (before: 17 Client runs never
+  delivered). [Long soak](../../logs/test/iteration-061-long-soak.log)
+- Matrix: `pio test -e native -v` passed 398/398. With every SF option
+  397 of 398 cases passed: `long_randomized_stress_keeps_every_invariant` failed, Client 2
+  missing Beacons for 110 periods with eight records left after the drain;
+  the same run passed at `9b24dfd`. Iteration 062 lane S investigates it
+  before the release gates. `pio run -e heltec_wifi_lora_32_V3_secure` returned 0 with
+  56,896 B static RAM and 475,664 B program flash (489,088 B image); the
+  application-only build returned 0 with 475,664 B flash.
+  [Native](../../logs/test/iteration-061-native.log) ·
+  [SF options](../../logs/test/iteration-061-native-options.log) ·
+  [Build](../../logs/build/iteration-061-build.log)
+- Publication: PR #32 was merged by the owner at `173ec88`, before the
+  iteration 058 review fixes (`0cc274b`, `a127358`, `7b899f9`); those reach
+  `main` through PR #33.
+- Physical: NOT MEASURED.
+- Next: iteration 062, the release-readiness review with three Codex
+  workers, after PR #33 and #34 merge.
+
+## Iteration 062 release-readiness review
+
+2026-12-11 WIB. Branch `claude/060-ci-quality-gates` (PR #34), on top of
+iteration 061. Release `0.3.0-alpha.1`, unreleased, wire v7, schedule
+revision 4, NVS layout unchanged. Claude supervised three Codex workers
+(`gpt-6.2-sol`, effort max) and took over every lane when the Codex
+usage limit and its content notices stopped them.
+
+- Objective: the owner's queued release-readiness review: challenge the
+  implementation and the claims, verify from a clean clone, fix every
+  actionable defect, and give each release gate its evidence.
+- Lanes: S (source audit) traced the SF-option stress failure and was
+  stopped twice by a model content notice on the Beacon acceptance topic;
+  O (clean-room onboarding) and R (research) stopped at the usage limit.
+  Orca restarts lost all three once and zeroed two lane branch refs
+  during a fast-forward; the supervisor restored them from `ORIG_HEAD`
+  and the reflog. The supervisor audited and merged lane O's operator
+  procedures (17 pages in both languages, flags and NVS keys checked
+  against the source) and lane R's freshness page edits; lane R's
+  unfinished plan rerun and lane S's trace hooks were not merged.
+- ERR-119 (ADR-079): a reset Client could anchor on a stale copy of its
+  floor's session and be locked out for up to an hour, or send a Request
+  on the stale calendar. An earlier live frame now replaces an
+  unconfirmed anchor, and a replaced anchor or the first Beacon of the
+  floor's session after a reset only anchors the Client. A first,
+  wider rule broke ERR-103 tests, and a general one-frame hold broke 17
+  secure-link tests and the first-sweep capacity; both were withdrawn.
+  The stress test now draws its fault schedule from its own stream.
+  [Red run](../../logs/test/iteration-062-red-stale-anchor.log)
+- Research replay: `tools/experiments/replay.py` unpacks recorded
+  evidence; the iteration 059 summary regenerates byte for byte
+  (`test_experiment_replay.py`). [Replay](../../logs/test/iteration-062-replay-059.log)
+- Matrix: `pio test -e native -v` passed 399/399 in CI run 48731990506 and locally (secure link 50/50, every other suite 349/349); with every SF
+  option the SF-option shards passed in the same CI run, and the SF-option fault suite 15/15 locally. Long soak, every seed in its own build:
+  16 of 16 seed and rule runs passed, no Client waited, latest SF10 first delivery frame 297. `pio run -e heltec_wifi_lora_32_V3_secure` returned 0 with
+  56,896 B static RAM and 475,664 (iteration 061; ADR-079 changes only Client Beacon handling, rebuilt in CI) B flash; the application-only
+  build returned 0. `python -m unittest discover -s tools -p "test_*.py"`
+  passed 186 of 188 with 2 skipped (matplotlib and scipy are not in the project Python; CI runs them); `python tools/check_consistency.py` passed.
+  An Orca restart stopped the local full native and build matrix; the
+  remote CI run on `02bfb0c` (all 16 jobs, ASan and UBSan, six option
+  builds) is the evidence for those, with the local suite runs above.
+  [Long soak](../../logs/test/iteration-062-long-soak.log) ·
+  [Python](../../logs/test/iteration-062-python.log)
+- Release gates: [release readiness](RELEASE_READINESS.md). Verdict
+  SOFTWARE VERIFIED, HARDWARE VALIDATION PENDING; gates 3 and 6 open,
+  gate 7 not started.
+- Physical: NOT MEASURED.
+- Next: owner decisions on required checks and a release tag; the plan
+  rerun (H25); bench items B10 and B13 when boards are available.

@@ -15,9 +15,9 @@ v7.
 |---|---|---|---|---|
 | Compile-time invariant | With a firmware release | `include/radio_config.h`, `include/project_config.h`, `src/common/protocol/`, `src/app/adr_policy.h` | Modulation, SFs, superframe, guards, crypto budgets, frame and buffer sizes, the registry limit, ADR parameters | Airtime, the slot calendar, memory bounds and the wire agreement depend on them. Every node must agree. `static_assert` checks and the [consistency checker](../../tools/check_consistency.py) enforce them. |
 | Board profile | With the build environment | `include/board_profile.h` | SX1262 pins, SPI clock, TCXO, regulator, PA overcurrent limit, RF band, TX power limits | Hardware facts of one board and RF variant |
-| Build option | With an option build | [Build options](BUILD_OPTIONS.md) | ADR rule, fixed-SF baseline, SF experiments, default workload, loop watchdog | Research comparisons. `status` reports each one. |
+| Build option | With an option build | [Build options](BUILD_OPTIONS.md) | Gateway scheduler, ADR rule, fixed-SF baseline, SF experiments, default workload, loop watchdog | Research comparisons. `status` reports the effective options and workload. |
 | Provisioned | Offline, then a reboot | Role record `alora_v7cfg/device` and credential record `alora_sec/v7` in `alora_nvs` | Role, IDs, frequency, TX power, regional profile, antenna gain, feeder loss, band filter, payload ceiling, workload, report interval, registry size, keys | Site and network settings |
-| Session order | At each Gateway session start; at a Client's first confirmation of a newer session | `alora_ses/gateway` (Gateway) and `alora_ses/floor` (Client) in `alora_nvs`, 4 B each | The Gateway's last session number; the highest Gateway session a Client confirmed | Clients refuse Beacons of older sessions across resets (ADR-071). Absent means 0; `--replace` clears it; `--gateway-session-floor` sets it in a Gateway image. |
+| Session order | At each Gateway session start and a Client's first confirmation of a newer session | `alora_ses/gateway` (Gateway) and `alora_ses/floor` (Client) in `alora_nvs`, 4 B each | The Gateway's last session number and the highest Gateway session a Client confirmed | Clients refuse Beacons of older sessions across resets (ADR-071). An absent record reads as 0. Overwriting the NVS partition replaces the stored order with the image's contents. [Session recovery](SECURE_DEPLOYMENT.md#recover-a-gateway-session) |
 | Negotiated | Every frame, in signed wire-v7 messages | Beacon and Grant | Superframe period, the budget of each registry position, DATA SF | The Gateway decides and the Clients verify |
 | Runtime | While running | Serial console | `status`, `probe`, `reboot`, staged changes | No setting changes while the radio runs |
 
@@ -95,7 +95,7 @@ Schema 3 is 36 B, little endian:
 | 30 | 2 | Feeder loss, 0.1 dB |
 | 32 | 4 | FNV-1a checksum of bytes 0–31 |
 
-Schema 2, written by `0.3.0-alpha.1`, is 32 B: the same fields up to
+Schema 2, used before ADR-065, is 32 B: the same fields up to
 offset 24, reserved bytes at 15 and 25–27, and the checksum at 28.
 Schema 1, written before `0.3.0`, is 24 B: the fields up to offset 19 with
 a reserved byte at 7 and two at 14, and the checksum at 20. Both name no
@@ -107,10 +107,8 @@ tool write schema 3. An image with schema 2 reads only schemas 1 and 2,
 so a schema 3 board stays in provisioning there.
 [Add a regional RF profile to an older record](BENCH_RUNBOOK.md#add-a-regional-rf-profile-to-an-older-record)
 
-The checksum detects accidental damage, not tampering. Every save reads
-the record back and compares it byte for byte. Flash encryption and
-rollback protection need a separate board acceptance step
-([F12](ASSURANCE.md#failure-modes)).
+The checksum detects accidental damage. Every save reads the record
+back and compares it byte for byte. [Migrate or roll back firmware](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
 
 ## Schedulability and memory
 
@@ -156,10 +154,11 @@ Provisioning is offline and changes take effect after a reboot.
    board of the network.
 2. On a board in provisioning mode, the console stages changes with
    `config set <key> <value>`, shows them with `config show` and
-   writes them with `config save`. A save validates the whole record,
+   writes them with `config save`. A save validates the whole role record,
    including the regional profile checks, writes schema 3, reads it back
    and compares it, then asks for a
-   reboot. A running board refuses `config save` with
+   reboot. Recheck `status` after reboot for the credential match and
+   schedule feasibility. A running board refuses `config save` with
    `secure_config_install_offline`.
 
 ## Deployment profiles
@@ -202,6 +201,10 @@ names the application workload.
 | `payload_bytes` | No | Payload ceiling, default 32 |
 | `workload` | No | Client workload, default `synthetic` |
 | `interval_ms` | No | Report interval, default 3000 |
+
+For rotation, use `--previous` and edit the `revoke` list in the profile.
+The `--revoke` flag belongs to the route without `--profile`.
+[Rotate a generation](SECURE_DEPLOYMENT.md#generate-a-credential-generation)
 
 An unknown or missing field, a value outside its range, or a network
 option given together with `--profile` stops the tool before it creates

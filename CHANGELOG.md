@@ -101,6 +101,28 @@ partition; the credential record and `alora_nvs` are unchanged.
   claim-to-evidence matrix, HOST_SM scenarios in `test/test_experiments`,
   and bench procedures marked NOT MEASURED.
   [Results](docs/research/EXPERIMENT_RESULTS.md)
+- [Continuous integration and release gates](docs/en/CI.md) (ADR-077):
+  GitHub Actions on every pull request, a nightly run and a tag release
+  with a manifest, SBOM, checksums and provenance. Project firmware
+  sources build with warnings as errors. New host suites: golden wire
+  bytes and every codec refusal class (`test_frame_codec`), and a bounded
+  exhaustive exploration of the payload queue and port
+  (`test_model_check`). The secure deployment guides now state schedule
+  version 4 (ERR-112). `Plan::retrySpan` stops when no position is left
+  (ERR-113); firmware behavior is otherwise unchanged.
+- A Client whose Request reaches the Gateway only in the boosted SF10
+  Request slot, and whose session has not delivered, gets an SF10 DATA
+  trial at once instead of climbing one SF per missed turn (ADR-078,
+  ERR-117). In the 128-Client long soak every Client now delivers within
+  400 frames. Gateway behavior changes; Clients are unchanged.
+- A Client's lattice anchor that no Grant has confirmed gives way to a
+  newer live Beacon that starts earlier than the anchor predicts, and a
+  reset Client sends no Request on the first Beacon of its floor's
+  session until the next one lands on that lattice (ADR-079, ERR-119).
+- [Release readiness](docs/en/RELEASE_READINESS.md): seven gates with
+  their evidence; corrected operator procedures with migration and
+  rollback; `tools/experiments/replay.py` regenerates a results summary
+  from recorded evidence.
 
 ## 0.3.0-alpha.1 — 2026-12-09
 

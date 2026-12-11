@@ -154,7 +154,14 @@ $\rho=100$ ppm, an assumed clock error that is NOT MEASURED. The check runs
 before the signature check. A missed Beacon replayed later therefore
 moves a Client's calendar by at most that bound (ERR-103). After an hour
 without an accepted Beacon the anchor expires, so a larger clock error
-cannot lock a Client out for longer.
+cannot lock a Client out for longer. A Beacon never starts before its
+lattice point, so an anchor that no Grant has confirmed gives way to a
+newer frame that starts earlier than the anchor predicts by more than the
+bound: such an anchor came from a stale copy, for example the first
+Beacon after a reset. A Beacon that replaced an anchor, and the first
+Beacon of the floor's session after a reset, only anchor the Client; it
+sends its Request after the next Beacon lands on the lattice (ADR-079,
+ERR-119).
 
 ### Schedule timing
 
@@ -457,8 +464,14 @@ climb when the Request margin is below $M_{\mathrm{down}}$ or absent, and
 an SF10 loss that the Request margin does not confirm keeps the trial
 until its deadline, because no lower SF has delivered. A strong margin
 still needs $\nu_{\mathrm{up}}$ misses, so one random loss does not raise
-the SF. These rules never use the uncalibrated Request-to-DATA SNR offset
-to pick an SF.
+the SF. A Request that reaches the Gateway only in the SF10 Request slot
+of a silent position starts an SF10 trial for a session that has not
+delivered: its SF9 Requests did not arrive in two turns, and DATA is
+longer than a Request. A climb already under way goes straight to SF10
+with a new deadline. Without this, such a Client needed about six of its
+own turns before its first delivery, more than 400 frames in a full
+128-Client network (ADR-078, ERR-117). These rules never use the
+uncalibrated Request-to-DATA SNR offset to pick an SF.
 
 **Build options.** Three opt-in flags change the policy for matched
 experiments: `ADAPTIVE_LORA_REQUEST_SF_START`, `ADAPTIVE_LORA_EARLY_DOWNSHIFT`

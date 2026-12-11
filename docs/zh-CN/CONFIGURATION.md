@@ -5,15 +5,17 @@
 每项设置只有一个来源和一种生命周期。固件在启动时、无线芯片启动之前校验已配置的设置。任何值超出范围、记录损坏、架构版本
 更新或记录不满足其[区域射频配置](RF_PROFILES.md)时，无线芯片保持关闭，板卡停留在配置模式。本页的设置不改变空口 v7。
 
+<a name="lifecycle"></a>
+
 ## 生命周期
 
 | 生命周期 | 何时改变 | 来源 | 设置 | 原因 |
 |---|---|---|---|---|
 | 编译期不变量 | 随固件版本 | `include/radio_config.h`、`include/project_config.h`、`src/common/protocol/`、`src/app/adr_policy.h` | 调制、SF、超帧、保护时间、加密时间预算、帧和缓冲区大小、登记上限、ADR 参数 | 空口时间、时隙表、内存上界和空口约定都依赖这些值，所有节点必须一致。由 `static_assert` 和[一致性检查](../../tools/check_consistency.py)保证。 |
 | 板卡配置 | 随构建环境 | `include/board_profile.h` | SX1262 引脚、SPI 时钟、TCXO、稳压方式、PA 过流限制、射频频段、发射功率范围 | 某一板卡及其射频版本的硬件事实 |
-| 编译选项 | 随选项构建 | [编译选项](BUILD_OPTIONS.md) | ADR 规则、固定 SF 基线、SF 实验、默认负载、主循环看门狗 | 研究对比，`status` 报告每一项 |
+| 编译选项 | 随选项构建 | [编译选项](BUILD_OPTIONS.md) | 网关调度器、ADR 规则、固定 SF 基线、SF 实验、默认负载、主循环看门狗 | 研究对比，`status` 报告生效的选项与负载 |
 | 配置期设置 | 离线写入后重启 | `alora_nvs` 中的角色记录 `alora_v7cfg/device` 和凭据记录 `alora_sec/v7` | 角色、ID、频率、发射功率、区域配置、天线增益、馈线损耗、带通滤波器、载荷上限、负载类型、上报间隔、登记数量、密钥 | 站点和网络设置 |
-| 会话顺序 | 网关每次开始会话时；客户端首次确认更新的会话时 | `alora_nvs` 中的 `alora_ses/gateway`（网关）和 `alora_ses/floor`（客户端），各 4 B | 网关最近的会话号；客户端确认过的最高网关会话号 | 客户端在复位前后都拒收较早会话的信标（ADR-071）。缺失视为 0；`--replace` 会清除；`--gateway-session-floor` 在网关镜像中设置。 |
+| 会话顺序 | 网关每次开始会话时；客户端首次确认更新的会话时 | `alora_nvs` 中的 `alora_ses/gateway`（网关）和 `alora_ses/floor`（客户端），各 4 B | 网关最近的会话号；客户端确认过的最高网关会话号 | 客户端在复位前后都拒收较早会话的信标（ADR-071）。缺失时读为 0。覆盖 NVS 分区时，已保存的顺序由镜像内容替换。[恢复会话](SECURE_DEPLOYMENT.md#recover-a-gateway-session) |
 | 协商 | 每帧，在签名的空口 v7 报文中 | 信标和 Grant | 超帧周期、每个登记位置的预算、DATA SF | 网关决定，客户端校验 |
 | 运行期 | 运行中 | 串口控制台 | `status`、`probe`、`reboot`、暂存的修改 | 无线芯片运行时任何设置都不改变 |
 
@@ -84,14 +86,13 @@
 | 30 | 2 | 馈线损耗，0.1 dB |
 | 32 | 4 | 第 0–31 字节的 FNV-1a 校验和 |
 
-`0.3.0-alpha.1` 写入的架构 2 为 32 字节：偏移 24 之前的字段相同，偏移 15 和 25–27 为保留字节，校验和位于偏移 28。
+ADR-065 之前使用的架构 2 为 32 字节：偏移 24 之前的字段相同，偏移 15 和 25–27 为保留字节，校验和位于偏移 28。
 `0.3.0` 之前写入的架构 1 为 24 字节：偏移 19 之前的字段，偏移 7 有一个保留字节，偏移 14 有两个，校验和位于偏移 20。
 两者都没有区域配置。固件读取它们并对缺少的字段使用上表默认值，同时报告 `rf_profile_missing`：板卡停留在配置模式、
 射频关闭，控制台暂存旧字段。启动时从不改写记录。`config save` 和配置工具写入架构 3。架构 2 的镜像只读取架构 1 和 2，
 因此架构 3 的板卡在该镜像上停留在配置模式。[为旧记录添加区域射频配置](BENCH_RUNBOOK.md#add-a-regional-rf-profile-to-an-older-record)
 
-校验和只能发现意外损坏，不能防篡改。每次保存都会回读记录并逐字节比较。闪存加密和回滚保护需要单独的板卡验收步骤
-（[F12](../en/ASSURANCE.md#failure-modes)）。
+校验和检测意外损坏。每次保存都会回读记录并逐字节比较。[迁移或回退固件](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
 
 ## 可调度性与内存
 
@@ -127,8 +128,8 @@ SF 选项。`STATUS` 报告版本、空口版本和主循环看门狗。没有�
    `tools/install_secure_nvs.py` 安装，步骤见[现场测试指南](BENCH_RUNBOOK.md#provision-a-new-network)。修改频率、
    发射功率或载荷上限时，网络中的每块板卡都需要新记录。
 2. 在处于配置模式的板卡上，控制台用 `config set <键> <值>` 暂存修改，用 `config show` 查看，用 `config save` 写入。
-   保存时校验整条记录（包括区域配置检查），写入架构 3，回读并比较，然后要求重启。运行中的板卡以 `secure_config_install_offline` 拒绝
-   `config save`。
+   保存时校验整条角色记录（包括区域配置检查），写入架构 3，回读并比较，然后要求重启。重启后用 `status` 核对凭据是否匹配、
+   调度是否可行。运行中的板卡以 `secure_config_install_offline` 拒绝 `config save`。
 
 <a name="deployment-profiles"></a>
 
@@ -168,6 +169,9 @@ SF 选项。`STATUS` 报告版本、空口版本和主循环看门狗。没有�
 | `payload_bytes` | 否 | 载荷上限，默认 32 |
 | `workload` | 否 | 客户端负载类型，默认 `synthetic` |
 | `interval_ms` | 否 | 上报间隔，默认 3000 |
+
+轮换代次时使用 `--previous`，并修改配置文件的 `revoke` 列表。`--revoke` 参数用于省略 `--profile` 的方式。
+[轮换代次](SECURE_DEPLOYMENT.md#generate-a-credential-generation)
 
 出现未知字段或缺少字段、值超出范围、与 `--profile` 同时给出网络参数，或区域配置不允许该网络在本板卡上发射时，
 工具在创建输出目录之前停止。[`tools/profiles/`](../../tools/profiles/) 提供两个模板：`US_FCC_15_249` 下 −5 dBm 的测试板对，
