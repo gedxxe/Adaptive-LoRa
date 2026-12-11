@@ -1,0 +1,20 @@
+MODEL ROTATION seeds 1�20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1�20 aoi_norm_mean 059=0.6847 058=0.7866
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=1.713898
+.................................F..........................................................................................s.....s.....................................................................no .su files for src/ found; build with -fstack-usage first
+..
+======================================================================
+FAIL: test_long_partial_line_is_streamed_with_4096_byte_reads (test_capture_bench.CaptureTests.test_long_partial_line_is_streamed_with_4096_byte_reads)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\tools\test_capture_bench.py", line 182, in test_long_partial_line_is_streamed_with_4096_byte_reads
+    self.assertEqual(0, self.run_capture(["--board", "FAKE_BOARD", "--no-status"]))
+AssertionError: 0 != 1
+
+----------------------------------------------------------------------
+Ran 202 tests in 2760.476s
+
+FAILED (failures=1, skipped=2)
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time
