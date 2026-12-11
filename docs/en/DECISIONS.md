@@ -1022,20 +1022,51 @@ unchanged.
 The Gateway chooses each frame's group through one interface,
 `nextGroup()`, with two rules. `ROTATION`, the factory rule, visits the
 registry in order. `FRESHNESS`, selected by `ADAPTIVE_LORA_SCHEDULER=1`,
-ranks registry positions by an airtime-normalized expected reduction of
-information age, learned from which polls brought a valid Request and
-which Requests ended in accepted DATA, with the inversion gap clamped at
-the rotation sweep (ERR-110). A position not polled for twice the sweep
+ranks registry positions by the expected reduction of information age,
+learned from which polls brought a valid Request and which Requests ended
+in accepted DATA, with the inversion gap clamped at the rotation sweep
+(ERR-110), and packs them under the exact frame reservation. Dividing the
+index by each position's calendar cost was tested and rejected: on two
+independent sets of ten seeds it raised the mean and the worst Client's
+age in most scenarios. A position not polled for twice the sweep
 joins first, so every position is polled again within `2 × sweep + N − 1`
-sent frames. Both rules pass `reservationUs()`, the Request SF of
+sent frames, counting a frame once its Beacon completed on air. Both
+rules pass `reservationUs()`, the Request SF of
 ADR-070, the payload ceiling and the Gateway's airtime admission
 unchanged. Schedule revision 4 lets a Beacon name any registered Clients
 in increasing ID order; a Client refuses another order or an unregistered
 ID. Revision 3 Clients refuse a non-contiguous group, so every board of a
 network needs this release. The Gateway keeps 32 bytes of history per
 position, 4,096 bytes for 128, and clears it with a new session. A
-`LATEST_VALUE` queue now replaces the link's sample until a roster turn
+`LATEST_VALUE` queue now replaces the link's sample until a Request
 commits it (ERR-109). The rotation stays the default and the baseline:
 the freshness gains are host results with a modeled channel and are NOT
 MEASURED on air.
 [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md)
+
+## ADR-076 — Experiment framework and evaluation protocol
+
+Policy comparisons are run through one preregistered framework
+([contract](../research/experiments/CONTRACT.md),
+[guide](../research/EXPERIMENTS.md)). Every result carries one evidence
+class: `ANALYTICAL`, `MODEL`, `HOST_SM`, `HIL`, `BENCH` or `FIELD`; only
+the first three have results so far. The MODEL engine
+(`tools/experiments/engine/`) calls the production SF rules, selectors,
+calendar, retry masks and airtime accountant, and models the channel,
+the sources and the faults with common random numbers per seed. Each
+plan names its reference policy, primary metric, metric families and
+stopping rule before it runs, and an output directory accepts only the
+plan that created it. Seeds 1–999 calibrate, 1000–1999 evaluate and
+2000–2999 validate; calibration results never enter evaluation tables.
+Replications grow in batches of ten until the paired 95 % half-width of
+the primary metric is at most 5 % of the reference mean, or 60 seeds.
+Comparisons report t and bootstrap intervals, d_z, Hodges–Lehmann,
+Wilcoxon and Holm-adjusted p-values, and every regression is listed. A
+network that the firmware refuses at start (`scheduleFeasibility`) is
+flagged `feasible=0` and not compared. Baselines are labeled
+`production` or `adapted`; `ALOHA` is an adapted contention baseline,
+and `EDF_DEADLINE` and `MAX_NORM_AGE` use the provisioned deadlines and
+periods, which the Gateway could know. No published number is compared.
+`HOST_SM` scenarios run the production state machines in
+`test/test_experiments`; bench procedures stay NOT MEASURED until boards
+run them.

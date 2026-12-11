@@ -1,0 +1,145 @@
+{
+  "name": "eval_sf_policy",
+  "purpose": "evaluation",
+  "evidence": "MODEL",
+  "engine": {
+    "path": "{out}/build/lora_experiment{exe}",
+    "build_command": [
+      "{cxx}",
+      "-std=c++17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Iinclude",
+      "-Isrc",
+      "tools/experiments/engine/lora_experiment.cpp",
+      "src/app/adr_policy.cpp",
+      "src/common/protocol/freshness_scheduler.cpp",
+      "src/common/protocol/multiclient_protocol.cpp",
+      "src/common/protocol/frame_codec.cpp",
+      "src/common/radio/airtime_accountant.cpp",
+      "src/common/config/rf_compliance.cpp",
+      "-o",
+      "{engine}"
+    ],
+    "compiler_version_command": [
+      "{cxx}",
+      "--version"
+    ],
+    "sources": [
+      "tools/experiments/engine",
+      "src/app/adr_policy.cpp",
+      "src/app/adr_policy.h",
+      "src/common/protocol",
+      "src/common/radio",
+      "src/common/config",
+      "include"
+    ]
+  },
+  "base_scenario": {
+    "clients": 16,
+    "hours": 24,
+    "period_mix": "two_class:60:900:0.2"
+  },
+  "factors": {
+    "rf": {
+      "sf_mix": {},
+      "homogeneous_3db": {"rf": "homogeneous:3"},
+      "homogeneous_6db": {"rf": "homogeneous:6"}
+    },
+    "link_dynamics": {
+      "static": {},
+      "walk_1": {"link_dynamics": "random_walk:1"},
+      "walk_3": {"link_dynamics": "random_walk:3"}
+    },
+    "loss": {
+      "independent": {},
+      "gilbert": {"loss": "gilbert:0.02:0.2:6"}
+    },
+    "blockage": {
+      "none": {},
+      "temporary": {"blockage": "temporary:0.2:300:12"},
+      "prolonged": {"blockage": "prolonged:8:6:0.25:12"}
+    },
+    "control_loss": {
+      "0": {},
+      "0.05": {"control_loss": 0.05},
+      "0.2": {"control_loss": 0.2},
+      "0.5": {"control_loss": 0.5}
+    }
+  },
+  "policies": [
+    ["FIXED_SF7", "ROTATION"],
+    ["FIXED_SF7", "FRESHNESS"],
+    ["FIXED_SF8", "ROTATION"],
+    ["FIXED_SF8", "FRESHNESS"],
+    ["FIXED_SF9", "ROTATION"],
+    ["FIXED_SF9", "FRESHNESS"],
+    ["FIXED_SF10", "ROTATION"],
+    ["FIXED_SF10", "FRESHNESS"],
+    ["FIXED_LINK", "ROTATION"],
+    ["FIXED_LINK", "FRESHNESS"],
+    ["LEGACY", "ROTATION"],
+    ["LEGACY", "FRESHNESS"],
+    ["MARGIN_EWMA", "ROTATION"],
+    ["MARGIN_EWMA", "FRESHNESS"],
+    ["MARGIN_KALMAN", "ROTATION"],
+    ["MARGIN_KALMAN", "FRESHNESS"]
+  ],
+  "match_reference_by": "access",
+  "metric_families": {
+    "freshness": {
+      "aoi_norm_mean": "lower",
+      "aoi_mean_s": "lower",
+      "peak_aoi_mean_s": "lower",
+      "aoi_max_s": "lower",
+      "deadline_miss_ratio": "lower",
+      "time_over_deadline": "lower",
+      "gap_p95_s": "lower",
+      "gap_p99_s": "lower"
+    },
+    "delivery": {
+      "app_delivery_ratio": "higher",
+      "pdr": "higher",
+      "goodput_bytes_per_h": "higher",
+      "first_attempt_success": "higher",
+      "retx_per_delivery": "lower"
+    },
+    "fairness": {
+      "jain_norm_aoi": "higher",
+      "jain_delivery": "higher",
+      "starved_clients": "lower"
+    },
+    "airtime": {
+      "gw_tx_s_per_h": "lower",
+      "client_tx_s_per_h_mean": "lower",
+      "client_tx_s_per_h_max": "lower",
+      "reserved_unused_s_per_h": "lower",
+      "frames_deferred_per_h": "lower",
+      "energy_client_mj_per_h": "lower"
+    },
+    "adaptation": {
+      "sf_changes_per_client_h": "lower",
+      "sf_settle_mean_s": "lower"
+    },
+    "recovery": {
+      "first_delivery_mean_s": "lower",
+      "first_delivery_max_s": "lower",
+      "restart_recovery_mean_s": "lower",
+      "restart_recovery_max_s": "lower"
+    }
+  },
+  "reference_policy": ["LEGACY", "ROTATION"],
+  "primary_metric": "aoi_norm_mean",
+  "precision": {
+    "start": 10,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "max": 60
+  },
+  "seed_start": 1000,
+  "bootstrap": {
+    "resamples": 1000,
+    "seed": 59001
+  }
+}

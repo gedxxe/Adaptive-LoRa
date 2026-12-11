@@ -17,7 +17,7 @@ class ConsistencyTests(unittest.TestCase):
         # Empty targets suffice for link existence checks; copy only inspected inputs.
         for folder in ("docs", "logs"):
             for original in (source / folder).rglob("*"):
-                if original.is_file() and original.suffix in (".md", ".py", ".svg", ".png", ".cpp", ".h", ".tex", ".log", ".csv", ".txt"):
+                if original.is_file() and original.suffix in (".md", ".py", ".svg", ".png", ".cpp", ".h", ".tex", ".log", ".csv", ".txt", ".gz", ".json"):
                     target = self.root / original.relative_to(source)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.touch()

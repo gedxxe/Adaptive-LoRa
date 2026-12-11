@@ -97,6 +97,15 @@ void freshness_groups_always_fit_and_are_canonical() {
     TEST_ASSERT_EQUAL_UINT8(0, selectFreshness(1, 32, ok, nullptr, nullptr, 1, 1, 1).count);
     TEST_ASSERT_EQUAL_UINT8(0, selectFreshness(1, 32, ok, nullptr, one, 0, 1, 1).count);
     TEST_ASSERT_EQUAL_UINT8(0, selectFreshness(kGroup, 32, ok, nullptr, one, 1, 1, 1).count);
+    // packInOrder takes only a permutation of the positions.
+    uint8_t sfs[3] = {kBaseSf, kBaseSf, kBaseSf}, rsfs[3] = {kControlSf, kControlSf, kControlSf};
+    const uint8_t twice[2] = {0, 0}, beyond[2] = {0, 2}, swapped[2] = {1, 0};
+    TEST_ASSERT_EQUAL_UINT8(0, packInOrder(1, 32, sfs, rsfs, twice, 2).count);
+    TEST_ASSERT_EQUAL_UINT8(0, packInOrder(1, 32, sfs, rsfs, beyond, 2).count);
+    const auto both = packInOrder(1, 32, sfs, rsfs, swapped, 2);
+    TEST_ASSERT_EQUAL_UINT8(2, both.count);
+    TEST_ASSERT_EQUAL_UINT16(2, both.nodes[0].id);
+    TEST_ASSERT_EQUAL_UINT16(3, both.nodes[1].id);
 }
 
 // A poll history moves the estimates the way the model says: productive
@@ -201,15 +210,15 @@ struct TurnModel {
 
 // Half the registry always has fresh data and the other half never does,
 // with mixed SFs. The idle half still gets a turn within the revisit bound
-// R = revisitFactor * sweep plus the N frames that serving every forced
-// position one per frame can take.
+// R = revisitFactor * sweep plus the N - 1 frames that serving every older
+// forced position one per frame can take.
 void revisit_bound_holds_against_a_hostile_demand_mix() {
     TurnModel model(40);
     for (uint16_t p = 0; p < 40; ++p) model.profiles[p] = uint8_t(kBaseSf + p % 4);
     const uint32_t sweep = rotationSweepFrames(1, 32, model.profiles, model.boosts, 40);
     TEST_ASSERT_TRUE(sweep > 0);
     model.run(3000, [](uint16_t p, uint32_t) { return p % 2 == 0; });
-    const uint32_t bound = kFreshnessParams.revisitFactor * sweep + 40;
+    const uint32_t bound = kFreshnessParams.revisitFactor * sweep + 40 - 1;
     uint32_t worst = 0;
     for (uint16_t p = 0; p < 40; ++p) {
         TEST_ASSERT_TRUE_MESSAGE(model.lastTurn[p] > 0, "A position was never polled");
@@ -236,7 +245,7 @@ void homogeneous_demand_is_served_in_round_robin_order() {
     std::printf("HOMOGENEOUS,registry=24,sweep=%lu,worst_gap=%lu,last_irregular_turn=%lu\n",
                 static_cast<unsigned long>(sweep), static_cast<unsigned long>(worst),
                 static_cast<unsigned long>(model.lastIrregular));
-    TEST_ASSERT_TRUE(worst <= kFreshnessParams.revisitFactor * sweep + 24);
+    TEST_ASSERT_TRUE(worst <= kFreshnessParams.revisitFactor * sweep + 24 - 1);
     for (uint16_t p = 0; p < 24; ++p) TEST_ASSERT_EQUAL_UINT32(sweep, model.steadyGap[p]);
 }
 

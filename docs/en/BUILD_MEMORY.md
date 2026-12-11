@@ -4088,3 +4088,217 @@ revision 4. Claude worked as the only agent.
   because it changes `docs/agents/`.
 - Next: B13 on the boards; H19 control-plane airtime; H20 the SF10
   boost for idle positions.
+
+## Iteration 058 review and revision
+
+2026-12-11 WIB. Same branch, after commit `173ec88` (PR #32). This entry
+corrects the entry above; that entry stays as written.
+
+- Review: a Codex worker in its own worktree reviewed `173ec88` read-only
+  against `722d95e`, with five fixed checks, and reported to this session.
+  Every finding was reproduced here before a change. Findings: (1) the
+  sample was committed at the admitting Beacon, so a turn that ended
+  without a Request (deadline miss, session or airtime hold, failed
+  Request TX, no DATA sent) kept the old sample across every later
+  Beacon, because `acceptBeacon` cleared and set the flag in one call;
+  (2) `PayloadQueue::pump` could replace a sample another submitter had
+  put in the port and count its own acknowledged sample as superseded;
+  (3) `packInOrder` accepted a non-permutation order; (4) a Beacon that
+  missed its launch still counted as a turn, so the revisit bound did not
+  hold for sent frames; (5) ten published numbers were wrong or
+  mis-scoped: the revisit ratio came from seed means and the model bound
+  was `R + N`, the duty frame-rate range, the unguarded worst-Client
+  example, Max-Age "best" under saturation, a ratio paired with a regret,
+  the ablations' losses, the cost term's claimed benefit, the light-load
+  poll gaps, the handoff "halves" and the selection-time maximum. Roster
+  acceptance and the model's information use passed.
+- Fixes: the sample is committed when its Request goes out, and the
+  Client checks its size against the roster limit before the Request; the
+  queue replaces only its own unfinished sample (`finishedSerial`);
+  `packInOrder` returns no group for a non-permutation; a turn and the
+  position history now advance when the Gateway sees its Beacon complete
+  on air; the model's bound is `R + N − 1` and the report takes the
+  largest single-run ratio. New tests
+  `latest_value_refreshes_after_a_turn_without_a_request` and
+  `latest_value_never_replaces_another_submitters_sample` fail with their
+  fix reverted (checked once each); `packInOrder` cases joined
+  `freshness_groups_always_fit_and_are_canonical`.
+- Cost divisor (H2): the counts behind the review's finding showed that
+  the index without the slot-cost divisor had a lower mean in 33 of 48
+  scenarios (8 beyond the interval, 1 the other way) and a lower worst
+  Client in 38 (grid v2, seeds 1–10). A validation grid on seeds 11–20
+  with the same code gave 31 (6, 0) and 35, and the divisor was removed
+  (`airtimeNormalized = false`); the variant stays as the `FR_COST`
+  ablation. [Validation](../../logs/test/iteration-058-freshness-validation-report.txt)
+- Final grid: `python tools/freshness_model.py --seeds 1-20 --raw
+  .pio/iter058/final/raw.csv --summary .pio/iter058/final/summary.csv
+  --report .pio/iter058/final/report.txt`, 8,640 runs in about 32 min
+  beside the native suite; Orca restarted during the run and both runs
+  continued. The outputs were copied to `logs/test/` as
+  `iteration-058-freshness-final-*`, and `tools/freshness_analysis.py`
+  wrote every quoted number to `iteration-058-freshness-final-analysis.txt`.
+  Against the rotation: mean lower in 46 of 48 scenarios, all beyond the
+  interval, in both seed halves; significantly higher in 2 (16 Clients,
+  Poisson, no duty: +1.2 % and +2.0 %); worst Client lower in 45; time
+  above 2T lower in 44; largest single-run revisit ratio 22/31, none above
+  the bound in 1,080 runs. Regret of the mean at most 4.7 % (rotation
+  39.9 %, Max-Age 422.1 %). The worst-Client loss with 128 Clients,
+  log-uniform periods and mixed SFs is gone (18.81 → 16.95). Max-Age has
+  a lower mean in 15 of the 16 deep-duty scenarios, by at most 3.0 %.
+  [Report](../../logs/test/iteration-058-freshness-final-report.txt)
+- Selection time: `python tools/freshness_model.py --bench 2000` on a
+  quiet host, each input selected 100 times per timed block because the
+  host clock ticks in milliseconds: mean 12.5, 44.2 and 82.6 µs, maximum
+  25.5, 72.8 and 152.6 µs for 16, 64 and 128 positions. The first bench
+  version timed single calls and reported 0 µs medians; it was replaced.
+  [Bench](../../logs/test/iteration-058-selection-bench.log)
+- Earlier evidence kept as written: grid v1 summary
+  (`iteration-058-freshness-v1-summary.csv`), grid v2
+  (`iteration-058-freshness-{raw,summary}.csv`, `-report.txt`), the
+  validation grid and the first native, Python, build and end-to-end
+  logs. New runs have new file names.
+- Matrix: `pio test -e native -v` passed 371/371 with none skipped
+  (delivery 28, scheduler 7, the other suites as above), and 371/371 with
+  every SF option. End to end: freshness 0.654 and 0.671 against 0.843
+  and 0.842, fast Clients above 2T 0.000 against 0.351 and 0.356; with
+  the replacement disabled for one ablation run, the rotation gave 1.243
+  and 1.142 (1.000 above 2T) and the freshness rule 0.711 and 0.790
+  (0.115 and 0.305), and `src/app/payload_queue.cpp` was restored and
+  checked. `pio run -e heltec_wifi_lora_32_V3_secure` returned 0:
+  489,136 B image, 56,896 B static RAM, 475,712 B program flash. The
+  application-only and `ADAPTIVE_LORA_SCHEDULER=1` builds first failed
+  inside the matrix script because `cmd` did not accept the quoted path
+  from `sh`; run from PowerShell they returned 0 with the same sizes, and
+  their images differ from the default in 123 and 95 bytes. `python -m
+  unittest discover -s tools -p "test_*.py" -v` passed 123/123 (the
+  matrix run failed two checker tests only because the review logs were
+  not yet copied), and `python tools/check_consistency.py` passed with 0
+  errors.
+  [Native](../../logs/test/iteration-058-review-native.log) ·
+  [SF options](../../logs/test/iteration-058-review-native-options.log) ·
+  [Ablation](../../logs/test/iteration-058-review-one-behind-ablation.log) ·
+  [Builds](../../logs/build/iteration-058-review-build.log) ·
+  [Python](../../logs/test/iteration-058-review-python.log)
+- Documents: the research page (contribution, H2 rejected, algorithm
+  without the divisor, seed protocol, final results, failure analysis
+  with the review), ADR-075, ERR-109 and ERR-110 in place for this
+  unmerged iteration, protocol, build options, progress, assurance,
+  state, repository map and changelog.
+- Agents: Claude solo, with one Codex reviewer worker (read-only, its own
+  worktree). The owner allowed up to three Codex workers.
+
+## Iteration 058 second review
+
+2026-12-11 WIB. Same branch, after commit `0cc274b`. This entry corrects
+the review entry above; both earlier entries stay as written.
+
+- Review: the Codex worker of the first review could not be reopened
+  after an Orca restart, so the follow-up ran as a retry in the same
+  worktree, read-only, against `0cc274b`. It verified the commit at
+  Request transmission, the queue's serial check, the `packInOrder`
+  permutation check, the Beacon-completion turn and the counts behind the
+  cost-divisor decision.
+- Findings and fixes: (1) LOW: when a Request and Grant succeeded but no
+  DATA left the Client, both last-feedback exits entered WAIT without
+  clearing the commit, so a fitting newer value waited until the next
+  Beacon, and a lower ceiling in that Beacon could drop the old value
+  first; both exits now clear it. (2) The mixed-SF light-load loss is
+  1.9 %, not 2.0 % (the entry above says +2.0 %). (3) The revisit result
+  named the ratio closest to the bound as the largest gap; the page now
+  gives both, 22 of 31 and 154 of 259. (4) The grid's largest selection
+  times were scoped to the freshness rule; the page now gives both scopes
+  and does not use them. (5) The guard cost is 1.1 % at one decimal, not
+  1.2 %.
+- Matrix after the fix: `pio test -e native -v` passed 371/371 with none
+  skipped, and 371/371 with every SF option; the end-to-end rows are
+  unchanged (freshness 0.654 and 0.671, rotation 0.843 and 0.842; with the
+  replacement disabled for the ablation run 1.243 and 1.142 against 0.711
+  and 0.790, and `src/app/payload_queue.cpp` was restored and checked).
+  The default build returned 0: 489,152 B image, 56,896 B static RAM,
+  475,728 B program flash; the application-only and
+  `ADAPTIVE_LORA_SCHEDULER=1` builds, run from PowerShell, returned 0
+  with the same sizes and images that differ from the default in 127 and
+  98 bytes. `python -m unittest discover -s tools -p "test_*.py" -v`
+  passed 123/123 and `python tools/check_consistency.py` passed with 0
+  errors.
+  [Native](../../logs/test/iteration-058-review2-native.log) ·
+  [SF options](../../logs/test/iteration-058-review2-native-options.log) ·
+  [Ablation](../../logs/test/iteration-058-review2-one-behind-ablation.log) ·
+  [Builds](../../logs/build/iteration-058-review2-build.log) ·
+  [Python](../../logs/test/iteration-058-review2-python.log)
+
+## Iteration 059 experiment framework and evaluation
+
+2026-12-11 WIB. Branch `claude/059-experiment-framework` from
+`claude/058-freshness-scheduling` (`a127358`, PR #32 still open), so the
+two pull requests stack. Release `0.3.0-alpha.1`, unreleased, wire v7,
+schedule revision 4; no production source changed in this iteration.
+Claude supervised; three Codex workers (`gpt-6.2-sol`, effort max) each
+had one lane and one worktree.
+
+- Objective: the owner's prompt for a publication-grade experimental
+  framework with matched baselines, broad sweeps, paired statistics,
+  ablations, separated calibration and evaluation, separated evidence
+  classes, manifests, figures and a claim-to-evidence matrix, executed.
+- Contract first: `docs/research/experiments/CONTRACT.md` (commit
+  `f0592cd`) fixed the evidence classes, file ownership, engine command
+  line, scenario keys, policies, output columns, statistical protocol and
+  toolchain facts before any worker started (ADR-076).
+- Worker E (engine) delivered `tools/experiments/engine/` and its tests;
+  audited (owned paths only, tests rerun, real smoke through the runner)
+  and merged. Worker F (framework) delivered the runner, configs,
+  statistics, figures and claims; the audit found ALOHA paired with
+  adaptive SF policies (the engine exits 2), a 95,040-run scheduling cap
+  and a dirty flag that counted untracked files, which F fixed. Worker E
+  then reviewed F read-only and found that a changed plan could reuse an
+  output directory, that bursty traffic without its inputs passed the
+  validator, and that resume refused an equivalent compiler path; the
+  Codex usage limit stopped E mid-review, and the supervisor fixed the
+  three findings and finished the review (t quantiles for df 1–200 and
+  Wilcoxon exact and normal p-values agree with scipy to 4e-11). Worker H
+  (host) stopped on the same limit after its full run finished; the
+  supervisor wrote its logs from the completed output, parsed them,
+  checked every serial token of the procedures against the source, and
+  committed and merged the lane.
+- First sweeps: 43,610 MODEL runs in about 25 min. The investigation of
+  the duty-cycle rows found that the engine simulated a 0.1 % budget the
+  firmware refuses at start (ERR-111); the engine now writes `feasible`,
+  refused networks are not compared, and all plans were rerun (25 min
+  18 s). A supervisor contrast tool had counted the refused scenario too
+  and was fixed.
+- Results (MODEL, HOST_SM): see the [results page](../research/EXPERIMENT_RESULTS.md)
+  and the [summary](../../logs/test/iteration-059-results-summary.txt).
+  The freshness rule is lower than the rotation in 16 of 17 feasible
+  scheduling scenarios with each of three SF groups and in all SF-policy,
+  robustness and validation scenarios; higher under a 10 % model duty
+  budget (H21). `MAX_NORM_AGE` with provisioned periods is lower in 9 of
+  17 (H22); `ALOHA` is lower in the four duty-limited scenarios (H19).
+  HOST_SM: lower normalized age and higher app delivery in every scenario
+  except 30 % control loss, where the age interval includes zero.
+- Evidence kept: run rows, statistics, aggregates and manifests of all
+  five plans, gzip-compressed with a fixed timestamp, in
+  `logs/test/iteration-059-experiments/` (18 MB); 18 curated figures in
+  `docs/research/figures/experiments/` (2.0 MB); the HOST_SM logs, CSV
+  and summary; the worker test and dry-run logs.
+- Matrix: `pio test -e native -v` passed 374/374 with none skipped
+  (the new `test_experiments` smoke adds 3), and 374/374 with every SF
+  option. `pio run -e heltec_wifi_lora_32_V3_secure` returned 0 with
+  56,896 B static RAM and 475,728 B program flash, unchanged from
+  iteration 058 because no production source changed; the option builds
+  were not repeated for the same reason. `python -m unittest discover -s
+  tools -p "test_*.py" -v` passed 165 of 167 with 2 skipped (matplotlib
+  and scipy are not installed in the project Python); the first run
+  failed two checker tests because the checker's test tree made no
+  placeholders for `.gz` and `.json` evidence, now added.
+  `python tools/check_consistency.py` passed with 0 errors. The full
+  HOST_SM set ran once in Worker H's worktree (6/6, 50 min 47 s).
+  [Native](../../logs/test/iteration-059-native.log) ·
+  [SF options](../../logs/test/iteration-059-native-options.log) ·
+  [Build](../../logs/build/iteration-059-build.log) ·
+  [Python](../../logs/test/iteration-059-python.log) ·
+  [Host](../../logs/test/iteration-059-host-full.log)
+- Physical: NOT MEASURED. No board was connected.
+- Publication: the pull request stays open for the owner's review,
+  stacked on PR #32, because it changes `docs/agents/`.
+- Next: merge PR #32 and this iteration, then the queued CI and release
+  quality gate task; H21, H22, H19 and B13.

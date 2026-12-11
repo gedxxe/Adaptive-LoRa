@@ -188,8 +188,24 @@ Agents can do these without hardware.
   1 % profile to about ten frames per hour. Model ending the feedback
   once every granted Client is acknowledged, and what a Client must
   assume when a bitmap does not come; it changes the Client calendar and
-  needs a versioned agreement and an ADR.
-  [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md#next-steps)
+  needs a versioned agreement and an ADR. Iteration 059: an adapted
+  contention baseline had a far lower normalized age than every
+  scheduled rule under 1 % (2.34 against 53.07 with 128 Clients), because
+  each Client spends its own budget.
+  [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md#next-steps) ·
+  [Results](../research/EXPERIMENT_RESULTS.md#scheduling-model)
+- **H21. Duty-aware freshness index.** Under a 10 % model duty budget
+  the freshness rule had a higher mean normalized age than the rotation
+  (1.625 against 1.475), because its productive frames cost a Grant and
+  four bitmaps while the rotation's empty frames cost only a Beacon. Price
+  the Gateway airtime of a productive frame in the index when a duty
+  rule binds, and evaluate it with the preregistered plans of ADR-076.
+  [Results](../research/EXPERIMENT_RESULTS.md#scheduling-model)
+- **H22. Provisioned reporting periods.** With known periods,
+  `MAX_NORM_AGE` matched or beat the learned freshness rule for periodic
+  traffic. Evaluate a rule that uses a provisioned period when the role
+  record carries one and learns it otherwise; it needs a schema change
+  and an ADR.
 - **H20. Idle positions and the SF10 Request boost.** ADR-070 gives a
   position that brought no Request in two turns an SF10 Request slot,
   also when its Client simply had no sample. Measure in the model how much

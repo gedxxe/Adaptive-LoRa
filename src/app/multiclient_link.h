@@ -125,7 +125,7 @@ private:
     uint8_t silentTurns_[multiclient::kPopulationLimit]{};
     uint8_t requestHold_[multiclient::kPopulationLimit]{};  // Turns an SF10 Request slot stays (ADR-070).
     // Group selection (ADR-075): the rule, what each position returned, and
-    // the number of frames this session sent.
+    // the number of frames whose Beacon this session put on air.
     const multiclient::SchedulerRule scheduler_;
     multiclient::PositionHistory history_[multiclient::kPopulationLimit]{};
     uint32_t turns_ = 0;

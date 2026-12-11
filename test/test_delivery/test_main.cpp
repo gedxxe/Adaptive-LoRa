@@ -266,6 +266,68 @@ void latest_value_refreshes_the_uncommitted_sample() {
     TEST_ASSERT_EQUAL_UINT8(2, ordered.depth());
 }
 
+// The queue replaces only the sample it handed over. A sample another
+// submitter put in the port, here a console probe after the queue's sample
+// finished, stays, and nothing counts as superseded for it.
+void latest_value_never_replaces_another_submitters_sample() {
+    PayloadQueue q;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::LATEST_VALUE, 1), 32, 7));
+    submitByte(q, 1);
+    q.pump(port);
+    finish(port, PayloadResult::ACCEPTED);
+    const uint8_t probe = 5;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(port.submit(&probe, 1)));
+    submitByte(q, 3);
+    q.pump(port);
+    TEST_ASSERT_EQUAL_UINT8(5, portFirst(port));
+    TEST_ASSERT_EQUAL_UINT32(0, q.counters().superseded);
+    finish(port, PayloadResult::ACCEPTED);
+    q.pump(port);  // The queue cannot prove 1 was acknowledged; 3 is newer, so 1 is superseded.
+    TEST_ASSERT_EQUAL_UINT8(3, portFirst(port));
+    TEST_ASSERT_EQUAL_UINT32(1, q.counters().superseded);
+    assertAccounting(q);
+}
+
+// A turn that ends without a Request, here a Request deadline missed after
+// a loop stall, leaves the sample replaceable: the next Request carries the
+// newest value, not the one held since before the stall (ERR-109).
+void latest_value_refreshes_after_a_turn_without_a_request() {
+    App app;
+    LinkPair net(1, App::sink, &app);
+    PayloadQueue queue;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::LATEST_VALUE, 1), kDefaultPayloadCeiling, 9));
+    net.client().queue = &queue;
+    const uint8_t first[8]{0x21};
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(first, sizeof(first), net.now)));
+    net.runFrames(3);
+    TEST_ASSERT_EQUAL_UINT(1, app.payloads.size());
+    const uint8_t held[8]{0x22};
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(held, sizeof(held), net.now)));
+    net.tick();
+    TEST_ASSERT_EQUAL_UINT8(0x22, portFirst(*net.client().port));
+    // The Client stalls for 1 s right after the next Beacon reaches it.
+    bool stalled = false;
+    net.drop = [&](MessageType type, size_t, size_t to, uint64_t end) {
+        if (!stalled && to == 1 && type == MessageType::BEACON) {
+            stalled = true;
+            net.client().pausedUntil = end + 1000000;
+        }
+        return false;
+    };
+    while (!stalled) net.tick();
+    net.runUntil(net.client().pausedUntil + 200000);
+    TEST_ASSERT_EQUAL_INT(int(ClientScheduleIssue::REQUEST_TX), int(net.client().link->telemetry().clientIssue));
+    TEST_ASSERT_EQUAL_UINT(1, app.payloads.size());
+    TEST_ASSERT_FALSE(net.client().port->committed());
+    const uint8_t newest[8]{0x23};
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(newest, sizeof(newest), net.now)));
+    net.runFrames(3);
+    TEST_ASSERT_EQUAL_UINT(2, app.payloads.size());
+    TEST_ASSERT_EQUAL_UINT8(0x23, app.payloads[1][0]);
+    assertAccounting(queue);
+}
+
 void attempts_are_bounded_and_expiry_is_counted() {
     PayloadQueue q;
     PayloadPort port;
@@ -728,6 +790,8 @@ int main() {
     RUN_TEST(drop_oldest_evicts_a_sample_the_link_does_not_own);
     RUN_TEST(latest_value_replaces_the_waiting_sample);
     RUN_TEST(latest_value_refreshes_the_uncommitted_sample);
+    RUN_TEST(latest_value_never_replaces_another_submitters_sample);
+    RUN_TEST(latest_value_refreshes_after_a_turn_without_a_request);
     RUN_TEST(attempts_are_bounded_and_expiry_is_counted);
     RUN_TEST(not_admitted_sample_is_dropped_and_counted);
     RUN_TEST(submitted_bytes_are_copied_at_once);

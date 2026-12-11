@@ -45,12 +45,12 @@ struct Stream {
 // ------------------------------------------------------------ scenario
 
 enum class Policy : uint8_t {
-    ROTATION, FRESHNESS, FR_NO_COST, FR_NO_LEARN, FR_UNIFORM, FR_NO_REVISIT, FR_NO_GUARD, FR_NO_DELIVERY, MAX_AGE
+    ROTATION, FRESHNESS, FR_COST, FR_NO_LEARN, FR_UNIFORM, FR_NO_REVISIT, FR_NO_GUARD, FR_NO_DELIVERY, MAX_AGE
 };
 struct PolicyInfo { Policy id; const char* name; };
 constexpr PolicyInfo kPolicies[] = {
     {Policy::ROTATION, "ROTATION"},       {Policy::FRESHNESS, "FRESHNESS"},
-    {Policy::FR_NO_COST, "FR_NO_COST"},   {Policy::FR_NO_LEARN, "FR_NO_LEARN"},
+    {Policy::FR_COST, "FR_COST"},         {Policy::FR_NO_LEARN, "FR_NO_LEARN"},
     {Policy::FR_UNIFORM, "FR_UNIFORM"},   {Policy::FR_NO_REVISIT, "FR_NO_REVISIT"},
     {Policy::FR_NO_GUARD, "FR_NO_GUARD"}, {Policy::FR_NO_DELIVERY, "FR_NO_DELIVERY"},
     {Policy::MAX_AGE, "MAX_AGE"},
@@ -153,7 +153,7 @@ struct Node {
 struct Result {
     double offeredPerH = 0, framesPerH = 0, deferredPerH = 0, meanGroup = 0, pollsPerH = 0, productiveShare = 0;
     double newPerH = 0, deliveryRatio = 0, meanAge = 0, p95Age = 0, maxAge = 0, meanOver = 0, maxOver = 0;
-    double jain = 0, maxGapS = 0, gatewayTxSPerH = 0, clientTxSPerH = 0, selectUs = 0;
+    double jain = 0, maxGapS = 0, gatewayTxSPerH = 0, clientTxSPerH = 0, selectUs = 0, selectMaxUs = 0;
     uint32_t maxGapTurns = 0, boundTurns = 0, sweep = 0;
 };
 
@@ -171,7 +171,7 @@ void advance(Node& n, double to, double from) {
 
 FreshnessParams paramsOf(Policy p) {
     FreshnessParams params;
-    if (p == Policy::FR_NO_COST) params.airtimeNormalized = false;
+    if (p == Policy::FR_COST) params.airtimeNormalized = true;
     if (p == Policy::FR_NO_LEARN) params.learnDemand = false;
     if (p == Policy::FR_UNIFORM) params.rateWeights = false;
     if (p == Policy::FR_NO_REVISIT) params.revisitFactor = 255;
@@ -217,7 +217,7 @@ Result run(const Scenario& s, Policy policy) {
     const auto params = paramsOf(policy);
     uint32_t turns = 0, sent = 0, deferred = 0, places = 0;
     uint64_t gatewayTxUs = 0;
-    double selectUs = 0;
+    double selectUs = 0, selectMaxUs = 0;
     uint32_t selections = 0;
     uint8_t profiles[kPopulationLimit], requestSfs[kPopulationLimit], resolved[kPopulationLimit], order[kPopulationLimit];
     for (uint16_t i = 0; i < n; ++i) profiles[i] = nodes[i].c.sf;
@@ -263,7 +263,9 @@ Result run(const Scenario& s, Policy policy) {
             for (uint16_t i = 0; i < n; ++i) h[i] = nodes[i].history;
             roster = selectFreshness(kGateway, kBudget, profiles, requestSfs, h, n, frame, turns + 1, params);
         }
-        selectUs += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - clock0).count();
+        const double took = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - clock0).count();
+        selectUs += took;
+        selectMaxUs = std::max(selectMaxUs, took);
         ++selections;
         if (!roster.count) { std::fprintf(stderr, "no group\n"); std::exit(3); }
         if (!gateway.reserveFrame(nowUs, gatewayFrameTxUs(roster.count), kAdaptivePeriodUs)) {
@@ -427,9 +429,10 @@ Result run(const Scenario& s, Policy policy) {
     r.deliveryRatio = generated ? double(fresh) / generated : 0;
     r.gatewayTxSPerH = gatewayTxUs / 1e6 / allHours;
     r.selectUs = selections ? selectUs / selections : 0;
+    r.selectMaxUs = selectMaxUs;
     r.sweep = sweep;
     r.boundTurns = policy == Policy::ROTATION || policy == Policy::MAX_AGE
-        ? 0 : uint32_t(std::max<uint32_t>(2, params.revisitFactor * sweep)) + n;
+        ? 0 : uint32_t(std::max<uint32_t>(2, params.revisitFactor * sweep)) + n - 1;
     return r;
 }
 
@@ -439,12 +442,61 @@ void header() {
     std::printf("MODEL-ONLY,clients,profile,traffic,sf_mix,handoff,seed,hours,policy,offered_per_h,frames_per_h,"
                 "deferred_per_h,mean_group,polls_per_h,productive_share,new_per_h,delivery_ratio,mean_norm_age,"
                 "p95_norm_age,max_norm_age,mean_over_2T,max_over_2T,jain,max_gap_turns,bound_turns,sweep_frames,"
-                "max_gap_s,gateway_tx_s_per_h,client_tx_s_per_h,select_us\n");
+                "max_gap_s,gateway_tx_s_per_h,client_tx_s_per_h,select_us,select_max_us\n");
+}
+
+// Host time of one selectFreshness call over random registries, SFs, boosts
+// and histories. The host clock can tick in milliseconds, so each input is
+// selected kBenchRepeat times in one timed block and the block time is
+// divided by the repeats: mean, 50th and 99th percentile and maximum over
+// `calls` inputs per registry size. Host time only; the ESP32-S3 is NOT
+// MEASURED.
+constexpr unsigned kBenchRepeat = 100;
+void bench(unsigned calls) {
+    std::printf("MODEL-ONLY,bench,clients,inputs,repeats,mean_us,p50_us,p99_us,max_us\n");
+    for (uint16_t n : {16, 64, 128}) {
+        Stream rng(0xBE7C4, n);
+        std::vector<double> took;
+        took.reserve(calls);
+        uint8_t profiles[kPopulationLimit], boosts[kPopulationLimit];
+        PositionHistory history[kPopulationLimit];
+        for (unsigned c = 0; c < calls; ++c) {
+            const uint32_t frame = 1000 + uint32_t(rng.next() % 100000), turn = 100 + uint32_t(rng.next() % 20000);
+            for (uint16_t i = 0; i < n; ++i) {
+                profiles[i] = uint8_t(kBaseSf + rng.next() % 4);
+                boosts[i] = rng.next() % 5 ? kControlSf : phy::maxDataSf;
+                auto& h = history[i];
+                h = PositionHistory{};
+                h.lastTurn = uint32_t(rng.next() % turn);
+                h.lastPollFrame = h.lastTurn ? uint32_t(rng.next() % (frame + 1)) : 0;
+                h.lastDeliveryFrame = uint32_t(rng.next() % (frame + 1));
+                h.polls = float(rng.unit() * 16);
+                h.productive = h.polls * float(rng.unit());
+                h.gapFrames = h.polls * float(rng.unit() * 200);
+                h.requests = h.productive;
+                h.delivered = h.requests * float(rng.unit());
+            }
+            unsigned members = 0;
+            const auto start = std::chrono::steady_clock::now();
+            for (unsigned r = 0; r < kBenchRepeat; ++r)
+                members += selectFreshness(kGateway, kBudget, profiles, boosts, history, n, frame, turn).count;
+            took.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() /
+                           kBenchRepeat);
+            if (!members) { std::fprintf(stderr, "no group\n"); std::exit(3); }
+        }
+        std::vector<double> sorted = took;
+        std::sort(sorted.begin(), sorted.end());
+        double sum = 0;
+        for (double t : took) sum += t;
+        std::printf("MODEL-ONLY,bench,%u,%u,%u,%.1f,%.1f,%.1f,%.1f\n", unsigned(n), calls, kBenchRepeat,
+                    sum / calls, sorted[calls / 2], sorted[size_t(0.99 * (calls - 1))], sorted.back());
+    }
 }
 
 int usage() {
     std::fprintf(stderr, "usage: freshness_model SEED HOURS CLIENTS PROFILE TRAFFIC SF_MIX HANDOFF [POLICY...]\n"
-                         "       freshness_model --header\n");
+                         "       freshness_model --header\n"
+                         "       freshness_model --bench CALLS\n");
     return 2;
 }
 
@@ -458,6 +510,12 @@ bool parse(const char* text, const char* const (&names)[K], E& out) {
 
 int main(int argc, char** argv) {
     if (argc == 2 && !std::strcmp(argv[1], "--header")) { header(); return 0; }
+    if (argc == 3 && !std::strcmp(argv[1], "--bench")) {
+        const auto calls = unsigned(std::strtoul(argv[2], nullptr, 10));
+        if (calls < 100 || calls > 100000) return usage();
+        bench(calls);
+        return 0;
+    }
     if (argc < 8) return usage();
     Scenario s;
     s.seed = uint32_t(std::strtoul(argv[1], nullptr, 10));
@@ -479,14 +537,14 @@ int main(int argc, char** argv) {
         if (!wanted) continue;
         const auto r = run(s, policy.id);
         std::printf("MODEL-ONLY,%u,%s,%s,%s,%s,%lu,%.1f,%s,%.2f,%.2f,%.2f,%.3f,%.2f,%.4f,%.2f,%.4f,%.4f,%.4f,%.4f,"
-                    "%.4f,%.4f,%.4f,%lu,%lu,%lu,%.0f,%.3f,%.4f,%.1f\n",
+                    "%.4f,%.4f,%.4f,%lu,%lu,%lu,%.0f,%.3f,%.4f,%.1f,%.1f\n",
                     unsigned(s.clients), profileName(s.profile), kTrafficNames[unsigned(s.traffic)],
                     kSfNames[unsigned(s.sfMix)], kHandoffNames[unsigned(s.handoff)], static_cast<unsigned long>(s.seed),
                     s.hours, policy.name, r.offeredPerH, r.framesPerH, r.deferredPerH, r.meanGroup, r.pollsPerH,
                     r.productiveShare, r.newPerH, r.deliveryRatio, r.meanAge, r.p95Age, r.maxAge, r.meanOver,
                     r.maxOver, r.jain, static_cast<unsigned long>(r.maxGapTurns),
                     static_cast<unsigned long>(r.boundTurns), static_cast<unsigned long>(r.sweep), r.maxGapS,
-                    r.gatewayTxSPerH, r.clientTxSPerH, r.selectUs);
+                    r.gatewayTxSPerH, r.clientTxSPerH, r.selectUs, r.selectMaxUs);
     }
     return 0;
 }

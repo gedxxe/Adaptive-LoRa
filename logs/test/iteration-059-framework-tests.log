@@ -1,0 +1,59 @@
+$ "%USERPROFILE%/.platformio/penv/Scripts/python.exe" -m unittest tools/test_experiment_framework.py -v
+test_rejects_missing_artifact (tools.test_experiment_framework.ClaimsTest.test_rejects_missing_artifact) ... ok
+test_rejects_supported_physical_claim_with_model_evidence (tools.test_experiment_framework.ClaimsTest.test_rejects_supported_physical_claim_with_model_evidence) ... ok
+test_renders_stable_matrix (tools.test_experiment_framework.ClaimsTest.test_renders_stable_matrix) ... ok
+test_adaptive_sf_requires_scheduled_access (tools.test_experiment_framework.ConfigTest.test_adaptive_sf_requires_scheduled_access) ... ok
+test_duty_budget_requires_model_profile (tools.test_experiment_framework.ConfigTest.test_duty_budget_requires_model_profile) ... ok
+test_entire_seed_range_must_fit_stream (tools.test_experiment_framework.ConfigTest.test_entire_seed_range_must_fit_stream) ... ok
+test_invalid_scenario_key_and_value (tools.test_experiment_framework.ConfigTest.test_invalid_scenario_key_and_value) ... ok
+test_missing_reference (tools.test_experiment_framework.ConfigTest.test_missing_reference) ... ok
+test_unknown_config_field (tools.test_experiment_framework.ConfigTest.test_unknown_config_field) ... ok
+test_unknown_primary_metric (tools.test_experiment_framework.ConfigTest.test_unknown_primary_metric) ... ok
+test_valid_config_and_factorial_deduplication (tools.test_experiment_framework.ConfigTest.test_valid_config_and_factorial_deduplication) ... ok
+test_dry_run_does_not_invoke_or_write (tools.test_experiment_framework.RunnerTest.test_dry_run_does_not_invoke_or_write) ... ok
+test_manifest_provenance_and_no_machine_identity (tools.test_experiment_framework.RunnerTest.test_manifest_provenance_and_no_machine_identity) ... ok
+test_optional_plots_from_summaries_only (tools.test_experiment_framework.RunnerTest.test_optional_plots_from_summaries_only) ... skipped 'matplotlib is unavailable in this interpreter'
+test_precision_stops_at_ten_and_twenty_and_reports_missing_values (tools.test_experiment_framework.RunnerTest.test_precision_stops_at_ten_and_twenty_and_reports_missing_values) ... ok
+test_resume_reexecutes_only_deleted_runs_and_keeps_summaries (tools.test_experiment_framework.RunnerTest.test_resume_reexecutes_only_deleted_runs_and_keeps_summaries) ... ok
+test_bootstrap_is_reproducible_from_fixed_seed (tools.test_experiment_framework.StatisticsTest.test_bootstrap_is_reproducible_from_fixed_seed) ... ok
+test_hodges_lehmann_and_paired_effect (tools.test_experiment_framework.StatisticsTest.test_hodges_lehmann_and_paired_effect) ... ok
+test_holm_bonferroni (tools.test_experiment_framework.StatisticsTest.test_holm_bonferroni) ... ok
+test_optional_scipy_crosscheck (tools.test_experiment_framework.StatisticsTest.test_optional_scipy_crosscheck) ... skipped 'SciPy is unavailable in this interpreter'
+test_two_sided_student_t_quantiles (tools.test_experiment_framework.StatisticsTest.test_two_sided_student_t_quantiles) ... ok
+test_wilcoxon_matches_all_sign_assignments_with_ties_and_zeros (tools.test_experiment_framework.StatisticsTest.test_wilcoxon_matches_all_sign_assignments_with_ties_and_zeros) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 8.446s
+
+OK (skipped=2)
+Exit code: 0
+
+$ python -m unittest tools/test_experiment_framework.py -v
+test_rejects_missing_artifact (tools.test_experiment_framework.ClaimsTest.test_rejects_missing_artifact) ... ok
+test_rejects_supported_physical_claim_with_model_evidence (tools.test_experiment_framework.ClaimsTest.test_rejects_supported_physical_claim_with_model_evidence) ... ok
+test_renders_stable_matrix (tools.test_experiment_framework.ClaimsTest.test_renders_stable_matrix) ... ok
+test_adaptive_sf_requires_scheduled_access (tools.test_experiment_framework.ConfigTest.test_adaptive_sf_requires_scheduled_access) ... ok
+test_duty_budget_requires_model_profile (tools.test_experiment_framework.ConfigTest.test_duty_budget_requires_model_profile) ... ok
+test_entire_seed_range_must_fit_stream (tools.test_experiment_framework.ConfigTest.test_entire_seed_range_must_fit_stream) ... ok
+test_invalid_scenario_key_and_value (tools.test_experiment_framework.ConfigTest.test_invalid_scenario_key_and_value) ... ok
+test_missing_reference (tools.test_experiment_framework.ConfigTest.test_missing_reference) ... ok
+test_unknown_config_field (tools.test_experiment_framework.ConfigTest.test_unknown_config_field) ... ok
+test_unknown_primary_metric (tools.test_experiment_framework.ConfigTest.test_unknown_primary_metric) ... ok
+test_valid_config_and_factorial_deduplication (tools.test_experiment_framework.ConfigTest.test_valid_config_and_factorial_deduplication) ... ok
+test_dry_run_does_not_invoke_or_write (tools.test_experiment_framework.RunnerTest.test_dry_run_does_not_invoke_or_write) ... ok
+test_manifest_provenance_and_no_machine_identity (tools.test_experiment_framework.RunnerTest.test_manifest_provenance_and_no_machine_identity) ... ok
+test_optional_plots_from_summaries_only (tools.test_experiment_framework.RunnerTest.test_optional_plots_from_summaries_only) ... ok
+test_precision_stops_at_ten_and_twenty_and_reports_missing_values (tools.test_experiment_framework.RunnerTest.test_precision_stops_at_ten_and_twenty_and_reports_missing_values) ... ok
+test_resume_reexecutes_only_deleted_runs_and_keeps_summaries (tools.test_experiment_framework.RunnerTest.test_resume_reexecutes_only_deleted_runs_and_keeps_summaries) ... ok
+test_bootstrap_is_reproducible_from_fixed_seed (tools.test_experiment_framework.StatisticsTest.test_bootstrap_is_reproducible_from_fixed_seed) ... ok
+test_hodges_lehmann_and_paired_effect (tools.test_experiment_framework.StatisticsTest.test_hodges_lehmann_and_paired_effect) ... ok
+test_holm_bonferroni (tools.test_experiment_framework.StatisticsTest.test_holm_bonferroni) ... ok
+test_optional_scipy_crosscheck (tools.test_experiment_framework.StatisticsTest.test_optional_scipy_crosscheck) ... ok
+test_two_sided_student_t_quantiles (tools.test_experiment_framework.StatisticsTest.test_two_sided_student_t_quantiles) ... ok
+test_wilcoxon_matches_all_sign_assignments_with_ties_and_zeros (tools.test_experiment_framework.StatisticsTest.test_wilcoxon_matches_all_sign_assignments_with_ties_and_zeros) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 12.330s
+
+OK
+Exit code: 0

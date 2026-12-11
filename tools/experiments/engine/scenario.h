@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include "app/adr_policy.h"
+#include "common/protocol/multiclient_protocol.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <iomanip>
+#include <limits>
+#include <map>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace experiment {
+using namespace adaptive_lora;
+using namespace adaptive_lora::multiclient;
+
+constexpr uint16_t kGateway = 1;
+constexpr double kUsPerSecond = 1000000;
+constexpr double kSecondsPerHour = 3600;
+constexpr double kFrameSeconds = kAdaptivePeriodUs / kUsPerSecond;
+constexpr double kNever = std::numeric_limits<double>::infinity();
+
+double seconds(uint64_t us) { return us / kUsPerSecond; }
+uint64_t micros(double s) { return uint64_t(std::llround(s * kUsPerSecond)); }
+
+struct SfPolicy {
+    const char* name;
+    const char* implementation;
+    uint8_t fixedSf;  // 0: derive the initial SF from the link or run ADR.
+    bool adaptive;
+    AdrRule rule = AdrRule::LEGACY;
+};
+constexpr SfPolicy kSfPolicies[] = {
+    {"FIXED_SF7", "adapted", 7, false}, {"FIXED_SF8", "adapted", 8, false},
+    {"FIXED_SF9", "adapted", 9, false}, {"FIXED_SF10", "adapted", 10, false},
+    {"FIXED_LINK", "adapted", 0, false}, {"LEGACY", "production", 0, true},
+    {"MARGIN_EWMA", "production", 0, true, AdrRule::MARGIN_EWMA},
+    {"MARGIN_KALMAN", "production", 0, true, AdrRule::MARGIN_KALMAN},
+};
+
+enum class Access {
+    ROTATION, FRESHNESS, FR_COST, FR_NO_LEARN, FR_UNIFORM, FR_NO_REVISIT, FR_NO_GUARD,
+    MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA
+};
+struct AccessPolicy { const char* name; const char* implementation; Access id; };
+constexpr AccessPolicy kAccessPolicies[] = {
+    {"ROTATION", "production", Access::ROTATION}, {"FRESHNESS", "production", Access::FRESHNESS},
+    {"FR_COST", "production", Access::FR_COST}, {"FR_NO_LEARN", "production", Access::FR_NO_LEARN},
+    {"FR_UNIFORM", "production", Access::FR_UNIFORM}, {"FR_NO_REVISIT", "production", Access::FR_NO_REVISIT},
+    {"FR_NO_GUARD", "production", Access::FR_NO_GUARD}, {"MAX_AGE", "adapted", Access::MAX_AGE},
+    {"EDF_DEADLINE", "adapted", Access::EDF_DEADLINE}, {"MAX_NORM_AGE", "adapted", Access::MAX_NORM_AGE},
+    {"ALOHA", "adapted", Access::ALOHA},
+};
+
+template <typename Policy, size_t N>
+const Policy& findPolicy(const Policy (&policies)[N], const std::string& name, const char* option) {
+    for (const auto& policy : policies)
+        if (name == policy.name) return policy;
+    throw std::invalid_argument(std::string(option) + ": unknown policy");
+}
+
+enum class Traffic { PERIODIC, POISSON, BURSTY };
+enum class PeriodMix { FIXED, TWO_CLASS, LOG_UNIFORM };
+enum class Rf { HOMOGENEOUS, SF_MIX };
+enum class Blockage { NONE, TEMPORARY, PROLONGED };
+
+struct Scenario {
+    std::string id;
+    uint16_t clients;
+    uint8_t ceiling, payloadMin, payloadMax, alohaSf;
+    double hours, warmup, deadlineFactor, deadlineF1, deadlineF2, deadlineShare;
+    bool deadlineMix, trace;
+    regulatory::AccessRules gatewayRules, clientRules;
+    Traffic traffic;
+    PeriodMix periodMix;
+    double periodA, periodB, fastShare;
+    double burstRateFactor, burstOnS, burstOffS;
+    Rf rf;
+    double margin, sfWeights[4];
+    double walkSigma, gilbertEnter, gilbertExit, gilbertDepth;
+    Blockage blockage;
+    double blockStartS, blockRate, blockMeanS, blockShare, blockDepth;
+    double controlLoss, clockDrift, jitter, restartsPerDay, captureDb;
+    std::vector<double> gatewayRestarts;
+    double energyTxMa, energyRxMa, energyV;
+    bool energy;
+};
+
+std::string trim(const std::string& text) {
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+}
+
+std::vector<std::string> split(const std::string& text, char separator) {
+    std::vector<std::string> fields;
+    size_t from = 0;
+    for (;;) {
+        const auto end = text.find(separator, from);
+        fields.push_back(trim(text.substr(from, end == std::string::npos ? end : end - from)));
+        if (end == std::string::npos) return fields;
+        from = end + 1;
+    }
+}
+
+[[noreturn]] void invalid(const std::string& key, const char* description = "invalid value") {
+    throw std::invalid_argument((key.empty() ? "key" : key) + ": " + description);
+}
+
+uint64_t integer(const std::string& value, const char* key, uint64_t lo, uint64_t hi) {
+    if (value.empty() || value.find_first_not_of("0123456789") != std::string::npos) invalid(key);
+    errno = 0;
+    const auto n = std::strtoull(value.c_str(), nullptr, 10);
+    if (errno == ERANGE || n < lo || n > hi) invalid(key);
+    return n;
+}
+
+constexpr double kMaxReal = std::numeric_limits<double>::max();
+constexpr double kMaxDb = std::numeric_limits<float>::max();
+constexpr double kMinSeconds = 1 / kUsPerSecond;
+
+double real(const std::string& value, const char* key, double lo = 0, double hi = kMaxReal) {
+    if (value.empty() || value.find_first_not_of("0123456789.eE+-") != std::string::npos) invalid(key);
+    errno = 0;
+    char* end = nullptr;
+    const double n = std::strtod(value.c_str(), &end);
+    if (end != value.c_str() + value.size() || errno == ERANGE || !std::isfinite(n) || n < lo || n > hi) invalid(key);
+    return n;
+}
+
+class ScenarioFile {
+public:
+    explicit ScenarioFile(const std::string& path) {
+        std::ifstream file(path, std::ios::binary);
+        if (!file) invalid("--scenario", "cannot read file");
+        std::ostringstream contents;
+        contents << file.rdbuf();
+        if (file.bad()) invalid("--scenario", "cannot read file");
+        const auto raw = contents.str();
+        uint64_t hash = 14695981039346656037ull;
+        for (const unsigned char byte : raw) hash = (hash ^ byte) * 1099511628211ull;
+        std::ostringstream hex;
+        hex << std::hex << std::setfill('0') << std::setw(16) << hash;
+        id = hex.str();
+
+        std::istringstream lines(raw);
+        std::string line;
+        while (std::getline(lines, line)) {
+            line = trim(line.substr(0, line.find('#')));
+            if (line.empty()) continue;
+            const auto pos = line.find('=');
+            const auto key = trim(line.substr(0, pos));
+            if (pos == std::string::npos || key.empty()) invalid(key, "expected key=value");
+            if (!values_.emplace(key, trim(line.substr(pos + 1))).second) invalid(key, "duplicate key");
+        }
+    }
+
+    bool has(const char* key) const { return values_.count(key) != 0; }
+
+    std::string take(const char* key, const char* fallback = nullptr) {
+        const auto it = values_.find(key);
+        if (it == values_.end()) {
+            if (!fallback) invalid(key, "value required");
+            return fallback;
+        }
+        const auto value = it->second;
+        values_.erase(it);
+        return value;
+    }
+
+    void finish() const {
+        if (!values_.empty()) invalid(values_.begin()->first, "unknown key");
+    }
+
+    std::string id;
+
+private:
+    std::map<std::string, std::string> values_;
+};
+
+void parseTraffic(ScenarioFile& file, Scenario& s) {
+    const auto traffic = file.take("traffic", "periodic");
+    if (traffic == "periodic") s.traffic = Traffic::PERIODIC;
+    else if (traffic == "poisson") s.traffic = Traffic::POISSON;
+    else if (traffic == "bursty") s.traffic = Traffic::BURSTY;
+    else invalid("traffic");
+
+    const bool bursty = s.traffic == Traffic::BURSTY;
+    if (bursty || file.has("burst_rate_factor")) s.burstRateFactor = real(file.take("burst_rate_factor"), "burst_rate_factor", 1);
+    if (bursty || file.has("burst_on_s")) s.burstOnS = real(file.take("burst_on_s"), "burst_on_s", kMinSeconds);
+    if (bursty || file.has("burst_off_s")) s.burstOffS = real(file.take("burst_off_s"), "burst_off_s", kMinSeconds);
+
+    const auto periods = split(file.take("period_mix", "fixed:300"), ':');
+    if (periods.size() == 2 && periods[0] == "fixed") {
+        s.periodMix = PeriodMix::FIXED;
+        s.periodA = s.periodB = real(periods[1], "period_mix", kMinSeconds);
+    } else if ((periods.size() == 4 && periods[0] == "two_class") ||
+               (periods.size() == 3 && periods[0] == "log_uniform")) {
+        s.periodMix = periods.size() == 4 ? PeriodMix::TWO_CLASS : PeriodMix::LOG_UNIFORM;
+        s.periodA = real(periods[1], "period_mix", kMinSeconds);
+        s.periodB = real(periods[2], "period_mix", s.periodA);
+        if (s.periodMix == PeriodMix::TWO_CLASS) s.fastShare = real(periods[3], "period_mix", 0, 1);
+    } else invalid("period_mix");
+
+    const double positive = std::numeric_limits<double>::min();
+    s.deadlineFactor = real(file.take("deadline_factor", "2.0"), "deadline_factor", positive);
+    if (!std::isfinite(s.periodB * s.deadlineFactor)) invalid("deadline_factor");
+    const auto mix = file.take("deadline_mix", "");
+    if (!mix.empty()) {
+        const auto classes = split(mix, ':');
+        if (classes.size() != 4 || classes[0] != "classes") invalid("deadline_mix");
+        s.deadlineMix = true;
+        s.deadlineF1 = real(classes[1], "deadline_mix", positive);
+        s.deadlineF2 = real(classes[2], "deadline_mix", positive);
+        s.deadlineShare = real(classes[3], "deadline_mix", 0, 1);
+        if (!std::isfinite(s.periodB * std::max(s.deadlineF1, s.deadlineF2))) invalid("deadline_mix");
+    }
+
+    const auto lengths = split(file.take("payload", "fixed:32"), ':');
+    if ((lengths.size() != 2 || lengths[0] != "fixed") &&
+        (lengths.size() != 3 || lengths[0] != "uniform")) invalid("payload");
+    s.payloadMin = uint8_t(integer(lengths[1], "payload", 1, s.ceiling));
+    s.payloadMax = lengths.size() == 3 ? uint8_t(integer(lengths[2], "payload", s.payloadMin, s.ceiling)) : s.payloadMin;
+}
+
+void parseChannel(ScenarioFile& file, Scenario& s) {
+    const auto rf = split(file.take("rf", "sf_mix:0.4:0.3:0.2:0.1"), ':');
+    if (rf.size() == 2 && rf[0] == "homogeneous") {
+        s.rf = Rf::HOMOGENEOUS;
+        s.margin = real(rf[1], "rf", -kMaxDb, kMaxDb);
+    } else if (rf.size() == 5 && rf[0] == "sf_mix") {
+        s.rf = Rf::SF_MIX;
+        double sum = 0;
+        for (unsigned i = 0; i < 4; ++i) sum += s.sfWeights[i] = real(rf[i + 1], "rf", 0, 1);
+        if (std::abs(sum - 1) > 1e-9) invalid("rf", "SF shares must sum to one");
+        for (auto& weight : s.sfWeights) weight /= sum;
+    } else invalid("rf");
+
+    const auto dynamics = split(file.take("link_dynamics", "static"), ':');
+    if (dynamics.size() == 2 && dynamics[0] == "random_walk") s.walkSigma = real(dynamics[1], "link_dynamics", 0, kMaxDb);
+    else if (dynamics.size() != 1 || dynamics[0] != "static") invalid("link_dynamics");
+
+    const auto loss = split(file.take("loss", "independent"), ':');
+    if (loss.size() == 4 && loss[0] == "gilbert") {
+        s.gilbertEnter = real(loss[1], "loss", 0, 1);
+        s.gilbertExit = real(loss[2], "loss", 0, 1);
+        s.gilbertDepth = real(loss[3], "loss", 0, kMaxDb);
+    } else if (loss.size() != 1 || loss[0] != "independent") invalid("loss");
+
+    const auto b = split(file.take("blockage", "none"), ':');
+    if (b.size() == 4 && b[0] == "temporary") {
+        s.blockage = Blockage::TEMPORARY;
+        s.blockRate = real(b[1], "blockage");
+        s.blockMeanS = real(b[2], "blockage", kMinSeconds);
+        s.blockDepth = real(b[3], "blockage", 0, kMaxDb);
+    } else if (b.size() == 5 && b[0] == "prolonged") {
+        s.blockage = Blockage::PROLONGED;
+        s.blockStartS = real(b[1], "blockage", 0, kMaxReal / kSecondsPerHour) * kSecondsPerHour;
+        s.blockMeanS = real(b[2], "blockage", kMinSeconds / kSecondsPerHour, kMaxReal / kSecondsPerHour) * kSecondsPerHour;
+        s.blockShare = real(b[3], "blockage", 0, 1);
+        s.blockDepth = real(b[4], "blockage", 0, kMaxDb);
+    } else if (b.size() != 1 || b[0] != "none") invalid("blockage");
+}
+
+Scenario parseScenario(const std::string& path) {
+    ScenarioFile file(path);
+    Scenario s{};
+    s.id = file.id;
+    s.clients = uint16_t(integer(file.take("clients", "16"), "clients", 1, kPopulationLimit));
+    s.hours = real(file.take("hours", "24"), "hours", 1, 720);
+    s.warmup = real(file.take("warmup_fraction", "0.2"), "warmup_fraction", 0, 0.5);
+    s.ceiling = uint8_t(integer(file.take("payload_ceiling", "32"), "payload_ceiling", 1, 64));
+
+    const auto profile = file.take("profile", "US_FCC_15_249");
+    if (profile == "MODEL_DUTY") {
+        const auto ppm = integer(file.take("model_duty_ppm", "10000"), "model_duty_ppm", 1, 1000000);
+        constexpr uint64_t windowUs = 3600ull * 1000000u;
+        s.clientRules.duty = s.gatewayRules.duty = {windowUs, windowUs * ppm / 1000000u};
+    } else {
+        if (file.has("model_duty_ppm")) invalid("model_duty_ppm", "requires MODEL_DUTY");
+        regulatory::ProfileId id;
+        if (profile == "US_FCC_15_249") id = regulatory::ProfileId::US_FCC_15_249;
+        else if (profile == "ID_920_923") id = regulatory::ProfileId::ID_920_923;
+        else invalid("profile");
+        s.gatewayRules = regulatory::accessRules(*regulatory::find(id), true);
+        s.clientRules = regulatory::accessRules(*regulatory::find(id), false);
+    }
+
+    parseTraffic(file, s);
+    parseChannel(file, s);
+    s.controlLoss = real(file.take("control_loss", "0"), "control_loss", 0, 0.9);
+    s.clockDrift = real(file.take("clock_drift_ppm", "0"), "clock_drift_ppm", 0, 500);
+    s.jitter = real(file.take("timing_jitter_us", "0"), "timing_jitter_us", 0, 100000);
+
+    const auto g = split(file.take("gateway_restarts", "none"), ':');
+    if (g.size() == 2 && g[0] == "at") {
+        for (const auto& value : split(g[1], ','))
+            s.gatewayRestarts.push_back(real(value, "gateway_restarts", 0, kMaxReal / kSecondsPerHour) * kSecondsPerHour);
+        std::sort(s.gatewayRestarts.begin(), s.gatewayRestarts.end());
+        s.gatewayRestarts.erase(std::unique(s.gatewayRestarts.begin(), s.gatewayRestarts.end()), s.gatewayRestarts.end());
+    } else if (g.size() != 1 || g[0] != "none") invalid("gateway_restarts");
+    const auto c = split(file.take("client_restarts", "none"), ':');
+    if (c.size() == 2 && c[0] == "rate") s.restartsPerDay = real(c[1], "client_restarts");
+    else if (c.size() != 1 || c[0] != "none") invalid("client_restarts");
+
+    if (file.has("aloha_sf")) s.alohaSf = uint8_t(integer(file.take("aloha_sf"), "aloha_sf", kBaseSf, phy::maxDataSf));
+    s.captureDb = real(file.take("capture_db", "6"), "capture_db", 0, kMaxDb);
+    s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
+
+    s.energy = file.has("energy_tx_ma") && file.has("energy_rx_ma") && file.has("energy_v") && file.has("energy_source");
+    if (file.has("energy_tx_ma")) s.energyTxMa = real(file.take("energy_tx_ma"), "energy_tx_ma");
+    if (file.has("energy_rx_ma")) s.energyRxMa = real(file.take("energy_rx_ma"), "energy_rx_ma");
+    if (file.has("energy_v")) s.energyV = real(file.take("energy_v"), "energy_v", std::numeric_limits<double>::min());
+    if (file.has("energy_source") && file.take("energy_source").empty()) invalid("energy_source");
+    if (!std::isfinite(std::max(s.energyTxMa, s.energyRxMa) * s.energyV * kSecondsPerHour)) invalid("energy_v");
+    file.finish();
+    return s;
+}
+}  // namespace experiment

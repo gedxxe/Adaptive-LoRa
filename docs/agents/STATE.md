@@ -15,16 +15,40 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 058 |
-| Last error entry | ERR-110 |
-| Last decision | ADR-075 |
-| Next numbers | Iteration 059, ERR-111, ADR-076 |
+| Last iteration | 059 |
+| Last error entry | ERR-111 |
+| Last decision | ADR-076 |
+| Next numbers | Iteration 060, ERR-112, ADR-077 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 059, 2026-12-11. Claude supervised three Codex workers (engine,
+framework, host experiments), audited their branches and took over each
+lane when the Codex usage limit stopped it.
+[Build record](../en/BUILD_MEMORY.md#iteration-059-experiment-framework-and-evaluation) ·
+[Results](../research/EXPERIMENT_RESULTS.md)
+
+- ADR-076: a preregistered experiment framework
+  ([contract](../research/experiments/CONTRACT.md),
+  [guide](../research/EXPERIMENTS.md)) with a MODEL engine over the
+  production SF rules, selectors and airtime accountant, HOST_SM
+  scenarios in `test/test_experiments`, separate calibration, evaluation
+  and validation seeds, precision-based replication, and a
+  claim-to-evidence matrix ([claims](../research/CLAIMS.md)). Bench
+  procedures are NOT MEASURED ([procedures](../en/EXPERIMENT_PROCEDURES.md)).
+- 43,610 MODEL runs and 240 HOST_SM runs: the freshness rule is lower
+  than the rotation in 16 of 17 feasible scheduling scenarios and in all
+  SF, robustness and validation scenarios, higher under a 10 % duty
+  budget (H21). A normalized-age rule with provisioned periods matches or
+  beats it for periodic traffic, and a contention baseline beats every
+  scheduled rule under a duty cycle (H19).
+- ERR-111: the engine simulated networks the firmware refuses; fixed and
+  rerun. Nine framework and tool findings were fixed before the final
+  sweeps.
 
 Iteration 058, 2026-12-10. Claude worked as the only agent: a research
 iteration on group selection.
@@ -38,14 +62,17 @@ iteration on group selection.
   each position's demand from poll outcomes and keeps a revisit bound of
   `2 × sweep + N − 1` sent frames. `SCHEDULE_CONFIG` reports `scheduler=`.
 - ERR-109 fixed on the host: a `LATEST_VALUE` queue now replaces the
-  link's sample until a roster turn commits it; before, it sent a sample
-  up to one poll gap old. ERR-110: the first freshness estimator starved
+  link's sample until a Request commits it; before, it sent a sample up
+  to one poll gap old. A read-only Codex review of the first version
+  found two queue defects, a revisit gap after missed Beacon launches and
+  several wrong published numbers; all were corrected in this iteration. ERR-110: the first freshness estimator starved
   rarely polled positions under saturation; the inversion gap is now
   clamped at the rotation sweep.
-- `tools/freshness_model.py`: 54 scenarios, 8 policies, 10 seeds. The
+- `tools/freshness_model.py`: 54 scenarios, 8 policies, 20 seeds. The
   rule lowered the mean normalized age against the rotation in 46 of 48
-  scenarios, with negative results recorded for light Poisson load, the
-  worst Client under heavy mixed-SF load and the duty-limited regime.
+  scenarios in both seed halves, with negative results recorded for light
+  Poisson load, deep duty-cycle saturation and the duty-limited regime.
+  Dividing the index by the slot cost was rejected on two seed sets.
 
 Iteration 057, 2026-12-10. Claude worked as the only agent: a
 threat-model-driven security iteration.
@@ -194,7 +221,10 @@ request merges or closes.
    sanitizers on a Linux host.
 8. When boards are available, bench item B13: compare the rotation and
    the freshness rule with the same Clients and reporting mix, and
-   measure the selection time on the ESP32-S3.
+   measure the selection time on the ESP32-S3. The procedures are in
+   [experiment procedures](../en/EXPERIMENT_PROCEDURES.md).
+9. Queued owner task: real CI and release quality gates (GitHub Actions,
+   sanitizers, fuzzing, SBOM, provenance), after iteration 059 merges.
 
 ## Open risks
 

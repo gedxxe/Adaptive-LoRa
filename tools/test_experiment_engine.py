@@ -1,0 +1,296 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Compile and exercise the MODEL engine through its public CLI."""
+
+import csv
+import itertools
+import math
+import os
+from pathlib import Path
+import random
+import re
+import statistics
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CONTRACT = ROOT / "docs/research/experiments/CONTRACT.md"
+SUMMARY_058 = ROOT / "logs/test/iteration-058-freshness-final-summary.csv"
+SOURCES = (
+    "tools/experiments/engine/lora_experiment.cpp",
+    "src/app/adr_policy.cpp",
+    "src/common/protocol/freshness_scheduler.cpp",
+    "src/common/protocol/multiclient_protocol.cpp",
+    "src/common/protocol/frame_codec.cpp",
+    "src/common/radio/airtime_accountant.cpp",
+)
+TIMING = {"select_us_mean", "select_us_max", "wall_s"}
+RUN_RATIOS = (
+    "app_delivery_ratio", "pdr", "first_attempt_success", "retx_airtime_share",
+    "deadline_miss_ratio", "time_over_deadline",
+)
+
+
+def contract_columns(doc):
+    columns = doc.split("### Output columns\n", 1)[1].split("Definitions (engine README", 1)[0]
+    run, clients = columns.split("`clients.csv` columns:", 1)
+    return tuple(re.findall(r"`([a-z][a-z_0-9]*)`", text) for text in (run, clients))
+
+
+def contract_policies(doc):
+    text = doc.split("\nSF policies:", 1)[1].split("### Output columns", 1)[0]
+    sf, access = text.split("\nAccess policies:", 1)
+    return tuple(re.findall(r"`([A-Z][A-Z_0-9]+)`", group) for group in (sf, access))
+
+
+class ExperimentEngine(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        work = tempfile.TemporaryDirectory(prefix="exp-engine-")
+        cls.addClassCleanup(work.cleanup)
+        cls.work = Path(work.name)
+        cls.binary = cls.work / ("lora_experiment.exe" if os.name == "nt" else "lora_experiment")
+        build = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc",
+                 *SOURCES, "-o", str(cls.binary)]
+        result = subprocess.run(build, cwd=ROOT, text=True, capture_output=True, timeout=120)
+        if result.returncode:
+            raise RuntimeError(f"g++ exited {result.returncode}\n{result.stdout}{result.stderr}")
+        document = CONTRACT.read_text(encoding="utf-8")
+        cls.headers = contract_columns(document)
+        cls.sf_policies, cls.access_policies = contract_policies(document)
+
+    def cli(self, *args):
+        return subprocess.run([str(self.binary), *args], cwd=ROOT, text=True, capture_output=True, timeout=45)
+
+    def invoke(self, scenario, sf="FIXED_LINK", access="ROTATION", seed=1):
+        output = Path(tempfile.mkdtemp(dir=self.work))
+        path = self.work / "scenario.txt"
+        if isinstance(scenario, dict):
+            scenario = "".join(f"{key}={value}\n" for key, value in scenario.items())
+        path.write_text(scenario, encoding="utf-8")
+        result = self.cli("--scenario", str(path), "--sf-policy", sf, "--access", access,
+                          "--seed", str(seed), "--out", str(output))
+        return result, output
+
+    def run_model(self, scenario, **options):
+        result, output = self.invoke(scenario, **options)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        with (output / "run.csv").open(encoding="ascii", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 1)
+        with (output / "clients.csv").open(encoding="ascii", newline="") as stream:
+            clients = list(csv.DictReader(stream))
+        return rows[0], clients, output
+
+    def test_cli_and_contract_columns(self):
+        header = self.cli("--header")
+        self.assertEqual(header.returncode, 0, header.stderr)
+        self.assertEqual(header.stdout.splitlines(), [",".join(fields) for fields in self.headers])
+        listing = self.cli("--list")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        sf = [f"sf:{p},{'adapted' if p.startswith('FIXED_') else 'production'}" for p in self.sf_policies]
+        adapted = {"MAX_AGE", "EDF_DEADLINE", "MAX_NORM_AGE", "ALOHA"}
+        access = [f"access:{p},{'adapted' if p in adapted else 'production'}" for p in self.access_policies]
+        self.assertEqual(listing.stdout.splitlines(), sf + access)
+        run, clients, output = self.run_model("# default scenario\n")
+        self.assertEqual(list(run), self.headers[0])
+        self.assertEqual(list(clients[0]), self.headers[1])
+        self.assertEqual(len(clients), 16)
+        self.assertEqual(run["hours"], "24")
+        self.assertEqual(run["evidence"], "MODEL")
+        self.assertEqual(run["energy_client_mj_per_h"], "")
+        self.assertEqual({f.name for f in output.iterdir()}, {"run.csv", "clients.csv"})
+
+    def test_invalid_scenarios_name_the_key_and_exit_two(self):
+        invalid = (
+            ("unknown", "unknown=1"), ("clients", "clients=1\nclients=2"),
+            ("clients", "clients=0"), ("clients", "clients=129"), ("clients", "clients=2x"),
+            ("hours", "hours=0.99"), ("hours", "hours=721"), ("hours", "hours=inf"),
+            ("warmup_fraction", "warmup_fraction=0.51"), ("warmup_fraction", "warmup_fraction=-0.1"),
+            ("payload_ceiling", "payload_ceiling=65"), ("payload", "payload=uniform:2:33"),
+            ("control_loss", "control_loss=0.91"), ("control_loss", "control_loss=nan"),
+            ("clock_drift_ppm", "clock_drift_ppm=501"), ("timing_jitter_us", "timing_jitter_us=100001"),
+            ("model_duty_ppm", "model_duty_ppm=5000"),
+            ("model_duty_ppm", "profile=MODEL_DUTY\nmodel_duty_ppm=1000001"),
+            ("rf", "rf=sf_mix:0.4:0.3:0.2:0.2"), ("aloha_sf", "aloha_sf=11"), ("trace", "trace=2"),
+        )
+        for key, lines in invalid:
+            with self.subTest(scenario=lines):
+                result, output = self.invoke(lines)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(len(result.stderr.splitlines()), 1)
+                self.assertTrue(result.stderr.startswith(key + ":"), result.stderr)
+                self.assertEqual(list(output.iterdir()), [])
+        for name in (p for p in self.sf_policies if not p.startswith("FIXED_")):
+            with self.subTest(sf=name):
+                result, _ = self.invoke({}, sf=name, access="ALOHA")
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr, "adaptive SF needs a scheduled access policy\n")
+
+    def test_determinism_and_common_random_numbers_across_every_policy_pair(self):
+        scenario = {"clients": 5, "hours": 1, "traffic": "bursty", "burst_rate_factor": 3,
+                    "burst_on_s": 90, "burst_off_s": 120, "period_mix": "log_uniform:40:200",
+                    "payload": "uniform:8:32", "link_dynamics": "random_walk:2", "loss": "gilbert:0.1:0.3:4",
+                    "blockage": "temporary:5:100:6", "control_loss": 0.2, "gateway_restarts": "at:0.31,0.7",
+                    "client_restarts": "rate:24", "clock_drift_ppm": 230, "timing_jitter_us": 900, "trace": 1}
+        a, nodes, first = self.run_model(scenario, sf="MARGIN_KALMAN", access="FRESHNESS", seed=137)
+        _, _, second = self.run_model(scenario, sf="MARGIN_KALMAN", access="FRESHNESS", seed=137)
+        for name in ("clients.csv", "frames.csv"):
+            self.assertEqual((first / name).read_bytes(), (second / name).read_bytes())
+        keep = [i for i, field in enumerate(self.headers[0]) if field not in TIMING]
+        for row, repeat in zip((first / "run.csv").read_bytes().splitlines(keepends=True),
+                               (second / "run.csv").read_bytes().splitlines(keepends=True), strict=True):
+            self.assertEqual([row.split(b",")[i] for i in keep], [repeat.split(b",")[i] for i in keep])
+
+        scenario["trace"] = 0
+        for sf, access in itertools.product(self.sf_policies, self.access_policies):
+            if access == "ALOHA" and not sf.startswith("FIXED_"):
+                continue
+            with self.subTest(sf=sf, access=access):
+                other, client_rows, _ = self.run_model(scenario, sf=sf, access=access, seed=137)
+                for key in ("generated", "offered_samples_per_h", "offered_bytes_per_h"):
+                    self.assertEqual(other[key], a[key])
+                self.assertEqual([row["generated"] for row in client_rows], [row["generated"] for row in nodes])
+
+    def test_conservation_and_bounds_on_twenty_scenarios(self):
+        rng = random.Random(59)
+        for case in range(20):
+            n, hours, warmup = rng.randint(1, 13), rng.randint(1, 3), rng.choice([0, 0.2, 0.5])
+            scenario = {"clients": n, "hours": hours, "warmup_fraction": warmup,
+                        "profile": rng.choice(["US_FCC_15_249", "ID_920_923", "MODEL_DUTY"]),
+                        "traffic": rng.choice(["periodic", "poisson", "bursty"]),
+                        "period_mix": rng.choice(["two_class:60:900:0.2", "fixed:97", "log_uniform:45:909"]),
+                        "deadline_mix": "classes:1.2:3.2:0.55", "payload": "uniform:1:64", "payload_ceiling": 64,
+                        "rf": rng.choice(["homogeneous:8", "sf_mix:0.4:0.3:0.2:0.1"]),
+                        "blockage": rng.choice(["none", "prolonged:0.4:0.3:0.25:8", "temporary:2:75:5"]),
+                        "control_loss": rng.choice([0, 0.15, 0.6]), "gateway_restarts": "at:0.75",
+                        "client_restarts": "rate:9"}
+            if scenario["profile"] == "MODEL_DUTY":
+                scenario["model_duty_ppm"] = rng.choice([1, 10000, 1000000])
+            if scenario["traffic"] == "bursty":
+                scenario.update(burst_rate_factor=4, burst_on_s=75, burst_off_s=60)
+            access = rng.choice(self.access_policies)
+            sf = "FIXED_LINK" if access == "ALOHA" else rng.choice(self.sf_policies)
+            with self.subTest(case=case, scenario=scenario, sf=sf, access=access):
+                row, clients, _ = self.run_model(scenario, seed=case + 1000, sf=sf, access=access)
+                self.assertEqual(len(clients), n)
+                self.assertLessEqual(int(row["delivered_distinct"]), int(row["generated"]))
+                self.assertLessEqual(int(row["data_rx_ok"]), int(row["data_tx"]))
+                self.assertIn(int(row["starved_clients"]), range(n + 1))
+                for field in ("generated", "delivered_distinct"):
+                    self.assertEqual(sum(int(c[field]) for c in clients), int(row[field]))
+                for field in ("aoi_mean_s", "aoi_norm_mean"):
+                    self.assertAlmostEqual(statistics.mean(float(c[field]) for c in clients), float(row[field]), delta=1e-7)
+                self.assertAlmostEqual(statistics.mean(float(c["tx_s_per_h"]) for c in clients),
+                                       float(row["client_tx_s_per_h_mean"]), delta=1e-8)
+                self.assertAlmostEqual(sum(int(c["sf_changes"]) for c in clients) / (n * hours * (1 - warmup)),
+                                       float(row["sf_changes_per_client_h"]), delta=1e-9)
+                for field in RUN_RATIOS:
+                    if row[field]:
+                        self.assertTrue(0 <= float(row[field]) <= 1, (field, row[field]))
+                for field in ("jain_delivery", "jain_norm_aoi"):
+                    self.assertTrue(0 < float(row[field]) <= 1, (field, row[field]))
+                for client in clients:
+                    self.assertLessEqual(int(client["delivered_distinct"]), int(client["generated"]))
+                    for field in ("app_delivery_ratio", "deadline_miss_ratio"):
+                        if client[field]:
+                            self.assertTrue(0 <= float(client[field]) <= 1, (field, client[field]))
+                for record in (row, *clients):
+                    for field, value in record.items():
+                        if value and field not in {"evidence", "engine_version", "scenario_hash", "sf_policy", "access"}:
+                            self.assertTrue(math.isfinite(float(value)), (field, value))
+
+    def test_feasible_flag_follows_the_firmware_start_check(self):
+        # 0.1 % of an hour cannot hold one worst-case frame of eight Clients, so
+        # the firmware refuses the network at start; 1 % can. ALOHA has no frames.
+        refused = {"clients": 16, "hours": 1, "profile": "MODEL_DUTY", "model_duty_ppm": 1000}
+        row, _, _ = self.run_model(refused, sf="FIXED_LINK", access="ROTATION")
+        self.assertEqual(row["feasible"], "0")
+        self.assertEqual(float(row["frames_sent_per_h"]), 0.0)
+        row, _, _ = self.run_model(refused, sf="FIXED_LINK", access="ALOHA")
+        self.assertEqual(row["feasible"], "1")
+        row, _, _ = self.run_model({"clients": 16, "hours": 1, "profile": "ID_920_923"}, sf="FIXED_LINK",
+                                   access="ROTATION")
+        self.assertEqual(row["feasible"], "1")
+
+    def test_policy_sanity_on_a_clear_single_client_link(self):
+        # Seed 1 generates its twelfth sample at 3584.531 s and schedules it
+        # for ALOHA at 3817.358 s. Observe both events before sample 13 at 3884.531 s.
+        scenario = {"clients": 1, "hours": 1.079, "warmup_fraction": 0, "period_mix": "fixed:300", "rf": "homogeneous:20"}
+        for access in self.access_policies:
+            with self.subTest(access=access):
+                row, _, _ = self.run_model(scenario, sf="FIXED_SF7", access=access)
+                self.assertEqual(int(row["generated"]), 12)
+                self.assertEqual(row["delivered_distinct"], row["generated"])
+        sf7, _, _ = self.run_model(scenario, sf="FIXED_SF7")
+        sf10, _, _ = self.run_model(scenario, sf="FIXED_SF10")
+        self.assertAlmostEqual(float(sf7["app_delivery_ratio"]), float(sf10["app_delivery_ratio"]), delta=0.01)
+        obstructed, _, _ = self.run_model(dict(scenario, control_loss=0.9), sf="FIXED_SF7")
+        self.assertLess(float(obstructed["app_delivery_ratio"]), float(sf7["app_delivery_ratio"]))
+
+    def test_aloha_does_not_count_a_launch_after_the_horizon(self):
+        scenario = {"clients": 1, "hours": 1, "warmup_fraction": 0, "period_mix": "fixed:300", "rf": "homogeneous:20"}
+        row, _, _ = self.run_model(scenario, sf="FIXED_SF7", access="ALOHA")
+        self.assertEqual(row["generated"], "12")
+        self.assertEqual(row["data_tx"], "11")
+        self.assertEqual(row["delivered_distinct"], "11")
+
+    def test_aloha_overlap_and_the_common_sf(self):
+        scenario = {"clients": 32, "hours": 1, "warmup_fraction": 0, "period_mix": "fixed:13",
+                    "rf": "homogeneous:20", "aloha_sf": 10}
+        options = {"sf": "FIXED_SF7", "access": "ALOHA"}
+        capture, clients, _ = self.run_model(dict(scenario, capture_db=0), **options)
+        destructive, _, _ = self.run_model(dict(scenario, capture_db=100), **options)
+        control_loss, _, _ = self.run_model(dict(scenario, capture_db=0, control_loss=0.9), **options)
+        self.assertEqual({row["final_sf"] for row in clients}, {"10"})
+        self.assertEqual(capture["data_tx"], destructive["data_tx"])
+        self.assertGreater(int(capture["data_rx_ok"]), int(destructive["data_rx_ok"]))
+        self.assertEqual(capture["data_rx_ok"], control_loss["data_rx_ok"])
+        self.assertEqual(capture["frames_sent_per_h"], "")
+        self.assertEqual(capture["retx_airtime_share"], "")
+
+    def test_timing_restarts_and_optional_energy(self):
+        scenario = {"clients": 1, "hours": 3, "warmup_fraction": 0, "period_mix": "fixed:30", "rf": "homogeneous:20",
+                    "profile": "MODEL_DUTY", "gateway_restarts": "at:1.5", "trace": 1}
+        row, _, output = self.run_model(scenario)
+        with (output / "frames.csv").open(encoding="ascii", newline="") as stream:
+            trace = list(csv.DictReader(stream))
+        self.assertEqual({frame["evidence"] for frame in trace}, {"MODEL"})
+        self.assertTrue(all(frame["airtime_deferred"] == "1" for frame in trace[:240]))
+        self.assertTrue(all(frame["airtime_deferred"] == "1" for frame in trace[360:600]))
+        self.assertGreater(float(row["restart_recovery_mean_s"]), 3600)
+        self.assertGreater(float(row["reserved_unused_s_per_h"]), 0)
+        no_duty = dict(scenario, profile="US_FCC_15_249", gateway_restarts="none")
+        jittered, _, trace_dir = self.run_model(dict(no_duty, clock_drift_ppm=500, timing_jitter_us=80000))
+        with (trace_dir / "frames.csv").open(encoding="ascii", newline="") as stream:
+            self.assertGreater(sum(int(frame["launch_misses"]) for frame in csv.DictReader(stream)), 0)
+        self.assertLess(float(jittered["app_delivery_ratio"]), 1)
+        partial, _, _ = self.run_model(dict(no_duty, energy_tx_ma=2))
+        self.assertEqual(partial["energy_client_mj_per_h"], "")
+        supplied, _, _ = self.run_model(dict(no_duty, energy_tx_ma=2, energy_rx_ma=1, energy_v=3,
+                                             energy_source="synthetic test fixture"))
+        self.assertAlmostEqual(float(supplied["energy_client_mj_per_h"]), 3 * (3600 + float(supplied["client_tx_s_per_h_mean"])),
+                               delta=1e-6)
+
+    def test_regression_comparison_with_iteration_058(self):
+        scenario = {"clients": 16, "profile": "US_FCC_15_249", "traffic": "periodic", "hours": 24,
+                    "period_mix": "two_class:60:900:0.2", "rf": "sf_mix:0.4:0.3:0.2:0.1"}
+        with SUMMARY_058.open(encoding="ascii", newline="") as stream:
+            reference = {r["policy"]: r for r in csv.DictReader(stream)
+                         if (r["clients"], r["profile"], r["traffic"], r["sf_mix"], r["handoff"]) ==
+                         ("16", "US_FCC_15_249", "TWO_CLASS", "MIXED", "FRESH")}
+        for policy in ("ROTATION", "FRESHNESS"):
+            means = [float(self.run_model(scenario, access=policy, seed=seed)[0]["aoi_norm_mean"]) for seed in range(1, 21)]
+            print(f"MODEL {policy} seeds 1–20 aoi_norm_mean 059={statistics.mean(means):.4f} "
+                  f"058={reference[policy]['mean_norm_age']}", flush=True)
+
+    def test_runtime_of_128_clients_for_24_hours(self):
+        row, clients, _ = self.run_model({"clients": 128, "hours": 24}, access="FRESHNESS", sf="MARGIN_KALMAN")
+        self.assertEqual(len(clients), 128)
+        print(f"MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s={row['wall_s']}", flush=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -26,11 +26,13 @@ The contribution is a freshness rule for that setting (ADR-075):
    outcomes: the share of polls that brought a valid Request, inverted
    through a Poisson model at the position's mean poll gap, and the share
    of Requests that ended in accepted DATA. No wire field is added.
-2. An index, the expected reduction of the position's information age per
-   microsecond of its calendar cost, adapted from the Max-Weight age
-   policies of Kadota et al. to latent arrivals and unequal slot costs.
+2. An index, the expected reduction of the position's information age
+   when it is polled, adapted from the Max-Weight age policies of Kadota
+   et al. to latent arrivals and unreliable polls.
 3. Greedy packing under the production `reservationUs()`, shared by
    every policy, so no policy can announce a group the frame cannot hold.
+   The calendar enters only here: dividing the index by each position's
+   slot cost was tested and rejected on two independent seed sets.
 4. A deterministic revisit bound: every position is polled again within
    `R + N − 1` sent frames, with `R = 2 ×` the rotation sweep.
 5. A saturation guard that removes a starvation feedback loop found in
@@ -39,18 +41,21 @@ The contribution is a freshness rule for that setting (ADR-075):
 The same analysis found a defect independent of the rule: a
 `LATEST_VALUE` queue delivered a sample one sampling period older than
 the newest value it held (ERR-109). The fix lets the queue replace the
-link's sample until a roster turn commits it.
+link's sample until a Request commits it.
 
-In the frame-level model, over 48 scenarios and ten seeds each, the rule
+In the frame-level model, over 48 scenarios and 20 seeds each, the rule
 lowered the mean normalized age against the rotation in 46 scenarios,
-each with a paired 95 % interval below zero, and stayed within 5.7 % of
+each with a paired 95 % interval below zero, and stayed within 4.7 % of
 the best of eight policies in every scenario, where the rotation was up
-to 39.8 % and a pure Max-Age policy up to 408 % worse. It does not win
-everywhere: under light Poisson load it gains nothing, and under heavy
-load with mixed SFs the worst Client can lose. Over the production state
-machines, the fast Clients' share of time above twice their period fell
-from 0.35 to 0.00. Under a 1 % duty cycle the signed control plane, not
-the selection rule, limits freshness.
+to 39.9 % and a pure Max-Age policy up to 422 % worse. It does not win
+everywhere: under light Poisson load with 16 Clients its mean age is
+1–2 % higher, and under deep duty-cycle saturation a Max-Age policy
+does slightly better. Over the production state machines, the fast
+Clients' share of time above twice their period fell from 0.351 and
+0.356 to 0.000. Under a 1 % duty cycle the signed control plane, not the
+selection rule, limits freshness. An independent review found defects
+in the first version of this work; they are fixed and listed in
+[Failure analysis](#failure-analysis-and-negative-results).
 
 The rotation stays the factory rule and the reproducible baseline. The
 freshness rule is the build option `ADAPTIVE_LORA_SCHEDULER=1`. Results
@@ -117,11 +122,16 @@ wire calendar, the lattice of ADR-069 fixes the frame, and ATS-LoRa (R4)
 covers frame sizing. The tested hypothesis is:
 
 > H1. With heterogeneous, latent reporting demand, ranking registry
-> positions by an airtime-normalized expected age reduction learned from
-> poll outcomes lowers the mean normalized information age and the share
-> of time above twice the reporting period compared with the rotation,
-> under the same frame, security and airtime constraints, while every
-> position keeps a bounded revisit time.
+> positions by an expected age reduction learned from poll outcomes, and
+> packing them under the exact frame reservation, lowers the mean
+> normalized information age and the share of time above twice the
+> reporting period compared with the rotation, under the same frame,
+> security and airtime constraints, while every position keeps a bounded
+> revisit time.
+>
+> H2, tested and rejected. Dividing that index by each position's slot
+> cost in the calendar lowers the age further, because the calendar is
+> the binding resource without a duty rule.
 
 ## System model
 
@@ -218,11 +228,14 @@ a change of reporting rate. At lattice frame $k$:
 5. Age $h_i$: frames since the last accepted DATA. Expected age of the
    freshest waiting sample, given one arrived:
    $z_i = 1/\hat\lambda_i - x_i e^{-\hat\lambda_i x_i}/(1 - e^{-\hat\lambda_i x_i})$, at most $h_i$.
-6. Cost $c_i$: Request slot at $\rho_i$ plus the primary DATA slot at
-   $\sigma_i$ and the ceiling, plus the slot guard, in µs.
-7. Index $I_i = \hat\lambda_i\, q_i\, p_i\, (h_i^2 - z_i^2)/c_i$. The term
+6. Index $I_i = \hat\lambda_i\, q_i\, p_i\, (h_i^2 - z_i^2)$. The term
    $h_i^2 - z_i^2$ is twice the age area a delivery removes over the next
-   $h_i$ frames, the continuous analogue of the Max-Weight term of F6.
+   $h_i$ frames, the continuous analogue of the Max-Weight term of F6;
+   the weight $\hat\lambda_i$ approximates $1/T_i$ of the normalized
+   objective.
+7. Cost $c_i$ (Request slot at $\rho_i$, primary DATA slot at $\sigma_i$
+   and the ceiling, slot guard, in µs) is computed but divides the index
+   only in the `FR_COST` ablation (H2, `airtimeNormalized`).
 8. Forced: positions not polled for $R = \max(2, 2W)$ sent frames.
 9. Order: forced first, most overdue first; then by $I_i$; ties by wait,
    then position.
@@ -236,9 +249,13 @@ Gateway's airtime admission unchanged. The Gateway computes the group for
 the frame in a copy before the airtime admission, so a deferred frame
 changes no state.
 
-**Revisit bound.** A single position at the largest payload and SF10
-fits a frame alone (static check in `multiclient_protocol.h`), so every
-sent frame holds the first forced position in the order. A position $p$
+**Revisit bound.** A frame counts as sent, and as a turn for its
+members, once the Gateway saw its Beacon complete on air; a frame whose
+Beacon missed its launch or completion window changes no history. A
+single position at the largest payload and SF10 fits a frame alone
+(static check in `multiclient_protocol.h`), so every sent frame holds the
+first forced position in the order. `packInOrder` accepts only a
+permutation of the positions, so no position appears twice. A position $p$
 becomes forced after $R$ sent frames. A position forced after $p$ was
 polled after $p$, so its wait stays below that of $p$ and it is ordered
 behind $p$. Only positions whose last poll is not later than that of $p$
@@ -294,15 +311,26 @@ mixes: all 300 s; two classes, one fifth at 60 s and the rest at 900 s;
 periods log-uniform in 60–3,600 s; the same periods with Poisson
 arrivals; DATA SF all SF7, or 40/30/20/10 % at SF7/8/9/10. The handoff
 ablation repeats the heterogeneous mixes at 64 Clients with the old
-one-behind handoff. Seeds 1–10. Intervals are two-sided 95 % Student t
-intervals over seeds; differences are paired by seed.
+one-behind handoff. Intervals are two-sided 95 % Student t intervals over
+seeds; differences are paired by seed.
+
+Seeds and decisions. Grid v1 (seeds 1–10, seven policies) exposed the
+starvation loop of ERR-110; the guard was then chosen from single-seed
+trials and checked in grid v2 (seeds 1–10). Grid v2 also showed that the
+cost divisor did not help (H2); a validation grid on seeds 11–20, which
+no decision had used, confirmed it before the divisor was removed. The
+final grid runs the final code on seeds 1–20 and reports both halves.
+No parameter was fitted per scenario.
 
 Policies: `ROTATION` (factory), `FRESHNESS` (the rule), and ablations
-`FR_NO_COST` (no airtime normalization), `FR_NO_LEARN` (pending
+`FR_COST` (index divided by the slot cost, H2), `FR_NO_LEARN` (pending
 probability 1), `FR_UNIFORM` (weight 1 instead of the rate),
-`FR_NO_REVISIT` (`R = 255 ×` sweep), `FR_NO_GUARD` (the first estimator,
-without the saturation guard) and `MAX_AGE` (greedy by frames since the
-last delivery, a Max-Age baseline with the same packing).
+`FR_NO_REVISIT` (`R = 255 ×` sweep), `FR_NO_GUARD` (without the
+saturation guard) and `MAX_AGE` (greedy by frames since the last
+delivery, a Max-Age baseline with the same packing). Each ablation
+changes one switch of the final rule. The model also accepts
+`FR_NO_DELIVERY` (no delivery factor), which was tried on single seeds
+only.
 
 The offered load is reported against the poll rate the rotation achieved:
 `load_per_rotation_poll` = offered samples per hour / rotation polls per
@@ -315,181 +343,225 @@ some samples are superseded under any rule.
 
 Ten Clients, two reporting every 30 s and eight every 300 s, 160 frames
 on the host clock, normalized age averaged over Clients after a quarter
-of warm-up. "Fast over 2T" is the share of time the two
-fast Clients spent above twice their period.
-[Log](../../logs/test/iteration-058-scheduler-delivery.log) ·
-[one-behind ablation](../../logs/test/iteration-058-scheduler-one-behind-ablation.log)
+of warm-up. "Fast over 2T" is the share of time the two fast Clients
+spent above twice their period. Final code after the review.
+[Log](../../logs/test/iteration-058-review-native.log) ·
+[one-behind ablation](../../logs/test/iteration-058-review-one-behind-ablation.log)
 
 | Handoff | Rule | Normalized age, seed 11 / 12 | Fast Clients over 2T, seed 11 / 12 |
 |---|---|---:|---:|
 | One-behind (before ERR-109) | Rotation | 1.243 / 1.142 | 1.000 / 1.000 |
-| One-behind (before ERR-109) | Freshness | 0.665 / 0.653 | 0.000 / 0.000 |
+| One-behind (before ERR-109) | Freshness | 0.711 / 0.790 | 0.115 / 0.305 |
 | Fresh (ERR-109 fixed) | Rotation | 0.843 / 0.842 | 0.351 / 0.356 |
-| Fresh (ERR-109 fixed) | Freshness | 0.655 / 0.658 | 0.000 / 0.000 |
+| Fresh (ERR-109 fixed) | Freshness | 0.654 / 0.671 | 0.000 / 0.000 |
 
-The one-behind row is a deliberate ablation: the replacement in
+The one-behind rows are a deliberate ablation: the replacement in
 `PayloadQueue::pump` was disabled for that run only and restored before
-every other run of this iteration.
+every other run.
 
 ### Frame-level model
 
-4,320 runs: 54 scenarios × 8 policies × 10 seeds, 24 h per run without a
-duty rule and 168 h under `ID_920_923`.
-[Raw rows](../../logs/test/iteration-058-freshness-raw.csv) ·
-[Summary](../../logs/test/iteration-058-freshness-summary.csv) ·
-[Report](../../logs/test/iteration-058-freshness-report.txt)
+Final code, 8,640 runs: 54 scenarios × 8 policies × 20 seeds, 24 h per
+run without a duty rule and 168 h under `ID_920_923`.
+[Raw rows](../../logs/test/iteration-058-freshness-final-raw.csv) ·
+[Summary](../../logs/test/iteration-058-freshness-final-summary.csv) ·
+[Report](../../logs/test/iteration-058-freshness-final-report.txt) ·
+[Every quoted number](../../logs/test/iteration-058-freshness-final-analysis.txt)
 
-Freshness against rotation over the 48 scenarios with the fixed handoff:
+Freshness against rotation over the 48 scenarios with the fixed queue
+handoff, paired by seed:
 
-| Measure | Result |
-|---|---|
-| Mean normalized age | Lower in 46; the paired 95 % interval lies below zero in all 46. Higher with an interval above zero in none. |
-| Share of time above 2T | Lower in 42; interval below zero in 38; above zero in none. |
-| Worst Client's normalized age | Lower in 43 of 48. |
-| Revisit | Largest observed gap 0.594 of the bound; no scenario above it. |
+| Measure | Seeds 1–20 | Seeds 1–10 | Seeds 11–20 |
+|---|---|---|---|
+| Mean normalized age: lower; interval below zero; interval above zero | 46; 46; 2 | 46; 46; 1 | 46; 46; 2 |
+| Share of time above 2T: lower; below zero; above zero | 44; 42; 2 | 44; 39; 1 | 45; 38; 1 |
+| Worst Client's normalized age: lower; below zero; above zero | 45; 44; 1 | 46; 42; 1 | 45; 40; 1 |
 
-The two scenarios where the mean did not fall are 16 Clients with
-Poisson arrivals and no duty rule (+0.011 ± 0.013 at SF7,
-+0.022 ± 0.045 mixed): both are under light load, where the rotation
-already polls each Client every 6–9 frames.
+The two scenarios where the mean rose are 16 Clients with Poisson
+arrivals and no duty rule: +0.016 ± 0.008 at SF7 (1.2 %) and
++0.029 ± 0.025 with mixed SFs (1.9 %). There the rotation's sweep is 6
+frames at SF7 and 6–9 frames with mixed SFs. The worst Client was older
+in those two scenarios and with 128 Clients, all 300 s, mixed SFs and no
+duty rule (9.38 against 9.49).
 
-Regret against the best of the eight policies in each scenario, over the
-same 48 scenarios (median, maximum):
+Revisit: the gap closest to its bound in one run was 22 sent frames
+against a bound of 31 (0.710; 16 Clients, no duty rule, log-uniform,
+mixed SFs, seed 10); the largest gap was 154 against a bound of 259
+(0.595; 128 Clients, same profile and mixes, seed 6). No run of the
+1,080 freshness runs exceeded its bound, the 120 one-behind runs
+included. The model computes the bound
+from the sweep without Request boosts; boosts only lengthen the sweep,
+so the production bound is at least as large.
+
+Regret against the best of the eight policies in each scenario, seeds
+1–20 (median, maximum):
 
 | Policy | Mean normalized age | Worst Client |
 |---|---:|---:|
-| `ROTATION` | 25.8 %, 39.8 % | 40.2 %, 382.1 % |
-| `FRESHNESS` | 2.0 %, 5.7 % | 11.4 %, 251.9 % |
-| `FR_NO_COST` | 1.8 %, 4.9 % | 5.2 %, 203.7 % |
-| `FR_NO_LEARN` | 3.3 %, 78.6 % | 31.5 %, 166.5 % |
-| `FR_UNIFORM` | 2.3 %, 38.5 % | 14.2 %, 86.0 % |
-| `FR_NO_REVISIT` | 1.7 %, 6.6 % | 10.8 %, 287.0 % |
-| `FR_NO_GUARD` | 1.9 %, 26.5 % | 18.9 %, 663.2 % |
-| `MAX_AGE` | 3.1 %, 408.0 % | 2.6 %, 790.8 % |
+| `ROTATION` | 25.4 %, 39.9 % | 40.9 %, 450.1 % |
+| `FRESHNESS` | 1.8 %, 4.7 % | 6.8 %, 232.1 % |
+| `FR_COST` | 1.7 %, 5.0 % | 12.2 %, 290.8 % |
+| `FR_NO_LEARN` | 2.2 %, 76.7 % | 20.1 %, 108.4 % |
+| `FR_UNIFORM` | 1.9 %, 39.9 % | 9.9 %, 76.0 % |
+| `FR_NO_REVISIT` | 1.3 %, 5.3 % | 6.7 %, 212.8 % |
+| `FR_NO_GUARD` | 1.6 %, 17.1 % | 10.5 %, 454.7 % |
+| `MAX_AGE` | 2.0 %, 422.1 % | 2.4 %, 808.6 % |
 
-No single policy is best everywhere. The freshness rule and its variant
-without the cost term have the smallest worst-case regret of the mean,
-5.7 % and 4.9 %. Their difference lies within the seed intervals of most
-scenarios; the cost term is kept because the calendar is the binding
-resource without a duty rule, and it lowers the age there in the
-two-class and log-uniform scenarios with 16 Clients.
+No single policy is best everywhere. The freshness rule has the smallest
+worst-case regret of the mean (4.7 %); the rotation reaches 39.9 % and a
+Max-Age policy 422.1 %.
 
-Selected scenarios, mean ± 95 % interval over ten seeds. Load is offered
+The cost divisor (H2). Against the final rule over seeds 1–20, `FR_COST`
+raised the mean age beyond the 95 % interval in 10 scenarios and lowered
+it in 1, and raised the worst Client's age beyond the interval in 15 and
+lowered it in none; it lowered the share of time above 2T beyond the
+interval in 8 and raised it in 3. H2 is rejected for the objective of
+this page; the divisor stays available as `FreshnessParams::airtimeNormalized`.
+
+Selected scenarios, mean ± 95 % interval over 20 seeds. Load is offered
 samples per rotation poll.
 
-| Clients, profile, mix, SFs | Load | Rotation | Freshness | No guard | Max-Age | Worst Client, rotation → freshness |
-|---|---:|---:|---:|---:|---:|---:|
-| 16, no duty, two-class, mixed | 0.54 | 0.968 ± 0.062 | 0.784 ± 0.026 | 0.777 ± 0.026 | 1.967 ± 0.041 | 2.65 → 1.87 |
-| 16, no duty, Poisson, SF7 | 0.39 | 1.359 ± 0.089 | 1.370 ± 0.096 | 1.387 ± 0.097 | 4.310 ± 0.737 | 2.14 → 2.19 |
-| 64, no duty, log-uniform, mixed | 2.09 | 2.313 ± 0.236 | 1.769 ± 0.216 | 1.764 ± 0.233 | 5.676 ± 0.626 | 12.86 → 10.86 |
-| 128, no duty, two-class, SF7 | 2.68 | 2.568 ± 0.050 | 2.051 ± 0.024 | 2.028 ± 0.030 | 2.373 ± 0.021 | 10.36 → 8.02 |
-| 128, no duty, log-uniform, mixed | 4.04 | 3.796 ± 0.295 | 3.064 ± 0.255 | 3.069 ± 0.241 | 6.461 ± 0.264 | 19.50 → 27.20 |
-| 64, `ID_920_923`, two-class, mixed | 43.1 | 40.24 ± 2.27 | 30.41 ± 1.20 | 31.40 ± 1.10 | 30.11 ± 0.91 | 226.2 → 165.5 |
-| 128, `ID_920_923`, all 300 s, mixed | 69.6 | 66.05 ± 2.63 | 50.05 ± 1.66 | 60.87 ± 3.18 | 48.70 ± 1.57 | 242.0 → 143.9 |
+| Clients, profile, mix, SFs | Load | Rotation | Freshness | `FR_COST` | No guard | Max-Age | Worst Client, rotation → freshness |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 16, no duty, two-class, mixed | 0.53 | 0.959 ± 0.033 | 0.787 ± 0.015 | 0.786 ± 0.018 | 0.778 ± 0.014 | 1.954 ± 0.035 | 2.61 → 1.79 |
+| 16, no duty, Poisson, SF7 | 0.37 | 1.329 ± 0.050 | 1.345 ± 0.052 | 1.344 ± 0.053 | 1.360 ± 0.055 | 4.354 ± 0.497 | 2.07 → 2.14 |
+| 64, no duty, log-uniform, mixed | 2.10 | 2.274 ± 0.135 | 1.747 ± 0.119 | 1.744 ± 0.115 | 1.715 ± 0.109 | 5.767 ± 0.366 | 11.14 → 8.70 |
+| 128, no duty, two-class, SF7 | 2.68 | 2.536 ± 0.039 | 2.038 ± 0.023 | 2.040 ± 0.025 | 2.024 ± 0.026 | 2.376 ± 0.015 | 10.13 → 8.01 |
+| 128, no duty, log-uniform, mixed | 4.15 | 3.871 ± 0.164 | 3.032 ± 0.111 | 3.093 ± 0.133 | 3.056 ± 0.132 | 6.630 ± 0.253 | 18.81 → 16.95 |
+| 64, `ID_920_923`, two-class, mixed | 42.94 | 40.79 ± 2.12 | 31.30 ± 0.80 | 30.91 ± 0.97 | 32.15 ± 0.95 | 30.62 ± 0.84 | 239.3 → 163.3 |
+| 128, `ID_920_923`, all 300 s, mixed | 69.58 | 67.73 ± 2.00 | 50.49 ± 0.98 | 50.75 ± 1.04 | 57.05 ± 1.72 | 49.14 ± 0.85 | 278.9 → 130.6 |
 
 Handoff ablation, 64 Clients with mixed SFs, mean normalized age:
 
 | Profile, mix | Rotation, one-behind → fresh | Freshness, one-behind → fresh |
 |---|---:|---:|
-| No duty, two-class | 4.368 → 2.162 | 3.170 → 1.563 |
-| No duty, log-uniform | 4.886 → 2.313 | 3.875 → 1.769 |
-| No duty, Poisson | 5.230 → 2.802 | 4.816 → 2.431 |
-| `ID_920_923`, two-class | 101.2 → 40.2 | 87.6 → 30.4 |
-| `ID_920_923`, log-uniform | 102.7 → 41.5 | 88.6 → 30.8 |
-| `ID_920_923`, Poisson | 102.9 → 42.2 | 89.4 → 31.4 |
+| No duty, two-class | 4.475 → 2.212 | 3.211 → 1.584 |
+| No duty, log-uniform | 4.840 → 2.274 | 3.877 → 1.747 |
+| No duty, Poisson | 5.184 → 2.786 | 4.853 → 2.434 |
+| `ID_920_923`, two-class | 102.6 → 40.8 | 89.3 → 31.3 |
+| `ID_920_923`, log-uniform | 101.8 → 41.1 | 88.7 → 30.9 |
+| `ID_920_923`, Poisson | 102.4 → 42.1 | 88.9 → 31.3 |
 
-The handoff fix halves the age under either rule and is the largest
-single effect in this iteration.
+The handoff fix lowers the mean normalized age by 46–65 % under either
+rule and is the largest single effect of this iteration.
 
 Where the gain comes from. The freshness rule packs greedily and skips a
 position that does not fit, where the rotation closes the group, and it
 serves a Client whose last poll failed sooner. With equal demand these
-two effects alone lower the age by 8–25 % in the homogeneous scenarios,
-with 1–14 % more polls per hour. With unequal demand, learning matters: without demand
-learning or without rate weights the rule is worse than the rotation in
-the heterogeneous scenarios without a duty rule (for example 1.045 and
-0.999 against 0.968 for 16 Clients, two-class, mixed SFs).
+two effects alone lower the age by 8–26 % in the homogeneous scenarios,
+with 0–13 % more polls per hour. With unequal demand, learning matters:
+without demand learning (`FR_NO_LEARN`) the rule is worse than the
+rotation in 14 of the 18 heterogeneous scenarios without a duty rule, by
+up to 49.1 %, and with uniform weights (`FR_UNIFORM`) in 11, by up to
+23.6 %.
 
-Cost. Host time per selection, the mean over all scenarios: 21 µs for 16
-Clients, 88 µs for 64 and 162 µs for 128, at most 335 µs; the rotation
-takes about 1 µs. The Gateway selects twice per 15 s frame. ESP32-S3
-time is NOT MEASURED. The position history adds 4,096 bytes of static RAM.
+Cost. Host time of one selection (`--bench 2000`, each of 2,000 random
+inputs selected 100 times in one timed block): mean 12.5, 44.2 and
+82.6 µs for 16, 64 and 128 positions; 99th percentile 22.0, 61.1 and
+120.2 µs; maximum 25.5, 72.8 and 152.6 µs. The rotation took about 1 µs
+in the grid. The Gateway selects twice per 15 s frame. The grid's own
+largest single selection times (`select_max_us`) reached 54, 211 and
+253 ms for the freshness rule and up to 299 ms across all policies; they
+are wall-clock times of runs that shared the host with the other grid
+runs and the native suite, and this page does not use them. ESP32-S3 time is NOT
+MEASURED. The position history adds 4,096 bytes of static RAM.
+[Benchmark](../../logs/test/iteration-058-selection-bench.log)
 
-Duty-limited capacity. Under `ID_920_923` the Gateway sent 11.0–11.5
-of the 240 lattice frames per hour and 22–25 polls per hour for 128
-Clients with mixed SFs. With 64 or 128 Clients every rule leaves the
-average Client above twice its period for more than 87 % of the time;
-the rule only redistributes a budget that the signed control plane
-consumes.
+Duty-limited capacity. Under `ID_920_923` the Gateway sent 10.4–14.3 of
+the 240 lattice frames per hour across scenarios and policies, and
+11.0–11.6 frames and 22.1–25.0 polls per hour for 128 Clients with mixed
+SFs. With 64 or 128 Clients every policy left the average Client above
+twice its period for at least 87 % of the time; the rule only
+redistributes a budget that the signed control plane consumes.
 
 ## Failure analysis and negative results
 
 Each item states the observation, its evidence and what changed.
 
 1. **The first estimator starved positions under saturation (ERR-110).**
-   The first grid ran the rule without the guard (now `FR_NO_GUARD`; the
-   second grid reproduces its 54 scenario summaries exactly). Under
-   `ID_920_923` it lowered the mean age but left the worst Client older
-   than under the rotation in 9 of 24 scenarios (18 of all 48), up to 383
-   against 242 for 128 Clients with mixed SFs, and `MAX_AGE` beat it on
-   the mean in all 16 scenarios with 64 or 128 Clients. Cause: with a poll gap longer than the
-   time between samples, nearly every poll is productive, and lost
-   Beacons and Requests are the only idle polls. The inversion
-   $-\ln(1-s)/\bar g$ then returns a rate inversely proportional to the
-   position's own mean gap, so a position polled less gets a lower weight
-   and is polled even less, until the revisit bound forces it. A first
-   fix, tried in single-seed runs that were not kept, treated only
-   positions without any idle poll as saturated and changed little,
-   because channel losses supply idle polls. Clamping the inversion gap at
-   the rotation sweep removes the loop: under `ID_920_923` no worst Client
-   is older than under the rotation any more, the worst Client's regret
-   fell from 663 % to 252 % at most, and the mean's from 26.5 % to 5.7 %. Under light load without a duty rule the guard costs
-   up to 1 % of mean age (0.784 against 0.777 for 16 Clients,
-   two-class, mixed SFs).
-2. **Age alone is the wrong signal when demand is latent.** `MAX_AGE`, a
-   greedy Max-Age policy with the same packing, is the best policy under
-   deep saturation, where every Client always has a sample: its mean is
-   lower than the freshness rule's in all 16 scenarios with 64 or 128
-   Clients under `ID_920_923` (128 Clients, all 300 s, mixed SFs: 48.70
-   against 50.05, worst Client 50.2 against 143.9). Without a duty rule it polls Clients that
-   have nothing to send and is up to five times worse than the rotation
-   (408 % regret). The freshness rule stays within 6 % of the best policy
-   in both regimes; it does not reach `MAX_AGE`'s worst-Client value under
-   saturation.
-3. **Demand learning and rate weights are necessary.** `FR_NO_LEARN` and
-   `FR_UNIFORM` are worse than the rotation in the heterogeneous
-   scenarios without a duty rule (regret up to 78.6 % and 38.5 %).
-4. **No gain under light Poisson load.** With 16 Clients, Poisson
-   arrivals and no duty rule, the rotation polls every 6–9 frames and the
-   productive-poll signal is noisy; the rule's mean age is 0.8–1.5 %
-   higher, within the seed interval.
-5. **The worst Client can lose under heavy load with mixed SFs.** With
-   128 Clients, log-uniform periods, mixed SFs and no duty rule, the
-   worst Client's normalized age rose from 19.5 to 27.2 while the mean
-   fell from 3.80 to 3.06. The cost and delivery factors lower the index
-   of SF10 Clients with weak control links, and the revisit bound limits
-   their poll gap, not their age. `FR_UNIFORM` and `FR_NO_COST` have
-   lower worst-Client regret (86 % and 204 %); the mean objective was kept.
+   Grid v1 (seeds 1–10) ran the rule without the saturation guard; in
+   grid v2 the same algorithm is the `FR_NO_GUARD` column and reproduces
+   v1. Under `ID_920_923` it lowered the mean age but left the worst
+   Client older than under the rotation in 9 of 24 scenarios (18 of all
+   48), for example 383 against 242 (128 Clients, all 300 s, mixed SFs)
+   and at most 888 against 753 (128 Clients, two-class, mixed SFs), and
+   `MAX_AGE` had a lower mean in all 16 scenarios with 64 or 128 Clients.
+   Cause: with a poll gap longer than the time between samples, nearly
+   every poll is productive, and lost Beacons and Requests are the only
+   idle polls. The inversion $-\ln(1-s)/\bar g$ then returns a rate
+   inversely proportional to the position's own mean gap, so a position
+   polled less gets a lower weight and is polled even less, until the
+   revisit bound forces it. A first fix, tried in single-seed runs that
+   were not kept, treated only positions without any idle poll as
+   saturated and changed little, because channel losses supply idle
+   polls. Clamping the inversion gap at the rotation sweep removed the
+   loop: in the final grid no worst Client under `ID_920_923` is older
+   than under the rotation, against 7 of 24 without the guard, and the
+   worst-case regret of the mean is 4.7 % against 17.1 %. Without a duty
+   rule and with 16 Clients the guard costs up to 1.1 % of mean age.
+   [Grid v1](../../logs/test/iteration-058-freshness-v1-summary.csv) ·
+   [Grid v2](../../logs/test/iteration-058-freshness-summary.csv)
+2. **The cost divisor did not help (H2 rejected).** The first rule
+   divided the index by each position's slot cost. In grid v2 the variant
+   without it had a lower mean in 33 of 48 scenarios (8 beyond the
+   interval, 1 the other way) and a lower worst Client in 38; a
+   validation grid on seeds 11–20, which no earlier decision had used,
+   gave 31 (6, 0) and 35 before the divisor was removed. The divisor
+   lowers the index of the Clients whose slots cost most, the SF10
+   Clients, which is a likely cause: with 128 Clients, log-uniform
+   periods and mixed SFs the worst Client was 27.2 with the divisor
+   against 19.5 for the rotation in grid v2, and is 16.95 against 18.81
+   now.
+   [Validation](../../logs/test/iteration-058-freshness-validation-report.txt)
+3. **Age alone is the wrong signal when demand is latent.** `MAX_AGE`,
+   a greedy Max-Age policy with the same packing, does best under deep
+   saturation, where every Client always has a sample: its mean is lower
+   than the freshness rule's in 15 of the 16 scenarios with 64 or 128
+   Clients under `ID_920_923`, and it is the best of the eight policies in
+   12 of them (`FR_UNIFORM` in 3, `FR_NO_LEARN` in 1). The freshness rule
+   stays within 3.0 % of it there but does not reach its worst-Client
+   values (128 Clients, all 300 s, mixed SFs: 130.6 against 50.7 for
+   Max-Age and 278.9 for the rotation). Without a duty rule Max-Age polls
+   Clients that have nothing to send: its mean is up to 5.2 times the
+   rotation's (16 Clients, Poisson, mixed SFs) and 422.1 % above the best
+   policy.
+4. **Demand learning and rate weights are necessary.** `FR_NO_LEARN` and
+   `FR_UNIFORM` are worse than the rotation in 14 and 11 of the 18
+   heterogeneous scenarios without a duty rule (see above).
+5. **A small loss under light Poisson load.** With 16 Clients, Poisson
+   arrivals and no duty rule, the rotation polls every Client within 6–11
+   frames and the productive-poll signal is noisy; the rule's mean age is
+   1.2 % and 1.9 % higher, beyond the interval with 20 seeds.
 6. **The control plane sets the capacity under a duty cycle.** About ten
    frames per hour fit 1 % of an hour when Requests arrive, and the four
    signed bitmaps are 62–65 % of a frame's worst-case Gateway airtime.
    No group selection rule can make 64 or 128 Clients fresh under
    `ID_920_923`.
 7. **The queue defect dominated every rule (ERR-109).** The one-behind
-   handoff doubled the age under both rules (table above). It was found
-   because the rotation's fast Clients spent 100 % of the time above 2T in
-   the first end-to-end run although they were polled every 75 s.
-8. **The SF10 Request boost costs calendar for idle Clients.** A Client
+   handoff roughly doubled the age under both rules (table above). It was
+   found because the rotation's fast Clients spent 100 % of the time above
+   2T in the first end-to-end run.
+8. **The independent review found defects in the first fix and in the
+   published numbers.** A read-only review by a second agent of the first
+   pull request version found: the sample was committed at the Beacon,
+   so a turn without a Request kept an old sample across later Beacons;
+   the queue could replace a sample another submitter had put in the
+   port; a Beacon that missed its launch still counted as a turn, so the
+   revisit bound did not hold for frames actually sent; `packInOrder`
+   accepted a non-permutation order; and ten published numbers or
+   comparisons were wrong or mis-scoped. All were fixed in this iteration;
+   the two queue fixes have tests that fail without them.
+9. **The SF10 Request boost costs calendar for idle Clients.** A Client
    that is silent because it has no sample gets the boosted SF10 Request
    slot of ADR-070 after two silent turns, as an unreachable Client does.
-   This shrinks groups under both rules (mean group 1.92 for the rotation
-   and 2.12 for the freshness rule, 128 Clients, two-class, mixed SFs,
-   no duty rule) and is left unchanged here.
-9. **Homogeneous demand needs a transient.** With equal, saturated
-   demand the rule settles into round-robin order; before the decaying
-   history converges, a position waited up to the sweep plus two frames,
-   and the last irregular gap ended at turn 90 for 24 positions
-   (`homogeneous_demand_is_served_in_round_robin_order`).
+   This shrinks groups under both rules (mean group 1.9 for the rotation
+   and 2.1 for the freshness rule, 128 Clients, two-class, mixed SFs, no
+   duty rule) and is left unchanged here (H20).
+10. **Homogeneous demand needs a transient.** With equal, saturated
+    demand the rule settles into round-robin order; before the decaying
+    history converges, a position waited up to the sweep plus two
+    frames, and the last irregular gap ended at turn 90 for 24 positions
+    (`homogeneous_demand_is_served_in_round_robin_order`).
 
 ## Threats to validity
 
@@ -499,15 +571,18 @@ Each item states the observation, its evidence and what changed.
   SF policy.
 - Software timing is ideal in the model. The end-to-end test runs the
   production timing windows on the host clock, not on the ESP32-S3.
+- The final grid ran from a build of `tools/freshness_model.cpp` made
+  before the `--bench` mode was added; the simulation code is the same.
 - Arrivals are processed at lattice points; a sample that arrives during
   a frame waits for the next one under every rule.
 - The model has one network and no foreign LoRa traffic beyond the shared
   interference process. Clients do not reset.
 - The estimator's parameters (decay 1/16, prior gap 1 frame, revisit
-  factor 2) were chosen before the grid and kept; the guard was added
-  after the first grid exposed the starvation loop, and the second grid
-  checks it on the same seeds and on scenarios the first grid did not
-  tune against. No parameter was fitted per scenario.
+  factor 2) were chosen before any grid and kept. The guard and the
+  removal of the cost divisor were decided on seeds 1–10; the divisor
+  decision was confirmed on seeds 11–20 before it was taken, and the
+  final grid reports both seed halves. No parameter was fitted per
+  scenario.
 - ESP32-S3 execution time and RAM headroom with the rule enabled are NOT
   MEASURED beyond the build's static RAM figure.
 
@@ -515,15 +590,18 @@ Each item states the observation, its evidence and what changed.
 
 ```sh
 pio test -e native -f test_scheduler -f test_delivery -v
-python tools/freshness_model.py --seeds 1-10 --raw raw.csv --summary summary.csv --report report.txt
-python tools/freshness_model.py --from-raw logs/test/iteration-058-freshness-raw.csv --summary summary.csv --report report.txt
+python tools/freshness_model.py --seeds 1-20 --raw raw.csv --summary summary.csv --report report.txt
+python tools/freshness_model.py --from-raw logs/test/iteration-058-freshness-final-raw.csv --summary summary.csv --report report.txt
+python tools/freshness_analysis.py logs/test/iteration-058-freshness-final-raw.csv
+python tools/freshness_model.py --bench 2000
 ```
 
-The second command builds the model with the host `g++` (C++17) and ran
-for 10 min 16 s on this host with the default worker count, one fewer than
-the logical processors. The third
-recomputes the summary and the report from the recorded rows; it
-reproduces the recorded summary byte for byte.
+The second command builds the model with the host `g++` (C++17) and runs
+the grid with one worker fewer than the logical processors; the final
+grid took about 32 min here while the native suite ran beside it. The
+third recomputes the summary and the report from the recorded rows. The
+fourth prints every number this page quotes from the model. The fifth
+times the selector on the host.
 
 ## Next steps
 

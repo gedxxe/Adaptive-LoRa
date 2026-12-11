@@ -43,6 +43,9 @@ LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_
     "docs/en/OPERATIONS.md", "docs/zh-CN/OPERATIONS.md",
     "docs/en/THREAT_MODEL.md", "docs/en/SECURE_DEPLOYMENT.md", "docs/zh-CN/SECURE_DEPLOYMENT.md", "SECURITY.md",
     "docs/research/ALGORITHM_TRACEABILITY.md", "docs/research/FRESHNESS_SCHEDULING.md",
+    "docs/research/EXPERIMENTS.md", "docs/research/CLAIMS.md", "docs/research/experiments/CONTRACT.md",
+    "docs/research/EXPERIMENT_RESULTS.md",
+    "docs/en/EXPERIMENT_PROCEDURES.md", "tools/experiments/engine/README.md",
     "docs/references/FIGURE_SOURCE_REGISTER.md", "docs/references/README.md",
     "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ARCHIVE, CLAUDE,
 )

@@ -1,0 +1,722 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "environment.h"
+#include "report.h"
+#include "common/protocol/freshness_scheduler.h"
+#include "common/radio/airtime_accountant.h"
+
+#include <array>
+#include <chrono>
+#include <queue>
+#include <utility>
+
+namespace experiment {
+using Clock = std::chrono::steady_clock;
+constexpr uint16_t kGatewayStream = kPopulationLimit;
+
+struct Anchor {
+    size_t session = 0;
+    uint32_t lattice = 0;
+    double start = 0, acceptedAt = 0;
+};
+
+struct Node {
+    ClientConfig config;
+    Source source;
+    Link link;
+    Stream resets;
+    double resetMean, nextReset, lastReset = -1;
+    AirtimeAccountant air;
+    ClientStats stats;
+    Sample pending;
+    Anchor anchor;
+    uint32_t boot = 1, receipt = 0;
+    uint64_t acceptedSerial = 0;
+
+    Node(const Scenario& s, const SfPolicy& policy, uint64_t seed, uint16_t position)
+        : config(configureClient(s, policy, seed, position)), source(s, seed, position, config.period),
+          link(s, seed, position, config.startSnr), resets(seed, CLIENT_RESET, position),
+          resetMean(s.restartsPerDay > 0 ? 86400 / s.restartsPerDay : kNever),
+          nextReset(resetMean < kNever ? nextTime(0, resets.exponential(resetMean)) : kNever) {
+        air.configure(s.clientRules, 0);
+        stats.finalSf = config.sf;
+    }
+
+    void reset(const Scenario& s, double t) {
+        air.configure(s.clientRules, micros(t));
+        pending = Sample{};
+        lastReset = stats.pendingRestart = t;
+        nextReset = nextTime(t, resets.exponential(resetMean));
+        anchor = Anchor{};
+        receipt = 0;
+        ++boot;
+    }
+
+    Sample generate(const Measure& measure) {
+        const auto sample = source.take();
+        stats.offer(measure, sample.generatedAt, sample.bytes);
+        return sample;
+    }
+
+    void advance(const Scenario& s, const Measure& measure, double through) {
+        while (std::min(source.next(), nextReset) <= through && std::min(source.next(), nextReset) < measure.end) {
+            if (nextReset <= source.next()) reset(s, nextReset);
+            else pending = generate(measure);
+        }
+    }
+
+    bool acceptBeacon(const Scenario& s, size_t session, uint32_t lattice, double start, double end) {
+        if (lastReset > start) return false;
+        if (anchor.session == session && micros(end - anchor.acceptedAt) < kBeaconAnchorLifetimeUs) {
+            const auto gap = uint64_t(lattice - anchor.lattice) * kAdaptivePeriodUs;
+            const double expected = anchor.start + seconds(gap) * (1 + s.clockDrift / kUsPerSecond);
+            if (std::abs(start - expected) * kUsPerSecond > beaconToleranceUs(gap)) return false;
+        }
+        if (anchor.session != session) receipt = 0;
+        anchor = {session, lattice, start, end};
+        return true;
+    }
+};
+
+struct Packet {
+    double start = 0, end = 0;
+    bool complete = false;
+    double duration() const { return end - start; }
+    bool sent() const { return end > start; }
+};
+
+Packet transmit(AirtimeAccountant& air, const Measure& measure, double at, uint32_t airUs, double stop, double& tx) {
+    if (at >= stop || !air.admit(micros(at), airUs)) return {};
+    const double end = at + seconds(airUs);
+    const double until = std::min(end, stop);
+    tx += measure.overlap(at, until);
+    return {at, until, end < stop};
+}
+
+class Environment {
+public:
+    Environment(const Scenario& scenario, const SfPolicy& sfPolicy, uint64_t runSeed, CsvFile& traceFile)
+        : s(scenario), sf(sfPolicy), seed(runSeed), trace(traceFile),
+          measure{s.hours * kSecondsPerHour * s.warmup, s.hours * kSecondsPerHour} {
+        nodes.reserve(s.clients);
+        for (uint16_t i = 0; i < s.clients; ++i) nodes.emplace_back(s, sf, seed, i);
+        gateway.configure(s.gatewayRules, 0);
+    }
+
+    void advanceLinks(double t) {
+        for (auto& node : nodes) node.link.advance(s, t);
+    }
+
+    double nextGatewayRestart() const {
+        return gatewayRestarts < s.gatewayRestarts.size() ? s.gatewayRestarts[gatewayRestarts] : kNever;
+    }
+
+    void resetGateway() {
+        const auto at = nextGatewayRestart();
+        gateway.configure(s.gatewayRules, micros(at));
+        stats.pendingGatewayRestart = at;
+        ++gatewayRestarts;
+    }
+
+    bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra) const {
+        return heard(seed, frame, p, purpose, kControlSf, snr) &&
+            (!s.controlLoss || frameStream(seed, extra, p, frame).unit() >= s.controlLoss);
+    }
+
+    double launch(uint32_t frame, uint16_t p, uint64_t purpose, double slot, uint32_t window,
+                  double driftElapsed, FrameStats& fs) const {
+        double offset = driftElapsed * s.clockDrift;
+        if (s.jitter) offset += s.jitter * frameStream(seed, purpose, p, frame).normal();
+        if (offset >= 0 && launchWindow(uint64_t(offset), 0, window)) return slot + offset / kUsPerSecond;
+        ++fs.launchMisses;
+        return kNever;
+    }
+
+    Packet gatewayPacket(double at, uint32_t air, bool countReservation) {
+        const auto packet = transmit(gateway, measure, at, air, std::min(measure.end, nextGatewayRestart()), stats.gatewayTx);
+        if (countReservation) stats.usedFromReservations += packet.duration();
+        return packet;
+    }
+
+    const Scenario& s;
+    const SfPolicy& sf;
+    const uint64_t seed;
+    CsvFile& trace;
+    const Measure measure;
+    std::vector<Node> nodes;
+    RunStats stats;
+    AirtimeAccountant gateway;
+    size_t gatewayRestarts = 0;
+};
+
+FreshnessParams freshnessParams(Access access) {
+    FreshnessParams p;
+    if (access == Access::FR_COST) p.airtimeNormalized = true;
+    if (access == Access::FR_NO_LEARN) p.learnDemand = false;
+    if (access == Access::FR_UNIFORM) p.rateWeights = false;
+    if (access == Access::FR_NO_REVISIT) p.revisitFactor = 255;
+    if (access == Access::FR_NO_GUARD) p.saturationGuard = false;
+    return p;
+}
+
+bool ranked(Access access) {
+    return access == Access::MAX_AGE || access == Access::EDF_DEADLINE || access == Access::MAX_NORM_AGE;
+}
+
+struct SelectionInput {
+    Rotation rotation;
+    uint32_t frame = 0, turn = 0;
+    double time = 0, sessionStart = 0;
+    std::array<uint8_t, kPopulationLimit> profiles{}, requests{};
+    std::array<PositionHistory, kPopulationLimit> history{};
+    std::array<double, kPopulationLimit> lastAccepted{};
+};
+
+struct Selected { Roster roster; Rotation next; };
+
+class Selector {
+public:
+    Selector(const Environment& env, Access access)
+        : env_(env), access_(access), params_(freshnessParams(access)), clockTickUs_(clockTick()) {
+        if (clockTickUs_ >= 1) batch_.reserve(kBatch);
+    }
+
+    Selected select(const SelectionInput& in, Moments& times) {
+        if (clockTickUs_ < 1) {
+            const auto before = Clock::now();
+            const auto group = choose(in);
+            times.add(elapsed(before));
+            return group;
+        }
+        const auto group = choose(in);
+        batch_.push_back(in);
+        if (batch_.size() == kBatch) flush(times);
+        return group;
+    }
+
+    void flush(Moments& times) {
+        if (batch_.empty()) return;
+        // Replay the identical selector inputs in a timed block. No live
+        // scheduler state changes, and no host-clock result enters the model.
+        unsigned members = 0;
+        size_t calls = 0;
+        double took;
+        const auto start = Clock::now();
+        do {
+            for (const auto& in : batch_) members += choose(in).roster.count;
+            calls += batch_.size();
+            took = elapsed(start);
+        } while (calls < kBatch || took < 2 * clockTickUs_);
+        const auto mean = took / calls;
+        if (!members) throw std::runtime_error("selector returned no group");
+        times.count += batch_.size();
+        times.total += mean * batch_.size();
+        times.high = std::max(times.high, mean);
+        batch_.clear();
+    }
+
+private:
+    static constexpr size_t kBatch = 200;
+
+    static double elapsed(Clock::time_point start) {
+        return std::chrono::duration<double, std::micro>(Clock::now() - start).count();
+    }
+
+    static double clockTick() {
+        double shortest = kNever;
+        for (unsigned i = 0; i < 3; ++i) {
+            const auto start = Clock::now();
+            double tick;
+            do { tick = elapsed(start); } while (tick == 0);
+            shortest = std::min(shortest, tick);
+        }
+        return shortest;
+    }
+
+    Selected choose(const SelectionInput& in) const {
+        const auto count = env_.s.clients;
+        const auto budget = env_.s.ceiling;
+        Rotation rotation = in.rotation;
+        if (access_ == Access::ROTATION)
+            return {rotation.select(kGateway, budget, in.profiles.data(), in.requests.data()), rotation};
+        if (!ranked(access_))
+            return {selectFreshness(kGateway, budget, in.profiles.data(), in.requests.data(), in.history.data(),
+                                    count, in.frame, in.turn, params_), rotation};
+
+        uint8_t order[kPopulationLimit], resolved[kPopulationLimit];
+        if (!resolveRequestSfs(in.profiles.data(), in.requests.data(), count, resolved)) return {Roster{}, rotation};
+        double scores[kPopulationLimit];
+        for (uint16_t p = 0; p < count; ++p) {
+            order[p] = uint8_t(p);
+            const auto& c = env_.nodes[p].config;
+            const double age = in.time - (in.lastAccepted[p] >= 0 ? in.lastAccepted[p] : in.sessionStart);
+            if (access_ == Access::EDF_DEADLINE) scores[p] = age - c.deadline;
+            else if (access_ == Access::MAX_NORM_AGE) scores[p] = age / c.period;
+            else scores[p] = age;
+        }
+        std::sort(order, order + count, [&](uint8_t a, uint8_t b) {
+            if (scores[a] != scores[b]) return scores[a] > scores[b];
+            return a < b;
+        });
+        return {packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count), rotation};
+    }
+
+    const Environment& env_;
+    const Access access_;
+    const FreshnessParams params_;
+    const double clockTickUs_;
+    std::vector<SelectionInput> batch_;
+};
+
+struct Peer {
+    AdrState adr;
+    uint32_t opportunity = 0;
+    uint8_t silent = 0, hold = 0;
+};
+
+struct Slot {
+    uint16_t position = 0;
+    uint32_t boot = 0;
+    double snr = 0;
+    Sample sample;
+    bool beacon = false, countedReservation = false;
+};
+
+class Scheduled {
+public:
+    Scheduled(Environment& env, Access access) : e_(env), selector_(env, access), access_(access) { clear(0, 0); }
+
+    size_t run() {
+        for (uint32_t lattice = 0; lattice * kFrameSeconds < e_.measure.end; ++lattice) {
+            const double t = lattice * kFrameSeconds;
+            while (e_.nextGatewayRestart() <= t) {
+                e_.resetGateway();
+                clear(lattice, t);
+            }
+            e_.advanceLinks(t);
+            input_.frame = lattice - origin_ + 1;
+            input_.time = t;
+            FrameStats fs;
+            frame(lattice, t, fs);
+            fs.write(e_.trace, lattice, t, true);
+        }
+        for (auto& node : e_.nodes) node.advance(e_.s, e_.measure, e_.measure.end);
+        selector_.flush(e_.stats.selections);
+        return sizeof(input_.history) + sizeof(input_.rotation) + sizeof(input_.turn) +
+            (ranked(access_) ? sizeof(input_.lastAccepted) : 0);
+    }
+
+private:
+    void clear(uint32_t lattice, double t) {
+        input_ = SelectionInput{{e_.s.clients}};
+        input_.turn = 1;
+        input_.sessionStart = t;
+        input_.lastAccepted.fill(-1);
+        peers_ = {};
+        origin_ = lattice;
+    }
+
+    void frame(uint32_t lattice, double t, FrameStats& fs) {
+        for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            const auto& peer = peers_[p];
+            input_.profiles[p] = e_.sf.adaptive ? std::max(peer.adr.desired, peer.adr.reservedSf) : e_.nodes[p].config.sf;
+            input_.requests[p] = boostRequest(peer.silent) || peer.hold ? phy::maxDataSf : kControlSf;
+        }
+        const auto selected = selector_.select(input_, e_.stats.selections);
+        const auto& roster = selected.roster;
+        if (!roster.count) throw std::runtime_error("selector returned no group");
+        fs.roster = roster.count;
+        const auto reserved = gatewayFrameTxUs(roster.count);
+        const bool measured = e_.measure.contains(t);
+        if (!e_.gateway.reserveFrame(micros(t), reserved, roster.periodUs)) {
+            fs.deferred = true;
+            if (measured) ++e_.stats.deferred;
+            return;
+        }
+        if (measured) e_.stats.reservedUs += reserved;
+        const double at = e_.launch(lattice, kGatewayStream, BEACON_JITTER, t, kBeaconLaunchUs, 0, fs);
+        const auto beacon = e_.gatewayPacket(at, beaconAir(roster.count), measured);
+        fs.beaconTx = beacon.sent();
+        if (!beacon.complete) return;
+        if (measured) ++e_.stats.sent;
+        input_.rotation = selected.next;
+
+        // Every Client can hear a Beacon, including those outside this roster.
+        const size_t session = e_.gatewayRestarts + 1;
+        Slot slots[kMaxClients];
+        for (uint8_t k = 0; k < roster.count; ++k) slots[k].position = registryPosition(roster.nodes[k].id, kGateway);
+        uint8_t member = 0;
+        for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            auto& node = e_.nodes[p];
+            node.advance(e_.s, e_.measure, beacon.end);
+            const double snr = node.link.snr(e_.seed, p, lattice);
+            const bool accepted = e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS) &&
+                node.acceptBeacon(e_.s, session, lattice, beacon.start, beacon.end);
+            if (member < roster.count && p == slots[member].position) {
+                auto& slot = slots[member++];
+                slot.snr = snr;
+                slot.beacon = accepted && node.pending.serial;
+                slot.boot = node.boot;
+                auto& peer = peers_[p];
+                ++peer.opportunity;
+                if (peer.hold) --peer.hold;
+                input_.history[p].turn(input_.frame, input_.turn);
+                if (e_.sf.adaptive) expireAdrProbe(peer.adr, peer.opportunity);
+            }
+        }
+        ++input_.turn;
+
+        Plan plan;
+        plan.count = roster.count;
+        for (uint8_t k = 0; k < roster.count; ++k) {
+            const double start = beacon.end + seconds(roster.requestStart(k));
+            plan.slots[k] = request(lattice, start, roster.nodes[k].requestSf, slots[k], fs);
+            auto& peer = peers_[slots[k].position];
+            peer.silent = plan.slots[k].boot ? 0 : uint8_t(std::min(255, peer.silent + 1));
+        }
+        if (!plan.activeMask()) return;
+        if (!plan.matches(roster)) throw std::runtime_error("grant exceeded the reserved calendar");
+
+        const double grantStart = beacon.end + seconds(roster.grantStart());
+        const double grantAt = e_.launch(lattice, kGatewayStream, GRANT_JITTER, grantStart, kControlLaunchUs, 0, fs);
+        const auto grant = e_.gatewayPacket(grantAt, grantAir(plan.count), measured);
+        if (!grant.complete) return;
+        const bool countGrant = e_.measure.contains(grant.start);
+
+        uint8_t heardGrant = 0;
+        for (uint8_t k = 0; k < plan.count; ++k) {
+            if (!plan.slots[k].boot) continue;
+            ++fs.granted;
+            if (countGrant) ++e_.stats.grants;
+            const auto& slot = slots[k];
+            auto& node = e_.nodes[slot.position];
+            node.advance(e_.s, e_.measure, grant.end);
+            if (slot.boot == node.boot && e_.control(slot.position, lattice, slot.snr, GRANT_RX, EXTRA_GRANT_LOSS)) {
+                heardGrant |= slotBit(k);
+                node.stats.appliedSf(e_.measure, plan.slots[k].sf, grant.end);
+            }
+        }
+        dataRounds(lattice, grant.end, plan, slots, heardGrant, measured, countGrant, fs);
+    }
+
+    Assignment request(uint32_t lattice, double start, uint8_t rsf, Slot& slot, FrameStats& fs) {
+        const auto p = slot.position;
+        Assignment result{0, 0, input_.profiles[p]};
+        if (!slot.beacon) return result;
+        auto& node = e_.nodes[p];
+        const double at = e_.launch(lattice, p, REQUEST_JITTER, start, kLaunchUs, start - node.anchor.acceptedAt, fs);
+        if (at >= e_.measure.end) return result;
+        node.advance(e_.s, e_.measure, at);
+        if (slot.boot != node.boot || !node.pending.serial) return result;
+        const auto txBudget = clientFrameTxUs(node.pending.bytes);
+        if (!node.air.reserveFrame(micros(at), txBudget, kAdaptivePeriodUs)) return result;
+        slot.countedReservation = e_.measure.contains(at);
+        if (slot.countedReservation) e_.stats.reservedUs += txBudget;
+        const auto packet = transmit(node.air, e_.measure, at, requestAir(rsf), std::min(node.nextReset, e_.measure.end), node.stats.txSeconds);
+        if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
+        if (packet.sent()) slot.sample = node.pending;  // ERR-109: freeze bytes and identity only when the Request goes out.
+        if (!packet.complete || packet.end >= e_.nextGatewayRestart() ||
+            !receiveWindow(micros(packet.end), micros(start), requestAir(rsf)) ||
+            !heard(e_.seed, lattice, p, REQUEST_RX, rsf, slot.snr)) return result;
+        result.boot = node.boot;
+        result.bytes = slot.sample.bytes;
+        ++fs.requests;
+        input_.history[p].request();
+        auto& peer = peers_[p];
+        if (rsf > requestSfFor(input_.profiles[p])) peer.hold = kRequestBoostHold;
+        if (e_.sf.adaptive) {
+            auto& adr = peer.adr;
+            if (adr.boot != node.boot) adr = AdrState{};
+            applyAdrReceipt(adr, adr.boot == node.boot ? node.receipt : 0);
+            if (!adr.lastRequest || peer.opportunity - adr.lastRequest >= kAdrParams.idleFrames) {
+                resumeAdrAfterIdle(adr, peer.opportunity);
+                startAdrFromRequest(adr, float(slot.snr), peer.opportunity);
+            }
+            adr.boot = node.boot;
+            adr.lastRequest = peer.opportunity;
+            result.sf = std::min(result.sf, adr.desired);
+            adr.reservedSf = std::max(adr.reservedSf, result.sf);
+        }
+        return result;
+    }
+
+    bool data(uint32_t lattice, double start, uint8_t round, const Assignment& assignment,
+              const Slot& slot, bool countGrant, FrameStats& fs) {
+        const auto p = slot.position;
+        auto& node = e_.nodes[p];
+        node.advance(e_.s, e_.measure, start);
+        if (node.boot != slot.boot) return false;
+        const double at = e_.launch(lattice, p, DATA_JITTER + round, start, kLaunchUs, start - node.anchor.acceptedAt, fs);
+        if (at >= e_.measure.end) return false;
+        node.advance(e_.s, e_.measure, at);
+        if (node.boot != slot.boot) return false;
+        const auto air = dataAir(assignment.bytes, assignment.sf);
+        const auto packet = transmit(node.air, e_.measure, at, air, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds);
+        if (!packet.sent()) return false;
+        if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
+        ++fs.dataTx;
+        const bool measured = e_.measure.contains(at);
+        if (measured) {
+            ++e_.stats.dataTx;
+            e_.stats.dataSeconds += packet.duration();
+            if (round) {
+                ++e_.stats.retryTx;
+                e_.stats.retrySeconds += packet.duration();
+            }
+        }
+        if (!packet.complete || packet.end >= e_.nextGatewayRestart() ||
+            !receiveWindow(micros(packet.end), micros(start), air) ||
+            !heard(e_.seed, lattice, p, DATA_RX + round, assignment.sf, slot.snr)) return false;
+        ++fs.dataRx;
+        if (measured) ++e_.stats.dataRx;
+        if (!round && countGrant) ++e_.stats.firstRx;
+        auto& adr = peers_[p].adr;
+        adr.deliveredFrame = input_.frame;
+        adr.deliveredOpportunity = peers_[p].opportunity;
+        adr.deliveredSf = assignment.sf;
+        input_.history[p].delivery(input_.frame);
+        input_.lastAccepted[p] = packet.end;
+        if (slot.sample.serial > node.acceptedSerial) {
+            node.acceptedSerial = slot.sample.serial;
+            ++fs.distinct;
+            e_.stats.deliver(e_.measure, node.stats, node.config.deadline, slot.sample.generatedAt, slot.sample.bytes, packet.end);
+        }
+        return true;
+    }
+
+    void dataRounds(uint32_t lattice, double dataAt, const Plan& plan, const Slot* slots, uint8_t heardGrant,
+                    bool measured, bool countGrant, FrameStats& fs) {
+        const auto requested = plan.activeMask();
+        uint8_t mask = requested, heardSchedule = heardGrant, delivered = 0, first = 0;
+        bool usable = true;
+        for (uint8_t round = 0; round < kAttempts; ++round) {
+            for (uint8_t k = 0; k < plan.count; ++k) {
+                const auto bit = slotBit(k);
+                if (!(mask & heardSchedule & bit)) continue;
+                const auto start = dataAt + seconds(plan.dataStart(round, k, mask));
+                if (data(lattice, start, round, plan.slots[k], slots[k], countGrant, fs)) {
+                    delivered |= bit;
+                    if (!round) first |= bit;
+                }
+            }
+            const auto next = round + 1 < kAttempts
+                ? retryMask(requested & ~delivered, plan.count, peers_[slots[0].position].opportunity, round) : 0;
+            const double ackStart = dataAt + seconds(plan.feedbackStart(round));
+            const double ackAt = e_.launch(lattice, kGatewayStream, BITMAP_JITTER + round, ackStart, kControlLaunchUs, 0, fs);
+            const auto ack = e_.gatewayPacket(ackAt, feedbackAir(plan.count), measured);
+            usable = usable && ack.complete;
+            heardSchedule = 0;
+            if (ack.complete) {
+                for (uint8_t k = 0; k < plan.count; ++k) {
+                    const auto bit = slotBit(k);
+                    if (!(heardGrant & bit)) continue;
+                    const auto& slot = slots[k];
+                    auto& node = e_.nodes[slot.position];
+                    node.advance(e_.s, e_.measure, ack.end);
+                    if (node.boot != slot.boot || !e_.control(slot.position, lattice, slot.snr, BITMAP_RX + round, EXTRA_BITMAP_LOSS + round)) continue;
+                    if (delivered & bit) {
+                        node.receipt = input_.frame;
+                        if (node.pending.serial == slot.sample.serial) node.pending = Sample{};
+                        heardGrant &= ~bit;
+                    } else if (next & bit) heardSchedule |= bit;
+                }
+            }
+            mask = next;
+        }
+        if (!e_.sf.adaptive) return;
+        for (uint8_t k = 0; k < plan.count; ++k) {
+            const auto bit = slotBit(k);
+            const auto& slot = slots[k];
+            auto& peer = peers_[slot.position];
+            const auto outcome = classifyAdr((requested & bit) != 0, usable, (delivered & bit) != 0, (first & bit) == 0);
+            reviewAdr(peer.adr, e_.sf.rule, plan.slots[k].sf, peer.opportunity, {outcome, float(slot.snr)});
+        }
+    }
+
+    Environment& e_;
+    Selector selector_;
+    const Access access_;
+    SelectionInput input_{{0}};
+    std::array<Peer, kPopulationLimit> peers_{};
+    uint32_t origin_ = 0;
+};
+
+enum class EventKind { RESET, FINISH, ARRIVAL, LAUNCH };
+struct Event {
+    double at;
+    EventKind kind;
+    uint16_t position;
+    uint32_t boot = 0;
+    Sample sample{};
+};
+struct LaterEvent {
+    bool operator()(const Event& a, const Event& b) const {
+        if (a.at != b.at) return a.at > b.at;
+        if (a.kind != b.kind) return a.kind > b.kind;
+        if (a.position != b.position) return a.position > b.position;
+        return a.sample.serial > b.sample.serial;
+    }
+};
+struct Signal {
+    Packet packet;
+    double snr = 0;
+    uint64_t serial = 0;
+    size_t session = 0;
+    bool captured = true, decoded = false;
+};
+
+class Aloha {
+public:
+    explicit Aloha(Environment& env) : e_(env) {
+        for (const auto& node : e_.nodes) sf_ = std::max(sf_, node.config.sf);
+        if (e_.s.alohaSf) sf_ = e_.s.alohaSf;
+        for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            auto& node = e_.nodes[p];
+            node.stats.finalSf = sf_;
+            add({node.source.next(), EventKind::ARRIVAL, p});
+            add({node.nextReset, EventKind::RESET, p});
+        }
+    }
+
+    void run() {
+        for (uint32_t lattice = 0; lattice * kFrameSeconds < e_.measure.end; ++lattice) {
+            const double t = lattice * kFrameSeconds;
+            const double until = std::min(e_.measure.end, t + kFrameSeconds);
+            e_.advanceLinks(t);
+            FrameStats fs;
+            while (!events_.empty() && events_.top().at < until) {
+                const auto event = events_.top();
+                events_.pop();
+                while (e_.nextGatewayRestart() <= event.at) e_.resetGateway();
+                process(event, lattice, fs);
+            }
+            fs.write(e_.trace, lattice, t, false);
+        }
+    }
+
+private:
+    void add(const Event& event) {
+        if (event.at < e_.measure.end) events_.push(event);
+    }
+
+    void process(const Event& event, uint32_t lattice, FrameStats& fs) {
+        auto& node = e_.nodes[event.position];
+        auto& signal = signals_[event.position];
+        switch (event.kind) {
+            case EventKind::RESET:
+                node.reset(e_.s, event.at);
+                add({node.nextReset, EventKind::RESET, event.position});
+                return;
+            case EventKind::ARRIVAL: {
+                const auto sample = node.generate(e_.measure);
+                add({sample.generatedAt + node.source.alohaDelay(), EventKind::LAUNCH, event.position, node.boot, sample});
+                add({node.source.next(), EventKind::ARRIVAL, event.position});
+                return;
+            }
+            case EventKind::LAUNCH:
+                if (event.boot == node.boot && signal.packet.end <= event.at) launch(event, lattice, fs);
+                return;
+            case EventKind::FINISH:
+                if (signal.serial != event.sample.serial || signal.session != e_.gatewayRestarts || !signal.captured || !signal.decoded) return;
+                if (e_.measure.contains(signal.packet.start)) {
+                    ++e_.stats.dataRx;
+                    ++e_.stats.firstRx;
+                }
+                ++fs.dataRx;
+                ++fs.distinct;
+                e_.stats.deliver(e_.measure, node.stats, node.config.deadline, event.sample.generatedAt, event.sample.bytes, event.at);
+                return;
+        }
+    }
+
+    void launch(const Event& event, uint32_t lattice, FrameStats& fs) {
+        auto& node = e_.nodes[event.position];
+        const auto airUs = dataAir(event.sample.bytes, sf_);
+        const auto packet = transmit(node.air, e_.measure, event.at, airUs, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds);
+        if (!packet.sent()) return;
+        ++fs.dataTx;
+        if (e_.measure.contains(packet.start)) ++e_.stats.dataTx;
+
+        const double snr = node.link.snr(e_.seed, event.position, lattice);
+        bool captured = true;
+        for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            auto& other = signals_[p];
+            if (p == event.position || other.packet.end <= event.at) continue;
+            const double difference = snr - other.snr;
+            if (!(difference > 0 && difference >= e_.s.captureDb)) captured = false;
+            if (!(difference < 0 && -difference >= e_.s.captureDb)) other.captured = false;
+        }
+        auto& signal = signals_[event.position];
+        signal = {packet, snr, event.sample.serial, e_.gatewayRestarts, captured,
+                  heard(e_.seed, lattice, event.position, DATA_RX, sf_, snr)};
+        if (packet.complete) add({packet.end, EventKind::FINISH, event.position, node.boot, event.sample});
+    }
+
+    Environment& e_;
+    uint8_t sf_ = kBaseSf;
+    std::array<Signal, kPopulationLimit> signals_{};
+    std::priority_queue<Event, std::vector<Event>, LaterEvent> events_;
+};
+
+int mainCommand(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--header") {
+        std::printf("%s\n%s\n", kRunHeader, kClientHeader);
+        return 0;
+    }
+    if (argc == 2 && std::string(argv[1]) == "--list") {
+        for (const auto& p : kSfPolicies) std::printf("sf:%s,%s\n", p.name, p.implementation);
+        for (const auto& p : kAccessPolicies) std::printf("access:%s,%s\n", p.name, p.implementation);
+        return 0;
+    }
+
+    const char* const names[] = {"--scenario", "--sf-policy", "--access", "--seed", "--out"};
+    std::map<std::string, std::string> args;
+    for (int i = 1; i < argc; i += 2) {
+        const std::string option = argv[i];
+        if (std::find(std::begin(names), std::end(names), option) == std::end(names)) invalid(option, "unknown option");
+        if (i + 1 == argc || !argv[i + 1][0]) invalid(option, "value required");
+        if (!args.emplace(option, argv[i + 1]).second) invalid(option, "duplicate option");
+    }
+    for (auto name : names) if (!args.count(name)) invalid(name, "option required");
+
+    const auto& sf = findPolicy(kSfPolicies, args.at("--sf-policy"), "--sf-policy");
+    const auto& access = findPolicy(kAccessPolicies, args.at("--access"), "--access");
+    if (sf.adaptive && access.id == Access::ALOHA) throw std::invalid_argument("adaptive SF needs a scheduled access policy");
+    const auto seed = integer(args.at("--seed"), "--seed", 0, UINT64_MAX);
+    const auto scenario = parseScenario(args.at("--scenario"));
+    const auto& out = args.at("--out");
+    CsvFile run(out, "run.csv", kRunHeader);
+    CsvFile clients(out, "clients.csv", kClientHeader);
+    CsvFile frames(out, "frames.csv", kFrameHeader, scenario.trace);
+    // The firmware refuses at start a network whose worst-case frame exceeds
+    // the access rules of its profile (ADR-066, scheduleFeasibility). Such a
+    // run is still simulated, and it never sends a frame, but it is flagged
+    // feasible=0 so that no comparison treats it as a working network. The
+    // check does not apply to ALOHA, which has no Gateway frames.
+    const bool feasible = access.id == Access::ALOHA ||
+        !scheduleFeasibility(scenario.gatewayRules, scenario.clientRules, scenario.clients, scenario.ceiling).reason;
+    const auto start = Clock::now();
+    Environment env(scenario, sf, seed, frames);
+    size_t stateBytes = 0;
+    if (access.id == Access::ALOHA) Aloha(env).run();
+    else stateBytes = Scheduled(env, access.id).run();
+    const auto wall = std::chrono::duration<double>(Clock::now() - start).count();
+    writeReports(scenario, sf, access, seed, env.measure, env.nodes, env.stats, stateBytes, wall, feasible, run,
+                 clients);
+    frames.finish();
+    clients.finish();
+    run.finish();
+    return 0;
+}
+}  // namespace experiment
+
+int main(int argc, char** argv) {
+    try {
+        return experiment::mainCommand(argc, argv);
+    } catch (const std::invalid_argument& error) {
+        std::fprintf(stderr, "%s\n", error.what());
+        return 2;
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "%s\n", error.what());
+        return 1;
+    }
+}

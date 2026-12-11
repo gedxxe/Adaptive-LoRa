@@ -2,9 +2,9 @@
 #pragma once
 // Gateway group selection policies behind one interface (ADR-075). The
 // rotation of Rotation::select stays the reproducible baseline. The
-// freshness policy ranks registry positions by an airtime-normalized
-// expected reduction of information age, learned from what polls return,
-// and keeps a hard revisit bound. Both policies see the same calendar,
+// freshness policy ranks registry positions by the expected reduction of
+// information age, learned from what polls return, packs them under the
+// exact frame reservation and keeps a hard revisit bound. Both policies see the same calendar,
 // security, airtime and frame limits: every group passes reservationUs()
 // before it is announced. Model and results:
 // docs/research/FRESHNESS_SCHEDULING.md.
@@ -22,7 +22,7 @@ constexpr auto kFirmwareSchedulerRule = static_cast<SchedulerRule>(ADAPTIVE_LORA
 
 // What the Gateway learned about one registry position. Frames are lattice
 // frames of the current session (ADR-069), so a frame difference is time.
-// Turns count the frames this Gateway actually sent. Statistics decay by
+// Turns count the frames whose Beacon the Gateway saw complete on air. Statistics decay by
 // kHistoryDecay per turn, so they follow a change of reporting rate.
 struct PositionHistory {
     uint32_t lastTurn = 0;           // Turn of the last roster place; 0 = never polled.
@@ -41,13 +41,19 @@ struct PositionHistory {
 constexpr float kHistoryDecay = 1.0f / 16;
 
 struct FreshnessParams {
-    // A position is forced into the group once this many sent frames passed
-    // since its last turn: revisitFactor times the rotation sweep length.
+    // A position is forced into the group once this many turns passed since
+    // its last one: revisitFactor times the rotation sweep length.
     uint8_t revisitFactor = 2;
     // Weight of a position: its learned reporting rate (true) or 1 (false).
     bool rateWeights = true;
-    // Divide the index by the position's calendar cost.
-    bool airtimeNormalized = true;
+    // Divide the index by the position's calendar cost. Off: in the model,
+    // over 48 scenarios with seeds 1-10 and again with seeds 11-20, the
+    // divisor raised the mean age in 33 and 31 (8 and 6 beyond the 95 %
+    // interval, 1 and 0 the other way) and the worst Client's age in 38
+    // and 35, and lowered the share of time above twice the period beyond
+    // the interval in 6 and 4 (iteration 058). The calendar still limits
+    // every group through packInOrder.
+    bool airtimeNormalized = false;
     // Learn demand from poll outcomes (true) or assume data is always waiting.
     bool learnDemand = true;
     // Prior mean gap in frames for a position without history: optimistic,
@@ -94,7 +100,9 @@ bool resolveRequestSfs(const uint8_t* profiles, const uint8_t* requestSfs, uint1
 // The packing every ranked policy shares: walks `order` (registry positions,
 // most wanted first) and adds each position whose Request slot and DATA slot
 // still fit the frame under the exact reservationUs(). requestSf holds the
-// resolved Request SFs. The result is sorted by ID, as a Beacon carries it.
+// resolved Request SFs. `order` must hold each of the positions 0..count-1
+// exactly once; any other order gives no group. The result is sorted by ID,
+// as a Beacon carries it.
 Roster packInOrder(uint16_t gateway, uint8_t budget, const uint8_t* profiles, const uint8_t* requestSf,
                    const uint8_t* order, uint16_t count);
 
