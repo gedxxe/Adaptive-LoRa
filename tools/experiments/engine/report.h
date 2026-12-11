@@ -22,7 +22,7 @@ constexpr const char* kClientHeader =
     "aoi_mean_s,aoi_norm_mean,peak_aoi_mean_s,deadline_miss_ratio,gap_max_s,first_delivery_s,sf_changes,tx_s_per_h";
 constexpr const char* kFrameHeader =
     "evidence,frame,time_s,roster,beacon_tx,requests,granted,data_tx,data_rx_ok,delivered_distinct,"
-    "launch_misses,airtime_deferred";
+    "launch_misses,airtime_deferred,bitmap_tx,bitmap_tx_s,accepted_grants,unconfirmed_grants";
 
 class CsvFile {
 public:
@@ -174,6 +174,8 @@ struct RunStats {
 
 struct FrameStats {
     unsigned roster = 0, beaconTx = 0, requests = 0, granted = 0;
+    unsigned bitmapTx = 0, accepted = 0, unconfirmed = 0;
+    double bitmapSeconds = 0;
     uint64_t dataTx = 0, dataRx = 0, distinct = 0, launchMisses = 0;
     bool deferred = false;
 
@@ -181,7 +183,9 @@ struct FrameStats {
         if (file.enabled())
             Row(file).put(kEvidence).put(frame + 1).put(start).put(roster, scheduled).put(beaconTx, scheduled)
                 .put(requests, scheduled).put(granted, scheduled).put(dataTx).put(dataRx).put(distinct)
-                .put(launchMisses, scheduled).put(unsigned(deferred), scheduled).finish();
+                .put(launchMisses, scheduled).put(unsigned(deferred), scheduled)
+                .put(bitmapTx, scheduled).put(bitmapSeconds, scheduled)
+                .put(accepted, scheduled).put(unconfirmed, scheduled).finish();
     }
 };
 

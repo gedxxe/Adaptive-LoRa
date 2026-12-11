@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "environment.h"
 #include "report.h"
+#include <bitset>
 #include "common/protocol/freshness_scheduler.h"
 #include "common/radio/airtime_accountant.h"
 
@@ -515,7 +516,15 @@ private:
                 ? retryMask(requested & ~delivered, plan.count, peers_[slots[0].position].opportunity, round) : 0;
             const double ackStart = dataAt + seconds(plan.feedbackStart(round));
             const double ackAt = e_.launch(lattice, kGatewayStream, BITMAP_JITTER + round, ackStart, kControlLaunchUs, 0, fs);
-            const auto ack = e_.gatewayPacket(ackAt, feedbackAir(plan.count), measured);
+            // Compact feedback drops only boot IDs for unset accepted bits.
+            // Plan keeps the original maximum-length slots and reservation.
+            const auto ids = std::bitset<kMaxClients>(delivered).count();
+            const auto ack = e_.gatewayPacket(ackAt, feedbackAir(
+                access_ == Access::FR_ACK_COMPACT ? uint8_t(ids) : plan.count), measured);
+            if (ack.sent()) {
+                ++fs.bitmapTx;
+                fs.bitmapSeconds += e_.measure.overlap(ack.start, ack.end);
+            }
             usable = usable && ack.complete;
             heardSchedule = 0;
             if (ack.complete) {
@@ -534,6 +543,13 @@ private:
                 }
             }
             mask = next;
+            // Silence authorizes no retry and leaves a missed receipt unresolved.
+            // After all DATA are accepted, only the subsequent feedback changes.
+            if (access_ == Access::FR_ACK_EARLY && delivered == requested && ack.complete) break;
+        }
+        if (countGrant) {
+            fs.accepted = std::bitset<kMaxClients>(delivered).count();
+            fs.unconfirmed = std::bitset<kMaxClients>(delivered & heardGrant).count();
         }
         if (!e_.sf.adaptive) return;
         for (uint8_t k = 0; k < plan.count; ++k) {

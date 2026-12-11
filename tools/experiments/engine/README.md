@@ -99,6 +99,8 @@ rounds. The production policy owns the SF transition rules.
 |---|---|---|
 | `ROTATION` | `production` | Use `Rotation::select`. Advance its cursor when the Beacon completes on air. |
 | `FRESHNESS` | `production` | Call `selectFreshness` with its production defaults. |
+| `FR_ACK_EARLY` | `adapted` | End feedback after a completed cumulative bitmap accounts for every Grant entry. Silence gives no retry or receipt. |
+| `FR_ACK_COMPACT` | `adapted` | Charge SF9 airtime for the accepted boot IDs only. Keep all four bitmap windows and full reservations. |
 | `FR_GW_DUTY_RATIO` | `production` | Price squared-age gain per expected Gateway TX time when the duty budget binds. |
 | `FR_GW_DUTY_LINEAR` | `production` | Use the same duty price with linear age gain for ranking and scoring. |
 | `FR_COST` | `production` | Set `airtimeNormalized = true`. |
