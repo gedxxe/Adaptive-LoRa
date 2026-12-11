@@ -138,11 +138,14 @@ link logs `airtime_refused` and the radio is not touched.
   `reserved_tx_us` counts the worst-case transmit time of the frames the
   link admitted and `calendar_us` the calendar time those frames occupy.
   `AIRTIME` reports all three with `refused` and `frames_deferred`.
+  `RF_PROFILE` can show `tx_allowed=1` while this budget is exhausted.
+  Check `AIRTIME` `available_us` and the launch result before counting a
+  scheduled opportunity as sent.
 - **Frame admission.** Before a Beacon the Gateway reserves the Beacon,
   Grant and four bitmaps for the group the selector will form; before a
   Request a Client reserves the Request and four DATA attempts at SF10.
-  Without budget the Gateway stays silent and checks again every 1 s; a
-  Client withholds its Request and keeps the sample queued.
+  Without budget the Gateway skips that lattice point and checks at the
+  next frame. A Client withholds its Request and keeps the sample queued.
 - **Reset.** A reset loses the history and the board has no clock that
   survives a power cycle. The accountant therefore charges the full
   limit at boot, as if the whole budget had been used just before the

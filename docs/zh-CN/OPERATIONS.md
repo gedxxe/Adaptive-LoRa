@@ -15,7 +15,7 @@
 | 应用接收 | 网关应用返回 `ACCEPTED`、`PERSISTED` 或 `DUPLICATE`，此时才置位 ACK | `app_accepted`；客户端的 `PayloadResult::ACCEPTED` |
 | 持久保存 | 网关应用返回 `PERSISTED` | 仅网关上的 `app_persisted` |
 
-客户端只能得知第三个阶段：v7 空口没有回传持久化结果的字段。因此客户端的 `ACCEPTED` 表示“网关应用已接收”，不表示“已保存”。若网关应用要求 ACK 等同于持久保存，应对未能保存的数据返回 `REFUSED`，客户端随后重试。
+客户端只能得知第三个阶段：v7 空口没有回传持久化结果的字段。因此客户端的 `ACCEPTED` 表示“网关应用已接收”，不表示“已保存”。若网关应用要求 ACK 等同于持久保存，应对未能保存的数据返回 `REFUSED`。网关从 ACK 与重试掩码中排除该位置。客户端应用可按自身队列策略重新提交。
 
 ## 运行限值
 
@@ -41,7 +41,7 @@
 
 ## 健康指标
 
-`status` 在 `RF_CONFIG` 之后输出一行 `HEALTH`。控制台命令 `health` 输出 `HEALTH`、`DELIVERY`，应用挂接队列时还输出 `QUEUE`。额外的行不属于 `status`，因此启动时的状态输出仍在 16 行日志队列之内。
+`status` 在适用于该板卡的配置和空口时间行之后输出一行 `HEALTH`。控制台命令 `health` 输出 `HEALTH`，链路存在时输出 `DELIVERY`，应用挂接队列时输出 `QUEUE`。
 
 ```text
 event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0
@@ -106,11 +106,19 @@ event=QUEUE,active=1,depth=2,high_water=5,in_flight=1,head_attempts=1,submitted=
 
 ## 诊断步骤
 
-1. 运行 `status`，查看 `mode` 和 `HEALTH` 行。`mode=RESTART_HOLD` 或 `state=RESTART_HOLD` 表示连续异常复位；查看 `reset`、`abnormal_streak` 和各类累计值。
-2. 运行 `health`。在网关上比较 `rx_packets`、`authenticated` 和 `app_accepted`。报文多而认证少，说明网络号错误、凭据代次过期或存在重放。认证请求多而接收的 DATA 少，说明问题在应用（`app_refused`）或时序（`V3_LINK_SAMPLE` 中 `timing=invalid`）。
+1. 运行 `status`。`mode=PROVISIONING` 时查看 `CONFIG` 中的 `validity` 和 `RF_PROFILE` 中的 `reason`。
+   `rf_profile_missing` 且 `stored_schema=1` 或 `2` 时须升级架构。`security_missing` 或 `security_invalid_record`
+   时安装该板对应的镜像。`mode=RESTART_HOLD` 或 `state=RESTART_HOLD` 时查看 `reset`、`abnormal_streak` 和各类累计值。
+   [迁移或回退固件](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
+2. 运行 `health`，用 `DELIVERY` 比较 `rx_packets`、`authenticated`、`auth_drops`、`app_accepted` 和 `app_refused`。
+   收包可能落在预期时隙之外，因而不会进入认证。`auth_drops` 增长时，核对两端的 ID 与代次。按会话、帧和客户端跟踪
+   `V3_LINK_SAMPLE`。`app=refused` 表示应用拒绝，`timing=invalid` 表示调度时序故障。统计缺失的串口行前检查 `log_dropped`。
 3. 客户端处于 `LINK_LOST`：先检查网关。网关的 `state` 为 `LINK_LOST` 表示听不到任何客户端，检查其天线和射频（`radio`、`radio_restarts`）。网关处于 `PEERS_UNREACHABLE` 时，`first_unreachable` 给出最小的沉默客户端 ID。
 4. `QUEUE` 中 `rejected_full` 增长：客户端产生样本的速度超过其轮换能承载的速度，或链路中断。`oldest_age_ms` 表示队列滞后的时间。
 5. `worst_sink_us` 接近时隙保护间隔：网关应用阻塞了射频循环。把存储工作移出回调。
+6. 新网关启动后客户端仍沉默时，比较 `SECURE_PROFILE` 中网关的 `session` 与客户端的 `session_floor`。
+   网关会话低于下限时执行会话恢复。网关的 `V3_SESSION` 报告 `result=unavailable` 时无法启动会话。客户端报告
+   `result=floor_write_failed` 时，新下限仍在 RAM 中，保存成功后才能跨复位保留。[恢复网关会话](SECURE_DEPLOYMENT.md#recover-a-gateway-session)
 
 ## 恢复步骤
 
@@ -122,9 +130,12 @@ event=QUEUE,active=1,depth=2,high_water=5,in_flight=1,head_attempts=1,submitted=
 | 网关中断 | 客户端保留样本，报告 `LINK_LOST`，不发送。存储转发队列在客户端重启后仍保留记录。 | 恢复网关。样本按顺序送达，每个客户端每次轮到一个。 |
 | 客户端不可达 | 保留其轮换位置；网关报告 | 现场检查客户端。只能通过重新配置凭据将其移出代次（[撤销](BENCH_RUNBOOK.md)）。 |
 | 复位记录损坏 | 使用另一份副本；两份都损坏时不做退避，绝不阻止启动 | 无；下次异常复位时重写 |
-| 复位记录丢失（默认 `nvs` 被擦除） | 计数从零开始 | 无。角色和凭据位于 `alora_nvs`，不受影响。 |
+| 复位记录丢失（默认 `nvs` 被擦除） | 计数从零开始 | 角色、凭据和会话顺序位于 `alora_nvs`。该分区也被擦除时，按部署恢复流程处理。 |
 
 **复位与空口时间。** 复位同时清除空口时间记录。在有占空比限制的配置文件下，计时器在启动时按整窗限额计入（[射频配置文件](RF_PROFILES.md#airtime-accounting)），因此任何复位（包括上电复位）之后，板卡要等窗口释放才能再次发射：`ID_920_923` 下为 3656.25 s。上表的重启保持只在更长时才延长这一等待。没有占空比限制的配置文件（如 `US_FCC_15_249`）没有这一等待。
+
+恢复期间保持全网的空口和调度修订版一致。重连前比较 `schedule_version`、`stored_schema`、`generation` 和区域射频设置。
+镜像和记录来自不同版本时，按迁移与回退流程处理。[迁移或回退固件](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
 
 ## 单网关失效边界
 
@@ -156,7 +167,7 @@ event=QUEUE,active=1,depth=2,high_water=5,in_flight=1,head_attempts=1,submitted=
 
 ## 闪存磨损
 
-复位记录是固件运行时唯一写入的记录。正常启动不写入。每次异常复位写入一份 40 B 副本并回读；每次 10 min 稳定运行再写一次。有重启保持时，即使故障使板卡尽快复位，第一小时之后每天最多约 100 次异常复位，即每天最多约 200 次记录写入。估算（解析模型，未测量）：40 B blob 约占四个 32 B 的 NVS 条目，每天 200 次写入约填满六个 4 KiB 页，分布在 20 KiB 默认 `nvs` 分区的四个可用页上，每页每天擦除不到两次。按 SPI 闪存数据手册的典型寿命 100,000 次计算，超过 100 年。样本数据从不写入 NVS。
+复位记录写入默认 `nvs`。每次异常复位写入一份 40 B 副本并回读，随后连续稳定运行 10 min 再写一次。有重启保持时，即使故障使板卡尽快复位，第一小时之后每天最多约 100 次异常复位，即每天最多约 200 次记录写入。估算（解析模型，未测量）：40 B blob 约占四个 32 B 的 NVS 条目，每天 200 次写入约填满六个 4 KiB 页，分布在 20 KiB 默认 `nvs` 分区的四个可用页上，每页每天擦除不到两次。按 SPI 闪存数据手册的典型寿命 100,000 次计算，复位记录可用超过 100 年。会话顺序使用 `alora_nvs`，网关开始会话或客户端确认更新的会话时各写入一次 4 B 记录。上述估算只覆盖默认 `nvs`。[会话顺序](CONFIGURATION.md#lifecycle)
 
 ## 验收标准
 
@@ -164,11 +175,11 @@ event=QUEUE,active=1,depth=2,high_water=5,in_flight=1,head_attempts=1,submitted=
 
 | 编号 | 步骤 | 通过条件 |
 |---|---|---|
-| A1 | 故障夹具（B6）：让循环停止，使看门狗连续复位板卡三次 | 第三次启动显示 `mode=RESTART_HOLD`、`hold_ms=30000`，控制台在 1 s 内应答，30 s ± 1 s 后出现 `RADIO_INIT` |
-| A2 | 在 SX1262 保持复位时启动（B6） | 15 s 内出现三次 `result=failed` 的 `RADIO_RESTART`，随后 `state=RADIO_DEGRADED`，每 300 s 探测一次，无看门狗复位 |
+| A1 | 故障夹具（B6）：让循环停止，使看门狗连续复位板卡三次 | 第三次启动显示 `mode=RESTART_HOLD`。`hold_ms` 从设定的 30,000 ms 倒计时。控制台在 1 s 内应答，从保持开始后 30 s ± 1 s 出现 `RADIO_INIT`。 |
+| A2 | 在 SX1262 保持复位时启动（B6） | 验收目标为 15 s 内有三次 `result=failed` 的 `RADIO_RESTART`，之后进入 `state=RADIO_DEGRADED`，每 300 s 探测一次，看门狗复位次数为零。记录首次 `RADIO_INIT` 失败、各次检测时长与退避。RadioLib 的检测时长可能影响此项（ERR-098）。 |
 | A3 | 业务进行中切断网关电源十次，客户端使用存储转发，应用按记录 ID 建立键 | 每条记录只保存一次；`store_errors=0`；网关恢复后无记录缺失 |
-| A4 | 关闭网关 3 min | 每个客户端在 135 s 内报告 `LINK_LOST`，网关恢复前不记录 `V3_REQUEST_TX` 或 `V3_DATA_TX` |
-| A5 | 拔下运行中一对节点中的一个客户端 | 网关在该客户端 8 次轮到内报告 `PEERS_UNREACHABLE` 及其 ID；另一客户端继续交付 |
+| A4 | 关闭网关 3 min | 每个客户端在 135 s 内报告 `LINK_LOST`。从 `LINK_LOST` 到网关恢复前，`result=started` 的 `V3_REQUEST_TX` 与 `V3_DATA_TX` 均为零。 |
+| A5 | 从运行中的双客户端网络拔下一个客户端 | 网关在该客户端 8 次轮到内报告 `PEERS_UNREACHABLE` 及其 ID。另一客户端继续交付。 |
 | A6 | 使用目标网关应用正常运行 | `worst_sink_us` 低于 10,000 |
 | A7 | 无故障运行 24 h | `history_writes` 不变；启动后 `log_dropped` 不变 |
 | A8 | 降低电源电压直至发生欠压，然后恢复 | `brownouts` 逐次计数；连续第三次起启用保持；电源恢复后板卡恢复 |
