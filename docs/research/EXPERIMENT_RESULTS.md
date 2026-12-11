@@ -1,4 +1,4 @@
-# Experiment results, iteration 059
+# Experiment results, iterations 059 and 064
 
 [Experiments guide](EXPERIMENTS.md) · [Contract](experiments/CONTRACT.md) · [Claims](CLAIMS.md) · [Freshness scheduling](FRESHNESS_SCHEDULING.md) · [Bench procedures](../en/EXPERIMENT_PROCEDURES.md)
 
@@ -8,12 +8,10 @@ machines over the fake radio). There is no `HIL`, `BENCH` or `FIELD`
 result; every physical quantity is NOT MEASURED. Nothing here is RF
 evidence.
 
-**Engine version.** These results come from the iteration 059 engine and
-firmware sources recorded in each manifest. Iteration 061 (ADR-078)
-changed the SF policy for a session whose Request reaches the Gateway
-only in a boosted SF10 slot, and the engine follows the firmware, so a
-rerun reports a new engine version. Until the plans are rerun, the
-numbers below describe the policy before ADR-078.
+**Engine provenance.** The iteration 059 tables describe the policy
+before the SF10 trial in ADR-078. The [iteration 064 rerun](#iteration-064-rerun)
+includes that change. Both engines emit the label `059.1`. The source
+hashes in the manifests distinguish the two revisions.
 
 ## What ran
 
@@ -164,8 +162,9 @@ Clients (two every 30 s, eight every 300 s), ten seeds per scenario,
 rotation moved its cursor when it sealed a Beacon, so a Beacon that
 missed its launch cost its group a turn. The freshness rule and the
 model engine counted only completed Beacons. The 120 ms launch-delay row
-is therefore biased against the rotation; the other rows had no missed
-launches. A rerun with the fixed firmware is open (H25).
+is therefore biased against the rotation. The other rows had no missed
+launches. The [iteration 064 rerun](#iteration-064-rerun) uses the fixed
+firmware for every timing row.
 
 The oracles (airtime replay of every packet, the revisit bound over
 completed Beacons, sample generation times) held in every run. One
@@ -173,6 +172,187 @@ sample reached the application twice in ten seeds of 30 % control loss
 under the freshness rule: a lost acknowledgment leaves the Client with
 `UNKNOWN`, and its queue resends the value. The documented delivery
 semantics allow this; `RecordSink` removes such repeats (R36).
+
+## Iteration 064 rerun
+
+Iteration 064 reran the five original plans on `fc69a87`. The plan
+hashes, policy pairs, seed streams and precision rules match iteration
+059. The new engine source hash begins `87acd79e769d` (059:
+`3df34964974f`). The two iterations each ran 43,630 model runs.
+Different paired variances in robustness and validation changed where
+some scenarios stopped.
+
+| MODEL plan | Runs 059 → 064 | Scenarios reaching the precision target 059 → 064 |
+|---|---:|---:|
+| Calibration smoke | 20 → 20 | Fixed at 10 seeds |
+| Scheduling | 30,690 → 30,690 | 4/18 → 4/18 |
+| SF policy | 10,560 → 10,560 | 2/11 → 2/11 |
+| Robustness | 1,400 → 1,280 | 9/12 → 9/12 |
+| Validation | 960 → 1,080 | 5/6 → 5/6 |
+
+### MODEL comparisons
+
+Counts are scenarios with a paired 95 % t interval entirely below or
+above zero, in that order. The remaining intervals include zero.
+The [059 summary](../../logs/test/iteration-059-results-summary.txt)
+and [064 summary](../../logs/test/iteration-064-results-summary.txt)
+give the individual intervals. The [064 manifests and full tables](../../logs/test/iteration-064-experiments/)
+include all run rows, declared metrics and preregistered tests.
+
+| Comparison and metric | 059 lower / higher | 064 lower / higher |
+|---|---:|---:|
+| Scheduling, freshness minus rotation, normalized age, each of `LEGACY`, `FIXED_LINK` and `MARGIN_KALMAN` | 16 / 1 | 16 / 1 |
+| Scheduling, freshness minus `MAX_AGE`, normalized age | 15 / 0 | 15 / 0 |
+| Scheduling, freshness minus `EDF_DEADLINE`, normalized age | 12 / 4 | 11 / 5 |
+| Scheduling, freshness minus `MAX_NORM_AGE`, normalized age | 6 / 9 | 11 / 5 |
+| Scheduling, `FIXED_LINK` freshness minus ALOHA, normalized age | 12 / 4 | 12 / 4 |
+| Scheduling, `FIXED_LINK` freshness minus ALOHA, delivery ratio | 14 / 1 | 14 / 1 |
+| Scheduling, `LEGACY` freshness minus rotation, delivery ratio | 0 / 16 | 0 / 16 |
+| Scheduling, `LEGACY` freshness minus rotation, deadline miss ratio | 16 / 0 | 16 / 0 |
+| Scheduling, `LEGACY` freshness minus rotation, Jain fairness of normalized age | 0 / 15 | 0 / 12 |
+| Scheduling, `LEGACY` freshness minus rotation, starved Clients | 14 / 1 | 10 / 0 |
+| Scheduling, `LEGACY` freshness minus rotation, frames per hour | 3 / 1 | 4 / 0 |
+| Scheduling, `LEGACY` freshness minus rotation, busiest Client transmit seconds per hour | 0 / 17 | 0 / 17 |
+| Scheduling, `LEGACY` cost divisor minus freshness, normalized age | 0 / 11 | 0 / 7 |
+| SF policy, freshness minus rotation, normalized age, each of `FIXED_LINK`, `FIXED_SF7` and `FIXED_SF8` | 11 / 0 | 11 / 0 |
+| SF policy, freshness minus rotation, normalized age, each of `FIXED_SF9`, `FIXED_SF10`, `MARGIN_EWMA` and `MARGIN_KALMAN` | 10 / 0 | 10 / 0 |
+| SF policy, `LEGACY` freshness minus rotation, normalized age | 9 / 0 | 9 / 0 |
+| Robustness, freshness minus rotation, normalized age, each of `LEGACY` and `MARGIN_KALMAN` | 12 / 0 | 12 / 0 |
+| Validation, freshness minus rotation, normalized age, each of `LEGACY` and `MARGIN_EWMA` | 6 / 0 | 6 / 0 |
+
+Each cell below gives the paired mean difference followed by its
+95 % t interval. Unless named otherwise, the metric is normalized age.
+
+| MODEL comparison | 059 difference [95 % interval] | 064 difference [95 % interval] |
+|---|---:|---:|
+| 10 % duty, freshness minus rotation | +0.150 [0.095, 0.204] | +0.124 [0.067, 0.182] |
+| 10 % duty, delivery ratio | +0.075 [0.067, 0.083] | +0.078 [0.070, 0.085] |
+| 10 % duty, deadline miss ratio | −0.075 [−0.083, −0.067] | −0.078 [−0.085, −0.070] |
+| 10 % duty, frames per hour | −23.99 [−26.42, −21.57] | −24.67 [−27.37, −21.98] |
+| 10 % duty, Gateway transmit seconds per hour | +1.16 [0.79, 1.52] | +1.16 [0.71, 1.61] |
+| 10 % duty, busiest Client transmit seconds per hour | +11.34 [9.81, 12.88] | +11.09 [9.46, 12.73] |
+| 1 % minus 10 % duty, rotation | +8.576 [7.622, 9.530] | +8.693 [7.366, 10.019] |
+| 1 % minus 10 % duty, freshness | +6.439 [5.922, 6.955] | +6.481 [5.969, 6.993] |
+| 1 % minus 10 % duty, rotation frames per hour | −157.24 [−163.14, −151.35] | −158.00 [−163.77, −152.23] |
+| 1 % minus 10 % duty, freshness frames per hour | −133.83 [−138.86, −128.80] | −133.96 [−138.97, −128.96] |
+| 1 % duty, 128 Clients, freshness minus ALOHA | +50.73 [48.48, 52.97] | +50.73 [48.48, 52.97] |
+| 1 % duty, 128 Clients, freshness minus rotation, frames per hour | +0.030 [0.006, 0.054] | −0.041 [−0.058, −0.024] |
+| Base periodic, freshness minus `MAX_NORM_AGE` | +0.020 [0.009, 0.030] | −0.043 [−0.067, −0.019] |
+| Poisson, freshness minus `MAX_NORM_AGE` | −0.415 [−0.445, −0.385] | −0.681 [−0.721, −0.641] |
+| Bursty, freshness minus `MAX_NORM_AGE` | −0.249 [−0.273, −0.224] | −0.369 [−0.401, −0.336] |
+| Quarter periods, freshness minus `MAX_NORM_AGE` | −0.091 [−0.135, −0.047] | +0.192 [0.113, 0.271] |
+| Quarter periods, freshness minus `EDF_DEADLINE` | −0.137 [−0.194, −0.080] | +0.180 [0.087, 0.273] |
+| Base periodic, freshness minus rotation, starved Clients | −0.117 [−0.200, −0.033] | −0.033 [−0.080, 0.013] |
+| 1 % duty, 16 Clients, freshness minus rotation, Jain fairness | +0.018 [0.001, 0.036] | +0.016 [−0.001, 0.032] |
+| 128 Clients, US profile, cost divisor minus freshness | +0.087 [0.047, 0.127] | +0.0005 [−0.026, 0.027] |
+| 3 dB homogeneous, fixed SF7 minus `LEGACY`, freshness | −0.0035 [−0.0053, −0.0018] | −0.0258 [−0.0313, −0.0204] |
+| 6 dB homogeneous, fixed SF7 minus `LEGACY`, freshness | −0.000001 [−0.000003, 0.000001] | −0.010 [−0.013, −0.007] |
+| Static mixed links, fixed SF7 minus `LEGACY`, freshness | +0.615 [0.462, 0.769] | +0.572 [0.423, 0.722] |
+| 20 % control loss, fixed SF10 minus `LEGACY`, rotation | +0.036 [0.014, 0.057] | +0.022 [−0.005, 0.048] |
+| 1 dB random walk, fixed SF10 minus `LEGACY`, freshness | +0.555 [0.040, 1.071] | +0.010 [−0.265, 0.285] |
+| Robustness, four Client restarts per day, `LEGACY` freshness minus rotation | −0.159 [−0.197, −0.121] | −0.126 [−0.162, −0.090] |
+| Validation, Poisson, `LEGACY` freshness minus rotation | −0.045 [−0.072, −0.018] | −0.098 [−0.136, −0.059] |
+| Calibration, `LEGACY` freshness minus rotation | −0.090 [−0.142, −0.039] | +0.076 [−0.034, 0.185] |
+
+Freshness still delivered a larger share and missed fewer deadlines
+than rotation in 16 of 17 feasible `LEGACY` scheduling scenarios.
+Its age penalty at 10 % duty persisted. Freshness sent 143.7 frames
+per hour against 168.4 at almost the same Gateway airtime (350.6 and
+349.5 s per hour). The 0.1 % network still fails admission. ALOHA still
+had lower age in all four feasible duty-limited scenarios. In the
+128-Client 1 % comparison its mean age was 2.34 against 53.07 for
+scheduled freshness with the same fixed-link SF assignment.
+
+The 059 conclusion that provisioned periods usually favored
+`MAX_NORM_AGE` for periodic traffic flipped in the base case and four
+periodic variants. In the base case the normalized age of
+`MAX_NORM_AGE` rose from 0.710 to 0.816, while freshness rose from
+0.730 to 0.773. At quarter periods the ordering flipped the other way.
+Freshness rose from 1.584 to 1.905 and delivered 5,506 instead of 6,109
+distinct samples per run despite sending 240 frames per hour in both
+iterations. `EDF_DEADLINE` also overtook freshness at quarter periods.
+The normalized-age baseline still won at tenth periods and in all
+three feasible 1 % scenarios. Freshness still won for Poisson and
+bursty traffic, and in the unrestricted 64- and 128-Client cases.
+
+ADR-078 changes both link recovery and the slot cost seen by each access
+rule. An SF10 Request from a session without a delivery can start an
+SF10 DATA trial. The following calendars size DATA slots for the larger
+of the desired and reserved SF. An access rule that polls Clients in a different order
+can start trials at different times and pack a different number of
+DATA slots even at the same frame rate. At base load, mean Client
+transmit time per hour rose from 14.47 to 15.99 s for `MAX_NORM_AGE`
+and moved from 12.30 to 12.24 s for freshness. At quarter periods,
+freshness lost about 603 deliveries per run while `MAX_NORM_AGE` lost
+158 and `EDF_DEADLINE` lost 47. The same fixed-link comparisons had
+identical deterministic run metrics across iterations. This isolates
+the model change to adaptive SF behavior. The anchor rule in ADR-079
+and the ERR-120 cursor correction affect the firmware state machines.
+The model already counted rotation turns at completed Beacons.
+
+Fixed SF7 remained worse on mixed links and became lower than
+`LEGACY` at both homogeneous margins with freshness. With rotation,
+the two homogeneous intervals included zero. Using Holm-adjusted tests,
+fixed SF10 was worse than matched `LEGACY` in 8 → 7 scenarios with
+rotation and 9 → 8 with freshness. `FIXED_LINK` with freshness went
+from lower age than `LEGACY` in 8 cases to 9, including the 6 dB
+homogeneous case. The `LEGACY` cost divisor remained refuted. Its
+preregistered Holm-adjusted result moved from 9 worse and 0 better to
+5 worse and 0 better. The older claim's 20-seed count differs from
+the 059 archive, which gives 11 higher and 0 lower by the paired
+t intervals using the full plan.
+
+The calibration difference changed sign, with the 064 interval
+including zero. Calibration seeds remain separate from the evaluation
+and validation claims.
+
+### Production state machines (HOST_SM)
+
+The same test, Clients, seeds and rules as in iteration 059, on the
+firmware of `fc69a87`: 240 runs, and every oracle held (6 of 6 cases
+passed in 2 h 33 min).
+[Log](../../logs/test/iteration-064-host-full.log) ·
+[Summary](../../logs/test/iteration-064-host-summary.csv) ·
+[Runs](../../logs/test/iteration-064-host-runs.csv)
+
+| Scenario | Normalized age, rotation → freshness, 059 | 064 | App delivery ratio, rotation → freshness, 059 | 064 |
+|---|---|---|---|---|
+| Mixed reporting; launch delay 8, 24, 40 ms | 0.783 → 0.645 | 1.069 → 0.685 | 0.634 → 0.990 | 0.454 → 0.983 |
+| Control loss 10 % | 0.939 → 0.756 | 1.368 → 0.905 | 0.554 → 0.810 | 0.414 → 0.637 |
+| Control loss 30 % | 2.18 → 1.25 (interval includes 0) | 2.40 → 1.61 | 0.355 → 0.443 | 0.292 → 0.363 |
+| DATA loss 10 % | 0.785 → 0.664 | 1.070 → 0.760 | 0.633 → 0.973 | 0.454 → 0.858 |
+| DATA loss 30 % | 0.844 → 0.769 | 1.098 → 0.871 | 0.589 → 0.793 | 0.447 → 0.661 |
+| Gateway restart | 0.783 → 0.675 | 0.979 → 0.712 | 0.634 → 0.982 | 0.509 → 0.971 |
+| Client restarts | 0.788 → 0.647 | 1.094 → 0.710 | 0.630 → 0.984 | 0.447 → 0.951 |
+| Launch delay 120 ms | 0.942 → 0.758 | 1.431 → 0.804 | 0.536 → 0.820 | 0.396 → 0.815 |
+| Blockage of two Clients, 10 frames | 0.828 → 0.691 | 1.114 → 0.759 | 0.616 → 0.937 | 0.446 → 0.869 |
+
+In 064 every paired 95 % interval of both metrics lies on the side of
+the freshness rule, including 30 % control loss. The rotation baseline
+moved, not the freshness rule: in mixed reporting the rotation's age
+rose from 0.783 to 1.069 and its delivery ratio fell from 0.634 to
+0.454, while the freshness rule moved from 0.645 to 0.685 and from
+0.990 to 0.983. The rotation sent 78.9 DATA packets per run instead of
+108.0, and its mean Client transmit time rose from 7.18 to 7.52 s, so
+each DATA packet took longer on air. The working explanation is ADR-078
+together with ADR-070: a Client without a sample for two turns gets an
+SF10 Request slot, its next Request arrives only in that slot, and the
+Gateway starts an SF10 trial although a lower SF would serve it. SF10
+DATA slots shrink the rotation's groups. This regression is ERR-121,
+open. Until it is fixed, the size of the freshness advantage in these
+runs is partly a rotation regression.
+
+The robustness result describes the age gap between policies. To check
+their response to a fault, a secondary contrast subtracts the
+freshness-minus-rotation gap in the fault-free scenario from the gap
+with the fault, over seeds common to both scenarios within an
+iteration. At 5 ms jitter with `LEGACY`, that contrast is −10.85
+[−17.30, −4.39] in 059 and −5.20 [−7.50, −2.90] in 064, so the
+freshness advantage widens under jitter. At one Client restart per
+day it is −0.001 [−0.015, 0.013] and +0.033 [0.004, 0.063], so the
+advantage narrows in 064. Both Gateway restart intervals include zero
+in 064. These are post hoc paired 95 % t intervals from the
+[archived robustness run rows](../../logs/test/iteration-064-experiments/eval_robustness-runs.csv.gz).
 
 ## Defects and regressions found in this iteration
 
@@ -208,6 +388,7 @@ semantics allow this; `RecordSink` removes such repeats (R36).
 ## Reproduce
 
 ```sh
+python -m tools.experiments.runner tools/experiments/configs/calibration_smoke.json --out OUT/calibration_smoke
 python -m tools.experiments.runner tools/experiments/configs/eval_scheduling.json --out OUT/eval_scheduling
 python -m tools.experiments.runner tools/experiments/configs/eval_sf_policy.json --out OUT/eval_sf_policy
 python -m tools.experiments.runner tools/experiments/configs/eval_robustness.json --out OUT/eval_robustness
@@ -216,5 +397,6 @@ python -m tools.experiments.summarize OUT
 python -m tools.experiments.plots OUT/eval_scheduling --out FIGURES
 ```
 
-The four plans took 25 min 18 s on this host with the default worker
-count. A killed run resumes in the same `--out`.
+The four evaluation and validation plans took 25 min 18 s in iteration
+059 with the default worker count. An interrupted run resumes in the
+same `--out`.

@@ -1,0 +1,17 @@
+python -X utf8 -m tools.experiments.replay archive .pio/iteration-064-model logs\test\iteration-064-experiments
+calibration_smoke: 20 run rows, aggregate, stats and manifest
+eval_scheduling: 30690 run rows, aggregate, stats and manifest
+eval_sf_policy: 10560 run rows, aggregate, stats and manifest
+eval_robustness: 1280 run rows, aggregate, stats and manifest
+validation: 1080 run rows, aggregate, stats and manifest
+Exit code: 0
+python -X utf8 -m tools.experiments.replay unpack logs\test\iteration-064-experiments .pio\iteration-064-replay064
+calibration_smoke: 20 archived run rows available for replay
+eval_scheduling: 30690 archived run rows available for replay
+eval_sf_policy: 10560 archived run rows available for replay
+eval_robustness: 1280 archived run rows available for replay
+validation: 1080 archived run rows available for replay
+Exit code: 0
+python -X utf8 -m tools.experiments.summarize .pio\iteration-064-replay064
+Wrote logs/test/iteration-064-results-summary.txt
+Exit code: 0
