@@ -124,14 +124,17 @@ bool startAdrFromRequest(AdrState& state, float requestSnr, uint32_t frame, cons
     return startRecoveryProbe(state, sf, frame, p);
 }
 
+bool hasSf9RequestMargin(float requestSnr, const AdrParams& p) {
+    return std::isfinite(requestSnr) && requestSnr >= p.requiredSnrDb[phy::controlSf - phy::dataSf] + p.downMarginDb;
+}
+
 bool startAdrFromBoostedRequest(AdrState& state, float requestSnr, uint32_t frame, const AdrParams& p) {
     // Only a session without a delivery: one that delivered has an SF to
     // return to and keeps the ordinary recovery (ADR-070).
     if (state.deliveredSf || state.desired >= phy::maxDataSf) return false;
     // SNR does not depend on the SF, so this margin shows that the silent
     // turns were idle ones (ERR-121, ADR-081).
-    if (std::isfinite(requestSnr) && requestSnr >= p.requiredSnrDb[phy::controlSf - phy::dataSf] + p.downMarginDb)
-        return false;
+    if (hasSf9RequestMargin(requestSnr, p)) return false;
     if (probingHigher(state)) {
         // A climb already under way goes straight to the highest SF, with a
         // fresh deadline for the trial.
