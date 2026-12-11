@@ -673,6 +673,125 @@ contrasts and full metric families.
 [Squared-age traces](../../logs/test/iteration-064-duty-ratio-trace.log) ·
 [Linear-age traces](../../logs/test/iteration-064-duty-linear-trace.log)
 
+## Control airtime under a duty cycle (iteration 066)
+
+The [preregistered plan](../../tools/experiments/configs/iteration_066_control.md)
+tests early feedback termination and a shorter signed bitmap with fixed-link
+DATA SFs. Both use the freshness selector. Rotation, freshness and ALOHA
+run on the same seeds. The 24 h MODEL grid crosses 16 and 128 Clients,
+the 1 % and 10 % model budgets and the `ID_920_923` profile, and 0 or 10 %
+extra control loss. The plan expander also emits three no-duty controls
+through its base and one-factor sweeps. Each run uses 20 % warm-up. The
+runner starts at seed 1000, adds batches of 10, and stops at the
+preregistered precision target or seed 1059.
+
+The ANALYTICAL breakdown uses SF9, BW125, CR4/5, eight preamble symbols,
+an explicit header and PHY CRC. Times are Gateway TX seconds for one
+productive frame. The hourly column divides a full 36 s allowance by the
+worst-case frame charge and rounds down. Actual hourly counts depend on
+Beacon-only turns, roster composition and accountant timing.
+
+| Roster | Beacon | Grant | One bitmap | Four bitmaps | Total | Bitmap share | Full frames per 36 s |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.615424 | 0.594944 | 0.553984 | 2.215936 | 3.426304 | 64.7 % | 10 |
+| 2 | 0.635904 | 0.676864 | 0.574464 | 2.297856 | 3.610624 | 63.6 % | 9 |
+| 3 | 0.656384 | 0.758784 | 0.574464 | 2.297856 | 3.713024 | 61.9 % | 9 |
+
+`FR_ACK_EARLY` keeps all existing slot times and reserves the four
+bitmaps in advance. If the Gateway accepts every active Grant entry,
+it stops after completing that round's bitmap. A first-round stop saves
+1.662–1.723 s for the rosters above. A Client that missed that bitmap
+cannot infer success or a retry grant. It listens through the remaining
+windows and closes with unresolved delivery when it receives no receipt.
+The MODEL retains the sample until a newer sample supersedes it or a
+future authenticated exchange confirms it. The link itself does not
+resend an unresolved sample. Applications that retry records need
+record-level duplicate suppression. Early termination removes the
+remaining same-frame chances to confirm delivery, and the Gateway
+cannot determine which Clients received the terminal bitmap.
+
+`FR_ACK_COMPACT` keeps all four feedback opportunities. It removes the
+zero boot ID entries from the signed body. The accepted mask identifies
+which full-width boot IDs appear, in roster order. The resulting
+95–107 B packets for rosters up to three use 0.533504–0.574464 s,
+with a maximum saving of 0.040960 s per bitmap. The candidate keeps the
+64 B signature, both masks and all accepted boot IDs. A versioned decoder
+would have to enforce the mask and length rules and bind the accepted ID
+to the current boot, session, frame and round. A lost bitmap still
+authorizes no retry in the next round. Later cumulative feedback can
+confirm the earlier acceptance. The MODEL charges the shorter packet
+airtime and keeps the original receive windows, worst-case reservations
+and packet-loss draws. It does not estimate a decode gain from shorter
+packets or implement the signed wire format.
+
+The sweep completed 3,500 runs. The table gives MODEL mean normalized
+age and paired 95 % t intervals for each candidate minus freshness.
+Lower age is better. Every cell uses consecutive paired seeds from 1000.
+Rows with 60 seeds reached the cap. All other rows reached the precision
+target. The four `ID_920_923` cases exactly match the corresponding 1 %
+model rows in the reported metrics, so those rows serve both settings.
+
+| Gateway duty | Clients | Extra control loss | Seeds | Rotation | Freshness | ALOHA | Early mean and paired difference [95 %] | Compact mean and paired difference [95 %] |
+|---|---:|---:|---:|---:|---:|---:|---|---|
+| No limit | 16 | 0 % | 20 | 0.835 | 0.688 | 1.102 | 0.690, +0.002 [−0.002, 0.006] | 0.688, 0 [0, 0] |
+| No limit | 16 | 10 % | 30 | 1.054 | 0.791 | 1.108 | 0.801, +0.009 [0.006, 0.013] | 0.791, 0 [0, 0] |
+| No limit | 128 | 0 % | 30 | 3.050 | 2.179 | 2.489 | 2.175, −0.004 [−0.014, 0.006] | 2.179, 0 [0, 0] |
+| 1 % | 16 | 0 % | 60 | 9.408 | 8.058 | 1.332 | 6.877, −1.181 [−1.382, −0.980] | 8.020, −0.038 [−0.171, 0.094] |
+| 1 % | 16 | 10 % | 60 | 12.131 | 9.372 | 1.332 | 7.538, −1.834 [−2.145, −1.523] | 9.203, −0.169 [−0.382, 0.043] |
+| 1 % | 128 | 0 % | 50 | 58.729 | 53.065 | 2.340 | 32.023, −21.042 [−22.184, −19.900] | 53.136, +0.071 [−0.395, 0.537] |
+| 1 % | 128 | 10 % | 50 | 76.687 | 70.370 | 2.340 | 45.950, −24.420 [−26.406, −22.434] | 69.210, −1.160 [−2.164, −0.156] |
+| 10 % | 16 | 0 % | 60 | 1.452 | 1.559 | 1.108 | 0.747, −0.812 [−0.994, −0.630] | 1.533, −0.026 [−0.050, −0.001] |
+| 10 % | 16 | 10 % | 60 | 1.619 | 1.508 | 1.108 | 0.860, −0.648 [−0.797, −0.499] | 1.471, −0.037 [−0.054, −0.021] |
+| 10 % | 128 | 0 % | 30 | 7.355 | 6.245 | 2.489 | 3.421, −2.824 [−2.986, −2.662] | 6.198, −0.047 [−0.131, 0.038] |
+| 10 % | 128 | 10 % | 30 | 9.518 | 7.470 | 2.489 | 4.995, −2.475 [−2.631, −2.318] | 7.364, −0.106 [−0.187, −0.025] |
+
+For 128 Clients under `ID_920_923` the baseline reproduces the iteration
+059 comparison at the reported precision, with 53.07 for freshness and
+2.34 for ALOHA. ALOHA has no signed receipt or scheduled retries. It
+spends the individual Clients' airtime budgets, which still yields a
+large age advantage at 1 % after either feedback change.
+
+Early termination passes the age gates. With default loss and 128
+Clients at 1 %, it adds 6.90 sent frames/h [6.84, 6.96] while Gateway
+TX rises 0.49 s/h [0.43, 0.55]. At 10 % with 16 Clients it adds 84.00
+frames/h [80.70, 87.30] and saves 13.39 Gateway TX s/h [8.43, 18.35].
+The additional frames convert saved control airtime to new poll
+opportunities when the accountant binds. Without a duty limit and
+with 10 % extra control loss, the 16-Client run loses 1.9 percentage
+points of distinct delivery [1.4, 2.4] and gains 1.9 points of deadline
+misses [1.4, 2.4]. It fails both one-point gates in this control.
+
+At 1 % with 128 Clients and default loss, early termination drops
+bitmap airtime from 20.47 to 11.55 s/h, a paired change of −8.92
+[−9.03, −8.81] s/h. The share of accepted Grant entries without a
+Client receipt rises from 0.10 % to 1.63 %, a paired increase of
+1.52 [1.38, 1.66] percentage points. With 10 % extra control loss,
+it rises from 0.19 % to 9.58 %, a paired increase of 9.38
+[8.94, 9.82] points. More polling opportunities improve Gateway age
+while more Clients finish their turns without confirmation.
+Unconfirmed Clients still listen through the original calendar,
+so the Gateway airtime saving implies no Client receive-energy saving.
+
+Compact feedback keeps the modeled recovery opportunities and passes
+the delivery and deadline gates. Its effect on airtime is small for
+the rosters in this grid. The 128-Client default-loss run at 1 % cuts
+bitmap TX by 0.053 [0.025, 0.080] s/h and adds 0.037 [0.022, 0.053]
+frames/h. The normalized age intervals include zero at both
+populations under 1 % and at 128 Clients under 10 %. It fails the joint
+age gate.
+
+Neither candidate qualifies for an opt-in firmware build. Early
+termination removes cumulative receipt opportunities. Compact encoding
+preserves them, with too little airtime saving to establish the required
+age improvement. RF retune time is NOT MEASURED. H19 remains open.
+
+The complete post-warm-up metrics, paired intervals and effect sizes,
+signed-rank tests and Holm corrections are available in the run logs.
+[MODEL manifest](../../logs/test/iteration-066-control-model.log) ·
+[Means](../../logs/test/iteration-066-control-means.log) ·
+[Paired statistics](../../logs/test/iteration-066-control-statistics.log) ·
+[Feedback traces and paired diagnostics](../../logs/test/iteration-066-control-traces.log)
+
 ## Next steps
 
 - Bench comparison of both rules with the same Clients and reporting mix

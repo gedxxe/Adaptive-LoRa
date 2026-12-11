@@ -95,6 +95,8 @@ class ExperimentEngine(unittest.TestCase):
         access = [f"access:{p},{'adapted' if p in adapted else 'production'}" for p in self.access_policies]
         access.insert(2, "access:FR_GW_DUTY_RATIO,production")
         access.insert(3, "access:FR_GW_DUTY_LINEAR,production")
+        access.insert(4, "access:FR_ACK_EARLY,adapted")
+        access.insert(5, "access:FR_ACK_COMPACT,adapted")
         self.assertEqual(listing.stdout.splitlines(), sf + access)
         run, clients, output = self.run_model("# default scenario\n")
         self.assertEqual(list(run), self.headers[0])

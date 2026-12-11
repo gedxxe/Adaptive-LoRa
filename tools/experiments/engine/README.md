@@ -273,7 +273,11 @@ The optional trace gives one `MODEL` row per lattice point, including
 warm-up, with a one-based `frame` and the lattice `time_s`. It records
 roster size, Beacon launch, decoded Requests, granted Requests, DATA
 launches, accepted DATA frames, distinct samples received, launch-window
-misses and Gateway airtime deferrals. ALOHA events in a trace row belong
+misses and Gateway airtime deferrals. The scheduled trace also records
+bitmap launches and post-warm-up bitmap transmit seconds. The
+`accepted_grants` and `unconfirmed_grants` fields count post-warm-up
+Grant entries with accepted DATA, and the subset without a Client success
+receipt by the frame end. ALOHA events in a trace row belong
 to the period of their actual start or completion. Scheduled-only cells
 are blank there. Across identical inputs on one build all CSV data are
 deterministic apart from the three host timing columns.
