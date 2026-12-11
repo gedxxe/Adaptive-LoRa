@@ -38,7 +38,7 @@
 
 | 字段 | 期望值 |
 |---|---|
-| `SECURE_PROFILE` 的 `schedule_version` | 所有板卡均为 `3` |
+| `SECURE_PROFILE` 的 `schedule_version` | 所有板卡均为 `4` |
 | `SECURE_PROFILE` 的 `generation` | 清单中 `generation` 的前八位十六进制数字 |
 | `SECURE_PROFILE` 的 `session` | 网关：每次复位加一 |
 | `SECURE_PROFILE` 的 `session_floor` | 客户端：首次交换后等于网关会话号；客户端复位后保持不变 |

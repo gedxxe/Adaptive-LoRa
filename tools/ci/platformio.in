@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# PlatformIO Core for the firmware builds and native tests in CI.
+# Lock: python tools/ci/pin_requirements.py tools/ci/platformio.in
+platformio==6.2.0

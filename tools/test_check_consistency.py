@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from check_consistency import (ADR_FIGURE, AGENT_STATE, ALGORITHM_FIGURES, APPROVED_SETTINGS, ARCHIVE, CLAUDE, LINK_DOCS,
-                               RECORDS, anchors, check, current_text, heading_slug)
+                               OPERATOR_DOCS, RECORDS, anchors, check, current_text, heading_slug)
 
 
 class ConsistencyTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class ConsistencyTests(unittest.TestCase):
         for folder in ("src", "include", "test", "tools"):
             shutil.copytree(source / folder, self.root / folder, dirs_exist_ok=True,
                             ignore=shutil.ignore_patterns("__pycache__"))
-        names = set(LINK_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | set(RECORDS) | {
+        names = set(LINK_DOCS) | set(OPERATOR_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | set(RECORDS) | {
                 ADR_FIGURE, ARCHIVE, CLAUDE, "VERSION", "platformio.ini", "partitions.csv", "LICENSE", "THIRD_PARTY.md",
                 "CHANGELOG.md", "tools/secure_provision.py", ".github/pull_request_template.md"}
         for name in names:
@@ -49,6 +49,13 @@ class ConsistencyTests(unittest.TestCase):
         failures = check(self.root)
         self.assertTrue(any("en/PROGRESS.md: current firmware" in e for e in failures))
         self.assertTrue(any("zh-CN/PROGRESS.md: current firmware/protocol row" in e for e in failures))
+
+    def test_operator_pages_state_the_firmware_schedule_version(self):
+        self.mutate("docs/en/SECURE_DEPLOYMENT.md", "`schedule_version` | `4`", "`schedule_version` | `3`")
+        self.mutate("docs/en/THREAT_MODEL.md", "schedule_version=4", "schedule_version=5")
+        failures = check(self.root)
+        self.assertTrue(any("SECURE_DEPLOYMENT.md:" in e and "schedule_version 3" in e for e in failures))
+        self.assertTrue(any("THREAT_MODEL.md:" in e and "schedule_version 5" in e for e in failures))
 
     def test_only_the_firmware_and_native_environments_exist(self):
         path = self.root / "platformio.ini"

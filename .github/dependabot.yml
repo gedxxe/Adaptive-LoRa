@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Monthly pull requests that move the pinned GitHub Actions to new releases.
+# Each one runs the full CI before review. Python locks are updated with
+# tools/ci/pin_requirements.py instead (docs/en/CI.md).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3

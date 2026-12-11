@@ -66,6 +66,7 @@ uint32_t Plan::retrySpan() const {
         for (uint8_t i = 0; i < count; ++i) {
             if ((remaining & slotBit(i)) && (largest < 0 || slotUs(slots[i]) > slotUs(slots[largest]))) largest = i;
         }
+        if (largest < 0) break;  // activeMask() holds only positions below count.
         total += slotUs(slots[largest]);
         remaining &= ~slotBit(static_cast<uint8_t>(largest));
     }

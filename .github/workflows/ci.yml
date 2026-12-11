@@ -1,0 +1,299 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Pull request and main-branch gates (docs/en/CI.md). Every job must pass;
+# a failing job is fixed, never skipped or deleted. Heavy suites run in
+# nightly.yml, release packaging in release.yml.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUNBUFFERED: "1"
+  PLATFORMIO_NO_ANSI: "1"
+  FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure
+
+jobs:
+  python:
+    name: Python tools and documents
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install the locked Python packages
+        run: python -m pip install --require-hashes -r tools/ci/requirements.txt
+      - name: Record the tool versions
+        run: |
+          mkdir -p ci-logs
+          { python --version; g++ --version | head -1; git --version; } | tee ci-logs/versions.txt
+      - name: Python test suites
+        run: python -m unittest discover -s tools -p "test_*.py" -v 2>&1 | tee ci-logs/python.log
+      - name: Documentation and record consistency
+        run: python tools/check_consistency.py 2>&1 | tee ci-logs/consistency.log
+      - name: Claim matrix is current
+        run: python tools/experiments/claims.py --check
+      - name: Experiment plans validate
+        run: |
+          for config in tools/experiments/configs/*.json; do
+            python tools/experiments/runner.py "$config" --out ".ci/plans/$(basename "$config" .json)" --dry-run > /dev/null
+          done
+      - name: Dependency pins and third-party inventory
+        run: python tools/ci/inventory.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: python-logs
+          path: ci-logs/
+          retention-days: 30
+
+  native:
+    name: Native tests (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: suites
+            args: -i test_secure_link
+            flags: ""
+          - name: secure link
+            args: -f test_secure_link
+            flags: ""
+          - name: SF options suites
+            args: -i test_secure_link
+            flags: -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1
+          - name: SF options secure link
+            args: -f test_secure_link
+            flags: -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install PlatformIO
+        run: python -m pip install --require-hashes -r tools/ci/platformio.txt
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-native-${{ runner.os }}-${{ hashFiles('platformio.ini', 'tools/ci/platformio.txt') }}
+      - name: Fetch the pinned Mbed TLS sources
+        run: echo "ADAPTIVE_LORA_MBEDTLS_DIR=$(sh tools/ci/fetch_mbedtls.sh "$RUNNER_TEMP/mbedtls" | tail -1)" >> "$GITHUB_ENV"
+      - name: Run the suites
+        env:
+          PLATFORMIO_BUILD_FLAGS: ${{ matrix.flags }}
+          ARGS: ${{ matrix.args }}
+        run: |
+          mkdir -p ci-logs
+          # shellcheck disable=SC2086  # ARGS holds several options.
+          pio test -e native $ARGS -v 2>&1 | tee ci-logs/native.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: native-logs-${{ strategy.job-index }}
+          path: ci-logs/
+          retention-days: 30
+
+  sanitizers:
+    name: Native tests with ASan and UBSan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install PlatformIO
+        run: python -m pip install --require-hashes -r tools/ci/platformio.txt
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-native-${{ runner.os }}-${{ hashFiles('platformio.ini', 'tools/ci/platformio.txt') }}
+      - name: Fetch the pinned Mbed TLS sources
+        run: echo "ADAPTIVE_LORA_MBEDTLS_DIR=$(sh tools/ci/fetch_mbedtls.sh "$RUNNER_TEMP/mbedtls" | tail -1)" >> "$GITHUB_ENV"
+      - name: Run the suites under the sanitizers
+        env:
+          ADAPTIVE_LORA_SANITIZE: "1"
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1:detect_stack_use_after_return=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          mkdir -p ci-logs
+          # The 128-Client soak runs sanitized in nightly.yml.
+          pio test -e native -i test_secure_link -v 2>&1 | tee ci-logs/sanitizers.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sanitizer-logs
+          path: ci-logs/
+          retention-days: 30
+
+  fuzz:
+    name: Coverage-guided fuzzing (60 s per target)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the fuzz targets with clang, ASan and UBSan
+        run: |
+          clang++ --version | head -1
+          sh tools/ci/fuzz/build.sh .ci/fuzz
+      - name: Fuzz each parser
+        run: sh tools/ci/fuzz/run.sh .ci/fuzz 60
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-crashes
+          path: .ci/fuzz/artifacts/
+          retention-days: 30
+
+  firmware:
+    name: Firmware (${{ matrix.variant }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: default
+            flags: ""
+          - variant: app-only
+            flags: -DADAPTIVE_LORA_SECURE_APP_ONLY=1
+          - variant: freshness
+            flags: -DADAPTIVE_LORA_SCHEDULER=1
+          - variant: sf-options-ewma
+            flags: -DADAPTIVE_LORA_ADR_RULE=1 -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1
+          - variant: kalman-no-watchdog
+            flags: -DADAPTIVE_LORA_ADR_RULE=2 -DADAPTIVE_LORA_LOOP_WATCHDOG=0
+          - variant: fixed-sf7
+            flags: -DADAPTIVE_LORA_FIXED_SF_COMPARISON=1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install PlatformIO
+        run: python -m pip install --require-hashes -r tools/ci/platformio.txt
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-esp32-${{ runner.os }}-${{ hashFiles('platformio.ini', 'tools/ci/platformio.txt') }}
+      - name: Build with warnings as errors in project sources
+        env:
+          PLATFORMIO_BUILD_SRC_FLAGS: ${{ matrix.flags }}
+        run: |
+          mkdir -p ci-logs
+          pio run -e "$FIRMWARE_ENV" 2>&1 | tee ci-logs/build.log
+      - name: Resource budget, image hashes and resolved packages
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          python tools/ci/firmware_report.py --log ci-logs/build.log --variant "$VARIANT" \
+            --build-dir ".pio/build/$FIRMWARE_ENV" --out ci-logs/firmware-report.json
+          python tools/ci/inventory.py --build-report ci-logs/firmware-report.json
+      - name: Collect the images
+        run: |
+          mkdir -p ci-images
+          cp ".pio/build/$FIRMWARE_ENV"/{firmware.bin,firmware.elf,bootloader.bin,partitions.bin} ci-images/
+          (cd ci-images && sha256sum ./* > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: firmware-${{ matrix.variant }}
+          path: |
+            ci-logs/
+            ci-images/
+          retention-days: 30
+
+  static:
+    name: Static analysis and workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install cppcheck
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends cppcheck
+          cppcheck --version
+      - name: cppcheck over the project sources
+        run: sh tools/ci/cppcheck.sh
+      - name: shellcheck over the CI scripts
+        run: |
+          shellcheck --version | head -2
+          shellcheck tools/ci/*.sh tools/ci/fuzz/*.sh
+      - name: actionlint over the workflows
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+  secrets:
+    name: Secret scan of the history
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --exit-code 1 .
+          "$RUNNER_TEMP/gitleaks" dir --no-banner --redact --exit-code 1 .
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: never

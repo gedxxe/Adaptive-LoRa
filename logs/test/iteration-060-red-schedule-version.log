@@ -1,0 +1,5 @@
+$ python tools/check_consistency.py
+docs/en/SECURE_DEPLOYMENT.md:58: schedule_version 3, the firmware prints 4
+docs/zh-CN/SECURE_DEPLOYMENT.md:41: schedule_version 3, the firmware prints 4
+FAIL: selected current-document consistency (2 errors)
+Exit code: 1

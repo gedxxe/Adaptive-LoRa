@@ -110,7 +110,7 @@ constexpr auto kFirmwareAdrRule = AdrRule::LEGACY;
 constexpr float kAdrMissingSnr = std::numeric_limits<float>::quiet_NaN();
 
 struct AdrObservation {
-    AdrOutcome outcome;
+    AdrOutcome outcome{};
     float requestSnr = kAdrMissingSnr;
     float dataSnr = kAdrMissingSnr;
 };
@@ -154,7 +154,7 @@ struct AdrState {
 };
 
 struct AdrReview {
-    const char* action;
+    const char* action = nullptr;
     AdrDecision decision = AdrDecision::HOLD;
     float decisionScore = kAdrMissingSnr;
 };

@@ -542,9 +542,9 @@ private:
 
 enum class EventKind { RESET, FINISH, ARRIVAL, LAUNCH };
 struct Event {
-    double at;
-    EventKind kind;
-    uint16_t position;
+    double at = 0;
+    EventKind kind = EventKind::RESET;
+    uint16_t position = 0;
     uint32_t boot = 0;
     Sample sample{};
 };

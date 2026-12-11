@@ -15,6 +15,12 @@ if not version.is_file() or '"3.6.6"' not in version.read_text(encoding="utf-8")
 support = Path(env.subst("$PROJECT_DIR")) / "test/support/platform"
 env.Append(CPPPATH=[str(mbed / "include"), str(mbed / "library"), str(support)])
 env.Append(CPPDEFINES=[("MBEDTLS_CONFIG_FILE", r'\"secure_mbedtls_config.h\"')])
+# CI sanitizer runs (docs/en/CI.md): ADAPTIVE_LORA_SANITIZE=1 instruments the
+# tests, the production modules and Mbed TLS with AddressSanitizer and
+# UndefinedBehaviorSanitizer, and any report fails the run.
+if os.environ.get("ADAPTIVE_LORA_SANITIZE") == "1":
+    sanitize = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=all"]
+    env.Append(CCFLAGS=sanitize, LINKFLAGS=sanitize)
 crypto = env.Clone()
 crypto.Replace(CC=os.environ.get("CC", "gcc"))
 crypto.ProcessUnFlags(["-std=c++17"])

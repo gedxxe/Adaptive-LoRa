@@ -44,13 +44,13 @@ inline const char* sinkResultName(SinkResult result) {
 }
 
 struct PayloadDelivery {
-    uint16_t source;
-    uint32_t clientBoot;
-    uint32_t gatewayBoot;
-    uint32_t frame;
-    uint16_t sequence;
-    const uint8_t* bytes;  // Valid only during the receive call.
-    uint8_t size;
+    uint16_t source = 0;
+    uint32_t clientBoot = 0;
+    uint32_t gatewayBoot = 0;
+    uint32_t frame = 0;
+    uint16_t sequence = 0;
+    const uint8_t* bytes = nullptr;  // Valid only during the receive call.
+    uint8_t size = 0;
     // Set by RecordSink when the payload carried a record header: the
     // Client's record stream and sequence. A durable application store can
     // use them to stay idempotent across Gateway restarts.

@@ -21,6 +21,7 @@ struct PayloadPortTestAccess {
     static const uint8_t* bytes(const PayloadPort& port) { return port.bytes_; }
     static uint8_t size(const PayloadPort& port) { return port.size_; }
     static void commit(PayloadPort& port) { port.committed_ = true; }
+    static void uncommit(PayloadPort& port) { port.committed_ = false; }
 };
 }  // namespace adaptive_lora
 

@@ -55,7 +55,7 @@ Run `status` and save the output.
 
 | Field | Expect |
 |---|---|
-| `SECURE_PROFILE` `schedule_version` | `3` on every board |
+| `SECURE_PROFILE` `schedule_version` | `4` on every board |
 | `SECURE_PROFILE` `generation` | The first eight hex digits of the manifest's `generation` |
 | `SECURE_PROFILE` `session` | Gateway: increases by one at every reset |
 | `SECURE_PROFILE` `session_floor` | Client: the Gateway's session after the first exchange; kept across a Client reset |
