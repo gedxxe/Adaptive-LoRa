@@ -426,7 +426,7 @@ and reset runs. Set the RF fields to the authorized arrangement. Use
 all boards. Use one image and credential generation per run. Save the
 image hash and setup in the [run record](../../logs/test/RUN_RECORD_TEMPLATE.md).
 Check loaded role, ID, and `stored_schema=3` before starting capture.
-Wait for traffic to settle; a limited profile can hold TX for 3656.25 s
+Wait for traffic to settle. A limited profile can hold TX for 3656.25 s
 after boot. Leave the UART bridge powered and use the board RESET switch
 or the isolated fixture for the specified reset. Keep serial monitors
 closed during the capture. A capture that resets a board on port open
@@ -448,7 +448,7 @@ reset, ten Gateway power cuts with the idempotent store, 180 s Gateway
 outage, removal of one of two Clients, sink timing, 24 h healthy run and
 brownout recovery. Save time-stamped `status`/`health` responses and
 the application's record-ID ledger as applicable. The reset check below
-scores the link's return to service; use the A1–A8 CSV below to score the
+scores the link's return to service. Use the A1–A8 CSV below to score the
 other fixture checks. Use a separately controlled serial terminal for
 tests requiring active `health` polling, with timed commands and
 responses saved by that terminal. `capture_bench.py` sends only
@@ -493,8 +493,8 @@ Copy `event`, `frame_id` and `sequence` from the matching serial row.
 `slot_us` is the reconstructed scheduled start, `edge_us` the
 SET_TX edge, and `end_us` the TX_DONE edge. Use integer microseconds
 with one common origin, including across resets. Preserve the decoded
-roster, Grant, retry masks and physical anchors with the raw trace;
-for the Beacon use the session lattice origin. A probe export without
+roster, Grant, retry masks and physical anchors with the raw trace.
+For the Beacon use the session lattice origin. A probe export without
 the necessary anchor does not establish an exact TX check.
 
 ```text
@@ -527,7 +527,7 @@ combines several boards or times. Keep the underlying fixture traces.
 |---|---|
 | A1 | `watchdog_resets`, `first_hold_boot`, `initial_hold_ms`, `final_hold_ms` from boot and HEALTH. Poll during the third hold. Record `max_console_ms` from request to response and `hold_to_init_ms` between `radio_deferred` and `RADIO_INIT` on the board clock. |
 | A2 | `initial_init_failures`, `initial_restart_failures`, `last_initial_restart_ms` from failed init to last fast restart, `degraded_states` from HEALTH, `degraded_probes`, `min_probe_gap_ms` from the late RADIO_RESTART events while holding the fault, and `watchdog_resets`. Continue for at least two degraded probes. |
-| A3 | `gateway_cuts` from the fixture; `offered_records`, `missing_records`, `unexpected_records`, `duplicate_stores` from the offered and persisted record-key ledgers; `store_errors` from the Client queue counters across all fault segments. |
+| A3 | Take `gateway_cuts` from the fixture. Compare the offered and persisted record-key ledgers for `offered_records`, `missing_records`, `unexpected_records` and `duplicate_stores`. Sum `store_errors` from the Client queue counters across all fault segments. |
 | A4 | `outage_ms` from the fixture, `latest_client_link_lost_ms` from the final Client to first report LINK_LOST, `clients_without_link_lost`, `starts_after_link_lost` before power returns, and `clients_without_recovery` after return. Poll each Client near the 135 s bound and retain the request/response timestamps. |
 | A5 | `registered_clients`, `turns_to_unreachable` (count that ID's complete roster turns after removal), `wrong_unreachable_ids` from `first_unreachable` in Gateway HEALTH, `other_client_deliveries` while the target is absent. |
 | A6 | `worst_sink_us` from Gateway DELIVERY with the intended application under load. |

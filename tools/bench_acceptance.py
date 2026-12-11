@@ -87,7 +87,7 @@ def require(condition, reason):
 
 
 def read_csv(path, columns):
-    with path.open(encoding="utf-8", newline="") as file:
+    with path.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
         require(tuple(reader.fieldnames or ()) == columns, "unexpected CSV header")
         rows = list(reader)
