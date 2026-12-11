@@ -1127,3 +1127,22 @@ Client: it sends no Request in that frame and joins when the next Beacon
 lands on the lattice, one period later. A confirmed anchor stays strict
 (ERR-103), a delayed copy still fails the lattice, a new session above the
 floor keeps the backoff of RR3, and the wire is unchanged (ERR-119).
+
+## ADR-080 — Gateway duty pricing stays an opt-in experiment
+
+Under a binding Gateway duty budget the freshness rule had a higher mean
+normalized age than the rotation, because a productive frame costs the
+Gateway a Grant and four signed bitmaps (H21). The build option
+`ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` adds two policies to the freshness
+rule (`ADAPTIVE_LORA_SCHEDULER=1`): `1` divides the squared-age gain of
+each roster prefix by its expected Gateway control airtime, `2` uses a
+linear age gain. Pricing acts only when the duty limit can bind at a full
+roster and the remaining headroom cannot cover that worst case. The
+forced revisit, the frame reservation, the wire and the calendar are
+unchanged. Two preregistered MODEL plans (iteration 064) tested
+promotion. Policy `1` lowered normalized age against the freshness rule
+at 10 % and 1 % duty (−0.116 and −0.288) but not against the rotation at
+10 % (+0.031, interval includes zero); policy `2` raised it at 10 %.
+Neither met its promotion criterion, so the default stays `0` and the
+factory scheduler stays the rotation. A promotion needs a new
+preregistered plan and HOST_SM evidence.

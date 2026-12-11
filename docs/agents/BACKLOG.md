@@ -219,7 +219,13 @@ Agents can do these without hardware.
   each Client spends its own budget.
   [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md#next-steps) ·
   [Results](../research/EXPERIMENT_RESULTS.md#scheduling-model)
-- **H21. Duty-aware freshness index.** Under a 10 % model duty budget
+- **H21. Duty-aware freshness index.** Tested in iteration 064 (ADR-080):
+  the squared-age airtime ratio beat the freshness rule at 10 % and 1 %
+  duty but not the rotation at 10 %; the linear variant was worse. Both
+  stay opt-in (`ADAPTIVE_LORA_GATEWAY_DUTY_PRICING`). Open: a rule that
+  also skips unproductive frames under a binding budget, with HOST_SM
+  evidence. [Duty pricing](../research/FRESHNESS_SCHEDULING.md#gateway-duty-pricing-iteration-064)
+  The original item: under a 10 % model duty budget
   the freshness rule had a higher mean normalized age than the rotation
   (1.625 against 1.475), because its productive frames cost a Grant and
   four bitmaps while the rotation's empty frames cost only a Beacon. Price
