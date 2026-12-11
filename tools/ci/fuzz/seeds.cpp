@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Writes the seed corpus of each fuzz target with the production encoders,
-// so no binary seed is committed. Usage: seeds DIR. DIR/frame_codec,
-// DIR/role_record and DIR/console must exist.
+// and synthetic test records. Usage: seeds DIR. The target directories
+// under DIR must already exist.
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include "common/config/device_config.h"
 #include "common/protocol/multiclient_protocol.h"
 #include "../../../test/support/rf_test_site.h"
+#include "envelope_fixture.h"
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
@@ -100,6 +101,17 @@ int main(int argc, char** argv) {
     };
     for (size_t i = 0; i < sizeof(lines) / sizeof(lines[0]); ++i)
         ok &= save(dir + "/console/line" + std::to_string(i), lines[i], std::strlen(lines[i]));
+
+    fuzz::EnvelopeFixture envelope;
+    for (const auto& packet : envelope.packets)
+        ok &= save(dir + "/envelope/" + packet.name, packet.bytes, packet.length);
+
+    const fuzz::CredentialFixture clientKeys(client, 2);
+    const fuzz::CredentialFixture gatewayKeys(gateway, 2);
+    const fuzz::CredentialFixture fullRegistry(gateway, kPopulationLimit);
+    ok &= save(dir + "/credentials/client", clientKeys.bytes.data(), clientKeys.length);
+    ok &= save(dir + "/credentials/gateway", gatewayKeys.bytes.data(), gatewayKeys.length);
+    ok &= save(dir + "/credentials/full-registry", fullRegistry.bytes.data(), fullRegistry.length);
 
     if (!ok) {
         std::fprintf(stderr, "seeds: could not write the corpus\n");

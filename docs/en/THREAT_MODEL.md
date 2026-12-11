@@ -11,7 +11,7 @@ security level under any of them. NIST SP 800-38C (CCM), SP 800-90B
 (entropy sources), RFC 5869 (HKDF) and RFC 6979 (deterministic ECDSA)
 define the constructions it uses.
 
-Last reviewed: iteration 057, 2026-12-10.
+Last reviewed: iteration 066, 2026-12-11.
 
 ## System and trust boundaries
 
@@ -24,7 +24,7 @@ them over USB.
 |---|---|---|
 | B1 Radio channel | Every packet, in both directions | Neither: anyone in range can listen, send, replay, delay and jam |
 | B2 USB serial console | Commands, status, logs; firmware upload; flash read and write through the ROM loader | The person holding the board |
-| B3 Flash | Role record, credentials (`alora_nvs`, plaintext), session order (`alora_ses`), reset history (default `nvs`), core dumps | The board, while flash encryption is off only against remote attackers |
+| B3 Flash | Role record, credentials (`alora_nvs`, plaintext), session order (`alora_ses`), reset history (default `nvs`), any legacy core dump | The board, while flash encryption is off only against remote attackers |
 | B4 Provisioning host | Key generation, NVS images, generation manifests | The operator's offline host |
 | B5 Gateway application callback | Authenticated payloads, record IDs | The integrator's application |
 | B6 Build and dependencies | Toolchain, Arduino core, ESP-IDF libraries, Mbed TLS, RadioLib | Pinned releases ([inventory](../../SECURITY.md#dependency-security-inventory)) |
@@ -152,9 +152,9 @@ Client's verification time is a bench item.
 | TH6 | T3 floods Requests in its own turns | One Request slot per turn; rotation; revocation | Bounded to its own slots |
 | TH7 | T2 floods packets to spend Client CPU on signatures | Cheap window, lattice and floor checks before verification | Bounded by the expected-packet windows |
 | TH8 | T2 replays Beacons to spend a Client's airtime | Floor and lattice; backoff for unconfirmed sessions | Controlled; a never-confirmed Client sends at most 6 Requests in 40 frames |
-| TH9 | Malformed frames, records or console input | Fixed buffers, explicit lengths, validation; fuzz suite | Host-tested under ASan and UBSan in CI; coverage-guided fuzzing of the codec, role record and console |
+| TH9 | Malformed frames, records or console input | Fixed buffers, explicit lengths, validation; fuzz suite | CI runs coverage-guided fuzzing of the codec, role record, console, secure envelope and credential loader under ASan and UBSan |
 | TH10 | Weak entropy at boot | Stuck and bias check before seeding; deterministic ECDSA | The source's entropy is assumed (S2) |
-| TH11 | T4 reads keys from flash or a core dump | None in this build | Open: flash encryption and core dump policy |
+| TH11 | T4 reads keys from flash or a core dump | The firmware suppresses SDK core dump writes at link time | Plaintext credentials and any legacy dump remain readable through physical access (RR1, RR2) |
 | TH12 | T4 installs modified firmware | None in this build | Open: Secure Boot |
 | TH13 | T5 or T4 restores an older generation or a revoked Client | Installer lineage and revocation checks | Controlled for the installer path; open for raw flash writes |
 | TH14 | Secrets in logs or status | Log tests against fixture keys and samples | Controlled |
@@ -197,7 +197,7 @@ research, on any board (ADR-074).
 | NVS encryption | HMAC peripheral key or an `nvs_keys` partition with flash encryption | Off (`CONFIG_NVS_ENCRYPTION` not set) | An eFuse HMAC key or flash encryption, and encrypted images from the provisioning tool |
 | App anti-rollback | `secure_version` in eFuse | Off (`CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK` not set) | Secure Boot and an OTA layout; this project updates over USB only |
 | JTAG and download mode | USB-JTAG disable, soft JTAG disable, secure download mode | Not disabled | eFuse writes; the installer then needs an approved process |
-| Core dump | Partition `coredump`, 64 KiB at 0x7F0000 | To flash, ELF, task stacks (`CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH`) | A dump can hold derived keys from a task stack; erase it at decommissioning, or disable it in a custom SDK build |
+| Core dump | Partition `coredump`, 64 KiB at 0x7F0000 | The prebuilt SDK configures ELF dumps to flash. The firmware replaces SDK dump initialization and panic writes with no-ops. The link fails if the SDK writer is included. | Erase any dump left by older firmware. Panic behavior on a board is NOT VERIFIED. |
 | Crypto acceleration | AES, SHA, big-number | Used by Mbed TLS (`CONFIG_MBEDTLS_HARDWARE_*`) | — |
 
 The installer reads the chip's Secure Boot, secure download and flash
@@ -208,12 +208,11 @@ encryption state and stops when any is set.
 | ID | Risk | Why it remains | Next step |
 |---|---|---|---|
 | RR1 | Physical access exposes every key: flash is plaintext and the console is open | Flash encryption and Secure Boot are off; enabling them is irreversible | Deferred during research (ADR-074); enclosures without USB access |
-| RR2 | A core dump can store stack contents, including derived keys | Core dump to flash is on in the SDK build | Erase at decommissioning; evaluate a custom SDK build |
+| RR2 | A legacy core dump can contain task stack contents, including derived keys | Installing new firmware leaves existing bytes in the dump partition. Older images can write dumps again after rollback. | Erase the full dump partition on upgrade from an affected image and verify the whole-flash erase at decommissioning |
 | RR3 | A Client that has never confirmed a session answers a replayed Beacon of any session, with backoff | It has no floor yet. Since ADR-079 a reset Client sends no Request on the first Beacon of its floor's session until a second one lands on that lattice, and a stale anchor gives way to an earlier live frame (ERR-119) | Install Clients before the Gateway's first session, or accept |
 | RR4 | After a Client reset, a replayed earlier Beacon of the current session can elicit one Request | No lattice anchor exists yet | Accept; bounded to one Request per reset plus backoff |
 | RR5 | The freshness bound rests on an assumed 100 ppm drift | NOT MEASURED | Bench drift measurement (B10) |
 | RR6 | A raw flash write can restore an older generation or Gateway registry | No hardware anti-rollback | As RR1 |
-| RR7 | The secure envelope and the credential loader have no coverage-guided fuzz target | Their seeded `test_fuzz` cases run under ASan and UBSan in CI since iteration 060; the libFuzzer targets cover the codec, role record and console | Add envelope and loader targets with fixed test keys |
 | RR8 | Traffic metadata (IDs, sizes, timing, SF) is visible | Inherent to the schedule | Accept |
 | RR9 | No signed firmware or over-the-air update | Out of scope for the prototype | Secure Boot decision (RR1) |
 | RR10 | The console has no authentication | Physical access already exposes flash (RR1) | Revisit with flash encryption |

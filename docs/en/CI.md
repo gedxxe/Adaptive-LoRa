@@ -31,7 +31,7 @@ it. Record a real failure in the [error log](ERROR_LOG.md).
 | Pins and inventory | `python tools/ci/inventory.py` | An action is not pinned to a full commit SHA, a library or platform is not exact, a lock is stale or unhashed, or [THIRD_PARTY](../../THIRD_PARTY.md) disagrees with a pin or with the packages a firmware build resolved |
 | Native tests | `pio test -e native -v`, also with the SF options | Any case fails. Mbed TLS 3.6.6 comes from the upstream release archive, checked by SHA-256 ([`fetch_mbedtls.sh`](../../tools/ci/fetch_mbedtls.sh)). |
 | Sanitizers | `ADAPTIVE_LORA_SANITIZE=1 pio test -e native` | AddressSanitizer, LeakSanitizer or UndefinedBehaviorSanitizer reports anything; recovery is off. The job also fails if the test program does not link both runtimes. |
-| Fuzzing | [`tools/ci/fuzz/build.sh`](../../tools/ci/fuzz/build.sh), [`run.sh`](../../tools/ci/fuzz/run.sh) | A crash, a sanitizer report, a timeout or a failed oracle in the frame codec, roster and plan readers, role record decoder or provisioning console |
+| Fuzzing | [`tools/ci/fuzz/build.sh`](../../tools/ci/fuzz/build.sh), [`run.sh`](../../tools/ci/fuzz/run.sh) | A crash, a sanitizer report, a timeout or a failed oracle in the frame codec, roster and plan readers, role record decoder, provisioning console, secure envelope decoder or credential loader |
 | Firmware | `pio run -e heltec_wifi_lora_32_V3_secure` with each option set | A project source warning (`-Wall -Wextra -Werror` in `build_src_flags`), a build error, or RAM, flash or image size over [`size_budget.json`](../../tools/ci/size_budget.json) or the app slot |
 | Static analysis | [`tools/ci/cppcheck.sh`](../../tools/ci/cppcheck.sh) | Any cppcheck warning, performance or portability finding in `src/`, the experiment engine or the fuzz targets |
 | Secrets | gitleaks 8.30.1, `git` and `dir` modes | A credential pattern in any commit of the branch or in the tree |
@@ -68,8 +68,13 @@ with the resolved packages.
   refused frame leaves the output untouched, that an accepted frame
   re-encodes to the same bytes and its roster or plan writes back the same
   payload, that an accepted role record validates and re-encodes, and that
-  only an `UPDATED` console line changes the staged record. The seeds are
-  written by the production encoders, not committed as binaries.
+  only an `UPDATED` console line changes the staged record. The secure
+  envelope target checks canonical decoded headers and rejection after
+  authenticator corruption. The credential loader target checks it leaves
+  security disabled on failure, keeps an accepted registry within bounds
+  and never writes storage during load. The seed generator seals all five
+  v7 message types and builds synthetic Client and Gateway records with
+  fixed test keys, including a full 128-Client registry.
 - **Independent references.** The airtime engine is compared with an
   independent Python reference over the whole grid, the experiment
   statistics with scipy, and the consistency checker compares documents
@@ -88,8 +93,8 @@ the calendar arithmetic.
 | Scenario | Where it is checked |
 |---|---|
 | Malformed and truncated frames, every refusal class | `test_frame_codec`, `test_fuzz`, libFuzzer `fuzz_frame_codec` |
-| Altered, replayed or foreign envelopes | `test_fuzz` (`secure_envelope_opens_only_unaltered_packets`), `test_secure_link` (`altered_beacon_request_grant_ack_and_data_are_rejected`), `test_fault_injection` (`replayed_packets_are_never_delivered`) |
-| Invalid and corrupt configuration | `test_config_store` (corruption at every blob byte, short reads and writes), `test_role_config`, `test_fuzz`, libFuzzer `fuzz_role_record` and `fuzz_console` |
+| Altered, replayed or foreign envelopes | `test_fuzz` (`secure_envelope_opens_only_unaltered_packets`), `test_secure_link` (`altered_beacon_request_grant_ack_and_data_are_rejected`), `test_fault_injection` (`replayed_packets_are_never_delivered`), libFuzzer `fuzz_envelope` |
+| Invalid and corrupt configuration | `test_config_store` (corruption at every blob byte, short reads and writes), `test_role_config`, `test_fuzz`, libFuzzer `fuzz_role_record`, `fuzz_console` and `fuzz_credentials` |
 | Time wraparound | `test_recovery` (`deadline_comparison_is_wrap_safe`, `reboot_settles_across_the_micros_wrap`, `link_delivers_across_clock_wrap_points`), `test_delivery` (sequence wrap) |
 | Entropy failure | `test_secure_link` (`stuck_or_biased_entropy_keeps_the_radio_off`) |
 | Interrupted writes and power loss | `test_recovery` (`interrupted_or_corrupt_writes_keep_the_previous_history`), `test_delivery` (`store_and_forward_survives_power_loss`), `test_fault_injection` (`repeated_brownouts_lose_nothing_durable`) |
@@ -112,12 +117,10 @@ Each row is host evidence with fakes for the radio and storage seams.
 | Python packages | [`requirements.txt`](../../tools/ci/requirements.txt) and [`platformio.txt`](../../tools/ci/platformio.txt), every package with one SHA-256 | Edit the `.in` file, run `python tools/ci/pin_requirements.py tools/ci/NAME.in`, review the diff, update THIRD_PARTY for a recorded package |
 | PlatformIO Core | 6.2.0 in CI | As for the Python packages. Release 6.2.0 fixed a package-archive path traversal and moved Starlette past published advisories that 6.1.19 pulled in (ERR-114). |
 | ESP32 platform and libraries | The pioarduino release archive and `jgromes/RadioLib@7.8.1` in `platformio.ini` | A firmware change with an ADR; the inventory check compares the resolved versions with THIRD_PARTY |
-| Mbed TLS for native tests | 3.6.6 archive and SHA-256 in `fetch_mbedtls.sh` | Take the SHA-256 from the upstream release's checksum file |
+| Unity | `throwtheswitch/Unity@2.6.1` in `platformio.ini`, which also keys the CI native package cache | Confirm the exact version in PlatformIO's native test output |
+| Mbed TLS for native tests and fuzzing | 3.6.6 archive and SHA-256 in `fetch_mbedtls.sh` | Take the SHA-256 from the upstream release's checksum file |
 | gitleaks, actionlint | Version and archive SHA-256 in `ci.yml` | Take the SHA-256 from the upstream checksum file and compare it with a local download |
 | cppcheck, clang, shellcheck | The Ubuntu 24.04 packages of the runner image | Record the printed version when it changes |
-
-The Unity test framework is resolved by PlatformIO Core within its own
-range (`^2.6.1`); the logs print the resolved version.
 
 ## Resource budget
 
@@ -171,8 +174,11 @@ required checks. Current state: see [STATE](../agents/STATE.md).
 - Use the Ubuntu runner environment for the full gate set, including
   ASan and UBSan, libFuzzer and the pinned static tools.
   `sh tools/ci/fuzz/build.sh --replay OUT` builds the fuzz targets with
-  any C++17 compiler and a replay driver, so a crash file from CI can be
-  replayed with `OUT/fuzz_TARGET FILE`.
+  C++17 and C99 compilers and a replay driver, so a crash file from CI can be
+  replayed with `OUT/fuzz_TARGET FILE`. The build fetches pinned Mbed TLS
+  sources or uses `ADAPTIVE_LORA_MBEDTLS_DIR` when set.
+  `sh tools/ci/fuzz/run.sh OUT 600 envelope credentials` runs only the
+  two security targets for ten minutes each.
 - `sh tools/ci/cppcheck.sh` needs cppcheck on the path. Newer cppcheck
   releases can report more than the runner's version.
 
@@ -180,9 +186,6 @@ required checks. Current state: see [STATE](../agents/STATE.md).
 
 - No hardware is in the loop. Radio timing, range, current and the M0–M2
   acceptance are NOT MEASURED by any workflow.
-- The libFuzzer targets do not cover the secure envelope and the
-  credential loader; the seeded `test_fuzz` cases cover them under the
-  sanitizers.
 - The OSV query covers the locked Python packages only. RadioLib, the
   Arduino core, ESP-IDF and the toolchain are inventoried, not scanned for
   advisories.

@@ -1,0 +1,207 @@
+Processing heltec_wifi_lora_32_V3_secure (platform: https://github.com/pioarduino/platform-espressif32/releases/download/55.03.311/platform-espressif32.zip; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Library Manager: Installing jgromes/RadioLib @ 7.8.1
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Library Manager: RadioLib@7.8.1 has been installed!
+Verbose mode can be enabled via `-v, --verbose` option
+Reproducible build: SOURCE_DATE_EPOCH=1796997386
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
+PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES:
+ - contrib-piohome @ 3.4.4
+ - framework-arduinoespressif32 @ 3.3.11
+ - framework-arduinoespressif32-libs @ 5.5.5+sha.b774170ff46
+ - tool-esp-rom-elfs @ 2024.10.11
+ - tool-esptoolpy @ 5.3.0
+ - tool-openocd-esp32 @ 2.1200.20260424 (12.0)
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402
+ - toolchain-xtensa-esp-elf @ 14.2.0+20260121
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- RadioLib @ 7.8.1
+|-- Wire @ 3.3.11
+|-- SPI @ 3.3.11
+|-- Preferences @ 3.3.11
+Building in release mode
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libcc9\SPI\SPI.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\Hal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\Module.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\hal\Arduino\ArduinoHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\hal\ESP-IDF\EspHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\hal\RPiPico\PicoHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\hal\Stm32duino\Stm32wlHal.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\CC1101\CC1101.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LLCC68\LLCC68.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR11x0\LR1110.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR11x0\LR1120.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR11x0\LR1121.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR11x0\LR11x0.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR11x0\LR11x0_commands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR11x0\LR11x0_crypto.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR11x0\LR11x0_gnss.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR11x0\LR11x0_wifi.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR11x0\LR_common.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_chip_control.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_flrc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_gfsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_lora.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_misc.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_ook.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_oqpsk.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_radio.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_ranging.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\RF69\RF69.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX123x\SX1231.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX123x\SX1233.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\STM32WLx.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX1261.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX1262.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX1268.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX126x.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX126x_LR_FHSS.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX126x_commands.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX126x_config.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX127x\SX1272.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX127x\SX1273.cpp.o
+Compiling .pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX127x\SX1276.cpp.o
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/LR2021/LR2021_cmds_misc.cpp:33:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/LR2021/LR2021_cmds_misc.cpp.d: No such file or directory
+   33 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_misc.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/LR2021/LR2021_cmds_ook.cpp:107:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/LR2021/LR2021_cmds_ook.cpp.d: No such file or directory
+  107 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_ook.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/LR2021/LR2021_cmds_oqpsk.cpp:60:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/LR2021/LR2021_cmds_oqpsk.cpp.d: No such file or directory
+   60 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_oqpsk.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/LR2021/LR2021_cmds_radio.cpp:124:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/LR2021/LR2021_cmds_radio.cpp.d: No such file or directory
+  124 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_radio.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/LR2021/LR2021_cmds_ranging.cpp:62:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/LR2021/LR2021_cmds_ranging.cpp.d: No such file or directory
+   62 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_cmds_ranging.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/LR2021/LR2021_config.cpp:1191:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/LR2021/LR2021_config.cpp.d: No such file or directory
+ 1191 | }
+      | ^
+compilation terminated.
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/RF69/RF69.cpp:1110:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/RF69/RF69.cpp.d: No such file or directory
+ 1110 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\LR2021\LR2021_config.cpp.o] Error 1
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\RF69\RF69.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX123x/SX1231.cpp:102:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX123x/SX1231.cpp.d: No such file or directory
+  102 | }
+      | ^
+compilation terminated.
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX123x/SX1233.cpp:137:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX123x/SX1233.cpp.d: No such file or directory
+  137 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX123x\SX1231.cpp.o] Error 1
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX123x\SX1233.cpp.o] Error 1
+In file included from .pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX126x/STM32WLx.h:11,
+                 from .pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX126x/STM32WLx.cpp:8:
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX126x/../../TypeDef.h:685:36: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX126x/STM32WLx.cpp.d: No such file or directory
+  685 | typedef uint32_t RadioLibIrqFlags_t;
+      |                                    ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\STM32WLx.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX126x/SX1261.cpp:44:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX126x/SX1261.cpp.d: No such file or directory
+   44 | }
+      | ^
+compilation terminated.
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX126x/SX1268.cpp:231:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX126x/SX1268.cpp.d: No such file or directory
+  231 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX1261.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX126x/SX1262.cpp:230:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX126x/SX1262.cpp.d: No such file or directory
+  230 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX1268.cpp.o] Error 1
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX1262.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX126x/SX126x_LR_FHSS.cpp:395:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX126x/SX126x_LR_FHSS.cpp.d: No such file or directory
+  395 | }
+      | ^
+compilation terminated.
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX126x/SX126x_commands.cpp:316:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX126x/SX126x_commands.cpp.d: No such file or directory
+  316 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX126x_LR_FHSS.cpp.o] Error 1
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX126x_commands.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX126x/SX126x.cpp:1513:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX126x/SX126x.cpp.d: No such file or directory
+ 1513 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX126x.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX126x/SX126x_config.cpp:848:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX126x/SX126x_config.cpp.d: No such file or directory
+  848 | }
+      | ^
+compilation terminated.
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX127x/SX1273.cpp:159:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX127x/SX1273.cpp.d: No such file or directory
+  159 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX127x\SX1273.cpp.o] Error 1
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX126x\SX126x_config.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX127x/SX1272.cpp:631:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX127x/SX1272.cpp.d: No such file or directory
+  631 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX127x\SX1272.cpp.o] Error 1
+.pio/libdeps/heltec_wifi_lora_32_V3_secure/RadioLib/src/modules/SX127x/SX1276.cpp:126:1: fatal error: opening dependency file .pio/build/heltec_wifi_lora_32_V3_secure/libdb8/RadioLib/modules/SX127x/SX1276.cpp.d: No such file or directory
+  126 | }
+      | ^
+compilation terminated.
+*** [.pio\build\heltec_wifi_lora_32_V3_secure\libdb8\RadioLib\modules\SX127x\SX1276.cpp.o] Error 1
+FileNotFoundError: [Errno 2] No such file or directory: 'PROJECT\\.pio\\build\\heltec_wifi_lora_32_V3_secure\\.sconsign311.tmp':
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\Script\Main.py", line 1508:
+    _exec_main(parser, values)
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\Script\Main.py", line 1462:
+    _main(parser)
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\Script\Main.py", line 1201:
+    nodes = _build_targets(fs, options, targets, target_top)
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\Script\Main.py", line 1396:
+    jobs.run(postfunc = jobs_postfunc)
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\Taskmaster\Job.py", line 114:
+    postfunc()
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\Script\Main.py", line 1393:
+    SCons.SConsign.write()
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\SConsign.py", line 131:
+    syncmethod()
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\dblite.py", line 195:
+    with self._open(self._tmp_name, "wb", opener=self.opener) as f:
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\dblite.py", line 177:
+    return os.open(path, flags, mode=self._mode)
+Exception ignored in: <function _Dblite.__del__ at 0x000002524DB360C0>
+Traceback (most recent call last):
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\dblite.py", line 184, in __del__
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\dblite.py", line 181, in close
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\dblite.py", line 195, in sync
+  File "PLATFORMIO_CORE\packages\tool-scons\scons-local-4.8.1\SCons\dblite.py", line 177, in opener
+FileNotFoundError: [Errno 2] No such file or directory: 'PROJECT\\.pio\\build\\heltec_wifi_lora_32_V3_secure\\.sconsign311.tmp'
+======================== [FAILED] Took 1855.34 seconds ========================
+
+Environment                    Status    Duration
+-----------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  FAILED    00:30:55.335
+==================== 1 failed, 0 succeeded in 00:30:55.335 ====================

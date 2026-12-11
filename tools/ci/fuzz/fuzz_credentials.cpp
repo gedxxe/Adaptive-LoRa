@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "fuzz_check.h"
+#include "secure_fixture.h"
+
+using namespace adaptive_lora;
+using namespace adaptive_lora::fuzz;
+
+extern "C" int LLVMFuzzerTestOneInput(const uint8_t* bytes, size_t length) {
+    for (const auto role : {DeviceRole::GATEWAY, DeviceRole::CLIENT}) {
+        const auto config = device(role);
+        Storage storage(bytes, length);
+        SecureLink link;
+        const char* error = link.load(storage, config, fixtureEntropy);
+        FUZZ_CHECK(storage.writes == 0);
+        if (error) {
+            FUZZ_CHECK(link.population() == 0 && link.generationTag() == 0);
+            continue;
+        }
+        const auto count = link.population();
+        FUZZ_CHECK(count > 0 && count <= kPopulationLimit);
+        const CredentialFixture shape(config, count);
+        FUZZ_CHECK(length == shape.length && bytes[11] == count);
+        FUZZ_CHECK(!std::memcmp(bytes, shape.bytes.data(), 12));
+        FUZZ_CHECK(registeredClient(2, config.gatewayId, count));
+    }
+    return 0;
+}
