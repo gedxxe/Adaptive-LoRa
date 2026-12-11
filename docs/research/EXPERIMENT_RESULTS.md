@@ -342,6 +342,12 @@ DATA slots shrink the rotation's groups. This regression is ERR-121,
 open. Until it is fixed, the size of the freshness advantage in these
 runs is partly a rotation regression.
 
+**Iteration 065 (ADR-081).** With the SNR rule and radio metrics in the
+harness, mixed reporting returned to the 059 numbers: rotation 0.783
+and 0.634, freshness 0.645 and 0.990. A full HOST_SM rerun is pending.
+[Before](../../logs/test/iteration-065-hostsm-mixed-before-summary.csv) ·
+[After](../../logs/test/iteration-065-hostsm-mixed-after-summary.csv)
+
 The robustness result describes the age gap between policies. To check
 their response to a fault, a secondary contrast subtracts the
 freshness-minus-rotation gap in the fault-free scenario from the gap

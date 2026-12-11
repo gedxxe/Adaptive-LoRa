@@ -25,7 +25,7 @@
 多个 SF 选项用 `+` 连接显示，例如 `adr_options=request_sf_start+sf10_retry`，出厂镜像显示 `adr_options=none`。SF 选项和调度规则改变网关的决策。
 仅应用载荷选项改变客户端的默认负载。关闭标为“定义即启用”的宏时省略该宏。设为 `0` 仍算定义。
 
-**证据。** 默认策略为带 ADR-060 会话起始规则和 ADR-078 提升时隙 Request 规则的算法 3。SF 选项只有主机模型结果，现场未测（NOT MEASURED）。
+**证据。** 默认策略为带 ADR-060 会话起始规则和 ADR-078、ADR-081 提升时隙 Request 规则的算法 3。SF 选项只有主机模型结果，现场未测（NOT MEASURED）。
 Request 余量起始依赖 Request 到 DATA 的 SNR 偏移：在 24 小时轮换模型中它少交付 2.4–3.8%，因为起始 SF 高于需要的会话要等
 较慢的降档才能回落。`ADAPTIVE_LORA_SF10_RETRY` 在八个种子上使每种 ADR 规则的平均最大交付间隔变长。两者默认关闭。
 [模型结果](PROGRESS.md#secure-rotation-experiment)

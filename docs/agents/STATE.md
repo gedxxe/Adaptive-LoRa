@@ -15,16 +15,25 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 064 |
+| Last iteration | 065 |
 | Last error entry | ERR-121 |
-| Last decision | ADR-080 |
-| Next numbers | Iteration 065, ERR-122, ADR-081 |
+| Last decision | ADR-081 |
+| Next numbers | Iteration 066, ERR-122, ADR-082 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 065, 2026-12-11. Claude worked solo on H26 while the Codex
+usage limit held.
+[Build record](../en/BUILD_MEMORY.md#iteration-065-idle-clients-keep-their-sf)
+
+- ERR-121 fixed (ADR-081): a boosted Request whose SNR clears the SF9
+  floor by the down margin keeps the session's SF. HOST_SM mixed
+  reporting with radio metrics returned to the 059 numbers.
+- HOST_SM links now report radio metrics (SNR 5 dB), as an SX1262 does.
 
 Iteration 064, 2026-12-11. Claude supervised three Codex workers
 (`gpt-6.2-sol`, effort medium) and finished each lane when the Codex

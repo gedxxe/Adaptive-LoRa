@@ -84,6 +84,9 @@ public:
         : scenario_(scenario), rule_(rule), seed_(seed), clients_(clients), endUs_(uint64_t(frames) * kAdaptivePeriodUs),
           warmupUs_(endUs_ / 4), net_(clients, receive, this, 0, nullptr, rule) {
         net_.tickUs = kTickUs;
+        // Every link here is lossless at every SF, so it reports an SNR above
+        // every floor, as an SX1262 reports it with each packet (ERR-121).
+        net_.snrDb = 5.0f;
         soak::Rng phases(seed);
         for (uint16_t i = 0; i < clients_; ++i) {
             auto& s = sources_[i];

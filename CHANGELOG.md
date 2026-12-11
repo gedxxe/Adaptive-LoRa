@@ -129,6 +129,9 @@ partition; the credential record and `alora_nvs` are unchanged.
   budget binds. It did not meet its promotion criterion (ADR-080).
 - The iteration 059 experiments were rerun on the current firmware and
   engine; the results and claims pages carry both runs.
+- A Client that only had no sample keeps its SF when its Request arrives
+  in the boosted SF10 slot with an SF9 margin, instead of starting an
+  SF10 trial (ADR-081, ERR-121).
 - [Release readiness](docs/en/RELEASE_READINESS.md): seven gates with
   their evidence; corrected operator procedures with migration and
   rollback; `tools/experiments/replay.py` regenerates a results summary

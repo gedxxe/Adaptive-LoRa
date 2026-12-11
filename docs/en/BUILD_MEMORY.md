@@ -4585,3 +4585,37 @@ lane.
   tree (matplotlib and scipy are not in the project Python).
 - Physical: NOT MEASURED. Gate 6 stays NOT PASSED.
 - Next: H26 (ERR-121), then a HOST_SM rerun of the rotation baseline.
+
+## Iteration 065 idle Clients keep their SF
+
+2026-12-11 WIB. Branch `claude/065-boosted-request-snr` from `main`
+`6e24ca6`. Release `0.3.0-alpha.1`, unreleased, wire v7, schedule
+revision 4, NVS layout unchanged. Claude worked solo on H26 while the
+Codex usage limit held.
+
+- ERR-121 (ADR-081): a Client that only had no sample got the boosted
+  SF10 Request slot, and its session started an SF10 trial. A boosted
+  Request whose SNR clears the SF9 floor by the down margin (−8.5 dB with
+  the provisional table) now keeps the session's SF; below it, or without
+  an SNR, the ADR-078 trial is unchanged. The model engine passes the
+  same SNR. `idle_client_with_a_strong_request_keeps_its_sf` failed
+  before the fix (SF10, not SF7).
+  [Red run](../../logs/test/iteration-065-red-idle-boost.log)
+- First negative result: the fix alone left HOST_SM unchanged, because
+  the fake radio delivered no radio metrics. `LinkPair::snrDb` now lets
+  a harness report an SNR with every packet; the HOST_SM experiments use
+  5 dB for their lossless links. With metrics, mixed reporting returned
+  to the 059 numbers (rotation age 0.783, delivery 0.634, 108.0 DATA per
+  run; before the fix 1.068, 0.454 and 78.9).
+  [Before](../../logs/test/iteration-065-hostsm-mixed-before.log) ·
+  [After](../../logs/test/iteration-065-hostsm-mixed-after.log)
+- Gateway listing and figure updated (`adaptive-algorithm.tex`, Gateway
+  PNG re-rendered with `pdflatex` and `pdftoppm -r 288`).
+- Matrix: `pio test -e native` passed 407/407 locally before the harness
+  option; the suites it touches (experiments, bench acceptance, SF
+  policy) passed 24/24 after it. The full HOST_SM suite and the long soak
+  run in the nightly job after the merge.
+- Physical: NOT MEASURED. The −8.5 dB threshold inherits the provisional
+  SNR table.
+- Next: the full HOST_SM rerun with the fix and the claim 059-host
+  status; bench items when boards are available.

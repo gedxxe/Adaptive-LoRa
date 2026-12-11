@@ -353,7 +353,9 @@ SF，但仍没有 ACK 回执，也可按相同期限和预算试用该 SF。预�
 到期限。余量充足时仍需 $\nu_{\mathrm{up}}$ 次丢失，单次随机丢包不会提高 SF。若 Request 只在网关为长期无请求位置开放的
 SF10 请求时隙中到达，且该会话尚未交付，则直接开始 SF10 试用：其 SF9 Request 在两个轮次内都未到达，而 DATA 比 Request
 更长。已在进行的爬升直接升到 SF10，并重新计算期限。否则这类客户端在首次交付前约需六个自身轮次，在满载 128 个客户端的
-网络中超过 400 帧（ADR-078，ERR-117）。这些规则都不使用未标定的 Request 到 DATA 的 SNR 偏移来选择 SF。
+网络中超过 400 帧（ADR-078，ERR-117）。仅仅因为没有样本而沉默的客户端也会获得该时隙。SNR 与 SF 无关，因此若提升时隙中的
+Request 的 SNR 比 SF9 下限高出下调余量（−12.5 + 4 = −8.5 dB），它在 SF9 时隙中同样能到达；这类会话保持原 SF（ADR-081，ERR-121）。
+这些规则都不使用未标定的 Request 到 DATA 的 SNR 偏移来选择 SF。
 
 **编译选项。** 三个可选标志用于对照实验：`ADAPTIVE_LORA_REQUEST_SF_START`、`ADAPTIVE_LORA_EARLY_DOWNSHIFT` 和
 `ADAPTIVE_LORA_SF10_RETRY`。默认镜像均不启用。[编译选项](BUILD_OPTIONS.md)

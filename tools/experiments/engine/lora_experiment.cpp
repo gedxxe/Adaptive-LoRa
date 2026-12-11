@@ -445,7 +445,7 @@ private:
             adr.lastRequest = peer.opportunity;
             // As MulticlientLink::gatewayRequest does for a Request that only
             // a boosted SF10 slot carried (ADR-078).
-            if (boosted) startAdrFromBoostedRequest(adr, peer.opportunity);
+            if (boosted) startAdrFromBoostedRequest(adr, float(slot.snr), peer.opportunity);
             result.sf = std::min(result.sf, adr.desired);
             adr.reservedSf = std::max(adr.reservedSf, result.sf);
         }

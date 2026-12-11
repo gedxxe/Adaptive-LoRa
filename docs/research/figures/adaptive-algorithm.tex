@@ -57,7 +57,7 @@
   \Step{Sign the Beacon before $L_\phi$.}
   \Step{$\Tx{\ctrl}{\mathrm{Beacon}(\phi,\Omega)}$ at $L_\phi$}
   \Step{$(\Theta_0,\boldsymbol{\phi}_{\mathrm{ack}},\boldsymbol{\kappa}) \gets \Requests(\phi,\Omega)$, slot $\iota$ at $\req$}
-  \Step{$\Requests$ verifies each Request MAC and updates $H_\iota$. A Request that only a silent $\iota$'s SF10 slot carried starts an SF10 trial if the session has not delivered (ADR-078).}
+  \Step{$\Requests$ verifies each Request MAC and updates $H_\iota$. A Request that only a silent $\iota$'s SF10 slot carried starts an SF10 trial if the session has not delivered and its SNR is below the SF9 floor plus the down margin (ADR-078, ADR-081).}
   \Step{\textbf{if} $\Theta_0=\varnothing$ \textbf{then return}}
   \Step{$(\boldsymbol{\sigma}^{\mathrm{want}},\boldsymbol{\sigma}^{\mathrm{res}})
     \gets \Recover(\phi,\Omega,\Theta_0,\boldsymbol{\phi}_{\mathrm{ack}})$}

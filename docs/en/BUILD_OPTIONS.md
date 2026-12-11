@@ -32,7 +32,7 @@ workload. Omit macros marked `defined` to turn them off. A value of `0`
 still defines the macro.
 
 **Evidence.** The default policy is Algorithm 3 with the session-start
-rules of ADR-060 and the boosted Request rule of ADR-078. The SF options are host-model results and are NOT
+rules of ADR-060 and the boosted Request rules of ADR-078 and ADR-081. The SF options are host-model results and are NOT
 MEASURED in the field. The request-margin start relies on the
 Request-to-DATA SNR offset: in the 24-hour rotation model it cost
 2.4–3.8% of the deliveries, because a session that starts above its need

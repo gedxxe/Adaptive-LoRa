@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
+#include <limits>
 // A small deterministic channel for one Gateway and a few Clients over the
 // production MulticlientLink, SecureLink and PayloadQueue. Every fault is a
 // scripted hook, so a test names the exact packet it drops, duplicates or
@@ -52,6 +53,9 @@ public:
     std::function<uint64_t(MessageType type, size_t to)> delay;
     // Optional fixture recorder. Receives bytes from the production logger.
     std::function<void(size_t node, const std::string& bytes)> serialCapture;
+    // Receiver SNR in dB that every delivered packet reports as radio
+    // metrics, as the SX1262 does; NaN leaves the metrics out (ERR-121).
+    float snrDb = std::numeric_limits<float>::quiet_NaN();
     uint64_t now = 0;
     uint32_t tickUs = 2000;
     unsigned transmissions = 0;
@@ -183,6 +187,7 @@ private:
             if ((i == 0) == (airSender_ == 0)) continue;  // Clients do not need each other's packets.
             if (drop && drop(type, airSender_, i, airEnd_)) continue;
             rx.pending = rx.radio.deliver(packet);
+            if (snrDb == snrDb) { rx.pending.metrics = true; rx.pending.snr = snrDb; }
             rx.pending.hasCompletionTime = true;
             rx.pending.completionUs = airEnd_ + (delay ? delay(type, i) : 0);
             rx.hasPending = true;

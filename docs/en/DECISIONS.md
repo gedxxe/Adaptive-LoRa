@@ -1146,3 +1146,20 @@ at 10 % and 1 % duty (−0.116 and −0.288) but not against the rotation at
 Neither met its promotion criterion, so the default stays `0` and the
 factory scheduler stays the rotation. A promotion needs a new
 preregistered plan and HOST_SM evidence.
+
+## ADR-081 — A boosted Request with an SF9 margin keeps the session's SF
+
+ADR-070 opens an SF10 Request slot for a position without a valid Request
+in two turns, also when its Client only had no sample, and ADR-078 then
+starts an SF10 DATA trial for a session without a delivery. A Client that
+reports rarely therefore began each session at SF10 and, delivering
+rarely, needed many turns to step down; the HOST_SM rotation baseline lost
+27 % of its DATA packets (ERR-121). SNR does not depend on the SF. A
+boosted Request whose measured SNR is at least the SF9 floor plus the
+down margin of the SF policy (−12.5 + 4 = −8.5 dB with the provisional
+thresholds) would also have arrived in an SF9 slot, so its silent turns
+were idle ones and the session keeps its SF. Below that margin, or
+without an SNR, the ADR-078 trial starts unchanged. The rule uses only
+existing parameters and the Request SNR the Gateway already measures;
+the wire, calendar and NVS layout are unchanged. The threshold inherits
+the provisional SNR table and is NOT MEASURED on air.
