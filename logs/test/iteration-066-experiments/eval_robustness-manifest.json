@@ -1,0 +1,671 @@
+{
+  "framework_version": "1",
+  "git_commit": "b352003159cd69dafd77d1c1a642ed0627bf3a23",
+  "git_dirty": false,
+  "git_untracked_count": 3,
+  "compiler": "g++",
+  "compiler_version": "g++ (MinGW.org GCC-6.3.0-1) 6.3.0",
+  "engine_source_hash": "795a5ce8ca5dc7b1460b44fbb7454ae7f1740a73cdcd4ec4d44b60714c97878b",
+  "engine_build_hash": "4d7c1a3d87ec213a62ada884345b990cd7d17ca9f3af6c3e595f32a46b08c068",
+  "engine_binary_hash": "b38e38aba5c59596ad2d1bd0c75cb37cdef1219e625697d047473735b959ceed",
+  "config_hash": "c59ac700d59ef2f5bd398ff697e549653c34aa6f19c733b73b4d5ad3c414fcf0",
+  "experiment": "eval_robustness",
+  "purpose": "evaluation",
+  "evidence": "MODEL",
+  "policies": [
+    {
+      "sf_policy": "LEGACY",
+      "access": "ROTATION",
+      "sf_class": "production",
+      "access_class": "production"
+    },
+    {
+      "sf_policy": "LEGACY",
+      "access": "FRESHNESS",
+      "sf_class": "production",
+      "access_class": "production"
+    },
+    {
+      "sf_policy": "MARGIN_KALMAN",
+      "access": "ROTATION",
+      "sf_class": "production",
+      "access_class": "production"
+    },
+    {
+      "sf_policy": "MARGIN_KALMAN",
+      "access": "FRESHNESS",
+      "sf_class": "production",
+      "access_class": "production"
+    }
+  ],
+  "reference_policy": {
+    "sf_policy": "LEGACY",
+    "access": "ROTATION"
+  },
+  "primary_metric": "aoi_norm_mean",
+  "precision": {
+    "start": 10,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "maximum": 60
+  },
+  "bootstrap": {
+    "resamples": 1000,
+    "seed": 59001
+  },
+  "seeds_by_purpose": {
+    "calibration": [],
+    "evaluation": [
+      1000,
+      1001,
+      1002,
+      1003,
+      1004,
+      1005,
+      1006,
+      1007,
+      1008,
+      1009,
+      1010,
+      1011,
+      1012,
+      1013,
+      1014,
+      1015,
+      1016,
+      1017,
+      1018,
+      1019,
+      1020,
+      1021,
+      1022,
+      1023,
+      1024,
+      1025,
+      1026,
+      1027,
+      1028,
+      1029,
+      1030,
+      1031,
+      1032,
+      1033,
+      1034,
+      1035,
+      1036,
+      1037,
+      1038,
+      1039,
+      1040,
+      1041,
+      1042,
+      1043,
+      1044,
+      1045,
+      1046,
+      1047,
+      1048,
+      1049,
+      1050,
+      1051,
+      1052,
+      1053,
+      1054,
+      1055,
+      1056,
+      1057,
+      1058,
+      1059
+    ],
+    "validation": []
+  },
+  "start_utc": "2026-12-11T17:07:10+00:00",
+  "end_utc": "2026-12-11T17:08:02+00:00",
+  "run_count": 1400,
+  "status": "complete",
+  "scenarios": [
+    {
+      "id": "f12189f941fa9e9ba07e9547f27462683a6c955021e6bec156ed04f739eef376",
+      "file": "scenarios/f12189f941fa9e9ba07e9547f27462683a6c955021e6bec156ed04f739eef376.txt",
+      "sweeps": {
+        "clock_drift_ppm": {
+          "level": "0",
+          "order": 0
+        },
+        "timing_jitter_us": {
+          "level": "0",
+          "order": 0
+        },
+        "gateway_restarts": {
+          "level": "none",
+          "order": 0
+        },
+        "client_restarts": {
+          "level": "none",
+          "order": 0
+        },
+        "drift_by_jitter": {
+          "level": "clock_drift_ppm=0 / timing_jitter_us=0",
+          "order": 0
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009
+      ],
+      "stop": "target",
+      "run_count": 40
+    },
+    {
+      "id": "ec80902e0e081f61c95b099cca870f66fc8bca5a0eae689c6514af410e8a83cd",
+      "file": "scenarios/ec80902e0e081f61c95b099cca870f66fc8bca5a0eae689c6514af410e8a83cd.txt",
+      "sweeps": {
+        "clock_drift_ppm": {
+          "level": "100",
+          "order": 1
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009
+      ],
+      "stop": "target",
+      "run_count": 40
+    },
+    {
+      "id": "08f5e1615e1785ae45fd248fd592822e9d24080a2236e7c5e41823ba26da0568",
+      "file": "scenarios/08f5e1615e1785ae45fd248fd592822e9d24080a2236e7c5e41823ba26da0568.txt",
+      "sweeps": {
+        "clock_drift_ppm": {
+          "level": "250",
+          "order": 2
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009
+      ],
+      "stop": "target",
+      "run_count": 40
+    },
+    {
+      "id": "bb85b7c25e4ee1449825f1b5a3a00f764878e6c8c61b183a5915b10a220f8e71",
+      "file": "scenarios/bb85b7c25e4ee1449825f1b5a3a00f764878e6c8c61b183a5915b10a220f8e71.txt",
+      "sweeps": {
+        "clock_drift_ppm": {
+          "level": "500",
+          "order": 3
+        },
+        "drift_by_jitter": {
+          "level": "clock_drift_ppm=500 / timing_jitter_us=0",
+          "order": 2
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009
+      ],
+      "stop": "target",
+      "run_count": 40
+    },
+    {
+      "id": "7ad4148201fbc91d1cce914fff8270030b0c8b85c07688833357c805a621db50",
+      "file": "scenarios/7ad4148201fbc91d1cce914fff8270030b0c8b85c07688833357c805a621db50.txt",
+      "sweeps": {
+        "timing_jitter_us": {
+          "level": "5000",
+          "order": 1
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009,
+        1010,
+        1011,
+        1012,
+        1013,
+        1014,
+        1015,
+        1016,
+        1017,
+        1018,
+        1019,
+        1020,
+        1021,
+        1022,
+        1023,
+        1024,
+        1025,
+        1026,
+        1027,
+        1028,
+        1029,
+        1030,
+        1031,
+        1032,
+        1033,
+        1034,
+        1035,
+        1036,
+        1037,
+        1038,
+        1039,
+        1040,
+        1041,
+        1042,
+        1043,
+        1044,
+        1045,
+        1046,
+        1047,
+        1048,
+        1049,
+        1050,
+        1051,
+        1052,
+        1053,
+        1054,
+        1055,
+        1056,
+        1057,
+        1058,
+        1059
+      ],
+      "stop": "maximum",
+      "run_count": 240
+    },
+    {
+      "id": "8bcea157be579911f5eff05b7d06eaee6977969c8f13df6df53b51d5903d0e98",
+      "file": "scenarios/8bcea157be579911f5eff05b7d06eaee6977969c8f13df6df53b51d5903d0e98.txt",
+      "sweeps": {
+        "timing_jitter_us": {
+          "level": "40000",
+          "order": 2
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009,
+        1010,
+        1011,
+        1012,
+        1013,
+        1014,
+        1015,
+        1016,
+        1017,
+        1018,
+        1019,
+        1020,
+        1021,
+        1022,
+        1023,
+        1024,
+        1025,
+        1026,
+        1027,
+        1028,
+        1029,
+        1030,
+        1031,
+        1032,
+        1033,
+        1034,
+        1035,
+        1036,
+        1037,
+        1038,
+        1039,
+        1040,
+        1041,
+        1042,
+        1043,
+        1044,
+        1045,
+        1046,
+        1047,
+        1048,
+        1049,
+        1050,
+        1051,
+        1052,
+        1053,
+        1054,
+        1055,
+        1056,
+        1057,
+        1058,
+        1059
+      ],
+      "stop": "maximum",
+      "run_count": 240
+    },
+    {
+      "id": "30d61b2d45623ab62c3cfe7a49c049bd85b85234d56c88fd07cb11220df56f23",
+      "file": "scenarios/30d61b2d45623ab62c3cfe7a49c049bd85b85234d56c88fd07cb11220df56f23.txt",
+      "sweeps": {
+        "timing_jitter_us": {
+          "level": "100000",
+          "order": 3
+        },
+        "drift_by_jitter": {
+          "level": "clock_drift_ppm=0 / timing_jitter_us=100000",
+          "order": 1
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009,
+        1010,
+        1011,
+        1012,
+        1013,
+        1014,
+        1015,
+        1016,
+        1017,
+        1018,
+        1019,
+        1020,
+        1021,
+        1022,
+        1023,
+        1024,
+        1025,
+        1026,
+        1027,
+        1028,
+        1029,
+        1030,
+        1031,
+        1032,
+        1033,
+        1034,
+        1035,
+        1036,
+        1037,
+        1038,
+        1039,
+        1040,
+        1041,
+        1042,
+        1043,
+        1044,
+        1045,
+        1046,
+        1047,
+        1048,
+        1049,
+        1050,
+        1051,
+        1052,
+        1053,
+        1054,
+        1055,
+        1056,
+        1057,
+        1058,
+        1059
+      ],
+      "stop": "maximum",
+      "run_count": 240
+    },
+    {
+      "id": "560c098b7c13e6dcd3218976d6f6d87cf02d1669ed20b49e4f5384b764eda62a",
+      "file": "scenarios/560c098b7c13e6dcd3218976d6f6d87cf02d1669ed20b49e4f5384b764eda62a.txt",
+      "sweeps": {
+        "gateway_restarts": {
+          "level": "once",
+          "order": 1
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009,
+        1010,
+        1011,
+        1012,
+        1013,
+        1014,
+        1015,
+        1016,
+        1017,
+        1018,
+        1019
+      ],
+      "stop": "target",
+      "run_count": 80
+    },
+    {
+      "id": "f6cb90191fb9987f7d438b9db2cf5ae083c329cf8e6aa087fba602815868abd7",
+      "file": "scenarios/f6cb90191fb9987f7d438b9db2cf5ae083c329cf8e6aa087fba602815868abd7.txt",
+      "sweeps": {
+        "gateway_restarts": {
+          "level": "three",
+          "order": 2
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009,
+        1010,
+        1011,
+        1012,
+        1013,
+        1014,
+        1015,
+        1016,
+        1017,
+        1018,
+        1019
+      ],
+      "stop": "target",
+      "run_count": 80
+    },
+    {
+      "id": "b510b5332462533ae338679413521039138628cb4c83edf441190f699d62e940",
+      "file": "scenarios/b510b5332462533ae338679413521039138628cb4c83edf441190f699d62e940.txt",
+      "sweeps": {
+        "client_restarts": {
+          "level": "one_per_day",
+          "order": 1
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009
+      ],
+      "stop": "target",
+      "run_count": 40
+    },
+    {
+      "id": "cda6582b2a6aa40a7fae258bec1a258febdb03f7de96465a4f4a2734b3fe4d28",
+      "file": "scenarios/cda6582b2a6aa40a7fae258bec1a258febdb03f7de96465a4f4a2734b3fe4d28.txt",
+      "sweeps": {
+        "client_restarts": {
+          "level": "four_per_day",
+          "order": 2
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009,
+        1010,
+        1011,
+        1012,
+        1013,
+        1014,
+        1015,
+        1016,
+        1017,
+        1018,
+        1019
+      ],
+      "stop": "target",
+      "run_count": 80
+    },
+    {
+      "id": "1d855ddafca5ae69841072ddc7bb1fbaa61efd568a0cf04c35ce0a79a6e11177",
+      "file": "scenarios/1d855ddafca5ae69841072ddc7bb1fbaa61efd568a0cf04c35ce0a79a6e11177.txt",
+      "sweeps": {
+        "drift_by_jitter": {
+          "level": "clock_drift_ppm=500 / timing_jitter_us=100000",
+          "order": 3
+        }
+      },
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009,
+        1010,
+        1011,
+        1012,
+        1013,
+        1014,
+        1015,
+        1016,
+        1017,
+        1018,
+        1019,
+        1020,
+        1021,
+        1022,
+        1023,
+        1024,
+        1025,
+        1026,
+        1027,
+        1028,
+        1029,
+        1030,
+        1031,
+        1032,
+        1033,
+        1034,
+        1035,
+        1036,
+        1037,
+        1038,
+        1039,
+        1040,
+        1041,
+        1042,
+        1043,
+        1044,
+        1045,
+        1046,
+        1047,
+        1048,
+        1049,
+        1050,
+        1051,
+        1052,
+        1053,
+        1054,
+        1055,
+        1056,
+        1057,
+        1058,
+        1059
+      ],
+      "stop": "maximum",
+      "run_count": 240
+    }
+  ],
+  "engine_version": "059.1"
+}
