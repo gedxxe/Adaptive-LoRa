@@ -753,7 +753,7 @@ void MulticlientLink::gatewayRequest(uint64_t now, uint64_t receivedAt, const Fr
                 log_.text(line);
                 // Only the boosted slot carried this Request: a session that
                 // never delivered tries SF10 DATA next (ERR-117, ADR-078).
-                if (adaptDataSf_) startAdrFromBoostedRequest(state, opportunity(i));
+                if (adaptDataSf_) startAdrFromBoostedRequest(state, received_[i].requestSnr, opportunity(i));
             }
         } else log_.event("V3_DROP", "request_identity_size_or_slot", &f);
     }

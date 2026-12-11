@@ -369,19 +369,19 @@ void request_start_picks_the_lowest_supported_sf_only_when_enabled() {
 // starts a session without a delivery at SF10, also in the middle of a climb.
 void boosted_request_starts_a_fresh_session_at_sf10() {
     AdrState fresh;
-    TEST_ASSERT_TRUE(startAdrFromBoostedRequest(fresh, 3));
+    TEST_ASSERT_TRUE(startAdrFromBoostedRequest(fresh, kAdrMissingSnr, 3));
     TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, fresh.desired);
     TEST_ASSERT_EQUAL_UINT8(kBaseSf, fresh.probeReturn);
     TEST_ASSERT_EQUAL_UINT32(3, fresh.probeStartedFrame);
     TEST_ASSERT_EQUAL_UINT8(kBaseSf, fresh.reservedSf);  // Admission still has to fit it.
-    TEST_ASSERT_FALSE(startAdrFromBoostedRequest(fresh, 4));  // Already at SF10.
+    TEST_ASSERT_FALSE(startAdrFromBoostedRequest(fresh, kAdrMissingSnr, 4));  // Already at SF10.
 
     AdrState climbing;
     climbing.desired = 8;
     climbing.probeReturn = kBaseSf;
     climbing.probeStartedFrame = 2;
     climbing.trialLosses = 1;
-    TEST_ASSERT_TRUE(startAdrFromBoostedRequest(climbing, 6));
+    TEST_ASSERT_TRUE(startAdrFromBoostedRequest(climbing, kAdrMissingSnr, 6));
     TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, climbing.desired);
     TEST_ASSERT_EQUAL_UINT8(kBaseSf, climbing.probeReturn);
     TEST_ASSERT_EQUAL_UINT32(6, climbing.probeStartedFrame);
@@ -389,13 +389,32 @@ void boosted_request_starts_a_fresh_session_at_sf10() {
 
     AdrState delivered;
     delivered.deliveredSf = 9;  // A session that delivered keeps the ordinary recovery.
-    TEST_ASSERT_FALSE(startAdrFromBoostedRequest(delivered, 3));
+    TEST_ASSERT_FALSE(startAdrFromBoostedRequest(delivered, kAdrMissingSnr, 3));
     TEST_ASSERT_EQUAL_UINT8(kBaseSf, delivered.desired);
 
     AdrState cooling;
     cooling.recoveryFailedFrame = 4;  // A failed trial waits for the cooldown.
-    TEST_ASSERT_FALSE(startAdrFromBoostedRequest(cooling, 5));
-    TEST_ASSERT_TRUE(startAdrFromBoostedRequest(cooling, 4 + kAdrParams.recoveryCooldown));
+    TEST_ASSERT_FALSE(startAdrFromBoostedRequest(cooling, kAdrMissingSnr, 5));
+    TEST_ASSERT_TRUE(startAdrFromBoostedRequest(cooling, kAdrMissingSnr, 4 + kAdrParams.recoveryCooldown));
+}
+
+// ERR-121, ADR-081. SNR is the same at every SF, so a boosted Request with
+// the SF9 Request floor plus downMarginDb would also have arrived at SF9:
+// the position was idle. Below that margin the SF10 trial starts.
+void boosted_request_with_an_sf9_margin_keeps_the_sf() {
+    const float idle = kAdrParams.requiredSnrDb[phy::controlSf - phy::dataSf] + kAdrParams.downMarginDb;
+    AdrState strong;
+    TEST_ASSERT_FALSE(startAdrFromBoostedRequest(strong, idle, 3));
+    TEST_ASSERT_EQUAL_UINT8(kBaseSf, strong.desired);
+    TEST_ASSERT_EQUAL_UINT32(0, strong.probeStartedFrame);
+    AdrState weak;
+    TEST_ASSERT_TRUE(startAdrFromBoostedRequest(weak, idle - 0.25f, 3));
+    TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, weak.desired);
+    AdrState climbing;
+    climbing.desired = 8;
+    climbing.probeReturn = kBaseSf;
+    TEST_ASSERT_FALSE(startAdrFromBoostedRequest(climbing, 0.0f, 6));  // An idle climb keeps its own trial.
+    TEST_ASSERT_EQUAL_UINT8(8, climbing.desired);
 }
 
 void early_downshift_tries_a_lower_sf_after_the_lock_count() {
@@ -437,6 +456,7 @@ int main() {
     RUN_TEST(sf10_trial_rolls_back_when_the_request_is_too_weak_for_sf10);
     RUN_TEST(request_start_picks_the_lowest_supported_sf_only_when_enabled);
     RUN_TEST(boosted_request_starts_a_fresh_session_at_sf10);
+    RUN_TEST(boosted_request_with_an_sf9_margin_keeps_the_sf);
     RUN_TEST(early_downshift_tries_a_lower_sf_after_the_lock_count);
     return UNITY_END();
 }

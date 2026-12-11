@@ -929,6 +929,23 @@ void fresh_client_heard_in_a_boosted_slot_skips_the_climb() {
     TEST_ASSERT_TRUE_MESSAGE(frames <= 4, "The boosted Client took more than four frames to deliver");
 }
 
+// ERR-121. A Client that only had no sample also gets the boosted SF10
+// Request slot (ADR-070). When its Request arrives there with a margin
+// that an SF9 Request slot would have carried, the position was idle, not
+// out of reach, and its session keeps SF7 instead of an SF10 trial.
+void idle_client_with_a_strong_request_keeps_its_sf() {
+    Network net;
+    net.requestSnr = 0.0f;  // Far above the SF9 Request floor.
+    for (unsigned i = 0; i < 4; ++i) net.frame();  // No sample: the position goes silent.
+    net.submit();
+    for (unsigned i = 0; i < 4 && !net.deliveries; ++i) net.frame();
+    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
+    TEST_ASSERT_FALSE(net.clientRequestSf.empty());
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(phy::maxDataSf, net.clientRequestSf.front(), "The idle position had no boost");
+    TEST_ASSERT_FALSE(net.clientDataSf.empty());
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(kBaseSf, net.clientDataSf.front(), "An idle Client started an SF10 trial");
+}
+
 // ERR-095. With ADAPTIVE_LORA_REQUEST_SF_START the first DATA of a session
 // uses the lowest SF that the Request margin supports. By default the
 // session starts at SF7 and climbs one SF per opportunity.
@@ -1639,6 +1656,7 @@ int main() {
     RUN_TEST(sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway);
     RUN_TEST(client_beyond_sf9_uplink_joins_through_an_sf10_request_slot);
     RUN_TEST(fresh_client_heard_in_a_boosted_slot_skips_the_climb);
+    RUN_TEST(idle_client_with_a_strong_request_keeps_its_sf);
     RUN_TEST(returning_client_resumes_its_confirmed_sf_after_an_outage);
     RUN_TEST(strong_client_keeps_sf7_after_a_lost_first_grant);
     RUN_TEST(fresh_client_with_a_thin_margin_climbs_after_one_miss);

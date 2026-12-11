@@ -472,8 +472,12 @@ delivered: its SF9 Requests did not arrive in two turns, and DATA is
 longer than a Request. A climb already under way goes straight to SF10
 with a new deadline. Without this, such a Client needed about six of its
 own turns before its first delivery, more than 400 frames in a full
-128-Client network (ADR-078, ERR-117). These rules never use the
-uncalibrated Request-to-DATA SNR offset to pick an SF.
+128-Client network (ADR-078, ERR-117). A Client that only had no sample
+also gets that slot. SNR does not depend on the SF, so a boosted Request
+whose SNR clears the SF9 floor by the down margin (−12.5 + 4 = −8.5 dB)
+would also have arrived at SF9; such a session keeps its SF (ADR-081,
+ERR-121). These rules never use the uncalibrated Request-to-DATA SNR
+offset to pick an SF.
 
 **Build options.** Three opt-in flags change the policy for matched
 experiments: `ADAPTIVE_LORA_REQUEST_SF_START`, `ADAPTIVE_LORA_EARLY_DOWNSHIFT`
