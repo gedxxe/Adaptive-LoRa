@@ -24,9 +24,10 @@ float freshestAge(float rate, float gap) {
     return std::max(0.0f, 1.0f / rate - gap * e / (1.0f - e));
 }
 
-float weightedGain(const FreshnessEstimate& estimate, const FreshnessParams& params, float gain) {
-    const float weight = params.rateWeights ? estimate.ratePerFrame : 1.0f;
-    return weight * estimate.pending * (params.deliveryWeights ? estimate.delivery : 1.0f) * gain;
+float linearAgeGain(const FreshnessEstimate& estimate, const FreshnessParams& params) {
+    const float rateWeight = params.rateWeights ? estimate.ratePerFrame : 1.0f;
+    const float delivery = params.deliveryWeights ? estimate.delivery : 1.0f;
+    return rateWeight * estimate.pending * delivery * (estimate.ageFrames - estimate.packetAgeFrames);
 }
 
 struct GroupPacking {
@@ -58,17 +59,17 @@ Roster packDutyPriced(uint16_t gateway, uint8_t budget, const uint8_t* profiles,
                       const bool* forced, uint64_t availableUs) {
     GroupPacking group;
     uint8_t bestCount = 0, bestForced = 0, forcedCount = 0;
-    float gain = 0, noRequest = 1, bestScore = 0;
+    float groupGain = 0, noRequest = 1, bestScore = 0;
     for (uint16_t k = 0; k < count && group.roster.count < kMaxClients; ++k) {
         const uint8_t p = order[k];
         if (!group.append(registeredId(p, gateway), budget, profiles[p], requestSf[p])) continue;
         const uint8_t n = group.roster.count;
         if (gatewayFrameTxUs(n) > availableUs) break;  // Airtime is nondecreasing in roster size.
         forcedCount += forced[p];
-        gain += index[p];
+        groupGain += index[p];
         noRequest *= 1.0f - pending[p];
         const float expectedUs = beaconAir(n) + (1.0f - noRequest) * (grantAir(n) + kAttempts * feedbackAir(n));
-        const float score = gain / expectedUs;
+        const float score = groupGain / expectedUs;
         if (!bestCount || forcedCount > bestForced || (forcedCount == bestForced && score >= bestScore)) {
             bestCount = n;
             bestForced = forcedCount;
@@ -142,8 +143,9 @@ FreshnessEstimate freshnessEstimate(const PositionHistory& h, uint8_t dataSf, ui
                                                                       : float(frame) + 1.0f;
     e.packetAgeFrames = std::min(e.ageFrames, freshestAge(e.ratePerFrame, gapNow));
     e.costUs = float(requestSlotUs(requestSf) + dataAir(budget, dataSf) + kSlotGuardUs);
+    const float weight = params.rateWeights ? e.ratePerFrame : 1.0f;
     const float gain = std::max(0.0f, e.ageFrames * e.ageFrames - e.packetAgeFrames * e.packetAgeFrames);
-    e.index = weightedGain(e, params, gain);
+    e.index = weight * e.pending * (params.deliveryWeights ? e.delivery : 1.0f) * gain;
     if (params.airtimeNormalized) e.index /= e.costUs * 1.0e-6f;
     const uint32_t waited = h.lastTurn ? turn - h.lastTurn : turn;
     e.forced = waited >= revisitTurns;
@@ -214,7 +216,7 @@ Roster selectFreshness(uint16_t gateway, uint8_t budget, const uint8_t* profiles
     for (uint16_t p = 0; p < registry; ++p) {
         const auto e =
             freshnessEstimate(history[p], profiles[p], requestSf[p], budget, frame, turn, revisit, sweep, params);
-        const float gain = linear ? weightedGain(e, params, e.ageFrames - e.packetAgeFrames) : e.index;
+        const float gain = linear ? linearAgeGain(e, params) : e.index;
         index[p] = std::isfinite(gain) ? gain : 0.0f;
         if (priceDuty) pending[p] = e.pending;
         waited[p] = history[p].lastTurn ? turn - history[p].lastTurn : turn;
