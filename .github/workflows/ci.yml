@@ -57,11 +57,11 @@ jobs:
       - name: Documentation and record consistency
         run: python tools/check_consistency.py 2>&1 | tee ci-logs/consistency.log
       - name: Claim matrix is current
-        run: python tools/experiments/claims.py --check
+        run: python -m tools.experiments.claims --check
       - name: Experiment plans validate
         run: |
           for config in tools/experiments/configs/*.json; do
-            python tools/experiments/runner.py "$config" --out ".ci/plans/$(basename "$config" .json)" --dry-run > /dev/null
+            python -m tools.experiments.runner "$config" --out ".ci/plans/$(basename "$config" .json)" --dry-run > /dev/null
           done
       - name: Dependency pins and third-party inventory
         run: python tools/ci/inventory.py

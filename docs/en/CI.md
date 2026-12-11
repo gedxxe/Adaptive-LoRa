@@ -26,8 +26,8 @@ it. Record a real failure in the [error log](ERROR_LOG.md).
 | Gate | Command | Fails when |
 |---|---|---|
 | Python suites | `python -m unittest discover -s tools -p "test_*.py" -v` | Any test fails, errors or is skipped. The one exception is the RadioLib airtime cross-check, which needs the library source and runs after the default firmware build, where a skip fails. |
-| Documents and records | `python tools/check_consistency.py`, `python tools/experiments/claims.py --check` | A link, anchor, record number, firmware token or stated value disagrees with the source |
-| Experiment plans | `tools/experiments/runner.py CONFIG --dry-run` for every plan | A plan does not validate |
+| Documents and records | `python tools/check_consistency.py`, `python -m tools.experiments.claims --check` | A link, anchor, record number, firmware token or stated value disagrees with the source |
+| Experiment plans | `python -m tools.experiments.runner CONFIG --out DIR --dry-run` for every plan | A plan does not validate |
 | Pins and inventory | `python tools/ci/inventory.py` | An action is not pinned to a full commit SHA, a library or platform is not exact, a lock is stale or unhashed, or [THIRD_PARTY](../../THIRD_PARTY.md) disagrees with a pin or with the packages a firmware build resolved |
 | Native tests | `pio test -e native -v`, also with the SF options | Any case fails. Mbed TLS 3.6.6 comes from the upstream release archive, checked by SHA-256 ([`fetch_mbedtls.sh`](../../tools/ci/fetch_mbedtls.sh)). |
 | Sanitizers | `ADAPTIVE_LORA_SANITIZE=1 pio test -e native` | AddressSanitizer, LeakSanitizer or UndefinedBehaviorSanitizer reports anything; recovery is off. The job also fails if the test program does not link both runtimes. |
