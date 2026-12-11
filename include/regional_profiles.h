@@ -12,7 +12,7 @@
 // Regulatory compliance needs more than these checks: type approval,
 // spurious emissions and the site's own conditions stay with the operator.
 namespace adaptive_lora::regulatory {
-// Format of this table. A changed limit increments the profile revision;
+// Format of this table. A change to applicable limits increments the profile revision;
 // a role record that names an older revision keeps the radio off.
 constexpr uint16_t kTableVersion = 1;
 
@@ -28,7 +28,7 @@ struct Profile {
     const char* name;
     uint32_t bandLowKhz;            // The whole channel lies inside the band.
     uint32_t bandHighKhz;
-    uint32_t maxBandwidthHz;        // Largest permitted channel width.
+    uint32_t maxBandwidthHz;        // Largest permitted channel width; 0: no separate width limit.
     int16_t gatewayEirpDdbm;        // EIRP limits in 0.1 dBm.
     int16_t clientEirpDdbm;
     int16_t gatewayConductedDdbm;   // Conducted output limits in 0.1 dBm.
@@ -40,7 +40,7 @@ struct Profile {
     uint32_t dwellWindowS;
     uint16_t minChannels;           // Channels the regulation requires a transmitter to use.
     bool listenBeforeTalk;          // Required carrier sense before each transmission.
-    bool gatewayBandFilter;         // Gateway needs a declared external band filter.
+    bool gatewayBandFilter;         // Gateway needs a declared compliant band filter.
     Evidence evidence;
 };
 
@@ -52,9 +52,9 @@ struct Profile {
 // row with tools/regional_profiles.py.
 constexpr Profile kProfiles[] = {
     {ProfileId::ID_920_923, 1, "ID_920_923", 920000, 923000, 250000, 260, 200, kNoPowerLimit, kNoPowerLimit, 10000, 10000, 3600, 0, 0, 1, false, true, Evidence::VERIFIED},
-    {ProfileId::US_FCC_15_249, 1, "US_FCC_15_249", 902000, 928000, 500000, -13, -13, kNoPowerLimit, kNoPowerLimit, kNoDutyLimit, kNoDutyLimit, 0, 0, 0, 1, false, false, Evidence::VERIFIED},
-    {ProfileId::US_FCC_15_247_FHSS, 1, "US_FCC_15_247_FHSS", 902000, 928000, 500000, 360, 360, 300, 300, kNoDutyLimit, kNoDutyLimit, 0, 400000, 20, 50, false, false, Evidence::VERIFIED},
-    {ProfileId::EU_868_SRD, 1, "EU_868_SRD", 868000, 868600, 600000, 161, 161, kNoPowerLimit, kNoPowerLimit, 10000, 10000, 3600, 0, 0, 1, false, false, Evidence::NOT_VERIFIED},
+    {ProfileId::US_FCC_15_249, 1, "US_FCC_15_249", 902000, 928000, 0, -13, -13, kNoPowerLimit, kNoPowerLimit, kNoDutyLimit, kNoDutyLimit, 0, 0, 0, 1, false, false, Evidence::VERIFIED},
+    {ProfileId::US_FCC_15_247_FHSS, 2, "US_FCC_15_247_FHSS", 902000, 928000, 500000, 360, 360, 300, 300, kNoDutyLimit, kNoDutyLimit, 0, 400000, 20, 50, false, false, Evidence::VERIFIED},
+    {ProfileId::EU_868_SRD, 2, "EU_868_SRD", 868000, 868600, 0, 161, 161, kNoPowerLimit, kNoPowerLimit, 10000, 10000, 3600, 0, 0, 1, false, false, Evidence::VERIFIED},
 };
 
 constexpr const Profile* find(ProfileId id) {

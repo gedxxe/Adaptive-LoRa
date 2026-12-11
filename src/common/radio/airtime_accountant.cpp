@@ -60,9 +60,9 @@ uint64_t AirtimeAccountant::availableUs(uint64_t nowUs) const {
 bool AirtimeAccountant::admit(uint64_t nowUs, uint32_t airUs) {
     const uint64_t end = nowUs + airUs;
     for (const auto& rule : rules_) {
-        // The window that ends with this transmission holds every earlier
-        // transmission that could still count.
-        if (rule.active && (airUs > rule.limitUs || rule.sum(end) + airUs > rule.limitUs)) {
+        // Keep the earlier charges that could count at any point in the
+        // packet, including the full boot charge if it is still in scope.
+        if (rule.active && (airUs > rule.limitUs || rule.sum(nowUs) + airUs > rule.limitUs)) {
             ++totals_.refused;
             return false;
         }
@@ -81,10 +81,12 @@ void AirtimeAccountant::refund(uint64_t endUs, uint32_t airUs) {
     if (totals_.transmissions) --totals_.transmissions;
 }
 
-void AirtimeAccountant::charge(uint64_t endUs, uint32_t extraUs) {
-    if (!extraUs) return;
-    for (auto& rule : rules_)
-        if (rule.active) rule.add(endUs, extraUs);
+void AirtimeAccountant::complete(uint64_t estimatedEndUs, uint64_t endUs, uint32_t airUs, uint32_t extraUs) {
+    for (auto& rule : rules_) {
+        if (!rule.active) continue;
+        rule.remove(estimatedEndUs, airUs);
+        rule.add(endUs, uint64_t(airUs) + extraUs);
+    }
     totals_.txUs += extraUs;
 }
 

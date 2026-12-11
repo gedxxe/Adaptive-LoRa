@@ -20,34 +20,56 @@ The firmware table is [`include/regional_profiles.h`](../../include/regional_pro
 table version 1. [`tools/regional_profiles.py`](../../tools/regional_profiles.py)
 mirrors it with the source of every limit, and the
 [consistency checker](../../tools/check_consistency.py) compares the two.
-A changed limit increments the profile's revision, and a record that names
+A change to applicable limits increments the profile's revision, and a record that names
 an older revision keeps the radio off.
 
 | Profile | Band | Channel width | EIRP, Gateway / Client | Conducted | Duty cycle | Other rules | Evidence | Firmware result on this board |
 |---|---|---|---|---|---|---|---|---|
-| `ID_920_923` | 920–923 MHz | ≤ 250 kHz | 26 dBm / 20 dBm | — | 1 % per role over 1 h | Gateway needs an external band filter, > 50 dB rejection at 915 and 925 MHz | Verified | Transmits when every check passes |
+| `ID_920_923` | 920–923 MHz | ≤ 250 kHz | 26 dBm / 20 dBm | — | 1 % per transmitter over 1 h | Gateway declares a fitted filter, > 50 dB rejection at 915 and 925 MHz | Verified | Transmits when every check passes |
 | `US_FCC_15_249` | 902–928 MHz | Channel inside the band | −1.3 dBm / −1.3 dBm | — | — | Field strength 50 mV/m at 3 m | Verified | Transmits when every check passes |
-| `US_FCC_15_247_FHSS` | 902–928 MHz | ≤ 500 kHz (20 dB) | 36 dBm / 36 dBm | 30 dBm | — | ≥ 50 hopping channels, ≤ 0.4 s per channel in 20 s | Verified | `rf_hopping_required`: the firmware uses one channel |
-| `EU_868_SRD` | 868.0–868.6 MHz | — | 16.1 dBm / 16.1 dBm | — | 1 % over 1 h | — | NOT VERIFIED | `rf_band_outside_board`: outside the 902–928 MHz RF variant |
+| `US_FCC_15_247_FHSS` | 902–928 MHz | ≤ 500 kHz (20 dB) | 36 dBm / 36 dBm (derived) | 30 dBm with antenna derating | — | 50-channel route, ≤ 0.4 s per channel in 20 s for 20 dB width below 250 kHz | Verified | `rf_hopping_required`: the firmware uses one channel |
+| `EU_868_SRD` | 868.0–868.6 MHz | Channel inside the band | 16.1 dBm / 16.1 dBm (derived) | — | 1 % over 1 h | Duty-cycle alternative to spectrum-access mitigation | Verified | `rf_band_outside_board`: outside the 902–928 MHz RF variant |
 
 Indonesian LPWAN rules motivated the profile system. No profile is a
 global default: a record must name one.
 
+### Provisional bench settings and deployment
+
+915.0 MHz and +22 dBm are board defaults for an authorized bench setup.
+At 0 dBi antenna gain and 0 dB feeder loss, the provisional 1 dB power
+allowance gives +23 dBm estimated EIRP. Neither role passes any listed
+profile with these settings. `ID_920_923` rejects the channel, and
+`US_FCC_15_249` exceeds the −1.3 dBm estimate by 24.3 dB. FHSS
+requires hopping, and the EU profile requires an 868 MHz RF variant.
+
+- `ID_920_923` uses the Indonesian class licence for certified non-cellular LPWAN equipment. Deploy within the certified band, power and duty limits. Verify both equipment roles and the Gateway filter. The technical standard's Gateway definition includes backhaul (annex, chapter I A.3). The firmware role alone does not establish eligibility.
+- `US_FCC_15_249` uses a field-strength rule. A fixed 125 kHz channel can qualify with sufficiently low radiated power, measured fundamental, harmonics and out-of-band emissions, and applicable equipment authorization.
+- `US_FCC_15_247_FHSS` models the ≥ 50-channel path. A deployment needs compliant hop selection, spacing, synchronized reception and per-channel occupancy, plus verified power and emissions. The 237 B SF9 Grant (1.168384 s) and 112 B SF10 DATA (1.107968 s) individually exceed 0.4 s. Hopping alone cannot carry these packets. The separate digital-modulation route needs ≥ 500 kHz **measured 6 dB bandwidth**, power spectral density and emissions compliance. Fixed BW125 cannot use that route. This firmware offers no digital-modulation profile.
+- `EU_868_SRD` uses the EU harmonised non-specific SRD duty-cycle option. It needs an 868 MHz RF variant and equipment and installation that meet the applicable national implementation and conformity requirements.
+
+Revision 2 applies to `US_FCC_15_247_FHSS` and `EU_868_SRD`. A stored
+revision 1 record for these IDs fails with `rf_profile_revision`.
+Schema 3 stays in use. `ID_920_923` and `US_FCC_15_249` keep revision 1.
+The § 15.249 table now represents the absence of a separate regulatory
+channel-width limit. Removing the redundant 500 kHz value leaves every
+fixed BW125 role record's eligibility and historical capture scoring intact.
+
 ### Sources
 
-Retrieved 2026-12-10 from the regulator's or the standard body's own
+Retrieved 2026-12-12 from the regulator's or the standard body's own
 publication.
 
 | Profile | Limit | Document and clause |
 |---|---|---|
 | `ID_920_923` | Band, channel width, EIRP per role, duty cycle per direction | Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024 tentang Standar Teknis Perangkat Telekomunikasi Low Power Wide Area Network Nonseluler, enacted 3 January 2024, Lampiran, Bab II angka 6, Tabel 1 nomor 2: End Node/SS ≤ 100 mW EIRP, Gateway/BS ≤ 400 mW EIRP, ≤ 250 kHz, Uplink ≤ 1 %, Downlink ≤ 1 %. [postel.go.id](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf) |
-| `ID_920_923` | Gateway band filter | The same decree, Lampiran, Bab II angka 7: a Gateway at 920–923 MHz has a filter with out-of-band rejection > 50 dB at 915 MHz and 925 MHz |
+| `ID_920_923` | Gateway band filter | The same decree, Lampiran, Bab II angka 7 requires an integral or separate filter with out-of-band rejection > 50 dB at 915 MHz and 925 MHz. Firmware checks the fitted declaration. |
 | `ID_920_923` | Duty-cycle window | The same decree, Lampiran, Bab III angka 3 huruf c measures duty cycle according to ETSI EN 300 220-1. ETSI EN 300 220-1 V3.1.1 (2017-02), clauses 5.4.1 and 5.4.2: unless otherwise specified the observation period is 1 hour. [etsi.org](https://www.etsi.org/deliver/etsi_en/300200_300299/30022001/03.01.01_60/en_30022001v030101p.pdf) |
-| `ID_920_923` | Class licence | Peraturan Menteri Komunikasi dan Informatika Nomor 2 Tahun 2023 tentang Penggunaan Spektrum Frekuensi Radio Berdasarkan Izin Kelas, enacted 21 March 2023, Lampiran II bagian II nomor 2 (the same EIRP, width and duty cycle) and Pasal 11 ayat (1)–(3): devices meet the technical standard, proven by a certificate. [jdih.komdigi.go.id](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) |
+| `ID_920_923` | Class licence | PM 2/2023 Pasal 11 ayat (1)–(4) requires compliance with the technical standard and applicable operating conditions. PM 2/2025 Pasal I angka 2 replaces the annexes. The replacement Lampiran II bagian II nomor 2 retains the 920–923 MHz row. The row sets EIRP, width and duty limits with no separate conducted-power, dwell, hopping or LBT limits. [PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://jdih.komdigi.go.id/produk_hukum/view/id/949) |
 | `US_FCC_15_249` | Band, fundamental field strength, measurement distance | 47 CFR Ch. I (10-1-25 Edition) 15.249(a) and (c): 902–928 MHz, 50 mV/m at 3 m. [govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) |
 | `US_FCC_15_249` | EIRP | Derived, not regulatory text: EIRP = (E·d)²/30 = 0.75 mW = −1.25 dBm in the far field, rounded down to −1.3 dBm. Compliance is a field-strength measurement. |
-| `US_FCC_15_247_FHSS` | Channels, dwell, width, power, antenna | 47 CFR Ch. I (10-1-25 Edition) 15.247(a)(1)(i), (b)(2) and (b)(4). [govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf) |
-| `EU_868_SRD` | All | NOT VERIFIED. The EU legal instrument was not retrieved. The values are placeholders and the profile never permits transmission. |
+| `US_FCC_15_249` | Emissions and channel access | § 15.249(a), (c)–(e) governs field strength and emissions, with no separate channel-width, conducted-power, dwell, duty, hopping or LBT limit. § 15.249(d) uses the lesser attenuation of 50 dB or the § 15.209 limits for non-harmonic out-of-band emissions. Check equipment authorization under § 15.201(b) for both US routes. [§ 15.249](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) · [§ 15.201](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-201.pdf) |
+| `US_FCC_15_247_FHSS` | Channels, dwell, width, power, antenna | § 15.247(a)(1)(i) sets 902–928 MHz, ≥ 50 frequencies below 250 kHz measured 20 dB width and 0.4 s per channel in 20 s. The separate 250–500 kHz route requires ≥ 25 channels and 0.4 s per channel in 10 s. § 15.247(b)(2), (b)(4) set 1 W conducted with ≥ 50 channels (0.25 W below 50), reduced dB-for-dB above 6 dBi. No additional duty-cycle or LBT limit applies to this path. § 15.247(a)(1), (g)–(h) specify hopping operation. § 15.247(a)(2), (b)(3), (d) and (e) cover digital modulation width, power, emissions and PSD. [§ 15.247](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf) |
+| `EU_868_SRD` | Band, power and access | Decision 2006/771/EC, Annex Table 2 band 48 sets 868–868.6 MHz, 25 mW ERP and the 1 % duty alternative. The Annex definition of duty cycle gives a continuous one-hour window. Band 48 specifies no separate channel width, conducted limit, hopping or dwell requirement. 25 mW ERP converts to 16.1 dBm EIRP rounded down, using 2.15 dB dipole gain. [EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123) |
 
 The Indonesian decree is a scanned document. Its table was read from the
 page images. Device certification under Pasal 11 is outside the firmware.
@@ -70,7 +92,7 @@ check names the reason in `CONFIG_INVALID`, `CONFIG` and `RF_PROFILE`.
 | 8 | The whole 125 kHz channel lies inside the profile band and the board band | `rf_channel_not_permitted` |
 | 9 | The channel width is permitted | `rf_bandwidth_not_permitted` |
 | 10 | A Gateway that needs a band filter declares one | `rf_band_filter_required` |
-| 11 | Requested power + 1.0 dB allowance ≤ conducted limit | `rf_conducted_power_exceeds_limit` |
+| 11 | Requested power within −9 to 22 dBm, plus 1.0 dB allowance and any antenna derating for the conducted limit | `invalid_tx_power`, `rf_conducted_power_exceeds_limit` |
 | 12 | Requested power + 1.0 dB + antenna gain − feeder loss ≤ the role's EIRP limit | `rf_eirp_exceeds_limit` |
 | 13 | The longest packet, a 237 B Grant at SF9 (1.168 s), fits each dwell and duty limit | `rf_dwell_exceeds_limit`, `rf_duty_cycle_below_one_packet` |
 
@@ -127,13 +149,13 @@ link logs `airtime_refused` and the radio is not touched.
   charges each transmission to the bucket of its end time. It sums 65
   buckets, so the sum covers every window that ends at the current time
   and overcounts by at most one bucket, 56.25 s for a 1 h window. It can
-  refuse early, never late. A transmission is admitted only if the window
-  that ends with it stays within the limit.
+  refuse early. The accountant checks the window at packet start against
+  the entire new packet, including when an older bucket expires mid-packet.
 - **Charged time.** The computed airtime at the current SF is charged at
   admission. A launch that expires before SET_TX is refunded. At TX_DONE
   the measured time from the transmit call exceeds the computed airtime
-  by staging and IRQ latency; the excess is charged as well. A TX timeout
-  charges the whole 2 s hardware deadline.
+  by staging and IRQ latency. The full charge moves to the completion
+  bucket, including any excess. A TX timeout charges the whole 2 s hardware deadline.
 - **Actual and reserved time.** `tx_us` counts charged transmit time.
   `reserved_tx_us` counts the worst-case transmit time of the frames the
   link admitted and `calendar_us` the calendar time those frames occupy.
@@ -149,8 +171,8 @@ link logs `airtime_refused` and the radio is not touched.
 - **Reset.** A reset loses the history and the board has no clock that
   survives a power cycle. The accountant therefore charges the full
   limit at boot, as if the whole budget had been used just before the
-  reset. Under a 1 h duty cycle a board does not transmit for 3656.25 s
-  after any reset, watchdog reset or power cycle. A persisted record could
+  reset. Under a 1 h duty cycle the board waits at least 3600 s and up to
+  3656.25 s after reset, depending on bucket alignment. A persisted record could
   shorten this only with a bounded write-ahead of the budget and a clock
   that survives a power cycle; this firmware has neither, so it does not
   claim the shorter wait.
@@ -165,6 +187,14 @@ stays in provisioning with `schedule_gateway_frame_exceeds_access_rule` or
 `schedule_client_frame_exceeds_access_rule`. Otherwise `SCHEDULE_CONFIG`
 reports the worst frame times, the Gateway frames per window and the
 average frame spacing the duty cycle allows.
+
+Run `python tools/regional_profiles.py` for the offline JSON compliance
+report. It gives nominal offered TX time per hour for each role and SF,
+the frame reservation ceilings and their margins to the duty or dwell
+limits. At the 64 B ceiling and 15 s period the all-SF7 Gateway calendar
+offers 891.126 s/h and the SF10 Client offers 1241.088 s/h before any
+throttling. Against 36 s/h those margins are −855.126 and −1205.088 s/h.
+EIRP, antenna gain, occupied bandwidth and emissions are NOT MEASURED.
 
 Model output of `python tools/model_multiclient.py --regulatory`
 (analytical; airtime from the PHY equations; no measured timing). The
@@ -185,7 +215,7 @@ transmission per hour. [Log](../../logs/test/iteration-056-models.log)
 
 With 32 B payloads. One registered Client is limited by its own budget:
 its worst-case frame, a Request and four DATA attempts, all at SF10,
-takes 4.188 s, so 8 frames fit an hour. After every reset add 3,656 s under
+takes 4.188 s, so 8 frames fit an hour. After reset add up to 3,656.25 s under
 `ID_920_923`. The payload ceiling changes these numbers little, because
 Gateway control transmissions dominate: at 128 SF7 Clients the service
 interval is 15,956 s at 16, 32 and 64 B.
@@ -267,7 +297,7 @@ documented conservative assumption still to be measured with the
 | Hardware TX timeout | 2 s | Longest DATA 1.108 s + 160 ms guard < 2 s, a build-time assertion | Computed |
 | Power allowance | 1.0 dB | Excess of conducted over requested power | Provisional |
 | Accountant overcount | ≤ 1 bucket | 1/64 of the window | Design bound |
-| Silence after reset | window + 1 bucket | 3,656.25 s for 1 h | Design bound |
+| Silence after reset | window to window + 1 bucket | 3,600 to 3,656.25 s for 1 h | Design bound |
 | Beacon signing lead | 220 ms | Signed control launch window, ahead of the lattice point | Derived |
 | Beacon launch window | 60 ms | Request and DATA launch window, after the lattice point | Derived from provisional terms |
 | Beacon freshness bound | 80 ms + 100 ppm of the gap | Two launch windows' spread plus the retune lead; assumed clock error | Provisional |

@@ -16,8 +16,8 @@ namespace adaptive_lora {
 //
 // A reset loses the history. configure() therefore charges the full limit
 // at boot, as if the node had used its whole budget just before the reset:
-// a rule with a limit allows no transmission until one window and one
-// bucket after boot. Actual transmit time and reserved calendar time are
+// a rule with a limit allows no transmission for at least one window and
+// up to one additional bucket after boot. Actual and reserved calendar time are
 // counted apart.
 class AirtimeAccountant {
 public:
@@ -32,9 +32,8 @@ public:
     bool admit(uint64_t nowUs, uint32_t airUs);
     // Return a charge for a transmission that never reached SET_TX.
     void refund(uint64_t endUs, uint32_t airUs);
-    // Charge transmit time beyond the admitted airtime, measured at TX_DONE or
-    // assumed after a TX timeout.
-    void charge(uint64_t endUs, uint32_t extraUs);
+    // Settle the charge in the completion bucket after TX, including any overrun.
+    void complete(uint64_t estimatedEndUs, uint64_t endUs, uint32_t airUs, uint32_t extraUs);
     // Admit a frame whose transmissions may need up to txUs, while the frame
     // occupies calendarUs. It charges nothing: admit() charges each packet.
     bool reserveFrame(uint64_t nowUs, uint64_t txUs, uint64_t calendarUs);
