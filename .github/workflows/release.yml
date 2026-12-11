@@ -17,6 +17,11 @@ on:
       - tools/ci/inventory.py
       - tools/ci/release_manifest.py
       - tools/ci/reproducible_build.sh
+      - tools/ci/size_budget.json
+      - tools/ci/fetch_mbedtls.sh
+      - tools/ci/platformio.txt
+      - tools/ci/requirements.txt
+      - tools/native_secure_crypto.py
       - tools/reproducible_build.py
       - platformio.ini
 
@@ -55,17 +60,25 @@ jobs:
           python -m pip install --require-hashes -r tools/ci/platformio.txt
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.platformio
-          key: pio-native-${{ runner.os }}-${{ hashFiles('platformio.ini', 'tools/ci/platformio.txt') }}
+          path: |
+            ~/.platformio/platforms
+            ~/.platformio/packages
+          key: pio-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('platformio.ini', 'tools/ci/platformio.txt') }}
       - name: Fetch the pinned Mbed TLS sources
         run: echo "ADAPTIVE_LORA_MBEDTLS_DIR=$(sh tools/ci/fetch_mbedtls.sh "$RUNNER_TEMP/mbedtls" | tail -1)" >> "$GITHUB_ENV"
-      - name: Verification matrix
+      - name: Python, documentation and native tests
         run: |
           mkdir -p ci-logs
           python -m unittest discover -s tools -p "test_*.py" -v 2>&1 | tee ci-logs/python.log
           python tools/check_consistency.py 2>&1 | tee ci-logs/consistency.log
+          python -m tools.experiments.claims --check 2>&1 | tee ci-logs/claims.log
           python tools/ci/inventory.py
           pio test -e native -v 2>&1 | tee ci-logs/native.log
+      - name: Native tests with SF options
+        env:
+          PLATFORMIO_BUILD_DIR: .pio/native-sf-options
+          PLATFORMIO_BUILD_FLAGS: -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1
+        run: pio test -e native -v 2>&1 | tee ci-logs/native-sf-options.log
       - name: Known vulnerabilities in locked packages
         run: python tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -91,6 +104,15 @@ jobs:
         run: python -m pip install --require-hashes -r tools/ci/platformio.txt
       - name: Reproducible build
         run: sh tools/ci/reproducible_build.sh "$FIRMWARE_ENV" ci-logs
+      - name: Application-only build and resource budget
+        env:
+          PLATFORMIO_BUILD_DIR: .pio/secure-app-build
+          PLATFORMIO_BUILD_FLAGS: -DADAPTIVE_LORA_SECURE_APP_ONLY=1
+        run: |
+          pio run -e "$FIRMWARE_ENV" 2>&1 | tee ci-logs/app-only.log
+          python tools/ci/firmware_report.py --log ci-logs/app-only.log \
+            --build-dir "$PLATFORMIO_BUILD_DIR/$FIRMWARE_ENV" --variant app-only \
+            --out ci-logs/app-only-report.json
       - name: Budget, inventory and release directory
         env:
           REPOSITORY: ${{ github.repository }}

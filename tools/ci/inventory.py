@@ -76,8 +76,9 @@ def check_platformio(root):
         if not section.startswith("env:"):
             continue
         platform = config[section].get("platform", "").strip()
-        if platform != "native" and not re.match(r"^https://\S+/releases/download/[^/]+/\S+\.zip$", platform):
-            errors.append(f"platformio.ini [{section}]: platform must be a release archive, not {platform!r}")
+        pinned_native = platform.startswith("platformio/native@") and EXACT.fullmatch(platform.split("@", 1)[1])
+        if not pinned_native and not re.fullmatch(r"https://\S+/releases/download/[^/]+/\S+\.zip", platform):
+            errors.append(f"platformio.ini [{section}]: platform needs an exact native pin or release archive, not {platform!r}")
         for dependency in config[section].get("lib_deps", "").split():
             _, _, version = dependency.partition("@")
             if not EXACT.match(version):

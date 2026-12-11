@@ -1,0 +1,22 @@
+$ python .pio/audit-bom-red.py (baseline report reader)
+test_build_report_accepts_powershell_utf8_bom_and_paths_with_spaces (test_ci_tools.FirmwareReportTests.test_build_report_accepts_powershell_utf8_bom_and_paths_with_spaces) ... FAIL
+
+======================================================================
+FAIL: test_build_report_accepts_powershell_utf8_bom_and_paths_with_spaces (test_ci_tools.FirmwareReportTests.test_build_report_accepts_powershell_utf8_bom_and_paths_with_spaces)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "PROJECT\tools\test_ci_tools.py", line 58, in test_build_report_accepts_powershell_utf8_bom_and_paths_with_spaces
+    self.assertEqual(1796941398, json.loads(report.read_text(encoding="utf-8"))["source_date_epoch"])
+AssertionError: 1796941398 != None
+
+----------------------------------------------------------------------
+Ran 1 test in 0.354s
+
+FAILED (failures=1)
+ram: 56896 B (+0 B against the baseline 56896 B, budget 61440 B)
+flash: 475728 B (+0 B against the baseline 475728 B, budget 524288 B)
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.elf  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  bootloader.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  partitions.bin  4 B
+Exit code: 1
