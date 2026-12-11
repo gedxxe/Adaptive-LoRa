@@ -188,10 +188,12 @@ struct TurnModel {
         std::fill_n(boosts, n, kControlSf);
     }
     template <typename Productive>
-    void run(uint32_t turns, Productive productive, const FreshnessParams& params = kFreshnessParams) {
+    void run(uint32_t turns, Productive productive, const FreshnessParams& params = kFreshnessParams,
+             GatewayDutyBudget duty = {}) {
         for (uint32_t turn = 1; turn <= turns; ++turn) {
-            const auto roster = selectFreshness(1, 32, profiles, boosts, history, registry, turn, turn, params);
+            const auto roster = selectFreshness(1, 32, profiles, boosts, history, registry, turn, turn, params, duty);
             checkGroup(roster, 1, registry, 32, profiles, boosts);
+            TEST_ASSERT_TRUE(gatewayFrameTxUs(roster.count) <= duty.availableUs);
             for (uint8_t i = 0; i < roster.count; ++i) {
                 const uint16_t p = registryPosition(roster.nodes[i].id, 1);
                 if (lastTurn[p]) maxGap[p] = std::max(maxGap[p], turn - lastTurn[p]);
@@ -227,6 +229,68 @@ void revisit_bound_holds_against_a_hostile_demand_mix() {
     std::printf("REVISIT,registry=40,sweep=%lu,bound=%lu,worst_gap=%lu\n", static_cast<unsigned long>(sweep),
                 static_cast<unsigned long>(bound), static_cast<unsigned long>(worst));
     TEST_ASSERT_TRUE(worst <= bound);
+}
+
+void duty_pricing_keeps_the_revisit_bound_with_one_affordable_slot() {
+    constexpr uint16_t clients = 40;
+    constexpr uint32_t turns = 3000;
+    for (const auto mode : {GatewayDutyPricing::SQUARED_AGE, GatewayDutyPricing::LINEAR_AGE}) {
+        TurnModel model(clients);
+        for (uint16_t p = 0; p < clients; ++p) model.profiles[p] = uint8_t(kBaseSf + p % 4);
+        FreshnessParams params;
+        params.gatewayDutyPricing = mode;
+        const auto sweep = rotationSweepFrames(1, 32, model.profiles, model.boosts, clients);
+        TEST_ASSERT_TRUE(sweep > 0);
+        const auto bound = params.revisitFactor * sweep + clients - 1;
+        const GatewayDutyBudget duty{gatewayFrameTxUs(1), true};
+        model.run(turns, [](uint16_t p, uint32_t) { return p % 2 == 0; }, params, duty);
+        for (uint16_t p = 0; p < clients; ++p) {
+            TEST_ASSERT_TRUE(model.lastTurn[p] > 0);
+            TEST_ASSERT_TRUE(model.maxGap[p] <= bound);
+            TEST_ASSERT_TRUE(turns - model.lastTurn[p] <= bound);
+        }
+    }
+}
+
+void duty_pricing_is_deterministic_and_inert_with_headroom() {
+    TurnModel model(16);
+    constexpr uint32_t frame = 100, turn = 7;
+    for (uint16_t p = 0; p < model.registry; ++p) {
+        auto& history = model.history[p];
+        history.turn(frame - 1, turn - 1);
+        history.request();
+        history.delivery(p ? frame : 1);
+    }
+    FreshnessParams params;
+    const auto choose = [&](GatewayDutyBudget duty) {
+        return selectFreshness(1, 32, model.profiles, model.boosts, model.history, model.registry, frame, turn,
+                               params, duty);
+    };
+    const auto ordinary = choose({});
+    TEST_ASSERT_GREATER_THAN_UINT8(1, ordinary.count);
+    constexpr uint64_t window = 3600000000ull, bucket = window / 64, limit = window / 10;
+    const GatewayDutyBudget headroom = gatewayDutyBudget(limit, limit, 0, window, bucket);
+    TEST_ASSERT_FALSE(headroom.binding);
+    const auto left = gatewayFrameTxUs(kMaxClients);
+    const auto binding = gatewayDutyBudget(left, limit, limit - left, window, bucket);
+    TEST_ASSERT_TRUE(binding.binding);
+    for (const auto mode : {GatewayDutyPricing::SQUARED_AGE, GatewayDutyPricing::LINEAR_AGE}) {
+        params.gatewayDutyPricing = mode;
+        for (const GatewayDutyBudget duty : {GatewayDutyBudget{}, headroom}) {
+            const auto same = choose(duty);
+            TEST_ASSERT_EQUAL_UINT8(ordinary.count, same.count);
+            for (uint8_t i = 0; i < same.count; ++i) {
+                TEST_ASSERT_EQUAL_UINT16(ordinary.nodes[i].id, same.nodes[i].id);
+                TEST_ASSERT_EQUAL_UINT8(ordinary.nodes[i].budget, same.nodes[i].budget);
+                TEST_ASSERT_EQUAL_UINT8(ordinary.nodes[i].requestSf, same.nodes[i].requestSf);
+            }
+        }
+        for (unsigned i = 0; i < 8; ++i) {
+            const auto priced = choose(binding);
+            TEST_ASSERT_EQUAL_UINT8(1, priced.count);
+            TEST_ASSERT_EQUAL_UINT16(registeredId(0, 1), priced.nodes[0].id);
+        }
+    }
 }
 
 // With identical positions that always have data, the policy settles into
@@ -419,6 +483,8 @@ int main() {
     RUN_TEST(estimates_follow_poll_outcomes);
     RUN_TEST(saturation_guard_breaks_the_poll_rate_feedback);
     RUN_TEST(revisit_bound_holds_against_a_hostile_demand_mix);
+    RUN_TEST(duty_pricing_keeps_the_revisit_bound_with_one_affordable_slot);
+    RUN_TEST(duty_pricing_is_deterministic_and_inert_with_headroom);
     RUN_TEST(homogeneous_demand_is_served_in_round_robin_order);
     RUN_TEST(clients_accept_any_increasing_registered_group);
     RUN_TEST(freshness_rule_serves_mixed_reporting_better_end_to_end);

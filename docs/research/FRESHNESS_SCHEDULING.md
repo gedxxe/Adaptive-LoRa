@@ -616,6 +616,63 @@ replays the older ablations and the analytical airtime table. The fifth
 command times the selector on the host.
 [Supplemental audit](../../logs/test/iteration-062-research-freshness.log)
 
+## Gateway duty pricing (iteration 064)
+
+The two opt-in policies compare calendar-feasible prefixes of a ranked
+roster. They divide the sum of the positions' age gains by the expected
+Gateway TX airtime. The Beacon always contributes to the estimate. The
+Grant and four signed bitmaps contribute in proportion to the chance of
+at least one valid Request, using independent predictions from poll
+history. The ratio policy uses the original squared-age gain. The
+linear policy uses the linear drop in age with the learned rate as an
+inverse-period proxy. The linear gain also orders unforced positions.
+
+Pricing is active when the duty limit can bind at a full roster every
+lattice frame and the remaining duty headroom cannot cover that worst
+case for one accountant bucket plus the current frame. Admitted
+prefixes still hold the full frame TX reservation under all access
+rules. The oldest forced position is first in every considered prefix,
+so the revisit bound remains in sent frames. Both policies use fixed
+buffers and keep the selector's `O(N log N + N × G²)` time bound. The
+wire format, calendar, regional profiles and accounting are unchanged.
+
+The baseline replay reproduced the 10 % regression on the current
+engine. Mean normalized age was 1.599 for freshness and 1.452 for
+rotation (paired difference +0.147, 95 % t interval [0.082, 0.213],
+50 seeds). At 1 % it was 8.083 and 10.170 (−2.088, [−3.299, −0.877],
+60 seeds). These were the 16-Client, 24-hour, two-class periodic cases
+with the LEGACY SF policy. The 1 % and 10 % budgets are model settings.
+
+| MODEL policy | Duty budget | Paired seeds | Mean normalized age | Difference from rotation (95 % t) | Difference from freshness (95 % t) |
+|---|---|---:|---:|---:|---:|
+| Squared-age ratio | Unconstrained | 10 | 0.753 | −0.159 [−0.193, −0.124] | 0 [0, 0] |
+| Squared-age ratio | 10 % | 50 | 1.483 | +0.031 [−0.027, 0.089] | −0.116 [−0.169, −0.064] |
+| Squared-age ratio | 1 % | 60 | 7.795 | −2.376 [−3.603, −1.148] | −0.288 [−0.485, −0.091] |
+| Linear-age ratio | Unconstrained | 20 | 0.748 | −0.134 [−0.167, −0.100] | 0 [0, 0] |
+| Linear-age ratio | 10 % | 60 | 1.879 | +0.438 [0.356, 0.521] | +0.289 [0.236, 0.343] |
+| Linear-age ratio | 1 % | 60 | 7.941 | −1.833 [−2.881, −0.786] | +0.027 [−0.090, 0.145] |
+
+The squared-age ratio improved on freshness in both duty scenarios.
+It sent 147.6 frames/h at 10 %, against 143.3 for freshness and 168.6
+for rotation. Its fast- and slow-class normalized ages were 4.192 and
+0.770, compared with 4.175 and 0.737 for rotation. The linear-age rule
+sent 130.9 frames/h at 10 %, with Requests in 72.7 % of its sent frames
+against 59.7 % for the squared-age ratio on the same seeds. It delivered
+a larger fraction of generated samples (0.603 against 0.554) and both
+classes had higher age. Both hypotheses failed their full promotion
+criterion. Both policies stay opt-in. Physical results are NOT MEASURED.
+
+The [first plan](../../tools/experiments/configs/iteration_064_duty_ratio.md)
+used seeds starting at 1000. The
+[second plan](../../tools/experiments/configs/iteration_064_duty_linear.md)
+started at 1060. The logs contain the seed lists, stopping reason,
+contrasts and full metric families.
+[Baseline](../../logs/test/iteration-064-duty-baseline.log) ·
+[Squared-age ratio](../../logs/test/iteration-064-duty-ratio.log) ·
+[Linear-age ratio](../../logs/test/iteration-064-duty-linear.log) ·
+[Squared-age traces](../../logs/test/iteration-064-duty-ratio-trace.log) ·
+[Linear-age traces](../../logs/test/iteration-064-duty-linear-trace.log)
+
 ## Next steps
 
 - Bench comparison of both rules with the same Clients and reporting mix

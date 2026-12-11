@@ -8,11 +8,18 @@
 #include "common/protocol/freshness_scheduler.h"
 
 namespace adaptive_lora {
+class AirtimeAccountant;
+class RadioDriver;
+
 class MulticlientLink {
 public:
     // One Gateway or Client of the wire-v7 rotating schedule. The registry
     // size comes from the loaded credentials. adaptDataSf false keeps DATA at SF7.
     MulticlientLink(const DeviceConfig& config, RadioTransport& radio, SerialLogger& log,
+                    PayloadPort& payload, uint16_t registered, uint8_t payloadCeiling,
+                    SecureLink& security, bool adaptDataSf = true, AdrRule adrRule = kFirmwareAdrRule,
+                    multiclient::SchedulerRule scheduler = multiclient::kFirmwareSchedulerRule);
+    MulticlientLink(const DeviceConfig& config, RadioDriver& radio, SerialLogger& log,
                     PayloadPort& payload, uint16_t registered, uint8_t payloadCeiling,
                     SecureLink& security, bool adaptDataSf = true, AdrRule adrRule = kFirmwareAdrRule,
                     multiclient::SchedulerRule scheduler = multiclient::kFirmwareSchedulerRule);
@@ -70,8 +77,8 @@ private:
     void admitProfiles();
     size_t adrIndex(uint8_t slot) const;
     uint32_t opportunity(uint8_t slot) const;
-    multiclient::Roster nextGroup(multiclient::Rotation& rotation, uint32_t frame) const;
-    bool selectGroup();
+    multiclient::Roster nextGroup(multiclient::Rotation& rotation, uint32_t frame, uint64_t now) const;
+    void selectGroup(const multiclient::Roster& group, uint16_t next);
     bool expectedSecurePacket(const RadioEvent& event, uint64_t receivedAt) const;
     bool replacesUnconfirmedAnchor(uint64_t start, uint32_t frame) const;
     SecureLink& security_;
@@ -80,6 +87,7 @@ private:
 
     DeviceConfig config_;
     RadioTransport& radio_;
+    const AirtimeAccountant* gatewayAirtime_ = nullptr;
     SerialLogger& log_;
     PayloadPort& payload_;
     const bool adaptDataSf_;
