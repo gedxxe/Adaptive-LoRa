@@ -386,6 +386,8 @@ def check(root):
         absent = [token for token in tokens if token not in text]
         if absent:
             errors.append(f"{name}: serial status and provisioning tokens must match the firmware ({absent[0]})")
+        if any(value != wire for value in re.findall(r"`protocol=([^`\s]+)`", text)):
+            errors.append(f"{name}: serial status must report protocol={wire} in every example")
         for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", text):
             if found not in environments:
                 errors.append(f"{name}: unknown build environment {found}")

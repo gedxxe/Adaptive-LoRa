@@ -5194,3 +5194,8 @@ coverage, certification or bounded storage latency on a board.
   `heltec_wifi_lora_32_V3_secure`, wire v7, schedule 4, schema 3.
   No board operation was performed. B8, B10 and pilot acceptance remain
   open. Use the associated candidate CI and Nightly for exact-head checks.
+- The first PR CI exposed an ambiguous wire-version check. After adding
+  a second serial example, one correct token could hide a conflicting
+  example. The checker now rejects any conflicting protocol token, and
+  both the negative fixture and current-document check pass.
+  [First CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48993455005)
