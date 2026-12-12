@@ -151,6 +151,9 @@ link logs `airtime_refused` and the radio is not touched.
   and overcounts by at most one bucket, 56.25 s for a 1 h window. It can
   refuse early. The accountant checks the window at packet start against
   the entire new packet, including when an older bucket expires mid-packet.
+  The pending charge stays outside the bucket ring until completion or
+  until its estimated end has passed. Refunding an expired launch cannot
+  evict an older charge that still counts.
 - **Charged time.** The computed airtime at the current SF is charged at
   admission. A launch that expires before SET_TX is refunded. At TX_DONE
   the measured time from the transmit call exceeds the computed airtime

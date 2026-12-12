@@ -1,0 +1,22 @@
+python -m pip install click<8.4,>=8.0.4 reedsolo<1.8,>=1.5.3 markdown-it-py>=2.2.0
+Collecting click<8.4,>=8.0.4
+  Using cached click-8.3.3-py3-none-any.whl.metadata (2.6 kB)
+Collecting reedsolo<1.8,>=1.5.3
+  Using cached reedsolo-1.7.0-py3-none-any.whl.metadata (23 kB)
+Collecting markdown-it-py>=2.2.0
+  Downloading markdown_it_py-4.3.0-py3-none-any.whl.metadata (7.9 kB)
+Requirement already satisfied: colorama in <user-profile>\.platformio\penv\Lib\site-packages (from click<8.4,>=8.0.4) (0.4.6)
+Requirement already satisfied: mdurl~=0.1 in <user-profile>\.platformio\penv\Lib\site-packages (from markdown-it-py>=2.2.0) (0.1.2)
+Using cached click-8.3.3-py3-none-any.whl (110 kB)
+Using cached reedsolo-1.7.0-py3-none-any.whl (32 kB)
+Downloading markdown_it_py-4.3.0-py3-none-any.whl (96 kB)
+Installing collected packages: reedsolo, markdown-it-py, click
+
+Successfully installed click-8.3.3 markdown-it-py-4.3.0 reedsolo-1.7.0
+
+[notice] A new release of pip is available: 26.2.2 -> 26.3.1
+[notice] To update, run: <user-profile>\.platformio\penv\Scripts\python.exe -m pip install --upgrade pip
+Exit code 0
+python -m pip check
+No broken requirements found.
+Exit code 0

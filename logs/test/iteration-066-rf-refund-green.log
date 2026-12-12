@@ -1,0 +1,5 @@
+Compile the duty-bucket rollover regression against the revised AirtimeAccountant.
+Compile exit code 0
+Prior charge after refund: 18000000 us (expected 18000000 us).
+Admitted another 18000001 us before rollover: no (expected no).
+Regression exit code 0

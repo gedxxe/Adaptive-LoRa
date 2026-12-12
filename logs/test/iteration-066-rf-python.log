@@ -1,0 +1,63 @@
+python tools/check_consistency.py
+PASS: selected current-document consistency (0 errors)
+Exit code 0
+python -m tools.experiments.claims --check
+Exit code 0
+python -m unittest discover -s tools -p test_*.py
+MODEL ROTATION seeds 1–20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1–20 aoi_norm_mean 059=0.6847 058=0.7866
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=1.481164
+......................FFF.....................................................................................................s.....s.................s.....................................................no .su files for src/ found; build with -fstack-usage first
+..
+======================================================================
+FAIL: test_rotation_and_freshness_and_reset_production_fixtures (test_bench_acceptance.AcceptanceTests.test_rotation_and_freshness_and_reset_production_fixtures) (scenario='host-rotation')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_bench_acceptance.py", line 58, in test_rotation_and_freshness_and_reset_production_fixtures
+    self.assertNotIn("FAIL", results.values())
+AssertionError: 'FAIL' unexpectedly found in dict_values(['PASS', 'FAIL', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED'])
+
+======================================================================
+FAIL: test_rotation_and_freshness_and_reset_production_fixtures (test_bench_acceptance.AcceptanceTests.test_rotation_and_freshness_and_reset_production_fixtures) (scenario='host-freshness')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_bench_acceptance.py", line 58, in test_rotation_and_freshness_and_reset_production_fixtures
+    self.assertNotIn("FAIL", results.values())
+AssertionError: 'FAIL' unexpectedly found in dict_values(['PASS', 'FAIL', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED'])
+
+======================================================================
+FAIL: test_rotation_and_freshness_and_reset_production_fixtures (test_bench_acceptance.AcceptanceTests.test_rotation_and_freshness_and_reset_production_fixtures) (scenario='host-reset')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_bench_acceptance.py", line 58, in test_rotation_and_freshness_and_reset_production_fixtures
+    self.assertNotIn("FAIL", results.values())
+AssertionError: 'FAIL' unexpectedly found in dict_values(['PASS', 'FAIL', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'NOT MEASURED', 'PASS', 'PASS', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED'])
+
+----------------------------------------------------------------------
+Ran 204 tests in 7735.164s
+
+FAILED (failures=3, skipped=3)
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time
+Exit code 1
+Retry with Sect. 15.249 revision 1 retained
+python tools/check_consistency.py
+PASS: selected current-document consistency (0 errors)
+Exit code 0
+python -m tools.experiments.claims --check
+Exit code 0
+python -m unittest discover -s tools -p test_*.py
+MODEL ROTATION seeds 1–20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1–20 aoi_norm_mean 059=0.6847 058=0.7866
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=0.885146
+............................................................................................................................s.....s.......................................................................no .su files for src/ found; build with -fstack-usage first
+..
+----------------------------------------------------------------------
+Ran 204 tests in 2061.868s
+
+OK (skipped=2)
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time
+Exit code 0

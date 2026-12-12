@@ -627,6 +627,29 @@ void test_actual_completion_bucket_retains_the_full_packet() {
     TEST_ASSERT_EQUAL_UINT64(0, f.d.airtime().usedUs(0, boundary + 65 * bucket));
 }
 
+void test_refund_across_bucket_boundary_keeps_prior_airtime() {
+    using regulatory::ProfileId;
+    for (const auto id : {ProfileId::ID_920_923, ProfileId::US_FCC_15_247_FHSS, ProfileId::EU_868_SRD}) {
+        const auto rules = regulatory::accessRules(*regulatory::find(id), true);
+        const unsigned ruleIndex = rules.dwell.active() ? 1 : 0;
+        const auto rule = ruleIndex ? rules.dwell : rules.duty;
+        const uint64_t bucket = rule.windowUs / AirtimeAccountant::kBucketsPerWindow;
+        const uint64_t firstEnd = 70 * bucket + bucket / 2;
+        const uint64_t rollover = 135 * bucket;
+        const auto halfBudget = uint32_t(rule.limitUs / 2);
+
+        AirtimeAccountant counter;
+        counter.configure(rules, 0);
+        TEST_ASSERT_TRUE(counter.admit(firstEnd - halfBudget, halfBudget));
+        counter.complete(firstEnd, 0);
+        TEST_ASSERT_TRUE(counter.admit(rollover - 1, halfBudget));
+        counter.refund();
+        TEST_ASSERT_EQUAL_UINT64(halfBudget, counter.usedUs(ruleIndex, rollover - 1));
+        TEST_ASSERT_FALSE(counter.admit(rollover - 1, halfBudget + 1));
+        TEST_ASSERT_TRUE(counter.admit(rollover, uint32_t(rule.limitUs)));
+    }
+}
+
 void test_packet_charge_is_visible_immediately_after_early_completion() {
     Fixture f; f.init();
     const auto air = headerAir();
@@ -727,6 +750,7 @@ int main(int, char**) {
     RUN_TEST(test_profile_packet_and_frame_budgets);
     RUN_TEST(test_profile_budget_exact_fill_and_window_boundary);
     RUN_TEST(test_actual_completion_bucket_retains_the_full_packet);
+    RUN_TEST(test_refund_across_bucket_boundary_keeps_prior_airtime);
     RUN_TEST(test_packet_charge_is_visible_immediately_after_early_completion);
     RUN_TEST(test_without_rules_every_transmission_is_admitted);
     return UNITY_END();

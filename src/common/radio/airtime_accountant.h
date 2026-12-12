@@ -31,9 +31,9 @@ public:
     // Admit and charge one transmission of airUs starting now. False refuses it.
     bool admit(uint64_t nowUs, uint32_t airUs);
     // Return a charge for a transmission that never reached SET_TX.
-    void refund(uint64_t endUs, uint32_t airUs);
+    void refund();
     // Settle the charge in the completion bucket after TX, including any overrun.
-    void complete(uint64_t estimatedEndUs, uint64_t endUs, uint32_t airUs, uint32_t extraUs);
+    void complete(uint64_t endUs, uint32_t extraUs);
     // Admit a frame whose transmissions may need up to txUs, while the frame
     // occupies calendarUs. It charges nothing: admit() charges each packet.
     bool reserveFrame(uint64_t nowUs, uint64_t txUs, uint64_t calendarUs);
@@ -64,9 +64,12 @@ private:
         bool valid[kSlots]{};
         uint64_t sum(uint64_t atUs) const;
         void add(uint64_t atUs, uint64_t amount);
-        void remove(uint64_t atUs, uint64_t amount);
     };
     Rule rules_[2];
     Totals totals_;
+    // A future bucket can share a slot with an older bucket still in scope.
+    // Keep the pending charge outside the ring until its end is known or past.
+    uint64_t pendingEndUs_ = 0;
+    uint32_t pendingAirUs_ = 0;
 };
 }  // namespace adaptive_lora
