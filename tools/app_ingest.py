@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 MAX_BODY = 58
+SEQUENCE_SPACE = 1 << 16
 MAX_FRAME = len(b"ALORA1,65534,4294967295,65535,4294967295,4294967295,58,\n") + 2 * MAX_BODY
 FRAME = re.compile(rb"ALORA1,([0-9]{1,5}),([0-9]{1,10}),([0-9]{1,5}),"
                    rb"([0-9]{1,10}),([0-9]{1,10}),([0-9]{1,2}),([0-9a-f]*)\n")
@@ -46,6 +47,7 @@ def ingest(source, destination, report):
         raise FileExistsError("The output directory already exists.")
     per_client = defaultdict(dict)
     sequences = defaultdict(list)
+    highest = {}
     client_boots = {}
     gateway_boot = None
     boundaries = []
@@ -65,7 +67,13 @@ def ingest(source, destination, report):
         client_boots[record.client] = record.client_boot
 
         records = per_client[record.client]
-        key = record.stream, record.sequence
+        stream = record.client, record.stream
+        reference = highest.get(stream, record.sequence)
+        # Match the firmware's 16-bit serial-number ordering across a wrap.
+        half = SEQUENCE_SPACE // 2
+        position = reference + (record.sequence - reference + half) % SEQUENCE_SPACE - half
+        highest[stream] = max(reference, position)
+        key = record.stream, position
         existing = records.get(key)
         if existing is not None:
             if existing.body_hex != record.body_hex:
@@ -73,7 +81,7 @@ def ingest(source, destination, report):
             duplicates += 1
             continue
         records[key] = record
-        sequences[record.client, record.stream].append(record.sequence)
+        sequences[stream].append(position)
 
     with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
         pending = Path(staging) / "records"
@@ -95,7 +103,9 @@ def ingest(source, destination, report):
         for before, after in zip(ordered, ordered[1:]):
             if after > before + 1:
                 missing += after - before - 1
-                print(f"gap client={client} stream={stream} first={before + 1} last={after - 1}", file=report)
+                first = (before + 1) % SEQUENCE_SPACE
+                last = (after - 1) % SEQUENCE_SPACE
+                print(f"gap client={client} stream={stream} first={first} last={last}", file=report)
     print(f"records={sum(map(len, per_client.values()))} clients={len(per_client)} duplicates={duplicates} "
           f"reset_boundaries={len(boundaries)} missing_sequences={missing}", file=report)
 

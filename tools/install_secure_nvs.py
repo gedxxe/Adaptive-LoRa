@@ -15,9 +15,11 @@ import struct
 import sys
 from zlib import crc32
 
+import regional_profiles
 from secure_provision import (CONFIG_MAGIC, CONFIG_SCHEMA, CREDENTIAL_MAGIC, LEGACY_CREDENTIAL_MAGIC,
                               LEGACY_MANIFEST_FORMAT, MANIFEST, MANIFEST_FORMAT, MAX_CLIENTS, NVS_SIZE,
-                              PARTITION_LABEL, PROFILE_DIGEST_BYTES, generation_id, network_profile_digest)
+                              PARTITION_LABEL, PROFILE_DIGEST_BYTES, config_checksum, generation_id,
+                              network_profile_digest)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -200,16 +202,29 @@ def check_profile_binding(image, manifest, firmware):
         expected = network_profile_digest(manifest["network_profile"])
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError("invalid network profile in the generation manifest") from error
-    if digest != expected or record["generation"] != manifest.get("generation"):
+    if (digest != expected or record["generation"] != manifest.get("generation")
+            or record["network"] != manifest.get("network") or record["gateway"] != manifest.get("gateway")):
         raise ValueError("credential generation or network profile differs from the manifest")
     role = nvs_blob(image, b"alora_v7cfg", b"device")
     if not role or len(role) != 36 or struct.unpack_from("<IH", role) != (CONFIG_MAGIC, CONFIG_SCHEMA):
         raise ValueError("profile-bound credentials require a schema 3 role record")
+    if (config_checksum(role[:32]) != struct.unpack_from("<I", role, 32)[0]
+            or role[15] & ~1 or role[27]):
+        raise ValueError("role record checksum or reserved fields are invalid")
+    if (role[6], *struct.unpack_from("<HHH", role, 8)) != (
+            record["role"], record["network"], record["node"], record["gateway"]):
+        raise ValueError("role record identity differs from the credential")
     role_profile = {"frequency_khz": struct.unpack_from("<I", role, 20)[0],
                     "tx_power_dbm": struct.unpack_from("<b", role, 24)[0],
                     "payload_bytes": role[14], "regional_profile_id": role[25]}
     if network_profile_digest(role_profile) != expected:
         raise ValueError("role record network profile differs from the manifest")
+    profile_name = next(name for name, profile in regional_profiles.PROFILES.items() if profile["id"] == role[25])
+    gain, loss = struct.unpack_from("<hH", role, 28)
+    rf_error = regional_profiles.check(profile_name, role[26], role_profile["frequency_khz"],
+                                      role_profile["tx_power_dbm"], gain, loss, bool(role[15]), role[6] == 1)
+    if rf_error:
+        raise ValueError(f"role record fails the regional RF profile: {rf_error}")
     if PROFILE_BINDING_FIRMWARE not in firmware:
         raise ValueError("the selected firmware cannot load profile-bound credentials")
 
@@ -288,14 +303,16 @@ def install(esptool, port, table, firmware, image, apply, *, replace=False, migr
             image = esptool.read_flash(chip, default_at, NVS_SIZE, no_progress=True)
             if not holds_credentials(image):
                 raise ValueError("the default nvs partition holds no wire-v7 role and credentials to migrate")
+            check_profile_binding(image, None, firmware)
         current = esptool.read_flash(chip, target_at, NVS_SIZE, no_progress=True)
         if current == image:
             return f"The selected image is already in {PARTITION_LABEL}. No flash write was needed."
         state = classify(current)
         if state == "unreadable":
             raise ValueError(f"{PARTITION_LABEL} could not be read safely")
-        if not migrate:
-            check_lineage(current, image, manifest, allow_unrelated=allow_unrelated, allow_reinstate=allow_reinstate)
+        if migrate and state == "nvs":
+            raise ValueError(f"migration requires an unused {PARTITION_LABEL}. Select a generated image for replacement.")
+        check_lineage(current, image, manifest, allow_unrelated=allow_unrelated, allow_reinstate=allow_reinstate)
         if state == "nvs" and not replace:
             raise ValueError(f"{PARTITION_LABEL} already holds NVS data. Use --replace only to rotate or "
                              "reprovision this board's credentials")

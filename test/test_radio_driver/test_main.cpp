@@ -671,6 +671,31 @@ void test_packet_charge_is_visible_immediately_after_early_completion() {
     TEST_ASSERT_EQUAL_UINT64(air, f.d.airtime().usedUs(0, boundary - 1));
     TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused, f.d.transmit(f.packet, kHeaderSize, boundary - 1));
 }
+
+void test_unusable_tx_timestamp_settles_the_charge_at_poll_time() {
+    Fixture f; f.init();
+    const auto air = headerAir();
+    f.d.configureAirtime(dutyRules(100, air), 0);
+    constexpr uint64_t bucket = 100000000 / AirtimeAccountant::kBucketsPerWindow;
+    constexpr uint64_t boundary = 70 * bucket;
+    const uint64_t started = boundary - air;
+    TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, started));
+    f.h.signal(radio_irq::txDone); f.h.irqTimeValid = true; f.h.irqTimeUs = started - 1;
+    eventIs(f.d.poll(boundary + 1), RadioEventType::TX_DONE, 0);
+    TEST_ASSERT_EQUAL_UINT64(air + 1, f.d.airtime().usedUs(0, boundary + 1));
+    TEST_ASSERT_EQUAL_UINT64(air + 1, f.d.airtime().totals().txUs);
+}
+
+void test_early_timeout_irq_charges_the_hardware_deadline() {
+    Fixture f; f.init();
+    f.d.configureAirtime(dutyRules(100, kTxTimeoutUs), 0);
+    constexpr uint64_t started = 110000000;
+    TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, started));
+    f.h.signal(radio_irq::timeout);
+    eventIs(f.d.poll(started + 1), RadioEventType::ERROR, radio_status::txTimeout);
+    TEST_ASSERT_EQUAL_UINT64(kTxTimeoutUs, f.d.airtime().usedUs(0, started + 1));
+    TEST_ASSERT_EQUAL_UINT64(kTxTimeoutUs, f.d.airtime().totals().txUs);
+}
 }  // namespace
 
 void setUp() {}
@@ -761,6 +786,8 @@ int main(int, char**) {
     RUN_TEST(test_actual_completion_bucket_retains_the_full_packet);
     RUN_TEST(test_refund_across_bucket_boundary_keeps_prior_airtime);
     RUN_TEST(test_packet_charge_is_visible_immediately_after_early_completion);
+    RUN_TEST(test_unusable_tx_timestamp_settles_the_charge_at_poll_time);
+    RUN_TEST(test_early_timeout_irq_charges_the_hardware_deadline);
     RUN_TEST(test_without_rules_every_transmission_is_admitted);
     return UNITY_END();
 }

@@ -90,10 +90,14 @@ def config_blob(role, network, node, gateway, interval, *, rf_profile, antenna_g
     body = struct.pack("<IHBBHHHBBIIbBBBhH", CONFIG_MAGIC, CONFIG_SCHEMA, role, WORKLOADS[workload], network, node,
                        gateway, payload_bytes, BAND_FILTER_FLAG if band_filter else 0, interval, frequency_khz,
                        tx_power_dbm, profile["id"], profile["revision"], 0, antenna_gain_ddbi, feeder_loss_ddb)
+    return body + struct.pack("<I", config_checksum(body))
+
+
+def config_checksum(body):
     checksum = 2166136261
     for byte in body:
         checksum = ((checksum ^ byte) * 16777619) & 0xFFFFFFFF
-    return body + struct.pack("<I", checksum)
+    return checksum
 
 
 def validate_settings(network, gateway, clients, revoked, interval, frequency_khz, tx_power_dbm, payload_bytes,

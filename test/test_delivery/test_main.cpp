@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 #include <deque>
+#include <limits>
 #include <set>
 #include <string>
 #include <vector>
@@ -411,6 +412,8 @@ void record_header_carries_stream_and_wrapping_sequence() {
     TEST_ASSERT_EQUAL_UINT32(65537, q.counters().delivered);
     uint8_t large[32]{};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOO_LARGE), int(q.submit(large, 32 - kRecordHeaderBytes + 1)));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOO_LARGE),
+                          int(q.submit(large, std::numeric_limits<size_t>::max())));
 }
 
 void store_and_forward_survives_power_loss() {
@@ -459,6 +462,20 @@ void store_failures_are_reported_never_hidden() {
     TEST_ASSERT_EQUAL_UINT(1, store.records.size());  // Resent after a reset; RecordSink drops it.
     store.limit = 1;
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::STORE_FAILED), int(submitByte(q, 3)));
+}
+
+void corrupted_restored_record_stays_in_storage() {
+    MemoryRecordStore store;
+    const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 4, OverflowRule::REJECT_NEW, 0, true);
+    PayloadQueue initial;
+    TEST_ASSERT_TRUE(initial.begin(config, 32, 100, &store));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(initial, 1)));
+    store.records.front().bytes[4] ^= 1;
+
+    PayloadQueue recovered;
+    TEST_ASSERT_FALSE(recovered.begin(config, 32, 200, &store));
+    TEST_ASSERT_FALSE(recovered.active());
+    TEST_ASSERT_EQUAL_UINT(1, store.records.size());
 }
 
 void invalid_queue_settings_are_refused() {
@@ -799,6 +816,7 @@ int main() {
     RUN_TEST(record_header_carries_stream_and_wrapping_sequence);
     RUN_TEST(store_and_forward_survives_power_loss);
     RUN_TEST(store_failures_are_reported_never_hidden);
+    RUN_TEST(corrupted_restored_record_stays_in_storage);
     RUN_TEST(invalid_queue_settings_are_refused);
     RUN_TEST(queue_matches_its_reference_model);
     RUN_TEST(record_filter_detects_duplicates_across_the_sequence_wrap);

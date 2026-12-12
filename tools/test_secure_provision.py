@@ -529,6 +529,16 @@ class SecureInstallTests(unittest.TestCase):
                     self.run_install(apply=True, migrate=True)
                 self.assertEqual([], self.writes())
 
+    def test_migration_refuses_to_overwrite_an_existing_generation(self):
+        self.fixture.flash[DEFAULT_NVS] = self.image
+        current = nvs_with_record(2, bytes(range(16, 32)))
+        self.fixture.flash[TARGET] = current
+        self.image = None
+        with self.assertRaisesRegex(ValueError, "migration requires an unused"):
+            self.run_install(apply=True, migrate=True, replace=True)
+        self.assertEqual(current, self.fixture.flash[TARGET])
+        self.assertEqual([], self.writes())
+
     def test_empty_initialized_page_is_distinct_from_used_or_erased_entry(self):
         page = nvs_partition_gen.Page(0, nvs_partition_gen.Page.VERSION2)
         initialized = bytes(page.page_buf).ljust(NVS_SIZE, b"\xff")
@@ -588,7 +598,8 @@ class SecureInstallTests(unittest.TestCase):
     def test_install_checks_profile_manifest_role_and_firmware_before_connecting(self):
         generation = bytes(range(16))
         profile = {"frequency_khz": 915000, "tx_power_dbm": -5, "payload_bytes": 32, "regional_profile_id": 2}
-        manifest = {"format": 2, "generation": generation_id(generation), "network_profile": profile}
+        manifest = {"format": 2, "generation": generation_id(generation), "network_profile": profile,
+                    "network": 1, "gateway": 1}
         record = credential_blob(2, 1, 2, 1, 1, generation, bytes(81),
                                  profile_digest=network_profile_digest(profile))
         role = config_blob(2, 1, 2, 1, 3000, tx_power_dbm=-5, **RF)
@@ -599,6 +610,7 @@ class SecureInstallTests(unittest.TestCase):
         self.fixture.firmware = self.firmware
         for changed, message in ((None, "require their generation manifest"),
                                  ({**manifest, "network_profile": {}}, "invalid network profile"),
+                                 ({**manifest, "network": 2}, "differs from the manifest"),
                                  ({**manifest, "network_profile": {**profile, "payload_bytes": 48}},
                                   "differs from the manifest")):
             with self.assertRaisesRegex(ValueError, message):
@@ -607,6 +619,14 @@ class SecureInstallTests(unittest.TestCase):
         matching_image = self.image
         self.image = render_nvs(nvs_partition_gen, board_entries(wrong_role, record))
         with self.assertRaisesRegex(ValueError, "role record network profile differs"):
+            self.run_install(manifest=manifest)
+        paired_with_wrong_node = config_blob(2, 1, 3, 1, 3000, tx_power_dbm=-5, **RF)
+        self.image = render_nvs(nvs_partition_gen, board_entries(paired_with_wrong_node, record))
+        with self.assertRaisesRegex(ValueError, "role record identity differs"):
+            self.run_install(manifest=manifest)
+        corrupt_role = role[:-1] + bytes([role[-1] ^ 1])
+        self.image = render_nvs(nvs_partition_gen, board_entries(corrupt_role, record))
+        with self.assertRaisesRegex(ValueError, "role record checksum"):
             self.run_install(manifest=manifest)
         self.assertEqual([], self.fixture.events)
         self.image = matching_image

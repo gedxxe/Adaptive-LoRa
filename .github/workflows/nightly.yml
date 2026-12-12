@@ -57,13 +57,13 @@ jobs:
             job_minutes: 60
           - name: long soak
             args: -f test_secure_link
-            flags: -DADAPTIVE_LORA_LONG_SOAK=1
+            flags: -O2 -DADAPTIVE_LORA_LONG_SOAK=1
             sanitize: "0"
             run_minutes: 90
             job_minutes: 105
           - name: HOST_SM experiments
             args: -f test_experiments
-            flags: -DADAPTIVE_LORA_HOST_EXPERIMENTS=1
+            flags: -O2 -DADAPTIVE_LORA_HOST_EXPERIMENTS=1
             sanitize: "0"
             run_minutes: 195
             job_minutes: 210

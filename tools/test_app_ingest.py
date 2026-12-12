@@ -52,6 +52,18 @@ class ApplicationIngestTest(unittest.TestCase):
                 ingest(source, out, io.StringIO())
             self.assertFalse(out.exists())
 
+    def test_wrap_and_late_pre_wrap_sequence_preserve_gap_and_order(self):
+        source = io.BytesIO(b"ALORA1,2,1,65533,3,4,0,\nALORA1,2,1,0,3,4,0,\n"
+                            b"ALORA1,2,1,65535,3,4,0,\nALORA1,2,1,0,3,4,0,\n")
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory) / "records"
+            summary = io.StringIO()
+            ingest(source, out, summary)
+            self.assertEqual(["65533", "0", "65535"],
+                             [row["sequence"] for row in self.read_rows(out / "client-2.csv")])
+            self.assertIn("gap client=2 stream=1 first=65534 last=65534", summary.getvalue())
+            self.assertIn("duplicates=1 reset_boundaries=0 missing_sequences=1", summary.getvalue())
+
     def test_frame_validation(self):
         maximum = b"ALORA1,65534,4294967295,65535,4294967295,4294967295,58," + b"ef" * 58 + b"\n"
         self.assertEqual("ef" * 58, parse_frame(maximum, 1).body_hex)

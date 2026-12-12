@@ -88,9 +88,7 @@ RadioEvent RadioDriver::poll(uint64_t nowUs) {
     if (expired && (!(flags & radio_irq::txDone) || (flags & radio_irq::timeout))) {
         const int16_t stopped = stop();
         // The radio may have transmitted until its own timeout.
-        if (nowUs > txStartedAt_ + txAirUs_)
-            airtime_.complete(nowUs,
-                              kTxTimeoutUs > txAirUs_ ? kTxTimeoutUs - txAirUs_ : 0);
+        airtime_.complete(nowUs, kTxTimeoutUs > txAirUs_ ? kTxTimeoutUs - txAirUs_ : 0);
         event.type = RadioEventType::ERROR;
         event.code = stopped ? stopped : radio_status::txTimeout;
         return event;
@@ -105,12 +103,13 @@ RadioEvent RadioDriver::poll(uint64_t nowUs) {
         // Charge the measured time from the transmit call to completion when
         // it exceeds the computed airtime. It includes staging and IRQ
         // latency, so it can only overstate the time on air.
-        if (timestamp >= txStartedAt_ && timestamp <= nowUs) {
-            const uint64_t measured = timestamp - txStartedAt_;
-            const uint64_t overrun = measured > txAirUs_ ? measured - txAirUs_ : 0;
-            airtime_.complete(timestamp,
-                              uint32_t(overrun < kTxTimeoutUs ? overrun : kTxTimeoutUs));
-        }
+        const bool validTimestamp = timestamp >= txStartedAt_ && timestamp <= nowUs;
+        const uint64_t chargeAt = validTimestamp ? timestamp : nowUs;
+        const uint64_t measured = chargeAt - txStartedAt_;
+        const uint64_t duration = (flags & radio_irq::timeout) && measured < kTxTimeoutUs ?
+            kTxTimeoutUs : measured;
+        const uint64_t overrun = duration > txAirUs_ ? duration - txAirUs_ : 0;
+        airtime_.complete(chargeAt, uint32_t(overrun < kTxTimeoutUs ? overrun : kTxTimeoutUs));
         if (event.code == 0 && (flags & radio_irq::timeout)) event.code = radio_status::txTimeout;
         event.type = event.code == 0 ? RadioEventType::TX_DONE : RadioEventType::ERROR;
         return event;
