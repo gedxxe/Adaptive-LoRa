@@ -5,6 +5,10 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Reserve watchdog headroom before any TX command and retain the full
+  reservation on uncertain completion. Duty-limited nodes can defer
+  more frames at the end of their budget (ADR-094).
+
 - Bound deployment model inputs and require explicit RF values in the
   provisioning API. Share manifest validation and strengthen common-clock
   duty evidence (ADR-093).

@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed in iteration 072, 2026-12-12.
+Last reviewed in iteration 073, 2026-12-12.
 [Technical debt and failure modes](../en/ASSURANCE.md)
 
 ## Milestones
@@ -36,6 +36,8 @@ measurement on the boards with a saved log.
   site TX blocked pending this check and the authorization record (ERR-139).
   Use common-clock RF-envelope edges in addition to the digital timing edges
   for the measured-duty criterion (ERR-141, ADR-092).
+  Iteration 073 covers the packet reservation and fault bookkeeping in
+  HOST_SM. B8 authorization and B10 RF envelope remain open.
 
 The owner runs these. An agent prepares the commands, the expected
 serial tokens and the run record, and analyzes the logs afterwards.

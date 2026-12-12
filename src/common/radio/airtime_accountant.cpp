@@ -63,7 +63,7 @@ bool AirtimeAccountant::admit(uint64_t nowUs, uint32_t airUs) {
         ++totals_.refused;
         return false;
     }
-    if (pendingAirUs_) complete(pendingEndUs_, 0);
+    if (pendingAirUs_) complete(pendingEndUs_);
     pendingEndUs_ = nowUs + airUs;
     pendingAirUs_ = airUs;
     totals_.txUs += airUs;
@@ -77,25 +77,28 @@ void AirtimeAccountant::refund() {
     --totals_.transmissions;
 }
 
-void AirtimeAccountant::holdUncertainTx(uint64_t endUs, uint32_t airUs) {
-    pendingEndUs_ = endUs;
-    if (airUs > pendingAirUs_) {
-        totals_.txUs += airUs - pendingAirUs_;
+void AirtimeAccountant::deferCompletion(uint64_t endUs) {
+    if (endUs > pendingEndUs_) pendingEndUs_ = endUs;
+}
+
+void AirtimeAccountant::settle(uint64_t endUs, uint32_t airUs) {
+    if (airUs < pendingAirUs_) {
+        totals_.txUs -= pendingAirUs_ - airUs;
         pendingAirUs_ = airUs;
     }
+    complete(endUs);
 }
 
-void AirtimeAccountant::complete(uint64_t endUs, uint32_t extraUs) {
+void AirtimeAccountant::complete(uint64_t endUs) {
     for (auto& rule : rules_)
-        if (rule.active) rule.add(endUs, uint64_t(pendingAirUs_) + extraUs);
+        if (rule.active) rule.add(endUs, pendingAirUs_);
     pendingAirUs_ = 0;
-    totals_.txUs += extraUs;
 }
 
-bool AirtimeAccountant::reserveFrame(uint64_t nowUs, uint64_t txUs, uint64_t calendarUs) {
-    // Charges only leave the window as time passes, so the budget left now
-    // is the least the frame can find at any of its transmissions.
-    if (availableUs(nowUs) < txUs) {
+bool AirtimeAccountant::reserveFrame(uint64_t nowUs, uint64_t txUs, uint64_t calendarUs, uint32_t headroomUs) {
+    const auto available = availableUs(nowUs);
+    // This check is advisory. Every packet still needs independent admission.
+    if (limited() && (txUs > available || headroomUs > available - txUs)) {
         ++totals_.framesDeferred;
         return false;
     }

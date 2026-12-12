@@ -154,15 +154,16 @@ link logs `airtime_refused` and the radio is not touched.
   The pending charge stays outside the bucket ring until completion or
   until its estimated end has passed. Refunding an expired launch cannot
   evict an older charge that still counts.
-- **Charged time.** The computed airtime at the current SF is charged at
-  admission. The driver refunds a failed standby or a launch that expires
-  before SET_TX. At TX_DONE
-  the measured time from the transmit call exceeds the computed airtime
-  by staging and IRQ latency. The full charge moves to the completion
-  bucket, including any excess. A TX timeout charges the whole 2 s hardware deadline.
-  A start error that leaves SET_TX uncertain holds the same charge outside
-  the ring until 2 s after the error returned, including across radio
-  reinitialization (ADR-088).
+- **Charged time.** Before standby or SET_TX the driver reserves the
+  nominal packet airtime plus the existing 2 s TX watchdog. A failed
+  pre-TX standby or proven pre-SET_TX expiry refunds the entire reservation.
+  After TX_DONE and successful standby, the driver charges elapsed time
+  through standby, bounded by the nominal airtime and the reserved
+  maximum. This elapsed time includes software and IRQ latency. A timeout
+  or uncertain TX retains the full reservation through recovery. The
+  pending end is at least one hardware timeout after the start call returns.
+  This bounds software charges. Physical envelope duration remains
+  NOT MEASURED (ADR-094).
 - **Actual and reserved time.** `tx_us` counts charged transmit time.
   `reserved_tx_us` counts the worst-case transmit time of the frames the
   link admitted and `calendar_us` the calendar time those frames occupy.
@@ -174,6 +175,9 @@ link logs `airtime_refused` and the radio is not touched.
 - **Frame admission.** Before a Beacon the Gateway reserves the Beacon,
   Grant and four bitmaps for the group the selector will form; before a
   Request a Client reserves the Request and four DATA attempts at SF10.
+  The driver checks for one extra TX watchdog interval at frame admission.
+  Packet admission remains authoritative, including after earlier packets
+  in the frame spend more than nominal airtime.
   Without budget the Gateway skips that lattice point and checks at the
   next frame. A Client withholds its Request and keeps the sample queued.
 - **Reset.** A reset loses the history and the board has no clock that

@@ -19,6 +19,14 @@
 Iteration 072 adds offline deployment preflight and physical evidence
 checks. B8, B10 and ERR-139 remain pending.
 
+Iteration 073 fixes ERR-139 software accounting. The driver reserves its
+maximum charge before SET_TX and retains it on uncertain completion.
+The preregistered 1 % duty run showed lower mean normalized age with
+FRESHNESS, with all 128 Clients exceeding the model starvation threshold
+under both policies. B8 and B10 remain open.
+[Build record](BUILD_MEMORY.md#iteration-073-airtime-admission-and-paired-model) ·
+[MODEL results](../research/DUTY_LIMITED_MODE.md#iteration-073-paired-1--duty-comparison)
+
 The first field trial commands passed the host fixture checks. On-board
 delivery, range and timing are NOT MEASURED. [Field trial](FIELD_TRIAL.md)
 

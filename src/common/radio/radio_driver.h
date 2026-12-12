@@ -30,7 +30,7 @@ public:
     uint32_t timeOnAir(size_t length) override { return hardware_.getTimeOnAir(length); }
     int16_t setSpreadingFactor(uint8_t sf) override;
     bool reserveFrame(uint64_t now, uint64_t txUs, uint64_t calendarUs) override {
-        return airtime_.reserveFrame(now, txUs, calendarUs);
+        return airtime_.reserveFrame(now, txUs, calendarUs, txUs ? kTxTimeoutUs : 0);
     }
     const AirtimeAccountant& airtime() const { return airtime_; }
     uint8_t spreadingFactor() const { return sf_; }
@@ -41,7 +41,7 @@ private:
     bool initialized_ = false;
     uint8_t sf_ = phy::dataSf;  // begin() programs the base DATA SF.
     uint64_t txStartedAt_ = 0;
-    uint32_t txAirUs_ = 0;      // Airtime admitted for the current TX.
+    uint32_t txAirUs_ = 0;      // Nominal airtime of the current TX.
     AirtimeAccountant airtime_;
 };
 }  // namespace adaptive_lora

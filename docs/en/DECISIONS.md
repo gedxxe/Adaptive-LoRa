@@ -1271,3 +1271,20 @@ hypothetical PHY and protocol model experiments. Require site RF inputs
 in the Python API and validate site profiles without generating
 credentials. Physically scored duty needs common acquisition markers
 and RF envelope evidence. ERR-139 remains a deployment blocker.
+
+## ADR-094 — Admit the maximum software TX charge before touching the radio
+
+Use nominal packet airtime plus the existing TX watchdog as the maximum
+software charge. Require that credit under every active access rule before
+standby. The old successful-completion path already bounded extra charge
+by the watchdog. Timeout, uncertain launch and failed completion now keep
+the maximum instead of increasing the charge after admission. Reinit
+keeps the debt. Proven pre-SET_TX failures refund the reservation.
+
+Reduce the reservation after TX_DONE and successful standby to the
+bounded call-to-standby interval. Preserve DIO1 timestamps for slot
+decisions. Frame admission adds one watchdog interval to the nominal
+frame budget. Per-packet admission can still defer later packets when
+earlier charges exceed nominal time. The PHY, wire, credentials, NVS
+and regulatory limits are unchanged. ERR-139 software accounting is
+corrected. Physical RF duration and site authorization remain open.

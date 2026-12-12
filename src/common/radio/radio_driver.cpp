@@ -2,8 +2,16 @@
 #include "radio_driver.h"
 #include "radio_config.h"
 #include <esp_timer.h>
+#include <algorithm>
 
 namespace adaptive_lora {
+namespace {
+uint64_t clockAtLeast(uint64_t floor) {
+    const auto now = static_cast<uint64_t>(esp_timer_get_time());
+    return now > floor ? now : floor;
+}
+}
+
 const char* RadioDriver::stateName() const {
     switch (state_) {
         case State::OFF: return "OFF";
@@ -39,7 +47,9 @@ int16_t RadioDriver::transmit(const uint8_t* bytes, size_t length, uint64_t now,
         return radio_status::packetTooLong;
     // The accountant sees every transmission before the radio is touched.
     const auto air = static_cast<uint32_t>(lora::timeOnAirUs(phy::params(sf_), length));
-    if (!airtime_.admit(now, air)) return radio_status::txAirtimeRefused;
+    // Reserve the maximum software charge before any radio command. The
+    // extra interval is the same TX watchdog used for fault accounting.
+    if (!airtime_.admit(now, air + kTxTimeoutUs)) return radio_status::txAirtimeRefused;
     const int16_t standby = hardware_.standby();
     int16_t code = standby;
     if (standby == radio_status::none) {
@@ -51,10 +61,7 @@ int16_t RadioDriver::transmit(const uint8_t* bytes, size_t length, uint64_t now,
     // A failed standby or a launch that expired before SET_TX sent nothing. A start error can
     // also come from the post-command BUSY wait after SET_TX went through.
     if (standby != radio_status::none || code == radio_status::txLaunchExpired) airtime_.refund();
-    else if (code != radio_status::none) {
-        const auto reportedAt = static_cast<uint64_t>(esp_timer_get_time());
-        airtime_.holdUncertainTx((reportedAt > now ? reportedAt : now) + kTxTimeoutUs, kTxTimeoutUs);
-    }
+    else airtime_.deferCompletion(clockAtLeast(now) + kTxTimeoutUs);
     txStartedAt_ = now;
     txAirUs_ = air;
     return code;
@@ -93,8 +100,7 @@ RadioEvent RadioDriver::poll(uint64_t nowUs) {
     const uint32_t flags = !expired || capturedInTxWindow ? hardware_.getIrqFlags() : 0;
     if (expired && (!(flags & radio_irq::txDone) || (flags & radio_irq::timeout))) {
         const int16_t stopped = stop();
-        // The radio may have transmitted until its own timeout.
-        airtime_.complete(nowUs, kTxTimeoutUs > txAirUs_ ? kTxTimeoutUs - txAirUs_ : 0);
+        if (stopped == 0) airtime_.deferCompletion(clockAtLeast(nowUs));
         event.type = RadioEventType::ERROR;
         event.code = stopped ? stopped : radio_status::txTimeout;
         return event;
@@ -106,16 +112,14 @@ RadioEvent RadioDriver::poll(uint64_t nowUs) {
         if (!(flags & (radio_irq::txDone | radio_irq::timeout))) return event;
         event.code = hardware_.finishTransmit();
         state_ = event.code == 0 ? State::IDLE : State::FAULT;
-        // Charge the measured time from the transmit call to completion when
-        // it exceeds the computed airtime. It includes staging and IRQ
-        // latency, so it can only overstate the time on air.
-        const bool validTimestamp = timestamp >= txStartedAt_ && timestamp <= nowUs;
-        const uint64_t chargeAt = validTimestamp ? timestamp : nowUs;
-        const uint64_t measured = chargeAt - txStartedAt_;
-        const uint64_t duration = (flags & radio_irq::timeout) && measured < kTxTimeoutUs ?
-            kTxTimeoutUs : measured;
-        const uint64_t overrun = duration > txAirUs_ ? duration - txAirUs_ : 0;
-        airtime_.complete(chargeAt, uint32_t(overrun < kTxTimeoutUs ? overrun : kTxTimeoutUs));
+        const auto settledAt = clockAtLeast(nowUs);
+        if (event.code == 0 && !(flags & radio_irq::timeout)) {
+            // Use the full call-to-standby duration for accounting. DIO1
+            // timestamps serve slot timing and may precede PA ramp-down.
+            const uint64_t elapsed = settledAt >= txStartedAt_ ? settledAt - txStartedAt_ : 0;
+            const uint32_t bound = txAirUs_ + kTxTimeoutUs;
+            airtime_.settle(settledAt, uint32_t(std::clamp<uint64_t>(elapsed, txAirUs_, bound)));
+        }
         if (event.code == 0 && (flags & radio_irq::timeout)) event.code = radio_status::txTimeout;
         event.type = event.code == 0 ? RadioEventType::TX_DONE : RadioEventType::ERROR;
         return event;

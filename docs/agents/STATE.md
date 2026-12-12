@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 072 |
-| Last error entry | ERR-144 |
-| Last decision | ADR-093 |
-| Next numbers | Iteration 073, ERR-145, ADR-094 |
+| Last iteration | 073 |
+| Last error entry | ERR-145 |
+| Last decision | ADR-094 |
+| Next numbers | Iteration 074, ERR-146, ADR-095 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,11 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 073 reserves the maximum software TX charge before touching
+the radio. ERR-139 physical evidence remains open. The preregistered
+1 % duty MODEL favors FRESHNESS on mean age but fails the starvation
+guardrail. [Build record](../en/BUILD_MEMORY.md#iteration-073-airtime-admission-and-paired-model)
 
 Iteration 072 hardened deployment validation and B8/B10 evidence.
 ERR-139 remains open. [Build record](../en/BUILD_MEMORY.md#iteration-072-software-hardening-and-bench-preflight)
@@ -332,7 +337,9 @@ Iteration 049, the same day, built the single image:
 Work that has started but is not merged. Remove a row when its pull
 request merges or closes.
 
-No reconciliation implementation is awaiting merge.
+| Branch | Work | State |
+|---|---|---|
+| `codex/073-airtime-rotation` | Airtime admission and paired 1 % duty MODEL | Candidate, owner review |
 
 ## Next
 
