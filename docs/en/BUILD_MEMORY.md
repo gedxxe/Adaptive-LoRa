@@ -4803,3 +4803,30 @@ Post-merge record for iteration 067, 2026-12-12 WIB.
   Shared packages, corpora, worktrees, authored refs and experiment
   evidence were retained. The initial stale tracking pointer in the
   intake record remains the only ref removed.
+
+## Iteration 068 duty-limited operating mode
+
+2026-12-12 WIB. Branch `claude/068-duty-mode` from `main` `363a411`,
+merging `codex/068-duty-mode`. Release `0.3.0-alpha.1`, unreleased, wire
+v7, schedule revision 4, NVS layout unchanged. One Codex worker
+(`gpt-6.2-sol`, effort medium) under Claude's supervision.
+
+- Objective (H19): whether a hybrid mode keeps the scheduled design's
+  guarantees and approaches ALOHA's age under a binding Gateway duty
+  budget. The MODEL rerun reproduced the 128-Client 1 % weakness
+  (normalized age 53.07 for freshness, 2.34 for ALOHA).
+- First preregistered plan (2,700 runs): a signed contention window and
+  a fixed checkpoint calendar. The fixed calendar reached 0.96 at 128
+  Clients and 1 % with default loss and cleared the numerical gates, but
+  it has no receipt-driven SF policy, so it is a MODEL benchmark only.
+- Second preregistered plan (3,300 runs): an adaptive calendar with
+  signed per-position SF and authenticated intent. At 128 Clients with
+  added control loss it missed the two-times-ALOHA age ceiling at both
+  budgets, and at 10 % also the worst-Client gate. Neither candidate
+  advances to a wire-change ADR; the scheduled firmware mode stays.
+  [Duty-limited mode](../research/DUTY_LIMITED_MODE.md)
+- Lane checks: the Python suite, `check_consistency.py`, `claims --check`
+  and the native suites returned 0; no firmware or wire change.
+- Physical: NOT MEASURED.
+- Next: a shorter SF10 intent reservation and challenge sweep that keeps
+  confirmation and delivery semantics (H19).
