@@ -1,0 +1,16 @@
+test_capacity_grid_reports_calendar_and_airtime (test_secure_rotation_model.CapacityModelTest.test_capacity_grid_reports_calendar_and_airtime) ... ok
+test_default_calendar_matches_published_homogeneous_sweeps (test_secure_rotation_model.CapacityModelTest.test_default_calendar_matches_published_homogeneous_sweeps) ... ok
+test_pairwise_tags_save_airtime_without_changing_client_packets (test_secure_rotation_model.CapacityModelTest.test_pairwise_tags_save_airtime_without_changing_client_packets) ... ok
+test_reduced_feedback_keeps_single_erasure_recovery (test_secure_rotation_model.CapacityModelTest.test_reduced_feedback_keeps_single_erasure_recovery) ... ok
+test_engine_test_names_the_python_digest (test_lora_airtime.AirtimeReferenceTests.test_engine_test_names_the_python_digest) ... ok
+test_every_sx1262_airtime_is_whole_microseconds_and_ldro_thresholds_agree (test_lora_airtime.AirtimeReferenceTests.test_every_sx1262_airtime_is_whole_microseconds_and_ldro_thresholds_agree) ... ok
+test_invalid_parameters_raise (test_lora_airtime.AirtimeReferenceTests.test_invalid_parameters_raise) ... ok
+test_known_values (test_lora_airtime.AirtimeReferenceTests.test_known_values) ... ok
+test_engine_equals_radiolib_on_exact_bandwidths (test_lora_airtime.RadioLibCrosscheckTests.test_engine_equals_radiolib_on_exact_bandwidths) ... ok
+test_lora_branch_is_copied_verbatim (test_lora_airtime.RadioLibCrosscheckTests.test_lora_branch_is_copied_verbatim) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 113.728s
+
+OK
+python -m unittest -v test_secure_rotation_model test_lora_airtime exit code 0

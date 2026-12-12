@@ -1,0 +1,24 @@
+test_capacity_grid_reports_calendar_and_airtime (tools.test_secure_rotation_model.CapacityModelTest.test_capacity_grid_reports_calendar_and_airtime) ... ok
+test_default_calendar_matches_published_homogeneous_sweeps (tools.test_secure_rotation_model.CapacityModelTest.test_default_calendar_matches_published_homogeneous_sweeps) ... ok
+test_pairwise_tags_save_airtime_without_changing_client_packets (tools.test_secure_rotation_model.CapacityModelTest.test_pairwise_tags_save_airtime_without_changing_client_packets) ... ok
+test_reduced_feedback_keeps_single_erasure_recovery (tools.test_secure_rotation_model.CapacityModelTest.test_reduced_feedback_keeps_single_erasure_recovery) ... ok
+test_lora_airtime (unittest.loader._FailedTest.test_lora_airtime) ... ERROR
+
+======================================================================
+ERROR: test_lora_airtime (unittest.loader._FailedTest.test_lora_airtime)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_lora_airtime
+Traceback (most recent call last):
+  File "<USERPROFILE>\.platformio\python3\Lib\unittest\loader.py", line 162, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "<WORKSPACE>\tools\test_lora_airtime.py", line 9, in <module>
+    import lora_airtime as ref
+ModuleNotFoundError: No module named 'lora_airtime'
+
+
+----------------------------------------------------------------------
+Ran 5 tests in 2.989s
+
+FAILED (errors=1)
+python -m unittest -v tools.test_secure_rotation_model tools.test_lora_airtime exit code 1
