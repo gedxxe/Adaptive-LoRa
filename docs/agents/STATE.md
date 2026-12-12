@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 071 |
-| Last error entry | ERR-141 |
-| Last decision | ADR-092 |
-| Next numbers | Iteration 072, ERR-142, ADR-093 |
+| Last iteration | 072 |
+| Last error entry | ERR-144 |
+| Last decision | ADR-093 |
+| Next numbers | Iteration 073, ERR-145, ADR-094 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,9 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 072 hardened deployment validation and B8/B10 evidence.
+ERR-139 remains open. [Build record](../en/BUILD_MEMORY.md#iteration-072-software-hardening-and-bench-preflight)
 
 Iteration 071. Reproduced ERR-139 through the radio driver on the
 iteration 069 base and the iteration 070 candidate. Only RF envelope

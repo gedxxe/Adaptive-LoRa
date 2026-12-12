@@ -6,19 +6,24 @@ native tests compare the same reservation with the firmware's reservationUs().
 No measured timing or loss enters these numbers.
 """
 import argparse
+from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 import json
+import math
 from pathlib import Path
 
 HEADER = 28
 CAP = 96              # Inner frame limit before the security envelope.
 MAX_GROUP = 8         # Grant, bitmap and retry masks are one byte.
+MAX_REGISTERED = 128
+MIN_DEPLOYMENT_SF = 7
+MAX_DEPLOYMENT_SF = 10
 FRAME_US = 15_000_000
 TAIL_US = 300_000
 TEST_PAYLOAD = 32
 RETRY_ROUNDS = 3
-# Wire v7, schedule revision 3: timing terms in microseconds.
+# Wire v7 timing terms in microseconds.
 SECURE = {
     "guard": 160_000,           # delta: Request and DATA slot guard
     "after_control": 340_000,   # delta_request and delta_first
@@ -75,7 +80,7 @@ def request_phy(sf):
 def secure_budget(profiles, size=TEST_PAYLOAD):
     """Reserve one v7 frame for granted Clients at the listed DATA SFs."""
     count = len(profiles)
-    if not 1 <= count <= MAX_GROUP or not 0 <= size <= CAP - HEADER - 4:
+    if not 1 <= count <= MAX_GROUP or type(size) is not int or not 0 <= size <= CAP - HEADER - 4:
         raise ValueError("expected 1-8 Clients and 0-64 payload bytes")
     t = SECURE
     beacon = airtime_us(113 + 3 * count, CONTROL_PHY)
@@ -104,21 +109,13 @@ def secure_budget(profiles, size=TEST_PAYLOAD):
 
 def rotation_sweep_s(registered, profiles, size=TEST_PAYLOAD):
     """Greedy groups in registry order, as Rotation::select forms them."""
-    frames, position = 0, 0
-    while position < registered:
-        group = []
-        while (position < registered and len(group) < MAX_GROUP and
-               secure_budget(group + [profiles[position]], size)["headroom_us"] >= 0):
-            group.append(profiles[position])
-            position += 1
-        if not group:
-            raise ValueError("one registry position does not fit a frame")
-        frames += 1
-    return frames * FRAME_US // 1_000_000
+    return len(rotation_groups(registered, profiles, size)) * FRAME_US // 1_000_000
 
 
 def rotation_groups(registered, profiles, size=TEST_PAYLOAD):
     """The groups Rotation::select forms in one sweep, as lists of DATA SFs."""
+    if type(registered) is not int or registered < 1 or registered != len(profiles):
+        raise ValueError("registered count must match the nonempty SF list")
     groups, position = [], 0
     while position < registered:
         group = []
@@ -144,6 +141,11 @@ def client_frame_tx_us(size, attempts=RETRY_ROUNDS + 1, max_sf=10):
     return airtime_us(REQUEST_BYTES, request_phy(max_sf)) + attempts * airtime_us(48 + size, Phy(sf=max_sf))
 
 
+def validate_registered(registered):
+    if type(registered) is not int or not 1 <= registered <= MAX_REGISTERED:
+        raise ValueError(f"registered Clients must be an integer in 1..{MAX_REGISTERED}")
+
+
 def regulatory_capacity(profile, registered, profiles, size=TEST_PAYLOAD, max_service_s=None,
                         bitmaps=RETRY_ROUNDS + 1, signature_bytes=64):
     """Sweep and service interval of a registry under a regional profile.
@@ -155,13 +157,26 @@ def regulatory_capacity(profile, registered, profiles, size=TEST_PAYLOAD, max_se
     for a deployment the profile cannot carry: one frame above a budget, or a
     service interval above max_service_s.
     """
+    validate_registered(registered)
+    if (not isinstance(profiles, Sequence) or len(profiles) != registered
+            or any(type(sf) is not int or not MIN_DEPLOYMENT_SF <= sf <= MAX_DEPLOYMENT_SF for sf in profiles)):
+        raise ValueError("deployment requires one integer DATA SF in 7..10 per registered Client")
+    if type(size) is not int or not 1 <= size <= CAP - HEADER - 4:
+        raise ValueError("deployment payload must be an integer in 1..64 bytes")
+    if max_service_s is not None and (type(max_service_s) not in (int, float) or max_service_s <= 0
+                                      or (type(max_service_s) is float and not math.isfinite(max_service_s))):
+        raise ValueError("maximum service interval must be finite and positive")
+    if (type(bitmaps) is not int or not 1 <= bitmaps <= RETRY_ROUNDS + 1
+            or type(signature_bytes) is not int or not 1 <= signature_bytes <= 64):
+        raise ValueError("analytical bitmap count or signature length is out of bounds")
     import regional_profiles
-    if profile not in regional_profiles.PROFILES:
+    if not isinstance(profile, str) or profile not in regional_profiles.PROFILES:
         raise ValueError(f"infeasible: unknown regional profile {profile}")
     entry = regional_profiles.PROFILES[profile]
     # The profile-level checks need no site values: test the band centre at the lowest power.
     centre = sum(entry["band_khz"]) // 2
-    reason = regional_profiles.check(profile, entry["revision"], centre, -9, 0, 0, True, True)
+    reason = regional_profiles.check(profile, entry["revision"], centre, regional_profiles.MIN_TX_POWER_DBM,
+                                     0, 0, True, True)
     if reason:
         raise ValueError(f"infeasible: the firmware refuses {profile} on this board ({reason})")
     gateway_rules = regional_profiles.access_rules(profile, True)
@@ -252,6 +267,7 @@ def main():
     args = parser.parse_args()
     if args.profile:
         try:
+            validate_registered(args.registered)
             result = regulatory_capacity(args.profile, args.registered, [args.sf] * args.registered,
                                          args.payload_bytes, args.max_service_s)
         except ValueError as error:

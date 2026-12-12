@@ -1263,3 +1263,11 @@ and the tail. Digital-only timing CSVs remain valid for schedule checks.
 Their measured airtime result is NOT MEASURED. Keep ERR-139 open until
 B10 establishes the RF bound. The driver and wire protocol are unchanged
 in this iteration.
+
+## ADR-093 — Use explicit deployment settings and cross-check physical evidence
+
+Bound firmware deployment analysis before building the SF list. Preserve
+hypothetical PHY and protocol model experiments. Require site RF inputs
+in the Python API and validate site profiles without generating
+credentials. Physically scored duty needs common acquisition markers
+and RF envelope evidence. ERR-139 remains a deployment blocker.

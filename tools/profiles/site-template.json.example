@@ -1,0 +1,12 @@
+{
+  "profile_version": 2,
+  "network": null,
+  "gateway": null,
+  "clients": null,
+  "frequency_khz": null,
+  "tx_power_dbm": null,
+  "rf_profile": null,
+  "antenna_gain_dbi": null,
+  "feeder_loss_db": null,
+  "band_filter": null
+}

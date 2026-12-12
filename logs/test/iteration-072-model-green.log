@@ -1,0 +1,17 @@
+test_deployment_api_rejects_invalid_boundaries (test_model_multiclient.RegulatoryCapacityTests.test_deployment_api_rejects_invalid_boundaries) ... ok
+test_deployment_cli_rejects_invalid_inputs_before_building_a_registry (test_model_multiclient.RegulatoryCapacityTests.test_deployment_cli_rejects_invalid_inputs_before_building_a_registry) ... ok
+test_deployment_limits_and_analytical_phy_still_work (test_model_multiclient.RegulatoryCapacityTests.test_deployment_limits_and_analytical_phy_still_work) ... ok
+test_frame_bounds_match_the_firmware (test_model_multiclient.RegulatoryCapacityTests.test_frame_bounds_match_the_firmware) ... ok
+test_infeasible_deployments_are_rejected (test_model_multiclient.RegulatoryCapacityTests.test_infeasible_deployments_are_rejected) ... ok
+test_one_percent_duty_cycle_sets_the_service_interval (test_model_multiclient.RegulatoryCapacityTests.test_one_percent_duty_cycle_sets_the_service_interval) ... ok
+test_report_covers_both_profiles_and_the_options (test_model_multiclient.RegulatoryCapacityTests.test_report_covers_both_profiles_and_the_options) ... ok
+test_unlimited_profile_keeps_the_calendar (test_model_multiclient.RegulatoryCapacityTests.test_unlimited_profile_keeps_the_calendar) ... ok
+test_airtime_matches_the_firmware_formula (test_model_multiclient.SecureBudgetTests.test_airtime_matches_the_firmware_formula) ... ok
+test_rotation_sweeps_match_the_protocol_tables (test_model_multiclient.SecureBudgetTests.test_rotation_sweeps_match_the_protocol_tables) ... ok
+test_secure_budget_matches_the_published_terms (test_model_multiclient.SecureBudgetTests.test_secure_budget_matches_the_published_terms) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.946s
+
+OK
+Exit code: 0

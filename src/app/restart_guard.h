@@ -67,17 +67,15 @@ public:
     const RestartHistory& history() const { return history_; }
     ResetClass lastReset() const { return reset_; }
     const char* error() const { return error_; }
-    bool loadedCopy() const { return loaded_; }
 
 private:
-    bool load();
+    void load();
     bool store();
 
     ConfigStorage* storage_;
     RestartHistory history_{};
     ResetClass reset_ = ResetClass::POWER_ON;
     uint8_t slot_ = 1;  // Key of the newest valid copy; the next write goes to the other.
-    bool loaded_ = false;
     bool stableWritten_ = false;
     uint64_t holdUntil_ = 0;
     uint64_t holdUs_ = 0;

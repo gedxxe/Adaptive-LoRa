@@ -10,8 +10,9 @@ import shutil
 import tempfile
 import unittest
 
-from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, config_check, evaluate, gateway_frames,
-                              instruments, main, peak_airtime, reliability_checks, revisit_check, slot_checks)
+from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, check, config_check, evaluate, gateway_frames,
+                              instruments, main, peak_airtime, physical_airtime_evidence, reliability_checks,
+                              revisit_check, slot_checks)
 from capture_join import main as join_main
 from regional_profiles import NO_DUTY_LIMIT, PROFILES
 
@@ -97,6 +98,20 @@ class AcceptanceTests(unittest.TestCase):
         self.modify("gateway.log", lambda s: re.sub(r"toa_us=\d+", "toa_us=36000001", s, count=1))
         self.assertEqual("FAIL", evaluate_run()["accounted_airtime"])
 
+    def test_physical_airtime_requires_matching_acquisition_markers(self):
+        path = Path(self.temp.name) / "timebase.csv"
+        intervals = {"gateway": [(100, 110)], "client": [(200, 210)]}
+        result = check("measured_airtime", True, "synthetic duty result")
+        self.assertEqual("BLOCKED", physical_airtime_evidence(result, intervals, None).status)
+        for rows, expected in (
+                ("gateway,0,300\nclient,0,300\n", "PASS"),
+                ("gateway,0,300\nclient,1,300\n", "FAIL"),
+                ("gateway,0,300\n", "FAIL"),
+                ("gateway,0,209\nclient,0,209\n", "FAIL")):
+            with self.subTest(rows=rows):
+                path.write_text("stream,start_marker_us,end_marker_us\n" + rows, encoding="ascii")
+                self.assertEqual(expected, physical_airtime_evidence(result, intervals, path).status)
+
     def test_digital_edges_are_not_rf_airtime_evidence(self):
         packets = [dict(event="V3_DATA_TX", boot_id="1", frame_id=str(i), sequence=str(i),
                         sf="7", toa_us="5000", uptime_us=str(start))
@@ -134,6 +149,10 @@ class AcceptanceTests(unittest.TestCase):
         export(fields)
         _, _, probes = slot_checks(logs, tx, {1: []}, path)
         self.assertEqual("PASS", airtime_checks(logs, tx, probes, profile)[1].status)
+        rows[1]["rf_start_us"] = int(rows[1]["end_us"]) + 1
+        export(fields)
+        with self.assertRaisesRegex(ValueError, "RF envelope"):
+            slot_checks(logs, tx, {1: []}, path)
 
     def test_missed_rotation_turn_fails_revisit(self):
         evaluate_run = self.fixtures()
@@ -182,6 +201,13 @@ class AcceptanceTests(unittest.TestCase):
                                                     registered_count="1", period_us="15000000")]
         self.assertEqual("PASS", config_check({"gateway": gateway, "client": stream("CLIENT", "2")},
                                               meta, [2], profile).status)
+        client = stream("CLIENT", "2")
+        for row in client:
+            if "tx_power_dbm" in row:
+                row["tx_power_dbm"] = "13"
+            if "eirp_ddbm" in row:
+                row["eirp_ddbm"] = "140"
+        self.assertEqual("FAIL", config_check({"gateway": gateway, "client": client}, meta, [2], profile).status)
         for index, key, value in ((3, "generation", "aabbccdd"), (4, "frequency_khz", "915000"),
                                   (5, "tx_allowed", "0"), (5, "eirp_ddbm", "100")):
             with self.subTest(key=key):

@@ -2622,3 +2622,25 @@ airtime with SET_TX and TX_DONE alone. TX_DONE is separate from PA
 ramp-down. The same fixture now leaves that result NOT MEASURED. An RF
 envelope exceeding the synthetic limit fails, and the exact limit passes.
 The physical criterion still requires B10 (ADR-092).
+
+## ERR-142 — Deployment model accepted invalid registry and service inputs
+
+Iteration 072. Zero registered Clients caused a division by zero.
+The CLI accepted 129 Clients and a NaN deadline. Validate count before
+constructing the SF list and check deployment types, payload, SF and
+deadline at the API boundary. Established report JSON is byte-identical.
+
+## ERR-143 — Python provisioning and manifest validation could disagree
+
+Iteration 072. Direct APIs could infer site RF settings and encode
+invalid role data. Preflight and generation now check explicit site
+settings against both roles. The installer and generator share the
+lineage parser. Valid legacy manifests and schema 3 golden data remain
+covered by regression tests.
+
+## ERR-144 — RF envelope and fleet configuration could disagree with physical evidence
+
+Iteration 072. The scorer accepted an RF envelope starting after TX_DONE
+and boards with different AL08-bound TX powers. Require digital and RF
+edge ordering, shared acquisition markers and agreement on TX power.
+Physical headroom remains NOT MEASURED under ERR-139.

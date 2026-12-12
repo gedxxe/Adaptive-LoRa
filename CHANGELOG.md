@@ -5,6 +5,10 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Bound deployment model inputs and require explicit RF values in the
+  provisioning API. Share manifest validation and strengthen common-clock
+  duty evidence (ADR-093).
+
 Changes after the 0.3.0-alpha.1 notes were written. The firmware still
 reports `0.3.0-alpha.1`, and no board runs a tagged image of it yet. Wire
 v7 and the PHY modulation are unchanged. The role record moved to schema 3

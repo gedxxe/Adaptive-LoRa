@@ -48,7 +48,6 @@ public:
     // The caller owns the sink and keeps it alive for the runtime.
     void attachRecordSink(RecordSink& sink) { recordSink_ = &sink; }
     uint8_t payloadCeiling() const { return loaded_.payloadCeiling; }
-    const RestartGuard& restartGuard() const { return restart_; }
     const RadioSupervisor& radioSupervisor() const { return supervisor_; }
     NodeState nodeState() const;
 private:

@@ -16,6 +16,9 @@
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
 
+Iteration 072 adds offline deployment preflight and physical evidence
+checks. B8, B10 and ERR-139 remain pending.
+
 The first field trial commands passed the host fixture checks. On-board
 delivery, range and timing are NOT MEASURED. [Field trial](FIELD_TRIAL.md)
 

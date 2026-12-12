@@ -30,6 +30,7 @@ TIMING_FAILURES = {"deadline_miss", "launch_late", "security_launch_late", "radi
 CONTROL_LENGTHS = {"V3_BEACON_TX": (113, 3), "V3_GRANT_TX": (93, 18), "V3_BITMAP_TX": (95, 4)}
 TX_COLUMNS = ("stream", "tx_index", "event", "frame_id", "sequence", "slot_us", "edge_us", "end_us")
 RF_ENVELOPE_COLUMNS = ("rf_start_us", "rf_end_us")
+TIMEBASE_COLUMNS = ("stream", "start_marker_us", "end_marker_us")
 INSTRUMENT_COLUMNS = ("stream", "supply_v_min", "supply_capacity_ma", "idle_ma", "tx_ma",
                       "requested_dbm", "conducted_dbm_max", "antenna_gain_dbi", "feeder_loss_db",
                       "retune_us_max", "turnaround_us_max", "rearm_us_max", "relative_drift_ppm")
@@ -80,6 +81,10 @@ def check(name, ok, detail):
 
 def missing(name, detail):
     return Result(name, "NOT MEASURED", detail)
+
+
+def blocked(name, detail):
+    return Result(name, "BLOCKED", detail)
 
 
 def require(condition, reason):
@@ -218,7 +223,7 @@ def config_check(logs, meta, nodes, profile):
             if not physical_rf_check(events, active, rf, role == "gateway"):
                 errors.append(f"{name} effective RF settings")
             configs.update((row["network_id"], row["gateway_id"], row["frequency_khz"],
-                            row["payload_ceiling_bytes"]) for row in active)
+                            row["tx_power_dbm"], row["payload_ceiling_bytes"]) for row in active)
             secure = select_events(events, "SECURE_PROFILE")
             if not secure or any(row["schedule_version"] != "4" or row.get("profile_binding") != "bound"
                                  or not re.fullmatch(r"[0-9a-f]{8}", row.get("generation", ""))
@@ -226,7 +231,7 @@ def config_check(logs, meta, nodes, profile):
                 errors.append(f"{name} schedule revision or credential binding")
             generations.update(row.get("generation") for row in secure)
     if len(configs) > 1:
-        errors.append("boards disagree on network, Gateway, frequency or payload ceiling")
+        errors.append("boards disagree on network, Gateway, frequency, TX power or payload ceiling")
     if len(generations) > 1:
         errors.append("boards disagree on credential generation")
     return check("configuration", not errors, ", ".join(errors) or "scheduler, stream identities and profile agree")
@@ -352,7 +357,8 @@ def slot_checks(logs, transmissions, frames, timing_path):
         digital[name].append((start, end))
         if "rf_start_us" in row:
             rf_start, rf_end = (nonnegative(row[key]) for key in RF_ENVELOPE_COLUMNS)
-            require(start <= rf_start < rf_end and (not envelopes[name] or envelopes[name][-1][1] <= rf_start),
+            require(start <= rf_start < end and rf_start < rf_end
+                    and (not envelopes[name] or envelopes[name][-1][1] <= start),
                     f"{name}: invalid RF envelope interval")
             envelopes[name].append((rf_start, rf_end))
     missing_count = sum(len(transmissions[name]) - len(digital[name]) for name in transmissions)
@@ -419,6 +425,24 @@ def airtime_checks(logs, transmissions, probes, profile):
     else:
         physical = check("measured_airtime", True, ", ".join(f"{n} {p}/{lim} us" for n, p, lim in measured))
     return check("accounted_airtime", not errors, f"{errors} budget violations; " + ", ".join(accounted)), physical
+
+
+def physical_airtime_evidence(result, envelopes, timebase_path):
+    if result.status != "PASS":
+        return result
+    if timebase_path is None:
+        return blocked(result.name, "common-clock acquisition markers are missing")
+    rows = read_csv(timebase_path, TIMEBASE_COLUMNS)
+    if sorted(row["stream"] for row in rows) != sorted(envelopes):
+        return check(result.name, False, "timebase evidence must identify every stream exactly once")
+    markers = {(nonnegative(row["start_marker_us"]), nonnegative(row["end_marker_us"])) for row in rows}
+    if len(markers) != 1:
+        return check(result.name, False, "acquisition markers disagree across streams")
+    start, end = next(iter(markers))
+    if start >= end or any(not start <= left < right <= end
+                           for intervals in envelopes.values() for left, right in intervals):
+        return check(result.name, False, "RF envelope is outside the shared acquisition markers")
+    return result
 
 
 def ack_events(logs, names, nodes, sessions):
@@ -707,7 +731,8 @@ def age_check(path, nodes, meta):
                  + (", " + ", ".join(summaries) if summaries else ""))
 
 
-def evaluate(directory, joined_path, timing_path=None, instrument_path=None, reliability_path=None, age_path=None):
+def evaluate(directory, joined_path, timing_path=None, instrument_path=None, reliability_path=None, age_path=None,
+             timebase_path=None):
     record = json.loads((directory / "capture.json").read_text(encoding="utf-8-sig"))
     meta = record["operator_metadata"]
     nodes, profile = requested_configuration(meta)
@@ -726,7 +751,10 @@ def evaluate(directory, joined_path, timing_path=None, instrument_path=None, rel
     results.extend((delivery, duplicate, revisit_check(complete, nodes, meta, holes)))
     transmissions = tx_events(logs)
     serial, slots, probes = slot_checks(logs, transmissions, complete, timing_path)
-    results.extend((serial, slots, *airtime_checks(logs, transmissions, probes, profile)))
+    accounted, measured = airtime_checks(logs, transmissions, probes, profile)
+    if meta["evidence"] == "PHYSICAL":
+        measured = physical_airtime_evidence(measured, probes, timebase_path)
+    results.extend((serial, slots, accounted, measured))
     results.extend(recovery_checks(directory, record, logs, streams, meta, names, nodes, complete, confirmed, profile))
     results.extend(instruments(instrument_path, names, profile, logs if meta["evidence"] == "PHYSICAL" else None))
     results.extend(reliability_checks(reliability_path))
@@ -739,13 +767,14 @@ def main(argv=None):
     parser.add_argument("capture", type=Path)
     parser.add_argument("joined_csv", type=Path)
     parser.add_argument("--timing", type=Path, help="common-clock P3 TX probe CSV with optional RF envelope columns")
+    parser.add_argument("--timebase", type=Path, help="common acquisition markers for physical duty scoring")
     parser.add_argument("--instruments", type=Path, help="per-board supply, RF power and timing summary CSV")
     parser.add_argument("--reliability", type=Path, help="A1–A8 numeric fault fixture evidence CSV")
     parser.add_argument("--deliveries", type=Path, help="P1 application sample generation and delivery CSV")
     args = parser.parse_args(argv)
     try:
         evidence, results = evaluate(args.capture, args.joined_csv, args.timing, args.instruments,
-                                     args.reliability, args.deliveries)
+                                     args.reliability, args.deliveries, args.timebase)
     except (OSError, ValueError, KeyError, IndexError, TypeError, csv.Error, InvalidOperation) as exc:
         # Raw captures can contain leaked material. Do not print the input line or value.
         print(f"FAIL          input                 Invalid or incomplete evidence ({type(exc).__name__})")
@@ -753,7 +782,7 @@ def main(argv=None):
     print(f"Evidence: {evidence}")
     for result in results:
         print(f"{result.status:13} {result.name:21} {result.detail}")
-    return int(any(result.status == "FAIL" for result in results))
+    return int(any(result.status in ("FAIL", "BLOCKED") for result in results))
 
 
 if __name__ == "__main__":

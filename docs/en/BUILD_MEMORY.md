@@ -5064,3 +5064,39 @@ Hardware, RF measurements and site approval are NOT AVAILABLE.
   iteration 071. B8 and B10 remain pending. PR checks apply to the exact
   head, and main-branch CI and Nightly apply to the eventual merge SHA.
   [PR #44](https://github.com/gedxxe/Adaptive-LoRa/pull/44)
+
+## Iteration 072 software hardening and bench preflight
+
+2026-12-12 WIB. SOLO on the fetched main at
+`879df5f7aa2d903dc8ca2683965d53c53d011737`. Read the agent guide,
+context, state, map, SOLO card, firmware and verification rules,
+operations and research references, latest records and affected code.
+
+- Reproduced the zero-Client division, acceptance of 129 Clients and
+  acceptance of a NaN deadline. The regression suite uses the production
+  CLI and APIs. Both published analytical reports remain byte-identical
+  against the baseline, including the hypothetical variants.
+- Require explicit site parameters in Python and CLI provisioning.
+  Validate both roles and read lineage with the same rules in generation
+  and installer preflight. Schema 3 golden vectors and legacy reading
+  tests still apply. The blank site template and offline check produce
+  no keys or images.
+- Removed the unused `restartGuard`, `nextAttemptAt`, `loadedCopy` and
+  `by_id` accessors and the write-only `RestartGuard::loaded_`. A tracked
+  reference search found their definitions only. The actual restart load,
+  history side effects, radio backoff state, NVS layout and documented
+  application interfaces remain. Rotation now shares the original group
+  construction in the analytical model.
+- Bench scoring requires shared acquisition markers for physical duty
+  acceptance and rejects an envelope beginning outside its digital TX
+  interval. It also checks AL08 fleet power agreement. The marker check
+  verifies consistency of exported data. Original traces must establish
+  instrument synchrony and calibration.
+- Reviewed adverse cases after edits. Tests cover huge counts before
+  allocation, non-finite deadlines, boolean numeric inputs, mismatched
+  SF lists, absent RF inputs, contradictory manifests, mismatched fleet
+  power and out-of-interval envelopes. ERR-139 remains open. Physical
+  readiness, authorization and measured airtime remain pending.
+- The follow-up research proposal keeps the negative duty-limited
+  results, specifies matched reliability/security baselines and
+  separates Gateway control cost from scheduler efficiency.

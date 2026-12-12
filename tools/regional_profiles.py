@@ -160,13 +160,6 @@ PROFILES = {
 }
 
 
-def by_id(profile_id):
-    for name, profile in PROFILES.items():
-        if profile["id"] == profile_id:
-            return name, profile
-    return None, None
-
-
 def longest_packet_us():
     """The 237 B envelope at SF9 or the 112 B DATA packet at SF10, whichever is longer (longestPacketUs)."""
     if __package__:

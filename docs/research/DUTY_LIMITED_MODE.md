@@ -346,3 +346,35 @@ because the import root was wrong. [Commands and exits](../../logs/test/iteratio
 - ERR and ADR. No protocol error or wire decision is assigned. Retain
   ADR-075, ADR-076 and ADR-080. Failure to meet the candidate gates is
   recorded in the MODEL report.
+
+
+## Follow-up experiment proposal
+
+Iteration 070 compared three paired seeds at 1 % duty. The FRESHNESS
+age contrast against ROTATION crossed zero. This does not establish a
+scheduler advantage under the Gateway airtime cap. The lease runs
+show that signed Beacon, Grant and feedback consume Gateway budget.
+They combine authentication airtime with the schedule and cannot
+identify the cost of signing and verification on the board.
+
+Pre-register a factorial MODEL experiment with scheduler and control
+airtime as separate factors. Compare ROTATION and FRESHNESS with the
+same signed traffic, ACK policy, power, payload, registry, channel loss,
+single-radio time-sharing and duty window. Keep legacy unacknowledged
+ALOHA as a reference. Add an analytical contention baseline with
+matched authenticated DATA, acknowledgements, retries and application
+deduplication. Charge both roles for those transmissions. Model
+authentication payload airtime separately from MCU time and report
+the energy estimate only when TX, RX, idle and crypto inputs are
+available. Run controlled hardware comparisons after B8 and B10.
+
+Proposed primary hypothesis: with full control costs, FRESHNESS
+reduces mean normalized age at 1 % duty for 128 Clients. Freeze
+workloads, horizons, warm-up, scenario strata and paired seeds before
+evaluation. Use a held-out seed set. Require the upper endpoint of a
+two-sided paired 95 % interval for FRESHNESS minus ROTATION to be
+below zero. Require zero starved Clients per seed and no increase in
+the worst-Client service gap or recovery tail. Report p95 recovery
+after restart, Jain fairness on per-Client service, unique deliveries,
+and joules per unique delivered sample. Keep power usage, worst-Client
+tails and uncertainty visible when the primary hypothesis fails.

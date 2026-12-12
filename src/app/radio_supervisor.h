@@ -34,7 +34,6 @@ public:
     uint32_t failedRestarts() const { return failed_; }
     uint32_t stallRestarts() const { return stallRestarts_; }
     uint8_t attempts() const { return attempts_; }
-    uint64_t nextAttemptAt() const { return nextAttempt_; }
 
 private:
     RadioHealth health_ = RadioHealth::OK;
