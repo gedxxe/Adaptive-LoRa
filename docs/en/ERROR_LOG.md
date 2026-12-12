@@ -2440,3 +2440,47 @@ epoch; it now decodes with `utf-8-sig`. Both have red and green logs.
 [Capture red](../../logs/test/iteration-066-audit-capture-red.log) ·
 [Capture green](../../logs/test/iteration-066-audit-capture-green.log) ·
 [BOM red](../../logs/test/iteration-066-audit-bom-red.log)
+
+## ERR-124 — A failed Beacon spent per-position turns
+
+Severity MEDIUM. Iteration 067. The rotation cursor moved at Beacon
+completion, but the opportunity, Request hold and probe age could
+still advance at sealing. Count all four at completion (ADR-083).
+[Worker red run](../../logs/test/iteration-066-turns-red-focused.log)
+
+## ERR-125 — Airtime history and completion charges could be understated
+
+Severity HIGH. Iteration 067. Precharging a future bucket could overwrite
+a still-live charge. An expired launch could then leave the old charge
+missing. Keep the pending charge outside the ring (ADR-084). Integration
+also found two completion gaps. An early timeout IRQ relied on elapsed
+software time and an unusable timestamp left the charge unsettled. Charge
+the hardware deadline on timeout and settle an unusable timestamp at
+poll time. Physical TX timing is NOT MEASURED.
+[Worker red run](../../logs/test/iteration-066-rf-refund-red.log)
+
+## ERR-126 — Default-NVS migration could overwrite a newer generation
+
+Severity HIGH. Iteration 067. Migration used the replacement path
+without its lineage check. A migration may fill an unused destination
+or recognize a byte-identical existing copy. Replacement takes a
+generated image. AL08 checks also reject a mismatched role identity,
+checksum or RF profile before connecting. Physical migration is NOT
+MEASURED.
+
+## ERR-127 — Record validation and import could miscount deliveries
+
+Severity MEDIUM. Iteration 067. The bounded queue now checks the size
+before adding its record header and refuses restored records with
+inconsistent encoded identities. Its backing store keeps those records.
+The offline importer compares sequence numbers in serial order, so a
+wrap adds no artificial gap and a late pre-wrap repeat keeps its
+original identity within the supported ordering interval.
+
+## ERR-128 — Release eligibility could use stale heavy verification
+
+Severity MEDIUM. Iteration 067. Release previously ran its own host
+verification without checking the exact candidate's full Nightly.
+ADR-087 makes exact main CI and Nightly jobs prerequisites. The evidence
+command accepted the completed pair on `b352003` and refused
+`e0449f0`, which had main CI and no matching Nightly at inspection.

@@ -1177,3 +1177,50 @@ storage code is linked. The partition table, NVS layout and wire are
 unchanged, and no eFuse, Secure Boot or flash encryption is involved
 (ADR-074). Crash diagnostics come from the reset reason and the serial
 log. A board run that crashes on purpose is NOT VERIFIED.
+
+## ADR-083 — Count position turns on completed Beacons
+
+Advance the rotation cursor, per-position opportunities, Request hold
+and ADR trial age when the advertised Beacon completes. This keeps
+missed launches from spending a position's turn (ERR-124). Retain the
+existing SF10 Request boost. The H20 exemption missed the long soak
+first-delivery bound after passing its MODEL gate.
+
+## ADR-084 — Apply reviewed profile limits and settle transmit charges
+
+Advance FHSS and EU RF profile revisions to 2. The fixed-channel board
+refuses FHSS and the 902–928 MHz board rejects the EU band. The Indonesian
+and § 15.249 profiles retain revision 1. Check the rolling budget at
+packet start. Reserve the pending packet outside the bucket ring and
+settle it at completion. A pre-SET_TX expiry discards only that packet.
+Boot retains the full-window charge. A timeout IRQ charges the hardware
+deadline, and an unusable TX timestamp falls back to poll time for
+accounting. [RF profiles](RF_PROFILES.md)
+
+## ADR-085 — Attach a separate Gateway application record sink
+
+An opt-in RecordSink supplies application records to a separate
+interface. Diagnostic output carries metadata. A bounded enqueue can
+acknowledge application acceptance and may refuse on backpressure. A
+durable application store reports persistence only after commit. The
+offline importer tracks 16-bit record order across wrap within each
+captured stream.
+
+## ADR-086 — Bind new credential generations to their network profile
+
+AL08 and manifest format 2 bind frequency, TX power, payload ceiling
+and regional profile ID. A mismatch disables the radio. AL07 remains
+readable with a warning. Use a descendant generation to change bound
+settings. The installer checks the matching role and manifest before
+writing. Default-NVS migration only fills an unused destination or
+recognizes a byte-identical prior copy. The wire, role schema, partition
+layout and NVS keys stay as specified in ADR-057 and ADR-071.
+
+## ADR-087 — Require main-commit evidence before release packaging
+
+On a tag push require successful main push CI and successful main
+Nightly for the exact tag commit. Inspect the jobs in the latest matching
+runs. Dependency review is intentionally skipped on main pushes. A
+manual Nightly can qualify the commit for packaging. Observed scheduled
+execution has its own record. Keep the release workflow's own clean
+builds, checksums and attestation and publish only a prerelease.

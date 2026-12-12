@@ -192,7 +192,10 @@ fails on malformed frames or a repeated identity with different bytes.
 The summary reports changes in Gateway and Client boot IDs between
 observed records, including repeats. An idle reset may leave no observed
 boundary. Gap ranges count missing sequences between observed records in
-the same Client stream after late arrivals fill any holes. Gaps before
+the same Client stream after late arrivals fill any holes. The importer
+uses 16-bit serial order across a wrap. The gap or reorder span must be
+less than 32,768 sequence positions. Gap endpoints are 16-bit values.
+Gaps before
 the first or after the last observed sequence are unknown. A gap does
 not identify its cause. Check Client `QUEUE` and Gateway `DELIVERY`
 for expiry, eviction, supersession or refusal.

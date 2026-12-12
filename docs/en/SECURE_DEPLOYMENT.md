@@ -178,7 +178,9 @@ generation on every active board. [Replace or revoke credentials](BENCH_RUNBOOK.
    for each board that will be rebuilt, then build, upload and generate
    fresh bench credentials using that checkout's setup guide and
    installer. The current `--from-default-nvs` is a one-way copy into
-   `alora_nvs`. Use the target installer for its own layout. Keep
+   an unused `alora_nvs`. A byte-identical copy needs no write. Use a
+   generated image and the lineage checks to replace an installed
+   generation. Use the target installer for its own layout. Keep
    releases without regional airtime enforcement on the isolated bench.
 5. To return that bench set to this release, rebuild the current image,
    provision all boards with a fresh schema 3 generation carrying the

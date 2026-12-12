@@ -710,6 +710,21 @@ results are NOT MEASURED.
 [Seed 42 failure](../../logs/test/iteration-066-turns-candidate-seed-42.log) ·
 [Full candidate replay](../../logs/test/iteration-066-turns-candidate-soak-resume.log)
 
+## Signed feedback candidates
+
+The H19 MODEL plan compared early cumulative feedback termination and
+compact signed bitmaps with rotation, freshness and contention
+baselines. It ran 3,500 matched-seed runs across 15 expanded scenarios
+with 16 or 128 Clients, 24 h runs, 20 % warm-up, and seed batches
+starting at 1000. The evaluated engine is `f2d8728ce17112142e1fbbd06eda33b6991d73e5`.
+Its manifest identifies the engine hash, configuration hash, policies,
+seeds and precision stops. Early termination reduced age in binding
+duty scenarios but missed the delivery and deadline gates under
+control loss. Compact feedback retained cumulative receipts and
+missed the joint age gate. Neither changes the firmware calendar.
+[Preregistered plan and source](https://github.com/gedxxe/Adaptive-LoRa/tree/b909588f455291fcffa1a3e234d9191b112d1f42/tools/experiments) ·
+[Manifest, raw run summaries, paired statistics and hashes](../../logs/test/iteration-066-control-experiments/)
+
 ## Next steps
 
 - Bench comparison of both rules with the same Clients and reporting mix
