@@ -4,16 +4,18 @@
 
 面向工业遥测的认证 TDMA 与逐链路扩频因子自适应。一台半双工网关可登记 128 个客户端，每帧按空口预算选择最多八个位置。
 
+**首对台架板卡** · 在 PIOArduino 中为两块板选择 `heltec_wifi_lora_32_V3_secure`。默认镜像使用空口 v7 和调度版本 4。[首次构建检查](docs/zh-CN/BENCH_RUNBOOK.md#flash-the-firmware)
+
 ## 空口时间预算
 
 ```math
 \begin{aligned}
-T_{\rm sym}(s)&=2^s/B,\
+T_{\rm sym}(s)&=2^s/B,\\
 T_{\rm air}(L,s)&=\left[20.25+5\max\!\left(0,\left\lceil
-                 \frac{8L+44-4s}{4s}\right\rceil\right)\right]T_{\rm sym}(s),\
-T_{\rm slot}(i)&=T_{\rm air}(\lambda_i+28+4+16,s_i)+\delta,\
+                 \frac{8L+44-4s}{4s}\right\rceil\right)\right]T_{\rm sym}(s),\\
+T_{\rm slot}(i)&=T_{\rm air}(\lambda_i+28+4+16,s_i)+\delta,\\
 T_{\rm ctrl}+T_{\rm data}+rT_{\rm retry}+T_{\rm tail}
-  &\le T_{\rm frame}=15\,\mathrm{s},\
+  &\le T_{\rm frame}=15\,\mathrm{s},\\
 T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
 \end{aligned}
 ```

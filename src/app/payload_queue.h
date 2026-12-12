@@ -24,6 +24,8 @@ struct StoredRecord {
 // - append and popFront are atomic across power loss: after a reset the
 //   store holds the state before or after the call, never a mix.
 // - Both return true only once the change is durable.
+// - A false return leaves the FIFO unchanged. Resolve an uncertain outcome
+//   before returning; a retry must still address the same record.
 // - load returns the records in append order, at most capacity of them.
 // - The store bounds itself and refuses an append when it is full.
 class RecordStore {
@@ -36,8 +38,8 @@ public:
 
 // LATEST_VALUE keeps only the newest waiting sample (telemetry where an old
 // value is worthless). ORDERED sends samples in submission order (history).
-// STORE_AND_FORWARD is ORDERED with every record in a RecordStore, removed
-// only after the Gateway's ACK.
+// STORE_AND_FORWARD is ORDERED with every record in a RecordStore, retained
+// until acknowledgment or a terminal queue policy outcome.
 enum class QueuePolicy : uint8_t { LATEST_VALUE, ORDERED, STORE_AND_FORWARD };
 // What a full ORDERED queue does with a new sample. STORE_AND_FORWARD
 // accepts only REJECT_NEW: the queue never drops a durable record to make room.
@@ -85,7 +87,8 @@ public:
     // Copies the bytes; the caller may reuse its buffer at once.
     SubmitResult submit(const uint8_t* bytes, size_t length, uint64_t now = 0);
     // Moves the head into the port when the port is free and accounts for
-    // the outcome of the sample the queue handed over before.
+    // the outcome of the sample the queue handed over before. Pass monotonic
+    // microseconds to retry a failed durable removal after one frame period.
     void pump(PayloadPort& port, uint64_t now = 0);
 
     uint8_t depth() const { return count_; }
@@ -97,12 +100,12 @@ public:
     uint8_t headAttempts() const { return count_ ? attempts_[0] : 0; }
 
 private:
+    enum class Removal : uint8_t { NONE, DELIVERED, NOT_ADMITTED, SUPERSEDED, EXPIRED };
     // Parallel arrays: the store loads restored records straight into
     // records_, so begin() needs no large temporary on the loop stack.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
     void removeAt(uint8_t index);
-    void popHead();
-    void settle(PayloadResult result);
+    Removal settle(PayloadResult result);
     void reset();
     bool durable() const { return settings_.policy == QueuePolicy::STORE_AND_FORWARD; }
 
@@ -115,6 +118,8 @@ private:
     uint8_t ceiling_ = 0;
     bool active_ = false;
     bool inFlight_ = false;
+    Removal removal_ = Removal::NONE;
+    uint64_t retryRemovalAt_ = 0;
     uint32_t handedSerial_ = 0;
     uint32_t stream_ = 0;
     uint16_t nextSequence_ = 0;

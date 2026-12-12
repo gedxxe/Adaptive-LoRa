@@ -231,6 +231,11 @@ class ConsistencyTests(unittest.TestCase):
         self.mutate("docs/en/SCHEDULED_LINK.md", r"\mathrm{Tail}", r"\operatorname{Tail}")
         self.assertTrue(any("GitHub-compatible math macros" in e for e in check(self.root)))
 
+    def test_matching_readmes_can_still_have_invalid_math_row_breaks(self):
+        for name in ("README.md", "README.zh-CN.md"):
+            self.mutate(name, r"T_{\rm sym}(s)&=2^s/B,\\", r"T_{\rm sym}(s)&=2^s/B," + "\\")
+        self.assertTrue(any("aligned math row breaks" in e for e in check(self.root)))
+
     def test_serial_status_must_match_the_firmware(self):
         self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "`protocol=7`", "`protocol=5`")
         self.mutate("docs/en/BENCH_RUNBOOK.md", "`loop_watchdog=1`", "`loop_watchdog=on`")

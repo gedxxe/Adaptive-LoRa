@@ -1,0 +1,6 @@
+HOST_SM production PayloadQueue regression excerpt. Source with ERR-147 correction.
+Command: pio test -e native -f test_delivery -v
+Exit code: 0
+
+test/test_delivery/test_main.cpp:863:durable_head_cannot_advance_until_remove_is_committed:PASS
+================= 30 test cases: 30 succeeded in 00:00:03.574 =================

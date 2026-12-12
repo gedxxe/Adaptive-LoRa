@@ -464,6 +464,50 @@ void store_failures_are_reported_never_hidden() {
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::STORE_FAILED), int(submitByte(q, 3)));
 }
 
+void durable_head_cannot_advance_until_remove_is_committed() {
+    constexpr uint64_t now = UINT32_MAX - kAdaptivePeriodUs / 2;
+    for (const auto outcome : {PayloadResult::ACCEPTED, PayloadResult::NOT_ADMITTED, PayloadResult::MISSING}) {
+        MemoryRecordStore store;
+        PayloadPort port;
+        PayloadQueue q;
+        TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 1),
+                                 32, 100, &store));
+        submitByte(q, 1);
+        submitByte(q, 2);
+        q.pump(port, now);
+        finish(port, outcome);
+        store.failNextPop = true;
+        q.pump(port, now);
+        TEST_ASSERT_FALSE(port.pending());
+        TEST_ASSERT_EQUAL_UINT8(2, q.depth());
+        TEST_ASSERT_EQUAL_UINT(2, store.records.size());
+        TEST_ASSERT_EQUAL_UINT32(1, q.counters().storeErrors);
+        TEST_ASSERT_EQUAL_UINT32(0, q.counters().delivered + q.counters().notAdmitted + q.counters().expired);
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(q, 3)));
+        q.pump(port, now + kAdaptivePeriodUs - 1);
+        TEST_ASSERT_FALSE(port.pending());
+        TEST_ASSERT_EQUAL_UINT(0, store.pops);
+        store.failNextPop = true;
+        q.pump(port, now + kAdaptivePeriodUs);
+        TEST_ASSERT_FALSE(port.pending());
+        TEST_ASSERT_EQUAL_UINT32(2, q.counters().storeErrors);
+        const auto recoveredAt = now + 2 * kAdaptivePeriodUs;
+        q.pump(port, recoveredAt - 1);
+        TEST_ASSERT_FALSE(port.pending());
+        q.pump(port, recoveredAt);
+        TEST_ASSERT_TRUE(port.pending());
+        TEST_ASSERT_EQUAL_UINT8(2, PayloadPortTestAccess::bytes(port)[0]);
+        TEST_ASSERT_EQUAL_UINT(1, store.pops);
+        TEST_ASSERT_EQUAL_UINT8(2, store.records.front().bytes[0]);
+        TEST_ASSERT_EQUAL_UINT32(1, q.counters().delivered + q.counters().notAdmitted + q.counters().expired);
+        finish(port, PayloadResult::ACCEPTED);
+        q.pump(port, recoveredAt + 1);
+        TEST_ASSERT_TRUE(store.records.empty());
+        TEST_ASSERT_FALSE(port.pending());
+        assertAccounting(q);
+    }
+}
+
 void corrupted_restored_record_stays_in_storage() {
     MemoryRecordStore store;
     const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 4, OverflowRule::REJECT_NEW, 0, true);
@@ -816,6 +860,7 @@ int main() {
     RUN_TEST(record_header_carries_stream_and_wrapping_sequence);
     RUN_TEST(store_and_forward_survives_power_loss);
     RUN_TEST(store_failures_are_reported_never_hidden);
+    RUN_TEST(durable_head_cannot_advance_until_remove_is_committed);
     RUN_TEST(corrupted_restored_record_stays_in_storage);
     RUN_TEST(invalid_queue_settings_are_refused);
     RUN_TEST(queue_matches_its_reference_model);

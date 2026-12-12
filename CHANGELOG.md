@@ -5,6 +5,10 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Keep the durable queue head in RAM until the storage removal commits.
+  Failed removals hold subsequent delivery and retry at most once per
+  frame period (ADR-096).
+
 - Check the scheduled TX deadline after RF-switch preparation and
   prevent RadioLib's pre-transfer BUSY wait from dispatching a late
   SET_TX (ADR-095).

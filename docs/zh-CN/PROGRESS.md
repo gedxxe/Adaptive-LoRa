@@ -29,6 +29,10 @@ B8 和 B10 仍待完成。
 RadioLib 主机替身用于验证发射期限判定。实板发射时序仍为 NOT MEASURED。
 [构建记录](../en/BUILD_MEMORY.md#iteration-074-scheduled-tx-hotfix)
 
+迭代 075 修复存储操作失败后持久 FIFO 与内存队首不一致的问题。台架手册指定默认空口 v7
+镜像及两种角色应核对的状态字段。重新执行 1 % 占空比计划，全部配对统计量一致。
+[构建记录](../en/BUILD_MEMORY.md#iteration-075-firmware-and-research-reaudit)
+
 首次现场试验的操作命令通过主机夹具检查。板卡交付、覆盖距离和无线时序 NOT MEASURED。
 [首次现场试验](FIELD_TRIAL.md)
 

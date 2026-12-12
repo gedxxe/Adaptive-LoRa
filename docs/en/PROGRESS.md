@@ -32,6 +32,11 @@ The adapter tests use the existing fake GPIO and RadioLib calls. They
 establish the software decision at the deadline. Physical launch timing
 is NOT MEASURED. [Build record](BUILD_MEMORY.md#iteration-074-scheduled-tx-hotfix)
 
+Iteration 075 keeps the durable FIFO and queue head aligned after a
+storage error. The bench runbook identifies the default wire-v7 image
+and the status fields to verify on both roles. Replaying the duty-1 %
+plan reproduced every paired statistic. [Build record](BUILD_MEMORY.md#iteration-075-firmware-and-research-reaudit)
+
 The first field trial commands passed the host fixture checks. On-board
 delivery, range and timing are NOT MEASURED. [Field trial](FIELD_TRIAL.md)
 

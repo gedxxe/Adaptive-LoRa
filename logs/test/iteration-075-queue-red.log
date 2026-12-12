@@ -1,0 +1,6 @@
+HOST_SM production PayloadQueue regression excerpt. Source base 716ed17 with the new test.
+Command: pio test -e native -f test_delivery -v
+Exit code: 1
+
+test/test_delivery/test_main.cpp:481:durable_head_cannot_advance_until_remove_is_committed:FAIL: Expected FALSE Was TRUE
+============ 31 test cases: 1 failed, 29 succeeded in 00:00:07.862 ============

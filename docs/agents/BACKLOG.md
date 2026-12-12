@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed in iteration 074, 2026-12-12.
+Last reviewed in iteration 075, 2026-12-12.
 [Technical debt and failure modes](../en/ASSURANCE.md)
 
 ## Milestones

@@ -33,10 +33,6 @@ SECURE = {
 }
 
 
-def _ceil(value):
-    return -(-value.numerator // value.denominator)
-
-
 @dataclass(frozen=True)
 class Phy:
     """BW125, CR4/5, preamble 8, explicit header and CRC, as in include/radio_config.h."""
@@ -64,8 +60,8 @@ def airtime_us(packet_bytes, phy):
         raise ValueError("packet bytes must be an integer in 0..255")
     numerator = 8 * packet_bytes - 4 * phy.sf + 28 + 16
     denominator = 4 * (phy.sf - 2 * phy.ldro)
-    payload = 8 + max(_ceil(Fraction(numerator, denominator)), 0) * phy.coding_rate_denominator
-    return _ceil((phy.preamble_symbols + Fraction(17, 4) + payload) * phy.symbol_us)
+    payload = 8 + max(math.ceil(Fraction(numerator, denominator)), 0) * phy.coding_rate_denominator
+    return math.ceil((phy.preamble_symbols + Fraction(17, 4) + payload) * phy.symbol_us)
 
 
 CONTROL_PHY = Phy(sf=9)

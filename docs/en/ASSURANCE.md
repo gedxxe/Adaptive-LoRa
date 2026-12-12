@@ -174,14 +174,14 @@ Ranked by severity, then by how much it blocks the next milestone.
 |---|---|---|---|---|---|
 | TD1 | HIGH | No measurement on the current image | Every claim about `0.3.0-alpha.1` is host evidence | Run B9, B1, B6, then B2–B4 | [Bench work](../agents/BACKLOG.md#bench-work) |
 | TD2 | HIGH | `requiredSnrDb` is provisional and `dataOffsetDb` is zero | The SF policy and the request-margin start rest on uncalibrated thresholds | Estimate SNR_50 per SF and the offset from B4 captures with `tools/adr_shadow.py` | B4, H10 |
-| TD3 | MEDIUM | The RadioLib TX launch loop has no timeout (ERR-021) | A stuck BUSY line is recovered only by a reset | Measure the worst BUSY wait (B3, B6). Patching the dependency is out of scope. | B6 |
+| TD3 | MEDIUM | Scheduled SET_TX bypasses the implicit GPIO wait (ERR-146) | Packet staging and radio recovery can still wait on BUSY | Measure staging, NSS launch and terminal IRQ handling (B3, B6). | B6 |
 | TD4 | MEDIUM | No flash rollback protection | Restored backups can bring back revoked keys | Owner decision on Secure Boot, flash encryption and anti-rollback | B8 or a new item |
 | TD5 | MEDIUM | Reservation reclaim is an option only (ERR-092) | Longer waits for peers under loss | Matched field comparison before changing the default | H9 |
 | TD6 | MEDIUM | The confirmed SF of each Client is lost when the Gateway restarts | Every Client climbs again after a restart, up to 321 frames in the stationary sweep | Model a persisted SF hint first; it needs an ADR | H10 |
 | TD7 | LOW | SDK waits in serial output and NVS writes are unmeasured (ERR-008, ERR-010) | The loop timing budget lacks those terms | Measure on the bench | B3 |
-| TD8 | LOW | Image reproducibility not checked since iteration 049 | Release hashes need a fresh pair of builds | Repeat the recipe before the next release | [Reproducible images](../agents/VERIFY.md#reproducible-images) |
+| TD8 | LOW | Reproducibility depends on the exact build configuration | Nightly checked the iteration 074 merge tree | Repeat the check for the exact release candidate | [Reproducible images](../agents/VERIFY.md#reproducible-images) |
 | TD9 | LOW | The wire-v7 suite runs about ten minutes | Slower verification | Keep; split the soaks only if the matrix becomes a bottleneck | — |
-| TD10 | LOW | No contention baseline and no per-option capacity study | Comparative claims are limited | H5 and H2 | H2, H5 |
+| TD10 | LOW | The MODEL contention baseline lacks matched security and feedback | Cross-protocol comparisons do not establish an industrial capacity advantage | Match offered traffic, radio concurrency, ACK semantics, security and duty | H2, H5 |
 | TD11 | LOW | Legacy `AL07` credentials carry no network profile digest | A mismatched legacy board can still stay silent. Boot warns with `legacy_unbound_profile`. | Re-provision with an `AL08` generation, whose profile digest is checked at boot. | H13 |
 | TD12 | MEDIUM | The 1.0 dB power allowance, the 80 ms radio guard, the 20 ms retune lead and the verification allowance are provisional | EIRP checks and the calendar rest on assumptions | Bench validation steps 1, 7–9 and B2 | B3 |
 | TD13 | MEDIUM | No persisted airtime record | Every reset under a duty cycle costs one full window | A bounded write-ahead of the budget needs a clock that survives a power cycle and an ADR | — |
