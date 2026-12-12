@@ -112,6 +112,14 @@ int main(int argc, char** argv) {
     ok &= save(dir + "/credentials/client", clientKeys.bytes.data(), clientKeys.length);
     ok &= save(dir + "/credentials/gateway", gatewayKeys.bytes.data(), gatewayKeys.length);
     ok &= save(dir + "/credentials/full-registry", fullRegistry.bytes.data(), fullRegistry.length);
+    const fuzz::CredentialFixture boundClient(client, 2, true);
+    const fuzz::CredentialFixture boundGateway(gateway, kPopulationLimit, true);
+    auto shiftedClient = client;
+    shiftedClient.rf.frequencyKhz += 125;
+    const fuzz::CredentialFixture mismatched(shiftedClient, 2, true);
+    ok &= save(dir + "/credentials/bound-client", boundClient.bytes.data(), boundClient.length);
+    ok &= save(dir + "/credentials/bound-full-registry", boundGateway.bytes.data(), boundGateway.length);
+    ok &= save(dir + "/credentials/bound-profile-mismatch", mismatched.bytes.data(), mismatched.length);
 
     if (!ok) {
         std::fprintf(stderr, "seeds: could not write the corpus\n");

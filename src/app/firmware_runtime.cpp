@@ -86,12 +86,14 @@ void FirmwareRuntime::status() {
         radio_.initialized() ? radio_.chip() : "N/A", kFirmwareVersion, unsigned(multiclient::kWireVersion), kBuildId,
         static_cast<int>(esp_reset_reason()), log_.dropped(), profile, unsigned(kLoopWatchdog));
     log_.text(line);
+    const bool legacyCredentials = security_.population() && !security_.profileBound();
     std::snprintf(line, sizeof(line),
         "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u"
-        ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32,
+        ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32 ",profile_binding=%s%s",
         unsigned(multiclient::kScheduleVersion), unsigned(payload_.pending()),
         unsigned(syntheticWorkload()), security_.generationTag(), link_ ? link_->telemetry().session : 0u,
-        security_.sessionFloor());
+        security_.sessionFloor(), security_.profileBound() ? "bound" : legacyCredentials ? "legacy" : "unavailable",
+        legacyCredentials ? ",warning=legacy_unbound_profile" : "");
     log_.text(line);
     // The effective radio settings: provisioned RF values, fixed modulation
     // and the board profile that bounds them.

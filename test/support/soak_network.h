@@ -67,10 +67,10 @@ constexpr uint8_t kSoakPublicPoint[secure::publicKeyBytes]{
     0x57, 0x6b, 0x31, 0x5e, 0xce, 0xcb, 0xb6, 0x40, 0x68, 0x37, 0xbf, 0x51, 0xf5};
 
 struct Credentials final : ConfigStorage {
-    uint8_t record[28 + secure::privateKeyBytes + secure::keyBytes * kPopulationLimit]{};
+    uint8_t record[28 + secure::privateKeyBytes + secure::keyBytes * kPopulationLimit + kNetworkProfileDigestBytes]{};
     size_t length = 0;
-    Credentials(const DeviceConfig& c, uint16_t count) {
-        std::memcpy(record, "AL07", 4);
+    Credentials(const DeviceConfig& c, uint16_t count, const uint8_t* profileDigest = nullptr) {
+        std::memcpy(record, profileDigest ? "AL08" : "AL07", 4);
         record[4] = uint8_t(c.role);
         put16(record + 5, c.networkId);
         put16(record + 7, c.gatewayId);
@@ -89,6 +89,10 @@ struct Credentials final : ConfigStorage {
             const uint16_t position = registryPosition(c.nodeId, c.gatewayId);
             for (size_t b = 0; b < secure::keyBytes; ++b)
                 record[28 + secure::publicKeyBytes + b] = uint8_t(position + 1 + 31 * b);
+        }
+        if (profileDigest) {
+            std::memcpy(record + length, profileDigest, kNetworkProfileDigestBytes);
+            length += kNetworkProfileDigestBytes;
         }
     }
     // The alora_ses namespace (ADR-071): the Gateway session number and a
