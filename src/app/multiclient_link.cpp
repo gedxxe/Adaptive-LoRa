@@ -414,10 +414,12 @@ bool MulticlientLink::transmit(const Frame& f, const uint8_t* bytes, size_t leng
         return false;
     }
     if (code == radio_status::txAirtimeRefused) {
+        telemetry_.airtimeWaiting = true;
         log_.event(event, "airtime_refused", &f, nullptr, code, airAtSf(length, radioSf_), radioSf_);
         return false;
     }
     if (code) ++telemetry_.radioErrors;
+    else telemetry_.airtimeWaiting = false;
     log_.event(event, code ? "tx_error" : "started", &f, nullptr, code,
                airAtSf(length, radioSf_), radioSf_);
     return !code;
@@ -613,14 +615,14 @@ void MulticlientLink::sealBeacon(uint64_t now) {
     const auto next = nextGroup(probe, frameId_ + 1, now);
     const uint8_t group = next.count ? next.count : 1;
     if (!radio_.reserveFrame(now, gatewayFrameTxUs(group), roster_.periodUs)) {
-        if (!airtimeWaiting_) log_.event("V3_BEACON_TX", "airtime_wait");
-        airtimeWaiting_ = true;
+        if (!telemetry_.airtimeWaiting) log_.event("V3_BEACON_TX", "airtime_wait");
+        telemetry_.airtimeWaiting = true;
         ++telemetry_.airtimeDeferrals;
         skipLatticePoint(now);
         return;
     }
-    if (airtimeWaiting_) log_.event("V3_BEACON_TX", "airtime_resumed");
-    airtimeWaiting_ = false;
+    if (telemetry_.airtimeWaiting) log_.event("V3_BEACON_TX", "airtime_resumed");
+    telemetry_.airtimeWaiting = false;
     ++frameId_;
     if (!next.count) {
         log_.event("V3_BEACON_TX", "infeasible_group");
@@ -1108,7 +1110,8 @@ void MulticlientLink::client(uint64_t now, const Frame* incoming, const RadioEve
         // A Request commits the Client to up to four DATA attempts. Withhold
         // it while the airtime budget cannot hold them; the sample stays queued.
         if (!radio_.reserveFrame(now, clientFrameTxUs(payload_.size_), roster_.periodUs)) {
-            if (telemetry_.clientIssue != ClientScheduleIssue::AIRTIME_WAIT) log_.event("V3_REQUEST_TX", "airtime_wait");
+            if (!telemetry_.airtimeWaiting) log_.event("V3_REQUEST_TX", "airtime_wait");
+            telemetry_.airtimeWaiting = true;
             telemetry_.clientIssue = ClientScheduleIssue::AIRTIME_WAIT;
             ++telemetry_.airtimeDeferrals;
             return;

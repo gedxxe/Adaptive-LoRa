@@ -50,6 +50,7 @@ struct MulticlientTelemetry {
     uint32_t retunes = 0;
     uint32_t worstPhyReadyUs = 0;
     uint32_t airtimeDeferrals = 0;  // Frames the airtime budget held back.
+    bool airtimeWaiting = false;    // The last local airtime check refused transmission.
     // Client: verified Beacons refused as stale or off the session lattice (ERR-103).
     uint32_t staleBeacons = 0;
     // Gateway: its session number. Client: the session it follows (ADR-071).
@@ -81,6 +82,7 @@ struct DisplaySnapshot {
     const char* configError = nullptr;
     const char* radioState = "OFF";
     bool radioReady = false;
+    bool restartHold = false;
     MulticlientTelemetry link;
     bool searchingForBeacon = false;
     uint32_t logDropped = 0;

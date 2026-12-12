@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 068 |
-| Last error entry | ERR-130 |
-| Last decision | ADR-087 |
-| Next numbers | Iteration 069, ERR-131, ADR-088 |
+| Last iteration | 069 |
+| Last error entry | ERR-134 |
+| Last decision | ADR-088 |
+| Next numbers | Iteration 070, ERR-135, ADR-089 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,15 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 069, 2026-12-12. The SX1262 DIO1 mask now timestamps
+RX completion, uncertain TX starts retain the hardware timeout charge,
+and the console and OLED identify boot and airtime holds. The field
+trial starts with one Gateway and one Client, then expands to four and
+eight after delivery and restart checks. M0–M2 physical acceptance
+continues and the owner decides the authorized site profile (B8).
+[Build record](../en/BUILD_MEMORY.md#iteration-069-field-trial-readiness) ·
+[Field trial](../en/FIELD_TRIAL.md)
 
 Iteration 068, 2026-12-12. One Codex worker under Claude's supervision
 studied a duty-limited operating mode (H19) in the model only.
@@ -319,7 +328,7 @@ No reconciliation implementation is awaiting merge.
 2. Bench items B9 and B1: migrate the provisioned pair to `alora_nvs`,
    then check delivery and one Gateway restart on `0.3.0-alpha.1`. Check
    `RF_CONFIG`, `RF_PROFILE`, `AIRTIME` and `stored_schema` on both boards.
-   [Backlog](BACKLOG.md#bench-work)
+   [Field trial](../en/FIELD_TRIAL.md) · [Backlog](BACKLOG.md#bench-work)
 3. Bench item B6: erase the default `nvs` on a provisioned board, stop
    the loop on a fixture and boot with the radio held in reset, to observe
    ERR-023, ERR-021 and ERR-098 fixed.

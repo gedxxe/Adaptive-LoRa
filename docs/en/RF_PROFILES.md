@@ -159,10 +159,14 @@ link logs `airtime_refused` and the radio is not touched.
   the measured time from the transmit call exceeds the computed airtime
   by staging and IRQ latency. The full charge moves to the completion
   bucket, including any excess. A TX timeout charges the whole 2 s hardware deadline.
+  A start error that leaves SET_TX uncertain holds the same charge outside
+  the ring until 2 s after the error returned, including across radio
+  reinitialization (ADR-088).
 - **Actual and reserved time.** `tx_us` counts charged transmit time.
   `reserved_tx_us` counts the worst-case transmit time of the frames the
   link admitted and `calendar_us` the calendar time those frames occupy.
-  `AIRTIME` reports all three with `refused` and `frames_deferred`.
+  `AIRTIME` reports all three with `refused`, `frames_deferred` and
+  `airtime_wait`. The OLED shows `AIR WAIT` while the link is held.
   `RF_PROFILE` can show `tx_allowed=1` while this budget is exhausted.
   Check `AIRTIME` `available_us` and the launch result before counting a
   scheduled opportunity as sent.

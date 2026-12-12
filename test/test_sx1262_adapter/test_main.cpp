@@ -91,7 +91,10 @@ void test_receive_forwards_infinite_timeout_and_full_error_mask() {
     Sx1262Hardware h; state().codes[RX] = -703; TEST_ASSERT_EQUAL_INT(-703, h.startReceive());
     TEST_ASSERT_EQUAL_HEX32(RADIOLIB_SX126X_RX_TIMEOUT_INF, state().rxTimeout);
     TEST_ASSERT_EQUAL_HEX32(RADIOLIB_IRQ_RX_DEFAULT_FLAGS, state().rxFlags);
-    TEST_ASSERT_EQUAL_HEX32(state().rxFlags, state().rxMask); TEST_ASSERT_EQUAL_UINT(0, state().rxLength);
+    // HEADER_VALID is recorded for integrity checks, but must not hold DIO1
+    // high before RX_DONE. The ISR timestamps the first rising edge.
+    TEST_ASSERT_EQUAL_HEX32(state().rxFlags & ~(1u << RADIOLIB_IRQ_HEADER_VALID), state().rxMask);
+    TEST_ASSERT_EQUAL_UINT(0, state().rxLength);
 }
 void test_transmit_preserves_payload_length_bytes_and_error() {
     Sx1262Hardware h; uint8_t bytes[96];

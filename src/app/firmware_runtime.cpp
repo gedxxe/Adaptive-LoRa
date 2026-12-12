@@ -49,7 +49,8 @@ void FirmwareRuntime::showRfProfile(const DeviceConfig& c) {
         int(c.site.antennaGainDdbi), unsigned(c.site.feederLossDdb), unsigned(c.site.bandFilter),
         int(eirpDdbm(c.site, c.rf)), profile ? int(regulatory::eirpLimit(*profile, gateway)) : 0,
         profile ? regulatory::dutyPpm(*profile, gateway) : 0u, profile ? profile->dutyWindowS : 0u,
-        unsigned(!loadError_ && radio_.initialized()), reason ? reason : (loadError_ ? loadError_ : "ok"));
+        unsigned(!loadError_ && radio_.healthy()),
+        reason ? reason : loadError_ ? loadError_ : radioDeferred_ ? "restart_hold" : radio_.healthy() ? "ok" : "radio_fault");
     log_.text(line);
 }
 void FirmwareRuntime::showAirtime() {
@@ -65,10 +66,10 @@ void FirmwareRuntime::showAirtime() {
     std::snprintf(line, sizeof(line),
         "event=AIRTIME,limited=%u,tx_us=%" PRIu64 ",transmissions=%" PRIu32 ",refused=%" PRIu32
         ",reserved_tx_us=%" PRIu64 ",calendar_us=%" PRIu64 ",frames_deferred=%" PRIu32
-        ",window_used_us=%" PRIu64 ",window_limit_us=%" PRIu64 ",window_s=%" PRIu64 ",available_us=%s",
+        ",window_used_us=%" PRIu64 ",window_limit_us=%" PRIu64 ",window_s=%" PRIu64 ",available_us=%s,airtime_wait=%u",
         unsigned(airtime.limited()), totals.txUs, totals.transmissions, totals.refused, totals.reservedTxUs,
         totals.calendarUs, totals.framesDeferred, airtime.usedUs(0, now), airtime.limitUs(0),
-        airtime.windowUs(0) / 1000000u, availableText);
+        airtime.windowUs(0) / 1000000u, availableText, unsigned(link_ && link_->telemetry().airtimeWaiting));
     log_.text(line);
 }
 void FirmwareRuntime::status() {
@@ -99,11 +100,13 @@ void FirmwareRuntime::status() {
     // and the board profile that bounds them.
     std::snprintf(line, sizeof(line),
         "event=RF_CONFIG,board=%s,frequency_khz=%" PRIu32 ",tx_power_dbm=%d,bandwidth_khz=%.0f,coding_rate=4/%u"
-        ",preamble_symbols=%u,sync_word=0x%02X,control_sf=%u,data_sf=%u-%u,ocp_ma=%.0f,band_khz=%" PRIu32 "-%" PRIu32,
+        ",preamble_symbols=%u,sync_word=0x%02X,control_sf=%u,data_sf=%u-%u,ocp_ma=%.0f,band_khz=%" PRIu32 "-%" PRIu32
+        ",sf_policy=%s",
         board::name, loaded_.rf.frequencyKhz, int(loaded_.rf.txPowerDbm), phy::bandwidthKhz,
         unsigned(phy::codingRateDenominator), unsigned(phy::preambleSymbols), unsigned(phy::privateSyncWord),
         unsigned(phy::controlSf), unsigned(phy::dataSf), unsigned(phy::maxDataSf), board::txCurrentLimitMa,
-        board::bandLowKhz, board::bandHighKhz);
+        board::bandLowKhz, board::bandHighKhz, loadError_ ? "inactive" :
+            loaded_.role == DeviceRole::CLIENT ? "gateway_grant" : adaptDataSf ? adrRuleName(kFirmwareAdrRule) : "FIXED_SF");
     log_.text(line);
     if (!loadError_ && loaded_.role == DeviceRole::GATEWAY) {
         std::snprintf(line, sizeof(line), "event=SCHEDULE_CONFIG,period_us=%" PRIu32
@@ -421,6 +424,7 @@ void FirmwareRuntime::serviceDisplay(uint64_t now) {
         snapshot.configError = loadError_;
         snapshot.radioReady = radio_.healthy();
         snapshot.radioState = radio_.stateName();
+        snapshot.restartHold = radioDeferred_;
         snapshot.logDropped = log_.dropped();
         if (link_) {
             snapshot.link = link_->telemetry();

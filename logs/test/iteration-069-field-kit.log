@@ -1,0 +1,233 @@
+$ Copy-Item tools/profiles/bench-pair.json <PRIVATE_DIR>/trial-profile.json
+Exit code: 0
+$ python tools/secure_provision.py --bin --out <PRIVATE_DIR>/pair-images --profile <PRIVATE_DIR>/trial-profile.json
+Created one Gateway and 1 Client NVS images and generation.json in the private output directory.
+Role records: schema 3, 915000 kHz, -5 dBm, 32 B payload ceiling, synthetic Client workload.
+Regional RF profile US_FCC_15_249: antenna 2.0 dBi, feeder 0.0 dB. Confirm the site's permitted frequency, EIRP and airtime before transmitting.
+Exit code: 0
+$ python tools/secure_provision.py --bin --out <PRIVATE_DIR>/4-images --profile <PRIVATE_DIR>/trial-profile.json --previous <PREVIOUS>
+Created one Gateway and 4 Client NVS images and generation.json in the private output directory.
+Role records: schema 3, 915000 kHz, -5 dBm, 32 B payload ceiling, synthetic Client workload.
+Regional RF profile US_FCC_15_249: antenna 2.0 dBi, feeder 0.0 dB. Confirm the site's permitted frequency, EIRP and airtime before transmitting.
+Exit code: 0
+$ python tools/secure_provision.py --bin --out <PRIVATE_DIR>/8-images --profile <PRIVATE_DIR>/trial-profile.json --previous <PREVIOUS>
+Created one Gateway and 8 Client NVS images and generation.json in the private output directory.
+Role records: schema 3, 915000 kHz, -5 dBm, 32 B payload ceiling, synthetic Client workload.
+Regional RF profile US_FCC_15_249: antenna 2.0 dBi, feeder 0.0 dB. Confirm the site's permitted frequency, EIRP and airtime before transmitting.
+Exit code: 0
+$ python <PLATFORMIO>/packages/tool-esptoolpy/esptool.py --help
+Warning: DEPRECATED: 'esptool.py' is deprecated. Please use 'esptool' instead. The '.py' suffix will be removed in a future major release.
+
+ Usage: esptool.py [OPTIONS] COMMAND [ARGS]...
+
+ esptool v5.3.0 - serial utility for flashing, provisioning, and interacting
+ with Espressif SoCs.
+
+┌─ Options ───────────────────────────────────────────────────────────────────┐
+│ --chip              -c  [auto|esp8266|esp32|esp3  Target chip type.         │
+│                         2s2|esp32s3|esp32c3|esp3                            │
+│                         2c2|esp32c6|esp32c61|esp                            │
+│                         32c5|esp32e22|esp32h2|es                            │
+│                         p32h21|esp32p4|esp32h4|e                            │
+│                         sp32s31]                                            │
+│ --port              -p  SERIAL-PORT               Serial port device.       │
+│ --baud              -b  BAUD-RATE                 Serial port baud rate     │
+│                                                   used when                 │
+│                                                   flashing/reading.         │
+│ --port-filter           [TEXT]                    Serial port device        │
+│                                                   filter, can be            │
+│                                                   vid=NUMBER, pid=NUMBER,   │
+│                                                   name=SUBSTRING,           │
+│                                                   serial=SUBSTRING.         │
+│ --before                [default-reset|usb-reset  Which reset to perform    │
+│                         |no-reset|no-reset-no-sy  before connecting to the  │
+│                         nc]                       chip.                     │
+│ --after             -a  [hard-reset|soft-reset|n  Which reset to perform    │
+│                         o-reset|no-reset-stub|wa  after operation is        │
+│                         tchdog-reset]             finished.                 │
+│ --no-stub                                         Disable launching the     │
+│                                                   flasher stub, only talk   │
+│                                                   to ROM bootloader. Some   │
+│                                                   features will not be      │
+│                                                   available.                │
+│ --trace             -t                            Enable trace-level output │
+│                                                   of esptool interactions.  │
+│ --verbose           -v                            Print all output, disable │
+│                                                   collapsing output stages. │
+│ --silent            -s                            Silence all output except │
+│                                                   for errors.               │
+│ --override-vddsdio      [1.8V|1.9V|OFF]           Override ESP32 VDDSDIO    │
+│                                                   internal voltage          │
+│                                                   regulator (use with       │
+│                                                   care).                    │
+│ --connect-attempts      INTEGER                   Number of attempts to     │
+│                                                   connect, negative or 0    │
+│                                                   for infinite. Default: 7. │
+│ --help              -h                            Show this message and     │
+│                                                   exit.                     │
+└─────────────────────────────────────────────────────────────────────────────┘
+┌─ Basic commands ────────────────────────────────────────────────────────────┐
+│ write-flash         Write a binary blob to flash. The address is followed   │
+│                     by binary filename, separated by space.                 │
+│ read-flash          Read SPI flash memory content.                          │
+│ erase-flash         Erase the SPI flash memory.                             │
+│ erase-region        Erase a region of the SPI flash memory.                 │
+│ read-mac            Print the device MAC address.                           │
+│ flash-id            Print the SPI flash memory manufacturer and device ID.  │
+│ elf2image           Create an application image from ELF file               │
+│ image-info          Print information about a firmware image (bootloader or │
+│                     application).                                           │
+│ merge-bin           Merge multiple raw binary files into a single flashable │
+│                     file.                                                   │
+│ version             Print esptool version.                                  │
+└─────────────────────────────────────────────────────────────────────────────┘
+┌─ Advanced commands ─────────────────────────────────────────────────────────┐
+│ verify-flash        Verify a binary blob against the flash memory content.  │
+│ load-ram            Download an image to RAM and execute.                   │
+│ dump-mem            Dump arbitrary memory to a file.                        │
+│ read-mem            Read arbitrary memory location.                         │
+│ write-mem           Modify or write to arbitrary memory location.           │
+│ read-flash-status   Read SPI flash memory status register.                  │
+│ write-flash-status  Write SPI flash memory status register.                 │
+│ read-flash-sfdp     Read SPI flash SFDP (Serial Flash Discoverable          │
+│                     Parameters).                                            │
+│ get-security-info   Print security information report.                      │
+│ chip-id             Print the device chip ID.                               │
+│ run                 Run application code loaded in flash.                   │
+└─────────────────────────────────────────────────────────────────────────────┘
+Exit code: 0
+$ python tools/install_secure_nvs.py --help
+usage: install_secure_nvs.py [-h] --port PORT
+                             (--image IMAGE | --from-default-nvs)
+                             [--build-dir BUILD_DIR] [--apply] [--replace]
+                             [--legacy-image] [--allow-unrelated]
+                             [--allow-reinstate]
+
+Check and install one wire-v7 NVS image into the alora_nvs partition of a Heltec board.
+
+The firmware keeps its role record and credentials in the dedicated alora_nvs
+partition, which the Arduino core never formats at startup (ERR-023). Upload
+the firmware first, so the board has the partition table this tool expects.
+
+options:
+  -h, --help            show this help message and exit
+  --port PORT           explicit port from pio device list
+  --image IMAGE         private gateway-N.bin or client-N.bin
+  --from-default-nvs    move the role and credentials of a board provisioned
+                        before 0.3.0 into alora_nvs
+  --build-dir BUILD_DIR
+                        directory containing the secure build's firmware.bin
+                        and partitions.bin
+  --apply               write after the checks pass
+  --replace             allow overwriting existing NVS data in alora_nvs
+                        (credential rotation)
+  --legacy-image        install an image made before generation manifests (no
+                        digest check)
+  --allow-unrelated     install a generation that does not descend from the
+                        one on the board
+  --allow-reinstate     register a Client again that the board's Gateway
+                        record revoked
+Exit code: 0
+$ pio run --help
+Usage: pio run [OPTIONS]
+
+Options:
+  -e, --environment TEXT
+  -t, --target TEXT
+  --upload-port TEXT
+  --monitor-port TEXT
+  -d, --project-dir PATH
+  -c, --project-conf FILE
+  -j, --jobs INTEGER       Allow N jobs at once. Default is a number of CPUs
+                           in a system (N=20)
+  -a, --program-arg TEXT   A program argument (multiple are allowed)
+  --disable-auto-clean
+  --list-targets
+  -s, --silent
+  -v, --verbose
+  -h, --help               Show this message and exit.
+Exit code: 0
+$ pio device monitor --help
+Usage: pio device monitor [OPTIONS]
+
+Options:
+  -p, --port TEXT              Port, a number or a device name
+  -b, --baud INTEGER           Set baud/speed [default=9600]
+  --parity [N|E|O|S|M]         Enable parity checking [default=N]
+  --rtscts                     Enable RTS/CTS flow control
+  --xonxoff                    Enable software flow control
+  --rts INTEGER RANGE          Set initial RTS line state  [0<=x<=1]
+  --dtr INTEGER RANGE          Set initial DTR line state  [0<=x<=1]
+  --echo                       Enable local echo
+  --encoding TEXT              Set the encoding for the serial port (e.g.
+                               hexlify, Latin-1, UTF-8) [default=UTF-8]
+  -f, --filter TEXT            Apply filters/text transformations
+  --eol [CR|LF|CRLF]           End of line mode [default=CRLF]
+  --raw                        Disable encodings/transformations of device
+                               output
+  --exit-char INTEGER          ASCII code of special character that is used to
+                               exit the application [default=3 (Ctrl+C)]
+                               [default: 3]
+  --menu-char INTEGER          ASCII code of special character that is used to
+                               control terminal (menu) [default=20 (DEC)]
+  --quiet                      Diagnostics: suppress non-error messages
+  --no-reconnect               Disable automatic reconnection if the
+                               established connection fails
+  -d, --project-dir DIRECTORY
+  -e, --environment TEXT       Load configuration from `platformio.ini` and
+                               the specified environment
+  -h, --help                   Show this message and exit.
+Exit code: 0
+$ pio device list (port count only)
+Detected serial ports: 5
+Exit code: 0
+$ python tools/capture_bench.py --help
+usage: capture_bench.py [-h] [--gateway GATEWAY] [--client CLIENT]
+                        [--board BOARD] [--seconds SECONDS] --out OUT
+                        [--metadata METADATA] [--no-status]
+
+Stream one board or a Gateway with up to eight Clients to a new directory.
+Only status commands are sent unless --no-status is used. Opening a port can
+reset some boards despite preconfigured DTR/RTS; finish backup/RF gates first.
+Run with PlatformIO's Python, which includes pyserial.
+
+options:
+  -h, --help           show this help message and exit
+  --gateway GATEWAY    Gateway COM/device port (requires --client)
+  --client CLIENT      Client port, repeatable (requires --gateway)
+  --board BOARD        Single MCU port; mutually exclusive with group capture
+  --seconds SECONDS
+  --out OUT            New run directory
+  --metadata METADATA  Operator JSON object, at most 64 KiB
+  --no-status          Passive capture; send no commands
+Exit code: 0
+$ python tools/capture_join.py tools/fixtures/bench/host-rotation --out <PRIVATE_DIR>/frames.csv
+Joined 12 Client frames from 4 Client logs.
+Exit code: 0
+$ python tools/bench_acceptance.py tools/fixtures/bench/host-rotation <PRIVATE_DIR>/frames.csv
+Evidence: HOST
+PASS          capture_join          12 rows compared with a fresh join of the raw streams
+PASS          configuration         scheduler, stream identities and profile agree
+PASS          log_privacy           0 lines violate the serial metadata rules
+PASS          application_delivery  12/12 accepted and acknowledged (100.00%); 4/4 Clients; 0 unmatched APP events
+PASS          application_duplicates 0 extra callbacks for the same Gateway session, frame, Client and Client boot
+PASS          group_revisit         max complete gap 2/4 sent frames, 4/4 Clients observed twice in a session, 0 roster/gap violations
+PASS          serial_schedule       0 timing faults, 0 Beacon sessions outside relative launch envelope
+NOT MEASURED  tx_slots              absolute slot proof needs the P3 per-TX probe CSV
+PASS          accounted_airtime     0 budget violations; gateway=21417984 us, client=1662720 us, client-2=1662720 us, client-3=1662720 us, client-4=1662720 us
+NOT MEASURED  measured_airtime      selected profile has no duty or dwell cap
+NOT MEASURED  gateway_reset_recovery reset was not scheduled in this run
+NOT MEASURED  client_reset_recovery reset was not scheduled in this run
+NOT MEASURED  current_supply        instrument summary CSV absent
+NOT MEASURED  conducted_power       instrument summary CSV absent
+NOT MEASURED  timing_probes         instrument summary CSV absent
+NOT MEASURED  operations_A1         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A2         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A3         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A4         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A5         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A6         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A7         dedicated fault fixture evidence absent
+NOT MEASURED  operations_A8         dedicated fault fixture evidence absent
+NOT MEASURED  b13_sample_age        P1 application generation and delivery ledger absent
+Exit code: 0

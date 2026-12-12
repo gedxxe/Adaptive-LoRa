@@ -82,9 +82,11 @@ bool Sx1262Hardware::takeIrqTimestampUs(uint64_t& timestamp) {
     return pending;
 }
 int16_t Sx1262Hardware::startReceive() {
-    // Preserve the full default RX mask, including CRC/header/timeout signals.
+    // Keep HEADER_VALID readable without raising DIO1 early. DIO1 must
+    // rise at RX_DONE or a terminal error to timestamp packet completion.
+    constexpr auto completionMask = RADIOLIB_IRQ_RX_DEFAULT_FLAGS & ~(1UL << RADIOLIB_IRQ_HEADER_VALID);
     return radio_.startReceive(RADIOLIB_SX126X_RX_TIMEOUT_INF,
-        RADIOLIB_IRQ_RX_DEFAULT_FLAGS, RADIOLIB_IRQ_RX_DEFAULT_FLAGS, 0);
+        RADIOLIB_IRQ_RX_DEFAULT_FLAGS, completionMask, 0);
 }
 int16_t Sx1262Hardware::startTransmit(const uint8_t* bytes, size_t length, uint64_t launchBeforeUs) {
     const auto expired = [launchBeforeUs] {

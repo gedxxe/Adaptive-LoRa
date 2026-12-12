@@ -37,6 +37,16 @@ const char* linkName(LinkFreshness state) {
     return "WAIT";
 }
 
+const char* configErrorLabel(const char* error) {
+    if (!std::strcmp(error, "security_missing")) return "CREDENTIAL MISSING";
+    if (!std::strcmp(error, "security_profile_mismatch")) return "PROFILE MISMATCH";
+    if (!std::strncmp(error, "security_", 9)) return "CREDENTIAL INVALID";
+    if (!std::strcmp(error, "rf_profile_missing")) return "RF PROFILE MISSING";
+    if (!std::strcmp(error, "rf_profile_not_verified")) return "RF PROFILE UNVERIFIED";
+    if (!std::strncmp(error, "rf_", 3)) return "RF PROFILE REFUSED";
+    return "CONFIG INVALID";
+}
+
 void metric(char (&row)[kOledColumns + 1], const char* name, float value, bool valid, const char* unit) {
     if (valid && std::isfinite(value) && std::fabs(value) <= 999.9f)
         std::snprintf(row, sizeof(row), "%s %.1f %s", name, static_cast<double>(value), unit);
@@ -92,13 +102,20 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t page
         const bool second = (nowUs / pageUs) % 2 != 0;
         std::snprintf(r[0], sizeof(r[0]), "ADAPTIVE-LORA %s", second ? "2/2" : "1/2");
         std::snprintf(r[1], sizeof(r[1]), "PROVISIONING");
-        std::snprintf(r[2], sizeof(r[2]), "CONFIG INVALID");
+        std::snprintf(r[2], sizeof(r[2]), "%s", configErrorLabel(s.configError));
         std::snprintf(r[3], sizeof(r[3]), "RADIO %s", s.radioState);
         std::snprintf(r[4], sizeof(r[4]), "USE SERIAL STATUS");
         std::snprintf(r[5], sizeof(r[5]), "LOG DROP %" PRIu32, s.logDropped);
         return screen;
     }
     const bool gateway = s.config.role == DeviceRole::GATEWAY;
+    if (s.restartHold || !std::strcmp(s.radioState, "FAULT")) {
+        std::snprintf(r[0], sizeof(r[0]), "ADAPTIVE-LORA");
+        std::snprintf(r[1], sizeof(r[1]), "%s %u", gateway ? "GATEWAY" : "CLIENT", unsigned(s.config.nodeId));
+        std::snprintf(r[2], sizeof(r[2]), "%s", s.restartHold ? "RESTART HOLD" : "RADIO FAULT");
+        std::snprintf(r[4], sizeof(r[4]), "USE SERIAL STATUS");
+        return screen;
+    }
     const auto& link = s.link;
     const auto& peer = link.peer;
     page %= 3;
@@ -123,6 +140,7 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t page
         }
     }
     if (s.searchingForBeacon) suffix = "SEARCH";
+    if (link.airtimeWaiting) suffix = "AIR WAIT";
     std::snprintf(r[1], sizeof(r[1]), "%s %u%s%s", gateway ? "GATEWAY" : "CLIENT",
                   unsigned(s.config.nodeId), *suffix ? " " : "", suffix);
     if (page == 0) {

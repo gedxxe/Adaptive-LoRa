@@ -2508,3 +2508,53 @@ regression drives its registered PayloadPort sink and drains its
 diagnostic logger. It reproduced the extra event with the recovered
 runtime, then passed with the correction.
 [Red and green](../../logs/test/iteration-067-runtime-duplicate.log)
+
+## ERR-131 — HEADER_VALID could timestamp the start of a packet as RX completion
+
+Severity HIGH. Iteration 069, SX1262 adapter, firmware 0.3.0-alpha.1,
+wire v7. RadioLib 7.8.1 enables HEADER_VALID in its default RX flags.
+Passing the full flag set as the DIO1 mask made a good header raise
+DIO1 before RX_DONE. If firmware polled in between, subsequent
+completion used a polling estimate. If it polled after both events,
+the ISR could have latched the earlier edge. The adapter regression
+expected mask 0x262 and got 0x272 before the fix. Keep the raw
+HEADER_VALID bit and route completion and terminal errors to DIO1.
+Measure the RX_DONE edge and processing delay on the board (B3).
+[Red](../../logs/test/iteration-069-red-adapter-runtime.log) · [Green](../../logs/test/iteration-069-green-focused.log)
+
+## ERR-132 — Boot faults and the Client SF policy lacked clear status
+
+Severity MEDIUM. Iteration 069, runtime and OLED, firmware 0.3.0-alpha.1,
+wire v7. The OLED showed CONFIG INVALID for missing or incompatible
+credentials and LAST WAIT during a radio start fault. The Client's
+boot status listed the PHY range without saying who selected its DATA
+SF. Show credential and profile refusal classes, radio fault and
+restart hold on the OLED. Add `sf_policy` to `RF_CONFIG` and report
+radio faults as TX disabled in `RF_PROFILE`. The native display and
+runtime regressions failed before the fix and passed after it. Confirm
+the labels and console response on the fault fixture (B6).
+[Red](../../logs/test/iteration-069-red-display-airtime.log) · [Green](../../logs/test/iteration-069-green-focused.log)
+
+## ERR-133 — A Gateway airtime hold looked like a link stall on the OLED
+
+Severity MEDIUM. Iteration 069, runtime and link telemetry, firmware
+0.3.0-alpha.1, wire v7. The first airtime denial was logged, but
+subsequent status only showed aggregate counters and the Gateway screen
+offered no reason. A normal regulatory hold can last about 61 min.
+Expose the live wait flag to serial and OLED on both roles, including
+after a packet-level refusal. The reset-boot duty-profile regression
+failed on the missing `airtime_wait=1` and passes through the wait and
+resumption. Board verification is part of B10.
+[Red](../../logs/test/iteration-069-red-display-airtime.log) · [Green](../../logs/test/iteration-069-green-focused.log)
+
+## ERR-134 — An uncertain TX start kept only the predicted packet charge
+
+Severity HIGH. Iteration 069, RadioDriver and airtime accounting,
+firmware 0.3.0-alpha.1, wire v7. Inject an error from the start call
+that can return after SET_TX. The regression observed a pending
+66,816 µs charge against a 2,000,000 µs hardware timeout. Keep the
+timeout charge and its latest plausible end through radio
+reinitialization (ADR-088). The native driver test checks admission
+on both sides of that end time. Physical BUSY and TX timeout testing
+needs the board fixture (B6/B10).
+[Red](../../logs/test/iteration-069-red-uncertain-tx.log) · [Green](../../logs/test/iteration-069-green-radio-driver.log)

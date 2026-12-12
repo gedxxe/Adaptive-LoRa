@@ -165,6 +165,17 @@ void status_reports_release_wire_profile_watchdog_and_policy() {
     TEST_ASSERT_EQUAL_UINT(1, device.radio.count(HardwareCall::BEGIN));
 }
 
+void client_boot_status_reports_the_sf_policy() {
+    Device device;
+    device.nvs.provision(role(DeviceRole::CLIENT, 2));
+    device.runtime.setup();
+    device.loops(200);
+    TEST_ASSERT_TRUE(device.logged("mode=CLIENT,radio=ready"));
+    TEST_ASSERT_TRUE(device.logged("event=RF_PROFILE,profile=US_FCC_15_249"));
+    TEST_ASSERT_TRUE(device.logged(",control_sf=9,data_sf=7-10,"));
+    TEST_ASSERT_TRUE(device.logged(",sf_policy=gateway_grant"));
+}
+
 // ERR-098. A radio that does not answer keeps RadioLib in its detection
 // retries for longer than the 5 s task watchdog. The watchdog must start
 // after setup, so the board reports the failed start and keeps its console
@@ -349,7 +360,7 @@ void schema_1_and_2_records_keep_the_radio_off_until_reprovisioned() {
 // at boot that its whole budget was used just before the reset. It defers
 // every Beacon until one window and one bucket have passed, then starts.
 void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
-    Device device;
+    Device device(true);
     auto c = role(DeviceRole::GATEWAY, 1);
     c.rf.frequencyKhz = 921500;
     c.rf.txPowerDbm = 14;
@@ -368,6 +379,9 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
     TEST_ASSERT_TRUE(device.logged("result=airtime_wait"));
     TEST_ASSERT_TRUE(device.logged("eirp_ddbm=170,eirp_limit_ddbm=260,duty_ppm=10000,duty_window_s=3600,tx_allowed=1"));
     TEST_ASSERT_TRUE(device.logged("frames_per_window="));
+    device.type("status\n");
+    device.loops(250);
+    TEST_ASSERT_TRUE(device.logged("airtime_wait=1"));
     for (; t < window + 3 * bucket && !device.radio.count(HardwareCall::START_TX); t += 100000) {
         host_clock::set(t);
         device.runtime.loop();
@@ -376,6 +390,10 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
     TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::BEACON), device.radio.txBytes[3]);
     device.loops(50);  // Drain the queued log lines.
     TEST_ASSERT_TRUE(device.logged("result=airtime_resumed"));
+    Serial.output.clear();
+    device.type("status\n");
+    device.loops(250);
+    TEST_ASSERT_TRUE(device.logged("airtime_wait=0"));
 }
 
 // A record with a value outside the board or protocol limits, or from a
@@ -576,6 +594,7 @@ int main() {
     RUN_TEST(duplicate_sink_record_is_acknowledged_without_a_second_application_event);
     RUN_TEST(provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display);
     RUN_TEST(status_reports_release_wire_profile_watchdog_and_policy);
+    RUN_TEST(client_boot_status_reports_the_sf_policy);
     RUN_TEST(loop_watchdog_starts_after_setup_even_when_the_radio_fails);
     RUN_TEST(provisioned_settings_reach_the_radio_schedule_and_report);
     RUN_TEST(legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent);

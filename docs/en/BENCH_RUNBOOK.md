@@ -2,6 +2,8 @@
 
 [Home](../../README.md) · [Protocol](SCHEDULED_LINK.md) · [Build options](BUILD_OPTIONS.md) · [Results](PROGRESS.md) · [简体中文](../zh-CN/BENCH_RUNBOOK.md)
 
+For the first pair and the expansion to eight Clients, use the [field trial checklist](FIELD_TRIAL.md).
+
 ## Before powering a board
 
 Use a Heltec WiFi LoRa 32 V3.4, a suitable 50-ohm antenna or load and a

@@ -147,6 +147,8 @@ python tools/app_ingest.py capture.stream --out received-records
 HOST_SM 测试覆盖两端复位、DATA 和反馈丢失、重复记录及 CSV 导入。
 与真实仪表或应用存储的板卡集成仍为 NOT MEASURED。
 
+<a name="recovery-procedures"></a>
+
 ## 恢复步骤
 
 | 情况 | 自动动作 | 运维动作 |

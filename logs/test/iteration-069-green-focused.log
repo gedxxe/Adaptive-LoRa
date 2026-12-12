@@ -1,0 +1,130 @@
+$ pio test -e native -f test_sx1262_adapter -f test_display -f test_runtime -v
+Collected 22 tests (test_adr_policy, test_airtime, test_application_output, test_bench_acceptance, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_display in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_display\test_main.cpp:227:provisioning_screen_and_maximum_counters:PASS
+test\test_display\test_main.cpp:228:link_data_and_ack_pages:PASS
+test\test_display\test_main.cpp:229:field_faults_have_distinct_labels:PASS
+test\test_display\test_main.cpp:230:radio_fault_screen_is_explicit:PASS
+test\test_display\test_main.cpp:231:airtime_wait_takes_priority_while_held:PASS
+test\test_display\test_main.cpp:232:client_issue_labels_and_search:PASS
+test\test_display\test_main.cpp:233:test_oled_power_reset_then_bus_and_bounded_changed_pages:PASS
+test\test_display\test_main.cpp:234:test_display_mid_frame_error_stops_future_bus_work:PASS
+
+-----------------------
+8 Tests 0 Failures 0 Ignored
+OK
+
+---------------- native:test_display [PASSED] Took 2.22 seconds ----------------
+
+Processing test_runtime in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_runtime\test_main.cpp:594:duplicate_sink_record_is_acknowledged_without_a_second_application_event:PASS
+test\test_runtime\test_main.cpp:595:provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display:PASS
+test\test_runtime\test_main.cpp:596:status_reports_release_wire_profile_watchdog_and_policy:PASS
+test\test_runtime\test_main.cpp:597:client_boot_status_reports_the_sf_policy:PASS
+test\test_runtime\test_main.cpp:598:loop_watchdog_starts_after_setup_even_when_the_radio_fails:PASS
+test\test_runtime\test_main.cpp:599:provisioned_settings_reach_the_radio_schedule_and_report:PASS
+test\test_runtime\test_main.cpp:600:legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent:PASS
+test\test_runtime\test_main.cpp:601:bound_credentials_run_only_with_the_generation_profile:PASS
+test\test_runtime\test_main.cpp:602:schema_1_and_2_records_keep_the_radio_off_until_reprovisioned:PASS
+test\test_runtime\test_main.cpp:603:duty_cycle_profile_defers_the_first_beacon_after_a_reset:PASS
+test\test_runtime\test_main.cpp:604:invalid_or_newer_records_fail_closed:PASS
+test\test_runtime\test_main.cpp:605:client_workload_and_payload_ceiling_follow_the_record:PASS
+test\test_runtime\test_main.cpp:606:config_save_in_provisioning_verifies_and_waits_for_reboot:PASS
+test\test_runtime\test_main.cpp:607:running_node_refuses_config_save_and_registry_overflow:PASS
+test\test_runtime\test_main.cpp:608:serial_input_is_bounded_per_loop_and_spans_loops:PASS
+test\test_runtime\test_main.cpp:609:reboot_stops_the_radio_then_restarts_after_the_settle_time:PASS
+test\test_runtime\test_main.cpp:610:gateway_display_stays_off_the_bus_during_beacon_and_requests:PASS
+
+-----------------------
+17 Tests 0 Failures 0 Ignored
+OK
+
+---------------- native:test_runtime [PASSED] Took 2.27 seconds ----------------
+
+Processing test_sx1262_adapter in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_sx1262_adapter\test_main.cpp:126:test_module_constructor_uses_v32_radio_pins_and_spi_settings:PASS
+test\test_sx1262_adapter\test_main.cpp:127:test_begin_selects_v32_tcxo_dcdc_and_restored_research_phy:PASS
+test\test_sx1262_adapter\test_main.cpp:128:test_begin_applies_provisioned_rf_and_refuses_values_outside_the_board:PASS
+test\test_sx1262_adapter\test_main.cpp:129:test_begin_failure_reaches_actual_driver_without_enabling_irq:PASS
+test\test_sx1262_adapter\test_main.cpp:130:test_current_limit_failure_keeps_radio_inactive:PASS
+test\test_sx1262_adapter\test_main.cpp:131:test_actual_driver_reasserts_header_crc_before_irq_registration:PASS
+test\test_sx1262_adapter\test_main.cpp:132:test_header_and_crc_failures_stop_driver_initialization:PASS
+test\test_sx1262_adapter\test_main.cpp:133:test_dio_callback_only_latches_until_consumed:PASS
+test\test_sx1262_adapter\test_main.cpp:134:test_dio_level_survives_software_latch_clear:PASS
+test\test_sx1262_adapter\test_main.cpp:135:test_receive_forwards_infinite_timeout_and_full_error_mask:PASS
+test\test_sx1262_adapter\test_main.cpp:136:test_transmit_preserves_payload_length_bytes_and_error:PASS
+test\test_sx1262_adapter\test_main.cpp:137:test_standby_and_completion_statuses_are_not_discarded:PASS
+test\test_sx1262_adapter\test_main.cpp:138:test_read_forwards_bytes_length_and_integrity_failure:PASS
+test\test_sx1262_adapter\test_main.cpp:139:test_irq_length_metrics_and_airtime_are_forwarded:PASS
+
+-----------------------
+14 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_sx1262_adapter [PASSED] Took 1.89 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_airtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_application_output    SKIPPED
+heltec_wifi_lora_32_V3_secure  test_bench_acceptance      SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_delivery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_experiments           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fault_injection       SKIPPED
+heltec_wifi_lora_32_V3_secure  test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fuzz                  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_model_check           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_recovery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_scheduler             SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_airtime               SKIPPED
+native                         test_application_output    SKIPPED
+native                         test_bench_acceptance      SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_delivery              SKIPPED
+native                         test_display               PASSED    00:00:02.219
+native                         test_experiments           SKIPPED
+native                         test_fault_injection       SKIPPED
+native                         test_frame_codec           SKIPPED
+native                         test_fuzz                  SKIPPED
+native                         test_model_check           SKIPPED
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_recovery              SKIPPED
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               PASSED    00:00:02.271
+native                         test_scheduler             SKIPPED
+native                         test_secure_link           SKIPPED
+native                         test_serial_logger         SKIPPED
+native                         test_sx1262_adapter        PASSED    00:00:01.894
+================= 39 test cases: 39 succeeded in 00:00:06.385 =================
+Exit code: 0

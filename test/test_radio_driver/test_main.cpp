@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <unity.h>
+#include <esp_timer.h>
 #include <cstring>
 #include <initializer_list>
 #include <limits>
@@ -536,10 +537,28 @@ void test_airtime_refunds_an_expired_launch_only() {
     TEST_ASSERT_EQUAL_INT16(radio_status::txLaunchExpired, f.d.transmit(f.packet, kHeaderSize, kPastBoot));
     TEST_ASSERT_EQUAL_UINT64(0, f.d.airtime().totals().txUs);
     TEST_ASSERT_EQUAL_UINT64(0, f.d.airtime().usedUs(0, kPastBoot + headerAir()));
-    // Another start failure may have reached the radio: the charge stays.
+}
+
+void test_uncertain_tx_start_retains_a_full_timeout_charge() {
+    Fixture f; f.init();
+    f.d.configureAirtime(dutyRules(100, 3000000), 0);
+    // A post-SET_TX BUSY timeout may mean the radio is still transmitting.
+    // A clean reinitialization must not erase its charge.
+    const auto reportedAt = kPastBoot + 2000;
+    host_clock::set(reportedAt);
     f.h.startTxCode = injected;
     TEST_ASSERT_EQUAL_INT16(injected, f.d.transmit(f.packet, kHeaderSize, kPastBoot + 10));
-    TEST_ASSERT_EQUAL_UINT64(headerAir(), f.d.airtime().totals().txUs);
+    TEST_ASSERT_EQUAL_UINT64(kTxTimeoutUs, f.d.airtime().totals().txUs);
+    TEST_ASSERT_EQUAL_UINT64(kTxTimeoutUs, f.d.airtime().usedUs(0, reportedAt));
+    f.h.startTxCode = 0;
+    f.init();
+    // The old estimate has ended. The chip's upper bound has time left.
+    TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused,
+                           f.d.transmit(f.packet, kHeaderSize, reportedAt + headerAir()));
+    order(f.h, {});
+    const auto possibleEnd = reportedAt + kTxTimeoutUs;
+    TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, possibleEnd));
+    TEST_ASSERT_EQUAL_UINT64(kTxTimeoutUs + headerAir(), f.d.airtime().usedUs(0, possibleEnd));
 }
 void test_airtime_charges_measured_overrun_and_tx_timeout() {
     Fixture f; f.init();
@@ -780,6 +799,7 @@ int main(int, char**) {
     RUN_TEST(test_airtime_budget_exhausts_and_rolls_over);
     RUN_TEST(test_airtime_charges_the_current_spreading_factor);
     RUN_TEST(test_airtime_refunds_an_expired_launch_only);
+    RUN_TEST(test_uncertain_tx_start_retains_a_full_timeout_charge);
     RUN_TEST(test_airtime_charges_measured_overrun_and_tx_timeout);
     RUN_TEST(test_profile_packet_and_frame_budgets);
     RUN_TEST(test_profile_budget_exact_fill_and_window_boundary);

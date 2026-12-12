@@ -32,6 +32,8 @@ public:
     bool admit(uint64_t nowUs, uint32_t airUs);
     // Return a charge for a transmission that never reached SET_TX.
     void refund();
+    // Retain the charge outside the ring when SET_TX may have reached the chip.
+    void holdUncertainTx(uint64_t endUs, uint32_t airUs);
     // Settle the charge in the completion bucket after TX, including any overrun.
     void complete(uint64_t endUs, uint32_t extraUs);
     // Admit a frame whose transmissions may need up to txUs, while the frame

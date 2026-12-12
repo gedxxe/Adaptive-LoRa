@@ -92,6 +92,41 @@ void link_data_and_ack_pages() {
     TEST_ASSERT_EQUAL_STRING("LAST ONLINE P 1", screen.rows[2]);
 }
 
+void field_faults_have_distinct_labels() {
+    DisplaySnapshot snapshot;
+    const struct { const char* error; const char* label; } cases[] = {
+        {"security_missing", "CREDENTIAL MISSING"},
+        {"security_invalid_record", "CREDENTIAL INVALID"},
+        {"security_profile_mismatch", "PROFILE MISMATCH"},
+        {"rf_profile_not_verified", "RF PROFILE UNVERIFIED"},
+    };
+    for (const auto& item : cases) {
+        snapshot.configError = item.error;
+        TEST_ASSERT_EQUAL_STRING(item.label, formatOledStatus(snapshot, 0).rows[2]);
+    }
+}
+
+void radio_fault_screen_is_explicit() {
+    DisplaySnapshot snapshot;
+    snapshot.config = config(DeviceRole::GATEWAY);
+    snapshot.radioState = "FAULT";
+    TEST_ASSERT_EQUAL_STRING("RADIO FAULT", formatOledStatus(snapshot, 0).rows[2]);
+}
+
+void airtime_wait_takes_priority_while_held() {
+    DisplaySnapshot snapshot;
+    snapshot.config = config(DeviceRole::GATEWAY);
+    snapshot.link.airtimeWaiting = true;
+    TEST_ASSERT_EQUAL_STRING("GATEWAY 1 AIR WAIT", formatOledStatus(snapshot, 0).rows[1]);
+    snapshot.link.airtimeWaiting = false;
+    TEST_ASSERT_EQUAL_STRING("GATEWAY 1 LINK", formatOledStatus(snapshot, 0).rows[1]);
+    snapshot.config = config(DeviceRole::CLIENT);
+    snapshot.searchingForBeacon = true;
+    snapshot.link.airtimeWaiting = true;
+    TEST_ASSERT_EQUAL_STRING("CLIENT 2 AIR WAIT", formatOledStatus(snapshot, 0).rows[1]);
+    TEST_ASSERT_EQUAL_STRING("SEARCH LAST WAIT", formatOledStatus(snapshot, 0).rows[2]);
+}
+
 void client_issue_labels_and_search() {
     DisplaySnapshot snapshot;
     snapshot.config = config(DeviceRole::CLIENT);
@@ -191,6 +226,9 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(provisioning_screen_and_maximum_counters);
     RUN_TEST(link_data_and_ack_pages);
+    RUN_TEST(field_faults_have_distinct_labels);
+    RUN_TEST(radio_fault_screen_is_explicit);
+    RUN_TEST(airtime_wait_takes_priority_while_held);
     RUN_TEST(client_issue_labels_and_search);
     RUN_TEST(test_oled_power_reset_then_bus_and_bounded_changed_pages);
     RUN_TEST(test_display_mid_frame_error_stops_future_bus_work);

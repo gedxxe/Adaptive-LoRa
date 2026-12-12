@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed: iteration 057, 2026-12-10.
+Last reviewed in iteration 069, 2026-12-12.
 [Technical debt and failure modes](../en/ASSURANCE.md)
 
 ## Milestones
@@ -40,7 +40,7 @@ serial tokens and the run record, and analyzes the logs afterwards.
   Gateway and check the next delivery, which follows the Gateway's quiet
   superframe. Record the time from reset to the first `STATUS` line.
   Closes the physical parts of ERR-085 and ERR-091.
-  [Procedure](../en/BENCH_RUNBOOK.md#confirm-delivery)
+  [First field trial](../en/FIELD_TRIAL.md) · [Delivery details](../en/BENCH_RUNBOOK.md#confirm-delivery)
 - **B2. Security timing and memory.** Two iteration-038 captures on the
   Gateway measured P-256 signing at 121.595 ms and 121.653 ms, under the
   200 ms allowance (ERR-075). Client verification, stack and heap are
@@ -49,6 +49,8 @@ serial tokens and the run record, and analyzes the logs afterwards.
 - **B3. Radio timing.** Probe DIO1, NSS, BUSY and SCL. At least 30
   transitions per SF pair in both directions, the 20 ms retune lead,
   the 80 ms receive half-window and drift over complete 15 s frames.
+  In iteration 069 the adapter regression verifies DIO1 excludes
+  HEADER_VALID. Check DIO1 against RX_DONE on the board (ERR-131).
   [Procedure](../en/BENCH_RUNBOOK.md#save-the-results)
 - **B4. Multi-Client runs.** One, four and eight Clients over at least
   two sweeps with `tools/capture_bench.py` and `tools/capture_join.py`.
@@ -65,6 +67,8 @@ serial tokens and the run record, and analyzes the logs afterwards.
   its BUSY line held high: expect `RADIO_INIT` with `result=failed`, a
   `STATUS` line with `mode=RADIO_FAULT` and a console that answers, with
   no watchdog reset (ERR-098).
+  Confirm the short boot refusal labels and `RADIO FAULT` on the OLED
+  (ERR-132).
 - **B7. Board records.** For each board: SKU label, RF variant, antenna,
   supply voltage and current at idle and during TX.
 - **B8. Site RF profile.** The owner decides the permitted band, EIRP
@@ -84,7 +88,10 @@ serial tokens and the run record, and analyzes the logs afterwards.
   profile's window, retune, turnaround, RX re-arm and drift. The Beacon
   freshness bound assumes 100 ppm relative drift (ADR-069). Replace the
   1.0 dB power allowance and the provisional guards with the measured
-  values (TD12). [Procedure](../en/BENCH_RUNBOOK.md#validate-the-radio-on-the-bench)
+  values (TD12). Check `AIR WAIT` and `airtime_wait` through the boot
+  hold and the next admission. Exercise ambiguous TX start and verify
+  the conservative charge survives a radio restart (ERR-133, ERR-134).
+  [Procedure](../en/BENCH_RUNBOOK.md#validate-the-radio-on-the-bench)
 - **B11. Reliability acceptance.** Run the acceptance criteria of the
   operations page on the fault fixture: three watchdog resets and the
   restart hold, a radio held in reset, Gateway outage and return,
