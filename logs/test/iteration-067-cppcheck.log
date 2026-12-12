@@ -1,0 +1,3 @@
+$ cppcheck --std=c++17 --language=c++ --enable=warning,performance,portability --inline-suppr --error-exitcode=1 --max-configs=1 -j 2 --quiet --suppress=missingIncludeSystem -DADAPTIVE_LORA_NATIVE_TEST=1 -Isrc -Iinclude -Itest/support/platform src tools/experiments/engine tools/ci/fuzz
+Cppcheck 2.22.0
+Exit code: 0

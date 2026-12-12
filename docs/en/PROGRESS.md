@@ -7,12 +7,12 @@
 |---|---|
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 488,992 B image, 56,896 B static RAM, 475,564 B program flash. CI builds six option sets with project warnings as errors and a size budget ([CI](CI.md)). |
-| Native tests | 407/407 cases passed with the defaults (iteration 066, lane D), none skipped: SF policy 18, airtime 6, NVS store 60, bench acceptance 3, delivery 28, display 5, host experiments 3, fault injection 16, frame codec 18, fuzz 5, bounded queue exploration 4, console 12, radio driver 79, recovery 19, role record 26, rotation 10, runtime 13, scheduler 9, wire v7 51, logger 8, SX1262 adapter 14. Before the ERR-120 test, 399/399 passed with the defaults and with every SF option in CI run 48731990506, and every suite also under ASan and UBSan. The opt-in long soak (seeds 41–48, two SF rules) passes since ADR-078 (iteration 061). |
-| Python tests | 186/188 passed, 2 skipped (matplotlib and scipy are not in the project Python; CI installs them and skips none): checker 35, provisioning and installer 31, experiment framework 25, experiment replay 2, CI tools 17, capture 15, experiment engine 11, frame model 8, ADR shadow 7, airtime model 6, research sync 5, reproducible build 5, freshness model 4, module layers 4, host experiments 3, stack report 3, ADR simulator 2. The consistency checker passed. |
-| Provisioning | Role record schema 3 with a regional RF profile and credentials in the dedicated `alora_nvs` partition; schema 1 and 2 still load but never transmit. Records come from a deployment profile; each generation has a manifest, and the installer checks its lineage and revocations. Installation, migration from the default `nvs` and replacement passed host checks against a simulated board. Physical upload is pending. |
+| Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. The default ESP32 build for iteration 067 passed: 479,616 B image, 54,120 B static RAM, 466,068 B program flash. [Build log](../../logs/build/iteration-067-default.log) |
+| Native tests | Iteration 067 passed 419/419 cases with the defaults and 419/419 with all SF options enabled, with no skips. Default cases by suite: SF policy 18, airtime 6, application output 2, bench acceptance 3, NVS store 60, delivery 28, display 5, host experiments 3, fault injection 16, frame codec 18, fuzz 5, bounded queue exploration 4, console 12, radio driver 84, recovery 19, role record 27, rotation 10, runtime 15, scheduler 9, wire v7 53, logger 8, SX1262 adapter 14. [Default log](../../logs/test/iteration-067-native.log) · [SF options log](../../logs/test/iteration-067-native-sf-options.log) · [Two-suite retry](../../logs/test/iteration-067-native-sf-options-retry.log) |
+| Python tests | 219/221 passed in iteration 067. Two optional cases skipped because matplotlib and SciPy were unavailable. The consistency and claim checks passed. [Python log](../../logs/test/iteration-067-python.log) |
+| Provisioning | Role schema 3 and both credential formats use the dedicated `alora_nvs` partition. Schema 1 and 2 role records remain readable with RF disabled. New AL08 credentials bind frequency, TX power, payload ceiling and regional profile ID (ADR-086). AL07 logs a legacy warning. Installer compatibility and migration checks passed on the host. Physical upload is pending. |
 | Toolchain | PlatformIO 6.1.19 on the workstations and 6.2.0 in CI, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
-| CI | GitHub Actions on every pull request, nightly and for tags; run 48684367998 passed all 16 pull request jobs. Required checks are not enabled yet (owner setting). [CI](CI.md) |
+| CI | GitHub Actions runs on pull requests, nightly and for tags. Base CI run 48898517391 passed on `main` after PR #38. Required checks still need the owner setting. [CI](CI.md) |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
 
@@ -68,6 +68,15 @@ on a plaintext image.
 | Two clean builds of one commit give the same firmware image | Iteration 049: two builds in separate build directories gave the same SHA-256 as the default build. Not repeated after the iteration 050 and 051 policy changes. Host builds only. |
 
 [Capacity tables](SCHEDULED_LINK.md#frame-capacity) · [Build and test records](BUILD_MEMORY.md) · [Requirements, failure modes and readiness](ASSURANCE.md)
+
+Iteration 067 archives 43,940 MODEL and 240 HOST_SM runs after ADR-081.
+Claim 059-host is SUPPORTED over the tested scenarios. The H20 idle
+exemption passed the MODEL gates and failed the HOST_SM first-delivery
+gate. H2 capacity comparisons remain MODEL evidence. RF gate 3 is
+NOT PASSED. Application gate 4 remains PARTIAL with host evidence
+for the reference stream and importer.
+[Experiment results](../research/EXPERIMENT_RESULTS.md) ·
+[Release readiness](RELEASE_READINESS.md)
 
 ## Randomized multi-Client verification
 

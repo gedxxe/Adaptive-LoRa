@@ -1,0 +1,103 @@
+$ pio test -e native -v -f test_serial_logger -f test_sx1262_adapter [build flags: -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1]
+Collected 22 tests (test_adr_policy, test_airtime, test_application_output, test_bench_acceptance, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_serial_logger in native environment
+--------------------------------------------------------------------------------
+Building...
+Tool Manager: Installing https://github.com/pioarduino/scons/releases/download/4.8.1/scons-local-4.8.1.tar.gz
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Tool Manager: tool-scons@4.40801.0 has been installed!
+
+
+Testing...
+test\test_serial_logger\test_main.cpp:95:test_queue_bound_and_fifo:PASS
+test\test_serial_logger\test_main.cpp:96:test_backpressure_retains_queued_line_without_write:PASS
+test\test_serial_logger\test_main.cpp:97:test_short_writes_preserve_bytes_and_128_byte_budget:PASS
+test\test_serial_logger\test_main.cpp:98:test_zero_byte_write_does_not_discard_line:PASS
+test\test_serial_logger\test_main.cpp:99:test_oversized_text_counted_without_partial_line:PASS
+test\test_serial_logger\test_main.cpp:100:test_widest_link_sample_is_queued_whole:PASS
+test\test_serial_logger\test_main.cpp:101:test_line_that_fills_the_slot_is_dropped_not_cut:PASS
+test\test_serial_logger\test_main.cpp:102:test_unavailable_metrics_are_na_and_real_formatter_is_used:PASS
+
+-----------------------
+8 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_serial_logger [PASSED] Took 13.17 seconds ------------
+
+Processing test_sx1262_adapter in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_sx1262_adapter\test_main.cpp:123:test_module_constructor_uses_v32_radio_pins_and_spi_settings:PASS
+test\test_sx1262_adapter\test_main.cpp:124:test_begin_selects_v32_tcxo_dcdc_and_restored_research_phy:PASS
+test\test_sx1262_adapter\test_main.cpp:125:test_begin_applies_provisioned_rf_and_refuses_values_outside_the_board:PASS
+test\test_sx1262_adapter\test_main.cpp:126:test_begin_failure_reaches_actual_driver_without_enabling_irq:PASS
+test\test_sx1262_adapter\test_main.cpp:127:test_current_limit_failure_keeps_radio_inactive:PASS
+test\test_sx1262_adapter\test_main.cpp:128:test_actual_driver_reasserts_header_crc_before_irq_registration:PASS
+test\test_sx1262_adapter\test_main.cpp:129:test_header_and_crc_failures_stop_driver_initialization:PASS
+test\test_sx1262_adapter\test_main.cpp:130:test_dio_callback_only_latches_until_consumed:PASS
+test\test_sx1262_adapter\test_main.cpp:131:test_dio_level_survives_software_latch_clear:PASS
+test\test_sx1262_adapter\test_main.cpp:132:test_receive_forwards_infinite_timeout_and_full_error_mask:PASS
+test\test_sx1262_adapter\test_main.cpp:133:test_transmit_preserves_payload_length_bytes_and_error:PASS
+test\test_sx1262_adapter\test_main.cpp:134:test_standby_and_completion_statuses_are_not_discarded:PASS
+test\test_sx1262_adapter\test_main.cpp:135:test_read_forwards_bytes_length_and_integrity_failure:PASS
+test\test_sx1262_adapter\test_main.cpp:136:test_irq_length_metrics_and_airtime_are_forwarded:PASS
+
+-----------------------
+14 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_sx1262_adapter [PASSED] Took 12.24 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_airtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_application_output    SKIPPED
+heltec_wifi_lora_32_V3_secure  test_bench_acceptance      SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_delivery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_experiments           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fault_injection       SKIPPED
+heltec_wifi_lora_32_V3_secure  test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fuzz                  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_model_check           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_recovery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_scheduler             SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_airtime               SKIPPED
+native                         test_application_output    SKIPPED
+native                         test_bench_acceptance      SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_delivery              SKIPPED
+native                         test_display               SKIPPED
+native                         test_experiments           SKIPPED
+native                         test_fault_injection       SKIPPED
+native                         test_frame_codec           SKIPPED
+native                         test_fuzz                  SKIPPED
+native                         test_model_check           SKIPPED
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_recovery              SKIPPED
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               SKIPPED
+native                         test_scheduler             SKIPPED
+native                         test_secure_link           SKIPPED
+native                         test_serial_logger         PASSED    00:00:13.168
+native                         test_sx1262_adapter        PASSED    00:00:12.237
+================= 22 test cases: 22 succeeded in 00:00:25.404 =================
+Exit code: 0

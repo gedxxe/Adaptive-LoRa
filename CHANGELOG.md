@@ -9,8 +9,19 @@ Changes after the 0.3.0-alpha.1 notes were written. The firmware still
 reports `0.3.0-alpha.1`, and no board runs a tagged image of it yet. Wire
 v7 and the PHY modulation are unchanged. The role record moved to schema 3
 and a reset history namespace, `alora_rst`, joined the default `nvs`
-partition; the credential record and `alora_nvs` are unchanged.
+partition. Both credential formats use the same key and `alora_nvs` layout.
 
+- The Gateway counts position opportunities, Request hold and SF probe
+  age after Beacon completion (ERR-124, ADR-083).
+- Regional profiles gained a per-role airtime report and updated FHSS
+  and EU revisions. Expired launches preserve prior airtime charges
+  (ERR-125, ADR-084).
+- Added opt-in Gateway ALORA1 record output and a reference per-Client
+  CSV importer (ADR-085).
+- New credentials bind the network profile. Legacy credentials still
+  load and report a warning (ADR-086).
+- Archived the preregistered ADR-081 MODEL and HOST_SM rerun and the H2
+  capacity model. The H20 idle exemption did not pass its host gate.
 - The loop watchdog starts at the end of setup, so a board whose radio
   does not answer logs `RADIO_INIT` with `result=failed` and keeps its
   console instead of resetting on every boot (ERR-098, ADR-061).

@@ -1177,3 +1177,40 @@ storage code is linked. The partition table, NVS layout and wire are
 unchanged, and no eFuse, Secure Boot or flash encryption is involved
 (ADR-074). Crash diagnostics come from the reset reason and the serial
 log. A board run that crashes on purpose is NOT VERIFIED.
+
+## ADR-083 — Count Gateway position turns on Beacon completion
+
+Advance the advertised positions' opportunity count, Request hold and SF
+probe age only after the Beacon completes. This extends the cursor
+rule in ERR-120 to the other per-position counters (ERR-124).
+Keep ordinary SF10 Request boosting. The H20 bounded idle exemption
+passed its MODEL gates but two Clients missed first delivery by frame
+400 in the preregistered HOST_SM soak. The exemption does not ship.
+
+## ADR-084 — Apply the reviewed RF profile revisions at TX admission
+
+Apply the clause and band checks in [RF profiles](RF_PROFILES.md).
+Advance the FHSS and EU profile revisions to 2, and refuse older
+revisions. Keep role-record schema 3. Admit TX against the budget at
+its start, keep the pending charge outside the rolling history, and
+settle it at completion. A launch that expires before SET_TX discards
+only the pending charge (ERR-125). The full-window boot charge remains.
+
+## ADR-085 — Export Gateway records through an opt-in application sink
+
+Keep diagnostic logs metadata-only. Attach a RecordSink before setup
+and use a separate transport for ALORA1 frames. The reference sink
+accepts on bounded enqueue and refuses the whole record on backpressure.
+ACK follows sink acceptance. A durable sink keys each write by Client,
+stream and sequence and returns PERSISTED after commit. The offline
+reference consumer deduplicates within each capture.
+
+## ADR-086 — Bind the network profile to new credential generations
+
+Provision AL08 credentials and a format-2 generation manifest. The
+credential digest covers frequency, TX power, payload ceiling and
+regional profile ID. A mismatch keeps the radio off. Legacy AL07
+records still load with a boot warning. The installer checks the role,
+manifest and firmware compatibility before writing a bound record.
+Use a descendant generation when changing the bound settings. The
+wire, role-record schema, partition and NVS names are unchanged.

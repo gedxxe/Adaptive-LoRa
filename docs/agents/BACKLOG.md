@@ -29,6 +29,11 @@ measurement on the boards with a saved log.
 
 ## Bench work
 
+Iteration 067 gates 3 and 4: the profile limits and application path have
+host evidence. Owner decision B8 and RF measurements are still required
+for gate 3. Gate 4 needs a board run with a real meter or application
+store. [Release readiness](../en/RELEASE_READINESS.md)
+
 The owner runs these. An agent prepares the commands, the expected
 serial tokens and the run record, and analyzes the logs afterwards.
 
@@ -117,6 +122,9 @@ Agents can do these without hardware.
   instead of signatures for small groups, and a longer superframe. Use
   `tools/secure_rotation_model.py` with a fixed seed and report sweep
   time and per-Client gaps at 128 Clients for each option.
+  Iteration 067 completed the MODEL grid. The signed 30 s frame ranks first
+  for bench evaluation. B2/B3, erasure recovery and RF profile checks remain
+  open. [Capacity options](../research/CAPACITY_OPTIONS.md)
 - **H3. Capture join.** Done in iteration 049: `tools/capture_join.py`
   writes one CSV row per Client per Gateway frame, with Client columns
   `unknown` when the Client log is missing or a frame ID repeats across
@@ -160,10 +168,9 @@ Agents can do these without hardware.
   acceptance step. Deferred by the owner during research (ADR-074).
   [F12](../en/ASSURANCE.md#failure-modes)
 - **H13. Bind the network profile to the credential generation.**
-  Carry a digest of the frequency, TX power and payload ceiling in the
-  credential record, so a board with other values is refused with a
-  reason instead of staying silent (TD11, F15). Needs a credential format
-  version, an ADR and a migration path in the installer.
+  Implemented in iteration 067 (ADR-086). AL08 binds frequency, TX power,
+  payload ceiling and regional profile ID. AL07 remains readable. Board
+  migration remains pending under gate 3.
 - **H14. Beacon freshness (ERR-103).** Done on the host in iteration
   056 (ADR-069): a Beacon lattice and a freshness bound of 80 ms plus
   100 ppm of the gap, checked before the signature. The drift assumption
@@ -208,11 +215,10 @@ Agents can do these without hardware.
   credential loader fuzz targets and pinned Unity 2.6.1 and the native
   platform 1.2.1. Owner settings: required status checks or a
   ruleset for `main`, and the dependency graph for dependency review
-  ([CI](../en/CI.md#required-checks)). Agent work: libFuzzer targets for
-  the secure envelope and the credential loader with fixed test keys;
-  pin Unity exactly instead of PlatformIO's `^2.6.1`; a hardware-in-the-
-  loop runner when a board can stay connected (B-items stay manual until
-  then); upgrade the workstations to PlatformIO Core 6.2.0 (ERR-114).
+  ([CI](../en/CI.md#required-checks)). Iteration 067 checks AL07 and AL08
+  credential parsing. Remaining agent work includes a hardware-in-the-loop
+  runner when a board can stay connected and workstation PlatformIO Core
+  6.2.0 upgrades (ERR-114).
 - **H18. Hardware security trial.** Deferred by the owner during research
   (ADR-074): no eFuse writes on any board. If a field pilot is planned: a
   bootloader built with Secure Boot v2 and flash encryption, encrypted NVS
@@ -229,6 +235,9 @@ Agents can do these without hardware.
   each Client spends its own budget.
   [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md#next-steps) ·
   [Results](../research/EXPERIMENT_RESULTS.md#scheduling-model)
+  Lane E's MODEL sweep rejected early termination on delivery and deadline
+  gates and compact feedback on the joint age gate. Keep H19 open. Its
+  branch did not pass the neutrality audit.
 - **H21. Duty-aware freshness index.** Tested in iteration 064 (ADR-080):
   the squared-age airtime ratio beat the freshness rule at 10 % and 1 %
   duty but not the rotation at 10 %; the linear variant was worse. Both
@@ -253,6 +262,9 @@ Agents can do these without hardware.
   calendar this costs under each group selection rule, and whether a
   boost that the Client can decline keeps the joining guarantee of
   ERR-102.
+  Iteration 067 rejected the idle exemption after two Clients missed first
+  delivery by frame 400 in the candidate soak (ADR-083). The production
+  boost remains. MODEL savings and the negative host result are archived.
 
 ## Scaling to 128 Clients
 

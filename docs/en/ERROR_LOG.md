@@ -2440,3 +2440,48 @@ epoch; it now decodes with `utf-8-sig`. Both have red and green logs.
 [Capture red](../../logs/test/iteration-066-audit-capture-red.log) ·
 [Capture green](../../logs/test/iteration-066-audit-capture-green.log) ·
 [BOM red](../../logs/test/iteration-066-audit-bom-red.log)
+
+Status note on ERR-120, iteration 067: The Beacon-completion rule now
+also covers per-position opportunity, Request hold and probe age
+(ERR-124, ADR-083).
+
+Status note on ERR-108, iteration 067: ADR-082 remains in the integrated
+firmware. A board crash and inspection of the dump partition are pending.
+
+## ERR-124 — A failed Beacon consumed per-position turns
+
+Severity MEDIUM. Status FIXED — VERIFIED on the host. Iteration 067,
+Gateway scheduling and SF policy. ERR-120 had deferred the rotation
+cursor, while opportunity, SF10 Request hold and probe age could still
+advance before launch. Advance them for the advertised roster when the
+Beacon completes. The missed-launch regressions cover the hold and SF
+trial. The H20 candidate separately missed first delivery for two
+Clients by frame 400 in seed 42 under MARGIN_KALMAN. Production
+delivered both by frame 240 in the matching run. Physical timing is
+NOT MEASURED.
+[Red](../../logs/test/iteration-066-turns-red-focused.log) ·
+[Production soak](../../logs/test/iteration-066-turns-confirmed-long.log) ·
+[Candidate soak](../../logs/test/iteration-066-turns-candidate-soak-summary.log)
+
+## ERR-125 — Refunding an expired launch could erase prior airtime
+
+Severity HIGH. Status FIXED — VERIFIED on the host. Iteration 067,
+radio admission and accounting. Reserving airtime in a future bucket
+before launch could overwrite 18,000,000 µs of charge still in scope.
+The pending charge now stays outside the history until completion and
+a pre-SET_TX expiry clears only that charge. On-air timing is
+NOT MEASURED.
+[Red](../../logs/test/iteration-066-rf-refund-red.log) ·
+[Green](../../logs/test/iteration-066-rf-refund-green.log)
+
+## ERR-126 — SCons package files were unavailable during the SF-option run
+
+Severity LOW. Status RESOLVED on retry. Iteration 067, workstation
+tooling. The full SF-option run passed 397 cases across 20 suites.
+PlatformIO reinstalled SCons 4.8.1 before the final two suites. Those
+builds reported missing C++ and SCons environment modules, and
+PlatformIO exited 1. Both suites passed all 22 cases on retry with
+the same source and flags. The cause of the package reinstall was
+not established. No code or test changed to recover the run.
+[Initial run](../../logs/test/iteration-067-native-sf-options.log) ·
+[Retry](../../logs/test/iteration-067-native-sf-options-retry.log)

@@ -15,16 +15,36 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 066 |
-| Last error entry | ERR-123 |
-| Last decision | ADR-082 |
-| Next numbers | Iteration 067, ERR-124, ADR-083 |
+| Last iteration | 067 |
+| Last error entry | ERR-126 |
+| Last decision | ADR-086 |
+| Next numbers | Iteration 068, ERR-127, ADR-087 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Last iteration
+
+Iteration 067, 2026-12-12. Integrated lanes B, A, J, K, F and G from
+the iteration 066 work after C and D landed in PR #38.
+[Build record](../en/BUILD_MEMORY.md#iteration-067-integrate-turns-evidence-rf-and-application)
+
+- ERR-124 and ADR-083: count roster turns after Beacon completion.
+  The H20 exemption failed its host gate.
+- Lane A reran the preregistered MODEL and HOST_SM plans. Claim
+  059-host is SUPPORTED over the host scenarios.
+- ERR-125 and ADR-084: reviewed RF profiles and retained rolling
+  history across expired launches. Gate 3 stays NOT PASSED.
+- ADR-085: opt-in ALORA1 export and offline import. Gate 4 stays PARTIAL.
+- ADR-086: AL08 credentials bind the network profile. AL07 still loads
+  with an operator warning.
+- ERR-126: a SCons package fault interrupted two SF-option suites.
+  Both passed the retry with the same source and flags.
+- H2 capacity comparisons are MODEL only. Lane E's MODEL results
+  did not qualify either feedback variant for firmware. Its branch was
+  excluded for commit-message attribution that failed the neutrality audit.
+- Verdict: SOFTWARE VERIFIED, HARDWARE VALIDATION PENDING.
 
 Iteration 066, 2026-12-12. Claude supervised up to nine Codex workers;
 the Codex workspace ran out of credits before most lanes finished.
@@ -277,9 +297,7 @@ request merges or closes.
 
 | Branch | Owner | Scope | State |
 |---|---|---|---|
-| `claude/058-freshness-scheduling` | Claude | Iteration 058, PR #32 | Open for the owner's review |
-| `claude/059-experiment-framework` | Claude | Iteration 059, PR #33, stacked on #32 | Open for the owner's review |
-| `claude/060-ci-quality-gates` | Claude | Iteration 060, PR #34, stacked on #33 | Open for the owner's review |
+| `codex/066-control-airtime` | Unassigned | H19 model evidence | Branch rejected on commit-message neutrality. Both modeled candidates failed promotion. |
 
 ## Next
 
@@ -303,8 +321,8 @@ request merges or closes.
    ([SECURITY.md](../../SECURITY.md) describes the fallback until then).
    Hardware security features stay off during research (ADR-074): never
    propose eFuse work.
-7. Rerun the experiment plans with the current engine (H25) and update
-   the results and claims pages.
+7. Use the archived ADR-081 rerun as the H25 reference. Repeat the
+   research matrix after a scheduling, PHY or experimental design change.
 8. Owner settings for CI (H23): required status checks or a ruleset for
    `main`, and the dependency graph for dependency review
    ([required checks](../en/CI.md#required-checks)). PlatformIO Core
@@ -313,7 +331,7 @@ request merges or closes.
    the freshness rule with the same Clients and reporting mix, and
    measure the selection time on the ESP32-S3. The procedures are in
    [experiment procedures](../en/EXPERIMENT_PROCEDURES.md).
-10. Merge PR #32, #33 and #34 in order. Then H21, H22 and H19.
+10. Continue H2 and H19 after the timing and RF bench gates. Advance H22 independently.
 
 ## Open risks
 

@@ -4655,3 +4655,87 @@ blocker. Only lanes C and D finished; the others stay on their branches.
 - Physical: NOT MEASURED.
 - Next: refill the Codex workspace credits, finish and integrate lanes
   A, B, E, F, G, J and K.
+
+## Iteration 067 integrate turns, evidence, RF and application
+
+2026-12-12 WIB. Branch `codex/066-integration` from `main` at
+`e0449f0`. Read the engineering contract, agent guide, context, state,
+repository map, worker card, verification matrix, current records, and
+lane reports and diffs. C and D were integrated in iteration 066.
+Firmware remains `0.3.0-alpha.1`, wire v7, schedule revision 4, role
+schema 3 and the same partition and NVS names. AL08 extends the
+credential format and retains AL07 reading (ADR-086).
+
+- B (`69bc09c`, ERR-124, ADR-083): roster opportunity, Request hold
+  and probe age follow Beacon completion. H20 passed 48 MODEL conditions
+  across 12 contrasts over 1,160 runs. The production long soak delivered
+  all 2,048 Client runs by frame 391. The exemption passed 15 of 16
+  soak runs. At seed 42 with MARGIN_KALMAN two Clients missed the frame
+  400 first-delivery bound. The exemption was rejected.
+  [Evidence](../../logs/test/iteration-066-turns-candidate-soak-summary.log)
+- A (`31310c3`): 43,940 MODEL runs and 240 HOST_SM runs after ADR-081.
+  All 12 HOST_SM paired comparisons favored freshness on normalized age
+  and distinct delivery. Mixed-reporting rotation returned to 0.783 age
+  and 0.634 delivery. Three duplicate deliveries under 30 % control
+  loss remain in the evidence. MODEL freshness improved on rotation in
+  16 of 17 feasible scheduling scenarios per SF rule. At 10 % Gateway
+  duty it had higher age. Only 19 of 47 evaluation and validation
+  scenarios reached the precision target. Archived summaries replay.
+  [Results](../research/EXPERIMENT_RESULTS.md)
+- J (`8fb0893`, ERR-125, ADR-084): reviewed four RF profiles and added
+  native boundary coverage and a per-role MODEL report. Expired launches
+  preserve duty history. The radio merge retains D's failed-reinitialization
+  guard and regression. Gate 3 stays NOT PASSED.
+  [Report](../../logs/test/iteration-066-rf-report.log)
+- K (`776a641`, ADR-085): opt-in ALORA1 record framing and a reference
+  CSV consumer. HOST_SM produced five frames and four unique records from
+  two Clients, with one observable missing sequence, one duplicate and
+  two reset boundaries. Gate 4 stays PARTIAL. The readiness-table conflict
+  was resolved by retaining J's gate 3 row and K's gate 4 row.
+  [Import](../../logs/test/iteration-066-app-ingest.log)
+- F (`cbb64b3`, ADR-086): AL08 binds four profile fields, and generation
+  manifests and the installer check the binding before writing. AL07
+  remains readable. Native boot tests and Python tests cover legacy
+  loading, mismatches and installer checks.
+  [Python](../../logs/test/iteration-066-binding-python-verified.log)
+- G (`6364024`): 60 capacity MODEL scenarios at seed 42. For 128
+  balanced Clients, the baseline sweep and pooled confirmation p95
+  were 1,200 and 3,600 s. The signed 30 s frame modeled 510 and 1,530 s.
+  The combined guard and feedback option still had a 61,125 s maximum
+  completed gap. Some Clients were censored. No capacity variant shipped.
+  [Capacity](../research/CAPACITY_OPTIONS.md)
+- E (`b909588`) was rejected at the branch audit because three commit
+  bodies include a co-author email. Its 3,500 MODEL runs rejected early
+  termination on the delivery and deadline gates and compact feedback
+  on the joint age gate. H19 remains open. Neither variant qualified
+  for an opt-in firmware build.
+- The branch audit checked scope, test coverage, preregistration,
+  UTF-8 log encoding and repository neutrality. Lane archives preserve
+  their original whitespace. Iteration 067 adds no wire, PHY, role
+  schema, namespace or partition change.
+- Integrated matrix: `pio test -e native -v` returned 0 for defaults
+  (419/419). All SF options passed 419/419 across the initial run
+  (397 passed, exit 1) and the two-suite retry (22/22, exit 0)
+  with the same flags after the SCons package fault (ERR-126). Each
+  option set covered 22 suites. `pio run -e heltec_wifi_lora_32_V3_secure -j 2`
+  returned 0 for default, `ADAPTIVE_LORA_SCHEDULER=1` and
+  `ADAPTIVE_LORA_SECURE_APP_ONLY=1`. The default used 54,120 B RAM and
+  466,068 B program flash. PlatformIO Core 6.1.19, Python 3.11.7,
+  Espressif32 55.3.311, Arduino ESP32 3.3.11 and RadioLib 7.8.1.
+  [Native](../../logs/test/iteration-067-native.log) ·
+  [SF options](../../logs/test/iteration-067-native-sf-options.log) ·
+  [SF options retry](../../logs/test/iteration-067-native-sf-options-retry.log) ·
+  [Default build](../../logs/build/iteration-067-default.log) ·
+  [Freshness build](../../logs/build/iteration-067-scheduler.log) ·
+  [Application-only build](../../logs/build/iteration-067-application.log)
+- Python discovery returned 0 (221 cases, 2 optional skips). The
+  consistency and claim checks, cppcheck 2.22.0 and scoped gitleaks
+  8.30.1 scan returned 0. Logs are UTF-8 with local paths removed
+  from the new logs. Previously archived lane logs retain their bytes.
+  [Python](../../logs/test/iteration-067-python.log) ·
+  [Checks](../../logs/test/iteration-067-checks.log) ·
+  [Static analysis](../../logs/test/iteration-067-cppcheck.log) ·
+  [Secret scan](../../logs/test/iteration-067-secret-scan.log)
+- Physical evidence: NOT MEASURED. M0–M2 acceptance remains IN PROGRESS.
+  The next steps are the site RF decision and measured bench checks,
+  and a board run with a meter or application store.
