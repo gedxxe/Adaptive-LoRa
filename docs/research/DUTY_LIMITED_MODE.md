@@ -9,7 +9,8 @@ acceptance are NOT MEASURED.
 
 The initial comparison uses a two-class 60 s / 900 s periodic workload
 with a 20 % fast-class draw, 32 B samples, 24 h trials, 20 % warm-up,
-and matched 16- and 128-Client registries. Added loss is a 0.10
+deadlines of twice the reporting period, and matched 16- and
+128-Client registries. Added loss is a 0.10
 independent draw on each eligible downlink control reception. Rotation,
 freshness and ALOHA use FIXED_LINK. The scheduled baselines keep the
 full production calendar, admission and retry path. ALOHA uses the
@@ -319,9 +320,14 @@ documentation. [Sweep exits](../../logs/test/iteration-068-duty-sweeps.log) ·
 | `python -m tools.experiments.claims --check` | 0 | Claim references verified. [Log](../../logs/test/iteration-068-duty-claims-final.log) |
 | `pio test -e native -f test_experiments` | 0 | 3 passed. [Log](../../logs/test/iteration-068-duty-native.log) |
 | `pio run -e heltec_wifi_lora_32_V3_secure` | 0 | Default firmware compiled. [Log](../../logs/test/iteration-068-duty-firmware.log) |
+| `pio test -e native -v` | 0 | All 423 cases passed in the isolated default build directory. [Command and log](../../logs/test/iteration-068-duty-native-full.log) |
+| `pio test -e native -v` with all three SF options | 0 | All 423 cases passed in the isolated SF build directory. [Flags and log](../../logs/test/iteration-068-duty-native-sf.log) |
 | `python -m tools.experiments.test_duty_lease .pio/iteration-068-duty-adr/build/lora_experiment.exe` | 0 | 6 MODEL invariant tests passed. [Log](../../logs/test/iteration-068-duty-model-final.log) |
 
 The MODEL engine used MinGW GCC 6.3.0. PlatformIO Core was 6.1.19.
+The focused document tests passed 35 consistency and 5 research cases
+with discovery from `tools`. The first focused invocation returned 1
+because the import root was wrong. [Commands and exits](../../logs/test/iteration-068-duty-document-tests.log)
 
 ## Coordinator record text
 
