@@ -13,11 +13,13 @@
 | 配置 | 角色记录架构 3，AL08 凭据和格式 2 清单。AL07 仍可加载并发出警告。架构 1 和 2 下射频保持禁用。迁移与回退尚待实板测试。 [安全部署](SECURE_DEPLOYMENT.md) |
 | 工具链 | 迭代 070 Windows 候选版环境使用 PlatformIO 6.2.0、Espressif32 55.3.311、Arduino ESP32 3.3.11、Xtensa 14.2.0+20260121、RadioLib 7.8.1 |
 | CI | 迭代 070 运行了本地构建、静态分析、消毒器和模糊测试。未触发 GitHub 候选版作业。[构建记录](../en/BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit) |
-| 现场试验 | 覆盖距离、无线时序和射频包络时长余量仍待实测（ERR-139、ADR-092） |
+| 现场试验 | 覆盖距离与无线时序仍待实测 |
 <!-- current-state:end -->
 
 首次现场试验的操作命令通过主机夹具检查。板卡交付、覆盖距离和无线时序 NOT MEASURED。
 [首次现场试验](FIELD_TRIAL.md)
+
+射频包络时长余量同样未实测（ERR-139、ADR-092）。
 
 **硬件验证待完成。** `0.3.0-alpha.1` 为所有板卡构建同一个空口 v7 镜像（ADR-056），
 把角色和凭据放在 Arduino 内核不会格式化的分区（ADR-057），并在主循环停止 5 秒时复位板卡。这些改动均未
