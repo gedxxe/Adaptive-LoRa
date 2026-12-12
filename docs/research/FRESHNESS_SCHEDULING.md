@@ -747,16 +747,19 @@ model rows in the reported metrics, so those rows serve both settings.
 
 For 128 Clients under `ID_920_923` the baseline reproduces the iteration
 059 comparison at the reported precision, with 53.07 for freshness and
-2.34 for ALOHA. ALOHA has no signed receipt or scheduled retries. It
-spends the individual Clients' airtime budgets, which still yields a
-large age advantage at 1 % after either feedback change.
+2.34 for ALOHA. The paired difference for freshness minus ALOHA is
++50.73 [48.48, 52.97]. ALOHA has no signed receipt or scheduled retries.
+It spends the individual Clients' airtime budgets, which still yields
+a large age advantage at 1 % after either feedback change.
 
 Early termination passes the age gates. With default loss and 128
 Clients at 1 %, it adds 6.90 sent frames/h [6.84, 6.96] while Gateway
 TX rises 0.49 s/h [0.43, 0.55]. At 10 % with 16 Clients it adds 84.00
 frames/h [80.70, 87.30] and saves 13.39 Gateway TX s/h [8.43, 18.35].
 The additional frames convert saved control airtime to new poll
-opportunities when the accountant binds. Without a duty limit and
+opportunities when the accountant binds. In the 16-Client 10 % run,
+the busiest Client's TX rises from 25.00 to 48.41 s/h, a paired
+increase of 23.40 [21.31, 25.50] s/h. Without a duty limit and
 with 10 % extra control loss, the 16-Client run loses 1.9 percentage
 points of distinct delivery [1.4, 2.4] and gains 1.9 points of deadline
 misses [1.4, 2.4]. It fails both one-point gates in this control.
