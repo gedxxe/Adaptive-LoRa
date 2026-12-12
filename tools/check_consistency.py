@@ -368,7 +368,8 @@ def check(root):
         "pio device list",
         f"pio run -e {FIRMWARE_ENV} -t upload --upload-port COMx",
         f"pio device monitor --port COMx --baud {monitor}",
-        "python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json",
+        "python tools/secure_provision.py --check --profile SITE_PROFILE.json",
+        "python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile SITE_PROFILE.json",
         "python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply",
         "python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply",
         "& $python tools/capture_join.py $run --out (Join-Path $run 'frames.csv')",
@@ -385,6 +386,8 @@ def check(root):
         absent = [token for token in tokens if token not in text]
         if absent:
             errors.append(f"{name}: serial status and provisioning tokens must match the firmware ({absent[0]})")
+        if any(value != wire for value in re.findall(r"`protocol=([^`\s]+)`", text)):
+            errors.append(f"{name}: serial status must report protocol={wire} in every example")
         for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", text):
             if found not in environments:
                 errors.append(f"{name}: unknown build environment {found}")
@@ -450,6 +453,9 @@ def check(root):
             errors.append(f"{pair[0]}: use the same airtime equations in both languages")
         if any(r"\operatorname" in block for document in equations for block in document):
             errors.append(f"{pair[0]}: use GitHub-compatible math macros")
+        if pair == READMES and any(re.search(r"(?<!\\)\\[ \t]*$", block, re.M)
+                                   for document in equations for block in document):
+            errors.append(f"{pair[0]}: use double backslashes for aligned math row breaks")
     header = (root / "include/project_config.h").read_text(encoding="utf-8")
     if not re.search(r'kFirmwareVersion\[\]\s*=\s*"' + re.escape(firmware) + '"', header):
         errors.append("project_config.h: firmware version differs from VERSION")

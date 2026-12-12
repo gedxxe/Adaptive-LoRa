@@ -368,6 +368,42 @@
         }
       ],
       "status": "SUPPORTED"
+    },
+    {
+      "id": "073-mean-age",
+      "text": "FRESHNESS reduces mean normalized age in the paired 1 % duty MODEL.",
+      "scope": "128 Clients, LEGACY, seeds 1900–1909, modeled Gateway restart and two control-loss scenarios. The paired bootstrap bounds exclude zero in both cells.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-073-model-stats.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-073-model-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "073-service",
+      "text": "FRESHNESS passes the preregistered joint age and service guardrails at 1 % duty.",
+      "scope": "The 128-Client MODEL failed the zero-starvation and per-pair maximum-gap requirements. Every Client crossed the starvation threshold in both arms.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-073-model-stats.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-073-model-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "REFUTED"
     }
   ]
 }

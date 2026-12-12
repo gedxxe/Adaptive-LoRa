@@ -1299,3 +1299,16 @@ TX watchdog and the software timeout. A returned SPI error keeps the
 conservative airtime reservation. Unscheduled calls retain the default
 GPIO wait. ERR-146 measures the dispatch decision through the host seam.
 Physical SPI and PA timing remain NOT MEASURED.
+
+## ADR-096 — Advance the durable and RAM queue heads together
+
+On acknowledgment, rejection by the current payload ceiling or policy
+expiry, commit the durable removal before retiring the RAM copy. If
+removal fails, hold the outcome and block the next offer. Retry the same
+removal at most once per schedule period. Increment the final outcome
+counter once when the head is retired.
+
+The application RecordStore must leave its FIFO unchanged on false.
+Integrations with uncertain writes must reconcile them before returning
+to the queue. A restart before retirement can replay the same record
+identity. Keep gateway acceptance separate from persistence.

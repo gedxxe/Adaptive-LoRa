@@ -4,16 +4,18 @@
 
 Authenticated TDMA and per-link spreading factors for industrial telemetry. One half-duplex Gateway registers up to 128 Clients and selects at most eight airtime-feasible positions per frame.
 
+**First bench pair** · Select `heltec_wifi_lora_32_V3_secure` in PIOArduino for both boards. The default image uses wire v7 and schedule 4. [First-build checklist](docs/en/BENCH_RUNBOOK.md#flash-the-firmware)
+
 ## Airtime budget
 
 ```math
 \begin{aligned}
-T_{\rm sym}(s)&=2^s/B,\
+T_{\rm sym}(s)&=2^s/B,\\
 T_{\rm air}(L,s)&=\left[20.25+5\max\!\left(0,\left\lceil
-                 \frac{8L+44-4s}{4s}\right\rceil\right)\right]T_{\rm sym}(s),\
-T_{\rm slot}(i)&=T_{\rm air}(\lambda_i+28+4+16,s_i)+\delta,\
+                 \frac{8L+44-4s}{4s}\right\rceil\right)\right]T_{\rm sym}(s),\\
+T_{\rm slot}(i)&=T_{\rm air}(\lambda_i+28+4+16,s_i)+\delta,\\
 T_{\rm ctrl}+T_{\rm data}+rT_{\rm retry}+T_{\rm tail}
-  &\le T_{\rm frame}=15\,\mathrm{s},\
+  &\le T_{\rm frame}=15\,\mathrm{s},\\
 T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
 \end{aligned}
 ```

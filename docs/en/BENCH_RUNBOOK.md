@@ -22,6 +22,15 @@ Wait for a confirmed port before upload or capture.
 
 ## Flash the firmware
 
+For the first bench run, select **`heltec_wifi_lora_32_V3_secure`** in
+PIOArduino and use the default options. Both boards use this wire-v7,
+schedule-4 image. Credentials select the role. `native` runs on the host.
+Use a clean build environment with no option flags and build once for
+both boards. After upload, check `protocol=7` in `STATUS` and
+`schedule_version=4` in `SECURE_PROFILE`. On the Gateway, check
+`scheduler=ROTATION` and `adr_options=none` in `SCHEDULE_CONFIG`.
+[Option variants](BUILD_OPTIONS.md)
+
 Set up the project Python and PlatformIO from the checkout root. Every
 board, Gateway or Client, runs the same image. Close any open monitor
 and replace `COMx` with the board's observed port.
@@ -53,11 +62,13 @@ flash encryption. The test boards store credentials in plaintext.
    size, frequency, TX power, the [regional RF profile](RF_PROFILES.md),
    the antenna gain and feeder loss of the installation, the payload
    ceiling and the workload. Create all images of one network together in
-   a new private directory outside the checkout. The bench template
-   describes one Gateway and Client 2.
+   a new private directory outside the checkout. Fill in the
+   [site template](../../tools/profiles/site-template.json.example)
+   for the actual installation first.
 
    ```sh
-   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
+   python tools/secure_provision.py --check --profile SITE_PROFILE.json
+   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile SITE_PROFILE.json
    ```
 
    Quote any paths with spaces. Use the images only after the generator
@@ -69,10 +80,8 @@ flash encryption. The test boards store credentials in plaintext.
    The generator refuses a network that its regional profile does not
    permit on this board, and names the firmware's reason, for example
    `rf_eirp_exceeds_limit` or `rf_band_filter_required`. It prints the
-   values it wrote. The bench template uses `US_FCC_15_249` at 915.0 MHz
-   and −5 dBm with an assumed 2.0 dBi antenna. Replace the profile,
-   frequency, power and antenna values with those of the actual site
-   before radiating.
+   configuration values. Start the second command only after preflight
+   succeeds. Site authorization is required before radiating.
 
 2. Flash the firmware, then check the board's own image with the
    installation command below without `--apply`. Rerun with `--apply`

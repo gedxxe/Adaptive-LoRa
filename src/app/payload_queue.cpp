@@ -14,6 +14,8 @@ void PayloadQueue::reset() {
     ceiling_ = 0;
     active_ = false;
     inFlight_ = false;
+    removal_ = Removal::NONE;
+    retryRemovalAt_ = 0;
     handedSerial_ = 0;
     stream_ = 0;
     nextSequence_ = 0;
@@ -114,7 +116,7 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     return SubmitResult::QUEUED;
 }
 
-void PayloadQueue::pump(PayloadPort& port, uint64_t) {
+void PayloadQueue::pump(PayloadPort& port, uint64_t now) {
     if (!active_) return;
     if (inFlight_) {
         if (port.pending()) {
@@ -138,7 +140,26 @@ void PayloadQueue::pump(PayloadPort& port, uint64_t) {
         // The port's serial moved by one when it finished our sample. Any
         // other value means another submitter replaced the outcome: treat it
         // as unknown, so the sample is sent again rather than lost.
-        settle(port.finishedSerial() == handedSerial_ + 1 ? port.result() : PayloadResult::UNKNOWN);
+        removal_ = settle(port.finishedSerial() == handedSerial_ + 1 ? port.result() : PayloadResult::UNKNOWN);
+    }
+    if (removal_ != Removal::NONE) {
+        if (now < retryRemovalAt_) return;
+        if (durable() && !store_->popFront()) {
+            ++counters_.storeErrors;
+            // Keep RAM and the durable head aligned. Bound retries on the loop.
+            retryRemovalAt_ = now + multiclient::kAdaptivePeriodUs;
+            return;
+        }
+        switch (removal_) {
+            case Removal::DELIVERED: ++counters_.delivered; break;
+            case Removal::NOT_ADMITTED: ++counters_.notAdmitted; break;
+            case Removal::SUPERSEDED: ++counters_.superseded; break;
+            case Removal::EXPIRED: ++counters_.expired; break;
+            case Removal::NONE: break;
+        }
+        removal_ = Removal::NONE;
+        retryRemovalAt_ = 0;
+        removeAt(0);
     }
     if (!count_ || port.pending()) return;
     if (port.submit(records_[0].bytes, records_[0].size) != SubmitResult::QUEUED) return;
@@ -147,34 +168,13 @@ void PayloadQueue::pump(PayloadPort& port, uint64_t) {
     ++attempts_[0];
 }
 
-void PayloadQueue::settle(PayloadResult result) {
-    if (!count_) return;
-    switch (result) {
-        case PayloadResult::ACCEPTED:
-            ++counters_.delivered;
-            popHead();
-            return;
-        case PayloadResult::NOT_ADMITTED:
-            // The Gateway announced a smaller ceiling: no retry can succeed.
-            ++counters_.notAdmitted;
-            popHead();
-            return;
-        default:
-            break;
-    }
+PayloadQueue::Removal PayloadQueue::settle(PayloadResult result) {
+    if (result == PayloadResult::ACCEPTED) return Removal::DELIVERED;
+    if (result == PayloadResult::NOT_ADMITTED) return Removal::NOT_ADMITTED;
     ++counters_.retried;
-    if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > 1) {
-        ++counters_.superseded;
-        popHead();
-    } else if (settings_.attemptLimit && attempts_[0] >= settings_.attemptLimit) {
-        ++counters_.expired;
-        popHead();
-    }
-}
-
-void PayloadQueue::popHead() {
-    if (durable() && !store_->popFront()) ++counters_.storeErrors;  // Sent again after a reset.
-    removeAt(0);
+    if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > 1) return Removal::SUPERSEDED;
+    if (settings_.attemptLimit && attempts_[0] >= settings_.attemptLimit) return Removal::EXPIRED;
+    return Removal::NONE;
 }
 
 void PayloadQueue::removeAt(uint8_t index) {

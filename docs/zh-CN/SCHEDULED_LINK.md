@@ -494,6 +494,9 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 
 `submit` 立即复制字节，调用者可以马上复用缓冲区。每个样本只经由一个计数器离开队列：`delivered`、`superseded`、`evicted`、达到尝试上限的 `expired` 或 `not_admitted`。存储失败返回 `STORE_FAILED` 或计入 `store_errors`。队列从不写 NVS：`RecordStore` 是应用提供的持久 FIFO（FRAM、SD 卡或主机链路），每次追加和删除都是原子操作。`FirmwareRuntime::attachQueue` 让运行时每个循环推进一次队列。
 
+删除持久队首失败时，队列保留该记录并暂停提交后续记录。每帧周期最多重试一次删除，成功后才增加最终结果计数。
+存储调用失败时必须保持 FIFO 原状，并在协作循环内按有界时间返回。若删除前断电，启动后可能重发同一标识的记录（ERR-147）。
+
 启用 `recordHeader` 后，队列在每个样本前加 6 字节：客户端每次启动时选定的 32 位流 ID 和会回绕的 16 位序号。它们位于加密的 DATA 载荷内，v7 空口格式不变。网关上的 `RecordSink` 去掉记录头，把每条新记录连同流 ID 和序号交给应用一次；重复记录返回 `DUPLICATE`，不再交付。其 `RecordFilter` 在内存中为每个客户端保留两个流，每个流有 32 个序号的窗口。网关重启后，应用存储必须按客户端 ID、流 ID 和序号建立键，才能保持幂等。每次测量记录自己的时间戳并放在载荷中。
 
 借助 AI 编程代理规划集成时，可从[集成提示词](../agents/INTEGRATION_PROMPT.md)开始。

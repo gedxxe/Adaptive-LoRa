@@ -2664,3 +2664,19 @@ at expiry and observed the wait flag still set. Recheck after RF-switch
 preparation and bypass that wait on a scheduled write (ADR-095).
 The firmware retains terminal IRQ and watchdog handling. Hardware timing
 is NOT MEASURED.
+
+## ERR-147 — Durable queue advanced after a failed head removal
+
+HIGH. If `RecordStore::popFront()` returned false after a terminal
+outcome, the RAM queue still removed its head and offered the next
+payload. The next successful pop could remove a different record from
+the one being settled. Reproduce with two records and a failed first
+pop through the production queue. Keep the head and its outcome pending
+until the durable FIFO advances (ADR-096).
+
+## ERR-148 — Both README equations shared malformed row breaks
+
+LOW. The matching LaTeX blocks used a single backslash at each row break.
+The consistency checker only compared the two blocks. Correct the
+separators, check both blocks for single trailing backslashes, and
+compile the corrected equation with pdfLaTeX.

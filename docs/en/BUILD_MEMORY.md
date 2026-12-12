@@ -5159,3 +5159,43 @@ ERR-146 covers the slotted SET_TX path in the pinned RadioLib adapter.
 - Wire, PHY, NVS, duty limits and credentials are unchanged. SPI timing
   on the board and the B8/B10 evidence are NOT MEASURED. Exact candidate
   CI and Nightly are reported in the pull request.
+
+## Iteration 075 firmware and research reaudit
+
+One SOLO agent started at `716ed17`. Inventory at the base: 1,723
+tracked files, including 66 firmware source and header files, 41 test
+files and 132 tool and fixture files. The source review followed the
+runtime and bench image, the SET_TX choke point, the role and credential
+gates, the session floor, Gateway application acceptance, RecordStore
+settlement and the modeled schedule. It does not establish physical
+coverage, certification or bounded storage latency on a board.
+
+- HOST_SM ERR-147. The durable queue produced a pending second payload
+  after a failed pop. The original focused suite exited 1. The corrected
+  test holds the second payload across two failed removals, checks the
+  retry boundary across 32-bit clock rollover and confirms FIFO order
+  after recovery. It covers ACK, a lower payload ceiling and expiry.
+  [Before](../../logs/test/iteration-075-queue-red.log) ·
+  [After](../../logs/test/iteration-075-queue-green.log)
+- ERR-148. Compiled the exact README math block through pdfLaTeX. A
+  negative fixture corrupts both language copies and verifies that the
+  checker still rejects them.
+- Python. Audited references for 37 non-test Python modules through
+  source, CI, manuals and archived commands. The historic duty trace
+  tool produced the iteration 064 artifacts. Replaced the redundant
+  local ceiling helper with the standard library on exact fractions.
+  The default, regulatory and 128-Client deployment reports matched the
+  base byte for byte. Preserve the independent airtime reference.
+- MODEL. Reran the preregistered duty-1 % comparison. The 48 rows of
+  paired statistics matched the archive exactly. The claim ledger
+  records the age result and the failed joint service rule separately.
+  [Model result](../research/DUTY_LIMITED_MODE.md#iteration-073-paired-1--duty-comparison)
+- Default PIOArduino environment remains
+  `heltec_wifi_lora_32_V3_secure`, wire v7, schedule 4, schema 3.
+  No board operation was performed. B8, B10 and pilot acceptance remain
+  open. Use the associated candidate CI and Nightly for exact-head checks.
+- The first PR CI exposed an ambiguous wire-version check. After adding
+  a second serial example, one correct token could hide a conflicting
+  example. The checker now rejects any conflicting protocol token, and
+  both the negative fixture and current-document check pass.
+  [First CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48993455005)

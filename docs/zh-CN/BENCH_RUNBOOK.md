@@ -17,6 +17,13 @@
 
 ## 烧录固件
 
+首次台架测试在 PIOArduino 中选择 **`heltec_wifi_lora_32_V3_secure`**，使用默认选项。
+两块板共用空口 v7、调度版本 4 的镜像，凭据决定板卡角色。`native` 在主机上运行。
+使用无自定义选项的干净构建环境，为两块板只构建一次。上传后核对 `STATUS` 中的
+`protocol=7` 和 `SECURE_PROFILE` 中的 `schedule_version=4`。核对网关
+`SCHEDULE_CONFIG` 中的 `scheduler=ROTATION` 和 `adr_options=none`。
+[编译选项](BUILD_OPTIONS.md)
+
 先在仓库根目录配置项目 Python 和 PlatformIO。网关和客户端运行同一镜像。先关闭串口监视器，将 `COMx`
 换为该板的实测端口。[工具链配置（英文）](../agents/VERIFY.md#prerequisites)
 
@@ -39,19 +46,18 @@ pio device monitor --port COMx --baud 115200
 
 1. 在可信的配置主机上使用项目 Python。工具链配置已安装生成工具所需的包。在[部署配置文件](CONFIGURATION.md#deployment-profiles)
    中写明登记数量、频率、发射功率、[区域射频配置](RF_PROFILES.md)、安装现场的天线增益和馈线损耗、载荷上限和负载类型。
-   在仓库外的受限新目录中一次生成同一网络的全部镜像。台架模板描述一个网关和客户端 2。
+   使用实际部署数据填写[站点模板](../../tools/profiles/site-template.json.example)，然后在仓库外的受限新目录中一次生成同一网络的全部镜像。
 
    ```sh
-   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
+   python tools/secure_provision.py --check --profile SITE_PROFILE.json
+   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile SITE_PROFILE.json
    ```
 
    路径含空格时请加引号。生成工具报告成功后再使用镜像。只进行主机检查时，在仓库外的临时目录中生成测试镜像，
    运行离线测试，然后删除测试镜像和清单。[离线检查](SECURE_DEPLOYMENT.md#install)
 
    区域射频配置不允许该网络在本板卡上发射时，生成工具拒绝生成，并给出固件的原因，例如
-   `rf_eirp_exceeds_limit` 或 `rf_band_filter_required`。生成工具会输出其写入的值。台架模板使用
-   `US_FCC_15_249`、915.0 MHz、−5 dBm，并假定 2.0 dBi 天线。辐射前请换成实际站点的区域配置、频率、
-   功率和天线参数。
+   `rf_eirp_exceeds_limit` 或 `rf_band_filter_required`。生成工具会输出配置值。预检通过后才运行第二条命令。辐射测试前须确认站点授权。
 
 2. 先烧录固件，然后用下方命令去掉 `--apply` 来检查该板自己的镜像。检查通过后，加 `--apply` 重跑。
    对每个客户端使用其 `client-N.bin` 和实测端口重复操作。使用安全部署指南规定的安装工具解释器。

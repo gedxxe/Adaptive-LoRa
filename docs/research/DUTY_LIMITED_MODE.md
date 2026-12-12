@@ -413,6 +413,16 @@ matched security, acknowledgment semantics and duty. Preregister
 both the fraction of Clients meeting their deadline and a worst-Client
 gap bound before evaluating a candidate.
 
+LoRaHART schedules concurrent channels on an SX1301 concentrator. Its
+capacity is relevant for comparison only with that receive concurrency
+made explicit. The LoRa implementation of DCCTA compares runs with and
+without packet feedback. A single-SX1262 comparison should hold the
+authentication, application ACK semantics, retry budget and duty limit
+fixed before attributing a result to the selector. A claim for the
+worst-served Client needs the measured gap and recovery distribution.
+[LoRaHART](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10) ·
+[DCCTA LoRa evaluation](https://doi.org/10.1109/SIU66497.2025.11112205)
+
 Evidence: [manifest](../../logs/test/iteration-073-model-manifest.json),
 [paired statistics](../../logs/test/iteration-073-model-stats.csv),
 [per-seed metrics](../../logs/test/iteration-073-model-runs.csv.gz).

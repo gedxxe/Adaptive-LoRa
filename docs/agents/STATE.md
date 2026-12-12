@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 074 |
-| Last error entry | ERR-146 |
-| Last decision | ADR-095 |
-| Next numbers | Iteration 075, ERR-147, ADR-096 |
+| Last iteration | 075 |
+| Last error entry | ERR-148 |
+| Last decision | ADR-096 |
+| Next numbers | Iteration 076, ERR-149, ADR-097 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,11 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 075 fixes durable FIFO alignment and corrects README equation
+rendering. First bench use selects the default wire-v7, schedule-4 image.
+The 1 % duty claim matrix records the mean-age improvement and the
+failed service guardrail. [Build record](../en/BUILD_MEMORY.md#iteration-075-firmware-and-research-reaudit)
 
 Iteration 074 closes a software path that could hand a late SET_TX to
 SPI. The README pair leads with the PHY, frame and admission equations.
@@ -345,6 +350,10 @@ request merges or closes.
 
 Iteration 073 merged through [PR #46](https://github.com/gedxxe/Adaptive-LoRa/pull/46)
 at `dff4013`.
+
+| Branch | Work | State |
+|---|---|---|
+| `codex/075-firmware-reaudit` | Durable FIFO, bench image and research evidence | Candidate, owner review |
 
 ## Next
 

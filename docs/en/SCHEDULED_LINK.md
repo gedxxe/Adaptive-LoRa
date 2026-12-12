@@ -690,6 +690,13 @@ application's durable FIFO (FRAM, an SD card or a host link), atomic per
 append and per removal. `FirmwareRuntime::attachQueue` makes the runtime
 pump the queue once per loop pass.
 
+If removing the durable head fails, the queue keeps that record at the
+head and holds later records. It retries the removal at most once per
+frame period. The final outcome counter advances only after removal
+succeeds. A failed store operation must leave its FIFO unchanged. Use
+bounded store calls on the cooperative loop. Power loss before removal
+can replay the same record identity after boot (ERR-147).
+
 With `recordHeader`, the queue prepends 6 bytes to each sample: a 32-bit
 stream ID chosen at each Client start and a 16-bit sequence that wraps.
 They travel inside the encrypted DATA payload; the wire-v7 layout is
