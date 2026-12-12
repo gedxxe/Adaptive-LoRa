@@ -1,0 +1,19 @@
+$ python -m unittest discover -s tools -p test_bench_acceptance.py -k instrument -v
+test_instrument_power_must_match_logged_settings (test_bench_acceptance.AcceptanceTests.test_instrument_power_must_match_logged_settings) ... FAIL
+
+======================================================================
+FAIL: test_instrument_power_must_match_logged_settings (test_bench_acceptance.AcceptanceTests.test_instrument_power_must_match_logged_settings)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_bench_acceptance.py", line 167, in test_instrument_power_must_match_logged_settings
+    self.assertEqual("FAIL", instruments(path, names, profile, logs)[1].status)
+AssertionError: 'FAIL' != 'PASS'
+- FAIL
++ PASS
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.012s
+
+FAILED (failures=1)
+Exit code: 1

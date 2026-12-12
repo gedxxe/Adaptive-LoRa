@@ -1,0 +1,138 @@
+$ python .pio/audit070/model-study.py (paired MODEL sample)
+# Script source
+import csv
+import json
+from pathlib import Path
+from statistics import mean
+import subprocess
+
+root = Path(".pio/audit070")
+engine = root / "lora_experiment.exe"
+work = root / "study"
+work.mkdir(exist_ok=True)
+scenario = work / "scenario.txt"
+def run(label, settings, sf="FIXED_SF7", access="ROTATION", seed=91, expected=0):
+    out = work / label
+    out.mkdir(exist_ok=True)
+    scenario.write_text("".join(f"{k}={v}\n" for k, v in settings.items()), encoding="ascii")
+    result = subprocess.run([engine, "--scenario", scenario, "--sf-policy", sf, "--access", access,
+                             "--seed", str(seed), "--out", out], capture_output=True, text=True)
+    assert result.returncode == expected, (label, result)
+    if expected:
+        assert not list(out.iterdir()), label
+        print(label, result.returncode, result.stderr.strip())
+        return
+    print(label, "exit", result.returncode)
+    def read(name):
+        with (out / name).open(newline="", encoding="ascii") as f:
+            return list(csv.DictReader(f))
+    row = read("run.csv")[0]
+    row["duplicate_rx"] = read("duty.csv")[0]["duplicates"]
+    gaps = [float(r["gap_max_s"]) for r in read("clients.csv") if r["gap_max_s"]]
+    row["worst_client_gap_s"] = max(gaps) if gaps else ""
+    row["clients_without_gap"] = int(row["clients"]) - len(gaps)
+    return row
+
+def config(**updates):
+    return dict(dict(clients=8, hours=4, warmup_fraction=0.25, payload_ceiling=64, payload="fixed:32",
+                     period_mix="two_class:60:300:0.5", control_loss=0.1, rf="homogeneous:10",
+                     duty_metrics=1, gateway_restarts="at:2"), **updates)
+
+for n in (0, 1, 8, 128, 129):
+    run(f"n-{n}", config(clients=n), expected=0 if n in (1, 8, 128) else 2)
+for n in (0, 1, 32, 64, 65):
+    run(f"len-{n}", config(payload=f"fixed:{n}"), expected=0 if n in (1, 32, 64) else 2)
+for key, value in (("control_loss","NaN"), ("deadline_factor","Inf"), ("rf","sf_mix:0.5:0.5:0"),
+                   ("rf","sf_mix:0.2:0.2:0.2:0.2:0.2")):
+    run(f"invalid-{key}-{value.replace(':','_')}", config(**{key:value}), expected=2)
+row=run("unreachable-deadline", config(deadline_factor=0.000001))
+assert float(row["deadline_miss_ratio"]) == 1, row
+print("impossible service deadline fraction missed", row["deadline_miss_ratio"])
+
+metrics=("aoi_norm_mean","gap_p95_s","gap_p99_s","worst_client_gap_s","delivered_distinct","duplicate_rx",
+         "retx_per_delivery","gw_tx_s_per_h","client_tx_s_per_h_mean","clients_without_gap")
+pairs=(("ROTATION","FIXED_SF7"),("FRESHNESS","FIXED_SF7"),("ROTATION","LEGACY"),("FRESHNESS","LEGACY"),
+       ("MAX_NORM_AGE","FIXED_SF7"),("ALOHA","FIXED_SF7"))
+seeds=(91,92,93)
+print("MODEL exploratory paired seeds", seeds, "summary mean; min/max of within-seed age contrast (not a CI)")
+for setting, overrides in (("unlimited", {}), ("one-percent", dict(profile="MODEL_DUTY", model_duty_ppm=10000))):
+    settings=config(**overrides)
+    print(setting, json.dumps(settings))
+    rows={}
+    for access,sf in pairs:
+        rows[access,sf]=[run(f"{setting}-{access}-{sf}-{seed}",settings,sf,access,seed) for seed in seeds]
+    baseline=rows["ROTATION","FIXED_SF7"]
+    for key, sample in rows.items():
+        delta=[float(a["aoi_norm_mean"])-float(b["aoi_norm_mean"]) for a,b in zip(sample,baseline)]
+        print(*key, json.dumps({m:(round(mean(values),4) if (values := [float(row[m]) for row in sample if row[m] != ""]) else None) for m in metrics}),
+              "age delta range", round(min(delta),4), round(max(delta),4))
+
+# Output
+n-0 2 clients: invalid value
+n-1 exit 0
+n-8 exit 0
+n-128 exit 0
+n-129 2 clients: invalid value
+len-0 2 payload: invalid value
+len-1 exit 0
+len-32 exit 0
+len-64 exit 0
+len-65 2 payload: invalid value
+invalid-control_loss-NaN 2 control_loss: invalid value
+invalid-deadline_factor-Inf 2 deadline_factor: invalid value
+invalid-rf-sf_mix_0.5_0.5_0 2 rf: invalid value
+invalid-rf-sf_mix_0.2_0.2_0.2_0.2_0.2 2 rf: invalid value
+unreachable-deadline exit 0
+impossible service deadline fraction missed 1
+MODEL exploratory paired seeds (91, 92, 93) summary mean; min/max of within-seed age contrast (not a CI)
+unlimited {"clients": 8, "hours": 4, "warmup_fraction": 0.25, "payload_ceiling": 64, "payload": "fixed:32", "period_mix": "two_class:60:300:0.5", "control_loss": 0.1, "rf": "homogeneous:10", "duty_metrics": 1, "gateway_restarts": "at:2"}
+unlimited-ROTATION-FIXED_SF7-91 exit 0
+unlimited-ROTATION-FIXED_SF7-92 exit 0
+unlimited-ROTATION-FIXED_SF7-93 exit 0
+unlimited-FRESHNESS-FIXED_SF7-91 exit 0
+unlimited-FRESHNESS-FIXED_SF7-92 exit 0
+unlimited-FRESHNESS-FIXED_SF7-93 exit 0
+unlimited-ROTATION-LEGACY-91 exit 0
+unlimited-ROTATION-LEGACY-92 exit 0
+unlimited-ROTATION-LEGACY-93 exit 0
+unlimited-FRESHNESS-LEGACY-91 exit 0
+unlimited-FRESHNESS-LEGACY-92 exit 0
+unlimited-FRESHNESS-LEGACY-93 exit 0
+unlimited-MAX_NORM_AGE-FIXED_SF7-91 exit 0
+unlimited-MAX_NORM_AGE-FIXED_SF7-92 exit 0
+unlimited-MAX_NORM_AGE-FIXED_SF7-93 exit 0
+unlimited-ALOHA-FIXED_SF7-91 exit 0
+unlimited-ALOHA-FIXED_SF7-92 exit 0
+unlimited-ALOHA-FIXED_SF7-93 exit 0
+ROTATION FIXED_SF7 {"aoi_norm_mean": 0.8945, "gap_p95_s": 320.1012, "gap_p99_s": 365.3255, "worst_client_gap_s": 520.0, "delivered_distinct": 652.6667, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 718.0732, "client_tx_s_per_h_mean": 24.02, "clients_without_gap": 0.0} age delta range 0.0 0.0
+FRESHNESS FIXED_SF7 {"aoi_norm_mean": 0.7967, "gap_p95_s": 324.7976, "gap_p99_s": 364.8988, "worst_client_gap_s": 415.2243, "delivered_distinct": 725.3333, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 725.9756, "client_tx_s_per_h_mean": 29.0724, "clients_without_gap": 0.0} age delta range -0.127 -0.0609
+ROTATION LEGACY {"aoi_norm_mean": 1.0373, "gap_p95_s": 364.9676, "gap_p99_s": 440.0, "worst_client_gap_s": 549.9212, "delivered_distinct": 576.0, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 675.9521, "client_tx_s_per_h_mean": 23.5417, "clients_without_gap": 0.0} age delta range 0.0895 0.2149
+FRESHNESS LEGACY {"aoi_norm_mean": 0.8286, "gap_p95_s": 325.1096, "gap_p99_s": 375.1012, "worst_client_gap_s": 415.4576, "delivered_distinct": 702.6667, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 728.0526, "client_tx_s_per_h_mean": 31.9455, "clients_without_gap": 0.0} age delta range -0.0872 -0.0331
+MAX_NORM_AGE FIXED_SF7 {"aoi_norm_mean": 0.7436, "gap_p95_s": 305.2024, "gap_p99_s": 335.1231, "worst_client_gap_s": 395.1231, "delivered_distinct": 745.3333, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 734.1909, "client_tx_s_per_h_mean": 30.0832, "clients_without_gap": 0.0} age delta range -0.1585 -0.137
+ALOHA FIXED_SF7 {"aoi_norm_mean": 1.0158, "gap_p95_s": 390.1842, "gap_p99_s": 527.3851, "worst_client_gap_s": 743.8618, "delivered_distinct": 747.6667, "duplicate_rx": 0.0, "retx_per_delivery": null, "gw_tx_s_per_h": 0.0, "client_tx_s_per_h_mean": 4.5977, "clients_without_gap": 0.0} age delta range 0.0996 0.1411
+one-percent {"clients": 8, "hours": 4, "warmup_fraction": 0.25, "payload_ceiling": 64, "payload": "fixed:32", "period_mix": "two_class:60:300:0.5", "control_loss": 0.1, "rf": "homogeneous:10", "duty_metrics": 1, "gateway_restarts": "at:2", "profile": "MODEL_DUTY", "model_duty_ppm": 10000}
+one-percent-ROTATION-FIXED_SF7-91 exit 0
+one-percent-ROTATION-FIXED_SF7-92 exit 0
+one-percent-ROTATION-FIXED_SF7-93 exit 0
+one-percent-FRESHNESS-FIXED_SF7-91 exit 0
+one-percent-FRESHNESS-FIXED_SF7-92 exit 0
+one-percent-FRESHNESS-FIXED_SF7-93 exit 0
+one-percent-ROTATION-LEGACY-91 exit 0
+one-percent-ROTATION-LEGACY-92 exit 0
+one-percent-ROTATION-LEGACY-93 exit 0
+one-percent-FRESHNESS-LEGACY-91 exit 0
+one-percent-FRESHNESS-LEGACY-92 exit 0
+one-percent-FRESHNESS-LEGACY-93 exit 0
+one-percent-MAX_NORM_AGE-FIXED_SF7-91 exit 0
+one-percent-MAX_NORM_AGE-FIXED_SF7-92 exit 0
+one-percent-MAX_NORM_AGE-FIXED_SF7-93 exit 0
+one-percent-ALOHA-FIXED_SF7-91 exit 0
+one-percent-ALOHA-FIXED_SF7-92 exit 0
+one-percent-ALOHA-FIXED_SF7-93 exit 0
+ROTATION FIXED_SF7 {"aoi_norm_mean": 26.2694, "gap_p95_s": 7200.0, "gap_p99_s": 7245.0, "worst_client_gap_s": 7245.0, "delivered_distinct": 26.0, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 22.9622, "client_tx_s_per_h_mean": 0.7764, "clients_without_gap": 0.0} age delta range 0.0 0.0
+FRESHNESS FIXED_SF7 {"aoi_norm_mean": 26.2817, "gap_p95_s": 7204.6964, "gap_p99_s": 7220.2024, "worst_client_gap_s": 7220.2024, "delivered_distinct": 26.6667, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 22.5949, "client_tx_s_per_h_mean": 0.7724, "clients_without_gap": 0.0} age delta range -0.0231 0.0379
+ROTATION LEGACY {"aoi_norm_mean": 26.2968, "gap_p95_s": 7200.0, "gap_p99_s": 7245.0, "worst_client_gap_s": 7245.0, "delivered_distinct": 25.6667, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 22.9394, "client_tx_s_per_h_mean": 0.76, "clients_without_gap": 0.0} age delta range 0.0 0.0821
+FRESHNESS LEGACY {"aoi_norm_mean": 26.2817, "gap_p95_s": 7204.6964, "gap_p99_s": 7220.2024, "worst_client_gap_s": 7220.2024, "delivered_distinct": 26.6667, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 22.5949, "client_tx_s_per_h_mean": 0.7724, "clients_without_gap": 0.0} age delta range -0.0231 0.0379
+MAX_NORM_AGE FIXED_SF7 {"aoi_norm_mean": 26.1638, "gap_p95_s": 7175.1012, "gap_p99_s": 7210.0, "worst_client_gap_s": 7210.0, "delivered_distinct": 29.6667, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 22.8616, "client_tx_s_per_h_mean": 0.8967, "clients_without_gap": 0.0} age delta range -0.177 -0.03
+ALOHA FIXED_SF7 {"aoi_norm_mean": 1.4172, "gap_p95_s": 390.1842, "gap_p99_s": 529.3366, "worst_client_gap_s": 743.8618, "delivered_distinct": 746.6667, "duplicate_rx": 0.0, "retx_per_delivery": null, "gw_tx_s_per_h": 0.0, "client_tx_s_per_h_mean": 4.5698, "clients_without_gap": 0.0} age delta range -28.0074 -23.2665
+Exit code: 0

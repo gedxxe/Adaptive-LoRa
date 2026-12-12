@@ -1,0 +1,36 @@
+$ g++ -std=c++17 -Wall -Wextra -Werror -I include -I src .pio/audit070/headroom.cpp src/common/radio/airtime_accountant.cpp -o .pio/audit070/headroom.exe; run headroom.exe
+# Reproducer source
+#include "common/radio/airtime_accountant.h"
+
+#include <cinttypes>
+#include <cstdio>
+#include <initializer_list>
+
+int main() {
+    adaptive_lora::regulatory::AccessRules rules;
+    rules.duty.windowUs = 100000000;
+    rules.duty.limitUs = 66816;
+    const uint64_t start = 102000000;
+    const uint32_t nominal = 66816;
+    for (uint32_t extra : {0u, 1u, 7000u}) {
+        adaptive_lora::AirtimeAccountant accountant;
+        accountant.configure(rules, 0);
+        if (!accountant.admit(start, nominal)) return 2;
+        const auto completion = start + nominal + extra;
+        accountant.complete(completion, extra);
+        const auto used = accountant.usedUs(0, completion);
+        const bool furtherTx = accountant.admit(completion, 1);
+        std::printf("estimate=%" PRIu32 ", extra=%" PRIu32 ", limit=%" PRIu64
+                    ", charged=%" PRIu64 ", another_tx=%d\n", nominal, extra, rules.duty.limitUs,
+                    used, int(furtherTx));
+        if (used != nominal + extra || furtherTx) return 3;
+    }
+    return 0;
+}
+
+# Output
+Compile exit code: 0
+estimate=66816, extra=0, limit=66816, charged=66816, another_tx=0
+estimate=66816, extra=1, limit=66816, charged=66817, another_tx=0
+estimate=66816, extra=7000, limit=66816, charged=73816, another_tx=0
+Exit code: 0

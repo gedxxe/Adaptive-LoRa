@@ -1233,3 +1233,33 @@ hardware timeout until 2 s after the error returned. An active access
 rule refuses another TX while that charge could still be on air. Radio
 reinitialization preserves the charge. A proven pre-SET_TX launch
 expiry still refunds the packet. [Airtime accounting](RF_PROFILES.md#airtime-accounting)
+
+## ADR-089 — Refund a packet after a failed pre-TX standby
+
+RadioDriver returns the provisional charge if standby fails before
+calling startTransmit. Earlier charges remain visible through recovery.
+The conservative timeout for uncertain SET_TX remains in force.
+
+## ADR-090 — Require all site RF inputs in direct provisioning
+
+Require frequency, power, profile, antenna gain and feeder loss when
+using direct CLI options. Use a complete deployment JSON as the other
+entry point. Refuse duplicate keys in the profile and generation
+manifest before generating or installing records.
+
+## ADR-091 — Require session and RF evidence for offline acceptance
+
+Take application acceptance from the session-tagged link sample. Treat a
+Grant as unknown when the Gateway session or Client boot is ambiguous.
+A callback outside a started Beacon segment is orphaned. For PHYSICAL
+scoring compare effective RF settings, TX identities, AL08 generations
+and instrument power inputs with the capture.
+
+## ADR-092 — Score measured duty from the RF envelope
+
+SET_TX and TX_DONE edges qualify for schedule timing checks. Physical
+duty scoring requires common-clock RF envelope edges, including PA ramp
+and the tail. Digital-only timing CSVs remain valid for schedule checks.
+Their measured airtime result is NOT MEASURED. Keep ERR-139 open until
+B10 establishes the RF bound. The driver and wire protocol are unchanged
+in this iteration.

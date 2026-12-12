@@ -1,0 +1,51 @@
+$ python -m unittest discover -s tools -p test_capture_join.py -v
+test_callback_and_grant_do_not_cross_gateway_reboots (test_capture_join.CaptureJoinTests.test_callback_and_grant_do_not_cross_gateway_reboots) ... FAIL
+test_command_line_writes_a_new_csv_only (test_capture_join.CaptureJoinTests.test_command_line_writes_a_new_csv_only) ... ok
+test_delivered_frame_joins_gateway_and_client_records (test_capture_join.CaptureJoinTests.test_delivered_frame_joins_gateway_and_client_records) ... ok
+test_malformed_sample_refuses_csv (test_capture_join.CaptureJoinTests.test_malformed_sample_refuses_csv) ... ERROR
+test_missing_client_log_leaves_client_columns_unknown (test_capture_join.CaptureJoinTests.test_missing_client_log_leaves_client_columns_unknown) ... ok
+test_repeated_frame_after_gateway_restart_is_not_matched (test_capture_join.CaptureJoinTests.test_repeated_frame_after_gateway_restart_is_not_matched) ... ok
+test_retry_and_exhausted_frames_count_every_start (test_capture_join.CaptureJoinTests.test_retry_and_exhausted_frames_count_every_start) ... ok
+
+======================================================================
+ERROR: test_malformed_sample_refuses_csv (test_capture_join.CaptureJoinTests.test_malformed_sample_refuses_csv)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_capture_join.py", line 91, in test_malformed_sample_refuses_csv
+    main([str(capture), "--out", str(out)])
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>\tools\capture_join.py", line 112, in main
+    rows = join(args.capture.name, read(gateway), [read(path) for path in clients])
+  File "<repo>\tools\capture_join.py", line 66, in join
+    rows, delivered, segments = gateway_rows(gateway_lines)
+                                ~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "<repo>\tools\capture_join.py", line 37, in gateway_rows
+    boot = f["gateway_boot"]
+           ~^^^^^^^^^^^^^^^^
+KeyError: 'gateway_boot'
+
+======================================================================
+FAIL: test_callback_and_grant_do_not_cross_gateway_reboots (test_capture_join.CaptureJoinTests.test_callback_and_grant_do_not_cross_gateway_reboots)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_capture_join.py", line 82, in test_callback_and_grant_do_not_cross_gateway_reboots
+    self.assertEqual(["yes", "no", "no"], [row["app_accepted"] for row in (first, second, third)])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['yes', 'no', 'no'] != ['yes', 'yes', 'no']
+
+First differing element 1:
+'no'
+'yes'
+
+- ['yes', 'no', 'no']
+?          ^^
+
++ ['yes', 'yes', 'no']
+?          ^^^
+
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.058s
+
+FAILED (failures=1, errors=1)
+Exit code: 1

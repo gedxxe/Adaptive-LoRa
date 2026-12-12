@@ -539,6 +539,24 @@ void test_airtime_refunds_an_expired_launch_only() {
     TEST_ASSERT_EQUAL_UINT64(0, f.d.airtime().usedUs(0, kPastBoot + headerAir()));
 }
 
+void test_standby_failure_refunds_only_the_unlaunched_packet() {
+    Fixture f; f.init();
+    const auto air = headerAir();
+    const auto now = kPastBoot;
+    f.d.configureAirtime(dutyRules(100, 2 * air), 0);
+    TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, now));
+    f.h.signal(radio_irq::txDone);
+    eventIs(f.d.poll(now + air), RadioEventType::TX_DONE, 0);
+    f.h.standbyCode = injected;
+    TEST_ASSERT_EQUAL_INT16(injected, f.d.transmit(f.packet, kHeaderSize, now + air));
+    TEST_ASSERT_EQUAL_UINT64(air, f.d.airtime().usedUs(0, now + air));
+    TEST_ASSERT_EQUAL_UINT32(1, f.d.airtime().totals().transmissions);
+    f.h.standbyCode = 0;
+    f.init();
+    TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, now + air + 1));
+    TEST_ASSERT_EQUAL_UINT64(2 * air, f.d.airtime().usedUs(0, now + air + 1));
+}
+
 void test_uncertain_tx_start_retains_a_full_timeout_charge() {
     Fixture f; f.init();
     f.d.configureAirtime(dutyRules(100, 3000000), 0);
@@ -799,6 +817,7 @@ int main(int, char**) {
     RUN_TEST(test_airtime_budget_exhausts_and_rolls_over);
     RUN_TEST(test_airtime_charges_the_current_spreading_factor);
     RUN_TEST(test_airtime_refunds_an_expired_launch_only);
+    RUN_TEST(test_standby_failure_refunds_only_the_unlaunched_packet);
     RUN_TEST(test_uncertain_tx_start_retains_a_full_timeout_charge);
     RUN_TEST(test_airtime_charges_measured_overrun_and_tx_timeout);
     RUN_TEST(test_profile_packet_and_frame_budgets);

@@ -1,0 +1,39 @@
+$ python .pio/audit070/equivalence.py
+# Script source
+import csv
+import subprocess
+from pathlib import Path
+
+root=Path(".pio/audit070")
+config=root / "lease-equivalence.txt"
+config.write_text("clients=16\nhours=8\nwarmup_fraction=0.213\nrf=homogeneous:20\nprofile=MODEL_DUTY\n"
+                  "model_duty_ppm=10000\nperiod_mix=fixed:900\ncontrol_loss=0.55\nduty_metrics=1\ntrace=1\n"
+                  "gateway_restarts=at:4\n", encoding="ascii")
+before=root / "lora_experiment.exe"
+after=root / "lora_experiment_final.exe"
+for access in ("DUTY_WINDOW", "DUTY_CALENDAR", "DUTY_ADR_CALENDAR"):
+    for seed in (91, 137):
+        sample=[]
+        for i, engine in enumerate((before, after)):
+            out=root / f"equiv-{access}-{seed}-{i}"
+            out.mkdir(exist_ok=True)
+            sf="LEGACY" if access=="DUTY_ADR_CALENDAR" else "FIXED_LINK"
+            subprocess.run([engine,"--scenario",config,"--sf-policy",sf,"--access",access,
+                            "--seed",str(seed),"--out",out],check=True)
+            data={}
+            for path in sorted(out.glob("*.csv")):
+                with path.open(newline="", encoding="ascii") as f:
+                    data[path.name]=[{k:v for k,v in row.items() if k not in {"select_us_mean","select_us_max","wall_s"}}
+                                     for row in csv.DictReader(f)]
+            sample.append(data)
+        assert sample[0]==sample[1], (access,seed)
+        print(access, seed, "equivalent except runtime measurements")
+
+# Output
+DUTY_WINDOW 91 equivalent except runtime measurements
+DUTY_WINDOW 137 equivalent except runtime measurements
+DUTY_CALENDAR 91 equivalent except runtime measurements
+DUTY_CALENDAR 137 equivalent except runtime measurements
+DUTY_ADR_CALENDAR 91 equivalent except runtime measurements
+DUTY_ADR_CALENDAR 137 equivalent except runtime measurements
+Exit code: 0

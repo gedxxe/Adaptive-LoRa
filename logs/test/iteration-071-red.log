@@ -1,0 +1,19 @@
+$ python -m unittest discover -s tools -p test_bench_acceptance.py -v -k digital_edges
+test_digital_edges_are_not_rf_airtime_evidence (test_bench_acceptance.AcceptanceTests.test_digital_edges_are_not_rf_airtime_evidence) ... FAIL
+
+======================================================================
+FAIL: test_digital_edges_are_not_rf_airtime_evidence (test_bench_acceptance.AcceptanceTests.test_digital_edges_are_not_rf_airtime_evidence)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_bench_acceptance.py", line 126, in test_digital_edges_are_not_rf_airtime_evidence
+    self.assertEqual("NOT MEASURED", airtime_checks(logs, tx, probes, profile)[1].status)
+AssertionError: 'NOT MEASURED' != 'PASS'
+- NOT MEASURED
++ PASS
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)
+Exit code: 1

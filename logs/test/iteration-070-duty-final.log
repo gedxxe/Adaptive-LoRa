@@ -1,0 +1,8 @@
+$ g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude -Isrc (engine sources); python -m tools.experiments.test_duty_lease .pio/audit070/lora_experiment_final.exe
+Compile exit code: 0
+......
+----------------------------------------------------------------------
+Ran 6 tests in 3.131s
+
+OK
+Exit code: 0

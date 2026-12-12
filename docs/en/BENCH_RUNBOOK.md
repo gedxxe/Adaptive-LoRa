@@ -504,12 +504,27 @@ the necessary anchor does not establish an exact TX check.
 stream,tx_index,event,frame_id,sequence,slot_us,edge_us,end_us
 ```
 
+For measured duty, append `rf_start_us,rf_end_us` to that header and fill
+both columns for every row. Use a calibrated power detector or
+zero-span spectrum analyzer on the same timebase. Capture continuously
+for at least one full profile window. Record the RF threshold and use
+intervals that include ramp-up and ramp-down. Check for RF bursts with
+no matching serial TX before scoring. The digital columns alone can
+score slot timing and leave measured airtime NOT MEASURED.
+
 Export one summary row per board from the instrument traces using the
 B10 method and keep the original traces. Report the supply voltage
 minimum for the nominal 5 V path, source rating, idle and TX current,
 maximum measured conducted power corrected for path loss, and worst
 timings per board. Use 0 ppm for the Gateway reference and each
 Client's measured drift relative to it.
+
+For `PHYSICAL` scoring, save `CONFIG`, `RF_CONFIG`, `RF_PROFILE`,
+`SECURE_PROFILE` and `STATUS` for each board. Use one bound AL08
+generation. Recreate the joined CSV with the current tool. It marks a
+Grant unknown when its boot segment or Gateway session is ambiguous.
+The instrument CSV power, antenna gain and feeder loss must match the
+logged settings. A criterion marked NOT MEASURED remains open.
 
 ```text
 stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm_max,antenna_gain_dbi,feeder_loss_db,retune_us_max,turnaround_us_max,rearm_us_max,relative_drift_ppm
@@ -550,7 +565,7 @@ the age results between the two runs.
 |---|---|
 | Application delivery and duplicates | Zero repeated `APP_PAYLOAD` callbacks for a session, frame, Client and Client boot. Require one acceptance and one matching Client ACK for 100% of complete roster opportunities in the steady run, and 100% of Gateway-observed Requests in mixed and reset runs. Every Client must deliver. These are close-range acceptance targets for the B4 bring-up gate, using the [delivery semantics](SCHEDULED_LINK.md#delivery-semantics). The stock log distinguishes application acceptance from a durable write. |
 | Schedule | Zero timing faults and Beacon dispatch spread below 60 ms at lattice points in each session. With complete probes, require every SET_TX edge in `[slot, slot + window)`, with a 60 ms window for Beacon, Request and DATA, and 220 ms for Grant and bitmap. Require TX_DONE no earlier than 80 ms before nominal completion and less than 80 ms after it for Request and DATA or 240 ms for signed control. Measured duration must be within one symbol plus 1 ms of the nominal value. [Schedule timing](SCHEDULED_LINK.md#schedule-timing) |
-| Airtime | Every board stays within the declared profile's window limit. For `ID_920_923` the limit is 36.000 s in every 3600 s window. Serial `toa_us` is nominal. The probe check uses measured edges and needs continuous coverage of at least one full window. [RF profiles](RF_PROFILES.md#airtime-accounting) |
+| Airtime | Every board stays within the declared profile's window limit. For `ID_920_923` the limit is 36.000 s in every 3600 s window. Serial `toa_us` is nominal. Measured duty uses RF-envelope edges with continuous coverage of at least one full window. [RF profiles](RF_PROFILES.md#airtime-accounting) |
 | Revisit | Observe each ID at least twice in one session. Maximum gap is `N` sent Beacons for ROTATION, with consecutive groups in registry order. For FRESHNESS use `3N − 1`, the conservative form of `2 × sweep + N − 1` since at least one Client fits per frame. For 1, 4 and 8 Clients the bounds are 1, 4 and 8, or 2, 11 and 23 sent Beacons, respectively. [Rotating schedule](SCHEDULED_LINK.md#rotating-schedule) |
 | Reset recovery | Exactly one observed BOOT on the specified board in each reset run. Require post-boot delivery with ACK within eight eligible turns per affected Client, with a new Gateway session or Client boot as applicable. A regulatory hold is excluded before counting a reset Client's eligible turns. [P5 recovery](EXPERIMENT_PROCEDURES.md#p5-measure-restart-recovery) |
 | Log privacy | Zero extra fields in framed events and `APP_PAYLOAD`, zero byte-dump/secret fields and zero stock synthetic markers. This checks observable output against the metadata-only logging rule. Use synthetic data and keep raw logs private. |

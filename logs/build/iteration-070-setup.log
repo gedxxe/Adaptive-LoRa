@@ -1,0 +1,156 @@
+$ python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
+Collecting platformio==6.2.0 (from -r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for platformio==6.2.0 from https://files.pythonhosted.org/packages/bf/98/6c5cc249129c72b076ca238a435c48b48568d866c12890e01ee50fb8f322/platformio-6.2.0-py3-none-any.whl.metadata
+  Using cached platformio-6.2.0-py3-none-any.whl.metadata (7.2 kB)
+Collecting cryptography==51.0.0 (from -r tools/ci/requirements.in (line 3))
+  Obtaining dependency information for cryptography==51.0.0 from https://files.pythonhosted.org/packages/d4/2b/8ef9a72f0285316ba55b7d001e678c9974ce052f5c1250c3d3f75fb22190/cryptography-51.0.0-cp311-abi3-win_amd64.whl.metadata
+  Using cached cryptography-51.0.0-cp311-abi3-win_amd64.whl.metadata (4.5 kB)
+Collecting esp-idf-nvs-partition-gen==0.2.0 (from -r tools/ci/requirements.in (line 4))
+  Obtaining dependency information for esp-idf-nvs-partition-gen==0.2.0 from https://files.pythonhosted.org/packages/24/3c/07c00d9da7bbc239328cc1fac475c6971611ca7e0bd755a944953058fa3b/esp_idf_nvs_partition_gen-0.2.0-py3-none-any.whl.metadata
+  Using cached esp_idf_nvs_partition_gen-0.2.0-py3-none-any.whl.metadata (14 kB)
+Collecting matplotlib==3.11.2 (from -r tools/ci/requirements.in (line 6))
+  Obtaining dependency information for matplotlib==3.11.2 from https://files.pythonhosted.org/packages/66/54/91fe3fdfa29100b4668cbf9721577a10acde6e009694618230e4e7a97527/matplotlib-3.11.2-cp311-cp311-win_amd64.whl.metadata
+  Using cached matplotlib-3.11.2-cp311-cp311-win_amd64.whl.metadata (80 kB)
+Collecting scipy==1.17.1 (from -r tools/ci/requirements.in (line 7))
+  Obtaining dependency information for scipy==1.17.1 from https://files.pythonhosted.org/packages/95/da/0d1df507cf574b3f224ccc3d45244c9a1d732c81dcb26b1e8a766ae271a8/scipy-1.17.1-cp311-cp311-win_amd64.whl.metadata
+  Using cached scipy-1.17.1-cp311-cp311-win_amd64.whl.metadata (60 kB)
+Collecting pyserial==3.5 (from -r tools/ci/requirements.in (line 9))
+  Obtaining dependency information for pyserial==3.5 from https://files.pythonhosted.org/packages/07/bc/587a445451b253b285629263eb51c2d8e9bcea4fc97826266d186f96f558/pyserial-3.5-py2.py3-none-any.whl.metadata
+  Using cached pyserial-3.5-py2.py3-none-any.whl.metadata (1.6 kB)
+Requirement already satisfied: pip in <repo>\.pio\audit070\venv\lib\site-packages (from platformio==6.2.0->-r tools/ci/platformio.in (line 4)) (23.2.1)
+Collecting bottle==0.13.* (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for bottle==0.13.* from https://files.pythonhosted.org/packages/e2/6c/8c8b179c5056c278d83fa087cb1b0eec264ee3c9b8dfe374038ea75b79fb/bottle-0.13.5-py2.py3-none-any.whl.metadata
+  Using cached bottle-0.13.5-py2.py3-none-any.whl.metadata (1.6 kB)
+Collecting click!=8.3,<8.6,>=8.0.4 (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for click!=8.3,<8.6,>=8.0.4 from https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl.metadata
+  Using cached click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+Collecting colorama (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for colorama from https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl.metadata
+  Using cached colorama-0.4.6-py2.py3-none-any.whl.metadata (17 kB)
+Collecting marshmallow<5,>=3 (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for marshmallow<5,>=3 from https://files.pythonhosted.org/packages/33/e7/07f4ba1b1053c565081a843782544e81a02302c9fe457c4a8e25196087af/marshmallow-4.4.0-py3-none-any.whl.metadata
+  Using cached marshmallow-4.4.0-py3-none-any.whl.metadata (6.8 kB)
+Collecting pyelftools<1,>=0.27 (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for pyelftools<1,>=0.27 from https://files.pythonhosted.org/packages/46/2a/f9697576603dae937727827505a6126a066affb227034e77e6f9068910da/pyelftools-0.33-py3-none-any.whl.metadata
+  Using cached pyelftools-0.33-py3-none-any.whl.metadata (1.0 kB)
+Collecting requests==2.* (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for requests==2.* from https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl.metadata
+  Using cached requests-2.34.2-py3-none-any.whl.metadata (4.8 kB)
+Collecting semantic_version==2.10.* (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for semantic_version==2.10.* from https://files.pythonhosted.org/packages/6a/23/8146aad7d88f4fcb3a6218f41a60f6c2d4e3a72de72da1825dc7c8f7877c/semantic_version-2.10.0-py2.py3-none-any.whl.metadata
+  Using cached semantic_version-2.10.0-py2.py3-none-any.whl.metadata (9.7 kB)
+Collecting tabulate==0.* (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for tabulate==0.* from https://files.pythonhosted.org/packages/99/55/db07de81b5c630da5cbf5c7df646580ca26dfaefa593667fc6f2fe016d2e/tabulate-0.10.0-py3-none-any.whl.metadata
+  Using cached tabulate-0.10.0-py3-none-any.whl.metadata (40 kB)
+Collecting ajsonrpc==1.2.* (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for ajsonrpc==1.2.* from https://files.pythonhosted.org/packages/cf/6f/6abff7fe6813e6f94129a50c8c70bf70fb33ed2515b1037e703cef6d7a7e/ajsonrpc-1.2.0-py3-none-any.whl.metadata
+  Using cached ajsonrpc-1.2.0-py3-none-any.whl.metadata (6.9 kB)
+Collecting starlette<2 (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for starlette<2 from https://files.pythonhosted.org/packages/88/2e/947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec/starlette-1.10.0-py3-none-any.whl.metadata
+  Using cached starlette-1.10.0-py3-none-any.whl.metadata (6.6 kB)
+Collecting uvicorn<1 (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for uvicorn<1 from https://files.pythonhosted.org/packages/89/03/e02c59c64b5e225d7a277e10586ac3e60ddb3c9ee839ce201313520d914a/uvicorn-0.56.0-py3-none-any.whl.metadata
+  Using cached uvicorn-0.56.0-py3-none-any.whl.metadata (6.8 kB)
+Collecting wsproto==1.* (from platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for wsproto==1.* from https://files.pythonhosted.org/packages/a4/f5/10b68b7b1544245097b2a1b8238f66f2fc6dcaeb24ba5d917f52bd2eed4f/wsproto-1.3.2-py3-none-any.whl.metadata
+  Using cached wsproto-1.3.2-py3-none-any.whl.metadata (5.2 kB)
+Collecting cffi>=2.0.0 (from cryptography==51.0.0->-r tools/ci/requirements.in (line 3))
+  Obtaining dependency information for cffi>=2.0.0 from https://files.pythonhosted.org/packages/73/c0/77ba02423c2f7d7091143c45cd49e0e6575c4c1967394bb542bd923a9b74/cffi-2.1.1-cp311-cp311-win_amd64.whl.metadata
+  Using cached cffi-2.1.1-cp311-cp311-win_amd64.whl.metadata (2.6 kB)
+Collecting contourpy>=1.0.1 (from matplotlib==3.11.2->-r tools/ci/requirements.in (line 6))
+  Obtaining dependency information for contourpy>=1.0.1 from https://files.pythonhosted.org/packages/98/4b/9bd370b004b5c9d8045c6c33cf65bae018b27aca550a3f657cdc99acdbd8/contourpy-1.3.3-cp311-cp311-win_amd64.whl.metadata
+  Using cached contourpy-1.3.3-cp311-cp311-win_amd64.whl.metadata (5.5 kB)
+Collecting cycler>=0.10 (from matplotlib==3.11.2->-r tools/ci/requirements.in (line 6))
+  Obtaining dependency information for cycler>=0.10 from https://files.pythonhosted.org/packages/e7/05/c19819d5e3d95294a6f5947fb9b9629efb316b96de511b418c53d245aae6/cycler-0.12.1-py3-none-any.whl.metadata
+  Using cached cycler-0.12.1-py3-none-any.whl.metadata (3.8 kB)
+Collecting fonttools>=4.28.2 (from matplotlib==3.11.2->-r tools/ci/requirements.in (line 6))
+  Obtaining dependency information for fonttools>=4.28.2 from https://files.pythonhosted.org/packages/b4/cc/75327e90a05b203871a602f014cd0bcdebda1636cbbc1f5fe2e0879e7377/fonttools-4.69.1-cp311-cp311-win_amd64.whl.metadata
+  Using cached fonttools-4.69.1-cp311-cp311-win_amd64.whl.metadata (150 kB)
+Collecting kiwisolver>=1.3.1 (from matplotlib==3.11.2->-r tools/ci/requirements.in (line 6))
+  Obtaining dependency information for kiwisolver>=1.3.1 from https://files.pythonhosted.org/packages/bf/9f/6f9e489c188200e6fb3193935501894811e8c97577c8ffe9033589bf3521/kiwisolver-1.5.1-cp311-cp311-win_amd64.whl.metadata
+  Using cached kiwisolver-1.5.1-cp311-cp311-win_amd64.whl.metadata (5.2 kB)
+Collecting numpy>=1.25 (from matplotlib==3.11.2->-r tools/ci/requirements.in (line 6))
+  Obtaining dependency information for numpy>=1.25 from https://files.pythonhosted.org/packages/c5/31/7fc6239c12bce7e931463251cca4426c465e1876ba3cc785402ef4dd8f4e/numpy-2.4.6-cp311-cp311-win_amd64.whl.metadata
+  Using cached numpy-2.4.6-cp311-cp311-win_amd64.whl.metadata (6.6 kB)
+Collecting packaging>=20.0 (from matplotlib==3.11.2->-r tools/ci/requirements.in (line 6))
+  Obtaining dependency information for packaging>=20.0 from https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl.metadata
+  Using cached packaging-26.4-py3-none-any.whl.metadata (3.5 kB)
+Collecting pillow>=9 (from matplotlib==3.11.2->-r tools/ci/requirements.in (line 6))
+  Obtaining dependency information for pillow>=9 from https://files.pythonhosted.org/packages/7d/f6/6e2d96413e4c9dbec12ea584d9e646d602877d4cce3ea669099f959deac6/pillow-13.0.0-cp311-cp311-win_amd64.whl.metadata
+  Using cached pillow-13.0.0-cp311-cp311-win_amd64.whl.metadata (9.3 kB)
+Collecting pyparsing>=3 (from matplotlib==3.11.2->-r tools/ci/requirements.in (line 6))
+  Obtaining dependency information for pyparsing>=3 from https://files.pythonhosted.org/packages/38/bb/d215ee7c73b61497b28a5503f9f53523f294fcc936762b7caf90e0c1c2b5/pyparsing-3.3.3-py3-none-any.whl.metadata
+  Using cached pyparsing-3.3.3-py3-none-any.whl.metadata (5.9 kB)
+Collecting python-dateutil>=2.7 (from matplotlib==3.11.2->-r tools/ci/requirements.in (line 6))
+  Obtaining dependency information for python-dateutil>=2.7 from https://files.pythonhosted.org/packages/2f/a9/52b89563d154433d79b51ed1eb4842bf7334cb2696891a7fe135618853d7/python_dateutil-4.0.0-py3-none-any.whl.metadata
+  Using cached python_dateutil-4.0.0-py3-none-any.whl.metadata (7.3 kB)
+Collecting charset_normalizer<4,>=2 (from requests==2.*->platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for charset_normalizer<4,>=2 from https://files.pythonhosted.org/packages/50/92/529dd4a3af41874d0cac3c495ec9622c1457cbe7b8276fa8b767235ab8d2/charset_normalizer-3.5.3-cp311-cp311-win_amd64.whl.metadata
+  Using cached charset_normalizer-3.5.3-cp311-cp311-win_amd64.whl.metadata (44 kB)
+Collecting idna<4,>=2.5 (from requests==2.*->platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for idna<4,>=2.5 from https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl.metadata
+  Using cached idna-3.22-py3-none-any.whl.metadata (7.2 kB)
+Collecting urllib3<3,>=1.26 (from requests==2.*->platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for urllib3<3,>=1.26 from https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl.metadata
+  Using cached urllib3-2.8.0-py3-none-any.whl.metadata (7.4 kB)
+Collecting certifi>=2023.5.7 (from requests==2.*->platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for certifi>=2023.5.7 from https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl.metadata
+  Using cached certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)
+Collecting h11<1,>=0.16.0 (from wsproto==1.*->platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for h11<1,>=0.16.0 from https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl.metadata
+  Using cached h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+Collecting pycparser (from cffi>=2.0.0->cryptography==51.0.0->-r tools/ci/requirements.in (line 3))
+  Obtaining dependency information for pycparser from https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl.metadata
+  Using cached pycparser-3.12-py3-none-any.whl.metadata (9.7 kB)
+Collecting tzdata (from python-dateutil>=2.7->matplotlib==3.11.2->-r tools/ci/requirements.in (line 6))
+  Obtaining dependency information for tzdata from https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl.metadata
+  Using cached tzdata-2026.6-py2.py3-none-any.whl.metadata (1.4 kB)
+Collecting anyio<5,>=4.0.0 (from starlette<2->platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for anyio<5,>=4.0.0 from https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl.metadata
+  Using cached anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)
+Collecting typing-extensions>=4.10.0 (from starlette<2->platformio==6.2.0->-r tools/ci/platformio.in (line 4))
+  Obtaining dependency information for typing-extensions>=4.10.0 from https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl.metadata
+  Using cached typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+Using cached platformio-6.2.0-py3-none-any.whl (418 kB)
+Using cached cryptography-51.0.0-cp311-abi3-win_amd64.whl (4.0 MB)
+Using cached esp_idf_nvs_partition_gen-0.2.0-py3-none-any.whl (22 kB)
+Using cached matplotlib-3.11.2-cp311-cp311-win_amd64.whl (9.3 MB)
+Using cached scipy-1.17.1-cp311-cp311-win_amd64.whl (36.6 MB)
+Using cached pyserial-3.5-py2.py3-none-any.whl (90 kB)
+Using cached ajsonrpc-1.2.0-py3-none-any.whl (22 kB)
+Using cached bottle-0.13.5-py2.py3-none-any.whl (104 kB)
+Using cached requests-2.34.2-py3-none-any.whl (73 kB)
+Using cached semantic_version-2.10.0-py2.py3-none-any.whl (15 kB)
+Using cached tabulate-0.10.0-py3-none-any.whl (39 kB)
+Using cached wsproto-1.3.2-py3-none-any.whl (24 kB)
+Using cached cffi-2.1.1-cp311-cp311-win_amd64.whl (185 kB)
+Using cached click-8.5.1-py3-none-any.whl (126 kB)
+Using cached contourpy-1.3.3-cp311-cp311-win_amd64.whl (225 kB)
+Using cached cycler-0.12.1-py3-none-any.whl (8.3 kB)
+Using cached fonttools-4.69.1-cp311-cp311-win_amd64.whl (1.9 MB)
+Using cached kiwisolver-1.5.1-cp311-cp311-win_amd64.whl (70 kB)
+Using cached marshmallow-4.4.0-py3-none-any.whl (53 kB)
+Using cached numpy-2.4.6-cp311-cp311-win_amd64.whl (12.6 MB)
+Using cached packaging-26.4-py3-none-any.whl (140 kB)
+Using cached pillow-13.0.0-cp311-cp311-win_amd64.whl (7.3 MB)
+Using cached pyelftools-0.33-py3-none-any.whl (201 kB)
+Using cached pyparsing-3.3.3-py3-none-any.whl (126 kB)
+Using cached python_dateutil-4.0.0-py3-none-any.whl (92 kB)
+Using cached starlette-1.10.0-py3-none-any.whl (80 kB)
+Using cached uvicorn-0.56.0-py3-none-any.whl (88 kB)
+Using cached colorama-0.4.6-py2.py3-none-any.whl (25 kB)
+Using cached anyio-4.16.0-py3-none-any.whl (134 kB)
+Using cached certifi-2026.11.20-py3-none-any.whl (127 kB)
+Using cached charset_normalizer-3.5.3-cp311-cp311-win_amd64.whl (212 kB)
+Using cached h11-0.16.0-py3-none-any.whl (37 kB)
+Using cached idna-3.22-py3-none-any.whl (70 kB)
+Using cached typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+Using cached urllib3-2.8.0-py3-none-any.whl (135 kB)
+Using cached pycparser-3.12-py3-none-any.whl (62 kB)
+Using cached tzdata-2026.6-py2.py3-none-any.whl (348 kB)
+Installing collected packages: pyserial, bottle, urllib3, tzdata, typing-extensions, tabulate, semantic_version, pyparsing, pyelftools, pycparser, pillow, packaging, numpy, marshmallow, kiwisolver, idna, h11, fonttools, cycler, colorama, click, charset_normalizer, certifi, ajsonrpc, wsproto, uvicorn, scipy, requests, python-dateutil, contourpy, cffi, anyio, starlette, matplotlib, cryptography, platformio, esp-idf-nvs-partition-gen
+Successfully installed ajsonrpc-1.2.0 anyio-4.16.0 bottle-0.13.5 certifi-2026.11.20 cffi-2.1.1 charset_normalizer-3.5.3 click-8.5.1 colorama-0.4.6 contourpy-1.3.3 cryptography-51.0.0 cycler-0.12.1 esp-idf-nvs-partition-gen-0.2.0 fonttools-4.69.1 h11-0.16.0 idna-3.22 kiwisolver-1.5.1 marshmallow-4.4.0 matplotlib-3.11.2 numpy-2.4.6 packaging-26.4 pillow-13.0.0 platformio-6.2.0 pycparser-3.12 pyelftools-0.33 pyparsing-3.3.3 pyserial-3.5 python-dateutil-4.0.0 requests-2.34.2 scipy-1.17.1 semantic_version-2.10.0 starlette-1.10.0 tabulate-0.10.0 typing-extensions-4.16.0 tzdata-2026.6 urllib3-2.8.0 uvicorn-0.56.0 wsproto-1.3.2
+
+[notice] A new release of pip is available: 23.2.1 -> 26.3.1
+[notice] To update, run: <repo>\.pio\audit070\venv\Scripts\python.exe -m pip install --upgrade pip
+Exit code: 0

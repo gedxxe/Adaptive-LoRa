@@ -1,0 +1,467 @@
+$ pio test -e native -v (first Core 6.2.0 attempt)
+Collected 22 tests (test_adr_policy, test_airtime, test_application_output, test_bench_acceptance, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_adr_policy in native environment
+--------------------------------------------------------------------------------
+Building...
+Tool Manager: Installing platformio/tool-scons @ ~4.41101.0
+Downloading 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Tool Manager: tool-scons@4.41101.0 has been installed!
+Tool Manager: Removing tool-scons @ 4.40801.0
+Tool Manager: tool-scons@4.40801.0 has been removed!
+
+*** No tool module 'cc' found in <repo>\.pio\audit070\venv\Lib\site-packages\platformio\builder\tools, <user-home>\.platformio\packages\tool-scons\scons-local-4.11.1\SCons\Tool
+File "<repo>\.pio\audit070\venv\Lib\site-packages\platformio\builder\main.py", line 100, in <module>
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_adr_policy [ERRORED] Took 24.21 seconds -------------
+
+Processing test_airtime in native environment
+--------------------------------------------------------------------------------
+Building...
+<user-home>\.platformio\python3\python.exe: can't open file '<user-home>\\.platformio\\packages\\tool-scons\\scons.py': [Errno 2] No such file or directory
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------------- native:test_airtime [ERRORED] Took 0.98 seconds ---------------
+
+Processing test_application_output in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_application_output\test_main.cpp:137:full_output_refuses_whole_record_then_allows_the_same_identity:PASS
+HOST_SM app_frames=5 ack_packets_dropped=4 data_packets_dropped=4 gateway_resets=1 client_resets=1 expired_records=1
+test\test_application_output\test_main.cpp:138:link_produces_application_stream_across_loss_and_resets:PASS
+
+-----------------------
+2 Tests 0 Failures 0 Ignored
+OK
+
+---------- native:test_application_output [PASSED] Took 27.03 seconds ----------
+
+Processing test_bench_acceptance in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_bench_acceptance\test_main.cpp:136:rotating_group_produces_joinable_serial:PASS
+test\test_bench_acceptance\test_main.cpp:137:freshness_group_produces_joinable_serial:PASS
+test\test_bench_acceptance\test_main.cpp:138:pair_recovers_from_both_resets:PASS
+
+-----------------------
+3 Tests 0 Failures 0 Ignored
+OK
+
+----------- native:test_bench_acceptance [PASSED] Took 4.07 seconds -----------
+
+Processing test_config_store in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_config_store\test_main.cpp:482:test_load_valid_client_and_preserved_fields:PASS
+test\test_config_store\test_main.cpp:483:test_load_valid_gateway:PASS
+test\test_config_store\test_main.cpp:484:test_load_begin_failure_has_no_end_or_reads:PASS
+test\test_config_store\test_main.cpp:485:test_load_missing_key:PASS
+test\test_config_store\test_main.cpp:486:test_load_empty_blob:PASS
+test\test_config_store\test_main.cpp:487:test_load_all_undersized_blobs_close_without_read:PASS
+test\test_config_store\test_main.cpp:488:test_load_oversized_lengths_never_read_buffer:PASS
+test\test_config_store\test_main.cpp:489:test_load_all_short_read_counts_leave_output_unchanged:PASS
+test\test_config_store\test_main.cpp:490:test_load_overreported_read_count_is_rejected:PASS
+test\test_config_store\test_main.cpp:491:test_load_invalid_magic_with_valid_hash:PASS
+test\test_config_store\test_main.cpp:492:test_load_invalid_checksum:PASS
+test\test_config_store\test_main.cpp:493:test_load_valid_hash_unsupported_schema:PASS
+test\test_config_store\test_main.cpp:494:test_load_valid_hash_invalid_role:PASS
+test\test_config_store\test_main.cpp:495:test_load_valid_hash_invalid_network:PASS
+test\test_config_store\test_main.cpp:496:test_load_valid_hash_invalid_node:PASS
+test\test_config_store\test_main.cpp:497:test_load_valid_hash_invalid_gateway:PASS
+test\test_config_store\test_main.cpp:498:test_load_gateway_id_mismatch:PASS
+test\test_config_store\test_main.cpp:499:test_load_client_id_conflict:PASS
+test\test_config_store\test_main.cpp:500:test_load_valid_hash_invalid_intervals:PASS
+test\test_config_store\test_main.cpp:501:test_load_each_reserved_byte_with_valid_hash:PASS
+test\test_config_store\test_main.cpp:502:test_load_corruption_at_every_blob_byte:PASS
+test\test_config_store\test_main.cpp:503:test_load_begin_failure_precedes_length_and_decode_errors:PASS
+test\test_config_store\test_main.cpp:504:test_load_length_failure_precedes_corruption:PASS
+test\test_config_store\test_main.cpp:505:test_load_short_read_precedes_decode_failure:PASS
+test\test_config_store\test_main.cpp:506:test_load_corruption_then_schema_then_role_error_priority:PASS
+test\test_config_store\test_main.cpp:507:test_load_readonly_exact_namespace_key_and_order:PASS
+test\test_config_store\test_main.cpp:508:test_load_reports_the_stored_schema:PASS
+test\test_config_store\test_main.cpp:509:test_load_of_a_record_without_profile_keeps_the_radio_off:PASS
+test\test_config_store\test_main.cpp:510:test_save_client_exact_golden_blob_and_verification_order:PASS
+test\test_config_store\test_main.cpp:511:test_save_gateway_roundtrip_and_exact_size:PASS
+test\test_config_store\test_main.cpp:512:test_save_all_invalid_configs_rejected_before_storage:PASS
+test\test_config_store\test_main.cpp:513:test_save_validation_error_precedes_open_error:PASS
+test\test_config_store\test_main.cpp:514:test_save_open_failure_has_no_end_or_readback:PASS
+test\test_config_store\test_main.cpp:515:test_save_zero_write_result:PASS
+test\test_config_store\test_main.cpp:516:test_save_all_short_write_counts_close_without_readback:PASS
+test\test_config_store\test_main.cpp:517:test_save_overreported_write_count_is_rejected:PASS
+test\test_config_store\test_main.cpp:518:test_save_write_failure_precedes_scripted_readback_failure:PASS
+test\test_config_store\test_main.cpp:519:test_save_write_failure_can_follow_backing_mutation_without_success:PASS
+test\test_config_store\test_main.cpp:520:test_save_readback_open_failure_no_extra_end:PASS
+test\test_config_store\test_main.cpp:521:test_save_readback_all_wrong_lengths:PASS
+test\test_config_store\test_main.cpp:522:test_save_readback_all_short_read_counts:PASS
+test\test_config_store\test_main.cpp:523:test_save_readback_overreported_count:PASS
+test\test_config_store\test_main.cpp:524:test_save_readback_invalid_magic_with_valid_hash:PASS
+test\test_config_store\test_main.cpp:525:test_save_readback_checksum_corruption:PASS
+test\test_config_store\test_main.cpp:526:test_save_readback_unsupported_schema_propagates:PASS
+test\test_config_store\test_main.cpp:527:test_save_readback_of_an_older_schema_fails_verification:PASS
+test\test_config_store\test_main.cpp:528:test_save_readback_invalid_role_propagates:PASS
+test\test_config_store\test_main.cpp:529:test_save_readback_invalid_device_ids_propagate:PASS
+test\test_config_store\test_main.cpp:530:test_save_readback_reserved_bytes_propagate:PASS
+test\test_config_store\test_main.cpp:531:test_save_readback_invalid_interval_propagates:PASS
+test\test_config_store\test_main.cpp:532:test_save_different_valid_readback_reports_verify_failed:PASS
+test\test_config_store\test_main.cpp:533:test_save_does_not_modify_input_configuration:PASS
+test\test_config_store\test_main.cpp:534:test_failed_readback_reports_failure_even_if_new_bytes_are_present:PASS
+test\test_config_store\test_main.cpp:535:test_save_client_then_load:PASS
+test\test_config_store\test_main.cpp:536:test_save_gateway_then_load:PASS
+test\test_config_store\test_main.cpp:537:test_save_updated_ids_and_hello_interval:PASS
+test\test_config_store\test_main.cpp:538:test_invalid_save_preserves_existing_blob_and_key:PASS
+test\test_config_store\test_main.cpp:539:test_failed_then_successful_sessions_do_not_leak_handles:PASS
+test\test_config_store\test_main.cpp:540:test_repeated_role_updates_and_loads:PASS
+test\test_config_store\test_main.cpp:541:test_firmware_adapter_uses_only_the_dedicated_partition:PASS
+
+-----------------------
+60 Tests 0 Failures 0 Ignored
+OK
+
+------------- native:test_config_store [PASSED] Took 2.04 seconds -------------
+
+Processing test_delivery in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_delivery\test_main.cpp:800:ack_means_application_acceptance_not_durability:PASS
+test\test_delivery\test_main.cpp:801:durable_stage_is_reported_only_by_the_sink:PASS
+test\test_delivery\test_main.cpp:802:refusing_sink_never_produces_an_ack:PASS
+test\test_delivery\test_main.cpp:803:boolean_receiver_keeps_its_meaning:PASS
+test\test_delivery\test_main.cpp:804:sink_duration_is_measured:PASS
+test\test_delivery\test_main.cpp:805:replayed_packet_counts_as_radio_but_not_authenticated:PASS
+test\test_delivery\test_main.cpp:806:ordered_queue_keeps_order_and_refuses_when_full:PASS
+test\test_delivery\test_main.cpp:807:drop_oldest_evicts_a_sample_the_link_does_not_own:PASS
+test\test_delivery\test_main.cpp:808:latest_value_replaces_the_waiting_sample:PASS
+test\test_delivery\test_main.cpp:809:latest_value_refreshes_the_uncommitted_sample:PASS
+test\test_delivery\test_main.cpp:810:latest_value_never_replaces_another_submitters_sample:PASS
+test\test_delivery\test_main.cpp:811:latest_value_refreshes_after_a_turn_without_a_request:PASS
+test\test_delivery\test_main.cpp:812:attempts_are_bounded_and_expiry_is_counted:PASS
+test\test_delivery\test_main.cpp:813:not_admitted_sample_is_dropped_and_counted:PASS
+test\test_delivery\test_main.cpp:814:submitted_bytes_are_copied_at_once:PASS
+test\test_delivery\test_main.cpp:815:another_submitter_cannot_hide_an_outcome:PASS
+test\test_delivery\test_main.cpp:816:record_header_carries_stream_and_wrapping_sequence:PASS
+test\test_delivery\test_main.cpp:817:store_and_forward_survives_power_loss:PASS
+test\test_delivery\test_main.cpp:818:store_failures_are_reported_never_hidden:PASS
+test\test_delivery\test_main.cpp:819:corrupted_restored_record_stays_in_storage:PASS
+test\test_delivery\test_main.cpp:820:invalid_queue_settings_are_refused:PASS
+test\test_delivery\test_main.cpp:821:queue_matches_its_reference_model:PASS
+test\test_delivery\test_main.cpp:822:record_filter_detects_duplicates_across_the_sequence_wrap:PASS
+test\test_delivery\test_main.cpp:823:record_filter_keeps_the_previous_stream_after_a_client_restart:PASS
+test\test_delivery\test_main.cpp:824:record_sink_strips_the_header_and_delivers_once:PASS
+test\test_delivery\test_main.cpp:825:lost_ack_resend_reaches_the_application_once:PASS
+test\test_delivery\test_main.cpp:826:without_record_sink_a_resent_sample_is_delivered_twice:PASS
+test\test_delivery\test_main.cpp:827:store_and_forward_record_is_delivered_once_across_a_client_reset:PASS
+RESOURCE,host_only=1,sizeof_payload_queue=728,sizeof_record_filter=3072,sizeof_record_sink=3108,sizeof_restart_guard=80,sizeof_radio_supervisor=56,sizeof_link=15808,sizeof_telemetry=152
+RESOURCE,host_only=1,queue_submit_full_ns=157,record_filter_check_accept_ns=0,duplicates=99936
+test\test_delivery\test_main.cpp:828:resource_report_host_only:PASS
+
+-----------------------
+29 Tests 0 Failures 0 Ignored
+OK
+
+--------------- native:test_delivery [PASSED] Took 3.43 seconds ---------------
+
+Processing test_display in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_display\test_main.cpp:227:provisioning_screen_and_maximum_counters:PASS
+test\test_display\test_main.cpp:228:link_data_and_ack_pages:PASS
+test\test_display\test_main.cpp:229:field_faults_have_distinct_labels:PASS
+test\test_display\test_main.cpp:230:radio_fault_screen_is_explicit:PASS
+test\test_display\test_main.cpp:231:airtime_wait_takes_priority_while_held:PASS
+test\test_display\test_main.cpp:232:client_issue_labels_and_search:PASS
+test\test_display\test_main.cpp:233:test_oled_power_reset_then_bus_and_bounded_changed_pages:PASS
+test\test_display\test_main.cpp:234:test_display_mid_frame_error_stops_future_bus_work:PASS
+
+-----------------------
+8 Tests 0 Failures 0 Ignored
+OK
+
+---------------- native:test_display [PASSED] Took 1.74 seconds ----------------
+
+Processing test_experiments in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_experiments\test_main.cpp:418:mixed_reporting_invariants:PASS
+test\test_experiments\test_main.cpp:419:data_loss_invariants:PASS
+test\test_experiments\test_main.cpp:420:bounded_airtime_invariants:PASS
+
+-----------------------
+3 Tests 0 Failures 0 Ignored
+OK
+
+------------- native:test_experiments [PASSED] Took 15.60 seconds -------------
+
+Processing test_fault_injection in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_fault_injection\test_main.cpp:650:gateway_outage_backpressures_and_recovers_in_order:PASS
+test\test_fault_injection\test_main.cpp:651:unreachable_client_is_reported_while_peers_deliver:PASS
+test\test_fault_injection\test_main.cpp:652:radio_stall_is_bounded_and_recovers:PASS
+test\test_fault_injection\test_main.cpp:653:prolonged_interference_sends_nothing_unscheduled:PASS
+test\test_fault_injection\test_main.cpp:654:late_events_never_produce_a_false_ack:PASS
+test\test_fault_injection\test_main.cpp:655:replayed_packets_are_never_delivered:PASS
+test\test_fault_injection\test_main.cpp:656:gateway_reset_before_the_ack_is_absorbed_by_the_record_id:PASS
+test\test_fault_injection\test_main.cpp:657:repeated_brownouts_lose_nothing_durable:PASS
+STRESS,seed=20261210,schedule_seed=20261211,frames=400,clients=4,submitted=321,queue_full=566,stored=321,offers=321,duplicate_offers=0,gateway_resets=3,client_resets=9,brownouts=1,replays=2841,record_duplicates=0
+STRESS_CLIENT,id=2,stored=84,queued=0,in_flight=0,head_attempts=0,issue=4,beacon_missed=0,result=1,accepted=18
+STRESS_CLIENT,id=3,stored=80,queued=0,in_flight=0,head_attempts=0,issue=4,beacon_missed=0,result=1,accepted=17
+STRESS_CLIENT,id=4,stored=78,queued=0,in_flight=0,head_attempts=0,issue=4,beacon_missed=0,result=1,accepted=16
+STRESS_CLIENT,id=5,stored=79,queued=0,in_flight=0,head_attempts=0,issue=4,beacon_missed=0,result=1,accepted=12
+test\test_fault_injection\test_main.cpp:658:long_randomized_stress_keeps_every_invariant:PASS
+SOAK,reliability_brownout_jam,seed=551,frames=150,clients=8,tx=1203,data_tx=320,gateway_accepted=174,client_accepted=174,missing=32,unknown=5,refused=2,gateway_reboots=4,worst_healthy_gap_frames=16
+SOAK_FAULTS,seed=551,brownouts=4
+SOAK,reliability_brownout_jam,seed=552,frames=150,clients=8,tx=1175,data_tx=323,gateway_accepted=150,client_accepted=149,missing=42,unknown=3,refused=2,gateway_reboots=8,worst_healthy_gap_frames=28
+SOAK_FAULTS,seed=552,brownouts=7
+SOAK,reliability_brownout_jam,seed=553,frames=150,clients=8,tx=1041,data_tx=298,gateway_accepted=120,client_accepted=118,missing=40,unknown=5,refused=2,gateway_reboots=8,worst_healthy_gap_frames=35
+SOAK_FAULTS,seed=553,brownouts=6
+test\test_fault_injection\test_main.cpp:659:soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning:PASS
+test\test_fault_injection\test_main.cpp:660:missed_beacon_replay_moves_the_request_at_most_by_the_tolerance:PASS
+test\test_fault_injection\test_main.cpp:661:replayed_old_session_beacons_are_refused_by_the_session_floor:PASS
+test\test_fault_injection\test_main.cpp:662:stale_beacon_after_a_reset_cannot_lock_out_the_live_session:PASS
+CANDIDATE_BACKOFF,replays=40,requests=6
+test\test_fault_injection\test_main.cpp:663:requests_to_an_unconfirmed_session_back_off:PASS
+test\test_fault_injection\test_main.cpp:664:beacon_anchor_expires_after_an_hour_without_beacons:PASS
+test\test_fault_injection\test_main.cpp:665:missed_beacon_launch_keeps_the_rotation_cursor:PASS
+
+-----------------------
+16 Tests 0 Failures 0 Ignored
+OK
+
+----------- native:test_fault_injection [PASSED] Took 94.90 seconds -----------
+
+Processing test_frame_codec in native environment
+--------------------------------------------------------------------------------
+Building...
+*** [.pio\audit070\native-all\native\program.exe] <repo>\.pio\audit070\native-all\native\program.exe: Access is denied
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_frame_codec [ERRORED] Took 27.30 seconds -------------
+
+Processing test_fuzz in native environment
+--------------------------------------------------------------------------------
+Building...
+*** [.pio\audit070\native-all\native\program.exe] <repo>\.pio\audit070\native-all\native\program.exe: Access is denied
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+---------------- native:test_fuzz [ERRORED] Took 23.65 seconds ----------------
+
+Processing test_model_check in native environment
+--------------------------------------------------------------------------------
+Building...
+*** [.pio\audit070\native-all\native\program.exe] <repo>\.pio\audit070\native-all\native\program.exe: Access is denied
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_model_check [ERRORED] Took 27.28 seconds -------------
+
+Processing test_provisioning_console in native environment
+--------------------------------------------------------------------------------
+Building...
+*** [.pio\audit070\native-all\native\program.exe] <repo>\.pio\audit070\native-all\native\program.exe: Access is denied
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------- native:test_provisioning_console [ERRORED] Took 23.29 seconds --------
+
+Processing test_radio_driver in native environment
+--------------------------------------------------------------------------------
+Building...
+*** [.pio\audit070\native-all\native\program.exe] <repo>\.pio\audit070\native-all\native\program.exe: Access is denied
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_radio_driver [ERRORED] Took 27.71 seconds ------------
+
+Processing test_recovery in native environment
+--------------------------------------------------------------------------------
+Building...
+*** [.pio\audit070\native-all\native\program.exe] <repo>\.pio\audit070\native-all\native\program.exe: Access is denied
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------------- native:test_recovery [ERRORED] Took 27.29 seconds --------------
+
+Processing test_role_config in native environment
+--------------------------------------------------------------------------------
+Building...
+*** [.pio\audit070\native-all\native\program.exe] <repo>\.pio\audit070\native-all\native\program.exe: Access is denied
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_role_config [ERRORED] Took 25.88 seconds -------------
+
+Processing test_rotation in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+CAPACITY,n=1,sf=7,frames=1,period_s=15
+CAPACITY,n=1,sf=8,frames=1,period_s=15
+CAPACITY,n=1,sf=9,frames=1,period_s=15
+CAPACITY,n=1,sf=10,frames=1,period_s=15
+CAPACITY,n=4,sf=7,frames=2,period_s=30
+CAPACITY,n=4,sf=8,frames=2,period_s=30
+CAPACITY,n=4,sf=9,frames=2,period_s=30
+CAPACITY,n=4,sf=10,frames=4,period_s=60
+CAPACITY,n=8,sf=7,frames=3,period_s=45
+CAPACITY,n=8,sf=8,frames=4,period_s=60
+CAPACITY,n=8,sf=9,frames=4,period_s=60
+CAPACITY,n=8,sf=10,frames=8,period_s=120
+CAPACITY,n=16,sf=7,frames=6,period_s=90
+CAPACITY,n=16,sf=8,frames=8,period_s=120
+CAPACITY,n=16,sf=9,frames=8,period_s=120
+CAPACITY,n=16,sf=10,frames=16,period_s=240
+CAPACITY,n=32,sf=7,frames=11,period_s=165
+CAPACITY,n=32,sf=8,frames=16,period_s=240
+CAPACITY,n=32,sf=9,frames=16,period_s=240
+CAPACITY,n=32,sf=10,frames=32,period_s=480
+CAPACITY,n=64,sf=7,frames=22,period_s=330
+CAPACITY,n=64,sf=8,frames=32,period_s=480
+CAPACITY,n=64,sf=9,frames=32,period_s=480
+CAPACITY,n=64,sf=10,frames=64,period_s=960
+CAPACITY,n=70,sf=7,frames=24,period_s=360
+CAPACITY,n=70,sf=8,frames=35,period_s=525
+CAPACITY,n=70,sf=9,frames=35,period_s=525
+CAPACITY,n=70,sf=10,frames=70,period_s=1050
+CAPACITY,n=84,sf=7,frames=28,period_s=420
+CAPACITY,n=84,sf=8,frames=42,period_s=630
+CAPACITY,n=84,sf=9,frames=42,period_s=630
+CAPACITY,n=84,sf=10,frames=84,period_s=1260
+CAPACITY,n=128,sf=7,frames=43,period_s=645
+CAPACITY,n=128,sf=8,frames=64,period_s=960
+CAPACITY,n=128,sf=9,frames=64,period_s=960
+CAPACITY,n=128,sf=10,frames=128,period_s=1920
+test\test_rotation\test_main.cpp:254:rotation_covers_each_population_once_at_each_sf:PASS
+test\test_rotation\test_main.cpp:255:every_payload_ceiling_serves_the_full_registry_at_each_sf:PASS
+test\test_rotation\test_main.cpp:256:expensive_group_leaves_next_client_at_cursor:PASS
+test\test_rotation\test_main.cpp:257:registry_ids_skip_the_gateway_and_round_trip:PASS
+test\test_rotation\test_main.cpp:258:full_registry_sweep_at_32_bytes:PASS
+test\test_rotation\test_main.cpp:259:invalid_inputs_form_no_group_and_keep_the_cursor:PASS
+FEASIBILITY,profile=ID_920_923,registry=128,payload=32,gateway_frame_tx_us=4593664,client_frame_tx_us=4188160,frames_per_hour=7,min_frame_spacing_s=514.286
+test\test_rotation\test_main.cpp:260:schedule_feasibility_rejects_frames_the_rules_cannot_hold:PASS
+test\test_rotation\test_main.cpp:261:frame_transmit_bounds_cover_the_calendar:PASS
+test\test_rotation\test_main.cpp:262:request_sf_follows_the_data_sf_and_round_trips_in_the_beacon:PASS
+test\test_rotation\test_main.cpp:263:boosted_request_slots_are_reserved:PASS
+
+-----------------------
+10 Tests 0 Failures 0 Ignored
+OK
+
+--------------- native:test_rotation [PASSED] Took 22.39 seconds ---------------
+
+Processing test_runtime in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_runtime\test_main.cpp:594:duplicate_sink_record_is_acknowledged_without_a_second_application_event:PASS
+test\test_runtime\test_main.cpp:595:provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display:PASS
+test\test_runtime\test_main.cpp:596:status_reports_release_wire_profile_watchdog_and_policy:PASS
+test\test_runtime\test_main.cpp:597:client_boot_status_reports_the_sf_policy:PASS
+test\test_runtime\test_main.cpp:598:loop_watchdog_starts_after_setup_even_when_the_radio_fails:PASS
+test\test_runtime\test_main.cpp:599:provisioned_settings_reach_the_radio_schedule_and_report:PASS
+test\test_runtime\test_main.cpp:600:legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent:PASS
+test\test_runtime\test_main.cpp:601:bound_credentials_run_only_with_the_generation_profile:PASS
+test\test_runtime\test_main.cpp:602:schema_1_and_2_records_keep_the_radio_off_until_reprovisioned:PASS
+test\test_runtime\test_main.cpp:603:duty_cycle_profile_defers_the_first_beacon_after_a_reset:PASS
+test\test_runtime\test_main.cpp:604:invalid_or_newer_records_fail_closed:PASS
+test\test_runtime\test_main.cpp:605:client_workload_and_payload_ceiling_follow_the_record:PASS
+test\test_runtime\test_main.cpp:606:config_save_in_provisioning_verifies_and_waits_for_reboot:PASS
+test\test_runtime\test_main.cpp:607:running_node_refuses_config_save_and_registry_overflow:PASS
+test\test_runtime\test_main.cpp:608:serial_input_is_bounded_per_loop_and_spans_loops:PASS
+test\test_runtime\test_main.cpp:609:reboot_stops_the_radio_then_restarts_after_the_settle_time:PASS
+test\test_runtime\test_main.cpp:610:gateway_display_stays_off_the_bus_during_beacon_and_requests:PASS
+
+-----------------------
+17 Tests 0 Failures 0 Ignored
+OK
+
+--------------- native:test_runtime [PASSED] Took 21.50 seconds ---------------
+
+Processing test_scheduler in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_scheduler\test_main.cpp:482:freshness_groups_always_fit_and_are_canonical:PASS
+test\test_scheduler\test_main.cpp:483:estimates_follow_poll_outcomes:PASS
+test\test_scheduler\test_main.cpp:484:saturation_guard_breaks_the_poll_rate_feedback:PASS
+REVISIT,registry=40,sweep=21,bound=81,worst_gap=42
+test\test_scheduler\test_main.cpp:485:revisit_bound_holds_against_a_hostile_demand_mix:PASS
+test\test_scheduler\test_main.cpp:486:duty_pricing_keeps_the_revisit_bound_with_one_affordable_slot:PASS
+test\test_scheduler\test_main.cpp:487:duty_pricing_is_deterministic_and_inert_with_headroom:PASS
+HOMOGENEOUS,registry=24,sweep=8,worst_gap=10,last_irregular_turn=90
+test\test_scheduler\test_main.cpp:488:homogeneous_demand_is_served_in_round_robin_order:PASS
+test\test_scheduler\test_main.cpp:489:clients_accept_any_increasing_registered_group:PASS
+E2E,rule=ROTATION,seed=11,clients=10,frames=160,normalized_age=1.083,fast_age=2.669,slow_age=0.687,fast_over_2T=0.667,slow_over_2T=0.000
+E2E,rule=FRESHNESS,seed=11,clients=10,frames=160,normalized_age=0.702,fast_age=1.017,slow_age=0.623,fast_over_2T=0.000,slow_over_2T=0.000
+E2E,rule=ROTATION,seed=12,clients=10,frames=160,normalized_age=1.177,fast_age=2.938,slow_age=0.737,fast_over_2T=0.714,slow_over_2T=0.000
+E2E,rule=FRESHNESS,seed=12,clients=10,frames=160,normalized_age=0.677,fast_age=0.948,slow_age=0.610,fast_over_2T=0.000,slow_over_2T=0.000
+test\test_scheduler\test_main.cpp:490:freshness_rule_serves_mixed_reporting_better_end_to_end:PASS
+
+-----------------------
+9 Tests 0 Failures 0 Ignored
+OK
+
+-------------- native:test_scheduler [PASSED] Took 139.16 seconds --------------
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+*** [.pio\audit070\native-all\native\program.exe] <repo>\.pio\audit070\native-all\native\program.exe: Access is denied
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_secure_link [ERRORED] Took 11.44 seconds -------------
+
+Processing test_serial_logger in native environment
+--------------------------------------------------------------------------------
+Building...
+*** [.pio\audit070\native-all\native\program.exe] <repo>\.pio\audit070\native-all\native\program.exe: Access is denied
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_serial_logger [ERRORED] Took 10.69 seconds ------------
+
+Processing test_sx1262_adapter in native environment
+--------------------------------------------------------------------------------
+Building...
+*** [.pio\audit070\native-all\native\program.exe] <repo>\.pio\audit070\native-all\native\program.exe: Access is denied
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+----------- native:test_sx1262_adapter [ERRORED] Took 12.75 seconds -----------
+
+=================================== SUMMARY ===================================
+Environment    Test                       Status    Duration
+-------------  -------------------------  --------  ------------
+native         test_adr_policy            ERRORED   00:00:24.212
+native         test_airtime               ERRORED   00:00:00.977
+native         test_application_output    PASSED    00:00:27.031
+native         test_bench_acceptance      PASSED    00:00:04.074
+native         test_config_store          PASSED    00:00:02.043
+native         test_delivery              PASSED    00:00:03.434
+native         test_display               PASSED    00:00:01.738
+native         test_experiments           PASSED    00:00:15.596
+native         test_fault_injection       PASSED    00:01:34.905
+native         test_frame_codec           ERRORED   00:00:27.300
+native         test_fuzz                  ERRORED   00:00:23.653
+native         test_model_check           ERRORED   00:00:27.276
+native         test_provisioning_console  ERRORED   00:00:23.295
+native         test_radio_driver          ERRORED   00:00:27.714
+native         test_recovery              ERRORED   00:00:27.286
+native         test_role_config           ERRORED   00:00:25.884
+native         test_rotation              PASSED    00:00:22.386
+native         test_runtime               PASSED    00:00:21.500
+native         test_scheduler             PASSED    00:02:19.157
+native         test_secure_link           ERRORED   00:00:11.439
+native         test_serial_logger         ERRORED   00:00:10.690
+native         test_sx1262_adapter        ERRORED   00:00:12.753
+================ 169 test cases: 157 succeeded in 00:09:34.342 ================
+Exit code: 1

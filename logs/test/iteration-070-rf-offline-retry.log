@@ -1,0 +1,15 @@
+$ python - (synthetic Indonesian profile checks; no board access)
+Gateway 915000 kHz +22 dBm rf_channel_not_permitted (synthetic zero-gain/loss only, no site data)
+Gateway 920062 rf_channel_not_permitted
+Gateway 920063 synthetic positive control
+Gateway 922937 synthetic positive control
+Gateway 922938 rf_channel_not_permitted
+Gateway synthetic EIRP limit and +0.1 dB rejection 260
+Client 915000 kHz +22 dBm rf_channel_not_permitted (synthetic zero-gain/loss only, no site data)
+Client 920062 rf_channel_not_permitted
+Client 920063 synthetic positive control
+Client 922937 synthetic positive control
+Client 922938 rf_channel_not_permitted
+Client synthetic EIRP limit and +0.1 dB rejection 200
+Missing Gateway filter and stale profile revision rejected
+Exit code: 0

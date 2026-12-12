@@ -1,0 +1,21 @@
+$ pio test -e native -f test_radio_driver -v (first Core 6.2.0 attempt)
+Collected 22 tests (test_adr_policy, test_airtime, test_application_output, test_bench_acceptance, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_radio_driver in native environment
+--------------------------------------------------------------------------------
+Building...
+Tool Manager: Installing platformio/tool-scons @ ~4.41101.0
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Tool Manager: tool-scons@4.41101.0 has been installed!
+
+*** No tool module 'c++' found in <repo>\.pio\audit070\venv\Lib\site-packages\platformio\builder\tools, <user-home>\.platformio\packages\tool-scons\scons-local-4.11.1\SCons\Tool
+File "<repo>\.pio\audit070\venv\Lib\site-packages\platformio\builder\main.py", line 100, in <module>
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_radio_driver [ERRORED] Took 18.90 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment    Test               Status    Duration
+-------------  -----------------  --------  ------------
+native         test_radio_driver  ERRORED   00:00:18.897
+================== 1 test cases: 0 succeeded in 00:00:18.897 ==================
+Exit code: 1

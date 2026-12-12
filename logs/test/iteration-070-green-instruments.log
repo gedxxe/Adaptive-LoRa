@@ -1,0 +1,22 @@
+$ python -m unittest discover -s tools -p test_bench_acceptance.py -v
+test_airtime_above_profile_limit_fails (test_bench_acceptance.AcceptanceTests.test_airtime_above_profile_limit_fails) ... ok
+test_b13_age_includes_warmup_and_rejects_duplicate_samples (test_bench_acceptance.AcceptanceTests.test_b13_age_includes_warmup_and_rejects_duplicate_samples) ... ok
+test_callback_between_gateway_boot_and_beacon_has_no_session (test_bench_acceptance.AcceptanceTests.test_callback_between_gateway_boot_and_beacon_has_no_session) ... ok
+test_duplicate_gateway_application_callback_fails (test_bench_acceptance.AcceptanceTests.test_duplicate_gateway_application_callback_fails) ... ok
+test_freshness_tail_missing_revisit (test_bench_acceptance.AcceptanceTests.test_freshness_tail_missing_revisit) ... ok
+test_instrument_power_must_match_logged_settings (test_bench_acceptance.AcceptanceTests.test_instrument_power_must_match_logged_settings) ... ok
+test_leaked_payload_byte_fails_privacy (test_bench_acceptance.AcceptanceTests.test_leaked_payload_byte_fails_privacy) ... ok
+test_missed_rotation_turn_fails_revisit (test_bench_acceptance.AcceptanceTests.test_missed_rotation_turn_fails_revisit) ... ok
+test_missing_ack_fails_delivery_and_returns_nonzero (test_bench_acceptance.AcceptanceTests.test_missing_ack_fails_delivery_and_returns_nonzero) ... ok
+test_operations_sink_timing_at_exclusive_boundary (test_bench_acceptance.AcceptanceTests.test_operations_sink_timing_at_exclusive_boundary) ... ok
+test_out_of_slot_fails_on_exclusive_deadline (test_bench_acceptance.AcceptanceTests.test_out_of_slot_fails_on_exclusive_deadline) ... ok
+test_physical_configuration_refuses_inconsistent_rf_and_generation (test_bench_acceptance.AcceptanceTests.test_physical_configuration_refuses_inconsistent_rf_and_generation) ... ok
+test_rotation_and_freshness_and_reset_production_fixtures (test_bench_acceptance.AcceptanceTests.test_rotation_and_freshness_and_reset_production_fixtures) ... ok
+test_sliding_window_includes_partial_transmissions (test_bench_acceptance.AcceptanceTests.test_sliding_window_includes_partial_transmissions) ... ok
+test_timing_absent_and_hash_changed (test_bench_acceptance.AcceptanceTests.test_timing_absent_and_hash_changed) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.379s
+
+OK
+Exit code: 0

@@ -48,10 +48,10 @@ int16_t RadioDriver::transmit(const uint8_t* bytes, size_t length, uint64_t now,
     }
     if (code == radio_status::none) state_ = State::TX;
     else state_ = code == radio_status::txLaunchExpired ? State::IDLE : State::FAULT;
-    // A launch that expired before SET_TX sent nothing. A start error can
+    // A failed standby or a launch that expired before SET_TX sent nothing. A start error can
     // also come from the post-command BUSY wait after SET_TX went through.
-    if (code == radio_status::txLaunchExpired) airtime_.refund();
-    else if (code && !standby) {
+    if (standby != radio_status::none || code == radio_status::txLaunchExpired) airtime_.refund();
+    else if (code != radio_status::none) {
         const auto reportedAt = static_cast<uint64_t>(esp_timer_get_time());
         airtime_.holdUncertainTx((reportedAt > now ? reportedAt : now) + kTxTimeoutUs, kTxTimeoutUs);
     }

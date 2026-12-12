@@ -27,6 +27,11 @@ AL08 and still supports the AL07 read path.
   completion (ERR-131). Show boot faults, duty waits and the active SF policy.
 - Keep a full hardware timeout charge after an uncertain TX start
   (ADR-088). Add the bilingual first [field trial checklist](docs/en/FIELD_TRIAL.md).
+- Refund the provisional airtime charge when standby fails before TX
+  setup. Require explicit site RF inputs in the provisioning CLI and
+  reject duplicate profile and manifest keys. Require consistent session,
+  credential and RF evidence in the capture tools (ADR-089 to ADR-091).
+- Require RF-envelope edges for measured-duty scoring (ADR-092).
 
 - The loop watchdog starts at the end of setup, so a board whose radio
   does not answer logs `RADIO_INIT` with `result=failed` and keeps its

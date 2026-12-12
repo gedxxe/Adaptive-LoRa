@@ -1,0 +1,16 @@
+$ python -m unittest discover -s tools -p test_secure_provision.py -k duplicate_manifest -v
+test_installer_rejects_duplicate_manifest_image_identity (test_secure_provision.LineageTests.test_installer_rejects_duplicate_manifest_image_identity) ... FAIL
+
+======================================================================
+FAIL: test_installer_rejects_duplicate_manifest_image_identity (test_secure_provision.LineageTests.test_installer_rejects_duplicate_manifest_image_identity)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_secure_provision.py", line 336, in test_installer_rejects_duplicate_manifest_image_identity
+    with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.017s
+
+FAILED (failures=1)
+Exit code: 1

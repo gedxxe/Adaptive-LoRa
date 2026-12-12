@@ -187,7 +187,11 @@ Provisioning is offline and changes take effect after a reboot.
 ## Deployment profiles
 
 A deployment profile is a JSON file that describes one network for
-`tools/secure_provision.py`. It holds no secrets. The tool checks it
+`tools/secure_provision.py`. It holds no secrets. Generation rejects JSON
+with duplicate keys. Direct CLI provisioning requires explicit
+`--frequency-khz`, `--tx-power-dbm`, `--rf-profile`,
+`--antenna-gain-dbi` and `--feeder-loss-db`. Pass either the JSON file or
+the direct options. The tool checks the resulting settings
 against the firmware's rules, including the regional profile for both
 roles, and writes the same frequency, TX power, profile, antenna gain,
 feeder loss, band filter and payload ceiling into every record of the

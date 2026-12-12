@@ -1,0 +1,16 @@
+$ python -m unittest discover -s tools -p test_capture_join.py -k duplicate_sample -v
+test_duplicate_sample_field_is_rejected (test_capture_join.CaptureJoinTests.test_duplicate_sample_field_is_rejected) ... FAIL
+
+======================================================================
+FAIL: test_duplicate_sample_field_is_rejected (test_capture_join.CaptureJoinTests.test_duplicate_sample_field_is_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_capture_join.py", line 106, in test_duplicate_sample_field_is_rejected
+    with self.assertRaisesRegex(ValueError, "duplicate log field"):
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)
+Exit code: 1

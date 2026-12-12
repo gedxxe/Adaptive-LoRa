@@ -1,0 +1,77 @@
+$ python -m unittest discover -s tools -p test_secure_provision.py -v
+test_descendant_installs_and_rollback_or_foreign_generation_is_refused (test_secure_provision.LineageTests.test_descendant_installs_and_rollback_or_foreign_generation_is_refused) ... ok
+test_image_must_match_its_manifest_digest (test_secure_provision.LineageTests.test_image_must_match_its_manifest_digest) ... ok
+test_profile_bound_gateway_record_crosses_an_nvs_page (test_secure_provision.LineageTests.test_profile_bound_gateway_record_crosses_an_nvs_page) ... ok
+test_record_is_found_in_an_installed_image (test_secure_provision.LineageTests.test_record_is_found_in_an_installed_image) ... ok
+test_same_generation_cannot_change_or_drop_its_profile_binding (test_secure_provision.LineageTests.test_same_generation_cannot_change_or_drop_its_profile_binding) ... ok
+test_same_generation_cannot_register_a_revoked_client_again (test_secure_provision.LineageTests.test_same_generation_cannot_register_a_revoked_client_again) ... ok
+test_unreadable_installed_record_requires_explicit_lineage_override (test_secure_provision.LineageTests.test_unreadable_installed_record_requires_explicit_lineage_override) ... ok
+test_corrupt_local_table_and_unrecognized_nvs_image_are_rejected_before_connecting (test_secure_provision.SecureInstallTests.test_corrupt_local_table_and_unrecognized_nvs_image_are_rejected_before_connecting) ... ok
+test_data_from_an_earlier_layout_is_overwritten_without_replace (test_secure_provision.SecureInstallTests.test_data_from_an_earlier_layout_is_overwritten_without_replace) ... ok
+test_default_is_read_only_and_apply_verifies_one_write_to_alora_nvs (test_secure_provision.SecureInstallTests.test_default_is_read_only_and_apply_verifies_one_write_to_alora_nvs) ... ok
+test_different_flash_size_table_or_firmware_rejected (test_secure_provision.SecureInstallTests.test_different_flash_size_table_or_firmware_rejected) ... ok
+test_empty_initialized_page_is_distinct_from_used_or_erased_entry (test_secure_provision.SecureInstallTests.test_empty_initialized_page_is_distinct_from_used_or_erased_entry) ... ok
+test_existing_nvs_needs_replace_and_unreadable_data_is_preserved (test_secure_provision.SecureInstallTests.test_existing_nvs_needs_replace_and_unreadable_data_is_preserved) ... ok
+test_firmware_without_the_dedicated_partition_is_rejected_before_connection (test_secure_provision.SecureInstallTests.test_firmware_without_the_dedicated_partition_is_rejected_before_connection) ... ok
+test_install_checks_profile_manifest_role_and_firmware_before_connecting (test_secure_provision.SecureInstallTests.test_install_checks_profile_manifest_role_and_firmware_before_connecting) ... ok
+test_install_refuses_a_generation_that_does_not_descend_from_the_board (test_secure_provision.SecureInstallTests.test_install_refuses_a_generation_that_does_not_descend_from_the_board) ... ok
+test_migration_copies_the_default_nvs_record_into_alora_nvs (test_secure_provision.SecureInstallTests.test_migration_copies_the_default_nvs_record_into_alora_nvs) ... ok
+test_migration_refuses_to_overwrite_an_existing_generation (test_secure_provision.SecureInstallTests.test_migration_refuses_to_overwrite_an_existing_generation) ... ok
+test_migration_without_credentials_in_the_default_nvs_stops (test_secure_provision.SecureInstallTests.test_migration_without_credentials_in_the_default_nvs_stops) ... ok
+test_missing_overlapping_or_encrypted_target_fails_before_connection (test_secure_provision.SecureInstallTests.test_missing_overlapping_or_encrypted_target_fails_before_connection) ... ok
+test_protected_or_wrong_chip_stops_before_stub (test_secure_provision.SecureInstallTests.test_protected_or_wrong_chip_stops_before_stub) ... ok
+test_readback_mismatch_fails_after_one_write (test_secure_provision.SecureInstallTests.test_readback_mismatch_fails_after_one_write) ... ok
+test_table_offsets_match_the_partition_file (test_secure_provision.SecureInstallTests.test_table_offsets_match_the_partition_file) ... ok
+test_binary_directory_contains_only_per_board_images (test_secure_provision.SecureProvisionTests.test_binary_directory_contains_only_per_board_images) ... ok
+test_cli_requires_frequency_and_power_even_when_defaults_would_pass (test_secure_provision.SecureProvisionTests.test_cli_requires_frequency_and_power_even_when_defaults_would_pass) ...
+  test_cli_requires_frequency_and_power_even_when_defaults_would_pass (test_secure_provision.SecureProvisionTests.test_cli_requires_frequency_and_power_even_when_defaults_would_pass) (missing='--tx-power-dbm') ... FAIL
+  test_cli_requires_frequency_and_power_even_when_defaults_would_pass (test_secure_provision.SecureProvisionTests.test_cli_requires_frequency_and_power_even_when_defaults_would_pass) (missing='--frequency-khz') ... FAIL
+test_command_line_needs_every_site_value (test_secure_provision.SecureProvisionTests.test_command_line_needs_every_site_value) ... ok
+test_duplicate_site_key_stops_before_creation (test_secure_provision.SecureProvisionTests.test_duplicate_site_key_stops_before_creation) ... FAIL
+test_example_profiles_generate_matching_records (test_secure_provision.SecureProvisionTests.test_example_profiles_generate_matching_records) ... ok
+test_gateway_session_floor_is_written_only_to_the_gateway (test_secure_provision.SecureProvisionTests.test_gateway_session_floor_is_written_only_to_the_gateway) ... ok
+test_invalid_inputs_fail_before_creation (test_secure_provision.SecureProvisionTests.test_invalid_inputs_fail_before_creation) ... ok
+test_manifest_records_lineage_revocations_and_digests (test_secure_provision.SecureProvisionTests.test_manifest_records_lineage_revocations_and_digests) ... ok
+test_matching_credentials_bound_to_role_and_revocation (test_secure_provision.SecureProvisionTests.test_matching_credentials_bound_to_role_and_revocation) ... ok
+test_profile_errors_stop_before_creation (test_secure_provision.SecureProvisionTests.test_profile_errors_stop_before_creation) ... ok
+test_profile_mirror_reports_the_firmware_reasons (test_secure_provision.SecureProvisionTests.test_profile_mirror_reports_the_firmware_reasons) ... ok
+test_profile_replaces_the_network_options (test_secure_provision.SecureProvisionTests.test_profile_replaces_the_network_options) ... ok
+test_regional_profile_is_required_and_checked_for_both_roles (test_secure_provision.SecureProvisionTests.test_regional_profile_is_required_and_checked_for_both_roles) ... ok
+test_role_record_matches_the_firmware_golden_vectors (test_secure_provision.SecureProvisionTests.test_role_record_matches_the_firmware_golden_vectors) ... ok
+test_sdk_builds_nvs_image_with_full_registry_record (test_secure_provision.SecureProvisionTests.test_sdk_builds_nvs_image_with_full_registry_record) ... ok
+
+======================================================================
+FAIL: test_cli_requires_frequency_and_power_even_when_defaults_would_pass (test_secure_provision.SecureProvisionTests.test_cli_requires_frequency_and_power_even_when_defaults_would_pass) (missing='--tx-power-dbm')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_secure_provision.py", line 169, in test_cli_requires_frequency_and_power_even_when_defaults_would_pass
+    with contextlib.redirect_stderr(io.StringIO()) as messages, self.assertRaises(SystemExit):
+AssertionError: SystemExit not raised
+
+======================================================================
+FAIL: test_cli_requires_frequency_and_power_even_when_defaults_would_pass (test_secure_provision.SecureProvisionTests.test_cli_requires_frequency_and_power_even_when_defaults_would_pass) (missing='--frequency-khz')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_secure_provision.py", line 171, in test_cli_requires_frequency_and_power_even_when_defaults_would_pass
+    self.assertIn(missing, messages.getvalue())
+AssertionError: '--frequency-khz' not found in "Provisioning stopped: [WinError 183] Cannot create a file when that file already exists: '<temp>/offline'\n"
+
+======================================================================
+FAIL: test_duplicate_site_key_stops_before_creation (test_secure_provision.SecureProvisionTests.test_duplicate_site_key_stops_before_creation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_secure_provision.py", line 156, in test_duplicate_site_key_stops_before_creation
+    with contextlib.redirect_stderr(io.StringIO()) as messages, self.assertRaises(SystemExit):
+AssertionError: SystemExit not raised
+
+----------------------------------------------------------------------
+Ran 38 tests in 2.481s
+
+FAILED (failures=3)
+Created one Gateway and 1 Client CSV files and generation.json in the private output directory.
+Role records: schema 3, 915000 kHz, 22 dBm, 32 B payload ceiling, synthetic Client workload.
+Regional RF profile US_FCC_15_249: antenna -10.0 dBi, feeder 30.0 dB. Confirm the site's permitted frequency, EIRP and airtime before transmitting.
+Created one Gateway and 1 Client CSV files and generation.json in the private output directory.
+Role records: schema 3, 915000 kHz, -5 dBm, 32 B payload ceiling, synthetic Client workload.
+Regional RF profile US_FCC_15_249: antenna 2.0 dBi, feeder 0.0 dB. Confirm the site's permitted frequency, EIRP and airtime before transmitting.
+Exit code: 1

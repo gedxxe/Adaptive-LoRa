@@ -58,3 +58,11 @@
    双板需有连续三次网关 `APP_PAYLOAD` 对应客户端 `V3_PAYLOAD_RESULT` 的 `result=accepted`。以帧 ID 和启动分段匹配。OLED 第 1 页显示客户端 `SYNC` 和网关 DATA 接收，第 2 页显示 `APP ACCEPTED` 和 `ACKED DATA SF`，第 3 页显示 ACK 位图。另取 `case=reset-gateway` 的采集。没有占空比限制时采集 300 秒，在第 60 秒按 RESET。有占空比限制时在两个完整轮询后按 RESET。确认静默超帧和空中时长等待结束后恢复交付。扩到 4 个再到 8 个客户端时，修改配置的 `clients`，按第 2 步命令生成新凭据并加 `--previous` 指向前一代。重复第 3 步，已有凭据的板两次安装命令均加 `--replace`。两个完整轮询周期内所有 ID 都应有交付。若客户端无交付、应用收到重复数据、意外复位、串口缺失或出现无解释的时序异常，停止扩容。缺少探头和仪器文件的项目会显示 NOT MEASURED。[验收输入](BENCH_RUNBOOK.md#score-a-hardware-acceptance-run)
 
 5. **恢复（requires hardware，需要硬件）。** 保存双板串口记录，发送 `status` 和 `health`。遇到 `CREDENTIAL MISSING`、`CREDENTIAL INVALID` 或 `PROFILE MISMATCH`，先核对板的镜像、角色、凭据代和射频字段再重装。遇到 `RF PROFILE UNVERIFIED` 或 `RF PROFILE REFUSED`，在 `CONFIG_INVALID` 中查看原因，确认 B8 后再改配置。遇到 `RADIO FAULT` 和 `RADIO_INIT,result=failed`，查看同一行的 `code`，检查供电与硬件版本，并使用射频故障夹具。遇到 `AIR WAIT`，查看 `AIRTIME`、`airtime_wait` 和 `airtime_refused`，保持通电让窗口到期。遇到 `SEARCH`、`NO GRANT` 或 `APP UNKNOWN`，对照双板记录、地区与网络字段，以及 `SECURITY_TIMING`、`ADR_TIMING`。反复重启时先记录 `RESTART HOLD`。回退前保存采集，确认旧镜像支持已安装凭据格式、分区、调度和已授权射频设置。从已验证的旧版本目录对每块板执行第 3 步的刷写命令，保留 `alora_nvs` 和 `alora_ses`。遇到不兼容版本，按隔离台架的迁移和回退步骤操作。[恢复](OPERATIONS.md#recovery-procedures) · [回退](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
+
+## 双板复位和停止条件
+
+发射前完成 B8 授权。先以一台网关和一台客户端完成 B10 台架实测并保留共同时基的波形。
+确认连续三次不同样本交付且客户端均收到对应 ACK。分别采集仅网关复位、仅客户端复位和双板同时复位，
+等待启动保护和空口预算等待结束后再判断恢复。双板全部通过后，先扩至四台客户端，再扩至八台。
+若出现拒绝、原因不明的等待、漏交付、重复交付、意外复位、证据丢失、配置不一致，或射频及时序超出授权限值，
+停止测试。仅回退固件前先保存记录，确认旧镜像支持当前凭据代次、角色架构、调度和射频配置。

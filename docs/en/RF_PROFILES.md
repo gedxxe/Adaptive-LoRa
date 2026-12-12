@@ -155,7 +155,8 @@ link logs `airtime_refused` and the radio is not touched.
   until its estimated end has passed. Refunding an expired launch cannot
   evict an older charge that still counts.
 - **Charged time.** The computed airtime at the current SF is charged at
-  admission. A launch that expires before SET_TX is refunded. At TX_DONE
+  admission. The driver refunds a failed standby or a launch that expires
+  before SET_TX. At TX_DONE
   the measured time from the transmit call exceeds the computed airtime
   by staging and IRQ latency. The full charge moves to the completion
   bucket, including any excess. A TX timeout charges the whole 2 s hardware deadline.

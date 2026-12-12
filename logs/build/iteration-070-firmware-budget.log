@@ -1,0 +1,49 @@
+$ python tools/ci/firmware_report.py (each successful option build)
+Variant build
+ram: 54120 B (-2776 B against the baseline 56896 B, budget 61440 B)
+flash: 466920 B (-8808 B against the baseline 475728 B, budget 524288 B)
+9442f038040adced714d6792f53e2d3b5904615f34605c73a5c4be03b19e75ab  firmware.bin  480464 B
+2142022abfba8d9e05bf31c3a05a65bcea177da0cc7e93ef642b40af9d84f0be  firmware.elf  11755928 B
+73bd425e380c709f6abd83aa987cb51c042a9aa8de44a37a9edb22d53bca08dd  bootloader.bin  19968 B
+ce5fbd972d35e9a9f826d8c49119a17b95471bca03d6c023a969484f4d322206  partitions.bin  3072 B
+Exit code: 0
+Variant app-build
+ram: 54120 B (-2776 B against the baseline 56896 B, budget 61440 B)
+flash: 466920 B (-8808 B against the baseline 475728 B, budget 524288 B)
+891f321ee80678a3b6915caebbf492b8485dc93562bc066e912301a8ecc85efc  firmware.bin  480464 B
+db50a034c18e2a743a0b9b99e7f148592848b89a362139c5d525dd205023a94e  firmware.elf  11755928 B
+73bd425e380c709f6abd83aa987cb51c042a9aa8de44a37a9edb22d53bca08dd  bootloader.bin  19968 B
+ce5fbd972d35e9a9f826d8c49119a17b95471bca03d6c023a969484f4d322206  partitions.bin  3072 B
+Exit code: 0
+Variant freshness
+ram: 54120 B (-2776 B against the baseline 56896 B, budget 61440 B)
+flash: 466920 B (-8808 B against the baseline 475728 B, budget 524288 B)
+fb81bd3f5121d4b63be44ed39c8f3b4af9bc4f36c60d9ea7dbc24eedfc72af5e  firmware.bin  480464 B
+b319fb467f51f25ea0a736f6caa0cdbd1e40526eb11bce60ef8c50c19478ff13  firmware.elf  11756000 B
+73bd425e380c709f6abd83aa987cb51c042a9aa8de44a37a9edb22d53bca08dd  bootloader.bin  19968 B
+ce5fbd972d35e9a9f826d8c49119a17b95471bca03d6c023a969484f4d322206  partitions.bin  3072 B
+Exit code: 0
+Variant sf-options-ewma
+ram: 54120 B (-2776 B against the baseline 56896 B, budget 61440 B)
+flash: 466968 B (-8760 B against the baseline 475728 B, budget 524288 B)
+7711eaf9d19f7d6e445e6fc1f60cecac1a0807e24d04ba62f32c2b48bd695391  firmware.bin  480512 B
+64a30f3202c0105a77fb74a9f6197721738ca430d9d33b665613b3329ac9fef8  firmware.elf  11756000 B
+73bd425e380c709f6abd83aa987cb51c042a9aa8de44a37a9edb22d53bca08dd  bootloader.bin  19968 B
+ce5fbd972d35e9a9f826d8c49119a17b95471bca03d6c023a969484f4d322206  partitions.bin  3072 B
+Exit code: 0
+Variant kalman-no-watchdog
+ram: 54120 B (-2776 B against the baseline 56896 B, budget 61440 B)
+flash: 466160 B (-9568 B against the baseline 475728 B, budget 524288 B)
+1665df69e4fe03ffb4d3c84b7e0314c73b25b4a1e17e4726292459ee646f0838  firmware.bin  479712 B
+7f424e28f1bb041bba73a5ce86e83a776c166d7ec0850fd8aae9da686bd6026e  firmware.elf  11751476 B
+73bd425e380c709f6abd83aa987cb51c042a9aa8de44a37a9edb22d53bca08dd  bootloader.bin  19968 B
+ce5fbd972d35e9a9f826d8c49119a17b95471bca03d6c023a969484f4d322206  partitions.bin  3072 B
+Exit code: 0
+Variant fixed-sf7
+ram: 54120 B (-2776 B against the baseline 56896 B, budget 61440 B)
+flash: 466904 B (-8824 B against the baseline 475728 B, budget 524288 B)
+8204b488bb615ea2859795c1c9ff558da3c209e30e1e1ed4ab6d6a3f3bb8e698  firmware.bin  480448 B
+f3cf1b4015527f89e488f420f6d3e989eafd5a893c33c89742f865c6759f225a  firmware.elf  11755792 B
+73bd425e380c709f6abd83aa987cb51c042a9aa8de44a37a9edb22d53bca08dd  bootloader.bin  19968 B
+ce5fbd972d35e9a9f826d8c49119a17b95471bca03d6c023a969484f4d322206  partitions.bin  3072 B
+Exit code: 0

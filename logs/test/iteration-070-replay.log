@@ -1,0 +1,13 @@
+$ bash tools/ci/fuzz/build.sh --replay .pio/audit070/replay; run each replay target against its seed corpus
+fuzz targets in .pio/audit070/replay: frame_codec role_record console envelope credentials
+Build exit code: 0
+replay: 5 inputs
+frame_codec exit code: 0
+replay: 2 inputs
+role_record exit code: 0
+replay: 12 inputs
+console exit code: 0
+replay: 5 inputs
+envelope exit code: 0
+replay: 6 inputs
+credentials exit code: 0

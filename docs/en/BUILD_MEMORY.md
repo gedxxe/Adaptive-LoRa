@@ -4901,3 +4901,166 @@ retain their formats.
   save both boot and delivery streams, then measure B3/B10 and run
   the reset and expansion checks. M0–M2 physical acceptance remains
   IN PROGRESS.
+
+## Iteration 070 firmware and evidence audit
+
+2026-12-12 WIB. One agent, SOLO, on `codex/070-firmware-audit` from
+`e814b9df43d484af1229d0c24063dd91e824a22f`. The fetched main and
+initial clean checkout agreed. The named patch was not found in the
+workspace, neighboring workspaces, Downloads, Desktop or temporary
+directory. The audit used the production source. No remote changes.
+
+- Reading order at the base commit: AGENTS, guide, context, state,
+  repository map, SOLO, verification, selected firmware, configuration,
+  bench and research references, recent records, changed source and tests.
+  Git tracks 1,635 paths at the base, including 60 in `src`, 6 in
+  `include`, 41 in `test`, 127 in `tools`, 5 under `.github` and
+  1,294 historical paths in `logs`. The repository map separates active
+  code, build alternatives, seams, models, fixtures and archives.
+- Read the SX1262 adapter and DIO1 callback, the single SET_TX caller and
+  airtime accountant, role and credential admission, NVS readback,
+  runtime recovery and selected Beacon through retry transitions. Native
+  tests exercise production code using fake radio, clock and storage.
+  Arduino pin levels, GPIO timing, watchdog behavior, stack margin, NVS
+  power-loss behavior, RF airtime and physical recovery are NOT MEASURED.
+  Application acceptance can include an earlier duplicate and does not
+  establish durable storage without an application sink.
+- ERR-135 and ADR-089. The existing driver seam reproduces a false
+  66,816 us charge on pre-TX standby failure. The same regression passes
+  after refunding the new charge and confirms that the prior charge
+  survives reinitialization. Existing cases cover expired launches,
+  ambiguous SET_TX, bucket rollover and timeouts. ERR-139 remains open.
+  [Failing regression](../../logs/test/iteration-070-red-radio.log) ·
+  [Focused native](../../logs/test/iteration-070-retry-radio.log)
+- ERR-136 and ADR-091. The join uses session-tagged acceptance and
+  reports ambiguous Grant attribution as unknown. The scorer clears
+  stale callback context and checks effective radio settings, AL08
+  generation, TX identity and instrument configuration against capture
+  inputs. Python regressions cover physical configuration with synthetic
+  input, not physical operation.
+  [Join regressions](../../logs/test/iteration-070-green-untagged-grant.log) ·
+  [Physical config before](../../logs/test/iteration-070-red-physical-config.log) ·
+  [Instrument before](../../logs/test/iteration-070-red-instrument-behavior.log)
+- ERR-137 and ADR-090. Offline CLI input is explicit. Profile and
+  manifest duplicate keys fail before generation or installer I/O.
+  Wire v7, schedule 4, the fixed PHY, role schema 3, AL08 and AL07 load
+  support, the NVS layout and integration APIs retain their existing
+  formats. Physical scoring requires AL08. The joined CSV retains its
+  columns with stricter attribution. Regenerate it from saved streams.
+  [Provisioning regressions](../../logs/test/iteration-070-green-manifest.log)
+- MODEL only. Six duty lease invariants and a six-case equivalence
+  check after the static-analysis fix for ERR-140. The exploratory
+  comparison used three paired seeds, six policies, two duty regimes,
+  eight Clients, 4 h per run and 25 % warm-up. At 1 % the normalized age
+  means were 26.2694 ROTATION, 26.2817 FRESHNESS and 26.1638 MAX_NORM_AGE
+  with fixed SF7. The FRESHNESS difference ranged from -0.0231 to 0.0379.
+  ALOHA had age 1.4172 with a common SF7, zero Gateway TX and no
+  scheduled signed control, ACK or retry. Its absolute advantage is
+  specific to that MODEL configuration. The short seed range gives
+  exploratory uncertainty, not a confidence interval. The engine
+  reports pooled gap p95/p99 and per-Client maximum gaps. No SOTA claim.
+  TS-LoRa and ATS-LoRa are relevant scheduled comparators with
+  LoRaWAN-specific assumptions and separate evidence.
+  [Study](../../logs/test/iteration-070-model-study-retry.log) ·
+  [Duty tests](../../logs/test/iteration-070-duty-final.log) ·
+  [MODEL equivalence](../../logs/test/iteration-070-equivalence.log) ·
+  [TS-LoRa](https://doi.org/10.1016/j.comcom.2020.01.056) ·
+  [ATS-LoRa](https://doi.org/10.1109/TII.2024.3417308)
+- Offline ID_920_923 check at 915000 kHz and 22 dBm refused both roles.
+  BW125 occupies 914937.5–915062.5 kHz. Valid integer-kHz centre values
+  under this profile are 920063–922937 kHz. The provisional +1 dB
+  allowance gives 23 dBm plus actual antenna gain minus actual feeder
+  loss. Site gain, feeder loss, approved filter and certification are
+  NOT AVAILABLE. B8 stays open. The 26/20 dBm role limits and 1 % duty
+  are from PM 2/2025. KM 05/2024 specifies Gateway filter rejection
+  and the duty measurement method. The implementation uses 3,600 s.
+  [Offline checks](../../logs/test/iteration-070-rf-offline-retry.log) ·
+  [Official rules](RF_PROFILES.md)
+- Cleanup removed the join's sessionless callback evidence path.
+  Retain published baselines, all fixtures and recorded evidence.
+  No tracked files were deleted. The logs mask local paths and fixture
+  generation labels and trim trailing whitespace.
+- Verification on the candidate source. Windows Python 3.11.7 and
+  PlatformIO 6.2.0 used the project pins. The native crypto input was
+  Mbed TLS 3.6.6 with the repository SHA-256. The firmware builds used
+  Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121 and
+  RadioLib 7.8.1. The default, application-only, freshness, EWMA with SF
+  options, Kalman without watchdog and fixed SF7 builds and size reports
+  each exited 0. Static RAM was 54,120 B in each. Program flash ranged
+  from 466,160 to 466,968 B. Build outputs predate the local commit.
+  [Size reports](../../logs/build/iteration-070-firmware-budget.log) ·
+  [Resolved dependencies](../../logs/test/iteration-070-build-inventory.log)
+- The Windows all-SF suite passed 429 cases in 22 suites and ignored
+  none. The first Windows default directory was reused while another
+  build still held its executable, producing 15 build errors and 123
+  successful cases. The default rerun in a fresh Ubuntu WSL directory
+  passed all 429 cases in 22 suites with no ignored cases (exit 0).
+  The stationary seed 42 HOST_SM soak delivered from all 128 Clients
+  by frame 216 with defaults and by frame 227 with SF options.
+  [Windows default](../../logs/test/iteration-070-native-default.log) ·
+  [Ubuntu default](../../logs/test/iteration-070-linux-native-default.log) ·
+  [All SF options](../../logs/test/iteration-070-native-sf.log)
+- The final candidate Python suite passed 236 cases with zero skips (exit 0).
+  An earlier Python run took its consistency snapshot during record edits
+  and failed two ledger checks. The candidate run used the reconciled
+  record numbers. Cppcheck, shellcheck, actionlint, pin inventory,
+  regional table, regulatory model, claim check and OSV query exited 0.
+  [Python](../../logs/test/iteration-070-python-complete.log) ·
+  [Offline checks](../../logs/test/iteration-070-checks.log) ·
+  [CI checks](../../logs/test/iteration-070-ci-local.log) ·
+  [Shellcheck](../../logs/test/iteration-070-shellcheck-retry.log) ·
+  [Actionlint](../../logs/test/iteration-070-actionlint-final.log) ·
+  [Staged secret scan](../../logs/test/iteration-070-gitleaks-staged.log)
+- Ubuntu WSL GCC 13 ran ASan, UBSan and leak detection across 376 cases
+  in 21 suites (exit 0). CI excludes the long secure-link suite from this
+  mode. MinGW GCC 6.3 failed during the Windows sanitizer build. Ubuntu
+  Clang 18 ran all five libFuzzer targets for 20 s each with the same
+  sanitizer settings (exit 0). The Windows seed replay separately passed
+  30 inputs across the five targets.
+  [Sanitizers](../../logs/test/iteration-070-linux-sanitize-retry.log) ·
+  [Fuzz](../../logs/test/iteration-070-linux-fuzz.log) ·
+  [Replay](../../logs/test/iteration-070-replay.log)
+- ERR-139 host reproducer. At a remaining limit of 66,816 us, a nominal
+  66,816 us packet was admitted. The test reported charges of 66,817 us
+  and 73,816 us with 1 us and 7,000 us of injected extra time. Further TX
+  was refused in every case. This is a charged-time result. The true
+  TX overrun limit and certification still need hardware evidence.
+  [Reproducer](../../logs/test/iteration-070-headroom.log)
+- Next: B8 site authorization, B10 conducted pair with clean captures,
+  three acknowledged deliveries, each individual reset and a paired
+  reset, then four and eight Clients. Stop if any physical gate fails
+  or an unexplained condition remains. Leave PILOT on hold.
+
+## Iteration 071 airtime evidence and publication review
+
+2026-12-12 WIB. One SOLO agent continued the existing branch at
+`1e1275d111322fba55a69b78561239f5d2de28a8`. The fetched main was
+`e814b9df43d484af1229d0c24063dd91e824a22f`. No competing iteration 070
+branch was advertised on origin. Reviewed the changed source and logs,
+wire and profile compatibility, B8/B10 and the current CI workflows.
+Hardware, RF measurements and site approval are NOT AVAILABLE.
+
+- The driver reproducer uses the existing fake radio seam and a nominal
+  66,816 us packet. At that exact remaining budget, completion at nominal
+  time charges 66,816 us, completion at +1 us charges 66,817 us, and
+  uncertain SET_TX charges 2,000,000 us through reinit. Further launch
+  is refused without hardware access. Both commits reproduce the same
+  result (expected reproducer exit 1). [Driver repro](../../logs/test/iteration-071-headroom.log)
+- The frame reservation and packet admission use nominal packet time.
+  End-of-packet accounting includes staging, interrupt capture or poll
+  delay. The programmed timeout is a nominal radio clock interval.
+  Semtech distinguishes the TX_DONE edge from PA ramp-down. A nominal
+  timeout alone does not qualify the RF envelope through the PA tail on
+  this board, and using the software latency as a guard would mix two
+  measurements. No firmware margin or reduced charge was introduced.
+  ERR-139 continues to block B8/B10 closure, deployment and PILOT.
+  [SX1262](https://www.semtech.com/products/wireless-rf/lora-connect/sx1262)
+- ERR-141 and ADR-092. The scorer previously used SET_TX-to-TX_DONE
+  intervals for measured duty. Require explicit common-clock RF
+  envelope edges. Legacy timing CSV remains valid for the slot checks.
+  The focused Python suite passed 16 cases. [Before](../../logs/test/iteration-071-red.log) ·
+  [After](../../logs/test/iteration-071-green.log)
+- Wire, schedule, PHY, credentials and NVS layout are unchanged by
+  iteration 071. B8 and B10 remain pending. PR checks apply to the exact
+  head, and main-branch CI and Nightly apply to the eventual merge SHA.
+  [PR #44](https://github.com/gedxxe/Adaptive-LoRa/pull/44)

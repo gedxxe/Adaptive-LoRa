@@ -353,10 +353,20 @@ $ports = @('--gateway', 'COM_GATEWAY', '--client', 'COM_ID2')
 stream,tx_index,event,frame_id,sequence,slot_us,edge_us,end_us
 ```
 
+测量占空比时，在表头末尾添加 `rf_start_us,rf_end_us`，并填写每行的两列。
+使用与逻辑分析仪同一时基的校准功率检波器或零跨度频谱仪连续记录至少一个完整配置窗口。
+记录射频检测阈值，计入功放上升和下降过程。评分前检查有无无法与串口记录对应的射频突发。
+仅有数字边沿时可评估时隙，实测空口时间仍为 NOT MEASURED。
+
 按 B10 操作从仪器记录导出 `instruments.csv`。每板一行，填写 5 V
 供电路径的实测最低电压、电源额定值、空闲和发射电流、扣除测量路径
 影响后的最大传导功率和最差时序。网关为时钟参考，填写 0 ppm，
 客户端填写相对网关实测漂移。保留原始波形。
+
+对 `PHYSICAL` 评分，保存每块板卡的 `CONFIG`、`RF_CONFIG`、`RF_PROFILE`、
+`SECURE_PROFILE` 和 `STATUS`，并使用同一组已绑定配置的 AL08 凭据。用当前工具重新生成联合 CSV。
+若无法确定客户端启动段或网关会话，Grant 记为 unknown。仪器 CSV 的请求功率、天线增益和馈线损耗须与日志一致。
+标为 NOT MEASURED 的项目仍待验证。
 
 ```text
 stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm_max,antenna_gain_dbi,feeder_loss_db,retune_us_max,turnaround_us_max,rearm_us_max,relative_drift_ppm

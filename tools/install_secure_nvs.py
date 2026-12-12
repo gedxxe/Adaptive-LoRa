@@ -19,7 +19,7 @@ import regional_profiles
 from secure_provision import (CONFIG_MAGIC, CONFIG_SCHEMA, CREDENTIAL_MAGIC, LEGACY_CREDENTIAL_MAGIC,
                               LEGACY_MANIFEST_FORMAT, MANIFEST, MANIFEST_FORMAT, MAX_CLIENTS, NVS_SIZE,
                               PARTITION_LABEL, PROFILE_DIGEST_BYTES, config_checksum, generation_id,
-                              network_profile_digest)
+                              network_profile_digest, unique_json_object)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -260,10 +260,12 @@ def verified_manifest(path, image):
     """The generation manifest next to an image, after checking the image's digest."""
     manifest_path = path.with_name(MANIFEST)
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        raise ValueError(f"cannot read {MANIFEST} next to the image ({error}). "
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"), object_pairs_hook=unique_json_object)
+    except OSError as error:
+        raise ValueError(f"cannot open {MANIFEST} next to the image. "
                          "Use --legacy-image only for an image made before generation manifests") from error
+    except ValueError as error:
+        raise ValueError(f"invalid {MANIFEST}: {error}") from error
     if not isinstance(manifest, dict) or manifest.get("format") not in (LEGACY_MANIFEST_FORMAT, MANIFEST_FORMAT):
         raise ValueError(f"{MANIFEST} has an unsupported format")
     images = manifest.get("images")
