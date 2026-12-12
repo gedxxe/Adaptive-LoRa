@@ -47,71 +47,51 @@
 
 \begin{document}
 \begin{algorithm}{1}{Gateway scheduling}
-  \Step{Sign Gateway control and verify DATA tags.}
-  \Step{After a reset, save the next session number $s$ and stay silent for $\tau_{\mathrm{frame}}+\delta$.}
-  \Step{Frame $\phi$ owns lattice point $L_\phi$; skip it if the airtime budget cannot hold it.}
-  \Step{$\Omega\gets\Group_\pi(\tau_{\mathrm{frame}},H)$ with $\req=\max(\ctrl,\sigma_\iota)$,
-    or SF10 once $\iota$ had two turns without a Request}
+  \Step{$\Omega\gets\Group_\pi(\tau_{\mathrm{frame}},H)$}
   \Step{\hspace{1em}$\pi$: rotation, or the freshness index with a revisit bound (ADR-075)}
-  \Step{Sign the Beacon before $L_\phi$.}
-  \Step{$\Tx{\ctrl}{\mathrm{Beacon}(\phi,\Omega)}$ at $L_\phi$}
+  \Step{\textbf{if} quiet after reset or frame credit unavailable \textbf{then return}}
+  \Step{$\Tx{\ctrl}{\mathrm{Beacon}(\phi,\Omega)}$ at session lattice point $L_\phi$}
   \Step{\textbf{if} $\neg\OnTime(\mathrm{Beacon})$ \textbf{then return}}
-  \Step{Commit the group turn. For $\iota\in\Omega$, increment $\nu_\iota$, age the Request hold and apply $\Expire_\iota(\nu_\iota)$.}
-  \Step{$(\Theta_0,\boldsymbol{\phi}_{\mathrm{ack}},\boldsymbol{\kappa}) \gets \Requests(\phi,\Omega)$, slot $\iota$ at $\req$}
-  \Step{$\Requests$ verifies each Request MAC and updates $H_\iota$. A Request that only a silent $\iota$'s SF10 slot carried starts an SF10 trial if the session has not delivered and its SNR is below the SF9 floor plus the down margin (ADR-078, ADR-081).}
+  \Step{Commit the group turn and age the Request holds.}
+  \Step{$(\Theta_0,\boldsymbol{\kappa})\gets\Requests(\phi,\Omega)$ at each roster's Request SF}
+  \Step{$\Requests$ verifies each Request MAC and updates $H_\iota$.}
   \Step{\textbf{if} $\Theta_0=\varnothing$ \textbf{then return}}
-  \Step{$(\boldsymbol{\sigma}^{\mathrm{want}},\boldsymbol{\sigma}^{\mathrm{res}})
-    \gets \Recover(\phi,\Omega,\Theta_0,\boldsymbol{\phi}_{\mathrm{ack}})$}
-  \Step{$\boldsymbol{\sigma}^{\mathrm{res}}\gets
-    \Reserve(\Omega,\boldsymbol{\sigma}^{\mathrm{want}},\boldsymbol{\sigma}^{\mathrm{res}})$}
-  \Step{\hspace{1em}subject to $\tau_{\mathrm{used}}(\Omega,\boldsymbol{\sigma}^{\mathrm{res}})\le\tau_{\mathrm{frame}}$}
-  \Step{$\sigma_\iota\gets\min(\sigma_\iota^{\mathrm{want}},\sigma_\iota^{\mathrm{res}}),\quad \iota\in\Theta_0$}
-  \Step{Include a signed echo of $\kappa_\iota$ in the Grant}
-  \Step{$\Tx{\ctrl}{\mathrm{Grant}(\phi,\Theta_0,\boldsymbol{\lambda},\boldsymbol{\sigma})}$}
+  \Step{$\boldsymbol{\sigma}\gets\Reserve(\Recover(\Theta_0,H))$}
+  \Step{\hspace{1em}subject to $\tau_{\mathrm{used}}(\Omega,\boldsymbol{\sigma})\le\tau_{\mathrm{frame}}$}
+  \Step{$\Tx{\ctrl}{\mathrm{Grant}(\phi,\Theta_0,\boldsymbol{\sigma},\boldsymbol{\kappa})}$ with signed challenge echoes}
   \Step{\textbf{if} $\neg\OnTime(\mathrm{Grant})$ \textbf{then return}}
   \Step{$\Xi\gets\varnothing$}
-  \Block{\textbf{for} $\jmath=0,\ldots,\varrho$ \textbf{do}}{%
-    \Block{\textbf{for} $\iota\in\Theta_\jmath$ in slot order \textbf{do}}{%
-      \Step{$\Delta_\iota\gets\Rx{\sigma_\iota}{\phi,\jmath,\iota}$}
-      \Step{\textbf{if} $\jmath=0$ \textbf{then} $q_\iota\gets\ObservePrimary(\phi,\iota)$}
-      \Step{\textbf{if} $\ValidDATA(\Delta_\iota)$ \textbf{then} $\Xi\gets\Xi\cup\Deliver(\Delta_\iota)$, update $H_\iota$}%
+  \Block{\textbf{for} $j=0,\ldots,\varrho$ \textbf{do}}{%
+    \Block{\textbf{for} $\iota\in\Theta_j$ in slot order \textbf{do}}{%
+      \Step{$\Delta_\iota\gets\Rx{\sigma_\iota}{\phi,j,\iota}$}
+      \Step{\textbf{if} $j=0$ \textbf{then} $q_\iota\gets\ObservePrimary(\phi,\iota)$}
+      \Step{\textbf{if} $\ValidDATA(\Delta_\iota)$ \textbf{then} $\Xi\gets\Xi\cup\Deliver(\Delta_\iota)$, update $H_\iota$}
     }
-    \Step{$\Pi_\jmath\gets\begin{cases}
-      \Pick_{\varkappa}(\Missing(\Theta_0),\nu_{\iota_0},\jmath), & \jmath<\varrho\\
-      \varnothing, & \jmath=\varrho
-    \end{cases}$}
-    \Step{$\Tx{\ctrl}{\mathrm{ACK}(\phi,\jmath,\Xi,\Pi_\jmath)}$}
-    \Step{$\Theta_{\jmath+1}\gets\begin{cases}
-      \Pi_\jmath, & \OnTime(\mathrm{ACK})\\
-      \varnothing, & \text{otherwise}
-    \end{cases}$}%
+    \Step{$\Pi_j\gets\Pick(\Missing(\Theta_0),j)$, or $\varnothing$ in the final round}
+    \Step{$\Tx{\ctrl}{\mathrm{ACK}(\phi,j,\Xi,\Pi_j)}$}
+    \Step{$\Theta_{j+1}\gets\Pi_j$ only after on-time feedback, else $\varnothing$}
   }
-  \Step{$\Review_\iota(\nu_\iota,q_\iota),\quad \iota\in\Theta_0,\ \Eligible_\iota(\phi)$}
+  \Step{$\Review_\iota(\nu_\iota,q_\iota)$ for eligible reports}
+  \Step{\small $\Deliver$ adds a bit on application acceptance. $\Missing$ excludes explicit application refusals.}
 \end{algorithm}
 
 \begin{algorithm}{2}{Client delivery}
-  \Step{Verify signatures on Gateway control.}
-  \Step{$(\phi,\Omega)\gets\Rx{\ctrl}{\mathrm{Beacon}}$}
-  \Step{\textbf{if} $s<s_{\mathrm{floor}}\lor\neg\OnLattice(\phi)\lor\neg\mathrm{ValidBeacon}(\phi,\Omega)$ \textbf{then return} \textsc{search}}
-  \Step{\textbf{if} $\iota\notin\Omega$ or $\Delta_\iota=\bot$ \textbf{then return}}
-  \Step{\textbf{if} the session is unconfirmed and backing off \textbf{then return} \textsc{hold}}
-  \Step{Add a fresh $\kappa_\iota$ and a Request MAC.}
-  \Step{$\Tx{\req}{\mathrm{Request}(\phi,\lambda_\iota,\phi_{\mathrm{ack}})}$}
+  \Step{$(s,\phi,\Omega)\gets\Rx{\ctrl}{\mathrm{Beacon}}$}
+  \Step{\textbf{if} $s<s_{\mathrm{floor}}\lor\neg\OnLattice(\phi)\lor\neg\mathrm{ValidBeacon}(s,\phi,\Omega)$ \textbf{then return}}
+  \Step{\textbf{if} unassigned, no sample, or backing off \textbf{then return}}
+  \Step{$\Tx{\req}{\mathrm{Request}(\phi,\lambda_\iota,\phi_{\mathrm{ack}},\kappa_\iota)}$ with a fresh challenge and MAC}
   \Step{\textbf{if} Request TX did not start \textbf{then return} \textsc{req fail}}
-  \Step{$\ValidGrant$ checks the echo of $\kappa_\iota$.}
-  \Step{$\Gamma\gets\ValidGrant_\iota(\phi,\lambda_\iota)$}
+  \Step{$\Gamma\gets\ValidGrant_\iota(s,\phi,\lambda_\iota,\kappa_\iota)$}
   \Step{\textbf{if} $\Gamma=\bot$ \textbf{then return} \textsc{no grant}}
-  \Step{$s_{\mathrm{floor}}\gets\max(s_{\mathrm{floor}},s)$ in flash; $\sigma_\iota\gets\Gamma.\sigma_\iota,\quad \epsilon_0\gets\mathrm{true}$}
-  \Block{\textbf{for} $\jmath=0,\ldots,\varrho$ \textbf{while} $\mathrm{Fresh}(\phi)$}{%
-    \Block{\textbf{if} $\epsilon_\jmath\land(0\le\tau-\tau_{\iota,\jmath}<\delta_{\mathrm{tx}})$ \textbf{then}}{%
-      \Step{$\Delta_\iota^{\mathrm{tx}}\gets\Seal(\Delta_\iota,\Gamma,\kappa_\iota)$}%
-      \Step{$\Tx{\sigma_\iota}{\Delta_\iota^{\mathrm{tx}}}$ within the launch window}%
-    }
-    \Step{$(\Xi_\jmath,\Pi_\jmath)\gets\ValidACK_{\ctrl}(\phi,\jmath)$}
-    \Block{\textbf{if} $\mathrm{Sent}(\Delta_\iota)\land\iota\in\Xi_\jmath$ \textbf{then}}{%
-      \Step{$\phi_{\mathrm{ack}}\gets\phi$ \enspace\textbf{return} \textsc{accepted}}%
-    }
-    \Step{$\epsilon_{\jmath+1}\gets(\iota\in\Pi_\jmath)$}%
+  \Step{Confirm $s$ and persist the raised session floor.}
+  \Step{$\sigma_\iota\gets\Gamma.\sigma_\iota,\quad \epsilon_0\gets\mathrm{true}$}
+  \Block{\textbf{for} $j=0,\ldots,\varrho$ \textbf{while} $\mathrm{Fresh}(\phi)$}{%
+    \Step{\textbf{if} $\epsilon_j\land(0\le t-t_{\iota,j}<\delta_{\mathrm{tx}})$ \textbf{then}
+      $\Tx{\sigma_\iota}{\Seal(\Delta_\iota,\Gamma,\kappa_\iota)}$}
+    \Step{$(\Xi_j,\Pi_j)\gets\ValidACK_{\ctrl}(s,\phi,j)$}
+    \Step{\textbf{if} $\mathrm{Sent}(\Delta_\iota)\land\iota\in\Xi_j$ \textbf{then}
+      $\phi_{\mathrm{ack}}\gets\phi$ and \textbf{return} \textsc{accepted}}
+    \Step{$\epsilon_{j+1}\gets(\iota\in\Pi_j)$ only with a valid ACK}
   }
   \Step{\textbf{if} $\neg\mathrm{Sent}(\Delta_\iota)$ \textbf{then return} \textsc{no tx}}
   \Step{\textbf{if} final feedback is valid \textbf{then return} \textsc{missing}}

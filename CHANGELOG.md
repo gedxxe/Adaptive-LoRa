@@ -5,6 +5,10 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Check the scheduled TX deadline after RF-switch preparation and
+  prevent RadioLib's pre-transfer BUSY wait from dispatching a late
+  SET_TX (ADR-095).
+
 - Reserve watchdog headroom before any TX command and retain the full
   reservation on uncertain completion. Duty-limited nodes can defer
   more frames at the end of their budget (ADR-094).

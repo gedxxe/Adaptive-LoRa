@@ -1,0 +1,7 @@
+HOST_SM adapter regression excerpt. Source base dff4013 with the two new tests.
+Command: pio test -e native -f test_secure_link -v
+No RF operations.
+
+test/test_secure_link/test_main.cpp:1509:scheduled_set_tx_rechecks_deadline_after_rf_switch:FAIL: Expected -10001 Was 0
+test/test_secure_link/test_main.cpp:1524:scheduled_set_tx_does_not_request_radiolib_busy_wait:FAIL: Expected FALSE Was TRUE
+============ 56 test cases: 2 failed, 53 succeeded in 00:02:56.660 ============

@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 073 |
-| Last error entry | ERR-145 |
-| Last decision | ADR-094 |
-| Next numbers | Iteration 074, ERR-146, ADR-095 |
+| Last iteration | 074 |
+| Last error entry | ERR-146 |
+| Last decision | ADR-095 |
+| Next numbers | Iteration 075, ERR-147, ADR-096 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,12 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 074 closes a software path that could hand a late SET_TX to
+SPI. The README pair leads with the PHY, frame and admission equations.
+The first two algorithm figures summarize the schedule and delivery
+paths. Physical timing remains open.
+[Build record](../en/BUILD_MEMORY.md#iteration-074-scheduled-tx-hotfix)
 
 Iteration 073 reserves the maximum software TX charge before touching
 the radio. ERR-139 physical evidence remains open. The preregistered
@@ -337,9 +343,8 @@ Iteration 049, the same day, built the single image:
 Work that has started but is not merged. Remove a row when its pull
 request merges or closes.
 
-| Branch | Work | State |
-|---|---|---|
-| `codex/073-airtime-rotation` | Airtime admission and paired 1 % duty MODEL | Candidate, owner review |
+Iteration 073 merged through [PR #46](https://github.com/gedxxe/Adaptive-LoRa/pull/46)
+at `dff4013`.
 
 ## Next
 

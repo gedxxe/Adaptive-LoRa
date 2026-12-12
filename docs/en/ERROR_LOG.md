@@ -2654,3 +2654,13 @@ the transmission. ADR-094 keeps the admitted maximum across stop and
 reinit, with its expiry derived from the return of the radio start call.
 The software invariant is testable on the host. Actual RF timing remains
 NOT MEASURED.
+
+## ERR-146 — A slotted SET_TX could dispatch after the deadline check
+
+HIGH. The adapter checked the clock before RF-switch preparation and
+called RadioLib's default SPI write. Its GPIO pre-wait could delay the
+command beyond the slot. The native adapter reproducer observed SET_TX
+at expiry and observed the wait flag still set. Recheck after RF-switch
+preparation and bypass that wait on a scheduled write (ADR-095).
+The firmware retains terminal IRQ and watchdog handling. Hardware timing
+is NOT MEASURED.

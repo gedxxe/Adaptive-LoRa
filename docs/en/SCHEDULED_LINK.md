@@ -197,8 +197,11 @@ retry slot from a missed bitmap.
 
 For slot start $t_s$ and its launch allowance $\Delta_{\mathrm{tx}}$, the
 radio adapter checks $t<t_s+\Delta_{\mathrm{tx}}$ after staging and
-immediately before handing SET_TX to SPI. If preparation has used the
-remaining time, the radio returns to listening and the slot is skipped.
+again after RF-switch preparation. A scheduled SET_TX disables RadioLib's
+implicit GPIO wait around the SPI transfer. The driver handles completion
+through terminal IRQs or the existing software timeout. If preparation
+has used the remaining time, the slot is skipped. A BUSY indication at
+dispatch returns an error without waiting for it to clear.
 This check bounds the software dispatch decision. SPI service and radio
 turnaround still need measurement. The SX1262 uses a separate TX hardware
 timeout. If the loop polls after the software TX timeout, the driver still
