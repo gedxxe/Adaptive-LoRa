@@ -1,0 +1,31 @@
+pio test -d .pio/turns-baseline-source -e native -f test_secure_link (ordinary ADR-070 hold, same fading workloads and 16-turn bound)
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 21 tests
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_secure_link\test_main.cpp:1760: sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway	[PASSED]
+test\test_secure_link\test_main.cpp:1761: client_beyond_sf9_uplink_joins_through_an_sf10_request_slot	[PASSED]
+test\test_secure_link\test_main.cpp:1762: fresh_client_heard_in_a_boosted_slot_skips_the_climb	[PASSED]
+test\test_secure_link\test_main.cpp:1764: missed_beacon_launch_does_not_spend_request_hold	[PASSED]
+test\test_secure_link\test_main.cpp:1010: idle_exemption_ends_when_a_client_now_needs_sf10: Expected 2 Was 1. The exempted position did not regain its SF10 uplink	[FAILED]
+test\test_secure_link\test_main.cpp:1766: diagnostic_exemption_recovery_with_recurring_reports	[PASSED]
+test\test_secure_link\test_main.cpp:1772: missed_beacon_launch_does_not_age_an_sf_trial	[PASSED]
+Program received signal CTRL_BREAK_EVENT (None)
+------------- native:test_secure_link [ERRORED] Took 93.89 seconds -------------
+
+=================================== SUMMARY ===================================
+Environment    Test              Status    Duration
+-------------  ----------------  --------  ------------
+native         test_secure_link  ERRORED   00:01:33.890
+
+============= 8 test cases: 1 failed, 6 succeeded in 00:01:33.890 =============
+exit=1
+Run the scratch binary directly to capture sample and turn counts.
+RECOVERY_TRACE,turns=16,deliveries=1,pending=0,data_sfs=7,7,7,7,7,
+RECURRING_REPORTS,turns=5,bound=16,deliveries=2
+test\test_secure_link\test_main.cpp:1766:diagnostic_exemption_recovery_with_recurring_reports:PASS
+7 Tests 1 Failures 0 Ignored 
+exit=1

@@ -1,0 +1,245 @@
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 22 tests
+
+Processing test_adr_policy in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_adr_policy\test_main.cpp:443: adr_classifies_only_eligible_reports	[PASSED]
+test\test_adr_policy\test_main.cpp:444: adr_ewma_holds_missing_samples_and_prefers_request_snr	[PASSED]
+test\test_adr_policy\test_main.cpp:445: adr_kalman_converges_and_predicts_missing_samples	[PASSED]
+test\test_adr_policy\test_main.cpp:446: adr_margin_gates_weak_and_unconfirmed_loss	[PASSED]
+test\test_adr_policy\test_main.cpp:447: adr_ignores_absence_and_keeps_estimate_across_an_sf_change	[PASSED]
+test\test_adr_policy\test_main.cpp:448: adr_hysteresis_waits_for_good_margin_and_keeps_probe_rollback	[PASSED]
+test\test_adr_policy\test_main.cpp:449: adr_probe_expires_independently_of_success_and_observation_counts	[PASSED]
+test\test_adr_policy\test_main.cpp:450: adr_rejects_invalid_or_unreachable_tuning_values	[PASSED]
+test\test_adr_policy\test_main.cpp:451: recovery_probe_respects_airtime_deadline_and_cooldown	[PASSED]
+test\test_adr_policy\test_main.cpp:452: recovery_requires_a_matching_delivery_from_the_current_trial	[PASSED]
+test\test_adr_policy\test_main.cpp:453: fresh_session_climbs_after_one_miss	[PASSED]
+test\test_adr_policy\test_main.cpp:454: fresh_session_keeps_its_sf10_trial_until_the_deadline	[PASSED]
+test\test_adr_policy\test_main.cpp:455: sf10_trial_survives_one_loss_only_with_the_retry_option	[PASSED]
+test\test_adr_policy\test_main.cpp:456: sf10_trial_rolls_back_when_the_request_is_too_weak_for_sf10	[PASSED]
+test\test_adr_policy\test_main.cpp:457: request_start_picks_the_lowest_supported_sf_only_when_enabled	[PASSED]
+test\test_adr_policy\test_main.cpp:458: boosted_request_starts_a_fresh_session_at_sf10	[PASSED]
+test\test_adr_policy\test_main.cpp:459: boosted_request_with_an_sf9_margin_keeps_the_sf	[PASSED]
+test\test_adr_policy\test_main.cpp:460: early_downshift_tries_a_lower_sf_after_the_lock_count	[PASSED]
+------------- native:test_adr_policy [PASSED] Took 541.71 seconds -------------
+
+Processing test_airtime in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_airtime\test_main.cpp:169: engine_matches_the_independent_python_reference_over_the_whole_grid	[PASSED]
+test\test_airtime\test_main.cpp:170: engine_equals_the_revision_2_closed_form_for_the_scheduled_phy	[PASSED]
+test\test_airtime\test_main.cpp:171: engine_reproduces_known_values	[PASSED]
+test\test_airtime\test_main.cpp:172: ldro_follows_the_symbol_time	[PASSED]
+test\test_airtime\test_main.cpp:173: airtime_properties_hold_over_the_grid	[PASSED]
+test\test_airtime\test_main.cpp:174: invalid_parameters_have_no_airtime	[PASSED]
+-------------- native:test_airtime [PASSED] Took 3446.44 seconds --------------
+
+Processing test_application_output in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------- native:test_application_output [ERRORED] Took 12.72 seconds ---------
+
+Processing test_bench_acceptance in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+---------- native:test_bench_acceptance [ERRORED] Took 11.51 seconds ----------
+
+Processing test_config_store in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_config_store [ERRORED] Took 13.99 seconds ------------
+
+Processing test_delivery in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------------- native:test_delivery [ERRORED] Took 6.57 seconds ---------------
+
+Processing test_display in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------------- native:test_display [ERRORED] Took 6.01 seconds ---------------
+
+Processing test_experiments in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_experiments [ERRORED] Took 5.33 seconds -------------
+
+Processing test_fault_injection in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+----------- native:test_fault_injection [ERRORED] Took 9.23 seconds -----------
+
+Processing test_frame_codec in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_frame_codec [ERRORED] Took 7.10 seconds -------------
+
+Processing test_fuzz in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+----------------- native:test_fuzz [ERRORED] Took 7.95 seconds -----------------
+
+Processing test_model_check in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_model_check [ERRORED] Took 7.44 seconds -------------
+
+Processing test_provisioning_console in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------- native:test_provisioning_console [ERRORED] Took 6.75 seconds ---------
+
+Processing test_radio_driver in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_radio_driver [ERRORED] Took 6.26 seconds -------------
+
+Processing test_recovery in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------------- native:test_recovery [ERRORED] Took 8.13 seconds ---------------
+
+Processing test_role_config in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_role_config [ERRORED] Took 414.68 seconds ------------
+
+Processing test_rotation in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------------- native:test_rotation [ERRORED] Took 187.33 seconds --------------
+
+Processing test_runtime in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------------- native:test_runtime [ERRORED] Took 361.35 seconds --------------
+
+Processing test_scheduler in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_scheduler [ERRORED] Took 576.48 seconds -------------
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_secure_link [ERRORED] Took 633.27 seconds ------------
+
+Processing test_serial_logger in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+----------- native:test_serial_logger [ERRORED] Took 921.04 seconds -----------
+
+Processing test_sx1262_adapter in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+----------- native:test_sx1262_adapter [ERRORED] Took 54.80 seconds -----------
+
+=================================== SUMMARY ===================================
+Environment    Test                       Status    Duration
+-------------  -------------------------  --------  ------------
+native         test_adr_policy            PASSED    00:09:01.708
+native         test_airtime               PASSED    00:57:26.445
+native         test_application_output    ERRORED   00:00:12.720
+native         test_bench_acceptance      ERRORED   00:00:11.514
+native         test_config_store          ERRORED   00:00:13.992
+native         test_delivery              ERRORED   00:00:06.568
+native         test_display               ERRORED   00:00:06.011
+native         test_experiments           ERRORED   00:00:05.325
+native         test_fault_injection       ERRORED   00:00:09.229
+native         test_frame_codec           ERRORED   00:00:07.105
+native         test_fuzz                  ERRORED   00:00:07.953
+native         test_model_check           ERRORED   00:00:07.436
+native         test_provisioning_console  ERRORED   00:00:06.748
+native         test_radio_driver          ERRORED   00:00:06.256
+native         test_recovery              ERRORED   00:00:08.135
+native         test_role_config           ERRORED   00:06:54.684
+native         test_rotation              ERRORED   00:03:07.329
+native         test_runtime               ERRORED   00:06:01.350
+native         test_scheduler             ERRORED   00:09:36.481
+native         test_secure_link           ERRORED   00:10:33.268
+native         test_serial_logger         ERRORED   00:15:21.044
+native         test_sx1262_adapter        ERRORED   00:00:54.803
+================= 44 test cases: 24 succeeded in 02:00:46.103 =================

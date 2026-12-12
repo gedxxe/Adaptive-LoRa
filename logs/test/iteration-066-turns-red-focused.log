@@ -1,0 +1,183 @@
+pio test -d .pio/turns-baseline-source -e native -f test_secure_link
+Production source is b352003. The Unity runner executes only the two regression cases from cd89275.
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 21 tests
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+Library Manager: Installing throwtheswitch/Unity @ ^2.6.1
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Library Manager: Unity@2.6.1 has been installed!
+test\test_secure_link\test_main.cpp:1459:6: error: 'void {anonymous}::secure_beacon_preparation_overrun_does_not_issue_set_tx()' defined but not used [-Werror=unused-function]
+ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1438:6: error: 'void {anonymous}::radio_stages_secure_packet_and_propagates_bounded_launch_failure()' defined but not used [-Werror=unused-function]
+ void radio_stages_secure_packet_and_propagates_bounded_launch_failure() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1405:6: error: 'void {anonymous}::capacity_accounts_for_each_secure_frame_and_guard()' defined but not used [-Werror=unused-function]
+ void capacity_accounts_for_each_secure_frame_and_guard() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1391:6: error: 'void {anonymous}::single_client_closed_form_matches_reservation()' defined but not used [-Werror=unused-function]
+ void single_client_closed_form_matches_reservation() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1375:6: error: 'void {anonymous}::secure_reservation_matches_the_published_model()' defined but not used [-Werror=unused-function]
+ void secure_reservation_matches_the_published_model() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1363:6: error: 'void {anonymous}::missed_crypto_deadline_does_not_start_radio_tx()' defined but not used [-Werror=unused-function]
+ void missed_crypto_deadline_does_not_start_radio_tx() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1343:6: error: 'void {anonymous}::last_registered_client_waits_and_delivers_on_its_group()' defined but not used [-Werror=unused-function]
+ void last_registered_client_waits_and_delivers_on_its_group() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1317:6: error: 'void {anonymous}::wrong_and_revoked_client_credentials_are_rejected()' defined but not used [-Werror=unused-function]
+ void wrong_and_revoked_client_credentials_are_rejected() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1277:6: error: 'void {anonymous}::tentative_epoch_does_not_clear_confirmed_delivery()' defined but not used [-Werror=unused-function]
+ void tentative_epoch_does_not_clear_confirmed_delivery() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1260:6: error: 'void {anonymous}::restored_credentials_negotiate_fresh_keys_after_both_reboot()' defined but not used [-Werror=unused-function]
+ void restored_credentials_negotiate_fresh_keys_after_both_reboot() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1242:6: error: 'void {anonymous}::data_rejects_each_altered_byte_and_all_short_lengths()' defined but not used [-Werror=unused-function]
+ void data_rejects_each_altered_byte_and_all_short_lengths() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1216:6: error: 'void {anonymous}::wire_shape_and_gateway_restart_reject_old_requests()' defined but not used [-Werror=unused-function]
+ void wire_shape_and_gateway_restart_reject_old_requests() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1188:6: error: 'void {anonymous}::old_grant_cannot_activate_a_restarted_client()' defined but not used [-Werror=unused-function]
+ void old_grant_cannot_activate_a_restarted_client() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1168:6: error: 'void {anonymous}::secure_display_distinguishes_beacon_sync_and_exchange_age()' defined but not used [-Werror=unused-function]
+ void secure_display_distinguishes_beacon_sync_and_exchange_age() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1138:6: error: 'void {anonymous}::outage_during_a_downshift_trial_returns_to_the_previous_sf()' defined but not used [-Werror=unused-function]
+ void outage_during_a_downshift_trial_returns_to_the_previous_sf() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1092:6: error: 'void {anonymous}::lower_sf_trial_expires_without_a_receipt()' defined but not used [-Werror=unused-function]
+ void lower_sf_trial_expires_without_a_receipt() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1047:6: error: 'void {anonymous}::gateway_stall_across_a_primary_slot_does_not_train_adr()' defined but not used [-Werror=unused-function]
+ void gateway_stall_across_a_primary_slot_does_not_train_adr() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1028:6: error: 'void {anonymous}::fresh_client_with_a_thin_margin_climbs_after_one_miss()' defined but not used [-Werror=unused-function]
+ void fresh_client_with_a_thin_margin_climbs_after_one_miss() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:1014:6: error: 'void {anonymous}::strong_client_keeps_sf7_after_a_lost_first_grant()' defined but not used [-Werror=unused-function]
+ void strong_client_keeps_sf7_after_a_lost_first_grant() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:992:6: error: 'void {anonymous}::returning_client_resumes_its_confirmed_sf_after_an_outage()' defined but not used [-Werror=unused-function]
+ void returning_client_resumes_its_confirmed_sf_after_an_outage() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:979:6: error: 'void {anonymous}::first_data_sf_follows_the_request_start_option()' defined but not used [-Werror=unused-function]
+ void first_data_sf_follows_the_request_start_option() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:946:6: error: 'void {anonymous}::idle_client_with_a_strong_request_keeps_its_sf()' defined but not used [-Werror=unused-function]
+ void idle_client_with_a_strong_request_keeps_its_sf() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:927:6: error: 'void {anonymous}::fresh_client_heard_in_a_boosted_slot_skips_the_climb()' defined but not used [-Werror=unused-function]
+ void fresh_client_heard_in_a_boosted_slot_skips_the_climb() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:907:6: error: 'void {anonymous}::client_beyond_sf9_uplink_joins_through_an_sf10_request_slot()' defined but not used [-Werror=unused-function]
+ void client_beyond_sf9_uplink_joins_through_an_sf10_request_slot() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:887:6: error: 'void {anonymous}::sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway()' defined but not used [-Werror=unused-function]
+ void sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:864:6: error: 'void {anonymous}::missed_sf10_grant_keeps_a_fresh_sessions_trial()' defined but not used [-Werror=unused-function]
+ void missed_sf10_grant_keeps_a_fresh_sessions_trial() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:835:6: error: 'void {anonymous}::gateway_grant_failures_keep_an_active_clients_sf_trial()' defined but not used [-Werror=unused-function]
+ void gateway_grant_failures_keep_an_active_clients_sf_trial() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:796:6: error: 'void {anonymous}::default_secure_client_requests_32_bytes_without_serial_input()' defined but not used [-Werror=unused-function]
+ void default_secure_client_requests_32_bytes_without_serial_input() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:770:6: error: 'void {anonymous}::secure_logs_carry_no_payload_or_credential_bytes()' defined but not used [-Werror=unused-function]
+ void secure_logs_carry_no_payload_or_credential_bytes() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:724:6: error: 'void {anonymous}::serial_probe_requires_a_provisioned_client_and_preserves_pending_payload()' defined but not used [-Werror=unused-function]
+ void serial_probe_requires_a_provisioned_client_and_preserves_pending_payload() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:699:6: error: 'void {anonymous}::failed_read_and_invalid_provisioning_keep_radio_off()' defined but not used [-Werror=unused-function]
+ void failed_read_and_invalid_provisioning_keep_radio_off() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:684:6: error: 'void {anonymous}::altered_beacon_request_grant_ack_and_data_are_rejected()' defined but not used [-Werror=unused-function]
+ void altered_beacon_request_grant_ack_and_data_are_rejected() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:638:6: error: 'void {anonymous}::eight_secure_clients_continue_through_grant_and_bitmap_loss()' defined but not used [-Werror=unused-function]
+ void eight_secure_clients_continue_through_grant_and_bitmap_loss() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:611:6: error: 'void {anonymous}::secure_continuous_reports_resume_after_beacon_blackout()' defined but not used [-Werror=unused-function]
+ void secure_continuous_reports_resume_after_beacon_blackout() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:599:6: error: 'void {anonymous}::signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall()' defined but not used [-Werror=unused-function]
+ void signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:588:6: error: 'void {anonymous}::signed_retry_grant_recovers_from_failed_primary_launch()' defined but not used [-Werror=unused-function]
+ void signed_retry_grant_recovers_from_failed_primary_launch() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:571:6: error: 'void {anonymous}::measured_signing_delay_allows_signed_control_and_retries()' defined but not used [-Werror=unused-function]
+ void measured_signing_delay_allows_signed_control_and_retries() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:554:6: error: 'void {anonymous}::client_without_airtime_withholds_its_request()' defined but not used [-Werror=unused-function]
+ void client_without_airtime_withholds_its_request() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:536:6: error: 'void {anonymous}::gateway_without_airtime_defers_the_beacon()' defined but not used [-Werror=unused-function]
+ void gateway_without_airtime_defers_the_beacon() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:521:6: error: 'void {anonymous}::secure_exchange_and_retry_reuse_ciphertext()' defined but not used [-Werror=unused-function]
+ void secure_exchange_and_retry_reuse_ciphertext() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:267:6: error: 'void {anonymous}::rfc5869_hkdf_known_answer()' defined but not used [-Werror=unused-function]
+ void rfc5869_hkdf_known_answer() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:250:6: error: 'void {anonymous}::rfc3610_ccm_known_answer()' defined but not used [-Werror=unused-function]
+ void rfc3610_ccm_known_answer() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:227:6: error: 'void {anonymous}::stuck_or_biased_entropy_keeps_the_radio_off()' defined but not used [-Werror=unused-function]
+ void stuck_or_biased_entropy_keeps_the_radio_off() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:212:6: error: 'void {anonymous}::rfc4231_hmac_sha256_known_answer()' defined but not used [-Werror=unused-function]
+ void rfc4231_hmac_sha256_known_answer() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:181:6: error: 'void {anonymous}::rfc6979_p256_sha256_known_answer()' defined but not used [-Werror=unused-function]
+ void rfc6979_p256_sha256_known_answer() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:152:6: error: 'void {anonymous}::client_session_floor_survives_a_reset()' defined but not used [-Werror=unused-function]
+ void client_session_floor_survives_a_reset() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test\test_secure_link\test_main.cpp:123:6: error: 'void {anonymous}::gateway_session_numbers_persist_and_fail_closed()' defined but not used [-Werror=unused-function]
+ void gateway_session_numbers_persist_and_fail_closed() {
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cc1plus.exe: all warnings being treated as errors
+*** [.pio\build\native\test\test_secure_link\test_main.o] Error 1
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_secure_link [ERRORED] Took 490.39 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment    Test              Status    Duration
+-------------  ----------------  --------  ------------
+native         test_secure_link  ERRORED   00:08:10.392
+================== 1 test cases: 0 succeeded in 00:08:10.392 ==================
+exit=1
+Retry with skipped test functions still referenced, preserving -Werror.
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 21 tests
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_secure_link\test_main.cpp:973: missed_beacon_launch_does_not_spend_request_hold: Expected 10 Was 9. Unlaunched Beacons spent the SF10 Request hold	[FAILED]
+test\test_secure_link\test_main.cpp:1128: missed_beacon_launch_does_not_age_an_sf_trial: Expected 0 Was 1. An unaired turn aged the SF trial	[FAILED]
+Program received signal SIGINT (Interrupt)
+------------ native:test_secure_link [ERRORED] Took 105.21 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment    Test              Status    Duration
+-------------  ----------------  --------  ------------
+native         test_secure_link  ERRORED   00:01:45.212
+
+============= 3 test cases: 2 failed, 0 succeeded in 00:01:45.212 =============
+exit=1

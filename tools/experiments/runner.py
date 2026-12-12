@@ -22,7 +22,7 @@ import sys
 import tempfile
 from uuid import uuid4
 
-from .config import (BASELINE_CLASSES, CLIENT_COLUMNS, CLIENT_METRICS, RUN_COLUMNS,
+from .config import (BASELINE_CLASSES, CLIENT_COLUMNS, CLIENT_METRICS, REQUEST_BOOST_METRICS, RUN_COLUMNS,
                      RUN_METRICS, SEED_STREAMS, load_config)
 from .stats import (atomic_text, mean_interval, paired_summary, publish_path, write_json,
                     write_statistics, write_tables)
@@ -191,11 +191,17 @@ def _read_run(directory, identifier, scenario, policy, seed, evidence, *, cached
         if not trace:
             raise ValueError("frames.csv is empty for a traced run")
         identity["frames_csv_sha256"] = sha256(trace).hexdigest()
+    if scenario.request_boost_metrics:
+        boost, boost_hash = _read_csv(directory / "request_boost.csv", ("evidence", *REQUEST_BOOST_METRICS), 1)
+        if boost[0]["evidence"] != evidence:
+            raise ValueError("Request boost evidence label differs from the run")
+        record.update(boost[0])
+        identity["request_boost_csv_sha256"] = boost_hash
     if cached and marker != identity:
         raise ValueError("cached run identity or content hash differs")
     values = {key: tuple(number for row in clients if (number := _numeric(row[key])) is not None)
               for key in CLIENT_METRICS}
-    data = Run({key: _numeric(record[key]) for key in RUN_METRICS},
+    data = Run({key: _numeric(record.get(key, "")) for key in RUN_METRICS},
                values, record["scenario_hash"], record["engine_version"])
     return data, identity
 

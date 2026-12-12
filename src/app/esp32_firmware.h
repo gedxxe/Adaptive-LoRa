@@ -16,6 +16,7 @@ public:
     SubmitResult submitPayload(const uint8_t* bytes, size_t length) { return runtime_.submitPayload(bytes, length); }
     PayloadResult payloadResult() const { return runtime_.payloadResult(); }
     void attachQueue(PayloadQueue* queue) { runtime_.attachQueue(queue); }
+    void attachRecordSink(RecordSink& sink) { runtime_.attachRecordSink(sink); }
 private:
     PreferencesConfigStorage configStorage_;
     // The reset history lives in the default nvs partition (RestartGuard).

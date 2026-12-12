@@ -1,0 +1,14 @@
+Pinned esptool version 5.3.0
+Processing heltec_wifi_lora_32_V3_secure (platform: https://github.com/pioarduino/platform-espressif32/releases/download/55.03.311/platform-espressif32.zip; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Error in package configuration: TimeoutExpired: Command '['<PROFILE>\\.platformio\\penv\\Scripts\\uv.exe', 'pip', 'install', '--quiet', '--force-reinstall', '--python=<PROFILE>\\.platformio\\penv\\Scripts\\python.exe', '-e', '<PROFILE>\\.platformio\\packages\\tool-esptoolpy']' timed out after 60 seconds
+Error in package configuration: TimeoutExpired: Command '['<PROFILE>\\.platformio\\penv\\Scripts\\uv.exe', 'pip', 'install', '--quiet', '--force-reinstall', '--python=<PROFILE>\\.platformio\\penv\\Scripts\\python.exe', '-e', '<PROFILE>\\.platformio\\packages\\tool-esptoolpy']' timed out after 60 seconds
+ModuleNotFoundError: No module named 'click':
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+======================== [FAILED] Took 2029.88 seconds ========================
+
+Environment                    Status    Duration
+-----------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  FAILED    00:33:49.879
+==================== 1 failed, 0 succeeded in 00:33:49.879 ====================

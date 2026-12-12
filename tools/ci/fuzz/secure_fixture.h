@@ -21,15 +21,16 @@ inline int fixtureEntropy(void*, unsigned char* out, size_t length) {
     return 0;
 }
 
-// Synthetic AL07 test records. Scalar 1 and its public curve generator
+// Synthetic AL07 and AL08 test records. Scalar 1 and its public curve generator
 // are public test values. The generation and peer keys are fixtures too.
 struct CredentialFixture {
     static constexpr size_t prefix = 28;
-    std::array<uint8_t, prefix + secure::privateKeyBytes + kPopulationLimit * secure::keyBytes> bytes{};
+    std::array<uint8_t, prefix + secure::privateKeyBytes + kPopulationLimit * secure::keyBytes +
+        kNetworkProfileDigestBytes> bytes{};
     size_t length;
 
-    CredentialFixture(const DeviceConfig& config, uint16_t count) {
-        std::memcpy(bytes.data(), "AL07", 4);
+    CredentialFixture(const DeviceConfig& config, uint16_t count, bool bound = false) {
+        std::memcpy(bytes.data(), bound ? "AL08" : "AL07", 4);
         bytes[4] = uint8_t(config.role);
         put16(bytes.data() + 5, config.networkId);
         put16(bytes.data() + 7, config.gatewayId);
@@ -57,6 +58,11 @@ struct CredentialFixture {
             for (size_t i = 0; i < secure::keyBytes; ++i)
                 bytes[keyOffset + slot * secure::keyBytes + i] = uint8_t(slot + 1 + 31 * i);
         length = keyOffset + slots * secure::keyBytes;
+        if (bound) {
+            uint8_t digest[kNetworkProfileDigestBytes]{};
+            if (networkProfileDigest(config, digest)) std::memcpy(bytes.data() + length, digest, sizeof(digest));
+            length += sizeof(digest);
+        }
     }
 };
 

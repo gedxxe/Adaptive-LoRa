@@ -1,0 +1,3 @@
+python -m tools.experiments.runner tools/experiments/configs/iteration_066_idle_boost.json --out .pio/turns-model --jobs 4
+MODEL iteration_066_idle_boost: 1160 runs across 6 scenarios
+exit=0

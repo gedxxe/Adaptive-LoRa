@@ -53,9 +53,10 @@
   \Step{$\Omega\gets\Group_\pi(\tau_{\mathrm{frame}},H)$ with $\req=\max(\ctrl,\sigma_\iota)$,
     or SF10 once $\iota$ had two turns without a Request}
   \Step{\hspace{1em}$\pi$: rotation, or the freshness index with a revisit bound (ADR-075)}
-  \Step{$\Expire_\iota(\nu_\iota)$ for each $\iota\in\Omega$}
   \Step{Sign the Beacon before $L_\phi$.}
   \Step{$\Tx{\ctrl}{\mathrm{Beacon}(\phi,\Omega)}$ at $L_\phi$}
+  \Step{\textbf{if} $\neg\OnTime(\mathrm{Beacon})$ \textbf{then return}}
+  \Step{Commit the group turn. For $\iota\in\Omega$, increment $\nu_\iota$, age the Request hold and apply $\Expire_\iota(\nu_\iota)$.}
   \Step{$(\Theta_0,\boldsymbol{\phi}_{\mathrm{ack}},\boldsymbol{\kappa}) \gets \Requests(\phi,\Omega)$, slot $\iota$ at $\req$}
   \Step{$\Requests$ verifies each Request MAC and updates $H_\iota$. A Request that only a silent $\iota$'s SF10 slot carried starts an SF10 trial if the session has not delivered and its SNR is below the SF9 floor plus the down margin (ADR-078, ADR-081).}
   \Step{\textbf{if} $\Theta_0=\varnothing$ \textbf{then return}}

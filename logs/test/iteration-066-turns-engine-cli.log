@@ -1,0 +1,7 @@
+Command: python -m unittest tools.test_experiment_engine.ExperimentEngine.test_cli_and_contract_columns
+.
+----------------------------------------------------------------------
+Ran 1 test in 19.569s
+System.Management.Automation.RemoteException
+OK
+Exit code: 0

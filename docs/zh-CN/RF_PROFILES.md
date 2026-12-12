@@ -18,29 +18,47 @@
 
 | 配置 | 频段 | 信道宽度 | EIRP，网关 / 客户端 | 传导功率 | 占空比 | 其他规则 | 依据 | 本板卡上的固件结果 |
 |---|---|---|---|---|---|---|---|---|
-| `ID_920_923` | 920–923 MHz | ≤ 250 kHz | 26 dBm / 20 dBm | — | 每个角色 1 %，统计 1 小时 | 网关须有外置带通滤波器，915 和 925 MHz 处抑制 > 50 dB | 已核实 | 全部检查通过时发射 |
+| `ID_920_923` | 920–923 MHz | ≤ 250 kHz | 26 dBm / 20 dBm | — | 每台发射设备 1 %，统计 1 小时 | 网关声明装有滤波器，915 和 925 MHz 处抑制 > 50 dB | 已核实 | 全部检查通过时发射 |
 | `US_FCC_15_249` | 902–928 MHz | 信道位于频段内 | −1.3 dBm / −1.3 dBm | — | — | 3 m 处场强 50 mV/m | 已核实 | 全部检查通过时发射 |
-| `US_FCC_15_247_FHSS` | 902–928 MHz | ≤ 500 kHz（20 dB） | 36 dBm / 36 dBm | 30 dBm | — | ≥ 50 个跳频信道，20 秒内每信道 ≤ 0.4 秒 | 已核实 | `rf_hopping_required`：固件只用一个信道 |
-| `EU_868_SRD` | 868.0–868.6 MHz | — | 16.1 dBm / 16.1 dBm | — | 1 小时内 1 % | — | NOT VERIFIED | `rf_band_outside_board`：不在 902–928 MHz 射频版本内 |
+| `US_FCC_15_247_FHSS` | 902–928 MHz | ≤ 500 kHz（20 dB） | 36 dBm / 36 dBm（推导值） | 30 dBm，按天线增益降额 | — | 50 信道方案，20 dB 带宽小于 250 kHz 时，20 秒内每信道 ≤ 0.4 秒 | 已核实 | `rf_hopping_required`：固件只用一个信道 |
+| `EU_868_SRD` | 868.0–868.6 MHz | 信道位于频段内 | 16.1 dBm / 16.1 dBm（推导值） | — | 1 小时内 1 % | 选择占空比方案 | 已核实 | `rf_band_outside_board`：不在 902–928 MHz 射频版本内 |
 
 印度尼西亚 LPWAN 规定推动了区域配置系统的设计。没有任何配置是全球默认值：每条记录必须指定一个。
+
+### 暂定台架设置与部署
+
+915.0 MHz、+22 dBm 是供获准台架使用的板卡默认值。天线增益为 0 dBi、馈线损耗为 0 dB 时，
+加 1 dB 暂定余量后估算 EIRP 为 +23 dBm。两个角色在这些设置下均无法通过任何一项区域配置。
+`ID_920_923` 拒绝该信道，`US_FCC_15_249` 超出其 −1.3 dBm 估算门限 24.3 dB。
+FHSS 要求跳频，欧盟配置则需要 868 MHz 射频版本。
+
+- `ID_920_923` 适用印尼已认证的非蜂窝 LPWAN 设备类别许可。部署须满足认证频段、功率和占空比，并核实两个设备角色与网关滤波器。技术标准附件第一章 A.3 中的网关定义包含回传。固件角色名称不能证明设备符合该定义。
+- `US_FCC_15_249` 以场强为限。固定 125 kHz 信道可用于满足辐射功率、基波、谐波和带外发射要求，并取得适用设备授权的部署。
+- `US_FCC_15_247_FHSS` 对应至少 50 个跳频信道的方案。部署须满足跳频序列、信道间隔、接收同步、每信道占用时间、功率及发射限值。SF9 的 237 B Grant（1.168384 秒）和 SF10 的 112 B DATA（1.107968 秒）各自超过 0.4 秒。仅增加跳频仍无法传送这些报文。数字调制条款另有至少 500 kHz 的**实测 6 dB 带宽**及功率谱密度、发射要求，固定 BW125 无法采用。此固件未提供数字调制配置。
+- `EU_868_SRD` 采用欧盟统一的非特定短距离设备占空比方案。部署需要 868 MHz 射频版本，并满足适用的成员国实施规则和设备符合性要求。
+
+`US_FCC_15_247_FHSS` 与 `EU_868_SRD` 升至修订 2。上述配置的修订 1 记录会被拒绝，原因是
+`rf_profile_revision`。记录仍为格式 3，`ID_920_923` 和 `US_FCC_15_249` 保持修订 1。
+§ 15.249 表项去掉冗余的 500 kHz 数字，以反映该条未单独规定信道宽度上限。固定 BW125 的角色记录
+准入条件和历次采集结果的评分均保持一致。
 
 <a name="sources"></a>
 
 ### 出处
 
-2026-12-10 从监管机构或标准组织自己的出版物取得。
+2026-12-12 从监管机构或标准组织自己的出版物取得。
 
 | 配置 | 限值 | 文件与条款 |
 |---|---|---|
 | `ID_920_923` | 频段、信道宽度、各角色 EIRP、各方向占空比 | Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024 tentang Standar Teknis Perangkat Telekomunikasi Low Power Wide Area Network Nonseluler，2024 年 1 月 3 日颁布，Lampiran, Bab II angka 6, Tabel 1 nomor 2：End Node/SS ≤ 100 mW EIRP，Gateway/BS ≤ 400 mW EIRP，≤ 250 kHz，Uplink ≤ 1 %，Downlink ≤ 1 %。[postel.go.id](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf) |
-| `ID_920_923` | 网关带通滤波器 | 同一决定，Lampiran, Bab II angka 7：工作在 920–923 MHz 的网关须有在 915 MHz 和 925 MHz 处带外抑制 > 50 dB 的滤波器 |
+| `ID_920_923` | 网关带通滤波器 | 同一决定，Lampiran, Bab II angka 7 要求使用内置或外置滤波器，在 915 MHz 和 925 MHz 处带外抑制 > 50 dB。固件检查装配声明。 |
 | `ID_920_923` | 占空比统计窗口 | 同一决定，Lampiran, Bab III angka 3 huruf c 规定占空比按 ETSI EN 300 220-1 测量。ETSI EN 300 220-1 V3.1.1 (2017-02) 第 5.4.1 和 5.4.2 条：除非另有规定，观测时长为 1 小时。[etsi.org](https://www.etsi.org/deliver/etsi_en/300200_300299/30022001/03.01.01_60/en_30022001v030101p.pdf) |
-| `ID_920_923` | 级别许可 | Peraturan Menteri Komunikasi dan Informatika Nomor 2 Tahun 2023 tentang Penggunaan Spektrum Frekuensi Radio Berdasarkan Izin Kelas，2023 年 3 月 21 日颁布，Lampiran II bagian II nomor 2（相同的 EIRP、宽度和占空比）及 Pasal 11 ayat (1)–(3)：设备须满足技术标准，并以证书证明。[jdih.komdigi.go.id](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) |
+| `ID_920_923` | 类别许可 | PM 2/2023 Pasal 11 ayat (1)–(4) 要求满足技术标准和适用的运行条件。PM 2/2025 Pasal I angka 2 替换附件。新 Lampiran II bagian II nomor 2 保留 920–923 MHz 的 EIRP、信道宽度和占空比限值，未规定额外的传导功率、驻留、跳频或先听后说限制。[PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://jdih.komdigi.go.id/produk_hukum/view/id/949) |
 | `US_FCC_15_249` | 频段、基波场强、测量距离 | 47 CFR Ch. I (10-1-25 Edition) 15.249(a) 和 (c)：902–928 MHz，3 m 处 50 mV/m。[govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) |
 | `US_FCC_15_249` | EIRP | 推导值，并非法规原文：远场中 EIRP = (E·d)²/30 = 0.75 mW = −1.25 dBm，向下取整为 −1.3 dBm。合规以场强测量为准。 |
-| `US_FCC_15_247_FHSS` | 信道数、驻留、宽度、功率、天线 | 47 CFR Ch. I (10-1-25 Edition) 15.247(a)(1)(i)、(b)(2) 和 (b)(4)。[govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf) |
-| `EU_868_SRD` | 全部 | NOT VERIFIED。未取得欧盟法规文件，数值为占位，该配置永不允许发射。 |
+| `US_FCC_15_249` | 发射与信道接入 | § 15.249(a)、(c)–(e) 规定场强及发射限值，未规定额外的信道宽度、传导功率、驻留、占空比、跳频或先听后说限制。§ 15.249(d) 对非谐波带外发射采用低于基波 50 dB 或达到 § 15.209 限值两者中所需的较小衰减。两种美国方案均应按 § 15.201(b) 核实设备授权。[§ 15.249](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) · [§ 15.201](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-201.pdf) |
+| `US_FCC_15_247_FHSS` | 信道数、驻留、宽度、功率、天线 | § 15.247(a)(1)(i) 规定 902–928 MHz，实测 20 dB 带宽小于 250 kHz 时须至少使用 50 个信道，20 秒内每信道占用不超过 0.4 秒。250–500 kHz 方案须至少使用 25 个信道，10 秒内每信道不超过 0.4 秒。§ 15.247(b)(2)、(b)(4) 规定至少 50 个信道时传导功率上限为 1 W（少于 50 个时为 0.25 W），天线增益超过 6 dBi 时按超出量逐 dB 降额。这一方案无额外占空比或先听后说限制。§ 15.247(a)(1)、(g)–(h) 规定跳频运行；§ 15.247(a)(2)、(b)(3)、(d)、(e) 规定数字调制的带宽、功率、发射及功率谱密度。[§ 15.247](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf) |
+| `EU_868_SRD` | 频段、功率和信道接入 | 欧盟决定 2006/771/EC 附件表 2 第 48 项给出 868–868.6 MHz、25 mW ERP 及 1 % 占空比方案。附件的占空比定义采用连续 1 小时观测窗口。第 48 项未规定额外的信道宽度、传导功率、跳频或驻留限制。按偶极子增益 2.15 dB 换算，25 mW ERP 向下取整为 16.1 dBm EIRP。[EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123) |
 
 印度尼西亚的部长决定为扫描件，表格内容从页面图像读取。Pasal 11 规定的设备认证不在固件检查范围内。
 
@@ -63,7 +81,7 @@
 | 8 | 整个 125 kHz 信道位于配置频段和板卡频段内 | `rf_channel_not_permitted` |
 | 9 | 信道宽度允许 | `rf_bandwidth_not_permitted` |
 | 10 | 需要带通滤波器的网关已声明装有滤波器 | `rf_band_filter_required` |
-| 11 | 请求功率 + 1.0 dB 余量 ≤ 传导限值 | `rf_conducted_power_exceeds_limit` |
+| 11 | 请求功率在 −9 至 22 dBm 内，加 1.0 dB 余量并计入适用的天线降额后满足传导限值 | `invalid_tx_power`、`rf_conducted_power_exceeds_limit` |
 | 12 | 请求功率 + 1.0 dB + 天线增益 − 馈线损耗 ≤ 本角色 EIRP 限值 | `rf_eirp_exceeds_limit` |
 | 13 | 最长报文（SF9 下 237 B 的 Grant，1.168 秒）不超过驻留和占空比限值 | `rf_dwell_exceeds_limit`、`rf_duty_cycle_below_one_packet` |
 
@@ -103,17 +121,18 @@
 - **规则。** 区域配置为每个角色给出最多两条规则：占空比（每个统计窗口的上限）和信道驻留（每个窗口内的占用）。
   每条规则限定任意窗口内的发射时间上限。
 - **滑动窗口。** 核算器每个窗口保留 64 个桶，每次发射计入其结束时刻所在的桶，求和时取 65 个桶。因此总和覆盖
-  以当前时刻结束的每个窗口，最多多算一个桶（1 小时窗口为 56.25 秒）。核算器可能提前拒绝，绝不会迟于限值。
-  只有以本次发射结束的窗口仍在限值内时才准许发射。
+  以当前时刻结束的每个窗口，最多多算一个桶（1 小时窗口为 56.25 秒）。核算器按发射开始时的窗口检查整个新报文，
+  即使旧桶在发射期间过期也如此。发射完成或超过预计结束时刻之前，待确认的用量单独保存，不写入环形桶。
+  退回因错过发射期限而取消的用量时，仍在窗口内的旧用量得以保留。
 - **计入时间。** 准许时计入当前 SF 下的计算空口时间。在 SET_TX 之前就已过期的发射会退回。TX_DONE 时，从发射调用
-  起测得的时间因准备和中断延迟会超过计算值，超出部分也计入。TX 超时按整个 2 秒硬件期限计入。
+  起测得的时间因准备和中断延迟会超过计算值，全部用量及超出部分移到结束时刻所在桶。TX 超时按整个 2 秒硬件期限计入。
 - **实际与预留时间。** `tx_us` 统计已计入的发射时间，`reserved_tx_us` 统计链路已准入帧的最坏发射时间，
   `calendar_us` 统计这些帧占用的日程时间。`AIRTIME` 连同 `refused` 和 `frames_deferred` 报告三者。
   预算用尽时，`RF_PROFILE` 仍可能显示 `tx_allowed=1`。统计实际发出的机会前，查看 `AIRTIME` 的 `available_us` 和发射结果。
 - **帧准入。** 发送 Beacon 前，网关为选择器将要组成的分组预留 Beacon、Grant 和四个位图；发送 Request 前，客户端
   预留 Request 和四次 SF10 DATA 尝试。预算不足时网关跳过当前格点，在下一帧重新检查。客户端暂不发送 Request，样本保留在队列中。
 - **复位。** 复位会丢失历史记录，板卡也没有断电后仍运行的时钟。因此核算器在启动时计入完整限值，相当于复位前刚用完
-  全部预算。在 1 小时占空比下，任何复位、看门狗复位或断电上电后，板卡在 3656.25 秒内不发射。持久化记录只有在
+  全部预算。在 1 小时占空比下，复位后板卡静默至少 3600 秒，最多 3656.25 秒，具体取决于桶的对齐。持久化记录只有在
   对预算做有界的预写并配合断电后仍运行的时钟时才能缩短该等待；本固件两者都没有，因此不声称更短的等待。
 
 <a name="schedule-feasibility"></a>
@@ -124,6 +143,11 @@
 的发射时间，客户端帧需要 `clientFrameTxUs(ceiling)`。任一超过规则限值时，板卡停留在配置模式，原因为
 `schedule_gateway_frame_exceeds_access_rule` 或 `schedule_client_frame_exceeds_access_rule`。否则 `SCHEDULE_CONFIG`
 报告最坏帧发射时间、每个窗口的网关帧数以及占空比允许的平均帧间隔。
+
+运行 `python tools/regional_profiles.py` 可离线生成 JSON 合规报告。报告按角色和 SF 给出每小时名义请求发射时间、
+每帧预留上限，以及相对占空比或驻留限值的余量。载荷上限为 64 B、周期为 15 秒时，节流前全 SF7 网关的请求为
+891.126 秒/小时，SF10 客户端为 1241.088 秒/小时。相对 36 秒/小时限值，余量分别为 −855.126 和 −1205.088 秒/小时。
+EIRP、天线增益、占用带宽及发射指标均为 NOT MEASURED。
 
 以下为 `python tools/model_multiclient.py --regulatory` 的模型输出（解析模型；空口时间来自物理层公式；不含实测时序）。
 服务间隔指每个登记客户端各被服务一次所需的时间。在 `ID_920_923` 下，它由网关 1 % 的预算决定，即每小时 36 秒发射。
@@ -141,7 +165,7 @@
 | 128 | SF10 | 128 | 438.567 秒 | 1,920 秒 | 43,857 秒 |
 
 载荷为 32 B。只登记一个客户端时，受限于客户端自身预算：最坏帧（一个 Request 加四次 DATA，均为 SF10）需要 4.188 秒，
-每小时可容纳 8 帧。`ID_920_923` 下每次复位后另加 3,656 秒。网关控制发射占主导，因此载荷上限对结果影响很小：
+每小时可容纳 8 帧。`ID_920_923` 下每次复位后最多另加 3,656.25 秒。网关控制发射占主导，因此载荷上限对结果影响很小：
 128 个 SF7 客户端在 16、32、64 B 下的服务间隔均为 15,956 秒。
 
 模型会明确拒绝不可行的部署。例如 `--profile ID_920_923 --registered 128 --max-service-s 3600` 以
@@ -209,7 +233,7 @@ SF9 −12.5 dB、SF10 −15 dB SNR）且两端接收机相同，各报文的链�
 | 硬件 TX 超时 | 2 秒 | 最长 DATA 1.108 秒 + 160 ms 保护 < 2 秒，编译期断言 | 计算 |
 | 功率余量 | 1.0 dB | 传导功率超出请求功率的量 | 暂定 |
 | 核算器多算 | ≤ 1 个桶 | 窗口的 1/64 | 设计界限 |
-| 复位后静默 | 窗口 + 1 个桶 | 1 小时窗口为 3,656.25 秒 | 设计界限 |
+| 复位后静默 | 窗口至窗口 + 1 个桶 | 1 小时窗口为 3,600 至 3,656.25 秒 | 设计界限 |
 | 信标签名提前量 | 220 ms | 签名控制帧发射窗口，在格点之前 | 推导 |
 | 信标发射窗口 | 60 ms | Request 与 DATA 发射窗口，在格点之后 | 由暂定项推导 |
 | 信标新鲜度界限 | 80 ms + 间隔的 100 ppm | 两次发射窗口的偏差加 SF 切换提前量；假定的时钟误差 | 暂定 |

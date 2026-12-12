@@ -1,0 +1,27 @@
+64 floor records across 16 seed and ADR-rule runs, 400 frames per run. The test built one seed per process.
+iteration-066-turns-candidate-seed-41.log: exit=0
+iteration-066-turns-candidate-seed-42.log: exit=1
+iteration-066-turns-candidate-seed-43.log: exit=0
+iteration-066-turns-candidate-seed-44.log: exit=0
+iteration-066-turns-candidate-seed-45.log: exit=0
+iteration-066-turns-candidate-seed-46.log: exit=0
+iteration-066-turns-candidate-seed-47.log: exit=0
+iteration-066-turns-candidate-seed-48.log: exit=0
+41 LEGACY: waiting=0, latest delivery frame=283
+41 MARGIN_KALMAN: waiting=0, latest delivery frame=243
+42 LEGACY: waiting=0, latest delivery frame=333
+42 MARGIN_KALMAN: waiting=2, latest delivery frame=265
+43 LEGACY: waiting=0, latest delivery frame=286
+43 MARGIN_KALMAN: waiting=0, latest delivery frame=330
+44 LEGACY: waiting=0, latest delivery frame=275
+44 MARGIN_KALMAN: waiting=0, latest delivery frame=220
+45 LEGACY: waiting=0, latest delivery frame=232
+45 MARGIN_KALMAN: waiting=0, latest delivery frame=229
+46 LEGACY: waiting=0, latest delivery frame=365
+46 MARGIN_KALMAN: waiting=0, latest delivery frame=289
+47 LEGACY: waiting=0, latest delivery frame=265
+47 MARGIN_KALMAN: waiting=0, latest delivery frame=224
+48 LEGACY: waiting=0, latest delivery frame=277
+48 MARGIN_KALMAN: waiting=0, latest delivery frame=277
+16/16 seed/rule runs, 2/2048 waiting, max first delivery frame 365
+Gate exit code: 1

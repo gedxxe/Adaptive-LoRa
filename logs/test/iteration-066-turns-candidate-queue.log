@@ -1,0 +1,71 @@
+pio test -d .pio/turns-baseline-source -e native -f test_secure_link -v (candidate, production queue, same sample and bound)
+Collected 21 tests (test_adr_policy, test_airtime, test_bench_acceptance, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test\test_secure_link\test_main.cpp:1801:sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway:PASS
+test\test_secure_link\test_main.cpp:1802:client_beyond_sf9_uplink_joins_through_an_sf10_request_slot:PASS
+BOOSTED_JOIN,frames=4,data_attempt_sfs=1
+test\test_secure_link\test_main.cpp:1803:fresh_client_heard_in_a_boosted_slot_skips_the_climb:PASS
+test\test_secure_link\test_main.cpp:1805:missed_beacon_launch_does_not_spend_request_hold:PASS
+QUEUED_REPORT_RECOVERY,turns=13,bound=16
+test\test_secure_link\test_main.cpp:1808:queued_sample_delivers_when_an_exempt_clients_sf9_uplink_fails:PASS
+test\test_secure_link\test_main.cpp:1814:missed_beacon_launch_does_not_age_an_sf_trial:PASS
+
+-----------------------
+6 Tests 0 Failures 0 Ignored 
+OK
+
+------------- native:test_secure_link [PASSED] Took 72.88 seconds -------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_airtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_bench_acceptance      SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_delivery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_experiments           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fault_injection       SKIPPED
+heltec_wifi_lora_32_V3_secure  test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fuzz                  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_model_check           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_recovery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_scheduler             SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_airtime               SKIPPED
+native                         test_bench_acceptance      SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_delivery              SKIPPED
+native                         test_display               SKIPPED
+native                         test_experiments           SKIPPED
+native                         test_fault_injection       SKIPPED
+native                         test_frame_codec           SKIPPED
+native                         test_fuzz                  SKIPPED
+native                         test_model_check           SKIPPED
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_recovery              SKIPPED
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               SKIPPED
+native                         test_scheduler             SKIPPED
+native                         test_secure_link           PASSED    00:01:12.883
+native                         test_serial_logger         SKIPPED
+native                         test_sx1262_adapter        SKIPPED
+================== 6 test cases: 6 succeeded in 00:01:12.883 ==================
+exit=0

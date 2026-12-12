@@ -1,0 +1,25 @@
+Processing heltec_wifi_lora_32_V3_secure (platform: https://github.com/pioarduino/platform-espressif32/releases/download/55.03.311/platform-espressif32.zip; board: heltec_wifi_lora_32_V3; framework: arduino)
+--------------------------------------------------------------------------------
+Error in package configuration: TimeoutExpired: Command '['<PROFILE>\\.platformio\\penv\\Scripts\\uv.exe', 'pip', 'install', '--quiet', '--force-reinstall', '--python=<PROFILE>\\.platformio\\penv\\Scripts\\python.exe', '-e', '<PROFILE>\\.platformio\\packages\\tool-esptoolpy']' timed out after 60 seconds
+Library Manager: Installing jgromes/RadioLib @ 7.8.1
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Library Manager: RadioLib@7.8.1 has been installed!
+Error in package configuration: TimeoutExpired: Command '['<PROFILE>\\.platformio\\penv\\Scripts\\uv.exe', 'pip', 'install', '--quiet', '--force-reinstall', '--python=<PROFILE>\\.platformio\\penv\\Scripts\\python.exe', '-e', '<PROFILE>\\.platformio\\packages\\tool-esptoolpy']' timed out after 60 seconds
+Verbose mode can be enabled via `-v, --verbose` option
+Error in package configuration: TimeoutExpired: Command '['<PROFILE>\\.platformio\\penv\\Scripts\\uv.exe', 'pip', 'install', '--quiet', '--force-reinstall', '--python=<PROFILE>\\.platformio\\penv\\Scripts\\python.exe', '-e', '<PROFILE>\\.platformio\\packages\\tool-esptoolpy']' timed out after 60 seconds
+Reproducible build: SOURCE_DATE_EPOCH=1796997386
+TypeError: cannot unpack non-iterable NoneType object:
+  File "<PROFILE>\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 173:
+    env.SConscript("$BUILD_SCRIPT")
+  File "<PROFILE>\.platformio\packages\tool-scons\scons-local-4.8.1\SCons\Script\SConscript.py", line 620:
+    return _SConscript(self.fs, *files, **subst_kw)
+  File "<PROFILE>\.platformio\packages\tool-scons\scons-local-4.8.1\SCons\Script\SConscript.py", line 280:
+    exec(compile(scriptdata, scriptname, 'exec'), call_stack[-1].globals)
+  File "<PROFILE>\.platformio\platforms\espressif32@src-f8b6dfa6ef8ac4595c2269bd049911b5\builder\main.py", line 52:
+    PYTHON_EXE, esptool_binary_path = platform.setup_python_env(env)
+========================= [FAILED] Took 423.76 seconds =========================
+
+Environment                    Status    Duration
+-----------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  FAILED    00:07:03.762
+==================== 1 failed, 0 succeeded in 00:07:03.762 ====================

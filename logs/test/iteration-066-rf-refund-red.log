@@ -1,0 +1,5 @@
+Baseline 1cc2c5d: compile a direct AirtimeAccountant test for an expired launch at rollover.
+Compile exit code 0
+Prior charge after refund: 0 us (expected 18000000 us).
+Admitted another 18000001 us before rollover: yes (expected no).
+Regression exit code 1

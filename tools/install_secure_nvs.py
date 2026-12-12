@@ -15,7 +15,9 @@ import struct
 import sys
 from zlib import crc32
 
-from secure_provision import MANIFEST, NVS_SIZE, PARTITION_LABEL, generation_id
+from secure_provision import (CONFIG_MAGIC, CONFIG_SCHEMA, CREDENTIAL_MAGIC, LEGACY_CREDENTIAL_MAGIC,
+                              LEGACY_MANIFEST_FORMAT, MANIFEST, MANIFEST_FORMAT, MAX_CLIENTS, NVS_SIZE,
+                              PARTITION_LABEL, PROFILE_DIGEST_BYTES, generation_id, network_profile_digest)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,31 +107,124 @@ def holds_credentials(data):
 
 
 RECORD_HEADER = struct.Struct("<4sBHHHB")
+RECORD_PREFIX_BYTES = RECORD_HEADER.size + 16
+PROFILE_BINDING_FIRMWARE = b"security_profile_mismatch\0"
+
+
+def nvs_entries(data):
+    """Yield live NVS entry headers and their in-page payloads."""
+    if not data or len(data) != NVS_SIZE:
+        return
+    for start in range(0, len(data), SECTOR_SIZE):
+        page = data[start:start + SECTOR_SIZE]
+        if (page[:4] not in (b"\xf8\xff\xff\xff", b"\xfc\xff\xff\xff", b"\xfe\xff\xff\xff")
+                or int.from_bytes(page[28:32], "little") != crc32(page[4:28], 0xffffffff)):
+            continue
+        slot = 0
+        while slot < 126:
+            offset = 64 + slot * 32
+            header = page[offset:offset + 32]
+            span = header[2]
+            live = ((page[32 + slot // 4] >> (2 * (slot % 4))) & 3) == 2
+            valid = (1 <= span <= 126 - slot and int.from_bytes(header[4:8], "little")
+                     == crc32(header[:4] + header[8:], 0xffffffff))
+            if live and valid:
+                yield header, page[offset + 32:offset + span * 32]
+            slot += span if live and valid else 1
+
+
+def nvs_blob(data, namespace, key):
+    """Read a named blob, including ESP-IDF version 2 blobs split across pages."""
+    entries = list(nvs_entries(data))
+    indexes = [header[24] for header, _ in entries if header[:3] == b"\x00\x01\x01"
+               and header[8:24].split(b"\0", 1)[0] == namespace]
+    if len(indexes) != 1:
+        return None
+    chunks, roots = {}, []
+    for header, payload in entries:
+        if header[0] != indexes[0] or header[8:24].split(b"\0", 1)[0] != key:
+            continue
+        kind = header[1]
+        if kind == 0x48:
+            roots.append((int.from_bytes(header[24:28], "little"), header[28], header[29]))
+        elif kind in (0x41, 0x42):
+            length = int.from_bytes(header[24:26], "little")
+            if length > len(payload) or crc32(payload[:length], 0xffffffff) != int.from_bytes(header[28:32], "little"):
+                continue
+            index = header[3]
+            if index in chunks:
+                return None
+            chunks[index] = payload[:length]
+            if kind == 0x41:
+                roots.append((length, 1, index))
+    if len(roots) != 1:
+        return None
+    size, count, first = roots[0]
+    try:
+        blob = b"".join(chunks[index] for index in range(first, first + count))
+    except KeyError:
+        return None
+    return blob if len(blob) == size else None
 
 
 def credential_record(data):
-    """The wire-v7 credential record in an NVS image, or None.
-
-    An installed record is one NVS blob; its 28 B header lies inside one
-    32 B entry, and the keys follow it when the blob fits one page.
-    """
-    if not data:
+    """The live wire-v7 credential record in an NVS image, or None."""
+    record = nvs_blob(data, b"alora_sec", b"v7")
+    if not record or len(record) < RECORD_PREFIX_BYTES:
         return None
-    start = data.find(b"AL07")
-    if start < 0 or start + 28 > len(data):
+    magic, role, network, gateway, node, count = RECORD_HEADER.unpack_from(record)
+    if magic not in (LEGACY_CREDENTIAL_MAGIC, CREDENTIAL_MAGIC) or role not in (1, 2) or not 1 <= count <= MAX_CLIENTS:
         return None
-    _, role, network, gateway, node, count = RECORD_HEADER.unpack_from(data, start)
-    keys = data[start + 28 + 32:start + 28 + 32 + 16 * count] if role == 1 else b""
+    keys_end = RECORD_PREFIX_BYTES + (32 + 16 * count if role == 1 else 65 + 16)
+    bound = magic == CREDENTIAL_MAGIC
+    if len(record) != keys_end + (PROFILE_DIGEST_BYTES if bound else 0):
+        return None
+    keys = record[RECORD_PREFIX_BYTES + 32:keys_end] if role == 1 else b""
     return {"role": role, "network": network, "gateway": gateway, "node": node, "count": count,
-            "generation": generation_id(data[start + 12:start + 28]), "keys": keys}
+            "generation": generation_id(record[12:RECORD_PREFIX_BYTES]), "keys": keys,
+            "profile_digest": record[keys_end:] if bound else None}
+
+
+def check_profile_binding(image, manifest, firmware):
+    record = credential_record(image)
+    if record is None:
+        raise ValueError("the image lacks a readable credential record")
+    digest = record["profile_digest"]
+    if digest is None:
+        if manifest and manifest.get("format") == MANIFEST_FORMAT:
+            raise ValueError("the image lacks the manifest's credential profile binding")
+        return
+    if not manifest or manifest.get("format") != MANIFEST_FORMAT:
+        raise ValueError("profile-bound credentials require their generation manifest")
+    try:
+        expected = network_profile_digest(manifest["network_profile"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("invalid network profile in the generation manifest") from error
+    if digest != expected or record["generation"] != manifest.get("generation"):
+        raise ValueError("credential generation or network profile differs from the manifest")
+    role = nvs_blob(image, b"alora_v7cfg", b"device")
+    if not role or len(role) != 36 or struct.unpack_from("<IH", role) != (CONFIG_MAGIC, CONFIG_SCHEMA):
+        raise ValueError("profile-bound credentials require a schema 3 role record")
+    role_profile = {"frequency_khz": struct.unpack_from("<I", role, 20)[0],
+                    "tx_power_dbm": struct.unpack_from("<b", role, 24)[0],
+                    "payload_bytes": role[14], "regional_profile_id": role[25]}
+    if network_profile_digest(role_profile) != expected:
+        raise ValueError("role record network profile differs from the manifest")
+    if PROFILE_BINDING_FIRMWARE not in firmware:
+        raise ValueError("the selected firmware cannot load profile-bound credentials")
 
 
 def check_lineage(current, image, manifest, *, allow_unrelated=False, allow_reinstate=False):
     """Refuse an installation that would roll back a credential generation or undo a revocation."""
     board, new = credential_record(current), credential_record(image)
+    if board is None and holds_credentials(current) and not allow_unrelated:
+        raise ValueError("the installed credential generation could not be read. Use --allow-unrelated only "
+                         "after verifying the intended replacement")
     if board is None or new is None:
         return
     if board["generation"] == new["generation"]:
+        if board["profile_digest"] != new["profile_digest"]:
+            raise ValueError("the network profile changed within the same credential generation")
         if board["role"] == new["role"] == 1 and not allow_reinstate:
             for position in range(min(board["count"], new["count"])):
                 old_key = board["keys"][16 * position:16 * position + 16]
@@ -154,7 +249,10 @@ def verified_manifest(path, image):
     except (OSError, ValueError) as error:
         raise ValueError(f"cannot read {MANIFEST} next to the image ({error}). "
                          "Use --legacy-image only for an image made before generation manifests") from error
-    if manifest.get("images", {}).get(path.name) != sha256(image).hexdigest():
+    if not isinstance(manifest, dict) or manifest.get("format") not in (LEGACY_MANIFEST_FORMAT, MANIFEST_FORMAT):
+        raise ValueError(f"{MANIFEST} has an unsupported format")
+    images = manifest.get("images")
+    if not isinstance(images, dict) or images.get(path.name) != sha256(image).hexdigest():
         raise ValueError(f"{path.name} differs from its generation manifest; do not install it")
     return manifest
 
@@ -167,6 +265,8 @@ def install(esptool, port, table, firmware, image, apply, *, replace=False, migr
         raise ValueError("build the secure firmware in the selected build directory")
     if not migrate and (not holds_credentials(image) or image[-SECTOR_SIZE:] != b"\xff" * SECTOR_SIZE):
         raise ValueError("expected a generated 20 KiB secure NVS image")
+    if not migrate:
+        check_profile_binding(image, manifest, firmware)
 
     with esptool.detect_chip(port=port) as rom:
         if rom.CHIP_NAME != "ESP32-S3":

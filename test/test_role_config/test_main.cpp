@@ -358,9 +358,9 @@ void test_rf_profile_presence_and_revision() {
 // access methods the firmware cannot perform, before any other limit.
 void test_rf_profile_hardware_compatibility() {
     auto c = indonesia(DeviceRole::CLIENT, 14, 20);
-    c.site = {regulatory::ProfileId::EU_868_SRD, 1, 0, 0, false};
+    c.site = {regulatory::ProfileId::EU_868_SRD, 2, 0, 0, false};
     TEST_ASSERT_EQUAL_STRING("rf_band_outside_board", validateConfig(c));
-    c.site = {regulatory::ProfileId::US_FCC_15_247_FHSS, 1, 0, 0, false};
+    c.site = {regulatory::ProfileId::US_FCC_15_247_FHSS, 2, 0, 0, false};
     c.rf.frequencyKhz = 915000;
     TEST_ASSERT_EQUAL_STRING("rf_hopping_required", validateConfig(c));
     // Synthetic profiles for the rules the shipped table does not exercise.
@@ -422,6 +422,39 @@ void test_rf_profile_eirp_limits_per_role() {
     c = indonesia(DeviceRole::CLIENT, 0, 0, regulatory::kMaxFeederLossDdb + 1);
     TEST_ASSERT_EQUAL_STRING("invalid_feeder_loss", validateConfig(c));
 }
+
+void test_us_profile_edges_and_board_power_bounds() {
+    using namespace regulatory;
+    const auto& p = *find(ProfileId::US_FCC_15_249);
+    const auto site = test::attenuatedSite();
+    TEST_ASSERT_EQUAL_UINT32(0, p.maxBandwidthHz);
+    for (bool gateway : {false, true}) {
+        for (uint32_t khz : {902063u, 927937u}) {
+            for (int8_t dbm : {int8_t(-9), int8_t(22)})
+                TEST_ASSERT_NULL(checkRfProfile(p, site, {khz, dbm}, gateway));
+        }
+        for (uint32_t khz : {902062u, 927938u})
+            TEST_ASSERT_EQUAL_STRING("rf_channel_not_permitted", checkRfProfile(p, site, {khz, -9}, gateway));
+        for (int8_t dbm : {int8_t(-10), int8_t(23)})
+            TEST_ASSERT_EQUAL_STRING("invalid_tx_power", checkRfProfile(p, site, {915000, dbm}, gateway));
+        auto typical = site;
+        typical.antennaGainDdbi = 0;
+        typical.feederLossDdb = 0;
+        TEST_ASSERT_EQUAL_STRING("rf_eirp_exceeds_limit", checkRfProfile(p, typical, {}, gateway));
+        typical.antennaGainDdbi = 7;
+        TEST_ASSERT_NULL(checkRfProfile(p, typical, {915000, -3}, gateway));  // Exactly -1.3 dBm.
+        typical.antennaGainDdbi = 8;
+        TEST_ASSERT_EQUAL_STRING("rf_eirp_exceeds_limit", checkRfProfile(p, typical, {915000, -3}, gateway));
+    }
+    auto fhss = *find(ProfileId::US_FCC_15_247_FHSS);
+    // Exercise the derating guard in isolation. The shipped row rejects fixed-channel use.
+    fhss.minChannels = 1;
+    auto directed = site;
+    directed.antennaGainDdbi = 130;
+    TEST_ASSERT_EQUAL_STRING("rf_dwell_exceeds_limit", checkRfProfile(fhss, directed, {915000, 22}, false));
+    ++directed.antennaGainDdbi;
+    TEST_ASSERT_EQUAL_STRING("rf_conducted_power_exceeds_limit", checkRfProfile(fhss, directed, {915000, 22}, false));
+}
 // Property: every shipped profile that permits transmission has a verified
 // source, overlaps the board band and allows at least one packet per window.
 void test_every_shipped_profile_is_consistent() {
@@ -465,6 +498,7 @@ int main() {
     RUN_TEST(test_rf_profile_hardware_compatibility);
     RUN_TEST(test_rf_profile_channel_edges);
     RUN_TEST(test_rf_profile_eirp_limits_per_role);
+    RUN_TEST(test_us_profile_edges_and_board_power_bounds);
     RUN_TEST(test_every_shipped_profile_is_consistent);
     return UNITY_END();
 }

@@ -1,0 +1,5 @@
+python tools/check_consistency.py
+PASS: selected current-document consistency (0 errors)
+Exit code 0
+python -m tools.experiments.claims --check
+Exit code 0

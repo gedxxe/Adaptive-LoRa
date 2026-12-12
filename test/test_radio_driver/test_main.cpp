@@ -4,6 +4,7 @@
 #include <initializer_list>
 #include <limits>
 #include "common/radio/radio_driver.h"
+#include "common/protocol/multiclient_protocol.h"
 #include "../support/fake_radio_hardware.h"
 
 using namespace adaptive_lora;
@@ -563,6 +564,113 @@ void test_without_rules_every_transmission_is_admitted() {
     TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, 0));
     TEST_ASSERT_TRUE(f.d.reserveFrame(0, UINT32_MAX, 15000000));
 }
+
+void test_profile_packet_and_frame_budgets() {
+    using namespace multiclient;
+    using regulatory::ProfileId;
+    for (const auto& profile : regulatory::kProfiles) {
+        for (bool gateway : {false, true}) {
+            const auto rules = regulatory::accessRules(profile, gateway);
+            const uint64_t budget = profile.id == ProfileId::US_FCC_15_247_FHSS ? 400000 :
+                profile.id == ProfileId::US_FCC_15_249 ? UINT64_MAX : 36000000;
+            for (uint8_t sf = 7; sf <= 10; ++sf) {
+                const uint32_t packets[] = {
+                    gateway ? beaconAir(kMaxClients) : requestAir(requestSfFor(sf)),
+                    gateway ? grantAir(kMaxClients) : dataAir(kMaxData, sf),
+                    gateway ? feedbackAir(kMaxClients) : dataAir(kMaxData, sf),
+                };
+                const uint32_t frame = gateway ? packets[0] + packets[1] + kAttempts * packets[2]
+                                               : packets[0] + kAttempts * packets[1];
+                if (gateway) TEST_ASSERT_EQUAL_UINT32(gatewayFrameTxUs(kMaxClients), frame);
+                if (!gateway && sf == phy::maxDataSf) TEST_ASSERT_EQUAL_UINT32(clientFrameTxUs(kMaxData), frame);
+                AirtimeAccountant counter;
+                const uint64_t now = 3700000000ull;
+                for (const uint32_t packet : packets) {
+                    counter.configure(rules, 0);
+                    TEST_ASSERT_EQUAL_UINT64(budget, counter.availableUs(now));
+                    TEST_ASSERT_EQUAL(packet <= budget, counter.admit(now, packet));
+                }
+                counter.configure(rules, 0);
+                TEST_ASSERT_EQUAL(frame <= budget, counter.reserveFrame(now, frame, kAdaptivePeriodUs));
+            }
+        }
+    }
+}
+
+void test_profile_budget_exact_fill_and_window_boundary() {
+    using regulatory::ProfileId;
+    for (const auto id : {ProfileId::ID_920_923, ProfileId::US_FCC_15_247_FHSS, ProfileId::EU_868_SRD}) {
+        for (bool gateway : {false, true}) {
+            const auto rules = regulatory::accessRules(*regulatory::find(id), gateway);
+            const auto rule = id == ProfileId::US_FCC_15_247_FHSS ? rules.dwell : rules.duty;
+            const uint64_t window = id == ProfileId::US_FCC_15_247_FHSS ? 20000000 : 3600000000ull;
+            const uint32_t limit = id == ProfileId::US_FCC_15_247_FHSS ? 400000 : 36000000;
+            TEST_ASSERT_EQUAL_UINT64(window, rule.windowUs);
+            TEST_ASSERT_EQUAL_UINT64(limit, rule.limitUs);
+            const uint64_t bucket = window / AirtimeAccountant::kBucketsPerWindow;
+            const uint64_t bootExpiry = window + bucket;
+            AirtimeAccountant counter;
+            counter.configure(rules, 0);
+            TEST_ASSERT_FALSE(counter.admit(bootExpiry - 1, 2));  // Ends after the boot bucket expires.
+            TEST_ASSERT_FALSE(counter.admit(bootExpiry, limit + 1));
+            TEST_ASSERT_TRUE(counter.admit(bootExpiry, limit - 1));
+            TEST_ASSERT_TRUE(counter.admit(bootExpiry + limit - 1, 1));
+            TEST_ASSERT_FALSE(counter.admit(bootExpiry + limit, 1));
+            const uint64_t expiry = (bootExpiry + limit) / bucket * bucket + bootExpiry;
+            TEST_ASSERT_FALSE(counter.admit(expiry - 1, 2));  // Last charge remains until start clears it.
+            TEST_ASSERT_TRUE(counter.admit(expiry, limit));
+        }
+    }
+}
+
+void test_actual_completion_bucket_retains_the_full_packet() {
+    Fixture f; f.init();
+    f.d.configureAirtime(dutyRules(100, 1000000), 0);
+    constexpr uint64_t bucket = 100000000 / AirtimeAccountant::kBucketsPerWindow;
+    constexpr uint64_t boundary = 70 * bucket;
+    const auto air = headerAir();
+    TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, boundary - 1 - air));
+    f.h.signal(radio_irq::txDone); f.h.irqTimeValid = true; f.h.irqTimeUs = boundary + 1;
+    eventIs(f.d.poll(boundary + 1), RadioEventType::TX_DONE, 0);
+    TEST_ASSERT_EQUAL_UINT64(air + 2, f.d.airtime().usedUs(0, boundary + 64 * bucket));
+    TEST_ASSERT_EQUAL_UINT64(0, f.d.airtime().usedUs(0, boundary + 65 * bucket));
+}
+
+void test_refund_across_bucket_boundary_keeps_prior_airtime() {
+    using regulatory::ProfileId;
+    for (const auto id : {ProfileId::ID_920_923, ProfileId::US_FCC_15_247_FHSS, ProfileId::EU_868_SRD}) {
+        const auto rules = regulatory::accessRules(*regulatory::find(id), true);
+        const unsigned ruleIndex = rules.dwell.active() ? 1 : 0;
+        const auto rule = ruleIndex ? rules.dwell : rules.duty;
+        const uint64_t bucket = rule.windowUs / AirtimeAccountant::kBucketsPerWindow;
+        const uint64_t firstEnd = 70 * bucket + bucket / 2;
+        const uint64_t rollover = 135 * bucket;
+        const auto halfBudget = uint32_t(rule.limitUs / 2);
+
+        AirtimeAccountant counter;
+        counter.configure(rules, 0);
+        TEST_ASSERT_TRUE(counter.admit(firstEnd - halfBudget, halfBudget));
+        counter.complete(firstEnd, 0);
+        TEST_ASSERT_TRUE(counter.admit(rollover - 1, halfBudget));
+        counter.refund();
+        TEST_ASSERT_EQUAL_UINT64(halfBudget, counter.usedUs(ruleIndex, rollover - 1));
+        TEST_ASSERT_FALSE(counter.admit(rollover - 1, halfBudget + 1));
+        TEST_ASSERT_TRUE(counter.admit(rollover, uint32_t(rule.limitUs)));
+    }
+}
+
+void test_packet_charge_is_visible_immediately_after_early_completion() {
+    Fixture f; f.init();
+    const auto air = headerAir();
+    f.d.configureAirtime(dutyRules(100, air), 0);
+    constexpr uint64_t bucket = 100000000 / AirtimeAccountant::kBucketsPerWindow;
+    constexpr uint64_t boundary = 70 * bucket;
+    TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, boundary - air));
+    f.h.signal(radio_irq::txDone); f.h.irqTimeValid = true; f.h.irqTimeUs = boundary - 2;
+    eventIs(f.d.poll(boundary - 2), RadioEventType::TX_DONE, 0);
+    TEST_ASSERT_EQUAL_UINT64(air, f.d.airtime().usedUs(0, boundary - 1));
+    TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused, f.d.transmit(f.packet, kHeaderSize, boundary - 1));
+}
 }  // namespace
 
 void setUp() {}
@@ -648,6 +756,11 @@ int main(int, char**) {
     RUN_TEST(test_airtime_charges_the_current_spreading_factor);
     RUN_TEST(test_airtime_refunds_an_expired_launch_only);
     RUN_TEST(test_airtime_charges_measured_overrun_and_tx_timeout);
+    RUN_TEST(test_profile_packet_and_frame_budgets);
+    RUN_TEST(test_profile_budget_exact_fill_and_window_boundary);
+    RUN_TEST(test_actual_completion_bucket_retains_the_full_packet);
+    RUN_TEST(test_refund_across_bucket_boundary_keeps_prior_airtime);
+    RUN_TEST(test_packet_charge_is_visible_immediately_after_early_completion);
     RUN_TEST(test_without_rules_every_transmission_is_admitted);
     return UNITY_END();
 }

@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<PROFILE>\.platformio\packages\tool-esptoolpy\esptool\__init__.py", line 49, in <module>
+    from esptool.cli_util import (
+  File "<PROFILE>\.platformio\packages\tool-esptoolpy\esptool\cli_util.py", line 22, in <module>
+    class ChipType(click.Choice):
+                   ^^^^^^^^^^^^
+AttributeError: module 'rich_click' has no attribute 'Choice'

@@ -1,0 +1,13 @@
+bandwidth_khz=7.8,cases=32768,differing=32768,max_abs_diff_us=359730
+bandwidth_khz=10.4,cases=32768,differing=32768,max_abs_diff_us=269797
+bandwidth_khz=15.6,cases=32768,differing=32768,max_abs_diff_us=179865
+bandwidth_khz=20.8,cases=32768,differing=32768,max_abs_diff_us=134898
+bandwidth_khz=31.25,cases=32768,differing=0,max_abs_diff_us=0
+bandwidth_khz=41.7,cases=32768,differing=32768,max_abs_diff_us=33832
+bandwidth_khz=62.5,cases=32768,differing=0,max_abs_diff_us=0
+bandwidth_khz=125,cases=32768,differing=0,max_abs_diff_us=0
+bandwidth_khz=250,cases=32768,differing=0,max_abs_diff_us=0
+bandwidth_khz=500,cases=32768,differing=0,max_abs_diff_us=0
+compared=327680
+result=equal_on_bw31.25_62.5_125_250_500
+RadioLib crosscheck exit code 0
