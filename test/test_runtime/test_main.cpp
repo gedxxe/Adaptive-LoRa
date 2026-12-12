@@ -194,9 +194,7 @@ void legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent() {
     TEST_ASSERT_GREATER_THAN_UINT(0, client.radio.count(HardwareCall::START_RX));
     TEST_ASSERT_EQUAL_UINT(0, client.radio.count(HardwareCall::START_TX));
     TEST_ASSERT_TRUE(client.logged("event=CONFIG_VALID"));
-    TEST_ASSERT_TRUE(client.logged("event=SECURITY_WARNING"));
-    TEST_ASSERT_TRUE(client.logged("result=legacy_unbound_profile"));
-    TEST_ASSERT_TRUE(client.logged("profile_binding=legacy"));
+    TEST_ASSERT_TRUE(client.logged("profile_binding=legacy,warning=legacy_unbound_profile"));
     TEST_ASSERT_FALSE(client.logged("event=CONFIG_INVALID"));
     TEST_ASSERT_FALSE(client.logged("event=V3_DROP"));
 }
@@ -214,7 +212,7 @@ void bound_credentials_run_only_with_the_generation_profile() {
     gateway.runtime.setup();
     runToFirstBeacon(gateway);
     TEST_ASSERT_TRUE(gateway.logged("profile_binding=bound"));
-    TEST_ASSERT_FALSE(gateway.logged("event=SECURITY_WARNING"));
+    TEST_ASSERT_FALSE(gateway.logged("warning=legacy_unbound_profile"));
 
     expected.role = DeviceRole::CLIENT;
     expected.nodeId = 2;
@@ -228,7 +226,7 @@ void bound_credentials_run_only_with_the_generation_profile() {
         Device client;
         client.nvs.provision(variants[i], kPopulationLimit, digest);
         client.runtime.setup();
-        client.loops(20);
+        client.loops(100);  // Drain the boot/status log at the native serial write limit.
         if (i == 0) {
             TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
             TEST_ASSERT_TRUE(client.logged("profile_binding=bound"));
@@ -237,7 +235,7 @@ void bound_credentials_run_only_with_the_generation_profile() {
             TEST_ASSERT_TRUE(client.logged("event=CONFIG_INVALID"));
             TEST_ASSERT_TRUE(client.logged("result=security_profile_mismatch"));
             TEST_ASSERT_TRUE(client.logged("mode=PROVISIONING,radio=disabled"));
-            TEST_ASSERT_FALSE(client.logged("event=SECURITY_WARNING"));
+            TEST_ASSERT_FALSE(client.logged("warning=legacy_unbound_profile"));
         }
         TEST_ASSERT_EQUAL_UINT(0, client.nvs.roleWrites);
     }

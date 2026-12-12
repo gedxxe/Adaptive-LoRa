@@ -125,9 +125,9 @@ under `network_profile`. The installer checks the manifest against both
 records before connecting to the board. The role schema and wire version
 stay at 3 and 7, respectively.
 
-Older `AL07` credentials still load with a valid role record. Boot logs
-`SECURITY_WARNING` with `legacy_unbound_profile`, and `SECURE_PROFILE`
-reports `profile_binding=legacy`. New credentials that pass the check
+Older `AL07` credentials still load with a valid role record. The boot
+`SECURE_PROFILE` line reports `profile_binding=legacy` and
+`warning=legacy_unbound_profile`. New credentials that pass the check
 report `profile_binding=bound`.
 
 ## Schedulability and memory

@@ -1,0 +1,293 @@
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 21 tests
+
+Processing test_adr_policy in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_adr_policy\test_main.cpp:443: adr_classifies_only_eligible_reports	[PASSED]
+test\test_adr_policy\test_main.cpp:444: adr_ewma_holds_missing_samples_and_prefers_request_snr	[PASSED]
+test\test_adr_policy\test_main.cpp:445: adr_kalman_converges_and_predicts_missing_samples	[PASSED]
+test\test_adr_policy\test_main.cpp:446: adr_margin_gates_weak_and_unconfirmed_loss	[PASSED]
+test\test_adr_policy\test_main.cpp:447: adr_ignores_absence_and_keeps_estimate_across_an_sf_change	[PASSED]
+test\test_adr_policy\test_main.cpp:448: adr_hysteresis_waits_for_good_margin_and_keeps_probe_rollback	[PASSED]
+test\test_adr_policy\test_main.cpp:449: adr_probe_expires_independently_of_success_and_observation_counts	[PASSED]
+test\test_adr_policy\test_main.cpp:450: adr_rejects_invalid_or_unreachable_tuning_values	[PASSED]
+test\test_adr_policy\test_main.cpp:451: recovery_probe_respects_airtime_deadline_and_cooldown	[PASSED]
+test\test_adr_policy\test_main.cpp:452: recovery_requires_a_matching_delivery_from_the_current_trial	[PASSED]
+test\test_adr_policy\test_main.cpp:453: fresh_session_climbs_after_one_miss	[PASSED]
+test\test_adr_policy\test_main.cpp:454: fresh_session_keeps_its_sf10_trial_until_the_deadline	[PASSED]
+test\test_adr_policy\test_main.cpp:455: sf10_trial_survives_one_loss_only_with_the_retry_option	[PASSED]
+test\test_adr_policy\test_main.cpp:456: sf10_trial_rolls_back_when_the_request_is_too_weak_for_sf10	[PASSED]
+test\test_adr_policy\test_main.cpp:457: request_start_picks_the_lowest_supported_sf_only_when_enabled	[PASSED]
+test\test_adr_policy\test_main.cpp:458: boosted_request_starts_a_fresh_session_at_sf10	[PASSED]
+test\test_adr_policy\test_main.cpp:459: boosted_request_with_an_sf9_margin_keeps_the_sf	[PASSED]
+test\test_adr_policy\test_main.cpp:460: early_downshift_tries_a_lower_sf_after_the_lock_count	[PASSED]
+------------- native:test_adr_policy [PASSED] Took 176.47 seconds -------------
+
+Processing test_airtime in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_airtime\test_main.cpp:169: engine_matches_the_independent_python_reference_over_the_whole_grid	[PASSED]
+test\test_airtime\test_main.cpp:170: engine_equals_the_revision_2_closed_form_for_the_scheduled_phy	[PASSED]
+test\test_airtime\test_main.cpp:171: engine_reproduces_known_values	[PASSED]
+test\test_airtime\test_main.cpp:172: ldro_follows_the_symbol_time	[PASSED]
+test\test_airtime\test_main.cpp:173: airtime_properties_hold_over_the_grid	[PASSED]
+test\test_airtime\test_main.cpp:174: invalid_parameters_have_no_airtime	[PASSED]
+--------------- native:test_airtime [PASSED] Took 428.31 seconds ---------------
+
+Processing test_bench_acceptance in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_bench_acceptance\test_main.cpp:136: rotating_group_produces_joinable_serial	[PASSED]
+test\test_bench_acceptance\test_main.cpp:137: freshness_group_produces_joinable_serial	[PASSED]
+test\test_bench_acceptance\test_main.cpp:138: pair_recovers_from_both_resets	[PASSED]
+---------- native:test_bench_acceptance [PASSED] Took 3536.10 seconds ----------
+
+Processing test_config_store in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_config_store\test_main.cpp:482: test_load_valid_client_and_preserved_fields	[PASSED]
+test\test_config_store\test_main.cpp:483: test_load_valid_gateway	[PASSED]
+test\test_config_store\test_main.cpp:484: test_load_begin_failure_has_no_end_or_reads	[PASSED]
+test\test_config_store\test_main.cpp:485: test_load_missing_key	[PASSED]
+test\test_config_store\test_main.cpp:486: test_load_empty_blob	[PASSED]
+test\test_config_store\test_main.cpp:487: test_load_all_undersized_blobs_close_without_read	[PASSED]
+test\test_config_store\test_main.cpp:488: test_load_oversized_lengths_never_read_buffer	[PASSED]
+test\test_config_store\test_main.cpp:489: test_load_all_short_read_counts_leave_output_unchanged	[PASSED]
+test\test_config_store\test_main.cpp:490: test_load_overreported_read_count_is_rejected	[PASSED]
+test\test_config_store\test_main.cpp:491: test_load_invalid_magic_with_valid_hash	[PASSED]
+test\test_config_store\test_main.cpp:492: test_load_invalid_checksum	[PASSED]
+test\test_config_store\test_main.cpp:493: test_load_valid_hash_unsupported_schema	[PASSED]
+test\test_config_store\test_main.cpp:494: test_load_valid_hash_invalid_role	[PASSED]
+test\test_config_store\test_main.cpp:495: test_load_valid_hash_invalid_network	[PASSED]
+test\test_config_store\test_main.cpp:496: test_load_valid_hash_invalid_node	[PASSED]
+test\test_config_store\test_main.cpp:497: test_load_valid_hash_invalid_gateway	[PASSED]
+test\test_config_store\test_main.cpp:498: test_load_gateway_id_mismatch	[PASSED]
+test\test_config_store\test_main.cpp:499: test_load_client_id_conflict	[PASSED]
+test\test_config_store\test_main.cpp:500: test_load_valid_hash_invalid_intervals	[PASSED]
+test\test_config_store\test_main.cpp:501: test_load_each_reserved_byte_with_valid_hash	[PASSED]
+test\test_config_store\test_main.cpp:502: test_load_corruption_at_every_blob_byte	[PASSED]
+test\test_config_store\test_main.cpp:503: test_load_begin_failure_precedes_length_and_decode_errors	[PASSED]
+test\test_config_store\test_main.cpp:504: test_load_length_failure_precedes_corruption	[PASSED]
+test\test_config_store\test_main.cpp:505: test_load_short_read_precedes_decode_failure	[PASSED]
+test\test_config_store\test_main.cpp:506: test_load_corruption_then_schema_then_role_error_priority	[PASSED]
+test\test_config_store\test_main.cpp:507: test_load_readonly_exact_namespace_key_and_order	[PASSED]
+test\test_config_store\test_main.cpp:508: test_load_reports_the_stored_schema	[PASSED]
+test\test_config_store\test_main.cpp:509: test_load_of_a_record_without_profile_keeps_the_radio_off	[PASSED]
+test\test_config_store\test_main.cpp:510: test_save_client_exact_golden_blob_and_verification_order	[PASSED]
+test\test_config_store\test_main.cpp:511: test_save_gateway_roundtrip_and_exact_size	[PASSED]
+test\test_config_store\test_main.cpp:512: test_save_all_invalid_configs_rejected_before_storage	[PASSED]
+test\test_config_store\test_main.cpp:513: test_save_validation_error_precedes_open_error	[PASSED]
+test\test_config_store\test_main.cpp:514: test_save_open_failure_has_no_end_or_readback	[PASSED]
+test\test_config_store\test_main.cpp:515: test_save_zero_write_result	[PASSED]
+test\test_config_store\test_main.cpp:516: test_save_all_short_write_counts_close_without_readback	[PASSED]
+test\test_config_store\test_main.cpp:517: test_save_overreported_write_count_is_rejected	[PASSED]
+test\test_config_store\test_main.cpp:518: test_save_write_failure_precedes_scripted_readback_failure	[PASSED]
+test\test_config_store\test_main.cpp:519: test_save_write_failure_can_follow_backing_mutation_without_success	[PASSED]
+test\test_config_store\test_main.cpp:520: test_save_readback_open_failure_no_extra_end	[PASSED]
+test\test_config_store\test_main.cpp:521: test_save_readback_all_wrong_lengths	[PASSED]
+test\test_config_store\test_main.cpp:522: test_save_readback_all_short_read_counts	[PASSED]
+test\test_config_store\test_main.cpp:523: test_save_readback_overreported_count	[PASSED]
+test\test_config_store\test_main.cpp:524: test_save_readback_invalid_magic_with_valid_hash	[PASSED]
+test\test_config_store\test_main.cpp:525: test_save_readback_checksum_corruption	[PASSED]
+test\test_config_store\test_main.cpp:526: test_save_readback_unsupported_schema_propagates	[PASSED]
+test\test_config_store\test_main.cpp:527: test_save_readback_of_an_older_schema_fails_verification	[PASSED]
+test\test_config_store\test_main.cpp:528: test_save_readback_invalid_role_propagates	[PASSED]
+test\test_config_store\test_main.cpp:529: test_save_readback_invalid_device_ids_propagate	[PASSED]
+test\test_config_store\test_main.cpp:530: test_save_readback_reserved_bytes_propagate	[PASSED]
+test\test_config_store\test_main.cpp:531: test_save_readback_invalid_interval_propagates	[PASSED]
+test\test_config_store\test_main.cpp:532: test_save_different_valid_readback_reports_verify_failed	[PASSED]
+test\test_config_store\test_main.cpp:533: test_save_does_not_modify_input_configuration	[PASSED]
+test\test_config_store\test_main.cpp:534: test_failed_readback_reports_failure_even_if_new_bytes_are_present	[PASSED]
+test\test_config_store\test_main.cpp:535: test_save_client_then_load	[PASSED]
+test\test_config_store\test_main.cpp:536: test_save_gateway_then_load	[PASSED]
+test\test_config_store\test_main.cpp:537: test_save_updated_ids_and_hello_interval	[PASSED]
+test\test_config_store\test_main.cpp:538: test_invalid_save_preserves_existing_blob_and_key	[PASSED]
+test\test_config_store\test_main.cpp:539: test_failed_then_successful_sessions_do_not_leak_handles	[PASSED]
+test\test_config_store\test_main.cpp:540: test_repeated_role_updates_and_loads	[PASSED]
+test\test_config_store\test_main.cpp:541: test_firmware_adapter_uses_only_the_dedicated_partition	[PASSED]
+------------ native:test_config_store [PASSED] Took 271.74 seconds ------------
+
+Processing test_delivery in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------------- native:test_delivery [ERRORED] Took 6.71 seconds ---------------
+
+Processing test_display in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------------- native:test_display [ERRORED] Took 6.19 seconds ---------------
+
+Processing test_experiments in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_experiments [ERRORED] Took 8.06 seconds -------------
+
+Processing test_fault_injection in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+---------- native:test_fault_injection [ERRORED] Took 426.45 seconds ----------
+
+Processing test_frame_codec in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_frame_codec [ERRORED] Took 140.03 seconds ------------
+
+Processing test_fuzz in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+---------------- native:test_fuzz [ERRORED] Took 361.68 seconds ----------------
+
+Processing test_model_check in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_model_check [ERRORED] Took 815.08 seconds ------------
+
+Processing test_provisioning_console in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------- native:test_provisioning_console [ERRORED] Took 584.84 seconds --------
+
+Processing test_radio_driver in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_radio_driver [ERRORED] Took 744.65 seconds ------------
+
+Processing test_recovery in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------------- native:test_recovery [ERRORED] Took 10.51 seconds --------------
+
+Processing test_role_config in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_role_config [ERRORED] Took 8.49 seconds -------------
+
+Processing test_rotation in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------------- native:test_rotation [ERRORED] Took 6.34 seconds ---------------
+
+Processing test_runtime in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------------- native:test_runtime [ERRORED] Took 5.64 seconds ---------------
+
+Processing test_scheduler in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------------- native:test_scheduler [ERRORED] Took 5.76 seconds --------------
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_secure_link [ERRORED] Took 6.78 seconds -------------
+
+Processing test_serial_logger in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_serial_logger [ERRORED] Took 6.12 seconds ------------
+
+Processing test_sx1262_adapter in native environment
+--------------------------------------------------------------------------------
+Building...
+ModuleNotFoundError: No module named 'click':
+  File "[user-profile]\.platformio\penv\Lib\site-packages\platformio\builder\main.py", line 20:
+    import click
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_sx1262_adapter [ERRORED] Took 6.82 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment    Test                       Status    Duration
+-------------  -------------------------  --------  ------------
+native         test_adr_policy            PASSED    00:02:56.469
+native         test_airtime               PASSED    00:07:08.314
+native         test_bench_acceptance      PASSED    00:58:56.098
+native         test_config_store          PASSED    00:04:31.740
+native         test_delivery              ERRORED   00:00:06.713
+native         test_display               ERRORED   00:00:06.185
+native         test_experiments           ERRORED   00:00:08.057
+native         test_fault_injection       ERRORED   00:07:06.450
+native         test_frame_codec           ERRORED   00:02:20.032
+native         test_fuzz                  ERRORED   00:06:01.679
+native         test_model_check           ERRORED   00:13:35.075
+native         test_provisioning_console  ERRORED   00:09:44.845
+native         test_radio_driver          ERRORED   00:12:24.654
+native         test_recovery              ERRORED   00:00:10.508
+native         test_role_config           ERRORED   00:00:08.494
+native         test_rotation              ERRORED   00:00:06.339
+native         test_runtime               ERRORED   00:00:05.644
+native         test_scheduler             ERRORED   00:00:05.763
+native         test_secure_link           ERRORED   00:00:06.782
+native         test_serial_logger         ERRORED   00:00:06.122
+native         test_sx1262_adapter        ERRORED   00:00:06.824
+================= 104 test cases: 87 succeeded in 02:06:02.788 =================
+Exit code 1

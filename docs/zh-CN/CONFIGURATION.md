@@ -106,8 +106,8 @@ ADR-065 之前使用的架构 2 为 32 字节：偏移 24 之前的字段相同�
 各占一个无符号字节。格式 2 的 `generation.json` 在 `network_profile` 中记录这四项。
 安装工具在连接板卡前核对清单和两条记录。角色记录架构仍为 3，空口版本仍为 7。
 
-有效角色记录仍可加载旧 `AL07` 凭据。启动时 `SECURITY_WARNING` 报告 `legacy_unbound_profile`，
-`SECURE_PROFILE` 报告 `profile_binding=legacy`。通过校验的新凭据报告 `profile_binding=bound`。
+有效角色记录仍可加载旧 `AL07` 凭据。启动时 `SECURE_PROFILE` 报告 `profile_binding=legacy` 和
+`warning=legacy_unbound_profile`。通过校验的新凭据报告 `profile_binding=bound`。
 
 ## 可调度性与内存
 
