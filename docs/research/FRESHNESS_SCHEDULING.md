@@ -690,17 +690,26 @@ an explicit header and PHY CRC. Times are Gateway TX seconds for one
 productive frame. The hourly column divides a full 36 s allowance by the
 worst-case frame charge and rounds down. Actual hourly counts depend on
 Beacon-only turns, roster composition and accountant timing.
+Four bitmaps account for 62–65 % of the charge with one to three
+roster positions. The table also shows the packet charges through the
+eight-position protocol limit. Actual roster size depends on the SF
+and payload airtime that fit in the frame.
 
 | Roster | Beacon | Grant | One bitmap | Four bitmaps | Total | Bitmap share | Full frames per 36 s |
 |---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 0.615424 | 0.594944 | 0.553984 | 2.215936 | 3.426304 | 64.7 % | 10 |
 | 2 | 0.635904 | 0.676864 | 0.574464 | 2.297856 | 3.610624 | 63.6 % | 9 |
 | 3 | 0.656384 | 0.758784 | 0.574464 | 2.297856 | 3.713024 | 61.9 % | 9 |
+| 4 | 0.656384 | 0.840704 | 0.594944 | 2.379776 | 3.876864 | 61.4 % | 9 |
+| 5 | 0.676864 | 0.922624 | 0.615424 | 2.461696 | 4.061184 | 60.6 % | 8 |
+| 6 | 0.697344 | 1.004544 | 0.635904 | 2.543616 | 4.245504 | 59.9 % | 8 |
+| 7 | 0.697344 | 1.086464 | 0.656384 | 2.625536 | 4.409344 | 59.5 % | 8 |
+| 8 | 0.717824 | 1.168384 | 0.676864 | 2.707456 | 4.593664 | 58.9 % | 7 |
 
 `FR_ACK_EARLY` keeps all existing slot times and reserves the four
 bitmaps in advance. If the Gateway accepts every active Grant entry,
 it stops after completing that round's bitmap. A first-round stop saves
-1.662–1.723 s for the rosters above. A Client that missed that bitmap
+1.662–1.723 s for one to three roster positions. A Client that missed that bitmap
 cannot infer success or a retry grant. It listens through the remaining
 windows and closes with unresolved delivery when it receives no receipt.
 The MODEL retains the sample until a newer sample supersedes it or a
