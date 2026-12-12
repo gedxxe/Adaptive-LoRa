@@ -8,14 +8,17 @@ constexpr unsigned kLeaseBitmapBytes = (kPopulationLimit + 7) / 8;
 // Mode and calendar descriptor, challenge shard and presence, and one
 // DATA acceptance bit per position. The bitmap for a repeat is also set.
 constexpr unsigned kCheckpointBytes = kLeaseHeaderBytes + 5 + kLeaseBitmapBytes + kJoinSlots * secure::echoBytes;
+constexpr unsigned kAdrCheckpointBytes = kCheckpointBytes + (kPopulationLimit * 2 + 7) / 8;
 constexpr auto kOpeningAir = airAtSf(kLeaseHeaderBytes + 5, kControlSf);
 constexpr auto kCheckpointAir = airAtSf(kCheckpointBytes, kControlSf);
-static_assert(kCheckpointBytes <= kRadioPacketLimit, "The checkpoint fits one radio packet");
+constexpr auto kAdrCheckpointAir = airAtSf(kAdrCheckpointBytes, kControlSf);
+static_assert(kAdrCheckpointBytes <= kRadioPacketLimit, "The checkpoints fit one radio packet");
 
 using Slots = std::array<double, kPopulationLimit>;
 struct Receipt {
     uint32_t challengeBoot = 0;  // Exact challenge echo is abstracted into a live Request in this epoch.
     uint32_t dataBoot = 0;
+    uint32_t epoch = 0;
     uint64_t serial = 0;
 };
 struct LeasePeer {
@@ -34,13 +37,18 @@ struct LeaseSignal {
     double snr;
     bool decoded, captured = true;
 };
+struct Intent {
+    Sample sample;
+    float snr = kAdrMissingSnr;
+};
 
 class DutyLease {
 public:
     DutyLease(Environment& env, Access access)
         : e_(env), window_(access == Access::DUTY_WINDOW),
+          adaptive_(access == Access::DUTY_ADR_CALENDAR),
           windowSf_(networkSf()), epochUs_(epochLength()),
-          reservedUs_(window_ ? kOpeningAir + kCheckpointAir : kCheckpointAir) {}
+          reservedUs_(window_ ? kOpeningAir + kCheckpointAir : checkpointAir()) {}
 
     bool feasible() const {
         for (unsigned rule = 0; rule < 2; ++rule) {
@@ -59,6 +67,8 @@ public:
             while (e_.nextGatewayRestart() <= t) {
                 e_.resetGateway();
                 previous_ = {};
+                adr_ = {};
+                turn_ = 0;
                 joinCursor_ = 0;
             }
             FrameStats fs;
@@ -66,7 +76,8 @@ public:
             fs.write(e_.trace, lattice, t, true);
         }
         for (auto& node : e_.nodes) node.advance(e_.s, e_.measure, e_.measure.end);
-        return sizeof(peers_) + sizeof(previous_) + sizeof(joinCursor_);
+        return sizeof(peers_) + sizeof(previous_) + sizeof(joinCursor_) +
+            (adaptive_ ? sizeof(adr_) + sizeof(turn_) : 0);
     }
 
 private:
@@ -78,17 +89,27 @@ private:
     }
 
     uint8_t dataSf(uint16_t p) const {
+        if (adaptive_) return adr_[p].desired;
         return window_ ? windowSf_ : e_.nodes[p].config.sf;
+    }
+
+    uint32_t checkpointAir() const { return adaptive_ ? kAdrCheckpointAir : kCheckpointAir; }
+
+    uint32_t dataSlot(uint16_t p) const {
+        const auto sf = adaptive_ ? phy::maxDataSf : dataSf(p);
+        return dataAir(e_.s.ceiling + kRecordBytes, sf) + kSlotGuardUs;
     }
 
     uint32_t epochLength() const {
         const bool tight = e_.gateway.limitUs(0) * 100 <= e_.gateway.windowUs(0);
         const auto nominal = (window_ ? (tight ? 180u : 60u) : (tight ? 120u : 45u)) * kUsPerSecond;
-        uint64_t need = (window_ ? kOpeningAir + kCheckpointAir : kCheckpointAir) +
+        uint64_t need = (window_ ? kOpeningAir + kCheckpointAir : checkpointAir()) +
             2 * kControlLaunchUs + kAfterControlUs + kSlotGuardUs + kAfterFeedbackUs +
             kJoinSlots * requestSlotUs(phy::maxDataSf);
-        for (uint16_t p = 0; p < (window_ ? 1 : e_.s.clients); ++p)
-            need += dataAir(e_.s.ceiling + kRecordBytes, dataSf(p)) + kSlotGuardUs;
+        for (uint16_t p = 0; p < (window_ ? 1 : e_.s.clients); ++p) {
+            need += dataSlot(p);
+            if (adaptive_) need += requestSlotUs(phy::maxDataSf);
+        }
         return uint32_t(std::max<uint64_t>(nominal, (need + kAdaptivePeriodUs - 1) /
                                                      kAdaptivePeriodUs * kAdaptivePeriodUs));
     }
@@ -118,8 +139,10 @@ private:
             peer.joinBackoff = 0;
             peer.joinAfter = 0;
         }
-        if (receipt.dataBoot == node.boot && receipt.serial &&
-            receipt.serial == node.pending.serial) node.pending = {};
+        if (receipt.dataBoot == node.boot && receipt.serial) {
+            node.receipt = receipt.epoch;
+            if (receipt.serial == node.pending.serial) node.pending = {};
+        }
     }
 
     bool confirmed(uint16_t p) const {
@@ -150,11 +173,48 @@ private:
             receiveWindow(micros(packet.end), micros(slot), air) &&
             heard(e_.seed, lattice, p, REQUEST_RX, phy::maxDataSf, node.link.snr(e_.seed, p, lattice))) {
             receipt.challengeBoot = boot;
+            if (adaptive_) {
+                auto& adr = adr_[p];
+                adr = AdrState{};
+                const auto snr = float(node.link.snr(e_.seed, p, lattice));
+                startAdrFromRequest(adr, snr, turn_);
+                startAdrFromBoostedRequest(adr, snr, turn_);
+                adr.boot = boot;
+            }
             ++fs.requests;
         }
     }
 
+    Intent intent(uint16_t p, double slot, uint32_t boot, FrameStats& fs) {
+        auto& node = e_.nodes[p];
+        const auto lattice = latticeAt(slot);
+        advanceTo(lattice);
+        constexpr auto air = requestAir(phy::maxDataSf);
+        const auto at = e_.launch(lattice, p, REQUEST_JITTER, slot, kLaunchUs, slot - node.anchor.acceptedAt, fs);
+        if (at >= e_.measure.end || at >= e_.nextGatewayRestart()) return {};
+        node.advance(e_.s, e_.measure, at);
+        if (node.boot != boot || !node.pending.serial) return {};
+        const auto packet = transmit(node.air, e_.measure, at, air, std::min(node.nextReset, e_.measure.end),
+                                     node.stats.txSeconds);
+        e_.stats.duty.request += e_.measure.overlap(packet.start, packet.end);
+        if (!packet.sent()) return {};
+        Intent result{node.pending};
+        const auto snr = node.link.snr(e_.seed, p, lattice);
+        if (!packet.complete || packet.end >= e_.nextGatewayRestart() ||
+            !receiveWindow(micros(packet.end), micros(slot), air) ||
+            !heard(e_.seed, lattice, p, REQUEST_RX, phy::maxDataSf, snr)) return result;
+        auto& adr = adr_[p];
+        applyAdrReceipt(adr, node.receipt);
+        if (adr.lastRequest && turn_ - adr.lastRequest >= kAdrParams.idleFrames)
+            resumeAdrAfterIdle(adr, turn_);
+        adr.lastRequest = turn_;
+        result.snr = float(snr);
+        ++fs.requests;
+        return result;
+    }
+
     void data(const Slots& starts, const std::array<uint32_t, kPopulationLimit>& heardBoot,
+              const std::array<uint8_t, kPopulationLimit>& assigned,
               std::array<Receipt, kPopulationLimit>& receipts, FrameStats& fs) {
         std::vector<uint16_t> order;
         for (uint16_t p = 0; p < e_.s.clients; ++p)
@@ -163,19 +223,25 @@ private:
             return starts[a] == starts[b] ? a < b : starts[a] < starts[b];
         });
         std::vector<LeaseSignal> signals;
+        std::array<Intent, kPopulationLimit> intents{};
+        std::array<float, kPopulationLimit> decodedSnr{};
         for (const auto p : order) {
             const auto slot = starts[p];
             if (slot >= e_.nextGatewayRestart() || slot >= e_.measure.end) break;
             auto& node = e_.nodes[p];
             auto& peer = peers_[p];
+            if (adaptive_) {
+                intents[p] = intent(p, slot - seconds(requestSlotUs(phy::maxDataSf)), heardBoot[p], fs);
+                if (!intents[p].sample.serial) continue;
+            }
             const auto lattice = latticeAt(slot);
             advanceTo(lattice);
             const auto at = e_.launch(lattice, p, DATA_JITTER, slot, kLaunchUs, slot - node.anchor.acceptedAt, fs);
             if (at >= e_.nextGatewayRestart() || at >= e_.measure.end) continue;
             node.advance(e_.s, e_.measure, at);
             if (node.boot != heardBoot[p] || !node.pending.serial) continue;
-            const auto sample = node.pending;
-            const auto sf = dataSf(p);
+            const auto sample = adaptive_ ? intents[p].sample : node.pending;
+            const auto sf = assigned[p];
             const auto air = dataAir(sample.bytes + kRecordBytes, sf);
             const auto packet = transmit(node.air, e_.measure, at, air, std::min(node.nextReset, e_.measure.end),
                                          node.stats.txSeconds);
@@ -225,6 +291,8 @@ private:
             auto& receipt = receipts[signal.position];
             receipt.dataBoot = signal.boot;
             receipt.serial = signal.sample.serial;
+            receipt.epoch = turn_;
+            decodedSnr[signal.position] = float(signal.snr);
             // Latest-value visits submit serials in order. A boot changes
             // transport identity, while this Source serial is the record identity.
             if (signal.sample.serial <= node.acceptedSerial) {
@@ -235,6 +303,20 @@ private:
             ++fs.distinct;
             e_.stats.deliver(e_.measure, node.stats, node.config.deadline, signal.sample.generatedAt,
                              signal.sample.bytes, signal.packet.end);
+        }
+        if (!adaptive_) return;
+        for (const auto p : order) {
+            const bool received = receipts[p].dataBoot != 0;
+            const auto requestSnr = intents[p].snr;
+            if (!received && !finiteAdrValue(requestSnr)) continue;
+            auto& adr = adr_[p];
+            if (received) {
+                adr.deliveredFrame = adr.deliveredOpportunity = turn_;
+                adr.deliveredSf = assigned[p];
+            }
+            reviewAdr(adr, e_.sf.rule, assigned[p], turn_,
+                {classifyAdr(true, true, received, false), requestSnr,
+                 received ? decodedSnr[p] : kAdrMissingSnr});
         }
     }
 
@@ -250,19 +332,23 @@ private:
         }
         if (measured) e_.stats.reservedUs += reservedUs_;
         const auto at = e_.launch(lattice, kGatewayStream, BEACON_JITTER, t, kBeaconLaunchUs, 0, fs);
-        const auto opening = e_.gatewayPacket(at, window_ ? kOpeningAir : kCheckpointAir, measured);
+        const auto opening = e_.gatewayPacket(at, window_ ? kOpeningAir : checkpointAir(), measured);
         e_.stats.duty.beacon += e_.measure.overlap(opening.start, opening.end);
         fs.beaconTx = opening.sent();
         if (!opening.complete) return;
         if (measured) ++e_.stats.sent;
+        ++turn_;
+        std::array<uint8_t, kPopulationLimit> assigned{};
         std::array<uint32_t, kPopulationLimit> boot{};
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            if (adaptive_) expireAdrProbe(adr_[p], turn_);
+            assigned[p] = dataSf(p);
             auto& node = e_.nodes[p];
             if (!receiveControl(p, opening, BEACON_RX, EXTRA_BEACON_LOSS) ||
                 !node.acceptBeacon(e_.s, e_.gatewayRestarts + 1, lattice, opening.start, opening.end)) continue;
             boot[p] = node.boot;
             if (!window_) applyReceipt(p, previous[p]);
-            node.stats.appliedSf(e_.measure, dataSf(p), opening.end);
+            node.stats.appliedSf(e_.measure, assigned[p], opening.end);
         }
 
         double next = opening.end + seconds(kAfterControlUs);
@@ -278,16 +364,17 @@ private:
         const double close = end - seconds(kCheckpointAir + kControlLaunchUs + kAfterFeedbackUs);
         Slots starts{};
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
-            const auto slotAir = dataAir(e_.s.ceiling + kRecordBytes, dataSf(p)) + kSlotGuardUs;
+            const auto slotAir = dataSlot(p);
             if (window_) {
                 const auto pick = frameStream(e_.seed, LEASE_DELAY, p, lattice).unit();
                 starts[p] = next + (close - seconds(slotAir) - next) * pick;
             } else {
+                if (adaptive_) next += seconds(requestSlotUs(phy::maxDataSf));
                 starts[p] = next;
                 next += seconds(slotAir);
             }
         }
-        data(starts, boot, receipts, fs);
+        data(starts, boot, assigned, receipts, fs);
 
         if (!window_) {
             previous_ = receipts;
@@ -304,11 +391,14 @@ private:
 
     Environment& e_;
     const bool window_;
+    const bool adaptive_;
     const uint8_t windowSf_;
     const uint32_t epochUs_, reservedUs_;
     uint32_t nextLinkFrame_ = 0;
+    uint32_t turn_ = 0;
     uint16_t joinCursor_ = 0;
     std::array<LeasePeer, kPopulationLimit> peers_{};
     std::array<Receipt, kPopulationLimit> previous_{};
+    std::array<AdrState, kPopulationLimit> adr_{};
 };
 }  // namespace

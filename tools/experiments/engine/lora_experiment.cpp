@@ -737,8 +737,11 @@ int mainCommand(int argc, char** argv) {
     if (sf.adaptive && access.id == Access::ALOHA) throw std::invalid_argument("adaptive SF needs a scheduled access policy");
     const auto seed = integer(args.at("--seed"), "--seed", 0, UINT64_MAX);
     const auto scenario = parseScenario(args.at("--scenario"));
-    const bool hybrid = access.id == Access::DUTY_WINDOW || access.id == Access::DUTY_CALENDAR;
-    if (hybrid && sf.adaptive) throw std::invalid_argument("duty lease evaluation needs fixed SF");
+    const bool fixedLease = access.id == Access::DUTY_WINDOW || access.id == Access::DUTY_CALENDAR;
+    const bool hybrid = fixedLease || access.id == Access::DUTY_ADR_CALENDAR;
+    if (fixedLease && sf.adaptive) throw std::invalid_argument("duty lease evaluation needs fixed SF");
+    if (access.id == Access::DUTY_ADR_CALENDAR && !sf.adaptive)
+        throw std::invalid_argument("ADR duty lease evaluation needs adaptive SF");
     const auto& out = args.at("--out");
     CsvFile run(out, "run.csv", kRunHeader);
     CsvFile clients(out, "clients.csv", kClientHeader);

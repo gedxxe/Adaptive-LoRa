@@ -18,7 +18,7 @@ ACCESS_POLICIES = ("ROTATION", "FRESHNESS", "FR_GW_DUTY_RATIO", "FR_GW_DUTY_LINE
                    "ROTATION_IDLE_EXEMPT", "FRESHNESS_IDLE_EXEMPT",
                    "FR_COST", "FR_NO_LEARN", "FR_UNIFORM",
                    "FR_NO_REVISIT", "FR_NO_GUARD", "MAX_AGE", "EDF_DEADLINE",
-                   "MAX_NORM_AGE", "ALOHA", "DUTY_WINDOW", "DUTY_CALENDAR")
+                   "MAX_NORM_AGE", "ALOHA", "DUTY_WINDOW", "DUTY_CALENDAR", "DUTY_ADR_CALENDAR")
 BASELINE_CLASSES = {"production", "faithful", "adapted", "inspired"}
 
 RUN_COLUMNS = (
@@ -80,6 +80,8 @@ class Policy:
             raise ValueError(f"{where} {value[0]}/ALOHA: adaptive SF needs a scheduled access policy")
         if value[0] in ADAPTIVE_SF_POLICIES and value[1] in ("DUTY_WINDOW", "DUTY_CALENDAR"):
             raise ValueError(f"{where} {value[0]}/{value[1]}: duty lease evaluation needs fixed SF")
+        if value[0] not in ADAPTIVE_SF_POLICIES and value[1] == "DUTY_ADR_CALENDAR":
+            raise ValueError(f"{where} {value[0]}/{value[1]}: ADR duty lease evaluation needs adaptive SF")
         return cls(*value)
 
 

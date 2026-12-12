@@ -49,7 +49,7 @@ enum class Access {
     ROTATION, FRESHNESS, FR_COST, FR_NO_LEARN, FR_UNIFORM, FR_NO_REVISIT, FR_NO_GUARD,
     FR_GW_DUTY_RATIO, FR_GW_DUTY_LINEAR,
     ROTATION_IDLE_EXEMPT, FRESHNESS_IDLE_EXEMPT,
-    MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR
+    MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR, DUTY_ADR_CALENDAR
 };
 struct AccessPolicy { const char* name; const char* implementation; Access id; };
 constexpr AccessPolicy kAccessPolicies[] = {
@@ -65,6 +65,7 @@ constexpr AccessPolicy kAccessPolicies[] = {
     {"ALOHA", "adapted", Access::ALOHA},
     {"DUTY_WINDOW", "inspired", Access::DUTY_WINDOW},
     {"DUTY_CALENDAR", "inspired", Access::DUTY_CALENDAR},
+    {"DUTY_ADR_CALENDAR", "inspired", Access::DUTY_ADR_CALENDAR},
 };
 
 template <typename Policy, size_t N>
