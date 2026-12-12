@@ -18,7 +18,7 @@ ACCESS_POLICIES = ("ROTATION", "FRESHNESS", "FR_GW_DUTY_RATIO", "FR_GW_DUTY_LINE
                    "ROTATION_IDLE_EXEMPT", "FRESHNESS_IDLE_EXEMPT",
                    "FR_COST", "FR_NO_LEARN", "FR_UNIFORM",
                    "FR_NO_REVISIT", "FR_NO_GUARD", "MAX_AGE", "EDF_DEADLINE",
-                   "MAX_NORM_AGE", "ALOHA")
+                   "MAX_NORM_AGE", "ALOHA", "DUTY_WINDOW", "DUTY_CALENDAR")
 BASELINE_CLASSES = {"production", "faithful", "adapted", "inspired"}
 
 RUN_COLUMNS = (
@@ -41,7 +41,10 @@ CLIENT_COLUMNS = (
 )
 REQUEST_BOOST_METRICS = ("idle_boost_s_per_h", "positions_lost_to_idle_boost_per_beacon",
                          "positions_per_beacon")
-RUN_METRICS = set(RUN_COLUMNS[8:]) | set(REQUEST_BOOST_METRICS)
+DUTY_METRICS = ("worst_client_norm_age", "duplicates", "beacon_s_per_h", "grant_s_per_h",
+                "feedback_s_per_h", "request_s_per_h_mean", "first_data_s_per_h_mean",
+                "retry_data_s_per_h_mean")
+RUN_METRICS = set(RUN_COLUMNS[8:]) | set(REQUEST_BOOST_METRICS) | set(DUTY_METRICS)
 CLIENT_METRICS = ("aoi_norm_mean", "app_delivery_ratio")
 
 DEFAULTS = {
@@ -54,7 +57,7 @@ DEFAULTS = {
 }
 ENERGY_KEYS = {"energy_tx_ma", "energy_rx_ma", "energy_v", "energy_source"}
 SCENARIO_KEYS = DEFAULTS.keys() | ENERGY_KEYS | {
-    "request_boost_metrics",
+    "request_boost_metrics", "duty_metrics",
     "model_duty_ppm", "deadline_mix", "burst_rate_factor", "burst_on_s", "burst_off_s",
     "aloha_sf", "capture_db",
 }
@@ -75,6 +78,8 @@ class Policy:
             raise ValueError(f"{where} must be a pair of contract SF and access policy names")
         if value[0] in ADAPTIVE_SF_POLICIES and value[1] == "ALOHA":
             raise ValueError(f"{where} {value[0]}/ALOHA: adaptive SF needs a scheduled access policy")
+        if value[0] in ADAPTIVE_SF_POLICIES and value[1] in ("DUTY_WINDOW", "DUTY_CALENDAR"):
+            raise ValueError(f"{where} {value[0]}/{value[1]}: duty lease evaluation needs fixed SF")
         return cls(*value)
 
 
@@ -109,6 +114,7 @@ class Scenario:
     trace: bool
     sweeps: dict
     request_boost_metrics: bool = False
+    duty_metrics: bool = False
 
 
 @dataclass(frozen=True)
@@ -285,6 +291,8 @@ def _scenario(base):
     _number(values["trace"], "trace", 0, 1, integer=True)
     if "request_boost_metrics" in values:
         _number(values["request_boost_metrics"], "request_boost_metrics", 0, 1, integer=True)
+    if "duty_metrics" in values:
+        _number(values["duty_metrics"], "duty_metrics", 0, 1, integer=True)
     for key, low in (("burst_rate_factor", 1), ("burst_on_s", 0), ("burst_off_s", 0), ("capture_db", 0)):
         if key in values:
             _number(values[key], key, low, positive=key in {"burst_on_s", "burst_off_s"})
@@ -304,7 +312,7 @@ def _scenario(base):
     scenario_text = "".join(f"{key}={encode(value)}\n" for key, value in sorted(values.items()))
     return Scenario(sha256(scenario_text.encode()).hexdigest(), scenario_text,
                     values["clients"], values["hours"], bool(values["trace"]), {},
-                    bool(values.get("request_boost_metrics", 0)))
+                    bool(values.get("request_boost_metrics", 0)), bool(values.get("duty_metrics", 0)))
 
 
 def expand_scenarios(base, factors, blocks):

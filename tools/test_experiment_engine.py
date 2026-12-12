@@ -99,6 +99,7 @@ class ExperimentEngine(unittest.TestCase):
             "access:FR_GW_DUTY_RATIO,production",
             "access:FR_GW_DUTY_LINEAR,production",
         ]
+        access.extend(("access:DUTY_WINDOW,inspired", "access:DUTY_CALENDAR,inspired"))
         self.assertEqual(listing.stdout.splitlines(), sf + access)
         run, clients, output = self.run_model("# default scenario\n")
         self.assertEqual(list(run), self.headers[0])

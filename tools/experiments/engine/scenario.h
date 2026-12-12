@@ -49,7 +49,7 @@ enum class Access {
     ROTATION, FRESHNESS, FR_COST, FR_NO_LEARN, FR_UNIFORM, FR_NO_REVISIT, FR_NO_GUARD,
     FR_GW_DUTY_RATIO, FR_GW_DUTY_LINEAR,
     ROTATION_IDLE_EXEMPT, FRESHNESS_IDLE_EXEMPT,
-    MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA
+    MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR
 };
 struct AccessPolicy { const char* name; const char* implementation; Access id; };
 constexpr AccessPolicy kAccessPolicies[] = {
@@ -63,6 +63,8 @@ constexpr AccessPolicy kAccessPolicies[] = {
     {"FR_NO_GUARD", "production", Access::FR_NO_GUARD}, {"MAX_AGE", "adapted", Access::MAX_AGE},
     {"EDF_DEADLINE", "adapted", Access::EDF_DEADLINE}, {"MAX_NORM_AGE", "adapted", Access::MAX_NORM_AGE},
     {"ALOHA", "adapted", Access::ALOHA},
+    {"DUTY_WINDOW", "inspired", Access::DUTY_WINDOW},
+    {"DUTY_CALENDAR", "inspired", Access::DUTY_CALENDAR},
 };
 
 template <typename Policy, size_t N>
@@ -83,7 +85,7 @@ struct Scenario {
     uint16_t clients{};
     uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{};
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
-    bool deadlineMix{}, trace{}, requestBoostMetrics{};
+    bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{};
     regulatory::AccessRules gatewayRules{}, clientRules{};
     Traffic traffic{};
     PeriodMix periodMix{};
@@ -321,6 +323,7 @@ Scenario parseScenario(const std::string& path) {
     s.captureDb = real(file.take("capture_db", "6"), "capture_db", 0, kMaxDb);
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
+    s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 
     s.energy = file.has("energy_tx_ma") && file.has("energy_rx_ma") && file.has("energy_v") && file.has("energy_source");
     if (file.has("energy_tx_ma")) s.energyTxMa = real(file.take("energy_tx_ma"), "energy_tx_ma");
