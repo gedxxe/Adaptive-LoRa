@@ -1,0 +1,56 @@
+$ g++ -std=c++17 -Wall -Wextra -Werror -DADAPTIVE_LORA_NATIVE_TEST (iteration 069 and 070 driver, accountant and fake radio seam)
+#include <cinttypes>
+#include <cstdio>
+#include <initializer_list>
+#include "common/radio/radio_driver.h"
+#include "fake_radio_hardware.h"
+
+using namespace adaptive_lora;
+
+int main() {
+    const uint64_t start = 102'000'000;
+    const auto nominal = uint32_t(lora::timeOnAirUs(phy::params(phy::dataSf), kHeaderSize));
+    bool overcharged = false;
+    for (const unsigned mode : {0u, 1u, 2u}) {
+        test::FakeRadioHardware hardware;
+        RadioDriver driver(hardware);
+        regulatory::AccessRules rules;
+        rules.duty.windowUs = 100'000'000;
+        rules.duty.limitUs = nominal;
+        driver.configureAirtime(rules, 0);
+        if (driver.begin({}) != 0) return 2;
+        host_clock::set(start);
+        uint8_t packet[kHeaderSize]{};
+        if (!driver.reserveFrame(start, nominal, 15'000'000)) return 3;
+        if (mode == 2) hardware.startTxCode = radio_status::unknown;
+        const auto result = driver.transmit(packet, sizeof(packet), start);
+        if (result != (mode == 2 ? radio_status::unknown : 0)) return 4;
+        const auto observed = start + nominal + mode;
+        if (mode != 2) {
+            hardware.signal(radio_irq::txDone);
+            hardware.irqTimeValid = true;
+            hardware.irqTimeUs = observed;
+            if (driver.poll(observed).type != RadioEventType::TX_DONE) return 5;
+        } else if (driver.begin({}) != 0) return 6;
+        const auto used = driver.airtime().usedUs(0, observed);
+        const auto retry = driver.transmit(packet, sizeof(packet), observed);
+        if (retry != radio_status::txAirtimeRefused ||
+            hardware.count(test::HardwareCall::START_TX) != 1) return 7;
+        std::printf("mode=%u nominal=%" PRIu32 " used=%" PRIu64 " next_tx=REFUSED\n", mode, nominal, used);
+        overcharged |= used > rules.duty.limitUs;
+    }
+    return overcharged ? 1 : 0;
+}
+
+Tree e814b9df43d484af1229d0c24063dd91e824a22f
+Compile exit code: 0
+mode=0 nominal=66816 used=66816 next_tx=REFUSED
+mode=1 nominal=66816 used=66817 next_tx=REFUSED
+mode=2 nominal=66816 used=2000000 next_tx=REFUSED
+Reproducer exit code: 1
+Tree 1e1275d111322fba55a69b78561239f5d2de28a8
+Compile exit code: 0
+mode=0 nominal=66816 used=66816 next_tx=REFUSED
+mode=1 nominal=66816 used=66817 next_tx=REFUSED
+mode=2 nominal=66816 used=2000000 next_tx=REFUSED
+Reproducer exit code: 1

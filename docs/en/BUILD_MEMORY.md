@@ -5030,3 +5030,37 @@ directory. The audit used the production source. No remote changes.
   three acknowledged deliveries, each individual reset and a paired
   reset, then four and eight Clients. Stop if any physical gate fails
   or an unexplained condition remains. Leave PILOT on hold.
+
+## Iteration 071 airtime evidence and publication review
+
+2026-12-12 WIB. One SOLO agent continued the existing branch at
+`1e1275d111322fba55a69b78561239f5d2de28a8`. The fetched main was
+`e814b9df43d484af1229d0c24063dd91e824a22f`. No competing iteration 070
+branch was advertised on origin. Reviewed the changed source and logs,
+wire and profile compatibility, B8/B10 and the current CI workflows.
+Hardware, RF measurements and site approval are NOT AVAILABLE.
+
+- The driver reproducer uses the existing fake radio seam and a nominal
+  66,816 us packet. At that exact remaining budget, completion at nominal
+  time charges 66,816 us, completion at +1 us charges 66,817 us, and
+  uncertain SET_TX charges 2,000,000 us through reinit. Further launch
+  is refused without hardware access. Both commits reproduce the same
+  result (expected reproducer exit 1). [Driver repro](../../logs/test/iteration-071-headroom.log)
+- The frame reservation and packet admission use nominal packet time.
+  End-of-packet accounting includes staging, interrupt capture or poll
+  delay. The programmed timeout is a nominal radio clock interval.
+  Semtech distinguishes the TX_DONE edge from PA ramp-down. A nominal
+  timeout alone does not qualify the RF envelope through the PA tail on
+  this board, and using the software latency as a guard would mix two
+  measurements. No firmware margin or reduced charge was introduced.
+  ERR-139 continues to block B8/B10 closure, deployment and PILOT.
+  [SX1262](https://www.semtech.com/products/wireless-rf/lora-connect/sx1262)
+- ERR-141 and ADR-092. The scorer previously used SET_TX-to-TX_DONE
+  intervals for measured duty. Require explicit common-clock RF
+  envelope edges. Legacy timing CSV remains valid for the slot checks.
+  The focused Python suite passed 16 cases. [Before](../../logs/test/iteration-071-red.log) ·
+  [After](../../logs/test/iteration-071-green.log)
+- Wire, schedule, PHY, credentials and NVS layout are unchanged by
+  iteration 071. B8 and B10 remain pending. PR checks apply to the exact
+  head, and main-branch CI and Nightly apply to the eventual merge SHA.
+  [PR #44](https://github.com/gedxxe/Adaptive-LoRa/pull/44)

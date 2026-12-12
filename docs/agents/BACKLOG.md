@@ -34,6 +34,8 @@ measurement on the boards with a saved log.
   on-air interval from staging and IRQ delay. Exercise standby failure,
   uncertain SET_TX, TX timeout, bucket rollover and reset holds. Keep
   site TX blocked pending this check and the authorization record (ERR-139).
+  Use common-clock RF-envelope edges in addition to the digital timing edges
+  for the measured-duty criterion (ERR-141, ADR-092).
 
 The owner runs these. An agent prepares the commands, the expected
 serial tokens and the run record, and analyzes the logs afterwards.

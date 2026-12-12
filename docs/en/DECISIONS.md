@@ -1254,3 +1254,12 @@ Grant as unknown when the Gateway session or Client boot is ambiguous.
 A callback outside a started Beacon segment is orphaned. For PHYSICAL
 scoring compare effective RF settings, TX identities, AL08 generations
 and instrument power inputs with the capture.
+
+## ADR-092 — Score measured duty from the RF envelope
+
+SET_TX and TX_DONE edges qualify for schedule timing checks. Physical
+duty scoring requires common-clock RF envelope edges, including PA ramp
+and the tail. Digital-only timing CSVs remain valid for schedule checks.
+Their measured airtime result is NOT MEASURED. Keep ERR-139 open until
+B10 establishes the RF bound. The driver and wire protocol are unchanged
+in this iteration.

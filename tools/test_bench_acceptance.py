@@ -10,10 +10,10 @@ import shutil
 import tempfile
 import unittest
 
-from bench_acceptance import (TX_COLUMNS, age_check, config_check, evaluate, gateway_frames, instruments, main,
-                              peak_airtime, reliability_checks, revisit_check)
+from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, config_check, evaluate, gateway_frames,
+                              instruments, main, peak_airtime, reliability_checks, revisit_check, slot_checks)
 from capture_join import main as join_main
-from regional_profiles import PROFILES
+from regional_profiles import NO_DUTY_LIMIT, PROFILES
 
 FIXTURES = Path(__file__).parent / "fixtures" / "bench"
 
@@ -96,6 +96,44 @@ class AcceptanceTests(unittest.TestCase):
                         .replace("duty_ppm=1000000,duty_window_s=0", "duty_ppm=10000,duty_window_s=3600"))
         self.modify("gateway.log", lambda s: re.sub(r"toa_us=\d+", "toa_us=36000001", s, count=1))
         self.assertEqual("FAIL", evaluate_run()["accounted_airtime"])
+
+    def test_digital_edges_are_not_rf_airtime_evidence(self):
+        packets = [dict(event="V3_DATA_TX", boot_id="1", frame_id=str(i), sequence=str(i),
+                        sf="7", toa_us="5000", uptime_us=str(start))
+                   for i, start in enumerate((20_000, 1_040_000), 1)]
+        tx = {"gateway": [], "client": packets}
+        logs = {"gateway": [], "client": []}
+        profile = dict(PROFILES["ID_920_923"], duty_window_s=1,
+                       duty_ppm={"gateway": NO_DUTY_LIMIT, "client": 10_000})
+        path = Path(self.temp.name) / "timing.csv"
+        fields = (*TX_COLUMNS, "rf_start_us", "rf_end_us")
+        rows = [
+            dict(stream="client", tx_index=i, event=packet["event"], frame_id=packet["frame_id"],
+                 sequence=packet["sequence"], slot_us=packet["uptime_us"], edge_us=packet["uptime_us"],
+                 end_us=int(packet["uptime_us"]) + 5000, rf_start_us=int(packet["uptime_us"]) + 1000,
+                 rf_end_us=int(packet["uptime_us"]) + 11_001)
+            for i, packet in enumerate(packets, 1)
+        ]
+        def export(columns):
+            with path.open("w", newline="") as file:
+                writer = csv.DictWriter(file, fieldnames=columns, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(rows)
+
+        export(TX_COLUMNS)
+        _, digital, probes = slot_checks(logs, tx, {1: []}, path)
+        self.assertEqual("PASS", digital.status)
+        self.assertEqual("NOT MEASURED", airtime_checks(logs, tx, probes, profile)[1].status)
+        self.assertFalse(any(probes.values()))
+        export(fields)
+        _, digital, probes = slot_checks(logs, tx, {1: []}, path)
+        self.assertEqual("PASS", digital.status)
+        self.assertEqual("FAIL", airtime_checks(logs, tx, probes, profile)[1].status)
+        rows[1]["rf_end_us"] = int(rows[1]["rf_start_us"]) + 10_000
+        rows[0]["rf_end_us"] = int(rows[0]["rf_start_us"]) + 10_000
+        export(fields)
+        _, _, probes = slot_checks(logs, tx, {1: []}, path)
+        self.assertEqual("PASS", airtime_checks(logs, tx, probes, profile)[1].status)
 
     def test_missed_rotation_turn_fails_revisit(self):
         evaluate_run = self.fixtures()

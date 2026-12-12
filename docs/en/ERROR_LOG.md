@@ -2614,3 +2614,11 @@ LOW. Iteration 070, host MODEL engine. Cppcheck 2.22.0 reported four
 members of LeaseSignal without default initializers. The only existing
 construction sets all four explicitly. Add defaults. Cppcheck passes.
 The six duty lease regressions run on the updated engine.
+
+## ERR-141 — Digital timing edges could pass the measured-airtime gate
+
+HIGH. Iteration 071. A synthetic rolling-window fixture passed measured
+airtime with SET_TX and TX_DONE alone. TX_DONE is separate from PA
+ramp-down. The same fixture now leaves that result NOT MEASURED. An RF
+envelope exceeding the synthetic limit fails, and the exact limit passes.
+The physical criterion still requires B10 (ADR-092).

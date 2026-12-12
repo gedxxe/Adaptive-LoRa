@@ -29,6 +29,7 @@ TIMING_FAILURES = {"deadline_miss", "launch_late", "security_launch_late", "radi
 # SCHEDULED_LINK.md "Wire format" and "Secure wire v7".
 CONTROL_LENGTHS = {"V3_BEACON_TX": (113, 3), "V3_GRANT_TX": (93, 18), "V3_BITMAP_TX": (95, 4)}
 TX_COLUMNS = ("stream", "tx_index", "event", "frame_id", "sequence", "slot_us", "edge_us", "end_us")
+RF_ENVELOPE_COLUMNS = ("rf_start_us", "rf_end_us")
 INSTRUMENT_COLUMNS = ("stream", "supply_v_min", "supply_capacity_ma", "idle_ma", "tx_ma",
                       "requested_dbm", "conducted_dbm_max", "antenna_gain_dbi", "feeder_loss_db",
                       "retune_us_max", "turnaround_us_max", "rearm_us_max", "relative_drift_ppm")
@@ -86,10 +87,10 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def read_csv(path, columns):
+def read_csv(path, columns, *alternative_columns):
     with path.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
-        require(tuple(reader.fieldnames or ()) == columns, "unexpected CSV header")
+        require(tuple(reader.fieldnames or ()) in (columns, *alternative_columns), "unexpected CSV header")
         rows = list(reader)
     require(all(None not in row and None not in row.values() for row in rows), "malformed CSV row")
     return rows
@@ -325,20 +326,21 @@ def slot_checks(logs, transmissions, frames, timing_path):
                    f"{late} timing faults, {lattice_errors} Beacon sessions outside relative launch envelope")
     if timing_path is None:
         return serial, missing("tx_slots", "absolute slot proof needs the P3 per-TX probe CSV"), {}
-    probes = {name: [] for name in transmissions}
+    digital = {name: [] for name in transmissions}
+    envelopes = {name: [] for name in transmissions}
     bad = duration_errors = 0
-    rows = read_csv(timing_path, TX_COLUMNS)
+    rows = read_csv(timing_path, TX_COLUMNS, (*TX_COLUMNS, *RF_ENVELOPE_COLUMNS))
     for row in rows:
         name = row["stream"]
         require(name in transmissions, "unknown timing stream")
-        index = len(probes[name])
+        index = len(digital[name])
         require(int(row["tx_index"]) == index + 1 and index < len(transmissions[name]),
                 f"{name}: timing CSV has extra, duplicate or out-of-order starts")
         tx = transmissions[name][index]
         require(all(tx[key] == row[key] for key in ("event", "frame_id", "sequence")),
                 f"{name}: timing CSV does not match serial TX identity")
         slot, start, end = (nonnegative(row[key]) for key in ("slot_us", "edge_us", "end_us"))
-        require(start < end and (not probes[name] or probes[name][-1][1] <= start),
+        require(start < end and (not digital[name] or digital[name][-1][1] <= start),
                 f"{name}: overlapping, zero or reversed timing interval")
         nominal = nonnegative(tx["toa_us"])
         signed = name == "gateway"
@@ -347,11 +349,16 @@ def slot_checks(logs, transmissions, frames, timing_path):
                    or not slot + nominal - 80_000 <= end < slot + nominal + completion_limit)
         symbol_us = (1 << int(tx["sf"])) * 8  # BW125, SCHEDULED_LINK.md
         duration_errors += int(abs(end - start - nominal) > symbol_us + 1000)
-        probes[name].append((start, end))
-    missing_count = sum(len(transmissions[name]) - len(probes[name]) for name in transmissions)
+        digital[name].append((start, end))
+        if "rf_start_us" in row:
+            rf_start, rf_end = (nonnegative(row[key]) for key in RF_ENVELOPE_COLUMNS)
+            require(start <= rf_start < rf_end and (not envelopes[name] or envelopes[name][-1][1] <= rf_start),
+                    f"{name}: invalid RF envelope interval")
+            envelopes[name].append((rf_start, rf_end))
+    missing_count = sum(len(transmissions[name]) - len(digital[name]) for name in transmissions)
     return serial, check("tx_slots", bool(rows) and not bad and not missing_count and not duration_errors,
                          f"{bad} of {len(rows)} outside launch/completion windows, "
-                         f"{duration_errors} duration errors, {missing_count} missing"), probes
+                         f"{duration_errors} duration errors, {missing_count} missing"), envelopes
 
 
 def peak_airtime(intervals, window):
@@ -408,7 +415,7 @@ def airtime_checks(logs, transmissions, probes, profile):
     elif not profile["duty_window_s"]:
         physical = missing("measured_airtime", "selected profile has no duty or dwell cap")
     elif not coverage:
-        physical = missing("measured_airtime", "continuous per-board probes spanning a full profile window required")
+        physical = missing("measured_airtime", "continuous per-board RF envelope capture spanning a full profile window required")
     else:
         physical = check("measured_airtime", True, ", ".join(f"{n} {p}/{lim} us" for n, p, lim in measured))
     return check("accounted_airtime", not errors, f"{errors} budget violations; " + ", ".join(accounted)), physical
@@ -731,7 +738,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
     parser.add_argument("joined_csv", type=Path)
-    parser.add_argument("--timing", type=Path, help="common-clock P3 TX probe CSV")
+    parser.add_argument("--timing", type=Path, help="common-clock P3 TX probe CSV with optional RF envelope columns")
     parser.add_argument("--instruments", type=Path, help="per-board supply, RF power and timing summary CSV")
     parser.add_argument("--reliability", type=Path, help="A1–A8 numeric fault fixture evidence CSV")
     parser.add_argument("--deliveries", type=Path, help="P1 application sample generation and delivery CSV")

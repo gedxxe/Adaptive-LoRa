@@ -13,7 +13,7 @@
 | Provisioning | Role schema 3 plus AL08 credentials and manifest format 2. AL07 still loads with a warning. Schema 1 and 2 stay RF-disabled. Migration and rollback need a board run. [Secure deployment](SECURE_DEPLOYMENT.md) |
 | Toolchain | PlatformIO 6.2.0 in the iteration 070 Windows candidate environment. Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | CI | Iteration 070 ran the local build, static analysis, sanitizer and fuzz checks. GitHub candidate jobs were not triggered. [Build record](BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit) |
-| Field test | Radio range and timing measurements pending |
+| Field test | Radio range, timing and RF-envelope headroom measurements pending (ERR-139, ADR-092) |
 <!-- current-state:end -->
 
 The first field trial commands passed the host fixture checks. On-board
