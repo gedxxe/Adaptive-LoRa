@@ -11,11 +11,20 @@
 #include <string>
 #include "app/firmware_runtime.h"
 #include "../support/fake_radio_hardware.h"
+#include "../support/link_pair.h"
 #include "../support/soak_network.h"
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
 using namespace adaptive_lora::test;
+
+namespace adaptive_lora {
+struct FirmwareRuntimeTestAccess {
+    static SinkResult deliver(FirmwareRuntime& runtime, const PayloadDelivery& delivery) {
+        return PayloadPortTestAccess::deliver(runtime.payload_, delivery);
+    }
+};
+}  // namespace adaptive_lora
 
 namespace {
 // Clients submit their own samples unless a test selects the synthetic workload.
@@ -100,6 +109,31 @@ struct Device {
     void type(const char* text) { TEST_ASSERT_TRUE(Serial.inject(text, std::strlen(text))); }
     bool logged(const char* token) const { return Serial.output.find(token) != std::string::npos; }
 };
+
+void duplicate_sink_record_is_acknowledged_without_a_second_application_event() {
+    unsigned writes = 0;
+    RecordSink sink(1, [](void* count, const PayloadDelivery&) {
+        ++*static_cast<unsigned*>(count);
+        return SinkResult::PERSISTED;
+    }, &writes);
+    Device device;
+    device.nvs.provision(role(DeviceRole::GATEWAY, 1));
+    device.runtime.attachRecordSink(sink);
+    device.runtime.setup();
+    device.loops(50);
+    const uint8_t body[] = {1, 0, 0, 0, 0, 0, 0x5a};
+    const PayloadDelivery record{2, 3, 4, 5, 6, body, sizeof(body)};
+    TEST_ASSERT_TRUE(FirmwareRuntimeTestAccess::deliver(device.runtime, record) == SinkResult::PERSISTED);
+    device.loops(50);
+    TEST_ASSERT_TRUE(device.logged("event=APP_PAYLOAD"));
+
+    Serial.output.clear();
+    const auto duplicate = FirmwareRuntimeTestAccess::deliver(device.runtime, record);
+    TEST_ASSERT_TRUE(duplicate == SinkResult::DUPLICATE && sinkAcknowledges(duplicate));
+    device.loops(50);
+    TEST_ASSERT_EQUAL_UINT(1, writes);
+    TEST_ASSERT_FALSE(device.logged("event=APP_PAYLOAD"));
+}
 
 void provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display() {
     Device device(true);
@@ -539,6 +573,7 @@ void tearDown() {}
 
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(duplicate_sink_record_is_acknowledged_without_a_second_application_event);
     RUN_TEST(provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display);
     RUN_TEST(status_reports_release_wire_profile_watchdog_and_policy);
     RUN_TEST(loop_watchdog_starts_after_setup_even_when_the_radio_fails);

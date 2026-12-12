@@ -2497,3 +2497,14 @@ Status note, iteration 067: The follow-up Release run 48918285202
 found that the document test fixture copies only recognized suffixes.
 The unchanged checksum file now has a `.txt` suffix. Both document
 test suites cover the resolved file links.
+
+## ERR-130 — A duplicate record generated a second application event
+
+Severity MEDIUM. Iteration 067. The runtime treated an acknowledged
+duplicate as a new `APP_PAYLOAD` delivery in the diagnostic stream.
+Keep the duplicate ACK and duplicate counter, and emit an application
+event only for a new accepted or persisted record. The runtime
+regression drives its registered PayloadPort sink and drains its
+diagnostic logger. It reproduced the extra event with the recovered
+runtime, then passed with the correction.
+[Red and green](../../logs/test/iteration-067-runtime-duplicate.log)

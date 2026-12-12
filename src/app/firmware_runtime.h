@@ -52,6 +52,8 @@ public:
     const RadioSupervisor& radioSupervisor() const { return supervisor_; }
     NodeState nodeState() const;
 private:
+    friend struct FirmwareRuntimeTestAccess;  // Host tests only.
+
     // Reliability hooks (docs/en/OPERATIONS.md).
     HealthInputs healthInputs(uint64_t now) const;
     void startRadio();

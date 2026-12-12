@@ -343,7 +343,7 @@ SinkResult FirmwareRuntime::receivePayload(void* context, const PayloadDelivery&
         return runtime.receiver_(runtime.receiverContext_, packet) ? SinkResult::ACCEPTED : SinkResult::REFUSED;
     }
     const auto result = runtime.recordSink_ ? RecordSink::deliver(runtime.recordSink_, packet) : SinkResult::ACCEPTED;
-    if (!sinkAcknowledges(result)) return result;
+    if (!sinkAcknowledges(result) || result == SinkResult::DUPLICATE) return result;
     char line[256];
     // The secure profile never logs payload bytes.
     const int written = std::snprintf(line, sizeof(line),
