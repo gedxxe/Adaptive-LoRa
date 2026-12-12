@@ -277,6 +277,8 @@ run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_s
 
 <a name="validate-the-radio-on-the-bench"></a>
 
+<a name="score-a-hardware-acceptance-run"></a>
+
 ## 生成硬件验收报告
 
 发布门槛 6 的串口和时序验收采用本流程。先完成下面的台架射频验证。

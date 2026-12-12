@@ -2,6 +2,8 @@
 
 [Home](../../README.md) · [Results](PROGRESS.md) · [CI](CI.md) · [Assurance](ASSURANCE.md#shot-reconciliation) · [Threat model](THREAT_MODEL.md)
 
+**SOFTWARE VERIFIED, HARDWARE VALIDATION PENDING.**
+
 Firmware `0.3.0-alpha.1`, wire v7, schedule revision 4, role record
 schema 3. Hardware validation is pending. The closest field milestone is
 a controlled bench-pair run. Release eligibility requires exact-commit
@@ -19,12 +21,12 @@ software evidence and a separate owner decision to tag.
 
 | Gate | State | Evidence and remaining action |
 |---|---|---|
-| 1. Software build and test | PASSED on reconciled implementation tree | Both final clean Windows native configurations passed 423 cases, and all 225 Python tests passed. Final PR CI, Nightly and packaging passed. The resulting main commit has its own CI and manual Nightly records above. [Build record](BUILD_MEMORY.md#iteration-067-shots-19-reconciliation) |
-| 2. Protocol correctness and security | Host validation | Codec, sessions, replay, authenticated DATA, malformed records, AL08 and release-link checks. Physical flash, timing and panic behavior need B2/B9/B12. ADR-074 retains the owner's limits on irreversible changes. |
-| 3. Configuration and RF | NOT PASSED | Profile sources and driver bounds are reviewed. Confirm an authorized site profile, installation, conducted power, antenna and actual airtime (B8/B10). [RF profiles](RF_PROFILES.md) |
+| 1. Software build and test | PASSED on the iteration 069 implementation | Both Windows native configurations passed 428 cases each, all 225 Python tests passed, and the default and application-only firmware builds succeeded. Check the PR and exact main commit before release packaging. [Build record](BUILD_MEMORY.md#iteration-069-field-trial-readiness) · [PR #43 checks](https://github.com/gedxxe/Adaptive-LoRa/pull/43/checks) |
+| 2. Protocol correctness and security | Host validation | Codec, sessions, replay, authenticated DATA, malformed records, AL08 and release-link checks. The adapter excludes HEADER_VALID from the DIO1 mask. Physical flash, timing and panic behavior need B2/B3/B9/B12. ADR-074 retains the owner's limits on irreversible changes. |
+| 3. Configuration and RF | NOT PASSED | The host checks profile refusal, boot deferral, radio fault and uncertain TX charge retention. B8 and B10 still require site authorization, installation, conducted power, antenna and measured airtime. [RF profiles](RF_PROFILES.md) |
 | 4. Application integration | PARTIAL | The native application fixture exercises data loss, repeats and resets. The opt-in sink and offline importer need a real application and durable store under B11. |
 | 5. Research | PARTIAL | Iteration 067 archives 43,940 MODEL and 240 HOST_SM runs. Archive replay verifies their summaries. The H19 and H20 negative results have their own evaluated revisions. Guard, SNR and clock assumptions need bench measurements. [Claims](../research/CLAIMS.md) |
-| 6. Physical hardware acceptance | NOT PASSED | M0–M2 remain IN PROGRESS. Run the bench pair, then extend to eight Clients (B1/B3/B6/B9–B13). [Backlog](../agents/BACKLOG.md#bench-work) |
+| 6. Physical hardware acceptance | NOT PASSED | M0–M2 remain IN PROGRESS. The trial kit command paths are checked on the host. Board upload, readback, delivery, recovery, timing and range remain NOT MEASURED. Run the pair, then extend to four and eight Clients (B1/B3/B6/B9–B13). [Field trial](FIELD_TRIAL.md) |
 | 7. Field deployment | NOT STARTED | Needs gates 3 and 6 and a pilot deployment decision. |
 
 ## Migration and rollback
@@ -41,5 +43,6 @@ requires an unused destination or a byte-identical copy.
 
 Before tagging, verify release evidence for the selected main commit.
 When the owner confirms the authorized setup, run B9 and B1 on the two V3.4 boards.
+[Field trial](FIELD_TRIAL.md)
 Record B10 timestamp, retune and SNR measurements before B13 compares
 the two scheduler policies.

@@ -4830,3 +4830,74 @@ v7, schedule revision 4, NVS layout unchanged. One Codex worker
 - Physical: NOT MEASURED.
 - Next: a shorter SF10 intent reservation and challenge sweep that keeps
   confirmation and delivery semantics (H19).
+
+## Iteration 069 field trial readiness
+
+2026-12-12 WIB. Branch `codex/069-field-ready` from
+`91e0e25d7bc58b9a8b45e5e69829e6e50466b923`. Reviewed the agent reading
+order, the operation and RF guides, the latest 15 entries of each
+engineering record, and the production paths and test seams at that
+commit. Firmware 0.3.0-alpha.1, wire v7, revision 4, PHY and flash records
+retain their formats.
+
+- ERR-131. Pinned RadioLib accepts separate IRQ status and DIO1 masks.
+  Retain HEADER_VALID for integrity classification and leave it out of
+  the DIO1 mask. The adapter red test expected 0x262 and observed 0x272.
+  RX_DONE and terminal error edges can now latch the completion time.
+- ERR-132 and ERR-133. Native regressions detected missing credential,
+  RF and radio fault labels, missing Client SF policy and missing active
+  Gateway airtime indication. Both roles now show AIR WAIT, including
+  a packet refusal, and their boot and status lines report SF policy.
+- ERR-134, ADR-088. The driver red test observed 66,816 µs charged on
+  an ambiguous TX start. Reserve 2,000,000 µs until the latest plausible
+  hardware timeout, including across reinitialization.
+- Windows ESP32 builds for the default and application-only configurations
+  both returned 0. Both reported 54,120 B of static RAM and 466,896 B of
+  program flash. The focused native cases passed 39/39 for the adapter,
+  runtime and display and 87/87 for RadioDriver. The consistency and
+  claims checks returned 0. PlatformIO 6.1.19, Python 3.11.7,
+  GCC 6.3.0, Arduino ESP32 3.3.11 and RadioLib 7.8.1.
+  [Default](../../logs/build/iteration-069-firmware-default.log) ·
+  [Application only](../../logs/build/iteration-069-firmware-app-only.log) ·
+  [Consistency and claims](../../logs/test/iteration-069-consistency-claims.log)
+- The project Python suite returned 0 with 225 tests and zero skips.
+  Optional SciPy and Matplotlib were installed in an isolated temporary
+  target for the suite. The shared penv's existing Click version mismatch
+  was reported by `pip check`. No shared packages were changed.
+  [Python transcript](../../logs/test/iteration-069-python.log)
+- `pio test -e native -v` returned 0 in both configurations, each with
+  428/428 cases across 22 suites. The second run used
+  `ADAPTIVE_LORA_REQUEST_SF_START=1`, `ADAPTIVE_LORA_EARLY_DOWNSHIFT=1`
+  and `ADAPTIVE_LORA_SF10_RETRY=1`. Both runs passed the guard and timer
+  rollover cases. In the stationary seed 42 host soak all 128 Clients
+  delivered by frame 216 with default SF options and 227 with all three
+  options. The transcripts mask local paths and fixture generation tags.
+  [Default](../../logs/test/iteration-069-native-default.log) ·
+  [SF options](../../logs/test/iteration-069-native-sf.log)
+- The bilingual [field trial](FIELD_TRIAL.md) covers pair delivery,
+  expansion to four and eight Clients, recovery and firmware rollback.
+  Host generation and lineage checks exercised 1, 4 and 8 Clients.
+  The join and scorer ran on the HOST rotation fixture. Serial upload,
+  NVS readback, provisioned startup, delivery and TX/RX probes require
+  hardware. [Command transcript](../../logs/test/iteration-069-field-kit.log)
+- Review scope included NVS role and credential load, regional admission,
+  SPI and BUSY error paths, DIO1 timestamping, watchdog recovery, slot
+  budgets, 32-bit microsecond wrap, 64-bit uptime and session renewal
+  before frame counter reuse, UART and OLED servicing, Client queue and
+  Gateway metadata output. The reboot settle uses modular 32-bit time.
+  The radio and lattice use 64-bit monotonic microseconds. No additional
+  defect was reproduced in the queue, record output or counter code.
+- Hardware evidence remains NOT MEASURED for this iteration. Earlier
+  Gateway signing samples were 121.595 ms and 121.653 ms. Native checks
+  exercise signing at 121.595 ms and the 200 ms allowance, with a 300 ms
+  verification delay. The 20 ms retune lead, 80 ms receive half-window,
+  10 ms OLED step budget and 100 ppm relative drift are provisional.
+  Client verify time, ECC stack and heap margin, BUSY and SPI, DIO1 edge
+  latency, retune, turnaround, UART and OLED steps, flash writes, drift,
+  power, emissions, coverage and fault recovery need the board fixture.
+  Whether the first confirmed Grant's session-floor write consumes the
+  remaining DATA preparation margin needs a combined flash and radio trace.
+- Next. The owner decides B8. Run the pair on the authorized fixture,
+  save both boot and delivery streams, then measure B3/B10 and run
+  the reset and expansion checks. M0–M2 physical acceptance remains
+  IN PROGRESS.

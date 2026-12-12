@@ -17,6 +17,7 @@ constexpr uint32_t RADIOLIB_SX126X_IRQ_HEADER_VALID = 0x10, RADIOLIB_SX126X_IRQ_
 constexpr uint32_t RADIOLIB_SX126X_IRQ_CRC_ERR = 0x40, RADIOLIB_SX126X_IRQ_TIMEOUT = 0x200;
 constexpr uint32_t RADIOLIB_SX126X_RX_TIMEOUT_INF = 0xFFFFFF;
 // Generic IRQ positions in pinned 7.8.1: RX_DONE, HEADER_VALID/ERR, CRC_ERR, TIMEOUT.
+constexpr unsigned RADIOLIB_IRQ_HEADER_VALID = 4;
 constexpr uint32_t RADIOLIB_IRQ_RX_DEFAULT_FLAGS = (1u << 1) | (1u << 4) | (1u << 5) | (1u << 6) | (1u << 9);
 constexpr uint16_t RADIOLIB_SX126X_CMD_SET_TX = 0x83;
 constexpr uint8_t RADIOLIB_RADIO_MODE_TX = 1;

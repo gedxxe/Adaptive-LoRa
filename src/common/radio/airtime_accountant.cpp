@@ -77,6 +77,14 @@ void AirtimeAccountant::refund() {
     --totals_.transmissions;
 }
 
+void AirtimeAccountant::holdUncertainTx(uint64_t endUs, uint32_t airUs) {
+    pendingEndUs_ = endUs;
+    if (airUs > pendingAirUs_) {
+        totals_.txUs += airUs - pendingAirUs_;
+        pendingAirUs_ = airUs;
+    }
+}
+
 void AirtimeAccountant::complete(uint64_t endUs, uint32_t extraUs) {
     for (auto& rule : rules_)
         if (rule.active) rule.add(endUs, uint64_t(pendingAirUs_) + extraUs);

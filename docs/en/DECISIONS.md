@@ -1224,3 +1224,12 @@ runs. Dependency review is intentionally skipped on main pushes. A
 manual Nightly can qualify the commit for packaging. Observed scheduled
 execution has its own record. Keep the release workflow's own clean
 builds, checksums and attestation and publish only a prerelease.
+
+## ADR-088 — Hold the airtime charge after an uncertain TX start
+
+A TX start error can occur after the SX1262 received SET_TX. If the
+adapter cannot rule that out, keep a pending charge for the full 2 s
+hardware timeout until 2 s after the error returned. An active access
+rule refuses another TX while that charge could still be on air. Radio
+reinitialization preserves the charge. A proven pre-SET_TX launch
+expiry still refunds the packet. [Airtime accounting](RF_PROFILES.md#airtime-accounting)

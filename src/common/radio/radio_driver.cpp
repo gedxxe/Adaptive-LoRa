@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "radio_driver.h"
 #include "radio_config.h"
+#include <esp_timer.h>
 
 namespace adaptive_lora {
 const char* RadioDriver::stateName() const {
@@ -39,16 +40,21 @@ int16_t RadioDriver::transmit(const uint8_t* bytes, size_t length, uint64_t now,
     // The accountant sees every transmission before the radio is touched.
     const auto air = static_cast<uint32_t>(lora::timeOnAirUs(phy::params(sf_), length));
     if (!airtime_.admit(now, air)) return radio_status::txAirtimeRefused;
-    int16_t code = hardware_.standby();
-    if (code == radio_status::none) {
+    const int16_t standby = hardware_.standby();
+    int16_t code = standby;
+    if (standby == radio_status::none) {
         hardware_.clearIrqSignal();
         code = hardware_.startTransmit(bytes, length, launchBeforeUs);
     }
     if (code == radio_status::none) state_ = State::TX;
     else state_ = code == radio_status::txLaunchExpired ? State::IDLE : State::FAULT;
-    // A launch that expired before SET_TX sent nothing. Any other failure
-    // may have reached the radio, so its charge stays.
+    // A launch that expired before SET_TX sent nothing. A start error can
+    // also come from the post-command BUSY wait after SET_TX went through.
     if (code == radio_status::txLaunchExpired) airtime_.refund();
+    else if (code && !standby) {
+        const auto reportedAt = static_cast<uint64_t>(esp_timer_get_time());
+        airtime_.holdUncertainTx((reportedAt > now ? reportedAt : now) + kTxTimeoutUs, kTxTimeoutUs);
+    }
     txStartedAt_ = now;
     txAirUs_ = air;
     return code;

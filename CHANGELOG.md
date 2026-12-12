@@ -23,6 +23,10 @@ AL08 and still supports the AL07 read path.
   (ADR-085).
 - Check main CI and Nightly for the exact tag commit before packaging a
   prerelease (ADR-087).
+- Keep SX1262 HEADER_VALID readable without raising DIO1 before packet
+  completion (ERR-131). Show boot faults, duty waits and the active SF policy.
+- Keep a full hardware timeout charge after an uncertain TX start
+  (ADR-088). Add the bilingual first [field trial checklist](docs/en/FIELD_TRIAL.md).
 
 - The loop watchdog starts at the end of setup, so a board whose radio
   does not answer logs `RADIO_INIT` with `result=failed` and keeps its
