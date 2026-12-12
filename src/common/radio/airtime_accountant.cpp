@@ -21,12 +21,6 @@ void AirtimeAccountant::Rule::add(uint64_t atUs, uint64_t amount) {
     used[slot] += amount;
 }
 
-void AirtimeAccountant::Rule::remove(uint64_t atUs, uint64_t amount) {
-    const uint64_t bucket = atUs / bucketUs;
-    const unsigned slot = static_cast<unsigned>(bucket % kSlots);
-    if (valid[slot] && index[slot] == bucket) used[slot] -= amount < used[slot] ? amount : used[slot];
-}
-
 void AirtimeAccountant::configure(const regulatory::AccessRules& rules, uint64_t bootUs) {
     *this = AirtimeAccountant{};
     const regulatory::AccessRule source[2] = {rules.duty, rules.dwell};
@@ -43,14 +37,20 @@ void AirtimeAccountant::configure(const regulatory::AccessRules& rules, uint64_t
 }
 
 uint64_t AirtimeAccountant::usedUs(unsigned rule, uint64_t nowUs) const {
-    return rule < 2 && rules_[rule].active ? rules_[rule].sum(nowUs) : 0;
+    if (rule >= 2 || !rules_[rule].active) return 0;
+    const auto& entry = rules_[rule];
+    const uint64_t now = nowUs / entry.bucketUs;
+    const uint64_t end = pendingEndUs_ / entry.bucketUs;
+    const uint64_t pending = (end >= now || now - end < kSlots) ? pendingAirUs_ : 0;
+    return entry.sum(nowUs) + pending;
 }
 
 uint64_t AirtimeAccountant::availableUs(uint64_t nowUs) const {
     uint64_t available = UINT64_MAX;
-    for (const auto& rule : rules_) {
+    for (unsigned i = 0; i < 2; ++i) {
+        const auto& rule = rules_[i];
         if (!rule.active) continue;
-        const uint64_t used = rule.sum(nowUs);
+        const uint64_t used = usedUs(i, nowUs);
         const uint64_t left = used >= rule.limitUs ? 0 : rule.limitUs - used;
         if (left < available) available = left;
     }
@@ -58,33 +58,29 @@ uint64_t AirtimeAccountant::availableUs(uint64_t nowUs) const {
 }
 
 bool AirtimeAccountant::admit(uint64_t nowUs, uint32_t airUs) {
-    const uint64_t end = nowUs + airUs;
-    for (const auto& rule : rules_) {
-        // The window that ends with this transmission holds every earlier
-        // transmission that could still count.
-        if (rule.active && (airUs > rule.limitUs || rule.sum(end) + airUs > rule.limitUs)) {
-            ++totals_.refused;
-            return false;
-        }
+    // Keep every earlier charge that could count at any point in the packet.
+    if (limited() && ((pendingAirUs_ && pendingEndUs_ > nowUs) || airUs > availableUs(nowUs))) {
+        ++totals_.refused;
+        return false;
     }
-    for (auto& rule : rules_)
-        if (rule.active) rule.add(end, airUs);
+    if (pendingAirUs_) complete(pendingEndUs_, 0);
+    pendingEndUs_ = nowUs + airUs;
+    pendingAirUs_ = airUs;
     totals_.txUs += airUs;
     ++totals_.transmissions;
     return true;
 }
 
-void AirtimeAccountant::refund(uint64_t endUs, uint32_t airUs) {
-    for (auto& rule : rules_)
-        if (rule.active) rule.remove(endUs, airUs);
-    totals_.txUs -= airUs < totals_.txUs ? airUs : totals_.txUs;
-    if (totals_.transmissions) --totals_.transmissions;
+void AirtimeAccountant::refund() {
+    totals_.txUs -= pendingAirUs_;
+    pendingAirUs_ = 0;
+    --totals_.transmissions;
 }
 
-void AirtimeAccountant::charge(uint64_t endUs, uint32_t extraUs) {
-    if (!extraUs) return;
+void AirtimeAccountant::complete(uint64_t endUs, uint32_t extraUs) {
     for (auto& rule : rules_)
-        if (rule.active) rule.add(endUs, extraUs);
+        if (rule.active) rule.add(endUs, uint64_t(pendingAirUs_) + extraUs);
+    pendingAirUs_ = 0;
     totals_.txUs += extraUs;
 }
 

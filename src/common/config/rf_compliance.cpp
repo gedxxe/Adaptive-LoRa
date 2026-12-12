@@ -53,10 +53,17 @@ const char* checkRfProfile(const regulatory::Profile& p, const regulatory::Insta
     if (!channelInside(rf.frequencyKhz, profile->bandLowKhz, profile->bandHighKhz) ||
         !channelInside(rf.frequencyKhz, board::bandLowKhz, board::bandHighKhz))
         return "rf_channel_not_permitted";
-    if (lora::bandwidthHz(phy::bandwidth) > profile->maxBandwidthHz) return "rf_bandwidth_not_permitted";
+    if (profile->maxBandwidthHz && lora::bandwidthHz(phy::bandwidth) > profile->maxBandwidthHz)
+        return "rf_bandwidth_not_permitted";
     if (gateway && profile->gatewayBandFilter && !site.bandFilter) return "rf_band_filter_required";
+    if (!board::validTxPower(rf.txPowerDbm)) return "invalid_tx_power";
     const int16_t conducted = static_cast<int16_t>(rf.txPowerDbm * 10 + board::txPowerAllowanceDdb);
     if (conducted > conductedLimit(*profile, gateway)) return "rf_conducted_power_exceeds_limit";
+    // Section 15.247(b)(4) derates conducted power by directional gain above 6 dBi.
+    // Feeder loss cannot substitute for this reduction at the transmitter.
+    if (profile->id == ProfileId::US_FCC_15_247_FHSS && site.antennaGainDdbi > 60 &&
+        conducted + site.antennaGainDdbi - 60 > conductedLimit(*profile, gateway))
+        return "rf_conducted_power_exceeds_limit";
     if (eirpDdbm(site, rf) > eirpLimit(*profile, gateway)) return "rf_eirp_exceeds_limit";
     const auto rules = accessRules(*profile, gateway);
     if (rules.dwell.active() && longestPacketUs() > rules.dwell.limitUs) return "rf_dwell_exceeds_limit";

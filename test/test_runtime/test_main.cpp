@@ -287,6 +287,8 @@ void invalid_or_newer_records_fail_closed() {
         if (item.offset == 20) put32(bytes + 20, item.value);
         else if (item.offset == 4) put16(bytes + 4, uint16_t(item.value));
         else bytes[item.offset] = uint8_t(item.value);
+        if (item.offset == 25)
+            bytes[26] = regulatory::find(static_cast<regulatory::ProfileId>(item.value))->revision;
         uint32_t hash = 2166136261u;
         for (size_t i = 0; i < 32; ++i) hash = (hash ^ bytes[i]) * 16777619u;
         put32(bytes + 32, hash);
