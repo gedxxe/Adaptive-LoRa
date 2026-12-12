@@ -2492,3 +2492,8 @@ PR #39 failed `test_markdown_links_resolve_to_files` because the H19
 evidence link targeted its archive directory. Link the manifest,
 run summaries, paired statistics and hashes as files. The failed
 run skipped packaging and publish.
+
+Status note, iteration 067: The follow-up Release run 48918285202
+found that the document test fixture copies only recognized suffixes.
+The unchanged checksum file now has a `.txt` suffix. Both document
+test suites cover the resolved file links.

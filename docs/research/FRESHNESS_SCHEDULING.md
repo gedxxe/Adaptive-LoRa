@@ -726,7 +726,7 @@ missed the joint age gate. Neither changes the firmware calendar.
 [Manifest](../../logs/test/iteration-066-control-experiments/manifest.json) ·
 [Raw run summaries](../../logs/test/iteration-066-control-experiments/runs.csv.gz) ·
 [Paired statistics](../../logs/test/iteration-066-control-experiments/stats.csv.gz) ·
-[Hashes](../../logs/test/iteration-066-control-experiments/SHA256SUMS)
+[Hashes](../../logs/test/iteration-066-control-experiments/SHA256SUMS.txt)
 
 ## Next steps
 
