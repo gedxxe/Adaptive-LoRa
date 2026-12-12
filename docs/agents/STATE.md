@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 067 |
+| Last iteration | 068 |
 | Last error entry | ERR-130 |
 | Last decision | ADR-087 |
-| Next numbers | Iteration 068, ERR-131, ADR-088 |
+| Next numbers | Iteration 069, ERR-131, ADR-088 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,16 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 068, 2026-12-12. One Codex worker under Claude's supervision
+studied a duty-limited operating mode (H19) in the model only.
+[Build record](../en/BUILD_MEMORY.md#iteration-068-duty-limited-operating-mode) ·
+[Duty-limited mode](../research/DUTY_LIMITED_MODE.md)
+
+- A fixed checkpoint calendar reached normalized age 0.96 against 2.34
+  for ALOHA at 128 Clients and 1 % duty, but lacks receipt-driven SF
+  policy; the adaptive revision missed its age gates under added control
+  loss. No firmware change; H19 stays open.
 
 Iteration 067, 2026-12-12. Recovered and audited iterations 066–067 on a
 scoped branch, then corrected transmit accounting, installer migration,

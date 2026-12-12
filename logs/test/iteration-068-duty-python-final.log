@@ -1,0 +1,20 @@
+$ python -m unittest discover -s tools -p "test_*.py"
+ram: 56896 B (+0 B against the baseline 56896 B, budget 61440 B)
+flash: 475728 B (+0 B against the baseline 475728 B, budget 524288 B)
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.elf  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  bootloader.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  partitions.bin  4 B
+MODEL ROTATION seeds 1–20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1–20 aoi_norm_mean 059=0.6847 058=0.7866
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=0.81429
+....................................................................................................................................s.....s....................................................................................no .su files for src/ found; build with -fstack-usage first
+..
+----------------------------------------------------------------------
+Ran 225 tests in 358.442s
+
+OK (skipped=2)
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time
+Exit code: 0

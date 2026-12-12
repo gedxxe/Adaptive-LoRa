@@ -25,6 +25,14 @@ constexpr const char* kFrameHeader =
     "launch_misses,airtime_deferred";
 constexpr const char* kRequestBoostHeader =
     "evidence,idle_boost_s_per_h,positions_lost_to_idle_boost_per_beacon,positions_per_beacon";
+constexpr const char* kDutyHeader =
+    "evidence,worst_client_norm_age,duplicates,beacon_s_per_h,grant_s_per_h,feedback_s_per_h,"
+    "request_s_per_h_mean,first_data_s_per_h_mean,retry_data_s_per_h_mean";
+
+struct DutyStats {
+    double beacon = 0, grant = 0, feedback = 0, request = 0, firstData = 0, retryData = 0;
+    uint64_t duplicates = 0;
+};
 
 class CsvFile {
 public:
@@ -137,6 +145,7 @@ struct ClientStats {
 };
 
 struct RunStats {
+    DutyStats duty;
     uint64_t dataTx = 0, dataRx = 0, retryTx = 0, grants = 0, firstRx = 0, sent = 0, deferred = 0;
     uint64_t reservedUs = 0;
     uint64_t idleBoostUs = 0, positions = 0;

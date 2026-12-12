@@ -216,7 +216,12 @@ Agents can do these without hardware.
   bootloader built with Secure Boot v2 and flash encryption, encrypted NVS
   images from the provisioning tool, and a core dump policy (ERR-108).
   Part of H12.
-- **H19. Control-plane airtime under a duty cycle.** Four signed bitmaps
+- **H19. Control-plane airtime under a duty cycle.** Iteration 068 tested
+  a signed contention window, a fixed checkpoint calendar and an adaptive
+  calendar with authenticated intent (MODEL); none met every gate.
+  Next: reduce the SF10 intent reservation and challenge sweep while
+  keeping confirmation and delivery semantics.
+  [Duty-limited mode](../research/DUTY_LIMITED_MODE.md) Earlier: four signed bitmaps
   are 62–65 % of the Gateway's worst-case frame airtime, which limits a
   1 % profile to about ten frames per hour. Model ending the feedback
   once every granted Client is acknowledged, and what a Client must
