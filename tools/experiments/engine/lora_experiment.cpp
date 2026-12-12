@@ -367,6 +367,7 @@ private:
         if (measured) e_.stats.reservedUs += reserved;
         const double at = e_.launch(lattice, kGatewayStream, BEACON_JITTER, t, kBeaconLaunchUs, 0, fs);
         const auto beacon = e_.gatewayPacket(at, beaconAir(roster.count), measured);
+        e_.stats.duty.beacon += e_.measure.overlap(beacon.start, beacon.end);
         fs.beaconTx = beacon.sent();
         if (!beacon.complete) return;
         if (measured) ++e_.stats.sent;
@@ -413,6 +414,7 @@ private:
         const double grantStart = beacon.end + seconds(roster.grantStart());
         const double grantAt = e_.launch(lattice, kGatewayStream, GRANT_JITTER, grantStart, kControlLaunchUs, 0, fs);
         const auto grant = e_.gatewayPacket(grantAt, grantAir(plan.count), measured);
+        e_.stats.duty.grant += e_.measure.overlap(grant.start, grant.end);
         if (!grant.complete) return;
         const bool countGrant = e_.measure.contains(grant.start);
 
@@ -446,6 +448,7 @@ private:
         slot.countedReservation = e_.measure.contains(at);
         if (slot.countedReservation) e_.stats.reservedUs += txBudget;
         const auto packet = transmit(node.air, e_.measure, at, requestAir(rsf), std::min(node.nextReset, e_.measure.end), node.stats.txSeconds);
+        e_.stats.duty.request += e_.measure.overlap(packet.start, packet.end);
         if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
         if (packet.sent()) slot.sample = node.pending;  // ERR-109: freeze bytes and identity only when the Request goes out.
         if (!packet.complete || packet.end >= e_.nextGatewayRestart() ||
@@ -500,6 +503,7 @@ private:
         if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
         ++fs.dataTx;
         const bool measured = e_.measure.contains(at);
+        (round ? e_.stats.duty.retryData : e_.stats.duty.firstData) += e_.measure.overlap(packet.start, packet.end);
         if (measured) {
             ++e_.stats.dataTx;
             e_.stats.dataSeconds += packet.duration();
@@ -524,7 +528,7 @@ private:
             node.acceptedSerial = slot.sample.serial;
             ++fs.distinct;
             e_.stats.deliver(e_.measure, node.stats, node.config.deadline, slot.sample.generatedAt, slot.sample.bytes, packet.end);
-        }
+        } else if (measured) ++e_.stats.duty.duplicates;
         return true;
     }
 
@@ -548,6 +552,7 @@ private:
             const double ackStart = dataAt + seconds(plan.feedbackStart(round));
             const double ackAt = e_.launch(lattice, kGatewayStream, BITMAP_JITTER + round, ackStart, kControlLaunchUs, 0, fs);
             const auto ack = e_.gatewayPacket(ackAt, feedbackAir(plan.count), measured);
+            e_.stats.duty.feedback += e_.measure.overlap(ack.start, ack.end);
             usable = usable && ack.complete;
             heardSchedule = 0;
             if (ack.complete) {
@@ -679,6 +684,7 @@ private:
         const auto airUs = dataAir(event.sample.bytes, sf_);
         const auto packet = transmit(node.air, e_.measure, event.at, airUs, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds);
         if (!packet.sent()) return;
+        e_.stats.duty.firstData += e_.measure.overlap(packet.start, packet.end);
         ++fs.dataTx;
         if (e_.measure.contains(packet.start)) ++e_.stats.dataTx;
 
@@ -702,6 +708,8 @@ private:
     std::array<Signal, kPopulationLimit> signals_{};
     std::priority_queue<Event, std::vector<Event>, LaterEvent> events_;
 };
+
+#include "duty_lease.inc"
 
 int mainCommand(int argc, char** argv) {
     if (argc == 2 && std::string(argv[1]) == "--header") {
@@ -729,6 +737,11 @@ int mainCommand(int argc, char** argv) {
     if (sf.adaptive && access.id == Access::ALOHA) throw std::invalid_argument("adaptive SF needs a scheduled access policy");
     const auto seed = integer(args.at("--seed"), "--seed", 0, UINT64_MAX);
     const auto scenario = parseScenario(args.at("--scenario"));
+    const bool fixedLease = access.id == Access::DUTY_WINDOW || access.id == Access::DUTY_CALENDAR;
+    const bool hybrid = fixedLease || access.id == Access::DUTY_ADR_CALENDAR;
+    if (fixedLease && sf.adaptive) throw std::invalid_argument("duty lease evaluation needs fixed SF");
+    if (access.id == Access::DUTY_ADR_CALENDAR && !sf.adaptive)
+        throw std::invalid_argument("ADR duty lease evaluation needs adaptive SF");
     const auto& out = args.at("--out");
     CsvFile run(out, "run.csv", kRunHeader);
     CsvFile clients(out, "clients.csv", kClientHeader);
@@ -738,16 +751,34 @@ int mainCommand(int argc, char** argv) {
     // run is still simulated, and it never sends a frame, but it is flagged
     // feasible=0 so that no comparison treats it as a working network. The
     // check does not apply to ALOHA, which has no Gateway frames.
-    const bool feasible = access.id == Access::ALOHA ||
+    bool feasible = access.id == Access::ALOHA ||
         !scheduleFeasibility(scenario.gatewayRules, scenario.clientRules, scenario.clients, scenario.ceiling).reason;
     const auto start = Clock::now();
     Environment env(scenario, sf, seed, frames);
     size_t stateBytes = 0;
     if (access.id == Access::ALOHA) Aloha(env).run();
-    else stateBytes = Scheduled(env, access.id).run();
+    else if (hybrid && env.gateway.windowUs(0) &&
+             env.gateway.limitUs(0) * kAdaptivePeriodUs < env.gateway.windowUs(0) * gatewayFrameTxUs(kMaxClients)) {
+        DutyLease lease(env, access.id);
+        feasible = lease.feasible();
+        stateBytes = lease.run();
+    } else stateBytes = Scheduled(env, hybrid ? Access::FRESHNESS : access.id).run();
     const auto wall = std::chrono::duration<double>(Clock::now() - start).count();
     writeReports(scenario, sf, access, seed, env.measure, env.nodes, env.stats, stateBytes, wall, feasible, run,
                  clients);
+    if (scenario.dutyMetrics) {
+        CsvFile duty(out, "duty.csv", kDutyHeader);
+        const auto hours = env.measure.hours(), clientHours = hours * scenario.clients;
+        const auto& parts = env.stats.duty;
+        double worst = 0;
+        for (const auto& node : env.nodes)
+            worst = std::max(worst, node.stats.area / env.measure.span() / node.config.period);
+        Row(duty).put(kEvidence).put(worst).put(parts.duplicates)
+            .put(parts.beacon / hours).put(parts.grant / hours).put(parts.feedback / hours)
+            .put(parts.request / clientHours).put(parts.firstData / clientHours)
+            .put(parts.retryData / clientHours).finish();
+        duty.finish();
+    }
     if (scenario.requestBoostMetrics) {
         CsvFile boost(out, "request_boost.csv", kRequestBoostHeader);
         const auto& stats = env.stats;

@@ -1,0 +1,7 @@
+$ python -m tools.experiments.runner tools/experiments/configs/iteration_068_duty.json --out .pio/iteration-068-duty --jobs 8
+MODEL iteration_068_duty: 2700 runs across 12 scenarios
+Exit code: 0
+
+$ python -m tools.experiments.runner tools/experiments/configs/iteration_068_duty_adr.json --out .pio/iteration-068-duty-adr --jobs 8
+MODEL iteration_068_duty_adr: 3300 runs across 12 scenarios
+Exit code: 0

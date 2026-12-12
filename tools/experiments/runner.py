@@ -22,7 +22,7 @@ import sys
 import tempfile
 from uuid import uuid4
 
-from .config import (BASELINE_CLASSES, CLIENT_COLUMNS, CLIENT_METRICS, REQUEST_BOOST_METRICS, RUN_COLUMNS,
+from .config import (BASELINE_CLASSES, CLIENT_COLUMNS, CLIENT_METRICS, DUTY_METRICS, REQUEST_BOOST_METRICS, RUN_COLUMNS,
                      RUN_METRICS, SEED_STREAMS, load_config)
 from .stats import (atomic_text, mean_interval, paired_summary, publish_path, write_json,
                     write_statistics, write_tables)
@@ -197,6 +197,12 @@ def _read_run(directory, identifier, scenario, policy, seed, evidence, *, cached
             raise ValueError("Request boost evidence label differs from the run")
         record.update(boost[0])
         identity["request_boost_csv_sha256"] = boost_hash
+    if scenario.duty_metrics:
+        duty, duty_hash = _read_csv(directory / "duty.csv", ("evidence", *DUTY_METRICS), 1)
+        if duty[0]["evidence"] != evidence:
+            raise ValueError("Duty evidence label differs from the run")
+        record.update(duty[0])
+        identity["duty_csv_sha256"] = duty_hash
     if cached and marker != identity:
         raise ValueError("cached run identity or content hash differs")
     values = {key: tuple(number for row in clients if (number := _numeric(row[key])) is not None)
