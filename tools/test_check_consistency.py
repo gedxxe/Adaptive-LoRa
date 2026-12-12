@@ -27,7 +27,8 @@ class ConsistencyTests(unittest.TestCase):
                             ignore=shutil.ignore_patterns("__pycache__"))
         names = set(LINK_DOCS) | set(OPERATOR_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | set(RECORDS) | {
                 ADR_FIGURE, ARCHIVE, CLAUDE, "VERSION", "platformio.ini", "partitions.csv", "LICENSE", "THIRD_PARTY.md",
-                "CHANGELOG.md", "tools/secure_provision.py", ".github/pull_request_template.md",
+                "CHANGELOG.md", "docs/research/DUTY_LIMITED_MODE.md", "tools/secure_provision.py",
+                ".github/pull_request_template.md",
                 ".github/workflows/ci.yml", ".github/workflows/nightly.yml", ".github/workflows/release.yml"}
         for name in names:
             target = self.root / name
@@ -129,6 +130,13 @@ class ConsistencyTests(unittest.TestCase):
         failures = check(self.root)
         self.assertTrue(any("broken anchor docs/agents/README.md#missing-section" in e for e in failures))
         self.assertTrue(any("link the agent reading order" in e for e in failures))
+
+    def test_research_result_anchor_is_checked_in_both_progress_pages(self):
+        self.mutate("docs/research/DUTY_LIMITED_MODE.md",
+                    "### Iteration 073 paired 1 % duty comparison", "### Changed results heading")
+        failures = check(self.root)
+        for language in ("en", "zh-CN"):
+            self.assertTrue(any(f"docs/{language}/PROGRESS.md: broken anchor" in error for error in failures))
 
     def test_state_ledger_follows_the_records(self):
         state = (self.root / AGENT_STATE).read_text(encoding="utf-8")

@@ -24,7 +24,7 @@ from pathlib import Path
 LINE = re.compile(r"^(?P<where>.+):(?P<line>\d+):(?P<column>\d+):(?P<function>.+)\t(?P<bytes>\d+)\t(?P<kind>[a-z,]+)$")
 
 
-def parse(text, origin=""):
+def parse(text):
     """Return (source, function, bytes, kind) for every well-formed line."""
     frames = []
     for raw in text.splitlines():
@@ -43,7 +43,7 @@ def project_frames(build, prefixes=("src/",)):
         own = any(f"/{prefix}" in f"/{relative}" for prefix in prefixes)
         if not own:
             continue
-        frames.extend(parse(path.read_text(encoding="utf-8", errors="replace"), relative))
+        frames.extend(parse(path.read_text(encoding="utf-8", errors="replace")))
     return frames
 
 

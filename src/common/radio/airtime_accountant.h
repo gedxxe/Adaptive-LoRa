@@ -32,13 +32,13 @@ public:
     bool admit(uint64_t nowUs, uint32_t airUs);
     // Return a charge for a transmission that never reached SET_TX.
     void refund();
-    // Retain the charge outside the ring when SET_TX may have reached the chip.
-    void holdUncertainTx(uint64_t endUs, uint32_t airUs);
-    // Settle the charge in the completion bucket after TX, including any overrun.
-    void complete(uint64_t endUs, uint32_t extraUs);
+    // Move the end of the pending charge later when TX may still be active.
+    void deferCompletion(uint64_t endUs);
+    // Settle up to the admitted charge in the completion bucket.
+    void settle(uint64_t endUs, uint32_t airUs);
     // Admit a frame whose transmissions may need up to txUs, while the frame
     // occupies calendarUs. It charges nothing: admit() charges each packet.
-    bool reserveFrame(uint64_t nowUs, uint64_t txUs, uint64_t calendarUs);
+    bool reserveFrame(uint64_t nowUs, uint64_t txUs, uint64_t calendarUs, uint32_t headroomUs = 0);
 
     struct Totals {
         uint64_t txUs = 0;            // Charged transmit time since boot, without the boot charge.
@@ -55,6 +55,7 @@ public:
     uint64_t windowUs(unsigned rule) const { return rule < 2 ? rules_[rule].windowUs : 0; }
 
 private:
+    void complete(uint64_t endUs);
     static constexpr unsigned kSlots = kBucketsPerWindow + 1;
     struct Rule {
         bool active = false;

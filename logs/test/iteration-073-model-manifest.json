@@ -1,0 +1,115 @@
+{
+  "framework_version": "1",
+  "git_commit": "35baf53cff087f01a6ea94f68915e350c5e4f7ea",
+  "git_dirty": false,
+  "git_untracked_count": 0,
+  "compiler": "g++",
+  "compiler_version": "g++ (MinGW.org GCC-6.3.0-1) 6.3.0",
+  "engine_source_hash": "316297edbc40075958d4a43340efc668288a0c847bbfa7b7a51849aa34158bed",
+  "engine_build_hash": "4d7c1a3d87ec213a62ada884345b990cd7d17ca9f3af6c3e595f32a46b08c068",
+  "engine_binary_hash": "4ceaf3d4ef01f6faf1554d7a2ddcf2991b956336354f73278d4c675813ac345b",
+  "config_hash": "6da155102a59836d9366ffa83a313faf990c84221474578f0bc948f68cc322c3",
+  "experiment": "iteration_073_rotation_freshness",
+  "purpose": "evaluation",
+  "evidence": "MODEL",
+  "policies": [
+    {
+      "sf_policy": "LEGACY",
+      "access": "ROTATION",
+      "sf_class": "production",
+      "access_class": "production"
+    },
+    {
+      "sf_policy": "LEGACY",
+      "access": "FRESHNESS",
+      "sf_class": "production",
+      "access_class": "production"
+    }
+  ],
+  "reference_policy": {
+    "sf_policy": "LEGACY",
+    "access": "ROTATION"
+  },
+  "primary_metric": "aoi_norm_mean",
+  "precision": {
+    "start": 10,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "maximum": 60
+  },
+  "bootstrap": {
+    "resamples": 1000,
+    "seed": 59001
+  },
+  "seeds_by_purpose": {
+    "calibration": [],
+    "evaluation": [
+      1900,
+      1901,
+      1902,
+      1903,
+      1904,
+      1905,
+      1906,
+      1907,
+      1908,
+      1909
+    ],
+    "validation": []
+  },
+  "start_utc": "2026-12-12T14:08:17+00:00",
+  "end_utc": "2026-12-12T14:08:36+00:00",
+  "run_count": 40,
+  "status": "complete",
+  "scenarios": [
+    {
+      "id": "7ac1f5c29e711b750e7936fe13a9df202ad6099ffb1a72dc3874c4940dfeed8d",
+      "file": "scenarios/7ac1f5c29e711b750e7936fe13a9df202ad6099ffb1a72dc3874c4940dfeed8d.txt",
+      "sweeps": {
+        "control_loss": {
+          "level": "default",
+          "order": 0
+        }
+      },
+      "seeds": [
+        1900,
+        1901,
+        1902,
+        1903,
+        1904,
+        1905,
+        1906,
+        1907,
+        1908,
+        1909
+      ],
+      "stop": "target",
+      "run_count": 20
+    },
+    {
+      "id": "999ee5349eff9f59a7d7651fe4a3e3f77ecf38dec7c99ebedb4ac8f94fe58421",
+      "file": "scenarios/999ee5349eff9f59a7d7651fe4a3e3f77ecf38dec7c99ebedb4ac8f94fe58421.txt",
+      "sweeps": {
+        "control_loss": {
+          "level": "extra_10pct",
+          "order": 1
+        }
+      },
+      "seeds": [
+        1900,
+        1901,
+        1902,
+        1903,
+        1904,
+        1905,
+        1906,
+        1907,
+        1908,
+        1909
+      ],
+      "stop": "target",
+      "run_count": 20
+    }
+  ],
+  "engine_version": "059.1"
+}

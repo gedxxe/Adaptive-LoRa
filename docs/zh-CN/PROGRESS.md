@@ -18,6 +18,13 @@
 
 迭代 072 增加离线部署预检和实测证据校验。B8、B10 和 ERR-139 仍待完成。
 
+迭代 073 修复了 ERR-139 的软件计费缺陷。驱动在 SET_TX 前预留计费上限，
+完成状态不确定时保留全额。占空比为 1 % 的预注册模型显示 FRESHNESS
+的平均归一化信息年龄更低，但两种策略下的 128 个客户端均超过模型饥饿阈值。
+B8 和 B10 仍待完成。
+[构建记录](../en/BUILD_MEMORY.md#iteration-073-airtime-admission-and-paired-model) ·
+[模型结果](../research/DUTY_LIMITED_MODE.md#iteration-073-paired-1--duty-comparison)
+
 首次现场试验的操作命令通过主机夹具检查。板卡交付、覆盖距离和无线时序 NOT MEASURED。
 [首次现场试验](FIELD_TRIAL.md)
 

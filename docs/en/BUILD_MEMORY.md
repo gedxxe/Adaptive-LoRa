@@ -5100,3 +5100,41 @@ operations and research references, latest records and affected code.
 - The follow-up research proposal keeps the negative duty-limited
   results, specifies matched reliability/security baselines and
   separates Gateway control cost from scheduler efficiency.
+
+## Iteration 073 airtime admission and paired MODEL
+
+One SOLO agent started from `9f1d579` and followed the reading order
+in the agent guide at that base. The firmware work is ADR-094, with
+ERR-139 software accounting and the stop/reinit case in ERR-145.
+
+- HOST_SM. With only nominal credit available, the production driver
+  accepted a packet before the fix. `pio test -e native -f test_radio_driver`
+  returned 1 and Unity reported expected `txAirtimeRefused`, got 0.
+  The same suite passed 91/91 at exit 0 after the correction.
+  It covers one microsecond below, at and above admission headroom,
+  a delayed completion timestamp, an uncertain start and faulted stop
+  through radio reinit. [Before](../../logs/test/iteration-073-airtime-red.log) ·
+  [After](../../logs/test/iteration-073-airtime-green.log)
+- MODEL. Preregistered at `35baf53`, then ran
+  `python -m tools.experiments.runner tools/experiments/configs/iteration_073_rotation_freshness.json --out .pio/iteration-073-model`
+  (exit 0). All 40 runs used seeds 1900–1909 in two scenarios. Mean
+  normalized age improved but the registered starvation and gap
+  guardrails failed. [Results](../research/DUTY_LIMITED_MODE.md#iteration-073-paired-1--duty-comparison)
+- Python cleanup. The only production item flagged by the reference
+  audit was the ignored `origin` argument to `stack_report.parse`.
+  The only two-argument caller was internal. Retain the documented stack
+  CLI and research entry points. Ruff F401/F841 reported no unused imports
+  or locals. No script, golden vector or earlier evidence was removed.
+- No PHY, wire, profile limits, credential, NVS or board operation changed.
+  B8 and B10 remain open. RF exposure and industrial pilot recovery are
+  NOT MEASURED. Use the candidate PR checks for the exact reviewed commit.
+- The Windows default build passed its size budget at 54,120 B static RAM
+  and 466,940 B program flash. Re-execution with the changed accountant
+  produced identical paired statistics in all 48 rows. The six MODEL
+  duty-lease tests passed against that second build.
+- The first PR CI Python job failed two fixture tests. The fixture
+  created an empty research page even though the current bilingual
+  progress pages now link to one of its headings. Copy the linked page
+  into the fixture and test both links with a deliberately broken
+  heading. The three focused checks passed locally at exit 0.
+  [First CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48984654496)

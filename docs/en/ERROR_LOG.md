@@ -2644,3 +2644,13 @@ Iteration 072. The scorer accepted an RF envelope starting after TX_DONE
 and boards with different AL08-bound TX powers. Require digital and RF
 edge ordering, shared acquisition markers and agreement on TX power.
 Physical headroom remains NOT MEASURED under ERR-139.
+
+## ERR-145 — Stop and reinit can leave a TX charge with only nominal airtime
+
+HIGH. Iteration 073 review of ERR-139. The driver could leave the TX
+state without settling a terminal IRQ. On the old path this could let the
+pending nominal charge age from a time earlier than the unknown end of
+the transmission. ADR-094 keeps the admitted maximum across stop and
+reinit, with its expiry derived from the return of the radio start call.
+The software invariant is testable on the host. Actual RF timing remains
+NOT MEASURED.

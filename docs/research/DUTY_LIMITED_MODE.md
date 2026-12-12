@@ -378,3 +378,41 @@ the worst-Client service gap or recovery tail. Report p95 recovery
 after restart, Jain fairness on per-Client service, unique deliveries,
 and joules per unique delivered sample. Keep power usage, worst-Client
 tails and uncertainty visible when the primary hypothesis fails.
+### Iteration 073 paired 1 % duty comparison
+
+The [preregistered plan](../../tools/experiments/configs/iteration_073_rotation_freshness.md)
+was committed at `35baf53` before execution. Both precision checks
+stopped at ten paired seeds, 1900–1909. This produced 40 runs at 128
+Clients with the same workload, frame costs and Gateway restart.
+The table reports averages across seeds, with FRESHNESS first.
+
+| Additional control loss | Normalized mean age | Paired 95 % bootstrap interval, FRESHNESS minus ROTATION | Unique deliveries | Jain delivery fairness | Longest gap, mean of maxima |
+|---:|---:|---:|---:|---:|---:|
+| 0 % | 65.16 / 70.18 | −7.16 to −2.72 | 391.5 / 384.0 | 0.707 / 0.685 | 53,459 / 55,978 s |
+| 10 % | 80.18 / 86.63 | −8.81 to −4.30 | 321.4 / 311.7 | 0.664 / 0.644 | 56,771 / 57,456 s |
+
+The mean-age gate passed. The joint acceptance rule failed. In every
+run, every Client had a gap of at least ten of its own sample periods,
+including the edges of the measurement interval. Four primary pairs
+and three stress pairs had a larger maximum gap with FRESHNESS. Mean
+gap p95 increased by 2,906 s in the primary cell. Mean gap p99 increased
+by 2,965 s under added control loss. Neither policy duplicated a
+delivered sample. The observed maximum recovery per run averaged
+3,664–3,666 s, depending on the cell, with identical values between
+arms in each pair. The recovery statistic excludes unobserved recoveries.
+
+Gateway airtime was about 31.3 s/h in all four cells. Signed feedback
+accounted for about 19.39 s/h, or 62 % of Gateway airtime. The model
+includes signed frame sizes. It provides no CPU or energy measurement,
+and uses nominal packet airtime without the iteration 073 driver
+reservation. The comparison supports a conditional age improvement
+and identifies the control-plane cost. It does not support a
+starvation-free service claim, deployment capacity, or an SOTA claim.
+Test control-plane cost as a separate factor in the next study, with
+matched security, acknowledgment semantics and duty. Preregister
+both the fraction of Clients meeting their deadline and a worst-Client
+gap bound before evaluating a candidate.
+
+Evidence: [manifest](../../logs/test/iteration-073-model-manifest.json),
+[paired statistics](../../logs/test/iteration-073-model-stats.csv),
+[per-seed metrics](../../logs/test/iteration-073-model-runs.csv.gz).

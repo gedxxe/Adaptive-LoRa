@@ -476,9 +476,8 @@ void test_repeated_rx_tx_transactions_reset_events_and_deadlines() {
         TEST_ASSERT_EQUAL_UINT(0, e.length); state(f.d, true, true); TEST_ASSERT_FALSE(f.h.violation);
     }
 }
-// Airtime accounting at the single SET_TX path. A 1 % duty cycle over a
-// 100 s window allows 1 s of transmission in any 100 s.
-regulatory::AccessRules dutyRules(uint64_t windowS = 100, uint64_t limitUs = 1000000) {
+// Airtime accounting at the single SET_TX path.
+regulatory::AccessRules dutyRules(uint64_t windowS = 100, uint64_t limitUs = 3000000) {
     regulatory::AccessRules rules;
     rules.duty.windowUs = windowS * 1000000u;
     rules.duty.limitUs = limitUs;
@@ -498,7 +497,7 @@ void test_airtime_refusal_never_touches_the_radio() {
     TEST_ASSERT_EQUAL_UINT32(1, f.d.airtime().totals().refused);
     TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused, f.d.transmit(f.packet, kHeaderSize, 99 * 1000000ull));
     TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, kPastBoot));
-    TEST_ASSERT_EQUAL_UINT64(headerAir(), f.d.airtime().totals().txUs);
+    TEST_ASSERT_EQUAL_UINT64(headerAir() + kTxTimeoutUs, f.d.airtime().totals().txUs);
 }
 void test_airtime_budget_exhausts_and_rolls_over() {
     Fixture f; f.init();
@@ -515,10 +514,10 @@ void test_airtime_budget_exhausts_and_rolls_over() {
         eventIs(f.d.poll(now + air), RadioEventType::TX_DONE, 0);
         now += air + 1000;
     }
-    // Exactly the packets that fit in 1 s, and never more.
+    // Keep watchdog headroom before each packet, including the last one.
     TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused, code);
     TEST_ASSERT_EQUAL_UINT(1000000 / air, sent);
-    TEST_ASSERT_TRUE(f.d.airtime().usedUs(0, now) <= 1000000);
+    TEST_ASSERT_TRUE(f.d.airtime().usedUs(0, now) <= 3000000);
     // The budget returns one window and one bucket after the last charge.
     TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused, f.d.transmit(f.packet, kHeaderSize, now + 99 * 1000000ull));
     TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, now + 102 * 1000000ull));
@@ -528,7 +527,7 @@ void test_airtime_charges_the_current_spreading_factor() {
     f.d.configureAirtime(dutyRules(), 0);
     TEST_ASSERT_EQUAL_INT16(0, f.d.setSpreadingFactor(10));
     TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, kPastBoot));
-    TEST_ASSERT_EQUAL_UINT64(headerAir(10), f.d.airtime().totals().txUs);
+    TEST_ASSERT_EQUAL_UINT64(headerAir(10) + kTxTimeoutUs, f.d.airtime().totals().txUs);
 }
 void test_airtime_refunds_an_expired_launch_only() {
     Fixture f; f.init();
@@ -543,7 +542,7 @@ void test_standby_failure_refunds_only_the_unlaunched_packet() {
     Fixture f; f.init();
     const auto air = headerAir();
     const auto now = kPastBoot;
-    f.d.configureAirtime(dutyRules(100, 2 * air), 0);
+    f.d.configureAirtime(dutyRules(100, 2 * air + kTxTimeoutUs), 0);
     TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, now));
     f.h.signal(radio_irq::txDone);
     eventIs(f.d.poll(now + air), RadioEventType::TX_DONE, 0);
@@ -554,20 +553,20 @@ void test_standby_failure_refunds_only_the_unlaunched_packet() {
     f.h.standbyCode = 0;
     f.init();
     TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, now + air + 1));
-    TEST_ASSERT_EQUAL_UINT64(2 * air, f.d.airtime().usedUs(0, now + air + 1));
+    TEST_ASSERT_EQUAL_UINT64(2 * air + kTxTimeoutUs, f.d.airtime().usedUs(0, now + air + 1));
 }
 
 void test_uncertain_tx_start_retains_a_full_timeout_charge() {
     Fixture f; f.init();
-    f.d.configureAirtime(dutyRules(100, 3000000), 0);
+    f.d.configureAirtime(dutyRules(100, 5000000), 0);
     // A post-SET_TX BUSY timeout may mean the radio is still transmitting.
     // A clean reinitialization must not erase its charge.
-    const auto reportedAt = kPastBoot + 2000;
+    const auto reportedAt = kPastBoot + headerAir() + 2000;
     host_clock::set(reportedAt);
     f.h.startTxCode = injected;
     TEST_ASSERT_EQUAL_INT16(injected, f.d.transmit(f.packet, kHeaderSize, kPastBoot + 10));
-    TEST_ASSERT_EQUAL_UINT64(kTxTimeoutUs, f.d.airtime().totals().txUs);
-    TEST_ASSERT_EQUAL_UINT64(kTxTimeoutUs, f.d.airtime().usedUs(0, reportedAt));
+    TEST_ASSERT_EQUAL_UINT64(headerAir() + kTxTimeoutUs, f.d.airtime().totals().txUs);
+    TEST_ASSERT_EQUAL_UINT64(headerAir() + kTxTimeoutUs, f.d.airtime().usedUs(0, reportedAt));
     f.h.startTxCode = 0;
     f.init();
     // The old estimate has ended. The chip's upper bound has time left.
@@ -575,8 +574,10 @@ void test_uncertain_tx_start_retains_a_full_timeout_charge() {
                            f.d.transmit(f.packet, kHeaderSize, reportedAt + headerAir()));
     order(f.h, {});
     const auto possibleEnd = reportedAt + kTxTimeoutUs;
+    TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused,
+                           f.d.transmit(f.packet, kHeaderSize, possibleEnd - 1));
     TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, possibleEnd));
-    TEST_ASSERT_EQUAL_UINT64(kTxTimeoutUs + headerAir(), f.d.airtime().usedUs(0, possibleEnd));
+    TEST_ASSERT_EQUAL_UINT64(2 * (kTxTimeoutUs + headerAir()), f.d.airtime().usedUs(0, possibleEnd));
 }
 void test_airtime_charges_measured_overrun_and_tx_timeout() {
     Fixture f; f.init();
@@ -592,7 +593,7 @@ void test_airtime_charges_measured_overrun_and_tx_timeout() {
     const uint64_t start = kPastBoot + 1000000;
     TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, start));
     eventIs(f.d.poll(start + kTxTimeoutUs), RadioEventType::ERROR, radio_status::txTimeout);
-    TEST_ASSERT_EQUAL_UINT64(air + 7000 + kTxTimeoutUs, f.d.airtime().totals().txUs);
+    TEST_ASSERT_EQUAL_UINT64(2 * air + 7000 + kTxTimeoutUs, f.d.airtime().totals().txUs);
 }
 void test_without_rules_every_transmission_is_admitted() {
     Fixture f; f.init();
@@ -662,7 +663,7 @@ void test_profile_budget_exact_fill_and_window_boundary() {
 
 void test_actual_completion_bucket_retains_the_full_packet() {
     Fixture f; f.init();
-    f.d.configureAirtime(dutyRules(100, 1000000), 0);
+    f.d.configureAirtime(dutyRules(100, 3000000), 0);
     constexpr uint64_t bucket = 100000000 / AirtimeAccountant::kBucketsPerWindow;
     constexpr uint64_t boundary = 70 * bucket;
     const auto air = headerAir();
@@ -687,7 +688,7 @@ void test_refund_across_bucket_boundary_keeps_prior_airtime() {
         AirtimeAccountant counter;
         counter.configure(rules, 0);
         TEST_ASSERT_TRUE(counter.admit(firstEnd - halfBudget, halfBudget));
-        counter.complete(firstEnd, 0);
+        counter.settle(firstEnd, halfBudget);
         TEST_ASSERT_TRUE(counter.admit(rollover - 1, halfBudget));
         counter.refund();
         TEST_ASSERT_EQUAL_UINT64(halfBudget, counter.usedUs(ruleIndex, rollover - 1));
@@ -699,7 +700,7 @@ void test_refund_across_bucket_boundary_keeps_prior_airtime() {
 void test_packet_charge_is_visible_immediately_after_early_completion() {
     Fixture f; f.init();
     const auto air = headerAir();
-    f.d.configureAirtime(dutyRules(100, air), 0);
+    f.d.configureAirtime(dutyRules(100, air + kTxTimeoutUs), 0);
     constexpr uint64_t bucket = 100000000 / AirtimeAccountant::kBucketsPerWindow;
     constexpr uint64_t boundary = 70 * bucket;
     TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, boundary - air));
@@ -709,10 +710,60 @@ void test_packet_charge_is_visible_immediately_after_early_completion() {
     TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused, f.d.transmit(f.packet, kHeaderSize, boundary - 1));
 }
 
+void test_nominal_credit_alone_cannot_launch() {
+    Fixture f; f.init();
+    f.d.configureAirtime(dutyRules(100, headerAir()), 0);
+    TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused,
+                           f.d.transmit(f.packet, kHeaderSize, kPastBoot));
+    order(f.h, {});
+}
+
+void test_admission_and_frame_headroom_boundaries() {
+    const uint32_t bound = headerAir() + kTxTimeoutUs;
+    for (const auto limit : {bound - 1, bound, bound + 1}) {
+        Fixture f; f.init();
+        f.d.configureAirtime(dutyRules(100, limit), 0);
+        TEST_ASSERT_EQUAL(limit >= bound,
+                          f.d.reserveFrame(kPastBoot, headerAir(), multiclient::kAdaptivePeriodUs));
+        TEST_ASSERT_EQUAL_INT16(limit < bound ? radio_status::txAirtimeRefused : 0,
+                               f.d.transmit(f.packet, kHeaderSize, kPastBoot));
+        if (limit < bound) { order(f.h, {}); continue; }
+        TEST_ASSERT_EQUAL_UINT64(bound, f.d.airtime().usedUs(0, kPastBoot));
+        f.h.signal(radio_irq::txDone);
+        f.h.irqTimeValid = true;
+        f.h.irqTimeUs = kPastBoot + headerAir();
+        // A delayed service loop retains the later standby time for billing,
+        // while the link still receives the captured completion timestamp.
+        const auto event = f.d.poll(f.h.irqTimeUs + 1);
+        eventIs(event, RadioEventType::TX_DONE, 0);
+        TEST_ASSERT_EQUAL_UINT64(f.h.irqTimeUs, event.completionUs);
+        TEST_ASSERT_EQUAL_UINT64(headerAir() + 1, f.d.airtime().usedUs(0, f.h.irqTimeUs + 1));
+    }
+}
+
+void test_failed_stop_and_reinit_preserve_unresolved_charge() {
+    Fixture f; f.init();
+    const uint32_t bound = headerAir() + kTxTimeoutUs;
+    f.d.configureAirtime(dutyRules(100, 2 * bound), 0);
+    const uint64_t startReturned = kPastBoot + headerAir() + 1;
+    host_clock::set(startReturned);
+    TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, kPastBoot));
+    f.h.standbyCode = injected;
+    TEST_ASSERT_EQUAL_INT16(injected, f.d.stop());
+    f.h.standbyCode = 0;
+    f.init();
+    const auto possibleEnd = startReturned + kTxTimeoutUs;
+    TEST_ASSERT_EQUAL_INT16(radio_status::txAirtimeRefused,
+                           f.d.transmit(f.packet, kHeaderSize, possibleEnd - 1));
+    order(f.h, {});
+    TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, possibleEnd));
+    TEST_ASSERT_EQUAL_UINT64(2 * bound, f.d.airtime().usedUs(0, possibleEnd));
+}
+
 void test_unusable_tx_timestamp_settles_the_charge_at_poll_time() {
     Fixture f; f.init();
     const auto air = headerAir();
-    f.d.configureAirtime(dutyRules(100, air), 0);
+    f.d.configureAirtime(dutyRules(100, air + kTxTimeoutUs), 0);
     constexpr uint64_t bucket = 100000000 / AirtimeAccountant::kBucketsPerWindow;
     constexpr uint64_t boundary = 70 * bucket;
     const uint64_t started = boundary - air;
@@ -725,17 +776,17 @@ void test_unusable_tx_timestamp_settles_the_charge_at_poll_time() {
 
 void test_early_timeout_irq_charges_the_hardware_deadline() {
     Fixture f; f.init();
-    f.d.configureAirtime(dutyRules(100, kTxTimeoutUs), 0);
+    f.d.configureAirtime(dutyRules(100, headerAir() + kTxTimeoutUs), 0);
     constexpr uint64_t started = 110000000;
     TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, started));
     f.h.signal(radio_irq::timeout);
     eventIs(f.d.poll(started + 1), RadioEventType::ERROR, radio_status::txTimeout);
-    TEST_ASSERT_EQUAL_UINT64(kTxTimeoutUs, f.d.airtime().usedUs(0, started + 1));
-    TEST_ASSERT_EQUAL_UINT64(kTxTimeoutUs, f.d.airtime().totals().txUs);
+    TEST_ASSERT_EQUAL_UINT64(headerAir() + kTxTimeoutUs, f.d.airtime().usedUs(0, started + 1));
+    TEST_ASSERT_EQUAL_UINT64(headerAir() + kTxTimeoutUs, f.d.airtime().totals().txUs);
 }
 }  // namespace
 
-void setUp() {}
+void setUp() { host_clock::set(0); }
 void tearDown() {}
 
 int main(int, char**) {
@@ -827,6 +878,9 @@ int main(int, char**) {
     RUN_TEST(test_packet_charge_is_visible_immediately_after_early_completion);
     RUN_TEST(test_unusable_tx_timestamp_settles_the_charge_at_poll_time);
     RUN_TEST(test_early_timeout_irq_charges_the_hardware_deadline);
+    RUN_TEST(test_nominal_credit_alone_cannot_launch);
+    RUN_TEST(test_admission_and_frame_headroom_boundaries);
+    RUN_TEST(test_failed_stop_and_reinit_preserve_unresolved_charge);
     RUN_TEST(test_without_rules_every_transmission_is_admitted);
     return UNITY_END();
 }
