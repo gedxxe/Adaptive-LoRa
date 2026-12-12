@@ -1,0 +1,5 @@
+gateway_boot frame=2 previous=1 current=2
+client_boot frame=2 client=2 previous=268694747 current=2678159681
+gap client=3 stream=200 first=1 last=1
+records=4 clients=2 duplicates=1 reset_boundaries=2 missing_sequences=1
+exit_code=0

@@ -1,0 +1,25 @@
+.........[Errno 2] No such file or directory: '<WORKTREE>\\tools\\fixtures\\app_ingest\\host-link-pair.stream'
+MODEL ROTATION seeds 1�20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1�20 aoi_norm_mean 059=0.6847 058=0.7866
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=1.444658
+...E....................................................................................................................s.....s.....................................................................no .su files for src/ found; build with -fstack-usage first
+..
+======================================================================
+ERROR: test_production_link_fixture (test_app_ingest.ApplicationIngestTest.test_production_link_fixture)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<WORKTREE>\tools\test_app_ingest.py", line 21, in test_production_link_fixture
+    with fixture.open("rb") as source:
+         ^^^^^^^^^^^^^^^^^^
+  File "<PROFILE>\.platformio\python3\Lib\pathlib.py", line 1044, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '<WORKTREE>\\tools\\fixtures\\app_ingest\\host-link-pair.stream'
+
+----------------------------------------------------------------------
+Ran 207 tests in 7597.320s
+
+FAILED (errors=1, skipped=2)
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time

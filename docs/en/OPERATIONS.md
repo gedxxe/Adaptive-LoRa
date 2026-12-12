@@ -170,6 +170,37 @@ an unconfirmed session back off from 1 to 16 periods
    floor is in RAM and needs a successful save to survive a reset.
    [Recover a Gateway session](SECURE_DEPLOYMENT.md#recover-a-gateway-session)
 
+## Collect application records
+
+Configure the site application callback described in
+[Separate application output](SCHEDULED_LINK.md#separate-application-output)
+and collect the `ALORA1` stream from its separate application interface.
+Keep the capture and CSV files private. The diagnostic console and
+`capture_bench.py` carry only metadata. `capture_join.py` and
+`bench_acceptance.py` operate on those diagnostic captures.
+
+```sh
+python tools/app_ingest.py capture.stream --out received-records
+```
+
+Use a new output directory and one Gateway from one provisioned network
+per import. Use `-` for standard input through EOF. Each
+`client-<id>.csv` holds the first arrival of each record identity,
+including that arrival's boot IDs and the exact body in hex. The command
+fails on malformed frames or a repeated identity with different bytes.
+
+The summary reports changes in Gateway and Client boot IDs between
+observed records, including repeats. An idle reset may leave no observed
+boundary. Gap ranges count missing sequences between observed records in
+the same Client stream after late arrivals fill any holes. Gaps before
+the first or after the last observed sequence are unknown. A gap does
+not identify its cause. Check Client `QUEUE` and Gateway `DELIVERY`
+for expiry, eviction, supersession or refusal.
+
+The HOST_SM fixture exercises both resets, lost DATA and feedback, a
+repeated record and the CSV import. Board integration with a real meter
+or application store remains NOT MEASURED.
+
 ## Recovery procedures
 
 | Condition | Automatic action | Operator action |

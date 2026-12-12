@@ -1,0 +1,49 @@
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 22 tests
+
+Processing test_application_output in native environment
+--------------------------------------------------------------------------------
+Building...
+Library Manager: Installing throwtheswitch/Unity @ ^2.6.1
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Library Manager: Unity@2.6.1 has been installed!
+In file included from test\test_application_output\../support/link_pair.h:15:0,
+                 from test\test_application_output\test_main.cpp:8:
+test\test_application_output\../support/soak_network.h: In member function 'void adaptive_lora::test::soak::Network::tick()':
+test\test_application_output\../support/soak_network.h:508:9: error: 'host_clock' has not been declared
+         host_clock::set(now_);
+         ^~~~~~~~~~
+test\test_application_output\../support/soak_network.h:526:9: error: 'Serial' was not declared in this scope
+         Serial.output.clear();
+         ^~~~~~
+test\test_application_output\../support/soak_network.h: In member function 'void adaptive_lora::test::soak::Network::traceLog() const':
+test\test_application_output\../support/soak_network.h:531:34: error: 'Serial' was not declared in this scope
+         const std::string& out = Serial.output;
+                                  ^~~~~~
+In file included from test\test_application_output\test_main.cpp:8:0:
+test\test_application_output\../support/link_pair.h: In member function 'void adaptive_lora::test::LinkPair::tick()':
+test\test_application_output\../support/link_pair.h:102:9: error: 'host_clock' has not been declared
+         host_clock::set(now);
+         ^~~~~~~~~~
+test\test_application_output\../support/link_pair.h:110:13: error: 'host_clock' has not been declared
+             host_clock::set(now);
+             ^~~~~~~~~~
+test\test_application_output\../support/link_pair.h:114:35: error: 'Serial' was not declared in this scope
+             if (serialCapture && !Serial.output.empty()) {
+                                   ^~~~~~
+test\test_application_output\../support/link_pair.h:120:9: error: 'Serial' was not declared in this scope
+         Serial.output.clear();
+         ^~~~~~
+test\test_application_output\test_main.cpp: In function 'void setUp()':
+test\test_application_output\test_main.cpp:130:16: error: 'Serial' was not declared in this scope
+ void setUp() { Serial.reset(); }
+                ^~~~~~
+*** [.pio\build\native\test\test_application_output\test_main.o] Error 1
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------- native:test_application_output [ERRORED] Took 179.20 seconds ---------
+
+=================================== SUMMARY ===================================
+Environment    Test                     Status    Duration
+-------------  -----------------------  --------  ------------
+native         test_application_output  ERRORED   00:02:59.205
+================== 1 test cases: 0 succeeded in 00:02:59.205 ==================
