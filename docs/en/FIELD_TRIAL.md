@@ -2,7 +2,7 @@
 
 [Setup and instruments](BENCH_RUNBOOK.md) · [Run record](../../logs/test/RUN_RECORD_TEMPLATE.md) · [简体中文](../zh-CN/FIELD_TRIAL.md)
 
-1. **Prepare the pair (requires hardware).** Identify the 902–928 MHz Heltec WiFi LoRa 32 V3.4 boards and their U.FL connectors. Connect a suitable 50 Ω antenna or load before applying power. Use one regulated 5 V supply path per board rated for at least 500 mA, with USB data for the CP210x UART. Record minimum voltage and idle and TX current. Run the conducted checks before radiating. The owner decides site authorization, band, power, antenna and filter under B8.
+1. **Prepare the pair (requires hardware).** Identify the 902–928 MHz Heltec WiFi LoRa 32 V3.4 boards and their U.FL connectors. Connect a suitable 50 Ω antenna or load before applying power. Use one regulated 5 V supply path per board rated for at least 500 mA, with USB data for the CP210x UART. Record minimum voltage and idle and TX current. Run the pair over an attenuated conducted link or an authorized radiated setup after the conducted checks. The owner decides site authorization, band, power, antenna and filter under B8.
 
    | Firmware profile | Result on this image and board |
    |---|---|
@@ -28,7 +28,7 @@
    & $python tools/secure_provision.py --bin --out $images --profile $profile
    ```
 
-   Check every exit code. Use one default image and one generation across all boards in a run. The generator prints the profile it accepted. Keep the images and manifest private.
+   Check every exit code. Use one default image and one generation across all boards in a run. Keep the images and manifest private. For a board with an installed generation, generate with `--previous` pointing to that generation's saved directory and use `--replace` on both installer passes. For a board still using default NVS, follow B9 if preserving the old setup is required. [Migration](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)
 
 3. **Flash, provision and inspect (requires hardware).** Run `& $pio device list`. For each board, set `$port` to its observed COM port and `$image` to its own `gateway-1.bin` or `client-2.bin` under `$images`. Close monitors before upload and install.
 

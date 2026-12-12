@@ -2,7 +2,7 @@
 
 [台架与仪器](BENCH_RUNBOOK.md) · [运行记录](../../logs/test/RUN_RECORD_TEMPLATE.md) · [English](../en/FIELD_TRIAL.md)
 
-1. **准备双板（requires hardware，需要硬件）。** 核对 902–928 MHz 版 Heltec WiFi LoRa 32 V3.4 和 U.FL 接口。上电前接入合适的 50 Ω 天线或负载。每块板只用一路额定至少 500 mA 的稳压 5 V 电源，并为 CP210x 串口连接 USB 数据线。记录最低供电电压、空闲电流和发射电流。先完成传导测试，再做辐射试验。B8 由所有者决定现场授权、频段、功率、天线和滤波器。
+1. **准备双板（requires hardware，需要硬件）。** 核对 902–928 MHz 版 Heltec WiFi LoRa 32 V3.4 和 U.FL 接口。上电前接入合适的 50 Ω 天线或负载。每块板只用一路额定至少 500 mA 的稳压 5 V 电源，并为 CP210x 串口连接 USB 数据线。记录最低供电电压、空闲电流和发射电流。双板使用带衰减的传导链路，或在传导检查后使用获准的辐射环境。B8 由所有者决定现场授权、频段、功率、天线和滤波器。
 
    | 固件配置 | 当前镜像和板卡的检查结果 |
    |---|---|
@@ -28,7 +28,7 @@
    & $python tools/secure_provision.py --bin --out $images --profile $profile
    ```
 
-   检查每个退出码。同一次运行的所有板使用同一默认镜像和凭据代。生成器列出通过检查的配置。私下保管镜像和清单。
+   检查每个退出码。同一次运行的所有板使用同一默认镜像和凭据代。私下保管镜像和清单。板上已有凭据代时，生成命令加 `--previous` 指向前一代保存目录，两次安装命令均加 `--replace`。仍使用默认 NVS 且需保留旧配置时按 B9 迁移。[迁移](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)
 
 3. **刷写、配置和检查（requires hardware，需要硬件）。** 运行 `& $pio device list`。逐板将 `$port` 设为实际 COM 口，`$image` 设为 `$images` 下该板的 `gateway-1.bin` 或 `client-2.bin`。刷写和安装前关闭串口监视器。
 

@@ -4860,6 +4860,20 @@ retain their formats.
   [Default](../../logs/build/iteration-069-firmware-default.log) ·
   [Application only](../../logs/build/iteration-069-firmware-app-only.log) ·
   [Consistency and claims](../../logs/test/iteration-069-consistency-claims.log)
+- The project Python suite returned 0 with 225 tests and zero skips.
+  Optional SciPy and Matplotlib were installed in an isolated temporary
+  target for the suite. The shared penv's existing Click version mismatch
+  was reported by `pip check`. No shared packages were changed.
+  [Python transcript](../../logs/test/iteration-069-python.log)
+- `pio test -e native -v` returned 0 in both configurations, each with
+  428/428 cases across 22 suites. The second run used
+  `ADAPTIVE_LORA_REQUEST_SF_START=1`, `ADAPTIVE_LORA_EARLY_DOWNSHIFT=1`
+  and `ADAPTIVE_LORA_SF10_RETRY=1`. Both runs passed the guard and timer
+  rollover cases. In the stationary seed 42 host soak all 128 Clients
+  delivered by frame 216 with default SF options and 227 with all three
+  options. The transcripts mask local paths and fixture generation tags.
+  [Default](../../logs/test/iteration-069-native-default.log) ·
+  [SF options](../../logs/test/iteration-069-native-sf.log)
 - The bilingual [field trial](FIELD_TRIAL.md) covers pair delivery,
   expansion to four and eight Clients, recovery and firmware rollback.
   Host generation and lineage checks exercised 1, 4 and 8 Clients.
@@ -4875,11 +4889,14 @@ retain their formats.
   defect was reproduced in the queue, record output or counter code.
 - Hardware evidence remains NOT MEASURED for this iteration. Earlier
   Gateway signing samples were 121.595 ms and 121.653 ms. Native checks
-  exercise those assumptions with a 200 ms signing allowance, a 300 ms
-  verification allowance, 20 ms retune lead and 80 ms receive half-window.
+  exercise signing at 121.595 ms and the 200 ms allowance, with a 300 ms
+  verification delay. The 20 ms retune lead, 80 ms receive half-window,
+  10 ms OLED step budget and 100 ppm relative drift are provisional.
   Client verify time, ECC stack and heap margin, BUSY and SPI, DIO1 edge
   latency, retune, turnaround, UART and OLED steps, flash writes, drift,
   power, emissions, coverage and fault recovery need the board fixture.
+  Whether the first confirmed Grant's session-floor write consumes the
+  remaining DATA preparation margin needs a combined flash and radio trace.
 - Next. The owner decides B8. Run the pair on the authorized fixture,
   save both boot and delivery streams, then measure B3/B10 and run
   the reset and expansion checks. M0–M2 physical acceptance remains

@@ -21,7 +21,7 @@ software evidence and a separate owner decision to tag.
 
 | Gate | State | Evidence and remaining action |
 |---|---|---|
-| 1. Software build and test | PASSED on reconciled implementation tree | Both final clean Windows native configurations passed 423 cases, and all 225 Python tests passed. Final PR CI, Nightly and packaging passed. The resulting main commit has its own CI and manual Nightly records above. [Build record](BUILD_MEMORY.md#iteration-067-shots-19-reconciliation) |
+| 1. Software build and test | PASSED on the iteration 069 implementation | Both Windows native configurations passed 428 cases each, all 225 Python tests passed, and the default and application-only firmware builds succeeded. Check the PR and exact main commit before release packaging. [Build record](BUILD_MEMORY.md#iteration-069-field-trial-readiness) · [PR #43 checks](https://github.com/gedxxe/Adaptive-LoRa/pull/43/checks) |
 | 2. Protocol correctness and security | Host validation | Codec, sessions, replay, authenticated DATA, malformed records, AL08 and release-link checks. The adapter excludes HEADER_VALID from the DIO1 mask. Physical flash, timing and panic behavior need B2/B3/B9/B12. ADR-074 retains the owner's limits on irreversible changes. |
 | 3. Configuration and RF | NOT PASSED | The host checks profile refusal, boot deferral, radio fault and uncertain TX charge retention. B8 and B10 still require site authorization, installation, conducted power, antenna and measured airtime. [RF profiles](RF_PROFILES.md) |
 | 4. Application integration | PARTIAL | The native application fixture exercises data loss, repeats and resets. The opt-in sink and offline importer need a real application and durable store under B11. |

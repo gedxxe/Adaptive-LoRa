@@ -8,11 +8,11 @@
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
 | Firmware image | `heltec_wifi_lora_32_V3_secure`. Iteration 069 default and application-only Windows builds passed. Default image 480,448 B, static RAM 54,120 B, program flash 466,896 B. [Build record](BUILD_MEMORY.md#iteration-069-field-trial-readiness) |
-| Native tests | Clean Windows checkout at `9eca768`. Default and all-SF-option suites each passed 423/423. Final PR Nightly passed 240 HOST_SM runs and all 16 stationary seed and ADR combinations. [Build record](BUILD_MEMORY.md#iteration-067-shots-19-reconciliation) |
-| Python tests | Clean Windows checkout at `b2618f2`. 225 passed with zero skips, including the RadioLib airtime cross-check. |
+| Native tests | Iteration 069 Windows default and all-SF-option suites each passed 428/428. The stationary seed 42 host soak delivered from all 128 positions. [Build record](BUILD_MEMORY.md#iteration-069-field-trial-readiness) |
+| Python tests | Iteration 069 Windows project Python. 225 passed with zero skips, including the RadioLib airtime cross-check. [Transcript](../../logs/test/iteration-069-python.log) |
 | Provisioning | Role schema 3 plus AL08 credentials and manifest format 2. AL07 still loads with a warning. Schema 1 and 2 stay RF-disabled. Migration and rollback need a board run. [Secure deployment](SECURE_DEPLOYMENT.md) |
 | Toolchain | PlatformIO 6.1.19 in the iteration 069 Windows environment. Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
-| CI | Main CI 48924166857 passed 16 jobs on `9d0af32`. Dependency review skipped. The manual Nightly for the same commit and the release dry run are linked in [readiness](RELEASE_READINESS.md). |
+| CI | Iteration 069 pull request checks and historical release evidence. [PR #43 checks](https://github.com/gedxxe/Adaptive-LoRa/pull/43/checks) · [Release readiness](RELEASE_READINESS.md) |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
 
