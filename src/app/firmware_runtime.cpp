@@ -335,17 +335,24 @@ SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length)
     return payload_.submit(bytes, length);
 }
 
-bool FirmwareRuntime::receivePayload(void* context, const PayloadDelivery& packet) {
-    auto& log = static_cast<FirmwareRuntime*>(context)->log_;
+SinkResult FirmwareRuntime::receivePayload(void* context, const PayloadDelivery& packet) {
+    auto& runtime = *static_cast<FirmwareRuntime*>(context);
+    if (!runtime.recordSink_ && runtime.receiver_) {
+        return runtime.receiver_(runtime.receiverContext_, packet) ? SinkResult::ACCEPTED : SinkResult::REFUSED;
+    }
+    const auto result = runtime.recordSink_ ? RecordSink::deliver(runtime.recordSink_, packet) : SinkResult::ACCEPTED;
+    if (!sinkAcknowledges(result)) return result;
     char line[256];
     // The secure profile never logs payload bytes.
     const int written = std::snprintf(line, sizeof(line),
         "event=APP_PAYLOAD,source_id=%u,boot_id=%" PRIu32 ",frame_id=%" PRIu32 ",bytes=%u",
-        packet.source, packet.clientBoot, packet.frame, packet.size);
-    if (written < 0 || size_t(written) >= sizeof(line)) return false;
+        unsigned(packet.source), packet.clientBoot, packet.frame, unsigned(packet.size));
+    auto& log = runtime.log_;
     const auto drops = log.dropped();
-    log.text(line);
-    return log.dropped() == drops;
+    if (written >= 0 && size_t(written) < sizeof(line)) log.text(line);
+    if (runtime.recordSink_) return result;  // Diagnostics cannot veto an application decision.
+    return written >= 0 && size_t(written) < sizeof(line) && log.dropped() == drops ?
+        SinkResult::ACCEPTED : SinkResult::REFUSED;
 }
 
 void FirmwareRuntime::queueSample(uint64_t now) {
