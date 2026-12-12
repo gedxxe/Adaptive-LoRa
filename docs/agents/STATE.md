@@ -27,26 +27,21 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
 ## Reconciliation checkpoint
 
-- Base `e0449f07266d289fd6cd2cc2d995a03e9aff22f2`. The recovered
-  integration is `4ca8d26`. Remediation code is `f033f61`. The prior
-  integration attempt at `42a156a` has an independent worktree with
-  uncommitted records and logs.
-- PR #38 main CI 48898517391 passed 16 jobs with dependency review
-  skipped. The observed full manual Nightly was for `b352003`; the
-  schedule query returned no completed or active scheduled runs. Main
-  protection lookup returned “Branch not protected”. The effective
-  rules query returned no rule.
-- The lead owns this scoped branch. Local commands and detailed
-  inventories are under `artifacts/reconciliation/` in its checkout.
-  The same directory contains `native.log`, `native-sf.log`,
-  `host-sm.log`, `long-soak.log` and `model-full.log`. Resume the model
-  in `model-checkout` using each original config and its existing
-  `.pio/experiment-067/<plan>` directory. Check completed manifests
-  and the command exit line before restarting a job.
-  Resolve the latest commit and checks in PR #39 before acting on
-  workflow evidence. The latest source-only remediation commit is
-  `9eca768`. The full Windows matrix for it uses the `final-code`
-  clean checkout and `final-*.log`. Retain the existing worker worktrees.
+- PR #39 merged normally as `9d0af32aae6a37a86eb8142ef27d942db2ef919c`.
+  Its tree matches the reviewed candidate. PR #40 closed as superseded
+  with its earlier records retained at `7da2452`. PR #7 closed after
+  its commits were confirmed in main history.
+- Main push CI 48924166857 passed 16 jobs on the implementation merge.
+  Dependency review skipped. Nightly 48924194148 is the manual
+  verification of the same merge. Check the event separately before
+  recording scheduled execution. Main protection and dependency
+  review are owner settings.
+- The clean Windows matrices passed and the full MODEL rerun was archived.
+  Local transcripts, scoped cleanup evidence and job ownership are in
+  `artifacts/reconciliation/`. Use the recorded exit status and workflow
+  result before restarting a check.
+  [PR #39](https://github.com/gedxxe/Adaptive-LoRa/pull/39) ·
+  [Main Nightly](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48924194148) ·
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
@@ -304,9 +299,7 @@ Iteration 049, the same day, built the single image:
 Work that has started but is not merged. Remove a row when its pull
 request merges or closes.
 
-| Branch | Owner | Scope | State |
-|---|---|---|---|
-| `gedxxe/claude-reconcile-shots-1` | Solo lead | Iteration 067, PR #39 | Match the latest PR head to the checks and readiness record before merge |
+No reconciliation implementation is awaiting merge.
 
 ## Next
 
@@ -330,9 +323,9 @@ request merges or closes.
    ([SECURITY.md](../../SECURITY.md) describes the fallback until then).
    Hardware security features stay off during research (ADR-074): never
    propose eFuse work.
-7. Replay the 066 archive and compare any current model claim against
-   its exact engine and harness. Use the bench pair to measure the
-   Request-to-DATA SNR offset before selecting a calibration range.
+7. Use the bench pair to measure the Request-to-DATA SNR offset before
+   selecting a calibration range. The archived iteration 067 rerun
+   gives the pre-calibration MODEL and HOST_SM baselines.
 8. Owner settings for CI (H23): required status checks or a ruleset for
    `main`, and the dependency graph for dependency review
    ([required checks](../en/CI.md#required-checks)). PlatformIO Core

@@ -7,12 +7,12 @@
 |---|---|
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Firmware image | `heltec_wifi_lora_32_V3_secure`. Clean Windows build at `f033f61` returned 0 with a 479,616 B image, 54,120 B static RAM and 466,072 B program flash. CI verifies six option sets. [CI](CI.md) |
-| Native tests | Fresh Windows checkout at `f033f61`: 422/422 passed in both the default and all-SF-option suites. GitHub Nightly at `d7a437e` also passed the 240-run HOST_SM matrix. [Build record](BUILD_MEMORY.md#iteration-067-shots-19-reconciliation) |
-| Python tests | 222 passed out of 223 in the fresh Windows checkout at `f033f61`. The RadioLib check skipped before its library source was installed and passed in the separate six-case airtime suite after the build. |
+| Firmware image | `heltec_wifi_lora_32_V3_secure`. Windows builds at `9eca768` passed for default and application-only. Default image 479,616 B, static RAM 54,120 B, program flash 466,076 B. [CI](CI.md) |
+| Native tests | Clean Windows checkout at `9eca768`. Default and all-SF-option suites each passed 423/423. Final PR Nightly passed 240 HOST_SM runs and all 16 stationary seed and ADR combinations. [Build record](BUILD_MEMORY.md#iteration-067-shots-19-reconciliation) |
+| Python tests | Clean Windows checkout at `b2618f2`. 225 passed with zero skips, including the RadioLib airtime cross-check. |
 | Provisioning | Role schema 3 plus AL08 credentials and manifest format 2. AL07 still loads with a warning. Schema 1 and 2 stay RF-disabled. Migration and rollback need a board run. [Secure deployment](SECURE_DEPLOYMENT.md) |
 | Toolchain | PlatformIO 6.2.0 in clean Windows verification and CI, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
-| CI | Main CI 48898517391 passed 16 jobs on `e0449f0`. Dependency review skipped. Exact-candidate checks and the schedule observation are tracked in [readiness](RELEASE_READINESS.md). |
+| CI | Main CI 48924166857 passed 16 jobs on `9d0af32`. Dependency review skipped. The manual Nightly for the same commit and the release dry run are linked in [readiness](RELEASE_READINESS.md). |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
 
