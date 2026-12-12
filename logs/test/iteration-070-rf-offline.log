@@ -1,0 +1,15 @@
+$ python - (synthetic Indonesian profile checks; first fixture used an out-of-range board power)
+Gateway 915000 kHz +22 dBm rf_channel_not_permitted (synthetic zero-gain/loss only, no site data)
+Gateway 920062 rf_channel_not_permitted
+Gateway 920063 synthetic positive control
+Gateway 922937 synthetic positive control
+Gateway 922938 rf_channel_not_permitted
+Client 915000 kHz +22 dBm rf_channel_not_permitted (synthetic zero-gain/loss only, no site data)
+Client 920062 rf_channel_not_permitted
+Client 920063 synthetic positive control
+Client 922937 synthetic positive control
+Client 922938 rf_channel_not_permitted
+Traceback (most recent call last):
+  File "<stdin>", line 15, in <module>
+AssertionError
+Exit code: 1

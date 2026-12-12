@@ -1,0 +1,10 @@
+$ shellcheck tools/ci/*.sh tools/ci/fuzz/*.sh
+tools/ci/*.sh: tools/ci/*.sh: openBinaryFile: invalid argument (Invalid argument)
+tools/ci/fuzz/*.sh: tools/ci/fuzz/*.sh: openBinaryFile: invalid argument (Invalid argument)
+Exit code: 2
+$ python tools/ci/inventory.py
+inventory: 0 errors
+Exit code: 0
+$ python tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt
+osv: 38 packages, 0 with advisories
+Exit code: 0

@@ -1,0 +1,15 @@
+$ bash tools/ci/cppcheck.sh
+Cppcheck 2.22.0
+tools\experiments\engine\duty_lease.inc:35:14: warning: Member variable 'LeaseSignal::position' has no initializer. [uninitMemberVarNoCtor]
+    uint16_t position;
+             ^
+tools\experiments\engine\duty_lease.inc:36:14: warning: Member variable 'LeaseSignal::boot' has no initializer. [uninitMemberVarNoCtor]
+    uint32_t boot;
+             ^
+tools\experiments\engine\duty_lease.inc:37:12: warning: Member variable 'LeaseSignal::snr' has no initializer. [uninitMemberVarNoCtor]
+    double snr;
+           ^
+tools\experiments\engine\duty_lease.inc:38:10: warning: Member variable 'LeaseSignal::decoded' has no initializer. [uninitMemberVarNoCtor]
+    bool decoded, captured = true;
+         ^
+Exit code: 1

@@ -32,10 +32,11 @@ struct LeasePeer {
 struct LeaseSignal {
     Packet packet;
     Sample sample;
-    uint16_t position;
-    uint32_t boot;
-    double snr;
-    bool decoded, captured = true;
+    uint16_t position = 0;
+    uint32_t boot = 0;
+    double snr = 0;
+    bool decoded = false;
+    bool captured = true;
 };
 struct Intent {
     Sample sample;

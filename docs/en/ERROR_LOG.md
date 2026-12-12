@@ -2558,3 +2558,59 @@ reinitialization (ADR-088). The native driver test checks admission
 on both sides of that end time. Physical BUSY and TX timeout testing
 needs the board fixture (B6/B10).
 [Red](../../logs/test/iteration-069-red-uncertain-tx.log) · [Green](../../logs/test/iteration-069-green-radio-driver.log)
+
+## ERR-135 — Failed pre-TX standby left an airtime charge
+
+HIGH. Iteration 070, firmware 0.3.0-alpha.1, wire v7. The native radio
+seam kept 133,632 us after one successful packet and one failed standby.
+Expected 66,816 us. Refund the second charge and preserve the first
+across reinitialization. The focused regression passes (ADR-089).
+Fault behavior on hardware is NOT MEASURED.
+
+## ERR-136 — Ambiguous capture identity could produce acceptance evidence
+
+HIGH. Iteration 070, offline capture and bench scorer. A callback for
+Gateway session 11 marked a refused sample in session 12 accepted when
+frame and Client boot repeated. An untagged ADR_APPLY crossed a Client
+boot. Reset the scorer's Beacon context on BOOT, use session-tagged
+acceptance and mark ambiguous Grants unknown. Before the fix, the
+PHYSICAL configuration criterion also passed mismatched generation,
+channel, TX state and EIRP. The instrument criterion passed despite
+different feeder loss in the capture. Synthetic and HOST regressions
+pass after ADR-091. Board captures are NOT MEASURED.
+
+## ERR-137 — Implicit site RF inputs and duplicate JSON keys
+
+HIGH. Iteration 070, offline provisioning. A valid synthetic fixture
+generated records while omitting frequency or power, and accepted a
+profile with two frequency keys. Reject these cases before file
+creation (ADR-090). The provisioning suite passes.
+
+## ERR-138 — Windows sanitizer compiler and concurrent package setup
+
+MEDIUM. Iteration 070, verification environment. Starting multiple
+PlatformIO 6.2.0 commands while SCons was being installed produced
+missing tool modules. Reusing a still-active Windows build directory
+caused access-denied linker outputs. Retry in an isolated directory
+after package initialization. MinGW GCC 6.3.0 failed when instrumenting
+Mbed TLS. The Ubuntu WSL checks have separate evidence in the build
+record. The intermediate Python ledger snapshot also failed during
+record edits. A reconciled snapshot passed.
+
+## ERR-139 — Packet overrun headroom
+
+HIGH. Iteration 070, RF admission, OPEN. RadioDriver checks modeled
+packet airtime at admission. A larger elapsed charge at completion, or
+the full hardware timeout charge after uncertainty, can exceed the
+remaining budget. The extra elapsed time includes staging and IRQ
+latency. On-air extension at the boundary needs B10 instrumentation.
+Subsequent TX is refused while the charge has exhausted the budget.
+Keep site TX blocked until the on-air bound and reservation policy
+are verified. Preserve the current duty limits.
+
+## ERR-140 — MODEL lease aggregate triggered static-analysis warnings
+
+LOW. Iteration 070, host MODEL engine. Cppcheck 2.22.0 reported four
+members of LeaseSignal without default initializers. The only existing
+construction sets all four explicitly. Add defaults. Cppcheck passes.
+The six duty lease regressions run on the updated engine.

@@ -10,9 +10,10 @@ import shutil
 import tempfile
 import unittest
 
-from bench_acceptance import (TX_COLUMNS, age_check, evaluate, main, peak_airtime, reliability_checks,
-                              revisit_check)
+from bench_acceptance import (TX_COLUMNS, age_check, config_check, evaluate, gateway_frames, instruments, main,
+                              peak_airtime, reliability_checks, revisit_check)
 from capture_join import main as join_main
+from regional_profiles import PROFILES
 
 FIXTURES = Path(__file__).parent / "fixtures" / "bench"
 
@@ -116,6 +117,54 @@ class AcceptanceTests(unittest.TestCase):
         self.modify("gateway.log", lambda s: re.sub(r"^event=APP_PAYLOAD,.*\n", r"\g<0>\g<0>", s,
                                                     count=1, flags=re.M))
         self.assertEqual("FAIL", evaluate_run()["application_duplicates"])
+
+    def test_callback_between_gateway_boot_and_beacon_has_no_session(self):
+        def beacon(boot):
+            return dict(event="V3_BEACON_TX", result="started", boot_id=boot, frame_id="5")
+
+        app = dict(event="APP_PAYLOAD", source_id="2", boot_id="21", frame_id="5", bytes="32")
+        _, apps, orphan = gateway_frames([beacon("11"), app, {"event": "BOOT"}, app, beacon("12"), app])
+        self.assertEqual(1, orphan)
+        self.assertEqual({("11", "5", "2", "21"): 1, ("12", "5", "2", "21"): 1}, apps)
+
+    def test_physical_configuration_refuses_inconsistent_rf_and_generation(self):
+        def stream(role, node):
+            return [dict(event="STATUS", protocol="7", profile="secure", log_dropped="0")] * 2 + [
+                dict(event="CONFIG", scope="loaded", role=role, node_id=node, gateway_id="1", network_id="1",
+                     stored_schema="3", frequency_khz="921500", tx_power_dbm="14", payload_ceiling_bytes="32"),
+                dict(event="SECURE_PROFILE", schedule_version="4", profile_binding="bound", generation="01020304"),
+                dict(event="RF_CONFIG", frequency_khz="921500", tx_power_dbm="14", bandwidth_khz="125"),
+                dict(event="RF_PROFILE", profile="ID_920_923", revision="1", duty_ppm="10000", duty_window_s="3600",
+                     tx_allowed="1", antenna_gain_ddbi="0", feeder_loss_ddb="0", band_filter="1", eirp_ddbm="150"),
+            ]
+
+        meta = dict(evidence="PHYSICAL", rf_profile="ID_920_923", scheduler="ROTATION")
+        profile = PROFILES[meta["rf_profile"]]
+        gateway = stream("GATEWAY", "1") + [dict(event="SCHEDULE_CONFIG", scheduler="ROTATION",
+                                                    registered_count="1", period_us="15000000")]
+        self.assertEqual("PASS", config_check({"gateway": gateway, "client": stream("CLIENT", "2")},
+                                              meta, [2], profile).status)
+        for index, key, value in ((3, "generation", "aabbccdd"), (4, "frequency_khz", "915000"),
+                                  (5, "tx_allowed", "0"), (5, "eirp_ddbm", "100")):
+            with self.subTest(key=key):
+                client = stream("CLIENT", "2")
+                client[index][key] = value
+                self.assertEqual("FAIL", config_check({"gateway": gateway, "client": client},
+                                                      meta, [2], profile).status)
+
+    def test_instrument_power_must_match_logged_settings(self):
+        path = Path(self.temp.name) / "instruments.csv"
+        path.write_text("stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm_max,"
+                        "antenna_gain_dbi,feeder_loss_db,retune_us_max,turnaround_us_max,rearm_us_max,"
+                        "relative_drift_ppm\ngateway,4.9,500,50,100,14,14.5,0,0,10000,20000,3000,0\n",
+                        encoding="ascii")
+        logs = {"gateway": [dict(event="CONFIG", scope="loaded", tx_power_dbm="14"),
+                            dict(event="RF_PROFILE", antenna_gain_ddbi="0", feeder_loss_ddb="0")]}
+        profile = PROFILES["ID_920_923"]
+        names = ["gateway"]
+        self.assertEqual("PASS", instruments(path, names, profile, logs)[1].status)
+        logs["gateway"][1]["feeder_loss_ddb"] = "10"
+        self.assertEqual("FAIL", instruments(path, names, profile, logs)[1].status)
 
     def test_timing_absent_and_hash_changed(self):
         evaluate_run = self.fixtures()

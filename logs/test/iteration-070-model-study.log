@@ -1,0 +1,59 @@
+$ python .pio/audit070/model-study.py (first attempt, empty gap field)
+n-0 2 clients: invalid value
+n-1 exit 0
+n-8 exit 0
+n-128 exit 0
+n-129 2 clients: invalid value
+len-0 2 payload: invalid value
+len-1 exit 0
+len-32 exit 0
+len-64 exit 0
+len-65 2 payload: invalid value
+invalid-control_loss-NaN 2 control_loss: invalid value
+invalid-deadline_factor-Inf 2 deadline_factor: invalid value
+invalid-rf-sf_mix_0.5_0.5_0 2 rf: invalid value
+invalid-rf-sf_mix_0.2_0.2_0.2_0.2_0.2 2 rf: invalid value
+unreachable-deadline exit 0
+impossible service deadline fraction missed 1
+MODEL exploratory paired seeds (91, 92, 93) summary mean; min/max of within-seed age contrast (not a CI)
+unlimited {"clients": 8, "hours": 4, "warmup_fraction": 0.25, "payload_ceiling": 64, "payload": "fixed:32", "period_mix": "two_class:60:300:0.5", "control_loss": 0.1, "rf": "homogeneous:10", "duty_metrics": 1, "gateway_restarts": "at:2"}
+unlimited-ROTATION-FIXED_SF7-91 exit 0
+unlimited-ROTATION-FIXED_SF7-92 exit 0
+unlimited-ROTATION-FIXED_SF7-93 exit 0
+unlimited-FRESHNESS-FIXED_SF7-91 exit 0
+unlimited-FRESHNESS-FIXED_SF7-92 exit 0
+unlimited-FRESHNESS-FIXED_SF7-93 exit 0
+unlimited-ROTATION-LEGACY-91 exit 0
+unlimited-ROTATION-LEGACY-92 exit 0
+unlimited-ROTATION-LEGACY-93 exit 0
+unlimited-FRESHNESS-LEGACY-91 exit 0
+unlimited-FRESHNESS-LEGACY-92 exit 0
+unlimited-FRESHNESS-LEGACY-93 exit 0
+unlimited-MAX_NORM_AGE-FIXED_SF7-91 exit 0
+unlimited-MAX_NORM_AGE-FIXED_SF7-92 exit 0
+unlimited-MAX_NORM_AGE-FIXED_SF7-93 exit 0
+unlimited-ALOHA-FIXED_SF7-91 exit 0
+unlimited-ALOHA-FIXED_SF7-92 exit 0
+unlimited-ALOHA-FIXED_SF7-93 exit 0
+ROTATION FIXED_SF7 {"aoi_norm_mean": 0.8945, "gap_p95_s": 320.1012, "gap_p99_s": 365.3255, "worst_client_gap_s": 520.0, "delivered_distinct": 652.6667, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 718.0732, "client_tx_s_per_h_mean": 24.02} age delta range 0.0 0.0
+FRESHNESS FIXED_SF7 {"aoi_norm_mean": 0.7967, "gap_p95_s": 324.7976, "gap_p99_s": 364.8988, "worst_client_gap_s": 415.2243, "delivered_distinct": 725.3333, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 725.9756, "client_tx_s_per_h_mean": 29.0724} age delta range -0.127 -0.0609
+ROTATION LEGACY {"aoi_norm_mean": 1.0373, "gap_p95_s": 364.9676, "gap_p99_s": 440.0, "worst_client_gap_s": 549.9212, "delivered_distinct": 576.0, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 675.9521, "client_tx_s_per_h_mean": 23.5417} age delta range 0.0895 0.2149
+FRESHNESS LEGACY {"aoi_norm_mean": 0.8286, "gap_p95_s": 325.1096, "gap_p99_s": 375.1012, "worst_client_gap_s": 415.4576, "delivered_distinct": 702.6667, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 728.0526, "client_tx_s_per_h_mean": 31.9455} age delta range -0.0872 -0.0331
+MAX_NORM_AGE FIXED_SF7 {"aoi_norm_mean": 0.7436, "gap_p95_s": 305.2024, "gap_p99_s": 335.1231, "worst_client_gap_s": 395.1231, "delivered_distinct": 745.3333, "duplicate_rx": 0.0, "retx_per_delivery": 0.0, "gw_tx_s_per_h": 734.1909, "client_tx_s_per_h_mean": 30.0832} age delta range -0.1585 -0.137
+Traceback (most recent call last):
+  File "<repo>\.pio\audit070\model-study.py", line 63, in <module>
+    print(*key, json.dumps({m:round(mean(float(row[m]) for row in sample),4) for m in metrics}),
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>\.pio\audit070\model-study.py", line 63, in <dictcomp>
+    print(*key, json.dumps({m:round(mean(float(row[m]) for row in sample),4) for m in metrics}),
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<user-home>\.platformio\python3\Lib\statistics.py", line 430, in mean
+    T, total, n = _sum(data)
+                  ^^^^^^^^^^
+  File "<user-home>\.platformio\python3\Lib\statistics.py", line 191, in _sum
+    for typ, values in groupby(data, type):
+  File "<repo>\.pio\audit070\model-study.py", line 63, in <genexpr>
+    print(*key, json.dumps({m:round(mean(float(row[m]) for row in sample),4) for m in metrics}),
+                                         ^^^^^^^^^^^^^
+ValueError: could not convert string to float: ''
+Exit code: 1

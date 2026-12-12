@@ -1,0 +1,3 @@
+$ Verify actionlint v1.7.12 SHA-256 and run actionlint -shellcheck= .github/workflows/*.yml
+SHA-256: 8ACA8DB96F1B94770F1B0D72B6DDDCB1EBB8123CB3712530B08CC387B349A3D8
+Exit code: 0

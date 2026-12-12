@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 069 |
-| Last error entry | ERR-134 |
-| Last decision | ADR-088 |
-| Next numbers | Iteration 070, ERR-135, ADR-089 |
+| Last iteration | 070 |
+| Last error entry | ERR-140 |
+| Last decision | ADR-091 |
+| Next numbers | Iteration 071, ERR-141, ADR-092 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,12 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 070, 2026-12-12. A solo audit corrected pre-SET_TX standby
+refunds, explicit site inputs and capture attribution. Keep the branch
+local. B8 and B10 remain pending. Verify actual on-air headroom against
+ERR-139 before authorizing site TX.
+[Build record](../en/BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit)
 
 Iteration 069, 2026-12-12. The SX1262 DIO1 mask now timestamps
 RX completion, uncertain TX starts retain the hardware timeout charge,

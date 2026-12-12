@@ -136,11 +136,22 @@ def validate_settings(network, gateway, clients, revoked, interval, frequency_kh
     return ids
 
 
+def unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
 def load_profile(path):
     """Read a deployment profile; unknown or missing fields stop the run."""
     try:
-        profile = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+        profile = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique_json_object)
+    except OSError as error:
+        raise ValueError("cannot open the deployment profile") from error
+    except ValueError as error:
         raise ValueError(f"cannot read the deployment profile: {error}") from error
     if isinstance(profile, dict) and profile.get("profile_version") == 1:
         raise ValueError("profile_version 1 names no regional RF profile; add rf_profile, antenna_gain_dbi and "
@@ -214,7 +225,7 @@ def board_entries(device, credential, session_floor=None):
 def load_manifest(directory):
     path = Path(directory) / MANIFEST
     try:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_json_object)
     except (OSError, ValueError) as error:
         raise ValueError(f"cannot read {path.name} in the previous generation: {error}") from error
     if (manifest.get("format") not in (LEGACY_MANIFEST_FORMAT, MANIFEST_FORMAT)
@@ -337,8 +348,8 @@ def main(argv=None):
     network.add_argument("--clients", type=int)
     network.add_argument("--revoke", type=int, action="append", help="Client ID to exclude, repeatable")
     network.add_argument("--interval-ms", type=int)
-    network.add_argument("--frequency-khz", type=int, help=f"default {DEFAULT_FREQUENCY_KHZ}, provisional")
-    network.add_argument("--tx-power-dbm", type=int, help=f"default {DEFAULT_TX_POWER_DBM}")
+    network.add_argument("--frequency-khz", type=int, help="site channel centre in kHz, required")
+    network.add_argument("--tx-power-dbm", type=int, help="site conducted TX power in dBm, required")
     network.add_argument("--payload-bytes", type=int, help=f"default {DEFAULT_PAYLOAD_BYTES}")
     network.add_argument("--workload", choices=sorted(WORKLOADS), help="Client sample source, default synthetic")
     network.add_argument("--rf-profile", choices=sorted(regional_profiles.PROFILES), help="regional RF profile, required")
@@ -368,7 +379,9 @@ def main(argv=None):
         else:
             if args.clients is None:
                 raise ValueError("--clients or --profile is required")
-            missing = [flag for flag, value in (("--rf-profile", args.rf_profile),
+            missing = [flag for flag, value in (("--frequency-khz", args.frequency_khz),
+                                                ("--tx-power-dbm", args.tx_power_dbm),
+                                                ("--rf-profile", args.rf_profile),
                                                 ("--antenna-gain-dbi", args.antenna_gain_dbi),
                                                 ("--feeder-loss-db", args.feeder_loss_db)) if value is None]
             if missing:
@@ -376,7 +389,6 @@ def main(argv=None):
             options["antenna_gain_ddbi"] = tenths(args.antenna_gain_dbi, "--antenna-gain-dbi")
             options["feeder_loss_ddb"] = tenths(args.feeder_loss_db, "--feeder-loss-db")
             defaults = {"network": 1, "gateway": 1, "revoked": [], "interval": DEFAULT_INTERVAL_MS,
-                        "frequency_khz": DEFAULT_FREQUENCY_KHZ, "tx_power_dbm": DEFAULT_TX_POWER_DBM,
                         "payload_bytes": DEFAULT_PAYLOAD_BYTES, "workload": "synthetic", "band_filter": False}
             settings = {name: defaults[name] if value is None else value for name, value in options.items()}
             settings["revoked"] = set(settings["revoked"])

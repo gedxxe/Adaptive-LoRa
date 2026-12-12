@@ -1,0 +1,19 @@
+$ python -m unittest discover -s tools -p test_capture_join.py -k without_any_client_boot -v
+test_grant_without_any_client_boot_evidence_is_unknown (test_capture_join.CaptureJoinTests.test_grant_without_any_client_boot_evidence_is_unknown) ... FAIL
+
+======================================================================
+FAIL: test_grant_without_any_client_boot_evidence_is_unknown (test_capture_join.CaptureJoinTests.test_grant_without_any_client_boot_evidence_is_unknown)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_capture_join.py", line 107, in test_grant_without_any_client_boot_evidence_is_unknown
+    self.assertEqual("unknown", row["grant_seen"])
+AssertionError: 'unknown' != 'yes'
+- unknown
++ yes
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)
+Exit code: 1

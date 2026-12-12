@@ -73,6 +73,44 @@ class CaptureJoinTests(unittest.TestCase):
         self.assertEqual(["unknown", "unknown"], [first["attempts"], second["attempts"]])
         self.assertEqual("unknown", absent["client_boot"])
 
+    def test_callback_and_grant_do_not_cross_gateway_reboots(self):
+        gateway = [sample(11, 5, 2, 21),
+                   "event=APP_PAYLOAD,source_id=2,boot_id=21,frame_id=5,bytes=32",
+                   sample(12, 5, 2, 21, app="refused"), sample(13, 5, 2, 22, app="refused")]
+        client = [grant(2, 5), client_event("V3_DATA_TX", 2, 21, 5, "started")]
+        first, second, third = join("reboot", gateway, [client])
+        self.assertEqual(["yes", "no", "no"], [row["app_accepted"] for row in (first, second, third)])
+        self.assertEqual(["unknown"] * 3, [row["grant_seen"] for row in (first, second, third)])
+
+    def test_malformed_sample_refuses_csv(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            capture = Path(tmp)
+            (capture / "gateway.log").write_text("event=V3_LINK_SAMPLE,frame_id=5\n", encoding="utf-8")
+            out = capture / "frames.csv"
+            with contextlib.redirect_stderr(io.StringIO()) as messages, self.assertRaises(SystemExit) as error:
+                main([str(capture), "--out", str(out)])
+            self.assertEqual(1, error.exception.code)
+            self.assertIn("V3_LINK_SAMPLE", messages.getvalue())
+            self.assertFalse(out.exists())
+
+    def test_grant_before_client_reboot_is_unknown_for_new_client_boot(self):
+        client = [grant(2, 5), client_event("BOOT", 2, 0, 0, "0.3.0-alpha.1"),
+                  client_event("V3_PAYLOAD_RESULT", 2, 22, 5, "retry_exhausted_unknown")]
+        [row] = join("client-reset", [sample(11, 5, 2, 22)], [client])
+        self.assertEqual("unknown", row["grant_seen"])
+        client.insert(2, grant(2, 5))
+        [row] = join("client-reset", [sample(11, 5, 2, 22)], [client])
+        self.assertEqual("yes", row["grant_seen"])
+
+    def test_grant_without_any_client_boot_evidence_is_unknown(self):
+        [row] = join("partial-client-log", [sample(11, 5, 2, 22)], [[grant(2, 5)]])
+        for column in ("grant_seen", "first_tx", "client_ack", "attempts"):
+            self.assertEqual("unknown", row[column], column)
+
+    def test_duplicate_sample_field_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "duplicate log field"):
+            join("malformed", [sample(11, 5, 2, 21) + ",app=refused"], [])
+
     def test_command_line_writes_a_new_csv_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             capture = Path(tmp) / "capture-1"
@@ -87,7 +125,7 @@ class CaptureJoinTests(unittest.TestCase):
             with out.open(encoding="utf-8", newline="") as file:
                 rows = list(csv.DictReader(file))
             self.assertEqual(["capture-1"], [row["run_id"] for row in rows])
-            self.assertEqual("yes", rows[0]["grant_seen"])
+            self.assertEqual("unknown", rows[0]["grant_seen"])
             with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit):
                 main([str(capture), "--out", str(out)])
             with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit):

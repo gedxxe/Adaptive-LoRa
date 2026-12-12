@@ -1,0 +1,4 @@
+$ Verify actionlint v1.7.12 SHA-256 and run actionlint -shellcheck= .github/workflows/*.yml
+sha256sum: /tmp/lora-070-ci/actionlint.tar.gz: No such file or directory
+bash: line 1: curl: command not found
+Exit code: 127

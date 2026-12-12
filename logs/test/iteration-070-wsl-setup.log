@@ -1,0 +1,3 @@
+$ Download Ubuntu WSL image with curl.exe --max-time 150
+curl: (28) Operation timed out after 150000 milliseconds with 156647424 out of 356736729 bytes received
+Download exit: 28

@@ -13,11 +13,11 @@ import re
 try:
     from .capture_join import COLUMNS, fields, join
     from .lora_airtime import time_on_air_us
-    from .regional_profiles import NO_DUTY_LIMIT, PROFILES
+    from .regional_profiles import NO_DUTY_LIMIT, PROFILES, check as check_rf, eirp_ddbm
 except ImportError:  # Direct script entry point.
     from capture_join import COLUMNS, fields, join
     from lora_airtime import time_on_air_us
-    from regional_profiles import NO_DUTY_LIMIT, PROFILES
+    from regional_profiles import NO_DUTY_LIMIT, PROFILES, check as check_rf, eirp_ddbm
 
 PERIOD_US = 15_000_000
 RECOVERY_TURNS = 8  # EXPERIMENT_PROCEDURES.md P5
@@ -164,9 +164,31 @@ def select_events(events, name, result=None):
             and (result is None or event.get("result") == result)]
 
 
+def physical_rf_check(events, active, rf, gateway):
+    settings = {(row["frequency_khz"], row["tx_power_dbm"]) for row in active}
+    effective = select_events(events, "RF_CONFIG")
+    if (len(settings) != 1 or not effective
+            or any((row["frequency_khz"], row["tx_power_dbm"]) not in settings
+                   or row["bandwidth_khz"] != "125" for row in effective)
+            or not any(row.get("tx_allowed") == "1" for row in rf)):
+        return False
+    frequency, power = map(int, next(iter(settings)))
+    for row in rf:
+        gain, loss = int(row["antenna_gain_ddbi"]), int(row["feeder_loss_ddb"])
+        if (row["band_filter"] not in ("0", "1") or int(row["eirp_ddbm"]) != eirp_ddbm(power, gain, loss)
+                or check_rf(row["profile"], int(row["revision"]), frequency, power, gain, loss,
+                            row["band_filter"] == "1", gateway)):
+            return False
+    identities = {(row["network_id"], row["node_id"]) for row in active}
+    return all((row["network_id"], row["source_id"]) in identities
+               and Decimal(row["freq_mhz"]) * 1000 == frequency
+               for row in events if row.get("event") in LAUNCH_US and row.get("result") == "started")
+
+
 def config_check(logs, meta, nodes, profile):
     errors = []
     configs = set()
+    generations = set()
     schedule = select_events(logs["gateway"], "SCHEDULE_CONFIG")
     if not schedule or any(row.get("scheduler") != meta["scheduler"]
                            or int(row["registered_count"]) != len(nodes)
@@ -189,15 +211,23 @@ def config_check(logs, meta, nodes, profile):
             active = [row for row in active if row.get("scope") == "loaded"]
             node = nodes[stream_names(nodes).index(name) - 1] if role == "client" else None
             if not active or any(row["stored_schema"] != "3" or row["role"].lower() != role
-                                 or (node is not None and int(row["node_id"]) != node) for row in active):
+                                 or (row["node_id"] != row["gateway_id"] if node is None
+                                     else int(row["node_id"]) != node) for row in active):
                 errors.append(f"{name} identity/schema")
+            if not physical_rf_check(events, active, rf, role == "gateway"):
+                errors.append(f"{name} effective RF settings")
             configs.update((row["network_id"], row["gateway_id"], row["frequency_khz"],
                             row["payload_ceiling_bytes"]) for row in active)
             secure = select_events(events, "SECURE_PROFILE")
-            if not secure or any(row["schedule_version"] != "4" for row in secure):
-                errors.append(f"{name} schedule revision")
+            if not secure or any(row["schedule_version"] != "4" or row.get("profile_binding") != "bound"
+                                 or not re.fullmatch(r"[0-9a-f]{8}", row.get("generation", ""))
+                                 for row in secure):
+                errors.append(f"{name} schedule revision or credential binding")
+            generations.update(row.get("generation") for row in secure)
     if len(configs) > 1:
         errors.append("boards disagree on network, Gateway, frequency or payload ceiling")
+    if len(generations) > 1:
+        errors.append("boards disagree on credential generation")
     return check("configuration", not errors, ", ".join(errors) or "scheduler, stream identities and profile agree")
 
 
@@ -209,7 +239,9 @@ def gateway_frames(events):
     orphan = 0
     for row in events:
         event = row.get("event")
-        if event == "V3_BEACON_TX" and row.get("result") == "started":
+        if event == "BOOT":
+            current = None
+        elif event == "V3_BEACON_TX" and row.get("result") == "started":
             current = (row["boot_id"], row["frame_id"])
             require(current not in frames, "duplicate Beacon session/frame")
             frames[current] = []
@@ -217,8 +249,8 @@ def gateway_frames(events):
             key = (row["gateway_boot"], row["frame_id"])
             if key in frames:
                 frames[key].append(row)
-        elif event == "APP_PAYLOAD" and current is not None:
-            if row.get("frame_id") == current[1] and APP_FIELDS <= row.keys():
+        elif event == "APP_PAYLOAD":
+            if current is not None and row.get("frame_id") == current[1] and APP_FIELDS <= row.keys():
                 apps[(*current, row["source_id"], row["boot_id"])] += 1
             else:
                 orphan += 1
@@ -567,7 +599,7 @@ def recovery_checks(directory, record, logs, streams, meta, names, nodes, frames
     return results
 
 
-def instruments(path, names, profile):
+def instruments(path, names, profile, logs=None):
     labels = ("current_supply", "conducted_power", "timing_probes")
     if path is None:
         return [missing(label, "instrument summary CSV absent") for label in labels]
@@ -581,7 +613,16 @@ def instruments(path, names, profile):
         errors["current_supply"] += int(not (d["supply_v_min"] > 0 and d["supply_capacity_ma"] >= 500
                                              and 0 < d["idle_ma"] <= d["tx_ma"] <= d["supply_capacity_ma"]))
         eirp = d["conducted_dbm_max"] + d["antenna_gain_dbi"] - d["feeder_loss_db"]
-        errors["conducted_power"] += int(d["conducted_dbm_max"] > d["requested_dbm"] + 1
+        same_setup = True
+        if logs is not None:
+            stream = logs[row["stream"]]
+            requested = {Decimal(item["tx_power_dbm"]) for item in select_events(stream, "CONFIG")
+                         if item.get("scope") == "loaded"}
+            site = {(Decimal(item["antenna_gain_ddbi"]), Decimal(item["feeder_loss_ddb"]))
+                    for item in select_events(stream, "RF_PROFILE")}
+            same_setup = (requested == {d["requested_dbm"]}
+                          and site == {(d["antenna_gain_dbi"] * 10, d["feeder_loss_db"] * 10)})
+        errors["conducted_power"] += int(not same_setup or d["conducted_dbm_max"] > d["requested_dbm"] + 1
                                          or eirp * 10 > profile["eirp_ddbm"][role])
         errors["timing_probes"] += int(not (0 < d["retune_us_max"] < 20_000
                                           and 0 < d["turnaround_us_max"] <= 80_000 - d["retune_us_max"]
@@ -680,7 +721,7 @@ def evaluate(directory, joined_path, timing_path=None, instrument_path=None, rel
     serial, slots, probes = slot_checks(logs, transmissions, complete, timing_path)
     results.extend((serial, slots, *airtime_checks(logs, transmissions, probes, profile)))
     results.extend(recovery_checks(directory, record, logs, streams, meta, names, nodes, complete, confirmed, profile))
-    results.extend(instruments(instrument_path, names, profile))
+    results.extend(instruments(instrument_path, names, profile, logs if meta["evidence"] == "PHYSICAL" else None))
     results.extend(reliability_checks(reliability_path))
     results.append(age_check(age_path, nodes, meta))
     return meta["evidence"], results

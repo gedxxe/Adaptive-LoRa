@@ -147,6 +147,30 @@ class SecureProvisionTests(unittest.TestCase):
             self.assertIn("--clients or --profile is required", messages.getvalue())
             self.assertFalse((Path(tmp) / "offline").exists())
 
+    def test_duplicate_site_key_stops_before_creation(self):
+        base = (PROFILES / "bench-pair.json").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "profile.json"
+            path.write_text(base.replace("{", '{"frequency_khz": 1,', 1), encoding="utf-8")
+            output = Path(tmp) / "offline"
+            with contextlib.redirect_stderr(io.StringIO()) as messages, self.assertRaises(SystemExit):
+                main(["--out", str(output), "--profile", str(path)])
+            self.assertIn("duplicate JSON key", messages.getvalue())
+            self.assertFalse(output.exists())
+
+    def test_cli_requires_frequency_and_power_even_when_defaults_would_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "offline"
+            common = ["--out", str(output), "--clients", "1", "--rf-profile", "US_FCC_15_249",
+                      "--antenna-gain-dbi", "-10", "--feeder-loss-db", "30"]
+            for given, missing in ((["--frequency-khz", "915000"], "--tx-power-dbm"),
+                                   (["--tx-power-dbm", "22"], "--frequency-khz")):
+                with self.subTest(missing=missing):
+                    with contextlib.redirect_stderr(io.StringIO()) as messages, self.assertRaises(SystemExit):
+                        main(common + given)
+                    self.assertIn(missing, messages.getvalue())
+                    self.assertFalse(output.exists())
+
     def test_invalid_inputs_fail_before_creation(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "offline"
@@ -174,7 +198,8 @@ class SecureProvisionTests(unittest.TestCase):
             script = Path(__file__).with_name("secure_provision.py")
             result = subprocess.run([sys.executable, str(script), "--out", str(output), "--bin",
                                      "--clients", "2", "--revoke", "3", "--rf-profile", "US_FCC_15_249",
-                                     "--tx-power-dbm", "-5", "--antenna-gain-dbi", "2.0", "--feeder-loss-db", "0"],
+                                     "--frequency-khz", "915000", "--tx-power-dbm", "-5",
+                                     "--antenna-gain-dbi", "2.0", "--feeder-loss-db", "0"],
                                     check=True, capture_output=True)
             self.assertIn(b"one Gateway and 1 Client NVS images", result.stdout)
             self.assertEqual({"gateway-1.bin", "client-2.bin", MANIFEST}, {p.name for p in output.iterdir()})
@@ -301,6 +326,16 @@ def nvs_with_record(role, generation, keys=b"", network=1, count=2, profile_dige
 
 
 class LineageTests(unittest.TestCase):
+    def test_installer_rejects_duplicate_manifest_image_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "gateway.bin"
+            image = b"fixture"
+            digest = hashlib.sha256(image).hexdigest()
+            path.with_name(MANIFEST).write_text(
+                f'{{"format":2,"images":{{"gateway.bin":"bad","gateway.bin":"{digest}"}}}}', encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
+                verified_manifest(path, image)
+
     """ADR-072: the installer refuses a rollback of the credential generation and an undone revocation."""
 
     def setUp(self):

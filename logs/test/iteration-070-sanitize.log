@@ -1,0 +1,1702 @@
+$ ADAPTIVE_LORA_SANITIZE=1 ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 pio test -e native -i test_secure_link -v (Windows)
+Collected 22 tests (test_adr_policy, test_airtime, test_application_output, test_bench_acceptance, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_adr_policy in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+In file included from test\test_adr_policy\test_main.cpp:6:0:
+src/app/adr_policy.h: In function 'constexpr bool adaptive_lora::validAdrParams(const adaptive_lora::AdrParams&)':
+src/app/adr_policy.h:78:16: internal compiler error: in pp_format, at pretty-print.c:630
+ constexpr bool validAdrParams(const AdrParams& p) {
+                ^~~~~~~~~~~~~~
+
+src/app/adr_policy.h:78:16: internal compiler error: Aborted
+src\app\application_record_output.cpp: In static member function 'static adaptive_lora::SinkResult adaptive_lora::ApplicationRecordOutput::deliver(void*, const adaptive_lora::PayloadDelivery&)':
+src\app\application_record_output.cpp:7:12: internal compiler error: in pp_format, at pretty-print.c:630
+ SinkResult ApplicationRecordOutput::deliver(void* self, const PayloadDelivery& packet) {
+            ^~~~~~~~~~~~~~~~~~~~~~~
+
+src\app\application_record_output.cpp:7:12: internal compiler error: Aborted
+g++: internal compiler error: Aborted (program cc1plus)
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+*** [.pio\audit070\native-sanitize\native\test\test_adr_policy\test_main.o] Error 4
+g++: internal compiler error: Aborted (program cc1plus)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\src\app\application_record_output.o] Error 4
+src\app\adr_policy.cpp: In member function 'float adaptive_lora::AdrEstimate::margin(adaptive_lora::AdrRule, uint8_t, const adaptive_lora::AdrParams&) const':
+src\app\adr_policy.cpp:97:7: internal compiler error: in pp_format, at pretty-print.c:630
+ float AdrEstimate::margin(AdrRule rule, uint8_t sf, const AdrParams& p) const {
+       ^~~~~~~~~~~
+
+src\app\adr_policy.cpp:97:7: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+g++: internal compiler error: Aborted (program cc1plus)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\src\app\adr_policy.o] Error 4
+In file included from src/common/radio/radio_driver.h:3:0,
+                 from src\app\multiclient_link.cpp:3:
+src/common/radio/airtime_accountant.h: In member function 'uint64_t adaptive_lora::AirtimeAccountant::limitUs(unsigned int) const':
+src/common/radio/airtime_accountant.h:54:14: internal compiler error: in pp_format, at pretty-print.c:630
+     uint64_t limitUs(unsigned rule) const { return rule < 2 ? rules_[rule].limitUs : 0; }
+              ^~~~~~~
+
+src/common/radio/airtime_accountant.h:54:14: internal compiler error: Aborted
+In file included from src/common/radio/radio_driver.h:3:0,
+                 from src\app\firmware_runtime.h:10,
+                 from src\app\firmware_runtime.cpp:2:
+src/common/radio/airtime_accountant.h: In member function 'uint64_t adaptive_lora::AirtimeAccountant::limitUs(unsigned int) const':
+src/common/radio/airtime_accountant.h:54:14: internal compiler error: in pp_format, at pretty-print.c:630
+     uint64_t limitUs(unsigned rule) const { return rule < 2 ? rules_[rule].limitUs : 0; }
+              ^~~~~~~
+
+src/common/radio/airtime_accountant.h:54:14: internal compiler error: Aborted
+g++: internal compiler error: Aborted (program cc1plus)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\src\app\multiclient_link.o] Error 4
+g++: internal compiler error: Aborted (program cc1plus)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\src\app\firmware_runtime.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_adr_policy [ERRORED] Took 14.13 seconds -------------
+
+Processing test_airtime in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------------- native:test_airtime [ERRORED] Took 11.84 seconds ---------------
+
+Processing test_application_output in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------- native:test_application_output [ERRORED] Took 13.70 seconds ---------
+
+Processing test_bench_acceptance in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+---------- native:test_bench_acceptance [ERRORED] Took 12.87 seconds ----------
+
+Processing test_config_store in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_config_store [ERRORED] Took 13.03 seconds ------------
+
+Processing test_delivery in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------------- native:test_delivery [ERRORED] Took 45.74 seconds --------------
+
+Processing test_display in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------------- native:test_display [ERRORED] Took 17.00 seconds ---------------
+
+Processing test_experiments in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_experiments [ERRORED] Took 20.72 seconds -------------
+
+Processing test_fault_injection in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+----------- native:test_fault_injection [ERRORED] Took 20.21 seconds -----------
+
+Processing test_frame_codec in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_frame_codec [ERRORED] Took 22.48 seconds -------------
+
+Processing test_fuzz in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+---------------- native:test_fuzz [ERRORED] Took 21.42 seconds ----------------
+
+Processing test_model_check in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_model_check [ERRORED] Took 20.01 seconds -------------
+
+Processing test_provisioning_console in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------- native:test_provisioning_console [ERRORED] Took 18.82 seconds --------
+
+Processing test_radio_driver in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_radio_driver [ERRORED] Took 18.41 seconds ------------
+
+Processing test_recovery in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------------- native:test_recovery [ERRORED] Took 16.03 seconds --------------
+
+Processing test_role_config in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------- native:test_role_config [ERRORED] Took 15.74 seconds -------------
+
+Processing test_rotation in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------------- native:test_rotation [ERRORED] Took 14.25 seconds --------------
+
+Processing test_runtime in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+--------------- native:test_runtime [ERRORED] Took 15.04 seconds ---------------
+
+Processing test_scheduler in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+-------------- native:test_scheduler [ERRORED] Took 18.68 seconds --------------
+
+Processing test_serial_logger in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+------------ native:test_serial_logger [ERRORED] Took 17.19 seconds ------------
+
+Processing test_sx1262_adapter in native environment
+--------------------------------------------------------------------------------
+Building...
+.pio\audit070\mbedtls-3.6.6\library\aes.c: In function 'aes_gen_tables':
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: in pp_format, at pretty-print.c:630
+ MBEDTLS_MAYBE_UNUSED static void aes_gen_tables(void)
+                                  ^~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\aes.c:375:34: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\bignum.c: In function 'mbedtls_mpi_lt_mpi_ct':
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: in pp_format, at pretty-print.c:630
+ int mbedtls_mpi_lt_mpi_ct(const mbedtls_mpi *X,
+     ^~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\bignum.c:57:5: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ccm.c: In function 'ccm_calculate_first_block_if_ready':
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int ccm_calculate_first_block_if_ready(mbedtls_ccm_context *ctx)
+            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ccm.c:156:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c: In function 'block_cipher_df':
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: in pp_format, at pretty-print.c:630
+ static int block_cipher_df(unsigned char *output,
+            ^~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ctr_drbg.c:161:12: internal compiler error: Aborted
+.pio\audit070\mbedtls-3.6.6\library\ecp.c: In function 'mbedtls_ecp_grp_id_list':
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: in pp_format, at pretty-print.c:630
+ const mbedtls_ecp_group_id *mbedtls_ecp_grp_id_list(void)
+                             ^~~~~~~~~~~~~~~~~~~~~~~
+
+.pio\audit070\mbedtls-3.6.6\library\ecp.c:405:29: internal compiler error: Aborted
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ecp.o] Error 4
+*** [.pio\audit070\native-sanitize\native\mbedtls\ccm.o] Error 4
+.pio\audit070\mbedtls-3.6.6\library\sha256.c: In function 'mbedtls_internal_sha256_process':
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: in pp_format, at pretty-print.c:630
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:455:48: internal compiler error: Aborted
+ #define mbedtls_internal_sha256_process_c      mbedtls_internal_sha256_process
+                                                ^
+.pio\audit070\mbedtls-3.6.6\library\sha256.c:495:5: note: in expansion of macro 'mbedtls_internal_sha256_process_c'
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+     ^
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\aes.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\bignum.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\ctr_drbg.o] Error 4
+gcc: internal compiler error: Aborted (program cc1)
+Please submit a full bug report,
+with preprocessed source if appropriate.
+See <http://gcc.gnu.org/bugs.html> for instructions.
+*** [.pio\audit070\native-sanitize\native\mbedtls\sha256.o] Error 4
+Building stage has failed, see errors above. Use `pio test -vvv` option to enable verbose output.
+----------- native:test_sx1262_adapter [ERRORED] Took 22.30 seconds -----------
+
+=================================== SUMMARY ===================================
+Environment    Test                       Status    Duration
+-------------  -------------------------  --------  ------------
+native         test_adr_policy            ERRORED   00:00:14.128
+native         test_airtime               ERRORED   00:00:11.841
+native         test_application_output    ERRORED   00:00:13.695
+native         test_bench_acceptance      ERRORED   00:00:12.871
+native         test_config_store          ERRORED   00:00:13.030
+native         test_delivery              ERRORED   00:00:45.736
+native         test_display               ERRORED   00:00:16.999
+native         test_experiments           ERRORED   00:00:20.715
+native         test_fault_injection       ERRORED   00:00:20.207
+native         test_frame_codec           ERRORED   00:00:22.480
+native         test_fuzz                  ERRORED   00:00:21.423
+native         test_model_check           ERRORED   00:00:20.006
+native         test_provisioning_console  ERRORED   00:00:18.824
+native         test_radio_driver          ERRORED   00:00:18.413
+native         test_recovery              ERRORED   00:00:16.034
+native         test_role_config           ERRORED   00:00:15.737
+native         test_rotation              ERRORED   00:00:14.245
+native         test_runtime               ERRORED   00:00:15.038
+native         test_scheduler             ERRORED   00:00:18.677
+native         test_serial_logger         ERRORED   00:00:17.193
+native         test_sx1262_adapter        ERRORED   00:00:22.301
+================== 21 test cases: 0 succeeded in 00:06:29.597 ==================
+Exit code: 1

@@ -511,6 +511,13 @@ maximum measured conducted power corrected for path loss, and worst
 timings per board. Use 0 ppm for the Gateway reference and each
 Client's measured drift relative to it.
 
+For `PHYSICAL` scoring, save `CONFIG`, `RF_CONFIG`, `RF_PROFILE`,
+`SECURE_PROFILE` and `STATUS` for each board. Use one bound AL08
+generation. Recreate the joined CSV with the current tool. It marks a
+Grant unknown when its boot segment or Gateway session is ambiguous.
+The instrument CSV power, antenna gain and feeder loss must match the
+logged settings. A criterion marked NOT MEASURED remains open.
+
 ```text
 stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm_max,antenna_gain_dbi,feeder_loss_db,retune_us_max,turnaround_us_max,rearm_us_max,relative_drift_ppm
 ```

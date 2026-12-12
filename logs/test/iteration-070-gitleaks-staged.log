@@ -1,0 +1,4 @@
+$ gitleaks stdin --no-banner --redact=100 --exit-code 1 (staged candidate diff)
+4:14PM INF scanned ~1093824 bytes (1.09 MB) in 371ms
+4:14PM INF no leaks found
+Exit code: 0

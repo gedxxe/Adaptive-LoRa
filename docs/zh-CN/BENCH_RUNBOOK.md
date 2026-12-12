@@ -358,6 +358,11 @@ stream,tx_index,event,frame_id,sequence,slot_us,edge_us,end_us
 影响后的最大传导功率和最差时序。网关为时钟参考，填写 0 ppm，
 客户端填写相对网关实测漂移。保留原始波形。
 
+对 `PHYSICAL` 评分，保存每块板卡的 `CONFIG`、`RF_CONFIG`、`RF_PROFILE`、
+`SECURE_PROFILE` 和 `STATUS`，并使用同一组已绑定配置的 AL08 凭据。用当前工具重新生成联合 CSV。
+若无法确定客户端启动段或网关会话，Grant 记为 unknown。仪器 CSV 的请求功率、天线增益和馈线损耗须与日志一致。
+标为 NOT MEASURED 的项目仍待验证。
+
 ```text
 stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm_max,antenna_gain_dbi,feeder_loss_db,retune_us_max,turnaround_us_max,rearm_us_max,relative_drift_ppm
 ```

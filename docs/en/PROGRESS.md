@@ -7,12 +7,12 @@
 |---|---|
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Firmware image | `heltec_wifi_lora_32_V3_secure`. Iteration 069 default and application-only Windows builds passed. Default image 480,448 B, static RAM 54,120 B, program flash 466,896 B. [Build record](BUILD_MEMORY.md#iteration-069-field-trial-readiness) |
-| Native tests | Iteration 069 Windows default and all-SF-option suites each passed 428/428. The stationary seed 42 host soak delivered from all 128 positions. [Build record](BUILD_MEMORY.md#iteration-069-field-trial-readiness) |
-| Python tests | Iteration 069 Windows project Python. 225 passed with zero skips, including the RadioLib airtime cross-check. [Transcript](../../logs/test/iteration-069-python.log) |
+| Firmware image | `heltec_wifi_lora_32_V3_secure`. Iteration 070 default and application-only Windows builds passed. Default image 480,464 B, static RAM 54,120 B, program flash 466,920 B. [Build record](BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit) |
+| Native tests | Iteration 070 Ubuntu WSL default and Windows all-SF-option suites each passed 429/429. The stationary seed 42 host soak delivered from all 128 positions. [Build record](BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit) |
+| Python tests | Iteration 070 Windows project Python. 236 passed with zero skips, including the RadioLib airtime cross-check. [Transcript](../../logs/test/iteration-070-python-complete.log) |
 | Provisioning | Role schema 3 plus AL08 credentials and manifest format 2. AL07 still loads with a warning. Schema 1 and 2 stay RF-disabled. Migration and rollback need a board run. [Secure deployment](SECURE_DEPLOYMENT.md) |
-| Toolchain | PlatformIO 6.1.19 in the iteration 069 Windows environment. Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
-| CI | Iteration 069 pull request checks and historical release evidence. [PR #43 checks](https://github.com/gedxxe/Adaptive-LoRa/pull/43/checks) · [Release readiness](RELEASE_READINESS.md) |
+| Toolchain | PlatformIO 6.2.0 in the iteration 070 Windows candidate environment. Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
+| CI | Iteration 070 ran the local build, static analysis, sanitizer and fuzz checks. GitHub candidate jobs were not triggered. [Build record](BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit) |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
 

@@ -58,3 +58,17 @@
    Pass the pair bring-up when three consecutive Gateway `APP_PAYLOAD` events match Client `V3_PAYLOAD_RESULT` with `result=accepted`. Use the frame ID and boot segment. Page 1 shows Client `SYNC` and Gateway DATA reception, page 2 shows `APP ACCEPTED` and `ACKED DATA SF`, and page 3 shows the ACK bitmap. Record a Gateway reset in a new capture with `case=reset-gateway`. Press RESET 60 s into a 300 s capture without a duty limit, or after two complete roster turns in a duty-limited run. Confirm delivery resumes after the quiet superframe and any airtime hold. For 4 and then 8 Clients, set `clients` in the profile, generate new images with the command in step 2 plus `--previous` pointing to the preceding generation, and repeat step 3 with `--replace` on both installer passes for already provisioned boards. All IDs must deliver in two complete sweeps. Stop expansion for any missing Client, duplicate application delivery, unexpected reset, lost stream or unexplained timing fault. Serial scoring without probe and instrument files leaves the affected criteria NOT MEASURED. [Acceptance inputs](BENCH_RUNBOOK.md#score-a-hardware-acceptance-run)
 
 5. **Recover (requires hardware).** Save both streams and send `status` and `health`. For `CREDENTIAL MISSING`, `CREDENTIAL INVALID` or `PROFILE MISMATCH`, verify the board's own image, role, generation and RF fields before reinstalling. For `RF PROFILE UNVERIFIED` or `RF PROFILE REFUSED`, use the `CONFIG_INVALID` reason and confirm B8 before changing the profile. For `RADIO FAULT` and `RADIO_INIT,result=failed` (same line includes the numeric `code`), confirm power and the board variant and use the radio fault fixture. For `AIR WAIT`, inspect `AIRTIME`, `airtime_wait` and `airtime_refused`; keep power on so the window can expire. For `SEARCH`, `NO GRANT` or `APP UNKNOWN`, compare the two captures, the regional and network fields, and `SECURITY_TIMING` and `ADR_TIMING`. For repeated resets, record `RESTART HOLD` before changing anything. Roll back only after saving captures and confirming that the previous image accepts the installed credential format, partition layout, schedule and authorized RF settings. Use the step 3 upload command from that verified checkout for every board, keeping `alora_nvs` and `alora_ses` intact. For incompatible versions, follow the isolated-bench migration and rollback procedure. [Recovery detail](OPERATIONS.md#recovery-procedures) · [Rollback](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
+
+## Pair restart and stop gates
+
+Complete B8 authorization before any TX. Keep B10 bench measurements
+and common-clock traces for one Gateway and one Client. Confirm three
+consecutive distinct deliveries and matching Client ACKs. Repeat after
+Gateway-only, Client-only and simultaneous reset in separate captures.
+Respect boot and airtime holds before evaluating recovery. Expand to
+four Clients and then eight only after the pair passes all these gates.
+Stop for a refusal, unexplained hold, missing or duplicate delivery,
+unexpected reset, lost evidence, inconsistent configuration, or RF or
+timing measurements outside the authorized limits. Save the captures
+before a firmware-only rollback. Confirm that the previous image
+supports the installed generation, role schema, schedule and RF profile.
