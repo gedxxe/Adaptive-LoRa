@@ -5128,3 +5128,13 @@ ERR-139 software accounting and the stop/reinit case in ERR-145.
 - No PHY, wire, profile limits, credential, NVS or board operation changed.
   B8 and B10 remain open. RF exposure and industrial pilot recovery are
   NOT MEASURED. Use the candidate PR checks for the exact reviewed commit.
+- The Windows default build passed its size budget at 54,120 B static RAM
+  and 466,940 B program flash. Re-execution with the changed accountant
+  produced identical paired statistics in all 48 rows. The six MODEL
+  duty-lease tests passed against that second build.
+- The first PR CI Python job failed two fixture tests. The fixture
+  created an empty research page even though the current bilingual
+  progress pages now link to one of its headings. Copy the linked page
+  into the fixture and test both links with a deliberately broken
+  heading. The three focused checks passed locally at exit 0.
+  [First CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48984654496)
