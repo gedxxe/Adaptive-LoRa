@@ -24,6 +24,23 @@ both decision logs. Change the row values only. Keep the row names.
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
+
+## Reconciliation checkpoint
+
+- Base and task-branch HEAD: `e0449f07266d289fd6cd2cc2d995a03e9aff22f2`.
+  Iteration 067 records are in progress. The prior integration attempt
+  is on `codex/066-integration` at `42a156a`, with uncommitted
+  records and logs in its worktree. Preserve that worktree.
+- PR #38 main CI 48898517391 passed 16 jobs with dependency review
+  skipped. The observed full manual Nightly was for `b352003`; the
+  schedule query returned no completed or active scheduled runs. Main
+  protection lookup returned “Branch not protected”; effective rules
+  query returned no rule. No publication of this candidate yet.
+- Lead owns this branch. No worker commands launched. Recover the
+  reviewed lane diffs, validate their combined behavior from a fresh
+  checkout, and retain the branch inventory and verification logs.
+  Untracked logs and source traces in other worktrees remain in place.
+
 ## Last iteration
 
 Iteration 066, 2026-12-12. Claude supervised up to nine Codex workers;
