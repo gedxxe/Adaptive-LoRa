@@ -1,0 +1,6 @@
+HOST_SM adapter regression excerpt. Source with ERR-146 correction.
+Command: pio test -e native -v
+No RF operations.
+
+test/test_secure_link/test_main.cpp:1760:scheduled_set_tx_rechecks_deadline_after_rf_switch:PASS
+test/test_secure_link/test_main.cpp:1761:scheduled_set_tx_does_not_request_radiolib_busy_wait:PASS

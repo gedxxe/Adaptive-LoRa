@@ -31,9 +31,14 @@ public:
         s.cs = cs; s.dio = dio; s.reset = reset; s.busy = busy;
         s.spiHz = settings.hz; s.bitOrder = settings.order; s.mode = settings.mode;
     }
-    void setRfSwitchState(uint8_t mode) { host_adapter::state().rfMode = mode; }
-    int16_t SPIwriteStream(uint16_t command, const uint8_t* bytes, size_t size) {
+    void setRfSwitchState(uint8_t mode) {
         auto& s = host_adapter::state();
+        s.rfMode = mode;
+        s.record(host_adapter::RF_SWITCH);
+    }
+    int16_t SPIwriteStream(uint16_t command, const uint8_t* bytes, size_t size, bool waitForGpio = true) {
+        auto& s = host_adapter::state();
+        s.spiWaitForGpio = waitForGpio;
         s.spiCommand = command;
         if (size == 3) s.hardwareTxTicks = uint32_t(bytes[0]) << 16 | uint32_t(bytes[1]) << 8 | bytes[2];
         return s.record(host_adapter::SET_TX);

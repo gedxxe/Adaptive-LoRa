@@ -1288,3 +1288,14 @@ frame budget. Per-packet admission can still defer later packets when
 earlier charges exceed nominal time. The PHY, wire, credentials, NVS
 and regulatory limits are unchanged. ERR-139 software accounting is
 corrected. Physical RF duration and site authorization remain open.
+
+## ADR-095 — Keep scheduled SET_TX dispatch outside RadioLib's BUSY wait
+
+Keep ordinary BUSY waits during packet staging. Before a slotted SET_TX,
+prepare the RF switch, check BUSY and recheck the deadline. Call RadioLib's
+SPI write without its combined pre- and post-transfer GPIO wait for this
+command. Retain SPI status parsing, terminal IRQ handling, the hardware
+TX watchdog and the software timeout. A returned SPI error keeps the
+conservative airtime reservation. Unscheduled calls retain the default
+GPIO wait. ERR-146 measures the dispatch decision through the host seam.
+Physical SPI and PA timing remain NOT MEASURED.

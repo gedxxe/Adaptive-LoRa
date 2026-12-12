@@ -27,6 +27,11 @@ under both policies. B8 and B10 remain open.
 [Build record](BUILD_MEMORY.md#iteration-073-airtime-admission-and-paired-model) ·
 [MODEL results](../research/DUTY_LIMITED_MODE.md#iteration-073-paired-1--duty-comparison)
 
+Iteration 074 closes a late dispatch path after RF-switch preparation.
+The adapter tests use the existing fake GPIO and RadioLib calls. They
+establish the software decision at the deadline. Physical launch timing
+is NOT MEASURED. [Build record](BUILD_MEMORY.md#iteration-074-scheduled-tx-hotfix)
+
 The first field trial commands passed the host fixture checks. On-board
 delivery, range and timing are NOT MEASURED. [Field trial](FIELD_TRIAL.md)
 

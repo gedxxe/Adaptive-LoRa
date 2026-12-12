@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed in iteration 073, 2026-12-12.
+Last reviewed in iteration 074, 2026-12-12.
 [Technical debt and failure modes](../en/ASSURANCE.md)
 
 ## Milestones
@@ -59,6 +59,7 @@ serial tokens and the run record, and analyzes the logs afterwards.
 - **B3. Radio timing.** Probe DIO1, NSS, BUSY and SCL. At least 30
   transitions per SF pair in both directions, the 20 ms retune lead,
   the 80 ms receive half-window and drift over complete 15 s frames.
+  Check the physical NSS launch path after the ERR-146 software fix.
   In iteration 069 the adapter regression verifies DIO1 excludes
   HEADER_VALID. Check DIO1 against RX_DONE on the board (ERR-131).
   [Procedure](../en/BENCH_RUNBOOK.md#save-the-results)

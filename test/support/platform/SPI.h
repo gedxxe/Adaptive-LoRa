@@ -13,7 +13,7 @@ constexpr int SS = 8, SCK = 9, MOSI = 10, MISO = 11;
 
 namespace host_adapter {
 enum Call { SPI_BEGIN, BEGIN, CURRENT_LIMIT, HEADER, CRC, IRQ, STANDBY, RX, TX,
-            FINISH_TX, FINISH_RX, FLAGS, LENGTH, READ, RSSI, SNR, TOA, RETUNE, SET_TX, COUNT };
+            FINISH_TX, FINISH_RX, FLAGS, LENGTH, READ, RSSI, SNR, TOA, RETUNE, SET_TX, RF_SWITCH, COUNT };
 // Records arguments and scripted return values, never chip or driver state.
 struct State {
     unsigned calls[COUNT]{};
@@ -38,6 +38,7 @@ struct State {
     uint32_t hardwareTxTicks = 0;
     uint16_t spiCommand = 0;
     uint8_t rfMode = 0;
+    bool spiWaitForGpio = true;
     float rssi = -70, snr = 8;
     uint32_t toa = 12345;
     int16_t record(Call call) {

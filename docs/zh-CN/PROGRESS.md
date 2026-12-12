@@ -25,6 +25,10 @@ B8 和 B10 仍待完成。
 [构建记录](../en/BUILD_MEMORY.md#iteration-073-airtime-admission-and-paired-model) ·
 [模型结果](../research/DUTY_LIMITED_MODE.md#iteration-073-paired-1--duty-comparison)
 
+迭代 074 修复射频开关准备之后可能超时发出 SET_TX 的软件路径。现有 GPIO 和
+RadioLib 主机替身用于验证发射期限判定。实板发射时序仍为 NOT MEASURED。
+[构建记录](../en/BUILD_MEMORY.md#iteration-074-scheduled-tx-hotfix)
+
 首次现场试验的操作命令通过主机夹具检查。板卡交付、覆盖距离和无线时序 NOT MEASURED。
 [首次现场试验](FIELD_TRIAL.md)
 

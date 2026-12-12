@@ -1495,6 +1495,36 @@ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
         TEST_ASSERT_TRUE(driver.transmitting());
     }
 }
+
+void scheduled_set_tx_rechecks_deadline_after_rf_switch() {
+    auto& calls = host_adapter::state();
+    calls = {};
+    Sx1262Hardware chip;
+    uint8_t bytes[maxPacket]{};
+    constexpr uint64_t deadline = 1000;
+    for (const auto afterSwitch : {deadline - 1, deadline, deadline + 1}) {
+        calls.calls[host_adapter::SET_TX] = 0;
+        host_clock::set(1);
+        calls.delayUs[host_adapter::RF_SWITCH] = afterSwitch - 1;
+        TEST_ASSERT_EQUAL_INT(afterSwitch < deadline ? 0 : radio_status::txLaunchExpired,
+                              chip.startTransmit(bytes, sizeof(bytes), deadline));
+        TEST_ASSERT_EQUAL_UINT(afterSwitch < deadline ? 1 : 0, calls.calls[host_adapter::SET_TX]);
+    }
+    calls = {};
+}
+
+void scheduled_set_tx_does_not_request_radiolib_busy_wait() {
+    auto& calls = host_adapter::state();
+    calls = {};
+    Sx1262Hardware chip;
+    uint8_t bytes[maxPacket]{};
+    host_clock::set(1);
+    TEST_ASSERT_EQUAL_INT(0, chip.startTransmit(bytes, sizeof(bytes), 1000));
+    TEST_ASSERT_EQUAL_UINT(1, calls.calls[host_adapter::SET_TX]);
+    TEST_ASSERT_FALSE(calls.spiWaitForGpio);
+    TEST_ASSERT_EQUAL_INT(0, chip.startTransmit(bytes, sizeof(bytes)));
+    TEST_ASSERT_TRUE(calls.spiWaitForGpio);
+}
 }
 
 void randomized_secure_soak_keeps_slots_and_ack_meaning() {
@@ -1727,6 +1757,8 @@ int main() {
     RUN_TEST(secure_reservation_matches_the_published_model);
     RUN_TEST(radio_stages_secure_packet_and_propagates_bounded_launch_failure);
     RUN_TEST(secure_beacon_preparation_overrun_does_not_issue_set_tx);
+    RUN_TEST(scheduled_set_tx_rechecks_deadline_after_rf_switch);
+    RUN_TEST(scheduled_set_tx_does_not_request_radiolib_busy_wait);
     RUN_TEST(randomized_secure_soak_keeps_slots_and_ack_meaning);
     RUN_TEST(full_secure_registry_serves_each_of_128_clients_once_per_sweep);
     RUN_TEST(randomized_128_client_secure_rotation_keeps_invariants);

@@ -103,11 +103,13 @@ int16_t Sx1262Hardware::startTransmit(const uint8_t* bytes, size_t length, uint6
     constexpr uint32_t ticks = kTxTimeoutUs * uint64_t(64) / 1000;
     static_assert(ticks > 0 && ticks < 0xFFFFFF);
     const uint8_t timeout[]{uint8_t(ticks >> 16), uint8_t(ticks >> 8), uint8_t(ticks)};
-    // Stage has completed its BUSY waits. If the chip is still busy, do
-    // not begin another pre-command wait inside a scheduled slot.
     if (expired()) return radio_status::txLaunchExpired;
-    if (digitalRead(pins::busy)) return RADIOLIB_ERR_SPI_CMD_TIMEOUT;
     module_.setRfSwitchState(Module::MODE_TX);
-    return module_.SPIwriteStream(RADIOLIB_SX126X_CMD_SET_TX, timeout, sizeof(timeout));
+    if (digitalRead(pins::busy)) return RADIOLIB_ERR_SPI_CMD_TIMEOUT;
+    // RadioLib's default GPIO wait also runs before it asserts NSS. A
+    // scheduled write cannot wait there and then send after the deadline.
+    if (expired()) return radio_status::txLaunchExpired;
+    return module_.SPIwriteStream(RADIOLIB_SX126X_CMD_SET_TX, timeout, sizeof(timeout),
+                                  launchBeforeUs == 0);
 }
 }  // namespace adaptive_lora
