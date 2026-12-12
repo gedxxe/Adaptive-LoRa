@@ -1,0 +1,12 @@
+MODEL ROTATION seeds 1�20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1�20 aoi_norm_mean 059=0.6847 058=0.7866
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=0.85579
+............................................................................................................................s.....s.................s.......................................................no .su files for src/ found; build with -fstack-usage first
+..
+----------------------------------------------------------------------
+Ran 206 tests in 1944.066s
+
+OK (skipped=3)
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time
