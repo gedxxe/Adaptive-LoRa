@@ -1,0 +1,25 @@
+$ pio test -e native -f test_experiments
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 22 tests
+
+Processing test_experiments in native environment
+--------------------------------------------------------------------------------
+Building...
+Tool Manager: Installing https://github.com/pioarduino/scons/releases/download/4.8.1/scons-local-4.8.1.tar.gz
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Tool Manager: tool-scons@4.40801.0 has been installed!
+Library Manager: Installing throwtheswitch/Unity @ 2.6.1
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Library Manager: Unity@2.6.1 has been installed!
+Testing...
+test\test_experiments\test_main.cpp:418: mixed_reporting_invariants	[PASSED]
+test\test_experiments\test_main.cpp:419: data_loss_invariants	[PASSED]
+test\test_experiments\test_main.cpp:420: bounded_airtime_invariants	[PASSED]
+------------- native:test_experiments [PASSED] Took 39.19 seconds -------------
+
+=================================== SUMMARY ===================================
+Environment    Test              Status    Duration
+-------------  ----------------  --------  ------------
+native         test_experiments  PASSED    00:00:39.194
+================== 3 test cases: 3 succeeded in 00:00:39.194 ==================
+Exit code: 0

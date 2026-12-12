@@ -1,0 +1,7 @@
+$ python -m tools.experiments.test_duty_lease .pio/iteration-068-duty/build/lora_experiment.exe
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.966s
+System.Management.Automation.RemoteException
+OK
+Exit code: 0

@@ -727,6 +727,7 @@ missed the joint age gate. Neither changes the firmware calendar.
 [Raw run summaries](../../logs/test/iteration-066-control-experiments/runs.csv.gz) ·
 [Paired statistics](../../logs/test/iteration-066-control-experiments/stats.csv.gz) ·
 [Hashes](../../logs/test/iteration-066-control-experiments/SHA256SUMS.txt)
+· [Iteration 068 MODEL duty-limited operating modes](DUTY_LIMITED_MODE.md)
 
 ## Next steps
 

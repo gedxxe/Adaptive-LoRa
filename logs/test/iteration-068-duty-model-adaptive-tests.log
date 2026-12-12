@@ -1,0 +1,7 @@
+$ python -m tools.experiments.test_duty_lease .pio/iteration-068-duty-adr/build/lora_experiment.exe
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 1.674s
+
+OK
+Exit code: 0

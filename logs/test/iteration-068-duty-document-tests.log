@@ -1,0 +1,31 @@
+$ python -m unittest tools.test_check_consistency -q
+======================================================================
+ERROR: test_check_consistency (unittest.loader._FailedTest.test_check_consistency)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_check_consistency
+Traceback (most recent call last):
+  File "<profile>\.platformio\python3\Lib\unittest\loader.py", line 162, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "<checkout>\tools\test_check_consistency.py", line 7, in <module>
+    from check_consistency import (ADR_FIGURE, AGENT_STATE, ALGORITHM_FIGURES, APPROVED_SETTINGS, ARCHIVE, CLAUDE, LINK_DOCS,
+ModuleNotFoundError: No module named 'check_consistency'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (errors=1)
+Exit code: 1
+$ python -m unittest discover -s tools -p "test_check_consistency.py" -q
+----------------------------------------------------------------------
+Ran 35 tests in 109.932s
+
+OK
+Exit code: 0
+$ python -m unittest discover -s tools -p "test_research_sync.py" -q
+----------------------------------------------------------------------
+Ran 5 tests in 0.013s
+
+OK
+Exit code: 0

@@ -8,6 +8,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+from statistics import fmean
 
 from .contrasts import fnv1a64
 from .replay import gzip_file
@@ -67,6 +68,10 @@ def ci(values):
     return f"{mean:.2f} [{mean-half:.2f}, {mean+half:.2f}]"
 
 
+def budget_label(ppm):
+    return f"{ppm / 10000:g}%" if ppm else "unbounded"
+
+
 def report(grouped):
     policies = [name for name in BASELINES + CANDIDATES if name in next(iter(grouped.values()))]
     print("MODEL | Budget | Clients | Extra control loss | Paired seeds | " + " | ".join(policies))
@@ -75,7 +80,7 @@ def report(grouped):
         if any(set(group) != set(seeds) for group in entries.values()):
             raise ValueError("unpaired seeds")
         values = [ci(float(entries[policy][seed]["aoi_norm_mean"]) for seed in seeds) for policy in policies]
-        print(f"| {budget / 10000:g}% | {clients} | {loss:g} | {len(seeds)} | " + " | ".join(values) + " |")
+        print(f"| {budget_label(budget)} | {clients} | {loss:g} | {len(seeds)} | " + " | ".join(values) + " |")
     print()
     print("MODEL | Budget | Clients | Loss | Policy | Age - 2*ALOHA | Age - freshness | Delivery ratio delta | Miss ratio delta | Worst age delta")
     for (budget, clients, loss), entries in sorted(grouped.items()):
@@ -94,12 +99,45 @@ def report(grouped):
                    for seed, row in sorted(entries[policy].items()))
                 for metric, reference, factor in contrasts
             ]
-            print(f"| {budget / 10000:g}% | {clients} | {loss:g} | {policy} | " + " | ".join(values) + " |")
+            print(f"| {budget_label(budget)} | {clients} | {loss:g} | {policy} | " + " | ".join(values) + " |")
+
+
+def diagnose(root):
+    """Compare startup and airtime for the full 128-Client adaptive grid."""
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    cells = {}
+    for entry in manifest["scenarios"]:
+        raw = (root / entry["file"]).read_bytes()
+        scenario = dict(line.split("=", 1) for line in raw.decode().splitlines())
+        if scenario["clients"] == "128" and "model_duty_ppm" in scenario:
+            cells[fnv1a64(raw)] = (int(scenario["model_duty_ppm"]) / 10000, float(scenario["control_loss"]))
+    grouped = {}
+    for path in sorted((root / "runs").glob("*/run.csv")):
+        row, = read(path)
+        budget_loss = cells.get(row["scenario_hash"])
+        if not budget_loss or row["access"] not in ("FRESHNESS", "DUTY_CALENDAR", "DUTY_ADR_CALENDAR"):
+            continue
+        duty, = read(path.with_name("duty.csv"))
+        never = sum(not client["first_delivery_s"] for client in read(path.with_name("clients.csv")))
+        grouped.setdefault((*budget_loss, row["access"]), []).append(row | duty | {"never": never})
+    metrics = ("frames_sent_per_h", "first_delivery_max_s", "pdr", "gw_tx_s_per_h",
+               "client_tx_s_per_h_mean", "request_s_per_h_mean", "worst_client_norm_age",
+               "delivered_distinct", "deadline_miss_ratio", "duplicates")
+    print("MODEL budget_pct control_loss access seeds no_delivery_client_runs " + " ".join(metrics))
+    for (budget, loss, access), runs in sorted(grouped.items()):
+        means = " ".join(f"{fmean(float(row[key]) for row in runs):.6f}" for key in metrics)
+        print(f"{budget:g} {loss:g} {access} {len(runs)} {sum(row['never'] for row in runs)} {means}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sweep", type=Path)
-    parser.add_argument("archive", type=Path)
+    parser.add_argument("archive", type=Path, nargs="?")
+    parser.add_argument("--diagnose", action="store_true")
     args = parser.parse_args()
-    archive(args.sweep, args.archive)
+    if args.diagnose:
+        diagnose(args.sweep)
+    elif args.archive is None:
+        parser.error("archive is required unless --diagnose is set")
+    else:
+        archive(args.sweep, args.archive)
