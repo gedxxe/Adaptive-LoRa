@@ -1,0 +1,152 @@
+ref	tip	merge_base_with_e0449f0	PR_for_branch	checkout	disposition
+refs/heads/audit/059	7a7839f60f0b548db01639736459659de4b84311	71d0227b9cbd799181af9402ed41232e16508f18,33f9f3724832f2d4bb358e7e8cb4078e618bf8d8,48e1fdf65cbe56ea61b48b53fd5b621d0459cb8c			historical audit merges; retain
+refs/heads/claude/048-agent-handbook-and-audit	d6e06f628165891b29e6926ff7d2f59c3b315f78	d6e06f628165891b29e6926ff7d2f59c3b315f78	24:MERGED		in-baseline-history; retain
+refs/heads/claude/049-v7-production-profile	fbd5f1790821a1884f147119b17d75ef083ae69f	fbd5f1790821a1884f147119b17d75ef083ae69f	25:MERGED		in-baseline-history; retain
+refs/heads/claude/052-assurance-and-adr-coverage	da392fcf736fd4c56cf07b5a6f5f39332167e73e	da392fcf736fd4c56cf07b5a6f5f39332167e73e	26:MERGED		in-baseline-history; retain
+refs/heads/claude/053-config-architecture	a0ef8e688b84c1a98ea2a510abd3ba2c6175dd56	a0ef8e688b84c1a98ea2a510abd3ba2c6175dd56	27:MERGED		in-baseline-history; retain
+refs/heads/claude/054-integration	0e8e49acfab4d3f5f949ba538594ca65e769322a	0e8e49acfab4d3f5f949ba538594ca65e769322a	28:MERGED,29:MERGED		in-baseline-history; retain
+refs/heads/claude/054-rf-airtime	eb58687754de34d7330c519de6913f2c854fe6e7	eb58687754de34d7330c519de6913f2c854fe6e7		checkout	in-baseline-history; retain
+refs/heads/claude/055-reliability	024f9e3048b6a1d0a001cdde68baf91bc244bab6	024f9e3048b6a1d0a001cdde68baf91bc244bab6		checkout	in-baseline-history; retain
+refs/heads/claude/056-schedule-security	6beef12d1697c28be63b867b5f5f6ca12741836e	6beef12d1697c28be63b867b5f5f6ca12741836e	30:MERGED		in-baseline-history; retain
+refs/heads/claude/058-freshness-scheduling	7b899f9f57cc09b761089c3b5c91547f120c9c5a	7b899f9f57cc09b761089c3b5c91547f120c9c5a	32:MERGED		in-baseline-history; retain
+refs/heads/claude/059-experiment-framework	1c22e256a30fed13ae2b003609ecaa9850ac24a4	1c22e256a30fed13ae2b003609ecaa9850ac24a4	33:MERGED		in-baseline-history; retain
+refs/heads/claude/060-ci-quality-gates	4b652d532db0b71554df094b281547ca9dd0b5dc	4b652d532db0b71554df094b281547ca9dd0b5dc	34:MERGED		in-baseline-history; retain
+refs/heads/claude/063-rotation-cursor	d863192ffb35906c6c508c7c8b43eadbb0b0031c	d863192ffb35906c6c508c7c8b43eadbb0b0031c	35:MERGED		in-baseline-history; retain
+refs/heads/claude/064-integration	098f557f7b8ce679b71249ad8fe55295637a5e0f	098f557f7b8ce679b71249ad8fe55295637a5e0f	36:MERGED		in-baseline-history; retain
+refs/heads/claude/065-boosted-request-snr	5aa3aab101f860cdca05982fc139e2536b844976	5aa3aab101f860cdca05982fc139e2536b844976	37:MERGED		in-baseline-history; retain
+refs/heads/claude/066-integration	cf8a055088073a97eb622222ef5bb8aaaadc32f8	cf8a055088073a97eb622222ef5bb8aaaadc32f8	38:MERGED		in-baseline-history; retain
+refs/heads/claude/owner-decisions-057	3c30c277d2eb81c46ca22b8d25e5f48bafc7d7b1	3c30c277d2eb81c46ca22b8d25e5f48bafc7d7b1	31:MERGED		in-baseline-history; retain
+refs/heads/codex/059-exp-engine	71d0227b9cbd799181af9402ed41232e16508f18	71d0227b9cbd799181af9402ed41232e16508f18		checkout	in-baseline-history; retain
+refs/heads/codex/059-exp-framework	a63ae50153cbb8fe27973d86d8ab528c655bed0e	a63ae50153cbb8fe27973d86d8ab528c655bed0e		checkout	in-baseline-history; retain
+refs/heads/codex/059-exp-host	fcf6c16686a09d630633eb5bf0f5e8d4007d1434	fcf6c16686a09d630633eb5bf0f5e8d4007d1434		checkout	in-baseline-history; retain
+refs/heads/codex/062-onboard	e1d2fe839a633a68b15aed1a0a095c17513e8b36	e1d2fe839a633a68b15aed1a0a095c17513e8b36		checkout	in-baseline-history; retain
+refs/heads/codex/062-research	b93a8e08b1788c746788fd7f648ef7026555a2e1	b93a8e08b1788c746788fd7f648ef7026555a2e1		checkout	in-baseline-history; retain
+refs/heads/codex/062-source	7bc262d195aa391a4c37ecd8f800b969ecf999ee	7bc262d195aa391a4c37ecd8f800b969ecf999ee		checkout	in-baseline-history; retain
+refs/heads/codex/064-bench-acceptance	a9f92db844bcffb97c92ca980d6cfa526d0d8fae	a9f92db844bcffb97c92ca980d6cfa526d0d8fae		checkout	in-baseline-history; retain
+refs/heads/codex/064-duty-index	b12b5231a2d7974b4a76cbc85d07f14b9fd4beb8	b12b5231a2d7974b4a76cbc85d07f14b9fd4beb8		checkout	in-baseline-history; retain
+refs/heads/codex/064-rerun	c147e66f26e81d4f8c361bbbea821a26bc2f17f2	c147e66f26e81d4f8c361bbbea821a26bc2f17f2		checkout	in-baseline-history; retain
+refs/heads/codex/066-app-integration	776a64120c040ba36e95001beea0d58f829124ad	b352003159cd69dafd77d1c1a642ed0627bf3a23		checkout	in-recovered-history; retain
+refs/heads/codex/066-audit	ecb13a6596e6df40a8b90c7c58f35be9b09a9f74	ecb13a6596e6df40a8b90c7c58f35be9b09a9f74		live	in-baseline-history; retain
+refs/heads/codex/066-capacity	63640243b2afbd760753336cf9b556c469e667d7	b352003159cd69dafd77d1c1a642ed0627bf3a23		checkout	in-recovered-history; retain
+refs/heads/codex/066-control-airtime	b909588f455291fcffa1a3e234d9191b112d1f42	b352003159cd69dafd77d1c1a642ed0627bf3a23		checkout	MODEL-only candidates rejected; retain exact engine
+refs/heads/codex/066-evidence	31310c300ffb2a88d6df0353e52abca7a7fb94f9	b352003159cd69dafd77d1c1a642ed0627bf3a23		checkout	in-recovered-history; retain
+refs/heads/codex/066-integration	42a156a8e4bd16a56755fd4a43acd95ae428637b	e0449f07266d289fd6cd2cc2d995a03e9aff22f2		live	in-recovered-history; retain
+refs/heads/codex/066-profile-binding	cbb64b346e07773ea0332341a0a4f5202b086f34	b496ecb139282105a67b80ae9c794dda29010ca2		checkout	in-recovered-history; retain
+refs/heads/codex/066-rf-profiles	8fb08938258c93e6e424a6b907903fba88a03943	b352003159cd69dafd77d1c1a642ed0627bf3a23		checkout	in-recovered-history; retain
+refs/heads/codex/066-security	b496ecb139282105a67b80ae9c794dda29010ca2	b496ecb139282105a67b80ae9c794dda29010ca2		live	in-baseline-history; retain
+refs/heads/codex/066-turns	69bc09cbbe45d006eec7f2864d7820f192480d0a	b352003159cd69dafd77d1c1a642ed0627bf3a23		live	in-recovered-history; retain
+refs/heads/codex/iteration-018-research-traceability	0735bb8ef5cb7c1d677c98f2123c4a3f6cb7a1ea	0735bb8ef5cb7c1d677c98f2123c4a3f6cb7a1ea			in-baseline-history; retain
+refs/heads/codex/iteration-019-research-implementation	979d873fad629aedcdf0e8a565b4ad3681bbea61	979d873fad629aedcdf0e8a565b4ad3681bbea61			in-baseline-history; retain
+refs/heads/codex/iteration-020-1-multiclient-oled	75a99dfb0474680f90eb9d9685e5a079595f8e26	75a99dfb0474680f90eb9d9685e5a079595f8e26			in-baseline-history; retain
+refs/heads/codex/iteration-020-multiclient-payload-scheduling	75a99dfb0474680f90eb9d9685e5a079595f8e26	75a99dfb0474680f90eb9d9685e5a079595f8e26	7:OPEN		in-baseline-history; retain
+refs/heads/codex/iteration-021-docs	9bdfc742827e70314aa519be8fb8b2fc9cf5a371	9bdfc742827e70314aa519be8fb8b2fc9cf5a371	9:MERGED		in-baseline-history; retain
+refs/heads/codex/iteration-021-multiclient-timing	97ef1714bb9e0ef133e74d81550f7adff79dd6a2	97ef1714bb9e0ef133e74d81550f7adff79dd6a2	8:MERGED		in-baseline-history; retain
+refs/heads/codex/iteration-022-adaptive-sf	d7e971874be2c7b609934ac81eb5ff2f0c8aeeec	d7e971874be2c7b609934ac81eb5ff2f0c8aeeec	10:MERGED		in-baseline-history; retain
+refs/heads/codex/iteration-023-algorithm-figure	efdb76fd880608c38cd3d15ab9be7ba4b289d3ba	efdb76fd880608c38cd3d15ab9be7ba4b289d3ba	12:MERGED		in-baseline-history; retain
+refs/heads/codex/iteration-023-docs	0dc24f259e98f9062b6c9527909d0984e9d1af84	0dc24f259e98f9062b6c9527909d0984e9d1af84	11:MERGED		in-baseline-history; retain
+refs/heads/codex/iteration-024-eight-client-field-check	840aa5cae95b559608ecbb970e685fafb4dcd4eb	840aa5cae95b559608ecbb970e685fafb4dcd4eb	13:MERGED		in-baseline-history; retain
+refs/heads/codex/iteration-027-adr-reacquisition	d6c7bac1e69d118a4064330f71a9a99b7a9f7801	d6c7bac1e69d118a4064330f71a9a99b7a9f7801	14:MERGED		in-baseline-history; retain
+refs/heads/codex/iteration-029-32-byte-test-load	efe5e1f58b8ee1f27bf1eada8b6b48be1e4a5894	efe5e1f58b8ee1f27bf1eada8b6b48be1e4a5894	15:MERGED		in-baseline-history; retain
+refs/heads/codex/iteration-030-loss-cause-adr	3560c804d3e6ec08abb715b98661703c01744a0a	3560c804d3e6ec08abb715b98661703c01744a0a			in-baseline-history; retain
+refs/heads/codex/iteration-031-adr-hotfix	eccc15ab2fec124432950a20d87cb02cbdd1ca77	eccc15ab2fec124432950a20d87cb02cbdd1ca77			in-baseline-history; retain
+refs/heads/codex/iteration-032-bounded-sf-recovery	f42b800508366455e0320dfd438cb96c52e3ce34	f42b800508366455e0320dfd438cb96c52e3ce34			in-baseline-history; retain
+refs/heads/codex/iteration-033-per-client-adr-evidence	e1172090b8c4c7649443135491c2cff0c96eca92	e1172090b8c4c7649443135491c2cff0c96eca92			in-baseline-history; retain
+refs/heads/codex/iteration-034-bounded-sf-reservations	38d9c9474808f4c79b434fed5aa245c9f1d1d820	38d9c9474808f4c79b434fed5aa245c9f1d1d820			in-baseline-history; retain
+refs/heads/codex/release-candidate-scalable-secure	4c7e7373335e875b6f7f610f9ea412c53544838a	4c7e7373335e875b6f7f610f9ea412c53544838a	16:MERGED		in-baseline-history; retain
+refs/heads/codex/secure-auto-samples	3dc0e05620e0835a87d075980f0f075be6afefa4	3dc0e05620e0835a87d075980f0f075be6afefa4	21:MERGED		in-baseline-history; retain
+refs/heads/codex/secure-flash-workflow	e3df24f500f9eff2de1f9213ae646727f67b9172	e3df24f500f9eff2de1f9213ae646727f67b9172	20:MERGED		in-baseline-history; retain
+refs/heads/codex/software-link-audit	d3d37dc2c2fd90a8497e02954cc4cdd2d2958fc7	d3d37dc2c2fd90a8497e02954cc4cdd2d2958fc7	19:MERGED		in-baseline-history; retain
+refs/heads/codex/v7-control-timing	9a066b992bc1a8b7ece135f68c4d52d756378e13	9a066b992bc1a8b7ece135f68c4d52d756378e13	17:MERGED		in-baseline-history; retain
+refs/heads/codex/v7-handshake-recovery	ad1275f3f5698d598ae90627a1be689f600c60bf	ad1275f3f5698d598ae90627a1be689f600c60bf	18:MERGED		in-baseline-history; retain
+refs/heads/gedxxe/claude-reconcile-shots-1	4ca8d26c252c16f335b277cb530da1e6378aa965	e0449f07266d289fd6cd2cc2d995a03e9aff22f2		live	active reconciliation
+refs/heads/gedxxe/exp-engine	f0592cdf597a06049afacf86c0b4a161fa88d45f	f0592cdf597a06049afacf86c0b4a161fa88d45f			in-baseline-history; retain
+refs/heads/gedxxe/exp-framework	f0592cdf597a06049afacf86c0b4a161fa88d45f	f0592cdf597a06049afacf86c0b4a161fa88d45f			in-baseline-history; retain
+refs/heads/gedxxe/exp-host	f0592cdf597a06049afacf86c0b4a161fa88d45f	f0592cdf597a06049afacf86c0b4a161fa88d45f			in-baseline-history; retain
+refs/heads/gedxxe/reliability	cdc5d403f37c954e071b77dbebde6f11c3c48c5c	cdc5d403f37c954e071b77dbebde6f11c3c48c5c			in-baseline-history; retain
+refs/heads/gedxxe/research-publication-neutrality	ba1f94b9c3db9fb933ec30f6a71f649978147db7	ba1f94b9c3db9fb933ec30f6a71f649978147db7	22:MERGED,23:MERGED	checkout	in-baseline-history; retain
+refs/heads/gedxxe/review-058	173ec880aad1ff77a1e81f567d375f8d335030aa	173ec880aad1ff77a1e81f567d375f8d335030aa		checkout	in-baseline-history; retain
+refs/heads/gedxxe/rf-airtime	feecf136757664459c64d1fd88e6ac7bfa1f1dc3	feecf136757664459c64d1fd88e6ac7bfa1f1dc3			in-baseline-history; retain
+refs/heads/gedxxe/w062-onboard	cf0f8a85b7e8d74b34df2e22e0a00b7ca4fa5069	cf0f8a85b7e8d74b34df2e22e0a00b7ca4fa5069			in-baseline-history; retain
+refs/heads/gedxxe/w062-research	cf0f8a85b7e8d74b34df2e22e0a00b7ca4fa5069	cf0f8a85b7e8d74b34df2e22e0a00b7ca4fa5069			in-baseline-history; retain
+refs/heads/gedxxe/w062-source	cf0f8a85b7e8d74b34df2e22e0a00b7ca4fa5069	cf0f8a85b7e8d74b34df2e22e0a00b7ca4fa5069			in-baseline-history; retain
+refs/heads/gedxxe/w064-bench	fc69a87118f259009db8b444b7a827e2187bf7fe	fc69a87118f259009db8b444b7a827e2187bf7fe			in-baseline-history; retain
+refs/heads/gedxxe/w064-duty	fc69a87118f259009db8b444b7a827e2187bf7fe	fc69a87118f259009db8b444b7a827e2187bf7fe			in-baseline-history; retain
+refs/heads/gedxxe/w064-rerun	fc69a87118f259009db8b444b7a827e2187bf7fe	fc69a87118f259009db8b444b7a827e2187bf7fe			in-baseline-history; retain
+refs/heads/gedxxe/w066-app	b352003159cd69dafd77d1c1a642ed0627bf3a23	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-baseline-history; retain
+refs/heads/gedxxe/w066-audit	b496ecb139282105a67b80ae9c794dda29010ca2	b496ecb139282105a67b80ae9c794dda29010ca2			in-baseline-history; retain
+refs/heads/gedxxe/w066-binding	b496ecb139282105a67b80ae9c794dda29010ca2	b496ecb139282105a67b80ae9c794dda29010ca2			in-baseline-history; retain
+refs/heads/gedxxe/w066-capacity	b352003159cd69dafd77d1c1a642ed0627bf3a23	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-baseline-history; retain
+refs/heads/gedxxe/w066-control	b352003159cd69dafd77d1c1a642ed0627bf3a23	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-baseline-history; retain
+refs/heads/gedxxe/w066-evidence	b352003159cd69dafd77d1c1a642ed0627bf3a23	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-baseline-history; retain
+refs/heads/gedxxe/w066-rf	b352003159cd69dafd77d1c1a642ed0627bf3a23	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-baseline-history; retain
+refs/heads/gedxxe/w066-security	b352003159cd69dafd77d1c1a642ed0627bf3a23	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-baseline-history; retain
+refs/heads/gedxxe/w066-turns	b352003159cd69dafd77d1c1a642ed0627bf3a23	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-baseline-history; retain
+refs/heads/gedxxe/w067-integration	e0449f07266d289fd6cd2cc2d995a03e9aff22f2	e0449f07266d289fd6cd2cc2d995a03e9aff22f2			in-baseline-history; retain
+refs/heads/iteration-009-radio-driver-verification	3176e766d3876c86253e7694a7694560be72d1bf	3176e766d3876c86253e7694a7694560be72d1bf	1:MERGED		in-baseline-history; retain
+refs/heads/iteration-010-config-store-verification	3902de90058ec775587105c5c3edb4914853a9d8	3902de90058ec775587105c5c3edb4914853a9d8	2:MERGED		in-baseline-history; retain
+refs/heads/iteration-011-runtime-verification	8fa0a473b6cc0905ddff53e4b9a5f22806e058e2	8fa0a473b6cc0905ddff53e4b9a5f22806e058e2			in-baseline-history; retain
+refs/heads/iteration-012-runtime-reliability	9341e7c0016c66fd9316d489ccfca00a646ae2cb	9341e7c0016c66fd9316d489ccfca00a646ae2cb			in-baseline-history; retain
+refs/heads/iteration-013-bench-readiness	4fb2308119eb279a4531bfae0228d3705a6c1ba1	4fb2308119eb279a4531bfae0228d3705a6c1ba1	3:MERGED		in-baseline-history; retain
+refs/heads/iteration-014-heltec-sx1262-migration-audit	a89857ea4f6f62e40c69a31a0584c865d59a3255	a89857ea4f6f62e40c69a31a0584c865d59a3255	4:MERGED		in-baseline-history; retain
+refs/heads/iteration-015-prehardware-stabilization	ec04d1959f1a2bdd83d0d66a7b94834a18eca5e2	ec04d1959f1a2bdd83d0d66a7b94834a18eca5e2	5:MERGED		in-baseline-history; retain
+refs/heads/iteration-016-v34-physical-validation	bc8ce743d96d70ee0e13921435a7ef063268c004	bc8ce743d96d70ee0e13921435a7ef063268c004	6:MERGED		in-baseline-history; retain
+refs/heads/main	e0449f07266d289fd6cd2cc2d995a03e9aff22f2	e0449f07266d289fd6cd2cc2d995a03e9aff22f2		checkout	in-baseline-history; retain
+refs/remotes/origin/claude/048-agent-handbook-and-audit	d6e06f628165891b29e6926ff7d2f59c3b315f78	d6e06f628165891b29e6926ff7d2f59c3b315f78	24:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/049-v7-production-profile	fbd5f1790821a1884f147119b17d75ef083ae69f	fbd5f1790821a1884f147119b17d75ef083ae69f	25:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/052-assurance-and-adr-coverage	da392fcf736fd4c56cf07b5a6f5f39332167e73e	da392fcf736fd4c56cf07b5a6f5f39332167e73e	26:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/053-config-architecture	a0ef8e688b84c1a98ea2a510abd3ba2c6175dd56	a0ef8e688b84c1a98ea2a510abd3ba2c6175dd56	27:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/054-integration	0e8e49acfab4d3f5f949ba538594ca65e769322a	0e8e49acfab4d3f5f949ba538594ca65e769322a	28:MERGED,29:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/054-rf-airtime	eb58687754de34d7330c519de6913f2c854fe6e7	eb58687754de34d7330c519de6913f2c854fe6e7			in-baseline-history; retain
+refs/remotes/origin/claude/055-reliability	024f9e3048b6a1d0a001cdde68baf91bc244bab6	024f9e3048b6a1d0a001cdde68baf91bc244bab6			in-baseline-history; retain
+refs/remotes/origin/claude/056-schedule-security	6beef12d1697c28be63b867b5f5f6ca12741836e	6beef12d1697c28be63b867b5f5f6ca12741836e	30:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/058-freshness-scheduling	7b899f9f57cc09b761089c3b5c91547f120c9c5a	7b899f9f57cc09b761089c3b5c91547f120c9c5a	32:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/059-experiment-framework	1c22e256a30fed13ae2b003609ecaa9850ac24a4	1c22e256a30fed13ae2b003609ecaa9850ac24a4	33:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/060-ci-quality-gates	4b652d532db0b71554df094b281547ca9dd0b5dc	4b652d532db0b71554df094b281547ca9dd0b5dc	34:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/063-rotation-cursor	d863192ffb35906c6c508c7c8b43eadbb0b0031c	d863192ffb35906c6c508c7c8b43eadbb0b0031c	35:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/064-integration	098f557f7b8ce679b71249ad8fe55295637a5e0f	098f557f7b8ce679b71249ad8fe55295637a5e0f	36:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/065-boosted-request-snr	5aa3aab101f860cdca05982fc139e2536b844976	5aa3aab101f860cdca05982fc139e2536b844976	37:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/066-integration	cf8a055088073a97eb622222ef5bb8aaaadc32f8	cf8a055088073a97eb622222ef5bb8aaaadc32f8	38:MERGED		in-baseline-history; retain
+refs/remotes/origin/claude/owner-decisions-057	3c30c277d2eb81c46ca22b8d25e5f48bafc7d7b1	3c30c277d2eb81c46ca22b8d25e5f48bafc7d7b1	31:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/059-exp-engine	71d0227b9cbd799181af9402ed41232e16508f18	71d0227b9cbd799181af9402ed41232e16508f18			in-baseline-history; retain
+refs/remotes/origin/codex/059-exp-framework	a63ae50153cbb8fe27973d86d8ab528c655bed0e	a63ae50153cbb8fe27973d86d8ab528c655bed0e			in-baseline-history; retain
+refs/remotes/origin/codex/059-exp-host	fcf6c16686a09d630633eb5bf0f5e8d4007d1434	fcf6c16686a09d630633eb5bf0f5e8d4007d1434			in-baseline-history; retain
+refs/remotes/origin/codex/064-bench-acceptance	a9f92db844bcffb97c92ca980d6cfa526d0d8fae	a9f92db844bcffb97c92ca980d6cfa526d0d8fae			in-baseline-history; retain
+refs/remotes/origin/codex/064-duty-index	b12b5231a2d7974b4a76cbc85d07f14b9fd4beb8	b12b5231a2d7974b4a76cbc85d07f14b9fd4beb8			in-baseline-history; retain
+refs/remotes/origin/codex/064-rerun	c147e66f26e81d4f8c361bbbea821a26bc2f17f2	c147e66f26e81d4f8c361bbbea821a26bc2f17f2			in-baseline-history; retain
+refs/remotes/origin/codex/066-app-integration	776a64120c040ba36e95001beea0d58f829124ad	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-recovered-history; retain
+refs/remotes/origin/codex/066-audit	ecb13a6596e6df40a8b90c7c58f35be9b09a9f74	ecb13a6596e6df40a8b90c7c58f35be9b09a9f74			in-baseline-history; retain
+refs/remotes/origin/codex/066-capacity	63640243b2afbd760753336cf9b556c469e667d7	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-recovered-history; retain
+refs/remotes/origin/codex/066-control-airtime	b909588f455291fcffa1a3e234d9191b112d1f42	b352003159cd69dafd77d1c1a642ed0627bf3a23			MODEL-only candidates rejected; retain exact engine
+refs/remotes/origin/codex/066-evidence	31310c300ffb2a88d6df0353e52abca7a7fb94f9	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-recovered-history; retain
+refs/remotes/origin/codex/066-profile-binding	cbb64b346e07773ea0332341a0a4f5202b086f34	b496ecb139282105a67b80ae9c794dda29010ca2			in-recovered-history; retain
+refs/remotes/origin/codex/066-rf-profiles	8fb08938258c93e6e424a6b907903fba88a03943	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-recovered-history; retain
+refs/remotes/origin/codex/066-security	b496ecb139282105a67b80ae9c794dda29010ca2	b496ecb139282105a67b80ae9c794dda29010ca2			in-baseline-history; retain
+refs/remotes/origin/codex/066-turns	69bc09cbbe45d006eec7f2864d7820f192480d0a	b352003159cd69dafd77d1c1a642ed0627bf3a23			in-recovered-history; retain
+refs/remotes/origin/codex/iteration-018-research-traceability	0735bb8ef5cb7c1d677c98f2123c4a3f6cb7a1ea	0735bb8ef5cb7c1d677c98f2123c4a3f6cb7a1ea			in-baseline-history; retain
+refs/remotes/origin/codex/iteration-019-research-implementation	979d873fad629aedcdf0e8a565b4ad3681bbea61	979d873fad629aedcdf0e8a565b4ad3681bbea61			in-baseline-history; retain
+refs/remotes/origin/codex/iteration-020-multiclient-payload-scheduling	75a99dfb0474680f90eb9d9685e5a079595f8e26	75a99dfb0474680f90eb9d9685e5a079595f8e26	7:OPEN		in-baseline-history; retain
+refs/remotes/origin/codex/iteration-021-docs	9bdfc742827e70314aa519be8fb8b2fc9cf5a371	9bdfc742827e70314aa519be8fb8b2fc9cf5a371	9:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/iteration-021-multiclient-timing	97ef1714bb9e0ef133e74d81550f7adff79dd6a2	97ef1714bb9e0ef133e74d81550f7adff79dd6a2	8:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/iteration-022-adaptive-sf	d7e971874be2c7b609934ac81eb5ff2f0c8aeeec	d7e971874be2c7b609934ac81eb5ff2f0c8aeeec	10:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/iteration-023-algorithm-figure	efdb76fd880608c38cd3d15ab9be7ba4b289d3ba	efdb76fd880608c38cd3d15ab9be7ba4b289d3ba	12:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/iteration-023-docs	0dc24f259e98f9062b6c9527909d0984e9d1af84	0dc24f259e98f9062b6c9527909d0984e9d1af84	11:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/iteration-024-eight-client-field-check	840aa5cae95b559608ecbb970e685fafb4dcd4eb	840aa5cae95b559608ecbb970e685fafb4dcd4eb	13:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/iteration-027-adr-reacquisition	d6c7bac1e69d118a4064330f71a9a99b7a9f7801	d6c7bac1e69d118a4064330f71a9a99b7a9f7801	14:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/iteration-029-32-byte-test-load	efe5e1f58b8ee1f27bf1eada8b6b48be1e4a5894	efe5e1f58b8ee1f27bf1eada8b6b48be1e4a5894	15:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/release-candidate-scalable-secure	4c7e7373335e875b6f7f610f9ea412c53544838a	4c7e7373335e875b6f7f610f9ea412c53544838a	16:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/secure-auto-samples	3dc0e05620e0835a87d075980f0f075be6afefa4	3dc0e05620e0835a87d075980f0f075be6afefa4	21:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/secure-flash-workflow	e3df24f500f9eff2de1f9213ae646727f67b9172	e3df24f500f9eff2de1f9213ae646727f67b9172	20:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/software-link-audit	d3d37dc2c2fd90a8497e02954cc4cdd2d2958fc7	d3d37dc2c2fd90a8497e02954cc4cdd2d2958fc7	19:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/v7-control-timing	9a066b992bc1a8b7ece135f68c4d52d756378e13	9a066b992bc1a8b7ece135f68c4d52d756378e13	17:MERGED		in-baseline-history; retain
+refs/remotes/origin/codex/v7-handshake-recovery	ad1275f3f5698d598ae90627a1be689f600c60bf	ad1275f3f5698d598ae90627a1be689f600c60bf	18:MERGED		in-baseline-history; retain
+refs/remotes/origin/gedxxe/research-publication-neutrality	ba1f94b9c3db9fb933ec30f6a71f649978147db7	ba1f94b9c3db9fb933ec30f6a71f649978147db7	22:MERGED,23:MERGED		in-baseline-history; retain
+refs/remotes/origin/iteration-009-radio-driver-verification	3176e766d3876c86253e7694a7694560be72d1bf	3176e766d3876c86253e7694a7694560be72d1bf	1:MERGED		in-baseline-history; retain
+refs/remotes/origin/iteration-010-config-store-verification	3902de90058ec775587105c5c3edb4914853a9d8	3902de90058ec775587105c5c3edb4914853a9d8	2:MERGED		in-baseline-history; retain
+refs/remotes/origin/iteration-011-runtime-verification	8fa0a473b6cc0905ddff53e4b9a5f22806e058e2	8fa0a473b6cc0905ddff53e4b9a5f22806e058e2			in-baseline-history; retain
+refs/remotes/origin/iteration-012-runtime-reliability	9341e7c0016c66fd9316d489ccfca00a646ae2cb	9341e7c0016c66fd9316d489ccfca00a646ae2cb			in-baseline-history; retain
+refs/remotes/origin/iteration-013-bench-readiness	4fb2308119eb279a4531bfae0228d3705a6c1ba1	4fb2308119eb279a4531bfae0228d3705a6c1ba1	3:MERGED		in-baseline-history; retain
+refs/remotes/origin/iteration-014-heltec-sx1262-migration-audit	a89857ea4f6f62e40c69a31a0584c865d59a3255	a89857ea4f6f62e40c69a31a0584c865d59a3255	4:MERGED		in-baseline-history; retain
+refs/remotes/origin/iteration-015-prehardware-stabilization	ec04d1959f1a2bdd83d0d66a7b94834a18eca5e2	ec04d1959f1a2bdd83d0d66a7b94834a18eca5e2	5:MERGED		in-baseline-history; retain
+refs/remotes/origin/iteration-016-v34-physical-validation	bc8ce743d96d70ee0e13921435a7ef063268c004	bc8ce743d96d70ee0e13921435a7ef063268c004	6:MERGED		in-baseline-history; retain
+refs/remotes/origin/main	e0449f07266d289fd6cd2cc2d995a03e9aff22f2	e0449f07266d289fd6cd2cc2d995a03e9aff22f2			in-baseline-history; retain
+refs/tags/v0.2.0-alpha.7	a6ecc22c0e2f43391de4c24db619672ce3c8a61f	c93e1baa8d6bf94a6187d19c4597fde754c03997			historical-release

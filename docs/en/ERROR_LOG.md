@@ -2440,3 +2440,71 @@ epoch; it now decodes with `utf-8-sig`. Both have red and green logs.
 [Capture red](../../logs/test/iteration-066-audit-capture-red.log) ·
 [Capture green](../../logs/test/iteration-066-audit-capture-green.log) ·
 [BOM red](../../logs/test/iteration-066-audit-bom-red.log)
+
+## ERR-124 — A failed Beacon spent per-position turns
+
+Severity MEDIUM. Iteration 067. The rotation cursor moved at Beacon
+completion, but the opportunity, Request hold and probe age could
+still advance at sealing. Count all four at completion (ADR-083).
+[Worker red run](../../logs/test/iteration-066-turns-red-focused.log)
+
+## ERR-125 — Airtime history and completion charges could be understated
+
+Severity HIGH. Iteration 067. Precharging a future bucket could overwrite
+a still-live charge. An expired launch could then leave the old charge
+missing. Keep the pending charge outside the ring (ADR-084). Integration
+also found two completion gaps. An early timeout IRQ relied on elapsed
+software time and an unusable timestamp left the charge unsettled. Charge
+the hardware deadline on timeout and settle an unusable timestamp at
+poll time. Physical TX timing is NOT MEASURED.
+[Worker red run](../../logs/test/iteration-066-rf-refund-red.log)
+
+## ERR-126 — Default-NVS migration could overwrite a newer generation
+
+Severity HIGH. Iteration 067. Migration used the replacement path
+without its lineage check. A migration may fill an unused destination
+or recognize a byte-identical existing copy. Replacement takes a
+generated image. AL08 checks also reject a mismatched role identity,
+checksum or RF profile before connecting. Physical migration is NOT
+MEASURED.
+
+## ERR-127 — Record validation and import could miscount deliveries
+
+Severity MEDIUM. Iteration 067. The bounded queue now checks the size
+before adding its record header and refuses restored records with
+inconsistent encoded identities. Its backing store keeps those records.
+The offline importer compares sequence numbers in serial order, so a
+wrap adds no artificial gap and a late pre-wrap repeat keeps its
+original identity within the supported ordering interval.
+
+## ERR-128 — Release eligibility could use stale heavy verification
+
+Severity MEDIUM. Iteration 067. Release previously ran its own host
+verification without checking the exact candidate's full Nightly.
+ADR-087 makes exact main CI and Nightly jobs prerequisites. The evidence
+command accepted the completed pair on `b352003` and refused
+`e0449f0`, which had main CI and no matching Nightly at inspection.
+
+## ERR-129 — A research evidence link resolved to a directory
+
+Severity LOW. Iteration 067. Release verification run 48917933014 on
+PR #39 failed `test_markdown_links_resolve_to_files` because the H19
+evidence link targeted its archive directory. Link the manifest,
+run summaries, paired statistics and hashes as files. The failed
+run skipped packaging and publish.
+
+Status note, iteration 067: The follow-up Release run 48918285202
+found that the document test fixture copies only recognized suffixes.
+The unchanged checksum file now has a `.txt` suffix. Both document
+test suites cover the resolved file links.
+
+## ERR-130 — A duplicate record generated a second application event
+
+Severity MEDIUM. Iteration 067. The runtime treated an acknowledged
+duplicate as a new `APP_PAYLOAD` delivery in the diagnostic stream.
+Keep the duplicate ACK and duplicate counter, and emit an application
+event only for a new accepted or persisted record. The runtime
+regression drives its registered PayloadPort sink and drains its
+diagnostic logger. It reproduced the extra event with the recovered
+runtime, then passed with the correction.
+[Red and green](../../logs/test/iteration-067-runtime-duplicate.log)

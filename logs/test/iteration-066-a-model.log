@@ -1,0 +1,22 @@
+runner calibration_smoke
+MODEL calibration_smoke: 20 runs across 1 scenarios
+Exit code 0
+runner eval_scheduling
+MODEL eval_scheduling: 31000 runs across 18 scenarios
+Exit code 0
+runner eval_sf_policy
+MODEL eval_sf_policy: 10560 runs across 11 scenarios
+Exit code 0
+runner eval_robustness
+MODEL eval_robustness: 1400 runs across 12 scenarios
+Exit code 0
+runner validation
+MODEL validation: 960 runs across 6 scenarios
+Exit code 0
+calibration_smoke: 20 run rows, aggregate, stats and manifest
+eval_scheduling: 31000 run rows, aggregate, stats and manifest
+eval_sf_policy: 10560 run rows, aggregate, stats and manifest
+eval_robustness: 1400 run rows, aggregate, stats and manifest
+validation: 960 run rows, aggregate, stats and manifest
+archive exit code 0
+summarize exit code 0

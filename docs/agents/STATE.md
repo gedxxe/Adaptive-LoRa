@@ -15,16 +15,45 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 066 |
-| Last error entry | ERR-123 |
-| Last decision | ADR-082 |
-| Next numbers | Iteration 067, ERR-124, ADR-083 |
+| Last iteration | 067 |
+| Last error entry | ERR-130 |
+| Last decision | ADR-087 |
+| Next numbers | Iteration 068, ERR-131, ADR-088 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
 ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
 
+
+## Reconciliation checkpoint
+
+- Base `e0449f07266d289fd6cd2cc2d995a03e9aff22f2`. The recovered
+  integration is `4ca8d26`. Remediation code is `f033f61`. The prior
+  integration attempt at `42a156a` has an independent worktree with
+  uncommitted records and logs.
+- PR #38 main CI 48898517391 passed 16 jobs with dependency review
+  skipped. The observed full manual Nightly was for `b352003`; the
+  schedule query returned no completed or active scheduled runs. Main
+  protection lookup returned “Branch not protected”. The effective
+  rules query returned no rule.
+- The lead owns this scoped branch. Local commands and detailed
+  inventories are under `artifacts/reconciliation/` in its checkout.
+  The same directory contains `native.log`, `native-sf.log`,
+  `host-sm.log`, `long-soak.log` and `model-full.log`. Resume the model
+  in `model-checkout` using each original config and its existing
+  `.pio/experiment-067/<plan>` directory. Check completed manifests
+  and the command exit line before restarting a job.
+  Resolve the latest commit and checks in PR #39 before acting on
+  workflow evidence. The latest source-only remediation commit is
+  `9eca768`. The full Windows matrix for it uses the `final-code`
+  clean checkout and `final-*.log`. Retain the existing worker worktrees.
+  [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
+
 ## Last iteration
+
+Iteration 067, 2026-12-12. Recovered and audited iterations 066–067 on a
+scoped branch, then corrected transmit accounting, installer migration,
+record validation and release evidence. [Build record](../en/BUILD_MEMORY.md#iteration-067-shots-19-reconciliation)
 
 Iteration 066, 2026-12-12. Claude supervised up to nine Codex workers;
 the Codex workspace ran out of credits before most lanes finished.
@@ -277,9 +306,7 @@ request merges or closes.
 
 | Branch | Owner | Scope | State |
 |---|---|---|---|
-| `claude/058-freshness-scheduling` | Claude | Iteration 058, PR #32 | Open for the owner's review |
-| `claude/059-experiment-framework` | Claude | Iteration 059, PR #33, stacked on #32 | Open for the owner's review |
-| `claude/060-ci-quality-gates` | Claude | Iteration 060, PR #34, stacked on #33 | Open for the owner's review |
+| `gedxxe/claude-reconcile-shots-1` | Solo lead | Iteration 067, PR #39 | Match the latest PR head to the checks and readiness record before merge |
 
 ## Next
 
@@ -303,8 +330,9 @@ request merges or closes.
    ([SECURITY.md](../../SECURITY.md) describes the fallback until then).
    Hardware security features stay off during research (ADR-074): never
    propose eFuse work.
-7. Rerun the experiment plans with the current engine (H25) and update
-   the results and claims pages.
+7. Replay the 066 archive and compare any current model claim against
+   its exact engine and harness. Use the bench pair to measure the
+   Request-to-DATA SNR offset before selecting a calibration range.
 8. Owner settings for CI (H23): required status checks or a ruleset for
    `main`, and the dependency graph for dependency review
    ([required checks](../en/CI.md#required-checks)). PlatformIO Core
@@ -313,7 +341,8 @@ request merges or closes.
    the freshness rule with the same Clients and reporting mix, and
    measure the selection time on the ESP32-S3. The procedures are in
    [experiment procedures](../en/EXPERIMENT_PROCEDURES.md).
-10. Merge PR #32, #33 and #34 in order. Then H21, H22 and H19.
+10. Inspect the next scheduled Nightly on `main` at 02:17 WIB.
+    Check the event and each job conclusion before recording it.
 
 ## Open risks
 
@@ -324,14 +353,15 @@ request merges or closes.
   delivery are NOT MEASURED.
 - A flash rollback can restore revoked credentials. The firmware has no
   rollback counter.
-- Boards of one network provisioned by hand with different frequencies
-  or payload ceilings are silent rather than refused (F15, TD11).
+- Legacy AL07 boards can still carry inconsistent network profiles
+  (F15, TD11). Reprovision with AL08 to bind the shared values.
 - A board with a schema 1 or 2 record stays silent until it is
   reprovisioned with a regional profile (F17).
-- Under a duty-cycle profile every reset silences a board for one
-  window, 3656.25 s at 1 h (F18, TD13).
-- Physical access to a board exposes every key: flash and core dumps are
-  plaintext and the console is open (RR1, RR2, ERR-108).
+- Under a duty-cycle profile reset silences a board for one window
+  plus up to a bucket, 3,600–3,656.25 s at 1 h (F18, TD13).
+- Physical access exposes plaintext credentials. The console remains
+  open. Core dumps are suppressed in this build, and old dumps require
+  a region erase (RR1, RR2, ERR-108).
 - A Client that has never confirmed a session answers a replayed Beacon
   of any session, with backoff (RR3).
 - The Beacon freshness bound assumes 100 ppm relative clock error, NOT

@@ -1,0 +1,698 @@
+python tools/regional_profiles.py
+{
+  "table_version": 1,
+  "evidence_class": "MODEL",
+  "physical": "NOT MEASURED",
+  "assumptions": {
+    "channel_bandwidth_hz": 125000,
+    "period_us": 15000000,
+    "payload_ceiling_bytes": 64,
+    "offered_load": "One full frame per lattice point, before throttling; nominal PHY airtime.",
+    "reservation": "Eight Gateway positions even when the calendar admits fewer; Client reserves at SF10.",
+    "dwell": "Single fixed channel; packet and frame margins do not imply a hopping implementation.",
+    "bench_defaults": "915000 kHz, 22 dBm, 0 dBi, 0 dB feeder loss, no declared filter."
+  },
+  "profiles": {
+    "ID_920_923": {
+      "id": 1,
+      "revision": 1,
+      "band_khz": [
+        920000,
+        923000
+      ],
+      "max_bandwidth_hz": 250000,
+      "eirp_ddbm": {
+        "gateway": 260,
+        "client": 200
+      },
+      "conducted_ddbm": {
+        "gateway": 1000,
+        "client": 1000
+      },
+      "duty_ppm": {
+        "gateway": 10000,
+        "client": 10000
+      },
+      "duty_window_s": 3600,
+      "dwell_limit_us": 0,
+      "dwell_window_s": 0,
+      "min_channels": 1,
+      "lbt": false,
+      "gateway_band_filter": true,
+      "evidence": "VERIFIED",
+      "legal_basis": "Indonesian class licence for certified non-cellular LPWAN equipment.",
+      "sources": {
+        "band_khz": {
+          "document": "Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024 tentang Standar Teknis Perangkat Telekomunikasi Low Power Wide Area Network Nonseluler, enacted 3 January 2024",
+          "url": "https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf",
+          "clause": "Lampiran, Bab II angka 6, Tabel 1 nomor 2: 920-923 MHz",
+          "retrieved": "2026-12-12",
+          "note": ""
+        },
+        "max_bandwidth_hz": {
+          "document": "Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024 tentang Standar Teknis Perangkat Telekomunikasi Low Power Wide Area Network Nonseluler, enacted 3 January 2024",
+          "url": "https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf",
+          "clause": "Lampiran, Bab II angka 6, Tabel 1 nomor 2: bandwidth <= 250 kHz",
+          "retrieved": "2026-12-12",
+          "note": ""
+        },
+        "eirp_ddbm": {
+          "document": "Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024 tentang Standar Teknis Perangkat Telekomunikasi Low Power Wide Area Network Nonseluler, enacted 3 January 2024",
+          "url": "https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf",
+          "clause": "Lampiran, Bab II angka 6, Tabel 1 nomor 2: End Node/SS <= 100 mW EIRP, Gateway/BS <= 400 mW EIRP",
+          "retrieved": "2026-12-12",
+          "note": "PM 2/2023 Lampiran II, bagian II nomor 2 states the same 20 dBm and 26 dBm EIRP."
+        },
+        "duty_ppm": {
+          "document": "Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024 tentang Standar Teknis Perangkat Telekomunikasi Low Power Wide Area Network Nonseluler, enacted 3 January 2024",
+          "url": "https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf",
+          "clause": "Lampiran, Bab II angka 6, Tabel 1 nomor 2: Uplink <= 1 %, Downlink <= 1 %",
+          "retrieved": "2026-12-12",
+          "note": ""
+        },
+        "duty_window_s": {
+          "document": "ETSI EN 300 220-1 V3.1.1 (2017-02)",
+          "url": "https://www.etsi.org/deliver/etsi_en/300200_300299/30022001/03.01.01_60/en_30022001v030101p.pdf",
+          "clause": "5.4.1 and 5.4.2: unless otherwise specified Tobs is 1 hour",
+          "retrieved": "2026-12-12",
+          "note": "Kepmen 05/2024 Lampiran Bab III angka 3 huruf c measures duty cycle according to ETSI EN 300 220-1."
+        },
+        "gateway_band_filter": {
+          "document": "Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024 tentang Standar Teknis Perangkat Telekomunikasi Low Power Wide Area Network Nonseluler, enacted 3 January 2024",
+          "url": "https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf",
+          "clause": "Lampiran, Bab II angka 7: Gateway filter with out-of-band rejection > 50 dB at 915 MHz and 925 MHz",
+          "retrieved": "2026-12-12",
+          "note": "The filter can be integral or separate. Firmware checks a declaration."
+        },
+        "class_license": {
+          "document": "Peraturan Menteri Komunikasi dan Informatika Nomor 2 Tahun 2023 tentang Penggunaan Spektrum Frekuensi Radio Berdasarkan Izin Kelas, enacted 21 March 2023",
+          "url": "https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf",
+          "clause": "Pasal 11 ayat (1)-(3): devices must meet the technical standard, proven by a certificate",
+          "retrieved": "2026-12-12",
+          "note": "Type approval is outside the firmware's checks."
+        },
+        "class_license_amendment": {
+          "document": "Peraturan Menteri Komunikasi dan Digital Nomor 2 Tahun 2025",
+          "url": "https://jdih.komdigi.go.id/index.php/produk_hukum/unduh/id/949/t/peraturan+menteri+komunikasi+dan+digital+nomor+2+tahun+2025",
+          "clause": "Pasal I angka 2, replacement Lampiran II, bagian II nomor 2 keeps the 920-923 MHz LPWAN limits",
+          "retrieved": "2026-12-12",
+          "note": ""
+        },
+        "access_and_conducted_power": {
+          "document": "Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024 tentang Standar Teknis Perangkat Telekomunikasi Low Power Wide Area Network Nonseluler, enacted 3 January 2024",
+          "url": "https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf",
+          "clause": "Lampiran, Bab II angka 6, Tabel 1 nomor 2",
+          "retrieved": "2026-12-12",
+          "note": "No hopping, LBT, separate dwell or conducted limit in this row."
+        },
+        "role_eligibility": {
+          "document": "Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024 tentang Standar Teknis Perangkat Telekomunikasi Low Power Wide Area Network Nonseluler, enacted 3 January 2024",
+          "url": "https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf",
+          "clause": "Lampiran, Bab I A angka 2-3",
+          "retrieved": "2026-12-12",
+          "note": "The decree's Gateway definition includes backhaul. Confirm that the actual equipment and both roles qualify under the certification."
+        }
+      },
+      "roles": {
+        "gateway": {
+          "bench_default_result": "rf_channel_not_permitted",
+          "firmware_reservation_ceiling_us": 4593664,
+          "reservation_ceiling_us_per_hour": 1102479360,
+          "reservation_duty_margin_us_per_hour": -1066479360,
+          "max_packet_tx_us": 1168384,
+          "dwell_margin_us_per_packet": null,
+          "whole_reservations_per_duty_window": 7,
+          "whole_reservations_per_dwell_window_same_channel": null,
+          "uniform_sf_frames": [
+            {
+              "data_sf": 7,
+              "uniform_group": 3,
+              "frame_tx_us": 3713024,
+              "offered_tx_us_per_hour": 891125760,
+              "duty_margin_us_per_hour": -855125760,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 8,
+              "uniform_group": 2,
+              "frame_tx_us": 3610624,
+              "offered_tx_us_per_hour": 866549760,
+              "duty_margin_us_per_hour": -830549760,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 9,
+              "uniform_group": 1,
+              "frame_tx_us": 3426304,
+              "offered_tx_us_per_hour": 822312960,
+              "duty_margin_us_per_hour": -786312960,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 10,
+              "uniform_group": 1,
+              "frame_tx_us": 3426304,
+              "offered_tx_us_per_hour": 822312960,
+              "duty_margin_us_per_hour": -786312960,
+              "dwell_margin_us_per_frame_same_channel": null
+            }
+          ]
+        },
+        "client": {
+          "bench_default_result": "rf_channel_not_permitted",
+          "firmware_reservation_ceiling_us": 5171200,
+          "reservation_ceiling_us_per_hour": 1241088000,
+          "reservation_duty_margin_us_per_hour": -1205088000,
+          "max_packet_tx_us": 1107968,
+          "dwell_margin_us_per_packet": null,
+          "whole_reservations_per_duty_window": 6,
+          "whole_reservations_per_dwell_window_same_channel": null,
+          "uniform_sf_frames": [
+            {
+              "data_sf": 7,
+              "uniform_group": 3,
+              "frame_tx_us": 1169408,
+              "offered_tx_us_per_hour": 280657920,
+              "duty_margin_us_per_hour": -244657920,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 8,
+              "uniform_group": 2,
+              "frame_tx_us": 1764352,
+              "offered_tx_us_per_hour": 423444480,
+              "duty_margin_us_per_hour": -387444480,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 9,
+              "uniform_group": 1,
+              "frame_tx_us": 2872320,
+              "offered_tx_us_per_hour": 689356800,
+              "duty_margin_us_per_hour": -653356800,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 10,
+              "uniform_group": 1,
+              "frame_tx_us": 5171200,
+              "offered_tx_us_per_hour": 1241088000,
+              "duty_margin_us_per_hour": -1205088000,
+              "dwell_margin_us_per_frame_same_channel": null
+            }
+          ]
+        }
+      }
+    },
+    "US_FCC_15_249": {
+      "id": 2,
+      "revision": 1,
+      "band_khz": [
+        902000,
+        928000
+      ],
+      "max_bandwidth_hz": 0,
+      "eirp_ddbm": {
+        "gateway": -13,
+        "client": -13
+      },
+      "conducted_ddbm": {
+        "gateway": 1000,
+        "client": 1000
+      },
+      "duty_ppm": {
+        "gateway": 1000000,
+        "client": 1000000
+      },
+      "duty_window_s": 0,
+      "dwell_limit_us": 0,
+      "dwell_window_s": 0,
+      "min_channels": 1,
+      "lbt": false,
+      "gateway_band_filter": false,
+      "evidence": "VERIFIED",
+      "legal_basis": "US Part 15 field-strength route. A fixed channel is possible at approved radiated levels.",
+      "sources": {
+        "band_khz": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf",
+          "clause": "15.249(a): 902-928 MHz",
+          "retrieved": "2026-12-12",
+          "note": ""
+        },
+        "eirp_ddbm": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf",
+          "clause": "15.249(a) and (c): fundamental 50 mV/m at 3 m",
+          "retrieved": "2026-12-12",
+          "note": "EIRP = (E d)^2 / 30 = 0.75 mW = -1.25 dBm in the far field; the table rounds down to -1.3 dBm. The conversion is an engineering derivation, not regulatory text; compliance is a field-strength measurement."
+        },
+        "access_and_conducted_power": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf",
+          "clause": "15.249(a)-(e)",
+          "retrieved": "2026-12-12",
+          "note": "No channel-count, LBT, duty, dwell or separate conducted limit."
+        },
+        "max_bandwidth_hz": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf",
+          "clause": "15.249(a), (d)",
+          "retrieved": "2026-12-12",
+          "note": "No separate width limit. Except harmonics, out-of-band emissions meet the lesser attenuation of 50 dB below the fundamental or the 15.209 limits. Firmware only checks nominal channel containment."
+        },
+        "equipment_authorization": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-201.pdf",
+          "clause": "15.201(b): certification subject to stated exceptions",
+          "retrieved": "2026-12-12",
+          "note": ""
+        }
+      },
+      "roles": {
+        "gateway": {
+          "bench_default_result": "rf_eirp_exceeds_limit",
+          "firmware_reservation_ceiling_us": 4593664,
+          "reservation_ceiling_us_per_hour": 1102479360,
+          "reservation_duty_margin_us_per_hour": null,
+          "max_packet_tx_us": 1168384,
+          "dwell_margin_us_per_packet": null,
+          "whole_reservations_per_duty_window": null,
+          "whole_reservations_per_dwell_window_same_channel": null,
+          "uniform_sf_frames": [
+            {
+              "data_sf": 7,
+              "uniform_group": 3,
+              "frame_tx_us": 3713024,
+              "offered_tx_us_per_hour": 891125760,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 8,
+              "uniform_group": 2,
+              "frame_tx_us": 3610624,
+              "offered_tx_us_per_hour": 866549760,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 9,
+              "uniform_group": 1,
+              "frame_tx_us": 3426304,
+              "offered_tx_us_per_hour": 822312960,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 10,
+              "uniform_group": 1,
+              "frame_tx_us": 3426304,
+              "offered_tx_us_per_hour": 822312960,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": null
+            }
+          ]
+        },
+        "client": {
+          "bench_default_result": "rf_eirp_exceeds_limit",
+          "firmware_reservation_ceiling_us": 5171200,
+          "reservation_ceiling_us_per_hour": 1241088000,
+          "reservation_duty_margin_us_per_hour": null,
+          "max_packet_tx_us": 1107968,
+          "dwell_margin_us_per_packet": null,
+          "whole_reservations_per_duty_window": null,
+          "whole_reservations_per_dwell_window_same_channel": null,
+          "uniform_sf_frames": [
+            {
+              "data_sf": 7,
+              "uniform_group": 3,
+              "frame_tx_us": 1169408,
+              "offered_tx_us_per_hour": 280657920,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 8,
+              "uniform_group": 2,
+              "frame_tx_us": 1764352,
+              "offered_tx_us_per_hour": 423444480,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 9,
+              "uniform_group": 1,
+              "frame_tx_us": 2872320,
+              "offered_tx_us_per_hour": 689356800,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 10,
+              "uniform_group": 1,
+              "frame_tx_us": 5171200,
+              "offered_tx_us_per_hour": 1241088000,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": null
+            }
+          ]
+        }
+      }
+    },
+    "US_FCC_15_247_FHSS": {
+      "id": 3,
+      "revision": 2,
+      "band_khz": [
+        902000,
+        928000
+      ],
+      "max_bandwidth_hz": 500000,
+      "eirp_ddbm": {
+        "gateway": 360,
+        "client": 360
+      },
+      "conducted_ddbm": {
+        "gateway": 300,
+        "client": 300
+      },
+      "duty_ppm": {
+        "gateway": 1000000,
+        "client": 1000000
+      },
+      "duty_window_s": 0,
+      "dwell_limit_us": 400000,
+      "dwell_window_s": 20,
+      "min_channels": 50,
+      "lbt": false,
+      "gateway_band_filter": false,
+      "evidence": "VERIFIED",
+      "legal_basis": "US Part 15 FHSS route with 50 or more hopping channels. Fixed BW125 fails.",
+      "sources": {
+        "band_khz": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf",
+          "clause": "15.247(a)(1)(i): 902-928 MHz",
+          "retrieved": "2026-12-12",
+          "note": ""
+        },
+        "min_channels": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf",
+          "clause": "15.247(a)(1)(i): at least 50 hopping frequencies when the 20 dB bandwidth is below 250 kHz",
+          "retrieved": "2026-12-12",
+          "note": ""
+        },
+        "dwell": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf",
+          "clause": "15.247(a)(1)(i): average occupancy <= 0.4 s within 20 s",
+          "retrieved": "2026-12-12",
+          "note": ""
+        },
+        "max_bandwidth_hz": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf",
+          "clause": "15.247(a)(1)(i): maximum 20 dB bandwidth 500 kHz",
+          "retrieved": "2026-12-12",
+          "note": ""
+        },
+        "conducted_ddbm": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf",
+          "clause": "15.247(b)(2): 1 W with at least 50 hopping channels",
+          "retrieved": "2026-12-12",
+          "note": ""
+        },
+        "eirp_ddbm": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf",
+          "clause": "15.247(b)(4): limit based on antennas up to 6 dBi",
+          "retrieved": "2026-12-12",
+          "note": "36 dBm is derived. Above 6 dBi reduce conducted power dB-for-dB, independent of the firmware's separate EIRP estimate."
+        },
+        "access": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf",
+          "clause": "15.247(a)(1), (a)(1)(i), (g)-(h)",
+          "retrieved": "2026-12-12",
+          "note": "Requires hopping and synchronized receivers. The 902-928 MHz FHSS route has per-channel occupancy rather than an additional duty or LBT limit."
+        },
+        "digital_modulation": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf",
+          "clause": "15.247(a)(2), (b)(3), (d), (e)",
+          "retrieved": "2026-12-12",
+          "note": "Separate route requires measured 6 dB bandwidth >= 500 kHz, and power, spectral density and unwanted emission compliance. No DTS profile."
+        },
+        "equipment_authorization": {
+          "document": "47 CFR Ch. I (10-1-25 Edition), Part 15",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-201.pdf",
+          "clause": "15.201(b): certification subject to stated exceptions",
+          "retrieved": "2026-12-12",
+          "note": ""
+        }
+      },
+      "roles": {
+        "gateway": {
+          "bench_default_result": "rf_hopping_required",
+          "firmware_reservation_ceiling_us": 4593664,
+          "reservation_ceiling_us_per_hour": 1102479360,
+          "reservation_duty_margin_us_per_hour": null,
+          "max_packet_tx_us": 1168384,
+          "dwell_margin_us_per_packet": -768384,
+          "whole_reservations_per_duty_window": null,
+          "whole_reservations_per_dwell_window_same_channel": 0,
+          "uniform_sf_frames": [
+            {
+              "data_sf": 7,
+              "uniform_group": 3,
+              "frame_tx_us": 3713024,
+              "offered_tx_us_per_hour": 891125760,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": -3313024
+            },
+            {
+              "data_sf": 8,
+              "uniform_group": 2,
+              "frame_tx_us": 3610624,
+              "offered_tx_us_per_hour": 866549760,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": -3210624
+            },
+            {
+              "data_sf": 9,
+              "uniform_group": 1,
+              "frame_tx_us": 3426304,
+              "offered_tx_us_per_hour": 822312960,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": -3026304
+            },
+            {
+              "data_sf": 10,
+              "uniform_group": 1,
+              "frame_tx_us": 3426304,
+              "offered_tx_us_per_hour": 822312960,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": -3026304
+            }
+          ]
+        },
+        "client": {
+          "bench_default_result": "rf_hopping_required",
+          "firmware_reservation_ceiling_us": 5171200,
+          "reservation_ceiling_us_per_hour": 1241088000,
+          "reservation_duty_margin_us_per_hour": null,
+          "max_packet_tx_us": 1107968,
+          "dwell_margin_us_per_packet": -707968,
+          "whole_reservations_per_duty_window": null,
+          "whole_reservations_per_dwell_window_same_channel": 0,
+          "uniform_sf_frames": [
+            {
+              "data_sf": 7,
+              "uniform_group": 3,
+              "frame_tx_us": 1169408,
+              "offered_tx_us_per_hour": 280657920,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": -769408
+            },
+            {
+              "data_sf": 8,
+              "uniform_group": 2,
+              "frame_tx_us": 1764352,
+              "offered_tx_us_per_hour": 423444480,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": -1364352
+            },
+            {
+              "data_sf": 9,
+              "uniform_group": 1,
+              "frame_tx_us": 2872320,
+              "offered_tx_us_per_hour": 689356800,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": -2472320
+            },
+            {
+              "data_sf": 10,
+              "uniform_group": 1,
+              "frame_tx_us": 5171200,
+              "offered_tx_us_per_hour": 1241088000,
+              "duty_margin_us_per_hour": null,
+              "dwell_margin_us_per_frame_same_channel": -4771200
+            }
+          ]
+        }
+      }
+    },
+    "EU_868_SRD": {
+      "id": 4,
+      "revision": 2,
+      "band_khz": [
+        868000,
+        868600
+      ],
+      "max_bandwidth_hz": 0,
+      "eirp_ddbm": {
+        "gateway": 161,
+        "client": 161
+      },
+      "conducted_ddbm": {
+        "gateway": 1000,
+        "client": 1000
+      },
+      "duty_ppm": {
+        "gateway": 10000,
+        "client": 10000
+      },
+      "duty_window_s": 3600,
+      "dwell_limit_us": 0,
+      "dwell_window_s": 0,
+      "min_channels": 1,
+      "lbt": false,
+      "gateway_band_filter": false,
+      "evidence": "VERIFIED",
+      "legal_basis": "EU harmonised non-specific SRD band 48, using the duty-cycle alternative.",
+      "sources": {
+        "band_khz": {
+          "document": "Commission Decision 2006/771/EC, consolidated 2025-01-23",
+          "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123",
+          "clause": "Annex, Table 2, band 48: 868-868.6 MHz",
+          "retrieved": "2026-12-12",
+          "note": ""
+        },
+        "eirp_ddbm": {
+          "document": "Commission Decision 2006/771/EC, consolidated 2025-01-23",
+          "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123",
+          "clause": "Annex, Table 2, band 48: 25 mW e.r.p.",
+          "retrieved": "2026-12-12",
+          "note": "10 log10(25) + 2.15 dB dipole-to-isotropic conversion, rounded down to 16.1 dBm."
+        },
+        "access_and_bandwidth": {
+          "document": "Commission Decision 2006/771/EC, consolidated 2025-01-23",
+          "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123",
+          "clause": "Annex, Table 2, band 48",
+          "retrieved": "2026-12-12",
+          "note": "Selects the 1 % alternative to spectrum access and interference mitigation techniques. No separate width, conducted, dwell or hopping limit."
+        },
+        "duty_window_s": {
+          "document": "Commission Decision 2006/771/EC, consolidated 2025-01-23",
+          "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123",
+          "clause": "Annex, duty-cycle definition preceding Table 1",
+          "retrieved": "2026-12-12",
+          "note": "Observation defaults to a continuous one-hour period over the applicable band."
+        }
+      },
+      "roles": {
+        "gateway": {
+          "bench_default_result": "rf_band_outside_board",
+          "firmware_reservation_ceiling_us": 4593664,
+          "reservation_ceiling_us_per_hour": 1102479360,
+          "reservation_duty_margin_us_per_hour": -1066479360,
+          "max_packet_tx_us": 1168384,
+          "dwell_margin_us_per_packet": null,
+          "whole_reservations_per_duty_window": 7,
+          "whole_reservations_per_dwell_window_same_channel": null,
+          "uniform_sf_frames": [
+            {
+              "data_sf": 7,
+              "uniform_group": 3,
+              "frame_tx_us": 3713024,
+              "offered_tx_us_per_hour": 891125760,
+              "duty_margin_us_per_hour": -855125760,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 8,
+              "uniform_group": 2,
+              "frame_tx_us": 3610624,
+              "offered_tx_us_per_hour": 866549760,
+              "duty_margin_us_per_hour": -830549760,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 9,
+              "uniform_group": 1,
+              "frame_tx_us": 3426304,
+              "offered_tx_us_per_hour": 822312960,
+              "duty_margin_us_per_hour": -786312960,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 10,
+              "uniform_group": 1,
+              "frame_tx_us": 3426304,
+              "offered_tx_us_per_hour": 822312960,
+              "duty_margin_us_per_hour": -786312960,
+              "dwell_margin_us_per_frame_same_channel": null
+            }
+          ]
+        },
+        "client": {
+          "bench_default_result": "rf_band_outside_board",
+          "firmware_reservation_ceiling_us": 5171200,
+          "reservation_ceiling_us_per_hour": 1241088000,
+          "reservation_duty_margin_us_per_hour": -1205088000,
+          "max_packet_tx_us": 1107968,
+          "dwell_margin_us_per_packet": null,
+          "whole_reservations_per_duty_window": 6,
+          "whole_reservations_per_dwell_window_same_channel": null,
+          "uniform_sf_frames": [
+            {
+              "data_sf": 7,
+              "uniform_group": 3,
+              "frame_tx_us": 1169408,
+              "offered_tx_us_per_hour": 280657920,
+              "duty_margin_us_per_hour": -244657920,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 8,
+              "uniform_group": 2,
+              "frame_tx_us": 1764352,
+              "offered_tx_us_per_hour": 423444480,
+              "duty_margin_us_per_hour": -387444480,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 9,
+              "uniform_group": 1,
+              "frame_tx_us": 2872320,
+              "offered_tx_us_per_hour": 689356800,
+              "duty_margin_us_per_hour": -653356800,
+              "dwell_margin_us_per_frame_same_channel": null
+            },
+            {
+              "data_sf": 10,
+              "uniform_group": 1,
+              "frame_tx_us": 5171200,
+              "offered_tx_us_per_hour": 1241088000,
+              "duty_margin_us_per_hour": -1205088000,
+              "dwell_margin_us_per_frame_same_channel": null
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+Exit code 0

@@ -11,6 +11,7 @@
 #include "common/diagnostics/oled_status_display.h"
 #include "multiclient_link.h"
 #include "health_report.h"
+#include "record_filter.h"
 
 namespace adaptive_lora {
 #if __has_include(<optional>)
@@ -33,7 +34,7 @@ public:
                     OledStatusDisplay* display = nullptr, secure::Entropy entropy = nullptr,
                     ConfigStorage* history = nullptr)
         : storage_(storage), entropy_(entropy), store_(storage), radio_(hardware),
-          payload_(receiver ? receiver : receivePayload, receiver ? context : this),
+          payload_(receivePayload, this), receiver_(receiver), receiverContext_(context),
           display_(display), restart_(history) {}
     SubmitResult submitPayload(const uint8_t* bytes, size_t length);
     PayloadResult payloadResult() const { return payload_.result(); }
@@ -43,11 +44,16 @@ public:
     // A Client application may route its samples through a bounded queue.
     // The runtime pumps it into the link each loop. The queue is not owned.
     void attachQueue(PayloadQueue* queue) { queue_ = queue; }
+    // Opt in before setup on a Gateway whose Clients use the record header.
+    // The caller owns the sink and keeps it alive for the runtime.
+    void attachRecordSink(RecordSink& sink) { recordSink_ = &sink; }
     uint8_t payloadCeiling() const { return loaded_.payloadCeiling; }
     const RestartGuard& restartGuard() const { return restart_; }
     const RadioSupervisor& radioSupervisor() const { return supervisor_; }
     NodeState nodeState() const;
 private:
+    friend struct FirmwareRuntimeTestAccess;  // Host tests only.
+
     // Reliability hooks (docs/en/OPERATIONS.md).
     HealthInputs healthInputs(uint64_t now) const;
     void startRadio();
@@ -59,7 +65,7 @@ private:
     void queueSample(uint64_t now);
     bool syntheticWorkload() const { return loaded_.role == DeviceRole::CLIENT && loaded_.workload == Workload::SYNTHETIC; }
     void serviceDisplay(uint64_t now);
-    static bool receivePayload(void* context, const PayloadDelivery& packet);
+    static SinkResult receivePayload(void* context, const PayloadDelivery& packet);
 
     void showRfProfile(const DeviceConfig& config);
     void showAirtime();
@@ -74,6 +80,9 @@ private:
     RadioDriver radio_;
     SerialLogger log_;
     PayloadPort payload_;
+    PayloadPort::Receiver receiver_;
+    void* receiverContext_;
+    RecordSink* recordSink_ = nullptr;
     runtime_optional::optional<MulticlientLink> link_;
     uint64_t nextReport_ = 0;
     uint16_t sampleSequence_ = 1;

@@ -288,9 +288,11 @@ rotation sweep joins first, so every position is polled again within
 2 × sweep + N − 1 sent frames for N registered positions. A frame counts
 as sent once the Gateway saw its Beacon complete on air. The selection costs
 O(N log N + N·G²) for groups of G ≤ 8 and 32 bytes of history per
-position. ADR history is indexed by Client ID, and
-idle timers and trial deadlines count that Client's own scheduled
-opportunities. Gateway restart clears this volatile state.
+position. ADR history is indexed by Client ID. Idle timers, trial
+deadlines and the SF10 Request hold count a position's turn only when
+its roster appears in a Beacon that completes within the Gateway's
+completion window. The Gateway applies trial expiry before opening the
+Request slots of that turn. Gateway restart clears this volatile state.
 
 | Registered Clients | All SF7 | All SF8 | All SF9 | All SF10 | Repeating SF7–SF10 |
 |---:|---:|---:|---:|---:|---:|
@@ -624,11 +626,13 @@ holds one pending sample. It stays queued until the Client's group is
 scheduled. The outcome is `ACCEPTED`, `MISSING` when feedback omitted
 the attempted DATA, `UNKNOWN` when delivery could not be confirmed, or
 `NOT_ADMITTED` when the Beacon did not list the Client or advertised a
-smaller ceiling than the sample. The Gateway calls the synchronous
-`PayloadPort::Receiver` once per accepted wire identity. Copy the bytes
-before it returns, and return false to refuse the packet. An ACK
-confirms that this callback accepted the packet. It does not confirm
-storage downstream. [Payload API](../../src/app/payload_port.h)
+smaller ceiling than the sample. Read the result with `payloadResult()`.
+Submit from the firmware loop, or hand off bytes from the sampling task
+through an application-owned synchronized buffer. The stock Gateway
+handles authenticated DATA at its synchronous `PayloadPort` callback and
+emits only `APP_PAYLOAD` metadata on the console. Its default ACK confirms
+that the metadata entered the diagnostic queue.
+[Payload API](../../src/app/payload_port.h)
 
 Provision application Clients with the `application` workload, so the
 firmware sends only what the application submits, and set the payload
@@ -672,7 +676,7 @@ in front of the link. The application chooses a policy:
 |---|---|---|
 | `LATEST_VALUE` | Telemetry where only the newest value matters | The newest value replaces the waiting one (`superseded`). It also replaces the value in the link until a Request commits that value (ERR-109) |
 | `ORDERED` | Historical samples in order | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample the link does not hold (`evicted`) |
-| `STORE_AND_FORWARD` | Samples that must survive a Client reset | Returns `QUEUE_FULL`; records stay in the application's `RecordStore` until the ACK |
+| `STORE_AND_FORWARD` | Samples that must survive a Client reset | Returns `QUEUE_FULL` and retains the head in the application's `RecordStore` while retries are pending |
 
 `submit` copies the bytes at once, so the caller may reuse its buffer.
 Each sample leaves the queue through exactly one counter: `delivered`,
@@ -691,8 +695,57 @@ record to the application once with its stream and sequence, and answers
 a repeat with `DUPLICATE` without a second delivery. Its `RecordFilter`
 keeps two streams per Client and a window of 32 sequence numbers, in RAM.
 After a Gateway reset an application store must key records by Client
-ID, stream and sequence to stay idempotent. Capture each measurement at
-its own timestamp and keep it in the payload.
+ID, stream and sequence to stay idempotent. Scope these IDs to one
+provisioned network. Gateway boot, Client boot and radio frame identify
+a transport attempt. A restored Client queue keeps the original record
+IDs, even while the Client sends them with a new boot ID. Capture each
+measurement at its own timestamp and keep it in the payload.
+
+`ORDERED` and `STORE_AND_FORWARD` offer the head of each Client's queue
+first. There is no ordering across Clients. Expiry, eviction,
+supersession, loss of a volatile queue and failed admission can leave
+holes. Store-and-forward can offer a record again after lost feedback,
+a reset or a failed store removal. With unlimited retries, valid
+admission and recovery of the link and sink, it can deliver at least
+once. A configured attempt limit can expire the record, and
+`NOT_ADMITTED` ends retries. An idempotent durable sink commits a
+repeated identity only once.
+
+### Separate application output
+
+For an application network, enable `QueueSettings::recordHeader` on all
+Clients. On the Gateway, create a `RecordSink` with the provisioned
+Gateway ID and attach it before setup with `attachRecordSink`. Keep it
+alive for the firmware runtime. Its application callback receives the
+body and record identity. Use a site sink for durable persistence, or
+use `ApplicationRecordOutput::deliver` as the callback and pass the
+`ApplicationRecordOutput` object as its context. The stock firmware
+leaves this output disabled.
+
+The reference output encodes one ASCII frame per record. It calls the
+site's enqueue callback with a complete frame. The callback copies the
+frame to a bounded buffer and returns true, or returns false without
+consuming any bytes when it is full. Drain through a separate application
+interface outside the DATA callback. Keep this stream off the diagnostic
+serial console. The output returns `ACCEPTED` on enqueue and `REFUSED`
+on backpressure. A Gateway reset can lose an accepted frame before the
+host receives it. The host sends no durability confirmation back.
+
+```text
+ALORA1,client_id,stream_id,sequence,gateway_boot,client_boot,body_length,body_hex<LF>
+```
+
+Fields up to `body_hex` after the marker are unsigned decimal.
+`body_length` counts 0–58 bytes, represented by two lowercase hex
+digits per byte. Use a unique nonzero stream ID at Client startup.
+For applications using this format and CSV identity, select a fresh
+stream before assigning a sequence twice. Drain the queue, ensure the
+link has finished, then begin the next stream before submitting record
+65,537. The wire and RAM filter still support modular sequence wrap.
+
+The reference consumer imports one Gateway's captured stream through
+EOF and keeps one CSV row per record identity in first-arrival order.
+See [Collect application records](OPERATIONS.md#collect-application-records).
 
 To plan an integration with an AI coding agent, start from the
 [integration prompt](../agents/INTEGRATION_PROMPT.md).

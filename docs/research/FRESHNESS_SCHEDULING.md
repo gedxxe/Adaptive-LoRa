@@ -8,6 +8,7 @@ over a fake radio. The `MODEL` grid uses static DATA SFs and links the
 production group selectors, calendar, airtime equations, retry masks
 and airtime accountant. Every on-air quantity is NOT MEASURED.
 [Evaluation with adaptive SF](EXPERIMENT_RESULTS.md)
+[Capacity options (iteration 066)](CAPACITY_OPTIONS.md)
 
 ## Summary
 
@@ -672,6 +673,60 @@ contrasts and full metric families.
 [Linear-age ratio](../../logs/test/iteration-064-duty-linear.log) ·
 [Squared-age traces](../../logs/test/iteration-064-duty-ratio-trace.log) ·
 [Linear-age traces](../../logs/test/iteration-064-duty-linear-trace.log)
+
+## Idle Request boost (iteration 066)
+
+H20 tested an eight-turn exemption after a validated boosted Request with
+SNR at or above the ADR-081 margin. In 1,160 MODEL runs across six
+scenarios, all 12 contrasts against the matching selector met the
+preregistered MODEL criteria. Mean reserved Request time fell by 5.78 to
+69.14 s per measured hour. The largest upper bound of the paired 95 % t
+intervals was −5.19 s/h. Mean group size rose by 0.012 to 0.561 positions
+per Beacon. Across the matched contrasts, the largest upper bound for
+relative normalized-age loss was +0.0053 %, and the smallest lower bound
+for relative delivery-ratio change was −0.0377 %. Both bounds use the
+matching baseline mean as the denominator.
+
+The candidate passed the ERR-102 join checks. An initial fade check sent
+no new report after the uplink faded and failed its second-delivery
+assertion. A separate check that retained the same queued report through
+the fade delivered it at SF10 within 13 aired turns, against a bound of
+16 turns. In the 400-frame native soak, the candidate passed 15 of 16
+seed and ADR-rule runs.
+Two of the 22 SF9-floor Clients in seed 42 with MARGIN_KALMAN had no
+first delivery by frame 400. Both had delivered by frame 240 in the
+matching run with ordinary Request boosting. All 2,048 Client runs
+delivered on the branch with ordinary boosting. The MODEL plan used
+LEGACY ADR. The preregistered host gate rejects the exemption. Physical
+results are NOT MEASURED.
+
+[Preregistration](../../tools/experiments/configs/iteration_066_idle_boost.md) ·
+[All paired statistics](../../logs/test/iteration-066-turns-model-results.log) ·
+[MODEL gate](../../logs/test/iteration-066-turns-model-gate.log) ·
+[Initial fade check](../../logs/test/iteration-066-turns-candidate-focused.log) ·
+[Queued fade check](../../logs/test/iteration-066-turns-candidate-queue.log) ·
+[Full branch soak](../../logs/test/iteration-066-turns-confirmed-long.log) ·
+[Candidate soak](../../logs/test/iteration-066-turns-candidate-soak-summary.log) ·
+[Seed 42 failure](../../logs/test/iteration-066-turns-candidate-seed-42.log) ·
+[Full candidate replay](../../logs/test/iteration-066-turns-candidate-soak-resume.log)
+
+## Signed feedback candidates
+
+The H19 MODEL plan compared early cumulative feedback termination and
+compact signed bitmaps with rotation, freshness and contention
+baselines. It ran 3,500 matched-seed runs across 15 expanded scenarios
+with 16 or 128 Clients, 24 h runs, 20 % warm-up, and seed batches
+starting at 1000. The evaluated engine is `f2d8728ce17112142e1fbbd06eda33b6991d73e5`.
+Its manifest identifies the engine hash, configuration hash, policies,
+seeds and precision stops. Early termination reduced age in binding
+duty scenarios but missed the delivery and deadline gates under
+control loss. Compact feedback retained cumulative receipts and
+missed the joint age gate. Neither changes the firmware calendar.
+[Preregistered plan and source](https://github.com/gedxxe/Adaptive-LoRa/tree/b909588f455291fcffa1a3e234d9191b112d1f42/tools/experiments) ·
+[Manifest](../../logs/test/iteration-066-control-experiments/manifest.json) ·
+[Raw run summaries](../../logs/test/iteration-066-control-experiments/runs.csv.gz) ·
+[Paired statistics](../../logs/test/iteration-066-control-experiments/stats.csv.gz) ·
+[Hashes](../../logs/test/iteration-066-control-experiments/SHA256SUMS.txt)
 
 ## Next steps
 

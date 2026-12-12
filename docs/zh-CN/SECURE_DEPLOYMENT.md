@@ -25,6 +25,7 @@
    将待撤销的 ID 加入配置文件的 `revoke` 列表。`--revoke ID` 用于省略 `--profile`、通过命令行设置网络的方式。
    确需解除撤销时，从配置文件列表移除该 ID，并同时传入 `--previous` 和 `--reinstate ID`。
 3. 记录 `generation.json` 中的 `generation` 值，其前八位十六进制数字即各板卡报告的代次标签。
+   清单中的 `network_profile` 给出每条凭据绑定的频率、发射功率、载荷上限和区域配置 ID。
 4. 切勿把密钥材料、镜像或清单复制到仓库、工单或聊天中。
 
 <a name="install"></a>
@@ -33,7 +34,7 @@
 
 1. 每次只连接一块板卡，上传选定的构建。使用实测端口，并关闭串口监视器。[台架烧录](BENCH_RUNBOOK.md#flash-the-firmware)
 2. `python tools/install_secure_nvs.py --port COMx --image NEW_DIR/client-N.bin` 会检查芯片、分区表、
-   `app0`、芯片保护状态、`generation.json` 中的镜像摘要、板上的代次以及网关的撤销记录。网关使用 `gateway-N.bin`。
+   `app0`、芯片保护状态、`generation.json` 中的镜像摘要和网络配置、板上的代次以及网关的撤销记录。网关使用 `gateway-N.bin`。
    对应的 `firmware.bin` 和 `partitions.bin` 不在 `.pio/build/heltec_wifi_lora_32_V3_secure` 时传入 `--build-dir`。
    检查与安装采用相同参数。有意替换已安装的代次时，两次都加 `--replace`。检查通过后再加 `--apply` 重跑。
    仅检查也会打开实板串口。无板卡时运行 `python tools/install_secure_nvs.py --help` 和
@@ -67,6 +68,7 @@ $espTool = Join-Path $pioCore 'packages/tool-esptoolpy/esptool.py'
 |---|---|
 | `SECURE_PROFILE` 的 `schedule_version` | 所有板卡均为 `4` |
 | `SECURE_PROFILE` 的 `generation` | 清单中 `generation` 的前八位十六进制数字 |
+| `SECURE_PROFILE` 的 `profile_binding` | 新代次为 `bound`。旧凭据报告 `legacy`，启动时记录 `legacy_unbound_profile`。 |
 | `SECURE_PROFILE` 的 `session` | 网关：使用已保存的计数器开始新会话时加一 |
 | `SECURE_PROFILE` 的 `session_floor` | 客户端：收到匹配的 Grant 后等于网关会话号；保存成功后，复位仍保留 |
 | `RF_PROFILE` | `tx_allowed=1`，且为现场所用配置 |
@@ -78,6 +80,21 @@ $espTool = Join-Path $pioCore 'packages/tool-esptoolpy/esptool.py'
 - 关注 `V3_DROP` 中的 `stale_beacon` 或 `beacon_off_lattice`、客户端显示的 `SESS HOLD`，以及 `DELIVERY`
   和 `SECURITY_TIMING` 行中的 `auth_drops`。数值上升时，核对两端的代次、网络 ID 和近期会话变化。
 - 丢失或被盗的板卡视为已被攻破：生成撤销该板卡的新代次，并安装到其余所有板卡。
+
+<a name="re-provision-the-network-profile"></a>
+
+## 重新配置网络
+
+1. 停止网络运行。如果仅一块板卡报告 `security_profile_mismatch`，核对它的清单和网络的代次。
+   网络配置未变时，使用 `--replace` 重新安装当前代次中该板卡的正确镜像。恢复运行前核对其状态和送达结果。
+2. 修改频率、发射功率、载荷上限或区域配置 ID 时，更新 `PROFILE.json`，然后运行
+   `python tools/secure_provision.py --bin --out NEW_DIR --profile PROFILE.json --previous OLD_DIR`。
+   以当前代次作为 `OLD_DIR`，保留撤销记录。需要使新网关从已记录的会话下限之后开始时，执行
+   [会话恢复流程](#recover-a-gateway-session)。旧凭据升级时，两种清单格式都可作为父代。
+   如果旧代次早于清单机制，将已知的撤销记录加入 `PROFILE.json`，生成时省略 `--previous`，并记录本次替换需要
+   `--allow-unrelated` 的原因。
+3. 向每块板卡上传支持 `AL08` 的固件，用 `--replace` 安装 `NEW_DIR` 中对应的镜像。
+   用 `status` 核对代次、`profile_binding=bound` 和射频设置。恢复运行前确认一个样本已送达并收到确认。
 
 <a name="recover-a-gateway-session"></a>
 
@@ -101,11 +118,13 @@ $espTool = Join-Path $pioCore 'packages/tool-esptoolpy/esptool.py'
    或为整个网络安装新代次。旧记录或凭据缺失时采用新代次。恢复运行前核对调度修订版 4 和射频配置，
    并确认一份样本已交付且收到 ACK。[迁移与架构升级](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)
 3. 只回退固件时，确认目标支持已安装的角色架构及凭据，并采用相同的 NVS 布局和会话顺序记录。
+   只接受 `AL07` 的目标会拒绝 `AL08` 凭据。此类回退使用下方的隔离台架流程。
    从目标检出目录构建并上传到每块板卡，保留 `alora_nvs`。恢复运行前按目标版本检查状态与交付。
 4. 只读架构 1 或 2 的目标版本无法使用架构 3 角色记录。读默认 `nvs` 的目标版本在首次启动时可能读到迁移前的旧凭据。
    不兼容的回退只在隔离台架上进行。保存恢复所需设置后，对每块要重建的板卡执行[整片擦除与回读流程](#decommission-a-board)，
    然后按目标检出目录中的指南和安装工具，构建、上传并生成新的台架凭据。当前版本的 `--from-default-nvs` 只会将数据单向复制到
-   `alora_nvs`。使用目标版本的安装工具处理其布局。未实施区域空口时间限制的版本只在隔离台架上运行。
+   未使用的 `alora_nvs`。若目标副本字节完全相同，无需写入。替换已安装代次时，使用生成的镜像并检查谱系。
+   使用目标版本的安装工具处理其布局。未实施区域空口时间限制的版本只在隔离台架上运行。
 5. 台架板卡恢复到当前版本时，重新构建当前镜像，为所有板卡安装沿用已保存撤销记录的全新架构 3 代次，再逐板检查。
    恢复流程不使用旧闪存快照。原始快照会恢复已撤销的密钥，并可能回退会话计数器或下限。
 

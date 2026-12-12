@@ -107,28 +107,28 @@
     {
       "id": "059-H1",
       "text": "Freshness improves normalized age relative to matched rotation under heterogeneous load.",
-      "scope": "Iteration 064: lower mean normalized age than matched rotation in 16 of 17 feasible scheduling scenarios for each of the three SF groups, in 9 to 11 of 11 SF-policy scenarios per SF rule, in all 12 robustness scenarios and in all 6 validation scenarios. Age is higher under the 10 % model duty budget.",
+      "scope": "Iteration 066: lower mean normalized age in 16 of 17 feasible scheduling scenarios per SF policy, 10 or 11 of 11 SF-policy scenarios per SF rule, all 12 robustness scenarios and all 6 validation scenarios. Age is higher under the 10 % model duty budget.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-064-experiments/eval_scheduling-stats.csv.gz",
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-stats.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-064-experiments/eval_sf_policy-stats.csv.gz",
+          "path": "logs/test/iteration-066-experiments/eval_sf_policy-stats.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-064-experiments/eval_robustness-stats.csv.gz",
+          "path": "logs/test/iteration-066-experiments/eval_robustness-stats.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-064-experiments/validation-stats.csv.gz",
+          "path": "logs/test/iteration-066-experiments/validation-stats.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-064-results-summary.txt",
+          "path": "logs/test/iteration-066-results-summary.txt",
           "evidence": "MODEL"
         },
         {
@@ -141,16 +141,16 @@
     {
       "id": "059-H2",
       "text": "The cost divisor improves normalized age relative to the freshness index without it.",
-      "scope": "Iteration 064, LEGACY FR_COST against FRESHNESS: 7 of 17 feasible scheduling scenarios had higher mean age and 0 had lower age by paired 95 % t intervals. The preregistered Holm-adjusted tests found 5 worse and 0 better.",
+      "scope": "Iteration 066, LEGACY FR_COST against FRESHNESS: 12 of 17 feasible scheduling scenarios had higher mean age and zero had lower age by paired 95 % t intervals. The preregistered Holm-adjusted tests found two worse and zero better.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-064-experiments/eval_scheduling-stats.csv.gz",
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-stats.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-064-results-summary.txt",
+          "path": "logs/test/iteration-066-results-summary.txt",
           "evidence": "MODEL"
         },
         {
@@ -163,16 +163,16 @@
     {
       "id": "059-duty-capacity",
       "text": "As the modeled duty budget drops, fewer frames are sent and normalized age rises.",
-      "scope": "Iteration 064, 16 Clients and LEGACY: at 1 % versus 10 %, frames per hour fell from 168.4 to 10.4 with rotation and from 143.7 to 9.8 with freshness. Normalized age rose from 1.478 to 10.170 and from 1.602 to 8.083, respectively. The firmware refuses the 0.1 % network.",
+      "scope": "Iteration 066, 16 Clients and LEGACY: at 1 % versus 10 %, frames per hour fell from 168.4 to 10.4 with rotation and from 143.7 to 9.8 with freshness. Normalized age rose from 1.478 to 10.153 and from 1.602 to 8.083, respectively. The firmware refuses the 0.1 % network.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-064-experiments/eval_scheduling-stats.csv.gz",
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-stats.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-064-experiments/eval_scheduling-runs.csv.gz",
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
           "evidence": "MODEL"
         },
         {
@@ -199,16 +199,16 @@
     {
       "id": "059-sf",
       "text": "Adaptive SF policies improve normalized age across the modeled link regimes.",
-      "scope": "Iteration 064: LEGACY beats fixed SF7 on mixed links and fixed SF10 in 7 or 8 of 11 scenarios with Holm adjustment. With freshness, fixed SF7 has lower age than LEGACY at both homogeneous margins. FIXED_LINK has lower age than LEGACY in 9 of 11 scenarios with freshness by paired t intervals.",
+      "scope": "Iteration 066: LEGACY beats fixed SF7 on static mixed links and fixed SF10 in 9 of 11 scenarios with rotation and 8 of 11 with freshness after Holm adjustment. With freshness, fixed SF7 has lower age at 3 dB in homogeneous links and the 6 dB interval includes zero. FIXED_LINK has lower age than LEGACY in 8 of 11 scenarios with freshness by paired t intervals.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-064-experiments/eval_sf_policy-stats.csv.gz",
+          "path": "logs/test/iteration-066-experiments/eval_sf_policy-stats.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-064-results-summary.txt",
+          "path": "logs/test/iteration-066-results-summary.txt",
           "evidence": "MODEL"
         },
         {
@@ -221,16 +221,16 @@
     {
       "id": "059-recovery",
       "text": "The effect of restarts and launch errors on normalized age differs across policies.",
-      "scope": "Iteration 064, MODEL robustness: freshness had lower age than rotation in all 12 scenarios with each SF rule tested. Secondary comparisons against the fault-free case show the age gap changes with some jitter levels and one Client restart per day. Both Gateway restart contrasts include zero.",
+      "scope": "Iteration 066: freshness had lower age than rotation in all 12 robustness scenarios with both SF rules. With LEGACY, secondary contrasts against the fault-free case show a wider age gap at 5 and 40 ms of launch jitter. Both Client and both Gateway restart contrasts include zero.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-064-experiments/eval_robustness-stats.csv.gz",
+          "path": "logs/test/iteration-066-experiments/eval_robustness-stats.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-064-experiments/eval_robustness-runs.csv.gz",
+          "path": "logs/test/iteration-066-experiments/eval_robustness-runs.csv.gz",
           "evidence": "MODEL"
         },
         {
@@ -283,17 +283,17 @@
     },
     {
       "id": "059-maxnorm",
-      "text": "When the Gateway knows each Client's reporting period, a normalized-age rule matches or beats the learned freshness rule for periodic traffic.",
-      "scope": "LEGACY, 17 feasible scheduling scenarios: MAX_NORM_AGE lower in 9, freshness lower in 6 (Poisson, bursty, 64 and 128 Clients).",
+      "text": "Provisioned reporting periods can give a normalized-age rule lower age than learned freshness under periodic traffic.",
+      "scope": "Iteration 066, LEGACY: MAX_NORM_AGE has lower age in 9 of 17 feasible scenarios, including base periods and four periodic variants. Freshness has lower age in seven, including quarter periods, Poisson and bursty reporting. The remaining paired 95 % t interval includes zero.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-059-experiments/eval_scheduling-runs.csv.gz",
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-059-results-summary.txt",
+          "path": "logs/test/iteration-066-results-summary.txt",
           "evidence": "MODEL"
         },
         {
@@ -305,17 +305,17 @@
     },
     {
       "id": "059-aloha",
-      "text": "Under a duty cycle an adapted contention baseline gives a lower normalized age than every scheduled rule, because each Client spends its own budget.",
-      "scope": "FIXED_LINK, the four duty-limited scheduling scenarios; ALOHA is adapted, unacknowledged and unauthenticated in its schedule.",
+      "text": "Under the tested duty budgets, the adapted contention baseline has the lowest mean normalized age. Each Client spends its own budget.",
+      "scope": "Iteration 066, FIXED_LINK: the adapted, unacknowledged ALOHA baseline has the lowest mean age in all four feasible duty-limited scenarios. Paired 95 % t intervals favor it over all 10 scheduled rules in each 1 % case and over 9 of 10 at 10 %. The interval against FR_NO_LEARN includes zero at 10 %.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-059-experiments/eval_scheduling-runs.csv.gz",
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-059-results-summary.txt",
+          "path": "logs/test/iteration-066-results-summary.txt",
           "evidence": "MODEL"
         },
         {
@@ -328,24 +328,46 @@
     {
       "id": "059-host",
       "text": "Over the production state machines, the freshness rule lowers normalized age and raises the app delivery ratio against the rotation in the mixed-reporting, loss, restart, timing and blockage scenarios.",
-      "scope": "Iteration 064, ten Clients, ten seeds per scenario, LEGACY: every paired 95 % interval of normalized age and app delivery ratio favors the freshness rule in all scenarios. The rotation baseline regressed since 059 (ERR-121, open), so the size of the advantage is overstated until that fix.",
+      "scope": "Iteration 066, ten Clients, ten paired seeds per scenario, LEGACY: all 12 paired 95 % intervals favor freshness for normalized age and distinct application delivery ratio. Three duplicate deliveries occurred under 30 % control loss across both rules.",
       "evidence": "HOST_SM",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-064-host-full.log",
+          "path": "logs/test/iteration-066-host-full.log",
           "evidence": "HOST_SM"
         },
         {
-          "path": "logs/test/iteration-064-host-summary.csv",
+          "path": "logs/test/iteration-066-host-runs.csv",
+          "evidence": "HOST_SM"
+        },
+        {
+          "path": "logs/test/iteration-066-host-summary.csv",
           "evidence": "HOST_SM"
         },
         {
           "path": "docs/research/EXPERIMENT_RESULTS.md",
-          "evidence": "MODEL"
+          "evidence": "HOST_SM"
         }
       ],
-      "status": "PARTIAL"
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "067-host",
+      "text": "Freshness lowers normalized age and raises distinct delivery over rotation in the integrated HOST_SM matrix.",
+      "scope": "Merge-test commit d7a437e2fd202c47f4ec44079fe27c1954127ace, LEGACY, 10 Clients and 10 paired seeds for each of 12 scenarios. All 12 paired 95 % t intervals favor freshness for both metrics. Three duplicate deliveries occurred at 30 % control loss.",
+      "evidence": "HOST_SM",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-067-host-full.log",
+          "evidence": "HOST_SM"
+        },
+        {
+          "path": "logs/test/iteration-067-host-summary.csv",
+          "evidence": "HOST_SM"
+        }
+      ],
+      "status": "SUPPORTED"
     }
   ]
 }

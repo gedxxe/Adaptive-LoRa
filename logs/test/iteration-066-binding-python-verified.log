@@ -1,0 +1,26 @@
+MODEL ROTATION seeds 1�20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1�20 aoi_norm_mean 059=0.6847 058=0.7866
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=1.234358
+.....................................................E......................................................................s.....s.........................................................................no .su files for src/ found; build with -fstack-usage first
+..
+======================================================================
+ERROR: test_broken_current_link_is_reported (test_check_consistency.ConsistencyTests.test_broken_current_link_is_reported)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "[checkout]\tools\test_check_consistency.py", line 26, in setUp
+    shutil.copytree(source / folder, self.root / folder, dirs_exist_ok=True,
+  File "[user-profile]\.platformio\python3\Lib\shutil.py", line 561, in copytree
+    return _copytree(entries=entries, src=src, dst=dst, symlinks=symlinks,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "[user-profile]\.platformio\python3\Lib\shutil.py", line 515, in _copytree
+    raise Error(errors)
+shutil.Error: [('[checkout]\\src\\app\\radio_supervisor.h', '[temp]\\tmpxfps7nvc\\src\\app\\radio_supervisor.h', '[Errno 28] No space left on device'), ('[checkout]\\src\\app\\record_filter.cpp', '[temp]\\tmpxfps7nvc\\src\\app\\record_filter.cpp', '[Errno 28] No space left on device')]
+
+----------------------------------------------------------------------
+Ran 206 tests in 7672.602s
+
+FAILED (errors=1, skipped=2)
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time
+Exit code 1

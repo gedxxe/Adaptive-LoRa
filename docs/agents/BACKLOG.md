@@ -160,10 +160,9 @@ Agents can do these without hardware.
   acceptance step. Deferred by the owner during research (ADR-074).
   [F12](../en/ASSURANCE.md#failure-modes)
 - **H13. Bind the network profile to the credential generation.**
-  Carry a digest of the frequency, TX power and payload ceiling in the
-  credential record, so a board with other values is refused with a
-  reason instead of staying silent (TD11, F15). Needs a credential format
-  version, an ADR and a migration path in the installer.
+  Host implementation in iteration 067 (ADR-086). AL08 binds the frequency,
+  TX power, payload ceiling and profile ID. Exercise the migration and
+  bound-record checks on B9. Legacy AL07 can still carry inconsistent values.
 - **H14. Beacon freshness (ERR-103).** Done on the host in iteration
   056 (ADR-069): a Beacon lattice and a freshness bound of 80 ms plus
   100 ppm of the gap, checked before the signature. The drift assumption
@@ -208,11 +207,10 @@ Agents can do these without hardware.
   credential loader fuzz targets and pinned Unity 2.6.1 and the native
   platform 1.2.1. Owner settings: required status checks or a
   ruleset for `main`, and the dependency graph for dependency review
-  ([CI](../en/CI.md#required-checks)). Agent work: libFuzzer targets for
-  the secure envelope and the credential loader with fixed test keys;
-  pin Unity exactly instead of PlatformIO's `^2.6.1`; a hardware-in-the-
-  loop runner when a board can stay connected (B-items stay manual until
-  then); upgrade the workstations to PlatformIO Core 6.2.0 (ERR-114).
+  ([CI](../en/CI.md#required-checks)). Iteration 067 checks the exact main
+  commit's CI and Nightly evidence before release packaging. The next
+  scheduled execution needs observation. Hardware-in-the-loop remains
+  pending a dedicated board.
 - **H18. Hardware security trial.** Deferred by the owner during research
   (ADR-074): no eFuse writes on any board. If a field pilot is planned: a
   bootloader built with Secure Boot v2 and flash encryption, encrypted NVS
@@ -227,7 +225,9 @@ Agents can do these without hardware.
   contention baseline had a far lower normalized age than every
   scheduled rule under 1 % (2.34 against 53.07 with 128 Clients), because
   each Client spends its own budget.
-  [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md#next-steps) ·
+  Early termination and compact feedback failed their promotion criteria.
+  Preserve both negative results before changing a wire or calendar.
+  [Candidate evidence](../research/FRESHNESS_SCHEDULING.md#signed-feedback-candidates) ·
   [Results](../research/EXPERIMENT_RESULTS.md#scheduling-model)
 - **H21. Duty-aware freshness index.** Tested in iteration 064 (ADR-080):
   the squared-age airtime ratio beat the freshness rule at 10 % and 1 %
@@ -252,7 +252,8 @@ Agents can do these without hardware.
   also when its Client simply had no sample. Measure in the model how much
   calendar this costs under each group selection rule, and whether a
   boost that the Client can decline keeps the joining guarantee of
-  ERR-102.
+  ERR-102. The bounded exemption failed the HOST_SM first-delivery gate.
+  Retain the existing boost (ADR-083).
 
 ## Scaling to 128 Clients
 

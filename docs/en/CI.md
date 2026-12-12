@@ -134,7 +134,34 @@ build memory.
 
 Push a tag `v` followed by `VERSION`, for example `v0.3.0-alpha.1`, on a
 commit of `main`. The workflow refuses a tag that differs from the
-firmware version. It publishes a prerelease with:
+firmware version. Before tagging, check the latest main push CI and
+main Nightly jobs for the exact candidate:
+
+```sh
+sh tools/ci/release_evidence.sh OWNER/REPOSITORY FULL_COMMIT_SHA
+```
+
+The tag workflow repeats that check. If Nightly has yet to run for
+the commit, dispatch it on `main` while `main` still points to the
+candidate. Check `gh run list --workflow nightly.yml --event schedule`
+separately for scheduled execution. Nightly uses `-O2` for the long
+soak and HOST_SM evaluation. Both retain the full existing seeds,
+scenarios, duration and oracles. For local resumption, set
+`ADAPTIVE_LORA_HOST_EXPERIMENTS` to one seed from 1000 through 1009.
+Use `1` for the full evaluation.
+
+Nightly runs the stationary long soak in eight jobs using seeds 41–48.
+Each job retains both ADR rules, 128 registry positions and the full
+first-delivery deadline. Rerun a failed seed with
+`ADAPTIVE_LORA_LONG_SOAK=<seed>`. Set `1` to run every seed in one job.
+
+Nightly runs the five fuzz targets in parallel for 900 s each. Every
+target replays its corpus before fuzzing, saves its own successful corpus
+cache, and uploads its transcript and any crash files. A failure in one
+target leaves the other targets running. The earlier combined corpus
+cache has its original retention and key.
+
+The tag workflow publishes a prerelease with:
 
 - `firmware.bin`, `bootloader.bin`, `partitions.bin` and `firmware.elf` of
   the default build;

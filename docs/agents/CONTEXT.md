@@ -73,13 +73,13 @@ Clients per frame is a wire limit. The
 | Registry, population | All Client IDs a rotating Gateway serves in turn, at most 128 |
 | Sweep | The frames a rotating Gateway needs to serve every registry position once |
 | Opportunity | One frame in which a given Client is on the roster. ADR clocks count these. |
-| Session, boot ID | A random 32-bit ID chosen at each start. Frames from an older session are rejected. |
-| Control SF / DATA SF | SF9 for Beacon, Request, Grant and bitmaps. SF7–SF10 for DATA. |
+| Session, boot ID | The Gateway persists its ascending 32-bit session number before transmission. The Client chooses a random 32-bit boot ID. After a confirmed handshake the Client retains its Gateway session floor. |
+| Control SF / DATA SF | SF9 for Beacon, Grant and bitmaps. The roster assigns Request SF9 or SF10. DATA uses SF7–SF10. |
 | Trial, probe | A temporary higher or lower DATA SF waiting for a confirmed delivery |
 | Receipt | The last acknowledged frame that a Client reports in its Request |
 | Guard | The gap that absorbs software and radio timing around each slot: 160 ms, including the processing allowance |
 | Wire version | Byte 2 of the 28-byte header, 7. Boards with different values ignore each other. |
-| Schedule revision | Header field that separates v7 schedule layouts. Currently 2. |
+| Schedule revision | Header field that separates v7 schedule layouts. Currently 4. |
 | `alora_nvs` | The dedicated NVS partition for the role and credential records. The Arduino core never formats it. |
 
 Gateway, Client, Beacon, Request, Grant, DATA and ACK bitmap are

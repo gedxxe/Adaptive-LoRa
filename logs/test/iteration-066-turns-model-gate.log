@@ -1,0 +1,54 @@
+MODEL, iteration 066. Source and config hashes match the complete 1,160-run manifest.
+The tracked full paired statistics match stats.csv.
+Recomputed all declared contrasts from runs/*/{run,request_boost}.csv after verifying their hashes.
+Validated 168 paired means and 95% t intervals.
+scenario,matched_selector,paired_seeds,criterion,units,mean_difference,t_low,t_high,pass
+clients=16 / traffic=periodic,ROTATION,60,idle_boost_s_per_h,s/h,-40.582389,-43.668529,-37.496249,True
+clients=16 / traffic=periodic,ROTATION,60,positions_per_beacon,positions/Beacon,0.210044,0.171953,0.248135,True
+clients=16 / traffic=periodic,ROTATION,60,aoi_norm_mean,relative_percent,-4.898418,-6.093924,-3.702913,True
+clients=16 / traffic=periodic,ROTATION,60,app_delivery_ratio,relative_percent,6.248723,5.034417,7.463029,True
+clients=16 / traffic=periodic,FRESHNESS,60,idle_boost_s_per_h,s/h,-54.604811,-59.129492,-50.080130,True
+clients=16 / traffic=periodic,FRESHNESS,60,positions_per_beacon,positions/Beacon,0.561245,0.526823,0.595667,True
+clients=16 / traffic=periodic,FRESHNESS,60,aoi_norm_mean,relative_percent,-4.690434,-5.625121,-3.755747,True
+clients=16 / traffic=periodic,FRESHNESS,60,app_delivery_ratio,relative_percent,4.840598,3.820153,5.861042,True
+clients=128 / traffic=periodic,ROTATION,60,idle_boost_s_per_h,s/h,-5.775432,-6.360942,-5.189922,True
+clients=128 / traffic=periodic,ROTATION,60,positions_per_beacon,positions/Beacon,0.012142,-0.000738,0.025021,True
+clients=128 / traffic=periodic,ROTATION,60,aoi_norm_mean,relative_percent,-1.386409,-2.778133,0.005315,True
+clients=128 / traffic=periodic,ROTATION,60,app_delivery_ratio,relative_percent,0.570442,-0.037681,1.178564,True
+clients=128 / traffic=periodic,FRESHNESS,60,idle_boost_s_per_h,s/h,-5.889280,-6.480550,-5.298010,True
+clients=128 / traffic=periodic,FRESHNESS,60,positions_per_beacon,positions/Beacon,0.015947,0.009289,0.022604,True
+clients=128 / traffic=periodic,FRESHNESS,60,aoi_norm_mean,relative_percent,-0.860459,-1.624628,-0.096290,True
+clients=128 / traffic=periodic,FRESHNESS,60,app_delivery_ratio,relative_percent,0.330599,0.122570,0.538627,True
+clients=16 / traffic=poisson,ROTATION,50,idle_boost_s_per_h,s/h,-45.042378,-48.941392,-41.143363,True
+clients=16 / traffic=poisson,ROTATION,50,positions_per_beacon,positions/Beacon,0.194010,0.154041,0.233980,True
+clients=16 / traffic=poisson,ROTATION,50,aoi_norm_mean,relative_percent,-2.920383,-3.754656,-2.086109,True
+clients=16 / traffic=poisson,ROTATION,50,app_delivery_ratio,relative_percent,5.016338,3.919442,6.113233,True
+clients=16 / traffic=poisson,FRESHNESS,50,idle_boost_s_per_h,s/h,-34.947056,-38.454988,-31.439124,True
+clients=16 / traffic=poisson,FRESHNESS,50,positions_per_beacon,positions/Beacon,0.480603,0.441656,0.519551,True
+clients=16 / traffic=poisson,FRESHNESS,50,aoi_norm_mean,relative_percent,-2.702758,-3.313621,-2.091896,True
+clients=16 / traffic=poisson,FRESHNESS,50,app_delivery_ratio,relative_percent,6.257793,4.859773,7.655813,True
+clients=16 / traffic=bursty,ROTATION,60,idle_boost_s_per_h,s/h,-48.544331,-51.930081,-45.158580,True
+clients=16 / traffic=bursty,ROTATION,60,positions_per_beacon,positions/Beacon,0.198213,0.157652,0.238774,True
+clients=16 / traffic=bursty,ROTATION,60,aoi_norm_mean,relative_percent,-4.341431,-5.270041,-3.412821,True
+clients=16 / traffic=bursty,ROTATION,60,app_delivery_ratio,relative_percent,5.578686,4.433334,6.724039,True
+clients=16 / traffic=bursty,FRESHNESS,60,idle_boost_s_per_h,s/h,-38.979672,-42.729719,-35.229625,True
+clients=16 / traffic=bursty,FRESHNESS,60,positions_per_beacon,positions/Beacon,0.535413,0.501866,0.568960,True
+clients=16 / traffic=bursty,FRESHNESS,60,aoi_norm_mean,relative_percent,-3.800334,-4.559944,-3.040723,True
+clients=16 / traffic=bursty,FRESHNESS,60,app_delivery_ratio,relative_percent,7.122781,6.019580,8.225981,True
+clients=128 / traffic=poisson,ROTATION,30,idle_boost_s_per_h,s/h,-65.316795,-68.326284,-62.307306,True
+clients=128 / traffic=poisson,ROTATION,30,positions_per_beacon,positions/Beacon,0.216160,0.194619,0.237702,True
+clients=128 / traffic=poisson,ROTATION,30,aoi_norm_mean,relative_percent,-7.662449,-8.844393,-6.480506,True
+clients=128 / traffic=poisson,ROTATION,30,app_delivery_ratio,relative_percent,7.546922,6.678289,8.415556,True
+clients=128 / traffic=poisson,FRESHNESS,30,idle_boost_s_per_h,s/h,-62.005216,-64.621115,-59.389317,True
+clients=128 / traffic=poisson,FRESHNESS,30,positions_per_beacon,positions/Beacon,0.247562,0.195101,0.300024,True
+clients=128 / traffic=poisson,FRESHNESS,30,aoi_norm_mean,relative_percent,-7.727279,-9.550680,-5.903877,True
+clients=128 / traffic=poisson,FRESHNESS,30,app_delivery_ratio,relative_percent,5.415886,3.147142,7.684629,True
+clients=128 / traffic=bursty,ROTATION,30,idle_boost_s_per_h,s/h,-61.374059,-64.435610,-58.312508,True
+clients=128 / traffic=bursty,ROTATION,30,positions_per_beacon,positions/Beacon,0.194900,0.169735,0.220065,True
+clients=128 / traffic=bursty,ROTATION,30,aoi_norm_mean,relative_percent,-7.100526,-8.535777,-5.665274,True
+clients=128 / traffic=bursty,ROTATION,30,app_delivery_ratio,relative_percent,7.745274,6.574454,8.916095,True
+clients=128 / traffic=bursty,FRESHNESS,30,idle_boost_s_per_h,s/h,-69.143115,-71.920451,-66.365779,True
+clients=128 / traffic=bursty,FRESHNESS,30,positions_per_beacon,positions/Beacon,0.224479,0.178119,0.270839,True
+clients=128 / traffic=bursty,FRESHNESS,30,aoi_norm_mean,relative_percent,-8.934462,-10.887543,-6.981381,True
+clients=128 / traffic=bursty,FRESHNESS,30,app_delivery_ratio,relative_percent,5.413827,3.388236,7.439419,True
+MODEL gate: 48/48 conditions passed across 12 matched contrasts.

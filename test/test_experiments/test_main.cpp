@@ -366,8 +366,16 @@ void bounded_airtime_invariants() {
     Experiment({"bounded_airtime", Fault::LIMITED_AIRTIME}, SchedulerRule::FRESHNESS, 2000, kSmokeFrames, 2).run(true);
 }
 #else
+constexpr uint32_t kFirstEvaluationSeed = 1000;
+constexpr uint32_t kLastEvaluationSeed = 1009;
+constexpr uint32_t kSeedOption = ADAPTIVE_LORA_HOST_EXPERIMENTS;
+static_assert(kSeedOption == 1 || (kSeedOption >= kFirstEvaluationSeed && kSeedOption <= kLastEvaluationSeed),
+              "ADAPTIVE_LORA_HOST_EXPERIMENTS must be 1 or a seed from 1000 to 1009");
+
 void runPaired(Scenario scenario) {
-    for (uint32_t seed = 1000; seed < 1010; ++seed)
+    const uint32_t first = kSeedOption == 1 ? kFirstEvaluationSeed : kSeedOption;
+    const uint32_t last = kSeedOption == 1 ? kLastEvaluationSeed : kSeedOption;
+    for (uint32_t seed = first; seed <= last; ++seed)
         for (auto rule : kRules) Experiment(scenario, rule, seed, 160).run(false);
 }
 

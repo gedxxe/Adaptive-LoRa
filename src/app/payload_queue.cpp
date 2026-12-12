@@ -32,9 +32,14 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
         return false;
     if (durableQueue) {
         const size_t loaded = store->load(records_, settings.capacity);
-        for (size_t i = 0; i < loaded && i < settings.capacity; ++i) {
+        if (loaded > settings.capacity) return false;
+        for (size_t i = 0; i < loaded; ++i) {
+            const auto& record = records_[i];
             // A new stream must not reuse the identity of a stored record.
-            if (records_[i].stream == stream || records_[i].size > ceiling || !records_[i].stream) {
+            const bool invalidHeader = settings.recordHeader &&
+                (record.size < header || get32(record.bytes) != record.stream ||
+                 get16(record.bytes + 4) != record.sequence);
+            if (record.stream == stream || !record.stream || record.size > ceiling || invalidHeader) {
                 reset();
                 return false;
             }
@@ -63,7 +68,7 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     if (!active_) return SubmitResult::INACTIVE;
     if (!bytes && length) return SubmitResult::INVALID_BYTES;
     const uint8_t header = settings_.recordHeader ? kRecordHeaderBytes : 0;
-    if (length + header > ceiling_) return SubmitResult::TOO_LARGE;
+    if (length > size_t(ceiling_ - header)) return SubmitResult::TOO_LARGE;
     StoredRecord record;
     record.stream = stream_;
     record.sequence = nextSequence_;

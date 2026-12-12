@@ -1,0 +1,397 @@
+{
+  "framework_version": "1",
+  "git_commit": "b5c13d2f82699bdc604d00c1817b90c9d5225a12",
+  "git_dirty": false,
+  "git_untracked_count": 0,
+  "compiler": "g++",
+  "compiler_version": "g++ (MinGW.org GCC-6.3.0-1) 6.3.0",
+  "engine_source_hash": "53a67c22b93bd0727f028194216a065cbea8b800bcbc8cd2ad1cb267a5802743",
+  "engine_build_hash": "4d7c1a3d87ec213a62ada884345b990cd7d17ca9f3af6c3e595f32a46b08c068",
+  "engine_binary_hash": "3c9270ed779a7229648cc8634a9d521c749485e90eaf5f21748773b41d51a805",
+  "config_hash": "97726e2d35a2ce61610ea5f6bcd3d574d1dd3262c7745e292ad5c1f30429d53b",
+  "experiment": "validation",
+  "purpose": "validation",
+  "evidence": "MODEL",
+  "policies": [
+    {
+      "sf_policy": "LEGACY",
+      "access": "ROTATION",
+      "sf_class": "production",
+      "access_class": "production"
+    },
+    {
+      "sf_policy": "LEGACY",
+      "access": "FRESHNESS",
+      "sf_class": "production",
+      "access_class": "production"
+    },
+    {
+      "sf_policy": "LEGACY",
+      "access": "FR_COST",
+      "sf_class": "production",
+      "access_class": "production"
+    },
+    {
+      "sf_policy": "MARGIN_EWMA",
+      "access": "ROTATION",
+      "sf_class": "production",
+      "access_class": "production"
+    },
+    {
+      "sf_policy": "MARGIN_EWMA",
+      "access": "FRESHNESS",
+      "sf_class": "production",
+      "access_class": "production"
+    },
+    {
+      "sf_policy": "MARGIN_EWMA",
+      "access": "FR_COST",
+      "sf_class": "production",
+      "access_class": "production"
+    }
+  ],
+  "reference_policy": {
+    "sf_policy": "LEGACY",
+    "access": "ROTATION"
+  },
+  "primary_metric": "aoi_norm_mean",
+  "precision": {
+    "start": 10,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "maximum": 60
+  },
+  "bootstrap": {
+    "resamples": 1000,
+    "seed": 59001
+  },
+  "seeds_by_purpose": {
+    "calibration": [],
+    "evaluation": [],
+    "validation": [
+      2000,
+      2001,
+      2002,
+      2003,
+      2004,
+      2005,
+      2006,
+      2007,
+      2008,
+      2009,
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025,
+      2026,
+      2027,
+      2028,
+      2029,
+      2030,
+      2031,
+      2032,
+      2033,
+      2034,
+      2035,
+      2036,
+      2037,
+      2038,
+      2039,
+      2040,
+      2041,
+      2042,
+      2043,
+      2044,
+      2045,
+      2046,
+      2047,
+      2048,
+      2049,
+      2050,
+      2051,
+      2052,
+      2053,
+      2054,
+      2055,
+      2056,
+      2057,
+      2058,
+      2059
+    ]
+  },
+  "start_utc": "2026-12-12T02:49:20+00:00",
+  "end_utc": "2026-12-12T02:50:10+00:00",
+  "run_count": 960,
+  "status": "complete",
+  "scenarios": [
+    {
+      "id": "f12189f941fa9e9ba07e9547f27462683a6c955021e6bec156ed04f739eef376",
+      "file": "scenarios/f12189f941fa9e9ba07e9547f27462683a6c955021e6bec156ed04f739eef376.txt",
+      "sweeps": {
+        "clients": {
+          "level": "16",
+          "order": 0
+        },
+        "traffic": {
+          "level": "periodic",
+          "order": 0
+        },
+        "profile": {
+          "level": "US_FCC_15_249",
+          "order": 0
+        },
+        "control_loss": {
+          "level": "0",
+          "order": 0
+        }
+      },
+      "seeds": [
+        2000,
+        2001,
+        2002,
+        2003,
+        2004,
+        2005,
+        2006,
+        2007,
+        2008,
+        2009,
+        2010,
+        2011,
+        2012,
+        2013,
+        2014,
+        2015,
+        2016,
+        2017,
+        2018,
+        2019
+      ],
+      "stop": "target",
+      "run_count": 120
+    },
+    {
+      "id": "394cd7f7010a3e27157c5363f30072e697d2a7f0e4072eabbe8f812167781078",
+      "file": "scenarios/394cd7f7010a3e27157c5363f30072e697d2a7f0e4072eabbe8f812167781078.txt",
+      "sweeps": {
+        "clients": {
+          "level": "128",
+          "order": 1
+        }
+      },
+      "seeds": [
+        2000,
+        2001,
+        2002,
+        2003,
+        2004,
+        2005,
+        2006,
+        2007,
+        2008,
+        2009
+      ],
+      "stop": "target",
+      "run_count": 60
+    },
+    {
+      "id": "42a5e3806d3440131995df2f4b1c5718adf43bd6cb99a0a0381a3662bc5ee81d",
+      "file": "scenarios/42a5e3806d3440131995df2f4b1c5718adf43bd6cb99a0a0381a3662bc5ee81d.txt",
+      "sweeps": {
+        "traffic": {
+          "level": "poisson",
+          "order": 1
+        }
+      },
+      "seeds": [
+        2000,
+        2001,
+        2002,
+        2003,
+        2004,
+        2005,
+        2006,
+        2007,
+        2008,
+        2009
+      ],
+      "stop": "target",
+      "run_count": 60
+    },
+    {
+      "id": "be70e2719174344510319ad436dff4f60f5dedef84bdd537977cf85f4537be9b",
+      "file": "scenarios/be70e2719174344510319ad436dff4f60f5dedef84bdd537977cf85f4537be9b.txt",
+      "sweeps": {
+        "traffic": {
+          "level": "bursty",
+          "order": 2
+        }
+      },
+      "seeds": [
+        2000,
+        2001,
+        2002,
+        2003,
+        2004,
+        2005,
+        2006,
+        2007,
+        2008,
+        2009
+      ],
+      "stop": "target",
+      "run_count": 60
+    },
+    {
+      "id": "ee4cf1d86c4b77d4edcd828caad292f66ad78b79730e9991eb11cc395454ba40",
+      "file": "scenarios/ee4cf1d86c4b77d4edcd828caad292f66ad78b79730e9991eb11cc395454ba40.txt",
+      "sweeps": {
+        "profile": {
+          "level": "ID_920_923",
+          "order": 1
+        }
+      },
+      "seeds": [
+        2000,
+        2001,
+        2002,
+        2003,
+        2004,
+        2005,
+        2006,
+        2007,
+        2008,
+        2009,
+        2010,
+        2011,
+        2012,
+        2013,
+        2014,
+        2015,
+        2016,
+        2017,
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025,
+        2026,
+        2027,
+        2028,
+        2029,
+        2030,
+        2031,
+        2032,
+        2033,
+        2034,
+        2035,
+        2036,
+        2037,
+        2038,
+        2039,
+        2040,
+        2041,
+        2042,
+        2043,
+        2044,
+        2045,
+        2046,
+        2047,
+        2048,
+        2049,
+        2050,
+        2051,
+        2052,
+        2053,
+        2054,
+        2055,
+        2056,
+        2057,
+        2058,
+        2059
+      ],
+      "stop": "maximum",
+      "run_count": 360
+    },
+    {
+      "id": "868f33a1d378f58d7260cbb2380110285aa20f09f12fb984d31bab2d5882a268",
+      "file": "scenarios/868f33a1d378f58d7260cbb2380110285aa20f09f12fb984d31bab2d5882a268.txt",
+      "sweeps": {
+        "control_loss": {
+          "level": "0.2",
+          "order": 1
+        }
+      },
+      "seeds": [
+        2000,
+        2001,
+        2002,
+        2003,
+        2004,
+        2005,
+        2006,
+        2007,
+        2008,
+        2009,
+        2010,
+        2011,
+        2012,
+        2013,
+        2014,
+        2015,
+        2016,
+        2017,
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025,
+        2026,
+        2027,
+        2028,
+        2029,
+        2030,
+        2031,
+        2032,
+        2033,
+        2034,
+        2035,
+        2036,
+        2037,
+        2038,
+        2039,
+        2040,
+        2041,
+        2042,
+        2043,
+        2044,
+        2045,
+        2046,
+        2047,
+        2048,
+        2049
+      ],
+      "stop": "target",
+      "run_count": 300
+    }
+  ],
+  "engine_version": "059.1"
+}

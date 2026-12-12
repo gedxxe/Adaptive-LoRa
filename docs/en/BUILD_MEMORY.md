@@ -4655,3 +4655,110 @@ blocker. Only lanes C and D finished; the others stay on their branches.
 - Physical: NOT MEASURED.
 - Next: refill the Codex workspace credits, finish and integrate lanes
   A, B, E, F, G, J and K.
+
+## Iteration 067 Shots 1–9 reconciliation
+
+2026-12-12 WIB. One lead performed the implementation and self-review
+on `gedxxe/claude-reconcile-shots-1` from fetched main
+`e0449f07266d289fd6cd2cc2d995a03e9aff22f2`. Read the agent guide in
+order, role card, verification and writing guides, relevant operation,
+RF, research and security pages, owner decisions, latest record entries
+and source at that baseline. Firmware `0.3.0-alpha.1`, wire v7, schedule
+4, schema 3 and the partition map remain in use.
+
+- PRs #32–#38 are merged. PR #7 was open at intake and its exact head
+  `75a99df` is already an ancestor of main through later integration.
+  Remote C and D landed in #38. The previous unpushed integration
+  `42a156a` incorporated lanes A, B, F, G, J and K. Recovered that
+  ancestry at `4ca8d26`. Left the prior live checkout, its local edits
+  and its job logs in place.
+- B fixes missed Beacon opportunities (ERR-124). The H20 exemption
+  missed the first-delivery bound under seed 42 with MARGIN_KALMAN and
+  stays out of firmware. J fixes refunded TX history and reviews the
+  regional profile bounds. F adds AL08. K adds bounded application
+  output with diagnostics separated. A supplies the historical 066
+  MODEL and HOST_SM archive. G compares larger schedules in a MODEL
+  and leaves the 15 s firmware calendar in use.
+- E's alternative feedback did not pass promotion. Retained the
+  exact model branch and archived its 3,500 run summaries, statistics
+  and manifest. The experimental implementation remains on its
+  source branch. The 062 source checkout retains uncommitted trace
+  hooks and failure logs. Its useful production correction reached
+  main as ADR-079. The 062 research and onboarding checkouts and the
+  three 064 branches retain their original evidence.
+  [H19](../research/FRESHNESS_SCHEDULING.md#signed-feedback-candidates)
+- Remediation `f033f6163550e883bf9cf886d22837422c40b8c0` settles
+  airtime for incomplete timestamps and early timeout IRQs, validates
+  installed roles before writes, prevents migration replacing a
+  generation, validates queue sizes and restored identities, and
+  handles ALORA1 sequence wrap. The release workflow requires CI and
+  Nightly for the exact main commit before packaging.
+- Reference tips and their merge bases were recorded locally and in the
+  [ref ledger](../../logs/test/iteration-067-refs.tsv). The intake fetch
+  pruned one stale remote-tracking pointer, `origin/pr-34-merge`. PR #34
+  retains its merged objects and published main history. No local
+  branch or GitHub branch deletion was used at intake. Active, unique,
+  uncertain and historical material was retained.
+- Fresh Windows checkout of the remediation code used Python 3.11.7,
+  PlatformIO Core 6.2.0, Espressif32 55.3.311, Arduino 3.3.11,
+  RadioLib 7.8.1 and hash-checked Mbed TLS 3.6.6. The default ESP32
+  build returned 0 (54,120 B RAM, 466,072 B flash, 479,616 B image).
+  Python discovery returned 0, 222 passes and one RadioLib source
+  skip during dependency installation. The RadioLib cross-check has
+  its own command after building. New logs replace local paths and
+  trim trailing whitespace. Recovered historical logs retain their
+  original bytes, including their original trailing whitespace.
+  [Build](../../logs/build/iteration-067-default.log) ·
+  [App-only](../../logs/build/iteration-067-app-only.log) ·
+  [Python](../../logs/test/iteration-067-python.log) ·
+  [Focused tools](../../logs/test/iteration-067-focused-tools.log)
+- Disk inventory counted 1,204,499,441 bytes of working-tree material,
+  5,643,890,462 bytes under checkout-local `.pio` directories and
+  1,025,518,787 bytes of output and artifact directories. One registered
+  temporary checkout disappeared during inventory. Shared Git objects
+  used about 70 MiB. GitHub separately reported 5,562,146,849 bytes of
+  Actions caches and 558,221,365 bytes of unexpired artifacts. Preserve
+  shared toolchains and scientific evidence. A refined inspection counted
+  971,134,002 B of identified native and firmware build outputs and
+  350,715,448 B of checkout dependencies across the worktrees. The
+  clean Windows verification environment was 316,408,551 B. The shared
+  PlatformIO packages and cache accounted for about 9.1 GB and 13.1 GB
+  separately and remain in use.
+- The two Windows native configurations each passed 422/422 with exit
+  0 at `f033f61`. The focused airtime suite passed 6/6 after RadioLib
+  7.8.1 was installed. Reproduced the accounting, migration and importer
+  failures on the recovered baseline. Self-review found a second
+  application log event for acknowledged duplicates. At `9eca768`,
+  ERR-130 preserves the ACK and logs only the first accepted record.
+  The targeted runtime suite passed 16/16 after a red run.
+  [Native](../../logs/test/iteration-067-native.log) ·
+  [SF options](../../logs/test/iteration-067-native-sf.log) ·
+  [Red baseline](../../logs/test/iteration-067-red-integration-regressions.log) ·
+  [Runtime regression](../../logs/test/iteration-067-runtime-duplicate.log)
+- PR #39 at head `56a38c37e4c498208fe35a1b12e0d34617d77708` tested
+  merge object `d7a437e2fd202c47f4ec44079fe27c1954127ace`. CI
+  48918837775 passed 16 jobs and skipped dependency review. Release
+  48918837718 passed verification and packaging. The downloaded
+  package checksum check returned 0. Attestation and publish skipped
+  on PR. Nightly 48918837796 passed all 11 jobs. The 400-frame long
+  soak delivered at all 2,048 Client runs, latest first delivery
+  frame 391. Hosted HOST_SM completed all 240 runs. The 15 min fuzz
+  jobs ran for all five targets. Earlier document failures and
+  superseded runs are recorded in ERR-129. The final source adds ERR-130
+  and schedules the eight stationary seeds as separate jobs.
+  [CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48918837775) ·
+  [Nightly](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48918837796) ·
+  [Long soak](../../logs/test/iteration-067-long-soak.log) ·
+  [Release](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48918837718)
+- The five 067 MODEL plans returned 0 at `b5c13d2`. They retain all
+  43,940 runs, the inputs, seeds, precision stops and paired statistics.
+  Replay reproduces the summary. HOST_SM runs and paired summaries are
+  archived from the GitHub artifact and also replay. The source changes
+  after these runs touch runtime record diagnostics, documentation,
+  test replay and workflow scheduling.
+  [MODEL and HOST_SM](../research/EXPERIMENT_RESULTS.md#iteration-067-integrated-model)
+- Physical acceptance NOT MEASURED. Retain the bench pair requirements
+  and the owner approvals for RF profile, release tag and settings.
+  Next, record the first scheduled Nightly run. On the bench, measure
+  matched Request and DATA SNR, clock drift and retune time.
+  [Readiness](RELEASE_READINESS.md) · [Shot matrix](ASSURANCE.md#shot-reconciliation)

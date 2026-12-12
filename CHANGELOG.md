@@ -9,7 +9,20 @@ Changes after the 0.3.0-alpha.1 notes were written. The firmware still
 reports `0.3.0-alpha.1`, and no board runs a tagged image of it yet. Wire
 v7 and the PHY modulation are unchanged. The role record moved to schema 3
 and a reset history namespace, `alora_rst`, joined the default `nvs`
-partition; the credential record and `alora_nvs` are unchanged.
+partition. The `alora_nvs` layout is unchanged. New provisioning writes
+AL08 and still supports the AL07 read path.
+
+- Count a position's turn after Beacon completion. Preserve rolling RF
+  history through missed launches and settle timeout charges (ADR-083,
+  ADR-084).
+- Bind new credential generations to the RF profile and validate role
+  identity before installation. Limit default-NVS migration to an
+  unused destination (ADR-086).
+- Add an opt-in record sink and offline ALORA1 importer. Validate restored
+  queue records and track 16-bit sequence wrap in captured streams
+  (ADR-085).
+- Check main CI and Nightly for the exact tag commit before packaging a
+  prerelease (ADR-087).
 
 - The loop watchdog starts at the end of setup, so a board whose radio
   does not answer logs `RADIO_INIT` with `result=failed` and keeps its

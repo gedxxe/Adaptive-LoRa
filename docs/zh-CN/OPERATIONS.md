@@ -120,6 +120,33 @@ event=QUEUE,active=1,depth=2,high_water=5,in_flight=1,head_attempts=1,submitted=
    网关会话低于下限时执行会话恢复。网关的 `V3_SESSION` 报告 `result=unavailable` 时无法启动会话。客户端报告
    `result=floor_write_failed` 时，新下限仍在 RAM 中，保存成功后才能跨复位保留。[恢复网关会话](SECURE_DEPLOYMENT.md#recover-a-gateway-session)
 
+## 采集应用记录
+
+按[独立应用输出](../en/SCHEDULED_LINK.md#separate-application-output)
+配置现场应用回调，从独立的应用接口采集 `ALORA1` 数据流。
+将采集文件和 CSV 保存在私有位置。诊断控制台和 `capture_bench.py`
+只传递元数据。`capture_join.py` 和 `bench_acceptance.py` 使用诊断采集文件。
+
+```sh
+python tools/app_ingest.py capture.stream --out received-records
+```
+
+每次导入使用新的输出目录，数据来自同一已配置网络中的单一网关。
+使用 `-` 可从标准输入读到 EOF。每个 `client-<id>.csv` 按首次到达
+顺序保存每个记录标识对应的一行，保留首次到达时的启动标识和十六进制正文。
+帧格式错误，或同一记录标识对应的正文不一致时，命令报错。
+
+摘要按已观测记录报告网关和客户端启动标识的变化，重复记录也参与判断。
+空闲期间的复位可能无法观测。缺号范围只统计同一客户端数据流中已观测
+序号之间的缺口，并计入迟到的记录。导入工具使用 16 位序号顺序处理回绕。
+缺口或乱序跨度须小于 32,768 个序号，缺口端点是 16 位值。
+首条之前和末条之后的缺号情况未知。
+可通过客户端的 `QUEUE` 和网关的 `DELIVERY` 排查过期、逐出、替换及拒收。
+
+重复记录仍可确认并增加重复记录计数，但不会再产生 `APP_PAYLOAD` 事件。
+HOST_SM 测试覆盖两端复位、DATA 和反馈丢失、重复记录及 CSV 导入。
+与真实仪表或应用存储的板卡集成仍为 NOT MEASURED。
+
 ## 恢复步骤
 
 | 情况 | 自动动作 | 运维动作 |

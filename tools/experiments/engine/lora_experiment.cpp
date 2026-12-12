@@ -235,11 +235,12 @@ private:
         return shortest;
     }
 
+public:
     Selected choose(const SelectionInput& in) const {
         const auto count = env_.s.clients;
         const auto budget = env_.s.ceiling;
         Rotation rotation = in.rotation;
-        if (access_ == Access::ROTATION)
+        if (access_ == Access::ROTATION || access_ == Access::ROTATION_IDLE_EXEMPT)
             return {rotation.select(kGateway, budget, in.profiles.data(), in.requests.data()), rotation};
         if (!ranked(access_))
             return {selectFreshness(kGateway, budget, in.profiles.data(), in.requests.data(), in.history.data(),
@@ -263,6 +264,7 @@ private:
         return {packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count), rotation};
     }
 
+private:
     const Environment& env_;
     const Access access_;
     const FreshnessParams params_;
@@ -273,7 +275,7 @@ private:
 struct Peer {
     AdrState adr;
     uint32_t opportunity = 0;
-    uint8_t silent = 0, hold = 0;
+    uint8_t silent = 0, hold = 0, idleExempt = 0;
 };
 
 struct Slot {
@@ -286,7 +288,11 @@ struct Slot {
 
 class Scheduled {
 public:
-    Scheduled(Environment& env, Access access) : e_(env), selector_(env, access), access_(access) { clear(0, 0); }
+    Scheduled(Environment& env, Access access)
+        : e_(env), selector_(env, access), access_(access),
+          idleExemption_(access == Access::ROTATION_IDLE_EXEMPT || access == Access::FRESHNESS_IDLE_EXEMPT) {
+        clear(0, 0);
+    }
 
     size_t run() {
         for (uint32_t lattice = 0; lattice * kFrameSeconds < e_.measure.end; ++lattice) {
@@ -318,11 +324,28 @@ private:
         origin_ = lattice;
     }
 
+    void measureIdleBoosts(uint32_t lattice, const Roster& roster) {
+        auto unboosted = input_;
+        for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            if (input_.requests[p] == phy::maxDataSf && requestSfFor(input_.profiles[p]) == kControlSf &&
+                hasSf9RequestMargin(float(e_.nodes[p].link.snr(e_.seed, p, lattice))))
+                unboosted.requests[p] = kControlSf;
+        }
+        for (uint8_t k = 0; k < roster.count; ++k) {
+            const auto p = registryPosition(roster.nodes[k].id, kGateway);
+            if (unboosted.requests[p] != input_.requests[p])
+                e_.stats.idleBoostUs += requestAir(phy::maxDataSf) - requestAir(kControlSf);
+        }
+        e_.stats.positions += roster.count;
+        e_.stats.positionsLostToIdleBoost += int(selector_.choose(unboosted).roster.count) - roster.count;
+    }
+
     void frame(uint32_t lattice, double t, FrameStats& fs) {
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             const auto& peer = peers_[p];
             input_.profiles[p] = e_.sf.adaptive ? std::max(peer.adr.desired, peer.adr.reservedSf) : e_.nodes[p].config.sf;
-            input_.requests[p] = boostRequest(peer.silent) || peer.hold ? phy::maxDataSf : kControlSf;
+            input_.requests[p] = (boostRequest(peer.silent) && !peer.idleExempt) || peer.hold
+                ? phy::maxDataSf : kControlSf;
         }
         if ((access_ == Access::FR_GW_DUTY_RATIO || access_ == Access::FR_GW_DUTY_LINEAR) && e_.gateway.windowUs(0)) {
             const auto now = micros(t), window = e_.gateway.windowUs(0);
@@ -347,6 +370,7 @@ private:
         fs.beaconTx = beacon.sent();
         if (!beacon.complete) return;
         if (measured) ++e_.stats.sent;
+        if (measured && e_.s.requestBoostMetrics) measureIdleBoosts(lattice, roster);
         input_.rotation = selected.next;
 
         // Every Client can hear a Beacon, including those outside this roster.
@@ -368,6 +392,7 @@ private:
                 auto& peer = peers_[p];
                 ++peer.opportunity;
                 if (peer.hold) --peer.hold;
+                if (peer.idleExempt) --peer.idleExempt;
                 input_.history[p].turn(input_.frame, input_.turn);
                 if (e_.sf.adaptive) expireAdrProbe(peer.adr, peer.opportunity);
             }
@@ -432,7 +457,14 @@ private:
         input_.history[p].request();
         auto& peer = peers_[p];
         const bool boosted = rsf > requestSfFor(input_.profiles[p]);
-        if (boosted) peer.hold = kRequestBoostHold;
+        if (boosted) {
+            if (idleExemption_ && hasSf9RequestMargin(float(slot.snr))) {
+                peer.hold = 0;
+                peer.idleExempt = kRequestBoostHold;
+            } else {
+                peer.hold = kRequestBoostHold;
+            }
+        }
         if (e_.sf.adaptive) {
             auto& adr = peer.adr;
             if (adr.boot != node.boot) adr = AdrState{};
@@ -548,6 +580,7 @@ private:
     Environment& e_;
     Selector selector_;
     const Access access_;
+    const bool idleExemption_;
     SelectionInput input_{{0}};
     std::array<Peer, kPopulationLimit> peers_{};
     uint32_t origin_ = 0;
@@ -715,6 +748,15 @@ int mainCommand(int argc, char** argv) {
     const auto wall = std::chrono::duration<double>(Clock::now() - start).count();
     writeReports(scenario, sf, access, seed, env.measure, env.nodes, env.stats, stateBytes, wall, feasible, run,
                  clients);
+    if (scenario.requestBoostMetrics) {
+        CsvFile boost(out, "request_boost.csv", kRequestBoostHeader);
+        const auto& stats = env.stats;
+        Row(boost).put(kEvidence)
+            .put(seconds(stats.idleBoostUs) / env.measure.hours(), access.id != Access::ALOHA)
+            .ratio(double(stats.positionsLostToIdleBoost), stats.sent)
+            .ratio(stats.positions, stats.sent).finish();
+        boost.finish();
+    }
     frames.finish();
     clients.finish();
     run.finish();

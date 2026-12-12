@@ -11,11 +11,20 @@
 #include <string>
 #include "app/firmware_runtime.h"
 #include "../support/fake_radio_hardware.h"
+#include "../support/link_pair.h"
 #include "../support/soak_network.h"
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
 using namespace adaptive_lora::test;
+
+namespace adaptive_lora {
+struct FirmwareRuntimeTestAccess {
+    static SinkResult deliver(FirmwareRuntime& runtime, const PayloadDelivery& delivery) {
+        return PayloadPortTestAccess::deliver(runtime.payload_, delivery);
+    }
+};
+}  // namespace adaptive_lora
 
 namespace {
 // Clients submit their own samples unless a test selects the synthetic workload.
@@ -36,11 +45,11 @@ struct Nvs final : ConfigStorage {
     std::unique_ptr<soak::Credentials> credentials;
     bool session = false, credentialSession = false, sessionState = false;
     unsigned roleWrites = 0;
-    void provision(const DeviceConfig& c, uint16_t registered = 8) {
+    void provision(const DeviceConfig& c, uint16_t registered = 8, const uint8_t* profileDigest = nullptr) {
         TEST_ASSERT_TRUE(encodeConfig(c, roleBlob, sizeof(roleBlob)));
         roleLength = sizeof(roleBlob);
         hasRole = true;
-        credentials.reset(new soak::Credentials(c, registered));
+        credentials.reset(new soak::Credentials(c, registered, profileDigest));
     }
     // Stores record bytes as given, for older schemas and damaged records.
     void store(const uint8_t* bytes, size_t length, const DeviceConfig& identity, uint16_t registered = 8) {
@@ -100,6 +109,31 @@ struct Device {
     void type(const char* text) { TEST_ASSERT_TRUE(Serial.inject(text, std::strlen(text))); }
     bool logged(const char* token) const { return Serial.output.find(token) != std::string::npos; }
 };
+
+void duplicate_sink_record_is_acknowledged_without_a_second_application_event() {
+    unsigned writes = 0;
+    RecordSink sink(1, [](void* count, const PayloadDelivery&) {
+        ++*static_cast<unsigned*>(count);
+        return SinkResult::PERSISTED;
+    }, &writes);
+    Device device;
+    device.nvs.provision(role(DeviceRole::GATEWAY, 1));
+    device.runtime.attachRecordSink(sink);
+    device.runtime.setup();
+    device.loops(50);
+    const uint8_t body[] = {1, 0, 0, 0, 0, 0, 0x5a};
+    const PayloadDelivery record{2, 3, 4, 5, 6, body, sizeof(body)};
+    TEST_ASSERT_TRUE(FirmwareRuntimeTestAccess::deliver(device.runtime, record) == SinkResult::PERSISTED);
+    device.loops(50);
+    TEST_ASSERT_TRUE(device.logged("event=APP_PAYLOAD"));
+
+    Serial.output.clear();
+    const auto duplicate = FirmwareRuntimeTestAccess::deliver(device.runtime, record);
+    TEST_ASSERT_TRUE(duplicate == SinkResult::DUPLICATE && sinkAcknowledges(duplicate));
+    device.loops(50);
+    TEST_ASSERT_EQUAL_UINT(1, writes);
+    TEST_ASSERT_FALSE(device.logged("event=APP_PAYLOAD"));
+}
 
 void provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display() {
     Device device(true);
@@ -168,6 +202,77 @@ void runToFirstBeacon(Device& device) {
     }
     TEST_ASSERT_EQUAL_UINT(1, device.radio.count(HardwareCall::START_TX));
     TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::BEACON), device.radio.txBytes[3]);
+}
+
+void legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent() {
+    Device gateway;
+    gateway.nvs.provision(role(DeviceRole::GATEWAY, 1));
+    gateway.runtime.setup();
+    runToFirstBeacon(gateway);
+
+    Serial.reset();
+    Device client;
+    auto different = role(DeviceRole::CLIENT, 2);
+    different.rf.frequencyKhz += 125;
+    client.nvs.provision(different);
+    client.runtime.setup();
+    // The hardware seam has no RF propagation. An off-channel receiver
+    // does not get the Gateway's Beacon or a receive interrupt.
+    TEST_ASSERT_NOT_EQUAL(gateway.radio.rf.frequencyKhz, client.radio.rf.frequencyKhz);
+    const auto start = static_cast<uint64_t>(esp_timer_get_time());
+    for (uint64_t elapsed = 0; elapsed < 3 * uint64_t(kAdaptivePeriodUs); elapsed += 100000) {
+        host_clock::set(start + elapsed);
+        client.runtime.loop();
+    }
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+    TEST_ASSERT_GREATER_THAN_UINT(0, client.radio.count(HardwareCall::START_RX));
+    TEST_ASSERT_EQUAL_UINT(0, client.radio.count(HardwareCall::START_TX));
+    TEST_ASSERT_TRUE(client.logged("event=CONFIG_VALID"));
+    TEST_ASSERT_TRUE(client.logged("profile_binding=legacy,warning=legacy_unbound_profile"));
+    TEST_ASSERT_FALSE(client.logged("event=CONFIG_INVALID"));
+    TEST_ASSERT_FALSE(client.logged("event=V3_DROP"));
+}
+
+void bound_credentials_run_only_with_the_generation_profile() {
+    // SHA-256 of 921500 kHz, +14 dBm, 32 B, regional profile ID 2.
+    const uint8_t digest[kNetworkProfileDigestBytes]{
+        0x72, 0x08, 0x12, 0xea, 0x24, 0x7d, 0xb0, 0xff, 0xeb, 0x36, 0xfe, 0x58, 0x7b, 0xd0, 0x20, 0xe4,
+        0x35, 0x5e, 0x46, 0x72, 0x33, 0x97, 0x68, 0xdb, 0x9d, 0x58, 0xbe, 0xe9, 0xa6, 0x81, 0x00, 0x89};
+    Device gateway;
+    auto expected = role(DeviceRole::GATEWAY, 1);
+    expected.rf.frequencyKhz = 921500;
+    expected.rf.txPowerDbm = 14;
+    gateway.nvs.provision(expected, kPopulationLimit, digest);
+    gateway.runtime.setup();
+    runToFirstBeacon(gateway);
+    TEST_ASSERT_TRUE(gateway.logged("profile_binding=bound"));
+    TEST_ASSERT_FALSE(gateway.logged("warning=legacy_unbound_profile"));
+
+    expected.role = DeviceRole::CLIENT;
+    expected.nodeId = 2;
+    DeviceConfig variants[] = {expected, expected, expected, expected, expected};
+    variants[1].rf.frequencyKhz += 125;
+    --variants[2].rf.txPowerDbm;
+    ++variants[3].payloadCeiling;
+    variants[4].site.profile = regulatory::ProfileId::ID_920_923;
+    for (size_t i = 0; i < sizeof(variants) / sizeof(variants[0]); ++i) {
+        Serial.reset();
+        Device client;
+        client.nvs.provision(variants[i], kPopulationLimit, digest);
+        client.runtime.setup();
+        client.loops(100);  // Drain the boot/status log at the native serial write limit.
+        if (i == 0) {
+            TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+            TEST_ASSERT_TRUE(client.logged("profile_binding=bound"));
+        } else {
+            TEST_ASSERT_EQUAL_UINT(0, client.radio.traceLength);
+            TEST_ASSERT_TRUE(client.logged("event=CONFIG_INVALID"));
+            TEST_ASSERT_TRUE(client.logged("result=security_profile_mismatch"));
+            TEST_ASSERT_TRUE(client.logged("mode=PROVISIONING,radio=disabled"));
+            TEST_ASSERT_FALSE(client.logged("warning=legacy_unbound_profile"));
+        }
+        TEST_ASSERT_EQUAL_UINT(0, client.nvs.roleWrites);
+    }
 }
 
 // The provisioned RF settings reach the radio, the Gateway reserves and
@@ -287,6 +392,8 @@ void invalid_or_newer_records_fail_closed() {
         if (item.offset == 20) put32(bytes + 20, item.value);
         else if (item.offset == 4) put16(bytes + 4, uint16_t(item.value));
         else bytes[item.offset] = uint8_t(item.value);
+        if (item.offset == 25)
+            bytes[26] = regulatory::find(static_cast<regulatory::ProfileId>(item.value))->revision;
         uint32_t hash = 2166136261u;
         for (size_t i = 0; i < 32; ++i) hash = (hash ^ bytes[i]) * 16777619u;
         put32(bytes + 32, hash);
@@ -466,10 +573,13 @@ void tearDown() {}
 
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(duplicate_sink_record_is_acknowledged_without_a_second_application_event);
     RUN_TEST(provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display);
     RUN_TEST(status_reports_release_wire_profile_watchdog_and_policy);
     RUN_TEST(loop_watchdog_starts_after_setup_even_when_the_radio_fails);
     RUN_TEST(provisioned_settings_reach_the_radio_schedule_and_report);
+    RUN_TEST(legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent);
+    RUN_TEST(bound_credentials_run_only_with_the_generation_profile);
     RUN_TEST(schema_1_and_2_records_keep_the_radio_off_until_reprovisioned);
     RUN_TEST(duty_cycle_profile_defers_the_first_beacon_after_a_reset);
     RUN_TEST(invalid_or_newer_records_fail_closed);

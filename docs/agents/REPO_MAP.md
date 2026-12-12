@@ -61,7 +61,7 @@ against a host stand-in that records each partition label.
 
 | Suite | Covers |
 |---|---|
-| `test_role_config`, `test_config_store`, `test_provisioning_console` | Role record schema 2 and the schema 1 migration, every field's range, golden vectors shared with the provisioning tool, a seeded round-trip property, NVS readback, the `alora_nvs` partition label of the `Preferences` adapter and the console parser |
+| `test_role_config`, `test_config_store`, `test_provisioning_console` | Role record schema 3 and legacy schema 1 and 2 reads, every field's range, golden vectors shared with the provisioning tool, a seeded round-trip property, NVS readback, the `alora_nvs` partition label of the `Preferences` adapter and the console parser |
 | `test_serial_logger` | Bounded log queue and whole-line drops |
 | `test_radio_driver`, `test_sx1262_adapter` | Radio state, deadlines, IRQ handling and the SX1262 adapter |
 | `test_adr_policy` | SF policy rules, trials, receipts and the SF build options |
@@ -73,6 +73,7 @@ against a host stand-in that records each partition label.
 | `test_secure_link` | Crypto vectors, envelope, provisioning, timing budget, log secrecy, ADR integration and soaks up to 128 Clients |
 | `test_airtime` | The airtime engine over the parameter grid, properties and boundaries |
 | `test_delivery` | Delivery stages, queue policies, a model-based queue test, the record filter and sink |
+| `test_application_output` | Bounded ALORA1 output, backpressure, and a two-Client native fixture with retries and resets |
 | `test_fuzz` | Seeded, structure-aware fuzzing of the frame codec, roster and plan readers, the v7 envelope, the role record, the console and the credential loader |
 | `test_frame_codec` | Golden wire v7 bytes written by hand, every truncation and the refusal class of each header and payload fault (ported from `v0.2.0-alpha.7`) |
 | `test_model_check` | Bounded exhaustive exploration of the production `PayloadQueue` and `PayloadPort` over every operation sequence up to depth 7, with contract invariants |

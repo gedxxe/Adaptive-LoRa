@@ -39,13 +39,16 @@
 | 载荷上限 | `payload-bytes` | 字节 | 1–64 | 32 | 网关：为每个登记位置预留并在信标中公布的 DATA 字节数。客户端：最大样本，以及可接受的最大预算。同一网络的所有板卡使用同一值。 |
 | 负载类型 | `workload` | — | `application`、`synthetic` | `synthetic`；使用 `ADAPTIVE_LORA_SECURE_APP_ONLY` 时为 `application` | 仅客户端。`synthetic` 在每个上报间隔排入一个 32 字节测试样本；`application` 只发送应用提交的数据。 |
 
-凭据记录包含登记数量（1–128）、凭据代次和密钥，只由 `tools/secure_provision.py` 生成。
+凭据记录包含登记数量（1–128）、凭据代次和密钥。`AL08` 格式还包含网络配置摘要。
+记录由 `tools/secure_provision.py` 生成，NVS 键仍为 `alora_sec/v7`。
 
 跨字段规则：
 
 - 网关的节点 ID 等于网关 ID。客户端的节点 ID 与网关 ID 不同，并且位于其凭据记录的登记范围内。
 - 合成负载的客户端需要至少 32 字节的载荷上限。
 - 角色记录中的角色和 ID 必须与凭据记录一致，否则板卡以 `security_invalid_record` 停留在配置模式。
+- 使用 `AL08` 凭据时，频率、发射功率、载荷上限和区域配置 ID 必须与摘要一致。
+  不一致时报告 `security_profile_mismatch`，无线电保持关闭。
 - 客户端丢弃公布的预算高于自身上限的信标，并记录 `V3_DROP` 和 `invalid_group`。超过公布预算的样本以 `NOT_ADMITTED` 结束。
 
 | 错误 | 含义 |
@@ -94,6 +97,18 @@ ADR-065 之前使用的架构 2 为 32 字节：偏移 24 之前的字段相同�
 
 校验和检测意外损坏。每次保存都会回读记录并逐字节比较。[迁移或回退固件](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
 
+<a name="credential-network-profile-binding"></a>
+
+## 凭据绑定网络配置
+
+`AL08` 取代凭据魔数 `AL07`，并在现有密钥之后追加 32 B 摘要。SHA-256 的输入为以下 7 B，按顺序排列。
+频率为以 kHz 为单位的小端无符号 32 位整数，发射功率为以 dBm 为单位的有符号字节，载荷上限（B）和区域配置 ID
+各占一个无符号字节。格式 2 的 `generation.json` 在 `network_profile` 中记录这四项。
+安装工具在连接板卡前核对清单和两条记录。角色记录架构仍为 3，空口版本仍为 7。
+
+有效角色记录仍可加载旧 `AL07` 凭据。启动时 `SECURE_PROFILE` 报告 `profile_binding=legacy` 和
+`warning=legacy_unbound_profile`。通过校验的新凭据报告 `profile_binding=bound`。
+
 ## 可调度性与内存
 
 所有缓冲区都能容纳 64 字节的 DATA 上限，因此载荷上限不改变任何内存上界。构建期断言检查一个客户端以 64 字节和 SF10 能放入
@@ -126,9 +141,11 @@ SF 选项。`STATUS` 报告版本、空口版本和主循环看门狗。没有�
 
 1. 对整个网络，用 `tools/secure_provision.py` 根据[部署配置文件](#deployment-profiles)或其参数生成新记录，再用
    `tools/install_secure_nvs.py` 安装，步骤见[现场测试指南](BENCH_RUNBOOK.md#provision-a-new-network)。修改频率、
-   发射功率或载荷上限时，网络中的每块板卡都需要新记录。
+   发射功率、载荷上限或区域配置 ID 时，网络中的每块活动板卡都需要安装新代次。
+   见[重新配置网络](SECURE_DEPLOYMENT.md#re-provision-the-network-profile)。
 2. 在处于配置模式的板卡上，控制台用 `config set <键> <值>` 暂存修改，用 `config show` 查看，用 `config save` 写入。
-   保存时校验整条角色记录（包括区域配置检查），写入架构 3，回读并比较，然后要求重启。重启后用 `status` 核对凭据是否匹配、
+   保存时校验整条角色记录（包括区域配置检查），写入架构 3，回读并比较，然后要求重启。控制台只写角色记录。
+   使用 `AL08` 时，保存本机设置须保留该代次绑定的四项值。重启后用 `status` 核对凭据是否匹配、
    调度是否可行。运行中的板卡以 `secure_config_install_offline` 拒绝 `config save`。
 
 <a name="deployment-profiles"></a>

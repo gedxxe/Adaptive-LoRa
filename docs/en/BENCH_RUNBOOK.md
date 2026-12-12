@@ -118,8 +118,9 @@ python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 
 The installer checks for both `alora_v7cfg` and `alora_sec` in default
 `nvs`. Use this route when the target is empty or holds data from an
-earlier layout. If the target holds a current network's NVS data, keep
-it and use that network's recovery procedure. Reset and check `status`.
+earlier layout. A byte-identical copy needs no write. If the target
+holds other NVS data, keep it and use that network's recovery procedure.
+Reset and check `status`.
 The current firmware reads the new copy. Schema 1 or 2 still needs a
 regional RF profile before the radio starts. If the default partition
 was already formatted, provision a new generation for the whole network.

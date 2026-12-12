@@ -34,7 +34,9 @@ or any other standard.
    To lift a revocation on purpose, remove the ID from the profile list
    and pass `--reinstate ID` with `--previous`.
 3. Record the `generation` value of `generation.json`. Its first eight
-   hex digits are the tag that every board reports.
+   hex digits are the tag that every board reports. The manifest's
+   `network_profile` gives the frequency, TX power, payload ceiling and
+   regional profile ID bound into each credential record.
 4. Never copy key material, images or manifests into the repository,
    a ticket or a chat.
 
@@ -44,9 +46,9 @@ or any other standard.
    observed port and close any serial monitor. [Bench setup](BENCH_RUNBOOK.md#flash-the-firmware)
 2. `python tools/install_secure_nvs.py --port COMx --image NEW_DIR/client-N.bin`
    checks the chip, the partition table, `app0`, the chip's protection
-   state, the image digest in `generation.json`, the generation on the
-   board and the Gateway's revocations. Use `gateway-N.bin` for the
-   Gateway. Add `--build-dir` when the matching `firmware.bin` and
+   state, the image digest and network profile in `generation.json`, the
+   generation on the board and the Gateway's revocations. Use
+   `gateway-N.bin` for the Gateway. Add `--build-dir` when the matching `firmware.bin` and
    `partitions.bin` are outside `.pio/build/heltec_wifi_lora_32_V3_secure`.
    Use the same arguments for both runs. Include `--replace` during
    checks and installation when deliberately replacing the installed
@@ -88,6 +90,7 @@ Run `status` and save the output.
 |---|---|
 | `SECURE_PROFILE` `schedule_version` | `4` on every board |
 | `SECURE_PROFILE` `generation` | The first eight hex digits of the manifest's `generation` |
+| `SECURE_PROFILE` `profile_binding` | `bound` for a newly provisioned generation. An older credential reports `legacy` and logs `legacy_unbound_profile` at boot. |
 | `SECURE_PROFILE` `session` | Gateway: increases by one when it starts a new session with its saved counter |
 | `SECURE_PROFILE` `session_floor` | Client: the Gateway's session after a matching Grant; kept across a Client reset after a successful save |
 | `RF_PROFILE` | `tx_allowed=1` and the site's profile |
@@ -103,6 +106,29 @@ Run `status` and save the output.
   network IDs and recent session changes on both ends.
 - Treat a lost or stolen board as compromised: generate a new
   generation that revokes it and install it on every remaining board.
+
+## Re-provision the network profile
+
+1. Take the network out of service. If only one board reports
+   `security_profile_mismatch`, check its manifest and the network's
+   generation. Reinstall that board's correct image from the active
+   generation with `--replace` if the network profile is unchanged. Check
+   its status and delivery before returning it to service.
+2. To change frequency, TX power, payload ceiling or regional profile ID,
+   update `PROFILE.json` and generate images with
+   `python tools/secure_provision.py --bin --out NEW_DIR --profile PROFILE.json --previous OLD_DIR`.
+   Use the current generation as `OLD_DIR` to retain revocations. Follow
+   the [session recovery procedure](#recover-a-gateway-session) if the
+   new Gateway must start above a recorded session floor. Use either
+   manifest format as a parent when upgrading legacy credentials. If the
+   old generation predates manifests, enter its known revocations in
+   `PROFILE.json` and generate without `--previous`. Record why this
+   replacement needs `--allow-unrelated`.
+3. Upload firmware that supports `AL08` on every board. Install each
+   board's image from `NEW_DIR` with `--replace`. Check `status` for the
+   expected generation, `profile_binding=bound` and the expected RF
+   settings. Verify one delivered and acknowledged sample before returning
+   the network to service.
 
 ## Recover a Gateway session
 
@@ -142,6 +168,8 @@ generation on every active board. [Replace or revoke credentials](BENCH_RUNBOOK.
    and session-order records. Build and upload from the target checkout
    to every board. Keep `alora_nvs` intact. Use the target firmware's
    status and delivery checks before returning the network to service.
+   A target that accepts only `AL07` refuses an installed `AL08` record.
+   Use the isolated-bench procedure below for an incompatible rollback.
 4. A target that reads only schema 1 or 2 cannot use a schema 3 role.
    A target that looks in default `nvs` may pick up stale pre-migration
    credentials on its first boot. Keep an incompatible rollback on an
@@ -150,7 +178,9 @@ generation on every active board. [Replace or revoke credentials](BENCH_RUNBOOK.
    for each board that will be rebuilt, then build, upload and generate
    fresh bench credentials using that checkout's setup guide and
    installer. The current `--from-default-nvs` is a one-way copy into
-   `alora_nvs`. Use the target installer for its own layout. Keep
+   an unused `alora_nvs`. A byte-identical copy needs no write. Use a
+   generated image and the lineage checks to replace an installed
+   generation. Use the target installer for its own layout. Keep
    releases without regional airtime enforcement on the isolated bench.
 5. To return that bench set to this release, rebuild the current image,
    provision all boards with a fresh schema 3 generation carrying the

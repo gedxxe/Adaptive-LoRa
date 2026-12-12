@@ -13,14 +13,20 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* bytes, size_t length) {
         const char* error = link.load(storage, config, fixtureEntropy);
         FUZZ_CHECK(storage.writes == 0);
         if (error) {
-            FUZZ_CHECK(link.population() == 0 && link.generationTag() == 0);
+            FUZZ_CHECK(link.population() == 0 && link.generationTag() == 0 && !link.profileBound());
             continue;
         }
         const auto count = link.population();
         FUZZ_CHECK(count > 0 && count <= kPopulationLimit);
-        const CredentialFixture shape(config, count);
+        const bool bound = !std::memcmp(bytes, "AL08", 4);
+        FUZZ_CHECK(link.profileBound() == bound);
+        const CredentialFixture shape(config, count, bound);
         FUZZ_CHECK(length == shape.length && bytes[11] == count);
         FUZZ_CHECK(!std::memcmp(bytes, shape.bytes.data(), 12));
+        if (bound) {
+            const size_t offset = length - kNetworkProfileDigestBytes;
+            FUZZ_CHECK(!std::memcmp(bytes + offset, shape.bytes.data() + offset, kNetworkProfileDigestBytes));
+        }
         FUZZ_CHECK(registeredClient(2, config.gatewayId, count));
     }
     return 0;

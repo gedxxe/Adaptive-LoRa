@@ -16,10 +16,12 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from esp_idf_nvs_partition_gen import nvs_partition_gen
 
-from install_secure_nvs import (ENTRY, MD5_ENTRY_PREFIX, TABLE_ADDRESS, TABLE_SIZE, check_lineage, classify,
+from install_secure_nvs import (ENTRY, MD5_ENTRY_PREFIX, PROFILE_BINDING_FIRMWARE, TABLE_ADDRESS, TABLE_SIZE,
+                                check_lineage, classify,
                                 credential_record, install, nvs_is_empty, partition_ranges, verified_manifest)
 from secure_provision import (MANIFEST, MAX_FREQUENCY_KHZ, MIN_FREQUENCY_KHZ, NVS_SIZE, board_entries, config_blob,
-                              credential_blob, generation_id, load_profile, main, provision, render_nvs, tenths)
+                              credential_blob, generation_id, load_profile, main, network_profile_digest,
+                              provision, render_nvs, tenths)
 import regional_profiles
 
 PROFILES = Path(__file__).with_name("profiles")
@@ -49,13 +51,23 @@ class SecureProvisionTests(unittest.TestCase):
             self.assertEqual(config_blob(2, 9, 4, 2, 3000, workload="synthetic", **RF), last["device"])
             self.assertEqual(config_blob(1, 9, 2, 2, 3000, **RF), gateway["device"])
             record = gateway["v7"]
-            self.assertEqual(28 + 32 + 3 * 16, len(record))
+            self.assertEqual(b"AL08", record[:4])
+            self.assertEqual(28 + 32 + 3 * 16 + 32, len(record))
             public = ec.derive_private_key(int.from_bytes(record[28:60], "big"), ec.SECP256R1()).public_key()
             self.assertEqual(public.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint), first["v7"][28:93])
             self.assertEqual(record[12:28], first["v7"][12:28])
-            self.assertEqual(record[60:76], first["v7"][-16:])
+            self.assertEqual(record[60:76], first["v7"][93:109])
             self.assertEqual(bytes(16), record[76:92])
-            self.assertEqual(record[92:108], last["v7"][-16:])
+            self.assertEqual(record[92:108], last["v7"][93:109])
+            manifest = json.loads((output / MANIFEST).read_text(encoding="utf-8"))
+            self.assertEqual(2, manifest["format"])
+            profile = manifest["network_profile"]
+            self.assertEqual({"frequency_khz": 915000, "tx_power_dbm": 22, "payload_bytes": 32,
+                              "regional_profile_id": 2}, profile)
+            digest = hashlib.sha256(bytes.fromhex("38f60d00162002")).digest()
+            self.assertEqual(digest, record[-32:])
+            self.assertEqual(digest, first["v7"][-32:])
+            self.assertEqual(digest, last["v7"][-32:])
             with self.assertRaises(FileExistsError):
                 provision(output, 9, 2, 3, set(), 3000, **RF)
 
@@ -215,8 +227,8 @@ class SecureProvisionTests(unittest.TestCase):
         self.assertIsNone(check("ID_920_923", 1, 920063, 14, 20, 0, False, False))
         self.assertEqual("rf_band_filter_required", check("ID_920_923", 1, 921500, 14, 20, 0, False, True))
         self.assertEqual("rf_profile_revision", check("ID_920_923", 2, 921500, 14, 20, 0, False, False))
-        self.assertEqual("rf_band_outside_board", check("EU_868_SRD", 1, 868300, 0, 0, 0, False, False))
-        self.assertEqual("rf_hopping_required", check("US_FCC_15_247_FHSS", 1, 915000, 0, 0, 0, False, False))
+        self.assertEqual("rf_band_outside_board", check("EU_868_SRD", 2, 868300, 0, 0, 0, False, False))
+        self.assertEqual("rf_hopping_required", check("US_FCC_15_247_FHSS", 2, 915000, 0, 0, 0, False, False))
         self.assertEqual("rf_eirp_exceeds_limit", check("US_FCC_15_249", 1, 915000, -2, 0, 0, False, False))
         self.assertIsNone(check("US_FCC_15_249", 1, 915000, -3, 0, 0, False, False))
         self.assertEqual("invalid_antenna_gain", check("US_FCC_15_249", 1, 915000, -3, 301, 0, False, False))
@@ -244,6 +256,10 @@ class SecureProvisionTests(unittest.TestCase):
             for name, digest in one["images"].items():
                 self.assertEqual(hashlib.sha256((first / name).read_bytes()).hexdigest(), digest)
             self.assertNotIn(record[28:60].hex(), (first / MANIFEST).read_text(encoding="utf-8"))
+            # A genuine format-1 manifest has no network profile and remains a valid parent.
+            one["format"] = 1
+            del one["network_profile"]
+            (first / MANIFEST).write_text(json.dumps(one), encoding="utf-8")
             provision(second, 9, 2, 3, set(), 3000, previous=first, **RF)
             two = json.loads((second / MANIFEST).read_text(encoding="utf-8"))
             self.assertEqual((2, [one["generation"]], [3]), (two["sequence"], two["ancestors"], two["revoked"]))
@@ -277,10 +293,10 @@ class SecureProvisionTests(unittest.TestCase):
                     provision(Path(tmp) / f"bad{floor}", 1, 1, 1, set(), 3000, gateway_session_floor=floor, **RF)
 
 
-def nvs_with_record(role, generation, keys=b"", network=1, count=2):
+def nvs_with_record(role, generation, keys=b"", network=1, count=2, profile_digest=None):
     """A partition image holding one credential record, as an installed board does."""
     record = credential_blob(role, network, 1 if role == 1 else 2, 1, count, generation,
-                             (bytes(32) + keys) if role == 1 else bytes(65 + 16))
+                             (bytes(32) + keys) if role == 1 else bytes(65 + 16), profile_digest=profile_digest)
     return render_nvs(nvs_partition_gen, board_entries(b"role", record))
 
 
@@ -296,6 +312,16 @@ class LineageTests(unittest.TestCase):
         self.assertEqual((1, 1, 2, generation_id(self.old), self.live),
                          (record["role"], record["network"], record["count"], record["generation"], record["keys"]))
         self.assertIsNone(credential_record(b"\xff" * NVS_SIZE))
+
+    def test_profile_bound_gateway_record_crosses_an_nvs_page(self):
+        digest = bytes(range(32))
+        keys = bytes(range(16)) * 128
+        record = credential_blob(1, 1, 1, 1, 128, self.old, bytes(32) + keys, profile_digest=digest)
+        padding = (("padding", "namespace", "", ""), ("fill", "data", "hex2bin", bytes(2200).hex()))
+        image = render_nvs(nvs_partition_gen, padding + board_entries(b"role", record))
+        self.assertNotIn(record, image)  # The NVS page header and chunk entries split the record.
+        parsed = credential_record(image)
+        self.assertEqual((keys, digest), (parsed["keys"], parsed["profile_digest"]))
 
     def test_descendant_installs_and_rollback_or_foreign_generation_is_refused(self):
         board, image = nvs_with_record(2, self.old), nvs_with_record(2, self.new)
@@ -313,6 +339,21 @@ class LineageTests(unittest.TestCase):
             check_lineage(board, image, None)
         check_lineage(board, image, None, allow_reinstate=True)
         check_lineage(image, board, None)  # Revoking more is always allowed.
+
+    def test_same_generation_cannot_change_or_drop_its_profile_binding(self):
+        board = nvs_with_record(2, self.old, profile_digest=b"\x01" * 32)
+        for digest in (None, b"\x02" * 32):
+            image = nvs_with_record(2, self.old, profile_digest=digest)
+            with self.assertRaisesRegex(ValueError, "changed within the same credential generation"):
+                check_lineage(board, image, None, allow_unrelated=True)
+        check_lineage(board, board, None)
+
+    def test_unreadable_installed_record_requires_explicit_lineage_override(self):
+        board = nvs_with_record(2, self.old).replace(b"AL07", b"AL08", 1)
+        image = nvs_with_record(2, self.new)
+        with self.assertRaisesRegex(ValueError, "installed credential generation could not be read"):
+            check_lineage(board, image, {"ancestors": [generation_id(self.old)]})
+        check_lineage(board, image, None, allow_unrelated=True)
 
     def test_image_must_match_its_manifest_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -396,7 +437,7 @@ class SecureInstallTests(unittest.TestCase):
     def setUp(self):
         self.table = self.with_checksum(b"".join(self.entries()))
         self.firmware = b"\xe9alora_v7cfg\0alora_nvs\0event=SECURE_PROFILE,"
-        self.image = render_nvs(nvs_partition_gen, board_entries(b"mock role", b"mock credential"))
+        self.image = nvs_with_record(2, bytes(range(16)))
         self.fixture = InstallerFixture(self.table, self.firmware)
 
     def run_install(self, apply=False, **options):
@@ -488,6 +529,16 @@ class SecureInstallTests(unittest.TestCase):
                     self.run_install(apply=True, migrate=True)
                 self.assertEqual([], self.writes())
 
+    def test_migration_refuses_to_overwrite_an_existing_generation(self):
+        self.fixture.flash[DEFAULT_NVS] = self.image
+        current = nvs_with_record(2, bytes(range(16, 32)))
+        self.fixture.flash[TARGET] = current
+        self.image = None
+        with self.assertRaisesRegex(ValueError, "migration requires an unused"):
+            self.run_install(apply=True, migrate=True, replace=True)
+        self.assertEqual(current, self.fixture.flash[TARGET])
+        self.assertEqual([], self.writes())
+
     def test_empty_initialized_page_is_distinct_from_used_or_erased_entry(self):
         page = nvs_partition_gen.Page(0, nvs_partition_gen.Page.VERSION2)
         initialized = bytes(page.page_buf).ljust(NVS_SIZE, b"\xff")
@@ -543,6 +594,43 @@ class SecureInstallTests(unittest.TestCase):
         self.assertEqual([], self.writes())
         self.assertIn("read back", self.run_install(apply=True, replace=True,
                                                     manifest={"ancestors": [generation_id(old)]}))
+
+    def test_install_checks_profile_manifest_role_and_firmware_before_connecting(self):
+        generation = bytes(range(16))
+        profile = {"frequency_khz": 915000, "tx_power_dbm": -5, "payload_bytes": 32, "regional_profile_id": 2}
+        manifest = {"format": 2, "generation": generation_id(generation), "network_profile": profile,
+                    "network": 1, "gateway": 1}
+        record = credential_blob(2, 1, 2, 1, 1, generation, bytes(81),
+                                 profile_digest=network_profile_digest(profile))
+        role = config_blob(2, 1, 2, 1, 3000, tx_power_dbm=-5, **RF)
+        self.image = render_nvs(nvs_partition_gen, board_entries(role, record))
+        with self.assertRaisesRegex(ValueError, "cannot load profile-bound credentials"):
+            self.run_install(manifest=manifest)
+        self.firmware += PROFILE_BINDING_FIRMWARE
+        self.fixture.firmware = self.firmware
+        for changed, message in ((None, "require their generation manifest"),
+                                 ({**manifest, "network_profile": {}}, "invalid network profile"),
+                                 ({**manifest, "network": 2}, "differs from the manifest"),
+                                 ({**manifest, "network_profile": {**profile, "payload_bytes": 48}},
+                                  "differs from the manifest")):
+            with self.assertRaisesRegex(ValueError, message):
+                self.run_install(manifest=changed)
+        wrong_role = config_blob(2, 1, 2, 1, 3000, tx_power_dbm=-5, payload_bytes=48, **RF)
+        matching_image = self.image
+        self.image = render_nvs(nvs_partition_gen, board_entries(wrong_role, record))
+        with self.assertRaisesRegex(ValueError, "role record network profile differs"):
+            self.run_install(manifest=manifest)
+        paired_with_wrong_node = config_blob(2, 1, 3, 1, 3000, tx_power_dbm=-5, **RF)
+        self.image = render_nvs(nvs_partition_gen, board_entries(paired_with_wrong_node, record))
+        with self.assertRaisesRegex(ValueError, "role record identity differs"):
+            self.run_install(manifest=manifest)
+        corrupt_role = role[:-1] + bytes([role[-1] ^ 1])
+        self.image = render_nvs(nvs_partition_gen, board_entries(corrupt_role, record))
+        with self.assertRaisesRegex(ValueError, "role record checksum"):
+            self.run_install(manifest=manifest)
+        self.assertEqual([], self.fixture.events)
+        self.image = matching_image
+        self.assertIn("read back", self.run_install(apply=True, manifest=manifest))
 
 if __name__ == "__main__":
     unittest.main()

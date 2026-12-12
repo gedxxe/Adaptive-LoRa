@@ -86,12 +86,14 @@ void FirmwareRuntime::status() {
         radio_.initialized() ? radio_.chip() : "N/A", kFirmwareVersion, unsigned(multiclient::kWireVersion), kBuildId,
         static_cast<int>(esp_reset_reason()), log_.dropped(), profile, unsigned(kLoopWatchdog));
     log_.text(line);
+    const bool legacyCredentials = security_.population() && !security_.profileBound();
     std::snprintf(line, sizeof(line),
         "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u"
-        ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32,
+        ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32 ",profile_binding=%s%s",
         unsigned(multiclient::kScheduleVersion), unsigned(payload_.pending()),
         unsigned(syntheticWorkload()), security_.generationTag(), link_ ? link_->telemetry().session : 0u,
-        security_.sessionFloor());
+        security_.sessionFloor(), security_.profileBound() ? "bound" : legacyCredentials ? "legacy" : "unavailable",
+        legacyCredentials ? ",warning=legacy_unbound_profile" : "");
     log_.text(line);
     // The effective radio settings: provisioned RF values, fixed modulation
     // and the board profile that bounds them.
@@ -335,17 +337,24 @@ SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length)
     return payload_.submit(bytes, length);
 }
 
-bool FirmwareRuntime::receivePayload(void* context, const PayloadDelivery& packet) {
-    auto& log = static_cast<FirmwareRuntime*>(context)->log_;
+SinkResult FirmwareRuntime::receivePayload(void* context, const PayloadDelivery& packet) {
+    auto& runtime = *static_cast<FirmwareRuntime*>(context);
+    if (!runtime.recordSink_ && runtime.receiver_) {
+        return runtime.receiver_(runtime.receiverContext_, packet) ? SinkResult::ACCEPTED : SinkResult::REFUSED;
+    }
+    const auto result = runtime.recordSink_ ? RecordSink::deliver(runtime.recordSink_, packet) : SinkResult::ACCEPTED;
+    if (!sinkAcknowledges(result) || result == SinkResult::DUPLICATE) return result;
     char line[256];
     // The secure profile never logs payload bytes.
     const int written = std::snprintf(line, sizeof(line),
         "event=APP_PAYLOAD,source_id=%u,boot_id=%" PRIu32 ",frame_id=%" PRIu32 ",bytes=%u",
-        packet.source, packet.clientBoot, packet.frame, packet.size);
-    if (written < 0 || size_t(written) >= sizeof(line)) return false;
+        unsigned(packet.source), packet.clientBoot, packet.frame, unsigned(packet.size));
+    auto& log = runtime.log_;
     const auto drops = log.dropped();
-    log.text(line);
-    return log.dropped() == drops;
+    if (written >= 0 && size_t(written) < sizeof(line)) log.text(line);
+    if (runtime.recordSink_) return result;  // Diagnostics cannot veto an application decision.
+    return written >= 0 && size_t(written) < sizeof(line) && log.dropped() == drops ?
+        SinkResult::ACCEPTED : SinkResult::REFUSED;
 }
 
 void FirmwareRuntime::queueSample(uint64_t now) {

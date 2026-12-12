@@ -6,6 +6,9 @@
 #include "common/protocol/secure_crypto.h"
 
 namespace adaptive_lora {
+constexpr size_t kNetworkProfileDigestBytes = 32;
+bool networkProfileDigest(const DeviceConfig& config, uint8_t (&digest)[kNetworkProfileDigestBytes]);
+
 // The unencrypted schedule codec is internal to v7. Only this envelope is
 // allowed to cross the radio boundary with the secure build.
 class SecureLink {
@@ -20,6 +23,7 @@ public:
     // The first 4 bytes of SHA-256 over the credential generation, the
     // public name that generation.json records (ADR-072). Zero before load.
     uint32_t generationTag() const { return generationTag_; }
+    bool profileBound() const { return profileBound_; }
     bool floorPersisted() const { return floorPersisted_; }
     bool sameEpoch(const uint8_t* epoch) const;
     bool retiredEpoch(const uint8_t* epoch) const;
@@ -51,9 +55,11 @@ private:
     uint32_t floor_ = 0;
     uint32_t generationTag_ = 0;
     bool floorPersisted_ = true;
+    bool profileBound_ = false;
     uint16_t population_ = 0;
     secure::Crypto crypto_;
-    uint8_t record_[recordPrefix + secure::privateKeyBytes + multiclient::kPopulationLimit * secure::keyBytes]{};
+    uint8_t record_[recordPrefix + secure::privateKeyBytes + multiclient::kPopulationLimit * secure::keyBytes +
+                    kNetworkProfileDigestBytes]{};
     uint8_t epoch_[secure::epochBytes]{};
     uint8_t retired_[secure::epochBytes]{};
     uint8_t confirmed_[secure::epochBytes]{};

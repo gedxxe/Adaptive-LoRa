@@ -1,0 +1,32 @@
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 21 tests
+
+Processing test_runtime in native environment
+--------------------------------------------------------------------------------
+Building...
+Library Manager: Installing throwtheswitch/Unity @ 2.6.1
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Library Manager: Unity@2.6.1 has been installed!
+Testing...
+test\test_runtime\test_main.cpp:497: provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display	[PASSED]
+test\test_runtime\test_main.cpp:498: status_reports_release_wire_profile_watchdog_and_policy	[PASSED]
+test\test_runtime\test_main.cpp:499: loop_watchdog_starts_after_setup_even_when_the_radio_fails	[PASSED]
+test\test_runtime\test_main.cpp:500: provisioned_settings_reach_the_radio_schedule_and_report	[PASSED]
+test\test_runtime\test_main.cpp:501: legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent	[PASSED]
+test\test_runtime\test_main.cpp:502: schema_1_and_2_records_keep_the_radio_off_until_reprovisioned	[PASSED]
+test\test_runtime\test_main.cpp:503: duty_cycle_profile_defers_the_first_beacon_after_a_reset	[PASSED]
+test\test_runtime\test_main.cpp:504: invalid_or_newer_records_fail_closed	[PASSED]
+test\test_runtime\test_main.cpp:505: client_workload_and_payload_ceiling_follow_the_record	[PASSED]
+test\test_runtime\test_main.cpp:506: config_save_in_provisioning_verifies_and_waits_for_reboot	[PASSED]
+test\test_runtime\test_main.cpp:507: running_node_refuses_config_save_and_registry_overflow	[PASSED]
+test\test_runtime\test_main.cpp:508: serial_input_is_bounded_per_loop_and_spans_loops	[PASSED]
+test\test_runtime\test_main.cpp:509: reboot_stops_the_radio_then_restarts_after_the_settle_time	[PASSED]
+test\test_runtime\test_main.cpp:510: gateway_display_stays_off_the_bus_during_beacon_and_requests	[PASSED]
+--------------- native:test_runtime [PASSED] Took 245.84 seconds ---------------
+
+=================================== SUMMARY ===================================
+Environment    Test          Status    Duration
+-------------  ------------  --------  ------------
+native         test_runtime  PASSED    00:04:05.837
+================= 14 test cases: 14 succeeded in 00:04:05.837 =================
+Exit code 0

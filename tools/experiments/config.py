@@ -15,6 +15,7 @@ ADAPTIVE_SF_POLICIES = ("LEGACY", "MARGIN_EWMA", "MARGIN_KALMAN")
 SF_POLICIES = ("FIXED_SF7", "FIXED_SF8", "FIXED_SF9", "FIXED_SF10", "FIXED_LINK",
                *ADAPTIVE_SF_POLICIES)
 ACCESS_POLICIES = ("ROTATION", "FRESHNESS", "FR_GW_DUTY_RATIO", "FR_GW_DUTY_LINEAR",
+                   "ROTATION_IDLE_EXEMPT", "FRESHNESS_IDLE_EXEMPT",
                    "FR_COST", "FR_NO_LEARN", "FR_UNIFORM",
                    "FR_NO_REVISIT", "FR_NO_GUARD", "MAX_AGE", "EDF_DEADLINE",
                    "MAX_NORM_AGE", "ALOHA")
@@ -38,7 +39,9 @@ CLIENT_COLUMNS = (
     "delivered_distinct", "app_delivery_ratio", "aoi_mean_s", "aoi_norm_mean", "peak_aoi_mean_s",
     "deadline_miss_ratio", "gap_max_s", "first_delivery_s", "sf_changes", "tx_s_per_h",
 )
-RUN_METRICS = set(RUN_COLUMNS[8:])
+REQUEST_BOOST_METRICS = ("idle_boost_s_per_h", "positions_lost_to_idle_boost_per_beacon",
+                         "positions_per_beacon")
+RUN_METRICS = set(RUN_COLUMNS[8:]) | set(REQUEST_BOOST_METRICS)
 CLIENT_METRICS = ("aoi_norm_mean", "app_delivery_ratio")
 
 DEFAULTS = {
@@ -51,6 +54,7 @@ DEFAULTS = {
 }
 ENERGY_KEYS = {"energy_tx_ma", "energy_rx_ma", "energy_v", "energy_source"}
 SCENARIO_KEYS = DEFAULTS.keys() | ENERGY_KEYS | {
+    "request_boost_metrics",
     "model_duty_ppm", "deadline_mix", "burst_rate_factor", "burst_on_s", "burst_off_s",
     "aloha_sf", "capture_db",
 }
@@ -104,6 +108,7 @@ class Scenario:
     hours: float
     trace: bool
     sweeps: dict
+    request_boost_metrics: bool = False
 
 
 @dataclass(frozen=True)
@@ -278,6 +283,8 @@ def _scenario(base):
                            ("timing_jitter_us", 0, 100_000)):
         _number(values[key], key, low, high)
     _number(values["trace"], "trace", 0, 1, integer=True)
+    if "request_boost_metrics" in values:
+        _number(values["request_boost_metrics"], "request_boost_metrics", 0, 1, integer=True)
     for key, low in (("burst_rate_factor", 1), ("burst_on_s", 0), ("burst_off_s", 0), ("capture_db", 0)):
         if key in values:
             _number(values[key], key, low, positive=key in {"burst_on_s", "burst_off_s"})
@@ -296,7 +303,8 @@ def _scenario(base):
 
     scenario_text = "".join(f"{key}={encode(value)}\n" for key, value in sorted(values.items()))
     return Scenario(sha256(scenario_text.encode()).hexdigest(), scenario_text,
-                    values["clients"], values["hours"], bool(values["trace"]), {})
+                    values["clients"], values["hours"], bool(values["trace"]), {},
+                    bool(values.get("request_boost_metrics", 0)))
 
 
 def expand_scenarios(base, factors, blocks):

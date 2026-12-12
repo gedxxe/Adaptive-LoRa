@@ -78,7 +78,7 @@ private:
     size_t adrIndex(uint8_t slot) const;
     uint32_t opportunity(uint8_t slot) const;
     multiclient::Roster nextGroup(multiclient::Rotation& rotation, uint32_t frame, uint64_t now) const;
-    void selectGroup(const multiclient::Roster& group, uint16_t next);
+    void commitGroupTurn();
     bool expectedSecurePacket(const RadioEvent& event, uint64_t receivedAt) const;
     bool replacesUnconfirmedAnchor(uint64_t start, uint32_t frame) const;
     SecureLink& security_;

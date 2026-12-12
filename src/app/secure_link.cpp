@@ -10,7 +10,8 @@ using namespace multiclient;
 namespace {
 constexpr char credentialNamespace[] = "alora_sec";
 constexpr char credentialRecord[] = "v7";
-constexpr uint8_t format[] = {'A', 'L', '0', '7'};
+constexpr uint8_t legacyFormat[] = {'A', 'L', '0', '7'};
+constexpr uint8_t boundFormat[] = {'A', 'L', '0', '8'};
 constexpr uint8_t requestLabel[] = "Adaptive-LoRa/v7/request";
 constexpr uint8_t dataLabel[] = "Adaptive-LoRa/v7/data";
 constexpr uint8_t zero[challengeBytes]{};
@@ -39,16 +40,27 @@ bool gatewayMessage(MessageType type) {
 }
 }
 
+bool networkProfileDigest(const DeviceConfig& config, uint8_t (&digest)[kNetworkProfileDigestBytes]) {
+    uint8_t profile[7];
+    put32(profile, config.rf.frequencyKhz);
+    profile[4] = uint8_t(config.rf.txPowerDbm);
+    profile[5] = config.payloadCeiling;
+    profile[6] = uint8_t(config.site.profile);
+    return mbedtls_sha256(profile, sizeof(profile), digest, 0) == 0;
+}
+
 const char* SecureLink::load(ConfigStorage& storage, const DeviceConfig& device, Entropy entropy) {
     population_ = 0;
     generationTag_ = 0;
+    profileBound_ = false;
     config_ = device;
     if (validateConfig(device) || !storage.begin(credentialNamespace, true)) return "security_missing";
     const size_t length = storage.getBytesLength(credentialRecord);
     const bool read = length >= recordPrefix && length <= sizeof(record_) &&
         storage.getBytes(credentialRecord, record_, length) == length;
     storage.end();
-    if (!read || std::memcmp(record_, format, sizeof(format)) ||
+    const bool bound = read && !std::memcmp(record_, boundFormat, sizeof(boundFormat));
+    if (!read || (!bound && std::memcmp(record_, legacyFormat, sizeof(legacyFormat))) ||
         record_[4] != uint8_t(device.role) || get16(record_ + 5) != device.networkId ||
         get16(record_ + 7) != device.gatewayId || get16(record_ + 9) != device.nodeId ||
         equal(record_ + 12, zero, epochBytes)) return "security_invalid_record";
@@ -56,7 +68,12 @@ const char* SecureLink::load(ConfigStorage& storage, const DeviceConfig& device,
     if (!count || count > kPopulationLimit || (!isGateway() && !registeredClient(device.nodeId, device.gatewayId, count)))
         return "security_invalid_registry";
     const size_t expected = recordPrefix + (isGateway() ? privateKeyBytes + count * keyBytes : publicKeyBytes + keyBytes);
-    if (length != expected) return "security_invalid_length";
+    if (length != expected + (bound ? kNetworkProfileDigestBytes : 0)) return "security_invalid_length";
+    if (bound) {
+        uint8_t profileDigest[kNetworkProfileDigestBytes];
+        if (!networkProfileDigest(device, profileDigest)) return "security_unavailable";
+        if (!equal(profileDigest, record_ + expected, sizeof(profileDigest))) return "security_profile_mismatch";
+    }
     const uint8_t* keys = record_ + recordPrefix + (isGateway() ? privateKeyBytes : publicKeyBytes);
     const uint16_t slots = isGateway() ? count : 1;
     bool present = false;
@@ -69,6 +86,7 @@ const char* SecureLink::load(ConfigStorage& storage, const DeviceConfig& device,
     if (!present || !crypto_.begin(isGateway(), record_ + recordPrefix, entropy)) return "security_unavailable";
     if (isGateway()) mbedtls_platform_zeroize(record_ + recordPrefix, privateKeyBytes);
     population_ = count;
+    profileBound_ = bound;
     storage_ = &storage;
     uint8_t digest[32];
     generationTag_ = mbedtls_sha256(record_ + 12, epochBytes, digest, 0) ? 0 :

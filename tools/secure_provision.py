@@ -52,7 +52,11 @@ BAND_FILTER_FLAG = 0x01
 # its manifest, or a generation that is not a descendant of the one on the
 # board (ADR-072).
 MANIFEST = "generation.json"
-MANIFEST_FORMAT = 1
+MANIFEST_FORMAT = 2
+LEGACY_MANIFEST_FORMAT = 1
+CREDENTIAL_MAGIC = b"AL08"
+LEGACY_CREDENTIAL_MAGIC = b"AL07"
+PROFILE_DIGEST_BYTES = 32
 SESSION_NAMESPACE = "alora_ses"  # Gateway session order (ADR-071).
 
 # A deployment profile describes one network. It holds no secrets. Version 2
@@ -86,10 +90,14 @@ def config_blob(role, network, node, gateway, interval, *, rf_profile, antenna_g
     body = struct.pack("<IHBBHHHBBIIbBBBhH", CONFIG_MAGIC, CONFIG_SCHEMA, role, WORKLOADS[workload], network, node,
                        gateway, payload_bytes, BAND_FILTER_FLAG if band_filter else 0, interval, frequency_khz,
                        tx_power_dbm, profile["id"], profile["revision"], 0, antenna_gain_ddbi, feeder_loss_ddb)
+    return body + struct.pack("<I", config_checksum(body))
+
+
+def config_checksum(body):
     checksum = 2166136261
     for byte in body:
         checksum = ((checksum ^ byte) * 16777619) & 0xFFFFFFFF
-    return body + struct.pack("<I", checksum)
+    return checksum
 
 
 def validate_settings(network, gateway, clients, revoked, interval, frequency_khz, tx_power_dbm, payload_bytes,
@@ -160,8 +168,25 @@ def load_profile(path):
             "band_filter": settings["band_filter"]}
 
 
-def credential_blob(role, network, node, gateway, clients, generation, key_material):
-    return struct.pack("<4sBHHHB", b"AL07", role, network, gateway, node, clients) + generation + key_material
+def network_profile_digest(profile):
+    """SHA-256 of the seven canonical network profile bytes."""
+    frequency, power, ceiling, region = (profile[name] for name in
+        ("frequency_khz", "tx_power_dbm", "payload_bytes", "regional_profile_id"))
+    if (any(type(value) is not int for value in (frequency, power, ceiling, region))
+            or not MIN_FREQUENCY_KHZ <= frequency <= MAX_FREQUENCY_KHZ
+            or not MIN_TX_POWER_DBM <= power <= MAX_TX_POWER_DBM
+            or not 1 <= ceiling <= MAX_PAYLOAD_BYTES
+            or region not in {value["id"] for value in regional_profiles.PROFILES.values()}):
+        raise ValueError("invalid network profile settings")
+    return hashlib.sha256(struct.pack("<IbBB", frequency, power, ceiling, region)).digest()
+
+
+def credential_blob(role, network, node, gateway, clients, generation, key_material, *, profile_digest=None):
+    magic = LEGACY_CREDENTIAL_MAGIC if profile_digest is None else CREDENTIAL_MAGIC
+    if profile_digest is not None and len(profile_digest) != PROFILE_DIGEST_BYTES:
+        raise ValueError("invalid network profile digest size")
+    return (struct.pack("<4sBHHHB", magic, role, network, gateway, node, clients) + generation + key_material
+            + (profile_digest or b""))
 
 
 def generation_id(generation):
@@ -192,7 +217,8 @@ def load_manifest(directory):
         manifest = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise ValueError(f"cannot read {path.name} in the previous generation: {error}") from error
-    if manifest.get("format") != MANIFEST_FORMAT or not isinstance(manifest.get("ancestors"), list):
+    if (manifest.get("format") not in (LEGACY_MANIFEST_FORMAT, MANIFEST_FORMAT)
+            or not isinstance(manifest.get("ancestors"), list)):
         raise ValueError(f"{path.name} has an unsupported format")
     return manifest
 
@@ -252,6 +278,9 @@ def provision(directory, network, gateway, clients, revoked, interval, *, binary
     radio = {"frequency_khz": frequency_khz, "tx_power_dbm": tx_power_dbm, "payload_bytes": payload_bytes,
              "rf_profile": rf_profile, "antenna_gain_ddbi": antenna_gain_ddbi, "feeder_loss_ddb": feeder_loss_ddb,
              "band_filter": band_filter}
+    network_profile = {"frequency_khz": frequency_khz, "tx_power_dbm": tx_power_dbm, "payload_bytes": payload_bytes,
+                       "regional_profile_id": regional_profiles.PROFILES[rf_profile]["id"]}
+    digest = network_profile_digest(network_profile)
     directory = directory.resolve()
     checkout = Path(__file__).resolve().parents[1]
     if directory == checkout or checkout in directory.parents:
@@ -277,15 +306,17 @@ def provision(directory, network, gateway, clients, revoked, interval, *, binary
     # The Gateway does not sample; its record names the application workload.
     names = [f"gateway-{gateway}.{suffix}"]
     write_board(directory / names[0], config_blob(1, network, gateway, gateway, interval, **radio),
-                credential_blob(1, network, gateway, gateway, clients, generation, gateway_keys), generator,
+                credential_blob(1, network, gateway, gateway, clients, generation, gateway_keys,
+                                profile_digest=digest), generator,
                 gateway_session_floor)
     for node, pair_key in credentials.items():
         names.append(f"client-{node}.{suffix}")
         write_board(directory / names[-1],
                     config_blob(2, network, node, gateway, interval, workload=workload, **radio),
-                    credential_blob(2, network, node, gateway, clients, generation, verifying + pair_key), generator)
+                    credential_blob(2, network, node, gateway, clients, generation, verifying + pair_key,
+                                    profile_digest=digest), generator)
     manifest = {"format": MANIFEST_FORMAT, "network": network, "gateway": gateway,
-                "generation": generation_id(generation), **lineage,
+                "generation": generation_id(generation), "network_profile": network_profile, **lineage,
                 "revoked": sorted(revoked), "clients": sorted(credentials),
                 "gateway_session_floor": gateway_session_floor or 0,
                 "images": {name: hashlib.sha256((directory / name).read_bytes()).hexdigest() for name in names}}

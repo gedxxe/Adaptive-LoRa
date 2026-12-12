@@ -7,16 +7,16 @@
 |---|---|
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Firmware image | `heltec_wifi_lora_32_V3_secure`, the only image. ESP32 build passed: 488,992 B image, 56,896 B static RAM, 475,564 B program flash. CI builds six option sets with project warnings as errors and a size budget ([CI](CI.md)). |
-| Native tests | 407/407 cases passed with the defaults (iteration 066, lane D), none skipped: SF policy 18, airtime 6, NVS store 60, bench acceptance 3, delivery 28, display 5, host experiments 3, fault injection 16, frame codec 18, fuzz 5, bounded queue exploration 4, console 12, radio driver 79, recovery 19, role record 26, rotation 10, runtime 13, scheduler 9, wire v7 51, logger 8, SX1262 adapter 14. Before the ERR-120 test, 399/399 passed with the defaults and with every SF option in CI run 48731990506, and every suite also under ASan and UBSan. The opt-in long soak (seeds 41–48, two SF rules) passes since ADR-078 (iteration 061). |
-| Python tests | 186/188 passed, 2 skipped (matplotlib and scipy are not in the project Python; CI installs them and skips none): checker 35, provisioning and installer 31, experiment framework 25, experiment replay 2, CI tools 17, capture 15, experiment engine 11, frame model 8, ADR shadow 7, airtime model 6, research sync 5, reproducible build 5, freshness model 4, module layers 4, host experiments 3, stack report 3, ADR simulator 2. The consistency checker passed. |
-| Provisioning | Role record schema 3 with a regional RF profile and credentials in the dedicated `alora_nvs` partition; schema 1 and 2 still load but never transmit. Records come from a deployment profile; each generation has a manifest, and the installer checks its lineage and revocations. Installation, migration from the default `nvs` and replacement passed host checks against a simulated board. Physical upload is pending. |
-| Toolchain | PlatformIO 6.1.19 on the workstations and 6.2.0 in CI, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
-| CI | GitHub Actions on every pull request, nightly and for tags; run 48684367998 passed all 16 pull request jobs. Required checks are not enabled yet (owner setting). [CI](CI.md) |
+| Firmware image | `heltec_wifi_lora_32_V3_secure`. Clean Windows build at `f033f61` returned 0 with a 479,616 B image, 54,120 B static RAM and 466,072 B program flash. CI verifies six option sets. [CI](CI.md) |
+| Native tests | Fresh Windows checkout at `f033f61`: 422/422 passed in both the default and all-SF-option suites. GitHub Nightly at `d7a437e` also passed the 240-run HOST_SM matrix. [Build record](BUILD_MEMORY.md#iteration-067-shots-19-reconciliation) |
+| Python tests | 222 passed out of 223 in the fresh Windows checkout at `f033f61`. The RadioLib check skipped before its library source was installed and passed in the separate six-case airtime suite after the build. |
+| Provisioning | Role schema 3 plus AL08 credentials and manifest format 2. AL07 still loads with a warning. Schema 1 and 2 stay RF-disabled. Migration and rollback need a board run. [Secure deployment](SECURE_DEPLOYMENT.md) |
+| Toolchain | PlatformIO 6.2.0 in clean Windows verification and CI, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
+| CI | Main CI 48898517391 passed 16 jobs on `e0449f0`. Dependency review skipped. Exact-candidate checks and the schedule observation are tracked in [readiness](RELEASE_READINESS.md). |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
 
-**SOFTWARE VERIFIED / HARDWARE VALIDATION PENDING.** Release `0.3.0-alpha.1`
+**HARDWARE VALIDATION PENDING.** Release `0.3.0-alpha.1`
 builds one wire-v7 image for every board (ADR-056), keeps the role and
 credentials in a partition that the Arduino core never formats (ADR-057),
 and resets a board whose loop stops for 5 s. None of these has run on the
@@ -48,7 +48,7 @@ on a plaintext image.
 | After a Gateway start, every stationary Client delivers within 400 frames (100 min), including those that need SF10 | Stationary 128-Client soak: seed 42 in the native suite, and the opt-in sweep over seeds 41–48 with two ADR rules (iteration 061). The last first delivery came at frame 310 (ERR-095, ERR-117, ADR-060, ADR-078). Model, not RF. |
 | A Grant that the Gateway fails to send cannot reset an active Client's SF search | Native test with missed Grant slots during an SF9 search (ERR-093). |
 | A Gateway loop stall across a receive slot does not move the SF, a lower-SF trial without a receipt returns to the confirmed SF, and a Client that loses contact during a downshift trial resumes at its confirmed SF | Native tests over the production state machines (ERR-050, ERR-059, ERR-053). Each test fails when its rule is removed from the source. |
-| The role record's frequency, TX power, payload ceiling and workload reach the radio, the schedule and the sample path; a schema 1 record boots with the former values; an invalid or newer record keeps the radio off | Native tests of the codec (golden vectors shared with the provisioning tool, a seeded round-trip property), the console, the SX1262 adapter and the runtime boot paths (ADR-063). |
+| The role record settings reach the radio, schedule and sample path. Schemas 1 and 2 load with RF disabled. Invalid or newer records keep RF disabled | Native tests of the codec (golden vectors shared with the provisioning tool, a seeded round-trip property), the console, the SX1262 adapter and the runtime boot paths (ADR-063). |
 | Every payload ceiling from 1 to 64 B serves all 128 registry positions once per sweep at each DATA SF | Native test over the production selector and the firmware reservation. Model, not RF. |
 | Firmware modules depend only downward, without cycles, and SDK headers stay in adapters | `tools/test_architecture.py` over the include graph (ADR-064). |
 | A role record without a valid regional RF profile never transmits; every transmission is admitted by one airtime accountant; a reset cannot reopen a budget; a network the profile cannot carry is refused | Native tests of the profile checks, the accountant, frame admission and schedule feasibility, with red runs (ERR-101, ADR-065, ADR-066). The `ID_920_923` limits were checked against the official documents. Bench values NOT MEASURED. |
@@ -65,7 +65,7 @@ on a plaintext image.
 | Credentials survive a format of the default `nvs` partition | The firmware opens only `alora_nvs` (ADR-057). A native test runs the production `Preferences` adapter over a host stand-in and checks that every open names `alora_nvs` and that a record in the default `nvs` is ignored. The installer's host tests cover an empty, foreign and occupied target, readback, migration and replacement. Physical test pending (B6). |
 | A stopped loop resets the board | The runtime enables the task watchdog at the end of setup and reports it. Native tests check that it starts after the radio start, also when the radio fails (ERR-098). The reset itself is NOT MEASURED (B6). |
 | The capture tools record nine streams and join them into one row per Client per frame | Simulated serial ports and synthetic logs. |
-| Two clean builds of one commit give the same firmware image | Iteration 049: two builds in separate build directories gave the same SHA-256 as the default build. Not repeated after the iteration 050 and 051 policy changes. Host builds only. |
+| Two clean builds of one commit give the same firmware image | Main Nightly 48797063502 verified this on `b352003`. The release gate requires a successful Nightly for its exact tag commit. |
 
 [Capacity tables](SCHEDULED_LINK.md#frame-capacity) · [Build and test records](BUILD_MEMORY.md) · [Requirements, failure modes and readiness](ASSURANCE.md)
 
