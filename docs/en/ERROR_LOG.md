@@ -2484,3 +2484,11 @@ verification without checking the exact candidate's full Nightly.
 ADR-087 makes exact main CI and Nightly jobs prerequisites. The evidence
 command accepted the completed pair on `b352003` and refused
 `e0449f0`, which had main CI and no matching Nightly at inspection.
+
+## ERR-129 — A research evidence link resolved to a directory
+
+Severity LOW. Iteration 067. Release verification run 48917933014 on
+PR #39 failed `test_markdown_links_resolve_to_files` because the H19
+evidence link targeted its archive directory. Link the manifest,
+run summaries, paired statistics and hashes as files. The failed
+run skipped packaging and publish.

@@ -723,7 +723,10 @@ duty scenarios but missed the delivery and deadline gates under
 control loss. Compact feedback retained cumulative receipts and
 missed the joint age gate. Neither changes the firmware calendar.
 [Preregistered plan and source](https://github.com/gedxxe/Adaptive-LoRa/tree/b909588f455291fcffa1a3e234d9191b112d1f42/tools/experiments) ·
-[Manifest, raw run summaries, paired statistics and hashes](../../logs/test/iteration-066-control-experiments/)
+[Manifest](../../logs/test/iteration-066-control-experiments/manifest.json) ·
+[Raw run summaries](../../logs/test/iteration-066-control-experiments/runs.csv.gz) ·
+[Paired statistics](../../logs/test/iteration-066-control-experiments/stats.csv.gz) ·
+[Hashes](../../logs/test/iteration-066-control-experiments/SHA256SUMS)
 
 ## Next steps
 
