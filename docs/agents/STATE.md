@@ -38,8 +38,13 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   rules query returned no rule.
 - The lead owns this scoped branch. Local commands and detailed
   inventories are under `artifacts/reconciliation/` in its checkout.
-  Check the build record, then resolve the latest commit and PR checks
-  before resuming any job. Retain the existing worker worktrees.
+  The same directory contains `native.log`, `native-sf.log`,
+  `host-sm.log`, `long-soak.log` and `model-full.log`. Resume the model
+  in `model-checkout` using each original config and its existing
+  `.pio/experiment-067/<plan>` directory. Check completed manifests
+  and the command exit line before restarting a job.
+  Resolve the latest commit and checks in PR #39 before acting on
+  workflow evidence. Retain the existing worker worktrees.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
@@ -299,7 +304,7 @@ request merges or closes.
 
 | Branch | Owner | Scope | State |
 |---|---|---|---|
-| `gedxxe/claude-reconcile-shots-1` | Solo lead | Iteration 067 | Match the latest PR head to the checks and readiness record before merge |
+| `gedxxe/claude-reconcile-shots-1` | Solo lead | Iteration 067, PR #39 | Match the latest PR head to the checks and readiness record before merge |
 
 ## Next
 

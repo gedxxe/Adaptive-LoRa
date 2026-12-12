@@ -150,6 +150,12 @@ scenarios, duration and oracles. For local resumption, set
 `ADAPTIVE_LORA_HOST_EXPERIMENTS` to one seed from 1000 through 1009.
 Use `1` for the full evaluation.
 
+Nightly runs the five fuzz targets in parallel for 900 s each. Every
+target replays its corpus before fuzzing, saves its own successful corpus
+cache, and uploads its transcript and any crash files. A failure in one
+target leaves the other targets running. The earlier combined corpus
+cache has its original retention and key.
+
 The tag workflow publishes a prerelease with:
 
 - `firmware.bin`, `bootloader.bin`, `partitions.bin` and `firmware.elf` of
