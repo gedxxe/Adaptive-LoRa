@@ -171,6 +171,7 @@ bool startAdrFromRequest(AdrState& state, float requestSnr, uint32_t frame, cons
 // Request whose SNR clears the SF9 floor by downMarginDb would also have
 // arrived in an SF9 slot: the position was idle, not out of reach, and the
 // session keeps its SF (ERR-121, ADR-081). A missing SNR proves nothing.
+bool hasSf9RequestMargin(float requestSnr, const AdrParams& params = kAdrParams);
 bool startAdrFromBoostedRequest(AdrState& state, float requestSnr, uint32_t frame,
                                 const AdrParams& params = kAdrParams);
 bool applyAdrReceipt(AdrState& state, uint32_t receipt);

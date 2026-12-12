@@ -477,6 +477,16 @@ struct Network {
             kFirstFrameWork + ((now - kFirstFrameWork) / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs;
         for (; now < end; now += 2000) tick();
     }
+    void missBeacon(bool missSeal) {
+        const auto lattice = kFirstFrameWork + ((now - kFirstFrameWork) / kAdaptivePeriodUs) *
+            kAdaptivePeriodUs + kBeaconSealLeadUs;
+        if (missSeal) gatewayResumeAt = lattice + kBeaconLaunchUs;
+        else {
+            for (; now < lattice; now += 2000) tick();
+            gatewayResumeAt = lattice + kBeaconLaunchUs;
+        }
+        frame();
+    }
     void frames(unsigned count) {
         for (unsigned i = 0; i < count; ++i) {
             if (!client.payload.pending()) submit();
@@ -946,6 +956,23 @@ void idle_client_with_a_strong_request_keeps_its_sf() {
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(kBaseSf, net.clientDataSf.front(), "An idle Client started an SF10 trial");
 }
 
+void missed_beacon_launch_does_not_spend_request_hold() {
+    Network net;
+    net.requestSnr = 0.0f;
+    for (unsigned i = 0; i < kRequestBoostTurns; ++i) net.frame();
+    net.frames(1);
+    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
+    TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, get8Roster(net.beacon));
+    const auto before = get32(net.beacon.bytes + 16);
+    for (unsigned i = 0; i < kRequestBoostHold; ++i) net.missBeacon(false);
+    net.missBeacon(true);
+    TEST_ASSERT_EQUAL_UINT32(before, get32(net.beacon.bytes + 16));
+    net.frame();
+    TEST_ASSERT_EQUAL_UINT32(before + kRequestBoostHold + 2, get32(net.beacon.bytes + 16));
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(phy::maxDataSf, get8Roster(net.beacon),
+                                   "Unlaunched Beacons spent the SF10 Request hold");
+}
+
 // ERR-095. With ADAPTIVE_LORA_REQUEST_SF_START the first DATA of a session
 // uses the lowest SF that the Request margin supports. By default the
 // session starts at SF7 and climbs one SF per opportunity.
@@ -1080,6 +1107,28 @@ void lower_sf_trial_expires_without_a_receipt() {
     TEST_ASSERT_EQUAL_UINT8(8, net.client.link.telemetry().confirmedDataSf);
     for (size_t i = rolledBack; i < net.clientDataSf.size(); ++i)
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(8, net.clientDataSf[i], "The Gateway retried SF7 inside the rollback hold");
+}
+
+void missed_beacon_launch_does_not_age_an_sf_trial() {
+    Network net;
+    startSf7TrialFromConfirmedSf8(net);
+    net.dropForFirstClient = MessageType::ACK_BITMAP;
+    net.frame();
+    net.keepOutput = true;
+    const auto before = get32(net.beacon.bytes + 16);
+    net.missBeacon(false);
+    net.missBeacon(true);
+    TEST_ASSERT_EQUAL_UINT32(before, get32(net.beacon.bytes + 16));
+    // Keep Requests valid so idle recovery does not reset ADR. A missed
+    // Grant gives ADR no observation, leaving only the opportunity deadline.
+    net.skipGrants = kAdrParams.probeReceiptLimit - 1;
+    net.frames(kAdrParams.probeReceiptLimit - 1);
+    TEST_ASSERT_EQUAL_UINT(0, net.skipGrants);
+    TEST_ASSERT_EQUAL_UINT32(before + kAdrParams.probeReceiptLimit + 1, get32(net.beacon.bytes + 16));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, net.outputCount("result=expired"), "An unaired turn aged the SF trial");
+    net.frames(1);
+    TEST_ASSERT_EQUAL_UINT(1, net.outputCount("result=expired"));
+    TEST_ASSERT_EQUAL_UINT8(8, net.clientDataSf.back());
 }
 
 // H11. The Client confirms one SF7 frame of a lower-SF trial, then fades
@@ -1657,11 +1706,13 @@ int main() {
     RUN_TEST(client_beyond_sf9_uplink_joins_through_an_sf10_request_slot);
     RUN_TEST(fresh_client_heard_in_a_boosted_slot_skips_the_climb);
     RUN_TEST(idle_client_with_a_strong_request_keeps_its_sf);
+    RUN_TEST(missed_beacon_launch_does_not_spend_request_hold);
     RUN_TEST(returning_client_resumes_its_confirmed_sf_after_an_outage);
     RUN_TEST(strong_client_keeps_sf7_after_a_lost_first_grant);
     RUN_TEST(fresh_client_with_a_thin_margin_climbs_after_one_miss);
     RUN_TEST(gateway_stall_across_a_primary_slot_does_not_train_adr);
     RUN_TEST(lower_sf_trial_expires_without_a_receipt);
+    RUN_TEST(missed_beacon_launch_does_not_age_an_sf_trial);
     RUN_TEST(outage_during_a_downshift_trial_returns_to_the_previous_sf);
     RUN_TEST(old_grant_cannot_activate_a_restarted_client);
     RUN_TEST(wire_shape_and_gateway_restart_reject_old_requests);

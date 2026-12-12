@@ -1,0 +1,17 @@
+PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=1 -O2 pio test -e native -f test_secure_link
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 21 tests
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_secure_link\test_main.cpp:1678: long_stationary_sweep_reaches_every_client	[PASSED]
+------------ native:test_secure_link [PASSED] Took 19763.32 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment    Test              Status    Duration
+-------------  ----------------  --------  ------------
+native         test_secure_link  PASSED    05:29:23.317
+================== 1 test cases: 1 succeeded in 05:29:23.317 ==================
+exit=0

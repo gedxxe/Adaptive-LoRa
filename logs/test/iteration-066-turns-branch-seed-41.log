@@ -1,0 +1,70 @@
+Revision: daefef3fa99f5a2b0ea6971c29683841e15b57e1
+PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=41 -O2 pio test -e native -f test_secure_link -v
+Collected 21 tests (test_adr_policy, test_airtime, test_bench_acceptance, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+SOAK,secure_128_stationary,seed=41,frames=400,clients=128,tx=4493,data_tx=1179,gateway_accepted=776,client_accepted=775,missing=81,unknown=6,refused=1,gateway_reboots=0,worst_healthy_gap_frames=306
+STATIONARY,seed=41,rule=LEGACY,frames=400,options=none,sf7=74/0/126,sf8=21/0/179,sf9=27/0/231,sf10=6/0/186
+SOAK,secure_128_stationary,seed=41,frames=400,clients=128,tx=4412,data_tx=1153,gateway_accepted=754,client_accepted=752,missing=86,unknown=6,refused=6,gateway_reboots=0,worst_healthy_gap_frames=272
+STATIONARY,seed=41,rule=MARGIN_KALMAN,frames=400,options=none,sf7=74/0/126,sf8=21/0/181,sf9=27/0/230,sf10=6/0/243
+test\test_secure_link\test_main.cpp:1678:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored 
+OK
+
+------------ native:test_secure_link [PASSED] Took 3729.88 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+heltec_wifi_lora_32_V3_secure  test_adr_policy            SKIPPED
+heltec_wifi_lora_32_V3_secure  test_airtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_bench_acceptance      SKIPPED
+heltec_wifi_lora_32_V3_secure  test_config_store          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_delivery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_display               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_experiments           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fault_injection       SKIPPED
+heltec_wifi_lora_32_V3_secure  test_frame_codec           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_fuzz                  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_model_check           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_provisioning_console  SKIPPED
+heltec_wifi_lora_32_V3_secure  test_radio_driver          SKIPPED
+heltec_wifi_lora_32_V3_secure  test_recovery              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_role_config           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_rotation              SKIPPED
+heltec_wifi_lora_32_V3_secure  test_runtime               SKIPPED
+heltec_wifi_lora_32_V3_secure  test_scheduler             SKIPPED
+heltec_wifi_lora_32_V3_secure  test_secure_link           SKIPPED
+heltec_wifi_lora_32_V3_secure  test_serial_logger         SKIPPED
+heltec_wifi_lora_32_V3_secure  test_sx1262_adapter        SKIPPED
+native                         test_adr_policy            SKIPPED
+native                         test_airtime               SKIPPED
+native                         test_bench_acceptance      SKIPPED
+native                         test_config_store          SKIPPED
+native                         test_delivery              SKIPPED
+native                         test_display               SKIPPED
+native                         test_experiments           SKIPPED
+native                         test_fault_injection       SKIPPED
+native                         test_frame_codec           SKIPPED
+native                         test_fuzz                  SKIPPED
+native                         test_model_check           SKIPPED
+native                         test_provisioning_console  SKIPPED
+native                         test_radio_driver          SKIPPED
+native                         test_recovery              SKIPPED
+native                         test_role_config           SKIPPED
+native                         test_rotation              SKIPPED
+native                         test_runtime               SKIPPED
+native                         test_scheduler             SKIPPED
+native                         test_secure_link           PASSED    01:02:09.876
+native                         test_serial_logger         SKIPPED
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 01:02:09.876 ==================
+
+Exit code: 0

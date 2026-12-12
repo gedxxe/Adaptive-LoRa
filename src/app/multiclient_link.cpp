@@ -121,16 +121,23 @@ Roster MulticlientLink::nextGroup(Rotation& rotation, uint32_t frame, uint64_t n
     return rotation.select(config_.gatewayId, payloadCeiling_, profiles, requestSfs);
 }
 
-// The rotation cursor moves when the Beacon completes on air, like the
-// turn count, so a Beacon that misses its launch leaves its group first in
-// line (ERR-120).
-void MulticlientLink::selectGroup(const Roster& group, uint16_t next) {
-    sealedNext_ = next;
-    roster_ = group;
+// Only an on-time Beacon completion counts toward a position's revisit
+// bound, Request hold and ADR deadline (ADR-075, ERR-120).
+void MulticlientLink::commitGroupTurn() {
+    rotation_.next = sealedNext_;
+    ++turns_;
     for (uint8_t i = 0; i < roster_.count; ++i) {
-        ++opportunities_[adrIndex(i)];
-        auto& hold = requestHold_[adrIndex(i)];
+        const auto position = adrIndex(i);
+        const auto turn = ++opportunities_[position];
+        auto& hold = requestHold_[position];
         if (hold) --hold;
+        history_[position].turn(frameId_, turns_);
+        if (adaptDataSf_ && expireAdrProbe(adr_[position], turn)) {
+            char line[96];
+            std::snprintf(line, sizeof(line), "event=ADR_PROBE,frame_id=%" PRIu32
+                ",node_id=%u,result=expired", frameId_, unsigned(roster_.nodes[i].id));
+            log_.text(line);
+        }
     }
 }
 
@@ -621,17 +628,8 @@ void MulticlientLink::sealBeacon(uint64_t now) {
         skipLatticePoint(now);
         return;
     }
-    selectGroup(next, probe.next);
-    if (adaptDataSf_) {
-        for (uint8_t i = 0; i < roster_.count; ++i) {
-            if (expireAdrProbe(adr_[adrIndex(i)], opportunity(i))) {
-                char line[96];
-                std::snprintf(line, sizeof(line), "event=ADR_PROBE,frame_id=%" PRIu32
-                    ",node_id=%u,result=expired", frameId_, unsigned(roster_.nodes[i].id));
-                log_.text(line);
-            }
-        }
-    }
+    sealedNext_ = probe.next;
+    roster_ = next;
     plan_ = Plan{};
     plan_.count = roster_.count;
     security_.beginGatewayFrame();
@@ -693,12 +691,7 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event, const Frame
             beaconAt_ = completedAt;
             phase_ = Phase::REQUEST;
             requestWindowOpen_ = true;
-            // A turn counts once its Beacon completed on air, so a Beacon
-            // that missed its launch spends no position's revisit bound
-            // (ADR-075), and moves no rotation cursor (ERR-120).
-            rotation_.next = sealedNext_;
-            ++turns_;
-            for (uint8_t i = 0; i < roster_.count; ++i) history_[adrIndex(i)].turn(frameId_, turns_);
+            commitGroupTurn();
             return;
         }
         const uint64_t lastTxEnd = completedAt + plan_.feedbackStart(kAttempts - 1) +

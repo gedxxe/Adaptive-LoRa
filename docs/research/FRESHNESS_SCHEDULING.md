@@ -673,6 +673,42 @@ contrasts and full metric families.
 [Squared-age traces](../../logs/test/iteration-064-duty-ratio-trace.log) ·
 [Linear-age traces](../../logs/test/iteration-064-duty-linear-trace.log)
 
+## Idle Request boost (iteration 066)
+
+H20 tested an eight-turn exemption after a validated boosted Request with
+SNR at or above the ADR-081 margin. In 1,160 MODEL runs across six
+scenarios, all 12 contrasts against the matching selector met the
+preregistered MODEL criteria. Mean reserved Request time fell by 5.78 to
+69.14 s per measured hour. The largest upper bound of the paired 95 % t
+intervals was −5.19 s/h. Mean group size rose by 0.012 to 0.561 positions
+per Beacon. Across the matched contrasts, the largest upper bound for
+relative normalized-age loss was +0.0053 %, and the smallest lower bound
+for relative delivery-ratio change was −0.0377 %. Both bounds use the
+matching baseline mean as the denominator.
+
+The candidate passed the ERR-102 join checks. An initial fade check sent
+no new report after the uplink faded and failed its second-delivery
+assertion. A separate check that retained the same queued report through
+the fade delivered it at SF10 within 13 aired turns, against a bound of
+16 turns. In the 400-frame native soak, the candidate passed 15 of 16
+seed and ADR-rule runs.
+Two of the 22 SF9-floor Clients in seed 42 with MARGIN_KALMAN had no
+first delivery by frame 400. Both had delivered by frame 240 in the
+matching run with ordinary Request boosting. All 2,048 Client runs
+delivered on the branch with ordinary boosting. The MODEL plan used
+LEGACY ADR. The preregistered host gate rejects the exemption. Physical
+results are NOT MEASURED.
+
+[Preregistration](../../tools/experiments/configs/iteration_066_idle_boost.md) ·
+[All paired statistics](../../logs/test/iteration-066-turns-model-results.log) ·
+[MODEL gate](../../logs/test/iteration-066-turns-model-gate.log) ·
+[Initial fade check](../../logs/test/iteration-066-turns-candidate-focused.log) ·
+[Queued fade check](../../logs/test/iteration-066-turns-candidate-queue.log) ·
+[Full branch soak](../../logs/test/iteration-066-turns-confirmed-long.log) ·
+[Candidate soak](../../logs/test/iteration-066-turns-candidate-soak-summary.log) ·
+[Seed 42 failure](../../logs/test/iteration-066-turns-candidate-seed-42.log) ·
+[Full candidate replay](../../logs/test/iteration-066-turns-candidate-soak-resume.log)
+
 ## Next steps
 
 - Bench comparison of both rules with the same Clients and reporting mix

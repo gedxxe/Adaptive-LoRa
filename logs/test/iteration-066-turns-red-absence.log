@@ -1,0 +1,69 @@
+pio test -e native -f test_secure_link (isolated build directory)
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 21 tests
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test\test_secure_link\test_main.cpp:1681: rfc3610_ccm_known_answer	[PASSED]
+test\test_secure_link\test_main.cpp:1682: rfc6979_p256_sha256_known_answer	[PASSED]
+test\test_secure_link\test_main.cpp:1683: rfc4231_hmac_sha256_known_answer	[PASSED]
+test\test_secure_link\test_main.cpp:1684: stuck_or_biased_entropy_keeps_the_radio_off	[PASSED]
+test\test_secure_link\test_main.cpp:1685: gateway_session_numbers_persist_and_fail_closed	[PASSED]
+test\test_secure_link\test_main.cpp:1686: client_session_floor_survives_a_reset	[PASSED]
+test\test_secure_link\test_main.cpp:1687: rfc5869_hkdf_known_answer	[PASSED]
+test\test_secure_link\test_main.cpp:1688: secure_exchange_and_retry_reuse_ciphertext	[PASSED]
+test\test_secure_link\test_main.cpp:1689: gateway_without_airtime_defers_the_beacon	[PASSED]
+test\test_secure_link\test_main.cpp:1690: client_without_airtime_withholds_its_request	[PASSED]
+test\test_secure_link\test_main.cpp:1691: measured_signing_delay_allows_signed_control_and_retries	[PASSED]
+test\test_secure_link\test_main.cpp:1692: signed_retry_grant_recovers_from_failed_primary_launch	[PASSED]
+test\test_secure_link\test_main.cpp:1693: signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall	[PASSED]
+test\test_secure_link\test_main.cpp:1694: secure_continuous_reports_resume_after_beacon_blackout	[PASSED]
+test\test_secure_link\test_main.cpp:1695: eight_secure_clients_continue_through_grant_and_bitmap_loss	[PASSED]
+test\test_secure_link\test_main.cpp:1696: altered_beacon_request_grant_ack_and_data_are_rejected	[PASSED]
+test\test_secure_link\test_main.cpp:1697: failed_read_and_invalid_provisioning_keep_radio_off	[PASSED]
+test\test_secure_link\test_main.cpp:1698: serial_probe_requires_a_provisioned_client_and_preserves_pending_payload	[PASSED]
+test\test_secure_link\test_main.cpp:1699: default_secure_client_requests_32_bytes_without_serial_input	[PASSED]
+test\test_secure_link\test_main.cpp:1700: secure_logs_carry_no_payload_or_credential_bytes	[PASSED]
+test\test_secure_link\test_main.cpp:1701: secure_display_distinguishes_beacon_sync_and_exchange_age	[PASSED]
+test\test_secure_link\test_main.cpp:1702: gateway_grant_failures_keep_an_active_clients_sf_trial	[PASSED]
+test\test_secure_link\test_main.cpp:1703: missed_sf10_grant_keeps_a_fresh_sessions_trial	[PASSED]
+test\test_secure_link\test_main.cpp:1704: first_data_sf_follows_the_request_start_option	[PASSED]
+test\test_secure_link\test_main.cpp:1705: sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway	[PASSED]
+test\test_secure_link\test_main.cpp:1706: client_beyond_sf9_uplink_joins_through_an_sf10_request_slot	[PASSED]
+test\test_secure_link\test_main.cpp:1707: fresh_client_heard_in_a_boosted_slot_skips_the_climb	[PASSED]
+test\test_secure_link\test_main.cpp:1708: idle_client_with_a_strong_request_keeps_its_sf	[PASSED]
+test\test_secure_link\test_main.cpp:1709: missed_beacon_launch_does_not_spend_request_hold	[PASSED]
+test\test_secure_link\test_main.cpp:1710: returning_client_resumes_its_confirmed_sf_after_an_outage	[PASSED]
+test\test_secure_link\test_main.cpp:1711: strong_client_keeps_sf7_after_a_lost_first_grant	[PASSED]
+test\test_secure_link\test_main.cpp:1712: fresh_client_with_a_thin_margin_climbs_after_one_miss	[PASSED]
+test\test_secure_link\test_main.cpp:1713: gateway_stall_across_a_primary_slot_does_not_train_adr	[PASSED]
+test\test_secure_link\test_main.cpp:1714: lower_sf_trial_expires_without_a_receipt	[PASSED]
+test\test_secure_link\test_main.cpp:1715: missed_beacon_launch_does_not_age_an_sf_trial	[PASSED]
+test\test_secure_link\test_main.cpp:1716: outage_during_a_downshift_trial_returns_to_the_previous_sf	[PASSED]
+test\test_secure_link\test_main.cpp:1717: old_grant_cannot_activate_a_restarted_client	[PASSED]
+test\test_secure_link\test_main.cpp:1718: wire_shape_and_gateway_restart_reject_old_requests	[PASSED]
+test\test_secure_link\test_main.cpp:1719: data_rejects_each_altered_byte_and_all_short_lengths	[PASSED]
+test\test_secure_link\test_main.cpp:1720: restored_credentials_negotiate_fresh_keys_after_both_reboot	[PASSED]
+test\test_secure_link\test_main.cpp:1721: tentative_epoch_does_not_clear_confirmed_delivery	[PASSED]
+test\test_secure_link\test_main.cpp:1722: wrong_and_revoked_client_credentials_are_rejected	[PASSED]
+test\test_secure_link\test_main.cpp:1723: last_registered_client_waits_and_delivers_on_its_group	[PASSED]
+test\test_secure_link\test_main.cpp:1724: missed_crypto_deadline_does_not_start_radio_tx	[PASSED]
+test\test_secure_link\test_main.cpp:1725: capacity_accounts_for_each_secure_frame_and_guard	[PASSED]
+test\test_secure_link\test_main.cpp:1726: single_client_closed_form_matches_reservation	[PASSED]
+test\test_secure_link\test_main.cpp:1727: secure_reservation_matches_the_published_model	[PASSED]
+test\test_secure_link\test_main.cpp:1728: radio_stages_secure_packet_and_propagates_bounded_launch_failure	[PASSED]
+test\test_secure_link\test_main.cpp:1729: secure_beacon_preparation_overrun_does_not_issue_set_tx	[PASSED]
+test\test_secure_link\test_main.cpp:1730: randomized_secure_soak_keeps_slots_and_ack_meaning	[PASSED]
+test\test_secure_link\test_main.cpp:1731: full_secure_registry_serves_each_of_128_clients_once_per_sweep	[PASSED]
+test\test_secure_link\test_main.cpp:1732: randomized_128_client_secure_rotation_keeps_invariants	[PASSED]
+Program errored with 4294967295 code
+------------ native:test_secure_link [ERRORED] Took 2331.13 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment    Test              Status    Duration
+-------------  ----------------  --------  ------------
+native         test_secure_link  ERRORED   00:38:51.129
+================= 53 test cases: 52 succeeded in 00:38:51.129 =================
+exit=1

@@ -1,0 +1,39 @@
+Run the isolated candidate native binary built by pio with -DADAPTIVE_LORA_LONG_SOAK=1 -O2.
+SOAK,secure_128_stationary,seed=41,frames=400,clients=128,tx=4453,data_tx=1157,gateway_accepted=761,client_accepted=760,missing=85,unknown=6,refused=5,gateway_reboots=0,worst_healthy_gap_frames=282
+STATIONARY,seed=41,rule=LEGACY,frames=400,options=none,sf7=74/0/126,sf8=21/0/179,sf9=27/0/283,sf10=6/0/186
+SOAK,secure_128_stationary,seed=41,frames=400,clients=128,tx=4492,data_tx=1185,gateway_accepted=780,client_accepted=779,missing=87,unknown=5,refused=7,gateway_reboots=0,worst_healthy_gap_frames=242
+STATIONARY,seed=41,rule=MARGIN_KALMAN,frames=400,options=none,sf7=74/0/126,sf8=21/0/181,sf9=27/0/229,sf10=6/0/243
+SOAK,secure_128_stationary,seed=42,frames=400,clients=128,tx=4470,data_tx=1150,gateway_accepted=776,client_accepted=776,missing=85,unknown=2,refused=9,gateway_reboots=0,worst_healthy_gap_frames=332
+STATIONARY,seed=42,rule=LEGACY,frames=400,options=none,sf7=72/0/132,sf8=26/0/161,sf9=22/0/227,sf10=8/0/333
+SOAK,secure_128_stationary,seed=42,frames=400,clients=128,tx=4498,data_tx=1165,gateway_accepted=782,client_accepted=782,missing=86,unknown=3,refused=9,gateway_reboots=0,worst_healthy_gap_frames=399
+STATIONARY,seed=42,rule=MARGIN_KALMAN,frames=400,options=none,sf7=72/0/132,sf8=26/0/161,sf9=22/2/265,sf10=8/0/232
+SOAK,secure_128_stationary,seed=43,frames=400,clients=128,tx=4330,data_tx=1125,gateway_accepted=716,client_accepted=716,missing=92,unknown=2,refused=11,gateway_reboots=0,worst_healthy_gap_frames=285
+STATIONARY,seed=43,rule=LEGACY,frames=400,options=none,sf7=72/0/106,sf8=22/0/103,sf9=24/0/286,sf10=10/0/232
+SOAK,secure_128_stationary,seed=43,frames=400,clients=128,tx=4341,data_tx=1119,gateway_accepted=726,client_accepted=726,missing=88,unknown=3,refused=6,gateway_reboots=0,worst_healthy_gap_frames=329
+STATIONARY,seed=43,rule=MARGIN_KALMAN,frames=400,options=none,sf7=72/0/106,sf8=22/0/103,sf9=24/0/330,sf10=10/0/302
+SOAK,secure_128_stationary,seed=44,frames=400,clients=128,tx=4418,data_tx=1148,gateway_accepted=749,client_accepted=749,missing=90,unknown=0,refused=7,gateway_reboots=0,worst_healthy_gap_frames=274
+STATIONARY,seed=44,rule=LEGACY,frames=400,options=none,sf7=66/0/125,sf8=31/0/211,sf9=22/0/275,sf10=9/0/247
+SOAK,secure_128_stationary,seed=44,frames=400,clients=128,tx=4450,data_tx=1147,gateway_accepted=757,client_accepted=757,missing=91,unknown=0,refused=8,gateway_reboots=0,worst_healthy_gap_frames=247
+STATIONARY,seed=44,rule=MARGIN_KALMAN,frames=400,options=none,sf7=66/0/125,sf8=31/0/211,sf9=22/0/220,sf10=9/0/209
+SOAK,secure_128_stationary,seed=45,frames=400,clients=128,tx=4489,data_tx=1151,gateway_accepted=820,client_accepted=819,missing=68,unknown=5,refused=9,gateway_reboots=0,worst_healthy_gap_frames=231
+STATIONARY,seed=45,rule=LEGACY,frames=400,options=none,sf7=79/0/89,sf8=28/0/150,sf9=16/0/232,sf10=5/0/228
+SOAK,secure_128_stationary,seed=45,frames=400,clients=128,tx=4551,data_tx=1185,gateway_accepted=850,client_accepted=849,missing=71,unknown=5,refused=12,gateway_reboots=0,worst_healthy_gap_frames=228
+STATIONARY,seed=45,rule=MARGIN_KALMAN,frames=400,options=none,sf7=79/0/89,sf8=28/0/150,sf9=16/0/229,sf10=5/0/225
+SOAK,secure_128_stationary,seed=46,frames=400,clients=128,tx=4299,data_tx=1068,gateway_accepted=733,client_accepted=733,missing=66,unknown=4,refused=5,gateway_reboots=0,worst_healthy_gap_frames=364
+STATIONARY,seed=46,rule=LEGACY,frames=400,options=none,sf7=79/0/95,sf8=19/0/182,sf9=15/0/365,sf10=15/0/226
+SOAK,secure_128_stationary,seed=46,frames=400,clients=128,tx=4382,data_tx=1093,gateway_accepted=778,client_accepted=778,missing=68,unknown=3,refused=7,gateway_reboots=0,worst_healthy_gap_frames=288
+STATIONARY,seed=46,rule=MARGIN_KALMAN,frames=400,options=none,sf7=79/0/95,sf8=19/0/171,sf9=15/0/202,sf10=15/0/289
+SOAK,secure_128_stationary,seed=47,frames=400,clients=128,tx=4436,data_tx=1138,gateway_accepted=750,client_accepted=750,missing=84,unknown=6,refused=11,gateway_reboots=0,worst_healthy_gap_frames=264
+STATIONARY,seed=47,rule=LEGACY,frames=400,options=none,sf7=71/0/138,sf8=28/0/125,sf9=22/0/209,sf10=7/0/265
+SOAK,secure_128_stationary,seed=47,frames=400,clients=128,tx=4517,data_tx=1167,gateway_accepted=788,client_accepted=788,missing=86,unknown=5,refused=12,gateway_reboots=0,worst_healthy_gap_frames=223
+STATIONARY,seed=47,rule=MARGIN_KALMAN,frames=400,options=none,sf7=71/0/138,sf8=28/0/125,sf9=22/0/206,sf10=7/0/224
+SOAK,secure_128_stationary,seed=48,frames=400,clients=128,tx=4393,data_tx=1107,gateway_accepted=772,client_accepted=772,missing=72,unknown=2,refused=8,gateway_reboots=0,worst_healthy_gap_frames=276
+STATIONARY,seed=48,rule=LEGACY,frames=400,options=none,sf7=78/0/118,sf8=23/0/226,sf9=18/0/277,sf10=9/0/241
+SOAK,secure_128_stationary,seed=48,frames=400,clients=128,tx=4381,data_tx=1109,gateway_accepted=772,client_accepted=772,missing=75,unknown=2,refused=11,gateway_reboots=0,worst_healthy_gap_frames=276
+STATIONARY,seed=48,rule=MARGIN_KALMAN,frames=400,options=none,sf7=78/0/118,sf8=23/0/226,sf9=18/0/277,sf10=9/0/241
+test\test_secure_link\test_main.cpp:1702:long_stationary_sweep_reaches_every_client:FAIL: Expected 0 Was 2. A Client never delivered
+
+-----------------------
+1 Tests 1 Failures 0 Ignored 
+FAIL
+exit=1

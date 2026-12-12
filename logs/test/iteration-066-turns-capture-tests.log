@@ -1,0 +1,7 @@
+Command: python -m unittest discover -s tools -p test_capture_bench.py
+...............
+----------------------------------------------------------------------
+Ran 15 tests in 1.575s
+System.Management.Automation.RemoteException
+OK
+Exit code: 0

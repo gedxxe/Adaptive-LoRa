@@ -1,0 +1,17 @@
+PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=1 -O2 pio test -e native -f test_secure_link
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 21 tests
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+Program errored with 4294967295 code
+------------ native:test_secure_link [ERRORED] Took 665.87 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment    Test              Status    Duration
+-------------  ----------------  --------  ------------
+native         test_secure_link  ERRORED   00:11:05.874
+================== 1 test cases: 0 succeeded in 00:11:05.874 ==================
+exit=1
