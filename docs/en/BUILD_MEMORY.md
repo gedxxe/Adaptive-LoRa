@@ -4762,3 +4762,44 @@ and source at that baseline. Firmware `0.3.0-alpha.1`, wire v7, schedule
   Next, record the first scheduled Nightly run. On the bench, measure
   matched Request and DATA SNR, clock drift and retune time.
   [Readiness](RELEASE_READINESS.md) · [Shot matrix](ASSURANCE.md#shot-reconciliation)
+
+Post-merge record for iteration 067, 2026-12-12 WIB.
+
+- Final source `9eca768` built on Windows in both default and application-only
+  configurations with exit 0. Each used 54,120 B static RAM and 466,076 B
+  program flash. `pio test -e native -v` returned 0 with 423/423 cases
+  in each of the default and all-SF-option configurations. Clean Windows
+  Python discovery returned 0 with 225 passes and zero skips at `b2618f2`.
+  [Default](../../logs/build/iteration-067-final-default.log) ·
+  [App-only](../../logs/build/iteration-067-final-app-only.log) ·
+  [Native](../../logs/test/iteration-067-final-native.log) ·
+  [SF options](../../logs/test/iteration-067-final-native-sf.log) ·
+  [Python](../../logs/test/iteration-067-final-python.log)
+- Final PR #39 head `b2618f26a28e0b18a6645a4b39eaa23acc844698` tested
+  merge object `d085582ba1c30282eeece4eb02828b4c17aa4192`. CI passed
+  16 jobs. Nightly passed all 18, including 240 HOST_SM runs, eight
+  long-soak jobs with two ADR rules each and five 900 s fuzz jobs.
+  Release passed verification and packaging. The downloaded file
+  checksums matched. Dependency review and release publication
+  skipped as configured. The lead completed a self-review.
+  [CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48922143550) ·
+  [Nightly](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48922143755) ·
+  [Release](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48922143568)
+- PR #39 merged normally at `9d0af32aae6a37a86eb8142ef27d942db2ef919c`.
+  Both parents and the resulting tree matched the reviewed candidate.
+  The main push CI passed 16 jobs and skipped dependency review.
+  The separate exact-commit Nightly is a manual dispatch. The scheduled
+  run query returned no results at inspection.
+  [Main CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48924166857) ·
+  [Main Nightly](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48924194148)
+- PR #7 was closed because both commits are ancestors of main. PR #40
+  closed as superseded. Its published source and unique older records
+  remain at `codex/066-integration` tip `7da245286e0594e04600857486790c64b65c0c3d`.
+- The cleanup preview and checked allowlist covered two inactive
+  PlatformIO `.pio/build/native` directories. Each went from 8,125,856 B
+  of compiler and linker outputs to 0 B. Total removed 16,251,712 B.
+  Rebuild the outputs with `pio test -e native -v` on the retained
+  `codex/066-capacity` and `codex/066-control-airtime` commits.
+  Shared packages, corpora, worktrees, authored refs and experiment
+  evidence were retained. The initial stale tracking pointer in the
+  intake record remains the only ref removed.

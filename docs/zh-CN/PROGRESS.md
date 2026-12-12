@@ -7,12 +7,12 @@
 |---|---|
 | 固件 / 协议 | `0.3.0-alpha.1` / `7` |
 | 硬件 | Heltec WiFi LoRa 32 V3.4，ESP32-S3/SX1262 |
-| 固件镜像 | `heltec_wifi_lora_32_V3_secure`。`f033f61` 的 Windows 干净检出构建返回 0，镜像 479,616 B，静态 RAM 54,120 B，程序闪存 466,072 B。CI 核对六种选项组合。 [CI（英文）](../en/CI.md) |
-| 主机测试 | Windows 干净检出 `f033f61` 的默认设置及全部 SF 选项各通过 422/422 项。GitHub Nightly 在 `d7a437e` 上通过 240 次 HOST_SM 运行。 [构建记录](../en/BUILD_MEMORY.md#iteration-067-shots-19-reconciliation) |
-| Python 测试 | `f033f61` 的 Windows 干净检出中，223 项有 222 项通过。RadioLib 库源码尚未安装时跳过一项，在构建后单独执行的六项空口时间套件中通过。 |
+| 固件镜像 | `heltec_wifi_lora_32_V3_secure`。`9eca768` 的 Windows 默认及仅应用构建通过。默认镜像 479,616 B，静态 RAM 54,120 B，程序闪存 466,076 B。[CI（英文）](../en/CI.md) |
+| 主机测试 | Windows 干净检出 `9eca768` 的默认设置及全部 SF 选项各通过 423/423 项。最终 PR 的 Nightly 通过 240 次 HOST_SM 运行和 16 组静止客户端种子与 ADR 组合。[构建记录](../en/BUILD_MEMORY.md#iteration-067-shots-19-reconciliation) |
+| Python 测试 | Windows 干净检出 `b2618f2` 的 225 项全部通过，无跳过，包含 RadioLib 空口时间交叉核对。 |
 | 配置 | 角色记录架构 3，AL08 凭据和格式 2 清单。AL07 仍可加载并发出警告。架构 1 和 2 下射频保持禁用。迁移与回退尚待实板测试。 [安全部署](SECURE_DEPLOYMENT.md) |
 | 工具链 | Windows 干净检出与 CI 使用 PlatformIO 6.2.0；Espressif32 55.3.311、Arduino ESP32 3.3.11、Xtensa 14.2.0+20260121、RadioLib 7.8.1 |
-| CI | 主分支 `e0449f0` 的 CI 运行 48898517391 通过 16 个作业。依赖审查跳过。候选提交及定时执行证据见[发布就绪状态（英文）](../en/RELEASE_READINESS.md)。 |
+| CI | 主分支 `9d0af32` 的 CI 运行 48924166857 通过 16 个作业。依赖审查跳过。同一提交的手工 Nightly 和发布打包演练见[发布就绪状态（英文）](../en/RELEASE_READINESS.md)。 |
 | 现场试验 | 覆盖距离与无线时序仍待实测 |
 <!-- current-state:end -->
 
