@@ -512,6 +512,26 @@ intervals that include ramp-up and ramp-down. Check for RF bursts with
 no matching serial TX before scoring. The digital columns alone can
 score slot timing and leave measured airtime NOT MEASURED.
 
+For B8, copy the [blank site template](../../tools/profiles/site-template.json.example),
+replace each `null` from the site record, and run
+`python tools/secure_provision.py --check --profile site.json`.
+This offline check creates no keys or images.
+
+For physical B10 duty scoring, pass `--timebase timebase.csv` with the
+[shared acquisition markers](../../tools/fixtures/bench/timebase.csv.example).
+Export one row per stream from the same start and end markers recorded
+on the common acquisition clock. Keep the original traces. The scorer
+checks that the markers agree and bound the envelope intervals. This
+checks the exported evidence. Clock synchrony and calibration require
+the instrument traces. The [blank instrument CSV](../../tools/fixtures/bench/instruments.csv.example)
+contains the existing summary fields.
+
+- PASS means the supplied evidence meets the named criterion.
+- FAIL means a criterion or an evidence consistency check failed.
+- BLOCKED means the RF data fit the duty limit and shared-clock markers are missing.
+- NOT MEASURED means the required measurement is absent or incomplete.
+  A zero CLI exit can still contain NOT MEASURED results.
+
 Export one summary row per board from the instrument traces using the
 B10 method and keep the original traces. Report the supply voltage
 minimum for the nominal 5 V path, source rating, idle and TX current,

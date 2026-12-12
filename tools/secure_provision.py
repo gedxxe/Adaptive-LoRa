@@ -19,6 +19,9 @@ import regional_profiles
 
 DEVICE_NAMESPACE = "alora_v7cfg"
 MAX_CLIENTS = 128
+MAX_NODE_ID = 65534
+MIN_INTERVAL_MS = 1000
+MAX_INTERVAL_MS = 3600000
 PARTITION_LABEL = "alora_nvs"  # Dedicated partition in partitions.csv (ADR-057).
 NVS_SIZE = 0x5000  # Size of alora_nvs in the supported Heltec 8 MB layout.
 
@@ -28,21 +31,17 @@ NVS_SIZE = 0x5000  # Size of alora_nvs in the supported Heltec 8 MB layout.
 # include/regional_profiles.h.
 CONFIG_SCHEMA = 3
 CONFIG_MAGIC = 0x4344464D
-BAND_LOW_KHZ = 902000
-BAND_HIGH_KHZ = 928000
-BANDWIDTH_KHZ = 125
-MIN_TX_POWER_DBM = -9
-MAX_TX_POWER_DBM = 22
+BANDWIDTH_KHZ = regional_profiles.BANDWIDTH_HZ // 1000
+MIN_TX_POWER_DBM = regional_profiles.MIN_TX_POWER_DBM
+MAX_TX_POWER_DBM = regional_profiles.MAX_TX_POWER_DBM
 MAX_PAYLOAD_BYTES = 64
 SYNTHETIC_SAMPLE_BYTES = 32
-DEFAULT_FREQUENCY_KHZ = 915000
-DEFAULT_TX_POWER_DBM = 22
 DEFAULT_PAYLOAD_BYTES = 32
 DEFAULT_INTERVAL_MS = 3000
 WORKLOADS = {"application": 0, "synthetic": 1}
 HALF_CHANNEL_KHZ = (BANDWIDTH_KHZ * 1000 + 1999) // 2000  # Rounded up, as in board_profile.h.
-MIN_FREQUENCY_KHZ = BAND_LOW_KHZ + HALF_CHANNEL_KHZ
-MAX_FREQUENCY_KHZ = BAND_HIGH_KHZ - HALF_CHANNEL_KHZ
+MIN_FREQUENCY_KHZ = regional_profiles.BOARD_BAND_LOW_KHZ + HALF_CHANNEL_KHZ
+MAX_FREQUENCY_KHZ = regional_profiles.BOARD_BAND_HIGH_KHZ - HALF_CHANNEL_KHZ
 
 BAND_FILTER_FLAG = 0x01
 
@@ -83,9 +82,11 @@ def registry(gateway, clients):
 
 
 def config_blob(role, network, node, gateway, interval, *, rf_profile, antenna_gain_ddbi, feeder_loss_ddb,
-                band_filter=False, frequency_khz=DEFAULT_FREQUENCY_KHZ, tx_power_dbm=DEFAULT_TX_POWER_DBM,
+                frequency_khz, tx_power_dbm, band_filter=False,
                 payload_bytes=DEFAULT_PAYLOAD_BYTES, workload="application"):
     """The 36-byte schema 3 role record, as device_config.cpp encodes it."""
+    validate_role(role, network, node, gateway, interval, frequency_khz, tx_power_dbm, payload_bytes,
+                  workload, rf_profile, antenna_gain_ddbi, feeder_loss_ddb, band_filter)
     profile = regional_profiles.PROFILES[rf_profile]
     body = struct.pack("<IHBBHHHBBIIbBBBhH", CONFIG_MAGIC, CONFIG_SCHEMA, role, WORKLOADS[workload], network, node,
                        gateway, payload_bytes, BAND_FILTER_FLAG if band_filter else 0, interval, frequency_khz,
@@ -100,39 +101,50 @@ def config_checksum(body):
     return checksum
 
 
-def validate_settings(network, gateway, clients, revoked, interval, frequency_khz, tx_power_dbm, payload_bytes,
-                      workload, rf_profile=None, antenna_gain_ddbi=0, feeder_loss_ddb=0, band_filter=False):
-    """The firmware's validation rules for every board of one network."""
-    values = (network, gateway, clients, interval, frequency_khz, tx_power_dbm, payload_bytes)
-    if any(isinstance(value, bool) or not isinstance(value, int) for value in values):
-        raise ValueError("network settings must be whole numbers")
-    if not 1 <= network <= 65535 or not 1 <= gateway <= 65534:
-        raise ValueError("network or gateway ID is out of bounds")
-    if not 1 <= clients <= MAX_CLIENTS or not 1000 <= interval <= 3600000:
-        raise ValueError("client count or sampling interval is out of bounds")
-    ids = registry(gateway, clients)
-    if not revoked.issubset(ids) or len(revoked) == clients:
-        raise ValueError("revocation must leave at least one registered Client")
+def validate_role(role, network, node, gateway, interval, frequency_khz, tx_power_dbm, payload_bytes,
+                  workload, rf_profile, antenna_gain_ddbi, feeder_loss_ddb, band_filter):
+    values = (role, network, node, gateway, interval, frequency_khz, tx_power_dbm, payload_bytes,
+              antenna_gain_ddbi, feeder_loss_ddb)
+    if any(type(value) is not int for value in values) or type(band_filter) is not bool:
+        raise ValueError("role settings must use integer values and a boolean band_filter")
+    if (role not in (1, 2) or not 1 <= network <= 65535 or not 1 <= gateway <= MAX_NODE_ID
+            or not 1 <= node <= MAX_NODE_ID or (node == gateway) != (role == 1)):
+        raise ValueError("role or board identity is invalid")
+    if not MIN_INTERVAL_MS <= interval <= MAX_INTERVAL_MS:
+        raise ValueError("sampling interval is out of bounds")
     if not MIN_FREQUENCY_KHZ <= frequency_khz <= MAX_FREQUENCY_KHZ:
-        raise ValueError(f"frequency must lie between {MIN_FREQUENCY_KHZ} and {MAX_FREQUENCY_KHZ} kHz for this board")
+        raise ValueError("frequency is out of bounds for this board")
     if not MIN_TX_POWER_DBM <= tx_power_dbm <= MAX_TX_POWER_DBM:
-        raise ValueError(f"TX power must lie between {MIN_TX_POWER_DBM} and {MAX_TX_POWER_DBM} dBm")
+        raise ValueError("TX power is out of bounds for this board")
     if not 1 <= payload_bytes <= MAX_PAYLOAD_BYTES:
-        raise ValueError(f"payload ceiling must lie between 1 and {MAX_PAYLOAD_BYTES} bytes")
-    if workload not in WORKLOADS:
-        raise ValueError(f"workload must be one of {', '.join(sorted(WORKLOADS))}")
-    if workload == "synthetic" and payload_bytes < SYNTHETIC_SAMPLE_BYTES:
-        raise ValueError(f"a synthetic workload needs a payload ceiling of at least {SYNTHETIC_SAMPLE_BYTES} bytes")
-    if rf_profile is None:
-        raise ValueError("a regional RF profile is required: " + ", ".join(regional_profiles.PROFILES))
-    if rf_profile not in regional_profiles.PROFILES:
-        raise ValueError(f"unknown regional RF profile {rf_profile}")
+        raise ValueError("payload ceiling is out of bounds")
+    if not isinstance(workload, str) or workload not in WORKLOADS:
+        raise ValueError("unknown workload")
+    if role == 2 and workload == "synthetic" and payload_bytes < SYNTHETIC_SAMPLE_BYTES:
+        raise ValueError("synthetic sample exceeds the payload ceiling")
+    if not isinstance(rf_profile, str) or rf_profile not in regional_profiles.PROFILES:
+        raise ValueError("a known regional RF profile is required")
     revision = regional_profiles.PROFILES[rf_profile]["revision"]
-    for role, gateway_role in (("Gateway", True), ("Client", False)):
-        reason = regional_profiles.check(rf_profile, revision, frequency_khz, tx_power_dbm, antenna_gain_ddbi,
-                                         feeder_loss_ddb, band_filter, gateway_role)
-        if reason:
-            raise ValueError(f"the {role} record fails the regional RF profile {rf_profile}: {reason}")
+    reason = regional_profiles.check(rf_profile, revision, frequency_khz, tx_power_dbm, antenna_gain_ddbi,
+                                     feeder_loss_ddb, band_filter, role == 1)
+    if reason:
+        name = "Gateway" if role == 1 else "Client"
+        raise ValueError(f"the {name} record fails the regional RF profile {rf_profile}: {reason}")
+
+
+def validate_settings(network, gateway, clients, revoked, interval, frequency_khz, tx_power_dbm, payload_bytes,
+                      workload, rf_profile, antenna_gain_ddbi, feeder_loss_ddb, band_filter=False):
+    """The firmware's validation rules for every board of one network."""
+    if type(clients) is not int or not 1 <= clients <= MAX_CLIENTS:
+        raise ValueError("client count is out of bounds")
+    args = (interval, frequency_khz, tx_power_dbm, payload_bytes, workload, rf_profile,
+            antenna_gain_ddbi, feeder_loss_ddb, band_filter)
+    validate_role(1, network, gateway, gateway, *args)
+    ids = registry(gateway, clients)
+    validate_role(2, network, ids[0], gateway, *args)
+    if (any(type(node) is not int for node in revoked) or not revoked.issubset(ids)
+            or len(revoked) == clients):
+        raise ValueError("revocation must leave at least one registered Client")
     return ids
 
 
@@ -156,7 +168,8 @@ def load_profile(path):
     if isinstance(profile, dict) and profile.get("profile_version") == 1:
         raise ValueError("profile_version 1 names no regional RF profile; add rf_profile, antenna_gain_dbi and "
                          f"feeder_loss_db and set profile_version {PROFILE_VERSION}")
-    if not isinstance(profile, dict) or profile.get("profile_version") != PROFILE_VERSION:
+    if (not isinstance(profile, dict) or type(profile.get("profile_version")) is not int
+            or profile["profile_version"] != PROFILE_VERSION):
         raise ValueError(f"the deployment profile must be an object with profile_version {PROFILE_VERSION}")
     fields = dict(profile)
     del fields["profile_version"]
@@ -170,13 +183,15 @@ def load_profile(path):
         raise ValueError("revoke must be a list of Client IDs")
     if not isinstance(settings["band_filter"], bool) or not isinstance(settings["rf_profile"], str):
         raise ValueError("band_filter must be true or false and rf_profile a profile name")
-    return {"network": settings["network"], "gateway": settings["gateway"], "clients": settings["clients"],
+    values = {"network": settings["network"], "gateway": settings["gateway"], "clients": settings["clients"],
             "revoked": set(revoke), "interval": settings["interval_ms"], "frequency_khz": settings["frequency_khz"],
             "tx_power_dbm": settings["tx_power_dbm"], "payload_bytes": settings["payload_bytes"],
             "workload": settings["workload"], "rf_profile": settings["rf_profile"],
             "antenna_gain_ddbi": tenths(settings["antenna_gain_dbi"], "antenna_gain_dbi"),
             "feeder_loss_ddb": tenths(settings["feeder_loss_db"], "feeder_loss_db"),
             "band_filter": settings["band_filter"]}
+    validate_settings(**values)
+    return values
 
 
 def network_profile_digest(profile):
@@ -226,11 +241,40 @@ def load_manifest(directory):
     path = Path(directory) / MANIFEST
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_json_object)
-    except (OSError, ValueError) as error:
-        raise ValueError(f"cannot read {path.name} in the previous generation: {error}") from error
-    if (manifest.get("format") not in (LEGACY_MANIFEST_FORMAT, MANIFEST_FORMAT)
-            or not isinstance(manifest.get("ancestors"), list)):
-        raise ValueError(f"{path.name} has an unsupported format")
+    except OSError as error:
+        raise ValueError(f"cannot open {MANIFEST}") from error
+    if (not isinstance(manifest, dict) or type(manifest.get("format")) is not int
+            or manifest["format"] not in (LEGACY_MANIFEST_FORMAT, MANIFEST_FORMAT)):
+        raise ValueError(f"{MANIFEST} has an unsupported format")
+    ancestors = manifest.get("ancestors")
+    generation = manifest.get("generation")
+    sequence = manifest.get("sequence")
+    if (not isinstance(ancestors, list) or type(sequence) is not int or sequence != len(ancestors) + 1
+            or any(not isinstance(tag, str) or not re.fullmatch("[0-9a-f]{16}", tag)
+                   for tag in (generation, *ancestors))
+            or len(set(ancestors)) != len(ancestors) or generation in ancestors):
+        raise ValueError(f"{MANIFEST} has invalid generation lineage")
+    for field, upper in (("network", 65535), ("gateway", MAX_NODE_ID)):
+        value = manifest.get(field)
+        if type(value) is not int or not 1 <= value <= upper:
+            raise ValueError(f"{MANIFEST} has an invalid {field} ID")
+    for field in ("clients", "revoked"):
+        ids = manifest.get(field)
+        if (not isinstance(ids, list) or len(ids) > MAX_CLIENTS
+                or any(type(node) is not int or not 1 <= node <= MAX_NODE_ID for node in ids)):
+            raise ValueError(f"{MANIFEST} has invalid Client IDs")
+    images = manifest.get("images")
+    if not isinstance(images, dict) or not images or any(
+            not re.fullmatch(r"(?:gateway|client)-[0-9]+\.(?:bin|csv)", name)
+            or not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+            for name, digest in images.items()):
+        raise ValueError(f"{MANIFEST} has invalid image digests")
+    if manifest["format"] == MANIFEST_FORMAT:
+        profile = manifest.get("network_profile")
+        fields = {"frequency_khz", "tx_power_dbm", "payload_bytes", "regional_profile_id"}
+        if not isinstance(profile, dict) or profile.keys() != fields:
+            raise ValueError(f"{MANIFEST} has an invalid network profile")
+        network_profile_digest(profile)
     return manifest
 
 
@@ -262,12 +306,15 @@ def write_board(path, device, credential, generator=None, session_floor=None):
         writer.writerows(entries)
 
 
-def provision(directory, network, gateway, clients, revoked, interval, *, binary=False,
-              frequency_khz=DEFAULT_FREQUENCY_KHZ, tx_power_dbm=DEFAULT_TX_POWER_DBM,
-              payload_bytes=DEFAULT_PAYLOAD_BYTES, workload="synthetic", rf_profile=None, antenna_gain_ddbi=0,
-              feeder_loss_ddb=0, band_filter=False, previous=None, reinstate=(), gateway_session_floor=None):
-    revoked = set(revoked)
-    reinstate = set(reinstate)
+def provision(directory, network, gateway, clients, revoked, interval, *, frequency_khz, tx_power_dbm, rf_profile,
+              antenna_gain_ddbi, feeder_loss_ddb, binary=False, payload_bytes=DEFAULT_PAYLOAD_BYTES,
+              workload="synthetic", band_filter=False, previous=None, reinstate=(), gateway_session_floor=None):
+    revoked, reinstate = tuple(revoked), tuple(reinstate)
+    if any(type(node) is not int for node in (*revoked, *reinstate)):
+        raise ValueError("revocations and reinstatements must use integer Client IDs")
+    revoked, reinstate = set(revoked), set(reinstate)
+    ids = validate_settings(network, gateway, clients, revoked, interval, frequency_khz, tx_power_dbm,
+                            payload_bytes, workload, rf_profile, antenna_gain_ddbi, feeder_loss_ddb, band_filter)
     lineage = {"sequence": 1, "ancestors": []}
     if previous is not None:
         # Revocations carry forward; only an explicit --reinstate lifts one.
@@ -276,16 +323,16 @@ def provision(directory, network, gateway, clients, revoked, interval, *, binary
             raise ValueError("the previous generation belongs to another network or Gateway")
         if not reinstate.issubset(set(earlier.get("revoked", []))):
             raise ValueError("--reinstate names a Client that the previous generation did not revoke")
-        revoked |= {node for node in earlier.get("revoked", []) if node in registry(gateway, clients)} - reinstate
+        revoked |= {node for node in earlier.get("revoked", []) if node in ids} - reinstate
         lineage = {"sequence": int(earlier["sequence"]) + 1,
                    "ancestors": list(earlier["ancestors"]) + [earlier["generation"]]}
     elif reinstate:
         raise ValueError("--reinstate needs --previous")
-    if gateway_session_floor is not None and (isinstance(gateway_session_floor, bool) or
+    if gateway_session_floor is not None and (type(gateway_session_floor) is not int or
                                               not 0 <= gateway_session_floor < 0xFFFFFFFF):
         raise ValueError("the Gateway session floor must lie between 0 and 4294967294")
-    ids = validate_settings(network, gateway, clients, revoked, interval, frequency_khz, tx_power_dbm,
-                            payload_bytes, workload, rf_profile, antenna_gain_ddbi, feeder_loss_ddb, band_filter)
+    if len(revoked) == clients:
+        raise ValueError("revocation must leave at least one registered Client")
     radio = {"frequency_khz": frequency_khz, "tx_power_dbm": tx_power_dbm, "payload_bytes": payload_bytes,
              "rf_profile": rf_profile, "antenna_gain_ddbi": antenna_gain_ddbi, "feeder_loss_ddb": feeder_loss_ddb,
              "band_filter": band_filter}
@@ -340,7 +387,9 @@ def provision(directory, network, gateway, clients, revoked, interval, *, binary
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, required=True, help="new directory on protected offline storage")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--out", type=Path, help="new directory on protected offline storage")
+    action.add_argument("--check", action="store_true", help="validate site and network settings without generating keys")
     parser.add_argument("--profile", type=Path, help="deployment profile (JSON); replaces the network options below")
     network = parser.add_argument_group("network options, without --profile")
     network.add_argument("--network", type=int)
@@ -392,6 +441,12 @@ def main(argv=None):
                         "payload_bytes": DEFAULT_PAYLOAD_BYTES, "workload": "synthetic", "band_filter": False}
             settings = {name: defaults[name] if value is None else value for name, value in options.items()}
             settings["revoked"] = set(settings["revoked"])
+        if args.check:
+            if args.bin or args.previous or args.reinstate or args.gateway_session_floor is not None:
+                raise ValueError("--check validates the site settings only")
+            validate_settings(**settings)
+            print("PASS: offline deployment settings. RF authorization and physical acceptance remain pending.")
+            return
         directory = args.out
         count = provision(directory, settings.pop("network"), settings.pop("gateway"), settings.pop("clients"),
                           settings.pop("revoked"), settings.pop("interval"), binary=args.bin,

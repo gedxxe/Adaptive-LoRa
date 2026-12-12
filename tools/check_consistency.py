@@ -188,16 +188,13 @@ def source_macros(root, folders):
 # Each value that the provisioning tool writes or validates, and its source
 # in the firmware (docs/en/CONFIGURATION.md).
 PROVISIONING_LIMITS = {
+    "MAX_CLIENTS": ("src/common/protocol/multiclient_protocol.h", "kPopulationLimit"),
+    "MAX_NODE_ID": ("include/project_config.h", "kMaxNodeId"),
+    "MIN_INTERVAL_MS": ("include/project_config.h", "kMinHelloIntervalMs"),
+    "MAX_INTERVAL_MS": ("include/project_config.h", "kMaxHelloIntervalMs"),
     "CONFIG_SCHEMA": ("include/project_config.h", "kConfigSchema"),
-    "BAND_LOW_KHZ": ("include/board_profile.h", "bandLowKhz"),
-    "BAND_HIGH_KHZ": ("include/board_profile.h", "bandHighKhz"),
-    "BANDWIDTH_KHZ": ("include/radio_config.h", "bandwidthKhz"),
-    "MIN_TX_POWER_DBM": ("include/board_profile.h", "minTxPowerDbm"),
-    "MAX_TX_POWER_DBM": ("include/board_profile.h", "maxTxPowerDbm"),
     "SYNTHETIC_SAMPLE_BYTES": ("include/project_config.h", "kSyntheticSampleBytes"),
     "DEFAULT_PAYLOAD_BYTES": ("include/project_config.h", "kDefaultPayloadCeiling"),
-    "DEFAULT_FREQUENCY_KHZ": ("include/radio_config.h", "defaultFrequencyKhz"),
-    "DEFAULT_TX_POWER_DBM": ("include/radio_config.h", "defaultTxPowerDbm"),
     "DEFAULT_INTERVAL_MS": ("include/project_config.h", "kDefaultHelloIntervalMs"),
 }
 
@@ -209,6 +206,8 @@ def header_number(root, path, name):
 
 # Board facts that tools/regional_profiles.py mirrors for the compliance check.
 REGIONAL_BOARD_FACTS = {
+    "MIN_TX_POWER_DBM": ("include/board_profile.h", "minTxPowerDbm"),
+    "MAX_TX_POWER_DBM": ("include/board_profile.h", "maxTxPowerDbm"),
     "BOARD_BAND_LOW_KHZ": ("include/board_profile.h", "bandLowKhz"),
     "BOARD_BAND_HIGH_KHZ": ("include/board_profile.h", "bandHighKhz"),
     "TX_POWER_ALLOWANCE_DDB": ("include/board_profile.h", "txPowerAllowanceDdb"),
@@ -236,6 +235,9 @@ def check_regional_profiles(root):
         value = header_number(root, path, source)
         if tool(name) is None or value is None or float(tool(name)) != value:
             errors.append(f"tools/regional_profiles.py: {name} must equal {source} in {path}")
+    bandwidth = header_number(root, "include/radio_config.h", "bandwidthKhz")
+    if bandwidth is None or tool("BANDWIDTH_HZ") is None or float(tool("BANDWIDTH_HZ")) != 1000 * bandwidth:
+        errors.append("tools/regional_profiles.py: BANDWIDTH_HZ must match firmware bandwidthKhz")
     namespace = {}
     try:
         exec(compile(mirror, "regional_profiles.py", "exec"), namespace)  # Trusted repository source.
@@ -281,6 +283,14 @@ def check_provisioning_limits(root, provision):
     for name, (path, source) in PROVISIONING_LIMITS.items():
         if tool(name) is None or tool(name) != header_number(root, path, source):
             errors.append(f"tools/secure_provision.py: {name} must equal {source} in {path}")
+    model = (root / "tools/model_multiclient.py").read_text(encoding="utf-8")
+    for name, path, source in (
+            ("MAX_REGISTERED", "src/common/protocol/multiclient_protocol.h", "kPopulationLimit"),
+            ("MIN_DEPLOYMENT_SF", "include/radio_config.h", "dataSf"),
+            ("MAX_DEPLOYMENT_SF", "include/radio_config.h", "maxDataSf")):
+        match = re.search(rf"^{name} = (\d+)$", model, re.M)
+        if not match or int(match.group(1)) != header_number(root, path, source):
+            errors.append(f"tools/model_multiclient.py: {name} must equal {source} in {path}")
     data_limit = (header_number(root, "include/project_config.h", "kMaxFrameSize") -
                   header_number(root, "include/project_config.h", "kHeaderSize") -
                   header_number(root, "src/common/protocol/multiclient_protocol.h", "kPayloadPrefix"))

@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 from model_multiclient import (Phy, airtime_us, client_frame_tx_us, gateway_frame_tx_us, regulatory_capacity,
@@ -38,6 +41,35 @@ class SecureBudgetTests(unittest.TestCase):
 
 
 class RegulatoryCapacityTests(unittest.TestCase):
+    def test_deployment_cli_rejects_invalid_inputs_before_building_a_registry(self):
+        script = Path(__file__).with_name("model_multiclient.py")
+        for args in (("--registered", "0"), ("--registered", "129"),
+                     ("--registered", "100000000000000000000"), ("--max-service-s", "nan")):
+            with self.subTest(args=args):
+                result = subprocess.run([sys.executable, script, "--profile", "ID_920_923", *args],
+                                        capture_output=True, text=True, timeout=5)
+                self.assertEqual(1, result.returncode)
+                self.assertIn("Deployment rejected:", result.stderr)
+                self.assertEqual("", result.stdout)
+
+    def test_deployment_api_rejects_invalid_boundaries(self):
+        for registered, profiles, size, interval in (
+                (-1, [], 32, None), (0, [], 32, None), (129, [7] * 129, 32, None),
+                (True, [7], 32, None), (1, [7, 8], 32, None), (2, [7], 32, None),
+                (1, [6], 32, None), (1, [11], 32, None), (1, [True], 32, None),
+                *((1, [7], n, None) for n in (-1, 0, 65, True)),
+                *((1, [7], 32, n) for n in (float("nan"), float("inf"), -1, 0, True, 1))):
+            with self.subTest(registered=registered, size=size, interval=interval, profiles=len(profiles)):
+                with self.assertRaises(ValueError):
+                    regulatory_capacity("ID_920_923", registered, profiles, size, interval)
+
+    def test_deployment_limits_and_analytical_phy_still_work(self):
+        for registered in (1, 8, 128):
+            for size in (1, 32, 64):
+                result = regulatory_capacity("ID_920_923", registered, [7] * registered, size)
+                self.assertEqual(size, result["payload_bytes"])
+        self.assertGreater(secure_budget([11], 0)["reserved_us"], 0)
+
     def test_frame_bounds_match_the_firmware(self):
         # test_rotation prints the same values from gatewayFrameTxUs and clientFrameTxUs.
         self.assertEqual(4_593_664, gateway_frame_tx_us(8))

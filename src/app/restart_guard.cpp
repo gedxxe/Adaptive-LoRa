@@ -92,8 +92,8 @@ bool decodeRestartRecord(const uint8_t* b, size_t length, RestartHistory& h) {
     return true;
 }
 
-bool RestartGuard::load() {
-    if (!storage_ || !storage_->begin(kRestartNamespace, true)) return false;  // No history yet.
+void RestartGuard::load() {
+    if (!storage_ || !storage_->begin(kRestartNamespace, true)) return;  // No history yet.
     RestartHistory copies[2];
     bool valid[2]{};
     bool damaged = false;
@@ -108,12 +108,11 @@ bool RestartGuard::load() {
     storage_->end();
     // A cut write or a damaged copy: the other copy, if valid, is used.
     if (damaged) error_ = "history_copy_invalid";
-    if (!valid[0] && !valid[1]) return false;
+    if (!valid[0] && !valid[1]) return;
     uint8_t newest = valid[0] ? 0 : 1;
     if (valid[0] && valid[1] && static_cast<int32_t>(copies[1].sequence - copies[0].sequence) > 0) newest = 1;
     history_ = copies[newest];
     slot_ = newest;
-    return true;
 }
 
 bool RestartGuard::store() {
@@ -147,7 +146,7 @@ bool RestartGuard::store() {
 
 void RestartGuard::boot(int espResetReason, uint64_t now) {
     reset_ = classifyReset(espResetReason);
-    loaded_ = load();
+    load();
     history_.lastReset = uint8_t(reset_);
     holdUs_ = 0;
     holdUntil_ = 0;

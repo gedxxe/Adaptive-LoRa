@@ -7,7 +7,6 @@ the firmware first, so the board has the partition table this tool expects.
 """
 import argparse
 from hashlib import md5, sha256
-import json
 import os
 from pathlib import Path
 import re
@@ -17,9 +16,9 @@ from zlib import crc32
 
 import regional_profiles
 from secure_provision import (CONFIG_MAGIC, CONFIG_SCHEMA, CREDENTIAL_MAGIC, LEGACY_CREDENTIAL_MAGIC,
-                              LEGACY_MANIFEST_FORMAT, MANIFEST, MANIFEST_FORMAT, MAX_CLIENTS, NVS_SIZE,
+                              MANIFEST, MANIFEST_FORMAT, MAX_CLIENTS, NVS_SIZE,
                               PARTITION_LABEL, PROFILE_DIGEST_BYTES, config_checksum, generation_id,
-                              network_profile_digest, unique_json_object)
+                              load_manifest, network_profile_digest)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -258,16 +257,12 @@ def check_lineage(current, image, manifest, *, allow_unrelated=False, allow_rein
 
 def verified_manifest(path, image):
     """The generation manifest next to an image, after checking the image's digest."""
-    manifest_path = path.with_name(MANIFEST)
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"), object_pairs_hook=unique_json_object)
-    except OSError as error:
-        raise ValueError(f"cannot open {MANIFEST} next to the image. "
-                         "Use --legacy-image only for an image made before generation manifests") from error
+        manifest = load_manifest(path.parent)
     except ValueError as error:
-        raise ValueError(f"invalid {MANIFEST}: {error}") from error
-    if not isinstance(manifest, dict) or manifest.get("format") not in (LEGACY_MANIFEST_FORMAT, MANIFEST_FORMAT):
-        raise ValueError(f"{MANIFEST} has an unsupported format")
+        if isinstance(error.__cause__, FileNotFoundError):
+            raise ValueError(f"cannot open {MANIFEST}. Use --legacy-image only for a pre-manifest image") from error
+        raise
     images = manifest.get("images")
     if not isinstance(images, dict) or images.get(path.name) != sha256(image).hexdigest():
         raise ValueError(f"{path.name} differs from its generation manifest; do not install it")

@@ -1,0 +1,52 @@
+test_previous_and_install_manifests_reject_invalid_lineage (test_secure_provision.LineageTests.test_previous_and_install_manifests_reject_invalid_lineage) ...
+  test_previous_and_install_manifests_reject_invalid_lineage (test_secure_provision.LineageTests.test_previous_and_install_manifests_reject_invalid_lineage) (fields=('format',)) ... FAIL
+  test_previous_and_install_manifests_reject_invalid_lineage (test_secure_provision.LineageTests.test_previous_and_install_manifests_reject_invalid_lineage) (fields=('sequence',)) ... FAIL
+  test_previous_and_install_manifests_reject_invalid_lineage (test_secure_provision.LineageTests.test_previous_and_install_manifests_reject_invalid_lineage) (fields=('ancestors',)) ... FAIL
+  test_previous_and_install_manifests_reject_invalid_lineage (test_secure_provision.LineageTests.test_previous_and_install_manifests_reject_invalid_lineage) (fields=('revoked',)) ... FAIL
+  test_previous_and_install_manifests_reject_invalid_lineage (test_secure_provision.LineageTests.test_previous_and_install_manifests_reject_invalid_lineage) (fields=('network_profile',)) ... FAIL
+
+======================================================================
+FAIL: test_previous_and_install_manifests_reject_invalid_lineage (test_secure_provision.LineageTests.test_previous_and_install_manifests_reject_invalid_lineage) (fields=('format',))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_secure_provision.py", line 368, in test_previous_and_install_manifests_reject_invalid_lineage
+    with self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_previous_and_install_manifests_reject_invalid_lineage (test_secure_provision.LineageTests.test_previous_and_install_manifests_reject_invalid_lineage) (fields=('sequence',))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_secure_provision.py", line 368, in test_previous_and_install_manifests_reject_invalid_lineage
+    with self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_previous_and_install_manifests_reject_invalid_lineage (test_secure_provision.LineageTests.test_previous_and_install_manifests_reject_invalid_lineage) (fields=('ancestors',))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_secure_provision.py", line 368, in test_previous_and_install_manifests_reject_invalid_lineage
+    with self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_previous_and_install_manifests_reject_invalid_lineage (test_secure_provision.LineageTests.test_previous_and_install_manifests_reject_invalid_lineage) (fields=('revoked',))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_secure_provision.py", line 368, in test_previous_and_install_manifests_reject_invalid_lineage
+    with self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_previous_and_install_manifests_reject_invalid_lineage (test_secure_provision.LineageTests.test_previous_and_install_manifests_reject_invalid_lineage) (fields=('network_profile',))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tools\test_secure_provision.py", line 368, in test_previous_and_install_manifests_reject_invalid_lineage
+    with self.assertRaises(ValueError):
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.007s
+
+FAILED (failures=5)
+Exit code: 1

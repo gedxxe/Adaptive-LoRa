@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -30,7 +31,8 @@ GOLDEN_CLIENT = bytes.fromhex("4d46444303000200090005000400300060ea00009c0f0e000
 GOLDEN_GATEWAY = bytes.fromhex("4d464443030001010100010001004001b80b000038f60d00f702010000000000" "fa880df8")
 # The test installation of test/support/rf_test_site.h: every board power and
 # channel passes. A test fixture, not a site recommendation.
-RF = {"rf_profile": "US_FCC_15_249", "antenna_gain_ddbi": -100, "feeder_loss_ddb": 300}
+SITE = {"frequency_khz": 915000, "tx_power_dbm": 22}
+RF = {**SITE, "rf_profile": "US_FCC_15_249", "antenna_gain_ddbi": -100, "feeder_loss_ddb": 300}
 RECORD = "<IHBBHHHBBIIbBBBhHI"
 
 
@@ -40,6 +42,41 @@ def blobs(path):
 
 
 class SecureProvisionTests(unittest.TestCase):
+    def test_profile_preflight_generates_no_output_or_key(self):
+        with (contextlib.redirect_stdout(io.StringIO()) as result,
+              patch("secure_provision.ec.generate_private_key") as generate):
+            main(["--check", "--profile", str(PROFILES / "bench-pair.json")])
+        generate.assert_not_called()
+        self.assertIn("PASS: offline deployment settings", result.getvalue())
+
+    def test_python_provisioning_requires_every_site_parameter(self):
+        site = dict(RF, frequency_khz=915000, tx_power_dbm=22)
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in site:
+                with self.subTest(name=name):
+                    output = Path(tmp) / name
+                    with self.assertRaises((ValueError, TypeError)):
+                        provision(output, 1, 1, 1, set(), 3000, **{k: v for k, v in site.items() if k != name})
+                    self.assertFalse(output.exists())
+
+    def test_python_role_encoder_rejects_invalid_site_and_identity(self):
+        site = dict(RF, frequency_khz=915000, tx_power_dbm=22)
+        for role, node, changes in ((True, 1, {}), (2, 1, {}), (2, 2, {"band_filter": 1}),
+                                    (2, 2, {"antenna_gain_ddbi": True}), (2, 2, {"frequency_khz": 868000})):
+            with self.subTest(role=role, node=node, changes=changes):
+                with self.assertRaises(ValueError):
+                    config_blob(role, 1, node, 1, 3000, **{**site, **changes})
+
+    def test_loading_a_profile_applies_role_validation(self):
+        profile = json.loads((PROFILES / "bench-pair.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "invalid.json"
+            for key, value in (("frequency_khz", 1), ("profile_version", 2.0), ("clients", True)):
+                with self.subTest(key=key):
+                    path.write_text(json.dumps({**profile, key: value}), encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        load_profile(path)
+
     def test_matching_credentials_bound_to_role_and_revocation(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "offline"
@@ -75,7 +112,7 @@ class SecureProvisionTests(unittest.TestCase):
         self.assertEqual(GOLDEN_CLIENT, config_blob(2, 9, 5, 4, 60000, frequency_khz=921500, tx_power_dbm=14,
                                                     payload_bytes=48, workload="application", rf_profile="ID_920_923",
                                                     antenna_gain_ddbi=20, feeder_loss_ddb=5))
-        self.assertEqual(GOLDEN_GATEWAY, config_blob(1, 1, 1, 1, 3000, tx_power_dbm=-9, payload_bytes=64,
+        self.assertEqual(GOLDEN_GATEWAY, config_blob(1, 1, 1, 1, 3000, frequency_khz=915000, tx_power_dbm=-9, payload_bytes=64,
                                                      workload="synthetic", rf_profile="US_FCC_15_249",
                                                      antenna_gain_ddbi=0, feeder_loss_ddb=0, band_filter=True))
         self.assertEqual((902063, 927937), (MIN_FREQUENCY_KHZ, MAX_FREQUENCY_KHZ))
@@ -212,9 +249,8 @@ class SecureProvisionTests(unittest.TestCase):
     def test_regional_profile_is_required_and_checked_for_both_roles(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "offline"
-            with self.assertRaises(ValueError) as missing:
+            with self.assertRaises(TypeError):
                 provision(output, 1, 1, 1, set(), 3000)
-            self.assertIn("regional RF profile is required", str(missing.exception))
             # The Indonesian Gateway needs the declared band filter; the Client does not.
             indonesia = {"rf_profile": "ID_920_923", "antenna_gain_ddbi": 20, "feeder_loss_ddb": 0,
                          "frequency_khz": 921500, "tx_power_dbm": 14}
@@ -326,6 +362,23 @@ def nvs_with_record(role, generation, keys=b"", network=1, count=2, profile_dige
 
 
 class LineageTests(unittest.TestCase):
+    def test_previous_and_install_manifests_reject_invalid_lineage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            previous = Path(tmp) / "previous"
+            provision(previous, 1, 1, 1, set(), 3000, **RF)
+            manifest = previous / MANIFEST
+            metadata = json.loads(manifest.read_text(encoding="utf-8"))
+            image_path = previous / "gateway-1.csv"
+            for replacement in ({"format": True}, {"sequence": "1"}, {"ancestors": ["wrong"]},
+                                {"revoked": [True]}, {"network_profile": []}):
+                with self.subTest(fields=tuple(replacement)):
+                    manifest.write_text(json.dumps({**metadata, **replacement}), encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        verified_manifest(image_path, image_path.read_bytes())
+                    with self.assertRaises(ValueError):
+                        provision(Path(tmp) / "new", 1, 1, 1, set(), 3000, previous=previous, **RF)
+                    self.assertFalse((Path(tmp) / "new").exists())
+
     def test_installer_rejects_duplicate_manifest_image_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "gateway.bin"
@@ -637,7 +690,7 @@ class SecureInstallTests(unittest.TestCase):
                     "network": 1, "gateway": 1}
         record = credential_blob(2, 1, 2, 1, 1, generation, bytes(81),
                                  profile_digest=network_profile_digest(profile))
-        role = config_blob(2, 1, 2, 1, 3000, tx_power_dbm=-5, **RF)
+        role = config_blob(2, 1, 2, 1, 3000, **dict(RF, tx_power_dbm=-5))
         self.image = render_nvs(nvs_partition_gen, board_entries(role, record))
         with self.assertRaisesRegex(ValueError, "cannot load profile-bound credentials"):
             self.run_install(manifest=manifest)
@@ -650,12 +703,12 @@ class SecureInstallTests(unittest.TestCase):
                                   "differs from the manifest")):
             with self.assertRaisesRegex(ValueError, message):
                 self.run_install(manifest=changed)
-        wrong_role = config_blob(2, 1, 2, 1, 3000, tx_power_dbm=-5, payload_bytes=48, **RF)
+        wrong_role = config_blob(2, 1, 2, 1, 3000, payload_bytes=48, **dict(RF, tx_power_dbm=-5))
         matching_image = self.image
         self.image = render_nvs(nvs_partition_gen, board_entries(wrong_role, record))
         with self.assertRaisesRegex(ValueError, "role record network profile differs"):
             self.run_install(manifest=manifest)
-        paired_with_wrong_node = config_blob(2, 1, 3, 1, 3000, tx_power_dbm=-5, **RF)
+        paired_with_wrong_node = config_blob(2, 1, 3, 1, 3000, **dict(RF, tx_power_dbm=-5))
         self.image = render_nvs(nvs_partition_gen, board_entries(paired_with_wrong_node, record))
         with self.assertRaisesRegex(ValueError, "role record identity differs"):
             self.run_install(manifest=manifest)

@@ -184,7 +184,7 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_provisioning_tool_limits_follow_the_firmware(self):
         self.assertEqual([], [e for e in check(self.root) if "secure_provision.py" in e])
-        self.mutate("tools/secure_provision.py", "MAX_TX_POWER_DBM = 22", "MAX_TX_POWER_DBM = 20")
+        self.mutate("tools/regional_profiles.py", "MAX_TX_POWER_DBM = 22", "MAX_TX_POWER_DBM = 20")
         self.mutate("include/board_profile.h", "bandLowKhz = 902000", "bandLowKhz = 863000")
         self.mutate("tools/secure_provision.py", "MAX_PAYLOAD_BYTES = 64", "MAX_PAYLOAD_BYTES = 68")
         failures = check(self.root)

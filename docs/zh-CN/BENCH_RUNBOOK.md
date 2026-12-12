@@ -358,6 +358,20 @@ stream,tx_index,event,frame_id,sequence,slot_us,edge_us,end_us
 记录射频检测阈值，计入功放上升和下降过程。评分前检查有无无法与串口记录对应的射频突发。
 仅有数字边沿时可评估时隙，实测空口时间仍为 NOT MEASURED。
 
+B8 使用[空白现场模板](../../tools/profiles/site-template.json.example)，按现场记录填写所有
+`null` 值，再运行 `python tools/secure_provision.py --check --profile site.json`。
+该离线预检不会生成密钥或镜像。
+
+B10 实测占空比评分需提供 `--timebase timebase.csv`。使用
+[采集标记模板](../../tools/fixtures/bench/timebase.csv.example)，每个串口流从同一采集时钟导出
+相同的起止标记。保留原始波形。工具核对标记及射频包络范围。同步和校准仍须用仪器记录证明。
+[仪器摘要模板](../../tools/fixtures/bench/instruments.csv.example)保留已有字段。
+
+- PASS 表示所给证据满足该项判据。
+- FAIL 表示判据或证据一致性检查失败。
+- BLOCKED 表示射频数据符合占空比限值，但缺少共同时基标记。
+- NOT MEASURED 表示缺少完整实测。命令返回零仍可能包含该结果。
+
 按 B10 操作从仪器记录导出 `instruments.csv`。每板一行，填写 5 V
 供电路径的实测最低电压、电源额定值、空闲和发射电流、扣除测量路径
 影响后的最大传导功率和最差时序。网关为时钟参考，填写 0 ppm，
