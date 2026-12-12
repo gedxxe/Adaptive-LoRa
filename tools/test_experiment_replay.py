@@ -43,6 +43,10 @@ class ReplayTests(unittest.TestCase):
         published = (LOGS / "iteration-066-results-summary.txt").read_bytes()
         self.assertEqual(published, self._render_model_summary("066").encode("utf-8"))
 
+    def test_iteration_067_model_summary(self):
+        published = (LOGS / "iteration-067-results-summary.txt").read_bytes()
+        self.assertEqual(published, self._render_model_summary("067").encode("utf-8"))
+
     def _assert_host_summary(self, iteration):
         prefix = f"iteration-{iteration}-host"
         with tempfile.TemporaryDirectory() as temp:
@@ -61,6 +65,9 @@ class ReplayTests(unittest.TestCase):
 
     def test_iteration_066_host_summary(self):
         self._assert_host_summary("066")
+
+    def test_iteration_067_host_summary(self):
+        self._assert_host_summary("067")
 
     def test_unpack_refuses_an_existing_directory(self):
         with tempfile.TemporaryDirectory() as temp:

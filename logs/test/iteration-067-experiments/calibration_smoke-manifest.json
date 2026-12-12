@@ -1,0 +1,86 @@
+{
+  "framework_version": "1",
+  "git_commit": "b5c13d2f82699bdc604d00c1817b90c9d5225a12",
+  "git_dirty": false,
+  "git_untracked_count": 0,
+  "compiler": "g++",
+  "compiler_version": "g++ (MinGW.org GCC-6.3.0-1) 6.3.0",
+  "engine_source_hash": "53a67c22b93bd0727f028194216a065cbea8b800bcbc8cd2ad1cb267a5802743",
+  "engine_build_hash": "4d7c1a3d87ec213a62ada884345b990cd7d17ca9f3af6c3e595f32a46b08c068",
+  "engine_binary_hash": "3a9f472c4c8e1cc5511c609f88eb25feb81b31e3c58dc2a0b0a6109ead004b58",
+  "config_hash": "e5ecf0837858a268e6cafba60d72c8a44df817802d8bd2563fa13b72bf76a2d4",
+  "experiment": "calibration_smoke",
+  "purpose": "calibration",
+  "evidence": "MODEL",
+  "policies": [
+    {
+      "sf_policy": "LEGACY",
+      "access": "ROTATION",
+      "sf_class": "production",
+      "access_class": "production"
+    },
+    {
+      "sf_policy": "LEGACY",
+      "access": "FRESHNESS",
+      "sf_class": "production",
+      "access_class": "production"
+    }
+  ],
+  "reference_policy": {
+    "sf_policy": "LEGACY",
+    "access": "ROTATION"
+  },
+  "primary_metric": "aoi_norm_mean",
+  "precision": {
+    "start": 10,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "maximum": 10
+  },
+  "bootstrap": {
+    "resamples": 100,
+    "seed": 59001
+  },
+  "seeds_by_purpose": {
+    "calibration": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "evaluation": [],
+    "validation": []
+  },
+  "start_utc": "2026-12-12T02:15:16+00:00",
+  "end_utc": "2026-12-12T02:15:21+00:00",
+  "run_count": 20,
+  "status": "complete",
+  "scenarios": [
+    {
+      "id": "2358640cca71fbb93a472c720b1b8284b0577165e3384f9737703354143297ff",
+      "file": "scenarios/2358640cca71fbb93a472c720b1b8284b0577165e3384f9737703354143297ff.txt",
+      "sweeps": {},
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "stop": "maximum",
+      "run_count": 20
+    }
+  ],
+  "engine_version": "059.1"
+}

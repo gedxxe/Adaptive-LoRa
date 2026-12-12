@@ -350,6 +350,24 @@
         }
       ],
       "status": "SUPPORTED"
+    },
+    {
+      "id": "067-host",
+      "text": "Freshness lowers normalized age and raises distinct delivery over rotation in the integrated HOST_SM matrix.",
+      "scope": "Merge-test commit d7a437e2fd202c47f4ec44079fe27c1954127ace, LEGACY, 10 Clients and 10 paired seeds for each of 12 scenarios. All 12 paired 95 % t intervals favor freshness for both metrics. Three duplicate deliveries occurred at 30 % control loss.",
+      "evidence": "HOST_SM",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-067-host-full.log",
+          "evidence": "HOST_SM"
+        },
+        {
+          "path": "logs/test/iteration-067-host-summary.csv",
+          "evidence": "HOST_SM"
+        }
+      ],
+      "status": "SUPPORTED"
     }
   ]
 }

@@ -16,7 +16,7 @@ be able to state afterwards.
 | Step | Read | Checkpoint |
 |---:|---|---|
 | 1 | [AGENTS.md](../../AGENTS.md), then this page | The rules that apply to every task, and where the detail lives |
-| 2 | [CONTEXT.md](CONTEXT.md) | What the system does in one superframe, the six profiles, the glossary and the evidence classes |
+| 2 | [CONTEXT.md](CONTEXT.md) | What the system does in one superframe, the firmware profile, the glossary and the evidence classes |
 | 3 | [STATE.md](STATE.md) | The current release, the last iteration, the next ERR and ADR numbers and the work in flight |
 | 4 | [REPO_MAP.md](REPO_MAP.md) | Which files and tests own the part you will touch, and where each fact is sourced |
 | 5 | Your role card: [solo](roles/SOLO.md), [supervisor](roles/SUPERVISOR.md) or [worker](roles/WORKER.md) | What you own, what you must not edit and how you report |

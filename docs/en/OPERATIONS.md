@@ -200,7 +200,9 @@ the first or after the last observed sequence are unknown. A gap does
 not identify its cause. Check Client `QUEUE` and Gateway `DELIVERY`
 for expiry, eviction, supersession or refusal.
 
-The HOST_SM fixture exercises both resets, lost DATA and feedback, a
+An acknowledged duplicate increments the record duplicate counter and
+does not produce another `APP_PAYLOAD` event. The HOST_SM fixture
+exercises both resets, lost DATA and feedback, a
 repeated record and the CSV import. Board integration with a real meter
 or application store remains NOT MEASURED.
 

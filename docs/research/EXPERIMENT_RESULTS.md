@@ -638,6 +638,49 @@ semantics allow repeats at this port. `RecordSink` suppresses them
   [procedures](../en/EXPERIMENT_PROCEDURES.md) describe how to measure
   them.
 
+## Iteration 067 integrated MODEL
+
+The five preregistered plans completed 43,940 MODEL runs. All five
+commands and archive generation returned 0. The scheduling plan used
+the same scenarios, policies, 24 h
+evaluations, warm-up, paired seeds and precision stops as iteration
+066. The engine came from `b5c13d2f82699bdc604d00c1817b90c9d5225a12`.
+The two runs match on all 31,000 scenario, SF policy, access policy and
+seed keys. Feasibility matches on every key. Mean normalized age changes
+in 204 rows and distinct application delivery changes in 162 rows.
+Across each of FIXED_LINK, LEGACY and MARGIN_KALMAN, the paired 95 %
+t interval for freshness minus rotation is below zero in 16 of the 17
+feasible scenarios. The remaining scenario is the 10 % duty budget,
+where its interval is above zero. The rerun evaluates the integrated
+engine. The two engine revisions differ in multiple code paths.
+The matched SF-policy, robustness and validation rows retain their
+prior feasibility, normalized age, application delivery and deadline
+miss values.
+[Scheduling manifest](../../logs/test/iteration-067-experiments/eval_scheduling-manifest.json) ·
+[All plan checksums](../../logs/test/iteration-067-experiments/SHA256SUMS.txt) ·
+[Results summary](../../logs/test/iteration-067-results-summary.txt) ·
+[Matched comparisons](../../logs/test/iteration-067-model-comparison.log)
+
+## Iteration 067 integrated HOST_SM
+
+Nightly 48918837796 ran the production state machines from PR #39
+merge-test commit `d7a437e2fd202c47f4ec44079fe27c1954127ace` on
+Ubuntu 24.04 with `-O2 -DADAPTIVE_LORA_HOST_EXPERIMENTS=1`. The
+suite completed 240 runs. Each of the 12 scenarios used 10 Clients,
+seeds 1000–1009, 160 frames, both selectors and the LEGACY SF policy.
+Every host oracle passed. The 12 paired 95 % t intervals favor
+freshness for normalized age and distinct application delivery ratio.
+In mixed reporting, the mean paired changes were −0.137334
+[−0.166417, −0.108251] in normalized age and +0.355953
+[0.354157, 0.357748] in delivery ratio. In the 30 % control-loss
+scenario the harness observed two duplicates under rotation and one
+under freshness. These outcomes use the fake channel and its loss and
+timing assumptions. RF performance remains NOT MEASURED.
+[Nightly](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48918837796) ·
+[Transcript](../../logs/test/iteration-067-host-full.log) ·
+[Runs](../../logs/test/iteration-067-host-runs.csv) ·
+[Paired intervals](../../logs/test/iteration-067-host-summary.csv)
+
 ## Reproduce
 
 ```sh

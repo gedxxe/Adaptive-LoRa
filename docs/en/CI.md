@@ -150,6 +150,11 @@ scenarios, duration and oracles. For local resumption, set
 `ADAPTIVE_LORA_HOST_EXPERIMENTS` to one seed from 1000 through 1009.
 Use `1` for the full evaluation.
 
+Nightly runs the stationary long soak in eight jobs using seeds 41–48.
+Each job retains both ADR rules, 128 registry positions and the full
+first-delivery deadline. Rerun a failed seed with
+`ADAPTIVE_LORA_LONG_SOAK=<seed>`. Set `1` to run every seed in one job.
+
 Nightly runs the five fuzz targets in parallel for 900 s each. Every
 target replays its corpus before fuzzing, saves its own successful corpus
 cache, and uploads its transcript and any crash files. A failure in one

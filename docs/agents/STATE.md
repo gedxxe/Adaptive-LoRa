@@ -44,7 +44,9 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   `.pio/experiment-067/<plan>` directory. Check completed manifests
   and the command exit line before restarting a job.
   Resolve the latest commit and checks in PR #39 before acting on
-  workflow evidence. Retain the existing worker worktrees.
+  workflow evidence. The latest source-only remediation commit is
+  `9eca768`. The full Windows matrix for it uses the `final-code`
+  clean checkout and `final-*.log`. Retain the existing worker worktrees.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration

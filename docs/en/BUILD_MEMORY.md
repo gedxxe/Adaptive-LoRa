@@ -4718,8 +4718,45 @@ and source at that baseline. Firmware `0.3.0-alpha.1`, wire v7, schedule
   temporary checkout disappeared during inventory. Shared Git objects
   used about 70 MiB. GitHub separately reported 5,562,146,849 bytes of
   Actions caches and 558,221,365 bytes of unexpired artifacts. Preserve
-  shared toolchains and scientific evidence. The exact PR and main workflow
-  conclusions belong to the commit they ran.
+  shared toolchains and scientific evidence. A refined inspection counted
+  971,134,002 B of identified native and firmware build outputs and
+  350,715,448 B of checkout dependencies across the worktrees. The
+  clean Windows verification environment was 316,408,551 B. The shared
+  PlatformIO packages and cache accounted for about 9.1 GB and 13.1 GB
+  separately and remain in use.
+- The two Windows native configurations each passed 422/422 with exit
+  0 at `f033f61`. The focused airtime suite passed 6/6 after RadioLib
+  7.8.1 was installed. Reproduced the accounting, migration and importer
+  failures on the recovered baseline. Self-review found a second
+  application log event for acknowledged duplicates. At `9eca768`,
+  ERR-130 preserves the ACK and logs only the first accepted record.
+  The targeted runtime suite passed 16/16 after a red run.
+  [Native](../../logs/test/iteration-067-native.log) ·
+  [SF options](../../logs/test/iteration-067-native-sf.log) ·
+  [Red baseline](../../logs/test/iteration-067-red-integration-regressions.log) ·
+  [Runtime regression](../../logs/test/iteration-067-runtime-duplicate.log)
+- PR #39 at head `56a38c37e4c498208fe35a1b12e0d34617d77708` tested
+  merge object `d7a437e2fd202c47f4ec44079fe27c1954127ace`. CI
+  48918837775 passed 16 jobs and skipped dependency review. Release
+  48918837718 passed verification and packaging. The downloaded
+  package checksum check returned 0. Attestation and publish skipped
+  on PR. Nightly 48918837796 passed all 11 jobs. The 400-frame long
+  soak delivered at all 2,048 Client runs, latest first delivery
+  frame 391. Hosted HOST_SM completed all 240 runs. The 15 min fuzz
+  jobs ran for all five targets. Earlier document failures and
+  superseded runs are recorded in ERR-129. The final source adds ERR-130
+  and schedules the eight stationary seeds as separate jobs.
+  [CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48918837775) ·
+  [Nightly](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48918837796) ·
+  [Long soak](../../logs/test/iteration-067-long-soak.log) ·
+  [Release](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48918837718)
+- The five 067 MODEL plans returned 0 at `b5c13d2`. They retain all
+  43,940 runs, the inputs, seeds, precision stops and paired statistics.
+  Replay reproduces the summary. HOST_SM runs and paired summaries are
+  archived from the GitHub artifact and also replay. The source changes
+  after these runs touch runtime record diagnostics, documentation,
+  test replay and workflow scheduling.
+  [MODEL and HOST_SM](../research/EXPERIMENT_RESULTS.md#iteration-067-integrated-model)
 - Physical acceptance NOT MEASURED. Retain the bench pair requirements
   and the owner approvals for RF profile, release tag and settings.
   Next, record the first scheduled Nightly run. On the bench, measure

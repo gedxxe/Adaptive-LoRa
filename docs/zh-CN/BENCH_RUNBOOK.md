@@ -88,7 +88,8 @@ python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 ```
 
 安装工具检查默认 `nvs` 是否同时包含 `alora_v7cfg` 和 `alora_sec`。目标分区为空或只留有旧布局数据时采用此方式。
-若目标含当前网络的 NVS 数据，保留这些数据并使用该网络的恢复流程。复位后检查 `status`。当前固件读取新副本。
+目标已包含字节完全相同的副本时无需写入。若目标含其他 NVS 数据，保留这些数据并使用该网络的恢复流程。
+复位后检查 `status`。当前固件读取新副本。
 架构 1 或 2 仍须增加区域射频配置后才能启动射频。默认分区已被格式化时，为整个网络配置新代次。
 [恢复网关会话](SECURE_DEPLOYMENT.md#recover-a-gateway-session)
 
