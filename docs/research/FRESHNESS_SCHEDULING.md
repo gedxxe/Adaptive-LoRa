@@ -686,22 +686,28 @@ relative normalized-age loss was +0.0053 %, and the smallest lower bound
 for relative delivery-ratio change was −0.0377 %. Both bounds use the
 matching baseline mean as the denominator.
 
-The candidate passed the ERR-102 join checks and delivered the same
-queued report at SF10 within 13 aired turns after the uplink faded. In
-the 400-frame native soak, it passed 15 of 16 seed and ADR-rule runs.
+The candidate passed the ERR-102 join checks. An initial fade check sent
+no new report after the uplink faded and failed its second-delivery
+assertion. A separate check that retained the same queued report through
+the fade delivered it at SF10 within 13 aired turns, against a bound of
+16 turns. In the 400-frame native soak, the candidate passed 15 of 16
+seed and ADR-rule runs.
 Two of the 22 SF9-floor Clients in seed 42 with MARGIN_KALMAN had no
 first delivery by frame 400. Both had delivered by frame 240 in the
 matching run with ordinary Request boosting. All 2,048 Client runs
-delivered on the branch with ordinary boosting. The preregistered host
-gate rejects the exemption. Physical results are NOT MEASURED.
+delivered on the branch with ordinary boosting. The MODEL plan used
+LEGACY ADR. The preregistered host gate rejects the exemption. Physical
+results are NOT MEASURED.
 
 [Preregistration](../../tools/experiments/configs/iteration_066_idle_boost.md) ·
 [All paired statistics](../../logs/test/iteration-066-turns-model-results.log) ·
 [MODEL gate](../../logs/test/iteration-066-turns-model-gate.log) ·
+[Initial fade check](../../logs/test/iteration-066-turns-candidate-focused.log) ·
 [Queued fade check](../../logs/test/iteration-066-turns-candidate-queue.log) ·
-[Branch soak](../../logs/test/iteration-066-turns-branch-soak-summary.log) ·
+[Full branch soak](../../logs/test/iteration-066-turns-confirmed-long.log) ·
 [Candidate soak](../../logs/test/iteration-066-turns-candidate-soak-summary.log) ·
-[Seed 42 failure](../../logs/test/iteration-066-turns-candidate-seed-42.log)
+[Seed 42 failure](../../logs/test/iteration-066-turns-candidate-seed-42.log) ·
+[Full candidate replay](../../logs/test/iteration-066-turns-candidate-soak-resume.log)
 
 ## Next steps
 
