@@ -39,17 +39,28 @@ class ReplayTests(unittest.TestCase):
         published = (LOGS / "iteration-064-results-summary.txt").read_bytes()
         self.assertEqual(published, self._render_model_summary("064").encode("utf-8"))
 
-    def test_iteration_064_host_summary(self):
+    def test_iteration_066_model_summary(self):
+        published = (LOGS / "iteration-066-results-summary.txt").read_bytes()
+        self.assertEqual(published, self._render_model_summary("066").encode("utf-8"))
+
+    def _assert_host_summary(self, iteration):
+        prefix = f"iteration-{iteration}-host"
         with tempfile.TemporaryDirectory() as temp:
             runs = Path(temp) / "runs.csv"
             summary = Path(temp) / "summary.csv"
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(parse_hostexp.main([
-                    str(LOGS / "iteration-064-host-full.log"),
+                    str(LOGS / f"{prefix}-full.log"),
                     "--runs", str(runs), "--summary", str(summary),
                 ]), 0)
-            self.assertEqual((LOGS / "iteration-064-host-runs.csv").read_bytes(), runs.read_bytes())
-            self.assertEqual((LOGS / "iteration-064-host-summary.csv").read_bytes(), summary.read_bytes())
+            self.assertEqual((LOGS / f"{prefix}-runs.csv").read_bytes(), runs.read_bytes())
+            self.assertEqual((LOGS / f"{prefix}-summary.csv").read_bytes(), summary.read_bytes())
+
+    def test_iteration_064_host_summary(self):
+        self._assert_host_summary("064")
+
+    def test_iteration_066_host_summary(self):
+        self._assert_host_summary("066")
 
     def test_unpack_refuses_an_existing_directory(self):
         with tempfile.TemporaryDirectory() as temp:

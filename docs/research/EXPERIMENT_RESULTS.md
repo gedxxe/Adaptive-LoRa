@@ -1,4 +1,4 @@
-# Experiment results, iterations 059 and 064
+# Experiment results, iterations 059, 064 and 066
 
 [Experiments guide](EXPERIMENTS.md) · [Contract](experiments/CONTRACT.md) · [Claims](CLAIMS.md) · [Freshness scheduling](FRESHNESS_SCHEDULING.md) · [Bench procedures](../en/EXPERIMENT_PROCEDURES.md)
 
@@ -10,8 +10,9 @@ evidence.
 
 **Engine provenance.** The iteration 059 tables describe the policy
 before the SF10 trial in ADR-078. The [iteration 064 rerun](#iteration-064-rerun)
-includes that change. Both engines emit the label `059.1`. The source
-hashes in the manifests distinguish the two revisions.
+includes that change. The [iteration 066 rerun](#iteration-066-rerun-adr-081)
+includes the SNR gate in ADR-081. The engines emit the label `059.1`.
+The source hashes in the manifests distinguish the revisions.
 
 ## What ran
 
@@ -344,7 +345,8 @@ runs is partly a rotation regression.
 
 **Iteration 065 (ADR-081).** With the SNR rule and radio metrics in the
 harness, mixed reporting returned to the 059 numbers: rotation 0.783
-and 0.634, freshness 0.645 and 0.990. A full HOST_SM rerun is pending.
+and 0.634, freshness 0.645 and 0.990. Iteration 065 ran mixed reporting
+only. The full HOST_SM rerun is in [iteration 066](#iteration-066-rerun-adr-081).
 [Before](../../logs/test/iteration-065-hostsm-mixed-before-summary.csv) ·
 [After](../../logs/test/iteration-065-hostsm-mixed-after-summary.csv)
 
@@ -359,6 +361,251 @@ day it is −0.001 [−0.015, 0.013] and +0.033 [0.004, 0.063], so the
 advantage narrows in 064. Both Gateway restart intervals include zero
 in 064. These are post hoc paired 95 % t intervals from the
 [archived robustness run rows](../../logs/test/iteration-064-experiments/eval_robustness-runs.csv.gz).
+
+## Iteration 066 rerun (ADR-081)
+
+Iteration 066 reran the five preregistered plans on `b352003`. All
+plan hashes, policy combinations, seed streams and stopping rules
+match 064. The new model engine source hash begins `795a5ce8ca5d`.
+ADR-081 gates the SF trial for boosted Requests on Request SNR. MODEL
+supplies modeled SNR and the HOST_SM harness supplies 5 dB on its links.
+
+### MODEL
+
+| Plan | Runs, 064 → 066 | Scenarios reaching the precision target, 064 → 066 |
+|---|---:|---:|
+| Calibration smoke | 20 → 20 | Fixed at 10 seeds |
+| Scheduling | 30,690 → 31,000 | 4/18 → 4/18 |
+| SF policy | 10,560 → 10,560 | 2/11 → 2/11 |
+| Robustness | 1,280 → 1,400 | 9/12 → 8/12 |
+| Validation | 1,080 → 960 | 5/6 → 5/6 |
+| Total | 43,630 → 43,940 | 20/47 → 19/47 |
+
+The 128-Client US-profile scheduling scenario needed 40 seeds instead
+of 30. Changes in paired variability also moved stopping points in
+robustness and validation.
+
+Below, lower and higher count scenarios whose paired 95 % t intervals
+lie wholly below or above zero. The remaining intervals include zero.
+
+| Comparison and metric | 064 lower / higher | 066 lower / higher |
+|---|---:|---:|
+| Scheduling, freshness minus rotation, normalized age, each of `LEGACY`, `FIXED_LINK` and `MARGIN_KALMAN` | 16 / 1 | 16 / 1 |
+| Scheduling, `LEGACY` freshness minus `MAX_AGE`, normalized age | 15 / 0 | 15 / 0 |
+| Scheduling, `LEGACY` freshness minus `MAX_NORM_AGE`, normalized age | 11 / 5 | 7 / 9 |
+| Scheduling, `LEGACY` freshness minus `EDF_DEADLINE`, normalized age | 11 / 5 | 12 / 4 |
+| Scheduling, fixed-link freshness minus ALOHA, normalized age | 12 / 4 | 12 / 4 |
+| Scheduling, fixed-link freshness minus ALOHA, delivery ratio | 14 / 1 | 14 / 1 |
+| Scheduling, `LEGACY` freshness minus rotation, delivery ratio | 0 / 16 | 0 / 16 |
+| Scheduling, `LEGACY` freshness minus rotation, deadline miss ratio | 16 / 0 | 16 / 0 |
+| Scheduling, `LEGACY` freshness minus rotation, Jain fairness of normalized age | 0 / 12 | 0 / 13 |
+| Scheduling, `LEGACY` freshness minus rotation, starved Clients | 10 / 0 | 13 / 0 |
+| Scheduling, `LEGACY` freshness minus rotation, frames per hour | 4 / 0 | 4 / 0 |
+| Scheduling, `LEGACY` freshness minus rotation, busiest Client transmit seconds per hour | 0 / 17 | 0 / 17 |
+| Scheduling, `LEGACY` cost divisor minus freshness, normalized age | 0 / 7 | 0 / 12 |
+| SF policy, freshness minus rotation, normalized age, each of `FIXED_LINK`, `FIXED_SF7` and `FIXED_SF8` | 11 / 0 | 11 / 0 |
+| SF policy, freshness minus rotation, normalized age, each of `FIXED_SF9`, `FIXED_SF10`, `MARGIN_EWMA` and `MARGIN_KALMAN` | 10 / 0 | 10 / 0 |
+| SF policy, `LEGACY` freshness minus rotation, normalized age | 9 / 0 | 10 / 0 |
+| SF policy, `FIXED_LINK` minus `LEGACY`, normalized age, with freshness | 9 / 1 | 8 / 2 |
+| Robustness, freshness minus rotation, normalized age, each of `LEGACY` and `MARGIN_KALMAN` | 12 / 0 | 12 / 0 |
+| Validation, freshness minus rotation, normalized age, each of `LEGACY` and `MARGIN_EWMA` | 6 / 0 | 6 / 0 |
+
+Each cell gives the paired mean difference and its 95 % t interval.
+The default difference is `LEGACY` freshness minus rotation. The
+default metric is normalized age. The fault-free contrasts subtract
+the policy gap in the fault-free scenario from its gap in the fault
+scenario, pairing across seeds common to both within each iteration.
+
+| Comparison | 064 difference [95 % interval] | 066 difference [95 % interval] |
+|---|---:|---:|
+| 10 % duty, normalized age | 0.12444 [0.067068, 0.18181] | 0.12419 [0.06677, 0.18161] |
+| 10 % duty, delivery ratio | 0.077603 [0.070276, 0.08493] | 0.077588 [0.070262, 0.084915] |
+| 10 % duty, deadline miss ratio | −0.077603 [−0.08493, −0.070276] | −0.077588 [−0.084915, −0.070262] |
+| 10 % duty, frames per hour | −24.673 [−27.371, −21.975] | −24.707 [−27.415, −22] |
+| 10 % duty, Gateway transmit seconds per hour | 1.1562 [0.70657, 1.6058] | 1.1552 [0.70556, 1.6048] |
+| 10 % duty, busiest Client transmit seconds per hour | 11.094 [9.4583, 12.73] | 11.117 [9.4773, 12.756] |
+| 1 % duty, 128 Clients, fixed-link freshness minus ALOHA | 50.725 [48.485, 52.966] | 50.725 [48.485, 52.966] |
+| 1 % duty, 128 Clients, frames per hour | −0.040625 [−0.057618, −0.023632] | −0.040625 [−0.057618, −0.023632] |
+| Base periodic, freshness minus `MAX_NORM_AGE` | −0.043271 [−0.067062, −0.019479] | 0.013831 [0.0020076, 0.025654] |
+| Deadline variants, freshness minus `MAX_NORM_AGE` | −0.043271 [−0.067062, −0.019479] | 0.013831 [0.0020076, 0.025654] |
+| Uniform 8–32 B payload, freshness minus `MAX_NORM_AGE` | −0.042096 [−0.065497, −0.018694] | 0.013115 [0.00072815, 0.025502] |
+| Log-uniform periods, freshness minus `MAX_NORM_AGE` | −0.025639 [−0.041177, −0.010101] | 0.023069 [0.015954, 0.030184] |
+| Base periodic, freshness minus `EDF_DEADLINE` | −0.5109 [−0.5512, −0.4706] | −0.44442 [−0.4994, −0.38944] |
+| Poisson, freshness minus `MAX_NORM_AGE` | −0.68082 [−0.7209, −0.64074] | −0.46041 [−0.49756, −0.42326] |
+| Bursty, freshness minus `MAX_NORM_AGE` | −0.36862 [−0.40139, −0.33585] | −0.24844 [−0.27596, −0.22091] |
+| Quarter periods, freshness minus `MAX_NORM_AGE` | 0.19181 [0.11253, 0.27109] | −0.062671 [−0.11515, −0.010192] |
+| Quarter periods, freshness minus `EDF_DEADLINE` | 0.18007 [0.087334, 0.27281] | −0.089046 [−0.15522, −0.022871] |
+| Tenth periods, freshness minus `MAX_NORM_AGE` | 0.76914 [0.62202, 0.91625] | 0.76357 [0.6116, 0.91554] |
+| Base periodic, both deadline variants and uniform 8–32 B payload, starved Clients | −0.033333 [−0.080096, 0.013429] | −0.11667 [−0.2003, −0.033038] |
+| Fixed periods, starved Clients | −0.3 [−0.56735, −0.032651] | 0 [0, 0] |
+| 1 % duty, 16 Clients, Jain fairness | 0.015662 [−0.00051539, 0.03184] | 0.015033 [−0.0010552, 0.031121] |
+| 1 % duty, 128 Clients, Jain fairness | 0.010172 [−0.00012222, 0.020466] | 0.010639 [0.00013771, 0.02114] |
+| 128 Clients, US profile, cost divisor minus freshness | 0.00048079 [−0.025846, 0.026808] | 0.043952 [0.008149, 0.079755] |
+| Quarter periods, cost divisor minus freshness | 0.031726 [−0.0040428, 0.067494] | 0.040105 [0.010293, 0.069917] |
+| 64 Clients, cost divisor minus freshness | 0.026095 [−0.0016229, 0.053813] | 0.048328 [0.024865, 0.071791] |
+| Poisson, cost divisor minus freshness | 0.0011081 [−0.006466, 0.0086823] | 0.01728 [0.0096628, 0.024897] |
+| Bursty, cost divisor minus freshness | 0.004059 [−0.0035473, 0.011665] | 0.011753 [0.0055978, 0.017908] |
+| 3 dB homogeneous, fixed SF7 minus LEGACY, freshness | −0.025846 [−0.031337, −0.020356] | −0.0035499 [−0.0052653, −0.0018345] |
+| 6 dB homogeneous, fixed SF7 minus LEGACY, freshness | −0.010029 [−0.013212, −0.0068467] | −0.00000103 [−0.00000309, 0.00000103] |
+| Static mixed links, fixed SF7 minus LEGACY, freshness | 0.57241 [0.42268, 0.72214] | 0.60433 [0.4508, 0.75786] |
+| 20 % control loss, fixed SF10 minus LEGACY, rotation | 0.021655 [−0.0049692, 0.048278] | 0.047847 [0.020268, 0.075426] |
+| 1 dB random walk, fixed SF10 minus LEGACY, freshness | 0.010159 [−0.26463, 0.28495] | 0.35245 [0.011504, 0.69339] |
+| 1 dB random walk, LEGACY freshness minus rotation | −0.19164 [−0.42033, 0.03705] | −0.59033 [−0.92535, −0.25530] |
+| 1 dB random walk, FIXED_LINK minus LEGACY, freshness | 0.05500 [−0.32562, 0.43561] | 0.39729 [0.03062, 0.76395] |
+| 6 dB homogeneous, FIXED_LINK minus LEGACY, freshness | −0.010029 [−0.013212, −0.0068467] | −0.00000103 [−0.00000309, 0.00000103] |
+| Robustness, four Client restarts per day | −0.12602 [−0.16177, −0.090278] | −0.15738 [−0.18767, −0.12709] |
+| Validation, Poisson | −0.097844 [−0.13649, −0.059199] | −0.075719 [−0.12112, −0.030316] |
+| Calibration smoke | 0.075547 [−0.033933, 0.18503] | −0.090436 [−0.14157, −0.039306] |
+| 1 % minus 10 % duty, rotation, normalized age | 8.6928 [7.3664, 10.019] | 8.6747 [7.3509, 9.9985] |
+| 1 % minus 10 % duty, rotation, frames per hour | −158 [−163.77, −152.23] | −158.03 [−163.82, −152.25] |
+| 1 % minus 10 % duty, freshness, normalized age | 6.4808 [5.9686, 6.9929] | 6.4808 [5.9686, 6.9929] |
+| 1 % minus 10 % duty, freshness, frames per hour | −133.96 [−138.97, −128.96] | −133.96 [−138.97, −128.96] |
+| Robustness, 5 ms jitter minus fault-free, policy gap | −5.2 [−7.4961, −2.9039] | −5.5379 [−8.9976, −2.0781] |
+| Robustness, 40 ms jitter minus fault-free, policy gap | −13.469 [−25.661, −1.2768] | −4.6716 [−6.4663, −2.8768] |
+| Robustness, one Client restart per day minus fault-free, policy gap | 0.03338 [0.0042541, 0.062506] | 0.017007 [−0.0020236, 0.036038] |
+| Robustness, four Client restarts per day minus fault-free, policy gap | 0.029511 [−0.0098275, 0.06885] | 0.013131 [−0.025119, 0.051382] |
+| Robustness, one Gateway restart minus fault-free, policy gap | −0.012333 [−0.034312, 0.0096459] | −0.0039534 [−0.055608, 0.047702] |
+| Robustness, three Gateway restarts minus fault-free, policy gap | −0.0013474 [−0.018049, 0.015354] | −0.00000607 [−0.033618, 0.033606] |
+
+Freshness still lowered normalized age against rotation in 16 of 17
+feasible scheduling scenarios for each tested SF policy. With
+`LEGACY`, it improved delivery and reduced deadline misses in 16
+scenarios. At 10 % modeled duty, its normalized-age penalty persisted.
+Freshness sent 143.7 frames per hour against rotation's 168.4 at 350.6
+and 349.5 Gateway transmit seconds per hour. At 1 %, the frame rates
+fell to 9.8 and 10.4 and the mean ages rose from 1.602 to 8.083 and from
+1.478 to 10.153, respectively. The 0.1 % network remained infeasible.
+ALOHA had the lowest mean normalized age across the four feasible
+duty-limited scenarios. Its paired intervals favored it over 9 of 10
+fixed-link scheduled policies at 10 % and all 10 in each 1 % case.
+The 10 % interval against fixed-link `FR_NO_LEARN` includes zero.
+
+With `LEGACY`, provisioned periods restored the `MAX_NORM_AGE` lead
+in the base case, both deadline variants, the log-uniform period mix,
+and the variable-payload case. At quarter periods, freshness overtook
+both `MAX_NORM_AGE` and `EDF_DEADLINE`. The base-case mean age of
+`MAX_NORM_AGE` fell from 0.816 to 0.727, while freshness fell from
+0.773 to 0.741. At quarter periods, freshness delivered 6,032 distinct
+samples per run, up from 5,506. `MAX_NORM_AGE` rose from 6,373 to 6,514
+and `EDF_DEADLINE` from 6,605 to 6,685. Each still sent 240 frames per
+hour. Freshness retained its lead over `MAX_NORM_AGE` for Poisson and
+bursty reporting. `MAX_NORM_AGE` retained its lead at tenth periods and
+in all three feasible 1 % scenarios.
+
+ADR-081 keeps a session's SF when a boosted Request has sufficient SNR.
+This changes which DATA slots require the extra SF10 airtime. Policies
+poll different Clients and therefore see different opportunities to
+pack shorter slots. The base and quarter-period results moved by
+different amounts at the same frame rate. Fixed-link and fixed-SF run
+metrics agree on common seeds, excluding measured engine execution
+times.
+
+The cost divisor had higher normalized age in 12 of 17 scenarios by
+paired t intervals, up from seven. It had lower age in zero. The
+preregistered Holm-adjusted comparisons found two worse and zero better,
+compared with five worse and zero better in 064. The calibration contrast
+returned to the 059 estimate and interval. Its calibration seeds remain
+separate from evaluation and validation.
+
+`LEGACY` freshness gained a clear advantage over rotation at the 1 dB
+random walk. Fixed SF7 still had higher age than `LEGACY` on static
+mixed links. With freshness, its advantage in homogeneous links
+remained at 3 dB and the 6 dB interval included zero. Fixed SF10 had
+higher age than `LEGACY` in 7 → 9 scenarios with rotation and 8 → 8
+with freshness after Holm adjustment. `FIXED_LINK` with freshness had
+lower age than `LEGACY` in 8 of 11 scenarios, down from nine. Its
+6 dB homogeneous interval now includes zero and its age is higher
+in the 1 dB random walk.
+
+The robustness and validation scenario counts in favor of freshness
+held. The 5 ms and 40 ms jitter contrasts still show a wider age gap
+under jitter. The one-Client-restart-per-day contrast now includes zero.
+Both Gateway restart contrasts still include zero. These secondary
+comparisons use the archived robustness run rows.
+
+[066 MODEL summary](../../logs/test/iteration-066-results-summary.txt) ·
+[Manifests and full tables](../../logs/test/iteration-066-experiments/) ·
+[064 MODEL summary](../../logs/test/iteration-064-results-summary.txt) ·
+[064 → 066 changed MODEL comparisons](../../logs/test/iteration-066-model-comparisons.csv.gz)
+
+The comparison CSV includes all 25,962 preregistered rows where the
+paired sample count, mean difference, 95 % t interval or Holm-adjusted
+p-value changed. It joins the archived statistics by plan, scenario,
+candidate policy, reference policy, comparison type and metric.
+
+### Production state machines (HOST_SM)
+
+The full HOST_SM suite ran 240 runs across 12 scenarios with ten
+paired seeds and ten Clients per scenario. All six Unity tests passed
+in 1 h 53 min 33 s. Each cell gives the rotation and freshness means,
+followed by the paired freshness-minus-rotation difference and its
+95 % t interval.
+
+| Scenario | Normalized age, 064 | Normalized age, 066 | App delivery ratio, 064 | App delivery ratio, 066 |
+|---|---:|---:|---:|---:|
+| Mixed reporting | 1.069 → 0.685<br>−0.384 [−0.427, −0.340] | 0.783 → 0.645<br>−0.137 [−0.166, −0.108] | 0.454 → 0.983<br>0.529 [0.511, 0.547] | 0.634 → 0.990<br>0.356 [0.354, 0.358] |
+| Control loss 10 % | 1.368 → 0.905<br>−0.462 [−0.553, −0.372] | 0.934 → 0.740<br>−0.194 [−0.239, −0.149] | 0.414 → 0.637<br>0.224 [0.178, 0.269] | 0.563 → 0.845<br>0.282 [0.252, 0.311] |
+| Control loss 30 % | 2.403 → 1.609<br>−0.794 [−1.037, −0.552] | 1.669 → 1.177<br>−0.492 [−0.678, −0.306] | 0.292 → 0.363<br>0.071 [0.042, 0.101] | 0.380 → 0.464<br>0.083 [0.053, 0.113] |
+| DATA loss 10 % | 1.070 → 0.760<br>−0.310 [−0.356, −0.265] | 0.781 → 0.646<br>−0.135 [−0.164, −0.105] | 0.454 → 0.858<br>0.405 [0.346, 0.463] | 0.634 → 0.990<br>0.356 [0.354, 0.358] |
+| DATA loss 30 % | 1.098 → 0.871<br>−0.226 [−0.267, −0.186] | 0.840 → 0.760<br>−0.080 [−0.103, −0.057] | 0.447 → 0.661<br>0.214 [0.174, 0.253] | 0.592 → 0.809<br>0.217 [0.167, 0.266] |
+| Gateway restart | 0.979 → 0.712<br>−0.267 [−0.303, −0.232] | 0.783 → 0.675<br>−0.108 [−0.142, −0.074] | 0.509 → 0.971<br>0.463 [0.433, 0.492] | 0.634 → 0.982<br>0.348 [0.342, 0.353] |
+| Client restarts | 1.094 → 0.710<br>−0.384 [−0.436, −0.332] | 0.788 → 0.647<br>−0.140 [−0.166, −0.115] | 0.447 → 0.951<br>0.504 [0.462, 0.545] | 0.630 → 0.984<br>0.354 [0.350, 0.357] |
+| Launch delay 8 ms | 1.069 → 0.685<br>−0.384 [−0.427, −0.340] | 0.783 → 0.645<br>−0.137 [−0.166, −0.108] | 0.454 → 0.983<br>0.529 [0.511, 0.547] | 0.634 → 0.990<br>0.356 [0.354, 0.358] |
+| Launch delay 24 ms | 1.069 → 0.685<br>−0.384 [−0.427, −0.340] | 0.783 → 0.645<br>−0.137 [−0.166, −0.108] | 0.454 → 0.983<br>0.529 [0.511, 0.547] | 0.634 → 0.990<br>0.356 [0.354, 0.358] |
+| Launch delay 40 ms | 1.069 → 0.685<br>−0.384 [−0.427, −0.340] | 0.783 → 0.645<br>−0.137 [−0.166, −0.108] | 0.454 → 0.983<br>0.529 [0.511, 0.547] | 0.634 → 0.990<br>0.356 [0.354, 0.358] |
+| Launch delay 120 ms | 1.431 → 0.804<br>−0.627 [−0.781, −0.472] | 0.939 → 0.762<br>−0.177 [−0.191, −0.163] | 0.396 → 0.815<br>0.420 [0.347, 0.493] | 0.545 → 0.813<br>0.268 [0.260, 0.275] |
+| Blockage of two Clients, 10 frames | 1.114 → 0.759<br>−0.355 [−0.405, −0.305] | 0.828 → 0.691<br>−0.137 [−0.165, −0.109] | 0.446 → 0.869<br>0.423 [0.406, 0.440] | 0.616 → 0.937<br>0.321 [0.315, 0.327] |
+
+| Scenario | Metric | 064 | 066 |
+|---|---|---:|---:|
+| Blockage of two Clients, 10 frames | Share of time above twice the period | 0.127 → 0.022<br>−0.105 [−0.110, −0.100] | 0.057 → 0.010<br>−0.048 [−0.063, −0.033] |
+| Client restarts | Share of time above twice the period | 0.127 → 0.004<br>−0.123 [−0.131, −0.115] | 0.051 → 0.001<br>−0.050 [−0.066, −0.033] |
+| Client restarts | Mean recovery, s | 144.194 → 98.646<br>−45.549 [−69.253, −21.845] | 107.627 → 95.836<br>−11.791 [−25.695, 2.113] |
+| Client restarts | Maximum recovery, s | 225.965 → 169.990<br>−55.975 [−82.582, −29.369] | 172.914 → 164.281<br>−8.634 [−30.747, 13.480] |
+| Control loss 10 % | Share of time above twice the period | 0.143 → 0.062<br>−0.081 [−0.093, −0.068] | 0.080 → 0.019<br>−0.061 [−0.076, −0.046] |
+| Control loss 30 % | Share of time above twice the period | 0.257 → 0.186<br>−0.071 [−0.099, −0.044] | 0.162 → 0.126<br>−0.036 [−0.054, −0.019] |
+| DATA loss 10 % | Share of time above twice the period | 0.124 → 0.013<br>−0.110 [−0.119, −0.102] | 0.050 → 0.000<br>−0.050 [−0.067, −0.033] |
+| DATA loss 30 % | Share of time above twice the period | 0.127 → 0.051<br>−0.077 [−0.088, −0.065] | 0.069 → 0.023<br>−0.046 [−0.056, −0.037] |
+| Gateway restart | Share of time above twice the period | 0.103 → 0.002<br>−0.101 [−0.109, −0.094] | 0.049 → 0.001<br>−0.048 [−0.065, −0.032] |
+| Gateway restart | Mean recovery, s | 100.908 → 136.204<br>35.296 [17.633, 52.959] | 132.397 → 139.931<br>7.534 [−10.136, 25.203] |
+| Gateway restart | Maximum recovery, s | 228.269 → 273.792<br>45.523 [19.961, 71.085] | 275.246 → 294.738<br>19.491 [−6.359, 45.341] |
+| Mixed reporting | Share of time above twice the period | 0.124 → 0.000<br>−0.123 [−0.130, −0.117] | 0.049 → 0.000<br>−0.049 [−0.066, −0.032] |
+| Launch delay 120 ms | Share of time above twice the period | 0.159 → 0.028<br>−0.131 [−0.149, −0.112] | 0.093 → 0.027<br>−0.066 [−0.070, −0.062] |
+| Launch delay 24 ms | Share of time above twice the period | 0.124 → 0.000<br>−0.123 [−0.130, −0.117] | 0.049 → 0.000<br>−0.049 [−0.066, −0.033] |
+| Launch delay 40 ms | Share of time above twice the period | 0.124 → 0.000<br>−0.123 [−0.130, −0.117] | 0.049 → 0.000<br>−0.049 [−0.066, −0.033] |
+| Launch delay 8 ms | Share of time above twice the period | 0.124 → 0.000<br>−0.123 [−0.130, −0.117] | 0.049 → 0.000<br>−0.049 [−0.066, −0.032] |
+
+| Mixed reporting metric | 064 | 066 |
+|---|---:|---:|
+| DATA transmissions per run | 78.9 → 168.0<br>89.1 [86.566, 91.634] | 108.0 → 168.5<br>60.5 [60.123, 60.877] |
+| Mean Client transmit time per run, s | 7.524 → 12.017<br>4.493 [4.253, 4.733] | 7.176 → 10.310<br>3.133 [3.110, 3.156] |
+| Gateway transmit time per run, s | 245.819 → 429.167<br>183.348 [168.999, 197.697] | 272.299 → 396.962<br>124.663 [96.748, 152.579] |
+
+All 12 normalized-age and delivery-ratio intervals still favor
+freshness, including the 30 % control-loss scenario. The normalized-age
+gap narrowed in every scenario. The delivery-ratio gap widened under
+10 % and 30 % control loss and under 30 % DATA loss. The mixed-reporting
+means and all measured metrics match the iteration 065 spot check.
+Rotation recovered 29.1 DATA transmissions per run while mean Client
+transmit time fell from 7.524 s to 7.176 s. This is consistent
+with ADR-081 retaining shorter DATA slots on strong links. The 064
+warning that ERR-121 inflated the age advantage applies to that run.
+
+The mean and maximum restart-recovery contrasts for both restart
+scenarios now have intervals that include zero. The receive oracle
+counts distinct samples separately from duplicates. The full suite
+recorded three duplicate application deliveries under 30 % control
+loss, during rotation at seeds 1003 and 1009 and during freshness at
+seed 1009. Iteration 064 recorded zero and 059 recorded one. The full
+suite reports the duplicate counter. Its delivery-ratio means use
+only distinct samples. A lost receipt can leave the sender with
+an uncertain outcome and trigger a resend. The documented delivery
+semantics allow repeats at this port. `RecordSink` suppresses them
+(R36). The rerun did not trace the three individual repeats.
+
+[Log](../../logs/test/iteration-066-host-full.log) ·
+[Run rows](../../logs/test/iteration-066-host-runs.csv) ·
+[Paired summary](../../logs/test/iteration-066-host-summary.csv)
 
 ## Defects and regressions found in this iteration
 
@@ -384,9 +631,9 @@ in 064. These are post hoc paired 95 % t intervals from the
 - The 10 % and 0.1 % budgets are model budgets, not regulations.
 - The contention baseline is an adaptation, not a reproduction of
   LoRaWAN; its comparison is about access structure, not a protocol.
-- Precision reached the 5 % target in 20 of 47 evaluation and
-  validation scenarios; the others stopped at 60 seeds with the interval
-  reported.
+- In iteration 066, precision reached the 5 % target in 19 of 47
+  evaluation and validation scenarios. The other scenarios stopped at
+  60 seeds with the interval reported.
 - Energy, range, timing and multi-board behavior are NOT MEASURED;
   [procedures](../en/EXPERIMENT_PROCEDURES.md) describe how to measure
   them.

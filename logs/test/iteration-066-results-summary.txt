@@ -1,0 +1,492 @@
+== eval_scheduling (MODEL)
+runs=31000 scenarios=18 stops={('maximum', 60): 14, ('target', 20): 1, ('target', 40): 1, ('target', 50): 2} primary=aoi_norm_mean reference=LEGACY/ROTATION
+  FIXED_LINK/ALOHA vs configured_reference: better=7 worse=9 tie=1
+  FIXED_LINK/ALOHA vs matched_reference: better=7 worse=9 tie=1
+  FIXED_LINK/EDF_DEADLINE vs configured_reference: better=7 worse=8 tie=2
+  FIXED_LINK/EDF_DEADLINE vs matched_reference: better=7 worse=8 tie=2
+  FIXED_LINK/FRESHNESS vs configured_reference: better=16 worse=0 tie=1
+  FIXED_LINK/FRESHNESS vs matched_reference: better=16 worse=0 tie=1
+  FIXED_LINK/FR_COST vs additional: better=0 worse=3 tie=14
+  FIXED_LINK/FR_COST vs configured_reference: better=16 worse=0 tie=1
+  FIXED_LINK/FR_COST vs matched_reference: better=16 worse=1 tie=0
+  FIXED_LINK/FR_NO_GUARD vs configured_reference: better=16 worse=1 tie=0
+  FIXED_LINK/FR_NO_GUARD vs matched_reference: better=16 worse=1 tie=0
+  FIXED_LINK/FR_NO_LEARN vs configured_reference: better=9 worse=3 tie=5
+  FIXED_LINK/FR_NO_LEARN vs matched_reference: better=9 worse=4 tie=4
+  FIXED_LINK/FR_NO_REVISIT vs configured_reference: better=16 worse=0 tie=1
+  FIXED_LINK/FR_NO_REVISIT vs matched_reference: better=16 worse=0 tie=1
+  FIXED_LINK/FR_UNIFORM vs configured_reference: better=9 worse=2 tie=6
+  FIXED_LINK/FR_UNIFORM vs matched_reference: better=9 worse=4 tie=4
+  FIXED_LINK/MAX_AGE vs configured_reference: better=5 worse=9 tie=3
+  FIXED_LINK/MAX_AGE vs matched_reference: better=3 worse=9 tie=5
+  FIXED_LINK/MAX_NORM_AGE vs configured_reference: better=14 worse=2 tie=1
+  FIXED_LINK/MAX_NORM_AGE vs matched_reference: better=14 worse=3 tie=0
+  FIXED_LINK/ROTATION vs configured_reference: better=12 worse=0 tie=5
+  LEGACY/EDF_DEADLINE vs configured_reference: better=7 worse=8 tie=2
+  LEGACY/FRESHNESS vs configured_reference: better=16 worse=0 tie=1
+  LEGACY/FR_COST vs additional: better=0 worse=2 tie=15
+  LEGACY/FR_COST vs configured_reference: better=16 worse=1 tie=0
+  LEGACY/FR_NO_GUARD vs configured_reference: better=15 worse=1 tie=1
+  LEGACY/FR_NO_LEARN vs configured_reference: better=9 worse=4 tie=4
+  LEGACY/FR_NO_REVISIT vs configured_reference: better=16 worse=1 tie=0
+  LEGACY/FR_UNIFORM vs configured_reference: better=9 worse=4 tie=4
+  LEGACY/MAX_AGE vs configured_reference: better=2 worse=9 tie=6
+  LEGACY/MAX_NORM_AGE vs configured_reference: better=14 worse=3 tie=0
+  MARGIN_KALMAN/EDF_DEADLINE vs configured_reference: better=8 worse=8 tie=1
+  MARGIN_KALMAN/EDF_DEADLINE vs matched_reference: better=8 worse=8 tie=1
+  MARGIN_KALMAN/FRESHNESS vs configured_reference: better=16 worse=1 tie=0
+  MARGIN_KALMAN/FRESHNESS vs matched_reference: better=16 worse=1 tie=0
+  MARGIN_KALMAN/FR_COST vs additional: better=0 worse=1 tie=16
+  MARGIN_KALMAN/FR_COST vs configured_reference: better=15 worse=1 tie=1
+  MARGIN_KALMAN/FR_COST vs matched_reference: better=16 worse=1 tie=0
+  MARGIN_KALMAN/FR_NO_GUARD vs configured_reference: better=15 worse=1 tie=1
+  MARGIN_KALMAN/FR_NO_GUARD vs matched_reference: better=15 worse=1 tie=1
+  MARGIN_KALMAN/FR_NO_LEARN vs configured_reference: better=9 worse=4 tie=4
+  MARGIN_KALMAN/FR_NO_LEARN vs matched_reference: better=9 worse=4 tie=4
+  MARGIN_KALMAN/FR_NO_REVISIT vs configured_reference: better=16 worse=1 tie=0
+  MARGIN_KALMAN/FR_NO_REVISIT vs matched_reference: better=16 worse=1 tie=0
+  MARGIN_KALMAN/FR_UNIFORM vs configured_reference: better=9 worse=4 tie=4
+  MARGIN_KALMAN/FR_UNIFORM vs matched_reference: better=9 worse=4 tie=4
+  MARGIN_KALMAN/MAX_AGE vs configured_reference: better=7 worse=9 tie=1
+  MARGIN_KALMAN/MAX_AGE vs matched_reference: better=6 worse=9 tie=2
+  MARGIN_KALMAN/MAX_NORM_AGE vs configured_reference: better=14 worse=3 tie=0
+  MARGIN_KALMAN/MAX_NORM_AGE vs matched_reference: better=14 worse=3 tie=0
+  MARGIN_KALMAN/ROTATION vs configured_reference: better=5 worse=0 tie=12
+  refused at start (feasible=0, scheduled policies): ['profile=model_1000']
+ FRESHNESS against ROTATION within each SF policy:
+  FIXED_LINK/FRESHNESS - FIXED_LINK/ROTATION on aoi_norm_mean: scenarios=17 lower=16 higher=1
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=2.152 b=3.006 d=-0.854 [-0.9059, -0.8022]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.7071 b=0.8675 d=-0.1604 [-0.1749, -0.146]
+    clients=64: n=50 a=1.17 b=1.819 d=-0.6485 [-0.6858, -0.6111]
+    clients=8: n=60 a=0.6175 b=0.6987 d=-0.0812 [-0.09595, -0.06645]
+    deadline_mix=classes: n=60 a=0.7071 b=0.8675 d=-0.1604 [-0.1749, -0.146]
+    deadline_mix=once_period: n=60 a=0.7071 b=0.8675 d=-0.1604 [-0.1749, -0.146]
+    overload=quarter_periods: n=60 a=1.316 b=1.896 d=-0.5807 [-0.6338, -0.5277]
+    overload=tenth_periods: n=60 a=3.174 b=3.843 d=-0.6693 [-0.7673, -0.5714]
+    payload=uniform_8_32: n=60 a=0.7069 b=0.8673 d=-0.1604 [-0.1749, -0.146]
+    period_mix=fixed: n=20 a=0.6867 b=0.8406 d=-0.1539 [-0.1751, -0.1326]
+    period_mix=log_uniform: n=60 a=0.7113 b=0.86 d=-0.1487 [-0.1591, -0.1383]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=53.07 b=58.73 d=-5.664 [-6.72, -4.608]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=8.058 b=9.408 d=-1.35 [-1.844, -0.8567]
+    profile=model_10000: n=60 a=8.058 b=9.408 d=-1.35 [-1.844, -0.8567]
+    profile=model_100000: n=60 a=1.559 b=1.452 d=0.1064 [0.04528, 0.1674]
+    traffic=bursty: n=60 a=1.002 b=1.083 d=-0.08128 [-0.09464, -0.06793]
+    traffic=poisson: n=60 a=1.324 b=1.389 d=-0.06539 [-0.07783, -0.05294]
+  LEGACY/FRESHNESS - LEGACY/ROTATION on aoi_norm_mean: scenarios=17 lower=16 higher=1
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=2.283 b=3.205 d=-0.9223 [-0.9892, -0.8555]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.7413 b=0.9325 d=-0.1912 [-0.2106, -0.1719]
+    clients=64: n=50 a=1.349 b=2.092 d=-0.7427 [-0.7872, -0.6981]
+    clients=8: n=60 a=0.6317 b=0.7237 d=-0.09198 [-0.1089, -0.07504]
+    deadline_mix=classes: n=60 a=0.7413 b=0.9325 d=-0.1912 [-0.2106, -0.1719]
+    deadline_mix=once_period: n=60 a=0.7413 b=0.9325 d=-0.1912 [-0.2106, -0.1719]
+    overload=quarter_periods: n=60 a=1.626 b=2.243 d=-0.6167 [-0.671, -0.5624]
+    overload=tenth_periods: n=60 a=4.174 b=4.72 d=-0.5464 [-0.6565, -0.4364]
+    payload=uniform_8_32: n=60 a=0.7411 b=0.9323 d=-0.1913 [-0.2106, -0.1719]
+    period_mix=fixed: n=20 a=0.7174 b=0.9038 d=-0.1864 [-0.2062, -0.1666]
+    period_mix=log_uniform: n=60 a=0.7508 b=0.9375 d=-0.1867 [-0.2034, -0.17]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=55.51 b=59.14 d=-3.634 [-4.926, -2.341]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=8.083 b=10.15 d=-2.07 [-3.28, -0.8598]
+    profile=model_10000: n=60 a=8.083 b=10.15 d=-2.07 [-3.28, -0.8598]
+    profile=model_100000: n=60 a=1.602 b=1.478 d=0.1242 [0.06677, 0.1816]
+    traffic=bursty: n=60 a=1.034 b=1.145 d=-0.1106 [-0.1257, -0.09552]
+    traffic=poisson: n=60 a=1.35 b=1.452 d=-0.1022 [-0.1178, -0.08658]
+  MARGIN_KALMAN/FRESHNESS - MARGIN_KALMAN/ROTATION on aoi_norm_mean: scenarios=17 lower=16 higher=1
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=2.162 b=3.025 d=-0.8633 [-0.9071, -0.8194]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.7236 b=0.9123 d=-0.1887 [-0.2078, -0.1696]
+    clients=64: n=50 a=1.194 b=2.001 d=-0.8073 [-0.8593, -0.7552]
+    clients=8: n=60 a=0.628 b=0.7122 d=-0.08427 [-0.09833, -0.07021]
+    deadline_mix=classes: n=60 a=0.7236 b=0.9123 d=-0.1887 [-0.2078, -0.1696]
+    deadline_mix=once_period: n=60 a=0.7236 b=0.9123 d=-0.1887 [-0.2078, -0.1696]
+    overload=quarter_periods: n=60 a=1.369 b=2.057 d=-0.6882 [-0.7489, -0.6276]
+    overload=tenth_periods: n=60 a=3.249 b=4.022 d=-0.7731 [-0.8902, -0.6561]
+    payload=uniform_8_32: n=60 a=0.7234 b=0.9121 d=-0.1887 [-0.2078, -0.1697]
+    period_mix=fixed: n=20 a=0.705 b=0.878 d=-0.1731 [-0.198, -0.1481]
+    period_mix=log_uniform: n=60 a=0.7289 b=0.9018 d=-0.173 [-0.187, -0.1589]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=55.49 b=60.13 d=-4.634 [-5.823, -3.445]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=8.011 b=10.38 d=-2.368 [-3.888, -0.8476]
+    profile=model_10000: n=60 a=8.011 b=10.38 d=-2.368 [-3.888, -0.8476]
+    profile=model_100000: n=60 a=1.649 b=1.485 d=0.1635 [0.0888, 0.2383]
+    traffic=bursty: n=60 a=1.016 b=1.129 d=-0.1129 [-0.1284, -0.09733]
+    traffic=poisson: n=60 a=1.337 b=1.437 d=-0.09983 [-0.1152, -0.08442]
+ FRESHNESS against the other baselines (LEGACY, ALOHA with FIXED_LINK):
+  LEGACY/FRESHNESS - LEGACY/MAX_NORM_AGE on aoi_norm_mean: scenarios=17 lower=7 higher=9
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=2.283 b=2.482 d=-0.1984 [-0.2323, -0.1645]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.7413 b=0.7275 d=0.01383 [0.002008, 0.02565]
+    clients=64: n=50 a=1.349 b=1.653 d=-0.3033 [-0.3326, -0.274]
+    clients=8: n=60 a=0.6317 b=0.6482 d=-0.01649 [-0.03026, -0.002725]
+    deadline_mix=classes: n=60 a=0.7413 b=0.7275 d=0.01383 [0.002008, 0.02565]
+    deadline_mix=once_period: n=60 a=0.7413 b=0.7275 d=0.01383 [0.002008, 0.02565]
+    overload=quarter_periods: n=60 a=1.626 b=1.689 d=-0.06267 [-0.1152, -0.01019]
+    overload=tenth_periods: n=60 a=4.174 b=3.41 d=0.7636 [0.6116, 0.9155]
+    payload=uniform_8_32: n=60 a=0.7411 b=0.7279 d=0.01312 [0.0007281, 0.0255]
+    period_mix=fixed: n=20 a=0.7174 b=0.7343 d=-0.01689 [-0.04606, 0.01228]
+    period_mix=log_uniform: n=60 a=0.7508 b=0.7277 d=0.02307 [0.01595, 0.03018]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=55.51 b=50.73 d=4.777 [3.291, 6.263]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=8.083 b=7.689 d=0.3935 [0.1591, 0.6278]
+    profile=model_10000: n=60 a=8.083 b=7.689 d=0.3935 [0.1591, 0.6278]
+    profile=model_100000: n=60 a=1.602 b=1.96 d=-0.3581 [-0.4344, -0.2819]
+    traffic=bursty: n=60 a=1.034 b=1.282 d=-0.2484 [-0.276, -0.2209]
+    traffic=poisson: n=60 a=1.35 b=1.811 d=-0.4604 [-0.4976, -0.4233]
+  LEGACY/FRESHNESS - LEGACY/EDF_DEADLINE on aoi_norm_mean: scenarios=17 lower=12 higher=4
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=2.283 b=2.019 d=0.2642 [0.1987, 0.3297]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.7413 b=1.186 d=-0.4444 [-0.4994, -0.3894]
+    clients=64: n=50 a=1.349 b=1.649 d=-0.2994 [-0.335, -0.2638]
+    clients=8: n=60 a=0.6317 b=0.9216 d=-0.2898 [-0.3515, -0.2281]
+    deadline_mix=classes: n=60 a=0.7413 b=1.773 d=-1.032 [-1.082, -0.9816]
+    deadline_mix=once_period: n=60 a=0.7413 b=0.8646 d=-0.1233 [-0.1463, -0.1003]
+    overload=quarter_periods: n=60 a=1.626 b=1.715 d=-0.08905 [-0.1552, -0.02287]
+    overload=tenth_periods: n=60 a=4.174 b=3.147 d=1.027 [0.8172, 1.237]
+    payload=uniform_8_32: n=60 a=0.7411 b=1.191 d=-0.4504 [-0.5057, -0.3952]
+    period_mix=fixed: n=20 a=0.7174 b=0.7343 d=-0.01689 [-0.04606, 0.01228]
+    period_mix=log_uniform: n=60 a=0.7508 b=1.275 d=-0.5239 [-0.5441, -0.5037]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=55.51 b=61.94 d=-6.433 [-8.266, -4.6]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=8.083 b=7.773 d=0.3102 [0.07815, 0.5422]
+    profile=model_10000: n=60 a=8.083 b=7.773 d=0.3102 [0.07815, 0.5422]
+    profile=model_100000: n=60 a=1.602 b=2.147 d=-0.545 [-0.6331, -0.457]
+    traffic=bursty: n=60 a=1.034 b=1.649 d=-0.6151 [-0.6532, -0.5771]
+    traffic=poisson: n=60 a=1.35 b=2.613 d=-1.263 [-1.376, -1.15]
+  LEGACY/FRESHNESS - LEGACY/MAX_AGE on aoi_norm_mean: scenarios=17 lower=15 higher=0
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=2.283 b=2.626 d=-0.3425 [-0.4091, -0.2759]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.7413 b=1.831 d=-1.09 [-1.214, -0.9661]
+    clients=64: n=50 a=1.349 b=2 d=-0.6502 [-0.7093, -0.5912]
+    clients=8: n=60 a=0.6317 b=1.609 d=-0.9777 [-1.136, -0.8192]
+    deadline_mix=classes: n=60 a=0.7413 b=1.831 d=-1.09 [-1.214, -0.9661]
+    deadline_mix=once_period: n=60 a=0.7413 b=1.831 d=-1.09 [-1.214, -0.9661]
+    overload=quarter_periods: n=60 a=1.626 b=2.204 d=-0.5781 [-0.6911, -0.4651]
+    overload=tenth_periods: n=60 a=4.174 b=4.239 d=-0.06533 [-0.3142, 0.1835]
+    payload=uniform_8_32: n=60 a=0.7411 b=1.831 d=-1.09 [-1.214, -0.9661]
+    period_mix=fixed: n=20 a=0.7174 b=0.7343 d=-0.01689 [-0.04606, 0.01228]
+    period_mix=log_uniform: n=60 a=0.7508 b=4.107 d=-3.356 [-3.681, -3.032]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=55.51 b=60.07 d=-4.566 [-6.184, -2.947]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=8.083 b=8.348 d=-0.2655 [-0.5124, -0.01863]
+    profile=model_10000: n=60 a=8.083 b=8.348 d=-0.2655 [-0.5124, -0.01863]
+    profile=model_100000: n=60 a=1.602 b=1.862 d=-0.2597 [-0.3394, -0.18]
+    traffic=bursty: n=60 a=1.034 b=3.279 d=-2.245 [-2.457, -2.032]
+    traffic=poisson: n=60 a=1.35 b=4.712 d=-3.362 [-3.68, -3.045]
+  FIXED_LINK/FRESHNESS - FIXED_LINK/ALOHA on aoi_norm_mean: scenarios=17 lower=12 higher=4
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=2.152 b=2.471 d=-0.319 [-0.4083, -0.2297]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.7071 b=1.108 d=-0.4009 [-0.4191, -0.3827]
+    clients=64: n=50 a=1.17 b=1.554 d=-0.3833 [-0.4276, -0.3391]
+    clients=8: n=60 a=0.6175 b=1.049 d=-0.4311 [-0.4486, -0.4135]
+    deadline_mix=classes: n=60 a=0.7071 b=1.108 d=-0.4009 [-0.4191, -0.3827]
+    deadline_mix=once_period: n=60 a=0.7071 b=1.108 d=-0.4009 [-0.4191, -0.3827]
+    overload=quarter_periods: n=60 a=1.316 b=1.48 d=-0.1649 [-0.2354, -0.09432]
+    overload=tenth_periods: n=60 a=3.174 b=3.048 d=0.1252 [-0.2843, 0.5347]
+    payload=uniform_8_32: n=60 a=0.7069 b=1.093 d=-0.3864 [-0.4054, -0.3673]
+    period_mix=fixed: n=20 a=0.6867 b=1.086 d=-0.3995 [-0.4219, -0.3771]
+    period_mix=log_uniform: n=60 a=0.7113 b=1.099 d=-0.3878 [-0.4032, -0.3724]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=53.07 b=2.34 d=50.73 [48.48, 52.97]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=8.058 b=1.332 d=6.726 [6.075, 7.378]
+    profile=model_10000: n=60 a=8.058 b=1.332 d=6.726 [6.075, 7.378]
+    profile=model_100000: n=60 a=1.559 b=1.108 d=0.4507 [0.2439, 0.6575]
+    traffic=bursty: n=60 a=1.002 b=1.25 d=-0.2475 [-0.2707, -0.2243]
+    traffic=poisson: n=60 a=1.324 b=1.57 d=-0.2461 [-0.2704, -0.2219]
+  LEGACY/FRESHNESS - LEGACY/ROTATION on app_delivery_ratio: scenarios=17 lower=0 higher=16
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=0.2678 b=0.2252 d=0.04263 [0.03973, 0.04553]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.8211 b=0.5306 d=0.2905 [0.2707, 0.3103]
+    clients=64: n=50 a=0.3913 b=0.2843 d=0.1071 [0.0985, 0.1156]
+    clients=8: n=60 a=0.949 b=0.8112 d=0.1378 [0.1116, 0.164]
+    deadline_mix=classes: n=60 a=0.8211 b=0.5306 d=0.2905 [0.2707, 0.3103]
+    deadline_mix=once_period: n=60 a=0.8211 b=0.5306 d=0.2905 [0.2707, 0.3103]
+    overload=quarter_periods: n=60 a=0.3789 b=0.3161 d=0.06286 [0.05753, 0.06819]
+    overload=tenth_periods: n=60 a=0.2034 b=0.1729 d=0.0305 [0.02551, 0.03549]
+    payload=uniform_8_32: n=60 a=0.8211 b=0.5306 d=0.2905 [0.2707, 0.3103]
+    period_mix=fixed: n=20 a=0.98 b=0.9426 d=0.03738 [0.02763, 0.04712]
+    period_mix=log_uniform: n=60 a=0.8941 b=0.7137 d=0.1804 [0.1658, 0.1949]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=0.01098 b=0.01093 d=4.281e-05 [-4.801e-05, 0.0001336]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=0.08854 b=0.08047 d=0.008069 [0.007089, 0.009048]
+    profile=model_10000: n=60 a=0.08854 b=0.08047 d=0.008069 [0.007089, 0.009048]
+    profile=model_100000: n=60 a=0.532 b=0.4544 d=0.07759 [0.07026, 0.08491]
+    traffic=bursty: n=60 a=0.3922 b=0.3664 d=0.0258 [0.02148, 0.03013]
+    traffic=poisson: n=60 a=0.5014 b=0.4733 d=0.02813 [0.02298, 0.03328]
+  LEGACY/FRESHNESS - LEGACY/ROTATION on deadline_miss_ratio: scenarios=17 lower=16 higher=0
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=0.7322 b=0.7748 d=-0.04263 [-0.04553, -0.03973]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.1789 b=0.4694 d=-0.2905 [-0.3103, -0.2707]
+    clients=64: n=50 a=0.6087 b=0.7157 d=-0.1071 [-0.1156, -0.0985]
+    clients=8: n=60 a=0.05104 b=0.1888 d=-0.1378 [-0.164, -0.1116]
+    deadline_mix=classes: n=60 a=0.1855 b=0.475 d=-0.2894 [-0.3094, -0.2695]
+    deadline_mix=once_period: n=60 a=0.2028 b=0.4834 d=-0.2806 [-0.3005, -0.2607]
+    overload=quarter_periods: n=60 a=0.6211 b=0.6839 d=-0.06286 [-0.06819, -0.05753]
+    overload=tenth_periods: n=60 a=0.7966 b=0.8271 d=-0.0305 [-0.03549, -0.02551]
+    payload=uniform_8_32: n=60 a=0.1789 b=0.4694 d=-0.2905 [-0.3103, -0.2707]
+    period_mix=fixed: n=20 a=0.01999 b=0.05737 d=-0.03738 [-0.04712, -0.02763]
+    period_mix=log_uniform: n=60 a=0.1059 b=0.2863 d=-0.1804 [-0.1949, -0.1658]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=0.989 b=0.9891 d=-4.281e-05 [-0.0001336, 4.801e-05]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=0.9115 b=0.9195 d=-0.008069 [-0.009048, -0.007089]
+    profile=model_10000: n=60 a=0.9115 b=0.9195 d=-0.008069 [-0.009048, -0.007089]
+    profile=model_100000: n=60 a=0.468 b=0.5456 d=-0.07759 [-0.08491, -0.07026]
+    traffic=bursty: n=60 a=0.6127 b=0.6419 d=-0.02919 [-0.03394, -0.02444]
+    traffic=poisson: n=60 a=0.5114 b=0.5443 d=-0.03289 [-0.03875, -0.02702]
+  LEGACY/FRESHNESS - LEGACY/ROTATION on frames_sent_per_h: scenarios=17 lower=4 higher=0
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=240 b=240 d=0 [0, 0]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=240 b=240 d=0 [0, 0]
+    clients=64: n=50 a=240 b=240 d=0 [0, 0]
+    clients=8: n=60 a=240 b=240 d=0 [0, 0]
+    deadline_mix=classes: n=60 a=240 b=240 d=0 [0, 0]
+    deadline_mix=once_period: n=60 a=240 b=240 d=0 [0, 0]
+    overload=quarter_periods: n=60 a=240 b=240 d=0 [0, 0]
+    overload=tenth_periods: n=60 a=240 b=240 d=0 [0, 0]
+    payload=uniform_8_32: n=60 a=240 b=240 d=0 [0, 0]
+    period_mix=fixed: n=20 a=240 b=240 d=0 [0, 0]
+    period_mix=log_uniform: n=60 a=240 b=240 d=0 [0, 0]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=8.948 b=8.989 d=-0.04063 [-0.05762, -0.02363]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=9.766 b=10.41 d=-0.6398 [-0.7576, -0.5219]
+    profile=model_10000: n=60 a=9.766 b=10.41 d=-0.6398 [-0.7576, -0.5219]
+    profile=model_100000: n=60 a=143.7 b=168.4 d=-24.71 [-27.42, -22]
+    traffic=bursty: n=60 a=240 b=240 d=0 [0, 0]
+    traffic=poisson: n=60 a=240 b=240 d=0 [0, 0]
+  LEGACY/FRESHNESS - LEGACY/ROTATION on jain_norm_aoi: scenarios=17 lower=0 higher=13
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=0.3268 b=0.3228 d=0.003983 [-0.008189, 0.01615]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.808 b=0.6596 d=0.1484 [0.1335, 0.1633]
+    clients=64: n=50 a=0.4454 b=0.3764 d=0.069 [0.04939, 0.08862]
+    clients=8: n=60 a=0.9276 b=0.8464 d=0.0812 [0.06621, 0.09619]
+    deadline_mix=classes: n=60 a=0.808 b=0.6596 d=0.1484 [0.1335, 0.1633]
+    deadline_mix=once_period: n=60 a=0.808 b=0.6596 d=0.1484 [0.1335, 0.1633]
+    overload=quarter_periods: n=60 a=0.4965 b=0.4191 d=0.07735 [0.05731, 0.09739]
+    overload=tenth_periods: n=60 a=0.3583 b=0.3487 d=0.009668 [0.002759, 0.01658]
+    payload=uniform_8_32: n=60 a=0.8082 b=0.6597 d=0.1485 [0.1336, 0.1634]
+    period_mix=fixed: n=20 a=0.9727 b=0.9382 d=0.03446 [0.0257, 0.04321]
+    period_mix=log_uniform: n=60 a=0.8601 b=0.7555 d=0.1046 [0.09198, 0.1173]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=0.2444 b=0.2337 d=0.01064 [0.0001377, 0.02114]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=0.3488 b=0.3338 d=0.01503 [-0.001055, 0.03112]
+    profile=model_10000: n=60 a=0.3488 b=0.3338 d=0.01503 [-0.001055, 0.03112]
+    profile=model_100000: n=60 a=0.5582 b=0.5457 d=0.0125 [-0.001047, 0.02604]
+    traffic=bursty: n=60 a=0.7623 b=0.6948 d=0.06754 [0.05874, 0.07634]
+    traffic=poisson: n=60 a=0.8414 b=0.7887 d=0.05265 [0.04301, 0.0623]
+  LEGACY/FRESHNESS - LEGACY/ROTATION on starved_clients: scenarios=17 lower=13 higher=0
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=23.68 b=27.93 d=-4.25 [-5.255, -3.245]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.3333 b=0.45 d=-0.1167 [-0.2003, -0.03304]
+    clients=64: n=50 a=2.64 b=9.36 d=-6.72 [-7.817, -5.623]
+    clients=8: n=60 a=0 b=0.1667 d=-0.1667 [-0.2748, -0.05856]
+    deadline_mix=classes: n=60 a=0.3333 b=0.45 d=-0.1167 [-0.2003, -0.03304]
+    deadline_mix=once_period: n=60 a=0.3333 b=0.45 d=-0.1167 [-0.2003, -0.03304]
+    overload=quarter_periods: n=60 a=1.333 b=2.867 d=-1.533 [-1.792, -1.275]
+    overload=tenth_periods: n=60 a=4.433 b=4.5 d=-0.06667 [-0.1472, 0.01386]
+    payload=uniform_8_32: n=60 a=0.3333 b=0.45 d=-0.1167 [-0.2003, -0.03304]
+    period_mix=fixed: n=20 a=0 b=0 d=0 [0, 0]
+    period_mix=log_uniform: n=60 a=0.08333 b=0.5667 d=-0.4833 [-0.6446, -0.3221]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=128 b=128 d=0 [0, 0]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=3.867 b=4.6 d=-0.7333 [-0.9506, -0.5161]
+    profile=model_10000: n=60 a=3.867 b=4.6 d=-0.7333 [-0.9506, -0.5161]
+    profile=model_100000: n=60 a=2.9 b=2.833 d=0.06667 [-0.01386, 0.1472]
+    traffic=bursty: n=60 a=0.3833 b=0.6333 d=-0.25 [-0.3813, -0.1187]
+    traffic=poisson: n=60 a=0.45 b=0.8 d=-0.35 [-0.5268, -0.1732]
+  LEGACY/FRESHNESS - LEGACY/ROTATION on client_tx_s_per_h_max: scenarios=17 lower=0 higher=17
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=7.021 b=5.782 d=1.239 [0.9369, 1.542]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=57.22 b=24.08 d=33.14 [30.48, 35.8]
+    clients=64: n=50 a=16.17 b=7.49 d=8.682 [8.016, 9.348]
+    clients=8: n=60 a=59.31 b=36.43 d=22.88 [19.32, 26.44]
+    deadline_mix=classes: n=60 a=57.22 b=24.08 d=33.14 [30.48, 35.8]
+    deadline_mix=once_period: n=60 a=57.22 b=24.08 d=33.14 [30.48, 35.8]
+    overload=quarter_periods: n=60 a=41.42 b=26.75 d=14.67 [12.82, 16.52]
+    overload=tenth_periods: n=60 a=36.77 b=34.06 d=2.71 [1.58, 3.841]
+    payload=uniform_8_32: n=60 a=54.45 b=22.62 d=31.83 [29.29, 34.36]
+    period_mix=fixed: n=20 a=20.64 b=18.91 d=1.729 [1.021, 2.437]
+    period_mix=log_uniform: n=60 a=46.24 b=25.9 d=20.35 [18.1, 22.59]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=0.2895 b=0.2287 d=0.06083 [0.04893, 0.07273]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=1.627 b=1.308 d=0.3194 [0.2603, 0.3785]
+    profile=model_10000: n=60 a=1.627 b=1.308 d=0.3194 [0.2603, 0.3785]
+    profile=model_100000: n=60 a=27.84 b=16.72 d=11.12 [9.477, 12.76]
+    traffic=bursty: n=60 a=30.99 b=24.35 d=6.644 [5.628, 7.66]
+    traffic=poisson: n=60 a=27.99 b=23.79 d=4.205 [3.288, 5.122]
+  FIXED_LINK/FRESHNESS - FIXED_LINK/ALOHA on app_delivery_ratio: scenarios=17 lower=14 higher=1
+    clients=128;population_by_profile=clients=128 / profile=US_FCC_15_249: n=40 a=0.2739 b=0.4184 d=-0.1446 [-0.1505, -0.1386]
+    clients=16;deadline_mix=twice_period;overload=base_periods;payload=fixed_32;period_mix=two_class;population_by_profile=clients=16 / profile=US_FCC_15_249;profile=US_FCC_15_249;traffic=periodic: n=60 a=0.874 b=0.9201 d=-0.04607 [-0.07202, -0.02012]
+    clients=64: n=50 a=0.4505 b=0.6595 d=-0.209 [-0.2167, -0.2012]
+    clients=8: n=60 a=0.958 b=0.9656 d=-0.007607 [-0.03066, 0.01545]
+    deadline_mix=classes: n=60 a=0.874 b=0.9201 d=-0.04607 [-0.07202, -0.02012]
+    deadline_mix=once_period: n=60 a=0.874 b=0.9201 d=-0.04607 [-0.07202, -0.02012]
+    overload=quarter_periods: n=60 a=0.4677 b=0.7369 d=-0.2691 [-0.289, -0.2493]
+    overload=tenth_periods: n=60 a=0.2656 b=0.4706 d=-0.2051 [-0.2293, -0.1809]
+    payload=uniform_8_32: n=60 a=0.874 b=0.9293 d=-0.05525 [-0.08133, -0.02917]
+    period_mix=fixed: n=20 a=0.987 b=0.9223 d=0.06466 [0.05706, 0.07226]
+    period_mix=log_uniform: n=60 a=0.9234 b=0.9179 d=0.005504 [-0.01268, 0.02369]
+    population_by_profile=clients=128 / profile=ID_920_923: n=50 a=0.01042 b=0.3579 d=-0.3475 [-0.3577, -0.3373]
+    population_by_profile=clients=16 / profile=ID_920_923;profile=ID_920_923: n=60 a=0.08842 b=0.7367 d=-0.6483 [-0.6723, -0.6243]
+    profile=model_10000: n=60 a=0.08842 b=0.7367 d=-0.6483 [-0.6723, -0.6243]
+    profile=model_100000: n=60 a=0.5503 b=0.9201 d=-0.3698 [-0.398, -0.3415]
+    traffic=bursty: n=60 a=0.4095 b=0.8647 d=-0.4552 [-0.4688, -0.4416]
+    traffic=poisson: n=60 a=0.5161 b=0.9133 d=-0.3972 [-0.4121, -0.3823]
+== eval_sf_policy (MODEL)
+runs=10560 scenarios=11 stops={('maximum', 60): 9, ('target', 60): 2} primary=aoi_norm_mean reference=LEGACY/ROTATION
+  FIXED_LINK/FRESHNESS vs configured_reference: better=9 worse=1 tie=1
+  FIXED_LINK/FRESHNESS vs matched_reference: better=8 worse=1 tie=2
+  FIXED_LINK/ROTATION vs configured_reference: better=7 worse=2 tie=2
+  FIXED_SF10/FRESHNESS vs configured_reference: better=4 worse=3 tie=4
+  FIXED_SF10/FRESHNESS vs matched_reference: better=0 worse=8 tie=3
+  FIXED_SF10/ROTATION vs configured_reference: better=0 worse=9 tie=2
+  FIXED_SF7/FRESHNESS vs configured_reference: better=2 worse=6 tie=3
+  FIXED_SF7/FRESHNESS vs matched_reference: better=1 worse=9 tie=1
+  FIXED_SF7/ROTATION vs configured_reference: better=0 worse=9 tie=2
+  FIXED_SF8/FRESHNESS vs configured_reference: better=9 worse=1 tie=1
+  FIXED_SF8/FRESHNESS vs matched_reference: better=4 worse=6 tie=1
+  FIXED_SF8/ROTATION vs configured_reference: better=2 worse=4 tie=5
+  FIXED_SF9/FRESHNESS vs configured_reference: better=10 worse=0 tie=1
+  FIXED_SF9/FRESHNESS vs matched_reference: better=8 worse=2 tie=1
+  FIXED_SF9/ROTATION vs configured_reference: better=7 worse=2 tie=2
+  LEGACY/FRESHNESS vs configured_reference: better=9 worse=0 tie=2
+  MARGIN_EWMA/FRESHNESS vs configured_reference: better=9 worse=0 tie=2
+  MARGIN_EWMA/FRESHNESS vs matched_reference: better=6 worse=0 tie=5
+  MARGIN_EWMA/ROTATION vs configured_reference: better=0 worse=0 tie=11
+  MARGIN_KALMAN/FRESHNESS vs configured_reference: better=10 worse=0 tie=1
+  MARGIN_KALMAN/FRESHNESS vs matched_reference: better=7 worse=0 tie=4
+  MARGIN_KALMAN/ROTATION vs configured_reference: better=0 worse=0 tie=11
+  refused at start (feasible=0, scheduled policies): none
+ FRESHNESS against ROTATION within each SF policy:
+  FIXED_LINK/FRESHNESS - FIXED_LINK/ROTATION on aoi_norm_mean: scenarios=11 lower=11 higher=0
+    blockage=none;control_loss=0;link_dynamics=static;loss=independent;rf=sf_mix: n=60 a=0.7071 b=0.8675 d=-0.1604 [-0.1749, -0.146]
+    blockage=prolonged: n=60 a=3.622 b=3.72 d=-0.09779 [-0.1155, -0.08009]
+    blockage=temporary: n=60 a=0.7462 b=0.9136 d=-0.1674 [-0.1842, -0.1506]
+    control_loss=0.05: n=60 a=0.7471 b=0.9548 d=-0.2077 [-0.2287, -0.1867]
+    control_loss=0.2: n=60 a=0.8912 b=1.253 d=-0.3617 [-0.397, -0.3264]
+    control_loss=0.5: n=60 a=1.833 b=2.849 d=-1.016 [-1.133, -0.8988]
+    link_dynamics=walk_1: n=60 a=5.113 b=6.288 d=-1.175 [-1.866, -0.483]
+    link_dynamics=walk_3: n=60 a=27.67 b=29.92 d=-2.251 [-3.352, -1.15]
+    loss=gilbert: n=60 a=0.7734 b=0.939 d=-0.1656 [-0.181, -0.1502]
+    rf=homogeneous_3db: n=60 a=0.5969 b=0.6876 d=-0.0907 [-0.09872, -0.08267]
+    rf=homogeneous_6db: n=60 a=0.5965 b=0.6871 d=-0.09066 [-0.0987, -0.08262]
+  FIXED_SF10/FRESHNESS - FIXED_SF10/ROTATION on aoi_norm_mean: scenarios=11 lower=10 higher=0
+    blockage=none;control_loss=0;link_dynamics=static;loss=independent;rf=sf_mix: n=60 a=0.9064 b=1.157 d=-0.251 [-0.2722, -0.2297]
+    blockage=prolonged: n=60 a=3.873 b=3.991 d=-0.1183 [-0.1791, -0.05755]
+    blockage=temporary: n=60 a=0.9499 b=1.19 d=-0.24 [-0.2623, -0.2178]
+    control_loss=0.05: n=60 a=0.9663 b=1.276 d=-0.3099 [-0.3388, -0.281]
+    control_loss=0.2: n=60 a=1.266 b=1.781 d=-0.5144 [-0.5636, -0.4652]
+    control_loss=0.5: n=60 a=3.159 b=4.439 d=-1.279 [-1.434, -1.125]
+    link_dynamics=walk_1: n=60 a=5.068 b=5.702 d=-0.6333 [-1.148, -0.1189]
+    link_dynamics=walk_3: n=60 a=25.33 b=25.4 d=-0.07182 [-1.117, 0.9734]
+    loss=gilbert: n=60 a=0.9698 b=1.234 d=-0.264 [-0.2881, -0.2399]
+    rf=homogeneous_3db: n=60 a=0.7924 b=0.9904 d=-0.198 [-0.2124, -0.1836]
+    rf=homogeneous_6db: n=60 a=0.7924 b=0.9903 d=-0.1979 [-0.2123, -0.1835]
+  FIXED_SF7/FRESHNESS - FIXED_SF7/ROTATION on aoi_norm_mean: scenarios=11 lower=11 higher=0
+    blockage=none;control_loss=0;link_dynamics=static;loss=independent;rf=sf_mix: n=60 a=1.346 b=3.576 d=-2.23 [-2.855, -1.605]
+    blockage=prolonged: n=60 a=4.375 b=6.607 d=-2.232 [-2.897, -1.566]
+    blockage=temporary: n=60 a=1.386 b=3.632 d=-2.246 [-2.879, -1.614]
+    control_loss=0.05: n=60 a=1.478 b=3.973 d=-2.495 [-3.17, -1.82]
+    control_loss=0.2: n=60 a=2.07 b=6.238 d=-4.167 [-5.498, -2.836]
+    control_loss=0.5: n=60 a=6.334 b=14.52 d=-8.191 [-10.97, -5.41]
+    link_dynamics=walk_1: n=60 a=9.485 b=13.28 d=-3.792 [-5.228, -2.355]
+    link_dynamics=walk_3: n=60 a=30.29 b=33.55 d=-3.253 [-4.388, -2.117]
+    loss=gilbert: n=60 a=1.462 b=4.187 d=-2.725 [-3.553, -1.897]
+    rf=homogeneous_3db: n=60 a=0.5969 b=0.6876 d=-0.0907 [-0.09872, -0.08267]
+    rf=homogeneous_6db: n=60 a=0.5965 b=0.6871 d=-0.09066 [-0.0987, -0.08262]
+  FIXED_SF8/FRESHNESS - FIXED_SF8/ROTATION on aoi_norm_mean: scenarios=11 lower=11 higher=0
+    blockage=none;control_loss=0;link_dynamics=static;loss=independent;rf=sf_mix: n=60 a=0.7619 b=1.031 d=-0.2692 [-0.3196, -0.2188]
+    blockage=prolonged: n=60 a=3.706 b=3.875 d=-0.1692 [-0.2109, -0.1274]
+    blockage=temporary: n=60 a=0.7995 b=1.062 d=-0.2625 [-0.3148, -0.2102]
+    control_loss=0.05: n=60 a=0.8055 b=1.121 d=-0.3154 [-0.3743, -0.2564]
+    control_loss=0.2: n=60 a=0.9933 b=1.488 d=-0.4943 [-0.5808, -0.4077]
+    control_loss=0.5: n=60 a=2.243 b=3.767 d=-1.525 [-1.863, -1.186]
+    link_dynamics=walk_1: n=60 a=5.733 b=7.424 d=-1.691 [-2.544, -0.838]
+    link_dynamics=walk_3: n=60 a=26.55 b=27.59 d=-1.041 [-1.773, -0.3084]
+    loss=gilbert: n=60 a=0.8139 b=1.098 d=-0.2837 [-0.34, -0.2275]
+    rf=homogeneous_3db: n=60 a=0.6517 b=0.7543 d=-0.1026 [-0.1129, -0.09229]
+    rf=homogeneous_6db: n=60 a=0.6518 b=0.7543 d=-0.1025 [-0.1128, -0.09214]
+  FIXED_SF9/FRESHNESS - FIXED_SF9/ROTATION on aoi_norm_mean: scenarios=11 lower=10 higher=0
+    blockage=none;control_loss=0;link_dynamics=static;loss=independent;rf=sf_mix: n=60 a=0.7072 b=0.8495 d=-0.1424 [-0.1588, -0.126]
+    blockage=prolonged: n=60 a=3.608 b=3.688 d=-0.08079 [-0.0966, -0.06499]
+    blockage=temporary: n=60 a=0.7405 b=0.8768 d=-0.1363 [-0.1531, -0.1194]
+    control_loss=0.05: n=60 a=0.7389 b=0.9124 d=-0.1735 [-0.1934, -0.1537]
+    control_loss=0.2: n=60 a=0.8719 b=1.172 d=-0.2998 [-0.3305, -0.2691]
+    control_loss=0.5: n=60 a=1.772 b=2.585 d=-0.8135 [-0.9065, -0.7205]
+    link_dynamics=walk_1: n=60 a=4.562 b=5.443 d=-0.8807 [-1.518, -0.2433]
+    link_dynamics=walk_3: n=60 a=24.15 b=23.84 d=0.3088 [-0.4249, 1.043]
+    loss=gilbert: n=60 a=0.745 b=0.8925 d=-0.1474 [-0.165, -0.1298]
+    rf=homogeneous_3db: n=60 a=0.6526 b=0.7552 d=-0.1026 [-0.1129, -0.09225]
+    rf=homogeneous_6db: n=60 a=0.6527 b=0.7551 d=-0.1024 [-0.1128, -0.09209]
+  LEGACY/FRESHNESS - LEGACY/ROTATION on aoi_norm_mean: scenarios=11 lower=10 higher=0
+    blockage=none;control_loss=0;link_dynamics=static;loss=independent;rf=sf_mix: n=60 a=0.7413 b=0.9325 d=-0.1912 [-0.2106, -0.1719]
+    blockage=prolonged: n=60 a=3.676 b=3.78 d=-0.1039 [-0.1241, -0.08374]
+    blockage=temporary: n=60 a=0.7756 b=0.9691 d=-0.1935 [-0.2136, -0.1734]
+    control_loss=0.05: n=60 a=0.8332 b=1.073 d=-0.24 [-0.2663, -0.2138]
+    control_loss=0.2: n=60 a=1.201 b=1.733 d=-0.5316 [-0.5818, -0.4815]
+    control_loss=0.5: n=60 a=3.136 b=4.547 d=-1.411 [-1.582, -1.24]
+    link_dynamics=walk_1: n=60 a=4.716 b=5.306 d=-0.5903 [-0.9253, -0.2553]
+    link_dynamics=walk_3: n=60 a=25.03 b=25.08 d=-0.04888 [-0.9589, 0.8612]
+    loss=gilbert: n=60 a=0.8354 b=1.027 d=-0.1912 [-0.2101, -0.1723]
+    rf=homogeneous_3db: n=60 a=0.6004 b=0.6873 d=-0.08683 [-0.09471, -0.07894]
+    rf=homogeneous_6db: n=60 a=0.5965 b=0.6871 d=-0.09066 [-0.0987, -0.08262]
+  MARGIN_EWMA/FRESHNESS - MARGIN_EWMA/ROTATION on aoi_norm_mean: scenarios=11 lower=10 higher=0
+    blockage=none;control_loss=0;link_dynamics=static;loss=independent;rf=sf_mix: n=60 a=0.7263 b=0.9106 d=-0.1842 [-0.2027, -0.1657]
+    blockage=prolonged: n=60 a=3.648 b=3.758 d=-0.1094 [-0.1276, -0.09123]
+    blockage=temporary: n=60 a=0.7644 b=0.9547 d=-0.1903 [-0.2096, -0.171]
+    control_loss=0.05: n=60 a=0.7916 b=1.05 d=-0.2584 [-0.2866, -0.2302]
+    control_loss=0.2: n=60 a=1.151 b=1.726 d=-0.5753 [-0.6326, -0.518]
+    control_loss=0.5: n=60 a=3.152 b=4.527 d=-1.374 [-1.522, -1.227]
+    link_dynamics=walk_1: n=60 a=4.634 b=5.329 d=-0.695 [-1.326, -0.06434]
+    link_dynamics=walk_3: n=60 a=24.99 b=25.07 d=-0.08302 [-1.018, 0.8516]
+    loss=gilbert: n=60 a=0.8032 b=1.026 d=-0.223 [-0.2467, -0.1993]
+    rf=homogeneous_3db: n=60 a=0.5969 b=0.6876 d=-0.0907 [-0.09872, -0.08267]
+    rf=homogeneous_6db: n=60 a=0.5965 b=0.6871 d=-0.09066 [-0.0987, -0.08262]
+  MARGIN_KALMAN/FRESHNESS - MARGIN_KALMAN/ROTATION on aoi_norm_mean: scenarios=11 lower=10 higher=0
+    blockage=none;control_loss=0;link_dynamics=static;loss=independent;rf=sf_mix: n=60 a=0.7236 b=0.9123 d=-0.1887 [-0.2078, -0.1696]
+    blockage=prolonged: n=60 a=3.647 b=3.76 d=-0.1127 [-0.1308, -0.09459]
+    blockage=temporary: n=60 a=0.7628 b=0.9546 d=-0.1918 [-0.2108, -0.1728]
+    control_loss=0.05: n=60 a=0.7915 b=1.046 d=-0.2544 [-0.281, -0.2277]
+    control_loss=0.2: n=60 a=1.154 b=1.726 d=-0.5725 [-0.627, -0.518]
+    control_loss=0.5: n=60 a=3.143 b=4.527 d=-1.384 [-1.533, -1.236]
+    link_dynamics=walk_1: n=60 a=4.696 b=5.385 d=-0.6886 [-1.317, -0.06011]
+    link_dynamics=walk_3: n=60 a=25.47 b=24.67 d=0.7966 [-0.4149, 2.008]
+    loss=gilbert: n=60 a=0.8019 b=1.023 d=-0.2213 [-0.2443, -0.1982]
+    rf=homogeneous_3db: n=60 a=0.5969 b=0.6875 d=-0.09065 [-0.09867, -0.08263]
+    rf=homogeneous_6db: n=60 a=0.5965 b=0.6871 d=-0.09066 [-0.0987, -0.08262]
+== eval_robustness (MODEL)
+runs=1400 scenarios=12 stops={('maximum', 60): 4, ('target', 10): 5, ('target', 20): 3} primary=aoi_norm_mean reference=LEGACY/ROTATION
+  LEGACY/FRESHNESS vs configured_reference: better=6 worse=0 tie=6
+  MARGIN_KALMAN/FRESHNESS vs configured_reference: better=6 worse=0 tie=6
+  MARGIN_KALMAN/FRESHNESS vs matched_reference: better=6 worse=0 tie=6
+  MARGIN_KALMAN/ROTATION vs configured_reference: better=0 worse=0 tie=12
+  refused at start (feasible=0, scheduled policies): none
+ FRESHNESS against ROTATION within each SF policy:
+  LEGACY/FRESHNESS - LEGACY/ROTATION on aoi_norm_mean: scenarios=12 lower=12 higher=0
+    client_restarts=four_per_day: n=20 a=0.7085 b=0.8659 d=-0.1574 [-0.1877, -0.1271]
+    client_restarts=none;clock_drift_ppm=0;drift_by_jitter=clock_drift_ppm=0 / timing_jitter_us=0;gateway_restarts=none;timing_jitter_us=0: n=10 a=0.7289 b=0.9114 d=-0.1825 [-0.204, -0.161]
+    client_restarts=one_per_day: n=10 a=0.7229 b=0.8884 d=-0.1655 [-0.1979, -0.133]
+    clock_drift_ppm=100: n=10 a=0.7289 b=0.9114 d=-0.1825 [-0.204, -0.161]
+    clock_drift_ppm=250: n=10 a=0.7289 b=0.9114 d=-0.1825 [-0.204, -0.161]
+    clock_drift_ppm=500;drift_by_jitter=clock_drift_ppm=500 / timing_jitter_us=0: n=10 a=0.7289 b=0.9114 d=-0.1825 [-0.204, -0.161]
+    drift_by_jitter=clock_drift_ppm=0 / timing_jitter_us=100000;timing_jitter_us=100000: n=60 a=53.9 b=74.96 d=-21.06 [-27.06, -15.05]
+    drift_by_jitter=clock_drift_ppm=500 / timing_jitter_us=100000: n=60 a=118.2 b=128.5 d=-10.21 [-17.05, -3.367]
+    gateway_restarts=once: n=20 a=0.7118 b=0.8855 d=-0.1737 [-0.2071, -0.1403]
+    gateway_restarts=three: n=20 a=0.702 b=0.877 d=-0.175 [-0.2057, -0.1443]
+    timing_jitter_us=40000: n=60 a=7.849 b=16.77 d=-8.924 [-11.88, -5.968]
+    timing_jitter_us=5000: n=60 a=5.611 b=11.26 d=-5.649 [-7.662, -3.635]
+  MARGIN_KALMAN/FRESHNESS - MARGIN_KALMAN/ROTATION on aoi_norm_mean: scenarios=12 lower=12 higher=0
+    client_restarts=four_per_day: n=20 a=0.7009 b=0.8607 d=-0.1598 [-0.1836, -0.136]
+    client_restarts=none;clock_drift_ppm=0;drift_by_jitter=clock_drift_ppm=0 / timing_jitter_us=0;gateway_restarts=none;timing_jitter_us=0: n=10 a=0.7115 b=0.9059 d=-0.1944 [-0.2444, -0.1444]
+    client_restarts=one_per_day: n=10 a=0.7086 b=0.8898 d=-0.1811 [-0.2264, -0.1359]
+    clock_drift_ppm=100: n=10 a=0.7115 b=0.9059 d=-0.1944 [-0.2444, -0.1444]
+    clock_drift_ppm=250: n=10 a=0.7115 b=0.9059 d=-0.1944 [-0.2444, -0.1444]
+    clock_drift_ppm=500;drift_by_jitter=clock_drift_ppm=500 / timing_jitter_us=0: n=10 a=0.7115 b=0.9059 d=-0.1944 [-0.2444, -0.1444]
+    drift_by_jitter=clock_drift_ppm=0 / timing_jitter_us=100000;timing_jitter_us=100000: n=60 a=53.55 b=74.59 d=-21.04 [-26.58, -15.5]
+    drift_by_jitter=clock_drift_ppm=500 / timing_jitter_us=100000: n=60 a=117.2 b=128.2 d=-11.03 [-17.36, -4.7]
+    gateway_restarts=once: n=20 a=0.6959 b=0.8648 d=-0.169 [-0.1958, -0.1422]
+    gateway_restarts=three: n=20 a=0.6942 b=0.8639 d=-0.1697 [-0.1985, -0.141]
+    timing_jitter_us=40000: n=60 a=7.918 b=17 d=-9.085 [-12.17, -6.004]
+    timing_jitter_us=5000: n=60 a=5.492 b=10.23 d=-4.738 [-5.939, -3.537]
+== validation (MODEL)
+runs=960 scenarios=6 stops={('maximum', 60): 1, ('target', 10): 3, ('target', 20): 1, ('target', 50): 1} primary=aoi_norm_mean reference=LEGACY/ROTATION
+  LEGACY/FRESHNESS vs configured_reference: better=3 worse=0 tie=3
+  LEGACY/FR_COST vs additional: better=0 worse=0 tie=6
+  LEGACY/FR_COST vs configured_reference: better=3 worse=0 tie=3
+  MARGIN_EWMA/FRESHNESS vs configured_reference: better=3 worse=0 tie=3
+  MARGIN_EWMA/FRESHNESS vs matched_reference: better=3 worse=0 tie=3
+  MARGIN_EWMA/FR_COST vs additional: better=0 worse=0 tie=6
+  MARGIN_EWMA/FR_COST vs configured_reference: better=3 worse=0 tie=3
+  MARGIN_EWMA/FR_COST vs matched_reference: better=3 worse=0 tie=3
+  MARGIN_EWMA/ROTATION vs configured_reference: better=0 worse=0 tie=6
+  refused at start (feasible=0, scheduled policies): none
+ FRESHNESS against ROTATION within each SF policy:
+  LEGACY/FRESHNESS - LEGACY/ROTATION on aoi_norm_mean: scenarios=6 lower=6 higher=0
+    clients=128: n=10 a=2.396 b=3.269 d=-0.873 [-0.969, -0.777]
+    clients=16;control_loss=0;profile=US_FCC_15_249;traffic=periodic: n=20 a=0.745 b=0.9161 d=-0.1711 [-0.214, -0.1283]
+    control_loss=0.2: n=50 a=1.278 b=1.879 d=-0.601 [-0.677, -0.525]
+    profile=ID_920_923: n=60 a=8.929 b=10.76 d=-1.833 [-2.388, -1.278]
+    traffic=bursty: n=10 a=1.02 b=1.099 d=-0.07944 [-0.1236, -0.03524]
+    traffic=poisson: n=10 a=1.333 b=1.409 d=-0.07572 [-0.1211, -0.03032]
+  MARGIN_EWMA/FRESHNESS - MARGIN_EWMA/ROTATION on aoi_norm_mean: scenarios=6 lower=6 higher=0
+    clients=128: n=10 a=2.279 b=3.11 d=-0.8305 [-0.9972, -0.6638]
+    clients=16;control_loss=0;profile=US_FCC_15_249;traffic=periodic: n=20 a=0.7279 b=0.9051 d=-0.1772 [-0.2172, -0.1372]
+    control_loss=0.2: n=50 a=1.224 b=1.847 d=-0.6225 [-0.7042, -0.5407]
+    profile=ID_920_923: n=60 a=8.87 b=10.71 d=-1.836 [-2.396, -1.276]
+    traffic=bursty: n=10 a=1.004 b=1.089 d=-0.08517 [-0.1317, -0.03863]
+    traffic=poisson: n=10 a=1.315 b=1.401 d=-0.08558 [-0.1409, -0.03024]

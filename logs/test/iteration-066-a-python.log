@@ -1,0 +1,34 @@
+python -m tools.experiments.claims
+Generate claim matrix exit code 0
+python tools/check_consistency.py
+PASS: selected current-document consistency (0 errors)
+Repository consistency exit code 0
+python -m tools.experiments.claims --check
+Check claim matrix exit code 0
+python -m unittest tools.test_experiment_replay -v
+test_iteration_059_model_summary (tools.test_experiment_replay.ReplayTests.test_iteration_059_model_summary) ... ok
+test_iteration_064_host_summary (tools.test_experiment_replay.ReplayTests.test_iteration_064_host_summary) ... ok
+test_iteration_064_model_summary (tools.test_experiment_replay.ReplayTests.test_iteration_064_model_summary) ... ok
+test_iteration_066_host_summary (tools.test_experiment_replay.ReplayTests.test_iteration_066_host_summary) ... ok
+test_iteration_066_model_summary (tools.test_experiment_replay.ReplayTests.test_iteration_066_model_summary) ... ok
+test_unpack_refuses_an_existing_directory (tools.test_experiment_replay.ReplayTests.test_unpack_refuses_an_existing_directory) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 21.039s
+
+OK
+Replay regression exit code 0
+python -m unittest discover -s tools -p test_*.py
+MODEL ROTATION seeds 1–20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1–20 aoi_norm_mean 059=0.6847 058=0.7866
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=1.205911
+............................................................................................................................s.....s...................s...................................................no .su files for src/ found; build with -fstack-usage first
+..
+----------------------------------------------------------------------
+Ran 204 tests in 8037.453s
+
+OK (skipped=3)
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time
+Python tool suite exit code 0
