@@ -122,7 +122,12 @@ Feasibility scheduleFeasibility(const regulatory::AccessRules& gateway, const re
         result.reason = "schedule_invalid_network";
         return result;
     }
-    result.group = registry < kMaxClients ? uint8_t(registry) : kMaxClients;
+    // The fastest DATA and Request SFs give the largest reachable roster.
+    // Both selectors use this same full-ceiling calendar when packing.
+    uint8_t profiles[kMaxClients];
+    std::fill_n(profiles, kMaxClients, kBaseSf);
+    Rotation fastest{std::min<uint16_t>(registry, kMaxClients)};
+    result.group = fastest.select(1, payloadCeiling, profiles).count;
     result.gatewayFrameTxUs = gatewayFrameTxUs(result.group);
     result.clientFrameTxUs = clientFrameTxUs(payloadCeiling);
     const auto fits = [](const regulatory::AccessRules& rules, uint32_t frameTx) {

@@ -288,6 +288,12 @@ Agents can do these without hardware.
 
 ## Scaling to 128 Clients
 
+- Iteration 077: at 1 % duty the 128-Client all-SF10 workload requires
+  438.567 s of Gateway TX per complete sweep. An eight-hour interval
+  allows 288 s. H19 remains open. Any revised target must bound
+  control loss and outages as well as airtime.
+  [Capacity bound](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
+
 The short answer for anyone asking whether one Gateway can serve 128
 Clients at the same time:
 

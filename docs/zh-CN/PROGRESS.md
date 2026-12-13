@@ -7,12 +7,12 @@
 |---|---|
 | 固件 / 协议 | `0.3.0-alpha.1` / `7` |
 | 硬件 | Heltec WiFi LoRa 32 V3.4，ESP32-S3/SX1262 |
-| 固件镜像 | `heltec_wifi_lora_32_V3_secure`。迭代 070 的 Windows 默认及仅应用构建通过。默认镜像 480,464 B，静态 RAM 54,120 B，程序闪存 466,920 B。[构建记录](../en/BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit) |
-| 主机测试 | 迭代 070 的 Ubuntu WSL 默认设置与 Windows 全部 SF 选项各通过 429/429 项。种子 42 的静止客户端主机浸泡测试中，128 个登记位置均有交付。[构建记录](../en/BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit) |
-| Python 测试 | 用迭代 070 Windows 项目 Python 运行。236 项全部通过，无跳过，包含 RadioLib 空口时间交叉核对。[日志](../../logs/test/iteration-070-python-complete.log) |
+| 固件镜像 | `heltec_wifi_lora_32_V3_secure`。迭代 077 的默认及仅应用构建通过。两者使用 54,128 B 静态 RAM 和 467,504 B 程序闪存。[构建记录](../en/BUILD_MEMORY.md#iteration-077-eight-hour-duty-capacity) |
+| 主机测试 | 迭代 077 的 Ubuntu WSL 默认及全部 SF 选项各通过 440/440 项。最终的专项调度测试通过消毒器和泄漏检测。[构建记录](../en/BUILD_MEMORY.md#iteration-077-eight-hour-duty-capacity) |
+| Python 测试 | 用迭代 077 Windows 项目 Python 运行。258 项全部通过，无跳过，包含 RadioLib 空口时间交叉核对。[日志](../../logs/test/iteration-077-python.log) |
 | 配置 | 角色记录架构 3，AL08 凭据和格式 2 清单。AL07 仍可加载并发出警告。架构 1 和 2 下射频保持禁用。迁移与回退尚待实板测试。 [安全部署](SECURE_DEPLOYMENT.md) |
-| 工具链 | 迭代 070 Windows 候选版环境使用 PlatformIO 6.2.0、Espressif32 55.3.311、Arduino ESP32 3.3.11、Xtensa 14.2.0+20260121、RadioLib 7.8.1 |
-| CI | 迭代 070 运行了本地构建、静态分析、消毒器和模糊测试。未触发 GitHub 候选版作业。[构建记录](../en/BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit) |
+| 工具链 | PlatformIO 6.2.0、Espressif32 55.3.311、Arduino ESP32 3.3.11、Xtensa 14.2.0+20260121、RadioLib 7.8.1 |
+| CI | 候选版工作流见合并请求。[CI（英文）](../en/CI.md) |
 | 现场试验 | 覆盖距离与无线时序仍待实测 |
 <!-- current-state:end -->
 
@@ -36,6 +36,10 @@ RadioLib 主机替身用于验证发射期限判定。实板发射时序仍为 N
 迭代 076 加强安装预检并单独报告标称帧负载及滚动间隔。配对 MODEL 记录饥饿约束失败。
 台架和现场验证仍为 NOT MEASURED。
 [构建记录](../en/BUILD_MEMORY.md#iteration-076-preflash-and-scheduler-audit)
+
+迭代 077 使启动检查采用日程可达的名单大小。占空比 1 %、128 个 SF10 客户端时，
+空口时间上限排除了八小时内完成最坏情况轮询的可能。离线冷启动回放中，两种选择器
+各覆盖 63 / 128 个 SF10 客户端。[容量上界](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
 
 首次现场试验的操作命令通过主机夹具检查。板卡交付、覆盖距离和无线时序 NOT MEASURED。
 [首次现场试验](FIELD_TRIAL.md)

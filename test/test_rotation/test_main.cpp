@@ -4,7 +4,9 @@
 #include <unity.h>
 #include <array>
 #include <cstdio>
+#include "common/protocol/freshness_scheduler.h"
 #include "common/protocol/multiclient_protocol.h"
+#include "common/radio/airtime_accountant.h"
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
@@ -46,6 +48,7 @@ void rotation_covers_each_population_once_at_each_sf() {
 // reservation at that ceiling fits the frame.
 void every_payload_ceiling_serves_the_full_registry_at_each_sf() {
     for (unsigned ceiling = 1; ceiling <= kMaxData; ++ceiling) {
+        const auto limit = scheduleFeasibility({}, {}, kPopulationLimit, uint8_t(ceiling)).group;
         for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf) {
             std::array<uint8_t, kPopulationLimit> profiles;
             profiles.fill(sf);
@@ -54,6 +57,8 @@ void every_payload_ceiling_serves_the_full_registry_at_each_sf() {
             do {
                 const auto group = rotation.select(1, uint8_t(ceiling), profiles.data());
                 TEST_ASSERT_GREATER_THAN_UINT(0, group.count);
+                TEST_ASSERT_LESS_OR_EQUAL_UINT(limit, group.count);
+                if (sf == phy::maxDataSf) TEST_ASSERT_EQUAL_UINT8(1, group.count);
                 TEST_ASSERT_TRUE(group.valid(1));
                 Plan reserved;
                 reserved.count = group.count;
@@ -134,13 +139,26 @@ regulatory::AccessRules duty(uint64_t windowS, uint64_t limitUs) {
     rules.duty = {windowS * 1000000u, limitUs};
     return rules;
 }
+
+void feasibility_reserves_only_a_reachable_roster() {
+    const auto ceiling = kDefaultPayloadCeiling;
+    const auto exact = gatewayFrameTxUs(3) + kTxTimeoutUs;
+    const auto f = scheduleFeasibility(duty(3600, exact), {}, kPopulationLimit, ceiling);
+    TEST_ASSERT_NULL(f.reason);
+    TEST_ASSERT_EQUAL_UINT8(3, f.group);
+    TEST_ASSERT_EQUAL_UINT32(gatewayFrameTxUs(3), f.gatewayFrameTxUs);
+    TEST_ASSERT_EQUAL_STRING("schedule_gateway_frame_exceeds_access_rule",
+                             scheduleFeasibility(duty(3600, exact - 1), {}, kPopulationLimit, ceiling).reason);
+    TEST_ASSERT_EQUAL_UINT8(2, scheduleFeasibility({}, {}, 2, ceiling).group);
+    TEST_ASSERT_EQUAL_UINT8(4, scheduleFeasibility({}, {}, kPopulationLimit, 1).group);
+}
 // Start-time feasibility against the access rules of both roles.
 void schedule_feasibility_rejects_frames_the_rules_cannot_hold() {
     // Without rules every valid network is feasible and unbounded.
     auto f = scheduleFeasibility({}, {}, 128, 64);
     TEST_ASSERT_NULL(f.reason);
-    TEST_ASSERT_EQUAL_UINT8(kMaxClients, f.group);
-    TEST_ASSERT_EQUAL_UINT32(gatewayFrameTxUs(kMaxClients), f.gatewayFrameTxUs);
+    TEST_ASSERT_EQUAL_UINT8(3, f.group);
+    TEST_ASSERT_EQUAL_UINT32(gatewayFrameTxUs(3), f.gatewayFrameTxUs);
     TEST_ASSERT_EQUAL_UINT32(clientFrameTxUs(64), f.clientFrameTxUs);
     TEST_ASSERT_EQUAL_UINT32(0, f.gatewayFramesPerWindow);
     // A registry smaller than a group needs a smaller Grant and bitmaps.
@@ -149,8 +167,8 @@ void schedule_feasibility_rejects_frames_the_rules_cannot_hold() {
     const auto id = duty(3600, 36000000);
     f = scheduleFeasibility(id, id, 128, 32);
     TEST_ASSERT_NULL(f.reason);
-    TEST_ASSERT_EQUAL_UINT32((36000000 - kTxTimeoutUs) / gatewayFrameTxUs(kMaxClients), f.gatewayFramesPerWindow);
-    TEST_ASSERT_EQUAL_UINT64(525000000, f.minFrameSpacingUs);
+    TEST_ASSERT_EQUAL_UINT32((36000000 - kTxTimeoutUs) / gatewayFrameTxUs(3), f.gatewayFramesPerWindow);
+    TEST_ASSERT_EQUAL_UINT64(420000000, f.minFrameSpacingUs);
     const auto single = scheduleFeasibility(id, id, 1, 16);
     TEST_ASSERT_EQUAL_UINT32(9, single.gatewayFramesPerWindow);
     TEST_ASSERT_EQUAL_UINT64(420000000, single.minFrameSpacingUs);
@@ -159,9 +177,6 @@ void schedule_feasibility_rejects_frames_the_rules_cannot_hold() {
                 "frames_per_hour=%u,min_frame_spacing_s=%.3f\n", unsigned(f.gatewayFrameTxUs),
                 unsigned(f.clientFrameTxUs), unsigned(f.gatewayFramesPerWindow), f.minFrameSpacingUs / 1e6);
     // Boundaries: one frame plus reusable headroom fits exactly.
-    TEST_ASSERT_NULL(scheduleFeasibility(duty(60, gatewayFrameTxUs(8) + kTxTimeoutUs), id, 128, 32).reason);
-    TEST_ASSERT_EQUAL_STRING("schedule_gateway_frame_exceeds_access_rule",
-                             scheduleFeasibility(duty(60, gatewayFrameTxUs(8) + kTxTimeoutUs - 1), id, 128, 32).reason);
     TEST_ASSERT_NULL(scheduleFeasibility(id, duty(60, clientFrameTxUs(32) + kTxTimeoutUs), 128, 32).reason);
     TEST_ASSERT_EQUAL_STRING("schedule_client_frame_exceeds_access_rule",
                              scheduleFeasibility(id, duty(60, clientFrameTxUs(32) + kTxTimeoutUs - 1), 128, 32).reason);
@@ -188,6 +203,82 @@ void frame_transmit_bounds_cover_the_calendar() {
     for (uint8_t bytes = 1; bytes <= kMaxData; ++bytes)
         for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf)
             TEST_ASSERT_TRUE(requestAir() + kAttempts * dataAir(bytes, sf) <= clientFrameTxUs(bytes));
+}
+
+// Fixed SF and nominal completions. Replay Gateway airtime and roster
+// coverage only. Every listed Client is assumed to have a successful exchange.
+void eight_hour_duty_replay_at_full_registry() {
+    const auto rules = regulatory::accessRules(*regulatory::find(regulatory::ProfileId::ID_920_923), true);
+    constexpr uint64_t deadline = 8 * 3600 * 1000000ull;
+    TEST_ASSERT_EQUAL_UINT64(0, deadline % rules.duty.windowUs);
+    const auto budget = (deadline / rules.duty.windowUs) * rules.duty.limitUs;
+    const auto ceiling = kDefaultPayloadCeiling;
+    const auto airtimeForSingletonSweep = uint64_t(kPopulationLimit) * gatewayFrameTxUs(1);
+    TEST_ASSERT_TRUE(airtimeForSingletonSweep > budget);
+
+    for (bool freshness : {false, true}) {
+        for (uint8_t sf : {kBaseSf, phy::maxDataSf}) {
+            std::array<uint8_t, kPopulationLimit> profiles;
+            profiles.fill(sf);
+            PositionHistory history[kPopulationLimit]{};
+            AirtimeAccountant counter;
+            counter.configure(rules, 0);
+            Rotation rotation{kPopulationLimit};
+            uint32_t turns = 0, covered = 0;
+            uint64_t end = 0;
+            const auto tx = [&](uint64_t launch, uint32_t air) {
+                TEST_ASSERT_TRUE(counter.admit(launch, kTxTimeoutUs));
+                counter.settle(launch + air, air);
+            };
+
+            for (uint32_t frame = 1; frame * uint64_t(kAdaptivePeriodUs) < deadline; ++frame) {
+                const uint64_t slot = frame * uint64_t(kAdaptivePeriodUs);
+                auto probe = rotation;
+                const auto roster = freshness
+                    ? selectFreshness(1, ceiling, profiles.data(), nullptr, history, kPopulationLimit, frame, turns + 1)
+                    : probe.select(1, ceiling, profiles.data());
+                const auto count = roster.count;
+                TEST_ASSERT_GREATER_THAN(0, count);
+                if (sf == phy::maxDataSf) TEST_ASSERT_EQUAL_UINT8(1, count);
+                if (!counter.reserveFrame(slot - kBeaconSealLeadUs, gatewayFrameTxUs(count),
+                                          kAdaptivePeriodUs, kTxTimeoutUs)) continue;
+
+                const auto before = counter.totals().txUs;
+                Plan plan;
+                plan.count = count;
+                for (uint8_t i = 0; i < count; ++i) plan.slots[i] = {1, ceiling, sf};
+                TEST_ASSERT_TRUE(plan.matches(roster));
+                tx(slot, beaconAir(count));
+                const auto grant = slot + beaconAir(count) + roster.grantStart();
+                tx(grant, grantAir(count));
+                for (uint8_t round = 0; round < kAttempts; ++round) {
+                    const auto bitmap = grant + grantAir(count) + plan.feedbackStart(round);
+                    tx(bitmap, feedbackAir(count));
+                    end = bitmap + feedbackAir(count);
+                }
+                TEST_ASSERT_EQUAL_UINT64(gatewayFrameTxUs(count), counter.totals().txUs - before);
+                if (end > deadline) break;
+                rotation = probe;
+                ++turns;
+                for (uint8_t i = 0; i < count; ++i) {
+                    auto& position = history[registryPosition(roster.nodes[i].id, 1)];
+                    if (!position.lastTurn) ++covered;
+                    position.turn(frame, turns);
+                    position.request();
+                    position.delivery(frame);
+                }
+                if (covered == kPopulationLimit) break;
+            }
+            std::printf("DUTY_8H,policy=%s,sf=%u,covered=%u,complete_frames=%u,last_frame_end_s=%.3f\n",
+                        freshness ? "FRESHNESS" : "ROTATION", unsigned(sf), unsigned(covered),
+                        unsigned(turns), end / 1e6);
+            if (sf == kBaseSf) TEST_ASSERT_EQUAL_UINT(kPopulationLimit, covered);
+            else {
+                TEST_ASSERT_EQUAL_UINT(63, covered);
+                TEST_ASSERT_LESS_OR_EQUAL_UINT(budget / gatewayFrameTxUs(1), covered);
+            }
+        }
+    }
 }
 }  // namespace
 
@@ -261,8 +352,10 @@ int main() {
     RUN_TEST(registry_ids_skip_the_gateway_and_round_trip);
     RUN_TEST(full_registry_sweep_at_32_bytes);
     RUN_TEST(invalid_inputs_form_no_group_and_keep_the_cursor);
+    RUN_TEST(feasibility_reserves_only_a_reachable_roster);
     RUN_TEST(schedule_feasibility_rejects_frames_the_rules_cannot_hold);
     RUN_TEST(frame_transmit_bounds_cover_the_calendar);
+    RUN_TEST(eight_hour_duty_replay_at_full_registry);
     RUN_TEST(request_sf_follows_the_data_sf_and_round_trips_in_the_beacon);
     RUN_TEST(boosted_request_slots_are_reserved);
     return UNITY_END();

@@ -4,8 +4,8 @@ import subprocess
 import sys
 import unittest
 
-from model_multiclient import (Phy, airtime_us, client_frame_tx_us, gateway_frame_tx_us, regulatory_capacity,
-                               regulatory_report, rotation_sweep_s, secure_budget, secure_report)
+from model_multiclient import (FRAME_US, Phy, airtime_us, client_frame_tx_us, gateway_frame_tx_us,
+                               regulatory_capacity, regulatory_report, rotation_sweep_s, secure_budget, secure_report)
 
 
 class SecureBudgetTests(unittest.TestCase):
@@ -41,6 +41,28 @@ class SecureBudgetTests(unittest.TestCase):
 
 
 class RegulatoryCapacityTests(unittest.TestCase):
+    def test_uniform_cadence_excludes_wire_rosters_that_cannot_fit_the_calendar(self):
+        row = regulatory_capacity("ID_920_923", 128, [10] * 128, 32)
+        self.assertEqual(3_713_024, row["worst_gateway_frame_tx_us"])
+        self.assertEqual(420, row["gateway_frame_interval_s"])
+        self.assertEqual(53_760, row["service_interval_s"])
+        self.assertEqual(3_876_864, regulatory_capacity("ID_920_923", 128, [7] * 128, 1)[
+            "worst_gateway_frame_tx_us"])
+
+    def test_eight_hour_target_distinguishes_sf7_from_sf10_at_full_registry(self):
+        deadline = 8 * 3600
+        for size in (1, 16, 32, 64):
+            with self.subTest(size=size):
+                sf7 = regulatory_capacity("ID_920_923", 128, [7] * 128, size, deadline)
+                cold_start = sf7["service_interval_s"] + sf7["boot_wait_s"] + FRAME_US / 1e6
+                self.assertLessEqual(cold_start, deadline)
+                sf10 = regulatory_capacity("ID_920_923", 128, [10] * 128, size)
+                self.assertEqual(128, sf10["frames_per_sweep"])
+                self.assertEqual(438_566_912, sf10["gateway_tx_per_sweep_us"])
+                self.assertGreater(sf10["nominal_service_interval_s"], deadline)
+                with self.assertRaisesRegex(ValueError, "service interval"):
+                    regulatory_capacity("ID_920_923", 128, [10] * 128, size, deadline)
+
     def test_one_sf10_client_cannot_promise_360_seconds_at_one_percent(self):
         for target in (360, 419.999999):
             with self.assertRaisesRegex(ValueError, "service interval"):

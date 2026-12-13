@@ -5232,3 +5232,49 @@ with eleven failing assertions and no fixture errors.
 - Wire v7, schedule 4, profile limits and storage formats are unchanged.
   No physical verification, flash, eFuse changes or TX. B8, B10 and
   pilot acceptance stay open.
+
+## Iteration 077 eight-hour duty capacity
+
+2026-12-13 WIB. One SOLO agent followed the reading order, including
+the rotation, firmware and verification pages, on `ba4e0d09bf32ee1455567a1e693965acddfe566c`.
+
+- ERR-151 and ADR-099. With a 32 B ceiling the Gateway calendar fits
+  at most three Clients at the fastest SF combination. The startup
+  check previously assumed eight and rejected an exact-budget fixture.
+  The Python model also used that unreachable frame cost. Both red
+  tests exited 1. The corrected checks accept the exact credit and
+  reject one microsecond less. [Red evidence](../../logs/test/iteration-077-red.log)
+- HOST. Rotation and FRESHNESS replay the same rolling Gateway
+  accountant with nominal packet completions and a cold boot. Both
+  cover 128 SF7 positions in about 5.12 h and 63 SF10 positions by
+  eight hours. [Focused test](../../logs/test/iteration-077-focused.log)
+- MODEL. Eight hours grants at most 288 s of Gateway TX. An all-SF10
+  sweep whose exchanges require the final bitmap costs 438.566912 s.
+  The corrected cadence is 420 s and the 32 B full-SF10 planning sweep
+  is 53,760 s, excluding boot hold. [Analysis](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
+- Review. Both selectors keep the full-ceiling calendar and can only
+  pack fewer positions as slot costs increase. Only startup
+  feasibility and the analytical cadence change. No wire, PHY,
+  role record, credentials, historical outcomes or RF limits changed.
+  No physical work. H19, B8, B10 and ERR-139 remain open.
+- Verification. PlatformIO 6.2.0, Python 3.11.7, GCC 13.3.0 on WSL,
+  Mbed TLS 3.6.6 with the pinned SHA-256, RadioLib 7.8.1 and
+  pioarduino 55.3.311. The default and app-only builds exited 0 and
+  passed the resource budgets. Each build uses 54,128 B static RAM and
+  467,504 B program flash (0 B RAM and +88 B flash versus iteration 076).
+  [Builds](../../logs/build/iteration-077-build.log)
+- Native default and all-SF-option matrices each passed 440 / 440.
+  The focused 12 / 12 rerun also verified the final strengthened
+  calendar assertions under ASan, UBSan and leak detection. Python
+  passed 258 / 258 and included the RadioLib airtime cross-check.
+  No local tests skipped. [Default](../../logs/test/iteration-077-native.log) ·
+  [SF options](../../logs/test/iteration-077-native-sf.log) ·
+  [Sanitizer](../../logs/test/iteration-077-sanitizer.log) ·
+  [Python](../../logs/test/iteration-077-python.log)
+- The regulatory tables, claim ledger, consistency and diff checks
+  exited 0. Six MODEL duty-lease tests passed with a newly compiled
+  engine. The first invocation missed the required engine argument.
+  The 40-run iteration 073 replay matched all 48 archived statistics.
+  WSL lacked Git for the replay runner, so the replay used Windows.
+  Command logs omit workstation paths and trim trailing whitespace.
+  [MODEL checks](../../logs/test/iteration-077-model.log)

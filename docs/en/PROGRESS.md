@@ -7,12 +7,12 @@
 |---|---|
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Firmware image | `heltec_wifi_lora_32_V3_secure`. Iteration 070 default and application-only Windows builds passed. Default image 480,464 B, static RAM 54,120 B, program flash 466,920 B. [Build record](BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit) |
-| Native tests | Iteration 070 Ubuntu WSL default and Windows all-SF-option suites each passed 429/429. The stationary seed 42 host soak delivered from all 128 positions. [Build record](BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit) |
-| Python tests | Iteration 070 Windows project Python. 236 passed with zero skips, including the RadioLib airtime cross-check. [Transcript](../../logs/test/iteration-070-python-complete.log) |
+| Firmware image | `heltec_wifi_lora_32_V3_secure`. Iteration 077 default and application-only builds passed. Each uses 54,128 B static RAM and 467,504 B program flash. [Build record](BUILD_MEMORY.md#iteration-077-eight-hour-duty-capacity) |
+| Native tests | Iteration 077 Ubuntu WSL default and all-SF-option suites each passed 440/440. The final focused scheduler suite passed with sanitizers and leak detection. [Build record](BUILD_MEMORY.md#iteration-077-eight-hour-duty-capacity) |
+| Python tests | Iteration 077 Windows project Python. 258 passed with zero skips, including the RadioLib airtime cross-check. [Transcript](../../logs/test/iteration-077-python.log) |
 | Provisioning | Role schema 3 plus AL08 credentials and manifest format 2. AL07 still loads with a warning. Schema 1 and 2 stay RF-disabled. Migration and rollback need a board run. [Secure deployment](SECURE_DEPLOYMENT.md) |
-| Toolchain | PlatformIO 6.2.0 in the iteration 070 Windows candidate environment. Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
-| CI | Iteration 070 ran the local build, static analysis, sanitizer and fuzz checks. GitHub candidate jobs were not triggered. [Build record](BUILD_MEMORY.md#iteration-070-firmware-and-evidence-audit) |
+| Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
+| CI | Candidate workflows are recorded with the pull request. [CI](CI.md) |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
 
@@ -41,6 +41,11 @@ Iteration 076 hardens the installer and separates nominal frame load
 from rolling cadence. The paired MODEL grid records the failed
 starvation criterion. Bench and field verification are NOT MEASURED.
 [Build record](BUILD_MEMORY.md#iteration-076-preflash-and-scheduler-audit)
+
+Iteration 077 aligns the startup check with the reachable roster size.
+The airtime bound rules out an eight-hour worst-case sweep at 128 SF10
+Clients and 1 % duty. The offline cold-start replay covers 63 / 128
+at SF10 under each selector. [Capacity bound](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
 
 The first field trial commands passed the host fixture checks. On-board
 delivery, range and timing are NOT MEASURED. [Field trial](FIELD_TRIAL.md)

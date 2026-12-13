@@ -197,7 +197,11 @@ def regulatory_capacity(profile, registered, profiles, size=TEST_PAYLOAD, max_se
     client_rules = regional_profiles.access_rules(profile, False)
     groups = rotation_groups(registered, profiles, size)
     frame_tx = [gateway_frame_tx_us(len(group), bitmaps, signature_bytes) for group in groups]
-    worst_gateway = gateway_frame_tx_us(min(MAX_GROUP, registered), bitmaps, signature_bytes)
+    # Both schedulers pack against the full wire-v7 calendar. SF7 DATA
+    # and SF9 Requests leave room for the largest reachable roster.
+    fastest = min(MAX_GROUP, registered)
+    largest_group = rotation_groups(fastest, [MIN_DEPLOYMENT_SF] * fastest, size)[0]
+    worst_gateway = gateway_frame_tx_us(len(largest_group), bitmaps, signature_bytes)
     worst_client = client_frame_tx_us(size, bitmaps)
     gateway_spacing = rolling_frame_spacing_us(gateway_rules, worst_gateway, "Gateway", profile)
     client_spacing = rolling_frame_spacing_us(client_rules, worst_client, "Client", profile)
@@ -273,7 +277,8 @@ def main():
     parser.add_argument("--registered", type=int, default=8)
     parser.add_argument("--payload-bytes", type=int, default=TEST_PAYLOAD)
     parser.add_argument("--sf", type=int, default=7, help="DATA SF of every Client")
-    parser.add_argument("--max-service-s", type=float, help="reject a longer service interval")
+    parser.add_argument("--max-service-s", type=float,
+                        help="reject a longer recurring planning interval, excluding the boot hold")
     args = parser.parse_args()
     if args.profile:
         try:

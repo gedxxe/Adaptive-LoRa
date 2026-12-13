@@ -1,0 +1,86 @@
+$ ADAPTIVE_LORA_SANITIZE=1 ASAN_OPTIONS=detect_leaks=1:abort_on_error=1:strict_string_checks=1:detect_stack_use_after_return=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 pio test -e native -f test_rotation -v; ldd .pio/build/native/program
+Collected 22 tests (test_adr_policy, test_airtime, test_application_output, test_bench_acceptance, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_rotation in native environment
+--------------------------------------------------------------------------------
+Building...
+Library Manager: Installing throwtheswitch/Unity @ 2.6.1
+Unpacking 0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%
+Library Manager: Unity@2.6.1 has been installed!
+
+
+Testing...
+CAPACITY,n=1,sf=7,frames=1,period_s=15
+CAPACITY,n=1,sf=8,frames=1,period_s=15
+CAPACITY,n=1,sf=9,frames=1,period_s=15
+CAPACITY,n=1,sf=10,frames=1,period_s=15
+CAPACITY,n=4,sf=7,frames=2,period_s=30
+CAPACITY,n=4,sf=8,frames=2,period_s=30
+CAPACITY,n=4,sf=9,frames=2,period_s=30
+CAPACITY,n=4,sf=10,frames=4,period_s=60
+CAPACITY,n=8,sf=7,frames=3,period_s=45
+CAPACITY,n=8,sf=8,frames=4,period_s=60
+CAPACITY,n=8,sf=9,frames=4,period_s=60
+CAPACITY,n=8,sf=10,frames=8,period_s=120
+CAPACITY,n=16,sf=7,frames=6,period_s=90
+CAPACITY,n=16,sf=8,frames=8,period_s=120
+CAPACITY,n=16,sf=9,frames=8,period_s=120
+CAPACITY,n=16,sf=10,frames=16,period_s=240
+CAPACITY,n=32,sf=7,frames=11,period_s=165
+CAPACITY,n=32,sf=8,frames=16,period_s=240
+CAPACITY,n=32,sf=9,frames=16,period_s=240
+CAPACITY,n=32,sf=10,frames=32,period_s=480
+CAPACITY,n=64,sf=7,frames=22,period_s=330
+CAPACITY,n=64,sf=8,frames=32,period_s=480
+CAPACITY,n=64,sf=9,frames=32,period_s=480
+CAPACITY,n=64,sf=10,frames=64,period_s=960
+CAPACITY,n=70,sf=7,frames=24,period_s=360
+CAPACITY,n=70,sf=8,frames=35,period_s=525
+CAPACITY,n=70,sf=9,frames=35,period_s=525
+CAPACITY,n=70,sf=10,frames=70,period_s=1050
+CAPACITY,n=84,sf=7,frames=28,period_s=420
+CAPACITY,n=84,sf=8,frames=42,period_s=630
+CAPACITY,n=84,sf=9,frames=42,period_s=630
+CAPACITY,n=84,sf=10,frames=84,period_s=1260
+CAPACITY,n=128,sf=7,frames=43,period_s=645
+CAPACITY,n=128,sf=8,frames=64,period_s=960
+CAPACITY,n=128,sf=9,frames=64,period_s=960
+CAPACITY,n=128,sf=10,frames=128,period_s=1920
+test/test_rotation/test_main.cpp:349:rotation_covers_each_population_once_at_each_sf:PASS
+test/test_rotation/test_main.cpp:350:every_payload_ceiling_serves_the_full_registry_at_each_sf:PASS
+test/test_rotation/test_main.cpp:351:expensive_group_leaves_next_client_at_cursor:PASS
+test/test_rotation/test_main.cpp:352:registry_ids_skip_the_gateway_and_round_trip:PASS
+test/test_rotation/test_main.cpp:353:full_registry_sweep_at_32_bytes:PASS
+test/test_rotation/test_main.cpp:354:invalid_inputs_form_no_group_and_keep_the_cursor:PASS
+test/test_rotation/test_main.cpp:355:feasibility_reserves_only_a_reachable_roster:PASS
+FEASIBILITY,profile=ID_920_923,registry=128,payload=32,gateway_frame_tx_us=3713024,client_frame_tx_us=4188160,frames_per_hour=9,min_frame_spacing_s=420.000
+test/test_rotation/test_main.cpp:356:schedule_feasibility_rejects_frames_the_rules_cannot_hold:PASS
+test/test_rotation/test_main.cpp:357:frame_transmit_bounds_cover_the_calendar:PASS
+DUTY_8H,policy=ROTATION,sf=7,covered=128,complete_frames=43,last_frame_end_s=18415.401
+DUTY_8H,policy=ROTATION,sf=10,covered=63,complete_frames=63,last_frame_end_s=25751.634
+DUTY_8H,policy=FRESHNESS,sf=7,covered=128,complete_frames=43,last_frame_end_s=18417.288
+DUTY_8H,policy=FRESHNESS,sf=10,covered=63,complete_frames=63,last_frame_end_s=25751.634
+test/test_rotation/test_main.cpp:358:eight_hour_duty_replay_at_full_registry:PASS
+test/test_rotation/test_main.cpp:359:request_sf_follows_the_data_sf_and_round_trips_in_the_beacon:PASS
+test/test_rotation/test_main.cpp:360:boosted_request_slots_are_reserved:PASS
+
+-----------------------
+12 Tests 0 Failures 0 Ignored
+OK
+
+--------------- native:test_rotation [PASSED] Took 8.76 seconds ---------------
+
+=================================== SUMMARY ===================================
+Environment    Test           Status    Duration
+-------------  -------------  --------  ------------
+native         test_rotation  PASSED    00:00:08.757
+================= 12 test cases: 12 succeeded in 00:00:08.757 =================
+	linux-vdso.so.1 (0x00007ffc12f99000)
+	libasan.so.8 => /lib/x86_64-linux-gnu/libasan.so.8 (0x00007b9e6da00000)
+	libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007b9e6d600000)
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007b9e6e117000)
+	libubsan.so.1 => /lib/x86_64-linux-gnu/libubsan.so.1 (0x00007b9e6ce00000)
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007b9e6e836000)
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007b9e6ca00000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007b9e6e869000)
+Exit code: 0
