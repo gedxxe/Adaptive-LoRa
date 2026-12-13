@@ -125,6 +125,9 @@ serial tokens and the run record, and analyzes the logs afterwards.
 
 ## Host work
 
+- Iteration 081 verifies both store adapter contracts and the ACK to
+  FIFO removal path on host. B11 needs the same cases on the real store.
+
 - Iteration 079 verified missed Beacons and latest-value replacement
   under both selectors. B11 still needs a real durable FIFO and sink.
 

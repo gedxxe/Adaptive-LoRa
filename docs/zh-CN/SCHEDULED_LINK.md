@@ -491,7 +491,7 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 | `ORDERED` | 按顺序发送历史样本 | `REJECT_NEW` 返回 `QUEUE_FULL`；`DROP_OLDEST` 删除链路未持有的最老样本（`evicted`） |
 | `STORE_AND_FORWARD` | 必须跨客户端重启保留的样本 | 返回 `QUEUE_FULL`；重试期间队首记录保留在应用的 `RecordStore` 中 |
 
-`RecordStore::load` 仅复制缓冲区可容纳的记录，但必须返回 FIFO 的总记录数。若积压量超过配置容量，初始化失败并保留所有记录。先恢复原容量并排空队列，再缩减容量。
+`RecordStore::load` 按 FIFO 顺序复制缓冲区能容纳的记录，可返回复制条数或总积压量。启动时多读取一个记录位置，两种适配器均能检测超限。若积压量超过配置容量，初始化失败并保留所有记录。先恢复原容量并排空队列，再缩减容量。
 
 `submit` 立即复制字节，调用者可以马上复用缓冲区。每个样本只经由一个计数器离开队列：`delivered`、`superseded`、`evicted`、达到尝试上限的 `expired` 或 `not_admitted`。存储失败返回 `STORE_FAILED` 或计入 `store_errors`。队列从不写 NVS：`RecordStore` 是应用提供的持久 FIFO（FRAM、SD 卡或主机链路），每次追加和删除都是原子操作。`FirmwareRuntime::attachQueue` 让运行时每个循环推进一次队列。
 

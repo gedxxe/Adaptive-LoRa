@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 080 |
+| Last iteration | 081 |
 | Last error entry | ERR-158 |
-| Last decision | ADR-102 |
-| Next numbers | Iteration 081, ERR-159, ADR-103 |
+| Last decision | ADR-103 |
+| Next numbers | Iteration 082, ERR-159, ADR-104 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,11 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 081 verifies the iteration 080 patch and extends ERR-156
+coverage to legacy stores that return the copied count. Both contracts
+reject partial recovery. Physical FIFO acceptance under B11 remains open.
+[Build record](../en/BUILD_MEMORY.md#iteration-081-legacy-fifo-review)
 
 Iteration 080 rejects a partial durable backlog and aligns the module
 and script entry points of the capacity planner. The title names age

@@ -2791,3 +2791,14 @@ Both board builds sharing the default build directory with a concurrent
 native suite exited 1 with a missing .sconsign311.dblite. The exact
 cleanup sequence is unknown. Isolated build directories passed without
 a source change. [Commands and results](BUILD_MEMORY.md#iteration-080-backlog-and-capacity-model)
+
+### ERR-156 compatibility follow-up
+
+Iteration 081. The first fix covered total-count adapters. A legacy
+adapter still hid the suffix when its copied count equaled the maximum
+queue capacity. The red case failed on the imported patch. Reading one
+additional slot at startup makes both adapter conventions reject overflow.
+The ordered cases exercise sequence wrap, unknown feedback, and one
+removal for each accepted payload. The separate lost-ACK reset case checks
+zero removals before feedback and one removal after acceptance.
+[Red and rerun](../../logs/test/iteration-081-delivery.log)

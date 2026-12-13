@@ -583,6 +583,82 @@ void unknown_overflow_cannot_select_eviction() {
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::INACTIVE), int(submitByte(q, 1)));
 }
 
+struct RestoreStore final : RecordStore {
+    MemoryRecordStore fifo;
+    bool reportsTotal;
+
+    explicit RestoreStore(bool total) : reportsTotal(total) {}
+    bool append(const StoredRecord& record) override { return fifo.append(record); }
+    bool popFront() override { return fifo.popFront(); }
+    size_t load(StoredRecord* out, size_t capacity) override {
+        const size_t total = fifo.load(out, capacity);
+        return reportsTotal ? total : std::min(total, capacity);
+    }
+};
+
+void checkRestoredBacklog(bool reportsTotal) {
+    constexpr uint8_t small = kPayloadQueueDepth - 1;
+    for (const uint8_t capacity : {small, kPayloadQueueDepth}) {
+        for (const size_t backlog : {size_t{0}, size_t(capacity), size_t(capacity) + 1,
+                                     size_t(kPayloadQueueDepth) + 2}) {
+            RestoreStore store(reportsTotal);
+            for (size_t i = 0; i < backlog; ++i) {
+                StoredRecord rec;
+                rec.stream = 19;
+                rec.sequence = uint16_t(UINT16_MAX - 1 + i);
+                rec.size = kRecordHeaderBytes + 1;
+                put32(rec.bytes, rec.stream);
+                put16(rec.bytes + 4, rec.sequence);
+                rec.bytes[kRecordHeaderBytes] = uint8_t(i);
+                store.fifo.records.push_back(rec);
+            }
+            PayloadQueue q;
+            const auto config = settings(QueuePolicy::STORE_AND_FORWARD, capacity, OverflowRule::REJECT_NEW, 0, true);
+            const bool restored = q.begin(config, 32, 20, &store);
+            TEST_ASSERT_EQUAL_UINT(0, store.fifo.pops);
+            TEST_ASSERT_EQUAL_UINT(backlog, store.fifo.records.size());
+            TEST_ASSERT_EQUAL(backlog <= capacity, restored);
+            PayloadPort port;
+            if (!restored) {
+                q.pump(port);
+                TEST_ASSERT_FALSE(port.pending());
+                TEST_ASSERT_EQUAL_UINT(0, q.depth());
+                TEST_ASSERT_EQUAL_UINT(0, store.fifo.pops);
+                continue;
+            }
+            TEST_ASSERT_EQUAL_UINT(backlog, q.depth());
+            for (size_t i = 0; i < backlog; ++i) {
+                q.pump(port);
+                TEST_ASSERT_TRUE(port.pending());
+                TEST_ASSERT_EQUAL_UINT(i, store.fifo.pops);
+                const auto verifyHead = [&] {
+                    const auto& head = store.fifo.records.front();
+                    const auto* bytes = PayloadPortTestAccess::bytes(port);
+                    TEST_ASSERT_EQUAL_UINT32(19, get32(bytes));
+                    TEST_ASSERT_EQUAL_UINT16(uint16_t(UINT16_MAX - 1 + i), get16(bytes + 4));
+                    TEST_ASSERT_EQUAL_UINT8(uint8_t(i), bytes[kRecordHeaderBytes]);
+                    TEST_ASSERT_EQUAL_MEMORY(head.bytes, bytes, head.size);
+                };
+                verifyHead();
+                finish(port, PayloadResult::UNKNOWN);
+                q.pump(port);
+                TEST_ASSERT_EQUAL_UINT(i, store.fifo.pops);
+                verifyHead();
+                finish(port, PayloadResult::ACCEPTED);
+                q.pump(port);
+                TEST_ASSERT_EQUAL_UINT(i + 1, store.fifo.pops);
+                TEST_ASSERT_EQUAL_UINT(backlog - i - 1, store.fifo.records.size());
+            }
+            TEST_ASSERT_FALSE(port.pending());
+            TEST_ASSERT_EQUAL_UINT(backlog, q.counters().delivered);
+            assertAccounting(q);
+        }
+    }
+}
+
+void restore_checks_backlog_from_legacy_prefix() { checkRestoredBacklog(false); }
+void restore_checks_backlog_from_reported_total() { checkRestoredBacklog(true); }
+
 void invalid_queue_settings_are_refused() {
     PayloadQueue q;
     MemoryRecordStore store;
@@ -875,6 +951,8 @@ void store_and_forward_record_is_delivered_once_across_a_client_reset() {
     lose = true;
     for (unsigned i = 0; i < 20 && gw.app.payloads.empty(); ++i) net.runFrames(1);
     TEST_ASSERT_EQUAL_UINT(1, gw.app.payloads.size());
+    TEST_ASSERT_EQUAL_UINT(0, store.pops);
+    TEST_ASSERT_EQUAL_UINT(1, store.records.size());
     // The Client resets before it learns the outcome; the record is durable.
     net.restart(1);
     PayloadQueue rebooted;
@@ -885,6 +963,7 @@ void store_and_forward_record_is_delivered_once_across_a_client_reset() {
     for (unsigned i = 0; i < 8 && !rebooted.counters().delivered; ++i) net.runFrames(1);
     TEST_ASSERT_EQUAL_UINT32(1, rebooted.counters().delivered);
     TEST_ASSERT_TRUE(store.records.empty());
+    TEST_ASSERT_EQUAL_UINT(1, store.pops);
     TEST_ASSERT_EQUAL_UINT(1, gw.app.payloads.size());
     TEST_ASSERT_EQUAL_UINT32(1, gw.records.counters().duplicates);
 }
@@ -959,6 +1038,8 @@ int main() {
     RUN_TEST(unknown_queue_policy_is_refused);
     RUN_TEST(unknown_overflow_cannot_select_eviction);
     RUN_TEST(invalid_queue_settings_are_refused);
+    RUN_TEST(restore_checks_backlog_from_legacy_prefix);
+    RUN_TEST(restore_checks_backlog_from_reported_total);
     RUN_TEST(queue_matches_its_reference_model);
     RUN_TEST(record_filter_detects_duplicates_across_the_sequence_wrap);
     RUN_TEST(record_filter_keeps_the_previous_stream_after_a_client_restart);

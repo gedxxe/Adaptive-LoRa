@@ -1,0 +1,97 @@
+Base e03bc2a
+
+$ python -E tools/model_multiclient.py --profile ID_920_923 --registered 128 --sf 7 --payload-bytes 32 --max-service-s 28800
+{
+  "profile": "ID_920_923",
+  "registered": 128,
+  "payload_bytes": 32,
+  "frames_per_sweep": 43,
+  "gateway_tx_per_sweep_us": 159557632,
+  "gateway_tx_per_client_us": 1246544.0,
+  "calendar_sweep_s": 645.0,
+  "nominal_service_interval_s": 15955.7632,
+  "service_interval_s": 18060.0,
+  "boot_wait_s": 3656.25,
+  "worst_gateway_frame_tx_us": 3713024,
+  "worst_client_frame_tx_us": 4188160,
+  "gateway_frame_interval_s": 420.0,
+  "client_limited_interval_s": 465.0,
+  "duty_limited": true
+}
+Exit code: 0
+$ python -E -m tools.model_multiclient --profile ID_920_923 --registered 128 --sf 7 --payload-bytes 32 --max-service-s 28800
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "tools/model_multiclient.py", line 323, in <module>
+    main()
+  File "tools/model_multiclient.py", line 286, in main
+    result = regulatory_capacity(args.profile, args.registered, [args.sf] * args.registered,
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "tools/model_multiclient.py", line 186, in regulatory_capacity
+    import regional_profiles
+ModuleNotFoundError: No module named 'regional_profiles'
+Exit code: 1
+$ python -E tools/model_multiclient.py --profile ID_920_923 --registered 128 --sf 10 --payload-bytes 32 --max-service-s 28800
+Deployment rejected: infeasible: 128 Clients need a 53760 s service interval under ID_920_923, above the required 28800.0 s
+Exit code: 1
+$ python -E -m tools.model_multiclient --profile ID_920_923 --registered 128 --sf 10 --payload-bytes 32 --max-service-s 28800
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "tools/model_multiclient.py", line 323, in <module>
+    main()
+  File "tools/model_multiclient.py", line 286, in main
+    result = regulatory_capacity(args.profile, args.registered, [args.sf] * args.registered,
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "tools/model_multiclient.py", line 186, in regulatory_capacity
+    import regional_profiles
+ModuleNotFoundError: No module named 'regional_profiles'
+Exit code: 1
+
+Imported patch 8d7cd97
+
+$ python -E tools/model_multiclient.py --profile ID_920_923 --registered 128 --sf 7 --payload-bytes 32 --max-service-s 28800
+{
+  "profile": "ID_920_923",
+  "registered": 128,
+  "payload_bytes": 32,
+  "frames_per_sweep": 43,
+  "gateway_tx_per_sweep_us": 159557632,
+  "gateway_tx_per_client_us": 1246544.0,
+  "calendar_sweep_s": 645.0,
+  "nominal_service_interval_s": 15955.7632,
+  "service_interval_s": 18060.0,
+  "boot_wait_s": 3656.25,
+  "worst_gateway_frame_tx_us": 3713024,
+  "worst_client_frame_tx_us": 4188160,
+  "gateway_frame_interval_s": 420.0,
+  "client_limited_interval_s": 465.0,
+  "duty_limited": true
+}
+Exit code: 0
+$ python -E -m tools.model_multiclient --profile ID_920_923 --registered 128 --sf 7 --payload-bytes 32 --max-service-s 28800
+{
+  "profile": "ID_920_923",
+  "registered": 128,
+  "payload_bytes": 32,
+  "frames_per_sweep": 43,
+  "gateway_tx_per_sweep_us": 159557632,
+  "gateway_tx_per_client_us": 1246544.0,
+  "calendar_sweep_s": 645.0,
+  "nominal_service_interval_s": 15955.7632,
+  "service_interval_s": 18060.0,
+  "boot_wait_s": 3656.25,
+  "worst_gateway_frame_tx_us": 3713024,
+  "worst_client_frame_tx_us": 4188160,
+  "gateway_frame_interval_s": 420.0,
+  "client_limited_interval_s": 465.0,
+  "duty_limited": true
+}
+Exit code: 0
+$ python -E tools/model_multiclient.py --profile ID_920_923 --registered 128 --sf 10 --payload-bytes 32 --max-service-s 28800
+Deployment rejected: infeasible: 128 Clients need a 53760 s service interval under ID_920_923, above the required 28800.0 s
+Exit code: 1
+$ python -E -m tools.model_multiclient --profile ID_920_923 --registered 128 --sf 10 --payload-bytes 32 --max-service-s 28800
+Deployment rejected: infeasible: 128 Clients need a 53760 s service interval under ID_920_923, above the required 28800.0 s
+Exit code: 1

@@ -35,14 +35,13 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
         !ceiling || ceiling > multiclient::kMaxData || header >= ceiling || !stream)
         return false;
     if (durableQueue) {
-        // Loading only a prefix after a capacity change would desynchronize popFront.
-        const size_t loaded = store->load(records_, kPayloadQueueDepth);
-        if (loaded > settings.capacity) {
-            reset();
-            return false;
-        }
+        // Legacy stores report only the copied count. Read one extra slot
+        // to detect a truncated prefix even at the maximum queue capacity.
+        StoredRecord restored[kPayloadQueueDepth + 1]{};
+        const size_t loaded = store->load(restored, size_t(settings.capacity) + 1);
+        if (loaded > settings.capacity) return false;
         for (size_t i = 0; i < loaded; ++i) {
-            const auto& record = records_[i];
+            const auto& record = restored[i];
             // A new stream must not reuse the identity of a stored record.
             const bool invalidHeader = settings.recordHeader &&
                 (record.size < header || get32(record.bytes) != record.stream ||
@@ -56,11 +55,11 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
                 reset();
                 return false;
             }
+            records_[i] = record;
             queuedAt_[i] = now;
             ++count_;
             ++counters_.restored;
         }
-        for (size_t i = count_; i < kPayloadQueueDepth; ++i) records_[i] = StoredRecord{};
         counters_.highWater = count_;
         store_ = store;
     }
