@@ -26,7 +26,8 @@ struct StoredRecord {
 // - Both return true only once the change is durable.
 // - A false return leaves the FIFO unchanged. Resolve an uncertain outcome
 //   before returning; a retry must still address the same record.
-// - load returns the records in append order, at most capacity of them.
+// - load copies at most capacity records in append order and returns the
+//   total stored count. Never report a truncated prefix as the whole FIFO.
 // - The store bounds itself and refuses an append when it is full.
 class RecordStore {
 public:

@@ -1,0 +1,60 @@
+$ pio test -e native -f test_delivery -v
+Collected 22 tests (test_adr_policy, test_airtime, test_application_output, test_bench_acceptance, test_config_store, test_delivery, test_display, test_experiments, test_fault_injection, test_frame_codec, test_fuzz, test_model_check, test_provisioning_console, test_radio_driver, test_recovery, test_role_config, test_rotation, test_runtime, test_scheduler, test_secure_link, test_serial_logger, test_sx1262_adapter)
+
+Processing test_delivery in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+test/test_delivery/test_main.cpp:936:ack_means_application_acceptance_not_durability:PASS
+test/test_delivery/test_main.cpp:937:durable_stage_is_reported_only_by_the_sink:PASS
+test/test_delivery/test_main.cpp:938:refusing_sink_never_produces_an_ack:PASS
+test/test_delivery/test_main.cpp:939:boolean_receiver_keeps_its_meaning:PASS
+test/test_delivery/test_main.cpp:940:sink_duration_is_measured:PASS
+test/test_delivery/test_main.cpp:941:replayed_packet_counts_as_radio_but_not_authenticated:PASS
+test/test_delivery/test_main.cpp:942:ordered_queue_keeps_order_and_refuses_when_full:PASS
+test/test_delivery/test_main.cpp:943:drop_oldest_evicts_a_sample_the_link_does_not_own:PASS
+test/test_delivery/test_main.cpp:944:latest_value_replaces_the_waiting_sample:PASS
+test/test_delivery/test_main.cpp:945:latest_value_refreshes_the_uncommitted_sample:PASS
+test/test_delivery/test_main.cpp:946:latest_value_never_replaces_another_submitters_sample:PASS
+test/test_delivery/test_main.cpp:947:latest_value_refreshes_after_a_turn_without_a_request:PASS
+test/test_delivery/test_main.cpp:948:attempts_are_bounded_and_expiry_is_counted:PASS
+test/test_delivery/test_main.cpp:949:not_admitted_sample_is_dropped_and_counted:PASS
+test/test_delivery/test_main.cpp:950:submitted_bytes_are_copied_at_once:PASS
+test/test_delivery/test_main.cpp:951:another_submitter_cannot_hide_an_outcome:PASS
+test/test_delivery/test_main.cpp:952:record_header_carries_stream_and_wrapping_sequence:PASS
+test/test_delivery/test_main.cpp:953:store_and_forward_survives_power_loss:PASS
+test/test_delivery/test_main.cpp:954:store_failures_are_reported_never_hidden:PASS
+test/test_delivery/test_main.cpp:955:durable_head_cannot_advance_until_remove_is_committed:PASS
+test/test_delivery/test_main.cpp:520:shrinking_capacity_must_not_hide_durable_records:FAIL: Expected FALSE Was TRUE
+test/test_delivery/test_main.cpp:957:corrupted_restored_record_stays_in_storage:PASS
+test/test_delivery/test_main.cpp:958:restored_record_identities_must_be_unique:PASS
+test/test_delivery/test_main.cpp:959:unknown_queue_policy_is_refused:PASS
+test/test_delivery/test_main.cpp:960:unknown_overflow_cannot_select_eviction:PASS
+test/test_delivery/test_main.cpp:961:invalid_queue_settings_are_refused:PASS
+test/test_delivery/test_main.cpp:962:queue_matches_its_reference_model:PASS
+test/test_delivery/test_main.cpp:963:record_filter_detects_duplicates_across_the_sequence_wrap:PASS
+test/test_delivery/test_main.cpp:964:record_filter_keeps_the_previous_stream_after_a_client_restart:PASS
+test/test_delivery/test_main.cpp:965:record_sink_strips_the_header_and_delivers_once:PASS
+test/test_delivery/test_main.cpp:966:missed_beacons_keep_the_latest_sample_for_a_later_turn:PASS
+test/test_delivery/test_main.cpp:967:lost_ack_resend_reaches_the_application_once:PASS
+test/test_delivery/test_main.cpp:968:without_record_sink_a_resent_sample_is_delivered_twice:PASS
+test/test_delivery/test_main.cpp:969:store_and_forward_record_is_delivered_once_across_a_client_reset:PASS
+RESOURCE,host_only=1,sizeof_payload_queue=744,sizeof_record_filter=3072,sizeof_record_sink=3120,sizeof_restart_guard=88,sizeof_radio_supervisor=56,sizeof_link=15840,sizeof_telemetry=152
+RESOURCE,host_only=1,queue_submit_full_ns=98,record_filter_check_accept_ns=13,duplicates=99936
+test/test_delivery/test_main.cpp:970:resource_report_host_only:PASS
+
+-----------------------
+35 Tests 1 Failures 0 Ignored
+FAIL
+Program received signal SIGHUP (Hangup)
+--------------- native:test_delivery [ERRORED] Took 3.46 seconds ---------------
+
+=================================== SUMMARY ===================================
+Environment    Test           Status    Duration
+-------------  -------------  --------  ------------
+native         test_delivery  ERRORED   00:00:03.460
+
+============ 36 test cases: 1 failed, 34 succeeded in 00:00:03.460 ============
+Exit code: 1

@@ -183,7 +183,10 @@ def regulatory_capacity(profile, registered, profiles, size=TEST_PAYLOAD, max_se
     if (type(bitmaps) is not int or not 1 <= bitmaps <= RETRY_ROUNDS + 1
             or type(signature_bytes) is not int or not 1 <= signature_bytes <= 64):
         raise ValueError("analytical bitmap count or signature length is out of bounds")
-    import regional_profiles
+    if __package__:
+        from . import regional_profiles
+    else:
+        import regional_profiles
     if not isinstance(profile, str) or profile not in regional_profiles.PROFILES:
         raise ValueError(f"infeasible: unknown regional profile {profile}")
     entry = regional_profiles.PROFILES[profile]

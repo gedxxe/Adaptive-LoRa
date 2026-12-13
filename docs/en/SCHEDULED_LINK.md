@@ -689,6 +689,11 @@ The application chooses a policy below.
 | `ORDERED` | Historical samples in order | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample the link does not hold (`evicted`) |
 | `STORE_AND_FORWARD` | Samples that must survive a Client reset | Returns `QUEUE_FULL` and retains the head in the application's `RecordStore` while retries are pending |
 
+`RecordStore::load` must return the total FIFO length even when the output
+buffer is smaller. Copy only the records that fit. If the backlog exceeds
+the configured capacity, initialization fails without removing records.
+Restore the previous capacity and drain the backlog before reducing it.
+
 `submit` copies the bytes at once, so the caller may reuse its buffer.
 Each sample leaves the queue through exactly one counter: `delivered`,
 `superseded`, `evicted`, `expired` after its attempt limit, or

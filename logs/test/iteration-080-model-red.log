@@ -1,0 +1,52 @@
+$ python -m unittest discover -s tools -p test_model_multiclient.py -v
+test_deployment_api_rejects_invalid_boundaries (test_model_multiclient.RegulatoryCapacityTests.test_deployment_api_rejects_invalid_boundaries) ... ok
+test_deployment_cli_rejects_invalid_inputs_before_building_a_registry (test_model_multiclient.RegulatoryCapacityTests.test_deployment_cli_rejects_invalid_inputs_before_building_a_registry) ... ok
+test_deployment_limits_and_analytical_phy_still_work (test_model_multiclient.RegulatoryCapacityTests.test_deployment_limits_and_analytical_phy_still_work) ... ok
+test_eight_hour_target_distinguishes_sf7_from_sf10_at_full_registry (test_model_multiclient.RegulatoryCapacityTests.test_eight_hour_target_distinguishes_sf7_from_sf10_at_full_registry) ... ok
+test_frame_bounds_match_the_firmware (test_model_multiclient.RegulatoryCapacityTests.test_frame_bounds_match_the_firmware) ... ok
+test_infeasible_deployments_are_rejected (test_model_multiclient.RegulatoryCapacityTests.test_infeasible_deployments_are_rejected) ... ok
+test_one_percent_duty_cycle_sets_the_service_interval (test_model_multiclient.RegulatoryCapacityTests.test_one_percent_duty_cycle_sets_the_service_interval) ... ok
+test_one_sf10_client_cannot_promise_360_seconds_at_one_percent (test_model_multiclient.RegulatoryCapacityTests.test_one_sf10_client_cannot_promise_360_seconds_at_one_percent) ... ok
+test_report_covers_both_profiles_and_the_options (test_model_multiclient.RegulatoryCapacityTests.test_report_covers_both_profiles_and_the_options) ... ok
+test_uniform_cadence_excludes_wire_rosters_that_cannot_fit_the_calendar (test_model_multiclient.RegulatoryCapacityTests.test_uniform_cadence_excludes_wire_rosters_that_cannot_fit_the_calendar) ... ok
+test_unlimited_profile_keeps_the_calendar (test_model_multiclient.RegulatoryCapacityTests.test_unlimited_profile_keeps_the_calendar) ... ok
+test_airtime_matches_the_firmware_formula (test_model_multiclient.SecureBudgetTests.test_airtime_matches_the_firmware_formula) ... ok
+test_capacity_cli_matches_module_and_script (test_model_multiclient.SecureBudgetTests.test_capacity_cli_matches_module_and_script) ...
+  test_capacity_cli_matches_module_and_script (test_model_multiclient.SecureBudgetTests.test_capacity_cli_matches_module_and_script) (sf=7) ... FAIL
+  test_capacity_cli_matches_module_and_script (test_model_multiclient.SecureBudgetTests.test_capacity_cli_matches_module_and_script) (sf=10) ... FAIL
+test_rotation_sweeps_match_the_protocol_tables (test_model_multiclient.SecureBudgetTests.test_rotation_sweeps_match_the_protocol_tables) ... ok
+test_secure_budget_matches_the_published_terms (test_model_multiclient.SecureBudgetTests.test_secure_budget_matches_the_published_terms) ... ok
+
+======================================================================
+FAIL: test_capacity_cli_matches_module_and_script (test_model_multiclient.SecureBudgetTests.test_capacity_cli_matches_module_and_script) (sf=7)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tools/test_model_multiclient.py", line 24, in test_capacity_cli_matches_module_and_script
+    self.assertEqual(expected, module.returncode, module.stderr)
+AssertionError: 0 != 1 : Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "<repo>/tools/model_multiclient.py", line 323, in <module>
+    main()
+  File "<repo>/tools/model_multiclient.py", line 286, in main
+    result = regulatory_capacity(args.profile, args.registered, [args.sf] * args.registered,
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/tools/model_multiclient.py", line 186, in regulatory_capacity
+    import regional_profiles
+ModuleNotFoundError: No module named 'regional_profiles'
+
+
+======================================================================
+FAIL: test_capacity_cli_matches_module_and_script (test_model_multiclient.SecureBudgetTests.test_capacity_cli_matches_module_and_script) (sf=10)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tools/test_model_multiclient.py", line 26, in test_capacity_cli_matches_module_and_script
+    self.assertEqual(direct.stderr, module.stderr)
+AssertionError: 'Deployment rejected: infeasible: 128 Clie[80 chars] s\n' != 'Traceback (most recent call last):\n  Fil[692 chars]\'\n'
+Diff is 873 characters long. Set self.maxDiff to None to see it.
+
+----------------------------------------------------------------------
+Ran 15 tests in 1.811s
+
+FAILED (failures=2)
+Exit code: 1

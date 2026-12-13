@@ -1360,3 +1360,17 @@ require unique (stream, sequence) pairs across the bounded FIFO. A
 different stream may reuse a sequence. Leave an inconsistent store
 untouched and require the caller to handle a failed `begin()`. No
 record format or wire change.
+
+## ADR-102 — Restore the complete durable FIFO or refuse service
+
+2026-12-13. Accepted for iteration 080. Acknowledgments remove the
+oldest durable record. A hidden suffix would put subsequent removals
+out of sync with accepted samples. Read up to the existing eight-record
+buffer, require the store to report its total length and reject a backlog
+larger than the selected capacity. An operator can restore capacity and
+drain the queue. Never discard pending records during initialization.
+
+The research title in the project contract supersedes the earlier title.
+Age of information and delivery gaps are distinct outcomes. The
+[restart experiment](../research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation)
+shows why both belong in the summary.

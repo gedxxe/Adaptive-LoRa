@@ -1,8 +1,12 @@
 # Adaptive-LoRa
 
+*占空比约束下单射频 LoRa 网络的信息年龄与交付间隔*
+
 [English](README.md)
 
-面向工业遥测的认证 TDMA 与逐链路扩频因子自适应。一台半双工网关可登记 128 个客户端，每帧按空口预算选择最多八个位置。
+本研究在网关占空比受限的条件下比较工业遥测中的两种 TDMA 调度策略。ROTATION 按顺序轮询传感器。FRESHNESS 估算每次传输能让网关上最新读数的信息年龄降低多少。
+
+在[网关重启的 32 个传感器仿真中](docs/research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation)，FRESHNESS 降低了平均信息年龄，但各次仿真中最长交付间隔的平均值从 31,006 秒增至 32,294 秒。
 
 **首对台架板卡** · 在 PIOArduino 中为两块板选择 `heltec_wifi_lora_32_V3_secure`。默认镜像使用空口 v7 和调度版本 4。[首次构建检查](docs/zh-CN/BENCH_RUNBOOK.md#flash-the-firmware)
 
@@ -20,7 +24,7 @@ T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
 \end{aligned}
 ```
 
-部署 PHY 使用 $B=125$ kHz、$s=7$–$10$、前导码 8、编码率 4/5、显式帧头及 CRC。$L$ 为编码后的报文字节数。DATA 包含 $\lambda_i$ 字节应用载荷、28 字节帧头、4 字节会话字段和 16 字节认证标签。帧预算包含签名控制报文、保护时间和 $r$ 轮重试。$A(t)$ 表示所有有效接入规则下剩余的空口时间。
+参考 PHY 使用 $B=125$ kHz、$s=7$–$10$、前导码 8、编码率 4/5、显式帧头及 CRC。$L$ 为编码后的报文字节数。DATA 包含 $\lambda_i$ 字节应用载荷、28 字节帧头、4 字节会话字段和 16 字节认证标签。帧预算包含签名控制报文、保护时间和 $r$ 轮重试。$A(t)$ 表示所有有效接入规则下剩余的空口时间。
 
 ## 网关与客户端算法
 
@@ -39,6 +43,8 @@ T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
 <img src="docs/research/figures/adaptive-algorithm-client.png" alt="算法 2。验证信标，检查 Grant 与当前请求是否匹配，发送 DATA 并检查反馈。" width="520">
 
 ## 工作流程
+
+网关使用单个半双工收发器，最多可登记 128 个客户端。每帧最多有八个位置。[各链路的扩频因子](docs/research/EXPERIMENT_RESULTS.md)会影响空口时间预算下实际可用的位置数。
 
 客户端仅在获得与当前 Request 匹配的 Grant 后，在准入时隙发出 DATA。累积位图区分应用接收和调度重试。应用接收与持久化是不同的结果。
 

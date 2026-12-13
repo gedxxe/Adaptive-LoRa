@@ -35,8 +35,12 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
         !ceiling || ceiling > multiclient::kMaxData || header >= ceiling || !stream)
         return false;
     if (durableQueue) {
-        const size_t loaded = store->load(records_, settings.capacity);
-        if (loaded > settings.capacity) return false;
+        // Loading only a prefix after a capacity change would desynchronize popFront.
+        const size_t loaded = store->load(records_, kPayloadQueueDepth);
+        if (loaded > settings.capacity) {
+            reset();
+            return false;
+        }
         for (size_t i = 0; i < loaded; ++i) {
             const auto& record = records_[i];
             // A new stream must not reuse the identity of a stored record.

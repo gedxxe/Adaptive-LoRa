@@ -1,8 +1,12 @@
 # Adaptive-LoRa
 
+*Age of Information and Delivery Gaps in Single-Radio LoRa Networks under Duty-Cycle Constraints*
+
 [简体中文](README.zh-CN.md)
 
-Authenticated TDMA and per-link spreading factors for industrial telemetry. One half-duplex Gateway registers up to 128 Clients and selects at most eight airtime-feasible positions per frame.
+We compare two TDMA scheduling policies for industrial telemetry under a gateway duty-cycle limit. ROTATION visits sensors in cyclic order. FRESHNESS estimates how much each transmission would reduce the age of the latest reading at the gateway.
+
+In the [32-sensor simulation with a gateway restart](docs/research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation), FRESHNESS reduced mean age of information. The longest gap between deliveries, averaged across runs, increased from 31,006 to 32,294 seconds.
 
 **First bench pair** · Select `heltec_wifi_lora_32_V3_secure` in PIOArduino for both boards. The default image uses wire v7 and schedule 4. [First-build checklist](docs/en/BENCH_RUNBOOK.md#flash-the-firmware)
 
@@ -20,7 +24,7 @@ T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
 \end{aligned}
 ```
 
-For the deployed PHY, $B=125$ kHz, $s=7$–$10$, preamble 8, CR 4/5, explicit header and CRC. $L$ is the encoded packet length in bytes. DATA carries $\lambda_i$ application bytes, a 28-byte header, a 4-byte session field and a 16-byte authentication tag. The frame budget includes signed control, guards and $r$ retry rounds. $A(t)$ is the remaining airtime under every active access rule.
+For the reference PHY, $B=125$ kHz, $s=7$–$10$, preamble 8, CR 4/5, explicit header and CRC. $L$ is the encoded packet length in bytes. DATA carries $\lambda_i$ application bytes, a 28-byte header, a 4-byte session field and a 16-byte authentication tag. The frame budget includes signed control, guards and $r$ retry rounds. $A(t)$ is the remaining airtime under every active access rule.
 
 ## Gateway and Client algorithms
 
@@ -35,6 +39,8 @@ The listings show the schedule and its security checks. [LaTeX source](docs/rese
 <img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Verify the Beacon, match the Grant to the current Request, send DATA, and check feedback." width="520">
 
 ## How it works
+
+The gateway uses one half-duplex radio and can register up to 128 clients. Each frame has at most eight positions. The airtime budget can reduce that number as the [spreading factor varies by link](docs/research/EXPERIMENT_RESULTS.md).
 
 A Client transmits DATA only on a Grant tied to its current Request and within an admitted slot. The cumulative bitmap distinguishes application acceptance from a scheduled retry. Accepted delivery and persistent storage are separate outcomes.
 

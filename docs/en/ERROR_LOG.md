@@ -2753,3 +2753,41 @@ could select volatile operation and an unknown overflow value could
 select eviction. Both were accepted by PayloadQueue::begin. Validate
 both enums before loading storage. The inactive queue refuses submission.
 [Red](../../logs/test/iteration-079-red.log) · [Verification](../../logs/test/iteration-079-delivery.log)
+
+## ERR-156 — Capacity reduction hid pending records
+
+Severity HIGH. Status CLOSED — VERIFIED on host. Iteration 080,
+optional STORE_AND_FORWARD, firmware 0.3.0-alpha.1, wire 7.
+
+Store two samples and restart with capacity one. The old queue requested
+one entry and accepted the prefix. After that entry left, a new sample's
+ACK could remove the hidden second entry. The regression reproduces
+partial startup. The removal consequence follows from FIFO order.
+`src/app/payload_queue.cpp` now requests the full buffer. The header
+and memory fixture require the total count. No change to stored bytes.
+`pio test -e native -f test_delivery -v` exited 1
+[before](../../logs/test/iteration-080-red.log). The
+[full run](../../logs/test/iteration-080-native.log) exited 0 and
+verified refusal followed by ordered recovery. Physical B11 remains open.
+
+## ERR-157 — Capacity model failed as a Python module
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 080, host planner,
+firmware 0.3.0-alpha.1, wire 7 unchanged.
+
+From the repository root the module looked for a top-level
+`regional_profiles` while direct script execution could find its sibling.
+Use a relative import in package mode. Compare both exit codes and both
+output streams for accepted SF7 and rejected SF10 plans.
+[Focused failure](../../logs/test/iteration-080-model-red.log) exited 1.
+[Python discovery](../../logs/test/iteration-080-python.log) exited 0.
+
+## ERR-158 — Concurrent builds lost SCons state
+
+Severity LOW. Status CLOSED — VERIFIED locally. Iteration 080, build
+environment, firmware 0.3.0-alpha.1, wire 7 unchanged.
+
+Both board builds sharing the default build directory with a concurrent
+native suite exited 1 with a missing .sconsign311.dblite. The exact
+cleanup sequence is unknown. Isolated build directories passed without
+a source change. [Commands and results](BUILD_MEMORY.md#iteration-080-backlog-and-capacity-model)

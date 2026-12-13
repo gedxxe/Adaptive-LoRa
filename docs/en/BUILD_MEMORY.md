@@ -5347,3 +5347,35 @@ records and VERIFY. Wire v7, schedule 4, PHY and NVS unchanged.
 - Consistency and claim checks passed. A local path scan of 145
   Markdown files found two unresolved links in the iteration 006 and
   007 baseline snapshots. Preserved the historical files.
+
+## Iteration 080 backlog and capacity model
+
+2026-12-13 WIB. Branch `codex/research-scope-review` from `main` at
+`e03bc2ab28b248b2ea782687d6d15a70d05acb5b`. SOLO review. Firmware
+0.3.0-alpha.1, wire 7, schedule 4, PHY and NVS schema 3 unchanged.
+
+- Reviewed delivery and research claims at the owner's request. Both
+  READMEs identify the metrics and separate simulated results from
+  registry and frame limits. The store must report its full length.
+  Refuse partial restoration in PayloadQueue (ERR-156, ADR-102).
+  Resolve regional profiles in module and script mode (ERR-157).
+- Before fixes, [delivery](../../logs/test/iteration-080-red.log) and
+  [model](../../logs/test/iteration-080-model-red.log) each exited 1.
+  After fixes, [native](../../logs/test/iteration-080-native.log) and
+  [all SF options](../../logs/test/iteration-080-sf.log) each passed
+  445/445. [Python](../../logs/test/iteration-080-python.log) passed
+  263/263 without skips. All three exited 0.
+- Initial `pio run -e heltec_wifi_lora_32_V3_secure -j 5` and
+  `pio run -e heltec_freshness -j 5` exited 1 (ERR-158).
+  Isolated [ROTATION](../../logs/build/iteration-080-rotation.log),
+  [FRESHNESS](../../logs/build/iteration-080-freshness.log) and
+  [application only](../../logs/build/iteration-080-app.log) builds
+  exited 0 at 54,128 B RAM and 467,504 B flash each. Logs include the
+  commands, with local paths replaced and trailing whitespace removed.
+- Linux, GCC 14.2.0, Python 3.11.18, Mbed TLS 3.6.6, PlatformIO 6.2.0,
+  Espressif32 55.3.311, Arduino 3.3.11, RadioLib 7.8.1.
+- The [capacity check](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
+  returned 0 for SF7 and 1 for SF10 as expected. The service intervals
+  were 18,060 and 53,760 seconds respectively, excluding boot wait.
+- No board connected. BENCH and FIELD remain NOT MEASURED.
+  Verify the adapter contract on the physical FIFO under B11.

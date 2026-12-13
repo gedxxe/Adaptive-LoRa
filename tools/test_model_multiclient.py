@@ -9,6 +9,22 @@ from model_multiclient import (FRAME_US, Phy, airtime_us, client_frame_tx_us, ga
 
 
 class SecureBudgetTests(unittest.TestCase):
+    def test_capacity_cli_matches_module_and_script(self):
+        root = Path(__file__).resolve().parents[1]
+        for sf, expected in ((7, 0), (10, 1)):
+            with self.subTest(sf=sf):
+                args = ["--profile", "ID_920_923", "--registered", "128", "--sf", str(sf),
+                        "--payload-bytes", "32", "--max-service-s", "28800"]
+                def run(*entry):
+                    return subprocess.run([sys.executable, "-E", *entry, *args], cwd=root,
+                                          capture_output=True, text=True)
+                direct = run("tools/model_multiclient.py")
+                module = run("-m", "tools.model_multiclient")
+                self.assertEqual(expected, direct.returncode, direct.stderr)
+                self.assertEqual(expected, module.returncode, module.stderr)
+                self.assertEqual(direct.stdout, module.stdout)
+                self.assertEqual(direct.stderr, module.stderr)
+
     def test_airtime_matches_the_firmware_formula(self):
         # 64-byte SF7 and SF10 packets, as airAtSf() computes them.
         self.assertEqual(118_016, airtime_us(64, Phy(sf=7)))
