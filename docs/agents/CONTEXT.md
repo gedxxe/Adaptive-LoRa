@@ -12,8 +12,10 @@ Heltec WiFi LoRa 32 V3.4 board (ESP32-S3 with an SX1262). It is a custom
 point-to-point protocol, not LoRaWAN. Energy monitoring is the
 application domain. The protocol carries opaque byte payloads.
 
-The research question is how delivery gaps and airtime change when one
-half-duplex Gateway serves more Clients with different link qualities.
+The research question is which Clients one half-duplex Gateway should
+poll together under an airtime budget, given mixed reporting rates and
+link qualities. FRESHNESS ranks positions from Request and DATA outcomes.
+Compare it with ROTATION on information age and per-Client delivery gaps.
 The [README](../../README.md) states the topic and the
 [results page](../en/PROGRESS.md) holds the evidence.
 

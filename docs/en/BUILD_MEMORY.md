@@ -5508,3 +5508,65 @@ installer, verification and application delivery contract.
   [Native](../../logs/test/iteration-083-native.log) ·
   [Python](../../logs/test/iteration-083-python.log) ·
   [Sanitizers](../../logs/test/iteration-083-sanitized.log)
+
+## Iteration 084 integration and documentation review
+
+2026-12-13 WIB. SOLO on `codex/084-integration-docs`, based on fetched
+`55d1cb9b1baa9d54b60cc153d85307c2eaf02e26`. Read the agent guide and
+records, then audited current Markdown, the application boundary,
+the authenticated ACK path, the selector and the three TeX listings.
+
+- ADR-106 aligns the bilingual README, protocol and operations guides,
+  project memory and integration prompt. The handover uses the stock
+  Client FIFO and a durable Gateway sink with a stable application ID.
+  It separates local queueing, remote acceptance and verified persistence.
+- ERR-161. A Gateway sink result outside the enum was ACKed by the
+  production link. The red native executable exited 1. The fixed
+  focused suite passed 44/44, covering refusals and the three defined
+  positive results. A WSL environment attempt without the system PATH
+  failed before testing. Restoring PATH reproduced the firmware fault.
+  [Red and green output](../../logs/test/iteration-084-delivery.log)
+- Updated the research title and rendered the scheduling, delivery and
+  ADR listings from the shared TeX source. No hardware operation or change
+  to the wire, schedule, RF profile, credential format or partitions.
+  Physical acceptance remains NOT MEASURED.
+
+- Default ESP32 build passed with 58,624 B static RAM and 472,584 B
+  program flash. Relative to iteration 083, RAM is unchanged and flash
+  increases by 20 B. Firmware budget and dependency inventory passed
+  with PlatformIO 6.2.0 and RadioLib 7.8.1.
+- ASan and UBSan with leak detection passed all 83 cases in delivery,
+  runtime and fault injection. Native matrix and sanitizer runs use
+  the verified Mbed TLS 3.6.6 release hash from the pinned fetch script.
+- MiKTeX produced three pages without overfull or underfull boxes.
+  Poppler rendered the figures at 250 dpi. Checked the decommission
+  readback command against erased, short and non-erased synthetic
+  FIFO dumps. No readback from hardware.
+- Current-document consistency, claim matrix, regional profile,
+  regulatory capacity and diff checks passed. The PR records the
+  remaining complete matrix results for the reviewed SHA.
+- Application-only ESP32 build also passed size and inventory checks
+  at 58,624 B RAM and 472,584 B program flash. Its partition binary
+  matches the default build. The five local libFuzzer targets replayed
+  their corpora and ran for 10 s each without a finding.
+- Final bench guide review also distinguishes the record-mode 26 B
+  synthetic body from the logged 32 B encoded size and describes
+  probe backpressure. The follow-up commit changes Markdown only.
+
+### Symbolic pseudocode follow-up
+
+The owner's review requested a notation-first listing with FRESHNESS as
+Algorithm 1. The new figure shows the rate estimate, squared-age index,
+lexicographic priority and greedy calendar constraint. The bilingual
+READMEs explain each selector symbol and operator. The protocol guides
+carry the legend for the smaller Client and SF listings. The runtime
+airtime gate and session-timed Beacon commit stay documented separately
+from selection. This follow-up changes documentation, rendered figures
+and documentation tests. It uses the documentation-only verification
+matrix. The firmware evidence from the preceding 084 commits still applies.
+
+The 45 documentation and research-sync tests passed on a WSL snapshot.
+The final consistency checker and diff check passed. Negative checks
+rejected replacing the squared-age term with a linear term and reversing
+the frame feasibility inequality. MiKTeX compiled three pages and
+Poppler rendered them at 250 dpi with no missing glyph or box warnings.

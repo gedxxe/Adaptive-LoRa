@@ -116,6 +116,31 @@ void refusing_sink_never_produces_an_ack() {
     TEST_ASSERT_EQUAL_UINT32(0, net.gateway().link->telemetry().accepted);
 }
 
+void unknown_sink_results_never_acknowledge_data() {
+    for (const auto result : {SinkResult(4), SinkResult(UINT8_MAX)}) {
+        App app;
+        app.answer = result;
+        LinkPair net(1, App::sink, &app);
+        submitSample(net.client(), 0x17);
+        net.runFrames(3);
+        TEST_ASSERT_EQUAL_UINT(1, app.payloads.size());
+        TEST_ASSERT_EQUAL_INT(int(PayloadResult::MISSING), int(net.client().port->result()));
+        TEST_ASSERT_EQUAL_UINT32(0, net.gateway().link->telemetry().accepted);
+        TEST_ASSERT_EQUAL_UINT32(1, net.gateway().link->telemetry().refused);
+    }
+}
+
+void duplicate_sink_result_acknowledges_data() {
+    App app;
+    app.answer = SinkResult::DUPLICATE;
+    LinkPair net(1, App::sink, &app);
+    submitSample(net.client(), 0x18);
+    net.runFrames(3);
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client().port->result()));
+    TEST_ASSERT_EQUAL_UINT32(1, net.gateway().link->telemetry().recordDuplicates);
+    TEST_ASSERT_EQUAL_UINT32(0, net.gateway().link->telemetry().persisted);
+}
+
 void boolean_receiver_keeps_its_meaning() {
     App app;
     LinkPair net(1, nullptr, &app, 0, App::legacy);
@@ -1130,6 +1155,8 @@ int main() {
     RUN_TEST(ack_means_application_acceptance_not_durability);
     RUN_TEST(durable_stage_is_reported_only_by_the_sink);
     RUN_TEST(refusing_sink_never_produces_an_ack);
+    RUN_TEST(unknown_sink_results_never_acknowledge_data);
+    RUN_TEST(duplicate_sink_result_acknowledges_data);
     RUN_TEST(boolean_receiver_keeps_its_meaning);
     RUN_TEST(sink_duration_is_measured);
     RUN_TEST(replayed_packet_counts_as_radio_but_not_authenticated);

@@ -125,6 +125,12 @@ serial tokens and the run record, and analyzes the logs afterwards.
 
 ## Host work
 
+- Iteration 084 documents the stock integration path and ACK contract in
+  English and Chinese. The unknown sink-result regression runs over the
+  real ACK path. B11 still needs the target application's sink, measured
+  callback latency and board power-cut evidence.
+  [Handover](INTEGRATION_PROMPT.md)
+
 - Iteration 083 adds the dedicated Client flash FIFO and authenticated
   record delivery mode. B11 needs power-cut checks during real erase,
   body and commit writes, plus a durable Gateway application sink.

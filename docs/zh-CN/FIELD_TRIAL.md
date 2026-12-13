@@ -39,7 +39,7 @@
    & $pio device monitor --port $port --baud 115200
    ```
 
-   预检通过后运行 `--apply`。按 RESET 后发送 `status`。空板显示 `CONFIG_INVALID` 和 `PROVISIONING`，其中 `result=radio_disabled`。成功配置后显示 `BOOT` 和 `result=0.3.0-alpha.1`、`CONFIG_VALID`、`RADIO_INIT`，以及带正确角色、`radio=ready` 和 `loop_watchdog=1` 的 `STATUS`。对照两板的 `SECURE_PROFILE` 凭据代及调度版本 4、`RF_PROFILE` 和 `RF_CONFIG`。核对设定频率、功率、`control_sf=9`、网关 `sf_policy=LEGACY` 和客户端 `sf_policy=gateway_grant`。检查 `SCHEDULE_CONFIG` 的 `scheduler=ROTATION` 和注册数量。
+   预检通过后运行 `--apply`。按 RESET 后发送 `status`。空板显示 `CONFIG_INVALID` 和 `PROVISIONING`，其中 `result=radio_disabled`。成功配置后显示 `BOOT` 和 `result=0.3.0-alpha.1`、`CONFIG_VALID`、`RADIO_INIT`，以及带正确角色、`radio=ready` 和 `loop_watchdog=1` 的 `STATUS`。对照两板的 `SECURE_PROFILE` 凭据代及调度版本 4、`RF_PROFILE` 和 `RF_CONFIG`。核对设定频率、功率、`control_sf=9`、网关 `sf_policy=LEGACY` 和客户端 `sf_policy=gateway_grant`。检查 `SCHEDULE_CONFIG` 的 `scheduler=ROTATION` 和注册数量。两块板的 `DELIVERY_MODE` 必须一致。
 
 4. **采集和评分（采集 requires hardware，需要硬件）。** 关闭监视器。用实际端口填写 `$gatewayPort` 和 `$clientPorts`，客户端端口按节点 ID 排序。没有占空比等待时，1、4、8 个客户端的 `$seconds` 分别设为 120、180、300。有占空比上限时，等待 `airtime_resumed` 后采集至少两小时并覆盖两个完整轮询周期。将 `$run` 设为新的私有目录。双板时按下列命令写入元数据。扩容时更新客户端 ID。
 

@@ -92,13 +92,14 @@ class ResearchSyncTest(unittest.TestCase):
         self.assertIn("if(waited[a]!=waited[b])returnwaited[a]>waited[b];", compact(self.cpp))
         self.assertIn("returnpackInOrder(gateway,budget,profiles,requestSf,order,registry);", compact(self.cpp))
 
-        # The TeX listing names both rules and their inputs. The numeric
-        # derivation and switches are printed in the Markdown algorithm.
         gateway = compact(self.figure.split(r"\begin{algorithm}{1}", 1)[1].split(r"\end{algorithm}", 1)[0])
-        self.assertIn(r"\Group_\pi(\tau_{\mathrm{frame}},H)", gateway)
-        self.assertIn(r"$\pi$:rotation,orthefreshnessindexwitharevisitbound(ADR-075)", gateway)
-        self.assertIn(r"\Requests$verifieseachRequestMACandupdates$H_\iota$", gateway)
-        self.assertIn(r"\Deliver(\Delta_\iota)$,update$H_\iota$", gateway)
+        factor = self.initializer("revisitFactor", self.header)
+        self.assertIn(r"\rho\gets\max(2," + factor + r"\omega)", gateway)
+        self.assertIn(r"\widehat{\lambda}_\iota\gets\clip_{[10^{-4},2]}(-\ln(1-\theta_\iota)/\gamma_\iota)", gateway)
+        self.assertIn(r"\xi_\iota\gets\widehat{\lambda}_\iota\eta_\iota\pi_\iota\max(0,\alpha_\iota^2-\zeta_\iota^2)",
+                      gateway)
+        self.assertIn(r"\kappa_\iota\gets(\chi_\iota,(1-\chi_\iota)\xi_\iota,\nu_\iota,-\iota)", gateway)
+        self.assertIn(r"\Theta_{\rmtime}(\Omega',\boldsymbol{\sigma},\upsilon)\le\tau", gateway)
         self.assertRegex(self.header, r"enum class SchedulerRule[^{}]*\{\s*ROTATION\s*=\s*0,\s*FRESHNESS\s*=\s*1\s*\}")
 
     def test_markdown_links_resolve_to_files(self):

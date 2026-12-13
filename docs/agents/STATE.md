@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 083 |
-| Last error entry | ERR-160 |
-| Last decision | ADR-105 |
-| Next numbers | Iteration 084, ERR-161, ADR-106 |
+| Last iteration | 084 |
+| Last error entry | ERR-161 |
+| Last decision | ADR-106 |
+| Next numbers | Iteration 085, ERR-162, ADR-107 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,11 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 084 aligns the research title, TeX listings and application
+handover with the managed Client FIFO and Gateway sink. ERR-161 refuses
+unknown sink results at the ACK boundary. B8, B10, B11 and B13 remain open.
+[Build record](../en/BUILD_MEMORY.md#iteration-084-integration-and-documentation-review)
 
 Iteration 083 adds a dedicated internal Client FIFO and default record
 mode. Mode changes drain before reboot. B11 still needs physical
@@ -390,12 +395,14 @@ Work that has started but is not merged. Remove a row when its pull
 request merges or closes.
 
 Iteration 073 merged through [PR #46](https://github.com/gedxxe/Adaptive-LoRa/pull/46)
-at `dff4013`.
+at `dff4013`. Iterations 082–083 merged through
+[PR #54](https://github.com/gedxxe/Adaptive-LoRa/pull/54) at `55d1cb9`.
+Physical B11 remains open. The preflash audit merged through
+[PR #49](https://github.com/gedxxe/Adaptive-LoRa/pull/49) at `ba4e0d0`.
 
 | Branch | Work | State |
 |---|---|---|
-| `codex/082-durable-delivery` | Stock store-and-forward mode | Owner review. Physical B11 remains open. |
-| `codex/076-preflash-audit` | Preflash integrity, rolling cadence, offline scheduler coverage | See exact-head PR checks |
+| `codex/084-integration-docs` | Integration handover, research and ACK guard | Owner review per AGENTS.md. |
 
 ## Next
 

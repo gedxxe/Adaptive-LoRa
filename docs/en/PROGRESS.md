@@ -16,6 +16,11 @@
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
 
+Iteration 084 updates the research opening, algorithm figures and cross-project
+handover. Unknown application sink values now refuse DATA without setting an
+ACK bit. The wire and storage formats remain unchanged.
+[Build record](BUILD_MEMORY.md#iteration-084-integration-and-documentation-review)
+
 Iteration 072 adds offline deployment preflight and physical evidence
 checks. B8, B10 and ERR-139 remain pending.
 
@@ -71,7 +76,7 @@ on a plaintext image.
 
 | Claim | Verification |
 |---|---|
-| The test Client sends exact 32-byte samples without serial input, and a retry sends the same ciphertext | Native tests over the production runtime and a fake radio check the requested size, the sealed DATA and the cached retry bytes. |
+| The test Client sends 32-byte encoded payloads at the default ceiling without serial input, and a retry sends the same ciphertext | Native tests over the production runtime and a fake radio check the requested size, the sealed DATA and the cached retry bytes. |
 | Altered Beacon, Request, Grant, ACK and DATA packets are rejected | Native tests alter each packet type and every DATA byte, and try all short lengths. |
 | A recorded Grant cannot activate a restarted Client, and a restarted Gateway rejects old Requests | Native tests with the production Gateway and Client state machines. |
 | Missing, unreadable, wrong or revoked credentials keep the radio off or the Client out | Native tests with fake storage and wrong and revoked keys. |

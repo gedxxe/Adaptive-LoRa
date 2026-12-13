@@ -5,6 +5,13 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Refuse unknown Gateway application sink results instead of acknowledging
+  them as accepted DATA (ERR-161).
+
+- Update the research title and align the TeX listings with the scheduler,
+  the DATA path and the record delivery contract in both languages.
+  Expand the integration handover for external applications (ADR-106).
+
 - Enable Client store-and-forward and Gateway record filtering by default.
   Use `delivery on` and `delivery off` for a persistent mode change
   after draining. Store the Client FIFO in the new `alora_fifo` partition.
@@ -15,7 +22,7 @@ changes. It is not a substitute for the append-only build memory.
   total-count storage adapters (ADR-103).
 
 - Refuse partial FIFO recovery after a capacity reduction (ADR-102).
-  Store adapters must report the total record count on load.
+  ADR-103 supersedes its adapter count requirement.
 - Make the capacity model available as `python -m tools.model_multiclient`.
   The research title now names the two delivery metrics studied.
 

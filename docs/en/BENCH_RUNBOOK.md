@@ -239,11 +239,11 @@ and its display shows `AIR WAIT`.
 When airtime is available, the first Gateway `V3_BEACON_TX` with
 `result=started` follows one superframe and one slot guard after session
 start. A Client
-with the synthetic workload reports `auto_sample=1` and queues a
-32-byte test sample every
-`hello_interval_ms`, 3,000 ms by default. With Client 2 the first sample
-is `ID=0002|SEQ=0001|MSG=HELLO WORLD`. It sends a Request when its group
-is scheduled. At 115200 baud, match `APP_PAYLOAD,` with `bytes=32` on the
+with the synthetic workload reports `auto_sample=1` and attempts to queue
+a test record every `hello_interval_ms`, 3,000 ms by default, when the
+delivery path permits it. At the default 32 B ceiling, the stock record
+contains a 6 B record header and 26 B synthetic body. The Client sends a
+Request when its group is scheduled. At 115200 baud, match `APP_PAYLOAD,` with `bytes=32` on the
 Gateway and `V3_PAYLOAD_RESULT` with `result=accepted` on the Client for
 the same frame ID.
 
@@ -257,10 +257,13 @@ For an application Client, select `workload=application` in its role
 record. `SECURE_PROFILE` then shows `auto_sample=0`. The option
 `ADAPTIVE_LORA_SECURE_APP_ONLY=1` changes the build's default workload.
 The provisioned role record selects the workload at boot. The console command
-`probe` reports `SECURE_PROBE` with `result=queued` when a 32 B report
-fits and the payload slot is free. It reports `busy` for a pending
-report, `too_large` for a smaller ceiling, and `inactive` on a Gateway or
-an inactive Client. `config show` prints the staged record. Use `status`
+`probe` reports `SECURE_PROBE` with `result=queued` after successful
+submission. In record mode the body is limited to the ceiling minus 6 B.
+Expect `busy` during an unsafe flash window or a mode change,
+`queue_full` at FIFO capacity and `store_failed` on a local store failure.
+In raw mode an occupied slot returns `busy` and a ceiling below the 32 B
+probe body returns `too_large`. A Gateway or inactive Client reports
+`inactive`. `config show` prints the staged record. Use `status`
 to see the active role. Save settings only in provisioning mode, and
 keep the role and IDs consistent with the installed credential record.
 

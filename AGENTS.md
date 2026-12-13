@@ -10,8 +10,8 @@ writing, orchestration and open work.
 ## Project
 
 Adaptive-LoRa is an independent custom LoRa P2P research project, not
-LoRaWAN. Research title: Age of Information and Delivery Gaps in
-Single-Radio LoRa Networks under Duty-Cycle Constraints.
+LoRaWAN. Research title: Adaptive TDMA Group Selection from Poll Outcomes
+in Airtime-Constrained Single-Radio LoRa.
 Energy monitoring is the application domain, not a protocol dependency.
 The repository supports publication. Keep customer identities, private
 systems and machine-specific paths out of it.
@@ -21,7 +21,7 @@ systems and machine-specific paths out of it.
 | Release | Firmware `0.3.0-alpha.1`, role record schema 3 with a regional RF profile (schema 1 and 2 still read, never transmit), Arduino/C++17, `jgromes/RadioLib@7.8.1` |
 | Boards | Two Heltec WiFi LoRa 32 V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, stock monopoles. V3.2 schematic and Arduino V3 variant as references. Do not assume PSRAM. |
 | Default build | `heltec_wifi_lora_32_V3_secure`, the only firmware image: wire v7, up to 128 registered Clients per Gateway served at most eight per 15 s frame in turn, SF9 control, DATA SF7–SF10, signed control and encrypted DATA |
-| Build options | Compile-time options for the ADR rule, a fixed-SF7 baseline, three SF experiments, application-only Clients and the loop watchdog. [Build options](docs/en/BUILD_OPTIONS.md). The wire v1, v2, v3, v5 and v6 comparison images remain in the tag `v0.2.0-alpha.7` (ADR-056). |
+| Build options | Compile-time options include the experimental FRESHNESS selector, ADR rules, fixed SF7, three SF experiments, application-only Clients and the loop watchdog. [Build options](docs/en/BUILD_OPTIONS.md). The wire v1, v2, v3, v5 and v6 comparison images remain in the tag `v0.2.0-alpha.7` (ADR-056). |
 | Evidence | Software verified on the host, including all 128 registry positions in the soak. M0–M2 physical acceptance is IN PROGRESS. Radio timing and range are NOT MEASURED. [Results](docs/en/PROGRESS.md) · [Open work](docs/agents/BACKLOG.md) · [Current state](docs/agents/STATE.md) |
 
 ## Before editing

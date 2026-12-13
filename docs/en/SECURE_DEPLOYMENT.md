@@ -167,7 +167,10 @@ generation on every active board. [Replace or revoke credentials](BENCH_RUNBOOK.
    schedule revision 4, the profile, and one delivered and acknowledged
    sample before returning the network to service.
    [Migration and schema upgrade](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)
-3. For a firmware-only rollback, verify that the target accepts the
+3. Before a firmware-only rollback, drain and verify the Client FIFO
+   with compatible peers. Retain the partition table and both NVS regions.
+   Follow the [delivery mode rollback](CONFIGURATION.md#delivery-mode).
+   Verify that the target accepts the
    installed role schema and credentials and uses the same NVS layout
    and session-order records. Build and upload from the target checkout
    to every board. Keep `alora_nvs` intact. Use the target firmware's
@@ -217,19 +220,20 @@ image can write new dumps. Apply this step again after re-upgrading.
    revokes it (above), unless the whole network retires.
 2. Erase the whole flash: `pio run -e heltec_wifi_lora_32_V3_secure -t erase --upload-port COMx`.
    This removes the firmware, `alora_nvs`, the default `nvs` and the
-   `coredump` partition, which can hold stack contents (RR2).
-3. Read back the three data regions of the current 8 MB layout into a
+   `alora_fifo` records and the `coredump` partition, which can hold stack contents (RR2).
+3. Read back the four data regions of the current 8 MB layout into a
    private directory outside the checkout. Use the esptool interpreter
    above and replace `COMx` with the verified port. Check every exit code.
 
    ```powershell
    & $espPython $espTool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 alora_nvs.bin
    & $espPython $espTool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 nvs.bin
+   & $espPython $espTool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 alora_fifo.bin
    & $espPython $espTool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
-   python -c "from pathlib import Path; files = {'alora_nvs.bin': 0x5000, 'nvs.bin': 0x5000, 'coredump.bin': 0x10000}; raise SystemExit(any(Path(name).read_bytes() != bytes([255]) * size for name, size in files.items()))"
+   python -c "from pathlib import Path; files = {'alora_nvs.bin': 0x5000, 'nvs.bin': 0x5000, 'alora_fifo.bin': 0x40000, 'coredump.bin': 0x10000}; raise SystemExit(any(Path(name).read_bytes() != bytes([255]) * size for name, size in files.items()))"
    ```
 
-   The last command passes only when all three files have the expected
+   The last command passes only when all four files have the expected
    size and every byte is `0xFF`. Keep the check result and delete the
    read-back files. Use the target's partition map for any additional
    data regions of a different layout.

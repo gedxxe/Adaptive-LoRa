@@ -1,19 +1,63 @@
-# Integration prompt
+# Application integration handover
 
-Use this prompt with an AI coding agent to connect another system to the
-Adaptive-LoRa payload API. Check the local code and the target system's
-license first. The [integration notes](../en/SCHEDULED_LINK.md#integration)
-describe the interface it refers to. A Chinese version follows the
-English one.
+Use this prompt with an AI coding agent in the target repository. Pin the
+Adaptive-LoRa commit and review both repositories' licenses before sharing
+a combined firmware image. The protocol guide holds the interface contract.
+[Application integration](../en/SCHEDULED_LINK.md#integration) · [License](../../LICENSE)
 
 ## Prompt
 
-> Read this repository's engineering contract, protocol and setup guide. Audit the target firmware and identify where sampled bytes originate and where received bytes are consumed. State the target's Client count, maximum payload length, report interval, acceptable delivery gap, and permitted RF profile. Check these against the active scheduler and the authentication status. Propose a versioned binary payload with explicit length, byte order, units, timestamp and stable sample identity.
->
-> Keep application dependencies outside the protocol. Use `FirmwareRuntime::submitPayload` and handle `QUEUED`, `BUSY`, `TOO_LARGE`, `INVALID_BYTES` and `INACTIVE`. The single pending sample is retained between groups. Copy received bytes before the synchronous `PayloadPort::Receiver` returns and decide whether the local application accepted them. An ACK confirms that callback accepted the packet. If downstream storage needs a guarantee, define a separate idempotent acknowledgment. Account for resets, unknown delivery, queue overflow, and version mismatches. Include byte fixtures and host tests for retries and loss. Keep the factory image unchanged and add variants only as documented build options, avoid secrets and private data in logs or Git, and separate build, simulation, and physical results in the final report.
+> 1. Inspect the target firmware, its local instructions and its build.
+>    Find acquisition, the cooperative loop, the Gateway consumer and
+>    durable storage. Pin the reviewed Adaptive-LoRa commit. Record board,
+>    dependencies, binary payload ceiling, expected Client count and SF
+>    mix, report intervals and maximum tolerable delivery gap. Use the
+>    capacity model for planning. Confirm site authorization before RF.
+> 2. Keep acquisition and decoding outside the LoRa protocol. Define a
+>    versioned byte layout with units, endianness, sample time and a stable
+>    application measurement ID. Provision the Client workload as
+>    `application`. Keep the stock flash layout and mode on supported
+>    boards. With delivery ON, allow 6 B for record framing within the
+>    provisioned ceiling. Match both roles' firmware settings.
+> 3. Hand bytes from acquisition to the cooperative loop and use
+>    `submitPayload` there. Handle every `SubmitResult`. Keep samples on
+>    backpressure or document the application's loss policy. Verify that
+>    the eight-record Client FIFO fits expected outages. Record mode and
+>    slot timing govern when flash writes can proceed.
+> 4. Attach a Gateway `RecordSink` before setup. For archival delivery,
+>    return `PERSISTED` only on a confirmed commit, `DUPLICATE` only for
+>    a previously committed measurement, and `REFUSED` otherwise. Use
+>    the application ID for durable deduplication. The 16-bit transport
+>    sequence wraps, and diagnostic ACKs or `ALORA1` enqueue do not
+>    confirm durable storage. Measure or bound callback time.
+> 5. Supply byte fixtures and host tests for full-queue backpressure, lost
+>    ACK after commit, unavailable storage and reboot of each role and
+>    both together. Verify original IDs and FIFO order, and test wrap
+>    plus resubmission after reset. Hand over the checked commands,
+>    exact commit and build flags, protocol and payload versions, chosen
+>    delivery mode, resources, compatibility and remaining physical
+>    checks. Keep fixture evidence separate from board or field evidence.
 
 ## 提示词
 
-> 阅读本仓库的工程契约、协议和设置指南。审查目标固件，找出样本来源与接收数据的消费点。列出客户端数量、载荷上限、上报间隔、可接受交付间隔和获准使用的射频配置，对照调度与认证状态验证。提出带版本号的二进制载荷，明确长度、字节序、单位、时间戳和稳定样本标识。
->
-> 应用依赖留在协议之外。用 `FirmwareRuntime::submitPayload` 提交数据并处理 `QUEUED`、`BUSY`、`TOO_LARGE`、`INVALID_BYTES` 和 `INACTIVE`。单份待发样本跨组保留。同步 `PayloadPort::Receiver` 返回前复制所需字节，并返回应用是否接收。ACK 表示回调已接收报文。下游持久化若需要保证，另行定义幂等确认。同时考虑重启、交付未知、队列溢出和版本不匹配。添加字节级样例及重试、丢失的主机测试，保持出厂镜像不变，变体只能作为有文档的编译选项加入，避免在日志或 Git 写入密钥与私有数据，分别报告编译、仿真和实测结果。
+> 1. 审查目标固件、仓库规则和构建。定位采集、协作循环、网关消费端与
+>    持久存储。固定已审查的 Adaptive-LoRa 提交。记录板卡、依赖、二进制
+>    载荷上限、客户端数、SF 分布、上报周期和可接受的最长交付间隔。
+>    用容量模型做规划，射频测试前确认场地授权。
+> 2. 采集和解码留在应用。用带版本的字节格式明确单位、字节序、采样时间
+>    和稳定的应用测量标识。客户端负载设为 `application`。受支持板卡
+>    保留出厂分区布局和交付模式。记录模式的 6 B 头计入载荷上限。
+>    两端固件设置必须匹配。
+> 3. 将采样数据交接给协作循环，再调用 `submitPayload`。处理全部
+>    `SubmitResult`。遇到背压时保留样本，或明确应用丢弃策略。
+>    验证八条记录的客户端 FIFO 能否覆盖预期停机时间。交付模式和时隙
+>    状态决定何时允许写闪存。
+> 4. 在网关启动前挂接 `RecordSink`。需要持久交付时，仅在确认提交后
+>    返回 `PERSISTED`，仅对已提交的同一测量返回 `DUPLICATE`，
+>    其他情况返回 `REFUSED`。持久去重使用应用标识。16 位传输序号会
+>    回绕，诊断 ACK 或 `ALORA1` 入队不能确认持久保存。测量或约束回调耗时。
+> 5. 提供载荷字节样例。主机测试覆盖队列满、持久提交后 ACK 丢失、
+>    存储不可用及两端分别和共同重启。核查标识和 FIFO 顺序，并测试回绕
+>    与重启后的重新提交。交接记录包括已执行命令、准确提交、构建选项、
+>    协议与载荷版本、交付模式、资源、兼容性和待做的物理检查。
+>    分开报告替身测试、板卡测试和现场结果。

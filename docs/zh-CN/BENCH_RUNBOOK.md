@@ -167,8 +167,8 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 客户端记录 `V3_REQUEST_TX` 的 `result=airtime_wait`，屏幕显示 `AIR WAIT`。[区域射频配置](RF_PROFILES.md)
 
 空口预算允许发射时，从网关会话开始，经过一个超帧和一个时隙保护间隔，再出现 `result=started` 的第一个 `V3_BEACON_TX`。合成负载的客户端报告
-`auto_sample=1`，每隔 `hello_interval_ms`（默认 3,000 ms）排入一份 32 字节测试样本。客户端 2 的
-第一份样本为 `ID=0002|SEQ=0001|MSG=HELLO WORLD`。轮到本组时客户端发送 Request。在 115200 波特率下
+`auto_sample=1`。交付路径允许时，每隔 `hello_interval_ms`（默认 3,000 ms）尝试提交一条测试记录。
+默认记录模式下，32 B 上限包括 6 B 记录头和 26 B 合成内容。轮到本组时客户端发送 Request。在 115200 波特率下
 匹配网关的 `APP_PAYLOAD,`（`bytes=32`）与同帧客户端的 `V3_PAYLOAD_RESULT`（`result=accepted`）。
 
 `beacon=synced` 和屏幕 `SYNC` 表示近期信标已通过验签。`LAST WAIT` 表示尚无已验证的 Grant
@@ -177,8 +177,10 @@ python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/cli
 
 应用客户端在角色记录中选择 `workload=application`。此时 `SECURE_PROFILE` 显示 `auto_sample=0`。选项
 `ADAPTIVE_LORA_SECURE_APP_ONLY=1` 改变构建的默认负载。启动时由已配置的角色记录选择负载。
-载荷槽空闲且装得下 32 B 报文时，`probe` 输出 `SECURE_PROBE` 和 `result=queued`。有待发样本时报告 `busy`，
-载荷上限不足时报告 `too_large`，网关或未启用的客户端报告 `inactive`。`config show` 显示暂存记录。用 `status`
+`probe` 成功提交时输出 `SECURE_PROBE` 和 `result=queued`。记录模式下，内容长度受载荷上限减去 6 B 的限制。
+闪存写入窗口不合适或正在切换交付模式时返回 `busy`，FIFO 满时返回 `queue_full`，存储失败时返回 `store_failed`。
+传统模式下，待发槽被占用返回 `busy`，上限不足以容纳 32 B 探测内容时返回 `too_large`。
+网关或未启用的客户端返回 `inactive`。`config show` 显示暂存记录。用 `status`
 查看生效角色。只在配置模式下保存，保存的角色和 ID 须与已安装的凭据记录一致。
 
 `status` 还输出一行 `HEALTH`，正常运行时为 `state=OK`。`health` 命令另外输出 `DELIVERY`（网关上分别

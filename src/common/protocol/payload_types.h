@@ -32,7 +32,9 @@ enum class SinkResult : uint8_t { REFUSED, ACCEPTED, PERSISTED, DUPLICATE };
 // DURABLE a payload the application reported as persisted.
 enum class DeliveryStage : uint8_t { RADIO, AUTHENTICATED, APPLICATION, DURABLE };
 
-constexpr bool sinkAcknowledges(SinkResult result) { return result != SinkResult::REFUSED; }
+constexpr bool sinkAcknowledges(SinkResult result) {
+    return result == SinkResult::ACCEPTED || result == SinkResult::PERSISTED || result == SinkResult::DUPLICATE;
+}
 inline const char* sinkResultName(SinkResult result) {
     switch (result) {
         case SinkResult::REFUSED: return "application_refused";
@@ -52,8 +54,8 @@ struct PayloadDelivery {
     const uint8_t* bytes = nullptr;  // Valid only during the receive call.
     uint8_t size = 0;
     // Set by RecordSink when the payload carried a record header: the
-    // Client's record stream and sequence. A durable application store can
-    // use them to stay idempotent across Gateway restarts.
+    // Client's record stream and wrapping sequence. Use an application
+    // measurement ID for durable deduplication across restarts and wraps.
     bool record = false;
     uint32_t recordStream = 0;
     uint16_t recordSequence = 0;
