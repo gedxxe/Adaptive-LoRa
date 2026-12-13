@@ -354,11 +354,17 @@ class SecureProvisionTests(unittest.TestCase):
                     provision(Path(tmp) / f"bad{floor}", 1, 1, 1, set(), 3000, gateway_session_floor=floor, **RF)
 
 
-def nvs_with_record(role, generation, keys=b"", network=1, count=2, profile_digest=None):
+def nvs_with_record(role, generation, keys=b"", network=1, count=2, profile_digest=None, session=None,
+                    node=None, signer=bytes(65)):
     """A partition image holding one credential record, as an installed board does."""
-    record = credential_blob(role, network, 1 if role == 1 else 2, 1, count, generation,
-                             (bytes(32) + keys) if role == 1 else bytes(65 + 16), profile_digest=profile_digest)
-    return render_nvs(nvs_partition_gen, board_entries(b"role", record))
+    node = role if node is None else node
+    record = credential_blob(role, network, node, 1, count, generation,
+                             (bytes(32) + keys) if role == 1 else signer + bytes(16), profile_digest=profile_digest)
+    device = config_blob(role, network, node, 1, 3000, **RF)
+    entries = board_entries(device, record, session if role == 1 else None)
+    if role == 2 and session is not None:
+        entries += (("alora_ses", "namespace", "", ""), ("floor", "data", "hex2bin", struct.pack("<I", session).hex()))
+    return render_nvs(nvs_partition_gen, entries)
 
 
 class LineageTests(unittest.TestCase):
@@ -586,18 +592,18 @@ class SecureInstallTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.run_install(apply=True)
                 self.assertEqual([], self.writes())
-        self.fixture.flash[TARGET] = self.image[:-1] + b"\0"
+        self.fixture.flash[TARGET] = self.image
+        self.image = nvs_with_record(2, bytes(range(16)), session=1)
         self.assertIn("--replace will overwrite", self.run_install(replace=True))
         self.assertIn("read back", self.run_install(apply=True, replace=True))
         self.assertEqual(self.image, self.fixture.flash[TARGET])
 
-    def test_data_from_an_earlier_layout_is_overwritten_without_replace(self):
-        # Before 0.3.0 the same flash range held part of app1.
+    def test_unidentified_old_layout_bytes_are_preserved(self):
         self.fixture.flash[TARGET] = bytes(range(256)) * (NVS_SIZE // 256)
-        self.assertEqual("foreign", classify(self.fixture.flash[TARGET]))
-        self.assertIn("earlier layout", self.run_install())
-        self.assertIn("read back", self.run_install(apply=True))
-        self.assertEqual(self.image, self.fixture.flash[TARGET])
+        self.assertEqual("ambiguous", classify(self.fixture.flash[TARGET]))
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            self.run_install(apply=True, migrate=False, replace=True)
+        self.assertEqual([], self.writes())
 
     def test_migration_copies_the_default_nvs_record_into_alora_nvs(self):
         self.fixture.flash[DEFAULT_NVS] = self.image
@@ -646,6 +652,93 @@ class SecureInstallTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "readback differs"):
             self.run_install(apply=True)
         self.assertEqual([("write", TARGET, NVS_SIZE)], self.writes())
+
+    def test_same_generation_session_drop_refused_in_preflight_and_apply(self):
+        for role in (1, 2):
+            def image(session):
+                return nvs_with_record(role, bytes(range(16)), bytes(32), session=session)
+            for value in (None, 8, 9, 10):
+                for apply in (False, True):
+                    with self.subTest(role=role, value=value, apply=apply):
+                        self.fixture = InstallerFixture(self.table, self.firmware)
+                        self.fixture.flash[TARGET] = image(9)
+                        self.image = image(value)
+                        if value in (None, 8):
+                            with self.assertRaisesRegex(ValueError, "session"):
+                                self.run_install(apply=apply, replace=True)
+                            self.assertEqual([], self.writes())
+                        else:
+                            self.run_install(apply=apply, replace=True)
+                            self.assertEqual(int(value == 10 and apply), len(self.writes()))
+
+    def test_identity_replacement_requires_separate_permission(self):
+        for role, node in ((1, 1), (2, 3)):
+            self.image = nvs_with_record(role, bytes(range(16)), bytes(32), node=node)
+            self.fixture.flash[TARGET] = nvs_with_record(2, bytes(range(16)))
+            for apply in (False, True):
+                with self.assertRaisesRegex(ValueError, "identity"):
+                    self.run_install(apply=apply, replace=True, allow_unrelated=True)
+            self.assertEqual([], self.writes())
+            self.assertIn("Checks passed", self.run_install(replace=True, allow_identity_change=True))
+
+    def test_legacy_image_role_identity_must_match_credentials(self):
+        generation = bytes(range(16))
+        record = credential_blob(2, 1, 2, 1, 2, generation, bytes(81))
+        different_role = config_blob(2, 1, 3, 1, 3000, **RF)
+        self.image = render_nvs(nvs_partition_gen, board_entries(different_role, record))
+        for apply in (False, True):
+            with self.assertRaisesRegex(ValueError, "role record identity"):
+                self.run_install(apply=apply)
+        self.assertEqual([], self.writes())
+
+    def test_changing_only_generation_does_not_reset_client_floor(self):
+        original = bytes(range(16))
+        self.fixture.flash[TARGET] = nvs_with_record(2, original, session=9)
+        self.image = nvs_with_record(2, bytes(range(16, 32)))
+        for apply in (False, True):
+            with self.assertRaisesRegex(ValueError, "session order"):
+                self.run_install(apply=apply, replace=True, manifest={"ancestors": [generation_id(original)]})
+        self.assertEqual([], self.writes())
+
+    def test_descendant_with_rotated_signer_can_install_and_gateway_order_is_retained(self):
+        original, rotated = bytes(range(16)), bytes(range(16, 32))
+        signer = ec.derive_private_key(2, ec.SECP256R1()).public_key().public_bytes(
+            Encoding.X962, PublicFormat.UncompressedPoint)
+        manifest = {"ancestors": [generation_id(original)]}
+        self.fixture.flash[TARGET] = nvs_with_record(2, original, session=9)
+        self.image = nvs_with_record(2, rotated, signer=signer)
+        self.assertIn("Checks passed", self.run_install(replace=True, manifest=manifest))
+        self.assertIn("read back", self.run_install(apply=True, replace=True, manifest=manifest))
+        self.fixture.flash[TARGET] = nvs_with_record(1, original, bytes(32), session=9)
+        self.image = nvs_with_record(1, rotated, bytes(32))
+        with self.assertRaisesRegex(ValueError, "session order"):
+            self.run_install(replace=True, manifest=manifest)
+        self.image = nvs_with_record(1, rotated, bytes(32), session=9)
+        self.assertIn("read back", self.run_install(apply=True, replace=True, manifest=manifest))
+
+    def test_unrecognized_nonempty_destination_is_not_a_legacy_layout(self):
+        self.fixture.flash[TARGET] = bytes(NVS_SIZE)
+        for apply in (False, True):
+            with self.assertRaisesRegex(ValueError, "ambiguous"):
+                self.run_install(apply=apply, replace=True, allow_unrelated=True)
+        self.assertEqual([], self.writes())
+
+    def test_torn_write_stops_retry_and_preserves_evidence(self):
+        torn = bytes(17) + self.image[17:]
+
+        def interrupted(chip, images):
+            self.assertEqual([(TARGET, self.image)], images)
+            self.fixture.flash[TARGET] = torn
+            raise OSError("synthetic power cut")
+
+        with patch.object(self.fixture, "write_flash", side_effect=interrupted):
+            with self.assertRaisesRegex(OSError, "synthetic power cut"):
+                self.run_install(apply=True)
+        for apply in (False, True):
+            with self.assertRaisesRegex(ValueError, "ambiguous"):
+                self.run_install(apply=apply, replace=True, allow_unrelated=True)
+        self.assertEqual(torn, self.fixture.flash[TARGET])
+        self.assertEqual([], self.writes())
 
     def test_missing_overlapping_or_encrypted_target_fails_before_connection(self):
         default, app0, _ = self.entries()

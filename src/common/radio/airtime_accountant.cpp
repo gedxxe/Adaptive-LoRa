@@ -30,7 +30,7 @@ void AirtimeAccountant::configure(const regulatory::AccessRules& rules, uint64_t
         if (!rule.active) continue;
         rule.windowUs = source[i].windowUs;
         rule.limitUs = source[i].limitUs;
-        rule.bucketUs = (rule.windowUs + kBucketsPerWindow - 1) / kBucketsPerWindow;
+        rule.bucketUs = regulatory::airtimeBucketUs(rule.windowUs);
         // Conservative restart: the whole budget may have been used just before boot.
         rule.add(bootUs, rule.limitUs);
     }
@@ -98,7 +98,7 @@ void AirtimeAccountant::complete(uint64_t endUs) {
 bool AirtimeAccountant::reserveFrame(uint64_t nowUs, uint64_t txUs, uint64_t calendarUs, uint32_t headroomUs) {
     const auto available = availableUs(nowUs);
     // This check is advisory. Every packet still needs independent admission.
-    if (limited() && (txUs > available || headroomUs > available - txUs)) {
+    if (limited() && !regulatory::frameAdmissionFits(available, txUs, headroomUs)) {
         ++totals_.framesDeferred;
         return false;
     }

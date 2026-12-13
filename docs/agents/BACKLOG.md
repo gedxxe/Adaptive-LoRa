@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed in iteration 075, 2026-12-12.
+Last reviewed in iteration 076, 2026-12-13.
 [Technical debt and failure modes](../en/ASSURANCE.md)
 
 ## Milestones
@@ -122,6 +122,11 @@ serial tokens and the run record, and analyzes the logs afterwards.
   the host results (ADR-075). The freshness rule stays off until then.
 
 ## Host work
+
+- Iteration 076 rejects ambiguous preflash writes and corrects nominal
+  duty-capacity reporting. At 1 % duty, neither selector met the
+  starvation guardrail across the validation grid. Keep the default
+  selector and address the control-plane budget before a capacity claim.
 
 - Iteration 072 closed the deployment input, API fallback and bench
   evidence regressions (ERR-142 through ERR-144). Keep B8 and B10 open.

@@ -605,8 +605,9 @@ void missed_beacon_launch_keeps_the_rotation_cursor() {
     unsigned beacons = 0, stalls = 0, skipped = 0;
     int expected = -1;
     uint32_t lastFrame = 0;
-    uint64_t stallAt = 0, stallUntil = 0;
+    uint64_t stallAt = 0, stallUntil = 0, holdFrom = 0, holdUntil = 0;
     while (net.now < 60 * uint64_t(kAdaptivePeriodUs)) {
+        net.gateway().radio.admitFrames = !(net.now >= holdFrom && net.now < holdUntil);
         if (stallAt && net.now >= stallAt) {
             net.gateway().pausedUntil = stallUntil;
             stallAt = 0;
@@ -633,12 +634,16 @@ void missed_beacon_launch_keeps_the_rotation_cursor() {
                 const bool seal = beacons % 2 == 0;
                 stallAt = lattice - (seal ? kBeaconSealLeadUs + 4 * net.tickUs : net.tickUs / 2);
                 stallUntil = lattice + kBeaconLaunchUs + 2 * net.tickUs;
+            } else if (beacons % 7 == 0) {
+                holdFrom = lattice - kBeaconSealLeadUs - 2 * net.tickUs;
+                holdUntil = lattice + kBeaconLaunchUs;
             }
         }
     }
     TEST_ASSERT_TRUE(stalls >= 8);
     TEST_ASSERT_TRUE(skipped >= 8);  // The stalls really cost lattice points.
     TEST_ASSERT_TRUE(beacons >= 30);
+    TEST_ASSERT_TRUE(net.gateway().link->telemetry().airtimeDeferrals > 0);
 }
 }  // namespace
 

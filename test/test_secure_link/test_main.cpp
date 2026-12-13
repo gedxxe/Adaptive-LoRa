@@ -320,6 +320,7 @@ struct Network {
     std::vector<uint8_t> clientRequestSf;  // SF of each Request by the first Client.
     MessageType tamper = MessageType::NONE;
     MessageType dropForFirstClient = MessageType::NONE;
+    MessageType dropFromFirstClient = MessageType::NONE;
     Peer gateway;
     Peer client;
     std::array<std::unique_ptr<Peer>, kMaxClients - 1> otherClients;
@@ -343,6 +344,7 @@ struct Network {
     bool grantSent = false;
     uint32_t signingDelay = 0;
     uint32_t verificationDelay = 0;
+    uint32_t beaconCompletionDelay = 0;
     Peer* sender = nullptr;
     static bool accept(void* context, const PayloadDelivery& data) {
         auto& net = *static_cast<Network*>(context);
@@ -385,6 +387,7 @@ struct Network {
                 auto* receiver = peers[i];
                 if (drop || !receiver || (source == 0) == (i == 0) ||
                     (i == 1 && type == dropForFirstClient) || (clientOutOfRange && (i == 1 || source == 1))) continue;
+                if (i == 0 && source == 1 && type == dropFromFirstClient) continue;
                 if (i == 0 && source == 1 && type == MessageType::DATA && sender->radio.sf < clientMinSf) continue;
                 if (i == 0 && source == 1 && type == MessageType::PAYLOAD_REQUEST && sender->radio.sf < requestMinSf)
                     continue;
@@ -449,7 +452,10 @@ struct Network {
             const auto& packet = peer->radio.lastTx;
             txEnd = peer->radio.lastTxStartedAt + airAtSf(packet.length, peer->radio.sf);
             switch (MessageType(packet.bytes[3])) {
-                case MessageType::BEACON: beacon = packet; break;
+                case MessageType::BEACON:
+                    beacon = packet;
+                    txEnd += beaconCompletionDelay;
+                    break;
                 case MessageType::SLOT_GRANT: grant = packet; break;
                 case MessageType::PAYLOAD_REQUEST:
                     request = packet;
@@ -547,6 +553,29 @@ void gateway_without_airtime_defers_the_beacon() {
     net.gateway.radio.admitFrames = true;
     for (unsigned i = 0; i < 4 && !net.deliveries; ++i) net.frame();
     TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
+}
+
+void asymmetric_loss_keeps_other_client_and_never_invents_an_ack() {
+    for (const auto type : {MessageType::BEACON, MessageType::SLOT_GRANT, MessageType::ACK_BITMAP,
+                            MessageType::PAYLOAD_REQUEST, MessageType::DATA}) {
+        Network net(2);
+        net.otherClients[0] = std::make_unique<Peer>(3, nullptr, nullptr, 2);
+        if (type == MessageType::PAYLOAD_REQUEST || type == MessageType::DATA)
+            net.dropFromFirstClient = type;
+        else net.dropForFirstClient = type;
+        net.submit();
+        net.submit(*net.otherClients[0]);
+        net.frame();
+        TEST_ASSERT_EQUAL_UINT(1, net.deliveriesByClient[1]);
+        TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.otherClients[0]->payload.result()));
+        TEST_ASSERT_EQUAL_UINT(type == MessageType::ACK_BITMAP ? 1 : 0, net.deliveriesByClient[0]);
+        TEST_ASSERT_NOT_EQUAL(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
+        net.dropForFirstClient = net.dropFromFirstClient = MessageType::NONE;
+        if (!net.client.payload.pending()) net.submit();
+        net.frame();
+        TEST_ASSERT_EQUAL_UINT(type == MessageType::ACK_BITMAP ? 2 : 1, net.deliveriesByClient[0]);
+        TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
+    }
 }
 
 // A Client whose budget cannot hold a Request and four DATA attempts at the
@@ -971,6 +1000,22 @@ void missed_beacon_launch_does_not_spend_request_hold() {
     TEST_ASSERT_EQUAL_UINT32(before + kRequestBoostHold + 2, get32(net.beacon.bytes + 16));
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(phy::maxDataSf, get8Roster(net.beacon),
                                    "Unlaunched Beacons spent the SF10 Request hold");
+}
+
+void only_on_time_beacon_completions_age_a_silent_position() {
+    Network net;
+    net.beaconCompletionDelay = kControlRxLateUs;
+    for (unsigned i = 0; i < kRequestBoostTurns + 1; ++i) {
+        net.frame();
+        TEST_ASSERT_EQUAL_UINT8(kControlSf, get8Roster(net.beacon));
+    }
+    net.beaconCompletionDelay = 0;
+    for (unsigned i = 0; i < kRequestBoostTurns; ++i) {
+        net.frame();
+        TEST_ASSERT_EQUAL_UINT8(kControlSf, get8Roster(net.beacon));
+    }
+    net.frame();
+    TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, get8Roster(net.beacon));
 }
 
 // ERR-095. With ADAPTIVE_LORA_REQUEST_SF_START the first DATA of a session
@@ -1717,6 +1762,7 @@ int main() {
     RUN_TEST(rfc5869_hkdf_known_answer);
     RUN_TEST(secure_exchange_and_retry_reuse_ciphertext);
     RUN_TEST(gateway_without_airtime_defers_the_beacon);
+    RUN_TEST(asymmetric_loss_keeps_other_client_and_never_invents_an_ack);
     RUN_TEST(client_without_airtime_withholds_its_request);
     RUN_TEST(measured_signing_delay_allows_signed_control_and_retries);
     RUN_TEST(signed_retry_grant_recovers_from_failed_primary_launch);
@@ -1737,6 +1783,7 @@ int main() {
     RUN_TEST(fresh_client_heard_in_a_boosted_slot_skips_the_climb);
     RUN_TEST(idle_client_with_a_strong_request_keeps_its_sf);
     RUN_TEST(missed_beacon_launch_does_not_spend_request_hold);
+    RUN_TEST(only_on_time_beacon_completions_age_a_silent_position);
     RUN_TEST(returning_client_resumes_its_confirmed_sf_after_an_outage);
     RUN_TEST(strong_client_keeps_sf7_after_a_lost_first_grant);
     RUN_TEST(fresh_client_with_a_thin_margin_climbs_after_one_miss);

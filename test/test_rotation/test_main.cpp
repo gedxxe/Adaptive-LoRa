@@ -149,18 +149,22 @@ void schedule_feasibility_rejects_frames_the_rules_cannot_hold() {
     const auto id = duty(3600, 36000000);
     f = scheduleFeasibility(id, id, 128, 32);
     TEST_ASSERT_NULL(f.reason);
-    TEST_ASSERT_EQUAL_UINT32(36000000 / gatewayFrameTxUs(kMaxClients), f.gatewayFramesPerWindow);
-    TEST_ASSERT_EQUAL_UINT64(3600000000ull / f.gatewayFramesPerWindow, f.minFrameSpacingUs);
+    TEST_ASSERT_EQUAL_UINT32((36000000 - kTxTimeoutUs) / gatewayFrameTxUs(kMaxClients), f.gatewayFramesPerWindow);
+    TEST_ASSERT_EQUAL_UINT64(525000000, f.minFrameSpacingUs);
+    const auto single = scheduleFeasibility(id, id, 1, 16);
+    TEST_ASSERT_EQUAL_UINT32(9, single.gatewayFramesPerWindow);
+    TEST_ASSERT_EQUAL_UINT64(420000000, single.minFrameSpacingUs);
+    TEST_ASSERT_EQUAL_UINT64(420000000, single.clientMinFrameSpacingUs);
     std::printf("FEASIBILITY,profile=ID_920_923,registry=128,payload=32,gateway_frame_tx_us=%u,client_frame_tx_us=%u,"
                 "frames_per_hour=%u,min_frame_spacing_s=%.3f\n", unsigned(f.gatewayFrameTxUs),
                 unsigned(f.clientFrameTxUs), unsigned(f.gatewayFramesPerWindow), f.minFrameSpacingUs / 1e6);
-    // Boundaries: a limit of exactly one frame passes, one microsecond less fails.
-    TEST_ASSERT_NULL(scheduleFeasibility(duty(60, gatewayFrameTxUs(8)), id, 128, 32).reason);
+    // Boundaries: one frame plus reusable headroom fits exactly.
+    TEST_ASSERT_NULL(scheduleFeasibility(duty(60, gatewayFrameTxUs(8) + kTxTimeoutUs), id, 128, 32).reason);
     TEST_ASSERT_EQUAL_STRING("schedule_gateway_frame_exceeds_access_rule",
-                             scheduleFeasibility(duty(60, gatewayFrameTxUs(8) - 1), id, 128, 32).reason);
-    TEST_ASSERT_NULL(scheduleFeasibility(id, duty(60, clientFrameTxUs(32)), 128, 32).reason);
+                             scheduleFeasibility(duty(60, gatewayFrameTxUs(8) + kTxTimeoutUs - 1), id, 128, 32).reason);
+    TEST_ASSERT_NULL(scheduleFeasibility(id, duty(60, clientFrameTxUs(32) + kTxTimeoutUs), 128, 32).reason);
     TEST_ASSERT_EQUAL_STRING("schedule_client_frame_exceeds_access_rule",
-                             scheduleFeasibility(id, duty(60, clientFrameTxUs(32) - 1), 128, 32).reason);
+                             scheduleFeasibility(id, duty(60, clientFrameTxUs(32) + kTxTimeoutUs - 1), 128, 32).reason);
     // A dwell rule applies the same way.
     regulatory::AccessRules dwell;
     dwell.dwell = {20000000, 400000};

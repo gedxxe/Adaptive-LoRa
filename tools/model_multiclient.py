@@ -20,6 +20,8 @@ MAX_REGISTERED = 128
 MIN_DEPLOYMENT_SF = 7
 MAX_DEPLOYMENT_SF = 10
 FRAME_US = 15_000_000
+TX_HEADROOM_US = 2_000_000
+AIRTIME_BUCKETS = 64
 TAIL_US = 300_000
 TEST_PAYLOAD = 32
 RETRY_ROUNDS = 3
@@ -142,16 +144,32 @@ def validate_registered(registered):
         raise ValueError(f"registered Clients must be an integer in 1..{MAX_REGISTERED}")
 
 
+def rolling_retention_us(window):
+    return ((window + AIRTIME_BUCKETS - 1) // AIRTIME_BUCKETS) * (AIRTIME_BUCKETS + 1)
+
+
+def rolling_frame_spacing_us(rules, frame_tx_us, role, profile):
+    spacing = 0
+    for rule in rules:
+        if rule is None:
+            continue
+        window, limit = rule
+        frames = (limit - TX_HEADROOM_US) // frame_tx_us
+        if frames < 1:
+            raise ValueError(f"infeasible: one {role} frame and watchdog headroom exceed the budget under {profile}")
+        span = rolling_retention_us(window) + FRAME_US
+        spacing_us = 1 + (span - 1) // frames
+        spacing = max(spacing, (1 + (spacing_us - 1) // FRAME_US) * FRAME_US)
+    return spacing
+
+
 def regulatory_capacity(profile, registered, profiles, size=TEST_PAYLOAD, max_service_s=None,
                         bitmaps=RETRY_ROUNDS + 1, signature_bytes=64):
     """Sweep and service interval of a registry under a regional profile.
 
-    The Gateway admits a frame only when its duty-cycle budget holds the
-    frame's Beacon, Grant and bitmaps, as MulticlientLink does. In steady
-    state a sweep therefore lasts at least its Gateway transmit time divided
-    by the duty cycle. A Client is served once per sweep. Raises ValueError
-    for a deployment the profile cannot carry: one frame above a budget, or a
-    service interval above max_service_s.
+    Compare nominal load with a uniform cadence that leaves room for one
+    watchdog reservation and the last rolling bucket. The cadence assumes
+    nominal packet charges and no added faults. It gives no delivery SLA.
     """
     validate_registered(registered)
     if (not isinstance(profiles, Sequence) or len(profiles) != registered
@@ -181,34 +199,30 @@ def regulatory_capacity(profile, registered, profiles, size=TEST_PAYLOAD, max_se
     frame_tx = [gateway_frame_tx_us(len(group), bitmaps, signature_bytes) for group in groups]
     worst_gateway = gateway_frame_tx_us(min(MAX_GROUP, registered), bitmaps, signature_bytes)
     worst_client = client_frame_tx_us(size, bitmaps)
-    for rules, worst, role in ((gateway_rules, worst_gateway, "Gateway"), (client_rules, worst_client, "Client")):
-        for rule in rules:
-            if rule is not None and worst > rule[1]:
-                raise ValueError(f"infeasible: one {role} frame needs {worst} us, above the {rule[1]} us "
-                                 f"allowed in {rule[0] // 1_000_000} s under {profile}")
+    gateway_spacing = rolling_frame_spacing_us(gateway_rules, worst_gateway, "Gateway", profile)
+    client_spacing = rolling_frame_spacing_us(client_rules, worst_client, "Client", profile)
     calendar_s = len(groups) * FRAME_US / 1e6
     gateway_tx = sum(frame_tx)
     duty = gateway_rules[0]
-    if duty is None:
-        sweep_s = calendar_s
-        boot_wait_s = 0.0
-    else:
-        sweep_s = max(calendar_s, gateway_tx * duty[0] / duty[1] / 1e6)
-        boot_wait_s = duty[0] * (1 + 1 / 64) / 1e6
-    client_limited_s = 0.0
+    nominal_s = calendar_s
+    boot_wait_s = max((rolling_retention_us(rule[0]) for rule in (*gateway_rules, *client_rules)
+                       if rule is not None), default=0) / 1e6
+    if duty is not None:
+        nominal_s = max(calendar_s, gateway_tx * duty[0] / duty[1] / 1e6)
     if client_rules[0] is not None:
-        # A Client withholds its Request until its own budget holds a worst-case frame.
         window, limit = client_rules[0]
-        client_limited_s = window / (limit // worst_client) / 1e6
-        sweep_s = max(sweep_s, client_limited_s)
+        nominal_s = max(nominal_s, window / (limit // worst_client) / 1e6)
+    sweep_s = max(calendar_s, len(groups) * gateway_spacing / 1e6, client_spacing / 1e6)
     if max_service_s is not None and sweep_s > max_service_s:
         raise ValueError(f"infeasible: {registered} Clients need a {sweep_s:.0f} s service interval under "
                          f"{profile}, above the required {max_service_s} s")
     return {"profile": profile, "registered": registered, "payload_bytes": size, "frames_per_sweep": len(groups),
             "gateway_tx_per_sweep_us": gateway_tx, "gateway_tx_per_client_us": gateway_tx / registered,
-            "calendar_sweep_s": calendar_s, "service_interval_s": sweep_s, "boot_wait_s": boot_wait_s,
+            "calendar_sweep_s": calendar_s, "nominal_service_interval_s": nominal_s,
+            "service_interval_s": sweep_s, "boot_wait_s": boot_wait_s,
             "worst_gateway_frame_tx_us": worst_gateway, "worst_client_frame_tx_us": worst_client,
-            "client_limited_interval_s": client_limited_s, "duty_limited": sweep_s > calendar_s}
+            "gateway_frame_interval_s": gateway_spacing / 1e6,
+            "client_limited_interval_s": client_spacing / 1e6, "duty_limited": sweep_s > calendar_s}
 
 
 def regulatory_report():
@@ -275,11 +289,12 @@ def main():
         if args.out:
             args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
         print("profile payload_bytes registered sf_mix frames_per_sweep gateway_tx_per_sweep_s calendar_sweep_s "
-              "service_interval_s duty_limited")
+              "nominal_service_interval_s service_interval_s duty_limited")
         for row in report["rows"]:
             print(row["profile"], row["payload_bytes"], row["registered"], row["sf_mix"], row["frames_per_sweep"],
                   f"{row['gateway_tx_per_sweep_us'] / 1e6:.3f}", f"{row['calendar_sweep_s']:.0f}",
-                  f"{row['service_interval_s']:.0f}", int(row["duty_limited"]))
+                  f"{row['nominal_service_interval_s']:.0f}", f"{row['service_interval_s']:.0f}",
+                  int(row["duty_limited"]))
         print("option worst_gateway_frame_tx_s service_interval_s interval_per_16B_sample_s")
         for row in report["options"]:
             per_sample = row.get("service_interval_per_16B_sample_s", row["service_interval_s"] * 16 / 32)

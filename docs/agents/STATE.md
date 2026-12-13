@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 075 |
-| Last error entry | ERR-148 |
-| Last decision | ADR-096 |
-| Next numbers | Iteration 076, ERR-149, ADR-097 |
+| Last iteration | 076 |
+| Last error entry | ERR-150 |
+| Last decision | ADR-098 |
+| Next numbers | Iteration 077, ERR-151, ADR-099 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,11 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 076 protects installer identity and session order, aligns
+firmware and analytical frame feasibility, and adds paired MODEL
+results for six registry sizes. B8 and B10 remain open.
+[Build record](../en/BUILD_MEMORY.md#iteration-076-preflash-and-scheduler-audit)
 
 Iteration 075 fixes durable FIFO alignment and corrects README equation
 rendering. First bench use selects the default wire-v7, schedule-4 image.
@@ -353,7 +358,7 @@ at `dff4013`.
 
 | Branch | Work | State |
 |---|---|---|
-| `codex/075-firmware-reaudit` | Durable FIFO, bench image and research evidence | Candidate, owner review |
+| `codex/076-preflash-audit` | Preflash integrity, rolling cadence, offline scheduler coverage | See exact-head PR checks |
 
 ## Next
 

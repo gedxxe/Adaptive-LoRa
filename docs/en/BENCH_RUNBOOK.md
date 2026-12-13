@@ -99,10 +99,9 @@ flash encryption. The test boards store credentials in plaintext.
 The installer checks the ESP32-S3 protection state, the flash size, the
 partition table and the installed application against the local build.
 It writes only `alora_nvs` and compares the readback. Omit `--apply` for
-the checks without a flash write. It installs into an empty partition or
-over data left by an earlier partition layout. It refuses to overwrite
-existing NVS data unless you add `--replace`, and it refuses unreadable
-data. The images contain plaintext credentials. Restrict access and keep
+the checks without a flash write. An empty partition can be installed directly. A recognized identity
+requires `--replace` for a different image. Reassignment also requires
+`--allow-identity-change`. Ambiguous data is preserved, even with these flags. The images contain plaintext credentials. Restrict access and keep
 them out of Git and shared logs. Give each board only its own image.
 
 ## Update a provisioned network
@@ -128,9 +127,9 @@ python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 ```
 
 The installer checks for both `alora_v7cfg` and `alora_sec` in default
-`nvs`. Use this route when the target is empty or holds data from an
-earlier layout. A byte-identical copy needs no write. If the target
-holds other NVS data, keep it and use that network's recovery procedure.
+`nvs`. Use this route when the target is empty. A byte-identical copy needs
+no write. Preserve a nonempty ambiguous target for offline recovery.
+Missing NVS headers do not identify a previous partition layout.
 Reset and check `status`.
 The current firmware reads the new copy. Schema 1 or 2 still needs a
 regional RF profile before the radio starts. If the default partition

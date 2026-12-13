@@ -79,6 +79,16 @@ struct AccessRules {
     AccessRule duty;
     AccessRule dwell;
 };
+constexpr unsigned kAirtimeBucketsPerWindow = 64;
+constexpr uint64_t airtimeBucketUs(uint64_t windowUs) {
+    return windowUs / kAirtimeBucketsPerWindow + (windowUs % kAirtimeBucketsPerWindow != 0);
+}
+constexpr uint64_t airtimeRetentionUs(uint64_t windowUs) {
+    return airtimeBucketUs(windowUs) * (kAirtimeBucketsPerWindow + 1);
+}
+constexpr bool frameAdmissionFits(uint64_t availableUs, uint64_t txUs, uint32_t headroomUs) {
+    return txUs <= availableUs && headroomUs <= availableUs - txUs;
+}
 constexpr AccessRules accessRules(const Profile& p, bool gateway) {
     AccessRules rules;
     const auto ppm = dutyPpm(p, gateway);

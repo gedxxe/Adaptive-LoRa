@@ -41,6 +41,14 @@ class SecureBudgetTests(unittest.TestCase):
 
 
 class RegulatoryCapacityTests(unittest.TestCase):
+    def test_one_sf10_client_cannot_promise_360_seconds_at_one_percent(self):
+        for target in (360, 419.999999):
+            with self.assertRaisesRegex(ValueError, "service interval"):
+                regulatory_capacity("ID_920_923", 1, [10], 16, max_service_s=target)
+        for target in (420, 420.000001):
+            report = regulatory_capacity("ID_920_923", 1, [10], 16, max_service_s=target)
+            self.assertEqual(360, report["nominal_service_interval_s"])
+            self.assertEqual(420, report["service_interval_s"])
     def test_deployment_cli_rejects_invalid_inputs_before_building_a_registry(self):
         script = Path(__file__).with_name("model_multiclient.py")
         for args in (("--registered", "0"), ("--registered", "129"),
@@ -87,10 +95,10 @@ class RegulatoryCapacityTests(unittest.TestCase):
         self.assertTrue(row["duty_limited"])
         self.assertEqual(43, row["frames_per_sweep"])
         # Gateway transmit time per sweep divided by 1 %.
-        self.assertAlmostEqual(row["gateway_tx_per_sweep_us"] * 100 / 1e6, row["service_interval_s"])
+        self.assertAlmostEqual(row["gateway_tx_per_sweep_us"] * 100 / 1e6, row["nominal_service_interval_s"])
         self.assertAlmostEqual(3656.25, row["boot_wait_s"])
-        # One Client: its own budget holds 9 worst-case frames per hour.
-        self.assertEqual(450, regulatory_capacity("ID_920_923", 1, [7])["service_interval_s"])
+        # Uniform cadence includes the final charge and bucket.
+        self.assertEqual(465, regulatory_capacity("ID_920_923", 1, [7])["service_interval_s"])
 
     def test_infeasible_deployments_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "service interval"):

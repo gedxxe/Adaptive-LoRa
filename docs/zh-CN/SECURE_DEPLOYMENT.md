@@ -32,6 +32,9 @@
 
 ## 安装
 
+更换已识别的板卡身份需单独指定 `--allow-identity-change`。安装工具拒绝降低同一身份的网关计数。
+同一代次或同一网关签名密钥下，客户端的会话下限也不得降低。写入中断后应保留无法识别的内容并先做离线恢复。
+
 1. 每次只连接一块板卡，上传选定的构建。使用实测端口，并关闭串口监视器。[台架烧录](BENCH_RUNBOOK.md#flash-the-firmware)
 2. `python tools/install_secure_nvs.py --port COMx --image NEW_DIR/client-N.bin` 会检查芯片、分区表、
    `app0`、芯片保护状态、`generation.json` 中的镜像摘要和网络配置、板上的代次以及网关的撤销记录。网关使用 `gateway-N.bin`。

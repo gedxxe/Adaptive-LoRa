@@ -194,11 +194,17 @@ link logs `airtime_refused` and the radio is not touched.
 At start the firmware checks the network against both roles' rules
 (`scheduleFeasibility`). A Gateway frame for a group of n Clients needs
 `gatewayFrameTxUs(n)` of transmit time, and a Client frame
-`clientFrameTxUs(ceiling)`. If either exceeds a rule's limit the board
+`clientFrameTxUs(ceiling)`. If either plus one TX watchdog reservation exceeds a rule's limit, the board
 stays in provisioning with `schedule_gateway_frame_exceeds_access_rule` or
 `schedule_client_frame_exceeds_access_rule`. Otherwise `SCHEDULE_CONFIG`
-reports the worst frame times, the Gateway frames per window and the
-average frame spacing the duty cycle allows.
+reports the worst nominal frame times, the Gateway frame count with
+reusable headroom, and uniform lattice spacing for both roles.
+For limit $A$ and nominal frame charge $F$, the frame count is
+$K=\lfloor(A-T_{\mathrm{watchdog}})/F\rfloor$. The spacing rounds
+$(65\lceil W/64\rceil + T_{\mathrm{frame}})/K$ up to the next lattice
+point, using microseconds. This leaves time for the last charge in
+the previous frame to expire. Headroom is reserved once and is not
+charged as recurring airtime. Faults and excess charges can defer frames.
 
 Run `python tools/regional_profiles.py` for the offline JSON compliance
 report. It gives nominal offered TX time per hour for each role and SF,
@@ -208,11 +214,10 @@ offers 891.126 s/h and the SF10 Client offers 1241.088 s/h before any
 throttling. Against 36 s/h those margins are −855.126 and −1205.088 s/h.
 EIRP, antenna gain, occupied bandwidth and emissions are NOT MEASURED.
 
-Model output of `python tools/model_multiclient.py --regulatory`
-(analytical; airtime from the PHY equations; no measured timing). The
-service interval is the time in which every registered Client is served
-once. Under `ID_920_923` it is set by the Gateway's 1 % budget, 36 s of
-transmission per hour. [Log](../../logs/test/iteration-056-models.log)
+`python tools/model_multiclient.py --regulatory` reports both the nominal
+load estimate and a conservative uniform cadence under nominal packet
+charges. Neither is a delivery SLA. The table below preserves the
+original nominal comparison. [Historical log](../../logs/test/iteration-056-models.log)
 
 | Registered Clients | DATA SF | Frames per sweep | Gateway TX per sweep | Service interval, `US_FCC_15_249` | Service interval, `ID_920_923` |
 |---:|---|---:|---:|---:|---:|
@@ -232,10 +237,10 @@ takes 4.188 s, so 8 frames fit an hour. After reset add up to 3,656.25 s under
 Gateway control transmissions dominate: at 128 SF7 Clients the service
 interval is 15,956 s at 16, 32 and 64 B.
 
-The model rejects an infeasible deployment explicitly. For example,
-`--profile ID_920_923 --registered 128 --max-service-s 3600` exits with
-"128 Clients need a 15956 s service interval", and `EU_868_SRD` or
-`US_FCC_15_247_FHSS` exits with the firmware's hardware reason.
+The deployment check uses the uniform cadence. One SF10 Client at
+16 B has a nominal estimate of 360 s and a planning cadence of 420 s
+under `ID_920_923`. A 360 s target is rejected. `EU_868_SRD` or
+`US_FCC_15_247_FHSS` still exits with the firmware's hardware reason.
 
 ## Control-plane options
 
@@ -244,7 +249,7 @@ below is quantified for 128 SF7 Clients at 32 B under `ID_920_923`; none
 is implemented, because each either weakens a guarantee or changes the
 wire.
 
-| Option | Worst Gateway frame TX | Service interval | Consequence |
+| Option | Worst Gateway frame TX | Historical nominal service interval | Consequence |
 |---|---:|---:|---|
 | Current: Beacon, Grant and four signed bitmaps | 4.594 s | 15,956 s | — |
 | Two retry rounds, three bitmaps | 3.917 s | 13,486 s | One fewer retry round; a wire and calendar change (schedule revision) |

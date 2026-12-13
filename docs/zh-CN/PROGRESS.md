@@ -33,6 +33,10 @@ RadioLib 主机替身用于验证发射期限判定。实板发射时序仍为 N
 镜像及两种角色应核对的状态字段。重新执行 1 % 占空比计划，全部配对统计量一致。
 [构建记录](../en/BUILD_MEMORY.md#iteration-075-firmware-and-research-reaudit)
 
+迭代 076 加强安装预检并单独报告标称帧负载及滚动间隔。配对 MODEL 记录饥饿约束失败。
+台架和现场验证仍为 NOT MEASURED。
+[构建记录](../en/BUILD_MEMORY.md#iteration-076-preflash-and-scheduler-audit)
+
 首次现场试验的操作命令通过主机夹具检查。板卡交付、覆盖距离和无线时序 NOT MEASURED。
 [首次现场试验](FIELD_TRIAL.md)
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "multiclient_protocol.h"
+#include <algorithm>
 #include <cstring>
 
 namespace adaptive_lora::multiclient {
@@ -124,22 +125,32 @@ Feasibility scheduleFeasibility(const regulatory::AccessRules& gateway, const re
     result.group = registry < kMaxClients ? uint8_t(registry) : kMaxClients;
     result.gatewayFrameTxUs = gatewayFrameTxUs(result.group);
     result.clientFrameTxUs = clientFrameTxUs(payloadCeiling);
-    // A rule whose window is shorter than a frame sees at most the whole
-    // frame, so the same comparison is conservative for it.
     const auto fits = [](const regulatory::AccessRules& rules, uint32_t frameTx) {
-        return (!rules.duty.active() || frameTx <= rules.duty.limitUs) &&
-               (!rules.dwell.active() || frameTx <= rules.dwell.limitUs);
+        for (const auto& rule : {rules.duty, rules.dwell})
+            if (rule.active() && !regulatory::frameAdmissionFits(rule.limitUs, frameTx, kTxTimeoutUs))
+                return false;
+        return true;
+    };
+    const auto spacing = [](const regulatory::AccessRules& rules, uint32_t frameTx) {
+        uint64_t cadence = 0;
+        for (const auto& rule : {rules.duty, rules.dwell}) {
+            if (!rule.active()) continue;
+            const auto frames = (rule.limitUs - kTxTimeoutUs) / frameTx;
+            // Allow the oldest frame's last charge to age out even if it
+            // ended at the far edge of that frame and its accounting bucket.
+            const auto span = regulatory::airtimeRetentionUs(rule.windowUs) + kAdaptivePeriodUs;
+            const auto spacingUs = 1 + (span - 1) / frames;
+            cadence = std::max(cadence, (1 + (spacingUs - 1) / kAdaptivePeriodUs) * kAdaptivePeriodUs);
+        }
+        return cadence;
     };
     if (!fits(gateway, result.gatewayFrameTxUs)) result.reason = "schedule_gateway_frame_exceeds_access_rule";
     else if (!fits(client, result.clientFrameTxUs)) result.reason = "schedule_client_frame_exceeds_access_rule";
-    if (!result.reason && gateway.duty.active()) {
-        result.gatewayFramesPerWindow = uint32_t(gateway.duty.limitUs / result.gatewayFrameTxUs);
-        if (!result.gatewayFramesPerWindow) {  // Unreachable after the check above; never divide by zero.
-            result.reason = "schedule_gateway_frame_exceeds_access_rule";
-            return result;
-        }
-        const uint64_t spacing = gateway.duty.windowUs / result.gatewayFramesPerWindow;
-        result.minFrameSpacingUs = spacing > kAdaptivePeriodUs ? spacing : kAdaptivePeriodUs;
+    if (!result.reason) {
+        if (gateway.duty.active())
+            result.gatewayFramesPerWindow = uint32_t((gateway.duty.limitUs - kTxTimeoutUs) / result.gatewayFrameTxUs);
+        result.minFrameSpacingUs = spacing(gateway, result.gatewayFrameTxUs);
+        result.clientMinFrameSpacingUs = spacing(client, result.clientFrameTxUs);
     }
     return result;
 }
