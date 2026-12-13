@@ -5545,3 +5545,10 @@ the authenticated ACK path, the selector and the three TeX listings.
 - Current-document consistency, claim matrix, regional profile,
   regulatory capacity and diff checks passed. The PR records the
   remaining complete matrix results for the reviewed SHA.
+- Application-only ESP32 build also passed size and inventory checks
+  at 58,624 B RAM and 472,584 B program flash. Its partition binary
+  matches the default build. The five local libFuzzer targets replayed
+  their corpora and ran for 10 s each without a finding.
+- Final bench guide review also distinguishes the record-mode 26 B
+  synthetic body from the logged 32 B encoded size and describes
+  probe backpressure. The follow-up commit changes Markdown only.
