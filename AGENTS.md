@@ -10,8 +10,8 @@ writing, orchestration and open work.
 ## Project
 
 Adaptive-LoRa is an independent custom LoRa P2P research project, not
-LoRaWAN. Research title: Reliability-aware TDMA Scheduling and Link
-Adaptation for Single-Radio LoRa Industrial Energy Monitoring Networks.
+LoRaWAN. Research title: Age of Information and Delivery Gaps in
+Single-Radio LoRa Networks under Duty-Cycle Constraints.
 Energy monitoring is the application domain, not a protocol dependency.
 The repository supports publication. Keep customer identities, private
 systems and machine-specific paths out of it.

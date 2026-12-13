@@ -5,7 +5,7 @@ The queue of work that remains, grouped by who can do it. Results go to
 each iteration: mark items done with the iteration number, and add new
 ones at the end of their group.
 
-Last reviewed in iteration 076, 2026-12-13.
+Last reviewed in iteration 080, 2026-12-13.
 [Technical debt and failure modes](../en/ASSURANCE.md)
 
 ## Milestones
@@ -106,7 +106,9 @@ serial tokens and the run record, and analyzes the logs afterwards.
 - **B11. Reliability acceptance.** Run the acceptance criteria of the
   operations page on the fault fixture: three watchdog resets and the
   restart hold, a radio held in reset, Gateway outage and return,
-  brownouts and an unreachable Client. [Criteria](../en/OPERATIONS.md#acceptance-criteria)
+  brownouts and an unreachable Client. On the actual store, reduce
+  capacity below the backlog, check that startup refuses service, then
+  restore capacity and verify delivery in order (iteration 080). [Criteria](../en/OPERATIONS.md#acceptance-criteria)
 - **B12. Security acceptance.** Run the six board checks of the secure
   deployment checklist: status fields, session numbers across resets, a
   recorded and replayed Beacon, the Client's worst verification time over
@@ -122,6 +124,9 @@ serial tokens and the run record, and analyzes the logs afterwards.
   the host results (ADR-075). The freshness rule stays off until then.
 
 ## Host work
+
+- Iteration 081 verifies both store adapter contracts and the ACK to
+  FIFO removal path on host. B11 needs the same cases on the real store.
 
 - Iteration 079 verified missed Beacons and latest-value replacement
   under both selectors. B11 still needs a real durable FIFO and sink.

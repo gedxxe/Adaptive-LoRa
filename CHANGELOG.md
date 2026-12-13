@@ -5,6 +5,14 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Detect oversized durable backlogs with either copied-count or
+  total-count storage adapters (ADR-103).
+
+- Refuse partial FIFO recovery after a capacity reduction (ADR-102).
+  Store adapters must report the total record count on load.
+- Make the capacity model available as `python -m tools.model_multiclient`.
+  The research title now names the two delivery metrics studied.
+
 - Refuse unknown queue modes and duplicate restored record identities
   before handing samples to the transport (ADR-101).
 

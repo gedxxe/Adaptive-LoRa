@@ -118,7 +118,7 @@ public:
             if (n == capacity) break;
             out[n++] = r;
         }
-        return n;
+        return records.size();
     }
 };
 }  // namespace adaptive_lora::test

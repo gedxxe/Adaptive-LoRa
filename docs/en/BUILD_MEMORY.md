@@ -5347,3 +5347,80 @@ records and VERIFY. Wire v7, schedule 4, PHY and NVS unchanged.
 - Consistency and claim checks passed. A local path scan of 145
   Markdown files found two unresolved links in the iteration 006 and
   007 baseline snapshots. Preserved the historical files.
+
+## Iteration 080 backlog and capacity model
+
+2026-12-13 WIB. Branch `codex/research-scope-review` from `main` at
+`e03bc2ab28b248b2ea782687d6d15a70d05acb5b`. SOLO review. Firmware
+0.3.0-alpha.1, wire 7, schedule 4, PHY and NVS schema 3 unchanged.
+
+- Reviewed delivery and research claims at the owner's request. Both
+  READMEs identify the metrics and separate simulated results from
+  registry and frame limits. The store must report its full length.
+  Refuse partial restoration in PayloadQueue (ERR-156, ADR-102).
+  Resolve regional profiles in module and script mode (ERR-157).
+- Before fixes, [delivery](../../logs/test/iteration-080-red.log) and
+  [model](../../logs/test/iteration-080-model-red.log) each exited 1.
+  After fixes, [native](../../logs/test/iteration-080-native.log) and
+  [all SF options](../../logs/test/iteration-080-sf.log) each passed
+  445/445. [Python](../../logs/test/iteration-080-python.log) passed
+  263/263 without skips. All three exited 0.
+- Initial `pio run -e heltec_wifi_lora_32_V3_secure -j 5` and
+  `pio run -e heltec_freshness -j 5` exited 1 (ERR-158).
+  Isolated [ROTATION](../../logs/build/iteration-080-rotation.log),
+  [FRESHNESS](../../logs/build/iteration-080-freshness.log) and
+  [application only](../../logs/build/iteration-080-app.log) builds
+  exited 0 at 54,128 B RAM and 467,504 B flash each. Logs include the
+  commands, with local paths replaced and trailing whitespace removed.
+- Linux, GCC 14.2.0, Python 3.11.18, Mbed TLS 3.6.6, PlatformIO 6.2.0,
+  Espressif32 55.3.311, Arduino 3.3.11, RadioLib 7.8.1.
+- The [capacity check](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
+  returned 0 for SF7 and 1 for SF10 as expected. The service intervals
+  were 18,060 and 53,760 seconds respectively, excluding boot wait.
+- No board connected. BENCH and FIELD remain NOT MEASURED.
+  Verify the adapter contract on the physical FIFO under B11.
+
+## Iteration 081 legacy FIFO review
+
+2026-12-13 WIB. SOLO on `codex/research-scope-review`. Verified the
+fetched base `e03bc2ab28b248b2ea782687d6d15a70d05acb5b` and followed
+the agent guide through the delivery, research and verification pages.
+The owner supplied iteration 080. Reverse apply failed and the clean
+apply check passed. Git am created `8d7cd97d10f0e7692ea7ab1a015c77fb7ed69339`
+with the expected tree `d74273ac0b86143dcd6208ee5bd0eac4e677470b`.
+The next commit extends compatibility without replacing that tree in history.
+
+- ERR-156. A copied-count adapter accepted a truncated backlog at
+  maximum capacity after the patch. The new regression exited 1.
+  A total-count adapter passed. ADR-103 detects overflow with one
+  extra slot at startup. Runtime queue depth and record format stay
+  unchanged. Both adapter fixtures cover empty, exact-fit, overflow
+  and beyond-buffer backlogs. Sequence wraps in order. Unknown feedback
+  retains the same head. Acceptance removes it once. The existing
+  lost-ACK restart fixture also checks that removal waits for acceptance.
+  Delivery and the ASan/UBSan run with leak detection each passed 37/37.
+  [Delivery](../../logs/test/iteration-081-delivery.log)
+- ERR-157. From the base, both module-mode scenarios raised an import
+  error. The patch makes module and script stdout, stderr and status
+  agree. SF7 exits 0. SF10 exits 1 at 53,760 s versus the 28,800 s
+  target. No thresholds changed. Focused model tests passed 15/15.
+  [Transcript](../../logs/test/iteration-081-model.log)
+- No device operations. B11 FIFO and startup stack measurements require
+  the application and real storage adapter. B8, B10 and ERR-139 remain open.
+- The WSL native default and all-SF suites passed 447/447 each, without
+  skips. The pinned Mbed TLS 3.6.6 archive hash matched the fetch script.
+  The [transcript](../../logs/test/iteration-081-native.log) records both
+  invocations.
+- The isolated Windows ROTATION, application-only and FRESHNESS builds
+  exited 0. The resource and inventory checks passed at 54,128 B RAM and
+  467,504 B program flash for each. PlatformIO 6.2.0, pioarduino 55.3.311,
+  Arduino 3.3.11 and RadioLib 7.8.1. The earlier companion worktree's two
+  exploratory firmware builds were stopped after the patch arrived.
+  [Candidate builds](../../logs/build/iteration-081-build.log)
+- Windows Python 3.11.7 discovery passed 262 cases and skipped the
+  RadioLib comparison while its sources were being installed. After the
+  builds the airtime suite passed 6/6 without skips, including that
+  comparison. Both commands exited 0. The logs omit workstation paths
+  and trailing spaces. [Python](../../logs/test/iteration-081-python.log)
+- Consistency, claims and staged diff and source secret checks exited 0.
+  The PR records the matching GitHub Actions run.

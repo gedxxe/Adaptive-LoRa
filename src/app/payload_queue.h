@@ -26,7 +26,9 @@ struct StoredRecord {
 // - Both return true only once the change is durable.
 // - A false return leaves the FIFO unchanged. Resolve an uncertain outcome
 //   before returning; a retry must still address the same record.
-// - load returns the records in append order, at most capacity of them.
+// - load copies min(backlog, capacity) records in append order. It may
+//   return the copied count or the total backlog. Never write beyond the
+//   supplied buffer. Startup asks for one extra record to detect overflow.
 // - The store bounds itself and refuses an append when it is full.
 class RecordStore {
 public:
@@ -102,8 +104,7 @@ public:
 
 private:
     enum class Removal : uint8_t { NONE, DELIVERED, NOT_ADMITTED, SUPERSEDED, EXPIRED };
-    // Parallel arrays: the store loads restored records straight into
-    // records_, so begin() needs no large temporary on the loop stack.
+    // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
     void removeAt(uint8_t index);
     Removal settle(PayloadResult result);
