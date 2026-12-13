@@ -702,7 +702,10 @@ Each sample leaves the queue through exactly one counter: `delivered`,
 `store_errors`. The queue never writes NVS: the `RecordStore` is the
 application's durable FIFO (FRAM, an SD card or a host link), atomic per
 append and per removal. `FirmwareRuntime::attachQueue` makes the runtime
-pump the queue once per loop pass.
+pump the queue once per loop pass. Attach an initialized queue before
+setup. Subsequent Client calls to `submitPayload` use it and can return
+`QUEUE_FULL` or `STORE_FAILED`. With the record header enabled, the
+application has six fewer payload bytes per sample.
 
 If removing the durable head fails, the queue keeps that record at the
 head and holds later records. It retries the removal at most once per

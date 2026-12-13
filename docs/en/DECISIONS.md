@@ -1382,3 +1382,10 @@ startup scratch. Reject any count above capacity before using a record.
 Adapters can return the copied prefix length or the FIFO's total length.
 Both must copy the entire prefix that fits without mutating the FIFO.
 This supersedes the count convention in ADR-102.
+
+## ADR-104 — Route Client submissions through the attached queue
+
+An application attaches an initialized queue before setup.
+`submitPayload` uses that queue when present and propagates its result.
+This lets a durable store confirm acceptance before the application
+receives `QUEUED`. Stock images still use the single-sample port.

@@ -5,6 +5,8 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Route Client submissions through the attached `PayloadQueue` when present.
+
 - Detect oversized durable backlogs with either copied-count or
   total-count storage adapters (ADR-103).
 

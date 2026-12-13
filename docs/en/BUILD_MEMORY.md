@@ -5424,3 +5424,38 @@ The next commit extends compatibility without replacing that tree in history.
   and trailing spaces. [Python](../../logs/test/iteration-081-python.log)
 - Consistency, claims and staged diff and source secret checks exited 0.
   The PR records the matching GitHub Actions run.
+
+## Iteration 082 Client queue integration
+
+2026-12-13 WIB. SOLO on `codex/082-durable-delivery`, based on fetched
+`32b0ae763b02d174f8f49a85e01dc0c4f31f1d86`. Read the agent guide,
+firmware rules, delivery and verification pages and the 081 records.
+
+- ERR-159 and ADR-104. `FirmwareRuntime::submitPayload` bypassed the
+  attached queue. The focused native test exited 1 at the FIFO depth
+  check. After routing to the queue, it passed 18/18. The stock path,
+  wire v7, schema 3 and partition table stay compatible.
+- The two-record loss case drops the first ACK and restarts both roles,
+  including the volatile duplicate filter. The test application keeps
+  the accepted ID. The replay removes the first head once and then
+  delivers the second record. The fault suite passed 17/17. Stores and
+  radios are host fixtures. Physical acceptance is NOT MEASURED.
+- Both READMEs call the LoRa nodes Clients and explain the two roles'
+  storage responsibilities. Stock activation and console mode control
+  are pending selection of a physical storage backend. No operation
+  was performed on a device.
+- The default and all-SF native suites each passed 449/449.
+  ASan and UBSan with leak detection passed 35/35 across the runtime
+  and fault injection suites. The Mbed TLS 3.6.6 source is from the
+  checksum-verified release archive.
+  [Native](../../logs/test/iteration-082-native.log) ·
+  [Sanitizers](../../logs/test/iteration-082-sanitized.log)
+- ESP32 default and application-only builds exited 0 in separate
+  directories, each with 54,128 B RAM and 468,004 B program flash.
+  Linking the queue submission path adds 500 B of flash. Inventory and
+  budgets passed. PlatformIO 6.2.0, pioarduino 55.3.311, Arduino 3.3.11,
+  RadioLib 7.8.1. [Builds](../../logs/build/iteration-082-build.log)
+- Python 3.11.7 discovery passed 263/263 with the RadioLib comparison
+  and zero skips. Consistency, claims, staged diff and secret checks
+  passed. Transcripts trim trailing spaces and omit local paths.
+  [Python](../../logs/test/iteration-082-python.log)

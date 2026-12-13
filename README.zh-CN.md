@@ -4,9 +4,9 @@
 
 [English](README.md)
 
-本研究在网关占空比受限的条件下比较工业遥测中的两种 TDMA 调度策略。ROTATION 按顺序轮询传感器。FRESHNESS 估算每次传输能让网关上最新读数的信息年龄降低多少。
+本研究在网关占空比受限的条件下比较工业遥测中的两种 TDMA 调度策略。ROTATION 按顺序轮询客户端。FRESHNESS 估算每次传输能让网关上最新读数的信息年龄降低多少。客户端是上报应用或仪表数据的 LoRa 节点。
 
-在[网关重启的 32 个传感器仿真中](docs/research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation)，FRESHNESS 降低了平均信息年龄，但各次仿真中最长交付间隔的平均值从 31,006 秒增至 32,294 秒。
+在[网关重启的 32 个客户端仿真中](docs/research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation)，FRESHNESS 降低了平均信息年龄。各次仿真中最长交付间隔的平均值从 31,006 秒增至 32,294 秒。
 
 **首对台架板卡** · 在 PIOArduino 中为两块板选择 `heltec_wifi_lora_32_V3_secure`。默认镜像使用空口 v7 和调度版本 4。[首次构建检查](docs/zh-CN/BENCH_RUNBOOK.md#flash-the-firmware)
 
@@ -51,6 +51,15 @@ T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
 ![网关控制和各客户端 DATA 共用一个射频](docs/research/figures/adaptive-architecture.svg)
 
 ![网关每帧选择一个符合空口预算的分组](docs/research/figures/rotation.svg)
+
+## 存储转发集成
+
+客户端可将样本保存在持久 FIFO 中，并在后续轮次重试队首。应用挂接已初始化的
+`PayloadQueue` 并提供 `RecordStore`。客户端启用记录头，网关挂接 `RecordSink`。
+若要在网关重启后去重，接收应用应按客户端 ID、记录流和序号持久保存记录。
+
+出厂镜像使用单个待发样本。存储转发需要两种角色的应用适配器，串口控制台目前
+不配置此功能。[应用集成](docs/zh-CN/SCHEDULED_LINK.md#integration)
 
 ## 测试方法
 

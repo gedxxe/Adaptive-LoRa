@@ -338,6 +338,7 @@ void FirmwareRuntime::command(ConsoleAction action) {
 SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length) {
     if (!link_ || loaded_.role != DeviceRole::CLIENT || rebootPending_) return SubmitResult::INACTIVE;
     if (length > loaded_.payloadCeiling) return SubmitResult::TOO_LARGE;
+    if (queue_) return queue_->submit(bytes, length, static_cast<uint64_t>(esp_timer_get_time()));
     return payload_.submit(bytes, length);
 }
 

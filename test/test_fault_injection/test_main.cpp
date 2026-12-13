@@ -273,6 +273,38 @@ void gateway_reset_before_the_ack_is_absorbed_by_the_record_id() {
     fleet.assertAllStored();
 }
 
+void lost_ack_and_two_restarts_drain_in_fifo_order() {
+    Fleet fleet(1);
+    bool cut = true;
+    fleet.net.drop = [&](MessageType type, size_t from, size_t, uint64_t) {
+        return cut && from == 0 && type == MessageType::ACK_BITMAP;
+    };
+    fleet.submit(0);
+    fleet.submit(0);
+    const auto first = fleet.stores[0].inner.records[0];
+    const auto second = fleet.stores[0].inner.records[1];
+    for (unsigned i = 0; i < 10 && fleet.app.stored.empty(); ++i) fleet.net.runFrames(1);
+    const DurableApp::Key firstKey{2, first.stream, first.sequence};
+    const DurableApp::Key secondKey{2, second.stream, second.sequence};
+    TEST_ASSERT_EQUAL_UINT(1, fleet.app.stored.count(firstKey));
+    TEST_ASSERT_EQUAL_UINT(0, fleet.app.stored.count(secondKey));
+    TEST_ASSERT_EQUAL_UINT(0, fleet.stores[0].inner.pops);
+
+    fleet.restartGateway();
+    fleet.restartClient(0);
+    TEST_ASSERT_EQUAL_UINT(2, fleet.queues[0].depth());
+    cut = false;
+    for (unsigned i = 0; i < 12 && !fleet.stores[0].inner.pops; ++i) fleet.net.runFrames(1);
+    TEST_ASSERT_EQUAL_UINT(1, fleet.stores[0].inner.pops);
+    TEST_ASSERT_EQUAL_UINT(1, fleet.app.duplicateOffers);
+    TEST_ASSERT_EQUAL_UINT(0, fleet.app.stored.count(secondKey));
+    TEST_ASSERT_EQUAL_UINT16(second.sequence, fleet.stores[0].inner.records.front().sequence);
+    fleet.net.runFrames(8);
+    TEST_ASSERT_EQUAL_UINT(2, fleet.stores[0].inner.pops);
+    TEST_ASSERT_EQUAL_UINT(1, fleet.app.stored.count(secondKey));
+    fleet.assertAllStored();
+}
+
 void repeated_brownouts_lose_nothing_durable() {
     Fleet fleet(3);
     soak::Rng rng(91);
@@ -659,6 +691,7 @@ int main() {
     RUN_TEST(late_events_never_produce_a_false_ack);
     RUN_TEST(replayed_packets_are_never_delivered);
     RUN_TEST(gateway_reset_before_the_ack_is_absorbed_by_the_record_id);
+    RUN_TEST(lost_ack_and_two_restarts_drain_in_fifo_order);
     RUN_TEST(repeated_brownouts_lose_nothing_durable);
     RUN_TEST(long_randomized_stress_keeps_every_invariant);
     RUN_TEST(soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning);

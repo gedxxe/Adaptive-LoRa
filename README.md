@@ -4,9 +4,9 @@
 
 [简体中文](README.zh-CN.md)
 
-We compare two TDMA scheduling policies for industrial telemetry under a gateway duty-cycle limit. ROTATION visits sensors in cyclic order. FRESHNESS estimates how much each transmission would reduce the age of the latest reading at the gateway.
+We compare two TDMA scheduling policies for industrial telemetry under a Gateway duty-cycle limit. ROTATION visits Clients in cyclic order. FRESHNESS estimates how much each transmission would reduce the age of the latest reading at the Gateway. A Client is the LoRa node that reports samples from an application or meter.
 
-In the [32-sensor simulation with a gateway restart](docs/research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation), FRESHNESS reduced mean age of information. The longest gap between deliveries, averaged across runs, increased from 31,006 to 32,294 seconds.
+In the [32-Client simulation with a Gateway restart](docs/research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation), FRESHNESS reduced mean age of information. The longest gap between deliveries, averaged across runs, increased from 31,006 to 32,294 seconds.
 
 **First bench pair** · Select `heltec_wifi_lora_32_V3_secure` in PIOArduino for both boards. The default image uses wire v7 and schedule 4. [First-build checklist](docs/en/BENCH_RUNBOOK.md#flash-the-firmware)
 
@@ -47,6 +47,19 @@ A Client transmits DATA only on a Grant tied to its current Request and within a
 ![Gateway control and per-Client DATA share one radio](docs/research/figures/adaptive-architecture.svg)
 
 ![A Gateway selects one airtime-feasible group per frame](docs/research/figures/rotation.svg)
+
+## Store-and-forward integration
+
+A Client can keep samples in a persistent FIFO and retry the head at a
+later roster turn. The application attaches an initialized
+`PayloadQueue` and provides its `RecordStore`. Enable the record header
+on the Client and attach a `RecordSink` on the Gateway. For deduplication
+across Gateway restarts, the receiving application keys its durable
+records by Client ID, record stream and sequence.
+
+The stock image uses a single pending sample. Store-and-forward requires
+the application adapters on both roles. The serial console does not
+configure this integration. [Application integration](docs/en/SCHEDULED_LINK.md#integration)
 
 ## Testing method
 

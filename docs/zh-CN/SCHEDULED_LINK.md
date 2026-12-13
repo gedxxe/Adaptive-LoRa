@@ -493,7 +493,7 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 
 `RecordStore::load` 按 FIFO 顺序复制缓冲区能容纳的记录，可返回复制条数或总积压量。启动时多读取一个记录位置，两种适配器均能检测超限。若积压量超过配置容量，初始化失败并保留所有记录。先恢复原容量并排空队列，再缩减容量。
 
-`submit` 立即复制字节，调用者可以马上复用缓冲区。每个样本只经由一个计数器离开队列：`delivered`、`superseded`、`evicted`、达到尝试上限的 `expired` 或 `not_admitted`。存储失败返回 `STORE_FAILED` 或计入 `store_errors`。队列从不写 NVS：`RecordStore` 是应用提供的持久 FIFO（FRAM、SD 卡或主机链路），每次追加和删除都是原子操作。`FirmwareRuntime::attachQueue` 让运行时每个循环推进一次队列。
+`submit` 立即复制字节，调用者可以马上复用缓冲区。每个样本只经由一个计数器离开队列：`delivered`、`superseded`、`evicted`、达到尝试上限的 `expired` 或 `not_admitted`。存储失败返回 `STORE_FAILED` 或计入 `store_errors`。队列从不写 NVS：`RecordStore` 是应用提供的持久 FIFO（FRAM、SD 卡或主机链路），每次追加和删除都是原子操作。`FirmwareRuntime::attachQueue` 让运行时每个循环推进一次队列。 在启动前挂接已初始化的队列。此后客户端的 `submitPayload` 使用该队列，并可返回 `QUEUE_FULL` 或 `STORE_FAILED`。启用记录头后，每个样本可用的应用载荷减少 6 字节。
 
 删除持久队首失败时，队列保留该记录并暂停提交后续记录。每帧周期最多重试一次删除，成功后才增加最终结果计数。
 存储调用失败时必须保持 FIFO 原状，并在协作循环内按有界时间返回。若删除前断电，启动后可能重发同一标识的记录（ERR-147）。

@@ -41,8 +41,8 @@ public:
     bool safeToRefreshDisplay(uint64_t now) const;
     void setup();
     void loop();
-    // A Client application may route its samples through a bounded queue.
-    // The runtime pumps it into the link each loop. The queue is not owned.
+    // Route Client submissions through a bounded queue. Attach an initialized
+    // queue before setup and keep it alive while the runtime uses it.
     void attachQueue(PayloadQueue* queue) { queue_ = queue; }
     // Opt in before setup on a Gateway whose Clients use the record header.
     // The caller owns the sink and keeps it alive for the runtime.

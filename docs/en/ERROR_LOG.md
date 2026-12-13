@@ -2802,3 +2802,13 @@ The ordered cases exercise sequence wrap, unknown feedback, and one
 removal for each accepted payload. The separate lost-ACK reset case checks
 zero removals before feedback and one removal after acceptance.
 [Red and rerun](../../logs/test/iteration-081-delivery.log)
+
+## ERR-159 — Runtime submission bypassed the attached queue
+
+Severity HIGH. Status CLOSED — VERIFIED on HOST. Iteration 082.
+A provisioned Client accepted a sample through `submitPayload` while
+its attached durable FIFO stayed empty. The runtime now forwards
+submissions to the attached queue and preserves backpressure. The
+native runtime regression failed before the fix. The rerun covers two
+accepted samples, a full queue and no pop without ACK.
+[Red and rerun](../../logs/test/iteration-082-runtime.log)
