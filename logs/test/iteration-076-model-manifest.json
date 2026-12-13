@@ -1,0 +1,387 @@
+{
+  "framework_version": "1",
+  "git_commit": "db50f041612fcbcec35660a7404d459357c85704",
+  "git_dirty": true,
+  "git_untracked_count": 0,
+  "compiler": "g++",
+  "compiler_version": "g++ (MinGW.org GCC-6.3.0-1) 6.3.0",
+  "engine_source_hash": "239162f3f68460f5b2cb48aef2aa4d529027c748ca44ea363aad9181ac6e71e7",
+  "engine_build_hash": "4d7c1a3d87ec213a62ada884345b990cd7d17ca9f3af6c3e595f32a46b08c068",
+  "engine_binary_hash": "9c18d856e29c90aa06a3622cd01c789d67adb21440283ddcbdef6d79bc7c9518",
+  "config_hash": "3177345ac4975623262558529b297b705189036599d2b6441bf1ed5ff609d564",
+  "experiment": "iteration_076_duty_population",
+  "purpose": "validation",
+  "evidence": "MODEL",
+  "policies": [
+    {
+      "sf_policy": "LEGACY",
+      "access": "ROTATION",
+      "sf_class": "production",
+      "access_class": "production"
+    },
+    {
+      "sf_policy": "LEGACY",
+      "access": "FRESHNESS",
+      "sf_class": "production",
+      "access_class": "production"
+    }
+  ],
+  "reference_policy": {
+    "sf_policy": "LEGACY",
+    "access": "ROTATION"
+  },
+  "primary_metric": "aoi_norm_mean",
+  "precision": {
+    "start": 10,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "maximum": 10
+  },
+  "bootstrap": {
+    "resamples": 1000,
+    "seed": 59001
+  },
+  "seeds_by_purpose": {
+    "calibration": [],
+    "evaluation": [],
+    "validation": [
+      2600,
+      2601,
+      2602,
+      2603,
+      2604,
+      2605,
+      2606,
+      2607,
+      2608,
+      2609
+    ]
+  },
+  "start_utc": "2026-12-13T01:10:24+00:00",
+  "end_utc": "2026-12-13T01:10:49+00:00",
+  "run_count": 240,
+  "status": "complete",
+  "scenarios": [
+    {
+      "id": "d319306de281d6f556e2c39125329a11f7313e299df99c8f5ab65b9da816c49c",
+      "file": "scenarios/d319306de281d6f556e2c39125329a11f7313e299df99c8f5ab65b9da816c49c.txt",
+      "sweeps": {
+        "population": {
+          "level": "1",
+          "order": 0
+        },
+        "phase": {
+          "level": "steady",
+          "order": 0
+        },
+        "population_phase": {
+          "level": "population=1 / phase=steady",
+          "order": 0
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "target",
+      "run_count": 20
+    },
+    {
+      "id": "5e1bb77f2ccd717454784db3e9ddd2483cb2927fdc74c772be80dbee876e43f1",
+      "file": "scenarios/5e1bb77f2ccd717454784db3e9ddd2483cb2927fdc74c772be80dbee876e43f1.txt",
+      "sweeps": {
+        "population": {
+          "level": "2",
+          "order": 1
+        },
+        "population_phase": {
+          "level": "population=2 / phase=steady",
+          "order": 2
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "target",
+      "run_count": 20
+    },
+    {
+      "id": "085686da3ad58cbb6e35cbaf5ae456cb9f5071114714f9c94961aaa156676af8",
+      "file": "scenarios/085686da3ad58cbb6e35cbaf5ae456cb9f5071114714f9c94961aaa156676af8.txt",
+      "sweeps": {
+        "population": {
+          "level": "4",
+          "order": 2
+        },
+        "population_phase": {
+          "level": "population=4 / phase=steady",
+          "order": 4
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "target",
+      "run_count": 20
+    },
+    {
+      "id": "7779ce2b0cdca03430a223463de3369a2c501fb5efe721ffa1ec15fc8da28f3e",
+      "file": "scenarios/7779ce2b0cdca03430a223463de3369a2c501fb5efe721ffa1ec15fc8da28f3e.txt",
+      "sweeps": {
+        "population": {
+          "level": "8",
+          "order": 3
+        },
+        "population_phase": {
+          "level": "population=8 / phase=steady",
+          "order": 6
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "maximum",
+      "run_count": 20
+    },
+    {
+      "id": "a0fbcfa5f91fa3dc369fa94a4a687f8fb4470c6c851200e19cdae7b1959b9272",
+      "file": "scenarios/a0fbcfa5f91fa3dc369fa94a4a687f8fb4470c6c851200e19cdae7b1959b9272.txt",
+      "sweeps": {
+        "population": {
+          "level": "32",
+          "order": 4
+        },
+        "population_phase": {
+          "level": "population=32 / phase=steady",
+          "order": 8
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "maximum",
+      "run_count": 20
+    },
+    {
+      "id": "dbbca945fe054146f4489e8420510fb58d0349d1c26dc6f17af78d2abb422d2d",
+      "file": "scenarios/dbbca945fe054146f4489e8420510fb58d0349d1c26dc6f17af78d2abb422d2d.txt",
+      "sweeps": {
+        "population": {
+          "level": "128",
+          "order": 5
+        },
+        "population_phase": {
+          "level": "population=128 / phase=steady",
+          "order": 10
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "maximum",
+      "run_count": 20
+    },
+    {
+      "id": "f52dd67bdceec2ca927b339113160daa7259a2ba58e051ce68c387ef1e060271",
+      "file": "scenarios/f52dd67bdceec2ca927b339113160daa7259a2ba58e051ce68c387ef1e060271.txt",
+      "sweeps": {
+        "phase": {
+          "level": "restart",
+          "order": 1
+        },
+        "population_phase": {
+          "level": "population=1 / phase=restart",
+          "order": 1
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "target",
+      "run_count": 20
+    },
+    {
+      "id": "6c2fab4a1efea7ef32b7a41b5f2e8efaa402c5a3e4b5aab64e860155b57b6333",
+      "file": "scenarios/6c2fab4a1efea7ef32b7a41b5f2e8efaa402c5a3e4b5aab64e860155b57b6333.txt",
+      "sweeps": {
+        "population_phase": {
+          "level": "population=2 / phase=restart",
+          "order": 3
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "target",
+      "run_count": 20
+    },
+    {
+      "id": "84d698f95bd10664f5076a4e0772a3d16ef0d97be4d0739a0b990f968a91dbf5",
+      "file": "scenarios/84d698f95bd10664f5076a4e0772a3d16ef0d97be4d0739a0b990f968a91dbf5.txt",
+      "sweeps": {
+        "population_phase": {
+          "level": "population=4 / phase=restart",
+          "order": 5
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "target",
+      "run_count": 20
+    },
+    {
+      "id": "de7f40994c3e815b1428ecd7866d4017d8219b37f41a700d13df2e5d56bed620",
+      "file": "scenarios/de7f40994c3e815b1428ecd7866d4017d8219b37f41a700d13df2e5d56bed620.txt",
+      "sweeps": {
+        "population_phase": {
+          "level": "population=8 / phase=restart",
+          "order": 7
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "maximum",
+      "run_count": 20
+    },
+    {
+      "id": "102336fa94a98f554bf7e33d8ebc38cebb1cf872cd490f7256d5b7b805e42f13",
+      "file": "scenarios/102336fa94a98f554bf7e33d8ebc38cebb1cf872cd490f7256d5b7b805e42f13.txt",
+      "sweeps": {
+        "population_phase": {
+          "level": "population=32 / phase=restart",
+          "order": 9
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "maximum",
+      "run_count": 20
+    },
+    {
+      "id": "a68111a3aa8b4b72acf14ae6991fad55bdec720350c3a6e1e20c9daa10fa3e76",
+      "file": "scenarios/a68111a3aa8b4b72acf14ae6991fad55bdec720350c3a6e1e20c9daa10fa3e76.txt",
+      "sweeps": {
+        "population_phase": {
+          "level": "population=128 / phase=restart",
+          "order": 11
+        }
+      },
+      "seeds": [
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
+      ],
+      "stop": "target",
+      "run_count": 20
+    }
+  ],
+  "engine_version": "059.1"
+}

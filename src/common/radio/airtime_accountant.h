@@ -21,7 +21,7 @@ namespace adaptive_lora {
 // counted apart.
 class AirtimeAccountant {
 public:
-    static constexpr unsigned kBucketsPerWindow = 64;
+    static constexpr unsigned kBucketsPerWindow = regulatory::kAirtimeBucketsPerWindow;
 
     void configure(const regulatory::AccessRules& rules, uint64_t bootUs);
     bool limited() const { return rules_[0].active || rules_[1].active; }

@@ -170,8 +170,9 @@ struct Feasibility {
     uint8_t group = 0;                 // Largest group the check assumes.
     uint32_t gatewayFrameTxUs = 0;
     uint32_t clientFrameTxUs = 0;
-    uint32_t gatewayFramesPerWindow = 0;  // 0: no duty-cycle rule.
-    uint64_t minFrameSpacingUs = 0;       // Average Gateway frame spacing the duty cycle allows.
+    uint32_t gatewayFramesPerWindow = 0;  // Nominally charged frames while retaining headroom.
+    uint64_t minFrameSpacingUs = 0;       // Conservative uniform Gateway cadence on the lattice.
+    uint64_t clientMinFrameSpacingUs = 0;
 };
 Feasibility scheduleFeasibility(const regulatory::AccessRules& gateway, const regulatory::AccessRules& client,
                                 uint16_t registry, uint8_t payloadCeiling);

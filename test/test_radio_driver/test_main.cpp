@@ -603,6 +603,28 @@ void test_without_rules_every_transmission_is_admitted() {
     TEST_ASSERT_TRUE(f.d.reserveFrame(0, UINT32_MAX, 15000000));
 }
 
+void test_one_percent_reusable_headroom_across_the_rolling_window() {
+    using namespace multiclient;
+    const auto& profile = *regulatory::find(regulatory::ProfileId::ID_920_923);
+    const auto rules = regulatory::accessRules(profile, true);
+    constexpr uint64_t first = 7200000000ull;
+    for (const auto frameTx : {gatewayFrameTxUs(1), clientFrameTxUs(16)}) {
+        for (const auto cadence : {360000000ull, 420000000ull}) {
+            AirtimeAccountant counter;
+            counter.configure(rules, 0);
+            for (unsigned i = 0; i < (cadence == 360000000ull ? 10u : 22u); ++i) {
+                const auto now = first + cadence * i;
+                const bool admitted = counter.reserveFrame(now, frameTx, kAdaptivePeriodUs, kTxTimeoutUs);
+                TEST_ASSERT_EQUAL(cadence == 420000000ull || i < 9, admitted);
+                if (!admitted) break;
+                TEST_ASSERT_TRUE(counter.admit(now, frameTx));
+                counter.settle(now + kAdaptivePeriodUs - 1, frameTx);
+                TEST_ASSERT_TRUE(counter.usedUs(0, now + kAdaptivePeriodUs - 1) <= rules.duty.limitUs);
+            }
+        }
+    }
+}
+
 void test_profile_packet_and_frame_budgets() {
     using namespace multiclient;
     using regulatory::ProfileId;
@@ -882,5 +904,6 @@ int main(int, char**) {
     RUN_TEST(test_admission_and_frame_headroom_boundaries);
     RUN_TEST(test_failed_stop_and_reinit_preserve_unresolved_charge);
     RUN_TEST(test_without_rules_every_transmission_is_admitted);
+    RUN_TEST(test_one_percent_reusable_headroom_across_the_rolling_window);
     return UNITY_END();
 }

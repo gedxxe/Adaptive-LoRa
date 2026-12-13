@@ -70,8 +70,8 @@ pio device monitor --port COMx --baud 115200
 3. 按 RESET 后输入 `status`，核对角色、节点 ID、凭据代次、`stored_schema=3` 和所选区域配置。
 
 安装工具核对 ESP32-S3 的保护状态、闪存容量、分区表以及板上应用与本地构建是否一致。工具只写入
-`alora_nvs`，写后回读比对。省略 `--apply` 时只检查，不写入闪存。分区为空或仅含旧分区布局留下的数据时
-直接安装。分区已有 NVS 数据时，必须加 `--replace` 才会覆盖；数据无法读取时停止。镜像含明文凭据，
+`alora_nvs`，写后回读比对。省略 `--apply` 时只检查，不写入闪存。目标为空时可直接安装。已识别的板卡更换镜像时需 `--replace`，更换身份还需 `--allow-identity-change`。
+无法确定的数据须保留，以上选项均不能覆盖。镜像含明文凭据，
 应限制访问，不得提交到 Git 或附在共享日志中。每块板只能取得自己的镜像。
 
 <a name="update-a-provisioned-network"></a>
@@ -93,8 +93,8 @@ pio device monitor --port COMx --baud 115200
 python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 ```
 
-安装工具检查默认 `nvs` 是否同时包含 `alora_v7cfg` 和 `alora_sec`。目标分区为空或只留有旧布局数据时采用此方式。
-目标已包含字节完全相同的副本时无需写入。若目标含其他 NVS 数据，保留这些数据并使用该网络的恢复流程。
+安装工具检查默认 `nvs` 是否同时包含 `alora_v7cfg` 和 `alora_sec`。目标分区为空时采用此方式。目标已有相同副本时无需写入。
+非空且无法识别时保留数据并做离线恢复；缺少 NVS 页头不能确认旧布局。
 复位后检查 `status`。当前固件读取新副本。
 架构 1 或 2 仍须增加区域射频配置后才能启动射频。默认分区已被格式化时，为整个网络配置新代次。
 [恢复网关会话](SECURE_DEPLOYMENT.md#recover-a-gateway-session)

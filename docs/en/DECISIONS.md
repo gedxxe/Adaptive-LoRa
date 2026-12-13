@@ -1312,3 +1312,25 @@ The application RecordStore must leave its FIFO unchanged on false.
 Integrations with uncertain writes must reconcile them before returning
 to the queue. A restart before retirement can replay the same record
 identity. Keep gateway acceptance separate from persistence.
+
+## ADR-097 — Refuse ambiguous preflash replacement
+
+Check the role record against its credential for all supported schemas.
+Reject unrecognized nonempty target data and invalid live NVS entries.
+Require explicit identity-change permission in addition to ordinary
+replacement and lineage checks. For the same identity, the Gateway
+counter cannot decrease. The Client floor cannot decrease under the
+same generation or Gateway signing key. A verified descendant with a
+different signing key may start a new Client session scope. Run the
+same checks for dry-run and apply. Compare every byte after write.
+
+## ADR-098 — Report a uniform rolling cadence with reusable headroom
+
+Use one existing watchdog interval of reservation headroom in frame
+feasibility and admission. Share the bucket width with the firmware
+accountant and check the Python mirror constants. Round the time to
+release a prior frame's last charge to the frame lattice. Keep nominal
+load separate. This is a planning cadence under nominal charges; it
+does not constrain the runtime calendar or imply a service SLA.
+The opt-in duty-based selector considers only credit left after the
+headroom. Keep the default rotation policy and wire unchanged.

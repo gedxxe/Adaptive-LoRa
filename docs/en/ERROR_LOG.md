@@ -2680,3 +2680,21 @@ LOW. The matching LaTeX blocks used a single backslash at each row break.
 The consistency checker only compared the two blocks. Correct the
 separators, check both blocks for single trailing backslashes, and
 compile the corrected equation with pdfLaTeX.
+
+## ERR-149 — Preflash checks allowed destructive identity and session changes
+
+HIGH. On `6448caa`, a same-generation image could lower Gateway session
+9 or a Client floor. Ordinary replacement could change the role or node,
+and unrecognized nonempty target bytes were treated as an earlier
+partition layout. A legacy image could also have mismatched role and
+credential identities. The offline installer now refuses these cases
+before write (ADR-097).
+
+## ERR-150 — Nominal airtime was reported as deployment cadence
+
+HIGH. Under a 1 % rolling rule, the analytical model accepted a 360 s
+interval for one SF10 Client with 16 B. With nominal frame charges at
+that cadence, the tenth Gateway and Client reservations were refused.
+Count the reusable watchdog headroom and the retained completion bucket.
+Use a uniform 420 s planning cadence in this example. ERR-139 physical
+evidence remains open (ADR-098).

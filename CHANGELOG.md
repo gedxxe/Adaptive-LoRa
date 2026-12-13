@@ -5,6 +5,11 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Refuse installer session rollback, ambiguous destination data and
+  unapproved identity changes. Report rolling frame cadence separately
+  from nominal load and leave reusable watchdog headroom (ADR-097,
+  ADR-098).
+
 - Keep the durable queue head in RAM until the storage removal commits.
   Failed removals hold subsequent delivery and retry at most once per
   frame period (ADR-096).

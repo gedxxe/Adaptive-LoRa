@@ -110,9 +110,10 @@ Roster MulticlientLink::nextGroup(Rotation& rotation, uint32_t frame, uint64_t n
         GatewayDutyBudget duty;
         if (gatewayAirtime_ && gatewayAirtime_->windowUs(0)) {
             const auto window = gatewayAirtime_->windowUs(0);
-            constexpr auto buckets = AirtimeAccountant::kBucketsPerWindow;
-            duty = gatewayDutyBudget(gatewayAirtime_->availableUs(now), gatewayAirtime_->limitUs(0),
-                                     gatewayAirtime_->usedUs(0, now), window, (window + buckets - 1) / buckets);
+            const auto available = gatewayAirtime_->availableUs(now);
+            const auto frameCredit = available > kTxTimeoutUs ? available - kTxTimeoutUs : 0;
+            duty = gatewayDutyBudget(frameCredit, gatewayAirtime_->limitUs(0),
+                                     gatewayAirtime_->usedUs(0, now), window, regulatory::airtimeBucketUs(window));
             params.gatewayDutyPricing = kDutyPricing;
         }
         return selectFreshness(config_.gatewayId, payloadCeiling_, profiles, requestSfs, history_, rotation.count,

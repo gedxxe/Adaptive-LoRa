@@ -56,8 +56,12 @@ or any other standard.
    check-only run opens a real port. On a host without a board use
    `python tools/install_secure_nvs.py --help` and
    `python -m unittest discover -s tools -p test_secure_provision.py -v`.
-3. Do not use `--allow-unrelated`, `--allow-reinstate` or
-   `--legacy-image` without a written reason in the run record.
+3. Document deliberate use of `--allow-unrelated`, `--allow-reinstate`,
+   `--allow-identity-change` or `--legacy-image` in the run record.
+   The installer blocks a lower Gateway counter for the same identity.
+   It also blocks a lower Client floor for the same generation or the
+   same Gateway signing key. Preserve ambiguous bytes after an interrupted
+   write and resolve them offline before retrying.
 4. Install every Client before the Gateway's first session where
    possible: a Client that has never confirmed a session answers replayed
    Beacons of any session, with backoff (RR3).

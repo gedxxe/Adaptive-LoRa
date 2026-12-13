@@ -426,3 +426,32 @@ worst-served Client needs the measured gap and recovery distribution.
 Evidence: [manifest](../../logs/test/iteration-073-model-manifest.json),
 [paired statistics](../../logs/test/iteration-073-model-stats.csv),
 [per-seed metrics](../../logs/test/iteration-073-model-runs.csv.gz).
+
+### Iteration 076 population and restart validation
+
+The [plan](../../tools/experiments/configs/iteration_076_duty_population.md)
+was registered at `db50f04`. The MODEL completed 240 runs on ten paired
+seeds for each of six populations and two phases. The steady scenario
+excludes the first three hours and has no restarts. The restart
+scenario includes a Gateway restart at hour 12. Its whole-window
+metrics include downtime. Recovery is separately measured from that
+restart to the first unique delivery at the Gateway. All restart runs
+observed recovery. The mean recovery per cell was 3,665–3,680 s.
+
+At 128 Clients, FRESHNESS versus ROTATION mean normalized AoI was
+70.96 versus 77.31 in steady state and 82.11 versus 85.25 with restart.
+All 128 Clients crossed the starvation threshold in both policies and
+phases. At 32 Clients with restart, FRESHNESS reduced mean AoI but
+worsened mean worst-client gap (32,294 versus 31,006 s) and Jain
+delivery fairness (0.722 versus 0.739). The joint service criterion
+failed. The experiment does not rank the firmware on physical uptime.
+
+The summary averages each run's statistics. A client-gap row can be
+empty when fewer than two deliveries were observed. The starvation
+metric independently includes observation edges. See the summary for
+Jain fairness, p95/p99 gaps, worst-client gaps, unique delivery,
+duplicates and the count of observed recoveries in every cell.
+[Summary](../../logs/test/iteration-076-model-summary.csv) ·
+[Paired intervals](../../logs/test/iteration-076-model-stats.csv) ·
+[Client gaps](../../logs/test/iteration-076-model-client-gaps.csv.gz) ·
+[Manifest](../../logs/test/iteration-076-model-manifest.json)

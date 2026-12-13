@@ -8,7 +8,7 @@ import re
 import sys
 import unicodedata
 
-from model_multiclient import secure_report
+from model_multiclient import AIRTIME_BUCKETS, FRAME_US, TX_HEADROOM_US, secure_report
 
 READMES = ("README.md", "README.zh-CN.md")
 GUIDES = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md")
@@ -59,7 +59,9 @@ PARTITIONS = "partitions.csv"
 NVS_PARTITION = ("alora_nvs", "data", "nvs", 0x670000, 0x5000)
 APPROVED_SETTINGS = {
     "include/project_config.h": {"kDefaultHelloIntervalMs": "3000", "kConfigSchema": "3",
-                                 "kDefaultPayloadCeiling": "32", "kSyntheticSampleBytes": "32"},
+                                 "kDefaultPayloadCeiling": "32", "kSyntheticSampleBytes": "32",
+                                 "kTxTimeoutUs": str(TX_HEADROOM_US)},
+    "include/regional_profiles.h": {"kAirtimeBucketsPerWindow": str(AIRTIME_BUCKETS)},
     "include/radio_config.h": {"defaultFrequencyKhz": "915000", "bandwidthKhz": "125.0f", "dataSf": "7", "controlSf": "9",
                                "maxDataSf": "10", "codingRateDenominator": "5", "defaultTxPowerDbm": "22",
                                "preambleSymbols": "8", "privateSyncWord": "0x12"},
@@ -69,7 +71,7 @@ APPROVED_SETTINGS = {
     "src/common/config/device_config.h": {"networkId": "1", "gatewayId": "1", "nodeId": "2",
                                           "helloIntervalMs": "kDefaultHelloIntervalMs"},
     "src/common/protocol/multiclient_protocol.h": {"kScheduleVersion": "4", "kMaxClients": "8", "kAttempts": "4",
-                                                  "kRetrySlots": "4", "kAdaptivePeriodUs": "15000000",
+                                                  "kRetrySlots": "4", "kAdaptivePeriodUs": str(FRAME_US),
                                                   "kAdaptiveTailUs": "300000", "kRadioGuardUs": "80000",
                                                   "kPopulationLimit": "128"},
     "src/common/protocol/secure_wire.h": {"wireVersion": "7", "cryptoTxBudgetUs": "40000",

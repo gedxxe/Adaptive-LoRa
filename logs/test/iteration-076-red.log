@@ -1,0 +1,22 @@
+Four production fixture regressions at 6448caa. Synthetic only.
+Command: python -m unittest with the four cases named below.
+Exit code: 1. The fixture correction preceded this run.
+
+FAIL: test_same_generation_session_drop_refused_in_preflight_and_apply (test_secure_provision.SecureInstallTests.test_same_generation_session_drop_refused_in_preflight_and_apply) (role=1, value=None, apply=False)
+FAIL: test_same_generation_session_drop_refused_in_preflight_and_apply (test_secure_provision.SecureInstallTests.test_same_generation_session_drop_refused_in_preflight_and_apply) (role=1, value=None, apply=True)
+FAIL: test_same_generation_session_drop_refused_in_preflight_and_apply (test_secure_provision.SecureInstallTests.test_same_generation_session_drop_refused_in_preflight_and_apply) (role=1, value=8, apply=False)
+FAIL: test_same_generation_session_drop_refused_in_preflight_and_apply (test_secure_provision.SecureInstallTests.test_same_generation_session_drop_refused_in_preflight_and_apply) (role=1, value=8, apply=True)
+FAIL: test_same_generation_session_drop_refused_in_preflight_and_apply (test_secure_provision.SecureInstallTests.test_same_generation_session_drop_refused_in_preflight_and_apply) (role=2, value=None, apply=False)
+FAIL: test_same_generation_session_drop_refused_in_preflight_and_apply (test_secure_provision.SecureInstallTests.test_same_generation_session_drop_refused_in_preflight_and_apply) (role=2, value=None, apply=True)
+FAIL: test_same_generation_session_drop_refused_in_preflight_and_apply (test_secure_provision.SecureInstallTests.test_same_generation_session_drop_refused_in_preflight_and_apply) (role=2, value=8, apply=False)
+FAIL: test_same_generation_session_drop_refused_in_preflight_and_apply (test_secure_provision.SecureInstallTests.test_same_generation_session_drop_refused_in_preflight_and_apply) (role=2, value=8, apply=True)
+FAIL: test_identity_replacement_requires_separate_permission (test_secure_provision.SecureInstallTests.test_identity_replacement_requires_separate_permission)
+FAIL: test_unrecognized_nonempty_destination_is_not_a_legacy_layout (test_secure_provision.SecureInstallTests.test_unrecognized_nonempty_destination_is_not_a_legacy_layout)
+FAIL: test_one_sf10_client_cannot_promise_360_seconds_at_one_percent (test_model_multiclient.RegulatoryCapacityTests.test_one_sf10_client_cannot_promise_360_seconds_at_one_percent)
+Ran 4 tests in 0.019s
+FAILED (failures=11)
+
+Separate legacy-image mismatch reproduction. Exit code: 1.
+FAIL: test_legacy_image_role_identity_must_match_credentials (test_secure_provision.SecureInstallTests.test_legacy_image_role_identity_must_match_credentials)
+Ran 1 test in 0.002s
+FAILED (failures=1)

@@ -68,14 +68,10 @@ def partition_ranges(table):
     return target[2], default[2], app[2], app[3]
 
 
-def nvs_pages(data):
-    """Count pages with a valid NVS header. Erased pages are not counted."""
-    count = 0
-    for start in range(0, len(data), SECTOR_SIZE):
-        page = data[start:start + SECTOR_SIZE]
-        if page[:4] != b"\xff" * 4 and int.from_bytes(page[28:32], "little") == crc32(page[4:28], 0xffffffff):
-            count += 1
-    return count
+def valid_page(page):
+    return (page[:4] in (b"\xf8\xff\xff\xff", b"\xfc\xff\xff\xff", b"\xfe\xff\xff\xff")
+            and page[8] in (0xFE, 0xFF)
+            and int.from_bytes(page[28:32], "little") == crc32(page[4:28], 0xffffffff))
 
 
 def nvs_is_empty(data):
@@ -95,12 +91,16 @@ def nvs_is_empty(data):
 
 
 def classify(data):
-    """empty, foreign (no NVS page, left by an earlier layout) or nvs (holds entries)."""
+    """Distinguish blank, recognizable and ambiguous destinations."""
     if data is None or len(data) != NVS_SIZE:
         return "unreadable"
     if nvs_is_empty(data):
         return "empty"
-    return "nvs" if nvs_pages(data) else "foreign"
+    for start in range(0, len(data), SECTOR_SIZE):
+        page = data[start:start + SECTOR_SIZE]
+        if page != b"\xff" * SECTOR_SIZE and not valid_page(page):
+            return "ambiguous"
+    return "nvs"
 
 
 def holds_credentials(data):
@@ -118,8 +118,7 @@ def nvs_entries(data):
         return
     for start in range(0, len(data), SECTOR_SIZE):
         page = data[start:start + SECTOR_SIZE]
-        if (page[:4] not in (b"\xf8\xff\xff\xff", b"\xfc\xff\xff\xff", b"\xfe\xff\xff\xff")
-                or int.from_bytes(page[28:32], "little") != crc32(page[4:28], 0xffffffff)):
+        if not valid_page(page):
             continue
         slot = 0
         while slot < 126:
@@ -129,6 +128,8 @@ def nvs_entries(data):
             live = ((page[32 + slot // 4] >> (2 * (slot % 4))) & 3) == 2
             valid = (1 <= span <= 126 - slot and int.from_bytes(header[4:8], "little")
                      == crc32(header[:4] + header[8:], 0xffffffff))
+            if live and not valid:
+                raise ValueError("an NVS live entry has an invalid header")
             if live and valid:
                 yield header, page[offset + 32:offset + span * 32]
             slot += span if live and valid else 1
@@ -181,15 +182,30 @@ def credential_record(data):
     if len(record) != keys_end + (PROFILE_DIGEST_BYTES if bound else 0):
         return None
     keys = record[RECORD_PREFIX_BYTES + 32:keys_end] if role == 1 else b""
+    signer = record[RECORD_PREFIX_BYTES:RECORD_PREFIX_BYTES + 65] if role == 2 else None
     return {"role": role, "network": network, "gateway": gateway, "node": node, "count": count,
             "generation": generation_id(record[12:RECORD_PREFIX_BYTES]), "keys": keys,
-            "profile_digest": record[keys_end:] if bound else None}
+            "profile_digest": record[keys_end:] if bound else None, "signer": signer}
+
+
+def check_role_identity(data, record):
+    role = nvs_blob(data, b"alora_v7cfg", b"device")
+    schemas = {24: 1, 32: 2, 36: CONFIG_SCHEMA}
+    if not role or len(role) not in schemas or struct.unpack_from("<IH", role) != (CONFIG_MAGIC, schemas[len(role)]):
+        raise ValueError("the role record has an invalid schema")
+    if config_checksum(role[:-4]) != struct.unpack_from("<I", role, len(role) - 4)[0]:
+        raise ValueError("the role record checksum is invalid")
+    if (role[6], *struct.unpack_from("<HHH", role, 8)) != (
+            record["role"], record["network"], record["node"], record["gateway"]):
+        raise ValueError("role record identity differs from the credential")
+    return role
 
 
 def check_profile_binding(image, manifest, firmware):
     record = credential_record(image)
     if record is None:
         raise ValueError("the image lacks a readable credential record")
+    role = check_role_identity(image, record)
     digest = record["profile_digest"]
     if digest is None:
         if manifest and manifest.get("format") == MANIFEST_FORMAT:
@@ -204,15 +220,10 @@ def check_profile_binding(image, manifest, firmware):
     if (digest != expected or record["generation"] != manifest.get("generation")
             or record["network"] != manifest.get("network") or record["gateway"] != manifest.get("gateway")):
         raise ValueError("credential generation or network profile differs from the manifest")
-    role = nvs_blob(image, b"alora_v7cfg", b"device")
-    if not role or len(role) != 36 or struct.unpack_from("<IH", role) != (CONFIG_MAGIC, CONFIG_SCHEMA):
+    if len(role) != 36:
         raise ValueError("profile-bound credentials require a schema 3 role record")
-    if (config_checksum(role[:32]) != struct.unpack_from("<I", role, 32)[0]
-            or role[15] & ~1 or role[27]):
-        raise ValueError("role record checksum or reserved fields are invalid")
-    if (role[6], *struct.unpack_from("<HHH", role, 8)) != (
-            record["role"], record["network"], record["node"], record["gateway"]):
-        raise ValueError("role record identity differs from the credential")
+    if role[15] & ~1 or role[27]:
+        raise ValueError("role record reserved fields are invalid")
     role_profile = {"frequency_khz": struct.unpack_from("<I", role, 20)[0],
                     "tx_power_dbm": struct.unpack_from("<b", role, 24)[0],
                     "payload_bytes": role[14], "regional_profile_id": role[25]}
@@ -228,7 +239,18 @@ def check_profile_binding(image, manifest, firmware):
         raise ValueError("the selected firmware cannot load profile-bound credentials")
 
 
-def check_lineage(current, image, manifest, *, allow_unrelated=False, allow_reinstate=False):
+def session_order(data, role):
+    namespace = b"alora_ses"
+    if namespace + b"\0" not in data:
+        return 0
+    value = nvs_blob(data, namespace, b"gateway" if role == 1 else b"floor")
+    if value is None or len(value) != 4:
+        raise ValueError("the session record could not be read safely")
+    return int.from_bytes(value, "little")
+
+
+def check_lineage(current, image, manifest, *, allow_unrelated=False, allow_reinstate=False,
+                  allow_identity_change=False):
     """Refuse an installation that would roll back a credential generation or undo a revocation."""
     board, new = credential_record(current), credential_record(image)
     if board is None and holds_credentials(current) and not allow_unrelated:
@@ -236,10 +258,17 @@ def check_lineage(current, image, manifest, *, allow_unrelated=False, allow_rein
                          "after verifying the intended replacement")
     if board is None or new is None:
         return
-    if board["generation"] == new["generation"]:
+    same_identity = all(board[field] == new[field] for field in ("role", "network", "gateway", "node"))
+    if not same_identity and not allow_identity_change:
+        raise ValueError("board identity differs from the image. Use --allow-identity-change only for deliberate reassignment")
+    same_generation = board["generation"] == new["generation"]
+    if same_identity and (same_generation or board["role"] == 1 or board["signer"] == new["signer"]):
+        if session_order(image, new["role"]) < session_order(current, board["role"]):
+            raise ValueError("the image would lower the installed session order")
+    if same_generation:
         if board["profile_digest"] != new["profile_digest"]:
             raise ValueError("the network profile changed within the same credential generation")
-        if board["role"] == new["role"] == 1 and not allow_reinstate:
+        if same_identity and board["role"] == 1 and not allow_reinstate:
             for position in range(min(board["count"], new["count"])):
                 old_key = board["keys"][16 * position:16 * position + 16]
                 new_key = new["keys"][16 * position:16 * position + 16]
@@ -270,7 +299,7 @@ def verified_manifest(path, image):
 
 
 def install(esptool, port, table, firmware, image, apply, *, replace=False, migrate=False, manifest=None,
-            allow_unrelated=False, allow_reinstate=False):
+            allow_unrelated=False, allow_reinstate=False, allow_identity_change=False):
     target_at, default_at, app_at, app_size = partition_ranges(table)
     if (len(firmware) > app_size or not firmware.startswith(b"\xe9") or b"alora_v7cfg\0" not in firmware
             or PARTITION_LABEL.encode() + b"\0" not in firmware or b"SECURE_PROFILE," not in firmware):
@@ -301,21 +330,31 @@ def install(esptool, port, table, firmware, image, apply, *, replace=False, migr
             if not holds_credentials(image):
                 raise ValueError("the default nvs partition holds no wire-v7 role and credentials to migrate")
             check_profile_binding(image, None, firmware)
+        if classify(image) != "nvs":
+            raise ValueError("the source image has ambiguous NVS data")
+        incoming = credential_record(image)
+        if session_order(image, incoming["role"]) == 0xffffffff:
+            raise ValueError("the source image has exhausted session order")
         current = esptool.read_flash(chip, target_at, NVS_SIZE, no_progress=True)
         if current == image:
             return f"The selected image is already in {PARTITION_LABEL}. No flash write was needed."
         state = classify(current)
         if state == "unreadable":
             raise ValueError(f"{PARTITION_LABEL} could not be read safely")
+        installed = credential_record(current) if state == "nvs" else None
+        if state == "ambiguous" or (state == "nvs" and installed is None):
+            raise ValueError(f"{PARTITION_LABEL} contains ambiguous data. Preserve it for offline recovery.")
+        if installed is not None:
+            check_role_identity(current, installed)
         if migrate and state == "nvs":
             raise ValueError(f"migration requires an unused {PARTITION_LABEL}. Select a generated image for replacement.")
-        check_lineage(current, image, manifest, allow_unrelated=allow_unrelated, allow_reinstate=allow_reinstate)
+        check_lineage(current, image, manifest, allow_unrelated=allow_unrelated, allow_reinstate=allow_reinstate,
+                      allow_identity_change=allow_identity_change)
         if state == "nvs" and not replace:
             raise ValueError(f"{PARTITION_LABEL} already holds NVS data. Use --replace only to rotate or "
                              "reprovision this board's credentials")
         if not apply:
-            note = {"empty": "is empty", "foreign": "holds data from an earlier layout and will be overwritten",
-                    "nvs": "holds NVS data that --replace will overwrite"}[state]
+            note = {"empty": "is empty", "nvs": "holds NVS data that --replace will overwrite"}[state]
             return f"Checks passed. {PARTITION_LABEL} {note}. Re-run with --apply to install."
         esptool.write_flash(chip, [(target_at, image)])
         if esptool.read_flash(chip, target_at, NVS_SIZE, no_progress=True) != image:
@@ -342,6 +381,8 @@ def main():
                         help="install a generation that does not descend from the one on the board")
     parser.add_argument("--allow-reinstate", action="store_true",
                         help="register a Client again that the board's Gateway record revoked")
+    parser.add_argument("--allow-identity-change", action="store_true",
+                        help="deliberately assign a different network, role or node to a recognizable board")
     args = parser.parse_args()
     esptool_dir = Path(os.environ.get("PLATFORMIO_CORE_DIR", Path.home() / ".platformio")) / "packages/tool-esptoolpy"
     if not (esptool_dir / "esptool" / "__init__.py").is_file():
@@ -367,7 +408,8 @@ def main():
         print(install(esptool, args.port, (args.build_dir / "partitions.bin").read_bytes(),
                       (args.build_dir / "firmware.bin").read_bytes(), image, args.apply,
                       replace=args.replace, migrate=args.from_default_nvs, manifest=manifest,
-                      allow_unrelated=args.allow_unrelated, allow_reinstate=args.allow_reinstate))
+                      allow_unrelated=args.allow_unrelated, allow_reinstate=args.allow_reinstate,
+                      allow_identity_change=args.allow_identity_change))
     except (OSError, RuntimeError, ValueError, KeyError) as error:
         parser.exit(1, f"Installation stopped: {error}\n")
 

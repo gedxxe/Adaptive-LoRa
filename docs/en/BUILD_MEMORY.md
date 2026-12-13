@@ -5199,3 +5199,36 @@ coverage, certification or bounded storage latency on a board.
   example. The checker now rejects any conflicting protocol token, and
   both the negative fixture and current-document check pass.
   [First CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/48993455005)
+
+## Iteration 076 preflash and scheduler audit
+
+One SOLO agent worked from `6448caa` and followed the guide, firmware
+rules and VERIFY matrix. The named offline script was absent. Production
+installer and model regression tests reproduced the four cases at the
+base. The first run included a synthetic Client tuple fixture error.
+After repairing the fixture the base ran all four tests and returned 1
+with eleven failing assertions and no fixture errors.
+[Baseline excerpt](../../logs/test/iteration-076-red.log)
+
+- HOST. Dry-run and apply refused Gateway session rollback, Client floor
+  rollback, ambiguous NVS and unintended identity changes. The separate
+  legacy role-identity regression failed before that validation. Tests
+  cover idempotence, explicit identity changes, credential rotation,
+  migration to unused NVS, a torn write and readback. [Focused checks](../../logs/test/iteration-076-focused.log)
+- HOST_SM. With one SF10 Client and 16 B, the tenth frame at 360 s
+  spacing exceeds remaining credit for both roles. A 420 s uniform
+  cadence passed over multiple windows using nominal charges. It is
+  a capacity planning value. Reusable 2 s headroom remains a
+  reservation, not a recurring charge. Physical ERR-139 remains open.
+- HOST_SM. Exercise loss separately for Beacon, Grant, bitmap ACK,
+  Request and DATA with one unaffected peer. Late Beacon completion
+  leaves Request-boost aging unchanged. Airtime refusal and missed
+  launches preserve the Rotation cursor. The adjacent suites cover SF,
+  restart, ACK loss and queue recovery.
+- MODEL. The 40-run replay matched all 48 archived iteration 073
+  statistic rows. The preregistered iteration 076 grid uses 240 runs
+  and archives 7,000 Client rows. Neither selector met the joint
+  service gate. [Results](../research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation)
+- Wire v7, schedule 4, profile limits and storage formats are unchanged.
+  No physical verification, flash, eFuse changes or TX. B8, B10 and
+  pilot acceptance stay open.

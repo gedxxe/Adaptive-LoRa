@@ -37,6 +37,11 @@ storage error. The bench runbook identifies the default wire-v7 image
 and the status fields to verify on both roles. Replaying the duty-1 %
 plan reproduced every paired statistic. [Build record](BUILD_MEMORY.md#iteration-075-firmware-and-research-reaudit)
 
+Iteration 076 hardens the installer and separates nominal frame load
+from rolling cadence. The paired MODEL grid records the failed
+starvation criterion. Bench and field verification are NOT MEASURED.
+[Build record](BUILD_MEMORY.md#iteration-076-preflash-and-scheduler-audit)
+
 The first field trial commands passed the host fixture checks. On-board
 delivery, range and timing are NOT MEASURED. [Field trial](FIELD_TRIAL.md)
 
