@@ -12,6 +12,7 @@
 #include "multiclient_link.h"
 #include "health_report.h"
 #include "record_filter.h"
+#include "flash_record_store.h"
 
 namespace adaptive_lora {
 #if __has_include(<optional>)
@@ -32,17 +33,17 @@ public:
     FirmwareRuntime(ConfigStorage& storage, RadioHardware& hardware,
                     PayloadPort::Receiver receiver = nullptr, void* context = nullptr,
                     OledStatusDisplay* display = nullptr, secure::Entropy entropy = nullptr,
-                    ConfigStorage* history = nullptr)
+                    ConfigStorage* history = nullptr, FlashRecordStore* delivery = nullptr)
         : storage_(storage), entropy_(entropy), store_(storage), radio_(hardware),
           payload_(receivePayload, this), receiver_(receiver), receiverContext_(context),
-          display_(display), restart_(history) {}
+          display_(display), restart_(history), delivery_(delivery) {}
     SubmitResult submitPayload(const uint8_t* bytes, size_t length);
     PayloadResult payloadResult() const { return payload_.result(); }
     bool safeToRefreshDisplay(uint64_t now) const;
     void setup();
     void loop();
-    // A Client application may route its samples through a bounded queue.
-    // The runtime pumps it into the link each loop. The queue is not owned.
+    // Route Client submissions through a bounded queue. Attach an initialized
+    // queue before setup and keep it alive while the runtime uses it.
     void attachQueue(PayloadQueue* queue) { queue_ = queue; }
     // Opt in before setup on a Gateway whose Clients use the record header.
     // The caller owns the sink and keeps it alive for the runtime.
@@ -62,9 +63,15 @@ private:
     void showConfig(const DeviceConfig& config, const char* scope, const char* validity, uint16_t storedSchema = 0);
     void status();
     void queueSample(uint64_t now);
+    void beginDelivery();
+    void deliveryMode(bool enabled);
+    bool safeToWriteDelivery() const;
+    size_t syntheticBytes() const;
     bool syntheticWorkload() const { return loaded_.role == DeviceRole::CLIENT && loaded_.workload == Workload::SYNTHETIC; }
     void serviceDisplay(uint64_t now);
     static SinkResult receivePayload(void* context, const PayloadDelivery& packet);
+    static SinkResult acceptRecord(void* context, const PayloadDelivery& packet);
+    bool logPayload(const PayloadDelivery& packet);
 
     void showRfProfile(const DeviceConfig& config);
     void showAirtime();
@@ -96,6 +103,10 @@ private:
     RestartGuard restart_;
     RadioSupervisor supervisor_;
     PayloadQueue* queue_ = nullptr;
+    FlashRecordStore* delivery_;
+    runtime_optional::optional<PayloadQueue> deliveryQueue_;
+    runtime_optional::optional<RecordSink> deliverySink_;
+    runtime_optional::optional<bool> nextDeliveryMode_;
     bool radioDeferred_ = false;  // RESTART_HOLD: the radio starts when the hold ends.
 };
 }  // namespace adaptive_lora

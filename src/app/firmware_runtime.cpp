@@ -73,6 +73,8 @@ void FirmwareRuntime::showAirtime() {
     log_.text(line);
 }
 void FirmwareRuntime::status() {
+    if (delivery_) log_.event("DELIVERY_MODE", loadError_ || !delivery_->healthy() ? "blocked" :
+                             nextDeliveryMode_ ? "draining" : delivery_->enabled() ? "on" : "off");
     const bool migrated = loadError_ && rfProfileMissing(loadError_) && store_.storedSchema();
     showConfig(loaded_, loadError_ ? (migrated ? "needs_rf_profile" : "inactive_defaults") : "loaded",
                loadError_ ? loadError_ : "valid", loadError_ && !migrated ? 0 : store_.storedSchema());
@@ -177,6 +179,7 @@ void FirmwareRuntime::setup() {
         else radio_.configureAirtime(gateway ? gatewayRules : clientRules,
                                      static_cast<uint64_t>(esp_timer_get_time()));
     }
+    if (!loadError_ && delivery_) beginDelivery();
     log_.begin(loaded_);
     console_.begin(loaded_);
     if (display_) display_->start(static_cast<uint64_t>(esp_timer_get_time()));
@@ -205,6 +208,7 @@ void FirmwareRuntime::startRadio() {
     if (code) return;
     link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
                   loaded_.payloadCeiling, security_, adaptDataSf);
+    if (delivery_ && delivery_->enabled()) link_->enableRecordDelivery();
     if (loaded_.role == DeviceRole::CLIENT && display_ && !display_->error())
         clientDisplayUntil_ = static_cast<uint64_t>(esp_timer_get_time()) + kClientDisplayStartupUs;
 }
@@ -249,8 +253,11 @@ void FirmwareRuntime::superviseRadio(uint64_t now) {
         log_.event("RADIO_RESTART", code ? "failed" : radioHealthName(supervisor_.health()), nullptr, nullptr, code);
         if (!code) {
             if (link_) link_->radioRestarted();
-            else link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
-                               loaded_.payloadCeiling, security_, adaptDataSf);
+            else {
+                link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
+                              loaded_.payloadCeiling, security_, adaptDataSf);
+                if (delivery_ && delivery_->enabled()) link_->enableRecordDelivery();
+            }
         }
         return;
     }
@@ -296,18 +303,23 @@ void FirmwareRuntime::command(ConsoleAction action) {
             log_.text("command=config set antenna-gain-dbi <-10.0..30.0>");
             log_.text("command=config set feeder-loss-db <0.0..30.0>");
             log_.text("command=config set band-filter none|fitted");
-            log_.text("command=probe (queue one synthetic 32-byte report on the Client)");
+            log_.text("command=probe (queue one synthetic report on the Client)");
+            if (delivery_) log_.text("command=delivery on|off (drains queued samples, then reboots)");
             break;
         }
         case ConsoleAction::STATUS: status(); break;
         case ConsoleAction::HEALTH: reportHealth(static_cast<uint64_t>(esp_timer_get_time()), true); break;
+        case ConsoleAction::DELIVERY_ON: deliveryMode(true); break;
+        case ConsoleAction::DELIVERY_OFF: deliveryMode(false); break;
         case ConsoleAction::PROBE: {
             constexpr char sample[] = "Adaptive-LoRa secure link probe!";
             static_assert(sizeof(sample) - 1 == kSyntheticSampleBytes,
                           "The link probe is one synthetic sample");
-            const auto result = submitPayload(reinterpret_cast<const uint8_t*>(sample), sizeof(sample) - 1);
+            const auto result = submitPayload(reinterpret_cast<const uint8_t*>(sample), syntheticBytes());
             log_.event("SECURE_PROBE", result == SubmitResult::QUEUED ? "queued" :
-                result == SubmitResult::BUSY ? "busy" : result == SubmitResult::TOO_LARGE ? "too_large" : "inactive");
+                result == SubmitResult::BUSY ? "busy" : result == SubmitResult::TOO_LARGE ? "too_large" :
+                result == SubmitResult::STORE_FAILED ? "store_failed" :
+                result == SubmitResult::QUEUE_FULL ? "queue_full" : "inactive");
             break;
         }
         case ConsoleAction::SHOW: {
@@ -335,34 +347,128 @@ void FirmwareRuntime::command(ConsoleAction action) {
         case ConsoleAction::NONE: break;
     }
 }
+void FirmwareRuntime::beginDelivery() {
+    if (!delivery_->begin(loaded_.networkId, loaded_.nodeId, loaded_.gatewayId, security_.generationTag())) {
+        loadError_ = "delivery_store_unavailable";
+        return;
+    }
+    if (!delivery_->enabled()) {
+        if (recordSink_ || queue_) loadError_ = "delivery_adapter_requires_on";
+        return;
+    }
+    if (loaded_.payloadCeiling <= kRecordHeaderBytes) {
+        loadError_ = "delivery_payload_ceiling";
+        return;
+    }
+    if (loaded_.role == DeviceRole::GATEWAY) {
+        if (!recordSink_) {
+            deliverySink_.emplace(loaded_.gatewayId, acceptRecord, this);
+            recordSink_ = &*deliverySink_;
+        }
+        return;
+    }
+    if (queue_) {
+        loadError_ = "delivery_queue_conflict";
+        return;
+    }
+    QueueSettings settings;
+    settings.policy = QueuePolicy::STORE_AND_FORWARD;
+    settings.attemptLimit = 0;
+    settings.recordHeader = true;
+    settings.retainNotAdmitted = true;
+    deliveryQueue_.emplace();
+    if (deliveryQueue_->begin(settings, loaded_.payloadCeiling, security_.newBoot(0), delivery_,
+                             static_cast<uint64_t>(esp_timer_get_time()))) queue_ = &*deliveryQueue_;
+    else loadError_ = "delivery_restore_failed";
+}
+
+void FirmwareRuntime::deliveryMode(bool enabled) {
+    if (!delivery_ || !delivery_->healthy() || rebootPending_) {
+        log_.event("DELIVERY_CHANGE", "unavailable");
+        return;
+    }
+    if (enabled == delivery_->enabled()) {
+        nextDeliveryMode_ = {};
+        log_.event("DELIVERY_CHANGE", "unchanged");
+        return;
+    }
+    if (enabled && loaded_.payloadCeiling <= kRecordHeaderBytes) {
+        log_.event("DELIVERY_CHANGE", "payload_ceiling");
+        return;
+    }
+    if (!enabled && recordSink_ && !deliverySink_) {
+        log_.event("DELIVERY_CHANGE", "detach_application_sink_first");
+        return;
+    }
+    nextDeliveryMode_ = enabled;
+    log_.event("DELIVERY_CHANGE", "draining");
+}
+
+bool FirmwareRuntime::safeToWriteDelivery() const {
+    return !rebootPending_ && (!radio_.initialized() ||
+        (link_ && !radio_.irqPending() && link_->idleForDelivery()));
+}
+
+size_t FirmwareRuntime::syntheticBytes() const {
+    if (!deliveryQueue_) return kSyntheticSampleBytes;
+    if (loaded_.payloadCeiling <= kRecordHeaderBytes) return 0;
+    const size_t room = loaded_.payloadCeiling - kRecordHeaderBytes;
+    return room < kSyntheticSampleBytes ? room : kSyntheticSampleBytes;
+}
+
 SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length) {
-    if (!link_ || loaded_.role != DeviceRole::CLIENT || rebootPending_) return SubmitResult::INACTIVE;
+    if (loadError_ || (!link_ && !deliveryQueue_) || loaded_.role != DeviceRole::CLIENT || rebootPending_)
+        return SubmitResult::INACTIVE;
+    if (nextDeliveryMode_) return SubmitResult::BUSY;
     if (length > loaded_.payloadCeiling) return SubmitResult::TOO_LARGE;
+    if (queue_) {
+        const auto now = static_cast<uint64_t>(esp_timer_get_time());
+        if (deliveryQueue_ && !safeToWriteDelivery()) return SubmitResult::BUSY;
+        return queue_->submit(bytes, length, now);
+    }
     return payload_.submit(bytes, length);
 }
 
 SinkResult FirmwareRuntime::receivePayload(void* context, const PayloadDelivery& packet) {
     auto& runtime = *static_cast<FirmwareRuntime*>(context);
+    if (runtime.deliverySink_) return RecordSink::deliver(runtime.recordSink_, packet);
     if (!runtime.recordSink_ && runtime.receiver_) {
         return runtime.receiver_(runtime.receiverContext_, packet) ? SinkResult::ACCEPTED : SinkResult::REFUSED;
     }
     const auto result = runtime.recordSink_ ? RecordSink::deliver(runtime.recordSink_, packet) : SinkResult::ACCEPTED;
     if (!sinkAcknowledges(result) || result == SinkResult::DUPLICATE) return result;
+    const bool logged = runtime.logPayload(packet);
+    if (runtime.recordSink_) return result;  // Diagnostics cannot veto an application decision.
+    return logged ? SinkResult::ACCEPTED : SinkResult::REFUSED;
+}
+
+SinkResult FirmwareRuntime::acceptRecord(void* context, const PayloadDelivery& packet) {
+    auto& runtime = *static_cast<FirmwareRuntime*>(context);
+    auto wireMetadata = packet;
+    wireMetadata.size += kRecordHeaderBytes;  // Match the transmitted DATA length in capture tools.
+    if (runtime.receiver_) {
+        if (!runtime.receiver_(runtime.receiverContext_, packet)) return SinkResult::REFUSED;
+        runtime.logPayload(wireMetadata);
+        return SinkResult::ACCEPTED;
+    }
+    return runtime.logPayload(wireMetadata) ? SinkResult::ACCEPTED : SinkResult::REFUSED;
+}
+
+bool FirmwareRuntime::logPayload(const PayloadDelivery& packet) {
     char line[256];
     // The secure profile never logs payload bytes.
     const int written = std::snprintf(line, sizeof(line),
         "event=APP_PAYLOAD,source_id=%u,boot_id=%" PRIu32 ",frame_id=%" PRIu32 ",bytes=%u",
         unsigned(packet.source), packet.clientBoot, packet.frame, unsigned(packet.size));
-    auto& log = runtime.log_;
-    const auto drops = log.dropped();
-    if (written >= 0 && size_t(written) < sizeof(line)) log.text(line);
-    if (runtime.recordSink_) return result;  // Diagnostics cannot veto an application decision.
-    return written >= 0 && size_t(written) < sizeof(line) && log.dropped() == drops ?
-        SinkResult::ACCEPTED : SinkResult::REFUSED;
+    const auto drops = log_.dropped();
+    if (written < 0 || size_t(written) >= sizeof(line)) return false;
+    log_.text(line);
+    return log_.dropped() == drops;
 }
 
 void FirmwareRuntime::queueSample(uint64_t now) {
-    if (!syntheticWorkload() || now < nextReport_) return;
+    if (!syntheticWorkload() || now < nextReport_ || nextDeliveryMode_ || rebootPending_) return;
+    if (deliveryQueue_ && !safeToWriteDelivery()) return;
     nextReport_ = now + uint64_t(loaded_.helloIntervalMs) * 1000;
     if (payload_.pending()) return;
     char sample[sizeof("ID=0000|SEQ=0000|MSG=HELLO WORLD")];
@@ -371,7 +477,7 @@ void FirmwareRuntime::queueSample(uint64_t now) {
     const int length = std::snprintf(sample, sizeof(sample), "ID=%04X|SEQ=%04X|MSG=HELLO WORLD",
         unsigned(loaded_.nodeId), unsigned(sampleSequence_));
     if (length == static_cast<int>(sizeof(sample) - 1) &&
-        submitPayload(reinterpret_cast<const uint8_t*>(sample), sizeof(sample) - 1) == SubmitResult::QUEUED)
+        submitPayload(reinterpret_cast<const uint8_t*>(sample), syntheticBytes()) == SubmitResult::QUEUED)
         ++sampleSequence_;
 }
 
@@ -387,16 +493,29 @@ void FirmwareRuntime::loop() {
         }
     }
     if (link_ && !clientDisplayUntil_) {
-        queueSample(appNow);
-        if (queue_ && loaded_.role == DeviceRole::CLIENT) queue_->pump(payload_, appNow);
-        link_->update(appNow, event, !rebootPending_);
-    }
+        if (!deliveryQueue_) {
+            queueSample(appNow);
+            if (queue_ && loaded_.role == DeviceRole::CLIENT) queue_->pump(payload_, appNow);
+            link_->update(appNow, event, !rebootPending_);
+        } else {
+            link_->update(appNow, event, !rebootPending_);
+            if (safeToWriteDelivery()) {
+                queue_->pump(payload_, static_cast<uint64_t>(esp_timer_get_time()));
+                queueSample(static_cast<uint64_t>(esp_timer_get_time()));
+            }
+        }
+    } else if (deliveryQueue_ && !loadError_) queueSample(appNow);
     if (!clientDisplayUntil_) superviseRadio(appNow);
     for (unsigned budget = 0; budget < kConsoleBytesPerLoop && Serial.available(); ++budget)
         command(console_.feed(static_cast<char>(Serial.read())));
+    if (nextDeliveryMode_ && !payload_.pending() && !delivery_->depth()) rebootPending_ = true;
     if (rebootPending_ && !rebootStopped_ && !radio_.transmitting()) {
-        const int16_t code = radio_.stop();
+        const int16_t code = radio_.initialized() ? radio_.stop() : 0;
         log_.event(code ? "RADIO_ERROR" : "REBOOT", code ? "standby_failed_restarting" : "radio_stopped", nullptr, nullptr, code);
+        if (nextDeliveryMode_) {
+            const bool saved = !code && delivery_->setEnabled(*nextDeliveryMode_);
+            log_.event("DELIVERY_CHANGE", saved ? "saved" : "save_failed");
+        }
         rebootStopped_ = true;
         rebootAt_ = micros() + kRebootSettleUs;
     }

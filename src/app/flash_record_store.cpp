@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "flash_record_store.h"
+#include <algorithm>
+#include <cstring>
+
+namespace adaptive_lora {
+namespace {
+constexpr uint32_t kFormat = 0x31465141;  // AQF1.
+constexpr uint32_t kCommitted = 0xA5C34B96;
+constexpr uint8_t kSectors = kDeliverySize / kDeliverySectorSize;
+constexpr size_t kHeader = 20, kRecord = 7 + multiclient::kMaxData;
+constexpr size_t kChecksum = (kHeader + kPayloadQueueDepth * kRecord + 3) & ~size_t(3);
+constexpr size_t kSeal = kChecksum + 4, kSnapshot = kSeal + 4;
+static_assert(kSectors >= 2 && kDeliverySize % kDeliverySectorSize == 0 && kSnapshot <= kDeliverySectorSize);
+
+uint32_t checksum(const uint8_t* data) {
+    uint32_t value = 2166136261u;
+    for (size_t i = 0; i < kChecksum; ++i) value = (value ^ data[i]) * 16777619u;
+    return value;
+}
+bool valid(const uint8_t* image) {
+    if (get32(image) != kFormat || get32(image + kChecksum) != checksum(image) ||
+        !get32(image + 4) || image[18] > kPayloadQueueDepth || image[19] > 1 ||
+        (!image[19] && image[18])) return false;
+    for (uint8_t i = 0; i < image[18]; ++i) {
+        const auto* entry = image + kHeader + i * kRecord;
+        if (!get32(entry) || entry[6] > multiclient::kMaxData) return false;
+    }
+    return true;
+}
+}
+
+bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, uint32_t generation) {
+    healthy_ = false;
+    serial_ = count_ = 0;
+    enabled_ = true;
+    network_ = network;
+    node_ = node;
+    gateway_ = gateway;
+    generation_ = generation;
+    if (!flash_.open()) return false;
+    uint8_t image[kSnapshot];
+    uint8_t damaged = kSectors;
+    uint32_t damagedSerial = 0;
+    bool unexpectedUncommitted = false;
+    for (uint8_t slot = 0; slot < kSectors; ++slot) {
+        if (!flash_.read(uint32_t(slot) * kDeliverySectorSize, image, sizeof(image))) return false;
+        if (get32(image + kSeal) != kCommitted) {
+            const bool blank = std::all_of(image, image + sizeof(image), [](uint8_t v) { return v == 0xff; });
+            const auto firstWord = get32(image);
+            // A factory-blank partition or a torn first snapshot can start
+            // empty. Never initialize over unrelated storage data.
+            if (!blank && (slot != 0 || (firstWord & kFormat) != kFormat)) unexpectedUncommitted = true;
+            continue;
+        }
+        const uint32_t serial = get32(image + 4);
+        if (!valid(image) || (serial - 1) % kSectors != slot) {
+            if (damaged != kSectors) return false;
+            damaged = slot;
+            damagedSerial = serial;
+            continue;
+        }
+        if (serial <= serial_) continue;
+        serial_ = serial;
+        slot_ = slot;
+    }
+    // An interrupted erase can damage the old snapshot in the next slot.
+    // Never fall back past a damaged commit claiming to be newer.
+    if (damaged != kSectors &&
+        (!serial_ || damaged != (slot_ + 1) % kSectors ||
+         (damagedSerial != UINT32_MAX && damagedSerial >= serial_))) return false;
+    if (!serial_) return healthy_ = !unexpectedUncommitted;
+    if (!flash_.read(uint32_t(slot_) * kDeliverySectorSize, image, sizeof(image)) ||
+        !valid(image) || get32(image + kSeal) != kCommitted || get32(image + 4) != serial_) return false;
+    const bool scoped = get32(image + 8) == generation_ && get16(image + 12) == network_ &&
+        get16(image + 14) == node_ && get16(image + 16) == gateway_;
+    if (!scoped && image[18]) return false;
+    if (scoped) {
+        enabled_ = image[19];
+        count_ = image[18];
+        for (uint8_t i = 0; i < count_; ++i) {
+            const auto* entry = image + kHeader + i * kRecord;
+            auto& record = records_[i];
+            record.stream = get32(entry);
+            record.sequence = get16(entry + 4);
+            record.size = entry[6];
+            std::memcpy(record.bytes, entry + 7, record.size);
+        }
+    }
+    return healthy_ = true;
+}
+
+bool FlashRecordStore::commit(bool enabled, bool drop, const StoredRecord* add) {
+    if (!healthy_ || serial_ == UINT32_MAX) return false;
+    const uint8_t next = serial_ ? (slot_ + 1) % kSectors : 0;
+    const uint32_t at = uint32_t(next) * kDeliverySectorSize;
+    const uint8_t kept = count_ - unsigned(drop);
+    const uint8_t count = kept + unsigned(add != nullptr);
+    uint8_t image[kSnapshot]{};
+    put32(image, kFormat);
+    put32(image + 4, serial_ + 1);
+    put32(image + 8, generation_);
+    put16(image + 12, network_);
+    put16(image + 14, node_);
+    put16(image + 16, gateway_);
+    image[18] = count;
+    image[19] = enabled;
+    for (uint8_t i = 0; i < count; ++i) {
+        const auto& record = i < kept ? records_[i + unsigned(drop)] : *add;
+        auto* entry = image + kHeader + i * kRecord;
+        put32(entry, record.stream);
+        put16(entry + 4, record.sequence);
+        entry[6] = record.size;
+        std::memcpy(entry + 7, record.bytes, record.size);
+    }
+    put32(image + kChecksum, checksum(image));
+    uint8_t check[kSnapshot];
+    if (!flash_.erase(at) || !flash_.write(at, image, kSeal) ||
+        !flash_.read(at, check, sizeof(check)) || std::memcmp(image, check, kSeal) ||
+        get32(check + kSeal) != UINT32_MAX) return false;
+    put32(image + kSeal, kCommitted);
+    // The return from a flash program can be uncertain. Read the commit
+    // back before changing RAM. On unreadable or corrupt state stop I/O.
+    flash_.write(at + kSeal, image + kSeal, 4);
+    if (!flash_.read(at, check, sizeof(check)) || std::memcmp(image, check, kSeal)) {
+        healthy_ = false;
+        return false;
+    }
+    if (get32(check + kSeal) != kCommitted) return false;
+    if (drop) for (uint8_t i = 0; i < kept; ++i) records_[i] = records_[i + 1];
+    if (add) records_[kept] = *add;
+    count_ = count;
+    slot_ = next;
+    ++serial_;
+    enabled_ = enabled;
+    return true;
+}
+
+bool FlashRecordStore::append(const StoredRecord& record) {
+    return enabled_ && count_ < kPayloadQueueDepth && record.stream && record.size <= multiclient::kMaxData &&
+        commit(true, false, &record);
+}
+bool FlashRecordStore::popFront() { return count_ && commit(true, true, nullptr); }
+size_t FlashRecordStore::load(StoredRecord* out, size_t capacity) {
+    if (!healthy_) return SIZE_MAX;
+    std::copy_n(records_, std::min<size_t>(count_, capacity), out);
+    return count_;
+}
+bool FlashRecordStore::setEnabled(bool enabled) {
+    return healthy_ && (enabled == enabled_ || (!count_ && commit(enabled, false, nullptr)));
+}
+}

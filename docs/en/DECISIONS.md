@@ -1382,3 +1382,27 @@ startup scratch. Reject any count above capacity before using a record.
 Adapters can return the copied prefix length or the FIFO's total length.
 Both must copy the entire prefix that fits without mutating the FIFO.
 This supersedes the count convention in ADR-102.
+
+## ADR-104 — Route Client submissions through the attached queue
+
+An application attaches an initialized queue before setup.
+`submitPayload` uses that queue when present and propagates its result.
+This lets a durable store confirm acceptance before the application
+receives `QUEUED`. Stock images still use the single-sample port.
+
+## ADR-105 — Keep delivery records in a dedicated flash partition
+
+Add `alora_fifo` at `0x680000` with 256 KiB of previously unused flash.
+Keep the original firmware, NVS and coredump ranges. One complete,
+checksummed snapshot occupies one sector. Write the commit marker last
+and keep the previous committed sector until the next state is confirmed.
+Bind nonempty records to the network, node, Gateway and credential
+generation. Stop on an unreadable commit. No per-sample NVS writes.
+
+Enable managed record delivery by default. Authenticate configuration
+version `0x0100` using the existing wire-v7 inner header field. Legacy
+delivery retains zero, and peers with different values refuse each other.
+A mode change drains pending records, persists the new setting after
+radio standby and reboots. The Gateway's built-in filter is volatile.
+For durable Gateway acknowledgment the application owns durable storage
+and duplicate suppression across restarts.

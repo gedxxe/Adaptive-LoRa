@@ -937,11 +937,13 @@ void without_record_sink_a_resent_sample_is_delivered_twice() {
 void store_and_forward_record_is_delivered_once_across_a_client_reset() {
     Recorded gw;
     bool lose = false;
-    LinkPair net(1, RecordSink::deliver, &gw.records);
+    LinkPair net(1, RecordSink::deliver, &gw.records, 0, nullptr, kFirmwareSchedulerRule, true);
     net.drop = [&](MessageType type, size_t, size_t to, uint64_t) {
         return lose && to == 1 && type == MessageType::ACK_BITMAP;
     };
-    MemoryRecordStore store;
+    MemoryDeliveryFlash flash;
+    FlashRecordStore store(flash);
+    TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
     auto qs = settings(QueuePolicy::STORE_AND_FORWARD, 4, OverflowRule::REJECT_NEW, 0, true);
     PayloadQueue queue;
     TEST_ASSERT_TRUE(queue.begin(qs, 32, 0xAAAA, &store));
@@ -951,21 +953,134 @@ void store_and_forward_record_is_delivered_once_across_a_client_reset() {
     lose = true;
     for (unsigned i = 0; i < 20 && gw.app.payloads.empty(); ++i) net.runFrames(1);
     TEST_ASSERT_EQUAL_UINT(1, gw.app.payloads.size());
-    TEST_ASSERT_EQUAL_UINT(0, store.pops);
-    TEST_ASSERT_EQUAL_UINT(1, store.records.size());
+    TEST_ASSERT_EQUAL_UINT(1, store.depth());
     // The Client resets before it learns the outcome; the record is durable.
     net.restart(1);
+    FlashRecordStore restored(flash);
+    TEST_ASSERT_TRUE(restored.begin(1, 2, 1, 123));
     PayloadQueue rebooted;
-    TEST_ASSERT_TRUE(rebooted.begin(qs, 32, 0xBBBB, &store));
+    TEST_ASSERT_TRUE(rebooted.begin(qs, 32, 0xBBBB, &restored));
     TEST_ASSERT_EQUAL_UINT32(1, rebooted.counters().restored);
     net.client().queue = &rebooted;
     lose = false;
     for (unsigned i = 0; i < 8 && !rebooted.counters().delivered; ++i) net.runFrames(1);
     TEST_ASSERT_EQUAL_UINT32(1, rebooted.counters().delivered);
-    TEST_ASSERT_TRUE(store.records.empty());
-    TEST_ASSERT_EQUAL_UINT(1, store.pops);
+    TEST_ASSERT_EQUAL_UINT(0, restored.depth());
+    FlashRecordStore afterAck(flash);
+    TEST_ASSERT_TRUE(afterAck.begin(1, 2, 1, 123));
+    TEST_ASSERT_EQUAL_UINT(0, afterAck.depth());
     TEST_ASSERT_EQUAL_UINT(1, gw.app.payloads.size());
     TEST_ASSERT_EQUAL_UINT32(1, gw.records.counters().duplicates);
+}
+
+void flash_commit_faults_recover_only_complete_snapshots() {
+    // Test cut body, cut marker and a fully written marker whose driver
+    // returned an error. Test append and the destructive pop path.
+    for (bool pop : {false, true}) {
+        for (unsigned cut : {0u, 1u, 2u, 3u}) {
+            MemoryDeliveryFlash flash;
+            FlashRecordStore store(flash);
+            TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+            StoredRecord a, b;
+            a.stream = b.stream = 99;
+            b.sequence = 1;
+            TEST_ASSERT_TRUE(store.append(a));
+            if (pop) TEST_ASSERT_TRUE(store.append(b));
+            flash.cutWrite = flash.writes + (cut == 0 ? 1 : 2);
+            flash.writePrefix = cut == 0 ? 20 : cut == 3 ? 4 : cut;
+            const bool committed = pop ? store.popFront() : store.append(b);
+            TEST_ASSERT_EQUAL(cut == 3, committed);
+            FlashRecordStore rebooted(flash);
+            TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
+            StoredRecord records[2];
+            TEST_ASSERT_EQUAL_UINT(committed == pop ? 1 : 2, rebooted.load(records, 2));
+            TEST_ASSERT_EQUAL_UINT16(pop && committed ? 1 : 0, records[0].sequence);
+            if (committed != pop) TEST_ASSERT_EQUAL_UINT16(1, records[1].sequence);
+        }
+    }
+}
+
+void flash_reuse_and_mode_preserve_identity() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore store(flash);
+    TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+    TEST_ASSERT_TRUE(store.enabled());
+    TEST_ASSERT_EQUAL_UINT(0, flash.erases);
+    StoredRecord record;
+    record.stream = 11;
+    for (unsigned i = 0; i < kDeliverySize / kDeliverySectorSize; ++i) {
+        TEST_ASSERT_TRUE(store.append(record));
+        TEST_ASSERT_FALSE(store.setEnabled(false));
+        TEST_ASSERT_TRUE(store.popFront());
+    }
+    flash.erasePrefix = 24;
+    TEST_ASSERT_FALSE(store.append(record));
+    FlashRecordStore afterCut(flash);
+    TEST_ASSERT_TRUE(afterCut.begin(1, 2, 1, 123));
+    TEST_ASSERT_EQUAL_UINT(0, afterCut.depth());
+    flash.erasePrefix = kDeliverySectorSize;
+    TEST_ASSERT_TRUE(afterCut.setEnabled(false));
+    FlashRecordStore off(flash);
+    TEST_ASSERT_TRUE(off.begin(1, 2, 1, 123));
+    TEST_ASSERT_FALSE(off.enabled());
+    TEST_ASSERT_FALSE(off.append(record));
+    TEST_ASSERT_TRUE(off.setEnabled(true));
+    TEST_ASSERT_TRUE(off.append(record));
+    FlashRecordStore wrongScope(flash);
+    TEST_ASSERT_FALSE(wrongScope.begin(1, 2, 1, 124));
+    TEST_ASSERT_TRUE(off.popFront());
+}
+
+void flash_unreadable_commit_blocks_further_mutation() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore store(flash);
+    TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+    StoredRecord record;
+    record.stream = 9;
+    flash.readFailAfterWrite = 2;
+    TEST_ASSERT_FALSE(store.append(record));
+    TEST_ASSERT_FALSE(store.healthy());
+    TEST_ASSERT_FALSE(store.append(record));
+    TEST_ASSERT_EQUAL_UINT(1, flash.erases);
+    flash.readFailAfterWrite = 0;
+    FlashRecordStore rebooted(flash);
+    TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
+    TEST_ASSERT_EQUAL_UINT(1, rebooted.depth());
+}
+
+void durable_head_survives_peer_refusal() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore store(flash);
+    TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+    PayloadQueue queue;
+    auto config = settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 0, true);
+    config.retainNotAdmitted = true;
+    TEST_ASSERT_TRUE(queue.begin(config, 32, 19, &store));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 10)));
+    PayloadPort port;
+    queue.pump(port);
+    for (unsigned i = 0; i <= UINT8_MAX; ++i) {
+        finish(port, PayloadResult::NOT_ADMITTED);
+        queue.pump(port);
+        TEST_ASSERT_EQUAL_UINT(1, store.depth());
+    }
+    TEST_ASSERT_EQUAL_UINT8(UINT8_MAX, queue.headAttempts());
+    finish(port, PayloadResult::ACCEPTED);
+    queue.pump(port);
+    TEST_ASSERT_EQUAL_UINT(0, store.depth());
+}
+
+void mismatched_delivery_mode_cannot_acknowledge_samples() {
+    for (bool gatewayOn : {false, true}) {
+        App app;
+        LinkPair net(1, App::sink, &app);
+        (gatewayOn ? net.gateway() : net.client()).link->enableRecordDelivery();
+        submitSample(net.client(), 11);
+        net.runFrames(6);
+        TEST_ASSERT_EQUAL_UINT(0, net.clientDataTx);
+        TEST_ASSERT_TRUE(app.payloads.empty());
+        TEST_ASSERT_TRUE(net.client().port->pending());
+    }
 }
 // Host-only resource figures for docs/en/OPERATIONS.md#resource-analysis:
 // object sizes on this host and host time per operation. Neither is an
@@ -1048,6 +1163,11 @@ int main() {
     RUN_TEST(lost_ack_resend_reaches_the_application_once);
     RUN_TEST(without_record_sink_a_resent_sample_is_delivered_twice);
     RUN_TEST(store_and_forward_record_is_delivered_once_across_a_client_reset);
+    RUN_TEST(mismatched_delivery_mode_cannot_acknowledge_samples);
+    RUN_TEST(flash_commit_faults_recover_only_complete_snapshots);
+    RUN_TEST(flash_reuse_and_mode_preserve_identity);
+    RUN_TEST(flash_unreadable_commit_blocks_further_mutation);
+    RUN_TEST(durable_head_survives_peer_refusal);
     RUN_TEST(resource_report_host_only);
     return UNITY_END();
 }

@@ -5424,3 +5424,87 @@ The next commit extends compatibility without replacing that tree in history.
   and trailing spaces. [Python](../../logs/test/iteration-081-python.log)
 - Consistency, claims and staged diff and source secret checks exited 0.
   The PR records the matching GitHub Actions run.
+
+## Iteration 082 Client queue integration
+
+2026-12-13 WIB. SOLO on `codex/082-durable-delivery`, based on fetched
+`32b0ae763b02d174f8f49a85e01dc0c4f31f1d86`. Read the agent guide,
+firmware rules, delivery and verification pages and the 081 records.
+
+- ERR-159 and ADR-104. `FirmwareRuntime::submitPayload` bypassed the
+  attached queue. The focused native test exited 1 at the FIFO depth
+  check. After routing to the queue, it passed 18/18. The stock path,
+  wire v7, schema 3 and partition table stay compatible.
+- The two-record loss case drops the first ACK and restarts both roles,
+  including the volatile duplicate filter. The test application keeps
+  the accepted ID. The replay removes the first head once and then
+  delivers the second record. The fault suite passed 17/17. Stores and
+  radios are host fixtures. Physical acceptance is NOT MEASURED.
+- Both READMEs call the LoRa nodes Clients and explain the two roles'
+  storage responsibilities. Stock activation and console mode control
+  are pending selection of a physical storage backend. No operation
+  was performed on a device.
+- The default and all-SF native suites each passed 449/449.
+  ASan and UBSan with leak detection passed 35/35 across the runtime
+  and fault injection suites. The Mbed TLS 3.6.6 source is from the
+  checksum-verified release archive.
+  [Native](../../logs/test/iteration-082-native.log) ·
+  [Sanitizers](../../logs/test/iteration-082-sanitized.log)
+- ESP32 default and application-only builds exited 0 in separate
+  directories, each with 54,128 B RAM and 468,004 B program flash.
+  Linking the queue submission path adds 500 B of flash. Inventory and
+  budgets passed. PlatformIO 6.2.0, pioarduino 55.3.311, Arduino 3.3.11,
+  RadioLib 7.8.1. [Builds](../../logs/build/iteration-082-build.log)
+- Python 3.11.7 discovery passed 263/263 with the RadioLib comparison
+  and zero skips. Consistency, claims, staged diff and secret checks
+  passed. Transcripts trim trailing spaces and omit local paths.
+  [Python](../../logs/test/iteration-082-python.log)
+
+## Iteration 083 internal flash delivery
+
+2026-12-13 WIB. SOLO follow-up on `codex/082-durable-delivery` after the
+owner chose internal storage. Reviewed the firmware, console, layout,
+installer, verification and application delivery contract.
+
+- ADR-105. Add `alora_fifo` in unused flash at `0x680000`, 256 KiB.
+  Original firmware and NVS ranges and credential schema stay intact.
+  The installer accepts the new range and never targets it for NVS writes.
+- The Client's journal writes and verifies a complete snapshot before
+  programming its commit marker. The Client keeps the durable FIFO
+  head across unknown feedback or inadmissible length. Host fixtures
+  cut body, marker and erase operations and simulate unreadable
+  readback. An end-to-end host test restores the flash FIFO after
+  dropping ACKs and rebooting the Client.
+- Both roles default to record mode. Authenticate the mode in the
+  existing wire v7 header. Mode mismatch refuses transmission of
+  application records. The OFF mode retains the legacy header bytes.
+  Console changes pause submissions, preserve the backlog and save
+  only after radio standby. The Gateway stock receiver accepts
+  diagnostic metadata. Durable acceptance across Gateway restarts
+  still needs a durable application sink.
+- The earlier focused run exposed test harness mistakes. Two assertions
+  assumed the event and result were adjacent in a structured log.
+  A Python test accidentally inherited the legacy install test's
+  idempotence assertion after it was moved. Corrected these tests
+  without changing the expected delivery or install behavior.
+- No device used. Physical flash write timings, power cuts, wear and
+  Gateway application durability remain NOT MEASURED under B11.
+- ERR-160. The radio-down test returned INACTIVE before the fix.
+  Buffering in managed mode now works during an initialization failure
+  without a call to START_TX. The first harness build used the wrong
+  fake-radio counter field. The corrected failing test and the 22-case
+  passing runtime rerun are in the [runtime transcript](../../logs/test/iteration-083-runtime.log).
+- Three isolated ESP32 builds passed budget and inventory checks at
+  58,624 B static RAM and 472,564 B program flash each. This is
+  +4,496 B RAM and +4,560 B flash versus iteration 082. The ESP32
+  partition binary matches all prior offsets and sizes and adds
+  only `alora_fifo`. PlatformIO 6.2.0, pioarduino 55.3.311, Arduino
+  3.3.11 and RadioLib 7.8.1. [Builds](../../logs/build/iteration-083-build.log)
+- Native default and all SF options each passed 458/458 with the
+  checksum-verified Mbed TLS 3.6.6. Python 3.11.7 passed 265/265 with
+  the RadioLib comparison. No skips. ASan, UBSan and leak detection
+  passed 81/81. Consistency, claims, inventory, staged diff and secret
+  scan passed. Logs trim local paths and trailing spaces.
+  [Native](../../logs/test/iteration-083-native.log) ·
+  [Python](../../logs/test/iteration-083-python.log) ·
+  [Sanitizers](../../logs/test/iteration-083-sanitized.log)

@@ -372,6 +372,7 @@ Frame MulticlientLink::frame(MessageType type, uint16_t sequence) const {
     f.bootId = boot_;
     f.frameId = frameId_;
     f.sequence = sequence;
+    f.configVersion = configVersion_;
     f.scheduleVersion = kScheduleVersion;
     return f;
 }
@@ -441,6 +442,7 @@ bool MulticlientLink::replacesUnconfirmedAnchor(uint64_t start, uint32_t frame) 
 
 bool MulticlientLink::expectedSecurePacket(const RadioEvent& event, uint64_t at) const {
     if (event.length < kHeaderSize || get16(event.bytes + 6) != config_.networkId ||
+        get16(event.bytes + 22) != configVersion_ ||
         get16(event.bytes + 24) != kScheduleVersion) return false;
     const auto type = static_cast<MessageType>(event.bytes[3]);
     if (config_.role == DeviceRole::GATEWAY) {

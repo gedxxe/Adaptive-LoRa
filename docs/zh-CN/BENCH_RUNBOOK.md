@@ -19,6 +19,8 @@
 
 首次台架测试在 PIOArduino 中选择 **`heltec_wifi_lora_32_V3_secure`**，使用默认选项。
 两块板共用空口 v7、调度版本 4 的镜像，凭据决定板卡角色。`native` 在主机上运行。
+两种角色均使用配套分区表上传，并用 `status` 核对 `DELIVERY_MODE` 一致。记录模式默认开启。
+若要与早期原始载荷采集比较，两端均执行 `delivery off` 并记录所用模式。[交付模式](CONFIGURATION.md#delivery-mode)
 使用无自定义选项的干净构建环境，为两块板只构建一次。上传后核对 `STATUS` 中的
 `protocol=7` 和 `SECURE_PROFILE` 中的 `schedule_version=4`。核对网关
 `SCHEDULE_CONFIG` 中的 `scheduler=ROTATION` 和 `adr_options=none`。

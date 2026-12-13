@@ -99,6 +99,10 @@ ConsoleAction ProvisioningConsole::execute() {
         if (!std::strcmp(tokens[1], "show")) return ConsoleAction::SHOW;
         if (!std::strcmp(tokens[1], "save")) return ConsoleAction::SAVE;
     }
+    if (count == 2 && !std::strcmp(tokens[0], "delivery")) {
+        if (!std::strcmp(tokens[1], "on")) return ConsoleAction::DELIVERY_ON;
+        if (!std::strcmp(tokens[1], "off")) return ConsoleAction::DELIVERY_OFF;
+    }
     error_ = "invalid_command";
     if (count != 4 || std::strcmp(tokens[0], "config") || std::strcmp(tokens[1], "set"))
         return ConsoleAction::ERROR;

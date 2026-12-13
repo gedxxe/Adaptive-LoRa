@@ -11,6 +11,7 @@
 #include <string>
 #include "app/firmware_runtime.h"
 #include "../support/fake_radio_hardware.h"
+#include "../support/fault_storage.h"
 #include "../support/link_pair.h"
 #include "../support/soak_network.h"
 
@@ -103,12 +104,119 @@ struct Device {
     FakeRadioHardware radio;
     OledStatusDisplay panel;
     FirmwareRuntime runtime;
-    explicit Device(bool display = false)
-        : runtime(nvs, radio, nullptr, nullptr, display ? &panel : nullptr, soak::soakEntropy) {}
+    explicit Device(bool display = false, FlashRecordStore* delivery = nullptr)
+        : runtime(nvs, radio, nullptr, nullptr, display ? &panel : nullptr, soak::soakEntropy, nullptr, delivery) {}
     void loops(unsigned count) { for (unsigned i = 0; i < count; ++i) runtime.loop(); }
     void type(const char* text) { TEST_ASSERT_TRUE(Serial.inject(text, std::strlen(text))); }
     bool logged(const char* token) const { return Serial.output.find(token) != std::string::npos; }
+    bool loggedResult(const char* event, const char* result) const {
+        const auto prefix = std::string("event=") + event + ",";
+        const auto suffix = std::string(",result=") + result + "\n";
+        auto p = Serial.output.find(prefix);
+        while (p != std::string::npos) {
+            const auto r = Serial.output.find(suffix, p);
+            if (r != std::string::npos && r < Serial.output.find('\n', p)) return true;
+            p = Serial.output.find(prefix, p + prefix.size());
+        }
+        return false;
+    }
 };
+
+void client_submission_uses_attached_durable_queue() {
+    host_clock::set(0);
+    Device device;
+    device.nvs.provision(role(DeviceRole::CLIENT, 2));
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    QueueSettings settings;
+    settings.policy = QueuePolicy::STORE_AND_FORWARD;
+    settings.attemptLimit = 0;
+    settings.recordHeader = true;
+    settings.capacity = 2;
+    TEST_ASSERT_TRUE(queue.begin(settings, kDefaultPayloadCeiling, 19, &store));
+    device.runtime.attachQueue(&queue);
+    device.runtime.setup();
+
+    const uint8_t first = 1, second = 2;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(device.runtime.submitPayload(&first, 1)));
+    TEST_ASSERT_EQUAL_UINT(1, store.records.size());
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(device.runtime.submitPayload(&second, 1)));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(device.runtime.submitPayload(&second, 1)));
+    device.loops(2);
+    TEST_ASSERT_EQUAL_UINT(0, store.pops);
+    TEST_ASSERT_EQUAL_UINT(2, store.records.size());
+    TEST_ASSERT_EQUAL_UINT8(first, store.records[0].bytes[kRecordHeaderBytes]);
+    TEST_ASSERT_EQUAL_UINT8(second, store.records[1].bytes[kRecordHeaderBytes]);
+}
+
+void factory_delivery_on_drains_before_disabling() {
+    host_clock::set(0);
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    device.nvs.provision(role(DeviceRole::CLIENT, 2));
+    device.runtime.setup();
+    device.loops(80);  // Drain the startup log without advancing the host clock.
+    TEST_ASSERT_TRUE(device.loggedResult("DELIVERY_MODE", "on"));
+    const uint8_t sample = 11;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(device.runtime.submitPayload(&sample, 1)));
+    device.type("delivery off\n");
+    device.loops(24);
+    TEST_ASSERT_TRUE(device.loggedResult("DELIVERY_CHANGE", "draining"));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(device.runtime.submitPayload(&sample, 1)));
+    TEST_ASSERT_EQUAL_UINT(1, delivery.depth());
+    TEST_ASSERT_TRUE(delivery.enabled());
+    TEST_ASSERT_EQUAL_UINT(1, flash.erases);
+}
+
+void empty_queue_mode_switch_survives_restart() {
+    host_clock::set(0);
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    {
+        Device device(false, &delivery);
+        device.nvs.provision(role(DeviceRole::GATEWAY, 1));
+        device.runtime.setup();
+        device.type("delivery off\n");
+        device.loops(80);
+        TEST_ASSERT_FALSE(delivery.enabled());
+        TEST_ASSERT_TRUE(device.loggedResult("DELIVERY_CHANGE", "saved"));
+    }
+    Serial.output.clear();
+    FlashRecordStore rebooted(flash);
+    Device device(false, &rebooted);
+    device.nvs.provision(role(DeviceRole::GATEWAY, 1));
+    device.runtime.setup();
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.loggedResult("DELIVERY_MODE", "off"));
+}
+
+void gateway_default_mode_deduplicates_record_metadata() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    device.nvs.provision(role(DeviceRole::GATEWAY, 1));
+    device.runtime.setup();
+    uint8_t record[kRecordHeaderBytes + 1] = {};
+    put32(record, 17);
+    PayloadDelivery packet{2, 1, 1, 1, 1, record, sizeof(record)};
+    TEST_ASSERT_EQUAL_INT(int(SinkResult::ACCEPTED), int(FirmwareRuntimeTestAccess::deliver(device.runtime, packet)));
+    TEST_ASSERT_EQUAL_INT(int(SinkResult::DUPLICATE), int(FirmwareRuntimeTestAccess::deliver(device.runtime, packet)));
+    TEST_ASSERT_EQUAL_UINT(0, delivery.depth());
+}
+
+void flash_queue_accepts_records_while_the_radio_is_down() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    device.nvs.provision(role(DeviceRole::CLIENT, 2));
+    device.radio.beginCode = -1;
+    device.runtime.setup();
+    const uint8_t sample = 9;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(device.runtime.submitPayload(&sample, 1)));
+    TEST_ASSERT_EQUAL_UINT(1, delivery.depth());
+    TEST_ASSERT_EQUAL_UINT(0, device.radio.count(HardwareCall::START_TX));
+}
 
 void duplicate_sink_record_is_acknowledged_without_a_second_application_event() {
     unsigned writes = 0;
@@ -591,6 +699,11 @@ void tearDown() {}
 
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(client_submission_uses_attached_durable_queue);
+    RUN_TEST(factory_delivery_on_drains_before_disabling);
+    RUN_TEST(empty_queue_mode_switch_survives_restart);
+    RUN_TEST(gateway_default_mode_deduplicates_record_metadata);
+    RUN_TEST(flash_queue_accepts_records_while_the_radio_is_down);
     RUN_TEST(duplicate_sink_record_is_acknowledged_without_a_second_application_event);
     RUN_TEST(provisioning_without_a_role_keeps_the_radio_off_and_starts_the_display);
     RUN_TEST(status_reports_release_wire_profile_watchdog_and_policy);

@@ -63,9 +63,10 @@ public:
     std::vector<CapturedPacket> history;  // Every packet that went on air.
 
     LinkPair(uint16_t clients, PayloadPort::Sink sink, void* context, uint16_t registered = 0,
-             PayloadPort::Receiver receiver = nullptr, SchedulerRule scheduler = kFirmwareSchedulerRule)
+             PayloadPort::Receiver receiver = nullptr, SchedulerRule scheduler = kFirmwareSchedulerRule,
+             bool recordDelivery = false)
         : sink_(sink), receiver_(receiver), context_(context),
-          registered_(registered ? registered : clients), scheduler_(scheduler) {
+          registered_(registered ? registered : clients), scheduler_(scheduler), recordDelivery_(recordDelivery) {
         for (uint16_t i = 0; i <= clients; ++i) {
             nodes_.emplace_back(new PairNode);
             nodes_.back()->id = uint16_t(i + 1);
@@ -141,6 +142,7 @@ private:
         TEST_ASSERT_NULL(n.security->load(*n.credentials, c, soak::soakEntropy));
         n.link.reset(new MulticlientLink(c, n.radio, n.log, *n.port, registered_, kDefaultPayloadCeiling, *n.security,
                                          true, kFirmwareAdrRule, scheduler_));
+        if (recordDelivery_) n.link->enableRecordDelivery();
         n.radio = FakeRadioTransport{};
         n.hasPending = false;
         if (air_ && airSender_ == i) air_ = false;
@@ -199,6 +201,7 @@ private:
     void* context_;
     uint16_t registered_;
     SchedulerRule scheduler_;
+    bool recordDelivery_;
     std::vector<std::unique_ptr<PairNode>> nodes_;
     bool air_ = false;
     size_t airSender_ = 0;

@@ -468,6 +468,12 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 <a name="integration-prompt"></a>
 <a name="integration"></a>
 
+出厂镜像默认使用内置持久客户端队列及网关 `RecordSink`。记录模式在现有
+v7 帧头中使用经认证的配置版本 `0x0100`。传统模式使用零，双方仅接受与本机配置一致的值。
+帧头长度、调度版本、射频参数和重试时隙保持不变。若网关公布的载荷上限较小，
+出厂持久队列继续保留队首，等待之后的兼容轮次，不按固定尝试次数过期。
+[交付模式](CONFIGURATION.md#delivery-mode)
+
 ## 集成
 
 客户端应用通过 `FirmwareRuntime::submitPayload` 提交数据。返回值为 `QUEUED`；前一样本仍待发送时为 `BUSY`；超过客户端配置的载荷上限（默认 32 B）时为 `TOO_LARGE`；空指针且长度非零时为 `INVALID_BYTES`；在网关、没有有效客户端角色的板卡或等待重启时为 `INACTIVE`。传输层只保留一份待发样本，样本一直排队，直到该客户端所在分组获得调度。结果为 `ACCEPTED`；反馈未包含已发送的 DATA 时为 `MISSING`；无法确认交付时为 `UNKNOWN`；信标未列出该客户端或通告的上限小于样本时为 `NOT_ADMITTED`。网关对每个已接收的报文标识同步调用一次 `PayloadPort::Receiver`。返回前复制所需字节，返回 false 表示拒收。ACK 表示该回调已接收报文，不代表下游已保存。[载荷接口](../../src/app/payload_port.h)
@@ -493,7 +499,7 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 
 `RecordStore::load` 按 FIFO 顺序复制缓冲区能容纳的记录，可返回复制条数或总积压量。启动时多读取一个记录位置，两种适配器均能检测超限。若积压量超过配置容量，初始化失败并保留所有记录。先恢复原容量并排空队列，再缩减容量。
 
-`submit` 立即复制字节，调用者可以马上复用缓冲区。每个样本只经由一个计数器离开队列：`delivered`、`superseded`、`evicted`、达到尝试上限的 `expired` 或 `not_admitted`。存储失败返回 `STORE_FAILED` 或计入 `store_errors`。队列从不写 NVS：`RecordStore` 是应用提供的持久 FIFO（FRAM、SD 卡或主机链路），每次追加和删除都是原子操作。`FirmwareRuntime::attachQueue` 让运行时每个循环推进一次队列。
+`submit` 立即复制字节，调用者可以马上复用缓冲区。每个样本只经由一个计数器离开队列：`delivered`、`superseded`、`evicted`、达到尝试上限的 `expired` 或 `not_admitted`。存储失败返回 `STORE_FAILED` 或计入 `store_errors`。队列从不写 NVS：`RecordStore` 是应用提供的持久 FIFO（FRAM、SD 卡或主机链路），每次追加和删除都是原子操作。`FirmwareRuntime::attachQueue` 让运行时每个循环推进一次队列。 在启动前挂接已初始化的队列。此后客户端的 `submitPayload` 使用该队列，并可返回 `QUEUE_FULL` 或 `STORE_FAILED`。启用记录头后，每个样本可用的应用载荷减少 6 字节。
 
 删除持久队首失败时，队列保留该记录并暂停提交后续记录。每帧周期最多重试一次删除，成功后才增加最终结果计数。
 存储调用失败时必须保持 FIFO 原状，并在协作循环内按有界时间返回。若删除前断电，启动后可能重发同一标识的记录（ERR-147）。

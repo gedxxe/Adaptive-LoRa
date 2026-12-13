@@ -30,7 +30,7 @@ MODULE_DIRS = {
 # the protocol, settings and policy code builds and runs on any host.
 PLATFORM = re.compile(r"^(Arduino|RadioLib|SPI|Wire|Preferences|bootloader_random)\.h$|^(esp_(?!timer)|driver/|freertos/)")
 PLATFORM_FILES = {
-    "src/main.cpp", "src/app/esp32_firmware.h", "src/app/firmware_runtime.cpp",
+    "src/main.cpp", "src/app/esp32_firmware.h", "src/app/esp32_delivery_flash.h", "src/app/firmware_runtime.cpp",
     "src/app/preferences_config_storage.h", "src/common/radio/sx1262_hardware.h",
     "src/common/radio/sx1262_hardware.cpp", "src/common/diagnostics/oled_status_display.cpp",
     "src/common/diagnostics/serial_logger.cpp",

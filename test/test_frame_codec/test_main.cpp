@@ -148,7 +148,13 @@ void test_header_length() {
 void test_reserved_fields_and_schedule_version() {
     validBytes(); bytes[4] = 1; expect(CodecResult::RESERVED);
     validBytes(); bytes[27] = 1; expect(CodecResult::RESERVED);
-    validBytes(); bytes[22] = 1; expect(CodecResult::RESERVED);  // Config version stays zero.
+    validBytes(); bytes[22] = 1; expect(CodecResult::RESERVED);
+    Frame record = data();
+    record.configVersion = kRecordDeliveryVersion;
+    TEST_ASSERT_EQUAL_INT(int(CodecResult::OK), int(encode(record, bytes, sizeof(bytes), length)));
+    Frame decoded;
+    TEST_ASSERT_EQUAL_INT(int(CodecResult::OK), int(decode(bytes, length, kNetwork, 1, decoded)));
+    TEST_ASSERT_EQUAL_UINT16(kRecordDeliveryVersion, decoded.configVersion);
     // A frame of an earlier or later schedule revision is refused (ADR-070, ADR-075).
     for (uint16_t schedule : {uint16_t(kScheduleVersion - 1), uint16_t(kScheduleVersion + 1), uint16_t(0)}) {
         validBytes();

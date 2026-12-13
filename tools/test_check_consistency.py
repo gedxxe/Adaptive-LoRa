@@ -86,6 +86,13 @@ class ConsistencyTests(unittest.TestCase):
         self.mutate("tools/secure_provision.py", 'PARTITION_LABEL = "alora_nvs"', 'PARTITION_LABEL = "nvs"')
         self.assertTrue(any("NVS partition label must be alora_nvs" in e for e in check(self.root)))
 
+    def test_fifo_partition_preserves_firmware_and_matches_adapter(self):
+        self.mutate("partitions.csv", "0x680000", "0x670000")
+        self.mutate("partitions.csv", "0x340000", "0x341000")
+        failures = check(self.root)
+        self.assertTrue(any("original firmware and system ranges" in e for e in failures))
+        self.assertTrue(any("expected the alora_fifo partition" in e for e in failures))
+
     def test_every_build_option_is_documented_in_both_languages(self):
         header = self.root / "include/project_config.h"
         header.write_text(header.read_text(encoding="utf-8") + "\n#if defined(ADAPTIVE_LORA_UNDOCUMENTED)\n#endif\n",

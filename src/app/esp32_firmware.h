@@ -2,6 +2,7 @@
 #pragma once
 #include "firmware_runtime.h"
 #include "preferences_config_storage.h"
+#include "esp32_delivery_flash.h"
 #include "common/radio/sx1262_hardware.h"
 #include <bootloader_random.h>
 #include <esp_random.h>
@@ -23,6 +24,8 @@ private:
     PreferencesConfigStorage historyStorage_{nullptr};
     Sx1262Hardware radioHardware_;
     OledStatusDisplay display_;
+    Esp32DeliveryFlash deliveryFlash_;
+    FlashRecordStore delivery_{deliveryFlash_};
     static int startupEntropy(void*, unsigned char* bytes, size_t size) {
         bootloader_random_enable();
         esp_fill_random(bytes, size);
@@ -34,6 +37,6 @@ private:
         return -1;
     }
     FirmwareRuntime runtime_{configStorage_, radioHardware_, nullptr, nullptr, &display_, startupEntropy,
-                             &historyStorage_};
+                             &historyStorage_, &delivery_};
 };
 }  // namespace adaptive_lora

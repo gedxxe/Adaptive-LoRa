@@ -14,8 +14,40 @@
 #include <vector>
 #include "app/config_storage.h"
 #include "app/payload_queue.h"
+#include "app/flash_record_store.h"
 
 namespace adaptive_lora::test {
+// NOR fixture. A program can clear only erased bits. A cut leaves a prefix
+// of the targeted operation applied.
+class MemoryDeliveryFlash final : public DeliveryFlash {
+public:
+    std::vector<uint8_t> bytes = std::vector<uint8_t>(kDeliverySize, 0xff);
+    bool available = true;
+    unsigned writes = 0, erases = 0;
+    unsigned cutWrite = 0, readFailAfterWrite = 0;
+    size_t writePrefix = 0, erasePrefix = kDeliverySectorSize;
+
+    bool open() override { return available; }
+    bool read(uint32_t at, uint8_t* data, size_t size) override {
+        if (!available || (readFailAfterWrite && writes >= readFailAfterWrite) || at + size > bytes.size()) return false;
+        std::memcpy(data, bytes.data() + at, size);
+        return true;
+    }
+    bool erase(uint32_t at) override {
+        if (at % kDeliverySectorSize || at + kDeliverySectorSize > bytes.size()) return false;
+        ++erases;
+        std::memset(bytes.data() + at, 0xff, erasePrefix);
+        return erasePrefix == kDeliverySectorSize;
+    }
+    bool write(uint32_t at, const uint8_t* data, size_t size) override {
+        if (at + size > bytes.size() || at % 4 || size % 4) return false;
+        if (size < writePrefix && writes + 1 == cutWrite) return false;
+        const bool cut = ++writes == cutWrite;
+        for (size_t i = 0; i < (cut ? writePrefix : size); ++i) bytes[at + i] &= data[i];
+        return !cut;
+    }
+};
+
 enum class WriteFault : uint8_t {
     NONE,
     TORN,          // Power lost mid-write: only the first bytes changed, call reports failure.

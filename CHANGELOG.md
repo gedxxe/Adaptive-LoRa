@@ -5,6 +5,12 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Enable Client store-and-forward and Gateway record filtering by default.
+  Use `delivery on` and `delivery off` for a persistent mode change
+  after draining. Store the Client FIFO in the new `alora_fifo` partition.
+
+- Route Client submissions through the attached `PayloadQueue` when present.
+
 - Detect oversized durable backlogs with either copied-count or
   total-count storage adapters (ADR-103).
 

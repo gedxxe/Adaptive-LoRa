@@ -4,9 +4,9 @@
 
 [简体中文](README.zh-CN.md)
 
-We compare two TDMA scheduling policies for industrial telemetry under a gateway duty-cycle limit. ROTATION visits sensors in cyclic order. FRESHNESS estimates how much each transmission would reduce the age of the latest reading at the gateway.
+We compare two TDMA scheduling policies for industrial telemetry under a Gateway duty-cycle limit. ROTATION visits Clients in cyclic order. FRESHNESS estimates how much each transmission would reduce the age of the latest reading at the Gateway. A Client is the LoRa node that reports samples from an application or meter.
 
-In the [32-sensor simulation with a gateway restart](docs/research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation), FRESHNESS reduced mean age of information. The longest gap between deliveries, averaged across runs, increased from 31,006 to 32,294 seconds.
+In the [32-Client simulation with a Gateway restart](docs/research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation), FRESHNESS reduced mean age of information. The longest gap between deliveries, averaged across runs, increased from 31,006 to 32,294 seconds.
 
 **First bench pair** · Select `heltec_wifi_lora_32_V3_secure` in PIOArduino for both boards. The default image uses wire v7 and schedule 4. [First-build checklist](docs/en/BENCH_RUNBOOK.md#flash-the-firmware)
 
@@ -47,6 +47,32 @@ A Client transmits DATA only on a Grant tied to its current Request and within a
 ![Gateway control and per-Client DATA share one radio](docs/research/figures/adaptive-architecture.svg)
 
 ![A Gateway selects one airtime-feasible group per frame](docs/research/figures/rotation.svg)
+
+## Store-and-forward (default ON)
+
+**Client.** Up to eight pending records survive a reboot in `alora_fifo`,
+a dedicated internal flash partition. The oldest record goes first.
+Later records wait until the Client gets an ACK for the head. With a
+32 B payload ceiling, the application has 26 B per record.
+
+**Gateway.** `RecordSink` detects duplicate record IDs while running.
+The stock Gateway acknowledges acceptance of diagnostic metadata.
+For durable application delivery and deduplication across Gateway
+restarts, attach an application sink that commits each record by
+Client ID, stream and sequence before acknowledging it.
+
+Run `status` to see `DELIVERY_MODE`. Run `delivery off` to use legacy
+single-sample delivery, or `delivery on` to enable the persistent FIFO
+and record mode. A change pauses new samples, waits for the pending
+queue to drain, saves the setting and reboots. Keep the Gateway in
+its current mode while Clients drain before switching it. All boards
+must use the same mode to exchange data. If a change is still draining,
+enter the current mode again to cancel it.
+
+Upgrade both roles with the build's partition table and keep the
+existing NVS and app offsets. Do not erase flash. Drain and back up
+pending records before changing credentials or downgrading.
+[Upgrade and rollback](docs/en/CONFIGURATION.md#delivery-mode) · [Application integration](docs/en/SCHEDULED_LINK.md#integration)
 
 ## Testing method
 

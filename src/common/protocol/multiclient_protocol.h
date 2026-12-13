@@ -8,6 +8,9 @@
 namespace adaptive_lora::multiclient {
 constexpr uint8_t kWireVersion = secure::wireVersion;
 constexpr uint16_t kScheduleVersion = 4;
+// A versioned application contract authenticated in the existing header.
+// Zero retains the legacy payload mode.
+constexpr uint16_t kRecordDeliveryVersion = 0x0100;
 constexpr uint8_t kBaseSf = phy::dataSf;
 constexpr uint8_t kControlSf = phy::controlSf;  // Beacon, Request, Grant and bitmaps.
 constexpr uint8_t kMaxClients = 8;              // Grant, bitmap and retry masks are one byte.

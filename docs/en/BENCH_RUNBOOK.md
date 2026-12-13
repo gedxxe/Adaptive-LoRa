@@ -25,6 +25,10 @@ Wait for a confirmed port before upload or capture.
 For the first bench run, select **`heltec_wifi_lora_32_V3_secure`** in
 PIOArduino and use the default options. Both boards use this wire-v7,
 schedule-4 image. Credentials select the role. `native` runs on the host.
+Upload both roles with the matching partition table and verify matching
+`DELIVERY_MODE` results from `status`. Record mode defaults to on. For
+a comparison against earlier raw-payload captures, use `delivery off`
+on both roles and record the choice. [Delivery mode](CONFIGURATION.md#delivery-mode)
 Use a clean build environment with no option flags and build once for
 both boards. After upload, check `protocol=7` in `STATUS` and
 `schedule_version=4` in `SECURE_PROFILE`. On the Gateway, check
