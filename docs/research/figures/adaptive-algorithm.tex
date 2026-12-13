@@ -2,93 +2,68 @@
 \usepackage{amsmath,amssymb}
 
 \newenvironment{algorithm}[2]{%
-  \begin{minipage}{276pt}
+  \begin{minipage}{270pt}
   \raggedright\setlength{\parindent}{0pt}\setlength{\parskip}{3pt}%
   \hrule height .8pt\vspace{4pt}%
   {\large\textbf{Algorithm #1}\enspace #2\par}%
   \vspace{3pt}\hrule height .45pt\vspace{5pt}%
 }{\par\vspace{5pt}\hrule height .8pt\end{minipage}}
-\newcommand{\Step}[1]{\noindent #1\par}
-\newcommand{\Block}[2]{%
-  \Step{#1}%
-  \noindent\hspace{.65em}\vrule width .45pt\hspace{.6em}%
-  \begin{minipage}[t]{\dimexpr\linewidth-1.25em-.45pt\relax}%
-    \raggedright\setlength{\parskip}{3pt}#2%
-  \end{minipage}\par%
-}
+\newcommand{\State}[1]{\noindent #1\par}
+\newcommand{\Indent}[1]{\hspace*{1em}#1\par}
+\newcommand{\If}{\textbf{if}\enspace}
+\newcommand{\For}{\textbf{for}\enspace}
+\newcommand{\Return}{\textbf{return}\enspace}
+\newcommand{\lex}{\operatorname{lexsort}}
+\newcommand{\clip}{\operatorname{clip}}
 
 \begin{document}
-\begin{algorithm}{1}{Gateway scheduling}
-  \Step{\textbf{ROTATION:} visit Clients in registry order.}
-  \Step{\textbf{FRESHNESS:} serve overdue positions first, then rank by}
-  \[
-    I_i=\widehat{\lambda}_i q_i p_i\max(0,h_i^2-z_i^2).
-  \]
-  \Step{\small $\widehat{\lambda}_i$: learned rate. $q_i$: Request probability.
-    $p_i$: acceptance given Request. $h_i$: time since accepted DATA.
-    $z_i$: estimated sample age.}
-  \Step{$\Omega\gets\mathrm{Pack}(\mathrm{order},\mathrm{SFs},T_{\rm frame})$}
-  \Step{\textbf{if} frame airtime reservation fails \textbf{then defer}}
-  \Step{Send signed Beacon for $\Omega$ on the session lattice.}
-  \Step{\textbf{unless} Beacon completes on time \textbf{return}}
-  \Step{Commit the roster turn and advance its holds.}
-  \Step{$\Theta_0\gets$ Requests verified in $\Omega$'s slots. Update poll history.}
-  \Step{\textbf{if} $\Theta_0=\varnothing$ \textbf{then return}}
-  \Step{Schedule DATA and retries. Send signed Grant with SFs and challenge echoes.}
-  \Step{\textbf{unless} Grant completes on time \textbf{return}}
-  \Step{$A\gets\varnothing$ \quad (cumulative application ACK bits)}
-  \Block{\textbf{for} each feedback round $j$}{%
-    \Step{Authenticate DATA in the assigned slots and offer each new packet once.
-      On application acceptance, set its bit in $A$ and update delivery history.}
-    \Step{$Q_j\gets$ eligible retries. Exclude refusals.}
-    \Step{Send signed bitmap $(j,A,Q_j)$. Use $Q_j$ only after timely bitmap completion.}
-  }
-  \Step{Review SF from eligible slot evidence.}
+\begin{algorithm}{1}{FRESHNESS group selection}
+  \State{$\omega\gets\Omega_{\rm sweep}(\boldsymbol{\sigma},\upsilon),\quad
+    \rho\gets\max(2,2\omega)$}
+  \State{\For $\iota\in\Upsilon$}
+  \Indent{$(\theta_\iota,\gamma_\iota,\delta_\iota,\alpha_\iota,
+    \pi_\iota,\nu_\iota)\gets\Psi(\Xi_\iota,\phi,\nu,\omega)$}
+  \Indent{$\widehat{\lambda}_\iota\gets
+    \clip_{[10^{-4},2]}(-\ln(1-\theta_\iota)/\gamma_\iota)$}
+  \Indent{$\eta_\iota\gets 1-\exp(-\widehat{\lambda}_\iota\delta_\iota)$}
+  \Indent{$\zeta_\iota\gets
+    \min(\alpha_\iota,\zeta_{\rm P}(\widehat{\lambda}_\iota,\delta_\iota))$}
+  \Indent{$\xi_\iota\gets\widehat{\lambda}_\iota\eta_\iota\pi_\iota
+    \max(0,\alpha_\iota^2-\zeta_\iota^2)$}
+  \Indent{$\chi_\iota\gets\mathbf{1}[\nu_\iota\ge\rho],\quad
+    \kappa_\iota\gets(\chi_\iota,(1-\chi_\iota)\xi_\iota,\nu_\iota,-\iota)$}
+  \State{$\Theta\gets\lex_{\downarrow}(\kappa),\quad\Omega\gets\varnothing$}
+  \State{\For $\iota\in\Theta$}
+  \Indent{$\Omega'\gets\Omega\cup\{\iota\}$}
+  \Indent{\If $|\Omega'|\le\mu\ \land\
+    \Theta_{\rm time}(\Omega',\boldsymbol{\sigma},\upsilon)\le\tau$
+    \quad $\Omega\gets\Omega'$}
+  \State{\Return $\operatorname{sort}_{\uparrow}(\Omega)$}
 \end{algorithm}
 
 \begin{algorithm}{2}{Client delivery}
-  \Step{Verify Beacon signature, session floor and timing.}
-  \Step{\textbf{if} anchor only, outside roster, backing off or idle \textbf{then wait}}
-  \Step{\textbf{if} sample exceeds roster ceiling \textbf{then return} \textsc{not admitted}}
-  \Step{\textbf{if} Request and DATA airtime reservation fails \textbf{then wait}}
-  \Step{Send authenticated Request in its slot with length,
-    last ACK frame and fresh challenge.}
-  \Step{\textbf{unless} signed Grant matches session, frame, Client boot,
-    length, challenge and timing \textbf{return}}
-  \Step{Confirm session and attempt to save the raised floor.}
-  \Block{\textbf{for} each feedback round}{%
-    \Step{\textbf{if} primary or granted retry slot is open
-      \textbf{then} send DATA at granted SF. Reuse sealed bytes on retry.}
-    \Step{Verify signed bitmap for the session, frame and round.}
-    \Step{\textbf{if} DATA launched and ACK bit matches
-      \textbf{then return} \textsc{accepted}}
-  }
-  \Step{\textbf{if} DATA never launched \textbf{then wait}}
-  \Step{\textbf{if} final feedback was valid \textbf{then return} \textsc{missing}}
-  \Step{\textbf{return} \textsc{unknown}}
-  \Step{\small In stock record mode, advance the FIFO after \textsc{accepted}
-    and confirmed local removal. Retain an unacknowledged head.}
+  \State{$\beta\gets\Phi_{\rm beacon}(),\quad\Delta\gets\Delta_{\rm head}()$}
+  \State{\If $\neg\Phi_{\rm turn}(\beta,\iota,\Delta)$ \quad \Return $\bot$}
+  \State{\If $|\Delta|>\upsilon_\iota$ \quad \Return $\Phi_{\rm N}$}
+  \State{\If $\neg\Phi_{\rm air}(|\Delta|)$ \quad \Return $\bot$}
+  \State{$\Gamma\gets\Gamma_{\rm rx}(\beta,\Delta),\ \epsilon\gets0,\ \Pi_{-1}\gets\{\iota\}$}
+  \State{\If $\Gamma=\bot$ \quad \Return $\bot$}
+  \State{\For $\vartheta=0,\ldots,\varrho$}
+  \Indent{$\varphi_\vartheta\gets\Phi_{\rm tx}(\Gamma,\Delta,\vartheta,\Pi_{\vartheta-1}),
+    \quad\epsilon\gets\epsilon\lor\varphi_\vartheta$}
+  \Indent{$(\Xi_\vartheta,\Pi_\vartheta,\chi_\vartheta)\gets\Pi_{\rm rx}(\Gamma,\vartheta)$}
+  \Indent{\If $\epsilon\land \iota\in\Xi_\vartheta$
+    \quad \Return $\Phi_{\rm A}$}
+  \State{\If $\neg\epsilon$ \quad \Return $\bot$}
+  \State{\If $\chi_\varrho$ \quad \Return $\Phi_{\rm M}$}
+  \State{\Return $\Phi_{\rm U}$}
 \end{algorithm}
 
-\begin{algorithm}{3}{Gateway SF recovery and review}
-  \Step{\textbf{On committed turn.} Expire trials by roster opportunities
-    and restore the saved SF on expiry.}
-  \Step{\textbf{Before Grant.} Apply the matching Request receipt for the
-    last accepted DATA in the session. Confirm a matching higher-SF trial.
-    After idle, recover from confirmed SF history.}
-  \Step{\textbf{After feedback.} Classify observed slots. Use the
-    delivery window, EWMA or Kalman for eligible evidence. Exclude
-    application refusals and unobserved slots from DATA loss.}
-  \Block{\textbf{if} higher-SF trial is active}{%
-    \Step{\textbf{if} budget-limited within deadline \textbf{then hold}}
-    \Step{\textbf{if} supported loss below ceiling \textbf{then} raise trial SF}
-    \Step{Await receipt after delivery. Roll back on failure or expiry.}
-  }
-  \Block{\textbf{else}}{%
-    \Step{Probe higher with sufficient loss evidence and a clear cooldown.}
-    \Step{Probe lower with confirmed SF, first-attempt deliveries,
-      sufficient margin and a clear hold. Retain the rollback SF.
-      Restore it on trial failure or receipt expiry.}
-  }
+\begin{algorithm}{3}{Gateway SF recovery}
+  \State{$\Sigma\gets\Sigma_{\rm exp}(\Sigma,\varsigma_\iota)$}
+  \State{$\Sigma\gets\Sigma_{\rm receipt}(\Sigma,\varrho_\iota)$}
+  \State{\If $\zeta_\iota\in\{\bot,\Phi_{\rm R}\}$ \quad \Return $(\Sigma,\bot)$}
+  \State{$(\Sigma',\xi_\iota)\gets\Sigma_{\rm review}(\Sigma,\sigma_\iota,\zeta_\iota,\varsigma_\iota)$}
+  \State{\Return $(\Sigma',\xi_\iota)$}
 \end{algorithm}
 \end{document}

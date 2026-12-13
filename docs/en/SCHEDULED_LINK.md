@@ -329,6 +329,8 @@ The figure shows the default SF policy and the three ADR rules.
 
 <img src="../research/figures/adaptive-algorithm-adr.png" alt="Gateway SF policy showing session recovery, the recent loss window, lower-SF trial rollback and confirmation." width="480">
 
+[Symbols and operators](#algorithm-notation)
+
 [Algorithm 1 (Gateway scheduling)](../../README.md#algorithm-1-gateway-scheduling)
 shows how the Gateway selects and serves a group. In
 [Algorithm 2 (Client delivery)](../../README.md#algorithm-2-client-delivery),
@@ -337,23 +339,23 @@ $\phi$ is the frame ID, $\phi_{\mathrm{ack}}$ is the last ACKed frame
 in the same Gateway session, and $\Gamma$ is a valid Grant. $\Omega$ is
 the active roster, $\nu_\iota$ counts Client $\iota$'s scheduled
 opportunities, and $\iota_0$ is the first roster position. $\kappa_\iota$
-is the Request challenge. Round $\jmath=0$ is the first DATA attempt.
-$\Theta_\jmath$ is the set of authorized Clients, $\Xi$ accumulates
-accepted Clients, and $\Pi_\jmath$ selects up to $\varkappa$ granted
-Clients whose DATA has yet to arrive. $\epsilon_\jmath$ records the local
+is the Request challenge. Round $\vartheta=0$ is the first DATA attempt.
+$\Theta_\vartheta$ is the set of authorized Clients, $\Xi$ accumulates
+accepted Clients, and $\Pi_\vartheta$ selects up to $\varkappa$ granted
+Clients whose DATA has yet to arrive. $\epsilon_\vartheta$ records the local
 Client's permission to send. An invalid or absent bitmap provides empty
 sets. A retry requires missing DATA for an active Grant. The Gateway
 excludes packets refused by the application. The Gateway checks frame and
 session identity, declared payload length, timing and the CCM tag before
 accepting DATA.
 
-For current time $\tau$, scheduled TX start $\tau_{\iota,\jmath}$, expected
+For current time $\tau$, scheduled TX start $\tau_{\iota,\vartheta}$, expected
 packet completion $\widehat{\tau}$ and observed completion $\tau_{\mathrm{rx}}$,
 the windows and the SNR update are
 
 ```math
 \begin{aligned}
-0 &\le \tau-\tau_{\iota,\jmath}<\delta_{\mathrm{tx}},\\
+0 &\le \tau-\tau_{\iota,\vartheta}<\delta_{\mathrm{tx}},\\
 -\delta_{\mathrm{rx}} &\le \tau_{\mathrm{rx}}-\widehat{\tau}<\delta_{\mathrm{rx}},\\
 \overline{\upsilon}_\iota^{\mathrm{next}}
    &=(1-\omega)\overline{\upsilon}_\iota+\omega\upsilon_\iota.
@@ -619,6 +621,25 @@ A verified Beacon from a new epoch gives the Client a tentative schedule. The Cl
 The devices seed Mbed TLS CTR-DRBG using the ESP32-S3 startup entropy source before enabling the radio; a seed that repeats a byte nine times or fills half its length with one value keeps the radio off (ADR-073). Gateway signatures use deterministic ECDSA (RFC 6979). Each Gateway boot and frame-counter rollover generates a new 128-bit epoch and the next session number, which the Gateway saves in `alora_ses` before its first Beacon and sends as its boot ID. A Client refuses Beacons below its confirmed session floor. A successful save carries the floor across reset. If saving fails, the Client keeps it in RAM and reports `floor_write_failed` (ADR-071). HKDF-SHA-256 derives a Request MAC key by credential generation and a DATA key by generation, Gateway epoch and full Client challenge. It uses separate labels for Request and DATA. DATA authenticates the inner header as associated data. Its 13-byte nonce uses bytes 12–23 (sender boot, frame, sequence and reserved configuration fields), followed by the v7 domain byte. A new frame changes the nonce under the same key. A new handshake changes the key, assuming the startup entropy source and HKDF are sound. Once sealed, every retry copies exactly the cached ciphertext and tag. No packet advances a flash counter. [CCM](https://csrc.nist.gov/pubs/sp/800/38/c/upd1/final) · [HKDF](https://datatracker.ietf.org/doc/html/rfc5869)
 
 The operator provisions the private trust material offline. Runtime never installs, repairs, or generates persistent credentials. The role record and key record live in the `alora_v7cfg` and `alora_sec` namespaces of the dedicated `alora_nvs` partition, and the session order in `alora_ses`. The Arduino core initializes and may format only the default `nvs` partition at startup, so a fault there cannot erase the credentials (ERR-023, ADR-057). Missing, unreadable, inconsistent or unseedable state keeps the radio off. Restoring the same valid credentials renews session keys through fresh handshakes. Flash rollback can still restore revoked trust material. Recovery after a restore therefore requires new credentials and a new generation for all active boards. Secure Boot, flash/NVS encryption and rollback controls are off and need a separate board acceptance step ([threat model](THREAT_MODEL.md#esp32-s3-platform-security)). RF interference, traffic metadata and a compromised Gateway remain outside these protections.
+
+<a name="algorithm-notation"></a>
+
+## Protocol pseudocode notation
+
+| Algorithm | Symbol | Meaning |
+|---|---|---|
+| 2 | $\iota,\beta,\Delta,\upsilon_\iota$ | Client position, verified Beacon, pending payload and roster byte ceiling. |
+| 2 | $\Phi_{\rm beacon},\Delta_{\rm head}$ | Validate the Beacon signature, timing and session floor. Read the pending payload from the port. |
+| 2 | $\Phi_{\rm turn},\Phi_{\rm air}$ | Check that the Beacon grants an actionable turn to this Client with a pending payload and no active backoff. Reserve worst-case airtime for Request and DATA. |
+| 2 | $\Gamma,\Gamma_{\rm rx}$ | Send the authenticated Request in its slot. Accept a timely signed Grant only when session, frame, Client boot, length and challenge match. Confirm the session and attempt to save any raised floor. $\Gamma=\bot$ means the exchange has no matching Grant. |
+| 2 | $\vartheta,\varrho,\Pi_{-1},\Phi_{\rm tx}$ | Round index, final round (3), initial permission for the primary slot, and conditional DATA launch. Later launches need a signed retry grant and an open slot. Retransmissions reuse sealed DATA. |
+| 2 | $\varphi_\vartheta,\epsilon$ | Whether DATA launched this round, and whether it launched in any round of this exchange. |
+| 2 | $\Pi_{\rm rx},\Xi_\vartheta,\Pi_\vartheta,\chi_\vartheta$ | Check signature, session, frame, round, timing and bitmap fields. Return ACK positions, retry positions and validity. Invalid or missing feedback contributes two empty sets and a false flag. |
+| 2 | $\bot,\Phi_{\rm N},\Phi_{\rm A},\Phi_{\rm M},\Phi_{\rm U}$ | Pending without a terminal result, `NOT_ADMITTED`, `ACCEPTED`, `MISSING` and `UNKNOWN`. In managed record mode, `ACCEPTED` triggers durable removal. An unsuccessful removal keeps the FIFO head. |
+| 3 | $\Sigma,\Sigma',\varsigma_\iota$ | Current and updated ADR state and the Client's number of committed roster opportunities. |
+| 3 | $\Sigma_{\rm exp},\Sigma_{\rm receipt},\varrho_\iota$ | Expire trials at roster commit. At Request processing apply a matching receipt for DATA accepted in the session and recover from idle if needed. $\varrho_\iota$ denotes that Request context. |
+| 3 | $\zeta_\iota,\Phi_{\rm R},\sigma_\iota$ | Slot observation, application refusal and granted DATA SF. $\bot$ denotes an absent or excluded observation. |
+| 3 | $\Sigma_{\rm review},\xi_\iota$ | Review eligible observations through the selected ADR rule and return the updated state and action. This includes SF hold, probing and rollback. See [the ADR rules](#adaptation-and-recovery). |
 
 <a name="integration-prompt"></a>
 

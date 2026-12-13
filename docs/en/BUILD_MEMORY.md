@@ -5552,3 +5552,21 @@ the authenticated ACK path, the selector and the three TeX listings.
 - Final bench guide review also distinguishes the record-mode 26 B
   synthetic body from the logged 32 B encoded size and describes
   probe backpressure. The follow-up commit changes Markdown only.
+
+### Symbolic pseudocode follow-up
+
+The owner's review requested a notation-first listing with FRESHNESS as
+Algorithm 1. The new figure shows the rate estimate, squared-age index,
+lexicographic priority and greedy calendar constraint. The bilingual
+READMEs explain each selector symbol and operator. The protocol guides
+carry the legend for the smaller Client and SF listings. The runtime
+airtime gate and session-timed Beacon commit stay documented separately
+from selection. This follow-up changes documentation, rendered figures
+and documentation tests. It uses the documentation-only verification
+matrix. The firmware evidence from the preceding 084 commits still applies.
+
+The 45 documentation and research-sync tests passed on a WSL snapshot.
+The final consistency checker and diff check passed. Negative checks
+rejected replacing the squared-age term with a linear term and reversing
+the frame feasibility inequality. MiKTeX compiled three pages and
+Poppler rendered them at 250 dpi with no missing glyph or box warnings.

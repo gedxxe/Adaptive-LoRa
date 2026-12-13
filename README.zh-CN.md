@@ -30,19 +30,49 @@ T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
 
 ## 网关与客户端算法
 
-下列算法展示调度流程及其安全检查。[LaTeX 源文件](docs/research/figures/adaptive-algorithm.tex)
+算法 1 定义 `heltec_freshness` 的 FRESHNESS 分组选择。网关在 Beacon 之前另行预留发射时间，只在 Beacon 按时完成后计入该轮。[LaTeX 源文件](docs/research/figures/adaptive-algorithm.tex)
 
 <a name="algorithm-1-gateway-scheduling"></a>
 
 ### 算法 1（网关调度）
 
-<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="算法 1。选择分组，验证 Request 和 DATA，安排反馈及重试。" width="520">
+<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="算法 1。估计轮询结果，对客户端排序，选择符合帧预算的 FRESHNESS 分组。" width="520">
+
+
+<details>
+<summary>算法 1 的符号与算子</summary>
+
+| 符号 | 含义 |
+|---|---|
+| $\Upsilon,\iota$ | 注册位置集合及单个客户端的位置。 |
+| $\boldsymbol{\sigma},\upsilon$ | 每个客户端的 Request SF、预留 DATA SF 及 DATA 字节上限。 |
+| $\phi,\nu,\Xi_\iota$ | 格点帧号、拟发送轮次、单个客户端的轮询和交付历史。 |
+| $\Omega_{\rm sweep},\omega,\rho$ | 按同样的 SF 和载荷上限计算参考循环。$\omega$ 是循环所需轮次，等待达到 $\rho$ 的客户端优先。 |
+| $\Psi$ | 从历史中提取下列六项统计量。 |
+| $\theta_\iota,\gamma_\iota,\delta_\iota$ | 收到有效 Request 的平滑轮询比例、受限平均轮询间隔及距上次轮询的帧数。平均间隔用 $\omega$ 限制，避免稀疏轮询使估计值持续下降。 |
+| $\alpha_\iota,\pi_\iota,\nu_\iota$ | 距接受 DATA 的帧数、有有效 Request 后接受 DATA 的平滑概率、距本客户端上次轮询的发送轮次。 |
+| $\widehat{\lambda}_\iota,\eta_\iota$ | 每格点帧的估计速率及此刻轮询获得有效 Request 的概率。$\operatorname{clip}_{[a,b]}$ 将速率限制在给定区间。 |
+| $\zeta_{\rm P},\zeta_\iota$ | 间隔内至少有一次泊松到达时最新样本的条件平均年龄，估计值上限为 $\alpha_\iota$。 |
+| $\xi_\iota,\chi_\iota,\kappa_\iota,\Theta$ | 默认平方年龄收益、优先标志、排序键和有序候选列表。$\operatorname{lexsort}_{\downarrow}$ 按排序键进行字典序降序排列。超期位置忽略收益，先服务等待最久的位置，同分按注册位置排序。 |
+| $\Omega,\Omega',\mu,\tau,\Theta_{\rm time}$ | 已选名单、试加名单、最多八个位置、15 s 帧长及包括控制、DATA、重试、保护间隔和尾部的帧预留。$\operatorname{sort}_{\uparrow}$ 按位置升序编码 Beacon 名单。 |
+
+评分以距最近一次接受 DATA 的时间作为代理。轮次数上界适用于同一会话的
+Beacon 机会。交付时限还取决于发射预算和链路。[估计公式与边界](docs/research/FRESHNESS_SCHEDULING.md#algorithm)
+
+</details>
 
 <a name="algorithm-2-client-delivery"></a>
 
 ### 算法 2（客户端交付）
 
+<details>
+<summary>协议伪代码</summary>
+
 <img src="docs/research/figures/adaptive-algorithm-client.png" alt="算法 2。验证信标，检查 Grant 与当前请求是否匹配，发送 DATA 并检查反馈。" width="520">
+
+[客户端交付的符号与算子](docs/zh-CN/SCHEDULED_LINK.md#algorithm-notation)
+
+</details>
 
 ## 工作流程
 

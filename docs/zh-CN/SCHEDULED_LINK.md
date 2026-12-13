@@ -253,25 +253,27 @@ SF9 控制以及成功的 DATA 时隙。SF10 DATA 无法扩大 SF9 控制链路�
 
 <img src="../research/figures/adaptive-algorithm-adr.png" alt="Gateway SF 策略，包括会话恢复、近期丢包窗口、降档失败回退和确认。" width="480">
 
+[符号与算子](#algorithm-notation)
+
 [算法 1（网关调度）](../../README.zh-CN.md#algorithm-1-gateway-scheduling)
 说明网关如何选择并服务分组。[算法 2（客户端交付）](../../README.zh-CN.md#algorithm-2-client-delivery)
 展示客户端如何按匹配的 Grant 和反馈发送数据。两份算法中，$\phi$ 为帧 ID，
 $\phi_{\mathrm{ack}}$ 为同一网关会话中最后收到 ACK 的帧，$\Gamma$ 为有效
 Grant。$\Omega$ 为当前名单，$\nu_\iota$ 为客户端 $\iota$ 已获调度机会的计数，
-$\iota_0$ 为名单中的首个位置。$\kappa_\iota$ 为 Request 挑战值。第 $\jmath=0$ 轮为首传。
-$\Theta_\jmath$ 是本轮有权发送的 Client 集合，$\Xi$ 累计记录已接受的 Client，
-$\Pi_\jmath$ 从已获授权但 DATA 仍未到达的 Client 中选出最多 $\varkappa$ 个。
-$\epsilon_\jmath$ 表示本地 Client 有权发送。位图缺失或无效时，两集合为空。
+$\iota_0$ 为名单中的首个位置。$\kappa_\iota$ 为 Request 挑战值。第 $\vartheta=0$ 轮为首传。
+$\Theta_\vartheta$ 是本轮有权发送的 Client 集合，$\Xi$ 累计记录已接受的 Client，
+$\Pi_\vartheta$ 从已获授权但 DATA 仍未到达的 Client 中选出最多 $\varkappa$ 个。
+$\epsilon_\vartheta$ 表示本地 Client 有权发送。位图缺失或无效时，两集合为空。
 只有已获授权但 DATA 未到达时才安排重试。应用拒收的报文不进入重试集合。
 网关接收 DATA 时检查帧、会话、载荷长度、时序和 CCM 标签。
 
-设当前时刻为 $\tau$，计划发射时刻为 $\tau_{\iota,\jmath}$，预计完成时刻为
+设当前时刻为 $\tau$，计划发射时刻为 $\tau_{\iota,\vartheta}$，预计完成时刻为
 $\widehat{\tau}$，实际接收完成时刻为 $\tau_{\mathrm{rx}}$。发送和接收窗口以及
 SNR 更新公式如下。
 
 ```math
 \begin{aligned}
-0 &\le \tau-\tau_{\iota,\jmath}<\delta_{\mathrm{tx}},\\
+0 &\le \tau-\tau_{\iota,\vartheta}<\delta_{\mathrm{tx}},\\
 -\delta_{\mathrm{rx}} &\le \tau_{\mathrm{rx}}-\widehat{\tau}<\delta_{\mathrm{rx}},\\
 \overline{\upsilon}_\iota^{\mathrm{next}}
    &=(1-\omega)\overline{\upsilon}_\iota+\omega\upsilon_\iota.
@@ -464,6 +466,25 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 启用无线前，用 ESP32-S3 启动熵源为 Mbed TLS CTR-DRBG 播种；若种子中某字节连续重复九次，或某个值占据一半长度，射频保持关闭（ADR-073）。网关签名使用确定性 ECDSA（RFC 6979）。网关每次启动或帧计数回绕时生成新的 128 位纪元和下一个会话号，会话号在首个信标之前保存到 `alora_ses`，并作为网关启动 ID 发送。客户端保存其确认过的最高会话号，在任一方复位后仍拒收较早会话的信标（ADR-071）。HKDF-SHA-256 用凭据代次派生请求 MAC 密钥，用凭据代次、网关纪元和完整挑战值派生 DATA 密钥，两种用途的标签不同。DATA 的内层帧头作为认证附加数据。13 字节 nonce 使用帧头第 12–23 字节及 v7 域字节。新帧改变 nonce，新握手在熵源和 HKDF 正常的条件下产生新密钥。重传复用缓存的密文和标签，报文收发无需写入闪存更新计数器。
 
 管理员离线导入凭据。运行时不写入或修复持久凭据。角色记录和密钥记录位于专用 `alora_nvs` 分区的 `alora_v7cfg` 和 `alora_sec` 命名空间，会话顺序位于 `alora_ses`。Arduino 内核启动时只初始化并可能格式化默认 `nvs` 分区，因此该分区的故障不会擦除凭据（ERR-023、ADR-057）。记录缺失、读取故障、配置不一致或熵源失败时，射频保持关闭。恢复有效旧凭据后通过新握手更新会话密钥，但完整闪存回退可能恢复已撤销的信任材料，因此恢复后应给所有活动板重新分配凭据及代次。Secure Boot、闪存／NVS 加密及回退控制均未启用，仍需单独验收（[威胁模型](../en/THREAT_MODEL.md#esp32-s3-platform-security)）。射频干扰、流量元数据和网关被攻破属于剩余风险。
+
+<a name="algorithm-notation"></a>
+
+## 协议伪代码符号
+
+| 算法 | 符号 | 含义 |
+|---|---|---|
+| 2 | $\iota,\beta,\Delta,\upsilon_\iota$ | 客户端位置、已验证的 Beacon、待发载荷和名单载荷上限。 |
+| 2 | $\Phi_{\rm beacon},\Delta_{\rm head}$ | 验证 Beacon 签名、时序和会话下限，并读取端口上的待发载荷。 |
+| 2 | $\Phi_{\rm turn},\Phi_{\rm air}$ | 确认该 Beacon 允许本客户端发起 Request，且有待发数据、未处于退避期。为 Request 和 DATA 预留最坏空口时间。 |
+| 2 | $\Gamma,\Gamma_{\rm rx}$ | 发送经认证的 Request。仅接收会话、帧号、客户端启动标识、长度、挑战值与时序均匹配的签名 Grant。确认会话并尝试保存提高后的下限。$\Gamma=\bot$ 表示没有匹配的 Grant。 |
+| 2 | $\vartheta,\varrho,\Pi_{-1},\Phi_{\rm tx}$ | 轮次编号、最后一轮（3）、首传时隙许可及有条件发射。后续传输需要签名重试授权和有效时隙；重试复用已密封的 DATA。 |
+| 2 | $\varphi_\vartheta,\epsilon$ | 本轮是否发起 DATA 发射及本次交换是否已发起过 DATA 发射。 |
+| 2 | $\Pi_{\rm rx},\Xi_\vartheta,\Pi_\vartheta,\chi_\vartheta$ | 验证签名、会话、帧号、轮次、时序及位图字段，返回已确认位置、重试位置和有效标志。无有效反馈时返回两个空集和假标志。 |
+| 2 | $\bot,\Phi_{\rm N},\Phi_{\rm A},\Phi_{\rm M},\Phi_{\rm U}$ | 待发且尚无最终结果，以及 `NOT_ADMITTED`、`ACCEPTED`、`MISSING` 和 `UNKNOWN`。内置记录模式下，`ACCEPTED` 后才尝试持久删除队首；删除失败时保留队首。 |
+| 3 | $\Sigma,\Sigma',\varsigma_\iota$ | 当前及更新后的 ADR 状态、该客户端已提交的轮询机会计数。 |
+| 3 | $\Sigma_{\rm exp},\Sigma_{\rm receipt},\varrho_\iota$ | 名单提交时检查试探是否到期。处理 Request 时应用本会话已接收 DATA 对应的回执，必要时从空闲状态恢复。$\varrho_\iota$ 指当前 Request 的上下文。 |
+| 3 | $\zeta_\iota,\Phi_{\rm R},\sigma_\iota$ | 时隙观测、应用拒收及获准的 DATA SF。$\bot$ 表示缺席或排除的观测。 |
+| 3 | $\Sigma_{\rm review},\xi_\iota$ | 按已选 ADR 规则评估有效观测，返回更新后的状态及动作，包括保持、试探和回退。[ADR 规则](#adaptation-and-recovery) |
 
 <a name="integration-prompt"></a>
 <a name="integration"></a>
