@@ -16,6 +16,10 @@
 | 现场试验 | 覆盖距离与无线时序仍待实测 |
 <!-- current-state:end -->
 
+第 084 次迭代更新研究介绍、算法图和跨项目交接。应用接收器返回未知结果时，
+固件拒收 DATA，ACK 对应位保持清零。空口与存储格式不变。
+[构建记录](../en/BUILD_MEMORY.md#iteration-084-integration-and-documentation-review)
+
 迭代 072 增加离线部署预检和实测证据校验。B8、B10 和 ERR-139 仍待完成。
 
 迭代 073 修复了 ERR-139 的软件计费缺陷。驱动在 SET_TX 前预留计费上限，

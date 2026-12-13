@@ -1,10 +1,12 @@
 # Adaptive-LoRa
 
-*Age of Information and Delivery Gaps in Single-Radio LoRa Networks under Duty-Cycle Constraints*
+*Adaptive TDMA Group Selection from Poll Outcomes in Airtime-Constrained Single-Radio LoRa*
 
 [简体中文](README.zh-CN.md)
 
-We compare two TDMA scheduling policies for industrial telemetry under a Gateway duty-cycle limit. ROTATION visits Clients in cyclic order. FRESHNESS estimates how much each transmission would reduce the age of the latest reading at the Gateway. A Client is the LoRa node that reports samples from an application or meter.
+What if we could monitor industrial energy use with a low-cost Gateway using one half-duplex LoRa radio, without a multichannel concentrator? That question motivates us to study which Clients the Gateway should poll together when airtime is limited. The design draws on Kadota et al.’s Max-Weight scheduling for Age of Information and Kadota and Modiano’s work on stochastic update arrivals, with LoRaHART as a reference for hardware-aware LoRa scheduling. The method uses Request and DATA outcomes from earlier polls to select the next TDMA group within the frame and Gateway airtime budgets. A scheduling idea can make a convincing case on paper and still leave an important question open. We want to answer ours in a working factory. When packets go missing and equipment restarts, can one low-cost Gateway still get timely readings from the meters with the weakest links? [Max-Weight scheduling](https://doi.org/10.1109/TNET.2018.2873606) · [Stochastic update arrivals](https://doi.org/10.1109/TMC.2019.2959774) · [LoRaHART](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)
+
+ROTATION is the default cyclic baseline. FRESHNESS is the experimental selector in the `heltec_freshness` preset. The evidence below is from models and host tests. Industrial field validation is pending. [Build options](docs/en/BUILD_OPTIONS.md)
 
 In the [32-Client simulation with a Gateway restart](docs/research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation), FRESHNESS reduced mean age of information. The longest gap between deliveries, averaged across runs, increased from 31,006 to 32,294 seconds.
 
@@ -57,9 +59,11 @@ Later records wait until the Client gets an ACK for the head. With a
 
 **Gateway.** `RecordSink` detects duplicate record IDs while running.
 The stock Gateway acknowledges acceptance of diagnostic metadata.
-For durable application delivery and deduplication across Gateway
-restarts, attach an application sink that commits each record by
-Client ID, stream and sequence before acknowledging it.
+For durable application delivery across Gateway restarts, attach an
+application sink that commits each sample idempotently before acknowledging
+it. Give each measurement a stable application ID that survives retries
+and record-sequence wrap.
+[Integration](docs/en/SCHEDULED_LINK.md#integration) · [Agent handover](docs/agents/INTEGRATION_PROMPT.md)
 
 Run `status` to see `DELIVERY_MODE`. Run `delivery off` to use legacy
 single-sample delivery, or `delivery on` to enable the persistent FIFO

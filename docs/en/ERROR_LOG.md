@@ -2822,3 +2822,16 @@ managed flash buffering without a link, provided the role is valid and
 reboot is not pending. No transmission is attempted before radio startup.
 The legacy single-sample path still requires a link.
 [Failed and passing test](../../logs/test/iteration-083-runtime.log)
+
+## ERR-161 — Unknown Gateway sink result acknowledged DATA
+
+Severity HIGH. Iteration 084. A Gateway application callback returned an
+out-of-range SinkResult on the secure link. The previous ACK predicate
+accepted every value except REFUSED, so the Client completed the sample
+as ACCEPTED. Durable callers could then discard the head without a valid
+application decision. The host production-link test returned ACCEPTED
+(value 1) instead of MISSING (value 2). Limit ACKs to ACCEPTED, PERSISTED
+and DUPLICATE. Exercise the first out-of-range value and UINT8_MAX.
+The existing ACCEPTED, PERSISTED and REFUSED cases and a new DUPLICATE
+control preserve the valid meanings.
+[Reproduction and verification](../../logs/test/iteration-084-delivery.log)

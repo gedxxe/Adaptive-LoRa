@@ -10,8 +10,8 @@ namespace adaptive_lora {
 class PayloadPort {
 public:
     // Call on the runtime's cooperative loop. An application sampling task
-    // must hand off immutable bytes through its own synchronized queue, for
-    // example PayloadQueue.
+    // must hand off immutable bytes through its own synchronized buffer.
+    // PayloadQueue belongs to the firmware loop and does not synchronize callers.
     //
     // Receiver: called synchronously once per accepted wire identity. The
     // bytes are valid only during the call; copy them before returning if
@@ -20,8 +20,8 @@ public:
     using Receiver = bool (*)(void*, const PayloadDelivery&);
     // Sink: the same call with an explicit stage. Return PERSISTED only after
     // the payload is in durable storage. The call runs inside the DATA slot
-    // timing, so a slow store must buffer and refuse when full instead of
-    // blocking (docs/en/OPERATIONS.md#resource-analysis).
+    // timing. A deferred durable store must refuse until it commits the
+    // record. A volatile buffer can report ACCEPTED if that meets the contract.
     using Sink = SinkResult (*)(void*, const PayloadDelivery&);
     explicit PayloadPort(Receiver receiver = nullptr, void* context = nullptr)
         : receiver_(receiver), context_(context) {}

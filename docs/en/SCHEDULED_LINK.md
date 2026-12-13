@@ -616,7 +616,7 @@ The Gateway verifies a per-Client MAC before saving a Request. Clients verify Ga
 
 A verified Beacon from a new epoch gives the Client a tentative schedule. The Client generates a new 128-bit challenge for each Request. A valid, timely Grant must echo 96 bits of that challenge and match the frame, Client boot ID and requested size before the Client can confirm the epoch or send DATA. Until then, the Client retains the previous confirmed delivery state. A Beacon of the current or confirmed session must start on that session's [lattice](#airtime-and-slot-budget), so a recorded Beacon replayed later moves a Client's calendar by at most the freshness bound (ERR-103). A recorded Beacon of another session can still elicit a Request once the current session falls silent; Requests to an unconfirmed session back off from 1 to 16 periods (ERR-105). A recorded Grant lacks the fresh challenge echo. After the matching Grant, the Client verifies feedback for the current session, frame and round. A signed retry grant can recover a local TX start failure. Delivery acceptance still requires the Client to have started a DATA transmission. Duplicate authenticated DATA calls the application at most once in that transaction.
 
-The devices seed Mbed TLS CTR-DRBG using the ESP32-S3 startup entropy source before enabling the radio; a seed that repeats a byte nine times or fills half its length with one value keeps the radio off (ADR-073). Gateway signatures use deterministic ECDSA (RFC 6979). Each Gateway boot and frame-counter rollover generates a new 128-bit epoch and the next session number, which the Gateway saves in `alora_ses` before its first Beacon and sends as its boot ID. A Client saves the highest session it confirmed and refuses Beacons of older sessions, also after either side resets (ADR-071). HKDF-SHA-256 derives a Request MAC key by credential generation and a DATA key by generation, Gateway epoch and full Client challenge. It uses separate labels for Request and DATA. DATA authenticates the inner header as associated data. Its 13-byte nonce uses bytes 12–23 (sender boot, frame, sequence and reserved configuration fields), followed by the v7 domain byte. A new frame changes the nonce under the same key. A new handshake changes the key, assuming the startup entropy source and HKDF are sound. Once sealed, every retry copies exactly the cached ciphertext and tag. No packet advances a flash counter. [CCM](https://csrc.nist.gov/pubs/sp/800/38/c/upd1/final) · [HKDF](https://datatracker.ietf.org/doc/html/rfc5869)
+The devices seed Mbed TLS CTR-DRBG using the ESP32-S3 startup entropy source before enabling the radio; a seed that repeats a byte nine times or fills half its length with one value keeps the radio off (ADR-073). Gateway signatures use deterministic ECDSA (RFC 6979). Each Gateway boot and frame-counter rollover generates a new 128-bit epoch and the next session number, which the Gateway saves in `alora_ses` before its first Beacon and sends as its boot ID. A Client refuses Beacons below its confirmed session floor. A successful save carries the floor across reset. If saving fails, the Client keeps it in RAM and reports `floor_write_failed` (ADR-071). HKDF-SHA-256 derives a Request MAC key by credential generation and a DATA key by generation, Gateway epoch and full Client challenge. It uses separate labels for Request and DATA. DATA authenticates the inner header as associated data. Its 13-byte nonce uses bytes 12–23 (sender boot, frame, sequence and reserved configuration fields), followed by the v7 domain byte. A new frame changes the nonce under the same key. A new handshake changes the key, assuming the startup entropy source and HKDF are sound. Once sealed, every retry copies exactly the cached ciphertext and tag. No packet advances a flash counter. [CCM](https://csrc.nist.gov/pubs/sp/800/38/c/upd1/final) · [HKDF](https://datatracker.ietf.org/doc/html/rfc5869)
 
 The operator provisions the private trust material offline. Runtime never installs, repairs, or generates persistent credentials. The role record and key record live in the `alora_v7cfg` and `alora_sec` namespaces of the dedicated `alora_nvs` partition, and the session order in `alora_ses`. The Arduino core initializes and may format only the default `nvs` partition at startup, so a fault there cannot erase the credentials (ERR-023, ADR-057). Missing, unreadable, inconsistent or unseedable state keeps the radio off. Restoring the same valid credentials renews session keys through fresh handshakes. Flash rollback can still restore revoked trust material. Recovery after a restore therefore requires new credentials and a new generation for all active boards. Secure Boot, flash/NVS encryption and rollback controls are off and need a separate board acceptance step ([threat model](THREAT_MODEL.md#esp32-s3-platform-security)). RF interference, traffic metadata and a compromised Gateway remain outside these protections.
 
@@ -624,29 +624,52 @@ The operator provisions the private trust material offline. Runtime never instal
 
 ## Integration
 
-A Client application submits bytes with `FirmwareRuntime::submitPayload`.
-The call returns `QUEUED`, `BUSY` while an earlier sample is pending,
-`TOO_LARGE` above the Client's provisioned payload ceiling, 32 B by
-default, `INVALID_BYTES` for a null
-pointer with a nonzero length, or `INACTIVE` on a Gateway, a board
-without a valid Client role, or during a pending reboot. The transport
-holds one pending sample. It stays queued until the Client's group is
-scheduled. The outcome is `ACCEPTED`, `MISSING` when feedback omitted
-the attempted DATA, `UNKNOWN` when delivery could not be confirmed, or
-`NOT_ADMITTED` when the Beacon did not list the Client or advertised a
-smaller ceiling than the sample. Read the result with `payloadResult()`.
-Submit from the firmware loop, or hand off bytes from the sampling task
-through an application-owned synchronized buffer. The stock Gateway
-handles authenticated DATA at its synchronous `PayloadPort` callback and
-emits only `APP_PAYLOAD` metadata on the console. Its default ACK confirms
-that the metadata entered the diagnostic queue.
-[Payload API](../../src/app/payload_port.h)
+Use `Esp32Firmware` on the supported Heltec board. Keep its `setup()` and
+`loop()` on the cooperative firmware loop and keep acquisition, payload
+encoding and storage in the application. Pin the Adaptive-LoRa commit and
+carry its build flags, dependency pins, linker settings and partition table.
+A port to another board needs its own radio and flash validation.
+[ESP32 adapter](../../src/app/esp32_firmware.h) · [Build options](BUILD_OPTIONS.md)
 
-Provision application Clients with the `application` workload, so the
-firmware sends only what the application submits, and set the payload
-ceiling to the largest sample on every board of the network. Each
-ceiling up to 64 B stays schedulable; a larger one puts fewer Clients
-in a frame. [Configuration](CONFIGURATION.md)
+1. Provision Clients with workload `application`. This setting controls
+   production of synthetic samples on schema 3. Match both roles' wire,
+   schedule, delivery mode and provisioned network settings. Stock record
+   delivery is ON with a valid, blank `alora_fifo` partition. Allow six
+   encoded bytes for its record header, so a 32 B ceiling leaves 26 B
+   for the application. Size for reporting interval, SF mix, duty budget
+   and worst-Client gap before choosing a payload ceiling.
+   [Configuration](CONFIGURATION.md#delivery-mode) · [Capacity model](../../tools/model_multiclient.py)
+2. Define a versioned binary payload with byte order, units, sampling
+   timestamp and a stable measurement ID. Hand immutable bytes from a
+   sampling task through an application-owned synchronized buffer. Submit
+   through `Esp32Firmware::submitPayload` on the firmware loop. The managed
+   Client FIFO holds eight records. The link transfers one head per roster
+   turn. A missed roster or airtime deferral leaves the sample pending.
+   [Payload boundary](../../src/app/payload_port.h)
+3. Attach a Gateway `RecordSink` before setup in record mode. The stock
+   fallback accepts diagnostic metadata. Store actual measurements in
+   the application and copy bytes within the callback's lifetime.
+   [Delivery semantics](#delivery-semantics)
+4. Verify the receiver on the host before any on-board test. Exercise an
+   ACK lost after commit, a refused or slow store, a full queue, and
+   restart of each role and both together. Check FIFO order and count one
+   durable record per measurement ID. Measure callback and flash latency
+   on the target board under B11. Record the tested commit, flags, mode,
+   payload schema and slot budget in the target project's handover.
+   [Bench acceptance](../agents/BACKLOG.md#bench-work) · [Agent handover](../agents/INTEGRATION_PROMPT.md)
+
+| Submit result | Application action |
+|---|---|
+| `QUEUED` | The bytes were copied. The managed FIFO confirmed a local flash commit. Track remote acceptance separately. |
+| `BUSY` | Keep the sample and retry from the loop later. The raw port may be occupied, or the managed FIFO may be waiting for a safe write window or a pending mode change. |
+| `QUEUE_FULL` | Keep the new sample upstream or apply an explicit loss policy. The durable FIFO keeps its older records. |
+| `STORE_FAILED` | Flag a storage fault and resolve any uncertain commit using the same measurement ID. |
+| `TOO_LARGE` / `INVALID_BYTES` | Correct the encoded size or buffer. |
+| `INACTIVE` | Check role, configuration and pending reboot. A valid managed FIFO can still buffer while the radio is down. |
+
+`payloadResult()` reports the link's most recent outcome. It is not a
+per-submission receipt for a FIFO. `NOT_ADMITTED` means the Client was
+listed but its sample exceeded the advertised budget.
 
 ### Delivery semantics
 
@@ -661,19 +684,19 @@ Client's `ACCEPTED` means the Gateway application accepted the sample.
 Only the application can report `PERSISTED`, and only the Gateway sees
 it: wire v7 carries no durability back to the Client. An application
 that needs the ACK to mean durable storage refuses what it could not
-persist. The callback runs inside the DATA slot, and the link records its
-longest run as `worst_sink_us`; a slow store buffers and refuses when
-full instead of blocking. The bytes are valid only during the call.
-[Operations](OPERATIONS.md)
+persist. The callback runs inside the DATA slot. Use `worst_sink_us` to track
+latency. If a durable commit must run outside the callback, copy the bytes
+to a bounded application buffer, return `REFUSED` while the commit is
+pending, and return `DUPLICATE` on a later offer once the commit is
+confirmed. A buffer-only acceptance uses `ACCEPTED` and can be lost on a
+Gateway reset. [Operations](OPERATIONS.md)
 
-The link holds one sample per Client and sends it in one frame. After
-`MISSING`, `UNKNOWN` or a reset it does not send it again on its own: an
-ACK lost after the Gateway application accepted the sample would make a
-resend a second delivery. The sample is committed from the Request that
-announces its size until its turn ends; before that, `PayloadPort::replace`
-lets the queue that handed it over put a newer value in its place
-(ERR-109). Within one frame, a retry of DATA the Gateway
-already has is counted as a duplicate and not delivered again.
+The link holds one sample at a time. Within a frame it retries only on
+authenticated feedback that grants a retry slot. A Request commits the
+sample's length for that turn. In raw mode the application decides how to
+handle an unconfirmed result. In stock record mode the FIFO offers the
+same head in a later turn until acknowledged, and keeps it across resets.
+The Gateway suppresses repeats of authenticated DATA within the transaction.
 
 ### Bounded queue and duplicate filter
 
@@ -706,16 +729,14 @@ the previous capacity and drain the backlog before reducing it.
 Each sample leaves the queue through exactly one counter: `delivered`,
 `superseded`, `evicted`, `expired` after its attempt limit, or
 `not_admitted`. A store failure returns `STORE_FAILED` or counts
-`store_errors`. The queue never writes NVS: the `RecordStore` is the
-application's durable FIFO (FRAM, an SD card or a host link), atomic per
-append and per removal. `FirmwareRuntime::attachQueue` makes the runtime
-pump the queue once per loop pass. Attach an initialized queue before
-setup. Subsequent Client calls to `submitPayload` use it and can return
-`QUEUE_FULL` or `STORE_FAILED`. With the record header enabled, the
-application has six fewer payload bytes per sample. The stock durable
-queue retains a head refused for a smaller advertised ceiling and waits
-for a later compatible turn. It does not expire after a fixed number of
-attempts.
+`store_errors`. The queue never writes NVS. The stock runtime owns an internal-flash
+`RecordStore`. For a custom runtime without the stock managed backend,
+attach an initialized `PayloadQueue` before setup through
+`FirmwareRuntime::attachQueue`. A custom store must commit atomically and
+keep FIFO order. The stock `Esp32Firmware` owns its Client queue; attaching a
+second queue conflicts with its managed configuration. Choose the integration
+path explicitly. The stock durable queue retains a head refused for a
+smaller advertised ceiling and has no fixed attempt limit.
 
 If removing the durable head fails, the queue keeps that record at the
 head and holds later records. It retries the removal at most once per
@@ -731,12 +752,11 @@ unchanged. On the Gateway, `RecordSink` removes the header, hands each new
 record to the application once with its stream and sequence, and answers
 a repeat with `DUPLICATE` without a second delivery. Its `RecordFilter`
 keeps two streams per Client and a window of 32 sequence numbers, in RAM.
-After a Gateway reset an application store must key records by Client
-ID, stream and sequence to stay idempotent. Scope these IDs to one
-provisioned network. Gateway boot, Client boot and radio frame identify
-a transport attempt. A restored Client queue keeps the original record
-IDs, even while the Client sends them with a new boot ID. Capture each
-measurement at its own timestamp and keep it in the payload.
+For durable application deduplication, key by the provisioned network,
+Client ID and an application-level measurement ID. The transport sequence
+wraps after 65,536 values in a stream. Gateway boot, Client boot and radio
+frame identify a transport attempt. Keep the measurement ID and sampling
+timestamp stable even if the application resubmits after a reset.
 
 `ORDERED` and `STORE_AND_FORWARD` offer the head of each Client's queue
 first. There is no ordering across Clients. Expiry, eviction,
@@ -744,20 +764,18 @@ supersession, loss of a volatile queue and failed admission can leave
 holes. Store-and-forward can offer a record again after lost feedback,
 a reset or a failed store removal. With unlimited retries, valid
 admission and recovery of the link and sink, it can deliver at least
-once. A configured attempt limit can expire the record, and
-`NOT_ADMITTED` ends retries. An idempotent durable sink commits a
-repeated identity only once.
+once. A custom queue may expire a record or drop it after `NOT_ADMITTED`,
+depending on its settings. Stock record delivery retains the durable head
+while it waits for a compatible turn.
 
 ### Separate application output
 
-For an application network, enable `QueueSettings::recordHeader` on all
-Clients. On the Gateway, create a `RecordSink` with the provisioned
-Gateway ID and attach it before setup with `attachRecordSink`. Keep it
-alive for the firmware runtime. Its application callback receives the
-body and record identity. Use a site sink for durable persistence, or
-use `ApplicationRecordOutput::deliver` as the callback and pass the
-`ApplicationRecordOutput` object as its context. The stock firmware
-leaves this output disabled.
+With stock delivery ON, Clients already send the record header. Create
+the Gateway `RecordSink` with its provisioned ID, attach it before setup,
+and keep it alive for the runtime. The callback receives the body and
+record metadata. For independent application output, use
+`ApplicationRecordOutput::deliver` as the callback and pass the output
+object as its context. The stock firmware leaves this output disabled.
 
 The reference output encodes one ASCII frame per record. It calls the
 site's enqueue callback with a complete frame. The callback copies the

@@ -1,10 +1,12 @@
 # Adaptive-LoRa
 
-*占空比约束下单射频 LoRa 网络的信息年龄与交付间隔*
+*空口时间受限的单射频 LoRa 中基于轮询结果的自适应 TDMA 分组选择*
 
 [English](README.md)
 
-本研究在网关占空比受限的条件下比较工业遥测中的两种 TDMA 调度策略。ROTATION 按顺序轮询客户端。FRESHNESS 估算每次传输能让网关上最新读数的信息年龄降低多少。客户端是上报应用或仪表数据的 LoRa 节点。
+如果只用一部半双工 LoRa 射频芯片组成低成本网关，无需多通道集中器，能否完成工业能耗监测？这个问题促使我们研究空口时间受限时，网关该把哪些客户端安排在同一帧。设计借鉴了 Kadota 等人面向信息年龄的 Max-Weight 调度、Kadota 和 Modiano 对随机更新到达的研究，以及 LoRaHART 对 LoRa 硬件约束的处理。该方法根据先前轮询的 Request 和 DATA 结果，在帧时长和网关空口时间预算内选择下一组客户端。调度算法可以在论文中成立，同时留下一个实际问题。我们希望在运行中的工厂回答它。当报文丢失、设备重启时，一台低成本网关能否及时收到最弱链路上的仪表读数？[Max-Weight 调度](https://doi.org/10.1109/TNET.2018.2873606) · [随机更新到达](https://doi.org/10.1109/TMC.2019.2959774) · [LoRaHART](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)
+
+ROTATION 是默认的循环基线。FRESHNESS 是 `heltec_freshness` 预设中的实验调度策略。下文证据来自模型和主机测试，工业现场验证仍待完成。[构建选项](docs/zh-CN/BUILD_OPTIONS.md)
 
 在[网关重启的 32 个客户端仿真中](docs/research/DUTY_LIMITED_MODE.md#iteration-076-population-and-restart-validation)，FRESHNESS 降低了平均信息年龄。各次仿真中最长交付间隔的平均值从 31,006 秒增至 32,294 秒。
 
@@ -59,7 +61,7 @@ T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
 载荷上限为 32 B 时，每条记录可用的应用载荷为 26 B。
 
 **网关。** `RecordSink` 在运行时识别重复记录 ID。出厂网关确认诊断元数据已接收。
-若要持久保存应用数据并在网关重启后去重，须挂接应用接收器，按客户端 ID、记录流和序号持久提交后再确认。
+若要持久保存应用数据并在网关重启后去重，须挂接应用接收器，幂等提交后再确认。每次测量应携带跨重试和传输序号回绕保持稳定的应用标识。[集成](docs/zh-CN/SCHEDULED_LINK.md#integration) · [代理交接](docs/agents/INTEGRATION_PROMPT.md)
 
 用 `status` 查看 `DELIVERY_MODE`。用 `delivery off` 切到传统单样本模式，
 用 `delivery on` 启用持久 FIFO 和记录模式。切换时暂停提交新样本，排空待发队列后保存设置并重启。

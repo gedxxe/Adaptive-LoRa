@@ -2,8 +2,8 @@
 
 How a deployed Adaptive-LoRa network delivers data, which limits it keeps,
 which health values it reports, how it fails and how an operator recovers
-it. It covers firmware `0.3.0-alpha.1` with the iteration 055 reliability
-changes. [中文](../zh-CN/OPERATIONS.md)
+it. It covers firmware `0.3.0-alpha.1`, including stock record delivery and
+its integration boundaries. [中文](../zh-CN/OPERATIONS.md)
 
 Evidence: every statement about behavior on this page is HOST VERIFIED by
 the native tests named below, or SIMULATED by the seeded soak and stress
@@ -24,13 +24,12 @@ never reports a later stage from an earlier one.
 | Application acceptance | The Gateway application returned `ACCEPTED`, `PERSISTED` or `DUPLICATE`. Only then is the ACK bit set. | `app_accepted`; the Client's `PayloadResult::ACCEPTED` |
 | Durable persistence | The Gateway application returned `PERSISTED` | `app_persisted` on the Gateway only |
 
-The Client learns only the third stage: wire v7 has no field that carries
-durability back. A Client's `ACCEPTED` therefore means "the Gateway
-application took it", never "it is stored". A Gateway application that
-needs the ACK to mean durable storage returns `REFUSED` for anything it
-could not persist. The Gateway leaves that position out of its ACK and
-retry masks. A Client application can submit again through its queue
-policy.
+The Client learns only the third stage. To make the ACK conditional
+on durable storage, the Gateway sink returns `PERSISTED` after a commit,
+`DUPLICATE` for a confirmed earlier commit, and `REFUSED` if that evidence
+is absent. A refusal leaves the position out of the ACK and retry masks.
+In stock record mode, an unacknowledged head can return on a later turn.
+[Integration](SCHEDULED_LINK.md#integration)
 
 ## Operational limits
 
@@ -244,8 +243,9 @@ replicated state and no high availability.
 - `RecordFilter`, the SF state of every Client and the reachability
   counts live in Gateway RAM and are lost at every Gateway reset. After a
   reset a Client's retry of an already accepted record is new to the
-  filter; an application store that keys records by Client ID, stream
-  and sequence stays correct, others may store it twice.
+  filter. A durable sink uses network, Client ID and a stable application
+  measurement ID to recognize previously committed samples. The 16-bit
+  record sequence wraps within a stream.
 - After a reset the Gateway listens one period before its first Beacon,
   and Clients climb their SFs again (TD6).
 - A Client's `ACCEPTED` never covers the path beyond the Gateway

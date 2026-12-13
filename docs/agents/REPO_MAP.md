@@ -13,7 +13,7 @@ files.
 | `README.md`, `README.zh-CN.md` | Research topic, method summary, algorithms and links |
 | `VERSION` | Firmware release |
 | `platformio.ini` | The firmware environment, the native test environment and pinned RadioLib |
-| `partitions.csv` | 8 MB flash layout with the dedicated `alora_nvs` partition |
+| `partitions.csv` | 8 MB flash layout with dedicated `alora_nvs` and `alora_fifo` partitions |
 | `include/` | Board profile, modulation and RF defaults, project constants, resource limits and build options |
 | `src/` | Firmware. Pure protocol code and role state machines are host-testable. |
 | `test/` | Unity suites and the fakes, host platform shims and soak harness |
@@ -37,6 +37,7 @@ files.
 | `src/app/multiclient_link.*` | Gateway and Client state machines, group selection rule and position history, ADR bookkeeping, link-sample logs |
 | `src/app/adr_policy.*` | Pure DATA SF policy: delivery window, EWMA and Kalman rules, trials, receipts, SF build options |
 | `src/app/payload_queue.*`, `record_filter.*` | Bounded application queue with latest-value, ordered and store-and-forward policies; record-level duplicate suppression on the Gateway |
+| `src/app/flash_record_store.*`, `esp32_delivery_flash.h` | Snapshot journal for the managed Client FIFO and saved delivery mode. The SDK adapter checks the partition's address, size and encryption state |
 | `src/app/restart_guard.*`, `radio_supervisor.*`, `health_report.*` | Reset history in `alora_rst` and the restart hold, bounded radio restarts, the `HEALTH` line and node states |
 | `src/app/secure_link.*` | Credential load, signatures, Request tags, DATA encryption, retry cache |
 | `src/app/payload_port.h` | Application payload API: one pending sample that its queue may replace until a Request commits it, synchronous receive callback |
@@ -72,7 +73,7 @@ against a host stand-in that records each partition label.
 | `test_display` | OLED pages and bus failure handling |
 | `test_secure_link` | Crypto vectors, envelope, provisioning, timing budget, log secrecy, ADR integration and soaks up to 128 Clients |
 | `test_airtime` | The airtime engine over the parameter grid, properties and boundaries |
-| `test_delivery` | Delivery stages, queue policies, a model-based queue test, the record filter and sink |
+| `test_delivery` | Delivery stages, queue policies, record filtering, flash snapshot faults and compatibility |
 | `test_application_output` | Bounded ALORA1 output, backpressure, and a two-Client native fixture with retries and resets |
 | `test_fuzz` | Seeded, structure-aware fuzzing of the frame codec, roster and plan readers, the v7 envelope, the role record, the console and the credential loader |
 | `test_frame_codec` | Golden wire v7 bytes written by hand, every truncation and the refusal class of each header and payload fault (ported from `v0.2.0-alpha.7`) |

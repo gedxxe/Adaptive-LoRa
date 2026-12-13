@@ -2,186 +2,93 @@
 \usepackage{amsmath,amssymb}
 
 \newenvironment{algorithm}[2]{%
-  \begin{minipage}{252pt}
-  \raggedright
-  \setlength{\parindent}{0pt}%
-  \setlength{\parskip}{2pt}%
+  \begin{minipage}{276pt}
+  \raggedright\setlength{\parindent}{0pt}\setlength{\parskip}{3pt}%
   \hrule height .8pt\vspace{4pt}%
-  {\large\textbf{Algorithm #1} \enspace #2\par}%
+  {\large\textbf{Algorithm #1}\enspace #2\par}%
   \vspace{3pt}\hrule height .45pt\vspace{5pt}%
 }{\par\vspace{5pt}\hrule height .8pt\end{minipage}}
-
 \newcommand{\Step}[1]{\noindent #1\par}
-\DeclareMathOperator{\Requests}{Requests}
-\DeclareMathOperator{\Reserve}{Reserve}
-\DeclareMathOperator{\Deliver}{DeliverOnce}
-\DeclareMathOperator{\Missing}{Missing}
-\DeclareMathOperator{\Pick}{Pick}
-\DeclareMathOperator{\OnTime}{OnTime}
-\DeclareMathOperator{\Review}{ReviewSF}
-\DeclareMathOperator{\Recover}{RecoverSF}
-\DeclareMathOperator{\Eligible}{Eligible}
-\DeclareMathOperator{\Lock}{Lock}
-\DeclareMathOperator{\Rollback}{Rollback}
-\DeclareMathOperator{\Probe}{Probe}
-\DeclareMathOperator{\Expire}{Expire}
-\DeclareMathOperator{\Tail}{Tail}
-\DeclareMathOperator{\ObservePrimary}{ObservePrimary}
-\DeclareMathOperator{\ValidGrant}{ValidGrant}
-\DeclareMathOperator{\ValidACK}{ValidACK}
-\DeclareMathOperator{\Group}{SelectGroup}
-\DeclareMathOperator{\ValidDATA}{ValidDATA}
-\DeclareMathOperator{\Seal}{SealOnce}
-\DeclareMathOperator{\OnLattice}{OnLattice}
-\newcommand{\ctrl}{\sigma_{\mathrm{ctrl}}}
-\newcommand{\req}{\sigma_{\mathrm{R},\iota}}
-\newcommand{\Tx}[2]{\mathsf{TX}_{#1}(#2)}
-\newcommand{\Rx}[2]{\mathsf{RX}_{#1}(#2)}
 \newcommand{\Block}[2]{%
   \Step{#1}%
-  \noindent\hspace{.75em}\vrule width .45pt\hspace{.65em}%
-  \begin{minipage}[t]{\dimexpr\linewidth-1.4em-.45pt\relax}%
-    \raggedright\setlength{\parskip}{2pt}#2%
+  \noindent\hspace{.65em}\vrule width .45pt\hspace{.6em}%
+  \begin{minipage}[t]{\dimexpr\linewidth-1.25em-.45pt\relax}%
+    \raggedright\setlength{\parskip}{3pt}#2%
   \end{minipage}\par%
 }
 
 \begin{document}
 \begin{algorithm}{1}{Gateway scheduling}
-  \Step{$\Omega\gets\Group_\pi(\tau_{\mathrm{frame}},H)$}
-  \Step{\hspace{1em}$\pi$: rotation, or the freshness index with a revisit bound (ADR-075)}
-  \Step{\textbf{if} quiet after reset or frame credit unavailable \textbf{then return}}
-  \Step{$\Tx{\ctrl}{\mathrm{Beacon}(\phi,\Omega)}$ at session lattice point $L_\phi$}
-  \Step{\textbf{if} $\neg\OnTime(\mathrm{Beacon})$ \textbf{then return}}
-  \Step{Commit the group turn and age the Request holds.}
-  \Step{$(\Theta_0,\boldsymbol{\kappa})\gets\Requests(\phi,\Omega)$ at each roster's Request SF}
-  \Step{$\Requests$ verifies each Request MAC and updates $H_\iota$.}
+  \Step{\textbf{ROTATION:} visit Clients in registry order.}
+  \Step{\textbf{FRESHNESS:} serve overdue positions first, then rank by}
+  \[
+    I_i=\widehat{\lambda}_i q_i p_i\max(0,h_i^2-z_i^2).
+  \]
+  \Step{\small $\widehat{\lambda}_i$: learned rate. $q_i$: Request probability.
+    $p_i$: acceptance given Request. $h_i$: time since accepted DATA.
+    $z_i$: estimated sample age.}
+  \Step{$\Omega\gets\mathrm{Pack}(\mathrm{order},\mathrm{SFs},T_{\rm frame})$}
+  \Step{\textbf{if} frame airtime reservation fails \textbf{then defer}}
+  \Step{Send signed Beacon for $\Omega$ on the session lattice.}
+  \Step{\textbf{unless} Beacon completes on time \textbf{return}}
+  \Step{Commit the roster turn and advance its holds.}
+  \Step{$\Theta_0\gets$ Requests verified in $\Omega$'s slots. Update poll history.}
   \Step{\textbf{if} $\Theta_0=\varnothing$ \textbf{then return}}
-  \Step{$\boldsymbol{\sigma}\gets\Reserve(\Recover(\Theta_0,H))$}
-  \Step{\hspace{1em}subject to $\tau_{\mathrm{used}}(\Omega,\boldsymbol{\sigma})\le\tau_{\mathrm{frame}}$}
-  \Step{$\Tx{\ctrl}{\mathrm{Grant}(\phi,\Theta_0,\boldsymbol{\sigma},\boldsymbol{\kappa})}$ with signed challenge echoes}
-  \Step{\textbf{if} $\neg\OnTime(\mathrm{Grant})$ \textbf{then return}}
-  \Step{$\Xi\gets\varnothing$}
-  \Block{\textbf{for} $j=0,\ldots,\varrho$ \textbf{do}}{%
-    \Block{\textbf{for} $\iota\in\Theta_j$ in slot order \textbf{do}}{%
-      \Step{$\Delta_\iota\gets\Rx{\sigma_\iota}{\phi,j,\iota}$}
-      \Step{\textbf{if} $j=0$ \textbf{then} $q_\iota\gets\ObservePrimary(\phi,\iota)$}
-      \Step{\textbf{if} $\ValidDATA(\Delta_\iota)$ \textbf{then} $\Xi\gets\Xi\cup\Deliver(\Delta_\iota)$, update $H_\iota$}
-    }
-    \Step{$\Pi_j\gets\Pick(\Missing(\Theta_0),j)$, or $\varnothing$ in the final round}
-    \Step{$\Tx{\ctrl}{\mathrm{ACK}(\phi,j,\Xi,\Pi_j)}$}
-    \Step{$\Theta_{j+1}\gets\Pi_j$ only after on-time feedback, else $\varnothing$}
+  \Step{Schedule DATA and retries. Send signed Grant with SFs and challenge echoes.}
+  \Step{\textbf{unless} Grant completes on time \textbf{return}}
+  \Step{$A\gets\varnothing$ \quad (cumulative application ACK bits)}
+  \Block{\textbf{for} each feedback round $j$}{%
+    \Step{Authenticate DATA in the assigned slots and offer each new packet once.
+      On application acceptance, set its bit in $A$ and update delivery history.}
+    \Step{$Q_j\gets$ eligible retries. Exclude refusals.}
+    \Step{Send signed bitmap $(j,A,Q_j)$. Use $Q_j$ only after timely bitmap completion.}
   }
-  \Step{$\Review_\iota(\nu_\iota,q_\iota)$ for eligible reports}
-  \Step{\small $\Deliver$ adds a bit on application acceptance. $\Missing$ excludes explicit application refusals.}
+  \Step{Review SF from eligible slot evidence.}
 \end{algorithm}
 
 \begin{algorithm}{2}{Client delivery}
-  \Step{$(s,\phi,\Omega)\gets\Rx{\ctrl}{\mathrm{Beacon}}$}
-  \Step{\textbf{if} $s<s_{\mathrm{floor}}\lor\neg\OnLattice(\phi)\lor\neg\mathrm{ValidBeacon}(s,\phi,\Omega)$ \textbf{then return}}
-  \Step{\textbf{if} unassigned, no sample, or backing off \textbf{then return}}
-  \Step{$\Tx{\req}{\mathrm{Request}(\phi,\lambda_\iota,\phi_{\mathrm{ack}},\kappa_\iota)}$ with a fresh challenge and MAC}
-  \Step{\textbf{if} Request TX did not start \textbf{then return} \textsc{req fail}}
-  \Step{$\Gamma\gets\ValidGrant_\iota(s,\phi,\lambda_\iota,\kappa_\iota)$}
-  \Step{\textbf{if} $\Gamma=\bot$ \textbf{then return} \textsc{no grant}}
-  \Step{Confirm $s$ and persist the raised session floor.}
-  \Step{$\sigma_\iota\gets\Gamma.\sigma_\iota,\quad \epsilon_0\gets\mathrm{true}$}
-  \Block{\textbf{for} $j=0,\ldots,\varrho$ \textbf{while} $\mathrm{Fresh}(\phi)$}{%
-    \Step{\textbf{if} $\epsilon_j\land(0\le t-t_{\iota,j}<\delta_{\mathrm{tx}})$ \textbf{then}
-      $\Tx{\sigma_\iota}{\Seal(\Delta_\iota,\Gamma,\kappa_\iota)}$}
-    \Step{$(\Xi_j,\Pi_j)\gets\ValidACK_{\ctrl}(s,\phi,j)$}
-    \Step{\textbf{if} $\mathrm{Sent}(\Delta_\iota)\land\iota\in\Xi_j$ \textbf{then}
-      $\phi_{\mathrm{ack}}\gets\phi$ and \textbf{return} \textsc{accepted}}
-    \Step{$\epsilon_{j+1}\gets(\iota\in\Pi_j)$ only with a valid ACK}
+  \Step{Verify Beacon signature, session floor and timing.}
+  \Step{\textbf{if} anchor only, outside roster, backing off or idle \textbf{then wait}}
+  \Step{\textbf{if} sample exceeds roster ceiling \textbf{then return} \textsc{not admitted}}
+  \Step{\textbf{if} Request and DATA airtime reservation fails \textbf{then wait}}
+  \Step{Send authenticated Request in its slot with length,
+    last ACK frame and fresh challenge.}
+  \Step{\textbf{unless} signed Grant matches session, frame, Client boot,
+    length, challenge and timing \textbf{return}}
+  \Step{Confirm session and attempt to save the raised floor.}
+  \Block{\textbf{for} each feedback round}{%
+    \Step{\textbf{if} primary or granted retry slot is open
+      \textbf{then} send DATA at granted SF. Reuse sealed bytes on retry.}
+    \Step{Verify signed bitmap for the session, frame and round.}
+    \Step{\textbf{if} DATA launched and ACK bit matches
+      \textbf{then return} \textsc{accepted}}
   }
-  \Step{\textbf{if} $\neg\mathrm{Sent}(\Delta_\iota)$ \textbf{then return} \textsc{no tx}}
-  \Step{\textbf{if} final feedback is valid \textbf{then return} \textsc{missing}}
+  \Step{\textbf{if} DATA never launched \textbf{then wait}}
+  \Step{\textbf{if} final feedback was valid \textbf{then return} \textsc{missing}}
   \Step{\textbf{return} \textsc{unknown}}
+  \Step{\small In stock record mode, advance the FIFO after \textsc{accepted}
+    and confirmed local removal. Retain an unacknowledged head.}
 \end{algorithm}
 
 \begin{algorithm}{3}{Gateway SF recovery and review}
-  \Step{\textbf{At frame start:} $\Expire_\iota(\phi)$}
-  \Block{\textbf{if} probing and $\phi-\phi_{\mathrm{probe}}>\nu_{\mathrm{ack}}$ \textbf{then}}{%
-    \Step{$\Rollback(\sigma^{\mathrm{back}}_\iota,\nu_{\mathrm{hold}})$}
-  }
-  \Step{\textbf{Before the Grant:} $\Recover_\iota$}
-  \Step{\textbf{if} session changed \textbf{then} reset state to $\sigma_{\min}$}
-  \Block{\textbf{if} $\phi_{\mathrm{ack}}=\phi^{\mathrm{del}}_\iota\ne 0$ in this session \textbf{then}}{%
-    \Step{$\sigma^{\mathrm{mem}}_\iota\gets
-      \max(\sigma^{\mathrm{mem}}_\iota,\sigma^{\mathrm{del}}_\iota)$}
-    \Step{\textbf{if} higher-SF trial and
-      $\sigma^{\mathrm{del}}_\iota=\sigma^{\mathrm{want}}_\iota$
-      and $\phi_{\mathrm{ack}}\ge\phi_{\mathrm{probe}}$}
-    \Step{\hspace{1em}\textbf{then} confirm $\sigma^{\mathrm{want}}_\iota$ and clear the trial}%
-  }
-  \Block{\textbf{if} $\phi^{\mathrm{req}}_\iota\ne0$ and $\phi-\phi^{\mathrm{req}}_\iota\ge\nu_{\mathrm{idle}}$ \textbf{then}}{%
-    \Step{$\sigma^{\mathrm{res}}_\iota\gets\sigma_{\min}$ and clear the sample history}%
-  }
-  \Block{\textbf{if} rejoining after expiry \textbf{then}}{%
-    \Step{$\sigma^{\mathrm{want}}_\iota\gets\sigma^{\mathrm{mem}}_\iota$}
-    \Step{Try $\sigma^{\mathrm{del}}_\iota$ if higher and cooldown has elapsed}%
-  }
-  \vspace{3pt}
-  \Step{\textbf{After feedback:} $\Review_\iota$ for an eligible report}
-  \Step{$m_\iota\gets q_\iota\land(\iota\notin\Xi)$}
-  \Step{On SF change, clear the loss history and first-delivery count}
-  \Step{$r_\sigma\gets x_{\mathrm{req}}+b_\sigma-\vartheta_\sigma$}
-  \Step{$e\gets\mathrm{retry\ rescue}\lor(\mathrm{no\ DATA}\land
-      x_{\mathrm{req}}\ne\bot\land r_\sigma<M_{\mathrm{up}})$}
-  \Step{Set $e\gets0$ with only primary-slot evidence}
-  \Block{\textbf{if} EWMA or Kalman \textbf{then}}{%
-    \Step{Update $\widehat{x}$ and $\sigma_x$ on the Request SNR scale}
-    \Step{$S\gets\rho S+w$, where $w=0$ if $\neg e$}%
-  }
-  \Block{\textbf{if} higher-SF trial \textbf{then}}{%
-    \Step{\textbf{if} $\phi-\phi_{\mathrm{probe}}<\nu_{\mathrm{ack}}\land
-      \bigl(\sigma_\iota\ne\sigma^{\mathrm{want}}_\iota\lor
-      (m_\iota\land\sigma_\iota=\sigma_{\max}\land\sigma^{\mathrm{del}}_\iota=\bot\land\neg e)\bigr)$}
-    \Step{\hspace{1em}\textbf{then} hold \textbf{return}}
-    \Step{\textbf{if} $\sigma_\iota\ne\sigma^{\mathrm{want}}_\iota
-      \lor(\phi-\phi_{\mathrm{probe}}\ge\nu_{\mathrm{ack}})
-      \lor(m_\iota\land\sigma_\iota=\sigma_{\max})$ \textbf{then} roll back}
-    \Step{\textbf{else if} $m_\iota$ \textbf{then} $\sigma^{\mathrm{want}}_\iota\gets\sigma_\iota+1$}
-    \Step{\textbf{else} record delivery evidence and await a receipt}
-    \Step{\textbf{return}}%
-  }
-  \Block{\textbf{if} $\sigma_\iota<\sigma^{\mathrm{want}}_\iota$ \textbf{then}}{%
-    \Step{\textbf{if} $\nu^{\mathrm{first}}_\iota\ge\nu_{\mathrm{lock}}\land\alpha_\iota$
-      \textbf{then} $\Lock(\sigma_\iota)$}
-    \Step{\textbf{return}}%
-  }
-  \Block{\textbf{if} probing and $(\epsilon_\iota^{\mathrm{fail}}
-      \lor (\phi-\phi_{\mathrm{probe}}\ge\nu_{\mathrm{ack}}\land\neg\alpha_\iota))$ \textbf{then}}{%
-    \Step{$\Rollback(\sigma^{\mathrm{back}}_\iota,\nu_{\mathrm{hold}})$}
-    \Step{\textbf{return}}%
-  }
-  \Block{\textbf{if} delivery-window rule \textbf{then}}{%
-    \Step{$\boldsymbol{\xi}\gets\Tail_{\nu_{\mathrm{obs}}}(\boldsymbol{\xi},e)$}
-    \Step{$u\gets\left(\sum_j\xi_j\ge\nu_{\mathrm{up}}\right)$}
-    \Step{$d\gets(\overline{\upsilon}\ge\theta_{\sigma-1})$ for $\sigma>\sigma_{\min}$}
+  \Step{\textbf{On committed turn.} Expire trials by roster opportunities
+    and restore the saved SF on expiry.}
+  \Step{\textbf{Before Grant.} Apply the matching Request receipt for the
+    last accepted DATA in the session. Confirm a matching higher-SF trial.
+    After idle, recover from confirmed SF history.}
+  \Step{\textbf{After feedback.} Classify observed slots. Use the
+    delivery window, EWMA or Kalman for eligible evidence. Exclude
+    application refusals and unobserved slots from DATA loss.}
+  \Block{\textbf{if} higher-SF trial is active}{%
+    \Step{\textbf{if} budget-limited within deadline \textbf{then hold}}
+    \Step{\textbf{if} supported loss below ceiling \textbf{then} raise trial SF}
+    \Step{Await receipt after delivery. Roll back on failure or expiry.}
   }
   \Block{\textbf{else}}{%
-    \Step{$m_\sigma\gets\widehat{x}+b_\sigma-\vartheta_\sigma-z\sigma_x$}
-    \Step{$u\gets(S\ge S_{\mathrm{up}})\land(m_\sigma<M_{\mathrm{up}})$}
-    \Step{$d\gets(m_{\sigma-1}\ge M_{\mathrm{down}})$ for $\sigma>\sigma_{\min}$}
+    \Step{Probe higher with sufficient loss evidence and a clear cooldown.}
+    \Step{Probe lower with confirmed SF, first-attempt deliveries,
+      sufficient margin and a clear hold. Retain the rollback SF.
+      Restore it on trial failure or receipt expiry.}
   }
-  \Step{$\boldsymbol{\chi}_\iota\gets\Tail_{\nu_{\mathrm{obs}}}(\boldsymbol{\chi}_\iota,m_\iota)$}
-  \Step{$\nu'_{\mathrm{up}}\gets\nu_{\mathrm{fresh}}$ if $\sigma^{\mathrm{del}}_\iota=\bot\land
-    (x_{\mathrm{req}}=\bot\lor r_\sigma<M_{\mathrm{down}})$, else $\nu_{\mathrm{up}}$}
-  \Block{\textbf{if} $\epsilon_\iota^{\mathrm{fail}}$ \textbf{then}}{%
-    \Step{$\beta_\iota\gets(e\land u)\lor
-      \left(m_\iota\land\sum_j\chi_{\iota,j}\ge\nu'_{\mathrm{up}}\right)$}
-    \Block{\textbf{if} $\beta_\iota$ and $\sigma_\iota<\sigma_{\max}$ and cooldown has elapsed
-      \textbf{then}}{%
-      \Step{$\Probe(\sigma_\iota+1)$ and $\phi_{\mathrm{probe}}\gets\phi$}%
-    }%
-    \Step{\textbf{return}}%
-  }
-  \Step{\textbf{if} unlocked and $\nu^{\mathrm{first}}_\iota\ge\nu_{\mathrm{lock}}\land\alpha_\iota$
-    \textbf{then} $\Lock(\sigma_\iota)$}
-  \Step{\textbf{if} $h_\iota>0$ \textbf{then} $h_\iota\gets h_\iota-1$ \enspace\textbf{return}}
-  \Step{$\zeta_\iota\gets\alpha_\iota\land(\sigma_\iota>\sigma_{\min})
-    \land(\nu^{\mathrm{first}}_\iota\ge\nu_{\mathrm{probe}})$}
-  \Step{\textbf{if} locked and $\zeta_\iota\land d$ \textbf{then}
-    $\Probe(\sigma_\iota-1)$ and $\phi_{\mathrm{probe}}\gets\phi$}
 \end{algorithm}
 \end{document}

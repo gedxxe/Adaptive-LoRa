@@ -16,6 +16,8 @@ public:
     void loop() { runtime_.loop(); }
     SubmitResult submitPayload(const uint8_t* bytes, size_t length) { return runtime_.submitPayload(bytes, length); }
     PayloadResult payloadResult() const { return runtime_.payloadResult(); }
+    // The stock Client owns its managed queue. Custom queues belong on a
+    // FirmwareRuntime constructed without the managed delivery backend.
     void attachQueue(PayloadQueue* queue) { runtime_.attachQueue(queue); }
     void attachRecordSink(RecordSink& sink) { runtime_.attachRecordSink(sink); }
 private:

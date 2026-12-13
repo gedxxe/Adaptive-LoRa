@@ -16,6 +16,11 @@
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
 
+Iteration 084 updates the research opening, algorithm figures and cross-project
+handover. Unknown application sink values now refuse DATA without setting an
+ACK bit. The wire and storage formats remain unchanged.
+[Build record](BUILD_MEMORY.md#iteration-084-integration-and-documentation-review)
+
 Iteration 072 adds offline deployment preflight and physical evidence
 checks. B8, B10 and ERR-139 remain pending.
 

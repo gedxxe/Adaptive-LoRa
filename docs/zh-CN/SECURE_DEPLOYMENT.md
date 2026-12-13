@@ -120,7 +120,8 @@ $espTool = Join-Path $pioCore 'packages/tool-esptoolpy/esptool.py'
    架构 1 和 2 的设置会被暂存，板卡报告 `rf_profile_missing`。在每块迁移板卡上保存校验后的架构 3 记录，
    或为整个网络安装新代次。旧记录或凭据缺失时采用新代次。恢复运行前核对调度修订版 4 和射频配置，
    并确认一份样本已交付且收到 ACK。[迁移与架构升级](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)
-3. 只回退固件时，确认目标支持已安装的角色架构及凭据，并采用相同的 NVS 布局和会话顺序记录。
+3. 只回退固件前，先用兼容两端排空并核对客户端 FIFO。保留分区表及两个 NVS
+   分区，按[交付模式回退](CONFIGURATION.md#delivery-mode)操作。确认目标支持已安装的角色架构及凭据，并采用相同的 NVS 布局和会话顺序记录。
    只接受 `AL07` 的目标会拒绝 `AL08` 凭据。此类回退使用下方的隔离台架流程。
    从目标检出目录构建并上传到每块板卡，保留 `alora_nvs`。恢复运行前按目标版本检查状态与交付。
 4. 只读架构 1 或 2 的目标版本无法使用架构 3 角色记录。读默认 `nvs` 的目标版本在首次启动时可能读到迁移前的旧凭据。
@@ -151,18 +152,19 @@ python -c "from pathlib import Path; raise SystemExit(Path('coredump.bin').read_
 
 1. 除非整个网络停用，先生成撤销该客户端 ID 的新代次（见上文）。
 2. 擦除整片闪存：`pio run -e heltec_wifi_lora_32_V3_secure -t erase --upload-port COMx`。这会清除固件、
-   `alora_nvs`、默认 `nvs` 以及可能含有栈内容的 `coredump` 分区（RR2）。
-3. 将当前 8 MB 布局的三个数据区域回读至仓库外的私有目录。使用上述 esptool 解释器，将 `COMx` 换为已确认的端口。
+   `alora_nvs`、默认 `nvs`、`alora_fifo` 交付记录以及可能含有栈内容的 `coredump` 分区（RR2）。
+3. 将当前 8 MB 布局的四个数据区域回读至仓库外的私有目录。使用上述 esptool 解释器，将 `COMx` 换为已确认的端口。
    检查每个命令的退出码。
 
    ```powershell
    & $espPython $espTool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 alora_nvs.bin
    & $espPython $espTool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 nvs.bin
+   & $espPython $espTool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 alora_fifo.bin
    & $espPython $espTool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
-   python -c "from pathlib import Path; files = {'alora_nvs.bin': 0x5000, 'nvs.bin': 0x5000, 'coredump.bin': 0x10000}; raise SystemExit(any(Path(name).read_bytes() != bytes([255]) * size for name, size in files.items()))"
+   python -c "from pathlib import Path; files = {'alora_nvs.bin': 0x5000, 'nvs.bin': 0x5000, 'alora_fifo.bin': 0x40000, 'coredump.bin': 0x10000}; raise SystemExit(any(Path(name).read_bytes() != bytes([255]) * size for name, size in files.items()))"
    ```
 
-   仅当三个文件长度均符合预期且每字节均为 `0xFF` 时，最后一个命令才通过。保留检查结果并删除回读文件。
+   仅当四个文件长度均符合预期且每字节均为 `0xFF` 时，最后一个命令才通过。保留检查结果并删除回读文件。
    若目标使用其他布局，对额外的数据区域按该目标的分区表核对。
 4. 当在用代次不再使用该板卡的镜像时，从离线主机删除这些镜像。
 

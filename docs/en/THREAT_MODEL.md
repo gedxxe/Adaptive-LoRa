@@ -24,7 +24,7 @@ them over USB.
 |---|---|---|
 | B1 Radio channel | Every packet, in both directions | Neither: anyone in range can listen, send, replay, delay and jam |
 | B2 USB serial console | Commands, status, logs; firmware upload; flash read and write through the ROM loader | The person holding the board |
-| B3 Flash | Role record, credentials (`alora_nvs`, plaintext), session order (`alora_ses`), reset history (default `nvs`), any legacy core dump | The board, while flash encryption is off only against remote attackers |
+| B3 Flash | Role record, credentials (`alora_nvs`, plaintext), session order (`alora_ses`), reset history (default `nvs`), plaintext delivery records (`alora_fifo`) and any legacy core dump | The board, while flash encryption is off only against remote attackers |
 | B4 Provisioning host | Key generation, NVS images, generation manifests | The operator's offline host |
 | B5 Gateway application callback | Authenticated payloads, record IDs | The integrator's application |
 | B6 Build and dependencies | Toolchain, Arduino core, ESP-IDF libraries, Mbed TLS, RadioLib | Pinned releases ([inventory](../../SECURITY.md#dependency-security-inventory)) |
@@ -154,7 +154,7 @@ Client's verification time is a bench item.
 | TH8 | T2 replays Beacons to spend a Client's airtime | Floor and lattice; backoff for unconfirmed sessions | Controlled; a never-confirmed Client sends at most 6 Requests in 40 frames |
 | TH9 | Malformed frames, records or console input | Fixed buffers, explicit lengths, validation; fuzz suite | CI runs coverage-guided fuzzing of the codec, role record, console, secure envelope and credential loader under ASan and UBSan |
 | TH10 | Weak entropy at boot | Stuck and bias check before seeding; deterministic ECDSA | The source's entropy is assumed (S2) |
-| TH11 | T4 reads keys from flash or a core dump | The firmware suppresses SDK core dump writes at link time | Plaintext credentials and any legacy dump remain readable through physical access (RR1, RR2) |
+| TH11 | T4 reads keys from flash or a core dump | The firmware suppresses SDK core dump writes at link time | Plaintext credentials, saved records and legacy dumps remain readable through physical access (RR1, RR2) |
 | TH12 | T4 installs modified firmware | None in this build | Open: Secure Boot |
 | TH13 | T5 or T4 restores an older generation or a revoked Client | Installer lineage and revocation checks | Controlled for the installer path; open for raw flash writes |
 | TH14 | Secrets in logs or status | Log tests against fixture keys and samples | Controlled |
@@ -169,7 +169,7 @@ Client's verification time is a bench item.
 | SR3 | Keys are separated by purpose, generation, session and exchange | HKDF labels and salts in `secure_link.cpp` | `restored_credentials_negotiate_fresh_keys_after_both_reboot`, `rfc5869_hkdf_known_answer` | HOST VERIFIED |
 | SR4 | No CCM key and nonce pair covers two plaintexts; retries resend the sealed bytes | `seal` cache, per-exchange key | `secure_exchange_and_retry_reuse_ciphertext` | HOST VERIFIED |
 | SR5 | A replay inside a session is refused or moves the calendar by at most the freshness bound | `beaconOnLattice`, challenge echo, frame checks | `missed_beacon_replay_moves_the_request_at_most_by_the_tolerance`, `replayed_packets_are_never_delivered`, `old_grant_cannot_activate_a_restarted_client`, the stress run | HOST VERIFIED; drift NOT MEASURED |
-| SR6 | Beacons of an older Gateway session are refused across resets of either side | `SecureLink::newBoot`, `confirmGrant`, `sessionFloor` | `gateway_session_numbers_persist_and_fail_closed`, `client_session_floor_survives_a_reset`, `replayed_old_session_beacons_are_refused_by_the_session_floor` | HOST VERIFIED |
+| SR6 | Beacons of older Gateway sessions are refused across resets when the Client's confirmed floor was saved | `SecureLink::newBoot`, `confirmGrant`, `sessionFloor` | `gateway_session_numbers_persist_and_fail_closed`, `client_session_floor_survives_a_reset`, `replayed_old_session_beacons_are_refused_by_the_session_floor` | HOST VERIFIED |
 | SR7 | Counters cannot wrap into reuse | Session renewal at the frame limit; session limit refuses | `gateway_session_numbers_persist_and_fail_closed`; wrap points in `test_recovery` | HOST VERIFIED |
 | SR8 | A stuck or biased entropy source keeps the radio off | `entropyHealthy`, `Crypto::initialEntropy` | `stuck_or_biased_entropy_keeps_the_radio_off`, `failed_read_and_invalid_provisioning_keep_radio_off` | HOST VERIFIED; the board source NOT VERIFIED |
 | SR9 | Missing or damaged credentials, profile or session state keep the radio off | `SecureLink::load`, `validateConfig`, `newBoot` | `failed_read_and_invalid_provisioning_keep_radio_off`, `invalid_or_newer_records_fail_closed`, `gateway_session_numbers_persist_and_fail_closed` | HOST VERIFIED |

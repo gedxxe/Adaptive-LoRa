@@ -1406,3 +1406,17 @@ A mode change drains pending records, persists the new setting after
 radio standby and reboots. The Gateway's built-in filter is volatile.
 For durable Gateway acknowledgment the application owns durable storage
 and duplicate suppression across restarts.
+
+## ADR-106 — Describe the selector by its poll evidence and hand over the managed delivery path
+
+Use the research title Adaptive TDMA Group Selection from Poll Outcomes
+in Airtime-Constrained Single-Radio LoRa. Keep FRESHNESS as the build and
+evidence identifier. Show the default ranking equation, calendar checks
+and delivery in the three LaTeX listings. Distinguish simulation and
+host results from planned industrial evaluation.
+
+The integration contract starts with the managed Client FIFO and requires
+an explicit Gateway sink for durable ACKs. Use a stable application
+measurement ID across resets and 16-bit transport sequence wrap. The
+Gateway accepts only the three defined positive sink results. No wire or
+storage format change. [Integration](SCHEDULED_LINK.md#integration)
