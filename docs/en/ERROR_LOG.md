@@ -2735,3 +2735,21 @@ project flags and add exactly the FRESHNESS selection.
 During the documentation update, the existing consistency check
 also rejected both results tables until the default environment
 name and native transcript were present. The final check passed.
+
+## ERR-154 — Duplicate identities admitted on FIFO restore
+
+HIGH. CLOSED — VERIFIED on HOST, iteration 079. Two different samples
+could carry the same valid stream and sequence. RecordSink can ACK the
+second as a duplicate without passing it to the application. The
+synthetic restore reproduced admission of a nonadjacent collision.
+PayloadQueue now rejects the batch without popping storage. Distinct
+streams with the same sequence still restore. Physical B11 remains open.
+[Red](../../logs/test/iteration-079-red.log) · [Verification](../../logs/test/iteration-079-delivery.log)
+
+## ERR-155 — Unknown queue settings admitted
+
+HIGH. CLOSED — VERIFIED on HOST, iteration 079. An unknown policy
+could select volatile operation and an unknown overflow value could
+select eviction. Both were accepted by PayloadQueue::begin. Validate
+both enums before loading storage. The inactive queue refuses submission.
+[Red](../../logs/test/iteration-079-red.log) · [Verification](../../logs/test/iteration-079-delivery.log)

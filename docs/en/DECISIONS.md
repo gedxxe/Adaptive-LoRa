@@ -1352,3 +1352,11 @@ and CI. Inherit the secure environment and append only the scheduler
 flag to the project source flags. Keep ROTATION as the default.
 Both roles use the same preset in a run. Check the Gateway's
 `scheduler` field when collecting physical evidence.
+
+## ADR-101 — Reject ambiguous queue state before service
+
+Validate both queue policy enums before accessing storage. On restore,
+require unique (stream, sequence) pairs across the bounded FIFO. A
+different stream may reuse a sequence. Leave an inconsistent store
+untouched and require the caller to handle a failed `begin()`. No
+record format or wire change.

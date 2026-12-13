@@ -5314,3 +5314,36 @@ guide through the firmware rules, build options, records and VERIFY.
   environment name and a pending transcript in both results tables.
   Restored the name and saved the log. The rerun and
   `python -m tools.experiments.claims --check` exited 0.
+
+## Iteration 079 queue recovery
+
+2026-12-13 WIB. SOLO on `codex/079-queue-retry` from main
+`d3dca0660f42e285f31a5516c9804bbb736bce3e` after PRs #50 and #51.
+Followed the guide through the firmware rules, delivery contract,
+records and VERIFY. Wire v7, schedule 4, PHY and NVS unchanged.
+
+- ERR-154, ERR-155 and ADR-101. Reject ambiguous FIFO identities
+  and invalid settings in PayloadQueue. Restore compares at most
+  28 pairs for eight records. No added state or loop work.
+- The first WSL shell pipe failed on a carriage return before tests
+  started. Used LF scripts. Three new delivery cases failed on the
+  original code (exit 1), then 33/33 passed. A fourth case drops
+  downlink Beacons for eight frames for one simulated Client among
+  eight registered positions. Both selectors delivered the replacement
+  once after loss ended. This tests an attached latest-value queue.
+  Final delivery and ASan/UBSan with leak detection each passed 34/34.
+  [Red](../../logs/test/iteration-079-red.log) · [Delivery](../../logs/test/iteration-079-delivery.log)
+- Default, application-only and FRESHNESS builds, inventory and size
+  checks exited 0. Each used 54,128 B RAM and 467,504 B flash.
+  PlatformIO 6.2.0, pioarduino 55.3.311, Arduino ESP32 3.3.11,
+  RadioLib 7.8.1. [Builds](../../logs/build/iteration-079-build.log)
+- No hardware operations. B11 requires power-loss tests on a real
+  store. B8, B10 and ERR-139 remain open.
+- Default and all-SF native runs passed 443/443, then 444/444 each
+  with the missed Beacon case. Python passed 262/262 with RadioLib.
+  No skips. All exited 0. Logs omit local paths and trailing spaces.
+  [Native](../../logs/test/iteration-079-native.log) ·
+  [Python](../../logs/test/iteration-079-python.log)
+- Consistency and claim checks passed. A local path scan of 145
+  Markdown files found two unresolved links in the iteration 006 and
+  007 baseline snapshots. Preserved the historical files.
