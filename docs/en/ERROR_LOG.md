@@ -2812,3 +2812,13 @@ submissions to the attached queue and preserves backpressure. The
 native runtime regression failed before the fix. The rerun covers two
 accepted samples, a full queue and no pop without ACK.
 [Red and rerun](../../logs/test/iteration-082-runtime.log)
+
+## ERR-160 — Radio startup failure blocked durable submission
+
+Severity HIGH. Status CLOSED — VERIFIED on HOST. Iteration 083.
+A provisioned Client with a healthy flash FIFO returned INACTIVE
+for a sample when radio initialization failed. Submission now permits
+managed flash buffering without a link, provided the role is valid and
+reboot is not pending. No transmission is attempted before radio startup.
+The legacy single-sample path still requires a link.
+[Failed and passing test](../../logs/test/iteration-083-runtime.log)

@@ -32,6 +32,7 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
         !settings.capacity || settings.capacity > kPayloadQueueDepth ||
         settings.attemptLimit > kPayloadAttemptLimit || (!settings.attemptLimit && !durableQueue) ||
         (durableQueue && (!store || settings.overflow != OverflowRule::REJECT_NEW)) ||
+        (settings.retainNotAdmitted && (!durableQueue || settings.attemptLimit)) ||
         !ceiling || ceiling > multiclient::kMaxData || header >= ceiling || !stream)
         return false;
     if (durableQueue) {
@@ -175,12 +176,12 @@ void PayloadQueue::pump(PayloadPort& port, uint64_t now) {
     if (port.submit(records_[0].bytes, records_[0].size) != SubmitResult::QUEUED) return;
     inFlight_ = true;
     handedSerial_ = port.finishedSerial();
-    ++attempts_[0];
+    if (attempts_[0] < UINT8_MAX) ++attempts_[0];
 }
 
 PayloadQueue::Removal PayloadQueue::settle(PayloadResult result) {
     if (result == PayloadResult::ACCEPTED) return Removal::DELIVERED;
-    if (result == PayloadResult::NOT_ADMITTED) return Removal::NOT_ADMITTED;
+    if (result == PayloadResult::NOT_ADMITTED && !settings_.retainNotAdmitted) return Removal::NOT_ADMITTED;
     ++counters_.retried;
     if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > 1) return Removal::SUPERSEDED;
     if (settings_.attemptLimit && attempts_[0] >= settings_.attemptLimit) return Removal::EXPIRED;

@@ -5,7 +5,8 @@
 
 namespace adaptive_lora {
 enum class ConsoleAction {
-    NONE, HELP, STATUS, SHOW, SAVE, REBOOT, UPDATED, ERROR, PROBE, HEALTH
+    NONE, HELP, STATUS, SHOW, SAVE, REBOOT, UPDATED, ERROR, PROBE, HEALTH,
+    DELIVERY_ON, DELIVERY_OFF
 };
 class ProvisioningConsole {
 public:

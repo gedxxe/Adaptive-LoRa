@@ -278,7 +278,8 @@ CodecResult validate(const Frame& f) {
     if (groupType(f.type) ? f.destinationId != kGroup : (!unicast(f.destinationId) || f.destinationId == f.sourceId))
         return CodecResult::DESTINATION;
     if (!f.bootId || !f.frameId) return CodecResult::SESSION;
-    if (f.configVersion || f.scheduleVersion != kScheduleVersion) return CodecResult::RESERVED;
+    if ((f.configVersion && f.configVersion != kRecordDeliveryVersion) ||
+        f.scheduleVersion != kScheduleVersion) return CodecResult::RESERVED;
     if (f.payloadLength > kMaxPayloadSize) return CodecResult::LENGTH;
     const auto* p = f.payload;
     switch (f.type) {
@@ -328,6 +329,7 @@ CodecResult encode(const Frame& f, uint8_t* b, size_t capacity, size_t& length) 
     put32(b + 12, f.bootId);
     put32(b + 16, f.frameId);
     put16(b + 20, f.sequence);
+    put16(b + 22, f.configVersion);
     put16(b + 24, f.scheduleVersion);
     b[26] = f.payloadLength;
     std::memcpy(b + kHeaderSize, f.payload, f.payloadLength);

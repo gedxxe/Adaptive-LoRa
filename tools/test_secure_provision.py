@@ -561,6 +561,19 @@ class SecureInstallTests(unittest.TestCase):
         self.assertIn("already in alora_nvs", self.run_install(apply=True))
         self.assertEqual([], self.writes())
 
+    def test_new_fifo_partition_is_not_a_provisioning_target(self):
+        for address in (0x680000, 0x690000):
+            with self.subTest(address=address):
+                entries = self.entries() + [ENTRY.pack(0x50AA, 1, 0x40, address, 0x40000, b"alora_fifo", 0)]
+                table = self.with_checksum(b"".join(entries))
+                fixture = InstallerFixture(table, self.firmware)
+                if address == 0x680000:
+                    self.assertEqual((TARGET, DEFAULT_NVS, 0x10000, 0x330000), partition_ranges(table))
+                    install(fixture, "COMx", table, self.firmware, self.image, True)
+                    self.assertEqual([TARGET], [e[1] for e in fixture.events if e[0] == "write"])
+                else:
+                    with self.assertRaisesRegex(ValueError, "alora_fifo"):
+                        partition_ranges(table)
     def test_protected_or_wrong_chip_stops_before_stub(self):
         for field, value in (("crypt_count", 1), ("CHIP_NAME", "ESP32-C3"),
                              ("flags", {"SECURE_BOOT_EN": True, "SECURE_DOWNLOAD_ENABLE": False}),

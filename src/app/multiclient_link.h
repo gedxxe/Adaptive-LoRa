@@ -24,8 +24,13 @@ public:
                     SecureLink& security, bool adaptDataSf = true, AdrRule adrRule = kFirmwareAdrRule,
                     multiclient::SchedulerRule scheduler = multiclient::kFirmwareSchedulerRule);
     void update(uint64_t now, const RadioEvent& event, bool allowTx = true);
+    // Set once, before the first update of a new link instance.
+    void enableRecordDelivery() { configVersion_ = multiclient::kRecordDeliveryVersion; }
     MulticlientTelemetry telemetry() const;
     bool safeToRefreshDisplay(uint64_t now, uint32_t stepBudgetUs) const;
+    // Flash can delay reception. Service it only when the Client owns no
+    // active transmit calendar. A later Beacon still needs its launch checks.
+    bool idleForDelivery() const { return phase_ == Phase::WAIT && !radio_.transmitting(); }
     bool searchingForBeacon(uint64_t now) const;
     // FirmwareRuntime calls this after it restarted the radio (RadioSupervisor).
     void radioRestarted();
@@ -34,6 +39,7 @@ public:
     static constexpr uint8_t kUnreachableTurns = 8;
 
 private:
+    uint16_t configVersion_ = 0;
     enum class Phase { WAIT, BEACON_TX, REQUEST, GRANT_TX, DATA };
     enum class Reception : uint8_t { NONE, ACCEPTED, REFUSED };
     struct Received {

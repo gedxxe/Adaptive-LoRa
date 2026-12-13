@@ -125,6 +125,10 @@ serial tokens and the run record, and analyzes the logs afterwards.
 
 ## Host work
 
+- Iteration 083 adds the dedicated Client flash FIFO and authenticated
+  record delivery mode. B11 needs power-cut checks during real erase,
+  body and commit writes, plus a durable Gateway application sink.
+
 - Iteration 082 routes firmware submissions through an attached queue and
   tests FIFO recovery after a lost ACK and both roles restarting. Stock
   store-and-forward still needs a storage choice, a paired mode switch

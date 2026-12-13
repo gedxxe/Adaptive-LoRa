@@ -683,6 +683,13 @@ rules. Duplicate (stream, sequence) pairs in a restored FIFO leave the
 queue inactive and the store intact. Check `begin()` before submitting.
 The application chooses a policy below.
 
+On the stock image, `delivery on` selects the built-in durable Client
+queue and enables `RecordSink` on the Gateway. It uses the authenticated
+configuration version `0x0100` in the existing wire-v7 header. Raw mode
+uses zero. A role accepts only its configured value. Header length,
+schedule revision, RF settings and retry slots do not change.
+[Delivery mode](CONFIGURATION.md#delivery-mode)
+
 | Policy | Use | When full |
 |---|---|---|
 | `LATEST_VALUE` | Telemetry where only the newest value matters | The newest value replaces the waiting one (`superseded`). It also replaces the value in the link until a Request commits that value (ERR-109) |
@@ -705,7 +712,10 @@ append and per removal. `FirmwareRuntime::attachQueue` makes the runtime
 pump the queue once per loop pass. Attach an initialized queue before
 setup. Subsequent Client calls to `submitPayload` use it and can return
 `QUEUE_FULL` or `STORE_FAILED`. With the record header enabled, the
-application has six fewer payload bytes per sample.
+application has six fewer payload bytes per sample. The stock durable
+queue retains a head refused for a smaller advertised ceiling and waits
+for a later compatible turn. It does not expire after a fixed number of
+attempts.
 
 If removing the durable head fails, the queue keeps that record at the
 head and holds later records. It retries the removal at most once per

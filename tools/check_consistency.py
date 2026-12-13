@@ -331,6 +331,19 @@ def check_build(root, config):
     label, *entry = NVS_PARTITION
     if layout.get(label) != tuple(entry) or layout.get("nvs", (None,))[0] != "data":
         errors.append(f"{PARTITIONS}: expected the default nvs and {label} at 0x{entry[2]:X}, 0x{entry[3]:X} bytes")
+    existing = {"nvs": ("data", "nvs", 0x9000, 0x5000),
+                "otadata": ("data", "ota", 0xe000, 0x2000),
+                "app0": ("app", "ota_0", 0x10000, 0x330000),
+                "app1": ("app", "ota_1", 0x340000, 0x330000),
+                "coredump": ("data", "coredump", 0x7f0000, 0x10000)}
+    if any(layout.get(name) != expected for name, expected in existing.items()):
+        errors.append(f"{PARTITIONS}: original firmware and system ranges must be preserved")
+    fifo = (root / "src/app/flash_record_store.h").read_text(encoding="utf-8")
+    fifo_row = ("data", "0x40", 0x680000, 0x40000)
+    if (len(layout) != len(rows) or len(layout) != len(existing) + 2 or layout.get("alora_fifo") != fifo_row
+            or any(token not in fifo for token in ('kDeliveryPartition[] = "alora_fifo";',
+                    "kDeliverySubtype = 0x40;", "kDeliveryOffset = 0x680000;", "kDeliverySize = 0x40000;"))):
+        errors.append(f"{PARTITIONS}: expected the alora_fifo partition and matching firmware constants")
     header = (root / "include/project_config.h").read_text(encoding="utf-8")
     provision = (root / "tools/secure_provision.py").read_text(encoding="utf-8")
     if (f'kNvsPartition[] = "{label}";' not in header

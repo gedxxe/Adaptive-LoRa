@@ -52,14 +52,22 @@ T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
 
 ![网关每帧选择一个符合空口预算的分组](docs/research/figures/rotation.svg)
 
-## 存储转发集成
+## 存储转发（默认开启）
 
-客户端可将样本保存在持久 FIFO 中，并在后续轮次重试队首。应用挂接已初始化的
-`PayloadQueue` 并提供 `RecordStore`。客户端启用记录头，网关挂接 `RecordSink`。
-若要在网关重启后去重，接收应用应按客户端 ID、记录流和序号持久保存记录。
+**客户端。** 内部闪存专用分区 `alora_fifo` 最多保存八条待发记录，重启后恢复。
+每次先发最旧的记录。客户端收到队首记录的 ACK 后，才发送后面的记录。
+载荷上限为 32 B 时，每条记录可用的应用载荷为 26 B。
 
-出厂镜像使用单个待发样本。存储转发需要两种角色的应用适配器，串口控制台目前
-不配置此功能。[应用集成](docs/zh-CN/SCHEDULED_LINK.md#integration)
+**网关。** `RecordSink` 在运行时识别重复记录 ID。出厂网关确认诊断元数据已接收。
+若要持久保存应用数据并在网关重启后去重，须挂接应用接收器，按客户端 ID、记录流和序号持久提交后再确认。
+
+用 `status` 查看 `DELIVERY_MODE`。用 `delivery off` 切到传统单样本模式，
+用 `delivery on` 启用持久 FIFO 和记录模式。切换时暂停提交新样本，排空待发队列后保存设置并重启。
+先让客户端排空，再切换网关。所有板卡必须使用相同模式才能交换数据。排空期间可再次输入当前模式来取消切换。
+
+升级两种角色时使用新构建的分区表，保留原有 NVS 和应用分区偏移，勿擦除整片闪存。
+更换凭据或降级前先排空并备份待发记录。
+[升级与回退](docs/zh-CN/CONFIGURATION.md#delivery-mode) · [应用集成](docs/zh-CN/SCHEDULED_LINK.md#integration)
 
 ## 测试方法
 

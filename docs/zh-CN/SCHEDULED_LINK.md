@@ -468,6 +468,12 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 <a name="integration-prompt"></a>
 <a name="integration"></a>
 
+出厂镜像默认使用内置持久客户端队列及网关 `RecordSink`。记录模式在现有
+v7 帧头中使用经认证的配置版本 `0x0100`。传统模式使用零，双方仅接受与本机配置一致的值。
+帧头长度、调度版本、射频参数和重试时隙保持不变。若网关公布的载荷上限较小，
+出厂持久队列继续保留队首，等待之后的兼容轮次，不按固定尝试次数过期。
+[交付模式](CONFIGURATION.md#delivery-mode)
+
 ## 集成
 
 客户端应用通过 `FirmwareRuntime::submitPayload` 提交数据。返回值为 `QUEUED`；前一样本仍待发送时为 `BUSY`；超过客户端配置的载荷上限（默认 32 B）时为 `TOO_LARGE`；空指针且长度非零时为 `INVALID_BYTES`；在网关、没有有效客户端角色的板卡或等待重启时为 `INACTIVE`。传输层只保留一份待发样本，样本一直排队，直到该客户端所在分组获得调度。结果为 `ACCEPTED`；反馈未包含已发送的 DATA 时为 `MISSING`；无法确认交付时为 `UNKNOWN`；信标未列出该客户端或通告的上限小于样本时为 `NOT_ADMITTED`。网关对每个已接收的报文标识同步调用一次 `PayloadPort::Receiver`。返回前复制所需字节，返回 false 表示拒收。ACK 表示该回调已接收报文，不代表下游已保存。[载荷接口](../../src/app/payload_port.h)

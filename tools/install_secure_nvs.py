@@ -65,6 +65,8 @@ def partition_ranges(table):
             raise ValueError(f"expected one plain, writable 20 KiB {name} partition")
     if not app or app[:2] != (0, 0x10) or app[4] != 0:
         raise ValueError("expected the Arduino app0 partition")
+    if b"alora_fifo" in entries and entries[b"alora_fifo"] != (1, 0x40, 0x680000, 0x40000, 0):
+        raise ValueError("unexpected alora_fifo range or flags")
     return target[2], default[2], app[2], app[3]
 
 

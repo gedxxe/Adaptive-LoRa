@@ -81,8 +81,9 @@ struct Fleet {
     unsigned submitted = 0, refusedFull = 0;
     size_t sessionStart = 0;  // First packet of the current Gateway session in net.history.
 
-    explicit Fleet(uint16_t clients, uint16_t registered = 0)
-        : net(clients, RecordSink::deliver, &records, registered), stores(clients), queues(clients), counters(clients) {
+    explicit Fleet(uint16_t clients, uint16_t registered = 0, bool recordMode = false)
+        : net(clients, RecordSink::deliver, &records, registered, nullptr, kFirmwareSchedulerRule, recordMode),
+          stores(clients), queues(clients), counters(clients) {
         for (uint16_t i = 0; i < clients; ++i) {
             stores[i].app = &app;
             stores[i].client = uint16_t(i + 2);
@@ -274,7 +275,7 @@ void gateway_reset_before_the_ack_is_absorbed_by_the_record_id() {
 }
 
 void lost_ack_and_two_restarts_drain_in_fifo_order() {
-    Fleet fleet(1);
+    Fleet fleet(1, 0, true);
     bool cut = true;
     fleet.net.drop = [&](MessageType type, size_t from, size_t, uint64_t) {
         return cut && from == 0 && type == MessageType::ACK_BITMAP;

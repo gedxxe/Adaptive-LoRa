@@ -48,18 +48,31 @@ A Client transmits DATA only on a Grant tied to its current Request and within a
 
 ![A Gateway selects one airtime-feasible group per frame](docs/research/figures/rotation.svg)
 
-## Store-and-forward integration
+## Store-and-forward (default ON)
 
-A Client can keep samples in a persistent FIFO and retry the head at a
-later roster turn. The application attaches an initialized
-`PayloadQueue` and provides its `RecordStore`. Enable the record header
-on the Client and attach a `RecordSink` on the Gateway. For deduplication
-across Gateway restarts, the receiving application keys its durable
-records by Client ID, record stream and sequence.
+**Client.** Up to eight pending records survive a reboot in `alora_fifo`,
+a dedicated internal flash partition. The oldest record goes first.
+Later records wait until the Client gets an ACK for the head. With a
+32 B payload ceiling, the application has 26 B per record.
 
-The stock image uses a single pending sample. Store-and-forward requires
-the application adapters on both roles. The serial console does not
-configure this integration. [Application integration](docs/en/SCHEDULED_LINK.md#integration)
+**Gateway.** `RecordSink` detects duplicate record IDs while running.
+The stock Gateway acknowledges acceptance of diagnostic metadata.
+For durable application delivery and deduplication across Gateway
+restarts, attach an application sink that commits each record by
+Client ID, stream and sequence before acknowledging it.
+
+Run `status` to see `DELIVERY_MODE`. Run `delivery off` to use legacy
+single-sample delivery, or `delivery on` to enable the persistent FIFO
+and record mode. A change pauses new samples, waits for the pending
+queue to drain, saves the setting and reboots. Keep the Gateway in
+its current mode while Clients drain before switching it. All boards
+must use the same mode to exchange data. If a change is still draining,
+enter the current mode again to cancel it.
+
+Upgrade both roles with the build's partition table and keep the
+existing NVS and app offsets. Do not erase flash. Drain and back up
+pending records before changing credentials or downgrading.
+[Upgrade and rollback](docs/en/CONFIGURATION.md#delivery-mode) · [Application integration](docs/en/SCHEDULED_LINK.md#integration)
 
 ## Testing method
 

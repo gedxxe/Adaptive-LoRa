@@ -57,6 +57,7 @@ struct QueueSettings {
     // transaction per roster turn.
     uint8_t attemptLimit = 8;
     bool recordHeader = false;  // Prepend the record header for RecordSink.
+    bool retainNotAdmitted = false;  // Keep a durable head across a peer ceiling mismatch.
 };
 
 // Every sample leaves the queue through exactly one counter, so

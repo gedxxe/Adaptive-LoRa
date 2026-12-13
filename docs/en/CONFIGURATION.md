@@ -292,3 +292,38 @@ checks these rules on every Python test run.
 | Airtime | SX1262 LoRa time on air | `include/lora_airtime.h` |
 
 [Protocol reference](SCHEDULED_LINK.md) · [Build options](BUILD_OPTIONS.md) · [Assurance](ASSURANCE.md)
+## Delivery mode
+
+The stock image defaults to record delivery on a blank `alora_fifo`
+partition. It occupies 256 KiB at `0x680000` in the previously unused
+space. The two application slots, both NVS partitions and the credential
+schema keep their original offsets and sizes. Store-and-forward appends
+and removes records only in `alora_fifo`. Flash payloads are unencrypted
+at rest on the stock board. Store only data approved for this device.
+
+Upgrade Gateway and Clients together using the new firmware and its
+partition table through the ordinary firmware upload procedure. Preserve
+existing credentials and session state. The installer verifies the
+partition table against the build and writes only `alora_nvs` when
+provisioning is separately requested. If a board reports delivery mode
+blocked, check the partition table and stored identity before retrying.
+Missing, unreadable or inconsistent storage keeps the managed link off.
+
+`delivery on` and `delivery off` pause new samples and wait for local
+pending samples to finish before they store the setting and restart.
+Use the current mode command to cancel a pending change. Change the
+Gateway after the Clients have drained. The Gateway and all Clients
+must match. To return to an earlier firmware, drain the backlog while
+both roles still use record mode. Verify depth zero and accepted samples,
+then switch both roles off. Use `health` to check the queue depth. Retain
+the new partition table and use the older app image only with the same
+app offsets. Preserve NVS. A new
+credential generation or node cannot claim the prior node's backlog.
+
+The record header consumes 6 B of the provisioned DATA ceiling.
+The stock synthetic sample and `probe` use the remaining bytes when
+record mode is active. Allow more than 6 B for record mode. Applications
+must handle `BUSY`, `QUEUE_FULL` and `STORE_FAILED`. Retrying an
+uncertain flash commit after a reset may require an application sample ID.
+Flash operation timing, wear and recovery on the ESP32-S3 remain B11
+bench work.
