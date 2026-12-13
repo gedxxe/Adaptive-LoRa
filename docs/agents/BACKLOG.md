@@ -123,6 +123,9 @@ serial tokens and the run record, and analyzes the logs afterwards.
 
 ## Host work
 
+- Iteration 079 verified missed Beacons and latest-value replacement
+  under both selectors. B11 still needs a real durable FIFO and sink.
+
 - Iteration 078 exposes FRESHNESS in the IDE and checks its inherited
   pins and flags. Use the preset for the B13 comparison after preflight.
 

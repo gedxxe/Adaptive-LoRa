@@ -5,6 +5,9 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Refuse unknown queue modes and duplicate restored record identities
+  before handing samples to the transport (ADR-101).
+
 - Select `heltec_freshness` in VS Code for the experimental FRESHNESS
   scheduler. The default firmware uses ROTATION (ADR-100).
 

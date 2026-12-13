@@ -274,9 +274,12 @@ guards. When an entry cannot fit, it starts the next group. The build
 checks that one Client with the largest payload at SF10 fits a frame
 alone, so a single registry position cannot stop the sweep. A sweep ends
 at the end of the registry and restarts at its first ID. The cursor
-moves once the group's Beacon completed on air, so a Beacon that missed
+moves only on timely Beacon TX completion, so a Beacon that missed
 its launch leaves the same group first for the next frame (ERR-120).
-Off-roster Clients retain queued payloads.
+A Client outside the roster or missing the Beacon keeps its pending
+sample. It can request service when it next hears its ID. A newer
+`LATEST_VALUE` sample may replace the pending one before commitment.
+Use an ordered queue for history and a durable store across resets.
 
 This rotation is the factory rule. Since schedule revision 4 a Beacon may
 name any registered Clients in increasing ID order, not only a contiguous
@@ -286,10 +289,12 @@ run, and a Client accepts such a group (ADR-075). The build option
 registry positions by the expected reduction of information age,
 learned from which polls brought a Request and which Requests ended in
 DATA, and adds them in that order while the group
-still passes the same frame reservation. A position that waited twice the
-rotation sweep joins first, so every position is polled again within
-2 × sweep + N − 1 sent frames for N registered positions. A frame counts
-as sent once the Gateway saw its Beacon complete on air. The selection costs
+still passes the same frame reservation. After twice the current rotation
+sweep, overdue positions take priority in longest-wait order. Within one
+Gateway session the revisit bound is 2 × W + N − 1 turns for N registered
+positions and the largest rotation sweep W in the interval. Only timely
+Gateway Beacon TX completions count. This bounds roster opportunities.
+Duty holds, missed reception and lost ACKs can delay delivery. The selection costs
 O(N log N + N·G²) for groups of G ≤ 8 and 32 bytes of history per
 position. ADR history is indexed by Client ID. Idle timers, trial
 deadlines and the SF10 Request hold count a position's turn only when
@@ -673,7 +678,10 @@ already has is counted as a duplicate and not delivered again.
 ### Bounded queue and duplicate filter
 
 `PayloadQueue` (`src/app/payload_queue.h`) is an optional bounded queue
-in front of the link. The application chooses a policy:
+in front of the link. Startup rejects unknown policies and overflow
+rules. Duplicate (stream, sequence) pairs in a restored FIFO leave the
+queue inactive and the store intact. Check `begin()` before submitting.
+The application chooses a policy below.
 
 | Policy | Use | When full |
 |---|---|---|

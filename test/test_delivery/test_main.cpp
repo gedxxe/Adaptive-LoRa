@@ -522,6 +522,39 @@ void corrupted_restored_record_stays_in_storage() {
     TEST_ASSERT_EQUAL_UINT(1, store.records.size());
 }
 
+void restored_record_identities_must_be_unique() {
+    MemoryRecordStore store;
+    const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 4, OverflowRule::REJECT_NEW, 0, true);
+    PayloadQueue q;
+    TEST_ASSERT_TRUE(q.begin(config, 32, 100, &store));
+    for (uint8_t i = 1; i <= 3; ++i)
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(q, i)));
+    TEST_ASSERT_TRUE(q.begin(config, 32, 200, &store));
+    auto& tail = store.records.back();
+    tail.sequence = store.records.front().sequence;
+    put16(tail.bytes + 4, tail.sequence);
+    TEST_ASSERT_FALSE(q.begin(config, 32, 200, &store));
+    TEST_ASSERT_FALSE(q.active());
+    TEST_ASSERT_EQUAL_UINT(0, q.depth());
+    TEST_ASSERT_EQUAL_UINT(3, store.records.size());
+    tail.stream = 101;
+    put32(tail.bytes, tail.stream);
+    TEST_ASSERT_TRUE(q.begin(config, 32, 200, &store));
+    TEST_ASSERT_EQUAL_UINT(3, q.depth());
+}
+
+void unknown_queue_policy_is_refused() {
+    PayloadQueue q;
+    TEST_ASSERT_FALSE(q.begin(settings(static_cast<QueuePolicy>(255)), 32, 1));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::INACTIVE), int(submitByte(q, 1)));
+}
+
+void unknown_overflow_cannot_select_eviction() {
+    PayloadQueue q;
+    TEST_ASSERT_FALSE(q.begin(settings(QueuePolicy::ORDERED, 1, static_cast<OverflowRule>(2)), 32, 1));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::INACTIVE), int(submitByte(q, 1)));
+}
+
 void invalid_queue_settings_are_refused() {
     PayloadQueue q;
     MemoryRecordStore store;
@@ -736,6 +769,37 @@ void runLostAckExchange(LinkPair& net, PayloadQueue& queue, bool& lose) {
     TEST_ASSERT_EQUAL_UINT32(1, queue.counters().delivered);
 }
 
+void missed_beacons_keep_the_latest_sample_for_a_later_turn() {
+    for (auto rule : {SchedulerRule::ROTATION, SchedulerRule::FRESHNESS}) {
+        App app;
+        constexpr unsigned population = 8;
+        LinkPair net(1, App::sink, &app, population, nullptr, rule);
+        PayloadQueue queue;
+        TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::LATEST_VALUE, 1), 32, 1));
+        net.client().queue = &queue;
+        unsigned missed = 0;
+        net.drop = [&](MessageType type, size_t, size_t to, uint64_t) {
+            if (type != MessageType::BEACON || to != 1) return false;
+            ++missed;
+            return true;
+        };
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 1)));
+        net.runFrames(population);
+        TEST_ASSERT_TRUE(missed > 0);
+        TEST_ASSERT_TRUE(app.payloads.empty());
+        TEST_ASSERT_EQUAL_UINT(1, queue.depth());
+        TEST_ASSERT_EQUAL_UINT32(0, queue.counters().retried);
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 2)));
+        net.drop = nullptr;
+        net.runFrames(3 * population);
+        TEST_ASSERT_EQUAL_UINT(1, app.payloads.size());
+        TEST_ASSERT_EQUAL_UINT8(2, app.payloads.front().front());
+        TEST_ASSERT_EQUAL_UINT32(1, queue.counters().superseded);
+        TEST_ASSERT_EQUAL_UINT32(1, queue.counters().delivered);
+        assertAccounting(queue);
+    }
+}
+
 void lost_ack_resend_reaches_the_application_once() {
     Recorded gw;
     bool lose = false;
@@ -862,11 +926,15 @@ int main() {
     RUN_TEST(store_failures_are_reported_never_hidden);
     RUN_TEST(durable_head_cannot_advance_until_remove_is_committed);
     RUN_TEST(corrupted_restored_record_stays_in_storage);
+    RUN_TEST(restored_record_identities_must_be_unique);
+    RUN_TEST(unknown_queue_policy_is_refused);
+    RUN_TEST(unknown_overflow_cannot_select_eviction);
     RUN_TEST(invalid_queue_settings_are_refused);
     RUN_TEST(queue_matches_its_reference_model);
     RUN_TEST(record_filter_detects_duplicates_across_the_sequence_wrap);
     RUN_TEST(record_filter_keeps_the_previous_stream_after_a_client_restart);
     RUN_TEST(record_sink_strips_the_header_and_delivers_once);
+    RUN_TEST(missed_beacons_keep_the_latest_sample_for_a_later_turn);
     RUN_TEST(lost_ack_resend_reaches_the_application_once);
     RUN_TEST(without_record_sink_a_resent_sample_is_delivered_twice);
     RUN_TEST(store_and_forward_record_is_delivered_once_across_a_client_reset);

@@ -76,7 +76,8 @@ struct QueueCounters {
 };
 
 // Bounded Client-side queue in front of PayloadPort. All storage is fixed;
-// every call is O(capacity) and allocation-free. Call it on the runtime loop.
+// restore checks pairs of identities once at startup. Loop operations are
+// O(capacity) and allocation-free.
 class PayloadQueue {
 public:
     // stream identifies this boot's records and must be nonzero and differ

@@ -27,7 +27,9 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
     reset();
     const bool durableQueue = settings.policy == QueuePolicy::STORE_AND_FORWARD;
     const uint8_t header = settings.recordHeader ? kRecordHeaderBytes : 0;
-    if (!settings.capacity || settings.capacity > kPayloadQueueDepth ||
+    if ((!durableQueue && settings.policy != QueuePolicy::ORDERED && settings.policy != QueuePolicy::LATEST_VALUE) ||
+        (settings.overflow != OverflowRule::REJECT_NEW && settings.overflow != OverflowRule::DROP_OLDEST) ||
+        !settings.capacity || settings.capacity > kPayloadQueueDepth ||
         settings.attemptLimit > kPayloadAttemptLimit || (!settings.attemptLimit && !durableQueue) ||
         (durableQueue && (!store || settings.overflow != OverflowRule::REJECT_NEW)) ||
         !ceiling || ceiling > multiclient::kMaxData || header >= ceiling || !stream)
@@ -41,7 +43,12 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
             const bool invalidHeader = settings.recordHeader &&
                 (record.size < header || get32(record.bytes) != record.stream ||
                  get16(record.bytes + 4) != record.sequence);
-            if (record.stream == stream || !record.stream || record.size > ceiling || invalidHeader) {
+            // A duplicate identity could let RecordSink ACK a different sample.
+            bool duplicate = false;
+            for (size_t j = 0; j < i; ++j)
+                if (records_[j].stream == record.stream && records_[j].sequence == record.sequence)
+                    duplicate = true;
+            if (record.stream == stream || !record.stream || record.size > ceiling || invalidHeader || duplicate) {
                 reset();
                 return false;
             }
