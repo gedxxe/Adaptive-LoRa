@@ -25,7 +25,6 @@ env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   PYTHONUNBUFFERED: "1"
   PLATFORMIO_NO_ANSI: "1"
-  FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure
 
 jobs:
   python:
@@ -190,6 +189,8 @@ jobs:
     name: Firmware (${{ matrix.variant }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    env:
+      FIRMWARE_ENV: ${{ matrix.preset || 'heltec_wifi_lora_32_V3_secure' }}
     strategy:
       fail-fast: false
       matrix:
@@ -199,7 +200,7 @@ jobs:
           - variant: app-only
             flags: -DADAPTIVE_LORA_SECURE_APP_ONLY=1
           - variant: freshness
-            flags: -DADAPTIVE_LORA_SCHEDULER=1
+            preset: heltec_freshness
           - variant: sf-options-ewma
             flags: -DADAPTIVE_LORA_ADR_RULE=1 -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1
           - variant: kalman-no-watchdog

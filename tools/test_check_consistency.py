@@ -59,11 +59,21 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("SECURE_DEPLOYMENT.md:" in e and "schedule_version 3" in e for e in failures))
         self.assertTrue(any("THREAT_MODEL.md:" in e and "schedule_version 5" in e for e in failures))
 
-    def test_only_the_firmware_and_native_environments_exist(self):
+    def test_unknown_build_environment_is_rejected(self):
         path = self.root / "platformio.ini"
         path.write_text(path.read_text(encoding="utf-8") + "\n[env:heltec_wifi_lora_32_V3_adaptive]\nboard = x\n",
                         encoding="utf-8")
         self.assertTrue(any("expected only heltec_wifi_lora_32_V3_secure" in e for e in check(self.root)))
+
+    def test_freshness_environment_keeps_default_firmware_settings(self):
+        self.mutate("platformio.ini", "-DADAPTIVE_LORA_SCHEDULER=1", "-DADAPTIVE_LORA_SCHEDULER=0")
+        self.assertTrue(any("heltec_freshness must inherit the default" in e for e in check(self.root)))
+
+    def test_default_environment_cannot_silently_select_freshness(self):
+        self.mutate("platformio.ini", "-Werror", "-Werror\n    -D ADAPTIVE_LORA_SCHEDULER=1")
+        self.assertTrue(any("default scheduler" in e for e in check(self.root)))
+        self.mutate("platformio.ini", "-D ADAPTIVE_LORA_SCHEDULER", "-DADAPTIVE_LORA_SCHEDULER")
+        self.assertTrue(any("default scheduler" in e for e in check(self.root)))
 
     def test_static_radiolib_and_partition_table_are_required(self):
         self.mutate("platformio.ini", "-D RADIOLIB_STATIC_ONLY=1", "")

@@ -305,10 +305,19 @@ def check_build(root, config):
     """The firmware and native environments, the flash layout and the build options pages."""
     errors = []
     environments = {name[4:] for name in config.sections() if name.startswith("env:")}
-    if config["platformio"].get("default_envs", "").strip() != FIRMWARE_ENV or environments != {FIRMWARE_ENV, "native"}:
-        errors.append(f"platformio.ini: expected only {FIRMWARE_ENV} (default) and native")
+    if (config["platformio"].get("default_envs", "").strip() != FIRMWARE_ENV
+            or environments != {FIRMWARE_ENV, "heltec_freshness", "native"}):
+        errors.append(f"platformio.ini: expected only {FIRMWARE_ENV} (default), heltec_freshness and native")
         return errors, environments
+    freshness = config["env:heltec_freshness"]
+    if (set(freshness) != {"extends", "build_src_flags"}
+            or freshness.get("extends") != f"env:{FIRMWARE_ENV}"
+            or freshness.get("build_src_flags", "").split()
+            != [f"${{env:{FIRMWARE_ENV}.build_src_flags}}", "-DADAPTIVE_LORA_SCHEDULER=1"]):
+        errors.append("platformio.ini: heltec_freshness must inherit the default and enable only FRESHNESS")
     firmware = config[f"env:{FIRMWARE_ENV}"]
+    if any("ADAPTIVE_LORA_SCHEDULER" in firmware.get(key, "") for key in ("build_flags", "build_src_flags")):
+        errors.append("platformio.ini: keep the default scheduler selection in the firmware")
     if firmware.get("board") != BOARD or "jgromes/RadioLib@7.8.1" not in firmware.get("lib_deps", ""):
         errors.append("platformio.ini: board or pinned RadioLib 7.8.1 differs")
     if "RADIOLIB_STATIC_ONLY=1" not in firmware.get("build_flags", ""):

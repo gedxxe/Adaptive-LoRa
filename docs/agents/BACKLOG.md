@@ -123,6 +123,9 @@ serial tokens and the run record, and analyzes the logs afterwards.
 
 ## Host work
 
+- Iteration 078 exposes FRESHNESS in the IDE and checks its inherited
+  pins and flags. Use the preset for the B13 comparison after preflight.
+
 - Iteration 076 rejects ambiguous preflash writes and corrects nominal
   duty-capacity reporting. At 1 % duty, neither selector met the
   starvation guardrail across the validation grid. Keep the default

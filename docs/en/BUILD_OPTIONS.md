@@ -48,14 +48,21 @@ stays off until a bench run compares both rules.
 
 ## Build an option image
 
+For a matched FRESHNESS run, select **heltec_freshness** in the VS Code
+environment picker. Use **Upload and Monitor** for each board after
+the [bench preflight](BENCH_RUNBOOK.md). Check `scheduler=FRESHNESS`
+in the Gateway's `SCHEDULE_CONFIG`. For a build alone, run
+`pio run -e heltec_freshness`. The preset adds only
+`-DADAPTIVE_LORA_SCHEDULER=1`. Select `heltec_wifi_lora_32_V3_secure`
+to return to ROTATION.
+
 Use a separate build directory and a dedicated shell for each option
-set. The following five sets and the factory image cover the firmware
+set. The following four sets, the FRESHNESS preset and the factory image cover the firmware
 matrix in [CI](CI.md#what-each-gate-checks).
 
 | Build directory | `PLATFORMIO_BUILD_SRC_FLAGS` |
 |---|---|
 | `.pio/secure-app-build` | `-DADAPTIVE_LORA_SECURE_APP_ONLY=1` |
-| `.pio/secure-freshness` | `-DADAPTIVE_LORA_SCHEDULER=1` |
 | `.pio/secure-ewma-options` | `-DADAPTIVE_LORA_ADR_RULE=1 -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1` |
 | `.pio/secure-kalman-debug` | `-DADAPTIVE_LORA_ADR_RULE=2 -DADAPTIVE_LORA_LOOP_WATCHDOG=0` |
 | `.pio/secure-fixed-sf` | `-DADAPTIVE_LORA_FIXED_SF_COMPARISON=1` |
@@ -64,8 +71,8 @@ In PowerShell, select the directory and flags from one row and build.
 Use a single quoted value for all its flags.
 
 ```powershell
-$env:PLATFORMIO_BUILD_DIR = '.pio/secure-freshness'
-$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SCHEDULER=1'
+$env:PLATFORMIO_BUILD_DIR = '.pio/secure-app-build'
+$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SECURE_APP_ONLY=1'
 pio run -e heltec_wifi_lora_32_V3_secure
 ```
 
@@ -74,7 +81,7 @@ In a POSIX shell, set the same variables on the `pio` command with
 To upload an option image, use the same directory and flags with
 `-t upload --upload-port COMx`, replacing `COMx` with the observed port.
 Pass the matching artifacts to the installer, for example
-`--build-dir .pio/secure-freshness/heltec_wifi_lora_32_V3_secure`.
+`--build-dir .pio/build/heltec_freshness` for the FRESHNESS preset.
 Send `status` after upload and check the reported options.
 [Upload and provision](BENCH_RUNBOOK.md)
 

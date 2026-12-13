@@ -1344,3 +1344,11 @@ both selectors. Keep the runtime reservation and per-packet headroom.
 At 128 SF10 Clients and 1 % duty, eight hours is infeasible for the
 current four-bitmap exchange. Leave H19 open and retain the historical
 outcomes.
+
+## ADR-100 — Offer FRESHNESS as an inherited build preset
+
+Use `heltec_freshness` for the existing optional scheduler in VS Code
+and CI. Inherit the secure environment and append only the scheduler
+flag to the project source flags. Keep ROTATION as the default.
+Both roles use the same preset in a run. Check the Gateway's
+`scheduler` field when collecting physical evidence.

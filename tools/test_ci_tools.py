@@ -99,6 +99,23 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual([], inventory.check(ROOT))
         self.assertEqual([], inventory.check(self.root))
 
+    def test_inherited_build_pins_and_local_overrides(self):
+        self.assertEqual(([], "7.8.1"), inventory.check_platformio(self.root))
+        self.replace("platformio.ini", "extends = env:heltec_wifi_lora_32_V3_secure",
+                     "extends = env:heltec_wifi_lora_32_V3_secure\nlib_deps = jgromes/RadioLib@^7.8.1")
+        errors, _ = inventory.check_platformio(self.root)
+        self.assertTrue(any("[env:heltec_freshness]" in error and "needs an exact version" in error
+                            for error in errors))
+        self.replace("platformio.ini", "RadioLib@^7.8.1", "RadioLib@7.9.0")
+        errors, _ = inventory.check_platformio(self.root)
+        self.assertTrue(any("RadioLib pin differs" in error for error in errors))
+
+    def test_missing_parent_is_refused_even_with_a_pinned_platform(self):
+        self.replace("platformio.ini", "extends = env:heltec_wifi_lora_32_V3_secure",
+                     "extends = env:missing\nplatform = platformio/native@1.2.1")
+        errors, _ = inventory.check_platformio(self.root)
+        self.assertTrue(any("[env:heltec_freshness]" in error and "unsupported extends" in error for error in errors))
+
     def test_action_by_tag_is_refused(self):
         (self.root / ".github/workflows/extra.yml").write_text(
             "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v7\n"

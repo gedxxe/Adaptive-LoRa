@@ -5,6 +5,9 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Select `heltec_freshness` in VS Code for the experimental FRESHNESS
+  scheduler. The default firmware uses ROTATION (ADR-100).
+
 - Size the Gateway feasibility check from the largest roster its
   configured calendar can actually carry (ADR-099).
 

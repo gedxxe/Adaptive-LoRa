@@ -37,13 +37,18 @@ Request 余量起始依赖 Request 到 DATA 的 SNR 偏移：在 24 小时轮换
 
 ## 构建选项镜像
 
-每组选项使用独立的构建目录和专用终端。以下五组选项与出厂镜像对应
+做 FRESHNESS 配对实验时，在 VS Code 中选择 **heltec_freshness** 环境，
+完成[台架预检](BENCH_RUNBOOK.md)后对每块板运行 **Upload and Monitor**。
+检查网关 `SCHEDULE_CONFIG` 中的 `scheduler=FRESHNESS`。仅构建时运行
+`pio run -e heltec_freshness`。该预设仅增加 `-DADAPTIVE_LORA_SCHEDULER=1`。
+选择 `heltec_wifi_lora_32_V3_secure` 可切回 ROTATION。
+
+每组选项使用独立的构建目录和专用终端。以下四组选项、FRESHNESS 预设与出厂镜像对应
 [CI 固件矩阵（英文）](../en/CI.md#what-each-gate-checks)。
 
 | 构建目录 | `PLATFORMIO_BUILD_SRC_FLAGS` |
 |---|---|
 | `.pio/secure-app-build` | `-DADAPTIVE_LORA_SECURE_APP_ONLY=1` |
-| `.pio/secure-freshness` | `-DADAPTIVE_LORA_SCHEDULER=1` |
 | `.pio/secure-ewma-options` | `-DADAPTIVE_LORA_ADR_RULE=1 -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1` |
 | `.pio/secure-kalman-debug` | `-DADAPTIVE_LORA_ADR_RULE=2 -DADAPTIVE_LORA_LOOP_WATCHDOG=0` |
 | `.pio/secure-fixed-sf` | `-DADAPTIVE_LORA_FIXED_SF_COMPARISON=1` |
@@ -51,14 +56,14 @@ Request 余量起始依赖 Request 到 DATA 的 SNR 偏移：在 24 小时轮换
 在 PowerShell 中选择表中一行的目录和参数再构建。该行的所有宏写在同一个引号内。
 
 ```powershell
-$env:PLATFORMIO_BUILD_DIR = '.pio/secure-freshness'
-$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SCHEDULER=1'
+$env:PLATFORMIO_BUILD_DIR = '.pio/secure-app-build'
+$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SECURE_APP_ONLY=1'
 pio run -e heltec_wifi_lora_32_V3_secure
 ```
 
 在 POSIX 终端，用 `PLATFORMIO_BUILD_DIR=… PLATFORMIO_BUILD_SRC_FLAGS='…' pio run -e heltec_wifi_lora_32_V3_secure`
 为命令指定相同的变量。上传选项镜像时沿用目录和参数，并加 `-t upload --upload-port COMx`。将 `COMx` 换为实测端口。
-安装凭据时向安装工具传入对应产物，例如 `--build-dir .pio/secure-freshness/heltec_wifi_lora_32_V3_secure`。
+安装凭据时向安装工具传入对应产物，FRESHNESS 预设使用 `--build-dir .pio/build/heltec_freshness`。
 烧录后发送 `status`，核对报告的选项。[烧录与配置](BENCH_RUNBOOK.md)
 
 <a name="host-options"></a>
