@@ -1,0 +1,18 @@
+$ PYTHONPATH=tools python -m unittest test_check_consistency.ConsistencyTests.test_default_environment_cannot_silently_select_freshness test_ci_tools.InventoryTests -v
+test_default_environment_cannot_silently_select_freshness (test_check_consistency.ConsistencyTests.test_default_environment_cannot_silently_select_freshness) ... ok
+test_action_by_tag_is_refused (test_ci_tools.InventoryTests.test_action_by_tag_is_refused) ... ok
+test_build_report_checks_the_resolved_versions (test_ci_tools.InventoryTests.test_build_report_checks_the_resolved_versions) ... ok
+test_components_carry_only_recorded_licenses (test_ci_tools.InventoryTests.test_components_carry_only_recorded_licenses) ... ok
+test_inherited_build_pins_and_local_overrides (test_ci_tools.InventoryTests.test_inherited_build_pins_and_local_overrides) ... ok
+test_missing_parent_is_refused_even_with_a_pinned_platform (test_ci_tools.InventoryTests.test_missing_parent_is_refused_even_with_a_pinned_platform) ... ok
+test_native_platform_needs_an_exact_pin (test_ci_tools.InventoryTests.test_native_platform_needs_an_exact_pin) ... ok
+test_repository_pins_pass (test_ci_tools.InventoryTests.test_repository_pins_pass) ... ok
+test_stale_or_unhashed_lock_is_refused (test_ci_tools.InventoryTests.test_stale_or_unhashed_lock_is_refused) ... ok
+test_third_party_must_match_the_pins (test_ci_tools.InventoryTests.test_third_party_must_match_the_pins) ... ok
+test_unpinned_library_and_platform_are_refused (test_ci_tools.InventoryTests.test_unpinned_library_and_platform_are_refused) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 22.035s
+
+OK
+Exit code: 0

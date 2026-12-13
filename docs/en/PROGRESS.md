@@ -7,9 +7,9 @@
 |---|---|
 | Firmware / protocol | `0.3.0-alpha.1` / `7` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3/SX1262 |
-| Firmware image | `heltec_wifi_lora_32_V3_secure`. Iteration 077 default and application-only builds passed. Each uses 54,128 B static RAM and 467,504 B program flash. [Build record](BUILD_MEMORY.md#iteration-077-eight-hour-duty-capacity) |
-| Native tests | Iteration 077 Ubuntu WSL default and all-SF-option suites each passed 440/440. The final focused scheduler suite passed with sanitizers and leak detection. [Build record](BUILD_MEMORY.md#iteration-077-eight-hour-duty-capacity) |
-| Python tests | Iteration 077 Windows project Python. 258 passed with zero skips, including the RadioLib airtime cross-check. [Transcript](../../logs/test/iteration-077-python.log) |
+| Firmware image | Iteration 078 `heltec_wifi_lora_32_V3_secure` (ROTATION), `heltec_freshness` and application-only builds passed. Each uses 54,128 B static RAM and 467,504 B program flash. [Build record](BUILD_MEMORY.md#iteration-078-freshness-build-preset) |
+| Native tests | Iteration 078 Ubuntu WSL default and all-SF-option suites each passed 440/440. [Transcript](../../logs/test/iteration-078-native.log) |
+| Python tests | Iteration 078 Windows project Python. 262 passed with zero skips, including the RadioLib airtime cross-check. [Transcript](../../logs/test/iteration-078-python.log) |
 | Provisioning | Role schema 3 plus AL08 credentials and manifest format 2. AL07 still loads with a warning. Schema 1 and 2 stay RF-disabled. Migration and rollback need a board run. [Secure deployment](SECURE_DEPLOYMENT.md) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | CI | Candidate workflows are recorded with the pull request. [CI](CI.md) |

@@ -5278,3 +5278,39 @@ the rotation, firmware and verification pages, on `ba4e0d09bf32ee1455567a1e69396
   WSL lacked Git for the replay runner, so the replay used Windows.
   Command logs omit workstation paths and trim trailing whitespace.
   [MODEL checks](../../logs/test/iteration-077-model.log)
+
+## Iteration 078 freshness build preset
+
+2026-12-13 WIB. SOLO on `codex/078-freshness-preset`, based on
+`a11b1a5853bbfd5f692bbf86cde2e6c9cfa0bb94` from PR #50. Followed the
+guide through the firmware rules, build options, records and VERIFY.
+
+- ADR-100. Expose the existing FRESHNESS option in PIOArduino. Use
+  that same preset for the CI freshness build and budget report.
+  Both roles share the selected firmware. Wire v7, schedule 4, SF
+  policy, regional limits, schema 3 and credential formats are unchanged.
+- ERR-152. The initial Python run failed two of 259 cases on inherited
+  pins. ERR-153. A parent flag could select FRESHNESS in the default
+  environment. The focused suite passed 11/11 after both fixes.
+- Review covered the resolved environment, optional builds, dependency
+  inventory, operator instructions and the Gateway status field.
+  No device operations. Physical validation and B13 remain open.
+- PlatformIO 6.2.0, pioarduino 55.3.311, Arduino ESP32 3.3.11,
+  RadioLib 7.8.1. The default, application-only and FRESHNESS
+  builds exited 0 in separate build directories. Inventory and size
+  checks passed for all three (54,128 B RAM, 467,504 B flash).
+  The resolved preset added only the scheduler define. ELF inspection
+  showed the status call receiving 0 for ROTATION and 1 for FRESHNESS.
+  [Preset build](../../logs/build/iteration-078-freshness.log) ·
+  [Red cases](../../logs/test/iteration-078-red.log) ·
+  [Focused rerun](../../logs/test/iteration-078-focused.log)
+- Ubuntu WSL native default and all three SF options each passed
+  440/440. Windows Python passed 262/262 including RadioLib. No skips.
+  All three commands exited 0. Transcripts trim trailing spaces and
+  replace local paths. [Default and application builds](../../logs/build/iteration-078-build.log) ·
+  [Native](../../logs/test/iteration-078-native.log) ·
+  [Python](../../logs/test/iteration-078-python.log)
+- `python tools/check_consistency.py` caught the missing default
+  environment name and a pending transcript in both results tables.
+  Restored the name and saved the log. The rerun and
+  `python -m tools.experiments.claims --check` exited 0.

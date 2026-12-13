@@ -1,0 +1,80 @@
+$ PYTHONPATH=tools python -m unittest test_ci_tools.InventoryTests.test_inherited_build_pins_and_local_overrides test_ci_tools.InventoryTests.test_missing_parent_is_refused_even_with_a_pinned_platform -v
+test_inherited_build_pins_and_local_overrides (test_ci_tools.InventoryTests.test_inherited_build_pins_and_local_overrides) ... FAIL
+test_missing_parent_is_refused_even_with_a_pinned_platform (test_ci_tools.InventoryTests.test_missing_parent_is_refused_even_with_a_pinned_platform) ... FAIL
+
+======================================================================
+FAIL: test_inherited_build_pins_and_local_overrides (test_ci_tools.InventoryTests.test_inherited_build_pins_and_local_overrides)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_ci_tools.py", line 103, in test_inherited_build_pins_and_local_overrides
+    self.assertEqual(([], "7.8.1"), inventory.check_platformio(self.root))
+AssertionError: Tuples differ: ([], '7.8.1') != (["platformio.ini [env:heltec_freshness]: p[67 chars]8.1')
+
+First differing element 0:
+[]
+["platformio.ini [env:heltec_freshness]: p[57 chars] ''"]
+
++ (['platformio.ini [env:heltec_freshness]: platform needs an exact native pin '
++   "or release archive, not ''"],
+- ([], '7.8.1')
+? ----
+
++  '7.8.1')
+
+======================================================================
+FAIL: test_missing_parent_is_refused_even_with_a_pinned_platform (test_ci_tools.InventoryTests.test_missing_parent_is_refused_even_with_a_pinned_platform)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_ci_tools.py", line 114, in test_missing_parent_is_refused_even_with_a_pinned_platform
+    self.assertTrue(any("[env:heltec_freshness]" in error and "unsupported extends" in error for error in errors))
+AssertionError: False is not true
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.036s
+
+FAILED (failures=2)
+Exit code: 1
+
+$ PYTHONPATH=tools python -m unittest test_check_consistency.ConsistencyTests.test_default_environment_cannot_silently_select_freshness -v
+test_default_environment_cannot_silently_select_freshness (test_check_consistency.ConsistencyTests.test_default_environment_cannot_silently_select_freshness) ... FAIL
+
+======================================================================
+FAIL: test_default_environment_cannot_silently_select_freshness (test_check_consistency.ConsistencyTests.test_default_environment_cannot_silently_select_freshness)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_check_consistency.py", line 74, in test_default_environment_cannot_silently_select_freshness
+    self.assertTrue(any("default scheduler" in e for e in check(self.root)))
+AssertionError: False is not true
+
+----------------------------------------------------------------------
+Ran 1 test in 19.687s
+
+FAILED (failures=1)
+Exit code: 1
+
+$ PYTHONPATH=tools python -m unittest test_check_consistency.ConsistencyTests.test_default_environment_cannot_silently_select_freshness test_ci_tools.InventoryTests -v
+test_default_environment_cannot_silently_select_freshness (test_check_consistency.ConsistencyTests.test_default_environment_cannot_silently_select_freshness) ... FAIL
+test_action_by_tag_is_refused (test_ci_tools.InventoryTests.test_action_by_tag_is_refused) ... ok
+test_build_report_checks_the_resolved_versions (test_ci_tools.InventoryTests.test_build_report_checks_the_resolved_versions) ... ok
+test_components_carry_only_recorded_licenses (test_ci_tools.InventoryTests.test_components_carry_only_recorded_licenses) ... ok
+test_inherited_build_pins_and_local_overrides (test_ci_tools.InventoryTests.test_inherited_build_pins_and_local_overrides) ... ok
+test_missing_parent_is_refused_even_with_a_pinned_platform (test_ci_tools.InventoryTests.test_missing_parent_is_refused_even_with_a_pinned_platform) ... ok
+test_native_platform_needs_an_exact_pin (test_ci_tools.InventoryTests.test_native_platform_needs_an_exact_pin) ... ok
+test_repository_pins_pass (test_ci_tools.InventoryTests.test_repository_pins_pass) ... ok
+test_stale_or_unhashed_lock_is_refused (test_ci_tools.InventoryTests.test_stale_or_unhashed_lock_is_refused) ... ok
+test_third_party_must_match_the_pins (test_ci_tools.InventoryTests.test_third_party_must_match_the_pins) ... ok
+test_unpinned_library_and_platform_are_refused (test_ci_tools.InventoryTests.test_unpinned_library_and_platform_are_refused) ... ok
+
+======================================================================
+FAIL: test_default_environment_cannot_silently_select_freshness (test_check_consistency.ConsistencyTests.test_default_environment_cannot_silently_select_freshness)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_check_consistency.py", line 76, in test_default_environment_cannot_silently_select_freshness
+    self.assertTrue(any("default scheduler" in e for e in check(self.root)))
+AssertionError: False is not true
+
+----------------------------------------------------------------------
+Ran 11 tests in 19.942s
+
+FAILED (failures=1)
+Exit code: 1

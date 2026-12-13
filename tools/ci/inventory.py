@@ -75,15 +75,25 @@ def check_platformio(root):
     for section in config.sections():
         if not section.startswith("env:"):
             continue
-        platform = config[section].get("platform", "").strip()
+        options = config[section]
+        parent = options.get("extends", "").strip()
+        inherited = {}
+        if parent:
+            if not re.fullmatch(r"env:[\w-]+", parent) or parent not in config or "extends" in config[parent]:
+                errors.append(f"platformio.ini [{section}]: unsupported extends {parent!r}; expected one base environment")
+                continue
+            inherited = config[parent]
+        platform = options.get("platform", inherited.get("platform", "")).strip()
         pinned_native = platform.startswith("platformio/native@") and EXACT.fullmatch(platform.split("@", 1)[1])
         if not pinned_native and not re.fullmatch(r"https://\S+/releases/download/[^/]+/\S+\.zip", platform):
             errors.append(f"platformio.ini [{section}]: platform needs an exact native pin or release archive, not {platform!r}")
-        for dependency in config[section].get("lib_deps", "").split():
+        for dependency in options.get("lib_deps", inherited.get("lib_deps", "")).split():
             _, _, version = dependency.partition("@")
             if not EXACT.match(version):
                 errors.append(f"platformio.ini [{section}]: {dependency} needs an exact version")
             if dependency.lower().startswith("jgromes/radiolib@"):
+                if radiolib is not None and version != radiolib:
+                    errors.append(f"platformio.ini [{section}]: RadioLib pin differs between environments")
                 radiolib = version
     return errors, radiolib
 

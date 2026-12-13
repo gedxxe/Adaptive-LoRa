@@ -7,9 +7,9 @@
 |---|---|
 | 固件 / 协议 | `0.3.0-alpha.1` / `7` |
 | 硬件 | Heltec WiFi LoRa 32 V3.4，ESP32-S3/SX1262 |
-| 固件镜像 | `heltec_wifi_lora_32_V3_secure`。迭代 077 的默认及仅应用构建通过。两者使用 54,128 B 静态 RAM 和 467,504 B 程序闪存。[构建记录](../en/BUILD_MEMORY.md#iteration-077-eight-hour-duty-capacity) |
-| 主机测试 | 迭代 077 的 Ubuntu WSL 默认及全部 SF 选项各通过 440/440 项。最终的专项调度测试通过消毒器和泄漏检测。[构建记录](../en/BUILD_MEMORY.md#iteration-077-eight-hour-duty-capacity) |
-| Python 测试 | 用迭代 077 Windows 项目 Python 运行。258 项全部通过，无跳过，包含 RadioLib 空口时间交叉核对。[日志](../../logs/test/iteration-077-python.log) |
+| 固件镜像 | 迭代 078 的 `heltec_wifi_lora_32_V3_secure`（默认 ROTATION）、`heltec_freshness` 和仅应用构建均通过。各使用 54,128 B 静态 RAM 和 467,504 B 程序闪存。[构建记录](../en/BUILD_MEMORY.md#iteration-078-freshness-build-preset) |
+| 主机测试 | 迭代 078 的 Ubuntu WSL 默认及全部 SF 选项各通过 440/440 项。[日志](../../logs/test/iteration-078-native.log) |
+| Python 测试 | 用迭代 078 Windows 项目 Python 运行。262 项全部通过，无跳过，包含 RadioLib 空口时间交叉核对。[日志](../../logs/test/iteration-078-python.log) |
 | 配置 | 角色记录架构 3，AL08 凭据和格式 2 清单。AL07 仍可加载并发出警告。架构 1 和 2 下射频保持禁用。迁移与回退尚待实板测试。 [安全部署](SECURE_DEPLOYMENT.md) |
 | 工具链 | PlatformIO 6.2.0、Espressif32 55.3.311、Arduino ESP32 3.3.11、Xtensa 14.2.0+20260121、RadioLib 7.8.1 |
 | CI | 候选版工作流见合并请求。[CI（英文）](../en/CI.md) |

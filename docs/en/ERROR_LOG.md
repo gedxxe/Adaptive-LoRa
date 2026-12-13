@@ -2710,3 +2710,28 @@ uniform Gateway spacing rather than 420 s. Both checks now use the
 calendar limit with the fastest production slot costs.
 [Red tests](../../logs/test/iteration-077-red.log) ·
 [Capacity bound](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
+
+## ERR-152 — Inventory lost the inherited platform pin
+
+MEDIUM. CLOSED — VERIFIED on HOST. The FRESHNESS build succeeded,
+but the inventory saw an empty platform in the child section.
+Resolve the single direct parent, check local overrides, reject missing
+or nested parents and flag conflicting RadioLib versions. The two
+focused regression cases failed before the fix and pass after it.
+[Iteration 078 failures](../../logs/test/iteration-078-red.log) ·
+[Rerun](../../logs/test/iteration-078-focused.log)
+
+## ERR-153 — The default build could silently select FRESHNESS
+
+MEDIUM. CLOSED — VERIFIED on HOST. Adding a scheduler define to the
+parent left the preset check green while both environments selected
+FRESHNESS. The first check missed a define with no space after `-D`.
+Reject the macro in either parent flag list. Both spellings now fail
+the fixture check as expected. The child must inherit the original
+project flags and add exactly the FRESHNESS selection.
+[Iteration 078 failures](../../logs/test/iteration-078-red.log) ·
+[Rerun](../../logs/test/iteration-078-focused.log)
+
+During the documentation update, the existing consistency check
+also rejected both results tables until the default environment
+name and native transcript were present. The final check passed.
