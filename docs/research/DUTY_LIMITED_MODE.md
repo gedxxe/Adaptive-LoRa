@@ -455,3 +455,51 @@ duplicates and the count of observed recoveries in every cell.
 [Paired intervals](../../logs/test/iteration-076-model-stats.csv) ·
 [Client gaps](../../logs/test/iteration-076-model-client-gaps.csv.gz) ·
 [Manifest](../../logs/test/iteration-076-model-manifest.json)
+
+### Iteration 077 eight-hour capacity bound
+
+Under the `ID_920_923` model, eight disjoint one-hour windows allow a
+Gateway at most 288 s of TX in eight hours. Assume every Client is
+backlogged and the scheduler must reserve SF10 DATA and Request in
+every roster. The 15 s calendar fits exactly one such Client at every
+supported payload ceiling, including 1 B. The production Gateway sends
+one Beacon, one Grant and four signed ACK bitmaps for each active
+frame. In a successful trace where confirmation requires the final
+bitmap, each completed exchange uses 3.426304 s of Gateway TX. From
+a fresh start, at most 84 such exchanges fit even if every window's
+allowance is usable. Completing all 128 takes 438.566912 s of TX.
+This exceeds the deadline even before the boot hold, rolling buckets,
+watchdog reservation and missed frames. For repeated sweeps the
+airtime-only lower bound is 12.18 h per sweep on average. A hard
+delivery deadline also needs explicit bounds on loss and outages.
+
+The native replay calls the production Rotation and FRESHNESS selectors,
+calendar and accountant. It uses one cold boot, nominal Gateway packet
+completions, and assumes success for each rostered Client. It counts
+distinct roster positions that reached the final feedback slot, including
+no packets from a previous session. It exercises Gateway accounting
+and selector coverage. It does not emulate transport loss, Client
+airtime, crypto timing or durable application delivery.
+
+| Fixed SF, 32 B ceiling | ROTATION | FRESHNESS |
+|---|---:|---:|
+| All SF7, time to cover 128 | 18,415.401 s | 18,417.288 s |
+| All SF10, positions covered by eight hours | 63 / 128 | 63 / 128 |
+
+The corrected general start-time check uses a reachable maximum roster
+of three at 32 B. The conservative uniform planning cadence drops from
+525 s to 420 s. The all-SF10 128-frame planning sweep is still
+53,760 s before the cold-start wait. This correction changes admission
+diagnostics and planning, with no change to runtime airtime limits or
+packet exchange. The older ten-sample-period starvation metric is
+independent of the eight-hour target. H19 stays open.
+
+Run the recurring planning check from the repository root:
+
+```sh
+python tools/model_multiclient.py --profile ID_920_923 --registered 128 --sf 10 --payload-bytes 32 --max-service-s 28800
+```
+
+The check rejects the target. Use `--sf 7` for a positive control.
+Check `boot_wait_s` separately for a cold start.
+[Native replay](../../logs/test/iteration-077-focused.log)

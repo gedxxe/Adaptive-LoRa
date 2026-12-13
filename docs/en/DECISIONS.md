@@ -1334,3 +1334,13 @@ load separate. This is a planning cadence under nominal charges; it
 does not constrain the runtime calendar or imply a service SLA.
 The opt-in duty-based selector considers only credit left after the
 headroom. Keep the default rotation policy and wire unchanged.
+
+## ADR-099 — Use the calendar's attainable roster for feasibility
+
+Bound the Gateway frame cost by the shortest possible Request and DATA
+slots at the configured payload ceiling and registry size. The fastest
+production Rotation over at most one roster gives that ceiling for
+both selectors. Keep the runtime reservation and per-packet headroom.
+At 128 SF10 Clients and 1 % duty, eight hours is infeasible for the
+current four-bitmap exchange. Leave H19 open and retain the historical
+outcomes.

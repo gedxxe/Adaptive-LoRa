@@ -147,6 +147,8 @@ FHSS 要求跳频，欧盟配置则需要 868 MHz 射频版本。
 的发射时间，客户端帧需要 `clientFrameTxUs(ceiling)`。任一帧加上一个发射看门狗预留后超过规则限值时，板卡停留在配置模式，原因为
 `schedule_gateway_frame_exceeds_access_rule` 或 `schedule_client_frame_exceeds_access_rule`。否则 `SCHEDULE_CONFIG`
 报告最坏标称帧发射时间、保留可复用额度后的网关帧数及两个角色的均匀格点间隔。
+网关上限按登记规模及配置载荷上限，以 SF7 DATA 和 SF9 Request 在 15 秒日程内可容纳的最大名单计算。
+更高的扩频因子或提升后的 Request 扩频因子均不会扩大名单。
 以微秒计，帧数为 $K=\lfloor(A-T_{\mathrm{watchdog}})/F\rfloor$。
 间隔将 $(65\lceil W/64\rceil + T_{\mathrm{frame}})/K$ 向上取整到格点，
 给前一帧的最后一笔用量留出过期时间。看门狗额度不重复计为空口用量。
@@ -157,7 +159,8 @@ FHSS 要求跳频，欧盟配置则需要 868 MHz 射频版本。
 EIRP、天线增益、占用带宽及发射指标均为 NOT MEASURED。
 
 当前 `python tools/model_multiclient.py --regulatory` 同时报告标称估计及按标称报文用量计算的保守均匀间隔。
-两者均不能证明交付 SLA。下表保留历史标称比较。
+两者均不能证明交付 SLA。[八小时容量上界](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
+说明单网关面对 128 个 SF10 客户端时无法保证该期限。下表保留历史标称比较。
 [日志](../../logs/test/iteration-056-models.log)
 
 | 登记客户端 | DATA SF | 每轮帧数 | 每轮网关发射 | `US_FCC_15_249` 服务间隔 | `ID_920_923` 服务间隔 |

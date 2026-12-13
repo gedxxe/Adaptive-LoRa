@@ -5,6 +5,9 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Size the Gateway feasibility check from the largest roster its
+  configured calendar can actually carry (ADR-099).
+
 - Refuse installer session rollback, ambiguous destination data and
   unapproved identity changes. Report rolling frame cadence separately
   from nominal load and leave reusable watchdog headroom (ADR-097,

@@ -199,6 +199,9 @@ stays in provisioning with `schedule_gateway_frame_exceeds_access_rule` or
 `schedule_client_frame_exceeds_access_rule`. Otherwise `SCHEDULE_CONFIG`
 reports the worst nominal frame times, the Gateway frame count with
 reusable headroom, and uniform lattice spacing for both roles.
+The Gateway ceiling uses the largest roster that fits the registry and
+15 s calendar at the configured payload ceiling, with SF7 DATA and SF9
+Requests. Larger SFs and boosted Requests cannot enlarge the roster.
 For limit $A$ and nominal frame charge $F$, the frame count is
 $K=\lfloor(A-T_{\mathrm{watchdog}})/F\rfloor$. The spacing rounds
 $(65\lceil W/64\rceil + T_{\mathrm{frame}})/K$ up to the next lattice
@@ -216,7 +219,9 @@ EIRP, antenna gain, occupied bandwidth and emissions are NOT MEASURED.
 
 `python tools/model_multiclient.py --regulatory` reports both the nominal
 load estimate and a conservative uniform cadence under nominal packet
-charges. Neither is a delivery SLA. The table below preserves the
+charges. Neither is a delivery SLA. The [eight-hour capacity bound](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
+shows why one Gateway cannot guarantee that deadline at 128 SF10 Clients.
+The table below preserves the
 original nominal comparison. [Historical log](../../logs/test/iteration-056-models.log)
 
 | Registered Clients | DATA SF | Frames per sweep | Gateway TX per sweep | Service interval, `US_FCC_15_249` | Service interval, `ID_920_923` |

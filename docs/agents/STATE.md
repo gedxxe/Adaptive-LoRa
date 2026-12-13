@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 076 |
-| Last error entry | ERR-150 |
-| Last decision | ADR-098 |
-| Next numbers | Iteration 077, ERR-151, ADR-099 |
+| Last iteration | 077 |
+| Last error entry | ERR-151 |
+| Last decision | ADR-099 |
+| Next numbers | Iteration 078, ERR-152, ADR-100 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,12 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 077 aligns the Gateway planning ceiling with reachable rosters.
+At 128 Clients and 1 % duty, the single-Gateway eight-hour worst-case
+target fails for SF10 even before software headroom or outages. H19,
+B8 and B10 remain open.
+[Build record](../en/BUILD_MEMORY.md#iteration-077-eight-hour-duty-capacity)
 
 Iteration 076 protects installer identity and session order, aligns
 firmware and analytical frame feasibility, and adds paired MODEL

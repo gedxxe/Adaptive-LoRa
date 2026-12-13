@@ -2698,3 +2698,15 @@ that cadence, the tenth Gateway and Client reservations were refused.
 Count the reusable watchdog headroom and the retained completion bucket.
 Use a uniform 420 s planning cadence in this example. ERR-139 physical
 evidence remains open (ADR-098).
+
+## ERR-151 — Gateway feasibility budgeted unreachable rosters
+
+MEDIUM. CLOSED — VERIFIED on HOST. At a 32 B ceiling, the 15 s
+calendar fits at most three Clients. The start-time check and Python
+model charged for eight at a full registry. With a synthetic allowance
+equal to the three-Client frame plus watchdog headroom, the original
+firmware incorrectly refused start. At 1 % duty it reported 525 s
+uniform Gateway spacing rather than 420 s. Both checks now use the
+calendar limit with the fastest production slot costs.
+[Red tests](../../logs/test/iteration-077-red.log) ·
+[Capacity bound](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
