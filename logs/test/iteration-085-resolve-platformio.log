@@ -1,0 +1,3 @@
+$ python tools/ci/pin_requirements.py tools/ci/platformio.in
+tools\ci\platformio.txt: 22 packages
+Exit code: 0

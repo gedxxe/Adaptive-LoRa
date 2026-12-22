@@ -5570,3 +5570,60 @@ The final consistency checker and diff check passed. Negative checks
 rejected replacing the squared-age term with a linear term and reversing
 the frame feasibility inequality. MiKTeX compiled three pages and
 Poppler rendered them at 250 dpi with no missing glyph or box warnings.
+
+## Iteration 085 Python lock refresh and OSV gate
+
+2026-12-22 WIB. Branch `codex/085-lock-automation` from `main` at
+`c95ee94bd9d8a8faf2d600e053f406cc01cbeabe`. Read the agent guide through
+the worker role, the CI and verification guides, the latest records and
+the CI workflow and tool sources on that base.
+
+- Nightly run 50945382668 failed on the Pillow advisory with no fixed
+  release (ERR-162). The live query of both checked-in locks first
+  returned 1 for GHSA-rr9w-vmjp-9cg9. The updated gate returned 0, scanned
+  38 packages and printed one exact-version exception through
+  2027-01-21 UTC. [Baseline](../../logs/test/iteration-085-osv-baseline.log) ·
+  [Updated gate](../../logs/test/iteration-085-osv-live.log)
+- The exact-match test returned 1 before the implementation. The six
+  exception tests returned 0 afterward. Coverage includes an unrelated
+  finding, an advisory on another version or package, an expired entry,
+  malformed entries and a stale entry. The red transcript uses a
+  workspace placeholder. [Red](../../logs/test/iteration-085-osv-red.log) ·
+  [Green](../../logs/test/iteration-085-osv-green.log)
+- ADR-107 adds the weekly and manual lock refresh. The job regenerates
+  both hash locks, reports the OSV result, updates one PR and dispatches
+  CI with `GITHUB_TOKEN`. Actionlint 1.7.12 and the CI inventory returned
+  0. A shell fixture with a local Git remote and stand-in OSV and GitHub
+  commands returned 0 for the unchanged, stale and existing-PR paths.
+  [Actionlint](../../logs/test/iteration-085-actionlint.log) ·
+  [Inventory](../../logs/test/iteration-085-inventory.log) ·
+  [Shell fixture](../../logs/test/iteration-085-lock-refresh-shell.log)
+- Running the pin scripts in a disposable Windows copy, targeting the
+  Linux x86-64 locks, returned 0 for both files. The result updated four
+  transitive versions. OSV returned 0 with the Pillow exception still
+  applied. [Host tools](../../logs/test/iteration-085-resolve-requirements.log) ·
+  [PlatformIO](../../logs/test/iteration-085-resolve-platformio.log) ·
+  [OSV](../../logs/test/iteration-085-resolve-osv.log)
+- Local verification uses the project Python 3.11.7. The claim check
+  returned 0. Native tests and ESP32 builds are delegated to CI for this
+  host tooling change. Firmware, wire version, PHY, credential format and
+  NVS schema stay unchanged. Physical checks were not performed.
+  [Claims](../../logs/test/iteration-085-claims.log)
+- The first Python discovery run started during the record edits and
+  returned 1 with two document failures and two dependency skips. The
+  consistency fixture also copied a fixed list of workflows and omitted
+  the new file. Copy the workflow directory into the fixture. The current
+  repository case returned 0 with that correction.
+  [First run](../../logs/test/iteration-085-python-first.log) ·
+  [Document reproduction](../../logs/test/iteration-085-document-tests-first.log) ·
+  [Fixture rerun](../../logs/test/iteration-085-document-fixture.log)
+- Install the pinned direct Python tool dependencies as Windows wheels in
+  a worktree-local directory. The final discovery run returned 0 with
+  271/271 tests and zero skips, including the RadioLib 7.8.1 airtime
+  cross-check. The document consistency checker returned 0.
+  [Dependency setup](../../logs/test/iteration-085-python-dependencies.log) ·
+  [Python suite](../../logs/test/iteration-085-python.log) ·
+  [Consistency](../../logs/test/iteration-085-consistency.log)
+- H23 tracks the owner's GitHub Actions PR creation setting and first
+  refresh PR. Delete the Pillow exception when the lock changes to a
+  version without the advisory. [CI](CI.md#weekly-python-lock-refresh)

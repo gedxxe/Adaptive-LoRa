@@ -16,6 +16,7 @@ and stays NOT MEASURED until a person measures it.
 | [`ci.yml`](../../.github/workflows/ci.yml) | Pull request, push to `main`, manual | Python tools and documents; native tests in four shards (all suites without and with the SF options, the 128-Client soak separate); native tests under ASan and UBSan; coverage-guided fuzzing, 60 s per target; six firmware option builds with the size budget; cppcheck, shellcheck and actionlint; gitleaks over the history and the tree; an OSV query for the locked Python packages; GitHub dependency review once the owner enables the dependency graph | about 15 min, jobs in parallel |
 | [`nightly.yml`](../../.github/workflows/nightly.yml) | 02:17 WIB daily, manual, and pull requests that change the workflow, its build and analysis scripts or its dependency pins | The 128-Client soak under ASan and UBSan; the long soak (`ADAPTIVE_LORA_LONG_SOAK=1`); the HOST_SM experiments; fuzzing 15 min per target with compatible corpora kept between nights; the calibration smoke plan; two clean firmware builds compared byte for byte; an OSV query for every locked Python package | HOST_SM job cap 210 min; other jobs at most 110 min |
 | [`release.yml`](../../.github/workflows/release.yml) | Push of a tag `v*`; a pull request that changes it, the release scripts or the build configuration runs every job except publishing | The full host verification and the OSV query, then a reproducible build, the budget and inventory checks and the release directory; for a tag, a build provenance attestation and a GitHub prerelease in a separate job that alone may write | about 1 h |
+| [`lock-refresh.yml`](../../.github/workflows/lock-refresh.yml) | Monday 12:23 WIB and manual on `main` | Regenerate both Python locks, query OSV and open or update the lock refresh pull request when either lock changes | 15 min job cap |
 
 A failing job fails the run. Fix the cause; never skip, weaken or delete a
 test to get a green run. A suppression needs the reason on the line above
@@ -35,7 +36,7 @@ it. Record a real failure in the [error log](ERROR_LOG.md).
 | Firmware | `pio run -e heltec_freshness` for FRESHNESS and `pio run -e heltec_wifi_lora_32_V3_secure` for the other sets | A project source warning (`-Wall -Wextra -Werror` in `build_src_flags`), a build error, or RAM, flash or image size over [`size_budget.json`](../../tools/ci/size_budget.json) or the app slot |
 | Static analysis | [`tools/ci/cppcheck.sh`](../../tools/ci/cppcheck.sh) | Any cppcheck warning, performance or portability finding in `src/`, the experiment engine or the fuzz targets |
 | Secrets | gitleaks 8.30.1, `git` and `dir` modes | A credential pattern in any commit of the branch or in the tree |
-| Dependencies | [`tools/ci/osv_check.py`](../../tools/ci/osv_check.py), dependency review | A locked Python package has a published advisory; a pull request adds a dependency with a moderate or worse advisory (dependency review runs only when the repository variable `DEPENDENCY_GRAPH` is `enabled`, see [Required checks](#required-checks)) |
+| Dependencies | [`tools/ci/osv_check.py`](../../tools/ci/osv_check.py), dependency review | OSV reports an advisory without a valid exact exception, or an exception is stale or invalid. Dependency review fails if a pull request adds a dependency with a moderate or worse advisory (see [Required checks](#required-checks)). |
 | Reproducibility | [`tools/ci/reproducible_build.sh`](../../tools/ci/reproducible_build.sh) | Two clean builds of the same commit give a different firmware, bootloader or partition image. The build maps its directories to fixed names, so the image carries no path of the build machine (ERR-116). |
 
 The firmware option builds are: the default image; `ADAPTIVE_LORA_SECURE_APP_ONLY=1`;
@@ -112,7 +113,7 @@ Each row is host evidence with fakes for the radio and storage seams.
 | Item | Pin | Update |
 |---|---|---|
 | GitHub Actions | Full commit SHA with the tag in a comment | Dependabot opens a monthly pull request; review the upstream release notes |
-| Runner | `ubuntu-24.04` | Change it in all three workflows in one pull request |
+| Runner | `ubuntu-24.04` | Change it in all workflows in one pull request |
 | Python | 3.11 from `actions/setup-python` (the patch level is printed in the logs) | Change all workflows together and re-lock |
 | Python packages | [`requirements.txt`](../../tools/ci/requirements.txt) and [`platformio.txt`](../../tools/ci/platformio.txt), every package with one SHA-256 | Edit the `.in` file, run `python tools/ci/pin_requirements.py tools/ci/NAME.in`, review the diff, update THIRD_PARTY for a recorded package |
 | PlatformIO Core | 6.2.0 in CI | As for the Python packages. Release 6.2.0 fixed a package-archive path traversal and moved Starlette past published advisories that 6.1.19 pulled in (ERR-114). |
@@ -121,6 +122,43 @@ Each row is host evidence with fakes for the radio and storage seams.
 | Mbed TLS for native tests and fuzzing | 3.6.6 archive and SHA-256 in `fetch_mbedtls.sh` | Take the SHA-256 from the upstream release's checksum file |
 | gitleaks, actionlint | Version and archive SHA-256 in `ci.yml` | Take the SHA-256 from the upstream checksum file and compare it with a local download |
 | cppcheck, clang, shellcheck | The Ubuntu 24.04 packages of the runner image | Record the printed version when it changes |
+
+## Weekly Python lock refresh
+
+The refresh job runs `tools/ci/pin_requirements.py` for `requirements.in`
+and `platformio.in`. It queries OSV against the regenerated locks. The
+job reports the OSV result even when both locks are current. If a lock
+changes, the job opens or updates one PR from
+`automation/python-lock-refresh`. The PR lists the previous and new pins
+and the OSV output, including any applied exception. A failed scan still
+fails the job and leaves the changed locks available for review.
+
+The owner must enable **Allow GitHub Actions to create and approve pull
+requests** under **Settings → Actions → General → Workflow permissions**.
+The refresh job uses `GITHUB_TOKEN` to create the PR and start CI on its
+branch with `workflow_dispatch`. GitHub may hold the automatic PR
+workflow runs for approval. If required checks are pending on the PR,
+approve those runs from the PR page and check their results.
+
+1. Review each added, removed or changed version and wheel hash, and
+   check the OSV result. Update the direct pins by hand when needed.
+2. If a fixed release removes an excepted advisory, delete its entry in
+   [`osv_exceptions.json`](../../tools/ci/osv_exceptions.json) in the same
+   PR. The candidate's CI fails while the entry is stale. Push the
+   correction to the PR branch with a normal commit.
+3. Check CI for the current PR head and merge after review. The job never
+   merges PRs. Only the job can replace the automation branch, with a
+   lease on the observed tip. Keep the branch after merge.
+
+### OSV exceptions
+
+Each entry requires a reviewed reason tied to this repository, one
+advisory ID, an exact package and pinned version, an added date and a
+review-by date. Use UTC dates in `YYYY-MM-DD` format with at most 30 days
+between them. The gate prints every applied exception through its review
+date. It fails on any other finding, on expired or malformed entries
+and when an entry matches no current finding. Review or remove entries
+by the deadline. [ADR-107](DECISIONS.md#adr-107--time-bounded-osv-exceptions-and-weekly-python-lock-refresh)
 
 ## Resource budget
 

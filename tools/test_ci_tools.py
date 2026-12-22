@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -256,6 +258,87 @@ class LockAndAdvisoryTests(unittest.TestCase):
         self.assertEqual({("beta", "2.0"): ["GHSA-test"]}, found)
         self.assertEqual("PyPI", sent["body"]["queries"][0]["package"]["ecosystem"])
         self.assertIn(("platformio", "6.2.0"), osv_check.locked([ROOT / "tools/ci/platformio.txt"]))
+
+
+class AdvisoryExceptionTests(unittest.TestCase):
+    ADVISORY = "GHSA-rr9w-vmjp-9cg9"
+
+    def setUp(self):
+        today = datetime.now(timezone.utc).date()
+        self.entry = {
+            "id": self.ADVISORY,
+            "package": "pillow",
+            "version": "13.0.0",
+            "reason": "The project does not call ImageMath.",
+            "added": (today - timedelta(days=1)).isoformat(),
+            "review_by": today.isoformat(),
+        }
+
+    def scan(self, entries, ids=(), version="13.0.0", package="pillow"):
+        with tempfile.TemporaryDirectory() as scratch:
+            lock = Path(scratch) / "requirements.txt"
+            lock.write_text(f"{package}=={version} --hash=sha256:{'ab' * 32}\n", encoding="utf-8")
+            exceptions = Path(scratch) / "exceptions.json"
+            exceptions.write_text(json.dumps(entries), encoding="utf-8")
+            findings = {(package, version): list(ids)} if ids else {}
+            output = io.StringIO()
+            with unittest.mock.patch.object(osv_check, "EXCEPTIONS", exceptions), \
+                    unittest.mock.patch.object(osv_check, "query", return_value=findings), \
+                    redirect_stdout(output), redirect_stderr(output):
+                status = osv_check.main([str(lock)])
+        return status, output.getvalue()
+
+    def test_prints_and_applies_exact_exception_through_review_date(self):
+        status, output = self.scan([self.entry], [self.ADVISORY])
+        self.assertEqual(0, status, output)
+        self.assertIn(f"exception applied: pillow==13.0.0: {self.ADVISORY}", output)
+        self.assertIn(self.entry["review_by"], output)
+        self.assertIn(self.entry["reason"], output)
+
+    def test_unlisted_advisory_still_fails(self):
+        status, output = self.scan([self.entry], [self.ADVISORY, "GHSA-other-finding"])
+        self.assertEqual(1, status, output)
+        self.assertIn("OSV: pillow==13.0.0: GHSA-other-finding", output)
+        self.assertIn("exception applied", output)
+
+    def test_exception_does_not_cover_another_version_or_package(self):
+        for package, version in (("pillow", "13.0.1"), ("other-package", "13.0.0")):
+            with self.subTest(package=package, version=version):
+                status, output = self.scan([self.entry], [self.ADVISORY], version, package)
+                self.assertEqual(1, status, output)
+                self.assertIn(f"OSV: {package}=={version}: {self.ADVISORY}", output)
+                self.assertIn("stale exception: pillow==13.0.0", output)
+
+    def test_unused_exception_fails_even_when_osv_reports_no_advisories(self):
+        status, output = self.scan([self.entry])
+        self.assertEqual(1, status, output)
+        self.assertIn(f"stale exception: pillow==13.0.0: {self.ADVISORY}", output)
+
+    def test_expired_exception_fails(self):
+        status, output = self.scan([dict(self.entry, review_by=self.entry["added"])], [self.ADVISORY])
+        self.assertEqual(2, status, output)
+        self.assertIn("expired", output)
+        self.assertNotIn("exception applied", output)
+
+    def test_malformed_exceptions_fail_closed(self):
+        today = datetime.now(timezone.utc).date()
+        cases = {
+            "wrong top-level type": self.entry,
+            "wrong entry type": [None],
+            "unknown field": [dict(self.entry, typo="extra")],
+            "missing fields": [{"id": self.ADVISORY}],
+            "duplicate exception": [self.entry, self.entry],
+            "blank reason": [dict(self.entry, reason=" ")],
+            "version range": [dict(self.entry, version="<13.0.1")],
+            "bad date": [dict(self.entry, added="yesterday")],
+            "review before added": [dict(self.entry, review_by=(today - timedelta(days=2)).isoformat())],
+            "over 30 days": [dict(self.entry, review_by=(today + timedelta(days=30)).isoformat())],
+        }
+        for description, entries in cases.items():
+            with self.subTest(description=description):
+                status, output = self.scan(entries, [self.ADVISORY])
+                self.assertEqual(2, status, output)
+                self.assertNotIn("exception applied", output)
 
 
 if __name__ == "__main__":

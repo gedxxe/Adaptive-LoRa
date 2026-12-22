@@ -1,0 +1,17 @@
+$ python -m unittest tools.test_ci_tools.AdvisoryExceptionTests.test_prints_and_applies_exact_exception_through_review_date
+F
+======================================================================
+FAIL: test_prints_and_applies_exact_exception_through_review_date (tools.test_ci_tools.AdvisoryExceptionTests.test_prints_and_applies_exact_exception_through_review_date)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_ci_tools.py", line 293, in test_prints_and_applies_exact_exception_through_review_date
+    self.assertEqual(0, status, output)
+AssertionError: 0 != 1 : OSV: pillow==13.0.0: GHSA-rr9w-vmjp-9cg9
+osv: 1 packages, 1 with advisories
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.008s
+
+FAILED (failures=1)
+Exit code: 1

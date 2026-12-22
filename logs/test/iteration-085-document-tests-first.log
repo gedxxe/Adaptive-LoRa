@@ -1,0 +1,37 @@
+$ python -m unittest tools.test_check_consistency tools.test_research_sync
+...F......F..................................
+======================================================================
+FAIL: test_archived_body_is_preserved_but_notice_is_required (tools.test_check_consistency.ConsistencyTests.test_archived_body_is_preserved_but_notice_is_required)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_check_consistency.py", line 127, in test_archived_body_is_preserved_but_notice_is_required
+    self.assertEqual([], check(self.root))
+AssertionError: Lists differ: [] != ['docs/en/CI.md: broken relative link ../../.github/workflows/lock-refresh.yml']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'docs/en/CI.md: broken relative link ../../.github/workflows/lock-refresh.yml'
+
+- []
++ ['docs/en/CI.md: broken relative link ../../.github/workflows/lock-refresh.yml']
+
+======================================================================
+FAIL: test_current_repository_passes (tools.test_check_consistency.ConsistencyTests.test_current_repository_passes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_check_consistency.py", line 45, in test_current_repository_passes
+    self.assertEqual([], check(self.root))
+AssertionError: Lists differ: [] != ['docs/en/CI.md: broken relative link ../../.github/workflows/lock-refresh.yml']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'docs/en/CI.md: broken relative link ../../.github/workflows/lock-refresh.yml'
+
+- []
++ ['docs/en/CI.md: broken relative link ../../.github/workflows/lock-refresh.yml']
+
+----------------------------------------------------------------------
+Ran 45 tests in 146.047s
+
+FAILED (failures=2)
+Exit code: 1

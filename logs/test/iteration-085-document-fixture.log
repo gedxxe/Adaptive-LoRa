@@ -1,0 +1,7 @@
+$ python -m unittest discover -s tools -p test_check_consistency.py -k test_current_repository_passes
+.
+----------------------------------------------------------------------
+Ran 1 test in 4.031s
+
+OK
+Exit code: 0

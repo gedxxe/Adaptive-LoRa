@@ -1,0 +1,13 @@
+$ python -m unittest -v tools.test_ci_tools.AdvisoryExceptionTests
+test_exception_does_not_cover_another_version_or_package (tools.test_ci_tools.AdvisoryExceptionTests.test_exception_does_not_cover_another_version_or_package) ... ok
+test_expired_exception_fails (tools.test_ci_tools.AdvisoryExceptionTests.test_expired_exception_fails) ... ok
+test_malformed_exceptions_fail_closed (tools.test_ci_tools.AdvisoryExceptionTests.test_malformed_exceptions_fail_closed) ... ok
+test_prints_and_applies_exact_exception_through_review_date (tools.test_ci_tools.AdvisoryExceptionTests.test_prints_and_applies_exact_exception_through_review_date) ... ok
+test_unlisted_advisory_still_fails (tools.test_ci_tools.AdvisoryExceptionTests.test_unlisted_advisory_still_fails) ... ok
+test_unused_exception_fails_even_when_osv_reports_no_advisories (tools.test_ci_tools.AdvisoryExceptionTests.test_unused_exception_fails_even_when_osv_reports_no_advisories) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.142s
+
+OK
+Exit code: 0
