@@ -1,0 +1,2 @@
+$ python -m tools.experiments.claims --check
+Exit code: 0

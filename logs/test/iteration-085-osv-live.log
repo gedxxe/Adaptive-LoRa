@@ -1,0 +1,4 @@
+$ python tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt
+osv: exception applied: pillow==13.0.0: GHSA-rr9w-vmjp-9cg9 (review by 2027-01-21 UTC): Pillow is a matplotlib dependency in the CI tool lock for optional experiment plots. The repository does not call ImageMath and passes no untrusted images to it.
+osv: 38 packages, 1 with advisories, 1 applied exceptions, 0 unexcepted advisories, 0 stale exceptions
+Exit code: 0

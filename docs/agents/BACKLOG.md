@@ -262,7 +262,10 @@ Agents can do these without hardware.
   ([CI](../en/CI.md#required-checks)). Iteration 067 checks the exact main
   commit's CI and Nightly evidence before release packaging. The next
   scheduled execution needs observation. Hardware-in-the-loop remains
-  pending a dedicated board.
+  pending a dedicated board. Iteration 085 adds the weekly Python lock
+  refresh and version-exact OSV exceptions. Enable GitHub Actions PR
+  creation, verify the first refresh PR and review the Pillow exception
+  by 2027-01-21 UTC. [Review procedure](../en/CI.md#weekly-python-lock-refresh)
 - **H18. Hardware security trial.** Deferred by the owner during research
   (ADR-074): no eFuse writes on any board. If a field pilot is planned: a
   bootloader built with Secure Boot v2 and flash encryption, encrypted NVS

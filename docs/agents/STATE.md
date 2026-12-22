@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 084 |
-| Last error entry | ERR-161 |
-| Last decision | ADR-106 |
-| Next numbers | Iteration 085, ERR-162, ADR-107 |
+| Last iteration | 085 |
+| Last error entry | ERR-162 |
+| Last decision | ADR-107 |
+| Next numbers | Iteration 086, ERR-163, ADR-108 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,11 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 085 adds a version-exact OSV exception through 2027-01-21 UTC
+and a weekly Python lock refresh. The live gate applies the exception
+for ERR-162. H23 tracks the workflow setting and first refreshed PR.
+[Build record](../en/BUILD_MEMORY.md#iteration-085-python-lock-refresh-and-osv-gate)
 
 Iteration 084 aligns the research title, TeX listings and application
 handover with the managed Client FIFO and Gateway sink. ERR-161 refuses
@@ -432,7 +437,10 @@ Physical B11 remains open. The preflash audit merged through
 8. Owner settings for CI (H23): required status checks or a ruleset for
    `main`, and the dependency graph for dependency review
    ([required checks](../en/CI.md#required-checks)). PlatformIO Core
-   6.2.0 on the workstations (ERR-114).
+   6.2.0 on the workstations (ERR-114). Enable **Allow GitHub Actions to
+   create and approve pull requests**, review the first
+   [weekly lock refresh](../en/CI.md#weekly-python-lock-refresh) PR and
+   review the Pillow exception by 2027-01-21 UTC.
 9. When boards are available, bench item B13: compare the rotation and
    the freshness rule with the same Clients and reporting mix, and
    measure the selection time on the ESP32-S3. The procedures are in

@@ -5,6 +5,10 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Refresh the Python locks weekly through a review PR. The OSV gate
+  accepts reviewed, version-exact exceptions within a 30-day window
+  and fails when an exception is stale (ADR-107).
+
 - Refuse unknown Gateway application sink results instead of acknowledging
   them as accepted DATA (ERR-161).
 

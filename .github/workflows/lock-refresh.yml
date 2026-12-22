@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: Python lock refresh
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"  # Monday 12:23 WIB
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: python-lock-refresh
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write  # Dispatch CI on the automation branch.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Regenerate and scan the Python locks
+        id: locks
+        run: |
+          python tools/ci/pin_requirements.py tools/ci/requirements.in
+          python tools/ci/pin_requirements.py tools/ci/platformio.in
+          locks=(tools/ci/requirements.txt tools/ci/platformio.txt)
+          status=0
+          python tools/ci/osv_check.py "${locks[@]}" > "$RUNNER_TEMP/lock-osv.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/lock-osv.txt"
+          echo "osv_status=$status" >> "$GITHUB_OUTPUT"
+          if git diff --quiet -- "${locks[@]}"; then
+            echo "Both locks are current."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Publish the candidate even if OSV fails, so a reviewer can fix it in the PR.
+      - name: Open or update the review PR and dispatch CI
+        if: steps.locks.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OSV_STATUS: ${{ steps.locks.outputs.osv_status }}
+        run: |
+          branch=automation/python-lock-refresh
+          ref="refs/heads/$branch"
+          title="Refresh Python dependency locks"
+          locks=(tools/ci/requirements.txt tools/ci/platformio.txt)
+          body="$RUNNER_TEMP/lock-refresh-pr.md"
+          {
+            printf 'Regenerated both Python locks from their pinned inputs.\n\n'
+            printf '## Locked versions (old −, new +)\n\n'
+            printf '```diff\n'
+            git diff --no-color --no-ext-diff --unified=0 -- "${locks[@]}" |
+              sed -nE '/^diff --git /s|^diff --git a/[^ ]+ b/(.*)$|\1|p
+                s/^([+-][a-z0-9][^ ]*==[^ ]+) --hash=.*/\1/p'
+            printf '```\n\n## OSV scan against the exception file on main\n\n'
+            printf 'Exit code: %s\n\n```text\n' "$OSV_STATUS"
+            cat "$RUNNER_TEMP/lock-osv.txt"
+            printf '```\n'
+          } > "$body"
+
+          previous=$(git ls-remote origin "$ref")
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags origin "$ref"
+            previous=$(git rev-parse FETCH_HEAD)
+          fi
+          # Keep review commits when this branch already has the generated locks.
+          if [[ -z "$previous" ]] || ! git diff --quiet "$previous" -- "${locks[@]}"; then
+            git add -- "${locks[@]}"
+            git -c user.name='Python lock refresh' -c user.email= commit -m "$title"
+            git push --force-with-lease="$ref:$previous" origin "HEAD:$ref"
+          fi
+
+          pr=$(gh pr list --state open --base main --head "$branch" \
+            --json number,isCrossRepository --jq 'map(select(.isCrossRepository | not)) | .[0].number // empty')
+          if [[ -n "$pr" ]]; then
+            gh pr edit "$pr" --title "$title" --body-file "$body"
+          else
+            gh pr create --base main --head "$branch" --title "$title" --body-file "$body"
+          fi
+          gh workflow run ci.yml --ref "$branch"
+      - name: Enforce the OSV result
+        env:
+          OSV_STATUS: ${{ steps.locks.outputs.osv_status }}
+        run: exit "$OSV_STATUS"

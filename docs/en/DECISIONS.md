@@ -1420,3 +1420,19 @@ an explicit Gateway sink for durable ACKs. Use a stable application
 measurement ID across resets and 16-bit transport sequence wrap. The
 Gateway accepts only the three defined positive sink results. No wire or
 storage format change. [Integration](SCHEDULED_LINK.md#integration)
+
+## ADR-107 — Time-bounded OSV exceptions and weekly Python lock refresh
+
+The OSV gate accepts a reviewed exception for one advisory ID, package
+and exact locked version through the UTC review date. Every entry
+requires a repository-specific reason and a review date within 30 days
+of addition. The gate prints applied entries and fails on unexcepted
+findings or expired, malformed or stale entries. ERR-162 records the
+Pillow exception while an upstream fix is pending.
+
+Regenerate both hash locks weekly and on manual dispatch from `main`.
+Keep the direct Python pins in the `.in` files. Publish changed locks on
+one automation branch and open or update one PR with the version changes
+and OSV output. The workflow uses `GITHUB_TOKEN` to dispatch CI on the
+branch. A reviewer removes a stale exception in the same PR and reviews
+the current CI result before merging. [CI](CI.md#weekly-python-lock-refresh)

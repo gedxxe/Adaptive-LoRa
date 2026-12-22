@@ -1,0 +1,5 @@
+$ python .pio/iteration-085-workflow-check.py
+Unchanged locks passed without publication.
+Stale scan published only the changed lock, created a PR, dispatched CI and failed the gate.
+Repeated refresh edited the open PR, dispatched CI and preserved the review commit.
+Exit code: 0

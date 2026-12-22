@@ -9,7 +9,7 @@
 | 硬件 | Heltec WiFi LoRa 32 V3.4，ESP32-S3/SX1262 |
 | 固件镜像 | 迭代 083 的默认 `heltec_wifi_lora_32_V3_secure`、仅应用和 `heltec_freshness` 构建均通过。各使用 58,624 B 静态 RAM 和 472,564 B 程序闪存。[构建记录](../en/BUILD_MEMORY.md#iteration-083-internal-flash-delivery) |
 | 主机测试 | 迭代 083 的 WSL 默认及全部 SF 选项各通过 458/458 项。[日志](../../logs/test/iteration-083-native.log) |
-| Python 测试 | 迭代 083 的 Windows Python 3.11.7 通过 265/265 项，包含 RadioLib 空口时间交叉核对。[日志](../../logs/test/iteration-083-python.log) |
+| Python 测试 | 迭代 085 的 Windows Python 3.11.7 通过 271/271 项，包含 RadioLib 空口时间交叉核对。[日志](../../logs/test/iteration-085-python.log) |
 | 配置 | 角色记录架构 3，AL08 凭据和格式 2 清单。AL07 仍可加载并发出警告。架构 1 和 2 下射频保持禁用。迁移与回退尚待实板测试。 [安全部署](SECURE_DEPLOYMENT.md) |
 | 工具链 | PlatformIO 6.2.0、Espressif32 55.3.311、Arduino ESP32 3.3.11、Xtensa 14.2.0+20260121、RadioLib 7.8.1 |
 | CI | 候选版工作流见合并请求。[CI（英文）](../en/CI.md) |

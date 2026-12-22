@@ -1,0 +1,10 @@
+[
+  {
+    "id": "GHSA-rr9w-vmjp-9cg9",
+    "package": "pillow",
+    "version": "13.0.0",
+    "reason": "Pillow is a matplotlib dependency in the CI tool lock for optional experiment plots. The repository does not call ImageMath and passes no untrusted images to it.",
+    "added": "2026-12-22",
+    "review_by": "2027-01-21"
+  }
+]

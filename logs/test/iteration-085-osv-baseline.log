@@ -1,0 +1,4 @@
+$ python tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt
+OSV: pillow==13.0.0: GHSA-rr9w-vmjp-9cg9
+osv: 38 packages, 1 with advisories
+Exit code: 1

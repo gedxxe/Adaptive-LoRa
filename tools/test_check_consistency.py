@@ -25,11 +25,11 @@ class ConsistencyTests(unittest.TestCase):
         for folder in ("src", "include", "test", "tools"):
             shutil.copytree(source / folder, self.root / folder, dirs_exist_ok=True,
                             ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(source / ".github/workflows", self.root / ".github/workflows")
         names = set(LINK_DOCS) | set(OPERATOR_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | set(RECORDS) | {
                 ADR_FIGURE, ARCHIVE, CLAUDE, "VERSION", "platformio.ini", "partitions.csv", "LICENSE", "THIRD_PARTY.md",
                 "CHANGELOG.md", "docs/research/DUTY_LIMITED_MODE.md", "tools/secure_provision.py",
-                ".github/pull_request_template.md",
-                ".github/workflows/ci.yml", ".github/workflows/nightly.yml", ".github/workflows/release.yml"}
+                ".github/pull_request_template.md"}
         for name in names:
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)

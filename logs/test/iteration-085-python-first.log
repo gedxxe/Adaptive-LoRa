@@ -1,0 +1,57 @@
+$ python -m unittest discover -s tools -p test_*.py
+................................................................F......F................................................................ram: 56896 B (+0 B against the baseline 56896 B, budget 61440 B)
+flash: 475728 B (+0 B against the baseline 475728 B, budget 524288 B)
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.elf  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  bootloader.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  partitions.bin  4 B
+MODEL ROTATION seeds 1–20 aoi_norm_mean 059=0.8525 058=0.9586
+MODEL FRESHNESS seeds 1–20 aoi_norm_mean 059=0.6847 058=0.7866
+.MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=2.049721
+..................s.....s...........................................................................................................no .su files for src/ found; build with -fstack-usage first
+..
+======================================================================
+FAIL: test_archived_body_is_preserved_but_notice_is_required (test_check_consistency.ConsistencyTests.test_archived_body_is_preserved_but_notice_is_required)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_check_consistency.py", line 127, in test_archived_body_is_preserved_but_notice_is_required
+    self.assertEqual([], check(self.root))
+AssertionError: Lists differ: [] != ['docs/en/CI.md: broken relative link ../.[146 chars]esh']
+
+Second list contains 2 additional elements.
+First extra element 0:
+'docs/en/CI.md: broken relative link ../../.github/workflows/lock-refresh.yml'
+
+- []
++ ['docs/en/CI.md: broken relative link ../../.github/workflows/lock-refresh.yml',
++  'docs/en/CI.md: broken anchor '
++  'DECISIONS.md#adr-107--time-bounded-osv-exceptions-and-weekly-python-lock-refresh']
+
+======================================================================
+FAIL: test_current_repository_passes (test_check_consistency.ConsistencyTests.test_current_repository_passes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<workspace>\tools\test_check_consistency.py", line 45, in test_current_repository_passes
+    self.assertEqual([], check(self.root))
+AssertionError: Lists differ: [] != ['docs/agents/STATE.md: broken anchor ../e[321 chars]108']
+
+Second list contains 4 additional elements.
+First extra element 0:
+'docs/agents/STATE.md: broken anchor ../en/BUILD_MEMORY.md#iteration-085-python-lock-refresh-and-osv-gate'
+
+- []
++ ['docs/agents/STATE.md: broken anchor '
++  '../en/BUILD_MEMORY.md#iteration-085-python-lock-refresh-and-osv-gate',
++  'docs/en/CI.md: broken relative link ../../.github/workflows/lock-refresh.yml',
++  'docs/agents/STATE.md: Last iteration must be 084, found 085',
++  'docs/agents/STATE.md: Next numbers must be Iteration 085, ERR-163, ADR-108, '
++  'found Iteration 086, ERR-163, ADR-108']
+
+----------------------------------------------------------------------
+Ran 271 tests in 364.356s
+
+FAILED (failures=2, skipped=2)
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time
+Exit code: 1

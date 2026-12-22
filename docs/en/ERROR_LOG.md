@@ -2835,3 +2835,23 @@ and DUPLICATE. Exercise the first out-of-range value and UINT8_MAX.
 The existing ACCEPTED, PERSISTED and REFUSED cases and a new DUPLICATE
 control preserve the valid meanings.
 [Reproduction and verification](../../logs/test/iteration-084-delivery.log)
+
+## ERR-162 — OSV failed on a new advisory with no fixed release
+
+Severity MEDIUM. Status CLOSED — VERIFIED for the host gate. Iteration
+085. Nightly run 50945382668 failed at “Known vulnerabilities in locked
+packages.” OSV reported GHSA-rr9w-vmjp-9cg9 for `pillow==13.0.0` on
+2026-12-22. The advisory covers integer division and modulo in Pillow
+ImageMath. There was no fixed release at the time of the failure.
+Matplotlib brings Pillow into the tool lock for optional experiment
+plots. The repository does not call ImageMath or pass untrusted images
+to it. [Advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+
+Add one version-exact exception through 2027-01-21 UTC (ADR-107).
+The live OSV query returned 1 before the change and 0 afterward with the
+exception printed. The offline suite fails on expired, stale, malformed
+or out-of-scope entries. The weekly lock refresh exposes future fixes
+for review. Remove the exception when it no longer matches.
+[Baseline scan](../../logs/test/iteration-085-osv-baseline.log) ·
+[Updated scan](../../logs/test/iteration-085-osv-live.log) ·
+[Regression tests](../../logs/test/iteration-085-osv-green.log)
