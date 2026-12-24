@@ -138,18 +138,18 @@ covers frame sizing. The tested hypothesis is:
 
 | Symbol | Meaning |
 |---|---|
-| $N \le 128$ | Registered positions; position $i$ is Client ID `registeredId(i)` |
-| $k$ | Lattice frame, period $\tau = 15$ s (ADR-069) |
-| $\mathcal{K}$ | Sent frames (turns); frame $k$ is sent only if the accountant admits `gatewayFrameTxUs(|S_k|)` |
-| $S_k$ | Group of sent frame $k$, $1 \le |S_k| \le 8$ |
-| $\sigma_i, \rho_i$ | DATA SF (from the SF policy) and Request SF (SF9, or SF10 for SF10 DATA or a boosted silent position, ADR-070) |
-| $b$ | Payload ceiling, 32 B by default |
-| $T_i$ | Mean reporting period of Client $i$, unknown to the Gateway |
-| $A_i(t)$ | Age at the Gateway: $t - g_i(t)$, $g_i$ the generation time of the freshest accepted sample |
+| $`N\le 128`$ | Registered positions; position $`i`$ is Client ID `registeredId(i)` |
+| $`k`$ | Lattice frame, period $`T_{\mathrm{frame}}=15`$ s (ADR-069) |
+| $`\mathcal{K}`$ | Sent frames (turns); frame $`k`$ is sent only if the accountant admits `gatewayFrameTxUs(n)` for a group of n |
+| $`\mathcal{S}_k`$ | Group of sent frame $`k`$, $`1\le\lvert\mathcal{S}_k\rvert\le G=8`$ |
+| $`s_i,\;s_i^{\mathrm{R}}`$ | DATA SF (from the SF policy) and Request SF (SF9, or SF10 for SF10 DATA or a boosted silent position, ADR-070) |
+| $`\ell_{\max}`$ | Payload ceiling, 32 B by default |
+| $`T_i`$ | Mean reporting period of Client $`i`$, unknown to the Gateway |
+| $`\Delta_i(t)`$ | Age at the Gateway: $`\Delta_i(t)=t-t_i^{\mathrm{gen}}(t)`$, $`t_i^{\mathrm{gen}}(t)`$ the generation time of the freshest accepted sample |
 
 Each Client keeps its newest sample (`LATEST_VALUE`). In a sent frame the
-Gateway signs a Beacon naming $S_k$. A member that decodes the Beacon and
-holds a sample sends an authenticated Request at $\rho_i$; the Gateway
+Gateway signs a Beacon naming $`\mathcal{S}_k`$. A member that decodes the Beacon and
+holds a sample sends an authenticated Request at $`s_i^{\mathrm{R}}`$; the Gateway
 grants the Requests it verified, receives up to four DATA attempts per
 Client with shared retry slots, and signs four feedback bitmaps. All of
 this happens on one radio: control and DATA are serialized, and the
@@ -188,58 +188,65 @@ limit: 240 frames per hour.
 
 ## Problem
 
-Decision: the group $S_k$ of each sent frame. Frame admission, SFs,
+Decision: the group $`\mathcal{S}_k`$ of each sent frame. Frame admission, SFs,
 retries and feedback stay with the existing mechanisms.
 
 Objective: minimize the mean normalized age
 
-$$J = \lim_{H\to\infty} \frac{1}{N H} \int_0^H \sum_{i=1}^{N} \frac{A_i(t)}{T_i}\,dt,$$
+```math
+J=\lim_{T\to\infty}\frac{1}{N\,T}\int_{0}^{T}\sum_{i=1}^{N}\frac{\Delta_i(t)}{T_i}\,\mathrm{d}t,
+```
 
-and report the violation share $V_i$, the fraction of time with
-$A_i(t) > 2T_i$, as the deadline proxy, plus the worst Client and the
-Jain index of $A_i/T_i$.
+and report the violation share $`V_i`$, the fraction of time with
+$`\Delta_i(t)>2T_i`$, as the deadline proxy, plus the worst Client and the
+Jain index of $`\Delta_i/T_i`$.
 
-Constraint: every position is polled again within a bound $B$ of sent
+Constraint: every position is polled again within a bound $`R+N-1`$ of sent
 frames.
 
 Complexity. One frame is a cardinality-constrained knapsack with
 SF-dependent item sizes; the dynamic problem is a restless multi-armed
 bandit with partially observed states, intractable in general (F13).
-An exhaustive search over $\binom{128}{8} \approx 1.4 \times 10^{12}$
+An exhaustive search over $`\binom{128}{8}\approx 1.43\times 10^{12}`$
 groups per frame is not possible on the ESP32-S3. Index policies are the
 standard tractable answer (F5–F8).
 
 ## Algorithm
 
-Per position $i$ the Gateway keeps a `PositionHistory` of 32 bytes:
-weighted polls $n_i$, productive polls $m_i$, poll gaps $G_i$, Requests
-$r_i$, deliveries $d_i$, the last turn, poll frame and delivery frame. The
-weights decay by $1/16$ per poll of that position, so the estimates follow
-a change of reporting rate. At lattice frame $k$:
+Per position $`i`$ the Gateway keeps a `PositionHistory` of 32 bytes:
+weighted polls $`n_i`$, productive polls $`m_i`$, poll gaps $`g_i`$, Requests
+$`r_i`$, deliveries $`d_i`$, the last turn, poll frame and delivery frame. The
+weights of polls and gaps decay by $`1/16`$ per poll of that position, those
+of Requests and deliveries by $`1/16`$ per Request, so the estimates follow
+a change of reporting rate. At lattice frame $`k`$:
 
-1. Productive share $s_i = (m_i + 0.5)/(n_i + 1)$ and mean gap
-   $\bar g_i = (G_i + g_0)/(n_i + 1)$ with prior gap $g_0 = 1$ frame.
-2. Saturation guard: $\tilde g_i = \min(\bar g_i, W)$, $W$ the current
+1. Productive share $`\phi_i=(m_i+0.5)/(n_i+1)`$ and mean gap
+   $`\bar{g}_i=(g_i+g_0)/(n_i+1)`$ with prior gap $`g_0=1`$ frame.
+2. Saturation guard: $`\tilde{g}_i=\min(\bar{g}_i,W)`$, $`W`$ the current
    rotation sweep in frames.
-3. Rate $\hat\lambda_i = -\ln(1 - s_i)/\tilde g_i$, clamped to
-   $[10^{-4}, 2]$ per frame: the Poisson inversion of
-   $P(\text{productive} \mid g) = 1 - e^{-\lambda g}$.
-4. Pending probability $q_i = 1 - e^{-\hat\lambda_i x_i}$, $x_i$ the frames
+3. Rate $`\hat{\lambda}_i=-\ln(1-\phi_i)/\tilde{g}_i`$, clamped to
+   $`[10^{-4},2]`$ per frame: the Poisson inversion of
+   $`\Pr(\text{productive}\mid g)=1-e^{-\lambda g}`$.
+4. Pending probability $`q_i=1-e^{-\hat{\lambda}_i x_i}`$, $`x_i`$ the frames
    since the last poll; delivery probability
-   $p_i = (d_i + 1)/(r_i + 2)$.
-5. Age $h_i$: frames since the last accepted DATA. Expected age of the
+   $`p_i=(d_i+1)/(r_i+2)`$.
+5. Age $`h_i`$: frames since the last accepted DATA, or since the session
+   start when there is none. Expected age of the
    freshest waiting sample, given one arrived:
-   $z_i = 1/\hat\lambda_i - x_i e^{-\hat\lambda_i x_i}/(1 - e^{-\hat\lambda_i x_i})$, at most $h_i$.
-6. Index $I_i = \hat\lambda_i\, q_i\, p_i\, (h_i^2 - z_i^2)$. The term
-   $h_i^2 - z_i^2$ is twice the age area a delivery removes over the next
-   $h_i$ frames, the continuous analogue of the Max-Weight term of F6;
-   the weight $\hat\lambda_i$ approximates $1/T_i$ of the normalized
-   objective.
-7. Cost $c_i$ (Request slot at $\rho_i$, primary DATA slot at $\sigma_i$
+   $`z_i=1/\hat{\lambda}_i-x_i e^{-\hat{\lambda}_i x_i}/(1-e^{-\hat{\lambda}_i x_i})`$, at most $`h_i`$.
+6. Index $`I_i=\hat{\lambda}_i\,q_i\,p_i\,(h_i^2-z_i^2)`$. A delivery
+   resets the age from $`h_i`$ to $`z_i`$, so $`h_i^2-z_i^2`$ is the decrease
+   of the quadratic Lyapunov function $`h_i^2`$. F5 uses that function and
+   gets $`\alpha_i p_i h_i(h_i+2)`$ for a fresh sample. F6 uses a linear one
+   and gets $`\beta_i p_i(h_i-z_i)`$, with the weights $`\alpha_i,\beta_i`$ of those papers. The rule combines the quadratic
+   function of F5 with the sample age of F6. Neither paper proves a bound
+   for this combination. The weight $`\hat{\lambda}_i`$ approximates $`1/T_i`$ of
+   the normalized objective.
+7. Cost $`C_i`$ (Request slot at $`s_i^{\mathrm{R}}`$, primary DATA slot at $`s_i`$
    and the ceiling, slot guard, in µs) is computed but divides the index
    only in the `FR_COST` ablation (H2, `airtimeNormalized`).
-8. Forced: positions not polled for $R = \max(2, 2W)$ sent frames.
-9. Order: forced first, most overdue first; then by $I_i$; ties by wait,
+8. Forced: positions not polled for $`R=\max(2,2W)`$ sent frames.
+9. Order: forced first, most overdue first; then by $`I_i`$; ties by wait,
    then position.
 10. `packInOrder`: walk the order and add each position whose Request and
     DATA slots still pass `reservationUs()`; stop at eight; sort by ID.
@@ -257,22 +264,22 @@ Beacon missed its launch or completion window changes no history. A
 single position at the largest payload and SF10 fits a frame alone
 (static check in `multiclient_protocol.h`), so every sent frame holds the
 first forced position in the order. `packInOrder` accepts only a
-permutation of the positions, so no position appears twice. A position $p$
-becomes forced after $R$ sent frames. A position forced after $p$ was
-polled after $p$, so its wait stays below that of $p$ and it is ordered
-behind $p$. Only positions whose last poll is not later than that of $p$
-can be ahead of it: at most $N - 1$. Each sent frame serves the first of
-them, so $p$ is polled within $R + N - 1$ sent frames. $R$ uses the sweep
+permutation of the positions, so no position appears twice. A position $`i`$
+becomes forced after $`R`$ sent frames. A position forced after $`i`$ was
+polled after $`i`$, so its wait stays below that of $`i`$ and it is ordered
+behind $`i`$. Only positions whose last poll is not later than that of $`i`$
+can be ahead of it: at most $`N-1`$. Each sent frame serves the first of
+them, so $`i`$ is polled within $`R+N-1`$ sent frames. $`R`$ uses the sweep
 at the time; when SFs change, the bound holds with the largest sweep of
 the interval. The bound counts sent frames: under a duty-cycle profile
 the time between them grows with the deferrals.
 
-**Cost and memory.** Per frame: $N$ estimates with two exponentials and
-one logarithm each, a sort of $N$ positions, the rotation sweep
-($W \le N$ rotation steps of $O(G^2)$) and at most $N$ packing trials of
-$O(G)$ each, so $O(N \log N + N G^2)$ with $G \le 8$. The Gateway
+**Cost and memory.** Per frame: $`N`$ estimates with two exponentials and
+one logarithm each, a sort of $`N`$ positions, the rotation sweep
+($`W\le N`$ rotation steps of $`O(G^2)`$) and at most $`N`$ packing trials of
+$`O(G)`$ each, so $`O(N\log N+NG^2)`$ with $`G\le 8`$. The Gateway
 runs it twice per frame (admission probe and frame start). History:
-$128 \times 32 = 4{,}096$ bytes of static RAM in `MulticlientLink`, kept
+$`128\times 32=4{,}096`$ bytes of static RAM in `MulticlientLink`, kept
 for both rules. No allocation. Host time per selection is in the model
 output (`select_us`); ESP32-S3 time is NOT MEASURED.
 
@@ -505,7 +512,7 @@ Each item states the observation, its evidence and what changed.
    `MAX_AGE` had a lower mean in all 16 scenarios with 64 or 128 Clients.
    Cause: with a poll gap longer than the time between samples, nearly
    every poll is productive, and lost Beacons and Requests are the only
-   idle polls. The inversion $-\ln(1-s)/\bar g$ then returns a rate
+   idle polls. The inversion $`-\ln(1-\phi)/\bar{g}`$ then returns a rate
    inversely proportional to the position's own mean gap, so a position
    polled less gets a lower weight and is polled even less, until the
    revisit bound forces it. A first trial treated only positions without

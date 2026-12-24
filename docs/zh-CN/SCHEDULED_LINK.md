@@ -30,103 +30,101 @@ SF10（ADR-070）。DATA 首传与重传使用授权 SF。认证帧头中的空�
 
 ## 空口时间和时隙预算
 
-$\lambda$ 是送入 LoRa 调制器的字节数，不含调制器添加的物理层头和 CRC。
-$\sigma$ 为扩频因子，$\beta$ 为以 Hz 表示的带宽。
-[Semtech LoRa 计算器](https://www.semtech.com/design-support/lora-calculator)
+每个符号在所有现行页面中只有一个含义；决策、错误和构建记录保留当时的符号。$`L`$ 为送入 LoRa 调制解调器、不含 PHY 帧头和 CRC 的全部字节数，
+$`s`$ 为扩频因子，$`B`$ 为以 Hz 表示的带宽。符号数公式中的常数取自 SX1261/2 数据手册第 6.1.4 节，适用于
+SF7 至 SF12。[Semtech LoRa 计算器](https://www.semtech.com/design-support/lora-calculator)
 
 ```math
 \begin{aligned}
-\tau_{\mathrm{sym}}(\sigma)&=\frac{2^\sigma}{\beta},\\
-\nu_{\mathrm{coded}}(\lambda,\sigma)
+T_{\mathrm{sym}}(s)&=\frac{2^{s}}{B},\\
+n_{\mathrm{code}}(L,s)
   &=\max\!\left(0,\left\lceil
-     \frac{\kappa\lambda-\alpha\sigma+\zeta_0+
-        \zeta_{\mathrm{CRC}}\iota_{\mathrm{CRC}}-
-        \zeta_{\mathrm{IH}}\iota_{\mathrm{IH}}}
-      {\alpha(\sigma-\mu\iota_{\mathrm{DE}})}
+     \frac{8L-4s+28+16\,u_{\mathrm{CRC}}-20\,u_{\mathrm{IH}}}
+          {4\,(s-2\,u_{\mathrm{DE}})}
      \right\rceil\right).
 \end{aligned}
 ```
 
 ```math
 \begin{aligned}
-\nu_{\mathrm{sym}}(\lambda,\sigma)
-  &= \pi+\psi+\xi+\gamma\nu_{\mathrm{coded}}(\lambda,\sigma),\\
-\tau_{\mathrm{air}}(\lambda,\sigma)
-  &= \nu_{\mathrm{sym}}(\lambda,\sigma)\,\tau_{\mathrm{sym}}(\sigma).
+n_{\mathrm{sym}}(L,s)
+  &= n_{\mathrm{pre}}+n_{\mathrm{sync}}+n_0+c\,n_{\mathrm{code}}(L,s),\\
+T_{\mathrm{air}}(L,s)
+  &= n_{\mathrm{sym}}(L,s)\,T_{\mathrm{sym}}(s).
 \end{aligned}
 ```
 
 | 符号 | 含义 | 当前设置或公式系数 |
 |---|---|---|
-| $\kappa$、$\alpha$、$\mu$ | 每字节比特数、SF 系数、低速率优化分母修正量 | 8、4、2 |
-| $\zeta_0$、$\zeta_{\mathrm{CRC}}$、$\zeta_{\mathrm{IH}}$ | 分子中的基准、CRC 及隐式头系数 | 28、16、20 |
-| $\iota_{\mathrm{CRC}}$、$\iota_{\mathrm{IH}}$、$\iota_{\mathrm{DE}}$ | CRC、隐式头、低速率优化标志 | 当前 SF 范围采用 1、0、0 |
-| $\pi$、$\psi$、$\xi$ | 配置的前导符号、固定同步后缀、基础载荷符号 | 8、4.25、8 |
-| $\gamma$ | 每编码组符号数，即编码率的分母 | CR 4/5 时为 5 |
-| $\beta$、$\sigma_{\mathrm{ctrl}}$、$\sigma_\iota$ | 带宽、共用控制 SF、各 Client 的 DATA SF | 125 kHz、SF9、SF7–SF10 |
-| $\sigma_{\mathrm{R},\iota}$ | 名单位置 $\iota$ 的 Request SF | $\max(\sigma_{\mathrm{ctrl}},\sigma_\iota)$，无请求的位置为 SF10 |
+| $`u_{\mathrm{CRC}}`$、$`u_{\mathrm{IH}}`$、$`u_{\mathrm{DE}}`$ | 标志位，取 0 或 1：PHY CRC、隐式帧头、低速率优化 | 本 SF 范围内为 1、0、0 |
+| $`n_{\mathrm{pre}}`$、$`n_{\mathrm{sync}}`$、$`n_0`$ | 配置的前导符号、固定同步后缀、基础载荷符号 | 8、4.25、8 |
+| $`c`$ | 每编码组符号数，即编码率的分母 | CR 4/5 时为 5 |
+| $`B`$、$`s_{\mathrm{c}}`$、$`s_i`$ | 带宽、共用控制 SF、各 Client 的 DATA SF | 125 kHz、SF9、SF7–SF10 |
+| $`s_i^{\mathrm{R}}`$ | 名单位置 $`i`$ 的 Request SF | $`\max(s_{\mathrm{c}},s_i)`$，无请求的位置为 SF10 |
 
-$\Omega$ 为信标公告的名单，$\nu_\Omega=|\Omega|$ 包含有请求窗口的空闲节点。预留时取
-$\Theta=\Omega$，$\lambda_\iota$ 为载荷上限；实际调度时 $\Theta$ 只包含获授权节点，
-$\lambda_\iota$ 为授权长度。$\Theta^\star$ 由 $\Theta$ 内最多 $\varkappa$ 个最长时隙组成。
+![SF7 至 SF10 下单个报文的空口时间与长度](../research/figures/airtime.svg)
+
+$`\mathcal{S}_k`$ 为信标公告的名单，$`\lvert\mathcal{S}_k\rvert`$ 包含有请求窗口的空闲节点。预留时取
+$`\mathcal{G}_k=\mathcal{S}_k`$，$`\ell_i`$ 为载荷上限；实际调度时 $`\mathcal{G}_k`$ 只包含获授权节点，
+$`\ell_i`$ 为授权长度。$`\mathcal{G}_k^{*}`$ 由 $`\mathcal{G}_k`$ 内最多 $`G_{\mathrm{r}}`$ 个最长时隙组成。
 
 ```math
 \begin{aligned}
-\eta &= \eta_{\mathrm{header}}+\eta_{\mathrm{session}}+\eta_{\mathrm{tag}},\\
-\tau_{\mathrm{slot},\iota}
-   &=\tau_{\mathrm{air}}(\lambda_\iota+\eta,\sigma_\iota)+\delta,\\
-\tau_{\mathrm{data}}&=\sum_{\iota\in\Theta}\tau_{\mathrm{slot},\iota},\\
-\tau_{\mathrm{retry}}&=\sum_{\iota\in\Theta^\star}\tau_{\mathrm{slot},\iota}.
+L_{\mathrm{o}} &= L_{\mathrm{hdr}}+L_{\mathrm{sess}}+L_{\mathrm{tag}},\\
+T_{\mathrm{slot},i} &= T_{\mathrm{air}}(\ell_i+L_{\mathrm{o}},\,s_i)+\delta,\\
+T_{\mathrm{data}} &= \sum_{i\in\mathcal{G}_k}T_{\mathrm{slot},i},\\
+T_{\mathrm{retry}} &= \sum_{i\in\mathcal{G}_k^{*}}T_{\mathrm{slot},i}.
 \end{aligned}
 ```
 
 ```math
 \begin{aligned}
-\tau_{\mathrm{requests}} &= \delta_{\mathrm{request}}+\sum_{\iota\in\Omega}(\tau_{\mathrm{R},\iota}+\delta)+\delta,\\
-\tau_{\mathrm{bitmaps}} &= (\varrho+1)\tau_{\mathrm{A}} + \delta_{\mathrm{first}}
-    +\varrho(\delta_{\mathrm{before}}+\delta_{\mathrm{after}})\\
-    &\quad+\delta_{\mathrm{last}}+\delta_{\mathrm{close}},\\
-\tau_{\mathrm{ctrl}} &= \tau_{\mathrm{B}}+\tau_{\mathrm{requests}}
-    +\tau_{\mathrm{G}}+\tau_{\mathrm{bitmaps}}+2\delta_{\mathrm{signed}}.
+T_{\mathrm{req}} &= \delta_{\mathrm{req}}
+    +\sum_{i\in\mathcal{S}_k}(T_{\mathrm{R},i}+\delta)+\delta,\\
+T_{\mathrm{fb}} &= (N_{\mathrm{r}}+1)\,T_{\mathrm{A}}+\delta_{\mathrm{first}}
+    +N_{\mathrm{r}}(\delta_{\mathrm{before}}+\delta_{\mathrm{after}})
+    +\delta_{\mathrm{last}}+\delta_{\mathrm{close}},\\
+T_{\mathrm{ctrl}} &= T_{\mathrm{B}}+T_{\mathrm{req}}+T_{\mathrm{G}}
+    +T_{\mathrm{fb}}+2\,\delta_{\mathrm{sign}}.
 \end{aligned}
 ```
 
 ```math
-\tau_{\mathrm{ctrl}}+\tau_{\mathrm{data}}+
-\varrho\,\tau_{\mathrm{retry}}+\tau_{\mathrm{tail}}
-\le \tau_{\mathrm{frame}}.
+T_{\mathrm{res}}=T_{\mathrm{ctrl}}+T_{\mathrm{data}}
++N_{\mathrm{r}}\,T_{\mathrm{retry}}+T_{\mathrm{tail}}
+\le T_{\mathrm{frame}}.
 ```
 
-$\tau_{\mathrm{B}}$、$\tau_{\mathrm{G}}$、$\tau_{\mathrm{A}}$ 分别为控制 SF 下的 Beacon、Grant
-和位图空口时间，$\tau_{\mathrm{R},\iota}$ 为位置 $\iota$ 在 $\sigma_{\mathrm{R},\iota}$ 下的 Request 空口时间，按[安全封装](#secure-wire-v7)
-的完整空口长度计算。$\tau_{\mathrm{requests}}$ 包含请求窗口及它们与 Grant 前的间隔。
-$\tau_{\mathrm{bitmaps}}$ 包含所有反馈帧、首次 DATA 前的间隔、重传轮次前后的间隔、最后
+$`T_{\mathrm{B}}`$、$`T_{\mathrm{G}}`$、$`T_{\mathrm{A}}`$ 分别为控制 SF 下的 Beacon、Grant
+和位图空口时间，$`T_{\mathrm{R},i}`$ 为位置 $`i`$ 在 $`s_i^{\mathrm{R}}`$ 下的 Request 空口时间，按[安全封装](#secure-wire-v7)
+的完整空口长度计算。$`T_{\mathrm{req}}`$ 包含请求窗口及它们与 Grant 前的间隔。
+$`T_{\mathrm{fb}}`$ 包含所有反馈帧、首次 DATA 前的间隔、重传轮次前后的间隔、最后
 一帧反馈前的间隔及尾部保护时间。各间隔见[时序预算](#schedule-timing)。Gateway 先核对
 不等式再预留更高 SF，试用较低 SF 时保留此前的额度。
 
 | 符号 | 含义 | 取值 |
 |---|---|---|
-| $\eta_{\mathrm{header}}$、$\eta_{\mathrm{session}}$、$\eta_{\mathrm{tag}}$ | 帧头、DATA 中的 Gateway boot ID、DATA 认证标签 | 28 B、4 B、16 B |
-| $\nu_\Omega$、$\lambda_\iota$ | 每帧客户端数、单节点载荷上限 | 最多 8 个。上限在配置时设定为 1 至 64 B（内层编码上限），默认 32 B。 |
-| $\varrho$、$\varkappa$ | 重传轮数、每轮共享重传槽 | 3 轮、最多 4 槽 |
-| $\delta$、$\tau_{\mathrm{tail}}$、$\tau_{\mathrm{frame}}$ | Request 与 DATA 时隙保护、帧尾预留、超帧周期 | 160 ms、300 ms、15 s |
+| $`L_{\mathrm{hdr}}`$、$`L_{\mathrm{sess}}`$、$`L_{\mathrm{tag}}`$ | 帧头、DATA 中的 Gateway boot ID、DATA 认证标签 | 28 B、4 B、16 B |
+| $`\lvert\mathcal{S}_k\rvert`$、$`\ell_i`$ | 每帧客户端数、单节点载荷上限 | 最多 8 个。上限在配置时设定为 1 至 64 B（内层编码上限），默认 32 B。 |
+| $`N_{\mathrm{r}}`$、$`G_{\mathrm{r}}`$ | 重传轮数、每轮共享重传槽 | 3 轮、最多 4 槽 |
+| $`\delta`$、$`T_{\mathrm{tail}}`$、$`T_{\mathrm{frame}}`$ | Request 与 DATA 时隙保护、帧尾预留、超帧周期 | 160 ms、300 ms、15 s |
 
-**网关启动与重启。** 新的网关会话先监听 $\tau_{\mathrm{frame}}+\delta$，再发送第一个信标。复位后网关
+**网关启动与重启。** 新的网关会话先监听 $`T_{\mathrm{frame}}+\delta`$，再发送第一个信标。复位后网关
 无法得知此前公布的时隙表，而客户端会沿用该时隙表直至其结束。客户端在最后一次接收信标后的
-$\tau_{\mathrm{frame}}+\delta$ 之内，也会把新会话的信标视为过期。这段 15.16 秒的等待使重启不会与
+$`T_{\mathrm{frame}}+\delta`$ 之内，也会把新会话的信标视为过期。这段 15.16 秒的等待使重启不会与
 旧时隙表冲突，并使第一个新信标即可被接收。等待期间可刷新显示屏。
 
-**信标格点（ADR-069）。** 会话的第 $\phi$ 帧对应格点 $L_\phi=L_1+(\phi-1)\tau_{\mathrm{frame}}$。
+**信标格点（ADR-069）。** 会话的第 $`k`$ 帧对应格点 $`t^{\mathrm{L}}_k=t^{\mathrm{L}}_1+(k-1)\,T_{\mathrm{frame}}`$。
 即使因空口预算推迟或没有可容纳的分组，帧号仍在每个格点递增，因此帧号度量会话时间。网关在
-$L_\phi$ 之前 220 毫秒完成签名，并在其后 60 毫秒内开始发送。客户端根据同一会话中最后接受的
-信标 $\phi_0$ 预测信标 $\phi$ 的起始时间，仅当满足下式时接受：
+$`t^{\mathrm{L}}_k`$ 之前 220 毫秒完成签名，并在其后 60 毫秒内开始发送。客户端根据同一会话中最后接受的
+信标 $`k_0`$ 预测信标 $`k`$ 的起始时间，仅当满足下式时接受：
 
 ```math
-\left|t_\phi-\bigl(t_{\phi_0}+(\phi-\phi_0)\tau_{\mathrm{frame}}\bigr)\right|
-\le \varepsilon_0+\rho\,(\phi-\phi_0)\tau_{\mathrm{frame}},
+\left|t_k-\bigl(t_{k_0}+(k-k_0)\,T_{\mathrm{frame}}\bigr)\right|
+\le \varepsilon_0+\rho\,(k-k_0)\,T_{\mathrm{frame}},
 ```
 
-其中 $\varepsilon_0=80$ 毫秒（发射偏差与接收时间戳），$\rho=100$ ppm 为假定的时钟误差，尚未实测。
+其中 $`\varepsilon_0=80`$ 毫秒（发射偏差与接收时间戳），$`\rho=100`$ ppm 为假定的时钟误差，尚未实测。
 该检查在验签之前进行。因此，事后重放的漏收信标最多使客户端时隙表偏移上述界限（ERR-103）。
 一小时内未接受任何信标时，锚点失效，较大的时钟误差不会使客户端更长时间无法入网。
 信标从不早于其格点开始，因此尚未被 Grant 确认的锚点，在同一会话较新的帧比锚点预测提前超过上述界限开始时让位于该帧：
@@ -145,24 +143,24 @@ Heltec 网关对 Beacon 的封装耗时实测为 121.595 毫秒。签名预算�
 | 换频提前量 | 20 毫秒 |
 | 信标在格点前完成签名的提前量 | 220 毫秒 |
 | 信标在格点后的发射窗口 | 60 毫秒 |
-| 信标新鲜度界限 $\varepsilon_0+\rho\,\Delta t$ | 80 毫秒 + 100 ppm |
-| Request 与 DATA 发射窗口 $\delta_{\mathrm{tx}}$ | 60 毫秒 |
-| Request 与 DATA 时隙保护 $\delta$ | 160 毫秒 |
-| 接收半窗口 $\delta_{\mathrm{rx}}$ | 80 毫秒 |
+| 信标新鲜度界限 $`\varepsilon_0+\rho\,(k-k_0)\,T_{\mathrm{frame}}`$ | 80 毫秒 + 100 ppm |
+| Request 与 DATA 发射窗口 $`\delta_{\mathrm{tx}}`$ | 60 毫秒 |
+| Request 与 DATA 时隙保护 $`\delta`$ | 160 毫秒 |
+| 接收半窗口 $`\delta_{\mathrm{rx}}`$ | 80 毫秒 |
 | 签名 Beacon、Grant 和 ACK 发射窗口 | 220 毫秒 |
-| 预算中签名帧完成的最大延迟 $\delta_{\mathrm{signed}}$ | 240 毫秒 |
-| Beacon 或 Grant 实际完成后 $\delta_{\mathrm{request}}$ 与 $\delta_{\mathrm{first}}$ | 340 毫秒 |
-| ACK 预计完成后 $\delta_{\mathrm{after}}$ 与 $\delta_{\mathrm{close}}$ | 580 毫秒 |
-| 位图前保护 $\delta_{\mathrm{before}}$ 与 $\delta_{\mathrm{last}}$ | 160 毫秒 |
-| 帧尾预留 $\tau_{\mathrm{tail}}$ | 300 毫秒 |
+| 预算中签名帧完成的最大延迟 $`\delta_{\mathrm{sign}}`$ | 240 毫秒 |
+| Beacon 或 Grant 实际完成后 $`\delta_{\mathrm{req}}`$ 与 $`\delta_{\mathrm{first}}`$ | 340 毫秒 |
+| ACK 预计完成后 $`\delta_{\mathrm{after}}`$ 与 $`\delta_{\mathrm{close}}`$ | 580 毫秒 |
+| 位图前保护 $`\delta_{\mathrm{before}}`$ 与 $`\delta_{\mathrm{last}}`$ | 160 毫秒 |
+| 帧尾预留 $`T_{\mathrm{tail}}`$ | 300 毫秒 |
 
 Request 与首次 DATA 时隙以 Beacon 或 Grant 的实际完成时间为基准。重试采用固定的 ACK 调度，
 必须同时预留 ACK 延迟、客户端验签和换频时间。准入计算包含完整时序及四个反馈窗口。接收端按
 报文所载轮次检查反馈窗口。报文通过认证后，客户端按射频完成时间跳过已到期的轮次，再应用位图。
 错过位图时不推断重试时隙。
 
-设时隙起点为 $t_s$，允许发射的时长为 $\Delta_{\mathrm{tx}}$。无线适配器在准备好报文后检查
-$t<t_s+\Delta_{\mathrm{tx}}$，并在准备好射频开关后再次检查。调度的 SET_TX 禁用 RadioLib
+设时隙起点为 $`t_{i,a}`$，允许发射的时长为 $`\delta_{\mathrm{tx}}`$。无线适配器在准备好报文后检查
+$`t<t_{i,a}+\delta_{\mathrm{tx}}`$，并在准备好射频开关后再次检查。调度的 SET_TX 禁用 RadioLib
 在 SPI 传输前后的隐式 GPIO 等待。驱动通过终止 IRQ 或现有软件超时处理完成状态。
 若超过时限则跳过时隙；发出命令前发现 BUSY 则返回错误。此检查约束软件发出命令的时刻，
 SPI 服务耗时和射频切换仍需实测。SX1262 另有硬件
@@ -175,7 +173,7 @@ SPI 服务耗时和射频切换仍需实测。SX1262 另有硬件
 
 ### 帧容量
 
-32 B 时，最大同 SF 分组的预留按 $\tau_{\mathrm{used}}$ 的各项拆分如下，单位为秒。签名网关控制包括信标、
+32 B 时，最大同 SF 分组的预留按 $`T_{\mathrm{res}}`$ 的各项拆分如下，单位为秒。签名网关控制包括信标、
 Grant 和四个位图。最后一列包含全部保护间隔、处理时间预算和帧尾预留。
 
 | DATA SF | 每帧客户端数 | 预留 | 签名网关控制 | Request | 首次 DATA | 重传 DATA | 保护、处理与帧尾预留 |
@@ -257,31 +255,27 @@ SF9 控制以及成功的 DATA 时隙。SF10 DATA 无法扩大 SF9 控制链路�
 
 [算法 1（网关调度）](../../README.zh-CN.md#algorithm-1-gateway-scheduling)
 说明网关如何选择并服务分组。[算法 2（客户端交付）](../../README.zh-CN.md#algorithm-2-client-delivery)
-展示客户端如何按匹配的 Grant 和反馈发送数据。两份算法中，$\phi$ 为帧 ID，
-$\phi_{\mathrm{ack}}$ 为同一网关会话中最后收到 ACK 的帧，$\Gamma$ 为有效
-Grant。$\Omega$ 为当前名单，$\nu_\iota$ 为客户端 $\iota$ 已获调度机会的计数，
-$\iota_0$ 为名单中的首个位置。$\kappa_\iota$ 为 Request 挑战值。第 $\vartheta=0$ 轮为首传。
-$\Theta_\vartheta$ 是本轮有权发送的 Client 集合，$\Xi$ 累计记录已接受的 Client，
-$\Pi_\vartheta$ 从已获授权但 DATA 仍未到达的 Client 中选出最多 $\varkappa$ 个。
-$\epsilon_\vartheta$ 表示本地 Client 有权发送。位图缺失或无效时，两集合为空。
+展示客户端如何按匹配的 Grant 和反馈发送数据。$`a=0`$ 为 DATA 首传，
+$`a=1,\dots,N_{\mathrm{r}}`$ 为重试轮次。位图列出已接受的客户端，以及最多 $`G_{\mathrm{r}}`$
+个已获授权但 DATA 仍未到达的客户端。位图缺失或无效时，两者均为空。
 只有已获授权但 DATA 未到达时才安排重试。应用拒收的报文不进入重试集合。
 网关接收 DATA 时检查帧、会话、载荷长度、时序和 CCM 标签。
 
-设当前时刻为 $\tau$，计划发射时刻为 $\tau_{\iota,\vartheta}$，预计完成时刻为
-$\widehat{\tau}$，实际接收完成时刻为 $\tau_{\mathrm{rx}}$。发送和接收窗口以及
-SNR 更新公式如下。
+设当前时刻为 $`t`$，第 $`a`$ 次发射的计划起始时刻为 $`t_{i,a}`$，预计完成时刻为
+$`\hat{t}_{\mathrm{rx}}`$，实际接收完成时刻为 $`t_{\mathrm{rx}}`$。发送和接收窗口以及
+DATA SNR 滤波公式如下。
 
 ```math
 \begin{aligned}
-0 &\le \tau-\tau_{\iota,\vartheta}<\delta_{\mathrm{tx}},\\
--\delta_{\mathrm{rx}} &\le \tau_{\mathrm{rx}}-\widehat{\tau}<\delta_{\mathrm{rx}},\\
-\overline{\upsilon}_\iota^{\mathrm{next}}
-   &=(1-\omega)\overline{\upsilon}_\iota+\omega\upsilon_\iota.
+0 &\le t-t_{i,a}<\delta_{\mathrm{tx}},\\
+-\delta_{\mathrm{rx}} &\le t_{\mathrm{rx}}-\hat{t}_{\mathrm{rx}}<\delta_{\mathrm{rx}},\\
+\bar{y}_i^{\mathrm{D}}
+   &\gets(1-\alpha)\,\bar{y}_i^{\mathrm{D}}+\alpha\,y_i^{\mathrm{D}}.
 \end{aligned}
 ```
 
-$\delta_{\mathrm{tx}}$ 和 $\delta_{\mathrm{rx}}$ 见[时序预算](#schedule-timing)，$\omega=1/4$。
-当前 SF 首次有效的首传 SNR 样本 $\upsilon_\iota$ 用于初始化滤波。尝试降低 SF 时，可以保留较高
+$`\delta_{\mathrm{tx}}`$ 和 $`\delta_{\mathrm{rx}}`$ 见[时序预算](#schedule-timing)，$`\alpha=1/4`$。
+当前 SF 首次有效的首传 SNR 样本 $`y_i^{\mathrm{D}}`$ 用于初始化滤波。尝试降低 SF 时，可以保留较高
 SF 所需的时隙，以便回退。
 
 下表列出 SF 策略的计数参数。计数以该客户端自己的调度机会为单位，轮换时一次机会即登记表的一轮。
@@ -289,40 +283,39 @@ ACK 回执归属于当前 Gateway 会话。
 
 | 符号 | 含义 | 当前值 |
 |---|---|---:|
-| $\nu_{\mathrm{obs}}$、$\nu_{\mathrm{up}}$ | 有效记录窗口长度和申请升档所需的首传失败次数 | 3、2 |
-| $\nu_{\mathrm{idle}}$ | 距上一个有效 Request 的机会数，达到时释放较高 SF 额度。网关未能发出的 Grant 不计入。 | 4 |
-| $\nu_{\mathrm{lock}}$、$\nu_{\mathrm{probe}}$ | 锁定或尝试降档所需的连续首传成功次数 | 3、6 |
-| $\nu_{\mathrm{ack}}$、$\nu_{\mathrm{cool}}$ | 试用期限和恢复失败后的冷却期 | 6、6 |
-| $\nu_{\mathrm{hold}}$ | 降档等待期要求的首传成功次数 | 8 |
-| $\nu_{\mathrm{fresh}}$ | 会话首次交付前，Request 余量低于 $M_{\mathrm{down}}$ 或缺失时开始爬升所需的丢失次数（`freshMisses`） | 1 |
+| $`N_{\mathrm{obs}}`$、$`N_{\mathrm{up}}`$ | 有效记录窗口长度和申请升档所需的首传失败次数 | 3、2 |
+| $`N_{\mathrm{idle}}`$ | 距上一个有效 Request 的机会数，达到时释放较高 SF 额度。网关未能发出的 Grant 不计入。 | 4 |
+| $`N_{\mathrm{lock}}`$、$`N_{\mathrm{probe}}`$ | 锁定或尝试降档所需的连续首传成功次数 | 3、6 |
+| $`N_{\mathrm{ack}}`$、$`N_{\mathrm{cool}}`$ | 试用期限和恢复失败后的冷却期 | 6、6 |
+| $`N_{\mathrm{hold}}`$ | 降档等待期要求的首传成功次数 | 8 |
+| $`N_{\mathrm{fresh}}`$ | 会话首次交付前，Request 余量低于 $`M_{\mathrm{down}}`$ 或缺失时开始爬升所需的丢失次数（`freshMisses`） | 1 |
 
-$\epsilon_\iota^{\mathrm{fail}}$ 表示首传失败，即使重传后来成功也计入。
-$\alpha_\iota$ 表示最新 Request 回报了已记录交付的帧，并确认对应 SF。
-$\nu_\iota^{\mathrm{first}}$ 为连续首传成功次数，包含当前有效记录。
-$\phi_\iota^{\mathrm{req}}$ 和 $\phi_\iota^{\mathrm{del}}$ 是上次 Request 和交付帧，
-$\sigma_\iota^{\mathrm{del}}$ 是该次交付所用 SF。
-$\sigma_\iota^{\mathrm{want}}$、$\sigma_\iota^{\mathrm{res}}$、
-$\sigma_\iota^{\mathrm{mem}}$ 和 $\sigma_\iota^{\mathrm{back}}$ 依次表示目标、预留、记忆及回退 SF。
-$h_\iota$ 是回退后剩余等待次数，$\theta_{\sigma_\iota-1}$ 是交付窗口规则试用低一级 SF 的 SNR 门限。
+首传失败即使重传后来成功也计入。
+最新 Request 回报了已记录交付的帧、从而确认对应 SF 时，回执有效。
+$`N_i^{\mathrm{first}}`$ 为连续首传成功次数，包含当前有效记录。
+$`k_i^{\mathrm{req}}`$ 和 $`k_i^{\mathrm{del}}`$ 是上次 Request 和交付帧，
+$`s_i^{\mathrm{del}}`$ 是该次交付所用 SF。
+$`s_i^{\mathrm{want}}`$、$`s_i^{\mathrm{res}}`$、
+$`s_i^{\mathrm{mem}}`$ 和 $`s_i^{\mathrm{back}}`$ 依次表示目标、预留、记忆及回退 SF。
+$`N_i^{\mathrm{hold}}`$ 是回退后剩余等待次数，$`\Gamma^{\mathrm{probe}}_{s_i-1}`$ 是交付窗口规则试用低一级 SF 的 SNR 门限。
 
-设 $r_\sigma=x_{\mathrm{req}}+b_\sigma-\vartheta_\sigma$ 为本次 Request
-换算到已分配 DATA SF $\sigma$ 的 SNR 余量。同 SF 重传成功时，或完全未收到
-DATA 且有效的 Request 余量满足 $r_\sigma<M_{\mathrm{up}}$ 时，丢包指示 $e$ 为 1，
-仅有首传窗观测时 $e$ 为 0。三种规则均在已分配 SF 上维护独立的窗口
-$\boldsymbol{\chi}_\iota$。伪代码中 $q_\iota$ 表示首传接收窗有效，
-$m_\iota=1$ 表示此时也没有收到 DATA。符合条件的 DATA 交付记零。缺席、应用拒收、首传窗未观测或存在本地故障的记录
+设 $`M^{\mathrm{R}}_s=y^{\mathrm{R}}+b_s-\Gamma_s`$ 为本次 Request
+换算到已分配 DATA SF $`s`$ 的 SNR 余量。同 SF 重传成功时，或完全未收到
+DATA 且有效的 Request 余量满足 $`M^{\mathrm{R}}_s<M_{\mathrm{up}}`$ 时，丢包指示 $`e`$ 为 1，
+仅有首传窗观测时 $`e`$ 为 0。三种规则均在已分配 SF 上维护独立的窗口
+$`\mathbf{e}_i^{\mathrm{miss}}`$。$`e^{\mathrm{miss}}=1`$ 表示首传接收窗有效，但没有收到 DATA。符合条件的 DATA 交付记零。缺席、应用拒收、首传窗未观测或存在本地故障的记录
 不进入该窗口。
 
 ```math
 \begin{aligned}
-\boldsymbol{\xi}^{\mathrm{loss}}_\iota
-  &\gets \mathrm{Tail}_{\nu_{\mathrm{obs}}}
-  \bigl(\boldsymbol{\xi}^{\mathrm{loss}}_\iota\mathbin{\|}e\bigr),
-  & e=1 &\;\land\; \sum_j\xi^{\mathrm{loss}}_{\iota,j}\ge\nu_{\mathrm{up}},\\
-\boldsymbol{\chi}_\iota
-  &\gets \mathrm{Tail}_{\nu_{\mathrm{obs}}}
-  \bigl(\boldsymbol{\chi}_\iota\mathbin{\|}m_\iota\bigr),
-  & m_\iota=1 &\;\land\; \sum_j\chi_{\iota,j}\ge\nu_{\mathrm{up}}.
+\mathbf{e}_i^{\mathrm{loss}}
+  &\gets \mathrm{Tail}_{N_{\mathrm{obs}}}
+  \bigl(\mathbf{e}_i^{\mathrm{loss}}\mathbin{\|}e\bigr),
+  & e=1 &\;\land\; \sum_j e^{\mathrm{loss}}_{i,j}\ge N_{\mathrm{up}},\\
+\mathbf{e}_i^{\mathrm{miss}}
+  &\gets \mathrm{Tail}_{N_{\mathrm{obs}}}
+  \bigl(\mathbf{e}_i^{\mathrm{miss}}\mathbin{\|}e^{\mathrm{miss}}\bigr),
+  & e^{\mathrm{miss}}=1 &\;\land\; \sum_j e^{\mathrm{miss}}_{i,j}\ge N_{\mathrm{up}}.
 \end{aligned}
 ```
 
@@ -330,13 +323,13 @@ $m_\iota=1$ 表示此时也没有收到 DATA。符合条件的 DATA 交付记零
 同一个限时试用流程。下一次 Grant 核对完整名单的空口预算。已获授权的候选 SF 若首传丢失
 且最终仍未收到 DATA，则再升一级。有效 Request 的回执若匹配试用开始后在候选 SF 接收的 DATA，
 处理 Request 时即确认试用，后续帧时序故障不影响该确认。预算不足、最高 SF 仍全丢或回执超时均会回退并释放额外预留。
-失败后经过 $\nu_{\mathrm{cool}}$ 次机会可再次尝试。连续两次有效丢失后，从首次丢失算起第二次机会即获得
+失败后经过 $`N_{\mathrm{cool}}`$ 次机会可再次尝试。连续两次有效丢失后，从首次丢失算起第二次机会即获得
 高一级 SF。窗口中间若有一次成功则再等一次机会。即使后来没有有效记录，回执期限仍有效。
 
 连续三次首传成功且有同一 SF 的 ACK 回执后锁定，预算受限而分配较低 SF 时也适用。
 锁定后记录已确认的 SF，并释放为回退保留的较高额度。锁定且等待期结束后，若连续六次首传成功且平滑 SNR
 达到要求，可试用低一级（SF7 至少 −3.5 dB，SF8 至少 −6 dB，SF9 至少 −8.5 dB）。
-试用期间首传失败即回退。若试用始于机会 $\nu_{\mathrm{probe}}$，在 $\nu_{\mathrm{ack}}$ 次机会后
+试用期间首传失败即回退。若试用始于机会 $`N_{\mathrm{probe}}`$，在 $`N_{\mathrm{ack}}`$ 次机会后
 的有效记录处理中仍无匹配回执，也会回退。即使期间记录缺失或被排除，未确认的试用也会在下一次机会开始时
 结束。回退后需八次首传成功才再次考虑降档。
 
@@ -352,9 +345,9 @@ SF，但仍没有 ACK 回执，也可按相同期限和预算试用该 SF。预�
 同步无线调用仍可能超出软件时序窗口。[LaTeX 源文件](../research/figures/adaptive-algorithm.tex) · [运行时代码](../../src/app/multiclient_link.cpp) · [已知时序风险](../en/ERROR_LOG.md)
 
 **会话起始（ADR-060）。** 轮换时每次评估相隔一轮，因此策略缩短会话的首次爬升。若本组预算限制了试用的 Grant，
-由于下一组按目标 SF 组建，试用保持该 SF、不进入冷却期，直到期限。会话首次交付之前，若 Request 余量低于 $M_{\mathrm{down}}$
-或缺失，$\nu_{\mathrm{fresh}}$ 次有效丢失即开始爬升；由于更低的 SF 从未交付成功，Request 余量未确认的 SF10 丢失会让试用保持
-到期限。余量充足时仍需 $\nu_{\mathrm{up}}$ 次丢失，单次随机丢包不会提高 SF。若 Request 只在网关为长期无请求位置开放的
+由于下一组按目标 SF 组建，试用保持该 SF、不进入冷却期，直到期限。会话首次交付之前，若 Request 余量低于 $`M_{\mathrm{down}}`$
+或缺失，$`N_{\mathrm{fresh}}`$ 次有效丢失即开始爬升；由于更低的 SF 从未交付成功，Request 余量未确认的 SF10 丢失会让试用保持
+到期限。余量充足时仍需 $`N_{\mathrm{up}}`$ 次丢失，单次随机丢包不会提高 SF。若 Request 只在网关为长期无请求位置开放的
 SF10 请求时隙中到达，且该会话尚未交付，则直接开始 SF10 试用：其 SF9 Request 在两个轮次内都未到达，而 DATA 比 Request
 更长。已在进行的爬升直接升到 SF10，并重新计算期限。否则这类客户端在首次交付前约需六个自身轮次，在满载 128 个客户端的
 网络中超过 400 帧（ADR-078，ERR-117）。仅仅因为没有样本而沉默的客户端也会获得该时隙。SNR 与 SF 无关，因此若提升时隙中的
@@ -370,31 +363,30 @@ Request 的 SNR 比 SF9 下限高出下调余量（−12.5 + 4 = −8.5 dB），
 
 #### 卡尔曼估计器
 
-[代码](../../src/app/adr_policy.cpp)跟踪 SNR 电平 $s$（dB）及其变化趋势 $\dot{s}$（dB／有效报告）。观测 $y_k$ 优先使用 SF9 Request 的 SNR。只有已接收 DATA 的 SNR 时，减去各 SF 暂定偏移 $b_\sigma$，统一到 Request 的观测尺度。
+[代码](../../src/app/adr_policy.cpp)跟踪 SNR 电平 $`\mu`$（dB）及其变化趋势 $`\dot{\mu}`$（dB／有效报告）。观测 $`y_\nu`$ 优先使用 SF9 Request 的 SNR。只有已接收 DATA 的 SNR 时，减去各 SF 暂定偏移 $`b_s`$，统一到 Request 的观测尺度。
 
 ```math
 \begin{aligned}
-\boldsymbol{x}_k &= [s_k,\dot{s}_k]^{\mathsf T},
-& F&=\begin{bmatrix}1&1\\0&1\end{bmatrix},
-& H&=\begin{bmatrix}1&0\end{bmatrix},\\
-Q&=\begin{bmatrix}q_s&0\\0&q_{\dot{s}}\end{bmatrix},
-& R&=r,\\
-\boldsymbol{x}_k^- &= F\boldsymbol{x}_{k-1},
-& P_k^-&=FP_{k-1}F^{\mathsf T}+Q,\\
-e_k&=y_k-H\boldsymbol{x}_k^-,
-& \omega_k&=HP_k^-H^{\mathsf T}+R,\\
-K_k&=P_k^-H^{\mathsf T}/\omega_k,
-& \boldsymbol{x}_k&=\boldsymbol{x}_k^-+K_k e_k,\\
-P_k&=(I-K_kH)P_k^-,
-& \widehat{x}&=HF\boldsymbol{x}_k,\\
-\sigma_x^2&=H(FP_kF^{\mathsf T}+Q)H^{\mathsf T},
-& m_\sigma&=\widehat{x}+b_\sigma-\vartheta_\sigma-z\sigma_x .
+\boldsymbol{\theta}_\nu &= [\mu_\nu,\dot{\mu}_\nu]^{\mathsf T},
+& \mathbf{F}&=\begin{bmatrix}1&1\\0&1\end{bmatrix},
+& \mathbf{H}&=\begin{bmatrix}1&0\end{bmatrix},\\
+\mathbf{Q}&=\begin{bmatrix}\sigma_\mu^2&0\\0&\sigma_{\dot\mu}^2\end{bmatrix},
+& \boldsymbol{\theta}_\nu^- &= \mathbf{F}\boldsymbol{\theta}_{\nu-1},
+& \mathbf{P}_\nu^-&=\mathbf{F}\mathbf{P}_{\nu-1}\mathbf{F}^{\mathsf T}+\mathbf{Q},\\
+\tilde{y}_\nu&=y_\nu-\mathbf{H}\boldsymbol{\theta}_\nu^-,
+& S_\nu&=\mathbf{H}\mathbf{P}_\nu^-\mathbf{H}^{\mathsf T}+\sigma_y^2,
+& \mathbf{K}_\nu&=\mathbf{P}_\nu^-\mathbf{H}^{\mathsf T}/S_\nu,\\
+\boldsymbol{\theta}_\nu&=\boldsymbol{\theta}_\nu^-+\mathbf{K}_\nu\tilde{y}_\nu,
+& \mathbf{P}_\nu&=(\mathbf{I}-\mathbf{K}_\nu\mathbf{H})\mathbf{P}_\nu^-,
+& \hat{y}&=\mathbf{H}\mathbf{F}\boldsymbol{\theta}_\nu,\\
+\sigma_{\hat{y}}^2&=\mathbf{H}(\mathbf{F}\mathbf{P}_\nu\mathbf{F}^{\mathsf T}+\mathbf{Q})\mathbf{H}^{\mathsf T},
+& M_s&=\hat{y}+b_s-\Gamma_s-c_\sigma\sigma_{\hat{y}} .
 \end{aligned}
 ```
 
-$P$ 为状态协方差，$Q$ 为过程噪声，$R$ 为测量方差，$K_k$ 对新息 $e_k$ 加权。首个有限观测初始化电平、零趋势和对角协方差 $(r,p_{\dot s,0})$。某次有效报告没有有限的 SNR 时，采用先验 $\boldsymbol{x}_k^-,P_k^-$，跳过测量校正。缺席和排除的报告不推进滤波。实现将趋势方差与开方前的预测方差下限设为零。目前没有专门的异常值剔除。
+$`\mathbf{P}`$ 为状态协方差，$`\mathbf{Q}`$ 为过程噪声，$`\sigma_y^2`$ 为测量方差，$`\mathbf{K}_\nu`$ 对新息 $`\tilde{y}_\nu`$ 加权。首个有限观测初始化电平、零趋势和对角协方差 $`(\sigma_y^2,P_{\dot\mu,0})`$。某次有效报告没有有限的 SNR 时，采用先验 $`\boldsymbol{\theta}_\nu^-,\mathbf{P}_\nu^-`$，跳过测量校正。缺席和排除的报告不推进滤波。实现将趋势方差与开方前的预测方差下限设为零。目前没有专门的异常值剔除。
 
-滤波按有效报告预测下一步。活动组以外的节点不消耗滤波步数。重启或空闲重置会丢弃旧估计。参数尚未按实际秒数校准。若改用实际时间，需把 $F_{12}=\Delta t$ 改为秒，配套推导 $Q(\Delta t)$ 并用采集数据重新校准。裕量只用于可选的 ADR 策略，切换仍需通过时隙预算、试用和回执检查。默认继续使用交付窗口策略，可用 `ADAPTIVE_LORA_ADR_RULE` 选择规则。[编译选项](BUILD_OPTIONS.md)
+滤波按有效报告预测下一步。活动组以外的节点不消耗滤波步数。重启或空闲重置会丢弃旧估计。参数尚未按实际秒数校准。若改用实际时间，需把 $`F_{12}=\Delta t`$ 改为秒，配套推导 $`\mathbf{Q}(\Delta t)`$ 并用采集数据重新校准。裕量只用于可选的 ADR 策略，切换仍需通过时隙预算、试用和回执检查。默认继续使用交付窗口策略，可用 `ADAPTIVE_LORA_ADR_RULE` 选择规则。[编译选项](BUILD_OPTIONS.md)
 
 `MARGIN_EWMA` 跟踪指数加权均值与方差。有效报告缺少有限 SNR 时保留估计值。
 
@@ -408,11 +400,11 @@ RSSI 描述接收包的强度。RSSI 低但交付正常时可继续使用当前 
 
 | 参数 | 初始实验设置 |
 |---|---|
-| SF7/8/9/10 的暂定 SNR 门限 $\vartheta_\sigma$ | −7.5 / −10 / −12.5 / −15 dB。后续用各 SF 实测的 50% 交付门限替换。 |
-| 余量 $m_\sigma=\widehat{x}+b_\sigma-\vartheta_\sigma-z\sigma_x$ | $\widehat{x}$ 为预测 SNR，$b_\sigma$ 为偏移，$\sigma_x$ 为预测标准差，$z=1$ |
-| 丢包分数 $S\gets\rho S+w$ | $\rho=0.75$。符合条件的全丢加 1.0，同 SF 重传成功加 0.4，$e=0$ 时加 0。 |
-| 根据余量提高 DATA SF | 要求 $e=1$、$S\geq S_{\mathrm{up}}=1.5$，且 $m_\sigma<M_{\mathrm{up}}=0$ dB。限时搜索使用独立的丢失窗口。 |
-| 试用较低 DATA SF | 延续锁定和回执规则，连续六次首传成功且 $m_{\sigma-1}\geq4$ dB。保留回退、等待和回执超时处理。 |
+| SF7/8/9/10 的暂定 SNR 门限 $`\Gamma_s`$ | −7.5 / −10 / −12.5 / −15 dB。后续用各 SF 实测的 50% 交付门限替换。 |
+| 余量 $`M_s=\hat{y}+b_s-\Gamma_s-c_\sigma\sigma_{\hat{y}}`$ | $`\hat{y}`$ 为预测 SNR，$`b_s`$ 为偏移，$`\sigma_{\hat{y}}`$ 为预测标准差，$`c_\sigma=1`$ |
+| 丢包分数 $`E\gets\gamma E+\beta`$ | $`\gamma=0.75`$。符合条件的全丢加 1.0，同 SF 重传成功加 0.4，$`e=0`$ 时加 0。 |
+| 根据余量提高 DATA SF | 要求 $`e=1`$、$`E\ge E_{\mathrm{up}}=1.5`$，且 $`M_s<M_{\mathrm{up}}=0`$ dB。限时搜索使用独立的丢失窗口。 |
+| 试用较低 DATA SF | 延续锁定和回执规则，连续六次首传成功且 $`M_{s-1}\ge M_{\mathrm{down}}=4`$ dB。保留回退、等待和回执超时处理。 |
 | 估计器 | EWMA 权重为 0.25。Kalman 的水平和趋势过程方差为 0.16 和 0.01，测量方差为 1.0，初始趋势方差为 0.25。每条有效记录为一个时间步。 |
 
 Gateway 的 `V3_LINK_SAMPLE` 包含 `node_id`、`class`、`snr_req`、`snr_data`、`level`、`slope`、
@@ -430,9 +422,9 @@ Gateway 的 `V3_LINK_SAMPLE` 包含 `node_id`、`class`、`snr_req`、`snr_data`
 所有升档仍需通过完整名单的空口预算检查。即使 Gateway 收到了 Request，Grant 丢失也会造成
 所有 DATA 缺席。低余量可以支持升档判断，但不足以确定丢失原因。归因前应对照 Client 的发射日志。
 
-从零开始，连续 $n$ 次相同权重的分数为 $S_n=w(1-\rho^n)/(1-\rho)$。按现有设置，
-在余量条件也满足时，两次符合条件的全丢或连续十次重传成功即可达到 $S_{\mathrm{up}}$。
-编译时检查 $S_{\mathrm{up}}(1-\rho)<w_{\mathrm{loss}}$，确保分数可以达到门限。
+从零开始，连续 $`n`$ 次相同权重的分数为 $`E_n=\beta\,(1-\gamma^n)/(1-\gamma)`$。按现有设置，
+在余量条件也满足时，两次符合条件的全丢或连续十次重传成功即可达到 $`E_{\mathrm{up}}`$。
+编译时检查 $`E_{\mathrm{up}}(1-\gamma)<\beta_{\mathrm{loss}}`$，确保分数可以达到门限。
 余量与权重仍须现场标定。[定种子模拟器](../../tools/adr_sim.py) 的 `--policy-snr-shift-db`
 可单独调整策略门限，同时保持假定信道不变。
 
@@ -451,13 +443,13 @@ Grant 或位图的时间单独记录。
 
 | 报文 | 完整空口字节数 | 保护方式 |
 |---|---:|---|
-| Beacon | $113+3n$ | P-256 签名和 128 位网关启动纪元 |
+| Beacon | $`113+3\,\lvert\mathcal{S}_k\rvert`$ | P-256 签名和 128 位网关启动纪元 |
 | Request | 69 | 128 位客户端挑战值和截断为 128 位的 HMAC-SHA-256 |
-| Grant | $93+18n$ | P-256 签名，每个名单位置包含 96 位挑战回显 |
-| DATA | $48+\lambda$ | AES-128-CCM 和 128 位标签 |
-| ACK 位图 | $95+4n$ | P-256 签名 |
+| Grant | $`93+18\,\lvert\mathcal{S}_k\rvert`$ | P-256 签名，每个名单位置包含 96 位挑战回显 |
+| DATA | $`48+\ell_i`$ | AES-128-CCM 和 128 位标签 |
+| ACK 位图 | $`95+4\,\lvert\mathcal{S}_k\rvert`$ | P-256 签名 |
 
-$n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant 的编码上限为 237 B。32 B 配置按空口预算选取更小的分组。ACK 表示接收回调接受报文，数据库持久化需要独立确认。
+$`\lvert\mathcal{S}_k\rvert`$ 为名单节点数，$`\ell_i`$ 为应用载荷字节数。$`\lvert\mathcal{S}_k\rvert=8`$ 时 Grant 的编码上限为 237 B。32 B 配置按空口预算选取更小的分组。ACK 表示接收回调接受报文，数据库持久化需要独立确认。
 
 网关在记录 Request 前验证逐客户端 MAC。客户端用预置网关公钥验证控制帧。签名覆盖可见路由帧头、类型、调度、帧编号、发送方启动 ID 与载荷，并绑定凭据代次和完整网关纪元。被攻破的客户端可以冒充自身，但无法签署网关报文或冒充其他客户端。
 
@@ -471,20 +463,20 @@ $n$ 为名单节点数，$\lambda$ 为应用载荷字节数。$n=8$ 时 Grant �
 
 ## 协议伪代码符号
 
-| 算法 | 符号 | 含义 |
+算法 1 使用[新鲜度规则](../research/FRESHNESS_SCHEDULING.md#algorithm)的符号。算法 2 和 3 调用以下步骤：
+
+| 算法 | 步骤或名称 | 含义 |
 |---|---|---|
-| 2 | $\iota,\beta,\Delta,\upsilon_\iota$ | 客户端位置、已验证的 Beacon、待发载荷和名单载荷上限。 |
-| 2 | $\Phi_{\rm beacon},\Delta_{\rm head}$ | 验证 Beacon 签名、时序和会话下限，并读取端口上的待发载荷。 |
-| 2 | $\Phi_{\rm turn},\Phi_{\rm air}$ | 确认该 Beacon 允许本客户端发起 Request，且有待发数据、未处于退避期。为 Request 和 DATA 预留最坏空口时间。 |
-| 2 | $\Gamma,\Gamma_{\rm rx}$ | 发送经认证的 Request。仅接收会话、帧号、客户端启动标识、长度、挑战值与时序均匹配的签名 Grant。确认会话并尝试保存提高后的下限。$\Gamma=\bot$ 表示没有匹配的 Grant。 |
-| 2 | $\vartheta,\varrho,\Pi_{-1},\Phi_{\rm tx}$ | 轮次编号、最后一轮（3）、首传时隙许可及有条件发射。后续传输需要签名重试授权和有效时隙；重试复用已密封的 DATA。 |
-| 2 | $\varphi_\vartheta,\epsilon$ | 本轮是否发起 DATA 发射及本次交换是否已发起过 DATA 发射。 |
-| 2 | $\Pi_{\rm rx},\Xi_\vartheta,\Pi_\vartheta,\chi_\vartheta$ | 验证签名、会话、帧号、轮次、时序及位图字段，返回已确认位置、重试位置和有效标志。无有效反馈时返回两个空集和假标志。 |
-| 2 | $\bot,\Phi_{\rm N},\Phi_{\rm A},\Phi_{\rm M},\Phi_{\rm U}$ | 待发且尚无最终结果，以及 `NOT_ADMITTED`、`ACCEPTED`、`MISSING` 和 `UNKNOWN`。内置记录模式下，`ACCEPTED` 后才尝试持久删除队首；删除失败时保留队首。 |
-| 3 | $\Sigma,\Sigma',\varsigma_\iota$ | 当前及更新后的 ADR 状态、该客户端已提交的轮询机会计数。 |
-| 3 | $\Sigma_{\rm exp},\Sigma_{\rm receipt},\varrho_\iota$ | 名单提交时检查试探是否到期。处理 Request 时应用本会话已接收 DATA 对应的回执，必要时从空闲状态恢复。$\varrho_\iota$ 指当前 Request 的上下文。 |
-| 3 | $\zeta_\iota,\Phi_{\rm R},\sigma_\iota$ | 时隙观测、应用拒收及获准的 DATA SF。$\bot$ 表示缺席或排除的观测。 |
-| 3 | $\Sigma_{\rm review},\xi_\iota$ | 按已选 ADR 规则评估有效观测，返回更新后的状态及动作，包括保持、试探和回退。[ADR 规则](#adaptation-and-recovery) |
+| 2 | `ReceiveBeacon`、`OldestRecord` | 验证 Beacon 签名、时序和会话下限，并读取端口上的待发载荷 $`D`$。 |
+| 2 | `MyTurn` | 该 Beacon 列出本客户端，有待发数据且未处于退避期。 |
+| 2 | `ReserveAirtime` | 为一次 Request 和 $`N_{\mathrm{r}}+1`$ 次 DATA 发射预留最坏空口时间。 |
+| 2 | `RequestGrant` | 在时隙内发送经认证的 Request。仅接收会话、帧号、客户端启动标识、长度、挑战值与时序均匹配的签名 Grant。确认会话并尝试保存提高后的下限。 |
+| 2 | `SendData` | 第 0 次使用首传时隙。后续发射需要签名重试授权和有效时隙。重试复用已密封的字节。返回值表示 DATA 是否已发射。 |
+| 2 | `ReceiveBitmap` | 验证签名、会话、帧号、轮次、时序及位图字段，返回已接受集合 $`\mathcal{A}`$、重试集合 $`\mathcal{R}`$ 和有效标志 $`v`$。无有效反馈时返回两个空集和 $`v=0`$。 |
+| 2 | `PENDING`、`NOT_ADMITTED`、`ACCEPTED`、`MISSING`、`UNKNOWN` | `PENDING` 表示尚无最终结果。内置记录模式下，`ACCEPTED` 后才尝试持久删除队首，删除失败时保留队首。 |
+| 3 | `ExpireTrial`、`ApplyReceipt` | 名单提交时检查试探是否到期。处理 Request 时应用本会话已接收 DATA 对应的回执，必要时从空闲状态恢复。 |
+| 3 | `StartTrial`、`Rollback` | 调整 $`s_i^{\mathrm{want}}`$ 并保留原 SF 以便回退。回退后进入等待期；升档失败时还进入冷却期。 |
+| 3 | $`o_i`$ | 本轮结果：首传成功、重试成功、丢失，或缺席与排除。 |
 
 <a name="integration-prompt"></a>
 <a name="integration"></a>

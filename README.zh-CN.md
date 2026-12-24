@@ -16,17 +16,17 @@ ROTATION 是默认的循环基线。FRESHNESS 是 `heltec_freshness` 预设中�
 
 ```math
 \begin{aligned}
-T_{\rm sym}(s)&=2^s/B,\\
-T_{\rm air}(L,s)&=\left[20.25+5\max\!\left(0,\left\lceil
-                 \frac{8L+44-4s}{4s}\right\rceil\right)\right]T_{\rm sym}(s),\\
-T_{\rm slot}(i)&=T_{\rm air}(\lambda_i+28+4+16,s_i)+\delta,\\
-T_{\rm ctrl}+T_{\rm data}+rT_{\rm retry}+T_{\rm tail}
-  &\le T_{\rm frame}=15\,\mathrm{s},\\
-T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
+T_{\mathrm{sym}}(s)&=2^{s}/B,\\
+T_{\mathrm{air}}(L,s)&=\left[20.25+5\max\!\left(0,\left\lceil
+                 \frac{8L+44-4s}{4s}\right\rceil\right)\right]T_{\mathrm{sym}}(s),\\
+T_{\mathrm{slot},i}&=T_{\mathrm{air}}(\ell_i+28+4+16,\,s_i)+\delta,\\
+T_{\mathrm{ctrl}}+T_{\mathrm{data}}+N_{\mathrm{r}}T_{\mathrm{retry}}+T_{\mathrm{tail}}
+  &\le T_{\mathrm{frame}}=15\,\mathrm{s},\\
+T_{\mathrm{air}}(L,s)+T_{\mathrm{wd}}&\le A_{\mathrm{rem}}(t).
 \end{aligned}
 ```
 
-参考 PHY 使用 $B=125$ kHz、$s=7$–$10$、前导码 8、编码率 4/5、显式帧头及 CRC。$L$ 为编码后的报文字节数。DATA 包含 $\lambda_i$ 字节应用载荷、28 字节帧头、4 字节会话字段和 16 字节认证标签。帧预算包含签名控制报文、保护时间和 $r$ 轮重试。$A(t)$ 表示所有有效接入规则下剩余的空口时间。
+扩频因子 $`s`$ 为 7 至 10，带宽 $`B`$ 为 125 kHz，前导码 8、编码率 4/5、显式帧头及 CRC。$`L`$ 为编码后的报文字节数。DATA 包含 $`\ell_i`$ 字节应用载荷、28 字节帧头、4 字节会话字段和 16 字节认证标签。帧预算包含签名控制报文、保护时间 $`\delta`$ 和 $`N_{\mathrm{r}}=3`$ 轮重试。仅当报文空口时间与 2 秒驱动看门狗 $`T_{\mathrm{wd}}`$ 之和不超过 $`A_{\mathrm{rem}}(t)`$（所有有效接入规则下剩余的空口时间）时才发射。[各项说明](docs/zh-CN/SCHEDULED_LINK.md#airtime-and-slot-budget)
 
 ## 网关与客户端算法
 
@@ -40,21 +40,20 @@ T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
 
 
 <details>
-<summary>算法 1 的符号与算子</summary>
+<summary>算法 1 的符号</summary>
 
 | 符号 | 含义 |
 |---|---|
-| $\Upsilon,\iota$ | 注册位置集合及单个客户端的位置。 |
-| $\boldsymbol{\sigma},\upsilon$ | 每个客户端的 Request SF、预留 DATA SF 及 DATA 字节上限。 |
-| $\phi,\nu,\Xi_\iota$ | 格点帧号、拟发送轮次、单个客户端的轮询和交付历史。 |
-| $\Omega_{\rm sweep},\omega,\rho$ | 按同样的 SF 和载荷上限计算参考循环。$\omega$ 是循环所需轮次，等待达到 $\rho$ 的客户端优先。 |
-| $\Psi$ | 从历史中提取下列六项统计量。 |
-| $\theta_\iota,\gamma_\iota,\delta_\iota$ | 收到有效 Request 的平滑轮询比例、受限平均轮询间隔及距上次轮询的帧数。平均间隔用 $\omega$ 限制，避免稀疏轮询使估计值持续下降。 |
-| $\alpha_\iota,\pi_\iota,\nu_\iota$ | 距接受 DATA 的帧数、有有效 Request 后接受 DATA 的平滑概率、距本客户端上次轮询的发送轮次。 |
-| $\widehat{\lambda}_\iota,\eta_\iota$ | 每格点帧的估计速率及此刻轮询获得有效 Request 的概率。$\operatorname{clip}_{[a,b]}$ 将速率限制在给定区间。 |
-| $\zeta_{\rm P},\zeta_\iota$ | 间隔内至少有一次泊松到达时最新样本的条件平均年龄，估计值上限为 $\alpha_\iota$。 |
-| $\xi_\iota,\chi_\iota,\kappa_\iota,\Theta$ | 默认平方年龄收益、优先标志、排序键和有序候选列表。$\operatorname{lexsort}_{\downarrow}$ 按排序键进行字典序降序排列。超期位置忽略收益，先服务等待最久的位置，同分按注册位置排序。 |
-| $\Omega,\Omega',\mu,\tau,\Theta_{\rm time}$ | 已选名单、试加名单、最多八个位置、15 s 帧长及包括控制、DATA、重试、保护间隔和尾部的帧预留。$\operatorname{sort}_{\uparrow}$ 按位置升序编码 Beacon 名单。 |
+| $`i`$、$`N`$、$`k`$ | 客户端的注册位置、位置总数、格点帧。 |
+| $`s_i`$、$`s_i^{\mathrm{R}}`$、$`\ell_{\max}`$ | 预留 DATA SF、Request SF 及 DATA 字节上限。 |
+| $`W`$、$`R`$ | 按同样的 SF 和载荷上限计算的参考循环长度（发送轮次）。等待达到 $`R`$ 轮的客户端优先。 |
+| $`n_i`$、$`m_i`$、$`g_i`$、$`r_i`$、$`d_i`$ | 衰减计数：轮询、收到有效 Request 的轮询、轮询间隔帧数、Request、已接受的 DATA。 |
+| $`\phi_i`$、$`\tilde{g}_i`$ | 收到 Request 的平滑轮询比例及平均轮询间隔。间隔以 $`W`$ 为上限，否则很少被轮询的客户端会被误判为空闲。$`g_0`$ 为 1 帧。 |
+| $`\hat{\lambda}_i`$、$`q_i`$、$`p_i`$ | 每帧估计到达速率（限制在给定区间）、此刻轮询获得 Request 的概率、Request 之后 DATA 被接受的概率。 |
+| $`x_i`$、$`h_i`$、$`w_i`$ | 距上次轮询的帧数、距最近一次接受 DATA 的帧数、距上次轮询的发送轮次。 |
+| $`z_i`$ | 泊松源至少有一次到达时，最新待发样本的期望年龄。 |
+| $`I_i`$、$`f_i`$、$`\kappa_i`$ | 指标、优先标志和排序键。优先的客户端中等待最久者在前，同分按注册位置排序。 |
+| $`\mathcal{S}_k`$、$`G`$、$`T_{\mathrm{res}}`$ | 名单、最多八个位置的上限，以及包括控制、DATA、重试、保护间隔和尾部的完整帧预留。 |
 
 评分以距最近一次接受 DATA 的时间作为代理。轮次数上界适用于同一会话的
 Beacon 机会。交付时限还取决于发射预算和链路。[估计公式与边界](docs/research/FRESHNESS_SCHEDULING.md#algorithm)
@@ -70,7 +69,7 @@ Beacon 机会。交付时限还取决于发射预算和链路。[估计公式与
 
 <img src="docs/research/figures/adaptive-algorithm-client.png" alt="算法 2。验证信标，检查 Grant 与当前请求是否匹配，发送 DATA 并检查反馈。" width="520">
 
-[客户端交付的符号与算子](docs/zh-CN/SCHEDULED_LINK.md#algorithm-notation)
+[步骤与名称](docs/zh-CN/SCHEDULED_LINK.md#algorithm-notation)
 
 </details>
 

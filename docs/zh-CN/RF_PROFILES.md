@@ -149,8 +149,8 @@ FHSS 要求跳频，欧盟配置则需要 868 MHz 射频版本。
 报告最坏标称帧发射时间、保留可复用额度后的网关帧数及两个角色的均匀格点间隔。
 网关上限按登记规模及配置载荷上限，以 SF7 DATA 和 SF9 Request 在 15 秒日程内可容纳的最大名单计算。
 更高的扩频因子或提升后的 Request 扩频因子均不会扩大名单。
-以微秒计，帧数为 $K=\lfloor(A-T_{\mathrm{watchdog}})/F\rfloor$。
-间隔将 $(65\lceil W/64\rceil + T_{\mathrm{frame}})/K$ 向上取整到格点，
+以微秒计，帧数为 $`N_{\mathrm{tx}}=\lfloor(A_{\mathrm{lim}}-T_{\mathrm{wd}})/T_{\mathrm{tx}}\rfloor`$。
+间隔将 $`(65\,\lceil T_{\mathrm{win}}/64\rceil+T_{\mathrm{frame}})/N_{\mathrm{tx}}`$ 向上取整到格点，
 给前一帧的最后一笔用量留出过期时间。看门狗额度不重复计为空口用量。
 
 运行 `python tools/regional_profiles.py` 可离线生成 JSON 合规报告。报告按角色和 SF 给出每小时名义请求发射时间、
