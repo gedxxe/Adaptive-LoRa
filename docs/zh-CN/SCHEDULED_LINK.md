@@ -247,9 +247,9 @@ SF9 控制以及成功的 DATA 时隙。SF10 DATA 无法扩大 SF9 控制链路�
 
 ## 自适应与恢复
 
-下图说明默认的 SF 策略及三种 ADR 规则。
+算法 3 是单个客户端 DATA SF 的默认规则。另外两种余量规则是编译选项，见[下文](#loss-cause-aware-adr)。
 
-<img src="../research/figures/adaptive-algorithm-adr.png" alt="Gateway SF 策略，包括会话恢复、近期丢包窗口、降档失败回退和确认。" width="480">
+<img src="../research/figures/adaptive-algorithm-adr.png" alt="算法 3。网关的默认 DATA SF 规则：近期丢包提高 SF，锁定且 SNR 足够时试用较低 SF，试用失败则回退。" width="480">
 
 [符号与算子](#algorithm-notation)
 

@@ -54,7 +54,7 @@ Figures 5–6 show modeled RSSI and SF variation with distance.
 Both SVGs are project illustrations based on R2 §§3–4. In Adaptive-LoRa
 the Gateway chooses the DATA SF of each Client between SF7 and SF10 from
 the uplink SNR and the losses, and sends it in the signed Grant
-([ADR rules](../en/SCHEDULED_LINK.md)). The SF choice in the device, the
+([ADR rules](../en/SCHEDULED_LINK.md#adaptation-and-recovery)). The SF choice in the device, the
 RSSI table and the random slots describe the reference system. The
 diagrams contain no paper measurements.
 

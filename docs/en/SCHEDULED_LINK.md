@@ -325,9 +325,10 @@ show delivery gaps under shared interference.
 
 ## Adaptation and recovery
 
-The figure shows the default SF policy and the three ADR rules.
+Algorithm 3 is the default rule for the DATA SF of one Client. The two
+margin rules are build options and follow [below](#loss-cause-aware-adr).
 
-<img src="../research/figures/adaptive-algorithm-adr.png" alt="Gateway SF policy showing session recovery, the recent loss window, lower-SF trial rollback and confirmation." width="480">
+<img src="../research/figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Default DATA SF rule at the Gateway: recent losses raise the SF, a lock and enough SNR allow the trial of a lower SF, and a failed trial is rolled back." width="480">
 
 [Symbols and operators](#algorithm-notation)
 

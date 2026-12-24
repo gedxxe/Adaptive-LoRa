@@ -5,6 +5,13 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Give every symbol one meaning in the documents and the three algorithm
+  listings, correct the explanation of the FRESHNESS index and write all
+  formulas in the form that GitHub draws (ADR-108, ERR-163).
+
+- Draw every project figure from code in one IEEE style. Add an airtime
+  figure and a memory figure with RAM and flash. No firmware change.
+
 - Refresh the Python locks weekly through a review PR. The OSV gate
   accepts reviewed, version-exact exceptions within a 30-day window
   and fails when an exception is stale (ADR-107).

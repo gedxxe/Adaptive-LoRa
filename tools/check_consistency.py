@@ -40,6 +40,8 @@ BUILD_MEMORY = "docs/en/BUILD_MEMORY.md"
 ERROR_LOG = "docs/en/ERROR_LOG.md"
 DECISIONS = ("docs/en/DECISIONS.md", "docs/zh-CN/DECISIONS.md")
 RECORDS = (BUILD_MEMORY, ERROR_LOG, *DECISIONS, "CHANGELOG.md")
+# Append-only records keep the formulas they were written with.
+MATH_RECORDS = ("BUILD_MEMORY.md", "ERROR_LOG.md", "DECISIONS.md")
 LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_DOCS + (
     "docs/en/ASSURANCE.md", "docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md",
     "docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md",
@@ -363,6 +365,26 @@ def check_build(root, config):
     return errors, environments
 
 
+def math_errors(text):
+    """Formulas that GitHub refuses or changes before it draws them."""
+    errors, fence = [], None
+    for number, line in enumerate(text.splitlines(), 1):
+        mark = re.match(r"\s*(```+|~~~+)(\w*)", line)
+        if mark:
+            fence = None if fence is not None else mark[2]
+            continue
+        formulas = [line] if fence == "math" else re.findall(r"\$`([^`]*)`\$", line) if fence is None else []
+        if any(re.search(r"\\(operatorname|DeclareMathOperator|newcommand|def)\b", formula) for formula in formulas):
+            errors.append((number, "use GitHub-compatible math macros"))
+        if fence is None:
+            if line.lstrip().startswith("|") and any("|" in formula for formula in formulas):
+                errors.append((number, r"write \lvert and \rvert in a table, a bar ends the cell"))
+            prose = re.sub(r"\$`[^`]*`\$|`[^`]*`", "", line)
+            if re.search(r"(?<!\\)\$[^\s$][^$]*\$", prose):
+                errors.append((number, "write inline math as $`...`$, Markdown changes a plain $...$"))
+    return errors
+
+
 def check(root):
     root = Path(root).resolve()
     errors = []
@@ -475,11 +497,13 @@ def check(root):
                                 (root / name).read_text(encoding="utf-8"), re.M | re.S) for name in pair]
         if len(equations[0]) != expected or equations[0] != equations[1] or not all(equations[0]):
             errors.append(f"{pair[0]}: use the same airtime equations in both languages")
-        if any(r"\operatorname" in block for document in equations for block in document):
-            errors.append(f"{pair[0]}: use GitHub-compatible math macros")
         if pair == READMES and any(re.search(r"(?<!\\)\\[ \t]*$", block, re.M)
                                    for document in equations for block in document):
             errors.append(f"{pair[0]}: use double backslashes for aligned math row breaks")
+    for page in sorted({*READMES, *(path.relative_to(root).as_posix() for path in (root / "docs").rglob("*.md"))}):
+        if (root / page).is_file() and not page.endswith(MATH_RECORDS):
+            errors += [f"{page}:{number}: {problem}"
+                       for number, problem in math_errors((root / page).read_text(encoding="utf-8"))]
     header = (root / "include/project_config.h").read_text(encoding="utf-8")
     if not re.search(r'kFirmwareVersion\[\]\s*=\s*"' + re.escape(firmware) + '"', header):
         errors.append("project_config.h: firmware version differs from VERSION")

@@ -1,22 +1,35 @@
 # Figure source register
 
-The [architecture](../research/figures/adaptive-architecture.svg) and
-[frame sequence](../research/figures/adaptive-frame.svg) are original
-project drawings based on the adaptive implementation. The example SFs
-and packet positions illustrate how the code works. They are not
-measurements. The antenna symbol is also original.
+The figures of the README, the protocol page and the configuration page
+are original project drawings:
+[architecture](../research/figures/adaptive-architecture.svg),
+[group choice](../research/figures/rotation.svg),
+[frame](../research/figures/adaptive-frame.svg),
+[airtime](../research/figures/airtime.svg) and
+[memory](../research/figures/firmware-memory.svg). Their times come from
+[model_multiclient.py](../../tools/model_multiclient.py) and
+[lora_airtime.py](../../tools/lora_airtime.py), and the memory sizes from
+the linker output named in [draw.py](../../tools/figures/draw.py). They
+are not RF measurements. The six redrawn paper illustrations below come
+from [references.py](../../tools/figures/references.py). One command draws
+all of them, and a Python test compares the files with the code:
 
-The [group rotation](../research/figures/rotation.svg) and [profile badges](../research/figures/project-profile.svg)
-are original project SVGs. The rotation figure explains the registry cursor and
-the frame phases. The badges name the hardware and tools in plain text.
+```sh
+python -m tools.figures.draw
+python -m tools.figures.draw --check
+```
+
+The experiment plots come from [plots.py](../../tools/experiments/plots.py)
+and the stored summaries. The [profile badges](../research/figures/project-profile.svg)
+name the hardware and tools in plain text.
 
 The listings for [Algorithm 1 (Gateway scheduling)](../../README.md#algorithm-1-gateway-scheduling)
 and [Algorithm 2 (Client delivery)](../../README.md#algorithm-2-client-delivery)
 describe the [adaptive runtime](../../src/app/multiclient_link.cpp)
 and its [wire-v7 authentication checks](../../src/app/secure_link.cpp). Both come from
 one [LaTeX source](../research/figures/adaptive-algorithm.tex). To rebuild
-them from the repository root, use pdfLaTeX with `standalone` and AMS packages,
-and Poppler. This assumes `.pio` exists.
+them from the repository root, use pdfLaTeX with `standalone`, `newtx` and AMS
+packages, and Poppler. This assumes `.pio` exists.
 
 ```sh
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=.pio docs/research/figures/adaptive-algorithm.tex

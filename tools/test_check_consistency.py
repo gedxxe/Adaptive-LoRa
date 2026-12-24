@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from check_consistency import (ADR_FIGURE, AGENT_STATE, ALGORITHM_FIGURES, APPROVED_SETTINGS, ARCHIVE, CLAUDE, LINK_DOCS,
-                               OPERATOR_DOCS, RECORDS, anchors, check, current_text, heading_slug)
+                               OPERATOR_DOCS, RECORDS, anchors, check, current_text, heading_slug, math_errors)
 
 
 class ConsistencyTests(unittest.TestCase):
@@ -241,16 +241,24 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("expected the SF recovery figure" in e for e in check(self.root)))
 
     def test_protocol_pages_share_the_symbolic_reservation(self):
-        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", r"\le \tau_{\mathrm{frame}}", r"\le 15")
+        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", r"\le T_{\mathrm{frame}}", r"\le 15")
         self.assertTrue(any("same airtime equations" in e for e in check(self.root)))
 
     def test_rejects_github_incompatible_operator_macro(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", r"\mathrm{Tail}", r"\operatorname{Tail}")
+        self.mutate("docs/en/SCHEDULED_LINK.md", r"\mathrm{hdr}", r"\operatorname{hdr}")
         self.assertTrue(any("GitHub-compatible math macros" in e for e in check(self.root)))
+
+    def test_inline_math_that_github_changes_is_rejected(self):
+        for text, reason in (("The rate $\\lambda_i$ grows.", "plain"), ("| $`|S|`$ | size |", "bar"),
+                             ("| $`\\lvert S\\rvert`$ | `$HOME/$USER` |", ""), ("```sh\necho $A $B\n```", ""),
+                             ("Use $`\\operatorname{x}`$.", "macros")):
+            with self.subTest(text=text):
+                found = " ".join(problem for _, problem in math_errors(text))
+                self.assertIn(reason, found) if reason else self.assertEqual(found, "")
 
     def test_matching_readmes_can_still_have_invalid_math_row_breaks(self):
         for name in ("README.md", "README.zh-CN.md"):
-            self.mutate(name, r"T_{\rm sym}(s)&=2^s/B,\\", r"T_{\rm sym}(s)&=2^s/B," + "\\")
+            self.mutate(name, r"T_{\mathrm{sym}}(s)&=2^{s}/B,\\", r"T_{\mathrm{sym}}(s)&=2^{s}/B," + "\\")
         self.assertTrue(any("aligned math row breaks" in e for e in check(self.root)))
 
     def test_serial_status_must_match_the_firmware(self):

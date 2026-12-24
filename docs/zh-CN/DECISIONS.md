@@ -860,3 +860,17 @@ pull requests**。工作流使用 `GITHUB_TOKEN` 在该分支上通过 `workflow
 启动 CI。修复版本使例外不再匹配时，审核者在同一个拉取请求中删除该例外。
 合并前检查当前分支的 CI 结果。工作流不会自动合并。
 [CI](../en/CI.md#weekly-python-lock-refresh)
+
+## ADR-108 — 文档统一符号与绘图样式
+
+README、协议页、调度页和算法列表中，每个符号只有一个含义。带下标 *i* 的小写拉丁
+字母表示单个客户端的量，*T* 表示时间，*N* 表示数量，δ 表示保护时间。
+[符号表](SCHEDULED_LINK.md)列出全部符号，算法列表与正文使用相同符号。旧记录保留
+当时的写法。
+
+行内公式写作 ``$`...`$``，独立公式使用 ` ```math `。名称使用 `\mathrm{}`，因为
+GitHub 拒绝 `\operatorname`。表格中使用 `\lvert` 和 `\rvert`。
+`tools/check_consistency.py` 对当前页面检查这些规则。
+
+`tools/figures` 按 IEEE 论文样式绘图：Times 字体、白色背景、细线、固定颜色，图注
+写在文件内。时间和大小取自模型，或注明来源。图与代码不一致时 Python 测试失败。
