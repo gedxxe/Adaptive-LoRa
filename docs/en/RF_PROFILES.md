@@ -202,9 +202,9 @@ reusable headroom, and uniform lattice spacing for both roles.
 The Gateway ceiling uses the largest roster that fits the registry and
 15 s calendar at the configured payload ceiling, with SF7 DATA and SF9
 Requests. Larger SFs and boosted Requests cannot enlarge the roster.
-For limit $A$ and nominal frame charge $F$, the frame count is
-$K=\lfloor(A-T_{\mathrm{watchdog}})/F\rfloor$. The spacing rounds
-$(65\lceil W/64\rceil + T_{\mathrm{frame}})/K$ up to the next lattice
+For limit $`A_{\mathrm{lim}}`$ and nominal frame charge $`T_{\mathrm{tx}}`$, the frame count is
+$`N_{\mathrm{tx}}=\lfloor(A_{\mathrm{lim}}-T_{\mathrm{wd}})/T_{\mathrm{tx}}\rfloor`$. The spacing rounds
+$`(65\,\lceil T_{\mathrm{win}}/64\rceil+T_{\mathrm{frame}})/N_{\mathrm{tx}}`$ up to the next lattice
 point, using microseconds. This leaves time for the last charge in
 the previous frame to expire. Headroom is reserved once and is not
 charged as recurring airtime. Faults and excess charges can defer frames.

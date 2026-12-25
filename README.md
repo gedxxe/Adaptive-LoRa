@@ -16,17 +16,17 @@ In the [32-Client simulation with a Gateway restart](docs/research/DUTY_LIMITED_
 
 ```math
 \begin{aligned}
-T_{\rm sym}(s)&=2^s/B,\\
-T_{\rm air}(L,s)&=\left[20.25+5\max\!\left(0,\left\lceil
-                 \frac{8L+44-4s}{4s}\right\rceil\right)\right]T_{\rm sym}(s),\\
-T_{\rm slot}(i)&=T_{\rm air}(\lambda_i+28+4+16,s_i)+\delta,\\
-T_{\rm ctrl}+T_{\rm data}+rT_{\rm retry}+T_{\rm tail}
-  &\le T_{\rm frame}=15\,\mathrm{s},\\
-T_{\rm air}(L,s)+T_{\rm watchdog}&\le A(t)\quad\text{before SET\_TX}.
+T_{\mathrm{sym}}(s)&=2^{s}/B,\\
+T_{\mathrm{air}}(L,s)&=\left[20.25+5\max\!\left(0,\left\lceil
+                 \frac{8L+44-4s}{4s}\right\rceil\right)\right]T_{\mathrm{sym}}(s),\\
+T_{\mathrm{slot},i}&=T_{\mathrm{air}}(\ell_i+28+4+16,\,s_i)+\delta,\\
+T_{\mathrm{ctrl}}+T_{\mathrm{data}}+N_{\mathrm{r}}T_{\mathrm{retry}}+T_{\mathrm{tail}}
+  &\le T_{\mathrm{frame}}=15\,\mathrm{s},\\
+T_{\mathrm{air}}(L,s)+T_{\mathrm{wd}}&\le A_{\mathrm{rem}}(t).
 \end{aligned}
 ```
 
-For the reference PHY, $B=125$ kHz, $s=7$–$10$, preamble 8, CR 4/5, explicit header and CRC. $L$ is the encoded packet length in bytes. DATA carries $\lambda_i$ application bytes, a 28-byte header, a 4-byte session field and a 16-byte authentication tag. The frame budget includes signed control, guards and $r$ retry rounds. $A(t)$ is the remaining airtime under every active access rule.
+The spreading factor $`s`$ is 7 to 10 and the bandwidth $`B`$ is 125 kHz, with preamble 8, CR 4/5, explicit header and CRC. $`L`$ is the encoded packet length in bytes. DATA carries $`\ell_i`$ application bytes, a 28-byte header, a 4-byte session field and a 16-byte authentication tag. The frame budget includes signed control, the guard times $`\delta`$ and $`N_{\mathrm{r}}=3`$ retry rounds. The radio transmits only when the packet and the 2 s driver watchdog $`T_{\mathrm{wd}}`$ fit into $`A_{\mathrm{rem}}(t)`$, the remaining airtime under every active access rule. [All terms](docs/en/SCHEDULED_LINK.md#airtime-and-slot-budget)
 
 ## Gateway and Client algorithms
 
@@ -40,21 +40,20 @@ the roster only after timely Beacon completion. [LaTeX source](docs/research/fig
 
 
 <details>
-<summary>Algorithm 1 symbols and operators</summary>
+<summary>Algorithm 1 symbols</summary>
 
 | Symbol | Meaning |
 |---|---|
-| $\Upsilon,\iota$ | Registered positions and one Client's position. |
-| $\boldsymbol{\sigma},\upsilon$ | Per-Client Request and reserved DATA SFs, and the DATA byte ceiling. |
-| $\phi,\nu,\Xi_\iota$ | Lattice frame, proposed sent-turn number, and Client poll/delivery history. |
-| $\Omega_{\rm sweep},\omega,\rho$ | Compute the reference cyclic sweep with the same SFs and ceiling. $\omega$ is its length in sent turns. After $\rho$ turns of waiting, a Client has priority. |
-| $\Psi$ | Extract the six statistics below from the history. |
-| $\theta_\iota,\gamma_\iota,\delta_\iota$ | Smoothed fraction of polls that yielded a valid Request, bounded mean poll gap, and frames since the last poll. The mean-gap cap uses $\omega$ to limit estimator decay after sparse polling. |
-| $\alpha_\iota,\pi_\iota,\nu_\iota$ | Frames since accepted DATA, smoothed probability of acceptance given a valid Request, and sent turns since the Client's last poll. |
-| $\widehat{\lambda}_\iota,\eta_\iota$ | Estimated rate per lattice frame and probability of getting a valid Request if polled now. $\operatorname{clip}_{[a,b]}$ restricts the rate to the indicated interval. |
-| $\zeta_{\rm P},\zeta_\iota$ | Mean age of the newest Poisson arrival in the gap, given at least one arrival. Cap the estimate at $\alpha_\iota$. |
-| $\xi_\iota,\chi_\iota,\kappa_\iota,\Theta$ | Default squared-age gain score, priority flag, ranking key, and candidate list. $\operatorname{lexsort}_{\downarrow}$ orders keys largest first. For overdue positions the score is suppressed so positions waiting longest go first. Registry order breaks ties. |
-| $\Omega,\Omega',\mu,\tau,\Theta_{\rm time}$ | Accepted roster, trial roster, maximum of eight positions, 15 s frame duration, and full frame reservation including control, DATA, retries, guards and tail. $\operatorname{sort}_{\uparrow}$ orders roster positions by ID for the Beacon. |
+| $`i`$, $`N`$, $`k`$ | Position of a Client in the registry, number of positions, lattice frame. |
+| $`s_i`$, $`s_i^{\mathrm{R}}`$, $`\ell_{\max}`$ | Reserved DATA SF, Request SF and the DATA byte ceiling. |
+| $`W`$, $`R`$ | Length of the reference cyclic sweep in sent turns, with the same SFs and ceiling. After $`R`$ turns of waiting, a Client has priority. |
+| $`n_i`$, $`m_i`$, $`g_i`$, $`r_i`$, $`d_i`$ | Decayed counts of polls, polls that brought a valid Request, frames between polls, Requests and accepted DATA. |
+| $`\phi_i`$, $`\tilde{g}_i`$ | Smoothed share of polls that brought a Request, and the mean poll gap. $`W`$ caps the gap, because a rarely polled Client would otherwise look idle. $`g_0`$ is 1 frame. |
+| $`\hat{\lambda}_i`$, $`q_i`$, $`p_i`$ | Estimated arrival rate per frame, limited to the stated interval. Probability that a poll now brings a Request. Probability that a Request ends in accepted DATA. |
+| $`x_i`$, $`h_i`$, $`w_i`$ | Frames since the last poll, frames since the last accepted DATA, sent turns since the last poll. |
+| $`z_i`$ | Expected age of the newest waiting sample of a Poisson source, given at least one arrival. |
+| $`I_i`$, $`f_i`$, $`\kappa_i`$ | Index, priority flag and sort key. Among Clients with priority the longest wait goes first. Registry order breaks ties. |
+| $`\mathcal{S}_k`$, $`G`$, $`T_{\mathrm{res}}`$ | Roster, its limit of eight positions, and the full frame reservation with control, DATA, retries, guards and tail. |
 
 The score uses time since the last accepted DATA as a proxy. The turn bound
 applies within a session to Beacon opportunities. Packet delivery and elapsed service time also depend on link success and available airtime. [Estimator derivation and limits](docs/research/FRESHNESS_SCHEDULING.md#algorithm)
@@ -68,7 +67,7 @@ applies within a session to Beacon opportunities. Packet delivery and elapsed se
 
 <img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Verify the Beacon, match the Grant to the current Request, send DATA, and check feedback." width="520">
 
-[Symbols and operators for Client delivery](docs/en/SCHEDULED_LINK.md#algorithm-notation)
+[Steps and names](docs/en/SCHEDULED_LINK.md#algorithm-notation)
 
 </details>
 

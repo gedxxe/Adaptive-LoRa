@@ -5627,3 +5627,28 @@ the CI workflow and tool sources on that base.
 - H23 tracks the owner's GitHub Actions PR creation setting and first
   refresh PR. Delete the Pillow exception when the lock changes to a
   version without the advisory. [CI](CI.md#weekly-python-lock-refresh)
+
+## Iteration 086 formula, notation and figure audit
+
+- Scope: documents, figures, host tools. Firmware, wire version, PHY and
+  NVS schema stay unchanged. ADR-108 and ERR-163.
+- Each formula of the README, the protocol page and the scheduler page was
+  compared with the code that computes it: airtime, slot time, reservation,
+  sweep, packet sizes, poll estimator, index, revisit bound, Kalman and EWMA
+  filter, SF thresholds and rolling airtime budget. The frame table was
+  computed again from the formulas and gave the same values.
+- The text of F5 and F6 was read for the index. The text of R1, R2 and R4
+  was read for the six illustrations.
+- The default image `heltec_wifi_lora_32_V3_secure` was built at commit
+  `a59b59b` for the memory figure: 58,624 B static RAM and 472,584 B flash.
+  The linker sizes add up to the 524,288 B of internal SRAM. Heap use at run
+  time is NOT MEASURED.
+- The experiment plots were drawn again from the stored summaries of
+  Iteration 059. With the old plotter the curves of all ten sweep figures had
+  the same coordinates as the published ones. The new plotter reads the same
+  rows. It draws no line between the levels of a factor, because they are
+  categories.
+- The Python suite returned 0 with 274/274 tests, on Windows with Python
+  3.13, and the PlatformIO Python for the two suites that need its packages.
+  [Python suite](../../logs/test/iteration-086-python.log)
+- No device was used. RF timing and heap use are NOT MEASURED.

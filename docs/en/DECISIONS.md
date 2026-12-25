@@ -1436,3 +1436,22 @@ one automation branch and open or update one PR with the version changes
 and OSV output. The workflow uses `GITHUB_TOKEN` to dispatch CI on the
 branch. A reviewer removes a stale exception in the same PR and reviews
 the current CI result before merging. [CI](CI.md#weekly-python-lock-refresh)
+
+## ADR-108 — One notation and one drawing style for the documents
+
+Each symbol has one meaning in the README, the protocol page, the
+scheduler page and the algorithm listings. Lower-case Latin letters with
+the index *i* are values of one Client, *T* is a time, *N* a count and δ
+a guard. The [symbol table](SCHEDULED_LINK.md) lists them. The listings
+use the same symbols as the text. Older records keep the notation they
+were written with.
+
+Write inline formulas as ``$`...`$`` and blocks as ` ```math `. Use
+`\mathrm{}` for names, because GitHub refuses `\operatorname`. Use
+`\lvert` and `\rvert` in tables. `tools/check_consistency.py` enforces
+these rules on the current pages.
+
+`tools/figures` draws the figures in the style of an IEEE paper: Times,
+white background, thin lines, fixed colours and a caption in the file.
+Sizes and times are read from the model or named with their source. A
+Python test fails when a figure differs from its code.

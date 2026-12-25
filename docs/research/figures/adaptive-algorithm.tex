@@ -1,69 +1,86 @@
-\documentclass[11pt,multi=algorithm,border=6pt]{standalone}
-\usepackage{amsmath,amssymb}
+% Algorithms 1 to 3. Symbols: docs/en/SCHEDULED_LINK.md and docs/research/FRESHNESS_SCHEDULING.md.
+% Build: pdflatex adaptive-algorithm.tex, then pdftocairo -png -r 300, one page for each listing.
+\documentclass[10pt,multi=algorithm,border=6pt]{standalone}
+\usepackage{amsmath}
+\usepackage{newtxtext,newtxmath}
 
+\newcounter{step}
 \newenvironment{algorithm}[2]{%
-  \begin{minipage}{270pt}
-  \raggedright\setlength{\parindent}{0pt}\setlength{\parskip}{3pt}%
+  \begin{minipage}{322pt}\setcounter{step}{0}%
+  \raggedright\setlength{\parindent}{0pt}\setlength{\parskip}{2.4pt}%
   \hrule height .8pt\vspace{4pt}%
-  {\large\textbf{Algorithm #1}\enspace #2\par}%
-  \vspace{3pt}\hrule height .45pt\vspace{5pt}%
-}{\par\vspace{5pt}\hrule height .8pt\end{minipage}}
-\newcommand{\State}[1]{\noindent #1\par}
-\newcommand{\Indent}[1]{\hspace*{1em}#1\par}
+  {\textbf{Algorithm #1}\enspace #2\par}%
+  \vspace{3pt}\hrule height .4pt\vspace{4pt}%
+}{\par\vspace{4pt}\hrule height .8pt\end{minipage}}
+\newcommand{\Input}[1]{\textbf{Input:} #1\par}
+\newcommand{\Output}[1]{\textbf{Output:} #1\par\vspace{2pt}}
+\newcommand{\Line}[2]{\refstepcounter{step}\hangindent=\dimexpr19pt+#1em+1em\relax\hangafter=1
+  \makebox[14pt][r]{\footnotesize\arabic{step}:}\hspace*{5pt}\hspace*{#1em}#2\par}
 \newcommand{\If}{\textbf{if}\enspace}
+\newcommand{\Then}{\enspace\textbf{then}\enspace}
+\newcommand{\Else}{\textbf{else}\enspace}
+\newcommand{\Elif}{\textbf{else if}\enspace}
 \newcommand{\For}{\textbf{for}\enspace}
+\newcommand{\Do}{\enspace\textbf{do}}
 \newcommand{\Return}{\textbf{return}\enspace}
-\newcommand{\lex}{\operatorname{lexsort}}
+\newcommand{\Und}{\enspace\textbf{and}\enspace}
+\newcommand{\Oder}{\enspace\textbf{or}\enspace}
+\newcommand{\Call}[1]{\textsc{#1}}
+\newcommand{\Out}[1]{\textsf{\small #1}}
 \newcommand{\clip}{\operatorname{clip}}
 
 \begin{document}
-\begin{algorithm}{1}{FRESHNESS group selection}
-  \State{$\omega\gets\Omega_{\rm sweep}(\boldsymbol{\sigma},\upsilon),\quad
-    \rho\gets\max(2,2\omega)$}
-  \State{\For $\iota\in\Upsilon$}
-  \Indent{$(\theta_\iota,\gamma_\iota,\delta_\iota,\alpha_\iota,
-    \pi_\iota,\nu_\iota)\gets\Psi(\Xi_\iota,\phi,\nu,\omega)$}
-  \Indent{$\widehat{\lambda}_\iota\gets
-    \clip_{[10^{-4},2]}(-\ln(1-\theta_\iota)/\gamma_\iota)$}
-  \Indent{$\eta_\iota\gets 1-\exp(-\widehat{\lambda}_\iota\delta_\iota)$}
-  \Indent{$\zeta_\iota\gets
-    \min(\alpha_\iota,\zeta_{\rm P}(\widehat{\lambda}_\iota,\delta_\iota))$}
-  \Indent{$\xi_\iota\gets\widehat{\lambda}_\iota\eta_\iota\pi_\iota
-    \max(0,\alpha_\iota^2-\zeta_\iota^2)$}
-  \Indent{$\chi_\iota\gets\mathbf{1}[\nu_\iota\ge\rho],\quad
-    \kappa_\iota\gets(\chi_\iota,(1-\chi_\iota)\xi_\iota,\nu_\iota,-\iota)$}
-  \State{$\Theta\gets\lex_{\downarrow}(\kappa),\quad\Omega\gets\varnothing$}
-  \State{\For $\iota\in\Theta$}
-  \Indent{$\Omega'\gets\Omega\cup\{\iota\}$}
-  \Indent{\If $|\Omega'|\le\mu\ \land\
-    \Theta_{\rm time}(\Omega',\boldsymbol{\sigma},\upsilon)\le\tau$
-    \quad $\Omega\gets\Omega'$}
-  \State{\Return $\operatorname{sort}_{\uparrow}(\Omega)$}
+\begin{algorithm}{1}{FRESHNESS group selection at the Gateway}
+  \Input{poll history of each position $i=1,\dots,N$; SFs $s_i,s_i^{\mathrm R}$; ceiling $\ell_{\max}$}
+  \Output{roster $\mathcal S_k$ of frame $k$}
+  \Line{0}{$W\gets\Call{RotationSweep}(s,s^{\mathrm R},\ell_{\max}),\quad R\gets\max(2,2W)$}
+  \Line{0}{\For $i=1,\dots,N$\Do}
+  \Line{1}{$\phi_i\gets(m_i+0.5)/(n_i+1),\quad\tilde g_i\gets\min\bigl((g_i+g_0)/(n_i+1),\,W\bigr)$}
+  \Line{1}{$\hat\lambda_i\gets\clip_{[10^{-4},2]}\bigl(-\ln(1-\phi_i)/\tilde g_i\bigr)$}
+  \Line{1}{$q_i\gets1-e^{-\hat\lambda_ix_i},\quad p_i\gets(d_i+1)/(r_i+2)$}
+  \Line{1}{$z_i\gets\min\bigl(h_i,\,1/\hat\lambda_i-x_ie^{-\hat\lambda_ix_i}/(1-e^{-\hat\lambda_ix_i})\bigr)$}
+  \Line{1}{$I_i\gets\hat\lambda_i\,q_i\,p_i\max(0,h_i^2-z_i^2)$}
+  \Line{1}{$f_i\gets\mathbf 1[w_i\ge R],\quad\kappa_i\gets(f_i,\,(1-f_i)I_i,\,w_i,\,-i)$}
+  \Line{0}{$\mathcal S_k\gets\varnothing$}
+  \Line{0}{\For $i$ in descending lexicographic order of $\kappa_i$\Do}
+  \Line{1}{\If $|\mathcal S_k\cup\{i\}|\le G$\Und$T_{\mathrm{res}}(\mathcal S_k\cup\{i\})\le T_{\mathrm{frame}}$\Then$\mathcal S_k\gets\mathcal S_k\cup\{i\}$}
+  \Line{0}{\Return $\mathcal S_k$ in ascending order of the Client ID}
 \end{algorithm}
 
-\begin{algorithm}{2}{Client delivery}
-  \State{$\beta\gets\Phi_{\rm beacon}(),\quad\Delta\gets\Delta_{\rm head}()$}
-  \State{\If $\neg\Phi_{\rm turn}(\beta,\iota,\Delta)$ \quad \Return $\bot$}
-  \State{\If $|\Delta|>\upsilon_\iota$ \quad \Return $\Phi_{\rm N}$}
-  \State{\If $\neg\Phi_{\rm air}(|\Delta|)$ \quad \Return $\bot$}
-  \State{$\Gamma\gets\Gamma_{\rm rx}(\beta,\Delta),\ \epsilon\gets0,\ \Pi_{-1}\gets\{\iota\}$}
-  \State{\If $\Gamma=\bot$ \quad \Return $\bot$}
-  \State{\For $\vartheta=0,\ldots,\varrho$}
-  \Indent{$\varphi_\vartheta\gets\Phi_{\rm tx}(\Gamma,\Delta,\vartheta,\Pi_{\vartheta-1}),
-    \quad\epsilon\gets\epsilon\lor\varphi_\vartheta$}
-  \Indent{$(\Xi_\vartheta,\Pi_\vartheta,\chi_\vartheta)\gets\Pi_{\rm rx}(\Gamma,\vartheta)$}
-  \Indent{\If $\epsilon\land \iota\in\Xi_\vartheta$
-    \quad \Return $\Phi_{\rm A}$}
-  \State{\If $\neg\epsilon$ \quad \Return $\bot$}
-  \State{\If $\chi_\varrho$ \quad \Return $\Phi_{\rm M}$}
-  \State{\Return $\Phi_{\rm U}$}
+\begin{algorithm}{2}{Delivery of one record at Client $i$}
+  \Output{result of this turn}
+  \Line{0}{$\mathit{beacon}\gets\Call{ReceiveBeacon}(),\quad D\gets\Call{OldestRecord}()$}
+  \Line{0}{\If\textbf{not}\enspace$\Call{MyTurn}(\mathit{beacon},i,D)$\Then\Return\Out{PENDING}}
+  \Line{0}{\If$|D|>\ell_i$\Then\Return\Out{NOT\_ADMITTED}}
+  \Line{0}{\If\textbf{not}\enspace$\Call{ReserveAirtime}(D)$\Then\Return\Out{PENDING}}
+  \Line{0}{$\mathit{grant}\gets\Call{RequestGrant}(\mathit{beacon},D)$}
+  \Line{0}{\If$\mathit{grant}=\varnothing$\Then\Return\Out{PENDING}}
+  \Line{0}{$\mathit{sent}\gets0,\quad\mathcal R\gets\{i\}$}
+  \Line{0}{\For$a=0,\dots,N_{\mathrm r}$\Do}
+  \Line{1}{\If$i\in\mathcal R$\Und$\Call{SendData}(\mathit{grant},D,a)$\Then$\mathit{sent}\gets1$}
+  \Line{1}{$(\mathcal A,\mathcal R,v)\gets\Call{ReceiveBitmap}(\mathit{grant},a)$}
+  \Line{1}{\If$\mathit{sent}=1$\Und$i\in\mathcal A$\Then\Return\Out{ACCEPTED}}
+  \Line{0}{\If$\mathit{sent}=0$\Then\Return\Out{PENDING}}
+  \Line{0}{\If$v=1$\Then\Return\Out{MISSING}\enspace\Else\Return\Out{UNKNOWN}}
 \end{algorithm}
 
-\begin{algorithm}{3}{Gateway SF recovery}
-  \State{$\Sigma\gets\Sigma_{\rm exp}(\Sigma,\varsigma_\iota)$}
-  \State{$\Sigma\gets\Sigma_{\rm receipt}(\Sigma,\varrho_\iota)$}
-  \State{\If $\zeta_\iota\in\{\bot,\Phi_{\rm R}\}$ \quad \Return $(\Sigma,\bot)$}
-  \State{$(\Sigma',\xi_\iota)\gets\Sigma_{\rm review}(\Sigma,\sigma_\iota,\zeta_\iota,\varsigma_\iota)$}
-  \State{\Return $(\Sigma',\xi_\iota)$}
+\begin{algorithm}{3}{Default DATA SF rule at the Gateway, one turn of Client $i$}
+  \Input{outcome $o_i$ at SF $s$, losses $e$ and $e^{\mathrm{miss}}$, filtered SNR $\bar y_i^{\mathrm D}$}
+  \Output{desired SF $s_i^{\mathrm{want}}$ for the next Grant}
+  \Line{0}{$\Call{ExpireTrial}(i),\quad\Call{ApplyReceipt}(i)$}
+  \Line{0}{\If$o_i$ is absent or excluded\Then\Return}
+  \Line{0}{\If a trial of a higher SF is active\Then}
+  \Line{1}{\If$N_{\mathrm{ack}}$ turns passed, or $o_i$ is a loss at $s=10$\Then$\Call{Rollback}(i)$}
+  \Line{1}{\Elif$s=s_i^{\mathrm{want}}$ and $o_i$ is a loss\Then$s_i^{\mathrm{want}}\gets s+1$}
+  \Line{1}{\Return\quad(\textit{otherwise wait for the receipt})}
+  \Line{0}{\If$s\ne s_i^{\mathrm{want}}$\Then\Return\quad(\textit{the airtime budget limits the Grant})}
+  \Line{0}{\If a trial of a lower SF is active, and $o_i$ is not a first-attempt delivery or $N_{\mathrm{ack}}$ turns passed without receipt\Then$\Call{Rollback}(i)$, \Return}
+  \Line{0}{append $e$ to $\mathbf e_i^{\mathrm{loss}}$ and $e^{\mathrm{miss}}$ to $\mathbf e_i^{\mathrm{miss}}$, keep the last $N_{\mathrm{obs}}$}
+  \Line{0}{\If$o_i$ is not a first-attempt delivery\Then$N_i^{\mathrm{first}}\gets0$}
+  \Line{1}{\If$\bigl(e=1\Und\sum_je_{i,j}^{\mathrm{loss}}\ge N_{\mathrm{up}}\bigr)\Oder\bigl(e^{\mathrm{miss}}=1\Und\sum_je_{i,j}^{\mathrm{miss}}\ge N_{\mathrm{up}}\bigr)$}
+  \Line{2}{$\Call{StartTrial}(i,s+1)$ unless SF10 is reached or $N_{\mathrm{cool}}$ still runs}
+  \Line{0}{\Else$N_i^{\mathrm{first}}\gets N_i^{\mathrm{first}}+1$}
+  \Line{1}{\If$N_i^{\mathrm{first}}\ge N_{\mathrm{lock}}$ and a receipt confirms $s$\Then lock $s$}
+  \Line{1}{\If locked, hold over, receipt for $s$, $N_i^{\mathrm{first}}\ge N_{\mathrm{probe}}$ and $\bar y_i^{\mathrm D}\ge\Gamma^{\mathrm{probe}}_{s-1}$\Then$\Call{StartTrial}(i,s-1)$}
 \end{algorithm}
 \end{document}

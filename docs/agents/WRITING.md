@@ -102,6 +102,20 @@ update the Chinese companion in the same change.
   such as Request, Grant, DATA and `APP_PAYLOAD` stay in English.
 - Agent pages in this folder are English only.
 
+## Formulas and figures
+
+- Take symbols from the [symbol table](../en/SCHEDULED_LINK.md#airtime-and-slot-budget).
+  One symbol has one meaning in every page and listing (ADR-108).
+- Write inline formulas as ``$`...`$`` and blocks as ` ```math `. Use
+  `\mathrm{}` for names. GitHub refuses `\operatorname`. Write `\lvert`
+  and `\rvert` in table cells. Look at the page on GitHub before merging.
+- Draw figures with `tools/figures`: Times, white background, thin lines,
+  the fixed colours and a caption in the file. Read times and sizes from
+  the model or name their source. Never draw an invented measurement.
+- When a listing changes, change `adaptive-algorithm.tex` and render the
+  PNG files with the commands of the
+  [figure register](../references/FIGURE_SOURCE_REGISTER.md).
+
 ## Records
 
 Build memory, error and decision entries use the same voice. Write what

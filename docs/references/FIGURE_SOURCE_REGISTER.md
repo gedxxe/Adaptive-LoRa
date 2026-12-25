@@ -1,22 +1,35 @@
 # Figure source register
 
-The [architecture](../research/figures/adaptive-architecture.svg) and
-[frame sequence](../research/figures/adaptive-frame.svg) are original
-project drawings based on the adaptive implementation. The example SFs
-and packet positions illustrate how the code works. They are not
-measurements. The antenna symbol is also original.
+The figures of the README, the protocol page and the configuration page
+are original project drawings:
+[architecture](../research/figures/adaptive-architecture.svg),
+[group choice](../research/figures/rotation.svg),
+[frame](../research/figures/adaptive-frame.svg),
+[airtime](../research/figures/airtime.svg) and
+[memory](../research/figures/firmware-memory.svg). Their times come from
+[model_multiclient.py](../../tools/model_multiclient.py) and
+[lora_airtime.py](../../tools/lora_airtime.py), and the memory sizes from
+the linker output named in [draw.py](../../tools/figures/draw.py). They
+are not RF measurements. The six redrawn paper illustrations below come
+from [references.py](../../tools/figures/references.py). One command draws
+all of them, and a Python test compares the files with the code:
 
-The [group rotation](../research/figures/rotation.svg) and [profile badges](../research/figures/project-profile.svg)
-are original project SVGs. The rotation figure explains the registry cursor and
-the frame phases. The badges name the hardware and tools in plain text.
+```sh
+python -m tools.figures.draw
+python -m tools.figures.draw --check
+```
+
+The experiment plots come from [plots.py](../../tools/experiments/plots.py)
+and the stored summaries. The [profile badges](../research/figures/project-profile.svg)
+name the hardware and tools in plain text.
 
 The listings for [Algorithm 1 (Gateway scheduling)](../../README.md#algorithm-1-gateway-scheduling)
 and [Algorithm 2 (Client delivery)](../../README.md#algorithm-2-client-delivery)
 describe the [adaptive runtime](../../src/app/multiclient_link.cpp)
 and its [wire-v7 authentication checks](../../src/app/secure_link.cpp). Both come from
 one [LaTeX source](../research/figures/adaptive-algorithm.tex). To rebuild
-them from the repository root, use pdfLaTeX with `standalone` and AMS packages,
-and Poppler. This assumes `.pio` exists.
+them from the repository root, use pdfLaTeX with `standalone`, `newtx` and AMS
+packages, and Poppler. This assumes `.pio` exists.
 
 ```sh
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=.pio docs/research/figures/adaptive-algorithm.tex
@@ -41,21 +54,21 @@ The source files are retained locally and are outside the publication tree.
 
 | Ref. | Figure | Original caption | PDF index | Printed page | Section | License and use | Asset | Adaptation | Firmware or host mapping |
 |---|---:|---|---:|---|---|---|---|---|---|
-| R1 | 1 | A collection of superframes spanning different SFs and payload ranges (PL1–k). | 2 | 148 | §§3.1–3.2 | CC BY-NC-ND 4.0 (paper). Original SVG only. | [asset](figures/tsvp/tsvp-superframe-redrawn.svg) | Modified. Single-radio serial plan | tools/tdma_feasibility.py::schedule_budget (host budget) |
-| R1 | 2 | Structure of a superframe for payload range 𝑖 in the TS-VP-LoRa scheme. | 3 | 149 | §3.2 | CC BY-NC-ND 4.0 (paper). Original SVG only. | [asset](figures/tsvp/tsvp-superframe-redrawn.svg) | Modified. Measured guard inputs | tools/tdma_feasibility.py::schedule_budget (guard input only) |
+| R1 | 1 | A collection of superframes spanning different SFs and payload ranges (PL1–k). | 2 | 148 | §§3.1–3.2 | CC BY-NC-ND 4.0 (paper). Original SVG only. | [asset](figures/tsvp/tsvp-superframe-redrawn.svg) | Modified. Single-radio serial plan | [model_multiclient.py](../../tools/model_multiclient.py) computes the frame budget |
+| R1 | 2 | Structure of a superframe for payload range 𝑖 in the TS-VP-LoRa scheme. | 3 | 149 | §3.2 | CC BY-NC-ND 4.0 (paper). Original SVG only. | [asset](figures/tsvp/tsvp-superframe-redrawn.svg) | Modified. Measured guard inputs | [model_multiclient.py](../../tools/model_multiclient.py) adds the guards of each slot |
 | R1 | 3 | Structure of beacons in the TS-VP-LoRa scheme. | 4 | 150 | §3.2 | CC BY-NC-ND 4.0 (paper). Original SVG only. | [asset](figures/tsvp/tsvp-beacon-redrawn.svg) | Modified. Versioned schedule and per-frame grant | [multiclient_link.cpp](../../src/app/multiclient_link.cpp) sends and validates the signed v7 Beacon. The v2 implementation remains in the tag `v0.2.0-alpha.7`. |
 | R2 | 3 | The system model of the considered LoRa network. | 7 | 8 | §3.1 | © 2023 Elsevier B.V., all rights reserved. Original SVG only. | [asset](figures/blind-adr/blind-adr-frame-redrawn.svg) | Comparator. Mobile concentrator network | [sx1262_hardware.cpp](../../src/common/radio/sx1262_hardware.cpp) `Sx1262Hardware::begin selects one PHY` |
 | R2 | 4 | Time-slotted frame structure of proposed scheme. | 8 | 9 | §3.2 | © 2023 Elsevier B.V., all rights reserved. Original SVG only. | [asset](figures/blind-adr/blind-adr-frame-redrawn.svg) | Modified. Gateway slot assignment, no random slots | [multiclient_link.cpp](../../src/app/multiclient_link.cpp) grants exact-length slots and a DATA SF per Client. |
 | R2 | 5 | The variation of RSSI with respect to the distance from GW. | 10 | 11 | §4 | © 2023 Elsevier B.V., all rights reserved. Original SVG only. | [asset](figures/blind-adr/blind-adr-sf-selection-redrawn.svg) | Modified. Measured link evidence, no distance model | [radio_driver.cpp](../../src/common/radio/radio_driver.cpp) `RadioDriver::poll collects RX metrics` |
-| R2 | 6 | The distribution of SFs with regarding to distance from GW. | 10 | 11 | §4 | © 2023 Elsevier B.V., all rights reserved. Original SVG only. | [asset](figures/blind-adr/blind-adr-sf-selection-redrawn.svg) | Comparator. No published SF thresholds | [radio_config.h](../../include/radio_config.h) `phy::dataSf` (fixed M2 value) |
+| R2 | 6 | The distribution of SFs with regarding to distance from GW. | 10 | 11 | §4 | © 2023 Elsevier B.V., all rights reserved. Original SVG only. | [asset](figures/blind-adr/blind-adr-sf-selection-redrawn.svg) | Comparator. No published SF thresholds | [adr_policy.cpp](../../src/app/adr_policy.cpp) selects SF7 to SF10 from the uplink margin |
 | R3 | 1 | Architecture and Concurrency Limits of a COTS LoRa Gateway. | 5 | 10:6 | §3 | CC BY 4.0. Attributed original crop. | [asset](figures/lorahart/lorahart-fig-01-gateway.png) | Adopted principle. Half-duplex sequencing | [radio_driver.cpp](../../src/common/radio/radio_driver.cpp) `RadioDriver::receive/transmit/poll` |
 | R3 | 2 | LoRaHART Super-frame Structure. | 8 | 10:9 | §5 | CC BY 4.0. Attributed original crop. | [asset](figures/lorahart/lorahart-fig-02-superframe.png) | Modified. Serialized uplinks and deterministic retry slots | [multiclient_protocol.h](../../src/common/protocol/multiclient_protocol.h) defines the slot calendar and retry pool. |
 | R3 | 3 | Multicast Acknowledgment. | 9 | 10:10 | §5 | CC BY 4.0. Attributed original crop. | [asset](figures/lorahart/lorahart-fig-03-ack-bitmap.png) | Modified. Schedule-order bitmap and version binding | [multiclient_protocol.cpp](../../src/common/protocol/multiclient_protocol.cpp) validates the bitmap, and the Client checks the session and round fields. |
-| R4 | 1 | Dividing the field into overlapping coronas with variable SFs. | 2 | 12286 | §III-A (introduced in §III) | © 2024 IEEE, personal use. Republication/redistribution requires permission. Original SVG only. | [asset](figures/ats-lora/ats-corona-redrawn.svg) | Comparator. Geographic SF zones not adopted | [radio_config.h](../../include/radio_config.h) `phy::dataSf remains fixed` |
+| R4 | 1 | Dividing the field into overlapping coronas with variable SFs. | 2 | 12286 | §III-A (introduced in §III) | © 2024 IEEE, personal use. Republication/redistribution requires permission. Original SVG only. | [asset](figures/ats-lora/ats-corona-redrawn.svg) | Comparator. Geographic SF zones not adopted | No zones. The Gateway selects the SF of each Client |
 | R4 | 2 | Equal radius-based corona (ERBC) mode example of Corona Cᵢ with radius Rᵢ. | 3 | 12287 | §III-A.1 | © 2024 IEEE, personal use. Republication/redistribution requires permission. Original SVG only. | [asset](figures/ats-lora/ats-corona-redrawn.svg) | Comparator. Equal radial increments | No coordinate-based allocator |
 | R4 | 3 | Equal area-based corona (EABC) mode example of Corona Cᵢ with radius Rᵢ. | 4 | 12288 | §III-A.2 | © 2024 IEEE, personal use. Republication/redistribution requires permission. Original SVG only. | [asset](figures/ats-lora/ats-corona-redrawn.svg) | Comparator. Equal-area rings | No coordinate-based allocator |
-| R4 | 4 | Equal area-based sector (EABS) mode example of Corona Cᵢ with radius Rᵢ. | 4 | 12288 | §III-A.3 | © 2024 IEEE, personal use. Republication/redistribution requires permission. Original SVG only. | [asset](figures/ats-lora/ats-corona-redrawn.svg) | Comparator. Equal-area sectors | No coordinate-based allocator |
-| R4 | 6 | Comparison between the frame sizes of ATS-LoRa protocol in ERBC, EABC, and EABS modes and SBTS-LoRa protocol [13]. (a) ATS-LoRa Protocol. (b) SBTS-LoRa Protocol. | 6 | 12290 | §III-B; presented on §IV opening page | © 2024 IEEE, personal use. Republication/redistribution requires permission. Original SVG only. | [asset](figures/ats-lora/ats-frame-allocation-redrawn.svg) | Comparator. Frame budgeting without geographic allocation | tools/tdma_feasibility.py::schedule_budget (host budget only) |
+| R4 | 4 | Equal area-based sector (EABS) mode example of Corona Cᵢ with radius Rᵢ. | 4 | 12288 | §III-A.3 | © 2024 IEEE, personal use. Republication/redistribution requires permission. Original SVG only. | [asset](figures/ats-lora/ats-corona-redrawn.svg) | Comparator. Sectors of equal angle | No coordinate-based allocator |
+| R4 | 6 | Comparison between the frame sizes of ATS-LoRa protocol in ERBC, EABC, and EABS modes and SBTS-LoRa protocol [13]. (a) ATS-LoRa Protocol. (b) SBTS-LoRa Protocol. | 6 | 12290 | §III-B; presented on §IV opening page | © 2024 IEEE, personal use. Republication/redistribution requires permission. Original SVG only. | [asset](figures/ats-lora/ats-frame-allocation-redrawn.svg) | Comparator. Frame budgeting without geographic allocation | [model_multiclient.py](../../tools/model_multiclient.py) computes the frame budget |
 
 ## Source identity and reproduction
 

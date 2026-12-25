@@ -2855,3 +2855,32 @@ for review. Remove the exception when it no longer matches.
 [Baseline scan](../../logs/test/iteration-085-osv-baseline.log) ·
 [Updated scan](../../logs/test/iteration-085-osv-live.log) ·
 [Regression tests](../../logs/test/iteration-085-osv-green.log)
+
+## ERR-163 — Documents explained the index wrongly and GitHub refused formulas
+
+Severity LOW, documentation only. Status CLOSED —
+VERIFIED on the host. Iteration 086. The code was correct in every case.
+
+1. The scheduler page called $`h_i^2-z_i^2`$ the continuous form of the
+   Max-Weight term of F6, and twice the age area that a delivery removes.
+   Both are wrong. F6 uses a linear Lyapunov function and gets
+   $`\beta_i p_i(h_i-z_i)`$. F5 uses a quadratic one and gets
+   $`\alpha_i p_i h_i(h_i+2)`$. The term of this project is the decrease of
+   $`h_i^2`$ at a delivery. No paper proves a bound for this combination.
+2. The text said that all four history weights decay per poll. The weights
+   of Requests and deliveries decay per Request.
+3. The frame figure and the architecture figure showed a group with SF7,
+   SF8 and SF9 DATA. That group needs 15.332 s and does not fit the frame of
+   15 s. The figures now show SF7, SF7 and SF8, 14.100 s.
+4. Algorithm 3 left out the rollback after a loss at SF10 and the Grants
+   that the airtime budget limits.
+5. Several symbols had two or three meanings, and the listings used other
+   letters than the text.
+6. GitHub refused `\operatorname`, and Markdown changed `\,` and `\{`
+   inside plain `$...$`, so products appeared with commas.
+7. The illustration of ATS-LoRa divided the EABS mode by angle and
+   distance. The paper divides it by angle only. The Blind ADR
+   illustration still named a fixed SF7 firmware.
+
+The consistency check now rejects the formula forms of item 6, and tests
+compare the estimator formulas and the figures with the code.

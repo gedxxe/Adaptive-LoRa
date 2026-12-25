@@ -22,14 +22,14 @@ factor and payload range. Slot length includes two guard intervals. The
 channel-hopping rule distributes payload ranges across the available channels.
 Figures 1–3 cover the superframe collection, one superframe and beacon fields.
 
-![Project illustration of payload and SF inputs to a slot budget](figures/tsvp/tsvp-superframe-redrawn.svg)
+![Slots for payload ranges in TS-VP-LoRa and exact slots in Adaptive-LoRa](figures/tsvp/tsvp-superframe-redrawn.svg)
 
-![Project illustration of beacon information flow](figures/tsvp/tsvp-beacon-redrawn.svg)
+![Fields of the TS-VP-LoRa beacon and of the Adaptive-LoRa beacon](figures/tsvp/tsvp-beacon-redrawn.svg)
 
 Both SVGs are project illustrations based on R1 §§3.1–3.3. Adaptive-LoRa
 adopts beacon-referenced scheduling and budgets time for the payload and
-guard. The proposed gateway serializes radio operations on one SX1262.
-Parallel payload/SF planes and channel hopping are excluded from that design.
+guard. Its Gateway serializes radio operations on one SX1262, so it has no
+parallel payload or SF planes and no channel hopping.
 R1 evaluates its scheme in simulation and its comparison does not schedule
 data ACKs. Adaptive-LoRa implements beacon-anchored, exact-length slots.
 
@@ -47,15 +47,16 @@ The system model assumes an SX1301 multichannel gateway and makes use of
 concurrent SF reception. Figures 3–4 show the topology and frame, and
 Figures 5–6 show modeled RSSI and SF variation with distance.
 
-![Project illustration of synchronization and node-local slot choice](figures/blind-adr/blind-adr-frame-redrawn.svg)
+![Random slots in Blind ADR and granted slots in Adaptive-LoRa](figures/blind-adr/blind-adr-frame-redrawn.svg)
 
-![Project illustration comparing beacon RSSI selection with gateway-controlled adaptation](figures/blind-adr/blind-adr-sf-selection-redrawn.svg)
+![SF choice in the device and SF choice in the Gateway](figures/blind-adr/blind-adr-sf-selection-redrawn.svg)
 
-Both SVGs are project illustrations based on R2 §§3–4. Adaptive-LoRa uses
-gateway uplink RSSI, SNR and delivery evidence for offline analysis. A
-versioned on-air change with a common control PHY is planned. The
-node-local SF choice, distance thresholds and randomized slots describe
-the reference system. The diagrams contain no paper measurements.
+Both SVGs are project illustrations based on R2 §§3–4. In Adaptive-LoRa
+the Gateway chooses the DATA SF of each Client between SF7 and SF10 from
+the uplink SNR and the losses, and sends it in the signed Grant
+([ADR rules](../en/SCHEDULED_LINK.md#adaptation-and-recovery)). The SF choice in the device, the
+RSSI table and the random slots describe the reference system. The
+diagrams contain no paper measurements.
 
 ## R3 · LoRaHART
 
@@ -110,9 +111,9 @@ slot opportunities. Estimated demand and airtime affect the frame size.
 Figures 1–4 show the allocation geometry. Figure 6 compares frame sizes
 for the proposed modes and the paper’s baseline.
 
-![Project comparison of the three geographic groupings](figures/ats-lora/ats-corona-redrawn.svg)
+![Three ways to divide one corona of ATS-LoRa: equal width, equal area and equal angle](figures/ats-lora/ats-corona-redrawn.svg)
 
-![Project illustration of location-based frame allocation](figures/ats-lora/ats-frame-allocation-redrawn.svg)
+![Frame size from the position in ATS-LoRa and from the request in Adaptive-LoRa](figures/ats-lora/ats-frame-allocation-redrawn.svg)
 
 Both SVGs are project illustrations based on R4 §III and Fig. 6. For
 Adaptive-LoRa the paper is a **comparator** for frame budgeting. Geographic

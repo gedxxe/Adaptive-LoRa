@@ -140,6 +140,16 @@ SF, with each group inside the frame. A larger ceiling puts fewer
 Clients in a frame, so a sweep takes longer. The
 [capacity tables](SCHEDULED_LINK.md#frame-capacity) use 32 B.
 
+![Internal SRAM, static runtime object and flash of the default firmware image](../research/figures/firmware-memory.svg)
+
+The application allocates nothing on the heap in its hot paths. One static
+object of 37,248 B holds every buffer, so a build that links also fits.
+The heap region serves the task stacks, the drivers, NVS and Mbed TLS.
+`event=SECURITY_MEMORY` reports the free heap, its lowest value and the
+unused stack of the loop task. These three values are NOT MEASURED on this
+release. The build stops when static RAM passes 61,440 B or the program
+passes 524,288 B. [Budget](CI.md)
+
 ## Effective configuration
 
 At boot and on `status` the firmware reports the values it runs with:

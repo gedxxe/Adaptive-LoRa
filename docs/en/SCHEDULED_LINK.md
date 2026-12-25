@@ -37,84 +37,84 @@ remain in the Git tag `v0.2.0-alpha.7` (ADR-056).
 
 ## Airtime and slot budget
 
-$\lambda$ counts all bytes presented to the LoRa modem before its PHY
-header and CRC. $\sigma$ is the spreading factor and $\beta$ is the channel
-bandwidth in Hz. The following symbol count includes the modulation
-overhead and coding groups. [Semtech LoRa Calculator](https://www.semtech.com/design-support/lora-calculator)
+One symbol has one meaning on every current page. Decision, error and build
+records keep the symbols of their time. $`L`$ counts
+all bytes that go to the LoRa modem before its PHY header and CRC, $`s`$ is
+the spreading factor and $`B`$ the channel bandwidth in Hz. The numbers in
+the symbol count are those of the SX1261/2 datasheet, section 6.1.4, for
+SF7 to SF12. [Semtech LoRa Calculator](https://www.semtech.com/design-support/lora-calculator)
 
 ```math
 \begin{aligned}
-\tau_{\mathrm{sym}}(\sigma)&=\frac{2^\sigma}{\beta},\\
-\nu_{\mathrm{coded}}(\lambda,\sigma)
+T_{\mathrm{sym}}(s)&=\frac{2^{s}}{B},\\
+n_{\mathrm{code}}(L,s)
   &=\max\!\left(0,\left\lceil
-     \frac{\kappa\lambda-\alpha\sigma+\zeta_0+
-        \zeta_{\mathrm{CRC}}\iota_{\mathrm{CRC}}-
-        \zeta_{\mathrm{IH}}\iota_{\mathrm{IH}}}
-      {\alpha(\sigma-\mu\iota_{\mathrm{DE}})}
+     \frac{8L-4s+28+16\,u_{\mathrm{CRC}}-20\,u_{\mathrm{IH}}}
+          {4\,(s-2\,u_{\mathrm{DE}})}
      \right\rceil\right).
 \end{aligned}
 ```
 
 ```math
 \begin{aligned}
-\nu_{\mathrm{sym}}(\lambda,\sigma)
-  &= \pi+\psi+\xi+\gamma\nu_{\mathrm{coded}}(\lambda,\sigma),\\
-\tau_{\mathrm{air}}(\lambda,\sigma)
-  &= \nu_{\mathrm{sym}}(\lambda,\sigma)\,\tau_{\mathrm{sym}}(\sigma).
+n_{\mathrm{sym}}(L,s)
+  &= n_{\mathrm{pre}}+n_{\mathrm{sync}}+n_0+c\,n_{\mathrm{code}}(L,s),\\
+T_{\mathrm{air}}(L,s)
+  &= n_{\mathrm{sym}}(L,s)\,T_{\mathrm{sym}}(s).
 \end{aligned}
 ```
 
 | Symbol | Meaning | Current profile or formula coefficient |
 |---|---|---|
-| $\kappa$, $\alpha$, $\mu$ | Bits per byte, SF coefficient, LDRO denominator penalty | 8, 4, 2 |
-| $\zeta_0$, $\zeta_{\mathrm{CRC}}$, $\zeta_{\mathrm{IH}}$ | Baseline, CRC and implicit-header terms in the symbol numerator | 28, 16, 20 |
-| $\iota_{\mathrm{CRC}}$, $\iota_{\mathrm{IH}}$, $\iota_{\mathrm{DE}}$ | Flags for PHY CRC, implicit header and low-data-rate optimization | 1, 0, 0 for this SF range |
-| $\pi$, $\psi$, $\xi$ | Programmed preamble symbols, fixed synchronization suffix, baseline payload symbols | 8, 4.25, 8 |
-| $\gamma$ | Symbols per coding group, the denominator of the LoRa coding rate | 5 for CR 4/5 |
-| $\beta$, $\sigma_{\mathrm{ctrl}}$, $\sigma_\iota$ | Bandwidth, common control SF, per-Client DATA SF | 125 kHz, SF9, SF7–SF10 |
-| $\sigma_{\mathrm{R},\iota}$ | Request SF of roster position $\iota$ | $\max(\sigma_{\mathrm{ctrl}},\sigma_\iota)$, or SF10 for a silent position |
+| $`u_{\mathrm{CRC}}`$, $`u_{\mathrm{IH}}`$, $`u_{\mathrm{DE}}`$ | Flags, 0 or 1: PHY CRC, implicit header, low-data-rate optimization | 1, 0, 0 for this SF range |
+| $`n_{\mathrm{pre}}`$, $`n_{\mathrm{sync}}`$, $`n_0`$ | Programmed preamble symbols, fixed synchronization suffix, baseline payload symbols | 8, 4.25, 8 |
+| $`c`$ | Symbols per coding group, the denominator of the LoRa coding rate | 5 for CR 4/5 |
+| $`B`$, $`s_{\mathrm{c}}`$, $`s_i`$ | Bandwidth, common control SF, per-Client DATA SF | 125 kHz, SF9, SF7–SF10 |
+| $`s_i^{\mathrm{R}}`$ | Request SF of roster position $`i`$ | $`\max(s_{\mathrm{c}},s_i)`$, or SF10 for a silent position |
 
-$\Omega$ is the roster that the Beacon advertises and $\nu_\Omega=|\Omega|$
-includes idle Clients with Request windows. Use $\Theta=\Omega$ and each
-payload ceiling $\lambda_\iota$ when reserving airtime. For the active
-schedule, $\Theta$ contains only granted Clients and $\lambda_\iota$ is
-the granted length. $\Theta^\star$ contains up to $\varkappa$ of the
-longest slots in $\Theta$.
+![Time on air of one packet at SF7 to SF10 against its length](../research/figures/airtime.svg)
+
+$`\mathcal{S}_k`$ is the roster that the Beacon advertises. Its size $`\lvert\mathcal{S}_k\rvert`$
+includes idle Clients with Request windows. Use $`\mathcal{G}_k=\mathcal{S}_k`$ and each
+payload ceiling $`\ell_i`$ when reserving airtime. For the active
+schedule, $`\mathcal{G}_k`$ contains only granted Clients and $`\ell_i`$ is
+the granted length. $`\mathcal{G}_k^{*}`$ contains up to $`G_{\mathrm{r}}`$ of the
+longest slots in $`\mathcal{G}_k`$.
 
 ```math
 \begin{aligned}
-\eta &= \eta_{\mathrm{header}}+\eta_{\mathrm{session}}+\eta_{\mathrm{tag}},\\
-\tau_{\mathrm{slot},\iota}
-   &=\tau_{\mathrm{air}}(\lambda_\iota+\eta,\sigma_\iota)+\delta,\\
-\tau_{\mathrm{data}}&=\sum_{\iota\in\Theta}\tau_{\mathrm{slot},\iota},\\
-\tau_{\mathrm{retry}}&=\sum_{\iota\in\Theta^\star}\tau_{\mathrm{slot},\iota}.
+L_{\mathrm{o}} &= L_{\mathrm{hdr}}+L_{\mathrm{sess}}+L_{\mathrm{tag}},\\
+T_{\mathrm{slot},i} &= T_{\mathrm{air}}(\ell_i+L_{\mathrm{o}},\,s_i)+\delta,\\
+T_{\mathrm{data}} &= \sum_{i\in\mathcal{G}_k}T_{\mathrm{slot},i},\\
+T_{\mathrm{retry}} &= \sum_{i\in\mathcal{G}_k^{*}}T_{\mathrm{slot},i}.
 \end{aligned}
 ```
 
 ```math
 \begin{aligned}
-\tau_{\mathrm{requests}} &= \delta_{\mathrm{request}}+\sum_{\iota\in\Omega}(\tau_{\mathrm{R},\iota}+\delta)+\delta,\\
-\tau_{\mathrm{bitmaps}} &= (\varrho+1)\tau_{\mathrm{A}} + \delta_{\mathrm{first}}
-    +\varrho(\delta_{\mathrm{before}}+\delta_{\mathrm{after}})\\
-    &\quad+\delta_{\mathrm{last}}+\delta_{\mathrm{close}},\\
-\tau_{\mathrm{ctrl}} &= \tau_{\mathrm{B}}+\tau_{\mathrm{requests}}
-    +\tau_{\mathrm{G}}+\tau_{\mathrm{bitmaps}}+2\delta_{\mathrm{signed}}.
+T_{\mathrm{req}} &= \delta_{\mathrm{req}}
+    +\sum_{i\in\mathcal{S}_k}(T_{\mathrm{R},i}+\delta)+\delta,\\
+T_{\mathrm{fb}} &= (N_{\mathrm{r}}+1)\,T_{\mathrm{A}}+\delta_{\mathrm{first}}
+    +N_{\mathrm{r}}(\delta_{\mathrm{before}}+\delta_{\mathrm{after}})
+    +\delta_{\mathrm{last}}+\delta_{\mathrm{close}},\\
+T_{\mathrm{ctrl}} &= T_{\mathrm{B}}+T_{\mathrm{req}}+T_{\mathrm{G}}
+    +T_{\mathrm{fb}}+2\,\delta_{\mathrm{sign}}.
 \end{aligned}
 ```
 
 ```math
-\tau_{\mathrm{ctrl}}+\tau_{\mathrm{data}}+
-\varrho\,\tau_{\mathrm{retry}}+\tau_{\mathrm{tail}}
-\le \tau_{\mathrm{frame}}.
+T_{\mathrm{res}}=T_{\mathrm{ctrl}}+T_{\mathrm{data}}
++N_{\mathrm{r}}\,T_{\mathrm{retry}}+T_{\mathrm{tail}}
+\le T_{\mathrm{frame}}.
 ```
 
-$\tau_{\mathrm{B}}$, $\tau_{\mathrm{G}}$ and $\tau_{\mathrm{A}}$ are the
-airtimes of one Beacon, Grant and bitmap at $\sigma_{\mathrm{ctrl}}$, and
-$\tau_{\mathrm{R},\iota}$ is the airtime of position $\iota$'s Request at
-$\sigma_{\mathrm{R},\iota}$, using the complete on-air sizes in the
-[security envelope](#secure-wire-v7). $\tau_{\mathrm{requests}}$ includes
+$`T_{\mathrm{B}}`$, $`T_{\mathrm{G}}`$ and $`T_{\mathrm{A}}`$ are the
+airtimes of one Beacon, Grant and bitmap at $`s_{\mathrm{c}}`$, and
+$`T_{\mathrm{R},i}`$ is the airtime of position $`i`$'s Request at
+$`s_i^{\mathrm{R}}`$, using the complete on-air sizes in the
+[security envelope](#secure-wire-v7). $`T_{\mathrm{req}}`$ includes
 the Request windows and the gaps before those windows and the Grant.
-$\tau_{\mathrm{bitmaps}}$ covers all feedback frames, the gap before the
+$`T_{\mathrm{fb}}`$ covers all feedback frames, the gap before the
 first DATA round, the gaps around the retry rounds, the gap before
 the final bitmap and the closing guard. The [timing budget](#schedule-timing)
 gives each gap. The Gateway uses the inequality before accepting a
@@ -122,35 +122,35 @@ higher-SF reservation. Lower-SF trials retain the previous reservation.
 
 | Symbol | Meaning | Value |
 |---|---|---|
-| $\eta_{\mathrm{header}}$, $\eta_{\mathrm{session}}$, $\eta_{\mathrm{tag}}$ | Frame header, Gateway boot ID in DATA, DATA authentication tag | 28 B, 4 B, 16 B |
-| $\nu_\Omega$, $\lambda_\iota$ | Clients per frame and per-Client payload ceiling | At most 8. The ceiling is provisioned from 1 to 64 B, the inner codec limit, and is 32 B by default. |
-| $\varrho$, $\varkappa$ | Retry rounds and shared retry slots per round | 3 rounds, up to 4 slots |
-| $\delta$, $\tau_{\mathrm{tail}}$, $\tau_{\mathrm{frame}}$ | Request and DATA slot guard, end reserve, superframe period | 160 ms, 300 ms, 15 s |
+| $`L_{\mathrm{hdr}}`$, $`L_{\mathrm{sess}}`$, $`L_{\mathrm{tag}}`$ | Frame header, Gateway boot ID in DATA, DATA authentication tag | 28 B, 4 B, 16 B |
+| $`\lvert\mathcal{S}_k\rvert`$, $`\ell_i`$ | Clients per frame and per-Client payload ceiling | At most 8. The ceiling is provisioned from 1 to 64 B, the inner codec limit, and is 32 B by default. |
+| $`N_{\mathrm{r}}`$, $`G_{\mathrm{r}}`$ | Retry rounds and shared retry slots per round | 3 rounds, up to 4 slots |
+| $`\delta`$, $`T_{\mathrm{tail}}`$, $`T_{\mathrm{frame}}`$ | Request and DATA slot guard, end reserve, superframe period | 160 ms, 300 ms, 15 s |
 
 **Gateway start and restart.** A new Gateway session listens for
-$\tau_{\mathrm{frame}}+\delta$ before its first Beacon. After a reset the
+$`T_{\mathrm{frame}}+\delta`$ before its first Beacon. After a reset the
 Gateway cannot see the calendar it announced earlier, and Clients keep
 following that calendar until it ends. A Client also treats a Beacon from
-a new session as stale until $\tau_{\mathrm{frame}}+\delta$ after the last
+a new session as stale until $`T_{\mathrm{frame}}+\delta`$ after the last
 Beacon it accepted. The wait, 15.16 s, keeps a restart free of collisions
 with the previous calendar and makes the first new Beacon usable. The
 display may work during the wait.
 
-**Beacon lattice (ADR-069).** Frame $\phi$ of a session belongs to the
-lattice point $L_\phi=L_1+(\phi-1)\tau_{\mathrm{frame}}$. The frame ID
+**Beacon lattice (ADR-069).** Frame $`k`$ of a session belongs to the
+lattice point $`t^{\mathrm{L}}_k=t^{\mathrm{L}}_1+(k-1)\,T_{\mathrm{frame}}`$. The frame ID
 advances at every lattice point, also when the airtime budget defers the
 frame or no group fits, so it counts session time. The Gateway signs the
-Beacon 220 ms before $L_\phi$ and starts it within 60 ms after. A Client
-predicts the start of Beacon $\phi$ from the last Beacon $\phi_0$ it
+Beacon 220 ms before $`t^{\mathrm{L}}_k`$ and starts it within 60 ms after. A Client
+predicts the start of Beacon $`k`$ from the last Beacon $`k_0`$ it
 accepted in that session and accepts it only if
 
 ```math
-\left|t_\phi-\bigl(t_{\phi_0}+(\phi-\phi_0)\tau_{\mathrm{frame}}\bigr)\right|
-\le \varepsilon_0+\rho\,(\phi-\phi_0)\tau_{\mathrm{frame}},
+\left|t_k-\bigl(t_{k_0}+(k-k_0)\,T_{\mathrm{frame}}\bigr)\right|
+\le \varepsilon_0+\rho\,(k-k_0)\,T_{\mathrm{frame}},
 ```
 
-with $\varepsilon_0=80$ ms (launch spread and receive timestamp) and
-$\rho=100$ ppm, an assumed clock error that is NOT MEASURED. The check runs
+with $`\varepsilon_0=80`$ ms (launch spread and receive timestamp) and
+$`\rho=100`$ ppm, an assumed clock error that is NOT MEASURED. The check runs
 before the signature check. A missed Beacon replayed later therefore
 moves a Client's calendar by at most that bound (ERR-103). After an hour
 without an accepted Beacon the anchor expires, so a larger clock error
@@ -175,16 +175,16 @@ measured signing time with headroom and still needs physical verification.
 | Retune lead | 20 ms |
 | Beacon signing lead before its lattice point | 220 ms |
 | Beacon launch window after its lattice point | 60 ms |
-| Beacon freshness bound $\varepsilon_0+\rho\,\Delta t$ | 80 ms + 100 ppm |
-| Request and DATA launch window $\delta_{\mathrm{tx}}$ | 60 ms |
-| Request and DATA slot guard $\delta$ | 160 ms |
-| Receive half-window $\delta_{\mathrm{rx}}$ | 80 ms |
+| Beacon freshness bound $`\varepsilon_0+\rho\,(k-k_0)\,T_{\mathrm{frame}}`$ | 80 ms + 100 ppm |
+| Request and DATA launch window $`\delta_{\mathrm{tx}}`$ | 60 ms |
+| Request and DATA slot guard $`\delta`$ | 160 ms |
+| Receive half-window $`\delta_{\mathrm{rx}}`$ | 80 ms |
 | Signed Beacon, Grant and ACK launch window | 220 ms |
-| Maximum signed completion slip $\delta_{\mathrm{signed}}$ used for reservation | 240 ms |
-| After actual Beacon or Grant completion, $\delta_{\mathrm{request}}$ and $\delta_{\mathrm{first}}$ | 340 ms |
-| After nominal ACK completion, $\delta_{\mathrm{after}}$ and $\delta_{\mathrm{close}}$ | 580 ms |
-| Gap before a bitmap, $\delta_{\mathrm{before}}$ and $\delta_{\mathrm{last}}$ | 160 ms |
-| Frame end reserve $\tau_{\mathrm{tail}}$ | 300 ms |
+| Maximum signed completion slip $`\delta_{\mathrm{sign}}`$ used for reservation | 240 ms |
+| After actual Beacon or Grant completion, $`\delta_{\mathrm{req}}`$ and $`\delta_{\mathrm{first}}`$ | 340 ms |
+| After nominal ACK completion, $`\delta_{\mathrm{after}}`$ and $`\delta_{\mathrm{close}}`$ | 580 ms |
+| Gap before a bitmap, $`\delta_{\mathrm{before}}`$ and $`\delta_{\mathrm{last}}`$ | 160 ms |
+| Frame end reserve $`T_{\mathrm{tail}}`$ | 300 ms |
 
 Request and first DATA windows start from measured Beacon and Grant
 completion. Retries use the fixed ACK calendar, so their guard includes
@@ -195,8 +195,8 @@ the packet. Once authenticated, its radio completion timestamp lets the
 Client skip expired rounds before applying the bitmap. It never infers a
 retry slot from a missed bitmap.
 
-For slot start $t_s$ and its launch allowance $\Delta_{\mathrm{tx}}$, the
-radio adapter checks $t<t_s+\Delta_{\mathrm{tx}}$ after staging and
+For slot start $`t_{i,a}`$ and its launch allowance $`\delta_{\mathrm{tx}}`$, the
+radio adapter checks $`t<t_{i,a}+\delta_{\mathrm{tx}}`$ after staging and
 again after RF-switch preparation. A scheduled SET_TX disables RadioLib's
 implicit GPIO wait around the SPI transfer. The driver handles completion
 through terminal IRQs or the existing software timeout. If preparation
@@ -215,7 +215,7 @@ retune time and drift still need measurement.
 ### Frame capacity
 
 The reservation of the largest homogeneous group at 32 B splits into the
-terms of $\tau_{\mathrm{used}}$ as follows. Times are seconds. Signed
+terms of $`T_{\mathrm{res}}`$ as follows. Times are seconds. Signed
 Gateway control is the Beacon, Grant and four bitmaps. The last column
 holds every guard, processing allowance and the end reserve.
 
@@ -325,46 +325,41 @@ show delivery gaps under shared interference.
 
 ## Adaptation and recovery
 
-The figure shows the default SF policy and the three ADR rules.
+Algorithm 3 is the default rule for the DATA SF of one Client. The two
+margin rules are build options and follow [below](#loss-cause-aware-adr).
 
-<img src="../research/figures/adaptive-algorithm-adr.png" alt="Gateway SF policy showing session recovery, the recent loss window, lower-SF trial rollback and confirmation." width="480">
+<img src="../research/figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Default DATA SF rule at the Gateway: recent losses raise the SF, a lock and enough SNR allow the trial of a lower SF, and a failed trial is rolled back." width="480">
 
 [Symbols and operators](#algorithm-notation)
 
 [Algorithm 1 (Gateway scheduling)](../../README.md#algorithm-1-gateway-scheduling)
 shows how the Gateway selects and serves a group. In
 [Algorithm 2 (Client delivery)](../../README.md#algorithm-2-client-delivery),
-the Client follows the matching Grant and feedback. In both listings,
-$\phi$ is the frame ID, $\phi_{\mathrm{ack}}$ is the last ACKed frame
-in the same Gateway session, and $\Gamma$ is a valid Grant. $\Omega$ is
-the active roster, $\nu_\iota$ counts Client $\iota$'s scheduled
-opportunities, and $\iota_0$ is the first roster position. $\kappa_\iota$
-is the Request challenge. Round $\vartheta=0$ is the first DATA attempt.
-$\Theta_\vartheta$ is the set of authorized Clients, $\Xi$ accumulates
-accepted Clients, and $\Pi_\vartheta$ selects up to $\varkappa$ granted
-Clients whose DATA has yet to arrive. $\epsilon_\vartheta$ records the local
-Client's permission to send. An invalid or absent bitmap provides empty
-sets. A retry requires missing DATA for an active Grant. The Gateway
+the Client follows the matching Grant and feedback. Attempt $`a=0`$ is the
+first DATA transmission and $`a=1,\dots,N_{\mathrm{r}}`$ are the retry
+rounds. A bitmap names the accepted Clients and up to $`G_{\mathrm{r}}`$
+granted Clients whose DATA has yet to arrive. An invalid or absent bitmap
+names nobody. A retry requires missing DATA for an active Grant. The Gateway
 excludes packets refused by the application. The Gateway checks frame and
 session identity, declared payload length, timing and the CCM tag before
 accepting DATA.
 
-For current time $\tau$, scheduled TX start $\tau_{\iota,\vartheta}$, expected
-packet completion $\widehat{\tau}$ and observed completion $\tau_{\mathrm{rx}}$,
-the windows and the SNR update are
+For current time $`t`$, scheduled start $`t_{i,a}`$ of attempt $`a`$, expected
+packet completion $`\hat{t}_{\mathrm{rx}}`$ and observed completion $`t_{\mathrm{rx}}`$,
+the windows and the filter of the DATA SNR are
 
 ```math
 \begin{aligned}
-0 &\le \tau-\tau_{\iota,\vartheta}<\delta_{\mathrm{tx}},\\
--\delta_{\mathrm{rx}} &\le \tau_{\mathrm{rx}}-\widehat{\tau}<\delta_{\mathrm{rx}},\\
-\overline{\upsilon}_\iota^{\mathrm{next}}
-   &=(1-\omega)\overline{\upsilon}_\iota+\omega\upsilon_\iota.
+0 &\le t-t_{i,a}<\delta_{\mathrm{tx}},\\
+-\delta_{\mathrm{rx}} &\le t_{\mathrm{rx}}-\hat{t}_{\mathrm{rx}}<\delta_{\mathrm{rx}},\\
+\bar{y}_i^{\mathrm{D}}
+   &\gets(1-\alpha)\,\bar{y}_i^{\mathrm{D}}+\alpha\,y_i^{\mathrm{D}}.
 \end{aligned}
 ```
 
-The [timing budget](#schedule-timing) gives $\delta_{\mathrm{tx}}$ and
-$\delta_{\mathrm{rx}}$, and $\omega=1/4$. The first finite first-attempt
-SNR sample $\upsilon_\iota$ at the current SF initializes the filter. The
+The [timing budget](#schedule-timing) gives $`\delta_{\mathrm{tx}}`$ and
+$`\delta_{\mathrm{rx}}`$, and $`\alpha=1/4`$. The first finite first-attempt
+SNR sample $`y_i^{\mathrm{D}}`$ at the current SF initializes the filter. The
 reserved SF can stay above the requested SF during a lower-SF trial,
 preserving room to roll back.
 
@@ -374,47 +369,46 @@ of the registry. ACK receipts refer to the active Gateway session.
 
 | Symbol | Meaning | Current value |
 |---|---|---:|
-| $\nu_{\mathrm{obs}}$, $\nu_{\mathrm{up}}$ | Size of the eligible-report window and misses needed to request an increase | 3, 2 |
-| $\nu_{\mathrm{idle}}$ | Opportunities since the last validated Request that free a higher-SF reservation. A Grant that the Gateway fails to send does not age it. | 4 |
-| $\nu_{\mathrm{lock}}$, $\nu_{\mathrm{probe}}$ | First-attempt deliveries required to lock or consider a lower SF | 3, 6 |
-| $\nu_{\mathrm{ack}}$, $\nu_{\mathrm{cool}}$ | Trial deadline and failed recovery cooldown | 6, 6 |
-| $\nu_{\mathrm{hold}}$ | First-attempt deliveries in the downshift hold | 8 |
-| $\nu_{\mathrm{fresh}}$ | Misses that start the climb before a session's first delivery, with a Request margin below $M_{\mathrm{down}}$ or none (`freshMisses`) | 1 |
+| $`N_{\mathrm{obs}}`$, $`N_{\mathrm{up}}`$ | Size of the eligible-report window and misses needed to request an increase | 3, 2 |
+| $`N_{\mathrm{idle}}`$ | Opportunities since the last validated Request that free a higher-SF reservation. A Grant that the Gateway fails to send does not age it. | 4 |
+| $`N_{\mathrm{lock}}`$, $`N_{\mathrm{probe}}`$ | First-attempt deliveries required to lock or consider a lower SF | 3, 6 |
+| $`N_{\mathrm{ack}}`$, $`N_{\mathrm{cool}}`$ | Trial deadline and failed recovery cooldown | 6, 6 |
+| $`N_{\mathrm{hold}}`$ | First-attempt deliveries in the downshift hold | 8 |
+| $`N_{\mathrm{fresh}}`$ | Misses that start the climb before a session's first delivery, with a Request margin below $`M_{\mathrm{down}}`$ or none (`freshMisses`) | 1 |
 
-$\epsilon_\iota^{\mathrm{fail}}$ marks a missed first attempt, including a
-retry that eventually delivered. $\alpha_\iota$ means the latest Request
-echoes the stored delivery's frame and confirms its SF.
-$\nu_\iota^{\mathrm{first}}$ counts the current run of first-attempt
-deliveries, including the current eligible report. $\phi_\iota^{\mathrm{req}}$
-and $\phi_\iota^{\mathrm{del}}$ are the last Request and delivery.
-$\sigma_\iota^{\mathrm{del}}$ is the SF used for that delivery. The SF
+A first attempt counts as missed also when a retry eventually delivered. A
+receipt is valid when the latest Request echoes the stored delivery's frame
+and so confirms its SF.
+$`N_i^{\mathrm{first}}`$ counts the current run of first-attempt
+deliveries, including the current eligible report. $`k_i^{\mathrm{req}}`$
+and $`k_i^{\mathrm{del}}`$ are the last Request and delivery.
+$`s_i^{\mathrm{del}}`$ is the SF used for that delivery. The SF
 state carries desired, reserved, remembered and rollback values
-$\sigma_\iota^{\mathrm{want}}$, $\sigma_\iota^{\mathrm{res}}$,
-$\sigma_\iota^{\mathrm{mem}}$ and $\sigma_\iota^{\mathrm{back}}$.
-$h_\iota$ counts the remaining hold after rollback. $\theta_{\sigma_\iota-1}$
+$`s_i^{\mathrm{want}}`$, $`s_i^{\mathrm{res}}`$,
+$`s_i^{\mathrm{mem}}`$ and $`s_i^{\mathrm{back}}`$.
+$`N_i^{\mathrm{hold}}`$ counts the remaining hold after rollback. $`\Gamma^{\mathrm{probe}}_{s_i-1}`$
 is the delivery-window rule's SNR threshold for trying the next lower SF.
 
-Let $r_\sigma=x_{\mathrm{req}}+b_\sigma-\vartheta_\sigma$ be the
-current Request margin at the assigned DATA SF $\sigma$. The loss indicator
-$e$ is one if a same-SF retry delivers, or if no DATA arrives and a finite
-Request sample gives $r_\sigma<M_{\mathrm{up}}$. It is zero with only
+Let $`M^{\mathrm{R}}_s=y^{\mathrm{R}}+b_s-\Gamma_s`$ be the
+current Request margin at the assigned DATA SF $`s`$. The loss indicator
+$`e`$ is one if a same-SF retry delivers, or if no DATA arrives and a finite
+Request sample gives $`M^{\mathrm{R}}_s<M_{\mathrm{up}}`$. It is zero with only
 primary-slot evidence. All rules also track a separate window
-$\boldsymbol{\chi}_\iota$ at the assigned SF. In the pseudocode,
-$q_\iota$ means the primary receive window is usable, and $m_\iota=1$
-means there is also no accepted DATA. An eligible accepted DATA report
+$`\mathbf{e}_i^{\mathrm{miss}}`$ at the assigned SF. $`e^{\mathrm{miss}}=1`$ means that the
+primary receive window was usable and brought no accepted DATA. An eligible accepted DATA report
 contributes zero. Absence, application refusal, and an unobserved or
 faulty primary slot do not enter this window.
 
 ```math
 \begin{aligned}
-\boldsymbol{\xi}^{\mathrm{loss}}_\iota
-  &\gets \mathrm{Tail}_{\nu_{\mathrm{obs}}}
-  \bigl(\boldsymbol{\xi}^{\mathrm{loss}}_\iota\mathbin{\|}e\bigr),
-  & e=1 &\;\land\; \sum_j\xi^{\mathrm{loss}}_{\iota,j}\ge\nu_{\mathrm{up}},\\
-\boldsymbol{\chi}_\iota
-  &\gets \mathrm{Tail}_{\nu_{\mathrm{obs}}}
-  \bigl(\boldsymbol{\chi}_\iota\mathbin{\|}m_\iota\bigr),
-  & m_\iota=1 &\;\land\; \sum_j\chi_{\iota,j}\ge\nu_{\mathrm{up}}.
+\mathbf{e}_i^{\mathrm{loss}}
+  &\gets \mathrm{Tail}_{N_{\mathrm{obs}}}
+  \bigl(\mathbf{e}_i^{\mathrm{loss}}\mathbin{\|}e\bigr),
+  & e=1 &\;\land\; \sum_j e^{\mathrm{loss}}_{i,j}\ge N_{\mathrm{up}},\\
+\mathbf{e}_i^{\mathrm{miss}}
+  &\gets \mathrm{Tail}_{N_{\mathrm{obs}}}
+  \bigl(\mathbf{e}_i^{\mathrm{miss}}\mathbin{\|}e^{\mathrm{miss}}\bigr),
+  & e^{\mathrm{miss}}=1 &\;\land\; \sum_j e^{\mathrm{miss}}_{i,j}\ge N_{\mathrm{up}}.
 \end{aligned}
 ```
 
@@ -428,7 +422,7 @@ the candidate SF since the trial began. Confirmation happens during
 Request processing and survives a later frame timing fault.
 The search rolls back on budget denial, loss at the maximum SF, or
 receipt expiry, releasing any additional reservation. Another search can
-begin $\nu_{\mathrm{cool}}$ opportunities after the failed one. Two
+begin $`N_{\mathrm{cool}}`$ opportunities after the failed one. Two
 successive eligible misses give two opportunities from the first missed
 report to the first higher-SF opportunity. One intervening delivery
 within the window adds one opportunity. The clock for receipt expiry runs
@@ -440,8 +434,8 @@ confirmed SF and releases any higher reservation held for rollback. After
 lock and hold expiry, six first-slot deliveries and enough filtered SNR
 can open a lower-SF trial
 (at least −3.5 dB for SF7, −6 dB for SF8 or −8.5 dB for SF9). A degraded
-trial rolls back. A trial requested at opportunity $\nu_{\mathrm{probe}}$
-also rolls back $\nu_{\mathrm{ack}}$ opportunities later on a reviewed
+trial rolls back. A trial requested at opportunity $`N_{\mathrm{probe}}`$
+also rolls back $`N_{\mathrm{ack}}`$ opportunities later on a reviewed
 report with no matching receipt. At the start of the next opportunity,
 an unconfirmed trial expires even if its reports were absent or excluded.
 Either rollback delays the next lower-SF trial for eight first-slot
@@ -473,11 +467,11 @@ overrun software windows. [LaTeX source](../research/figures/adaptive-algorithm.
 so the policy shortens the first climb of a session. A trial whose Grant
 this group's budget limits keeps its SF without a cooldown until its
 deadline, because the next group is sized for the desired SF. Until the
-session delivers once, $\nu_{\mathrm{fresh}}$ usable misses start the
-climb when the Request margin is below $M_{\mathrm{down}}$ or absent, and
+session delivers once, $`N_{\mathrm{fresh}}`$ usable misses start the
+climb when the Request margin is below $`M_{\mathrm{down}}`$ or absent, and
 an SF10 loss that the Request margin does not confirm keeps the trial
 until its deadline, because no lower SF has delivered. A strong margin
-still needs $\nu_{\mathrm{up}}$ misses, so one random loss does not raise
+still needs $`N_{\mathrm{up}}`$ misses, so one random loss does not raise
 the SF. A Request that reaches the Gateway only in the SF10 Request slot
 of a silent position starts an SF10 trial for a session that has not
 delivered: its SF9 Requests did not arrive in two turns, and DATA is
@@ -500,31 +494,30 @@ and `ADAPTIVE_LORA_SF10_RETRY`. The default image uses none of them.
 
 #### Kalman estimator
 
-The [implementation](../../src/app/adr_policy.cpp) tracks SNR level $s$ in dB and its trend $\dot{s}$ in dB per eligible report. It prefers the SF9 Request SNR for $y_k$. If only accepted DATA SNR is available, it subtracts the provisional per-SF offset $b_\sigma$ to keep the observation on the Request scale.
+The [implementation](../../src/app/adr_policy.cpp) tracks SNR level $`\mu`$ in dB and its trend $`\dot{\mu}`$ in dB per eligible report $`\nu`$. It prefers the SF9 Request SNR for $`y_\nu`$. If only accepted DATA SNR is available, it subtracts the provisional per-SF offset $`b_s`$ to keep the observation on the Request scale.
 
 ```math
 \begin{aligned}
-\boldsymbol{x}_k &= [s_k,\dot{s}_k]^{\mathsf T},
-& F&=\begin{bmatrix}1&1\\0&1\end{bmatrix},
-& H&=\begin{bmatrix}1&0\end{bmatrix},\\
-Q&=\begin{bmatrix}q_s&0\\0&q_{\dot{s}}\end{bmatrix},
-& R&=r,\\
-\boldsymbol{x}_k^- &= F\boldsymbol{x}_{k-1},
-& P_k^-&=FP_{k-1}F^{\mathsf T}+Q,\\
-e_k&=y_k-H\boldsymbol{x}_k^-,
-& \omega_k&=HP_k^-H^{\mathsf T}+R,\\
-K_k&=P_k^-H^{\mathsf T}/\omega_k,
-& \boldsymbol{x}_k&=\boldsymbol{x}_k^-+K_k e_k,\\
-P_k&=(I-K_kH)P_k^-,
-& \widehat{x}&=HF\boldsymbol{x}_k,\\
-\sigma_x^2&=H(FP_kF^{\mathsf T}+Q)H^{\mathsf T},
-& m_\sigma&=\widehat{x}+b_\sigma-\vartheta_\sigma-z\sigma_x .
+\boldsymbol{\theta}_\nu &= [\mu_\nu,\dot{\mu}_\nu]^{\mathsf T},
+& \mathbf{F}&=\begin{bmatrix}1&1\\0&1\end{bmatrix},
+& \mathbf{H}&=\begin{bmatrix}1&0\end{bmatrix},\\
+\mathbf{Q}&=\begin{bmatrix}\sigma_\mu^2&0\\0&\sigma_{\dot\mu}^2\end{bmatrix},
+& \boldsymbol{\theta}_\nu^- &= \mathbf{F}\boldsymbol{\theta}_{\nu-1},
+& \mathbf{P}_\nu^-&=\mathbf{F}\mathbf{P}_{\nu-1}\mathbf{F}^{\mathsf T}+\mathbf{Q},\\
+\tilde{y}_\nu&=y_\nu-\mathbf{H}\boldsymbol{\theta}_\nu^-,
+& S_\nu&=\mathbf{H}\mathbf{P}_\nu^-\mathbf{H}^{\mathsf T}+\sigma_y^2,
+& \mathbf{K}_\nu&=\mathbf{P}_\nu^-\mathbf{H}^{\mathsf T}/S_\nu,\\
+\boldsymbol{\theta}_\nu&=\boldsymbol{\theta}_\nu^-+\mathbf{K}_\nu\tilde{y}_\nu,
+& \mathbf{P}_\nu&=(\mathbf{I}-\mathbf{K}_\nu\mathbf{H})\mathbf{P}_\nu^-,
+& \hat{y}&=\mathbf{H}\mathbf{F}\boldsymbol{\theta}_\nu,\\
+\sigma_{\hat{y}}^2&=\mathbf{H}(\mathbf{F}\mathbf{P}_\nu\mathbf{F}^{\mathsf T}+\mathbf{Q})\mathbf{H}^{\mathsf T},
+& M_s&=\hat{y}+b_s-\Gamma_s-c_\sigma\sigma_{\hat{y}} .
 \end{aligned}
 ```
 
-Here $P$ is the state covariance, $Q$ is the process noise, $R$ is the measurement variance, and $K_k$ weights the innovation $e_k$. The first finite observation initializes the level, zero trend and diagonal covariance $(r,p_{\dot s,0})$. If an eligible report has no finite SNR, use the prior $\boldsymbol{x}_k^-,P_k^-$ without a measurement correction. Absent and excluded reports do not advance the estimator. The implementation bounds slope variance and the forecast variance passed to the square root at zero. There is no explicit outlier rejection.
+Here $`\mathbf{P}`$ is the state covariance, $`\mathbf{Q}`$ is the process noise, $`\sigma_y^2`$ is the measurement variance, and $`\mathbf{K}_\nu`$ weights the innovation $`\tilde{y}_\nu`$. The first finite observation initializes the level, zero trend and diagonal covariance $`(\sigma_y^2,P_{\dot\mu,0})`$. If an eligible report has no finite SNR, use the prior $`\boldsymbol{\theta}_\nu^-,\mathbf{P}_\nu^-`$ without a measurement correction. Absent and excluded reports do not advance the estimator. The implementation bounds slope variance and the forecast variance passed to the square root at zero. There is no explicit outlier rejection.
 
-The one-step forecast is per eligible report. A node outside the active group consumes no filter step. Reboot or idle reset discards the old estimate. The parameters are provisional and have not been calibrated for elapsed seconds. A wall-clock version would need $F_{12}=\Delta t$ in seconds, a matching time-dependent $Q(\Delta t)$, and recalibration against captures. The margin only informs the optional ADR rules. Any change still needs a fitting DATA reservation and must pass the trial and receipt rules. The delivery-window rule remains the default. Select a rule with `ADAPTIVE_LORA_ADR_RULE`. [Build options](BUILD_OPTIONS.md)
+The one-step forecast is per eligible report. A node outside the active group consumes no filter step. Reboot or idle reset discards the old estimate. The parameters are provisional and have not been calibrated for elapsed seconds. A wall-clock version would need $`F_{12}=\Delta t`$ in seconds, a matching time-dependent $`\mathbf{Q}(\Delta t)`$, and recalibration against captures. The margin only informs the optional ADR rules. Any change still needs a fitting DATA reservation and must pass the trial and receipt rules. The delivery-window rule remains the default. Select a rule with `ADAPTIVE_LORA_ADR_RULE`. [Build options](BUILD_OPTIONS.md)
 
 `MARGIN_EWMA` tracks an exponential mean and variance. It holds its
 estimate when an eligible report has no finite SNR.
@@ -542,11 +535,11 @@ or after idle state expires. Log both measurements to estimate the offset.
 
 | Quantity | Initial experimental setting |
 |---|---|
-| Provisional SNR threshold $\vartheta_\sigma$ at SF7/8/9/10 | −7.5 / −10 / −12.5 / −15 dB. Replace with measured SNR at 50% delivery for each SF. |
-| Margin $m_\sigma=\widehat{x}+b_\sigma-\vartheta_\sigma-z\sigma_x$ | Forecast SNR $\widehat{x}$, offset $b_\sigma$, and forecast standard deviation $\sigma_x$ with $z=1$ |
-| Evidence $S\gets\rho S+w$ | $\rho=0.75$. Add 1.0 for qualifying complete loss, 0.4 for a retry rescue, and 0 when $e=0$. |
-| Raise DATA SF through the margin rule | Require $e=1$, $S\geq S_{\mathrm{up}}=1.5$ and $m_\sigma<M_{\mathrm{up}}=0$ dB. The bounded recovery search uses the separate miss window. |
-| Try lower DATA SF | Existing lock and receipt rules, six first-attempt deliveries, and $m_{\sigma-1}\geq4$ dB. Preserve rollback, hold, and receipt expiry. |
+| Provisional SNR threshold $`\Gamma_s`$ at SF7/8/9/10 | −7.5 / −10 / −12.5 / −15 dB. Replace with measured SNR at 50% delivery for each SF. |
+| Margin $`M_s=\hat{y}+b_s-\Gamma_s-c_\sigma\sigma_{\hat{y}}`$ | Forecast SNR $`\hat{y}`$, offset $`b_s`$, and forecast standard deviation $`\sigma_{\hat{y}}`$ with $`c_\sigma=1`$ |
+| Evidence $`E\gets\gamma E+\beta`$ | $`\gamma=0.75`$. Add 1.0 for qualifying complete loss, 0.4 for a retry rescue, and 0 when $`e=0`$. |
+| Raise DATA SF through the margin rule | Require $`e=1`$, $`E\ge E_{\mathrm{up}}=1.5`$ and $`M_s<M_{\mathrm{up}}=0`$ dB. The bounded recovery search uses the separate miss window. |
+| Try lower DATA SF | Existing lock and receipt rules, six first-attempt deliveries, and $`M_{s-1}\ge M_{\mathrm{down}}=4`$ dB. Preserve rollback, hold, and receipt expiry. |
 | Estimators | EWMA weight 0.25. Kalman level and slope process variances 0.16 and 0.01, measurement variance 1.0, initial slope variance 0.25. Units use one step per eligible report. |
 
 Gateway `V3_LINK_SAMPLE` rows carry `node_id`, `class`, `snr_req`,
@@ -576,11 +569,11 @@ can observe a Request and miss every DATA packet when the Grant itself
 was lost. A weak Request supports an increase without proving the cause.
 Correlate Client transmission logs before attributing misses.
 
-Starting from zero, $n$ consecutive equal weights give
-$S_n=w(1-\rho^n)/(1-\rho)$. With the current settings the score first
-crosses $S_{\mathrm{up}}$ after two qualifying complete losses or ten
+Starting from zero, $`n`$ consecutive equal weights give
+$`E_n=\beta\,(1-\gamma^n)/(1-\gamma)`$. With the current settings the score first
+crosses $`E_{\mathrm{up}}`$ after two qualifying complete losses or ten
 consecutive retry rescues, assuming the margin condition also holds.
-Build-time checks require $S_{\mathrm{up}}(1-\rho)<w_{\mathrm{loss}}$ so the
+Build-time checks require $`E_{\mathrm{up}}(1-\gamma)<\beta_{\mathrm{loss}}`$ so the
 threshold remains reachable. Field data are needed to calibrate the
 margins and weights. The [seeded simulator](../../tools/adr_sim.py) can
 shift policy thresholds with `--policy-snr-shift-db` while keeping the
@@ -606,13 +599,13 @@ before the security trailer.
 
 | Packet | Complete on-air bytes | Protection |
 |---|---:|---|
-| Beacon | $113+3n$ | P-256 signature and 128-bit Gateway boot epoch |
+| Beacon | $`113+3\,\lvert\mathcal{S}_k\rvert`$ | P-256 signature and 128-bit Gateway boot epoch |
 | Request | 69 | 128-bit Client challenge and HMAC-SHA-256 truncated to 128 bits |
-| Grant | $93+18n$ | P-256 signature and 96-bit challenge echo per roster position |
-| DATA | $48+\lambda$ | AES-128-CCM with a 128-bit tag |
-| ACK bitmap | $95+4n$ | P-256 signature |
+| Grant | $`93+18\,\lvert\mathcal{S}_k\rvert`$ | P-256 signature and 96-bit challenge echo per roster position |
+| DATA | $`48+\ell_i`$ | AES-128-CCM with a 128-bit tag |
+| ACK bitmap | $`95+4\,\lvert\mathcal{S}_k\rvert`$ | P-256 signature |
 
-Here $n$ is the roster count and $\lambda$ is the application payload size. The compile-time maximum is a 237 B Grant at $n=8$. The 32 B profile selects smaller groups when the reserved airtime requires it. ACKs still confirm the registered receive callback. They do not confirm database persistence.
+Here $`\lvert\mathcal{S}_k\rvert`$ is the roster count and $`\ell_i`$ is the application payload size. The compile-time maximum is a 237 B Grant at $`\lvert\mathcal{S}_k\rvert=8`$. The 32 B profile selects smaller groups when the reserved airtime requires it. ACKs still confirm the registered receive callback. They do not confirm database persistence.
 
 The Gateway verifies a per-Client MAC before saving a Request. Clients verify Gateway signatures using the network's provisioned public key. The signed bytes include the visible routing header, message type, schedule, frame, role-specific boot ID and payload, plus the credential generation and full Gateway epoch. A Client key allows that Client to submit records under its own ID. It cannot sign Gateway messages or submit as another Client.
 
@@ -626,20 +619,22 @@ The operator provisions the private trust material offline. Runtime never instal
 
 ## Protocol pseudocode notation
 
-| Algorithm | Symbol | Meaning |
+Algorithm 1 uses the symbols of the
+[freshness rule](../research/FRESHNESS_SCHEDULING.md#algorithm). Algorithms 2
+and 3 call these steps:
+
+| Algorithm | Step or name | Meaning |
 |---|---|---|
-| 2 | $\iota,\beta,\Delta,\upsilon_\iota$ | Client position, verified Beacon, pending payload and roster byte ceiling. |
-| 2 | $\Phi_{\rm beacon},\Delta_{\rm head}$ | Validate the Beacon signature, timing and session floor. Read the pending payload from the port. |
-| 2 | $\Phi_{\rm turn},\Phi_{\rm air}$ | Check that the Beacon grants an actionable turn to this Client with a pending payload and no active backoff. Reserve worst-case airtime for Request and DATA. |
-| 2 | $\Gamma,\Gamma_{\rm rx}$ | Send the authenticated Request in its slot. Accept a timely signed Grant only when session, frame, Client boot, length and challenge match. Confirm the session and attempt to save any raised floor. $\Gamma=\bot$ means the exchange has no matching Grant. |
-| 2 | $\vartheta,\varrho,\Pi_{-1},\Phi_{\rm tx}$ | Round index, final round (3), initial permission for the primary slot, and conditional DATA launch. Later launches need a signed retry grant and an open slot. Retransmissions reuse sealed DATA. |
-| 2 | $\varphi_\vartheta,\epsilon$ | Whether DATA launched this round, and whether it launched in any round of this exchange. |
-| 2 | $\Pi_{\rm rx},\Xi_\vartheta,\Pi_\vartheta,\chi_\vartheta$ | Check signature, session, frame, round, timing and bitmap fields. Return ACK positions, retry positions and validity. Invalid or missing feedback contributes two empty sets and a false flag. |
-| 2 | $\bot,\Phi_{\rm N},\Phi_{\rm A},\Phi_{\rm M},\Phi_{\rm U}$ | Pending without a terminal result, `NOT_ADMITTED`, `ACCEPTED`, `MISSING` and `UNKNOWN`. In managed record mode, `ACCEPTED` triggers durable removal. An unsuccessful removal keeps the FIFO head. |
-| 3 | $\Sigma,\Sigma',\varsigma_\iota$ | Current and updated ADR state and the Client's number of committed roster opportunities. |
-| 3 | $\Sigma_{\rm exp},\Sigma_{\rm receipt},\varrho_\iota$ | Expire trials at roster commit. At Request processing apply a matching receipt for DATA accepted in the session and recover from idle if needed. $\varrho_\iota$ denotes that Request context. |
-| 3 | $\zeta_\iota,\Phi_{\rm R},\sigma_\iota$ | Slot observation, application refusal and granted DATA SF. $\bot$ denotes an absent or excluded observation. |
-| 3 | $\Sigma_{\rm review},\xi_\iota$ | Review eligible observations through the selected ADR rule and return the updated state and action. This includes SF hold, probing and rollback. See [the ADR rules](#adaptation-and-recovery). |
+| 2 | `ReceiveBeacon`, `OldestRecord` | Validate the Beacon signature, timing and session floor. Read the pending payload $`D`$ from the port. |
+| 2 | `MyTurn` | The Beacon names this Client, a payload is pending and no backoff is active. |
+| 2 | `ReserveAirtime` | Reserve worst-case airtime for one Request and $`N_{\mathrm{r}}+1`$ DATA attempts. |
+| 2 | `RequestGrant` | Send the authenticated Request in its slot. Accept a timely signed Grant only when session, frame, Client boot, length and challenge match. Confirm the session and attempt to save any raised floor. |
+| 2 | `SendData` | Attempt 0 uses the primary slot. Later attempts need a signed retry grant and an open slot. A retry repeats the sealed bytes. The result says whether DATA launched. |
+| 2 | `ReceiveBitmap` | Check signature, session, frame, round, timing and bitmap fields. Return the accepted set $`\mathcal{A}`$, the retry set $`\mathcal{R}`$ and validity $`v`$. Invalid or missing feedback gives two empty sets and $`v=0`$. |
+| 2 | `PENDING`, `NOT_ADMITTED`, `ACCEPTED`, `MISSING`, `UNKNOWN` | `PENDING` has no terminal result. In managed record mode, `ACCEPTED` triggers durable removal. An unsuccessful removal keeps the FIFO head. |
+| 3 | `ExpireTrial`, `ApplyReceipt` | Expire trials at roster commit. At Request processing apply a matching receipt for DATA accepted in the session and recover from idle if needed. |
+| 3 | `StartTrial`, `Rollback` | Move $`s_i^{\mathrm{want}}`$ and keep the old SF for the way back. A rollback sets the hold and, for a failed climb, the cooldown. |
+| 3 | $`o_i`$ | Outcome of the turn: first attempt delivered, delivered by a retry, lost, or absent and excluded. |
 
 <a name="integration-prompt"></a>
 
