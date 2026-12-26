@@ -8,6 +8,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
 | Procedure | Equipment | Possible with two boards, antennas and USB power |
 |---|---|---|
 | [P1](#p1-compare-the-group-selection-rules) Rotation Mode against Freshness Mode | Eight Clients, a test application | No |
+| [P1, conformance](#two-board-conformance-test) Groups of the board against the host code | A replay script that does not exist yet | Yes, once the script exists |
 | [P2](#p2-measure-energy-per-delivered-sample) Energy per accepted sample | Needs a power analyzer, or a current and a voltage probe | No |
 | [P3](#p3-check-slot-timing) Slot timing | Needs a logic analyzer | Serial check only |
 | [P4](#p4-measure-relative-clock-drift) Clock drift | None for an estimate, a common clock for a calibrated value | Yes, as an estimate |
@@ -101,6 +102,34 @@ measure the effect.
 Accept the comparison when every Client delivers, no sample ID repeats,
 each ACK has an acceptance on the Gateway, and the airtime and schedule
 checks pass in both runs. Report the difference per pair and per Client.
+
+### Two-board conformance test
+
+Two boards can test hypothesis 4a. This is a conformance test: it asks whether
+the board selects as the host code does, and not whether the data are younger.
+The registry holds eight Clients of which one exists. A frame holds at most
+three, so the modes can choose different groups. Whether they do is a separate
+check on the predicted trace.
+
+| Item | Design |
+|---|---|
+| Factor | Selection mode. Only the Gateway image changes. |
+| Placement | Near: at least 3 m with line of sight. Far: median Request SNR at least 10 dB lower, with at least 60 % of the polls answered. The SNR covers heard Requests only, so the share of answered polls is reported with it. Pairs 1 and 2 are Near, pairs 3 and 4 Far. |
+| Control | One registered Client, 120 sent frames in each mode. Both modes must poll it in every frame. |
+| Repeats | Four pairs of runs, two in each placement. A run has 600 sent frames, 150 min without a duty limit. |
+| Order | Rotation Mode first in pairs 1 and 4, Freshness Mode first in pairs 2 and 3 |
+| Fixed | Commit, frequency, power, 32 B payload, antenna height and direction, supply. DATA at SF7 by the build option `ADAPTIVE_LORA_FIXED_SF_COMPARISON`, because the SF rule would change it. The Client makes a sample every 3 s, so it always holds one. |
+| Prediction (`MODEL`) | Share of frames that poll the live Client when 20 % of its polls fail. Frames 1 to 60: 0.67 in Freshness Mode, 0.33 in Rotation Mode. Frames 481 to 600: 0.17 and 0.33. [Log](../../logs/test/iteration-088-bench-selector.log) |
+| Primary result | That share in both windows, as four paired differences |
+| Log of each frame | Session and frame number, sent-frame count, whether the Beacon counted, group, desired and reserved DATA SF, Request SF, payload limit, and for each member Request, accepted DATA and duplicate |
+| Check of the manipulation | The predicted groups of the two modes differ in a share of frames that is stated before the run. |
+| Check of hypothesis 4a | The logged inputs are fed to the selection code on a host, and every group is compared. |
+| Stop | After four valid pairs. A run is invalid after an unplanned reset, lost log lines or a wrong setting, judged before the outcome is computed. It is repeated once, and both are reported. |
+
+The script that replays the logged inputs does not exist yet. At 1 % duty about
+nine full exchanges fit in an hour, so 600 of them would take about 67 h. Frames
+that poll only absent Clients end after the Request slots and use less airtime, so the
+run can be shorter. Its duration needs its own prediction.
 
 ## P2. Measure energy per delivered sample
 
