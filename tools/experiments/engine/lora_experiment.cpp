@@ -31,6 +31,7 @@ struct Node {
     Anchor anchor;
     uint32_t boot = 1, receipt = 0;
     uint64_t acceptedSerial = 0;
+    bool absent = false;
 
     Node(const Scenario& s, const SfPolicy& policy, uint64_t seed, uint16_t position)
         : config(configureClient(s, policy, seed, position)), source(s, seed, position, config.period),
@@ -84,8 +85,11 @@ struct Packet {
     bool sent() const { return end > start; }
 };
 
-Packet transmit(AirtimeAccountant& air, const Measure& measure, double at, uint32_t airUs, double stop, double& tx) {
-    if (at >= stop || !air.admit(micros(at), airUs)) return {};
+Packet transmit(AirtimeAccountant& air, const Measure& measure, double at, uint32_t airUs, double stop, double& tx,
+                uint32_t reserveUs = 0) {
+    if (at >= stop || !air.admit(micros(at), airUs + reserveUs)) return {};
+    // The firmware admits with the TX watchdog time and charges the real airtime at the end.
+    if (reserveUs) air.settle(micros(at) + airUs, airUs);
     const double end = at + seconds(airUs);
     const double until = std::min(end, stop);
     tx += measure.overlap(at, until);
@@ -99,6 +103,20 @@ public:
           measure{s.hours * kSecondsPerHour * s.warmup, s.hours * kSecondsPerHour} {
         nodes.reserve(s.clients);
         for (uint16_t i = 0; i < s.clients; ++i) nodes.emplace_back(s, sf, seed, i);
+        if (s.liveMetrics) for (auto& node : nodes) node.stats.keepAges = true;
+        if (s.absentUntilS < kNever)
+            for (auto& node : nodes) node.stats.absence = {s.absentFromS, s.absentUntilS};
+        if (s.absentClients) {
+            std::vector<std::pair<double, uint16_t>> draw;
+            for (uint16_t i = 0; i < s.clients; ++i) draw.emplace_back(Stream(seed, ABSENT_MEMBER, i).unit(), i);
+            std::sort(draw.begin(), draw.end());
+            for (uint16_t k = 0; k < s.absentClients; ++k) {
+                nodes[draw[k].second].absent = true;
+                nodes[draw[k].second].link.remove(s.absentFromS, s.absentUntilS);
+                // A returning Client was switched off, so it boots again.
+                if (s.absentUntilS < kNever) nodes[draw[k].second].nextReset = s.absentUntilS;
+            }
+        }
         gateway.configure(s.gatewayRules, 0);
     }
 
@@ -132,7 +150,8 @@ public:
     }
 
     Packet gatewayPacket(double at, uint32_t air, bool countReservation) {
-        const auto packet = transmit(gateway, measure, at, air, std::min(measure.end, nextGatewayRestart()), stats.gatewayTx);
+        const auto packet = transmit(gateway, measure, at, air, std::min(measure.end, nextGatewayRestart()), stats.gatewayTx,
+                                     s.txReserveUs);
         if (countReservation) stats.usedFromReservations += packet.duration();
         return packet;
     }
@@ -161,8 +180,16 @@ FreshnessParams freshnessParams(Access access) {
 }
 
 bool ranked(Access access) {
-    return access == Access::MAX_AGE || access == Access::EDF_DEADLINE || access == Access::MAX_NORM_AGE;
+    return access == Access::MAX_AGE || access == Access::EDF_DEADLINE || access == Access::MAX_NORM_AGE ||
+        access == Access::LRP_SKIP || access == Access::MW_PERIOD || access == Access::QUEUE_GREEDY ||
+        access == Access::WF_SILENT_LOSS;
 }
+
+// FRESHNESS_SILENT_LIMIT: a Client is silent after this many unanswered polls
+// in a row and this time without a Request. Three times the longest report
+// period of the iteration 088 plan, which an installer knows.
+constexpr uint8_t kSilentPolls = 3;
+constexpr double kSilentSeconds = 3 * 900;
 
 struct SelectionInput {
     Rotation rotation;
@@ -170,9 +197,16 @@ struct SelectionInput {
     double time = 0, sessionStart = 0;
     std::array<uint8_t, kPopulationLimit> profiles{}, requests{};
     std::array<PositionHistory, kPopulationLimit> history{};
-    std::array<double, kPopulationLimit> lastAccepted{};
+    std::array<double, kPopulationLimit> lastAccepted{}, lastRequest{};
+    std::array<float, kPopulationLimit> answered{};  // Polls with accepted DATA, forgotten like PositionHistory::polls.
+    std::array<uint8_t, kPopulationLimit> unanswered{};
     GatewayDutyBudget duty{};
 };
+
+bool silentClient(const SelectionInput& in, uint16_t p) {
+    const double heardAt = in.lastRequest[p] >= 0 ? in.lastRequest[p] : in.sessionStart;
+    return in.unanswered[p] >= kSilentPolls && in.time - heardAt >= kSilentSeconds;
+}
 
 struct Selected { Roster roster; Rotation next; };
 
@@ -242,6 +276,7 @@ public:
         Rotation rotation = in.rotation;
         if (access_ == Access::ROTATION || access_ == Access::ROTATION_IDLE_EXEMPT)
             return {rotation.select(kGateway, budget, in.profiles.data(), in.requests.data()), rotation};
+        if (access_ == Access::FRESHNESS_SILENT_LIMIT) return {limitSilent(in), rotation};
         if (!ranked(access_))
             return {selectFreshness(kGateway, budget, in.profiles.data(), in.requests.data(), in.history.data(),
                                     count, in.frame, in.turn, params_, in.duty), rotation};
@@ -255,6 +290,14 @@ public:
             const double age = in.time - (in.lastAccepted[p] >= 0 ? in.lastAccepted[p] : in.sessionStart);
             if (access_ == Access::EDF_DEADLINE) scores[p] = age - c.deadline;
             else if (access_ == Access::MAX_NORM_AGE) scores[p] = age / c.period;
+            else if (access_ == Access::LRP_SKIP) scores[p] = waitedTurns(in, p);
+            else if (access_ == Access::MW_PERIOD) scores[p] = knownPeriodIndex(in, p, age);
+            else if (access_ == Access::QUEUE_GREEDY) scores[p] = queueGain(in, p);
+            else if (access_ == Access::WF_SILENT_LOSS)
+                // Kadota et al. (WiFresh, 2021): p (age - H)^2 with p = (D + 1) / (P + 1).
+                // H is set to the age at each answer and then stays constant. An empty
+                // Client is silent here, so age - H is the time since the last accepted DATA.
+                scores[p] = (in.answered[p] + 1.0) / (in.history[p].polls + 1.0) * age * age;
             else scores[p] = age;
         }
         std::sort(order, order + count, [&](uint8_t a, uint8_t b) {
@@ -265,6 +308,66 @@ public:
     }
 
 private:
+    static uint32_t waitedTurns(const SelectionInput& in, uint16_t p) {
+        const auto last = in.history[p].lastTurn;
+        return last ? in.turn - last : in.turn;
+    }
+
+    static double deliveryEstimate(const PositionHistory& h) { return (h.delivered + 1.0) / (h.requests + 2.0); }
+
+    // Kadota and Modiano (2021), Max-Weight for single packet queues:
+    // beta p (h - z) with beta = w / (p mu) and mu proportional to sqrt(w / p),
+    // thus sqrt(w p) (h - z). Here w = 1 / T. The Gateway knows T but does not
+    // see the queue, so the gain is multiplied by the chance that a report was
+    // generated since the last poll, and z is its mean age. The paper assumes
+    // that p is known. Here p is the delivery estimate of Freshness Mode for a
+    // present Client and zero for an absent one.
+    double knownPeriodIndex(const SelectionInput& in, uint16_t p, double age) const {
+        if (env_.nodes[p].link.absent(in.time)) return 0;
+        const auto& h = in.history[p];
+        const double period = env_.nodes[p].config.period;
+        const double since = h.lastTurn ? (in.frame - h.lastPollFrame) * kFrameSeconds
+                                        : in.time - in.sessionStart + kFrameSeconds;
+        const double waiting = std::min(age, std::min(since, period) / 2);
+        return std::sqrt(deliveryEstimate(h) / period) * std::min(1.0, since / period) * (age - waiting);
+    }
+
+    // Decrease of the normalized age if the waiting sample arrives. It reads
+    // the queue and the true sample times, which no Gateway can do.
+    double queueGain(const SelectionInput& in, uint16_t p) const {
+        const auto& node = env_.nodes[p];
+        if (node.link.absent(in.time) || !node.pending.serial || node.pending.generatedAt <= node.stats.freshest) return -1;
+        return deliveryEstimate(in.history[p]) * (node.pending.generatedAt - node.stats.freshest) / node.config.period;
+    }
+
+    // Production index, revisit bound and packing. A silent Client gets index
+    // zero, so only the revisit bound or spare room gives it a poll.
+    Roster limitSilent(const SelectionInput& in) const {
+        const auto count = env_.s.clients;
+        const auto budget = env_.s.ceiling;
+        uint8_t order[kPopulationLimit], resolved[kPopulationLimit];
+        if (!resolveRequestSfs(in.profiles.data(), in.requests.data(), count, resolved)) return Roster{};
+        const auto sweep = rotationSweepFrames(kGateway, budget, in.profiles.data(), resolved, count);
+        const auto revisit = std::max<uint32_t>(2, uint32_t(params_.revisitFactor) * sweep);
+        float index[kPopulationLimit];
+        bool forced[kPopulationLimit];
+        for (uint16_t p = 0; p < count; ++p) {
+            const auto e = freshnessEstimate(in.history[p], in.profiles[p], resolved[p], budget, in.frame, in.turn,
+                                             revisit, sweep, params_);
+            index[p] = silentClient(in, p) || !std::isfinite(e.index) ? 0.0f : e.index;
+            forced[p] = e.forced;
+            order[p] = uint8_t(p);
+        }
+        std::sort(order, order + count, [&](uint8_t a, uint8_t b) {
+            if (forced[a] != forced[b]) return forced[a];
+            if (!forced[a] && index[a] != index[b]) return index[a] > index[b];
+            const auto wa = waitedTurns(in, a), wb = waitedTurns(in, b);
+            if (wa != wb) return wa > wb;
+            return a < b;
+        });
+        return packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count);
+    }
+
     const Environment& env_;
     const Access access_;
     const FreshnessParams params_;
@@ -320,6 +423,7 @@ private:
         input_.turn = 1;
         input_.sessionStart = t;
         input_.lastAccepted.fill(-1);
+        input_.lastRequest.fill(-1);
         peers_ = {};
         origin_ = lattice;
     }
@@ -350,16 +454,18 @@ private:
         if ((access_ == Access::FR_GW_DUTY_RATIO || access_ == Access::FR_GW_DUTY_LINEAR) && e_.gateway.windowUs(0)) {
             const auto now = micros(t), window = e_.gateway.windowUs(0);
             constexpr auto buckets = AirtimeAccountant::kBucketsPerWindow;
-            input_.duty = gatewayDutyBudget(e_.gateway.availableUs(now), e_.gateway.limitUs(0),
+            const auto available = e_.gateway.availableUs(now);
+            input_.duty = gatewayDutyBudget(available > e_.s.txReserveUs ? available - e_.s.txReserveUs : 0, e_.gateway.limitUs(0),
                                             e_.gateway.usedUs(0, now), window, (window + buckets - 1) / buckets);
         }
+        if (access_ == Access::QUEUE_GREEDY) for (auto& node : e_.nodes) node.advance(e_.s, e_.measure, t);
         const auto selected = selector_.select(input_, e_.stats.selections);
         const auto& roster = selected.roster;
         if (!roster.count) throw std::runtime_error("selector returned no group");
         fs.roster = roster.count;
         const auto reserved = gatewayFrameTxUs(roster.count);
         const bool measured = e_.measure.contains(t);
-        if (!e_.gateway.reserveFrame(micros(t), reserved, roster.periodUs)) {
+        if (!e_.gateway.reserveFrame(micros(t), reserved, roster.periodUs, e_.s.txReserveUs)) {
             fs.deferred = true;
             if (measured) ++e_.stats.deferred;
             return;
@@ -371,6 +477,12 @@ private:
         fs.beaconTx = beacon.sent();
         if (!beacon.complete) return;
         if (measured) ++e_.stats.sent;
+        if (measured && access_ == Access::FRESHNESS_SILENT_LIMIT)
+            for (uint16_t p = 0; p < e_.s.clients; ++p) {
+                if (e_.nodes[p].link.absent(t)) continue;
+                ++e_.stats.liveDecisions;
+                e_.stats.liveSilent += silentClient(input_, p);
+            }
         if (measured && e_.s.requestBoostMetrics) measureIdleBoosts(lattice, roster);
         input_.rotation = selected.next;
 
@@ -395,6 +507,7 @@ private:
                 if (peer.hold) --peer.hold;
                 if (peer.idleExempt) --peer.idleExempt;
                 input_.history[p].turn(input_.frame, input_.turn);
+                input_.answered[p] *= 1.0f - kHistoryDecay;
                 if (e_.sf.adaptive) expireAdrProbe(peer.adr, peer.opportunity);
             }
         }
@@ -407,6 +520,11 @@ private:
             plan.slots[k] = request(lattice, start, roster.nodes[k].requestSf, slots[k], fs);
             auto& peer = peers_[slots[k].position];
             peer.silent = plan.slots[k].boot ? 0 : uint8_t(std::min(255, peer.silent + 1));
+            input_.unanswered[slots[k].position] = peer.silent;
+            if (measured) {
+                ++e_.stats.polled;
+                e_.stats.polledAbsent += e_.nodes[slots[k].position].link.absent(t);
+            }
         }
         if (!plan.activeMask()) return;
         if (!plan.matches(roster)) throw std::runtime_error("grant exceeded the reserved calendar");
@@ -444,10 +562,11 @@ private:
         node.advance(e_.s, e_.measure, at);
         if (slot.boot != node.boot || !node.pending.serial) return result;
         const auto txBudget = clientFrameTxUs(node.pending.bytes);
-        if (!node.air.reserveFrame(micros(at), txBudget, kAdaptivePeriodUs)) return result;
+        if (!node.air.reserveFrame(micros(at), txBudget, kAdaptivePeriodUs, e_.s.txReserveUs)) return result;
         slot.countedReservation = e_.measure.contains(at);
         if (slot.countedReservation) e_.stats.reservedUs += txBudget;
-        const auto packet = transmit(node.air, e_.measure, at, requestAir(rsf), std::min(node.nextReset, e_.measure.end), node.stats.txSeconds);
+        const auto packet = transmit(node.air, e_.measure, at, requestAir(rsf), std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+                                     e_.s.txReserveUs);
         e_.stats.duty.request += e_.measure.overlap(packet.start, packet.end);
         if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
         if (packet.sent()) slot.sample = node.pending;  // ERR-109: freeze bytes and identity only when the Request goes out.
@@ -458,6 +577,7 @@ private:
         result.bytes = slot.sample.bytes;
         ++fs.requests;
         input_.history[p].request();
+        input_.lastRequest[p] = lattice * kFrameSeconds;
         auto& peer = peers_[p];
         const bool boosted = rsf > requestSfFor(input_.profiles[p]);
         if (boosted) {
@@ -498,7 +618,8 @@ private:
         node.advance(e_.s, e_.measure, at);
         if (node.boot != slot.boot) return false;
         const auto air = dataAir(assignment.bytes, assignment.sf);
-        const auto packet = transmit(node.air, e_.measure, at, air, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds);
+        const auto packet = transmit(node.air, e_.measure, at, air, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+                                     e_.s.txReserveUs);
         if (!packet.sent()) return false;
         if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
         ++fs.dataTx;
@@ -523,6 +644,7 @@ private:
         adr.deliveredOpportunity = peers_[p].opportunity;
         adr.deliveredSf = assignment.sf;
         input_.history[p].delivery(input_.frame);
+        input_.answered[p] = std::min(input_.history[p].polls, input_.answered[p] + 1.0f);
         input_.lastAccepted[p] = packet.end;
         if (slot.sample.serial > node.acceptedSerial) {
             node.acceptedSerial = slot.sample.serial;
@@ -682,7 +804,8 @@ private:
     void launch(const Event& event, uint32_t lattice, FrameStats& fs) {
         auto& node = e_.nodes[event.position];
         const auto airUs = dataAir(event.sample.bytes, sf_);
-        const auto packet = transmit(node.air, e_.measure, event.at, airUs, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds);
+        const auto packet = transmit(node.air, e_.measure, event.at, airUs, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+                                     e_.s.txReserveUs);
         if (!packet.sent()) return;
         e_.stats.duty.firstData += e_.measure.overlap(packet.start, packet.end);
         ++fs.dataTx;
@@ -742,6 +865,7 @@ int mainCommand(int argc, char** argv) {
     if (fixedLease && sf.adaptive) throw std::invalid_argument("duty lease evaluation needs fixed SF");
     if (access.id == Access::DUTY_ADR_CALENDAR && !sf.adaptive)
         throw std::invalid_argument("ADR duty lease evaluation needs adaptive SF");
+    if (hybrid && scenario.txReserveUs) invalid("tx_watchdog_reserve", "the duty lease rules do not model it");
     const auto& out = args.at("--out");
     CsvFile run(out, "run.csv", kRunHeader);
     CsvFile clients(out, "clients.csv", kClientHeader);
@@ -778,6 +902,16 @@ int mainCommand(int argc, char** argv) {
             .put(parts.request / clientHours).put(parts.firstData / clientHours)
             .put(parts.retryData / clientHours).finish();
         duty.finish();
+    }
+    if (scenario.liveMetrics) {
+        CsvFile live(out, "live.csv", kLiveHeader);
+        writeLiveReport(env.measure, env.nodes, env.stats, live);
+        live.finish();
+    }
+    if (scenario.silenceMetrics) {
+        CsvFile silence(out, "silence.csv", kSilenceHeader);
+        writeSilenceReport(env.measure, env.nodes, env.stats, silence);
+        silence.finish();
     }
     if (scenario.requestBoostMetrics) {
         CsvFile boost(out, "request_boost.csv", kRequestBoostHeader);

@@ -1,0 +1,202 @@
+{
+  "name": "iteration_088_reserve",
+  "description": [
+    "Second plan of iteration 088. It has three files: iteration_088_weight, iteration_088_return and iteration_088_reserve. All three were committed before any of their runs. The first plan (iteration_088_baselines) and its results were known and motivated them.",
+    "Cells with the 1 % rule use tx_watchdog_reserve. As in the firmware, a frame and each packet are admitted only if 2 s more than their airtime are left, and the real airtime is charged at the end. The first plan did not have this reserve.",
+    "Seeds of the weight and return files: 2800 to 2839, 40 pairs, no sequential stop. No plan and no archived row used them. Reporting periods, payload and SF rule are those of the first plan.",
+    "Test: two-sided Wilcoxon signed-rank test over paired seeds, alpha 0.05. One Holm family holds all tests of the weight and return files: 6 cells x 6 comparisons x 2 metrics and 8 cells x 3 comparisons x 3 metrics, 144 tests. Intervals are 95 % t intervals, not corrected.",
+    "Before this commit the changed engine ran with calibration seeds 1 to 3 only, for tests of the code and for a look at each new metric. No rule was changed.",
+    "Question: do the conclusions of the first plan at 1 % change when the 2 s reserve of the firmware is modeled? This is a sensitivity check, not new evidence: it uses the cells and the seeds 2700 to 2739 of the first plan.",
+    "Arms: ROTATION, FRESHNESS and FRESHNESS_SILENT_LIMIT. Metrics: those of the first plan.",
+    "Test: the 3 comparisons in the 12 cells with the 1 % rule, one Holm family of 36 tests for each metric. A conclusion changes when a verdict of B2, B4a or B4b of the first plan changes in a cell. The change of each arm is also given as the paired difference with and without the reserve."
+  ],
+  "purpose": "validation",
+  "evidence": "MODEL",
+  "engine": {
+    "path": "{out}/build/lora_experiment{exe}",
+    "build_command": [
+      "{cxx}",
+      "-std=c++17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Iinclude",
+      "-Isrc",
+      "tools/experiments/engine/lora_experiment.cpp",
+      "src/app/adr_policy.cpp",
+      "src/common/protocol/freshness_scheduler.cpp",
+      "src/common/protocol/multiclient_protocol.cpp",
+      "src/common/protocol/frame_codec.cpp",
+      "src/common/radio/airtime_accountant.cpp",
+      "src/common/config/rf_compliance.cpp",
+      "-o",
+      "{engine}"
+    ],
+    "compiler_version_command": [
+      "{cxx}",
+      "--version"
+    ],
+    "sources": [
+      "tools/experiments/engine",
+      "src/app/adr_policy.cpp",
+      "src/app/adr_policy.h",
+      "src/common/protocol",
+      "src/common/radio",
+      "src/common/config",
+      "include"
+    ]
+  },
+  "base_scenario": {
+    "clients": 16,
+    "hours": 168,
+    "period_mix": "two_class:60:900:0.2",
+    "live_metrics": 1,
+    "silence_metrics": 1,
+    "profile": "ID_920_923",
+    "tx_watchdog_reserve": 1
+  },
+  "factors": {
+    "cell": {
+      "16_duty_all_live": {
+        "clients": 16,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "tx_watchdog_reserve": 1
+      },
+      "16_duty_absent10": {
+        "clients": 16,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "absent_clients": "2:0",
+        "tx_watchdog_reserve": 1
+      },
+      "16_duty_absent25": {
+        "clients": 16,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "absent_clients": "4:0",
+        "tx_watchdog_reserve": 1
+      },
+      "16_duty_absent10_h2": {
+        "clients": 16,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "absent_clients": "2:2",
+        "tx_watchdog_reserve": 1
+      },
+      "64_duty_all_live": {
+        "clients": 64,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "tx_watchdog_reserve": 1
+      },
+      "64_duty_absent10": {
+        "clients": 64,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "absent_clients": "6:0",
+        "tx_watchdog_reserve": 1
+      },
+      "64_duty_absent25": {
+        "clients": 64,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "absent_clients": "16:0",
+        "tx_watchdog_reserve": 1
+      },
+      "64_duty_absent10_h2": {
+        "clients": 64,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "absent_clients": "6:2",
+        "tx_watchdog_reserve": 1
+      },
+      "128_duty_all_live": {
+        "clients": 128,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "tx_watchdog_reserve": 1
+      },
+      "128_duty_absent10": {
+        "clients": 128,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "absent_clients": "13:0",
+        "tx_watchdog_reserve": 1
+      },
+      "128_duty_absent25": {
+        "clients": 128,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "absent_clients": "32:0",
+        "tx_watchdog_reserve": 1
+      },
+      "128_duty_absent10_h2": {
+        "clients": 128,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "absent_clients": "13:2",
+        "tx_watchdog_reserve": 1
+      }
+    }
+  },
+  "policies": [
+    [
+      "LEGACY",
+      "ROTATION"
+    ],
+    [
+      "LEGACY",
+      "FRESHNESS"
+    ],
+    [
+      "LEGACY",
+      "FRESHNESS_SILENT_LIMIT"
+    ]
+  ],
+  "additional_comparisons": [
+    {
+      "policy": [
+        "LEGACY",
+        "FRESHNESS_SILENT_LIMIT"
+      ],
+      "reference": [
+        "LEGACY",
+        "FRESHNESS"
+      ]
+    }
+  ],
+  "metric_families": {
+    "age": {
+      "live_aoi_norm_mean": "lower"
+    },
+    "age_tail": {
+      "live_age_p95_norm": "lower"
+    },
+    "longest_gap": {
+      "live_gap_max_s": "lower"
+    },
+    "delivery": {
+      "live_delivery_ratio": "higher"
+    },
+    "absent_polls": {
+      "absent_position_share": "lower"
+    }
+  },
+  "reference_policy": [
+    "LEGACY",
+    "ROTATION"
+  ],
+  "primary_metric": "live_aoi_norm_mean",
+  "precision": {
+    "start": 40,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "max": 40
+  },
+  "seed_start": 2700,
+  "bootstrap": {
+    "resamples": 1000,
+    "seed": 88001
+  }
+}

@@ -22,8 +22,8 @@ import sys
 import tempfile
 from uuid import uuid4
 
-from .config import (BASELINE_CLASSES, CLIENT_COLUMNS, CLIENT_METRICS, DUTY_METRICS, REQUEST_BOOST_METRICS, RUN_COLUMNS,
-                     RUN_METRICS, SEED_STREAMS, load_config)
+from .config import (BASELINE_CLASSES, CLIENT_COLUMNS, CLIENT_METRICS, DUTY_METRICS, LIVE_METRICS, REQUEST_BOOST_METRICS,
+                     RUN_COLUMNS, SILENCE_METRICS, RUN_METRICS, SEED_STREAMS, load_config)
 from .stats import (atomic_text, mean_interval, paired_summary, publish_path, write_json,
                     write_statistics, write_tables)
 
@@ -203,6 +203,18 @@ def _read_run(directory, identifier, scenario, policy, seed, evidence, *, cached
             raise ValueError("Duty evidence label differs from the run")
         record.update(duty[0])
         identity["duty_csv_sha256"] = duty_hash
+    if scenario.live_metrics:
+        live, live_hash = _read_csv(directory / "live.csv", ("evidence", *LIVE_METRICS), 1)
+        if live[0]["evidence"] != evidence:
+            raise ValueError("Live Client evidence label differs from the run")
+        record.update(live[0])
+        identity["live_csv_sha256"] = live_hash
+    if scenario.silence_metrics:
+        silence, silence_hash = _read_csv(directory / "silence.csv", ("evidence", *SILENCE_METRICS), 1)
+        if silence[0]["evidence"] != evidence:
+            raise ValueError("Silence evidence label differs from the run")
+        record.update(silence[0])
+        identity["silence_csv_sha256"] = silence_hash
     if cached and marker != identity:
         raise ValueError("cached run identity or content hash differs")
     values = {key: tuple(number for row in clients if (number := _numeric(row[key])) is not None)
