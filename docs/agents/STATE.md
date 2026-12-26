@@ -36,8 +36,9 @@ air remains NOT MEASURED.
 
 ## Next
 
-1. Test of one pair outdoors with the profile `ID_920_923`, the supplied
-   dipole antennas, 32 B and 64 B payload (B8, B9, B1, B4).
+1. Test of one pair with the profile `ID_920_923` and the supplied dipole
+   antennas: first at close range (B8, B9, B1), then outdoors with 32 B and
+   64 B payload (B4).
 2. Security and radio timing on the same pair (B2, B3).
 3. Freshness Mode against Rotation Mode on air, when enough boards exist
    (B13).
@@ -75,8 +76,9 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 
 - **B1. Pair on the current image.** Flash and provision or migrate both
   boards. Match three Gateway `APP_PAYLOAD` lines with Client
-  `result=accepted`. Restart the Gateway and check the next delivery. Record
-  the time from reset to the first `STATUS` line on both roles.
+  `result=accepted`. Restart the Gateway and check the next delivery, about
+  61 min later with `ID_920_923`. Record the time from reset to the first
+  `STATUS` line on both roles.
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
 - **B2. Security timing and memory.** Record `SECURITY_TIMING` and
   `SECURITY_MEMORY` on both roles. Client verification stays below 300 ms.
@@ -89,7 +91,9 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   on the same route. [Steps](../en/BENCH_RUNBOOK.md#run-the-field-test)
 - **B6. Fault cases**, with the antenna or a 50-ohm load on the connector:
   missing credentials, an invalid RF profile, a stopped loop, an erased
-  default `nvs`, the SX1262 in reset or BUSY held high at boot.
+  default `nvs`, the SX1262 in reset or BUSY held high at boot. Erase the
+  `coredump` region before the stopped loop. It stays erased after the reset
+  (ADR-082).
 - **B7. Board records.** SKU, RF variant, antenna, supply voltage, current at
   idle and during TX.
 - **B8. Site authorization.** The owner chooses profile, antenna gain, feeder

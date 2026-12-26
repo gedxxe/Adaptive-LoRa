@@ -33,7 +33,8 @@ Run the native suites again with the SF options, in their own build folder:
 PLATFORMIO_BUILD_DIR=.pio/native-sf-options PLATFORMIO_BUILD_FLAGS="-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1" pio test -e native -v
 ```
 
-In PowerShell remove the two `$env:` variables afterwards.
+In PowerShell remove the two `$env:` variables afterwards. For one suite add
+`-f`, for example `pio test -e native -f test_rotation -v`.
 
 | Change | Also run |
 |---|---|
@@ -100,9 +101,9 @@ PHY and NVS schema: unchanged, or what changed.
 - ERR and ADR numbers. Who checked the work. Next action.
 ```
 
-For an error use the [entry form](../en/ERROR_LOG.md#entry-form). In the same
-change update its index row and status, and the table of open or board errors
-if it belongs there.
+For an error use the [entry form](../en/ERROR_LOG.md#entry-form). A full
+entry has no index row. When the status of an error changes, update its entry
+or its index row and the table of open or board errors in the same change.
 
 ### Decision entry
 

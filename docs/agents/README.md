@@ -14,14 +14,15 @@ Read [AGENTS.md](../../AGENTS.md) first, then follow the order below.
 | Task | Read | Also check |
 |---|---|---|
 | Firmware or protocol | [FIRMWARE](FIRMWARE.md), [protocol](../en/SCHEDULED_LINK.md) | The ADR and ERR numbers named in the code |
-| Retry mask or feedback | Retry allocation in `src/common/protocol/multiclient_protocol.cpp` and the Gateway and Client bitmap handlers in `src/app/multiclient_link.cpp` | `test_rotation` and `test_secure_link`. State in the brief whether the wire and calendar contracts change. |
-| Build option | [Rules](FIRMWARE.md#add-a-build-option), [options](../en/CONFIGURATION.md) in both languages | The macro default, its caller, `FirmwareRuntime::status()` |
+| Retry or ACK bitmap | [FIRMWARE](FIRMWARE.md), [slot times](../en/SCHEDULED_LINK.md#schedule-timing), `retryMask()` and `Plan` in `src/common/protocol/multiclient_protocol.*`, `gatewayData()`, `processClientFeedback()` and `acceptFeedback()` in `src/app/multiclient_link.cpp` | `test_secure_link`, `test_rotation`. The host models call `retryMask()` too. |
+| Build option | [Rules](FIRMWARE.md#add-or-change-a-build-option), [options](../en/CONFIGURATION.md#build-options) in both languages | The macro default, its caller, `FirmwareRuntime::status()` |
 | Rule of the group selection | [Research report](../research/README.md), `src/common/protocol/freshness_scheduler.*`, `MulticlientLink::nextGroup()` | `test_scheduler`, `test_rotation`, `tools/freshness_model.*`, [Algorithm 1](../research/figures/adaptive-algorithm.tex) |
 | SF policy | [Adaptation](../en/SCHEDULED_LINK.md#adaptation-and-recovery), `src/app/adr_policy.*` | `test_adr_policy`, `tools/adr_sim.py` |
 | Security, provisioning | [Wire v7](../en/SCHEDULED_LINK.md#secure-wire-v7), [threat model](../en/THREAT_MODEL.md), `src/app/secure_link.*` | [Provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network), `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
 | Integration | [Payload interface](../en/SCHEDULED_LINK.md#integration), [operations](../en/OPERATIONS.md) | `src/app/esp32_firmware.h`, `test_runtime`, `test_delivery` |
-| Bench or field | [Bench runbook](../en/BENCH_RUNBOOK.md), [procedures](../en/EXPERIMENT_PROCEDURES.md) | [Run record](../../logs/test/RUN_RECORD_TEMPLATE.md), `tools/capture_bench.py` |
+| Bench or field | [Bench items](STATE.md#on-boards), [bench runbook](../en/BENCH_RUNBOOK.md). For timing, comparison and instruments also the [procedures](../en/EXPERIMENT_PROCEDURES.md) | [What each board check must show](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board), [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) |
 | Paper, experiments | [Report](../research/README.md), [reproduction](../research/EXPERIMENTS.md), [claims](../research/CLAIMS.md) | [Writing rules](VERIFY.md#writing-and-claims) |
+| Any fault | The row of its part, then [records](VERIFY.md#records) and the [entry form](../en/ERROR_LOG.md#entry-form) | A failing test before the fix, the next number in [STATE](STATE.md) |
 | Documents | [Writing rules](VERIFY.md#writing-and-claims) | The Chinese page, `tools/check_consistency.py` |
 | Release | [CI](../en/CI.md#release), [readiness](../en/ASSURANCE.md#readiness) | `VERSION`, `include/project_config.h`, both READMEs |
 
