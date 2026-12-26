@@ -531,126 +531,110 @@ interval. Source: iteration 088 and `tools/scheduler_comparison.py`.
 
 Within a seed both modes get the same reporting times, links, channel draws and
 frame rules. The seed is the unit of analysis, and every comparison is paired.
-The main evidence is a baseline study and a second plan, both of iteration 088
-and both fixed before their runs. They follow the table of the rules below. The
-next table describes the other runs.
+The main evidence is two planned studies of iteration 088, called the first plan
+or baseline study and the second plan.
 
-| | Fixed-SF grid (`MODEL`) | Evaluation plans (`MODEL`) | State machines (`HOST_SM`) |
-|---|---|---|---|
-| Iteration | 088 | 066, with 073 and 076 for 1 % duty | 066, repeated in 067 |
-| Clients | 16, 64, 128 | 8 to 128, base 16 | 10 |
-| Reporting | Equal periods of 300 s; 60 s for 3 of 16, 12 of 64 or 25 of 128 Clients and 900 s for the others; log-uniform from 60 to 3,600 s, periodic or Poisson | 60 s for 20 % and 900 s for 80 % as base. Variants: equal, log-uniform, Poisson, bursty, one quarter and one tenth of the periods | 30 s for 2 and 300 s for 8 Clients |
-| SF | All SF7, or drawn with probabilities 0.4, 0.3, 0.2 and 0.1 for SF7 to SF10 | Firmware SF rule `LEGACY`. Others as repeats | `LEGACY`, 5 dB SNR |
-| Duty limit | None, or 1 % with the 2 s reserve | None, 1 % or 10 % nominal | None |
-| Scenarios | 48, all combinations | 18 scheduling, 11 SF, 12 robustness, 6 validation | 12 |
-| Length | 24 h without a duty limit, 168 h with it | 24 h | 160 frames |
-| Warm-up, not counted | First fifth | First fifth, or 3 h | First quarter |
-| Seeds | 20 | 10 to 60 | 10 |
+| | Planned studies | Earlier plans | State machines | Fixed-SF grid |
+|---|---|---|---|---|
+| Evidence, iteration | `MODEL`, 088 | `MODEL`, 066. Also 068, 073 and 076 | `HOST_SM`, 066, repeated in 067 | `MODEL`, 088 |
+| Plan in Git before the run | Yes | Yes | No | No |
+| Clients | 16, 64, 128 | 8 to 128, base 16 | 10 | 16, 64, 128 |
+| Reporting | Each Client 60 s with probability 0.2, otherwise 900 s, periodic with random phase | The same as base. Variants: equal, log-uniform, Poisson, bursty, shorter periods | 30 s for 2 and 300 s for 8 Clients | Equal, two classes or log-uniform, periodic or Poisson |
+| SF | Firmware rule `LEGACY` | `LEGACY`, others as repeats. Fixed in 068 | `LEGACY` | Fixed: all SF7, or SF7 to SF10 mixed |
+| Duty limit | None, or 1 %: nominal in the first plan, with the 2 s reserve in the second | None, 1 % or 10 %, nominal | None | None, or 1 % with the 2 s reserve |
+| Length | 24 h, at 1 % duty 168 h | 24 h | 160 frames | 24 h, at 1 % duty 168 h |
+| Seeds | 40 | 10 to 60 | 10 | 20 |
 
-The two models have different channels. Both decide each packet by a logistic
-curve of the SNR with random fading of 1 dB, and neither is fitted to measured
-links.
+The first fifth of a planned run is warm-up and is not counted. The settings of
+the other runs are in the [study
+plans](../../tools/experiments/configs/STUDY_PLANS.md), the [engine
+reference](../../tools/experiments/engine/README.md), the [grid
+model](../../tools/freshness_model.cpp) and the [commands](EXPERIMENTS.md).
 
-| Channel | Fixed-SF grid | Evaluation plans |
-|---|---|---|
-| SNR of a link | 2 to 6 dB above the threshold of its SF | Set by the scenario, 1 dB fading for each frame |
-| Interference | 3 % loss in good frames and 65 % in bad ones. Bad spells hit all Clients at once, last 5.6 frames in the mean and cover 16.3 % of the time. | None in the base case. Some scenarios add bursts, blockage or loss of control packets. |
-| Launch | No random error. Beacon and Grant start 240 ms after their nominal time, the latest that the reservation allows. | Exactly at the slot, or with a random error |
+**First plan.** It compares both modes with `LRP_SKIP`, `MAX_AGE`,
+`WF_SILENT_LOSS`, `MW_PERIOD`, `QUEUE_GREEDY` and a candidate rule that
+[RQ2](#rq2-cost) describes, in 24 scenarios. Either all Clients answer, or about
+10 % or 25 % never do, or about 10 % stop after two hours. An absent Client
+stays registered, and all ages count live Clients only.
+[Plan](../../tools/experiments/configs/iteration_088_baselines.json)
 
-A Client keeps only its newest sample, unlike the stock firmware ([Section
-9](#9-threats-to-validity)). The fixed-SF grid takes over new samples at the
-Beacon, the firmware until the Request. [Grid
-model](../../tools/freshness_model.cpp), [engine
-reference](../../tools/experiments/engine/README.md)
+**Second plan.** Its first part compares Freshness Mode, `FR_UNIFORM` and
+`WF_SILENT_LOSS` when all Clients answer. In its second part about 10 % of the
+Clients are switched off for 6 h, or for 48 h with 64 Clients at 1 % duty, and
+then boot again. Three of its eight scenarios have weak links: half of the
+Clients start 3 dB above the SF7 threshold and half 3 dB above the SF10
+threshold, so control packets at SF9 are often lost. A third part repeats three
+rules of the first plan at 1 % duty with the reserve and the same seeds. It is a
+sensitivity check and no new evidence.
+[Plans](../../tools/experiments/configs/STUDY_PLANS.md#iteration-088-weight-return-and-transmit-reserve)
 
-The fixed-SF grid and the second plan of iteration 088 keep the 2 s reserve of
-the firmware: a frame or a packet is admitted only if its airtime plus 2 s is
-left. Iterations 066, 073 and 076 and the baseline study of iteration 088 do not
-model the reserve. Their values under a duty limit are called nominal. Ages at
-1 % duty are therefore compared only within one study. Both
-models charge the airtime of a packet when its transmission ends. The firmware
-charges the time from the start call to standby, which is at least the airtime.
-The difference is NOT MEASURED, so a board can send fewer frames than the model.
+**Channel.** Both models decide each packet by a logistic curve of the SNR with
+random fading of 1 dB, and neither is fitted to measured links. The planned
+studies place each Client 3 dB above the threshold of SF7, SF8, SF9 or SF10,
+with probabilities 0.4, 0.3, 0.2 and 0.1, and have no interference and no launch
+error. Some scenarios of iteration 066 add bursts, blockage, loss of control
+packets or launch errors. The grid adds 3 % loss in good frames and 65 % in bad
+ones, which cover 16.3 % of the time and hit all Clients at once. A Client keeps
+only its newest sample, unlike the stock firmware ([Section
+9](#9-threats-to-validity)).
+
+**Airtime limit.** The firmware admits a frame or a packet only if its airtime
+plus 2 s is left. Values from models without this reserve are called nominal, so
+ages at 1 % duty are compared only within one study. Both models charge the
+airtime of a packet when its transmission ends. The firmware charges the time
+from the start call to standby, which is at least the airtime. The difference is
+NOT MEASURED, so a board can send fewer frames than the model.
 
 Further rules serve as references or remove one part of Freshness Mode:
 
 | Rule | Selection |
 |---|---|
-| `FR_UNIFORM` | Freshness Mode with rate weight 1 in place of $`\hat{\lambda}_i`$. It still uses $`\hat{\lambda}_i`$ in $`q_i`$ and $`z_i`$. |
-| `FR_NO_LEARN` | Freshness Mode with $`q_i=1`$, keeping the learned weight, $`z_i`$ and $`p_i`$ |
-| `FR_COST` | Freshness Mode with the index divided by the slot time of the Client |
-| `FR_NO_REVISIT` | Freshness Mode without the rule that overdue Clients go first |
-| `FR_NO_GUARD` | Freshness Mode without the limit $`W`$ on the mean poll gap |
-| `MAX_AGE` | Longest time since accepted DATA first. No learning. |
+| `FR_UNIFORM` | Rate weight 1 in place of $`\hat{\lambda}_i`$, which still acts in $`q_i`$ and $`z_i`$ |
+| `FR_NO_LEARN` | $`q_i=1`$. The learned weight, $`z_i`$ and $`p_i`$ stay. |
+| `FR_COST` | Index divided by the slot time of the Client |
+| `FR_NO_REVISIT` | Overdue Clients do not go first |
+| `FR_NO_GUARD` | No limit $`W`$ on the mean poll gap |
+| `MAX_AGE` | Longest time since accepted DATA first, no learning |
 | `MAX_NORM_AGE` | The same time divided by the reporting period, which this rule knows |
 | `EDF_DEADLINE` | Earliest deadline first, with known deadlines |
-| `LRP_SKIP` | Least recently polled Client first. A Client that does not fit is skipped. No learning. |
+| `LRP_SKIP` | Least recently polled Client first, no learning. A Client that does not fit is skipped. |
 | `WF_SILENT_LOSS` | The WiFresh index [8], changed by this project so that silence counts as a loss. Balci et al. estimate the reliability in a similar way for their comparison [3]. One estimate for each Client, no rate weight, no bound on the wait. |
 | `MW_PERIOD` | Max-Weight rule after Kadota and Modiano [19]. It knows the periods and which Clients are absent. |
 | `QUEUE_GREEDY` | Largest expected decrease of the normalized age first. It sees the queue and the sample times of every Client. |
 | `ALOHA` | Clients send at random without control, feedback or retry, all at the largest SF that any Client needs |
 
-The baseline study of iteration 088 (`MODEL`) compares both modes with
-`LRP_SKIP`, `MAX_AGE`, `WF_SILENT_LOSS`, `MW_PERIOD`, `QUEUE_GREEDY` and a
-candidate rule that [RQ2](#rq2-cost) describes. It has 24 scenarios: 16, 64 or
-128 Clients with periods of 60 and 900 s, adaptive SFs, no duty limit or 1 %
-nominal. A run covers 24 h without a limit and 168 h at 1 %, as in the second
-plan. Either all Clients answer, or about 10 % or 25 % never do, or about 10 %
-stop after two hours. An absent Client stays registered, and all ages count live
-Clients only.
-[Plan](../../tools/experiments/configs/iteration_088_baselines.json)
+**Statistics.** The primary outcome is $`J`$. Differences are Freshness Mode
+minus Rotation Mode unless a table says otherwise, with two-sided 95 % Student t
+intervals of the paired differences in brackets. An interval estimates the mean
+difference in one scenario and is not adjusted for the number of scenarios.
+"Adjusted" refers to the Wilcoxon signed-rank test with the Holm correction over
+one family: 336 tests for each metric in the first plan, 144 tests in the second,
+and all metrics, scenarios and contrasts of one group in iteration 066. Two
+scenarios count as one distinct scenario when the ages of both modes agree for
+every seed.
 
-A second plan of iteration 088 (`MODEL`, 40 new seeds) answers two open
-questions. The first part compares Freshness Mode, `FR_UNIFORM` and
-`WF_SILENT_LOSS` when all Clients answer. In the second part about 10 % of the
-Clients are switched off for 6 h, or for 48 h with 64 Clients at 1 % duty, and
-then boot again. Three of its eight scenarios have weak links: half of the
-Clients start 3 dB above the SF7 threshold and half 3 dB above the SF10
-threshold, so control packets at SF9 are often lost. The 1 % values include the
-2 s reserve. A third part repeats three rules in the 1 % scenarios of the
-baseline study with the reserve and with the same seeds. It is a sensitivity
-check and no new evidence.
-[Plans](../../tools/experiments/configs/STUDY_PLANS.md#iteration-088-weight-return-and-transmit-reserve)
+**What was fixed before the runs.** A plan counts as fixed when its commit is
+older than the start time in the run manifest. Both times come from the
+project's own computer, and no outside registry was used.
 
-The primary outcome is $`J`$. Differences are Freshness Mode minus Rotation
-Mode, with two-sided 95 % Student t intervals of the paired differences in
-brackets. The interval estimates the mean difference in one scenario and is not
-adjusted for the number of scenarios. The Wilcoxon signed-rank test asks whether
-the paired differences are symmetric around zero. The Holm adjustment applies to
-these tests. In the fixed-SF grid the comparisons with Rotation Mode and the
-rate-weight ablation each use a family of 48 scenarios. The joint comparison
-across six rules (`MAX_AGE`, `FR_NO_LEARN`, `FR_COST`, `FR_UNIFORM`,
-`FR_NO_REVISIT`, `FR_NO_GUARD`) uses 288 tests. In the evaluation plans a family
-contains all metrics, scenarios and contrasts of one group.
-
-A scenario of the evaluation plans stops when the interval of $`J`$ for every
-compared policy has a half-width of at most 5 % of the reference mean, or at 60
-seeds. In iteration 066, 19 of 47 scenarios met that target. Neither intervals
-nor tests are corrected for this rule, so these runs are exploratory. The rule
-looks at the width of an interval and not at its sign.
-
-A scenario is one configured cell of a plan. To count distinct age scenarios,
-the report matches the seed sets and compares the two modes' mean ages for
-each seed to within $`10^{-9}`$ periods.
-
-| Runs | Plan committed to Git before the run | Note |
-|---|---|---|
-| Fixed-SF grid | No | Iteration 088 repeats iterations 058 and 087 with the same seeds on a corrected model, which charges each packet at its slot (ERR-164) keeps the 2 s reserve (ERR-165) and sends no DATA without a Grant (ERR-169). Seeds 1 to 10 also set the limit on $`\bar{g}_i`$ and rejected the cost divisor. Seeds 11 to 20 set nothing. |
-| Evaluation and validation plans | Yes, before iteration 059 | Iteration 066 repeats them with the same seeds after firmware changes, so it is no independent validation. |
-| Iteration 068 | Yes | The plan names two frame formats for a duty limit, with criteria for age, delivery and the worst Client. Its seeds are those of iteration 066. |
-| Iteration 073 | Yes | Joint test of age and service. The stopping rule above applied and ended it at ten seeds. |
-| Iteration 076 | Yes | Ten seeds fixed in the plan, with the bootstrap interval. The engine of the run had uncommitted changes. |
-| Iteration 088, weight and return | Yes | 40 new seeds fixed, one Holm family of 144 tests. The repeat with the reserve uses the seeds of the baseline study. |
-| Iteration 088, baselines | Yes | 40 seeds fixed. The Holm family has 336 tests for each metric. A pilot with other seeds had suggested the answers. `WF_SILENT_LOSS` was added after a first run had started and before any metric was read. |
-| State machines | No | |
-| Groups by regime, and RQ3 with adaptive SF | No | Chosen after the runs |
-
-A plan counts as fixed before the run when its commit is older than the start
-time in the run manifest. Both times come from the project's own computer. No
-outside registry was used.
-
-[Study plans](../../tools/experiments/configs/STUDY_PLANS.md),
-[commands](EXPERIMENTS.md)
+- First plan: a pilot with other seeds had suggested the answers.
+  `WF_SILENT_LOSS` was added after a first run had started and before any metric
+  was read.
+- Iteration 066 repeats plans from before iteration 059 with the same seeds
+  after firmware changes, so it is no independent validation. A scenario stopped
+  when the half-width of every interval of $`J`$ was at most 5 % of the reference
+  mean, or at 60 seeds. In 19 of 47 scenarios the target was met. Neither
+  intervals nor tests are corrected for this, so these runs are exploratory.
+- Iteration 068 uses the seeds of iteration 066. Iteration 073 stopped at ten
+  seeds by the same rule, and iteration 076 had ten fixed seeds. The engine of
+  iteration 076 had uncommitted changes.
+- The state machine runs, the groups by regime and the weight analysis of
+  iteration 066 had no plan.
+- The grid had no plan. It repeats iterations 058 and 087 with the same seeds on
+  a model that now charges each packet at its slot (ERR-164), keeps the 2 s
+  reserve (ERR-165) and sends no DATA without a Grant (ERR-169). Seeds 1 to 10
+  also set the limit on $`\bar{g}_i`$ and rejected the cost divisor. Seeds 11 to
+  20 set nothing.
 
 ## 7. Results
 
@@ -948,11 +932,11 @@ younger than Rotation Mode at 10 % duty. Dividing the index by the slot time
 (`FR_COST`) raised the age in 12 of all 17 scenarios, in two after the
 adjustment, and lowered it in none. The firmware does not use it.
 
-**Answer.** Hypothesis 3 is supported without a duty limit and not supported at
-1 % duty. In the planned test the weight lowered the normalized age in all three
-scenarios without a limit and in none of three at 1 %, where all three intervals
-include zero. The planned hypothesis that two estimates without the weight are
-better than one was rejected in 9 of 12 comparisons.
+**Answer.** Hypothesis 3 is supported without a duty limit and inconclusive at 1 %
+duty. In the planned test the weight lowered the normalized age in all three
+scenarios without a limit. At 1 % all three intervals include zero, which the plan
+counts as a rejection. The planned hypothesis that two estimates without the
+weight are better than one was rejected in 9 of 12 comparisons.
 
 ### Sensitivity: fixed SFs
 
