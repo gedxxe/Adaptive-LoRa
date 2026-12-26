@@ -385,12 +385,31 @@ def check_status_evidence(root, status):
     return errors
 
 
-def flash_ranges(root):
-    """Ranges that a command may read or erase: the partitions and the partition table."""
+# How a page names a partition in the sentence before the command that erases it.
+ERASED_REGION = re.compile(r"`(alora_nvs|alora_fifo|nvs|coredump)`|(waiting samples|等待发送的样本)|(core dump|核心转储)")
+ERASE = re.compile(r"\berase-region (0x[0-9a-fA-F]+) (0x[0-9a-fA-F]+)|`(0x[0-9a-fA-F]+)`[,、]\s*`(0x[0-9a-fA-F]+)`")
+
+
+def check_erase_commands(name, text, partitions):
+    """An erase command has the range of the partition that its section named last before it."""
+    errors = []
+    for command in ERASE.finditer(text):
+        start, size = (int(value, 0) for value in command.groups() if value)
+        section = text[text.rfind("\n#", 0, command.start()) + 1:command.start()]
+        named = [found[1] or ("alora_fifo" if found[2] else "coredump") for found in ERASED_REGION.finditer(section)]
+        if not named or partitions.get(named[-1]) != (start, size):
+            errors.append(f"{name}: erase of {start:#x} {size:#x} is not the partition that the text before it names, "
+                          f"{named[-1] if named else 'none'}")
+    return errors
+
+
+def flash_partitions(root):
+    """The name and range of each partition, and the partition table."""
     rows = [[cell.strip() for cell in line.split(",")]
             for line in (root / PARTITIONS).read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.lstrip().startswith("#")]
-    return {(int(row[3], 0), int(row[4], 0)) for row in rows if len(row) >= 5} | {(0x8000, 0xc00)}
+    partitions = {row[0]: (int(row[3], 0), int(row[4], 0)) for row in rows if len(row) >= 5}
+    return {"partition table": (0x8000, 0xc00), **partitions}
 
 
 def with_imports(script):
@@ -403,7 +422,7 @@ def with_imports(script):
 
 def check_commands(root, environments, monitor):
     """Commands on current pages and in the workflows name real builds, tools, options and flash ranges."""
-    errors, ranges = [], flash_ranges(root)
+    errors, partitions = [], flash_partitions(root)
     for path in sorted((root / ".github/workflows").glob("*.yml")):
         for found in re.findall(r"\bpio (?:run|test)\b.*?\s-e ([A-Za-z0-9_]+)", path.read_text(encoding="utf-8")):
             if found not in environments:
@@ -412,9 +431,10 @@ def check_commands(root, environments, monitor):
         if name in HISTORY or name.startswith("logs/"):
             continue
         text = (root / name).read_text(encoding="utf-8")
-        for action, start, size in re.findall(r"\b(erase-region|read-flash) (0x[0-9a-fA-F]+) (0x[0-9a-fA-F]+)", text):
-            if (int(start, 0), int(size, 0)) not in ranges:
-                errors.append(f"{name}: {action} {start} {size} is no partition")
+        errors.extend(check_erase_commands(name, text, partitions))
+        for start, size in re.findall(r"\bread-flash (0x[0-9a-fA-F]+) (0x[0-9a-fA-F]+)", text):
+            if (int(start, 0), int(size, 0)) not in partitions.values():
+                errors.append(f"{name}: read-flash {start} {size} is no partition")
         for line in commands(text):
             for found in re.findall(r"\bpio (?:run|test)\b.*?\s-e ([A-Za-z0-9_]+)", line):
                 if found not in environments:
@@ -512,6 +532,17 @@ def check_stated_limits(root):
         stated = re.findall(r"^\|.*\| (\d+) ms \|$", (root / page).read_text(encoding="utf-8"), re.M)
         if stated != timing:
             errors.append(f"{page}: the slot timing is {' '.join(timing)} ms, not {' '.join(stated)}")
+    model = runpy.run_path(str(root / "tools/model_multiclient.py"))
+    launch = runpy.run_path(str(root / "tools/bench_acceptance.py"))["LAUNCH_US"]
+    copies = [("tools/model_multiclient.py: TAIL_US", model["TAIL_US"], "kAdaptiveTailUs")]
+    copies += [(f"tools/model_multiclient.py: SECURE {key}", model["SECURE"][key], constant) for key, constant in (
+        ("guard", "kSlotGuardUs"), ("after_control", "kAfterControlUs"), ("after_feedback", "kAfterFeedbackUs"),
+        ("before_feedback", "kSlotGuardUs"), ("signed", "kSignedDelayUs"))]
+    copies += [(f"tools/bench_acceptance.py: LAUNCH_US {event}", value,
+                "kControlLaunchUs" if event in ("V3_GRANT_TX", "V3_BITMAP_TX") else "kLaunchUs")
+               for event, value in launch.items()]
+    errors += [f"{name} must be {times[constant]}, {constant} of the firmware"
+               for name, value, constant in copies if value != times[constant]]
     regional = runpy.run_path(str(root / "tools/regional_profiles.py"))
     tool = runpy.run_path(str(root / "tools/secure_provision.py"))
     for page in ("docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md"):

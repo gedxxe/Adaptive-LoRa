@@ -123,11 +123,21 @@ class ConsistencyTests(unittest.TestCase):
         self.mutate(".github/workflows/ci.yml", "pio test -e native -i", "pio test -e native_missing -i")
         self.expect(".github/workflows/ci.yml: unknown build environment native_missing")
 
-    def test_a_flash_command_uses_the_range_of_a_partition(self):
-        for name in ("docs/en/OPERATIONS.md", "docs/zh-CN/OPERATIONS.md"):
-            self.write(name, self.read(name).replace("erase-region 0x680000 0x40000", "erase-region 0x670000 0x40000"))
-        self.expect("docs/en/OPERATIONS.md: erase-region 0x670000 0x40000 is no partition",
-                    "docs/zh-CN/OPERATIONS.md: erase-region 0x670000 0x40000 is no partition")
+    def test_an_erase_command_has_the_range_of_the_partition_that_its_text_names(self):
+        pages = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md", "docs/en/OPERATIONS.md",
+                 "docs/zh-CN/OPERATIONS.md")
+        for name in pages:  # Each is the range of an existing partition, the default nvs or alora_fifo.
+            text = self.read(name).replace("erase-region 0x680000 0x40000", "erase-region 0x9000 0x5000")
+            self.write(name, text.replace("erase-region 0x7F0000 0x10000", "erase-region 0x680000 0x40000"))
+        failures = check(self.root)
+        for name in pages:
+            self.assertIn(f"{name}: erase of 0x9000 0x5000 is not the partition that the text before it names, alora_fifo",
+                          failures)
+        for name in pages[2:]:
+            self.assertIn(f"{name}: erase of 0x680000 0x40000 is not the partition that the text before it names, coredump",
+                          failures)
+        self.append("docs/en/OPERATIONS.md", "\n## New\n\n`erase-region 0x9000 0x5000` `read-flash 0x9000 0x9000`\n")
+        self.expect("text before it names, none", "read-flash 0x9000 0x9000 is no partition")
 
     def test_command_lines_drop_prompt_and_comment(self):
         self.assertEqual(["pio run -e native", "python -m tools.x --a"],
@@ -272,7 +282,9 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_a_new_signing_budget_needs_a_new_timing_table(self):
         self.mutate("src/common/protocol/secure_wire.h", "signingBudgetUs = 200000", "signingBudgetUs = 250000")
-        self.expect("docs/zh-CN/SCHEDULED_LINK.md: the slot timing is 20 270")
+        self.expect("docs/zh-CN/SCHEDULED_LINK.md: the slot timing is 20 270",
+                    "tools/model_multiclient.py: SECURE signed must be 290000",
+                    "tools/bench_acceptance.py: LAUNCH_US V3_GRANT_TX must be 270000")
 
     def test_a_blank_line_inside_a_table_is_reported(self):
         table = "| a |\n|---|\n| 1 |\n"

@@ -4,11 +4,11 @@
 |---|---|
 | Owner | Sets the limits, handles boards, credentials, RF profile and site |
 | Supervisor | Plans, writes briefs, assigns numbers, checks each result, integrates, writes the records, merges the pull request under the [publication rules](../../AGENTS.md#git-and-publication) |
-| Worker | Does one part on its own branch, runs its checks, objects to a wrong brief, reports. Edits nothing outside the brief and does not publish. |
+| Worker | Does one part on its own branch, runs its checks, objects to a wrong brief, reports. Edits nothing outside the brief. Pushes its own branch only if the brief says so. |
 | Single agent | Both in turns: writes the brief and the strongest objection, does the work, then tries to break it. Its own check is not independent. |
 
 Ask the owner for RF band, power and site, purchases, credentials for real
-boards and any step on a board. Name the options and what each changes.
+boards and any step on a board. Name the options.
 
 ## Work with several agents
 
@@ -40,16 +40,13 @@ Only the supervisor edits `AGENTS.md`, `CLAUDE.md`, `docs/agents/`,
 4. Before the report the worker runs the checks of the brief and of the
    table, reads its whole diff, runs `git diff --check`, searches the added
    lines for credentials, private paths and names, and commits everything.
-5. The supervisor checks each branch with the list below and records the
-   verdict and the required edits.
+5. The supervisor checks each branch with the list below.
 6. The supervisor merges the branches with `git merge --no-ff` into the
    candidate branch, runs the
-   [complete verification](VERIFY.md#verification-order) on it and writes the
-   records. After the last change to a record the supervisor runs
-   `tools/check_consistency.py` again, then opens the pull request.
+   [complete verification](VERIFY.md#verification-order) on it, writes the
+   records, repeats `tools/check_consistency.py` and opens the pull request.
 
-Another agent checks the work of the supervisor. A new supervisor first checks
-every branch that is not accepted yet. If nobody else can check, the record
+Another agent checks the work of the supervisor. If nobody else can, the record
 says "checked by its author only".
 
 ### Brief and report
