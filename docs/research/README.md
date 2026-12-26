@@ -1241,7 +1241,8 @@ model. The comparison on air is NOT MEASURED.
 [EXPERIMENTS.md](EXPERIMENTS.md) gives the commands and the run times.
 [CLAIMS.md](CLAIMS.md) links each claim to its files. The first four commands
 print the comparisons of [Section 7](#7-results) and the closed forms from the
-retained runs, and the last one checks the claims.
+retained runs, except for the other rules of iteration 066, which are in the
+linked summary. The last one checks the claims.
 
 ```sh
 python -m tools.experiments.report_tables
