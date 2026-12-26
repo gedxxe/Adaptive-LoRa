@@ -249,7 +249,8 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 ## 编译选项
 
 默认固件为不带选项的 `pio run -e heltec_wifi_lora_32_V3_secure`。每个选项都是编译期宏。
-同一轮测试的所有板卡使用相同选项，并随试验一同记录。[工具链配置（英文）](../agents/VERIFY.md#prerequisites)
+同一轮测试的所有板卡使用相同选项，并随试验一同记录，[固定 SF 一致性测试（英文）](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)中改变的网关调度选项除外。
+[工具链配置（英文）](../agents/VERIFY.md#prerequisites)
 
 <a name="firmware-options"></a>
 

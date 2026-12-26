@@ -397,8 +397,9 @@ the Clients that heard the Grant in `heardGrant`, and `HOST_SM` runs the
 firmware code, so their results do not change. The fourth pass of iteration 088
 found it by reading the model beside the Client code.
 
-Fix: `3f87084`. The model now stops with an error when a Client without a Grant
-would send. All 48 scenarios were run again with seeds 1 to 20 and all rules.
+Fix: `3f87084`. The model allows retries only for Clients that heard the Grant
+and stops with an error if a Client without a Grant would send. All 48 scenarios
+were run again with seeds 1 to 20 and all rules.
 
 | Freshness Mode against Rotation Mode | Before | After |
 |---|---:|---:|

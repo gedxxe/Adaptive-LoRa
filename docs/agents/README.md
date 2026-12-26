@@ -66,10 +66,9 @@ Every board of a network must agree, so this needs an ADR and a new
 
 1. The constant in `src/common/protocol/multiclient_protocol.h` or
    `secure_wire.h`. Most others derive from it.
-2. The pinned value and what the checker names, as in step 2 above: slot
-   tables, capacity model and tables, launch limits of the scorer.
-3. By hand: the timing budget in RF profiles, the constants in
-   [Configuration](../en/CONFIGURATION.md#compile-time-parameters), the
+2. Checker pins, including `TIMING_ROWS`, slot tables, capacity model and
+   tables, scorer launch limits.
+3. `SCHEDULED_LINK.md` and `CONFIGURATION.md` in both languages, RF budget,
    [P3 limits](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing) and
    `tools/test_selector_port.py`.
 4. Steps 4 and 5 above. Recorded model runs keep the old calendar.
@@ -143,7 +142,8 @@ The owner decides on a release.
 
 ## Which source is right
 
-When two texts disagree, the higher row is right. Correct the other one.
+Prefer higher rows for identified evidence from retained inputs and use a
+[dated correction](VERIFY.md#records) for a wrong log.
 
 1. Behavior, constants and limits: `src/`, `include/`, `platformio.ini`,
    `partitions.csv`.
