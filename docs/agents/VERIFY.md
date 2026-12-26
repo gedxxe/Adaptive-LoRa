@@ -1,55 +1,38 @@
-# Verification and records
-
-How to check a change, save the evidence and update the engineering
-records. [AGENTS.md](../../AGENTS.md) states when each step is required.
+# Verification, records and writing
 
 ## Prerequisites
 
-Install Git, 64-bit Python 3.11 with `venv`, and a host C/C++ toolchain
-with `gcc` and `g++` on `PATH`. The host C++ compiler needs C++17. On
-Windows, MSYS2's UCRT64 compiler package is
-`mingw-w64-ucrt-x86_64-gcc`. Add that installation's `ucrt64/bin` to the
-PowerShell `PATH`. Check `gcc --version` and `g++ --version` in the shell
-that will run the tests. [Python on Windows](https://docs.python.org/3.11/using/windows.html) · [MSYS2 GCC package](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-gcc?repo=ucrt64)
-
-Run the following from the checkout root in PowerShell. If the Python
-launcher cannot find 3.11, use the full path of a 3.11 interpreter for
-the first command. An existing 3.11 PlatformIO Python can create this
-environment. Its usual path is `%USERPROFILE%\.platformio\penv\Scripts\python.exe`.
-Use the same environment's `python` and `pio` for the remaining commands.
+Git, 64-bit Python 3.11 with `venv`, and `gcc` and `g++` with C++17 on
+`PATH`. On Windows use the MSYS2 UCRT64 package
+`mingw-w64-ucrt-x86_64-gcc` and add its `ucrt64/bin` to `PATH`.
 
 ```powershell
 py -3.11 -m venv .pio/host-venv
 $env:Path = (Resolve-Path .pio/host-venv/Scripts).Path + ';' + $env:Path
-python --version
 python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
 python -m pip check
 pio --version
 ```
 
-The `.in` files pin direct dependencies, including PlatformIO Core and
-the provisioning packages. The `.txt` locks select CPython 3.11 Linux
-x86-64 wheel hashes. On the matching Linux runner use `python3.11 -m venv
-.pio/host-venv`, `. .pio/host-venv/bin/activate` and `python -m pip install
---require-hashes -r tools/ci/platformio.txt -r tools/ci/requirements.txt`.
-Record `python -m pip freeze` for a local run.
+On macOS and Linux:
 
-To reproduce first-time package resolution, set `PLATFORMIO_CORE_DIR`
-to a new writable directory before the first `pio` command. The first
-firmware build downloads the pinned ESP32 platform, toolchain, Arduino
-framework and RadioLib. Build it before the Python suites so the
-RadioLib airtime cross-check can find its source. Record any package
-download or resolution failure in the error log.
+```sh
+python3.11 -m venv .pio/host-venv && . .pio/host-venv/bin/activate
+python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
+```
+
+The `.in` files pin direct dependencies. The `.txt` locks hold wheel hashes
+for CPython 3.11 on Linux x86-64. Use them there with `--require-hashes`,
+as CI does.
 
 ### Native Mbed TLS sources
 
-`native` needs Mbed TLS 3.6.6 source files. The Arduino firmware build
-installs Arduino framework packages, so fetch the source explicitly on a
-clean host. Use the release and SHA-256 in the CI fetch script. On Linux,
-run `sh tools/ci/fetch_mbedtls.sh .pio/mbedtls` and export
-`ADAPTIVE_LORA_MBEDTLS_DIR` as the absolute path to the printed directory.
-On Windows use the PowerShell commands below from the checkout root.
-[CI fetch script](../../tools/ci/fetch_mbedtls.sh)
+`native` needs the Mbed TLS 3.6.6 sources. The hook finds them in an ESP-IDF
+installation of the active PlatformIO folder. Otherwise fetch them:
+
+```sh
+export ADAPTIVE_LORA_MBEDTLS_DIR="$PWD/$(sh tools/ci/fetch_mbedtls.sh .pio/mbedtls | tail -1)"
+```
 
 ```powershell
 $mbedRoot = (New-Item -ItemType Directory -Force .pio/mbedtls).FullName
@@ -66,14 +49,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Mbed TLS extraction failed' }
 $env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
 ```
 
-An existing ESP-IDF installation under the active PlatformIO core also
-works if it contains the 3.6.6 source tree. The native hook checks
-`include/mbedtls/build_info.h` inside the selected source directory.
-
 ## Verification matrix
 
-Run all of these before reporting a coding iteration complete, and
-check each exit code.
+Run all of these before you report a coding iteration complete, and check
+each exit code. Build the firmware first: the RadioLib airtime check needs
+its library source.
 
 ```sh
 pio run -e heltec_wifi_lora_32_V3_secure
@@ -82,188 +62,168 @@ python -m unittest discover -s tools -p "test_*.py" -v
 python tools/check_consistency.py
 ```
 
-Then run the native suites once more with every SF option enabled. Give
-the second run a separate build directory. In a POSIX shell run:
+Run the native suites again with the SF options, in their own build folder:
 
 ```sh
 PLATFORMIO_BUILD_DIR=.pio/native-sf-options PLATFORMIO_BUILD_FLAGS="-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1" pio test -e native -v
 ```
 
-In PowerShell use a dedicated shell with the same Python and
-`ADAPTIVE_LORA_MBEDTLS_DIR`:
+In PowerShell set the same two variables through `$env:` first and remove
+them afterwards, because they apply to every later build in that shell.
 
-```powershell
-$env:PLATFORMIO_BUILD_DIR = '.pio/native-sf-options'
-$env:PLATFORMIO_BUILD_FLAGS = '-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1'
-pio test -e native -v
-$nativeExit = $LASTEXITCODE
-Remove-Item Env:PLATFORMIO_BUILD_DIR,Env:PLATFORMIO_BUILD_FLAGS
-if ($nativeExit -ne 0) { throw "Native SF option tests exited $nativeExit" }
-```
+| Change | Also run |
+|---|---|
+| Runtime or build options | The application-only image in its own build folder. [Configuration](../en/CONFIGURATION.md) |
+| Group selection | `pio run -e heltec_freshness` |
+| Figures or claims | `python -m tools.figures.draw --check`, `python -m tools.experiments.claims --check` |
+| Documents only | At least `python tools/check_consistency.py`. Say in the build memory what you did not run. |
 
-When a change touches the firmware runtime or the build options, also
-build the application-only variant in its own build directory. The
-option build instructions cover all six firmware sets exercised by CI.
-[Build an option image](../en/BUILD_OPTIONS.md#build-an-option-image)
+CI runs this matrix and more on each pull request. It does not replace the
+local run. [CI](../en/CI.md)
 
-GitHub Actions runs this matrix and more on every pull request: the
-sanitizers, fuzzing, six option builds with a size budget, static
-analysis, secret scanning and the dependency pins. A green CI run does not
-replace the local run and its record in the build memory; record the run
-ID next to it. [CI](../en/CI.md)
-
-A documentation-only change needs at least the consistency checker and
-its test suite. State in the build memory which parts of the matrix you
-ran and why.
-
-Report the case count for each suite, and any skipped case. `-v` on
-`native` prints the capacity rows that the protocol tables quote. Tests
-whose expectation depends on an SF option read it from `kAdrParams` or
-the option macro, so both runs check the behavior of their own build.
-
-`test_secure_link` includes seeded soak runs from
-`test/support/soak_network.h`. They print one `SOAK` line per run. A
-failure names the invariant, seed, time and node. Set `settings.trace`
-for that seed to print each frame and the Gateway's SF reviews, and
-`settings.traceNode` to keep only one Client's lines in a large run.
-`settings.stationaryFloors` draws each Client's DATA SF floor once, as
-for fixed meters. The suite runs the full 128-Client registry and takes
-about nine minutes. Keep new seeds deterministic and keep the harness
-free of protocol logic: it models the channel and checks the calendar
-through the production functions.
-
-An opt-in build runs only the stationary 128-Client case over seeds 41–48
-and two ADR rules for ERR-095, and prints the first-delivery frame per SF
-floor. `ADAPTIVE_LORA_LONG_SOAK=1` runs every seed, a seed number runs that
-seed alone, about 12 minutes:
-
-```sh
-PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=41 pio test -e native -f test_secure_link -v
-```
-
-On Windows PowerShell, set `$env:PLATFORMIO_BUILD_FLAGS` first and clear
-it afterwards, because the variable applies to every build in the shell.
-A run that must outlive the agent's shell session needs a process that
-the session does not own, and its output belongs in a folder that the
-session does not clean, such as the ignored `.pio/` folder (ERR-096).
-To stop a background run, end its whole process tree and check that no
-`pio` or `program.exe` process remains before the next build. Two runs
-in one build folder corrupt each other (ERR-099).
-
-## Review before commit
-
-- Inspect the complete diff and confirm `src/main.cpp` is still a thin
-  delegate.
-- Review every staged diff and run `git diff --cached --check`.
-- Check that no credentials, private paths, device identifiers, raw field
-  captures or payload bytes from the secure profile are staged.
+- Report the case count of each suite and every skipped case.
+- `test_secure_link` runs the 128-Client soak and takes about nine minutes.
+  A failure names the invariant, seed, time and node. Set `settings.trace`
+  and `settings.traceNode` for that seed to print its frames.
+- `-DADAPTIVE_LORA_LONG_SOAK=41` runs the long first-delivery case for seed
+  41, about 12 minutes. `1` runs seeds 41 to 48.
+- Keep seeds fixed. Keep protocol logic out of the soak network.
+- Two runs in one build folder corrupt each other (ERR-099). End the whole
+  process tree of a stopped run before the next build.
 
 ## Saving output
 
-Save useful complete output under `logs/build/` or `logs/test/`, named
-by iteration: `iteration-NNN-build.log`, `iteration-NNN-native.log`,
-`iteration-NNN-python.log`, plus a short suffix for a focused run such
-as `iteration-NNN-red-startup.log` for a failing test captured before a
-fix. Write each command as `$ command`, then its output, then
-`Exit code: N`. Replace workstation paths and user names with
-placeholders, trim trailing whitespace, and say in the build memory that
-you did. Never edit a completed log; add a new one. Keep a log in the tree
-only while a page, claim or test uses it. Git history keeps the others.
+Save complete output under `logs/build/` or `logs/test/` as
+`iteration-NNN-build.log`, `-native.log`, `-python.log`, or with a suffix
+such as `iteration-NNN-red-startup.log` for a test that failed before a fix.
+Write `$ command`, its output, then `Exit code: N`. Replace workstation
+paths and user names with placeholders and say so in the build memory.
+
+Never edit a completed log. A log stays in the tree while a page, claim or
+test uses it (ADR-110).
 
 ## Reproducible images
 
-The Arduino core and RadioLib embed the compile date and time. Since
-iteration 047, `tools/reproducible_build.py` sets `SOURCE_DATE_EPOCH` to
-the HEAD commit time for every firmware environment, so two clean builds
-of the same commit with the same toolchain give the same image. Since
-iteration 060 it also maps the PlatformIO core and project directories to
-fixed names, so the image carries no path of the build machine (ERR-116). The build
-output prints the value. An explicit `SOURCE_DATE_EPOCH` wins, and a
-source archive without Git falls back to an ordinary build. A working tree
-with uncommitted changes still uses the HEAD time, so publish hashes only
-for clean commits. Record the commit, toolchain versions and digest with a
-release.
+`tools/reproducible_build.py` sets `SOURCE_DATE_EPOCH` to the commit time
+and maps build folders to fixed names. Two clean builds of one commit with
+one toolchain on one host type give the same image. The ELF debug sections,
+and so the image digest, differ between Windows and Linux (ERR-116). A
+working tree with changes uses the time of HEAD, so publish digests only for
+clean commits, with commit and toolchain versions.
 
 ## Records
 
-Every coding or build iteration, including a failed one, updates these
-files. Number new entries after the last one in each file. When several
-agents work at once, the integrating agent assigns numbers; see
-[roles](ROLES.md#work-with-several-agents). ADR-029, ERR-039 and
-ERR-040 were never assigned. Do not fill those gaps.
+Every coding or build iteration, also a failed one, updates these files.
+Take numbers from [STATE](STATE.md). ADR-029, ERR-039 and ERR-040 were never
+assigned.
 
-| File | When | What to write |
+| File | When | Write |
 |---|---|---|
-| [BUILD_MEMORY](../en/BUILD_MEMORY.md) | Every iteration | One new section at the end. Keep about five in full and move older ones to the index |
-| [PROGRESS](../en/PROGRESS.md) and its [Chinese companion](../zh-CN/PROGRESS.md) | Every iteration | Refresh the current-state table and any result that changed |
-| [ERROR_LOG](../en/ERROR_LOG.md) | Each error, failed test or blocking warning | A new `ERR-NNN` entry, or an appended status note on an existing one |
-| [DECISIONS](../en/DECISIONS.md) and its [Chinese companion](../zh-CN/DECISIONS.md) | When a decision changes | A new `ADR-NNN` in both languages. Move a superseded one to the index |
-| [CHANGELOG](../../CHANGELOG.md) | Release, behavior or user-visible documentation changes | An entry under the release or under Unreleased |
-| Chinese guides | When an operator procedure or decision changes | The matching section in `docs/zh-CN/` |
-| [ASSURANCE](../en/ASSURANCE.md) | When a requirement, its code, its tests, a failure mode or the evidence class changes | The affected rows |
-| [STATE](STATE.md) | Every iteration | The table, the last iteration in a few lines, in-flight rows, next steps and open risks. Replace old text, do not collect it. The checker compares the table with the records. |
-| [Backlog](BACKLOG.md) | Every iteration | Remove finished items and add new ones |
+| [BUILD_MEMORY](../en/BUILD_MEMORY.md) | Every iteration | One section at the end. Keep about five in full, move older ones to the index. |
+| [STATE](STATE.md) | Every iteration | Table, last iteration, in flight, open work. Replace old text. |
+| [ASSURANCE](../en/ASSURANCE.md) | A requirement, its test, a failure mode or the evidence changes | The status table and the affected rows |
+| [ERROR_LOG](../en/ERROR_LOG.md) | An error, failed test or blocking warning | A new entry, or a status note |
+| [DECISIONS](../en/DECISIONS.md) | A decision changes | A new entry and its index row. Change the state of the replaced one. |
+| [CHANGELOG](../../CHANGELOG.md) | A release or a change that a user sees | A line under Unreleased |
+| `docs/zh-CN/` | An operator procedure changes | The matching section |
+
+Never rewrite a recorded result or an old outcome. Correct it with a note
+that names it.
 
 ### Build memory entry
-
-Match the recent entries: a dated heading, then short bullets.
 
 ```markdown
 ## Iteration NNN short title
 
-YYYY-MM-DD WIB. Branch `branch-name` from `main` at `full-sha`.
-Firmware, wire versions, PHY and NVS schema: unchanged, or what changed.
+YYYY-MM-DD WIB. Branch `name` from `main` at `full-sha`. Firmware, wire,
+PHY and NVS schema: unchanged, or what changed.
 
-- Objective, and the owner's report or request that started it.
-- What changed, by file and responsibility.
-- Exact commands, exit codes and case counts, with log links.
-- Toolchain versions when a build ran.
-- Roles, boards and setup used, or NOT MEASURED / NOT AVAILABLE.
-- Findings, with ERR and ADR numbers.
-- Next action.
+- Objective, and the owner's request.
+- What changed, by file.
+- Commands, exit codes and case counts, with log links.
+- Toolchain when a build ran. Boards and setup, or NOT MEASURED.
+- Findings with ERR and ADR numbers. Who checked the work. Next action.
 ```
 
 ### Error entry
 
-Cover these points:
-
 ```markdown
 ## ERR-NNN — Short title
 
-Severity LOW|MEDIUM|HIGH|CRITICAL. Status OPEN|INVESTIGATING|FIXED — UNVERIFIED|CLOSED — VERIFIED|WONTFIX.
+Severity LOW|MEDIUM|HIGH|CRITICAL. Status OPEN|FIXED — UNVERIFIED|CLOSED — VERIFIED|WONTFIX.
 Iteration NNN, component, firmware and wire version.
 
-What was expected, what happened and how to reproduce it. The confirmed
-cause, or the suspected causes marked as unproven. The fix and the
-files it touched. The verification command, exit code and log link.
-What still needs a physical test.
+Expected, observed, how to reproduce. The confirmed cause, or suspected
+causes marked as unproven. The fix and its files. The check, its exit code
+and log. What still needs a board.
 ```
 
-When the state changes, add a dated note and update the two tables at the
-top of the error log. Do not rewrite a reported result.
+Update the index row and the two tables of open errors in the same change.
 
 ### Decision entry
 
-Recent ADRs are one or two short paragraphs: the decision, the reason
-and what stays the same. Write the Chinese ADR with the same number and
-content.
+Context, decision and consequence, a few lines each. Name what it replaces.
+
+## Review before commit
+
+Read the whole diff. Run `git diff --cached --check`. Look for credentials,
+private paths, device identifiers, field captures and payload bytes. Check
+that `src/main.cpp` is still a thin delegate.
+
+## Writing and claims
+
+Write as one engineer to another: short sentences in the present tense,
+exact values with units, the actor named ("The Gateway sends a Beacon at
+SF9"). Define a term once and use the same word after that.
+
+- No promotion words, no intensifier without a number, no em dash, no
+  rhetorical question, no bold inside a sentence, no closing summary.
+- State a fact once and link to it. Do not write history or text about the
+  document into a current page.
+- State a limit where it applies.
+
+Every number names its [evidence class](README.md#evidence) and is found in
+the code, a script or a log.
+
+- Unknown physical quantities are NOT MEASURED, NOT AVAILABLE or TBD.
+- A model is never RF proof. Name its assumptions: ideal timing, independent
+  loss, provisional thresholds.
+- An operator report without a raw capture is named as such.
+- Registry size, Clients per frame and delivery gap are three quantities.
+  "Rotates 128 registered Clients through groups of at most eight" is
+  correct. "Supports 128 nodes simultaneously" is not.
+- A comparison needs the same route, antennas, load, control PHY, period and
+  retry policy. Report the spread over runs and Clients, and the results
+  that speak against the method.
+- An ACK is application acceptance, not storage.
+- Write "confirm the permitted frequency, EIRP and airtime". The repository
+  proves no regulatory compliance.
+
+Keep names of people, customers, employers and sites, private systems,
+workstation paths and device serial numbers out of tracked files and pull
+requests. Say "the owner" or "the operator".
+
+English is canonical. The Chinese pages have the same numbers, commands,
+serial tokens and equations. A Chinese heading that other pages link to has
+an `<a name="...">` anchor with the English slug.
+
+Formulas: inline ``$`...`$``, blocks ` ```math `, `\mathrm{}` for names,
+`\lvert` and `\rvert` in tables. GitHub refuses `\operatorname`. One symbol
+has one meaning on every page (ADR-108).
+[Symbols](../en/SCHEDULED_LINK.md#airtime-and-slot-budget)
+
+Figures come from `tools/figures` or a LaTeX source with their caption. Take
+values from the model or name the source. Never draw an invented
+measurement. [Figure sources](../references/README.md)
 
 ## Final report
 
-List:
-
 - Changed files and their roles.
-- Build and test commands with exit codes, case counts, skipped cases and
-  toolchain versions.
-- Behavior and compatibility changes, including wire, PHY and NVS.
-- Physical checks performed, or that none were.
-- Unresolved risks and the milestone state.
-- The next task.
-- Publication state: branch, commit, PR and merge status.
+- Commands with exit codes, case counts, skipped cases and toolchain.
+- Changes in behavior, wire, PHY, NVS and compatibility.
+- Physical checks, or that none were done.
+- Risks, milestone state and next task.
+- Branch, commit, pull request and merge state.
 
-The [pull request template](../../.github/pull_request_template.md)
-carries the same fields.
-
-Keep the evidence classes separate. A compile, a native test, an
-analytical model, a simulation and a physical measurement each prove
-different things.
+The [pull request form](../../.github/pull_request_template.md) has the same
+fields.
