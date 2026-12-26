@@ -20,6 +20,7 @@ from .ieee import GROUPS, INK, ROOT, RULE, SOFT, Figure  # noqa: E402
 # Default image heltec_wifi_lora_32_V3_secure at commit a59b59b, firmware 0.3.0-alpha.1.
 # Sections: xtensa-esp32s3-elf-size -A firmware.elf. Members of the runtime object:
 # xtensa-esp32s3-elf-gdb -batch -ex "ptype /o '(anonymous namespace)::runtime'" firmware.elf.
+# Flash use: logs/build/iteration-088-build.log. Static RAM is 58,624 B in both builds.
 MEMORY = {
     "sram": 512 * 1024, "icache": 16 * 1024, "dcache": 32 * 1024,
     "iram": 64000, "iram_sram0": 16384, "data": 14776, "bss": 43848,
@@ -89,7 +90,7 @@ def rotation():
 
 
 def frame():
-    """The reservation of one frame, drawn from the terms of the equations and to scale."""
+    """The nominal slots and the reservation of one frame, from the terms of the equations and to scale."""
     ms = lambda us: us / 1e6
     n = len(FRAME_GROUP)
     air = lambda size, sf: ms(model.airtime_us(size, model.Phy(sf=sf)))
@@ -104,7 +105,7 @@ def frame():
         t += length
 
     put(0, "control", "Beacon", beacon)
-    t += sign + req
+    t += req
     marks.append(("Requests", t))
     for i in range(n):
         put(1, "green", f"{i + 1}", request)
@@ -112,7 +113,7 @@ def frame():
     marks.append(("", t))
     t += guard
     put(0, "control", "Grant", grant)
-    t += sign + req
+    t += req
     for a in range(4):
         marks.append((("DATA", "Retry 1", "Retry 2", "Retry 3")[a], t))
         for i, length in enumerate(data):
@@ -122,13 +123,15 @@ def frame():
         t += before
         put(0, "control", "ACK", ack)
         t += after
-    t += model.TAIL_US / 1e6
+    # Requests and DATA follow the actual end of the Beacon and the Grant (kAfterControlUs). The
+    # reservation also holds the latest completion of these two packets (kSignedDelayUs).
+    t += 2 * sign + model.TAIL_US / 1e6
     budget = model.secure_budget(list(FRAME_GROUP))
     assert abs(t - ms(budget["reserved_us"])) < 0.0015, (t, budget["reserved_us"])
 
     packets = ms(budget["reserved_us"] - budget["guards_processing_tail_us"])
     f = Figure("adaptive-frame", 1200, 438, "Calendar of one 15 s frame, to scale",
-               f"Calendar of one frame for three Clients at SF7, SF7 and SF8 with 32 B payload, to scale. (a) Slots on the single radio. "
+               f"Calendar of one frame for three Clients at SF7, SF7 and SF8 with 32 B payload, to scale. (a) Nominal times on the single radio. "
                f"Hatched slots are used only for DATA that did not arrive. (b) Share of each term in the reservation of {t:.3f} s. "
                f"The packets take {packets:.3f} s with all retries. Guards, signing, verification and the tail take {t - packets:.3f} s.")
     x0, scale = 142, 1030 / 15
@@ -258,7 +261,7 @@ def memory():
     # (c) flash
     f.text(20, 402, "(c) Flash", 18, bold=True)
     names = (("Bootloader", "partition table", None, "grey", 128), ("nvs", "Arduino core", "nvs", "grey", 92), ("otadata", "", "otadata", "grey", 76),
-             ("app0", "firmware, 472 584 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
+             ("app0", "firmware, 472 532 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
              ("alora_nvs", "role, keys, session", "alora_nvs", "green", 164), ("alora_fifo", "8 records, 64 sectors", "alora_fifo", "green", 188),
              ("coredump", "disabled", "coredump", "grey", 96))
     x = x0
