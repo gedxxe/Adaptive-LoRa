@@ -586,10 +586,10 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
    acknowledges a record when its metadata line enters the serial log. The
    measurement is not stored. The bytes are valid only during the callback,
    so copy them.
-4. Test the receiver on the host first: an ACK lost after a commit, a
-   refused or slow store, a full queue, and a reset of each role and of
-   both. Callback and flash times on the board are NOT MEASURED.
-   [Open bench work](../agents/STATE.md) · [Agent handover](OPERATIONS.md)
+4. Test the receiver on the host first, with the cases in
+   [Connect an application](OPERATIONS.md#connect-an-application). Callback
+   and flash times on the board are NOT MEASURED.
+   [Open bench work](../agents/STATE.md)
 
 | Submit result | Meaning and action |
 |---|---|

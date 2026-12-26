@@ -489,9 +489,8 @@ $`\sigma^2\gets(1-\alpha)(\sigma^2+\alpha r^2)`$，不含斜率。没有有限 S
    [载荷接口](../../src/app/payload_port.h)
 3. 在网关调用 `setup()` 之前挂接 `RecordSink`。默认固件只在记录交付启用时接受它。没有挂接时，网关在记录的元数据行写入串口日志后即确认该记录，
    测量值不保存。字节只在回调期间有效，应复制后使用。
-4. 先在主机上测试接收端：提交后 ACK 丢失、存储拒收或变慢、队列已满，以及两端分别和同时复位。
-   板卡上的回调和闪存耗时未实测（NOT MEASURED）。
-   [待做的台架工作（英文）](../agents/STATE.md) · [代理交接](OPERATIONS.md)
+4. 先按[接入应用](OPERATIONS.md#connect-an-application)中的各种情况在主机上测试接收端。
+   板卡上的回调和闪存耗时未实测（NOT MEASURED）。[待做的台架工作（英文）](../agents/STATE.md)
 
 | 提交结果 | 含义与处理 |
 |---|---|

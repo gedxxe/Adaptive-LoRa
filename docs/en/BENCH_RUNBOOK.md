@@ -340,6 +340,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 | `GROUP WAIT` with `SYNC` | The current frame polls other Clients |
 | `TX SF8` | SF of the last DATA sent. It stays after a loss of contact. |
 | `ACKED DATA SF8` | SF of the last DATA that the Gateway confirmed |
+| `APP OK 5` | Samples accepted by the Gateway application since the reset: on the Gateway all of them, on a Client its confirmed ones |
 | `NO GRANT` | The Request was sent, no matching Grant arrived |
 | `REQ FAIL`, `NO TX` | The Request, or the granted DATA, was not sent |
 | `APP MISSING` / `APP UNKNOWN` | The Gateway did not list the DATA / no valid ACK bitmap arrived |
@@ -363,8 +364,8 @@ Do this after a close-range run passed. Fix the Gateway in one place with
 the computer. Carry the Client on a USB power bank and read its display.
 Some power banks switch off at low load, which resets the board. Moving the
 Client from the computer to the power bank also resets it: connect the power
-bank first, then reset the Gateway, and expect the first burst about 61 min
-later.
+bank first, start the [distance recording](#save-the-results) of the Gateway,
+then reset the Gateway, and expect the first burst about 61 min later.
 
 1. Choose the power, for example 14 dBm. A new power needs new credentials
    on both boards.

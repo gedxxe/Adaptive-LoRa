@@ -380,8 +380,8 @@ keeps both. If the Gateway storage was lost or the Gateway was replaced, read
 `session_floor` on every active Client, and `session` if the old Gateway
 still answers. The highest value is `N`.
 
-**Keep the generation** if nobody else can have the keys and the old board
-stays off for good. The Clients then need no change and keep their samples.
+**Keep the generation** if nobody else can have the keys and a replaced
+Gateway stays off for good. The Clients then need no change and keep their samples.
 
 1. If the installer reports ambiguous data on this Gateway, save and erase
    its `alora_nvs` with the

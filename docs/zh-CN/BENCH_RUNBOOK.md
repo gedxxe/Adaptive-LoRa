@@ -293,6 +293,7 @@ pio device monitor --port COMx --baud 115200
 | `GROUP WAIT` 和 `SYNC` | 当前帧轮询其他客户端 |
 | `TX SF8` | 上次发送 DATA 的 SF。失去联系后仍保留。 |
 | `ACKED DATA SF8` | 上次由网关确认的 DATA 的 SF |
+| `APP OK 5` | 复位以来网关应用接收的样本数：网关显示全部，客户端显示自己已获确认的数量 |
 | `NO GRANT` | Request 已发送，未收到匹配的 Grant |
 | `REQ FAIL`、`NO TX` | Request 未发送，或已授权的 DATA 未发送 |
 | `APP MISSING` / `APP UNKNOWN` | 网关未列出该 DATA / 未收到有效的 ACK 位图 |
@@ -318,7 +319,7 @@ pio device monitor --port COMx --baud 115200
 
 近距离运行通过后再做。网关与电脑固定在一处。客户端用 USB 移动电源供电并随身携带，读取其屏幕。
 有些移动电源在低负载时会关断，使板卡复位。把客户端从电脑换到移动电源也会使其复位：
-先接好移动电源，再复位网关，约 61 min 后出现第一段发射。
+先接好移动电源，启动网关的[距离测试记录](#save-the-results)，再复位网关，约 61 min 后出现第一段发射。
 
 1. 选择功率，例如 14 dBm。改变功率需要为两块板更换凭据。
    按[更改功率](#change-the-power)操作，再开始测试。同一组距离测试中，功率、天线及其朝向保持不变。

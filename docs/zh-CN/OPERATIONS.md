@@ -289,7 +289,7 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 网关把会话号保存在 `alora_nvs` 中。每个客户端保存其确认过的最大会话号，并拒绝更小的值。上传固件会保留两者。
 网关存储丢失或更换网关时，读取每个在用客户端的 `session_floor`；旧网关仍能应答时，还读取其 `session`。最大值为 `N`。
 
-**保留代次**：条件是其他人不可能得到密钥，且旧板永久关闭。客户端无需更改，并保留其样本。
+**保留代次**：条件是其他人不可能得到密钥，且被更换的网关永久关闭。客户端无需更改，并保留其样本。
 
 1. 安装工具对该网关报告数据无法确定时，用[上文的两条命令](#if-the-installer-reports-ambiguous-data)保存并擦除其 `alora_nvs`。
 2. 安装客户端所用代次的网关镜像。其会话从 `generation.json` 中的 `gateway_session_floor` 加 1 重新开始，客户端起初会拒绝。
