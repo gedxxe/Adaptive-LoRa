@@ -31,6 +31,7 @@ struct Node {
     Anchor anchor;
     uint32_t boot = 1, receipt = 0;
     uint64_t acceptedSerial = 0;
+    bool absent = false;
 
     Node(const Scenario& s, const SfPolicy& policy, uint64_t seed, uint16_t position)
         : config(configureClient(s, policy, seed, position)), source(s, seed, position, config.period),
@@ -99,6 +100,16 @@ public:
           measure{s.hours * kSecondsPerHour * s.warmup, s.hours * kSecondsPerHour} {
         nodes.reserve(s.clients);
         for (uint16_t i = 0; i < s.clients; ++i) nodes.emplace_back(s, sf, seed, i);
+        if (s.liveMetrics) for (auto& node : nodes) node.stats.keepAges = true;
+        if (s.absentClients) {
+            std::vector<std::pair<double, uint16_t>> draw;
+            for (uint16_t i = 0; i < s.clients; ++i) draw.emplace_back(Stream(seed, ABSENT_MEMBER, i).unit(), i);
+            std::sort(draw.begin(), draw.end());
+            for (uint16_t k = 0; k < s.absentClients; ++k) {
+                nodes[draw[k].second].absent = true;
+                nodes[draw[k].second].link.remove(s.absentFromS);
+            }
+        }
         gateway.configure(s.gatewayRules, 0);
     }
 
@@ -161,8 +172,15 @@ FreshnessParams freshnessParams(Access access) {
 }
 
 bool ranked(Access access) {
-    return access == Access::MAX_AGE || access == Access::EDF_DEADLINE || access == Access::MAX_NORM_AGE;
+    return access == Access::MAX_AGE || access == Access::EDF_DEADLINE || access == Access::MAX_NORM_AGE ||
+        access == Access::LRP_SKIP || access == Access::MW_PERIOD || access == Access::QUEUE_GREEDY;
 }
+
+// FRESHNESS_SILENT_LIMIT: a Client is silent after this many unanswered polls
+// in a row and this time without a Request. Three times the longest report
+// period of the iteration 088 plan, which an installer knows.
+constexpr uint8_t kSilentPolls = 3;
+constexpr double kSilentSeconds = 3 * 900;
 
 struct SelectionInput {
     Rotation rotation;
@@ -170,7 +188,8 @@ struct SelectionInput {
     double time = 0, sessionStart = 0;
     std::array<uint8_t, kPopulationLimit> profiles{}, requests{};
     std::array<PositionHistory, kPopulationLimit> history{};
-    std::array<double, kPopulationLimit> lastAccepted{};
+    std::array<double, kPopulationLimit> lastAccepted{}, lastRequest{};
+    std::array<uint8_t, kPopulationLimit> unanswered{};
     GatewayDutyBudget duty{};
 };
 
@@ -242,6 +261,7 @@ public:
         Rotation rotation = in.rotation;
         if (access_ == Access::ROTATION || access_ == Access::ROTATION_IDLE_EXEMPT)
             return {rotation.select(kGateway, budget, in.profiles.data(), in.requests.data()), rotation};
+        if (access_ == Access::FRESHNESS_SILENT_LIMIT) return {limitSilent(in), rotation};
         if (!ranked(access_))
             return {selectFreshness(kGateway, budget, in.profiles.data(), in.requests.data(), in.history.data(),
                                     count, in.frame, in.turn, params_, in.duty), rotation};
@@ -255,6 +275,9 @@ public:
             const double age = in.time - (in.lastAccepted[p] >= 0 ? in.lastAccepted[p] : in.sessionStart);
             if (access_ == Access::EDF_DEADLINE) scores[p] = age - c.deadline;
             else if (access_ == Access::MAX_NORM_AGE) scores[p] = age / c.period;
+            else if (access_ == Access::LRP_SKIP) scores[p] = waitedTurns(in, p);
+            else if (access_ == Access::MW_PERIOD) scores[p] = knownPeriodIndex(in, p, age);
+            else if (access_ == Access::QUEUE_GREEDY) scores[p] = queueGain(in, p);
             else scores[p] = age;
         }
         std::sort(order, order + count, [&](uint8_t a, uint8_t b) {
@@ -265,6 +288,68 @@ public:
     }
 
 private:
+    static uint32_t waitedTurns(const SelectionInput& in, uint16_t p) {
+        const auto last = in.history[p].lastTurn;
+        return last ? in.turn - last : in.turn;
+    }
+
+    static double deliveryEstimate(const PositionHistory& h) { return (h.delivered + 1.0) / (h.requests + 2.0); }
+
+    // Kadota and Modiano (2021), Max-Weight for single packet queues:
+    // beta p (h - z) with beta = w / (p mu) and mu proportional to sqrt(w / p),
+    // thus sqrt(w p) (h - z). Here w = 1 / T. The Gateway knows T but does not
+    // see the queue, so the gain is multiplied by the chance that a report was
+    // generated since the last poll, and z is its mean age. The paper assumes
+    // that p is known. Here p is the delivery estimate of Freshness Mode for a
+    // present Client and zero for an absent one.
+    double knownPeriodIndex(const SelectionInput& in, uint16_t p, double age) const {
+        if (env_.nodes[p].link.absent(in.time)) return 0;
+        const auto& h = in.history[p];
+        const double period = env_.nodes[p].config.period;
+        const double since = h.lastTurn ? (in.frame - h.lastPollFrame) * kFrameSeconds
+                                        : in.time - in.sessionStart + kFrameSeconds;
+        const double waiting = std::min(age, std::min(since, period) / 2);
+        return std::sqrt(deliveryEstimate(h) / period) * std::min(1.0, since / period) * (age - waiting);
+    }
+
+    // Decrease of the normalized age if the waiting sample arrives. It reads
+    // the queue and the true sample times, which no Gateway can do.
+    double queueGain(const SelectionInput& in, uint16_t p) const {
+        const auto& node = env_.nodes[p];
+        if (node.link.absent(in.time) || !node.pending.serial || node.pending.generatedAt <= node.stats.freshest) return -1;
+        return deliveryEstimate(in.history[p]) * (node.pending.generatedAt - node.stats.freshest) / node.config.period;
+    }
+
+    // Production index, revisit bound and packing. A silent Client gets index
+    // zero, so only the revisit bound or spare room gives it a poll.
+    Roster limitSilent(const SelectionInput& in) const {
+        const auto count = env_.s.clients;
+        const auto budget = env_.s.ceiling;
+        uint8_t order[kPopulationLimit], resolved[kPopulationLimit];
+        if (!resolveRequestSfs(in.profiles.data(), in.requests.data(), count, resolved)) return Roster{};
+        const auto sweep = rotationSweepFrames(kGateway, budget, in.profiles.data(), resolved, count);
+        const auto revisit = std::max<uint32_t>(2, uint32_t(params_.revisitFactor) * sweep);
+        float index[kPopulationLimit];
+        bool forced[kPopulationLimit];
+        for (uint16_t p = 0; p < count; ++p) {
+            const auto e = freshnessEstimate(in.history[p], in.profiles[p], resolved[p], budget, in.frame, in.turn,
+                                             revisit, sweep, params_);
+            const double heardAt = in.lastRequest[p] >= 0 ? in.lastRequest[p] : in.sessionStart;
+            const bool silent = in.unanswered[p] >= kSilentPolls && in.time - heardAt >= kSilentSeconds;
+            index[p] = silent || !std::isfinite(e.index) ? 0.0f : e.index;
+            forced[p] = e.forced;
+            order[p] = uint8_t(p);
+        }
+        std::sort(order, order + count, [&](uint8_t a, uint8_t b) {
+            if (forced[a] != forced[b]) return forced[a];
+            if (!forced[a] && index[a] != index[b]) return index[a] > index[b];
+            const auto wa = waitedTurns(in, a), wb = waitedTurns(in, b);
+            if (wa != wb) return wa > wb;
+            return a < b;
+        });
+        return packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count);
+    }
+
     const Environment& env_;
     const Access access_;
     const FreshnessParams params_;
@@ -320,6 +405,7 @@ private:
         input_.turn = 1;
         input_.sessionStart = t;
         input_.lastAccepted.fill(-1);
+        input_.lastRequest.fill(-1);
         peers_ = {};
         origin_ = lattice;
     }
@@ -353,6 +439,7 @@ private:
             input_.duty = gatewayDutyBudget(e_.gateway.availableUs(now), e_.gateway.limitUs(0),
                                             e_.gateway.usedUs(0, now), window, (window + buckets - 1) / buckets);
         }
+        if (access_ == Access::QUEUE_GREEDY) for (auto& node : e_.nodes) node.advance(e_.s, e_.measure, t);
         const auto selected = selector_.select(input_, e_.stats.selections);
         const auto& roster = selected.roster;
         if (!roster.count) throw std::runtime_error("selector returned no group");
@@ -407,6 +494,11 @@ private:
             plan.slots[k] = request(lattice, start, roster.nodes[k].requestSf, slots[k], fs);
             auto& peer = peers_[slots[k].position];
             peer.silent = plan.slots[k].boot ? 0 : uint8_t(std::min(255, peer.silent + 1));
+            input_.unanswered[slots[k].position] = peer.silent;
+            if (measured) {
+                ++e_.stats.polled;
+                e_.stats.polledAbsent += e_.nodes[slots[k].position].link.absent(t);
+            }
         }
         if (!plan.activeMask()) return;
         if (!plan.matches(roster)) throw std::runtime_error("grant exceeded the reserved calendar");
@@ -458,6 +550,7 @@ private:
         result.bytes = slot.sample.bytes;
         ++fs.requests;
         input_.history[p].request();
+        input_.lastRequest[p] = lattice * kFrameSeconds;
         auto& peer = peers_[p];
         const bool boosted = rsf > requestSfFor(input_.profiles[p]);
         if (boosted) {
@@ -778,6 +871,11 @@ int mainCommand(int argc, char** argv) {
             .put(parts.request / clientHours).put(parts.firstData / clientHours)
             .put(parts.retryData / clientHours).finish();
         duty.finish();
+    }
+    if (scenario.liveMetrics) {
+        CsvFile live(out, "live.csv", kLiveHeader);
+        writeLiveReport(env.measure, env.nodes, env.stats, live);
+        live.finish();
     }
     if (scenario.requestBoostMetrics) {
         CsvFile boost(out, "request_boost.csv", kRequestBoostHeader);

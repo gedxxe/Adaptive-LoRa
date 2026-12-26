@@ -25,6 +25,8 @@ constexpr const char* kFrameHeader =
     "launch_misses,airtime_deferred";
 constexpr const char* kRequestBoostHeader =
     "evidence,idle_boost_s_per_h,positions_lost_to_idle_boost_per_beacon,positions_per_beacon";
+constexpr const char* kLiveHeader =
+    "evidence,live_aoi_norm_mean,live_age_p95_norm,live_gap_max_s,live_delivery_ratio,absent_position_share";
 constexpr const char* kDutyHeader =
     "evidence,worst_client_norm_age,duplicates,beacon_s_per_h,grant_s_per_h,feedback_s_per_h,"
     "request_s_per_h_mean,first_data_s_per_h_mean,retry_data_s_per_h_mean";
@@ -110,6 +112,8 @@ struct ClientStats {
     double first = -1, measuredFirst = -1, measuredLast = -1, gapMax = 0, lastSfChange = 0;
     double freshest = 0, integratedTo = 0, pendingRestart = -1;
     uint8_t finalSf = kBaseSf;
+    bool keepAges = false;
+    std::vector<std::pair<double, double>> ages;  // Age at both ends of each linear piece.
     Moments peaks;
 
     void offer(const Measure& measure, double at, uint8_t bytes) {
@@ -126,6 +130,7 @@ struct ClientStats {
             area += (ageFrom + ageTo) * (to - from) / 2;
             over += std::max(0.0, to - std::max(from, freshest + deadline));
             ageMax = std::max(ageMax, ageTo);
+            if (keepAges) ages.emplace_back(ageFrom, ageTo);
         }
         integratedTo = at;
     }
@@ -148,7 +153,7 @@ struct RunStats {
     DutyStats duty;
     uint64_t dataTx = 0, dataRx = 0, retryTx = 0, grants = 0, firstRx = 0, sent = 0, deferred = 0;
     uint64_t reservedUs = 0;
-    uint64_t idleBoostUs = 0, positions = 0;
+    uint64_t idleBoostUs = 0, positions = 0, polled = 0, polledAbsent = 0;
     int64_t positionsLostToIdleBoost = 0;
     double dataSeconds = 0, retrySeconds = 0, usedFromReservations = 0, gatewayTx = 0;
     double pendingGatewayRestart = -1;
@@ -197,6 +202,40 @@ struct FrameStats {
                 .put(launchMisses, scheduled).put(unsigned(deferred), scheduled).finish();
     }
 };
+
+// Clients that stay for the whole run. An absent Client enters none of the
+// live values. It stays registered, so its polls still cost airtime.
+template <typename Nodes>
+void writeLiveReport(const Measure& m, const Nodes& nodes, const RunStats& totals, CsvFile& file) {
+    double norm = 0, gapMax = 0, ageHigh = 0;
+    uint64_t live = 0, generated = 0, delivered = 0;
+    for (const auto& node : nodes) {
+        if (node.absent) continue;
+        const auto& c = node.stats;
+        ++live;
+        norm += c.area / m.span() / node.config.period;
+        ageHigh = std::max(ageHigh, c.ageMax / node.config.period);
+        generated += c.generated;
+        delivered += c.distinct;
+        // The open intervals at both edges of the window count as gaps.
+        gapMax = std::max(gapMax, c.measuredFirst < 0 ? m.span()
+            : std::max(c.gapMax, std::max(c.measuredFirst - m.from, m.end - c.measuredLast)));
+    }
+    // Smallest normalized age that is not exceeded in 95 % of the live Client time.
+    double low = 0, high = ageHigh;
+    for (unsigned i = 0; i < 50; ++i) {
+        const double level = (low + high) / 2;
+        double below = 0;
+        for (const auto& node : nodes) {
+            if (node.absent) continue;
+            for (const auto& piece : node.stats.ages)
+                below += std::max(0.0, std::min(piece.second, level * node.config.period) - piece.first);
+        }
+        (below < 0.95 * m.span() * live ? low : high) = level;
+    }
+    Row(file).put(kEvidence).put(norm / live).put(high).put(gapMax).ratio(delivered, generated)
+        .ratio(totals.polledAbsent, totals.polled).finish();
+}
 
 struct Jain {
     double sum = 0, squareSum = 0;

@@ -18,7 +18,8 @@ ACCESS_POLICIES = ("ROTATION", "FRESHNESS", "FR_GW_DUTY_RATIO", "FR_GW_DUTY_LINE
                    "ROTATION_IDLE_EXEMPT", "FRESHNESS_IDLE_EXEMPT",
                    "FR_COST", "FR_NO_LEARN", "FR_UNIFORM",
                    "FR_NO_REVISIT", "FR_NO_GUARD", "MAX_AGE", "EDF_DEADLINE",
-                   "MAX_NORM_AGE", "ALOHA", "DUTY_WINDOW", "DUTY_CALENDAR", "DUTY_ADR_CALENDAR")
+                   "MAX_NORM_AGE", "ALOHA", "DUTY_WINDOW", "DUTY_CALENDAR", "DUTY_ADR_CALENDAR",
+                   "LRP_SKIP", "MW_PERIOD", "QUEUE_GREEDY", "FRESHNESS_SILENT_LIMIT")
 BASELINE_CLASSES = {"production", "faithful", "adapted", "inspired"}
 
 RUN_COLUMNS = (
@@ -44,7 +45,9 @@ REQUEST_BOOST_METRICS = ("idle_boost_s_per_h", "positions_lost_to_idle_boost_per
 DUTY_METRICS = ("worst_client_norm_age", "duplicates", "beacon_s_per_h", "grant_s_per_h",
                 "feedback_s_per_h", "request_s_per_h_mean", "first_data_s_per_h_mean",
                 "retry_data_s_per_h_mean")
-RUN_METRICS = set(RUN_COLUMNS[8:]) | set(REQUEST_BOOST_METRICS) | set(DUTY_METRICS)
+LIVE_METRICS = ("live_aoi_norm_mean", "live_age_p95_norm", "live_gap_max_s", "live_delivery_ratio",
+                "absent_position_share")
+RUN_METRICS = set(RUN_COLUMNS[8:]) | set(REQUEST_BOOST_METRICS) | set(DUTY_METRICS) | set(LIVE_METRICS)
 CLIENT_METRICS = ("aoi_norm_mean", "app_delivery_ratio")
 
 DEFAULTS = {
@@ -57,7 +60,7 @@ DEFAULTS = {
 }
 ENERGY_KEYS = {"energy_tx_ma", "energy_rx_ma", "energy_v", "energy_source"}
 SCENARIO_KEYS = DEFAULTS.keys() | ENERGY_KEYS | {
-    "request_boost_metrics", "duty_metrics",
+    "request_boost_metrics", "duty_metrics", "live_metrics", "absent_clients",
     "model_duty_ppm", "deadline_mix", "burst_rate_factor", "burst_on_s", "burst_off_s",
     "aloha_sf", "capture_db",
 }
@@ -117,6 +120,7 @@ class Scenario:
     sweeps: dict
     request_boost_metrics: bool = False
     duty_metrics: bool = False
+    live_metrics: bool = False
 
 
 @dataclass(frozen=True)
@@ -293,6 +297,11 @@ def _scenario(base):
     _number(values["trace"], "trace", 0, 1, integer=True)
     if "request_boost_metrics" in values:
         _number(values["request_boost_metrics"], "request_boost_metrics", 0, 1, integer=True)
+    if "live_metrics" in values:
+        _number(values["live_metrics"], "live_metrics", 0, 1, integer=True)
+    if "absent_clients" in values:
+        _parts(f"absent:{values['absent_clients']}", "absent_clients",
+               {"absent": ((1, values["clients"] - 1, "integer"), (0, 720, "number"))})
     if "duty_metrics" in values:
         _number(values["duty_metrics"], "duty_metrics", 0, 1, integer=True)
     for key, low in (("burst_rate_factor", 1), ("burst_on_s", 0), ("burst_off_s", 0), ("capture_db", 0)):
@@ -314,7 +323,8 @@ def _scenario(base):
     scenario_text = "".join(f"{key}={encode(value)}\n" for key, value in sorted(values.items()))
     return Scenario(sha256(scenario_text.encode()).hexdigest(), scenario_text,
                     values["clients"], values["hours"], bool(values["trace"]), {},
-                    bool(values.get("request_boost_metrics", 0)), bool(values.get("duty_metrics", 0)))
+                    bool(values.get("request_boost_metrics", 0)), bool(values.get("duty_metrics", 0)),
+                    bool(values.get("live_metrics", 0)))
 
 
 def expand_scenarios(base, factors, blocks):
@@ -407,7 +417,9 @@ def load_config(path):
     _object(plan, "config", {
         "name", "purpose", "evidence", "engine", "base_scenario", "factors", "policies",
         "reference_policy", "primary_metric", "metric_families", "precision", "seed_start", "bootstrap",
-    }, {"factorial_blocks", "match_reference_by", "additional_comparisons"})
+    }, {"description", "factorial_blocks", "match_reference_by", "additional_comparisons"})
+    for line in _list(plan["description"], "description") if "description" in plan else ():
+        _text(line, "description line")
     name = _name(plan["name"], "name")
     purpose = _choice(plan["purpose"], tuple(SEED_STREAMS), "purpose")
     evidence = _choice(plan["evidence"], ("MODEL",), "engine evidence")

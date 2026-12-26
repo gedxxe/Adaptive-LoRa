@@ -49,7 +49,8 @@ enum class Access {
     ROTATION, FRESHNESS, FR_COST, FR_NO_LEARN, FR_UNIFORM, FR_NO_REVISIT, FR_NO_GUARD,
     FR_GW_DUTY_RATIO, FR_GW_DUTY_LINEAR,
     ROTATION_IDLE_EXEMPT, FRESHNESS_IDLE_EXEMPT,
-    MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR, DUTY_ADR_CALENDAR
+    MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR, DUTY_ADR_CALENDAR,
+    LRP_SKIP, MW_PERIOD, QUEUE_GREEDY, FRESHNESS_SILENT_LIMIT
 };
 struct AccessPolicy { const char* name; const char* implementation; Access id; };
 constexpr AccessPolicy kAccessPolicies[] = {
@@ -66,6 +67,10 @@ constexpr AccessPolicy kAccessPolicies[] = {
     {"DUTY_WINDOW", "inspired", Access::DUTY_WINDOW},
     {"DUTY_CALENDAR", "inspired", Access::DUTY_CALENDAR},
     {"DUTY_ADR_CALENDAR", "inspired", Access::DUTY_ADR_CALENDAR},
+    // Iteration 088 reference arms and one candidate, for the model only.
+    {"LRP_SKIP", "inspired", Access::LRP_SKIP}, {"MW_PERIOD", "adapted", Access::MW_PERIOD},
+    {"QUEUE_GREEDY", "inspired", Access::QUEUE_GREEDY},
+    {"FRESHNESS_SILENT_LIMIT", "inspired", Access::FRESHNESS_SILENT_LIMIT},
 };
 
 template <typename Policy, size_t N>
@@ -86,7 +91,9 @@ struct Scenario {
     uint16_t clients{};
     uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{};
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
-    bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{};
+    bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{};
+    uint16_t absentClients{};
+    double absentFromS{};
     regulatory::AccessRules gatewayRules{}, clientRules{};
     Traffic traffic{};
     PeriodMix periodMix{};
@@ -305,6 +312,12 @@ Scenario parseScenario(const std::string& path) {
 
     parseTraffic(file, s);
     parseChannel(file, s);
+    const auto gone = split(file.take("absent_clients", "none"), ':');
+    if (gone.size() == 2) {
+        s.absentClients = uint16_t(integer(gone[0], "absent_clients", 1, s.clients));
+        s.absentFromS = real(gone[1], "absent_clients", 0, 720) * kSecondsPerHour;
+        if (s.absentClients == s.clients) invalid("absent_clients", "one Client must stay");
+    } else if (gone.size() != 1 || gone[0] != "none") invalid("absent_clients");
     s.controlLoss = real(file.take("control_loss", "0"), "control_loss", 0, 0.9);
     s.clockDrift = real(file.take("clock_drift_ppm", "0"), "clock_drift_ppm", 0, 500);
     s.jitter = real(file.take("timing_jitter_us", "0"), "timing_jitter_us", 0, 100000);
@@ -324,6 +337,7 @@ Scenario parseScenario(const std::string& path) {
     s.captureDb = real(file.take("capture_db", "6"), "capture_db", 0, kMaxDb);
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
+    s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 
     s.energy = file.has("energy_tx_ma") && file.has("energy_rx_ma") && file.has("energy_v") && file.has("energy_source");
