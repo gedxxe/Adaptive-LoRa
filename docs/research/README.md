@@ -1238,15 +1238,16 @@ model. The comparison on air is NOT MEASURED.
 
 ## Reproduction
 
-[EXPERIMENTS.md](EXPERIMENTS.md) gives the command for each table and figure.
-[CLAIMS.md](CLAIMS.md) links each claim to its files. Two commands print the
-comparisons of the two modes and the closed forms from the retained runs, and the
-third checks the claims. The tables of the two plans of iteration 088 come from
-the linked summaries.
+[EXPERIMENTS.md](EXPERIMENTS.md) gives the commands and the run times.
+[CLAIMS.md](CLAIMS.md) links each claim to its files. The first four commands
+print the comparisons of [Section 7](#7-results) and the closed forms from the
+retained runs, and the last one checks the claims.
 
 ```sh
 python -m tools.experiments.report_tables
 python tools/scheduler_comparison.py
+python -m tools.baseline_study summary
+python -m tools.second_study summary
 python -m tools.experiments.claims --check
 ```
 
