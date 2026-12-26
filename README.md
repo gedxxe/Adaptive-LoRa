@@ -2,99 +2,109 @@
 
 *Adaptive TDMA Group Selection from Poll Outcomes in Airtime-Constrained Single-Radio LoRa*
 
-[简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [Research report](docs/research/README.md) · [Setup and field test](docs/en/BENCH_RUNBOOK.md)
 
-What if one low-cost Gateway with a single half-duplex LoRa radio could
-monitor the energy use of a factory, without a multichannel concentrator?
-It can poll only a few meters in each 15 s frame, and it does not know
-which of them hold a new reading. Adaptive-LoRa studies which Clients to
-poll together, using only what earlier polls returned.
+Adaptive-LoRa is a radio network for meters and sensors. One Gateway collects
+short readings from up to 128 boards, called Clients, over LoRa, a slow
+long-range radio. Every board has one radio that either sends or receives.
+The Gateway therefore asks a few Clients at a time, in frames of 15 s.
 
-The rule builds on Max-Weight scheduling for Age of Information
-([Kadota et al., 2018](https://doi.org/10.1109/TNET.2018.2873606)) and on
-age with random arrivals
-([Kadota and Modiano, 2021](https://doi.org/10.1109/TMC.2019.2959774)),
-with [LoRaHART](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10) as the
-reference for hardware-aware LoRa scheduling.
+Asking costs time on air, and the Gateway does not know who has a new
+reading. The project studies one question: which Clients should it ask next,
+if it can learn only from the answers to earlier questions?
 
-> **Status.** All results below come from models and host tests. Range,
-> radio timing and delivery on air are NOT MEASURED.
+![Gateway and Clients share one LoRa channel, and one packet is on air at a time](docs/research/figures/adaptive-architecture.svg)
 
-**First bench pair:** select `heltec_wifi_lora_32_V3_secure` for both
-boards. [First-build checklist](docs/en/BENCH_RUNBOOK.md#flash-the-firmware)
+The repository holds the ESP32-S3 firmware, the simulation models, the
+recorded runs and the research report.
+
+> **Status: research prototype.** All results come from calculation, models
+> and host tests. Range, radio timing, energy and delivery on air are NOT
+> MEASURED.
 
 ## Research questions
 
+Age is the time since the newest received reading was taken, divided by the
+reporting period of the Client. An age of 1 means one period old.
+
 | | Question | Answer so far |
 |---|---|---|
-| RQ1 | Does Freshness Mode keep the data younger than Rotation Mode with the same frame, security and airtime limits? | Yes in 46 of 48 modeled scenarios, by 4.1 to 28.4 % |
-| RQ2 | What does it cost? | A longer worst wait. With 128 SF7 Clients the longest gap was 86 sent frames against 43 |
-| RQ3 | When does learning the demand help? | When reporting periods differ and no duty rule applies. At 1 % duty with 64 or 128 Clients it did not help |
-| RQ4 | Do the answers hold on air? | NOT MEASURED |
+| RQ1 | Does choosing Clients from earlier poll results keep the data younger than a fixed rotation? | In the model yes, in 46 of 48 scenarios, by 4.1 to 28.4 %. Without a duty limit the age was 0.7 to 3.6 instead of 0.8 to 4.4. |
+| RQ2 | What does it cost? | The longest wait for a poll about doubles: 86 frames instead of 43 with 128 Clients at SF7. Clients transmit more. |
+| RQ3 | When does the learned demand help? | When reporting periods differ and no duty limit applies. At 1 % duty with 64 or 128 Clients it does not help. |
+| RQ4 | Do the results hold on air? | NOT MEASURED |
 
 ## What is new
 
-Age-based rules, polling with unknown queues and TDMA over LoRa are known.
-We did not find earlier work that combines these parts:
+Rules based on age, polling with unknown queues and time slots over LoRa are
+known. We did not find earlier work that combines these parts. The search was
+not a systematic review.
 
-1. **Learning from poll outcomes alone.** The Gateway estimates the
-   reporting rate and the link quality of each Client from no Request,
-   Request without DATA, and accepted DATA. Packets get no extra field.
-2. **A group that fits the real frame.** The rule fills a 15 s calendar
-   with signed control, retries and a different SF for each Client, on one
-   radio and within the airtime limit.
-3. **A bounded wait.** Every Client is polled again within $`R+N-1`$ sent
-   frames, also when its estimate is wrong.
-4. **Evidence from the firmware code.** The model and the host tests link
-   the production selector. Results against the rule are reported too.
+<!-- GAP w1-related-work: align these statements with the contributions of the report. -->
 
-[Closest work, evidence and limits of the claim](docs/research/README.md)
+- The Gateway estimates how often a Client reports and how good its link is
+  from three poll results: no Request, Request without DATA, accepted DATA.
+  Clients send nothing extra for it.
+- One decision fills a 15 s frame with several Clients at different speeds.
+  Signed control packets, retries and the airtime limit are counted before
+  anything is sent.
+- Within one Gateway session every Client is polled again within
+  $`R+N-1`$ sent frames, also when the estimates are wrong.
+
+[Related work, proof and evidence](docs/research/README.md)
+
+<a name="mode-comparison"></a>
 
 ## Adaptive-LoRa (Freshness Mode) compared with Adaptive-LoRa (Rotation Mode)
 
-Both modes are the same radio system. They differ in one decision of the
-Gateway: which Clients are polled in the next frame. Rotation Mode goes
-through the list like a roll call. Freshness Mode polls first the Clients
-whose data would become younger by the largest expected amount.
+Radio, packets, security and Client firmware are the same. Only the Gateway
+decides differently whom to poll. Rotation Mode goes through the list like a
+roll call. Freshness Mode first takes Clients that have waited too long. It
+then ranks the others by how much a poll is expected to lower the age of
+their data.
 
-| Part | Rotation Mode (default) | Freshness Mode |
+| | Freshness Mode | Rotation Mode (default) |
 |---|---|---|
-| Question for each frame | Whose turn is it? | Which poll makes the data youngest? |
-| Uses | Position in the list and SFs | SFs and the results of earlier polls |
-| Learns reporting rate and link quality | No | Yes |
-| Client does not fit in the frame | The frame closes | The next Client in the order is tried |
-| Poll without an answer | The Client waits a full sweep | The Client can be polled again soon |
-| Longest wait for a poll | One sweep of $`W`$ sent frames | $`R+N-1`$ sent frames, $`R=\max(2,2W)`$ |
-| Mean age, 48 modeled scenarios | Lower in 2 | Lower in 46 |
-| Longest gap, 128 Clients at SF7 | 43 sent frames | 86 sent frames, bound 213 |
-| Good for | A short, predictable gap, or a baseline | Young data with more Clients than fit in one frame |
-| Build | `heltec_wifi_lora_32_V3_secure` | `heltec_freshness` on the Gateway |
+| Next Clients | Overdue first, then the largest expected gain | The next ones in the list |
+| Learns from earlier polls | Yes | No |
+| A Client does not fit in the frame | Skip it and try the next | Close the frame |
+| A poll gets no answer | The Client can be polled again soon | The Client waits a full round |
+| Longest wait for a poll | $`R+N-1`$ sent frames, $`R=\max(2,2W)`$ | $`W`$ sent frames, one round |
+| Use it when | More Clients exist than fit in one frame and the mean age matters | The longest wait must be short, or a baseline is needed |
+| Gateway build | `heltec_freshness` | `heltec_wifi_lora_32_V3_secure` |
 
-Radio, packets, frame, security, SF adaptation, airtime limits and Client
-firmware are the same. The Clients follow the Beacon and need no matching
-option. While all Clients fit in one frame, both modes choose the same
-group, so a test with one Client cannot compare them.
+$`N`$ is the number of registered Clients and $`W`$ the length of one round.
+While all Clients fit in one frame, both modes choose the same group.
 
-![The two rules side by side. Rotation Mode takes the next Clients of the registry. Freshness Mode ranks all Clients and fills the frame.](docs/research/figures/scheduler-comparison-rules.png)
+![Rotation Mode takes the next Clients of the registry. Freshness Mode ranks all Clients and fills the frame.](docs/research/figures/scheduler-comparison-rules.png)
 
-[Derivation, figures, pros and cons](docs/research/SCHEDULER_COMPARISON.md) ·
-[All results](docs/research/RESULTS.md) · [Build options](docs/en/CONFIGURATION.md#build-options)
+## Main result
 
-## Airtime budget
+The model has 48 scenarios with 16, 64 or 128 Clients, 20 seeds each. All
+95 % intervals exclude zero.
+[Log](logs/test/iteration-087-slot-times.log)
 
-```math
-\begin{aligned}
-T_{\mathrm{sym}}(s)&=2^{s}/B,\\
-T_{\mathrm{air}}(L,s)&=\left[20.25+5\max\!\left(0,\left\lceil
-                 \frac{8L+44-4s}{4s}\right\rceil\right)\right]T_{\mathrm{sym}}(s),\\
-T_{\mathrm{slot},i}&=T_{\mathrm{air}}(\ell_i+28+4+16,\,s_i)+\delta,\\
-T_{\mathrm{ctrl}}+T_{\mathrm{data}}+N_{\mathrm{r}}T_{\mathrm{retry}}+T_{\mathrm{tail}}
-  &\le T_{\mathrm{frame}}=15\,\mathrm{s},\\
-T_{\mathrm{air}}(L,s)+T_{\mathrm{wd}}&\le A_{\mathrm{rem}}(t).
-\end{aligned}
-```
+| Scenarios | Lower age with | Age, Freshness Mode | Age, Rotation Mode |
+|---|---|---:|---:|
+| 24 without a duty limit | Freshness Mode in 22, Rotation Mode in 2 | 0.667 to 3.556 | 0.760 to 4.436 |
+| 8 at 1 % duty, 16 Clients | Freshness Mode in 8 | 6.417 to 9.462 | 7.238 to 11.680 |
+| 16 at 1 % duty, 64 and 128 Clients | Freshness Mode in 16 | 18.654 to 62.976 | 22.906 to 82.616 |
 
-The spreading factor $`s`$ is 7 to 10 and the bandwidth $`B`$ is 125 kHz, with preamble 8, CR 4/5, explicit header and CRC. $`L`$ is the encoded packet length in bytes. DATA carries $`\ell_i`$ application bytes, a 28-byte header, a 4-byte session field and a 16-byte authentication tag. The frame budget includes signed control, the guard times $`\delta`$ and $`N_{\mathrm{r}}=3`$ retry rounds. The radio transmits only when the packet and the 2 s driver watchdog $`T_{\mathrm{wd}}`$ fit into $`A_{\mathrm{rem}}(t)`$, the remaining airtime under every active access rule. [All terms](docs/en/SCHEDULED_LINK.md#airtime-and-slot-budget)
+Freshness Mode loses or does not help in these cases:
+
+- With 16 Clients that report at random under light load it was 1.2 and
+  1.9 % older.
+- With 16 Clients and a 10 % duty limit in the second model it was older,
+  1.602 against 1.478.
+- At 1 % duty with 64 or 128 Clients the data are tens of periods old in both
+  modes.
+- A rule that knows the reporting periods was better in 6 of 14 scenarios.
+- A Client that is switched off keeps attracting polls. Its effect on the
+  others is still open.
+
+<!-- GAP w4-results: replace the last bullet with the measured effect of absent Clients. -->
+
+[All results](docs/research/README.md#7-results)
 
 ## Gateway and Client algorithms
 
@@ -103,114 +113,127 @@ every Client in both modes. [LaTeX source](docs/research/figures/adaptive-algori
 
 ### Algorithm 1 (Gateway scheduling)
 
-<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Estimate poll outcomes, rank Clients and select a group that fits the frame." width="520">
+Before each Beacon the Gateway estimates what a poll of each Client would
+bring, sorts the Clients and fills the frame in that order.
 
-
-<details>
-<summary>Algorithm 1 symbols</summary>
+<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Estimate the poll outcome of each Client, sort the Clients and add those that fit the frame." width="520">
 
 | Symbol | Meaning |
 |---|---|
-| $`i`$, $`N`$, $`k`$ | Position of a Client in the registry, number of positions, lattice frame. |
-| $`s_i`$, $`s_i^{\mathrm{R}}`$, $`\ell_{\max}`$ | Reserved DATA SF, Request SF and the DATA byte ceiling. |
-| $`W`$, $`R`$ | Length of the reference cyclic sweep in sent turns, with the same SFs and ceiling. After $`R`$ turns of waiting, a Client has priority. |
-| $`n_i`$, $`m_i`$, $`g_i`$, $`r_i`$, $`d_i`$ | Decayed counts of polls, polls that brought a valid Request, frames between polls, Requests and accepted DATA. |
-| $`\phi_i`$, $`\tilde{g}_i`$ | Smoothed share of polls that brought a Request, and the mean poll gap. $`W`$ caps the gap, because a rarely polled Client would otherwise look idle. $`g_0`$ is 1 frame. |
-| $`\hat{\lambda}_i`$, $`q_i`$, $`p_i`$ | Estimated arrival rate per frame, limited to the stated interval. Probability that a poll now brings a Request. Probability that a Request ends in accepted DATA. |
-| $`x_i`$, $`h_i`$, $`w_i`$ | Frames since the last poll, frames since the last accepted DATA, sent turns since the last poll. |
-| $`z_i`$ | Expected age of the newest waiting sample of a Poisson source, given at least one arrival. |
-| $`I_i`$, $`f_i`$, $`\kappa_i`$ | Index, priority flag and sort key. Among Clients with priority the longest wait goes first. Registry order breaks ties. |
-| $`\mathcal{S}_k`$, $`G`$, $`T_{\mathrm{res}}`$ | Roster, its limit of eight positions, and the full frame reservation with control, DATA, retries, guards and tail. |
+| $`i`$, $`N`$, $`k`$ | Position of a Client in the registry, number of positions, frame number. |
+| $`s_i`$, $`s_i^{\mathrm{R}}`$, $`\ell_{\max}`$ | Larger of the desired and reserved DATA SF, Request SF, payload ceiling in bytes. |
+| $`W`$, $`R`$ | Sent frames in one Rotation Mode sweep. Wait after which a Client is overdue. |
+| $`n_i`$, $`m_i`$, $`g_i`$, $`r_i`$, $`d_i`$ | Decayed counts of polls, polls with a valid Request, frames between polls, Requests and accepted DATA. |
+| $`\phi_i`$, $`\tilde{g}_i`$, $`g_0`$ | Share of polls with a Request, mean poll gap limited to $`W`$, prior gap of 1 frame. |
+| $`\hat{\lambda}_i`$, $`q_i`$, $`p_i`$ | Estimated payloads per frame, probability that a poll brings a Request, probability that a Request ends in accepted DATA. |
+| $`x_i`$, $`h_i`$, $`w_i`$ | Frames since the last poll, frames since the last accepted DATA, sent frames since the last poll. Without a poll or DATA in this session $`x_i=k`$ and $`h_i=k+1`$. |
+| $`z_i`$ | Expected age of the newest waiting sample, at most $`h_i`$. |
+| $`I_i`$, $`f_i`$, $`\kappa_i`$ | Index, overdue flag, sort key. |
+| $`\mathcal{S}_k`$, $`G`$ | Group of the frame and its limit of 8 Clients. |
+| $`T_{\mathrm{res}}`$, $`T_{\mathrm{frame}}`$ | Time reserved for control, DATA, retries and guards, and the frame length of 15 s. |
 
-The score uses the time since the last accepted DATA in place of the true
-age. A wait is counted in sent Beacons. The Gateway reserves its airtime
-before the Beacon and counts the turn only when the Beacon went out in time.
-[Derivation and limits](docs/research/SCHEDULER_COMPARISON.md#algorithm)
+| Step | Meaning |
+|---|---|
+| `RotationSweep` (line 1) | Count the frames that Rotation Mode needs for all Clients at the present SFs. |
+| Estimate (lines 3 to 6) | Learn demand and link from earlier polls. A silent Client and a lost Request look the same. |
+| Rank (lines 7 and 8) | Weight the expected decrease of the squared age by the estimated rate. Overdue Clients go first, the longest wait before the others. |
+| Pack (lines 9 to 11) | Add each Client that still fits. Skip the others. |
+| Return (line 12) | Sort by Client ID for the Beacon. The poll counts only if the Beacon was sent in time. |
 
-</details>
+[Derivation, bound and limits](docs/research/README.md#5-group-selection)
 
 ### Algorithm 2 (Client delivery)
 
-<img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Verify the Beacon, match the Grant to the current Request, send DATA, and check feedback." width="520">
+The Client asks for a slot when a Beacon names it. It sends DATA only with a
+matching Grant and repeats it only when a signed bitmap allows it.
 
-<details>
-<summary>Algorithm 2 symbols</summary>
+<img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon and the payload, request a Grant, send DATA and read the feedback of each round." width="520">
 
 | Symbol | Meaning |
 |---|---|
 | $`i`$ | This Client. |
-| $`\mathit{beacon}`$ | Signed packet that opens the frame and names the Clients of the group. |
-| $`D`$, $`\lvert D\rvert`$ | Oldest record that waits on the Client, and its size in bytes. |
-| $`\ell_i`$ | Largest payload in bytes that this frame allows for the Client. |
-| $`\mathit{grant}`$ | Signed permission to send. $`\varnothing`$ means that no valid Grant arrived in time. |
-| $`\mathit{sent}`$ | 1 after at least one DATA transmission has started, else 0. |
-| $`a`$, $`N_{\mathrm{r}}`$ | Attempt number from 0, and the number of retry rounds, 3. |
-| $`\mathcal{A}`$, $`\mathcal{R}`$ | From the signed bitmap: Clients whose DATA was accepted, and Clients that may send again. $`\mathcal{R}`$ starts with this Client for the first attempt. |
-| $`v`$ | 1 when the last bitmap was valid. Without a valid bitmap $`v=0`$ and both sets are empty. |
+| $`\mathit{beacon}`$ | Signed packet that opens the frame and names the group. |
+| $`D`$, $`\lvert D\rvert`$ | Payload that waits for the link, and its size in bytes with the record header, if used. |
+| $`\ell_i`$ | Largest payload that the Beacon allows for this Client. |
+| $`\mathit{grant}`$ | Signed permission to send. $`\varnothing`$ means that no matching Grant arrived in time. |
+| $`\mathit{sent}`$ | 1 after a DATA transmission has started, else 0. |
+| $`a`$, $`N_{\mathrm{r}}`$ | Round of the frame from 0, also without a transmission. Number of retry rounds, 3. |
+| $`\mathcal{A}`$, $`\mathcal{R}`$ | Clients whose DATA was accepted, and Clients that may send in the next round. |
+| $`v`$ | 1 if the bitmap of this round was valid. If not, $`v=0`$ and both sets are empty. |
 
 | Step | Meaning |
 |---|---|
-| `ReceiveBeacon`, `OldestRecord` | Check signature, timing and session of the Beacon. Read the oldest record. |
-| `MyTurn` | The Beacon names this Client, a record waits and no backoff is active. |
-| `ReserveAirtime` | Reserve the airtime of one Request and $`N_{\mathrm{r}}+1`$ DATA attempts. |
-| `RequestGrant` | Send the authenticated Request. Accept only a timely signed Grant that matches it. |
-| `SendData` | Attempt 0 uses the Client's own slot. Later attempts need a signed retry grant and repeat the same encrypted bytes. |
-| `ReceiveBitmap` | Check the signed feedback of this round and return $`\mathcal{A}`$, $`\mathcal{R}`$ and $`v`$. |
+| `ReceiveBeacon` (line 1) | Check signature, session and timing. |
+| `MyTurn` (line 2) | The Beacon names this Client and a payload waits. A Beacon that only sets the clock does not count. |
+| `PendingPayload` (lines 3 and 6) | Read the payload. A latest-value queue can replace it until the Request. |
+| `SlotOpen` (line 5) | The Request slot is reached in time and no session backoff is active. |
+| `ReserveAirtime` (line 8) | Check the airtime budget for a Request and four DATA attempts at SF10, plus 2 s. |
+| `RequestGrant` (line 9) | Send the Request. Accept only a Grant that matches it. |
+| `SendData` (line 13) | Round 0 uses the Client's own slot, later rounds a granted retry slot. Every attempt sends the same encrypted bytes. |
+| `ReceiveBitmap` (line 14) | Check the signed feedback. Without it the next round has no retry. |
 
-| Result | Meaning |
+| Outcome | Meaning |
 |---|---|
-| `PENDING` | No DATA was sent. The record waits for a later turn. |
-| `NOT_ADMITTED` | The record is larger than $`\ell_i`$. |
-| `ACCEPTED` | The Gateway accepted the record. The Client removes it from its flash queue. |
-| `MISSING` | DATA was sent, and the last valid bitmap does not list it. |
-| `UNKNOWN` | DATA was sent, and the last bitmap did not arrive or was not valid. |
+| `PENDING` | No DATA was sent. This is not a final result. A waiting payload stays for a later frame. |
+| `NOT_ADMITTED` | The payload is larger than $`\ell_i`$. |
+| `ACCEPTED` | A valid bitmap lists the Client. The queue then removes the record. If the removal fails, the record stays. |
+| `MISSING` | DATA was sent, and the valid bitmap of the last round does not list the Client. |
+| `UNKNOWN` | DATA was sent, and no valid bitmap of the last round arrived. The Gateway may have the payload. |
 
-[Full step definitions](docs/en/SCHEDULED_LINK.md#algorithm-notation)
+The stock flash queue keeps the record after every outcome except `ACCEPTED`.
 
-</details>
+## How to start
 
-## How it works
+You need two Heltec WiFi LoRa 32 V3 boards with antennas, and a radio profile
+that is permitted at your site. Never transmit without an antenna or a 50-ohm
+load. Build firmware `0.3.0-alpha.1`:
 
-The gateway uses one half-duplex radio and can register up to 128 clients. Each frame has at most eight positions. The airtime budget can reduce that number as the [spreading factor varies by link](docs/en/SCHEDULED_LINK.md#airtime-and-slot-budget).
+```sh
+pio run -e heltec_wifi_lora_32_V3_secure
+```
 
-A Client transmits DATA only on a Grant tied to its current Request and within an admitted slot. The cumulative bitmap distinguishes application acceptance from a scheduled retry. Accepted delivery and persistent storage are separate outcomes.
+The same image runs on both boards. A credential record makes one board the
+Gateway and the other a Client. The [setup guide](docs/en/BENCH_RUNBOOK.md)
+covers credentials, flashing and the first delivery. To use Freshness Mode,
+build `heltec_freshness` for the Gateway.
 
-![Gateway control and per-Client DATA share one radio](docs/research/figures/adaptive-architecture.svg)
+No board is needed to repeat the results. This command prints the main table
+from the recorded runs:
 
-## Store-and-forward (default ON)
+```sh
+python tools/scheduler_comparison.py
+```
 
-**Client.** Up to eight pending records survive a reboot in `alora_fifo`,
-a dedicated internal flash partition. The oldest record goes first.
-Later records wait until the Client gets an ACK for the head. With a
-32 B payload ceiling, the application has 26 B per record.
+[All commands](docs/research/EXPERIMENTS.md)
 
-**Gateway.** `RecordSink` detects duplicate record IDs while running.
-The stock Gateway acknowledges acceptance of diagnostic metadata.
-For durable application delivery across Gateway restarts, attach an
-application sink that commits each sample idempotently before acknowledging
-it. Give each measurement a stable application ID that survives retries
-and record-sequence wrap.
-[Integration](docs/en/SCHEDULED_LINK.md#integration) · [Agent handover](docs/en/OPERATIONS.md#connect-an-application)
+## Limits
 
-Run `status` to see `DELIVERY_MODE`. Run `delivery off` to use legacy
-single-sample delivery, or `delivery on` to enable the persistent FIFO
-and record mode. A change pauses new samples, waits for the pending
-queue to drain, saves the setting and reboots. Keep the Gateway in
-its current mode while Clients drain before switching it. All boards
-must use the same mode to exchange data. If a change is still draining,
-enter the current mode again to cancel it.
+- One Gateway serves one channel. If it fails, the network stops.
+- At 32 B a frame holds three Clients at SF7, two at SF8 or SF9 and one at
+  SF10. 128 is the size of the registry, not of a frame.
+- A 1 % duty limit allows about ten frames in an hour.
+- Accepted DATA is not yet stored DATA. The application on the Gateway has to
+  store it.
+- The firmware refuses invalid radio profiles. This does not prove legal
+  compliance at a site.
 
-Upgrade both roles with the build's partition table and keep the
-existing NVS and app offsets. Do not erase flash. Drain and back up
-pending records before changing credentials or downgrading.
-[Upgrade and rollback](docs/en/CONFIGURATION.md#delivery-mode) · [Application integration](docs/en/SCHEDULED_LINK.md#integration)
+## Repository
 
-## Testing method
+| Folder | Content |
+|---|---|
+| [docs/research](docs/research/README.md) | Research report, commands, claims |
+| `docs/en`, `docs/zh-CN` | [Protocol](docs/en/SCHEDULED_LINK.md), [configuration](docs/en/CONFIGURATION.md), [radio profiles](docs/en/RF_PROFILES.md), [operation](docs/en/OPERATIONS.md), [test status](docs/en/ASSURANCE.md) |
+| `src`, `include`, `test` | Firmware and its tests |
+| `tools` | Models, experiments, provisioning and bench tools |
+| `logs` | Recorded runs |
+| [AGENTS.md](AGENTS.md) | Rules for contributors and AI agents |
 
-<a name="flash-and-configure"></a>
+## Citation and licence
 
-Build firmware `0.3.0-alpha.1` with `pio run -e heltec_wifi_lora_32_V3_secure`. Use the bench runbook for provisioning and the first paired test. The `probe` command queues a test report. Compare Gateway `APP_PAYLOAD` with Client `result=accepted`. Physical timing and range remain NOT MEASURED.
+Cite the repository with the commit you used:
 
-[Bench runbook](docs/en/BENCH_RUNBOOK.md) · [Protocol](docs/en/SCHEDULED_LINK.md) · [Build options](docs/en/CONFIGURATION.md#build-options) · [RF profiles](docs/en/RF_PROFILES.md) · [Status](docs/en/ASSURANCE.md#status) · [Integration](docs/en/SCHEDULED_LINK.md#integration)
+> Adaptive-LoRa: Adaptive TDMA Group Selection from Poll Outcomes in
+> Airtime-Constrained Single-Radio LoRa, version 0.3.0-alpha.1, 2026.
+> https://github.com/gedxxe/Adaptive-LoRa
 
-[GPL-3.0-only](LICENSE) · [Third-party terms](THIRD_PARTY.md) · [Engineering contract](AGENTS.md)
+[GPL-3.0-only](LICENSE) · [Third-party terms](THIRD_PARTY.md) · [Security policy](SECURITY.md)
