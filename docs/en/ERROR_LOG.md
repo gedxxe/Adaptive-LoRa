@@ -328,7 +328,9 @@ all Gateway packets of the frame plus 2 s. After each packet
 longer than the nominal airtime. When the credit is only just enough at the
 Beacon, the longer charges can leave less than the 2 s reserve for the last
 ACK bitmap, and `RadioDriver::transmit` refuses it. A Client that needed that
-bitmap ends with an unknown result.
+bitmap ends with an unknown result. By the same source lines, a Client that
+sends its Request and all four DATA attempts at SF10 can lose the fourth
+attempt.
 
 A host program with the production accountant showed it: with 5.713024 s
 available, a group of three and an assumed 2 ms of software time for each
