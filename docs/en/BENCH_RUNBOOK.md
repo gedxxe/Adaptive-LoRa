@@ -150,8 +150,9 @@ macOS, `sha256sum` on Linux, `Get-FileHash` in PowerShell.
 
 The upload writes the bootloader, the partition table and the application.
 With this partition table it keeps `alora_nvs`, which holds role and
-credentials as plaintext. A new board reports `CONFIG_INVALID` and
-`PROVISIONING` with `result=radio_disabled`, and its radio stays off.
+credentials as plaintext. A new board reports `CONFIG_INVALID` with
+`result=nvs_missing_or_unreadable` and `PROVISIONING` with
+`result=radio_disabled`. This is normal, and its radio stays off.
 
 ## Provision a new network
 
@@ -213,8 +214,9 @@ The installer writes only `alora_nvs` and reads it back. Both commands stop
 the running firmware: press RESET afterwards. A board that already has
 credentials needs the steps in
 [Replace or revoke credentials](OPERATIONS.md#replace-or-revoke-credentials).
-If the tool reports ambiguous data, stop and keep the board as it is. Only a
-board that never held Adaptive-LoRa credentials may be erased as in step 3 of
+If the tool reports ambiguous data after an interrupted installation, see
+[If the installer reports ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data).
+Otherwise stop and keep the board as it is. Only a board that never held Adaptive-LoRa credentials may be erased as in step 3 of
 [Flash the firmware](#flash-the-firmware) and set up again. The
 images contain keys. Give each board only its own image.
 
@@ -267,8 +269,8 @@ The board has no clock that survives a reset, so after each reset it counts
 the whole hourly limit as used. With one Client the test then runs in
 bursts. These values are calculated from the firmware's airtime rules for
 `ID_920_923`. The time starts at the last reset of the Gateway. The limit is
-free 3656.25 s after the reset, and the first Beacon waits for the next 15 s
-grid point. Airtime used later is free again 3600 to 3656.25 s after its
+free when `uptime_us` reaches 3656.25 s, and the first Beacon waits for the
+next 15 s grid point. Airtime used later is free again 3600 to 3656.25 s after its
 transmission.
 
 | Time after the reset | What happens |
@@ -343,7 +345,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 |---|---|
 | `CREDENTIAL MISSING`, `CREDENTIAL INVALID`, `PROFILE MISMATCH` | Role and `generation` of that board. An empty board takes its own image. If the installer refuses, [replace the credentials](OPERATIONS.md#replace-or-revoke-credentials) of both boards. |
 | `RF PROFILE REFUSED`, `RF PROFILE MISSING` | Reason in `CONFIG_INVALID`. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `CONFIG INVALID` | Reason in `CONFIG_INVALID`. For `delivery_store_unavailable` see [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). For any other reason create and install the images again from a corrected profile. |
+| `CONFIG INVALID` | Reason in `CONFIG_INVALID`. For `delivery_store_unavailable` see [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). For any other reason correct the profile and [replace the credentials](OPERATIONS.md#replace-or-revoke-credentials). |
 | `RADIO FAULT`, `RADIO_INIT` with `result=failed` | USB power, board variant. Keep the `code` value. |
 | Client stays on `SEARCH` in a burst | Same frequency and `generation`, antenna, distance |
 | `NO GRANT` or `APP UNKNOWN` | Compare both logs by Gateway session and `frame_id`. Either the Gateway did not receive the Client, or the Client did not receive the answer. |
@@ -425,7 +427,7 @@ new folder in place of `gen2`.
    esppython tools/install_secure_nvs.py --port "$CLIENT_PORT" --image "$HOME/alora-private/gen2/client-2.bin" --replace --apply &&
    esppython -m esptool --chip esp32s3 --port "$CLIENT_PORT" --after no-reset erase-region 0x680000 0x40000 &&
    esppython -m esptool --chip esp32s3 --port "$CLIENT_PORT" --after no-reset read-flash 0x680000 0x40000 "$HOME/alora-private/gen2/erased.bin" &&
-   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" "$HOME/alora-private/gen2/erased.bin" &&
+   python -c "from pathlib import Path; import sys; print('Region is empty') if Path(sys.argv[1]).read_bytes() == bytes([255]) * 0x40000 else sys.exit('STOP: region is not empty')" "$HOME/alora-private/gen2/erased.bin" &&
    echo "Client ready"
    ```
 
@@ -443,7 +445,7 @@ new folder in place of `gen2`.
      if ($LASTEXITCODE -ne 0) { throw 'Erase failed.' }
      esppython -m esptool --chip esp32s3 --port $CLIENT_PORT --after no-reset read-flash 0x680000 0x40000 "$HOME/alora-private/gen2/erased.bin"
      if ($LASTEXITCODE -ne 0) { throw 'Readback failed.' }
-     python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" "$HOME/alora-private/gen2/erased.bin"
+     python -c "from pathlib import Path; import sys; print('Region is empty') if Path(sys.argv[1]).read_bytes() == bytes([255]) * 0x40000 else sys.exit('STOP: region is not empty')" "$HOME/alora-private/gen2/erased.bin"
      if ($LASTEXITCODE -ne 0) { throw 'The region is not empty.' }
      echo "Client ready"
    }
@@ -451,9 +453,10 @@ new folder in place of `gen2`.
 
    Go on only after `Client ready`. Without it keep the Gateway off, read the
    last message and remove the cause. Then run the same block with the same
-   `gen2` again. If the message names ambiguous data or a readback that
-   differs, stop and keep the board as it is. After `Client ready`
-   disconnect the Client.
+   `gen2` again. If the message names ambiguous data, follow
+   [If the installer reports ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data)
+   and then run the block again. If a readback differs twice, replace the
+   board. After `Client ready` disconnect the Client.
 5. Connect only the Gateway and put its port in place of `COMx`.
 
    macOS and Linux:

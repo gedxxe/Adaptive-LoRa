@@ -260,7 +260,7 @@ limit is open (ERR-139, ERR-134, ERR-141).
 | Standby fails before SET_TX | No RF signal, reservation returned |
 | TX timeout | Full reservation charged, no overlapping transmission |
 | Charge leaves the 65th interval of 56.25 s | Next frame allowed only then. No 3600 s window above 36.000 s. |
-| Reset at any point | The scorer requires no RF signal in the first 3656.25 s |
+| Reset at any point | No RF signal for the first 3656.25 s. The firmware waits this long and the scorer checks it. |
 
 Separate the RF duration from the time for setup and interrupts. A site
 needs its own permission in any case.
@@ -291,7 +291,7 @@ test. Needs an accredited laboratory for that.
 | 3 | Occupied bandwidth | 99 %, RBW 1 kHz, SF7 and SF10. 10 sweeps each. | Inside the band and the channel width of the profile |
 | 4 | Frequency error | Against the 10 MHz reference after 1 min and 30 min. 10 packets per board. | Channel stays inside the band. Record ppm. |
 | 5 | Time on air | SET_TX to TX_DONE, 30 per packet type, 5 of them also in zero span | Within one symbol plus 1 ms of `lora::timeOnAirUs` |
-| 6 | Duty cycle | Start and end of the detected RF signal, including ramp-up and ramp-down, on the clock of the logic analyzer. Gateway and one Client, eight registered Clients, ≥ 2 h without a gap. Largest sum in any 3600 s window: the scorer calculates it at every signal end. | ≤ 36.000 s per role in every window, the scorer requires no transmission in the first 3656.25 s after a reset |
+| 6 | Duty cycle | Start and end of the detected RF signal, including ramp-up and ramp-down, on the clock of the logic analyzer. Gateway and one Client, eight registered Clients, ≥ 2 h without a gap. Largest sum in any 3600 s window: the scorer calculates it at every signal end. | ≤ 36.000 s per role in every window, nothing in the first 3656.25 s after a reset |
 | 7 | SF change | First SetModulationParams until BUSY is low with the receiver on, SF9 to each DATA SF and back. 30 each. | Below 20 ms |
 | 8 | Turnaround | TX_DONE to receiver ready, RX_DONE to next SET_TX. 30 each. | With step 7 at most 80 ms |
 | 9 | Receiver restart | RX_DONE or refused TX to receiver ready. 30. | ≤ 80 ms |

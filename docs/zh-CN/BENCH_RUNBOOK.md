@@ -127,7 +127,7 @@
 `shasum -a 256`，Linux 用 `sha256sum`，PowerShell 用 `Get-FileHash`。
 
 上传写入引导程序、分区表和应用程序。使用此分区表时会保留 `alora_nvs`，其中以明文存放角色和凭据。
-新板报告 `CONFIG_INVALID` 和 `PROVISIONING`（`result=radio_disabled`），射频保持关闭。
+新板报告 `CONFIG_INVALID`（`result=nvs_missing_or_unreadable`）和 `PROVISIONING`（`result=radio_disabled`）。这属于正常，射频保持关闭。
 
 <a name="provision-a-new-network"></a>
 
@@ -181,7 +181,8 @@
    ```
 
 安装工具只写 `alora_nvs` 并回读比对。两条命令都会停止正在运行的固件，之后按 RESET。已有凭据的板卡按
-[更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作。工具报告数据无法确定时，停止并保持板卡原样。
+[更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作。安装中断后工具报告数据无法确定时，见[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。
+其他情况下停止并保持板卡原样。
 只有从未存放过 Adaptive-LoRa 凭据的板卡，才可按[烧录固件](#flash-the-firmware)第 3 步擦除后重新设置。
 镜像含有密钥。每块板只能取得自己的镜像。
 
@@ -233,7 +234,7 @@ pio device monitor --port COMx --baud 115200
 ## 占空比限制下的测试过程
 
 板卡没有复位后仍保持的时钟，所以每次复位后都把每小时限额按已用完计算。只有一个客户端时，测试随后分段进行。
-下列数值按固件的 `ID_920_923` 空口时间规则计算。时间从网关上次复位算起。限额在复位后 3656.25 s 可用，
+下列数值按固件的 `ID_920_923` 空口时间规则计算。时间从网关上次复位算起。`uptime_us` 达到 3656.25 s 时限额可用，
 第一个 Beacon 还要等到下一个 15 s 格点。此后用掉的空口时间在其发射后 3600 至 3656.25 s 重新可用。
 
 | 复位后时间 | 现象 |
@@ -301,7 +302,7 @@ pio device monitor --port COMx --baud 115200
 |---|---|
 | `CREDENTIAL MISSING`、`CREDENTIAL INVALID`、`PROFILE MISMATCH` | 该板的角色和 `generation`。空板安装它自己的镜像。安装工具拒绝时，为两块板[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)。 |
 | `RF PROFILE REFUSED`、`RF PROFILE MISSING` | `CONFIG_INVALID` 中的原因。[检查项](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `CONFIG INVALID` | `CONFIG_INVALID` 中的原因。`delivery_store_unavailable` 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。其他原因：修正配置文件，重新生成并安装镜像。 |
+| `CONFIG INVALID` | `CONFIG_INVALID` 中的原因。`delivery_store_unavailable` 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。其他原因：修正配置文件，再[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)。 |
 | `RADIO FAULT`、`RADIO_INIT` 的 `result=failed` | USB 供电、板卡型号。保留 `code` 值。 |
 | 发射期间客户端一直显示 `SEARCH` | 频率和 `generation` 是否相同、天线、距离 |
 | `NO GRANT` 或 `APP UNKNOWN` | 按网关会话和 `frame_id` 比较两份日志。网关没有收到客户端，或客户端没有收到应答。 |
@@ -362,7 +363,7 @@ pio device monitor --port COMx --baud 115200
    esppython tools/install_secure_nvs.py --port "$CLIENT_PORT" --image "$HOME/alora-private/gen2/client-2.bin" --replace --apply &&
    esppython -m esptool --chip esp32s3 --port "$CLIENT_PORT" --after no-reset erase-region 0x680000 0x40000 &&
    esppython -m esptool --chip esp32s3 --port "$CLIENT_PORT" --after no-reset read-flash 0x680000 0x40000 "$HOME/alora-private/gen2/erased.bin" &&
-   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" "$HOME/alora-private/gen2/erased.bin" &&
+   python -c "from pathlib import Path; import sys; print('Region is empty') if Path(sys.argv[1]).read_bytes() == bytes([255]) * 0x40000 else sys.exit('STOP: region is not empty')" "$HOME/alora-private/gen2/erased.bin" &&
    echo "Client ready"
    ```
 
@@ -380,14 +381,15 @@ pio device monitor --port COMx --baud 115200
      if ($LASTEXITCODE -ne 0) { throw 'Erase failed.' }
      esppython -m esptool --chip esp32s3 --port $CLIENT_PORT --after no-reset read-flash 0x680000 0x40000 "$HOME/alora-private/gen2/erased.bin"
      if ($LASTEXITCODE -ne 0) { throw 'Readback failed.' }
-     python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" "$HOME/alora-private/gen2/erased.bin"
+     python -c "from pathlib import Path; import sys; print('Region is empty') if Path(sys.argv[1]).read_bytes() == bytes([255]) * 0x40000 else sys.exit('STOP: region is not empty')" "$HOME/alora-private/gen2/erased.bin"
      if ($LASTEXITCODE -ne 0) { throw 'The region is not empty.' }
      echo "Client ready"
    }
    ```
 
    只有出现 `Client ready` 才继续。没有出现时，保持网关关闭，阅读最后一条信息并排除原因，然后用同一个 `gen2`
-   再次运行同一命令块。信息提到数据无法确定（ambiguous data）或回读不一致时，停止并保持板卡原样。
+   再次运行同一命令块。信息提到数据无法确定（ambiguous data）时，按[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)处理，
+   再运行该命令块。回读两次不一致时，更换该板。
    出现 `Client ready` 后断开客户端。
 5. 只连接网关，把其端口填入 `COMx`。
 
