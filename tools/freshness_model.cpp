@@ -382,6 +382,7 @@ Result run(const Scenario& s, Policy policy) {
                 for (uint8_t k = 0; k < roster.count; ++k) {
                     const auto bit = slotBit(k);
                     if (!(mask & bit) || !(clientMask & bit)) continue;
+                    if (!(granted & bit)) { std::fprintf(stderr, "DATA without a Grant\n"); std::exit(3); }
                     auto& node = nodes[pos[k]];
                     const auto air = dataAir(node.c.bytes, node.c.sf);
                     charge(node.air, dataAtUs + plan.dataStart(round, k, mask), air, s.headroomUs);
@@ -410,7 +411,7 @@ Result run(const Scenario& s, Policy policy) {
                     const auto bit = slotBit(k);
                     if (!heard(d[k].feedback[round], nodes[pos[k]].c.snr + float(d[k].snr), kControlSf, b)) continue;
                     if ((sentData & bit) && (delivered & bit)) knowsAccepted |= bit;
-                    if (next & bit) clientMask |= bit;
+                    if (next & granted & bit) clientMask |= bit;  // Without the Grant a Client knows no DATA slot.
                 }
                 mask = next;
             }

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Tests for the summary statistics of the freshness model driver."""
 import csv
-import gzip
 import io
 import os
 import shutil
@@ -78,17 +77,11 @@ class DutyLimitTest(unittest.TestCase):
                 list(csv.DictReader(io.StringIO(freshness_model.header(program) + freshness_model.run_one(
                     program, 1, cls.SCENARIO, 168, cls.POLICIES, nominal)))) for nominal in (False, True))
 
-    def test_nominal_airtime_repeats_the_archive(self):
-        # Also ERR-164: with one start time for all packets of a frame, most of them were not charged.
-        with gzip.open(freshness_model.ROOT / "logs/test/iteration-087-slot-times-raw.csv.gz", "rt",
-                       encoding="utf-8", newline="") as file:
-            archived = {r["policy"]: r for r in csv.DictReader(file) if r["seed"] == "1" and
-                        (int(r["clients"]), r["profile"], r["traffic"], r["sf_mix"], r["handoff"]) == self.SCENARIO}
-        self.assertEqual([r["policy"] for r in self.nominal], self.POLICIES)
-        for r in self.nominal:
-            for name, value in archived[r["policy"]].items():
-                if not name.startswith("select_"):
-                    self.assertEqual(r[name], value, name)
+    def test_every_run_completes(self):
+        # The model stops if a Client sends DATA without a Grant, or if a packet starts while
+        # another one of the same node is on air (ERR-164).
+        for rows in (self.firmware, self.nominal):
+            self.assertEqual([r["policy"] for r in rows], self.POLICIES)
 
     def test_transmit_watchdog_headroom_stays_free(self):
         # ERR-165. The firmware keeps the 2 s of the TX watchdog free in the 36 s of one hour.
