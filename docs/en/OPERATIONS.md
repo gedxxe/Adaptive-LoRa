@@ -121,7 +121,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 |---|---|---|
 | `PROVISIONING` | Role, credentials or RF profile missing or refused. Radio off. | A valid record is installed and the board restarts |
 | `RESTART_HOLD` | Third or later abnormal reset in a row. The radio start waits, the console works. | After 30 s, doubling with each further reset to 15 min |
-| `RADIO_DEGRADED` | Three radio restarts failed. One attempt every 300 s. | The radio works for 60 s |
+| `RADIO_DEGRADED` | Three radio restarts without a stable minute, also if they succeeded. The next attempts are at least 300 s apart. | The radio works for 60 s |
 | `RADIO_RECOVERING` | The radio restarted or has not started yet | The radio works for 60 s |
 | `LINK_LOST` | A Client heard no Beacon for 120 s, or a Gateway heard no Client in 8 polls each | A verified Beacon or Request arrives |
 | `PEERS_UNREACHABLE` | At least one Client is silent. The others are served. | That Client sends a valid Request |
@@ -165,9 +165,11 @@ fault. The Client restarts its radio once per silent time and counts it in
    contains keys:
    `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`. Installing the
    credentials again does not find a storage fault. Press RESET on the
-   Client and wait for its next Grant. Continue only after `V3_SESSION` with
-   `result=floor_saved` and a `session_floor` that is the same after one more
-   reset. If the failure returns, replace the board.
+   Client. If `session_floor` is now lower than `session` on the Gateway, wait
+   for `V3_SESSION` with `result=floor_saved` at the next Grant. If both are
+   equal, the number was stored and no such line comes. Continue only if
+   `session_floor` is the same after one more reset. If the failure returns,
+   replace the board.
 7. `V3_DROP` with `stale_beacon` or `beacon_off_lattice`, or `SESS HOLD` on
    the display: a Beacon with an old session or a wrong time. Look for a
    recent Gateway change first. A repeated case can be a replay attack.
@@ -177,7 +179,7 @@ fault. The Client restarts its radio once per silent time and counts it in
 | Condition | Firmware | Operator |
 |---|---|---|
 | Watchdog, panic or brownout reset | Counts it. From the third in a row the radio waits. | Find the cause from `reset`. For `brownout` check cable and supply under transmission. |
-| Radio fault while running | Restarts after 3 s, then after 1 s and 4 s, then `degraded` | Check supply and module. `reboot` starts again. |
+| Radio fault while running | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended, then `degraded` | Check supply and module. `reboot` starts again. |
 | Radio does not answer at boot | Same restarts. The watchdog is paused during each one. | Same |
 | Gateway off | Clients keep their queue and send nothing | Restore the Gateway. Samples follow in order, one per poll. |
 | Client silent | It keeps its poll and gets an SF10 Request slot | Visit the Client, or remove it with a [new generation](#replace-or-revoke-credentials) |
@@ -201,8 +203,8 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
 
 1. Empty the queues while the network still runs. Send `delivery off` to
    each Client and keep the monitor open until `DELIVERY_CHANGE` shows
-   `result=saved`. The Client takes no new sample, sends the stored ones and
-   restarts. Under a duty-cycle limit this can take more than an hour.
+   `result=saved`, or `unchanged` if the mode was `off` already. Before `saved`
+   the Client takes no new sample, sends the stored ones and restarts. Under a duty-cycle limit this can take more than an hour.
    With `workload=application` stop the source of samples before. After the
    restart the Client keeps only one sample, in RAM. A Gateway that still
    uses record delivery does not accept it, and it is lost at power-off.
@@ -295,9 +297,11 @@ The message is `alora_nvs contains ambiguous data`,
 `the session record could not be read safely`. None of the options above
 applies. The usual cause is an interrupted `--apply`: `alora_nvs` then holds
 a part of the new image, and the complete image is still in your private
-directory. In this case save the partition, erase only
-`alora_nvs`, and run the check and the installation of the same image again.
-Run one line at a time and stop at the first failure.
+directory. In this case connect only this board and run the check of the same
+image once more. It compares chip, partition table and firmware first, so the
+same message proves that this is the right port. Then save and erase
+`alora_nvs` on that port, and run the check and the installation again. Run
+one line at a time and stop at the first failure.
 
 ```sh
 esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin
@@ -378,14 +382,15 @@ The Gateway keeps its session number in `alora_nvs`. Each Client keeps the
 highest number it confirmed and refuses a lower one. A firmware upload
 keeps both. If the Gateway storage was lost or the Gateway was replaced, read
 `session_floor` on every active Client, and `session` if the old Gateway
-still answers. The highest value is `N`.
+still answers. The highest value is `N`. If `N` is close to 4294967295, stop:
+the counter is used up, and neither way below repairs that.
 
 **Keep the generation** if nobody else can have the keys and a replaced
 Gateway stays off for good. The Clients then need no change and keep their samples.
 
-1. If the installer reports ambiguous data on this Gateway, save and erase
-   its `alora_nvs` with the
-   [two commands above](#if-the-installer-reports-ambiguous-data).
+1. If the installer reports ambiguous data on this Gateway, repeat the check,
+   then save and erase its `alora_nvs`
+   [as above](#if-the-installer-reports-ambiguous-data).
 2. Install the Gateway image of the generation that the Clients use. Its
    sessions start again at `gateway_session_floor` in `generation.json`
    plus 1, and the Clients refuse them at first.
@@ -397,8 +402,8 @@ Gateway stays off for good. The Clients then need no change and keep their sampl
 too high for so many resets.
 
 1. Follow [Replace or revoke credentials](#replace-or-revoke-credentials) from
-   step 3 with `--gateway-session-floor N`. `N` must be at most 4294967294.
-   If the old Gateway stays in use, take `N` plus 10.
+   step 3 with `--gateway-session-floor N`. If the old Gateway stays in use,
+   take `N` plus 10.
 2. Samples that wait in the Client queues cannot be sent any more. A Client
    with such samples shows `delivery_store_unavailable`: see
    [If the sample store does not open](#if-the-sample-store-does-not-open).
@@ -410,14 +415,17 @@ too high for so many resets.
 All boards of a network need the same release, schedule revision and build
 options. Stop the network for a change.
 
-**Update.** Record commit and image hash, then
-[upload](BENCH_RUNBOOK.md#flash-the-firmware) to every board. The upload
-keeps `alora_nvs`. Confirm one accepted sample per Client. A board from
-before `0.3.0` needs the
-[migration](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030).
+**Update.** For a board from before `0.3.0` do not upload yet: the
+[migration](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030) saves its
+old data first. For every other board record commit and image hash, then
+[upload](BENCH_RUNBOOK.md#flash-the-firmware). The upload keeps `alora_nvs`.
+Confirm one accepted sample per Client.
 
 **Remove an old core dump.** Older firmware could write stack contents to
-flash. After the update erase that region once and read it back.
+flash. Erase that region once, right after the upload and on the same port,
+because the upload wrote the partition table that these addresses need. Later,
+compare the table first, as in step 2 of
+[If the sample store does not open](#if-the-sample-store-does-not-open).
 
 ```sh
 esppython -m esptool --chip esp32s3 --port COMx erase-region 0x7F0000 0x10000
@@ -523,7 +531,7 @@ antenna or a 50 Ω load connected in every test. What to record for the scorer:
 | ID | Needs | Procedure | Pass |
 |---|---|---|---|
 | A1 | Fixture that stops the loop | Three watchdog resets in a row | Third start shows `mode=RESTART_HOLD`, `hold_ms` counts from 30,000, the console answers within 1 s, `RADIO_INIT` after 30 s ± 1 s |
-| A2 | Fixture that holds the SX1262 in reset or BUSY high | Boot a provisioned board | `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT` and a working console. Three `RADIO_RESTART` with `result=failed` within 15 s, then `RADIO_DEGRADED`, one attempt per 300 s, no watchdog reset. RadioLib detection time can exceed the 15 s (ERR-098). |
+| A2 | Fixture that holds the SX1262 in reset or BUSY high | Boot a provisioned board | `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT` and a working console. Three `RADIO_RESTART` with `result=failed`, the third 8 to 75 s after `RADIO_INIT`: 8 s of planned waits and three detections of up to about 20 s each (ERR-098, from the source). Then `RADIO_DEGRADED`, attempts at least 300 s apart, no watchdog reset. |
 | A3 | Application with durable storage | Cut the Gateway power ten times during traffic | Every record stored once, none missing, `store_errors=0` |
 | A4 | Two boards | Switch the Gateway off for 3 min | Every Client shows `LINK_LOST` within 135 s and starts no transmission until the Gateway returns |
 | A5 | Two Clients | Unplug one | `PEERS_UNREACHABLE` with its ID within 8 polls, the other Client keeps delivering |
