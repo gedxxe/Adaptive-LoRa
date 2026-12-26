@@ -10,10 +10,10 @@
    [ROLES](ROLES.md#work-with-several-agents).
 2. The supervisor runs the complete matrix on the integrated candidate. No
    coding iteration is complete before that.
-3. CI repeats the matrix on the pull request. It does not replace step 2.
+3. CI repeats the matrix. It does not replace step 2.
 
-An iteration that changes only documents needs the consistency check and the
-row of the changed artifact. List the checks that were not run.
+A change of documents only needs the consistency check and the row of the
+changed artifact. List the checks that were not run.
 
 ## Verification matrix
 
@@ -33,8 +33,8 @@ Run the native suites again with the SF options, in their own build folder:
 PLATFORMIO_BUILD_DIR=.pio/native-sf-options PLATFORMIO_BUILD_FLAGS="-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1" pio test -e native -v
 ```
 
-In PowerShell remove the two `$env:` variables afterwards. For one suite add
-`-f`, for example `pio test -e native -f test_rotation -v`.
+PowerShell sets such variables with `$env:NAME = 'value'`; use a separate shell.
+For one suite add `-f`, for example `pio test -e native -f test_rotation -v`.
 
 | Change | Also run |
 |---|---|
@@ -44,31 +44,29 @@ In PowerShell remove the two `$env:` variables afterwards. For one suite add
 
 - Report the case count of each suite and every skipped case.
 - `test_secure_link` runs the 128-Client long-run test and takes about nine
-  minutes. A failure names the invariant, seed, time and node. Set
-  `settings.trace` and `settings.traceNode` to print its frames.
+  minutes. A failure names seed, time and node. `settings.trace` and
+  `settings.traceNode` print its frames.
 - Keep seeds fixed. Keep protocol logic out of `soak_network.h`.
-- Two runs in one build folder corrupt each other (ERR-099). End the whole
-  process tree of a stopped run before the next build.
+- Two runs in one build folder corrupt each other (ERR-099). End every process
+  of a stopped run first.
 
 ## Saving output
 
 Save complete output under `logs/build/` or `logs/test/` as
 `iteration-NNN-build.log`, `-native.log`, `-python.log`, or with a suffix
 such as `iteration-NNN-red-startup.log` for a test that failed before a fix.
-Write `$ command`, its output, then `Exit code: N`. Replace workstation
-paths and user names with placeholders.
+Write `$ command`, its output, then `Exit code: N`. Use placeholders for local
+paths and user names.
 
 Never edit a completed log. A log stays in the tree while a page, claim or
 test uses it (ADR-110).
 
 ## Reproducible images
 
-Two clean builds of one commit give the same image with identical build
-configuration and effective epoch, using one toolchain on one host type.
-The build uses `SOURCE_DATE_EPOCH` if it is set, else the time of
-the HEAD commit. A source archive without Git needs an explicit epoch. Windows
-and Linux images differ (ERR-116). Publish digests only for clean commits,
-with commit and toolchain versions.
+Two clean builds of one commit give the same image with one toolchain, one
+host type and one epoch: `SOURCE_DATE_EPOCH`, else the time of the HEAD commit.
+Windows and Linux images differ (ERR-116). Publish digests only for clean
+commits, with commit and toolchain versions.
 
 ## Records
 
@@ -101,9 +99,8 @@ PHY and NVS schema: unchanged, or what changed.
 - ERR and ADR numbers. Who checked the work. Next action.
 ```
 
-For an error use the [entry form](../en/ERROR_LOG.md#entry-form). A full
-entry has no index row. When the status of an error changes, update its entry
-or its index row and the table of open or board errors in the same change.
+For an error use the [entry form](../en/ERROR_LOG.md#entry-form). The
+[rules](../en/ERROR_LOG.md#rules) say what to change when its status changes.
 
 ### Decision entry
 
@@ -116,7 +113,8 @@ names, sites, private paths, device identifiers, field captures and payload
 bytes. Write "the owner" or "the operator" for a person.
 
 `tools/check_consistency.py` compares fixed values, links, commands and record
-numbers. It does not read the meaning of a sentence. Compare each changed
+numbers. An erase command must match the partition that its section names last
+before it. No other meaning is checked: compare each changed
 requirement in [ASSURANCE](../en/ASSURANCE.md) and each number in prose with
 the source.
 
@@ -127,8 +125,7 @@ named. Define a term once and use the same word after that.
 
 - No promotion words, no intensifier without a number, no em dash, no closing
   summary.
-- Do not write history or text about the document into a current page. State a
-  limit where it applies.
+- No history and no text about the document in a current page.
 - Every number names its [evidence class](README.md#evidence) and is found in
   the code, a script or a log. Unknown physical quantities are NOT MEASURED,
   NOT AVAILABLE or TBD.
