@@ -40,6 +40,58 @@ pp. 12284–12293, Oct. 2024.
 [Frame and slot equations](../en/SCHEDULED_LINK.md#airtime-and-slot-budget) ·
 [SF rule](../en/SCHEDULED_LINK.md#adaptation-and-recovery)
 
+## Literature search
+
+The [related work](../research/README.md#3-related-work) rests on a targeted
+search of 26 December 2026 for work from 2018 to 2026, with older sources where
+a method started there. It used a general web search tool, OpenAlex, Crossref
+and the arXiv API with these strings:
+
+- "Age of Information scheduling polling unknown arrival rates learning partially observed queues Whittle index uplink"
+- "age of information scheduling base station does not know whether sensor has new packet, belief of buffer, learn arrival probability from poll feedback"
+- "age of information polling 'no response' ambiguous idle source or packet loss"
+- "bandit age of information unknown arrival statistics"
+- "age of information LoRa", "age of information LoRaWAN", "age of information LoRa network scheduling"
+- "LoRa single-channel gateway scheduling TDMA", "polling LoRa gateway scheduling", "LoRa demand-aware slot allocation estimate traffic"
+- "information freshness LPWAN duty cycle", "DCCTA duty cycle compliant threshold ALOHA age of information"
+- "age of information implementation polling hardware sensors"
+- "web crawler freshness scheduling learn page change rate from partial observations"
+- "scheduling multiple nodes per frame knapsack age of information", "scheduling guarantee maximum age of information"
+- "LoRaWAN ADR distinguish collision loss from weak signal acknowledgement outcomes"
+- "scheduling age of information unknown age estimation"
+- "LoRa TDMA event traffic group scheduling", "single-channel LoRa gateway TDMA"
+- "Burst-MAC LoRa", "LoRa age of information duty cycle"
+
+The titles of the papers that OpenAlex lists as citing Gong et al., Shao et
+al., both papers of Liu et al. and WiFresh were read as well. Papers citing
+Kadota and Modiano or Hsu et al. were filtered by keyword. Some OpenAlex
+queries returned an error, and the arXiv queries that joined "age of
+information" with LoRa returned nothing.
+
+This is not a systematic review. IEEE Xplore, Scopus, Web of Science and the
+ACM Digital Library were not searched. A systematic review would fix its
+protocol before the search, search these four databases, and let two people
+select the papers.
+
+### Reading still needed
+
+The numbers are those of the [report](../research/README.md#references). Before a
+submission every work must be read in the published version.
+
+| Read so far | Works |
+|---|---|
+| In full | 3, 4 |
+| Searched for the points used | 5 to 8, 10 to 12, 14, 15, 18 to 23, 27 |
+| In part | 1, 2, 16, 17, 26, 29 to 33 |
+| Abstract only | 9, 13, 24, 25, 28, 35, 36 |
+| Bibliographic record only | 37, 38 |
+| Not opened again in the last check | 34 |
+
+For several works an open copy was read and not compared with the published
+version. For work 25 the earlier conference version was opened. The preprint
+version of work 9 was withdrawn by its authors because of errors in a proof, so
+only the abstract of the journal version is used.
+
 ## Hardware
 
 - [Semtech SX1262 product page and datasheet](https://www.semtech.com/products/wireless-rf/lora-connect/sx1262)
@@ -58,7 +110,7 @@ a paper, and none shows an RF measurement.
 | `adaptive-architecture.svg`, `adaptive-frame.svg`, `airtime.svg`, `rotation.svg` | [draw.py](../../tools/figures/draw.py) | Structure and calendar. Times come from [model_multiclient.py](../../tools/model_multiclient.py) and [lora_airtime.py](../../tools/lora_airtime.py). |
 | `firmware-memory.svg` | [draw.py](../../tools/figures/draw.py) | Sizes from the linker output named in the script |
 | `adaptive-algorithm-gateway.png`, `-client.png`, `-adr.png` | [adaptive-algorithm.tex](../research/figures/adaptive-algorithm.tex) | Algorithms 1, 2 and 3 |
-| `scheduler-comparison-rules.png`, `-theory.png`, `-results.png` | [scheduler-comparison.tex](../research/figures/scheduler-comparison.tex) and [its data](../research/figures/scheduler-comparison-data.tex) | The two rules, closed forms (`ANALYTICAL`) and results (`MODEL`). All model values come from [one grid](../../logs/test/iteration-087-slot-times-raw.csv.gz), iteration 087 (ERR-164), in which each packet is charged to the duty budget at its slot time. |
+| `scheduler-comparison-rules.png`, `-theory.png`, `-results.png` | [scheduler-comparison.tex](../research/figures/scheduler-comparison.tex) and [its data](../research/figures/scheduler-comparison-data.tex) | The two rules, closed forms (`ANALYTICAL`) and results (`MODEL`). All model values come from [one grid](../../logs/test/iteration-087-slot-times-raw.csv.gz), iteration 087 (ERR-164), in which each packet is charged to the duty budget at its slot time. The model counts the airtime alone, without the 2 s headroom of the firmware. |
 
 Draw the SVG files, or compare them with the code:
 

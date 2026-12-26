@@ -38,8 +38,9 @@ class ResearchSyncTest(unittest.TestCase):
         return self.groups(rf"\b{re.escape(name)}\s*=\s*([^;]+);", source)[0]
 
     def test_history_decay_prior_gap_and_revisit_factor(self):
-        decay, prior, factor = self.groups(
-            r"\bdecay\s+(\d+/\d+),\s+prior\s+gap\s+(\d+)\s+frame,\s+revisit\s+factor\s+(\d+)", self.page)
+        decay, = self.groups(r"\bdecay\s+(?:by\s+)?(\d+/\d+)", self.page)
+        prior, = self.groups(r"\bprior\s+gap\s+(\d+)\s+frame", self.page)
+        factor, = self.groups(r"\brevisit\s+factor\s+(\d+)", self.page)
         numerator, denominator = self.groups(
             rf"^({NUMBER})\s*/\s*({NUMBER})$", self.initializer("kHistoryDecay", self.header))
         self.assertEqual(Fraction(decay), fraction(numerator) / fraction(denominator), "kHistoryDecay")
@@ -47,6 +48,7 @@ class ResearchSyncTest(unittest.TestCase):
         self.assertEqual(Fraction(factor), fraction(self.initializer("revisitFactor", self.header)), "revisitFactor")
         self.assertEqual((prior,), self.groups(r"g_0\s*=\s*(\d+)(?:`\$)?\s+frame", self.page))
         self.assertEqual((factor,), self.groups(r"R\s*=\s*\\max\(2,\s*(\d+)W\)", self.page))
+        self.assertEqual((factor,), self.groups(r"R\^\{\*\}\s*=\s*\\max\(2,\s*(\d+)\\max W\)", self.page))
         self.assertIn("constfloatkeep=1.0f-kHistoryDecay;", compact(self.cpp))
         self.assertIn("(h.gapFrames+params.priorGapFrames)/(h.polls+1.0f)", compact(self.cpp))
 
@@ -92,7 +94,7 @@ class ResearchSyncTest(unittest.TestCase):
         self.assertEqual("e.saturated?float(sweepFrames):ownGap", compact(self.initializer("meanGap", self.cpp)))
 
     def test_revisit_bound_and_gateway_listing(self):
-        self.assertIn("R+N-1", compact(self.page))
+        self.assertIn("R^{*}+N-1", compact(self.page))
         self.assertEqual("std::max<uint32_t>(2,uint32_t(params.revisitFactor)*sweep)",
                          compact(self.initializer("revisit", self.cpp)))
         self.assertEqual("waited>=revisitTurns", compact(self.initializer("e.forced", self.cpp)))

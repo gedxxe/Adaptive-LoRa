@@ -18,7 +18,7 @@ enum Purpose : uint64_t {
     BEACON_RX = 32, REQUEST_RX, GRANT_RX, DATA_RX = 36, BITMAP_RX = 40,
     EXTRA_BEACON_LOSS = 48, EXTRA_GRANT_LOSS, EXTRA_BITMAP_LOSS = 52,
     BEACON_JITTER = 64, REQUEST_JITTER, GRANT_JITTER, DATA_JITTER = 68, BITMAP_JITTER = 72,
-    LEASE_DELAY = 80,
+    LEASE_DELAY = 80, ABSENT_MEMBER,
 };
 
 struct Stream {
@@ -48,6 +48,7 @@ double nextTime(double t, double interval) {
 constexpr double kDecodeThreshold[]{-7.5, -10.0, -12.5, -15.0};
 constexpr double kDecodeWidth = 0.75;
 constexpr double kFixedMargin = 3;
+constexpr double kAbsentSnr = -1000;  // The decode probability underflows to zero.
 static_assert(sizeof(kDecodeThreshold) / sizeof(double) == phy::maxDataSf - kBaseSf + 1, "One threshold per SF");
 
 struct ClientConfig {
@@ -143,6 +144,10 @@ public:
             nextBlock_ = nextTime(0, blockStarts_.exponential(kSecondsPerHour / s.blockRate));
     }
 
+    // The Client is off in [from, until): no packet passes in either direction.
+    void remove(double from, double until) { absentFrom_ = from; absentUntil_ = until; }
+    bool absent(double t) const { return t >= absentFrom_ && t < absentUntil_; }
+
     void advance(const Scenario& s, double t) {
         if (t > 0) {
             if (walkStep_) base_ += walkStep_ * walk_.normal();
@@ -154,6 +159,7 @@ public:
         }
         const bool blocked = t < blockUntil_ || (prolonged_ && t >= s.blockStartS && t - s.blockStartS < s.blockMeanS);
         margin_ = base_ - (bad_ ? s.gilbertDepth : 0) - (blocked ? s.blockDepth : 0);
+        if (absent(t)) margin_ = kAbsentSnr;
     }
 
     double snr(uint64_t seed, uint16_t client, uint32_t frame) const {
@@ -166,7 +172,7 @@ private:
     const double walkStep_;
     const bool prolonged_;
     bool bad_ = false;
-    double nextBlock_ = kNever, blockUntil_ = 0, margin_ = 0;
+    double nextBlock_ = kNever, blockUntil_ = 0, margin_ = 0, absentFrom_ = kNever, absentUntil_ = kNever;
 };
 
 bool heard(uint64_t seed, uint32_t frame, uint16_t client, uint64_t purpose, uint8_t sf, double snr) {
