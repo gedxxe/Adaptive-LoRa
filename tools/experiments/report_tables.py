@@ -98,11 +98,23 @@ def grid_tables(out):
     out.append(f"mean_norm_age, Holm p < 0.05: lower {sum(statistics.fmean(d) < 0 for d in adjusted)}, "
                f"higher {sum(statistics.fmean(d) > 0 for d in adjusted)}")
     out.append("== RQ3, demand weight: Freshness Mode minus FR_UNIFORM, and FR_UNIFORM minus Rotation Mode")
+    weight = {k: paired(run, "FRESHNESS", "FR_UNIFORM", "mean_norm_age", seeds) for k, run in runs.items()}
+    weight_p = dict(zip(weight, holm_bonferroni([wilcoxon_signed_rank(d)[0] for d in weight.values()])))
     for label, member in REGIMES:
         part = [run for k, run in runs.items() if member(k)]
+        kept = [statistics.fmean(weight[k]) for k in runs if member(k) and weight_p[k] < 0.05]
+        points = [-100 * statistics.fmean(weight[k]) / statistics.fmean(column(runs[k], "ROTATION", "mean_norm_age", seeds))
+                  for k in runs if member(k)]
+        out.append(f"{label}: weight, Holm over 48 scenarios: lowers the age in {sum(x < 0 for x in kept)}, raises it in {sum(x > 0 for x in kept)}; "
+                   f"effect {min(points):+.1f} to {max(points):+.1f} points of the Rotation Mode age")
         gains = [gain[k] for k in runs if member(k)]
         for a, b in (("FRESHNESS", "FR_UNIFORM"), ("FR_UNIFORM", "ROTATION")):
             out.append(f"{label}: {a} - {b} " + count([sign(*mean_interval(paired(run, a, b, "mean_norm_age", seeds))) for run in part]))
+        for policy in ("ROTATION", "FRESHNESS"):
+            ages = [statistics.fmean(column(run, policy, "mean_norm_age", seeds)) for run in part]
+            over = [column(run, policy, "mean_over_2T", seeds) for run in part]
+            out.append(f"{label}: {policy} age {min(ages):.3f} to {max(ages):.3f}; time above twice the period, least scenario mean "
+                       f"{100 * min(map(statistics.fmean, over)):.1f} %, least run {100 * min(map(min, over)):.1f} %")
         out.append(f"{label}: gain over Rotation Mode {min(gains):.1f} to {max(gains):.1f} %, median {statistics.median(gains):.1f} %")
     out.append("== RQ2, longest wait for a poll in any run, first and open wait included (Rotation Mode, Freshness Mode, largest bound R + N - 1)")
     waits = ("max_gap_s", "first_poll_max_s", "open_gap_max_s")
