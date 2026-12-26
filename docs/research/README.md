@@ -722,12 +722,12 @@ with 64 and 128 Clients Freshness Mode was older in seconds than
 0.461 periods with 64 Clients and +0.797 ± 0.654 with 128, also favored
 `WF_SILENT_LOSS`. The adjusted p-values were 0.78 and 0.60.
 
-**Adaptive SFs (`MODEL`).** Two deadline variants do not change the age,
-and the 1 % budget of the model equals the 1 % profile. The 17 feasible scheduling
-scenarios therefore hold 14 distinct ones. All 12 robustness scenarios have
-distinct per-seed ages. Three clock-drift cases differ from the base mean
-by less than 0.001 periods.
-[Runs of iteration 066](../../logs/test/iteration-066-experiments/)
+**Adaptive SFs (`MODEL`, iteration 066).** Two deadline variants do not change
+the age, and the 1 % budget of the model equals the 1 % profile. The 17 feasible
+scheduling scenarios therefore hold 14 distinct ones. All 12 robustness
+scenarios have distinct per-seed ages. Three clock-drift cases differ from the
+base mean by less than 0.001 periods. [Runs of iteration
+066](../../logs/test/iteration-066-experiments/)
 
 | Plan | All scenarios: lower, higher, inconclusive | Distinct ones: lower, higher, inconclusive | Change of the age | Adjusted p < 0.05 in all: lower, higher |
 |---|---:|---:|---:|---:|
@@ -791,12 +791,12 @@ duty and fixed SFs the ages were 2.34 for `ALOHA` and 53.07 for Freshness Mode.
 lower ratio in one and an inconclusive difference in two.
 [Summary](../../logs/test/iteration-066-results-summary.txt)
 
-**Fixed SFs (`MODEL`).** The age was lower with Freshness Mode in 46 of 48
-scenarios (Figure 5a), by 4.1 to 28.4 %, and higher in 2. All 48 intervals
-exclude zero, and all 48 adjusted tests have p < 0.05. Seeds 11 to 20, which set
-nothing in the design, agree in the direction of all 48 intervals. Ten seeds are
-too few for an adjusted test, whose p cannot fall below 0.094.
-[Log](../../logs/test/iteration-088-grid-report.log),
+**Fixed SFs (`MODEL`, iteration 088, no plan before the run).** The age was
+lower with Freshness Mode in 46 of 48 scenarios (Figure 5a), by 4.1 to 28.4 %,
+and higher in 2. All 48 intervals exclude zero, and all 48 adjusted tests have p
+< 0.05. Seeds 11 to 20, which set nothing in the design, agree in the direction
+of all 48 intervals. Ten seeds are too few for an adjusted test, whose p cannot
+fall below 0.094. [Log](../../logs/test/iteration-088-grid-report.log),
 [rows](../../logs/test/iteration-088-grid-runs.csv.gz)
 
 | Regime | Scenarios | Lower, higher | Age, Rotation Mode | Age, Freshness Mode | Reduction | Median |
@@ -1082,12 +1082,12 @@ Rotation Mode at 10 % duty.
 age in 12 of all 17 scheduling scenarios and lowered it in none. After the
 adjustment two were higher. The firmware does not use it.
 
-**Answer.** Hypothesis 3 is supported in 17 of 18 fixed-SF scenarios without a
-duty limit and with unequal periods. At 1 % duty it is supported in 4 of 8
-scenarios with 16 Clients and in none of 16 with 64 or 128 Clients, where 10
-speak against it and 6 are inconclusive. The planned test of iteration 088
-agrees: the weight lowered the normalized age in all three scenarios without a
-duty limit and in none of three at 1 % duty.
+**Answer.** In the planned test of iteration 088 the weight lowered the
+normalized age in all three scenarios without a duty limit and in none of three
+at 1 % duty. The fixed-SF grid agrees. There hypothesis 3 is supported in 17 of
+18 scenarios without a duty limit and with unequal periods. At 1 % duty it is
+supported in 4 of 8 scenarios with 16 Clients and in none of 16 with 64 or 128
+Clients, where 10 speak against it and 6 are inconclusive.
 
 ### RQ4. Results on air
 
@@ -1103,7 +1103,7 @@ eight live Clients exist.
 | Situation | Mode | Reason |
 |---|---|---|
 | All Clients fit in one frame | Either | Both choose the same group. |
-| More Clients than fit, all reachable, mean age matters | Freshness Mode | Lower age in 46 of 48 modeled scenarios |
+| More Clients than fit, all reachable, mean age matters | Freshness Mode | Lower age in all six scenarios of both planned studies |
 | The longest wait must be short and easy to state | Rotation Mode | At most $`N`$ sent frames against $`R^{*}+N-1`$ |
 | Some Clients may stay away for good, no duty limit | Rotation Mode, or remove them from the registry | The live data were 27 to 52 % older with Freshness Mode in 7 of 9 such scenarios. |
 | Some Clients may be off for hours | Freshness Mode, but Rotation Mode with about 16 Clients and no duty limit | An absence of 6 h made the others older only with 16 Clients. After the return they were younger. |
@@ -1129,17 +1129,16 @@ estimate came from this weight, and the age in seconds rose.
 Learning competes with knowledge and with simpler rules. The operator of a plant
 often knows the reporting periods, and rules that know them did better, but the
 firmware cannot yet use configured periods. Two rules without learning kept up
-with Freshness Mode in some regimes, `MAX_AGE` at 1 % duty with many Clients and
-`LRP_SKIP` with absent Clients. Learning helped clearly only with unequal periods
-and no duty limit.
+with Freshness Mode in some regimes: `MAX_AGE` in the fixed-SF grid at 1 % duty
+with many Clients, and `LRP_SKIP` with absent Clients. Learning helped most
+clearly with unequal periods and no duty limit.
 
-For `ALOHA` under a duty limit two studies agree in part. They compared threshold
-ALOHA with and without feedback, and the version without feedback had the lower
-age in a simulation [27] and in a LoRa implementation [28]. The comparison with
-a scheduled frame comes only from the model of iteration 066. A likely reason is
-that in `ALOHA` each Client spends its own budget, while every scheduled frame
-spends that of the one Gateway. Other networks and bursts of interference were
-not tested for `ALOHA`.
+Two studies compared threshold ALOHA with and without feedback. Under a duty
+limit the version without feedback had the lower age in a simulation [27] and in
+a LoRa implementation [28]. The comparison with a scheduled frame comes only
+from the model of iteration 066. A likely reason is that in `ALOHA` each Client
+spends its own budget, while every scheduled frame spends that of the one
+Gateway. Other networks and bursts of interference were not tested for `ALOHA`.
 
 ### A signed frame with less control
 
