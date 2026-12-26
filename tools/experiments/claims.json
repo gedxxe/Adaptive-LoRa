@@ -1,63 +1,111 @@
 {
   "claims": [
     {
-      "id": "058-H1",
-      "text": "Freshness selection lowers mean normalized age and the share of time above twice the reporting period against rotation.",
-      "scope": "Frame-level model with the corrected handoff. Mean age was lower in 46 of 48 scenarios and time above twice the period was lower in 44.",
+      "id": "RQ1-fixed-SF",
+      "text": "With fixed SFs, Freshness Mode has a lower mean normalized age than Rotation Mode.",
+      "scope": "48 scenarios with 16, 64 or 128 Clients, seeds 1–20, corrected slot times. Lower in 46 scenarios by 4.1 to 28.4 %. Higher in the two scenarios with 16 Clients, Poisson reporting and no duty rule, by 1.2 and 1.9 %. All 48 paired 95 % intervals exclude zero, and all 48 Holm-adjusted tests have p < 0.05. Seeds 1–10 were also used to set two parameters. Seeds 11–20 alone give the same 46 and 2.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "docs/research/SCHEDULER_COMPARISON.md",
+          "path": "logs/test/iteration-087-slot-times-raw.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-058-freshness-final-analysis.txt",
+          "path": "logs/test/iteration-087-slot-times.log",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/experiments/report_tables.py",
           "evidence": "MODEL"
         }
       ],
       "status": "PARTIAL"
     },
     {
-      "id": "058-H2",
-      "text": "Dividing the freshness index by the calendar slot cost lowers mean normalized age further.",
-      "scope": "The H2 objective in the iteration 058 model grid and its independent ten-seed validation.",
+      "id": "RQ1-adaptive-SF",
+      "text": "With the default SF rule, Freshness Mode has a lower mean normalized age than Rotation Mode.",
+      "scope": "Iteration 066, 17 feasible scheduling scenarios of which 14 have different age results, 10 to 60 paired seeds from 1000. Lower in 16 (13 of the 14). Higher by 8.4 % under the 10 % model duty budget: +0.124 [0.067, 0.182], not significant after the Holm adjustment.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "docs/research/SCHEDULER_COMPARISON.md",
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-058-freshness-validation-report.txt",
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-stats.csv.gz",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/experiments/report_tables.py",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "RQ1-state-machines",
+      "text": "Over the production Gateway and Client state machines, Freshness Mode lowers the mean normalized age and raises the delivery ratio.",
+      "scope": "Ten Clients over a fake radio, latest-value samples, 160 frames, ten paired seeds. 12 scenarios with loss, restarts, late launches and blockage, of which nine give different results. All paired 95 % intervals favor Freshness Mode for both outcomes, without adjustment for multiple comparisons. A repeat in iteration 067 gives the same signs.",
+      "evidence": "HOST_SM",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-066-host-runs.csv",
+          "evidence": "HOST_SM"
+        },
+        {
+          "path": "logs/test/iteration-066-host-summary.csv",
+          "evidence": "HOST_SM"
+        },
+        {
+          "path": "logs/test/iteration-067-host-summary.csv",
+          "evidence": "HOST_SM"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "RQ1-other-rules",
+      "text": "Freshness Mode has the lowest mean normalized age of the scheduled rules tested.",
+      "scope": "Iteration 066, LEGACY. The rule MAX_NORM_AGE, which knows the configured periods, has a lower age in 9 of 17 scenarios, Freshness Mode in 7, and one interval includes zero.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-066-results-summary.txt",
           "evidence": "MODEL"
         }
       ],
       "status": "REFUTED"
     },
     {
-      "id": "058-revisit",
-      "text": "With freshness selection, each position is visited again within 2 × sweep + N − 1 sent frames.",
-      "scope": "The group-selection bound for N positions and the current rotation sweep. A turn counts when the Gateway observes Beacon completion.",
-      "evidence": "ANALYTICAL",
+      "id": "RQ1-ALOHA",
+      "text": "At a 1 % duty budget, unacknowledged ALOHA has a lower mean normalized age than every scheduled rule.",
+      "scope": "Iteration 066, fixed SF per link. With 128 Clients the age is 2.34 against 53.07 with Freshness Mode. ALOHA has no authenticated schedule and no feedback, and each Client spends its own budget, so the two do not offer the same service.",
+      "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "docs/research/SCHEDULER_COMPARISON.md",
-          "evidence": "ANALYTICAL"
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
+          "evidence": "MODEL"
         },
         {
-          "path": "src/common/protocol/freshness_scheduler.cpp",
-          "evidence": "ANALYTICAL"
+          "path": "logs/test/iteration-066-results-summary.txt",
+          "evidence": "MODEL"
         }
       ],
       "status": "SUPPORTED"
     },
     {
-      "id": "058-ERR-109",
-      "text": "Replacing an uncommitted latest-value sample reduces normalized age with either selection rule.",
-      "scope": "Ten Clients over the fake radio with two reporting periods and seeds 11 and 12. The ablation disables port replacement.",
+      "id": "RQ1-replacement",
+      "text": "Replacing an uncommitted latest-value sample lowers the mean normalized age in both modes.",
+      "scope": "Ten Clients over the fake radio, two seeds only (11 and 12), and six scenarios of the frame model before the slot-time correction.",
       "evidence": "HOST_SM",
       "physical": false,
       "artifacts": [
@@ -70,376 +118,213 @@
           "evidence": "HOST_SM"
         }
       ],
-      "status": "SUPPORTED"
-    },
-    {
-      "id": "058-duty-capacity",
-      "text": "The signed control plane limits the number of transmissions available under the 1% duty budget.",
-      "scope": "Iteration 058 ID_920_923 scenarios. The model observed 10.4–14.3 sent frames per hour across policies and scenarios.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "docs/research/SCHEDULER_COMPARISON.md",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-058-freshness-final-analysis.txt",
-          "evidence": "MODEL"
-        }
-      ],
-      "status": "SUPPORTED"
-    },
-    {
-      "id": "058-host-selection",
-      "text": "The model benchmark averaged 12.5, 44.2 and 82.6 µs per freshness selection at 16, 64 and 128 positions.",
-      "scope": "Host benchmark with 2,000 inputs per size and 100 selections per timed block.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-058-selection-bench.log",
-          "evidence": "MODEL"
-        }
-      ],
-      "status": "SUPPORTED"
-    },
-    {
-      "id": "059-H1",
-      "text": "Freshness improves normalized age relative to matched rotation under heterogeneous load.",
-      "scope": "Iteration 066: lower mean normalized age in 16 of 17 feasible scheduling scenarios per SF policy, 10 or 11 of 11 SF-policy scenarios per SF rule, all 12 robustness scenarios and all 6 validation scenarios. Age is higher under the 10 % model duty budget.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-066-experiments/eval_scheduling-stats.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-066-experiments/eval_sf_policy-stats.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-066-experiments/eval_robustness-stats.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-066-experiments/validation-stats.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-066-results-summary.txt",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "docs/research/RESULTS.md",
-          "evidence": "MODEL"
-        }
-      ],
       "status": "PARTIAL"
     },
     {
-      "id": "059-H2",
-      "text": "The cost divisor improves normalized age relative to the freshness index without it.",
-      "scope": "Iteration 066, LEGACY FR_COST against FRESHNESS: 12 of 17 feasible scheduling scenarios had higher mean age and zero had lower age by paired 95 % t intervals. The preregistered Holm-adjusted tests found two worse and zero better.",
-      "evidence": "MODEL",
+      "id": "RQ2-bound",
+      "text": "With Freshness Mode, a Client of N is polled again within R + N − 1 sent frames, where R is the sweep of Rotation Mode.",
+      "scope": "Proof for a fixed set of N Clients. A frame counts when the Gateway observes the end of its Beacon. No model run exceeded the bound.",
+      "evidence": "ANALYTICAL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-066-experiments/eval_scheduling-stats.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-066-results-summary.txt",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "docs/research/RESULTS.md",
-          "evidence": "MODEL"
-        }
-      ],
-      "status": "REFUTED"
-    },
-    {
-      "id": "059-duty-capacity",
-      "text": "As the modeled duty budget drops, fewer frames are sent and normalized age rises.",
-      "scope": "Iteration 066, 16 Clients and LEGACY: at 1 % versus 10 %, frames per hour fell from 168.4 to 10.4 with rotation and from 143.7 to 9.8 with freshness. Normalized age rose from 1.478 to 10.153 and from 1.602 to 8.083, respectively. The firmware refuses the 0.1 % network.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-066-experiments/eval_scheduling-stats.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "docs/research/RESULTS.md",
-          "evidence": "MODEL"
-        }
-      ],
-      "status": "SUPPORTED"
-    },
-    {
-      "id": "059-selection",
-      "text": "Freshness selection takes longer on the host as the registry grows.",
-      "scope": "Host benchmark of selectFreshness, 2,000 inputs per registry size, 100 timed repeats each: 12.5, 44.2 and 82.6 us mean at 16, 64 and 128 positions.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-058-selection-bench.log",
-          "evidence": "MODEL"
-        }
-      ],
-      "status": "SUPPORTED"
-    },
-    {
-      "id": "059-sf",
-      "text": "Adaptive SF policies improve normalized age across the modeled link regimes.",
-      "scope": "Iteration 066: LEGACY beats fixed SF7 on static mixed links and fixed SF10 in 9 of 11 scenarios with rotation and 8 of 11 with freshness after Holm adjustment. With freshness, fixed SF7 has lower age at 3 dB in homogeneous links and the 6 dB interval includes zero. FIXED_LINK has lower age than LEGACY in 8 of 11 scenarios with freshness by paired t intervals.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-066-experiments/eval_sf_policy-stats.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-066-results-summary.txt",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "docs/research/RESULTS.md",
-          "evidence": "MODEL"
-        }
-      ],
-      "status": "PARTIAL"
-    },
-    {
-      "id": "059-recovery",
-      "text": "The effect of restarts and launch errors on normalized age differs across policies.",
-      "scope": "Iteration 066: freshness had lower age than rotation in all 12 robustness scenarios with both SF rules. With LEGACY, secondary contrasts against the fault-free case show a wider age gap at 5 and 40 ms of launch jitter. Both Client and both Gateway restart contrasts include zero.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-066-experiments/eval_robustness-stats.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-066-experiments/eval_robustness-runs.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "docs/research/RESULTS.md",
-          "evidence": "MODEL"
-        }
-      ],
-      "status": "PARTIAL"
-    },
-    {
-      "id": "physical-range",
-      "text": "Range and delivery versus distance on the SX1262 pair.",
-      "scope": "Field path with documented site, antennas and RF settings.",
-      "evidence": "FIELD",
-      "physical": true,
-      "artifacts": [],
-      "status": "NOT MEASURED"
-    },
-    {
-      "id": "physical-timing",
-      "text": "Radio retune, software launch, clock drift and group selection times on the ESP32-S3.",
-      "scope": "Instrumented SX1262 and ESP32-S3 bench run.",
-      "evidence": "BENCH",
-      "physical": true,
-      "artifacts": [],
-      "status": "NOT MEASURED"
-    },
-    {
-      "id": "physical-energy",
-      "text": "Radio and Client energy for the two scheduling rules.",
-      "scope": "Bench current and voltage trace with the radio state and workload recorded.",
-      "evidence": "BENCH",
-      "physical": true,
-      "artifacts": [],
-      "status": "NOT MEASURED"
-    },
-    {
-      "id": "physical-B13",
-      "text": "Freshness and rotation differ in on-air normalized age and time over twice the period.",
-      "scope": "B13 matched-workload and same-Client bench comparison.",
-      "evidence": "BENCH",
-      "physical": true,
-      "artifacts": [
-        {
-          "path": "docs/agents/BACKLOG.md",
-          "evidence": "BENCH"
-        }
-      ],
-      "status": "NOT MEASURED"
-    },
-    {
-      "id": "059-maxnorm",
-      "text": "Provisioned reporting periods can give a normalized-age rule lower age than learned freshness under periodic traffic.",
-      "scope": "Iteration 066, LEGACY: MAX_NORM_AGE has lower age in 9 of 17 feasible scenarios, including base periods and four periodic variants. Freshness has lower age in seven, including quarter periods, Poisson and bursty reporting. The remaining paired 95 % t interval includes zero.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-066-results-summary.txt",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "docs/research/RESULTS.md",
-          "evidence": "MODEL"
-        }
-      ],
-      "status": "SUPPORTED"
-    },
-    {
-      "id": "059-aloha",
-      "text": "Under the tested duty budgets, the adapted contention baseline has the lowest mean normalized age. Each Client spends its own budget.",
-      "scope": "Iteration 066, FIXED_LINK: the adapted, unacknowledged ALOHA baseline has the lowest mean age in all four feasible duty-limited scenarios. Paired 95 % t intervals favor it over all 10 scheduled rules in each 1 % case and over 9 of 10 at 10 %. The interval against FR_NO_LEARN includes zero at 10 %.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-066-results-summary.txt",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "docs/research/RESULTS.md",
-          "evidence": "MODEL"
-        }
-      ],
-      "status": "SUPPORTED"
-    },
-    {
-      "id": "059-host",
-      "text": "Over the production state machines, the freshness rule lowers normalized age and raises the app delivery ratio against the rotation in the mixed-reporting, loss, restart, timing and blockage scenarios.",
-      "scope": "Iteration 066, ten Clients, ten paired seeds per scenario, LEGACY: all 12 paired 95 % intervals favor freshness for normalized age and distinct application delivery ratio. Three duplicate deliveries occurred under 30 % control loss across both rules.",
-      "evidence": "HOST_SM",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-066-host-full.log",
-          "evidence": "HOST_SM"
-        },
-        {
-          "path": "logs/test/iteration-066-host-runs.csv",
-          "evidence": "HOST_SM"
-        },
-        {
-          "path": "logs/test/iteration-066-host-summary.csv",
-          "evidence": "HOST_SM"
-        },
-        {
-          "path": "docs/research/RESULTS.md",
-          "evidence": "HOST_SM"
-        }
-      ],
-      "status": "SUPPORTED"
-    },
-    {
-      "id": "067-host",
-      "text": "Freshness lowers normalized age and raises distinct delivery over rotation in the integrated HOST_SM matrix.",
-      "scope": "Merge-test commit d7a437e2fd202c47f4ec44079fe27c1954127ace, LEGACY, 10 Clients and 10 paired seeds for each of 12 scenarios. All 12 paired 95 % t intervals favor freshness for both metrics. Three duplicate deliveries occurred at 30 % control loss.",
-      "evidence": "HOST_SM",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-067-host-full.log",
-          "evidence": "HOST_SM"
-        },
-        {
-          "path": "logs/test/iteration-067-host-summary.csv",
-          "evidence": "HOST_SM"
-        }
-      ],
-      "status": "SUPPORTED"
-    },
-    {
-      "id": "073-mean-age",
-      "text": "FRESHNESS reduces mean normalized age in the paired 1 % duty MODEL.",
-      "scope": "128 Clients, LEGACY, seeds 1900–1909, modeled Gateway restart and two control-loss scenarios. The paired bootstrap bounds exclude zero in both cells.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-073-model-stats.csv",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-073-model-runs.csv.gz",
-          "evidence": "MODEL"
-        }
-      ],
-      "status": "SUPPORTED"
-    },
-    {
-      "id": "073-service",
-      "text": "FRESHNESS passes the preregistered joint age and service guardrails at 1 % duty.",
-      "scope": "The 128-Client MODEL failed the zero-starvation and per-pair maximum-gap requirements. Every Client crossed the starvation threshold in both arms.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "logs/test/iteration-073-model-stats.csv",
-          "evidence": "MODEL"
-        },
-        {
-          "path": "logs/test/iteration-073-model-runs.csv.gz",
-          "evidence": "MODEL"
-        }
-      ],
-      "status": "REFUTED"
-    },
-    {
-      "id": "087-closed-form",
-      "text": "The closed form of the mean normalized age under ROTATION follows the frame-level model without a fitted parameter.",
-      "scope": "48 scenarios of iteration 058 with the poll rate of each run. Median absolute error 5.3 %. Under the 1 % limit the form is 0.9 to 21.2 % low.",
-      "evidence": "MODEL",
-      "physical": false,
-      "artifacts": [
-        {
-          "path": "docs/research/SCHEDULER_COMPARISON.md",
+          "path": "src/common/protocol/freshness_scheduler.cpp",
           "evidence": "ANALYTICAL"
         },
         {
-          "path": "logs/test/iteration-087-comparison.log",
+          "path": "logs/test/iteration-087-slot-times.log",
           "evidence": "MODEL"
         }
       ],
       "status": "SUPPORTED"
     },
     {
-      "id": "087-demand-weight",
-      "text": "The rate weight of the FRESHNESS index lowers the mean normalized age under the 1 % duty budget with 64 or 128 Clients.",
-      "scope": "16 scenarios of iteration 058, FRESHNESS against the same rule with uniform weights, which still learns demand for its other terms. With the weight the age was 0.2 to 2.9 points of the ROTATION age higher, with the interval above zero in 11 scenarios. The gain over ROTATION stays 18.8 to 25.6 %.",
+      "id": "RQ2-longest-gap",
+      "text": "The longest time between two polls of a Client is longer with Freshness Mode.",
+      "scope": "All 48 fixed-SF scenarios, paired 95 % intervals. At 1 % duty with 128 Clients and mixed SFs the longest gap of any run is 15.2 h against 8.1 h.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "docs/research/SCHEDULER_COMPARISON.md",
+          "path": "logs/test/iteration-087-slot-times-raw.csv.gz",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-087-comparison.log",
+          "path": "tools/experiments/report_tables.py",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "RQ2-Client-airtime",
+      "text": "Freshness Mode uses more Client transmit time than Rotation Mode.",
+      "scope": "Higher in 41 of 48 fixed-SF scenarios and lower in 4. Higher in all 17 scheduling scenarios of iteration 066, by 1.5 to 68.6 %, median 22.0 %. Transmit time is not energy.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-087-slot-times-raw.csv.gz",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/experiments/report_tables.py",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "RQ2-host-time",
+      "text": "The selection takes 12.5, 44.2 and 82.6 µs on average on the recorded host with 16, 64 and 128 Clients.",
+      "scope": "2,000 inputs for each size. The time depends on the host. The time on the ESP32-S3 is not measured.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-058-selection-bench.log",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "RQ2-service",
+      "text": "At 1 % duty with 128 Clients, Freshness Mode passes the registered joint test of age and service.",
+      "scope": "Iteration 073, seeds 1900–1909. The age is lower, 65.16 against 70.18 and 80.18 against 86.63 with 10 % added control loss. Every Client crossed the starvation limit in both modes, so the test failed.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-073-model-stats.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-073-model-runs.csv.gz",
           "evidence": "MODEL"
         }
       ],
       "status": "REFUTED"
+    },
+    {
+      "id": "RQ2-restart",
+      "text": "At 1 % duty with 10 % control loss, Freshness Mode lowers the mean normalized age after a Gateway restart.",
+      "scope": "Iteration 076, 128 Clients, seeds 2600–2609: −3.14, bootstrap interval [−6.50, 0.02]. Inconclusive. Without a restart the difference is −6.36 [−11.04, −2.29].",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-076-model-stats.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/experiments/report_tables.py",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "RQ3-demand-weight",
+      "text": "The learned demand weight lowers the mean normalized age when reporting periods differ and no duty limit applies.",
+      "scope": "Freshness Mode against the same index with equal weights. Fixed SF: lower in 17 of 18 such scenarios, one interval includes zero. With tenth reporting periods, which overload the network, the weight raises the age in iteration 066.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-087-slot-times-raw.csv.gz",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/experiments/report_tables.py",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "RQ3-weight-under-duty",
+      "text": "The learned demand weight lowers the mean normalized age when the duty limit makes polls scarce.",
+      "scope": "Fixed SF, 1 % duty, 64 or 128 Clients: the weight raises the age in 10 of 16 scenarios and six intervals include zero. The gain over Rotation Mode is 17.7 to 26.1 % with the weight. In iteration 066 the weight causes the loss at 10 % duty.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-087-slot-times-raw.csv.gz",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-runs.csv.gz",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/experiments/report_tables.py",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "REFUTED"
+    },
+    {
+      "id": "RQ3-cost-divisor",
+      "text": "Dividing the index by the airtime of the Client lowers the mean normalized age further.",
+      "scope": "Iteration 066, LEGACY: higher in 12 of 17 scenarios and lower in none by paired 95 % intervals. After the Holm adjustment two are higher and none is lower.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-066-experiments/eval_scheduling-stats.csv.gz",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-066-results-summary.txt",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "REFUTED"
+    },
+    {
+      "id": "model-closed-form",
+      "text": "A closed form without fitted parameters gives the mean normalized age of Rotation Mode.",
+      "scope": "48 fixed-SF scenarios, with the poll rate taken from each run. Median absolute error 5.3 %. The error is −21.0 to −1.2 % at 1 % duty and −0.8 to 11.7 % without a duty rule.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-087-slot-times.log",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/scheduler_comparison.py",
+          "evidence": "ANALYTICAL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "RQ4-on-air",
+      "text": "The two modes differ in mean normalized age and in time above twice the reporting period on the SX1262 boards.",
+      "scope": "Planned bench comparison with the same Clients and workload in both modes.",
+      "evidence": "BENCH",
+      "physical": true,
+      "artifacts": [],
+      "status": "NOT MEASURED"
+    },
+    {
+      "id": "RQ4-timing-energy-range",
+      "text": "Launch timing, selection time, energy and range on the SX1262 and ESP32-S3.",
+      "scope": "Planned bench and field runs. No result exists.",
+      "evidence": "BENCH",
+      "physical": true,
+      "artifacts": [],
+      "status": "NOT MEASURED"
     }
   ]
 }
