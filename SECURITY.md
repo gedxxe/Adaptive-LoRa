@@ -34,8 +34,8 @@ privately if one is needed.
 There is one maintainer and no promised response time. A confirmed
 vulnerability gets an entry in the [error log](docs/en/ERROR_LOG.md).
 A fix that changes the packet, record or credential format also gets a
-[decision record](docs/en/DECISIONS.md). Details are published after the fix is on `main`, unless both sides agree
-otherwise.
+[decision record](docs/en/DECISIONS.md). Details are published after the fix
+is on `main`, unless both sides agree otherwise.
 
 ## Scope
 
@@ -49,22 +49,10 @@ affected version. If you are not sure, use the private channel.
 
 ## Dependency security inventory
 
-Check these versions for known vulnerabilities before a pilot and after each
-update.
+Check the versions in [THIRD_PARTY.md](THIRD_PARTY.md) for known
+vulnerabilities before a pilot and after each update. RadioLib drives the
+SX1262. Mbed TLS does all the cryptography of the firmware. The two Python
+packages make the keys and the NVS images.
 
-| Dependency | Version | Role | Pinned by |
-|---|---|---|---|
-| PlatformIO Core | 6.2.0 | Build and test runner | `tools/ci/platformio.in` |
-| pioarduino `platform-espressif32` | 55.03.311 | ESP32-S3 platform, toolchains and Arduino core | Release URL in `platformio.ini` |
-| Arduino-ESP32 | 3.3.11 | Core library | The platform release |
-| ESP-IDF libraries | 5.5.5+sha.b774170ff46 | Prebuilt SDK, bootloader, Mbed TLS, NVS | The platform release |
-| Mbed TLS | 3.6.6 | P-256 ECDSA, SHA-256, HMAC, HKDF, AES-CCM, CTR-DRBG | ESP-IDF 5.5.5; the native build checks the version |
-| Xtensa GCC | 14.2.0+20260121 | Firmware compiler | The platform release |
-| esptool | 5.3.0 | Upload and NVS installation | The platform release |
-| RadioLib | 7.8.1 | SX1262 driver | `lib_deps` in `platformio.ini` |
-| Python `cryptography` | 51.0.0 | Offline P-256 key generation | `tools/ci/requirements.in` |
-| `esp-idf-nvs-partition-gen` | 0.2.0 | NVS image generation | `tools/ci/requirements.in` |
-
-License terms and release obligations are in [THIRD_PARTY.md](THIRD_PARTY.md).
 Builds pin `SOURCE_DATE_EPOCH` to the commit time (ADR-054), so two
 builds of one commit with the same toolchain give the same image.
