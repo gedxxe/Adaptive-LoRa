@@ -30,8 +30,8 @@ reporting period of the Client. An age of 1 means one period old.
 | | Question | Answer so far |
 |---|---|---|
 | RQ1 | Does choosing Clients from earlier poll results keep the data younger than a fixed rotation? | In the model yes, in 46 of 48 scenarios, by 4.1 to 28.4 %, with every Client present. Without a duty limit the age was 0.7 to 3.6 instead of 0.8 to 4.4. |
-| RQ2 | What does it cost? | The longest wait for a poll about doubles: 86 sent frames instead of 43 with 128 Clients at SF7. Clients transmit more. When some Clients are switched off, the data of the others were older than with the rotation in 8 of 18 scenarios. |
-| RQ3 | When does the learned rate help as a weight? | In the model mainly when reporting periods differ and no duty limit applies. At 1 % duty with 64 or 128 Clients it did not help. |
+| RQ2 | What does it cost? | The longest wait for a poll about doubles: 86 sent frames instead of 43 with 128 Clients at SF7. Clients transmit more. Clients that stay off made the data of the others older than with the rotation in 8 of 18 nominal scenarios, 7 with the reserve. |
+| RQ3 | When does the learned rate help as a weight? | In the model mainly when reporting periods differ and no duty limit applies, and there it raises the age in seconds. At 1 % duty with 64 or 128 Clients it did not help. |
 | RQ4 | Do the results hold on air? | NOT MEASURED |
 
 ## What is new
@@ -120,20 +120,22 @@ Freshness Mode loses or does not help in these cases:
   at 1 % (nominal) and a fixed SF for each link. At 1 % with 64 or 128 Clients
   the data are tens of periods old in both modes.
 - A rule that knows the reporting periods had a lower age in all six scenarios
-  of the baseline study in which every Client answered. It was 3.3 to
-  48.0 % older.
-- With absent Clients the data of the others were older than with the rotation
-  in 8 of 18 scenarios. In the seven without a duty limit they were 27 to 52 %
-  older.
-- At 1 % duty no difference was shown to a simpler rule with one estimate for
-  each Client, when every Client answered. The study does not show that two
-  estimates are better than one.
-  [Summary](logs/test/iteration-088-baselines-summary.txt)
+  of the baseline study in which every Client answered. Freshness Mode was
+  3.3 to 48.0 % older.
+- Clients that stay off to the end of the run made the data of the others older
+  than with the rotation in 8 of 18 nominal scenarios, 7 with the 2 s reserve.
+  In these seven, all without a duty limit, they were 27 to 52 % older. An
+  absence of 6 h did this only with 16 Clients, 1.12 against 0.97. After the
+  return the others were younger than with the rotation in all eight scenarios.
+- Without a duty limit 61 to 86 % of the gain over a simpler rule with one
+  estimate came from the weight for the reporting rate, which raised the age in
+  seconds. At 1 % duty no gain over that rule was shown. A benefit of the second
+  estimate is not shown.
+  [First study](logs/test/iteration-088-baselines-summary.txt),
+  [second study](logs/test/iteration-088-second-summary.txt)
 
-<!-- GAP w4-results: rate weight apart from the second estimate, and return of absent Clients -->
-
-Rotation Mode is therefore the default: absent Clients take no extra polls, and
-its longest wait is short.
+Rotation Mode is therefore the default: Clients that stay off take no extra
+polls, and its longest wait is short.
 
 [All results](docs/research/README.md#7-results)
 
