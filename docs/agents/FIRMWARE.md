@@ -18,8 +18,9 @@ Arduino, C++17 and `jgromes/RadioLib@7.8.1`.
 
 Other variants are compile-time options of the default image. A new option
 needs a row on the [configuration page](../en/CONFIGURATION.md) in both
-languages, a status token and a test with the option enabled. Keep results
-of different option sets apart. The plaintext images (wire v1, v2, v3, v5,
+languages, a status token and a test with the option enabled. Use
+one release on every board of a run and keep results of different option sets
+apart. The plaintext images (wire v1, v2, v3, v5,
 v6) exist only in the tag `v0.2.0-alpha.7` (ADR-056).
 
 ## Board and PHY

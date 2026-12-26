@@ -203,7 +203,7 @@ Keep names of people, customers, employers and sites, private systems,
 workstation paths and device serial numbers out of tracked files and pull
 requests. Say "the owner" or "the operator".
 
-English is canonical. The Chinese pages have the same numbers, commands,
+The English page is the reference. The Chinese page has the same numbers, commands,
 serial tokens and equations. A Chinese heading that other pages link to has
 an `<a name="...">` anchor with the English slug.
 
