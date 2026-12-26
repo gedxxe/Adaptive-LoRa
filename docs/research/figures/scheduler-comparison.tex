@@ -44,10 +44,10 @@
 \begin{page}
 \Rule{\textbf{(a) ROTATION}\enspace serve the registry in order}{%
   \Line{0}{$\mathcal S_k\gets\varnothing$}
-  \Line{0}{\textbf{for} $i=c,\,c+1,\dots,N$ \textbf{do}\hfill\textit{$c$: next position}}
+  \Line{0}{\textbf{for} $i=j,\,j+1,\dots,N$ \textbf{do}\hfill\textit{$j$: next position}}
   \Line{1}{\textbf{if} $|\mathcal S_k|=G$ \textbf{or} $T_{\mathrm{res}}(\mathcal S_k\cup\{i\})>T_{\mathrm{frame}}$ \textbf{then break}}
   \Line{1}{$\mathcal S_k\gets\mathcal S_k\cup\{i\}$}
-  \Line{0}{$c\gets c+|\mathcal S_k|$, and $c\gets1$ after position $N$}
+  \Line{0}{$j\gets j+|\mathcal S_k|$, and $j\gets1$ after position $N$}
   \Line{0}{\textbf{return} $\mathcal S_k$}
   \vspace{2pt}\hrule height .4pt\vspace{3pt}
   \Fact{Knows}{the DATA SF and Request SF of each Client}
@@ -58,17 +58,17 @@
   \vspace{1pt}\hrule height .8pt}%
 \hspace{12pt}%
 \Rule{\textbf{(b) FRESHNESS}\enspace serve the largest expected age reduction}{%
-  \Line{0}{\textbf{for} $i=1,\dots,N$ \textbf{do}}
+  \Line{0}{$\mathcal S_k\gets\varnothing$, \enspace\textbf{for} $i=1,\dots,N$ \textbf{do}}
   \Line{1}{$I_i\gets\hat\lambda_i\,q_i\,p_i\,(h_i^2-z_i^2)$\hfill\textit{learned from past polls}}
-  \Line{1}{$f_i\gets\mathbf 1[w_i\ge R]$, \enspace $R=\max(2,2W)$}
-  \Line{0}{\textbf{for} $i$ with $f_i=1$ by wait, then by $I_i$, descending \textbf{do}}
+  \Line{1}{$f_i\gets\mathbf 1[w_i\ge R]$, \enspace $\kappa_i\gets(f_i,\,(1-f_i)I_i,\,w_i,\,-i)$}
+  \Line{0}{\textbf{for} $i$ in descending lexicographic order of $\kappa_i$ \textbf{do}}
   \Line{1}{\textbf{if} $|\mathcal S_k|<G$ \textbf{and} $T_{\mathrm{res}}(\mathcal S_k\cup\{i\})\le T_{\mathrm{frame}}$ \textbf{then} add $i$}
   \Line{0}{\textbf{return} $\mathcal S_k$}
   \vspace{2pt}\hrule height .4pt\vspace{3pt}
   \Fact{Knows}{also the outcome of each past poll}
-  \Fact{Under load}{delivery spacing roughly $\propto(\hat\lambda_i\,p_i)^{-1/2}$}
-  \Fact{Gap bound}{$R+N-1$ turns}
-  \Fact{After a loss}{$h_i$ keeps growing, so $i$ moves up}
+  \Fact{Under load}{age when selected roughly $\propto(\hat\lambda_i\,p_i)^{-1/2}$}
+  \Fact{Gap bound}{$R+N-1$ turns, $R=\max(2,2W)$}
+  \Fact{After a loss}{$h_i$ keeps growing, so $I_i$ rises again}
   \Fact{State, work}{32 B for each Client; $O(N\log N+NG^2)$}
   \vspace{1pt}\hrule height .8pt}
 \end{page}

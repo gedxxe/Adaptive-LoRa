@@ -12,7 +12,7 @@ test_reference_factors (test_scheduler_comparison.SchedulerComparisonTest.test_r
 test_rotation_age_matches_a_direct_simulation (test_scheduler_comparison.SchedulerComparisonTest.test_rotation_age_matches_a_direct_simulation) ... ok
 
 ----------------------------------------------------------------------
-Ran 11 tests in 2.727s
+Ran 11 tests in 2.462s
 
 OK
 Exit code: 0

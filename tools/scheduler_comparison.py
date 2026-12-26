@@ -11,6 +11,7 @@ fitted. docs/research/SCHEDULER_COMPARISON.md derives the formulas.
 """
 import argparse
 import csv
+import gzip
 from functools import lru_cache
 import math
 from pathlib import Path
@@ -33,8 +34,9 @@ BURST_STAY, BURST_START = 0.82, 0.035
 BURST = BURST_START / (BURST_START + 1 - BURST_STAY)
 SHADOW = [(x / 10, math.exp(-(x / 10) ** 2 / 2)) for x in range(-35, 36)]
 SHADOW_SUM = sum(w for _, w in SHADOW)
-# Mean time from the Beacon to the end of the first DATA packet, about 8 s of a 15 s frame.
-FRAME_DELAY_S = 8.0
+# Assumed time from the start of a frame to the end of an accepted DATA packet. First attempts of the
+# model end after 4.6 to 5.7 s, retries later.
+FRAME_DELAY_S = 5.0
 
 MASK = (1 << 64) - 1
 
@@ -118,10 +120,11 @@ def learned_load(load, request):
     return -math.log(1 - request * (1 - math.exp(-load)))
 
 
-def scenarios():
+def scenarios(raw=RAW):
     """One row for each of the 48 scenarios with the corrected queue."""
     runs = {}
-    with RAW.open(encoding="utf-8", newline="") as file:
+    opener = gzip.open if raw.suffix == ".gz" else open
+    with opener(raw, "rt", encoding="utf-8", newline="") as file:
         for r in csv.DictReader(file):
             if r["handoff"] == "FRESH":
                 key = (int(r["clients"]), r["profile"], r["traffic"], r["sf_mix"])
@@ -159,6 +162,7 @@ def scenarios():
             "polls": statistics.fmean(col("FRESHNESS", "polls_per_h")) / statistics.fmean(col("ROTATION", "polls_per_h")),
             "gap_rotation": max(col("ROTATION", "max_gap_turns")), "gap_freshness": max(col("FRESHNESS", "max_gap_turns")),
             "frames": (min(col("FRESHNESS", "frames_per_h")), max(col("FRESHNESS", "frames_per_h"))),
+            "gap_h": {p: max(col(p, "max_gap_s")) / 3600 for p in ("ROTATION", "FRESHNESS")},
             "sweep": max(col("ROTATION", "sweep_frames")), "bound": max(col("FRESHNESS", "bound_turns")),
         })
     return out
@@ -188,7 +192,7 @@ def plot_data(rows):
 
 
 def report(rows):
-    out = ["Closed forms are ANALYTICAL. Ages are MODEL results of iteration 058, 20 seeds for each scenario.",
+    out = ["Closed forms are ANALYTICAL. Ages are MODEL results, 20 seeds for each scenario.",
            f"{'scenario':38s} {'load':>6s} {'ROT':>7s} {'closed':>7s} {'err %':>6s} {'FRESH':>7s} {'ref':>7s} "
            f"{'gain %':>6s} {'even %':>6s} {'weight':>6s} {'polls':>6s} {'worst':>6s}"]
     for r in rows:
@@ -217,7 +221,17 @@ def report(rows):
     out.append(f"1 % duty, 64 and 128 Clients, unequal periods: reference with known periods {min(known):.1f} to {max(known):.1f} % below FRESHNESS")
     sweeps = [r for r in rows if r["duty"] and r["clients"] == 128 and r["sf"] == "SF7"]
     low, high = min(r["frames"][0] for r in sweeps), max(r["frames"][1] for r in sweeps)
-    out.append(f"1 % duty, 128 Clients, SF7: {low:.1f} to {high:.1f} sent frames per hour")
+    gap = {p: max(r["gap_h"][p] for r in sweeps) for p in ("ROTATION", "FRESHNESS")}
+    out.append(f"1 % duty, 128 Clients, SF7: {low:.1f} to {high:.1f} sent frames per hour, longest gap "
+               f"{gap['ROTATION']:.1f} h with ROTATION and {gap['FRESHNESS']:.1f} h with FRESHNESS")
+    for clients in (16, 64, 128):
+        part = [r for r in rows if r["clients"] == clients and r["sf"] == "SF7"]
+        out.append(f"{clients} Clients, SF7: longest gap {max(r['gap_rotation'] for r in part):.0f} sent frames with ROTATION and "
+                   f"{max(r['gap_freshness'] for r in part):.0f} with FRESHNESS, bound {max(r['bound'] for r in part):.0f}")
+    heavy = [r for r in rows if r["duty"] and r["clients"] > 16]
+    out.append(f"1 % duty, 64 and 128 Clients: interval of the demand weight below 0 in "
+               f"{sum(r['weight'] + r['weight_ci'] < 0 for r in heavy)} of {len(heavy)}, above 0 in "
+               f"{sum(r['weight'] - r['weight_ci'] > 0 for r in heavy)}")
     for sf in ("SF7", "MIXED"):
         part = [r for r in rows if r["sf"] == sf]
         full = [r for r in part if r["duty"] and r["clients"] > 16]
@@ -231,7 +245,11 @@ def report(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="stop when the plot data is out of date")
+    parser.add_argument("--raw", type=Path, help="report on another raw grid and leave the plot data as it is")
     args = parser.parse_args()
+    if args.raw:
+        sys.stdout.write(report(scenarios(args.raw)))
+        return
     rows = scenarios()
     text = plot_data(rows)
     if args.check:

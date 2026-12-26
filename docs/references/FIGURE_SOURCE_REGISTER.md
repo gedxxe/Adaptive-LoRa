@@ -47,9 +47,11 @@ and the [plot data](../research/figures/scheduler-comparison-data.tex) that
 [scheduler_comparison.py](../../tools/scheduler_comparison.py) writes. They
 show `ANALYTICAL` and `MODEL` values. The build also needs `pgfplots` and
 starts in the figure folder, because the source reads the data file. The
-page images were rendered with PyMuPDF 1.24.14 at the same 288 dpi:
+published images were rendered with PyMuPDF 1.24.14 at the same 288 dpi
+instead of Poppler:
 
 ```sh
+mkdir -p .pio
 python tools/scheduler_comparison.py
 cd docs/research/figures
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=../../../.pio scheduler-comparison.tex

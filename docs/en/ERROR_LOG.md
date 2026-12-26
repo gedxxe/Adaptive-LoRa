@@ -2899,17 +2899,23 @@ From then on the model charged only the Beacon. With 16 Clients under
 the 1 % limit it reported 128 s of Gateway transmit time per hour
 against a budget of 36 s.
 
-The model now starts each packet at the end of the previous one and stops
+The model now charges each packet at its slot in the calendar and stops
 when a reserved packet is refused. `test_freshness_model.py` runs one
 duty-limited scenario and compares it with the archive. It fails on the
-old model and passes on the new one. The archived rows of iteration 058
-predate the commit. Of 1,920 ROTATION and FRESHNESS rows the corrected
-model reproduces 1,906 in every column except the host selection times,
-with another compiler and system than the archive. The other 14 are
-FRESHNESS rows with 64 or 128 Clients. Their mean age differs by at most
-4.95 %. The cause of these 14 was not examined. The build memory names no
-other result of this model after the commit. The experiment engine uses
-packet times and does not have this fault.
+old model and passes on the new one.
+
+The archived rows of iteration 058 predate the commit. They charge every
+packet at the frame start. With packets charged back to back from the
+frame start, 1,906 of 1,920 ROTATION and FRESHNESS rows are equal in every
+column except the host selection times, on another compiler and system.
+Of the other 14, 12 have 128 Clients, one 64 and one 16. Their mean age
+differs by at most 4.95 %, and the cause was not examined. An independent
+review then asked for the slot times. The rerun of the 48 scenarios with
+slot times gives the same counts, 46 lower and 2 higher, and moves the
+ranges at 1 % duty by at most 1.2 points. The build memory names no other
+result of this model after the commit. The experiment engine uses packet
+times and does not have this fault.
 [Before](../../logs/test/iteration-087-model-red.log) ·
 [After](../../logs/test/iteration-087-model-green.log) ·
-[Archive comparison](../../logs/test/iteration-087-model-archive.log)
+[Archive comparison](../../logs/test/iteration-087-model-archive.log) ·
+[Rerun with slot times](../../logs/test/iteration-087-slot-times.log)

@@ -60,14 +60,17 @@ class SchedulerComparisonTest(unittest.TestCase):
     def test_page_quotes_the_report(self):
         page = " ".join(PAGE.read_text(encoding="utf-8").split())
         text = comparison.report(self.rows)
-        for quoted, printed in (("median error is 5.7 %", "all: median |error| 5.7 %"),
-                                ("0.9 to 21.1 % low", "range -21.1 to -0.9 %"),
+        for quoted, printed in (("median error is 5.3 %", "all: median |error| 5.3 %"),
+                                ("0.9 to 21.2 % low", "range -21.2 to -0.9 %"),
                                 ("−1.9 to 28.4 %", "gain -1.9 to 28.4 %"),
                                 ("7.7 to 16.9 %", "gain 7.7 to 16.9 %"),
                                 ("11.2 to 20.7 %", "gain 11.2 to 20.7 %"),
                                 ("18.8 to 25.6 %", "gain 18.8 to 25.6 %"),
+                                ("excludes zero in 11 of 16", "below 0 in 11 of 16, above 0 in 0"),
+                                ("| 5.1 h | 10.1 h |", "longest gap 5.1 h with ROTATION and 10.1 h with FRESHNESS"),
+                                ("| 6, 22, 43 | 12, 44, 86 |", "longest gap 43 sent frames with ROTATION and 86 with"),
                                 ("−2.9 to −0.2 points", "demand weight -2.9 to -0.2 points"),
-                                ("29.7 to 42.8 % below", "known periods 29.7 to 42.8 % below"),
+                                ("29.8 to 42.8 % below", "known periods 29.8 to 42.8 % below"),
                                 ("20.4 to 21.2 %", "even spacing alone 20.4 to 21.2 %")):
             self.assertIn(quoted, page)
             self.assertIn(printed, text)

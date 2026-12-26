@@ -13,8 +13,8 @@ changes. It is not a substitute for the append-only build memory.
   LaTeX figures, pros and cons.
   [Comparison](docs/research/SCHEDULER_COMPARISON.md)
 
-- Charge every packet of a frame at its own start time in the freshness
-  model (ERR-164). Archived results are unchanged. No firmware change.
+- Charge every packet of a frame at its slot in the freshness model
+  (ERR-164). A rerun keeps the archived conclusions. No firmware change.
 
 - Give every symbol one meaning in the documents and the three algorithm
   listings, correct the explanation of the FRESHNESS index and write all

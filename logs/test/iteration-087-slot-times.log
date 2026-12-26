@@ -1,0 +1,69 @@
+$ python tools/scheduler_comparison.py --raw logs/test/iteration-087-slot-times-raw.csv.gz  # rows: python tools/freshness_model.py --seeds 1-20 --policies ROTATION FRESHNESS FR_UNIFORM --jobs 4 --raw slot-raw.csv
+Closed forms are ANALYTICAL. Ages are MODEL results, 20 seeds for each scenario.
+scenario                                 load     ROT  closed  err %   FRESH     ref gain % even % weight  polls  worst
+16 no duty HOMOGENEOUS MIXED             0.45   0.889   0.918   +3.2   0.749   0.796   15.8   20.6   -1.3  1.099  0.812
+16 no duty HOMOGENEOUS SF7               0.30   0.760   0.758   -0.4   0.667   0.690   12.2   18.9   -0.7  1.125  0.864
+16 no duty LOG_UNIFORM MIXED             0.58   0.996   1.040   +4.4   0.825   0.786   17.2   20.4  +29.5  1.149  0.712
+16 no duty LOG_UNIFORM SF7               0.37   0.821   0.818   -0.3   0.732   0.687   10.9   18.9  +23.2  1.125  0.803
+16 no duty POISSON MIXED                 0.58   1.505   1.540   +2.3   1.534   1.285   -1.9   20.4  +13.8  1.151  1.048
+16 no duty POISSON SF7                   0.37   1.329   1.318   -0.8   1.345   1.187   -1.2   18.9   +9.3  1.125  1.032
+16 no duty TWO_CLASS MIXED               0.54   0.959   0.995   +3.8   0.787   0.738   17.9   20.6  +22.7  1.109  0.689
+16 no duty TWO_CLASS SF7                 0.36   0.818   0.811   -0.8   0.702   0.657   14.1   18.9  +22.1  1.125  0.718
+64 no duty HOMOGENEOUS MIXED             1.76   1.960   2.179  +11.2   1.693   1.650   13.6   20.9   -1.5  1.095  0.839
+64 no duty HOMOGENEOUS SF7               1.10   1.350   1.400   +3.7   1.245   1.212    7.7   18.9   -0.6  1.031  0.931
+64 no duty LOG_UNIFORM MIXED             2.11   2.274   2.539  +11.6   1.747   1.553   23.2   21.2  +14.2  1.104  0.781
+64 no duty LOG_UNIFORM SF7               1.27   1.481   1.542   +4.1   1.207   1.129   18.5   18.9  +24.1  1.031  0.755
+64 no duty POISSON MIXED                 2.12   2.786   3.051   +9.5   2.434   2.055   12.6   21.2  +29.0  1.107  0.793
+64 no duty POISSON SF7                   1.27   1.981   2.042   +3.1   1.899   1.629    4.1   18.9  +27.7  1.031  0.910
+64 no duty TWO_CLASS MIXED               2.15   2.212   2.450  +10.8   1.584   1.419   28.4   20.9  +12.6  1.090  0.732
+64 no duty TWO_CLASS SF7                 1.33   1.531   1.588   +3.7   1.118   1.069   27.0   18.9  +19.5  1.031  0.632
+128 no duty HOMOGENEOUS MIXED            3.43   3.322   3.712  +11.7   2.762   2.658   16.9   20.8   -2.5  1.128  1.014
+128 no duty HOMOGENEOUS SF7              2.15   2.132   2.244   +5.2   1.949   1.907    8.5   18.9   -1.6  1.008  0.925
+128 no duty LOG_UNIFORM MIXED            4.16   3.871   4.324  +11.7   3.032   2.517   21.7   20.7   +5.8  1.090  0.901
+128 no duty LOG_UNIFORM SF7              2.64   2.502   2.641   +5.6   2.081   1.799   16.8   18.9  +12.9  1.008  0.825
+128 no duty POISSON MIXED                4.22   4.436   4.878  +10.0   3.556   3.067   19.8   20.7  +23.3  1.079  0.842
+128 no duty POISSON SF7                  2.64   3.002   3.141   +4.6   2.692   2.299   10.3   18.9  +33.3  1.008  0.854
+128 no duty TWO_CLASS MIXED              4.28   4.027   4.495  +11.6   3.213   2.325   20.2   20.8   +0.7  1.087  0.810
+128 no duty TWO_CLASS SF7                2.68   2.536   2.670   +5.3   2.035   1.650   19.7   18.9   +6.7  1.008  0.789
+16 1 % duty HOMOGENEOUS MIXED            9.18   9.191   8.713   -5.2   7.343   6.396   20.1   20.6   +0.5  1.070  0.692
+16 1 % duty HOMOGENEOUS SF7              6.62   7.238   5.831  -19.4   6.417   4.505   11.3   18.9   +0.1  1.081  0.881
+16 1 % duty LOG_UNIFORM MIXED           11.74  11.561  10.973   -5.1   9.128   6.184   21.0   20.4   +1.2  1.088  0.739
+16 1 % duty LOG_UNIFORM SF7              7.97   8.735   6.922  -20.8   7.564   4.290   13.4   18.9   +3.3  1.067  0.836
+16 1 % duty POISSON MIXED               11.53  11.680  11.304   -3.2   9.462   6.520   19.0   20.4   +3.9  1.101  0.774
+16 1 % duty POISSON SF7                  7.75   9.065   7.242  -20.1   8.043   4.686   11.3   18.9   +2.7  1.063  0.852
+16 1 % duty TWO_CLASS MIXED             10.77  10.835   9.957   -8.1   8.666   5.111   20.0   20.6   +1.2  1.047  0.792
+16 1 % duty TWO_CLASS SF7                7.48   8.264   6.525  -21.0   7.118   3.531   13.9   18.9   +4.0  1.056  0.819
+64 1 % duty HOMOGENEOUS MIXED           35.62  35.063  34.176   -2.5  26.447  23.864   24.6   20.9   -1.0  1.079  0.490
+64 1 % duty HOMOGENEOUS SF7             25.30  22.906  20.840   -9.0  18.654  16.573   18.6   18.9   -1.2  1.027  0.714
+64 1 % duty LOG_UNIFORM MIXED           42.09  41.329  40.828   -1.2  30.939  21.451   25.1   21.2   -1.4  1.091  0.646
+64 1 % duty LOG_UNIFORM SF7             29.26  26.201  24.021   -8.3  21.433  14.622   18.2   18.9   -0.8  1.024  0.804
+64 1 % duty POISSON MIXED               42.08  42.032  41.340   -1.6  31.063  22.165   26.1   21.2   -0.0  1.080  0.623
+64 1 % duty POISSON SF7                 29.15  26.702  24.438   -8.5  21.984  15.061   17.7   18.9   -0.5  1.024  0.807
+64 1 % duty TWO_CLASS MIXED             43.17  42.024  39.243   -6.6  31.154  18.734   25.9   20.9   +0.1  1.082  0.654
+64 1 % duty TWO_CLASS SF7               30.45  27.231  24.977   -8.3  22.195  13.225   18.5   18.9   -0.1  1.020  0.773
+128 1 % duty HOMOGENEOUS MIXED          69.90  66.509  65.550   -1.4  50.297  44.011   24.4   20.8   -1.6  1.131  0.557
+128 1 % duty HOMOGENEOUS SF7            49.69  44.554  40.427   -9.3  36.105  32.667   19.0   18.9   -1.0  1.007  0.629
+128 1 % duty LOG_UNIFORM MIXED          83.87  80.730  77.173   -4.4  60.276  39.923   25.3   20.7   -1.2  1.115  0.643
+128 1 % duty LOG_UNIFORM SF7            60.62  54.743  49.213  -10.1  43.823  30.026   19.9   18.9   -0.6  1.003  0.708
+128 1 % duty POISSON MIXED              83.87  81.141  77.673   -4.3  60.518  40.432   25.4   20.7   -0.8  1.114  0.652
+128 1 % duty POISSON SF7                60.63  55.258  49.721  -10.0  44.377  30.532   19.7   18.9   -0.8  1.002  0.698
+128 1 % duty TWO_CLASS MIXED            86.28  82.616  80.735   -2.3  62.976  35.923   23.8   20.8   -2.7  1.118  0.573
+128 1 % duty TWO_CLASS SF7              61.64  54.889  50.033   -8.8  44.676  26.685   18.6   18.9   -1.4  1.002  0.753
+closed form, no duty rule: median |error| 4.5 %, range -0.8 to +11.7 %
+closed form, 1 % duty: median |error| 8.2 %, range -21.0 to -1.2 %
+closed form, all: median |error| 5.3 %
+lower mean age with FRESHNESS: 46 of 48, interval below 1: 46, above 1: 2
+older worst Client with FRESHNESS: 3 of 48
+no duty rule, unequal periods: 18 scenarios, load 0.4 to 4.3, gain -1.9 to 28.4 %, demand weight +0.7 to +33.3 points
+no duty rule, equal periods: 6 scenarios, load 0.3 to 3.4, gain 7.7 to 16.9 %, demand weight -2.5 to -0.6 points
+1 % duty, 16 Clients: 8 scenarios, load 6.6 to 11.7, gain 11.3 to 21.0 %, demand weight +0.1 to +4.0 points
+1 % duty, 64 and 128 Clients: 16 scenarios, load 25.3 to 86.3, gain 17.7 to 26.1 %, demand weight -2.7 to +0.1 points
+1 % duty, 64 and 128 Clients, unequal periods: reference with known periods 28.6 to 43.0 % below FRESHNESS
+1 % duty, 128 Clients, SF7: 10.0 to 10.8 sent frames per hour, longest gap 5.1 h with ROTATION and 9.2 h with FRESHNESS
+16 Clients, SF7: longest gap 6 sent frames with ROTATION and 12 with FRESHNESS, bound 27
+64 Clients, SF7: longest gap 22 sent frames with ROTATION and 44 with FRESHNESS, bound 107
+128 Clients, SF7: longest gap 43 sent frames with ROTATION and 86 with FRESHNESS, bound 213
+1 % duty, 64 and 128 Clients: interval of the demand weight below 0 in 10 of 16, above 0 in 0
+SF7: even spacing alone 18.9 to 18.9 %, Request success 0.808, productive share at 1 % duty with 64 and 128 Clients 0.730 to 0.739, polls 1.002 to 1.125 times ROTATION
+MIXED: even spacing alone 20.4 to 21.2 %, Request success 0.782, productive share at 1 % duty with 64 and 128 Clients 0.707 to 0.720, polls 1.047 to 1.151 times ROTATION
+Exit code: 0

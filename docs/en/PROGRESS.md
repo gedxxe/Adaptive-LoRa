@@ -285,9 +285,9 @@ These are model results, NOT MEASURED on air.
 [Report](../../logs/test/iteration-058-freshness-final-report.txt)
 
 Iteration 087 derives a closed form for the rotation and compares both
-rules on the same rows. The closed form has a median error of 5.7 %.
+rules on the same rows. The closed form has a median error of 5.3 %.
 Under the 1 % limit with 64 or 128 Clients the freshness rule lowers the
-age by 18.8 to 25.6 %, and its learned demand weight adds nothing there.
+age by 18.8 to 25.6 %, and its learned demand weight did not help there.
 [Comparison](../research/SCHEDULER_COMPARISON.md)
 
 ## Experiment framework
