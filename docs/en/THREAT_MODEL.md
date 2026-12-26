@@ -61,8 +61,10 @@ and prevention of jamming.
 - **Counters.** After frame ID `UINT32_MAX` the Gateway starts a new
   session. After session number `UINT32_MAX` it refuses to start and needs
   new credentials.
-- **Failure.** If the role, credentials, RF profile, session number or
-  entropy check fails, the board sends nothing.
+- **Failure.** If the role, credentials, RF profile, Gateway session number
+  or entropy check fails, the board sends nothing. A Client that cannot read
+  its stored `session_floor` uses 0 and still works, but loses the protection
+  of TH3 until it confirms a session.
 - **Cost.** Security adds 80 B to a Beacon, 32 B to a Request, 64 B plus
   12 B per position to a Grant, 64 B to an ACK bitmap and 16 B to DATA. The
   signatures take 1.802 s of the 3.426 s of Gateway airtime in a frame with
@@ -98,6 +100,7 @@ and prevention of jamming.
 
 The result of every row is a host test. The type of evidence is `HOST_SM`
 or a unit test of the module. Nothing in this table was checked on a board.
+A test shows the behavior for its cases, under the assumptions above.
 
 | ID | Requirement | Implementation | Tests |
 |---|---|---|---|
@@ -109,12 +112,12 @@ or a unit test of the module. Nothing in this table was checked on a board.
 | SR6 | Beacons of older Gateway sessions are refused across resets when the Client's confirmed floor was saved | `SecureLink::newBoot`, `confirmGrant`, `sessionFloor` | `gateway_session_numbers_persist_and_fail_closed`, `client_session_floor_survives_a_reset`, `replayed_old_session_beacons_are_refused_by_the_session_floor` |
 | SR7 | Counters cannot wrap into reuse | Session renewal at the frame limit; session limit refuses | `gateway_session_numbers_persist_and_fail_closed`; wrap points in `test_recovery` |
 | SR8 | A stuck or biased entropy source keeps the radio off | `entropyHealthy`, `Crypto::initialEntropy` | `stuck_or_biased_entropy_keeps_the_radio_off`, `failed_read_and_invalid_provisioning_keep_radio_off` |
-| SR9 | Missing or damaged credentials, profile or session state keep the radio off | `SecureLink::load`, `validateConfig`, `newBoot` | `failed_read_and_invalid_provisioning_keep_radio_off`, `invalid_or_newer_records_fail_closed`, `gateway_session_numbers_persist_and_fail_closed` |
+| SR9 | Missing or damaged credentials or profile keep the radio off. An unreadable or used-up Gateway session number stops the Gateway from sending. | `SecureLink::load`, `validateConfig`, `newBoot` | `failed_read_and_invalid_provisioning_keep_radio_off`, `invalid_or_newer_records_fail_closed`, `gateway_session_numbers_persist_and_fail_closed` |
 | SR10 | Every parser refuses malformed input or decodes it without a change | `frame_codec`, `multiclient_protocol.cpp`, `device_config.cpp`, `provisioning_console.cpp`, `SecureLink::load` | `test_fuzz` (five targets, seeded), `test_frame_codec`, libFuzzer targets in `tools/ci/fuzz/` |
-| SR11 | No key or payload bytes in any log | `SerialLogger` fields | `secure_logs_carry_no_payload_or_credential_bytes` |
+| SR11 | No key or payload bytes in the diagnostic log. The separate application output contains the samples. | `SerialLogger` fields | `secure_logs_carry_no_payload_or_credential_bytes` |
 | SR12 | Installation cannot restore an older generation or a revoked Client without an explicit override; images match their manifest | `secure_provision.py`, `install_secure_nvs.py` (`check_lineage`, `verified_manifest`) | `LineageTests`, `test_manifest_records_lineage_revocations_and_digests`, `test_install_refuses_a_generation_that_does_not_descend_from_the_board` |
 | SR13 | Forged or repeated traffic cannot use more queue space, airtime or signature checks than the stated limits | Limited queue, airtime account, pre-checks, session backoff | `test_delivery`, `requests_to_an_unconfirmed_session_back_off`, `test_fault_injection` |
-| SR14 | One Client's key reveals no other key | Independent random keys per Client | `test_matching_credentials_bound_to_role_and_revocation` |
+| SR14 | Each Client gets its own random key, bound to its role and ID | Independent random keys per Client | `test_matching_credentials_bound_to_role_and_revocation` |
 | SR15 | The console cannot write credentials or exceed its line bound | `ProvisioningConsole`, `FirmwareRuntime` | `test_provisioning_console`, `console_stays_bounded_under_random_bytes`, runtime NVS fake |
 
 
@@ -143,13 +146,13 @@ link fails if the SDK writer is included.
 | ID | Risk | Reason | Action |
 |---|---|---|---|
 | RR1 | Physical access exposes all keys and allows any firmware | Flash is plaintext, no Secure Boot | Enclosure without USB access. Revoke a lost board. |
-| RR2 | An old core dump can hold stack contents with keys | An update does not erase it, and an older image can write a new one | [Erase the region](OPERATIONS.md#migrate-or-roll-back-firmware) |
+| RR2 | An old core dump can hold stack contents with keys | An update does not erase it, and an older image can write a new one | [Erase the region](OPERATIONS.md#migrate-or-roll-back-firmware), again after a rollback |
 | RR3 | A Client that never confirmed a session answers a replayed Beacon, with growing pauses | It has no stored session number yet | Install Clients before the first Gateway session |
-| RR4 | After a Client reset a replayed Beacon of the current session can cause one Request | The Client has no time reference yet | Accepted |
+| RR4 | After a Client reset, two or more replayed Beacons of the current session in their original spacing can cause a Request | The Client uses the first Beacon only as time reference (ADR-079) and cannot tell its age | Accepted |
 | RR5 | The Beacon time check assumes 100 ppm drift | NOT MEASURED | [P4](EXPERIMENT_PROCEDURES.md#p4-measure-relative-clock-drift) |
 | RR6 | A direct flash write can restore old credentials | No rollback protection in hardware | As RR1 |
 | RR8 | IDs, sizes, times and SF are visible on air | The schedule needs them | Accepted |
-| RR9 | No signed firmware and no update over the air | Not part of the prototype | Depends on Secure Boot |
+| RR9 | No signed firmware, and no update of firmware or credentials over the air | Not part of the prototype | Depends on Secure Boot |
 | RR10 | The console has no password | Physical access already exposes the flash | As RR1 |
 
 Security checks on boards have not run.

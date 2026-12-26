@@ -2,23 +2,23 @@
 
 [Home](../../README.md) · [Protocol](SCHEDULED_LINK.md) · [Configuration](CONFIGURATION.md) · [RF profiles](RF_PROFILES.md) · [Operations](OPERATIONS.md) · [简体中文](../zh-CN/BENCH_RUNBOOK.md)
 
-From two boards in a box to a scored field test. The first test needs two
-Heltec WiFi LoRa 32 V3.4 boards (902–928 MHz variant), their antennas, two
-USB data cables and one computer. Steps that need more equipment say
-"needs ...". Nothing has been measured on air yet. Range, radio timing
-and delivery on the boards are NOT MEASURED.
+From two boards in a box to a scored field test. You need two Heltec WiFi
+LoRa 32 V3.4 boards (902–928 MHz variant), their two antennas, two USB-C
+data cables and one Mac, Linux or Windows computer. Steps that need more
+equipment say "needs ...". Nothing has been measured on air yet. Range,
+radio timing and delivery on the boards are NOT MEASURED.
 
-Allow about 4 h for the first test. With the profile `ID_920_923` a board
-sends nothing for up to 3656.25 s (61 min) after every reset, and then the
-1 % duty-cycle limit allows about nine frames per hour.
-[Why](#what-a-duty-cycle-limited-test-looks-like)
+The first run ends with one accepted sample, about 75 min after the boards
+are ready. With the profile `ID_920_923` a board sends nothing for about
+61 min after every reset, and then the 1 % duty-cycle limit allows about
+nine frames per hour. [Why](#what-a-duty-cycle-limited-test-looks-like)
 
 ## Before powering a board
 
-1. Attach the antenna before power, every time, also on a single board. A
-   provisioned board can transmit at boot, and transmitting without an
-   antenna can damage the power amplifier. Do not remove an antenna while
-   the board has power.
+1. Attach the antenna or a 50 Ω load before power, every time, also on a
+   single board. A provisioned board can transmit at boot, and transmitting
+   into an open connector can damage the power amplifier. Do not remove it
+   while the board has power.
 2. Check the label for the 902–928 MHz variant and check that the antenna
    sits firmly on its U.FL connector. The supplied dipoles have about 3 dBi
    nominal gain. The gain is not measured.
@@ -26,75 +26,126 @@ sends nothing for up to 3656.25 s (61 min) after every reset, and then the
    500 mA at 5 V. Do not connect a battery or a second supply.
 4. Keep the boards at least 2 m apart and start at −9 dBm, the lowest
    setting. Never connect the antenna ports of two boards with a cable.
-5. Confirm that you may transmit at the site: frequency, power, airtime
-   and equipment. The firmware checks do not replace that permission.
-   `ID_920_923` also requires a band filter on the Gateway. The firmware
-   transmits without one, but such a test does not meet that clause of the
-   decree. Write it in the run record. [RF profiles](RF_PROFILES.md#profiles)
+5. Confirm that you may transmit at the site: frequency, power and airtime.
+   The Indonesian technical standard names a band filter on a 920–923 MHz
+   Gateway, and the firmware and tools do not check for one.
+   [RF profiles](RF_PROFILES.md#profiles)
 
 ## Prepare the computer
 
-1. Install the project Python and PlatformIO as in the
-   [toolchain setup](../agents/VERIFY.md#prerequisites). `python` below is
-   that Python. Run every command from the repository root.
-2. Connect one board and run `pio device list`. Note the port that
-   appears, then do the same with the other board. In the commands replace
-   `COMx` with that port.
-
-   | System | Port | If no port appears |
-   |---|---|---|
-   | Windows | `COM5` or similar | Install the [CP210x driver](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers) |
-   | macOS | `/dev/cu.usbserial-…` | Try another cable: many carry power only |
-   | Linux | `/dev/ttyUSB0` or similar | Add your user to the group that owns the port, often `dialout` |
-
-3. The credential installer uses the Python that PlatformIO keeps for
-   ESP32 builds. It exists after the first firmware build.
+1. Install Git and 64-bit Python 3.11. Then get the source and the tools.
+   No C++ compiler is needed for this guide.
 
    macOS and Linux:
 
    ```sh
-   ESP_PYTHON="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/penv/bin/python"
-   "$ESP_PYTHON" tools/install_secure_nvs.py --help
+   git clone https://github.com/gedxxe/Adaptive-LoRa.git
+   cd Adaptive-LoRa
+   python3.11 -m venv .pio/host-venv && . .pio/host-venv/bin/activate
+   python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
    ```
 
    Windows PowerShell:
 
    ```powershell
-   $pioCore = if ($env:PLATFORMIO_CORE_DIR) { $env:PLATFORMIO_CORE_DIR } else { Join-Path $env:USERPROFILE '.platformio' }
-   $espPython = Join-Path $pioCore 'penv/Scripts/python.exe'
-   & $espPython tools/install_secure_nvs.py --help
+   git clone https://github.com/gedxxe/Adaptive-LoRa.git
+   cd Adaptive-LoRa
+   py -3.11 -m venv .pio/host-venv
+   $env:Path = (Resolve-Path .pio/host-venv/Scripts).Path + ';' + $env:Path
+   python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
    ```
 
-4. Choose a private directory outside the repository for profiles, keys
-   and captures. They must not enter Git. Replace the file and directory
-   names in the commands with full paths, in quotes if they contain spaces.
+   Run every later command in this folder. In a new terminal, repeat the
+   `activate` or the `$env:Path` line first. `python` and `pio` are then
+   the project tools.
+
+2. Make a private folder outside the repository for keys and captures.
+   They must not enter Git. The commands use `$HOME/alora-private`, which
+   works in both shells.
+
+   ```sh
+   mkdir "$HOME/alora-private"
+   ```
+
+3. Connect one board and run `pio device list`. Unplug it and run the
+   command again: the port that disappears is the port of this board. Label
+   the boards Gateway and Client and note both ports. Replace `COMx` in the
+   commands with the port of the board you mean.
+
+   | System | Port | If no port appears |
+   |---|---|---|
+   | Windows | `COM5` or similar | Look for the CP2102 in Device Manager. Listed without a port: install the [CP210x driver](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers). Not listed: try another cable. |
+   | macOS | `/dev/cu.usbserial-…` | Try another cable: many carry power only |
+   | Linux | `/dev/ttyUSB0` or similar | Add your user to the group that owns the port, often `dialout` |
 
 ## Flash the firmware
 
 Gateway and Client run the same image. The credentials select the role.
-Build it once, without option flags, and close any serial monitor before an
-upload. Repeat the upload for each board.
 
-```sh
-pio device list
-pio run -e heltec_wifi_lora_32_V3_secure
-pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
-```
+1. Build once, without option flags. The first build downloads the
+   toolchain.
+
+   ```sh
+   pio run -e heltec_wifi_lora_32_V3_secure
+   ```
+
+2. The build installs a second Python for tools that access the flash.
+   Define the short name `esppython` for it, again in each new terminal.
+
+   macOS and Linux:
+
+   ```sh
+   esppython() { "${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/penv/bin/python" "$@"; }
+   esppython -m esptool version
+   ```
+
+   Windows PowerShell:
+
+   ```powershell
+   function esppython {
+     $core = if ($env:PLATFORMIO_CORE_DIR) { $env:PLATFORMIO_CORE_DIR } else { "$HOME/.platformio" }
+     & "$core/penv/Scripts/python.exe" @args
+   }
+   esppython -m esptool version
+   ```
+
+   It prints a version, 5.3.0 with this toolchain. If the file does not
+   exist, `pio system info` shows the PlatformIO Core Directory to put in
+   `PLATFORMIO_CORE_DIR`.
+
+3. Connect only the board you want to flash and check it.
+
+   ```sh
+   esppython -m esptool --port COMx flash-id
+   esppython -m esptool --port COMx get-security-info
+   ```
+
+   Continue only for an ESP32-S3 with 8 MB flash, with Secure Boot and flash
+   encryption disabled. Do not upload to a board that runs in another
+   project. A board from before `0.3.0` needs a
+   [copy of its old data](#migrate-a-board-provisioned-before-030) first.
+
+4. Close any serial monitor, then upload. Repeat steps 3 and 4 for the
+   other board.
+
+   ```sh
+   pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
+   ```
 
 Record the commit and the SHA-256 of
 `.pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin`: `shasum -a 256` on
 macOS, `sha256sum` on Linux, `Get-FileHash` in PowerShell.
 
 The upload writes the bootloader, the partition table and the application.
-It keeps `alora_nvs`, which holds role and credentials. A new board reports
-`CONFIG_INVALID` and `PROVISIONING` with `result=radio_disabled`, and its
-radio stays off. The tools support the 8 MB board without Secure Boot and
-flash encryption. Credentials are stored as plaintext in flash.
+With this partition table it keeps `alora_nvs`, which holds role and
+credentials as plaintext. A new board reports `CONFIG_INVALID` and
+`PROVISIONING` with `result=radio_disabled`, and its radio stays off.
 
 ## Provision a new network
 
-1. Save this file as `SITE_PROFILE.json` in the private directory. It
-   describes one Gateway (ID 1) and one Client (ID 2) at the lowest power.
+1. Save this text as UTF-8 in `alora-private/pair.json` in your home
+   folder. It describes one Gateway (ID 1) and one Client (ID 2) at the
+   lowest power.
 
    ```json
    {
@@ -120,52 +171,67 @@ flash encryption. Credentials are stored as plaintext in flash.
    Use less, because the antenna gain is not measured.
    [All fields](CONFIGURATION.md#deployment-profiles) · [Blank template](../../tools/profiles/site-template.json.example)
 
-2. Check the file, then create the images. The output directory must not
-   exist yet.
+2. Check the file, then create the images. The folder `gen1` must not exist
+   yet.
 
    ```sh
-   python tools/secure_provision.py --check --profile SITE_PROFILE.json
-   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile SITE_PROFILE.json
+   python tools/secure_provision.py --check --profile "$HOME/alora-private/pair.json"
+   python tools/secure_provision.py --bin --out "$HOME/alora-private/gen1" --profile "$HOME/alora-private/pair.json"
    ```
 
    The tool refuses a network that the profile does not permit and names
    the reason, for example `rf_eirp_exceeds_limit`.
 
-3. Install one image on each board: `gateway-1.bin` on one, `client-2.bin`
-   on the other. Here `python` is the installer Python: `"$ESP_PYTHON"` or
-   `& $espPython`. Run the command without `--apply` first. It checks the
-   chip, the partition table and the flashed firmware and writes nothing.
+3. Connect only the Gateway board. The first command checks chip, partition
+   table and flashed firmware and writes nothing. The second one installs.
 
    ```sh
-   python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin
-   python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/gateway-1.bin"
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/gateway-1.bin" --apply
    ```
 
-   The installer writes only `alora_nvs` and reads it back. A board that
-   already has credentials needs `--replace`. If the tool reports ambiguous
-   data, keep the board as it is and
-   [recover it offline](OPERATIONS.md#replace-or-revoke-credentials).
+4. Connect only the Client board and do the same.
 
-The images contain keys. Give each board only its own image.
+   ```sh
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin"
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin" --apply
+   ```
+
+The installer writes only `alora_nvs` and reads it back. Both commands stop
+the running firmware: press RESET afterwards. A board that already has
+credentials needs the steps in
+[Replace or revoke credentials](OPERATIONS.md#replace-or-revoke-credentials).
+If the tool reports ambiguous data, stop and keep the board as it is. The
+images contain keys. Give each board only its own image.
 
 ## Migrate a board provisioned before 0.3.0
 
-Skip this for the first test: a new network from the previous step is
-simpler. To keep old credentials, upload the current firmware and copy the
-old `nvs` partition. Run the command without `--apply` first.
+Skip this for new boards. Old firmware kept role and credentials in the
+default `nvs` partition, which the Arduino core can format (ERR-023). Save a
+private copy before you upload new firmware.
 
 ```sh
-python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
+esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 "$HOME/alora-private/old-nvs.bin"
+```
+
+Then upload the current firmware and copy the old partition. Run the
+second command without `--apply` first.
+
+```sh
+esppython tools/install_secure_nvs.py --port COMx --from-default-nvs
+esppython tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 ```
 
 It works only while `alora_nvs` is unused. The copied record still needs a
 regional profile before the radio starts.
 [Older record](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
+If the old data is lost, provision the whole network again.
 
 ## Check both boards
 
-Open a serial monitor, press RESET and send `status`. Close the monitor
-before any other tool uses the port.
+Open a serial monitor on one board and press RESET. Type `status` and Enter.
+The monitor does not show what you type. Leave it with Ctrl+C before any
+other tool uses the port. Repeat for the other board.
 
 ```sh
 pio device monitor --port COMx --baud 115200
@@ -176,7 +242,7 @@ pio device monitor --port COMx --baud 115200
 | `STATUS` | `fw=0.3.0-alpha.1`, `protocol=7`, `profile=secure`, `radio=ready`, `loop_watchdog=1` |
 | `SECURE_PROFILE,schedule_version=4` | Same `generation` on both, `profile_binding=bound`, Client `auto_sample=1` |
 | `CONFIG` | Correct `role` and `node_id`, `stored_schema=3`, same frequency, power and `payload_ceiling_bytes=32` |
-| `RF_PROFILE` | `profile=ID_920_923`, `tx_allowed=1` |
+| `RF_PROFILE` | `profile=ID_920_923`, `tx_allowed=1`. `eirp_limit_ddbm` differs: 260 on the Gateway, 200 on the Client. |
 | `AIRTIME` | `airtime_wait`, `available_us` and the time used in the window. `available_us=0` is normal in the first hour. |
 | `SCHEDULE_CONFIG`, Gateway only | `period_us=15000000`, `registered_count=1`, `max_group=8`, `adr_rule=LEGACY`, `adr_options=none`, `scheduler=ROTATION` |
 | `DELIVERY_MODE` | `on` on both. [Delivery mode](CONFIGURATION.md#delivery-mode) |
@@ -184,49 +250,63 @@ pio device monitor --port COMx --baud 115200
 ## What a duty-cycle-limited test looks like
 
 The board has no clock that survives a reset, so after each reset it counts
-the whole hourly limit as used. With one Client the full test then runs in
+the whole hourly limit as used. With one Client the test then runs in
 bursts. These values are calculated from the firmware's airtime rules for
-`ID_920_923`:
+`ID_920_923`. The time starts at the last reset of the Gateway and is
+approximate: the limit is free again after 3600 to 3656.25 s, and the first
+Beacon waits for the next 15 s grid point.
 
-| Time after power-on | What happens |
+| Time after the reset | What happens |
 |---|---|
 | 0–61 min | No transmission. The Gateway shows `AIR WAIT`, the Client `SEARCH`. |
 | 61–63 min | About nine frames, one every 15 s. Each frame uses 3.426 s of Gateway airtime of the 36 s per hour. |
 | 63–122 min | Silent again. The Client reports `state=LINK_LOST` after 120 s without a Beacon. That is expected here. |
 | 122–125 min | The next nine frames |
 
+- A burst with Beacons only, because no Client answers, lasts about 12 min.
+- `V3_BEACON_TX` with `result=airtime_wait` marks the start of a silent
+  time, and `result=airtime_resumed` its end.
 - A reset of either board starts its 61 min again. Opening a serial port
-  can reset a board. Start the capture first, then wait.
-- Power the Client first. If the Gateway starts earlier, it uses its
-  airtime for Beacons that nobody can answer.
+  can reset a board.
+- Reset the Client first or both boards together. If the Gateway starts
+  earlier, it uses its airtime for Beacons that nobody can answer.
 - Keep the computer awake: `caffeinate -i COMMAND` on macOS,
   `systemd-inhibit COMMAND` on Linux, or switch off sleep in Windows.
 
 ## Confirm delivery
 
-1. Place the boards 2–5 m apart in view of each other. Save the run
-   description as `steady.json` in the private directory:
+1. Place the boards 2–5 m apart in view of each other and connect both to
+   the computer. Save this text as `alora-private/steady.json`:
 
    ```json
    {"evidence":"PHYSICAL","case":"steady","client_ids":[2],"scheduler":"ROTATION","rf_profile":"ID_920_923"}
    ```
 
-2. Start a capture of 9000 s, which covers two bursts, as shown in
-   [Save the results](#save-the-results).
-3. During the first burst compare the two logs. The pair works when three
-   frames in a row show, for the same `frame_id`, `APP_PAYLOAD` with
-   `bytes=32` on the Gateway and `V3_PAYLOAD_RESULT` with
-   `result=accepted` on the Client. The 32 B are a 6 B record header and a
-   26 B test sample.
-4. Then restart the Gateway in a separate run and check that delivery
-   returns after the airtime wait. Do the same for the Client, and for both
-   boards together.
+2. Close all monitors and start a capture of 75 min. It holds one burst,
+   whenever you start it. Press RESET on both boards within the first
+   minute. Replace the two port names.
+
+   ```sh
+   python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 4500 --metadata "$HOME/alora-private/steady.json" --out "$HOME/alora-private/run1"
+   python tools/capture_join.py "$HOME/alora-private/run1" --out "$HOME/alora-private/run1/frames.csv"
+   ```
+
+3. During the burst the Client display shows `ACKED DATA` with an SF. That is
+   the first accepted sample.
+4. Open `frames.csv`. The pair works when three rows with successive
+   `frame_id` and the same `gateway_boot` show `app_accepted=yes` and
+   `client_ack=yes`. `payload_bytes` is 32: a 6 B record header and a 26 B
+   test sample. If there is no such row, go to
+   [If the pair does not deliver](#if-the-pair-does-not-deliver).
+
+Do not score this run: it contains the resets. For the scored runs see
+[Score a hardware acceptance run](#score-a-hardware-acceptance-run).
 
 `probe` queues one extra test sample on the Client and answers
-`SECURE_PROBE` with `result=queued`. A Client with an application instead
-of test samples uses `"workload": "application"` and shows `auto_sample=0`.
-The build option `ADAPTIVE_LORA_SECURE_APP_ONLY=1` only changes the default
-workload.
+`SECURE_PROBE` with `result=queued`. `busy` means that the radio or a mode
+change blocks the flash write: try again. `queue_full` is normal while the
+Client waits for airtime. A Client with an application instead of test
+samples uses `"workload": "application"` and shows `auto_sample=0`.
 
 ### Read the display
 
@@ -246,12 +326,12 @@ workload.
 
 | Symptom | Check |
 |---|---|
-| `CREDENTIAL MISSING`, `CREDENTIAL INVALID`, `PROFILE MISMATCH` | Image, role and `generation` of that board, then reinstall its own image |
+| `CREDENTIAL MISSING`, `CREDENTIAL INVALID`, `PROFILE MISMATCH` | Role and `generation` of that board. An empty board takes its own image. If the installer refuses, [replace the credentials](OPERATIONS.md#replace-or-revoke-credentials) of both boards. |
 | `RF PROFILE REFUSED`, `RF PROFILE MISSING` | Reason in `CONFIG_INVALID`. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
 | `RADIO FAULT`, `RADIO_INIT` with `result=failed` | USB power, board variant. Keep the `code` value. |
 | Client stays on `SEARCH` in a burst | Same frequency and `generation`, antenna, distance |
-| `NO GRANT` or `APP UNKNOWN` | Compare both logs by `frame_id`. The Client does not hear the Gateway well enough. |
-| `security_launch_late`, `radio_launch_late` | A send slot was missed on this board. Keep the log and check the next frame. |
+| `NO GRANT` or `APP UNKNOWN` | Compare both logs by Gateway session and `frame_id`. Either the Gateway did not receive the Client, or the Client did not receive the answer. |
+| `security_launch_late` / `radio_launch_late` | The send slot was missed: signing took too long / the radio was not ready. Not a radio loss. Keep the log. If it repeats, stop. |
 
 ## Run the field test
 
@@ -259,16 +339,29 @@ Do this after a close-range run passed. Fix the Gateway in one place with
 the computer. Carry the Client on a USB power bank and read its display.
 Some power banks switch off at low load, which resets the board.
 
-1. Choose the power, for example 14 dBm. A new power needs a new
-   generation for both boards:
+1. Choose the power, for example 14 dBm. A new power needs new credentials
+   on both boards.
+   - Send `status` to both boards. Take the higher of `session` on the
+     Gateway and `session_floor` on the Client and add 10, because each
+     reset raises it by one. Use the result as `SESSION_FLOOR`.
+   - Copy `pair.json` to `pair-14dbm.json`, change `tx_power_dbm` and create
+     the images.
+   - Connect only the Client. Install its image, then erase its waiting test
+     samples: a queue from old credentials blocks the start with
+     `delivery_store_unavailable`. For real samples use the
+     [drain procedure](OPERATIONS.md#replace-or-revoke-credentials).
+   - Connect only the Gateway and install its image.
 
    ```sh
-   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile SITE_PROFILE.json --previous PRIVATE_OLD_DIRECTORY
+   python tools/secure_provision.py --bin --out "$HOME/alora-private/gen2" --profile "$HOME/alora-private/pair-14dbm.json" --previous "$HOME/alora-private/gen1" --gateway-session-floor SESSION_FLOOR
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen2/client-2.bin" --replace --apply
+   esppython -m esptool --chip esp32s3 --port COMx erase-region 0x680000 0x40000
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen2/gateway-1.bin" --replace --apply
    ```
 
-   Install both images with `--replace` in the check and in the `--apply`
-   command. Keep the power, the antennas and their orientation unchanged
-   during one distance series.
+   Press RESET, repeat [Confirm delivery](#confirm-delivery) at close range,
+   then start the series. Keep the power, the antennas and their
+   orientation unchanged during one distance series.
 2. Plan one position per burst, so about one per hour, and move in the
    silent time without switching the Client off. Start close, then for
    example double the distance.
@@ -288,7 +381,8 @@ Stop and save the logs before you change anything if one of these occurs:
 
 - transmission is refused, or a wait is not explained by `AIRTIME`;
 - a board gets hot, resets without a command or loses its antenna;
-- the logs of the two boards show different settings or generations;
+- the boards show a different network, frequency, power, payload limit or
+  generation;
 - a sample reaches the application twice in one Gateway session;
 - a serial log has gaps, or `log_dropped` is not 0;
 - the timing shows faults (`timing=invalid`) that repeat;
@@ -297,8 +391,8 @@ Stop and save the logs before you change anything if one of these occurs:
 ### More Clients
 
 Needs more boards. After the pair passes, use four and then eight Clients.
-Set `clients`, create a new generation with `--previous` and install it on
-every board. Capture at least two sweeps. One sweep is one pass over all
+Set `clients`, [replace the credentials](OPERATIONS.md#replace-or-revoke-credentials)
+of every board and repeat the close-range check. Capture at least two sweeps. One sweep is one pass over all
 Clients. A frame holds three Clients at SF7 with 32 B, so eight Clients
 need three frames per sweep. Stop if a Client never delivers.
 Register only Clients that exist: an absent one still takes its poll.
@@ -306,26 +400,13 @@ Register only Clients that exist: an absent one still takes its poll.
 
 ## Save the results
 
-Use a new directory for each run. With several Clients repeat `--client` in
-the order of their IDs.
-
-macOS and Linux:
+Use a new folder for each run. With several Clients repeat `--client` in the
+order of their IDs.
 
 ```sh
-run="$HOME/alora-runs/pair-steady-1"
-python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 9000 --metadata steady.json --out "$run"
-python tools/capture_join.py "$run" --out "$run/frames.csv"
-python tools/bench_acceptance.py "$run" "$run/frames.csv"
-```
-
-Windows PowerShell:
-
-```powershell
-$python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
-$run = Join-Path $env:LOCALAPPDATA 'alora-runs/pair-steady-1'
-& $python tools/capture_bench.py --gateway COM_GATEWAY --client COM_CLIENT --seconds 9000 --metadata steady.json --out $run
-& $python tools/capture_join.py $run --out (Join-Path $run 'frames.csv')
-& $python tools/bench_acceptance.py $run (Join-Path $run 'frames.csv')
+python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 9000 --metadata "$HOME/alora-private/steady.json" --out "$HOME/alora-private/run2"
+python tools/capture_join.py "$HOME/alora-private/run2" --out "$HOME/alora-private/run2/frames.csv"
+python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private/run2/frames.csv"
 ```
 
 The capture stores the raw serial bytes of each board, a time journal and
@@ -342,32 +423,46 @@ run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_s
 For a distance run, record the Gateway alone with `--board COMx`. Copy its
 `board.log` as `gateway.log` into a new directory and join that directory.
 If a second computer recorded the Client, copy that `board.log` there as
-`client.log`. Without it the Client columns are `unknown`. Report the
-share of rows with `app_accepted=yes` for each position, with the number of
-rows, RSSI, SNR and DATA SF.
+`client.log`. Without it the Client columns are `unknown`, which is not a
+loss. Such a folder is for reading only: the scorer needs one unchanged
+capture of all boards. Report the share of rows with `app_accepted=yes` for
+each position, with the number of rows, RSSI, SNR and DATA SF.
 
 Read the rows with care:
 
 - `timing=invalid` is a schedule fault on the board, not a radio loss.
-- `app=refused` in `V3_LINK_SAMPLE` means the Gateway log queue was full.
+- `app=refused` in `V3_LINK_SAMPLE` means that the Gateway application did
+  not take the sample. In the default firmware the log queue was full.
   Check `log_dropped` before you count a loss.
+- `frame_id` starts again with each Gateway session. Match rows by
+  `gateway_boot`, `frame_id`, `node_id` and `client_boot`.
 - A missing row alone does not tell what happened. Exclude incomplete
   frames at both ends of the capture.
 
 ## Score a hardware acceptance run
 
 `bench_acceptance.py` checks one capture of all boards. Use one image and
-one credential generation in a run.
+one credential generation in a run. Start the capture while both boards
+already run, so that their first BOOT is not in it. The four runs take
+48,000 s (13 h 20 min) without preparation.
 
 | Run | Action | `case` | `--seconds` with `ID_920_923` |
 |---|---|---|---|
 | Close range | None | `steady` | 9000 |
 | Gateway restart | Press RESET in the first burst after two confirmed samples | `reset-gateway` | 13000 |
-| Client restart | Same on the Client. Add `"reset_client_id": 2`. | `reset-client` | 13000 |
-| Both restart | Same on both at once. Add `"reset_client_id": 2`. | `reset-both` | 13000 |
+| Client restart | Same on the Client | `reset-client` | 13000 |
+| Both restart | Same on both at once | `reset-both` | 13000 |
 
-For four or eight Clients extend the capture until every Client was polled
-twice after the wait. A profile without a duty-cycle limit needs 120 s for
+Give each run its own metadata file. For a restart that includes the Client:
+
+```json
+{"evidence":"PHYSICAL","case":"reset-client","reset_client_id":2,"client_ids":[2],"scheduler":"ROTATION","rf_profile":"ID_920_923"}
+```
+
+13,000 s is a planning value. If delivery has not returned at the end,
+report the run as unfinished. For four or eight Clients extend the capture
+until every Client was polled twice in one Gateway session after the wait. A
+profile without a duty-cycle limit needs 120 s for
 one Client, 180 s for four and 300 s for eight.
 
 | Check | Pass |
@@ -382,10 +477,11 @@ one Client, 180 s for four and 300 s for eight.
 | Log privacy | No payload or key fields in the logs |
 
 The tool prints PASS, FAIL, BLOCKED or NOT MEASURED for each check. Exit
-code 0 means that nothing failed. Without instrument files it leaves
+code 0 means that nothing failed, 1 that a check is FAIL or BLOCKED, and 2
+that the files could not be read. Without instrument files it leaves
 `tx_slots`, `measured_airtime`, power, supply and the fault tests NOT
-MEASURED. A BOOT line at the start of the capture means that opening the
-port reset the board. The reset check then fails: repeat the run with a
+MEASURED, and each of these stays open. A BOOT line at the start of the
+capture means that opening the port reset the board. The reset check then fails: repeat the run with a
 connection that does not reset the board, or report the failure and its
 cause. [Instrument files](EXPERIMENT_PROCEDURES.md#files-for-the-scorer)
 
@@ -393,7 +489,7 @@ cause. [Instrument files](EXPERIMENT_PROCEDURES.md#files-for-the-scorer)
 
 ## Validate the radio with instruments
 
-Needs a spectrum analyzer, attenuators, a logic analyzer and a power
+Needs a spectrum analyzer, attenuators, a logic analyzer and an RF
 detector. The first test does not need them. Until this procedure passes,
 conducted power, EIRP, bandwidth, frequency error, time on air, duty cycle
 and the radio guards stay NOT MEASURED. It uses the edges of the detected

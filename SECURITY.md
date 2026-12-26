@@ -28,11 +28,13 @@ Do not publish details in an issue.
 Include firmware version and build options from `status`, the affected
 role, the steps to reproduce, and whether the attack needs radio access, a
 Client key, a board or the provisioning computer. Do not send credentials,
-NVS images or captures with keys.
+NVS images, application records or serial captures. The maintainer asks
+privately if one is needed.
 
 There is one maintainer and no promised response time. A confirmed
 vulnerability gets an entry in the [error log](docs/en/ERROR_LOG.md).
-Details are published after the fix is on `main`, unless both sides agree
+A fix that changes the packet, record or credential format also gets a
+[decision record](docs/en/DECISIONS.md). Details are published after the fix is on `main`, unless both sides agree
 otherwise.
 
 ## Scope
@@ -42,7 +44,8 @@ and the documented procedures.
 
 Out of scope: jamming, a compromised Gateway, physical attacks on a board
 while flash encryption is off, side channels, and faults in dependencies.
-Report those to the dependency and tell the maintainer the affected version.
+Report a fault in a dependency to its project and tell the maintainer the
+affected version. If you are not sure, use the private channel.
 
 ## Dependency security inventory
 
