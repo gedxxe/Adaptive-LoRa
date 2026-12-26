@@ -121,7 +121,7 @@ def weight_and_return(out):
     first = weight.tests((AGE, "aoi_mean_s"))
     second = back.tests((DURING, AFTER, DELAY))
     total = adjust(first, second)
-    print(f"MODEL weight and return, seeds {weight.seeds[0]} to {weight.seeds[-1]}, one Holm family of {total} tests",
+    print(f"MODEL weight and return, 1 % cells with the 2 s reserve, seeds {weight.seeds[0]} to {weight.seeds[-1]}, one Holm family of {total} tests",
           file=out)
     for metric in (AGE, "aoi_mean_s"):
         table(weight, metric, out)
@@ -132,6 +132,11 @@ def weight_and_return(out):
                 row = first[metric, cell, left, right]
                 sign = "lower" if lower(row) else "higher" if higher(row) else "open"
                 line(cell, row, f"{sign} {verdict(lower(row))}" if title[0] == "C" else sign, out)
+        for arm in (FRESH, UNIFORM, ONE):
+            print(f"\n{arm} against {ROT}, {metric}, no hypothesis", file=out)
+            for cell in weight.cells:
+                row = first[metric, cell, arm, ROT]
+                line(cell, row, "lower" if lower(row) else "higher" if higher(row) else "open", out)
     for metric in (DURING, AFTER, DELAY, "return_delay_max_s", "clients_not_returned"):
         table(back, metric, out)
     print("\nlive_silent_share of the candidate, mean over seeds", file=out)
@@ -159,6 +164,11 @@ def weight_and_return(out):
             row = second[metric, cell, LIMIT, FRESH]
             line(cell, row, f"{metric} " + (verdict(not higher(row)) if "weak" in cell else "(no hypothesis)"), out)
 
+    print("\nFirst delivery, FRESHNESS_SILENT_LIMIT against FRESHNESS, no hypothesis", file=out)
+    for cell in back.cells:
+        row = second[DELAY, cell, LIMIT, FRESH]
+        line(cell, row, "lower" if lower(row) else "higher" if higher(row) else "open", out)
+
 
 def judge(tests, metric_mean, cell):
     """Verdicts of the first plan for one 1 % cell: B2, B4a and B4b."""
@@ -176,9 +186,9 @@ def reserve(out):
     for metric in LIVE:
         count = adjust({k: v for k, v in tests.items() if k[0] == metric})
     old = {(AGE, *key): row for key, row in study.tests[AGE].items()}
-    print(f"\n\nMODEL reserve, seeds {part.seeds[0]} to {part.seeds[-1]}, Holm over {count} tests per metric", file=out)
+    print(f"\n\nMODEL reserve, first plan at 1 % repeated with the 2 s reserve, seeds {part.seeds[0]} to {part.seeds[-1]}, Holm over {count} tests per metric", file=out)
     table(part, AGE, out)
-    print("\nChange of each arm by the reserve, in percent of the age without it", file=out)
+    print("\nChange of each arm by the reserve, in percent of the nominal age", file=out)
     for cell in part.cells:
         shares = []
         for arm in part.arms:

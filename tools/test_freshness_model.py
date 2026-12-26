@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Tests for the summary statistics of the freshness model driver."""
 import csv
+import gzip
 import io
 import os
 import shutil
@@ -66,27 +67,50 @@ class SummaryTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which(os.environ.get("CXX", "g++")), "C++ compiler required")
 class DutyLimitTest(unittest.TestCase):
-    def test_every_gateway_packet_counts_against_the_duty_budget(self):
-        # ERR-164. All packets of a frame had the Beacon's start time, so the accountant
-        # refused the Grant and the bitmaps, and the model sent about 49 frames per hour.
-        scenario = (16, "ID_920_923", "HOMOGENEOUS", "SF7", "FRESH")
+    SCENARIO = (16, "ID_920_923", "HOMOGENEOUS", "SF7", "FRESH")
+    POLICIES = ["ROTATION", "FRESHNESS"]
+
+    @classmethod
+    def setUpClass(cls):
         with tempfile.TemporaryDirectory() as directory:
             program = freshness_model.build(directory)
-            output = freshness_model.run_one(program, 1, scenario, 168, ["ROTATION", "FRESHNESS"])
-        archive = freshness_model.ROOT / "logs/test/iteration-058-freshness-final-raw.csv"
-        with archive.open(encoding="utf-8", newline="") as file:
-            header = file.readline().strip().split(",")
-            archived = {r["policy"]: r for r in csv.DictReader(file, header)
-                        if (int(r["clients"]), r["profile"], r["traffic"], r["sf_mix"], r["handoff"]) == scenario
-                        and r["seed"] == "1"}
-        rows = [r for r in csv.DictReader(io.StringIO(output), header) if r["MODEL-ONLY"] == "MODEL-ONLY"]
-        self.assertEqual([r["policy"] for r in rows], ["ROTATION", "FRESHNESS"])
-        for r in rows:
-            # 1 % of an hour. The archived rows predate the fault.
-            self.assertLessEqual(float(r["gateway_tx_s_per_h"]), 36)
-            for metric in ("frames_per_h", "polls_per_h", "mean_norm_age"):
-                expected = float(archived[r["policy"]][metric])
-                self.assertAlmostEqual(float(r[metric]), expected, delta=0.05 * expected)
+            cls.firmware, cls.nominal = (
+                list(csv.DictReader(io.StringIO(freshness_model.header(program) + freshness_model.run_one(
+                    program, 1, cls.SCENARIO, 168, cls.POLICIES, nominal)))) for nominal in (False, True))
+
+    def test_nominal_airtime_repeats_the_archive(self):
+        # Also ERR-164: with one start time for all packets of a frame, most of them were not charged.
+        with gzip.open(freshness_model.ROOT / "logs/test/iteration-087-slot-times-raw.csv.gz", "rt",
+                       encoding="utf-8", newline="") as file:
+            archived = {r["policy"]: r for r in csv.DictReader(file) if r["seed"] == "1" and
+                        (int(r["clients"]), r["profile"], r["traffic"], r["sf_mix"], r["handoff"]) == self.SCENARIO}
+        self.assertEqual([r["policy"] for r in self.nominal], self.POLICIES)
+        for r in self.nominal:
+            for name, value in archived[r["policy"]].items():
+                if not name.startswith("select_"):
+                    self.assertEqual(r[name], value, name)
+
+    def test_transmit_watchdog_headroom_stays_free(self):
+        # ERR-165. The firmware keeps the 2 s of the TX watchdog free in the 36 s of one hour.
+        for firmware, nominal in zip(self.firmware, self.nominal):
+            self.assertEqual((firmware["tx_headroom_s"], nominal["tx_headroom_s"]), ("2", "0"))
+            self.assertLessEqual(float(firmware["gateway_used_max_s"]), 34)
+            self.assertGreater(float(nominal["gateway_used_max_s"]), 34)
+            self.assertLessEqual(float(nominal["gateway_used_max_s"]), 36)
+            self.assertLess(float(firmware["frames_per_h"]), float(nominal["frames_per_h"]))
+
+    def test_gaps_and_age_bins(self):
+        for r in self.firmware + self.nominal:
+            bins = [float(r[f"age_bin_{i}"]) for i in range(1, 9)]
+            self.assertAlmostEqual(sum(bins) / 8, float(r["mean_norm_age"]), delta=2e-4)
+            self.assertGreaterEqual(int(r["max_sweep_frames"]), int(r["sweep_frames"]))
+            whole = int(r["max_gap_all_turns"])
+            self.assertGreaterEqual(whole, int(r["max_gap_turns"]))
+            self.assertGreaterEqual(whole, int(r["first_poll_max_turns"]))
+            self.assertGreaterEqual(whole, int(r["open_gap_max_turns"]))
+            if r["policy"] == "FRESHNESS":
+                self.assertEqual(int(r["max_bound_turns"]), 2 * int(r["max_sweep_frames"]) + 15)
+                self.assertLessEqual(whole, int(r["max_bound_turns"]))
 
 
 if __name__ == "__main__":

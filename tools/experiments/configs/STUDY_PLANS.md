@@ -339,3 +339,32 @@ gap to support a reliability improvement claim.
 
 This is a nominal-airtime selector comparison. Firmware admission
 headroom and real SPI, crypto and RF timing require distinct evidence.
+
+## Iteration 088 baselines and absent Clients
+
+Registered in [0790626](https://github.com/gedxxe/Adaptive-LoRa/commit/0790626), 2026-12-26, and amended in
+[45bae85](https://github.com/gedxxe/Adaptive-LoRa/commit/45bae85) before any metric was read.
+[Plan and hypotheses B1 to B5](iteration_088_baselines.json) ·
+[Results](../../../logs/test/iteration-088-baselines-summary.txt)
+
+24 cells, 8 rules, seeds 2700 to 2739. The 1 % cells are nominal, without the
+2 s transmit reserve of the firmware.
+
+## Iteration 088 weight, return and transmit reserve
+
+Registered in [2222ff4](https://github.com/gedxxe/Adaptive-LoRa/commit/2222ff4), 2026-12-26 16:34, before any run of
+these plans. [Results](../../../logs/test/iteration-088-second-summary.txt)
+
+| Plan | Question | Cells, rules, seeds |
+|---|---|---|
+| [Weight, C1 and C2](iteration_088_weight.json) | Rate weight or second estimate | 6, 4, 2800 to 2839 |
+| [Return, D1 to D5](iteration_088_return.json) | Clients that are absent for a time, and weak links | 8, 3, 2800 to 2839 |
+| [Reserve](iteration_088_reserve.json) | First plan at 1 % with the 2 s reserve | 12, 3, 2700 to 2739 |
+
+All 1 % cells of these three plans include the 2 s reserve. The weight and
+return plans share one Holm family of 144 tests. The reserve plan repeats
+seeds of the first plan, so it is a sensitivity check and no new evidence.
+
+No test, cell or seed departs from the plan. The plan left one point open:
+the reserve plan has 36 tests for each metric and the first plan 336, so a
+corrected p of one plan is not comparable with that of the other.

@@ -33,7 +33,7 @@ RUN_RATIOS = (
 
 
 def contract_columns(doc):
-    columns = doc.split("### Output columns\n", 1)[1].split("in file order", 1)[1]
+    columns = doc.split("### Output columns\n", 1)[1].split("in file order", 1)[1].split("\n### ", 1)[0]
     run, clients = columns.split("`clients.csv` columns:", 1)
     return tuple(re.findall(r"`([a-z][a-z_0-9]*)`", text) for text in (run, clients))
 
@@ -91,18 +91,18 @@ class ExperimentEngine(unittest.TestCase):
         listing = self.cli("--list")
         self.assertEqual(listing.returncode, 0, listing.stderr)
         sf = [f"sf:{p},{'adapted' if p.startswith('FIXED_') else 'production'}" for p in self.sf_policies]
-        adapted = {"MAX_AGE", "EDF_DEADLINE", "MAX_NORM_AGE", "ALOHA"}
-        access = [f"access:{p},{'adapted' if p in adapted else 'production'}" for p in self.access_policies]
+        classes = dict.fromkeys(("MAX_AGE", "EDF_DEADLINE", "MAX_NORM_AGE", "ALOHA", "MW_PERIOD", "WF_SILENT_LOSS"), "adapted")
+        classes.update(dict.fromkeys(("LRP_SKIP", "QUEUE_GREEDY", "FRESHNESS_SILENT_LIMIT"), "inspired"))
+        access = [f"access:{p},{classes.get(p, 'production')}" for p in self.access_policies]
         access[2:2] = [
             "access:ROTATION_IDLE_EXEMPT,adapted",
             "access:FRESHNESS_IDLE_EXEMPT,adapted",
             "access:FR_GW_DUTY_RATIO,production",
             "access:FR_GW_DUTY_LINEAR,production",
         ]
-        access.extend(("access:DUTY_WINDOW,inspired", "access:DUTY_CALENDAR,inspired",
-                       "access:DUTY_ADR_CALENDAR,inspired", "access:LRP_SKIP,inspired", "access:MW_PERIOD,adapted",
-                       "access:QUEUE_GREEDY,inspired", "access:FRESHNESS_SILENT_LIMIT,inspired",
-                       "access:WF_SILENT_LOSS,adapted"))
+        after = access.index("access:ALOHA,adapted") + 1
+        access[after:after] = ["access:DUTY_WINDOW,inspired", "access:DUTY_CALENDAR,inspired",
+                               "access:DUTY_ADR_CALENDAR,inspired"]
         self.assertEqual(listing.stdout.splitlines(), sf + access)
         run, clients, output = self.run_model("# default scenario\n")
         self.assertEqual(list(run), self.headers[0])
