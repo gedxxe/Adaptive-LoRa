@@ -16,7 +16,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / "tools/experiments/engine/README.md"
-SUMMARY_058 = ROOT / "logs/test/iteration-058-freshness-final-summary.csv"
 SOURCES = (
     "tools/experiments/engine/lora_experiment.cpp",
     "src/app/adr_policy.cpp",
@@ -283,18 +282,6 @@ class ExperimentEngine(unittest.TestCase):
                                              energy_source="synthetic test fixture"))
         self.assertAlmostEqual(float(supplied["energy_client_mj_per_h"]), 3 * (3600 + float(supplied["client_tx_s_per_h_mean"])),
                                delta=1e-6)
-
-    def test_regression_comparison_with_iteration_058(self):
-        scenario = {"clients": 16, "profile": "US_FCC_15_249", "traffic": "periodic", "hours": 24,
-                    "period_mix": "two_class:60:900:0.2", "rf": "sf_mix:0.4:0.3:0.2:0.1"}
-        with SUMMARY_058.open(encoding="ascii", newline="") as stream:
-            reference = {r["policy"]: r for r in csv.DictReader(stream)
-                         if (r["clients"], r["profile"], r["traffic"], r["sf_mix"], r["handoff"]) ==
-                         ("16", "US_FCC_15_249", "TWO_CLASS", "MIXED", "FRESH")}
-        for policy in ("ROTATION", "FRESHNESS"):
-            means = [float(self.run_model(scenario, access=policy, seed=seed)[0]["aoi_norm_mean"]) for seed in range(1, 21)]
-            print(f"MODEL {policy} seeds 1–20 aoi_norm_mean 059={statistics.mean(means):.4f} "
-                  f"058={reference[policy]['mean_norm_age']}", flush=True)
 
     def test_runtime_of_128_clients_for_24_hours(self):
         row, clients, _ = self.run_model({"clients": 128, "hours": 24}, access="FRESHNESS", sf="MARGIN_KALMAN")
