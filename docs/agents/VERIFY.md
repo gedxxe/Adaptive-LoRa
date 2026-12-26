@@ -62,8 +62,9 @@ test uses it (ADR-110).
 
 ## Reproducible images
 
-Two clean builds of one commit give the same image with one toolchain on one
-host type. The build uses `SOURCE_DATE_EPOCH` if it is set, else the time of
+Two clean builds of one commit give the same image with identical build
+configuration and effective epoch, using one toolchain on one host type.
+The build uses `SOURCE_DATE_EPOCH` if it is set, else the time of
 the HEAD commit. A source archive without Git needs an explicit epoch. Windows
 and Linux images differ (ERR-116). Publish digests only for clean commits,
 with commit and toolchain versions.

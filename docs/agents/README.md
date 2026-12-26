@@ -14,6 +14,7 @@ Read [AGENTS.md](../../AGENTS.md) first, then follow the order below.
 | Task | Read | Also check |
 |---|---|---|
 | Firmware or protocol | [FIRMWARE](FIRMWARE.md), [protocol](../en/SCHEDULED_LINK.md) | The ADR and ERR numbers named in the code |
+| Retry mask or feedback | Retry allocation in `src/common/protocol/multiclient_protocol.cpp` and the Gateway and Client bitmap handlers in `src/app/multiclient_link.cpp` | `test_rotation` and `test_secure_link`. State in the brief whether the wire and calendar contracts change. |
 | Build option | [Rules](FIRMWARE.md#add-a-build-option), [options](../en/CONFIGURATION.md) in both languages | The macro default, its caller, `FirmwareRuntime::status()` |
 | Rule of the group selection | [Research report](../research/README.md), `src/common/protocol/freshness_scheduler.*`, `MulticlientLink::nextGroup()` | `test_scheduler`, `test_rotation`, `tools/freshness_model.*`, [Algorithm 1](../research/figures/adaptive-algorithm.tex) |
 | SF policy | [Adaptation](../en/SCHEDULED_LINK.md#adaptation-and-recovery), `src/app/adr_policy.*` | `test_adr_policy`, `tools/adr_sim.py` |

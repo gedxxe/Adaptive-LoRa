@@ -84,7 +84,7 @@ are in `src/`.
 | R21 | Every stationary Client delivers after a Gateway start, SF10 included | `adr_policy.cpp` | `stationary_128_client_registry_reaches_every_client` | First-delivery time (B4) |
 | R22, R29, R42 | Offline credentials. The tools refuse ambiguous JSON, missing site inputs, changed images, foreign generations and revoked Clients. | `tools/secure_provision.py`, `tools/install_secure_nvs.py` | `test_secure_provision.py` | B9 |
 | R23 | A capture keeps every port and joins into one row per Client and frame | `tools/capture_bench.py`, `tools/capture_join.py` | `test_capture_bench.py`, `test_capture_join.py` | B1 |
-| R24 | Two clean Git builds of one commit give the same image with one toolchain on one host type | `tools/reproducible_build.py` | `test_reproducible_build.py`, nightly | |
+| R24 | Two clean Git builds of one commit give the same image with identical configuration and effective epoch, using one toolchain and host type | `tools/reproducible_build.py` | `test_reproducible_build.py`, nightly | |
 | R25 | Current pages match the source | `tools/check_consistency.py` | `test_check_consistency.py` | |
 | R26 | Every provisioned setting has a unit, a range and a default. Invalid or newer records keep the radio off. | `device_config.*` | `test_role_config`, `invalid_or_newer_records_fail_closed` | `RF_CONFIG` (B1) |
 | R27 | Every payload ceiling from 1 to 64 B fits a frame for the full registry | `multiclient_protocol.*` | `every_payload_ceiling_serves_the_full_registry_at_each_sf` | |
@@ -99,7 +99,7 @@ are in `src/`.
 | R37 | Repeated abnormal resets hold the radio. Radio restarts are bounded. | `restart_guard.*`, `radio_supervisor.*` | `test_recovery`, `radio_stall_is_bounded_and_recovers` | B11 |
 | R38 | The link rules hold under injected faults | `test/support/link_pair.h` | `test_fault_injection` | |
 | R39 | A Client accepts a Beacon of its session only on the frame grid. A replay moves its calendar by at most 80 ms plus 100 ppm of the gap. | `multiclient_link.cpp` | `missed_beacon_replay_moves_the_request_at_most_by_the_tolerance` | Drift (B10) |
-| R40 | A Client with SF10 DATA sends its Request at SF10, all others at SF9. A silent position gets an SF10 Request slot, so a Client that only SF10 reaches can join. | `multiclient_protocol.*` | `client_beyond_sf9_uplink_joins_through_an_sf10_request_slot` | Link margin (B4) |
+| R40 | The initial Request SF follows the reserved DATA profile, with a minimum of SF9. A boost can give a Client an SF10 Request while its DATA profile is lower. The Client follows the Beacon. | `multiclient_protocol.*` | `client_beyond_sf9_uplink_joins_through_an_sf10_request_slot` | Link margin (B4) |
 | R43 | A stuck or biased entropy source keeps the radio off | `secure_crypto.cpp` | `stuck_or_biased_entropy_keeps_the_radio_off` | The board's source |
 | R44 | Every parser refuses or round-trips hostile input | Codec, record, console and credential loaders | `test_fuzz`, `test_frame_codec`, `tools/ci/fuzz/` | |
 | R45 | Every group fits its frame. Freshness Mode polls every Client again within `2 × sweep + N − 1` sent frames of one session, with the largest sweep in the interval. | `freshness_scheduler.*` | `test_scheduler` | B13 |

@@ -615,8 +615,9 @@ seeds. In iteration 066, 19 of 47 scenarios met that target. Neither intervals
 nor tests are corrected for this rule, so these runs are exploratory. The rule
 looks at the width of an interval and not at its sign.
 
-A scenario is one configured cell of a plan. Two scenarios count as equal when
-the mean ages of both modes agree to four decimals.
+A scenario is one configured cell of a plan. To count distinct age scenarios,
+the report matches the seed sets and compares the two modes' mean ages for
+each seed to within $`10^{-9}`$ periods.
 
 | Runs | Plan committed to Git before the run | Note |
 |---|---|---|
@@ -685,16 +686,17 @@ Points in panels (a) to (c) are means over 20 seeds with 95 % intervals.
 Source: iteration 088.
 
 **Adaptive SFs (`MODEL`).** Two deadline variants do not change the age,
-and the 1 % budget of the model equals the 1 % profile. The 17 scheduling
-scenarios that the firmware accepts therefore hold 14 distinct ones. In the
-robustness plan three clock drifts equal the base case to four decimals.
+and the 1 % budget of the model equals the 1 % profile. The 17 feasible scheduling
+scenarios therefore hold 14 distinct ones. All 12 robustness scenarios have
+distinct per-seed ages. Three clock-drift cases differ from the base mean
+by less than 0.001 periods.
 [Runs of iteration 066](../../logs/test/iteration-066-experiments/)
 
 | Plan | All scenarios: lower, higher, inconclusive | Distinct ones: lower, higher, inconclusive | Change of the age | Adjusted p < 0.05 in all: lower, higher |
 |---|---:|---:|---:|---:|
 | Scheduling | 17: 16, 1, 0 | 14: 13, 1, 0 | −35.5 to +8.4 % | 16, 0 |
 | SF rules | 11: 10, 0, 1 | 11: 10, 0, 1 | −31.0 to −0.2 % | 9, 0 |
-| Robustness | 12: 12, 0, 0 | 9: 9, 0, 0 | −53.2 to −7.9 % | 6, 0 |
+| Robustness | 12: 12, 0, 0 | 12: 12, 0, 0 | −53.2 to −7.9 % | 6, 0 |
 | Validation, other seeds | 6: 6, 0, 0 | 6: 6, 0, 0 | −32.0 to −5.4 % | 3, 0 |
 
 | Scheduling scenario | Rotation Mode | Freshness Mode | Difference [95 % interval] | Seeds |
@@ -750,6 +752,9 @@ Mode in 2 and included zero in 6. Seven favored `MAX_AGE` after Holm adjustment
 over 288 comparisons. With 16 Clients at 1 % duty, the intervals favored
 Freshness Mode in 4 of 8 scenarios, including 3 after adjustment. The mean
 age of `MAX_AGE` was lower than Rotation Mode in all 16 large scenarios.
+At 1 % duty neither `FR_NO_LEARN` nor `FR_COST` differed from Freshness Mode
+after Holm adjustment. `FR_NO_LEARN` sets the Request probability to 1 and
+keeps the other two uses of learned quantities.
 [Log](../../logs/test/iteration-088-grid-report.log)
 
 **Baselines (`MODEL`, iteration 088).** All Clients answer, 40 seeds.

@@ -39,7 +39,9 @@ class ReplayTests(unittest.TestCase):
     def test_iteration_067_changes_six_values(self):
         """The rerun on the integrated source changed ALOHA under a duty limit and nothing else.
 
-        Its run archive is not in the tree. The replay is in git show 0f961f8:tools/test_experiment_replay.py.
+        This test compares retained summaries. To replay the archive, check out
+        0f961f8 in a separate worktree and run
+        python -m unittest discover -s tools -p test_experiment_replay.py.
         """
         before = (LOGS / "iteration-066-results-summary.txt").read_text(encoding="utf-8").splitlines()
         after = (LOGS / "iteration-067-results-summary.txt").read_text(encoding="utf-8").splitlines()

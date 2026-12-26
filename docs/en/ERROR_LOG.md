@@ -55,6 +55,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
 | B3 | ERR-131, ERR-146 | DIO1 rises only at the end of a packet. SET_TX goes out inside its slot. |
+| B3, B10 | ERR-136 | Match a real instrument capture to the run metadata and RF instrument stream before scoring acceptance. |
 | B4 | ERR-095, ERR-117 | After a Gateway start every Client delivers, also one that needs SF10. Record the time. |
 | B4 | ERR-121 | A Client that reports rarely and has a strong signal starts at its low SF, not at SF10. |
 | B4 | ERR-093 | After a valid Request and a Grant that the Gateway missed, the Client keeps its SF trial. |
@@ -213,7 +214,7 @@ wire version left the tree (ADR-018, ADR-056).
 | ERR-133 | A Gateway airtime hold looked like a link stall on the OLED | bench |
 | ERR-134 | An uncertain TX start kept only the predicted packet charge | bench |
 | ERR-135 | Failed pre-TX standby left an airtime charge | bench |
-| ERR-136 | Ambiguous capture identity could produce acceptance evidence | closed |
+| ERR-136 | Ambiguous capture identity could produce acceptance evidence | bench |
 | ERR-137 | Implicit site RF inputs and duplicate JSON keys | closed |
 | ERR-138 | Windows sanitizer compiler and concurrent package setup | closed |
 | ERR-139 | Packet overrun headroom | open |
