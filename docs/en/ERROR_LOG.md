@@ -10,7 +10,8 @@ or in `git show 0f961f8:docs/en/ERROR_LOG.md`.
 
 ## Rules
 
-- Add a new entry at the end in the [form](#entry-form) below.
+- Add a new entry at the end in the [form](#entry-form) below. It gets an
+  index row only when it moves to the index.
 - Severity: `CRITICAL` unsafe or uncontrolled transmission, data
   corruption, no boot. `HIGH` radio link or protocol fails. `MEDIUM`
   degraded or failed recovery. `LOW` diagnostics and documents.
@@ -41,7 +42,7 @@ and log. What still needs a board.
 | ERR-008 | Blocking calls inside RadioLib and the SDK limit how fast the loop reacts. No failure observed. | B3, B6 |
 | ERR-010 | The logger checks free space but cannot prove that the serial driver never waits. | B1, B6 |
 | ERR-092 | A Client keeps a higher SF longer than needed and takes airtime from others. `ADAPTIVE_LORA_EARLY_DOWNSHIFT` exists as an option. | B4, H9 |
-| ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | Erase the region when a board leaves service |
+| ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-162 | The dependency check has an exception for one Pillow advisory until 2027-01-21 UTC. | H23, review before that date |
 
@@ -52,24 +53,30 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | Item | Errors | What the board must show |
 |---|---|---|
 | B1 | ERR-033 | The Client display shows a page before the first Beacon. |
+| B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
 | B3 | ERR-131, ERR-146 | DIO1 rises only at the end of a packet. SET_TX goes out inside its slot. |
+| B3 | ERR-041, ERR-048, ERR-050 | The time of DIO1 stays inside the receive window with the display active. Count the samples with `timing=invalid` and `rx_window_unobserved`. |
 | B3, B10 | ERR-136 | Match a real instrument capture to the run metadata and RF instrument stream before scoring acceptance. |
 | B4 | ERR-095, ERR-117 | After a Gateway start every Client delivers, also one that needs SF10. Record the time. |
 | B4 | ERR-121 | A Client that reports rarely and has a strong signal starts at its low SF, not at SF10. |
 | B4 | ERR-093 | The Gateway receives valid Requests from a Client but misses its own Grant slot at least four times in a row. It keeps the SF state of that Client. |
 | B4 | ERR-053, ERR-059 | After an outage the Client resumes at its confirmed SF. A lower-SF trial without a receipt ends in a rollback. |
 | B4 | ERR-102 | A Client beyond the reach of an SF9 Request joins through an SF10 Request slot. Record the SNR of Beacon and Request: the downlink stays at SF9. |
+| B4 | ERR-007 | A packet with a damaged header or a CRC error is dropped, and the next good packet is accepted. |
+| B4 | ERR-061, ERR-064 | Two stalls of an earlier walk have no measured cause. In a walk with captures of both boards, the DATA SF rises after first-attempt losses and delivery returns. |
+| B4 | ERR-077 | A Client whose first DATA was not sent delivers in a retry slot. Check it where a capture shows it. |
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |
+| B7, B10 | ERR-030 | Supply voltage, current and output power at the highest power used, with the 140 mA current limit of the radio. |
 | B9, B12 | ERR-126, ERR-149 | Migration fills only an unused or identical destination. The installer refuses older or foreign data. |
 | B10 | ERR-125, ERR-134, ERR-135, ERR-145 | The airtime charge stays correct through a failed standby, an uncertain start, a timeout, a bucket change, a stop and a reset. |
 | B10 | ERR-133 | `airtime_wait=1` and `AIR WAIT` during a wait, then normal operation. |
 | B10 | ERR-141 | Duty measured from the edges of the RF envelope. |
 | B11 | ERR-104 | Hold from the third abnormal reset, bounded radio restarts. A power-on reset does not hold. |
-| B11 | ERR-147, ERR-156 | No record is lost or skipped after a power cut or a failed removal. A capacity below the backlog refuses to start. |
+| B11 | ERR-147, ERR-154, ERR-156 | No record is lost or skipped after a power cut or a failed removal. A capacity below the backlog or a duplicate identity refuses to start. |
 | B12 | ERR-103 | A missed Beacon that is replayed 1 s and 6 s later in the same session is refused. The bound assumes 100 ppm drift: measure it in B10. |
 | B12 | ERR-105 | A Beacon of an older session draws no Request. |
 
@@ -87,7 +94,7 @@ wire version left the tree (ADR-018, ADR-056).
 | ERR-004 | Firmware build saw incomplete header cleanup | closed |
 | ERR-005 | RadioLib native USB CDC warning | superseded |
 | ERR-006 | Metadata probe encoding/options and sandbox startup failures | closed |
-| ERR-007 | Driver header-error filter needs valid-header qualification | closed |
+| ERR-007 | Driver header-error filter needs valid-header qualification | bench |
 | ERR-008 | Synchronous operations limit cooperative-loop deadlines | open |
 | ERR-009 | RadioLib default SPI path allocates scratch buffers | bench |
 | ERR-010 | Logger capacity check does not prove nonblocking SDK I/O | open |
@@ -110,7 +117,7 @@ wire version left the tree (ADR-018, ADR-056).
 | ERR-027 | Iteration 016 native helper name collision | closed |
 | ERR-028 | Iteration 016 shared PlatformIO build output | closed |
 | ERR-029 | Iteration 019 native timing and serial fixtures | closed |
-| ERR-030 | RadioLib retains low-power OCP after 22 dBm PA setup | closed |
+| ERR-030 | RadioLib retains low-power OCP after 22 dBm PA setup | bench |
 | ERR-031 | Compiler compatibility in the v3 envelope and mask code | closed |
 | ERR-032 | Native runtime fixture stopped draining serial too early | closed |
 | ERR-033 | v3 Client OLED can stay dark before synchronization | bench |
@@ -119,16 +126,16 @@ wire version left the tree (ADR-018, ADR-056).
 | ERR-036 | Client OLED froze after loss of gateway beacons | closed |
 | ERR-037 | Gateway OLED starvation and persistent display fault | closed |
 | ERR-038 | Old title characters could trigger OLED redraws | closed |
-| ERR-041 | v3 used service time for on-air completion | closed |
+| ERR-041 | v3 used service time for on-air completion | bench |
 | ERR-042 | Iteration 021 validation setup | closed |
 | ERR-043 | Documentation audit verification setup | closed |
 | ERR-044 | Native adaptive build compatibility | closed |
 | ERR-045 | Documentation preview | closed |
 | ERR-046 | README pseudocode presentation | closed |
 | ERR-047 | Figure verification tools on Windows | closed |
-| ERR-048 | Final ACK fault masked a successful DATA reception | closed |
+| ERR-048 | Final ACK fault masked a successful DATA reception | bench |
 | ERR-049 | Host verification environment | closed |
-| ERR-050 | Gateway missed its receive slot and trained ADR on the retry | closed |
+| ERR-050 | Gateway missed its receive slot and trained ADR on the retry | bench |
 | ERR-051 | SF10 DATA range and separation from control in the host test | closed |
 | ERR-052 | Nested Windows command failed to launch the comparison build | closed |
 | ERR-053 | ADR can restart too low after intermittent loss | bench |
@@ -139,10 +146,10 @@ wire version left the tree (ADR-018, ADR-056).
 | ERR-058 | A missing Grant can train SF upward | closed |
 | ERR-059 | A lower-SF trial can outlive its receipt limit | bench |
 | ERR-060 | Documentation verification launcher and log path | closed |
-| ERR-061 | DATA SF stalls when the Request margin is optimistic | closed |
+| ERR-061 | DATA SF stalls when the Request margin is optimistic | bench |
 | ERR-062 | Simulator test expected the former stalled behavior | closed |
 | ERR-063 | Frame timing status suppresses otherwise usable primary loss | closed |
-| ERR-064 | Intermittent complete loss never opens the recovery trial | closed |
+| ERR-064 | Intermittent complete loss never opens the recovery trial | bench |
 | ERR-065 | An extra display-math block violates the bilingual layout check | closed |
 | ERR-066 | Failed normal upshifts keep holding airtime | closed |
 | ERR-067 | Frame timing faults can prevent committing a valid SF | closed |
@@ -155,14 +162,14 @@ wire version left the tree (ADR-018, ADR-056).
 | ERR-074 | Algorithm references and figure review | closed |
 | ERR-075 | Signed control missed the launch window | bench |
 | ERR-076 | Host model compiler blocked by Windows sandbox | closed |
-| ERR-077 | Client discarded a retry grant after a local TX failure | closed |
+| ERR-077 | Client discarded a retry grant after a local TX failure | bench |
 | ERR-078 | PlatformIO initially failed to resolve the Arduino framework | closed |
 | ERR-079 | Stalled Client skipped the first valid cumulative bitmap | closed |
 | ERR-080 | Secure radio staging could dispatch outside the slot | closed |
 | ERR-081 | Delayed radio poll discarded an on-time TX_DONE | closed |
 | ERR-082 | v1 RX stopped retrying after three failures | superseded |
 | ERR-083 | v1 ACK timing depended on poll latency | superseded |
-| ERR-084 | Manual provisioning could target the wrong NVS range | closed |
+| ERR-084 | Manual provisioning could target the wrong NVS range | bench |
 | ERR-085 | The secure test Client starts with an empty transmit queue | bench |
 | ERR-086 | Agent contract and integration notes drifted from the code | closed |
 | ERR-087 | PlatformIO Python lacked the NVS image generator | closed |
@@ -232,7 +239,7 @@ wire version left the tree (ADR-018, ADR-056).
 | ERR-151 | Gateway feasibility budgeted unreachable rosters | closed |
 | ERR-152 | Inventory lost the inherited platform pin | closed |
 | ERR-153 | The default build could silently select FRESHNESS | closed |
-| ERR-154 | Duplicate identities admitted on FIFO restore | closed |
+| ERR-154 | Duplicate identities admitted on FIFO restore | bench |
 | ERR-155 | Unknown queue settings admitted | closed |
 | ERR-156 | Capacity reduction hid pending records | bench |
 | ERR-157 | Capacity model failed as a Python module | closed |
@@ -275,7 +282,7 @@ moves the ranges at 1 % duty by at most 1.2 points.
 
 Severity MEDIUM. Status CLOSED — VERIFIED on the host.
 Iteration 088, fixed-SF model and experiment engine. Firmware 0.3.0-alpha.1,
-wire v7.
+wire v7. The firmware was correct.
 
 The firmware admits a frame or packet when the duty window has space for
 its airtime plus the 2 s transmit watchdog reserve. The models omitted the
@@ -291,7 +298,11 @@ The Python suite in `tools/test_freshness_model.py` checks that the reserve
 limits the charge to 34 s per hour in a 1 % duty scenario and compares the
 nominal run with the archived case. Iteration 088 repeated the 48 fixed-SF
 scenarios with seeds 1 to 20. The 1 % grid still favors Freshness Mode over
-Rotation Mode in all 24 scenarios, by 12.4 to 28.4 %. Physical measurements
-of airtime and protocol performance remain open.
+Rotation Mode in all 24 scenarios, by 12.4 to 28.4 %.
+
+Iterations 066, 073 and 076 and the first plan of iteration 088 (baselines)
+ran without the reserve. Their values under a duty limit are nominal and are
+not comparable with the grid. The second plan repeats the 1 % scenarios of
+the first with the reserve.
 [Grid rows](../../logs/test/iteration-088-grid-runs.csv.gz) ·
 [Grid report](../../logs/test/iteration-088-grid-report.log)
