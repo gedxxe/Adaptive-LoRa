@@ -18,8 +18,10 @@ Mode) with Adaptive-LoRa (Rotation Mode). The repository is public.
 ## Before editing
 
 1. Run `git fetch` and `git status -sb`. Leave work that is not yours.
-2. Follow the [reading order](docs/agents/README.md#reading-order).
-3. Take a [role](docs/agents/ROLES.md): supervisor, worker or single agent.
+2. Follow the [reading order](docs/agents/README.md#reading-order) and the
+   route of your [task](docs/agents/README.md#tasks). For a question that is
+   enough.
+3. For a change take a [role](docs/agents/ROLES.md): supervisor, worker or single agent.
    If the task names none and nobody sent you a brief, you are the
    supervisor.
 
@@ -94,6 +96,7 @@ firmware and its tests. Above all:
   work local or open wins. Leave a pull request that changes this file or
   `docs/agents/` open for the owner's review unless the owner asks for its
   merge.
+- A release needs the decision of the owner.
 - Merge with a merge commit. Never force-push, rebase, squash or delete
   historical branches.
 - Never publish credentials, local configuration, private backups, field
