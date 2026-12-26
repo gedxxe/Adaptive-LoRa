@@ -418,8 +418,8 @@ higher reservation. A receipt at a higher SF also raises
 $`s_i^{\mathrm{mem}}`$.
 
 **Lower.** After a lock, the end of the hold and six first-attempt
-successes, a filtered SNR of at least $`\Gamma^{\mathrm{probe}}_{s_i-1}`$
-starts a trial one SF lower. The higher reservation stays until the lower SF
+successes, a receipt at the current SF and a filtered SNR of at least
+$`\Gamma^{\mathrm{probe}}_{s_i-1}`$ start a trial one SF lower. The higher reservation stays until the lower SF
 locks. The trial is rolled back when a first attempt fails or the deadline
 passes without a receipt.
 
