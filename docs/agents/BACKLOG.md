@@ -86,7 +86,9 @@ serial tokens and the run record, and analyzes the logs afterwards.
   and airtime limits for the test site. 915.0 MHz is provisional.
 - **B8 note, iteration 054.** The firmware now enforces the profile the
   record names. The owner still chooses the profile, antenna, feeder
-  loss and band filter for the site, and confirms legality.
+  loss and band filter for the site, and confirms legality. Since
+  iteration 087 the firmware records the filter declaration and accepts
+  either value (ADR-109).
 - **B9. Migrate the existing pair.** Upload `0.3.0-alpha.1`, check
   `PROVISIONING`, run `tools/install_secure_nvs.py --from-default-nvs`
   without and then with `--apply`, and check `status`.

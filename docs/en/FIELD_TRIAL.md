@@ -13,7 +13,7 @@
 
    The table describes the in-tree checks. Unverified limits disable TX. **915.0 MHz at 22 dBm is a provisional bench setting.** It fails the listed profiles at the default installation values. Enter the owner's approved values in the deployment file before provisioning. [RF profiles and sources](RF_PROFILES.md)
 
-   For `ID_920_923`, verify the required Gateway filter before radiating. Use bench validation step 13 to verify > 50 dB rejection at 915 MHz and 925 MHz. [Bench validation](BENCH_RUNBOOK.md#validate-the-radio-on-the-bench)
+   For `ID_920_923`, declare in `band_filter` whether the Gateway has the filter that the decree requires. The firmware transmits either way. A run without the filter does not meet that clause, and the run record says so. With a filter, use bench validation step 13 to verify > 50 dB rejection at 915 MHz and 925 MHz. [Bench validation](BENCH_RUNBOOK.md#validate-the-radio-on-the-bench)
 
 2. **Build and generate.** From the checkout root, run PowerShell. Use protected storage outside the checkout. Copy the JSON template, then edit and save its `rf_profile`, `frequency_khz`, `tx_power_dbm`, `antenna_gain_dbi`, `feeder_loss_db` and Gateway `band_filter` declaration for the actual setup. Keep Gateway 1, Client 2, `clients=1`, `payload_bytes=32`, `workload=synthetic` and `interval_ms=3000` for the first run.
 

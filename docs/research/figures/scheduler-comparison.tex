@@ -1,0 +1,130 @@
+% Figures of docs/research/SCHEDULER_COMPARISON.md, one page each:
+%   1 the two rules, 2 closed form and estimator limit, 3 FRESHNESS against ROTATION.
+% Data: scheduler-comparison-data.tex, written by tools/scheduler_comparison.py.
+% Build: see docs/references/FIGURE_SOURCE_REGISTER.md.
+\documentclass[8pt,multi=page,border=4pt]{standalone}
+\usepackage{amsmath}
+\usepackage{newtxtext,newtxmath}
+\usepackage{pgfplots,pgfplotstable}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+
+% Line colours of tools/figures/ieee.py: ROTATION blue, FRESHNESS orange.
+\definecolor{rot}{HTML}{1F64B5}
+\definecolor{fre}{HTML}{B9501C}
+\definecolor{rule}{HTML}{8A8A8A}
+\definecolor{grid}{HTML}{E4E4E7}
+
+\input{scheduler-comparison-data.tex}
+
+\newcounter{step}
+\newcommand{\Line}[2]{\refstepcounter{step}\hangindent=\dimexpr15pt+#1em+1em\relax\hangafter=1
+  \makebox[10pt][r]{\scriptsize\arabic{step}:}\hspace*{5pt}\hspace*{#1em}#2\par}
+\newcommand{\Rule}[2]{% heading, body
+  \begin{minipage}[t]{246pt}\footnotesize\setcounter{step}{0}\raggedright\setlength{\parskip}{1.8pt}%
+  \hrule height .8pt\vspace{3pt}{#1\par}\vspace{2pt}\hrule height .4pt\vspace{3pt}#2\end{minipage}}
+\newcommand{\Fact}[2]{\hangindent=62pt\hangafter=1\makebox[62pt][l]{\textit{#1}}#2\par}
+
+\pgfplotsset{
+  every axis/.append style={
+    width=2.62in, height=2.05in, scale only axis=false,
+    label style={font=\footnotesize}, tick label style={font=\scriptsize},
+    title style={font=\footnotesize, yshift=-3pt},
+    axis line style={line width=.5pt}, tick style={line width=.4pt, black},
+    grid=major, grid style={line width=.3pt, grid},
+    legend style={font=\scriptsize, draw=none, fill=white, fill opacity=.9, text opacity=1, inner sep=1.5pt, row sep=-1pt},
+    legend cell align=left, log ticks with fixed point,
+  },
+  free/.style={only marks, mark=*, mark size=1.7pt, mark options={line width=.5pt}},
+  duty/.style={only marks, mark=triangle*, mark size=2.3pt, mark options={line width=.6pt, fill=white}},
+  ci/.style={error bars/y dir=both, error bars/y explicit, error bars/error bar style={line width=.5pt}, error bars/error mark options={line width=.5pt, mark size=1.5pt, rotate=90}},
+}
+
+\begin{document}
+\begin{page}
+\Rule{\textbf{(a) ROTATION}\enspace serve the registry in order}{%
+  \Line{0}{$\mathcal S_k\gets\varnothing$}
+  \Line{0}{\textbf{for} $i=c,\,c+1,\dots,N$ \textbf{do}\hfill\textit{$c$: next position}}
+  \Line{1}{\textbf{if} $|\mathcal S_k|=G$ \textbf{or} $T_{\mathrm{res}}(\mathcal S_k\cup\{i\})>T_{\mathrm{frame}}$ \textbf{then break}}
+  \Line{1}{$\mathcal S_k\gets\mathcal S_k\cup\{i\}$}
+  \Line{0}{$c\gets c+|\mathcal S_k|$, and $c\gets1$ after position $N$}
+  \Line{0}{\textbf{return} $\mathcal S_k$}
+  \vspace{2pt}\hrule height .4pt\vspace{3pt}
+  \Fact{Knows}{the DATA SF and Request SF of each Client}
+  \Fact{Under load}{equal polls: $\tau_i=\tau$ for all}
+  \Fact{Gap bound}{$W$ turns while the SFs stay the same}
+  \Fact{After a loss}{waits for the next sweep}
+  \Fact{State, work}{one position; $O(G^2)$ for each frame}
+  \vspace{1pt}\hrule height .8pt}%
+\hspace{12pt}%
+\Rule{\textbf{(b) FRESHNESS}\enspace serve the largest expected age reduction}{%
+  \Line{0}{\textbf{for} $i=1,\dots,N$ \textbf{do}}
+  \Line{1}{$I_i\gets\hat\lambda_i\,q_i\,p_i\,(h_i^2-z_i^2)$\hfill\textit{learned from past polls}}
+  \Line{1}{$f_i\gets\mathbf 1[w_i\ge R]$, \enspace $R=\max(2,2W)$}
+  \Line{0}{\textbf{for} $i$ with $f_i=1$ by wait, then by $I_i$, descending \textbf{do}}
+  \Line{1}{\textbf{if} $|\mathcal S_k|<G$ \textbf{and} $T_{\mathrm{res}}(\mathcal S_k\cup\{i\})\le T_{\mathrm{frame}}$ \textbf{then} add $i$}
+  \Line{0}{\textbf{return} $\mathcal S_k$}
+  \vspace{2pt}\hrule height .4pt\vspace{3pt}
+  \Fact{Knows}{also the outcome of each past poll}
+  \Fact{Under load}{delivery spacing roughly $\propto(\hat\lambda_i\,p_i)^{-1/2}$}
+  \Fact{Gap bound}{$R+N-1$ turns}
+  \Fact{After a loss}{$h_i$ keeps growing, so $i$ moves up}
+  \Fact{State, work}{32 B for each Client; $O(N\log N+NG^2)$}
+  \vspace{1pt}\hrule height .8pt}
+\end{page}
+
+\begin{page}
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=.72in}, width=3.35in, height=2.25in]
+\nextgroupplot[title={(a) ROTATION, closed form against simulation}, xmode=log, ymode=log,
+  xmin=.5, xmax=130, ymin=.5, ymax=130, xtick={1,10,100}, ytick={1,10,100},
+  xlabel={Simulated mean normalized age $J$}, ylabel={Closed form, Eq. (2)},
+  legend pos=north west]
+\addplot[rule, line width=.6pt, domain=.5:130, samples=2, forget plot] {x};
+\addplot[free, rot] table[x=rotation, y=closed] {\ClosedFree};
+\addplot[duty, rot] table[x=rotation, y=closed] {\ClosedDuty};
+\legend{no duty rule, 1\,\% duty}
+\nextgroupplot[title={(b) What the estimator can see}, xmode=log, xmin=.1, xmax=100, ymin=0, ymax=3,
+  xtick={.1,1,10,100}, ytick={0,1,2,3},
+  xlabel={True arrivals for each poll interval, $u=\tau_i/T_i$}, ylabel={Learned value $\hat u$}]
+\addplot[rule, line width=.6pt, domain=.1:3, samples=60] {x};
+\addplot[fre, line width=1.1pt] table[x=load, y=learned] {\Learned};
+\node[font=\scriptsize, anchor=west] at (axis cs:3.1,2.72) {exact, $\hat u=u$};
+\node[font=\scriptsize, anchor=south] at (axis cs:22,\LearnedLimit) {limit $-\ln(1-p^{\mathrm R})$};
+\end{groupplot}
+\end{tikzpicture}
+\end{page}
+
+\begin{page}
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=3 by 1, horizontal sep=.6in}]
+\nextgroupplot[title={(a) Mean age, 48 scenarios}, xmode=log, xmin=.2, xmax=130, ymin=.65, ymax=1.08,
+  xtick={1,10,100}, ytick={.7,.8,.9,1}, yticklabels={0.7,0.8,0.9,1.0},
+  xlabel={Offered samples for each poll}, ylabel={$J$ relative to ROTATION},
+  legend style={at={(.98,.84)}, anchor=north east}]
+\addplot[rot, line width=1pt, domain=.2:130, samples=2, forget plot] {1};
+\node[font=\scriptsize, anchor=south east] at (axis cs:120,1.0) {ROTATION $=1$};
+\addplot[free, fre, ci] table[x=load, y=ratio, y error=ci] {\RatioFree};
+\addplot[duty, fre, ci] table[x=load, y=ratio, y error=ci] {\RatioDuty};
+\legend{no duty rule, 1\,\% duty}
+\nextgroupplot[title={(b) Part due to the demand weight $\hat\lambda_i$}, xmode=log, xmin=.2, xmax=130, ymin=-6, ymax=38,
+  xtick={1,10,100}, ytick={0,10,20,30},
+  xlabel={Offered samples for each poll}, ylabel={Gain in points of $J$ (\%)},
+  legend pos=north east]
+\addplot[rule, line width=.6pt, domain=.2:130, samples=2, forget plot] {0};
+\addplot[free, fre, ci] table[x=load, y=gain, y error=ci] {\WeightFree};
+\addplot[duty, fre, ci] table[x=load, y=gain, y error=ci] {\WeightDuty};
+\legend{no duty rule, 1\,\% duty}
+\nextgroupplot[title={(c) Longest gap between two polls}, ybar=2pt, bar width=9pt, xmin=-.6, xmax=2.6, ymin=0, ymax=235,
+  xtick={0,1,2}, xticklabels={16,64,128}, xtick style={draw=none}, xmajorgrids=false, ytick={0,50,100,150,200},
+  xlabel={Registered Clients, all SF7}, ylabel={Sent frames},
+  legend style={at={(.03,.97)}, anchor=north west},
+  legend image code/.code={\draw[#1] (0cm,-.08cm) rectangle (.24cm,.08cm);}]
+\addplot[draw=none, fill=rot] table[x expr=\coordindex, y=rotation] {\Gaps};
+\addplot[draw=none, fill=fre] table[x expr=\coordindex, y=freshness] {\Gaps};
+\addplot[draw=black, fill=white, line width=.5pt] table[x expr=\coordindex, y=bound] {\Gaps};
+\legend{ROTATION, FRESHNESS, bound $R+N-1$}
+\end{groupplot}
+\end{tikzpicture}
+\end{page}
+\end{document}

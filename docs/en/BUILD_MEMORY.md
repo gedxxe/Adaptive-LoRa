@@ -5652,3 +5652,40 @@ the CI workflow and tool sources on that base.
   3.13, and the PlatformIO Python for the two suites that need its packages.
   [Python suite](../../logs/test/iteration-086-python.log)
 - No device was used. RF timing and heap use are NOT MEASURED.
+
+## Iteration 087 scheduler comparison and filter declaration
+
+- Scope: RF admission of the Gateway filter declaration, host model,
+  documents and figures. Wire version, PHY, record schema 3, NVS schema
+  and the default scheduler stay unchanged. ADR-109 and ERR-164.
+- Two agents. A Codex worker changed the filter admission on its own
+  branch and Claude reviewed and merged it. Claude wrote the comparison
+  and the model correction.
+- The firmware and the host tools accept `band_filter=0` for
+  `ID_920_923` when all other checks pass. The three focused suites
+  returned 1 before the change and 0 after it. Workstation paths in the
+  logs of this iteration are replaced with placeholders.
+  [Native red](../../logs/test/iteration-087-filter-red-native.log) ·
+  [Native green](../../logs/test/iteration-087-filter-green-native.log) ·
+  [Bench red](../../logs/test/iteration-087-filter-red-bench.log) ·
+  [Bench green](../../logs/test/iteration-087-filter-green-bench.log) ·
+  [Provisioning red](../../logs/test/iteration-087-filter-red-provision.log) ·
+  [Provisioning green](../../logs/test/iteration-087-filter-green-provision.log)
+- The [comparison page](../research/SCHEDULER_COMPARISON.md) derives the
+  mean normalized age of the rotation, a reference with known periods and
+  the limit of the demand estimator. `tools/scheduler_comparison.py` draws
+  each network of the archived grid again from its seed and compares the
+  formulas with 48 scenarios. No parameter is fitted. The median absolute
+  error is 5.7 %. [Report](../../logs/test/iteration-087-comparison.log)
+- The rows show that the demand weight adds nothing under the 1 % limit
+  with 64 or 128 Clients, −2.9 to −0.2 points of the rotation age. The gain
+  of 18.8 to 25.6 % comes from earlier polls after a loss and from packing.
+- Instrumented runs of the corrected model, ten seeds for each of four
+  duty-limited scenarios, explain why the closed form is low under the
+  limit. A frame fell into an interference burst in 24 to 26 % of the
+  sent frames against 16 % without a duty rule, and the coefficient of
+  variation of the frame gaps was 2.7 to 2.9 against 0. This output was
+  read on the terminal and not archived.
+- The figures come from one LaTeX source and one generated data file,
+  built with pdfTeX 1.40.29 of TeX Live 2026 and rendered at 288 dpi.
+- No device was used. The comparison on air (B13) is NOT MEASURED.

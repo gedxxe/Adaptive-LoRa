@@ -56,7 +56,8 @@ the roster only after timely Beacon completion. [LaTeX source](docs/research/fig
 | $`\mathcal{S}_k`$, $`G`$, $`T_{\mathrm{res}}`$ | Roster, its limit of eight positions, and the full frame reservation with control, DATA, retries, guards and tail. |
 
 The score uses time since the last accepted DATA as a proxy. The turn bound
-applies within a session to Beacon opportunities. Packet delivery and elapsed service time also depend on link success and available airtime. [Estimator derivation and limits](docs/research/FRESHNESS_SCHEDULING.md#algorithm)
+applies within a session to Beacon opportunities. Packet delivery and elapsed service time also depend on link success and available airtime. [Estimator derivation and limits](docs/research/FRESHNESS_SCHEDULING.md#algorithm) ·
+[ROTATION versus FRESHNESS](docs/research/SCHEDULER_COMPARISON.md)
 
 </details>
 

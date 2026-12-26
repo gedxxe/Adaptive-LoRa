@@ -1,0 +1,20 @@
+$ python -m unittest -v test_freshness_model  # tools/freshness_model.cpp of d61a425
+test_every_gateway_packet_counts_against_the_duty_budget (test_freshness_model.DutyLimitTest.test_every_gateway_packet_counts_against_the_duty_budget) ... FAIL
+test_grids_and_quantiles (test_freshness_model.SummaryTest.test_grids_and_quantiles) ... ok
+test_higher_is_better_metrics_count_increases_as_wins (test_freshness_model.SummaryTest.test_higher_is_better_metrics_count_increases_as_wins) ... ok
+test_paired_difference_and_wins (test_freshness_model.SummaryTest.test_paired_difference_and_wins) ... ok
+test_report_counts_and_regret (test_freshness_model.SummaryTest.test_report_counts_and_regret) ... ok
+
+======================================================================
+FAIL: test_every_gateway_packet_counts_against_the_duty_budget (test_freshness_model.DutyLimitTest.test_every_gateway_packet_counts_against_the_duty_budget)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<WORKSPACE>/tools/test_freshness_model.py", line 86, in test_every_gateway_packet_counts_against_the_duty_budget
+    self.assertLessEqual(float(r["gateway_tx_s_per_h"]), 36)
+AssertionError: 128.044 not less than or equal to 36
+
+----------------------------------------------------------------------
+Ran 5 tests in 2.250s
+
+FAILED (failures=1)
+Exit code: 1

@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Tests for the summary statistics of the freshness model driver."""
+import csv
+import io
+import os
+import shutil
+import tempfile
 import unittest
 
 import freshness_model
@@ -57,6 +62,31 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(len(set(full)), len(full))
         self.assertEqual(freshness_model.t95(10), 2.262)
         self.assertNotEqual(freshness_model.t95(1), freshness_model.t95(1))  # NaN for one seed.
+
+
+@unittest.skipUnless(shutil.which(os.environ.get("CXX", "g++")), "C++ compiler required")
+class DutyLimitTest(unittest.TestCase):
+    def test_every_gateway_packet_counts_against_the_duty_budget(self):
+        # ERR-164. All packets of a frame had the Beacon's start time, so the accountant
+        # refused the Grant and the bitmaps, and the model sent about 49 frames per hour.
+        scenario = (16, "ID_920_923", "HOMOGENEOUS", "SF7", "FRESH")
+        with tempfile.TemporaryDirectory() as directory:
+            program = freshness_model.build(directory)
+            output = freshness_model.run_one(program, 1, scenario, 168, ["ROTATION", "FRESHNESS"])
+        archive = freshness_model.ROOT / "logs/test/iteration-058-freshness-final-raw.csv"
+        with archive.open(encoding="utf-8", newline="") as file:
+            header = file.readline().strip().split(",")
+            archived = {r["policy"]: r for r in csv.DictReader(file, header)
+                        if (int(r["clients"]), r["profile"], r["traffic"], r["sf_mix"], r["handoff"]) == scenario
+                        and r["seed"] == "1"}
+        rows = [r for r in csv.DictReader(io.StringIO(output), header) if r["MODEL-ONLY"] == "MODEL-ONLY"]
+        self.assertEqual([r["policy"] for r in rows], ["ROTATION", "FRESHNESS"])
+        for r in rows:
+            # 1 % of an hour. The archived rows predate the fault.
+            self.assertLessEqual(float(r["gateway_tx_s_per_h"]), 36)
+            for metric in ("frames_per_h", "polls_per_h", "mean_norm_age"):
+                expected = float(archived[r["policy"]][metric])
+                self.assertAlmostEqual(float(r[metric]), expected, delta=0.05 * expected)
 
 
 if __name__ == "__main__":

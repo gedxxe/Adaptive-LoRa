@@ -41,6 +41,23 @@ pdftoppm -r 288 -png -gray -f 3 -l 3 -singlefile .pio/adaptive-algorithm.pdf doc
 The third page is the [SF recovery listing](../en/SCHEDULED_LINK.md#adaptation-and-recovery)
 shown on the protocol page.
 
+The three figures of the [scheduler comparison](../research/SCHEDULER_COMPARISON.md)
+come from one [LaTeX source](../research/figures/scheduler-comparison.tex)
+and the [plot data](../research/figures/scheduler-comparison-data.tex) that
+[scheduler_comparison.py](../../tools/scheduler_comparison.py) writes. They
+show `ANALYTICAL` and `MODEL` values. The build also needs `pgfplots` and
+starts in the figure folder, because the source reads the data file. The
+page images were rendered with PyMuPDF 1.24.14 at the same 288 dpi:
+
+```sh
+python tools/scheduler_comparison.py
+cd docs/research/figures
+pdflatex -interaction=nonstopmode -halt-on-error -output-directory=../../../.pio scheduler-comparison.tex
+pdftoppm -r 288 -png -f 1 -l 1 -singlefile ../../../.pio/scheduler-comparison.pdf scheduler-comparison-rules
+pdftoppm -r 288 -png -f 2 -l 2 -singlefile ../../../.pio/scheduler-comparison.pdf scheduler-comparison-theory
+pdftoppm -r 288 -png -f 3 -l 3 -singlefile ../../../.pio/scheduler-comparison.pdf scheduler-comparison-results
+```
+
 The [v3 implementation diagram](../research/figures/v3-superframe.svg) was
 drawn for Iteration 020 from the production calendar and bitmap layout. The
 paper figures and the earlier explanatory drawings below remain available

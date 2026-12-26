@@ -56,7 +56,8 @@ T_{\mathrm{air}}(L,s)+T_{\mathrm{wd}}&\le A_{\mathrm{rem}}(t).
 | $`\mathcal{S}_k`$、$`G`$、$`T_{\mathrm{res}}`$ | 名单、最多八个位置的上限，以及包括控制、DATA、重试、保护间隔和尾部的完整帧预留。 |
 
 评分以距最近一次接受 DATA 的时间作为代理。轮次数上界适用于同一会话的
-Beacon 机会。交付时限还取决于发射预算和链路。[估计公式与边界](docs/research/FRESHNESS_SCHEDULING.md#algorithm)
+Beacon 机会。交付时限还取决于发射预算和链路。[估计公式与边界](docs/research/FRESHNESS_SCHEDULING.md#algorithm) ·
+[轮换与新鲜度规则对比](docs/research/SCHEDULER_COMPARISON.md)
 
 </details>
 

@@ -404,6 +404,42 @@
         }
       ],
       "status": "REFUTED"
+    },
+    {
+      "id": "087-closed-form",
+      "text": "The closed form of the mean normalized age under ROTATION follows the frame-level model without a fitted parameter.",
+      "scope": "48 scenarios of iteration 058 with the poll rate of each run. Median absolute error 5.7 %. Under the 1 % limit the form is 0.9 to 21.1 % low.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "docs/research/SCHEDULER_COMPARISON.md",
+          "evidence": "ANALYTICAL"
+        },
+        {
+          "path": "logs/test/iteration-087-comparison.log",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "087-demand-weight",
+      "text": "The learned demand weight lowers the mean normalized age of FRESHNESS under the 1 % duty budget with 64 or 128 Clients.",
+      "scope": "16 scenarios of iteration 058, FRESHNESS against the same rule with uniform weights. The weight changed the age by -2.9 to -0.2 points of the ROTATION age. The gain over ROTATION stays 18.8 to 25.6 %.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "docs/research/SCHEDULER_COMPARISON.md",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-087-comparison.log",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "REFUTED"
     }
   ]
 }

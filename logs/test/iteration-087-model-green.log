@@ -1,0 +1,18 @@
+$ python -m unittest -v test_freshness_model test_scheduler_comparison
+test_every_gateway_packet_counts_against_the_duty_budget (test_freshness_model.DutyLimitTest.test_every_gateway_packet_counts_against_the_duty_budget) ... ok
+test_grids_and_quantiles (test_freshness_model.SummaryTest.test_grids_and_quantiles) ... ok
+test_higher_is_better_metrics_count_increases_as_wins (test_freshness_model.SummaryTest.test_higher_is_better_metrics_count_increases_as_wins) ... ok
+test_paired_difference_and_wins (test_freshness_model.SummaryTest.test_paired_difference_and_wins) ... ok
+test_report_counts_and_regret (test_freshness_model.SummaryTest.test_report_counts_and_regret) ... ok
+test_channel_constants_are_those_of_the_model (test_scheduler_comparison.SchedulerComparisonTest.test_channel_constants_are_those_of_the_model) ... ok
+test_learned_load_is_the_estimator_inversion (test_scheduler_comparison.SchedulerComparisonTest.test_learned_load_is_the_estimator_inversion) ... ok
+test_page_quotes_the_report (test_scheduler_comparison.SchedulerComparisonTest.test_page_quotes_the_report) ... ok
+test_plot_data_is_current (test_scheduler_comparison.SchedulerComparisonTest.test_plot_data_is_current) ... ok
+test_reference_factors (test_scheduler_comparison.SchedulerComparisonTest.test_reference_factors) ... ok
+test_rotation_age_matches_a_direct_simulation (test_scheduler_comparison.SchedulerComparisonTest.test_rotation_age_matches_a_direct_simulation) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 2.727s
+
+OK
+Exit code: 0

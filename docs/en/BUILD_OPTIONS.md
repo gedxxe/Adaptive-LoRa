@@ -44,6 +44,7 @@ The freshness rule is a host result: native tests over the production
 state machines and a frame-level model. Its gains and its costs depend
 on the reporting mix and the load, and they are NOT MEASURED on air. It
 stays off until a bench run compares both rules.
+[Comparison of both rules](../research/SCHEDULER_COMPARISON.md) ·
 [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md#results)
 
 ## Build an option image

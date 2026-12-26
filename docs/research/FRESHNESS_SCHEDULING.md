@@ -9,6 +9,7 @@ production group selectors, calendar, airtime equations, retry masks
 and airtime accountant. Every on-air quantity is NOT MEASURED.
 [Evaluation with adaptive SF](EXPERIMENT_RESULTS.md)
 [Capacity options (iteration 066)](CAPACITY_OPTIONS.md)
+[Short comparison of both rules with closed forms](SCHEDULER_COMPARISON.md)
 
 ## Summary
 
