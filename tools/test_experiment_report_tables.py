@@ -244,6 +244,47 @@ class ClaimNumbersTest(unittest.TestCase):
         self.assertEqual(1, still_open)
         self.assertScope("RQ3-rate-weight", f"lower in {lower} of 18")
 
+    def test_fixed_sf_ranges(self):
+        """Gain, bound, longest wait, replacement and 336 h numbers of the fixed-SF claims."""
+        runs, seeds = tables.grid(), range(1, 21)
+        age = lambda run, policy: fmean(tables.column(run, policy, "mean_norm_age", seeds))
+        gain = sorted(100 * (1 - age(run, FRESH) / age(run, ROT)) for run in runs.values())
+        self.assertScope("RQ1-fixed-SF", f"by {gain[2]:.1f} to {gain[-1]:.1f} %", f"by {-gain[1]:.1f} and {-gain[0]:.1f} %")
+        fresh = [run[FRESH, s] for run in runs.values() for s in seeds]
+        ratio = max(int(r["max_gap_all_turns"]) / int(r["max_bound_turns"]) for r in fresh)
+        self.assertLess(ratio, 1)
+        self.assertScope("RQ2-bound", f"In {len(fresh)} model runs", f"largest ratio was {ratio:.3f}")
+        duty = [run for (clients, profile, _, sf), run in runs.items() if (clients, profile, sf) == (128, "ID_920_923", "MIXED")]
+        wait = {p: max(max(tables.column(run, p, name, seeds)) for run in duty for name in
+                       ("max_gap_s", "first_poll_max_s", "open_gap_max_s")) / 3600 for p in (ROT, FRESH)}
+        self.assertScope("RQ2-longest-gap", f"is {wait[FRESH]:.1f} h against {wait[ROT]:.1f} h")
+        less = [100 * (1 - age(runs[k], p) / age(old, p)) for k, old in tables.grid(handoff="ONE_BEHIND").items() for p in (ROT, FRESH)]
+        self.assertEqual(12, len(less))  # Six for each mode.
+        self.assertScope("RQ1-replacement", f"{min(less):.0f} to {max(less):.0f} % lower in six")
+        long = tables.grid(tables.LONG)
+        gain = [100 * (1 - age(run, FRESH) / age(run, ROT)) for run in long.values()]
+        self.assertScope("RQ2-steady-state", f"{min(gain):.0f} to {max(gain):.0f} % below")
+        parts = [tables.bins([run[p, s] for s in seeds], p) for (_, _, _, sf), run in long.items() if sf == "MIXED" for p in (ROT, FRESH)]
+        rise = [100 * (sum(b[6:]) - sum(b[:2])) / 2 / fmean(b) for b in parts]
+        self.assertScope("RQ2-steady-state", f"rises by {min(rise):.0f} to {max(rise):.0f} %")
+
+    def test_restart_claim(self):
+        for r in tables.read(tables.LOGS / "iteration-076-model-stats.csv"):
+            if r["metric"] == "aoi_norm_mean" and "population=128" in r["sweeps"]:
+                mean, low, high = (f"{float(r[name]):.2f}" for name in ("mean_difference", "bootstrap_low", "bootstrap_high"))
+                self.assertScope("RQ2-restart", f"{mean}, bootstrap interval [{low}, {high}]" if "restart" in r["sweeps"]
+                                 else f"{mean} [{low}, {high}]", f"{float(r['holm_p']):.3f}")
+
+    def test_weight_claim_with_adaptive_sf(self):
+        runs = tables.read(tables.LOGS / "iteration-066-experiments/eval_scheduling-runs.csv.gz")
+        ages = {}
+        for r in runs:
+            if r["sf_policy"] == "LEGACY" and r["feasible"] != "0":
+                ages.setdefault(r["scenario_hash"], {}).setdefault(r["access"], []).append(float(r["aoi_norm_mean"]))
+        means = [{rule: fmean(values) for rule, values in by.items()} for by in ages.values()]
+        worst = max(100 * (by[FRESH] - by["FR_UNIFORM"]) / by[ROT] for by in means)
+        self.assertScope("RQ3-weight-under-duty", f"at 10 % duty by {worst:.1f} % of the Rotation Mode age")
+
     def test_aloha_claim(self):
         ages = {}
         for r in tables.read(tables.LOGS / "iteration-066-experiments/eval_scheduling-runs.csv.gz"):
