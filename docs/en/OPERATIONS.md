@@ -187,8 +187,8 @@ are part of the credentials, so every board needs a new image.
 
 An image replaces the whole `alora_nvs` partition, with the session number of
 the Gateway and the `session_floor` of a Client. The queue in `alora_fifo`
-stays, but a Client that finds samples from old credentials does not start
-and shows `delivery_store_unavailable`. So follow this order.
+stays, and samples from old credentials stop the Client, so they must be
+sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
 
 1. Empty the queues while the network still runs. Send `delivery off` to
    each Client and keep the monitor open until `DELIVERY_CHANGE` shows
