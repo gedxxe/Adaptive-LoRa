@@ -103,11 +103,6 @@ class SchedulerComparisonTest(unittest.TestCase):
         self.assertIn(comparison.VERSION, page)
         self.assertIn(comparison.RAW.name, page)
 
-    def test_grid_before_iteration_088_can_be_read(self):
-        rows = comparison.scenarios(ROOT / "logs/test/iteration-087-slot-times-raw.csv.gz")
-        self.assertTrue(all(math.isnan(r["max_age"]) for r in rows))
-        self.assertIn("all: median |error| 5.3 %", comparison.report(rows))
-
     def test_page_quotes_the_report(self):
         """Every range, count and gap that the page takes from the grid is computed again from the rows."""
         page = " ".join(PAGE.read_text(encoding="utf-8").split()).replace("\N{MINUS SIGN}", "-")

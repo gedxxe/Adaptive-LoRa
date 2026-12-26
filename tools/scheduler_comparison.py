@@ -21,8 +21,8 @@ import statistics
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-RAW = ROOT / "logs/test/iteration-088-grid-runs.csv.gz"
-VERSION = "iteration 088 (ERR-165)"  # Duty admission with the 2 s reserve of the firmware.
+RAW = ROOT / "logs/test/iteration-088-grid-grant-runs.csv.gz"
+VERSION = "iteration 088 (ERR-169)"  # 2 s reserve and Grant rule of the firmware.
 DUTY_PROFILE = "ID_920_923"  # The access rule with 1 % duty. The other profile of the grid has none.
 DATA = ROOT / "docs/research/figures/scheduler-comparison-data.tex"
 SEEDS = range(1, 21)
@@ -184,12 +184,9 @@ def scenarios(raw=RAW):
         weight = [100 * (u - f) / rotation
                   for u, f in zip(col("FR_UNIFORM", "mean_norm_age"), col("FRESHNESS", "mean_norm_age"))]
         half = lambda values: T95 * statistics.stdev(values) / math.sqrt(len(values))
-        # Grids before iteration 088 have no MAX_AGE here, and only the gaps between two polls after the warm-up.
-        max_age = col("MAX_AGE", "mean_norm_age") if (SEEDS[0], "MAX_AGE") in run else [math.nan] * len(SEEDS)
-        behind = [100 * (m - f) / freshness for m, f in zip(max_age, col("FRESHNESS", "mean_norm_age"))]
-        whole = "max_gap_all_turns" in run[SEEDS[0], "ROTATION"]
-        gap, bound = ("max_gap_all_turns", "max_bound_turns") if whole else ("max_gap_turns", "bound_turns")
-        waits = ("max_gap_s", "first_poll_max_s", "open_gap_max_s") if whole else ("max_gap_s",)
+        behind = [100 * (m - f) / freshness for m, f in zip(col("MAX_AGE", "mean_norm_age"), col("FRESHNESS", "mean_norm_age"))]
+        gap, bound = "max_gap_all_turns", "max_bound_turns"
+        waits = ("max_gap_s", "first_poll_max_s", "open_gap_max_s")
         out.append({
             "clients": clients, "duty": int(profile == DUTY_PROFILE), "traffic": traffic, "sf": sf_mix,
             "load": statistics.fmean(load), "rotation": rotation, "closed": statistics.fmean(closed),
@@ -199,7 +196,7 @@ def scenarios(raw=RAW):
             "reference_slow": statistics.fmean(best_slow), "load_min": min(load_min),
             "request": statistics.fmean(request), "productive": statistics.fmean(col("ROTATION", "productive_share")),
             "weight": statistics.fmean(weight), "weight_ci": half(weight), "uniform": uniform,
-            "max_age": statistics.fmean(behind), "max_age_ci": math.nan if math.isnan(behind[0]) else half(behind),
+            "max_age": statistics.fmean(behind), "max_age_ci": half(behind),
             "worst_ratio": statistics.fmean(col("FRESHNESS", "max_norm_age")) / statistics.fmean(col("ROTATION", "max_norm_age")),
             "polls": statistics.fmean(col("FRESHNESS", "polls_per_h")) / statistics.fmean(col("ROTATION", "polls_per_h")),
             "gap_rotation": max(col("ROTATION", gap)), "gap_freshness": max(col("FRESHNESS", gap)),
@@ -269,11 +266,10 @@ def report(rows):
         gain, weight = [100 * (1 - r["ratio"]) for r in chosen], [r["weight"] for r in chosen]
         out.append(f"{label}: {len(chosen)} scenarios, load {min(r['load'] for r in chosen):.1f} to {max(r['load'] for r in chosen):.1f}, "
                    f"gain {min(gain):.1f} to {max(gain):.1f} %, rate weight {min(weight):+.1f} to {max(weight):+.1f} points")
-        change = [r["max_age"] for r in chosen if not math.isnan(r["max_age"])]
-        if change:
-            out.append(f"{label}: MAX_AGE minus FRESHNESS {min(change):+.1f} to {max(change):+.1f} % of the age of FRESHNESS, median "
-                       f"{statistics.median(change):+.1f} %, mean lower in {sum(c < 0 for c in change)}, interval below 0 in "
-                       f"{sum(r['max_age'] + r['max_age_ci'] < 0 for r in chosen)}, above 0 in {sum(r['max_age'] - r['max_age_ci'] > 0 for r in chosen)}")
+        change = [r["max_age"] for r in chosen]
+        out.append(f"{label}: MAX_AGE minus FRESHNESS {min(change):+.1f} to {max(change):+.1f} % of the age of FRESHNESS, median "
+                   f"{statistics.median(change):+.1f} %, mean lower in {sum(c < 0 for c in change)}, interval below 0 in "
+                   f"{sum(r['max_age'] + r['max_age_ci'] < 0 for r in chosen)}, above 0 in {sum(r['max_age'] - r['max_age_ci'] > 0 for r in chosen)}")
         for sf in ("SF7", "MIXED"):
             part = [r for r in chosen if r["sf"] == sf]
             factor = lambda name: span(part, name)

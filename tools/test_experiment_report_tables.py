@@ -68,55 +68,31 @@ def votes(differences):
 
 def grid_rows():
     runs, seeds = tables.grid(), range(1, 21)
-    age = lambda k, policy: tables.column(runs[k], policy, "mean_norm_age", seeds)
-    against = lambda rule: {(rule, k): tables.paired(run, FRESH, rule, "mean_norm_age", seeds) for k, run in runs.items()}
-    adjust = lambda tests: dict(zip(tests, holm_bonferroni([wilcoxon_signed_rank(d)[0] for d in tests.values()])))
-    kept = lambda tests, p: [sum(p[x] < 0.05 and s * fmean(tests[x]) > 0 for x in tests) for s in (-1, 1)]
-    rotation, weight = against(ROT), against("FR_UNIFORM")
-    rules = {}
-    for rule in ("MAX_AGE", "FR_NO_LEARN", "FR_COST", "FR_UNIFORM", "FR_NO_REVISIT", "FR_NO_GUARD"):
-        rules |= against(rule)
-    weight_p, rules_p = adjust(weight), adjust(rules)
+    age = lambda k, policy: fmean(tables.column(runs[k], policy, "mean_norm_age", seeds))
     for _, member in tables.REGIMES:
         part = [k for k in runs if member(k)]
-        old, new = [fmean(age(k, ROT)) for k in part], [fmean(age(k, FRESH)) for k in part]
-        gain = [100 * (1 - n / o) for n, o in zip(new, old)]
-        yield (f"{len(part)} {votes(rotation[ROT, k] for k in part)[:2]} {min(old):.3f} {max(old):.3f} {min(new):.3f} "
-               f"{max(new):.3f} {min(gain):.1f} {max(gain):.1f} {statistics.median(gain):.1f}")
-        mine = {x: d for x, d in weight.items() if member(x[1])}
-        points = [-100 * fmean(d) / o for d, o in zip(mine.values(), old)]
-        yield f"{votes(mine.values())} {kept(mine, weight_p)} {min(points):.1f} {max(points):.1f}"
-        cells = [str(len(part))]
-        for rule in ("MAX_AGE", "FR_NO_LEARN", "FR_COST"):
-            mine = {x: d for x, d in rules.items() if x[0] == rule and member(x[1])}
-            cells.append(f"{votes(mine.values())} {kept(mine, rules_p)}")
-        yield " ".join(cells)
-    for clients, profile, traffic, sf in ((16, "US_FCC_15_249", "POISSON", "SF7"), (16, "US_FCC_15_249", "POISSON", "MIXED"),
-                                          (64, "US_FCC_15_249", "TWO_CLASS", "MIXED"), (128, "US_FCC_15_249", "TWO_CLASS", "SF7"),
-                                          (128, "ID_920_923", "TWO_CLASS", "SF7"), (128, "ID_920_923", "TWO_CLASS", "MIXED")):
-        k = clients, profile, traffic, sf
-        yield f"{fmean(age(k, ROT)):.3f} {fmean(age(k, FRESH)):.3f} {interval(rotation[ROT, k])}"
-    for clients in (16, 64, 128):
-        for sf in ("SF7", "MIXED"):
-            part = [run for k, run in runs.items() if (k[0], k[3]) == (clients, sf)]
-            duty = [run for k, run in runs.items() if (k[0], k[1], k[3]) == (clients, "ID_920_923", sf)]
-            top = lambda chosen, policy, *names: max(max(tables.column(run, policy, n, seeds)) for run in chosen for n in names)
-            waits = [top(duty, p, "max_gap_s", "first_poll_max_s", "open_gap_max_s") / 3600 for p in (ROT, FRESH)]
-            yield (f"{top(part, ROT, 'max_gap_all_turns'):.0f} {top(part, FRESH, 'max_gap_all_turns'):.0f} "
-                   f"{top(part, FRESH, 'max_bound_turns'):.0f} {waits[0]:.1f} {waits[1]:.1f}")
+        gain = [100 * (1 - age(k, FRESH) / age(k, ROT)) for k in part]
+        rotation, max_age, uniform = (votes(tables.paired(runs[k], FRESH, rule, "mean_norm_age", seeds) for k in part)
+                                      for rule in (ROT, "MAX_AGE", "FR_UNIFORM"))
+        yield f"{len(part)} {rotation} {min(gain):.1f} {max(gain):.1f} {max_age} {uniform}"
 
 
 def adaptive_rows():
     archive = tables.LOGS / "iteration-066-experiments"
     for plan in ("eval_scheduling", "eval_sf_policy", "eval_robustness", "validation"):
         runs = tables.read(archive / f"{plan}-runs.csv.gz")
+        # Not counted: the engine loses every packet that a random launch error makes early.
+        config = load_config(tables.ROOT / f"tools/experiments/configs/{plan}.json")
+        launch = {fnv1a64(s.text.encode()) for s in config.scenarios if "timing_jitter_us=0\n" not in s.text}
+        runs = [r for r in runs if r["scenario_hash"] not in launch]
         table = contrasts(runs, *tables.MODES, "aoi_norm_mean")
         change = [100 * r["difference"] / r["mean_b"] for r in table]
         count = [tables.sign(r["difference"], r["t_high"] - r["difference"]) for r in table]
         count = [count.count(name) for name in ("lower", "higher", "open")]
         stats = [r for r in tables.read(archive / f"{plan}-stats.csv.gz")
                  if (r["metric"], r["sf_policy"], r["access"], r["reference_sf_policy"], r["reference_access"])
-                 == ("aoi_norm_mean", *tables.MODES[0], *tables.MODES[1])]
+                 == ("aoi_norm_mean", *tables.MODES[0], *tables.MODES[1]) and r["scenario_id"] not in
+                 {s.id for s in config.scenarios if "timing_jitter_us=0\n" not in s.text}]
         kept = [sum(float(r["holm_p"]) < 0.05 and s * float(r["mean_difference"]) > 0 for r in stats) for s in (-1, 1)]
         distinct = tables.merged(runs, *tables.MODES, "aoi_norm_mean")
         lower = distinct - count[1] - count[2]
@@ -128,7 +104,7 @@ def adaptive_rows():
                        f"{row['t_low']:.{digits}f} {row['t_high']:.{digits}f} {row['n']}")
 
 
-def host_and_duty_rows():
+def host_rows():
     runs = {}
     for r in tables.read(tables.LOGS / "iteration-066-host-runs.csv"):
         runs.setdefault(r["scenario"], {}).setdefault(r["rule"], []).append(r)
@@ -139,12 +115,6 @@ def host_and_duty_rows():
         ratio = [fmean(float(r["app_delivery_ratio"]) for r in by[p]) for p in (ROT, FRESH)]
         yield (f"{fmean(old):.3f} {fmean(new):.3f} {interval([a - b for a, b in zip(new, old)])} "
                f"{ratio[0]:.3f} {ratio[1]:.3f}")
-    for iteration in ("073", "076"):
-        for r in tables.read(tables.LOGS / f"iteration-{iteration}-model-stats.csv"):
-            levels = [v["level"] for v in json.loads(r["sweeps"]).values()]
-            if r["metric"] == "aoi_norm_mean" and (iteration == "073" or "population=128" in str(levels)):
-                names = "reference_mean", "candidate_mean", "mean_difference", "bootstrap_low", "bootstrap_high"
-                yield " ".join(f"{float(r[name]):.2f}" for name in names) + f" {float(r['holm_p']):.3f}"
 
 
 def duty_plan():
@@ -166,6 +136,9 @@ def study_rows():
     for size in ("16", "64", "128"):
         for limit, digits in (("free", 3), ("duty", 2)):
             cell = f"{size}_{limit}"
+            means = lambda part, name: " ".join(f"{part.mean(name, arm, AGE):.{digits}f}" for arm in (ROT, FRESH))
+            gap = lambda part, name: interval([a - b for a, b in zip(part.values(name, FRESH, AGE), part.values(name, ROT, AGE))], digits)
+            yield " ".join(show(part, name) for part, name in ((study, cell + "_all_live"), (weight, cell)) for show in (means, gap))
             yield " ".join(f"{study.mean(cell + '_all_live', arm, AGE):.{digits}f}" for arm in
                            (ROT, "LRP_SKIP", "MAX_AGE", ONE, FRESH, "MW_PERIOD", "QUEUE_GREEDY"))
             yield " ".join(f"{study.tests[AGE][f'{cell}_{kind}', FRESH, ROT][0]:.3f}" for kind in ("absent10", "absent25", "absent10_h2"))
@@ -188,8 +161,8 @@ class ReportTablesTest(unittest.TestCase):
     def test_rows_of_the_report_come_from_the_runs(self):
         """Every result table of the report except those that test_scheduler_comparison.py checks."""
         page = table_rows((tables.ROOT / "docs/research/README.md").read_text(encoding="utf-8"))
-        rows = [numbers(row) for part in (grid_rows, adaptive_rows, host_and_duty_rows, study_rows) for row in part()]
-        self.assertEqual(12 + 6 + 6 + 8 + 9 + 4 + 18 + 8, len(rows))
+        rows = [numbers(row) for part in (grid_rows, adaptive_rows, host_rows, study_rows) for row in part()]
+        self.assertEqual(4 + 8 + 9 + 24 + 8, len(rows))
         for row in rows:
             with self.subTest(row=row):
                 self.assertTrue(row in page, "not in docs/research/README.md")
@@ -300,6 +273,8 @@ class ClaimNumbersTest(unittest.TestCase):
                 least = int(10 * min(rules.values())) / 10
                 self.assertScope("RQ1-ALOHA", f"is {aloha:.2f} against", f"at least {least}")
             self.assertTrue(means)
+        for by in duty_plan().values():
+            self.assertLess(*(fmean(float(r["aoi_norm_mean"]) for r in by[rule].values()) for rule in ("DUTY_CALENDAR", "ALOHA")))
 
     def test_signed_calendar_claim(self):
         plan = duty_plan()
@@ -341,8 +316,23 @@ class ClaimNumbersTest(unittest.TestCase):
         absent = [cell for cell in study.cells if not cell.endswith("all_live")]
         older = [cell for cell in absent if second_study.higher(study.tests[AGE][cell, FRESH, ROT])]
         self.assertScope("RQ2-absent-Clients", f"In {len(older)} of {len(absent)} scenarios")
-        known = [100 * (study.mean(cell, FRESH, AGE) / study.mean(cell, "MW_PERIOD", AGE) - 1) for cell in live]
-        self.assertScope("RQ1-other-rules", f"{min(known):.1f} to {max(known):.1f} % older")
+        gaps = [interval([a - b for a, b in zip(study.values(cell, FRESH, AGE), study.values(cell, ROT, AGE))]) for cell in older]
+        still_open = [gap for gap in gaps if "[-" in gap]
+        self.assertEqual(1, len(still_open))
+        self.assertScope("RQ2-absent-Clients", f"+{still_open[0].replace(' [', ' with a 95 % interval of the mean that includes zero, [')}")
+        for cells, total in ((live, "all six"), (absent, "18 of 18")):
+            known = [100 * (study.mean(cell, FRESH, AGE) / study.mean(cell, "MW_PERIOD", AGE) - 1) for cell in cells]
+            self.assertTrue(all(second_study.higher(study.tests[AGE][cell, FRESH, "MW_PERIOD"]) for cell in cells))
+            self.assertScope("RQ1-other-rules", total, f"{min(known):.1f} to {max(known):.1f} % older")
+        gap = {cell: study.tests["live_gap_max_s"][cell, FRESH, ROT] for cell in absent}
+        longer = [cell for cell in absent if second_study.higher(gap[cell])]
+        self.assertEqual(11, sum(map(second_study.lower, gap.values())))
+        self.assertTrue(all("_free_" in cell for cell in longer))
+        more = [100 * (study.mean(cell, FRESH, "live_gap_max_s") / study.mean(cell, ROT, "live_gap_max_s") - 1) for cell in longer]
+        self.assertScope("RQ2-delivery-gap", f"in 11 of {len(absent)} scenarios and longer in {len(longer)}",
+                         f"by {min(more):.1f} to {max(more):.1f} %")
+        packed = [study.tests[AGE][cell, "LRP_SKIP", ROT] for cell in study.cells]  # The report: 19 lower, 5 inconclusive.
+        self.assertEqual((19, 0), (sum(map(second_study.lower, packed)), sum(map(second_study.higher, packed))))
         younger = [second_study.lower(study.tests[AGE][cell, FRESH, "MAX_AGE"]) for cell in live]
         self.assertScope("RQ1-other-rules", f"MAX_AGE in {sum(younger)} of {len(live)} scenarios")
         longer = {arm: sum(second_study.higher(study.tests["live_gap_max_s"][cell, FRESH, arm]) for cell in live) for arm in ("MAX_AGE", ONE)}
