@@ -391,6 +391,6 @@ found it by reading the model beside the Client code.
 
 In a first run (seed 1, 128 Clients, 1 % duty, `TWO_CLASS`, `MIXED`) the mean
 normalized age rose from 58.25 to 66.86 with Freshness Mode and from 77.12 to
-81.83 with Rotation Mode. That output is not archived. Fix: FIX-COMMIT. Close
+81.83 with Rotation Mode. That output is not archived. Fix: `3f87084`. Close
 this entry when the repeated grid is in `logs/test/` and the report, the claims
 and the figures use it. The recorded files of the old grids stay unchanged.

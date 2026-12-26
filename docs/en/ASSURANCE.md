@@ -56,20 +56,21 @@ the owner. [CI](CI.md#release)
 ## Requirements
 
 The table links each requirement to the checks that cover it. The
-[status](#status) dates the last passing runs. The last column names what only
-a board can show. Suites are in `test/<suite>/test_main.cpp`, Python tests in
-`tools/`. `C` means `tools/check_consistency.py`. File names without a path
-are in `src/`.
+[status](#status) dates the last passing runs. Suites are in
+`test/<suite>/test_main.cpp`, Python tests in `tools/`. `C` means
+`tools/check_consistency.py`. File names without a path are in `src/`. The
+last column names what only a board can show, and after "Not tested" what no
+test covers.
 
-| ID | Requirement | Code | Tests | Open on boards |
+| ID | Requirement | Code | Tests | Open |
 |---|---|---|---|---|
 | R1 | One modulation. Frequency 902,063 to 927,937 kHz and power −9 to 22 dBm stay inside the board profile. | `radio_config.h`, `board_profile.h`, `sx1262_hardware.cpp` | `test_sx1262_adapter`, `test_role_config`, C | RF output (B10) |
 | R2 | One radio: control at SF9, DATA at SF7 to SF10, never two SFs at once | `multiclient_link.cpp`, `radio_driver.*` | `test_radio_driver`, `test_secure_link` | Retune time (B3) |
 | R3 | 15 s frame, 20 ms retune lead, 80 ms receive half-window, at most 8 Clients | `multiclient_protocol.*` | `test_rotation`, `test_secure_link` | Timing (B3) |
 | R4 | Fixed buffers, little-endian fields, 28-byte header, 96-byte inner frame, packet up to 237 B | `frame_codec.*`, `secure_wire.h` | `test_frame_codec`, `test_secure_link` | |
 | R5 | Signed control, authenticated Requests, encrypted DATA | `secure_link.*`, `secure_crypto.*` | `rfc3610_ccm_known_answer`, `altered_beacon_request_grant_ack_and_data_are_rejected` | Client verification time (B2) |
-| R6, R41 | No replay across restarts. Beacons of an older session are refused. | `secure_link.cpp`, `multiclient_link.cpp` | `old_grant_cannot_activate_a_restarted_client`, `client_session_floor_survives_a_reset` | B12 |
-| R7 | Up to four attempts. A retry sends the same bytes. | `multiclient_link.cpp` | `secure_exchange_and_retry_reuse_ciphertext`, `eight_secure_clients_continue_through_grant_and_bitmap_loss` | B4 |
+| R6, R41 | No replay across restarts. Beacons of an older session are refused. | `secure_link.cpp`, `multiclient_link.cpp` | `old_grant_cannot_activate_a_restarted_client`, `replayed_old_session_beacons_are_refused_by_the_session_floor`, `client_session_floor_survives_a_reset` | B12 |
+| R7 | Up to four attempts. A retry sends the same bytes. | `multiclient_link.cpp` | `secure_exchange_and_retry_reuse_ciphertext`, `randomized_secure_soak_keeps_slots_and_ack_meaning`, `eight_secure_clients_continue_through_grant_and_bitmap_loss` | B4 |
 | R8 | Up to 128 registered Clients, each polled once per sweep in Rotation Mode | `multiclient_protocol.*` | `full_secure_registry_serves_each_of_128_clients_once_per_sweep` | Only a pair has run (B4) |
 | R9 | A slot that is prepared too late is skipped without SET_TX | `radio_driver.*` | `missed_crypto_deadline_does_not_start_radio_tx` | B3 |
 | R10, R11 | One image. The records in `alora_nvs` select the role. Missing or invalid records and schema 1 or 2 keep the radio off. | `firmware_runtime.cpp`, `preferences_config_storage.cpp` | `test_runtime`, `test_config_store`, `test_secure_provision.py`, C | B1, B6, B9 |
@@ -77,11 +78,11 @@ are in `src/`.
 | R13 | A running board refuses configuration writes | `firmware_runtime.cpp` | `running_node_refuses_config_save_and_registry_overflow` | |
 | R14 | No heap or `String` in hot paths, bounded parsing and logging | `provisioning_console.*`, `serial_logger.*` | `test_provisioning_console`, `test_serial_logger`, inspection | Heap and stack (B2) |
 | R15 | A loop that stops for 5 s resets the board. Setup cannot cause that reset. | `firmware_runtime.cpp` | `loop_watchdog_starts_after_setup_even_when_the_radio_fails` | The reset (B6) |
-| R16 | Display work runs only in windows without a radio slot, with a budget for each step | `oled_status_display.*`, `multiclient_link.cpp` | `gateway_display_stays_off_the_bus_during_beacon_and_requests` | Duration of a display step (B3) |
+| R16 | Display work runs only in windows without a radio slot, with a budget for each step | `oled_status_display.*`, `multiclient_link.cpp` | `gateway_display_stays_off_the_bus_during_beacon_and_requests` | Not tested: the Client windows, the Gateway after the Grant, the stop after a step over 10 ms. Duration of a step (B3) |
 | R17, R19 | A changed DATA SF is a trial with a receipt, rollback and a limit | `adr_policy.*` | `test_adr_policy`, `test_secure_link` | B4 |
-| R18 | A slot that the Gateway did not listen to is no evidence of loss | `multiclient_link.cpp` | `gateway_stall_across_a_primary_slot_does_not_train_adr` | |
+| R18 | A slot that the Gateway did not listen to is no evidence of loss | `multiclient_link.cpp` | `gateway_stall_across_a_primary_slot_does_not_train_adr` | Not tested: a fault later in the frame (TD18) |
 | R20 | After an outage a Client resumes at its confirmed SF | `adr_policy.cpp` | `returning_client_resumes_its_confirmed_sf_after_an_outage` | B4 |
-| R21 | Every stationary Client delivers after a Gateway start, SF10 included | `adr_policy.cpp` | `stationary_128_client_registry_reaches_every_client` | First-delivery time (B4) |
+| R21 | Every stationary Client delivers within 400 frames of a Gateway start, SF10 included | `adr_policy.cpp` | `stationary_128_client_registry_reaches_every_client` | First-delivery time (B4) |
 | R22, R29, R42 | Offline credentials. The tools refuse ambiguous JSON, missing site inputs, changed images, foreign generations and revoked Clients. | `tools/secure_provision.py`, `tools/install_secure_nvs.py` | `test_secure_provision.py` | B9 |
 | R23 | A capture keeps every port and joins into one row per Client and frame | `tools/capture_bench.py`, `tools/capture_join.py` | `test_capture_bench.py`, `test_capture_join.py` | B1 |
 | R24 | Two clean Git builds of one commit give the same image with identical configuration and effective epoch, using one toolchain and host type | `tools/reproducible_build.py` | `test_reproducible_build.py`, nightly | |
@@ -92,10 +93,10 @@ are in `src/`.
 | R30 | No transmission without a valid regional profile for band, width, power, EIRP, dwell and duty cycle | `regional_profiles.h`, `rf_compliance.*` | `test_role_config`, `test_regional_profiles.py`, C | Power and EIRP (B10) |
 | R31 | Time on air for the whole SX1262 parameter space | `lora_airtime.h` | `test_airtime`, `test_lora_airtime.py` | B10 |
 | R32 | Every transmission passes the airtime account before SET_TX. A reset cannot reopen the limit. | `airtime_accountant.*`, `radio_driver.cpp` | `test_radio_driver`, `duty_cycle_profile_defers_the_first_beacon_after_a_reset` | Duty cycle (B10) |
-| R33 | A network whose frames break the profile is refused at start | `multiclient_protocol.cpp` | `schedule_feasibility_rejects_frames_the_rules_cannot_hold` | |
+| R33 | A network whose frames break the profile is refused at start | `multiclient_protocol.cpp` | `schedule_feasibility_rejects_frames_the_rules_cannot_hold` | Not tested: the refusal in `setup()` |
 | R34 | An ACK means application acceptance. Storage is reported apart. | `payload_port.h`, `multiclient_link.cpp` | `ack_means_application_acceptance_not_durability` | B11 |
 | R35, R46 | Bounded queue with explicit refusal, complete FIFO recovery, newest value until a Request commits it | `payload_queue.*`, `flash_record_store.*` | `test_delivery`, `test_model_check` | Power cuts (B11) |
-| R36 | A record reaches the application once across retries and Client resets | `record_filter.*` | `lost_ack_resend_reaches_the_application_once` | Forgotten at a Gateway reset |
+| R36 | A record reaches the application once across retries and Client resets | `record_filter.*` | `lost_ack_resend_reaches_the_application_once`, `store_and_forward_record_is_delivered_once_across_a_client_reset` | Forgotten at a Gateway reset |
 | R37 | Repeated abnormal resets hold the radio. Radio restarts are bounded. | `restart_guard.*`, `radio_supervisor.*` | `test_recovery`, `radio_stall_is_bounded_and_recovers` | B11 |
 | R38 | The link rules hold under injected faults | `test/support/link_pair.h` | `test_fault_injection` | |
 | R39 | A Client accepts a Beacon of its session only on the frame grid. A replay moves its calendar by at most 80 ms plus 100 ppm of the gap. | `multiclient_link.cpp` | `missed_beacon_replay_moves_the_request_at_most_by_the_tolerance` | Drift (B10) |
