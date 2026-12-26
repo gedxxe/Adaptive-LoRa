@@ -5,23 +5,22 @@
 
 ## Abstract
 
-One LoRa Gateway with one half-duplex radio polls up to 128 registered Clients
-in 15 s frames. Freshness Mode uses past polls to estimate how often a Request arrives and
-how often DATA is accepted after a Request. It ranks Clients by an estimated
-decrease in squared information age and packs the frame under the same airtime
-limits as Rotation Mode.
+One LoRa Gateway with one half-duplex radio polls up to 128 Clients in frames of
+15 s and does not know which of them hold a new reading. This report studies
+Freshness Mode, which chooses the Clients of each frame from the results of
+earlier polls. It estimates how often a poll brings a Request and how often DATA
+is then accepted, ranks the Clients by a proxy for the decrease of the squared
+age of their data, and fills the frame under the same airtime limits as a fixed
+rotation.
 
-In a paired fixed-SF simulation with 20 seeds per scenario, Freshness Mode reduced
-mean normalized age by 4.1 to 28.4 % in 46 of 48 scenarios. At 1 % duty with
-64 or 128 Clients and the firmware's 2 s reserve, age was 19.1 to 63.0
-reporting periods with Freshness Mode and 23.1 to 87.3 with Rotation Mode.
-Longest-age-first had a lower mean in 11 of those 16 scenarios. Freshness
-Mode's longest wait in sent frames roughly doubled. With permanent
-absences, the remaining Clients had older data in eight of 18 nominal
-scenarios and in seven with the reserve.
-In the earlier nominal-duty model at 1 % and 128 Clients, unscheduled
-`ALOHA` had an age of 2.34 periods versus 53.07 for Freshness Mode.
-Performance on air is NOT MEASURED.
+In a simulation with fixed spreading factors the mean age, in reporting periods,
+was 4.1 to 28.4 % lower than with the rotation in 46 of 48 scenarios and higher
+in two. At 1 % duty with 64 or 128 Clients it was 19.1 to 63.0 instead of 23.1
+to 87.3. A rule that polls the oldest data first had a lower mean than Freshness
+Mode in 11 of these 16 scenarios. The longest wait for a poll about doubled. In
+other simulations, absent Clients made the data of the others older than with
+the rotation in 8 of 18 scenarios, and unscheduled `ALOHA` had an age of 2.34
+against 53.07 with 128 Clients at 1 % duty. Performance on air is NOT MEASURED.
 
 ## 1. Introduction
 
@@ -45,7 +44,7 @@ limit allows only 36 s in an hour.
 Polls are thus scarce, and the choice of Clients decides how old the data
 become. A rotation through the list is simple and predictable, but it spends
 as many polls on a meter that reports every hour as on one that reports every
-minute, and a Client whose poll was lost waits for a full round. To choose
+minute, and a Client whose poll was lost waits for the next pass. To choose
 better, the Gateway has only the results of its earlier polls. These are
 ambiguous, because a Client that stays silent may have nothing to send, may
 have missed the Beacon, or may not have been heard. This report measures in a
@@ -55,15 +54,15 @@ and when it disappears.
 ## 2. Research questions and contribution
 
 The study builds and evaluates one artefact, the selection rule in the
-Gateway, and uses design science research as its frame [1], [2]. The table
-fixes the terms of the comparison.
+Gateway, and follows design science research [1], [2]. The table fixes the terms
+of the comparison.
 
 | Element | In this study |
 |---|---|
 | Population | 1 to 128 registered Clients on one channel that report periodically or at random |
 | Intervention | Freshness Mode: groups chosen from poll results |
 | Comparison | Rotation Mode: groups in registry order. Further rules serve as references. |
-| Outcome | Mean normalized age. Also the longest wait, time above twice the period, delivery ratio and transmit time. |
+| Outcome | Mean normalized age. Also the longest wait, time above twice the period, delivery ratio (share of samples accepted) and transmit time. |
 | Context | One Gateway, 15 s frame, signed control, a regional airtime rule |
 
 | | Question | Hypothesis | Not supported when | Evidence needed |
@@ -131,7 +130,7 @@ contributions:
 | Contribution | Closest work | Difference | Limit |
 |---|---|---|---|
 | 1 | Balci et al. [3] | Two outcome shares instead of one reward | The two shares do not separate demand from loss (Equation 4). A benefit of the second estimate is not shown. |
-| 2 | LoRaHART [6], LA-EXP [4] | Clients chosen by learned age index, each checked against the full serial reservation | The fill is greedy and not optimal. |
+| 2 | LoRaHART [6], LA-EXP [4] | Clients chosen by a learned age index, each checked against the full serial reservation | The fill is greedy and not optimal. |
 | 3 | Huang et al. [9] | Holds without any assumption on the channel, but only for polls | Sent frames, not hours. A deferred frame does not count. A restart begins a new session. |
 | 4 | WiFresh [7], Balci et al. [3] | Both modes run the selection code of the firmware, losing cases reported | Models and host tests only. Those two systems were measured on hardware. |
 
@@ -141,13 +140,13 @@ Max-Weight rules for age [10], rates learned from visits with a yes or no answer
 LoRaWAN [13], and TDMA with one LoRa radio at the gateway [15]. The report
 does not claim an optimal rule.
 
-The next table shows what the combination does that each neighbor does not.
+The next table compares the combination with the four closest works.
 
 | | LA-EXP [4] | Balci et al. [3] | FREE [5] | LoRaHART [6] | This work |
 |---|---|---|---|---|---|
 | Chooses a group for each frame | Yes, fixed groups | No, one source | No, all joined devices share a round | Yes, message instances | Yes, free groups |
 | Needs no report of traffic by the device | Yes | Yes | No, buffered data reported | No, periods known | Yes |
-| Silence changes the estimate | No, only the reports of neighbors do | Yes, one reward | Not applicable | Not applicable | Yes, Request productivity |
+| Silence changes the estimate | No, only the reports of neighboring devices do | Yes, one reward | Not applicable | Not applicable | Yes, Request productivity |
 | Ranks by age | No | Yes | No | No, by period | Yes |
 | Checks each choice against one serial calendar with control and retries | No | No | No, parallel SFs | No, eight-channel gateway | Yes |
 | Bounds the wait for every registered device | No, it can stop early | None found | None found for unknown traffic | Deadlines of known traffic | $`R^{*}+N-1`$ sent frames |
@@ -193,7 +192,8 @@ samples of unequal size, with an approximation bound for samples that fit in one
 slot [8]. Huang et al. met an age requirement for each source while learning
 link reliability [9], and Aion builds a schedule for given age limits with
 little bandwidth [25]. Jiang proved that round robin comes close to the optimal
-age for certain hybrid ARQ models and many terminals [26]. Its result applies to hybrid ARQ.
+age for certain hybrid ARQ models and many terminals [26]. The proof does not
+cover the retries used here, but it makes a rotation a serious baseline.
 
 **Age over LoRa.** Yavascan et al. adapted threshold ALOHA to duty limits
 [27]. Metin et al. implemented it with LoRa nodes and a custom gateway, and in
@@ -216,7 +216,8 @@ positions.
 TDMA with simple gateways has been built. In TS-LoRa devices compute their slot
 from an address that the network assigns [14]. Ngo et al. used one SX1278 at the
 gateway and three nodes in fixed slots [15]. Our slots have variable length as
-in TS-VP-LoRa [33]. ATS-LoRa uses an airtime rule to size frames and lets nodes choose transmission parameters from their positions [34].
+in TS-VP-LoRa [33]. ATS-LoRa sizes its frames by an airtime rule, and its nodes
+choose their transmission parameters from their positions [34].
 The SF rules of the firmware are not a contribution: rate adaptation after
 transmission failures [35] and a Kalman filter on the signal-to-noise ratio [36]
 are known.
@@ -289,8 +290,9 @@ J=\lim_{T\to\infty}\frac{1}{N\,T}\int_{0}^{T}\sum_{i=1}^{N}\frac{\Delta_i(t)}{T_
 ```
 
 The runs give the mean over a finite window after the warm-up, 134.4 h at 1 %
-duty in the fixed-SF grid. With mixed SFs the longer runs showed rising
-age across the measured window ([Section 9](#9-threats-to-validity)).
+duty in the fixed-SF grid. With 128 Clients and mixed SFs the age still rose
+during runs of 336 h, so these values are not a steady state
+([Section 9](#9-threats-to-validity)).
 $`J`$ weighs each second of age by $`1/T_i`$. This suits a goal in reporting periods, not a
 deadline in seconds.
 
@@ -307,8 +309,9 @@ T_{\mathrm{GW}}(\lvert\mathcal{S}_k\rvert)+T_{\mathrm{wd}}&\le A_{\mathrm{rem}}(
 and the number of sent frames between two polls of a Client has to stay bounded.
 $`T_{\mathrm{res}}`$ is the time reserved for control, DATA, retries, guards and
 the 0.3 s at the end of the frame. $`T_{\mathrm{GW}}`$ is the airtime of one
-Beacon, one Grant and four bitmaps. $`T_{\mathrm{wd}}=2`$ s is the transmit
-watchdog. $`A_{\mathrm{rem}}(t)`$ is the Gateway airtime left under every active
+Beacon, one Grant and four bitmaps. $`T_{\mathrm{wd}}=2`$ s is the time
+limit of the transmit watchdog. It is kept free at each admission and is called
+the 2 s reserve below. $`A_{\mathrm{rem}}(t)`$ is the Gateway airtime left under every active
 access rule. If the third condition fails, the Gateway skips the frame and the
 state of the selection does not change.
 
@@ -563,12 +566,11 @@ at the Beacon, the firmware until the Request.
 [Grid model](../../tools/freshness_model.cpp),
 [engine reference](../../tools/experiments/engine/README.md)
 
-The fixed-SF grid and the second plan of iteration 088 include the firmware's
-2 s transmit reserve at each frame and packet admission. Admission checks
-the upcoming airtime plus the reserve. The models charge the packet airtime
-when transmission ends. The 1 % and 10 % values from iterations 066, 073 and
-076 and the iteration 088 baseline study use nominal airtime without the
-reserve.
+The fixed-SF grid and the second plan of iteration 088 keep the 2 s reserve of
+the firmware: a frame or a packet is admitted only if its airtime plus 2 s is
+left. Iterations 066, 073 and 076 and the baseline study of iteration 088 do not
+model the reserve. Their values under a duty limit are called nominal. Both models charge the airtime of a
+packet when its transmission ends.
 
 Further rules serve as references or remove one part of Freshness Mode:
 
@@ -577,27 +579,30 @@ Further rules serve as references or remove one part of Freshness Mode:
 | `FR_UNIFORM` | Freshness Mode with rate weight 1 in place of $`\hat{\lambda}_i`$. It still uses $`\hat{\lambda}_i`$ in $`q_i`$ and $`z_i`$. |
 | `FR_NO_LEARN` | Freshness Mode with $`q_i=1`$, keeping the learned weight, $`z_i`$ and $`p_i`$ |
 | `FR_COST` | Freshness Mode with the index divided by the slot time of the Client |
-| `MAX_AGE` | Longest time since accepted DATA first |
+| `MAX_AGE` | Longest time since accepted DATA first. No learning. |
 | `MAX_NORM_AGE` | The same time divided by the reporting period, which this rule knows |
 | `EDF_DEADLINE` | Earliest deadline first, with known deadlines |
 | `LRP_SKIP` | Least recently polled Client first. A Client that does not fit is skipped. No learning. |
 | `WF_SILENT_LOSS` | The WiFresh index [7], changed by this project so that silence counts as a loss. One estimate for each Client, no rate weight, no bound on the wait. |
 | `MW_PERIOD` | Max-Weight rule after Kadota and Modiano [18]. It knows the periods and which Clients are absent. |
+| `QUEUE_GREEDY` | Largest expected decrease of the normalized age first. It sees the queue and the sample times of every Client. |
 | `ALOHA` | Clients send at random without control, feedback or retry |
 
 A second registered plan of iteration 088 (`MODEL`, 40 new seeds) answers two
 open questions. The first part compares Freshness Mode, `FR_UNIFORM` and
 `WF_SILENT_LOSS` when all Clients answer. In the second part about 10 % of the
 Clients are switched off for 6 h, or for 48 h with 64 Clients at 1 % duty, and
-then boot again. Three of its eight scenarios have weak links. The 1 % values
-include the 2 s reserve of the firmware. A third part repeats three rules in the
-1 % scenarios of the baseline study with the reserve and with the same seeds. It
-is a sensitivity check and no new evidence.
+then boot again. Three of its eight scenarios have weak links: half of the
+Clients start 3 dB above the SF7 threshold and half 3 dB above the SF10
+threshold, so control packets at SF9 are often lost. The 1 % values include the
+2 s reserve. A third part repeats three rules in the 1 % scenarios of the
+baseline study with the reserve and with the same seeds. It is a sensitivity
+check and no new evidence.
 [Plans](../../tools/experiments/configs/STUDY_PLANS.md#iteration-088-weight-return-and-transmit-reserve)
 
-The baseline study of iteration 088 (`MODEL`) uses `LRP_SKIP`,
-`WF_SILENT_LOSS` and `MW_PERIOD`. It has
-24 scenarios: 16, 64 or 128 Clients with periods of 60 and 900 s, adaptive SFs,
+The baseline study of iteration 088 (`MODEL`) compares both modes with
+`LRP_SKIP`, `MAX_AGE`, `WF_SILENT_LOSS`, `MW_PERIOD`, `QUEUE_GREEDY` and a
+candidate rule that [RQ2](#rq2-cost) describes. It has 24 scenarios: 16, 64 or 128 Clients with periods of 60 and 900 s, adaptive SFs,
 no duty limit or 1 % nominal. Either all Clients answer, or about 10 % or 25 %
 never do, or about 10 % stop after two hours. An absent Client stays registered,
 and all ages count live Clients only.
@@ -686,7 +691,7 @@ that arrive for each poll in Rotation Mode. (b) Age of `FR_UNIFORM` minus age of
 Freshness Mode, in percent of the Rotation Mode age. (c) Age of `MAX_AGE` minus
 age of Freshness Mode at 1 % duty, in percent of the Freshness Mode age. Below
 zero, `MAX_AGE` is younger. (d) Longest wait of any run, including the wait
-before the first poll and the wait open at the end, with the largest bound.
+before the first poll and a wait still open at the end, with the largest bound.
 Points in panels (a) to (c) are means over 20 seeds with 95 % intervals.
 Source: iteration 088.
 
@@ -758,13 +763,20 @@ scenarios. Its age ranged from 3.0 % lower to 2.0 % higher, with a median
 1.4 % lower. The paired intervals favored `MAX_AGE` in 8 scenarios, Freshness
 Mode in 2 and included zero in 6. Seven favored `MAX_AGE` after Holm adjustment
 over 288 comparisons. With 16 Clients at 1 % duty, the intervals favored
-Freshness Mode in 4 of 8 scenarios, including 3 after adjustment. The mean
-age of `MAX_AGE` was lower than Rotation Mode in all 16 large scenarios.
+Freshness Mode in 4 of 8 scenarios, including 3 after adjustment. `MAX_AGE` was
+younger than Rotation Mode in all 16 scenarios with 64 or 128 Clients, so the
+gain over Rotation Mode in this regime does not need learning.
 
-The counts below use one paired 95 % interval per scenario. Each cell counts
-the scenarios in which Freshness Mode was lower, higher or inconclusive
-against the named rule. The counts in parentheses give the lower and higher
-results after Holm adjustment.
+The two studies with adaptive SFs do not show this advantage of `MAX_AGE`. In
+iteration 066 no interval favored it. In the baseline study below, with all
+Clients present, the adjusted tests favored Freshness Mode in 5 of 6 scenarios
+and `MAX_AGE` in none. With absent Clients `MAX_AGE` fails
+([RQ2](#rq2-cost)).
+
+Each cell of the next table counts the scenarios in which the age of Freshness
+Mode was lower, higher or inconclusive against the named rule, by the paired
+95 % interval of each scenario. The counts in parentheses are those lower and
+higher after the Holm adjustment.
 
 | Regime | Scenarios | Against `MAX_AGE` | Against `FR_NO_LEARN` | Against `FR_COST` |
 |---|---:|---:|---:|---:|
@@ -779,30 +791,37 @@ At 1 % duty the adjusted tests detected no difference against
 **Baselines (`MODEL`, iteration 088).** All Clients answer, 40 seeds.
 [Summary](../../logs/test/iteration-088-baselines-summary.txt)
 
-| Clients, duty limit | Rotation Mode | `LRP_SKIP` | `WF_SILENT_LOSS` | Freshness Mode | `MW_PERIOD` |
-|---|---:|---:|---:|---:|---:|
-| 16, none | 0.882 | 0.829 | 1.019 | 0.713 | 0.690 |
-| 64, none | 1.991 | 1.775 | 1.655 | 1.292 | 1.157 |
-| 128, none | 2.987 | 2.604 | 2.393 | 2.140 | 1.798 |
-| 16, 1 % nominal | 8.82 | 8.60 | 7.61 | 7.72 | 7.07 |
-| 64, 1 % nominal | 31.50 | 29.23 | 25.30 | 25.77 | 17.81 |
-| 128, 1 % nominal | 62.76 | 57.65 | 49.35 | 49.48 | 33.44 |
+| Clients, duty limit | Rotation Mode | `LRP_SKIP` | `MAX_AGE` | `WF_SILENT_LOSS` | Freshness Mode | `MW_PERIOD` | `QUEUE_GREEDY` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 16, none | 0.882 | 0.829 | 1.719 | 1.019 | 0.713 | 0.690 | 0.594 |
+| 64, none | 1.991 | 1.775 | 1.900 | 1.655 | 1.292 | 1.157 | 1.266 |
+| 128, none | 2.987 | 2.604 | 2.472 | 2.393 | 2.140 | 1.798 | 2.129 |
+| 16, 1 % nominal | 8.82 | 8.60 | 7.98 | 7.61 | 7.72 | 7.07 | 6.93 |
+| 64, 1 % nominal | 31.50 | 29.23 | 26.82 | 25.30 | 25.77 | 17.81 | 21.17 |
+| 128, 1 % nominal | 62.76 | 57.65 | 52.61 | 49.35 | 49.48 | 33.44 | 51.93 |
 
 After the adjustment Freshness Mode was younger than Rotation Mode and than
-`LRP_SKIP` in all six scenarios. Least-recently-polled ordering with skipping and no learning reached
-20 to 45 % of the gain. The rule that knows the periods was younger than
-Freshness Mode in all six, and Freshness Mode was 3.3 to 48.0 % older than it.
+`LRP_SKIP` in all six scenarios. `LRP_SKIP` reached 20 to 45 % of the gain over
+Rotation Mode without learning. `MW_PERIOD`, which knows the periods, was
+younger than Freshness Mode in all six, and Freshness Mode was 3.3 to 48.0 %
+older than it. `QUEUE_GREEDY`, which sees the queues, was younger than Freshness
+Mode in three, older in one and inconclusive in two. At 1 % nominal duty with
+128 Clients the delivery ratio was 0.010 in Rotation Mode and 0.011 in Freshness
+Mode.
 
 Against `WF_SILENT_LOSS` Freshness Mode had the lower normalized age without a
 duty limit, and no difference was shown at 1 % duty. In seconds the picture
 changes: without a duty limit Freshness Mode was older by 11.0 s with 16 Clients
 and by 64.3 s with 64, and younger by 98.1 s with 128. The two rules differ in
-the rate weight, the number of estimates, the poll bound and use of the waiting sample's age.
+the rate weight, the number of estimates, the poll bound and the use of the age
+of the waiting sample.
 
 **Rate weight and second estimate (`MODEL`, iteration 088, second plan).** All
 Clients answer, and each cell gives the normalized age and the age in seconds.
-Values at 1 % duty include the 2 s reserve. Do not compare them with the nominal
-values above. [Summary](../../logs/test/iteration-088-second-summary.txt)
+Values at 1 % duty include the 2 s reserve, so they are not comparable with the
+nominal values above. After the adjustment Freshness Mode
+was younger than Rotation Mode in all six scenarios, in both units.
+[Summary](../../logs/test/iteration-088-second-summary.txt)
 
 | Clients, duty limit | `WF_SILENT_LOSS` | `FR_UNIFORM` | Freshness Mode |
 |---|---:|---:|---:|
@@ -816,14 +835,15 @@ values above. [Summary](../../logs/test/iteration-088-second-summary.txt)
 Without a duty limit the rate weight lowered the normalized age and raised the
 age in seconds in all three scenarios. It made up 61 to 86 % of the difference
 in normalized age between Freshness Mode and `WF_SILENT_LOSS`. At 1 % duty it
-had no detected effect. After adjustment, two estimates without the weight
-were better than one in 3 of 12 comparisons, worse in 4 and inconclusive in 5. The rules also differ in
-the age of the waiting sample, so a benefit of the second estimate is not shown.
+had no detected effect. `FR_UNIFORM`, with two estimates and no weight, was
+younger than `WF_SILENT_LOSS`, with one, in 3 of 12 comparisons after the
+adjustment, older in 4 and inconclusive in 5. The two rules also differ in the
+use of the age of the waiting sample. A benefit of the second estimate is thus
+not shown.
 At 1 % duty with 64 and 128 Clients Freshness Mode was older in seconds than
-`WF_SILENT_LOSS`, by 103 and 174 s. For normalized age, the unadjusted
-95 % paired intervals were +0.478 ± 0.461 periods with 64 Clients and
-+0.797 ± 0.654 with 128. Both favored `WF_SILENT_LOSS`. The adjusted
-p-values were 0.78 and 0.60, respectively.
+`WF_SILENT_LOSS`, by 103 and 174 s. In normalized age the 95 % intervals, +0.478
+± 0.461 periods with 64 Clients and +0.797 ± 0.654 with 128, also favored
+`WF_SILENT_LOSS`. The adjusted p-values were 0.78 and 0.60.
 
 **Possible sources of the gain.** Equation 7 gives the size of two idealized
 effects at one common poll rate. The column "Poll rate" is the change of
@@ -844,18 +864,22 @@ The effects multiply. At SF7 the spacing value is close to the gain. With
 mixed SFs, spacing and poll rate together would give 27.1 to 32.2 %, and the
 simulated gain was 24.1 to 28.4 %. The record lacks delivery intervals for
 individual Clients, so it cannot establish whether spacing caused the gain.
-The gain ranges for equal and unequal periods overlap with mixed SFs. At SF7
-they span 16.5 to 17.1 % and 17.3 to 20.2 %, respectively.
+At the same number of Clients and the same SFs the gain with unequal periods was
+0.2 to 3.7 percentage points larger than with equal periods, while the idealized
+allocation effect is 24.4 to 35.7 %. The runs thus give little sign that a better
+division of the polls among the Clients caused the gain in this regime.
 
 Equation 5 differed from the simulated age of Rotation Mode by 5.2 % in the
 median, from −21.5 to −0.2 % at 1 % duty and from −0.8 to +11.7 % without a
-limit. Equation 5 uses the poll rate from that run. An independent
-prediction would need a separately estimated poll rate.
+limit. It takes the poll rate from the same run, so this validates neither the
+channel nor a prediction made without the run.
 
 **Answer.** Hypothesis 1 is supported against Rotation Mode in 46 of 48 fixed-SF
 scenarios, in 13 of 14 distinct scheduling scenarios with adaptive SFs and in
-the host tests. It is not supported with 16 Clients under light Poisson load and
-at 10 % duty. `MAX_AGE` had a lower mean in 11 of 16 fixed-SF scenarios
+the host tests. In both plans of iteration 088, which were fixed before the runs
+and used new seeds, Freshness Mode was younger than Rotation Mode in all six
+scenarios with all Clients present. Hypothesis 1 is not supported with 16
+Clients under light Poisson load and at 10 % duty. `MAX_AGE` had a lower mean in 11 of 16 fixed-SF scenarios
 with 64 or 128 Clients at 1 % duty. `MAX_NORM_AGE` had a lower age in
 6 of 14 distinct scenarios with adaptive SFs, and `MW_PERIOD` in all six
 scenarios of the separate baseline study in which all Clients answered.
@@ -863,10 +887,11 @@ scenarios of the separate baseline study in which all Clients answered.
 ### RQ2. Cost
 
 **Wait for a poll (`MODEL`, fixed SFs).** The longest wait includes the wait
-before a Client's first poll and any wait open when the run ends. No Freshness
-Mode run exceeded its bound in 960 runs. The largest wait was 61.5 % of its
-bound. The longest wait in sent frames was about twice that of Rotation Mode.
-The inter-poll gap in seconds after warm-up was longer in all 48 scenarios.
+before the first poll of a Client and a wait that is still open when the run
+ends. In 960 runs of Freshness Mode no wait exceeded the bound, and the largest
+was 61.5 % of it. The longest wait in sent frames was about twice that of
+Rotation Mode. After the warm-up the longest time between two polls was longer
+in all 48 scenarios.
 
 | Clients, SF | Rotation Mode, sent frames | Freshness Mode, sent frames | Largest bound $`R^{*}+N-1`$ | Rotation Mode, 1 % | Freshness Mode, 1 % |
 |---|---:|---:|---:|---:|---:|
@@ -886,10 +911,13 @@ The longest gap between deliveries is a different quantity. With adaptive SFs
 it was shorter with Freshness Mode in 16 of 17 scenarios and inconclusive with
 128 Clients at 1 % duty.
 
-**Transmit time.** Clients transmitted more in 41 of 48 fixed-SF scenarios and
-less in 3, with 4 inconclusive. With adaptive SFs they transmitted more in all 17, by 1.5 to 68.6 %,
-median 22.0 %. The Gateway transmitted more in 13 of 17, median +5.4 %. Energy
-is NOT MEASURED.
+**Transmit time.** In the fixed-SF grid (`MODEL`) Clients transmitted more in 41
+of 48 scenarios, less in 3, and 4 were inconclusive. The Gateway transmitted more
+in 27, less in 13, and 8 were inconclusive. With adaptive SFs (`MODEL`) Clients
+transmitted more in all 17 scenarios, by 1.5 to 68.6 %, median 22.0 %, and the
+Gateway in 13 of 17, median +5.4 %. In the state machines (`HOST_SM`) Clients
+transmitted 20 to 53 % more and the Gateway 11 to 46 % more in all 12 scenarios.
+Energy is NOT MEASURED.
 
 **Service at 1 % nominal duty with 128 Clients.** The plan of iteration 073 set
 a joint test before the run: a lower age, no Client with a gap of ten of its
@@ -925,7 +953,16 @@ Clients, Freshness Mode minus Rotation Mode.
 The live data were older in 8 of 18 scenarios after the adjustment. In the seven
 without a duty limit they were 27 to 52 % older. The eighth, +0.174 with 16
 Clients, has a t interval that includes zero, and with the 2 s reserve it became
-−0.046 and inconclusive. No other of the 21 verdicts at 1 % duty changed.
+−0.046 and inconclusive. No other of the 21 planned tests at 1 % duty that were
+repeated with the reserve changed its result.
+
+`LRP_SKIP` learns nothing and is less sensitive to absent Clients. Over these 18
+scenarios it was younger than Rotation Mode in 14 and inconclusive in 4, and
+against Freshness Mode it was younger in 9 and older in 9. `MAX_AGE` and
+`WF_SILENT_LOSS` have no bound on the wait. They gave about two thirds or more
+of the polled positions to the absent Clients, and the live data were 71 to
+1,453 periods old with `MAX_AGE` and 18 to 206 with `WF_SILENT_LOSS`. Both were
+older than Rotation Mode in all 18.
 [Summary](../../logs/test/iteration-088-baselines-summary.txt)
 
 **Return of absent Clients (`MODEL`, iteration 088, second plan).** Each cell of
@@ -952,8 +989,11 @@ return the others were younger than in Rotation Mode in all eight scenarios. In
 the baseline study an absence from hour 2 to the end of the run did harm with 64
 and 128 Clients. No run varied the length alone.
 
-The candidate kept the others younger than Rotation Mode in all eight scenarios,
-but it is not ready for the firmware. A returned Client waited longer than in
+The candidate kept the others younger than Rotation Mode in all eight scenarios
+and in all 18 of the baseline study with absent Clients, but it is not ready for
+the firmware. With all Clients present it missed the planned limit, an age
+within 2 % of that of Freshness Mode, in 4 of 6 scenarios of the baseline
+study. A returned Client waited longer than in
 Freshness Mode in all eight, and at 1 % duty with every Client present the
 candidate had a higher age than Freshness Mode in all three sizes. With weak
 links, 64 Clients and 1 % duty the others were 11.3 periods older than in
@@ -976,7 +1016,7 @@ the 95 % interval, one scenario at a time. The last column but one gives the
 scenarios that keep p < 0.05 when the signed-rank tests are adjusted over all
 48.
 
-| Regime | Weight lowers the age | Weight raises the age | Inconclusive | Adjusted: lowers, raises | Effect in points of the Rotation Mode age |
+| Regime | Weight lowers the age | Weight raises the age | Inconclusive | Adjusted: lowers, raises | Effect, % of the Rotation Mode age |
 |---|---:|---:|---:|---:|---:|
 | No duty limit, unequal periods | 17 | 0 | 1 | 17, 0 | +0.7 to +33.3 |
 | No duty limit, equal periods | 0 | 6 | 0 | 0, 6 | −2.5 to −0.6 |
@@ -987,15 +1027,15 @@ A positive effect means that the weight lowered the age. Without a duty limit
 and with unequal periods the weight decides the result: `FR_UNIFORM` was older
 than Rotation Mode in 11 of the 18 scenarios. At 1 % duty with 64 or 128 Clients
 it was younger than Rotation Mode in all 16. The limit in Equation 4 is a
-candidate explanation. The 27 to 91 samples per poll are means over Clients.
-For the slowest Client this estimate was as low as 2.2 samples per poll,
-using the mean Rotation Mode poll interval. The record lacks rates for
-individual Clients.
+candidate explanation, because 27 to 91 samples arrive for each poll in the mean
+over Clients. It is not shown: for the slowest Client the number was as low as
+2.2, from the mean poll interval of Rotation Mode, and the record holds no rates
+of individual Clients.
 
 With adaptive SFs the weight lowered the age in 9 of 14 distinct scheduling
-scenarios, by 5.5 to 28.3 points, was inconclusive in 3 and raised it in 2: at
-10 % duty by 23.1 points [17.9, 28.3] and at one tenth of the periods by 4.5
-[1.1, 7.9]. Without the weight the rule was younger than Rotation Mode at 10 %
+scenarios, by 5.5 to 28.3 % of the Rotation Mode age, was inconclusive in 3 and
+raised it in 2: at 10 % duty by 23.1 % [17.9, 28.3] and at one tenth of the
+periods by 4.5 % [1.1, 7.9]. Without the weight the rule was younger than Rotation Mode at 10 %
 duty.
 
 **Rejected variant.** Dividing the index by the slot time (`FR_COST`) raised the
@@ -1039,25 +1079,29 @@ with 64 or 128 Clients the data were tens of periods old in either mode.
 Without a duty limit 61 to 86 % of the normalized gain over `WF_SILENT_LOSS`,
 which has one estimate, came from the rate weight. The metric itself rewards
 this weight, and it raised the age in seconds. At 1 % duty the second
-plan detected neither a weight effect on normalized age nor a gain over
-`WF_SILENT_LOSS`. The benefit of the second estimate remains unverified.
+plan detected neither an effect of the weight on normalized age nor a gain over
+`WF_SILENT_LOSS`. A benefit of the second estimate is not shown.
 In the separate fixed-SF grid the weight helped in 4 of 8 scenarios with
 16 Clients and raised the age in 10 of 16 with 64 or 128 Clients.
 
 Learning also competes with knowledge. The operator of a plant often knows the
 reporting periods, and rules that know them did better: `MAX_NORM_AGE` in 6 of
-14 scenarios and `MW_PERIOD` in all six. With 64 or 128 Clients at 1 % duty,
-longest-age-first had the lower mean in 11 of 16 scenarios without learning.
-With unequal periods and no duty limit, the intervals favored Freshness Mode
-over longest-age-first in 17 of 18 scenarios. Changing periods remain untested.
-The firmware cannot yet use configured periods.
+14 scenarios and `MW_PERIOD` in all six. The firmware cannot yet use configured
+periods.
+
+Rules without learning also did better in some regimes. In the fixed-SF grid at
+1 % duty with 64 or 128 Clients, `MAX_AGE` had a lower mean than Freshness Mode
+in 11 of 16 scenarios. With absent Clients `LRP_SKIP` was younger than Freshness
+Mode in 9 of 18. Learning helped with unequal periods and no duty limit, where
+Freshness Mode was younger than `MAX_AGE` and than `FR_NO_LEARN` in 17 of 18
+scenarios each. Periods that change were not tested.
 
 In the three distinct nominal-duty scenarios of iteration 066, `ALOHA` kept
-younger data than Freshness Mode. Separate studies compared threshold ALOHA
-with and without feedback. Under a duty limit, the version without feedback
-had lower age in a simulation [27] and in a LoRa implementation [28].
-The comparison with a scheduled frame comes from the iteration 066 model. A likely reason
-is that in `ALOHA` each Client spends its own budget, while every scheduled
+younger data than Freshness Mode. Two studies compared threshold ALOHA with and
+without feedback. Under a duty limit the version without feedback had the lower
+age in a simulation [27] and in a LoRa implementation [28]. The comparison with a
+scheduled frame comes only from the model of iteration 066. A likely reason is
+that in `ALOHA` each Client spends its own budget, while every scheduled
 frame spends that of the one Gateway. Other networks and bursts of interference
 were not tested for `ALOHA`.
 
@@ -1108,10 +1152,10 @@ MEASURED.
 
 ## 10. Feasibility for an industrial installation
 
-Host tests exercise the critical firmware functions. Laboratory validation
-of the radio system needs an integrated network with live Clients and
-performance limits fixed before testing. Those measurements are still open.
-[NASA technology readiness definitions](https://esto.nasa.gov/trl/)
+Host tests exercise the firmware functions, but no integrated network has run in
+a laboratory. Laboratory validation, level 4 of the
+[NASA readiness scale](https://esto.nasa.gov/trl/), is therefore open. It needs
+several live Clients and limits that are fixed before the test.
 
 | Limit | Value | Class |
 |---|---|---|
@@ -1132,8 +1176,9 @@ interval also keeps the 2 s reserve and counts whole frames in each window.
 
 The profile without a duty limit allows frequent polls at very low power, and
 the profile with more power allows few polls. The results do not show that 128
-Clients are practical. A small group with reporting periods of several minutes is
-the first target.
+Clients are practical. Without a duty limit, a small group with reporting periods
+of several minutes is the first target. At 1 % duty one sweep of eight Clients at
+SF7 already takes 1,260 s in the planning calculation.
 
 An installation should show, in this order, stable exchange and restart of one
 pair, delivery with four and then eight live Clients, the link margin at each
@@ -1180,27 +1225,28 @@ procedures](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
 In the model, choosing the Clients of each frame from earlier poll results gave
 a lower mean age than a rotation in 46 of 48 scenarios, at the price of a
 longest wait of about twice that of the rotation. The rate weight helped mainly
-when reporting periods differed and no duty limit applied. It raised the age
-in seconds in all three no-duty scenarios of the second plan. The benefit
-of the second estimate remains unverified. Clients that
-stayed absent made the data of the others older than with the rotation in 8 of
+when reporting periods differed and no duty limit applied, and it raised the age
+in seconds in all three such scenarios of the second plan. A benefit of the
+second estimate is not shown. Clients that stayed absent made the data of the others older than with the rotation in 8 of
 18 nominal scenarios, 7 with the reserve. An absence of 6 h did so only with 16
 Clients, and after the return the rule recovered. A rule that knows the
 reporting periods had a lower age in all six scenarios without absent Clients.
 In the fixed-SF grid at 1 % duty, the mean age with 64 or 128 Clients was
-tens of periods in both modes. Longest-age-first was younger in 11 of those
-16 scenarios by mean age. Unscheduled `ALOHA` had a much lower age in the
+tens of periods in both modes, and `MAX_AGE`, which learns nothing, had a lower
+mean than Freshness Mode in 11 of these 16 scenarios. Unscheduled `ALOHA` had a much lower age in the
 earlier nominal-duty model. The comparison on air is NOT MEASURED.
 
 ## Reproduction
 
 [EXPERIMENTS.md](EXPERIMENTS.md) gives the command for each table and figure.
-[CLAIMS.md](CLAIMS.md) links each claim to its files. The tables of
-[Section 7](#7-results) come from three commands that read the retained runs:
+[CLAIMS.md](CLAIMS.md) links each claim to its files. Two commands print the
+comparisons of the two modes and the closed forms from the retained runs, and the
+third checks the claims. The tables of the two plans of iteration 088 come from
+the linked summaries.
 
 ```sh
-python tools/scheduler_comparison.py
 python -m tools.experiments.report_tables
+python tools/scheduler_comparison.py
 python -m tools.experiments.claims --check
 ```
 
