@@ -260,6 +260,20 @@ class ConsistencyTests(unittest.TestCase):
                     "docs/zh-CN/CONFIGURATION.md: the default of payload-bytes is 32, not 48",
                     "TEST_PAYLOAD must equal kDefaultPayloadCeiling")
 
+    def test_documented_limits_are_those_of_the_firmware(self):
+        self.mutate("docs/en/SCHEDULED_LINK.md", "| Retune lead | 20 ms |", "| Retune lead | 25 ms |")
+        self.mutate("docs/zh-CN/RF_PROFILES.md", "| 26 / 20 dBm |", "| 27 / 20 dBm |")
+        self.mutate("docs/en/RF_PROFILES.md", "Duty cycle 1 % per", "Duty cycle 10 % per")
+        self.mutate("docs/en/CONFIGURATION.md", "−9 to 22 |", "−9 to 20 |")
+        self.expect("docs/en/SCHEDULED_LINK.md: the slot timing is 20 220",
+                    "docs/zh-CN/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
+                    "docs/en/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
+                    "docs/en/CONFIGURATION.md: the range of tx-power-dbm is -9 to 22")
+
+    def test_a_new_signing_budget_needs_a_new_timing_table(self):
+        self.mutate("src/common/protocol/secure_wire.h", "signingBudgetUs = 200000", "signingBudgetUs = 250000")
+        self.expect("docs/zh-CN/SCHEDULED_LINK.md: the slot timing is 20 270")
+
     def test_a_blank_line_inside_a_table_is_reported(self):
         table = "| a |\n|---|\n| 1 |\n"
         self.assertEqual([], cut_rows(table + "\n```text\n| x |\n```\n"))

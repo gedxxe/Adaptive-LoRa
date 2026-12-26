@@ -11,6 +11,7 @@ from functools import lru_cache
 import os
 from pathlib import Path
 import re
+import runpy
 import sys
 import unicodedata
 from urllib.parse import unquote
@@ -493,6 +494,48 @@ def check_stated_values(root, firmware, wire, schedule, period, group):
     return errors
 
 
+# The rows of the schedule timing table, in their order on both protocol pages.
+TIMING_ROWS = ("kRetuneLeadUs", "kBeaconSealLeadUs", "kBeaconLaunchUs", "kLaunchUs", "kSlotGuardUs", "kSlotGuardUs // 2",
+               "kControlLaunchUs", "kSignedDelayUs", "kAfterControlUs", "kAfterFeedbackUs", "kSlotGuardUs",
+               "kAdaptiveTailUs")
+
+
+def check_stated_limits(root):
+    """The tables of slot timing, RF profiles and setting ranges state the limits of the firmware."""
+    errors, times = [], {}
+    for name in ("secure_wire.h", "multiclient_protocol.h"):
+        source = (root / "src/common/protocol" / name).read_text(encoding="utf-8")
+        for key, value in re.findall(r"^constexpr uint32_t (\w+Us) = ([\w\s:+*/]+);", source, re.M):
+            times[key] = eval(value.replace("secure::", "").replace("/", "//"), {}, times)  # Trusted source.
+    timing = [str(eval(row, {}, times) // 1000) for row in TIMING_ROWS]
+    for page in PROTOCOLS:
+        stated = re.findall(r"^\|.*\| (\d+) ms \|$", (root / page).read_text(encoding="utf-8"), re.M)
+        if stated != timing:
+            errors.append(f"{page}: the slot timing is {' '.join(timing)} ms, not {' '.join(stated)}")
+    regional = runpy.run_path(str(root / "tools/regional_profiles.py"))
+    tool = runpy.run_path(str(root / "tools/secure_provision.py"))
+    for page in ("docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md"):
+        text = (root / page).read_text(encoding="utf-8").replace("−", "-")
+        for name, profile in regional["PROFILES"].items():
+            row = re.search(rf"^\| `{name}`[,，]\s*(\d+) \|(.*)$", text, re.M)
+            power = re.search(r"\| (-?[\d.]+) / (-?[\d.]+) dBm", row[2]) if row else None
+            duty = re.search(r"(?:Duty cycle|占空比) ([\d.]+) %", row[2]) if row else None
+            limits = [round(float(value) * 10) for value in power.groups()] if power else []
+            ppm = round(float(duty[1]) * 10000) if duty else regional["NO_DUTY_LIMIT"]
+            if (not row or int(row[1]) != profile["revision"] or limits != list(profile["eirp_ddbm"].values())
+                    or {ppm} != set(profile["duty_ppm"].values())):
+                errors.append(f"{page}: revision, EIRP or duty limit of {name} differs from tools/regional_profiles.py")
+    ranges = {"hello-interval-ms": "INTERVAL_MS", "frequency-khz": "FREQUENCY_KHZ", "tx-power-dbm": "TX_POWER_DBM",
+              "payload-bytes": "PAYLOAD_BYTES"}
+    for page in CONFIGURATIONS:
+        text = (root / page).read_text(encoding="utf-8").replace("−", "-").replace(",", "")
+        for key, limit in ranges.items():
+            low, high = tool.get(f"MIN_{limit}", 1), tool[f"MAX_{limit}"]
+            if not re.search(rf"^\|[^|]*\| `{key}` \|[^|]*\| {low}(?:–| to | 至 ){high} \|", text, re.M):
+                errors.append(f"{page}: the range of {key} is {low} to {high}")
+    return errors
+
+
 def source_macros(root, folders):
     """Every ADAPTIVE_LORA_* name in the C++ and Python sources of the given folders."""
     found = set()
@@ -762,6 +805,7 @@ def check(root):
     errors.extend(check_translations(root))
 
     errors.extend(check_stated_values(root, firmware, wire, schedule, period, group))
+    errors.extend(check_stated_limits(root))
     secure = cached_secure_report()
     for page in PROTOCOLS:
         lines = set((root / page).read_text(encoding="utf-8").splitlines())
