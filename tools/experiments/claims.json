@@ -116,8 +116,8 @@
     },
     {
       "id": "RQ1-signed-calendar",
-      "text": "Under a duty limit the present frame has the lowest age of the signed schedules modeled.",
-      "scope": "Iteration 068, plan committed before the run, nominal airtime, fixed SFs, 30 to 60 paired seeds. The rule DUTY_CALENDAR sends one signed packet with the schedule and the acknowledgments of the previous period, and each Client has its own slot. Its age is lower than with Freshness Mode in all eight scenarios with a 1 or 10 % limit and every paired 95 % interval excludes zero. With 128 Clients at 1 % the age is 0.96 against 53.07 and the delivery ratio 0.572 against 0.010. The calendar exists in the model only and cannot change the SF of a Client.",
+      "text": "The present frame has the lowest age of the signed schedules modeled.",
+      "scope": "Iteration 068, plan committed before the run, nominal airtime, fixed SFs, 30 to 60 paired seeds. The rule DUTY_CALENDAR sends one signed packet with the schedule and the acknowledgments of the previous period, and each Client has its own slot. Its age is lower than with Freshness Mode in all eight scenarios with a 1 or 10 % limit and every paired 95 % interval excludes zero. With 128 Clients at 1 % the age is 0.96 against 53.07 and the delivery ratio 0.572 against 0.010. In an unplanned comparison over the 20 or 30 common seeds the calendar under a 10 % limit is also younger than Freshness Mode without a limit, in all four scenarios, 0.740 against 2.179 with 128 Clients. The calendar exists in the model only, needs provisioned SFs, which it cannot change, and was run without clock drift.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [

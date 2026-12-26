@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import baseline_study, second_study  # noqa: E402
 from tools.experiments import report_tables as tables  # noqa: E402
-from tools.experiments.contrasts import contrasts  # noqa: E402
+from tools.experiments.config import load_config  # noqa: E402
+from tools.experiments.contrasts import contrasts, fnv1a64  # noqa: E402
 from tools.experiments.stats import holm_bonferroni, mean_interval, wilcoxon_signed_rank  # noqa: E402
 
 QUOTED = """\
@@ -311,6 +312,28 @@ class ClaimNumbersTest(unittest.TestCase):
         mean = lambda rule, metric: fmean(float(r[metric]) for r in found[0][rule].values())
         self.assertScope("RQ1-signed-calendar", f"{mean('DUTY_CALENDAR', 'aoi_norm_mean'):.2f} against 53.07",
                          f"{mean('DUTY_CALENDAR', 'app_delivery_ratio'):.3f} against {mean(FRESH, 'app_delivery_ratio'):.3f}")
+
+    def test_signed_calendar_against_no_duty_limit(self):
+        """Unplanned: the calendar at 10 % duty against Freshness Mode without a limit, same seeds, sources and links."""
+        cells = {}
+        for s in load_config(tables.ROOT / "tools/experiments/configs/iteration_068_duty.json").scenarios:
+            value = dict(line.split("=", 1) for line in s.text.splitlines())
+            self.assertEqual("0", value["clock_drift_ppm"])
+            cells[fnv1a64(s.text.encode())] = value["clients"], value["control_loss"], value.get("model_duty_ppm")
+        ages = {}
+        for r in tables.read(tables.LOGS / "iteration-068-duty-initial/runs.csv.gz"):
+            ages.setdefault((*cells[r["scenario_hash"]], r["access"]), {})[r["seed"]] = float(r["aoi_norm_mean"])
+        signs, common = [], set()
+        for clients, loss in (("16", "0"), ("16", "0.1"), ("128", "0"), ("128", "0.1")):
+            calendar, free = ages[clients, loss, "100000", "DUTY_CALENDAR"], ages[clients, loss, None, FRESH]
+            seeds = sorted(set(calendar) & set(free))
+            common.add(len(seeds))
+            signs.append([calendar[s] - free[s] for s in seeds])
+            if (clients, loss) == ("128", "0"):
+                self.assertScope("RQ1-signed-calendar", f"{fmean(calendar[s] for s in seeds):.3f} against "
+                                                        f"{fmean(free[s] for s in seeds):.3f} with 128 Clients")
+        self.assertEqual(({20, 30}, [4, 0, 0]), (common, votes(signs)))
+        self.assertScope("RQ1-signed-calendar", "over the 20 or 30 common seeds", "in all four scenarios")
 
     def test_study_claims(self):
         study = baseline_study.Study(baseline_study.load())
