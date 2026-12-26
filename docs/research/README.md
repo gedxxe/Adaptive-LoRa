@@ -17,7 +17,7 @@ mean normalized age by 4.1 to 28.4 % in 46 of 48 scenarios. At 1 % duty with
 64 or 128 Clients and the firmware's 2 s reserve, age was 19.1 to 63.0
 reporting periods with Freshness Mode and 23.1 to 87.3 with Rotation Mode.
 Longest-age-first had a lower mean in 11 of those 16 scenarios. Freshness
-Mode's longest wait for a poll roughly doubled. In seven of 18 permanent
+Mode's longest wait in sent frames roughly doubled. In seven of 18 permanent
 absence scenarios, the remaining Clients had older data with Freshness Mode.
 All seven had no duty limit. A rule given the reporting
 periods was younger in all six scenarios of a separate baseline study.
@@ -997,7 +997,7 @@ study.
 | Some Clients may be off for hours | Freshness Mode, but Rotation Mode with about 16 Clients and no duty limit | An absence of 6 h made the others older only with 16 Clients, and after the return they were younger in all eight scenarios. |
 | The reporting periods are known | Neither uses them yet | `MW_PERIOD` had the lower age in all six scenarios. |
 | About 16 Clients with random reports and light load | Rotation Mode | Freshness Mode was 1.2 and 1.9 % older. |
-| A duty limit with many Clients | Neither | The data are tens of periods old at 1 % duty with 64 or 128 Clients, and `ALOHA` had a much lower age. The scheduled frame still gives an acknowledgment, a signed schedule and a bound on the wait. |
+| A duty limit with many Clients | Neither | The data are tens of periods old at 1 % duty with 64 or 128 Clients, and `ALOHA` had a much lower age in the earlier nominal-duty model. The scheduled frame gives an acknowledgment, a signed schedule and a bound on the wait. |
 
 Rotation Mode stays the default, because Clients that stay absent do not take
 extra polls and its longest wait is short.
@@ -1019,8 +1019,8 @@ reporting periods, and rules that know them did better: `MAX_NORM_AGE` in 6 of
 14 scenarios and `MW_PERIOD` in all six. Learning is of use when the periods are
 not configured or change. The firmware cannot yet use configured periods.
 
-In the three distinct scenarios with a duty limit `ALOHA` kept younger data than
-any scheduled rule. Two studies of threshold ALOHA point the same way. It can
+In the three distinct nominal-duty scenarios of iteration 066, `ALOHA` kept
+younger data than the scheduled rules in those scenarios. Two studies of threshold ALOHA point the same way. It can
 have a lower age under a duty limit without feedback in simulation [27], and it
 had fresher data without feedback in one implementation with LoRa nodes [28].
 The comparison with a scheduled frame comes only from our model. A likely reason
