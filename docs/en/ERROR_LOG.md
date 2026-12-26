@@ -46,6 +46,10 @@ and log. What still needs a board.
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-162 | The dependency check has an exception for one Pillow advisory until 2027-01-21 UTC. | H23, review before that date |
 
+| ERR-166 | Under a duty limit the admission of a frame does not count the software time of its packets. The last ACK bitmap can be refused. The limit is kept. | Measure the software time in B3, then decide on a margin |
+| ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
+| ERR-168 | The report does not name the result of iteration 068 for the fixed calendar, and its logs are not in the tree | Restore the logs and state the result in the report |
+
 ## Fixed on the host, not yet checked on a board
 
 The [open work](../agents/STATE.md#on-boards) describes each bench item.
@@ -300,9 +304,63 @@ nominal run with the archived case. Iteration 088 repeated the 48 fixed-SF
 scenarios with seeds 1 to 20. The 1 % grid still favors Freshness Mode over
 Rotation Mode in all 24 scenarios, by 12.4 to 28.4 %.
 
-Iterations 066, 073 and 076 and the first plan of iteration 088 (baselines)
+Iterations 066, 068, 073 and 076 and the first plan of iteration 088 (baselines)
 ran without the reserve. Their values under a duty limit are nominal and are
 not comparable with the grid. The second plan repeats the 1 % scenarios of
 the first with the reserve.
 [Grid rows](../../logs/test/iteration-088-grid-runs.csv.gz) ·
 [Grid report](../../logs/test/iteration-088-grid-report.log)
+
+## ERR-166 — The frame admission does not count the software time of its packets
+
+Severity LOW. Status OPEN.
+Iteration 088, `MulticlientLink` and `RadioDriver`, firmware 0.3.0-alpha.1,
+wire v7. Found by reading the source.
+
+Before a Beacon, `MulticlientLink::sealBeacon` reserves the nominal airtime of
+all Gateway packets of the frame plus 2 s. After each packet
+`RadioDriver::poll` charges the time from the start call to standby, which is
+longer than the nominal airtime. When the credit is only just enough at the
+Beacon, the longer charges can leave less than the 2 s reserve for the last
+ACK bitmap, and `RadioDriver::transmit` refuses it. A Client that needed that
+bitmap ends with an unknown result.
+
+A host program with the production accountant showed it: with 5.713024 s
+available, a group of three and an assumed 2 ms of software time for each
+packet, five of six packets were sent. The program is not in the tree. The
+charge never exceeds the duty limit. The software time on a board is NOT
+MEASURED (B3). No fix in this iteration, because the firmware stays
+unchanged.
+
+## ERR-167 — RF_PROFILE reports a missing profile for a refused record
+
+Severity LOW, diagnostics. Status OPEN.
+Iteration 088, `FirmwareRuntime::showRfProfile`, firmware 0.3.0-alpha.1.
+
+When the firmware refuses a role record, the configuration in memory keeps
+its defaults, without a profile. `status` then prints
+`RF_PROFILE,profile=none` with `reason=rf_profile_missing`, whatever the
+cause was. Reproduced on the host with the configuration and compliance
+sources, not with the whole runtime: a Gateway record for `ID_920_923` at
+22 dBm and 6.0 dBi gives `validity=rf_eirp_exceeds_limit` in the `CONFIG`
+line and `rf_profile_missing` in the `RF_PROFILE` line. The radio stays off in
+both cases. No fix in this iteration, because the firmware stays unchanged.
+
+## ERR-168 — The cleanup removed the strongest result against the method
+
+Severity MEDIUM, documents. Status OPEN.
+Iteration 088, commit `b243a8d`.
+
+The cleanup removed the page with the results of iteration 068 and its logs.
+The report kept only the sentence that other calendars missed a criterion.
+The page held the strongest result against both modes: in the model with 128
+Clients at 1 % nominal duty the mean normalized age was 58.73 with Rotation
+Mode, 53.07 with Freshness Mode, 2.34 with `ALOHA` and 0.96 with a signed
+fixed calendar. The calendar had the lower age in all eight scenarios with a
+duty limit. It has fixed SFs and is not in the firmware.
+
+No reviewer of the first two passes reported the loss. The third pass found
+it by comparing the report with `0f961f8`. Close this entry when the two
+summaries of iteration 068 are back in `logs/test/` and the report gives the
+result. The full page is in
+`git show 0f961f8:docs/research/DUTY_LIMITED_MODE.md`.

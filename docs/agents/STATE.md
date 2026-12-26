@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `7` |
 | Schedule revision | `4` |
 | Last iteration | 088 |
-| Last error entry | ERR-165 |
+| Last error entry | ERR-168 |
 | Last decision | ADR-110 |
-| Next numbers | Iteration 089, ERR-166, ADR-111 |
+| Next numbers | Iteration 089, ERR-169, ADR-111 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -117,8 +117,10 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   [list](../en/OPERATIONS.md#security-checks) with a second radio that can
   record and send.
 - **B13. Freshness Mode against Rotation Mode on air.** Same Clients, places,
-  payload and reporting mix, both Gateway images alternated in time, with
-  more Clients than fit in one frame.
+  payload and reporting mix, both Gateway images alternated in time. The
+  comparison needs eight live Clients, more than fit in one frame, and six
+  pairs of runs. With three pairs the smallest two-sided p of the signed-rank
+  test is 0.25.
   [Steps](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
 
 ### On the host
@@ -136,8 +138,11 @@ belong to the owner.
   owner (ADR-074). No eFuse writes.
 - **H19. Control airtime under a duty limit.** Four signed bitmaps are 62 to
   65 % of the Gateway's worst-case frame airtime. An earlier end of the
-  feedback, compact bitmaps, a contention window and two other calendars
-  each failed a criterion. Next: a smaller SF10 intent reservation and
+  feedback, compact bitmaps and a contention window each failed a criterion.
+  Two signed calendars were modeled in iteration 068 at nominal duty. The
+  fixed calendar met the numerical criteria (age 0.96 against 53.07 with 128
+  Clients at 1 %) and lacks SF adaptation. The adaptive one missed the age and
+  the worst-Client criterion. Next: a smaller SF10 intent reservation and
   challenge sweep in the adaptive calendar.
 - **H21. Freshness Mode when a duty limit binds.** Duty pricing did not meet
   its criterion (ADR-080). Next: model a rule that defers frames in which no
@@ -155,6 +160,13 @@ belong to the owner.
 - **H28. SF after a Gateway restart (TD6).** Measure the first delivery in B4.
   Then model whether saving the last confirmed DATA SF shortens it. Needs an
   ADR.
+
+- **H29. 1 % duty where the sweep is shorter than the reporting period.** The
+  1 % scenarios so far have 6.9 to 91 samples for each poll interval. Plan and
+  run the fixed-SF model with the transmit reserve and longer periods, for
+  periodic and Poisson reports, with `LRP_SKIP` and the fixed calendar as
+  references. The result decides what the report may claim under a duty
+  limit.
 
 ### Limits of a 128-Client claim
 

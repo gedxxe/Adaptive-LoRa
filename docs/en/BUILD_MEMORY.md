@@ -247,7 +247,14 @@ PHY, schedule revision, NVS schema and default build stay the same.
   `70e681c` and `702a86a`. Nobody but Codex had read the state of `702a86a`.
   A separate GPT-6.2 Sol session found a data-loss fault in the recovery
   procedure of `88ba575`. No review of its correction in `70e681c` was
-  saved, and no test of the comparison of the two backups. Eight Claude
-  workers audit the state of `4b41827`.
+  saved, and no test of the comparison of the two backups.
+- Third pass. Eight Claude Opus 5.6 workers audited the Codex commits and
+  their own earlier pages at `4b41827`, each for one part and on its own
+  branch. It found two firmware faults that stay open because the firmware is
+  unchanged in this iteration (ERR-166, ERR-167), a result against the method
+  that the first pass had removed (ERR-168), and ten errors whose open board
+  work was in no table. The consistency check now also compares named files
+  and tests, the figures of the status table with their logs, and flash
+  addresses with the partition table.
 - Bench and field measurements remain NOT MEASURED. The next physical
   task is the close-range pair test and its saved run record.
