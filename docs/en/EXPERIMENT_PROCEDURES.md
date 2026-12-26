@@ -7,7 +7,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
 
 | Procedure | Equipment | Possible with two boards, antennas and USB power |
 |---|---|---|
-| [P1](#p1-compare-the-group-selection-rules) Rotation Mode against Freshness Mode | At least four Clients, a test application | No |
+| [P1](#p1-compare-the-group-selection-rules) Rotation Mode against Freshness Mode | Eight Clients, a test application | No |
 | [P2](#p2-measure-energy-per-delivered-sample) Energy per accepted sample | Needs a power analyzer, or a current and a voltage probe | No |
 | [P3](#p3-check-slot-timing) Slot timing | Needs a logic analyzer | Serial check only |
 | [P4](#p4-measure-relative-clock-drift) Clock drift | None for an estimate, a common clock for a calibrated value | Yes, as an estimate |
@@ -50,12 +50,13 @@ Serial lines used below:
 
 ## P1. Compare the group selection rules
 
-Needs at least four Clients and a test application, which this repository
+Needs eight Clients that work and a test application, which this repository
 does not contain. Until it exists the sample age is NOT MEASURED, and a
 comparison with the default firmware can report only the time between
 deliveries, ACKs and airtime. With one Client both modes poll the same
 Client. At SF7 and 32 B a frame holds three Clients, so the order matters
-from four Clients on.
+from four Clients on. Four Clients are enough to check this procedure, not to
+measure the effect.
 
 1. Keep Gateway, registry, positions, power, SF rule and payload limit the
    same. Give Clients 2 and 3 a report period of 30 s and the others 300 s.
@@ -79,12 +80,14 @@ from four Clients on.
    callback, in RAM, both on one common clock ([P4](#p4-measure-relative-clock-drift)).
    Second 0 is the start of the workload after all boards may transmit.
    Give each Client the same phase in both runs of a pair.
-4. Run three pairs of runs per number of Clients and change which mode goes
-   first. Use 900 s of warm-up and at least 2700 s of observation. Extend
+4. Run at least six pairs of runs with eight Clients and alternate which
+   mode goes first. With three pairs a two-sided signed-rank test cannot give
+   a p-value below 0.25, with six the lowest is 0.031. Use 900 s of warm-up and at least 2700 s of observation. Extend
    both runs of a pair equally until the observation has 80 sent frames and
    six generated samples per slow Client. Every Client needs an accepted
    sample in the warm-up. Under the 1 % limit 80 sent frames take about
-   9 h (calculated from nine frames per 61 min).
+   9 h (calculated from nine frames per 61 min), so six pairs take more
+   than 108 h.
 5. Optional: record the time at entry and return of
    `MulticlientLink::nextGroup` in RAM for at least 100 calls per mode.
    The firmware calls it once per grid point, also when the airtime limit

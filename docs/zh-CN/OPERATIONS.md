@@ -226,7 +226,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 ### 安装工具报告数据无法确定时
 
-以上选项均不适用。常见原因是 `--apply` 被中断：`alora_nvs` 中只有新镜像的一部分，完整镜像仍在私有目录中。
+信息为 `alora_nvs contains ambiguous data` 或 `an NVS live entry has an invalid header`。以上选项均不适用。常见原因是 `--apply` 被中断：`alora_nvs` 中只有新镜像的一部分，完整镜像仍在私有目录中。
 此时先保存该分区，只擦除 `alora_nvs`，再对同一镜像重新执行检查和安装。逐行运行，遇到第一个失败即停止。
 
 ```sh

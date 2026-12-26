@@ -138,8 +138,8 @@ fault. The Client restarts its radio once per silent time and counts it in
 1. Send `status`. In `mode=PROVISIONING` read `validity` in `CONFIG`.
    `RF_PROFILE` shows `reason=rf_profile_missing` for every missing or refused
    role record, so do not use it for the cause. `nvs_missing_or_unreadable` is
-   normal on a new board: install its image. A `validity` of `rf_profile_missing` with `stored_schema=1` or
-   `2` needs [a regional profile](#add-a-regional-rf-profile-to-an-older-record).
+   normal on a new board: install its image. A `validity` of
+   `rf_profile_missing` with `stored_schema=1` or `2` needs [a regional profile](#add-a-regional-rf-profile-to-an-older-record).
    `security_missing` or `security_invalid_record` needs the board's own
    image. `delivery_store_unavailable` means stored samples from old
    credentials, a read error or damaged storage. Do not erase yet:
@@ -286,7 +286,9 @@ options below override a check. Write the reason in the run record.
 
 ### If the installer reports ambiguous data
 
-None of these options applies. The usual cause is an interrupted `--apply`:
+The message is `alora_nvs contains ambiguous data` or
+`an NVS live entry has an invalid header`. None of the options above applies.
+The usual cause is an interrupted `--apply`:
 `alora_nvs` then holds a part of the new image, and the complete image is
 still in your private directory. In this case save the partition, erase only
 `alora_nvs`, and run the check and the installation of the same image again.

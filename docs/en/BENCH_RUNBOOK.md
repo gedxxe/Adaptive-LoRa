@@ -214,11 +214,13 @@ The installer writes only `alora_nvs` and reads it back. Both commands stop
 the running firmware: press RESET afterwards. A board that already has
 credentials needs the steps in
 [Replace or revoke credentials](OPERATIONS.md#replace-or-revoke-credentials).
-If the tool reports ambiguous data after an interrupted installation, see
+If the tool reports ambiguous data or an invalid header after an interrupted
+installation, see
 [If the installer reports ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data).
-Otherwise stop and keep the board as it is. Only a board that never held Adaptive-LoRa credentials may be erased as in step 3 of
-[Flash the firmware](#flash-the-firmware) and set up again. The
-images contain keys. Give each board only its own image.
+Otherwise stop and keep the board as it is. Only a board that never held
+Adaptive-LoRa credentials may be erased as in step 3 of
+[Flash the firmware](#flash-the-firmware) and set up again. The images
+contain keys. Give each board only its own image.
 
 ## Migrate a board provisioned before 0.3.0
 
@@ -270,8 +272,8 @@ the whole hourly limit as used. With one Client the test then runs in
 bursts. These values are calculated from the firmware's airtime rules for
 `ID_920_923`. The time starts at the last reset of the Gateway. The limit is
 free when `uptime_us` reaches 3656.25 s, and the first Beacon waits for the
-next 15 s grid point. Airtime used later is free again 3600 to 3656.25 s after its
-transmission.
+next 15 s grid point. Airtime used later is free again 3600 to 3656.25 s
+after its transmission.
 
 | Time after the reset | What happens |
 |---|---|
@@ -453,7 +455,7 @@ new folder in place of `gen2`.
 
    Go on only after `Client ready`. Without it keep the Gateway off, read the
    last message and remove the cause. Then run the same block with the same
-   `gen2` again. If the message names ambiguous data, follow
+   `gen2` again. If the message names ambiguous data or an invalid header, follow
    [If the installer reports ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data)
    and then run the block again. If a readback differs twice, replace the
    board. After `Client ready` disconnect the Client.
