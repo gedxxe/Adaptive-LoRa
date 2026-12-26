@@ -11,7 +11,7 @@ These commands read `logs/test` and run no model. Each takes less than five seco
 | Result | Command | Expected output |
 |---|---|---|
 | Every comparison of the two modes, with intervals | `python -m tools.experiments.report_tables` | One part for each research question and model. `test_experiment_report_tables.py` pins the quoted values. |
-| Closed form against the model, fixed SFs | `python tools/scheduler_comparison.py` | The second part of `iteration-088-grid-grant-report.log`. The command also writes the plot data of the figures, which must not change. |
+| Closed form against the model, fixed SFs | `python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-grant-runs.csv.gz` | The second part of `iteration-088-grid-grant-report.log`. |
 | Baselines and absent Clients | `python -m tools.baseline_study summary` | `iteration-088-baselines-summary.txt`, byte for byte |
 | Rate weight, return of absent Clients, transmit reserve | `python -m tools.second_study summary` | `iteration-088-second-summary.txt`, byte for byte |
 | All scheduling and SF rules, adaptive SFs | The two commands below | `iteration-066-results-summary.txt`, byte for byte |
@@ -27,8 +27,8 @@ python -m tools.experiments.summarize .pio/replay066
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
-| Fixed SFs, 48 scenarios | `python tools/freshness_model.py --seeds 1-20 --jobs 3 --raw grid.csv` | 22 min with three jobs | `iteration-088-grid-grant-runs.csv.gz`, byte for byte except for the two columns of host time. `--nominal-airtime` leaves out the 2 s transmit reserve. |
-| The same, 336 h | `python tools/freshness_model.py --seeds 1-20 --jobs 3 --hours-scale 2 --policies ROTATION FRESHNESS --only 128:ID_920_923:TWO_CLASS:SF7 128:ID_920_923:TWO_CLASS:MIXED 128:ID_920_923:POISSON:MIXED --raw steady.csv` | 1 min with three jobs | `iteration-088-grid-grant-steady-runs.csv.gz`, as above |
+| Fixed SFs, 48 scenarios | `python tools/freshness_model.py --seeds 1-20 --jobs 2 --raw grid.csv` | 32 min | `iteration-088-grid-grant-runs.csv.gz`, byte for byte except for the two columns of host time. `--nominal-airtime` leaves out the 2 s transmit reserve. |
+| The same, 336 h | `python tools/freshness_model.py --seeds 1-20 --jobs 2 --hours-scale 2 --policies ROTATION FRESHNESS --only 128:ID_920_923:TWO_CLASS:SF7 128:ID_920_923:TWO_CLASS:MIXED 128:ID_920_923:POISSON:MIXED --raw steady.csv` | 1 min 33 s | `iteration-088-grid-grant-steady-runs.csv.gz`, as above |
 | Adaptive SFs, 1 % duty, 128 Clients | `python -m tools.experiments.runner tools/experiments/configs/iteration_073_rotation_freshness.json --out .pio/exp/073 --jobs 2` | 4 s | `stats.csv` with the means and intervals of `iteration-073-model-stats.csv` |
 | Population and restart | `python -m tools.experiments.runner tools/experiments/configs/iteration_076_duty_population.json --out .pio/exp/076 --jobs 2` | 5 s | `stats.csv` with the means and intervals of `iteration-076-model-stats.csv` |
 | Adaptive SFs, the four plans of iteration 066 | The commands below | 25 min in the first recorded run, not repeated here | The archive in `iteration-066-experiments` |
@@ -64,6 +64,25 @@ python tools/scheduler_comparison.py --check
 ```
 
 The first command compares the SVG figures with their source, the second the plot data. Exit code 0 means that the files are current. The [reference page](../references/README.md) gives the LaTeX commands for the other figures. `python -m tools.experiments.plots .pio/exp/eval_scheduling --out .pio/exp/plots` draws the sweeps, distributions and regret of a plan and needs matplotlib.
+
+## Settings of the fixed-SF grid and the evaluation plans
+
+| Setting | Fixed-SF grid | Evaluation plans |
+|---|---|---|
+| Reporting | Equal periods of 300 s; 60 s for 3 of 16, 12 of 64 or 25 of 128 Clients and 900 s for the others; log-uniform from 60 to 3,600 s, periodic or Poisson | 60 s with probability 0.2 and 900 s otherwise as base. Variants: equal, log-uniform, Poisson, bursty, one quarter and one tenth of the periods |
+| SF | All SF7, or drawn with probabilities 0.4, 0.3, 0.2 and 0.1 for SF7 to SF10 | Firmware SF rule `LEGACY`. Others as repeats |
+| Scenarios | 48, all combinations | 18 scheduling, 11 SF, 12 robustness, 6 validation |
+| SNR of a link | 2 to 6 dB above the threshold of its SF | Set by the scenario, 1 dB fading for each frame |
+| Interference | 3 % loss in good frames and 65 % in bad ones. Bad spells hit all Clients at once, last 5.6 frames in the mean and cover 16.3 % of the time. | None in the base case. Some scenarios add bursts, blockage or loss of control packets. |
+| Launch | No random error. Beacon and Grant start 240 ms after their nominal time, the latest that the reservation allows. | Exactly at the slot, or with a random error |
+| New samples | Taken over at the Beacon. The firmware does so until the Request. | See the engine reference |
+| Warm-up, not counted | First fifth | First fifth, or 3 h |
+
+The host tests run 12 scenarios of 160 frames with 5 dB SNR and leave out the
+first quarter as warm-up.
+
+To count distinct age scenarios, the report matches the seed sets and compares
+the two modes' mean ages for each seed to within `$`10^{-9}`$` periods.
 
 ## Seeds and statistics
 
