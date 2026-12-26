@@ -4,8 +4,8 @@
     python tools/scheduler_comparison.py            writes the plot data and prints the report
     python tools/scheduler_comparison.py --check    stops when the plot data differs
 
-The runs are those of tools/freshness_model.py (MODEL). RUNS_WITHOUT_DUTY and RUNS_WITH_DUTY
-name the two files that feed every number of the figures. The closed forms are ANALYTICAL.
+The runs are those of tools/freshness_model.py (MODEL). RAW is the one file that feeds every
+number of the figures. The closed forms are ANALYTICAL.
 They read the Client periods and link margins of each run, which this script draws again
 from the seed, and the poll rate that the run reached. No parameter is fitted. The spacing
 and allocation ratios compare idealized rules at one common poll rate. They do not measure
@@ -21,11 +21,8 @@ import statistics
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-# (model version, file) of the runs. For a new grid at 1 % duty change only RUNS_WITH_DUTY.
-# From that file only the 1 % scenarios are read, so it may hold others as well.
-RUNS_WITHOUT_DUTY = ("iteration 087 (ERR-164)", "logs/test/iteration-087-slot-times-raw.csv.gz")
-RUNS_WITH_DUTY = RUNS_WITHOUT_DUTY
-SOURCES = {0: RUNS_WITHOUT_DUTY, 1: RUNS_WITH_DUTY}
+RAW = ROOT / "logs/test/iteration-088-grid-runs.csv.gz"
+VERSION = "iteration 088 (ERR-165)"  # Duty admission with the 2 s reserve of the firmware.
 DUTY_PROFILE = "ID_920_923"  # The access rule with 1 % duty. The other profile of the grid has none.
 DATA = ROOT / "docs/research/figures/scheduler-comparison-data.tex"
 SEEDS = range(1, 21)
@@ -144,23 +141,21 @@ def learned_load(load, request):
     return -math.log(1 - request * (1 - math.exp(-load)))
 
 
-def read_runs(sources):
-    """{scenario: {(seed, policy): row}} with the FRESH handoff, the duty scenarios from sources[1]."""
+def read_runs(raw):
+    """{scenario: {(seed, policy): row}} with the FRESH handoff."""
     runs = {}
-    for duty, (_, name) in sources.items():
-        path = ROOT / name
-        opener = gzip.open if path.suffix == ".gz" else open
-        with opener(path, "rt", encoding="utf-8", newline="") as file:
-            for r in csv.DictReader(file):
-                if r["handoff"] == "FRESH" and (r["profile"] == DUTY_PROFILE) == bool(duty):
-                    key = (int(r["clients"]), r["profile"], r["traffic"], r["sf_mix"])
-                    runs.setdefault(key, {})[int(r["seed"]), r["policy"]] = r
+    opener = gzip.open if raw.suffix == ".gz" else open
+    with opener(raw, "rt", encoding="utf-8", newline="") as file:
+        for r in csv.DictReader(file):
+            if r["handoff"] == "FRESH":
+                key = (int(r["clients"]), r["profile"], r["traffic"], r["sf_mix"])
+                runs.setdefault(key, {})[int(r["seed"]), r["policy"]] = r
     return runs
 
 
-def scenarios(sources=SOURCES):
+def scenarios(raw=RAW):
     """One row for each of the 48 scenarios with the corrected queue."""
-    runs = read_runs(sources)
+    runs = read_runs(raw)
     out = []
     for key, run in sorted(runs.items(), key=lambda item: (item[0][1] == DUTY_PROFILE, item[0])):
         clients, profile, traffic, sf_mix = key
@@ -189,6 +184,12 @@ def scenarios(sources=SOURCES):
         weight = [100 * (u - f) / rotation
                   for u, f in zip(col("FR_UNIFORM", "mean_norm_age"), col("FRESHNESS", "mean_norm_age"))]
         half = lambda values: T95 * statistics.stdev(values) / math.sqrt(len(values))
+        # Grids before iteration 088 have no MAX_AGE here, and only the gaps between two polls after the warm-up.
+        max_age = col("MAX_AGE", "mean_norm_age") if (SEEDS[0], "MAX_AGE") in run else [math.nan] * len(SEEDS)
+        behind = [100 * (m - f) / freshness for m, f in zip(max_age, col("FRESHNESS", "mean_norm_age"))]
+        whole = "max_gap_all_turns" in run[SEEDS[0], "ROTATION"]
+        gap, bound = ("max_gap_all_turns", "max_bound_turns") if whole else ("max_gap_turns", "bound_turns")
+        waits = ("max_gap_s", "first_poll_max_s", "open_gap_max_s") if whole else ("max_gap_s",)
         out.append({
             "clients": clients, "duty": int(profile == DUTY_PROFILE), "traffic": traffic, "sf": sf_mix,
             "load": statistics.fmean(load), "rotation": rotation, "closed": statistics.fmean(closed),
@@ -198,12 +199,13 @@ def scenarios(sources=SOURCES):
             "reference_slow": statistics.fmean(best_slow), "load_min": min(load_min),
             "request": statistics.fmean(request), "productive": statistics.fmean(col("ROTATION", "productive_share")),
             "weight": statistics.fmean(weight), "weight_ci": half(weight), "uniform": uniform,
+            "max_age": statistics.fmean(behind), "max_age_ci": math.nan if math.isnan(behind[0]) else half(behind),
             "worst_ratio": statistics.fmean(col("FRESHNESS", "max_norm_age")) / statistics.fmean(col("ROTATION", "max_norm_age")),
             "polls": statistics.fmean(col("FRESHNESS", "polls_per_h")) / statistics.fmean(col("ROTATION", "polls_per_h")),
-            "gap_rotation": max(col("ROTATION", "max_gap_turns")), "gap_freshness": max(col("FRESHNESS", "max_gap_turns")),
+            "gap_rotation": max(col("ROTATION", gap)), "gap_freshness": max(col("FRESHNESS", gap)),
             "frames": (min(col("FRESHNESS", "frames_per_h")), max(col("FRESHNESS", "frames_per_h"))),
-            "gap_h": {p: max(col(p, "max_gap_s")) / 3600 for p in ("ROTATION", "FRESHNESS")},
-            "sweep": max(col("ROTATION", "sweep_frames")), "bound": max(col("FRESHNESS", "bound_turns")),
+            "gap_h": {p: max(max(col(p, name)) for name in waits) / 3600 for p in ("ROTATION", "FRESHNESS")},
+            "sweep": max(col("ROTATION", "sweep_frames")), "bound": max(col("FRESHNESS", bound)),
         })
     return out
 
@@ -215,13 +217,13 @@ def table(name, columns, rows):
 
 def plot_data(rows):
     text = ("% Written by tools/scheduler_comparison.py. Do not edit.\n"
-            f"% Without a duty limit: {', '.join(RUNS_WITHOUT_DUTY)}\n"
-            f"% With 1 % duty: {', '.join(RUNS_WITH_DUTY)}\n")
+            f"% Model version: {VERSION}, {RAW.relative_to(ROOT).as_posix()}\n")
     for duty, suffix in ((0, "Free"), (1, "Duty")):
         part = [r for r in rows if r["duty"] == duty]
         text += table("Closed" + suffix, ("rotation", "closed"), [(r["rotation"], r["closed"]) for r in part])
         text += table("Ratio" + suffix, ("load", "ratio", "ci"), [(r["load"], r["ratio"], r["ratio_ci"]) for r in part])
         text += table("Weight" + suffix, ("load", "gain", "ci"), [(r["load"], r["weight"], r["weight_ci"]) for r in part])
+        text += table("MaxAge" + suffix, ("load", "change", "ci"), [(r["load"], r["max_age"], r["max_age_ci"]) for r in part])
     gaps = []
     for clients in (16, 64, 128):
         part = [r for r in rows if r["clients"] == clients and r["sf"] == "SF7"]
@@ -231,6 +233,12 @@ def plot_data(rows):
     request = statistics.fmean(r["request"] for r in rows if r["sf"] == "SF7")
     curve = [(10 ** (e / 20), learned_load(10 ** (e / 20), request)) for e in range(-20, 41)]
     return text + table("Learned", ("load", "learned"), curve) + f"\\newcommand{{\\LearnedLimit}}{{{-math.log(1 - request):.4f}}}\n"
+
+
+def span(rows, name, base=None):
+    """Range of the decrease in percent that a ratio, or one age over another, gives."""
+    values = [100 * (1 - (r[name] / r[base] if base else r[name])) for r in rows]
+    return f"{round(min(values), 1) + 0.0:.1f} to {round(max(values), 1) + 0.0:.1f} %"
 
 
 def report(rows):
@@ -261,14 +269,25 @@ def report(rows):
         gain, weight = [100 * (1 - r["ratio"]) for r in chosen], [r["weight"] for r in chosen]
         out.append(f"{label}: {len(chosen)} scenarios, load {min(r['load'] for r in chosen):.1f} to {max(r['load'] for r in chosen):.1f}, "
                    f"gain {min(gain):.1f} to {max(gain):.1f} %, rate weight {min(weight):+.1f} to {max(weight):+.1f} points")
+        change = [r["max_age"] for r in chosen if not math.isnan(r["max_age"])]
+        if change:
+            out.append(f"{label}: MAX_AGE minus FRESHNESS {min(change):+.1f} to {max(change):+.1f} % of the age of FRESHNESS, median "
+                       f"{statistics.median(change):+.1f} %, mean lower in {sum(c < 0 for c in change)}, interval below 0 in "
+                       f"{sum(r['max_age'] + r['max_age_ci'] < 0 for r in chosen)}, above 0 in {sum(r['max_age'] - r['max_age_ci'] > 0 for r in chosen)}")
         for sf in ("SF7", "MIXED"):
             part = [r for r in chosen if r["sf"] == sf]
-            span = lambda values: f"{abs(100 * (1 - max(values))):.1f} to {abs(100 * (1 - min(values))):.1f} %"
-            factor = lambda name: span([r[name] for r in part])
+            factor = lambda name: span(part, name)
             below = lambda name, base: "{:+.1f} to {:+.1f} %".format(*sorted(100 * (1 - f(r[name] / r[base] for r in part)) for f in (min, max)))
             out.append(f"{label}, {sf}: gain {below('freshness', 'rotation')}, spacing {factor('spacing')}, allocation {factor('allocation')}, "
                        f"poll rate {factor('rate')}, reference at the same poll rate {below('reference_slow', 'closed')} below the closed form, "
                        f"{below('reference_slow', 'rotation')} below ROTATION and {below('reference', 'freshness')} below FRESHNESS")
+    out.append("1 % duty, 64 and 128 Clients: gain | spacing | allocation | poll rate | spacing and poll rate together | reference below FRESHNESS")
+    for equal in (True, False):
+        for sf in ("SF7", "MIXED"):
+            part = [dict(r, both=r["spacing"] * r["rate"]) for r in rows if r["duty"] and r["clients"] > 16 and r["sf"] == sf
+                    and (r["traffic"] == "HOMOGENEOUS") == equal]
+            out.append(f"{'equal' if equal else 'unequal'} periods, {sf} | " + " | ".join(
+                [span(part, name) for name in ("ratio", "spacing", "allocation", "rate", "both")] + [span(part, "reference", "freshness")]))
     known = [100 * (1 - r["reference"] / r["freshness"]) for r in rows
              if r["duty"] and r["clients"] > 16 and r["traffic"] != "HOMOGENEOUS"]
     out.append(f"1 % duty, 64 and 128 Clients, unequal periods: reference with known periods {min(known):.1f} to {max(known):.1f} % below FRESHNESS")
@@ -280,7 +299,7 @@ def report(rows):
     for clients in (16, 64, 128):
         part = [r for r in rows if r["clients"] == clients and r["sf"] == "SF7"]
         out.append(f"{clients} Clients, SF7: longest gap {max(r['gap_rotation'] for r in part):.0f} sent frames with ROTATION and "
-                   f"{max(r['gap_freshness'] for r in part):.0f} with FRESHNESS, bound {max(r['bound'] for r in part):.0f} from the SFs at the start")
+                   f"{max(r['gap_freshness'] for r in part):.0f} with FRESHNESS, bound {max(r['bound'] for r in part):.0f}")
     heavy = [r for r in rows if r["duty"] and r["clients"] > 16]
     out.append(f"1 % duty, 64 and 128 Clients: interval of the rate weight below 0 in "
                f"{sum(r['weight'] + r['weight_ci'] < 0 for r in heavy)} of {len(heavy)}, above 0 in "
@@ -302,7 +321,7 @@ def main():
     parser.add_argument("--raw", type=Path, help="report on another raw grid and leave the plot data as it is")
     args = parser.parse_args()
     if args.raw:
-        sys.stdout.write(report(scenarios({duty: ("", args.raw.resolve()) for duty in SOURCES})))
+        sys.stdout.write(report(scenarios(args.raw)))
         return
     rows = scenarios()
     text = plot_data(rows)

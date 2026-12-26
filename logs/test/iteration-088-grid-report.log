@@ -1,0 +1,289 @@
+$ python -m tools.experiments.report_tables   # parts on the fixed-SF grid; rows: python tools/freshness_model.py --seeds 1-20 (eecaa77)
+== RQ1 and RQ2, fixed SF, 48 scenarios, 20 seeds, 2 s TX watchdog headroom (MODEL, iteration 088)
+clients,profile,traffic,sf_mix,rotation,freshness,difference,low,high,gain_percent,d_z,holm_p
+16,US_FCC_15_249,HOMOGENEOUS,MIXED,0.889,0.749,-0.140,-0.158,-0.123,15.8,-3.82,9.2e-05
+16,US_FCC_15_249,HOMOGENEOUS,SF7,0.760,0.667,-0.093,-0.097,-0.089,12.2,-10.66,9.2e-05
+16,US_FCC_15_249,LOG_UNIFORM,MIXED,0.996,0.825,-0.172,-0.197,-0.147,17.2,-3.23,9.2e-05
+16,US_FCC_15_249,LOG_UNIFORM,SF7,0.821,0.732,-0.090,-0.107,-0.072,10.9,-2.44,9.2e-05
+16,US_FCC_15_249,POISSON,MIXED,1.505,1.534,0.029,0.003,0.054,-1.9,0.53,0.036
+16,US_FCC_15_249,POISSON,SF7,1.329,1.345,0.016,0.008,0.024,-1.2,0.95,0.00062
+16,US_FCC_15_249,TWO_CLASS,MIXED,0.959,0.787,-0.172,-0.198,-0.146,17.9,-3.06,9.2e-05
+16,US_FCC_15_249,TWO_CLASS,SF7,0.818,0.702,-0.116,-0.124,-0.107,14.1,-6.56,9.2e-05
+64,US_FCC_15_249,HOMOGENEOUS,MIXED,1.960,1.693,-0.267,-0.304,-0.230,13.6,-3.39,9.2e-05
+64,US_FCC_15_249,HOMOGENEOUS,SF7,1.350,1.245,-0.104,-0.110,-0.098,7.7,-8.16,9.2e-05
+64,US_FCC_15_249,LOG_UNIFORM,MIXED,2.274,1.747,-0.527,-0.570,-0.484,23.2,-5.71,9.2e-05
+64,US_FCC_15_249,LOG_UNIFORM,SF7,1.481,1.207,-0.274,-0.283,-0.265,18.5,-13.69,9.2e-05
+64,US_FCC_15_249,POISSON,MIXED,2.786,2.434,-0.352,-0.453,-0.252,12.6,-1.64,9.2e-05
+64,US_FCC_15_249,POISSON,SF7,1.981,1.899,-0.081,-0.100,-0.063,4.1,-2.10,9.2e-05
+64,US_FCC_15_249,TWO_CLASS,MIXED,2.212,1.584,-0.627,-0.667,-0.588,28.4,-7.38,9.2e-05
+64,US_FCC_15_249,TWO_CLASS,SF7,1.531,1.118,-0.413,-0.426,-0.400,27.0,-14.74,9.2e-05
+128,US_FCC_15_249,HOMOGENEOUS,MIXED,3.322,2.762,-0.560,-0.590,-0.530,16.9,-8.64,9.2e-05
+128,US_FCC_15_249,HOMOGENEOUS,SF7,2.132,1.949,-0.182,-0.192,-0.172,8.5,-8.57,9.2e-05
+128,US_FCC_15_249,LOG_UNIFORM,MIXED,3.871,3.032,-0.839,-0.908,-0.770,21.7,-5.69,9.2e-05
+128,US_FCC_15_249,LOG_UNIFORM,SF7,2.502,2.081,-0.421,-0.441,-0.401,16.8,-9.84,9.2e-05
+128,US_FCC_15_249,POISSON,MIXED,4.436,3.556,-0.879,-0.939,-0.820,19.8,-6.93,9.2e-05
+128,US_FCC_15_249,POISSON,SF7,3.002,2.692,-0.310,-0.344,-0.276,10.3,-4.22,9.2e-05
+128,US_FCC_15_249,TWO_CLASS,MIXED,4.027,3.213,-0.814,-0.888,-0.740,20.2,-5.17,9.2e-05
+128,US_FCC_15_249,TWO_CLASS,SF7,2.536,2.035,-0.501,-0.531,-0.471,19.7,-7.78,9.2e-05
+16,ID_920_923,HOMOGENEOUS,MIXED,9.663,7.658,-2.006,-2.315,-1.697,20.8,-3.04,9.2e-05
+16,ID_920_923,HOMOGENEOUS,SF7,7.449,6.523,-0.926,-1.014,-0.839,12.4,-4.95,9.2e-05
+16,ID_920_923,LOG_UNIFORM,MIXED,12.160,9.469,-2.692,-3.219,-2.164,22.1,-2.39,9.2e-05
+16,ID_920_923,LOG_UNIFORM,SF7,8.951,7.694,-1.256,-1.473,-1.039,14.0,-2.71,9.2e-05
+16,ID_920_923,POISSON,MIXED,12.296,9.904,-2.392,-2.803,-1.980,19.5,-2.72,9.2e-05
+16,ID_920_923,POISSON,SF7,9.321,8.134,-1.187,-1.414,-0.961,12.7,-2.45,9.2e-05
+16,ID_920_923,TWO_CLASS,MIXED,11.297,9.035,-2.261,-2.713,-1.809,20.0,-2.34,9.2e-05
+16,ID_920_923,TWO_CLASS,SF7,8.675,7.394,-1.281,-1.426,-1.136,14.8,-4.15,9.2e-05
+64,ID_920_923,HOMOGENEOUS,MIXED,36.042,27.368,-8.674,-9.853,-7.495,24.1,-3.44,9.2e-05
+64,ID_920_923,HOMOGENEOUS,SF7,23.083,19.134,-3.950,-4.268,-3.631,17.1,-5.81,9.2e-05
+64,ID_920_923,LOG_UNIFORM,MIXED,43.652,31.755,-11.897,-13.181,-10.613,27.3,-4.34,9.2e-05
+64,ID_920_923,LOG_UNIFORM,SF7,26.898,21.967,-4.931,-5.447,-4.415,18.3,-4.47,9.2e-05
+64,ID_920_923,POISSON,MIXED,44.083,32.572,-11.511,-12.712,-10.310,26.1,-4.49,9.2e-05
+64,ID_920_923,POISSON,SF7,27.183,22.476,-4.707,-5.217,-4.197,17.3,-4.32,9.2e-05
+64,ID_920_923,TWO_CLASS,MIXED,41.975,31.779,-10.197,-11.616,-8.777,24.3,-3.36,9.2e-05
+64,ID_920_923,TWO_CLASS,SF7,28.017,22.977,-5.040,-5.998,-4.083,18.0,-2.46,9.2e-05
+128,ID_920_923,HOMOGENEOUS,MIXED,69.169,50.534,-18.635,-19.927,-17.342,26.9,-6.75,9.2e-05
+128,ID_920_923,HOMOGENEOUS,SF7,44.694,37.323,-7.371,-7.874,-6.869,16.5,-6.86,9.2e-05
+128,ID_920_923,LOG_UNIFORM,MIXED,84.212,60.268,-23.944,-26.363,-21.525,28.4,-4.63,9.2e-05
+128,ID_920_923,LOG_UNIFORM,SF7,55.030,45.353,-9.676,-10.520,-8.833,17.6,-5.37,9.2e-05
+128,ID_920_923,POISSON,MIXED,84.559,61.082,-23.477,-25.716,-21.238,27.8,-4.91,9.2e-05
+128,ID_920_923,POISSON,SF7,55.536,45.902,-9.634,-10.545,-8.722,17.3,-4.95,9.2e-05
+128,ID_920_923,TWO_CLASS,MIXED,87.339,63.039,-24.300,-28.000,-20.600,27.8,-3.07,9.2e-05
+128,ID_920_923,TWO_CLASS,SF7,57.751,46.093,-11.658,-14.193,-9.122,20.2,-2.15,9.2e-05
+mean_norm_age, seeds 1-20: lower 46, higher 2, interval includes 0 in 0
+mean_over_2T, seeds 1-20: lower 40, higher 2, interval includes 0 in 6
+max_norm_age, seeds 1-20: lower 44, higher 1, interval includes 0 in 3
+max_gap_s, seeds 1-20: lower 0, higher 48, interval includes 0 in 0
+client_tx_s_per_h, seeds 1-20: lower 3, higher 41, interval includes 0 in 4
+gateway_tx_s_per_h, seeds 1-20: lower 13, higher 27, interval includes 0 in 8
+mean_norm_age, seeds 11-20: lower 46, higher 2, interval includes 0 in 0
+mean_over_2T, seeds 11-20: lower 39, higher 1, interval includes 0 in 8
+max_norm_age, seeds 11-20: lower 41, higher 1, interval includes 0 in 6
+max_gap_s, seeds 11-20: lower 0, higher 46, interval includes 0 in 2
+client_tx_s_per_h, seeds 11-20: lower 3, higher 39, interval includes 0 in 6
+gateway_tx_s_per_h, seeds 11-20: lower 11, higher 25, interval includes 0 in 12
+mean_norm_age, Holm p < 0.05: lower 46, higher 2
+== RQ3, demand weight: Freshness Mode minus FR_UNIFORM, and FR_UNIFORM minus Rotation Mode
+no duty rule, unequal periods: weight, Holm over 48 scenarios: lowers the age in 17, raises it in 0; effect +0.7 to +33.3 points of the Rotation Mode age
+no duty rule, unequal periods: FRESHNESS - FR_UNIFORM lower 17, higher 0, interval includes 0 in 1
+no duty rule, unequal periods: FR_UNIFORM - ROTATION lower 7, higher 11, interval includes 0 in 0
+no duty rule, unequal periods: ROTATION age 0.818 to 4.436; time above twice the period, least scenario mean 3.8 %, least run 0.9 %
+no duty rule, unequal periods: FRESHNESS age 0.702 to 3.556; time above twice the period, least scenario mean 1.8 %, least run 0.4 %
+no duty rule, unequal periods: gain over Rotation Mode -1.9 to 28.4 %, median 17.6 %
+no duty rule, equal periods: weight, Holm over 48 scenarios: lowers the age in 0, raises it in 6; effect -2.5 to -0.6 points of the Rotation Mode age
+no duty rule, equal periods: FRESHNESS - FR_UNIFORM lower 0, higher 6, interval includes 0 in 0
+no duty rule, equal periods: FR_UNIFORM - ROTATION lower 6, higher 0, interval includes 0 in 0
+no duty rule, equal periods: ROTATION age 0.760 to 3.322; time above twice the period, least scenario mean 0.6 %, least run 0.3 %
+no duty rule, equal periods: FRESHNESS age 0.667 to 2.762; time above twice the period, least scenario mean 0.2 %, least run 0.0 %
+no duty rule, equal periods: gain over Rotation Mode 7.7 to 16.9 %, median 12.9 %
+1 % duty, 16 Clients: weight, Holm over 48 scenarios: lowers the age in 4, raises it in 0; effect -0.9 to +4.5 points of the Rotation Mode age
+1 % duty, 16 Clients: FRESHNESS - FR_UNIFORM lower 4, higher 0, interval includes 0 in 4
+1 % duty, 16 Clients: FR_UNIFORM - ROTATION lower 8, higher 0, interval includes 0 in 0
+1 % duty, 16 Clients: ROTATION age 7.449 to 12.296; time above twice the period, least scenario mean 68.8 %, least run 59.6 %
+1 % duty, 16 Clients: FRESHNESS age 6.523 to 9.904; time above twice the period, least scenario mean 67.0 %, least run 54.1 %
+1 % duty, 16 Clients: gain over Rotation Mode 12.4 to 22.1 %, median 17.1 %
+1 % duty, 64 and 128 Clients: weight, Holm over 48 scenarios: lowers the age in 0, raises it in 2; effect -1.7 to +0.6 points of the Rotation Mode age
+1 % duty, 64 and 128 Clients: FRESHNESS - FR_UNIFORM lower 0, higher 10, interval includes 0 in 6
+1 % duty, 64 and 128 Clients: FR_UNIFORM - ROTATION lower 16, higher 0, interval includes 0 in 0
+1 % duty, 64 and 128 Clients: ROTATION age 23.083 to 87.339; time above twice the period, least scenario mean 88.1 %, least run 83.2 %
+1 % duty, 64 and 128 Clients: FRESHNESS age 19.134 to 63.039; time above twice the period, least scenario mean 87.8 %, least run 82.8 %
+1 % duty, 64 and 128 Clients: gain over Rotation Mode 16.5 to 28.4 %, median 22.1 %
+== RQ2, longest wait for a poll in any run, first and open wait included (Rotation Mode, Freshness Mode, largest bound R + N - 1)
+16 Clients, SF7: 6, 12, 27 sent frames; at 1 % duty 1.0 h, 2.0 h
+16 Clients, MIXED: 12, 24, 39 sent frames; at 1 % duty 2.0 h, 2.2 h
+64 Clients, SF7: 22, 44, 107 sent frames; at 1 % duty 3.0 h, 5.0 h
+64 Clients, MIXED: 43, 84, 147 sent frames; at 1 % duty 5.0 h, 8.4 h
+128 Clients, SF7: 43, 86, 213 sent frames; at 1 % duty 5.1 h, 10.1 h
+128 Clients, MIXED: 78, 154, 281 sent frames; at 1 % duty 8.1 h, 15.2 h
+Freshness Mode: runs above their bound 0 of 960, largest wait / bound 0.615
+Rotation Mode: runs with a wait above the largest sweep W 222, above N 0 of 960
+ROTATION, no duty rule, unequal periods: Clients without a delivery in the warm-up, any run 0
+ROTATION, no duty rule, equal periods: Clients without a delivery in the warm-up, any run 0
+ROTATION, 1 % duty, 16 Clients: Clients without a delivery in the warm-up, any run 0
+ROTATION, 1 % duty, 64 and 128 Clients: Clients without a delivery in the warm-up, any run 3
+FRESHNESS, no duty rule, unequal periods: Clients without a delivery in the warm-up, any run 1
+FRESHNESS, no duty rule, equal periods: Clients without a delivery in the warm-up, any run 1
+FRESHNESS, 1 % duty, 16 Clients: Clients without a delivery in the warm-up, any run 0
+FRESHNESS, 1 % duty, 64 and 128 Clients: Clients without a delivery in the warm-up, any run 3
+== RQ1 and RQ3, the other rules against Freshness Mode, fixed SF, 20 seeds (MODEL, iteration 088)
+Difference: rule minus Freshness Mode. Holm covers 48 scenarios and six rules. Change in percent of the Freshness Mode age.
+MAX_AGE, no duty rule, unequal periods: lower 0, higher 17, interval includes 0 in 1; mean lower in 0 of 18; Holm lower 0, higher 17; change +1.9 to +412.4 %, median +227.0 %
+MAX_AGE - ROTATION, no duty rule, unequal periods: lower 2, higher 15, interval includes 0 in 1
+MAX_AGE, no duty rule, equal periods: lower 5, higher 0, interval includes 0 in 1; mean lower in 5 of 6; Holm lower 3, higher 0; change -3.3 to +0.0 %, median -1.4 %
+MAX_AGE - ROTATION, no duty rule, equal periods: lower 6, higher 0, interval includes 0 in 0
+MAX_AGE, 1 % duty, 16 Clients: lower 1, higher 4, interval includes 0 in 3; mean lower in 2 of 8; Holm lower 0, higher 3; change -1.1 to +24.1 %, median +1.2 %
+MAX_AGE - ROTATION, 1 % duty, 16 Clients: lower 6, higher 0, interval includes 0 in 2
+MAX_AGE, 1 % duty, 64 and 128 Clients: lower 8, higher 2, interval includes 0 in 6; mean lower in 11 of 16; Holm lower 7, higher 0; change -3.0 to +2.0 %, median -1.4 %
+MAX_AGE - ROTATION, 1 % duty, 64 and 128 Clients: lower 16, higher 0, interval includes 0 in 0
+FR_NO_LEARN, no duty rule, unequal periods: lower 0, higher 17, interval includes 0 in 1; mean lower in 1 of 18; Holm lower 0, higher 17; change -0.2 to +75.5 %, median +33.9 %
+FR_NO_LEARN - ROTATION, no duty rule, unequal periods: lower 4, higher 14, interval includes 0 in 0
+FR_NO_LEARN, no duty rule, equal periods: lower 6, higher 0, interval includes 0 in 0; mean lower in 6 of 6; Holm lower 5, higher 0; change -4.5 to -1.3 %, median -2.1 %
+FR_NO_LEARN - ROTATION, no duty rule, equal periods: lower 6, higher 0, interval includes 0 in 0
+FR_NO_LEARN, 1 % duty, 16 Clients: lower 0, higher 4, interval includes 0 in 4; mean lower in 3 of 8; Holm lower 0, higher 0; change -1.1 to +2.4 %, median +0.5 %
+FR_NO_LEARN - ROTATION, 1 % duty, 16 Clients: lower 8, higher 0, interval includes 0 in 0
+FR_NO_LEARN, 1 % duty, 64 and 128 Clients: lower 7, higher 1, interval includes 0 in 8; mean lower in 11 of 16; Holm lower 0, higher 0; change -1.9 to +1.5 %, median -0.6 %
+FR_NO_LEARN - ROTATION, 1 % duty, 64 and 128 Clients: lower 16, higher 0, interval includes 0 in 0
+FR_COST, no duty rule, unequal periods: lower 1, higher 2, interval includes 0 in 15; mean lower in 7 of 18; Holm lower 0, higher 1; change -0.5 to +2.0 %, median +0.0 %
+FR_COST - ROTATION, no duty rule, unequal periods: lower 16, higher 2, interval includes 0 in 0
+FR_COST, no duty rule, equal periods: lower 0, higher 2, interval includes 0 in 4; mean lower in 2 of 6; Holm lower 0, higher 1; change -0.1 to +2.0 %, median +0.2 %
+FR_COST - ROTATION, no duty rule, equal periods: lower 6, higher 0, interval includes 0 in 0
+FR_COST, 1 % duty, 16 Clients: lower 0, higher 0, interval includes 0 in 8; mean lower in 7 of 8; Holm lower 0, higher 0; change -1.8 to +0.2 %, median -0.2 %
+FR_COST - ROTATION, 1 % duty, 16 Clients: lower 8, higher 0, interval includes 0 in 0
+FR_COST, 1 % duty, 64 and 128 Clients: lower 0, higher 2, interval includes 0 in 14; mean lower in 3 of 16; Holm lower 0, higher 0; change -1.1 to +2.6 %, median +0.7 %
+FR_COST - ROTATION, 1 % duty, 64 and 128 Clients: lower 16, higher 0, interval includes 0 in 0
+FR_UNIFORM, no duty rule, unequal periods: lower 0, higher 17, interval includes 0 in 1; mean lower in 0 of 18; Holm lower 0, higher 17; change +0.9 to +37.1 %, median +25.9 %
+FR_UNIFORM - ROTATION, no duty rule, unequal periods: lower 7, higher 11, interval includes 0 in 0
+FR_UNIFORM, no duty rule, equal periods: lower 6, higher 0, interval includes 0 in 0; mean lower in 6 of 6; Holm lower 6, higher 0; change -3.0 to -0.7 %, median -1.6 %
+FR_UNIFORM - ROTATION, no duty rule, equal periods: lower 6, higher 0, interval includes 0 in 0
+FR_UNIFORM, 1 % duty, 16 Clients: lower 0, higher 4, interval includes 0 in 4; mean lower in 1 of 8; Holm lower 0, higher 2; change -1.0 to +5.1 %, median +1.9 %
+FR_UNIFORM - ROTATION, 1 % duty, 16 Clients: lower 8, higher 0, interval includes 0 in 0
+FR_UNIFORM, 1 % duty, 64 and 128 Clients: lower 10, higher 0, interval includes 0 in 6; mean lower in 15 of 16; Holm lower 2, higher 0; change -2.1 to +0.8 %, median -1.5 %
+FR_UNIFORM - ROTATION, 1 % duty, 64 and 128 Clients: lower 16, higher 0, interval includes 0 in 0
+FR_NO_REVISIT, no duty rule, unequal periods: lower 9, higher 2, interval includes 0 in 7; mean lower in 13 of 18; Holm lower 6, higher 2; change -2.0 to +3.3 %, median -0.5 %
+FR_NO_REVISIT - ROTATION, no duty rule, unequal periods: lower 16, higher 2, interval includes 0 in 0
+FR_NO_REVISIT, no duty rule, equal periods: lower 0, higher 0, interval includes 0 in 6; mean lower in 5 of 6; Holm lower 0, higher 0; change -0.2 to +0.4 %, median -0.1 %
+FR_NO_REVISIT - ROTATION, no duty rule, equal periods: lower 6, higher 0, interval includes 0 in 0
+FR_NO_REVISIT, 1 % duty, 16 Clients: lower 1, higher 0, interval includes 0 in 7; mean lower in 6 of 8; Holm lower 0, higher 0; change -1.2 to +0.9 %, median -0.6 %
+FR_NO_REVISIT - ROTATION, 1 % duty, 16 Clients: lower 8, higher 0, interval includes 0 in 0
+FR_NO_REVISIT, 1 % duty, 64 and 128 Clients: lower 1, higher 1, interval includes 0 in 14; mean lower in 7 of 16; Holm lower 0, higher 0; change -1.4 to +1.6 %, median +0.1 %
+FR_NO_REVISIT - ROTATION, 1 % duty, 64 and 128 Clients: lower 16, higher 0, interval includes 0 in 0
+FR_NO_GUARD, no duty rule, unequal periods: lower 8, higher 2, interval includes 0 in 8; mean lower in 15 of 18; Holm lower 5, higher 1; change -2.3 to +1.1 %, median -0.3 %
+FR_NO_GUARD - ROTATION, no duty rule, unequal periods: lower 16, higher 2, interval includes 0 in 0
+FR_NO_GUARD, no duty rule, equal periods: lower 0, higher 2, interval includes 0 in 4; mean lower in 2 of 6; Holm lower 0, higher 1; change -0.1 to +0.8 %, median +0.2 %
+FR_NO_GUARD - ROTATION, no duty rule, equal periods: lower 6, higher 0, interval includes 0 in 0
+FR_NO_GUARD, 1 % duty, 16 Clients: lower 1, higher 1, interval includes 0 in 6; mean lower in 3 of 8; Holm lower 0, higher 0; change -2.0 to +1.1 %, median +0.2 %
+FR_NO_GUARD - ROTATION, 1 % duty, 16 Clients: lower 8, higher 0, interval includes 0 in 0
+FR_NO_GUARD, 1 % duty, 64 and 128 Clients: lower 0, higher 15, interval includes 0 in 1; mean lower in 0 of 16; Holm lower 0, higher 13; change +2.5 to +15.2 %, median +6.6 %
+FR_NO_GUARD - ROTATION, 1 % duty, 64 and 128 Clients: lower 16, higher 0, interval includes 0 in 0
+MAX_AGE - FRESHNESS, max_norm_age, no duty rule, unequal periods: lower 1, higher 16, interval includes 0 in 1
+MAX_AGE - FRESHNESS, max_norm_age, no duty rule, equal periods: lower 4, higher 1, interval includes 0 in 1
+MAX_AGE - FRESHNESS, max_norm_age, 1 % duty, 16 Clients: lower 2, higher 4, interval includes 0 in 2
+MAX_AGE - FRESHNESS, max_norm_age, 1 % duty, 64 and 128 Clients: lower 15, higher 0, interval includes 0 in 1
+MAX_AGE - FRESHNESS, max_gap_s, no duty rule, unequal periods: lower 1, higher 17, interval includes 0 in 0
+MAX_AGE - FRESHNESS, max_gap_s, no duty rule, equal periods: lower 1, higher 5, interval includes 0 in 0
+MAX_AGE - FRESHNESS, max_gap_s, 1 % duty, 16 Clients: lower 0, higher 8, interval includes 0 in 0
+MAX_AGE - FRESHNESS, max_gap_s, 1 % duty, 64 and 128 Clients: lower 12, higher 3, interval includes 0 in 1
+MAX_AGE - FRESHNESS, client_tx_s_per_h, no duty rule, unequal periods: lower 18, higher 0, interval includes 0 in 0
+MAX_AGE - FRESHNESS, client_tx_s_per_h, no duty rule, equal periods: lower 3, higher 2, interval includes 0 in 1
+MAX_AGE - FRESHNESS, client_tx_s_per_h, 1 % duty, 16 Clients: lower 5, higher 0, interval includes 0 in 3
+MAX_AGE - FRESHNESS, client_tx_s_per_h, 1 % duty, 64 and 128 Clients: lower 6, higher 0, interval includes 0 in 10
+== Finite window, 1 % duty: mean normalized age in eight equal parts of the measured time, 20 seeds (MODEL, iteration 088)
+Slope: last two parts minus first two parts, percent of the mean, with the interval over seeds.
+168 h, 128 HOMOGENEOUS MIXED ROTATION: mean 69.17; 68.4 68.3 68.0 67.8 68.7 69.8 71.2 71.1; slope +4.1 [-1.9, 10.0] %
+168 h, 128 HOMOGENEOUS MIXED FRESHNESS: mean 50.53; 50.8 49.5 49.0 49.5 51.1 50.8 51.3 52.0; slope +3.0 [-0.3, 6.3] %
+168 h, 128 HOMOGENEOUS SF7 ROTATION: mean 44.69; 45.4 45.0 44.2 44.7 44.5 45.4 45.1 43.3; slope -2.3 [-7.6, 3.0] %
+168 h, 128 HOMOGENEOUS SF7 FRESHNESS: mean 37.32; 38.6 37.1 36.7 37.6 36.7 37.3 37.7 37.0; slope -1.3 [-3.4, 0.9] %
+168 h, 128 LOG_UNIFORM MIXED ROTATION: mean 84.21; 82.5 82.0 82.4 81.9 83.9 87.7 86.9 86.3; slope +5.2 [0.5, 9.9] %
+168 h, 128 LOG_UNIFORM MIXED FRESHNESS: mean 60.27; 59.8 59.1 57.9 58.9 60.8 61.1 62.0 62.7; slope +4.8 [1.4, 8.2] %
+168 h, 128 LOG_UNIFORM SF7 ROTATION: mean 55.03; 56.9 55.2 54.7 55.3 54.0 57.0 54.4 52.8; slope -4.6 [-10.3, 1.2] %
+168 h, 128 LOG_UNIFORM SF7 FRESHNESS: mean 45.35; 46.3 45.2 45.3 44.9 45.0 45.5 45.9 44.8; slope -0.9 [-3.1, 1.3] %
+168 h, 128 POISSON MIXED ROTATION: mean 84.56; 83.0 83.1 83.4 82.0 84.0 86.7 86.8 87.6; slope +4.8 [-0.5, 10.2] %
+168 h, 128 POISSON MIXED FRESHNESS: mean 61.08; 60.8 60.1 58.4 59.1 60.8 62.5 63.1 63.8; slope +4.9 [1.9, 8.0] %
+168 h, 128 POISSON SF7 ROTATION: mean 55.54; 57.5 55.7 55.2 55.8 54.5 57.5 54.9 53.3; slope -4.5 [-10.2, 1.1] %
+168 h, 128 POISSON SF7 FRESHNESS: mean 45.90; 47.0 46.3 45.8 45.6 45.5 45.5 46.4 45.1; slope -1.9 [-4.9, 1.2] %
+168 h, 128 TWO_CLASS MIXED ROTATION: mean 87.34; 90.0 86.0 83.0 87.4 84.9 90.9 91.8 84.7; slope +0.3 [-9.7, 10.2] %
+168 h, 128 TWO_CLASS MIXED FRESHNESS: mean 63.04; 63.9 61.9 61.1 60.7 61.8 63.6 65.4 65.8; slope +4.3 [-0.7, 9.4] %
+168 h, 128 TWO_CLASS SF7 ROTATION: mean 57.75; 62.7 56.2 55.6 58.3 58.4 58.5 56.3 56.0; slope -5.6 [-15.6, 4.3] %
+168 h, 128 TWO_CLASS SF7 FRESHNESS: mean 46.09; 48.1 46.7 46.2 45.6 45.8 45.5 45.6 45.4; slope -4.1 [-7.2, -0.9] %
+336 h, 128 POISSON MIXED ROTATION: mean 87.29; 82.7 85.3 87.2 89.5 90.1 87.5 86.7 89.4; slope +4.6 [0.8, 8.4] %
+336 h, 128 POISSON MIXED FRESHNESS: mean 63.67; 58.8 61.6 63.5 63.9 64.9 65.3 65.8 65.7; slope +8.6 [6.2, 11.1] %
+336 h, 128 TWO_CLASS MIXED ROTATION: mean 89.60; 85.2 87.9 88.2 88.4 90.8 92.2 92.0 92.0; slope +6.0 [0.7, 11.4] %
+336 h, 128 TWO_CLASS MIXED FRESHNESS: mean 65.24; 60.9 62.7 65.6 66.7 66.0 66.5 66.4 67.1; slope +7.5 [4.9, 10.1] %
+336 h, 128 TWO_CLASS SF7 ROTATION: mean 56.11; 56.9 58.5 56.2 57.0 55.2 53.3 56.2 55.6; slope -3.2 [-11.2, 4.7] %
+336 h, 128 TWO_CLASS SF7 FRESHNESS: mean 45.59; 45.9 45.6 45.5 46.0 45.4 45.8 44.7 45.8; slope -1.1 [-3.0, 0.7] %
+336 h, 128 POISSON MIXED: Freshness Mode minus Rotation Mode -23.61 [-25.47, -21.76], -27.1 %
+336 h, 128 TWO_CLASS MIXED: Freshness Mode minus Rotation Mode -24.36 [-27.63, -21.09], -27.2 %
+336 h, 128 TWO_CLASS SF7: Freshness Mode minus Rotation Mode -10.52 [-12.06, -8.97], -18.7 %
+== Replacement of an uncommitted sample (ERR-109): age with it minus age without it, 64 Clients, mixed SFs (MODEL, iteration 088)
+US_FCC_15_249,TWO_CLASS,ROTATION: 4.475, 2.212, -2.263 [-2.388, -2.139], -50.6 %
+US_FCC_15_249,TWO_CLASS,FRESHNESS: 3.211, 1.584, -1.627 [-1.735, -1.519], -50.7 %
+US_FCC_15_249,LOG_UNIFORM,ROTATION: 4.840, 2.274, -2.566 [-2.769, -2.364], -53.0 %
+US_FCC_15_249,LOG_UNIFORM,FRESHNESS: 3.877, 1.747, -2.131 [-2.350, -1.911], -54.9 %
+US_FCC_15_249,POISSON,ROTATION: 5.184, 2.786, -2.398 [-2.597, -2.200], -46.3 %
+US_FCC_15_249,POISSON,FRESHNESS: 4.853, 2.434, -2.419 [-2.645, -2.193], -49.8 %
+ID_920_923,TWO_CLASS,ROTATION: 104.783, 41.975, -62.807 [-64.966, -60.649], -59.9 %
+ID_920_923,TWO_CLASS,FRESHNESS: 92.215, 31.779, -60.436 [-62.678, -58.194], -65.5 %
+ID_920_923,LOG_UNIFORM,ROTATION: 108.391, 43.652, -64.739 [-69.472, -60.006], -59.7 %
+ID_920_923,LOG_UNIFORM,FRESHNESS: 91.931, 31.755, -60.176 [-64.599, -55.753], -65.5 %
+ID_920_923,POISSON,ROTATION: 108.889, 44.083, -64.806 [-69.627, -59.986], -59.5 %
+ID_920_923,POISSON,FRESHNESS: 92.872, 32.572, -60.300 [-64.793, -55.808], -64.9 %
+
+$ python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-runs.csv.gz
+Closed forms are ANALYTICAL. Ages are MODEL results, 20 seeds for each scenario.
+space, alloc: age decrease of an idealized rule at one common poll rate. rate: change of the closed form from the
+poll rate of ROTATION to that of FRESHNESS. None of the three is a measured cause. ref: at the poll rate of FRESHNESS.
+scenario                                 load     ROT  closed  err %   FRESH     ref gain % space % alloc % rate % weight  polls  worst
+16 no duty HOMOGENEOUS MIXED             0.45   0.889   0.918   +3.2   0.749   0.796   15.8    21.7     0.7    4.1   -1.3  1.099  0.812
+16 no duty HOMOGENEOUS SF7               0.30   0.760   0.758   -0.4   0.667   0.690   12.2    18.9     0.0    3.5   -0.7  1.125  0.864
+16 no duty LOG_UNIFORM MIXED             0.58   0.996   1.040   +4.4   0.825   0.786   17.2    21.3    24.4    6.3  +29.5  1.149  0.712
+16 no duty LOG_UNIFORM SF7               0.37   0.821   0.818   -0.3   0.732   0.687   10.9    18.9    22.5    4.0  +23.2  1.125  0.803
+16 no duty POISSON MIXED                 0.58   1.505   1.540   +2.3   1.534   1.285   -1.9    21.3    24.4    4.4  +13.8  1.151  1.048
+16 no duty POISSON SF7                   0.37   1.329   1.318   -0.8   1.345   1.187   -1.2    18.9    22.5    2.5   +9.3  1.125  1.032
+16 no duty TWO_CLASS MIXED               0.54   0.959   0.995   +3.8   0.787   0.738   17.9    21.2    34.6    4.8  +22.7  1.109  0.689
+16 no duty TWO_CLASS SF7                 0.36   0.818   0.811   -0.8   0.702   0.657   14.1    18.9    34.7    4.0  +22.1  1.125  0.718
+64 no duty HOMOGENEOUS MIXED             1.76   1.960   2.179  +11.2   1.693   1.650   13.6    23.4     1.9    6.7   -1.5  1.095  0.839
+64 no duty HOMOGENEOUS SF7               1.10   1.350   1.400   +3.7   1.245   1.212    7.7    18.9     0.0    1.9   -0.6  1.031  0.931
+64 no duty LOG_UNIFORM MIXED             2.11   2.274   2.539  +11.6   1.747   1.553   23.2    23.6    25.4    7.5  +14.2  1.104  0.781
+64 no duty LOG_UNIFORM SF7               1.27   1.481   1.542   +4.1   1.207   1.129   18.5    18.9    24.4    2.0  +24.1  1.031  0.755
+64 no duty POISSON MIXED                 2.12   2.786   3.051   +9.5   2.434   2.055   12.6    23.6    25.4    6.5  +29.0  1.107  0.793
+64 no duty POISSON SF7                   1.27   1.981   2.042   +3.1   1.899   1.629    4.1    18.9    24.4    1.5  +27.7  1.031  0.910
+64 no duty TWO_CLASS MIXED               2.15   2.212   2.450  +10.8   1.584   1.419   28.4    22.0    34.6    6.6  +12.6  1.090  0.732
+64 no duty TWO_CLASS SF7                 1.33   1.531   1.588   +3.7   1.118   1.069   27.0    18.9    34.7    2.0  +19.5  1.031  0.632
+128 no duty HOMOGENEOUS MIXED            3.43   3.322   3.712  +11.7   2.762   2.658   16.9    23.1     1.7    9.7   -2.5  1.128  1.014
+128 no duty HOMOGENEOUS SF7              2.15   2.132   2.244   +5.2   1.949   1.907    8.5    18.9     0.0    0.6   -1.6  1.008  0.925
+128 no duty LOG_UNIFORM MIXED            4.16   3.871   4.324  +11.7   3.032   2.517   21.7    22.6    25.9    7.3   +5.8  1.090  0.901
+128 no duty LOG_UNIFORM SF7              2.64   2.502   2.641   +5.6   2.081   1.799   16.8    18.9    25.1    0.6  +12.9  1.008  0.825
+128 no duty POISSON MIXED                4.22   4.436   4.878  +10.0   3.556   3.067   19.8    22.6    25.9    5.8  +23.3  1.079  0.842
+128 no duty POISSON SF7                  2.64   3.002   3.141   +4.6   2.692   2.299   10.3    18.9    25.1    0.5  +33.3  1.008  0.854
+128 no duty TWO_CLASS MIXED              4.28   4.027   4.495  +11.6   3.213   2.325   20.2    22.9    35.7    7.1   +0.7  1.087  0.810
+128 no duty TWO_CLASS SF7                2.68   2.536   2.670   +5.3   2.035   1.650   19.7    18.9    34.7    0.6   +6.7  1.008  0.789
+16 1 % duty HOMOGENEOUS MIXED            9.66   9.663   9.150   -5.3   7.658   6.673   20.8    21.7     0.7    6.9   +0.2  1.078  0.713
+16 1 % duty HOMOGENEOUS SF7              6.94   7.449   6.090  -18.2   6.523   4.729   12.4    18.9     0.0    6.2   -0.9  1.073  0.877
+16 1 % duty LOG_UNIFORM MIXED           12.32  12.160  11.505   -5.4   9.469   6.449   22.1    21.3    24.4    7.8   +0.6  1.090  0.756
+16 1 % duty LOG_UNIFORM SF7              8.41   8.951   7.274  -18.7   7.694   4.549   14.0    18.9    22.5    4.5   +2.3  1.051  0.836
+16 1 % duty POISSON MIXED               12.16  12.296  11.881   -3.4   9.904   6.784   19.5    21.3    24.4    8.5   +3.4  1.104  0.785
+16 1 % duty POISSON SF7                  8.24   9.321   7.637  -18.1   8.134   4.959   12.7    18.9    22.5    4.3   +4.5  1.052  0.848
+16 1 % duty TWO_CLASS MIXED             11.44  11.297  10.556   -6.6   9.035   5.321   20.0    21.2    34.6    5.9   +0.8  1.064  0.796
+16 1 % duty TWO_CLASS SF7                7.83   8.675   6.811  -21.5   7.394   3.756   14.8    18.9    34.7    2.7   +4.0  1.030  0.812
+64 1 % duty HOMOGENEOUS MIXED           37.55  36.042  35.982   -0.2  27.368  24.987   24.1    23.4     1.9    7.7   -1.6  1.086  0.562
+64 1 % duty HOMOGENEOUS SF7             26.59  23.083  21.876   -5.2  19.134  17.457   17.1    18.9     0.0    2.2   -0.9  1.023  0.744
+64 1 % duty LOG_UNIFORM MIXED           43.91  43.652  42.609   -2.4  31.755  22.382   27.3    23.6    25.4    8.2   -0.1  1.090  0.594
+64 1 % duty LOG_UNIFORM SF7             30.70  26.898  25.178   -6.4  21.967  15.417   18.3    18.9    24.4    1.6   -0.5  1.016  0.789
+64 1 % duty POISSON MIXED               44.23  44.083  43.391   -1.6  32.572  22.806   26.1    23.6    25.4    9.0   -1.4  1.102  0.608
+64 1 % duty POISSON SF7                 30.76  27.183  25.731   -5.3  22.476  15.865   17.3    18.9    24.4    2.2   -0.2  1.023  0.803
+64 1 % duty TWO_CLASS MIXED             44.76  41.975  40.691   -3.1  31.779  19.608   24.3    22.0    34.6    6.5   +0.6  1.070  0.691
+64 1 % duty TWO_CLASS SF7               32.21  28.017  26.388   -5.8  22.977  13.927   18.0    18.9    34.7    2.1   -0.8  1.022  0.800
+128 1 % duty HOMOGENEOUS MIXED          72.95  69.169  68.411   -1.1  50.534  45.685   26.9    23.1     1.7   11.8   -1.3  1.135  0.590
+128 1 % duty HOMOGENEOUS SF7            52.27  44.694  42.497   -4.9  37.323  34.509   16.5    18.9     0.0    0.2   -1.7  1.002  0.660
+128 1 % duty LOG_UNIFORM MIXED          87.59  84.212  80.575   -4.3  60.268  41.205   28.4    22.6    25.9   11.2   -1.2  1.127  0.580
+128 1 % duty LOG_UNIFORM SF7            64.04  55.030  51.960   -5.6  45.353  31.694   17.6    18.9    25.1    0.3   -1.5  1.003  0.794
+128 1 % duty POISSON MIXED              87.49  84.559  80.980   -4.2  61.082  41.701   27.8    22.6    25.9   11.0   -1.5  1.126  0.569
+128 1 % duty POISSON SF7                64.04  55.536  52.460   -5.5  45.902  32.293   17.3    18.9    25.1   -0.0   -1.2  1.000  0.776
+128 1 % duty TWO_CLASS MIXED            90.57  87.339  84.736   -3.0  63.039  37.213   27.8    22.9    35.7   11.6   -0.7  1.132  0.579
+128 1 % duty TWO_CLASS SF7              65.19  57.751  52.888   -8.4  46.093  28.278   20.2    18.9    34.7   -0.1   -1.5  0.999  0.690
+closed form, no duty rule: median |error| 4.5 %, range -0.8 to +11.7 %
+closed form, 1 % duty: median |error| 5.3 %, range -21.5 to -0.2 %
+closed form, all: median |error| 5.2 %
+lower mean age with FRESHNESS: 46 of 48, interval below 1: 46, above 1: 2
+older worst Client with FRESHNESS: 3 of 48
+no duty rule, unequal periods: 18 scenarios, load 0.4 to 4.3, gain -1.9 to 28.4 %, rate weight +0.7 to +33.3 points
+no duty rule, unequal periods, SF7: gain -1.2 to +27.0 %, spacing 18.9 to 18.9 %, allocation 22.5 to 34.7 %, poll rate 0.5 to 4.0 %, reference at the same poll rate +8.4 to +37.9 % below the closed form, +9.1 to +34.6 % below ROTATION and +4.4 to +18.9 % below FRESHNESS
+no duty rule, unequal periods, MIXED: gain -1.9 to +28.4 %, spacing 21.2 to 23.6 %, allocation 24.4 to 35.7 %, poll rate 4.4 to 7.5 %, reference at the same poll rate +13.9 to +44.8 % below the closed form, +11.9 to +38.3 % below ROTATION and +4.6 to +27.6 % below FRESHNESS
+no duty rule, equal periods: 6 scenarios, load 0.3 to 3.4, gain 7.7 to 16.9 %, rate weight -2.5 to -0.6 points
+no duty rule, equal periods, SF7: gain +7.7 to +12.2 %, spacing 18.9 to 18.9 %, allocation 0.0 to 0.0 %, poll rate 0.6 to 3.5 %, reference at the same poll rate +6.0 to +14.5 % below the closed form, +6.3 to +10.0 % below ROTATION and -3.5 to +2.7 % below FRESHNESS
+no duty rule, equal periods, MIXED: gain +13.6 to +16.9 %, spacing 21.7 to 23.4 %, allocation 0.7 to 1.9 %, poll rate 4.1 to 9.7 %, reference at the same poll rate +9.9 to +21.0 % below the closed form, +7.1 to +11.7 % below ROTATION and -6.3 to +3.7 % below FRESHNESS
+1 % duty, 16 Clients: 8 scenarios, load 6.9 to 12.3, gain 12.4 to 22.1 %, rate weight -0.9 to +4.5 points
+1 % duty, 16 Clients, SF7: gain +12.4 to +14.8 %, spacing 18.9 to 18.9 %, allocation 0.0 to 34.7 %, poll rate 2.7 to 6.2 %, reference at the same poll rate +17.3 to +43.4 % below the closed form, +32.4 to +55.6 % below ROTATION and +27.5 to +49.2 % below FRESHNESS
+1 % duty, 16 Clients, MIXED: gain +19.5 to +22.1 %, spacing 21.2 to 21.7 %, allocation 0.7 to 34.6 %, poll rate 5.9 to 8.5 %, reference at the same poll rate +21.4 to +46.3 % below the closed form, +25.6 to +49.9 % below ROTATION and +12.9 to +41.1 % below FRESHNESS
+1 % duty, 64 and 128 Clients: 16 scenarios, load 26.6 to 90.6, gain 16.5 to 28.4 %, rate weight -1.7 to +0.6 points
+1 % duty, 64 and 128 Clients, SF7: gain +16.5 to +20.2 %, spacing 18.9 to 18.9 %, allocation 0.0 to 34.7 %, poll rate 0.1 to 2.2 %, reference at the same poll rate +18.4 to +46.6 % below the closed form, +22.6 to +51.1 % below ROTATION and +7.5 to +39.4 % below FRESHNESS
+1 % duty, 64 and 128 Clients, MIXED: gain +24.1 to +28.4 %, spacing 22.0 to 23.6 %, allocation 1.7 to 35.7 %, poll rate 6.5 to 11.8 %, reference at the same poll rate +24.2 to +50.3 % below the closed form, +24.8 to +51.8 % below ROTATION and +8.7 to +41.0 % below FRESHNESS
+1 % duty, 64 and 128 Clients, unequal periods: reference with known periods 29.4 to 41.0 % below FRESHNESS
+1 % duty, 128 Clients, SF7: 9.5 to 10.2 sent frames per hour, longest gap 5.1 h with ROTATION and 10.1 h with FRESHNESS
+16 Clients, SF7: longest gap 6 sent frames with ROTATION and 12 with FRESHNESS, bound 27 from the SFs at the start
+64 Clients, SF7: longest gap 22 sent frames with ROTATION and 44 with FRESHNESS, bound 107 from the SFs at the start
+128 Clients, SF7: longest gap 43 sent frames with ROTATION and 86 with FRESHNESS, bound 213 from the SFs at the start
+1 % duty, 64 and 128 Clients: interval of the rate weight below 0 in 10 of 16, above 0 in 0
+1 % duty, 64 and 128 Clients: the Client that reports least often has 2.2 samples or more in the mean poll interval of ROTATION
+SF7: Request success 0.808, productive share at 1 % duty with 64 and 128 Clients 0.752 to 0.758, polls 0.999 to 1.125 times ROTATION
+MIXED: Request success 0.782, productive share at 1 % duty with 64 and 128 Clients 0.704 to 0.720, polls 1.064 to 1.151 times ROTATION
+Exit code: 0

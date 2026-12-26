@@ -11,7 +11,7 @@ These commands read `logs/test` and run no model. Each takes less than five seco
 | Result | Command | Expected output |
 |---|---|---|
 | Every comparison of the two modes, with intervals | `python -m tools.experiments.report_tables` | One part for each research question and model. `test_experiment_report_tables.py` pins the quoted values. |
-| Closed form against the model, fixed SFs | `python tools/scheduler_comparison.py --raw logs/test/iteration-087-slot-times-raw.csv.gz` | The body of `iteration-087-slot-times.log` |
+| Closed form against the model, fixed SFs | `python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-runs.csv.gz` | The second part of `iteration-088-grid-report.log` |
 | All scheduling and SF rules, adaptive SFs | The two commands below | `iteration-066-results-summary.txt`, byte for byte |
 | State machines on the host | `python tools/experiments/host/parse_hostexp.py logs/test/iteration-066-host-full.log --runs runs.csv --summary summary.csv` | `iteration-066-host-runs.csv` and `iteration-066-host-summary.csv`, byte for byte |
 | Claim matrix | `python -m tools.experiments.claims --check` | No output, exit code 0 |
@@ -25,7 +25,8 @@ python -m tools.experiments.summarize .pio/replay066
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
-| Fixed SFs, 48 scenarios | `python tools/freshness_model.py --seeds 1-20 --policies ROTATION FRESHNESS FR_UNIFORM --jobs 2 --raw grid.csv` | About 7 min, estimated from one seed | The rows of `iteration-087-slot-times-raw.csv.gz`. Seed 1 was repeated and is equal except for the host times. |
+| Fixed SFs, 48 scenarios | `python tools/freshness_model.py --seeds 1-20 --jobs 3 --raw grid.csv` | 22 min with three jobs | The rows of `iteration-088-grid-runs.csv.gz` in another order, except for the host times. `--nominal-airtime` leaves out the 2 s transmit reserve. It then gives the rows of `iteration-087-slot-times-raw.csv.gz`. |
+| The same, 336 h | `python tools/freshness_model.py --seeds 1-20 --jobs 3 --hours-scale 2 --policies ROTATION FRESHNESS --only 128:ID_920_923:TWO_CLASS:SF7 128:ID_920_923:TWO_CLASS:MIXED 128:ID_920_923:POISSON:MIXED --raw steady.csv` | 1 min with three jobs | The rows of `iteration-088-steady-runs.csv.gz` |
 | Adaptive SFs, 1 % duty, 128 Clients | `python -m tools.experiments.runner tools/experiments/configs/iteration_073_rotation_freshness.json --out .pio/exp/073 --jobs 2` | 4 s | `stats.csv` with the means and intervals of `iteration-073-model-stats.csv` |
 | Population and restart | `python -m tools.experiments.runner tools/experiments/configs/iteration_076_duty_population.json --out .pio/exp/076 --jobs 2` | 5 s | `stats.csv` with the means and intervals of `iteration-076-model-stats.csv` |
 | Adaptive SFs, the four plans of iteration 066 | The commands below | 25 min in the first recorded run, not repeated here | The archive in `iteration-066-experiments` |
