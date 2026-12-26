@@ -97,17 +97,15 @@ While all Clients fit in one frame, both modes choose the same group.
 ## Main result
 
 The model has 48 scenarios with 16, 64 or 128 Clients, 20 seeds each. All
-95 % intervals exclude zero. Values with a duty limit are nominal, without the
-2 s reserve of the firmware.
-[Log](logs/test/iteration-087-slot-times.log)
-
-<!-- GAP w2-headroom: rows at 1 % duty here, and the 1 % statements and 48-scenario counts of this page -->
+95 % intervals exclude zero. The fixed-SF grid keeps the firmware's 2 s
+transmit reserve.
+[Log](logs/test/iteration-088-grid-report.log)
 
 | Scenarios | Lower age with | Age, Freshness Mode | Age, Rotation Mode |
 |---|---|---:|---:|
 | 24 without a duty limit | Freshness Mode in 22, Rotation Mode in 2 | 0.667 to 3.556 | 0.760 to 4.436 |
-| 8 at 1 % duty (nominal), 16 Clients | Freshness Mode in 8 | 6.417 to 9.462 | 7.238 to 11.680 |
-| 16 at 1 % duty (nominal), 64 and 128 Clients | Freshness Mode in 16 | 18.654 to 62.976 | 22.906 to 82.616 |
+| 8 at 1 % duty, 16 Clients | Freshness Mode in 8 | 6.523 to 9.904 | 7.449 to 12.296 |
+| 16 at 1 % duty, 64 and 128 Clients | Freshness Mode in 16 | 19.134 to 63.039 | 23.083 to 87.339 |
 
 Freshness Mode loses or does not help in these cases:
 
@@ -117,8 +115,10 @@ Freshness Mode loses or does not help in these cases:
   1.602 against 1.478.
 - Under a duty limit `ALOHA`, in which Clients send at random without schedule
   or acknowledgment, had a much lower age: 2.34 against 53.07 with 128 Clients
-  at 1 % (nominal) and a fixed SF for each link. At 1 % with 64 or 128 Clients
-  the data are tens of periods old in both modes.
+  at 1 % (nominal) and a fixed SF for each link in the iteration 066 model.
+  In the iteration 088 grid at 1 % with 64 or 128 Clients the data are tens of
+  periods old in both modes. Longest-age-first had a lower mean than Freshness
+  Mode in 11 of those 16 scenarios.
 - A rule that knows the reporting periods had a lower age in all six scenarios
   of the baseline study in which every Client answered. Freshness Mode was
   3.3 to 48.0 % older.
@@ -129,8 +129,9 @@ Freshness Mode loses or does not help in these cases:
   return the others were younger than with the rotation in all eight scenarios.
 - Without a duty limit 61 to 86 % of the gain over a simpler rule with one
   estimate came from the weight for the reporting rate, which raised the age in
-  seconds. At 1 % duty no gain over that rule was shown. A benefit of the second
-  estimate is not shown.
+  seconds. Those baseline comparisons detected no difference in normalized age
+  at 1 % duty. In the separate fixed-SF grid, the weight lowered normalized age
+  in 4 of 8 scenarios with 16 Clients at 1 % duty.
   [First study](logs/test/iteration-088-baselines-summary.txt),
   [second study](logs/test/iteration-088-second-summary.txt)
 

@@ -10,15 +10,14 @@ or in `git show 0f961f8:docs/en/ERROR_LOG.md`.
 
 ## Rules
 
-- Add a new entry at the end in the [form](#entry-form) below, and its index
-  row.
+- Add a new entry at the end in the [form](#entry-form) below.
 - Severity: `CRITICAL` unsafe or uncontrolled transmission, data
   corruption, no boot. `HIGH` radio link or protocol fails. `MEDIUM`
   degraded or failed recovery. `LOW` diagnostics and documents.
 - Status: `OPEN`, `FIXED — UNVERIFIED`, `CLOSED — VERIFIED`, `WONTFIX`
   with a reason.
 - Add a status note when the state changes, and update the two tables
-  and the index status below. Move closed entries older than about five
+  and the entry status below. Move closed entries older than about five
   iterations to the index. The top of this page then names the commit that has
   their full text (ADR-110). ERR-039 and ERR-040 were never assigned.
 
@@ -270,3 +269,28 @@ moves the ranges at 1 % duty by at most 1.2 points.
 [After](../../logs/test/iteration-087-model-green.log) ·
 [Archive comparison](../../logs/test/iteration-087-model-archive.log) ·
 [Rerun with slot times](../../logs/test/iteration-087-slot-times.log)
+
+## ERR-165 — The host models omitted the firmware transmit reserve
+
+Severity MEDIUM. Status CLOSED — VERIFIED on the host.
+Iteration 088, fixed-SF model and experiment engine. Firmware 0.3.0-alpha.1,
+wire v7.
+
+The firmware admits a frame or packet when the duty window has space for
+its airtime plus the 2 s transmit watchdog reserve. The models omitted the
+reserve at admission, so they could send more frames under a duty limit.
+
+The fixed-SF model now includes the reserve for the Gateway and Clients.
+It charges the actual airtime at transmission end. The option
+`--nominal-airtime` runs the previous admission rule. In the experiment
+engine, the scenario key `tx_watchdog_reserve` turns on the reserve. Archived
+plans default to the setting they used before this change.
+
+The Python suite in `tools/test_freshness_model.py` checks that the reserve
+limits the charge to 34 s per hour in a 1 % duty scenario and compares the
+nominal run with the archived case. Iteration 088 repeated the 48 fixed-SF
+scenarios with seeds 1 to 20. The 1 % grid still favors Freshness Mode over
+Rotation Mode in all 24 scenarios, by 12.4 to 28.4 %. Physical measurements
+of airtime and protocol performance remain open.
+[Grid rows](../../logs/test/iteration-088-grid-runs.csv.gz) ·
+[Grid report](../../logs/test/iteration-088-grid-report.log)

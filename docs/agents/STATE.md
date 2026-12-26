@@ -14,17 +14,18 @@ the records. Keep the row names.
 | Wire version | `7` |
 | Schedule revision | `4` |
 | Last iteration | 088 |
-| Last error entry | ERR-164 |
+| Last error entry | ERR-165 |
 | Last decision | ADR-110 |
-| Next numbers | Iteration 089, ERR-165, ADR-111 |
+| Next numbers | Iteration 089, ERR-166, ADR-111 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
 
 Iteration 088 states the research questions, names the two modes and reduces
-documents, records and logs to what is current (ADR-110). No firmware
-change.
+documents, records and logs to what is current (ADR-110). The fixed-SF grid
+was repeated with the firmware transmit reserve (ERR-165). The comparison on
+air remains NOT MEASURED.
 [Build record](../en/BUILD_MEMORY.md#iteration-088-repository-cleanup-and-research-questions)
 
 ## In flight
