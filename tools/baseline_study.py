@@ -118,9 +118,9 @@ def summary(study, out):
           f"{study.seeds[-1]}, Holm over {len(study.tests[age])} tests per metric", file=out)
     for metric in (*LIVE, "absent_position_share"):
         print(f"\n{metric}, mean over seeds", file=out)
-        print("cell".ljust(20) + "".join(a.replace("FRESHNESS_", "").rjust(14) for a in arms), file=out)
+        print("cell".ljust(20) + "".join(a.replace("FRESHNESS_", "").rjust(15) for a in arms), file=out)
         for cell in study.cells:
-            print(cell.ljust(20) + "".join(f"{study.mean(cell, a, metric):14.4g}" for a in arms), file=out)
+            print(cell.ljust(20) + "".join(f"{study.mean(cell, a, metric):15.4g}" for a in arms), file=out)
 
     test = study.tests[age]
     print("\nB1 no absent Client, FRESHNESS lower than LRP_SKIP; last value: share of the gain over ROTATION that "
