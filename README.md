@@ -29,7 +29,7 @@ reporting period of the Client. An age of 1 means one period old.
 
 | | Question | Answer so far |
 |---|---|---|
-| RQ1 | Does choosing Clients from earlier poll results keep the data younger than a fixed rotation? | In the model yes, in 46 of 48 scenarios, by 4.1 to 28.4 %, with every Client present. Without a duty limit the age was 0.7 to 3.6 instead of 0.8 to 4.4, at 1 % duty with 64 or 128 Clients 19.1 to 63.0 instead of 23.1 to 87.3. |
+| RQ1 | Does choosing Clients from earlier poll results keep the data younger than a fixed rotation? | In the model yes, with every Client present: in all six scenarios of each of two planned studies, by 12.5 to 35.3 %, and in 46 of 48 scenarios of an unplanned grid, by 4.1 to 28.4 %. Without a duty limit the age was 0.7 to 3.6 instead of 0.8 to 4.4, at 1 % duty with 64 or 128 Clients 19.1 to 63.0 instead of 23.1 to 87.3. |
 | RQ2 | What does it cost? | The longest wait for a poll about doubles: 86 sent frames instead of 43 with 128 Clients at SF7. Clients transmit more. Clients that stay off made the data of the others older than with the rotation in 8 of 18 scenarios. |
 | RQ3 | When does the learned rate help as a weight? | In the model mainly when reporting periods differ and no duty limit applies, and there it raises the age in seconds. At 1 % duty with 64 or 128 Clients it did not help. |
 | RQ4 | Do the results hold on air? | NOT MEASURED |
@@ -97,10 +97,17 @@ While all Clients fit in one frame, both modes choose the same group.
 
 ## Main result
 
-The model has 48 scenarios with 16, 64 or 128 Clients, 20 seeds each. The
-spreading factor (SF) of each Client is fixed. All 95 % intervals exclude zero.
-Like the firmware, this model sends a frame only if its airtime plus 2 s is left
-under the duty limit. Values marked nominal come from runs without this reserve.
+In two studies that were planned before their runs, with 40 seeds, 16, 64 or 128
+Clients and every Client present, Freshness Mode had the lower mean age in all
+six scenarios of each, by 12.5 to 35.3 %. [First
+study](logs/test/iteration-088-baselines-summary.txt), [second
+study](logs/test/iteration-088-second-summary.txt)
+
+The table shows a larger grid without a plan. It has 48 scenarios with 16, 64 or
+128 Clients, 20 seeds each. The spreading factor (SF) of each Client is fixed.
+All 95 % intervals exclude zero. Like the firmware, this model sends a frame
+only if its airtime plus 2 s is left under the duty limit. Values marked nominal
+come from runs without this reserve.
 [Log](logs/test/iteration-088-grid-report.log)
 
 | Scenarios | Lower age with | Age, Freshness Mode | Age, Rotation Mode |
@@ -115,10 +122,14 @@ Freshness Mode loses or does not help in these cases:
   1.9 % older.
 - With 16 Clients and a 10 % duty limit (nominal), in a second model, it was
   older: 1.602 against 1.478.
-- Under a duty limit `ALOHA`, in which Clients send at random without schedule
-  or acknowledgment, had a much lower age: 2.34 against 53.07 with 128 Clients
-  at 1 % (nominal) and a fixed SF for each link, in the second model. It also
-  delivered a larger share of the readings in 14 of 17 scenarios of that model.
+- Under a duty limit other ways to use the channel had a much lower age. With 128
+  Clients at 1 % (nominal) and fixed SFs, in the second model, it was 53.07 with
+  Freshness Mode, 2.34 with `ALOHA`, in which Clients send at random without
+  schedule or acknowledgment, and 0.96 with a signed fixed calendar. The calendar
+  was younger in all eight scenarios with a duty limit. It cannot change the SF
+  of a Client and is not in the firmware. `ALOHA` also delivered a larger share
+  of the readings in 14 of 17 scenarios of that model.
+  [Log of the calendar](logs/test/iteration-068-duty-initial-summary.log)
 - At 1 % duty with 64 or 128 Clients the data are tens of periods old in both
   modes. Polling the oldest data first (`MAX_AGE`), without learning, had a lower
   mean age than Freshness Mode in 11 of these 16 scenarios. With absent Clients
@@ -132,8 +143,9 @@ Freshness Mode loses or does not help in these cases:
   In these seven, all without a duty limit, they were 27 to 52 % older. An
   absence of 6 h did this only with 16 Clients, 1.12 against 0.97. After the
   return the others were younger than with the rotation in all eight scenarios.
-  A rule that polls the least recently polled Client first, without learning, was
-  younger than Freshness Mode in 9 of the 18 scenarios and older in 9.
+  A rule that polls the least recently polled Client first (`LRP_SKIP`), without
+  learning, was younger than Freshness Mode in 9 of the 18 scenarios and older in
+  9. Against the rotation it was never older in the 24 scenarios of that study.
 - Without a duty limit 61 to 86 % of the gain over a simpler rule with one
   estimate came from the weight for the reporting rate, which raised the age in
   seconds. At 1 % duty the same study showed no gain over the simpler rule. A
@@ -144,7 +156,8 @@ Freshness Mode loses or does not help in these cases:
   [second study](logs/test/iteration-088-second-summary.txt)
 
 Rotation Mode is therefore the default: Clients that stay off take no extra
-polls, and its longest wait is short.
+polls, and its longest wait is short. Under a duty limit the frame format needs
+work before the selection rule.
 
 [All results](docs/research/README.md#7-results)
 
@@ -170,7 +183,7 @@ bring, sorts the Clients and fills the frame in that order.
 | $`n_i`$, $`m_i`$, $`g_i`$, $`r_i`$, $`d_i`$ | Decayed counts of polls, polls with a valid Request, frames between polls, Requests and accepted DATA. |
 | $`\phi_i`$, $`\tilde{g}_i`$, $`g_0`$ | Request productivity: smoothed share of polls with a valid Request. Mean poll gap limited to $`W`$, prior gap of 1 frame. |
 | $`\hat{\lambda}_i`$, $`q_i`$, $`p_i`$ | Productivity rate: $`\phi_i`$ as a rate per frame. Predicted probability that a poll brings a Request. DATA acceptance: share of Requests that end in accepted DATA. |
-| $`x_i`$, $`h_i`$, $`w_i`$ | Frames since the last poll, frames since the last accepted DATA (a duplicate counts), sent frames since the last poll. Without a poll or DATA in this session $`x_i=k`$ and $`h_i=k+1`$. |
+| $`x_i`$, $`h_i`$, $`w_i`$ | Frames since the last poll, frames since the last accepted DATA (a duplicate counts), sent frames since the last poll, counting frame $`k`$. Without a poll or DATA in this session $`x_i=k`$, $`h_i=k+1`$, and $`w_i`$ counts from the session start. |
 | $`z_i`$ | Mean age of the newest waiting sample if arrivals are random at rate $`\hat{\lambda}_i`$, at most $`h_i`$. |
 | $`I_i`$, $`f_i`$, $`\kappa_i`$ | Index, a proxy for the decrease of the squared age. Overdue flag, sort key. |
 | $`\mathcal{S}_k`$, $`G`$ | Group of the frame and its limit of 8 Clients. |
@@ -260,7 +273,9 @@ python tools/scheduler_comparison.py
 - One Gateway serves one channel. If it fails, the network stops.
 - At 32 B a frame holds three Clients at SF7, two at SF8 or SF9 and one at
   SF10. 128 is the size of the registry, not of a frame.
-- A 1 % duty limit allows about nine full frames in an hour.
+- A 1 % duty limit allows about nine full frames in an hour. With one poll in
+  each reporting period of 1 h that is enough for 24 Clients at SF7 or 8 at SF10
+  (calculated, without losses).
 - Accepted DATA is not yet stored DATA. The application on the Gateway has to
   store it.
 - The firmware refuses invalid radio profiles. This does not prove legal
