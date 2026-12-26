@@ -619,9 +619,8 @@ project's own computer, and no outside registry was used.
 
 **Planned studies (`MODEL`, iteration 088).** With all Clients present
 Freshness Mode had the lower mean age in all six scenarios of both plans, with
-adjusted p < 0.05. Both plans use 40 seeds, periods of 60 and 900 s and the SF
-rule of the firmware. At 1 % duty the first plan is nominal and the second keeps
-the 2 s reserve.
+adjusted p < 0.05. At 1 % duty the first plan is nominal and the second keeps the
+2 s reserve.
 
 | Clients, duty limit | First plan: Rotation, Freshness | Difference [95 % interval] | Second plan: Rotation, Freshness | Difference [95 % interval] |
 |---|---:|---:|---:|---:|
@@ -645,23 +644,22 @@ The first plan compares more rules.
 | 128, 1 % nominal | 62.76 | 57.65 | 52.61 | 49.35 | 49.48 | 33.44 | 51.93 |
 
 After the adjustment Freshness Mode was younger than `LRP_SKIP` in all six
-scenarios and than `MAX_AGE` in five, with one inconclusive. `LRP_SKIP` reached
-20 to 45 % of the gain over Rotation Mode without learning. `MW_PERIOD`, which
-knows the periods, was younger in all six, and Freshness Mode was 3.3 to 48.0 %
-older than it. `QUEUE_GREEDY`, which sees the queues, was younger than Freshness
-Mode in three, older in one and inconclusive in two. Freshness Mode was younger
-than `WF_SILENT_LOSS` without a duty limit, and no difference was shown at 1 %
-duty. The 95th percentile of the age was lower than in Rotation Mode in all six,
-for example 8.15 against 13.01 with 128 Clients and no duty limit, and 268.2
-against 294.5 at 1 % nominal duty.
+scenarios and than `MAX_AGE` in five, with one inconclusive. It was younger than
+`WF_SILENT_LOSS` without a duty limit, and no difference was shown at 1 % duty.
+`LRP_SKIP` reached 20 to 45 % of the gain over Rotation Mode without learning.
+`MW_PERIOD`, which knows the periods, was younger in all six, and Freshness Mode
+was 3.3 to 48.0 % older than it. `QUEUE_GREEDY`, which sees the queues, was
+younger than Freshness Mode in three, older in one and inconclusive in two. The
+95th percentile of the age was lower than in Rotation Mode in all six, for
+example 268.2 against 294.5 with 128 Clients at 1 % nominal duty.
 
 **Adaptive SFs (`MODEL`, iteration 066).** The scenario with a 0.1 % limit
-admits no frame. The 17 feasible scheduling scenarios hold 14 distinct ones,
-because two deadline variants do not change the age and the 1 % budget of the
-model equals the 1 % profile. The robustness plan has four more scenarios with
-random launch errors. They are not counted, because the engine loses every early
-packet ([Section 9](#9-threats-to-validity)). Its three clock-drift cases differ
-from the base mean by less than 0.001 periods.
+admits no frame. The other 17 scheduling scenarios hold 14 distinct ones, because
+two deadline variants do not change the age and the 1 % budget of the model equals
+the 1 % profile. Four robustness scenarios with random launch errors are not
+counted, because the engine loses every early packet
+([Section 9](#9-threats-to-validity)). Three clock-drift cases differ from the
+base mean by less than 0.001 periods.
 [Runs](../../logs/test/iteration-066-experiments/)
 
 | Plan | All scenarios: lower, higher, inconclusive | Distinct ones: lower, higher, inconclusive | Change of the age | Adjusted p < 0.05 in all: lower, higher |
@@ -679,18 +677,17 @@ from the base mean by less than 0.001 periods.
 | 16 Clients, 10 % duty (nominal) | 1.478 | 1.602 | +0.124 [0.067, 0.182] | 60 |
 
 The loss at 10 % duty is not significant after the adjustment. There Freshness
-Mode sent 143.7 frames in an hour against 168.4. A likely reason is that more of
-its frames carry Requests and then cost a Grant and four bitmaps. The build
-option `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING=1` weighs this airtime. In iteration
-064 (`MODEL`, 16 Clients, nominal duty) it lowered the age of Freshness Mode by
-0.116 [0.064, 0.169] at 10 % duty and by 0.288 [0.091, 0.485] at 1 %, the second
-not significant after the adjustment. It missed its criterion, because at 10 %
-no gain over Rotation Mode was shown, +0.031 [−0.027, 0.089]. The run came from
-a tree with uncommitted changes.
-[Log](../../logs/test/iteration-064-duty-ratio.log)
+Mode sent 143.7 frames in an hour against 168.4, probably because more of its
+frames carry Requests and then cost a Grant and four bitmaps. The build option
+`ADAPTIVE_LORA_GATEWAY_DUTY_PRICING=1` weighs this airtime. In iteration 064
+(`MODEL`, 16 Clients, nominal duty, uncommitted changes in the tree) it lowered
+the age of Freshness Mode by 0.116 [0.064, 0.169] at 10 % duty and by 0.288
+[0.091, 0.485] at 1 %, the second not significant after the adjustment. It missed
+its criterion, because at 10 % no gain over Rotation Mode was shown, +0.031
+[−0.027, 0.089]. [Log](../../logs/test/iteration-064-duty-ratio.log)
 
-Against other rules of iteration 066 the distinct scenarios count as follows.
-For `EDF_DEADLINE` there are 16, because the deadlines matter to it.
+Against other rules the distinct scenarios count as follows. For `EDF_DEADLINE`
+there are 16, because the deadlines matter to it.
 [Summary](../../logs/test/iteration-066-results-summary.txt)
 
 | Freshness Mode against | Lower | Higher | Inconclusive |
@@ -722,13 +719,12 @@ about 0.0001 or less, so the first row joins four scenarios.
 | Launch 120 ms late | 0.939 | 0.762 | −0.177 [−0.191, −0.163] | 0.545, 0.813 |
 | Two Clients blocked for 10 frames | 0.828 | 0.691 | −0.137 [−0.165, −0.109] | 0.616, 0.937 |
 
-**Answer.** Hypothesis 1 is supported against Rotation Mode. The main evidence is
-the 12 scenarios of the planned studies, with an age 12.5 to 35.3 % lower. Both
-plans contained this comparison but named no hypothesis for it. The runs with
-adaptive SFs agree in 13 of 14 distinct scheduling scenarios, and so do the host
-tests. Hypothesis 1 is not supported at 10 % duty. Freshness Mode is not the best
-rule: the rules that know the periods were younger in all six planned scenarios
-(`MW_PERIOD`) and in 6 of 14 (`MAX_NORM_AGE`).
+**Answer.** Hypothesis 1 is supported against Rotation Mode in the 12 planned
+scenarios, with an age 12.5 to 35.3 % lower. Both plans contained this comparison
+but named no hypothesis for it. Iteration 066 agrees in 13 of 14 distinct
+scheduling scenarios, and so do the host tests. Hypothesis 1 is not supported at
+10 % duty. Freshness Mode is not the best rule: `MW_PERIOD` was younger in all six
+planned scenarios and `MAX_NORM_AGE` in 6 of 14, and both know the periods.
 
 ### A signed frame with less control
 
@@ -758,15 +754,14 @@ eight scenarios with a duty limit, four of them with 10 % added control loss.
 With 128 Clients at 1 % its delivery ratio was 0.572 against 0.010.
 
 A Gateway without a duty limit could use the same calendar. The plan did not
-test that: there its calendar rule falls back to the poll frame. An unplanned
-comparison over the common seeds sets the calendar of the 10 % limit against
-Freshness Mode without a limit. The calendar was younger in all four scenarios,
-for example 0.603 against 0.688 with 16 Clients and 0.740 against 2.179 with 128.
-Even at 1 % it was younger with 128 Clients, 0.966 against 2.179, but older with
-16, 0.783 against 0.688. `ALOHA` was younger than Freshness Mode without a limit
-only with 128 Clients and 10 % added control loss, 2.489 against 3.146. With 128
-Clients the frame format thus changed the age more than the choice of the Clients
-did, with and without a duty limit.
+test that. An unplanned comparison over the common seeds sets the calendar of the
+10 % limit against Freshness Mode without a limit. The calendar was younger in all
+four scenarios, for example 0.603 against 0.688 with 16 Clients and 0.740 against
+2.179 with 128. Even at 1 % it was younger with 128 Clients, 0.966 against 2.179,
+but older with 16, 0.783 against 0.688. `ALOHA` was younger than Freshness Mode
+without a limit only with 128 Clients and 10 % added control loss, 2.489 against
+3.146. With 128 Clients the frame format thus changed the age more than the choice
+of the Clients did.
 
 The calendar is a model with provisioned SFs and no clock drift, and it is not in
 the firmware. It met the numerical criteria of its plan but cannot change the SF
@@ -774,17 +769,16 @@ of a Client, which the plan also required. A version that can
 (`DUTY_ADR_CALENDAR`, second plan, other seeds) had an age of 3.42 against 57.14
 with 128 Clients at 1 %, and missed the criteria for the age and for the worst
 Client in some scenarios. A signed window in which Clients send at random had
-2.34 with 128 Clients at 1 % and missed the criteria at 10 %. A shorter feedback
-phase and other bitmaps were modeled earlier, and each missed a criterion set
-before the test ([open work](../agents/STATE.md#on-the-host)).
+2.34 with 128 Clients at 1 % and missed the criteria at 10 %. Earlier models of a
+shorter feedback phase and of other bitmaps each missed a criterion set before the
+test ([open work](../agents/STATE.md#on-the-host)).
 [Second summary](../../logs/test/iteration-068-duty-adaptive-summary.log)
 
 ### RQ2. Cost
 
-**Wait for a poll.** The [bound](#bound-on-the-wait) holds for every channel. It
-is $`R^{*}+N-1`$ sent frames against $`N`$ in Rotation Mode. The planned studies
-did not record the wait for a poll. The [fixed-SF grid](#sensitivity-fixed-sfs)
-did.
+**Wait for a poll.** The [bound](#bound-on-the-wait) is $`R^{*}+N-1`$ sent frames
+against $`N`$ in Rotation Mode, on every channel. Only the [fixed-SF
+grid](#sensitivity-fixed-sfs) recorded the wait, the planned studies did not.
 
 **Gap between deliveries (`MODEL`).** The longest gap was 29 to 63 % shorter than
 in Rotation Mode in all 12 planned scenarios with all Clients present. In the
@@ -830,12 +824,11 @@ repeated with the reserve changed its result. The 95th percentile of the live ag
 was higher than in Rotation Mode in 7 scenarios, lower in 9 and inconclusive in
 2.
 
-`LRP_SKIP` is less sensitive to absent Clients. Over these 18 scenarios it was
-younger than Rotation Mode in 14 and inconclusive in 4, and against Freshness
-Mode it was younger in 9 and older in 9. `MAX_AGE` and `WF_SILENT_LOSS` have no
-bound on the wait. They gave about two thirds or more of the polled positions to
-the absent Clients and were older than Rotation Mode in all 18, with live data
-71 to 1,453 and 18 to 206 periods old.
+Over these 18 scenarios `LRP_SKIP` was younger than Rotation Mode in 14 and
+inconclusive in 4, and against Freshness Mode it was younger in 9 and older in 9.
+`MAX_AGE` and `WF_SILENT_LOSS` have no bound on the wait. They gave about two
+thirds or more of the polled positions to the absent Clients and were older than
+Rotation Mode in all 18, with live data 71 to 1,453 and 18 to 206 periods old.
 
 **Return of absent Clients (`MODEL`, second plan).** Each cell gives Rotation
 Mode, Freshness Mode and a candidate rule, which takes the priority from a Client
@@ -853,11 +846,11 @@ after three unanswered polls and 2,700 s without a Request.
 | 64, 1 % with reserve | 34.45, 29.44, 29.37 | 33.65, 26.00, 27.24 | 14,550, 5,689, 16,480 |
 | 64, 1 % with reserve, weak links | 79.56, 52.99, 64.26 | 70.90, 47.31, 58.14 | 32,490, 12,640, 33,230 |
 
-During the absence Freshness Mode made the others older than Rotation Mode with
-16 Clients only. The plan expected this also for 64 and 128 Clients without a
-duty limit, and that expectation is rejected for an absence of 6 h. After the
-return the others were younger in all eight scenarios. No run varied the length
-of the absence alone.
+During the absence the others were older in Freshness Mode than in Rotation Mode
+with 16 Clients only, in both scenarios without a duty limit. The plan expected
+this also for 64 and 128 Clients, and that was rejected for an absence of 6 h.
+After the return the others were younger in all eight scenarios. No run varied
+the length of the absence alone.
 
 The candidate was younger than Rotation Mode in all 26 scenarios with absent
 Clients of both plans. It missed its planned limit, an age within 2 % of that of
@@ -865,18 +858,17 @@ Freshness Mode with all Clients present, in 4 of 6 scenarios, and a returned
 Client waited longer than in Freshness Mode in all eight. It is not in the
 firmware.
 
-**Answer.** Hypothesis 2a is supported by the proof, and no recorded gap exceeded
+**Answer.** Hypothesis 2a is supported by the proof, and no recorded wait exceeded
 the bound. The price is a longer bound and more transmit time of the Clients.
 Hypothesis 2b is not supported in 8 of 18 nominal scenarios with lasting absence,
-7 with the reserve, and in 2 of 8 with a return, both with 16 Clients.
+7 with the reserve, and in 2 of 8 with a return.
 
 ### RQ3. Value of the rate weight
 
-`FR_UNIFORM` replaces only the factor $`\hat{\lambda}_i`$ of the index by 1. The
-rate still acts through $`q_i`$ and $`z_i`$, so this tests the weight and not
-all learning. `WF_SILENT_LOSS` has one estimate for each Client and no weight.
-Each cell gives the normalized age and the age in seconds with all Clients
-present (`MODEL`, second plan).
+`FR_UNIFORM` tests the weight and not all learning, because the rate still acts
+through $`q_i`$ and $`z_i`$. `WF_SILENT_LOSS` has one estimate for each Client and
+no weight. Each cell gives the normalized age and the age in seconds with all
+Clients present (`MODEL`, second plan).
 [Summary](../../logs/test/iteration-088-second-summary.txt)
 
 | Clients, duty limit | `WF_SILENT_LOSS` | `FR_UNIFORM` | Freshness Mode |
