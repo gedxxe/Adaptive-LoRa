@@ -51,7 +51,6 @@ and log. What still needs a board.
 | ERR-162 | The dependency check has an exception for one Pillow advisory until 2027-01-21 UTC. | H23, review before that date |
 | ERR-166 | Under a duty limit the admission of a frame does not count the software time of its packets. The last ACK bitmap can be refused. The limit is kept. | Measure the software time in B3, then decide on a margin |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
-| ERR-169 | The fixed-SF model let a Client without a Grant send DATA. The grids of iterations 058, 087 and 088 are affected. | Repeat the grid with the corrected model and replace its numbers in the report |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -311,18 +310,17 @@ engine, the scenario key `tx_watchdog_reserve` turns on the reserve. Archived
 plans default to the setting they used before this change.
 
 The Python suite in `tools/test_freshness_model.py` checks that the reserve
-limits the charge to 34 s per hour in a 1 % duty scenario and compares the
-nominal run with the archived case. Iteration 088 repeated the 48 fixed-SF
-scenarios with seeds 1 to 20. The 1 % grid still favors Freshness Mode over
-Rotation Mode in all 24 scenarios, by 12.4 to 28.4 %.
+limits the charge to 34 s per hour in a 1 % duty scenario. Iteration 088
+repeated the 48 fixed-SF scenarios with seeds 1 to 20, and again after ERR-169.
+Freshness Mode has the lower mean age in all 24 scenarios at 1 % duty, by 14.1
+to 31.7 %.
 
 Iterations 066, 068, 073 and 076 and the first plan of iteration 088 (baselines)
 ran without the reserve. Their values under a duty limit are nominal and are
 not comparable with the grid. The second plan repeats the 1 % scenarios of
 the first with the reserve.
-This grid still has the fault of ERR-169.
-[Grid rows](../../logs/test/iteration-088-grid-runs.csv.gz) ·
-[Grid report](../../logs/test/iteration-088-grid-report.log)
+[Grid rows](../../logs/test/iteration-088-grid-grant-runs.csv.gz) ·
+[Grid report](../../logs/test/iteration-088-grid-grant-report.log)
 
 ## ERR-166 — The frame admission does not count the software time of its packets
 
@@ -384,8 +382,8 @@ values in the report. The old page stays in
 
 ## ERR-169 — The fixed-SF model let a Client without a Grant send DATA
 
-Severity HIGH for the results, host model only. Status OPEN.
-Iteration 088, `tools/freshness_model.cpp`. The firmware is correct.
+Severity HIGH for the results, host model only. Status CLOSED — VERIFIED on the
+host. Iteration 088, `tools/freshness_model.cpp`. The firmware is correct.
 
 A Client that missed the Grant has no DATA slot. The firmware Client returns to
 waiting for the next Beacon, and the Gateway may offer it a retry that it cannot
@@ -399,8 +397,17 @@ the Clients that heard the Grant in `heardGrant`, and `HOST_SM` runs the
 firmware code, so their results do not change. The fourth pass of iteration 088
 found it by reading the model beside the Client code.
 
-In a first run (seed 1, 128 Clients, 1 % duty, `TWO_CLASS`, `MIXED`) the mean
-normalized age rose from 58.25 to 66.86 with Freshness Mode and from 77.12 to
-81.83 with Rotation Mode. That output is not archived. Fix: `3f87084`. Close
-this entry when the repeated grid is in `logs/test/` and the report, the claims
-and the figures use it. The recorded files of the old grids stay unchanged.
+Fix: `3f87084`. The model now stops with an error when a Client without a Grant
+would send. All 48 scenarios were run again with seeds 1 to 20 and all rules.
+
+| Freshness Mode against Rotation Mode | Before | After |
+|---|---:|---:|
+| Lower, higher, inconclusive mean age | 46, 2, 0 | 46, 1, 1 |
+| Reduction where it is lower | 4.1 to 28.4 % | 5.8 to 31.7 % |
+| Longest wait for a poll at 1 % duty | 15.2 h | 16.2 h |
+
+The report, the claims and the figures use the new grid, and
+`tools/test_freshness_model.py` compares the model with its rows. The old grid
+of iteration 088 is in Git at `4b41827`.
+[Grid rows](../../logs/test/iteration-088-grid-grant-runs.csv.gz) ·
+[Grid report](../../logs/test/iteration-088-grid-grant-report.log)

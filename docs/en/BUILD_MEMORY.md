@@ -238,7 +238,8 @@ person reviewed the changes.
 | 1 | Claude wrote the pages, plans and tools up to `be6961e`. | Codex sessions read them and reported faults. |
 | 2 | Codex merged and corrected them, `cda9cd1` to `1d11bfb`. Most of the operator steps in `88ba575` came from Claude. | Claude read the report without a run of the tools. Another Codex session found that the recovery steps of `88ba575` could erase the wrong flash range and lose data. It reported that the correction in `70e681c` passed eight synthetic cases. Those cases were not saved. |
 | 3 | Eight Claude workers audited the state of `4b41827` and corrected it up to `8a2f0e1`. | Each worker also checked pages of earlier Claude workers. |
-| 4 | New Claude workers tested the results, the model, the pages and these records again. | The supervisor is also Claude. No other kind of agent reviewed this pass. |
+| 4 | New Claude workers tested the results, the model, the pages and these records again. | Two Codex sessions that had not written these texts audited it without editing. One calculated both planned studies again from the raw rows. The main numbers matched, but the text left out failed hypotheses and longer delivery gaps with absent Clients. The other found 18 faults in the operator pages, records and agent guide. |
+| 5 | Claude workers checked these findings in the source and corrected them. A Codex session finished the page tests. | The supervisor, Claude, read each change. |
 
 **Faults that the reviews found or missed.**
 
@@ -249,8 +250,9 @@ person reviewed the changes.
   change here (ERR-166, ERR-167). It also found ten errors listed as closed with
   open board work. Pass 4 found three more (ERR-034, ERR-036, ERR-037).
 - Pass 4 found that the fixed-SF model gave retry slots to Clients without a
-  Grant. The grids of iterations 058, 087 and 088 have this fault, and three
-  passes and the review of iteration 087 missed it (ERR-169).
+  Grant. Three passes and the review of iteration 087 missed it. The grid of
+  this iteration was computed again. The grids of iterations 058 and 087 keep
+  the fault (ERR-169).
 - Pass 4 found that some display, bitmap and SF policy faults have no test in the
   tree since the change to wire v7 ([TD18](ASSURANCE.md#known-gaps)).
 
