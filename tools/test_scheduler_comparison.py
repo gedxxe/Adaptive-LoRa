@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Tests for the closed forms and the plot data of the scheduler comparison."""
 import math
-from pathlib import Path
 import random
 import re
-import tempfile
 import unittest
 
 import scheduler_comparison as comparison
@@ -72,47 +70,39 @@ class SchedulerComparisonTest(unittest.TestCase):
 
     def test_report(self):
         text = comparison.report(self.rows)
-        for printed in ("all: median |error| 5.3 %", "range -21.0 to -1.2 %",
-                        "lower mean age with FRESHNESS: 46 of 48",
-                        "gain -1.9 to 28.4 %", "gain 7.7 to 16.9 %", "gain 11.3 to 21.0 %", "gain 17.7 to 26.1 %",
-                        "rate weight -2.7 to +0.1 points", "below 0 in 10 of 16, above 0 in 0",
-                        "longest gap 5.1 h with ROTATION and 9.2 h with FRESHNESS",
+        for printed in ("all: median |error| 5.2 %", "range -21.5 to -0.2 %",
+                        "lower mean age with FRESHNESS: 46 of 48, interval below 1: 46, above 1: 2",
+                        "gain -1.9 to 28.4 %", "gain 7.7 to 16.9 %", "gain 12.4 to 22.1 %", "gain 16.5 to 28.4 %",
+                        "rate weight -1.7 to +0.6 points", "below 0 in 10 of 16, above 0 in 0",
+                        "1 % duty, 64 and 128 Clients: MAX_AGE minus FRESHNESS -3.0 to +2.0 % of the age of FRESHNESS, "
+                        "median -1.4 %, mean lower in 11, interval below 0 in 8, above 0 in 2",
+                        "longest gap 5.1 h with ROTATION and 10.1 h with FRESHNESS",
                         "longest gap 43 sent frames with ROTATION and 86 with FRESHNESS, bound 213",
-                        "known periods 28.6 to 43.0 % below",
-                        "1 % duty, 64 and 128 Clients, MIXED: gain +23.8 to +26.1 %, spacing 22.0 to 23.6 %, "
-                        "allocation 1.7 to 35.7 %, poll rate 7.1 to 11.4 %"):
+                        "known periods 29.4 to 41.0 % below", "SF7: gain +16.5 to +20.2 %, spacing 18.9 to 18.9 %, "
+                        "allocation 0.0 to 34.7 %, poll rate -0.1 to 2.2 %"):
             with self.subTest(printed=printed):
                 self.assertIn(printed, text)
 
     def test_grid_is_complete(self):
         self.assertEqual([sum(r["duty"] == duty for r in self.rows) for duty in (0, 1)], [24, 24])
 
-    def test_one_constant_selects_the_duty_runs(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "duty.csv"
-            path.write_text("clients,profile,traffic,sf_mix,handoff,seed,policy\n"
-                            f"16,{comparison.DUTY_PROFILE},POISSON,SF7,FRESH,1,ROTATION\n"
-                            "16,OTHER,POISSON,SF7,FRESH,1,ROTATION\n", encoding="utf-8")
-            runs = comparison.read_runs({0: comparison.RUNS_WITHOUT_DUTY, 1: ("test", path)})
-        duty = [key for key in runs if key[1] == comparison.DUTY_PROFILE]
-        self.assertEqual(duty, [(16, comparison.DUTY_PROFILE, "POISSON", "SF7")])
-        self.assertEqual((len(runs), len(runs[duty[0]])), (25, 1))
-        self.assertNotIn("OTHER", {key[1] for key in runs})
-
     def test_figures_name_the_model_version(self):
-        data = comparison.DATA.read_text(encoding="utf-8")
+        self.assertIn(f"% Model version: {comparison.VERSION}, {comparison.RAW.relative_to(ROOT).as_posix()}",
+                      comparison.DATA.read_text(encoding="utf-8"))
         page = (ROOT / "docs/references/README.md").read_text(encoding="utf-8")
-        for version, name in comparison.SOURCES.values():
-            with self.subTest(name=name):
-                self.assertIn(f"{version}, {name}", data)
-                self.assertIn(version, page)
-                self.assertIn(Path(name).name, page)
+        self.assertIn(comparison.VERSION, page)
+        self.assertIn(comparison.RAW.name, page)
+
+    def test_grid_before_iteration_088_can_be_read(self):
+        rows = comparison.scenarios(ROOT / "logs/test/iteration-087-slot-times-raw.csv.gz")
+        self.assertTrue(all(math.isnan(r["max_age"]) for r in rows))
+        self.assertIn("all: median |error| 5.3 %", comparison.report(rows))
 
     def test_page_quotes_the_report(self):
         """Every range, count and gap that the page takes from the grid is computed again from the rows."""
         page = " ".join(PAGE.read_text(encoding="utf-8").split()).replace("\N{MINUS SIGN}", "-")
         text = comparison.report(self.rows)
-        quoted = ["R^{*}+N-1`$ sent frames", "46 of 48", "4.1 to 28.4 %"]
+        quoted = ["R^{*}+N-1`$ sent frames", re.search(r"interval below 1: (\d+)", text).group(1) + " of 48", "4.1 to 28.4 %"]
         quoted += re.findall(r"scenarios, load .*?gain (-?[\d.]+ to [\d.]+ %)", text)
         quoted += re.findall(r"scenarios, load .*?rate weight ([+-][\d.]+ to [+-][\d.]+) points", text)
         quoted += [f"| {n}, SF7 | {rotation} | {freshness} | {bound} |" for n, rotation, freshness, bound in re.findall(

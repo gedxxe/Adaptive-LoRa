@@ -97,7 +97,7 @@
 
 \begin{page}
 \begin{tikzpicture}
-\begin{groupplot}[group style={group size=3 by 1, horizontal sep=.6in}]
+\begin{groupplot}[group style={group size=2 by 2, horizontal sep=.75in, vertical sep=.62in}, width=3.3in]
 \nextgroupplot[title={(a) Mean age, 48 scenarios}, xmode=log, xmin=.2, xmax=130, ymin=.65, ymax=1.08,
   xtick={1,10,100}, ytick={.7,.8,.9,1}, yticklabels={0.7,0.8,0.9,1.0},
   xlabel={Samples for each poll in Rotation Mode}, ylabel={$J$ relative to Rotation Mode},
@@ -115,7 +115,15 @@
 \addplot[free, fre, ci] table[x=load, y=gain, y error=ci] {\WeightFree};
 \addplot[duty, fre, ci] table[x=load, y=gain, y error=ci] {\WeightDuty};
 \legend{no duty limit, 1\,\% duty}
-\nextgroupplot[title={(c) Longest gap between two polls}, ybar=2pt, bar width=9pt, xmin=-.6, xmax=2.6, ymin=0, ymax=235,
+\nextgroupplot[title={(c) \texttt{MAX\_AGE} against Freshness Mode, 1\,\% duty}, xmode=log, xmin=5, xmax=130, ymin=-6, ymax=28,
+  xtick={10,100}, ytick={-5,0,5,10,15,20,25},
+  xlabel={Samples for each poll in Rotation Mode}, ylabel={Age relative to Freshness Mode (\%)}, legend pos=north east]
+\addplot[fre, line width=1pt, domain=5:130, samples=2] {0};
+\addplot[duty, black, ci] table[x=load, y=change, y error=ci] {\MaxAgeDuty};
+\node[font=\scriptsize, anchor=south] at (axis cs:8.4,10.2) {16 Clients};
+\node[font=\scriptsize, anchor=south] at (axis cs:48,10.2) {64 and 128 Clients};
+\legend{Freshness Mode, \texttt{MAX\_AGE}}
+\nextgroupplot[title={(d) Longest wait for a poll}, ybar=2pt, bar width=9pt, xmin=-.6, xmax=2.6, ymin=0, ymax=235,
   xtick={0,1,2}, xticklabels={16,64,128}, xtick style={draw=none}, xmajorgrids=false, ytick={0,50,100,150,200},
   xlabel={Registered Clients, all SF7}, ylabel={Sent frames},
   legend style={at={(.03,.97)}, anchor=north west},
@@ -123,7 +131,7 @@
 \addplot[draw=none, fill=rot] table[x expr=\coordindex, y=rotation] {\Gaps};
 \addplot[draw=none, fill=fre] table[x expr=\coordindex, y=freshness] {\Gaps};
 \addplot[draw=black, fill=white, line width=.5pt] table[x expr=\coordindex, y=bound] {\Gaps};
-\legend{Rotation Mode, Freshness Mode, bound from the SFs at the start}
+\legend{Rotation Mode, Freshness Mode, bound $R^{*}+N-1$}
 \end{groupplot}
 \end{tikzpicture}
 \end{page}
