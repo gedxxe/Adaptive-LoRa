@@ -2,6 +2,7 @@
 """Tests for the closed forms and the plot data of the scheduler comparison."""
 import math
 import random
+import re
 import unittest
 
 import scheduler_comparison as comparison
@@ -76,10 +77,42 @@ class SchedulerComparisonTest(unittest.TestCase):
         self.assertIn("iteration-087", comparison.RAW.name)
 
     def test_page_quotes_the_report(self):
-        page = " ".join(PAGE.read_text(encoding="utf-8").split())
-        for quoted in ("46 of 48", "4.1 to 28.4 %", "R+N-1"):
-            with self.subTest(quoted=quoted):
-                self.assertIn(quoted, page)
+        """Every range, count and gap that the page takes from the grid is computed again from the rows."""
+        page = " ".join(PAGE.read_text(encoding="utf-8").split()).replace("\N{MINUS SIGN}", "-")
+        text = comparison.report(self.rows)
+        quoted = ["R+N-1", "46 of 48"]
+        quoted += re.findall(r"scenarios, load .*?gain (-?[\d.]+ to [\d.]+ %)", text)
+        quoted += re.findall(r"scenarios, load .*?demand weight ([+-][\d.]+ to [+-][\d.]+) points", text)
+        quoted += [f"| {n}, SF7 | {rotation} | {freshness} | {bound} |" for n, rotation, freshness, bound in re.findall(
+            r"(\d+) Clients, SF7: longest gap (\d+) sent frames with ROTATION and (\d+) with FRESHNESS, bound (\d+)", text)]
+        quoted += [f"{hours} h" for hours in re.search(
+            r"longest gap ([\d.]+) h with ROTATION and ([\d.]+) h with FRESHNESS", text).groups()]
+        self.assertEqual(15, len(quoted))
+        for name in (("16", "no duty", "POISSON", "SF7"), ("16", "no duty", "POISSON", "MIXED"),
+                     ("64", "no duty", "TWO_CLASS", "MIXED"), ("128", "no duty", "TWO_CLASS", "SF7"),
+                     ("128", "1 % duty", "TWO_CLASS", "SF7"), ("128", "1 % duty", "TWO_CLASS", "MIXED")):
+            rotation, freshness = re.search(
+                rf"^{' '.join(name)} +[\d.]+ +([\d.]+) +[\d.]+ +[+-][\d.]+ +([\d.]+) ", text, re.M).groups()
+            quoted.append(f"| {rotation} | {freshness} |")
+        for value in quoted:
+            with self.subTest(value=value):
+                self.assertIn(value, page)
+
+    def test_readmes_give_the_ages_of_the_grid(self):
+        ages = {}
+        for clients, duty, rotation, freshness in re.findall(
+                r"^(\d+) (no|1 %) duty \S+ \S+ +[\d.]+ +([\d.]+) +[\d.]+ +[+-][\d.]+ +([\d.]+) ",
+                comparison.report(self.rows), re.M):
+            group = ages.setdefault((duty, duty != "no" and clients == "16"), ([], []))
+            group[0].append(float(freshness))
+            group[1].append(float(rotation))
+        self.assertEqual([24, 8, 16], [len(group[0]) for group in ages.values()])
+        for name, to in (("README.md", "to"), ("README.zh-CN.md", "\u81f3")):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            for group in ages.values():
+                cells = " | ".join(f"{min(values):.3f} {to} {max(values):.3f}" for values in group)
+                with self.subTest(page=name, cells=cells):
+                    self.assertIn(cells, text)
 
 
 if __name__ == "__main__":

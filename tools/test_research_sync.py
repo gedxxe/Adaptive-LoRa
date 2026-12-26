@@ -38,8 +38,9 @@ class ResearchSyncTest(unittest.TestCase):
         return self.groups(rf"\b{re.escape(name)}\s*=\s*([^;]+);", source)[0]
 
     def test_history_decay_prior_gap_and_revisit_factor(self):
-        decay, prior, factor = self.groups(
-            r"\bdecay\s+(\d+/\d+),\s+prior\s+gap\s+(\d+)\s+frame,\s+revisit\s+factor\s+(\d+)", self.page)
+        decay, = self.groups(r"\bdecay\s+(?:by\s+)?(\d+/\d+)", self.page)
+        prior, = self.groups(r"\bprior\s+gap\s+(\d+)\s+frame", self.page)
+        factor, = self.groups(r"\brevisit\s+factor\s+(\d+)", self.page)
         numerator, denominator = self.groups(
             rf"^({NUMBER})\s*/\s*({NUMBER})$", self.initializer("kHistoryDecay", self.header))
         self.assertEqual(Fraction(decay), fraction(numerator) / fraction(denominator), "kHistoryDecay")
