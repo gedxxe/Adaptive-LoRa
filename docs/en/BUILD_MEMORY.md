@@ -195,4 +195,40 @@ index of the older ones. The full text of iterations 000 to 085 is in the
 
 ## Iteration 088 repository cleanup and research questions
 
-2026-12-26 WIB. In progress.
+2026-12-26 WIB. Branch `claude/088-repo-cleanup` from `main` at
+`0f961f84a2a22dcfda1bbc4363ec5a00416ea22a`. Firmware version, wire version,
+PHY, schedule revision, NVS schema and default build stay the same.
+
+- Consolidated the study into the research report and synchronized both
+  READMEs, the figures and the claim table. The corrected fixed-SF model
+  keeps the 2 s transmit reserve at admission (ERR-165). The separate
+  nominal-duty results retain their original provenance.
+- The initial build and native results were recorded in `7c1349e`.
+  [Build](../../logs/build/iteration-088-build.log) ·
+  [Native](../../logs/test/iteration-088-native.log) ·
+  [Native with SF options](../../logs/test/iteration-088-native-sf-options.log)
+- The integrated candidate was built on macOS arm64 with PlatformIO 6.2.0,
+  ESP32 platform 55.3.311 and RadioLib 7.8.1. Both `pio run` targets,
+  `heltec_wifi_lora_32_V3_secure` and `heltec_freshness`, exited 0.
+  Each used 58,624 B RAM and 472,532 B flash.
+  [Build log](../../logs/build/iteration-088-verified-build.log)
+- The native suites ran with Apple Clang 21.0.0 and Mbed TLS 3.6.6.
+  `pio test -e native -v` passed 460/460 cases with default options and
+  460/460 with Request SF start, early downshift and SF10 retry enabled.
+  Both commands exited 0. The final documentation and Python changes
+  left the compiled firmware and native test inputs identical to the
+  verified source commit recorded in those logs.
+  [Native](../../logs/test/iteration-088-verified-native.log) ·
+  [Native with SF options](../../logs/test/iteration-088-verified-native-sf-options.log)
+- The final Python suite ran 311 tests with Python 3.11.18, exit 0.
+  Document consistency, claim and figure checks, the dependency inventory,
+  and 17 experiment plan dry runs passed.
+  [Python](../../logs/test/iteration-088-verified-python.log)
+- Claude Opus 5.6 workers wrote and rechecked the paper and operator
+  procedures. Codex integrated the corrections. GPT-6.2 Sol reviewed
+  the repository and independently rechecked both language versions of
+  the operator recovery procedures against the installer and scorer.
+  Shell failure paths and backup validation were tested with synthetic
+  inputs. PowerShell received a static review.
+- Bench and field measurements remain NOT MEASURED. The next physical
+  task is the close-range pair test and its saved run record.

@@ -82,8 +82,10 @@ regional profile before it transmits.
   [Research report](docs/research/README.md)
 - `tools/bench_acceptance.py` scores a captured run as PASS, FAIL or NOT
   MEASURED. `tools/app_ingest.py` imports application records.
-- The freshness model charges each packet at its slot (ERR-164). The archived
-  conclusions stay.
+- The freshness model charges each packet at its slot (ERR-164). The corrected
+  grid also uses the firmware's 2 s transmit reserve at admission (ERR-165).
+- The bilingual operator guides check the flash layout and backup before
+  sample recovery and stop the power-change procedure on installation failure.
 - One notation, one drawing style, two plain names for the modes, explicit
   research questions, and only current text in the tree (ADR-108, ADR-110).
 
