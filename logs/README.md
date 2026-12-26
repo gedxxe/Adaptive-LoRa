@@ -1,27 +1,14 @@
-# Build, test and capture records
+# Recorded output
 
-Output of builds, tests, models and captures that a current page, claim
-or test uses. Start with the [results](../docs/research/RESULTS.md) and
-the [build memory](../docs/en/BUILD_MEMORY.md).
+This folder holds the output of builds, tests and models that a page, a claim or a test uses. The [report](../docs/research/README.md) gives the results, and [the reproduction guide](../docs/research/EXPERIMENTS.md) repeats them. The [build memory](../docs/en/BUILD_MEMORY.md) uses the build logs.
 
-Iteration 088 removed about 1,390 older files from the tree. They remain in Git:
+Do not edit a recorded file. A file name starts with its iteration, for example `test/iteration-087-slot-times.log`. The [verification guide](../docs/agents/VERIFY.md#saving-output) gives the format of a new log.
+
+Older files are in Git only:
 
 ```sh
 git ls-tree -r --name-only 0f961f8 logs
-git show 0f961f8:logs/test/iteration-064-results-summary.txt
+git show 0f961f8:logs/test/iteration-066-capacity-model.log
 ```
 
-A publication bundle cites a commit and includes its analysis settings,
-anonymized field data and the logs that reproduce its claims. Raw field
-captures and device numbers stay in private storage.
-
-Save full command output here when it is useful for debugging or audit.
-Current iterations use `logs/build/iteration-NNN-build.log`,
-`logs/test/iteration-NNN-native.log` and
-`logs/test/iteration-NNN-python.log`, with a short suffix for a focused
-run. The [verification guide](../docs/agents/VERIFY.md#saving-output)
-describes the format. Earlier files keep their original names.
-
-Every log that a page references must exist, or the page links to the
-commit that holds it. No secrets, keys, device numbers or personal data.
-Replace workstation paths with placeholders such as `<WORKSPACE>`.
+A log that a page names must exist here, or the page names the commit that holds it. No file contains secrets, keys, device numbers or personal data. Raw field captures stay in private storage. Replace local paths with placeholders such as `<WORKSPACE>`.

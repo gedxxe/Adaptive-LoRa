@@ -15,7 +15,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTRACT = ROOT / "docs/research/EXPERIMENTS.md"
+CONTRACT = ROOT / "tools/experiments/engine/README.md"
 SUMMARY_058 = ROOT / "logs/test/iteration-058-freshness-final-summary.csv"
 SOURCES = (
     "tools/experiments/engine/lora_experiment.cpp",
@@ -33,13 +33,13 @@ RUN_RATIOS = (
 
 
 def contract_columns(doc):
-    columns = doc.split("### Output columns\n", 1)[1].split("Definitions (engine README", 1)[0]
+    columns = doc.split("### Output columns\n", 1)[1].split("in file order", 1)[1]
     run, clients = columns.split("`clients.csv` columns:", 1)
     return tuple(re.findall(r"`([a-z][a-z_0-9]*)`", text) for text in (run, clients))
 
 
 def contract_policies(doc):
-    text = doc.split("\nSF policies:", 1)[1].split("### Output columns", 1)[0]
+    text = doc.split("\nSF policies:", 1)[1].split("## Model assumptions", 1)[0]
     sf, access = text.split("\nAccess policies:", 1)
     return tuple(re.findall(r"`([A-Z][A-Z_0-9]+)`", group) for group in (sf, access))
 
