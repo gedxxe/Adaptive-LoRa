@@ -733,6 +733,13 @@ by less than 0.001 periods.
 The loss at 10 % duty is not significant after the adjustment. There
 Freshness Mode sent 143.7 frames in an hour against 168.4. A likely reason is
 that more of its frames carry Requests and then cost a Grant and four bitmaps.
+The build option `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING=1` weighs this airtime.
+In iteration 064 (`MODEL`, 16 Clients, nominal duty) it lowered the age of
+Freshness Mode by 0.116 [0.064, 0.169] at 10 % duty and by 0.288 [0.091, 0.485]
+at 1 %, the second not significant after the adjustment. It missed its
+criterion, because at 10 % no gain over Rotation Mode was shown,
++0.031 [−0.027, 0.089]. The run came from a tree with uncommitted changes.
+[Log](../../logs/test/iteration-064-duty-ratio.log)
 
 **Firmware state machines (`HOST_SM`).** The intervals favor Freshness Mode in
 all 12 scenarios for the age and for the delivery ratio, without adjustment for
@@ -780,9 +787,11 @@ Mode in 2 and included zero in 6. Seven favored `MAX_AGE` after Holm adjustment
 over 288 comparisons. With 16 Clients at 1 % duty, the intervals favored
 Freshness Mode in 4 of 8 scenarios, including 3 after adjustment. `MAX_AGE` was
 younger than Rotation Mode in all 16 scenarios with 64 or 128 Clients, so the
-gain over Rotation Mode in this regime does not need learning. In these 16
-scenarios `MAX_AGE` also had the younger oldest Client in 15 and the shorter
-longest time between two polls in 12.
+gain over Rotation Mode in this regime does not need learning. The advantage of
+`MAX_AGE` is larger for the worst Client. Its oldest Client was younger in 15 of
+the 16 scenarios and inconclusive in one, for example 53 against 139 periods with
+128 Clients, equal periods and mixed SFs. The longest time between two polls was
+shorter in 12, longer in 3 and inconclusive in 1.
 
 The two studies with adaptive SFs do not show this advantage of `MAX_AGE`. In
 iteration 066 no interval favored it. In the baseline study below, with all
@@ -1193,19 +1202,19 @@ The six Gateway packets of a frame with three Clients take 3.713 s. Without
 their 64 B signatures they would take 1.993 s (`ANALYTICAL`, same airtime
 formula, no replacement tag). In one full exchange with three Clients signatures
 are thus 46 % of the Gateway airtime, and the four bitmaps are 62 %. A shorter
-feedback phase, other bitmaps and pricing the duty budget in the index were
-modeled earlier, and each missed a criterion set before the test
-([open work](../agents/STATE.md#on-the-host)).
+feedback phase and other bitmaps were modeled earlier, and each missed a
+criterion set before the test ([open work](../agents/STATE.md#on-the-host)).
 
 ## 9. Threats to validity
 
 | Type | Threat | Consequence or treatment |
 |---|---|---|
 | Construct | Division by the period gives fast Clients more weight, and the index favors the same Clients. The mean hides long gaps. | The longest gap, the oldest Client and the time above twice the period are reported beside the mean. |
-| Construct | The model and the host tests keep only the newest sample. The stock firmware queues up to eight samples in order and refuses new ones when the queue is full. | The ages hold only for an application with a latest-value queue. When more than one sample arrives between two deliveries, the stock queue stays full, and an accepted sample is seven to eight delivery intervals old (`ANALYTICAL`). |
+| Construct | The model and the host tests keep only the newest sample. The stock firmware queues up to eight samples in order and refuses new ones when the queue is full. | The ages hold only for an application with a latest-value queue. When more than one sample arrives between two deliveries, the stock queue stays full, and an accepted sample is seven to eight delivery intervals old (`ANALYTICAL`). Even a queue that is one sample behind made the age 1.9 to 2.9 times as high in both modes (`MODEL`, 64 Clients, mixed SFs), more than the choice of the mode changed it. |
 | Construct | The mean covers a finite window. In the largest grid scenarios at 1 % duty the warm-up holds about six polls of each Client. | In 336 h runs with 128 Clients and mixed SFs, mean age rose by 4.6 to 8.6 % from the first quarter to the last quarter of the measured window. |
 | Internal | The modes differ in ranking and in packing. | `LRP_SKIP` combines recent-poll ordering and skipping. `FR_UNIFORM` changes the rate weight. The second estimate, the poll bound and the age of the waiting sample are not separated. |
 | Internal | The channel uses the decode thresholds that the SF rule assumes. `FIXED_LINK` starts with the true link margin. | Results on SF rules are favorable to these rules. The fixed-SF grid does not depend on them. |
+| Internal | The default SF rule takes interference for a weak link and raises the SF, which costs slots of the other Clients. | With 20 % random interference on a strong link it spent 78.5 % of the time above the SF that the link needs, the EWMA and Kalman rules 0.06 % (`MODEL`, one Client, [log](../../logs/test/iteration-051-models.log)). |
 | Internal | Model and firmware share the reservation and airtime code. | An error in that code would not show. |
 | Internal | The same project wrote the rule, the models, the reference rules and the tests, and it adapted two published rules to this frame. | No independent implementation has confirmed a result. The adaptations are listed in the plans. |
 | Internal | The decode thresholds of the channel were not varied. | How the gain changes when the thresholds shift is not known. |
@@ -1214,6 +1223,7 @@ modeled earlier, and each missed a criterion set before the test
 | External | In the fixed-SF grid at 1 % duty 7 to 91 samples arrive in the mean poll interval of Rotation Mode. | These scenarios are overloaded. No run covers a network at 1 % duty in which all reporting periods are longer than a sweep, where the data could be current. |
 | External | Meters often report periodically. With a random phase a sample then waits after a gap $`g`$ with probability $`\min(g/T_i,1)`$, while the estimator assumes $`1-e^{-g/T_i}`$. At $`g=T_i`$ these are 1 and 0.63. | Three of the four reporting patterns of the grid are periodic with random phases. Meters that report at the same moment and periods that change were not tested. |
 | Conclusion | Scenarios share seeds, and some are identical. | "46 of 48" describes the grid. It is not a test over independent cases. |
+| Conclusion | The results depend on the SF rule of the firmware, which changed between iterations 059, 064 and 066 (ADR-078, ADR-081). | With the same scheduling plan Freshness Mode was younger than `MAX_NORM_AGE` in 6, 11 and 7 of 17 scenarios and older in 9, 5 and 9. Its gain in the host test without added loss was 0.14, 0.38 and 0.14 periods. The report uses iteration 066. |
 | Conclusion | The validation plan changes the seeds and not the generator. After the adjustment three of its six differences have p < 0.05. | It shows directional agreement in the model only. |
 | Conclusion | At 1 % duty the plans with adaptive SFs simulate 24 h, and one sweep of 128 Clients with mixed SFs takes 23,432 s. | Few sweeps are averaged. The fixed-SF grid uses 168 h. |
 
@@ -1250,6 +1260,7 @@ several live Clients and limits that are fixed before the test.
 | Sweep, 128 Clients at SF7 | 645 s without a duty limit. At 1 % duty 15,956 s nominal, 18,060 s for planning | `ANALYTICAL` |
 | Sweep, 128 Clients at SF10 | 1,920 s without a duty limit. At 1 % duty 43,857 s nominal, 53,760 s for planning | `ANALYTICAL` |
 | SF10 Clients polled once in 8 h at 1 % duty, one full exchange each | 84 by airtime alone, 68 with the planning interval of 420 s | `ANALYTICAL` |
+| The same in the first 8 h after a start | 63 in both modes, in a replay of the selection code without losses ([log](../../logs/test/iteration-077-focused.log)) | `MODEL` |
 | Power in the modeled US profile | −1.3 dBm EIRP, the rounded-down far-field equivalent of 50 mV/m at 3 m | Computed from 47 CFR § 15.249 |
 | Range, energy, launch timing | NOT MEASURED | none |
 
@@ -1258,6 +1269,16 @@ interval also keeps the 2 s reserve and counts whole frames in each window.
 [Service intervals](../en/RF_PROFILES.md#schedule-feasibility),
 [planner log](../../logs/test/iteration-077-model.log) ·
 [47 CFR § 15.249](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/section-15.249)
+
+A sweep is not a delivery time. In one modeled day with 128 Clients, all at SF7,
+in Rotation Mode without a duty limit, 5 % of the times between two deliveries
+of a Client were longer than 2,580 s, the longest was 51,600 s, and one Client
+never delivered (`MODEL`, one seed,
+[log](../../logs/test/iteration-066-capacity-model.log)). After a Gateway start
+without a duty limit the last of 128 stationary Clients with SF7 to SF10
+delivered after up to 310 frames, 78 min (`HOST_SM`, Rotation Mode, 4 % control
+and 6 % DATA loss, eight seeds, two SF rules, firmware of iteration 061,
+[log](../../logs/test/iteration-061-long-soak.log)).
 
 The next table gives the largest registry in which every Client gets one poll in
 each reporting period (`ANALYTICAL`, 32 B, Rotation Mode, no losses, planning
