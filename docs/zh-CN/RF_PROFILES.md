@@ -31,15 +31,17 @@
 板卡默认值 915.0 MHz 和 +22 dBm 为暂定台架值。天线增益 0 dBi、馈线损耗 0 dB 并计入 1 dB 功率余量时，
 估算 EIRP 为 +23 dBm。表中没有配置接受该组合。
 
-`ID_920_923` 说明：Kepmen Kominfo 05/2024 附件（Lampiran）Bab II angka 7 规定网关带通滤波器
-在 915 和 925 MHz 处的抑制大于 50 dB。固件记录 `band_filter` 声明，但不检查。
+`ID_920_923` 说明：Kepmen Kominfo 05/2024 附件（Lampiran）Bab II angka 7 要求网关装有带通滤波器，
+在 915 和 925 MHz 处的抑制大于 50 dB。没有该滤波器的网关不满足该条款。固件记录 `band_filter` 声明，但不检查。
+Bab I huruf A angka 3 把网关定义为具有其他技术回传链路的设备，因此仅凭固件中的网关角色，不能说明 26 dBm 限值适用于该板卡。
 [部长决定](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf)
 
 <a name="sources"></a>
 
 ### 出处
 
-文件于 2026-12-12 从监管机构或标准组织取得。印度尼西亚的部长决定为扫描件，表格内容从页面图像读取。
+文件于 2026-12-12 从监管机构或标准组织取得，并于 2026-12-26 与本页再次核对。印度尼西亚的部长决定为扫描件，表格内容从页面图像读取。
+2026-12-26 未能打开 EUR-Lex 页面，其第 48 项和一小时占空比定义改与修订决定 (EU) 2025/105 的文本核对。
 
 | 配置 | 限值 | 文件与条款 |
 |---|---|---|
@@ -60,7 +62,8 @@ SF10 的 112 B DATA 用时 1.108 秒，均超过 0.4 秒。§ 15.247(a)(2) 的�
 ## 射频启动前的检查
 
 `validateConfig` 最后调用 `checkRfCompliance`（[源码](../../src/common/config/rf_compliance.cpp)）。
-第一个未通过的检查在 `CONFIG_INVALID`、`CONFIG` 和 `RF_PROFILE` 中给出原因。
+第一个未通过的检查在 `CONFIG_INVALID` 和 `CONFIG` 的 `validity` 中给出原因。
+此时 `RF_PROFILE` 描述内置默认值，始终显示 `reason=rf_profile_missing`。
 `validateConfig` 先按板卡检查记录的频率和功率，因此超出板卡范围的值在配置检查之前就报告
 `invalid_frequency` 或 `invalid_tx_power`。
 
@@ -116,7 +119,8 @@ SF5 和 SF6 使用 6.25 个同步符号且不含“+8”项。每种带宽都是
 - **帧。** 发送 Beacon 前，网关检查所选分组的 Beacon、Grant 和四个位图所需时间。发送 Request 前，
   客户端检查均为 SF10 的一次 Request 和四次 DATA 尝试。两者都另加 2 秒看门狗时间。时间不足时，
   网关跳过该起始时间，客户端保留样本。每个报文仍单独检查。
-- **复位。** 复位会丢失历史，因此账户启动时计入全部限值。窗口为 1 小时时，板卡在复位后 3,600 至 3,656.25 秒内不发射。
+- **复位。** 复位会丢失历史，因此账户启动时计入全部限值。这笔计入在经过 65 个桶之后才失效。
+  窗口为 1 小时时，`uptime_us` 达到 3,656.25 秒之前板卡不发射。
 
 `AIRTIME` 行报告计入的时间（`tx_us`）、已开始帧的最坏发射时间（`reserved_tx_us`）、其日程时间（`calendar_us`）、
 `refused`、`frames_deferred`、`available_us` 和 `airtime_wait`。显示屏显示 `AIR WAIT`。

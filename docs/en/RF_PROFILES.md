@@ -39,17 +39,23 @@ With 0 dBi antenna gain, 0 dB feeder loss and the 1 dB power allowance they
 give an estimated EIRP of +23 dBm. No listed profile accepts this
 combination.
 
-Note on `ID_920_923`: Kepmen Kominfo 05/2024, Lampiran, Bab II angka 7,
-specifies a Gateway band filter with more than 50 dB rejection at 915 and
-925 MHz. The firmware logs the `band_filter` declaration of the record and
-does not check it.
+Notes on `ID_920_923`: Kepmen Kominfo 05/2024, Lampiran, Bab II angka 7,
+requires a Gateway band filter with more than 50 dB rejection at 915 and
+925 MHz. A Gateway without it does not meet that clause. The firmware logs
+the `band_filter` declaration of the record and does not check it. Bab I
+huruf A angka 3 defines a Gateway as a device with a backhaul of another
+technology, so the Gateway role of the firmware alone does not show that the
+26 dBm limit applies to a board.
 [Decree](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf)
 
 ### Sources
 
 The documents were retrieved on 2026-12-12 from the regulator or the
-standards body. The Indonesian decree is a scan, and its table was read from
-the page images.
+standards body and compared with this page again on 2026-12-26. The
+Indonesian decree is a scan, and its table was read from the page images. On
+2026-12-26 the EUR-Lex page did not open. Its band 48 row and its one-hour
+duty-cycle definition were compared with the text of the amending
+Implementing Decision (EU) 2025/105.
 
 | Profile | Limit | Document and clause |
 |---|---|---|
@@ -70,7 +76,9 @@ measured 6 dB bandwidth of at least 500 kHz, which BW125 does not have.
 
 `validateConfig` ends with `checkRfCompliance`
 ([source](../../src/common/config/rf_compliance.cpp)). The first failed
-check names the reason in `CONFIG_INVALID`, `CONFIG` and `RF_PROFILE`.
+check names the reason in `CONFIG_INVALID` and in `validity` of `CONFIG`.
+`RF_PROFILE` then describes the built-in defaults and always shows
+`reason=rf_profile_missing`.
 `validateConfig` checks the record's frequency and power against the board
 first, so a value outside the board range reports `invalid_frequency` or
 `invalid_tx_power` before any profile check.
@@ -145,8 +153,8 @@ and the radio is not touched.
   watchdog. If the time is not available, the Gateway skips this start time
   and the Client keeps its sample. Each packet is still checked on its own.
 - **Reset.** A reset loses the history, so the account starts with the full
-  limit charged. With a 1 h window the board transmits nothing for 3,600 to
-  3,656.25 s after a reset.
+  limit charged. This charge counts until 65 buckets have passed. With a 1 h
+  window the board transmits nothing before an `uptime_us` of 3,656.25 s.
 
 The `AIRTIME` line reports charged time (`tx_us`), the worst case of the
 started frames (`reserved_tx_us`), their schedule time (`calendar_us`),

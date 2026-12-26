@@ -520,6 +520,13 @@ fault or refusal by the application). Missing numbers are `N/A`. The field
 | `budget_limited` | The granted SF differs from the desired SF because the frame had no room |
 | `timing_invalid`, `rx_window_unobserved` | The Gateway missed its own schedule or did not listen in a slot. This is no radio loss and gives no report. |
 | `absent`, `app_refused` | No valid Request arrived; the application refused the DATA |
+| `locked`, `locked_within_budget` | The SF is locked; it is locked at a granted SF below the desired one, which becomes the desired SF |
+| `ceiling` | The losses ask for a higher SF, but the DATA SF is already SF10. The lock is released. |
+| `observe`, `primary_loss` | No action; the first slot brought no DATA and the later slots were not all observed |
+| `fixed_sf` | The build grants only SF7 |
+
+`margin` describes the granted SF. `score` is the value before a new trial
+clears it. Both are `N/A` with the default rule.
 
 `ADR_PROBE` with `result=expired` reports a trial that ended between two
 reports. The Gateway cannot distinguish a lost Grant from lost DATA. Compare
@@ -570,13 +577,15 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
    application. [Configuration](CONFIGURATION.md#delivery-mode)
 2. Define a versioned binary payload with byte order, units, sampling time
    and a stable measurement ID. Submit it with
-   `Esp32Firmware::submitPayload` from the firmware loop. The Client FIFO
-   holds eight records, and one record can go out per poll.
+   `Esp32Firmware::submitPayload` from the firmware loop. A sampling task
+   passes its bytes to that loop through its own synchronized buffer. The
+   Client FIFO holds eight records, and one record can go out per poll.
    [Payload boundary](../../src/app/payload_port.h)
 3. Attach a `RecordSink` on the Gateway before `setup()`. The default
    firmware accepts it only with record delivery on. Without it the Gateway
    acknowledges a record when its metadata line enters the serial log. The
-   measurement is not stored.
+   measurement is not stored. The bytes are valid only during the callback,
+   so copy them.
 4. Test the receiver on the host first: an ACK lost after a commit, a
    refused or slow store, a full queue, and a reset of each role and of
    both. Callback and flash times on the board are NOT MEASURED.
