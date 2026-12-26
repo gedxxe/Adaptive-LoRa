@@ -19,7 +19,8 @@ provisioning.
 | Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
 | Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md) |
 | Negotiated | Every frame, in signed wire-v7 packets | Beacon and Grant | Frame period, byte limit of each roster position, DATA SF |
-| Runtime | While running | Serial console | `status`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
+| Delivery mode | With `delivery on` or `delivery off`, then a reboot | `alora_fifo` flash partition | [Delivery mode](#delivery-mode) |
+| Runtime | While running | Serial console | `help`, `status`, `health`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
 
 ## Provisioned settings
 
@@ -57,7 +58,7 @@ Rules across fields:
 
 | Error | Meaning |
 |---|---|
-| `config_length` | The record is not 24 B (schema 1), 32 B (schema 2) or 36 B (schema 3) |
+| `nvs_missing_or_unreadable`, `nvs_missing_or_length`, `nvs_read_failed` | No role record, as on a new board; a record that is not 24 B (schema 1), 32 B (schema 2) or 36 B (schema 3); a failed read |
 | `config_corrupt` | Wrong magic number, checksum, reserved byte or RF flag |
 | `unsupported_schema` | The schema does not match the record size, or is newer than 3 |
 | `rf_profile_missing` | A valid record without a regional profile, such as every schema 1 or 2 record |
@@ -65,6 +66,8 @@ Rules across fields:
 | `schedule_gateway_frame_exceeds_access_rule`, `schedule_client_frame_exceeds_access_rule` | The largest frame plus the 2 s watchdog exceeds the transmit time that the profile allows. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility) |
 | `invalid_role`, `invalid_network_id`, `invalid_node_id`, `invalid_gateway_id`, `invalid_hello_interval`, `invalid_frequency`, `invalid_tx_power`, `invalid_payload_ceiling`, `invalid_workload` | A field outside its range |
 | `invalid_rf_profile`, `invalid_band_filter` | The console does not know this value |
+| `invalid_number`, `invalid_field_or_range` | The console refuses a value that is not a number or lies outside its range, or an unknown key |
+| `nvs_open_failed`, `nvs_write_failed`, `nvs_verify_failed` | `config save` could not write the role record or read it back unchanged |
 | `gateway_id_mismatch`, `client_id_conflict`, `client_outside_registry` | The role, the IDs and the registry disagree |
 | `synthetic_sample_exceeds_ceiling` | A synthetic Client with a ceiling below 32 B |
 | `security_missing`, `security_unavailable` | No credential record; cryptography or the random source did not start |
@@ -99,11 +102,11 @@ Schema 3 is 36 B, little endian:
 
 The firmware still reads two older schemas. Schema 2 is 32 B: the same
 fields up to offset 24, reserved bytes at 15 and 25–27, and the checksum at
-28. Schema 1 is 24 B: the fields up to offset 19, reserved bytes at 7, 14
-    and 15, and the checksum at 20. Neither names a regional profile, so the
-    board reports `rf_profile_missing` and stays in provisioning, where the
-    console stages the old fields. The firmware never rewrites a record at
-    boot. `config save` and the provisioning tool write schema 3.
+offset 28. Schema 1 is 24 B: the fields up to offset 19, reserved bytes at
+7, 14 and 15, and the checksum at 20. Neither names a regional profile, so
+the board reports `rf_profile_missing` and stays in provisioning, where the
+console stages the old fields. The firmware never rewrites a record at boot.
+`config save` and the provisioning tool write schema 3.
 [Add a regional RF profile to an older record](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
 
 The checksum detects accidental damage. Every save reads the record back and
@@ -153,9 +156,11 @@ Gateway, and `inactive` while an error keeps the radio off.
 The Gateway's `SCHEDULE_CONFIG` adds the frame period, the registry size,
 the scheduler, the ADR rule and the SF options. `STATUS` reports the
 release, the wire version and the loop watchdog. A board in provisioning
-reports `scope=needs_rf_profile` for a record without a profile, and
-`scope=inactive_defaults` with the reason in `validity` when it has no
-readable record.
+reports `scope=needs_rf_profile` for a record without a profile. For every
+other error it reports `scope=inactive_defaults` with the reason in
+`validity`. If the role record is missing or refused, the lines show the
+built-in defaults instead of the record. `RF_PROFILE` then reports
+`reason=rf_profile_missing` whatever the cause is, so read `validity`.
 
 ## Changing a setting
 
@@ -165,7 +170,9 @@ A change is made offline and takes effect after a reboot.
    install them with `tools/install_secure_nvs.py`, as in the
    [setup guide](BENCH_RUNBOOK.md#provision-a-new-network). A new frequency,
    TX power, payload ceiling or regional profile needs a new credential
-   generation on every active board.
+   generation on every active board. For a network that already ran, follow
+   [Replace or revoke credentials](OPERATIONS.md#replace-or-revoke-credentials),
+   which also carries the session number over.
 2. **One board.** In provisioning, `config set <key> <value>` stages a
    change, `config show` prints it and `config save` validates the whole
    role record, writes it and asks for a reboot. The console writes only the
@@ -213,23 +220,27 @@ every record. The Gateway record always names the `application` workload.
 
 An unknown, missing or repeated field, a value outside its range, or a
 network that the regional profile does not permit stops the tool before it
-creates the output directory. For a rotation, use `--previous` and edit
+creates the output directory. `--check` in place of `--bin --out` validates
+the settings and writes nothing. For a rotation, use `--previous` and edit
 `revoke`.
 
 ```sh
 python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
 ```
 
-[`tools/profiles/`](../../tools/profiles/) holds two templates: a bench pair
+[`tools/profiles/`](../../tools/profiles/) holds two examples: a bench pair
 under `US_FCC_15_249` at −5 dBm, and eight application Clients under
 `ID_920_923` at 921.5 MHz. Both assume a 2.0 dBi antenna. Confirm the
-frequency, EIRP and airtime for the site first.
+frequency, EIRP and airtime for the site first. The third file,
+`site-template.json.example`, is blank, and the tool refuses it until its
+values are filled in.
 
 Without `--profile`, the options `--clients`, `--frequency-khz`,
 `--tx-power-dbm`, `--rf-profile`, `--antenna-gain-dbi` and
 `--feeder-loss-db` are required, and `--payload-bytes`, `--workload`,
-`--band-filter` and `--revoke` are optional. The tool refuses network
-options together with `--profile`.
+`--interval-ms`, `--band-filter` and `--revoke` are optional. `--network` and
+`--gateway` default to 1. The tool refuses network options together with
+`--profile`.
 
 ## Delivery mode
 

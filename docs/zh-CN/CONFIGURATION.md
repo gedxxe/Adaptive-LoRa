@@ -18,7 +18,8 @@
 | 配置期设置 | 离线写入后重启 | `alora_nvs`：角色记录 `alora_v7cfg/device`、凭据记录 `alora_sec/v7` | [站点和网络设置](#provisioned-settings)、密钥 |
 | 会话顺序 | 网关每次开始会话时，以及客户端确认更新的会话时 | `alora_nvs`：`alora_ses/gateway`、`alora_ses/floor`，各 4 B | 网关最近的会话号，客户端确认过的最高会话号。记录缺失时读为 0，客户端记录不可读时也读为 0。网关记录不可读时不开始会话。NVS 镜像会替换这两条记录（ADR-071）。[恢复会话](OPERATIONS.md) |
 | 协商 | 每帧，在签名的空口 v7 报文中 | Beacon 和 Grant | 帧周期、名单中每个位置的字节上限、DATA SF |
-| 运行期 | 运行中 | 串口控制台 | `status`、`probe`、`reboot`、暂存的修改。射频运行时任何设置都不改变。 |
+| 交付模式 | 执行 `delivery on` 或 `delivery off` 后重启 | `alora_fifo` 闪存分区 | [交付模式](#delivery-mode) |
+| 运行期 | 运行中 | 串口控制台 | `help`、`status`、`health`、`probe`、`reboot`、暂存的修改。射频运行时任何设置都不改变。 |
 
 <a name="provisioned-settings"></a>
 
@@ -54,7 +55,7 @@
 
 | 错误 | 含义 |
 |---|---|
-| `config_length` | 记录不是 24 B（架构 1）、32 B（架构 2）或 36 B（架构 3） |
+| `nvs_missing_or_unreadable`、`nvs_missing_or_length`、`nvs_read_failed` | 没有角色记录，例如新板卡；记录不是 24 B（架构 1）、32 B（架构 2）或 36 B（架构 3）；读取失败 |
 | `config_corrupt` | 魔数、校验和、保留字节或射频标志错误 |
 | `unsupported_schema` | 架构与记录长度不符，或高于 3 |
 | `rf_profile_missing` | 记录有效但没有区域配置，例如所有架构 1 或 2 的记录 |
@@ -62,6 +63,8 @@
 | `schedule_gateway_frame_exceeds_access_rule`、`schedule_client_frame_exceeds_access_rule` | 最大的帧加 2 秒看门狗时间超过区域配置允许的发射时间。[调度可行性](RF_PROFILES.md#schedule-feasibility) |
 | `invalid_role`、`invalid_network_id`、`invalid_node_id`、`invalid_gateway_id`、`invalid_hello_interval`、`invalid_frequency`、`invalid_tx_power`、`invalid_payload_ceiling`、`invalid_workload` | 字段超出范围 |
 | `invalid_rf_profile`、`invalid_band_filter` | 控制台不认识该值 |
+| `invalid_number`、`invalid_field_or_range` | 控制台拒绝非数字的值、超出范围的值或未知的键 |
+| `nvs_open_failed`、`nvs_write_failed`、`nvs_verify_failed` | `config save` 无法写入角色记录，或回读内容不一致 |
 | `gateway_id_mismatch`、`client_id_conflict`、`client_outside_registry` | 角色、ID 与登记范围不一致 |
 | `synthetic_sample_exceeds_ceiling` | 合成负载客户端的上限低于 32 B |
 | `security_missing`、`security_unavailable` | 没有凭据记录；密码模块或随机源未能启动 |
@@ -143,8 +146,9 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 `sf_policy` 在客户端为 `gateway_grant`，在网关为 ADR 规则或 `FIXED_SF`，错误使射频保持关闭时为 `inactive`。`AIRTIME` 的说明见
 [空口时间核算](RF_PROFILES.md#airtime-accounting)。网关的 `SCHEDULE_CONFIG` 另外给出帧周期、登记数量、
 调度器、ADR 规则和 SF 选项。`STATUS` 报告版本、空口版本和主循环看门狗。
-处于配置模式的板卡在记录没有区域配置时报告 `scope=needs_rf_profile`；没有可读记录时报告
-`scope=inactive_defaults`，原因见 `validity`。
+处于配置模式的板卡在记录没有区域配置时报告 `scope=needs_rf_profile`。其他错误均报告
+`scope=inactive_defaults`，原因见 `validity`。角色记录缺失或被拒绝时，各行显示内置默认值，而不是记录内容。
+此时无论原因为何，`RF_PROFILE` 都报告 `reason=rf_profile_missing`，因此应以 `validity` 为准。
 
 <a name="changing-a-setting"></a>
 
@@ -154,7 +158,8 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 
 1. **网络。** 用 `tools/secure_provision.py` 生成新记录，用 `tools/install_secure_nvs.py` 安装，
    步骤见[烧录指南](BENCH_RUNBOOK.md#provision-a-new-network)。修改频率、发射功率、载荷上限或区域配置时，
-   每块活动板卡都需要新的凭据代次。
+   每块活动板卡都需要新的凭据代次。对已经运行过的网络，请按
+   [更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作，该步骤同时延续会话号。
 2. **单块板卡。** 在配置模式下，`config set <键> <值>` 暂存修改，`config show` 显示修改，
    `config save` 校验整条角色记录、写入并要求重启。控制台只写角色记录。使用 `AL08` 时，
    四项绑定字段须保持该代次的值。重启后检查 `status`。运行中的板卡以 `secure_config_install_offline`
@@ -199,18 +204,21 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 | `interval_ms` | 否 | 上报间隔，默认 3000 |
 
 字段未知、缺失或重复，值超出范围，或区域配置不允许该网络时，工具在创建输出目录之前停止。
+用 `--check` 代替 `--bin --out` 时，工具只校验设置，不写入任何文件。
 轮换代次时使用 `--previous` 并修改 `revoke`。
 
 ```sh
 python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
 ```
 
-[`tools/profiles/`](../../tools/profiles/) 提供两个模板：`US_FCC_15_249` 下 −5 dBm 的台架板对，
+[`tools/profiles/`](../../tools/profiles/) 提供两个示例：`US_FCC_15_249` 下 −5 dBm 的台架板对，
 以及 `ID_920_923` 下 921.5 MHz 的八个应用客户端。两者都假定 2.0 dBi 天线。
-使用前请确认站点的频率、EIRP 和空口占用。
+使用前请确认站点的频率、EIRP 和空口占用。第三个文件 `site-template.json.example` 为空白模板，
+填入各项数值之前工具拒绝使用。
 
 不使用 `--profile` 时，`--clients`、`--frequency-khz`、`--tx-power-dbm`、`--rf-profile`、`--antenna-gain-dbi` 和
-`--feeder-loss-db` 为必填，`--payload-bytes`、`--workload`、`--band-filter` 和 `--revoke` 为可选。
+`--feeder-loss-db` 为必填，`--payload-bytes`、`--workload`、`--interval-ms`、`--band-filter` 和 `--revoke` 为可选。
+`--network` 和 `--gateway` 默认为 1。
 工具拒绝与 `--profile` 同时给出的网络参数。
 
 <a name="delivery-mode"></a>
