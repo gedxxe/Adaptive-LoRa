@@ -15,25 +15,9 @@ from tools.experiments.config import load_config  # noqa: E402
 from tools.experiments.contrasts import contrasts, fnv1a64  # noqa: E402
 from tools.experiments.stats import holm_bonferroni, mean_interval, wilcoxon_signed_rank  # noqa: E402
 
+GRID_REPORT = tables.LOGS / "iteration-088-grid-grant-report.log"
+
 QUOTED = """\
-mean_norm_age, seeds 1-20: lower 46, higher 2, interval includes 0 in 0
-mean_norm_age, seeds 11-20: lower 46, higher 2, interval includes 0 in 0
-mean_norm_age, Holm p < 0.05: lower 46, higher 2
-mean_over_2T, seeds 1-20: lower 40, higher 2, interval includes 0 in 6
-max_norm_age, seeds 1-20: lower 44, higher 1, interval includes 0 in 3
-max_gap_s, seeds 1-20: lower 0, higher 48, interval includes 0 in 0
-client_tx_s_per_h, seeds 1-20: lower 3, higher 41, interval includes 0 in 4
-gateway_tx_s_per_h, seeds 1-20: lower 13, higher 27, interval includes 0 in 8
-no duty rule, unequal periods: gain over Rotation Mode -1.9 to 28.4 %, median 17.6 %
-1 % duty, 16 Clients: gain over Rotation Mode 12.4 to 22.1 %, median 17.1 %
-1 % duty, 64 and 128 Clients: gain over Rotation Mode 16.5 to 28.4 %, median 22.1 %
-1 % duty, 64 and 128 Clients: FRESHNESS - FR_UNIFORM lower 0, higher 10, interval includes 0 in 6
-Freshness Mode: runs above their bound 0 of 960, largest wait / bound 0.615
-Rotation Mode: runs with a wait above the largest sweep W 222, above N 0 of 960
-MAX_AGE, 1 % duty, 64 and 128 Clients: lower 8, higher 2, interval includes 0 in 6; mean lower in 11 of 16; Holm lower 7, higher 0; change -3.0 to +2.0 %, median -1.4 %
-MAX_AGE - FRESHNESS, max_gap_s, 1 % duty, 64 and 128 Clients: lower 12, higher 3, interval includes 0 in 1
-MAX_AGE - FRESHNESS, max_norm_age, 1 % duty, 64 and 128 Clients: lower 15, higher 0, interval includes 0 in 1
-336 h, 128 TWO_CLASS MIXED: Freshness Mode minus Rotation Mode -24.36 [-27.63, -21.09], -27.2 %
 aoi_norm_mean: 17 scenarios, 14 after merging equal ones, lower 16, higher 1, interval includes 0 in 0; change -35.5 to 8.4 %, median -20.4 %
 gw_tx_s_per_h: 17 scenarios, 13 after merging equal ones, lower 2, higher 13, interval includes 0 in 2; change -0.7 to 28.1 %, median 5.4 %
 aoi_norm_mean: 12 scenarios, 12 after merging equal ones, lower 12, higher 0, interval includes 0 in 0; change -53.2 to -7.9 %, median -20.0 %
@@ -147,11 +131,20 @@ def study_rows():
     arms = ROT, FRESH, baseline_study.LIMIT
     for cell in back.cells:
         ages = [f"{back.mean(cell, arm, m):.2f}" for m in (second_study.DURING, second_study.AFTER) for arm in arms]
-        delays = [f"{float(f'{back.mean(cell, arm, second_study.DELAY):.4g}'):,.0f}" for arm in arms]
+        seconds = [back.mean(cell, arm, second_study.DELAY) for arm in arms]
+        delays = [f"{round(value, -1) if value >= 10_000 else value:,.0f}" for value in seconds]
         yield " ".join(ages + delays)
 
 
 class ReportTablesTest(unittest.TestCase):
+    def test_fixed_sf_report_matches_the_log(self):
+        log = GRID_REPORT.read_text(encoding="utf-8")
+        fixed_sf = log.split("\n", 1)[1].split("\n$ ", 1)[0].rstrip() + "\n"
+        out = []
+        for section in (tables.grid_tables, tables.rule_tables, tables.steady_tables, tables.replacement_tables):
+            section(out)
+        self.assertEqual(fixed_sf, "\n".join(out) + "\n")
+
     def test_quoted_lines_come_from_the_logs(self):
         lines = tables.report().splitlines()
         for line in QUOTED.splitlines():
@@ -166,6 +159,21 @@ class ReportTablesTest(unittest.TestCase):
         for row in rows:
             with self.subTest(row=row):
                 self.assertTrue(row in page, "not in docs/research/README.md")
+
+    def test_readme_study_tables_come_from_the_runs(self):
+        first = baseline_study.Study(baseline_study.load())
+        second = second_study.Part("weight")
+        for name, separator, none in (("README.md", ", ", "none"), ("README.zh-CN.md", "，", "无")):
+            page = (tables.ROOT / name).read_text(encoding="utf-8")
+            for clients in (16, 64, 128):
+                for regime, label, digits in (("free", none, 3), ("duty", "1 %", 2)):
+                    cell = f"{clients}_{regime}"
+                    means = [f"{plan.mean(key, policy, AGE):.{digits}f}"
+                             for plan, key in ((first, cell + "_all_live"), (second, cell))
+                             for policy in (FRESH, ROT)]
+                    row = " | ".join((f"{clients}{separator}{label}", *means))
+                    with self.subTest(page=name, row=row):
+                        self.assertIn(f"| {row} |", page)
 
     def test_calendar_table_comes_from_the_runs(self):
         """The report shows the four scenarios without added control loss."""
@@ -199,8 +207,8 @@ class ClaimNumbersTest(unittest.TestCase):
         votes_of = lambda metric, b, a=FRESH, member=lambda k: True: votes(
             tables.paired(run, a, b, metric, seeds) for k, run in runs.items() if member(k))
         lower, higher, _ = votes_of("mean_norm_age", ROT)
-        self.assertScope("RQ1-fixed-SF", f"Lower in {lower} scenarios")
-        self.assertEqual(2, higher)
+        self.assertScope("RQ1-fixed-SF", f"lower in {lower} scenarios")
+        self.assertEqual(1, higher)
         lower, higher, _ = votes_of("client_tx_s_per_h", ROT)
         self.assertScope("RQ2-airtime", f"higher in {higher} of 48 fixed-SF scenarios and lower in {lower}")
         lower, higher, _ = votes_of("gateway_tx_s_per_h", ROT)
@@ -222,8 +230,14 @@ class ClaimNumbersTest(unittest.TestCase):
         """Gain, bound, longest wait, replacement and 336 h numbers of the fixed-SF claims."""
         runs, seeds = tables.grid(), range(1, 21)
         age = lambda run, policy: fmean(tables.column(run, policy, "mean_norm_age", seeds))
-        gain = sorted(100 * (1 - age(run, FRESH) / age(run, ROT)) for run in runs.values())
-        self.assertScope("RQ1-fixed-SF", f"by {gain[2]:.1f} to {gain[-1]:.1f} %", f"by {-gain[1]:.1f} and {-gain[0]:.1f} %")
+        gains = {"lower": [], "higher": [], "open": []}
+        for run in runs.values():
+            verdict = tables.sign(*mean_interval(tables.paired(run, FRESH, ROT, "mean_norm_age", seeds)))
+            gains[verdict].append(100 * (1 - age(run, FRESH) / age(run, ROT)))
+        lower = gains["lower"]
+        (higher,) = gains["higher"]
+        self.assertScope("RQ1-fixed-SF", f"by {min(lower):.1f} to {max(lower):.1f} %",
+                         f"higher in one by {-higher:.1f} %")
         fresh = [run[FRESH, s] for run in runs.values() for s in seeds]
         ratio = max(int(r["max_gap_all_turns"]) / int(r["max_bound_turns"]) for r in fresh)
         self.assertLess(ratio, 1)
