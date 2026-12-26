@@ -28,7 +28,7 @@ measurement on boards or in the field.
 | `MODEL` | Both modes, their variants and the SF rules over a modeled channel. [Research report](../research/README.md) |
 | `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. [Research report](../research/README.md) |
 | `BENCH` | None. On earlier wire-v7 images both roles loaded their credentials, and the Gateway signed in 121.595 ms and 121.653 ms (ERR-075). |
-| `FIELD` | None. The operator reported SF adaptation up to SF10 with an earlier plaintext image. No raw capture is available. |
+| `FIELD` | None. |
 
 ## Readiness
 
@@ -125,11 +125,11 @@ NOT MEASURED.
 | F9 | A Client keeps a higher SF than it needs (ERR-092) | Longer poll gaps for others | Option `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | Link sample | MEDIUM | B4, H9 |
 | F10 | SNR thresholds and offset are not calibrated | SF too high or too low | Trials, receipts, rollback | Link sample | MEDIUM | B4, H27 |
 | F11 | Serial output or an NVS write blocks the loop (ERR-008, ERR-010) | Late slots | Bounded log queue, NVS writes with the radio off | `log_dropped` | MEDIUM | B3 |
-| F12 | A flash rollback restores revoked credentials | A revoked Client is accepted | New generation for all boards after a restore | None | HIGH | [Procedure](BENCH_RUNBOOK.md#replace-or-revoke-credentials). No rollback counter (ADR-074). |
+| F12 | A flash rollback restores revoked credentials | A revoked Client is accepted | New generation for all boards after a restore | None | HIGH | [Procedure](OPERATIONS.md#replace-or-revoke-credentials). No rollback counter (ADR-074). |
 | F13 | Altered or replayed packets | Forged control or DATA | Signatures, tags, session numbers | `V3_DROP` | CRITICAL if it failed | A compromised Gateway is out of scope. |
-| F14 | Wrong RF variant, no antenna, weak supply | PA damage, brownouts | [Bench safety](../../AGENTS.md#bench-and-rf-safety) | Reset reason | HIGH | B7 |
+| F14 | Wrong RF variant, no antenna, weak supply | PA damage, brownouts | [Bench safety](../../AGENTS.md#boards-and-rf) | Reset reason | HIGH | B7 |
 | F15 | Record and credential generation disagree | Provisioning, radio off | `AL08` credentials bind the RF settings (ADR-086) | `security_profile_mismatch` | HIGH | Older `AL07` credentials only warn (TD11). |
-| F16, F17 | A record schema that the image does not accept, or schema 1 or 2 without a profile | Radio off | Refusal at boot | `CONFIG_INVALID`, `rf_profile_missing` | HIGH | [Add a profile](BENCH_RUNBOOK.md#add-a-regional-rf-profile-to-an-older-record) |
+| F16, F17 | A record schema that the image does not accept, or schema 1 or 2 without a profile | Radio off | Refusal at boot | `CONFIG_INVALID`, `rf_profile_missing` | HIGH | [Add a profile](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record) |
 | F18 | A reset under a duty-cycle limit | Silence for one window, up to 3,656.25 s at 1 h | Full charge at boot | `airtime_wait=1`, `AIR WAIT` | MEDIUM | Repeated resets keep the board silent (TD13). |
 | F19 | Wrong antenna gain, feeder loss or missing band filter in the record | EIRP or filter differs from the site rules | Values shown at boot | `RF_PROFILE` | HIGH | The operator checks the installation (B8, B10). |
 | F20, F23 | A Beacon is replayed, in its session or from an older one | A Request at the wrong time | Frame grid, session floor | `beacon_off_lattice` | LOW | Bound of R39. A Client without a floor only backs off. |

@@ -69,10 +69,10 @@ Item numbers are never reused. Remove an item when it is done.
 ### On boards
 
 The owner runs these. An agent prepares commands, expected serial lines and
-the run record, and analyzes the logs. No attenuator, dummy load or RF
-instrument is available now, so conducted power, bandwidth, frequency error
-and the RF envelope stay NOT MEASURED. That does not block a radiated test
-of one pair on an authorized site (B8). It does block a deployment (B10).
+the run record, and analyzes the logs. Steps that need an RF
+instrument (conducted power, bandwidth, frequency error, RF envelope) stay
+NOT MEASURED until one is used. That does not block a radiated test of one
+pair on an authorized site (B8). It does block a deployment (B10).
 
 - **B1. Pair on the current image.** Flash both boards, provision or
   migrate, check `RF_CONFIG`, `auto_sample=1` and `loop_watchdog=1`. Match
