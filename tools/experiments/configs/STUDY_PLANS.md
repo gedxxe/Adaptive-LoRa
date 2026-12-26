@@ -1,0 +1,341 @@
+# Study plans
+
+Each plan below was committed before its first run. The text of a plan is
+unchanged since the commit named under its title, apart from the heading
+levels. The JSON file beside this page holds the scenarios, policies,
+metrics, seeds and stopping rule that the runner reads. All plans are
+`MODEL`. Times are UTC+7.
+
+## Plans with a JSON file only
+
+The purpose, primary metric, reference policy and seeds are fields of the
+JSON file. The first commit of these files came before the first run at
+05:58 on 11 December 2026. The runs in the results are later repeats of the
+same plans with the same seeds on newer firmware.
+
+| Plan | First commit | Seeds |
+|---|---|---|
+| [calibration_smoke](calibration_smoke.json) | [33f9f37](https://github.com/gedxxe/Adaptive-LoRa/commit/33f9f37), 2026-12-11 04:46 | 1 to 10, calibration |
+| [eval_scheduling](eval_scheduling.json) | [a63ae50](https://github.com/gedxxe/Adaptive-LoRa/commit/a63ae50), 2026-12-11 04:55 | from 1000, evaluation |
+| [eval_sf_policy](eval_sf_policy.json) | [33f9f37](https://github.com/gedxxe/Adaptive-LoRa/commit/33f9f37), 2026-12-11 04:46 | from 1000, evaluation |
+| [eval_robustness](eval_robustness.json) | [33f9f37](https://github.com/gedxxe/Adaptive-LoRa/commit/33f9f37), 2026-12-11 04:46 | from 1000, evaluation |
+| [validation](validation.json) | [33f9f37](https://github.com/gedxxe/Adaptive-LoRa/commit/33f9f37), 2026-12-11 04:46 | from 2000, validation |
+
+`eval_scheduling` was first committed at 04:46 and corrected at 04:55, when
+the pairs of ALOHA with an adaptive SF were removed. `iteration_064_duty_baseline.json`
+is the baseline of the duty pricing plan below. The 48-scenario grid of
+iteration 058 and its rerun of iteration 087 had no plan in Git before the
+run.
+
+## Iteration 064 duty pricing preregistration
+
+Registered in [79e2094](https://github.com/gedxxe/Adaptive-LoRa/commit/79e2094), 2026-12-11 17:19. [Configuration](iteration_064_duty_ratio.json)
+
+Evidence class is MODEL. The baseline replay uses the iteration 059
+scheduling plan's 16-Client two-class workload, LEGACY SF policy, 24 h
+duration and default 20 % warm-up. It selects the unconstrained,
+1 % and 10 % model profiles from that plan and enables lattice traces.
+
+Hypothesis. When the remaining Gateway duty budget binds, maximizing
+expected freshness-index gain per expected Gateway transmit time across
+calendar-feasible roster prefixes lowers mean normalized age against
+both ROTATION and FRESHNESS in both duty scenarios. Without a binding
+duty budget, the candidate must match FRESHNESS on every seed and show
+no regression against ROTATION on the primary metric.
+
+The candidate retains the existing ranked order and compares the
+successive prefixes of its calendar packing. Its price is the Beacon
+airtime plus the Grant and four bitmap airtimes multiplied by the
+estimated probability of at least one valid Request. The latter uses
+the complement of the product of the individual no-Request
+probabilities. It assumes independence. Prefer an admissible prefix,
+then more forced positions, then the highest gain per expected airtime.
+Use the ordinary selector when no duty rule can bind at a full-roster
+transmission every lattice point or when the remaining budget covers
+that worst case through one accountant bucket plus the current frame.
+Keep the conservative accounting and the calendar admission in place.
+
+The JSON plan specifies the scenarios, metric families, paired
+evaluation seeds starting at 1000, fixed bootstrap seed, and the
+contract's 10-seed batches and 5 % precision threshold against
+ROTATION with a 60-seed cap. Report both candidate contrasts for every
+scenario, using the paired 95 % t interval and the contract's other
+statistics. A duty scenario supports promotion only if the upper ends
+of both primary intervals are below zero. Investigate any primary
+failure using the preregistered frame traces and Client outcomes.
+
+## Iteration 064 linear age gain preregistration
+
+Registered in [a3247aa](https://github.com/gedxxe/Adaptive-LoRa/commit/a3247aa), 2026-12-11 17:25. [Configuration](iteration_064_duty_linear.json)
+
+Evidence class is MODEL. At 10 % duty, the first ratio rule reduced
+mean normalized age by 0.116 against FRESHNESS and was 0.031 higher
+than ROTATION (paired 95 % t interval [−0.027, 0.089], 50 seeds).
+The traces show 147.6 sent frames/h against 143.3 for FRESHNESS and
+168.6 for ROTATION. The fast-class normalized ages were 4.192, 4.583
+and 4.175, respectively. Slow-class ages were 0.770, 0.799 and 0.737.
+The price recovers some polling opportunities. The ratio's numerator
+still favors large absolute ages quadratically when the objective is
+average age normalized by each Client's period.
+
+Hypothesis. Estimate the change in normalized age in one delivery,
+using the learned reporting rate as the inverse-period proxy. In the
+binding branch, replace the squared-age difference in the ratio rule
+with the linear age difference. Use that gain both to order unforced
+positions and to value the same calendar-feasible roster prefixes.
+Keep the Request and delivery probabilities, the expected-airtime
+denominator, the binding test, forced priority and the fallback.
+The candidate will lower mean normalized age against both ROTATION
+and FRESHNESS at 1 % and 10 %. The unconstrained candidate must match
+FRESHNESS on every seed and show no primary regression against ROTATION.
+
+Use the same scenarios, metric families, stopping rule and promotion
+criterion as the first plan. Start at 1060, the first evaluation seed
+past the first plan's maximum, and pair all policies on these new seeds.
+Include the first ratio rule as a secondary comparison on those seeds.
+Keep the candidate opt-in if either duty scenario fails the primary
+criterion of paired 95 % t upper bounds below zero against both baselines.
+
+## Iteration 066 idle Request boost preregistration
+
+Registered in [9467d09](https://github.com/gedxxe/Adaptive-LoRa/commit/9467d09), 2026-12-11 22:46. [Configuration](iteration_066_idle_boost.json)
+
+Evidence class is MODEL. Use the iteration 059 scheduling plan's
+periodic, Poisson and bursty traffic generators with the two-class
+60 s and 900 s period mix. Cross the three generators with 16 and
+128 positions. Keep the 24 h duration, 20 % warm-up, 32 B ceiling,
+default SF mix, unconstrained profile and LEGACY ADR.
+
+Compare each production selector with the same selector using an
+eight-turn exemption. A validated Request carried in a boosted slot
+and at or above the ADR-081 SF9 margin replaces the remaining hold
+with the exemption. It decays once per aired turn for that Client,
+and ordinary boosting resumes when it ends. An SF10 DATA reservation
+still requires an SF10 Request. A boosted Request below the margin
+or without metrics keeps the ordinary eight-turn hold. Eight is the
+existing hold length and is fixed before evaluation.
+
+The primary metric is reserved calendar seconds per measured hour
+attributable to boosting positions with a modeled SNR at or above the
+ADR-081 margin. Sum the SF10 minus SF9 Request duration for those
+positions in each aired roster, excluding positions already requiring
+SF10 Requests. This is a modeled classification, irrespective of
+whether a Request happened to be decoded. For group-size cost, replay
+each aired selection from the identical inputs with just these boosts
+removed and report the signed difference in roster count per Beacon.
+The replay changes no subsequent state. Also report actual positions
+per Beacon, normalized age, delivery ratio and first-delivery time.
+
+Use the paired evaluation stream starting at 1000, batches of 10, a
+5 % half-width target against ROTATION and a 60-seed cap. Report every
+declared contrast and metric with the contract statistics, including
+the candidate against the matching FRESHNESS baseline. Promotion
+requires a paired 95 % t interval entirely below zero for the primary
+metric in each matched selector and scenario. In the matched contrasts,
+actual group size cannot decrease on average, and the paired 95 % t
+interval must rule out a relative loss above 5 % in normalized age
+and delivery ratio. Promotion also requires the ERR-102 and ERR-117
+host checks, including all 16 seed and ADR rule runs in the long soak,
+and a host test of a previously exempted Client whose uplink subsequently
+needs SF10. A host failure rejects promotion even if the MODEL criteria pass.
+
+## Iteration 068 duty-limited access preregistration
+
+Registered in [4dcd59d](https://github.com/gedxxe/Adaptive-LoRa/commit/4dcd59d), 2026-12-12 10:35. [Configuration](iteration_068_duty.json)
+
+MODEL evaluation against the current engine at base 9d0af32. Match
+iteration 066's traffic, fixed-link SF policy, 24 h horizon, 20 % warm-up,
+16 and 128 Clients, independent loss, and extra 0.10 control loss.
+Compare 1 %, 10 %, and an unbounded Gateway profile. The budgets are
+model settings. Use the configured continuous evaluation seeds beginning
+at 1000, 10 per batch, to 60. Stop only when every paired primary t
+interval against freshness has half-width at most 5 % of its mean, or
+at the cap. Use 1,000 bootstrap resamples with seed 59001. Report each
+metric, paired t and bootstrap intervals, paired effects, signed rank,
+Holm adjustment and win counts. Also compare each candidate to ALOHA.
+
+### Candidate rules
+
+Both policies use a single channel and authenticate the Gateway Beacon
+and cumulative ACK. The Gateway signs mode, epoch, generation, lattice
+index, and a calendar descriptor tied to provisioned registry order.
+Unconfirmed Clients remain DATA-silent until a signed response echoes
+their fresh challenge. Four registry positions per epoch have exclusive
+authenticated Request slots at SF10. The response echoes four indexed
+96-bit values or explicit absence. DATA retains client-specific AEAD
+and the transport identity changes every epoch. A stable encrypted
+record identity survives transport retries. Exactly one DATA attempt
+per position per epoch makes a position bit unambiguous when matched
+to locally retained epoch and transmission state.
+
+- Window A opens with a signed Beacon, runs the challenge Request
+  section, then admits one random DATA launch per confirmed Client at
+  the ALOHA network SF. The signed closing ACK covers the DATA and
+  challenge section. A Client hearing a confirmation can send starting
+  with the next opening. An opportunity covers every confirmed Client
+  in every sent opening, independent of roster pressure. Use epochs of
+  at least 180 s at 1 % and 60 s at 10 %.
+- Calendar B combines opening and the previous epoch's cumulative ACK
+  and challenge response in one signed checkpoint. A Client can use a
+  matching challenge confirmation immediately to send in that epoch.
+  After the Request section, each position has one exclusive DATA slot
+  in registry order, at its provisioned fixed-link SF. Use epochs of at
+  least 120 s at 1 % and 45 s at 10 %. Round up to the 15 s lattice to
+  fit the worst-case calendar. Receive one SF at a time.
+
+Missing a signed opening suppresses that epoch's transmission. After a
+missing ACK, keep the latest pending identity or let a newer sample
+supersede it. Retransmission is accepted idempotently and re-ACKed.
+Challenge slots revisit every ceil(N/4) sent epochs. Confirmed
+positions revisit every sent epoch. Delivery is conditional on
+acquisition, accounting admission, channel and application acceptance.
+The model uses an accepting sink. A flash rollback and RF jamming
+remain in the threat model. The protocol proposal retains session floor,
+lattice filtering, nonce and challenge freshness, and unconfirmed
+Request backoff. Model loss covers legitimate packets. The model
+abstracts signatures and AEAD as authenticated transport and does
+not exercise attack traffic or cryptographic implementation.
+
+Use the production accountant for both roles with whole epoch Gateway
+reservation and packet-by-packet admission. Charge challenge Requests
+and six encrypted record bytes per DATA. For both candidates, the
+unbounded profile delegates to the scheduled freshness path with the
+same SF policy. Keep ADR unchanged on that path. The hybrid evaluation
+uses provisioned fixed-link assignments. Any adaptive version needs
+signed SF decisions, receipt-driven trials and a recovery calendar
+before it can claim the scheduled ADR guarantees.
+
+### Hypotheses and decision
+
+A reduces signed control airtime enough to approach ALOHA but may suffer
+collisions and missed openings. B reduces control airtime further and
+removes collisions at the cost of fixed per-Client slot capacity.
+Promotion requires all of the following.
+
+- For each binding-budget cell, the upper paired 95 % t bound of
+  candidate age minus 2 times ALOHA age is at most zero. The upper
+  bound of candidate age minus freshness age is also at most zero.
+- In every cell, the paired bounds exclude losses versus freshness in
+  distinct application delivery and deadline misses. Worst-Client
+  mean normalized age must be no higher than freshness by the same
+  upper-bound rule.
+- In unbounded cells, age, distinct delivery, deadline misses and
+  worst-Client age equal freshness exactly for every seed.
+- Enforce role airtime, deterministic opportunity bounds and identity
+  deduplication throughout, including lost ACK recovery. Preserve
+  authenticated control, epoch confirmation and production-equivalent
+  ADR before recommending a firmware change. Report model structural
+  gaps as unmet criteria.
+
+Report policy means and 95 % intervals for normalized age, delivered
+records and delivery ratio, deadline misses, accepted duplicate
+receptions, worst-Client mean normalized age, Gateway and Client
+airtime, and frame admission. Break role airtime into Beacon, Grant,
+feedback, Request, first DATA and retry DATA. Count airtime over
+the measurement interval. Confirm that role components sum to the role
+totals. Treat any negative primary result as a trigger for a separately
+preregistered stronger revision and new paired seeds.
+
+## Iteration 068 adaptive calendar revision preregistration
+
+Registered in [d1eabe6](https://github.com/gedxxe/Adaptive-LoRa/commit/d1eabe6), 2026-12-12 10:41. [Configuration](iteration_068_duty_adr.json)
+
+The first MODEL sweep stopped after 2,700 runs. Contention missed the
+normalized age ceiling at 128 Clients and 10 %. The fixed DATA
+calendar cleared the numerical gates but lacks receipt-driven ADR.
+The revision retains the exclusive calendar and adds authenticated
+intent and an authoritative signed DATA SF for each position. Charge
+both costs in full. Test whether the resulting single-radio calendar
+still clears the first plan's joint gates.
+
+A checkpoint adds 32 B for 128 two-bit SF assignments. Each position
+has a separate SF10 Request slot followed by a DATA slot at the
+checkpoint SF. Reserve the DATA slot at SF10 size for every position
+so an SF change leaves subsequent slot times unchanged. The four
+rotating acquisition Requests and their signed echoes remain. A
+confirmed Client with a pending record authenticates the intent and
+carries its last matching ACK receipt in the Request. It then sends
+the same record once in the signed DATA slot even if the Gateway
+missed intent. The Gateway can accept authenticated DATA without
+intent. A missing DATA updates the ADR loss window only when intent
+arrived. An accepted record supplies a measured DATA SNR. A Client
+without the checkpoint stays silent. Confirmation is still bound to
+a fresh challenge. Record deduplication and idempotent ACKs use the
+first plan's rules.
+
+The Gateway calls the production ADR implementation for receipt
+confirmation, trial expiry, startup, post-idle recovery and review.
+A lost checkpoint may still make an accepted record retry. It cannot
+authorize stale SF, since each Client requires the current signed
+calendar and request receipt. Confirmed positions get every sent
+checkpoint opportunity and unconfirmed positions get a challenge
+slot every ceil(N/4) sent checkpoints. The reservation includes the
+longest Client slot and production guard for both packet types.
+The modeled minimum epoch is 120 s at 1 % and 45 s at 10 %, rounded
+up as needed to fit the complete calendar. As in the initial plan,
+cryptography and verified receive timing are abstractions. Firmware
+would need a versioned calendar, challenge renewal, a measured
+retune and processing budget, and authenticated per-position ADR
+state bound to a current session to qualify for promotion.
+
+Use the same 12 scenarios, metric families, intervals, stopping
+rule and gate directions as the first plan. Use consecutive paired
+evaluation seeds 1060–1119 and LEGACY/FRESHNESS as reference. Compare
+the revision with FIXED_LINK/ALOHA at the original 2 times age
+ceiling. Include FIXED_LINK/DUTY_CALENDAR as a cost and age comparator
+and LEGACY/ROTATION as context. The revision must improve on or equal
+LEGACY/FRESHNESS in all of the original gates, including exact
+fallback equivalence in every unbounded cell. Also report paired age
+and airtime differences against the fixed calendar. Any numerical or
+structural gate failure rejects a firmware recommendation.
+
+## Iteration 073 paired 1 % duty MODEL comparison
+
+Registered in [35baf53](https://github.com/gedxxe/Adaptive-LoRa/commit/35baf53), 2026-12-12 21:08. [Configuration](iteration_073_rotation_freshness.json)
+
+Primary scenario uses 128 Clients, 24 h, 20 % warm-up, 32-byte samples,
+the default channel, a 60/900 s two-class workload and a Gateway restart
+at hour 12. The stress scenario adds 10 % control loss. Both arms use
+LEGACY SF adaptation and the same framing, nominal transmit durations,
+feedback, retry logic, channel and workload. Only the selector changes.
+The engine models signed frame sizes and does not execute cryptography.
+
+Start at seed 1900 in each scenario. Use the engine precision rule: start with 10 paired seeds and add batches of 10 until the relative half-width is at most 5 % or 60 pairs have run.
+Use the existing paired 95 % bootstrap interval and report FRESHNESS
+minus ROTATION. Primary metric is mean normalized age. Require the
+upper bound below zero in the primary scenario to claim improvement.
+Also require zero starved Clients and no observed regression in paired
+worst-client normalized age, maximum delivery gap or observed restart
+recovery maximum. Missing guardrail evidence cannot pass. The stress
+scenario checks generalization and cannot rescue a failed primary result.
+
+Report both scenarios, all seeds, unique deliveries, duplicates, delivery
+fairness, gap tails, control and data airtime, and recovery. A recovery
+summary includes only observed recovery events. Energy is unavailable
+without a calibrated current/voltage model. The MODEL uses nominal
+airtime and provides no physical evidence about ERR-139.
+
+## Iteration 076 paired population validation
+
+Registered in [db50f04](https://github.com/gedxxe/Adaptive-LoRa/commit/db50f04), 2026-12-13 08:10. [Configuration](iteration_076_duty_population.json)
+
+Fix ten paired validation seeds (2600 to 2609) per cell. Use 1, 2, 4, 8,
+32 and 128 Clients at 1 % modeled duty, 24 h, 3 h warm-up, 32-byte
+payload, the same offered traffic and 10 % control loss. Use LEGACY SF
+adaptation for both ROTATION and FRESHNESS. Compare the steady arm and
+a separately modeled Gateway restart at hour 12. The restart arm's
+whole-window metrics include downtime. Separately report time from
+restart to first successful Gateway delivery, and count missing
+observations.
+
+Report normalized AoI, Jain delivery, starvation, p95/p99 gap,
+worst-client inter-delivery gap, unique deliveries and duplicates.
+Use the paired bootstrap interval for AoI. Report the existing
+per-client maximum observed inter-delivery gap separately from the
+starvation definition, which also counts gaps to observation edges.
+Do not treat a null gap as zero or an unobserved recovery as a pass.
+Both arms must have zero starvation and no increased worst-client
+gap to support a reliability improvement claim.
+
+This is a nominal-airtime selector comparison. Firmware admission
+headroom and real SPI, crypto and RF timing require distinct evidence.
