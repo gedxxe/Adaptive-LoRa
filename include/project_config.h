@@ -47,7 +47,7 @@ static_assert(kPayloadQueueDepth < kRecordWindow, "Retransmitted records must st
 // formats only the default "nvs" partition at startup (ERR-023).
 constexpr char kNvsPartition[] = "alora_nvs";
 
-// Build options. docs/en/BUILD_OPTIONS.md describes each one. The
+// Build options. docs/en/CONFIGURATION.md describes each one. The
 // application-only option selects the default Client workload.
 #if defined(ADAPTIVE_LORA_SECURE_APP_ONLY)
 constexpr bool kSecureAutoSample = false;

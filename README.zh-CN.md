@@ -1,184 +1,210 @@
 # Adaptive-LoRa
 
-*空口时间受限的单射频 LoRa 中基于轮询结果的自适应 TDMA 分组选择*
+*Adaptive TDMA Group Selection from Poll Outcomes in Airtime-Constrained Single-Radio LoRa*
 
-[English](README.md)
+[English](README.md) · [研究报告（英文）](docs/research/README.md) · [烧录与现场测试](docs/zh-CN/BENCH_RUNBOOK.md)
 
-一台只有单个半双工 LoRa 射频的低成本网关，不用多通道集中器，能否监测一座工厂的能耗？每个 15 秒帧只能轮询少数仪表，而且网关不知道哪些仪表有新读数。Adaptive-LoRa 研究的是：只凭先前轮询的结果，下一帧应当轮询哪些客户端。
+Adaptive-LoRa 是面向仪表和传感器的无线网络。一台网关通过 LoRa（一种低速远距离无线技术）收集最多 128 块板卡（称为客户端）的短读数。每块板卡只有一个射频，同一时刻只能发送或接收。因此网关以 15 秒为一帧，每帧只询问少数客户端。
 
-该规则借鉴面向信息年龄的 Max-Weight 调度（[Kadota 等，2018](https://doi.org/10.1109/TNET.2018.2873606)）和随机到达下的信息年龄研究（[Kadota 与 Modiano，2021](https://doi.org/10.1109/TMC.2019.2959774)），并以 [LoRaHART](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10) 作为考虑硬件约束的 LoRa 调度参考。
+询问会占用空口时间，而网关不知道谁有新读数。本项目研究一个问题：如果只能从以往询问的结果中学习，网关下一次应当询问哪些客户端？
 
-> **状态。** 以下结果均来自模型和主机测试。覆盖距离、无线时序和空中交付均为 NOT MEASURED。
+![网关与客户端共用一个 LoRa 信道，同一时刻只有一个报文在空中](docs/research/figures/adaptive-architecture.svg)
 
-**首对台架板卡：** 两块板都选择 `heltec_wifi_lora_32_V3_secure`。[首次构建检查](docs/zh-CN/BENCH_RUNBOOK.md#flash-the-firmware)
+仓库包含 ESP32-S3 固件、仿真模型、运行记录和研究报告。
+
+> **状态：研究原型。** 所有结果均来自计算、模型和主机测试。通信距离、射频时序、能耗和空口交付均为 NOT MEASURED。
 
 ## 研究问题
 
+年龄指最新收到的读数自采集以来经过的时间，除以该客户端的上报周期。年龄为 1 表示数据已有一个周期之久。
+
 | | 问题 | 目前的回答 |
 |---|---|---|
-| RQ1 | 在相同的帧、安全机制和空口限制下，新鲜度模式的数据是否比轮换模式更新？ | 48 个仿真场景中有 46 个是，年龄低 4.1 至 28.4 % |
-| RQ2 | 代价是什么？ | 最长等待变长。128 个 SF7 客户端时最长间隔为 86 个已发送帧，轮换模式为 43 |
-| RQ3 | 学习需求在什么情况下有用？ | 上报周期不同且没有占空比限制时有用。1 % 占空比、64 或 128 个客户端时没有帮助 |
-| RQ4 | 这些结论在空中是否成立？ | NOT MEASURED |
+| RQ1 | 根据以往轮询结果选择客户端，数据是否比固定轮换更新？ | 模型中是：所有客户端均在线时，48 个场景中有 46 个，年龄低 4.1 至 28.4 %。没有占空比限制时，年龄为 0.7 至 3.6，轮换为 0.8 至 4.4。 |
+| RQ2 | 代价是什么？ | 最长轮询等待约增加一倍：128 个 SF7 客户端时为 86 个已发送帧，轮换为 43 个。客户端的发射时间更长。客户端一直关机时，其余客户端的数据在 18 个标称场景中的 8 个比轮换更旧，计入保留后为 7 个。 |
+| RQ3 | 学习到的速率作为权重在什么情况下有用？ | 在模型中，主要在上报周期不同且没有占空比限制时有用，但此时以秒计的年龄升高。1 % 占空比、64 或 128 个客户端时没有帮助。 |
+| RQ4 | 这些结论在空口是否成立？ | NOT MEASURED |
 
-## 创新点
+## 本研究的贡献
 
-基于年龄的规则、队列未知时的轮询以及 LoRa 上的 TDMA 都是已有工作。我们没有找到把以下几点结合起来的先前工作：
+Adaptive-LoRa 为每个无线帧选出一组客户端。它只从以往的轮询中学习应当选谁，而沉默可能表示客户端没有数据，也可能表示报文丢失。
 
-1. **只从轮询结果学习。** 网关根据“无 Request”“有 Request 但无 DATA”“DATA 已接受”三种结果估计每个客户端的上报速率和链路质量。报文不增加字段。
-2. **分组符合真实的帧。** 规则在一个射频上填充 15 秒时隙表，其中包括签名控制报文、重试以及各客户端不同的 SF，并遵守空口时间限制。
-3. **等待有上界。** 即使估计有误，每个客户端也会在 $`R+N-1`$ 个已发送帧内再次被轮询。
-4. **证据来自固件代码。** 模型和主机测试直接链接生产固件的选择器，不利于该规则的结果也一并报告。
+1. **一次轮询学到两件事。** 一次轮询带来 Request 的频率，以及 Request 之后数据被接受的频率。客户端不发送任何额外内容。[Balci 等（2025）](https://doi.org/10.1109/ICNC64010.2025.10993516)为每个 Wi-Fi 源只保留一个值，[WiFresh（2021）](https://doi.org/10.1109/ICCCN52240.2021.9522228)需要空应答。两个值都是代理量：Beacon 丢失与队列为空一样会降低第一个值，应用拒收与丢包一样会降低第二个值。
+2. **在完整的帧内选择分组。** 发送之前已计入签名控制报文、重试、预留速率和空口时间限制。[LA-EXP（2024）](https://doi.org/10.3390/s24072222)根据事件报告和距离选择 LoRaWAN 分组。[LoRaHART（2025）](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)需要已知上报周期。
+3. **每个客户端都会再次被轮询。** 在登记表不变的同一网关会话内，无论估计有多大误差，最多需要 $`R^{*}+N-1`$ 个已发送帧。上界针对轮询，而不是交付。
+4. **评估指出该规则在哪里较差。** 评估运行固件的选择代码，并报告年龄更高的测试情况。
 
-[最接近的工作、证据与结论边界](docs/research/README.md)
+在一次有针对性的检索中，我们没有找到具有这一组合的先前工作；该检索不是系统综述。各组成部分是已知的：基于年龄的规则（[包括 LoRaWAN 上的规则](https://doi.org/10.1109/SMARTAGRISUSY71530.2026.11690728)）、[从访问中学习的速率](https://doi.org/10.1609/aaai.v34i04.6067)，以及[单个 LoRa 射频的时隙](https://doi.org/10.3390/s26144381)。
+
+[贡献、限制以及与十项工作的比较（英文）](docs/research/README.md#what-is-new)
 
 <a name="mode-comparison"></a>
 
-## Adaptive-LoRa（新鲜度模式）与 Adaptive-LoRa（轮换模式）的对比
+## 新鲜度模式与轮换模式的对比
 
-两种模式是同一套无线系统，区别只在网关的一个决定：下一帧轮询哪些客户端。轮换模式（Rotation Mode）像点名一样按列表顺序进行。新鲜度模式（Freshness Mode）先轮询预计能让数据年龄下降最多的客户端。
+射频、报文、安全机制和客户端固件都相同，区别只在网关如何决定轮询谁。轮换模式（Rotation Mode）像点名一样按列表顺序进行。新鲜度模式（Freshness Mode）先选等待过久的客户端，再按一次轮询预计能降低多少数据年龄对其余客户端排序。
 
-| 项目 | 轮换模式（默认） | 新鲜度模式 |
+| | 新鲜度模式 | 轮换模式（默认） |
 |---|---|---|
-| 每帧要回答的问题 | 轮到谁了？ | 轮询谁能让数据最新？ |
-| 使用的信息 | 列表位置和 SF | SF 和先前轮询的结果 |
-| 学习上报速率和链路质量 | 否 | 是 |
-| 某客户端放不进本帧 | 本帧不再添加 | 尝试排序中的下一个客户端 |
-| 轮询无应答 | 等待一整轮 | 可以很快再次轮询 |
-| 最长轮询等待 | 一轮，$`W`$ 个已发送帧 | $`R+N-1`$ 个已发送帧，$`R=\max(2,2W)`$ |
-| 平均年龄，48 个仿真场景 | 2 个场景更低 | 46 个场景更低 |
-| 最长间隔，128 个 SF7 客户端 | 43 个已发送帧 | 86 个已发送帧，上界 213 |
-| 适用 | 间隔要短且可预测，或作为基线 | 客户端多于一帧容量且要求数据新 |
-| 构建 | `heltec_wifi_lora_32_V3_secure` | 网关使用 `heltec_freshness` |
+| 下一批客户端 | 逾期者优先，然后是预计收益最大者 | 列表中的下一批 |
+| 是否从以往轮询中学习 | 是 | 否 |
+| 某客户端放不进本帧 | 跳过，尝试下一个 | 结束本帧的分组 |
+| 轮询没有应答 | 可以很快再次轮询 | 等待一整轮 |
+| 最长轮询等待 | $`R^{*}+N-1`$ 个已发送帧，$`R^{*}=\max(2,2\max W)`$ | $`N`$ 个已发送帧；DATA SF 与 Request SF 不变时为 $`W`$ |
+| 适用情况 | 客户端多于一帧容量、均可到达，且关注平均年龄 | 最长等待必须短、客户端可能长期关机，或需要基线 |
+| 网关构建 | `heltec_freshness` | `heltec_wifi_lora_32_V3_secure` |
 
-射频、报文、帧、安全机制、SF 自适应、空口限制和客户端固件都相同。客户端只跟随 Beacon，无需对应选项。所有客户端都能放进一帧时，两种模式选出的分组相同，因此只有一个客户端的测试无法比较两者。
+$`N`$ 是已登记的客户端数，$`W`$ 是一轮的已发送帧数，$`\max W`$ 是等待期间它的最大值。所有客户端都能放进一帧时，两种模式选出的分组相同。
 
-![两种规则并列。轮换模式按注册顺序取下一批客户端，新鲜度模式对所有客户端排序后填充本帧。](docs/research/figures/scheduler-comparison-rules.png)
+![轮换模式按登记顺序取下一批客户端，新鲜度模式对所有客户端排序后填充本帧。](docs/research/figures/scheduler-comparison-rules.png)
 
-[推导、图表与优缺点](docs/research/SCHEDULER_COMPARISON.md) · [全部结果](docs/research/RESULTS.md) · [构建选项](docs/zh-CN/BUILD_OPTIONS.md)
+## 主要结果
 
-## 空口时间预算
+模型包含 48 个场景，客户端为 16、64 或 128 个，每个场景 20 个种子。所有 95 % 区间均不含零。有占空比限制的数值为标称值，未计入固件保留的 2 秒。[日志](logs/test/iteration-087-slot-times.log)
 
-```math
-\begin{aligned}
-T_{\mathrm{sym}}(s)&=2^{s}/B,\\
-T_{\mathrm{air}}(L,s)&=\left[20.25+5\max\!\left(0,\left\lceil
-                 \frac{8L+44-4s}{4s}\right\rceil\right)\right]T_{\mathrm{sym}}(s),\\
-T_{\mathrm{slot},i}&=T_{\mathrm{air}}(\ell_i+28+4+16,\,s_i)+\delta,\\
-T_{\mathrm{ctrl}}+T_{\mathrm{data}}+N_{\mathrm{r}}T_{\mathrm{retry}}+T_{\mathrm{tail}}
-  &\le T_{\mathrm{frame}}=15\,\mathrm{s},\\
-T_{\mathrm{air}}(L,s)+T_{\mathrm{wd}}&\le A_{\mathrm{rem}}(t).
-\end{aligned}
-```
+<!-- GAP w2-headroom -->
 
-扩频因子 $`s`$ 为 7 至 10，带宽 $`B`$ 为 125 kHz，前导码 8、编码率 4/5、显式帧头及 CRC。$`L`$ 为编码后的报文字节数。DATA 包含 $`\ell_i`$ 字节应用载荷、28 字节帧头、4 字节会话字段和 16 字节认证标签。帧预算包含签名控制报文、保护时间 $`\delta`$ 和 $`N_{\mathrm{r}}=3`$ 轮重试。仅当报文空口时间与 2 秒驱动看门狗 $`T_{\mathrm{wd}}`$ 之和不超过 $`A_{\mathrm{rem}}(t)`$（所有有效接入规则下剩余的空口时间）时才发射。[各项说明](docs/zh-CN/SCHEDULED_LINK.md#airtime-and-slot-budget)
+| 场景 | 年龄较低的模式 | 新鲜度模式的年龄 | 轮换模式的年龄 |
+|---|---|---:|---:|
+| 24 个，无占空比限制 | 新鲜度模式 22 个，轮换模式 2 个 | 0.667 至 3.556 | 0.760 至 4.436 |
+| 8 个，1 % 占空比（标称），16 个客户端 | 新鲜度模式 8 个 | 6.417 至 9.462 | 7.238 至 11.680 |
+| 16 个，1 % 占空比（标称），64 和 128 个客户端 | 新鲜度模式 16 个 | 18.654 至 62.976 | 22.906 至 82.616 |
+
+以下情况中新鲜度模式更差或没有帮助：
+
+- 16 个客户端随机上报且负载较轻时，年龄高 1.2 % 和 1.9 %。
+- 第二个模型中，16 个客户端、10 % 占空比限制（标称）时年龄更高：1.602，轮换模式为 1.478。
+- 有占空比限制时，`ALOHA`（客户端随机发送，没有调度和确认）的年龄低得多：128 个客户端、1 % 占空比（标称）、每条链路 SF 固定时为 2.34，新鲜度模式为 53.07。1 % 占空比、64 或 128 个客户端时，两种模式的数据都已有数十个周期之久。
+- 在基线研究中所有客户端均应答的六个场景里，已知上报周期的规则年龄都更低。新鲜度模式高 3.3 至 48.0 %。
+- 客户端一直关机到运行结束时，其余客户端的数据在 18 个标称场景中的 8 个比轮换更旧，计入 2 秒保留后为 7 个。这七个场景均没有占空比限制，数据旧 27 至 52 %。缺席 6 小时仅在 16 个客户端时有此影响：1.12，轮换为 0.97。恢复之后，其余客户端的数据在全部八个场景中都比轮换更新。
+- 没有占空比限制时，相对于只用一个估计值的更简单规则，61 至 86 % 的收益来自上报速率权重，而该权重使以秒计的年龄升高。占空比为 1 % 时，未显示相对该规则的收益。第二个估计值的好处未得到证明。[第一项研究](logs/test/iteration-088-baselines-summary.txt)、[第二项研究](logs/test/iteration-088-second-summary.txt)
+
+因此轮换模式是默认模式：一直关机的客户端不会占用额外轮询，且最长等待较短。
+
+[全部结果（英文）](docs/research/README.md#7-results)
 
 ## 网关与客户端算法
 
-算法 1 在新鲜度模式的网关上运行。算法 2 在两种模式的每个客户端上运行。[LaTeX 源文件](docs/research/figures/adaptive-algorithm.tex)
+算法 1 是默认设置下的选择过程。网关的空口时间检查在其后进行，可能推迟该帧。算法 2 给出客户端一帧内的正常流程，两种模式相同。[LaTeX 源文件](docs/research/figures/adaptive-algorithm.tex)
 
 <a name="algorithm-1-gateway-scheduling"></a>
 
 ### 算法 1（网关调度）
 
-<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="算法 1。估计轮询结果，对客户端排序，选择符合帧预算的分组。" width="520">
+每个 Beacon 之前，网关估计轮询各客户端的结果，对客户端排序，并按此顺序填充本帧。
 
-
-<details>
-<summary>算法 1 的符号</summary>
+<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="算法 1。计算各客户端年龄减少量的代理值，排序，并加入能放进本帧的客户端。" width="520">
 
 | 符号 | 含义 |
 |---|---|
-| $`i`$、$`N`$、$`k`$ | 客户端的注册位置、位置总数、格点帧。 |
-| $`s_i`$、$`s_i^{\mathrm{R}}`$、$`\ell_{\max}`$ | 预留 DATA SF、Request SF 及 DATA 字节上限。 |
-| $`W`$、$`R`$ | 按同样的 SF 和载荷上限计算的参考循环长度（发送轮次）。等待达到 $`R`$ 轮的客户端优先。 |
+| $`i`$、$`N`$、$`k`$ | 客户端的注册位置、位置总数、帧编号。 |
+| $`s_i`$、$`s_i^{\mathrm{R}}`$、$`\ell_{\max}`$ | 期望与预留 DATA SF 中的较大者、Request SF、载荷上限（字节）。 |
+| $`W`$、$`R`$ | 轮换模式在当前 DATA SF 与 Request SF 下一次循环的已发送帧数；客户端逾期前的等待帧数。 |
 | $`n_i`$、$`m_i`$、$`g_i`$、$`r_i`$、$`d_i`$ | 衰减计数：轮询、收到有效 Request 的轮询、轮询间隔帧数、Request、已接受的 DATA。 |
-| $`\phi_i`$、$`\tilde{g}_i`$ | 收到 Request 的平滑轮询比例及平均轮询间隔。间隔以 $`W`$ 为上限，否则很少被轮询的客户端会被误判为空闲。$`g_0`$ 为 1 帧。 |
-| $`\hat{\lambda}_i`$、$`q_i`$、$`p_i`$ | 每帧估计到达速率（限制在给定区间）、此刻轮询获得 Request 的概率、Request 之后 DATA 被接受的概率。 |
-| $`x_i`$、$`h_i`$、$`w_i`$ | 距上次轮询的帧数、距最近一次接受 DATA 的帧数、距上次轮询的发送轮次。 |
-| $`z_i`$ | 泊松源至少有一次到达时，最新待发样本的期望年龄。 |
-| $`I_i`$、$`f_i`$、$`\kappa_i`$ | 指标、优先标志和排序键。优先的客户端中等待最久者在前，同分按注册位置排序。 |
-| $`\mathcal{S}_k`$、$`G`$、$`T_{\mathrm{res}}`$ | 名单、最多八个位置的上限，以及包括控制、DATA、重试、保护间隔和尾部的完整帧预留。 |
+| $`\phi_i`$、$`\tilde{g}_i`$、$`g_0`$ | Request 产出率：带来有效 Request 的轮询的平滑比例；以 $`W`$ 为上限的平均轮询间隔；先验间隔 1 帧。 |
+| $`\hat{\lambda}_i`$、$`q_i`$、$`p_i`$ | 产出速率：由 $`\phi_i`$ 换算的每帧速率；预测的轮询得到 Request 的概率；DATA 接受率：Request 之后 DATA 被接受的比例。 |
+| $`x_i`$、$`h_i`$、$`w_i`$ | 距上次轮询的帧数、距最近一次接受 DATA 的帧数（重复数据也计入）、距上次轮询的已发送帧数。本会话中尚无轮询或 DATA 时，$`x_i=k`$，$`h_i=k+1`$。 |
+| $`z_i`$ | 假设样本按速率 $`\hat{\lambda}_i`$ 随机到达时，最新待发样本的平均年龄，不超过 $`h_i`$。 |
+| $`I_i`$、$`f_i`$、$`\kappa_i`$ | 指标，即年龄平方减少量的代理值；逾期标志；排序键。 |
+| $`\mathcal{S}_k`$、$`G`$ | 本帧的分组及其上限 8 个客户端。 |
+| $`T_{\mathrm{res}}`$、$`T_{\mathrm{frame}}`$ | 为控制、DATA、重试、保护间隔和帧尾 0.3 秒预留的时间，以及 15 秒帧长。 |
 
-评分用距最近一次接受 DATA 的时间代替真实年龄。等待按已发送的 Beacon 计数。
-网关在 Beacon 之前预留发射时间，只在 Beacon 按时发出后计入该轮。
-[推导与边界](docs/research/SCHEDULER_COMPARISON.md#algorithm)
+| 步骤 | 含义 |
+|---|---|
+| `RotationSweep`（第 1 行） | 计算轮换模式在当前 SF 下轮询全部客户端所需的帧数。 |
+| 估计（第 3 至 6 行） | 由以往轮询计算代理量。队列为空与 Beacon 或 Request 丢失无法区分。 |
+| 排序（第 7、8 行） | 用产出速率对年龄平方减少量的代理值加权。逾期客户端优先，等待最久者在前。 |
+| 装入（第 9 至 11 行） | 加入仍能放下的客户端，跳过其余客户端。 |
+| 返回（第 12 行） | 按客户端 ID 排序后写入 Beacon。仅当 Beacon 按时发出时才计为一次轮询。 |
 
-</details>
+[推导、上界与限制（英文）](docs/research/README.md#5-group-selection)
 
 <a name="algorithm-2-client-delivery"></a>
 
 ### 算法 2（客户端交付）
 
-<img src="docs/research/figures/adaptive-algorithm-client.png" alt="算法 2。验证信标，检查 Grant 与当前请求是否匹配，发送 DATA 并检查反馈。" width="520">
+Beacon 列出客户端时，客户端申请时隙。只有收到匹配的 Grant 才发送 DATA，只有签名位图允许时才重发。
 
-<details>
-<summary>算法 2 的符号</summary>
+<img src="docs/research/figures/adaptive-algorithm-client.png" alt="算法 2。检查 Beacon 和载荷，申请 Grant，发送 DATA，并读取每一轮的反馈。" width="520">
 
 | 符号 | 含义 |
 |---|---|
 | $`i`$ | 本客户端。 |
-| $`\mathit{beacon}`$ | 开启本帧并列出本组客户端的签名报文。 |
-| $`D`$、$`\lvert D\rvert`$ | 客户端上最早的待发记录及其字节数。 |
-| $`\ell_i`$ | 本帧允许该客户端发送的最大载荷字节数。 |
-| $`\mathit{grant}`$ | 签名的发送许可。$`\varnothing`$ 表示没有按时收到有效的 Grant。 |
-| $`\mathit{sent}`$ | 至少已开始一次 DATA 发射时为 1，否则为 0。 |
-| $`a`$、$`N_{\mathrm{r}}`$ | 从 0 开始的发送次数编号，以及重试轮数 3。 |
-| $`\mathcal{A}`$、$`\mathcal{R}`$ | 来自签名位图：DATA 已被接受的客户端，以及可以再次发送的客户端。首次发送时 $`\mathcal{R}`$ 只含本客户端。 |
-| $`v`$ | 最近一个位图有效时为 1。没有有效位图时 $`v=0`$，两个集合为空。 |
+| $`\mathit{beacon}`$ | 开启本帧并列出分组的签名报文。 |
+| $`D`$、$`\lvert D\rvert`$ | 等待发送的载荷及其字节数（使用记录头时包含记录头）。 |
+| $`\ell_i`$ | Beacon 允许本客户端发送的最大载荷。 |
+| $`\mathit{grant}`$ | 签名的发送许可。$`\varnothing`$ 表示没有按时收到匹配的 Grant。 |
+| $`\mathit{sent}`$ | 已开始过 DATA 发射时为 1，否则为 0。 |
+| $`a`$、$`N_{\mathrm{r}}`$ | 从 0 开始的帧内轮次，未发射的轮次也计入；重试轮数 3。 |
+| $`\mathcal{A}`$、$`\mathcal{R}`$ | DATA 已被接受的客户端，以及下一轮可以发送的客户端。 |
+| $`v`$ | 本轮位图有效时为 1，否则 $`v=0`$ 且两个集合为空。 |
 
 | 步骤 | 含义 |
 |---|---|
-| `ReceiveBeacon`、`OldestRecord` | 检查 Beacon 的签名、时序和会话，并读取最早的记录。 |
-| `MyTurn` | Beacon 列出本客户端，有待发记录且未处于退避期。 |
-| `ReserveAirtime` | 为一次 Request 和 $`N_{\mathrm{r}}+1`$ 次 DATA 发送预留空口时间。 |
-| `RequestGrant` | 发送经认证的 Request，只接受按时到达且与之匹配的签名 Grant。 |
-| `SendData` | 第 0 次使用本客户端的时隙。后续发送需要签名的重试授权，并重复同样的加密字节。 |
-| `ReceiveBitmap` | 检查本轮的签名反馈，返回 $`\mathcal{A}`$、$`\mathcal{R}`$ 和 $`v`$。 |
+| `ReceiveBeacon`（第 1 行） | 检查签名、会话和时序。 |
+| `MyTurn`（第 2 行） | Beacon 列出本客户端，且有载荷等待。仅用于校准时钟的 Beacon 不算。 |
+| `PendingPayload`（第 3、6 行） | 读取载荷。最新值队列在 Request 之前可以替换它。 |
+| `SlotOpen`（第 5 行） | 按时到达 Request 时隙，且未处于会话退避期。 |
+| `ReserveAirtime`（第 8 行） | 检查空口时间预算能否容纳 SF10 下的一次 Request 和四次 DATA，另加 2 秒。 |
+| `RequestGrant`（第 9 行） | 发送 Request，只接受与之匹配的 Grant。 |
+| `SendData`（第 13 行） | 第 0 轮使用自己的时隙，之后使用获准的重试时隙。每次发送相同的加密字节。 |
+| `ReceiveBitmap`（第 14 行） | 检查签名反馈。没有有效反馈时，下一轮不能重发。 |
 
 | 结果 | 含义 |
 |---|---|
-| `PENDING` | 没有发送 DATA，记录等待之后的轮次。 |
-| `NOT_ADMITTED` | 记录大于 $`\ell_i`$。 |
-| `ACCEPTED` | 网关已接受该记录，客户端将其从闪存队列中删除。 |
-| `MISSING` | 已发送 DATA，但最近的有效位图中没有它。 |
-| `UNKNOWN` | 已发送 DATA，但最近的位图未到达或无效。 |
+| `PENDING` | 未发送 DATA。这不是最终结果，等待中的载荷留到以后的帧。 |
+| `NOT_ADMITTED` | 载荷大于 $`\ell_i`$。 |
+| `ACCEPTED` | 有效位图列出本客户端。队列随后删除该记录；删除失败时记录保留。 |
+| `MISSING` | 已发送 DATA，最后一轮的有效位图未列出本客户端。 |
+| `UNKNOWN` | 已发送 DATA，但未收到最后一轮的有效位图，或在此之前失去调度。网关可能已收到载荷。 |
 
-[完整步骤定义](docs/zh-CN/SCHEDULED_LINK.md#algorithm-notation)
+出厂闪存队列只在 `ACCEPTED` 后删除记录，其他结果下均保留。
 
-</details>
+未画出的情况：交付未结束时若收到新的 Beacon 或失去调度，已发送 DATA 的交付以 `UNKNOWN` 结束，否则载荷留在队列中。只有收到至少一个有效 Request 时，网关才发送 Grant 和位图。
 
-## 工作流程
+## 开始使用
 
-网关使用单个半双工收发器，最多可登记 128 个客户端。每帧最多有八个位置。[各链路的扩频因子](docs/zh-CN/SCHEDULED_LINK.md#airtime-and-slot-budget)会影响空口时间预算下实际可用的位置数。
+需要两块带天线的 Heltec WiFi LoRa 32 V3 板卡，以及所在地允许的射频配置。没有天线或 50 欧负载时切勿发射。编译固件 `0.3.0-alpha.1`：
 
-客户端仅在获得与当前 Request 匹配的 Grant 后，在准入时隙发出 DATA。累积位图区分应用接收和调度重试。应用接收与持久化是不同的结果。
+```sh
+pio run -e heltec_wifi_lora_32_V3_secure
+```
 
-![网关控制和各客户端 DATA 共用一个射频](docs/research/figures/adaptive-architecture.svg)
+两块板使用同一镜像，由凭据记录决定哪块是网关、哪块是客户端。[烧录与现场测试](docs/zh-CN/BENCH_RUNBOOK.md)说明凭据、烧录和首次交付。要使用新鲜度模式，请为网关编译 `heltec_freshness`。
 
-## 存储转发（默认开启）
+重复研究结果不需要板卡。以下命令由运行记录输出主要结果：
 
-**客户端。** 内部闪存专用分区 `alora_fifo` 最多保存八条待发记录，重启后恢复。
-每次先发最旧的记录。客户端收到队首记录的 ACK 后，才发送后面的记录。
-载荷上限为 32 B 时，每条记录可用的应用载荷为 26 B。
+```sh
+python tools/scheduler_comparison.py
+```
 
-**网关。** `RecordSink` 在运行时识别重复记录 ID。出厂网关确认诊断元数据已接收。
-若要持久保存应用数据并在网关重启后去重，须挂接应用接收器，幂等提交后再确认。每次测量应携带跨重试和传输序号回绕保持稳定的应用标识。[集成](docs/zh-CN/SCHEDULED_LINK.md#integration) · [代理交接](docs/agents/INTEGRATION_PROMPT.md)
+[全部命令（英文）](docs/research/EXPERIMENTS.md)
 
-用 `status` 查看 `DELIVERY_MODE`。用 `delivery off` 切到传统单样本模式，
-用 `delivery on` 启用持久 FIFO 和记录模式。切换时暂停提交新样本，排空待发队列后保存设置并重启。
-先让客户端排空，再切换网关。所有板卡必须使用相同模式才能交换数据。排空期间可再次输入当前模式来取消切换。
+## 限制
 
-升级两种角色时使用新构建的分区表，保留原有 NVS 和应用分区偏移，勿擦除整片闪存。
-更换凭据或降级前先排空并备份待发记录。
-[升级与回退](docs/zh-CN/CONFIGURATION.md#delivery-mode) · [应用集成](docs/zh-CN/SCHEDULED_LINK.md#integration)
+- 一台网关只服务一个信道。网关故障时网络停止。
+- 载荷为 32 B 时，一帧可容纳 SF7 客户端三个、SF8 或 SF9 客户端两个、SF10 客户端一个。128 是登记容量，不是一帧的容量。
+- 1 % 占空比限制下每小时约可发送九个完整帧。
+- DATA 已接受不等于已存储。存储由网关上的应用完成。
+- 固件会拒绝无效的射频配置，但这不能证明在某地合规。
 
-## 测试方法
+## 仓库结构
 
-<a name="烧录与配置"></a>
+| 目录 | 内容 |
+|---|---|
+| [docs/research](docs/research/README.md) | 研究报告、命令、结论依据（英文） |
+| `docs/zh-CN`、`docs/en` | [协议](docs/zh-CN/SCHEDULED_LINK.md)、[配置](docs/zh-CN/CONFIGURATION.md)、[射频配置](docs/zh-CN/RF_PROFILES.md)、[运行](docs/zh-CN/OPERATIONS.md)、[测试状态（英文）](docs/en/ASSURANCE.md) |
+| `src`、`include`、`test` | 固件及其测试 |
+| `tools` | 模型、实验、配置和台架工具 |
+| `logs` | 运行记录 |
+| [AGENTS.md](AGENTS.md) | 贡献者和 AI 代理的规则（英文） |
 
-运行 `pio run -e heltec_wifi_lora_32_V3_secure` 编译固件 `0.3.0-alpha.1`。按台架手册配置和验证首对板卡。`probe` 可将测试报告排入队列。核对网关 `APP_PAYLOAD` 和客户端 `result=accepted`。实板时序与覆盖范围仍为 NOT MEASURED。
+## 引用与许可
 
-[台架手册](docs/zh-CN/BENCH_RUNBOOK.md) · [协议](docs/zh-CN/SCHEDULED_LINK.md) · [编译选项](docs/zh-CN/BUILD_OPTIONS.md) · [区域配置](docs/zh-CN/RF_PROFILES.md) · [状态](docs/zh-CN/PROGRESS.md) · [集成](docs/zh-CN/SCHEDULED_LINK.md#integration)
+引用时请注明所用的提交：
 
-[GPL-3.0-only](LICENSE) · [第三方条款](THIRD_PARTY.md) · [工程契约](AGENTS.md)
+> Adaptive-LoRa: Adaptive TDMA Group Selection from Poll Outcomes in
+> Airtime-Constrained Single-Radio LoRa, version 0.3.0-alpha.1, 2026.
+> https://github.com/gedxxe/Adaptive-LoRa
+
+[GPL-3.0-only](LICENSE) · [第三方条款](THIRD_PARTY.md) · [安全策略](SECURITY.md)

@@ -4,66 +4,178 @@ import shutil
 import tempfile
 import unittest
 
-from check_consistency import (ADR_FIGURE, AGENT_STATE, ALGORITHM_FIGURES, APPROVED_SETTINGS, CLAUDE, LINK_DOCS,
-                               OPERATOR_DOCS, RECORDS, anchors, check, current_text, heading_slug, math_errors)
+from check_consistency import (ADR_FIGURE, AGENT_GUIDE, AGENT_STATE, ALGORITHM_FIGURES, BUILD_MEMORY, CLAUDE, CONTRACT,
+                               DECISIONS, ERROR_LOG, PAGES, STATUS, anchors, check, commands, current_text, heading_slug,
+                               link_targets, markdown_pages, math_errors)
 
 
 class ConsistencyTests(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+    """Each test breaks one fact in a copy of the repository and expects the message for it."""
+
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.root = Path(temp.name)
         source = Path(__file__).resolve().parents[1]
-        # Empty targets suffice for link existence checks; copy only inspected inputs.
-        for folder in ("docs", "logs"):
-            for original in (source / folder).rglob("*"):
-                if original.is_file() and original.suffix in (".md", ".py", ".svg", ".png", ".cpp", ".h", ".tex", ".log", ".csv", ".txt", ".gz", ".json"):
-                    target = self.root / original.relative_to(source)
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.touch()
-        # The build option check reads every source, test and tool file.
-        for folder in ("src", "include", "test", "tools"):
-            shutil.copytree(source / folder, self.root / folder, dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copytree(source / ".github/workflows", self.root / ".github/workflows")
-        names = set(LINK_DOCS) | set(OPERATOR_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | set(RECORDS) | {
-                ADR_FIGURE, CLAUDE, "VERSION", "platformio.ini", "partitions.csv", "LICENSE", "THIRD_PARTY.md",
-                "tools/secure_provision.py",
-                ".github/pull_request_template.md"}
-        for name in names:
-            target = self.root / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source / name, target)
+        private = shutil.ignore_patterns("__pycache__", "*.local.h", ".env*", "paper-references")
+        for folder in ("docs", "src", "include", "test", "tools", ".github"):
+            shutil.copytree(source / folder, cls.root / folder, ignore=private)
+        for name in ("VERSION", "LICENSE", "platformio.ini", "partitions.csv", *(p.name for p in source.glob("*.md"))):
+            shutil.copy2(source / name, cls.root / name)
+        # A link to a log needs only the file, not its content.
+        for original in (source / "logs").rglob("*"):
+            target = cls.root / original.relative_to(source)
+            if original.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(original, target) if original.suffix == ".md" else target.touch()
+
+    def write(self, name, content):
+        """Change a file for this test only."""
+        path = self.root / name
+        self.addCleanup(path.write_bytes, path.read_bytes()) if path.exists() else self.addCleanup(path.unlink)
+        path.write_text(content, encoding="utf-8")
+
+    def read(self, name):
+        return (self.root / name).read_text(encoding="utf-8")
 
     def mutate(self, name, old, new):
-        path = self.root / name
-        text = path.read_text(encoding="utf-8")
+        text = self.read(name)
         self.assertIn(old, text)
-        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+        self.write(name, text.replace(old, new, 1))
+
+    def append(self, name, text):
+        self.write(name, self.read(name) + text)
+
+    def expect(self, *messages):
+        failures = check(self.root)
+        for message in messages:
+            self.assertTrue(any(message in error for error in failures), f"no message: {message}")
 
     def test_current_repository_passes(self):
         self.assertEqual([], check(self.root))
 
-    def test_history_cannot_hide_wrong_current_version(self):
-        version = (self.root / "VERSION").read_text().strip()
-        self.mutate("docs/en/PROGRESS.md", f"`{version}`", "`9.9.9-alpha.9`")
-        self.mutate("docs/zh-CN/PROGRESS.md", f"`{version}` / `7`", f"`{version}` / `6`")
-        failures = check(self.root)
-        self.assertTrue(any("en/PROGRESS.md: current firmware" in e for e in failures))
-        self.assertTrue(any("zh-CN/PROGRESS.md: current firmware/protocol row" in e for e in failures))
+    # Pages, links and commands
 
-    def test_operator_pages_state_the_firmware_schedule_version(self):
-        self.mutate("docs/en/SECURE_DEPLOYMENT.md", "`schedule_version` | `4`", "`schedule_version` | `3`")
-        self.mutate("docs/en/THREAT_MODEL.md", "schedule_version=4", "schedule_version=5")
-        failures = check(self.root)
-        self.assertTrue(any("SECURE_DEPLOYMENT.md:" in e and "schedule_version 3" in e for e in failures))
-        self.assertTrue(any("THREAT_MODEL.md:" in e and "schedule_version 5" in e for e in failures))
+    def test_the_set_of_pages_is_fixed(self):
+        self.write("docs/research/EXTRA.md", "# Extra\n")
+        self.expect("docs/research/EXTRA.md: merge the page")
+        page = self.root / PAGES[-1]
+        content = page.read_bytes()
+        self.addCleanup(page.write_bytes, content)
+        page.unlink()
+        self.expect(f"{PAGES[-1]}: missing page")
+
+    def test_links_are_checked_on_every_page_without_a_list(self):
+        self.write("tools/NEW.md", "[a](missing.md) ![b](missing.svg)\n<img src=\"missing.png\" alt=\"c\">\n[d]: missing.txt\n")
+        self.append(DECISIONS, "\n[gone](../en/MISSING.md)\n")
+        self.append("CHANGELOG.md", f"\n[gone]({STATUS}#no-such-heading)\n")
+        self.expect(*(f"tools/NEW.md: broken relative link missing.{kind}" for kind in ("md", "svg", "png", "txt")),
+                    f"{DECISIONS}: broken relative link ../en/MISSING.md",
+                    f"CHANGELOG.md: broken anchor {STATUS}#no-such-heading")
+
+    def test_link_targets_skip_code(self):
+        text = "[a](one.md \"title\") `[b](two.md)`\n```text\n[c](three.md)\n```\n   ```sh\n   [d](four.md)\n   ```\n[`e`](five.md#x)"
+        self.assertEqual(["one.md", "five.md#x"], link_targets(text))
+
+    def test_private_and_generated_folders_are_not_pages(self):
+        for folder in (".private", ".pio", "node_modules"):
+            (self.root / folder).mkdir()
+            self.addCleanup((self.root / folder).rmdir)
+            self.write(f"{folder}/NOTE.md", "[a](missing.md)\n")
+        self.assertFalse([name for name in markdown_pages(self.root) if name.endswith("NOTE.md")])
+
+    def test_source_comments_name_existing_pages(self):
+        # Built at run time, so the name does not occur in this test's own source.
+        page = "docs/en/" + "OLD_PAGE.md"
+        self.append("src/app/adr_policy.h", f"\n// See {page}.\n")
+        self.expect(f"src/app/adr_policy.h: names the missing page {page}")
+
+    def test_commands_name_real_builds_tools_and_options(self):
+        self.append("docs/agents/VERIFY.md", "\n1. Run:\n\n   ```sh\n   pio test -e native_missing -v\n"
+                    "   pio device monitor --port COMx --baud 9600\n   python tools/no_such_tool.py\n"
+                    "   python tools/secure_provision.py --chekc\n   ```\n")
+        self.expect("VERIFY.md: unknown build environment native_missing", "VERIFY.md: the monitor speed is",
+                    "command names the missing tool tools/no_such_tool.py", "secure_provision.py has no option --chekc")
+
+    def test_command_lines_drop_prompt_and_comment(self):
+        self.assertEqual(["pio run -e native", "python -m tools.x --a"],
+                         commands("```sh\n$ pio run -e native  # build\necho pio\npython -m tools.x --a\n```\npio run -e no\n"))
+
+    # Records
+
+    def test_a_gap_in_an_index_is_reported(self):
+        self.mutate(DECISIONS, "| ADR-001 |", "| ADR-1x1 |")
+        self.mutate(ERROR_LOG, "| ERR-001 |", "| ERR-1x1 |")
+        self.mutate(BUILD_MEMORY, "| 016 |", "| 01x |")
+        self.expect("ADR 001 has no entry and no index row", "ERR 001 has no entry and no index row",
+                    "Iteration 016 has no entry and no index row")
+
+    def test_a_number_is_used_once_and_029_stays_free(self):
+        self.mutate(DECISIONS, "| ADR-002 |", "| ADR-001 |")
+        self.mutate(DECISIONS, "| ADR-030 |", "| ADR-029 |")
+        self.expect("ADR 001 appears more than once", "ADR 002 has no entry", "ADR 029 was never assigned")
+
+    def test_a_citation_needs_a_record_or_an_open_item(self):
+        self.append("docs/en/OPERATIONS.md", "\nSee ADR-998, ERR-998, TD998 and H998. Hypothesis 058-H1.\n")
+        self.expect("OPERATIONS.md: ADR-998 is not in the records", "OPERATIONS.md: ERR-998 is not in the records",
+                    "OPERATIONS.md: open item TD998", "OPERATIONS.md: open item H998")
+        self.assertFalse([e for e in check(self.root) if "OPERATIONS.md: open item H1 " in e])
+
+    def test_state_ledger_follows_the_records(self):
+        iteration = next(line for line in self.read(AGENT_STATE).splitlines() if line.startswith("| Last iteration |"))
+        self.mutate(AGENT_STATE, iteration, "| Last iteration | 001 |")
+        self.append(ERROR_LOG, "\n## ERR-997 Example\n")
+        self.write("VERSION", "9.9.9\n")
+        self.expect("STATE.md: Last iteration must be", "STATE.md: Firmware must be `9.9.9`",
+                    "STATE.md: Last error entry must be ERR-997")
+
+    # Agent guide and status
+
+    def test_agent_pages_need_the_index_and_reading_order(self):
+        self.write("docs/agents/EXTRA.md", "# Extra\n")
+        self.mutate(AGENT_GUIDE, "## Reading order", "## Reading list")
+        self.expect("docs/agents/EXTRA.md is missing from the guide", "reading order must list")
+
+    def test_entry_points_lead_to_the_guide(self):
+        self.write(CONTRACT, self.read(CONTRACT).replace("README.md#reading-order", "README.md#missing-section"))
+        self.mutate(CLAUDE, "@AGENTS.md", "AGENTS.md")
+        self.expect("broken anchor docs/agents/README.md#missing-section", "AGENTS.md: link the agent reading order",
+                    "must import AGENTS.md")
+
+    def test_history_cannot_hide_a_wrong_current_version(self):
+        version = self.read("VERSION").strip()
+        self.mutate(STATUS, f"`{version}` / `7`", f"`{version}` / `6`")
+        self.append(STATUS, f"\nEarlier: `{version}` / `7`\n")
+        self.expect(f"{STATUS}: firmware, protocol or default build differs")
+
+    def test_physical_pass_claim_is_rejected(self):
+        self.mutate(STATUS, "| Field test | Radio range and timing measurements pending |", "| Field test | PASS |")
+        self.expect("field test and timing")
+
+    def test_bad_current_region_markers_are_rejected(self):
+        with self.assertRaises(ValueError):
+            current_text("<!-- current-state:start --> no end")
+
+    def test_pages_state_the_values_that_the_firmware_prints(self):
+        self.append("docs/en/THREAT_MODEL.md", "\nThe board prints `schedule_version=5` and `fw=0.0.1`.\n")
+        self.append("docs/zh-CN/OPERATIONS.md", "\n| `schedule_version` | `3` |\n")
+        self.expect("schedule_version 5, the firmware prints", "fw 0.0.1, the firmware prints",
+                    "schedule_version 3, the firmware prints")
+
+    def test_setup_guides_show_the_commands_and_the_expected_status(self):
+        guide = "docs/zh-CN/BENCH_RUNBOOK.md"
+        self.write(guide, self.read(guide).replace("tools/install_secure_nvs.py", "tools/secure_provision.py")
+                   .replace("protocol=7", "protocol"))
+        self.expect(f"{guide}: show the command tools/install_secure_nvs.py", f"{guide}: state the expected protocol=7")
+
+    # Build and source
 
     def test_unknown_build_environment_is_rejected(self):
-        path = self.root / "platformio.ini"
-        path.write_text(path.read_text(encoding="utf-8") + "\n[env:heltec_wifi_lora_32_V3_adaptive]\nboard = x\n",
-                        encoding="utf-8")
-        self.assertTrue(any("expected only heltec_wifi_lora_32_V3_secure" in e for e in check(self.root)))
+        self.append("platformio.ini", "\n[env:heltec_wifi_lora_32_V3_adaptive]\nboard = x\n")
+        self.expect("expected only heltec_wifi_lora_32_V3_secure")
 
     def test_freshness_environment_keeps_default_firmware_settings(self):
         self.mutate("platformio.ini", "-DADAPTIVE_LORA_SCHEDULER=1", "-DADAPTIVE_LORA_SCHEDULER=0")
@@ -94,46 +206,13 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("expected the alora_fifo partition" in e for e in failures))
 
     def test_every_build_option_is_documented_in_both_languages(self):
-        header = self.root / "include/project_config.h"
-        header.write_text(header.read_text(encoding="utf-8") + "\n#if defined(ADAPTIVE_LORA_UNDOCUMENTED)\n#endif\n",
-                          encoding="utf-8")
+        self.append("include/project_config.h", "\n#if defined(ADAPTIVE_LORA_UNDOCUMENTED)\n#endif\n")
         # Built at run time, so the name does not occur in this test's own source.
         missing = "ADAPTIVE_LORA_" + "SF10_RETRIES"
-        self.mutate("docs/zh-CN/BUILD_OPTIONS.md", "`ADAPTIVE_LORA_SF10_RETRY`", f"`{missing}`")
-        failures = check(self.root)
-        self.assertTrue(any("en/BUILD_OPTIONS.md: build option ADAPTIVE_LORA_UNDOCUMENTED" in e for e in failures))
-        self.assertTrue(any(f"zh-CN/BUILD_OPTIONS.md: {missing} does not exist" in e for e in failures))
-
-    def test_bad_build_environment_is_reported(self):
-        self.mutate("docs/en/BENCH_RUNBOOK.md", "pio run -e heltec_wifi_lora_32_V3_secure -t upload",
-                    "pio run -e heltec_wifi_lora_32_V3_adaptive -t upload")
-        failures = check(self.root)
-        self.assertTrue(any("flash and provisioning commands" in e for e in failures))
-        self.assertTrue(any("unknown build environment heltec_wifi_lora_32_V3_adaptive" in e for e in failures))
-
-    def test_broken_current_link_is_reported(self):
-        self.mutate("AGENTS.md", "(docs/agents/CONTEXT.md)", "(docs/en/MISSING.md)")
-        self.assertTrue(any("broken relative link" in e for e in check(self.root)))
-
-    def test_physical_pass_claim_is_rejected(self):
-        self.mutate("docs/en/PROGRESS.md", "| Field test | Radio range and timing measurements pending |",
-                    "| Field test | PASS |")
-        self.assertTrue(any("field test and timing" in e for e in check(self.root)))
-
-    def test_index_rows_count_as_records(self):
-        self.mutate("docs/en/ERROR_LOG.md", "| ERR-162 |", "| ERR-999 |")
-        self.assertTrue(any("Last error entry must be ERR-999" in e for e in check(self.root)))
-
-    def test_every_document_page_is_checked(self):
-        (self.root / "docs/research/EXTRA.md").write_text("# Extra\n", encoding="utf-8")
-        self.assertTrue(any("docs/research/EXTRA.md: add the page to LINK_DOCS" in e for e in check(self.root)))
-
-    def test_agent_pages_name_real_builds_and_links(self):
-        self.mutate("docs/agents/VERIFY.md", "pio test -e native -v", "pio test -e native_missing -v")
-        self.mutate("docs/agents/BACKLOG.md", "(../en/PROGRESS.md)", "(../en/MISSING.md)")
-        failures = check(self.root)
-        self.assertTrue(any("docs/agents/VERIFY.md" in e and "native_missing" in e for e in failures))
-        self.assertTrue(any("docs/agents/BACKLOG.md" in e and "broken relative link" in e for e in failures))
+        self.append("docs/zh-CN/CONFIGURATION.md", f"\n`{missing}`\n")
+        self.expect("en/CONFIGURATION.md: build option ADAPTIVE_LORA_UNDOCUMENTED",
+                    "zh-CN/CONFIGURATION.md: build option ADAPTIVE_LORA_UNDOCUMENTED",
+                    f"zh-CN/CONFIGURATION.md: {missing} does not exist")
 
     def test_github_heading_anchors(self):
         self.assertEqual("err-089--audit-gaps-in-procedures-and-references",
@@ -141,40 +220,6 @@ class ConsistencyTests(unittest.TestCase):
         self.assertEqual("migrate-a-board-provisioned-before-030",
                          heading_slug("Migrate a board provisioned before 0.3.0"))
         self.assertEqual({"a", "a-1", "b-c", "kept"}, anchors("# A\n## A\n```\n# Fenced\n```\n### B `c`\n<a name=\"kept\"></a>"))
-
-    def test_broken_anchor_in_current_page_is_reported(self):
-        self.mutate("AGENTS.md", "docs/agents/README.md#reading-order", "docs/agents/README.md#missing-section")
-        failures = check(self.root)
-        self.assertTrue(any("broken anchor docs/agents/README.md#missing-section" in e for e in failures))
-        self.assertTrue(any("link the agent reading order" in e for e in failures))
-
-    def test_research_result_anchor_is_checked_in_both_languages(self):
-        self.mutate("docs/research/RESULTS.md",
-                    "### Iteration 077 eight-hour capacity bound", "### Changed results heading")
-        failures = check(self.root)
-        for language in ("en", "zh-CN"):
-            self.assertTrue(any(f"docs/{language}/RF_PROFILES.md: broken anchor" in error for error in failures))
-
-    def test_state_ledger_follows_the_records(self):
-        state = (self.root / AGENT_STATE).read_text(encoding="utf-8")
-        iteration = next(line for line in state.splitlines() if line.startswith("| Last iteration |"))
-        self.mutate(AGENT_STATE, iteration, "| Last iteration | 001 |")
-        self.mutate("VERSION", (self.root / "VERSION").read_text(encoding="utf-8").strip(), "9.9.9")
-        failures = check(self.root)
-        self.assertTrue(any("STATE.md: Last iteration must be" in e for e in failures))
-        self.assertTrue(any("STATE.md: Firmware must be `9.9.9`" in e for e in failures))
-
-    def test_agent_pages_need_the_index_and_reading_order(self):
-        extra = self.root / "docs/agents/EXTRA.md"
-        extra.write_text("# Extra\n", encoding="utf-8")
-        self.mutate("docs/agents/README.md", "## Reading order", "## Reading list")
-        failures = check(self.root)
-        self.assertTrue(any("docs/agents/EXTRA.md is missing from the guide" in e for e in failures))
-        self.assertTrue(any("reading order must list" in e for e in failures))
-
-    def test_claude_entry_point_imports_the_contract(self):
-        self.mutate(CLAUDE, "@AGENTS.md", "AGENTS.md")
-        self.assertTrue(any("must import AGENTS.md" in e for e in check(self.root)))
 
     def test_rotation_tables_follow_the_published_equations(self):
         self.mutate("docs/en/SCHEDULED_LINK.md", "| 128 | 645 s | 960 s |", "| 128 | 640 s | 960 s |")
@@ -188,10 +233,6 @@ class ConsistencyTests(unittest.TestCase):
     def test_project_sources_keep_the_license_line(self):
         self.mutate("include/radio_config.h", "// SPDX-License-Identifier: GPL-3.0-only", "// Radio settings")
         self.assertTrue(any("include/radio_config.h: missing SPDX" in e for e in check(self.root)))
-
-    def test_bad_current_region_markers_are_rejected(self):
-        with self.assertRaises(ValueError):
-            current_text("<!-- current-state:start --> no end")
 
     def test_timing_and_wire_constants_are_pinned(self):
         self.mutate("src/common/protocol/multiclient_protocol.h", "kRadioGuardUs = 80000", "kRadioGuardUs = 60000")
@@ -217,33 +258,6 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("BAND_LOW_KHZ must equal bandLowKhz" in e for e in failures))
         self.assertTrue(any("MAX_PAYLOAD_BYTES must equal the DATA frame limit" in e for e in failures))
 
-    def test_readmes_share_the_same_figures(self):
-        self.mutate("README.zh-CN.md", "adaptive-architecture.svg", "adaptive-frame.svg")
-        self.assertTrue(any("shared architecture figure" in e for e in check(self.root)))
-
-    def test_readmes_share_the_two_role_algorithm(self):
-        self.mutate("README.zh-CN.md", "adaptive-algorithm-client.png", "missing-client.png")
-        self.assertTrue(any("embed both algorithm figures" in e for e in check(self.root)))
-
-    def test_readmes_link_the_build_options(self):
-        path = self.root / "README.md"
-        path.write_text(path.read_text(encoding="utf-8").replace("](docs/en/BUILD_OPTIONS.md)", "](docs/en/PROGRESS.md)"),
-                        encoding="utf-8")
-        self.assertTrue(any("README.md: link directly to setup, protocol and build options" in e
-                            for e in check(self.root)))
-
-    def test_algorithm_requires_a_png(self):
-        (self.root / ALGORITHM_FIGURES[0]).write_text("", encoding="utf-8")
-        self.assertTrue(any("missing or invalid algorithm PNG" in e for e in check(self.root)))
-
-    def test_both_protocol_guides_show_the_sf_recovery_algorithm(self):
-        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", Path(ADR_FIGURE).name, "adaptive-algorithm-gateway.png")
-        self.assertTrue(any("expected the SF recovery figure" in e for e in check(self.root)))
-
-    def test_protocol_pages_share_the_symbolic_reservation(self):
-        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", r"\le T_{\mathrm{frame}}", r"\le 15")
-        self.assertTrue(any("same airtime equations" in e for e in check(self.root)))
-
     def test_rejects_github_incompatible_operator_macro(self):
         self.mutate("docs/en/SCHEDULED_LINK.md", r"\mathrm{hdr}", r"\operatorname{hdr}")
         self.assertTrue(any("GitHub-compatible math macros" in e for e in check(self.root)))
@@ -256,26 +270,6 @@ class ConsistencyTests(unittest.TestCase):
                 found = " ".join(problem for _, problem in math_errors(text))
                 self.assertIn(reason, found) if reason else self.assertEqual(found, "")
 
-    def test_matching_readmes_can_still_have_invalid_math_row_breaks(self):
-        for name in ("README.md", "README.zh-CN.md"):
-            self.mutate(name, r"T_{\mathrm{sym}}(s)&=2^{s}/B,\\", r"T_{\mathrm{sym}}(s)&=2^{s}/B," + "\\")
-        self.assertTrue(any("aligned math row breaks" in e for e in check(self.root)))
-
-    def test_serial_status_must_match_the_firmware(self):
-        self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "`protocol=7`", "`protocol=5`")
-        self.mutate("docs/en/BENCH_RUNBOOK.md", "`loop_watchdog=1`", "`loop_watchdog=on`")
-        failures = check(self.root)
-        self.assertTrue(any("zh-CN/BENCH_RUNBOOK.md: serial status" in e and "protocol=7" in e for e in failures))
-        self.assertTrue(any("en/BENCH_RUNBOOK.md: serial status" in e and "loop_watchdog=1" in e for e in failures))
-
-    def test_probe_and_app_only_guidance_are_required(self):
-        path = self.root / "docs/zh-CN/BENCH_RUNBOOK.md"
-        path.write_text(path.read_text(encoding="utf-8").replace("`probe`", "`ping`"), encoding="utf-8")
-        self.mutate("docs/en/BENCH_RUNBOOK.md", "ADAPTIVE_LORA_SECURE_APP_ONLY=1", "ADAPTIVE_LORA_SECURE_DEMO=1")
-        failures = check(self.root)
-        self.assertTrue(any("zh-CN/BENCH_RUNBOOK.md" in e and "`probe`" in e for e in failures))
-        self.assertTrue(any("en/BENCH_RUNBOOK.md" in e and "SECURE_APP_ONLY" in e for e in failures))
-
     def test_regional_profiles_follow_the_firmware_table(self):
         self.assertEqual([], [e for e in check(self.root) if "regional_profiles" in e])
         self.mutate("tools/regional_profiles.py", '"eirp_ddbm": {"gateway": 260, "client": 200}',
@@ -287,18 +281,39 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("US_FCC_15_249 differs from tools/regional_profiles.py" in e for e in failures))
         self.assertTrue(any("TX_POWER_ALLOWANCE_DDB must equal txPowerAllowanceDdb" in e for e in failures))
 
-    def test_install_and_migration_commands_are_required(self):
-        self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "gateway-1.bin --apply", "gateway-1.bin --force")
-        self.mutate("docs/en/BENCH_RUNBOOK.md", "--from-default-nvs --apply", "--from-default-nvs")
-        failures = check(self.root)
-        self.assertTrue(any("zh-CN/BENCH_RUNBOOK.md: flash and provisioning commands" in e for e in failures))
-        self.assertTrue(any("en/BENCH_RUNBOOK.md: flash and provisioning commands" in e for e in failures))
 
-    def test_option_pages_show_a_separate_build_directory(self):
-        path = self.root / "docs/en/BUILD_OPTIONS.md"
-        path.write_text(path.read_text(encoding="utf-8").replace("PLATFORMIO_BUILD_DIR=", "BUILD_DIR="),
-                        encoding="utf-8")
-        self.assertTrue(any("en/BUILD_OPTIONS.md: show an option build" in e for e in check(self.root)))
+    # Figures, equations and translations
+
+    def test_an_algorithm_figure_must_be_visible(self):
+        for name, figure in (("README.md", ALGORITHM_FIGURES[1]), ("docs/zh-CN/SCHEDULED_LINK.md", ADR_FIGURE)):
+            with self.subTest(page=name):
+                text = self.read(name)
+                line = next(line for line in text.splitlines() if Path(figure).name in line)
+                self.write(name, text.replace(line, f"<details>\n<summary>Algorithm</summary>\n\n{line}\n\n</details>", 1))
+                self.expect(f"{name}: show {Path(figure).name} outside <details>")
+        self.write("README.zh-CN.md", self.read("README.zh-CN.md").replace(Path(ALGORITHM_FIGURES[0]).name, "other.png"))
+        self.expect(f"README.zh-CN.md: show {Path(ALGORITHM_FIGURES[0]).name} outside <details>")
+
+    def test_an_algorithm_figure_is_a_png_with_alternative_text(self):
+        self.write(ALGORITHM_FIGURES[0], "")
+        self.append("README.md", f'\n<img src="{ADR_FIGURE}">\n')
+        self.expect("missing or invalid algorithm PNG", "README.md: every figure needs an alternative text")
+
+    def test_translations_share_equations_figures_and_commands(self):
+        self.append("docs/zh-CN/RF_PROFILES.md", "\n```math\nx=1\n```\n")
+        self.append("docs/en/OPERATIONS.md", "\n![Frame](../assets/adaptive-frame.svg)\n")
+        self.append("docs/zh-CN/BENCH_RUNBOOK.md", "\n```sh\npio run -e native\n```\n")
+        self.expect("docs/zh-CN/RF_PROFILES.md: equations differ from", "docs/zh-CN/OPERATIONS.md: figures differ from",
+                    "docs/zh-CN/BENCH_RUNBOOK.md: commands differ from")
+
+    def test_readmes_link_setup_protocol_and_configuration(self):
+        for target in ("docs/en/BENCH_RUNBOOK.md", "docs/en/SCHEDULED_LINK.md", "docs/en/CONFIGURATION.md"):
+            self.write("README.md", self.read("README.md").replace(f"]({target}", "](LICENSE"))
+            self.expect(f"README.md: link {target}")
+
+    def test_single_backslash_row_breaks_are_rejected(self):
+        self.assertEqual([(3, "use double backslashes for aligned math row breaks")],
+                         math_errors("```math\na&=b,\\\\\nc&=d,\\\ne&=f\n```"))
 
 
 if __name__ == "__main__":

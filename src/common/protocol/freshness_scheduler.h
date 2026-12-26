@@ -7,13 +7,13 @@
 // exact frame reservation and keeps a hard revisit bound. Both policies see the same calendar,
 // security, airtime and frame limits: every group passes reservationUs()
 // before it is announced. Model and results:
-// docs/research/SCHEDULER_COMPARISON.md.
+// docs/research/README.md.
 #include "multiclient_protocol.h"
 
 namespace adaptive_lora::multiclient {
 enum class SchedulerRule : uint8_t { ROTATION = 0, FRESHNESS = 1 };
 const char* schedulerRuleName(SchedulerRule rule);
-// Build option (docs/en/BUILD_OPTIONS.md): the rule the firmware's Gateway uses.
+// Build option (docs/en/CONFIGURATION.md): the rule the firmware's Gateway uses.
 #if !defined(ADAPTIVE_LORA_SCHEDULER)
 #define ADAPTIVE_LORA_SCHEDULER 0
 #endif
@@ -121,7 +121,7 @@ Roster packInOrder(uint16_t gateway, uint8_t budget, const uint8_t* profiles, co
 // One group for the frame that becomes turn number `turn`. Forced positions
 // come first, most overdue first, then the others by index. Each candidate
 // joins only if the group still fits a frame; the result is sorted by ID.
-// O(N log N + N * G^2) for N registered positions and groups of G <= 8.
+// O(N log N + N * G) for N registered positions and groups of G <= 8.
 Roster selectFreshness(uint16_t gateway, uint8_t budget, const uint8_t* profiles, const uint8_t* requestSfs,
                        const PositionHistory* history, uint16_t registry, uint32_t frame, uint32_t turn,
                        const FreshnessParams& params = kFreshnessParams, GatewayDutyBudget duty = {});

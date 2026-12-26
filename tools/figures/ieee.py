@@ -3,9 +3,8 @@
 
 Times text, white background, thin black lines and one fixed set of soft colours. A
 figure is a function that fills a Figure and calls save(). The number in the caption is
-the position of the figure in the pages of READING_ORDER; a figure with a folder of its
-own has no number. save() stops when a text leaves its box or the canvas, or when it
-covers another text or a line.
+the position of the figure in the pages of READING_ORDER. save() stops when a text
+leaves its box or the canvas, or when it covers another text or a line.
 """
 import html
 import re
@@ -66,11 +65,11 @@ def sci(n, unit="B", digits=2):
 class Figure:
     """Canvas of w pixels (1200 for the full page, 700 for one column) and h pixels above the caption."""
 
-    def __init__(self, name, w, h, title, caption, folder=None):
+    def __init__(self, name, w, h, title, caption):
         self.name, self.w, self.title, self.parts = name, w, title, []
         self.texts, self.segments = [], []
-        self.path = (folder or OUT) / f"{name}.svg"
-        self.caption, self.body = caption if folder else f"Fig. {number(name)}. {caption}", h
+        self.path = OUT / f"{name}.svg"
+        self.caption, self.body = f"Fig. {number(name)}. {caption}", h
         self.lines = self.wrap(self.caption, 19, w - 80)
         self.h = h + 26 + 25 * len(self.lines)
 
