@@ -58,6 +58,9 @@ and the arXiv API with these strings:
 - "web crawler freshness scheduling learn page change rate from partial observations"
 - "scheduling multiple nodes per frame knapsack age of information", "scheduling guarantee maximum age of information"
 - "LoRaWAN ADR distinguish collision loss from weak signal acknowledgement outcomes"
+- "scheduling age of information unknown age estimation"
+- "LoRa TDMA event traffic group scheduling", "single-channel LoRa gateway TDMA"
+- "Burst-MAC LoRa", "LoRa age of information duty cycle"
 
 The titles of the papers that OpenAlex lists as citing Gong et al., Shao et
 al., both papers of Liu et al. and WiFresh were read as well. Papers citing
@@ -66,26 +69,28 @@ queries returned an error, and the arXiv queries that joined "age of
 information" with LoRa returned nothing.
 
 This is not a systematic review. IEEE Xplore, Scopus, Web of Science and the
-ACM Digital Library were not searched, no protocol was fixed before the
-search, and one reader selected the papers.
+ACM Digital Library were not searched. A systematic review would fix its
+protocol before the search, search these four databases, and let two people
+select the papers.
 
 ### Reading still needed
 
-The report cites peer-reviewed work, except for two details from one M.S. thesis
-that is marked there. Before a submission the following texts must be read in
-full:
+The numbers are those of the [report](../research/README.md#references). Before a
+submission every work must be read in the published version.
 
-- Only the abstract was read: Balci et al. (ICNC 2025), Metin et al. (SIU
-  2025), Shinko et al. (2026), Yavascan et al. (ICNC 2024), Huang et al. (TMC
-  2024), Aion (TMC 2024), Cho and Garcia-Molina (2003), Jiang (ITC 2020),
-  TS-LoRa (2020), RTPL (2024), Jeon and Jeong (2020), Farhad et al. (CCNC 2023).
-- Only a part was read: Ngo et al. (Sensors 2026).
-- Only the bibliographic record was checked: Kosta et al. (2017), Whittle
-  (1988), Papadimitriou and Tsitsiklis (1999), Hevner et al. (2004), Peffers et
-  al. (2007), Petticrew and Roberts (2006).
-- TS-VP-LoRa (2022) and ATS-LoRa (2024) are cited for the frame design only.
-- All other works were searched for the points that the report uses and not read
-  from start to end.
+| Read so far | Works |
+|---|---|
+| In full | 3, 4 |
+| Searched for the points used | 5 to 8, 10 to 12, 14, 15, 18 to 23, 27 |
+| In part | 1, 2, 16, 17, 26, 29 to 33 |
+| Abstract only | 9, 13, 24, 25, 28, 35, 36 |
+| Bibliographic record only | 37, 38 |
+| Not opened again in the last check | 34 |
+
+For several works an open copy was read and not compared with the published
+version. For work 25 the earlier conference version was opened. The preprint
+version of work 9 was withdrawn by its authors because of errors in a proof, so
+only the abstract of the journal version is used.
 
 ## Hardware
 

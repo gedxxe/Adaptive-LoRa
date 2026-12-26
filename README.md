@@ -29,49 +29,48 @@ reporting period of the Client. An age of 1 means one period old.
 
 | | Question | Answer so far |
 |---|---|---|
-| RQ1 | Does choosing Clients from earlier poll results keep the data younger than a fixed rotation? | In the model yes, in 46 of 48 scenarios, by 4.1 to 28.4 %. Without a duty limit the age was 0.7 to 3.6 instead of 0.8 to 4.4. |
-| RQ2 | What does it cost? | The longest wait for a poll about doubles: 86 frames instead of 43 with 128 Clients at SF7. Clients transmit more. |
-| RQ3 | When does the learned demand help? | When reporting periods differ and no duty limit applies. At 1 % duty with 64 or 128 Clients it does not help. |
+| RQ1 | Does choosing Clients from earlier poll results keep the data younger than a fixed rotation? | In the model yes, in 46 of 48 scenarios, by 4.1 to 28.4 %, with every Client present. Without a duty limit the age was 0.7 to 3.6 instead of 0.8 to 4.4. |
+| RQ2 | What does it cost? | The longest wait for a poll about doubles: 86 sent frames instead of 43 with 128 Clients at SF7. Clients transmit more. When some Clients are switched off, the data of the others were older than with the rotation in 8 of 18 scenarios. |
+| RQ3 | When does the learned rate help as a weight? | In the model mainly when reporting periods differ and no duty limit applies. At 1 % duty with 64 or 128 Clients it did not help. |
 | RQ4 | Do the results hold on air? | NOT MEASURED |
 
 ## What is new
 
-Adaptive-LoRa fills each radio frame with a whole group of Clients, and it
-learns whom to choose from polls in which silence can mean two things: the
-Client had nothing to send, or it was not heard. Learning from polls is known
-from Wi-Fi, where [WiFresh (2021)](https://doi.org/10.1109/ICCCN52240.2021.9522228)
-asks one source at a time. Filling whole LoRa frames is known from
-[LoRaHART (2025)](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10), which must be told the
-reporting periods. This project joins the two for a Gateway with one radio.
+Adaptive-LoRa fills each radio frame with a group of Clients. It learns whom to
+choose only from earlier polls, in which silence can mean that a Client had
+nothing to send or that a packet was lost.
 
-1. **It learns two things from one poll.** Whether a Client asks for a slot
-   shows how often it has data. Whether its data then arrive shows how good
-   its delivery is. Clients send nothing extra. WiFresh needs an empty
-   reply to tell silence from loss. The closest work,
-   [Balci et al. (2025)](https://doi.org/10.1109/ICNC64010.2025.10993516), schedules
-   Wi-Fi boards with a multi-armed bandit. It is not made for LoRa frames.
-2. **It chooses the group inside the real frame.** Signed control packets,
-   retries, each Client's own speed and the airtime limit are counted before
-   anything is sent. [Li et al. (2019)](https://doi.org/10.1109/INFOCOM.2019.8737437) choose
-   groups without losses or control cost, and
-   LoRaHART uses a gateway that receives several signals at once.
-3. **No Client is forgotten.** Within a Gateway session every Client is polled
-   again within $`R+N-1`$ sent frames, however wrong the estimates are.
-4. **The evaluation shows where learning stops helping.** It runs the selection
-   code of the firmware and reports every case in which the rule loses.
+1. **It learns two things from one poll.** How often a poll brings a Request,
+   and how often a Request ends in accepted data. Clients send nothing extra.
+   [Balci et al. (2025)](https://doi.org/10.1109/ICNC64010.2025.10993516)
+   keep one value for each Wi-Fi source, and
+   [WiFresh (2021)](https://doi.org/10.1109/ICCCN52240.2021.9522228) needs an empty
+   reply. Both values are proxies: a lost Beacon lowers the first like an empty
+   queue does, and a refusal by the application lowers the second like a lost
+   packet does.
+2. **It chooses the group inside the complete frame.** Signed control packets,
+   retries, reserved speeds and the airtime limit are counted before anything is
+   sent. [LA-EXP (2024)](https://doi.org/10.3390/s24072222) chooses LoRaWAN
+   groups from event reports and distances.
+   [LoRaHART (2025)](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10) needs the
+   reporting periods.
+3. **Every Client is polled again.** Within a Gateway session with a fixed
+   registry this takes at most $`R^{*}+N-1`$ sent frames, however wrong the
+   estimates are. The bound covers polls and not deliveries.
+4. **The evaluation shows where the rule loses.** It runs the selection code of
+   the firmware and reports the tested cases with a higher age.
 
 We found no earlier work with this combination in a targeted search, which was
 not a systematic review. The parts are known: age-based rules, also
-[over LoRaWAN](https://doi.org/10.1109/SMARTAGRISUSY71530.2026.11690728), the
-[rate estimate](https://doi.org/10.1609/aaai.v34i04.6067), and
-[time slots with one LoRa radio](https://doi.org/10.3390/s26144381). The bound covers polls and
-not deliveries.
+[over LoRaWAN](https://doi.org/10.1109/SMARTAGRISUSY71530.2026.11690728),
+[rates learned from visits](https://doi.org/10.1609/aaai.v34i04.6067), and
+[time slots with one LoRa radio](https://doi.org/10.3390/s26144381).
 
-[Contributions, limits and comparison with nine works](docs/research/README.md#what-is-new)
+[Contributions, limits and comparison with ten works](docs/research/README.md#what-is-new)
 
 <a name="mode-comparison"></a>
 
-## Adaptive-LoRa (Freshness Mode) compared with Adaptive-LoRa (Rotation Mode)
+## Freshness Mode compared with Rotation Mode
 
 Radio, packets, security and Client firmware are the same. Only the Gateway
 decides differently whom to poll. Rotation Mode goes through the list like a
@@ -85,11 +84,12 @@ their data.
 | Learns from earlier polls | Yes | No |
 | A Client does not fit in the frame | Skip it and try the next | Close the frame |
 | A poll gets no answer | The Client can be polled again soon | The Client waits a full round |
-| Longest wait for a poll | $`R+N-1`$ sent frames, $`R=\max(2,2W)`$ | $`W`$ sent frames, one round |
-| Use it when | More Clients exist than fit in one frame and the mean age matters | The longest wait must be short, or a baseline is needed |
+| Longest wait for a poll | $`R^{*}+N-1`$ sent frames, $`R^{*}=\max(2,2\max W)`$ | $`N`$ sent frames, and $`W`$ while DATA and Request SFs stay the same |
+| Use it when | More Clients exist than fit in one frame, all are reachable, and the mean age matters | The longest wait must be short, Clients can stay off, or a baseline is needed |
 | Gateway build | `heltec_freshness` | `heltec_wifi_lora_32_V3_secure` |
 
-$`N`$ is the number of registered Clients and $`W`$ the length of one round.
+$`N`$ is the number of registered Clients, $`W`$ the length of one round in sent
+frames and $`\max W`$ its largest value during the wait.
 While all Clients fit in one frame, both modes choose the same group.
 
 ![Rotation Mode takes the next Clients of the registry. Freshness Mode ranks all Clients and fills the frame.](docs/research/figures/scheduler-comparison-rules.png)
@@ -117,45 +117,52 @@ Freshness Mode loses or does not help in these cases:
   1.602 against 1.478.
 - At 1 % duty with 64 or 128 Clients the data are tens of periods old in both
   modes.
-- A rule that knows the reporting periods was better in 6 of 14 scenarios.
-- A Client that is switched off keeps attracting polls. Its effect on the
-  others is still open.
+- A rule that knows the reporting periods had a lower age in all six scenarios
+  of the baseline study in which every Client answered. Freshness Mode was 3.3 to
+  48.0 % older.
+- With absent Clients the data of the others were older than with the rotation
+  in 8 of 18 scenarios. In the seven without a duty limit they were 27 to 52 %
+  older.
+- At 1 % duty no difference was shown to a simpler rule with one estimate for
+  each Client, when every Client answered. The study does not show that two estimates are better
+  than one. [Summary](logs/test/iteration-088-baselines-summary.txt)
 
-<!-- GAP w4-results: replace the last bullet with the measured effect of absent Clients. -->
+<!-- GAP w4-results: rate weight apart from the second estimate, and return of absent Clients -->
 
 [All results](docs/research/README.md#7-results)
 
 ## Gateway and Client algorithms
 
-Algorithm 1 runs on the Gateway in Freshness Mode. Algorithm 2 runs on
-every Client in both modes. [LaTeX source](docs/research/figures/adaptive-algorithm.tex)
+Algorithm 1 is the selection with default settings. The airtime check of the
+Gateway runs after it and can defer the frame. Algorithm 2 shows the normal flow
+of one frame on the Client, in both modes. [LaTeX source](docs/research/figures/adaptive-algorithm.tex)
 
 ### Algorithm 1 (Gateway scheduling)
 
 Before each Beacon the Gateway estimates what a poll of each Client would
 bring, sorts the Clients and fills the frame in that order.
 
-<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Estimate the poll outcome of each Client, sort the Clients and add those that fit the frame." width="520">
+<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Compute a proxy of the age decrease for each Client, sort the Clients and add those that fit the frame." width="520">
 
 | Symbol | Meaning |
 |---|---|
 | $`i`$, $`N`$, $`k`$ | Position of a Client in the registry, number of positions, frame number. |
 | $`s_i`$, $`s_i^{\mathrm{R}}`$, $`\ell_{\max}`$ | Larger of the desired and reserved DATA SF, Request SF, payload ceiling in bytes. |
-| $`W`$, $`R`$ | Sent frames in one Rotation Mode sweep. Wait after which a Client is overdue. |
+| $`W`$, $`R`$ | Sent frames in one Rotation Mode sweep at the present DATA and Request SFs. Wait after which a Client is overdue. |
 | $`n_i`$, $`m_i`$, $`g_i`$, $`r_i`$, $`d_i`$ | Decayed counts of polls, polls with a valid Request, frames between polls, Requests and accepted DATA. |
-| $`\phi_i`$, $`\tilde{g}_i`$, $`g_0`$ | Share of polls with a Request, mean poll gap limited to $`W`$, prior gap of 1 frame. |
-| $`\hat{\lambda}_i`$, $`q_i`$, $`p_i`$ | Estimated payloads per frame, probability that a poll brings a Request, probability that a Request ends in accepted DATA. |
-| $`x_i`$, $`h_i`$, $`w_i`$ | Frames since the last poll, frames since the last accepted DATA, sent frames since the last poll. Without a poll or DATA in this session $`x_i=k`$ and $`h_i=k+1`$. |
-| $`z_i`$ | Expected age of the newest waiting sample, at most $`h_i`$. |
-| $`I_i`$, $`f_i`$, $`\kappa_i`$ | Index, overdue flag, sort key. |
+| $`\phi_i`$, $`\tilde{g}_i`$, $`g_0`$ | Request productivity: smoothed share of polls with a valid Request. Mean poll gap limited to $`W`$, prior gap of 1 frame. |
+| $`\hat{\lambda}_i`$, $`q_i`$, $`p_i`$ | Productivity rate: $`\phi_i`$ as a rate per frame. Predicted probability that a poll brings a Request. DATA acceptance: share of Requests that end in accepted DATA. |
+| $`x_i`$, $`h_i`$, $`w_i`$ | Frames since the last poll, frames since the last accepted DATA (a duplicate counts), sent frames since the last poll. Without a poll or DATA in this session $`x_i=k`$ and $`h_i=k+1`$. |
+| $`z_i`$ | Mean age of the newest waiting sample if arrivals are random at rate $`\hat{\lambda}_i`$, at most $`h_i`$. |
+| $`I_i`$, $`f_i`$, $`\kappa_i`$ | Index, a proxy for the decrease of the squared age. Overdue flag, sort key. |
 | $`\mathcal{S}_k`$, $`G`$ | Group of the frame and its limit of 8 Clients. |
-| $`T_{\mathrm{res}}`$, $`T_{\mathrm{frame}}`$ | Time reserved for control, DATA, retries and guards, and the frame length of 15 s. |
+| $`T_{\mathrm{res}}`$, $`T_{\mathrm{frame}}`$ | Time reserved for control, DATA, retries, guards and the 0.3 s at the end, and the frame length of 15 s. |
 
 | Step | Meaning |
 |---|---|
 | `RotationSweep` (line 1) | Count the frames that Rotation Mode needs for all Clients at the present SFs. |
-| Estimate (lines 3 to 6) | Learn demand and link from earlier polls. A silent Client and a lost Request look the same. |
-| Rank (lines 7 and 8) | Weight the expected decrease of the squared age by the estimated rate. Overdue Clients go first, the longest wait before the others. |
+| Estimate (lines 3 to 6) | Compute the proxies from earlier polls. An empty queue and a lost Beacon or Request look the same. |
+| Rank (lines 7 and 8) | Weight a proxy of the squared-age decrease by the productivity rate. Overdue Clients go first, the longest wait before the others. |
 | Pack (lines 9 to 11) | Add each Client that still fits. Skip the others. |
 | Return (line 12) | Sort by Client ID for the Beacon. The poll counts only if the Beacon was sent in time. |
 
@@ -197,9 +204,14 @@ matching Grant and repeats it only when a signed bitmap allows it.
 | `NOT_ADMITTED` | The payload is larger than $`\ell_i`$. |
 | `ACCEPTED` | A valid bitmap lists the Client. The queue then removes the record. If the removal fails, the record stays. |
 | `MISSING` | DATA was sent, and the valid bitmap of the last round does not list the Client. |
-| `UNKNOWN` | DATA was sent, and no valid bitmap of the last round arrived. The Gateway may have the payload. |
+| `UNKNOWN` | DATA was sent, and no valid bitmap of the last round arrived, or the schedule was lost first. The Gateway may have the payload. |
 
 The stock flash queue keeps the record after every outcome except `ACCEPTED`.
+
+Not shown: if a new Beacon arrives or the Client loses the schedule while a
+delivery is open, the delivery ends as `UNKNOWN` when DATA was sent, and else the
+payload stays in the queue. The Gateway sends the Grant and the bitmaps only when
+at least one valid Request arrived.
 
 ## How to start
 
