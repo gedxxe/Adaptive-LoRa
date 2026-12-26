@@ -21,8 +21,8 @@ from .stats import holm_bonferroni, mean_interval, wilcoxon_signed_rank
 
 ROOT = Path(__file__).resolve().parents[2]
 LOGS = ROOT / "logs/test"
-GRID = LOGS / "iteration-088-grid-runs.csv.gz"  # Repeat of the 058 and 087 grids with the TX watchdog headroom (ERR-165).
-LONG = LOGS / "iteration-088-steady-runs.csv.gz"
+GRID = LOGS / "iteration-088-grid-grant-runs.csv.gz"  # Repeat of the 058, 087 and 088 grids with the Grant rule of the firmware (ERR-169).
+LONG = LOGS / "iteration-088-grid-grant-steady-runs.csv.gz"
 MODES = ("LEGACY", "FRESHNESS"), ("LEGACY", "ROTATION")
 EQUAL = 1e-9  # In normalized age or ratio.
 REGIMES = (
