@@ -104,7 +104,7 @@ fields up to offset 24, reserved bytes at 15 and 25–27, and the checksum at
     board reports `rf_profile_missing` and stays in provisioning, where the
     console stages the old fields. The firmware never rewrites a record at
     boot. `config save` and the provisioning tool write schema 3.
-[Add a regional RF profile to an older record](BENCH_RUNBOOK.md#add-a-regional-rf-profile-to-an-older-record)
+[Add a regional RF profile to an older record](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
 
 The checksum detects accidental damage. Every save reads the record back and
 compares it byte for byte.

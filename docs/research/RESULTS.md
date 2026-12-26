@@ -101,7 +101,7 @@ Freshness Mode. `RecordSink` suppresses such repeats.
 ### Iteration 073 paired 1 % duty comparison
 
 128 Clients, ten paired seeds, one Gateway restart. Freshness Mode is
-given first. The [plan](../../tools/experiments/configs/iteration_073_rotation_freshness.md)
+given first. The [plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-073-paired-1--duty-model-comparison)
 was committed before the run.
 [Statistics](../../logs/test/iteration-073-model-stats.csv) ·
 [Runs](../../logs/test/iteration-073-model-runs.csv.gz)
@@ -121,7 +121,7 @@ of the Gateway airtime.
 77.31 without a restart and 82.11 against 85.25 with one. At 32 Clients
 with a restart Freshness Mode had the lower mean age and a longer mean
 worst gap, 32,294 against 31,006 s. The service test failed.
-[Plan](../../tools/experiments/configs/iteration_076_duty_population.md) ·
+[Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-076-paired-population-validation) ·
 [Summary](../../logs/test/iteration-076-model-summary.csv) ·
 [Intervals](../../logs/test/iteration-076-model-stats.csv)
 

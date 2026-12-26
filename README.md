@@ -78,7 +78,7 @@ group, so a test with one Client cannot compare them.
 ![The two rules side by side. Rotation Mode takes the next Clients of the registry. Freshness Mode ranks all Clients and fills the frame.](docs/research/figures/scheduler-comparison-rules.png)
 
 [Derivation, figures, pros and cons](docs/research/SCHEDULER_COMPARISON.md) ·
-[All results](docs/research/RESULTS.md) · [Build options](docs/en/BUILD_OPTIONS.md)
+[All results](docs/research/RESULTS.md) · [Build options](docs/en/CONFIGURATION.md#build-options)
 
 ## Airtime budget
 
@@ -190,7 +190,7 @@ For durable application delivery across Gateway restarts, attach an
 application sink that commits each sample idempotently before acknowledging
 it. Give each measurement a stable application ID that survives retries
 and record-sequence wrap.
-[Integration](docs/en/SCHEDULED_LINK.md#integration) · [Agent handover](docs/agents/INTEGRATION_PROMPT.md)
+[Integration](docs/en/SCHEDULED_LINK.md#integration) · [Agent handover](docs/en/OPERATIONS.md#connect-an-application)
 
 Run `status` to see `DELIVERY_MODE`. Run `delivery off` to use legacy
 single-sample delivery, or `delivery on` to enable the persistent FIFO
@@ -211,6 +211,6 @@ pending records before changing credentials or downgrading.
 
 Build firmware `0.3.0-alpha.1` with `pio run -e heltec_wifi_lora_32_V3_secure`. Use the bench runbook for provisioning and the first paired test. The `probe` command queues a test report. Compare Gateway `APP_PAYLOAD` with Client `result=accepted`. Physical timing and range remain NOT MEASURED.
 
-[Bench runbook](docs/en/BENCH_RUNBOOK.md) · [Protocol](docs/en/SCHEDULED_LINK.md) · [Build options](docs/en/BUILD_OPTIONS.md) · [RF profiles](docs/en/RF_PROFILES.md) · [Status](docs/en/PROGRESS.md) · [Integration](docs/en/SCHEDULED_LINK.md#integration)
+[Bench runbook](docs/en/BENCH_RUNBOOK.md) · [Protocol](docs/en/SCHEDULED_LINK.md) · [Build options](docs/en/CONFIGURATION.md#build-options) · [RF profiles](docs/en/RF_PROFILES.md) · [Status](docs/en/ASSURANCE.md#status) · [Integration](docs/en/SCHEDULED_LINK.md#integration)
 
 [GPL-3.0-only](LICENSE) · [Third-party terms](THIRD_PARTY.md) · [Engineering contract](AGENTS.md)

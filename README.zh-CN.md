@@ -55,7 +55,7 @@
 
 ![两种规则并列。轮换模式按注册顺序取下一批客户端，新鲜度模式对所有客户端排序后填充本帧。](docs/research/figures/scheduler-comparison-rules.png)
 
-[推导、图表与优缺点](docs/research/SCHEDULER_COMPARISON.md) · [全部结果](docs/research/RESULTS.md) · [构建选项](docs/zh-CN/BUILD_OPTIONS.md)
+[推导、图表与优缺点](docs/research/SCHEDULER_COMPARISON.md) · [全部结果](docs/research/RESULTS.md) · [构建选项](docs/zh-CN/CONFIGURATION.md#build-options)
 
 ## 空口时间预算
 
@@ -163,7 +163,7 @@ T_{\mathrm{air}}(L,s)+T_{\mathrm{wd}}&\le A_{\mathrm{rem}}(t).
 载荷上限为 32 B 时，每条记录可用的应用载荷为 26 B。
 
 **网关。** `RecordSink` 在运行时识别重复记录 ID。出厂网关确认诊断元数据已接收。
-若要持久保存应用数据并在网关重启后去重，须挂接应用接收器，幂等提交后再确认。每次测量应携带跨重试和传输序号回绕保持稳定的应用标识。[集成](docs/zh-CN/SCHEDULED_LINK.md#integration) · [代理交接](docs/agents/INTEGRATION_PROMPT.md)
+若要持久保存应用数据并在网关重启后去重，须挂接应用接收器，幂等提交后再确认。每次测量应携带跨重试和传输序号回绕保持稳定的应用标识。[集成](docs/zh-CN/SCHEDULED_LINK.md#integration) · [代理交接](docs/en/OPERATIONS.md#connect-an-application)
 
 用 `status` 查看 `DELIVERY_MODE`。用 `delivery off` 切到传统单样本模式，
 用 `delivery on` 启用持久 FIFO 和记录模式。切换时暂停提交新样本，排空待发队列后保存设置并重启。
@@ -179,6 +179,6 @@ T_{\mathrm{air}}(L,s)+T_{\mathrm{wd}}&\le A_{\mathrm{rem}}(t).
 
 运行 `pio run -e heltec_wifi_lora_32_V3_secure` 编译固件 `0.3.0-alpha.1`。按台架手册配置和验证首对板卡。`probe` 可将测试报告排入队列。核对网关 `APP_PAYLOAD` 和客户端 `result=accepted`。实板时序与覆盖范围仍为 NOT MEASURED。
 
-[台架手册](docs/zh-CN/BENCH_RUNBOOK.md) · [协议](docs/zh-CN/SCHEDULED_LINK.md) · [编译选项](docs/zh-CN/BUILD_OPTIONS.md) · [区域配置](docs/zh-CN/RF_PROFILES.md) · [状态](docs/zh-CN/PROGRESS.md) · [集成](docs/zh-CN/SCHEDULED_LINK.md#integration)
+[台架手册](docs/zh-CN/BENCH_RUNBOOK.md) · [协议](docs/zh-CN/SCHEDULED_LINK.md) · [编译选项](docs/zh-CN/CONFIGURATION.md#build-options) · [区域配置](docs/zh-CN/RF_PROFILES.md) · [状态](docs/en/ASSURANCE.md#status) · [集成](docs/zh-CN/SCHEDULED_LINK.md#integration)
 
 [GPL-3.0-only](LICENSE) · [第三方条款](THIRD_PARTY.md) · [工程契约](AGENTS.md)

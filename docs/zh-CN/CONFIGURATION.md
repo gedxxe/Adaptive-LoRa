@@ -100,7 +100,7 @@
 架构 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保留字节，校验和位于偏移 20。
 两者都没有区域配置，因此板卡报告 `rf_profile_missing` 并停留在配置模式，控制台暂存旧字段。
 固件启动时从不改写记录。`config save` 和配置工具写入架构 3。
-[为旧记录添加区域射频配置](BENCH_RUNBOOK.md#add-a-regional-rf-profile-to-an-older-record)
+[为旧记录添加区域射频配置](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
 
 校验和检测意外损坏。每次保存都会回读记录并逐字节比较。
 

@@ -8,7 +8,7 @@ enum class AdrRule : uint8_t { LEGACY = 0, MARGIN_EWMA = 1, MARGIN_KALMAN = 2 };
 enum class AdrOutcome : uint8_t { ABSENT, OK_FIRST, RESCUED_SAME_SF, LOST_ALL, PRIMARY_MISS, EXCLUDED };
 enum class AdrDecision : uint8_t { HOLD, UP, DOWN, ROLLBACK };
 
-// SF policy build options (docs/en/BUILD_OPTIONS.md). Each is off unless defined to 1.
+// SF policy build options (docs/en/CONFIGURATION.md). Each is off unless defined to 1.
 #if !defined(ADAPTIVE_LORA_REQUEST_SF_START)
 #define ADAPTIVE_LORA_REQUEST_SF_START 0
 #endif

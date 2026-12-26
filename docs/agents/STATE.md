@@ -38,7 +38,7 @@ Started and not merged. Remove a row when its pull request closes.
 ## Next
 
 1. Test of one pair outdoors: profile `ID_920_923`, the supplied dipole
-   antennas, 32 B and 64 B payload, commands for macOS, record sheet and
+   antennas, 32 B and 64 B payload, commands for each system, record sheet and
    analysis (B8, B9, B1, B4).
 2. Security and radio timing on the same pair (B2, B3).
 3. Freshness Mode against Rotation Mode on air, when enough boards exist
@@ -94,7 +94,7 @@ pair on an authorized site (B8). It does block a deployment (B10).
   simultaneous restarts, SF9 control loss apart from SF10 DATA loss, and a
   matched fixed-SF7 Gateway on the same route.
   [Steps](../en/BENCH_RUNBOOK.md#run-the-field-test)
-- **B6. Fault cases**, with a 50-ohm load on the connector. No credentials:
+- **B6. Fault cases**, with the antenna or a 50-ohm load on the connector. No credentials:
   the radio stays off. Stopped loop: the watchdog resets the board
   (ERR-021). Erased default `nvs`: role and credentials still load
   (ERR-023). SX1262 in reset or BUSY held high at boot: `RADIO_INIT` with

@@ -1,6 +1,6 @@
 # Adaptive-LoRa (Freshness Mode) compared with Adaptive-LoRa (Rotation Mode)
 
-[Home](../../README.md) · [Research question](README.md) · [Results](RESULTS.md) · [Build options](../en/BUILD_OPTIONS.md) · [Claims](CLAIMS.md) · [Symbols](../en/SCHEDULED_LINK.md#airtime-and-slot-budget)
+[Home](../../README.md) · [Research question](README.md) · [Results](RESULTS.md) · [Build options](../en/CONFIGURATION.md#build-options) · [Claims](CLAIMS.md) · [Symbols](../en/SCHEDULED_LINK.md#airtime-and-slot-budget)
 
 Both modes are the same radio system. They differ in one decision of the
 Gateway: which Clients are polled in the next 15 s frame.
@@ -66,7 +66,7 @@ separate them.
   [Capacity options](RESULTS.md#capacity-options)
 - For a field comparison use the same Clients, places, payload and SF
   options, alternate the rules, and register more Clients than one frame
-  holds. [B13](../agents/BACKLOG.md)
+  holds. [B13](../agents/STATE.md#open-work)
 
 ## The two rules side by side
 
@@ -456,4 +456,4 @@ The first command reads the
 the [plot data](figures/scheduler-comparison-data.tex) and prints the
 numbers of the tables and figures. Host times and the results with
 adaptive SF come from the [results page](RESULTS.md). [Report](../../logs/test/iteration-087-comparison.log) ·
-[Figure build](../references/FIGURE_SOURCE_REGISTER.md)
+[Figure build](../references/README.md#figure-sources)

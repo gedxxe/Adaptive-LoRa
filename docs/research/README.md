@@ -17,7 +17,7 @@ only what earlier polls returned.
 | RQ1 | Does Freshness Mode keep the data younger than Rotation Mode with the same frame, security and airtime limits? | Yes in 46 of 48 scenarios with fixed SFs, by 4.1 to 28.4 %. Yes in 16 of 17 with adaptive SF. Yes in 12 of 12 tests of the production state machines. | `MODEL`, `HOST_SM` |
 | RQ2 | What does it cost? | A longer worst wait. With 128 SF7 Clients the longest gap was 86 sent frames against 43. The bound is $`R+N-1`$ sent frames. The service test at 1 % duty failed for both modes. | `ANALYTICAL`, `MODEL` |
 | RQ3 | When does learning the demand help? | It helps when reporting periods differ and no duty rule applies. Under 1 % duty with 64 or 128 Clients the demand weight did not help. | `MODEL` |
-| RQ4 | Do the answers hold on air? | NOT MEASURED. The test is [B13](../agents/BACKLOG.md#bench-work). | none |
+| RQ4 | Do the answers hold on air? | NOT MEASURED. The test is [B13](../agents/STATE.md#on-boards). | none |
 
 RQ4 needs more Clients than fit in one frame. At 32 B that is four SF7
 Clients or two SF10 Clients next to the Gateway. A pair of boards can
