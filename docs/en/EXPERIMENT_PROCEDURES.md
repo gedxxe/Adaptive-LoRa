@@ -7,7 +7,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
 
 | Procedure | Equipment | Possible with two boards, antennas and USB power |
 |---|---|---|
-| [P1](#p1-compare-the-group-selection-rules) Rotation Mode against Freshness Mode | At least four Clients, a test application | No |
+| [P1](#p1-compare-the-group-selection-rules) Rotation Mode against Freshness Mode | Eight Clients, a test application | No |
 | [P2](#p2-measure-energy-per-delivered-sample) Energy per accepted sample | Needs a power analyzer, or a current and a voltage probe | No |
 | [P3](#p3-check-slot-timing) Slot timing | Needs a logic analyzer | Serial check only |
 | [P4](#p4-measure-relative-clock-drift) Clock drift | None for an estimate, a common clock for a calibrated value | Yes, as an estimate |
@@ -50,12 +50,13 @@ Serial lines used below:
 
 ## P1. Compare the group selection rules
 
-Needs at least four Clients and a test application, which this repository
+Needs eight Clients that work and a test application, which this repository
 does not contain. Until it exists the sample age is NOT MEASURED, and a
 comparison with the default firmware can report only the time between
 deliveries, ACKs and airtime. With one Client both modes poll the same
 Client. At SF7 and 32 B a frame holds three Clients, so the order matters
-from four Clients on.
+from four Clients on. Four Clients are enough to check this procedure, not to
+measure the effect.
 
 1. Keep Gateway, registry, positions, power, SF rule and payload limit the
    same. Give Clients 2 and 3 a report period of 30 s and the others 300 s.
@@ -79,12 +80,14 @@ from four Clients on.
    callback, in RAM, both on one common clock ([P4](#p4-measure-relative-clock-drift)).
    Second 0 is the start of the workload after all boards may transmit.
    Give each Client the same phase in both runs of a pair.
-4. Run three pairs of runs per number of Clients and change which mode goes
-   first. Use 900 s of warm-up and at least 2700 s of observation. Extend
+4. Run at least six pairs of runs with eight Clients and alternate which
+   mode goes first. With three pairs a two-sided signed-rank test cannot give
+   a p-value below 0.25, with six the lowest is 0.031. Use 900 s of warm-up and at least 2700 s of observation. Extend
    both runs of a pair equally until the observation has 80 sent frames and
    six generated samples per slow Client. Every Client needs an accepted
    sample in the warm-up. Under the 1 % limit 80 sent frames take about
-   9 h (calculated from nine frames per 61 min).
+   9 h (calculated from nine frames per 61 min), so six pairs take more
+   than 108 h.
 5. Optional: record the time at entry and return of
    `MulticlientLink::nextGroup` in RAM for at least 100 calls per mode.
    The firmware calls it once per grid point, also when the airtime limit
@@ -260,7 +263,7 @@ limit is open (ERR-139, ERR-134, ERR-141).
 | Standby fails before SET_TX | No RF signal, reservation returned |
 | TX timeout | Full reservation charged, no overlapping transmission |
 | Charge leaves the 65th interval of 56.25 s | Next frame allowed only then. No 3600 s window above 36.000 s. |
-| Reset at any point | The scorer requires no RF signal in the first 3656.25 s |
+| Reset at any point | No RF signal for the first 3656.25 s. The firmware waits this long and the scorer checks it. |
 
 Separate the RF duration from the time for setup and interrupts. A site
 needs its own permission in any case.
@@ -291,7 +294,7 @@ test. Needs an accredited laboratory for that.
 | 3 | Occupied bandwidth | 99 %, RBW 1 kHz, SF7 and SF10. 10 sweeps each. | Inside the band and the channel width of the profile |
 | 4 | Frequency error | Against the 10 MHz reference after 1 min and 30 min. 10 packets per board. | Channel stays inside the band. Record ppm. |
 | 5 | Time on air | SET_TX to TX_DONE, 30 per packet type, 5 of them also in zero span | Within one symbol plus 1 ms of `lora::timeOnAirUs` |
-| 6 | Duty cycle | Start and end of the detected RF signal, including ramp-up and ramp-down, on the clock of the logic analyzer. Gateway and one Client, eight registered Clients, ≥ 2 h without a gap. Largest sum in any 3600 s window: the scorer calculates it at every signal end. | ≤ 36.000 s per role in every window, the scorer requires no transmission in the first 3656.25 s after a reset |
+| 6 | Duty cycle | Start and end of the detected RF signal, including ramp-up and ramp-down, on the clock of the logic analyzer. Gateway and one Client, eight registered Clients, ≥ 2 h without a gap. Largest sum in any 3600 s window: the scorer calculates it at every signal end. | ≤ 36.000 s per role in every window, nothing in the first 3656.25 s after a reset |
 | 7 | SF change | First SetModulationParams until BUSY is low with the receiver on, SF9 to each DATA SF and back. 30 each. | Below 20 ms |
 | 8 | Turnaround | TX_DONE to receiver ready, RX_DONE to next SET_TX. 30 each. | With step 7 at most 80 ms |
 | 9 | Receiver restart | RX_DONE or refused TX to receiver ready. 30. | ≤ 80 ms |

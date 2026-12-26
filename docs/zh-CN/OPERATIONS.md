@@ -119,8 +119,9 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 ## 诊断故障
 
-1. 发送 `status`。`mode=PROVISIONING` 时，查看 `CONFIG` 中的 `validity` 和 `RF_PROFILE` 中的 `reason`。
-   `rf_profile_missing` 且 `stored_schema=1` 或 `2` 时，需要[区域射频配置](#add-a-regional-rf-profile-to-an-older-record)。
+1. 发送 `status`。`mode=PROVISIONING` 时，查看 `CONFIG` 中的 `validity`。角色记录缺失或被拒绝时，`RF_PROFILE` 总是显示
+   `reason=rf_profile_missing`，不能用来判断原因。`nvs_missing_or_unreadable` 对新板属于正常：安装它的镜像。
+   `validity` 为 `rf_profile_missing` 且 `stored_schema=1` 或 `2` 时，需要[区域射频配置](#add-a-regional-rf-profile-to-an-older-record)。
    `security_missing` 或 `security_invalid_record` 时，需要该板自己的镜像。
    `delivery_store_unavailable` 表示存有旧凭据的样本、读取出错或存储已损坏。先不要擦除：
    见[样本存储无法打开时](#if-the-sample-store-does-not-open)。
@@ -132,8 +133,9 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 6. 更换网关后客户端仍沉默：比较 `SECURE_PROFILE` 中网关的 `session` 和客户端的 `session_floor`。`session` 较低时，
    需要[恢复会话](#recover-a-gateway-session)。`V3_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。
    客户端上的 `result=floor_write_failed`，或 `session_floor` 变小，表示客户端未能保存该会话号。
-   客户端仍能工作，但复位后可能再次接受旧 Beacon。停止测量，并保存 `alora_nvs` 的私有副本
-   （`read-flash 0x670000 0x5000`），其中含有密钥。重新安装凭据不能查出存储故障。
+   客户端仍能工作，但复位后可能再次接受旧 Beacon。停止测量，并保存 `alora_nvs` 的私有副本，其中含有密钥：
+   `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`。
+   重新安装凭据不能查出存储故障。
    对客户端按 RESET，等待下一个 Grant。只有 `V3_SESSION` 显示 `result=floor_saved`，
    且再复位一次后 `session_floor` 不变，才继续。故障再次出现时，更换该板。
 7. `V3_DROP` 带有 `stale_beacon` 或 `beacon_off_lattice`，或屏幕显示 `SESS HOLD`：Beacon 的会话过旧或时间不对。
@@ -152,7 +154,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | 客户端沉默 | 保留其轮询，并获得 SF10 的 Request 时隙 | 现场检查，或用[新代次](#replace-or-revoke-credentials)移除 |
 | 复位记录 | 一份损坏：使用另一份。两份都丢失，例如擦除默认 `nvs` 后：重新计数。 | 无。角色和凭据在 `alora_nvs` 中。 |
 
-每次复位也清除空口时间记录。有占空比限制时，板卡随后按整个限额已用完来等待：`ID_920_923` 下最多 3656.25 s。
+每次复位也清除空口时间记录。有占空比限制时，板卡随后按整个限额已用完来等待：`ID_920_923` 下为 3656.25 s。
 不要为了加快而复位正在等待的板卡。[空口时间核算](RF_PROFILES.md#airtime-accounting)
 
 <a name="replace-or-revoke-credentials"></a>
@@ -167,6 +169,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 1. 在网络仍运行时清空队列。向每个客户端发送 `delivery off`，保持监视器打开，直到 `DELIVERY_CHANGE` 显示 `result=saved`。
    客户端不再接收新样本，发完已存样本后重启。有占空比限制时可能超过一小时。
+   `workload=application` 时，先停止样本来源。重启后客户端只在 RAM 中保留一个样本。
+   仍使用记录交付的网关不接收它，断电时该样本丢失。
 2. 向每块板发送 `status`。记下网关的 `session` 和每个客户端的 `session_floor`。命令中的 `SESSION_FLOOR` 为其中最大值加 10，
    因为网关每次复位使 `session` 加一。工具接受 0 至 4294967294。相加后超出范围，或某个值远大于至今的复位次数时，
    停止并先查明原因：本步骤不能修复已用尽的计数。然后关闭网关。
@@ -178,7 +182,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
    ```
 
 5. 更改任何客户端之前，先检查新的数值。只连接网关，运行以下命令（不写入），然后断开网关。`esppython` 是
-   [闪存工具的 Python](BENCH_RUNBOOK.md#flash-the-firmware)。
+   [闪存工具的 Python](BENCH_RUNBOOK.md#flash-the-firmware)。使用新鲜度模式镜像时，
+   此处和第 6 步都加 `--build-dir .pio/build/heltec_freshness`。
 
    ```sh
    esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --replace
@@ -186,7 +191,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
    必须输出 `Checks passed`。如果提示镜像会降低已安装的会话顺序，用更大的 `SESSION_FLOOR` 在新目录中重复第 4 步。
 6. 为每块板安装自己的镜像，先客户端，最后网关。一次只连接一块板，每次重新确认端口。两条命令逐条运行，
-   只有第一条输出 `Checks passed` 后才运行第二条。出现 `Installed into alora_nvs`，或预检确认相同镜像已安装后，才处理下一块板。
+   只有第一条输出 `Checks passed` 后才运行第二条。出现 `Installed into alora_nvs`，或第一条命令说明所选镜像已在其中后，才处理下一块板。
+   已完成的客户端在第 7 步之前不要通电：通电后它会存入新样本，再换一个代次时这些样本就无法发送。
    任何一步失败时，保持网关关闭，并按下文处理。
 
    ```sh
@@ -198,7 +204,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
    每块板启动时记录交付都是开启的。网络原先使用 `delivery off` 时，在每块板上重新设置。
 
 **安装中途停止。** 排除原因，用同一个 `PRIVATE_NEW_DIRECTORY` 继续。已完成的板卡会回答镜像已在 `alora_nvs` 中。
-必须再生成一个代次时，`--previous` 应使用任一板卡上已安装的最新代次，而不是旧代次：板卡拒绝并非其自身代次后代的代次。
+只有某块板始终拒绝该代次时，例如网关因会话顺序拒绝，才需要另一个代次。
+此时用更大的 `SESSION_FLOOR` 重复第 4 至第 7 步。`--previous` 应使用任一板卡上已安装的最新代次，而不是旧代次：板卡拒绝并非其自身代次后代的代次。
 仍为旧代次的板卡也能接受它。
 
 **只有一块板报告 `security_profile_mismatch`。** 用 `--replace` 安装它在同一代次中的镜像。
@@ -215,14 +222,28 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `--allow-reinstate` | 重新登记已撤销的客户端。生成工具需要 `--reinstate ID` 和 `--previous`。 |
 | `--legacy-image` | 安装清单出现之前生成的镜像 |
 
-安装工具报告数据无法确定时，例如写入中断后，以上选项均不适用。擦除前先保存该分区。
+<a name="if-the-installer-reports-ambiguous-data"></a>
+
+### 安装工具报告数据无法确定时
+
+信息为 `alora_nvs contains ambiguous data` 或 `an NVS live entry has an invalid header`。以上选项均不适用。常见原因是 `--apply` 被中断：`alora_nvs` 中只有新镜像的一部分，完整镜像仍在私有目录中。
+此时先保存该分区，只擦除 `alora_nvs`，再对同一镜像重新执行检查和安装。逐行运行，遇到第一个失败即停止。
+
+```sh
+esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin
+esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x670000 0x5000
+```
+
+只使用安装被中断的那个镜像。分区为空时安装工具无法比较，因此也会接受旧代次或更低的会话号。
+没有发生过安装中断，或同样信息再次出现时，保持板卡原样并检查副本。
 
 <a name="if-the-sample-store-does-not-open"></a>
 
 ### 样本存储无法打开时
 
-`delivery_store_unavailable` 对应多种原因：旧凭据的样本、闪存读取出错，或 `alora_fifo` 中的数据损坏或属于其他用途。
+`delivery_store_unavailable` 对应多种原因：旧凭据的样本、闪存读取出错，或 `alora_fifo` 中的数据损坏或来自其他固件。
 串口日志不说明是哪一种。旧凭据的空队列不会引起它，也不需要擦除。
+从未作为本固件客户端工作过的板卡没有需要保存的样本：直接执行第 4 步。
 
 1. 停止测量。记下 `CONFIG` 中的 `role` 和 `node_id`，以及 `SECURE_PROFILE` 中的 `generation`，并与该板以前的代次比较。
 2. 关闭串口监视器，只连接已确认身份的板卡，并确认端口。使用已验证的安全固件构建生成的本地分区镜像。
@@ -233,27 +254,29 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
    ```sh
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x8000 0xc00 PRIVATE_DIRECTORY/partitions-read.bin
-   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); sys.exit(len(a) != 0xc00 or a != b)" PRIVATE_DIRECTORY/partitions-read.bin .pio/build/heltec_wifi_lora_32_V3_secure/partitions.bin
+   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); print('Partition table matches') if len(a) == 0xc00 and a == b else sys.exit('STOP: partition table differs')" PRIVATE_DIRECTORY/partitions-read.bin .pio/build/heltec_wifi_lora_32_V3_secure/partitions.bin
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-1.bin
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-2.bin
-   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); sys.exit(len(a) != 0x40000 or a != b)" PRIVATE_DIRECTORY/queue-1.bin PRIVATE_DIRECTORY/queue-2.bin
+   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); print('Both copies are equal') if len(a) == 0x40000 and a == b else sys.exit('STOP: the copies differ')" PRIVATE_DIRECTORY/queue-1.bin PRIVATE_DIRECTORY/queue-2.bin
    ```
 
-   两个比较都返回 0，才表明分区表匹配且两份 262,144 字节的备份相同。
-   POSIX shell 用 `echo $?`，PowerShell 用 `$LASTEXITCODE`。比较失败时保留板卡和文件供检查。
-3. 如果两块板仍使用该队列所属的代次，且样本存储可以打开，请按[更换凭据](#replace-or-revoke-credentials)的第 1 步清空队列。
-   否则保留原始备份，在数据负责人评估恢复选项期间暂缓擦除。
-   原始副本需要离线恢复。仓库未提供从中读取样本的工具。
+   只有出现 `Partition table matches` 和 `Both copies are equal` 后才继续。
+   某一行输出 `STOP` 或错误时，保留板卡和文件供检查。
+3. 有人需要这些样本时，查看网关的代次。
+   - 网关仍为样本所属的代次：重新安装该客户端在该代次中的镜像。因为这是回退，需要 `--replace --allow-unrelated`，
+     并在测试记录中写明，然后按 RESET。客户端随后发送其样本。按[更换凭据](#replace-or-revoke-credentials)的第 1 步清空队列，
+     再重新安装新镜像。使用旧镜像仍出现同样原因时，说明存储已损坏。
+   - 网关已有新凭据：这些样本无法发送。安装工具会因会话顺序拒绝网关的旧镜像。保留原始副本。本仓库没有工具能从中读取样本。
 4. 擦除会永久删除板上的样本。只有数据负责人决定放弃这些样本后才执行，并把该决定写入测试记录。
-   确认仍连接同一块板；如果断开过板卡，请重新执行第 2 步的分区表比较。逐行运行，遇到第一个失败即停止。
+   确认仍连接同一块板。断开过板卡或跳过了第 2 步时，先执行第 2 步的分区表比较。逐行运行，遇到第一个失败即停止。
 
    ```sh
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x680000 0x40000
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/erased.bin
-   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" PRIVATE_DIRECTORY/erased.bin
+   python -c "from pathlib import Path; import sys; print('Region is empty') if Path(sys.argv[1]).read_bytes() == bytes([255]) * 0x40000 else sys.exit('STOP: region is not empty')" PRIVATE_DIRECTORY/erased.bin
    ```
 
-   退出码 0 表示该区域为空。按 RESET。同样原因再次出现时，更换该板。
+   出现 `Region is empty` 后按 RESET。同样原因再次出现时，更换该板。
 
 <a name="recover-a-gateway-session"></a>
 
@@ -282,10 +305,10 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 ```sh
 esppython -m esptool --chip esp32s3 --port COMx erase-region 0x7F0000 0x10000
 esppython -m esptool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
-python -c "from pathlib import Path; raise SystemExit(Path('coredump.bin').read_bytes() != bytes([255]) * 0x10000)"
+python -c "from pathlib import Path; print('Region is empty') if Path('coredump.bin').read_bytes() == bytes([255]) * 0x10000 else exit('STOP: region is not empty')"
 ```
 
-退出码 0 表示该区域为空。之后删除该文件。
+必须输出 `Region is empty`。之后删除该文件。
 
 **回退。** 保存采集数据。先发完所有已存记录，再把两种角色切换到旧镜像支持的[交付模式](CONFIGURATION.md#delivery-mode)。
 旧镜像必须支持角色 schema 3、`AL08` 凭据和相同的分区表。否则擦除板卡，用该提交的工具重新配置，并只在隔离的台架上使用：
@@ -344,10 +367,10 @@ reboot
    esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 nvs.bin
    esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 alora_fifo.bin
    esppython -m esptool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
-   python -c "from pathlib import Path; files = {'alora_nvs.bin': 0x5000, 'nvs.bin': 0x5000, 'alora_fifo.bin': 0x40000, 'coredump.bin': 0x10000}; raise SystemExit(any(Path(name).read_bytes() != bytes([255]) * size for name, size in files.items()))"
+   python -c "from pathlib import Path; files = {'alora_nvs.bin': 0x5000, 'nvs.bin': 0x5000, 'alora_fifo.bin': 0x40000, 'coredump.bin': 0x10000}; print('All four regions are empty') if all(Path(name).read_bytes() == bytes([255]) * size for name, size in files.items()) else exit('STOP: a region is not empty')"
    ```
 
-   退出码 0 表示四个区域均为空。保存结果并删除文件。
+   必须输出 `All four regions are empty`。保存结果并删除文件。
 
 <a name="resource-analysis"></a>
 

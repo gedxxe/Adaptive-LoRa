@@ -135,9 +135,11 @@ fault. The Client restarts its radio once per silent time and counts it in
 
 ## Diagnose a fault
 
-1. Send `status`. In `mode=PROVISIONING` read `validity` in `CONFIG` and
-   `reason` in `RF_PROFILE`. `rf_profile_missing` with `stored_schema=1` or
-   `2` needs [a regional profile](#add-a-regional-rf-profile-to-an-older-record).
+1. Send `status`. In `mode=PROVISIONING` read `validity` in `CONFIG`.
+   `RF_PROFILE` shows `reason=rf_profile_missing` for every missing or refused
+   role record, so do not use it for the cause. `nvs_missing_or_unreadable` is
+   normal on a new board: install its image. A `validity` of
+   `rf_profile_missing` with `stored_schema=1` or `2` needs [a regional profile](#add-a-regional-rf-profile-to-an-older-record).
    `security_missing` or `security_invalid_record` needs the board's own
    image. `delivery_store_unavailable` means stored samples from old
    credentials, a read error or damaged storage. Do not erase yet:
@@ -159,8 +161,9 @@ fault. The Client restarts its radio once per silent time and counts it in
    start a session and stays silent. `result=floor_write_failed` on a Client,
    or a `session_floor` that falls, means that the Client could not store the
    number. It still works, but after a reset it can accept old Beacons
-   again. Stop the measurement and save a private copy of `alora_nvs`
-   (`read-flash 0x670000 0x5000`), which contains keys. Installing the
+   again. Stop the measurement and save a private copy of `alora_nvs`, which
+   contains keys:
+   `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`. Installing the
    credentials again does not find a storage fault. Press RESET on the
    Client and wait for its next Grant. Continue only after `V3_SESSION` with
    `result=floor_saved` and a `session_floor` that is the same after one more
@@ -181,7 +184,7 @@ fault. The Client restarts its radio once per silent time and counts it in
 | Reset history | One damaged copy: the other one is used. Both lost, for example after an erase of the default `nvs`: the count starts again. | None. Role and credentials are in `alora_nvs`. |
 
 Every reset also clears the airtime account. Under a duty-cycle limit the
-board then waits as if the whole limit had been used: up to 3656.25 s for
+board then waits as if the whole limit had been used: 3656.25 s for
 `ID_920_923`. Do not reset a waiting board to make it faster.
 [Airtime accounting](RF_PROFILES.md#airtime-accounting)
 
@@ -200,6 +203,9 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
    each Client and keep the monitor open until `DELIVERY_CHANGE` shows
    `result=saved`. The Client takes no new sample, sends the stored ones and
    restarts. Under a duty-cycle limit this can take more than an hour.
+   With `workload=application` stop the source of samples before. After the
+   restart the Client keeps only one sample, in RAM. A Gateway that still
+   uses record delivery does not accept it, and it is lost at power-off.
 2. Send `status` to every board. Note `session` of the Gateway and
    `session_floor` of each Client. `SESSION_FLOOR` in the command is the
    highest of these values plus 10, because each Gateway reset raises
@@ -220,7 +226,9 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
 5. Check the new number before you change any Client. Connect only the
    Gateway, run this command, which writes nothing, and disconnect the
    Gateway again. `esppython` is the
-   [flash tool Python](BENCH_RUNBOOK.md#flash-the-firmware).
+   [flash tool Python](BENCH_RUNBOOK.md#flash-the-firmware). With the
+   Freshness Mode image add `--build-dir .pio/build/heltec_freshness` here
+   and in step 6.
 
    ```sh
    esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --replace
@@ -233,7 +241,9 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
    last. Connect one board at a time and find its port again each time. Run
    the two commands one by one, the second only if the first printed
    `Checks passed`. Go on to the next board after `Installed into alora_nvs`
-   or after the preflight confirms that the same image is already installed.
+   or after the first command says that the selected image is already there.
+   Leave each finished Client without power until step 7: with power it
+   stores new samples, and a further generation could not send them.
    If any command fails, keep the Gateway off and see below.
 
    ```sh
@@ -248,7 +258,9 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
 
 **Rollout stopped part-way.** Remove the cause and go on with the same
 `PRIVATE_NEW_DIRECTORY`. A board that is finished answers that the image is
-already in `alora_nvs`. If you must create another generation, give
+already in `alora_nvs`. Another generation is necessary only if a board
+refuses this one for good, for example the Gateway because of its session
+order. Then repeat steps 4 to 7 with a higher `SESSION_FLOOR`, and give
 `--previous` the newest generation that is installed on any board, not the
 old one: a board refuses a generation that does not descend from its own.
 Boards that still have the old generation accept it too.
@@ -272,16 +284,34 @@ options below override a check. Write the reason in the run record.
 | `--allow-reinstate` | Register a revoked Client again. The generator needs `--reinstate ID` with `--previous`. |
 | `--legacy-image` | Install an image made before manifests existed |
 
-If the installer reports ambiguous data, for example after an interrupted
-write, none of these options applies. Save the partition before you erase
-anything.
+### If the installer reports ambiguous data
+
+The message is `alora_nvs contains ambiguous data` or
+`an NVS live entry has an invalid header`. None of the options above applies.
+The usual cause is an interrupted `--apply`:
+`alora_nvs` then holds a part of the new image, and the complete image is
+still in your private directory. In this case save the partition, erase only
+`alora_nvs`, and run the check and the installation of the same image again.
+Run one line at a time and stop at the first failure.
+
+```sh
+esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin
+esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x670000 0x5000
+```
+
+Use only the image whose installation was interrupted. The installer cannot
+compare an empty partition with an image, so it would also accept an older
+generation or a lower session number. If no installation was interrupted, or
+the message returns, keep the board as it is and investigate the copy.
 
 ### If the sample store does not open
 
 `delivery_store_unavailable` is one text for several causes: samples from
-old credentials, a flash read error, or damaged or foreign data in
-`alora_fifo`. The serial log does not say which one. An empty queue from old
-credentials does not cause it and needs no erase.
+old credentials, a flash read error, or damaged data or data of other
+firmware in `alora_fifo`. The serial log does not say which one. An empty
+queue from old credentials does not cause it and needs no erase. On a board
+that never worked as a Client of this firmware there are no samples to save:
+go to step 4.
 
 1. Stop the measurement. Note `role` and `node_id` in `CONFIG` and
    `generation` in `SECURE_PROFILE`, and compare them with the generation
@@ -298,37 +328,42 @@ credentials does not cause it and needs no erase.
 
    ```sh
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x8000 0xc00 PRIVATE_DIRECTORY/partitions-read.bin
-   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); sys.exit(len(a) != 0xc00 or a != b)" PRIVATE_DIRECTORY/partitions-read.bin .pio/build/heltec_wifi_lora_32_V3_secure/partitions.bin
+   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); print('Partition table matches') if len(a) == 0xc00 and a == b else sys.exit('STOP: partition table differs')" PRIVATE_DIRECTORY/partitions-read.bin .pio/build/heltec_wifi_lora_32_V3_secure/partitions.bin
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-1.bin
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-2.bin
-   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); sys.exit(len(a) != 0x40000 or a != b)" PRIVATE_DIRECTORY/queue-1.bin PRIVATE_DIRECTORY/queue-2.bin
+   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); print('Both copies are equal') if len(a) == 0x40000 and a == b else sys.exit('STOP: the copies differ')" PRIVATE_DIRECTORY/queue-1.bin PRIVATE_DIRECTORY/queue-2.bin
    ```
 
-   Only exit code 0 from both comparisons confirms the expected table
-   and two identical 262,144-byte backups. Use `echo $?` in a POSIX
-   shell or `$LASTEXITCODE` in PowerShell. If a comparison fails, preserve
-   the board and the files for investigation.
-3. If both boards still have the generation that owns the queue and the
-   store can open, drain it as in step 1 of
-   [credential replacement](#replace-or-revoke-credentials). Otherwise keep
-   the raw backup and defer the erase while the data owner assesses recovery.
-   The raw copy needs offline recovery. The repository has no tool that
-   extracts samples from it.
+   Go on only after `Partition table matches` and `Both copies are equal`.
+   If a line prints `STOP` or an error, keep the board and the files as they
+   are for investigation.
+3. If somebody needs the samples, look at the generation of the Gateway.
+   - The Gateway still has the generation that the samples belong to:
+     install the image of this Client from that generation again, with
+     `--replace --allow-unrelated`, because this is a step back. Write it in
+     the run record and press RESET. The Client then sends its samples.
+     Empty the queue as in step 1 of the
+     [replacement](#replace-or-revoke-credentials), then install the new
+     image again. If the same reason appears with the old image, the storage
+     is damaged.
+   - The Gateway already has new credentials: the samples cannot be sent.
+     The installer refuses its old image because of the session order. Keep
+     the raw copies. No tool in this repository reads samples from them.
 4. Erasing deletes the samples on the board for good. Do it only after the
    person responsible for the data has decided to give them up, and write
-   the decision in the run record. Confirm the same board is still
-   connected and repeat the partition comparison in step 2 if the
-   board was disconnected. Run one line at a time and stop at the first
-   failure.
+   the decision in the run record. Confirm that the same board is still
+   connected. If it was disconnected, or if you skipped step 2, run the
+   partition comparison of step 2 first. Run one line at a time and stop at
+   the first failure.
 
    ```sh
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x680000 0x40000
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/erased.bin
-   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" PRIVATE_DIRECTORY/erased.bin
+   python -c "from pathlib import Path; import sys; print('Region is empty') if Path(sys.argv[1]).read_bytes() == bytes([255]) * 0x40000 else sys.exit('STOP: region is not empty')" PRIVATE_DIRECTORY/erased.bin
    ```
 
-   Exit code 0 means that the region is empty. Press RESET. If the reason
-   returns, replace the board.
+   After `Region is empty` press RESET. If the reason returns, replace the
+   board.
 
 ## Recover a Gateway session
 
@@ -365,10 +400,10 @@ flash. After the update erase that region once and read it back.
 ```sh
 esppython -m esptool --chip esp32s3 --port COMx erase-region 0x7F0000 0x10000
 esppython -m esptool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
-python -c "from pathlib import Path; raise SystemExit(Path('coredump.bin').read_bytes() != bytes([255]) * 0x10000)"
+python -c "from pathlib import Path; print('Region is empty') if Path('coredump.bin').read_bytes() == bytes([255]) * 0x10000 else exit('STOP: region is not empty')"
 ```
 
-Exit code 0 means that the region is empty. Delete the file afterwards.
+It must print `Region is empty`. Delete the file afterwards.
 
 **Roll back.** Save the captures. Send all stored records first and switch
 both roles to the [delivery mode](CONFIGURATION.md#delivery-mode) that the
@@ -415,7 +450,9 @@ port can read the keys, because Secure Boot and flash encryption are off
 Before a pilot, build all boards from one commit, record the image hash and
 check the [dependency versions](../../SECURITY.md#dependency-security-inventory)
 for known vulnerabilities. Install the Clients before the first Gateway
-session where possible.
+session where possible. Report a security fault privately, as the
+[security policy](../../SECURITY.md#report-a-vulnerability) says, and not
+with its details in an issue.
 
 ## Decommission a board
 
@@ -431,11 +468,11 @@ session where possible.
    esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 nvs.bin
    esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 alora_fifo.bin
    esppython -m esptool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
-   python -c "from pathlib import Path; files = {'alora_nvs.bin': 0x5000, 'nvs.bin': 0x5000, 'alora_fifo.bin': 0x40000, 'coredump.bin': 0x10000}; raise SystemExit(any(Path(name).read_bytes() != bytes([255]) * size for name, size in files.items()))"
+   python -c "from pathlib import Path; files = {'alora_nvs.bin': 0x5000, 'nvs.bin': 0x5000, 'alora_fifo.bin': 0x40000, 'coredump.bin': 0x10000}; print('All four regions are empty') if all(Path(name).read_bytes() == bytes([255]) * size for name, size in files.items()) else exit('STOP: a region is not empty')"
    ```
 
-   Exit code 0 means that all four regions are empty. Keep the result and
-   delete the files.
+   It must print `All four regions are empty`. Keep the result and delete
+   the files.
 
 ## Resource analysis
 
