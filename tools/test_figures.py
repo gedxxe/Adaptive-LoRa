@@ -14,6 +14,12 @@ class FigureTest(unittest.TestCase):
                                 capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_every_figure_file_is_used(self):
+        pages = [ROOT / "README.md", *(ROOT / "docs").rglob("*.md")]
+        text = "".join(page.read_text(encoding="utf-8") for page in pages)
+        for file in (ROOT / "docs/research/figures").iterdir():
+            self.assertIn(f"figures/{file.name}", text)
+
 
 if __name__ == "__main__":
     unittest.main()
