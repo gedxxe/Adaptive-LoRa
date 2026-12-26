@@ -13,7 +13,7 @@ These commands read `logs/test` and run no model. Each takes less than five seco
 | Every comparison of the two modes, with intervals | `python -m tools.experiments.report_tables` | One part for each research question and model. `test_experiment_report_tables.py` pins the quoted values. |
 | Closed form against the model, fixed SFs | `python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-grant-runs.csv.gz` | The second part of `iteration-088-grid-grant-report.log`. |
 | Baselines and absent Clients | `python -m tools.baseline_study summary` | `iteration-088-baselines-summary.txt`, byte for byte |
-| Rate weight, return of absent Clients, transmit reserve | `python -m tools.second_study summary` | `iteration-088-second-summary.txt`, byte for byte |
+| Rate weight, return of absent Clients, transmit reserve | `python -m tools.second_study summary` | `iteration-088-second-summary.txt`, byte for byte. For hypotheses that predict no increase, `holds` means the test detected no increase. |
 | All scheduling and SF rules, adaptive SFs | The two commands below | `iteration-066-results-summary.txt`, byte for byte |
 | State machines on the host | `python tools/experiments/host/parse_hostexp.py logs/test/iteration-066-host-full.log --runs runs.csv --summary summary.csv` | `iteration-066-host-runs.csv` and `iteration-066-host-summary.csv`, byte for byte |
 | Claim matrix | `python -m tools.experiments.claims --check` | No output, exit code 0 |
@@ -27,7 +27,7 @@ python -m tools.experiments.summarize .pio/replay066
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
-| Fixed SFs, 48 scenarios | `python tools/freshness_model.py --seeds 1-20 --jobs 2 --raw grid.csv` | 32 min | `iteration-088-grid-grant-runs.csv.gz`, byte for byte except for the two columns of host time. `--nominal-airtime` leaves out the 2 s transmit reserve. |
+| Fixed SFs, 48 latest-value and 6 one-sample-behind scenarios | `python tools/freshness_model.py --seeds 1-20 --jobs 2 --raw grid.csv` | 32 min | Plain CSV with 8,640 rows. Compare it with the decompressed `iteration-088-grid-grant-runs.csv.gz`, ignoring the two host-time columns. `--nominal-airtime` leaves out the 2 s transmit reserve. |
 | The same, 336 h | `python tools/freshness_model.py --seeds 1-20 --jobs 2 --hours-scale 2 --policies ROTATION FRESHNESS --only 128:ID_920_923:TWO_CLASS:SF7 128:ID_920_923:TWO_CLASS:MIXED 128:ID_920_923:POISSON:MIXED --raw steady.csv` | 1 min 33 s | `iteration-088-grid-grant-steady-runs.csv.gz`, as above |
 | Adaptive SFs, 1 % duty, 128 Clients | `python -m tools.experiments.runner tools/experiments/configs/iteration_073_rotation_freshness.json --out .pio/exp/073 --jobs 2` | 4 s | `stats.csv` with the means and intervals of `iteration-073-model-stats.csv` |
 | Population and restart | `python -m tools.experiments.runner tools/experiments/configs/iteration_076_duty_population.json --out .pio/exp/076 --jobs 2` | 5 s | `stats.csv` with the means and intervals of `iteration-076-model-stats.csv` |
@@ -86,8 +86,9 @@ the two modes' mean ages for each seed to within `$`10^{-9}`$` periods.
 
 ## Repeat with another compiler
 
-Iteration 088 ran every plan of the engine again with Apple clang 21. The plans
-of iteration 088 gave identical rows. The archives of iterations 066 and 068
+Iteration 088 repeated the engine plans listed in the log with Apple clang 21.
+All four plans of iteration 088 gave identical rows after excluding the engine
+version, host time and state size. The archives of iterations 066 and 068
 come from MinGW GCC 6.3 and an earlier engine source, and single runs differ from
 them, sometimes much. The cause was not examined. All 1,228 comparisons of the
 normalized age in iteration 066 kept their verdict, by the interval and after

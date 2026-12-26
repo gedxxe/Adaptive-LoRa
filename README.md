@@ -93,15 +93,16 @@ their data.
 $`N`$ is the number of registered Clients. A sweep is one pass of Rotation Mode
 through the list, $`W`$ is its length in sent frames, and $`\max W`$ is the
 largest $`W`$ during the wait.
-While all Clients fit in one frame, both modes choose the same group.
+With the default settings, both modes choose the same group when all Clients
+fit in one frame.
 
 ![Rotation Mode takes the next Clients of the registry. Freshness Mode ranks all Clients and fills the frame.](docs/research/figures/scheduler-comparison-rules.png)
 
 ## Main result
 
-In two studies that were planned before their runs, with 40 seeds and every
-Client present, Freshness Mode had the lower mean age in all six scenarios of
-each, by 12.5 to 35.3 %. All 95 % intervals exclude zero. The table gives the
+In two studies with plans committed before the archived runs, Freshness Mode
+had a 12.5 to 35.3 % lower mean age in all six scenarios of each study, with
+40 seeds and every Client present. All 95 % intervals exclude zero. The table gives the
 mean ages. [First study](logs/test/iteration-088-baselines-summary.txt), [second
 study](logs/test/iteration-088-second-summary.txt)
 
@@ -144,17 +145,19 @@ Freshness Mode loses or does not help in these cases:
   one of them the 95 % interval of the mean includes zero, and with the 2 s
   reserve it is inconclusive. In the other seven, all without a duty limit, the
   data were 27 to 52 % older and the longest gap between deliveries 50 to 83 %
-  longer. An absence of 6 h made the data older only with 16 Clients. After the
-  return the others were younger than with the rotation in all eight scenarios.
+  longer. During the tested early absences of 6 h, Freshness Mode gave older
+  data than Rotation Mode only in the two 16-Client scenarios without a duty
+  limit. After the return the others were younger than with the rotation in all
+  eight scenarios.
 - A rule that polls the least recently polled Client first (`LRP_SKIP`), without
   learning, was younger than Freshness Mode in 9 of these 18 scenarios. Against
   the rotation it was younger in 19 of the 24 scenarios of the first study and
   inconclusive in 5.
 - Without a duty limit 61 to 86 % of the gain over a simpler rule with one
   estimate came from the weight for the reporting rate, which raised the age in
-  seconds. At 1 % duty there was no gain over the simpler rule, and with 64 and
-  128 Clients the age was 103 and 174 s higher. A benefit of the second estimate
-  is not shown.
+  seconds. At 1 % duty the adjusted tests detected no difference in normalized
+  age, and with 64 and 128 Clients the age in seconds was 103 and 174 s higher.
+  A benefit of the second estimate is not shown.
 
 Rotation Mode is therefore the default: Clients that stay off take no extra
 polls, and its longest wait is short. The frame format needs work before the

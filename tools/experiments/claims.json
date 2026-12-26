@@ -321,7 +321,7 @@
     {
       "id": "RQ2-absent-Clients",
       "text": "Clients that stay absent do not make the data of the others older than in Rotation Mode.",
-      "scope": "Iteration 088, plan committed before the run, 40 paired seeds, nominal airtime. In 8 of 18 scenarios the live data are older with Freshness Mode by the planned signed-rank test with Holm adjustment. Seven have no duty limit and are 27 to 52 % older. The eighth, 16 Clients at 1 %, is +0.174 with a 95 % interval of the mean that includes zero, [−0.150, 0.498], and with the 2 s reserve its test is inconclusive too.",
+      "scope": "Iteration 088, amended plan committed before the archived rerun of all scenarios, 40 paired seeds, nominal airtime. In 8 of 18 scenarios the live data are older with Freshness Mode by the planned signed-rank test with Holm adjustment. Seven have no duty limit and are 27 to 52 % older. The eighth, 16 Clients at 1 %, is +0.174 with a 95 % interval of the mean that includes zero, [−0.150, 0.498], and with the 2 s reserve its test is inconclusive too.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -339,7 +339,7 @@
     {
       "id": "RQ2-temporary-absence",
       "text": "Clients that are absent for hours and then return do not make the data of the others older than in Rotation Mode.",
-      "scope": "Iteration 088, second plan, committed before the run, 40 paired seeds, eight scenarios, one Holm family of 144 tests. During an absence of 6 h, or 48 h with 64 Clients at 1 % duty with the 2 s reserve, the others are older with Freshness Mode in the two scenarios with 16 Clients and no duty limit, 1.12 against 0.97 and 1.84 against 1.50. After the return they are younger in all eight.",
+      "scope": "Iteration 088, second plan, committed before the run, 40 paired seeds, eight scenarios, one Holm family of 144 tests. During the tested absences, 6 h starting at hour 2 or 48 h starting at hour 24 with 64 Clients at 1 % duty with the 2 s reserve, the others are older with Freshness Mode in the two scenarios with 16 Clients and no duty limit, 1.12 against 0.97 and 1.84 against 1.50. After the return they are younger in all eight.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
