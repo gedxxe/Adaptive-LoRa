@@ -220,11 +220,10 @@ its logs, and flash addresses with the partition table.
   [With SF options](../../logs/test/iteration-088-verified-native-sf-options.log).
   Later commits did not change `src/`, `include/`, `test/`, `platformio.ini` or
   `partitions.csv`.
-- Python suite from `70e681c`, Python 3.11.18: 311/311.
-  [Python](../../logs/test/iteration-088-verified-python.log)
+- Python suite from `70d3811`, the merged branch, Python 3.11.18: 342/342.
+  [Python](../../logs/test/iteration-088-final-python.log)
 - [CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/51973831492) passed
   for `4b41827`. The later commits have no CI run yet.
-- Last run on the merged branch: FINAL-COUNTS.
 - The first logs, with the build of `b243a8d`, give the same sizes and counts.
   [Build](../../logs/build/iteration-088-build.log) ·
   [Native](../../logs/test/iteration-088-native.log) ·

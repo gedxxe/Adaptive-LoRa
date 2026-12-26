@@ -16,7 +16,7 @@ measurement on boards or in the field.
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
 | Default image | `heltec_wifi_lora_32_V3_secure`: 58,624 B static RAM, 472,532 B flash. [Build, iteration 088](../../logs/build/iteration-088-verified-build.log) |
 | Native tests | 460/460 with [default options](../../logs/test/iteration-088-verified-native.log) and 460/460 with the [three SF options](../../logs/test/iteration-088-verified-native-sf-options.log), iteration 088 |
-| Python tests | 311/311, [iteration 088](../../logs/test/iteration-088-verified-python.log) |
+| Python tests | 342/342, [iteration 088](../../logs/test/iteration-088-final-python.log) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->

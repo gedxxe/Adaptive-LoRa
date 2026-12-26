@@ -1,4 +1,4 @@
-Source commit: 70e681cbc14ca2ea25f061b89274f329bfec4e71
+Source commit: 70d3811ea1a37d2616ee9ee31a836d079219eb47
 Python 3.11.18
 $ python -m unittest discover -s tools -p "test_*.py" -v
 test_clients_and_reboot_sessions_keep_separate_windows (test_adr_shadow.AdrShadowTests.test_clients_and_reboot_sessions_keep_separate_windows) ... ok
@@ -34,6 +34,7 @@ test_the_transmit_reserve_defers_frames_under_a_duty_rule_only (test_baseline_ar
 test_the_window_age_equals_the_run_age_over_the_same_time (test_baseline_arms.BaselineArms.test_the_window_age_equals_the_run_age_over_the_same_time) ... ok
 test_second_summary_follows_from_the_archives (test_baseline_study.BaselineStudyTests.test_second_summary_follows_from_the_archives) ... ok
 test_summary_follows_from_the_archive (test_baseline_study.BaselineStudyTests.test_summary_follows_from_the_archive) ... ok
+test_a2_allows_three_radio_detections_after_the_planned_waits (test_bench_acceptance.AcceptanceTests.test_a2_allows_three_radio_detections_after_the_planned_waits) ... ok
 test_airtime_above_profile_limit_fails (test_bench_acceptance.AcceptanceTests.test_airtime_above_profile_limit_fails) ... ok
 test_b13_age_includes_warmup_and_rejects_duplicate_samples (test_bench_acceptance.AcceptanceTests.test_b13_age_includes_warmup_and_rejects_duplicate_samples) ... ok
 test_callback_between_gateway_boot_and_beacon_has_no_session (test_bench_acceptance.AcceptanceTests.test_callback_between_gateway_boot_and_beacon_has_no_session) ... ok
@@ -79,20 +80,25 @@ test_malformed_sample_refuses_csv (test_capture_join.CaptureJoinTests.test_malfo
 test_missing_client_log_leaves_client_columns_unknown (test_capture_join.CaptureJoinTests.test_missing_client_log_leaves_client_columns_unknown) ... ok
 test_repeated_frame_after_gateway_restart_is_not_matched (test_capture_join.CaptureJoinTests.test_repeated_frame_after_gateway_restart_is_not_matched) ... ok
 test_retry_and_exhausted_frames_count_every_start (test_capture_join.CaptureJoinTests.test_retry_and_exhausted_frames_count_every_start) ... ok
+test_a_blank_line_inside_a_table_is_reported (test_check_consistency.ConsistencyTests.test_a_blank_line_inside_a_table_is_reported) ... ok
 test_a_citation_needs_a_record_or_an_open_item (test_check_consistency.ConsistencyTests.test_a_citation_needs_a_record_or_an_open_item) ... ok
 test_a_command_in_a_table_is_checked (test_check_consistency.ConsistencyTests.test_a_command_in_a_table_is_checked) ... ok
+test_a_full_error_entry_follows_the_error_tables (test_check_consistency.ConsistencyTests.test_a_full_error_entry_follows_the_error_tables) ... ok
 test_a_gap_in_an_index_is_reported (test_check_consistency.ConsistencyTests.test_a_gap_in_an_index_is_reported) ... ok
+test_a_new_signing_budget_needs_a_new_timing_table (test_check_consistency.ConsistencyTests.test_a_new_signing_budget_needs_a_new_timing_table) ... ok
 test_a_number_is_used_once_and_029_stays_free (test_check_consistency.ConsistencyTests.test_a_number_is_used_once_and_029_stays_free) ... ok
-test_agent_guide_retry_rounds_match_the_protocol (test_check_consistency.ConsistencyTests.test_agent_guide_retry_rounds_match_the_protocol) ... ok
-test_agent_pages_need_the_index_and_reading_order (test_check_consistency.ConsistencyTests.test_agent_pages_need_the_index_and_reading_order) ... ok
-test_an_algorithm_figure_is_a_png_with_alternative_text (test_check_consistency.ConsistencyTests.test_an_algorithm_figure_is_a_png_with_alternative_text) ... ok
-test_an_algorithm_figure_must_be_visible (test_check_consistency.ConsistencyTests.test_an_algorithm_figure_must_be_visible) ... ok
+test_a_version_on_any_current_page_is_the_firmware_version (test_check_consistency.ConsistencyTests.test_a_version_on_any_current_page_is_the_firmware_version) ... ok
+test_a_workflow_builds_an_existing_environment (test_check_consistency.ConsistencyTests.test_a_workflow_builds_an_existing_environment) ... ok
+test_agent_pages_are_listed_in_the_guide (test_check_consistency.ConsistencyTests.test_agent_pages_are_listed_in_the_guide) ... ok
+test_an_erase_command_has_the_range_of_the_partition_that_its_text_names (test_check_consistency.ConsistencyTests.test_an_erase_command_has_the_range_of_the_partition_that_its_text_names) ... ok
 test_an_error_table_needs_a_defined_bench_item (test_check_consistency.ConsistencyTests.test_an_error_table_needs_a_defined_bench_item) ... ok
 test_bad_current_region_markers_are_rejected (test_check_consistency.ConsistencyTests.test_bad_current_region_markers_are_rejected) ... ok
 test_command_lines_drop_prompt_and_comment (test_check_consistency.ConsistencyTests.test_command_lines_drop_prompt_and_comment) ... ok
 test_commands_name_real_builds_tools_and_options (test_check_consistency.ConsistencyTests.test_commands_name_real_builds_tools_and_options) ... ok
 test_current_repository_passes (test_check_consistency.ConsistencyTests.test_current_repository_passes) ... ok
-test_default_environment_cannot_silently_select_freshness (test_check_consistency.ConsistencyTests.test_default_environment_cannot_silently_select_freshness) ... ok
+test_default_environment_cannot_silently_set_an_option (test_check_consistency.ConsistencyTests.test_default_environment_cannot_silently_set_an_option) ... ok
+test_documented_defaults_are_those_of_the_firmware (test_check_consistency.ConsistencyTests.test_documented_defaults_are_those_of_the_firmware) ... ok
+test_documented_limits_are_those_of_the_firmware (test_check_consistency.ConsistencyTests.test_documented_limits_are_those_of_the_firmware) ... ok
 test_entry_points_lead_to_the_guide (test_check_consistency.ConsistencyTests.test_entry_points_lead_to_the_guide) ... ok
 test_every_build_option_is_documented_in_both_languages (test_check_consistency.ConsistencyTests.test_every_build_option_is_documented_in_both_languages) ... ok
 test_fifo_partition_preserves_firmware_and_matches_adapter (test_check_consistency.ConsistencyTests.test_fifo_partition_preserves_firmware_and_matches_adapter) ... ok
@@ -104,6 +110,7 @@ test_inline_math_that_github_changes_is_rejected (test_check_consistency.Consist
 test_link_targets_skip_code (test_check_consistency.ConsistencyTests.test_link_targets_skip_code) ... ok
 test_links_are_checked_on_every_page_without_a_list (test_check_consistency.ConsistencyTests.test_links_are_checked_on_every_page_without_a_list) ... ok
 test_log_link_needs_a_file (test_check_consistency.ConsistencyTests.test_log_link_needs_a_file) ... ok
+test_named_files_and_tests_exist (test_check_consistency.ConsistencyTests.test_named_files_and_tests_exist) ... ok
 test_option_defaults_in_the_source_are_fixed (test_check_consistency.ConsistencyTests.test_option_defaults_in_the_source_are_fixed) ... ok
 test_pages_state_the_values_that_the_firmware_prints (test_check_consistency.ConsistencyTests.test_pages_state_the_values_that_the_firmware_prints) ... ok
 test_partition_label_matches_in_firmware_and_tools (test_check_consistency.ConsistencyTests.test_partition_label_matches_in_firmware_and_tools) ... ok
@@ -112,17 +119,17 @@ test_physical_pass_claim_is_rejected (test_check_consistency.ConsistencyTests.te
 test_private_and_generated_folders_are_not_pages (test_check_consistency.ConsistencyTests.test_private_and_generated_folders_are_not_pages) ... ok
 test_project_sources_keep_the_license_line (test_check_consistency.ConsistencyTests.test_project_sources_keep_the_license_line) ... ok
 test_provisioning_tool_limits_follow_the_firmware (test_check_consistency.ConsistencyTests.test_provisioning_tool_limits_follow_the_firmware) ... ok
-test_readmes_link_setup_protocol_and_configuration (test_check_consistency.ConsistencyTests.test_readmes_link_setup_protocol_and_configuration) ... ok
 test_regional_profiles_follow_the_firmware_table (test_check_consistency.ConsistencyTests.test_regional_profiles_follow_the_firmware_table) ... ok
 test_rejects_github_incompatible_operator_macro (test_check_consistency.ConsistencyTests.test_rejects_github_incompatible_operator_macro) ... ok
 test_rotation_tables_follow_the_published_equations (test_check_consistency.ConsistencyTests.test_rotation_tables_follow_the_published_equations) ... ok
 test_schedule_config_reports_the_scheduler_token (test_check_consistency.ConsistencyTests.test_schedule_config_reports_the_scheduler_token) ... ok
-test_setup_guides_show_the_commands_and_the_expected_status (test_check_consistency.ConsistencyTests.test_setup_guides_show_the_commands_and_the_expected_status) ... ok
 test_single_backslash_row_breaks_are_rejected (test_check_consistency.ConsistencyTests.test_single_backslash_row_breaks_are_rejected) ... ok
 test_source_comments_name_existing_pages (test_check_consistency.ConsistencyTests.test_source_comments_name_existing_pages) ... ok
 test_state_ledger_follows_the_records (test_check_consistency.ConsistencyTests.test_state_ledger_follows_the_records) ... ok
 test_state_names_wire_schedule_and_the_owner_of_board_work (test_check_consistency.ConsistencyTests.test_state_names_wire_schedule_and_the_owner_of_board_work) ... ok
 test_static_radiolib_and_partition_table_are_required (test_check_consistency.ConsistencyTests.test_static_radiolib_and_partition_table_are_required) ... ok
+test_status_figures_are_those_of_the_linked_logs (test_check_consistency.ConsistencyTests.test_status_figures_are_those_of_the_linked_logs) ... ok
+test_the_contract_states_the_current_versions (test_check_consistency.ConsistencyTests.test_the_contract_states_the_current_versions) ... ok
 test_the_set_of_pages_is_fixed (test_check_consistency.ConsistencyTests.test_the_set_of_pages_is_fixed) ... ok
 test_timing_and_wire_constants_are_pinned (test_check_consistency.ConsistencyTests.test_timing_and_wire_constants_are_pinned) ... ok
 test_translations_share_equations_figures_and_commands (test_check_consistency.ConsistencyTests.test_translations_share_equations_figures_and_commands) ... ok
@@ -155,6 +162,12 @@ test_altered_image_or_budget_violation_is_refused (test_ci_tools.ReleaseManifest
 test_release_directory_is_complete_and_checksummed (test_ci_tools.ReleaseManifestTests.test_release_directory_is_complete_and_checksummed) ... ok
 test_tag_must_match_the_firmware_version (test_ci_tools.ReleaseManifestTests.test_tag_must_match_the_firmware_version) ... ok
 test_versions_come_from_the_source (test_ci_tools.ReleaseManifestTests.test_versions_come_from_the_source) ... ok
+test_adaptive_calendar_uses_higher_sf_for_weak_link (test_duty_lease.DutyLeaseTests.test_adaptive_calendar_uses_higher_sf_for_weak_link) ... ok
+test_gateway_restart_requires_a_new_challenge (test_duty_lease.DutyLeaseTests.test_gateway_restart_requires_a_new_challenge) ... ok
+test_infeasible_gateway_never_sends (test_duty_lease.DutyLeaseTests.test_infeasible_gateway_never_sends) ... ok
+test_lost_feedback_deduplicates_and_recovery_requires_confirmation (test_duty_lease.DutyLeaseTests.test_lost_feedback_deduplicates_and_recovery_requires_confirmation) ... ok
+test_role_components_partition_airtime (test_duty_lease.DutyLeaseTests.test_role_components_partition_airtime) ... ok
+test_unbounded_delegates_to_freshness (test_duty_lease.DutyLeaseTests.test_unbounded_delegates_to_freshness) ... ok
 test_aloha_does_not_count_a_launch_after_the_horizon (test_experiment_engine.ExperimentEngine.test_aloha_does_not_count_a_launch_after_the_horizon) ... ok
 test_aloha_overlap_and_the_common_sf (test_experiment_engine.ExperimentEngine.test_aloha_overlap_and_the_common_sf) ... ok
 test_cli_and_contract_columns (test_experiment_engine.ExperimentEngine.test_cli_and_contract_columns) ... ok
@@ -163,16 +176,13 @@ test_determinism_and_common_random_numbers_across_every_policy_pair (test_experi
 test_feasible_flag_follows_the_firmware_start_check (test_experiment_engine.ExperimentEngine.test_feasible_flag_follows_the_firmware_start_check) ... ok
 test_invalid_scenarios_name_the_key_and_exit_two (test_experiment_engine.ExperimentEngine.test_invalid_scenarios_name_the_key_and_exit_two) ... ok
 test_policy_sanity_on_a_clear_single_client_link (test_experiment_engine.ExperimentEngine.test_policy_sanity_on_a_clear_single_client_link) ... ok
-test_regression_comparison_with_iteration_058 (test_experiment_engine.ExperimentEngine.test_regression_comparison_with_iteration_058) ... ram: 56896 B (+0 B against the baseline 56896 B, budget 61440 B)
+test_runtime_of_128_clients_for_24_hours (test_experiment_engine.ExperimentEngine.test_runtime_of_128_clients_for_24_hours) ... ram: 56896 B (+0 B against the baseline 56896 B, budget 61440 B)
 flash: 475728 B (+0 B against the baseline 475728 B, budget 524288 B)
 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.bin  4 B
 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.elf  4 B
 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  bootloader.bin  4 B
 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  partitions.bin  4 B
-MODEL ROTATION seeds 1–20 aoi_norm_mean 059=0.8525 058=0.9586
-MODEL FRESHNESS seeds 1–20 aoi_norm_mean 059=0.6847 058=0.7866
-ok
-test_runtime_of_128_clients_for_24_hours (test_experiment_engine.ExperimentEngine.test_runtime_of_128_clients_for_24_hours) ... MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=0.178526959
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=0.181718584
 ok
 test_timing_restarts_and_optional_energy (test_experiment_engine.ExperimentEngine.test_timing_restarts_and_optional_energy) ... ok
 test_rejects_missing_artifact (test_experiment_framework.ClaimsTest.test_rejects_missing_artifact) ... ok
@@ -209,10 +219,33 @@ test_iteration_067_changes_six_values (test_experiment_replay.ReplayTests.test_i
 The rerun on the integrated source changed ALOHA under a duty limit and nothing else. ... ok
 test_iteration_067_host_summary (test_experiment_replay.ReplayTests.test_iteration_067_host_summary) ... ok
 test_unpack_refuses_an_existing_directory (test_experiment_replay.ReplayTests.test_unpack_refuses_an_existing_directory) ... ok
+test_aloha_claim (test_experiment_report_tables.ClaimNumbersTest.test_aloha_claim) ... ok
+test_fixed_sf_claims (test_experiment_report_tables.ClaimNumbersTest.test_fixed_sf_claims) ... ok
+test_fixed_sf_ranges (test_experiment_report_tables.ClaimNumbersTest.test_fixed_sf_ranges)
+Gain, bound, longest wait, replacement and 336 h numbers of the fixed-SF claims. ... ok
+test_host_airtime_claim (test_experiment_report_tables.ClaimNumbersTest.test_host_airtime_claim) ... ok
+test_restart_claim (test_experiment_report_tables.ClaimNumbersTest.test_restart_claim) ... ok
+test_signed_calendar_against_no_duty_limit (test_experiment_report_tables.ClaimNumbersTest.test_signed_calendar_against_no_duty_limit)
+Unplanned: the calendar at 10 % duty against Freshness Mode without a limit, same seeds, sources and links. ... ok
+test_signed_calendar_claim (test_experiment_report_tables.ClaimNumbersTest.test_signed_calendar_claim) ... ok
+test_study_claims (test_experiment_report_tables.ClaimNumbersTest.test_study_claims) ... ok
+test_weight_claim_with_adaptive_sf (test_experiment_report_tables.ClaimNumbersTest.test_weight_claim_with_adaptive_sf) ... ok
+test_a_changed_digit_is_found (test_experiment_report_tables.ReportTablesTest.test_a_changed_digit_is_found) ... ok
+test_calendar_table_comes_from_the_runs (test_experiment_report_tables.ReportTablesTest.test_calendar_table_comes_from_the_runs)
+The report shows the four scenarios without added control loss. ... ok
+test_fixed_sf_report_matches_the_log (test_experiment_report_tables.ReportTablesTest.test_fixed_sf_report_matches_the_log) ... ok
+test_new_seeds_give_the_same_verdicts (test_experiment_report_tables.ReportTablesTest.test_new_seeds_give_the_same_verdicts)
+The report says that 48 verdicts agree and that one scenario is older after Holm, too. ... ok
 test_quoted_lines_come_from_the_logs (test_experiment_report_tables.ReportTablesTest.test_quoted_lines_come_from_the_logs) ... ok
+test_readme_study_tables_come_from_the_runs (test_experiment_report_tables.ReportTablesTest.test_readme_study_tables_come_from_the_runs) ... ok
+test_rows_of_the_report_come_from_the_runs (test_experiment_report_tables.ReportTablesTest.test_rows_of_the_report_come_from_the_runs)
+Every result table of the report except those that test_scheduler_comparison.py checks. ... ok
+test_every_figure_file_is_used (test_figures.FigureTest.test_every_figure_file_is_used) ... ok
 test_figures_are_up_to_date (test_figures.FigureTest.test_figures_are_up_to_date) ... ok
+test_a_run_repeats_the_archive (test_freshness_model.DutyLimitTest.test_a_run_repeats_the_archive)
+Every field of the retained rows except the host times. ... ok
+test_every_run_completes (test_freshness_model.DutyLimitTest.test_every_run_completes) ... ok
 test_gaps_and_age_bins (test_freshness_model.DutyLimitTest.test_gaps_and_age_bins) ... ok
-test_nominal_airtime_repeats_the_archive (test_freshness_model.DutyLimitTest.test_nominal_airtime_repeats_the_archive) ... ok
 test_transmit_watchdog_headroom_stays_free (test_freshness_model.DutyLimitTest.test_transmit_watchdog_headroom_stays_free) ... ok
 test_grids_and_quantiles (test_freshness_model.SummaryTest.test_grids_and_quantiles) ... ok
 test_higher_is_better_metrics_count_increases_as_wins (test_freshness_model.SummaryTest.test_higher_is_better_metrics_count_increases_as_wins) ... ok
@@ -222,8 +255,8 @@ test_engine_test_names_the_python_digest (test_lora_airtime.AirtimeReferenceTest
 test_every_sx1262_airtime_is_whole_microseconds_and_ldro_thresholds_agree (test_lora_airtime.AirtimeReferenceTests.test_every_sx1262_airtime_is_whole_microseconds_and_ldro_thresholds_agree) ... ok
 test_invalid_parameters_raise (test_lora_airtime.AirtimeReferenceTests.test_invalid_parameters_raise) ... ok
 test_known_values (test_lora_airtime.AirtimeReferenceTests.test_known_values) ... ok
-test_engine_equals_radiolib_on_exact_bandwidths (test_lora_airtime.RadioLibCrosscheckTests.test_engine_equals_radiolib_on_exact_bandwidths) ... In file included from <temp>
-<repo>/include/lora_airtime.h:12:24: warning: nested namespace definition is a C++17 extension; define each namespace separately [-Wc++17-extensions]
+test_engine_equals_radiolib_on_exact_bandwidths (test_lora_airtime.RadioLibCrosscheckTests.test_engine_equals_radiolib_on_exact_bandwidths) ... In file included from /var/folders/rh/mgrvzzz17w96m7v4_8k61fs80000gn/T/tmp4vnbhvxn/crosscheck.cpp:5:
+<repository>/include/lora_airtime.h:12:24: warning: nested namespace definition is a C++17 extension; define each namespace separately [-Wc++17-extensions]
    12 | namespace adaptive_lora::lora {
       |                        ^~~~~~
       |                         { namespace lora
@@ -258,18 +291,16 @@ test_pending_delivery_and_sample_age (test_research_sync.ResearchSyncTest.test_p
 test_productive_prior_and_rate_clamp (test_research_sync.ResearchSyncTest.test_productive_prior_and_rate_clamp) ... ok
 test_revisit_bound_and_gateway_listing (test_research_sync.ResearchSyncTest.test_revisit_bound_and_gateway_listing) ... ok
 test_channel_constants_are_those_of_the_model (test_scheduler_comparison.SchedulerComparisonTest.test_channel_constants_are_those_of_the_model) ... ok
+test_claim_quotes_the_closed_form (test_scheduler_comparison.SchedulerComparisonTest.test_claim_quotes_the_closed_form) ... ok
 test_figures_name_the_model_version (test_scheduler_comparison.SchedulerComparisonTest.test_figures_name_the_model_version) ... ok
-test_grid_before_iteration_088_can_be_read (test_scheduler_comparison.SchedulerComparisonTest.test_grid_before_iteration_088_can_be_read) ... ok
 test_grid_is_complete (test_scheduler_comparison.SchedulerComparisonTest.test_grid_is_complete) ... ok
 test_learned_load_is_the_estimator_inversion (test_scheduler_comparison.SchedulerComparisonTest.test_learned_load_is_the_estimator_inversion) ... ok
-test_page_quotes_the_report (test_scheduler_comparison.SchedulerComparisonTest.test_page_quotes_the_report)
-Every range, count and gap that the page takes from the grid is computed again from the rows. ... ok
 test_plot_data_is_current (test_scheduler_comparison.SchedulerComparisonTest.test_plot_data_is_current) ... ok
 test_ratios_multiply_to_the_reference_at_a_common_rate (test_scheduler_comparison.SchedulerComparisonTest.test_ratios_multiply_to_the_reference_at_a_common_rate) ... ok
 test_ratios_of_a_hand_calculated_case (test_scheduler_comparison.SchedulerComparisonTest.test_ratios_of_a_hand_calculated_case) ... ok
-test_readmes_give_the_ages_of_the_grid (test_scheduler_comparison.SchedulerComparisonTest.test_readmes_give_the_ages_of_the_grid) ... ok
 test_report (test_scheduler_comparison.SchedulerComparisonTest.test_report) ... ok
 test_rotation_age_matches_a_direct_simulation (test_scheduler_comparison.SchedulerComparisonTest.test_rotation_age_matches_a_direct_simulation) ... ok
+test_sensitivity_section_matches_the_grid (test_scheduler_comparison.SchedulerComparisonTest.test_sensitivity_section_matches_the_grid) ... ok
 test_descendant_installs_and_rollback_or_foreign_generation_is_refused (test_secure_provision.LineageTests.test_descendant_installs_and_rollback_or_foreign_generation_is_refused) ... ok
 test_image_must_match_its_manifest_digest (test_secure_provision.LineageTests.test_image_must_match_its_manifest_digest) ... ok
 test_installer_rejects_duplicate_manifest_image_identity (test_secure_provision.LineageTests.test_installer_rejects_duplicate_manifest_image_identity) ... ok
@@ -326,13 +357,16 @@ test_capacity_grid_reports_calendar_and_airtime (test_secure_rotation_model.Capa
 test_default_calendar_matches_published_homogeneous_sweeps (test_secure_rotation_model.CapacityModelTest.test_default_calendar_matches_published_homogeneous_sweeps) ... ok
 test_pairwise_tags_save_airtime_without_changing_client_packets (test_secure_rotation_model.CapacityModelTest.test_pairwise_tags_save_airtime_without_changing_client_packets) ... ok
 test_reduced_feedback_keeps_single_erasure_recovery (test_secure_rotation_model.CapacityModelTest.test_reduced_feedback_keeps_single_erasure_recovery) ... ok
+test_a_changed_term_is_found (test_selector_port.SelectorPortTest.test_a_changed_term_is_found) ... ok
+test_group_sizes_of_the_report (test_selector_port.SelectorPortTest.test_group_sizes_of_the_report) ... ok
+test_groups_and_reservations_agree (test_selector_port.SelectorPortTest.test_groups_and_reservations_agree) ... ok
 test_parse_reads_source_function_size_and_kind (test_stack_report.StackReportTests.test_parse_reads_source_function_size_and_kind) ... ok
 test_project_frames_skip_library_and_framework_files (test_stack_report.StackReportTests.test_project_frames_skip_library_and_framework_files) ... no .su files for src/ found; build with -fstack-usage first
 ok
 test_report_orders_by_size_and_lists_frames_that_are_not_static (test_stack_report.StackReportTests.test_report_orders_by_size_and_lists_frames_that_are_not_static) ... ok
 
 ----------------------------------------------------------------------
-Ran 311 tests in 67.780s
+Ran 342 tests in 67.173s
 
 OK
 Reproducible build: SOURCE_DATE_EPOCH=1700000000
