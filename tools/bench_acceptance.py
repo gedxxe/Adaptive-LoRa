@@ -42,7 +42,7 @@ RELIABILITY_LIMITS = {
     "A1": {"watchdog_resets": (3, 3), "first_hold_boot": (3, 3), "initial_hold_ms": (29_000, 30_000),
            "final_hold_ms": (0, 0), "max_console_ms": (0, 1000), "hold_to_init_ms": (29_000, 31_000)},
     "A2": {"initial_init_failures": (1, 1), "initial_restart_failures": (3, 3),
-           # A2 is provisional until detection time is measured in STATE B1.
+           # A2 is provisional until detection time is measured in STATE B6.
            # The waits total 8 s. Detection time is NOT MEASURED (ERR-098).
            "last_initial_restart_ms": (8_000, 75_000), "degraded_states": (1, None),
            "degraded_probes": (2, None), "min_probe_gap_ms": (300_000, None), "watchdog_resets": (0, 0)},

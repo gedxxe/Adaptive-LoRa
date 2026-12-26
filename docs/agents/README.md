@@ -142,8 +142,8 @@ The owner decides on a release.
 
 ## Which source is right
 
-Prefer higher rows for identified evidence from retained inputs and use a
-[dated correction](VERIFY.md#records) for a wrong log.
+When two texts disagree, the higher row is right. Correct the other one. A
+wrong log stays and gets a [dated correction](VERIFY.md#records).
 
 1. Behavior, constants and limits: `src/`, `include/`, `platformio.ini`,
    `partitions.csv`.

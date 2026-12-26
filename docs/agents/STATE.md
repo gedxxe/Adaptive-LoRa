@@ -92,8 +92,8 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   on the same route. [Steps](../en/BENCH_RUNBOOK.md#run-the-field-test)
 - **B6. Fault cases**, with the antenna or a 50-ohm load on the connector:
   missing credentials, an invalid RF profile, a stopped loop, an erased
-  default `nvs`, the SX1262 in reset or BUSY held high at boot. Erase the
-  `coredump` region before the stopped loop. It stays erased after the reset
+  default `nvs`, the SX1262 in reset or BUSY held high at boot. Record how
+  long each radio detection takes (A2 limit, ERR-098). Erase the `coredump` region before the stopped loop. It stays erased after the reset
   (ADR-082).
 - **B7. Board records.** SKU, RF variant, antenna, supply voltage, current at
   idle and during TX.
