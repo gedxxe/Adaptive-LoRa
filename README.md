@@ -36,22 +36,37 @@ reporting period of the Client. An age of 1 means one period old.
 
 ## What is new
 
-Rules based on age, polling with unknown queues and time slots over LoRa are
-known. We did not find earlier work that combines these parts. The search was
-not a systematic review.
+Adaptive-LoRa fills each radio frame with a whole group of Clients, and it
+learns whom to choose from polls in which silence can mean two things: the
+Client had nothing to send, or it was not heard. Earlier systems that learn
+from polls ask one source at a time over Wi-Fi. Earlier LoRa schedules fill
+whole frames but must be told the traffic. This project joins the two for a
+Gateway with a single radio.
 
-<!-- GAP w1-related-work: align these statements with the contributions of the report. -->
+1. **It learns two things from one poll.** Whether a Client asks for a slot
+   shows how often it has data. Whether its data then arrive shows how good
+   its delivery is. Clients send nothing extra. The closest work,
+   [Balcı (2025)](https://open.metu.edu.tr/handle/11511/112972), learns one mixed value for each source, and
+   [WiFresh (2021)](https://doi.org/10.1109/ICCCN52240.2021.9522228) needs an empty reply to tell the cases apart.
+2. **It chooses the group inside the real frame.** Signed control packets,
+   retries, each Client's own speed and the airtime limit are counted before
+   anything is sent. [Li et al. (2019)](https://doi.org/10.1109/INFOCOM.2019.8737437) choose
+   groups without losses or control cost, and
+   [LoRaHART (2025)](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10) needs known periods and a
+   gateway that receives several signals at once.
+3. **No Client is forgotten.** Within a Gateway session every Client is polled
+   again within $`R+N-1`$ sent frames, however wrong the estimates are.
+4. **The evaluation shows where learning stops helping.** It runs the selection
+   code of the firmware and reports every case in which the rule loses.
 
-- The Gateway estimates how often a Client reports and how good its link is
-  from three poll results: no Request, Request without DATA, accepted DATA.
-  Clients send nothing extra for it.
-- One decision fills a 15 s frame with several Clients at different speeds.
-  Signed control packets, retries and the airtime limit are counted before
-  anything is sent.
-- Within one Gateway session every Client is polled again within
-  $`R+N-1`$ sent frames, also when the estimates are wrong.
+We found no earlier work with this combination in a targeted search, which was
+not a systematic review. The parts are known: age-based rules, also
+[over LoRaWAN](https://doi.org/10.1109/SMARTAGRISUSY71530.2026.11690728), the
+[rate estimate](https://doi.org/10.1609/aaai.v34i04.6067), and
+[time slots with one LoRa radio](https://doi.org/10.3390/s26144381). The bound covers polls and
+not deliveries.
 
-[Related work, proof and evidence](docs/research/README.md)
+[Contributions, limits and comparison with nine works](docs/research/README.md#what-is-new)
 
 <a name="mode-comparison"></a>
 

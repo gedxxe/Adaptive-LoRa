@@ -40,6 +40,35 @@ pp. 12284–12293, Oct. 2024.
 [Frame and slot equations](../en/SCHEDULED_LINK.md#airtime-and-slot-budget) ·
 [SF rule](../en/SCHEDULED_LINK.md#adaptation-and-recovery)
 
+## Literature search
+
+The [related work](../research/README.md#3-related-work) rests on a targeted
+search of 26 December 2026 for work from 2018 to 2026, with older sources where
+a method started there. It used a general web search tool, OpenAlex, Crossref
+and the arXiv API with these strings:
+
+- "Age of Information scheduling polling unknown arrival rates learning partially observed queues Whittle index uplink"
+- "age of information scheduling base station does not know whether sensor has new packet, belief of buffer, learn arrival probability from poll feedback"
+- "age of information polling 'no response' ambiguous idle source or packet loss"
+- "bandit age of information unknown arrival statistics"
+- "age of information LoRa", "age of information LoRaWAN", "age of information LoRa network scheduling"
+- "LoRa single-channel gateway scheduling TDMA", "polling LoRa gateway scheduling", "LoRa demand-aware slot allocation estimate traffic"
+- "information freshness LPWAN duty cycle", "DCCTA duty cycle compliant threshold ALOHA age of information"
+- "age of information implementation polling hardware sensors"
+- "web crawler freshness scheduling learn page change rate from partial observations"
+- "scheduling multiple nodes per frame knapsack age of information", "scheduling guarantee maximum age of information"
+- "LoRaWAN ADR distinguish collision loss from weak signal acknowledgement outcomes"
+
+The titles of the papers that OpenAlex lists as citing Gong et al., Shao et
+al., both papers of Liu et al. and WiFresh were read as well. Papers citing
+Kadota and Modiano or Hsu et al. were filtered by keyword. Some OpenAlex
+queries returned an error, and the arXiv queries that joined "age of
+information" with LoRa returned nothing.
+
+This is not a systematic review. IEEE Xplore, Scopus, Web of Science and the
+ACM Digital Library were not searched, no protocol was fixed before the
+search, and one reader selected the papers.
+
 ## Hardware
 
 - [Semtech SX1262 product page and datasheet](https://www.semtech.com/products/wireless-rf/lora-connect/sx1262)
