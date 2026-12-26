@@ -259,7 +259,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_SCHEDULER` | `0`、`1` | `0` | 网关的分组选择：`0` 轮换模式，`1` 新鲜度模式（ADR-075）。[轮换调度](SCHEDULED_LINK.md#rotating-schedule) | `scheduler=ROTATION` 或 `FRESHNESS` |
 | `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` | `0`、`1`、`2` | `0` | 实验选项，需要 `ADAPTIVE_LORA_SCHEDULER=1`。剩余占空比时间不足时生效，并改变[所发送的分组](#duty-cycle-pricing)：`1` 计算年龄平方的降幅，`2` 计算年龄的降幅。 | 没有单独显示 |
-| `ADAPTIVE_LORA_ADR_RULE` | `0`、`1`、`2` | `0` | SF 规则：`0` 交付窗口（算法 3），`1` EWMA 余量，`2` 卡尔曼余量。[ADR 规则](SCHEDULED_LINK.md#adaptation-and-recovery) | `adr_rule=LEGACY`、`MARGIN_EWMA` 或 `MARGIN_KALMAN` |
+| `ADAPTIVE_LORA_ADR_RULE` | `0`、`1`、`2` | `0` | SF 规则：`0` 交付窗口（算法 3），`1` EWMA 余量，`2` 卡尔曼余量。在单条强链路、20 % 随机干扰的模型中，规则 `0` 有 78.5 % 的时间高于所需 SF，规则 `1` 和 `2` 为 0.06 %。出现 9 dB 遮挡后规则 `0` 反应更快（`python tools/adr_sim.py --seed 42`）。[ADR 规则](SCHEDULED_LINK.md#adaptation-and-recovery) | `adr_rule=LEGACY`、`MARGIN_EWMA` 或 `MARGIN_KALMAN` |
 | `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | 定义即启用 | 关 | 网关把所有 DATA 时隙授权为 SF7，作为基线 | `adr_rule=FIXED_SF` |
 | `ADAPTIVE_LORA_REQUEST_SF_START` | `0`、`1` | `0` | 尚未接收 DATA 的会话，以首个 Request 余量支持的最低 DATA SF 启动试用。它依赖 Request 与 DATA 的 SNR 偏移，该偏移尚未标定（ADR-060）。 | `adr_options=request_sf_start` |
 | `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | `0`、`1` | `0` | 已锁定的客户端在三次而非六次首传成功后试用低一级 SF。SNR 或余量条件不变。 | `adr_options=early_downshift` |
