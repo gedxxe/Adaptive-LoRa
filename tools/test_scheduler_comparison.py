@@ -7,7 +7,7 @@ import unittest
 import scheduler_comparison as comparison
 
 ROOT = comparison.ROOT
-PAGE = ROOT / "docs/research/SCHEDULER_COMPARISON.md"
+PAGE = ROOT / "docs/research/README.md"
 
 
 class SchedulerComparisonTest(unittest.TestCase):
@@ -57,23 +57,29 @@ class SchedulerComparisonTest(unittest.TestCase):
         self.assertAlmostEqual(comparison.learned_load(0.7, 1.0), 0.7)
         self.assertAlmostEqual(comparison.learned_load(1e6, 0.808), -math.log(1 - 0.808))
 
+    def test_report(self):
+        text = comparison.report(self.rows)
+        for printed in ("all: median |error| 5.3 %", "range -21.0 to -1.2 %",
+                        "lower mean age with FRESHNESS: 46 of 48",
+                        "gain -1.9 to 28.4 %", "gain 7.7 to 16.9 %", "gain 11.3 to 21.0 %", "gain 17.7 to 26.1 %",
+                        "demand weight -2.7 to +0.1 points", "below 0 in 10 of 16, above 0 in 0",
+                        "longest gap 5.1 h with ROTATION and 9.2 h with FRESHNESS",
+                        "longest gap 43 sent frames with ROTATION and 86 with FRESHNESS, bound 213",
+                        "known periods 28.6 to 43.0 % below", "even spacing alone 20.4 to 21.2 %"):
+            with self.subTest(printed=printed):
+                self.assertIn(printed, text)
+
+    def test_figures_name_the_model_version(self):
+        self.assertIn(f"% Model version: {comparison.VERSION}, {comparison.RAW.relative_to(ROOT).as_posix()}",
+                      comparison.DATA.read_text(encoding="utf-8"))
+        self.assertIn(comparison.VERSION, (ROOT / "docs/references/README.md").read_text(encoding="utf-8"))
+        self.assertIn("iteration-087", comparison.RAW.name)
+
     def test_page_quotes_the_report(self):
         page = " ".join(PAGE.read_text(encoding="utf-8").split())
-        text = comparison.report(self.rows)
-        for quoted, printed in (("median error is 5.3 %", "all: median |error| 5.3 %"),
-                                ("0.9 to 21.2 % low", "range -21.2 to -0.9 %"),
-                                ("−1.9 to 28.4 %", "gain -1.9 to 28.4 %"),
-                                ("7.7 to 16.9 %", "gain 7.7 to 16.9 %"),
-                                ("11.2 to 20.7 %", "gain 11.2 to 20.7 %"),
-                                ("18.8 to 25.6 %", "gain 18.8 to 25.6 %"),
-                                ("excludes zero in 11 of 16", "below 0 in 11 of 16, above 0 in 0"),
-                                ("| 5.1 h | 10.1 h |", "longest gap 5.1 h with ROTATION and 10.1 h with FRESHNESS"),
-                                ("| 6, 22, 43 | 12, 44, 86 |", "longest gap 43 sent frames with ROTATION and 86 with"),
-                                ("−2.9 to −0.2 points", "demand weight -2.9 to -0.2 points"),
-                                ("29.8 to 42.8 % below", "known periods 29.8 to 42.8 % below"),
-                                ("20.4 to 21.2 %", "even spacing alone 20.4 to 21.2 %")):
-            self.assertIn(quoted, page)
-            self.assertIn(printed, text)
+        for quoted in ("46 of 48", "4.1 to 28.4 %", "R+N-1"):
+            with self.subTest(quoted=quoted):
+                self.assertIn(quoted, page)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
-% Algorithms 1 to 3. Symbols: docs/en/SCHEDULED_LINK.md and docs/research/SCHEDULER_COMPARISON.md.
-% Build: pdflatex adaptive-algorithm.tex, then pdftocairo -png -r 300, one page for each listing.
+% Algorithms 1 to 3. Symbols: README.md (1 and 2) and docs/en/SCHEDULED_LINK.md (3).
+% Source: freshness_scheduler.cpp (1), multiclient_link.cpp (2), adr_policy.cpp (3).
+% Build: docs/references/README.md.
 \documentclass[10pt,multi=algorithm,border=6pt]{standalone}
 \usepackage{amsmath}
 \usepackage{newtxtext,newtxmath}
@@ -47,10 +48,14 @@
   \Line{0}{\Return $\mathcal S_k$ in ascending order of the Client ID}
 \end{algorithm}
 
-\begin{algorithm}{2}{Delivery of one record at Client $i$ (both modes)}
-  \Output{result of this turn}
-  \Line{0}{$\mathit{beacon}\gets\Call{ReceiveBeacon}(),\quad D\gets\Call{OldestRecord}()$}
-  \Line{0}{\If\textbf{not}\enspace$\Call{MyTurn}(\mathit{beacon},i,D)$\Then\Return\Out{PENDING}}
+\begin{algorithm}{2}{Delivery of one payload at Client $i$ (both modes)}
+  \Output{outcome of this frame for Client $i$}
+  \Line{0}{$\mathit{beacon}\gets\Call{ReceiveBeacon}()$}
+  \Line{0}{\If\textbf{not}\enspace$\Call{MyTurn}(\mathit{beacon},i)$\Then\Return\Out{PENDING}}
+  \Line{0}{$D\gets\Call{PendingPayload}()$}
+  \Line{0}{\If$|D|>\ell_i$\Then\Return\Out{NOT\_ADMITTED}}
+  \Line{0}{\If\textbf{not}\enspace$\Call{SlotOpen}(\mathit{beacon},i)$\Then\Return\Out{PENDING}}
+  \Line{0}{$D\gets\Call{PendingPayload}()$\quad(\textit{a newer value may have replaced it})}
   \Line{0}{\If$|D|>\ell_i$\Then\Return\Out{NOT\_ADMITTED}}
   \Line{0}{\If\textbf{not}\enspace$\Call{ReserveAirtime}(D)$\Then\Return\Out{PENDING}}
   \Line{0}{$\mathit{grant}\gets\Call{RequestGrant}(\mathit{beacon},D)$}
@@ -65,22 +70,29 @@
 \end{algorithm}
 
 \begin{algorithm}{3}{Default DATA SF rule at the Gateway, one turn of Client $i$}
-  \Input{outcome $o_i$ at SF $s$, losses $e$ and $e^{\mathrm{miss}}$, filtered SNR $\bar y_i^{\mathrm D}$}
+  \Input{outcome $o_i$ at SF $s$, loss indicators $e$ and $e^{\mathrm{miss}}$, SNR $y_i^{\mathrm D}$}
   \Output{desired SF $s_i^{\mathrm{want}}$ for the next Grant}
   \Line{0}{$\Call{ExpireTrial}(i),\quad\Call{ApplyReceipt}(i)$}
   \Line{0}{\If$o_i$ is absent or excluded\Then\Return}
+  \Line{0}{\If$s$ differs from the last report\Then$N_i^{\mathrm{first}}\gets0$, clear $\mathbf e_i^{\mathrm{loss}},\mathbf e_i^{\mathrm{miss}},\bar y_i^{\mathrm D}$}
   \Line{0}{\If a trial of a higher SF is active\Then}
-  \Line{1}{\If$N_{\mathrm{ack}}$ turns passed, or $o_i$ is a loss at $s=10$\Then$\Call{Rollback}(i)$}
-  \Line{1}{\Elif$s=s_i^{\mathrm{want}}$ and $o_i$ is a loss\Then$s_i^{\mathrm{want}}\gets s+1$}
-  \Line{1}{\Return\quad(\textit{otherwise wait for the receipt})}
-  \Line{0}{\If$s\ne s_i^{\mathrm{want}}$\Then\Return\quad(\textit{the airtime budget limits the Grant})}
+  \Line{1}{\If$N_{\mathrm{ack}}$ turns passed, or $o_i$ is a loss at $s=10$ and ($e=1$ or the session delivered before)\Then$\Call{Rollback}(i)$, \Return}
+  \Line{1}{\If$s\ne s_i^{\mathrm{want}}$\Then\Return\quad(\textit{the frame limits the Grant})}
+  \Line{1}{\If$o_i$ is a loss\Then$s_i^{\mathrm{want}}\gets\min(s+1,10)$, \Return}
+  \Line{0}{\If$s\ne s_i^{\mathrm{want}}$\Then}
+  \Line{1}{\If$o_i$ is a first-attempt delivery\Then$N_i^{\mathrm{first}}\gets N_i^{\mathrm{first}}+1$\enspace\Else$N_i^{\mathrm{first}}\gets0$}
+  \Line{1}{\If$N_i^{\mathrm{first}}\ge N_{\mathrm{lock}}$ and a receipt confirms $s$\Then$s_i^{\mathrm{want}}\gets s$, lock $s$}
+  \Line{1}{\Return}
   \Line{0}{\If a trial of a lower SF is active, and $o_i$ is not a first-attempt delivery or $N_{\mathrm{ack}}$ turns passed without receipt\Then$\Call{Rollback}(i)$, \Return}
   \Line{0}{append $e$ to $\mathbf e_i^{\mathrm{loss}}$ and $e^{\mathrm{miss}}$ to $\mathbf e_i^{\mathrm{miss}}$, keep the last $N_{\mathrm{obs}}$}
   \Line{0}{\If$o_i$ is not a first-attempt delivery\Then$N_i^{\mathrm{first}}\gets0$}
-  \Line{1}{\If$\bigl(e=1\Und\sum_je_{i,j}^{\mathrm{loss}}\ge N_{\mathrm{up}}\bigr)\Oder\bigl(e^{\mathrm{miss}}=1\Und\sum_je_{i,j}^{\mathrm{miss}}\ge N_{\mathrm{up}}\bigr)$}
-  \Line{2}{$\Call{StartTrial}(i,s+1)$ unless SF10 is reached or $N_{\mathrm{cool}}$ still runs}
-  \Line{0}{\Else$N_i^{\mathrm{first}}\gets N_i^{\mathrm{first}}+1$}
+  \Line{1}{\If a trial is active\Then\Return}
+  \Line{1}{$N_i^{\mathrm{need}}\gets N_{\mathrm{fresh}}$ before the first delivery of the session with a Request margin below $M_{\mathrm{down}}$ or none, else $N_i^{\mathrm{need}}\gets N_{\mathrm{up}}$}
+  \Line{1}{\If$\bigl(e=1\Und\sum_je_{i,j}^{\mathrm{loss}}\ge N_{\mathrm{up}}\bigr)\Oder\bigl(e^{\mathrm{miss}}=1\Und\sum_je_{i,j}^{\mathrm{miss}}\ge N_i^{\mathrm{need}}\bigr)$}
+  \Line{2}{$\Call{StartTrial}(i,s+1)$ unless $s=10$ or $N_{\mathrm{cool}}$ still runs}
+  \Line{0}{\Else$N_i^{\mathrm{first}}\gets N_i^{\mathrm{first}}+1$, filter $y_i^{\mathrm D}$ into $\bar y_i^{\mathrm D}$}
+  \Line{1}{\If a trial of a higher SF is active\Then\Return\quad(\textit{wait for the receipt})}
   \Line{1}{\If$N_i^{\mathrm{first}}\ge N_{\mathrm{lock}}$ and a receipt confirms $s$\Then lock $s$}
-  \Line{1}{\If locked, hold over, receipt for $s$, $N_i^{\mathrm{first}}\ge N_{\mathrm{probe}}$ and $\bar y_i^{\mathrm D}\ge\Gamma^{\mathrm{probe}}_{s-1}$\Then$\Call{StartTrial}(i,s-1)$}
+  \Line{1}{\If locked, hold over, receipt for $s$, $s>7$, $N_i^{\mathrm{first}}\ge N_{\mathrm{probe}}$ and $\bar y_i^{\mathrm D}\ge\Gamma^{\mathrm{probe}}_{s-1}$\Then$\Call{StartTrial}(i,s-1)$}
 \end{algorithm}
 \end{document}

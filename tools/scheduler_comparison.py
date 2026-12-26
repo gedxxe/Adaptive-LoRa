@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Compare ROTATION with FRESHNESS: closed forms against the archived model grid.
+"""Compare Rotation Mode with Freshness Mode: closed forms against one model grid.
 
     python tools/scheduler_comparison.py            writes the plot data and prints the report
     python tools/scheduler_comparison.py --check    stops when the plot data differs
 
-The runs are those of tools/freshness_model.py in iteration 058 (MODEL). The closed forms
-are ANALYTICAL. They read the Client periods and link margins of each run, which this
+The runs are those of tools/freshness_model.py with the corrected airtime accounting
+(MODEL, iteration 087, ERR-164): every packet is charged to the duty budget at its slot
+time. They feed every number of the figures. The closed forms are ANALYTICAL. They read the Client periods and link margins of each run, which this
 script draws again from the seed, and the poll rate that the run reached. No parameter is
-fitted. docs/research/SCHEDULER_COMPARISON.md derives the formulas.
+fitted. docs/research/README.md states the formulas.
 """
 import argparse
 import csv
@@ -19,7 +20,8 @@ import statistics
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-RAW = ROOT / "logs/test/iteration-058-freshness-final-raw.csv"
+RAW = ROOT / "logs/test/iteration-087-slot-times-raw.csv.gz"
+VERSION = "iteration 087 (ERR-164)"
 DATA = ROOT / "docs/research/figures/scheduler-comparison-data.tex"
 SEEDS = range(1, 21)
 T95 = 2.093  # Two-sided 95 % Student t quantile, 19 degrees of freedom.
@@ -135,7 +137,7 @@ def scenarios(raw=RAW):
         sample_age = 1.0 if traffic == "POISSON" else 0.5
         col = lambda policy, name: [float(run[s, policy][name]) for s in SEEDS]
         mean = lambda policy: statistics.fmean(col(policy, "mean_norm_age"))
-        closed, best, even, load, request = [], [], [], [], []
+        closed, best, even, split, load, request = [], [], [], [], [], []
         for s in SEEDS:
             nodes = network(s, clients, traffic, sf_mix)
             offered = 3600 * sum(1 / period for period, _, _ in nodes)
@@ -144,6 +146,8 @@ def scenarios(raw=RAW):
             closed.append(rotation_age(nodes, rotation_polls, sample_age))
             best.append(reference_age(nodes, float(run[s, "FRESHNESS"]["polls_per_h"]) / 3600, sample_age))
             even.append(statistics.fmean(1 / (2 - poll_success(sf, snr)[1]) for _, sf, snr in nodes))
+            split.append(sum(period ** -0.5 for period, _, _ in nodes) ** 2 /
+                         (len(nodes) * sum(1 / period for period, _, _ in nodes)))
             request.append(statistics.fmean(poll_success(sf, snr)[0] for _, sf, snr in nodes))
             load.append(offered / 3600 / rotation_polls)
         rotation, freshness, uniform = mean("ROTATION"), mean("FRESHNESS"), mean("FR_UNIFORM")
@@ -155,7 +159,7 @@ def scenarios(raw=RAW):
             "clients": clients, "duty": int(profile == "ID_920_923"), "traffic": traffic, "sf": sf_mix,
             "load": statistics.fmean(load), "rotation": rotation, "closed": statistics.fmean(closed),
             "freshness": freshness, "reference": statistics.fmean(best), "ratio": freshness / rotation,
-            "ratio_ci": half(paired) / rotation, "even": statistics.fmean(even),
+            "ratio_ci": half(paired) / rotation, "even": statistics.fmean(even), "split": statistics.fmean(split),
             "request": statistics.fmean(request), "productive": statistics.fmean(col("ROTATION", "productive_share")),
             "weight": statistics.fmean(weight), "weight_ci": half(weight), "uniform": uniform,
             "worst_ratio": statistics.fmean(col("FRESHNESS", "max_norm_age")) / statistics.fmean(col("ROTATION", "max_norm_age")),
@@ -174,7 +178,8 @@ def table(name, columns, rows):
 
 
 def plot_data(rows):
-    text = "% Written by tools/scheduler_comparison.py. Do not edit.\n"
+    text = ("% Written by tools/scheduler_comparison.py. Do not edit.\n"
+            f"% Model version: {VERSION}, {RAW.relative_to(ROOT).as_posix()}\n")
     for duty, suffix in ((0, "Free"), (1, "Duty")):
         part = [r for r in rows if r["duty"] == duty]
         text += table("Closed" + suffix, ("rotation", "closed"), [(r["rotation"], r["closed"]) for r in part])
@@ -216,6 +221,11 @@ def report(rows):
         gain, weight = [100 * (1 - r["ratio"]) for r in chosen], [r["weight"] for r in chosen]
         out.append(f"{label}: {len(chosen)} scenarios, load {min(r['load'] for r in chosen):.1f} to {max(r['load'] for r in chosen):.1f}, "
                    f"gain {min(gain):.1f} to {max(gain):.1f} %, demand weight {min(weight):+.1f} to {max(weight):+.1f} points")
+        factor = lambda name: f"{abs(100 * (1 - max(r[name] for r in chosen))):.1f} to {abs(100 * (1 - min(r[name] for r in chosen))):.1f} %"
+        versus = [100 * (1 - r["reference"] / r["rotation"]) for r in chosen]
+        below = [100 * (1 - r["reference"] / r["freshness"]) for r in chosen]
+        out.append(f"{label}: even spacing {factor('even')}, demand split {factor('split')}, reference {min(versus):.1f} to "
+                   f"{max(versus):.1f} % below ROTATION and {min(below):+.1f} to {max(below):+.1f} % below FRESHNESS")
     known = [100 * (1 - r["reference"] / r["freshness"]) for r in rows
              if r["duty"] and r["clients"] > 16 and r["traffic"] != "HOMOGENEOUS"]
     out.append(f"1 % duty, 64 and 128 Clients, unequal periods: reference with known periods {min(known):.1f} to {max(known):.1f} % below FRESHNESS")
