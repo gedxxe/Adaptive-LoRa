@@ -129,6 +129,15 @@ Gateway and Client run the same image. The credentials select the role.
    needs a [copy of its old data](#migrate-a-board-provisioned-before-030)
    first.
 
+   A board that ran other firmware can hold old data where `alora_nvs` and
+   `alora_fifo` will be. The installer or the first start then refuses the
+   board. If nobody needs anything on it, erase the whole flash once. This
+   cannot be undone. Never do it on a board with Adaptive-LoRa credentials.
+
+   ```sh
+   pio run -e heltec_wifi_lora_32_V3_secure -t erase --upload-port COMx
+   ```
+
 4. Upload. Repeat steps 3 and 4 for the other board.
 
    ```sh
@@ -204,7 +213,9 @@ The installer writes only `alora_nvs` and reads it back. Both commands stop
 the running firmware: press RESET afterwards. A board that already has
 credentials needs the steps in
 [Replace or revoke credentials](OPERATIONS.md#replace-or-revoke-credentials).
-If the tool reports ambiguous data, stop and keep the board as it is. The
+If the tool reports ambiguous data, stop and keep the board as it is. Only a
+board that never held Adaptive-LoRa credentials may be erased as in step 3 of
+[Flash the firmware](#flash-the-firmware) and set up again. The
 images contain keys. Give each board only its own image.
 
 ## Migrate a board provisioned before 0.3.0
@@ -217,8 +228,8 @@ private copy before you upload new firmware.
 esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 "$HOME/alora-private/old-nvs.bin"
 ```
 
-Then upload the current firmware and copy the old partition. Run the
-second command without `--apply` first.
+Then upload the current firmware and copy the old partition. The first
+command only checks. Run the second one if the first printed `Checks passed`.
 
 ```sh
 esppython tools/install_secure_nvs.py --port COMx --from-default-nvs
@@ -255,9 +266,10 @@ pio device monitor --port COMx --baud 115200
 The board has no clock that survives a reset, so after each reset it counts
 the whole hourly limit as used. With one Client the test then runs in
 bursts. These values are calculated from the firmware's airtime rules for
-`ID_920_923`. The time starts at the last reset of the Gateway and is
-approximate: the limit is free again after 3600 to 3656.25 s, and the first
-Beacon waits for the next 15 s grid point.
+`ID_920_923`. The time starts at the last reset of the Gateway. The limit is
+free 3656.25 s after the reset, and the first Beacon waits for the next 15 s
+grid point. Airtime used later is free again 3600 to 3656.25 s after its
+transmission.
 
 | Time after the reset | What happens |
 |---|---|
@@ -286,8 +298,8 @@ Beacon waits for the next 15 s grid point.
    ```
 
 2. Close all monitors and start a capture of 75 min. It holds one burst,
-   whenever you start it. Press RESET on both boards within the first
-   minute. Replace the two port names.
+   whenever you start it. Within the first minute press RESET on the Client
+   and then on the Gateway. Replace the two port names.
 
    ```sh
    python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 4500 --metadata "$HOME/alora-private/steady.json" --out "$HOME/alora-private/run1"
@@ -331,7 +343,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 |---|---|
 | `CREDENTIAL MISSING`, `CREDENTIAL INVALID`, `PROFILE MISMATCH` | Role and `generation` of that board. An empty board takes its own image. If the installer refuses, [replace the credentials](OPERATIONS.md#replace-or-revoke-credentials) of both boards. |
 | `RF PROFILE REFUSED`, `RF PROFILE MISSING` | Reason in `CONFIG_INVALID`. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `CONFIG INVALID` | Read `CONFIG_INVALID` and correct the reported configuration before retrying. |
+| `CONFIG INVALID` | Reason in `CONFIG_INVALID`. For `delivery_store_unavailable` see [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). For any other reason create and install the images again from a corrected profile. |
 | `RADIO FAULT`, `RADIO_INIT` with `result=failed` | USB power, board variant. Keep the `code` value. |
 | Client stays on `SEARCH` in a burst | Same frequency and `generation`, antenna, distance |
 | `NO GRANT` or `APP UNKNOWN` | Compare both logs by Gateway session and `frame_id`. Either the Gateway did not receive the Client, or the Client did not receive the answer. |
@@ -341,7 +353,10 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 
 Do this after a close-range run passed. Fix the Gateway in one place with
 the computer. Carry the Client on a USB power bank and read its display.
-Some power banks switch off at low load, which resets the board.
+Some power banks switch off at low load, which resets the board. Moving the
+Client from the computer to the power bank also resets it: connect the power
+bank first, then reset the Gateway, and expect the first burst about 61 min
+later.
 
 1. Choose the power, for example 14 dBm. A new power needs new credentials
    on both boards.
@@ -368,7 +383,11 @@ cannot be undone. Use it only for test samples (`auto_sample=1`) that nobody
 needs. For real samples use the
 [drain procedure](OPERATIONS.md#replace-or-revoke-credentials).
 Connect one board at a time, and find its port again each time with
-`pio device list`. If a step fails, do not go on to the next one.
+`pio device list`. If a step fails, do not go on to the next one. With the
+Freshness Mode image add `--build-dir .pio/build/heltec_freshness` to every
+installer command. The commands show the first change, from `gen1` to `gen2`.
+For a later one write the newest installed folder after `--previous` and a
+new folder in place of `gen2`.
 
 1. Send `status` to both boards. Take the higher of `session` on the Gateway
    and `session_floor` on the Client and add 10, because each reset of the
@@ -388,9 +407,10 @@ Connect one board at a time, and find its port again each time with
    ```
 
    It must print `Checks passed`. If it says that the image would lower the
-   session order, repeat step 2 with a higher number and a fresh output
-   directory. Use that directory in the following commands. Disconnect the
-   Gateway. It stays off until step 5.
+   session order, rename the folder, which no board uses yet, and repeat
+   step 2 with a higher number:
+   `mv "$HOME/alora-private/gen2" "$HOME/alora-private/gen2-unused"`.
+   Then disconnect the Gateway. It stays off until step 5.
 4. Connect only the Client and put its port in place of `COMx` in the block
    for your system. The block checks the board, installs the image, erases
    the waiting samples and reads the erased region back. It stops at the
@@ -460,10 +480,13 @@ Connect one board at a time, and find its port again each time with
    ```
 
    After `Gateway ready`, disconnect the Gateway. If the installer refuses
-   the session order, disconnect it and follow the
-   [partial-rollout recovery](OPERATIONS.md#replace-or-revoke-credentials).
-   For any other failure, keep the Gateway off and resolve the reported cause
-   before retrying the same generation.
+   the session order now, the Client already has `gen2`, so the next images
+   must descend from it. Create them with `--previous` naming `gen2`, a new
+   folder `gen3` and a higher `SESSION_FLOOR`. Then repeat steps 3 to 5 with
+   `gen3` in place of `gen2`, also the erase in step 4: the Client stores new
+   test samples whenever it has power.
+   For any other failure keep the Gateway off, remove the reported cause and
+   run the same block again.
 6. Power the Client first, then the Gateway, both with the antenna
    attached. Repeat [Check both boards](#check-both-boards): both show the
    new power and the same new `generation`.
@@ -515,10 +538,19 @@ the end. Do not edit or rename these files. Add the filled
 run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_sf,first_tx,first_received,app_accepted,client_ack,attempts,rssi_dbm,snr_db,rx_us,timing,segment
 ```
 
-For a distance run, record the Gateway alone with `--board COMx`. Copy its
-`board.log` as `gateway.log` into a new directory and join that directory.
-If a second computer recorded the Client, copy that `board.log` there as
-`client.log`. Without it the Client columns are `unknown`, which is not a
+For a distance run, record the Gateway alone and join a copy of its log. Run
+one line at a time. Ctrl+C ends the capture before its 8 h are over and keeps
+the data.
+
+```sh
+python tools/capture_bench.py --board COMx --seconds 28800 --out "$HOME/alora-private/distance1"
+mkdir "$HOME/alora-private/distance1-join"
+cp "$HOME/alora-private/distance1/board.log" "$HOME/alora-private/distance1-join/gateway.log"
+python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/alora-private/distance1-join/frames.csv"
+```
+
+If a second computer recorded the Client, copy its `board.log` to the join
+folder as `client.log` first. Without it the Client columns are `unknown`, which is not a
 loss. Such a folder is for reading only: the scorer needs one unchanged
 capture of all boards. Report the share of rows with `app_accepted=yes` for
 each position, with the number of rows, RSSI, SNR and DATA SF.
@@ -544,7 +576,7 @@ already run, so that their first BOOT is not in it. The four runs take
 | Run | Action | `case` | `--seconds` with `ID_920_923` |
 |---|---|---|---|
 | Close range | None | `steady` | 9000 |
-| Gateway restart | Press RESET in the first burst after two confirmed samples | `reset-gateway` | 13000 |
+| Gateway restart | Press RESET in the first burst after two confirmed samples: `APP OK` on the Client display has risen by two | `reset-gateway` | 13000 |
 | Client restart | Same on the Client | `reset-client` | 13000 |
 | Both restart | Same on both at once | `reset-both` | 13000 |
 
@@ -567,7 +599,7 @@ one Client, 180 s for four and 300 s for eight.
 | Duplicates | 0 repeated `APP_PAYLOAD` for one session, frame, Client and Client boot |
 | Poll gap | At most `N` sent frames in Rotation Mode and `3N − 1` in Freshness Mode, for `N` Clients |
 | Serial schedule | 0 timing faults, Beacon start spread below 60 ms |
-| Airtime | Calculated airtime at most 36.000 s in any 3600 s for `ID_920_923`. After a logged BOOT the first transmission has an `uptime_us` of at least 3656.25 s. This is the limit of the scorer, equal to the longest wait of the firmware. |
+| Airtime | Calculated airtime at most 36.000 s in any 3600 s for `ID_920_923`. After a logged BOOT the first transmission has an `uptime_us` of at least 3656.25 s. The scorer checks this limit. It equals the wait of the firmware after a start. |
 | Reset | All points of the list below |
 | Log privacy | No payload or key fields in the logs |
 

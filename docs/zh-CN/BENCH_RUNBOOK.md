@@ -110,6 +110,13 @@
    三项中任一项开启时，凭据安装工具会拒绝该板。不要向其他项目正在使用的板卡上传。
    `0.3.0` 之前的板卡先要[备份旧数据](#migrate-a-board-provisioned-before-030)。
 
+   运行过其他固件的板卡，在 `alora_nvs` 和 `alora_fifo` 将占用的位置可能留有旧数据，安装工具或首次启动会因此拒绝该板。
+   板上没有任何人需要的内容时，擦除整个闪存一次。此操作不可撤销。不要对已有 Adaptive-LoRa 凭据的板卡执行。
+
+   ```sh
+   pio run -e heltec_wifi_lora_32_V3_secure -t erase --upload-port COMx
+   ```
+
 4. 上传。对另一块板重复第 3 和第 4 步。
 
    ```sh
@@ -175,6 +182,7 @@
 
 安装工具只写 `alora_nvs` 并回读比对。两条命令都会停止正在运行的固件，之后按 RESET。已有凭据的板卡按
 [更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作。工具报告数据无法确定时，停止并保持板卡原样。
+只有从未存放过 Adaptive-LoRa 凭据的板卡，才可按[烧录固件](#flash-the-firmware)第 3 步擦除后重新设置。
 镜像含有密钥。每块板只能取得自己的镜像。
 
 <a name="migrate-a-board-provisioned-before-030"></a>
@@ -188,7 +196,7 @@
 esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 "$HOME/alora-private/old-nvs.bin"
 ```
 
-然后上传当前固件并复制旧分区。先运行不带 `--apply` 的命令。
+然后上传当前固件并复制旧分区。第一条命令只检查。它输出 `Checks passed` 后才运行第二条。
 
 ```sh
 esppython tools/install_secure_nvs.py --port COMx --from-default-nvs
@@ -225,8 +233,8 @@ pio device monitor --port COMx --baud 115200
 ## 占空比限制下的测试过程
 
 板卡没有复位后仍保持的时钟，所以每次复位后都把每小时限额按已用完计算。只有一个客户端时，测试随后分段进行。
-下列数值按固件的 `ID_920_923` 空口时间规则计算。时间从网关上次复位算起，为近似值：限额在 3600 至 3656.25 s 后重新可用，
-第一个 Beacon 还要等到下一个 15 s 格点。
+下列数值按固件的 `ID_920_923` 空口时间规则计算。时间从网关上次复位算起。限额在复位后 3656.25 s 可用，
+第一个 Beacon 还要等到下一个 15 s 格点。此后用掉的空口时间在其发射后 3600 至 3656.25 s 重新可用。
 
 | 复位后时间 | 现象 |
 |---|---|
@@ -251,7 +259,7 @@ pio device monitor --port COMx --baud 115200
    {"evidence":"PHYSICAL","case":"steady","client_ids":[2],"scheduler":"ROTATION","rf_profile":"ID_920_923"}
    ```
 
-2. 关闭所有监视器，启动 75 min 的采集。无论何时开始，它都包含一段发射。在第一分钟内对两块板按 RESET。替换两个端口名。
+2. 关闭所有监视器，启动 75 min 的采集。无论何时开始，它都包含一段发射。在第一分钟内先对客户端、再对网关按 RESET。替换两个端口名。
 
    ```sh
    python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 4500 --metadata "$HOME/alora-private/steady.json" --out "$HOME/alora-private/run1"
@@ -293,7 +301,7 @@ pio device monitor --port COMx --baud 115200
 |---|---|
 | `CREDENTIAL MISSING`、`CREDENTIAL INVALID`、`PROFILE MISMATCH` | 该板的角色和 `generation`。空板安装它自己的镜像。安装工具拒绝时，为两块板[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)。 |
 | `RF PROFILE REFUSED`、`RF PROFILE MISSING` | `CONFIG_INVALID` 中的原因。[检查项](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `CONFIG INVALID` | 查看 `CONFIG_INVALID`，修正报告的配置后重试。 |
+| `CONFIG INVALID` | `CONFIG_INVALID` 中的原因。`delivery_store_unavailable` 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。其他原因：修正配置文件，重新生成并安装镜像。 |
 | `RADIO FAULT`、`RADIO_INIT` 的 `result=failed` | USB 供电、板卡型号。保留 `code` 值。 |
 | 发射期间客户端一直显示 `SEARCH` | 频率和 `generation` 是否相同、天线、距离 |
 | `NO GRANT` 或 `APP UNKNOWN` | 按网关会话和 `frame_id` 比较两份日志。网关没有收到客户端，或客户端没有收到应答。 |
@@ -304,7 +312,8 @@ pio device monitor --port COMx --baud 115200
 ## 现场测试
 
 近距离运行通过后再做。网关与电脑固定在一处。客户端用 USB 移动电源供电并随身携带，读取其屏幕。
-有些移动电源在低负载时会关断，使板卡复位。
+有些移动电源在低负载时会关断，使板卡复位。把客户端从电脑换到移动电源也会使其复位：
+先接好移动电源，再复位网关，约 61 min 后出现第一段发射。
 
 1. 选择功率，例如 14 dBm。改变功率需要为两块板更换凭据。
    按[更改功率](#change-the-power)操作，再开始测试。同一组距离测试中，功率、天线及其朝向保持不变。
@@ -322,6 +331,8 @@ pio device monitor --port COMx --baud 115200
 此步骤会删除客户端上等待发送的样本，擦除不可撤销。只用于没有人需要的测试样本（`auto_sample=1`）。
 真实样本应使用[清空队列的步骤](OPERATIONS.md#replace-or-revoke-credentials)。
 一次只连接一块板，每次都用 `pio device list` 重新确认端口。某一步失败时，不要继续下一步。
+使用新鲜度模式镜像时，每条安装命令都加 `--build-dir .pio/build/heltec_freshness`。
+命令以首次更改为例，即从 `gen1` 到 `gen2`。以后再更改时，`--previous` 后写最新已安装的目录，并用新目录名代替 `gen2`。
 
 1. 向两块板发送 `status`。取网关 `session` 和客户端 `session_floor` 中较大的值再加 10，因为网关每次复位使它加一。
    结果作为 `SESSION_FLOOR`。然后关闭所有监视器，断开两块板的电源。
@@ -337,8 +348,9 @@ pio device monitor --port COMx --baud 115200
    esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen2/gateway-1.bin" --replace
    ```
 
-   必须输出 `Checks passed`。如果提示镜像会降低会话顺序，用更大的数值和新目录重复第 2 步，并在后续命令中使用该目录。
-   断开网关。第 5 步之前网关保持关闭。
+   必须输出 `Checks passed`。如果提示镜像会降低会话顺序，把尚无板卡使用的目录改名，再用更大的数值重复第 2 步：
+   `mv "$HOME/alora-private/gen2" "$HOME/alora-private/gen2-unused"`。
+   然后断开网关。第 5 步之前网关保持关闭。
 4. 只连接客户端，把其端口填入适合所用系统的命令块中的 `COMx`。该命令块检查板卡，安装镜像，擦除等待中的样本，
    再回读已擦除的区域，遇到第一个失败即停止。需要擦除，是因为旧凭据的样本会使启动停止并显示 `delivery_store_unavailable`。
 
@@ -402,7 +414,10 @@ pio device monitor --port COMx --baud 115200
    }
    ```
 
-   出现 `Gateway ready` 后断开网关。如果安装工具拒绝会话顺序，请断开网关并按[部分安装恢复步骤](OPERATIONS.md#replace-or-revoke-credentials)处理。遇到其他失败时，保持网关关闭，排除报告的原因后再用同一代次重试。
+   出现 `Gateway ready` 后断开网关。如果安装工具此时拒绝会话顺序，客户端已是 `gen2`，新镜像必须是它的后代：
+   `--previous` 指向 `gen2`，使用新目录 `gen3` 和更大的 `SESSION_FLOOR` 生成镜像。然后用 `gen3` 代替 `gen2`，
+   重复第 3 至第 5 步，第 4 步的擦除也要重做：客户端只要通电就会存入新的测试样本。
+   遇到其他失败时，保持网关关闭，排除报告的原因后再次运行同一命令块。
 6. 两块板都接好天线，先给客户端上电，再给网关上电。重复[检查两块板](#check-both-boards)：两块板显示新功率和相同的新 `generation`。
 7. 在近距离重复[确认交付](#confirm-delivery)。两条命令中的 `run1` 都改为 `run-gen2`，因为 `run1` 已存在。
 
@@ -450,8 +465,16 @@ python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private
 run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_sf,first_tx,first_received,app_accepted,client_ack,attempts,rssi_dbm,snr_db,rx_us,timing,segment
 ```
 
-距离测试时，用 `--board COMx` 单独记录网关。把其 `board.log` 以 `gateway.log` 为名复制到新目录，再合并该目录。
-如果另一台电脑记录了客户端，把那份 `board.log` 以 `client.log` 为名放入同一目录。没有它时，客户端各列为 `unknown`，
+距离测试时，单独记录网关，再合并其日志的副本。逐行运行。采集时长为 8 h，用 Ctrl+C 可提前结束并保留数据。
+
+```sh
+python tools/capture_bench.py --board COMx --seconds 28800 --out "$HOME/alora-private/distance1"
+mkdir "$HOME/alora-private/distance1-join"
+cp "$HOME/alora-private/distance1/board.log" "$HOME/alora-private/distance1-join/gateway.log"
+python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/alora-private/distance1-join/frames.csv"
+```
+
+如果另一台电脑记录了客户端，先把那份 `board.log` 以 `client.log` 为名放入合并目录。没有它时，客户端各列为 `unknown`，
 这不是丢失。这种目录只供阅读：评分工具需要一次未经修改、覆盖全部板卡的采集。
 按位置报告 `app_accepted=yes` 的行所占比例，并给出行数、RSSI、SNR 和 DATA SF。
 
@@ -473,7 +496,7 @@ run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_s
 | 运行 | 操作 | `case` | `ID_920_923` 的 `--seconds` |
 |---|---|---|---|
 | 近距离 | 无 | `steady` | 9000 |
-| 网关重启 | 第一段发射中确认两个样本后按 RESET | `reset-gateway` | 13000 |
+| 网关重启 | 第一段发射中确认两个样本后按 RESET，即客户端屏幕上的 `APP OK` 增加了二 | `reset-gateway` | 13000 |
 | 客户端重启 | 对客户端做同样操作 | `reset-client` | 13000 |
 | 同时重启 | 对两块板同时操作 | `reset-both` | 13000 |
 
@@ -494,7 +517,7 @@ run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_s
 | 重复 | 同一会话、帧、客户端和客户端启动内，重复的 `APP_PAYLOAD` 为 0 |
 | 轮询间隔 | `N` 个客户端时，轮换模式最多 `N` 个已发送帧，新鲜度模式最多 `3N − 1` 个 |
 | 串口时序 | 时序故障为 0，Beacon 起始时间的离散小于 60 ms |
-| 空口时间 | `ID_920_923` 下任意 3600 s 内计算值不超过 36.000 s。日志中出现 BOOT 后，首次发射的 `uptime_us` 至少为 3656.25 s。这是评分工具的限值，等于固件的最长等待时间。 |
+| 空口时间 | `ID_920_923` 下任意 3600 s 内计算值不超过 36.000 s。日志中出现 BOOT 后，首次发射的 `uptime_us` 至少为 3656.25 s。评分工具检查此限值，它等于固件启动后的等待时间。 |
 | 复位 | 满足下方列表的全部各点 |
 | 日志保密 | 日志中没有载荷或密钥字段 |
 
