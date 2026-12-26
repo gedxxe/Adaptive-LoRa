@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Compare ROTATION with FRESHNESS: closed forms against the archived model grid.
+"""Compare Rotation Mode with Freshness Mode: closed forms against the archived model grid.
 
     python tools/scheduler_comparison.py            writes the plot data and prints the report
     python tools/scheduler_comparison.py --check    stops when the plot data differs
@@ -7,7 +7,7 @@
 The runs are those of tools/freshness_model.py in iteration 058 (MODEL). The closed forms
 are ANALYTICAL. They read the Client periods and link margins of each run, which this
 script draws again from the seed, and the poll rate that the run reached. No parameter is
-fitted. docs/research/SCHEDULER_COMPARISON.md derives the formulas.
+fitted. docs/research/README.md states the formulas.
 """
 import argparse
 import csv

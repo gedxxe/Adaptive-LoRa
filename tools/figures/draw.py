@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Draw the figures of README.md, SCHEDULED_LINK.md, CONFIGURATION.md and the references.
+"""Draw the SVG figures of README.md, SCHEDULED_LINK.md and CONFIGURATION.md.
 
     python -m tools.figures.draw           writes the SVG files
     python -m tools.figures.draw --check   stops when a file differs from its drawing
@@ -15,7 +15,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lora_airtime  # noqa: E402
 import model_multiclient as model  # noqa: E402
 
-from . import references  # noqa: E402
 from .ieee import GROUPS, INK, ROOT, RULE, SOFT, Figure  # noqa: E402
 
 # Default image heltec_wifi_lora_32_V3_secure at commit a59b59b, firmware 0.3.0-alpha.1.
@@ -229,9 +228,9 @@ def memory():
         spans[name] = (x, x + wide)
         lines = [name] + ([second] if second else [])
         if name == "Instruction":
-            f.text(x, 136, "Instruction cache, 16 KiB", 15)
+            f.text(x, 136, "I-cache, 16 KiB", 15)
         elif name == "Data":
-            f.text(x + wide, 136, "Data cache, 32 KiB", 15, anchor="end")
+            f.text(x + wide, 136, "D-cache, 32 KiB", 15, anchor="end")
         else:
             for n, line in enumerate(lines):
                 f.text(x + wide / 2, (72 if len(lines) > 1 else 66) + n * 20 - (6 if len(lines) > 1 else 0), line, 16 if n == 0 else 15,
@@ -275,7 +274,7 @@ def memory():
 
 
 def main():
-    for draw in (architecture, rotation, frame, airtime, memory, *references.ALL):
+    for draw in (architecture, rotation, frame, airtime, memory):
         draw()
 
 
