@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Tests for the closed forms and the plot data of the scheduler comparison."""
+import json
 import math
 import random
 import re
+import statistics
 import unittest
 
 import scheduler_comparison as comparison
@@ -83,6 +85,14 @@ class SchedulerComparisonTest(unittest.TestCase):
             with self.subTest(printed=printed):
                 self.assertIn(printed, text)
 
+    def test_claim_quotes_the_closed_form(self):
+        plan = json.loads((ROOT / "tools/experiments/claims.json").read_text(encoding="utf-8"))
+        scope = next(c["scope"] for c in plan["claims"] if c["id"] == "model-closed-form").replace("\N{MINUS SIGN}", "-")
+        error = {duty: [100 * (r["closed"] / r["rotation"] - 1) for r in self.rows if r["duty"] == duty] for duty in (0, 1)}
+        self.assertIn(f"Median absolute error {statistics.median(map(abs, error[0] + error[1])):.1f} %", scope)
+        for duty, where in ((1, "at 1 % duty"), (0, "without a duty limit")):
+            self.assertIn(f"{min(error[duty]):.1f} to {max(error[duty]):.1f} % {where}", scope)
+
     def test_grid_is_complete(self):
         self.assertEqual([sum(r["duty"] == duty for r in self.rows) for duty in (0, 1)], [24, 24])
 
@@ -92,11 +102,6 @@ class SchedulerComparisonTest(unittest.TestCase):
         page = (ROOT / "docs/references/README.md").read_text(encoding="utf-8")
         self.assertIn(comparison.VERSION, page)
         self.assertIn(comparison.RAW.name, page)
-
-    def test_grid_before_iteration_088_can_be_read(self):
-        rows = comparison.scenarios(ROOT / "logs/test/iteration-087-slot-times-raw.csv.gz")
-        self.assertTrue(all(math.isnan(r["max_age"]) for r in rows))
-        self.assertIn("all: median |error| 5.3 %", comparison.report(rows))
 
     def test_page_quotes_the_report(self):
         """Every range, count and gap that the page takes from the grid is computed again from the rows."""

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Tests for the summary statistics of the freshness model driver."""
 import csv
+import gzip
 import io
 import os
 import shutil
@@ -82,6 +83,16 @@ class DutyLimitTest(unittest.TestCase):
         # another one of the same node is on air (ERR-164).
         for rows in (self.firmware, self.nominal):
             self.assertEqual([r["policy"] for r in rows], self.POLICIES)
+
+    def test_a_run_repeats_the_archive(self):
+        """Every field of the retained rows except the host times."""
+        with gzip.open(freshness_model.ROOT / "logs/test/iteration-088-grid-grant-runs.csv.gz", "rt", encoding="utf-8", newline="") as stream:
+            kept = {r["policy"]: r for r in csv.DictReader(stream) if r["seed"] == "1" and
+                    (int(r["clients"]), *(r[k] for k in ("profile", "traffic", "sf_mix", "handoff"))) == self.SCENARIO}
+        for row in self.firmware:
+            for name in row.keys() - {"select_us", "select_max_us"}:
+                with self.subTest(policy=row["policy"], field=name):
+                    self.assertEqual(kept[row["policy"]][name], row[name])
 
     def test_transmit_watchdog_headroom_stays_free(self):
         # ERR-165. The firmware keeps the 2 s of the TX watchdog free in the 36 s of one hour.
