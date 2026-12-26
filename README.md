@@ -117,7 +117,9 @@ study](logs/test/iteration-088-second-summary.txt)
 Like the firmware, the second study sends a frame only if its airtime plus 2 s is
 left under the duty limit. Values without this reserve are called nominal, as in
 the first study. In a grid of 48 scenarios with fixed spreading factors (SF),
-which had no plan, the age was GRID-PENDING-26.
+which had no plan, the age was lower with
+Freshness Mode in 46, by 5.8 to 31.7 %, higher in one, by 0.7 %, and
+inconclusive in one.
 
 Freshness Mode loses or does not help in these cases:
 
@@ -265,7 +267,7 @@ studies and the grid from the recorded runs:
 ```sh
 python -m tools.baseline_study summary
 python -m tools.second_study summary
-python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-runs.csv.gz
+python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-grant-runs.csv.gz
 ```
 
 [All commands](docs/research/EXPERIMENTS.md)

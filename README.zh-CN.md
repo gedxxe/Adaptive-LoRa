@@ -71,7 +71,7 @@ $`N`$ 是已登记的客户端数，一次循环指轮换模式按列表轮询�
 | 64，1 % | 25.77 | 31.50 | 26.91 | 33.46 |
 | 128，1 % | 49.48 | 62.76 | 52.41 | 67.60 |
 
-与固件一样，第二项研究仅在占空比限制下的剩余空口时间不少于该帧空口时间加 2 秒时才发送。未计入这 2 秒保留的数值称为“标称”，第一项研究即如此。在没有事先计划、扩频因子（SF）固定的 48 个场景网格中，年龄为 GRID-PENDING-26。
+与固件一样，第二项研究仅在占空比限制下的剩余空口时间不少于该帧空口时间加 2 秒时才发送。未计入这 2 秒保留的数值称为“标称”，第一项研究即如此。在没有事先计划、扩频因子（SF）固定的 48 个场景网格中，46 个场景中新鲜度模式的年龄更低（低 5.8 至 31.7 %），1 个更高（高 0.7 %），1 个无定论。
 
 以下情况中新鲜度模式更差或没有帮助：
 
@@ -181,7 +181,7 @@ pio run -e heltec_wifi_lora_32_V3_secure
 ```sh
 python -m tools.baseline_study summary
 python -m tools.second_study summary
-python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-runs.csv.gz
+python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-grant-runs.csv.gz
 ```
 
 [全部命令（英文）](docs/research/EXPERIMENTS.md)

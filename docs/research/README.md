@@ -608,8 +608,7 @@ project's own computer, and no outside registry was used.
 - The grid had no plan. It repeats iterations 058 and 087 with the same seeds on
   a model that now charges each packet at its slot (ERR-164), keeps the 2 s
   reserve (ERR-165) and sends no DATA without a Grant (ERR-169). Seeds 1 to 10
-  also set the limit on $`\bar{g}_i`$ and rejected the cost divisor. Seeds 11 to
-  20 set nothing.
+  also set the limit on $`\bar{g}_i`$ and rejected the cost divisor. On the corrected model both choices hold on seeds 11 to 20, which had been looked at before the divisor was rejected and so are not blind for it.
 
 ## 7. Results
 
@@ -935,30 +934,49 @@ A second model without a plan varies the reporting pattern and fixes the SFs. It
 has 48 scenarios with 20 seeds each. The table counts the scenarios in which the
 age of Freshness Mode was lower, higher or inconclusive against the named rule,
 by the paired 95 % interval.
-[Log](../../logs/test/iteration-088-grid-report.log)
+[Log](../../logs/test/iteration-088-grid-grant-report.log)
 
 | Regime | Scenarios | Against Rotation Mode | Reduction of the age | Against `MAX_AGE` | Against `FR_UNIFORM` |
 |---|---:|---:|---:|---:|---:|
-| No duty limit, unequal periods | 18 | GRID-PENDING-1 | GRID-PENDING-2 | GRID-PENDING-3 | GRID-PENDING-4 |
-| No duty limit, equal periods | 6 | GRID-PENDING-5 | GRID-PENDING-6 | GRID-PENDING-7 | GRID-PENDING-8 |
-| 1 % duty, 16 Clients | 8 | GRID-PENDING-9 | GRID-PENDING-10 | GRID-PENDING-11 | GRID-PENDING-12 |
-| 1 % duty, 64 and 128 Clients | 16 | GRID-PENDING-13 | GRID-PENDING-14 | GRID-PENDING-15 | GRID-PENDING-16 |
+| No duty limit, unequal periods | 18 | 16, 1, 1 | −0.7 to 29.1 % | 18, 0, 0 | 17, 0, 1 |
+| No duty limit, equal periods | 6 | 6, 0, 0 | 8.8 to 19.9 % | 1, 3, 2 | 0, 6, 0 |
+| 1 % duty, 16 Clients | 8 | 8, 0, 0 | 14.1 to 24.4 % | 4, 1, 3 | 4, 0, 4 |
+| 1 % duty, 64 and 128 Clients | 16 | 16, 0, 0 | 18.5 to 31.7 % | 2, 7, 7 | 0, 7, 9 |
 
-Freshness Mode was older than Rotation Mode in GRID-PENDING-17.
+Freshness Mode was older than Rotation Mode in one scenario, 16 Clients with
+Poisson reports, SF7 and no duty limit, by +0.010 [0.001, 0.019]. This is
+inconclusive after the Holm adjustment (p = 0.066), and the other 46 lower ages
+remain. The rate weight raised the age in all six scenarios with equal periods and
+no duty limit, and in 7 of 16 with 64 or 128 Clients at 1 % duty.
 
-`MAX_AGE` at 1 % duty with 64 or 128 Clients: GRID-PENDING-18 (mean, oldest
-Client, longest time between two polls).
+`MAX_AGE`, which learns nothing, is a strong rule at 1 % duty with 64 or 128
+Clients. Its mean age differed from that of Freshness Mode by −3.2 to +2.8 %. Its
+oldest Client was younger in 15 of 16 scenarios and inconclusive in one, for
+example 58.1 against 172.9 periods with 128 Clients, equal periods and mixed SFs.
+Its longest time between two polls was shorter in 11, longer in 4 and inconclusive
+in one.
 
-Longest wait for a poll, both modes, and the share of the bound: GRID-PENDING-19.
+The longest wait for a poll was 78 sent frames with Rotation Mode and 154 with
+Freshness Mode, both with 128 Clients and mixed SFs. At 1 % duty it lasted 8.1 h
+and 16.2 h. The largest wait with Freshness Mode was 61.5 % of the bound of its
+run, and none of the 960 runs exceeded the bound. Freshness Mode used more Client
+transmit time in 40 of 48 scenarios and less in 3. The Gateway sent longer in 30
+and shorter in 11.
 
-Transmit time of Clients and Gateway: GRID-PENDING-20.
+Without the bound on the wait (`FR_NO_REVISIT`) the age was lower than with
+Freshness Mode in 10 of 48 scenarios, all without a duty limit, and higher in 2.
+Without the limit on the mean gap (`FR_NO_GUARD`) it was higher in all 16
+scenarios with 64 or 128 Clients at 1 % duty, by 3.1 to 14.2 %, and lower in 10
+of 18 without a duty limit and with unequal periods. Without learning
+(`FR_NO_LEARN`) it was higher in 17 of these 18, lower in all 6 with equal
+periods and no duty limit, and at 1 % duty higher in 3, lower in 4 and
+inconclusive in 17 of 24.
 
-Without the bound on the wait (`FR_NO_REVISIT`), without the limit on the mean gap
-(`FR_NO_GUARD`) and without learning (`FR_NO_LEARN`): GRID-PENDING-21.
-
-Equation 5 against Rotation Mode, and the reference of Equation 6 against
-Freshness Mode: GRID-PENDING-22. Equation 5 takes the poll rate from the same run,
-so this validates neither the channel nor a prediction made without the run.
+Equation 5 was off by −2.7 to +2.0 % without a duty limit. At 1 % duty it was too
+low in all 24 scenarios, by 10.3 to 23.9 %, median 13.4 %. It takes the poll rate
+from the same run, so this validates neither the channel nor a prediction made
+without the run. The reference of Equation 6 was 10.5 to 49.7 % below Freshness
+Mode at 1 % duty, and between 3.5 % above and 32.2 % below it without a limit.
 
 ![Age relative to Rotation Mode, change caused by the rate weight, age with MAX_AGE relative to Freshness Mode, and longest wait for a poll](figures/scheduler-comparison-results.png)
 
@@ -968,8 +986,9 @@ Freshness Mode, in percent of the Rotation Mode age. (c) Age of `MAX_AGE` minus
 age of Freshness Mode at 1 % duty, in percent of the Freshness Mode age. Below
 zero, `MAX_AGE` is younger. (d) Longest wait of any run, including the wait
 before the first poll and a wait still open at the end, with the largest bound.
-Points in panels (a) to (c) are means over 20 seeds with 95 % intervals.
-Source: GRID-PENDING-23.
+Points in panels (a) to (c) are means over 20 seeds with 95 % intervals. Source:
+[grid rows](../../logs/test/iteration-088-grid-grant-runs.csv.gz) of iteration
+088.
 
 ### RQ4. Results on air
 
@@ -1021,8 +1040,8 @@ the study gives no value in seconds [29].
 | Type | Threat | Consequence or treatment |
 |---|---|---|
 | Construct | Division by the period gives fast Clients more weight, and the index favors them. The mean hides long gaps. | The longest gap and the 95th percentile are reported beside the mean. |
-| Construct | The model and the host tests keep only the newest sample. The stock firmware queues up to eight samples in order and refuses new ones when the queue is full. | The ages hold only for an application with a latest-value queue. When more than one sample arrives between two deliveries, the stock queue stays full, and an accepted sample is seven to eight delivery intervals old (`ANALYTICAL`). A queue one sample behind: GRID-PENDING-24. |
-| Construct | The mean covers a finite window. | In runs of 336 h with 128 Clients and mixed SFs at 1 % duty: GRID-PENDING-25. |
+| Construct | The model and the host tests keep only the newest sample. The stock firmware queues up to eight samples in order and refuses new ones when the queue is full. | The ages hold only for an application with a latest-value queue. When more than one sample arrives between two deliveries, the stock queue stays full, and an accepted sample is seven to eight delivery intervals old (`ANALYTICAL`). With a queue one sample behind, the age was 1.9 to 2.9 times as high in both modes (`MODEL`, 64 Clients, mixed SFs, six grid scenarios). |
+| Construct | The mean covers a finite window. | In grid runs of 336 h with 128 Clients and mixed SFs at 1 % duty the mean of the last quarter was 2 to 8 % above that of the first. The rise was clear in Freshness Mode, +7.0 [4.2, 9.8] and +4.2 [2.4, 6.1] %, and inconclusive in Rotation Mode. Freshness Mode stayed 30.5 % below. These ages are not steady-state values. |
 | Internal | The modes differ in ranking and in packing. | Only `FR_UNIFORM` isolates one part, the rate weight. `LRP_SKIP` differs from Rotation Mode in the order and in the packing. The packing, the second estimate, the poll bound and the age of the waiting sample are not isolated. |
 | Internal | The channel uses the decode thresholds that the SF rule assumes. The fixed SFs of iteration 066 come from the true link margin. | Results on SF rules are favorable to these rules. The effect of other thresholds is not known. |
 | Internal | The default SF rule takes interference for a weak link and raises the SF, which costs slots of the other Clients. | With 20 % random interference on a strong link it spent 78.5 % of the time above the SF that the link needs, the EWMA and Kalman rules 0.06 % (`MODEL`, one Client, [log](../../logs/test/iteration-051-models.log)). |
@@ -1135,8 +1154,8 @@ of two planned studies. The wait for a poll stays bounded, but the bound is
 longer than that of the rotation. Clients that stayed absent made the data of
 the others older in 8 of 18 nominal scenarios by the planned test. A rule that
 knows the reporting periods and who is absent did better than the learned one.
-The rate weight lowered the normalized age only without a duty limit, and a
-benefit of the second estimate is not shown.
+In the planned test the rate weight lowered the normalized age only without a
+duty limit, and a benefit of the second estimate is not shown.
 
 At 1 % duty with 64 or 128 Clients the data were tens of periods old in both
 modes, and in an earlier model `ALOHA` and a signed fixed calendar were far
@@ -1154,7 +1173,7 @@ for the other rules of iteration 066. The last one checks the claims.
 
 ```sh
 python -m tools.experiments.report_tables
-python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-runs.csv.gz
+python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-grant-runs.csv.gz
 python -m tools.baseline_study summary
 python -m tools.second_study summary
 python -m tools.experiments.claims --check
