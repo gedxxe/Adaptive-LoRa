@@ -91,20 +91,29 @@ No result here has the last two classes.
 
 ### What is new
 
-Adaptive-LoRa chooses a whole group of LoRa Clients for each frame of a
-Gateway with one half-duplex radio, and it learns whom to choose only from the
-outcomes of earlier polls. Four lines of work come close. Balci et al. learn
-from polls with silent empty sources, but they poll one Wi-Fi source at a time
-and have no airtime limit [3]. LA-EXP learns which group of LoRaWAN devices
-probably holds an event report, but from the reports of neighboring devices and
-without an age objective [4]. FREE plans whole LoRaWAN rounds, but each device
-first reports how much data it holds [5]. LoRaHART packs LoRa frames for known
-periods and a gateway that receives up to eight packets at once [6].
+Learning from poll outcomes whom to poll is known, and so is serving a group of
+devices by age. Balci et al. learn from polls that an empty source leaves
+unanswered, but poll one Wi-Fi source at a time [3]. Agbeve et al. learn which
+group of Wi-Fi stations to poll in a round, from the queue lengths that the
+stations report and without the age of the data [4]. Eldeeb et al. grant slots to
+the devices with the largest sum of predicted activity and weighted age, and can
+estimate the activity model during operation [5]. SAOITHE starts up to eight
+LoRaWAN devices at a time by an age index under a transmission budget, but its
+devices sample on command, so there is no demand to learn [6]. LA-EXP estimates
+which group of LoRaWAN devices holds an event report, from the reports of
+neighboring devices and without an age objective [7].
 
-In a targeted search we found no earlier work that ranks LoRa Clients by an
-age index learned from poll outcomes alone and fills each frame under the
-complete reservation of a one-radio Gateway. The report makes four
-contributions:
+Adaptive-LoRa combines three parts that none of these works has together:
+
+- It learns from polls in which an empty Client and a lost packet look alike.
+- It ranks all Clients by an age index that uses this estimate and serves a group
+  of them in each frame.
+- It admits a Client only if the complete serial exchange of one half-duplex
+  LoRa radio, with signed control and retries, still fits the frame.
+
+In a targeted search we found no earlier work with this combination. This is a
+statement about the design. It does not say that the data are younger than with
+those methods, which were not run here. The report makes four contributions:
 
 1. **Two estimates from one two-step poll.** The Gateway learns the Request
    productivity of a poll and the probability of accepted DATA after a Request.
@@ -114,41 +123,46 @@ contributions:
    of the second estimate is [not shown](#rq1-age). Clients send no empty reply,
    and packets carry no extra field. Balci et al. keep one mean reward for each
    source, which a timeout lowers whatever its cause [3], and WiFresh needs an
-   empty packet to tell an empty queue from a transmission error [7].
+   empty packet to tell an empty queue from a transmission error [8].
 2. **Group selection inside the complete frame.** A Client joins the group
    only if Beacon, Requests, Grant, DATA at its reserved SF, retries, four
    signed bitmaps, guard times and a tail of 300 ms still fit in 15 s. The duty
-   budget of the Gateway then admits or defers the frame. The fill is greedy and
-   not optimal. Li et al. fill a slot without losses, learning or control packets
-   [8], and LoRaHART reserves control and retries for known periodic traffic [6].
+   budget of the Gateway then admits or defers the frame. Li et al. fill a slot
+   without losses, learning or control packets [9], and LoRaHART reserves an
+   acknowledgment and a shared window for retries of known periodic traffic [10].
 3. **A poll bound that does not depend on the estimates.** Within one Gateway
    session and with a fixed registry, every Client is polled again within
    $`R^{*}+N-1`$ sent frames, however wrong its estimates are. This is a property
    of the design with a [short proof](#bound-on-the-wait). Huang et al. address
-   the harder problem of an age requirement for each source [9].
+   the harder problem of an age requirement for each source [11].
 4. **A paired evaluation with the selection code of the firmware, including
    the cases where it loses.** Model and host tests compile the production
    selector ([commands](EXPERIMENTS.md)). They compare it with the rotation, with
-   simpler rules, with rules that know more, and with absent Clients. The two
-   closest systems, WiFresh [7] and that of Balci et al. [3], were measured on
-   hardware, and this one was not.
+   simpler rules, with rules that know more, and with absent Clients.
 
-The novelty lies in the combination, because each part has an earlier source:
-Max-Weight rules for age [10], rates learned from visits with a yes or no answer
-[11], several hidden sources in one decision [12], age-based scheduling over
-LoRaWAN [13], and TDMA with one LoRa radio at the gateway [15]. The report
-does not claim an optimal rule.
+| Contribution | Closest work | Difference | Limit |
+|---|---|---|---|
+| 1 | Balci et al. [3], Agbeve et al. [4] | Two outcome shares instead of one reward, and no reported queue length | The two shares do not separate demand from loss (Equation 4). A benefit of the second estimate is not shown. |
+| 2 | Eldeeb et al. [5], SAOITHE [6], LoRaHART [10] | Slots of unequal length, each Client checked against the full serial reservation | The fill is greedy and not optimal. |
+| 3 | Huang et al. [11] | Holds without any assumption on the channel, but only for polls | Sent frames, not hours. A deferred frame does not count. A restart begins a new session. |
+| 4 | WiFresh [8], Balci et al. [3] | Both modes run the selection code of the firmware, losing cases reported | Models and host tests only. Those two systems were measured on hardware. |
 
-The table compares the combination with the four closest works.
+Other parts have earlier sources too: Max-Weight rules for age [12], rates
+learned from visits with a yes or no answer [13], several hidden sources in one
+decision [14], age-based scheduling over LoRaWAN [15], and TDMA with one LoRa
+radio at the gateway [16]. The report does not claim an optimal rule.
 
-| | LA-EXP [4] | Balci et al. [3] | FREE [5] | LoRaHART [6] | This work |
+The next table compares the combination with the closest works.
+
+| Work | Group in one decision | Learns demand while it runs | Empty and lost look alike | Ranks by age | Airtime check of the choice |
 |---|---|---|---|---|---|
-| Chooses a group for each frame | Yes, fixed groups | No, one source | No, all joined devices share a round | Yes, message instances | Yes, free groups |
-| Needs no report of traffic by the device | Yes | Yes | No, buffered data reported | No, periods known | Yes |
-| Silence changes the estimate | No, only the reports of neighboring devices do | Yes, one reward | Not applicable | Not applicable | Yes, Request productivity |
-| Ranks by age | No | Yes | No | No, by period | Yes |
-| Checks each choice against one serial calendar with control and retries | No | No | No, parallel SFs | No, eight-channel gateway | Yes |
-| Bounds the wait for every registered device | No, it can stop early | None found | None found for unknown traffic | Deadlines of known traffic | $`R^{*}+N-1`$ sent frames |
+| Balci et al. [3] | No, one source | Yes, from its polls | Yes | Yes | None found |
+| Agbeve et al. [4] | Yes | Yes, from its polls | No, an empty station reports an empty queue | No | Number of resource units |
+| Eldeeb et al. [5] | Yes | Yes, from observed activity | No packet loss in the model | Yes, added to the activity | Number of equal slots |
+| SAOITHE [6] | Yes | No, devices sample on command | No packet loss in the model | Yes | Eight channels, one budget for all devices |
+| LA-EXP [7] | Yes, fixed groups | Yes, from reports of neighboring devices | Silence is not used | No | Slots of a group |
+| LoRaHART [10] | Yes, message instances | No, periods known | Not applicable | No, by period | Superframe and receiver limits |
+| This work | Yes | Yes, from its polls | Yes | Yes | Full serial exchange with control and retries, Gateway duty budget |
 
 ## 3. Related work
 
@@ -159,80 +173,94 @@ works. It is not a systematic review.
 marks works of which only the abstract was read.
 
 **Scheduling for age.** Age of Information is the time since the newest received
-sample was generated [16], [17]. Kadota et al. derived a Max-Weight rule that
+sample was generated [17], [18]. Kadota et al. derived a Max-Weight rule that
 ranks sources by the expected decrease of the squared age over unreliable links
-[10]. For random arrivals Kadota and Modiano proposed a separate Max-Weight rule
-that uses the age of the waiting packet [18]. Hsu et al. gave Whittle index
+[12]. For random arrivals Kadota and Modiano proposed a separate Max-Weight rule
+that uses the age of the waiting packet [19]. Hsu et al. gave Whittle index
 rules, also for unknown arrival statistics, in which the base station observes
-every arrival [19]. In many uplinks the scheduler does not see the arrivals.
-Gong et al. treated this case as a partly observed decision problem [20], and
-Shao et al. analyzed a greedy policy for it [21]. Liu et al. proposed a
+every arrival [20]. In many uplinks the scheduler does not see the arrivals.
+Gong et al. treated this case as a partly observed decision problem [21], and
+Shao et al. analyzed a greedy policy for it [22]. Liu et al. proposed a
 Max-Weight rule on the belief about each source, with known arrival rates, and
-named unknown rates as future work [22]. This is the case that we address. Later
+named unknown rates as future work [23]. This is the case that we address. Later
 work selects several hidden sources at once, through multi-antenna reception
-[23] or with known generation statistics [12].
+[24] or with known generation statistics [14].
 
 **Learning from polls.** The estimate comes from web crawling, where a
 visit shows only whether a page has changed. Cho and Garcia-Molina developed
-estimators for the frequency of change [24]. Upadhyay et al.
-learned the rates while planning visits under a limit on their number [11]. In
+estimators for the frequency of change [25]. Upadhyay et al.
+learned the rates while planning visits under a limit on their number [13]. In
 their model a visit always reveals whether the page changed.
 
 Two systems bring learning from polls to a radio. WiFresh polls Wi-Fi sources
 by an age index, and an empty source answers with an empty packet, so that
-the base station can tell an empty queue from a transmission error [7]. Balci
+the base station can tell an empty queue from a transmission error [8]. Balci
 et al. use a multi-armed bandit at the access point and up to 16 ESP32 sources
 [3]. In their published algorithms an empty source stays silent, and a timeout
 lowers its mean reward whatever the cause. This is the closest work that we
 found for learning from ambiguous polls.
 
+Others learn for several devices at once. Agbeve et al. treat the stations polled
+in one Wi-Fi round as a combinatorial bandit [4]. The reward comes from the
+queue length that a station reports, and channel loss is negligible in their
+simulation. In cellular networks a fast uplink grant plays the part of the poll.
+Ali et al. serve the devices with the largest product of the probability of
+activity and a learned value [26]. A separate predictor supplies the probability,
+and a grant to an idle device does not change the learned value. Eldeeb et al.
+predict the activity from hidden Markov events, add a weighted age and grant the
+slots to the largest sums [5]. Their model has no packet loss.
+
 **Groups and guarantees.** Li et al. minimized age when a slot holds several
 samples of unequal size, with an approximation bound for samples that fit in one
-slot [8]. Huang et al. met an age requirement for each source while learning
-link reliability [9], and Aion builds a schedule for given age limits with
-little bandwidth [25]. Jiang proved that round robin comes close to the optimal
-age for certain hybrid ARQ models and many terminals [26]. The proof does not
+slot [9]. Huang et al. met an age requirement for each source while learning
+link reliability [11], and Aion builds a schedule for given age limits with
+little bandwidth [27]. Jiang proved that round robin comes close to the optimal
+age for certain hybrid ARQ models and many terminals [28]. The proof does not
 cover the retries used here, but it makes a rotation a serious baseline.
 
 **Age over LoRa.** Yavascan et al. adapted threshold ALOHA to duty limits
-[27]. Metin et al. implemented it with LoRa nodes and a custom gateway, and in
-their setup the data were fresher without feedback [28]. Shinko et al. scheduled
+[29]. Metin et al. implemented it with LoRa nodes and a custom gateway, and in
+their setup the data were fresher without feedback [30]. Shinko et al. scheduled
 LoRaWAN sensors with a weighted Whittle index under duty and energy limits, in
-a numerical study [13]. Age-based rules for LoRa are thus
-not new.
+a numerical study [15]. SAOITHE ranks LoRaWAN devices by a closed-form age index
+under a carbon budget and a transmission budget, in a simulation [6]. Age-based
+rules for LoRa are thus not new.
 
 **Scheduled LoRa.** Most LoRa schedulers get the traffic from outside.
-Devices report their period [29] or their buffered data [5], or the periods are
-known in advance [6], [30]. Others react to events. Burst-MAC detects a burst
-from a bit in the received packets and starts TDMA groups [31], and Hashim et
+Devices report their period [31] or their buffered data [32], or the periods are
+known in advance [10], [33]. Others react to events. Burst-MAC detects a burst
+from a bit in the received packets and starts TDMA groups [34], and Hashim et
 al. rebuild the slot map in each frame from the reported event state and the
-distance [32]. LA-EXP comes closest to our group selection [4]. It schedules the
+distance [35]. LA-EXP comes closest to our group selection [7]. It schedules the
 group with the largest probability of a waiting event report, and this estimate
 rises when neighboring devices report. It thus uses the spatial spread of one
 event, while Adaptive-LoRa uses the poll history of each Client and needs no
 positions.
 
 TDMA with simple gateways has been built. In TS-LoRa devices compute their slot
-from an address that the network assigns [14]. Ngo et al. used one SX1278 at the
-gateway and three nodes in fixed slots [15]. Our slots have variable length as
-in TS-VP-LoRa [33]. ATS-LoRa sizes its frames by an airtime rule, and its nodes
-choose their transmission parameters from their positions [34].
+from an address that the network assigns [36]. Ngo et al. used one SX1278 at the
+gateway and three nodes in fixed slots [16]. Our slots have variable length as
+in TS-VP-LoRa [37]. ATS-LoRa sizes its frames by an airtime rule, and its nodes
+choose their transmission parameters from their positions [38].
 The SF rules of the firmware are not a contribution: rate adaptation after
-transmission failures [35] and a Kalman filter on the signal-to-noise ratio [36]
+transmission failures [39] and a Kalman filter on the signal-to-noise ratio [40]
 are known.
 
 | Work | Radio | What the scheduler sees | What it learns | Selection | Limit on airtime | Evidence |
 |---|---|---|---|---|---|---|
-| Liu et al. [22] | Generic uplink | Timestamps of received packets | Nothing, rates known | One source, Max-Weight on the belief | One source in each slot | Analysis, simulation |
-| Zhao and Kadota [12] | Generic, base station | Transmission outcomes, delayed feedback | Age and waiting time, from known generation statistics | $`K`$ sources, Max-Weight on estimates | $`K`$ sources in each slot | Analysis, simulation |
-| Upadhyay et al. [11] | None, web pages | Changed or not, never lost | Change rate | Visit rates | Number of visits | Analysis, recorded data |
-| WiFresh [7] | Wi-Fi | Timestamps, empty packets | Poll reliability, age of the waiting packet | One source, age index | None found | Hardware |
+| Liu et al. [23] | Generic uplink | Timestamps of received packets | Nothing, rates known | One source, Max-Weight on the belief | One source in each slot | Analysis, simulation |
+| Zhao and Kadota [14] | Generic, base station | Transmission outcomes, delayed feedback | Age and waiting time, from known generation statistics | $`K`$ sources, Max-Weight on estimates | $`K`$ sources in each slot | Analysis, simulation |
+| Upadhyay et al. [13] | None, web pages | Changed or not, never lost | Change rate | Visit rates | Number of visits | Analysis, recorded data |
+| WiFresh [8] | Wi-Fi | Timestamps, empty packets | Poll reliability, age of the waiting packet | One source, age index | None found | Hardware |
 | Balci et al. [3] | Wi-Fi | Timestamps, or silence | One mean reward for each source | One source, bandit index times age gain | None found | Simulation, hardware, up to 16 ESP32 |
-| Li et al. [8] | Generic uplink | Known sampling | Nothing | Several sources, unequal sizes | Units in each slot | Analysis, simulation |
-| LA-EXP [4] | LoRaWAN, three uplink channels | Event reports, distances | Probability that a device holds a report | One fixed group, largest probability | Slots of a group | Simulation |
-| FREE [5] | LoRaWAN, parallel SFs | Reported buffered data, signal strength | Path loss | All joined devices in a round | Duty limit, slot lengths | Simulation |
-| LoRaHART [6] | LoRa, eight-channel gateway | Known periods | None found | Packing for deadlines | Superframe, receiver limits | Hardware, 40 nodes |
-| Ngo et al. [15] | LoRa, one SX1278 | Not used | None found | Fixed slot for each node | Fixed frame | Hardware, 3 nodes |
+| Li et al. [9] | Generic uplink | Known sampling | Nothing | Several sources, unequal sizes | Units in each slot | Analysis, simulation |
+| LA-EXP [7] | LoRaWAN, three uplink channels | Event reports, distances | Probability that a device holds a report | One fixed group, largest probability | Slots of a group | Simulation |
+| FREE [32] | LoRaWAN, parallel SFs | Reported buffered data, signal strength | Path loss | All joined devices in a round | Duty limit, slot lengths | Simulation |
+| LoRaHART [10] | LoRa, eight-channel gateway | Known periods | None found | Packing for deadlines | Superframe, receiver limits | Hardware, 40 nodes |
+| Ngo et al. [16] | LoRa, one SX1278 | Not used | None found | Fixed slot for each node | Fixed frame | Hardware, 3 nodes |
+| Agbeve et al. [4] | Wi-Fi 6 | Reported queue lengths | Mean reward for each station | Group of stations, bandit index | Resource units in each round | Simulation |
+| Eldeeb et al. [5] | Cellular uplink | Activity of the devices | Event and activation probabilities | Group, predicted activity plus weighted age | Slots of equal size | Simulation |
+| SAOITHE [6] | LoRaWAN, eight channels | Age, sampling on command | Nothing | Up to eight devices, age index minus cost | Transmission budget for all devices, carbon budget | Simulation |
 | This work | LoRa, one SX1262 | No Request, Request without DATA, accepted DATA | Request productivity, DATA acceptance | Group, age index, overdue first | 15 s frame with signed control and retries, Gateway duty budget | Models and host tests, NOT MEASURED on air |
 
 "None found" refers to the text that we opened and does not prove absence.
@@ -314,7 +342,7 @@ and the state of the selection does not change.
 
 At 32 B payload the reservation admits three Clients at SF7, two at SF8 or SF9,
 and one at SF10. The exact problem is a partly observed scheduling problem. Its
-sources continue to evolve between polls, like restless bandits [37].
+sources continue to evolve between polls, like restless bandits [41].
 The frame and airtime budget couple the choices. Both modes use heuristics
 for $`J`$.
 
@@ -370,7 +398,7 @@ losing rate only because its own gaps are long. The Gateway computes
 
 The productivity rate $`\hat{\lambda}_i`$, limited to $`[10^{-4},2]`$ per frame,
 is a proxy for the reporting rate and not an estimate of it. The inversion is
-known from web crawling [11]. It is exact for Poisson arrivals with rate
+known from web crawling [13]. It is exact for Poisson arrivals with rate
 $`\lambda`$, equal gaps $`g`$, an empty queue after each poll and no loss. The
 firmware does not meet these conditions:
 
@@ -427,9 +455,9 @@ expected square of the age $`Z_i`$ of the waiting sample is
 $`z_i^2+\mathrm{Var}(Z_i)`$. Even with exact estimates $`h_i^2-z_i^2`$ is thus too
 large by $`\mathrm{Var}(Z_i)`$. Equation 1 is also a mean of the age and not of
 its square. The rule is therefore a heuristic for Equation 1. The
-squared age follows Kadota et al. [10], and the age of the waiting sample
-follows Kadota and Modiano [18]. WiFresh squares the difference of the two ages
-instead [7]. None of these papers proves a bound for the combination used here.
+squared age follows Kadota et al. [12], and the age of the waiting sample
+follows Kadota and Modiano [19]. WiFresh squares the difference of the two ages
+instead [8]. None of these papers proves a bound for the combination used here.
 
 $`w_i`$ is the number of sent frames since the last poll, or since the session
 start before the first poll, counting the frame under decision. A Client is
@@ -589,8 +617,8 @@ Further rules serve as references or remove one part of Freshness Mode:
 | `MAX_NORM_AGE` | The same time divided by the reporting period, which this rule knows |
 | `EDF_DEADLINE` | Earliest deadline first, with known deadlines |
 | `LRP_SKIP` | Least recently polled Client first. A Client that does not fit is skipped. No learning. |
-| `WF_SILENT_LOSS` | The WiFresh index [7], changed by this project so that silence counts as a loss. One estimate for each Client, no rate weight, no bound on the wait. |
-| `MW_PERIOD` | Max-Weight rule after Kadota and Modiano [18]. It knows the periods and which Clients are absent. |
+| `WF_SILENT_LOSS` | The WiFresh index [8], changed by this project so that silence counts as a loss. One estimate for each Client, no rate weight, no bound on the wait. |
+| `MW_PERIOD` | Max-Weight rule after Kadota and Modiano [19]. It knows the periods and which Clients are absent. |
 | `QUEUE_GREEDY` | Largest expected decrease of the normalized age first. It sees the queue and the sample times of every Client. |
 | `ALOHA` | Clients send at random without control, feedback or retry, all at the largest SF that any Client needs |
 
@@ -1133,12 +1161,15 @@ with Freshness Mode in some regimes: `MAX_AGE` in the fixed-SF grid at 1 % duty
 with many Clients, and `LRP_SKIP` with absent Clients. Learning helped most
 clearly with unequal periods and no duty limit.
 
-Two studies compared threshold ALOHA with and without feedback. Under a duty
-limit the version without feedback had the lower age in a simulation [27] and in
-a LoRa implementation [28]. The comparison with a scheduled frame comes only
-from the model of iteration 066. A likely reason is that in `ALOHA` each Client
-spends its own budget, while every scheduled frame spends that of the one
-Gateway. Other networks and bursts of interference were not tested for `ALOHA`.
+Two studies compared threshold ALOHA with and without feedback under a duty
+limit. In a simulation, feedback lowered the age by about 30 % when it is
+counted in slots, but slots without feedback can be shorter, which can lead to a
+lower age in seconds [29]. That study gives no value in seconds. In a LoRa
+implementation the data were fresher without feedback [30]. The comparison with
+a scheduled frame comes only from the model of iteration 066. A likely reason is
+that in `ALOHA` each Client spends its own budget, while every scheduled frame
+spends that of the one Gateway. Other networks and bursts of interference were
+not tested for `ALOHA`.
 
 ### A signed frame with less control
 
@@ -1146,9 +1177,10 @@ The strongest result against the method concerns the frame and not the choice of
 Clients. A plan of iteration 068 (`MODEL`, nominal duty), committed before its
 run, compared the firmware frame with a fixed calendar. In the calendar one
 signed packet carries the schedule and the acknowledgments of the previous
-round, and every Client has its own DATA slot in each round. The SFs are
-provisioned and fixed in all columns. The table gives the four scenarios without
-added control loss.
+round, and every Client has its own DATA slot in each round. TS-LoRa already
+sends the acknowledgments of a round and the start of the next one in a single
+packet, without a signature [36]. The SFs are provisioned and fixed in all
+columns. The table gives the four scenarios without added control loss.
 [Summary](../../logs/test/iteration-068-duty-initial-summary.log),
 [plan](../../tools/experiments/configs/STUDY_PLANS.md)
 
@@ -1365,37 +1397,41 @@ of each work.
 1. A. R. Hevner, S. T. March, J. Park, and S. Ram, "Design Science in Information Systems Research," *MIS Quarterly*, vol. 28, no. 1, pp. 75–106, 2004. [DOI](https://doi.org/10.2307/25148625).
 2. K. Peffers, T. Tuunanen, M. A. Rothenberger, and S. Chatterjee, "A Design Science Research Methodology for Information Systems Research," *J. Manage. Inf. Syst.*, vol. 24, no. 3, pp. 45–77, 2007. [DOI](https://doi.org/10.2753/MIS0742-1222240302).
 3. A. Balci, B. Saatci, E. Atak, and E. Uysal, "Implementation of an Age Prioritized Wi-Fi Network with Multi-Armed Bandit Polling," in *Proc. Int. Conf. Comput., Netw. Commun. (ICNC)*, 2025, pp. 770–774. [DOI](https://doi.org/10.1109/ICNC64010.2025.10993516). [Open copy](https://www.conf-icnc.org/2025/papers/p770-balci.pdf).
-4. V. Asteriou, K. Kantelis, G. A. Beletsioti, A. Valkanis, P. Nicopolitidis, and G. Papadimitriou, "Adaptive Spatial Scheduling for Event Traffic in LoRaWAN Networks," *Sensors*, vol. 24, no. 7, Art. no. 2222, 2024. [DOI](https://doi.org/10.3390/s24072222).
-5. K. Q. Abdelfadeel, D. Zorbas, V. Cionca, and D. Pesch, "FREE - Fine-Grained Scheduling for Reliable and Energy-Efficient Data Collection in LoRaWAN," *IEEE Internet Things J.*, vol. 7, no. 1, pp. 669–683, Jan. 2020. [DOI](https://doi.org/10.1109/JIOT.2019.2949918). Open copy [arXiv:1812.05744](https://arxiv.org/abs/1812.05744).
-6. S. R. Sahoo, A. Gamage, N. Kumar, and A. Easwaran, "LoRaHART: Hardware-Aware Real-Time Scheduling for LoRa," in *Proc. 37th Euromicro Conf. Real-Time Syst. (ECRTS)*, LIPIcs, vol. 335, 2025, pp. 10:1–10:28. [DOI](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10).
-7. I. Kadota, M. S. Rahman, and E. Modiano, "WiFresh: Age-of-Information from Theory to Implementation," in *Proc. Int. Conf. Comput. Commun. Netw. (ICCCN)*, 2021, pp. 1–11. [DOI](https://doi.org/10.1109/ICCCN52240.2021.9522228). Open copy [arXiv:2012.14337](https://arxiv.org/abs/2012.14337).
-8. C. Li, S. Li, and Y. T. Hou, "A General Model for Minimizing Age of Information at Network Edge," in *Proc. IEEE INFOCOM*, 2019, pp. 118–126. [DOI](https://doi.org/10.1109/INFOCOM.2019.8737437).
-9. Z. Huang, W. Wu, C. Fu, V. Chau, X. Liu, J. Wang, and J. Luo, "AoI-Guaranteed Bandit: Information Gathering Over Unreliable Channels," *IEEE Trans. Mobile Comput.*, vol. 23, no. 10, pp. 9469–9486, Oct. 2024. [DOI](https://doi.org/10.1109/TMC.2024.3367869). Abstract only.
-10. I. Kadota, A. Sinha, E. Uysal-Biyikoglu, R. Singh, and E. Modiano, "Scheduling Policies for Minimizing Age of Information in Broadcast Wireless Networks," *IEEE/ACM Trans. Netw.*, vol. 26, no. 6, pp. 2637–2650, Dec. 2018. [DOI](https://doi.org/10.1109/TNET.2018.2873606). Open copy [arXiv:1801.01803](https://arxiv.org/abs/1801.01803).
-11. U. Upadhyay, R. Busa-Fekete, W. Kotlowski, D. Pal, and B. Szorenyi, "Learning to Crawl," in *Proc. AAAI Conf. Artif. Intell.*, vol. 34, no. 4, pp. 6046–6053, 2020. [DOI](https://doi.org/10.1609/aaai.v34i04.6067). Open copy [arXiv:1905.12781](https://arxiv.org/abs/1905.12781).
-12. Z. Zhao and I. Kadota, "Optimizing Age of Information without Knowing the Age of Information," in *Proc. IEEE INFOCOM*, 2025, pp. 1–10. [DOI](https://doi.org/10.1109/INFOCOM55648.2025.11044597). Open copy [arXiv:2501.06688](https://arxiv.org/abs/2501.06688).
-13. I. Shinko, E. Ballasheni, A. Zyle, D. Nace, E. Mece, V. Kolici, and A. Shehu, "Age-of-Information-Aware Sensor Placement and Scheduling for LoRaWAN Precision Agriculture," in *Proc. Int. Congr. Smart Agric. Sustain. Syst. Eng. (SmartAgri&SuSY)*, 2026, pp. 1–6. [DOI](https://doi.org/10.1109/SMARTAGRISUSY71530.2026.11690728). Abstract only.
-14. D. Zorbas, K. Abdelfadeel, P. Kotzanikolaou, and D. Pesch, "TS-LoRa: Time-slotted LoRaWAN for the Industrial Internet of Things," *Comput. Commun.*, vol. 153, pp. 1–10, Mar. 2020. [DOI](https://doi.org/10.1016/j.comcom.2020.01.056).
-15. T. Ngo, Q. Le, N. Vu, X. Luong, Q. Pham, T. Roberts, and A. Nguyen, "TDMA-Based LoRa IoT Architecture with FreeRTOS for Real-Time Multi-Node Bridge Structural Health Monitoring," *Sensors*, vol. 26, no. 14, Art. no. 4381, 2026. [DOI](https://doi.org/10.3390/s26144381).
-16. R. D. Yates, Y. Sun, D. R. Brown, S. K. Kaul, E. Modiano, and S. Ulukus, "Age of Information: An Introduction and Survey," *IEEE J. Sel. Areas Commun.*, vol. 39, no. 5, pp. 1183–1210, 2021. [DOI](https://doi.org/10.1109/JSAC.2021.3065072). Open copy [arXiv:2007.08564](https://arxiv.org/abs/2007.08564).
-17. A. Kosta, N. Pappas, and V. Angelakis, "Age of Information: A New Concept, Metric, and Tool," *Found. Trends Netw.*, vol. 12, no. 3, pp. 162–259, 2017. [DOI](https://doi.org/10.1561/1300000060).
-18. I. Kadota and E. Modiano, "Minimizing the Age of Information in Wireless Networks with Stochastic Arrivals," *IEEE Trans. Mobile Comput.*, vol. 20, no. 3, pp. 1173–1185, Mar. 2021. [DOI](https://doi.org/10.1109/TMC.2019.2959774). Open copy [arXiv:1905.07020](https://arxiv.org/abs/1905.07020).
-19. Y.-P. Hsu, E. Modiano, and L. Duan, "Scheduling Algorithms for Minimizing Age of Information in Wireless Broadcast Networks with Random Arrivals," *IEEE Trans. Mobile Comput.*, vol. 19, no. 12, pp. 2903–2915, Dec. 2020. [DOI](https://doi.org/10.1109/TMC.2019.2936199). Open copy [arXiv:1712.07419](https://arxiv.org/abs/1712.07419).
-20. A. Gong, T. Zhang, H. Chen, and Y. Zhang, "Age-of-Information-based Scheduling in Multiuser Uplinks with Stochastic Arrivals: A POMDP Approach," in *Proc. IEEE GLOBECOM*, 2020, pp. 1–6. [DOI](https://doi.org/10.1109/GLOBECOM42002.2020.9348022). Open copy [arXiv:2005.05443](https://arxiv.org/abs/2005.05443).
-21. Y. Shao, Q. Cao, S. C. Liew, and H. Chen, "Partially Observable Minimum-Age Scheduling: The Greedy Policy," *IEEE Trans. Commun.*, vol. 70, no. 1, pp. 404–418, Jan. 2022. [DOI](https://doi.org/10.1109/TCOMM.2021.3123362). Open copy [arXiv:2009.13441](https://arxiv.org/abs/2009.13441).
-22. J. Liu, R. Zhang, A. Gong, and H. Chen, "Optimizing Age of Information in Wireless Uplink Networks With Partial Observations," *IEEE Trans. Commun.*, vol. 71, no. 7, pp. 4105–4118, Jul. 2023. [DOI](https://doi.org/10.1109/TCOMM.2023.3265091). Open copy [arXiv:2202.03152](https://arxiv.org/abs/2202.03152).
-23. J. Liu, Q. Wang, and H. Chen, "Optimizing Information Freshness in Uplink Multiuser MIMO Networks With Partial Observations," *IEEE Trans. Commun.*, vol. 73, no. 5, pp. 3380–3393, May 2025. [DOI](https://doi.org/10.1109/TCOMM.2024.3487799). Open copy [arXiv:2401.02218](https://arxiv.org/abs/2401.02218).
-24. J. Cho and H. Garcia-Molina, "Estimating Frequency of Change," *ACM Trans. Internet Technol.*, vol. 3, no. 3, pp. 256–290, Aug. 2003. [DOI](https://doi.org/10.1145/857166.857170). Abstract only.
-25. Q. Liu, C. Li, Y. T. Hou, W. Lou, J. H. Reed, and S. Kompella, "Aion: A Bandwidth Conserving Scheduler With Data Freshness Guarantee," *IEEE Trans. Mobile Comput.*, vol. 23, no. 1, pp. 102–116, Jan. 2024. [DOI](https://doi.org/10.1109/TMC.2022.3215934). Abstract only.
-26. Z. Jiang, "Round-Robin is Provably Near-Optimal for Minimizing Age with HARQ over Heterogeneous Unreliable Multiaccess Channels," in *Proc. 32nd Int. Teletraffic Congr. (ITC 32)*, 2020, pp. 46–54. [DOI](https://doi.org/10.1109/ITC3249928.2020.00014). Open copy [arXiv:2010.10861](https://arxiv.org/abs/2010.10861).
-27. O. T. Yavascan, M. Ahmetoglu, E. Uysal, U. Gurbuz, O. Gencay, and A. Balci, "DCCTA: Age of Information in Slotted ALOHA Under Duty Cycle Constraints," in *Proc. Int. Conf. Comput., Netw. Commun. (ICNC)*, Workshop on Computing, Networking and Communications, 2024, pp. 371–375. [DOI](https://doi.org/10.1109/ICNC59896.2024.10556196). [Open copy](https://www.conf-icnc.org/2024/papers/p371-yavascan.pdf).
-28. M. Metin, S. Özcan, A. B. Yıldırım, S. Baghaee, E. Uysal, and A. H. Erkün Osunluk, "Duty Cycle Compatible Fresh Data Tranmission with LoRa," in *Proc. 33rd Signal Process. Commun. Appl. Conf. (SIU)*, 2025, pp. 1–4. [DOI](https://doi.org/10.1109/SIU66497.2025.11112205). Abstract only. The spelling "Tranmission" is that of the record.
-29. J. Haxhibeqiri, I. Moerman, and J. Hoebeke, "Low Overhead Scheduling of LoRa Transmissions for Improved Scalability," *IEEE Internet Things J.*, vol. 6, no. 2, pp. 3097–3109, Apr. 2019. [DOI](https://doi.org/10.1109/JIOT.2018.2878942).
-30. S. Fahmida, A. Jain, V. P. Modekurthy, D. Ismail, and A. Saifullah, "RTPL: A Real-Time Communication Protocol for LoRa Network," *ACM Trans. Embed. Comput. Syst.*, vol. 24, no. 1, pp. 1–31, 2025. [DOI](https://doi.org/10.1145/3702209).
-31. A. Jain, M. A. Haque, A. Saifullah, and H. Zhang, "Burst-MAC: A MAC Protocol for Handling Burst Traffic in LoRa Network," in *Proc. IEEE Real-Time Syst. Symp. (RTSS)*, 2024, pp. 148–160. [DOI](https://doi.org/10.1109/RTSS62706.2024.00022).
-32. I. H. Hashim, A. A. Al-Shammaa, A. N. Fadhel, and H. K. Rumuh, "A Novel Adaptive TDMA Protocol for Enhanced Collision Avoidance and Latency Reduction in LoRaWAN Networks," *Int. J. Comput. Netw. Appl.*, vol. 13, no. 1, pp. 131–144, 2026. [DOI](https://doi.org/10.22247/ijcna/2026/07).
-33. A. Triantafyllou, D. Zorbas, and P. Sarigiannidis, "Time-Slotted LoRa MAC with Variable Payload Support," *Comput. Commun.*, vol. 193, pp. 146–154, 2022. [DOI](https://doi.org/10.1016/j.comcom.2022.06.043).
-34. H. Alahmadi, F. Bouabdallah, A. Al-Dubai, and B. Ghaleb, "A Novel Autonomous Adaptive Frame Size for Time-Slotted LoRa MAC Protocol," *IEEE Trans. Ind. Informat.*, vol. 20, no. 10, pp. 12284–12293, Oct. 2024. [DOI](https://doi.org/10.1109/TII.2024.3417308). [Accepted manuscript](https://napier-repository.worktribe.com/preview/3684741/The%20paper.pdf).
-35. W. S. Jeon and D. G. Jeong, "Adaptive Uplink Rate Control for Confirmed Class A Transmission in LoRa Networks," *IEEE Internet Things J.*, vol. 7, no. 10, pp. 10361–10374, Oct. 2020. [DOI](https://doi.org/10.1109/JIOT.2020.2986494). Abstract only.
-36. A. Farhad, G.-R. Kwon, and J.-Y. Pyun, "Mobility Adaptive Data Rate Based on Kalman Filter for LoRa-Empowered IoT Applications," in *Proc. IEEE CCNC*, 2023, pp. 321–324. [DOI](https://doi.org/10.1109/CCNC51644.2023.10060330). Abstract only.
-37. P. Whittle, "Restless Bandits: Activity Allocation in a Changing World," *J. Appl. Probab.*, vol. 25, no. A, pp. 287–298, 1988. [DOI](https://doi.org/10.2307/3214163). Abstract only.
+4. D. D. Agbeve, F. Van Herck, A. Belogaev, and J. Famaey, "Evaluating Polling Schemes for OFDMA Uplink Scheduling in Time-Sensitive Wi-Fi Networks," 2026. Preprint [arXiv:2611.17898](https://arxiv.org/abs/2611.17898), version 1.
+5. E. Eldeeb, M. Shehab, A. E. Kalør, P. Popovski, and H. Alves, "Traffic Prediction and Fast Uplink for Hidden Markov IoT Models," *IEEE Internet Things J.*, vol. 9, no. 18, pp. 17172–17184, Sep. 2022. [DOI](https://doi.org/10.1109/JIOT.2022.3195067). Open copy [arXiv:2209.05939](https://arxiv.org/abs/2209.05939).
+6. S.-K. Chou, M. Costa, M. Mohorčič, and J. Hribar, "Carbon-Aware Age of Information Scheduling in IoT Networks," 2026. Preprint [arXiv:2605.21328](https://arxiv.org/abs/2605.21328), version 3.
+7. V. Asteriou, K. Kantelis, G. A. Beletsioti, A. Valkanis, P. Nicopolitidis, and G. Papadimitriou, "Adaptive Spatial Scheduling for Event Traffic in LoRaWAN Networks," *Sensors*, vol. 24, no. 7, Art. no. 2222, 2024. [DOI](https://doi.org/10.3390/s24072222).
+8. I. Kadota, M. S. Rahman, and E. Modiano, "WiFresh: Age-of-Information from Theory to Implementation," in *Proc. Int. Conf. Comput. Commun. Netw. (ICCCN)*, 2021, pp. 1–11. [DOI](https://doi.org/10.1109/ICCCN52240.2021.9522228). Open copy [arXiv:2012.14337](https://arxiv.org/abs/2012.14337).
+9. C. Li, S. Li, and Y. T. Hou, "A General Model for Minimizing Age of Information at Network Edge," in *Proc. IEEE INFOCOM*, 2019, pp. 118–126. [DOI](https://doi.org/10.1109/INFOCOM.2019.8737437).
+10. S. R. Sahoo, A. Gamage, N. Kumar, and A. Easwaran, "LoRaHART: Hardware-Aware Real-Time Scheduling for LoRa," in *Proc. 37th Euromicro Conf. Real-Time Syst. (ECRTS)*, LIPIcs, vol. 335, 2025, pp. 10:1–10:28. [DOI](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10).
+11. Z. Huang, W. Wu, C. Fu, V. Chau, X. Liu, J. Wang, and J. Luo, "AoI-Guaranteed Bandit: Information Gathering Over Unreliable Channels," *IEEE Trans. Mobile Comput.*, vol. 23, no. 10, pp. 9469–9486, Oct. 2024. [DOI](https://doi.org/10.1109/TMC.2024.3367869). Abstract only.
+12. I. Kadota, A. Sinha, E. Uysal-Biyikoglu, R. Singh, and E. Modiano, "Scheduling Policies for Minimizing Age of Information in Broadcast Wireless Networks," *IEEE/ACM Trans. Netw.*, vol. 26, no. 6, pp. 2637–2650, Dec. 2018. [DOI](https://doi.org/10.1109/TNET.2018.2873606). Open copy [arXiv:1801.01803](https://arxiv.org/abs/1801.01803).
+13. U. Upadhyay, R. Busa-Fekete, W. Kotlowski, D. Pal, and B. Szorenyi, "Learning to Crawl," in *Proc. AAAI Conf. Artif. Intell.*, vol. 34, no. 4, pp. 6046–6053, 2020. [DOI](https://doi.org/10.1609/aaai.v34i04.6067). Open copy [arXiv:1905.12781](https://arxiv.org/abs/1905.12781).
+14. Z. Zhao and I. Kadota, "Optimizing Age of Information without Knowing the Age of Information," in *Proc. IEEE INFOCOM*, 2025, pp. 1–10. [DOI](https://doi.org/10.1109/INFOCOM55648.2025.11044597). Open copy [arXiv:2501.06688](https://arxiv.org/abs/2501.06688).
+15. I. Shinko, E. Ballasheni, A. Zyle, D. Nace, E. Mece, V. Kolici, and A. Shehu, "Age-of-Information-Aware Sensor Placement and Scheduling for LoRaWAN Precision Agriculture," in *Proc. Int. Congr. Smart Agric. Sustain. Syst. Eng. (SmartAgri&SuSY)*, 2026, pp. 1–6. [DOI](https://doi.org/10.1109/SMARTAGRISUSY71530.2026.11690728). Abstract only.
+16. T. Ngo, Q. Le, N. Vu, X. Luong, Q. Pham, T. Roberts, and A. Nguyen, "TDMA-Based LoRa IoT Architecture with FreeRTOS for Real-Time Multi-Node Bridge Structural Health Monitoring," *Sensors*, vol. 26, no. 14, Art. no. 4381, 2026. [DOI](https://doi.org/10.3390/s26144381).
+17. R. D. Yates, Y. Sun, D. R. Brown, S. K. Kaul, E. Modiano, and S. Ulukus, "Age of Information: An Introduction and Survey," *IEEE J. Sel. Areas Commun.*, vol. 39, no. 5, pp. 1183–1210, 2021. [DOI](https://doi.org/10.1109/JSAC.2021.3065072). Open copy [arXiv:2007.08564](https://arxiv.org/abs/2007.08564).
+18. A. Kosta, N. Pappas, and V. Angelakis, "Age of Information: A New Concept, Metric, and Tool," *Found. Trends Netw.*, vol. 12, no. 3, pp. 162–259, 2017. [DOI](https://doi.org/10.1561/1300000060).
+19. I. Kadota and E. Modiano, "Minimizing the Age of Information in Wireless Networks with Stochastic Arrivals," *IEEE Trans. Mobile Comput.*, vol. 20, no. 3, pp. 1173–1185, Mar. 2021. [DOI](https://doi.org/10.1109/TMC.2019.2959774). Open copy [arXiv:1905.07020](https://arxiv.org/abs/1905.07020).
+20. Y.-P. Hsu, E. Modiano, and L. Duan, "Scheduling Algorithms for Minimizing Age of Information in Wireless Broadcast Networks with Random Arrivals," *IEEE Trans. Mobile Comput.*, vol. 19, no. 12, pp. 2903–2915, Dec. 2020. [DOI](https://doi.org/10.1109/TMC.2019.2936199). Open copy [arXiv:1712.07419](https://arxiv.org/abs/1712.07419).
+21. A. Gong, T. Zhang, H. Chen, and Y. Zhang, "Age-of-Information-based Scheduling in Multiuser Uplinks with Stochastic Arrivals: A POMDP Approach," in *Proc. IEEE GLOBECOM*, 2020, pp. 1–6. [DOI](https://doi.org/10.1109/GLOBECOM42002.2020.9348022). Open copy [arXiv:2005.05443](https://arxiv.org/abs/2005.05443).
+22. Y. Shao, Q. Cao, S. C. Liew, and H. Chen, "Partially Observable Minimum-Age Scheduling: The Greedy Policy," *IEEE Trans. Commun.*, vol. 70, no. 1, pp. 404–418, Jan. 2022. [DOI](https://doi.org/10.1109/TCOMM.2021.3123362). Open copy [arXiv:2009.13441](https://arxiv.org/abs/2009.13441).
+23. J. Liu, R. Zhang, A. Gong, and H. Chen, "Optimizing Age of Information in Wireless Uplink Networks With Partial Observations," *IEEE Trans. Commun.*, vol. 71, no. 7, pp. 4105–4118, Jul. 2023. [DOI](https://doi.org/10.1109/TCOMM.2023.3265091). Open copy [arXiv:2202.03152](https://arxiv.org/abs/2202.03152).
+24. J. Liu, Q. Wang, and H. Chen, "Optimizing Information Freshness in Uplink Multiuser MIMO Networks With Partial Observations," *IEEE Trans. Commun.*, vol. 73, no. 5, pp. 3380–3393, May 2025. [DOI](https://doi.org/10.1109/TCOMM.2024.3487799). Open copy [arXiv:2401.02218](https://arxiv.org/abs/2401.02218).
+25. J. Cho and H. Garcia-Molina, "Estimating Frequency of Change," *ACM Trans. Internet Technol.*, vol. 3, no. 3, pp. 256–290, Aug. 2003. [DOI](https://doi.org/10.1145/857166.857170). Abstract only.
+26. S. Ali, A. Ferdowsi, W. Saad, N. Rajatheva, and J. Haapola, "Sleeping Multi-Armed Bandit Learning for Fast Uplink Grant Allocation in Machine Type Communications," *IEEE Trans. Commun.*, vol. 68, no. 8, pp. 5072–5086, Aug. 2020. [DOI](https://doi.org/10.1109/TCOMM.2020.2989338). Open copy [arXiv:1810.12983](https://arxiv.org/abs/1810.12983).
+27. Q. Liu, C. Li, Y. T. Hou, W. Lou, J. H. Reed, and S. Kompella, "Aion: A Bandwidth Conserving Scheduler With Data Freshness Guarantee," *IEEE Trans. Mobile Comput.*, vol. 23, no. 1, pp. 102–116, Jan. 2024. [DOI](https://doi.org/10.1109/TMC.2022.3215934). Abstract only.
+28. Z. Jiang, "Round-Robin is Provably Near-Optimal for Minimizing Age with HARQ over Heterogeneous Unreliable Multiaccess Channels," in *Proc. 32nd Int. Teletraffic Congr. (ITC 32)*, 2020, pp. 46–54. [DOI](https://doi.org/10.1109/ITC3249928.2020.00014). Open copy [arXiv:2010.10861](https://arxiv.org/abs/2010.10861).
+29. O. T. Yavascan, M. Ahmetoglu, E. Uysal, U. Gurbuz, O. Gencay, and A. Balci, "DCCTA: Age of Information in Slotted ALOHA Under Duty Cycle Constraints," in *Proc. Int. Conf. Comput., Netw. Commun. (ICNC)*, Workshop on Computing, Networking and Communications, 2024, pp. 371–375. [DOI](https://doi.org/10.1109/ICNC59896.2024.10556196). [Open copy](https://www.conf-icnc.org/2024/papers/p371-yavascan.pdf).
+30. M. Metin, S. Özcan, A. B. Yıldırım, S. Baghaee, E. Uysal, and A. H. Erkün Osunluk, "Duty Cycle Compatible Fresh Data Tranmission with LoRa," in *Proc. 33rd Signal Process. Commun. Appl. Conf. (SIU)*, 2025, pp. 1–4. [DOI](https://doi.org/10.1109/SIU66497.2025.11112205). Abstract only. The spelling "Tranmission" is that of the record.
+31. J. Haxhibeqiri, I. Moerman, and J. Hoebeke, "Low Overhead Scheduling of LoRa Transmissions for Improved Scalability," *IEEE Internet Things J.*, vol. 6, no. 2, pp. 3097–3109, Apr. 2019. [DOI](https://doi.org/10.1109/JIOT.2018.2878942).
+32. K. Q. Abdelfadeel, D. Zorbas, V. Cionca, and D. Pesch, "FREE - Fine-Grained Scheduling for Reliable and Energy-Efficient Data Collection in LoRaWAN," *IEEE Internet Things J.*, vol. 7, no. 1, pp. 669–683, Jan. 2020. [DOI](https://doi.org/10.1109/JIOT.2019.2949918). Open copy [arXiv:1812.05744](https://arxiv.org/abs/1812.05744).
+33. S. Fahmida, A. Jain, V. P. Modekurthy, D. Ismail, and A. Saifullah, "RTPL: A Real-Time Communication Protocol for LoRa Network," *ACM Trans. Embed. Comput. Syst.*, vol. 24, no. 1, pp. 1–31, 2025. [DOI](https://doi.org/10.1145/3702209).
+34. A. Jain, M. A. Haque, A. Saifullah, and H. Zhang, "Burst-MAC: A MAC Protocol for Handling Burst Traffic in LoRa Network," in *Proc. IEEE Real-Time Syst. Symp. (RTSS)*, 2024, pp. 148–160. [DOI](https://doi.org/10.1109/RTSS62706.2024.00022).
+35. I. H. Hashim, A. A. Al-Shammaa, A. N. Fadhel, and H. K. Rumuh, "A Novel Adaptive TDMA Protocol for Enhanced Collision Avoidance and Latency Reduction in LoRaWAN Networks," *Int. J. Comput. Netw. Appl.*, vol. 13, no. 1, pp. 131–144, 2026. [DOI](https://doi.org/10.22247/ijcna/2026/07).
+36. D. Zorbas, K. Abdelfadeel, P. Kotzanikolaou, and D. Pesch, "TS-LoRa: Time-slotted LoRaWAN for the Industrial Internet of Things," *Comput. Commun.*, vol. 153, pp. 1–10, Mar. 2020. [DOI](https://doi.org/10.1016/j.comcom.2020.01.056).
+37. A. Triantafyllou, D. Zorbas, and P. Sarigiannidis, "Time-Slotted LoRa MAC with Variable Payload Support," *Comput. Commun.*, vol. 193, pp. 146–154, 2022. [DOI](https://doi.org/10.1016/j.comcom.2022.06.043).
+38. H. Alahmadi, F. Bouabdallah, A. Al-Dubai, and B. Ghaleb, "A Novel Autonomous Adaptive Frame Size for Time-Slotted LoRa MAC Protocol," *IEEE Trans. Ind. Informat.*, vol. 20, no. 10, pp. 12284–12293, Oct. 2024. [DOI](https://doi.org/10.1109/TII.2024.3417308). [Accepted manuscript](https://napier-repository.worktribe.com/preview/3684741/The%20paper.pdf).
+39. W. S. Jeon and D. G. Jeong, "Adaptive Uplink Rate Control for Confirmed Class A Transmission in LoRa Networks," *IEEE Internet Things J.*, vol. 7, no. 10, pp. 10361–10374, Oct. 2020. [DOI](https://doi.org/10.1109/JIOT.2020.2986494). Abstract only.
+40. A. Farhad, G.-R. Kwon, and J.-Y. Pyun, "Mobility Adaptive Data Rate Based on Kalman Filter for LoRa-Empowered IoT Applications," in *Proc. IEEE CCNC*, 2023, pp. 321–324. [DOI](https://doi.org/10.1109/CCNC51644.2023.10060330). Abstract only.
+41. P. Whittle, "Restless Bandits: Activity Allocation in a Changing World," *J. Appl. Probab.*, vol. 25, no. A, pp. 287–298, 1988. [DOI](https://doi.org/10.2307/3214163). Abstract only.
