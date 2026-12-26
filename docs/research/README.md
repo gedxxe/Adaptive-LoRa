@@ -57,16 +57,12 @@ and when it disappears.
 ## 2. Research questions and contribution
 
 The study builds and evaluates one artefact, the selection rule in the
-Gateway, and follows design science research [1], [2]. The table fixes the terms
-of the comparison.
-
-| Element | In this study |
-|---|---|
-| Population | 1 to 128 registered Clients on one channel that report periodically or at random |
-| Intervention | Freshness Mode: groups chosen from poll results |
-| Comparison | Rotation Mode: groups in registry order. Further rules serve as references. |
-| Outcome | Mean normalized age. Also the longest wait, time above twice the period, delivery ratio (share of samples accepted) and transmit time. |
-| Context | One Gateway, 15 s frame, signed control, a regional airtime rule |
+Gateway, and follows design science research [1], [2]. It compares two rules for
+1 to 128 registered Clients on one channel that report periodically or at
+random. Freshness Mode chooses groups from poll results, and Rotation Mode takes
+them in registry order. The outcome is the mean normalized age. The longest wait,
+the longest gap between deliveries, the delivery ratio (share of samples
+accepted) and the transmit time are reported beside it.
 
 | | Question | Hypothesis | Not supported when | Evidence needed |
 |---|---|---|---|---|
@@ -78,14 +74,13 @@ of the comparison.
 Hypotheses 1, 3 and 4b are judged in each scenario by the 95 % interval of the
 paired difference: supported when it lies below zero, not supported when it lies
 above, and inconclusive when it includes zero. Hypothesis 2b is judged by the
-adjusted test that its plan fixed before the run. The project numbers its steps
-as iterations, and every log carries that number. The hypotheses were put into
-this form after the runs up to iteration 087. For those runs they order the
-results and are not a planned test. Two were changed later. Hypothesis 3 first
-had the condition that polls can still tell the Clients apart. The study has no
-measure of that, so the condition was removed and the regimes are reported
-apart. Hypothesis 4b first named four Clients. [Section
-6](#6-experimental-design) lists what was fixed before each run.
+adjusted test that its plan fixed before the run. The hypotheses were put into
+this form after iteration 087, so for earlier runs they order the results and are
+not a planned test. Two were changed later. Hypothesis 3 lost the condition that
+polls can still tell the Clients apart, because the study has no measure of that.
+Hypothesis 4b first named four Clients. [Section 6](#6-experimental-design) lists
+what was fixed before each run. The project numbers its steps as iterations, and
+every log carries that number.
 
 Evidence has five classes: `ANALYTICAL` is a calculation, `MODEL` a simulation of
 frames over a modeled channel, and `HOST_SM` the Gateway and Client code of the
@@ -94,19 +89,9 @@ No result here has the last two classes.
 
 ### What is new
 
-Learning from poll outcomes whom to poll is known, and so is serving a group of
-devices by age. Balci et al. learn from polls that an empty source leaves
-unanswered, but poll one Wi-Fi source at a time [3]. Agbeve et al. learn which
-group of Wi-Fi stations to poll in a round, from the queue lengths that the
-stations report and without the age of the data [4]. Eldeeb et al. grant slots to
-the devices with the largest sum of predicted activity and weighted age, and can
-estimate the activity model during operation [5]. SAOITHE starts up to eight
-LoRaWAN devices at a time by an age index under a transmission budget, but its
-devices sample on command, so there is no demand to learn [6]. LA-EXP estimates
-which group of LoRaWAN devices holds an event report, from the reports of
-neighboring devices and without an age objective [7].
-
-Adaptive-LoRa combines three parts that none of these works has together:
+Learning from poll outcomes whom to poll is known [3], [4]. So is serving a group
+of devices by age [5], [6] or by a learned demand [7]. Adaptive-LoRa combines
+three parts that none of these works has together:
 
 - It learns from polls in which an empty Client and a lost packet look alike.
 - It ranks all Clients by an age index that uses this estimate and serves a group
@@ -120,8 +105,8 @@ those methods, which were not run here. The report makes four contributions:
 
 1. **An age index from the two outcomes of one poll.** The Gateway learns the
    Request productivity of a poll and the probability of accepted DATA after a
-   Request, without an empty reply or an extra field. Balci et al. keep one mean
-   reward for each source [3], and WiFresh needs an empty packet to tell an empty
+   Request, without an empty reply or an extra field. Balci et al. [3] keep one mean
+   reward for each source, and WiFresh needs an empty packet to tell an empty
    queue from a transmission error [8]. Both values are proxies that do not
    separate demand from loss. The planned test of two estimates against one
    failed in 9 of 12 comparisons, so no gain is claimed for the second.
@@ -129,27 +114,26 @@ those methods, which were not run here. The report makes four contributions:
    only if Beacon, Requests, Grant, DATA at its reserved SF, retries, four
    signed bitmaps, guard times and a tail of 300 ms still fit in 15 s. The duty
    budget of the Gateway then admits or defers the frame. The fill is greedy and
-   not optimal. Li et al. fill a slot
-   without losses, learning or control packets [9], and LoRaHART reserves an
-   acknowledgment and a shared window for retries of known periodic traffic [10].
+   not optimal. Li et al. fill a slot without losses, learning or control packets
+   [9], and LoRaHART reserves an acknowledgment and a shared window for retries of
+   known periodic traffic [10].
 3. **A poll bound that does not depend on the estimates.** Within one Gateway
    session and with a fixed registry, every Client is polled again within
-   $`R^{*}+N-1`$ sent frames, however wrong its estimates are. This is a property
-   of the design with a [short proof](#bound-on-the-wait). Huang et al. address
-   the harder problem of an age requirement for each source [11].
+   $`R^{*}+N-1`$ sent frames, however wrong its estimates are, with a [short
+   proof](#bound-on-the-wait). Huang et al. address the harder problem of an age
+   requirement for each source [11].
 4. **A paired evaluation with the selection code of the firmware, including
-   the cases where it loses.** Model and host tests compile the production
-   selector ([commands](EXPERIMENTS.md)). They compare it with the rotation, with
-   simpler rules, with rules that know more, and with absent Clients. The systems
-   of [3] and [8] were measured on hardware, and this one was not.
+   the cases where it loses.** It covers the rotation, simpler rules, rules that
+   know more, and absent Clients. The systems of [3] and [8] were measured on
+   hardware, and this one was not.
 
 Other parts have earlier sources too: Max-Weight rules for age [12], rates
 learned from visits with a yes or no answer [13], several hidden sources in one
 decision [14], age-based scheduling over LoRaWAN [15], and TDMA with one LoRa
 radio at the gateway [16]. The report does not claim an optimal rule.
 
-The table compares the combination with the closest works. "None found" refers to
-the text that we opened and does not prove absence.
+The table compares the closest works. "None found" refers to the text that we
+opened and does not prove absence.
 
 | Work | Group in one decision | Learns demand while it runs | Empty and lost look alike | Ranks by age | Airtime check of the choice |
 |---|---|---|---|---|---|
@@ -334,25 +318,23 @@ same. Only the choice of the group in the Gateway differs (Figure 3).
 
 | Part | Freshness Mode | Rotation Mode |
 |---|---|---|
-| Question for each frame | Which polls lower the age most? | Whose turn is it? |
 | Input | SFs, payload limit, results of earlier polls | SFs, payload limit, next position |
 | Decision | Overdue Clients first, then the largest index. A Client that does not fit is skipped. | The next Clients of the registry. The first one that does not fit closes the group. |
 | State | Five counts and three frame numbers for each Client. Lost at a Gateway restart. | Next position. Starts at the first Client after a Gateway restart. |
 | Silent Client | Its productivity rate falls, whatever the cause of the silence. Its age proxy keeps growing and brings it forward again. | Keeps its place and its slots in every sweep |
 | Lost poll | The Client can be polled again in one of the next frames. | The Client waits one sweep. |
 | Longest wait for a poll | $`R^{*}+N-1`$ sent frames, $`R^{*}=\max(2,2\max W)`$ | $`N`$ sent frames. $`W`$ if DATA and Request SFs stay fixed. |
-| Work of the selection | $`O(N\log N+NG)`$ | $`O(G^2)`$ |
 | Build | `heltec_freshness` on the Gateway | `heltec_wifi_lora_32_V3_secure`, the default |
 
 A sweep is one pass of Rotation Mode through all Clients, and $`W`$ is its length
-in sent frames. Both modes first collect the SFs of all $`N`$ positions.
+in sent frames.
 
 ![Rotation Mode takes the next Clients of the registry. Freshness Mode ranks all Clients and fills the frame.](figures/scheduler-comparison-rules.png)
 
-**Figure 3.** The two rules. The full listing of Freshness Mode is
-[Algorithm 1](../../README.md#algorithm-1-gateway-scheduling), and the Client
-side is [Algorithm 2](../../README.md#algorithm-2-client-delivery), equal in
-both modes.
+**Figure 3.** The two rules. [Algorithm
+1](../../README.md#algorithm-1-gateway-scheduling) lists Freshness Mode, and
+[Algorithm 2](../../README.md#algorithm-2-client-delivery) the Client side, equal
+in both modes.
 
 While all Clients fit in one frame, both modes choose the same group. A test
 with one registered Client therefore cannot compare them.
@@ -395,9 +377,9 @@ that end in accepted DATA. A missed Grant, lost DATA or a refusal by the Gateway
 application lowers it. An earlier copy that the application recognizes counts as
 accepted.
 
-Both quantities are proxies and do not identify demand and link separately. If a
-waiting payload is heard with probability $`p^{\mathrm{R}}`$, a poll is
-productive with probability $`p^{\mathrm{R}}(1-e^{-\lambda g})`$. The pairs
+The two quantities do not identify demand and link separately. If a waiting
+payload is heard with probability $`p^{\mathrm{R}}`$, a poll is productive with
+probability $`p^{\mathrm{R}}(1-e^{-\lambda g})`$. The pairs
 $`p^{\mathrm{R}}=0.8`$, $`\lambda g=0.693`$ and $`p^{\mathrm{R}}=1`$,
 $`\lambda g=0.511`$ both give 0.4.
 
@@ -431,12 +413,12 @@ The index multiplies a decrease of the squared age proxy by the predicted
 probability $`q_ip_i`$ of an accepted delivery and by $`\hat{\lambda}_i`$, which
 takes the place of the unknown $`1/T_i`$. It squares the mean $`z_i`$, while the
 expected square of the age $`Z_i`$ of the waiting sample is
-$`z_i^2+\mathrm{Var}(Z_i)`$. Even with exact estimates $`h_i^2-z_i^2`$ is thus too
+$`z_i^2+\mathrm{Var}(Z_i)`$, so even with exact estimates $`h_i^2-z_i^2`$ is too
 large by $`\mathrm{Var}(Z_i)`$. Equation 1 is also a mean of the age and not of
-its square. The rule is therefore a heuristic for Equation 1. The
-squared age follows Kadota et al. [12], and the age of the waiting sample
-follows Kadota and Modiano [19]. WiFresh squares the difference of the two ages
-instead [8]. None of these papers proves a bound for the combination used here.
+its square. The rule is therefore a heuristic. The squared age follows Kadota et
+al. [12], and the age of the waiting sample follows Kadota and Modiano [19].
+WiFresh squares the difference of the two ages instead [8]. None of these papers
+proves a bound for this combination.
 
 $`w_i`$ is the number of sent frames since the last poll, or since the session
 start before the first poll, counting the frame under decision. A Client is
@@ -447,7 +429,7 @@ settings are decay 1/16, prior gap 1 frame, revisit factor 2.
 
 The Gateway adds the Clients in this order if the group stays within $`G`$ and
 $`T_{\mathrm{res}}(\mathcal{S}_k\cup\{i\})\le T_{\mathrm{frame}}`$, and skips the
-others. This is a greedy fill and not the best possible group.
+others.
 
 ### Bound on the wait
 
@@ -467,8 +449,7 @@ frame without $`i`$ polls the first of them, and a polled Client cannot stand
 before $`i`$ again while $`i`$ waits. After at most $`N-1`$ such frames $`i`$ is
 first and is polled. Because $`W\le N`$, the bound is never above $`3N-1`$, 383
 frames for 128 Clients. The proof also holds with the optional pricing of the duty
-budget, which is off by default. Pricing keeps overdue Clients first and only
-decides how many Clients follow the first one.
+budget, which only decides how many Clients follow the first one.
 
 **Rotation Mode.** With fixed DATA and Request SFs the gap is $`W`$ sent frames.
 If an SF changes, the gap can exceed every $`W`$ of the interval, but it is at
@@ -481,12 +462,9 @@ also happens with fixed DATA SFs.
 time. The bound does not cover seconds, because a duty limit delays frames, and
 not deliveries, because a poll can fail. A restart starts a new session.
 
-### Cost
-
-The estimates take one logarithm and at most two exponentials for each Client
-and frame, the sort $`O(N\log N)`$, and the sweep length and packing $`O(NG)`$.
-The history takes 32 B for each position, 4,096 B in total, in both modes. One
-selection with 128 Clients took 82.6 µs in the mean on a host computer
+**Cost.** The selection takes $`O(N\log N+NG)`$ steps in Freshness Mode and
+$`O(G^2)`$ in Rotation Mode. The history takes 4,096 B in both. One selection with
+128 Clients took 82.6 µs in the mean on a host computer
 ([log](../../logs/test/iteration-058-selection-bench.log)). The time on the
 ESP32-S3 is NOT MEASURED.
 
@@ -524,8 +502,7 @@ lower bound for a real rule, which can also poll just after a new sample appears
 
 **Figure 4.** (a) Equation 5 against the simulation, one point for each
 scenario. The poll rate is that of the run. (b) Equation 4 for the SF7 links of
-the model: the inverted value û flattens above a few samples in one poll
-interval. Source: iteration 088 and `tools/scheduler_comparison.py`.
+the model. Source: iteration 088 and `tools/scheduler_comparison.py`.
 
 ## 6. Experimental design
 
