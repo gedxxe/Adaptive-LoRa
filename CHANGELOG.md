@@ -9,8 +9,8 @@ changes. The build memory holds the evidence.
   selectors as Freshness Mode and Rotation Mode in both READMEs. Show
   Algorithm 2 directly with a table of its symbols (ADR-110).
 
-- Reduce the research pages from ten to six, the agent guide from nineteen
-  to nine and the logs from 1,462 to about 75 files. Older text stays in
+- Reduce the research pages from ten to five, the agent guide from twenty
+  to ten and the logs from 1,462 to about 75 files. Older text stays in
   Git at `0f961f8`. No firmware change (ADR-110).
 
 - Accept an `ID_920_923` Gateway record with `band_filter=0` when all
