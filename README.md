@@ -29,7 +29,7 @@ reporting period of the Client. An age of 1 means one period old.
 
 | | Question | Answer so far |
 |---|---|---|
-| RQ1 | Does choosing Clients from earlier poll results keep the data younger than a fixed rotation? | In the model yes, with every Client present: in all six scenarios of each of two planned studies, by 12.5 to 35.3 %, and in 46 of 48 scenarios of an unplanned grid, by 4.1 to 28.4 %. Without a duty limit the age was 0.7 to 3.6 instead of 0.8 to 4.4, at 1 % duty with 64 or 128 Clients 19.1 to 63.0 instead of 23.1 to 87.3. |
+| RQ1 | Does choosing Clients from earlier poll results keep the data younger than a fixed rotation? | In the model yes, with every Client present: in all six scenarios of each of two planned studies, by 12.5 to 35.3 %, and in 46 of 48 scenarios of an unplanned grid, by 4.1 to 28.4 %. |
 | RQ2 | What does it cost? | The longest wait for a poll about doubles: 86 sent frames instead of 43 with 128 Clients at SF7. Clients transmit more. Clients that stay off made the data of the others older than with the rotation in 8 of 18 scenarios. |
 | RQ3 | When does the learned rate help as a weight? | In the model mainly when reporting periods differ and no duty limit applies, and there it raises the age in seconds. At 1 % duty with 64 or 128 Clients it did not help. |
 | RQ4 | Do the results hold on air? | NOT MEASURED |
@@ -259,10 +259,12 @@ Gateway and the other a Client. The [setup guide](docs/en/BENCH_RUNBOOK.md)
 covers credentials, flashing and the first delivery. To use Freshness Mode,
 build `heltec_freshness` for the Gateway.
 
-No board is needed to repeat the results. This command prints the main table
-from the recorded runs:
+No board is needed to repeat the results. These commands print the two planned
+studies and the grid from the recorded runs:
 
 ```sh
+python -m tools.baseline_study summary
+python -m tools.second_study summary
 python tools/scheduler_comparison.py
 ```
 
