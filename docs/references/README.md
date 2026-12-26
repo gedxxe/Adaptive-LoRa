@@ -69,6 +69,24 @@ This is not a systematic review. IEEE Xplore, Scopus, Web of Science and the
 ACM Digital Library were not searched, no protocol was fixed before the
 search, and one reader selected the papers.
 
+### Reading still needed
+
+The report cites peer-reviewed work, except for two details from one M.S. thesis
+that is marked there. Before a submission the following texts must be read in
+full:
+
+- Only the abstract was read: Balci et al. (ICNC 2025), Metin et al. (SIU
+  2025), Shinko et al. (2026), Yavascan et al. (ICNC 2024), Huang et al. (TMC
+  2024), Aion (TMC 2024), Cho and Garcia-Molina (2003), Jiang (ITC 2020),
+  TS-LoRa (2020), RTPL (2024), Jeon and Jeong (2020), Farhad et al. (CCNC 2023).
+- Only a part was read: Ngo et al. (Sensors 2026).
+- Only the bibliographic record was checked: Kosta et al. (2017), Whittle
+  (1988), Papadimitriou and Tsitsiklis (1999), Hevner et al. (2004), Peffers et
+  al. (2007), Petticrew and Roberts (2006).
+- TS-VP-LoRa (2022) and ATS-LoRa (2024) are cited for the frame design only.
+- All other works were searched for the points that the report uses and not read
+  from start to end.
+
 ## Hardware
 
 - [Semtech SX1262 product page and datasheet](https://www.semtech.com/products/wireless-rf/lora-connect/sx1262)

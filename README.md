@@ -38,22 +38,23 @@ reporting period of the Client. An age of 1 means one period old.
 
 Adaptive-LoRa fills each radio frame with a whole group of Clients, and it
 learns whom to choose from polls in which silence can mean two things: the
-Client had nothing to send, or it was not heard. Earlier systems that learn
-from polls ask one source at a time over Wi-Fi. Earlier LoRa schedules fill
-whole frames but must be told the traffic. This project joins the two for a
-Gateway with a single radio.
+Client had nothing to send, or it was not heard. Learning from polls is known
+from Wi-Fi, where [WiFresh (2021)](https://doi.org/10.1109/ICCCN52240.2021.9522228)
+asks one source at a time. Filling whole LoRa frames is known from
+[LoRaHART (2025)](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10), which must be told the
+reporting periods. This project joins the two for a Gateway with one radio.
 
 1. **It learns two things from one poll.** Whether a Client asks for a slot
    shows how often it has data. Whether its data then arrive shows how good
-   its delivery is. Clients send nothing extra. The closest work,
-   [Balcı (2025)](https://open.metu.edu.tr/handle/11511/112972), learns one mixed value for each source, and
-   [WiFresh (2021)](https://doi.org/10.1109/ICCCN52240.2021.9522228) needs an empty reply to tell the cases apart.
+   its delivery is. Clients send nothing extra. WiFresh needs an empty
+   reply to tell silence from loss. The closest work,
+   [Balci et al. (2025)](https://doi.org/10.1109/ICNC64010.2025.10993516), schedules
+   Wi-Fi boards with a multi-armed bandit. It is not made for LoRa frames.
 2. **It chooses the group inside the real frame.** Signed control packets,
    retries, each Client's own speed and the airtime limit are counted before
    anything is sent. [Li et al. (2019)](https://doi.org/10.1109/INFOCOM.2019.8737437) choose
    groups without losses or control cost, and
-   [LoRaHART (2025)](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10) needs known periods and a
-   gateway that receives several signals at once.
+   LoRaHART uses a gateway that receives several signals at once.
 3. **No Client is forgotten.** Within a Gateway session every Client is polled
    again within $`R+N-1`$ sent frames, however wrong the estimates are.
 4. **The evaluation shows where learning stops helping.** It runs the selection
