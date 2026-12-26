@@ -720,9 +720,9 @@ multiple comparisons. Launch delays of 8 to 40 ms change the mean ages by about
 | Launch 120 ms late | 0.939 | 0.762 | −0.177 [−0.191, −0.163] | 0.545, 0.813 |
 | Two Clients blocked for 10 frames | 0.828 | 0.691 | −0.137 [−0.165, −0.109] | 0.616, 0.937 |
 
-**Answer.** Both plans compared the modes with all Clients present and specified
-no formal hypothesis for that comparison. Freshness Mode was 12.5 to 35.3 %
-younger across the 12 scenarios. Iteration 066 agrees in 13 of 14 distinct
+**Answer.** Hypothesis 1 is supported against Rotation Mode in the 12 planned
+scenarios, with an age 12.5 to 35.3 % lower. Both plans contained this comparison
+but named no formal hypothesis for it. Iteration 066 agrees in 13 of 14 distinct
 scheduling scenarios, and so do the host tests. Hypothesis 1 is not supported at
 10 % duty. Freshness Mode is not the best rule: `MW_PERIOD` was younger in all six
 planned scenarios and `MAX_NORM_AGE`, which also knows the periods, in 6 of 14.
@@ -1016,7 +1016,7 @@ The table holds for the modeled traffic and links and not for a site.
 | Situation | Mode | Reason |
 |---|---|---|
 | All Clients fit in one frame | Either | Both choose the same group with the default settings. |
-| More Clients than fit, all reachable, mean age matters | Freshness Mode | Lower age than Rotation Mode in all 12 planned scenarios. In the separate [iteration 068 model](#a-signed-frame-with-less-control) with fixed SFs and no clock drift, a signed fixed calendar gave younger data than Freshness Mode. |
+| More Clients than fit, all reachable, mean age matters | Freshness Mode | Lower age than Rotation Mode in all 12 planned scenarios. In the separate [iteration 068 model](#a-signed-frame-with-less-control) with fixed SFs and no clock drift, a signed fixed calendar gave younger data than Freshness Mode. It is not in the firmware. |
 | The longest wait must be short and easy to state | Rotation Mode | At most $`N`$ sent frames against $`R^{*}+N-1`$ |
 | Some Clients may stay away for good, no duty limit | Rotation Mode, or remove them from the registry | The live data were older with Freshness Mode in 7 of 9 such scenarios. |
 | Tested early absences of 6 h | Rotation Mode in the two 16-Client scenarios without a duty limit, Freshness Mode in the other tested cases | During these absences, data were older with Freshness Mode only in the two 16-Client scenarios without a duty limit. |
