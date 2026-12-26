@@ -100,6 +100,10 @@ class ConsistencyTests(unittest.TestCase):
         self.expect("VERIFY.md: unknown build environment native_missing", "VERIFY.md: the monitor speed is",
                     "command names the missing tool tools/no_such_tool.py", "secure_provision.py has no option --chekc")
 
+    def test_a_command_in_a_table_is_checked(self):
+        self.mutate("docs/agents/VERIFY.md", "`pio run -e heltec_freshness`", "`pio run -e heltec_missing`")
+        self.expect("VERIFY.md: unknown build environment heltec_missing")
+
     def test_command_lines_drop_prompt_and_comment(self):
         self.assertEqual(["pio run -e native", "python -m tools.x --a"],
                          commands("```sh\n$ pio run -e native  # build\necho pio\npython -m tools.x --a\n```\npio run -e no\n"))
@@ -132,7 +136,25 @@ class ConsistencyTests(unittest.TestCase):
         self.expect("STATE.md: Last iteration must be", "STATE.md: Firmware must be `9.9.9`",
                     "STATE.md: Last error entry must be ERR-997")
 
+    def test_an_error_table_needs_a_defined_bench_item(self):
+        self.mutate(ERROR_LOG, "| B1 | ERR-085", "| B99 | ERR-085")
+        self.expect(f"{ERROR_LOG}: open item B99 is not in docs/agents/STATE.md")
+
+    def test_index_status_follows_the_error_tables(self):
+        self.mutate(ERROR_LOG, "| ERR-093 | A failed Grant aged an active Client toward the idle reset | bench |",
+                    "| ERR-093 | A failed Grant aged an active Client toward the idle reset | closed |")
+        self.mutate(ERROR_LOG, "| Build tools require cache/process access outside sandbox | closed |",
+                    "| Build tools require cache/process access outside sandbox | done |")
+        self.expect("ERR-093 has the status closed and is in ['bench']", "ERR-001 has the status done")
+
     # Agent guide and status
+
+    def test_state_names_wire_schedule_and_the_owner_of_board_work(self):
+        self.mutate(AGENT_STATE, "| Wire version | `7` |", "| Wire version | `99` |")
+        self.mutate(AGENT_STATE, "| Schedule revision | `4` |", "| Schedule revision | `3` |")
+        self.mutate(AGENT_STATE, "| Work on boards | Owner |\n", "")
+        self.expect("Wire version must be `7`, found `99`", "Schedule revision must be `4`, found `3`",
+                    "Work on boards must be Owner, found nothing")
 
     def test_agent_pages_need_the_index_and_reading_order(self):
         self.write("docs/agents/EXTRA.md", "# Extra\n")
@@ -180,6 +202,12 @@ class ConsistencyTests(unittest.TestCase):
     def test_freshness_environment_keeps_default_firmware_settings(self):
         self.mutate("platformio.ini", "-DADAPTIVE_LORA_SCHEDULER=1", "-DADAPTIVE_LORA_SCHEDULER=0")
         self.assertTrue(any("heltec_freshness must inherit the default" in e for e in check(self.root)))
+
+    def test_option_defaults_in_the_source_are_fixed(self):
+        self.mutate("src/common/protocol/freshness_scheduler.h", "#define ADAPTIVE_LORA_SCHEDULER 0",
+                    "#define ADAPTIVE_LORA_SCHEDULER 1")
+        self.mutate("src/app/adr_policy.h", "#define ADAPTIVE_LORA_SF10_RETRY 0", "#define ADAPTIVE_LORA_SF10_RETRY 1")
+        self.expect("the default of ADAPTIVE_LORA_SCHEDULER must be 0", "the default of ADAPTIVE_LORA_SF10_RETRY must be 0")
 
     def test_default_environment_cannot_silently_select_freshness(self):
         self.mutate("platformio.ini", "-Werror", "-Werror\n    -D ADAPTIVE_LORA_SCHEDULER=1")

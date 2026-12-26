@@ -170,7 +170,10 @@ index of the older ones. The full text of iterations 000 to 085 is in the
   to 25.6 %. Even spacing and packing are candidate causes. No experiment
   separated them.
 - A rerun with slot times keeps the counts and the direction of these
-  results. [Report](../../logs/test/iteration-087-slot-times.log) ·
+  results. Correction of 2026-12-26: the rerun keeps the 46 scenarios with a
+  lower and 2 with a higher mean age. The demand weight raised the age with
+  the interval above zero in 10 of 16 scenarios, not 11, and the gain over
+  the rotation is 17.7 to 26.1 %. Both logs stay. [Report](../../logs/test/iteration-087-slot-times.log) ·
   [Rows](../../logs/test/iteration-087-slot-times-raw.csv.gz)
 - Instrumented runs of the corrected model, ten seeds for each of four
   duty-limited scenarios, give a likely cause for the low closed form

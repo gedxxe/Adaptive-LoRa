@@ -96,7 +96,8 @@ Beacon. This is the shortest wait without collisions after a restart.
 ## ADR-054 — Reproducible images and a build-time rotation check
 
 Builds of one commit gave different images because of embedded times.
-`tools/reproducible_build.py` sets `SOURCE_DATE_EPOCH` to the commit time. A
+`tools/reproducible_build.py` sets `SOURCE_DATE_EPOCH` to the commit time,
+unless it is set already. A source archive without Git embeds its build time. A
 build-time assertion shows that one Client with the largest payload and SF
 fits a frame, so no registry position can block the sweep. Every source file
 has an SPDX line.
@@ -104,7 +105,7 @@ has an SPDX line.
 ## ADR-056 — One firmware image: wire v7 with build options
 
 Several images with different wire versions confused operators. The tree
-builds one image with wire v7 for every board. Variants are compile-time
+has one wire version, v7, and each build gives one image for both roles. Variants are compile-time
 options that serial status reports. The plaintext images (wire v1, v2, v3,
 v5, v6) exist only in the tag `v0.2.0-alpha.7`.
 
@@ -151,7 +152,8 @@ of this decision was replaced by schema 3 (ADR-065).
 
 Modules had upward and circular includes (ERR-100). The layers are config,
 protocol, settings, radio, diagnostics, app and entry. Includes point down.
-SDK headers stay in the adapters. `tools/test_architecture.py` checks this.
+SDK headers stay in the adapters and in `Esp32Firmware`, which connects them.
+`tools/test_architecture.py` checks this.
 
 ## ADR-065 — A regional RF profile gates every transmission
 
@@ -181,12 +183,13 @@ records within 32 sequence numbers. Application formats stay out of the core.
 
 Resets in a loop had no pause (ERR-104). From the third abnormal reset in a
 row the radio waits 30 s, doubling to 15 min, while the console answers. A
+power-on reset never waits. A
 faulty radio restarts a bounded number of times, then once per 300 s. Its
 restart keeps the airtime account. There is one Gateway and no redundancy.
 
 ## ADR-069 — Beacon lattice and Beacon freshness (schedule revision 3)
 
-A replayed Beacon could move a Client's calendar (ERR-103). Frame N starts at
+A replayed Beacon could move a Client's calendar (ERR-103). Frame N is planned at
 first + (N − 1) × 15 s, and the number advances also when a frame is
 deferred. A Client accepts a Beacon of its session only within 80 ms plus
 100 ppm of the gap from the expected time, checked before the signature. The
@@ -198,8 +201,8 @@ off from 1 to 16 periods. The drift is NOT MEASURED.
 An SF9 Request reaches less far than SF10 DATA (ERR-102). A Client with SF10
 DATA sends its Request at SF10. A position that is silent in two polls gets
 an SF10 Request slot for eight polls after a Request arrives there. The slots
-cost calendar time. Under `ID_920_923` one Client at 32 B is polled every
-450 s instead of 400 s. Beacon, Grant and bitmaps stay at SF9, because SF10
+cost calendar time. Under `ID_920_923` the calculated poll interval of one
+Client at 32 B is 450 s instead of 400 s. Beacon, Grant and bitmaps stay at SF9, because SF10
 control costs 81 % more Gateway airtime.
 
 ## ADR-071 — Ordered Gateway sessions and a saved Client session floor
@@ -207,7 +210,9 @@ control costs 81 % more Gateway airtime.
 Beacons of an older session could draw Requests (ERR-105). The Gateway takes
 the next session number from `alora_ses` and saves it before its first
 Beacon. A Client saves the highest confirmed number and refuses lower ones,
-also after a reset. If the Gateway cannot save, it stays silent.
+also after a reset. If the Gateway cannot save, it stays silent. If a Client
+cannot save, the number is lost at its next reset. A Client that never
+confirmed a session still answers a replayed Beacon.
 `--replace` clears the number, so a Gateway of a live generation needs
 `--gateway-session-floor`.
 
@@ -258,8 +263,8 @@ or `adapted`.
 ## ADR-077 — Continuous integration and release gates
 
 GitHub Actions runs the checks on each pull request, the slow ones at night,
-and packages a version tag as a prerelease. Actions, packages and downloaded
-tools are fixed by digest. A failing check is repaired, never skipped. CI
+and packages a version tag as a prerelease. Actions are fixed by commit, locked
+Python packages and downloaded archives by digest. A failing check is repaired, never skipped. CI
 proves nothing about hardware. Branch rules are the owner's.
 [CI](CI.md)
 
@@ -267,12 +272,13 @@ proves nothing about hardware. Branch rules are the owner's.
 
 With 128 Clients a climb from SF7 took too many polls (ERR-117). When only the
 SF10 Request slot reached the Gateway and the session has no delivery, the
-DATA trial starts at SF10.
+DATA trial starts at SF10, unless ADR-081 keeps the SF.
 
 ## ADR-079 — Unconfirmed Beacon anchors give way to earlier live frames
 
 A stale copy of a Beacon could lock a reset Client out (ERR-119). A reference
-time that no Grant confirmed gives way to a newer Beacon that starts earlier.
+time that no Grant confirmed gives way to a newer Beacon of the same session
+that starts earlier than predicted, by more than the tolerance.
 The Client sends no Request in that frame and joins one period later. A
 confirmed reference stays strict.
 
@@ -280,22 +286,28 @@ confirmed reference stays strict.
 
 Freshness Mode was worse than Rotation Mode under a 10 % limit, because a
 productive frame costs a Grant and four bitmaps.
-`ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` divides the index by control airtime.
-It did not meet its criterion at 10 % (+0.031 against Rotation Mode, interval
-includes zero). The default stays `0`.
+`ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` acts only when the limit can bind and the
+credit left does not cover a full group. It then shortens the group: of the
+prefixes in index order it takes the one with the largest summed gain per
+expected Gateway airtime. Mode `1` uses the gain in squared age, mode `2` in
+age. Overdue Clients still come first. Mode `1` did not meet its criterion at
+10 % (+0.031 against Rotation Mode, interval includes zero) and mode `2` was
+worse. The default stays `0`.
 
 ## ADR-081 — A boosted Request with an SF9 margin keeps the session's SF
 
 Clients that only had no sample started at SF10 (ERR-121). A Request in an
-SF10 slot with at least −8.5 dB SNR would also have arrived at SF9, so the
-session keeps its SF. Below that value ADR-078 applies. The threshold is NOT
-MEASURED.
+SF10 slot with an SNR of at least −8.5 dB, the provisional SF9 threshold plus
+4 dB margin, is assumed to be decodable at SF9 too. The session then keeps its
+SF. Below that value or without an SNR, ADR-078 applies. The assumption is not
+checked on boards (B4).
 
 ## ADR-082 — Suppress SDK core dumps with linker wrappers
 
 The prebuilt SDK writes stacks to plaintext flash after a crash (ERR-108).
 The linker replaces its two core dump functions with empty ones and fails if
 the dump code is linked. Diagnosis uses the reset reason and the serial log.
+A crash on a board is not tested.
 
 ## ADR-083 — Count position turns on completed Beacons
 
@@ -306,7 +318,7 @@ Beacon was sent.
 ## ADR-084 — Apply reviewed profile limits and settle transmit charges
 
 The rolling airtime check is made at packet start. The pending packet is
-reserved apart and charged at completion. A packet that expires before SET_TX
+reserved outside the window's history and charged at completion. A packet that expires before SET_TX
 is not charged. The FHSS and EU 868 profiles are at revision 2, and this board
 cannot use them.
 
@@ -333,7 +345,8 @@ edges alone qualify only for schedule timing. ERR-139 stays open until B10.
 A late charge could break the airtime limit after admission (ERR-139,
 ERR-145). Each transmission reserves its nominal airtime plus the 2 s TX
 timeout before the radio is touched. Success reduces the charge to the
-measured interval. An uncertain start, a timeout or a failed end keeps the
+interval from the start call to standby, a software time and not the RF
+duration. An uncertain start, a timeout or a failed end keeps the
 maximum, also after a radio restart. A failure before SET_TX refunds it.
 
 ## ADR-095 — Keep scheduled SET_TX dispatch outside RadioLib's BUSY wait
@@ -353,9 +366,9 @@ again with the same identity.
 ## ADR-097 — Refuse ambiguous preflash replacement
 
 The installer could overwrite data that it did not understand (ERR-149). It
-refuses unknown data, invalid entries, a lower session number and a change of
-identity without explicit permission. A dry run makes the same checks. Every
-byte is compared after the write.
+refuses unknown data and invalid entries, a lower session number for the same
+identity and signing key, and a change of identity without explicit
+permission. A dry run makes the same checks. Every byte is compared after the write.
 
 ## ADR-098 — Report a uniform rolling cadence with reusable headroom
 
@@ -387,13 +400,14 @@ RAM; durable suppression belongs to the application.
 ## ADR-106 — Describe the selector by its poll evidence and hand over the managed delivery path
 
 The research title is Adaptive TDMA Group Selection from Poll Outcomes in
-Airtime-Constrained Single-Radio LoRa. An application needs its own durable
-sink and a stable record ID across the 16-bit sequence wrap. The Gateway
+Airtime-Constrained Single-Radio LoRa. An application that must store a sample
+before the ACK needs its own durable sink, and a record ID that stays unique
+across the 16-bit sequence wrap. The Gateway
 accepts only the three defined positive sink results.
 
 ## ADR-107 — Time-bounded OSV exceptions and weekly Python lock refresh
 
-A new advisory without a fix stopped all merges (ERR-162). An exception names
+An advisory without a fixed release failed the check (ERR-162). An exception names
 one advisory, package and version, has a reason and ends within 30 days. A
 stale or expired exception fails the check. The locks are refreshed weekly
 through a reviewed pull request. [CI](CI.md)
@@ -403,7 +417,8 @@ through a reviewed pull request. [CI](CI.md)
 Symbols had several meanings (ERR-163). Each symbol has one meaning in all
 pages and listings. Formulas use the forms that GitHub draws. Figures are
 drawn by code in one style, with values from the model or a named source.
-Records keep the notation they were written with.
+Records keep the notation they were written with. The checker tests the syntax,
+a reader the meaning.
 
 ## ADR-109 — Record the Gateway band filter declaration
 

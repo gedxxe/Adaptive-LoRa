@@ -43,6 +43,7 @@ AGENT_STATE = "docs/agents/STATE.md"
 # Steps 2 to 4 of the reading order. Step 1 is AGENTS.md and the guide itself.
 READING_ORDER = ("STATE.md", "REPO_MAP.md", "ROLES.md")
 STATUS = "docs/en/ASSURANCE.md"
+THREAT_MODEL = "docs/en/THREAT_MODEL.md"
 BUILD_MEMORY = "docs/en/BUILD_MEMORY.md"
 ERROR_LOG = "docs/en/ERROR_LOG.md"
 DECISIONS = "docs/en/DECISIONS.md"
@@ -76,6 +77,16 @@ APPROVED_SETTINGS = {
                                          "signingBudgetUs": "200000", "verificationBudgetUs": "300000"},
 }
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"
+# Fallback of each option macro: the default image has none of the experiments on (ERR-153).
+OPTION_DEFAULTS = {
+    "src/common/protocol/freshness_scheduler.h": {"SCHEDULER": "0"},
+    "src/app/multiclient_link.cpp": {"GATEWAY_DUTY_PRICING": "0"},
+    "src/app/adr_policy.h": {"REQUEST_SF_START": "0", "EARLY_DOWNSHIFT": "0", "SF10_RETRY": "0"},
+    "include/project_config.h": {"LOOP_WATCHDOG": "1"},
+}
+# Work that no agent may take over from the owner (AGENTS.md, boards and RF).
+BOARD_WORK_OWNER = "Owner"
+ERROR_STATUS = {"open", "bench", "closed", "superseded"}
 CODE = (".cpp", ".h", ".c", ".py", ".sh", ".ini", ".yml", ".ld")
 START = "<!-- current-state:start -->"
 END = "<!-- current-state:end -->"
@@ -140,8 +151,9 @@ def equations(text):
 
 
 def commands(text):
-    """Command lines of the fenced blocks, without prompt and comment."""
-    lines = []
+    """Command lines of the fenced blocks and table cells, without prompt and comment."""
+    lines = [span for line in split_fences(text)[0] if line.lstrip().startswith("|")
+             for span in re.findall(r"`([^`]+)`", line) if COMMAND.search(span)]
     for _, body in split_fences(text)[1]:
         for line in body.splitlines():
             line = re.sub(r"\s+#.*$", "", line.strip().removeprefix("$ "))
@@ -190,6 +202,20 @@ def record_numbers(root):
     return numbers
 
 
+def check_error_index(tables, index):
+    """The status of an index row agrees with the tables of open and of board errors."""
+    errors = []
+    current, _, board = tables.partition("\n## Fixed on the host")
+    listed = {"open": set(re.findall(r"^\| ERR-(\d+)", current, re.M)),
+              "bench": {number for cell in re.findall(r"^\| B[^|]*\|([^|]*)\|", board, re.M)
+                        for number in re.findall(r"ERR-(\d+)", cell)}}
+    for number, status in re.findall(r"^\| ERR-(\d+) \|.*\| *([^|]*?) *\|$", index.split("\n## ")[0], re.M):
+        where = {name for name, found in listed.items() if number in found}
+        if status not in ERROR_STATUS or where != {status} & set(listed):
+            errors.append(f"{ERROR_LOG}: ERR-{number} has the status {status} and is in {sorted(where) or 'no table'}")
+    return errors
+
+
 def check_records(root, numbers):
     """Each number exactly once, no gap, and no citation of a number or open item that does not exist."""
     errors = []
@@ -201,9 +227,10 @@ def check_records(root, numbers):
             errors.append(f"{name}: {kind} {number:03d} appears more than once")
         for number in sorted(set(found) & NEVER_ASSIGNED[kind]):
             errors.append(f"{name}: {kind} {number:03d} was never assigned")
-    items = {"H": set(), "TD": set()}
+    items = {"B": set(), "H": set(), "TD": set()}
     for heading in re.findall(r"^- \*\*(.+?)\*\*", (root / AGENT_STATE).read_text(encoding="utf-8"), re.M | re.S):
-        items["H"].update(re.findall(r"\bH(\d+)\b", heading))
+        for kind, number in re.findall(r"\b([BH])(\d+)\b", heading.split(".")[0]):
+            items[kind].add(number)
     items["TD"].update(re.findall(r"^\| TD(\d+) \|", (root / STATUS).read_text(encoding="utf-8"), re.M))
     known = {kind: set(found) | NEVER_ASSIGNED[kind] for kind, found in numbers.items()}
     for name in markdown_pages(root):
@@ -213,16 +240,23 @@ def check_records(root, numbers):
         for kind in ("ERR", "ADR"):
             for number in sorted({int(n) for n in re.findall(rf"\b{kind}-(\d{{3}})\b", text)} - known[kind]):
                 errors.append(f"{name}: {kind}-{number:03d} is not in the records")
-        if name in HISTORY or not name.startswith(("docs/", "README")):
+        if name == ERROR_LOG:  # Its two tables name open work, the entries are history.
+            text, _, index = text.partition("\n## Index")
+            errors.extend(check_error_index(text, index))
+        elif name in HISTORY or not name.startswith(("docs/", "README")):
             continue
+        if name == AGENT_STATE:  # "Open work" names the retired numbers.
+            text = re.sub(r"^## Open work\n.*?(?=^### )", "", text, flags=re.M | re.S)
         for kind, defined in items.items():
+            if kind == "B" and name == THREAT_MODEL:
+                continue  # B1 to B6 are trust boundaries there.
             for number in sorted(set(re.findall(rf"(?<![\w-]){kind}(\d+)\b", prose(text))) - defined, key=int):
-                home = AGENT_STATE if kind == "H" else STATUS
+                home = STATUS if kind == "TD" else AGENT_STATE
                 errors.append(f"{name}: open item {kind}{number} is not in {home}")
     return errors
 
 
-def check_agent_guide(root, firmware, environment, numbers):
+def check_agent_guide(root, firmware, environment, wire, schedule, numbers):
     """The reading order, page index and STATE table of docs/agents."""
     errors = []
     guide_path = root / AGENT_GUIDE
@@ -248,6 +282,9 @@ def check_agent_guide(root, firmware, environment, numbers):
     expected = {
         "Firmware": f"`{firmware}`",
         "Default build": f"`{environment}`",
+        "Wire version": f"`{wire}`",
+        "Schedule revision": f"`{schedule}`",
+        "Work on boards": BOARD_WORK_OWNER,
         "Last iteration": f"{iteration:03d}",
         "Last error entry": f"ERR-{fault:03d}",
         "Last decision": f"ADR-{decision:03d}",
@@ -531,6 +568,14 @@ def check_build(root, config):
     if (f'kNvsPartition[] = "{label}";' not in header
             or not re.search(rf'^PARTITION_LABEL = "{label}"', provision, re.M)):
         errors.append(f"project_config.h and secure_provision.py: the NVS partition label must be {label}")
+    for name, options in OPTION_DEFAULTS.items():
+        source = (root / name).read_text(encoding="utf-8")
+        for option, value in options.items():
+            if re.findall(rf"^\s*#\s*define ADAPTIVE_LORA_{option} +(\S+)", source, re.M) != [value]:
+                errors.append(f"{name}: the default of ADAPTIVE_LORA_{option} must be {value}")
+    if "enum class SchedulerRule : uint8_t { ROTATION = 0, FRESHNESS = 1 };" not in (
+            root / "src/common/protocol/freshness_scheduler.h").read_text(encoding="utf-8"):
+        errors.append("freshness_scheduler.h: ROTATION must be 0 and FRESHNESS 1")
     errors.extend(check_provisioning_limits(root, provision))
     errors.extend(check_regional_profiles(root))
     firmware_macros = source_macros(root, ("src", "include"))
@@ -600,7 +645,7 @@ def check(root):
     monitor = config[f"env:{FIRMWARE_ENV}"].get("monitor_speed", "") if FIRMWARE_ENV in environments else ""
     numbers = record_numbers(root)
     errors.extend(check_records(root, numbers))
-    errors.extend(check_agent_guide(root, firmware, FIRMWARE_ENV, numbers))
+    errors.extend(check_agent_guide(root, firmware, FIRMWARE_ENV, wire, schedule, numbers))
     errors.extend(check_links(root))
     errors.extend(check_commands(root, environments, monitor))
     errors.extend(check_translations(root))

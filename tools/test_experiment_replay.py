@@ -2,6 +2,7 @@
 """The archived experiment evidence reproduces the published summaries."""
 import contextlib
 import io
+import re
 import sys
 import tempfile
 import unittest
@@ -35,21 +36,27 @@ class ReplayTests(unittest.TestCase):
         published = (LOGS / "iteration-066-results-summary.txt").read_bytes()
         self.assertEqual(published, self._render_model_summary("066").encode("utf-8"))
 
-    def test_iteration_067_keeps_the_model_conclusions(self):
-        """The rerun on the integrated source changed ALOHA under a duty limit and nothing else."""
+    def test_iteration_067_changes_six_values(self):
+        """The rerun on the integrated source changed ALOHA under a duty limit and nothing else.
+
+        Its run archive is not in the tree. The replay is in git show 0f961f8:tools/test_experiment_replay.py.
+        """
         before = (LOGS / "iteration-066-results-summary.txt").read_text(encoding="utf-8").splitlines()
         after = (LOGS / "iteration-067-results-summary.txt").read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(before), len(after))
-        section, changed = "", []
-        for old, new in zip(before, after):
-            if " on " in old and old.startswith("  ") and not old.startswith("    "):
-                self.assertEqual(old, new)
-                section = old.strip().split(" on ")[0]
-            elif old != new:
-                self.assertEqual(old.split(":")[0], new.split(":")[0])
-                self.assertRegex(old, "profile=(ID_920_923|model_10000)")
-                changed.append(section)
-        self.assertEqual(["FIXED_LINK/FRESHNESS - FIXED_LINK/ALOHA"] * 6, changed)
+        changed = {number: new.split(": ", 1)[1] for number, (old, new) in enumerate(zip(before, after), 1) if old != new}
+        self.assertEqual({
+            178: "n=50 a=53.07 b=2.338 d=50.73 [48.49, 52.97]",
+            179: "n=60 a=8.058 b=1.331 d=6.727 [6.075, 7.379]",
+            180: "n=60 a=8.058 b=1.331 d=6.727 [6.075, 7.379]",
+            304: "n=50 a=0.01042 b=0.358 d=-0.3476 [-0.3578, -0.3374]",
+            305: "n=60 a=0.08842 b=0.7368 d=-0.6483 [-0.6723, -0.6243]",
+            306: "n=60 a=0.08842 b=0.7368 d=-0.6483 [-0.6723, -0.6243]",
+        }, changed)
+        for number in changed:
+            self.assertEqual(before[number - 1].split(": ")[0], after[number - 1].split(": ")[0])
+            section = next(line for line in reversed(after[:number]) if re.match(r"  \S.* on ", line))
+            self.assertIn("FIXED_LINK/FRESHNESS - FIXED_LINK/ALOHA on ", section)
 
     def _assert_host_summary(self, iteration):
         prefix = f"iteration-{iteration}-host"
