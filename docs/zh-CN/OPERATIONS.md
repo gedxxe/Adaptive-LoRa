@@ -418,7 +418,7 @@ reboot
 | ID | 需要 | 步骤 | 通过条件 |
 |---|---|---|---|
 | A1 | 使循环停止的装置 | 连续三次看门狗复位 | 第三次启动显示 `mode=RESTART_HOLD`，`hold_ms` 从 30,000 递减，控制台 1 s 内应答，30 s ± 1 s 后出现 `RADIO_INIT` |
-| A2 | 使 SX1262 保持复位或 BUSY 为高的装置 | 启动已配置的板卡 | `RADIO_INIT` 的 `result=failed`，`mode=RADIO_FAULT`，控制台可用。三次 `RADIO_RESTART` 的 `result=failed`，第三次在 `RADIO_INIT` 之后 8 至 75 s，该范围为临时验收限值，待按 [STATE B1（英文）](../agents/STATE.md#on-boards) 实测检测耗时。计划等待共 8 s，检测耗时尚未测量（ERR-098）。然后为 `RADIO_DEGRADED`，两次尝试至少相隔 300 s，无看门狗复位。 |
+| A2 | 使 SX1262 保持复位或 BUSY 为高的装置 | 启动已配置的板卡 | `RADIO_INIT` 的 `result=failed`，`mode=RADIO_FAULT`，控制台可用。三次 `RADIO_RESTART` 的 `result=failed`，第三次在 `RADIO_INIT` 之后 8 至 75 s，该范围为临时验收限值，待按 [STATE B6（英文）](../agents/STATE.md#on-boards) 实测检测耗时。计划等待共 8 s，检测耗时尚未测量（ERR-098）。然后为 `RADIO_DEGRADED`，两次尝试至少相隔 300 s，无看门狗复位。 |
 | A3 | 具有持久存储的应用 | 通信期间十次切断网关电源 | 每条记录保存一次，没有缺失，`store_errors=0` |
 | A4 | 两块板 | 关闭网关 3 min | 每个客户端在 135 s 内显示 `LINK_LOST`，网关恢复前不开始发射 |
 | A5 | 两个客户端 | 拔掉一个 | 8 次轮询内出现 `PEERS_UNREACHABLE` 及其 ID，另一个客户端继续交付 |
