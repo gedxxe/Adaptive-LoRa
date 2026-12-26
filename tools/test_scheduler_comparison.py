@@ -3,11 +3,12 @@
 import json
 import math
 import random
-import re
 import statistics
 import unittest
 
 import scheduler_comparison as comparison
+from test_experiment_report_tables import GRID_REPORT, FRESH, ROT, interval, tables
+from tools.experiments.stats import holm_bonferroni, wilcoxon_signed_rank
 
 ROOT = comparison.ROOT
 PAGE = ROOT / "docs/research/README.md"
@@ -71,19 +72,9 @@ class SchedulerComparisonTest(unittest.TestCase):
         self.assertAlmostEqual(comparison.learned_load(1e6, 0.808), -math.log(1 - 0.808))
 
     def test_report(self):
-        text = comparison.report(self.rows)
-        for printed in ("all: median |error| 5.2 %", "range -21.5 to -0.2 %",
-                        "lower mean age with FRESHNESS: 46 of 48, interval below 1: 46, above 1: 2",
-                        "gain -1.9 to 28.4 %", "gain 7.7 to 16.9 %", "gain 12.4 to 22.1 %", "gain 16.5 to 28.4 %",
-                        "rate weight -1.7 to +0.6 points", "below 0 in 10 of 16, above 0 in 0",
-                        "1 % duty, 64 and 128 Clients: MAX_AGE minus FRESHNESS -3.0 to +2.0 % of the age of FRESHNESS, "
-                        "median -1.4 %, mean lower in 11, interval below 0 in 8, above 0 in 2",
-                        "longest gap 5.1 h with ROTATION and 10.1 h with FRESHNESS",
-                        "longest gap 43 sent frames with ROTATION and 86 with FRESHNESS, bound 213",
-                        "known periods 29.4 to 41.0 % below", "SF7: gain +16.5 to +20.2 %, spacing 18.9 to 18.9 %, "
-                        "allocation 0.0 to 34.7 %, poll rate -0.1 to 2.2 %"):
-            with self.subTest(printed=printed):
-                self.assertIn(printed, text)
+        log = GRID_REPORT.read_text(encoding="utf-8")
+        _, output = log.rsplit("\n$ ", 1)
+        self.assertEqual(output.split("\n", 1)[1], comparison.report(self.rows))
 
     def test_claim_quotes_the_closed_form(self):
         plan = json.loads((ROOT / "tools/experiments/claims.json").read_text(encoding="utf-8"))
@@ -103,43 +94,30 @@ class SchedulerComparisonTest(unittest.TestCase):
         self.assertIn(comparison.VERSION, page)
         self.assertIn(comparison.RAW.name, page)
 
-    def test_page_quotes_the_report(self):
-        """Every range, count and gap that the page takes from the grid is computed again from the rows."""
-        page = " ".join(PAGE.read_text(encoding="utf-8").split()).replace("\N{MINUS SIGN}", "-")
-        text = comparison.report(self.rows)
-        quoted = ["R^{*}+N-1`$ sent frames", re.search(r"interval below 1: (\d+)", text).group(1) + " of 48", "4.1 to 28.4 %"]
-        quoted += re.findall(r"scenarios, load .*?gain (-?[\d.]+ to [\d.]+ %)", text)
-        quoted += re.findall(r"scenarios, load .*?rate weight ([+-][\d.]+ to [+-][\d.]+) points", text)
-        quoted += [f"| {n}, SF7 | {rotation} | {freshness} | {bound} |" for n, rotation, freshness, bound in re.findall(
-            r"(\d+) Clients, SF7: longest gap (\d+) sent frames with ROTATION and (\d+) with FRESHNESS, bound (\d+)", text)]
-        quoted += [f"{hours} h" for hours in re.search(
-            r"longest gap ([\d.]+) h with ROTATION and ([\d.]+) h with FRESHNESS", text).groups()]
-        self.assertEqual(16, len(quoted))
-        for name in (("16", "no duty", "POISSON", "SF7"), ("16", "no duty", "POISSON", "MIXED"),
-                     ("64", "no duty", "TWO_CLASS", "MIXED"), ("128", "no duty", "TWO_CLASS", "SF7"),
-                     ("128", "1 % duty", "TWO_CLASS", "SF7"), ("128", "1 % duty", "TWO_CLASS", "MIXED")):
-            rotation, freshness = re.search(
-                rf"^{' '.join(name)} +[\d.]+ +([\d.]+) +[\d.]+ +[+-][\d.]+ +([\d.]+) ", text, re.M).groups()
-            quoted.append(f"| {rotation} | {freshness} |")
-        for value in quoted:
-            with self.subTest(value=value):
-                self.assertIn(value, page)
-
-    def test_readmes_give_the_ages_of_the_grid(self):
-        ages = {}
-        for clients, duty, rotation, freshness in re.findall(
-                r"^(\d+) (no|1 %) duty \S+ \S+ +[\d.]+ +([\d.]+) +[\d.]+ +[+-][\d.]+ +([\d.]+) ",
-                comparison.report(self.rows), re.M):
-            group = ages.setdefault((duty, duty != "no" and clients == "16"), ([], []))
-            group[0].append(float(freshness))
-            group[1].append(float(rotation))
-        self.assertEqual([24, 8, 16], [len(group[0]) for group in ages.values()])
-        for name, to in (("README.md", "to"), ("README.zh-CN.md", "\u81f3")):
-            text = (ROOT / name).read_text(encoding="utf-8")
-            for group in ages.values():
-                cells = " | ".join(f"{min(values):.3f} {to} {max(values):.3f}" for values in group)
-                with self.subTest(page=name, cells=cells):
-                    self.assertIn(cells, text)
+    def test_sensitivity_section_matches_the_grid(self):
+        page = PAGE.read_text(encoding="utf-8").split("### Sensitivity: fixed SFs", 1)[1].split("### RQ4.", 1)[0]
+        page = " ".join(page.replace("\N{MINUS SIGN}", "-").split())
+        runs = tables.grid()
+        paired = {key: tables.paired(run, FRESH, ROT, "mean_norm_age", comparison.SEEDS)
+                  for key, run in runs.items()}
+        adjusted = dict(zip(paired, holm_bonferroni([wilcoxon_signed_rank(values)[0] for values in paired.values()])))
+        poisson = (16, "US_FCC_15_249", "POISSON", "SF7")
+        self.assertIn(f"by +{interval(paired[poisson])}", page)
+        self.assertIn(f"(p = {adjusted[poisson]:.3f})", page)
+        lower = sum(p < 0.05 and statistics.fmean(paired[key]) < 0 for key, p in adjusted.items())
+        self.assertIn(f"the other {lower} lower ages remain", page)
+        rotation, freshness = (max(row[f"gap_{name}"] for row in self.rows) for name in ("rotation", "freshness"))
+        self.assertIn(f"{rotation:.0f} sent frames with Rotation Mode and {freshness:.0f} with Freshness Mode", page)
+        rotation, freshness = (max(row["gap_h"][policy] for row in self.rows if row["duty"]) for policy in (ROT, FRESH))
+        self.assertIn(f"it lasted {rotation:.1f} h and {freshness:.1f} h", page)
+        errors = {duty: [100 * (row["closed"] / row["rotation"] - 1) for row in self.rows if row["duty"] == duty]
+                  for duty in (0, 1)}
+        self.assertIn(f"off by {min(errors[0]):+.1f} to {max(errors[0]):+.1f} %", page)
+        self.assertIn(f"by {-max(errors[1]):.1f} to {-min(errors[1]):.1f} %, median {-statistics.median(errors[1]):.1f} %", page)
+        reference = {duty: [100 * (1 - row["reference"] / row["freshness"]) for row in self.rows if row["duty"] == duty]
+                     for duty in (0, 1)}
+        self.assertIn(f"was {min(reference[1]):.1f} to {max(reference[1]):.1f} % below", page)
+        self.assertIn(f"between {-min(reference[0]):.1f} % above and {max(reference[0]):.1f} % below", page)
 
 
 if __name__ == "__main__":
