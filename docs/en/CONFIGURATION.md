@@ -283,11 +283,21 @@ with the same options and record them with the run.
 
 <a name="duty-cycle-pricing"></a>
 
-**Duty-cycle pricing.** It acts when the remaining duty-cycle time is below
-that of five eight-Client frames, for a 1 h window. Positions keep the order
+**Duty-cycle pricing.** With the option on in Freshness Mode, it acts only
+while all of these hold:
+
+- the duty-cycle limit of the window is too small for an eight-Client frame
+  in every 15 s period;
+- the unused part of this limit is below the Gateway transmit time of five
+  eight-Client frames, for a 1 h window;
+- the available airtime minus a reserve of 2 s is enough for a one-Client
+  frame.
+
+Otherwise Freshness Mode selects the group as usual. Positions keep the order
 of Freshness Mode: overdue first, then by gain. The Gateway adds them one by
-one while the group fits the frame and the remaining time, and scores each
-group so far. The score is the sum of the gains divided by the expected
+one and skips a position that does not fit the 15 s frame. It stops at the
+first group that needs more than the available airtime minus 2 s, and scores
+each group before that. The score is the sum of the gains divided by the expected
 Gateway transmit time: the Beacon, plus the probability that at least one
 Request arrives times the Grant and four bitmaps. The group with the most
 overdue positions wins, then the highest score. The airtime check of the

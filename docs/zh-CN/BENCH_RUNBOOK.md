@@ -98,17 +98,19 @@
    它会输出版本号，此工具链为 5.3.0。文件不存在时，用 `pio system info` 查看 PlatformIO Core Directory，
    并填入 `PLATFORMIO_CORE_DIR`。
 
-3. 只连接要烧录的板卡，并检查它。
+3. 关闭所有串口监视器，因为这些工具需要端口。只连接要烧录的板卡，并检查它。
 
    ```sh
    esppython -m esptool --port COMx flash-id
    esppython -m esptool --port COMx get-security-info
    ```
 
-   只有 ESP32-S3、8 MB 闪存、Secure Boot 和闪存加密均未开启时才继续。不要向其他项目正在使用的板卡上传。
+   只有两条命令都成功，并显示 ESP32-S3、8 MB 闪存、`Secure Boot: Disabled` 和 `Flash Encryption: Disabled` 时才继续。
+   安全下载模式（secure download mode）也必须关闭：`Flags` 的第 2 位（`0x4`）为 0。
+   三项中任一项开启时，凭据安装工具会拒绝该板。不要向其他项目正在使用的板卡上传。
    `0.3.0` 之前的板卡先要[备份旧数据](#migrate-a-board-provisioned-before-030)。
 
-4. 关闭所有串口监视器，然后上传。对另一块板重复第 3 和第 4 步。
+4. 上传。对另一块板重复第 3 和第 4 步。
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
@@ -304,27 +306,104 @@ pio device monitor --port COMx --baud 115200
 有些移动电源在低负载时会关断，使板卡复位。
 
 1. 选择功率，例如 14 dBm。改变功率需要为两块板更换凭据。
-   - 向两块板发送 `status`。取网关 `session` 和客户端 `session_floor` 中较大的值再加 10，因为每次复位使它加一。
-     结果作为 `SESSION_FLOOR`。
-   - 把 `pair.json` 复制为 `pair-14dbm.json`，修改 `tx_power_dbm`，然后生成镜像。
-   - 只连接客户端。安装其镜像，然后擦除等待中的测试样本：旧凭据的队列会使启动停止并显示 `delivery_store_unavailable`。
-     真实样本应使用[清空队列的步骤](OPERATIONS.md#replace-or-revoke-credentials)。
-   - 只连接网关，安装其镜像。
-
-   ```sh
-   python tools/secure_provision.py --bin --out "$HOME/alora-private/gen2" --profile "$HOME/alora-private/pair-14dbm.json" --previous "$HOME/alora-private/gen1" --gateway-session-floor SESSION_FLOOR
-   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen2/client-2.bin" --replace --apply
-   esppython -m esptool --chip esp32s3 --port COMx erase-region 0x680000 0x40000
-   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen2/gateway-1.bin" --replace --apply
-   ```
-
-   按 RESET，在近距离重复[确认交付](#confirm-delivery)，再开始测试。同一组距离测试中，功率、天线及其朝向保持不变。
+   按[更改功率](#change-the-power)操作，再开始测试。同一组距离测试中，功率、天线及其朝向保持不变。
 2. 每段发射测一个位置，约每小时一个。在静默时间移动，不要关闭客户端。从近处开始，之后例如每次距离加倍。
 3. 每个位置记录时间、距离、天线高度和朝向、障碍物、`RSSI`、`SNR`、`TX SF` 和 `ACKED DATA SF`。
    最近六次轮询中 DATA SF 有变化时，多停留一段发射。
 4. 交付停止时，回到上一个正常位置，确认链路恢复。`SEARCH` 或 `NO GRANT` 指向 SF9 控制报文丢失，
    `APP MISSING` 指向 DATA 丢失。
 5. 比较两种设置前，在另一天或以相反方向重复。比较模式、SF 规则或功率时，路线、固件提交和客户端设置保持相同。
+
+<a name="change-the-power"></a>
+
+### 更改功率
+
+此步骤会删除客户端上等待发送的样本，擦除不可撤销。只用于没有人需要的测试样本（`auto_sample=1`）。
+真实样本应使用[清空队列的步骤](OPERATIONS.md#replace-or-revoke-credentials)。
+一次只连接一块板，每次都用 `pio device list` 重新确认端口。某一步失败时，不要继续下一步。
+
+1. 向两块板发送 `status`。取网关 `session` 和客户端 `session_floor` 中较大的值再加 10，因为网关每次复位使它加一。
+   结果作为 `SESSION_FLOOR`。然后关闭所有监视器，断开两块板的电源。
+2. 把 `pair.json` 复制为 `pair-14dbm.json`，修改 `tx_power_dbm`，然后生成镜像。目录 `gen2` 必须尚不存在。
+
+   ```sh
+   python tools/secure_provision.py --bin --out "$HOME/alora-private/gen2" --profile "$HOME/alora-private/pair-14dbm.json" --previous "$HOME/alora-private/gen1" --gateway-session-floor SESSION_FLOOR
+   ```
+
+3. 只连接网关，检查其镜像。此命令不写入。
+
+   ```sh
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen2/gateway-1.bin" --replace
+   ```
+
+   必须输出 `Checks passed`。如果提示镜像会降低会话顺序，用更大的数值和新目录重复第 2 步，并在后续命令中使用该目录。
+   断开网关。第 5 步之前网关保持关闭。
+4. 只连接客户端，把其端口填入适合所用系统的命令块中的 `COMx`。该命令块检查板卡，安装镜像，擦除等待中的样本，
+   再回读已擦除的区域，遇到第一个失败即停止。需要擦除，是因为旧凭据的样本会使启动停止并显示 `delivery_store_unavailable`。
+
+   macOS 和 Linux：
+
+   ```sh
+   CLIENT_PORT=COMx &&
+   esppython tools/install_secure_nvs.py --port "$CLIENT_PORT" --image "$HOME/alora-private/gen2/client-2.bin" --replace &&
+   esppython tools/install_secure_nvs.py --port "$CLIENT_PORT" --image "$HOME/alora-private/gen2/client-2.bin" --replace --apply &&
+   esppython -m esptool --chip esp32s3 --port "$CLIENT_PORT" --after no-reset erase-region 0x680000 0x40000 &&
+   esppython -m esptool --chip esp32s3 --port "$CLIENT_PORT" --after no-reset read-flash 0x680000 0x40000 "$HOME/alora-private/gen2/erased.bin" &&
+   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" "$HOME/alora-private/gen2/erased.bin" &&
+   echo "Client ready"
+   ```
+
+   Windows PowerShell：
+
+   ```powershell
+   & {
+     $ErrorActionPreference = 'Stop'
+     $CLIENT_PORT = 'COMx'
+     esppython tools/install_secure_nvs.py --port $CLIENT_PORT --image "$HOME/alora-private/gen2/client-2.bin" --replace
+     if ($LASTEXITCODE -ne 0) { throw 'Check failed. Nothing was written.' }
+     esppython tools/install_secure_nvs.py --port $CLIENT_PORT --image "$HOME/alora-private/gen2/client-2.bin" --replace --apply
+     if ($LASTEXITCODE -ne 0) { throw 'Installation failed. Nothing was erased.' }
+     esppython -m esptool --chip esp32s3 --port $CLIENT_PORT --after no-reset erase-region 0x680000 0x40000
+     if ($LASTEXITCODE -ne 0) { throw 'Erase failed.' }
+     esppython -m esptool --chip esp32s3 --port $CLIENT_PORT --after no-reset read-flash 0x680000 0x40000 "$HOME/alora-private/gen2/erased.bin"
+     if ($LASTEXITCODE -ne 0) { throw 'Readback failed.' }
+     python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" "$HOME/alora-private/gen2/erased.bin"
+     if ($LASTEXITCODE -ne 0) { throw 'The region is not empty.' }
+     echo "Client ready"
+   }
+   ```
+
+   只有出现 `Client ready` 才继续。没有出现时，保持网关关闭，阅读最后一条信息并排除原因，然后用同一个 `gen2`
+   再次运行同一命令块。信息提到数据无法确定（ambiguous data）或回读不一致时，停止并保持板卡原样。
+   出现 `Client ready` 后断开客户端。
+5. 只连接网关，把其端口填入 `COMx`。
+
+   macOS 和 Linux：
+
+   ```sh
+   GATEWAY_PORT=COMx &&
+   esppython tools/install_secure_nvs.py --port "$GATEWAY_PORT" --image "$HOME/alora-private/gen2/gateway-1.bin" --replace &&
+   esppython tools/install_secure_nvs.py --port "$GATEWAY_PORT" --image "$HOME/alora-private/gen2/gateway-1.bin" --replace --apply &&
+   echo "Gateway ready"
+   ```
+
+   Windows PowerShell：
+
+   ```powershell
+   & {
+     $ErrorActionPreference = 'Stop'
+     $GATEWAY_PORT = 'COMx'
+     esppython tools/install_secure_nvs.py --port $GATEWAY_PORT --image "$HOME/alora-private/gen2/gateway-1.bin" --replace
+     if ($LASTEXITCODE -ne 0) { throw 'Check failed. Nothing was written.' }
+     esppython tools/install_secure_nvs.py --port $GATEWAY_PORT --image "$HOME/alora-private/gen2/gateway-1.bin" --replace --apply
+     if ($LASTEXITCODE -ne 0) { throw 'Installation failed.' }
+     echo "Gateway ready"
+   }
+   ```
+
+   出现 `Gateway ready` 后断开网关。没有出现时，按第 4 步处理。
+6. 两块板都接好天线，先给客户端上电，再给网关上电。重复[检查两块板](#check-both-boards)：两块板显示新功率和相同的新 `generation`。
+7. 在近距离重复[确认交付](#confirm-delivery)。两条命令中的 `run1` 都改为 `run-gen2`，因为 `run1` 已存在。
 
 <a name="stop-conditions"></a>
 
@@ -414,9 +493,19 @@ run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_s
 | 重复 | 同一会话、帧、客户端和客户端启动内，重复的 `APP_PAYLOAD` 为 0 |
 | 轮询间隔 | `N` 个客户端时，轮换模式最多 `N` 个已发送帧，新鲜度模式最多 `3N − 1` 个 |
 | 串口时序 | 时序故障为 0，Beacon 起始时间的离散小于 60 ms |
-| 空口时间 | `ID_920_923` 下任意 3600 s 内计算值不超过 36.000 s，复位后最初 3656.25 s 不发射 |
-| 复位 | 被复位的板恰好一条 BOOT，其他客户端没有，八次轮询内恢复交付 |
+| 空口时间 | `ID_920_923` 下任意 3600 s 内计算值不超过 36.000 s。日志中出现 BOOT 后，首次发射的 `uptime_us` 至少为 3656.25 s。这是评分工具的限值，等于固件的最长等待时间。 |
+| 复位 | 满足下方列表的全部各点 |
 | 日志保密 | 日志中没有载荷或密钥字段 |
+
+“已确认的样本”指被应用接收一次并得到一次 ACK 的样本。复位运行须满足以下全部各点，才能通过复位检查：
+
+- 每块被复位的板恰好一条 BOOT，其他板没有；
+- 每个受影响的客户端在复位前有一个已确认的样本，复位后的前八次轮询内也有一个。网关复位影响所有客户端，
+  客户端复位只影响该客户端；
+- 网关复位后，后一个样本属于新的网关会话；客户端复位后，它属于新的客户端启动；
+- `reset-gateway` 和 `reset-both` 的采集中有两个网关会话，`reset-client` 中有一个。
+
+`reset-client` 的八次轮询从 BOOT 行之后 3656.25 s 起计算，因为客户端须先等待空口时间。其他情况从 BOOT 行起计算。
 
 工具对每项输出 PASS、FAIL、BLOCKED 或 NOT MEASURED。退出码 0 表示没有失败项，1 表示有 FAIL 或 BLOCKED，
 2 表示无法读取文件。没有仪器文件时，

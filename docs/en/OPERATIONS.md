@@ -139,8 +139,9 @@ fault. The Client restarts its radio once per silent time and counts it in
    `reason` in `RF_PROFILE`. `rf_profile_missing` with `stored_schema=1` or
    `2` needs [a regional profile](#add-a-regional-rf-profile-to-an-older-record).
    `security_missing` or `security_invalid_record` needs the board's own
-   image. `delivery_store_unavailable` means a queue from
-   [old credentials](#replace-or-revoke-credentials) or damaged storage.
+   image. `delivery_store_unavailable` means stored samples from old
+   credentials, a read error or damaged storage. Do not erase yet:
+   [If the sample store does not open](#if-the-sample-store-does-not-open).
 2. Send `health`. Rising `auth_drops`: compare IDs and `generation` on both
    boards. Rising `app_refused`: the Gateway application refuses samples.
    Check `log_dropped` before you count missing log lines.
@@ -156,9 +157,14 @@ fault. The Client restarts its radio once per silent time and counts it in
    `session` needs [session recovery](#recover-a-gateway-session).
    `V3_SESSION` with `result=unavailable` means that the Gateway could not
    start a session and stays silent. `result=floor_write_failed` on a Client,
-   or a `session_floor` that falls, means that the next reset can lose the
-   protection against old Beacons. The Client still works. Stop a
-   measurement and install its credentials again.
+   or a `session_floor` that falls, means that the Client could not store the
+   number. It still works, but after a reset it can accept old Beacons
+   again. Stop the measurement and save a private copy of `alora_nvs`
+   (`read-flash 0x670000 0x5000`), which contains keys. Installing the
+   credentials again does not find a storage fault. Press RESET on the
+   Client and wait for its next Grant. Continue only after `V3_SESSION` with
+   `result=floor_saved` and a `session_floor` that is the same after one more
+   reset. If the failure returns, replace the board.
 7. `V3_DROP` with `stale_beacon` or `beacon_off_lattice`, or `SESS HOLD` on
    the display: a Beacon with an old session or a wrong time. Look for a
    recent Gateway change first. A repeated case can be a replay attack.
@@ -197,7 +203,10 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
 2. Send `status` to every board. Note `session` of the Gateway and
    `session_floor` of each Client. `SESSION_FLOOR` in the command is the
    highest of these values plus 10, because each Gateway reset raises
-   `session` by one. Then switch the Gateway off.
+   `session` by one. The tool accepts 0 to 4294967294. If the sum does not
+   fit, or a value is far above the number of resets so far, stop and find
+   the cause first: this procedure does not repair a used-up counter. Then
+   switch the Gateway off.
 3. Edit the deployment profile. To remove a Client, add its ID to `revoke`,
    for example `[3]`. It cannot send any more, but its position still takes
    its poll.
@@ -208,36 +217,48 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
    python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json --previous PRIVATE_OLD_DIRECTORY --gateway-session-floor SESSION_FLOOR
    ```
 
-5. Install the own image of every board, the Clients first and the Gateway
-   last. Connect one board at a time. `esppython` is the
-   [flash tool Python](BENCH_RUNBOOK.md#flash-the-firmware). Run the command
-   without `--apply` first.
+5. Check the new number before you change any Client. Connect only the
+   Gateway, run this command, which writes nothing, and disconnect the
+   Gateway again. `esppython` is the
+   [flash tool Python](BENCH_RUNBOOK.md#flash-the-firmware).
+
+   ```sh
+   esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --replace
+   ```
+
+   It must print `Checks passed`. If it says that the image would lower the
+   installed session order, repeat step 4 in a new directory with a higher
+   `SESSION_FLOOR`.
+6. Install the own image of every board, the Clients first and the Gateway
+   last. Connect one board at a time and find its port again each time. Run
+   the two commands one by one, the second only if the first printed
+   `Checks passed`. Go on to the next board after `Installed into alora_nvs`
+   or after the preflight confirms that the same image is already installed.
+   If any command fails, keep the Gateway off and see below.
 
    ```sh
    esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --replace
    esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --replace --apply
    ```
 
-6. Press RESET, run the [status check](#check-every-board) and confirm one
+7. Restart the Clients first, then the Gateway. Run the
+   [status check](#check-every-board) and confirm one
    accepted sample per Client. Every board starts with record delivery on.
    If the network used `delivery off`, set it again on every board.
 
-If a Client shows `delivery_store_unavailable`, its queue was not empty.
-Save the samples before anything else. Then erase the queue and press RESET.
-The erase deletes them for good. The saved file is a raw copy that no tool
-here reads.
+**Rollout stopped part-way.** Remove the cause and go on with the same
+`PRIVATE_NEW_DIRECTORY`. A board that is finished answers that the image is
+already in `alora_nvs`. If you must create another generation, give
+`--previous` the newest generation that is installed on any board, not the
+old one: a board refuses a generation that does not descend from its own.
+Boards that still have the old generation accept it too.
 
-```sh
-esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue.bin
-esppython -m esptool --chip esp32s3 --port COMx erase-region 0x680000 0x40000
-```
-
-If the installer says that the image would lower the installed session order,
-create the generation again with a higher `SESSION_FLOOR`.
-
-If one board alone reports `security_profile_mismatch`, install its own image
-with `--replace`. The installer refuses this once the board has taken part
-in a session. Then the whole network needs a new generation.
+**One board alone reports `security_profile_mismatch`.** Install its own image
+of the same generation with `--replace`. The installer refuses this if the
+number stored on the board is higher than the one in the image. The image
+of a Client holds 0, and the image of a Gateway holds its `SESSION_FLOOR`.
+So a Client that confirmed a session and a Gateway that started one are
+refused, and the whole network needs a new generation.
 
 The installer refuses an image that differs from `generation.json`, a
 generation that does not descend from the one on the board, a lower session
@@ -255,6 +276,49 @@ If the installer reports ambiguous data, for example after an interrupted
 write, none of these options applies. Save the partition before you erase
 anything.
 
+### If the sample store does not open
+
+`delivery_store_unavailable` is one text for several causes: samples from
+old credentials, a flash read error, or damaged or foreign data in
+`alora_fifo`. The serial log does not say which one. An empty queue from old
+credentials does not cause it and needs no erase.
+
+1. Stop the measurement. Note `role` and `node_id` in `CONFIG` and
+   `generation` in `SECURE_PROFILE`, and compare them with the generation
+   that this board had before.
+2. Connect only this board. Save the raw region twice in a private directory
+   and compare the copies. The payloads in them are not encrypted. Run one
+   line at a time and stop at the first one that fails.
+
+   ```sh
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-1.bin
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-2.bin
+   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != Path(sys.argv[2]).read_bytes())" PRIVATE_DIRECTORY/queue-1.bin PRIVATE_DIRECTORY/queue-2.bin
+   ```
+
+   Exit code 0 (`echo $?`, in PowerShell `$LASTEXITCODE`) means that the
+   copies are equal. If they differ or a read fails, suspect the flash: do
+   not erase, and replace the board.
+3. If both boards still have the generation that owns the queue and the
+   store can open, drain it as in step 1 of
+   [credential replacement](#replace-or-revoke-credentials). Otherwise keep
+   the raw backup and defer the erase while the data owner assesses recovery.
+   The raw copy needs offline recovery. The repository has no tool that
+   extracts samples from it.
+4. Erasing deletes the samples on the board for good. Do it only after the
+   person responsible for the data has decided to give them up, and write
+   the decision in the run record. Run one line at a time and stop at the
+   first one that fails.
+
+   ```sh
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x680000 0x40000
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/erased.bin
+   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" PRIVATE_DIRECTORY/erased.bin
+   ```
+
+   Exit code 0 means that the region is empty. Press RESET. If the reason
+   returns, replace the board.
+
 ## Recover a Gateway session
 
 The Gateway keeps its session number in `alora_nvs`. Each Client keeps the
@@ -262,11 +326,15 @@ highest number it confirmed and refuses a lower one. A firmware upload
 keeps both. If the Gateway storage was lost or the Gateway was replaced:
 
 1. Read `session_floor` on every active Client, and `session` if the old
-   Gateway still answers. Take the highest, `N`.
+   Gateway still answers. Take the highest, `N`. It must be at most
+   4294967294.
 2. Create a new generation [as above](#replace-or-revoke-credentials) with
-   `--gateway-session-floor N` and install it on every board.
-3. The samples in the Client queues cannot be sent any more. Save and erase
-   each queue as above.
+   `--gateway-session-floor N` and install it on every board. If the old
+   Gateway stays in use, take `N` plus 10.
+3. Samples that wait in the Client queues cannot be sent any more. A Client
+   with such samples shows `delivery_store_unavailable`: see
+   [If the sample store does not open](#if-the-sample-store-does-not-open).
+   An empty queue needs no erase.
 4. Check that `session` on the Gateway is above `N`.
 
 ## Migrate or roll back firmware

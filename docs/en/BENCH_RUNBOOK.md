@@ -113,20 +113,23 @@ Gateway and Client run the same image. The credentials select the role.
    exist, `pio system info` shows the PlatformIO Core Directory to put in
    `PLATFORMIO_CORE_DIR`.
 
-3. Connect only the board you want to flash and check it.
+3. Close any serial monitor, because these tools need the port. Connect only
+   the board you want to flash and check it.
 
    ```sh
    esppython -m esptool --port COMx flash-id
    esppython -m esptool --port COMx get-security-info
    ```
 
-   Continue only for an ESP32-S3 with 8 MB flash, with Secure Boot and flash
-   encryption disabled. Do not upload to a board that runs in another
-   project. A board from before `0.3.0` needs a
-   [copy of its old data](#migrate-a-board-provisioned-before-030) first.
+   Continue only if both commands succeed and show an ESP32-S3 with 8 MB
+   flash, `Secure Boot: Disabled` and `Flash Encryption: Disabled`. Secure
+   download mode must be off too: bit 2 (`0x4`) of `Flags` is 0. The
+   credential installer refuses a board with any of the three. Do not upload
+   to a board that runs in another project. A board from before `0.3.0`
+   needs a [copy of its old data](#migrate-a-board-provisioned-before-030)
+   first.
 
-4. Close any serial monitor, then upload. Repeat steps 3 and 4 for the
-   other board.
+4. Upload. Repeat steps 3 and 4 for the other board.
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
@@ -341,27 +344,9 @@ Some power banks switch off at low load, which resets the board.
 
 1. Choose the power, for example 14 dBm. A new power needs new credentials
    on both boards.
-   - Send `status` to both boards. Take the higher of `session` on the
-     Gateway and `session_floor` on the Client and add 10, because each
-     reset raises it by one. Use the result as `SESSION_FLOOR`.
-   - Copy `pair.json` to `pair-14dbm.json`, change `tx_power_dbm` and create
-     the images.
-   - Connect only the Client. Install its image, then erase its waiting test
-     samples: a queue from old credentials blocks the start with
-     `delivery_store_unavailable`. For real samples use the
-     [drain procedure](OPERATIONS.md#replace-or-revoke-credentials).
-   - Connect only the Gateway and install its image.
-
-   ```sh
-   python tools/secure_provision.py --bin --out "$HOME/alora-private/gen2" --profile "$HOME/alora-private/pair-14dbm.json" --previous "$HOME/alora-private/gen1" --gateway-session-floor SESSION_FLOOR
-   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen2/client-2.bin" --replace --apply
-   esppython -m esptool --chip esp32s3 --port COMx erase-region 0x680000 0x40000
-   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen2/gateway-1.bin" --replace --apply
-   ```
-
-   Press RESET, repeat [Confirm delivery](#confirm-delivery) at close range,
-   then start the series. Keep the power, the antennas and their
-   orientation unchanged during one distance series.
+   Follow [Change the power](#change-the-power), then start the series.
+   Keep the power, the antennas and their orientation unchanged during one
+   distance series.
 2. Plan one position per burst, so about one per hour, and move in the
    silent time without switching the Client off. Start close, then for
    example double the distance.
@@ -374,6 +359,112 @@ Some power banks switch off at low load, which resets the board.
 5. Repeat the series on another day or in the other direction before you
    compare two settings. Compare modes, SF rules or power on the same
    route, with the same firmware commit and the same Client settings.
+
+### Change the power
+
+This procedure deletes the samples that wait on the Client, and the erase
+cannot be undone. Use it only for test samples (`auto_sample=1`) that nobody
+needs. For real samples use the
+[drain procedure](OPERATIONS.md#replace-or-revoke-credentials).
+Connect one board at a time, and find its port again each time with
+`pio device list`. If a step fails, do not go on to the next one.
+
+1. Send `status` to both boards. Take the higher of `session` on the Gateway
+   and `session_floor` on the Client and add 10, because each reset of the
+   Gateway raises it by one. This is `SESSION_FLOOR`. Then close all
+   monitors and disconnect both boards from power.
+2. Copy `pair.json` to `pair-14dbm.json`, change `tx_power_dbm` and create
+   the images. The folder `gen2` must not exist yet.
+
+   ```sh
+   python tools/secure_provision.py --bin --out "$HOME/alora-private/gen2" --profile "$HOME/alora-private/pair-14dbm.json" --previous "$HOME/alora-private/gen1" --gateway-session-floor SESSION_FLOOR
+   ```
+
+3. Connect only the Gateway and check its image. This writes nothing.
+
+   ```sh
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen2/gateway-1.bin" --replace
+   ```
+
+   It must print `Checks passed`. If it says that the image would lower the
+   session order, repeat step 2 with a higher number and a fresh output
+   directory. Use that directory in the following commands. Disconnect the
+   Gateway. It stays off until step 5.
+4. Connect only the Client and put its port in place of `COMx` in the block
+   for your system. The block checks the board, installs the image, erases
+   the waiting samples and reads the erased region back. It stops at the
+   first failure. The erase is needed because samples from old credentials
+   block the start with `delivery_store_unavailable`.
+
+   macOS and Linux:
+
+   ```sh
+   CLIENT_PORT=COMx &&
+   esppython tools/install_secure_nvs.py --port "$CLIENT_PORT" --image "$HOME/alora-private/gen2/client-2.bin" --replace &&
+   esppython tools/install_secure_nvs.py --port "$CLIENT_PORT" --image "$HOME/alora-private/gen2/client-2.bin" --replace --apply &&
+   esppython -m esptool --chip esp32s3 --port "$CLIENT_PORT" --after no-reset erase-region 0x680000 0x40000 &&
+   esppython -m esptool --chip esp32s3 --port "$CLIENT_PORT" --after no-reset read-flash 0x680000 0x40000 "$HOME/alora-private/gen2/erased.bin" &&
+   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" "$HOME/alora-private/gen2/erased.bin" &&
+   echo "Client ready"
+   ```
+
+   Windows PowerShell:
+
+   ```powershell
+   & {
+     $ErrorActionPreference = 'Stop'
+     $CLIENT_PORT = 'COMx'
+     esppython tools/install_secure_nvs.py --port $CLIENT_PORT --image "$HOME/alora-private/gen2/client-2.bin" --replace
+     if ($LASTEXITCODE -ne 0) { throw 'Check failed. Nothing was written.' }
+     esppython tools/install_secure_nvs.py --port $CLIENT_PORT --image "$HOME/alora-private/gen2/client-2.bin" --replace --apply
+     if ($LASTEXITCODE -ne 0) { throw 'Installation failed. Nothing was erased.' }
+     esppython -m esptool --chip esp32s3 --port $CLIENT_PORT --after no-reset erase-region 0x680000 0x40000
+     if ($LASTEXITCODE -ne 0) { throw 'Erase failed.' }
+     esppython -m esptool --chip esp32s3 --port $CLIENT_PORT --after no-reset read-flash 0x680000 0x40000 "$HOME/alora-private/gen2/erased.bin"
+     if ($LASTEXITCODE -ne 0) { throw 'Readback failed.' }
+     python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" "$HOME/alora-private/gen2/erased.bin"
+     if ($LASTEXITCODE -ne 0) { throw 'The region is not empty.' }
+     echo "Client ready"
+   }
+   ```
+
+   Go on only after `Client ready`. Without it keep the Gateway off, read the
+   last message and remove the cause. Then run the same block with the same
+   `gen2` again. If the message names ambiguous data or a readback that
+   differs, stop and keep the board as it is. After `Client ready`
+   disconnect the Client.
+5. Connect only the Gateway and put its port in place of `COMx`.
+
+   macOS and Linux:
+
+   ```sh
+   GATEWAY_PORT=COMx &&
+   esppython tools/install_secure_nvs.py --port "$GATEWAY_PORT" --image "$HOME/alora-private/gen2/gateway-1.bin" --replace &&
+   esppython tools/install_secure_nvs.py --port "$GATEWAY_PORT" --image "$HOME/alora-private/gen2/gateway-1.bin" --replace --apply &&
+   echo "Gateway ready"
+   ```
+
+   Windows PowerShell:
+
+   ```powershell
+   & {
+     $ErrorActionPreference = 'Stop'
+     $GATEWAY_PORT = 'COMx'
+     esppython tools/install_secure_nvs.py --port $GATEWAY_PORT --image "$HOME/alora-private/gen2/gateway-1.bin" --replace
+     if ($LASTEXITCODE -ne 0) { throw 'Check failed. Nothing was written.' }
+     esppython tools/install_secure_nvs.py --port $GATEWAY_PORT --image "$HOME/alora-private/gen2/gateway-1.bin" --replace --apply
+     if ($LASTEXITCODE -ne 0) { throw 'Installation failed.' }
+     echo "Gateway ready"
+   }
+   ```
+
+   After `Gateway ready` disconnect the Gateway. Without it proceed as in
+   step 4.
+6. Power the Client first, then the Gateway, both with the antenna
+   attached. Repeat [Check both boards](#check-both-boards): both show the
+   new power and the same new `generation`.
+7. Repeat [Confirm delivery](#confirm-delivery) at close range. Write
+   `run-gen2` instead of `run1` in both commands, because `run1` exists.
 
 ### Stop conditions
 
@@ -472,9 +563,25 @@ one Client, 180 s for four and 300 s for eight.
 | Duplicates | 0 repeated `APP_PAYLOAD` for one session, frame, Client and Client boot |
 | Poll gap | At most `N` sent frames in Rotation Mode and `3N − 1` in Freshness Mode, for `N` Clients |
 | Serial schedule | 0 timing faults, Beacon start spread below 60 ms |
-| Airtime | Calculated airtime at most 36.000 s in any 3600 s for `ID_920_923`, no transmission in the first 3656.25 s after a reset |
-| Reset | Exactly one BOOT on the reset board, none on the other Clients, delivery within eight polls |
+| Airtime | Calculated airtime at most 36.000 s in any 3600 s for `ID_920_923`. After a logged BOOT the first transmission has an `uptime_us` of at least 3656.25 s. This is the limit of the scorer, equal to the longest wait of the firmware. |
+| Reset | All points of the list below |
 | Log privacy | No payload or key fields in the logs |
+
+A confirmed sample was accepted by the application and acknowledged, once
+each. A reset run passes the reset check only with all of these:
+
+- exactly one BOOT on each board that you reset, none on any other board;
+- for each affected Client one confirmed sample before the reset and one in
+  its first eight polls afterwards. After a Gateway reset every Client is
+  affected, after a Client reset only that Client;
+- the later sample has a new Gateway session after a Gateway reset, and a new
+  Client boot after a Client reset;
+- two Gateway sessions in the capture for `reset-gateway` and `reset-both`,
+  one for `reset-client`.
+
+In `reset-client` the eight polls count only from 3656.25 s after the BOOT
+line, because the Client must wait for its airtime first. In the other cases
+they count from the BOOT line.
 
 The tool prints PASS, FAIL, BLOCKED or NOT MEASURED for each check. Exit
 code 0 means that nothing failed, 1 that a check is FAIL or BLOCKED, and 2

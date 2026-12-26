@@ -122,7 +122,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 1. 发送 `status`。`mode=PROVISIONING` 时，查看 `CONFIG` 中的 `validity` 和 `RF_PROFILE` 中的 `reason`。
    `rf_profile_missing` 且 `stored_schema=1` 或 `2` 时，需要[区域射频配置](#add-a-regional-rf-profile-to-an-older-record)。
    `security_missing` 或 `security_invalid_record` 时，需要该板自己的镜像。
-   `delivery_store_unavailable` 表示有[旧凭据](#replace-or-revoke-credentials)的队列，或存储已损坏。
+   `delivery_store_unavailable` 表示存有旧凭据的样本、读取出错或存储已损坏。先不要擦除：
+   见[样本存储无法打开时](#if-the-sample-store-does-not-open)。
 2. 发送 `health`。`auth_drops` 增长：比较两块板的 ID 和 `generation`。`app_refused` 增长：网关应用拒绝样本。
    统计缺失的日志行前先查 `log_dropped`。
 3. 客户端处于 `LINK_LOST`：先检查网关，再检查天线和距离。网关也显示 `LINK_LOST` 时，检查其天线和 `radio`。
@@ -130,8 +131,11 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 5. `worst_sink_us` 接近 10,000：应用阻塞了射频循环。把存储工作[移出回调](#connect-an-application)。
 6. 更换网关后客户端仍沉默：比较 `SECURE_PROFILE` 中网关的 `session` 和客户端的 `session_floor`。`session` 较低时，
    需要[恢复会话](#recover-a-gateway-session)。`V3_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。
-   客户端上的 `result=floor_write_failed`，或 `session_floor` 变小，表示下次复位可能失去对旧 Beacon 的防护。
-   客户端仍能工作。停止测量，并重新安装其凭据。
+   客户端上的 `result=floor_write_failed`，或 `session_floor` 变小，表示客户端未能保存该会话号。
+   客户端仍能工作，但复位后可能再次接受旧 Beacon。停止测量，并保存 `alora_nvs` 的私有副本
+   （`read-flash 0x670000 0x5000`），其中含有密钥。重新安装凭据不能查出存储故障。
+   对客户端按 RESET，等待下一个 Grant。只有 `V3_SESSION` 显示 `result=floor_saved`，
+   且再复位一次后 `session_floor` 不变，才继续。故障再次出现时，更换该板。
 7. `V3_DROP` 带有 `stale_beacon` 或 `beacon_off_lattice`，或屏幕显示 `SESS HOLD`：Beacon 的会话过旧或时间不对。
    先查近期是否更换过网关。反复出现时可能是重放攻击。
 
@@ -164,7 +168,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 1. 在网络仍运行时清空队列。向每个客户端发送 `delivery off`，保持监视器打开，直到 `DELIVERY_CHANGE` 显示 `result=saved`。
    客户端不再接收新样本，发完已存样本后重启。有占空比限制时可能超过一小时。
 2. 向每块板发送 `status`。记下网关的 `session` 和每个客户端的 `session_floor`。命令中的 `SESSION_FLOOR` 为其中最大值加 10，
-   因为网关每次复位使 `session` 加一。然后关闭网关。
+   因为网关每次复位使 `session` 加一。工具接受 0 至 4294967294。相加后超出范围，或某个值远大于至今的复位次数时，
+   停止并先查明原因：本步骤不能修复已用尽的计数。然后关闭网关。
 3. 编辑部署配置文件。要移除客户端，把其 ID 加入 `revoke`，例如 `[3]`。它不能再发送，但其位置仍占用轮询。
 4. 以当前代次为基础生成新代次，以保留以前的撤销。其目录须保密并加密保存。
 
@@ -172,29 +177,33 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
    python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json --previous PRIVATE_OLD_DIRECTORY --gateway-session-floor SESSION_FLOOR
    ```
 
-5. 为每块板安装自己的镜像，先客户端，最后网关。一次只连接一块板。`esppython` 是
-   [闪存工具的 Python](BENCH_RUNBOOK.md#flash-the-firmware)。先运行不带 `--apply` 的命令。
+5. 更改任何客户端之前，先检查新的数值。只连接网关，运行以下命令（不写入），然后断开网关。`esppython` 是
+   [闪存工具的 Python](BENCH_RUNBOOK.md#flash-the-firmware)。
+
+   ```sh
+   esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --replace
+   ```
+
+   必须输出 `Checks passed`。如果提示镜像会降低已安装的会话顺序，用更大的 `SESSION_FLOOR` 在新目录中重复第 4 步。
+6. 为每块板安装自己的镜像，先客户端，最后网关。一次只连接一块板，每次重新确认端口。两条命令逐条运行，
+   只有第一条输出 `Checks passed` 后才运行第二条。出现 `Installed into alora_nvs`，或预检确认相同镜像已安装后，才处理下一块板。
+   任何一步失败时，保持网关关闭，并按下文处理。
 
    ```sh
    esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --replace
    esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --replace --apply
    ```
 
-6. 按 RESET，执行[状态检查](#check-every-board)，并确认每个客户端有一个样本被接收。每块板启动时记录交付都是开启的。
-   网络原先使用 `delivery off` 时，在每块板上重新设置。
+7. 先重启客户端，再重启网关。执行[状态检查](#check-every-board)，并确认每个客户端有一个样本被接收。
+   每块板启动时记录交付都是开启的。网络原先使用 `delivery off` 时，在每块板上重新设置。
 
-客户端显示 `delivery_store_unavailable` 时，其队列未清空。先保存样本，然后擦除队列并按 RESET。擦除会永久删除样本。
-保存的文件是原始副本，此处没有工具能读取它。
+**安装中途停止。** 排除原因，用同一个 `PRIVATE_NEW_DIRECTORY` 继续。已完成的板卡会回答镜像已在 `alora_nvs` 中。
+必须再生成一个代次时，`--previous` 应使用任一板卡上已安装的最新代次，而不是旧代次：板卡拒绝并非其自身代次后代的代次。
+仍为旧代次的板卡也能接受它。
 
-```sh
-esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue.bin
-esppython -m esptool --chip esp32s3 --port COMx erase-region 0x680000 0x40000
-```
-
-安装工具提示镜像会降低已安装的会话顺序时，用更大的 `SESSION_FLOOR` 重新生成代次。
-
-如果只有一块板报告 `security_profile_mismatch`，用 `--replace` 安装它自己的镜像。
-该板参加过会话后，安装工具会拒绝，此时整个网络需要新代次。
+**只有一块板报告 `security_profile_mismatch`。** 用 `--replace` 安装它在同一代次中的镜像。
+板上保存的会话号大于镜像中的数值时，安装工具会拒绝。客户端镜像中为 0，网关镜像中为其 `SESSION_FLOOR`。
+因此，确认过会话的客户端和启动过会话的网关都会被拒绝，此时整个网络需要新代次。
 
 安装工具拒绝以下情况：镜像与 `generation.json` 不符，代次并非板上代次的后代，会话号更低，网关镜像重新登记已撤销的客户端。
 下列选项可跳过检查。在测试记录中写明原因。
@@ -208,6 +217,37 @@ esppython -m esptool --chip esp32s3 --port COMx erase-region 0x680000 0x40000
 
 安装工具报告数据无法确定时，例如写入中断后，以上选项均不适用。擦除前先保存该分区。
 
+<a name="if-the-sample-store-does-not-open"></a>
+
+### 样本存储无法打开时
+
+`delivery_store_unavailable` 对应多种原因：旧凭据的样本、闪存读取出错，或 `alora_fifo` 中的数据损坏或属于其他用途。
+串口日志不说明是哪一种。旧凭据的空队列不会引起它，也不需要擦除。
+
+1. 停止测量。记下 `CONFIG` 中的 `role` 和 `node_id`，以及 `SECURE_PROFILE` 中的 `generation`，并与该板以前的代次比较。
+2. 只连接这块板。在私有目录中把原始区域保存两次并比较两份副本。其中的载荷未加密。逐行运行，遇到第一个失败即停止。
+
+   ```sh
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-1.bin
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-2.bin
+   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != Path(sys.argv[2]).read_bytes())" PRIVATE_DIRECTORY/queue-1.bin PRIVATE_DIRECTORY/queue-2.bin
+   ```
+
+   退出码 0（`echo $?`，PowerShell 中为 `$LASTEXITCODE`）表示两份副本相同。两份不同或读取失败时，应怀疑闪存：不要擦除，更换该板。
+3. 如果两块板仍使用该队列所属的代次，且样本存储可以打开，请按[更换凭据](#replace-or-revoke-credentials)的第 1 步清空队列。
+   否则保留原始备份，在数据负责人评估恢复选项期间暂缓擦除。
+   原始副本需要离线恢复。仓库未提供从中读取样本的工具。
+4. 擦除会永久删除板上的样本。只有数据负责人决定放弃这些样本后才执行，并把该决定写入测试记录。
+   逐行运行，遇到第一个失败即停止。
+
+   ```sh
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x680000 0x40000
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/erased.bin
+   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != bytes([255]) * 0x40000)" PRIVATE_DIRECTORY/erased.bin
+   ```
+
+   退出码 0 表示该区域为空。按 RESET。同样原因再次出现时，更换该板。
+
 <a name="recover-a-gateway-session"></a>
 
 ## 恢复网关会话
@@ -215,9 +255,10 @@ esppython -m esptool --chip esp32s3 --port COMx erase-region 0x680000 0x40000
 网关把会话号保存在 `alora_nvs` 中。每个客户端保存其确认过的最大会话号，并拒绝更小的值。上传固件会保留两者。
 网关存储丢失或更换网关时：
 
-1. 读取每个在用客户端的 `session_floor`；旧网关仍能应答时，还读取其 `session`。取最大值 `N`。
-2. 按[上文](#replace-or-revoke-credentials)用 `--gateway-session-floor N` 生成新代次，并安装到每块板。
-3. 客户端队列中的样本已无法发送。按上文保存并擦除每个队列。
+1. 读取每个在用客户端的 `session_floor`；旧网关仍能应答时，还读取其 `session`。取最大值 `N`，它不得超过 4294967294。
+2. 按[上文](#replace-or-revoke-credentials)用 `--gateway-session-floor N` 生成新代次，并安装到每块板。继续使用旧网关时，用 `N` 加 10。
+3. 客户端队列中等待的样本已无法发送。有这种样本的客户端显示 `delivery_store_unavailable`：
+   见[样本存储无法打开时](#if-the-sample-store-does-not-open)。空队列不需要擦除。
 4. 确认网关的 `session` 大于 `N`。
 
 <a name="migrate-or-roll-back-firmware"></a>
