@@ -19,7 +19,8 @@ ACCESS_POLICIES = ("ROTATION", "FRESHNESS", "FR_GW_DUTY_RATIO", "FR_GW_DUTY_LINE
                    "FR_COST", "FR_NO_LEARN", "FR_UNIFORM",
                    "FR_NO_REVISIT", "FR_NO_GUARD", "MAX_AGE", "EDF_DEADLINE",
                    "MAX_NORM_AGE", "ALOHA", "DUTY_WINDOW", "DUTY_CALENDAR", "DUTY_ADR_CALENDAR",
-                   "LRP_SKIP", "MW_PERIOD", "QUEUE_GREEDY", "FRESHNESS_SILENT_LIMIT")
+                   "LRP_SKIP", "MW_PERIOD", "QUEUE_GREEDY", "FRESHNESS_SILENT_LIMIT",
+                   "WF_SILENT_LOSS")
 BASELINE_CLASSES = {"production", "faithful", "adapted", "inspired"}
 
 RUN_COLUMNS = (

@@ -50,7 +50,7 @@ enum class Access {
     FR_GW_DUTY_RATIO, FR_GW_DUTY_LINEAR,
     ROTATION_IDLE_EXEMPT, FRESHNESS_IDLE_EXEMPT,
     MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR, DUTY_ADR_CALENDAR,
-    LRP_SKIP, MW_PERIOD, QUEUE_GREEDY, FRESHNESS_SILENT_LIMIT
+    LRP_SKIP, MW_PERIOD, QUEUE_GREEDY, FRESHNESS_SILENT_LIMIT, WF_SILENT_LOSS
 };
 struct AccessPolicy { const char* name; const char* implementation; Access id; };
 constexpr AccessPolicy kAccessPolicies[] = {
@@ -71,6 +71,7 @@ constexpr AccessPolicy kAccessPolicies[] = {
     {"LRP_SKIP", "inspired", Access::LRP_SKIP}, {"MW_PERIOD", "adapted", Access::MW_PERIOD},
     {"QUEUE_GREEDY", "inspired", Access::QUEUE_GREEDY},
     {"FRESHNESS_SILENT_LIMIT", "inspired", Access::FRESHNESS_SILENT_LIMIT},
+    {"WF_SILENT_LOSS", "adapted", Access::WF_SILENT_LOSS},
 };
 
 template <typename Policy, size_t N>

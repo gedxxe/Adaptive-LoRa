@@ -45,8 +45,8 @@ class BaselineArms(unittest.TestCase):
 
     def test_plan_is_the_registered_design(self):
         self.assertEqual(24, len(self.plan.scenarios))
-        self.assertEqual(7, len(self.plan.policies))
-        self.assertEqual(12, len(self.plan.comparisons))
+        self.assertEqual(8, len(self.plan.policies))
+        self.assertEqual(14, len(self.plan.comparisons))
         self.assertEqual((2700, 40, 40), (self.plan.seed_start, self.plan.precision.start, self.plan.precision.maximum))
 
     def test_live_metrics_equal_the_run_metrics_when_all_clients_are_live(self):
@@ -78,6 +78,16 @@ class BaselineArms(unittest.TestCase):
         left, right = (self.run_model(a, **scenario) for a in ("FRESHNESS", "FRESHNESS_SILENT_LIMIT"))
         self.assertEqual(*({k: v for k, v in run[0].items() if k not in TIMING} for run in (left, right)))
         self.assertEqual(left[1], right[1])
+
+    def test_one_estimate_reads_an_empty_queue_as_a_bad_link(self):
+        # Clear links: each silent poll comes from an empty queue. The estimate p
+        # moves polls away from the empty Clients, but less than a demand estimate.
+        scenario = {"hours": 6, "rf": "homogeneous:20"}
+        rows = {a: self.run_model(a, **scenario) for a in ("MAX_AGE", "WF_SILENT_LOSS", "FRESHNESS")}
+        self.assertTrue(all(int(c["delivered_distinct"]) for c in rows["WF_SILENT_LOSS"][2]))
+        age = {a: float(row[1]["live_aoi_norm_mean"]) for a, row in rows.items()}
+        self.assertLess(age["WF_SILENT_LOSS"], age["MAX_AGE"])
+        self.assertLess(age["FRESHNESS"], age["WF_SILENT_LOSS"])
 
     def test_the_candidate_keeps_polling_an_absent_client(self):
         _, live, _ = self.run_model("FRESHNESS_SILENT_LIMIT", hours=6, absent_clients="4:0")

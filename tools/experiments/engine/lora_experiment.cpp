@@ -173,7 +173,8 @@ FreshnessParams freshnessParams(Access access) {
 
 bool ranked(Access access) {
     return access == Access::MAX_AGE || access == Access::EDF_DEADLINE || access == Access::MAX_NORM_AGE ||
-        access == Access::LRP_SKIP || access == Access::MW_PERIOD || access == Access::QUEUE_GREEDY;
+        access == Access::LRP_SKIP || access == Access::MW_PERIOD || access == Access::QUEUE_GREEDY ||
+        access == Access::WF_SILENT_LOSS;
 }
 
 // FRESHNESS_SILENT_LIMIT: a Client is silent after this many unanswered polls
@@ -189,6 +190,7 @@ struct SelectionInput {
     std::array<uint8_t, kPopulationLimit> profiles{}, requests{};
     std::array<PositionHistory, kPopulationLimit> history{};
     std::array<double, kPopulationLimit> lastAccepted{}, lastRequest{};
+    std::array<float, kPopulationLimit> answered{};  // Polls with accepted DATA, forgotten like PositionHistory::polls.
     std::array<uint8_t, kPopulationLimit> unanswered{};
     GatewayDutyBudget duty{};
 };
@@ -278,6 +280,11 @@ public:
             else if (access_ == Access::LRP_SKIP) scores[p] = waitedTurns(in, p);
             else if (access_ == Access::MW_PERIOD) scores[p] = knownPeriodIndex(in, p, age);
             else if (access_ == Access::QUEUE_GREEDY) scores[p] = queueGain(in, p);
+            else if (access_ == Access::WF_SILENT_LOSS)
+                // Kadota et al. (WiFresh, 2021): p (age - H)^2 with p = (D + 1) / (P + 1).
+                // H is set to the age at each answer and then stays constant. An empty
+                // Client is silent here, so age - H is the time since the last accepted DATA.
+                scores[p] = (in.answered[p] + 1.0) / (in.history[p].polls + 1.0) * age * age;
             else scores[p] = age;
         }
         std::sort(order, order + count, [&](uint8_t a, uint8_t b) {
@@ -482,6 +489,7 @@ private:
                 if (peer.hold) --peer.hold;
                 if (peer.idleExempt) --peer.idleExempt;
                 input_.history[p].turn(input_.frame, input_.turn);
+                input_.answered[p] *= 1.0f - kHistoryDecay;
                 if (e_.sf.adaptive) expireAdrProbe(peer.adr, peer.opportunity);
             }
         }
@@ -616,6 +624,7 @@ private:
         adr.deliveredOpportunity = peers_[p].opportunity;
         adr.deliveredSf = assignment.sf;
         input_.history[p].delivery(input_.frame);
+        input_.answered[p] = std::min(input_.history[p].polls, input_.answered[p] + 1.0f);
         input_.lastAccepted[p] = packet.end;
         if (slot.sample.serial > node.acceptedSerial) {
             node.acceptedSerial = slot.sample.serial;

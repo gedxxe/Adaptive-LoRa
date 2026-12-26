@@ -5,22 +5,27 @@
     "Question 2: do absent Clients make the data of the live Clients older than in Rotation Mode?",
     "Question 3: how far is Freshness Mode from a published index rule that knows the reporting periods, and from a rule that sees each queue?",
     "Question 4: does a limit on the priority of silent Clients keep the gain when Clients are absent?",
+    "Question 5: are two estimates, one for the demand and one for the delivery, better than one success estimate per Client?",
     "Motivation: a pilot by the same author with seeds 1000 to 1009 suggested the answers. This plan tests them with other seeds. The pilot used fixed SFs per link and counted absent Clients at random. This plan uses the SF rule of the firmware (LEGACY) and an exact count.",
     "Arms: ROTATION and FRESHNESS are the production code. LRP_SKIP polls the least recently polled Client first and skips a Client that does not fit. MAX_AGE polls the longest time without a delivery first.",
     "MW_PERIOD is a reference. It is the Max-Weight rule of Kadota and Modiano (2021, doi 10.1109/TMC.2019.2959774) for single packet queues: beta p (h - z), beta = w / (p mu), mu proportional to sqrt(w / p), so the index is sqrt(w p) (h - z).",
     "Adaptations of MW_PERIOD: w = 1 / period. Several Clients per frame, packed in index order. The queue is not visible, so the gain is multiplied by min(1, x / T) and z = min(x, T) / 2 for the time x since the last poll and the period T. The age h counts from the last delivery. Reports are periodic, not Bernoulli. p is the delivery estimate of Freshness Mode for a present Client and 0 for an absent one, because the paper assumes a known p. This arm therefore knows which Clients are absent.",
     "QUEUE_GREEDY is a reference, not a bound. It ranks by p (h - z) / T with the true queue and the true sample times. It ignores Clients with an empty queue or that are off, unless there is room.",
+    "WF_SILENT_LOSS is the index of WiFresh, p (age - H)^2, by Kadota, Rahman and Modiano (2021, doi 10.1109/ICCCN52240.2021.9522228). H is set to the age at each answer and then stays constant, and p = (D + 1) / (P + 1) from P polls and D answers.",
+    "Adaptations of WF_SILENT_LOSS: an empty Client is silent and the Gateway counts the silence as a loss, as Balci (METU thesis, 2025) does with a timeout. An answer is accepted DATA, so age - H is the time since the last accepted DATA. P and D forget 1/16 per poll like the estimates of Freshness Mode, instead of a window of 0.5 s. Several Clients per frame, packed in index order. The rule has no weight for the reporting period, as in the paper. It has no revisit bound.",
     "FRESHNESS_SILENT_LIMIT is a candidate for the model only. It is Freshness Mode, but a Client with 3 unanswered polls in a row and no Request for 2700 s gets index 0. Only the revisit bound or spare room then gives it a poll. The first Request ends this state. 2700 s is three times the longest reporting period. Reason: a live Client has a new report after one period, so silence for three periods and three polls is unlikely unless the Client is gone. Both values were fixed by this argument.",
     "Before this commit the new arms ran with calibration seed 1 only, for run time and for a check of the output. In that run a first form of MW_PERIOD, which had to estimate the absence, gave nearly all polls to absent Clients. It was replaced by the form above. No threshold of the candidate was changed.",
     "Scenarios: 16, 64 and 128 Clients, 20 % with a 60 s and 80 % with a 900 s period, 32 B, SF mix 0.4, 0.3, 0.2, 0.1. No duty rule for 24 h and 1 % in one hour for 168 h, 20 % warm-up. Absent from the start: 0, about 10 % (2, 6, 13) and 25 % (4, 16, 32). Absent from hour 2: about 10 %.",
     "Seeds: 2700 to 2739, 40 pairs per cell, no sequential stop. The validation stream was used at 2000 to 2059 and 2600 to 2609 only, in the plans and in the archived rows of logs/test.",
     "Metrics over live Clients: mean normalized age (primary), 95th percentile of the normalized age over all live Client time, longest time without a delivery including the open intervals at both edges, delivery ratio. An absent Client enters none of them. It stays registered and its polls cost airtime. The share of polled positions given to absent Clients is a description.",
-    "Test: two-sided Wilcoxon signed-rank test over paired seeds, Holm correction within each metric over all 12 comparisons and 24 cells (288 tests), alpha 0.05. Intervals are 95 % t intervals of the paired difference, not corrected.",
+    "Test: two-sided Wilcoxon signed-rank test over paired seeds, Holm correction within each metric over all 14 comparisons and 24 cells (336 tests), alpha 0.05. Intervals are 95 % t intervals of the paired difference, not corrected.",
     "B1: with no absent Client, Freshness Mode is younger than LRP_SKIP. Rejected in a cell when the corrected p is 0.05 or more or the mean difference is not below 0.",
     "B2: absent Clients do not make the live data older than in Rotation Mode. Rejected in a cell when the corrected p is below 0.05 and the mean difference is above 0.",
     "B3: with no absent Client, Freshness Mode is not older than MW_PERIOD and not older than QUEUE_GREEDY. Rejected in a cell and for a reference when the corrected p is below 0.05 and the mean difference is above 0.",
     "B4a: with absent Clients the candidate is younger than Rotation Mode. Rejected in a cell as in B1. B4b: with no absent Client its interval of the difference to Freshness Mode stays within 2 % of the Freshness Mode mean. Rejected in a cell when it does not.",
-    "All other comparisons and metrics are descriptions. Every cell is reported."
+    "B5: with no absent Client, Freshness Mode is younger than WF_SILENT_LOSS. Rejected in a cell as in B1. The two rules also differ in the weight for the reporting rate, and the primary metric rewards that weight. The mean age in seconds, which has no such weight, is therefore reported next to it for the cells with no absent Client, as a description.",
+    "All other comparisons and metrics are descriptions. Every cell is reported.",
+    "Amendment 1: WF_SILENT_LOSS, question 5 and B5 were added after the first commit of this plan (0790626). An evaluation run of the first version had started and was stopped at about 5,800 of 6,720 runs. Only the number of finished runs was looked at. No metric of these runs was read before this amendment. All runs are repeated with the amended engine. The new arm ran with calibration seed 1 only, 16 Clients on clear links for 6 h, as a check of the code. There it gave 1.05 against 0.61 for Freshness Mode. The arm was not changed after that."
   ],
   "purpose": "validation",
   "evidence": "MODEL",
@@ -234,6 +239,10 @@
     [
       "LEGACY",
       "FRESHNESS_SILENT_LIMIT"
+    ],
+    [
+      "LEGACY",
+      "WF_SILENT_LOSS"
     ]
   ],
   "additional_comparisons": [
@@ -295,6 +304,16 @@
       "reference": [
         "LEGACY",
         "LRP_SKIP"
+      ]
+    },
+    {
+      "policy": [
+        "LEGACY",
+        "FRESHNESS"
+      ],
+      "reference": [
+        "LEGACY",
+        "WF_SILENT_LOSS"
       ]
     }
   ],
