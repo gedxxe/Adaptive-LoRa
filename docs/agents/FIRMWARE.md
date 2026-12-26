@@ -84,7 +84,8 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
 - Add no path to SET_TX beside `RadioDriver::transmit`.
 - The restart hold and the radio restarts stay separate from the SF policy.
 - Keep protocol code free of MCU, backhaul, database and UI code. Test the
-  production classes through the existing test interfaces. Never copy a state machine into a fake.
+  production classes through the existing test interfaces. Never copy a state
+  machine into a fake.
 
 ## Wire
 
@@ -128,10 +129,10 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
   default policy stays until field data support a change (ADR-058). Keep
   model decode thresholds independent of policy tuning.
 
-Keep Algorithm 1 and 2 in both READMEs, the
-[SF recovery listing](../en/SCHEDULED_LINK.md#adaptation-and-recovery) and
-their [LaTeX source](../research/figures/adaptive-algorithm.tex) equal to
-the code.
+Keep Algorithm 1 (selection) and 2 (Client delivery) in both READMEs,
+[Algorithm 3](../en/SCHEDULED_LINK.md#adaptation-and-recovery) (SF rule) on
+both protocol pages and their
+[LaTeX source](../research/figures/adaptive-algorithm.tex) equal to the code.
 
 ## Code
 

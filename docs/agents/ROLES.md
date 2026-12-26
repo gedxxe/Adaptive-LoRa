@@ -57,7 +57,7 @@ says "checked by its author only".
 ```text
 Task:       one sentence with the observable result
 Base:       <branch> at <sha>; your branch: <agent>/NNN-<part>
-Read:       the reading order, <pages, sources, ADR and ERR numbers>
+Read:       <row of the guide, pages, sources, ADR and ERR numbers>
 May edit:   <paths>        Push: no | yes
 Must not:   <anything specific>
 Done when:  <behavior>, <tests that pass>, <numbers to reproduce>
@@ -65,7 +65,7 @@ Done when:  <behavior>, <tests that pass>, <numbers to reproduce>
 
 ```text
 Branch, head, base. Status: done | partial | blocked (reason)
-Read:           the pages of the reading order and of the brief, at <sha>
+Read:           the pages of the brief, at <sha>
 Objections:     what was wrong or unclear in the brief
 Changed files:  path and purpose
 Commands:       command, exit code, passed, skipped
@@ -78,7 +78,7 @@ Not done, not measured, risks, uncommitted files
 ### Check by the supervisor
 
 1. Only the allowed paths changed. `src/main.cpp` stays thin.
-2. The report names the reading order. If not, return it.
+2. The report names the pages of the brief. If not, return it.
 3. Wire, PHY, NVS layout, serial output and default build are unchanged
    unless the brief allows it.
 4. Deadlines are wrap-safe, lengths and return codes checked, no allocation
