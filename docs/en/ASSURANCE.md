@@ -118,7 +118,7 @@ NOT MEASURED.
 |---|---|---|---|---|---|---|
 | F1 | The Arduino core formats the default `nvs` | None on role and keys | Records only in `alora_nvs` (ADR-057) | `CONFIG_INVALID` if they are lost | HIGH | Test on a board (B6) |
 | F2 | RadioLib waits on BUSY without a timeout (ERR-021) | The board falls silent | Watchdog reset after 5 s | Reset reason in `status` | HIGH | B6. A lasting fault repeats the reset. |
-| F3 | The SX1262 does not answer at boot | Radio off | Bounded detection, watchdog starts after setup, automatic restarts after 1 s, 4 s and then every 5 min | `RADIO_INIT` with `result=failed`, `RADIO_RESTART`, `RADIO FAULT` | HIGH | Repair. Setup time NOT MEASURED (B1). |
+| F3 | The SX1262 does not answer at boot | Radio off | Bounded detection, watchdog starts after setup, restarts after 3 s, then 1 s and 4 s after the previous attempt, then at least 300 s apart | `RADIO_INIT` with `result=failed`, `RADIO_RESTART`, `RADIO FAULT` | HIGH | Repair. Setup time NOT MEASURED (B1). |
 | F4 | A restarted Gateway sends over the old calendar | Collisions for one frame | One silent period (ADR-052) | First Beacon after about 15 s | MEDIUM | B1 |
 | F5 | A Grant or bitmap is lost | A slot or a confirmation is missed | Retry rounds, cumulative bitmap | Client result `UNKNOWN` | MEDIUM | Loss rate (B4) |
 | F6 | A stalled Gateway loop misses a slot | Would look like RF loss | The sample is left out of the SF policy | `rx_window_unobserved` | MEDIUM | |
