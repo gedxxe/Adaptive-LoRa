@@ -12,9 +12,11 @@ equations below. Radio timing and range are NOT MEASURED.
 
 One frame is a 15 s TDMA frame. It contains a Beacon, one Request slot per
 roster position, a Grant, a first DATA slot per granted Client, and four ACK
-bitmaps with three retry rounds between them. A packet is an inner frame of
-at most 96 B plus the [security fields](#secure-wire-v7). All integer fields
-are little-endian.
+bitmaps with three retry rounds between them. This is the reserved maximum:
+without a valid Request the Gateway sends only the Beacon, and a retry slot
+is used only after missing DATA. A packet is an inner frame of at most 96 B
+plus the [security fields](#secure-wire-v7). All integer fields are
+little-endian.
 
 | Offset | Size | Header field |
 |---:|---:|---|
@@ -43,8 +45,9 @@ are little-endian.
 | ACK bitmap | `0x12` | Gateway | Count, accepted mask and retry mask (u8 each), then one Client boot ID (u32) per position, zero if DATA was not accepted |
 
 The codec refuses a frame with a wrong length, version, network,
-destination, reserved byte or body. The link then checks the session, the
-frame ID, the Grant and the receive window.
+destination, reserved byte or body, and a source ID outside 1–65534. The
+link then checks that the sender is the Gateway or a Client in the roster,
+and checks the session, the frame ID, the Grant and the receive window.
 [Codec](../../src/common/protocol/multiclient_protocol.cpp)
 
 ## Secure wire v7
@@ -292,7 +295,7 @@ compute the same reservation as the firmware.
 Under a duty-cycle limit the Gateway sends a Beacon only when the limit
 leaves time for the Beacon, Grant and four bitmaps of the group. A Client
 sends a Request only when its limit leaves time for the Request and four
-DATA attempts.
+DATA attempts, all counted at SF10. Both checks add 2 s of TX watchdog time.
 [Schedule feasibility](RF_PROFILES.md#schedule-feasibility)
 
 ## Rotating schedule
@@ -308,9 +311,10 @@ a sent frame names it.
 that fits the frame at the payload ceiling. For each position it uses the
 larger of the desired and the reserved DATA SF. The next group starts at the
 first position left out, and a sweep ends at the end of the registry. The
-cursor moves only with a timely Beacon completion, so a missed launch keeps
-the same group for the next frame (ERR-120). A build-time check shows that
-one Client with 64 B at SF10 fits a frame alone.
+cursor moves only with a timely Beacon completion, so after a missed launch
+the next frame starts at the same position (ERR-120). The group is selected
+again and can differ if an SF changed. A build-time check shows that one
+Client with 64 B at SF10 fits a frame alone.
 
 **Freshness Mode** (`ADAPTIVE_LORA_SCHEDULER=1`) first takes the positions
 that waited at least twice the rotation sweep, longest wait first. It then
@@ -346,9 +350,12 @@ keeps the slot at SF10 for eight polls while the SF rule finds the DATA SF
 | 128 | 645 s | 960 s | 960 s | 1,920 s | 975 s |
 
 The table gives the duration of one rotation sweep for a 32 B ceiling
-without skipped frames. An absent Client is still polled. Delivery also
-needs SF9 control in the downlink, so SF10 DATA does not extend the coverage
-of the Beacon.
+without skipped frames. Requests use SF10 only for SF10 Clients. If silent
+positions add SF10 Requests, groups of a single DATA SF stay the same at 32
+B, but mixed groups can shrink: with all Requests at SF10 the mixed sweep of
+128 Clients takes 1,440 s instead of 975 s. An absent Client is still
+polled. Delivery also needs SF9 control in the downlink, so SF10 DATA does
+not extend the coverage of the Beacon.
 [Control and DATA coverage](RF_PROFILES.md#control-and-data-coverage)
 
 ## Adaptation and recovery
@@ -377,10 +384,11 @@ attempt 0. All counts are in polls of that Client.
 **Loss evidence.** $`M^{\mathrm{R}}_s=y^{\mathrm{R}}+b_s-\Gamma_s`$ is the
 margin of the current Request SNR at DATA SF $`s`$. The indicator $`e`$ is
 one if a retry succeeds, or if no DATA arrives and
-$`M^{\mathrm{R}}_s<M_{\mathrm{up}}`$. The indicator $`e^{\mathrm{miss}}`$ is
-one if no DATA was accepted although the Gateway listened in the slot of the
-first attempt. Absence, a refusal by the application and a local radio fault
-in that slot give no report.
+$`M^{\mathrm{R}}_s<M_{\mathrm{up}}`$. It is zero if a local fault left only
+the first slot observed. The indicator $`e^{\mathrm{miss}}`$ is one if no
+DATA was accepted although the Gateway listened in the slot of the first
+attempt. Absence, a refusal by the application and a local radio fault in
+that slot give no report.
 
 ```math
 \begin{aligned}
@@ -406,7 +414,8 @@ SF10 or at its deadline.
 
 **Lock.** Three consecutive first-attempt successes and a receipt at the
 same SF lock it. The lock stores $`s_i^{\mathrm{mem}}`$ and releases a
-higher reservation.
+higher reservation. A receipt at a higher SF also raises
+$`s_i^{\mathrm{mem}}`$.
 
 **Lower.** After a lock, the end of the hold and six first-attempt
 successes, a filtered SNR of at least $`\Gamma^{\mathrm{probe}}_{s_i-1}`$
@@ -507,6 +516,10 @@ fault or refusal by the application). Missing numbers are `N/A`. The field
 | `recovery_retry` | A loss at SF10 keeps the trial, at session start or with `ADAPTIVE_LORA_SF10_RETRY` |
 | `recovery_failed`, `recovery_cooldown` | The trial was rolled back; a new trial must wait |
 | `loss_unconfirmed` | No DATA arrived and the Request margin does not explain the loss |
+| `probe_lower`, `rollback`, `probe_no_receipt` | A lower-SF trial starts; it ended after a failed first attempt; it ended without a receipt |
+| `budget_limited` | The granted SF differs from the desired SF because the frame had no room |
+| `timing_invalid`, `rx_window_unobserved` | The Gateway missed its own schedule or did not listen in a slot. This is no radio loss and gives no report. |
+| `absent`, `app_refused` | No valid Request arrived; the application refused the DATA |
 
 `ADR_PROBE` with `result=expired` reports a trial that ended between two
 reports. The Gateway cannot distinguish a lost Grant from lost DATA. Compare
@@ -560,9 +573,10 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
    `Esp32Firmware::submitPayload` from the firmware loop. The Client FIFO
    holds eight records, and one record can go out per poll.
    [Payload boundary](../../src/app/payload_port.h)
-3. Attach a `RecordSink` on the Gateway before `setup()`. Without it the
-   Gateway acknowledges a record when its metadata line enters the serial
-   log. The measurement is not stored.
+3. Attach a `RecordSink` on the Gateway before `setup()`. The default
+   firmware accepts it only with record delivery on. Without it the Gateway
+   acknowledges a record when its metadata line enters the serial log. The
+   measurement is not stored.
 4. Test the receiver on the host first: an ACK lost after a commit, a
    refused or slow store, a full queue, and a reset of each role and of
    both. Callback and flash times on the board are NOT MEASURED.
@@ -595,9 +609,20 @@ durable storage (`app_persisted`).
 
 A boolean `Receiver` maps `true` to `ACCEPTED` and `false` to `REFUSED`.
 Wire v7 does not tell the Client whether a record is durable. An application
-that needs this meaning must refuse a record until it is stored, and return
-`DUPLICATE` when the record is offered again. The callback runs inside the
-DATA slot, and `worst_sink_us` reports its longest time.
+that needs this meaning returns `PERSISTED` only after the commit. If the
+commit takes too long for the callback:
+
+1. Copy the record to a bounded buffer and return `REFUSED`.
+2. Commit it outside the callback, with its measurement ID.
+3. When the same measurement ID is offered again, return `DUPLICATE` only if
+   its commit is confirmed, else `REFUSED`.
+
+Record delivery offers the record again at a later poll. With single-sample
+delivery the application on the Client has to submit it again. Do not return
+`ACCEPTED` for a record that is only in RAM: the duplicate filter then
+acknowledges every repeat, and a Gateway reset loses the record. The
+callback runs inside the DATA slot, and `worst_sink_us` reports its longest
+time.
 
 Within a frame the application sees one authenticated DATA packet at most
 once. From the Request until the end of that exchange the payload cannot
@@ -625,17 +650,25 @@ unchanged after a failed call. If removing the first record fails, the queue
 holds the later records and tries again once per frame period. A power loss
 before the removal can repeat a record with the same identity (ERR-147).
 More stored records than the configured capacity, or two with the same
-identity, keep the queue inactive and the store intact. A custom queue is
-attached with `FirmwareRuntime::attachQueue` before `setup()`. It conflicts
-with the queue of the default firmware.
+identity, keep the queue inactive and the store intact, so check the result
+of `begin()`. Restore the former capacity and send the records before you
+reduce it. A store call must return in bounded time, because it runs in the
+firmware loop.
+
+A custom queue needs an application that builds its own `FirmwareRuntime`
+without the managed delivery store, and calls `attachQueue` before
+`setup()`. `Esp32Firmware` always contains that store. There a custom queue
+stops the start with `delivery_queue_conflict` when record delivery is on
+and with `delivery_adapter_requires_on` when it is off.
 
 The record header is a 32-bit stream ID, chosen at each Client start, and a
 16-bit sequence that wraps after 65,536 records. It travels inside the
 encrypted payload. On the Gateway `RecordSink` removes it, passes each new
 record on once and answers a repeat with `DUPLICATE`. Its filter keeps two
-streams per Client and 32 sequence numbers per stream, in RAM. After a
-Gateway reset only the application can detect a repeat. Use the network,
-Client ID and measurement ID as its key.
+streams per Client and 32 sequence numbers per stream, in RAM. It refuses a
+record that is older than this window. After a Gateway reset only the
+application can detect a repeat. Use the network, Client ID and measurement
+ID as its key.
 
 ### Separate application output
 
