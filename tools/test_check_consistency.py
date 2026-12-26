@@ -76,6 +76,17 @@ class ConsistencyTests(unittest.TestCase):
                     f"{DECISIONS}: broken relative link ../en/MISSING.md",
                     f"CHANGELOG.md: broken anchor {STATUS}#no-such-heading")
 
+    def test_log_link_needs_a_file(self):
+        path = self.root / "logs/not-a-file.log"
+        path.mkdir()
+        self.addCleanup(path.rmdir)
+        self.append("README.md", "\n[Evidence](logs/not-a-file.log)\n")
+        self.expect("log link must name a file: logs/not-a-file.log")
+
+    def test_workflow_commands_link_to_existing_scripts(self):
+        self.mutate(".github/workflows/ci.yml", "python tools/ci/inventory.py", "python tools/ci/no_such_tool.py")
+        self.expect(".github/workflows/ci.yml: command names the missing tool tools/ci/no_such_tool.py")
+
     def test_link_targets_skip_code(self):
         text = "[a](one.md \"title\") `[b](two.md)`\n```text\n[c](three.md)\n```\n   ```sh\n   [d](four.md)\n   ```\n[`e`](five.md#x)"
         self.assertEqual(["one.md", "five.md#x"], link_targets(text))
@@ -160,6 +171,14 @@ class ConsistencyTests(unittest.TestCase):
         self.write("docs/agents/EXTRA.md", "# Extra\n")
         self.mutate(AGENT_GUIDE, "## Reading order", "## Reading list")
         self.expect("docs/agents/EXTRA.md is missing from the guide", "reading order must list")
+
+    def test_agent_guide_retry_rounds_match_the_protocol(self):
+        self.mutate(AGENT_GUIDE, "3 retry rounds follow", "7 retry rounds follow")
+        self.expect(f"{AGENT_GUIDE}: the protocol has 3 retry rounds")
+
+    def test_schedule_config_reports_the_scheduler_token(self):
+        self.mutate("src/app/firmware_runtime.cpp", ",scheduler=%s", ",scheduling=%s")
+        self.expect("SCHEDULE_CONFIG must report scheduler")
 
     def test_entry_points_lead_to_the_guide(self):
         self.write(CONTRACT, self.read(CONTRACT).replace("README.md#reading-order", "README.md#missing-section"))

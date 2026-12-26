@@ -53,7 +53,7 @@ One frame:
 3. The Gateway sends one signed Grant with a DATA slot and a DATA SF (SF7 to
    SF10) for each Client that asked.
 4. Each granted Client sends encrypted DATA. The Gateway answers with a
-   signed ACK bitmap and a retry mask. Three retry rounds follow with at most
+   signed ACK bitmap and a retry mask. 3 retry rounds follow with at most
    four slots each, so a sample has at most four attempts.
 5. The Gateway adjusts the next DATA SF of each Client. A changed SF is a
    trial until a later Request confirms a delivery made with it.

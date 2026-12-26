@@ -262,6 +262,10 @@ def check_agent_guide(root, firmware, environment, wire, schedule, numbers):
     guide_path = root / AGENT_GUIDE
     guide = guide_path.read_text(encoding="utf-8")
     linked = {(guide_path.parent / target.split("#", 1)[0]).resolve() for target in link_targets(guide)}
+    attempts = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kAttempts"]
+    retry_rounds = str(int(attempts) - 1)
+    if re.findall(r"\b(\d+) retry rounds?\b", guide) != [retry_rounds]:
+        errors.append(f"{AGENT_GUIDE}: the protocol has {retry_rounds} retry rounds")
     for page in sorted((root / "docs/agents").rglob("*.md")):
         if page != guide_path and page.resolve() not in linked:
             errors.append(f"{AGENT_GUIDE}: page {page.relative_to(root).as_posix()} is missing from the guide")
@@ -297,7 +301,7 @@ def check_agent_guide(root, firmware, environment, wire, schedule, numbers):
 
 
 def check_links(root):
-    """Local links, images and anchors of every page, and page names in the code."""
+    """Local links and anchors, and file paths in source and workflows."""
     errors, cache = [], {}
     for name in markdown_pages(root):
         path = root / name
@@ -308,6 +312,10 @@ def check_links(root):
             destination = path.parent / unquote(file_part) if file_part else path
             if not destination.exists():
                 errors.append(f"{name}: broken relative link {file_part}")
+            elif (destination.resolve().is_relative_to(root / "logs")
+                  and destination.suffix in {".csv", ".gz", ".json", ".log", ".txt"}
+                  and not destination.is_file()):
+                errors.append(f"{name}: log link must name a file: {file_part}")
             elif fragment and destination.suffix == ".md":
                 key = destination.resolve()
                 if key not in cache:
@@ -321,6 +329,16 @@ def check_links(root):
             for page in sorted(set(re.findall(r"\bdocs/[\w./-]+\.md\b", text))):
                 if not (root / page).is_file():
                     errors.append(f"{path.relative_to(root).as_posix()}: names the missing page {page}")
+    for path in sorted((root / ".github/workflows").glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        invocations = re.findall(
+            r"\b(?:bash|sh|python3?)\s+(?:-m\s+(tools[\w.]+)|(tools/[\w./-]+\.(?:py|sh)))\b",
+            text,
+        )
+        for module, script in sorted(set(invocations)):
+            name = script or module.replace(".", "/") + ".py"
+            if not (root / name).is_file():
+                errors.append(f"{path.relative_to(root)}: command names the missing tool {name}")
     return errors
 
 
@@ -635,6 +653,8 @@ def check(root):
     runtime = (root / "src/app/firmware_runtime.cpp").read_text(encoding="utf-8")
     if 'profile = "secure";' not in runtime or "loop_watchdog=%u" not in runtime:
         errors.append("firmware_runtime.cpp: status must report profile=secure and loop_watchdog")
+    if '",scheduler=%s"' not in runtime:
+        errors.append("firmware_runtime.cpp: SCHEDULE_CONFIG must report scheduler")
     found, expected = {name for name in markdown_pages(root) if name.startswith("docs/")}, set(PAGES)
     for name in sorted(found - expected):
         errors.append(f"{name}: merge the page into an existing one or add it to LAYOUT")

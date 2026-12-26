@@ -140,7 +140,7 @@ named. Define a term once and use the same word after that.
   `<a name="...">` anchor with the English slug.
 - Formulas: inline ``$`...`$``, blocks ` ```math `, `\mathrm{}` for names,
   `\lvert` and `\rvert` in tables. GitHub refuses `\operatorname`. One symbol
-  has one meaning on every page (ADR-108). A person checks that.
+  has one meaning on every page (ADR-108). A person checks that. Review the prose for behavior and requirements.
 - Figures come from `tools/figures` or a LaTeX source, with values from the
   model or a named source. Never draw an invented measurement.
 
