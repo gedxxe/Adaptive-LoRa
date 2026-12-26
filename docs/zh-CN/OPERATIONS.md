@@ -208,7 +208,9 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 此时用更大的 `SESSION_FLOOR` 重复第 4 至第 7 步。`--previous` 应使用任一板卡上已安装的最新代次，而不是旧代次：板卡拒绝并非其自身代次后代的代次。
 仍为旧代次的板卡也能接受它。
 
-**只有一块板报告 `security_profile_mismatch`。** 用 `--replace` 安装它在同一代次中的镜像。
+**只有一块板报告 `security_profile_mismatch`。** 如果有人在控制台改过它的设置，把 `frequency-khz`、`tx-power-dbm`、
+`payload-bytes` 和 `rf-profile` 改回该代次的值，再发送 `config save` 和 `reboot`。板卡保留会话号和样本。
+否则用 `--replace` 安装它在同一代次中的镜像。
 板上保存的会话号大于镜像中的数值时，安装工具会拒绝。客户端镜像中为 0，网关镜像中为其 `SESSION_FLOOR`。
 因此，确认过会话的客户端和启动过会话的网关都会被拒绝，此时整个网络需要新代次。
 
@@ -226,7 +228,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 ### 安装工具报告数据无法确定时
 
-信息为 `alora_nvs contains ambiguous data` 或 `an NVS live entry has an invalid header`。以上选项均不适用。常见原因是 `--apply` 被中断：`alora_nvs` 中只有新镜像的一部分，完整镜像仍在私有目录中。
+信息为 `alora_nvs contains ambiguous data`、`an NVS live entry has an invalid header` 或
+`the session record could not be read safely`。以上选项均不适用。常见原因是 `--apply` 被中断：`alora_nvs` 中只有新镜像的一部分，完整镜像仍在私有目录中。
 此时先保存该分区，只擦除 `alora_nvs`，再对同一镜像重新执行检查和安装。逐行运行，遇到第一个失败即停止。
 
 ```sh
@@ -236,6 +239,7 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 
 只使用安装被中断的那个镜像。分区为空时安装工具无法比较，因此也会接受旧代次或更低的会话号。
 没有发生过安装中断，或同样信息再次出现时，保持板卡原样并检查副本。
+对于使用中的网关，这表示其存储已丢失：[恢复其会话](#recover-a-gateway-session)。
 
 <a name="if-the-sample-store-does-not-open"></a>
 
@@ -283,13 +287,22 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 ## 恢复网关会话
 
 网关把会话号保存在 `alora_nvs` 中。每个客户端保存其确认过的最大会话号，并拒绝更小的值。上传固件会保留两者。
-网关存储丢失或更换网关时：
+网关存储丢失或更换网关时，读取每个在用客户端的 `session_floor`；旧网关仍能应答时，还读取其 `session`。最大值为 `N`。
 
-1. 读取每个在用客户端的 `session_floor`；旧网关仍能应答时，还读取其 `session`。取最大值 `N`，它不得超过 4294967294。
-2. 按[上文](#replace-or-revoke-credentials)用 `--gateway-session-floor N` 生成新代次，并安装到每块板。继续使用旧网关时，用 `N` 加 10。
-3. 客户端队列中等待的样本已无法发送。有这种样本的客户端显示 `delivery_store_unavailable`：
+**保留代次**：条件是其他人不可能得到密钥，且被更换的网关永久关闭。客户端无需更改，并保留其样本。
+
+1. 安装工具对该网关报告数据无法确定时，用[上文的两条命令](#if-the-installer-reports-ambiguous-data)保存并擦除其 `alora_nvs`。
+2. 安装客户端所用代次的网关镜像。其会话从 `generation.json` 中的 `gateway_session_floor` 加 1 重新开始，客户端起初会拒绝。
+3. 按 RESET，等待 `V3_SESSION` 显示 `result=started`，重复到其 `session` 大于 `N`。每次启动加一。
+   会话号会重复，但密钥不会重复。[威胁模型（英文）](../en/THREAT_MODEL.md#cryptographic-design)
+
+**生成新代次**：网关丢失或被盗，或 `N` 太大而无法靠复位达到时使用。
+
+1. 从第 3 步起按[更换或撤销凭据](#replace-or-revoke-credentials)操作，使用 `--gateway-session-floor N`。
+   `N` 不得超过 4294967294。继续使用旧网关时，用 `N` 加 10。
+2. 客户端队列中等待的样本已无法发送。有这种样本的客户端显示 `delivery_store_unavailable`：
    见[样本存储无法打开时](#if-the-sample-store-does-not-open)。空队列不需要擦除。
-4. 确认网关的 `session` 大于 `N`。
+3. 确认网关的 `session` 大于 `N`。
 
 <a name="migrate-or-roll-back-firmware"></a>
 

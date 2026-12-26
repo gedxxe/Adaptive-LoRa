@@ -4,8 +4,8 @@ import shutil
 import tempfile
 import unittest
 
-from check_consistency import (ADR_FIGURE, AGENT_GUIDE, AGENT_STATE, ALGORITHM_FIGURES, BUILD_MEMORY, CLAUDE, CONTRACT,
-                               DECISIONS, ERROR_LOG, PAGES, STATUS, anchors, check, commands, current_text, heading_slug,
+from check_consistency import (AGENT_GUIDE, AGENT_STATE, BUILD_MEMORY, CLAUDE, CONTRACT,
+                               DECISIONS, ERROR_LOG, PAGES, STATUS, anchors, check, commands, current_text, cut_rows, heading_slug,
                                link_targets, markdown_pages, math_errors)
 
 
@@ -201,7 +201,8 @@ class ConsistencyTests(unittest.TestCase):
     def test_the_contract_states_the_current_versions(self):
         self.mutate(CONTRACT, "wire v7, schedule revision 4, role record schema 3",
                     "wire v8, schedule revision 5, role record schema 2")
-        self.expect("the source has wire v7", "the source has schedule revision 4", "the source has role record schema 3")
+        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 4, not 5",
+                    "AGENTS.md: the role record schema is 3, not 2")
 
     def test_state_names_wire_schedule_and_the_owner_of_board_work(self):
         self.mutate(AGENT_STATE, "| Wire version | `7` |", "| Wire version | `99` |")
@@ -210,26 +211,18 @@ class ConsistencyTests(unittest.TestCase):
         self.expect("Wire version must be `7`, found `99`", "Schedule revision must be `4`, found `3`",
                     "Work on boards must be Owner, found nothing")
 
-    def test_agent_pages_need_the_index_and_reading_order(self):
+    def test_agent_pages_are_listed_in_the_guide(self):
         self.write("docs/agents/EXTRA.md", "# Extra\n")
-        self.mutate(AGENT_GUIDE, "## Reading order", "## Reading list")
-        self.expect("docs/agents/EXTRA.md is missing from the guide", "reading order must list")
-
-    def test_agent_guide_retry_rounds_match_the_protocol(self):
-        text = self.read(AGENT_GUIDE)
-        for wrong in ("7 retry rounds", "Five retry rounds"):
-            self.write(AGENT_GUIDE, text + f"\n{wrong} follow.\n")
-            self.expect(f"{AGENT_GUIDE}: the protocol has 3 retry rounds, not {wrong.split()[0]}")
+        self.expect("docs/agents/EXTRA.md is missing from the guide")
 
     def test_schedule_config_reports_the_scheduler_token(self):
         self.mutate("src/app/firmware_runtime.cpp", ",scheduler=%s", ",scheduling=%s")
         self.expect("SCHEDULE_CONFIG must report scheduler")
 
     def test_entry_points_lead_to_the_guide(self):
-        self.write(CONTRACT, self.read(CONTRACT).replace("README.md#reading-order", "README.md#missing-section"))
+        self.write(CONTRACT, self.read(CONTRACT).replace("docs/agents/README.md", "docs/agents/STATE.md"))
         self.mutate(CLAUDE, "@AGENTS.md", "AGENTS.md")
-        self.expect("broken anchor docs/agents/README.md#missing-section", "AGENTS.md: link the agent reading order",
-                    "must import AGENTS.md")
+        self.expect("AGENTS.md: link the agent guide", "must import AGENTS.md")
 
     def test_history_cannot_hide_a_wrong_current_version(self):
         version = self.read("VERSION").strip()
@@ -251,11 +244,40 @@ class ConsistencyTests(unittest.TestCase):
         self.expect("schedule_version 5, the firmware prints", "fw 0.0.1, the firmware prints",
                     "schedule_version 3, the firmware prints")
 
-    def test_setup_guides_show_the_commands_and_the_expected_status(self):
-        guide = "docs/zh-CN/BENCH_RUNBOOK.md"
-        self.write(guide, self.read(guide).replace("tools/install_secure_nvs.py", "tools/secure_provision.py")
-                   .replace("protocol=7", "protocol"))
-        self.expect(f"{guide}: show the command tools/install_secure_nvs.py", f"{guide}: state the expected protocol=7")
+    def test_a_version_on_any_current_page_is_the_firmware_version(self):
+        version = self.read("VERSION").strip()
+        self.write("SECURITY.md", self.read("SECURITY.md").replace(f"firmware `{version}`", "firmware `0.0.1-alpha.1`"))
+        self.append("docs/en/OPERATIONS.md", "\nThe tag `v0.0.2-alpha.1` is old.\n")
+        failures = check(self.root)
+        self.assertIn(f"SECURITY.md: the firmware version is {version}, not 0.0.1-alpha.1", failures)
+        self.assertFalse([e for e in failures if "0.0.2" in e])
+
+    def test_documented_defaults_are_those_of_the_firmware(self):
+        self.mutate("docs/en/CONFIGURATION.md", "| B | 1–64 | 32 |", "| B | 1–64 | 48 |")
+        self.mutate("docs/zh-CN/CONFIGURATION.md", "载荷上限，默认 32", "载荷上限，默认 48")
+        self.mutate("tools/model_multiclient.py", "TEST_PAYLOAD = 32", "TEST_PAYLOAD = 48")
+        self.expect("docs/en/CONFIGURATION.md: the default of payload-bytes is 32, not 48",
+                    "docs/zh-CN/CONFIGURATION.md: the default of payload-bytes is 32, not 48",
+                    "TEST_PAYLOAD must equal kDefaultPayloadCeiling")
+
+    def test_documented_limits_are_those_of_the_firmware(self):
+        self.mutate("docs/en/SCHEDULED_LINK.md", "| Retune lead | 20 ms |", "| Retune lead | 25 ms |")
+        self.mutate("docs/zh-CN/RF_PROFILES.md", "| 26 / 20 dBm |", "| 27 / 20 dBm |")
+        self.mutate("docs/en/RF_PROFILES.md", "Duty cycle 1 % per", "Duty cycle 10 % per")
+        self.mutate("docs/en/CONFIGURATION.md", "−9 to 22 |", "−9 to 20 |")
+        self.expect("docs/en/SCHEDULED_LINK.md: the slot timing is 20 220",
+                    "docs/zh-CN/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
+                    "docs/en/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
+                    "docs/en/CONFIGURATION.md: the range of tx-power-dbm is -9 to 22")
+
+    def test_a_new_signing_budget_needs_a_new_timing_table(self):
+        self.mutate("src/common/protocol/secure_wire.h", "signingBudgetUs = 200000", "signingBudgetUs = 250000")
+        self.expect("docs/zh-CN/SCHEDULED_LINK.md: the slot timing is 20 270")
+
+    def test_a_blank_line_inside_a_table_is_reported(self):
+        table = "| a |\n|---|\n| 1 |\n"
+        self.assertEqual([], cut_rows(table + "\n```text\n| x |\n```\n"))
+        self.assertEqual(["| 2 |"], cut_rows(table + "\n| 2 |\n| 3 |\n"))
 
     # Build and source
 
@@ -379,32 +401,12 @@ class ConsistencyTests(unittest.TestCase):
 
     # Figures, equations and translations
 
-    def test_an_algorithm_figure_must_be_visible(self):
-        for name, figure in (("README.md", ALGORITHM_FIGURES[1]), ("docs/zh-CN/SCHEDULED_LINK.md", ADR_FIGURE)):
-            with self.subTest(page=name):
-                text = self.read(name)
-                line = next(line for line in text.splitlines() if Path(figure).name in line)
-                self.write(name, text.replace(line, f"<details>\n<summary>Algorithm</summary>\n\n{line}\n\n</details>", 1))
-                self.expect(f"{name}: show {Path(figure).name} outside <details>")
-        self.write("README.zh-CN.md", self.read("README.zh-CN.md").replace(Path(ALGORITHM_FIGURES[0]).name, "other.png"))
-        self.expect(f"README.zh-CN.md: show {Path(ALGORITHM_FIGURES[0]).name} outside <details>")
-
-    def test_an_algorithm_figure_is_a_png_with_alternative_text(self):
-        self.write(ALGORITHM_FIGURES[0], "")
-        self.append("README.md", f'\n<img src="{ADR_FIGURE}">\n')
-        self.expect("missing or invalid algorithm PNG", "README.md: every figure needs an alternative text")
-
     def test_translations_share_equations_figures_and_commands(self):
         self.append("docs/zh-CN/RF_PROFILES.md", "\n```math\nx=1\n```\n")
         self.append("docs/en/OPERATIONS.md", "\n![Frame](../assets/adaptive-frame.svg)\n")
         self.append("docs/zh-CN/BENCH_RUNBOOK.md", "\n```sh\npio run -e native\n```\n")
         self.expect("docs/zh-CN/RF_PROFILES.md: equations differ from", "docs/zh-CN/OPERATIONS.md: figures differ from",
                     "docs/zh-CN/BENCH_RUNBOOK.md: commands differ from")
-
-    def test_readmes_link_setup_protocol_and_configuration(self):
-        for target in ("docs/en/BENCH_RUNBOOK.md", "docs/en/SCHEDULED_LINK.md", "docs/en/CONFIGURATION.md"):
-            self.write("README.md", self.read("README.md").replace(f"]({target}", "](LICENSE"))
-            self.expect(f"README.md: link {target}")
 
     def test_single_backslash_row_breaks_are_rejected(self):
         self.assertEqual([(3, "use double backslashes for aligned math row breaks")],

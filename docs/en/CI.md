@@ -10,7 +10,7 @@ quantities stay NOT MEASURED whatever a run says.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| [`ci.yml`](../../.github/workflows/ci.yml) | Pull request, push to `main`, manual | All checks of the next table except the nightly ones |
+| [`ci.yml`](../../.github/workflows/ci.yml) | Pull request, push to `main`, manual | All checks of the next table |
 | [`nightly.yml`](../../.github/workflows/nightly.yml) | 02:17 WIB daily, manual, pull requests that change its scripts or fixed versions | The slow tests |
 | [`release.yml`](../../.github/workflows/release.yml) | Tag `v*`. A pull request that changes a file of its path list (release scripts, locks, build hooks, `platformio.ini`) runs it without publishing. | Host verification, build, release files, prerelease |
 | [`lock-refresh.yml`](../../.github/workflows/lock-refresh.yml) | Monday 12:23 WIB, manual on `main` | Python locks |
@@ -22,8 +22,8 @@ suppression needs its reason on the line above. Record a real failure in the
 ## What each check does
 
 Run the commands from the repository root after the
-[setup](#set-up-the-tools). Sanitizers and fuzzing need
-Linux with clang. The rest also runs on macOS and Windows.
+[setup](#set-up-the-tools). Sanitizers and fuzzing need Linux, fuzzing also
+needs clang. The rest also runs on macOS and Windows.
 
 | Check | Local command | Fails on |
 |---|---|---|
@@ -48,7 +48,7 @@ job uploads the images, their SHA-256, the log and the
 [size report](../../tools/ci/firmware_report.py). Raising a size limit needs
 the reason in the pull request and the build memory.
 
-Nightly adds:
+Nightly repeats the advisory query and adds:
 
 | Job | Local command |
 |---|---|
@@ -154,11 +154,14 @@ UTC. An expired, malformed or unused entry fails the check (ADR-107).
 
 ## Release
 
-1. Check that main CI and nightly passed for the exact commit:
+1. Set the version, date the changelog and merge
+   ([route](../agents/README.md#make-a-release)). The owner decides on a
+   release.
+2. Check that main CI and nightly passed for the exact commit:
    `sh tools/ci/release_evidence.sh OWNER/REPOSITORY FULL_COMMIT_SHA`. If
    nightly has not run for it, start it by hand while `main` points to it.
-2. Push the tag `v` plus `VERSION`, for example `v0.3.0-alpha.1`, on that
-   commit of `main`. The workflow refuses another tag name and repeats step 1.
+3. Push the tag `v` plus `VERSION`, for example `v0.3.0-alpha.1`, on that
+   commit of `main`. The workflow refuses another tag name and repeats step 2.
 
 The prerelease holds the default image (`firmware.bin`, `bootloader.bin`,
 `partitions.bin`, `firmware.elf`), `release-manifest.json`, the CycloneDX file

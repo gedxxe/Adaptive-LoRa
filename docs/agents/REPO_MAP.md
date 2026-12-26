@@ -56,12 +56,15 @@ A change in `test/support/` needs every suite that includes the file.
 | `check_consistency.py` | Pages, records and tool limits against the source | `test_check_consistency.py` |
 | `model_multiclient.py`, `lora_airtime.py`, `radiolib_airtime_crosscheck.py` | Frame budget and sweeps; airtime reference | `test_model_multiclient.py`, `test_lora_airtime.py` |
 | `adr_sim.*`, `adr_shadow.py`, `secure_rotation_model.*` | `MODEL` runs of the SF policy, evaluation of Gateway logs | `test_adr_sim.py`, `test_adr_shadow.py`, `test_secure_rotation_model.py` |
-| `freshness_model.*`, `freshness_analysis.py`, `scheduler_comparison.py` | `MODEL` grid of both modes, statistics (no test), closed forms | `test_freshness_model.py`, `test_scheduler_comparison.py` |
-| `experiments/` | Preregistered sweeps, replay, claim table. [Guide](../research/EXPERIMENTS.md) | `test_experiment_*.py` |
+| `freshness_model.*`, `scheduler_comparison.py` | `MODEL` grid with fixed SFs, closed forms and plot data | `test_freshness_model.py`, `test_scheduler_comparison.py` |
+| `freshness_analysis.py` | Repeats the log of iteration 062 | none |
+| `experiments/` | Model engine for the planned studies, runner, comparisons, report tables, claim table. [Guide](../research/EXPERIMENTS.md) | `test_experiment_*.py`, `test_baseline_arms.py` |
+| `baseline_study.py`, `second_study.py` | Archive and summary of the two studies of iteration 088 | `test_baseline_study.py` |
+| `bench_selector.*` | Prediction for the conformance test with two boards | `test_bench_selector.py` |
 | `figures/` | Figures drawn from the code | `test_figures.py` |
 | `secure_provision.py`, `install_secure_nvs.py`, `profiles/` | Credentials, NVS images, installation. [`application-example.json`](../../tools/profiles/application-example.json) is a complete profile. | `test_secure_provision.py` |
 | `regional_profiles.py` | Regional limits with their sources | `test_regional_profiles.py` |
-| `capture_bench.py`, `capture_join.py`, `bench_acceptance.py`, `app_ingest.py` | Serial capture, join, scoring, import of records | Same names with `test_` |
+| `capture_bench.py`, `capture_join.py`, `bench_acceptance.py`, `app_ingest.py` | Serial capture, join, scoring, import of records. Example captures in `fixtures/` | Same names with `test_` |
 | `reproducible_build.py`, `native_secure_crypto.py`, `stack_report.py` | Build hooks and stack summary | `test_reproducible_build.py`, `test_stack_report.py` |
 | `ci/` | Pins, budget, release files, OSV query, fuzz targets | `test_ci_tools.py` |
 
@@ -74,12 +77,14 @@ Change a fact at its source, then its copies in the same change.
 
 | Fact | Source | Copies |
 |---|---|---|
-| Firmware version | `VERSION`, `include/project_config.h` | READMEs, `AGENTS.md`, ASSURANCE, setup guides, STATE |
+| Firmware version | `VERSION`, `include/project_config.h` | Every current page. The checker finds them. |
 | Wire version, schedule revision, calendar | `secure_wire.h`, `multiclient_protocol.h` | Protocol page, setup guides, STATE, [FIRMWARE](FIRMWARE.md) |
 | Flash layout | `partitions.csv`, `include/project_config.h` | `tools/secure_provision.py`, setup guides |
 | Build option defaults | The `#define` beside each option in `src/` and `include/` | [Configuration](../en/CONFIGURATION.md) |
+| Defaults of the role record | `include/project_config.h`, `radio_config.h`, `src/common/config/device_config.h` | Configuration, `tools/secure_provision.py`, `tools/model_multiclient.py` |
+| Versions of dependencies | `platformio.ini`, `tools/ci/*.in`, `tools/ci/fetch_mbedtls.sh` | [THIRD_PARTY](../../THIRD_PARTY.md) |
 | Modulation, board limits, regional limits | `include/radio_config.h`, `board_profile.h`, `regional_profiles.h` | Protocol page, [RF profiles](../en/RF_PROFILES.md), `tools/regional_profiles.py` |
 | Role record | `src/common/config/device_config.*` | Configuration, `tools/secure_provision.py` |
-| SF policy parameters | `src/app/adr_policy.h` | Protocol page, SF recovery listing |
-| Selector equations | `src/common/protocol/freshness_scheduler.*` | Research report, Algorithm 1 |
+| SF policy parameters | `src/app/adr_policy.h` | Protocol page, Algorithm 3 |
+| Selector equations | `src/common/protocol/freshness_scheduler.*` | Research report, Algorithm 1 in both READMEs |
 | Capacity tables | `tools/model_multiclient.py` | Protocol page |

@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `7` |
 | Schedule revision | `4` |
 | Last iteration | 088 |
-| Last error entry | ERR-168 |
+| Last error entry | ERR-169 |
 | Last decision | ADR-110 |
-| Next numbers | Iteration 089, ERR-169, ADR-111 |
+| Next numbers | Iteration 089, ERR-170, ADR-111 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -39,6 +39,7 @@ air remains NOT MEASURED.
 1. Test of one pair with the profile `ID_920_923` and the supplied dipole
    antennas: first at close range (B8, B9, B1), then outdoors with 32 B and
    64 B payload (B4).
+   [Route](README.md#prepare-a-test-with-two-boards)
 2. Security and radio timing on the same pair (B2, B3).
 3. Freshness Mode against Rotation Mode on air, when enough boards exist
    (B13).
@@ -122,6 +123,10 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   pairs of runs. With three pairs the smallest two-sided p of the signed-rank
   test is 0.25.
   [Steps](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
+- **B14. Conformance of the selection with two boards.** Hypothesis 4a: the
+  board chooses the groups that the host code chooses from the same poll
+  results. After B1, and only when H30 is done.
+  [Design](../research/README.md#smallest-physical-study)
 
 ### On the host
 
@@ -160,13 +165,25 @@ belong to the owner.
 - **H28. SF after a Gateway restart (TD6).** Measure the first delivery in B4.
   Then model whether saving the last confirmed DATA SF shortens it. Needs an
   ADR.
-
-- **H29. 1 % duty where the sweep is shorter than the reporting period.** The
-  1 % scenarios so far have 6.9 to 91 samples for each poll interval. Plan and
-  run the fixed-SF model with the transmit reserve and longer periods, for
-  periodic and Poisson reports, with `LRP_SKIP` and the fixed calendar as
-  references. The result decides what the report may claim under a duty
-  limit.
+- **H29. The fixed calendar against the frame of the firmware.** The first
+  part decides the subject of the paper, the second what the report may claim
+  under a duty limit. Commit the plan before the run. Use the experiment
+  engine with fixed SFs.
+  - The signed fixed calendar without a duty limit, with clock drift. So far
+    this comparison was not planned and its clocks had no drift. First change
+    the engine: without a limit `DUTY_CALENDAR` runs the poll frame.
+  - 1 % duty where the sweep is shorter than the reporting period, with
+    periodic and Poisson reports, and `LRP_SKIP` and the calendar as
+    references. The 1 % scenarios so far have 6.9 to 91 samples for each poll
+    interval. Use the transmit reserve. The engine refuses it for the calendar
+    until that is modeled.
+- **H30. Replay for the conformance test.** A script that feeds the logged
+  poll results to the selector of `src/` and compares every group, with a host
+  test. First check that the serial log holds every input of the design.
+- **H31. Tests that wire v7 lost or never had (TD18, R16, R33).** Port the
+  display, failed-bitmap and late-fault tests of `v0.2.0-alpha.7` to wire v7.
+  Add tests for the refusal in `setup()`, the Client display windows and the
+  stop after a display step over 10 ms.
 
 ### Limits of a 128-Client claim
 
