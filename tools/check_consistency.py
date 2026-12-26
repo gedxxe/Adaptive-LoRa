@@ -1,56 +1,56 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Check selected current-document facts; historical records are intentionally excluded."""
+"""Compare the current pages, records and tool limits with the source.
+
+Pages are found by discovery. A check looks for a value, a link or a number
+that the source decides, not for a wording.
+"""
 import argparse
 import configparser
 from functools import lru_cache
+import os
 from pathlib import Path
 import re
 import sys
 import unicodedata
+from urllib.parse import unquote
 
 from model_multiclient import AIRTIME_BUCKETS, FRAME_US, TX_HEADROOM_US, secure_report
 
+# The complete set of pages under docs/. A new page needs a reason to exist (ADR-110).
+LAYOUT = {
+    "docs/agents": ("README", "STATE", "REPO_MAP", "ROLES", "FIRMWARE", "VERIFY"),
+    "docs/en": ("ASSURANCE", "BENCH_RUNBOOK", "BUILD_MEMORY", "CI", "CONFIGURATION", "DECISIONS", "ERROR_LOG",
+                "EXPERIMENT_PROCEDURES", "OPERATIONS", "RF_PROFILES", "SCHEDULED_LINK", "THREAT_MODEL"),
+    "docs/zh-CN": ("BENCH_RUNBOOK", "CONFIGURATION", "OPERATIONS", "RF_PROFILES", "SCHEDULED_LINK"),
+    "docs/research": ("README", "EXPERIMENTS", "CLAIMS"),
+    "docs/references": ("README",),
+}
+PAGES = tuple(f"{folder}/{name}.md" for folder, names in LAYOUT.items() for name in names)
+# English page and Chinese page with the same equations, figures and commands.
 READMES = ("README.md", "README.zh-CN.md")
+TRANSLATED = (READMES,) + tuple((f"docs/en/{name}.md", f"docs/zh-CN/{name}.md") for name in LAYOUT["docs/zh-CN"])
 GUIDES = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md")
-OPERATOR_DOCS = GUIDES + (
-    "docs/en/SECURE_DEPLOYMENT.md", "docs/zh-CN/SECURE_DEPLOYMENT.md", "docs/en/OPERATIONS.md",
-    "docs/zh-CN/OPERATIONS.md", "docs/en/THREAT_MODEL.md", "docs/en/EXPERIMENT_PROCEDURES.md")
 PROTOCOLS = ("docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md")
-BUILD_OPTIONS = ("docs/en/BUILD_OPTIONS.md", "docs/zh-CN/BUILD_OPTIONS.md")
-CURRENT_DOCS = ("AGENTS.md", "docs/en/PROGRESS.md", "docs/zh-CN/PROGRESS.md")
-ARCHITECTURE = "docs/research/figures/adaptive-architecture.svg"
-MODES = "docs/research/figures/scheduler-comparison-rules.png"
-ALGORITHM_FIGURES = tuple(f"docs/research/figures/adaptive-algorithm-{role}.png"
-                          for role in ("gateway", "client"))
-ALGORITHM_SOURCE = "docs/research/figures/adaptive-algorithm.tex"
-ADR_FIGURE = "docs/research/figures/adaptive-algorithm-adr.png"
-TIMELINE = "../research/figures/adaptive-frame.svg"
+CONFIGURATIONS = ("docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md")
+FIGURES = "docs/research/figures"
+ALGORITHM_FIGURES = tuple(f"{FIGURES}/adaptive-algorithm-{role}.png" for role in ("gateway", "client"))
+ADR_FIGURE = f"{FIGURES}/adaptive-algorithm-adr.png"
+ALGORITHM_SOURCE = f"{FIGURES}/adaptive-algorithm.tex"
+CONTRACT = "AGENTS.md"
+CLAUDE = "CLAUDE.md"
 AGENT_GUIDE = "docs/agents/README.md"
 AGENT_STATE = "docs/agents/STATE.md"
-# Steps 2-5 of the reading order, in order. Step 1 is AGENTS.md and the guide itself.
-READING_ORDER = ("CONTEXT.md", "STATE.md", "REPO_MAP.md", "ROLES.md")
-AGENT_DOCS = tuple(f"docs/agents/{name}.md" for name in (
-    "README", "CONTEXT", "STATE", "REPO_MAP", "ROLES", "FIRMWARE", "VERIFY", "WRITING", "BACKLOG",
-    "INTEGRATION_PROMPT"))
-CLAUDE = "CLAUDE.md"
+# Steps 2 to 4 of the reading order. Step 1 is AGENTS.md and the guide itself.
+READING_ORDER = ("STATE.md", "REPO_MAP.md", "ROLES.md")
+STATUS = "docs/en/ASSURANCE.md"
 BUILD_MEMORY = "docs/en/BUILD_MEMORY.md"
 ERROR_LOG = "docs/en/ERROR_LOG.md"
-DECISIONS = ("docs/en/DECISIONS.md", "docs/zh-CN/DECISIONS.md")
-RECORDS = (BUILD_MEMORY, ERROR_LOG, *DECISIONS, "CHANGELOG.md")
-# Records keep the formulas they were written with.
-MATH_RECORDS = ("BUILD_MEMORY.md", "ERROR_LOG.md", "DECISIONS.md")
-LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_DOCS + (
-    "docs/en/ASSURANCE.md", "docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md",
-    "docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md",
-    "docs/en/OPERATIONS.md", "docs/zh-CN/OPERATIONS.md",
-    "docs/en/THREAT_MODEL.md", "docs/en/SECURE_DEPLOYMENT.md", "docs/zh-CN/SECURE_DEPLOYMENT.md", "SECURITY.md",
-    "docs/research/README.md", "docs/research/SCHEDULER_COMPARISON.md", "docs/research/RESULTS.md",
-    "docs/research/EXPERIMENTS.md", "docs/research/CLAIMS.md",
-    "docs/en/EXPERIMENT_PROCEDURES.md", "tools/experiments/engine/README.md", "docs/en/CI.md",
-    "docs/en/FIELD_TRIAL.md", "docs/zh-CN/FIELD_TRIAL.md",
-    "docs/references/FIGURE_SOURCE_REGISTER.md", "docs/references/README.md",
-    "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", CLAUDE, *RECORDS,
-)
+DECISIONS = "docs/en/DECISIONS.md"
+RECORDS = (BUILD_MEMORY, ERROR_LOG, DECISIONS)
+# History: may name a removed file, an old value or a closed item.
+HISTORY = RECORDS + ("CHANGELOG.md",)
+# Numbers that were never assigned.
+NEVER_ASSIGNED = {"Iteration": {17}, "ERR": {39, 40}, "ADR": {29}}
 BOARD = "heltec_wifi_lora_32_V3"
 FIRMWARE_ENV = BOARD + "_secure"
 PARTITIONS = "partitions.csv"
@@ -76,17 +76,78 @@ APPROVED_SETTINGS = {
                                          "signingBudgetUs": "200000", "verificationBudgetUs": "300000"},
 }
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"
+CODE = (".cpp", ".h", ".c", ".py", ".sh", ".ini", ".yml", ".ld")
 START = "<!-- current-state:start -->"
 END = "<!-- current-state:end -->"
 MACRO = re.compile(r"\bADAPTIVE_LORA_[A-Z0-9_]+\b")
+COMMAND = re.compile(r"(?:^|\s)(?:pio\s+(?:run|test|device)|\S*python\S*\s+(?:-m\s+)?tools[./])")
+SKIPPED_FOLDERS = {"node_modules", "__pycache__", "build", "dist", "artifacts", "paper-references"}
 
 
 def current_text(text):
-    if START in text or END in text:
-        if text.count(START) != 1 or text.count(END) != 1 or text.index(END) < text.index(START):
-            raise ValueError("current-state markers must form one ordered pair")
-        return text.split(START, 1)[1].split(END, 1)[0]
-    return text
+    if text.count(START) != 1 or text.count(END) != 1 or text.index(END) < text.index(START):
+        raise ValueError("current-state markers must form one ordered pair")
+    return text.split(START, 1)[1].split(END, 1)[0]
+
+
+def markdown_pages(root):
+    """Every Markdown file of the tree, without build output and private folders."""
+    found = []
+    for folder, names, files in os.walk(root):
+        names[:] = sorted(name for name in names
+                          if (not name.startswith(".") or name == ".github") and name not in SKIPPED_FOLDERS)
+        found.extend(Path(folder, name).relative_to(root).as_posix() for name in files if name.endswith(".md"))
+    return sorted(found)
+
+
+def split_fences(text):
+    """The lines outside fenced blocks, and the blocks as (language, body)."""
+    outside, blocks, mark = [], [], None
+    for line in text.splitlines():
+        fence = re.match(r"\s*(```+|~~~+)\s*(\w*)", line)
+        if mark is None and fence:
+            mark, body = fence[1], []
+            blocks.append((fence[2].lower(), body))
+        elif mark is not None and fence and fence[1].startswith(mark) and not fence[2]:
+            mark = None
+        elif mark is None:
+            outside.append(line)
+        else:
+            body.append(line)
+    return outside, [(language, "\n".join(body)) for language, body in blocks]
+
+
+def prose(text):
+    """The text without fenced blocks and inline code, where a link is not a link."""
+    return re.sub(r"`[^`\n]*`", "", "\n".join(split_fences(text)[0]))
+
+
+def link_targets(text):
+    text = prose(text)
+    return (re.findall(r"\]\(\s*<?([^\s)>]+)>?(?:\s+\"[^\"]*\")?\s*\)", text)
+            + re.findall(r"^\[[^\]]+\]:\s+(\S+)", text, re.M)
+            + re.findall(r"<(?:img|a)\b[^>]*?\b(?:src|href)=\"([^\"]+)\"", text))
+
+
+def images(text):
+    """Local images of a page in their order, in Markdown or HTML form."""
+    found = re.findall(r"!\[[^\]]*\]\(([^\s)]+)[^)]*\)|<img\b[^>]*?\bsrc=\"([^\"]+)\"", prose(text))
+    return [first or second for first, second in found]
+
+
+def equations(text):
+    return [body for language, body in split_fences(text)[1] if language == "math"]
+
+
+def commands(text):
+    """Command lines of the fenced blocks, without prompt and comment."""
+    lines = []
+    for _, body in split_fences(text)[1]:
+        for line in body.splitlines():
+            line = re.sub(r"\s+#.*$", "", line.strip().removeprefix("$ "))
+            if COMMAND.search(line):
+                lines.append(line)
+    return lines
 
 
 def heading_slug(heading):
@@ -104,13 +165,8 @@ def heading_slug(heading):
 
 def anchors(text):
     """Heading slugs, with GitHub's numeric suffixes for repeats, plus explicit <a name> targets."""
-    found, counts, fenced = set(), {}, False
-    for line in text.splitlines():
-        if line.startswith("```"):
-            fenced = not fenced
-            continue
-        if fenced:
-            continue
+    found, counts = set(), {}
+    for line in split_fences(text)[0]:
         found.update(re.findall(r'<a\s+(?:name|id)="([^"]+)"', line))
         heading = re.match(r"^#{1,6}\s+(.*?)\s*#*\s*$", line)
         if heading:
@@ -122,37 +178,73 @@ def anchors(text):
 
 
 def record_numbers(root):
-    """Highest iteration, ERR and ADR numbers in the records, as an entry or an index row."""
-    memory = (root / BUILD_MEMORY).read_text(encoding="utf-8")
-    errors = (root / ERROR_LOG).read_text(encoding="utf-8")
-    iterations = [int(n) for n in re.findall(r"^(?:## Iteration |\| )(\d+)", memory, re.M)]
-    faults = [int(n) for n in re.findall(r"^(?:## |\| )ERR-(\d+)", errors, re.M)]
-    decisions = [[int(n) for n in re.findall(r"^(?:## |\| )ADR-(\d+)", (root / name).read_text(encoding="utf-8"), re.M)]
-                 for name in DECISIONS]
-    return (max(iterations, default=0), max(faults, default=0), *(max(found, default=0) for found in decisions))
+    """Iteration, ERR and ADR numbers of the records, from full entries and index rows."""
+    numbers = {}
+    for name, kind, row in ((BUILD_MEMORY, "Iteration", r"^\| (\d+) \|"), (ERROR_LOG, "ERR", r"^\| ERR-(\d+) \|"),
+                            (DECISIONS, "ADR", r"^\| ADR-(\d+) \|")):
+        text = (root / name).read_text(encoding="utf-8")
+        # Other tables of a record repeat numbers. Only the index defines them.
+        index = re.search(r"^## Index.*?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+        entry = rf"^## {kind}[ -](\d+)"
+        numbers[kind] = [int(n) for n in re.findall(entry, text, re.M) + re.findall(row, index[1] if index else "", re.M)]
+    return numbers
 
 
-def check_agent_guide(root, firmware, environment):
-    """The reading order, page index and STATE ledger of docs/agents."""
+def check_records(root, numbers):
+    """Each number exactly once, no gap, and no citation of a number or open item that does not exist."""
+    errors = []
+    for (kind, found), name in zip(numbers.items(), RECORDS):
+        expected = set(range(0 if kind == "Iteration" else 1, max(found, default=0) + 1)) - NEVER_ASSIGNED[kind]
+        for number in sorted(expected - set(found)):
+            errors.append(f"{name}: {kind} {number:03d} has no entry and no index row")
+        for number in sorted({n for n in found if found.count(n) > 1}):
+            errors.append(f"{name}: {kind} {number:03d} appears more than once")
+        for number in sorted(set(found) & NEVER_ASSIGNED[kind]):
+            errors.append(f"{name}: {kind} {number:03d} was never assigned")
+    items = {"H": set(), "TD": set()}
+    for heading in re.findall(r"^- \*\*(.+?)\*\*", (root / AGENT_STATE).read_text(encoding="utf-8"), re.M | re.S):
+        items["H"].update(re.findall(r"\bH(\d+)\b", heading))
+    items["TD"].update(re.findall(r"^\| TD(\d+) \|", (root / STATUS).read_text(encoding="utf-8"), re.M))
+    known = {kind: set(found) | NEVER_ASSIGNED[kind] for kind, found in numbers.items()}
+    for name in markdown_pages(root):
+        text = (root / name).read_text(encoding="utf-8")
+        # The state table names the next free numbers. check_agent_guide() compares it.
+        text = re.sub(r"^\| Next numbers \|.*$", "", text, flags=re.M) if name == AGENT_STATE else text
+        for kind in ("ERR", "ADR"):
+            for number in sorted({int(n) for n in re.findall(rf"\b{kind}-(\d{{3}})\b", text)} - known[kind]):
+                errors.append(f"{name}: {kind}-{number:03d} is not in the records")
+        if name in HISTORY or not name.startswith(("docs/", "README")):
+            continue
+        for kind, defined in items.items():
+            for number in sorted(set(re.findall(rf"(?<![\w-]){kind}(\d+)\b", prose(text))) - defined, key=int):
+                home = AGENT_STATE if kind == "H" else STATUS
+                errors.append(f"{name}: open item {kind}{number} is not in {home}")
+    return errors
+
+
+def check_agent_guide(root, firmware, environment, numbers):
+    """The reading order, page index and STATE table of docs/agents."""
     errors = []
     guide_path = root / AGENT_GUIDE
     guide = guide_path.read_text(encoding="utf-8")
-    linked = {(guide_path.parent / target.split("#", 1)[0]).resolve()
-              for target in re.findall(r"\]\(([^\s)#:]+)(?:#[^\s)]*)?\)", guide)}
+    linked = {(guide_path.parent / target.split("#", 1)[0]).resolve() for target in link_targets(guide)}
     for page in sorted((root / "docs/agents").rglob("*.md")):
         if page != guide_path and page.resolve() not in linked:
             errors.append(f"{AGENT_GUIDE}: page {page.relative_to(root).as_posix()} is missing from the guide")
     section = re.search(r"^## Reading order\n(.*?)^## ", guide, re.M | re.S)
-    order = [target for target in re.findall(r"\]\(([^\s)#]+)\)", section.group(1))] if section else []
+    order = re.findall(r"\]\(([^\s)#]+)\)", section[1]) if section else []
     positions = [order.index(page) if page in order else -1 for page in READING_ORDER]
     if -1 in positions or positions != sorted(positions):
-        errors.append(f"{AGENT_GUIDE}: reading order must list context, state, map, then the roles")
-    if "docs/agents/README.md#reading-order" not in (root / "AGENTS.md").read_text(encoding="utf-8"):
-        errors.append("AGENTS.md: link the agent reading order")
+        errors.append(f"{AGENT_GUIDE}: reading order must list state, map, then the roles")
+    for name in (CONTRACT, CLAUDE):
+        if f"{AGENT_GUIDE}#reading-order" not in (root / name).read_text(encoding="utf-8"):
+            errors.append(f"{name}: link the agent reading order")
+    if "@AGENTS.md" not in (root / CLAUDE).read_text(encoding="utf-8").splitlines():
+        errors.append(f"{CLAUDE}: must import AGENTS.md")
     text = (root / AGENT_STATE).read_text(encoding="utf-8")
     block = re.search(r"<!-- state:start -->(.*?)<!-- state:end -->", text, re.S)
-    rows = dict(re.findall(r"^\| ([^|]+?) \| (.+?) \|$", block.group(1), re.M)) if block else {}
-    iteration, fault, decision, chinese = record_numbers(root)
+    rows = dict(re.findall(r"^\| ([^|]+?) \| (.+?) \|$", block[1], re.M)) if block else {}
+    iteration, fault, decision = (max(found, default=0) for found in numbers.values())
     expected = {
         "Firmware": f"`{firmware}`",
         "Default build": f"`{environment}`",
@@ -164,8 +256,101 @@ def check_agent_guide(root, firmware, environment):
     for field, value in expected.items():
         if rows.get(field) != value:
             errors.append(f"{AGENT_STATE}: {field} must be {value}, found {rows.get(field, 'nothing')}")
-    if chinese != decision:
-        errors.append(f"{DECISIONS[1]}: last decision ADR-{chinese:03d} differs from ADR-{decision:03d}")
+    return errors
+
+
+def check_links(root):
+    """Local links, images and anchors of every page, and page names in the code."""
+    errors, cache = [], {}
+    for name in markdown_pages(root):
+        path = root / name
+        for target in sorted(set(link_targets(path.read_text(encoding="utf-8")))):
+            if re.match(r"[a-z][a-z0-9+.-]*:", target, re.I):
+                continue  # External addresses are not opened.
+            file_part, _, fragment = target.partition("#")
+            destination = path.parent / unquote(file_part) if file_part else path
+            if not destination.exists():
+                errors.append(f"{name}: broken relative link {file_part}")
+            elif fragment and destination.suffix == ".md":
+                key = destination.resolve()
+                if key not in cache:
+                    cache[key] = anchors(destination.read_text(encoding="utf-8"))
+                if unquote(fragment) not in cache[key]:
+                    errors.append(f"{name}: broken anchor {target}")
+    for path in [root / "platformio.ini", *(p for folder in ("src", "include", "test", "tools", ".github")
+                                            for p in sorted((root / folder).rglob("*")))]:
+        if path.suffix in CODE and path.is_file() and path.name != "test_check_consistency.py":
+            text = path.read_text(encoding="utf-8")
+            for page in sorted(set(re.findall(r"\bdocs/[\w./-]+\.md\b", text))):
+                if not (root / page).is_file():
+                    errors.append(f"{path.relative_to(root).as_posix()}: names the missing page {page}")
+    return errors
+
+
+def with_imports(script):
+    """A script and the modules beside it that it imports, where an option can be read."""
+    source = script.read_text(encoding="utf-8")
+    words = set(re.findall(r"\w+", " ".join(re.findall(r"^(?:from|import) .*$", source, re.M))))
+    beside = [path for path in sorted(script.parent.glob("*.py")) if path.stem in words and path != script]
+    return "\n".join([source, *(path.read_text(encoding="utf-8") for path in beside)])
+
+
+def check_commands(root, environments, monitor):
+    """Commands on current pages name real builds, tools and options."""
+    errors = []
+    for name in markdown_pages(root):
+        if name in HISTORY or name.startswith("logs/"):
+            continue
+        for line in commands((root / name).read_text(encoding="utf-8")):
+            for found in re.findall(r"\bpio (?:run|test)\b.*?\s-e ([A-Za-z0-9_]+)", line):
+                if found not in environments:
+                    errors.append(f"{name}: unknown build environment {found}")
+            for baud in re.findall(r"\bpio device monitor\b.*?--baud (\d+)", line):
+                if baud != monitor:
+                    errors.append(f"{name}: the monitor speed is {monitor}, not {baud}")
+            tool = re.search(r"python\S*\s+(?:-m\s+(tools[\w.]+)|(tools/[\w/]+\.py))", line)
+            if tool:
+                script = tool[2] or tool[1].replace(".", "/") + ".py"
+                if not (root / script).is_file():
+                    errors.append(f"{name}: command names the missing tool {script}")
+                    continue
+                source = with_imports(root / script)
+                for option in re.findall(r"\s(--[a-z][a-z0-9-]+)", line[tool.end():].split("|")[0].split("&&")[0]):
+                    if f'"{option}"' not in source:
+                        errors.append(f"{name}: {script} has no option {option}")
+    return errors
+
+
+def visible(text):
+    """The part of a page that a reader sees without opening a <details> block."""
+    return re.sub(r"<details\b.*?</details>", "", text, flags=re.S | re.I)
+
+
+def check_translations(root):
+    """Chinese pages repeat the equations, figures and commands of the English page."""
+    errors = []
+    for english, chinese in TRANSLATED:
+        pair = [(root / name).read_text(encoding="utf-8") for name in (english, chinese)]
+        for what, extract in (("equations", equations),
+                              ("figures", images), ("commands", commands)):
+            first, second = map(extract, pair)
+            if first != second:
+                differing = next((a or b for a, b in zip(first + [""], second + [""]) if a != b), "")
+                errors.append(f"{chinese}: {what} differ from {english} ({differing.strip().splitlines()[0][:80]})"
+                              if differing.strip() else f"{chinese}: {what} differ from {english}")
+    for name, figures in ((READMES[0], ALGORITHM_FIGURES), (READMES[1], ALGORITHM_FIGURES),
+                          *((name, (ADR_FIGURE,)) for name in PROTOCOLS)):
+        text = (root / name).read_text(encoding="utf-8")
+        shown = {(root / name).parent.joinpath(target).resolve() for target in images(visible(text))}
+        for figure in figures:
+            if (root / figure).resolve() not in shown:
+                errors.append(f"{name}: show {Path(figure).name} outside <details>")
+        if re.search(r'<img\b(?![^>]*\balt="[^"]+")[^>]*>|!\[\]\(', text):
+            errors.append(f"{name}: every figure needs an alternative text")
+    for figure in (*ALGORITHM_FIGURES, ADR_FIGURE):
+        path = root / figure
+        if not path.is_file() or not path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+            errors.append(f"{figure}: missing or invalid algorithm PNG")
     return errors
 
 
@@ -299,7 +484,7 @@ def check_provisioning_limits(root, provision):
 
 
 def check_build(root, config):
-    """The firmware and native environments, the flash layout and the build options pages."""
+    """The firmware and native environments, the flash layout and the build options."""
     errors = []
     environments = {name[4:] for name in config.sections() if name.startswith("env:")}
     if (config["platformio"].get("default_envs", "").strip() != FIRMWARE_ENV
@@ -350,9 +535,8 @@ def check_build(root, config):
     errors.extend(check_regional_profiles(root))
     firmware_macros = source_macros(root, ("src", "include"))
     every_macro = firmware_macros | source_macros(root, ("test", "tools"))
-    for name in BUILD_OPTIONS:
-        text = (root / name).read_text(encoding="utf-8")
-        documented = set(re.findall(r"`(ADAPTIVE_LORA_[A-Z0-9_]+)", text))
+    for name in CONFIGURATIONS:
+        documented = set(re.findall(r"`(?:-D)?(ADAPTIVE_LORA_[A-Z0-9_]+)", (root / name).read_text(encoding="utf-8")))
         for macro in sorted(firmware_macros - documented):
             errors.append(f"{name}: build option {macro} used in the source is undocumented")
         for macro in sorted(documented - every_macro):
@@ -371,6 +555,8 @@ def math_errors(text):
         formulas = [line] if fence == "math" else re.findall(r"\$`([^`]*)`\$", line) if fence is None else []
         if any(re.search(r"\\(operatorname|DeclareMathOperator|newcommand|def)\b", formula) for formula in formulas):
             errors.append((number, "use GitHub-compatible math macros"))
+        if fence == "math" and re.search(r"(?<!\\)\\[ \t]*$", line):
+            errors.append((number, "use double backslashes for aligned math row breaks"))
         if fence is None:
             if line.lstrip().startswith("|") and any("|" in formula for formula in formulas):
                 errors.append((number, r"write \lvert and \rvert in a table, a bar ends the cell"))
@@ -404,74 +590,49 @@ def check(root):
     runtime = (root / "src/app/firmware_runtime.cpp").read_text(encoding="utf-8")
     if 'profile = "secure";' not in runtime or "loop_watchdog=%u" not in runtime:
         errors.append("firmware_runtime.cpp: status must report profile=secure and loop_watchdog")
+    found, expected = {name for name in markdown_pages(root) if name.startswith("docs/")}, set(PAGES)
+    for name in sorted(found - expected):
+        errors.append(f"{name}: merge the page into an existing one or add it to LAYOUT")
+    missing = sorted(expected - found)
+    if missing:
+        # The other checks read these pages.
+        return errors + [f"{name}: missing page" for name in missing]
     monitor = config[f"env:{FIRMWARE_ENV}"].get("monitor_speed", "") if FIRMWARE_ENV in environments else ""
-    commands = {
-        "pio device list",
-        f"pio run -e {FIRMWARE_ENV} -t upload --upload-port COMx",
-        f"pio device monitor --port COMx --baud {monitor}",
-        "python tools/secure_provision.py --check --profile SITE_PROFILE.json",
-        "python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile SITE_PROFILE.json",
-        "python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply",
-        "python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply",
-        "& $python tools/capture_join.py $run --out (Join-Path $run 'frames.csv')",
-    }
-    tokens = (f"`fw={firmware}`", f"`protocol={wire}`", "`profile=secure`", "`loop_watchdog=1`",
-              f"`SECURE_PROFILE,schedule_version={schedule}`", f"`period_us={period}`", f"`max_group={group}`",
-              f"`payload_ceiling_bytes={ceiling}`", "`adr_options=none`", "`scheduler=ROTATION`", "`probe`", "`result=accepted`",
-              "`auto_sample=1`", "`auto_sample=0`", "`ADAPTIVE_LORA_SECURE_APP_ONLY=1`", "`LAST STALE`", "`--replace`")
+    numbers = record_numbers(root)
+    errors.extend(check_records(root, numbers))
+    errors.extend(check_agent_guide(root, firmware, FIRMWARE_ENV, numbers))
+    errors.extend(check_links(root))
+    errors.extend(check_commands(root, environments, monitor))
+    errors.extend(check_translations(root))
+
+    # A page tells people what a correct board prints (ERR-112): every value is the firmware's.
+    printed = {"fw": firmware, "protocol": wire, "schedule_version": schedule, "period_us": period, "max_group": group}
+    for name in markdown_pages(root):
+        if name in HISTORY or not name.startswith(("docs/", "README")):
+            continue
+        for number, line in enumerate((root / name).read_text(encoding="utf-8").splitlines(), 1):
+            stated = re.findall(r"\b(fw|protocol|schedule_version|period_us|max_group)=(\d[\w.-]*)", line)
+            cell = re.match(r"\s*\|.*`(protocol|schedule_version|period_us|max_group)`.*\| *`(\d+)`[^|`]*\|\s*$", line)
+            for token, value in stated + ([cell.groups()] if cell else []):
+                if value.rstrip(".-") != printed[token]:
+                    errors.append(f"{name}:{number}: {token} {value}, the firmware prints {printed[token]}")
     for name in GUIDES:
         text = (root / name).read_text(encoding="utf-8")
-        missing = sorted(commands - {line.strip() for line in text.splitlines()})
-        if missing:
-            errors.append(f"{name}: flash and provisioning commands must match the firmware ({missing[0]})")
-        absent = [token for token in tokens if token not in text]
-        if absent:
-            errors.append(f"{name}: serial status and provisioning tokens must match the firmware ({absent[0]})")
-        if any(value != wire for value in re.findall(r"`protocol=([^`\s]+)`", text)):
-            errors.append(f"{name}: serial status must report protocol={wire} in every example")
-        for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", text):
-            if found not in environments:
-                errors.append(f"{name}: unknown build environment {found}")
-    # Operator pages tell people which schedule version a correct board prints
-    # (ERR-112): every value they state must be the firmware's.
-    for name in OPERATOR_DOCS:
-        path = root / name
-        if not path.is_file():
-            continue
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            stated = re.findall(r"schedule_version=(\d+)", line)
-            if line.lstrip().startswith("|") and "`schedule_version`" in line:
-                stated += re.findall(r"`(\d+)`", line.rstrip().rstrip("|").rsplit("|", 1)[-1])
-            for value in stated:
-                if value != str(schedule):
-                    errors.append(f"{name}:{number}: schedule_version {value}, the firmware prints {schedule}")
-    for name in BUILD_OPTIONS:
+        lines = commands(text)
+        for part in (f"pio run -e {FIRMWARE_ENV} -t upload", "tools/secure_provision.py", "tools/install_secure_nvs.py"):
+            if not any(part in line for line in lines):
+                errors.append(f"{name}: show the command {part}")
+        for token in ("fw", "protocol", "schedule_version"):
+            if f"{token}={printed[token]}" not in text:
+                errors.append(f"{name}: state the expected {token}={printed[token]}")
+    for name, *targets in zip(READMES, GUIDES, PROTOCOLS, CONFIGURATIONS):
         text = (root / name).read_text(encoding="utf-8")
-        if f"pio run -e {FIRMWARE_ENV}" not in text or "PLATFORMIO_BUILD_DIR=" not in text:
-            errors.append(f"{name}: show an option build in its own build directory")
-
-    for figure in (*ALGORITHM_FIGURES, ADR_FIGURE):
-        path = root / figure
-        if not path.is_file() or not path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
-            errors.append(f"{figure}: missing or invalid algorithm PNG")
-    for name, guide, protocol_page, options in zip(READMES, GUIDES, PROTOCOLS, BUILD_OPTIONS):
-        text = (root / name).read_text(encoding="utf-8")
-        if f"`{firmware}`" not in text or "`probe`" not in text:
-            errors.append(f"{name}: the firmware version and probe must be visible")
-        if not all(f"]({target})" in text for target in (guide, protocol_page, options)):
-            errors.append(f"{name}: link directly to setup, protocol and build options")
-        images = re.findall(r"!\[[^\]]+\]\(([^\s]+)\)", text)
-        if images != [MODES, ARCHITECTURE]:
-            errors.append(f"{name}: expected the mode comparison and the shared architecture figure")
-        protocol_text = (root / protocol_page).read_text(encoding="utf-8")
-        if f"]({TIMELINE})" not in protocol_text:
-            errors.append(f"{protocol_page}: expected the frame timeline")
-        if not re.search(r'<img\s+src="../research/figures/' + re.escape(Path(ADR_FIGURE).name) +
-                         r'"\s+alt="[^"]+"', protocol_text):
-            errors.append(f"{protocol_page}: expected the SF recovery figure with alt text")
-        algorithms = re.findall(r'<img\s+src="([^"]+)"\s+alt="[^"]+"[^>]*>', text)
-        if tuple(algorithms) != ALGORITHM_FIGURES or f"]({ALGORITHM_SOURCE})" not in text:
-            errors.append(f"{name}: embed both algorithm figures with alt text and link the LaTeX source")
+        if f"`{firmware}`" not in text:
+            errors.append(f"{name}: state the firmware version `{firmware}`")
+        linked = {target.split("#", 1)[0] for target in link_targets(text)}
+        for target in (*targets, ALGORITHM_SOURCE):
+            if target not in linked:
+                errors.append(f"{name}: link {target}")
     secure = cached_secure_report()
     for page in PROTOCOLS:
         lines = set((root / page).read_text(encoding="utf-8").splitlines())
@@ -487,18 +648,9 @@ def check(root):
             expected = f"| SF{row['sf']} | {row['clients']} | " + " | ".join(f"{v:.3f}" for v in values) + " |"
             if expected not in lines:
                 errors.append(f"{page}: v7 frame budget row for SF{row['sf']} differs from the model")
-    for pair, expected in ((READMES, 1), (PROTOCOLS, 9)):
-        equations = [re.findall(r"^```math\n(.*?)^```$",
-                                (root / name).read_text(encoding="utf-8"), re.M | re.S) for name in pair]
-        if len(equations[0]) != expected or equations[0] != equations[1] or not all(equations[0]):
-            errors.append(f"{pair[0]}: use the same airtime equations in both languages")
-        if pair == READMES and any(re.search(r"(?<!\\)\\[ \t]*$", block, re.M)
-                                   for document in equations for block in document):
-            errors.append(f"{pair[0]}: use double backslashes for aligned math row breaks")
-    for page in sorted({*READMES, *(path.relative_to(root).as_posix() for path in (root / "docs").rglob("*.md"))}):
-        if (root / page).is_file() and not page.endswith(MATH_RECORDS):
-            errors += [f"{page}:{number}: {problem}"
-                       for number, problem in math_errors((root / page).read_text(encoding="utf-8"))]
+    for page in markdown_pages(root):
+        errors += [f"{page}:{number}: {problem}"
+                   for number, problem in math_errors((root / page).read_text(encoding="utf-8"))]
     header = (root / "include/project_config.h").read_text(encoding="utf-8")
     if not re.search(r'kFirmwareVersion\[\]\s*=\s*"' + re.escape(firmware) + '"', header):
         errors.append("project_config.h: firmware version differs from VERSION")
@@ -506,65 +658,15 @@ def check(root):
     composition = (root / "src/app/esp32_firmware.h").read_text(encoding="utf-8")
     if not re.search(r"\bSX1262\s+radio_", adapter) or not re.search(r"\bSx1262Hardware\s+radioHardware_", composition):
         errors.append("production composition: expected sole SX1262 adapter")
-    for name in CURRENT_DOCS:
-        try:
-            text = current_text((root / name).read_text(encoding="utf-8"))
-        except (OSError, ValueError) as error:
-            errors.append(f"{name}: {error}")
-            continue
-        versions = set(re.findall(r"(?:\bFirmware|固件)(?: / (?:protocol|协议) \|)?\s*`([^`]+)`", text))
-        if versions != {firmware}:
-            errors.append(f"{name}: current firmware references differ from VERSION")
-        if FIRMWARE_ENV not in text or "SX1262" not in text:
-            errors.append(f"{name}: current board environment or radio missing")
-        for found in re.findall(r"pio run -e ([A-Za-z0-9_]+)", text):
-            if found not in environments:
-                errors.append(f"{name}: unknown build environment {found}")
-        if name.endswith("PROGRESS.md"):
-            row = re.search(r"\| (?:Firmware / protocol|固件 / 协议) \| `([^`]+)` / `([^`]+)`", text)
-            if not row or row.groups() != (firmware, wire):
-                errors.append(f"{name}: current firmware/protocol row mismatch")
-            field_status = ("| 现场试验 | 覆盖距离与无线时序仍待实测 |" if "/zh-CN/" in name
-                            else "| Field test | Radio range and timing measurements pending |")
-            if field_status not in text:
-                errors.append(f"{name}: field test and timing measurements must remain pending")
-    for path in sorted((root / "docs").rglob("*.md")):
-        page = path.relative_to(root).as_posix()
-        if page not in LINK_DOCS and not page.startswith("docs/agents/"):
-            errors.append(f"{page}: add the page to LINK_DOCS or merge it into an existing one")
-    anchor_cache = {}
-    for name in LINK_DOCS:
-        path = root / name
-        if not path.exists():
-            errors.append(f"{name}: missing current document")
-            continue
-        text = path.read_text(encoding="utf-8")
-        current_text(text)  # Rejects malformed current-state markers.
-        # Local Markdown links and their fragments; external URLs are not crawled.
-        for target in re.findall(r"\]\(([^\s)]+)(?:\s+\"[^\"]*\")?\)", text):
-            if ":" in target:
-                continue
-            file_part, _, fragment = target.partition("#")
-            destination = path.parent / file_part if file_part else path
-            if file_part and not destination.exists():
-                errors.append(f"{name}: broken relative link {file_part}")
-                continue
-            if fragment and destination.suffix == ".md" and destination.is_file():
-                key = destination.resolve()
-                if key not in anchor_cache:
-                    anchor_cache[key] = anchors(destination.read_text(encoding="utf-8"))
-                if fragment not in anchor_cache[key]:
-                    errors.append(f"{name}: broken anchor {target}")
-    for name in AGENT_DOCS:
-        path = root / name
-        if path.exists():
-            for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", path.read_text(encoding="utf-8")):
-                if found not in environments:
-                    errors.append(f"{name}: unknown build environment {found}")
-    errors.extend(check_agent_guide(root, firmware, FIRMWARE_ENV))
-    claude = root / CLAUDE
-    if not claude.exists() or "@AGENTS.md" not in claude.read_text(encoding="utf-8").splitlines():
-        errors.append(f"{CLAUDE}: must import AGENTS.md")
+    contract = (root / CONTRACT).read_text(encoding="utf-8")
+    if set(re.findall(r"\bFirmware `([^`]+)`", contract)) != {firmware} or f"`{FIRMWARE_ENV}`" not in contract:
+        errors.append(f"{CONTRACT}: firmware version or default build differs from the source")
+    status = current_text((root / STATUS).read_text(encoding="utf-8"))
+    if f"| Firmware / protocol | `{firmware}` / `{wire}` |" not in status or f"`{FIRMWARE_ENV}`" not in status:
+        errors.append(f"{STATUS}: firmware, protocol or default build differs from the source")
+    # Change this row, and this check, only together with a saved field capture.
+    if "| Field test | Radio range and timing measurements pending |" not in status:
+        errors.append(f"{STATUS}: field test and timing measurements must remain pending")
     # Empty files are placeholders in the checker's own test tree.
     for folder in ("src", "include", "test", "tools"):
         for path in sorted((root / folder).rglob("*")):
@@ -588,7 +690,7 @@ def main():
         errors = [str(error)]
     for error in errors:
         print(error)
-    print(f"{'FAIL' if errors else 'PASS'}: selected current-document consistency ({len(errors)} errors)")
+    print(f"{'FAIL' if errors else 'PASS'}: documents, records and source ({len(errors)} errors)")
     return 1 if errors else 0
 
 
