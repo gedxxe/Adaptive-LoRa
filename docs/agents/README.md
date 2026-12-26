@@ -4,7 +4,7 @@ Read [AGENTS.md](../../AGENTS.md) first.
 
 ## Reading order
 
-1. [The system](#the-system) on this page, 5 minutes.
+1. [The system](#the-system) on this page.
 2. The row of your task below. Its route names the files and the checks.
 3. Before you change something: the table and your item in [STATE](STATE.md),
    and your part in [ROLES](ROLES.md).
