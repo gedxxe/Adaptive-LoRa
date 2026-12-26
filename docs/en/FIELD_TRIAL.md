@@ -6,12 +6,14 @@
 
    | Firmware profile | Result on this image and board |
    |---|---|
-   | `ID_920_923` rev 1 | Checks 920–923 MHz, power, declared Gateway filter and 1 % duty over 1 h. Plan for about 61 min of TX hold after boot and recurring airtime waits. |
+   | `ID_920_923` rev 1 | Checks 920–923 MHz, power and 1 % duty over 1 h. Logs the Gateway filter declaration. Plan for about 61 min of TX hold after boot and recurring airtime waits. |
    | `US_FCC_15_249` rev 1 | Checks channel and power against the −1.3 dBm EIRP estimate. The owner needs field-strength and emissions evidence. |
    | `US_FCC_15_247_FHSS` rev 2 | Refused with `rf_hopping_required`. |
    | `EU_868_SRD` rev 2 | Refused with `rf_band_outside_board`. |
 
    The table describes the in-tree checks. Unverified limits disable TX. **915.0 MHz at 22 dBm is a provisional bench setting.** It fails the listed profiles at the default installation values. Enter the owner's approved values in the deployment file before provisioning. [RF profiles and sources](RF_PROFILES.md)
+
+   For `ID_920_923`, verify the required Gateway filter before radiating. Use bench validation step 13 to verify > 50 dB rejection at 915 MHz and 925 MHz. [Bench validation](BENCH_RUNBOOK.md#validate-the-radio-on-the-bench)
 
 2. **Build and generate.** From the checkout root, run PowerShell. Use protected storage outside the checkout. Copy the JSON template, then edit and save its `rf_profile`, `frequency_khz`, `tx_power_dbm`, `antenna_gain_dbi`, `feeder_loss_db` and Gateway `band_filter` declaration for the actual setup. Keep Gateway 1, Client 2, `clients=1`, `payload_bytes=32`, `workload=synthetic` and `interval_ms=3000` for the first run.
 

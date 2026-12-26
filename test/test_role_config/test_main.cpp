@@ -407,10 +407,11 @@ void test_rf_profile_eirp_limits_per_role() {
     c.rf.txPowerDbm = 18; TEST_ASSERT_EQUAL_STRING("rf_eirp_exceeds_limit", validateConfig(c));
     c.site.feederLossDdb = 10; TEST_ASSERT_NULL(validateConfig(c));
     c.site.antennaGainDdbi = 21; TEST_ASSERT_EQUAL_STRING("rf_eirp_exceeds_limit", validateConfig(c));
-    // The Gateway also needs the declared band filter.
     auto g = indonesia(DeviceRole::GATEWAY, 22, 30);
-    TEST_ASSERT_EQUAL_STRING("rf_band_filter_required", validateConfig(g));
-    g.site.bandFilter = true; TEST_ASSERT_NULL(validateConfig(g));
+    TEST_ASSERT_NULL(validateConfig(g));
+    g.rf.frequencyKhz = 915000;
+    TEST_ASSERT_EQUAL_STRING("rf_channel_not_permitted", validateConfig(g));
+    g.rf.frequencyKhz = 921500;
     g.site.antennaGainDdbi = 31; TEST_ASSERT_EQUAL_STRING("rf_eirp_exceeds_limit", validateConfig(g));
     // US_FCC_15_249: 50 mV/m at 3 m, -1.3 dBm EIRP rounded down, for both roles.
     auto us = client(); us.site = {regulatory::ProfileId::US_FCC_15_249, 1, 0, 0, false};

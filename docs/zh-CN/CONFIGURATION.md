@@ -35,7 +35,7 @@
 | 区域射频配置 | `rf-profile` | — | [区域射频配置](RF_PROFILES.md#profiles)中的名称 | 无 | 必填。记录保存配置 ID 及其修订号。 |
 | 天线增益 | `antenna-gain-dbi` | dBi，一位小数 | −10.0 至 30.0 | 0.0 | 取自天线数据手册或实测 |
 | 馈线损耗 | `feeder-loss-db` | dB，一位小数 | 0.0 至 30.0 | 0.0 | 射频与天线之间的线缆、接头和衰减器 |
-| 带通滤波器 | `band-filter` | — | `none`、`fitted` | `none` | 安装者声明已装符合配置要求的外置带通滤波器；`ID_920_923` 下的网关必须具备 |
+| 带通滤波器 | `band-filter` | — | `none`、`fitted` | `none` | 安装者的滤波器声明，记录在 `RF_PROFILE` 中。见[网关滤波器要求](RF_PROFILES.md#profiles)。 |
 | 载荷上限 | `payload-bytes` | 字节 | 1–64 | 32 | 网关：为每个登记位置预留并在信标中公布的 DATA 字节数。客户端：最大样本，以及可接受的最大预算。同一网络的所有板卡使用同一值。 |
 | 负载类型 | `workload` | — | `application`、`synthetic` | `synthetic`；使用 `ADAPTIVE_LORA_SECURE_APP_ONLY` 时为 `application` | 仅客户端。`synthetic` 在每个上报间隔排入一个 32 字节测试样本；`application` 只发送应用提交的数据。 |
 
@@ -57,7 +57,7 @@
 | `config_corrupt` | 魔数、校验和、保留字节或射频标志错误 |
 | `unsupported_schema` | 架构与记录长度不符，或高于 3 |
 | `rf_profile_missing` | 记录有效但没有区域配置，例如所有架构 1 或 2 的记录 |
-| `rf_profile_unknown`、`rf_profile_revision`、`invalid_antenna_gain`、`invalid_feeder_loss`、`rf_band_outside_board`、`rf_hopping_required`、`rf_lbt_required`、`rf_profile_not_verified`、`rf_channel_not_permitted`、`rf_bandwidth_not_permitted`、`rf_band_filter_required`、`rf_conducted_power_exceeds_limit`、`rf_eirp_exceeds_limit`、`rf_dwell_exceeds_limit`、`rf_duty_cycle_below_one_packet` | 记录在本板卡上不满足其区域配置。[检查](RF_PROFILES.md#checks-before-the-radio-starts) |
+| `rf_profile_unknown`、`rf_profile_revision`、`invalid_antenna_gain`、`invalid_feeder_loss`、`rf_band_outside_board`、`rf_hopping_required`、`rf_lbt_required`、`rf_profile_not_verified`、`rf_channel_not_permitted`、`rf_bandwidth_not_permitted`、`rf_conducted_power_exceeds_limit`、`rf_eirp_exceeds_limit`、`rf_dwell_exceeds_limit`、`rf_duty_cycle_below_one_packet` | 记录在本板卡上不满足其区域配置。[检查](RF_PROFILES.md#checks-before-the-radio-starts) |
 | `schedule_gateway_frame_exceeds_access_rule`、`schedule_client_frame_exceeds_access_rule` | 一帧所需发射时间超过区域配置允许值。[调度可行性](RF_PROFILES.md#schedule-feasibility) |
 | `invalid_role`、`invalid_network_id`、`invalid_node_id`、`invalid_gateway_id` | 字段超出范围 |
 | `gateway_id_mismatch`、`client_id_conflict` | 角色与 ID 不一致 |
@@ -135,7 +135,8 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 ```
 
 记录未指定区域配置的板卡报告 `scope=needs_rf_profile`、`validity=rf_profile_missing` 及其记录的 `stored_schema`。
-`RF_PROFILE` 报告固件计算的 EIRP、本角色限值和 `tx_allowed`；`AIRTIME` 报告实际与预留的发射时间。
+`RF_PROFILE` 报告固件计算的 EIRP、本角色限值、`tx_allowed` 和安装者的 `band_filter` 声明。
+固件不强制执行网关滤波器要求。`AIRTIME` 报告实际与预留的发射时间。
 [空口时间核算](RF_PROFILES.md#airtime-accounting)网关的 `SCHEDULE_CONFIG` 行同时给出载荷上限、超帧、登记数量、ADR 规则和
 SF 选项。`STATUS` 报告版本、空口版本和主循环看门狗。没有可读记录、处于配置模式的板卡报告 `scope=inactive_defaults`，原因见 `validity`。
 
@@ -189,7 +190,7 @@ JSON 文件与直接参数只能二选一。工具按固件的规则（包括两
 | `clients` | 是 | 登记数量，1–128 |
 | `frequency_khz`、`tx_power_dbm` | 是 | 站点的射频设置。此处没有默认值，因此站点不会沿用暂定的测试频率。 |
 | `rf_profile`、`antenna_gain_dbi`、`feeder_loss_db` | 是 | 区域配置名称，以及安装现场的天线增益和馈线损耗，单位 dB，最多一位小数 |
-| `band_filter` | 否 | `true` 声明网关装有外置带通滤波器，默认 `false` |
+| `band_filter` | 否 | `true` 声明网关装有带通滤波器，默认 `false` |
 | `revoke` | 否 | 本代次排除的客户端 ID，默认无 |
 | `payload_bytes` | 否 | 载荷上限，默认 32 |
 | `workload` | 否 | 客户端负载类型，默认 `synthetic` |

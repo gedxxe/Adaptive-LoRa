@@ -40,7 +40,7 @@ struct Profile {
     uint32_t dwellWindowS;
     uint16_t minChannels;           // Channels the regulation requires a transmitter to use.
     bool listenBeforeTalk;          // Required carrier sense before each transmission.
-    bool gatewayBandFilter;         // Gateway needs a declared compliant band filter.
+    bool gatewayBandFilter;         // Regulatory filter requirement for Gateways, for reference.
     Evidence evidence;
 };
 

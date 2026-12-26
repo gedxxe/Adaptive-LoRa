@@ -251,15 +251,9 @@ class SecureProvisionTests(unittest.TestCase):
             output = Path(tmp) / "offline"
             with self.assertRaises(TypeError):
                 provision(output, 1, 1, 1, set(), 3000)
-            # The Indonesian Gateway needs the declared band filter; the Client does not.
             indonesia = {"rf_profile": "ID_920_923", "antenna_gain_ddbi": 20, "feeder_loss_ddb": 0,
-                         "frequency_khz": 921500, "tx_power_dbm": 14}
-            with self.assertRaises(ValueError) as gateway:
-                provision(output, 1, 1, 1, set(), 3000, **indonesia)
-            self.assertIn("Gateway record fails the regional RF profile ID_920_923: rf_band_filter_required",
-                          str(gateway.exception))
+                         "frequency_khz": 921500, "tx_power_dbm": 18, "band_filter": False}
             # Client EIRP: 17 dBm + 1.0 dB allowance + 2.0 dBi = 20.0 dBm is the limit.
-            indonesia.update(band_filter=True, tx_power_dbm=18)
             with self.assertRaises(ValueError) as eirp:
                 provision(output, 1, 1, 1, set(), 3000, **indonesia)
             self.assertIn("Client record fails the regional RF profile ID_920_923: rf_eirp_exceeds_limit",
@@ -267,6 +261,7 @@ class SecureProvisionTests(unittest.TestCase):
             self.assertFalse(output.exists())
             indonesia.update(tx_power_dbm=17)
             self.assertEqual(1, provision(output, 1, 1, 1, set(), 3000, **indonesia))
+            self.assertEqual(0, blobs(output / "gateway-1.csv")["device"][15] & 1)
 
     def test_command_line_needs_every_site_value(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -286,7 +281,7 @@ class SecureProvisionTests(unittest.TestCase):
         self.assertEqual("rf_eirp_exceeds_limit", check("ID_920_923", 1, 921500, 18, 20, 0, False, False))
         self.assertEqual("rf_channel_not_permitted", check("ID_920_923", 1, 920062, 14, 20, 0, False, False))
         self.assertIsNone(check("ID_920_923", 1, 920063, 14, 20, 0, False, False))
-        self.assertEqual("rf_band_filter_required", check("ID_920_923", 1, 921500, 14, 20, 0, False, True))
+        self.assertIsNone(check("ID_920_923", 1, 921500, 14, 20, 0, False, True))
         self.assertEqual("rf_profile_revision", check("ID_920_923", 2, 921500, 14, 20, 0, False, False))
         self.assertEqual("rf_band_outside_board", check("EU_868_SRD", 2, 868300, 0, 0, 0, False, False))
         self.assertEqual("rf_hopping_required", check("US_FCC_15_247_FHSS", 2, 915000, 0, 0, 0, False, False))
