@@ -147,7 +147,7 @@ class ReportTablesTest(unittest.TestCase):
         self.assertEqual(fixed_sf, "\n".join(out) + "\n")
 
     def test_new_seeds_give_the_same_verdicts(self):
-        """The report says that 48 verdicts agree and that one scenario is older after Holm, too."""
+        """All 48 interval verdicts agree and the increase passes Holm on the new seeds."""
         verdicts, paired = [], {}
         for path, seeds in ((tables.GRID, range(1, 21)), (NEW_SEEDS, range(7001, 7021))):
             runs = tables.grid(path)
@@ -156,11 +156,16 @@ class ReportTablesTest(unittest.TestCase):
         self.assertEqual(48, len(verdicts[0]))
         self.assertEqual(*verdicts)
         adjusted = holm_bonferroni([wilcoxon_signed_rank(values)[0] for values in paired.values()])
-        (older,) = [key for key, p in zip(paired, adjusted) if p < 0.05 and fmean(paired[key]) > 0]
+        [(older, adjusted_p)] = [(key, p) for key, p in zip(paired, adjusted)
+                                 if p < 0.05 and fmean(paired[key]) > 0]
         self.assertEqual((16, "US_FCC_15_249", "POISSON", "SF7"), older)
         change = 100 * fmean(paired[older]) / fmean(tables.column(runs[older], ROT, "mean_norm_age", seeds))
         page = " ".join((tables.ROOT / "docs/research/README.md").read_text(encoding="utf-8").split())
-        self.assertIn(f"stayed so after the adjustment too, by {change:.1f} %", page)
+        self.assertIn(
+            f"older by {change:.1f} %, and with the new seeds this is significant after the adjustment"
+            f" (p = {adjusted_p:.3f})",
+            page,
+        )
 
     def test_quoted_lines_come_from_the_logs(self):
         lines = tables.report().splitlines()

@@ -359,6 +359,9 @@ Committed before the run in [0790626](https://github.com/gedxxe/Adaptive-LoRa/co
 [45bae85](https://github.com/gedxxe/Adaptive-LoRa/commit/45bae85) before any metric was read.
 [Plan and hypotheses B1 to B5](iteration_088_baselines.json) ·
 [Results](../../../logs/test/iteration-088-baselines-summary.txt)
+**2026-12-27.** Compared with Rotation Mode, `LRP_SKIP` changes both the Client
+order and how they are packed into a frame, so this comparison measures their
+combined effect.
 
 24 cells, 8 rules, seeds 2700 to 2739. The 1 % cells are nominal, without the
 2 s transmit reserve of the firmware.
