@@ -58,7 +58,7 @@ a paper, and none shows an RF measurement.
 | `adaptive-architecture.svg`, `adaptive-frame.svg`, `airtime.svg`, `rotation.svg` | [draw.py](../../tools/figures/draw.py) | Structure and calendar. Times come from [model_multiclient.py](../../tools/model_multiclient.py) and [lora_airtime.py](../../tools/lora_airtime.py). |
 | `firmware-memory.svg` | [draw.py](../../tools/figures/draw.py) | Sizes from the linker output named in the script |
 | `adaptive-algorithm-gateway.png`, `-client.png`, `-adr.png` | [adaptive-algorithm.tex](../research/figures/adaptive-algorithm.tex) | Algorithms 1, 2 and 3 |
-| `scheduler-comparison-rules.png`, `-theory.png`, `-results.png` | [scheduler-comparison.tex](../research/figures/scheduler-comparison.tex) and [its data](../research/figures/scheduler-comparison-data.tex) | The two rules, closed forms (`ANALYTICAL`) and results (`MODEL`) of iteration 058 |
+| `scheduler-comparison-rules.png`, `-theory.png`, `-results.png` | [scheduler-comparison.tex](../research/figures/scheduler-comparison.tex) and [its data](../research/figures/scheduler-comparison-data.tex) | The two rules, closed forms (`ANALYTICAL`) and results (`MODEL`). All model values come from [one grid](../../logs/test/iteration-087-slot-times-raw.csv.gz), iteration 087 (ERR-164), in which each packet is charged to the duty budget at its slot time. |
 
 Draw the SVG files, or compare them with the code:
 
@@ -67,7 +67,7 @@ python -m tools.figures.draw
 python -m tools.figures.draw --check
 ```
 
-Write the plot data, or compare it with the archived runs:
+Write the plot data, or compare it with the recorded runs:
 
 ```sh
 python tools/scheduler_comparison.py

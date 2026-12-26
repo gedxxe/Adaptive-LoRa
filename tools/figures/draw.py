@@ -67,8 +67,8 @@ def rotation():
     assert sizes == [3, 3, 2], sizes
     f = Figure("rotation", 1200, 372, "Two ways to choose the group of a frame",
                "Choice of the group for eight Clients at SF7 with 32 B payload, where three Clients fit one frame. (a) Rotation Mode takes the "
-               "next Clients of the registry. (b) Freshness Mode takes the largest sort keys *κ*_{i}, here an example in which Clients "
-               "2 and 5 report often. A Client that waited *R* = max(2, 2*W*) turns goes first.")
+               "next Clients of the registry. (b) Freshness Mode takes the largest sort keys *κ*_{i}. The row is an example and not a run: "
+               "Clients 2 and 5 report often. A Client that waited *R* = max(2, 2*W*) sent frames goes first.")
     x0, wide = 190, 196
     rows = (("(a) Rotation Mode", "control", ((1, 2, 3), (4, 5, 6), (7, 8), (1, 2, 3), (4, 5, 6))),
             ("(b) Freshness Mode", "data", ((1, 2, 5), (2, 3, 5), (4, 5, 6), (2, 7, 8), (1, 2, 5))))
@@ -126,10 +126,11 @@ def frame():
     budget = model.secure_budget(list(FRAME_GROUP))
     assert abs(t - ms(budget["reserved_us"])) < 0.0015, (t, budget["reserved_us"])
 
+    packets = ms(budget["reserved_us"] - budget["guards_processing_tail_us"])
     f = Figure("adaptive-frame", 1200, 438, "Calendar of one 15 s frame, to scale",
                f"Calendar of one frame for three Clients at SF7, SF7 and SF8 with 32 B payload, to scale. (a) Slots on the single radio. "
                f"Hatched slots are used only for DATA that did not arrive. (b) Share of each term in the reservation of {t:.3f} s. "
-               f"Signing, verification and guard times take more than the packets.")
+               f"The packets take {packets:.3f} s with all retries. Guards, signing, verification and the tail take {t - packets:.3f} s.")
     x0, scale = 142, 1030 / 15
     X = lambda v: x0 + v * scale
     f.text(20, 30, "(a)", 18, bold=True)
