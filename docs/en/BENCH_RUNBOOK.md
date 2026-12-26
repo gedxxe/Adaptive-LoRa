@@ -210,6 +210,10 @@ credentials as plaintext. A new board reports `CONFIG_INVALID` with
    esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin" --apply
    ```
 
+For a new network with more Clients set `clients` in step 1. The tool then also
+writes `client-3.bin` and so on. Repeat step 4 for each board with its own
+image, and test the Gateway with one Client first.
+
 The installer writes only `alora_nvs` and reads it back. Both commands stop
 the running firmware: press RESET afterwards. A board that already has
 credentials needs the steps in
@@ -242,8 +246,9 @@ esppython tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 It works only while `alora_nvs` is unused. The copied record still needs a
 regional profile before the radio starts.
 [Older record](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
-If the tool finds nothing to migrate, write your copy back and repeat the two
-commands. If the copy is lost too, provision the whole network again.
+If the tool finds nothing to migrate, write your copy back to this board and
+repeat the two commands. If it finds nothing again, the old record is not wire
+v7. Then, or if the copy is lost, provision the whole network again.
 
 ```sh
 esppython -m esptool --chip esp32s3 --port COMx --after no-reset write-flash 0x9000 "$HOME/alora-private/old-nvs.bin"
@@ -520,9 +525,10 @@ Stop and save the logs before you change anything if one of these occurs:
 ### More Clients
 
 Needs more boards. After the pair passes, use four and then eight Clients.
-Set `clients`, [replace the credentials](OPERATIONS.md#replace-or-revoke-credentials)
-of every board and repeat the close-range check. Capture at least two sweeps. One sweep is one pass over all
-Clients. A frame holds three Clients at SF7 with 32 B, so eight Clients
+If `clients` was smaller, change it and
+[replace the credentials](OPERATIONS.md#replace-or-revoke-credentials) of every
+board. Repeat the close-range check. Capture at least two sweeps. One sweep is
+one pass over all Clients. A frame holds three Clients at SF7 with 32 B, so eight Clients
 need three frames per sweep. Stop if a Client never delivers.
 Register only Clients that exist: an absent one still takes its poll.
 [Capacity tables](SCHEDULED_LINK.md#rotating-schedule)

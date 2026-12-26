@@ -180,6 +180,9 @@
    esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin" --apply
    ```
 
+新网络有更多客户端时，在第 1 步设置 `clients`，工具还会生成 `client-3.bin` 等镜像。对每块板用其自己的镜像重复第 4 步，
+先用一个客户端测试网关。
+
 安装工具只写 `alora_nvs` 并回读比对。两条命令都会停止正在运行的固件，之后按 RESET。已有凭据的板卡按
 [更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作。安装中断后工具拒绝该板时，见[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。
 其他情况下停止并保持板卡原样。
@@ -206,7 +209,8 @@ esppython tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 
 仅在 `alora_nvs` 未使用时可行。复制的记录还需要区域射频配置才能启动射频。
 [旧记录](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
-工具找不到可迁移的数据时，写回备份，再重复这两条命令。备份也丢失时，重新配置整个网络。
+工具找不到可迁移的数据时，把备份写回该板，再重复这两条命令。仍找不到时，旧记录不是空口 v7 格式。
+此时，或备份已丢失时，重新配置整个网络。
 
 ```sh
 esppython -m esptool --chip esp32s3 --port COMx --after no-reset write-flash 0x9000 "$HOME/alora-private/old-nvs.bin"
@@ -446,8 +450,8 @@ pio device monitor --port COMx --baud 115200
 
 ### 更多客户端
 
-需要更多板卡。一对板卡通过后，依次使用四个和八个客户端。修改 `clients`，为每块板[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)，
-并重复近距离检查。至少采集两轮，一轮指所有客户端各轮询一次。SF7、32 B 时一帧容纳三个客户端，
+需要更多板卡。一对板卡通过后，依次使用四个和八个客户端。`clients` 原来较小时，修改它并为每块板[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)。
+重复近距离检查。至少采集两轮，一轮指所有客户端各轮询一次。SF7、32 B 时一帧容纳三个客户端，
 因此八个客户端每轮需要三帧。有客户端始终不能交付时停止。只登记实际存在的客户端：缺席的客户端仍占用轮询。
 [容量表](SCHEDULED_LINK.md#rotating-schedule)
 

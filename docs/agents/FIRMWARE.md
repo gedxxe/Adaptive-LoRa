@@ -44,8 +44,8 @@ in `.github/workflows/ci.yml`.
 - The boards are Heltec V3.4, 902–928 MHz variant. Use the V3.2 schematic
   and the Arduino V3 variant as references. Verify SKU, antenna, Vext
   polarity and the display at 0x3C on each board. Do not assume PSRAM.
-- Board facts, among them pins, RF switch, TCXO voltage and current limit, are
-  in [board_profile.h](../../include/board_profile.h). Pass the oscillator and
+- Pins, RF switch, TCXO voltage and current limit are in
+  [board_profile.h](../../include/board_profile.h). Pass the oscillator and
   regulator selection explicitly.
 - The modulation is in [radio_config.h](../../include/radio_config.h): BW125,
   CR4/5, preamble 8, explicit header, CRC, sync word 0x12. SF11 and SF12
@@ -57,8 +57,10 @@ in `.github/workflows/ci.yml`.
 
 - A missing, corrupt or inconsistent record enters provisioning with the
   radio off. Runtime never installs, repairs or generates credentials.
-  `config save` works only with the radio off and must match the credential
-  record. A saved change acts after a reboot.
+  `config save` works only before the radio starts and does not read the
+  credentials. The next boot compares the two: another role, network or ID
+  keeps the radio off. Frequency, power, payload ceiling and RF profile are
+  compared only with `AL08` credentials (TD11).
 - Network IDs are 1 to 65535, node and Gateway IDs 1 to 65534. The Gateway's
   node ID equals the Gateway ID. A Client ID lies in the registry.
 - The firmware checks a record with `validateConfig`. The provisioning tool
@@ -115,8 +117,8 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
   at the end of setup, because RadioLib's detection of a silent radio takes
   longer (ERR-098). Keep every setup step bounded.
 - `multiclient_protocol.h` asserts that one Client at 64 B and SF10 fits a
-  frame. If it fails, find what made the reservation longer. Do not change
-  the calendar or a limit to pass it without an ADR.
+  frame. If it fails, find what made the reservation longer. A change of the
+  calendar or a limit needs an ADR.
 
 ## SF policy
 
@@ -141,10 +143,9 @@ both protocol pages and their
   lengths.
 - Size a log line with `kLogLineBytes` and test its widest case. A line that
   does not fit is dropped whole (ERR-094).
-- Do not patch third-party libraries. Avoid frameworks and refactoring without
-  need.
-- `tools/check_consistency.py` pins selected constants. A change on purpose
-  updates the checker, its test, the pages and an ADR together.
+- Do not patch third-party libraries or refactor without need.
+- `tools/check_consistency.py` pins selected constants. Change it with its
+  test, the pages and an ADR.
 - Every source, test and tool file starts with
   `SPDX-License-Identifier: GPL-3.0-only`. Put no build path, time or random
   seed in the image (ADR-054).
