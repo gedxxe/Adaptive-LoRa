@@ -28,8 +28,11 @@ holds the same values with a source for each limit, and the
 | `EU_868_SRD`, 2 | 868.0–868.6 MHz | Channel inside the band | 16.1 / 16.1 dBm, derived | none | Duty cycle 1 % over 1 h | `rf_band_outside_board`: outside the 902–928 MHz RF variant |
 
 All four rows are marked verified, which means that each limit has a source
-below. A record must name one profile, and no profile is the default. A
-record with an older revision keeps the radio off.
+below. The table shows the limits that the firmware stores. The clauses
+below can offer other combinations: for § 15.247 the firmware stores the 500
+kHz ceiling together with the 50-channel rule, which the regulation applies
+below 250 kHz. A record must name one profile, and no profile is the
+default. A record with an older revision keeps the radio off.
 
 The board defaults, 915.0 MHz and +22 dBm, are provisional bench values.
 With 0 dBi antenna gain, 0 dB feeder loss and the 1 dB power allowance they
@@ -52,7 +55,7 @@ the page images.
 |---|---|---|
 | `ID_920_923` | Band, channel width, EIRP, duty cycle | Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024, Lampiran, Bab II angka 6, Tabel 1 nomor 2: End Node/SS ≤ 100 mW EIRP, Gateway/BS ≤ 400 mW EIRP, ≤ 250 kHz, Uplink ≤ 1 %, Downlink ≤ 1 %. [postel.go.id](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf) |
 | `ID_920_923` | Duty-cycle window | The same decree, Bab III angka 3 huruf c, refers to ETSI EN 300 220-1. V3.1.1 (2017-02), clauses 5.4.1 and 5.4.2: 1 hour unless otherwise specified. [etsi.org](https://www.etsi.org/deliver/etsi_en/300200_300299/30022001/03.01.01_60/en_30022001v030101p.pdf) |
-| `ID_920_923` | Class licence | PM 2/2023 Pasal 11 requires certified equipment that meets the technical standard. PM 2/2025 Pasal I angka 2 replaces the annexes, and Lampiran II bagian II nomor 2 keeps the 920–923 MHz row. [PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://jdih.komdigi.go.id/produk_hukum/view/id/949) |
+| `ID_920_923` | Class licence | PM 2/2023 Pasal 11 requires certified equipment that meets the technical standard. PM 2/2025 Pasal I angka 2 replaces the annexes, and Lampiran II bagian II nomor 2 keeps the 920–923 MHz row. [PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://www.postel.go.id/downloads/40/20250208094700-permen_2025-02_perubahan_PM_Izin_Kelas_BN.pdf#page=12) |
 | `US_FCC_15_249` | Band, field strength | 47 CFR (10-1-25 Edition) 15.249(a) and (c): 902–928 MHz, 50 mV/m at 3 m. EIRP = (E·d)²/30 = 0.75 mW = −1.25 dBm in the far field, rounded down to −1.3 dBm. This conversion is not regulatory text. Compliance is a field-strength measurement. [§ 15.249](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) |
 | `US_FCC_15_249` | Other limits | § 15.249 sets no separate limit for channel width, conducted power, dwell, duty cycle, hopping or listen before talk (LBT). § 15.249(d) covers out-of-band emissions. Equipment authorization for both US routes: [§ 15.201](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-201.pdf)(b) |
 | `US_FCC_15_247_FHSS` | Channels, dwell, width, power, antenna | § 15.247(a)(1)(i): at least 50 channels and 0.4 s per channel in 20 s below 250 kHz (20 dB width); at least 25 channels and 0.4 s in 10 s from 250 kHz to 500 kHz. § 15.247(b)(2) and (b)(4): 1 W conducted with at least 50 channels, reduced dB for dB above 6 dBi. [§ 15.247](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf) |
@@ -134,7 +137,8 @@ and the radio is not touched.
 - **Charged time.** After TX_DONE and standby the driver charges the time
   from the start call to standby, at least the nominal airtime and at most
   the reservation. A timeout or an uncertain transmission keeps the whole
-  reservation. The real RF duration is NOT MEASURED (ADR-094).
+  reservation, so `tx_us` can include up to 2 s per packet that was not on
+  air. The real RF duration is NOT MEASURED (ADR-094).
 - **Frames.** Before a Beacon the Gateway checks the time for the Beacon,
   Grant and four bitmaps of the selected group. Before a Request a Client
   checks one Request and four DATA attempts, all at SF10. Both add one 2 s
@@ -170,8 +174,11 @@ in microseconds, rounded up to a multiple of 15 s.
 
 The table is a MODEL result of
 `python tools/model_multiclient.py --regulatory` for Rotation Mode with 32 B
-payloads. The nominal interval divides the transmit time by the limit. The
-planning interval uses the equation above.
+payloads. The nominal interval is the largest of three times: the sweep
+without a limit, the Gateway transmit time per sweep divided by the 1 % duty
+cycle, and 3,600 s divided by the number of largest Client frames that fit
+in 36 s. The planning interval is the larger of the Gateway result of the
+equation above times the frames per sweep, and the Client result.
 
 | Registered Clients | DATA SF | Frames per sweep | Gateway TX per sweep | Interval without a duty-cycle limit | `ID_920_923`, nominal | `ID_920_923`, planning |
 |---:|---|---:|---:|---:|---:|---:|
@@ -184,11 +191,12 @@ planning interval uses the equation above.
 | 128 | SF7–SF10 | 65 | 234.322 s | 975 s | 23,432 s | 27,300 s |
 | 128 | SF10 | 128 | 438.567 s | 1,920 s | 43,857 s | 53,760 s |
 
-These intervals are time between polls of one Client, without losses, faults
-or the wait after a reset. One registered Client is limited by its own
-airtime: its worst frame takes 4.188 s, so eight fit in an hour. At 128 SF7
-Clients the interval is the same for 16, 32 and 64 B, because the signed
-control takes most of the Gateway's transmit time.
+These intervals are planned times between polls of one Client, without
+losses, faults or the wait after a reset. They do not promise a delivery
+within that time. One registered Client is limited by its own airtime: its
+worst frame takes 4.188 s, so eight fit in an hour. At 128 SF7 Clients the
+interval is the same for 16, 32 and 64 B, because the signed control takes
+most of the Gateway's transmit time.
 
 `--profile` checks one deployment against the planning interval. One SF10
 Client with 16 B has a nominal interval of 360 s and a planning interval of
@@ -256,10 +264,11 @@ replace with a measurement.
 | End reserve | 300 ms | Assumed | Provisional |
 | Hardware TX timeout | 2 s | Longest DATA 1.108 s + 160 ms < 2 s, checked at build time | Computed |
 
-A Client takes its time reference from every accepted Beacon, so drift
-accumulates over one 15 s frame. An assumed relative error of 20 ppm gives
-0.3 ms per frame against the 80 ms receive half-window. The Beacon check
-assumes 100 ppm over the whole gap since the last accepted Beacon, for
+A Client uses the slots of a frame only after it accepted the Beacon of that
+frame, so slot timing drifts over at most one 15 s frame. An assumed
+relative error of 20 ppm gives 0.3 ms against the 80 ms receive half-window.
+The prediction of the next Beacon drifts longer, over every frame since the
+last accepted Beacon. The Beacon check allows 100 ppm for this gap, for
 example 80 ms + 40 ms after 400 s. A larger clock error would refuse valid
 Beacons until the reference expires after one hour.
 
