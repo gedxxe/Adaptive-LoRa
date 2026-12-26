@@ -47,11 +47,11 @@ def count(signs):
     return f"lower {signs.count('lower')}, higher {signs.count('higher')}, interval includes 0 in {signs.count('open')}"
 
 
-def grid(path=GRID):
-    """48 scenarios with fixed SFs: {scenario: {(policy, seed): row}}."""
+def grid(path=GRID, handoff="FRESH"):
+    """Scenarios with fixed SFs: {scenario: {(policy, seed): row}}, 48 with the FRESH handoff."""
     runs = {}
     for r in read(path):
-        if r["handoff"] == "FRESH":
+        if r["handoff"] == handoff:
             runs.setdefault((int(r["clients"]), r["profile"], r["traffic"], r["sf_mix"]), {})[r["policy"], int(r["seed"])] = r
     return runs
 
@@ -135,6 +135,18 @@ def grid_tables(out):
         for label, member in REGIMES:
             late = [float(run[policy, s]["late_first_delivery"]) for k, run in runs.items() if member(k) for s in seeds]
             out.append(f"{policy}, {label}: Clients without a delivery in the warm-up, any run {max(late):.0f}")
+
+
+def replacement_tables(out):
+    out.append("== Replacement of an uncommitted sample (ERR-109): age with it minus age without it, 64 Clients, mixed SFs (MODEL, iteration 088)")
+    runs, seeds = grid(), range(1, 21)
+    for k, old in grid(handoff="ONE_BEHIND").items():
+        for policy in ("ROTATION", "FRESHNESS"):
+            before = column(old, policy, "mean_norm_age", seeds)
+            after = column(runs[k], policy, "mean_norm_age", seeds)
+            mean, half = mean_interval([a - b for a, b in zip(after, before)])
+            out.append(f"{k[1]},{k[2]},{policy}: {statistics.fmean(before):.3f}, {statistics.fmean(after):.3f}, "
+                       f"{mean:.3f} [{mean - half:.3f}, {mean + half:.3f}], {100 * mean / statistics.fmean(before):.1f} %")
 
 
 def bins(rows, policy):
@@ -232,6 +244,7 @@ def report():
     grid_tables(out)
     rule_tables(out)
     steady_tables(out)
+    replacement_tables(out)
     adaptive_tables(out)
     other_tables(out)
     return "\n".join(out) + "\n"

@@ -193,6 +193,19 @@ Slope: last two parts minus first two parts, percent of the mean, with the inter
 336 h, 128 POISSON MIXED: Freshness Mode minus Rotation Mode -23.61 [-25.47, -21.76], -27.1 %
 336 h, 128 TWO_CLASS MIXED: Freshness Mode minus Rotation Mode -24.36 [-27.63, -21.09], -27.2 %
 336 h, 128 TWO_CLASS SF7: Freshness Mode minus Rotation Mode -10.52 [-12.06, -8.97], -18.7 %
+== Replacement of an uncommitted sample (ERR-109): age with it minus age without it, 64 Clients, mixed SFs (MODEL, iteration 088)
+US_FCC_15_249,TWO_CLASS,ROTATION: 4.475, 2.212, -2.263 [-2.388, -2.139], -50.6 %
+US_FCC_15_249,TWO_CLASS,FRESHNESS: 3.211, 1.584, -1.627 [-1.735, -1.519], -50.7 %
+US_FCC_15_249,LOG_UNIFORM,ROTATION: 4.840, 2.274, -2.566 [-2.769, -2.364], -53.0 %
+US_FCC_15_249,LOG_UNIFORM,FRESHNESS: 3.877, 1.747, -2.131 [-2.350, -1.911], -54.9 %
+US_FCC_15_249,POISSON,ROTATION: 5.184, 2.786, -2.398 [-2.597, -2.200], -46.3 %
+US_FCC_15_249,POISSON,FRESHNESS: 4.853, 2.434, -2.419 [-2.645, -2.193], -49.8 %
+ID_920_923,TWO_CLASS,ROTATION: 104.783, 41.975, -62.807 [-64.966, -60.649], -59.9 %
+ID_920_923,TWO_CLASS,FRESHNESS: 92.215, 31.779, -60.436 [-62.678, -58.194], -65.5 %
+ID_920_923,LOG_UNIFORM,ROTATION: 108.391, 43.652, -64.739 [-69.472, -60.006], -59.7 %
+ID_920_923,LOG_UNIFORM,FRESHNESS: 91.931, 31.755, -60.176 [-64.599, -55.753], -65.5 %
+ID_920_923,POISSON,ROTATION: 108.889, 44.083, -64.806 [-69.627, -59.986], -59.5 %
+ID_920_923,POISSON,FRESHNESS: 92.872, 32.572, -60.300 [-64.793, -55.808], -64.9 %
 
 $ python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-runs.csv.gz
 Closed forms are ANALYTICAL. Ages are MODEL results, 20 seeds for each scenario.
