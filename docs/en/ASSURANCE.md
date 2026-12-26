@@ -157,3 +157,4 @@ NOT MEASURED.
 | TD15 | LOW | The Beacon check assumes 100 ppm drift | Measure and set the bound | B10 |
 | TD16 | LOW | Wire v7 does not tell the Client that a sample is stored | Accepted: acknowledge in the application. Reopen with the next wire version. | none |
 | TD17 | LOW | The session order is in plaintext flash | Flash encryption, deferred (ADR-074) | H18 |
+| TD18 | LOW | No test in the tree runs the page order, the redraw during `SEARCH` and the restart of the display after a bus error, a failed ACK bitmap at the Gateway (ERR-035), or the SF policy after a late fault in a frame (ERR-063) | Port the tests of `v0.2.0-alpha.7` to wire v7 | none |
