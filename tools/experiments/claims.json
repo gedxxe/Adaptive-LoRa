@@ -122,8 +122,8 @@
     },
     {
       "id": "RQ2-bound",
-      "text": "With Freshness Mode, a Client of N is polled again within R + N − 1 sent frames, where R is the sweep of Rotation Mode.",
-      "scope": "Proof for a fixed set of N Clients. A frame counts when the Gateway observes the end of its Beacon. No model run exceeded the bound.",
+      "text": "With Freshness Mode, a Client of N is polled again within R + N − 1 sent frames, where R = max(2, 2W).",
+      "scope": "W is the number of frames that Rotation Mode plans for one sweep with the present SFs. Proof for a fixed set of N Clients and fixed SFs. A frame counts when the Gateway observes the end of its Beacon. No model run exceeded the bound.",
       "evidence": "ANALYTICAL",
       "physical": false,
       "artifacts": [
