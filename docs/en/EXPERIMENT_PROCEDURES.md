@@ -9,7 +9,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
 |---|---|---|
 | [P1](#p1-compare-the-group-selection-rules) Rotation Mode against Freshness Mode | At least four Clients, a test application | No |
 | [P2](#p2-measure-energy-per-delivered-sample) Energy per accepted sample | Needs a power analyzer, or a current and a voltage probe | No |
-| [P3](#p3-check-timing-against-the-production-windows) Slot timing | Needs a logic analyzer | Serial check only |
+| [P3](#p3-check-slot-timing) Slot timing | Needs a logic analyzer | Serial check only |
 | [P4](#p4-measure-relative-clock-drift) Clock drift | None for an estimate, a common clock for a calibrated value | Yes, as an estimate |
 | [P5](#p5-measure-restart-recovery) Restart recovery | None for the serial method | Yes |
 | [P6](#p6-isolate-control-and-data-loss-with-attenuation) Control and DATA loss | Needs a step attenuator and shielded 50 Ω connections | No. Use the [field test](BENCH_RUNBOOK.md#run-the-field-test). |
@@ -107,7 +107,7 @@ with a voltage probe.
 
 Report energy per role, uncertainty, duration and the number of samples.
 
-## P3. Check timing against the production windows
+## P3. Check slot timing
 
 Needs a logic analyzer with at least 25 MS/s and 3.3 V inputs on both
 boards with a common ground. Probe NSS (GPIO 8), SCK (9), MOSI (10),
