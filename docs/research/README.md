@@ -945,9 +945,9 @@ by the paired 95 % interval.
 
 Freshness Mode was older than Rotation Mode in one scenario, 16 Clients with
 Poisson reports, SF7 and no duty limit, by +0.010 [0.001, 0.019]. This is
-inconclusive after the Holm adjustment (p = 0.066), and the other 46 lower ages
-remain. The rate weight raised the age in all six scenarios with equal periods and
-no duty limit, and in 7 of 16 with 64 or 128 Clients at 1 % duty.
+inconclusive after the Holm adjustment (p = 0.066), while all 46 lower ages stay
+significant. The rate weight raised the age in all six scenarios with equal
+periods and no duty limit, and in 7 of 16 with 64 or 128 Clients at 1 % duty.
 
 `MAX_AGE`, which learns nothing, is a strong rule at 1 % duty with 64 or 128
 Clients. Its mean age differed from that of Freshness Mode by −3.2 to +2.8 %. Its
