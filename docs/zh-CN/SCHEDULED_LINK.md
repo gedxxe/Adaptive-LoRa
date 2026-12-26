@@ -435,6 +435,12 @@ $`\sigma^2\gets(1-\alpha)(\sigma^2+\alpha r^2)`$，不含斜率。没有有限 S
 | `budget_limited` | 帧内没有余地，授权 SF 与期望 SF 不同 |
 | `timing_invalid`、`rx_window_unobserved` | 网关错过自身时隙表，或在某时隙内没有监听。这不是无线丢失，也不产生报告。 |
 | `absent`、`app_refused` | 没有收到有效 Request；应用拒收 DATA |
+| `locked`、`locked_within_budget` | SF 已锁定；锁定在低于期望 SF 的授权 SF 上，该 SF 成为期望 SF |
+| `ceiling` | 丢失情况要求更高的 SF，但 DATA SF 已是 SF10。锁定解除。 |
+| `observe`、`primary_loss` | 没有动作；首传时隙没有收到 DATA，且后续时隙没有全部观测到 |
+| `fixed_sf` | 该构建只授权 SF7 |
+
+`margin` 针对授权的 SF。`score` 为新试用清零之前的值。默认规则下两者均为 `N/A`。
 
 `ADR_PROBE` 的 `result=expired` 表示试用在两份报告之间结束。网关无法区分 Grant 丢失与 DATA 丢失。
 判断原因前应对照客户端日志。
@@ -478,10 +484,11 @@ $`\sigma^2\gets(1-\alpha)(\sigma^2+\alpha r^2)`$，不含斜率。没有有限 S
 1. 将客户端负载类型配置为 `application`，所有板卡使用相同的交付模式和网络设置。默认启用记录交付，
    占用载荷上限中的 6 B，因此 32 B 上限为应用留出 26 B。[配置](CONFIGURATION.md#delivery-mode)
 2. 定义带版本的二进制载荷，明确字节序、单位、采样时间和稳定的测量标识。在固件循环中用
-   `Esp32Firmware::submitPayload` 提交。客户端 FIFO 保存八条记录，每次轮询可发送一条。
+   `Esp32Firmware::submitPayload` 提交。采样任务通过自己的同步缓冲区把字节交给该循环。
+   客户端 FIFO 保存八条记录，每次轮询可发送一条。
    [载荷接口](../../src/app/payload_port.h)
 3. 在网关调用 `setup()` 之前挂接 `RecordSink`。默认固件只在记录交付启用时接受它。没有挂接时，网关在记录的元数据行写入串口日志后即确认该记录，
-   测量值不保存。
+   测量值不保存。字节只在回调期间有效，应复制后使用。
 4. 先在主机上测试接收端：提交后 ACK 丢失、存储拒收或变慢、队列已满，以及两端分别和同时复位。
    板卡上的回调和闪存耗时未实测（NOT MEASURED）。
    [待做的台架工作（英文）](../agents/STATE.md) · [代理交接](OPERATIONS.md)
