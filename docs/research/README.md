@@ -1032,10 +1032,9 @@ Launch timing on the boards is NOT MEASURED. In the host tests DATA that left 8 
 
 ## 10. Feasibility for an industrial installation
 
-Host tests exercise the firmware functions, but there is no laboratory
-measurement of an integrated network. Validation in a laboratory, level 4 of the
-[NASA readiness scale](https://esto.nasa.gov/trl/), is therefore open. It needs
-several live Clients and limits that are fixed before the test.
+There is no laboratory measurement of an integrated network, so level 4 of the
+[NASA readiness scale](https://esto.nasa.gov/trl/), validation in a laboratory, is
+open. It needs several live Clients and limits that are fixed before the test.
 
 | Limit | Value | Class |
 |---|---|---|
@@ -1055,14 +1054,13 @@ interval also keeps the 2 s reserve and counts whole frames in each window.
 [planner log](../../logs/test/iteration-077-model.log) ·
 [47 CFR § 15.249](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/section-15.249)
 
-A sweep is not a delivery time. In one modeled day with 128 Clients, all at SF7,
-in Rotation Mode without a duty limit, 5 % of the times between two deliveries
-of a Client were longer than 2,580 s, the longest was 51,600 s, and one Client
-never delivered (`MODEL`, one seed,
-[log](../../logs/test/iteration-066-capacity-model.log)). After a Gateway start
-without a duty limit the last of 128 stationary Clients with SF7 to SF10
-delivered after up to 310 frames, 78 min (`HOST_SM`, Rotation Mode, 4 % control
-and 6 % DATA loss, eight seeds, two SF rules, firmware of iteration 061,
+A sweep is not a delivery time. In one modeled day with 128 Clients at SF7 in
+Rotation Mode without a duty limit, 5 % of the gaps between deliveries were longer
+than 2,580 s, the longest was 51,600 s, and one Client never delivered (`MODEL`,
+one seed, [log](../../logs/test/iteration-066-capacity-model.log)). After a Gateway
+start the last of 128 Clients with SF7 to SF10 delivered after up to 310 frames,
+78 min (`HOST_SM`, Rotation Mode, no duty limit, 4 % control and 6 % DATA loss,
+eight seeds, two SF rules, firmware of iteration 061,
 [log](../../logs/test/iteration-061-long-soak.log)).
 
 The next table gives the largest registry in which every Client gets one poll in
@@ -1083,50 +1081,46 @@ of 60 and 900 s at 1 % nominal duty the delivery ratio of Freshness Mode was
 Mode with 128 was 0.010 (`MODEL`, baseline study).
 
 The profile without a duty limit has very little power, and its range is NOT
-MEASURED. The first target is eight SF7 Clients that report every few minutes
-without a duty limit, or every hour at 1 % duty. The results do not show that 128
-Clients are practical.
-
-An installation should show, in this order, stable exchange and restart of one
-pair, delivery with four and then eight live Clients, the link margin at each
-meter, and the 95th percentile of the delivery gap with one Client switched off.
-The operator sets the limit for that gap first, and the transmit profile must
-be permitted at the site.
+MEASURED. The results do not show that 128 Clients are practical. The first target is
+eight SF7 Clients that report every few minutes without a duty limit, or every
+hour at 1 % duty. An installation should show, in this order, stable exchange and
+restart of one pair, delivery with four and then eight live Clients, the link
+margin at each meter, and the 95th percentile of the delivery gap with one Client
+switched off, against a limit that the operator sets first. The transmit profile
+must be permitted at the site.
 
 ### Smallest physical study
 
 Two boards can test hypothesis 4a. This is a conformance test: it asks whether
 the board selects as the host code does, and not whether the data are younger.
 The registry holds eight Clients of which one exists. A frame holds at most
-three, so the modes can choose different groups. Whether they do is a separate
-check on the predicted trace.
+three, so the modes can choose different groups.
 
-| Item | Design |
-|---|---|
-| Factor | Selection mode. Only the Gateway image changes. |
-| Placement | Near: at least 3 m with line of sight. Far: median Request SNR at least 10 dB lower, with at least 60 % of the polls answered. The SNR covers heard Requests only, so the share of answered polls is reported with it. Pairs 1 and 2 are Near, pairs 3 and 4 Far. |
-| Control | One registered Client, 120 sent frames in each mode. Both modes must poll it in every frame. |
-| Repeats | Four pairs of runs, two in each placement. A run has 600 sent frames, 150 min without a duty limit. |
-| Order | Rotation Mode first in pairs 1 and 4, Freshness Mode first in pairs 2 and 3 |
-| Fixed | Commit, frequency, power, 32 B payload, antenna height and direction, supply. DATA at SF7 by the build option `ADAPTIVE_LORA_FIXED_SF_COMPARISON`, because the SF rule would change it. The Client makes a sample every 3 s, so it always holds one. |
-| Prediction (`MODEL`) | Share of frames that poll the live Client when 20 % of its polls fail. Frames 1 to 60: 0.67 in Freshness Mode, 0.33 in Rotation Mode. Frames 481 to 600: 0.17 and 0.33. [Log](../../logs/test/iteration-088-bench-selector.log) |
-| Primary result | That share in both windows, as four paired differences |
-| Log of each frame | Session and frame number, sent-frame count, whether the Beacon counted, group, desired and reserved DATA SF, Request SF, payload limit, and for each member Request, accepted DATA and duplicate |
-| Check of the manipulation | The predicted groups of the two modes differ in a share of frames that is stated before the run. |
-| Check of hypothesis 4a | The logged inputs are fed to the selection code on a host, and every group is compared. |
-| Stop | After four valid pairs. A run is invalid after an unplanned reset, lost log lines or a wrong setting, judged before the outcome is computed. It is repeated once, and both are reported. |
+- **Design.** Four pairs of runs, two with the boards near each other and two with
+  a much weaker link, in alternating order. A run has 600 sent frames, 150 min
+  without a duty limit. DATA stays at SF7, the Client always holds a sample, and
+  only the Gateway image changes. In a control run with one registered Client both
+  modes must poll it in every frame.
+- **Prediction (`MODEL`).** Share of frames that poll the live Client when 20 % of
+  its polls fail: 0.67 in Freshness Mode and 0.33 in Rotation Mode in frames 1 to
+  60, then 0.17 and 0.33 in frames 481 to 600.
+  [Log](../../logs/test/iteration-088-bench-selector.log)
+- **Primary result.** That share in both windows, as four paired differences.
+- **Check of hypothesis 4a.** The inputs logged in each frame are fed to the
+  selection code on a host, and every group is compared. The share of frames in
+  which the two modes should choose different groups is stated before the run.
+- **Invalid runs.** An unplanned reset, lost log lines or a wrong setting, judged
+  before the outcome is computed. The run is repeated once, and both are reported.
 
 The script that replays the logged inputs does not exist yet. At 1 % duty about
 nine full exchanges fit in an hour, so 600 of them would take about 67 h. Frames
-that poll only absent Clients end after the Request slots and use less airtime, so the
-run can be shorter. Its duration needs its own prediction.
+that poll only absent Clients use less airtime, so the run can be shorter.
 
 This study cannot show an age gain, capacity, fairness, range in a plant, power
 or slot timing. Hypothesis 4b needs a separate study with eight live Clients at
 SF7, a latest-value queue, the generation time of each sample on one common
 clock, and at least six pairs of runs in alternating order. With fewer than six
-pairs a two-sided signed-rank test cannot reach p < 0.05. Four Clients are
-enough to check the procedure and not the effect. [Bench
+pairs a two-sided signed-rank test cannot reach p < 0.05. [Bench
 procedures](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
 
 ## 11. Conclusion
