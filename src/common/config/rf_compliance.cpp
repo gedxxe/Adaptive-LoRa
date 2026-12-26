@@ -55,7 +55,6 @@ const char* checkRfProfile(const regulatory::Profile& p, const regulatory::Insta
         return "rf_channel_not_permitted";
     if (profile->maxBandwidthHz && lora::bandwidthHz(phy::bandwidth) > profile->maxBandwidthHz)
         return "rf_bandwidth_not_permitted";
-    if (gateway && profile->gatewayBandFilter && !site.bandFilter) return "rf_band_filter_required";
     if (!board::validTxPower(rf.txPowerDbm)) return "invalid_tx_power";
     const int16_t conducted = static_cast<int16_t>(rf.txPowerDbm * 10 + board::txPowerAllowanceDdb);
     if (conducted > conductedLimit(*profile, gateway)) return "rf_conducted_power_exceeds_limit";

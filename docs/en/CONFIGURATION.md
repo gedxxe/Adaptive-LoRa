@@ -39,7 +39,7 @@ both routes.
 | Regional RF profile | `rf-profile` | — | A profile name of [RF profiles](RF_PROFILES.md#profiles) | None | Required. The record stores the profile ID and its revision. |
 | Antenna gain | `antenna-gain-dbi` | dBi, one decimal | −10.0 to 30.0 | 0.0 | From the antenna data sheet or a measurement |
 | Feeder loss | `feeder-loss-db` | dB, one decimal | 0.0 to 30.0 | 0.0 | Cable, connectors and any attenuator between radio and antenna |
-| Band filter | `band-filter` | — | `none`, `fitted` | `none` | The installer's declaration that an external band filter that meets the profile is fitted, required for a Gateway under `ID_920_923` |
+| Band filter | `band-filter` | — | `none`, `fitted` | `none` | Installer's filter declaration, recorded in `RF_PROFILE`. See the [Gateway filter requirement](RF_PROFILES.md#profiles). |
 | Payload ceiling | `payload-bytes` | B | 1–64 | 32 | On the Gateway: the DATA bytes reserved for each registry position and announced in the Beacon. On a Client: its largest sample and the largest budget it accepts. Use one value on every board of a network. |
 | Workload | `workload` | — | `application`, `synthetic` | `synthetic`; `application` with `ADAPTIVE_LORA_SECURE_APP_ONLY` | Client only. `synthetic` queues a 32 B bench sample each report interval. `application` sends only what the application submits. |
 
@@ -67,7 +67,7 @@ Cross-field rules:
 | `config_corrupt` | Wrong magic number, checksum, reserved byte or RF flag |
 | `unsupported_schema` | The schema does not match the record size, or is newer than 3 |
 | `rf_profile_missing` | A valid record without a regional profile, such as every schema 1 or 2 record |
-| `rf_profile_unknown`, `rf_profile_revision`, `invalid_antenna_gain`, `invalid_feeder_loss`, `rf_band_outside_board`, `rf_hopping_required`, `rf_lbt_required`, `rf_profile_not_verified`, `rf_channel_not_permitted`, `rf_bandwidth_not_permitted`, `rf_band_filter_required`, `rf_conducted_power_exceeds_limit`, `rf_eirp_exceeds_limit`, `rf_dwell_exceeds_limit`, `rf_duty_cycle_below_one_packet` | The record fails its regional profile on this board. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
+| `rf_profile_unknown`, `rf_profile_revision`, `invalid_antenna_gain`, `invalid_feeder_loss`, `rf_band_outside_board`, `rf_hopping_required`, `rf_lbt_required`, `rf_profile_not_verified`, `rf_channel_not_permitted`, `rf_bandwidth_not_permitted`, `rf_conducted_power_exceeds_limit`, `rf_eirp_exceeds_limit`, `rf_dwell_exceeds_limit`, `rf_duty_cycle_below_one_packet` | The record fails its regional profile on this board. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
 | `schedule_gateway_frame_exceeds_access_rule`, `schedule_client_frame_exceeds_access_rule` | One frame needs more transmit time than the profile allows. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility) |
 | `invalid_role`, `invalid_network_id`, `invalid_node_id`, `invalid_gateway_id` | A field outside its range |
 | `gateway_id_mismatch`, `client_id_conflict` | The role and IDs disagree |
@@ -164,7 +164,9 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 A board whose record names no profile reports `scope=needs_rf_profile`,
 `validity=rf_profile_missing` and the `stored_schema` of its record.
 `RF_PROFILE` reports the EIRP the firmware computes, the role's limit and
-`tx_allowed`; `AIRTIME` reports actual and reserved transmit time.
+`tx_allowed`. It also logs the installer's `band_filter` declaration. The
+firmware does not enforce the Gateway filter requirement. `AIRTIME`
+reports actual and reserved transmit time.
 [Airtime accounting](RF_PROFILES.md#airtime-accounting) The
 Gateway's `SCHEDULE_CONFIG` line repeats the payload ceiling with the
 superframe, the registry size, the ADR rule and the SF options. `STATUS`
@@ -233,7 +235,7 @@ names the application workload.
 | `clients` | Yes | Registry size, 1–128 |
 | `frequency_khz`, `tx_power_dbm` | Yes | The site's RF settings. They have no default here, so a site never inherits the provisional bench frequency. |
 | `rf_profile`, `antenna_gain_dbi`, `feeder_loss_db` | Yes | The regional profile name and the installation's antenna gain and feeder loss in dB with at most one decimal |
-| `band_filter` | No | `true` declares an external band filter on the Gateway, default `false` |
+| `band_filter` | No | `true` declares a fitted band filter on the Gateway, default `false` |
 | `revoke` | No | Client IDs left out of this generation, default none |
 | `payload_bytes` | No | Payload ceiling, default 32 |
 | `workload` | No | Client workload, default `synthetic` |

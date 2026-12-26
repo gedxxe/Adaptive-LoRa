@@ -225,6 +225,10 @@ SF10 Grant，会回退到已经失败过的 SF7，并等待六轮。ADR-060 在�
 空口未测（NOT MEASURED）。
 [新鲜度调度](../research/FRESHNESS_SCHEDULING.md) · [报告](../../logs/test/iteration-058-freshness-final-report.txt)
 
+迭代 087 推导了轮换规则的闭式表达，并在同一批数据上对比两种规则。闭式表达的误差中位数为 5.3%。在 1% 限制下有 64 或
+128 个客户端时，新鲜度规则使年龄降低 18.8% 至 25.6%，其中学习到的需求权重没有带来改善。
+[对比](../research/SCHEDULER_COMPARISON.md)
+
 ## 实验框架
 
 迭代 059 增加了一个预先登记的实验框架（ADR-076）：基于生产代码中 SF 规则、选择器、日历和空口时间核算器的 MODEL 引擎，

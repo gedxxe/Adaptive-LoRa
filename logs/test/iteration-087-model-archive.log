@@ -1,0 +1,18 @@
+$ one-off script, packets charged back to back from the frame start, against the archived ROTATION and FRESHNESS rows, 48 scenarios, seeds 1-20
+differs (128, 'US_FCC_15_249', 'TWO_CLASS', 'SF7', 'FRESH', 'FRESHNESS', '1') mean age 1.38 %
+differs (128, 'US_FCC_15_249', 'HOMOGENEOUS', 'MIXED', 'FRESH', 'FRESHNESS', '3') mean age 1.18 %
+differs (16, 'US_FCC_15_249', 'LOG_UNIFORM', 'SF7', 'FRESH', 'FRESHNESS', '12') mean age 0.31 %
+differs (128, 'US_FCC_15_249', 'POISSON', 'SF7', 'FRESH', 'FRESHNESS', '13') mean age 0.61 %
+differs (128, 'ID_920_923', 'HOMOGENEOUS', 'MIXED', 'FRESH', 'FRESHNESS', '13') mean age 3.25 %
+differs (128, 'US_FCC_15_249', 'TWO_CLASS', 'SF7', 'FRESH', 'FRESHNESS', '16') mean age 0.74 %
+differs (128, 'US_FCC_15_249', 'POISSON', 'SF7', 'FRESH', 'FRESHNESS', '16') mean age 0.20 %
+differs (128, 'ID_920_923', 'TWO_CLASS', 'MIXED', 'FRESH', 'FRESHNESS', '16') mean age 1.79 %
+differs (128, 'ID_920_923', 'LOG_UNIFORM', 'MIXED', 'FRESH', 'FRESHNESS', '16') mean age 0.76 %
+differs (128, 'ID_920_923', 'POISSON', 'MIXED', 'FRESH', 'FRESHNESS', '16') mean age 0.71 %
+differs (128, 'ID_920_923', 'HOMOGENEOUS', 'SF7', 'FRESH', 'FRESHNESS', '18') mean age 2.77 %
+differs (128, 'ID_920_923', 'HOMOGENEOUS', 'MIXED', 'FRESH', 'FRESHNESS', '18') mean age 4.95 %
+differs (128, 'ID_920_923', 'TWO_CLASS', 'SF7', 'FRESH', 'FRESHNESS', '19') mean age 2.70 %
+differs (64, 'US_FCC_15_249', 'POISSON', 'SF7', 'FRESH', 'FRESHNESS', '20') mean age 0.26 %
+1906 rows equal in every column except the host selection times, 14 rows different
+largest difference of the mean normalized age 4.95 %
+Exit code: 0

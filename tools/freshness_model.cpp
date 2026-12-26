@@ -150,6 +150,11 @@ struct Node {
     double clientTxS = 0;
 };
 
+// Charges a packet at its slot. The accountant refuses a packet that starts while another is on air.
+void charge(AirtimeAccountant& air, uint64_t atUs, uint32_t packetUs) {
+    if (!air.admit(atUs, packetUs)) { std::fprintf(stderr, "reserved packet refused\n"); std::exit(3); }
+}
+
 struct Result {
     double offeredPerH = 0, framesPerH = 0, deferredPerH = 0, meanGroup = 0, pollsPerH = 0, productiveShare = 0;
     double newPerH = 0, deliveryRatio = 0, meanAge = 0, p95Age = 0, maxAge = 0, meanOver = 0, maxOver = 0;
@@ -296,7 +301,8 @@ Result run(const Scenario& s, Policy policy) {
         }
         // Beacon and Requests.
         const auto beaconUs = beaconAir(roster.count);
-        gateway.admit(nowUs, beaconUs);
+        charge(gateway, nowUs + kSignedDelayUs, beaconUs);
+        const uint64_t beaconEndUs = nowUs + kSignedDelayUs + beaconUs;
         gatewayTxUs += beaconUs;
         const bool b = burst[frame];
         struct Draws { double snr, beacon, request, grant, data[kAttempts], feedback[kAttempts]; } d[kMaxClients];
@@ -313,7 +319,7 @@ Result run(const Scenario& s, Policy policy) {
             if (!node.has || !heard(x.beacon, snr, kControlSf, b)) continue;
             if (!node.air.reserveFrame(nowUs, clientFrameTxUs(node.c.bytes), kAdaptivePeriodUs)) continue;
             const uint8_t rsf = roster.nodes[k].requestSf;
-            node.air.admit(nowUs, requestAir(rsf));
+            charge(node.air, beaconEndUs + roster.requestStart(k), requestAir(rsf));
             if (t >= from) node.clientTxS += requestAir(rsf) / 1e6;
             sentGen[k] = node.gen;  // Committed for this turn.
             if (!heard(x.request, snr, rsf, b)) continue;
@@ -325,7 +331,8 @@ Result run(const Scenario& s, Policy policy) {
         uint8_t delivered = 0, sentData = 0, knowsAccepted = 0;
         if (requested) {
             const auto grantUs = grantAir(roster.count);
-            gateway.admit(nowUs, grantUs);
+            const uint64_t grantAtUs = beaconEndUs + roster.grantStart() + kSignedDelayUs;
+            charge(gateway, grantAtUs, grantUs);
             gatewayTxUs += grantUs;
             Plan plan;
             plan.count = roster.count;
@@ -335,7 +342,7 @@ Result run(const Scenario& s, Policy policy) {
                 if ((requested & slotBit(k)) && heard(d[k].grant, node.c.snr + float(d[k].snr), kControlSf, b))
                     granted |= slotBit(k);
             }
-            const double dataAt = t + (kSignedDelayUs + beaconUs + roster.grantStart() + kSignedDelayUs + grantUs) / 1e6;
+            const uint64_t dataAtUs = grantAtUs + grantUs;
             uint8_t mask = plan.activeMask(), clientMask = granted;
             for (uint8_t round = 0; round < kAttempts; ++round) {
                 for (uint8_t k = 0; k < roster.count; ++k) {
@@ -343,13 +350,13 @@ Result run(const Scenario& s, Policy policy) {
                     if (!(mask & bit) || !(clientMask & bit)) continue;
                     auto& node = nodes[pos[k]];
                     const auto air = dataAir(node.c.bytes, node.c.sf);
-                    node.air.admit(nowUs, air);
+                    charge(node.air, dataAtUs + plan.dataStart(round, k, mask), air);
                     if (t >= from) node.clientTxS += air / 1e6;
                     sentData |= bit;
                     if (delivered & bit) continue;
                     if (!heard(d[k].data[round], node.c.snr + float(d[k].snr), node.c.sf, b)) continue;
                     delivered |= bit;
-                    const double at = dataAt + (plan.dataStart(round, k, mask) + air) / 1e6;
+                    const double at = (dataAtUs + plan.dataStart(round, k, mask) + air) / 1e6;
                     node.history.delivery(frame);
                     if (sentGen[k] > node.freshest) {
                         advance(node, at, from);
@@ -358,7 +365,7 @@ Result run(const Scenario& s, Policy policy) {
                     }
                 }
                 const auto feedbackUs = feedbackAir(roster.count);
-                gateway.admit(nowUs, feedbackUs);
+                charge(gateway, dataAtUs + plan.feedbackStart(round), feedbackUs);
                 gatewayTxUs += feedbackUs;
                 const uint8_t eligible = requested & ~delivered;
                 const uint8_t next = round + 1 < kAttempts

@@ -31,7 +31,8 @@ Request 余量起始依赖 Request 到 DATA 的 SNR 偏移：在 24 小时轮换
 [模型结果](PROGRESS.md#secure-rotation-experiment)
 
 新鲜度规则只有主机结果：基于生产状态机的本机测试和帧级模型。其收益与代价取决于上报组合和负载，空口未测（NOT MEASURED）。
-在台架对比两种规则之前保持关闭。[新鲜度调度](../research/FRESHNESS_SCHEDULING.md#results)
+在台架对比两种规则之前保持关闭。[两种规则的对比](../research/SCHEDULER_COMPARISON.md) ·
+[新鲜度调度](../research/FRESHNESS_SCHEDULING.md#results)
 
 <a name="build-an-option-image"></a>
 

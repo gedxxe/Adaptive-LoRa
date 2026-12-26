@@ -15,10 +15,10 @@ both decision logs. Change the row values only. Keep the row names.
 | Firmware | `0.3.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire versions | 7 only. Wire v1, v2, v3, v5 and v6 remain in the tag `v0.2.0-alpha.7`. |
-| Last iteration | 086 |
-| Last error entry | ERR-163 |
-| Last decision | ADR-108 |
-| Next numbers | Iteration 087, ERR-164, ADR-109 |
+| Last iteration | 087 |
+| Last error entry | ERR-164 |
+| Last decision | ADR-109 |
+| Next numbers | Iteration 088, ERR-165, ADR-110 |
 | Milestones | M0–M2 physical IN PROGRESS. M3–M8 host evidence only. |
 <!-- state:end -->
 
@@ -45,6 +45,12 @@ ADR-029, ERR-039 and ERR-040 were never assigned. Do not fill those gaps.
   [Readiness](../en/RELEASE_READINESS.md) · [Assurance](../en/ASSURANCE.md#shot-reconciliation)
 
 ## Last iteration
+
+Iteration 087 makes the band filter declaration informational (ADR-109),
+adds the [ROTATION and FRESHNESS comparison](../research/SCHEDULER_COMPARISON.md)
+and corrects the packet times of the freshness model (ERR-164). The
+firmware accepts `band_filter=0`. B8, B10 and B13 remain open.
+[Build record](../en/BUILD_MEMORY.md#iteration-087-scheduler-comparison-and-filter-declaration)
 
 Iteration 086 checks every formula against the code, gives each symbol
 one meaning, corrects the explanation of the FRESHNESS index (ERR-163)

@@ -5,6 +5,17 @@ changes. It is not a substitute for the append-only build memory.
 
 ## Unreleased
 
+- Accept an `ID_920_923` Gateway record with `band_filter=0` when all
+  other RF checks pass. The boot log reports the declaration. The filter
+  stays a requirement of the decree in the site procedures (ADR-109).
+
+- Compare ROTATION with FRESHNESS on one page with closed forms, three
+  LaTeX figures, pros and cons.
+  [Comparison](docs/research/SCHEDULER_COMPARISON.md)
+
+- Charge every packet of a frame at its slot in the freshness model
+  (ERR-164). A rerun keeps the archived conclusions. No firmware change.
+
 - Give every symbol one meaning in the documents and the three algorithm
   listings, correct the explanation of the FRESHNESS index and write all
   formulas in the form that GitHub draws (ADR-108, ERR-163).

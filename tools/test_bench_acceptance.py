@@ -192,7 +192,7 @@ class AcceptanceTests(unittest.TestCase):
                 dict(event="SECURE_PROFILE", schedule_version="4", profile_binding="bound", generation="01020304"),
                 dict(event="RF_CONFIG", frequency_khz="921500", tx_power_dbm="14", bandwidth_khz="125"),
                 dict(event="RF_PROFILE", profile="ID_920_923", revision="1", duty_ppm="10000", duty_window_s="3600",
-                     tx_allowed="1", antenna_gain_ddbi="0", feeder_loss_ddb="0", band_filter="1", eirp_ddbm="150"),
+                     tx_allowed="1", antenna_gain_ddbi="0", feeder_loss_ddb="0", band_filter="0", eirp_ddbm="150"),
             ]
 
         meta = dict(evidence="PHYSICAL", rf_profile="ID_920_923", scheduler="ROTATION")
@@ -209,7 +209,7 @@ class AcceptanceTests(unittest.TestCase):
                 row["eirp_ddbm"] = "140"
         self.assertEqual("FAIL", config_check({"gateway": gateway, "client": client}, meta, [2], profile).status)
         for index, key, value in ((3, "generation", "aabbccdd"), (4, "frequency_khz", "915000"),
-                                  (5, "tx_allowed", "0"), (5, "eirp_ddbm", "100")):
+                                  (5, "tx_allowed", "0"), (5, "eirp_ddbm", "100"), (5, "band_filter", "unknown")):
             with self.subTest(key=key):
                 client = stream("CLIENT", "2")
                 client[index][key] = value

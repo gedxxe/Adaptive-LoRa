@@ -1455,3 +1455,20 @@ these rules on the current pages.
 white background, thin lines, fixed colours and a caption in the file.
 Sizes and times are read from the model or named with their source. A
 Python test fails when a figure differs from its code.
+
+## ADR-109 — Record the Gateway band filter declaration
+
+On 26 December 2026 the owner decided that the `band_filter` declaration
+no longer gates RF admission. Firmware, host provisioning and bench
+scoring accept either value when all other checks pass. Schema 3 keeps
+bit 0, `RF_PROFILE` reports it and `ID_920_923` stays at revision 1.
+Channel, width, power and airtime checks keep their limits and order.
+This replaces the refusal of a Gateway without the declaration.
+
+The requirement itself is unchanged. Kepmen Kominfo 05/2024, Lampiran,
+Bab II angka 7 requires a 920–923 MHz Gateway to have an integral or
+separate filter with out-of-band rejection > 50 dB at 915 MHz and
+925 MHz. The profile table and the site procedures state it. A site
+without the filter does not meet that clause, and a paper that reports
+such a site must not claim compliance with it.
+[Regional profiles](RF_PROFILES.md)

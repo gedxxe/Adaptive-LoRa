@@ -25,13 +25,18 @@ an older revision keeps the radio off.
 
 | Profile | Band | Channel width | EIRP, Gateway / Client | Conducted | Duty cycle | Other rules | Evidence | Firmware result on this board |
 |---|---|---|---|---|---|---|---|---|
-| `ID_920_923` | 920–923 MHz | ≤ 250 kHz | 26 dBm / 20 dBm | — | 1 % per transmitter over 1 h | Gateway declares a fitted filter, > 50 dB rejection at 915 and 925 MHz | Verified | Transmits when every check passes |
+| `ID_920_923` | 920–923 MHz | ≤ 250 kHz | 26 dBm / 20 dBm | — | 1 % per transmitter over 1 h | Decree requires a Gateway filter with > 50 dB rejection at 915 and 925 MHz | Verified | Transmits when every firmware check passes. Logs the filter declaration. |
 | `US_FCC_15_249` | 902–928 MHz | Channel inside the band | −1.3 dBm / −1.3 dBm | — | — | Field strength 50 mV/m at 3 m | Verified | Transmits when every check passes |
 | `US_FCC_15_247_FHSS` | 902–928 MHz | ≤ 500 kHz (20 dB) | 36 dBm / 36 dBm (derived) | 30 dBm with antenna derating | — | 50-channel route, ≤ 0.4 s per channel in 20 s for 20 dB width below 250 kHz | Verified | `rf_hopping_required`: the firmware uses one channel |
 | `EU_868_SRD` | 868.0–868.6 MHz | Channel inside the band | 16.1 dBm / 16.1 dBm (derived) | — | 1 % over 1 h | Duty-cycle alternative to spectrum-access mitigation | Verified | `rf_band_outside_board`: outside the 902–928 MHz RF variant |
 
 Indonesian LPWAN rules motivated the profile system. No profile is a
 global default: a record must name one.
+
+The firmware records the Gateway filter declaration and does not enforce
+the filter requirement. A site without the required filter does not meet
+Kepmen Kominfo 05/2024, Lampiran, Bab II angka 7. A paper reporting such a
+setup must not claim compliance with that clause.
 
 ### Provisional bench settings and deployment
 
@@ -62,7 +67,7 @@ publication.
 | Profile | Limit | Document and clause |
 |---|---|---|
 | `ID_920_923` | Band, channel width, EIRP per role, duty cycle per direction | Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024 tentang Standar Teknis Perangkat Telekomunikasi Low Power Wide Area Network Nonseluler, enacted 3 January 2024, Lampiran, Bab II angka 6, Tabel 1 nomor 2: End Node/SS ≤ 100 mW EIRP, Gateway/BS ≤ 400 mW EIRP, ≤ 250 kHz, Uplink ≤ 1 %, Downlink ≤ 1 %. [postel.go.id](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf) |
-| `ID_920_923` | Gateway band filter | The same decree, Lampiran, Bab II angka 7 requires an integral or separate filter with out-of-band rejection > 50 dB at 915 MHz and 925 MHz. Firmware checks the fitted declaration. |
+| `ID_920_923` | Gateway band filter | The same decree, Lampiran, Bab II angka 7 requires an integral or separate filter with out-of-band rejection > 50 dB at 915 MHz and 925 MHz. |
 | `ID_920_923` | Duty-cycle window | The same decree, Lampiran, Bab III angka 3 huruf c measures duty cycle according to ETSI EN 300 220-1. ETSI EN 300 220-1 V3.1.1 (2017-02), clauses 5.4.1 and 5.4.2: unless otherwise specified the observation period is 1 hour. [etsi.org](https://www.etsi.org/deliver/etsi_en/300200_300299/30022001/03.01.01_60/en_30022001v030101p.pdf) |
 | `ID_920_923` | Class licence | PM 2/2023 Pasal 11 ayat (1)–(4) requires compliance with the technical standard and applicable operating conditions. PM 2/2025 Pasal I angka 2 replaces the annexes. The replacement Lampiran II bagian II nomor 2 retains the 920–923 MHz row. The row sets EIRP, width and duty limits with no separate conducted-power, dwell, hopping or LBT limits. [PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://jdih.komdigi.go.id/produk_hukum/view/id/949) |
 | `US_FCC_15_249` | Band, fundamental field strength, measurement distance | 47 CFR Ch. I (10-1-25 Edition) 15.249(a) and (c): 902–928 MHz, 50 mV/m at 3 m. [govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) |
@@ -91,10 +96,9 @@ check names the reason in `CONFIG_INVALID`, `CONFIG` and `RF_PROFILE`.
 | 7 | Every limit of the profile is verified | `rf_profile_not_verified` |
 | 8 | The whole 125 kHz channel lies inside the profile band and the board band | `rf_channel_not_permitted` |
 | 9 | The channel width is permitted | `rf_bandwidth_not_permitted` |
-| 10 | A Gateway that needs a band filter declares one | `rf_band_filter_required` |
-| 11 | Requested power within −9 to 22 dBm, plus 1.0 dB allowance and any antenna derating for the conducted limit | `invalid_tx_power`, `rf_conducted_power_exceeds_limit` |
-| 12 | Requested power + 1.0 dB + antenna gain − feeder loss ≤ the role's EIRP limit | `rf_eirp_exceeds_limit` |
-| 13 | The longest packet, a 237 B Grant at SF9 (1.168 s), fits each dwell and duty limit | `rf_dwell_exceeds_limit`, `rf_duty_cycle_below_one_packet` |
+| 10 | Requested power within −9 to 22 dBm, plus 1.0 dB allowance and any antenna derating for the conducted limit | `invalid_tx_power`, `rf_conducted_power_exceeds_limit` |
+| 11 | Requested power + 1.0 dB + antenna gain − feeder loss ≤ the role's EIRP limit | `rf_eirp_exceeds_limit` |
+| 12 | The longest packet, a 237 B Grant at SF9 (1.168 s), fits each dwell and duty limit | `rf_dwell_exceeds_limit`, `rf_duty_cycle_below_one_packet` |
 
 The 1.0 dB allowance on the requested power is a provisional conservative
 assumption, not a measurement. Replace it with the worst excess that the

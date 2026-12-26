@@ -100,8 +100,9 @@ against a host stand-in that records each partition label.
 | `model_multiclient.py` | The v7 frame budget by term and the rotation sweeps | `test_model_multiclient.py` |
 | `adr_sim.py` + `adr_sim_driver.cpp` | One-Client ADR experiment with the production policy | `test_adr_sim.py` |
 | `secure_rotation_model.py` + `.cpp` | 128-Client rotation experiment with the production selector, policy and SF options | Run by hand, outputs in `logs/test/` |
-| `freshness_model.py` + `.cpp` | Frame-level experiment of the group selection rules and their ablations with the production selectors, calendar and airtime accountant | `test_freshness_model.py` for the statistics; the grid runs by hand, outputs in `logs/test/` |
+| `freshness_model.py` + `.cpp` | Frame-level experiment of the group selection rules and their ablations with the production selectors, calendar and airtime accountant | `test_freshness_model.py` for the statistics and one archived row under the duty limit; the grid runs by hand, outputs in `logs/test/` |
 | `freshness_analysis.py` | Every number the freshness scheduling page quotes, from a raw grid | Run by hand on `logs/test/iteration-058-freshness-final-raw.csv` |
+| `scheduler_comparison.py` | Closed forms of ROTATION and FRESHNESS against the archived grid, and the plot data of the [comparison figures](../research/SCHEDULER_COMPARISON.md). `--check` compares the data file | `test_scheduler_comparison.py` |
 | `experiments/engine/` | MODEL experiment engine `lora_experiment`: SF and access policies over the production selectors, SF rules, calendar and airtime accountant, with seeded channel, workload and fault processes ([contract](../research/experiments/CONTRACT.md)) | `test_experiment_engine.py` |
 | `experiments/runner.py`, `config.py`, `stats.py`, `plots.py`, `claims.py`, `configs/` | Resumable preregistered sweeps with manifests, paired statistics, figures and the claim-to-evidence matrix ([guide](../research/EXPERIMENTS.md)) | `test_experiment_framework.py` |
 | `experiments/replay.py` | Archives a finished sweep as compressed evidence, or unpacks recorded evidence for the summary and figures | `test_experiment_replay.py` |
