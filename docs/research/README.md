@@ -20,11 +20,13 @@ rotation in 46, by 4.1 to 28.4 %. Without a duty limit it was 0.7 to 3.6
 reporting periods instead of 0.8 to 4.4. At 1 % duty with 64 or 128 Clients it
 was 18.7 to 63.0 instead of 22.9 to 82.6, so neither rule kept the data current
 there. The values at 1 % duty are nominal, without the 2 s reserve of the
-firmware. The longest wait for a poll about doubled. With absent Clients the
-data of the others were older than with the rotation in 8 of 18 further
-scenarios, and a rule that knows the reporting periods had a lower age in all
-six scenarios without absent Clients. All results come from calculation, models
-and host tests. Nothing was measured on air.
+firmware. The longest wait for a poll about doubled. Under a duty limit
+unscheduled `ALOHA` without acknowledgment had a much lower age than either
+rule, 2.34 against 53.07 for the studied rule with 128 Clients at 1 % and fixed
+SFs. With absent Clients the data of the others were older than with the
+rotation in 8 of 18 further scenarios. A rule that knows the reporting periods
+was better in all six without absent Clients. All results come from calculation,
+models and host tests. Nothing was measured on air.
 
 <!-- GAP w2-headroom: values at 1 % duty, and the counts and ranges over all 48 scenarios -->
 
@@ -295,8 +297,8 @@ J=\lim_{T\to\infty}\frac{1}{N\,T}\int_{0}^{T}\sum_{i=1}^{N}\frac{\Delta_i(t)}{T_
 
 The runs give the mean over a finite window after the warm-up, 134.4 h at 1 %
 duty in the fixed-SF grid, and do not show that a steady state was reached.
-$`J`$ weighs each second of age by $`1/T_i`$. This suits a goal stated in
-reporting periods, and not lateness in seconds or the deadline of an alarm.
+$`J`$ weighs each second of age by $`1/T_i`$. This suits a goal in reporting periods, not a
+deadline in seconds.
 
 Every sent frame has to satisfy
 
@@ -461,7 +463,9 @@ than that of $`i`$ can stand before it. There are at most $`N-1`$. Each sent
 frame without $`i`$ polls the first of them, and a polled Client cannot stand
 before $`i`$ again while $`i`$ waits. After at most $`N-1`$ such frames $`i`$ is
 first and is polled. Because $`W\le N`$, the bound is never above $`3N-1`$, 383
-frames for 128 Clients.
+frames for 128 Clients. The proof also holds with the optional pricing of the duty
+budget, which is off by default. Pricing keeps overdue Clients first and only
+decides how many Clients follow the first one.
 
 **Rotation Mode.** With fixed DATA and Request SFs the gap is $`W`$ sent frames.
 If an SF changes, the gap can exceed every $`W`$ of the interval, but it is at
@@ -822,7 +826,7 @@ it was shorter with Freshness Mode in 16 of 17 scenarios and inconclusive with
 
 **Transmit time.** Clients transmitted more in 41 of 48 fixed-SF scenarios and
 less in 4. With adaptive SFs they transmitted more in all 17, by 1.5 to 68.6 %,
-median 22.0 %. The Gateway transmitted more in 13 of 17, median +5.4 %.  Energy
+median 22.0 %. The Gateway transmitted more in 13 of 17, median +5.4 %. Energy
 is NOT MEASURED.
 
 **Service at 1 % nominal duty with 128 Clients.** The plan of iteration 073 set
@@ -926,38 +930,35 @@ study.
 | Some Clients may be off or out of range for long | Rotation Mode, above all without a duty limit | The live data were 27 to 52 % older with Freshness Mode in 7 of 9 such scenarios. |
 | The reporting periods are known | Neither uses them yet | `MW_PERIOD` had the lower age in all six scenarios. |
 | About 16 Clients with random reports and light load | Rotation Mode | Freshness Mode was 1.2 and 1.9 % older. |
-| 1 % duty with 64 or more Clients and periods from 1 to 60 min | Neither | Data are tens of periods old. With 16 Clients they were still 6.4 to 9.5 periods old. |
+| A duty limit with many Clients | Neither | The data are tens of periods old at 1 % duty with 64 or 128 Clients, and `ALOHA` had a much lower age. The scheduled frame still gives an acknowledgment, a signed schedule and a bound on the wait. |
 
-Rotation Mode stays the default of the firmware.
+Rotation Mode stays the default, because absent Clients do not take extra polls
+and its longest wait is short.
 
 <!-- GAP w2-headroom: the statements on 1 % duty in this section and in the conclusion -->
 
 ### Results against the method
 
 The gain is relative, and it is steadiest where it matters least. At 1 % duty
-with 64 or 128 Clients Freshness Mode was younger in all 16 scenarios, yet the
-data were tens of periods old in either mode. In the same regime the rate
-weight, a central part of the rule, did not lower the age. A simpler rule may
-reach the gain: with every Client present, no difference to `WF_SILENT_LOSS` was
-shown at 1 % duty, which has one estimate and no rate weight.
+with 64 or 128 Clients the data were tens of periods old in either mode. In the
+same regime the rate weight, a central part of the rule, did not lower the age.
+A simpler rule may reach the gain: with every Client present, no difference to
+`WF_SILENT_LOSS` was shown at 1 % duty, which has one estimate and no rate
+weight.
 
 Learning also competes with knowledge. The operator of a plant often knows the
 reporting periods, and rules that know them did better: `MAX_NORM_AGE` in 6 of
 14 scenarios and `MW_PERIOD` in all six. Learning is of use when the periods are
-not configured, change over time, or follow events. The firmware cannot yet use
-configured periods.
+not configured or change. The firmware cannot yet use configured periods.
 
-In the three tested scenarios with a duty limit `ALOHA` kept younger data than
-any scheduled rule. Two studies of threshold ALOHA point the same
-way. Under a duty limit it can have a lower age without feedback in simulation
-[27], and it had fresher data without feedback in one implementation with LoRa
-nodes [28]. The comparison with a scheduled frame comes only from our model. A
-likely reason is the budget: in `ALOHA` each Client spends its own, while every
-scheduled frame spends that of the one Gateway. `ALOHA` in the model gives no
-acknowledgment, no authenticated schedule and no bound on the wait. In the tested
-scenarios these services, and not the age, justify central scheduling under a
-duty limit. Other networks and bursts of interference were not tested for
-`ALOHA`, so this does not decide the choice for a site.
+In the three distinct scenarios with a duty limit `ALOHA` kept younger data than
+any scheduled rule. Two studies of threshold ALOHA point the same way. It can
+have a lower age under a duty limit without feedback in simulation [27], and it
+had fresher data without feedback in one implementation with LoRa nodes [28].
+The comparison with a scheduled frame comes only from our model. A likely reason
+is that in `ALOHA` each Client spends its own budget, while every scheduled
+frame spends that of the one Gateway. Other networks and bursts of interference
+were not tested for `ALOHA`.
 
 ### Cost of signed control
 
@@ -978,7 +979,7 @@ modeled earlier, and each missed a criterion set before the test
 | Internal | The modes differ in ranking and in packing. | `LRP_SKIP` shows the part of skipping. The other effects are not separated. <!-- GAP w4-results: weight and estimate apart --> |
 | Internal | The channel uses the decode thresholds that the SF rule assumes. `FIXED_LINK` starts with the true link margin. | Results on SF rules are favorable to these rules. The fixed-SF grid does not depend on them. |
 | Internal | Model and firmware share the reservation and airtime code. | An error in that code would not show. |
-| Internal | Launch errors have a large effect, see below. | Launch timing is the first quantity to measure. |
+| Internal | The engine loses every packet that starts early, see below. | Its results with random launch errors do not describe the protocol. |
 | Construct | The mean covers a finite window. In the largest grid scenarios at 1 % duty the warm-up holds about six polls of each Client. | A slow rise of the age would not show. No run compares successive windows. |
 | External | Links, interference and up to 128 Clients are modeled. Clients report independently and no other LoRa network is present. | The numbers do not transfer to a site. |
 | External | Meters often report periodically. With a random phase a sample then waits after a gap $`g`$ with probability $`\min(g/T_i,1)`$, while the estimator assumes $`1-e^{-g/T_i}`$. At $`g=T_i`$ these are 1 and 0.63. | Three of the four reporting patterns of the grid are periodic with random phases. Meters that report at the same moment and periods that change were not tested. |
@@ -988,13 +989,14 @@ modeled earlier, and each missed a criterion set before the test
 
 The robustness plan adds a random launch error to every packet. With a standard
 deviation of 5 ms the age rose from 0.911 to 11.260 in Rotation Mode and from
-0.729 to 5.611 in Freshness Mode. With 100 ms it reached 74.959 and 53.901
-(`MODEL`). The engine treats a packet that starts before its nominal time as
-lost, so about half of all packets fail for any random error around zero. The
-host tests inject another fault: the Gateway stalls in one of eight frames, and
-the DATA of one Client leaves 8 to 40 ms late in another. That stays inside the
-launch window and changed almost nothing. The results thus depend on a launch
-that is never early. The boards have not been measured in this respect.
+0.729 to 5.611 in Freshness Mode (`MODEL`). This is a property of the engine and
+not a sensitivity of the protocol: the engine counts every packet that starts
+before its nominal time as lost, which is half of them for any error around
+zero. The firmware waits for its slot, so only a clock error between two boards
+can make a packet early, and the receiver accepts a packet that ends up to 80 ms
+early. An offset of 5 ms would pass this check. In the host tests DATA that left
+8 to 40 ms late changed almost nothing. Launch timing on the boards is NOT
+MEASURED.
 
 ## 10. Feasibility for an industrial installation
 
@@ -1022,8 +1024,8 @@ interval also keeps the 2 s reserve and counts whole frames in each window.
 
 The profile without a duty limit allows frequent polls at very low power, and
 the profile with more power allows few polls. The results do not show that 128
-Clients are practical. A small group with reporting periods of several minutes
-is the realistic first target.
+Clients are practical. A small group with reporting periods of several minutes is
+the first target.
 
 An installation should show, in this order, stable exchange and restart of one
 pair, delivery with four and then eight live Clients, the link margin at each
@@ -1037,7 +1039,7 @@ Two boards can test hypothesis 4a. This is a conformance test: it asks whether
 the board selects as the host code does, and not whether the data are younger.
 The registry holds eight Clients of which one exists. A frame holds at most
 three, so the modes can choose different groups. Whether they do is a separate
-check on the predicted trace, because two rules can agree on a given history.
+check on the predicted trace.
 
 | Item | Design |
 |---|---|
@@ -1059,9 +1061,8 @@ nine full exchanges fit in an hour, so 600 of them would take about 67 h. Frames
 that poll only absent Clients end after the Beacon and use less airtime, so the
 run can be shorter. Its duration needs its own prediction.
 
-This study cannot show an age gain between live Clients, capacity, fairness,
-range in a plant, power or slot timing. Hypothesis 4b needs a separate study
-with at least four live Clients at SF7, the generation time of each sample on
+This study cannot show an age gain, capacity, fairness, range in a plant, power
+or slot timing. Hypothesis 4b needs a separate study with at least four live Clients at SF7, the generation time of each sample on
 one common clock, and an analysis by pairs of runs.
 [Bench procedures](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
 
@@ -1074,7 +1075,8 @@ reporting periods differed and no duty limit applied. With absent Clients the
 data of the others were older than with the rotation in 8 of 18 scenarios, and a
 rule that knows the reporting periods had a lower age in all six scenarios
 without absent Clients. At 1 % nominal duty with 64 or 128 Clients neither mode
-kept the data current. Whether the gain exists on air is unknown.
+kept the data current, and under a duty limit unscheduled `ALOHA` had a much
+lower age than both. Whether the gain exists on air is unknown.
 
 ## Reproduction
 

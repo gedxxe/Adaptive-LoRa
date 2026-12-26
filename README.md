@@ -6,8 +6,8 @@
 
 Adaptive-LoRa is a radio network for meters and sensors. One Gateway collects
 short readings from up to 128 boards, called Clients, over LoRa, a slow
-long-range radio. Every board has one radio that either sends or receives.
-The Gateway therefore asks a few Clients at a time, in frames of 15 s.
+long-range radio. The Gateway has one radio, which either sends or receives, so
+it asks a few Clients at a time, in frames of 15 s.
 
 Asking costs time on air, and the Gateway does not know who has a new
 reading. The project studies one question: which Clients should it ask next,
@@ -115,19 +115,25 @@ Freshness Mode loses or does not help in these cases:
   1.9 % older.
 - With 16 Clients and a 10 % duty limit (nominal) in the second model it was older,
   1.602 against 1.478.
-- At 1 % duty with 64 or 128 Clients the data are tens of periods old in both
-  modes.
+- Under a duty limit `ALOHA`, in which Clients send at random without schedule
+  or acknowledgment, had a much lower age: 2.34 against 53.07 with 128 Clients
+  at 1 % (nominal) and a fixed SF for each link. At 1 % with 64 or 128 Clients
+  the data are tens of periods old in both modes.
 - A rule that knows the reporting periods had a lower age in all six scenarios
-  of the baseline study in which every Client answered. Freshness Mode was 3.3 to
+  of the baseline study in which every Client answered. It was 3.3 to
   48.0 % older.
 - With absent Clients the data of the others were older than with the rotation
   in 8 of 18 scenarios. In the seven without a duty limit they were 27 to 52 %
   older.
 - At 1 % duty no difference was shown to a simpler rule with one estimate for
-  each Client, when every Client answered. The study does not show that two estimates are better
-  than one. [Summary](logs/test/iteration-088-baselines-summary.txt)
+  each Client, when every Client answered. The study does not show that two
+  estimates are better than one.
+  [Summary](logs/test/iteration-088-baselines-summary.txt)
 
 <!-- GAP w4-results: rate weight apart from the second estimate, and return of absent Clients -->
+
+Rotation Mode is therefore the default: absent Clients take no extra polls, and
+its longest wait is short.
 
 [All results](docs/research/README.md#7-results)
 
@@ -135,7 +141,8 @@ Freshness Mode loses or does not help in these cases:
 
 Algorithm 1 is the selection with default settings. The airtime check of the
 Gateway runs after it and can defer the frame. Algorithm 2 shows the normal flow
-of one frame on the Client, in both modes. [LaTeX source](docs/research/figures/adaptive-algorithm.tex)
+of one frame on the Client, in both modes.
+[LaTeX source](docs/research/figures/adaptive-algorithm.tex)
 
 ### Algorithm 1 (Gateway scheduling)
 
