@@ -221,9 +221,11 @@ its logs, and flash addresses with the partition table.
   Later commits did not change `src/`, `include/`, `test/`, `platformio.ini` or
   `partitions.csv`.
 - Python suite from `70d3811`, the merged branch, Python 3.11.18: 342/342.
-  [Python](../../logs/test/iteration-088-final-python.log)
+  [Python](../../logs/test/iteration-088-final-python.log). Repeated in three
+  parts on `82fd39e` with the same 342 passed.
 - [CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/51973831492) passed
-  for `4b41827`. The later commits have no CI run yet.
+  for `4b41827`. The runs of later commits are in
+  [pull request 60](https://github.com/gedxxe/Adaptive-LoRa/pull/60).
 - The first logs, with the build of `b243a8d`, give the same sizes and counts.
   [Build](../../logs/build/iteration-088-build.log) ·
   [Native](../../logs/test/iteration-088-native.log) ·
@@ -238,7 +240,7 @@ person reviewed the changes.
 | 2 | Codex merged and corrected them, `cda9cd1` to `1d11bfb`. Most of the operator steps in `88ba575` came from Claude. | Claude read the report without a run of the tools. Another Codex session found that the recovery steps of `88ba575` could erase the wrong flash range and lose data. It reported that the correction in `70e681c` passed eight synthetic cases. Those cases were not saved. |
 | 3 | Eight Claude workers audited the state of `4b41827` and corrected it up to `8a2f0e1`. | Each worker also checked pages of earlier Claude workers. |
 | 4 | New Claude workers tested the results, the model, the pages and these records again. | Two Codex sessions that had not written these texts audited it without editing. One calculated both planned studies again from the raw rows. The main numbers matched, but the text left out failed hypotheses and longer delivery gaps with absent Clients. The other found 18 faults in the operator pages, records and agent guide. |
-| 5 | Claude workers checked these findings in the source and corrected them. A Codex session finished the page tests. | The supervisor, Claude, read each change. |
+| 5 | Claude workers checked these findings in the source and corrected them. A Codex session finished the page tests. Two more corrected the findings of the second look. | Another Codex session, which had not edited the files, looked at the result a second time. The supervisor, Claude, read each change. |
 
 **Faults that the reviews found or missed.**
 
