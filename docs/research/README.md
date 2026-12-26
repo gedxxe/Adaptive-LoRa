@@ -915,8 +915,8 @@ tests. Hypothesis 1 is not supported with 16 Clients under light Poisson load an
 at 10 % duty.
 
 Freshness Mode is not the best rule. `MW_PERIOD`, which knows the periods, was
-younger in all six scenarios of the baseline study, and `MAX_NORM_AGE` in 6 of 14
-distinct ones. `MAX_AGE`, which learns nothing, had a lower mean in 11 of 16
+younger in all six scenarios of the baseline study, and `MAX_NORM_AGE` in 6 of the
+14 distinct scheduling scenarios. `MAX_AGE`, which learns nothing, had a lower mean in 11 of 16
 fixed-SF scenarios with 64 or 128 Clients at 1 % duty, by at most 3.0 %, but in
 none of the six planned ones. Under a duty limit `ALOHA` and a signed fixed
 calendar were far younger than every rule that uses the frame of the firmware
