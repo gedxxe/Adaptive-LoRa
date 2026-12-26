@@ -4,7 +4,7 @@
 The model (tools/freshness_model.cpp) links the production selectors, the
 frame reservation, the airtime equations, the retry masks and the airtime
 accountant. Sources, the channel and software timing are modeled, so every
-row is MODEL-ONLY and never RF evidence. docs/research/SCHEDULER_COMPARISON.md
+row is MODEL-ONLY and never RF evidence. docs/research/README.md
 describes the model, the scenario grid and the results.
 """
 import argparse
