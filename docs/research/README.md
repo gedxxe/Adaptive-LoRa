@@ -495,11 +495,13 @@ J_{\mathrm{REF}}=\psi+\frac{T_{\mathrm{D}}}{N}\sum_{i=1}^{N}\frac{1}{T_i}+\frac{
 This is the optimum of a relaxed problem without a frame calendar and not a
 lower bound: a real rule can also poll just after a new sample appears.
 
-![The closed form for Rotation Mode follows the simulation. The inverted value û flattens above a few samples in one poll interval.](figures/scheduler-comparison-theory.png)
+![The closed form for Rotation Mode follows the simulation without a duty limit and lies below it at 1 % duty. The inverted value û flattens above a few samples in one poll interval.](figures/scheduler-comparison-theory.png)
 
 **Figure 4.** (a) Equation 5 against the simulation, one point for each
-scenario. The poll rate is that of the run. (b) Equation 4 for the SF7 links of
-the model. Source: iteration 088 and `tools/scheduler_comparison.py`.
+scenario. The poll rate is that of the run. Without a duty limit the equation was
+off by −2.7 to +2.0 %. At 1 % duty it lies below the simulation in all 24
+scenarios, by 10.3 to 23.9 %. (b) Equation 4 for the SF7 links of the model.
+Source: iteration 088 and `tools/scheduler_comparison.py`.
 
 ## 6. Experimental design
 
@@ -972,11 +974,11 @@ of 18 without a duty limit and with unequal periods. Without learning
 periods and no duty limit, and at 1 % duty higher in 3, lower in 4 and
 inconclusive in 17 of 24.
 
-Equation 5 was off by −2.7 to +2.0 % without a duty limit. At 1 % duty it was too
-low in all 24 scenarios, by 10.3 to 23.9 %, median 13.4 %. It takes the poll rate
-from the same run, so this validates neither the channel nor a prediction made
-without the run. The reference of Equation 6 was 10.5 to 49.7 % below Freshness
-Mode at 1 % duty, and between 3.5 % above and 32.2 % below it without a limit.
+The error of Equation 5 stands under [Figure 4](#closed-form-and-reference). At
+1 % duty its median is 13.4 %. The equation takes the poll rate from the same
+run, so this validates neither the channel nor a prediction made without the
+run. The reference of Equation 6 was 10.5 to 49.7 % below Freshness Mode at 1 %
+duty, and between 3.5 % above and 32.2 % below it without a limit.
 
 ![Age relative to Rotation Mode, change caused by the rate weight, age with MAX_AGE relative to Freshness Mode, and longest wait for a poll](figures/scheduler-comparison-results.png)
 
@@ -984,11 +986,11 @@ Mode at 1 % duty, and between 3.5 % above and 32.2 % below it without a limit.
 that arrive for each poll in Rotation Mode. (b) Age of `FR_UNIFORM` minus age of
 Freshness Mode, in percent of the Rotation Mode age. (c) Age of `MAX_AGE` minus
 age of Freshness Mode at 1 % duty, in percent of the Freshness Mode age. Below
-zero, `MAX_AGE` is younger. (d) Longest wait of any run, including the wait
-before the first poll and a wait still open at the end, with the largest bound.
-Points in panels (a) to (c) are means over 20 seeds with 95 % intervals. Source:
-[grid rows](../../logs/test/iteration-088-grid-grant-runs.csv.gz) of iteration
-088.
+zero, `MAX_AGE` is younger. (d) Longest wait of any run with all Clients at SF7,
+including the wait before the first poll and a wait still open at the end, with
+the largest bound. Points in panels (a) to (c) are means over 20 seeds with 95 %
+intervals. Source: [grid
+rows](../../logs/test/iteration-088-grid-grant-runs.csv.gz) of iteration 088.
 
 ### RQ4. Results on air
 
