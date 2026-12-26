@@ -59,7 +59,7 @@ pio device monitor --port COMx --baud 115200
    运行离线测试，然后删除测试镜像和清单。[离线检查](SECURE_DEPLOYMENT.md#install)
 
    区域射频配置不允许该网络在本板卡上发射时，生成工具拒绝生成，并给出固件的原因，例如
-   `rf_eirp_exceeds_limit` 或 `rf_band_filter_required`。生成工具会输出配置值。预检通过后才运行第二条命令。辐射测试前须确认站点授权。
+   `rf_eirp_exceeds_limit`。生成工具会输出配置值。预检通过后才运行第二条命令。辐射测试前须确认站点授权。
 
 2. 先烧录固件，然后用下方命令去掉 `--apply` 来检查该板自己的镜像。检查通过后，加 `--apply` 重跑。
    对每个客户端使用其 `client-N.bin` 和实测端口重复操作。使用安全部署指南规定的安装工具解释器。
@@ -125,8 +125,8 @@ python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 
    以上命令演示 `ID_920_923` 配置。使用获准的配置和实际射频参数。频率或功率需要更改时，在保存前设置
    `frequency-khz` 或 `tx-power-dbm`，并使全网使用同一信道。等 `CONFIG_SAVED` 报告 `result=verified_reboot_required`
-   再发送 `reboot`。整条记录通过校验时，保存会写入架构 3。`band-filter fitted` 是安装者的声明，
-   表示网关已装有符合该区域配置的外置带通滤波器；未安装时不要设置。
+   再发送 `reboot`。整条记录通过校验时，保存会写入架构 3。网关已安装滤波器时用 `band-filter fitted` 声明，
+   未安装时用 `band-filter none`。固件记录此声明，但不强制执行要求。[网关滤波器要求](RF_PROFILES.md#profiles)
 
 区域配置带有占空比限制时，网关每次复位后在该配置的统计窗口内保持静默，1 小时窗口约为 61 分钟。固件无法
 知道板卡断电多久，因此假定复位前已用完全部预算。[空口时间核算](RF_PROFILES.md#airtime-accounting)
@@ -285,8 +285,6 @@ run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_s
 
 先查清错过时隙和意外复位，再用走测比较射频表现。
 
-<a name="validate-the-radio-on-the-bench"></a>
-
 <a name="score-a-hardware-acceptance-run"></a>
 
 ## 生成硬件验收报告
@@ -423,12 +421,17 @@ B13 添加 `--deliveries (Join-Path $run 'deliveries.csv')`。使用 P1
 | 复位恢复 | 指定板卡恰有一次 BOOT。每个受影响的客户端在复位后最多八次可用轮询内完成交付和 ACK，并观察到新的网关会话或客户端启动 ID。计数排除客户端的法规启动暂停。 |
 | 日志隐私 | 带时间戳的协议事件及 `APP_PAYLOAD` 不得带额外字段；字节转储、密钥字段和原固件合成载荷标记出现数均为 0。 |
 
-退出码 0 表示已评分项均未失败。缺少仪器 CSV 或未计划复位的判定项显示
+退出码 0 表示已评分项均未失败。配置检查接受 `band_filter=0` 和 `band_filter=1`。
+操作人员在第 13 步核实滤波器。[台架验证](#validate-the-radio-on-the-bench)
+
+缺少仪器 CSV 或未计划复位的判定项显示
 `NOT MEASURED`。B4 三次稳态运行都须通过采集、配置、交付、重复、
 轮询、时序、区域空中时间和隐私检查。B11 在相应夹具上通过计划复位及
 A1–A8。B13 两种规则都须通过链路和调度检查，并使用 P1 样本年龄导出
 进行配对比较。把实体仪器结果附入发布门槛 6 的证据。
 `tools/fixtures/bench` 中的样例为 HOST 证据。
+
+<a name="validate-the-radio-on-the-bench"></a>
 
 ## 台架射频验证
 
@@ -445,7 +448,7 @@ A1–A8。B13 两种规则都须通过链路和调度检查，并使用 P1 样�
 | 衰减器与线缆 | 50 Ω，DC–3 GHz，额定 ≥ 2 W，30 dB 加 10 dB，含 U.FL 转 SMA 跳线；用跟踪源或矢量网络分析仪测量测试频率下整条路径的损耗并记录 |
 | 逻辑分析仪 | ≥ 4 通道；边沿计时 ≥ 25 MS/s；占空比测试 ≥ 1 MS/s，存储或流式记录 ≥ 2 小时；3.3 V 门限 |
 | 电源 | 稳压 5 V，≥ 500 mA，带电流读数 |
-| 滤波器检查（`ID_920_923` 下的网关） | 矢量网络分析仪或带跟踪源的频谱仪，测量外置带通滤波器在 915 MHz 和 925 MHz 的抑制 |
+| 滤波器检查（`ID_920_923` 下的网关） | 矢量网络分析仪或带跟踪源的频谱仪，测量已安装的带通滤波器在 915 MHz 和 925 MHz 的抑制 |
 
 **测量点。** SX1262 的 NSS（GPIO 8）、BUSY（GPIO 13）和 DIO1（GPIO 14），在 ESP32-S3 引脚或最近焊盘上测量，
 地线接射频屏蔽罩；射频信号从板卡天线接口经跳线和衰减器引出；以及 5 V 供电电流。漂移和收发切换步骤中，
@@ -473,7 +476,7 @@ A1–A8。B13 两种规则都须通过链路和调度检查，并使用 P1 样�
 | 10 | 迟发 | 将 SET_TX 的 NSS 边沿与根据时隙表和共同时基重建的时隙起点比较（[P3（英文）](../en/EXPERIMENT_PROCEDURES.md#p3-check-timing-against-the-production-windows)） | 第 6 步中的每次 DATA 和控制发射 | 不得在时隙起点加发射窗口之时或之后发出 SET_TX。Beacon、Request 和 DATA 为 60 ms，Grant 和 ACK 位图为 220 ms。 |
 | 11 | 漂移 | 同一逻辑分析仪上，网关 Beacon 的 TX_DONE 对比客户端 Beacon 的 RX_DONE | ≥ 240 帧或 2 小时 | 相对漂移 × 15 秒 ≤ 1 ms；报告 ppm |
 | 12 | BUSY | 每条命令的最长 BUSY 高电平 | 第 5–9 步的全部命令 | 记录最大值；超过 1 ms 的值须记录错误条目 |
-| 13 | 带通滤波器 | 外置滤波器在 915 MHz 和 925 MHz 相对 921.5 MHz 的 S21 | 每个滤波器 1 次 | 抑制 ≥ 50 dB（Kepmen 05/2024，Lampiran Bab II angka 7） |
+| 13 | 带通滤波器 | 已安装的滤波器在 915 MHz 和 925 MHz 相对 921.5 MHz 的 S21 | 每个滤波器 1 次 | 抑制 > 50 dB（Kepmen 05/2024，Lampiran Bab II angka 7） |
 
 任一步骤未通过，即停止在该区域配置下的辐射使用。在构建记录中写明结果、仪器设置和日志文件名；只有通过的测试
 才能更新[时序预算](RF_PROFILES.md#timing-budget)中的标注。

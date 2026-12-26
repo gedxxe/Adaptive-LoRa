@@ -18,12 +18,15 @@
 
 | 配置 | 频段 | 信道宽度 | EIRP，网关 / 客户端 | 传导功率 | 占空比 | 其他规则 | 依据 | 本板卡上的固件结果 |
 |---|---|---|---|---|---|---|---|---|
-| `ID_920_923` | 920–923 MHz | ≤ 250 kHz | 26 dBm / 20 dBm | — | 每台发射设备 1 %，统计 1 小时 | 网关声明装有滤波器，915 和 925 MHz 处抑制 > 50 dB | 已核实 | 全部检查通过时发射 |
+| `ID_920_923` | 920–923 MHz | ≤ 250 kHz | 26 dBm / 20 dBm | — | 每台发射设备 1 %，统计 1 小时 | 法令要求网关装有滤波器，在 915 和 925 MHz 处抑制 > 50 dB | 已核实 | 固件检查全部通过时发射。记录滤波器声明。 |
 | `US_FCC_15_249` | 902–928 MHz | 信道位于频段内 | −1.3 dBm / −1.3 dBm | — | — | 3 m 处场强 50 mV/m | 已核实 | 全部检查通过时发射 |
 | `US_FCC_15_247_FHSS` | 902–928 MHz | ≤ 500 kHz（20 dB） | 36 dBm / 36 dBm（推导值） | 30 dBm，按天线增益降额 | — | 50 信道方案，20 dB 带宽小于 250 kHz 时，20 秒内每信道 ≤ 0.4 秒 | 已核实 | `rf_hopping_required`：固件只用一个信道 |
 | `EU_868_SRD` | 868.0–868.6 MHz | 信道位于频段内 | 16.1 dBm / 16.1 dBm（推导值） | — | 1 小时内 1 % | 选择占空比方案 | 已核实 | `rf_band_outside_board`：不在 902–928 MHz 射频版本内 |
 
 印度尼西亚 LPWAN 规定推动了区域配置系统的设计。没有任何配置是全球默认值：每条记录必须指定一个。
+
+固件记录网关滤波器声明，但不强制执行滤波器要求。未安装所需滤波器的站点不符合
+Kepmen Kominfo 05/2024 附件第二章第 7 条。报告此类配置的论文不得声称符合该条款。
 
 ### 暂定台架设置与部署
 
@@ -51,7 +54,7 @@ FHSS 要求跳频，欧盟配置则需要 868 MHz 射频版本。
 | 配置 | 限值 | 文件与条款 |
 |---|---|---|
 | `ID_920_923` | 频段、信道宽度、各角色 EIRP、各方向占空比 | Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024 tentang Standar Teknis Perangkat Telekomunikasi Low Power Wide Area Network Nonseluler，2024 年 1 月 3 日颁布，Lampiran, Bab II angka 6, Tabel 1 nomor 2：End Node/SS ≤ 100 mW EIRP，Gateway/BS ≤ 400 mW EIRP，≤ 250 kHz，Uplink ≤ 1 %，Downlink ≤ 1 %。[postel.go.id](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf) |
-| `ID_920_923` | 网关带通滤波器 | 同一决定，Lampiran, Bab II angka 7 要求使用内置或外置滤波器，在 915 MHz 和 925 MHz 处带外抑制 > 50 dB。固件检查装配声明。 |
+| `ID_920_923` | 网关带通滤波器 | 同一决定，Lampiran, Bab II angka 7 要求使用内置或外置滤波器，在 915 MHz 和 925 MHz 处带外抑制 > 50 dB。 |
 | `ID_920_923` | 占空比统计窗口 | 同一决定，Lampiran, Bab III angka 3 huruf c 规定占空比按 ETSI EN 300 220-1 测量。ETSI EN 300 220-1 V3.1.1 (2017-02) 第 5.4.1 和 5.4.2 条：除非另有规定，观测时长为 1 小时。[etsi.org](https://www.etsi.org/deliver/etsi_en/300200_300299/30022001/03.01.01_60/en_30022001v030101p.pdf) |
 | `ID_920_923` | 类别许可 | PM 2/2023 Pasal 11 ayat (1)–(4) 要求满足技术标准和适用的运行条件。PM 2/2025 Pasal I angka 2 替换附件。新 Lampiran II bagian II nomor 2 保留 920–923 MHz 的 EIRP、信道宽度和占空比限值，未规定额外的传导功率、驻留、跳频或先听后说限制。[PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://jdih.komdigi.go.id/produk_hukum/view/id/949) |
 | `US_FCC_15_249` | 频段、基波场强、测量距离 | 47 CFR Ch. I (10-1-25 Edition) 15.249(a) 和 (c)：902–928 MHz，3 m 处 50 mV/m。[govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) |
@@ -80,10 +83,9 @@ FHSS 要求跳频，欧盟配置则需要 868 MHz 射频版本。
 | 7 | 配置的每项限值均已核实 | `rf_profile_not_verified` |
 | 8 | 整个 125 kHz 信道位于配置频段和板卡频段内 | `rf_channel_not_permitted` |
 | 9 | 信道宽度允许 | `rf_bandwidth_not_permitted` |
-| 10 | 需要带通滤波器的网关已声明装有滤波器 | `rf_band_filter_required` |
-| 11 | 请求功率在 −9 至 22 dBm 内，加 1.0 dB 余量并计入适用的天线降额后满足传导限值 | `invalid_tx_power`、`rf_conducted_power_exceeds_limit` |
-| 12 | 请求功率 + 1.0 dB + 天线增益 − 馈线损耗 ≤ 本角色 EIRP 限值 | `rf_eirp_exceeds_limit` |
-| 13 | 最长报文（SF9 下 237 B 的 Grant，1.168 秒）不超过驻留和占空比限值 | `rf_dwell_exceeds_limit`、`rf_duty_cycle_below_one_packet` |
+| 10 | 请求功率在 −9 至 22 dBm 内，加 1.0 dB 余量并计入适用的天线降额后满足传导限值 | `invalid_tx_power`、`rf_conducted_power_exceeds_limit` |
+| 11 | 请求功率 + 1.0 dB + 天线增益 − 馈线损耗 ≤ 本角色 EIRP 限值 | `rf_eirp_exceeds_limit` |
+| 12 | 最长报文（SF9 下 237 B 的 Grant，1.168 秒）不超过驻留和占空比限值 | `rf_dwell_exceeds_limit`、`rf_duty_cycle_below_one_packet` |
 
 请求功率上的 1.0 dB 余量是暂定的保守假设，并非实测值，应换成[台架验证](BENCH_RUNBOOK.md#validate-the-radio-on-the-bench)
 测得的最大超出量。之后网关还会按接入规则检查网络（[调度可行性](#schedule-feasibility)）。

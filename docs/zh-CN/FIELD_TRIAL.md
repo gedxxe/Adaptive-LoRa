@@ -6,12 +6,14 @@
 
    | 固件配置 | 当前镜像和板卡的检查结果 |
    |---|---|
-   | `ID_920_923` rev 1 | 检查 920–923 MHz、功率、网关滤波器声明及 1 h 内 1 % 的占空比。上电后约等待 61 min 才可发射，运行中也可能等待预算。 |
+   | `ID_920_923` rev 1 | 检查 920–923 MHz、功率和 1 h 内 1 % 的占空比。记录网关滤波器声明。上电后约等待 61 min 才可发射，运行中也可能等待预算。 |
    | `US_FCC_15_249` rev 1 | 检查信道和估算的 −1.3 dBm EIRP 上限。所有者须提供场强和发射限值的测量证据。 |
    | `US_FCC_15_247_FHSS` rev 2 | 拒绝，原因 `rf_hopping_required`。 |
    | `EU_868_SRD` rev 2 | 拒绝，原因 `rf_band_outside_board`。 |
 
    表中列出固件检查。未经核实的限值禁止发射。**915.0 MHz、22 dBm 是暂定台架设置。** 默认安装参数无法通过表中任何配置。写入前先填入所有者确认的现场参数。[射频配置与来源](RF_PROFILES.md)
+
+   使用 `ID_920_923` 时，辐射前核实必需的网关滤波器。按台架验证第 13 步确认 915 MHz 和 925 MHz 处抑制 > 50 dB。[台架验证](BENCH_RUNBOOK.md#validate-the-radio-on-the-bench)
 
 2. **编译和生成。** 在仓库根目录运行 PowerShell。将生成目录置于仓库外的受保护存储。复制模板并按实际配置修改 `rf_profile`、`frequency_khz`、`tx_power_dbm`、`antenna_gain_dbi`、`feeder_loss_db` 和网关 `band_filter` 声明。首轮保持网关 1、客户端 2、`clients=1`、`payload_bytes=32`、`workload=synthetic`、`interval_ms=3000`。
 

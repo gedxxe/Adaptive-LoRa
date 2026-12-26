@@ -76,7 +76,8 @@ PROFILES = {
                                      "according to ETSI EN 300 220-1."),
             "gateway_band_filter": _source(_ID_KM, "Lampiran, Bab II angka 7: Gateway filter with out-of-band "
                                                    "rejection > 50 dB at 915 MHz and 925 MHz",
-                                                   "The filter can be integral or separate. Firmware checks a declaration."),
+                                                   "The filter can be integral or separate. Firmware only logs "
+                                                   "the installer's declaration."),
             "class_license": _source(_ID_PM, "Pasal 11 ayat (1)-(3): devices must meet the technical standard, "
                                              "proven by a certificate",
                                      "Type approval is outside the firmware's checks."),
@@ -176,7 +177,7 @@ def eirp_ddbm(tx_power_dbm, antenna_gain_ddbi, feeder_loss_ddb):
 
 
 def check(name, revision, frequency_khz, tx_power_dbm, antenna_gain_ddbi, feeder_loss_ddb, band_filter, gateway):
-    """The checks of checkRfCompliance; returns None or the firmware's reason."""
+    """Return None or the firmware's RF reason. band_filter is declaration metadata."""
     profile = PROFILES.get(name)
     if profile is None:
         return "rf_profile_unknown"
@@ -203,8 +204,6 @@ def check(name, revision, frequency_khz, tx_power_dbm, antenna_gain_ddbi, feeder
     if profile["max_bandwidth_hz"] and BANDWIDTH_HZ > profile["max_bandwidth_hz"]:
         return "rf_bandwidth_not_permitted"
     role = "gateway" if gateway else "client"
-    if gateway and profile["gateway_band_filter"] and not band_filter:
-        return "rf_band_filter_required"
     if not MIN_TX_POWER_DBM <= tx_power_dbm <= MAX_TX_POWER_DBM:
         return "invalid_tx_power"
     conducted = tx_power_dbm * 10 + TX_POWER_ALLOWANCE_DDB

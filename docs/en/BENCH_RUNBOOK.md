@@ -83,9 +83,9 @@ flash encryption. The test boards store credentials in plaintext.
 
    The generator refuses a network that its regional profile does not
    permit on this board, and names the firmware's reason, for example
-   `rf_eirp_exceeds_limit` or `rf_band_filter_required`. It prints the
-   configuration values. Start the second command only after preflight
-   succeeds. Site authorization is required before radiating.
+   `rf_eirp_exceeds_limit`. It prints the configuration values. Start
+   the second command only after preflight succeeds. Site authorization
+   is required before radiating.
 
 2. Flash the firmware, then check the board's own image with the
    installation command below without `--apply`. Rerun with `--apply`
@@ -174,9 +174,10 @@ profile. After the firmware upload such a board reports
    the network on a common channel. Wait for `CONFIG_SAVED` with
    `result=verified_reboot_required` before sending `reboot`. The save
    writes schema 3 when the whole record passes validation.
-   `band-filter fitted` is a declaration by the installer
-   that an external band filter meeting the profile is fitted to the
-   Gateway; do not set it otherwise.
+   Use `band-filter fitted` to declare a fitted Gateway filter and
+   `band-filter none` when no filter is fitted. The firmware logs this
+   declaration and does not enforce the requirement.
+   [Gateway filter requirement](RF_PROFILES.md#profiles)
 
 A Gateway under a profile with a duty-cycle limit stays silent after every
 reset until the profile's window has passed, about 61 min for a 1 h
@@ -605,8 +606,11 @@ the age results between the two runs.
 | Reset recovery | Exactly one observed BOOT on the specified board in each reset run. Require post-boot delivery with ACK within eight eligible turns per affected Client, with a new Gateway session or Client boot as applicable. A regulatory hold is excluded before counting a reset Client's eligible turns. [P5 recovery](EXPERIMENT_PROCEDURES.md#p5-measure-restart-recovery) |
 | Log privacy | Zero extra fields in framed events and `APP_PAYLOAD`, zero byte-dump/secret fields and zero stock synthetic markers. This checks observable output against the metadata-only logging rule. Use synthetic data and keep raw logs private. |
 
-Exit code 0 means no evaluated criterion failed. A missing instrument
-CSV or an unscheduled reset is `NOT MEASURED`. For B4 require capture,
+Exit code 0 means no evaluated criterion failed. The configuration check
+accepts both `band_filter=0` and `band_filter=1`. The operator verifies
+the filter in step 13. [Bench validation](#validate-the-radio-on-the-bench)
+
+A missing instrument CSV or an unscheduled reset is `NOT MEASURED`. For B4 require capture,
 configuration, delivery, duplicates, revisit, timing, profile airtime
 and privacy checks to pass in all three steady runs. For B11 require the
 planned reset checks and all A1–A8 rows to pass in their corresponding
@@ -635,7 +639,7 @@ enclosure or conducted connections, never a radiating antenna, for steps
 | Attenuators and cables | 50 Ω, DC–3 GHz, rated ≥ 2 W, 30 dB plus 10 dB, with the U.FL-to-SMA pigtail; measure the whole path loss at the test frequency with the analyser's tracking generator or a VNA and record it |
 | Logic analyser | ≥ 4 channels, ≥ 25 MS/s for edge timing, ≥ 1 MS/s with ≥ 2 h of memory or streaming for duty-cycle runs, 3.3 V thresholds |
 | Supply | Regulated 5 V, ≥ 500 mA, with a current reading |
-| Filter check (Gateway under `ID_920_923`) | VNA or analyser with tracking generator to measure the external band filter's rejection at 915 MHz and 925 MHz |
+| Filter check (Gateway under `ID_920_923`) | VNA or analyser with tracking generator to measure the fitted band filter's rejection at 915 MHz and 925 MHz |
 
 **Measurement points.** SX1262 NSS (GPIO 8), BUSY (GPIO 13) and DIO1
 (GPIO 14) at the ESP32-S3 pins or the nearest pads, with ground at the
@@ -671,7 +675,7 @@ the serial capture of both boards.
 | 10 | Late TX | SET_TX NSS edge against the slot start reconstructed from the calendar and a common timebase ([P3](EXPERIMENT_PROCEDURES.md#p3-check-timing-against-the-production-windows)) | Every DATA and control TX of step 6 | No SET_TX at or after slot start + launch window (60 ms Beacon, Request and DATA, 220 ms Grant and ACK bitmap) |
 | 11 | Drift | Gateway Beacon TX_DONE against Client Beacon RX_DONE on one analyser | ≥ 240 frames or 2 h | Relative drift × 15 s ≤ 1 ms; report ppm |
 | 12 | BUSY | Longest BUSY high per command | All commands of steps 5–9 | Record the maximum; any value > 1 ms needs an error entry |
-| 13 | Band filter | S21 of the external filter at 915 MHz and 925 MHz relative to 921.5 MHz | 1 per filter | ≥ 50 dB rejection (Kepmen 05/2024, Lampiran Bab II angka 7) |
+| 13 | Band filter | S21 of the fitted filter at 915 MHz and 925 MHz relative to 921.5 MHz | 1 per filter | > 50 dB rejection (Kepmen 05/2024, Lampiran Bab II angka 7) |
 
 A failed step stops radiated use under that profile. Record the result,
 the instrument settings and the log names in the build memory and update
