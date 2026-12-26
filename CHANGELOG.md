@@ -77,19 +77,20 @@ regional profile before it transmits.
 
 - [CI and release checks](docs/en/CI.md), a weekly refresh of the Python locks
   and dated exceptions for advisories (ADR-077, ADR-087, ADR-107).
-- An experiment framework with plans written before the run, a simulation
-  engine and a claim table (ADR-076).
+- An experiment framework that runs a committed plan, a simulation engine and a
+  claim table (ADR-076).
   [Research report](docs/research/README.md)
 - `tools/bench_acceptance.py` scores a captured run as PASS, FAIL or NOT
   MEASURED. `tools/app_ingest.py` imports application records.
 - The freshness model charges each packet at its slot (ERR-164). The corrected
   grid also uses the firmware's 2 s transmit reserve at admission (ERR-165).
-- The bilingual operator guides check the flash layout and backup before
-  sample recovery and stop the power-change procedure on installation failure.
+- The operator guides in both languages check the flash layout and the backup
+  before samples are recovered. The procedure for a power change stops when an
+  installation fails.
 - One notation, one drawing style, two plain names for the modes, explicit
   research questions, and only current text in the tree (ADR-108, ADR-110).
 
-## 0.3.0-alpha.1 — 2026-12-09
+## 0.3.0-alpha.1 (2026-12-09)
 
 One factory image. Every board runs `heltec_wifi_lora_32_V3_secure`,
 wire v7 with schedule revision 2. The wire, PHY and credential format are
