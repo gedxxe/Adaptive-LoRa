@@ -43,18 +43,22 @@ def contract_policies(doc):
     return tuple(re.findall(r"`([A-Z][A-Z_0-9]+)`", group) for group in (sf, access))
 
 
+def build_engine(directory):
+    binary = directory / ("lora_experiment.exe" if os.name == "nt" else "lora_experiment")
+    build = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc", *SOURCES, "-o", str(binary)]
+    result = subprocess.run(build, cwd=ROOT, text=True, capture_output=True, timeout=120)
+    if result.returncode:
+        raise RuntimeError(f"g++ exited {result.returncode}\n{result.stdout}{result.stderr}")
+    return binary
+
+
 class ExperimentEngine(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         work = tempfile.TemporaryDirectory(prefix="exp-engine-")
         cls.addClassCleanup(work.cleanup)
         cls.work = Path(work.name)
-        cls.binary = cls.work / ("lora_experiment.exe" if os.name == "nt" else "lora_experiment")
-        build = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc",
-                 *SOURCES, "-o", str(cls.binary)]
-        result = subprocess.run(build, cwd=ROOT, text=True, capture_output=True, timeout=120)
-        if result.returncode:
-            raise RuntimeError(f"g++ exited {result.returncode}\n{result.stdout}{result.stderr}")
+        cls.binary = build_engine(cls.work)
         document = CONTRACT.read_text(encoding="utf-8")
         cls.headers = contract_columns(document)
         cls.sf_policies, cls.access_policies = contract_policies(document)

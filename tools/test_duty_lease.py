@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Exercise duty lease invariants through a built MODEL engine."""
-
-import argparse
+"""Invariants of the calendar and window frames of iteration 068 in the MODEL engine."""
 import csv
 import math
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+
+from test_experiment_engine import build_engine
 
 
 def read_rows(path):
@@ -16,7 +16,11 @@ def read_rows(path):
 
 
 class DutyLeaseTests(unittest.TestCase):
-    engine = None
+    @classmethod
+    def setUpClass(cls):
+        work = tempfile.TemporaryDirectory(prefix="duty-lease-")
+        cls.addClassCleanup(work.cleanup)
+        cls.engine = build_engine(Path(work.name))
 
     def run_model(self, access, sf="FIXED_LINK", **overrides):
         scenario = {
@@ -109,7 +113,4 @@ class DutyLeaseTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("engine", type=Path)
-    DutyLeaseTests.engine = parser.parse_args().engine.resolve()
-    unittest.main(argv=[__file__])
+    unittest.main()
