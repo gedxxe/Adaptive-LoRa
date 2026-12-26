@@ -44,7 +44,7 @@ pp. 12284–12293, Oct. 2024.
 ## Literature search
 
 The [related work](../research/README.md#3-related-work) rests on a targeted
-search of 26 December 2026 for work from 2018 to 2026, with older sources where
+search of 26 and 27 December 2026 for work from 2018 to 2026, with older sources where
 a method started there. It used a general web search tool, OpenAlex, Crossref
 and the arXiv API with these strings:
 
@@ -62,6 +62,9 @@ and the arXiv API with these strings:
 - "scheduling age of information unknown age estimation"
 - "LoRa TDMA event traffic group scheduling", "single-channel LoRa gateway TDMA"
 - "Burst-MAC LoRa", "LoRa age of information duty cycle"
+- "fast uplink grant age of information", "fast uplink grant bandit", "polling learning buffer status bandit scheduling"
+- "LoRa gateway polling sequential half-duplex single channel", "adaptive polling LoRa sensor network demand learning", "age-aware polling LoRa sensor network gateway"
+- "LoRa TDMA beacon acknowledgment previous frame bitmap", "LoRa authenticated beacon digital signature duty cycle schedule"
 
 The titles of the papers that OpenAlex lists as citing Gong et al., Shao et
 al., both papers of Liu et al. and WiFresh were read as well. Papers citing
@@ -81,14 +84,15 @@ submission every work must be read in the published version.
 
 | Read so far | Works |
 |---|---|
-| In full | 3, 4 |
-| Searched for the points used | 5 to 8, 10 to 12, 14, 15, 18 to 23, 27, 34 |
-| In part | 1, 2, 16, 17, 26, 29 to 33 |
-| Abstract only | 9, 13, 24, 25, 28, 35, 36, 37 |
+| In full | 3, 7 |
+| Searched for the points used | 4 to 6, 8 to 10, 12 to 14, 16, 19 to 24, 26, 29, 32, 36 |
+| In part | 1, 2, 17, 18, 28, 31, 33 to 35, 37, 38 |
+| Abstract only | 11, 15, 25, 27, 30, 39 to 41 |
 
 For several works an open copy was read and not compared with the published
-version. For work 25 the earlier conference version was opened. The preprint
-version of work 9 was withdrawn by its authors because of errors in a proof, so
+version. Works 4 and 6 are preprints without peer review. For work 27 the earlier
+conference version was opened. The preprint
+version of work 11 was withdrawn by its authors because of errors in a proof, so
 only the abstract of the journal version is used.
 
 ## Hardware
