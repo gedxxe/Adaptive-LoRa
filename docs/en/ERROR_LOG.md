@@ -47,6 +47,7 @@ and log. What still needs a board.
 | ERR-162 | The dependency check has an exception for one Pillow advisory until 2027-01-21 UTC. | H23, review before that date |
 | ERR-166 | Under a duty limit the admission of a frame does not count the software time of its packets. The last ACK bitmap can be refused. The limit is kept. | Measure the software time in B3, then decide on a margin |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
+| ERR-169 | The fixed-SF model let a Client without a Grant send DATA. The grids of iterations 058, 087 and 088 are affected. | Repeat the grid with the corrected model and replace its numbers in the report |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -311,6 +312,7 @@ Iterations 066, 068, 073 and 076 and the first plan of iteration 088 (baselines)
 ran without the reserve. Their values under a duty limit are nominal and are
 not comparable with the grid. The second plan repeats the 1 % scenarios of
 the first with the reserve.
+This grid still has the fault of ERR-169.
 [Grid rows](../../logs/test/iteration-088-grid-runs.csv.gz) ·
 [Grid report](../../logs/test/iteration-088-grid-report.log)
 
@@ -369,3 +371,26 @@ values in the report. The old page stays in
 `git show 0f961f8:docs/research/DUTY_LIMITED_MODE.md`.
 [Summary](../../logs/test/iteration-068-duty-initial-summary.log) ·
 [Second summary](../../logs/test/iteration-068-duty-adaptive-summary.log)
+
+## ERR-169 — The fixed-SF model let a Client without a Grant send DATA
+
+Severity HIGH for the results, host model only. Status OPEN.
+Iteration 088, `tools/freshness_model.cpp`. The firmware is correct.
+
+A Client that missed the Grant has no DATA slot. The firmware Client returns to
+waiting for the next Beacon, and the Gateway may offer it a retry that it cannot
+use. In the model a Client that sent a Request, missed the Grant and then heard
+an ACK bitmap with its retry bit sent DATA in the retry round. The model
+therefore delivered samples that the firmware does not deliver.
+
+The fault is in the file since `173ec88`. It affects the grids of iterations
+058, 087 and 088 and every number taken from them. The experiment engine keeps
+the Clients that heard the Grant in `heardGrant`, and `HOST_SM` runs the
+firmware code, so their results do not change. The fourth pass of iteration 088
+found it by reading the model beside the Client code.
+
+In a first run (seed 1, 128 Clients, 1 % duty, `TWO_CLASS`, `MIXED`) the mean
+normalized age rose from 58.25 to 66.86 with Freshness Mode and from 77.12 to
+81.83 with Rotation Mode. That output is not archived. Fix: FIX-COMMIT. Close
+this entry when the repeated grid is in `logs/test/` and the report, the claims
+and the figures use it. The recorded files of the old grids stay unchanged.
