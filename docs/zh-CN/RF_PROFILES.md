@@ -140,7 +140,7 @@ DATA 为 SF7，Request 为 SF9。一帧加 2 秒超过限值时，板卡停留�
 $`N_{\mathrm{tx}}=\lfloor(A_{\mathrm{lim}}-T_{\mathrm{wd}})/T_{\mathrm{tx}}\rfloor`$ 帧。规划间隔为
 $`(65\,\lceil T_{\mathrm{win}}/64\rceil+T_{\mathrm{frame}})/N_{\mathrm{tx}}`$，以微秒计，向上取整为 15 秒的倍数。
 
-下表为 `python tools/model_multiclient.py --regulatory` 的 MODEL 结果，采用轮换模式和 32 B 载荷。
+下表为 `python tools/model_multiclient.py --regulatory` 的 `ANALYTICAL` 结果，采用轮换模式和 32 B 载荷。
 标称间隔取三者中的最大值：没有限值时的一轮时长、每轮网关发射时间除以 1 % 占空比，以及 3,600 秒除以 36 秒内可容纳的
 最大客户端帧数。规划间隔取两者中较大者：上述公式的网关结果乘以每轮帧数，以及客户端结果。
 
@@ -169,7 +169,7 @@ $`(65\,\lceil T_{\mathrm{win}}/64\rceil+T_{\mathrm{frame}})/N_{\mathrm{tx}}`$，
 
 ## 控制面方案
 
-下面的模型针对 128 个 SF7 客户端、32 B 载荷和 `ID_920_923` 改变签名控制帧。各方案均未实现。
+下面的计算针对 128 个 SF7 客户端、32 B 载荷和 `ID_920_923` 改变签名控制帧。各方案均未实现。
 
 | 方案 | 最大网关帧发射 | 规划间隔 | 后果 |
 |---|---:|---:|---|

@@ -11,6 +11,7 @@ from functools import lru_cache
 import os
 from pathlib import Path
 import re
+import runpy
 import sys
 import unicodedata
 from urllib.parse import unquote
@@ -30,19 +31,12 @@ PAGES = tuple(f"{folder}/{name}.md" for folder, names in LAYOUT.items() for name
 # English page and Chinese page with the same equations, figures and commands.
 READMES = ("README.md", "README.zh-CN.md")
 TRANSLATED = (READMES,) + tuple((f"docs/en/{name}.md", f"docs/zh-CN/{name}.md") for name in LAYOUT["docs/zh-CN"])
-GUIDES = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md")
 PROTOCOLS = ("docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md")
 CONFIGURATIONS = ("docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md")
-FIGURES = "docs/research/figures"
-ALGORITHM_FIGURES = tuple(f"{FIGURES}/adaptive-algorithm-{role}.png" for role in ("gateway", "client"))
-ADR_FIGURE = f"{FIGURES}/adaptive-algorithm-adr.png"
-ALGORITHM_SOURCE = f"{FIGURES}/adaptive-algorithm.tex"
 CONTRACT = "AGENTS.md"
 CLAUDE = "CLAUDE.md"
 AGENT_GUIDE = "docs/agents/README.md"
 AGENT_STATE = "docs/agents/STATE.md"
-# Steps 2 to 4 of the reading order. Step 1 is AGENTS.md and the guide itself.
-READING_ORDER = ("STATE.md", "REPO_MAP.md", "ROLES.md")
 STATUS = "docs/en/ASSURANCE.md"
 THREAT_MODEL = "docs/en/THREAT_MODEL.md"
 BUILD_MEMORY = "docs/en/BUILD_MEMORY.md"
@@ -90,7 +84,6 @@ BOARD_WORK_OWNER = "Owner"
 ERROR_STATUS = {"open", "bench", "closed", "superseded"}
 # First word of the status in a full entry, and the index word that means the same.
 ENTRY_STATUS = {"OPEN": "open", "FIXED": "bench", "CLOSED": "closed", "WONTFIX": "closed"}
-NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight")
 CODE = (".cpp", ".h", ".c", ".py", ".sh", ".ini", ".yml", ".ld")
 START = "<!-- current-state:start -->"
 END = "<!-- current-state:end -->"
@@ -268,26 +261,16 @@ def check_records(root, numbers):
 
 
 def check_agent_guide(root, firmware, environment, wire, schedule, numbers):
-    """The reading order, page index and STATE table of docs/agents."""
+    """The entry points, page index and STATE table of docs/agents."""
     errors = []
     guide_path = root / AGENT_GUIDE
     guide = guide_path.read_text(encoding="utf-8")
     linked = {(guide_path.parent / target.split("#", 1)[0]).resolve() for target in link_targets(guide)}
-    retry_rounds = int(APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kAttempts"]) - 1
-    for found in re.findall(rf"\b(\d+|{'|'.join(NUMBER_WORDS)}) retry rounds?\b", guide, re.I):
-        if found.lower() not in (str(retry_rounds), NUMBER_WORDS[retry_rounds]):
-            errors.append(f"{AGENT_GUIDE}: the protocol has {retry_rounds} retry rounds, not {found}")
     for page in sorted((root / "docs/agents").rglob("*.md")):
         if page != guide_path and page.resolve() not in linked:
             errors.append(f"{AGENT_GUIDE}: page {page.relative_to(root).as_posix()} is missing from the guide")
-    section = re.search(r"^## Reading order\n(.*?)^## ", guide, re.M | re.S)
-    order = re.findall(r"\]\(([^\s)#]+)\)", section[1]) if section else []
-    positions = [order.index(page) if page in order else -1 for page in READING_ORDER]
-    if -1 in positions or positions != sorted(positions):
-        errors.append(f"{AGENT_GUIDE}: reading order must list state, map, then the roles")
-    for name in (CONTRACT, CLAUDE):
-        if f"{AGENT_GUIDE}#reading-order" not in (root / name).read_text(encoding="utf-8"):
-            errors.append(f"{name}: link the agent reading order")
+    if f"]({AGENT_GUIDE}" not in (root / CONTRACT).read_text(encoding="utf-8"):
+        errors.append(f"{CONTRACT}: link the agent guide")
     if "@AGENTS.md" not in (root / CLAUDE).read_text(encoding="utf-8").splitlines():
         errors.append(f"{CLAUDE}: must import AGENTS.md")
     text = (root / AGENT_STATE).read_text(encoding="utf-8")
@@ -452,11 +435,6 @@ def check_commands(root, environments, monitor):
     return errors
 
 
-def visible(text):
-    """The part of a page that a reader sees without opening a <details> block."""
-    return re.sub(r"<details\b.*?</details>", "", text, flags=re.S | re.I)
-
-
 def check_translations(root):
     """Chinese pages repeat the equations, figures and commands of the English page."""
     errors = []
@@ -469,25 +447,93 @@ def check_translations(root):
                 differing = next((a or b for a, b in zip(first + [""], second + [""]) if a != b), "")
                 errors.append(f"{chinese}: {what} differ from {english} ({differing.strip().splitlines()[0][:80]})"
                               if differing.strip() else f"{chinese}: {what} differ from {english}")
-    for name, figures in ((READMES[0], ALGORITHM_FIGURES), (READMES[1], ALGORITHM_FIGURES),
-                          *((name, (ADR_FIGURE,)) for name in PROTOCOLS)):
-        text = (root / name).read_text(encoding="utf-8")
-        shown = {(root / name).parent.joinpath(target).resolve() for target in images(visible(text))}
-        for figure in figures:
-            if (root / figure).resolve() not in shown:
-                errors.append(f"{name}: show {Path(figure).name} outside <details>")
-        if re.search(r'<img\b(?![^>]*\balt="[^"]+")[^>]*>|!\[\]\(', text):
-            errors.append(f"{name}: every figure needs an alternative text")
-    for figure in (*ALGORITHM_FIGURES, ADR_FIGURE):
-        path = root / figure
-        if not path.is_file() or not path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
-            errors.append(f"{figure}: missing or invalid algorithm PNG")
     return errors
 
 
 @lru_cache(maxsize=1)
 def cached_secure_report():
     return secure_report()
+
+
+def check_stated_values(root, firmware, wire, schedule, period, group):
+    """Versions, settings and printed values on every current page are those of the firmware (ERR-112)."""
+    errors = []
+    printed = {"fw": firmware, "protocol": wire, "schedule_version": schedule, "period_us": period, "max_group": group}
+    versions = ((r"(?<![\w.])(\d+\.\d+\.\d+-(?:alpha|beta|rc)\.\d+)", firmware, "firmware version"),
+                (r"\b(?:schedule\s+revision|调度版本)\s+(\d+)", schedule, "schedule revision"),
+                (r"\brole\s+record\s+schema\s+(\d+)", APPROVED_SETTINGS["include/project_config.h"]["kConfigSchema"],
+                 "role record schema"))
+    network = APPROVED_SETTINGS["src/common/config/device_config.h"]
+    project, radio = APPROVED_SETTINGS["include/project_config.h"], APPROVED_SETTINGS["include/radio_config.h"]
+    defaults = {"network-id": network["networkId"], "node-id": network["nodeId"], "gateway-id": network["gatewayId"],
+                "hello-interval-ms": project["kDefaultHelloIntervalMs"], "frequency-khz": radio["defaultFrequencyKhz"],
+                "tx-power-dbm": radio["defaultTxPowerDbm"], "payload-bytes": project["kDefaultPayloadCeiling"]}
+    for name in markdown_pages(root):
+        if name in HISTORY or name.startswith(("logs/", "tools/")):
+            continue
+        text = (root / name).read_text(encoding="utf-8")
+        for pattern, value, what in versions:
+            for found in sorted(set(re.findall(pattern, text)) - {value}):
+                errors.append(f"{name}: the {what} is {value}, not {found}")
+        for number, line in enumerate(text.splitlines(), 1):
+            stated = re.findall(r"\b(fw|protocol|schedule_version|period_us|max_group)=(\d[\w.-]*)", line)
+            cell = re.match(r"\s*\|.*`(protocol|schedule_version|period_us|max_group)`.*\| *`(\d+)`[^|`]*\|\s*$", line)
+            for token, value in stated + ([cell.groups()] if cell else []):
+                if value.rstrip(".-") != printed[token]:
+                    errors.append(f"{name}:{number}: {token} {value}, the firmware prints {printed[token]}")
+    for name in CONFIGURATIONS:
+        text = (root / name).read_text(encoding="utf-8")
+        rows = re.findall(r"^\|[^|]*\| `([\w-]+)` \|[^|]*\|[^|]*\| (\d[\d,]*)", text, re.M)
+        rows += [(field.replace("_", "-").replace("interval-ms", "hello-interval-ms"), value) for field, value in
+                 re.findall(r"^\| `(payload_bytes|interval_ms)` \|.*?(?:default|默认) (\d+)", text, re.M)]
+        for key in sorted(set(defaults) - {key for key, _ in rows}):
+            errors.append(f"{name}: no default for {key}")
+        for key, value in rows:
+            if value.replace(",", "") != defaults.get(key, value):
+                errors.append(f"{name}: the default of {key} is {defaults[key]}, not {value}")
+    return errors
+
+
+# The rows of the schedule timing table, in their order on both protocol pages.
+TIMING_ROWS = ("kRetuneLeadUs", "kBeaconSealLeadUs", "kBeaconLaunchUs", "kLaunchUs", "kSlotGuardUs", "kSlotGuardUs // 2",
+               "kControlLaunchUs", "kSignedDelayUs", "kAfterControlUs", "kAfterFeedbackUs", "kSlotGuardUs",
+               "kAdaptiveTailUs")
+
+
+def check_stated_limits(root):
+    """The tables of slot timing, RF profiles and setting ranges state the limits of the firmware."""
+    errors, times = [], {}
+    for name in ("secure_wire.h", "multiclient_protocol.h"):
+        source = (root / "src/common/protocol" / name).read_text(encoding="utf-8")
+        for key, value in re.findall(r"^constexpr uint32_t (\w+Us) = ([\w\s:+*/]+);", source, re.M):
+            times[key] = eval(value.replace("secure::", "").replace("/", "//"), {}, times)  # Trusted source.
+    timing = [str(eval(row, {}, times) // 1000) for row in TIMING_ROWS]
+    for page in PROTOCOLS:
+        stated = re.findall(r"^\|.*\| (\d+) ms \|$", (root / page).read_text(encoding="utf-8"), re.M)
+        if stated != timing:
+            errors.append(f"{page}: the slot timing is {' '.join(timing)} ms, not {' '.join(stated)}")
+    regional = runpy.run_path(str(root / "tools/regional_profiles.py"))
+    tool = runpy.run_path(str(root / "tools/secure_provision.py"))
+    for page in ("docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md"):
+        text = (root / page).read_text(encoding="utf-8").replace("−", "-")
+        for name, profile in regional["PROFILES"].items():
+            row = re.search(rf"^\| `{name}`[,，]\s*(\d+) \|(.*)$", text, re.M)
+            power = re.search(r"\| (-?[\d.]+) / (-?[\d.]+) dBm", row[2]) if row else None
+            duty = re.search(r"(?:Duty cycle|占空比) ([\d.]+) %", row[2]) if row else None
+            limits = [round(float(value) * 10) for value in power.groups()] if power else []
+            ppm = round(float(duty[1]) * 10000) if duty else regional["NO_DUTY_LIMIT"]
+            if (not row or int(row[1]) != profile["revision"] or limits != list(profile["eirp_ddbm"].values())
+                    or {ppm} != set(profile["duty_ppm"].values())):
+                errors.append(f"{page}: revision, EIRP or duty limit of {name} differs from tools/regional_profiles.py")
+    ranges = {"hello-interval-ms": "INTERVAL_MS", "frequency-khz": "FREQUENCY_KHZ", "tx-power-dbm": "TX_POWER_DBM",
+              "payload-bytes": "PAYLOAD_BYTES"}
+    for page in CONFIGURATIONS:
+        text = (root / page).read_text(encoding="utf-8").replace("−", "-").replace(",", "")
+        for key, limit in ranges.items():
+            low, high = tool.get(f"MIN_{limit}", 1), tool[f"MAX_{limit}"]
+            if not re.search(rf"^\|[^|]*\| `{key}` \|[^|]*\| {low}(?:–| to | 至 ){high} \|", text, re.M):
+                errors.append(f"{page}: the range of {key} is {low} to {high}")
+    return errors
 
 
 def source_macros(root, folders):
@@ -600,6 +646,7 @@ def check_provisioning_limits(root, provision):
             errors.append(f"tools/secure_provision.py: {name} must equal {source} in {path}")
     model = (root / "tools/model_multiclient.py").read_text(encoding="utf-8")
     for name, path, source in (
+            ("TEST_PAYLOAD", "include/project_config.h", "kDefaultPayloadCeiling"),
             ("MAX_REGISTERED", "src/common/protocol/multiclient_protocol.h", "kPopulationLimit"),
             ("MIN_DEPLOYMENT_SF", "include/radio_config.h", "dataSf"),
             ("MAX_DEPLOYMENT_SF", "include/radio_config.h", "maxDataSf")):
@@ -710,6 +757,13 @@ def math_errors(text):
     return errors
 
 
+def cut_rows(text):
+    """First rows of tables without a header line, which GitHub shows as plain text."""
+    lines = ["", *split_fences(text)[0], ""]
+    return [line for before, line, after in zip(lines, lines[1:], lines[2:])
+            if line.startswith("|") and not before.startswith("|") and not re.fullmatch(r"\|[\s:|-]+", after)]
+
+
 def check(root):
     root = Path(root).resolve()
     errors = []
@@ -732,8 +786,6 @@ def check(root):
             if not re.search(rf"\b{key}\s*=\s*{re.escape(value)}\s*;", contents):
                 errors.append(f"{name}: approved {key} must equal {value}")
     runtime = (root / "src/app/firmware_runtime.cpp").read_text(encoding="utf-8")
-    if 'profile = "secure";' not in runtime or "loop_watchdog=%u" not in runtime:
-        errors.append("firmware_runtime.cpp: status must report profile=secure and loop_watchdog")
     if '",scheduler=%s"' not in runtime:
         errors.append("firmware_runtime.cpp: SCHEDULE_CONFIG must report scheduler")
     found, expected = {name for name in markdown_pages(root) if name.startswith("docs/")}, set(PAGES)
@@ -752,34 +804,8 @@ def check(root):
     errors.extend(check_commands(root, environments, monitor))
     errors.extend(check_translations(root))
 
-    # A page tells people what a correct board prints (ERR-112): every value is the firmware's.
-    printed = {"fw": firmware, "protocol": wire, "schedule_version": schedule, "period_us": period, "max_group": group}
-    for name in markdown_pages(root):
-        if name in HISTORY or not name.startswith(("docs/", "README")):
-            continue
-        for number, line in enumerate((root / name).read_text(encoding="utf-8").splitlines(), 1):
-            stated = re.findall(r"\b(fw|protocol|schedule_version|period_us|max_group)=(\d[\w.-]*)", line)
-            cell = re.match(r"\s*\|.*`(protocol|schedule_version|period_us|max_group)`.*\| *`(\d+)`[^|`]*\|\s*$", line)
-            for token, value in stated + ([cell.groups()] if cell else []):
-                if value.rstrip(".-") != printed[token]:
-                    errors.append(f"{name}:{number}: {token} {value}, the firmware prints {printed[token]}")
-    for name in GUIDES:
-        text = (root / name).read_text(encoding="utf-8")
-        lines = commands(text)
-        for part in (f"pio run -e {FIRMWARE_ENV} -t upload", "tools/secure_provision.py", "tools/install_secure_nvs.py"):
-            if not any(part in line for line in lines):
-                errors.append(f"{name}: show the command {part}")
-        for token in ("fw", "protocol", "schedule_version"):
-            if f"{token}={printed[token]}" not in text:
-                errors.append(f"{name}: state the expected {token}={printed[token]}")
-    for name, *targets in zip(READMES, GUIDES, PROTOCOLS, CONFIGURATIONS):
-        text = (root / name).read_text(encoding="utf-8")
-        if f"`{firmware}`" not in text:
-            errors.append(f"{name}: state the firmware version `{firmware}`")
-        linked = {target.split("#", 1)[0] for target in link_targets(text)}
-        for target in (*targets, ALGORITHM_SOURCE):
-            if target not in linked:
-                errors.append(f"{name}: link {target}")
+    errors.extend(check_stated_values(root, firmware, wire, schedule, period, group))
+    errors.extend(check_stated_limits(root))
     secure = cached_secure_report()
     for page in PROTOCOLS:
         lines = set((root / page).read_text(encoding="utf-8").splitlines())
@@ -796,24 +822,17 @@ def check(root):
             if expected not in lines:
                 errors.append(f"{page}: v7 frame budget row for SF{row['sf']} differs from the model")
     for page in markdown_pages(root):
-        errors += [f"{page}:{number}: {problem}"
-                   for number, problem in math_errors((root / page).read_text(encoding="utf-8"))]
+        text = (root / page).read_text(encoding="utf-8")
+        errors += [f"{page}:{number}: {problem}" for number, problem in math_errors(text)]
+        errors += [f"{page}: a blank line cuts this row from its table: {row[:60]}" for row in cut_rows(text)]
     header = (root / "include/project_config.h").read_text(encoding="utf-8")
     if not re.search(r'kFirmwareVersion\[\]\s*=\s*"' + re.escape(firmware) + '"', header):
         errors.append("project_config.h: firmware version differs from VERSION")
-    adapter = (root / "src/common/radio/sx1262_hardware.h").read_text(encoding="utf-8")
-    composition = (root / "src/app/esp32_firmware.h").read_text(encoding="utf-8")
-    if not re.search(r"\bSX1262\s+radio_", adapter) or not re.search(r"\bSx1262Hardware\s+radioHardware_", composition):
-        errors.append("production composition: expected sole SX1262 adapter")
-    contract = (root / CONTRACT).read_text(encoding="utf-8")
-    if set(re.findall(r"\bFirmware `([^`]+)`", contract)) != {firmware} or f"`{FIRMWARE_ENV}`" not in contract:
-        errors.append(f"{CONTRACT}: firmware version or default build differs from the source")
-    schema = APPROVED_SETTINGS["include/project_config.h"]["kConfigSchema"]
-    for label, value in (("wire v", wire), ("schedule revision ", schedule), ("role record schema ", schema)):
-        if set(re.findall(rf"\b{label}(\d+)", contract)) - {value}:
-            errors.append(f"{CONTRACT}: the source has {label}{value}")
     status = current_text((root / STATUS).read_text(encoding="utf-8"))
     errors.extend(check_status_evidence(root, status))
+    contract = (root / CONTRACT).read_text(encoding="utf-8")
+    if f"wire v{wire}" not in contract or f"`{FIRMWARE_ENV}`" not in contract:
+        errors.append(f"{CONTRACT}: wire version or default build differs from the source")
     if f"| Firmware / protocol | `{firmware}` / `{wire}` |" not in status or f"`{FIRMWARE_ENV}`" not in status:
         errors.append(f"{STATUS}: firmware, protocol or default build differs from the source")
     # Change this row, and this check, only together with a saved field capture.

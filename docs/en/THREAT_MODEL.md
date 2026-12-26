@@ -57,14 +57,17 @@ and prevention of jamming.
 
 - **Nonces.** A DATA key belongs to one challenge. The Client encrypts once
   and every retry sends the same bytes, so no key and nonce pair covers two
-  plaintexts. A reset draws a new boot ID and a new challenge.
+  plaintexts. A reset draws a new boot ID and a new challenge. This also
+  holds if `alora_nvs` is erased and the same image is installed again: the
+  session number repeats, but the 128-bit session identifier and the
+  challenge are random and new, under S2.
 - **Counters.** After frame ID `UINT32_MAX` the Gateway starts a new
   session. After session number `UINT32_MAX` it refuses to start and needs
   new credentials.
 - **Failure.** If the role, credentials, RF profile, Gateway session number
   or entropy check fails, the board sends nothing. A Client that cannot read
-  its stored `session_floor` uses 0 and still works, but loses the protection
-  of TH3 until it confirms a session.
+  its stored `session_floor`, or whose `alora_nvs` was erased, uses 0. It
+  still works, but loses the protection of TH3 until it confirms a session.
 - **Cost.** Security adds 80 B to a Beacon, 32 B to a Request, 64 B plus
   12 B per position to a Grant, 64 B to an ACK bitmap and 16 B to DATA. The
   signatures take 1.802 s of the 3.426 s of Gateway airtime in a frame with

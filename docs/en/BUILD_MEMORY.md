@@ -173,7 +173,8 @@ index of the older ones. The full text of iterations 000 to 085 is in the
   results. Correction of 2026-12-26: the rerun keeps the 46 scenarios with a
   lower and 2 with a higher mean age. The demand weight raised the age with
   the interval above zero in 10 of 16 scenarios, not 11, and the gain over
-  the rotation is 17.7 to 26.1 %. Both logs stay. [Report](../../logs/test/iteration-087-slot-times.log) ·
+  the rotation is 17.7 to 26.1 %. Both logs stay, and both runs have the
+  model fault of ERR-169. [Report](../../logs/test/iteration-087-slot-times.log) ·
   [Rows](../../logs/test/iteration-087-slot-times-raw.csv.gz)
 - Instrumented runs of the corrected model, ten seeds for each of four
   duty-limited scenarios, give a likely cause for the low closed form
@@ -195,67 +196,63 @@ index of the older ones. The full text of iterations 000 to 085 is in the
 
 ## Iteration 088 repository cleanup and research questions
 
-2026-12-26 WIB. Branch `claude/088-repo-cleanup` from `main` at
-`0f961f84a2a22dcfda1bbc4363ec5a00416ea22a`. Firmware version, wire version,
-PHY, schedule revision, NVS schema and default build stay the same.
+2026-12-26 to 2026-12-27. Branch `claude/088-repo-cleanup` from `main` at
+`0f961f8`. Firmware version, wire version, PHY, schedule revision, NVS schema
+and default build stay the same. In the source only
+comments and empty placeholder files changed.
 
-- Consolidated the study into the research report and synchronized both
-  READMEs, the figures and the claim table. The corrected fixed-SF model
-  keeps the 2 s transmit reserve at admission (ERR-165). The separate
-  nominal-duty results retain their original provenance.
-- The initial build and native results were recorded in `7c1349e`.
+**Changed.** The study is one [research report](../research/README.md) with two
+matching READMEs, a claim table and generated figures. The operator pages,
+records and agent guide were cut to current text. Two new study plans compare
+the modes with simpler rules and with absent Clients. The fixed-SF model keeps
+the 2 s transmit reserve (ERR-165) and sends no DATA without a Grant (ERR-169).
+The consistency check also compares named files and tests, the status table with
+its logs, and flash addresses with the partition table.
+
+**Evidence.**
+
+- Both images were built from `37923d3` on macOS arm64 with PlatformIO 6.2.0:
+  58,624 B RAM and 472,532 B flash each, exit 0.
+  [Build](../../logs/build/iteration-088-verified-build.log)
+- Native suites from `37923d3`, Apple Clang 21.0.0 and Mbed TLS 3.6.6: 460/460
+  with default options and 460/460 with the three SF options.
+  [Native](../../logs/test/iteration-088-verified-native.log) ·
+  [With SF options](../../logs/test/iteration-088-verified-native-sf-options.log).
+  Later commits did not change `src/`, `include/`, `test/`, `platformio.ini` or
+  `partitions.csv`.
+- Python suite from `70e681c`, Python 3.11.18: 311/311.
+  [Python](../../logs/test/iteration-088-verified-python.log)
+- [CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/51973831492) passed
+  for `4b41827`. The later commits have no CI run yet.
+- Last run on the merged branch: FINAL-COUNTS.
+- The first logs, with the build of `b243a8d`, give the same sizes and counts.
   [Build](../../logs/build/iteration-088-build.log) ·
   [Native](../../logs/test/iteration-088-native.log) ·
-  [Native with SF options](../../logs/test/iteration-088-native-sf-options.log)
-- The integrated candidate was built on macOS arm64 with PlatformIO 6.2.0,
-  ESP32 platform 55.3.311 and RadioLib 7.8.1. Both `pio run` targets,
-  `heltec_wifi_lora_32_V3_secure` and `heltec_freshness`, exited 0.
-  Each used 58,624 B RAM and 472,532 B flash.
-  [Build log](../../logs/build/iteration-088-verified-build.log)
-- The native suites ran with Apple Clang 21.0.0 and Mbed TLS 3.6.6.
-  `pio test -e native -v` passed 460/460 cases with default options and
-  460/460 with Request SF start, early downshift and SF10 retry enabled.
-  Both commands exited 0. The final documentation and Python changes
-  left the compiled firmware and native test inputs identical to the
-  verified source commit recorded in those logs.
-  [Native](../../logs/test/iteration-088-verified-native.log) ·
-  [Native with SF options](../../logs/test/iteration-088-verified-native-sf-options.log)
-- The final Python suite ran 311 tests with Python 3.11.18, exit 0.
-  Document consistency, claim and figure checks, the dependency inventory,
-  and 17 experiment plan dry runs passed.
-  [Python](../../logs/test/iteration-088-verified-python.log)
-- Claude Opus 5.6 workers wrote and rechecked the paper and operator
-  procedures. Codex integrated the corrections. GPT-6.2 Sol reviewed
-  the repository and independently rechecked both language versions of
-  the operator recovery procedures against the installer and scorer.
-  Shell failure paths and backup validation were tested with synthetic
-  inputs. PowerShell received a static review.
-- Correction of 2026-12-26 on the commits above. The initial build log has
-  the commit time of `b243a8d`; `7c1349e` only added the logs. The verified
-  build and native logs name `37923d3`, and the build log has its commit
-  time. From there to `4b41827` nothing changed in `src/`, `include/`,
-  `test/`, `platformio.ini` and `partitions.csv`. The Python log is from
-  `70e681c`. `702a86a` and `4b41827` changed the report, a figure and the
-  records after it. [CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/51973831492)
-  passed for `4b41827`. The outputs of the claim, figure and inventory checks
-  and of the 17 dry runs were not saved.
-- Correction of 2026-12-26 on the reviews above. Claude workers wrote the
-  pages up to `be6961e` and most of the operator procedures that Codex
-  committed as `88ba575`. Codex (GPT-6.2 Sol) made the commits `cda9cd1` to
-  `1d11bfb` and rewrote parts of the report. Claude workers then read the
-  report without running a command, and Codex applied their findings in
-  `70e681c` and `702a86a`. Nobody but Codex had read the state of `702a86a`.
-  A separate GPT-6.2 Sol session found a data-loss fault in the recovery
-  procedure of `88ba575`. It then checked the correction in `70e681c` with
-  eight synthetic comparison cases and found no blocker. That result was
-  only sent as a message, and the cases were not saved.
-- Third pass. Eight Claude Opus 5.6 workers audited the Codex commits and
-  their own earlier pages at `4b41827`, each for one part and on its own
-  branch. It found two firmware faults that stay open because the firmware is
-  unchanged in this iteration (ERR-166, ERR-167), a result against the method
-  that the first pass had removed (ERR-168), and ten errors whose open board
-  work was in no table. The consistency check now also compares named files
-  and tests, the figures of the status table with their logs, and flash
-  addresses with the partition table.
-- Bench and field measurements remain NOT MEASURED. The next physical
-  task is the close-range pair test and its saved run record.
+  [With SF options](../../logs/test/iteration-088-native-sf-options.log)
+
+**Authors and reviews.** Claude is Claude Opus 5.6, Codex is GPT-6.2 Sol. No
+person reviewed the changes.
+
+| Pass | Work | Review |
+|---|---|---|
+| 1 | Claude wrote the pages, plans and tools up to `be6961e`. | Codex sessions read them and reported faults. |
+| 2 | Codex merged and corrected them, `cda9cd1` to `1d11bfb`. Most of the operator steps in `88ba575` came from Claude. | Claude read the report without a run of the tools. Another Codex session found that the recovery steps of `88ba575` could erase the wrong flash range and lose data. It reported that the correction in `70e681c` passed eight synthetic cases. Those cases were not saved. |
+| 3 | Eight Claude workers audited the state of `4b41827` and corrected it up to `8a2f0e1`. | Each worker also checked pages of earlier Claude workers. |
+| 4 | New Claude workers tested the results, the model, the pages and these records again. | The supervisor is also Claude. No other kind of agent reviewed this pass. |
+
+**Faults that the reviews found or missed.**
+
+- The first cleanup, `b243a8d`, removed the strongest result against the method.
+  Passes 1 and 2 did not report it: both Claude and Codex missed it. Pass 3
+  found it and restored it with its logs (ERR-168).
+- Pass 3 found two firmware faults that stay open because the firmware does not
+  change here (ERR-166, ERR-167). It also found ten errors listed as closed with
+  open board work. Pass 4 found three more (ERR-034, ERR-036, ERR-037).
+- Pass 4 found that the fixed-SF model gave retry slots to Clients without a
+  Grant. The grids of iterations 058, 087 and 088 have this fault, and three
+  passes and the review of iteration 087 missed it (ERR-169).
+- Pass 4 found that some display, bitmap and SF policy faults have no test in the
+  tree since the change to wire v7 ([TD18](ASSURANCE.md#known-gaps)).
+
+The PowerShell commands were read and not run. Bench and field measurements are
+NOT MEASURED. The next board task is the close-range test of one pair (B1).

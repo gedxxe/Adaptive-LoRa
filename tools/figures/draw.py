@@ -177,7 +177,7 @@ def frame():
 def airtime():
     f = Figure("airtime", 700, 430, "Time on air against packet length",
                "Time on air of the scheduled PHY: 125 kHz, CR 4/5, 8 preamble symbols, explicit header, CRC. Marks are the packets of a frame "
-               "with three Clients and 32 B payload.")
+               "with three Clients and 32 B payload. The Grant has 147 B and is not shown.")
     x0, y0, w, h, top = 76, 372, 560, 340, 1.4
     X, Y = lambda b: x0 + b * w / 128, lambda s: y0 - s * h / top
     for v in range(0, 129, 16):
