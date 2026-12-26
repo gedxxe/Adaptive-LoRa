@@ -97,20 +97,23 @@ While all Clients fit in one frame, both modes choose the same group.
 ## Main result
 
 The model has 48 scenarios with 16, 64 or 128 Clients, 20 seeds each. All
-95 % intervals exclude zero.
+95 % intervals exclude zero. Values with a duty limit are nominal, without the
+2 s reserve of the firmware.
 [Log](logs/test/iteration-087-slot-times.log)
+
+<!-- GAP w2-headroom: rows at 1 % duty here, and the 1 % statements and 48-scenario counts of this page -->
 
 | Scenarios | Lower age with | Age, Freshness Mode | Age, Rotation Mode |
 |---|---|---:|---:|
 | 24 without a duty limit | Freshness Mode in 22, Rotation Mode in 2 | 0.667 to 3.556 | 0.760 to 4.436 |
-| 8 at 1 % duty, 16 Clients | Freshness Mode in 8 | 6.417 to 9.462 | 7.238 to 11.680 |
-| 16 at 1 % duty, 64 and 128 Clients | Freshness Mode in 16 | 18.654 to 62.976 | 22.906 to 82.616 |
+| 8 at 1 % duty (nominal), 16 Clients | Freshness Mode in 8 | 6.417 to 9.462 | 7.238 to 11.680 |
+| 16 at 1 % duty (nominal), 64 and 128 Clients | Freshness Mode in 16 | 18.654 to 62.976 | 22.906 to 82.616 |
 
 Freshness Mode loses or does not help in these cases:
 
 - With 16 Clients that report at random under light load it was 1.2 and
   1.9 % older.
-- With 16 Clients and a 10 % duty limit in the second model it was older,
+- With 16 Clients and a 10 % duty limit (nominal) in the second model it was older,
   1.602 against 1.478.
 - At 1 % duty with 64 or 128 Clients the data are tens of periods old in both
   modes.
@@ -227,7 +230,7 @@ python tools/scheduler_comparison.py
 - One Gateway serves one channel. If it fails, the network stops.
 - At 32 B a frame holds three Clients at SF7, two at SF8 or SF9 and one at
   SF10. 128 is the size of the registry, not of a frame.
-- A 1 % duty limit allows about ten frames in an hour.
+- A 1 % duty limit allows about nine full frames in an hour.
 - Accepted DATA is not yet stored DATA. The application on the Gateway has to
   store it.
 - The firmware refuses invalid radio profiles. This does not prove legal
