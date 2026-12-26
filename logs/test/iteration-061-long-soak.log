@@ -1,0 +1,224 @@
+$ PLATFORMIO_BUILD_DIR=.pio/ci061/ls-41 PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=41 pio test -e native -f test_secure_link -v
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+SOAK,secure_128_stationary,seed=41,frames=400,clients=128,tx=4412,data_tx=1145,gateway_accepted=760,client_accepted=759,missing=87,unknown=5,refused=8,gateway_reboots=0,worst_healthy_gap_frames=301
+STATIONARY,seed=41,rule=LEGACY,frames=400,options=none,sf7=74/0/103,sf8=21/0/126,sf9=27/0/302,sf10=6/0/239
+SOAK,secure_128_stationary,seed=41,frames=400,clients=128,tx=4427,data_tx=1155,gateway_accepted=768,client_accepted=767,missing=87,unknown=5,refused=8,gateway_reboots=0,worst_healthy_gap_frames=298
+STATIONARY,seed=41,rule=MARGIN_KALMAN,frames=400,options=none,sf7=74/0/103,sf8=21/0/126,sf9=27/0/299,sf10=6/0/294
+test\test_secure_link\test_main.cpp:1612:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_secure_link [PASSED] Took 1525.78 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+native                         test_secure_link           PASSED    00:25:25.785
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:25:25.785 ==================
+Exit code: 0
+
+$ PLATFORMIO_BUILD_DIR=.pio/ci061/ls-42 PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=42 pio test -e native -f test_secure_link -v
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+SOAK,secure_128_stationary,seed=42,frames=400,clients=128,tx=4426,data_tx=1143,gateway_accepted=760,client_accepted=760,missing=81,unknown=5,refused=10,gateway_reboots=0,worst_healthy_gap_frames=278
+STATIONARY,seed=42,rule=LEGACY,frames=400,options=none,sf7=72/0/134,sf8=26/0/162,sf9=22/0/220,sf10=8/0/279
+SOAK,secure_128_stationary,seed=42,frames=400,clients=128,tx=4438,data_tx=1137,gateway_accepted=760,client_accepted=760,missing=83,unknown=4,refused=9,gateway_reboots=0,worst_healthy_gap_frames=218
+STATIONARY,seed=42,rule=MARGIN_KALMAN,frames=400,options=none,sf7=72/0/134,sf8=26/0/161,sf9=22/0/219,sf10=8/0/189
+test\test_secure_link\test_main.cpp:1612:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_secure_link [PASSED] Took 1530.37 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+native                         test_secure_link           PASSED    00:25:30.366
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:25:30.366 ==================
+Exit code: 0
+
+$ PLATFORMIO_BUILD_DIR=.pio/ci061/ls-43 PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=43 pio test -e native -f test_secure_link -v
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+SOAK,secure_128_stationary,seed=43,frames=400,clients=128,tx=4343,data_tx=1102,gateway_accepted=723,client_accepted=723,missing=82,unknown=4,refused=4,gateway_reboots=0,worst_healthy_gap_frames=281
+STATIONARY,seed=43,rule=LEGACY,frames=400,options=none,sf7=72/0/155,sf8=22/0/125,sf9=24/0/222,sf10=10/0/282
+SOAK,secure_128_stationary,seed=43,frames=400,clients=128,tx=4367,data_tx=1130,gateway_accepted=733,client_accepted=733,missing=82,unknown=3,refused=3,gateway_reboots=0,worst_healthy_gap_frames=228
+STATIONARY,seed=43,rule=MARGIN_KALMAN,frames=400,options=none,sf7=72/0/155,sf8=22/0/125,sf9=24/0/210,sf10=10/0/229
+test\test_secure_link\test_main.cpp:1612:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_secure_link [PASSED] Took 1526.72 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+native                         test_secure_link           PASSED    00:25:26.725
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:25:26.725 ==================
+Exit code: 0
+
+$ PLATFORMIO_BUILD_DIR=.pio/ci061/ls-44 PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=44 pio test -e native -f test_secure_link -v
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+SOAK,secure_128_stationary,seed=44,frames=400,clients=128,tx=4445,data_tx=1166,gateway_accepted=746,client_accepted=746,missing=90,unknown=2,refused=6,gateway_reboots=0,worst_healthy_gap_frames=277
+STATIONARY,seed=44,rule=LEGACY,frames=400,options=none,sf7=66/0/130,sf8=31/0/172,sf9=22/0/278,sf10=9/0/257
+SOAK,secure_128_stationary,seed=44,frames=400,clients=128,tx=4445,data_tx=1166,gateway_accepted=746,client_accepted=746,missing=90,unknown=2,refused=6,gateway_reboots=0,worst_healthy_gap_frames=277
+STATIONARY,seed=44,rule=MARGIN_KALMAN,frames=400,options=none,sf7=66/0/130,sf8=31/0/172,sf9=22/0/278,sf10=9/0/257
+test\test_secure_link\test_main.cpp:1612:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_secure_link [PASSED] Took 1527.29 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+native                         test_secure_link           PASSED    00:25:27.287
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:25:27.287 ==================
+Exit code: 0
+
+$ PLATFORMIO_BUILD_DIR=.pio/ci061/ls-45 PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=45 pio test -e native -f test_secure_link -v
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+SOAK,secure_128_stationary,seed=45,frames=400,clients=128,tx=4478,data_tx=1151,gateway_accepted=817,client_accepted=817,missing=74,unknown=3,refused=13,gateway_reboots=0,worst_healthy_gap_frames=243
+STATIONARY,seed=45,rule=LEGACY,frames=400,options=none,sf7=79/0/151,sf8=28/0/229,sf9=16/0/191,sf10=5/0/225
+SOAK,secure_128_stationary,seed=45,frames=400,clients=128,tx=4513,data_tx=1162,gateway_accepted=831,client_accepted=831,missing=74,unknown=2,refused=12,gateway_reboots=0,worst_healthy_gap_frames=228
+STATIONARY,seed=45,rule=MARGIN_KALMAN,frames=400,options=none,sf7=79/0/151,sf8=28/0/229,sf9=16/0/191,sf10=5/0/225
+test\test_secure_link\test_main.cpp:1612:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_secure_link [PASSED] Took 1527.49 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+native                         test_secure_link           PASSED    00:25:27.492
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:25:27.492 ==================
+Exit code: 0
+
+$ PLATFORMIO_BUILD_DIR=.pio/ci061/ls-46 PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=46 pio test -e native -f test_secure_link -v
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+SOAK,secure_128_stationary,seed=46,frames=400,clients=128,tx=4333,data_tx=1080,gateway_accepted=734,client_accepted=734,missing=69,unknown=2,refused=4,gateway_reboots=0,worst_healthy_gap_frames=296
+STATIONARY,seed=46,rule=LEGACY,frames=400,options=none,sf7=79/0/217,sf8=19/0/220,sf9=15/0/281,sf10=15/0/297
+SOAK,secure_128_stationary,seed=46,frames=400,clients=128,tx=4338,data_tx=1095,gateway_accepted=749,client_accepted=749,missing=74,unknown=1,refused=8,gateway_reboots=0,worst_healthy_gap_frames=287
+STATIONARY,seed=46,rule=MARGIN_KALMAN,frames=400,options=none,sf7=79/0/160,sf8=19/0/179,sf9=15/0/220,sf10=15/0/288
+test\test_secure_link\test_main.cpp:1612:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_secure_link [PASSED] Took 1520.66 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+native                         test_secure_link           PASSED    00:25:20.655
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:25:20.655 ==================
+Exit code: 0
+
+$ PLATFORMIO_BUILD_DIR=.pio/ci061/ls-47 PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=47 pio test -e native -f test_secure_link -v
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+SOAK,secure_128_stationary,seed=47,frames=400,clients=128,tx=4425,data_tx=1143,gateway_accepted=760,client_accepted=760,missing=83,unknown=5,refused=10,gateway_reboots=0,worst_healthy_gap_frames=284
+STATIONARY,seed=47,rule=LEGACY,frames=400,options=none,sf7=71/0/89,sf8=28/0/168,sf9=22/0/233,sf10=7/0/224
+SOAK,secure_128_stationary,seed=47,frames=400,clients=128,tx=4481,data_tx=1162,gateway_accepted=775,client_accepted=775,missing=82,unknown=5,refused=8,gateway_reboots=0,worst_healthy_gap_frames=249
+STATIONARY,seed=47,rule=MARGIN_KALMAN,frames=400,options=none,sf7=71/0/89,sf8=28/0/243,sf9=22/0/206,sf10=7/0/250
+test\test_secure_link\test_main.cpp:1612:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_secure_link [PASSED] Took 1530.48 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+native                         test_secure_link           PASSED    00:25:30.477
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:25:30.477 ==================
+Exit code: 0
+
+$ PLATFORMIO_BUILD_DIR=.pio/ci061/ls-48 PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_LONG_SOAK=48 pio test -e native -f test_secure_link -v
+
+Processing test_secure_link in native environment
+--------------------------------------------------------------------------------
+Building...
+
+
+Testing...
+SOAK,secure_128_stationary,seed=48,frames=400,clients=128,tx=4375,data_tx=1090,gateway_accepted=755,client_accepted=755,missing=70,unknown=2,refused=5,gateway_reboots=0,worst_healthy_gap_frames=309
+STATIONARY,seed=48,rule=LEGACY,frames=400,options=none,sf7=78/0/118,sf8=23/0/192,sf9=18/0/310,sf10=9/0/234
+SOAK,secure_128_stationary,seed=48,frames=400,clients=128,tx=4393,data_tx=1103,gateway_accepted=765,client_accepted=765,missing=69,unknown=2,refused=5,gateway_reboots=0,worst_healthy_gap_frames=309
+STATIONARY,seed=48,rule=MARGIN_KALMAN,frames=400,options=none,sf7=78/0/118,sf8=23/0/192,sf9=18/0/310,sf10=9/0/234
+test\test_secure_link\test_main.cpp:1612:long_stationary_sweep_reaches_every_client:PASS
+
+-----------------------
+1 Tests 0 Failures 0 Ignored
+OK
+
+------------ native:test_secure_link [PASSED] Took 1532.95 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment                    Test                       Status    Duration
+-----------------------------  -------------------------  --------  ------------
+native                         test_secure_link           PASSED    00:25:32.947
+native                         test_sx1262_adapter        SKIPPED
+================== 1 test cases: 1 succeeded in 00:25:32.947 ==================
+Exit code: 0
+
