@@ -16,7 +16,7 @@
 | 板卡配置 | 随构建环境 | `include/board_profile.h` | SX1262 引脚、SPI 时钟、TCXO、稳压方式、PA 过流限制、射频频段、发射功率范围 |
 | 编译选项 | 随选项构建 | [编译选项](#build-options) | 调度器、ADR 规则、固定 SF 基线、SF 选项、默认负载、主循环看门狗 |
 | 配置期设置 | 离线写入后重启 | `alora_nvs`：角色记录 `alora_v7cfg/device`、凭据记录 `alora_sec/v7` | [站点和网络设置](#provisioned-settings)、密钥 |
-| 会话顺序 | 网关每次开始会话时，以及客户端确认更新的会话时 | `alora_nvs`：`alora_ses/gateway`、`alora_ses/floor`，各 4 B | 网关最近的会话号，客户端确认过的最高会话号。记录缺失时读为 0（ADR-071）。[恢复会话](OPERATIONS.md) |
+| 会话顺序 | 网关每次开始会话时，以及客户端确认更新的会话时 | `alora_nvs`：`alora_ses/gateway`、`alora_ses/floor`，各 4 B | 网关最近的会话号，客户端确认过的最高会话号。记录缺失时读为 0，客户端记录不可读时也读为 0。网关记录不可读时不开始会话。NVS 镜像会替换这两条记录（ADR-071）。[恢复会话](OPERATIONS.md) |
 | 协商 | 每帧，在签名的空口 v7 报文中 | Beacon 和 Grant | 帧周期、名单中每个位置的字节上限、DATA SF |
 | 运行期 | 运行中 | 串口控制台 | `status`、`probe`、`reboot`、暂存的修改。射频运行时任何设置都不改变。 |
 
@@ -37,8 +37,8 @@
 | 天线增益 | `antenna-gain-dbi` | dBi，一位小数 | −10.0 至 30.0 | 0.0 | 取自天线数据手册或实测 |
 | 馈线损耗 | `feeder-loss-db` | dB，一位小数 | 0.0 至 30.0 | 0.0 | 射频与天线之间的线缆、接头和衰减器 |
 | 带通滤波器 | `band-filter` | | `none`、`fitted` | `none` | 运营方的声明。固件只记录，不检查。 |
-| 载荷上限 | `payload-bytes` | B | 1–64 | 32 | 网关：为每个位置预留并在 Beacon 中公布的 DATA 字节数。客户端：最大载荷，以及可接受的最大上限。同一网络使用同一值。 |
-| 负载类型 | `workload` | | `application`、`synthetic` | `synthetic`；使用 `ADAPTIVE_LORA_SECURE_APP_ONLY` 时为 `application` | 仅客户端。`synthetic` 在每个上报间隔排入一个 32 B 台架样本。`application` 只发送应用提交的数据。 |
+| 载荷上限 | `payload-bytes` | B | 1–64 | 32 | 网关：为每个位置预留并在 Beacon 中公布的 DATA 字节数。客户端：最大载荷，以及可接受的最大上限。同一网络使用同一值。[记录交付](#delivery-mode)至少需要 7 B。 |
+| 负载类型 | `workload` | | `application`、`synthetic` | `synthetic`；使用 `ADAPTIVE_LORA_SECURE_APP_ONLY` 时为 `application` | 仅客户端。`synthetic` 在每个上报间隔排入一个台架样本：32 B；记录交付时若载荷上限减 6 B 更小，则取该值（默认上限下为 26 B）。`application` 只发送应用提交的数据。 |
 
 凭据记录包含登记数量（1–128）、凭据代次和密钥。`AL08` 格式还包含网络设置的摘要。
 记录由 `tools/secure_provision.py` 生成。
@@ -59,7 +59,7 @@
 | `unsupported_schema` | 架构与记录长度不符，或高于 3 |
 | `rf_profile_missing` | 记录有效但没有区域配置，例如所有架构 1 或 2 的记录 |
 | 其他 `rf_*` 原因、`invalid_antenna_gain`、`invalid_feeder_loss` | 记录在本板卡上不满足其区域配置。[检查](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `schedule_gateway_frame_exceeds_access_rule`、`schedule_client_frame_exceeds_access_rule` | 一帧所需发射时间超过区域配置允许值。[调度可行性](RF_PROFILES.md#schedule-feasibility) |
+| `schedule_gateway_frame_exceeds_access_rule`、`schedule_client_frame_exceeds_access_rule` | 最大的帧加 2 秒看门狗时间超过区域配置允许的发射时间。[调度可行性](RF_PROFILES.md#schedule-feasibility) |
 | `invalid_role`、`invalid_network_id`、`invalid_node_id`、`invalid_gateway_id`、`invalid_hello_interval`、`invalid_frequency`、`invalid_tx_power`、`invalid_payload_ceiling`、`invalid_workload` | 字段超出范围 |
 | `invalid_rf_profile`、`invalid_band_filter` | 控制台不认识该值 |
 | `gateway_id_mismatch`、`client_id_conflict`、`client_outside_registry` | 角色、ID 与登记范围不一致 |
@@ -140,7 +140,7 @@ event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=1
 event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=36000000,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
 ```
 
-`sf_policy` 在客户端为 `gateway_grant`，在网关为 ADR 规则。`AIRTIME` 的说明见
+`sf_policy` 在客户端为 `gateway_grant`，在网关为 ADR 规则或 `FIXED_SF`，错误使射频保持关闭时为 `inactive`。`AIRTIME` 的说明见
 [空口时间核算](RF_PROFILES.md#airtime-accounting)。网关的 `SCHEDULE_CONFIG` 另外给出帧周期、登记数量、
 调度器、ADR 规则和 SF 选项。`STATUS` 报告版本、空口版本和主循环看门狗。
 处于配置模式的板卡在记录没有区域配置时报告 `scope=needs_rf_profile`；没有可读记录时报告
@@ -209,7 +209,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 以及 `ID_920_923` 下 921.5 MHz 的八个应用客户端。两者都假定 2.0 dBi 天线。
 使用前请确认站点的频率、EIRP 和空口占用。
 
-不使用 `--profile` 时，`--frequency-khz`、`--tx-power-dbm`、`--rf-profile`、`--antenna-gain-dbi` 和
+不使用 `--profile` 时，`--clients`、`--frequency-khz`、`--tx-power-dbm`、`--rf-profile`、`--antenna-gain-dbi` 和
 `--feeder-loss-db` 为必填，`--payload-bytes`、`--workload`、`--band-filter` 和 `--revoke` 为可选。
 工具拒绝与 `--profile` 同时给出的网络参数。
 
@@ -231,7 +231,9 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 客户端仍在发送时，`health` 显示其队列深度。
 
 换回不支持记录交付的固件之前，按同样顺序把所有板卡切换为 `off`。保留新分区表和 NVS，
-仅在应用分区偏移相同时使用旧应用镜像。新的凭据代次或节点 ID 不能发送原有的已存记录。
+仅在应用分区偏移相同时使用旧应用镜像。安装新的凭据代次或更改网络、节点或网关 ID 之前，应先发送全部已存记录。
+旧身份的已存记录会使板卡以 `delivery_store_unavailable` 停止。队列为空时板卡可以启动，但处于默认模式 `on`，
+因此使用 `off` 的网络需要重新设置。
 板卡上的闪存耗时、寿命和断电恢复未实测（NOT MEASURED）。
 
 <a name="build-options"></a>
@@ -248,7 +250,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | 宏 | 取值 | 默认 | 作用 | 串口状态 |
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_SCHEDULER` | `0`、`1` | `0` | 网关的分组选择：`0` 轮换模式，`1` 新鲜度模式（ADR-075）。[轮换调度](SCHEDULED_LINK.md#rotating-schedule) | `scheduler=ROTATION` 或 `FRESHNESS` |
-| `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` | `0`、`1`、`2` | `0` | 实验选项，需要 `ADAPTIVE_LORA_SCHEDULER=1`。占空比限值起约束作用时，指标除以签名控制帧的空口时间：`1` 使用年龄平方，`2` 使用年龄。 | 没有单独显示 |
+| `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` | `0`、`1`、`2` | `0` | 实验选项，需要 `ADAPTIVE_LORA_SCHEDULER=1`。剩余占空比时间不足时生效，并改变[所发送的分组](#duty-cycle-pricing)：`1` 计算年龄平方的降幅，`2` 计算年龄的降幅。 | 没有单独显示 |
 | `ADAPTIVE_LORA_ADR_RULE` | `0`、`1`、`2` | `0` | SF 规则：`0` 交付窗口（算法 3），`1` EWMA 余量，`2` 卡尔曼余量。[ADR 规则](SCHEDULED_LINK.md#adaptation-and-recovery) | `adr_rule=LEGACY`、`MARGIN_EWMA` 或 `MARGIN_KALMAN` |
 | `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | 定义即启用 | 关 | 网关把所有 DATA 时隙授权为 SF7，作为基线 | `adr_rule=FIXED_SF` |
 | `ADAPTIVE_LORA_REQUEST_SF_START` | `0`、`1` | `0` | 尚未接收 DATA 的会话，以首个 Request 余量支持的最低 DATA SF 启动试用。它依赖 Request 与 DATA 的 SNR 偏移，该偏移尚未标定（ADR-060）。 | `adr_options=request_sf_start` |
@@ -256,6 +258,13 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | `ADAPTIVE_LORA_SF10_RETRY` | `0`、`1` | `0` | Request 余量支持 SF10 时，SF10 试用可承受一次丢失（ERR-095） | `adr_options=sf10_retry` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为架构 1 记录和控制台暂存的默认负载类型。架构 2 或 3 记录中的负载类型优先。 | `workload=application`、`auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
+
+<a name="duty-cycle-pricing"></a>
+
+**占空比计价。** 窗口为 1 小时时，剩余占空比时间低于五个八客户端帧的发射时间才生效。位置顺序与新鲜度模式相同：
+逾期位置在前，其余按增益排序。网关逐个加入位置，只要分组仍能放入一帧和剩余时间，并对每一步的分组评分。
+评分为增益之和除以预期的网关发射时间：Beacon 时间，加上至少收到一个 Request 的概率乘以 Grant 和四个位图的时间。
+逾期位置最多的分组优先，其次为评分最高的分组。整帧和每个报文的空口时间检查保持不变。
 
 多个 SF 选项用 `+` 连接，例如 `adr_options=request_sf_start+sf10_retry`。默认固件报告 `adr_options=none`。
 关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种调度器的分组和每种 ADR 规则的 Grant。
