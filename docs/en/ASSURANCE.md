@@ -2,8 +2,7 @@
 
 [Home](../../README.md) · [Protocol](SCHEDULED_LINK.md) · [Open work](../agents/STATE.md#open-work) · [Error log](ERROR_LOG.md)
 
-What is verified for the current release, with which evidence, and what is
-not.
+Evidence for firmware `0.3.0-alpha.1`.
 
 ## Status
 
@@ -56,8 +55,9 @@ the owner. [CI](CI.md#release)
 
 ## Requirements
 
-Every row has passing host tests. The last column names what only a board
-can show. Suites are in `test/<suite>/test_main.cpp`, Python tests in
+The table links each requirement to the checks that cover it. The
+[status](#status) dates the last passing runs. The last column names what only
+a board can show. Suites are in `test/<suite>/test_main.cpp`, Python tests in
 `tools/`. `C` means `tools/check_consistency.py`. File names without a path
 are in `src/`.
 
@@ -77,14 +77,14 @@ are in `src/`.
 | R13 | A running board refuses configuration writes | `firmware_runtime.cpp` | `running_node_refuses_config_save_and_registry_overflow` | |
 | R14 | No heap or `String` in hot paths, bounded parsing and logging | `provisioning_console.*`, `serial_logger.*` | `test_provisioning_console`, `test_serial_logger`, inspection | Heap and stack (B2) |
 | R15 | A loop that stops for 5 s resets the board. Setup cannot cause that reset. | `firmware_runtime.cpp` | `loop_watchdog_starts_after_setup_even_when_the_radio_fails` | The reset (B6) |
-| R16 | Display work never delays a radio deadline | `oled_status_display.*` | `gateway_display_stays_off_the_bus_during_beacon_and_requests` | |
+| R16 | Display work runs only in windows without a radio slot, with a budget for each step | `oled_status_display.*`, `multiclient_link.cpp` | `gateway_display_stays_off_the_bus_during_beacon_and_requests` | Duration of a display step (B3) |
 | R17, R19 | A changed DATA SF is a trial with a receipt, rollback and a limit | `adr_policy.*` | `test_adr_policy`, `test_secure_link` | B4 |
 | R18 | A slot that the Gateway did not listen to is no evidence of loss | `multiclient_link.cpp` | `gateway_stall_across_a_primary_slot_does_not_train_adr` | |
 | R20 | After an outage a Client resumes at its confirmed SF | `adr_policy.cpp` | `returning_client_resumes_its_confirmed_sf_after_an_outage` | B4 |
 | R21 | Every stationary Client delivers after a Gateway start, SF10 included | `adr_policy.cpp` | `stationary_128_client_registry_reaches_every_client` | First-delivery time (B4) |
 | R22, R29, R42 | Offline credentials. The tools refuse ambiguous JSON, missing site inputs, changed images, foreign generations and revoked Clients. | `tools/secure_provision.py`, `tools/install_secure_nvs.py` | `test_secure_provision.py` | B9 |
 | R23 | A capture keeps every port and joins into one row per Client and frame | `tools/capture_bench.py`, `tools/capture_join.py` | `test_capture_bench.py`, `test_capture_join.py` | B1 |
-| R24 | Two clean builds of one commit give the same image | `tools/reproducible_build.py` | `test_reproducible_build.py`, nightly | |
+| R24 | Two clean Git builds of one commit give the same image with one toolchain on one host type | `tools/reproducible_build.py` | `test_reproducible_build.py`, nightly | |
 | R25 | Current pages match the source | `tools/check_consistency.py` | `test_check_consistency.py` | |
 | R26 | Every provisioned setting has a unit, a range and a default. Invalid or newer records keep the radio off. | `device_config.*` | `test_role_config`, `invalid_or_newer_records_fail_closed` | `RF_CONFIG` (B1) |
 | R27 | Every payload ceiling from 1 to 64 B fits a frame for the full registry | `multiclient_protocol.*` | `every_payload_ceiling_serves_the_full_registry_at_each_sf` | |
@@ -99,7 +99,7 @@ are in `src/`.
 | R37 | Repeated abnormal resets hold the radio. Radio restarts are bounded. | `restart_guard.*`, `radio_supervisor.*` | `test_recovery`, `radio_stall_is_bounded_and_recovers` | B11 |
 | R38 | The link rules hold under injected faults | `test/support/link_pair.h` | `test_fault_injection` | |
 | R39 | A Client accepts a Beacon of its session only on the frame grid. A replay moves its calendar by at most 80 ms plus 100 ppm of the gap. | `multiclient_link.cpp` | `missed_beacon_replay_moves_the_request_at_most_by_the_tolerance` | Drift (B10) |
-| R40 | A Request has the link margin of its DATA. A Client that only SF10 reaches can join. | `multiclient_protocol.*` | `client_beyond_sf9_uplink_joins_through_an_sf10_request_slot` | Link margin (B4) |
+| R40 | A Client with SF10 DATA sends its Request at SF10, all others at SF9. A silent position gets an SF10 Request slot, so a Client that only SF10 reaches can join. | `multiclient_protocol.*` | `client_beyond_sf9_uplink_joins_through_an_sf10_request_slot` | Link margin (B4) |
 | R43 | A stuck or biased entropy source keeps the radio off | `secure_crypto.cpp` | `stuck_or_biased_entropy_keeps_the_radio_off` | The board's source |
 | R44 | Every parser refuses or round-trips hostile input | Codec, record, console and credential loaders | `test_fuzz`, `test_frame_codec`, `tools/ci/fuzz/` | |
 | R45 | Every group fits its frame. Freshness Mode polls every Client again within `2 × sweep + N − 1` sent frames of one session, with the largest sweep in the interval. | `freshness_scheduler.*` | `test_scheduler` | B13 |
@@ -109,8 +109,8 @@ are in `src/`.
 ## Failure modes
 
 CRITICAL is a security breach or silent data corruption. HIGH leaves a board
-silent until someone acts. MEDIUM delays delivery or costs airtime and
-recovers by itself. LOW affects diagnostics only. How often each occurs is
+silent until someone acts. MEDIUM delays delivery or costs airtime until the
+control in its row acts. LOW affects diagnostics only. How often each occurs is
 NOT MEASURED.
 
 | ID | Failure | Effect | Control | What the operator sees | Severity | Remaining |
@@ -147,13 +147,13 @@ NOT MEASURED.
 | TD4 | MEDIUM | No protection against flash rollback | Deferred by the owner (ADR-074) | H12 |
 | TD5 | MEDIUM | A high SF is released late by default (ERR-092) | Field comparison under the same conditions | H9 |
 | TD6 | MEDIUM | A Gateway restart loses the confirmed SF of each Client | Measure the first delivery, then model a saved hint | H28 |
-| TD7 | LOW | Waits in serial output and NVS writes are not measured | Measure | B3 |
+| TD7 | LOW | Waits in serial output and NVS writes are not measured | Measure both in the slot timing run | B3 |
 | TD8 | LOW | The same image is shown only for the commits that nightly built | Repeat for the release commit | [Reproducible images](../agents/VERIFY.md#reproducible-images) |
 | TD10 | LOW | The contention baseline has no matching security and feedback | Match both before any claim across protocols | H5 |
 | TD11 | LOW | `AL07` credentials carry no profile digest. Boot warns with `legacy_unbound_profile`. | Provision again with an `AL08` generation | [Steps](OPERATIONS.md) |
 | TD12 | MEDIUM | Power allowance 1.0 dB, radio guard 80 ms, retune lead 20 ms and verification time are provisional | Measure | B2, B3, B10 |
-| TD13 | MEDIUM | No stored airtime record, so each reset costs one full window | Needs a clock that survives a power cycle, and an ADR | none |
-| TD14 | LOW | With equal EIRP the SF9 downlink has 2.5 dB less margin than SF10 DATA | SF10 control costs 81 % more control airtime. [Coverage](RF_PROFILES.md#control-and-data-coverage) | none |
+| TD13 | MEDIUM | No stored airtime record, so each reset costs one full window | Deferred. Reopen when a clock that survives a power cycle is available. Needs an ADR. | none |
+| TD14 | LOW | With equal EIRP the SF9 downlink has 2.5 dB less margin than SF10 DATA | Accepted: SF10 control costs 81 % more control airtime. Reopen if B4 shows loss at the limit. [Coverage](RF_PROFILES.md#control-and-data-coverage) | B4 |
 | TD15 | LOW | The Beacon check assumes 100 ppm drift | Measure and set the bound | B10 |
-| TD16 | LOW | Wire v7 does not tell the Client that a sample is stored | Acknowledge in the application | none |
+| TD16 | LOW | Wire v7 does not tell the Client that a sample is stored | Accepted: acknowledge in the application. Reopen with the next wire version. | none |
 | TD17 | LOW | The session order is in plaintext flash | Flash encryption, deferred (ADR-074) | H18 |

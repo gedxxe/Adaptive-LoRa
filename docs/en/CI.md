@@ -12,7 +12,7 @@ quantities stay NOT MEASURED whatever a run says.
 |---|---|---|
 | [`ci.yml`](../../.github/workflows/ci.yml) | Pull request, push to `main`, manual | All checks of the next table except the nightly ones |
 | [`nightly.yml`](../../.github/workflows/nightly.yml) | 02:17 WIB daily, manual, pull requests that change its scripts or fixed versions | The slow tests |
-| [`release.yml`](../../.github/workflows/release.yml) | Tag `v*`. A pull request that changes the release scripts runs it without publishing. | Host verification, build, release files, prerelease |
+| [`release.yml`](../../.github/workflows/release.yml) | Tag `v*`. A pull request that changes a file of its path list (release scripts, locks, build hooks, `platformio.ini`) runs it without publishing. | Host verification, build, release files, prerelease |
 | [`lock-refresh.yml`](../../.github/workflows/lock-refresh.yml) | Monday 12:23 WIB, manual on `main` | Python locks |
 
 Fix the cause of a failing job. Do not skip, weaken or delete a test. A
@@ -22,13 +22,13 @@ suppression needs its reason on the line above. Record a real failure in the
 ## What each check does
 
 Run the commands from the repository root after the
-[setup](../agents/VERIFY.md#prerequisites). Sanitizers and fuzzing need
+[setup](#set-up-the-tools). Sanitizers and fuzzing need
 Linux with clang. The rest also runs on macOS and Windows.
 
 | Check | Local command | Fails on |
 |---|---|---|
 | Python tests | `python -m unittest discover -s tools -p "test_*.py" -v` | A failure or a skipped test. Only the RadioLib airtime comparison may skip here. It runs after the default firmware build. |
-| Documents | `python tools/check_consistency.py` | A link, record number, serial token or value that differs from the source |
+| Documents | `python tools/check_consistency.py` | A page, link, record number, command or value that differs from the source |
 | Claims | `python -m tools.experiments.claims --check` | A claim table that differs from `claims.json` |
 | Experiment plans | `python -m tools.experiments.runner CONFIG --out DIR --dry-run` | A plan in `tools/experiments/configs/` that does not validate |
 | Fixed versions | `python tools/ci/inventory.py` | An action without a commit SHA, an inexact library, an unhashed lock, a difference from [THIRD_PARTY](../../THIRD_PARTY.md) |
@@ -61,6 +61,55 @@ Nightly adds:
 
 A crash file from a fuzz job replays without libFuzzer:
 `sh tools/ci/fuzz/build.sh --replay OUT`, then `OUT/fuzz_console FILE`.
+
+## Set up the tools
+
+Git, 64-bit Python 3.11 with `venv`, and `gcc` and `g++` with C++17 on
+`PATH`. On Windows use the MSYS2 UCRT64 package
+`mingw-w64-ucrt-x86_64-gcc` and add its `ucrt64/bin` to `PATH`.
+
+```powershell
+py -3.11 -m venv .pio/host-venv
+$env:Path = (Resolve-Path .pio/host-venv/Scripts).Path + ';' + $env:Path
+python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
+python -m pip check
+pio --version
+```
+
+On macOS and Linux:
+
+```sh
+python3.11 -m venv .pio/host-venv && . .pio/host-venv/bin/activate
+python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
+```
+
+The `.in` files pin direct dependencies. The `.txt` locks hold wheel hashes
+for CPython 3.11 on Linux x86-64. Use them there with `--require-hashes`,
+as CI does.
+
+### Mbed TLS sources
+
+`native` needs the Mbed TLS 3.6.6 sources. The hook finds them in an ESP-IDF
+installation of the active PlatformIO folder. Otherwise fetch them:
+
+```sh
+export ADAPTIVE_LORA_MBEDTLS_DIR="$PWD/$(sh tools/ci/fetch_mbedtls.sh .pio/mbedtls | tail -1)"
+```
+
+```powershell
+$mbedRoot = (New-Item -ItemType Directory -Force .pio/mbedtls).FullName
+$mbedArchive = Join-Path $mbedRoot 'mbedtls-3.6.6.tar.bz2'
+$mbedUrl = 'https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.6/mbedtls-3.6.6.tar.bz2'
+curl.exe -fL --retry 3 -o $mbedArchive $mbedUrl
+if ($LASTEXITCODE -ne 0) { throw 'Mbed TLS download failed' }
+$mbedHash = '8fb65fae8dcae5840f793c0a334860a411f884cc537ea290ce1c52bb64ca007a'
+if ((Get-FileHash -LiteralPath $mbedArchive -Algorithm SHA256).Hash -ne $mbedHash) {
+    throw 'Mbed TLS archive SHA-256 mismatch'
+}
+tar.exe -xjf $mbedArchive -C $mbedRoot
+if ($LASTEXITCODE -ne 0) { throw 'Mbed TLS extraction failed' }
+$env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
+```
 
 ## Fault and misuse tests
 
