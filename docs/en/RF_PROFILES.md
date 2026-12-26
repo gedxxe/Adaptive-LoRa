@@ -180,7 +180,7 @@ frames. The planning interval is
 $`(65\,\lceil T_{\mathrm{win}}/64\rceil+T_{\mathrm{frame}})/N_{\mathrm{tx}}`$,
 in microseconds, rounded up to a multiple of 15 s.
 
-The table is a MODEL result of
+The table is an `ANALYTICAL` result of
 `python tools/model_multiclient.py --regulatory` for Rotation Mode with 32 B
 payloads. The nominal interval is the largest of three times: the sweep
 without a limit, the Gateway transmit time per sweep divided by the 1 % duty
@@ -217,7 +217,7 @@ against a limit of 36 s/h.
 
 ## Control-plane options
 
-The model below varies the signed control for 128 SF7 Clients, 32 B and
+The calculation below varies the signed control for 128 SF7 Clients, 32 B and
 `ID_920_923`. None of the changes is implemented.
 
 | Option | Largest Gateway frame TX | Planning interval | Consequence |

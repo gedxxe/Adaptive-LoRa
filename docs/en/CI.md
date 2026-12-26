@@ -154,11 +154,14 @@ UTC. An expired, malformed or unused entry fails the check (ADR-107).
 
 ## Release
 
-1. Check that main CI and nightly passed for the exact commit:
+1. Set the version, date the changelog and merge
+   ([route](../agents/README.md#make-a-release)). The owner decides on a
+   release.
+2. Check that main CI and nightly passed for the exact commit:
    `sh tools/ci/release_evidence.sh OWNER/REPOSITORY FULL_COMMIT_SHA`. If
    nightly has not run for it, start it by hand while `main` points to it.
-2. Push the tag `v` plus `VERSION`, for example `v0.3.0-alpha.1`, on that
-   commit of `main`. The workflow refuses another tag name and repeats step 1.
+3. Push the tag `v` plus `VERSION`, for example `v0.3.0-alpha.1`, on that
+   commit of `main`. The workflow refuses another tag name and repeats step 2.
 
 The prerelease holds the default image (`firmware.bin`, `bootloader.bin`,
 `partitions.bin`, `firmware.elf`), `release-manifest.json`, the CycloneDX file
