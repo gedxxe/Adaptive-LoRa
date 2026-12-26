@@ -286,19 +286,28 @@ credentials does not cause it and needs no erase.
 1. Stop the measurement. Note `role` and `node_id` in `CONFIG` and
    `generation` in `SECURE_PROFILE`, and compare them with the generation
    that this board had before.
-2. Connect only this board. Save the raw region twice in a private directory
-   and compare the copies. The payloads in them are not encrypted. Run one
-   line at a time and stop at the first one that fails.
+2. Close serial monitors, connect only the identified board and confirm its port. Use the local
+   partition image of the verified secure build. Its
+   [partition map](../../partitions.csv) places `alora_fifo` at
+   `0x680000` with size `0x40000`. First read the installed table and
+   require an exact match. Then read the queue twice into a private
+   directory. The files contain unencrypted payloads. Run one line at a
+   time and stop at the first failure. The commands leave the board in
+   the loader between reads.
+   [Espressif reset options](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/advanced-options.html#reset-after-operation-after)
 
    ```sh
-   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-1.bin
-   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-2.bin
-   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != Path(sys.argv[2]).read_bytes())" PRIVATE_DIRECTORY/queue-1.bin PRIVATE_DIRECTORY/queue-2.bin
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x8000 0xc00 PRIVATE_DIRECTORY/partitions-read.bin
+   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); sys.exit(len(a) != 0xc00 or a != b)" PRIVATE_DIRECTORY/partitions-read.bin .pio/build/heltec_wifi_lora_32_V3_secure/partitions.bin
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-1.bin
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-2.bin
+   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); sys.exit(len(a) != 0x40000 or a != b)" PRIVATE_DIRECTORY/queue-1.bin PRIVATE_DIRECTORY/queue-2.bin
    ```
 
-   Exit code 0 (`echo $?`, in PowerShell `$LASTEXITCODE`) means that the
-   copies are equal. If they differ or a read fails, suspect the flash: do
-   not erase, and replace the board.
+   Only exit code 0 from both comparisons confirms the expected table
+   and two identical 262,144-byte backups. Use `echo $?` in a POSIX
+   shell or `$LASTEXITCODE` in PowerShell. If a comparison fails, preserve
+   the board and the files for investigation.
 3. If both boards still have the generation that owns the queue and the
    store can open, drain it as in step 1 of
    [credential replacement](#replace-or-revoke-credentials). Otherwise keep
@@ -307,8 +316,10 @@ credentials does not cause it and needs no erase.
    extracts samples from it.
 4. Erasing deletes the samples on the board for good. Do it only after the
    person responsible for the data has decided to give them up, and write
-   the decision in the run record. Run one line at a time and stop at the
-   first one that fails.
+   the decision in the run record. Confirm the same board is still
+   connected and repeat the partition comparison in step 2 if the
+   board was disconnected. Run one line at a time and stop at the first
+   failure.
 
    ```sh
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x680000 0x40000

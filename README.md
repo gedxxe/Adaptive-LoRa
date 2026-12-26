@@ -129,9 +129,10 @@ Freshness Mode loses or does not help in these cases:
   return the others were younger than with the rotation in all eight scenarios.
 - Without a duty limit 61 to 86 % of the gain over a simpler rule with one
   estimate came from the weight for the reporting rate, which raised the age in
-  seconds. Those baseline comparisons detected no difference in normalized age
-  at 1 % duty. In the separate fixed-SF grid, the weight lowered normalized age
-  in 4 of 8 scenarios with 16 Clients at 1 % duty.
+  seconds. The second plan detected no benefit of the weight or the second
+  estimate at 1 % duty. In the separate fixed-SF grid at 1 % duty, the weight
+  lowered normalized age in 4 of 8 scenarios with 16 Clients and raised it
+  in 10 of 16 with 64 or 128 Clients.
   [First study](logs/test/iteration-088-baselines-summary.txt),
   [second study](logs/test/iteration-088-second-summary.txt)
 

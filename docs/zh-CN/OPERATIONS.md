@@ -225,20 +225,27 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 串口日志不说明是哪一种。旧凭据的空队列不会引起它，也不需要擦除。
 
 1. 停止测量。记下 `CONFIG` 中的 `role` 和 `node_id`，以及 `SECURE_PROFILE` 中的 `generation`，并与该板以前的代次比较。
-2. 只连接这块板。在私有目录中把原始区域保存两次并比较两份副本。其中的载荷未加密。逐行运行，遇到第一个失败即停止。
+2. 关闭串口监视器，只连接已确认身份的板卡，并确认端口。使用已验证的安全固件构建生成的本地分区镜像。
+   [分区表](../../partitions.csv)中 `alora_fifo` 位于 `0x680000`，大小为 `0x40000`。
+   先读取板上的分区表并确认完全匹配，再将队列读取两次到私有目录。副本包含未加密的载荷。
+   逐行运行，遇到第一个失败即停止。两次读取之间板卡留在引导加载器中。
+   [Espressif 重置选项](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/advanced-options.html#reset-after-operation-after)
 
    ```sh
-   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-1.bin
-   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-2.bin
-   python -c "from pathlib import Path; import sys; sys.exit(Path(sys.argv[1]).read_bytes() != Path(sys.argv[2]).read_bytes())" PRIVATE_DIRECTORY/queue-1.bin PRIVATE_DIRECTORY/queue-2.bin
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x8000 0xc00 PRIVATE_DIRECTORY/partitions-read.bin
+   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); sys.exit(len(a) != 0xc00 or a != b)" PRIVATE_DIRECTORY/partitions-read.bin .pio/build/heltec_wifi_lora_32_V3_secure/partitions.bin
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-1.bin
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-2.bin
+   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); sys.exit(len(a) != 0x40000 or a != b)" PRIVATE_DIRECTORY/queue-1.bin PRIVATE_DIRECTORY/queue-2.bin
    ```
 
-   退出码 0（`echo $?`，PowerShell 中为 `$LASTEXITCODE`）表示两份副本相同。两份不同或读取失败时，应怀疑闪存：不要擦除，更换该板。
+   两个比较都返回 0，才表明分区表匹配且两份 262,144 字节的备份相同。
+   POSIX shell 用 `echo $?`，PowerShell 用 `$LASTEXITCODE`。比较失败时保留板卡和文件供检查。
 3. 如果两块板仍使用该队列所属的代次，且样本存储可以打开，请按[更换凭据](#replace-or-revoke-credentials)的第 1 步清空队列。
    否则保留原始备份，在数据负责人评估恢复选项期间暂缓擦除。
    原始副本需要离线恢复。仓库未提供从中读取样本的工具。
 4. 擦除会永久删除板上的样本。只有数据负责人决定放弃这些样本后才执行，并把该决定写入测试记录。
-   逐行运行，遇到第一个失败即停止。
+   确认仍连接同一块板；如果断开过板卡，请重新执行第 2 步的分区表比较。逐行运行，遇到第一个失败即停止。
 
    ```sh
    esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x680000 0x40000

@@ -146,7 +146,7 @@ credentials as plaintext. A new board reports `CONFIG_INVALID` and
 
 ## Provision a new network
 
-1. Save this text as UTF-8 in `alora-private/pair.json` in your home
+1. Save this text as UTF-8 without a byte order mark in `alora-private/pair.json` in your home
    folder. It describes one Gateway (ID 1) and one Client (ID 2) at the
    lowest power.
 
@@ -331,6 +331,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 |---|---|
 | `CREDENTIAL MISSING`, `CREDENTIAL INVALID`, `PROFILE MISMATCH` | Role and `generation` of that board. An empty board takes its own image. If the installer refuses, [replace the credentials](OPERATIONS.md#replace-or-revoke-credentials) of both boards. |
 | `RF PROFILE REFUSED`, `RF PROFILE MISSING` | Reason in `CONFIG_INVALID`. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
+| `CONFIG INVALID` | Read `CONFIG_INVALID` and correct the reported configuration before retrying. |
 | `RADIO FAULT`, `RADIO_INIT` with `result=failed` | USB power, board variant. Keep the `code` value. |
 | Client stays on `SEARCH` in a burst | Same frequency and `generation`, antenna, distance |
 | `NO GRANT` or `APP UNKNOWN` | Compare both logs by Gateway session and `frame_id`. Either the Gateway did not receive the Client, or the Client did not receive the answer. |
@@ -458,8 +459,11 @@ Connect one board at a time, and find its port again each time with
    }
    ```
 
-   After `Gateway ready` disconnect the Gateway. Without it proceed as in
-   step 4.
+   After `Gateway ready`, disconnect the Gateway. If the installer refuses
+   the session order, disconnect it and follow the
+   [partial-rollout recovery](OPERATIONS.md#replace-or-revoke-credentials).
+   For any other failure, keep the Gateway off and resolve the reported cause
+   before retrying the same generation.
 6. Power the Client first, then the Gateway, both with the antenna
    attached. Repeat [Check both boards](#check-both-boards): both show the
    new power and the same new `generation`.
@@ -579,9 +583,11 @@ each. A reset run passes the reset check only with all of these:
 - two Gateway sessions in the capture for `reset-gateway` and `reset-both`,
   one for `reset-client`.
 
-In `reset-client` the eight polls count only from 3656.25 s after the BOOT
-line, because the Client must wait for its airtime first. In the other cases
-they count from the BOOT line.
+The scorer counts eligible polls by the Gateway Beacon timestamp on the
+capture clock. In `reset-client` it starts at the Client BOOT timestamp
+plus the selected profile's restart hold. This is 3656.25 s for
+`ID_920_923` and zero for a profile without a duty window. For the other
+reset cases it counts from the applicable BOOT timestamp.
 
 The tool prints PASS, FAIL, BLOCKED or NOT MEASURED for each check. Exit
 code 0 means that nothing failed, 1 that a check is FAIL or BLOCKED, and 2

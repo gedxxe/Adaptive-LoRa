@@ -18,7 +18,7 @@
 2. 核对标签为 902–928 MHz 型号，并确认天线在 U.FL 接头上扣紧。配套偶极天线的标称增益约 3 dBi，未经测量。
 3. 每块板由一个 USB 口或 USB 电源供电，5 V 下至少 500 mA。不要接电池或第二个电源。
 4. 两块板至少相距 2 m，从最低功率 −9 dBm 开始。不要用电缆直接连接两块板的天线口。
-5. 确认可以在该地点发射：频率、功率和空口时间。印度尼西亚技术标准要求 920–923 MHz 网关装有带通滤波器，
+5. 确认可以在该地点发射：频率、功率和空口时间。印度尼西亚技术标准提到 920–923 MHz 网关的带通滤波器，
    固件和工具不检查这一点。[区域射频配置](RF_PROFILES.md#profiles)
 
 <a name="prepare-the-computer"></a>
@@ -126,7 +126,7 @@
 
 ## 配置新网络
 
-1. 将以下内容以 UTF-8 存为主目录下的 `alora-private/pair.json`。它描述一个网关（ID 1）和一个客户端（ID 2），使用最低功率。
+1. 将以下内容以无字节顺序标记的 UTF-8 存为主目录下的 `alora-private/pair.json`。它描述一个网关（ID 1）和一个客户端（ID 2），使用最低功率。
 
    ```json
    {
@@ -293,6 +293,7 @@ pio device monitor --port COMx --baud 115200
 |---|---|
 | `CREDENTIAL MISSING`、`CREDENTIAL INVALID`、`PROFILE MISMATCH` | 该板的角色和 `generation`。空板安装它自己的镜像。安装工具拒绝时，为两块板[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)。 |
 | `RF PROFILE REFUSED`、`RF PROFILE MISSING` | `CONFIG_INVALID` 中的原因。[检查项](RF_PROFILES.md#checks-before-the-radio-starts) |
+| `CONFIG INVALID` | 查看 `CONFIG_INVALID`，修正报告的配置后重试。 |
 | `RADIO FAULT`、`RADIO_INIT` 的 `result=failed` | USB 供电、板卡型号。保留 `code` 值。 |
 | 发射期间客户端一直显示 `SEARCH` | 频率和 `generation` 是否相同、天线、距离 |
 | `NO GRANT` 或 `APP UNKNOWN` | 按网关会话和 `frame_id` 比较两份日志。网关没有收到客户端，或客户端没有收到应答。 |
@@ -401,7 +402,7 @@ pio device monitor --port COMx --baud 115200
    }
    ```
 
-   出现 `Gateway ready` 后断开网关。没有出现时，按第 4 步处理。
+   出现 `Gateway ready` 后断开网关。如果安装工具拒绝会话顺序，请断开网关并按[部分安装恢复步骤](OPERATIONS.md#replace-or-revoke-credentials)处理。遇到其他失败时，保持网关关闭，排除报告的原因后再用同一代次重试。
 6. 两块板都接好天线，先给客户端上电，再给网关上电。重复[检查两块板](#check-both-boards)：两块板显示新功率和相同的新 `generation`。
 7. 在近距离重复[确认交付](#confirm-delivery)。两条命令中的 `run1` 都改为 `run-gen2`，因为 `run1` 已存在。
 
@@ -505,7 +506,7 @@ run_id,gateway_boot,frame_id,node_id,client_boot,grant_seen,payload_bytes,data_s
 - 网关复位后，后一个样本属于新的网关会话；客户端复位后，它属于新的客户端启动；
 - `reset-gateway` 和 `reset-both` 的采集中有两个网关会话，`reset-client` 中有一个。
 
-`reset-client` 的八次轮询从 BOOT 行之后 3656.25 s 起计算，因为客户端须先等待空口时间。其他情况从 BOOT 行起计算。
+评分工具按捕获时钟上的网关 Beacon 时间戳计算符合条件的轮询。对于 `reset-client`，从客户端 BOOT 时间戳加上所选配置的重启等待时间起算。`ID_920_923` 为 3656.25 s，无占空比窗口的配置为零。其他复位场景从对应的 BOOT 时间戳起算。
 
 工具对每项输出 PASS、FAIL、BLOCKED 或 NOT MEASURED。退出码 0 表示没有失败项，1 表示有 FAIL 或 BLOCKED，
 2 表示无法读取文件。没有仪器文件时，

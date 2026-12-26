@@ -12,15 +12,15 @@ how often DATA is accepted after a Request. It ranks Clients by an estimated
 decrease in squared information age and packs the frame under the same airtime
 limits as Rotation Mode.
 
-In a paired fixed-SF model with 20 seeds per scenario, Freshness Mode reduced
+In a paired fixed-SF simulation with 20 seeds per scenario, Freshness Mode reduced
 mean normalized age by 4.1 to 28.4 % in 46 of 48 scenarios. At 1 % duty with
 64 or 128 Clients and the firmware's 2 s reserve, age was 19.1 to 63.0
 reporting periods with Freshness Mode and 23.1 to 87.3 with Rotation Mode.
 Longest-age-first had a lower mean in 11 of those 16 scenarios. Freshness
 Mode's longest wait in sent frames roughly doubled. In seven of 18 permanent
 absence scenarios, the remaining Clients had older data with Freshness Mode.
-All seven had no duty limit. A rule given the reporting
-periods was younger in all six scenarios of a separate baseline study.
+In the earlier nominal-duty model at 1 % and 128 Clients, unscheduled
+`ALOHA` had an age of 2.34 periods versus 53.07 for Freshness Mode.
 Performance on air is NOT MEASURED.
 
 ## 1. Introduction
@@ -290,7 +290,8 @@ J=\lim_{T\to\infty}\frac{1}{N\,T}\int_{0}^{T}\sum_{i=1}^{N}\frac{\Delta_i(t)}{T_
 ```
 
 The runs give the mean over a finite window after the warm-up, 134.4 h at 1 %
-duty in the fixed-SF grid, and do not show that a steady state was reached.
+duty in the fixed-SF grid. With mixed SFs the longer runs showed rising
+age across the measured window ([Section 9](#9-threats-to-validity)).
 $`J`$ weighs each second of age by $`1/T_i`$. This suits a goal in reporting periods, not a
 deadline in seconds.
 
@@ -575,6 +576,7 @@ Further rules serve as references or remove one part of Freshness Mode:
 | Rule | Selection |
 |---|---|
 | `FR_UNIFORM` | Freshness Mode with rate weight 1 in place of $`\hat{\lambda}_i`$. It still uses $`\hat{\lambda}_i`$ in $`q_i`$ and $`z_i`$. |
+| `FR_NO_LEARN` | Freshness Mode with $`q_i=1`$, keeping the learned weight, $`z_i`$ and $`p_i`$ |
 | `FR_COST` | Freshness Mode with the index divided by the slot time of the Client |
 | `MAX_AGE` | Longest time since accepted DATA first |
 | `MAX_NORM_AGE` | The same time divided by the reporting period, which this rule knows |
@@ -594,7 +596,8 @@ include the 2 s reserve of the firmware. A third part repeats three rules in the
 is a sensitivity check and no new evidence.
 [Plans](../../tools/experiments/configs/STUDY_PLANS.md#iteration-088-weight-return-and-transmit-reserve)
 
-The baseline study of iteration 088 (`MODEL`) uses the last three rules. It has
+The baseline study of iteration 088 (`MODEL`) uses `LRP_SKIP`,
+`WF_SILENT_LOSS` and `MW_PERIOD`. It has
 24 scenarios: 16, 64 or 128 Clients with periods of 60 and 900 s, adaptive SFs,
 no duty limit or 1 % nominal. Either all Clients answer, or about 10 % or 25 %
 never do, or about 10 % stop after two hours. An absent Client stays registered,
@@ -606,8 +609,11 @@ Mode, with two-sided 95 % Student t intervals of the paired differences in
 brackets. The interval estimates the mean difference in one scenario and is not
 adjusted for the number of scenarios. The Wilcoxon signed-rank test asks whether
 the paired differences are symmetric around zero. The Holm adjustment applies to
-these tests only. Its family is the 48 scenarios in the fixed-SF grid, and all
-metrics, scenarios and contrasts of one group in the evaluation plans.
+these tests. In the fixed-SF grid the comparisons with Rotation Mode and
+the rate-weight ablation each use a family of 48 scenarios. The joint
+comparison across six rules, including that ablation, uses 288 tests. In the
+evaluation plans a family contains all metrics, scenarios and contrasts of
+one group.
 
 A scenario of the evaluation plans stops when the interval of $`J`$ for every
 compared policy has a half-width of at most 5 % of the reference mean, or at 60
@@ -742,7 +748,10 @@ Freshness Mode is not the best rule in every case. With 128 Clients at 1 %
 nominal duty the age was 55.51, against 50.73 for `MAX_NORM_AGE`. `ALOHA` was
 lower in the three distinct scenarios with a duty limit. With 128 Clients at 1 %
 nominal duty and a fixed SF for each link the ages were 2.34 for `ALOHA` and
-53.07. [Summary](../../logs/test/iteration-066-results-summary.txt)
+53.07. Using the paired intervals, `ALOHA` had a higher delivery ratio
+in 14 of the 17 configured scenarios, a lower ratio in one and an
+inconclusive difference in two.
+[Summary](../../logs/test/iteration-066-results-summary.txt)
 
 **Other rules (`MODEL`, iteration 088 fixed-SF grid).** At 1 % duty with 64 or
 128 Clients, `MAX_AGE` had a lower mean than Freshness Mode in 11 of 16
@@ -752,10 +761,21 @@ Mode in 2 and included zero in 6. Seven favored `MAX_AGE` after Holm adjustment
 over 288 comparisons. With 16 Clients at 1 % duty, the intervals favored
 Freshness Mode in 4 of 8 scenarios, including 3 after adjustment. The mean
 age of `MAX_AGE` was lower than Rotation Mode in all 16 large scenarios.
-At 1 % duty neither `FR_NO_LEARN` nor `FR_COST` differed from Freshness Mode
-after Holm adjustment. `FR_NO_LEARN` sets the Request probability to 1 and
-keeps the other two uses of learned quantities.
-[Log](../../logs/test/iteration-088-grid-report.log)
+
+The counts below use one paired 95 % interval per scenario. Each cell counts
+the scenarios in which Freshness Mode was lower, higher or inconclusive
+against the named rule. The counts in parentheses give the lower and higher
+results after Holm adjustment.
+
+| Regime | Scenarios | Against `MAX_AGE` | Against `FR_NO_LEARN` | Against `FR_COST` |
+|---|---:|---:|---:|---:|
+| No duty limit, unequal periods | 18 | 17, 0, 1 (17, 0) | 17, 0, 1 (17, 0) | 2, 1, 15 (1, 0) |
+| No duty limit, equal periods | 6 | 0, 5, 1 (0, 3) | 0, 6, 0 (0, 5) | 2, 0, 4 (1, 0) |
+| 1 % duty, 16 Clients | 8 | 4, 1, 3 (3, 0) | 4, 0, 4 (0, 0) | 0, 0, 8 (0, 0) |
+| 1 % duty, 64 or 128 Clients | 16 | 2, 8, 6 (0, 7) | 1, 7, 8 (0, 0) | 2, 0, 14 (0, 0) |
+
+At 1 % duty the adjusted tests detected no difference against
+`FR_NO_LEARN` or `FR_COST`. [Log](../../logs/test/iteration-088-grid-report.log)
 
 **Baselines (`MODEL`, iteration 088).** All Clients answer, 40 seeds.
 [Summary](../../logs/test/iteration-088-baselines-summary.txt)
@@ -820,17 +840,21 @@ The effects multiply. At SF7 the spacing value is close to the gain. With
 mixed SFs, spacing and poll rate together would give 27.1 to 32.2 %, and the
 simulated gain was 24.1 to 28.4 %. The record lacks delivery intervals for
 individual Clients, so it cannot establish whether spacing caused the gain.
-The ranges for equal and unequal periods overlap.
+The gain ranges for equal and unequal periods overlap with mixed SFs. At SF7
+they span 16.5 to 17.1 % and 17.3 to 20.2 %, respectively.
 
 Equation 5 differed from the simulated age of Rotation Mode by 5.2 % in the
 median, from −21.5 to −0.2 % at 1 % duty and from −0.8 to +11.7 % without a
-limit. It takes its poll rate from the same run.
+limit. Equation 5 uses the poll rate from that run. An independent
+prediction would need a separately estimated poll rate.
 
 **Answer.** Hypothesis 1 is supported against Rotation Mode in 46 of 48 fixed-SF
 scenarios, in 13 of 14 distinct scheduling scenarios with adaptive SFs and in
 the host tests. It is not supported with 16 Clients under light Poisson load and
-at 10 % duty. `MAX_NORM_AGE` was better in 6 of 14 distinct scenarios and
-`MW_PERIOD` in all six.
+at 10 % duty. `MAX_AGE` had a lower mean in 11 of 16 fixed-SF scenarios
+with 64 or 128 Clients at 1 % duty. `MAX_NORM_AGE` had a lower age in
+6 of 14 distinct scenarios with adaptive SFs, and `MW_PERIOD` in all six
+scenarios of the separate baseline study in which all Clients answered.
 
 ### RQ2. Cost
 
@@ -1009,19 +1033,23 @@ with 64 or 128 Clients the data were tens of periods old in either mode.
 
 Without a duty limit 61 to 86 % of the normalized gain over `WF_SILENT_LOSS`,
 which has one estimate, came from the rate weight. The metric itself rewards
-this weight, and it raised the age in seconds. At 1 % duty those baseline
-comparisons did not detect an effect on normalized age. In the fixed-SF grid
-the weight helped in 4 of 8 scenarios with 16 Clients and raised the age
-in 10 of 16 with 64 or 128 Clients.
+this weight, and it raised the age in seconds. At 1 % duty the second
+plan detected neither a weight effect on normalized age nor a gain over
+`WF_SILENT_LOSS`. The benefit of the second estimate remains unverified.
+In the separate fixed-SF grid the weight helped in 4 of 8 scenarios with
+16 Clients and raised the age in 10 of 16 with 64 or 128 Clients.
 
 Learning also competes with knowledge. The operator of a plant often knows the
 reporting periods, and rules that know them did better: `MAX_NORM_AGE` in 6 of
-14 scenarios and `MW_PERIOD` in all six. Learning is of use when the periods are
-not configured or change. The firmware cannot yet use configured periods.
+14 scenarios and `MW_PERIOD` in all six. With 64 or 128 Clients at 1 % duty,
+longest-age-first had the lower mean in 11 of 16 scenarios without learning.
+With unequal periods and no duty limit, the intervals favored Freshness Mode
+over longest-age-first in 17 of 18 scenarios. Changing periods remain untested.
+The firmware cannot yet use configured periods.
 
 In the three distinct nominal-duty scenarios of iteration 066, `ALOHA` kept
-younger data than the scheduled rules in those scenarios. Two studies of threshold ALOHA point the same way. It can
-have a lower age under a duty limit without feedback in simulation [27], and it
+younger data than Freshness Mode. Two studies of threshold ALOHA point
+the same way. It can have a lower age under a duty limit without feedback in simulation [27], and it
 had fresher data without feedback in one implementation with LoRa nodes [28].
 The comparison with a scheduled frame comes only from our model. A likely reason
 is that in `ALOHA` each Client spends its own budget, while every scheduled
