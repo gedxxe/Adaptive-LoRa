@@ -44,8 +44,9 @@ Only the supervisor edits `AGENTS.md`, `CLAUDE.md`, `docs/agents/`,
    verdict and the required edits.
 6. The supervisor merges the branches with `git merge --no-ff` into the
    candidate branch, runs the
-   [complete verification](VERIFY.md#verification-order) on it, writes the
-   records and opens the pull request.
+   [complete verification](VERIFY.md#verification-order) on it and writes the
+   records. After the last change to a record the supervisor runs
+   `tools/check_consistency.py` again, then opens the pull request.
 
 Another agent checks the work of the supervisor. A new supervisor first checks
 every branch that is not accepted yet. If nobody else can check, the record

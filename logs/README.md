@@ -4,6 +4,14 @@ This folder holds the output of builds, tests and models that a page, a claim or
 
 Do not edit a recorded file. A file name starts with its iteration, for example `test/iteration-087-slot-times.log`. The [verification guide](../docs/agents/VERIFY.md#saving-output) gives the format of a new log.
 
+These files support retained results:
+
+| Iteration | Files |
+|---|---|
+| 073 | [Model manifest](test/iteration-073-model-manifest.json) with the source hashes of the runs |
+| 076 | [Model manifest](test/iteration-076-model-manifest.json), [delivery gap of each Client](test/iteration-076-model-client-gaps.csv.gz), [installer and model tests](test/iteration-076-focused.log) |
+| 077 | [Rotation tests](test/iteration-077-focused.log) |
+
 Older files are in Git only:
 
 ```sh

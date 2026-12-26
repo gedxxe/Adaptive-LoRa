@@ -58,7 +58,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B3, B10 | ERR-136 | Match a real instrument capture to the run metadata and RF instrument stream before scoring acceptance. |
 | B4 | ERR-095, ERR-117 | After a Gateway start every Client delivers, also one that needs SF10. Record the time. |
 | B4 | ERR-121 | A Client that reports rarely and has a strong signal starts at its low SF, not at SF10. |
-| B4 | ERR-093 | After a valid Request and a Grant that the Gateway missed, the Client keeps its SF trial. |
+| B4 | ERR-093 | The Gateway receives valid Requests from a Client but misses its own Grant slot at least four times in a row. It keeps the SF state of that Client. |
 | B4 | ERR-053, ERR-059 | After an outage the Client resumes at its confirmed SF. A lower-SF trial without a receipt ends in a rollback. |
 | B4 | ERR-102 | A Client beyond the reach of an SF9 Request joins through an SF10 Request slot. Record the SNR of Beacon and Request: the downlink stays at SF9. |
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |

@@ -114,6 +114,11 @@ Read the whole diff. Run `git diff --cached --check`. Look for credentials,
 names, sites, private paths, device identifiers, field captures and payload
 bytes. Write "the owner" or "the operator" for a person.
 
+`tools/check_consistency.py` compares fixed values, links, commands and record
+numbers. It does not read the meaning of a sentence. Compare each changed
+requirement in [ASSURANCE](../en/ASSURANCE.md) and each number in prose with
+the source.
+
 ## Writing and claims
 
 Short sentences in the present tense, exact values with units, the actor
