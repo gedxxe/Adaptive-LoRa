@@ -120,7 +120,7 @@
   xlabel={Samples for each poll in Rotation Mode}, ylabel={Age relative to Freshness Mode (\%)}, legend pos=north east]
 \addplot[fre, line width=1pt, domain=5:130, samples=2] {0};
 \addplot[duty, black, ci] table[x=load, y=change, y error=ci] {\MaxAgeDuty};
-\node[font=\scriptsize, anchor=south] at (axis cs:8.4,10.2) {16 Clients};
+\node[font=\scriptsize, anchor=south] at (axis cs:12,10.2) {16 Clients};
 \node[font=\scriptsize, anchor=south] at (axis cs:48,10.2) {64 and 128 Clients};
 \legend{Freshness Mode, \texttt{MAX\_AGE}}
 \nextgroupplot[title={(d) Longest wait for a poll}, ybar=2pt, bar width=9pt, xmin=-.6, xmax=2.6, ymin=0, ymax=235,

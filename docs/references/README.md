@@ -28,7 +28,8 @@ no. 10, pp. 10:1–10:28, 2025.
 “A Novel Autonomous Adaptive Frame Size for Time-Slotted LoRa MAC
 Protocol,” *IEEE Transactions on Industrial Informatics*, vol. 20, no. 10,
 pp. 12284–12293, Oct. 2024.
-[DOI 10.1109/TII.2024.3417308](https://doi.org/10.1109/TII.2024.3417308)
+[DOI 10.1109/TII.2024.3417308](https://doi.org/10.1109/TII.2024.3417308) ·
+[Accepted manuscript](https://napier-repository.worktribe.com/preview/3684741/The%20paper.pdf)
 
 | Paper | Part of the paper | Used here | Different here |
 |---|---|---|---|
@@ -83,8 +84,7 @@ submission every work must be read in the published version.
 | In full | 3, 4 |
 | Searched for the points used | 5 to 8, 10 to 12, 14, 15, 18 to 23, 27 |
 | In part | 1, 2, 16, 17, 26, 29 to 33 |
-| Abstract only | 9, 13, 24, 25, 28, 35, 36 |
-| Bibliographic record only | 37, 38 |
+| Abstract only | 9, 13, 24, 25, 28, 35, 36, 37 |
 | Not opened again in the last check | 34 |
 
 For several works an open copy was read and not compared with the published

@@ -6,8 +6,7 @@
 ## Abstract
 
 One LoRa Gateway with one half-duplex radio polls up to 128 registered Clients
-in 15 s frames. With a 32 B payload, each frame fits one to three Clients.
-Freshness Mode uses past polls to estimate how often a Request arrives and
+in 15 s frames. Freshness Mode uses past polls to estimate how often a Request arrives and
 how often DATA is accepted after a Request. It ranks Clients by an estimated
 decrease in squared information age and packs the frame under the same airtime
 limits as Rotation Mode.
@@ -17,8 +16,9 @@ mean normalized age by 4.1 to 28.4 % in 46 of 48 scenarios. At 1 % duty with
 64 or 128 Clients and the firmware's 2 s reserve, age was 19.1 to 63.0
 reporting periods with Freshness Mode and 23.1 to 87.3 with Rotation Mode.
 Longest-age-first had a lower mean in 11 of those 16 scenarios. Freshness
-Mode's longest wait in sent frames roughly doubled. In seven of 18 permanent
-absence scenarios, the remaining Clients had older data with Freshness Mode.
+Mode's longest wait in sent frames roughly doubled. With permanent
+absences, the remaining Clients had older data in eight of 18 nominal
+scenarios and in seven with the reserve.
 In the earlier nominal-duty model at 1 % and 128 Clients, unscheduled
 `ALOHA` had an age of 2.34 periods versus 53.07 for Freshness Mode.
 Performance on air is NOT MEASURED.
@@ -138,7 +138,7 @@ contributions:
 The novelty lies in the combination, because each part has an earlier source:
 Max-Weight rules for age [10], rates learned from visits with a yes or no answer
 [11], several hidden sources in one decision [12], age-based scheduling over
-LoRaWAN [13], and TDMA with one LoRa radio at the gateway [14], [15]. The report
+LoRaWAN [13], and TDMA with one LoRa radio at the gateway [15]. The report
 does not claim an optimal rule.
 
 The next table shows what the combination does that each neighbor does not.
@@ -193,8 +193,7 @@ samples of unequal size, with an approximation bound for samples that fit in one
 slot [8]. Huang et al. met an age requirement for each source while learning
 link reliability [9], and Aion builds a schedule for given age limits with
 little bandwidth [25]. Jiang proved that round robin comes close to the optimal
-age for certain hybrid ARQ models and many terminals [26]. The proof does not
-cover our retry scheme, but it makes the rotation a serious baseline.
+age for certain hybrid ARQ models and many terminals [26]. Its result applies to hybrid ARQ.
 
 **Age over LoRa.** Yavascan et al. adapted threshold ALOHA to duty limits
 [27]. Metin et al. implemented it with LoRa nodes and a custom gateway, and in
@@ -217,7 +216,7 @@ positions.
 TDMA with simple gateways has been built. In TS-LoRa devices compute their slot
 from an address that the network assigns [14]. Ngo et al. used one SX1278 at the
 gateway and three nodes in fixed slots [15]. Our slots have variable length as
-in TS-VP-LoRa [33], and ATS-LoRa served as a comparison for the frame size [34].
+in TS-VP-LoRa [33]. ATS-LoRa uses an airtime rule to size frames and lets nodes choose transmission parameters from their positions [34].
 The SF rules of the firmware are not a contribution: rate adaptation after
 transmission failures [35] and a Kalman filter on the signal-to-noise ratio [36]
 are known.
@@ -315,9 +314,9 @@ state of the selection does not change.
 
 At 32 B payload the reservation admits three Clients at SF7, two at SF8 or SF9,
 and one at SF10. The exact problem is a partly observed scheduling problem. Its
-sources are restless, and they are coupled by the frame and by one airtime
-account. Restless bandits are already intractable in general [37], [38]. Both
-modes are heuristics for $`J`$.
+sources continue to evolve between polls, like restless bandits [37].
+The frame and airtime budget couple the choices. Both modes use heuristics
+for $`J`$.
 
 ## 5. Group selection
 
@@ -718,8 +717,8 @@ that more of its frames carry Requests and then cost a Grant and four bitmaps.
 
 **Firmware state machines (`HOST_SM`).** The intervals favor Freshness Mode in
 all 12 scenarios for the age and for the delivery ratio, without adjustment for
-multiple comparisons. Launch delays of 8, 24 and 40 ms change the mean ages by
-at most 0.0001 against the first row. The table joins these four scenarios.
+multiple comparisons. Launch delays of 8, 24 and 40 ms change the mean ages
+by about 0.0001 or less against the first row. The table joins these four scenarios.
 [Intervals](../../logs/test/iteration-066-host-summary.csv)
 
 | Scenario | Age, Rotation Mode | Age, Freshness Mode | Difference [95 % interval] | Delivery ratio, Rotation, Freshness |
@@ -790,7 +789,7 @@ At 1 % duty the adjusted tests detected no difference against
 | 128, 1 % nominal | 62.76 | 57.65 | 49.35 | 49.48 | 33.44 |
 
 After the adjustment Freshness Mode was younger than Rotation Mode and than
-`LRP_SKIP` in all six scenarios. Skipping alone, without any learning, reached
+`LRP_SKIP` in all six scenarios. Least-recently-polled ordering with skipping and no learning reached
 20 to 45 % of the gain. The rule that knows the periods was younger than
 Freshness Mode in all six, and Freshness Mode was 3.3 to 48.0 % older than it.
 
@@ -798,7 +797,7 @@ Against `WF_SILENT_LOSS` Freshness Mode had the lower normalized age without a
 duty limit, and no difference was shown at 1 % duty. In seconds the picture
 changes: without a duty limit Freshness Mode was older by 11.0 s with 16 Clients
 and by 64.3 s with 64, and younger by 98.1 s with 128. The two rules differ in
-the rate weight, in the number of estimates and in the poll bound.
+the rate weight, the number of estimates, the poll bound and use of the waiting sample's age.
 
 **Rate weight and second estimate (`MODEL`, iteration 088, second plan).** All
 Clients answer, and each cell gives the normalized age and the age in seconds.
@@ -817,16 +816,21 @@ values above. [Summary](../../logs/test/iteration-088-second-summary.txt)
 Without a duty limit the rate weight lowered the normalized age and raised the
 age in seconds in all three scenarios. It made up 61 to 86 % of the difference
 in normalized age between Freshness Mode and `WF_SILENT_LOSS`. At 1 % duty it
-had no detected effect. Two estimates without the weight were better than one in
-3 of 12 comparisons, worse in 4 and inconclusive in 5. The rules also differ in
+had no detected effect. After adjustment, two estimates without the weight
+were better than one in 3 of 12 comparisons, worse in 4 and inconclusive in 5. The rules also differ in
 the age of the waiting sample, so a benefit of the second estimate is not shown.
 At 1 % duty with 64 and 128 Clients Freshness Mode was older in seconds than
-`WF_SILENT_LOSS`, by 103 and 174 s.
+`WF_SILENT_LOSS`, by 103 and 174 s. For normalized age, the unadjusted
+95 % paired intervals were +0.478 ± 0.461 periods with 64 Clients and
++0.797 ± 0.654 with 128. Both favored `WF_SILENT_LOSS`. The adjusted
+p-values were 0.78 and 0.60, respectively.
 
 **Possible sources of the gain.** Equation 7 gives the size of two idealized
 effects at one common poll rate. The column "Poll rate" is the change of
 Equation 5 from the poll rate of Rotation Mode to that of Freshness Mode.
-The gain and poll rates come from the model. The other values are analytical.
+The gain and poll rates come from the model. Spacing and allocation are
+analytical. The last column compares the reference in Equation 6 with the
+modeled age of Freshness Mode.
 At 1 % duty with 64 or 128 Clients:
 
 | Periods, SF | Freshness Mode below Rotation Mode | Spacing | Allocation | Poll rate | Reference below Freshness Mode |
@@ -984,8 +988,9 @@ and with unequal periods the weight decides the result: `FR_UNIFORM` was older
 than Rotation Mode in 11 of the 18 scenarios. At 1 % duty with 64 or 128 Clients
 it was younger than Rotation Mode in all 16. The limit in Equation 4 is a
 candidate explanation. The 27 to 91 samples per poll are means over Clients.
-The slowest Client had as few as 2.2 samples per poll. The record lacks the
-rates of individual Clients.
+For the slowest Client this estimate was as low as 2.2 samples per poll,
+using the mean Rotation Mode poll interval. The record lacks rates for
+individual Clients.
 
 With adaptive SFs the weight lowered the age in 9 of 14 distinct scheduling
 scenarios, by 5.5 to 28.3 points, was inconclusive in 3 and raised it in 2: at
@@ -1021,10 +1026,10 @@ study.
 | Some Clients may be off for hours | Freshness Mode, but Rotation Mode with about 16 Clients and no duty limit | An absence of 6 h made the others older only with 16 Clients, and after the return they were younger in all eight scenarios. |
 | The reporting periods are known | Neither uses them yet | `MW_PERIOD` had the lower age in all six scenarios. |
 | About 16 Clients with random reports and light load | Rotation Mode | Freshness Mode was 1.2 and 1.9 % older. |
-| A duty limit with many Clients | Neither | The data are tens of periods old at 1 % duty with 64 or 128 Clients, and `ALOHA` had a much lower age in the earlier nominal-duty model. The scheduled frame gives an acknowledgment, a signed schedule and a bound on the wait. |
+| A duty limit with many Clients | Neither | The data are tens of periods old at 1 % duty with 64 or 128 Clients, and `ALOHA` had a much lower age in the earlier nominal-duty model. The scheduled frame gives an acknowledgment, a signed schedule and a bound on the wait in sent frames. |
 
 Rotation Mode stays the default, because Clients that stay absent do not take
-extra polls and its longest wait is short.
+extra polls and its longest wait is shorter.
 
 ### Results against the method
 
@@ -1048,10 +1053,10 @@ over longest-age-first in 17 of 18 scenarios. Changing periods remain untested.
 The firmware cannot yet use configured periods.
 
 In the three distinct nominal-duty scenarios of iteration 066, `ALOHA` kept
-younger data than Freshness Mode. Two studies of threshold ALOHA point
-the same way. It can have a lower age under a duty limit without feedback in simulation [27], and it
-had fresher data without feedback in one implementation with LoRa nodes [28].
-The comparison with a scheduled frame comes only from our model. A likely reason
+younger data than Freshness Mode. Separate studies compared threshold ALOHA
+with and without feedback. Under a duty limit, the version without feedback
+had lower age in a simulation [27] and in a LoRa implementation [28].
+The comparison with a scheduled frame comes from the iteration 066 model. A likely reason
 is that in `ALOHA` each Client spends its own budget, while every scheduled
 frame spends that of the one Gateway. Other networks and bursts of interference
 were not tested for `ALOHA`.
@@ -1072,7 +1077,7 @@ modeled earlier, and each missed a criterion set before the test
 |---|---|---|
 | Construct | Division by the period gives fast Clients more weight, and the index favors the same Clients. The mean hides long gaps. | The longest gap, the oldest Client and the time above twice the period are reported beside the mean. |
 | Construct | The model and the host tests keep only the newest sample. The stock firmware queues samples in order. | With a queue the delivered sample can be older than modeled. |
-| Internal | The modes differ in ranking and in packing. | `LRP_SKIP` shows the part of skipping, and `FR_UNIFORM` the part of the rate weight. The second estimate, the poll bound and the age of the waiting sample are not separated. |
+| Internal | The modes differ in ranking and in packing. | `LRP_SKIP` combines recent-poll ordering and skipping. `FR_UNIFORM` changes the rate weight. The second estimate, the poll bound and the age of the waiting sample are not separated. |
 | Internal | The channel uses the decode thresholds that the SF rule assumes. `FIXED_LINK` starts with the true link margin. | Results on SF rules are favorable to these rules. The fixed-SF grid does not depend on them. |
 | Internal | Model and firmware share the reservation and airtime code. | An error in that code would not show. |
 | Internal | The engine loses every packet that starts early, see below. | Its results with random launch errors do not describe the protocol. |
@@ -1103,11 +1108,10 @@ MEASURED.
 
 ## 10. Feasibility for an industrial installation
 
-The functions work in host tests of the firmware code. This is consistent with
-an experimental proof of concept of the critical functions, level 3 in the
-[NASA definition](https://esto.nasa.gov/trl/). Level 4 is open. It would need an
-integrated network of several live Clients in the laboratory, with limits set
-before the test.
+Host tests exercise the critical firmware functions. Laboratory validation
+of the radio system needs an integrated network with live Clients and
+performance limits fixed before testing. Those measurements are still open.
+[NASA technology readiness definitions](https://esto.nasa.gov/trl/)
 
 | Limit | Value | Class |
 |---|---|---|
@@ -1117,13 +1121,14 @@ before the test.
 | Sweep, 128 Clients at SF7 | 645 s without a duty limit. At 1 % duty 15,956 s nominal, 18,060 s for planning | `ANALYTICAL` |
 | Sweep, 128 Clients at SF10 | 1,920 s without a duty limit. At 1 % duty 43,857 s nominal, 53,760 s for planning | `ANALYTICAL` |
 | SF10 Clients polled once in 8 h at 1 % duty, one full exchange each | 84 by airtime alone, 68 with the planning interval of 420 s | `ANALYTICAL` |
-| Power without a duty limit | −1.3 dBm EIRP, the far-field equivalent of the limit of 50 mV/m at 3 m, rounded down | Computed from the rule |
+| Power in the modeled US profile | −1.3 dBm EIRP, the rounded-down far-field equivalent of 50 mV/m at 3 m | Computed from 47 CFR § 15.249 |
 | Range, energy, launch timing | NOT MEASURED | none |
 
 The nominal interval divides the transmit time by the limit. The planning
 interval also keeps the 2 s reserve and counts whole frames in each window.
 [Service intervals](../en/RF_PROFILES.md#schedule-feasibility),
-[planner log](../../logs/test/iteration-077-model.log)
+[planner log](../../logs/test/iteration-077-model.log) ·
+[47 CFR § 15.249](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/section-15.249)
 
 The profile without a duty limit allows frequent polls at very low power, and
 the profile with more power allows few polls. The results do not show that 128
@@ -1161,7 +1166,7 @@ check on the predicted trace.
 
 The script that replays the logged inputs does not exist yet. At 1 % duty about
 nine full exchanges fit in an hour, so 600 of them would take about 67 h. Frames
-that poll only absent Clients end after the Beacon and use less airtime, so the
+that poll only absent Clients end after the Request slots and use less airtime, so the
 run can be shorter. Its duration needs its own prediction.
 
 This study cannot show an age gain, capacity, fairness, range in a plant, power
@@ -1175,8 +1180,9 @@ procedures](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
 In the model, choosing the Clients of each frame from earlier poll results gave
 a lower mean age than a rotation in 46 of 48 scenarios, at the price of a
 longest wait of about twice that of the rotation. The rate weight helped mainly
-when reporting periods differed and no duty limit applied, and there it raised
-the age in seconds. A benefit of the second estimate is not shown. Clients that
+when reporting periods differed and no duty limit applied. It raised the age
+in seconds in all three no-duty scenarios of the second plan. The benefit
+of the second estimate remains unverified. Clients that
 stayed absent made the data of the others older than with the rotation in 8 of
 18 nominal scenarios, 7 with the reserve. An absence of 6 h did so only with 16
 Clients, and after the return the rule recovered. A rule that knows the
@@ -1238,8 +1244,7 @@ of each work.
 31. A. Jain, M. A. Haque, A. Saifullah, and H. Zhang, "Burst-MAC: A MAC Protocol for Handling Burst Traffic in LoRa Network," in *Proc. IEEE Real-Time Syst. Symp. (RTSS)*, 2024, pp. 148–160. [DOI](https://doi.org/10.1109/RTSS62706.2024.00022).
 32. I. H. Hashim, A. A. Al-Shammaa, A. N. Fadhel, and H. K. Rumuh, "A Novel Adaptive TDMA Protocol for Enhanced Collision Avoidance and Latency Reduction in LoRaWAN Networks," *Int. J. Comput. Netw. Appl.*, vol. 13, no. 1, pp. 131–144, 2026. [DOI](https://doi.org/10.22247/ijcna/2026/07).
 33. A. Triantafyllou, D. Zorbas, and P. Sarigiannidis, "Time-Slotted LoRa MAC with Variable Payload Support," *Comput. Commun.*, vol. 193, pp. 146–154, 2022. [DOI](https://doi.org/10.1016/j.comcom.2022.06.043).
-34. H. Alahmadi, F. Bouabdallah, A. Al-Dubai, and B. Ghaleb, "A Novel Autonomous Adaptive Frame Size for Time-Slotted LoRa MAC Protocol," *IEEE Trans. Ind. Informat.*, vol. 20, no. 10, pp. 12284–12293, Oct. 2024. [DOI](https://doi.org/10.1109/TII.2024.3417308).
+34. H. Alahmadi, F. Bouabdallah, A. Al-Dubai, and B. Ghaleb, "A Novel Autonomous Adaptive Frame Size for Time-Slotted LoRa MAC Protocol," *IEEE Trans. Ind. Informat.*, vol. 20, no. 10, pp. 12284–12293, Oct. 2024. [DOI](https://doi.org/10.1109/TII.2024.3417308). [Accepted manuscript](https://napier-repository.worktribe.com/preview/3684741/The%20paper.pdf).
 35. W. S. Jeon and D. G. Jeong, "Adaptive Uplink Rate Control for Confirmed Class A Transmission in LoRa Networks," *IEEE Internet Things J.*, vol. 7, no. 10, pp. 10361–10374, Oct. 2020. [DOI](https://doi.org/10.1109/JIOT.2020.2986494). Abstract only.
 36. A. Farhad, G.-R. Kwon, and J.-Y. Pyun, "Mobility Adaptive Data Rate Based on Kalman Filter for LoRa-Empowered IoT Applications," in *Proc. IEEE CCNC*, 2023, pp. 321–324. [DOI](https://doi.org/10.1109/CCNC51644.2023.10060330). Abstract only.
-37. P. Whittle, "Restless Bandits: Activity Allocation in a Changing World," *J. Appl. Probab.*, vol. 25, no. A, pp. 287–298, 1988. [DOI](https://doi.org/10.2307/3214163).
-38. C. H. Papadimitriou and J. N. Tsitsiklis, "The Complexity of Optimal Queuing Network Control," *Math. Oper. Res.*, vol. 24, no. 2, pp. 293–305, 1999. [DOI](https://doi.org/10.1287/moor.24.2.293).
+37. P. Whittle, "Restless Bandits: Activity Allocation in a Changing World," *J. Appl. Probab.*, vol. 25, no. A, pp. 287–298, 1988. [DOI](https://doi.org/10.2307/3214163). Abstract only.
