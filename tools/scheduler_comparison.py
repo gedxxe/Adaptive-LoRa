@@ -39,7 +39,7 @@ BURST = BURST_START / (BURST_START + 1 - BURST_STAY)
 SHADOW = [(x / 10, math.exp(-(x / 10) ** 2 / 2)) for x in range(-35, 36)]
 SHADOW_SUM = sum(w for _, w in SHADOW)
 # Assumed time from the start of a frame to the end of an accepted DATA packet. First attempts of the
-# model end after 4.6 to 5.7 s, retries later.
+# model end after 3.2 to 5.5 s when no Request SF is raised, retries later.
 FRAME_DELAY_S = 5.0
 
 MASK = (1 << 64) - 1

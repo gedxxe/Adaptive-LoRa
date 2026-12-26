@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Archive the runs of the iteration 088 plan and print its registered tests.
+"""Archive the runs of the iteration 088 plan and print its planned tests.
 
     python -m tools.experiments.runner tools/experiments/configs/iteration_088_baselines.json --out .pio/exp/088
     python -m tools.baseline_study archive .pio/exp/088

@@ -11,7 +11,9 @@ These commands read `logs/test` and run no model. Each takes less than five seco
 | Result | Command | Expected output |
 |---|---|---|
 | Every comparison of the two modes, with intervals | `python -m tools.experiments.report_tables` | One part for each research question and model. `test_experiment_report_tables.py` pins the quoted values. |
-| Closed form against the model, fixed SFs | `python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-runs.csv.gz` | The second part of `iteration-088-grid-report.log` |
+| Closed form against the model, fixed SFs | `python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-runs.csv.gz` | The values of the second part of `iteration-088-grid-report.log`. The script now also prints the `MAX_AGE` lines and the table of possible sources, and it names the largest bound of the run. The log gives a least poll rate of 0.1 % for SF7 where the script gives −0.1 %. |
+| Baselines and absent Clients | `python -m tools.baseline_study summary` | `iteration-088-baselines-summary.txt`, byte for byte |
+| Rate weight, return of absent Clients, transmit reserve | `python -m tools.second_study summary` | `iteration-088-second-summary.txt`, byte for byte |
 | All scheduling and SF rules, adaptive SFs | The two commands below | `iteration-066-results-summary.txt`, byte for byte |
 | State machines on the host | `python tools/experiments/host/parse_hostexp.py logs/test/iteration-066-host-full.log --runs runs.csv --summary summary.csv` | `iteration-066-host-runs.csv` and `iteration-066-host-summary.csv`, byte for byte |
 | Claim matrix | `python -m tools.experiments.claims --check` | No output, exit code 0 |
@@ -25,14 +27,17 @@ python -m tools.experiments.summarize .pio/replay066
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
-| Fixed SFs, 48 scenarios | `python tools/freshness_model.py --seeds 1-20 --jobs 3 --raw grid.csv` | 22 min with three jobs | The rows of `iteration-088-grid-runs.csv.gz` in another order, except for the host times. `--nominal-airtime` leaves out the 2 s transmit reserve. It then gives the rows of `iteration-087-slot-times-raw.csv.gz`. |
+| Fixed SFs, 48 scenarios | `python tools/freshness_model.py --seeds 1-20 --jobs 3 --raw grid.csv` | 22 min with three jobs | The rows of `iteration-088-grid-runs.csv.gz` in another order, except for the host times. `--nominal-airtime` leaves out the 2 s transmit reserve. It then gives the rows of `iteration-087-slot-times-raw.csv.gz`, which holds three of the eight rules. |
 | The same, 336 h | `python tools/freshness_model.py --seeds 1-20 --jobs 3 --hours-scale 2 --policies ROTATION FRESHNESS --only 128:ID_920_923:TWO_CLASS:SF7 128:ID_920_923:TWO_CLASS:MIXED 128:ID_920_923:POISSON:MIXED --raw steady.csv` | 1 min with three jobs | The rows of `iteration-088-steady-runs.csv.gz` |
 | Adaptive SFs, 1 % duty, 128 Clients | `python -m tools.experiments.runner tools/experiments/configs/iteration_073_rotation_freshness.json --out .pio/exp/073 --jobs 2` | 4 s | `stats.csv` with the means and intervals of `iteration-073-model-stats.csv` |
 | Population and restart | `python -m tools.experiments.runner tools/experiments/configs/iteration_076_duty_population.json --out .pio/exp/076 --jobs 2` | 5 s | `stats.csv` with the means and intervals of `iteration-076-model-stats.csv` |
 | Adaptive SFs, the four plans of iteration 066 | The commands below | 25 min in the first recorded run, not repeated here | The archive in `iteration-066-experiments` |
 | Airtime capacity of one deployment | `python tools/model_multiclient.py --profile ID_920_923 --registered 128 --payload-bytes 32 --sf 10 --max-service-s 28800` | 1 s | `Deployment rejected`, 53,760 s needed, exit code 1 |
 | Capacity options | `python tools/secure_rotation_model.py --capacity --seed 42 --frames 5760` | 4 s | One seed. The random order comes from the C++ library, so another compiler gives other values. |
-| Selection time | `python tools/freshness_model.py --bench 2000` | 8 s | Depends on the host. The recorded values are in `iteration-058-selection-bench.log`. |
+| Baselines, 24 scenarios | `python -m tools.experiments.runner tools/experiments/configs/iteration_088_baselines.json --out .pio/exp/088 --jobs 2` | Not repeated here | The rows of `iteration-088-baselines-runs.csv.gz` after `python -m tools.baseline_study archive .pio/exp/088`, which writes to `logs/test` |
+| Weight, return and reserve | The commands at the top of [second_study.py](../../tools/second_study.py) | Not repeated here | The three files `iteration-088-weight-runs.csv.gz`, `-return-` and `-reserve-`, which the commands write to `logs/test` |
+| Groups of the two-board study | `python tools/bench_selector.py` | 3 s | `iteration-088-bench-selector.log`, byte for byte |
+| Selection time | `python tools/freshness_model.py --bench 2000` | 20 s | Depends on the host. The recorded values are in `iteration-058-selection-bench.log`. |
 
 ```sh
 for plan in eval_scheduling eval_sf_policy eval_robustness validation; do
@@ -67,14 +72,17 @@ The first command compares the SVG figures with their source, the second the plo
 | Fixed SFs | 1–20. Seeds 1–10 also set the saturation guard and the cost divisor. | 20 |
 | Evaluation plans | From 1000 | 10 to 60 in steps of 10 |
 | Validation plan | From 2000 | 10 to 60 in steps of 10 |
+| Iteration 068, two plans | From 1000 and from 1060 | 20 to 60 in steps of 10 |
 | Iterations 073 and 076 | 1900–1909 and 2600–2609 | 10 |
+| Iteration 088, baselines and their repeat with the reserve | 2700–2739 | 40 |
+| Iteration 088, weight and return | 2800–2839 | 40 |
 | State machines | 1000–1009 | 10 |
 
 The two modes get the same sources, links and channel draws at each seed. The analysis uses the difference for each seed.
 
 A plan with 10 to 60 replications stops for a scenario when the half-width of every 95 % interval is at most 5 % of the reference mean. Intervals and p-values are not corrected for this stopping rule.
 
-The interval is a two-sided 95 % Student t interval of the paired differences. The bootstrap interval resamples seeds. The test is a two-sided Wilcoxon signed-rank test, exact up to 25 differences that are not zero. The Holm adjustment covers all metrics, scenarios and contrasts of one family in a plan. For the fixed-SF grid it covers the 48 scenarios. The effect size `$`d_z`$` is the mean difference divided by the standard deviation of the differences. A result whose interval includes zero counts as inconclusive.
+The interval is a two-sided 95 % Student t interval of the paired differences. The bootstrap interval resamples seeds. The test is a two-sided Wilcoxon signed-rank test, exact up to 25 differences that are not zero. The Holm adjustment covers all metrics, scenarios and contrasts of one family in a plan. For the fixed-SF grid it covers the 48 scenarios of one comparison: Freshness Mode against Rotation Mode, or against `FR_UNIFORM`. The table of six rules against Freshness Mode uses one family of 288 tests. The baseline study has 336 tests for each metric, the weight and return plans 144 tests together, and the repeat with the reserve 36 for each metric. The effect size `$`d_z`$` is the mean difference divided by the standard deviation of the differences. A result whose interval includes zero counts as inconclusive.
 
 <a id="artifacts"></a>
 ## Files of a run

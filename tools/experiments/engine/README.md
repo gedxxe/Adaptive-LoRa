@@ -113,7 +113,8 @@ retries and airtime admission. No policy switches off all learning.
 - **Clients.** They keep the newest sample until the Request leaves.
 - **Launch.** A packet is lost when its jitter and drift leave the
   production launch window.
-- **Airtime.** Each packet is charged at its own launch time. Without
+- **Airtime.** Each packet is checked at its own launch time and charged when
+  it ends. Without
   `tx_watchdog_reserve` a limited role sends more than the firmware would.
   The archived plans before iteration 088 ran without it. The accountant starts with a full budget charged,
   also after a restart.
