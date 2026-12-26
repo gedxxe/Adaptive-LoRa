@@ -49,12 +49,14 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `control_loss` | 0 to 0.9, extra loss of Beacon, Grant and bitmap | `0` |
 | `clock_drift_ppm`, `timing_jitter_us` | 0 to 500, and 0 to 100000 (standard deviation of the launch time) | `0`, `0` |
 | `gateway_restarts`, `client_restarts` | `none` or `at:<h>,<h>`, `none` or `rate:<per Client per day>` | `none` |
+| `absent_clients` | `none`, `<count>:<start h>` or `<count>:<start h>:<return h>`. The seed draws the Clients. They stay registered, but no packet passes. A returned Client boots again and needs `client_restarts` `none`. | `none` |
+| `tx_watchdog_reserve` | `1` keeps the 2 s of the TX watchdog free at every frame and packet admission, as the firmware does | `0` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `trace` | `0`, `1` | `0` |
 
-`request_boost_metrics` and `duty_metrics` (`0` or `1`) are plan keys that
-add an extra CSV file. [config.py](../config.py) holds the checks.
+`request_boost_metrics`, `duty_metrics`, `live_metrics` and
+`silence_metrics` (`0` or `1`) each add an extra CSV file. [config.py](../config.py) holds the checks.
 
 ## Policies
 
@@ -84,6 +86,11 @@ Access policies:
 | `EDF_DEADLINE` | adapted | Smallest provisioned deadline minus that time |
 | `MAX_NORM_AGE` | adapted | That time divided by the provisioned period |
 | `ALOHA` | adapted | No schedule. One attempt for each sample at a random time within its next period, on one SF, without Request, Grant or acknowledgment. Fixed SF only. |
+| `LRP_SKIP` | inspired | Most sent frames since the last poll. A Client that does not fit is skipped. |
+| `MW_PERIOD` | adapted | Max-Weight index of Kadota and Modiano with the provisioned period. It is told which Clients are absent. |
+| `QUEUE_GREEDY` | inspired | Largest expected decrease of the normalized age. It reads the true queues, which no Gateway can do. |
+| `FRESHNESS_SILENT_LIMIT` | inspired | Freshness Mode with index 0 for a Client after 3 unanswered polls and 2,700 s without a Request |
+| `WF_SILENT_LOSS` | adapted | WiFresh index with one success estimate. Silence counts as a loss. |
 
 All ranked policies use the production packing and the same calendar,
 retries and airtime admission. No policy switches off all learning.
@@ -106,9 +113,9 @@ retries and airtime admission. No policy switches off all learning.
 - **Clients.** They keep the newest sample until the Request leaves.
 - **Launch.** A packet is lost when its jitter and drift leave the
   production launch window.
-- **Airtime.** Each packet is charged at its own launch time. The driver
-  headroom of the firmware is not modeled, so duty results are not
-  firmware throughput. The accountant starts with a full budget charged,
+- **Airtime.** Each packet is charged at its own launch time. Without
+  `tx_watchdog_reserve` a limited role sends more than the firmware would.
+  The archived plans before iteration 088 ran without it. The accountant starts with a full budget charged,
   also after a restart.
 - **Restarts.** A Gateway restart clears histories, cursor and SF state. A
   Client restart clears its sample and its timing.
@@ -151,3 +158,17 @@ applicable, never zero.
 `app_delivery_ratio`, `aoi_mean_s`, `aoi_norm_mean`, `peak_aoi_mean_s`,
 `deadline_miss_ratio`, `gap_max_s`, `first_delivery_s`, `sf_changes`,
 `tx_s_per_h`.
+
+### Extra files
+
+`live.csv` leaves out the absent Clients: `live_aoi_norm_mean`,
+`live_age_p95_norm` over all their time, `live_gap_max_s` with both window
+edges, `live_delivery_ratio`, and `absent_position_share`, the share of
+polls that absent Clients got.
+
+`silence.csv` describes an absence that ends: `others_age_during_norm` and
+`others_age_after_norm` for the Clients that stay, over the absence and an
+equally long time after it, `return_delay_mean_s` and `return_delay_max_s`
+to the first delivery, `clients_not_returned`, and `live_silent_share`, the
+share of decisions in which `FRESHNESS_SILENT_LIMIT` takes a live Client for
+an absent one.
