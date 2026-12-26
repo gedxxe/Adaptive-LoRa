@@ -17,7 +17,7 @@ provisioning.
 | Board profile | With the build environment | `include/board_profile.h` | SX1262 pins, SPI clock, TCXO, regulator, PA overcurrent limit, RF band, TX power range |
 | Build option | With an option build | [Build options](#build-options) | Scheduler, ADR rule, fixed-SF baseline, SF options, default workload, loop watchdog |
 | Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
-| Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0 (ADR-071). [Session recovery](OPERATIONS.md) |
+| Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md) |
 | Negotiated | Every frame, in signed wire-v7 packets | Beacon and Grant | Frame period, byte limit of each roster position, DATA SF |
 | Runtime | While running | Serial console | `status`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
 
@@ -36,8 +36,8 @@ provisioning.
 | Antenna gain | `antenna-gain-dbi` | dBi, one decimal | −10.0 to 30.0 | 0.0 | From the antenna data sheet or a measurement |
 | Feeder loss | `feeder-loss-db` | dB, one decimal | 0.0 to 30.0 | 0.0 | Cable, connectors and attenuators between radio and antenna |
 | Band filter | `band-filter` | | `none`, `fitted` | `none` | Declaration of the operator. The firmware logs it and does not check it. |
-| Payload ceiling | `payload-bytes` | B | 1–64 | 32 | Gateway: DATA bytes reserved per position and announced in the Beacon. Client: its largest payload and the largest ceiling it accepts. One value per network. |
-| Workload | `workload` | | `application`, `synthetic` | `synthetic`, or `application` with `ADAPTIVE_LORA_SECURE_APP_ONLY` | Client only. `synthetic` queues a 32 B bench sample each report interval. `application` sends only what the application submits. |
+| Payload ceiling | `payload-bytes` | B | 1–64 | 32 | Gateway: DATA bytes reserved per position and announced in the Beacon. Client: its largest payload and the largest ceiling it accepts. One value per network. [Record delivery](#delivery-mode) needs at least 7 B. |
+| Workload | `workload` | | `application`, `synthetic` | `synthetic`, or `application` with `ADAPTIVE_LORA_SECURE_APP_ONLY` | Client only. `synthetic` queues a bench sample each report interval: 32 B, or the ceiling minus 6 B with record delivery if that is smaller (26 B at the default ceiling). `application` sends only what the application submits. |
 
 The credential record holds the registry size (1–128), the credential
 generation, the keys and, in format `AL08`, a digest of the network
@@ -62,7 +62,7 @@ Rules across fields:
 | `unsupported_schema` | The schema does not match the record size, or is newer than 3 |
 | `rf_profile_missing` | A valid record without a regional profile, such as every schema 1 or 2 record |
 | Other `rf_*` reasons, `invalid_antenna_gain`, `invalid_feeder_loss` | The record fails its regional profile on this board. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `schedule_gateway_frame_exceeds_access_rule`, `schedule_client_frame_exceeds_access_rule` | One frame needs more transmit time than the profile allows. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility) |
+| `schedule_gateway_frame_exceeds_access_rule`, `schedule_client_frame_exceeds_access_rule` | The largest frame plus the 2 s watchdog exceeds the transmit time that the profile allows. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility) |
 | `invalid_role`, `invalid_network_id`, `invalid_node_id`, `invalid_gateway_id`, `invalid_hello_interval`, `invalid_frequency`, `invalid_tx_power`, `invalid_payload_ceiling`, `invalid_workload` | A field outside its range |
 | `invalid_rf_profile`, `invalid_band_filter` | The console does not know this value |
 | `gateway_id_mismatch`, `client_id_conflict`, `client_outside_registry` | The role, the IDs and the registry disagree |
@@ -147,7 +147,8 @@ event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=1
 event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=36000000,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
 ```
 
-`sf_policy` is `gateway_grant` on a Client and the ADR rule on a Gateway.
+`sf_policy` is `gateway_grant` on a Client, the ADR rule or `FIXED_SF` on a
+Gateway, and `inactive` while an error keeps the radio off.
 [Airtime accounting](RF_PROFILES.md#airtime-accounting) explains `AIRTIME`.
 The Gateway's `SCHEDULE_CONFIG` adds the frame period, the registry size,
 the scheduler, the ADR rule and the SF options. `STATUS` reports the
@@ -224,10 +225,11 @@ under `US_FCC_15_249` at −5 dBm, and eight application Clients under
 `ID_920_923` at 921.5 MHz. Both assume a 2.0 dBi antenna. Confirm the
 frequency, EIRP and airtime for the site first.
 
-Without `--profile`, the options `--frequency-khz`, `--tx-power-dbm`,
-`--rf-profile`, `--antenna-gain-dbi` and `--feeder-loss-db` are required,
-and `--payload-bytes`, `--workload`, `--band-filter` and `--revoke` are
-optional. The tool refuses network options together with `--profile`.
+Without `--profile`, the options `--clients`, `--frequency-khz`,
+`--tx-power-dbm`, `--rf-profile`, `--antenna-gain-dbi` and
+`--feeder-loss-db` are required, and `--payload-bytes`, `--workload`,
+`--band-filter` and `--revoke` are optional. The tool refuses network
+options together with `--profile`.
 
 ## Delivery mode
 
@@ -250,9 +252,12 @@ sending.
 
 Before a return to a firmware without record delivery, switch all boards to
 `off` in this order. Keep the new partition table and NVS, and use the older
-application image only if its application offsets are the same. A new
-credential generation or node ID cannot send the stored records of the old
-one. Flash timing, wear and power-loss recovery on the board are NOT
+application image only if its application offsets are the same. Send all
+stored records before you install a new credential generation or change the
+network, node or Gateway ID. Stored records of the old identity stop the
+board with `delivery_store_unavailable`. With an empty queue the board
+starts, but in the default mode `on`, so set `off` again if the network uses
+it. Flash timing, wear and power-loss recovery on the board are NOT
 MEASURED.
 
 ## Build options
@@ -267,7 +272,7 @@ with the same options and record them with the run.
 | Macro | Values | Default | Effect | Serial status |
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_SCHEDULER` | `0`, `1` | `0` | Group selection on the Gateway: `0` Rotation Mode, `1` Freshness Mode (ADR-075). [Rotating schedule](SCHEDULED_LINK.md#rotating-schedule) | `scheduler=ROTATION` or `FRESHNESS` |
-| `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` | `0`, `1`, `2` | `0` | Experimental, needs `ADAPTIVE_LORA_SCHEDULER=1`. When the duty-cycle limit binds, the index is divided by the signed control airtime: `1` with the squared age, `2` with the age. | None of its own |
+| `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` | `0`, `1`, `2` | `0` | Experimental, needs `ADAPTIVE_LORA_SCHEDULER=1`. It acts when the remaining duty-cycle time is short, and then changes [which group is sent](#duty-cycle-pricing): `1` counts the decrease in squared age, `2` the decrease in age. | None of its own |
 | `ADAPTIVE_LORA_ADR_RULE` | `0`, `1`, `2` | `0` | SF rule: `0` delivery window (Algorithm 3), `1` EWMA margin, `2` Kalman margin. [ADR rules](SCHEDULED_LINK.md#adaptation-and-recovery) | `adr_rule=LEGACY`, `MARGIN_EWMA` or `MARGIN_KALMAN` |
 | `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | The Gateway grants every DATA slot at SF7, as a baseline | `adr_rule=FIXED_SF` |
 | `ADAPTIVE_LORA_REQUEST_SF_START` | `0`, `1` | `0` | A session without accepted DATA starts a trial at the lowest DATA SF that its first Request margin supports. It depends on the offset between Request and DATA SNR, which is not calibrated (ADR-060). | `adr_options=request_sf_start` |
@@ -275,6 +280,18 @@ with the same options and record them with the run.
 | `ADAPTIVE_LORA_SF10_RETRY` | `0`, `1` | `0` | An SF10 trial survives one loss when the Request margin supports SF10 (ERR-095) | `adr_options=sf10_retry` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default workload for schema 1 records and console staging. The workload of a schema 2 or 3 record wins. | `workload=application`, `auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
+
+<a name="duty-cycle-pricing"></a>
+
+**Duty-cycle pricing.** It acts when the remaining duty-cycle time is below
+that of five eight-Client frames, for a 1 h window. Positions keep the order
+of Freshness Mode: overdue first, then by gain. The Gateway adds them one by
+one while the group fits the frame and the remaining time, and scores each
+group so far. The score is the sum of the gains divided by the expected
+Gateway transmit time: the Beacon, plus the probability that at least one
+Request arrives times the Grant and four bitmaps. The group with the most
+overdue positions wins, then the highest score. The airtime check of the
+whole frame and of each packet stays the same.
 
 Several SF options appear joined by `+`, for example
 `adr_options=request_sf_start+sf10_retry`. The default firmware reports

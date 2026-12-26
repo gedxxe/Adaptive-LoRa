@@ -23,7 +23,9 @@
 | `US_FCC_15_247_FHSS`，2 | 902–928 MHz | ≤ 500 kHz（20 dB） | 36 / 36 dBm，推导值 | 30 dBm，天线增益超过 6 dBi 时逐 dB 降低 | 20 秒内每信道 0.4 秒，至少 50 个信道 | `rf_hopping_required`：固件只用一个信道 |
 | `EU_868_SRD`，2 | 868.0–868.6 MHz | 信道位于频段内 | 16.1 / 16.1 dBm，推导值 | 无 | 1 小时内占空比 1 % | `rf_band_outside_board`：不在 902–928 MHz 射频版本内 |
 
-四行均标为已核实，即每项限值都有下文的出处。每条记录必须指定一个配置，没有默认配置。
+四行均标为已核实，即每项限值都有下文的出处。表中为固件保存的限值，下文条款可能允许其他组合：
+对于 § 15.247，固件把 500 kHz 上限与 50 信道规则一起保存，而法规中该规则适用于小于 250 kHz 的带宽。
+每条记录必须指定一个配置，没有默认配置。
 记录中的修订号较旧时，射频保持关闭。
 
 板卡默认值 915.0 MHz 和 +22 dBm 为暂定台架值。天线增益 0 dBi、馈线损耗 0 dB 并计入 1 dB 功率余量时，
@@ -43,7 +45,7 @@
 |---|---|---|
 | `ID_920_923` | 频段、信道宽度、EIRP、占空比 | Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024, Lampiran, Bab II angka 6, Tabel 1 nomor 2：End Node/SS ≤ 100 mW EIRP，Gateway/BS ≤ 400 mW EIRP，≤ 250 kHz，Uplink ≤ 1 %，Downlink ≤ 1 %。[postel.go.id](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf) |
 | `ID_920_923` | 占空比统计窗口 | 同一决定，Bab III angka 3 huruf c 引用 ETSI EN 300 220-1。V3.1.1 (2017-02) 第 5.4.1 和 5.4.2 条：除非另有规定，为 1 小时。[etsi.org](https://www.etsi.org/deliver/etsi_en/300200_300299/30022001/03.01.01_60/en_30022001v030101p.pdf) |
-| `ID_920_923` | 类别许可 | PM 2/2023 Pasal 11 要求使用满足技术标准的已认证设备。PM 2/2025 Pasal I angka 2 替换附件，Lampiran II bagian II nomor 2 保留 920–923 MHz 一行。[PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://jdih.komdigi.go.id/produk_hukum/view/id/949) |
+| `ID_920_923` | 类别许可 | PM 2/2023 Pasal 11 要求使用满足技术标准的已认证设备。PM 2/2025 Pasal I angka 2 替换附件，Lampiran II bagian II nomor 2 保留 920–923 MHz 一行。[PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://www.postel.go.id/downloads/40/20250208094700-permen_2025-02_perubahan_PM_Izin_Kelas_BN.pdf#page=12) |
 | `US_FCC_15_249` | 频段、场强 | 47 CFR (10-1-25 Edition) 15.249(a) 和 (c)：902–928 MHz，3 m 处 50 mV/m。远场中 EIRP = (E·d)²/30 = 0.75 mW = −1.25 dBm，向下取整为 −1.3 dBm。该换算不是法规原文，合规以场强测量为准。[§ 15.249](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) |
 | `US_FCC_15_249` | 其他限值 | § 15.249 未单独规定信道宽度、传导功率、驻留、占空比、跳频或先听后说（LBT）限值。§ 15.249(d) 规定带外发射。两种美国方案的设备授权：[§ 15.201](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-201.pdf)(b) |
 | `US_FCC_15_247_FHSS` | 信道数、驻留、宽度、功率、天线 | § 15.247(a)(1)(i)：20 dB 带宽小于 250 kHz 时，至少 50 个信道，20 秒内每信道 0.4 秒；250 kHz 至 500 kHz 时，至少 25 个信道，10 秒内 0.4 秒。§ 15.247(b)(2) 和 (b)(4)：至少 50 个信道时传导功率 1 W，天线增益超过 6 dBi 时逐 dB 降低。[§ 15.247](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf) |
@@ -110,7 +112,7 @@ SF5 和 SF6 使用 6.25 个同步符号且不含“+8”项。每种带宽都是
   最多多算一个桶，1 小时窗口为 56.25 秒。它可能提前拒绝发射。
 - **预留时间。** 发送报文前，驱动预留其标称空口时间和 2 秒发射看门狗时间。确认报文没有开始发射时，退回预留。
 - **计入时间。** 收到 TX_DONE 并进入待机后，驱动计入从启动调用到待机的时间，下限为标称空口时间，上限为预留时间。
-  超时或发射状态不确定时，保留全部预留。实际射频时长未实测（NOT MEASURED，ADR-094）。
+  超时或发射状态不确定时，保留全部预留，因此 `tx_us` 中每个这样的报文最多可含 2 秒并未发射的时间。实际射频时长未实测（NOT MEASURED，ADR-094）。
 - **帧。** 发送 Beacon 前，网关检查所选分组的 Beacon、Grant 和四个位图所需时间。发送 Request 前，
   客户端检查均为 SF10 的一次 Request 和四次 DATA 尝试。两者都另加 2 秒看门狗时间。时间不足时，
   网关跳过该起始时间，客户端保留样本。每个报文仍单独检查。
@@ -135,7 +137,8 @@ $`N_{\mathrm{tx}}=\lfloor(A_{\mathrm{lim}}-T_{\mathrm{wd}})/T_{\mathrm{tx}}\rflo
 $`(65\,\lceil T_{\mathrm{win}}/64\rceil+T_{\mathrm{frame}})/N_{\mathrm{tx}}`$，以微秒计，向上取整为 15 秒的倍数。
 
 下表为 `python tools/model_multiclient.py --regulatory` 的 MODEL 结果，采用轮换模式和 32 B 载荷。
-标称间隔为发射时间除以限值，规划间隔使用上述公式。
+标称间隔取三者中的最大值：没有限值时的一轮时长、每轮网关发射时间除以 1 % 占空比，以及 3,600 秒除以 36 秒内可容纳的
+最大客户端帧数。规划间隔取两者中较大者：上述公式的网关结果乘以每轮帧数，以及客户端结果。
 
 | 登记客户端 | DATA SF | 每轮帧数 | 每轮网关发射 | 无占空比限制时的间隔 | `ID_920_923`，标称 | `ID_920_923`，规划 |
 |---:|---|---:|---:|---:|---:|---:|
@@ -148,7 +151,7 @@ $`(65\,\lceil T_{\mathrm{win}}/64\rceil+T_{\mathrm{frame}})/N_{\mathrm{tx}}`$，
 | 128 | SF7–SF10 | 65 | 234.322 秒 | 975 秒 | 23,432 秒 | 27,300 秒 |
 | 128 | SF10 | 128 | 438.567 秒 | 1,920 秒 | 43,857 秒 | 53,760 秒 |
 
-这些间隔是同一客户端两次轮询之间的时间，不含丢包、故障和复位后的等待。只登记一个客户端时，
+这些间隔是同一客户端两次轮询之间的规划时间，不含丢包、故障和复位后的等待，也不保证在该时间内交付。只登记一个客户端时，
 受限于客户端自身的空口时间：其最坏帧需要 4.188 秒，每小时可容纳八帧。128 个 SF7 客户端在 16、32 和 64 B 下的间隔相同，
 因为签名控制帧占网关发射时间的主体。
 
@@ -212,8 +215,9 @@ Request 在 SF10 下需 0.739 秒，在 SF9 下需 0.411 秒。这些门限没�
 | 帧尾预留 | 300 ms | 假定 | 暂定 |
 | 硬件 TX 超时 | 2 秒 | 最长 DATA 1.108 秒 + 160 ms < 2 秒，构建期检查 | 计算 |
 
-客户端在每个接受的 Beacon 处重新取得时间参考，因此漂移只累积一个 15 秒帧。假定相对误差为 20 ppm 时，
-每帧为 0.3 ms，而接收半窗口为 80 ms。Beacon 检查对自上次接受 Beacon 以来的整个间隔假定 100 ppm，
+客户端只在接受某帧的 Beacon 之后使用该帧的时隙，因此时隙时间最多漂移一个 15 秒帧。假定相对误差为 20 ppm 时，
+漂移为 0.3 ms，而接收半窗口为 80 ms。对下一个 Beacon 的预测漂移更久，覆盖自上次接受 Beacon 以来的每一帧。
+Beacon 检查对该间隔允许 100 ppm，
 例如 400 秒后为 80 ms + 40 ms。时钟误差更大时，会拒收有效 Beacon，直到参考在一小时后失效。
 
 射频为半双工。TX_DONE 或出错之后，链路在下一次循环开始接收，启动失败时在 1 秒后重试。
