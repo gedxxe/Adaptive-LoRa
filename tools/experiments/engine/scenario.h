@@ -3,6 +3,7 @@
 
 #include "app/adr_policy.h"
 #include "common/protocol/multiclient_protocol.h"
+#include "common/radio/radio_transport.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -92,9 +93,10 @@ struct Scenario {
     uint16_t clients{};
     uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{};
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
-    bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{};
+    bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{}, silenceMetrics{};
     uint16_t absentClients{};
-    double absentFromS{};
+    double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
+    uint32_t txReserveUs{};
     regulatory::AccessRules gatewayRules{}, clientRules{};
     Traffic traffic{};
     PeriodMix periodMix{};
@@ -313,12 +315,6 @@ Scenario parseScenario(const std::string& path) {
 
     parseTraffic(file, s);
     parseChannel(file, s);
-    const auto gone = split(file.take("absent_clients", "none"), ':');
-    if (gone.size() == 2) {
-        s.absentClients = uint16_t(integer(gone[0], "absent_clients", 1, s.clients));
-        s.absentFromS = real(gone[1], "absent_clients", 0, 720) * kSecondsPerHour;
-        if (s.absentClients == s.clients) invalid("absent_clients", "one Client must stay");
-    } else if (gone.size() != 1 || gone[0] != "none") invalid("absent_clients");
     s.controlLoss = real(file.take("control_loss", "0"), "control_loss", 0, 0.9);
     s.clockDrift = real(file.take("clock_drift_ppm", "0"), "clock_drift_ppm", 0, 500);
     s.jitter = real(file.take("timing_jitter_us", "0"), "timing_jitter_us", 0, 100000);
@@ -334,10 +330,23 @@ Scenario parseScenario(const std::string& path) {
     if (c.size() == 2 && c[0] == "rate") s.restartsPerDay = real(c[1], "client_restarts");
     else if (c.size() != 1 || c[0] != "none") invalid("client_restarts");
 
+    const auto gone = split(file.take("absent_clients", "none"), ':');
+    if (gone.size() == 2 || gone.size() == 3) {
+        s.absentClients = uint16_t(integer(gone[0], "absent_clients", 1, s.clients));
+        s.absentFromS = real(gone[1], "absent_clients", 0, 720) * kSecondsPerHour;
+        if (gone.size() == 3) {
+            s.absentUntilS = real(gone[2], "absent_clients", 0, 720) * kSecondsPerHour;
+            if (s.absentUntilS <= s.absentFromS) invalid("absent_clients", "the return must follow the start");
+            if (s.restartsPerDay > 0) invalid("absent_clients", "a return needs client_restarts none");
+        }
+        if (s.absentClients == s.clients) invalid("absent_clients", "one Client must stay");
+    } else if (gone.size() != 1 || gone[0] != "none") invalid("absent_clients");
     if (file.has("aloha_sf")) s.alohaSf = uint8_t(integer(file.take("aloha_sf"), "aloha_sf", kBaseSf, phy::maxDataSf));
     s.captureDb = real(file.take("capture_db", "6"), "capture_db", 0, kMaxDb);
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
+    if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;
+    s.silenceMetrics = integer(file.take("silence_metrics", "0"), "silence_metrics", 0, 1) != 0;
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 

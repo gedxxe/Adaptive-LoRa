@@ -48,7 +48,9 @@ DUTY_METRICS = ("worst_client_norm_age", "duplicates", "beacon_s_per_h", "grant_
                 "retry_data_s_per_h_mean")
 LIVE_METRICS = ("live_aoi_norm_mean", "live_age_p95_norm", "live_gap_max_s", "live_delivery_ratio",
                 "absent_position_share")
-RUN_METRICS = set(RUN_COLUMNS[8:]) | set(REQUEST_BOOST_METRICS) | set(DUTY_METRICS) | set(LIVE_METRICS)
+SILENCE_METRICS = ("others_age_during_norm", "others_age_after_norm", "return_delay_mean_s", "return_delay_max_s",
+                   "clients_not_returned", "live_silent_share")
+RUN_METRICS = set(RUN_COLUMNS[8:]) | set(REQUEST_BOOST_METRICS) | set(DUTY_METRICS) | set(LIVE_METRICS) | set(SILENCE_METRICS)
 CLIENT_METRICS = ("aoi_norm_mean", "app_delivery_ratio")
 
 DEFAULTS = {
@@ -62,6 +64,7 @@ DEFAULTS = {
 ENERGY_KEYS = {"energy_tx_ma", "energy_rx_ma", "energy_v", "energy_source"}
 SCENARIO_KEYS = DEFAULTS.keys() | ENERGY_KEYS | {
     "request_boost_metrics", "duty_metrics", "live_metrics", "absent_clients",
+    "silence_metrics", "tx_watchdog_reserve",
     "model_duty_ppm", "deadline_mix", "burst_rate_factor", "burst_on_s", "burst_off_s",
     "aloha_sf", "capture_db",
 }
@@ -122,6 +125,7 @@ class Scenario:
     request_boost_metrics: bool = False
     duty_metrics: bool = False
     live_metrics: bool = False
+    silence_metrics: bool = False
 
 
 @dataclass(frozen=True)
@@ -298,11 +302,15 @@ def _scenario(base):
     _number(values["trace"], "trace", 0, 1, integer=True)
     if "request_boost_metrics" in values:
         _number(values["request_boost_metrics"], "request_boost_metrics", 0, 1, integer=True)
-    if "live_metrics" in values:
-        _number(values["live_metrics"], "live_metrics", 0, 1, integer=True)
+    for key in ("live_metrics", "silence_metrics", "tx_watchdog_reserve"):
+        if key in values:
+            _number(values[key], key, 0, 1, integer=True)
     if "absent_clients" in values:
-        _parts(f"absent:{values['absent_clients']}", "absent_clients",
-               {"absent": ((1, values["clients"] - 1, "integer"), (0, 720, "number"))})
+        hours = ((0, 720, "number"),) * (str(values["absent_clients"]).count(":") or 1)
+        times = _parts(f"absent:{values['absent_clients']}", "absent_clients",
+                       {"absent": ((1, values["clients"] - 1, "integer"), *hours[:2])})[1:]
+        if len(times) == 2 and (times[0] >= times[1] or values["client_restarts"] != "none"):
+            raise ValueError("absent_clients: the return must follow the start, with client_restarts none")
     if "duty_metrics" in values:
         _number(values["duty_metrics"], "duty_metrics", 0, 1, integer=True)
     for key, low in (("burst_rate_factor", 1), ("burst_on_s", 0), ("burst_off_s", 0), ("capture_db", 0)):
@@ -325,7 +333,8 @@ def _scenario(base):
     return Scenario(sha256(scenario_text.encode()).hexdigest(), scenario_text,
                     values["clients"], values["hours"], bool(values["trace"]), {},
                     bool(values.get("request_boost_metrics", 0)), bool(values.get("duty_metrics", 0)),
-                    bool(values.get("live_metrics", 0)))
+                    bool(values.get("live_metrics", 0)),
+                    bool(values.get("silence_metrics", 0)))
 
 
 def expand_scenarios(base, factors, blocks):

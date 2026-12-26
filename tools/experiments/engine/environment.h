@@ -144,9 +144,9 @@ public:
             nextBlock_ = nextTime(0, blockStarts_.exponential(kSecondsPerHour / s.blockRate));
     }
 
-    // The Client is off from this time on: no packet passes in either direction.
-    void remove(double from) { absentFrom_ = from; }
-    bool absent(double t) const { return t >= absentFrom_; }
+    // The Client is off in [from, until): no packet passes in either direction.
+    void remove(double from, double until) { absentFrom_ = from; absentUntil_ = until; }
+    bool absent(double t) const { return t >= absentFrom_ && t < absentUntil_; }
 
     void advance(const Scenario& s, double t) {
         if (t > 0) {
@@ -172,7 +172,7 @@ private:
     const double walkStep_;
     const bool prolonged_;
     bool bad_ = false;
-    double nextBlock_ = kNever, blockUntil_ = 0, margin_ = 0, absentFrom_ = kNever;
+    double nextBlock_ = kNever, blockUntil_ = 0, margin_ = 0, absentFrom_ = kNever, absentUntil_ = kNever;
 };
 
 bool heard(uint64_t seed, uint32_t frame, uint16_t client, uint64_t purpose, uint8_t sf, double snr) {

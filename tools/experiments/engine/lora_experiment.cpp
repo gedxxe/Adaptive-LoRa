@@ -85,8 +85,11 @@ struct Packet {
     bool sent() const { return end > start; }
 };
 
-Packet transmit(AirtimeAccountant& air, const Measure& measure, double at, uint32_t airUs, double stop, double& tx) {
-    if (at >= stop || !air.admit(micros(at), airUs)) return {};
+Packet transmit(AirtimeAccountant& air, const Measure& measure, double at, uint32_t airUs, double stop, double& tx,
+                uint32_t reserveUs = 0) {
+    if (at >= stop || !air.admit(micros(at), airUs + reserveUs)) return {};
+    // The firmware admits with the TX watchdog time and charges the real airtime at the end.
+    if (reserveUs) air.settle(micros(at) + airUs, airUs);
     const double end = at + seconds(airUs);
     const double until = std::min(end, stop);
     tx += measure.overlap(at, until);
@@ -101,13 +104,17 @@ public:
         nodes.reserve(s.clients);
         for (uint16_t i = 0; i < s.clients; ++i) nodes.emplace_back(s, sf, seed, i);
         if (s.liveMetrics) for (auto& node : nodes) node.stats.keepAges = true;
+        if (s.absentUntilS < kNever)
+            for (auto& node : nodes) node.stats.absence = {s.absentFromS, s.absentUntilS};
         if (s.absentClients) {
             std::vector<std::pair<double, uint16_t>> draw;
             for (uint16_t i = 0; i < s.clients; ++i) draw.emplace_back(Stream(seed, ABSENT_MEMBER, i).unit(), i);
             std::sort(draw.begin(), draw.end());
             for (uint16_t k = 0; k < s.absentClients; ++k) {
                 nodes[draw[k].second].absent = true;
-                nodes[draw[k].second].link.remove(s.absentFromS);
+                nodes[draw[k].second].link.remove(s.absentFromS, s.absentUntilS);
+                // A returning Client was switched off, so it boots again.
+                if (s.absentUntilS < kNever) nodes[draw[k].second].nextReset = s.absentUntilS;
             }
         }
         gateway.configure(s.gatewayRules, 0);
@@ -143,7 +150,8 @@ public:
     }
 
     Packet gatewayPacket(double at, uint32_t air, bool countReservation) {
-        const auto packet = transmit(gateway, measure, at, air, std::min(measure.end, nextGatewayRestart()), stats.gatewayTx);
+        const auto packet = transmit(gateway, measure, at, air, std::min(measure.end, nextGatewayRestart()), stats.gatewayTx,
+                                     s.txReserveUs);
         if (countReservation) stats.usedFromReservations += packet.duration();
         return packet;
     }
@@ -194,6 +202,11 @@ struct SelectionInput {
     std::array<uint8_t, kPopulationLimit> unanswered{};
     GatewayDutyBudget duty{};
 };
+
+bool silentClient(const SelectionInput& in, uint16_t p) {
+    const double heardAt = in.lastRequest[p] >= 0 ? in.lastRequest[p] : in.sessionStart;
+    return in.unanswered[p] >= kSilentPolls && in.time - heardAt >= kSilentSeconds;
+}
 
 struct Selected { Roster roster; Rotation next; };
 
@@ -341,9 +354,7 @@ private:
         for (uint16_t p = 0; p < count; ++p) {
             const auto e = freshnessEstimate(in.history[p], in.profiles[p], resolved[p], budget, in.frame, in.turn,
                                              revisit, sweep, params_);
-            const double heardAt = in.lastRequest[p] >= 0 ? in.lastRequest[p] : in.sessionStart;
-            const bool silent = in.unanswered[p] >= kSilentPolls && in.time - heardAt >= kSilentSeconds;
-            index[p] = silent || !std::isfinite(e.index) ? 0.0f : e.index;
+            index[p] = silentClient(in, p) || !std::isfinite(e.index) ? 0.0f : e.index;
             forced[p] = e.forced;
             order[p] = uint8_t(p);
         }
@@ -443,7 +454,8 @@ private:
         if ((access_ == Access::FR_GW_DUTY_RATIO || access_ == Access::FR_GW_DUTY_LINEAR) && e_.gateway.windowUs(0)) {
             const auto now = micros(t), window = e_.gateway.windowUs(0);
             constexpr auto buckets = AirtimeAccountant::kBucketsPerWindow;
-            input_.duty = gatewayDutyBudget(e_.gateway.availableUs(now), e_.gateway.limitUs(0),
+            const auto available = e_.gateway.availableUs(now);
+            input_.duty = gatewayDutyBudget(available > e_.s.txReserveUs ? available - e_.s.txReserveUs : 0, e_.gateway.limitUs(0),
                                             e_.gateway.usedUs(0, now), window, (window + buckets - 1) / buckets);
         }
         if (access_ == Access::QUEUE_GREEDY) for (auto& node : e_.nodes) node.advance(e_.s, e_.measure, t);
@@ -453,7 +465,7 @@ private:
         fs.roster = roster.count;
         const auto reserved = gatewayFrameTxUs(roster.count);
         const bool measured = e_.measure.contains(t);
-        if (!e_.gateway.reserveFrame(micros(t), reserved, roster.periodUs)) {
+        if (!e_.gateway.reserveFrame(micros(t), reserved, roster.periodUs, e_.s.txReserveUs)) {
             fs.deferred = true;
             if (measured) ++e_.stats.deferred;
             return;
@@ -465,6 +477,12 @@ private:
         fs.beaconTx = beacon.sent();
         if (!beacon.complete) return;
         if (measured) ++e_.stats.sent;
+        if (measured && access_ == Access::FRESHNESS_SILENT_LIMIT)
+            for (uint16_t p = 0; p < e_.s.clients; ++p) {
+                if (e_.nodes[p].link.absent(t)) continue;
+                ++e_.stats.liveDecisions;
+                e_.stats.liveSilent += silentClient(input_, p);
+            }
         if (measured && e_.s.requestBoostMetrics) measureIdleBoosts(lattice, roster);
         input_.rotation = selected.next;
 
@@ -544,10 +562,11 @@ private:
         node.advance(e_.s, e_.measure, at);
         if (slot.boot != node.boot || !node.pending.serial) return result;
         const auto txBudget = clientFrameTxUs(node.pending.bytes);
-        if (!node.air.reserveFrame(micros(at), txBudget, kAdaptivePeriodUs)) return result;
+        if (!node.air.reserveFrame(micros(at), txBudget, kAdaptivePeriodUs, e_.s.txReserveUs)) return result;
         slot.countedReservation = e_.measure.contains(at);
         if (slot.countedReservation) e_.stats.reservedUs += txBudget;
-        const auto packet = transmit(node.air, e_.measure, at, requestAir(rsf), std::min(node.nextReset, e_.measure.end), node.stats.txSeconds);
+        const auto packet = transmit(node.air, e_.measure, at, requestAir(rsf), std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+                                     e_.s.txReserveUs);
         e_.stats.duty.request += e_.measure.overlap(packet.start, packet.end);
         if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
         if (packet.sent()) slot.sample = node.pending;  // ERR-109: freeze bytes and identity only when the Request goes out.
@@ -599,7 +618,8 @@ private:
         node.advance(e_.s, e_.measure, at);
         if (node.boot != slot.boot) return false;
         const auto air = dataAir(assignment.bytes, assignment.sf);
-        const auto packet = transmit(node.air, e_.measure, at, air, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds);
+        const auto packet = transmit(node.air, e_.measure, at, air, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+                                     e_.s.txReserveUs);
         if (!packet.sent()) return false;
         if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
         ++fs.dataTx;
@@ -784,7 +804,8 @@ private:
     void launch(const Event& event, uint32_t lattice, FrameStats& fs) {
         auto& node = e_.nodes[event.position];
         const auto airUs = dataAir(event.sample.bytes, sf_);
-        const auto packet = transmit(node.air, e_.measure, event.at, airUs, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds);
+        const auto packet = transmit(node.air, e_.measure, event.at, airUs, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+                                     e_.s.txReserveUs);
         if (!packet.sent()) return;
         e_.stats.duty.firstData += e_.measure.overlap(packet.start, packet.end);
         ++fs.dataTx;
@@ -844,6 +865,7 @@ int mainCommand(int argc, char** argv) {
     if (fixedLease && sf.adaptive) throw std::invalid_argument("duty lease evaluation needs fixed SF");
     if (access.id == Access::DUTY_ADR_CALENDAR && !sf.adaptive)
         throw std::invalid_argument("ADR duty lease evaluation needs adaptive SF");
+    if (hybrid && scenario.txReserveUs) invalid("tx_watchdog_reserve", "the duty lease rules do not model it");
     const auto& out = args.at("--out");
     CsvFile run(out, "run.csv", kRunHeader);
     CsvFile clients(out, "clients.csv", kClientHeader);
@@ -885,6 +907,11 @@ int mainCommand(int argc, char** argv) {
         CsvFile live(out, "live.csv", kLiveHeader);
         writeLiveReport(env.measure, env.nodes, env.stats, live);
         live.finish();
+    }
+    if (scenario.silenceMetrics) {
+        CsvFile silence(out, "silence.csv", kSilenceHeader);
+        writeSilenceReport(env.measure, env.nodes, env.stats, silence);
+        silence.finish();
     }
     if (scenario.requestBoostMetrics) {
         CsvFile boost(out, "request_boost.csv", kRequestBoostHeader);

@@ -27,6 +27,9 @@ constexpr const char* kRequestBoostHeader =
     "evidence,idle_boost_s_per_h,positions_lost_to_idle_boost_per_beacon,positions_per_beacon";
 constexpr const char* kLiveHeader =
     "evidence,live_aoi_norm_mean,live_age_p95_norm,live_gap_max_s,live_delivery_ratio,absent_position_share";
+constexpr const char* kSilenceHeader =
+    "evidence,others_age_during_norm,others_age_after_norm,return_delay_mean_s,return_delay_max_s,"
+    "clients_not_returned,live_silent_share";
 constexpr const char* kDutyHeader =
     "evidence,worst_client_norm_age,duplicates,beacon_s_per_h,grant_s_per_h,feedback_s_per_h,"
     "request_s_per_h_mean,first_data_s_per_h_mean,retry_data_s_per_h_mean";
@@ -106,12 +109,20 @@ struct Moments {
     }
 };
 
+// The absence and the equally long time after the return.
+struct Absence {
+    double from = kNever, until = kNever;
+    double length() const { return until - from; }
+};
+
 struct ClientStats {
     uint64_t generated = 0, offeredBytes = 0, distinct = 0, deliveredBytes = 0, onTime = 0, sfChanges = 0;
     double area = 0, over = 0, ageMax = 0, txSeconds = 0;
     double first = -1, measuredFirst = -1, measuredLast = -1, gapMax = 0, lastSfChange = 0;
     double freshest = 0, integratedTo = 0, pendingRestart = -1;
     uint8_t finalSf = kBaseSf;
+    Absence absence;
+    double absenceArea[2]{}, firstBack = -1;
     bool keepAges = false;
     std::vector<std::pair<double, double>> ages;  // Age at both ends of each linear piece.
     Moments peaks;
@@ -132,6 +143,12 @@ struct ClientStats {
             ageMax = std::max(ageMax, ageTo);
             if (keepAges) ages.emplace_back(ageFrom, ageTo);
         }
+        if (absence.until < kNever)
+            for (unsigned w = 0; w < 2; ++w) {
+                const double a = std::max(integratedTo, w ? absence.until : absence.from);
+                const double b = std::min(at, absence.until + w * absence.length());
+                if (b > a) absenceArea[w] += (a + b - 2 * freshest) * (b - a) / 2;
+            }
         integratedTo = at;
     }
 
@@ -154,6 +171,7 @@ struct RunStats {
     uint64_t dataTx = 0, dataRx = 0, retryTx = 0, grants = 0, firstRx = 0, sent = 0, deferred = 0;
     uint64_t reservedUs = 0;
     uint64_t idleBoostUs = 0, positions = 0, polled = 0, polledAbsent = 0;
+    uint64_t liveDecisions = 0, liveSilent = 0;
     int64_t positionsLostToIdleBoost = 0;
     double dataSeconds = 0, retrySeconds = 0, usedFromReservations = 0, gatewayTx = 0;
     double pendingGatewayRestart = -1;
@@ -163,6 +181,7 @@ struct RunStats {
     void deliver(const Measure& measure, ClientStats& node, double deadline, double taken, uint8_t bytes, double at) {
         node.advance(measure, at, deadline);
         if (node.first < 0) node.first = at;
+        if (node.firstBack < 0 && at >= node.absence.until) node.firstBack = at;
         if (pendingGatewayRestart >= 0) {
             recovery.add(at - pendingGatewayRestart);
             pendingGatewayRestart = -1;
@@ -235,6 +254,30 @@ void writeLiveReport(const Measure& m, const Nodes& nodes, const RunStats& total
     }
     Row(file).put(kEvidence).put(norm / live).put(high).put(gapMax).ratio(delivered, generated)
         .ratio(totals.polledAbsent, totals.polled).finish();
+}
+
+// Effect of an absence that ends. The other Clients are those that stay.
+template <typename Nodes>
+void writeSilenceReport(const Measure& m, const Nodes& nodes, const RunStats& totals, CsvFile& file) {
+    double area[2]{};
+    uint64_t others = 0, missing = 0;
+    Moments delay;
+    bool returns = false;
+    for (const auto& node : nodes) {
+        const auto& c = node.stats;
+        returns = c.absence.until < kNever;
+        if (!node.absent) {
+            ++others;
+            for (unsigned w = 0; w < 2; ++w) area[w] += c.absenceArea[w] / c.absence.length() / node.config.period;
+        } else if (returns) {
+            // Without a delivery the delay is counted up to the end of the run.
+            missing += c.firstBack < 0;
+            delay.add((c.firstBack < 0 ? m.end : c.firstBack) - c.absence.until);
+        }
+    }
+    Row(file).put(kEvidence).put(area[0] / others, returns).put(area[1] / others, returns)
+        .ratio(delay.total, delay.count).put(delay.high, delay.count != 0).put(missing, returns)
+        .ratio(totals.liveSilent, totals.liveDecisions).finish();
 }
 
 struct Jain {
