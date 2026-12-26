@@ -31,7 +31,7 @@ python -m tools.experiments.summarize .pio/replay066
 | The same, 336 h | `python tools/freshness_model.py --seeds 1-20 --jobs 2 --hours-scale 2 --policies ROTATION FRESHNESS --only 128:ID_920_923:TWO_CLASS:SF7 128:ID_920_923:TWO_CLASS:MIXED 128:ID_920_923:POISSON:MIXED --raw steady.csv` | 1 min 33 s | `iteration-088-grid-grant-steady-runs.csv.gz`, as above |
 | Adaptive SFs, 1 % duty, 128 Clients | `python -m tools.experiments.runner tools/experiments/configs/iteration_073_rotation_freshness.json --out .pio/exp/073 --jobs 2` | 4 s | `stats.csv` with the means and intervals of `iteration-073-model-stats.csv` |
 | Population and restart | `python -m tools.experiments.runner tools/experiments/configs/iteration_076_duty_population.json --out .pio/exp/076 --jobs 2` | 5 s | `stats.csv` with the means and intervals of `iteration-076-model-stats.csv` |
-| Adaptive SFs, the four plans of iteration 066 | The commands below | 25 min in the first recorded run, not repeated here | The archive in `iteration-066-experiments` |
+| Adaptive SFs, the four plans of iteration 066 | The commands below | 25 min in the first recorded run | The verdicts of the archive in `iteration-066-experiments`, not its exact rows: see below |
 | Airtime capacity of one deployment | `python tools/model_multiclient.py --profile ID_920_923 --registered 128 --payload-bytes 32 --sf 10 --max-service-s 28800` | 1 s | `Deployment rejected`, 53,760 s needed, exit code 1 |
 | Capacity options | `python tools/secure_rotation_model.py --capacity --seed 42 --frames 5760` | 4 s | One seed. The random order comes from the C++ library, so another compiler gives other values. |
 | Baselines, 24 scenarios | `python -m tools.experiments.runner tools/experiments/configs/iteration_088_baselines.json --out .pio/exp/088 --jobs 2` | Not repeated here | The rows of `iteration-088-baselines-runs.csv.gz` after `python -m tools.baseline_study archive .pio/exp/088`, which writes to `logs/test` |
@@ -84,11 +84,21 @@ first quarter as warm-up.
 To count distinct age scenarios, the report matches the seed sets and compares
 the two modes' mean ages for each seed to within `$`10^{-9}`$` periods.
 
+## Repeat with another compiler
+
+Iteration 088 ran every plan of the engine again with Apple clang 21. The plans
+of iteration 088 gave identical rows. The archives of iterations 066 and 068
+come from MinGW GCC 6.3 and an earlier engine source, and single runs differ from
+them, sometimes much. The cause was not examined. All 1,228 comparisons of the
+normalized age in iteration 066 kept their verdict, by the interval and after
+the Holm adjustment. [Log](../../logs/test/iteration-088-engine-repeat.log)
+
 ## Seeds and statistics
 
 | Runs | Seeds | Replications |
 |---|---|---|
 | Fixed SFs | 1–20. Seeds 1–10 also set the saturation guard and the cost divisor. | 20 |
+| Fixed SFs, repeat with Rotation Mode, Freshness Mode and `MAX_AGE` | 7001–7020 | 20 |
 | Evaluation plans | From 1000 | 10 to 60 in steps of 10 |
 | Validation plan | From 2000 | 10 to 60 in steps of 10 |
 | Iteration 068, two plans | From 1000 and from 1060 | 20 to 60 in steps of 10 |

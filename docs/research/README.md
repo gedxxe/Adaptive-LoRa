@@ -610,7 +610,9 @@ project's own computer, and no outside registry was used.
 - The grid had no plan. It repeats iterations 058 and 087 with the same seeds on
   a model that now charges each packet at its slot (ERR-164), keeps the 2 s
   reserve (ERR-165) and sends no DATA without a Grant (ERR-169). Seeds 1 to 10
-  also set the limit on $`\bar{g}_i`$ and rejected the cost divisor. On the corrected model both choices hold on seeds 11 to 20, which had been looked at before the divisor was rejected and so are not blind for it.
+  also set the limit on $`\bar{g}_i`$ and rejected the cost divisor. On the
+  corrected model both choices hold on seeds 11 to 20, which had been looked at
+  before the divisor was rejected and so are not blind for it.
 
 ## 7. Results
 
@@ -950,6 +952,11 @@ Poisson reports, SF7 and no duty limit, by +0.010 [0.001, 0.019]. This is
 inconclusive after the Holm adjustment (p = 0.066), while all 46 lower ages stay
 significant. The rate weight raised the age in all six scenarios with equal
 periods and no duty limit, and in 7 of 16 with 64 or 128 Clients at 1 % duty.
+
+A repeat with the new seeds 7001 to 7020 gave the same interval verdict against
+Rotation Mode in all 48 scenarios. The one scenario in which Freshness Mode was
+older stayed so after the adjustment too, by 1.1 %. [New
+seeds](../../logs/test/iteration-088-grid-new-seeds-runs.csv.gz)
 
 `MAX_AGE`, which learns nothing, is a strong rule at 1 % duty with 64 or 128
 Clients. Its mean age differed from that of Freshness Mode by −3.2 to +2.8 %. Its

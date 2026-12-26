@@ -16,6 +16,7 @@ from tools.experiments.contrasts import contrasts, fnv1a64  # noqa: E402
 from tools.experiments.stats import holm_bonferroni, mean_interval, wilcoxon_signed_rank  # noqa: E402
 
 GRID_REPORT = tables.LOGS / "iteration-088-grid-grant-report.log"
+NEW_SEEDS = tables.LOGS / "iteration-088-grid-new-seeds-runs.csv.gz"
 
 QUOTED = """\
 aoi_norm_mean: 17 scenarios, 14 after merging equal ones, lower 16, higher 1, interval includes 0 in 0; change -35.5 to 8.4 %, median -20.4 %
@@ -144,6 +145,22 @@ class ReportTablesTest(unittest.TestCase):
         for section in (tables.grid_tables, tables.rule_tables, tables.steady_tables, tables.replacement_tables):
             section(out)
         self.assertEqual(fixed_sf, "\n".join(out) + "\n")
+
+    def test_new_seeds_give_the_same_verdicts(self):
+        """The report says that 48 verdicts agree and that one scenario is older after Holm, too."""
+        verdicts, paired = [], {}
+        for path, seeds in ((tables.GRID, range(1, 21)), (NEW_SEEDS, range(7001, 7021))):
+            runs = tables.grid(path)
+            paired = {key: tables.paired(run, FRESH, ROT, "mean_norm_age", seeds) for key, run in runs.items()}
+            verdicts.append({key: tables.sign(*mean_interval(values)) for key, values in paired.items()})
+        self.assertEqual(48, len(verdicts[0]))
+        self.assertEqual(*verdicts)
+        adjusted = holm_bonferroni([wilcoxon_signed_rank(values)[0] for values in paired.values()])
+        (older,) = [key for key, p in zip(paired, adjusted) if p < 0.05 and fmean(paired[key]) > 0]
+        self.assertEqual((16, "US_FCC_15_249", "POISSON", "SF7"), older)
+        change = 100 * fmean(paired[older]) / fmean(tables.column(runs[older], ROT, "mean_norm_age", seeds))
+        page = " ".join((tables.ROOT / "docs/research/README.md").read_text(encoding="utf-8").split())
+        self.assertIn(f"stayed so after the adjustment too, by {change:.1f} %", page)
 
     def test_quoted_lines_come_from_the_logs(self):
         lines = tables.report().splitlines()
