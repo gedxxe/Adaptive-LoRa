@@ -18,7 +18,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
 
 ## Rules for every measurement
 
-1. Follow [Before powering a board](BENCH_RUNBOOK.md#before-powering-a-board).
+1. Attach the antenna or a 50 Ω load before power and follow [Before powering a board](BENCH_RUNBOOK.md#before-powering-a-board).
    For a conducted test, connect 50 Ω attenuators and a termination before
    power, measure the path loss at the test frequency and check the power
    rating of every part.
@@ -32,7 +32,8 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
 4. Capture all boards with [`capture_bench.py`](BENCH_RUNBOOK.md#save-the-results)
    and keep raw files outside Git. Leave out incomplete frames at both ends.
 5. Under `ID_920_923` wait for the airtime account after every reset.
-   One Client then gets about nine polls in about 61 min.
+   One Client then gets about nine polls in about 61 min. Start warm-up and
+   workload only after all boards may transmit.
    [Pattern](BENCH_RUNBOOK.md#what-a-duty-cycle-limited-test-looks-like)
 6. Report failed and unfinished trials with the successful ones.
 
@@ -49,7 +50,10 @@ Serial lines used below:
 
 ## P1. Compare the group selection rules
 
-Needs at least four Clients. With one Client both modes poll the same
+Needs at least four Clients and a test application, which this repository
+does not contain. Until it exists the sample age is NOT MEASURED, and a
+comparison with the default firmware can report only the time between
+deliveries, ACKs and airtime. With one Client both modes poll the same
 Client. At SF7 and 32 B a frame holds three Clients, so the order matters
 from four Clients on.
 
@@ -65,22 +69,28 @@ from four Clients on.
    pio run -e heltec_freshness
    ```
 
-3. Use a test application on each Client with `workload=application`, a
-   `LATEST_VALUE` queue of capacity 1, the default attempt limit, no record
-   header, and 8 B samples. Log the sample ID and generation time on the
-   Client side and the acceptance time in the Gateway callback, both on one
-   common clock (P4). The default synthetic samples have no generation time
-   and cannot give the age.
+3. Build the test application on `FirmwareRuntime` without the managed
+   delivery store, on Gateway and Clients. The default `Esp32Firmware`
+   always attaches that store and then refuses a second queue
+   (`delivery_queue_conflict`, `delivery_adapter_requires_on`). Use
+   `workload=application`, a `LATEST_VALUE` queue of capacity 1, the default
+   attempt limit, no record header, and 8 B samples. Log the sample ID and
+   generation time on the Client side and the acceptance time in the Gateway
+   callback, in RAM, both on one common clock ([P4](#p4-measure-relative-clock-drift)).
+   Second 0 is the start of the workload after all boards may transmit.
+   Give each Client the same phase in both runs of a pair.
 4. Run three pairs of runs per number of Clients and change which mode goes
    first. Use 900 s of warm-up and at least 2700 s of observation. Extend
-   both runs of a pair equally until each has 80 sent frames and six
-   samples per slow Client. Under the 1 % limit 80 sent frames take about
+   both runs of a pair equally until the observation has 80 sent frames and
+   six generated samples per slow Client. Every Client needs an accepted
+   sample in the warm-up. Under the 1 % limit 80 sent frames take about
    9 h (calculated from nine frames per 61 min).
 5. Optional: record the time at entry and return of
    `MulticlientLink::nextGroup` in RAM for at least 100 calls per mode.
-   The firmware calls it once per frame.
-6. Export `deliveries.csv` with `node_id,period_s,sample_id,rx_s,generated_s`,
-   warm-up included, and score it with `--deliveries` and `"case":"mixed"`. The tool calculates
+   The firmware calls it once per grid point, also when the airtime limit
+   then holds the frame.
+6. Export `deliveries.csv` with `node_id,period_s,sample_id,rx_s,generated_s`
+   in seconds from second 0, warm-up included, and score it with `--deliveries` and `"case":"mixed"`. The tool calculates
    the mean age divided by the period and the share of time above twice
    the period for each Client. For a longer observation set
    `mixed_observation_seconds` in the run description of both runs.
@@ -102,7 +112,9 @@ with a voltage probe.
    least 30 different accepted samples. Include idle, receive, crypto and
    transmit time, and start and end at frame boundaries.
 3. Integrate voltage times current over time with the trapezoid rule and
-   divide by the number of different accepted samples. For the Client count
+   divide by the number of different accepted samples. With record delivery
+   on and no reset, the Gateway writes one `APP_PAYLOAD` line for each new
+   record and none for a repeated one. For the Client count
    its own samples, for the Gateway those of all Clients.
 
 Report energy per role, uncertainty, duration and the number of samples.
@@ -113,16 +125,18 @@ Needs a logic analyzer with at least 25 MS/s and 3.3 V inputs on both
 boards with a common ground. Probe NSS (GPIO 8), SCK (9), MOSI (10),
 BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
 
-1. Take the rising NSS edge after SET_TX as the start of a transmission
-   and DIO1 as TX_DONE or RX_DONE. Compare the start with the serial line
+1. Take the rising NSS edge after SET_TX as the digital start of a
+   transmission and DIO1 as TX_DONE or RX_DONE. These edges check the slots.
+   The real start and end of the signal need the RF detector. Compare the start with the serial line
    that has the same event, frame and sequence.
 2. Collect 30 starts, 30 completions and 30 receiver restarts per packet
    type and SF: Request at SF9 and SF10, DATA at SF7 to SF10. List the SFs
    that did not occur.
 3. Calculate each slot start from the
    [calendar in the source](../../src/common/protocol/multiclient_protocol.cpp).
-   The reference is the board's own Beacon completion for Request and Grant,
-   and its own Grant completion for DATA and ACK bitmaps. A Beacon starts on
+   The reference is the board's own completion of the Beacon for Request and
+   Grant, and of the Grant for DATA and ACK bitmaps: TX_DONE on the Gateway,
+   RX_DONE on a Client. A Beacon starts on
    the frame grid of its Gateway session. If the start of the grid is not
    recorded, the absolute Beacon error is NOT MEASURED.
 4. Export `timing.csv` ([format](#files-for-the-scorer)).
@@ -149,8 +163,9 @@ board. A Client starts its Request at a fixed delay after the Beacon
 arrives, so the Gateway's `V3_BEACON_TX` and the Client's `V3_REQUEST_TX`
 of the same frame mark nearly the same moment on both clocks.
 
-1. Capture one pair for at least two bursts without a reset, 9000 s with
-   `ID_920_923`.
+1. Capture one Gateway with one Client for at least two bursts without a
+   reset, 9000 s with `ID_920_923`. Use one Gateway session only. More
+   Clients would change the Beacon length and the Request slot.
 2. Take `uptime_us` of both lines with `result=started` for every common
    `frame_id` and write `clocks.csv` with `gateway_us,client_us`.
 3. Fit a line. The slope gives the drift:
@@ -165,10 +180,11 @@ uncertainty. Both lines include the software delay of the launch.
 **Calibrated value.** Needs the P3 setup with a calibrated clock. Record at
 least 240 Beacon and 240 Request starts over at least 2 h, fit each board
 against the instrument clock and compare the slopes. Repeat for both halves
-of the run.
+of the run. For P1 keep slope and intercept of every board: time on the
+common clock = (board time − intercept) / slope. Report the residuals.
 
-Accept the assumption for the observed temperature if drift plus
-uncertainty is at most 100 ppm. Also check that no `V3_DROP` with
+Accept the assumption for the observed temperature if the absolute drift
+plus the uncertainty is at most 100 ppm. Also check that no `V3_DROP` with
 `result=beacon_off_lattice` appears for a real Beacon. The validation limit
 for one 15 s frame is stricter: 1 ms, about 67 ppm.
 
@@ -182,13 +198,15 @@ for one 15 s frame is stricter: 1 ms, about 67 ppm.
    with its `result=accepted` on the Client. The difference is the recovery
    time from boot. The time from the button to BOOT needs a scope on the
    reset line.
-3. Record `uptime_us` of `RADIO_INIT`. The first `STATUS` line follows it
-   directly, so it gives the time from chip start to a usable console.
+3. Record `uptime_us` of `RADIO_INIT` and check that its `result` is not
+   `failed`. The first `STATUS` line follows also after a failed or delayed
+   radio start. For the time to a usable console send `status` and take the
+   answer.
 4. Fix a time limit before the trial: the 3656.25 s wait where a duty-cycle
    limit applies, plus eight polls at the spacing of the profile. Without a
    duty-cycle limit use at least 16 frames.
 
-Accept a trial when delivery with ACK returns within eight polls after
+Host times include the delay of the USB bridge. Accept a trial when delivery with ACK returns within eight polls after
 transmission is allowed again, the Client's `session_floor` never falls,
 and the pressed resets explain every BOOT line. Report mean, maximum and
 the number of trials that reached the time limit.
@@ -214,7 +232,9 @@ detector.
 | ACK bitmap | `V3_PAYLOAD_RESULT` with `result=accepted`, or `V3_BITMAP_RX` with `result=missing` | `V3_BITMAP_RX` with `result=unknown` |
 | First DATA attempt | `first_received=yes` in `frames.csv` | `first_tx=yes` without reception |
 
-Count retries separately. A missing Request can have other causes, so the
+Count ACK bitmaps per retry round: `unknown` closes a round without a
+bitmap, and `accepted` belongs to the round in which it arrives. Later rounds
+of that poll were not observed. Count retries separately. A missing Request can have other causes, so the
 Beacon row measures the effect on the Request. Report unknown cases, RSSI,
 SNR, SF and attenuation with each loss rate.
 
@@ -242,7 +262,10 @@ needs its own permission in any case.
 
 Replaces the provisional values of the
 [timing budget](RF_PROFILES.md#timing-budget). Use a shielded box or
-conducted connections for steps 1 to 4, never a radiating antenna.
+conducted connections for steps 1 to 4, never a radiating antenna. These
+steps describe the prototype. They do not include spurious and harmonic
+emissions or the field strength test of FCC 15.249, so they are no approval
+test. Needs an accredited laboratory for that.
 
 | Equipment | Requirement |
 |---|---|
@@ -261,7 +284,7 @@ conducted connections for steps 1 to 4, never a radiating antenna.
 | 3 | Occupied bandwidth | 99 %, RBW 1 kHz, SF7 and SF10. 10 sweeps each. | Inside the band and the channel width of the profile |
 | 4 | Frequency error | Against the 10 MHz reference after 1 min and 30 min. 10 packets per board. | Channel stays inside the band. Record ppm. |
 | 5 | Time on air | SET_TX to TX_DONE, 30 per packet type, 5 of them also in zero span | Within one symbol plus 1 ms of `lora::timeOnAirUs` |
-| 6 | Duty cycle | Start and end of the detected RF signal, including ramp-up and ramp-down, on the clock of the logic analyzer. Gateway and one Client, eight registered Clients, ≥ 2 h. Sum in every 3600 s window, step 1 s. | ≤ 36.000 s per role in every window, nothing in the first 3656.25 s after a reset |
+| 6 | Duty cycle | Start and end of the detected RF signal, including ramp-up and ramp-down, on the clock of the logic analyzer. Gateway and one Client, eight registered Clients, ≥ 2 h without a gap. Largest sum in any 3600 s window: the scorer calculates it at every signal end. | ≤ 36.000 s per role in every window, nothing in the first 3656.25 s after a reset |
 | 7 | SF change | First SetModulationParams until BUSY is low with the receiver on, SF9 to each DATA SF and back. 30 each. | Below 20 ms |
 | 8 | Turnaround | TX_DONE to receiver ready, RX_DONE to next SET_TX. 30 each. | With step 7 at most 80 ms |
 | 9 | Receiver restart | RX_DONE or refused TX to receiver ready. 30. | ≤ 80 ms |
@@ -307,10 +330,26 @@ drift of 0. Power, gain and loss must equal the logged settings.
 stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm_max,antenna_gain_dbi,feeder_loss_db,retune_us_max,turnaround_us_max,rearm_us_max,relative_drift_ppm
 ```
 
-`--reliability`: `case,metric,value` for the fault tests
-[A1 to A8](OPERATIONS.md#acceptance-criteria), with integer values. The
-metric names and limits are in `RELIABILITY_LIMITS` of
-[`bench_acceptance.py`](../../tools/bench_acceptance.py). Measure elapsed
-times from the physical action and use the worst board.
+`--reliability`: `case,metric,value` for the
+[fault tests](#record-the-fault-tests), with integer values.
 
 `--deliveries`: the file of P1.
+
+### Record the fault tests
+
+Procedures and limits of A1 to A8 are in
+[Operations](OPERATIONS.md#acceptance-criteria). The scorer checks only the
+numbers in the file, not how they were measured. Keep the original logs and
+instrument records. Measure times from the physical action, use the worst
+board and report failed and unfinished trials too.
+
+| Case | Metrics | How to get them |
+|---|---|---|
+| A1 | `watchdog_resets`, `first_hold_boot`, `initial_hold_ms`, `final_hold_ms`, `max_console_ms`, `hold_to_init_ms` | Three BOOT lines with `reset=watchdog`. Send `health` during the third hold. Console time from request to answer. Hold time from `RESTART_HOLD` to `RADIO_INIT` on the board clock. |
+| A2 | `initial_init_failures`, `initial_restart_failures`, `last_initial_restart_ms`, `degraded_states`, `degraded_probes`, `min_probe_gap_ms`, `watchdog_resets` | `RADIO_INIT` and `RADIO_RESTART` lines while the fault stays on, until at least two attempts in `RADIO_DEGRADED` |
+| A3 | `gateway_cuts`, `offered_records`, `missing_records`, `unexpected_records`, `duplicate_stores`, `store_errors` | Compare the list of offered measurement IDs with the stored ones over all ten cuts. `store_errors` from the Client `QUEUE` line before each reset. |
+| A4 | `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `starts_after_link_lost`, `clients_without_recovery` | Time of the power cut and return. Send `health` to each Client near 135 s. Count `result=started` lines before the return. |
+| A5 | `registered_clients`, `turns_to_unreachable`, `wrong_unreachable_ids`, `other_client_deliveries` | Count the polls of the removed Client in `V3_LINK_SAMPLE` and read `first_unreachable` |
+| A6 | `worst_sink_us` | Gateway `DELIVERY` line under the real load |
+| A7 | `healthy_seconds`, `history_write_delta`, `log_drop_delta`, `in_run_boots` | `status` at the start and at the end, and every BOOT line between them |
+| A8 | `induced_brownouts`, `uncounted_brownouts`, `first_hold_boot`, `recovered_boards`, `unrecovered_boards` | Compare each supply event with `brownouts` in `HEALTH`. A board has recovered when delivery with ACK returns. |

@@ -17,7 +17,7 @@
 | 已保存 | 网关应用已写入持久存储 | `app_persisted`，仅网关 |
 
 客户端只能得知样本已接收，不能得知已保存。若 ACK 必须表示“已保存”，应用只在写入后返回 `PERSISTED`，
-对以前保存过的样本返回 `DUPLICATE`，其他情况返回 `REFUSED`。被拒绝的样本留在客户端队列，在以后的轮询中重发。
+只对已经保存的样本返回 `DUPLICATE`，其他情况返回 `REFUSED`。被拒绝的样本留在客户端队列，在以后的轮询中重发。
 [协议细节](SCHEDULED_LINK.md#delivery-semantics)
 
 <a name="connect-an-application"></a>
@@ -30,6 +30,8 @@
 4. 在 setup 之前为网关挂接 `RecordSink`。默认固件只记录元数据，不保存样本。用网络、客户端 ID 和测量标识识别重复样本，
    因为 16 位记录序号在 65,536 个值后重复。
 5. 先在 PC 上测试：队列满、写入后 ACK 丢失、存储不可用、单侧和双侧重启。在板上测量回调时间，因为它在射频时隙内运行。
+6. 写入对回调来说太慢时，把样本复制到有上限的缓冲区并返回 `REFUSED`，在回调之外写入。客户端再次提供相同测量标识时，
+   只有写入已完成才返回 `DUPLICATE`。写入结果不确定时，先检查存储。
 
 [接口和返回值](SCHEDULED_LINK.md#integration)
 
@@ -46,7 +48,8 @@ python tools/app_ingest.py capture.stream --out received-records
 
 每次使用新的输出目录和单一网关的数据流。`-` 读取标准输入。每个 `client-<id>.csv` 保存各记录的首个副本，
 含启动标识和十六进制正文。遇到损坏的行，或同一记录的字节不同时，工具停止。它列出已收到记录之间的序号缺口。
-缺口不说明原因：检查客户端的 `QUEUE` 和网关的 `DELIVERY`。与真实仪表或数据库的配合为 NOT MEASURED。
+它看不到第一条之前或最后一条之后的丢失，
+也不能为相差 32,768 个或更多序号的记录排序。缺口不说明原因：检查客户端的 `QUEUE` 和网关的 `DELIVERY`。这些文件含有样本内容，应保密。与真实仪表或数据库的配合为 NOT MEASURED。
 
 <a name="operational-limits"></a>
 
@@ -61,7 +64,7 @@ python tools/app_ingest.py capture.stream --out received-records
 | 每轮重试的时隙 | 4，共享 | `kRetrySlots` |
 | 每个样本的载荷 | 由配置决定，最多 64 B，含 6 B 记录头 | 角色记录 |
 | 客户端队列中的样本 | 1–8 | `kPayloadQueueDepth` |
-| 重复判定窗口 | 32 条记录，每个客户端两个流，在网关 RAM 中 | `kRecordWindow` |
+| 重复判定窗口 | 每个客户端两个流，每个流 32 条记录，在网关 RAM 中 | `kRecordWindow` |
 | 串口日志队列 | 16 行，每行 640 B。满时丢弃整行并计数。 | `kLogQueueLines` |
 | 循环看门狗 | 5 s，随后复位 | `ADAPTIVE_LORA_LOOP_WATCHDOG` |
 | 客户端 `LINK_LOST` | 8 个周期（120 s）无经验证的 Beacon | `kLinkLostPeriods` |
@@ -119,14 +122,16 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 1. 发送 `status`。`mode=PROVISIONING` 时，查看 `CONFIG` 中的 `validity` 和 `RF_PROFILE` 中的 `reason`。
    `rf_profile_missing` 且 `stored_schema=1` 或 `2` 时，需要[区域射频配置](#add-a-regional-rf-profile-to-an-older-record)。
    `security_missing` 或 `security_invalid_record` 时，需要该板自己的镜像。
+   `delivery_store_unavailable` 表示有[旧凭据](#replace-or-revoke-credentials)的队列，或存储已损坏。
 2. 发送 `health`。`auth_drops` 增长：比较两块板的 ID 和 `generation`。`app_refused` 增长：网关应用拒绝样本。
    统计缺失的日志行前先查 `log_dropped`。
 3. 客户端处于 `LINK_LOST`：先检查网关，再检查天线和距离。网关也显示 `LINK_LOST` 时，检查其天线和 `radio`。
 4. `rejected_full` 增长：客户端产生的样本多于轮询所能承载，或链路中断。
-5. `worst_sink_us` 接近 10,000：应用阻塞了射频循环。把存储工作移出回调。
+5. `worst_sink_us` 接近 10,000：应用阻塞了射频循环。把存储工作[移出回调](#connect-an-application)。
 6. 更换网关后客户端仍沉默：比较 `SECURE_PROFILE` 中网关的 `session` 和客户端的 `session_floor`。`session` 较低时，
-   需要[恢复会话](#recover-a-gateway-session)。`V3_SESSION` 的 `result=unavailable` 表示网关无法启动会话。
-   客户端上的 `result=floor_write_failed` 表示新值只在 RAM 中。
+   需要[恢复会话](#recover-a-gateway-session)。`V3_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。
+   客户端上的 `result=floor_write_failed`，或 `session_floor` 变小，表示下次复位可能失去对旧 Beacon 的防护。
+   客户端仍能工作。停止测量，并重新安装其凭据。
 7. `V3_DROP` 带有 `stale_beacon` 或 `beacon_off_lattice`，或屏幕显示 `SESS HOLD`：Beacon 的会话过旧或时间不对。
    先查近期是否更换过网关。反复出现时可能是重放攻击。
 
@@ -136,12 +141,12 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 | 情况 | 固件 | 运维人员 |
 |---|---|---|
-| 看门狗、异常或欠压复位 | 计数。连续第三次起射频等待。 | 根据 `reset` 查找原因。`brownout` 时检查电缆和电源。 |
+| 看门狗、异常或欠压复位 | 计数。连续第三次起射频等待。 | 根据 `reset` 查找原因。`brownout` 时在发射状态下检查电缆和电源。 |
 | 运行中射频故障 | 3 s 后重启，之后间隔 1 s 和 4 s，然后为 `degraded` | 检查电源和模块。`reboot` 重新开始。 |
 | 启动时射频无应答 | 同样重启。每次重启期间暂停看门狗。 | 同上 |
 | 网关关闭 | 客户端保留队列，不发送 | 恢复网关。样本按顺序送达，每次轮询一个。 |
 | 客户端沉默 | 保留其轮询，并获得 SF10 的 Request 时隙 | 现场检查，或用[新代次](#replace-or-revoke-credentials)移除 |
-| 复位记录丢失或损坏 | 重新计数。绝不阻止启动。 | 无 |
+| 复位记录 | 一份损坏：使用另一份。两份都丢失，例如擦除默认 `nvs` 后：重新计数。 | 无。角色和凭据在 `alora_nvs` 中。 |
 
 每次复位也清除空口时间记录。有占空比限制时，板卡随后按整个限额已用完来等待：`ID_920_923` 下最多 3656.25 s。
 不要为了加快而复位正在等待的板卡。[空口时间核算](RF_PROFILES.md#airtime-accounting)
@@ -153,23 +158,43 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 板卡丢失或被盗、移除客户端，或更改频率、发射功率、载荷上限或区域射频配置时，执行此步骤。这四个值属于凭据的一部分，
 因此每块板都需要新镜像。
 
-1. 停止网络。编辑部署配置文件。要移除客户端，把其 ID 加入 `revoke`，例如 `[3]`。它不能再发送，但其位置仍占用轮询。
-2. 以当前代次为基础生成新代次，以保留以前的撤销。其目录须保密并加密保存。
+镜像会替换整个 `alora_nvs` 分区，包括网关的会话号和客户端的 `session_floor`。`alora_fifo` 中的队列会保留，
+而旧凭据的样本会使客户端停止，因此必须在更换前发完。[交付模式](CONFIGURATION.md#delivery-mode)
+
+1. 在网络仍运行时清空队列。向每个客户端发送 `delivery off`，保持监视器打开，直到 `DELIVERY_CHANGE` 显示 `result=saved`。
+   客户端不再接收新样本，发完已存样本后重启。有占空比限制时可能超过一小时。
+2. 向每块板发送 `status`。记下网关的 `session` 和每个客户端的 `session_floor`。命令中的 `SESSION_FLOOR` 为其中最大值加 10，
+   因为网关每次复位使 `session` 加一。然后关闭网关。
+3. 编辑部署配置文件。要移除客户端，把其 ID 加入 `revoke`，例如 `[3]`。它不能再发送，但其位置仍占用轮询。
+4. 以当前代次为基础生成新代次，以保留以前的撤销。其目录须保密并加密保存。
 
    ```sh
-   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json --previous PRIVATE_OLD_DIRECTORY
+   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json --previous PRIVATE_OLD_DIRECTORY --gateway-session-floor SESSION_FLOOR
    ```
 
-3. 用[安装工具的 Python](BENCH_RUNBOOK.md#prepare-the-computer)为每块板安装自己的镜像，先不加 `--apply`。
+5. 为每块板安装自己的镜像，先客户端，最后网关。一次只连接一块板。`esppython` 是
+   [闪存工具的 Python](BENCH_RUNBOOK.md#flash-the-firmware)。先运行不带 `--apply` 的命令。
 
    ```sh
-   python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --replace
-   python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --apply --replace
+   esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --replace
+   esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --replace --apply
    ```
 
-4. 执行[状态检查](#check-every-board)，并确认每个客户端有一个样本被接收。
+6. 按 RESET，执行[状态检查](#check-every-board)，并确认每个客户端有一个样本被接收。每块板启动时记录交付都是开启的。
+   网络原先使用 `delivery off` 时，在每块板上重新设置。
 
-如果只有一块板报告 `security_profile_mismatch`，用 `--replace` 重装当前代次中该板的镜像。
+客户端显示 `delivery_store_unavailable` 时，其队列未清空。先保存样本，然后擦除队列并按 RESET。擦除会永久删除样本。
+保存的文件是原始副本，此处没有工具能读取它。
+
+```sh
+esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue.bin
+esppython -m esptool --chip esp32s3 --port COMx erase-region 0x680000 0x40000
+```
+
+安装工具提示镜像会降低已安装的会话顺序时，用更大的 `SESSION_FLOOR` 重新生成代次。
+
+如果只有一块板报告 `security_profile_mismatch`，用 `--replace` 安装它自己的镜像。
+该板参加过会话后，安装工具会拒绝，此时整个网络需要新代次。
 
 安装工具拒绝以下情况：镜像与 `generation.json` 不符，代次并非板上代次的后代，会话号更低，网关镜像重新登记已撤销的客户端。
 下列选项可跳过检查。在测试记录中写明原因。
@@ -190,9 +215,10 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 网关把会话号保存在 `alora_nvs` 中。每个客户端保存其确认过的最大会话号，并拒绝更小的值。上传固件会保留两者。
 网关存储丢失或更换网关时：
 
-1. 读取每个在用客户端的 `session_floor`，取最大值 `N`。
-2. 按上文生成新代次，并加上 `--gateway-session-floor N`。
-3. 安装到每块板，确认网关的 `session` 大于 `N`。
+1. 读取每个在用客户端的 `session_floor`；旧网关仍能应答时，还读取其 `session`。取最大值 `N`。
+2. 按[上文](#replace-or-revoke-credentials)用 `--gateway-session-floor N` 生成新代次，并安装到每块板。
+3. 客户端队列中的样本已无法发送。按上文保存并擦除每个队列。
+4. 确认网关的 `session` 大于 `N`。
 
 <a name="migrate-or-roll-back-firmware"></a>
 
@@ -203,13 +229,11 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 **更新。** 记录提交号和镜像哈希，然后[上传](BENCH_RUNBOOK.md#flash-the-firmware)到每块板。上传保留 `alora_nvs`。
 确认每个客户端有一个样本被接收。`0.3.0` 之前的板卡需要[迁移](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)。
 
-**清除旧的核心转储。** 旧固件可能把栈内容写入闪存。更新后擦除该区域一次并回读。`"$ESP_PYTHON"` 是安装工具的 Python。
-PowerShell 中使用 `& $espPython` 和 `esptool.py` 的完整路径。
+**清除旧的核心转储。** 旧固件可能把栈内容写入闪存。更新后擦除该区域一次并回读。
 
 ```sh
-ESPTOOL="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages/tool-esptoolpy/esptool.py"
-"$ESP_PYTHON" "$ESPTOOL" --chip esp32s3 --port COMx erase-region 0x7F0000 0x10000
-"$ESP_PYTHON" "$ESPTOOL" --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
+esppython -m esptool --chip esp32s3 --port COMx erase-region 0x7F0000 0x10000
+esppython -m esptool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
 python -c "from pathlib import Path; raise SystemExit(Path('coredump.bin').read_bytes() != bytes([255]) * 0x10000)"
 ```
 
@@ -256,21 +280,22 @@ reboot
 
 试点前，用同一提交构建全部板卡，记录镜像哈希，并检查[依赖版本](../../SECURITY.md#dependency-security-inventory)的已知漏洞。
 尽可能在网关首次会话前安装客户端。
+发现安全漏洞时，按[安全政策（英文）](../../SECURITY.md#report-a-vulnerability)私下报告，不要在 issue 中公开细节。
 
 <a name="decommission-a-board"></a>
 
 ## 退役板卡
 
 1. 生成撤销该板的新代次，除非整个网络停用。没有在用代次需要其镜像时，删除该镜像。
-2. 擦除整个闪存：
+2. 只连接这块板，并确认没有人需要其队列中的样本。擦除整个闪存，此操作不可撤销：
    `pio run -e heltec_wifi_lora_32_V3_secure -t erase --upload-port COMx`。
-3. 回读四个数据区并检查。PowerShell 中用 `& $espPython` 和 `esptool.py` 的路径代替变量。
+3. 在私有目录中回读四个数据区并检查。
 
    ```sh
-   "$ESP_PYTHON" "$ESPTOOL" --chip esp32s3 --port COMx read-flash 0x670000 0x5000 alora_nvs.bin
-   "$ESP_PYTHON" "$ESPTOOL" --chip esp32s3 --port COMx read-flash 0x9000 0x5000 nvs.bin
-   "$ESP_PYTHON" "$ESPTOOL" --chip esp32s3 --port COMx read-flash 0x680000 0x40000 alora_fifo.bin
-   "$ESP_PYTHON" "$ESPTOOL" --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 alora_nvs.bin
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 nvs.bin
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 alora_fifo.bin
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
    python -c "from pathlib import Path; files = {'alora_nvs.bin': 0x5000, 'nvs.bin': 0x5000, 'alora_fifo.bin': 0x40000, 'coredump.bin': 0x10000}; raise SystemExit(any(Path(name).read_bytes() != bytes([255]) * size for name, size in files.items()))"
    ```
 
@@ -286,7 +311,7 @@ reboot
 - 网关接收回调在 DATA 时隙内运行。应用队列的其他工作每次循环最多处理八条记录。
 - `RecordFilter` 需要 3 KiB，`PayloadQueue` 需要 728 B（主机上的大小）。可靠性模块不分配堆内存。
 - 每次异常复位，以及其后的每次稳定运行，写入 40 B 复位记录。加上重启等待，每天最多约 200 次写入，
-  每个闪存页每天少于两次擦除。按 100,000 次寿命计算，超过 100 年。
+  每个闪存页每天少于两次擦除。假定寿命为 100,000 次，则超过 100 年。磨损未经测量。
 
 [内存限值](../en/CONFIGURATION.md#schedulability-and-memory)
 
@@ -295,7 +320,7 @@ reboot
 ## 验收标准
 
 检查在板卡上完成前，这些行为只有主机测试依据。“装置”指制造故障的镜像或电路。每项测试都须接好天线或 50 Ω 负载。
-评分工具的指标名称见[仪器文件（英文）](../en/EXPERIMENT_PROCEDURES.md#files-for-the-scorer)。
+评分工具所需的记录见[故障测试（英文）](../en/EXPERIMENT_PROCEDURES.md#record-the-fault-tests)。
 
 | ID | 需要 | 步骤 | 通过条件 |
 |---|---|---|---|
@@ -308,7 +333,7 @@ reboot
 | A7 | 两块板 | 无故障运行 24 h | `history_writes` 和 `log_dropped` 不变 |
 | A8 | 可调电源 | 三次欠压，然后恢复正常电压 | 每次都计数，第三次起等待，板卡恢复 |
 | A9 | 使用真实 `RecordStore` 的应用 | 把队列容量设为低于已存记录数，启动，再恢复 | 队列拒绝启动并保留记录，之后按顺序送达。工具不评分。 |
-| A10 | 一块板 | 用 `erase-region` 擦除默认 `nvs` 区（`0x9000`、`0x5000`） | 角色和凭据仍能载入（ERR-023） |
+| A10 | 一块未投入使用的板 | 用 `erase-region` 擦除默认 `nvs` 区（`0x9000`、`0x5000`），复位记录也会被删除 | 角色和凭据仍能载入（ERR-023） |
 
 <a name="security-checks"></a>
 
