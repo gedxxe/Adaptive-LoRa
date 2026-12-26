@@ -7,7 +7,7 @@
 // exact frame reservation and keeps a hard revisit bound. Both policies see the same calendar,
 // security, airtime and frame limits: every group passes reservationUs()
 // before it is announced. Model and results:
-// docs/research/FRESHNESS_SCHEDULING.md.
+// docs/research/SCHEDULER_COMPARISON.md.
 #include "multiclient_protocol.h"
 
 namespace adaptive_lora::multiclient {

@@ -8,7 +8,7 @@
       "physical": false,
       "artifacts": [
         {
-          "path": "docs/research/FRESHNESS_SCHEDULING.md",
+          "path": "docs/research/SCHEDULER_COMPARISON.md",
           "evidence": "MODEL"
         },
         {
@@ -26,7 +26,7 @@
       "physical": false,
       "artifacts": [
         {
-          "path": "docs/research/FRESHNESS_SCHEDULING.md",
+          "path": "docs/research/SCHEDULER_COMPARISON.md",
           "evidence": "MODEL"
         },
         {
@@ -44,7 +44,7 @@
       "physical": false,
       "artifacts": [
         {
-          "path": "docs/research/FRESHNESS_SCHEDULING.md",
+          "path": "docs/research/SCHEDULER_COMPARISON.md",
           "evidence": "ANALYTICAL"
         },
         {
@@ -80,7 +80,7 @@
       "physical": false,
       "artifacts": [
         {
-          "path": "docs/research/FRESHNESS_SCHEDULING.md",
+          "path": "docs/research/SCHEDULER_COMPARISON.md",
           "evidence": "MODEL"
         },
         {
@@ -132,7 +132,7 @@
           "evidence": "MODEL"
         },
         {
-          "path": "docs/research/EXPERIMENT_RESULTS.md",
+          "path": "docs/research/RESULTS.md",
           "evidence": "MODEL"
         }
       ],
@@ -154,7 +154,7 @@
           "evidence": "MODEL"
         },
         {
-          "path": "docs/research/EXPERIMENT_RESULTS.md",
+          "path": "docs/research/RESULTS.md",
           "evidence": "MODEL"
         }
       ],
@@ -176,7 +176,7 @@
           "evidence": "MODEL"
         },
         {
-          "path": "docs/research/EXPERIMENT_RESULTS.md",
+          "path": "docs/research/RESULTS.md",
           "evidence": "MODEL"
         }
       ],
@@ -212,7 +212,7 @@
           "evidence": "MODEL"
         },
         {
-          "path": "docs/research/EXPERIMENT_RESULTS.md",
+          "path": "docs/research/RESULTS.md",
           "evidence": "MODEL"
         }
       ],
@@ -234,7 +234,7 @@
           "evidence": "MODEL"
         },
         {
-          "path": "docs/research/EXPERIMENT_RESULTS.md",
+          "path": "docs/research/RESULTS.md",
           "evidence": "MODEL"
         }
       ],
@@ -297,7 +297,7 @@
           "evidence": "MODEL"
         },
         {
-          "path": "docs/research/EXPERIMENT_RESULTS.md",
+          "path": "docs/research/RESULTS.md",
           "evidence": "MODEL"
         }
       ],
@@ -319,7 +319,7 @@
           "evidence": "MODEL"
         },
         {
-          "path": "docs/research/EXPERIMENT_RESULTS.md",
+          "path": "docs/research/RESULTS.md",
           "evidence": "MODEL"
         }
       ],
@@ -345,7 +345,7 @@
           "evidence": "HOST_SM"
         },
         {
-          "path": "docs/research/EXPERIMENT_RESULTS.md",
+          "path": "docs/research/RESULTS.md",
           "evidence": "HOST_SM"
         }
       ],

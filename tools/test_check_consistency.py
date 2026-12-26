@@ -4,7 +4,7 @@ import shutil
 import tempfile
 import unittest
 
-from check_consistency import (ADR_FIGURE, AGENT_STATE, ALGORITHM_FIGURES, APPROVED_SETTINGS, ARCHIVE, CLAUDE, LINK_DOCS,
+from check_consistency import (ADR_FIGURE, AGENT_STATE, ALGORITHM_FIGURES, APPROVED_SETTINGS, CLAUDE, LINK_DOCS,
                                OPERATOR_DOCS, RECORDS, anchors, check, current_text, heading_slug, math_errors)
 
 
@@ -27,8 +27,8 @@ class ConsistencyTests(unittest.TestCase):
                             ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(source / ".github/workflows", self.root / ".github/workflows")
         names = set(LINK_DOCS) | set(OPERATOR_DOCS) | set(APPROVED_SETTINGS) | set(ALGORITHM_FIGURES) | set(RECORDS) | {
-                ADR_FIGURE, ARCHIVE, CLAUDE, "VERSION", "platformio.ini", "partitions.csv", "LICENSE", "THIRD_PARTY.md",
-                "CHANGELOG.md", "docs/research/DUTY_LIMITED_MODE.md", "tools/secure_provision.py",
+                ADR_FIGURE, CLAUDE, "VERSION", "platformio.ini", "partitions.csv", "LICENSE", "THIRD_PARTY.md",
+                "tools/secure_provision.py",
                 ".github/pull_request_template.md"}
         for name in names:
             target = self.root / name
@@ -120,13 +120,13 @@ class ConsistencyTests(unittest.TestCase):
                     "| Field test | PASS |")
         self.assertTrue(any("field test and timing" in e for e in check(self.root)))
 
-    def test_archived_body_is_preserved_but_notice_is_required(self):
-        path = self.root / ARCHIVE
-        with path.open("a", encoding="utf-8") as output:
-            output.write("\nHistorical board and pio run -e historical_board\n")
-        self.assertEqual([], check(self.root))
-        self.mutate(ARCHIVE, "<!-- archived-contract -->", "<!-- missing -->")
-        self.assertTrue(any("archival notice" in e for e in check(self.root)))
+    def test_index_rows_count_as_records(self):
+        self.mutate("docs/en/ERROR_LOG.md", "| ERR-162 |", "| ERR-999 |")
+        self.assertTrue(any("Last error entry must be ERR-999" in e for e in check(self.root)))
+
+    def test_every_document_page_is_checked(self):
+        (self.root / "docs/research/EXTRA.md").write_text("# Extra\n", encoding="utf-8")
+        self.assertTrue(any("docs/research/EXTRA.md: add the page to LINK_DOCS" in e for e in check(self.root)))
 
     def test_agent_pages_name_real_builds_and_links(self):
         self.mutate("docs/agents/VERIFY.md", "pio test -e native -v", "pio test -e native_missing -v")
@@ -148,12 +148,12 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("broken anchor docs/agents/README.md#missing-section" in e for e in failures))
         self.assertTrue(any("link the agent reading order" in e for e in failures))
 
-    def test_research_result_anchor_is_checked_in_both_progress_pages(self):
-        self.mutate("docs/research/DUTY_LIMITED_MODE.md",
-                    "### Iteration 073 paired 1 % duty comparison", "### Changed results heading")
+    def test_research_result_anchor_is_checked_in_both_languages(self):
+        self.mutate("docs/research/RESULTS.md",
+                    "### Iteration 077 eight-hour capacity bound", "### Changed results heading")
         failures = check(self.root)
         for language in ("en", "zh-CN"):
-            self.assertTrue(any(f"docs/{language}/PROGRESS.md: broken anchor" in error for error in failures))
+            self.assertTrue(any(f"docs/{language}/RF_PROFILES.md: broken anchor" in error for error in failures))
 
     def test_state_ledger_follows_the_records(self):
         state = (self.root / AGENT_STATE).read_text(encoding="utf-8")
@@ -165,11 +165,11 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("STATE.md: Firmware must be `9.9.9`" in e for e in failures))
 
     def test_agent_pages_need_the_index_and_reading_order(self):
-        extra = self.root / "docs/agents/roles/EXTRA.md"
+        extra = self.root / "docs/agents/EXTRA.md"
         extra.write_text("# Extra\n", encoding="utf-8")
         self.mutate("docs/agents/README.md", "## Reading order", "## Reading list")
         failures = check(self.root)
-        self.assertTrue(any("roles/EXTRA.md is missing from the guide" in e for e in failures))
+        self.assertTrue(any("docs/agents/EXTRA.md is missing from the guide" in e for e in failures))
         self.assertTrue(any("reading order must list" in e for e in failures))
 
     def test_claude_entry_point_imports_the_contract(self):

@@ -120,4 +120,6 @@ update the Chinese companion in the same change.
 
 Build memory, error and decision entries use the same voice. Write what
 was run, what it returned and what remains unknown. If an earlier entry
-was wrong, append a correction that names it. Do not rewrite it.
+was wrong, add a correction that names it. Do not rewrite a result.
+Older and superseded entries live in the index of each record, and their
+full text in Git (ADR-110).

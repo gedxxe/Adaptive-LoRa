@@ -37,7 +37,7 @@ def architecture():
                "Structure of the network. One Gateway with one half-duplex radio polls up to 128 registered Clients, at most "
                "eight in one 15 s frame. Every packet is authenticated. DATA is encrypted.")
     f.zone(20, 14, 440, 402, "Gateway: ESP32-S3, one SX1262")
-    left = (("Selector", "ROTATION or FRESHNESS"), ("DATA SF rule", "SF7 to SF10 for each Client"),
+    left = (("Selector", "Rotation or Freshness Mode"), ("DATA SF rule", "SF7 to SF10 for each Client"),
             ("Airtime accountant", "duty cycle and dwell time"), ("Record sink", "accepts and answers each record"))
     for n, (name, what) in enumerate(left):
         f.box(44, 52 + n * 88, 236, 68, [name, what], "control" if n < 3 else "green", bold=True)
@@ -67,12 +67,12 @@ def rotation():
     sizes = [len(g) if hasattr(g, "__len__") else g for g in groups]
     assert sizes == [3, 3, 2], sizes
     f = Figure("rotation", 1200, 372, "Two ways to choose the group of a frame",
-               "Choice of the group for eight Clients at SF7 with 32 B payload, where three Clients fit one frame. (a) ROTATION takes the "
-               "next Clients of the registry. (b) FRESHNESS takes the largest sort keys *κ*_{i}, here an example in which Clients "
+               "Choice of the group for eight Clients at SF7 with 32 B payload, where three Clients fit one frame. (a) Rotation Mode takes the "
+               "next Clients of the registry. (b) Freshness Mode takes the largest sort keys *κ*_{i}, here an example in which Clients "
                "2 and 5 report often. A Client that waited *R* = max(2, 2*W*) turns goes first.")
     x0, wide = 190, 196
-    rows = (("(a) ROTATION", "control", ((1, 2, 3), (4, 5, 6), (7, 8), (1, 2, 3), (4, 5, 6))),
-            ("(b) FRESHNESS", "data", ((1, 2, 5), (2, 3, 5), (4, 5, 6), (2, 7, 8), (1, 2, 5))))
+    rows = (("(a) Rotation Mode", "control", ((1, 2, 3), (4, 5, 6), (7, 8), (1, 2, 3), (4, 5, 6))),
+            ("(b) Freshness Mode", "data", ((1, 2, 5), (2, 3, 5), (4, 5, 6), (2, 7, 8), (1, 2, 5))))
     for n in range(5):
         f.text(x0 + n * wide + 90, 34, "Frame *k*" + (f" + {n}" if n else ""), 17, anchor="middle")
     for r, (name, group, frames) in enumerate(rows):

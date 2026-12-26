@@ -41,5 +41,5 @@ None, or the instrument, setup, sample count and log path.
 
 ## Agents
 
-Solo, or supervisor and workers with their tools. Audit reports for
-worker branches.
+Who planned, who did the work and who checked it, with their tools. Write
+"checked by its author only" when nobody else did.

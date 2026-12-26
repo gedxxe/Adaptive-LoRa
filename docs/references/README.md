@@ -1,9 +1,9 @@
 # Adaptive-LoRa research references
 
 These four papers inform payload-based slots, shared feedback, frame
-sizing and SF selection. The [research map](../research/ALGORITHM_TRACEABILITY.md)
-shows how those ideas are used by the single-radio design and what still
-needs a field comparison.
+sizing and SF selection. The [research page](../research/README.md)
+states the questions, the contribution and what still needs a field
+comparison.
 
 The [figure source register](FIGURE_SOURCE_REGISTER.md) gives the exact
 captions, page indices, printed pages, licenses and asset provenance. The
@@ -120,13 +120,11 @@ Adaptive-LoRa the paper is a **comparator** for frame budgeting. Geographic
 SF zoning, autonomous channel/slot assignment and use of a simulator’s
 frame-size results as factory sizing evidence are **Not adopted**.
 
-## Freshness scheduling references
+## Age of information and LoRa scheduling
 
-The [freshness scheduling page](../research/FRESHNESS_SCHEDULING.md#literature-and-gap)
-lists the LoRa scheduling and age-of-information works behind ADR-075,
-F1–F13, with their DOIs and what this project takes from each. Each entry
-was checked against its Crossref record on 2026-12-10. The project holds
-no copies of these papers.
+The [closest work](../research/README.md#closest-work) table lists the
+scheduling and age-of-information papers behind ADR-075 with their DOIs
+and the difference to this project. The project holds no copies of them.
 
 ## Hardware specifications
 

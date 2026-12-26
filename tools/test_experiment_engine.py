@@ -15,7 +15,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTRACT = ROOT / "docs/research/experiments/CONTRACT.md"
+CONTRACT = ROOT / "docs/research/EXPERIMENTS.md"
 SUMMARY_058 = ROOT / "logs/test/iteration-058-freshness-final-summary.csv"
 SOURCES = (
     "tools/experiments/engine/lora_experiment.cpp",

@@ -20,8 +20,8 @@ files.
 | `tools/` | Host models, capture, provisioning, the consistency checker and their tests |
 | `docs/en/`, `docs/zh-CN/` | Canonical English pages and the Chinese companion. The records and the [assurance page](../en/ASSURANCE.md) are English only. |
 | `docs/agents/` | This guide. English only. |
-| `docs/research/`, `docs/references/` | Research map, figures, figure sources and paper notes |
-| `logs/` | Saved build, test and capture output by iteration. [Index](../../logs/README.md) |
+| `docs/research/`, `docs/references/` | Research questions, mode comparison, results, experiments, claims, figures and paper sources |
+| `logs/` | Output that a page, claim or test uses. [Index](../../logs/README.md) |
 | `CHANGELOG.md`, `THIRD_PARTY.md`, `LICENSE` | Release notes, third-party terms, GPL-3.0-only |
 | `SECURITY.md` | Supported versions, vulnerability reporting and the dependency security inventory |
 | `.github/pull_request_template.md` | Pull request fields that match the final report |
@@ -101,15 +101,15 @@ against a host stand-in that records each partition label.
 | `adr_sim.py` + `adr_sim_driver.cpp` | One-Client ADR experiment with the production policy | `test_adr_sim.py` |
 | `secure_rotation_model.py` + `.cpp` | 128-Client rotation experiment with the production selector, policy and SF options | Run by hand, outputs in `logs/test/` |
 | `freshness_model.py` + `.cpp` | Frame-level experiment of the group selection rules and their ablations with the production selectors, calendar and airtime accountant | `test_freshness_model.py` for the statistics and one archived row under the duty limit; the grid runs by hand, outputs in `logs/test/` |
-| `freshness_analysis.py` | Every number the freshness scheduling page quotes, from a raw grid | Run by hand on `logs/test/iteration-058-freshness-final-raw.csv` |
-| `scheduler_comparison.py` | Closed forms of ROTATION and FRESHNESS against the archived grid, and the plot data of the [comparison figures](../research/SCHEDULER_COMPARISON.md). `--check` compares the data file | `test_scheduler_comparison.py` |
-| `experiments/engine/` | MODEL experiment engine `lora_experiment`: SF and access policies over the production selectors, SF rules, calendar and airtime accountant, with seeded channel, workload and fault processes ([contract](../research/experiments/CONTRACT.md)) | `test_experiment_engine.py` |
+| `freshness_analysis.py` | The statistics of the fixed-SF grid, from the raw rows | Run by hand on `logs/test/iteration-058-freshness-final-raw.csv` |
+| `scheduler_comparison.py` | Closed forms of Rotation Mode and Freshness Mode against the archived grid, and the plot data of the [comparison figures](../research/SCHEDULER_COMPARISON.md). `--check` compares the data file | `test_scheduler_comparison.py` |
+| `experiments/engine/` | MODEL experiment engine `lora_experiment`: SF and access policies over the production selectors, SF rules, calendar and airtime accountant, with seeded channel, workload and fault processes ([reference](../../tools/experiments/engine/README.md)) | `test_experiment_engine.py` |
 | `experiments/runner.py`, `config.py`, `stats.py`, `plots.py`, `claims.py`, `configs/` | Resumable preregistered sweeps with manifests, paired statistics, figures and the claim-to-evidence matrix ([guide](../research/EXPERIMENTS.md)) | `test_experiment_framework.py` |
 | `experiments/replay.py` | Archives a finished sweep as compressed evidence, or unpacks recorded evidence for the summary and figures | `test_experiment_replay.py` |
 | `figures/ieee.py`, `draw.py`, `references.py` | Drawing helper and the project figures: `python -m tools.figures.draw`, `--check` compares the files with the code | `test_figures.py` |
 | `experiments/contrasts.py`, `experiments/summarize.py` | Paired contrasts between any two policies of a finished sweep, and every number of the results page | Run by hand; the summary is in `logs/test/` |
 | `experiments/host/parse_hostexp.py` | `HOSTEXP` lines of `test_experiments` to CSV with paired intervals | `test_experiment_host.py` |
-| `test_research_sync.py` | The freshness constants of the research page and Algorithm 1 against the source | Itself |
+| `test_research_sync.py` | The constants of the mode comparison page and Algorithm 1 against the source | Itself |
 | `adr_shadow.py` | Offline SF evaluation from Gateway logs | `test_adr_shadow.py` |
 | `lora_airtime.py` | Independent rational airtime reference tied to the firmware engine | `test_lora_airtime.py` |
 | `radiolib_airtime_crosscheck.py` | Compiles RadioLib's SX126x airtime formula for comparison | Run by hand, output in `logs/test/` |
@@ -147,7 +147,7 @@ Change a fact at its source, then update the copies in the same change.
 | Registry size | The provisioned credentials | Setup guides, protocol page |
 | Capacity tables | Native test output (`-v`), `tools/model_multiclient.py` | Protocol pages |
 | Build and test results | `logs/`, BUILD_MEMORY | PROGRESS current-state table |
-| Requirement traceability, failure modes, readiness and technical debt | [ASSURANCE](../en/ASSURANCE.md) | PROGRESS claims table, [backlog](BACKLOG.md) |
+| Requirement traceability, failure modes, readiness and technical debt | [ASSURANCE](../en/ASSURANCE.md) | [Backlog](BACKLOG.md) |
 | Threats, security requirements SR1–SR15, residual risks, platform security state | [Threat model](../en/THREAT_MODEL.md) | ASSURANCE, secure deployment checklist |
 | Dependency versions | `platformio.ini`, the installed packages | [SECURITY.md](../../SECURITY.md) inventory |
 | Regional RF limits and their sources | `include/regional_profiles.h`, `tools/regional_profiles.py` | [RF profiles](../en/RF_PROFILES.md) |
@@ -167,4 +167,4 @@ anchors in the current pages, the build environments named in this guide,
 the [STATE](STATE.md) ledger and the reading order. It does not check
 prose.
 
-Next: your role card in [roles/](README.md#roles).
+Next: [ROLES.md](ROLES.md).

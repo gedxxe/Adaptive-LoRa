@@ -3,9 +3,8 @@
 This contract applies to every person and AI agent that changes this
 repository. [CLAUDE.md](CLAUDE.md) imports it, so Codex, Claude and any
 other agent work from the same rules. The [agent guide](docs/agents/README.md)
-holds the detail: the reading order, project context, current state,
-repository map, role cards, templates, firmware rules, verification,
-writing, orchestration and open work.
+holds the detail: reading order, project context, current state, repository
+map, roles, firmware rules, verification, writing and open work.
 
 ## Project
 
@@ -13,15 +12,17 @@ Adaptive-LoRa is an independent custom LoRa P2P research project, not
 LoRaWAN. Research title: Adaptive TDMA Group Selection from Poll Outcomes
 in Airtime-Constrained Single-Radio LoRa.
 Energy monitoring is the application domain, not a protocol dependency.
+The study compares Adaptive-LoRa (Freshness Mode) with Adaptive-LoRa
+(Rotation Mode). [Research questions and contribution](docs/research/README.md)
 The repository supports publication. Keep customer identities, private
 systems and machine-specific paths out of it.
 
 | Item | Current state |
 |---|---|
 | Release | Firmware `0.3.0-alpha.1`, role record schema 3 with a regional RF profile (schema 1 and 2 still read, never transmit), Arduino/C++17, `jgromes/RadioLib@7.8.1` |
-| Boards | Two Heltec WiFi LoRa 32 V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, stock monopoles. V3.2 schematic and Arduino V3 variant as references. Do not assume PSRAM. |
+| Boards | Two Heltec WiFi LoRa 32 V3.4 (ESP32-S3, SX1262), 902–928 MHz variant. Dipole antennas, about 3 dBi nominal, gain not measured. V3.2 schematic and Arduino V3 variant as references. Do not assume PSRAM. |
 | Default build | `heltec_wifi_lora_32_V3_secure`, the only firmware image: wire v7, up to 128 registered Clients per Gateway served at most eight per 15 s frame in turn, SF9 control, DATA SF7–SF10, signed control and encrypted DATA |
-| Build options | Compile-time options include the experimental FRESHNESS selector, ADR rules, fixed SF7, three SF experiments, application-only Clients and the loop watchdog. [Build options](docs/en/BUILD_OPTIONS.md). The wire v1, v2, v3, v5 and v6 comparison images remain in the tag `v0.2.0-alpha.7` (ADR-056). |
+| Build options | Compile-time options include Freshness Mode (`heltec_freshness`, experimental), ADR rules, fixed SF7, three SF experiments, application-only Clients and the loop watchdog. [Build options](docs/en/BUILD_OPTIONS.md). The wire v1, v2, v3, v5 and v6 comparison images remain in the tag `v0.2.0-alpha.7` (ADR-056). |
 | Evidence | Software verified on the host, including all 128 registry positions in the soak. M0–M2 physical acceptance is IN PROGRESS. Radio timing and range are NOT MEASURED. [Results](docs/en/PROGRESS.md) · [Open work](docs/agents/BACKLOG.md) · [Current state](docs/agents/STATE.md) |
 
 ## Before editing
@@ -31,31 +32,27 @@ systems and machine-specific paths out of it.
 2. Follow the [reading order](docs/agents/README.md#reading-order) one
    page at a time before you plan or edit: this contract, the agent guide,
    [context](docs/agents/CONTEXT.md), [state](docs/agents/STATE.md),
-   [repository map](docs/agents/REPO_MAP.md), your role card, the pages
-   for your task, the latest record entries and the source. Do not start
-   from a single source file or document.
+   [repository map](docs/agents/REPO_MAP.md), [roles](docs/agents/ROLES.md),
+   the pages for your task and the source. Do not start from a single
+   source file or document.
 3. The [build memory](docs/en/BUILD_MEMORY.md), [error log](docs/en/ERROR_LOG.md)
-   and [decisions](docs/en/DECISIONS.md) are long append-only records.
-   Read their latest entries, then search them for the modules, ERR and
-   ADR numbers that touch your change.
+   and [decisions](docs/en/DECISIONS.md) explain why a rule exists. Search
+   them for the ADR and ERR numbers that touch your change. Source code
+   and the current pages win over a record.
 4. English is canonical. Align the Chinese companion when a decision or
    operator procedure changes.
 
-Earlier hardware audits, comparison formats and test plans are in the
-[pinned documentation snapshot](docs/en/PROGRESS.md#past-work). The
-[archived start prompt](docs/agents/archive/CODEX_START_PROMPT.md) is
-history, not instructions.
+Older pages, records and logs are in Git, for example at `0f961f8`. Text
+at an old commit or behind a permanent link is history, not the current
+state.
 
 ## Roles
 
-A role belongs to the session, not to the tool. Codex and Claude can each
-work [solo](docs/agents/roles/SOLO.md), as the
-[supervisor](docs/agents/roles/SUPERVISOR.md) who plans, audits,
-integrates and writes the shared records, or as a
-[worker](docs/agents/roles/WORKER.md) on one lane. Swap roles or agents
-through the [handover procedure](docs/agents/ORCHESTRATION.md#swapping-roles-and-agents)
-and keep [STATE](docs/agents/STATE.md) current, so the next agent starts
-from the same facts.
+A role belongs to the session, not to the tool. Work as supervisor, worker
+or single agent as described in [roles](docs/agents/ROLES.md). Nobody
+accepts a change on the word of its author. Keep
+[STATE](docs/agents/STATE.md) current, so the next agent starts from the
+same facts.
 
 ## Bench and RF safety
 
@@ -146,20 +143,20 @@ unrelated libraries.
 - Before reporting a coding iteration complete, run the
   [verification matrix](docs/agents/VERIFY.md#verification-matrix) and
   check every exit code.
-- Every coding or build iteration, including a failed one, appends to
-  BUILD_MEMORY, refreshes PROGRESS, records errors and blocking warnings
-  in ERROR_LOG, appends an ADR when a decision changes, updates
-  CHANGELOG for release or behavior changes, and updates
-  [STATE](docs/agents/STATE.md) and the backlog. Align the Chinese
-  decisions and procedures. Save useful complete command output under
-  `logs/`.
+- Every coding or build iteration, including a failed one, adds an entry
+  to BUILD_MEMORY, refreshes PROGRESS, records errors and blocking warnings
+  in ERROR_LOG, adds an ADR when a decision changes, updates CHANGELOG for
+  release or behavior changes, and updates [STATE](docs/agents/STATE.md)
+  and the backlog. Align the Chinese decisions and procedures. Save useful
+  complete command output under `logs/`.
   [Records checklist](docs/agents/VERIFY.md#records)
-- Preserve earlier iteration, error and ADR records and completed logs
-  byte for byte. Append a correction note instead of rewriting evidence.
-  Do not update old logs or historical results to match the current
-  state. Redacting identities or paths in published records needs
-  explicit authorization and retained private originals, and must
-  preserve chronology and outcomes.
+- Never change a recorded result, a completed log or the outcome of an
+  old entry. Correct it with a note that names it. Older and superseded
+  entries move to the index of each record with the Git commit that holds
+  their full text. A log stays in the tree while a page, claim or test
+  uses it (ADR-110).
+- State a fact once and link to it. Do not add a page when an existing one
+  can hold the text. Remove what is no longer true.
 - Write like the existing documents: short declarative sentences, exact
   values with units, no promotional language.
   [Writing and claims](docs/agents/WRITING.md)
@@ -178,17 +175,14 @@ unrelated libraries.
 - Use a normal merge commit. Never force-push, rebase, squash or delete
   historical branches.
 - When several agents share a task, follow
-  [orchestration](docs/agents/ORCHESTRATION.md): one supervisor owns the
-  shared records and numbering, and audits every worker branch before
-  it merges.
+  [roles](docs/agents/ROLES.md#work-with-several-agents): one supervisor
+  owns the shared records and numbering, and checks every worker branch
+  before it merges.
 - Publish sanitized project files only. Exclude caches, binaries,
   credentials, local configuration, private backups and unlicensed
   research PDFs. Preserve third-party license references.
   Project-authored code uses [GPL-3.0-only](LICENSE). Review the
   [third-party terms](THIRD_PARTY.md) before distributing firmware.
-- PR #6 merged the V3.4 bench baseline at
-  `541e2e8b985f7cd67ca4d1f1af323c46aed4333e`. PR #11 consolidated the
-  manuals at `5ec1e7e6bf9839320cdd0ea6474b2b29d6d4980d`.
 - The final report lists changed files and their roles, actual build and
   test evidence, behavior and compatibility, unresolved risks, physical
   checks performed, milestone state, next task and publication state.

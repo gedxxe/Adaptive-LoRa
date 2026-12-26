@@ -19,7 +19,7 @@ PROTOCOLS = ("docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md")
 BUILD_OPTIONS = ("docs/en/BUILD_OPTIONS.md", "docs/zh-CN/BUILD_OPTIONS.md")
 CURRENT_DOCS = ("AGENTS.md", "docs/en/PROGRESS.md", "docs/zh-CN/PROGRESS.md")
 ARCHITECTURE = "docs/research/figures/adaptive-architecture.svg"
-ROTATION = "docs/research/figures/rotation.svg"
+MODES = "docs/research/figures/scheduler-comparison-rules.png"
 ALGORITHM_FIGURES = tuple(f"docs/research/figures/adaptive-algorithm-{role}.png"
                           for role in ("gateway", "client"))
 ALGORITHM_SOURCE = "docs/research/figures/adaptive-algorithm.tex"
@@ -28,32 +28,28 @@ TIMELINE = "../research/figures/adaptive-frame.svg"
 AGENT_GUIDE = "docs/agents/README.md"
 AGENT_STATE = "docs/agents/STATE.md"
 # Steps 2-5 of the reading order, in order. Step 1 is AGENTS.md and the guide itself.
-READING_ORDER = ("CONTEXT.md", "STATE.md", "REPO_MAP.md", "roles/SOLO.md", "roles/SUPERVISOR.md", "roles/WORKER.md")
+READING_ORDER = ("CONTEXT.md", "STATE.md", "REPO_MAP.md", "ROLES.md")
 AGENT_DOCS = tuple(f"docs/agents/{name}.md" for name in (
-    "README", "CONTEXT", "STATE", "REPO_MAP", "FIRMWARE", "VERIFY", "WRITING", "ORCHESTRATION", "BACKLOG",
-    "INTEGRATION_PROMPT", "roles/SOLO", "roles/SUPERVISOR", "roles/WORKER", "templates/TASK_BRIEF",
-    "templates/HANDOFF", "templates/AUDIT_REPORT", "templates/SESSION_HANDOVER", "adapters/CODEX",
-    "adapters/CLAUDE_CODE"))
-ARCHIVE = "docs/agents/archive/CODEX_START_PROMPT.md"
+    "README", "CONTEXT", "STATE", "REPO_MAP", "ROLES", "FIRMWARE", "VERIFY", "WRITING", "BACKLOG",
+    "INTEGRATION_PROMPT"))
 CLAUDE = "CLAUDE.md"
 BUILD_MEMORY = "docs/en/BUILD_MEMORY.md"
 ERROR_LOG = "docs/en/ERROR_LOG.md"
 DECISIONS = ("docs/en/DECISIONS.md", "docs/zh-CN/DECISIONS.md")
 RECORDS = (BUILD_MEMORY, ERROR_LOG, *DECISIONS, "CHANGELOG.md")
-# Append-only records keep the formulas they were written with.
+# Records keep the formulas they were written with.
 MATH_RECORDS = ("BUILD_MEMORY.md", "ERROR_LOG.md", "DECISIONS.md")
 LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_DOCS + (
     "docs/en/ASSURANCE.md", "docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md",
     "docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md",
     "docs/en/OPERATIONS.md", "docs/zh-CN/OPERATIONS.md",
     "docs/en/THREAT_MODEL.md", "docs/en/SECURE_DEPLOYMENT.md", "docs/zh-CN/SECURE_DEPLOYMENT.md", "SECURITY.md",
-    "docs/research/ALGORITHM_TRACEABILITY.md", "docs/research/FRESHNESS_SCHEDULING.md",
-    "docs/research/EXPERIMENTS.md", "docs/research/CLAIMS.md", "docs/research/experiments/CONTRACT.md",
-    "docs/research/EXPERIMENT_RESULTS.md", "docs/research/SCHEDULER_COMPARISON.md",
+    "docs/research/README.md", "docs/research/SCHEDULER_COMPARISON.md", "docs/research/RESULTS.md",
+    "docs/research/EXPERIMENTS.md", "docs/research/CLAIMS.md",
     "docs/en/EXPERIMENT_PROCEDURES.md", "tools/experiments/engine/README.md", "docs/en/CI.md",
-    "docs/en/RELEASE_READINESS.md",
+    "docs/en/FIELD_TRIAL.md", "docs/zh-CN/FIELD_TRIAL.md",
     "docs/references/FIGURE_SOURCE_REGISTER.md", "docs/references/README.md",
-    "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ARCHIVE, CLAUDE,
+    "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", CLAUDE, *RECORDS,
 )
 BOARD = "heltec_wifi_lora_32_V3"
 FIRMWARE_ENV = BOARD + "_secure"
@@ -126,12 +122,12 @@ def anchors(text):
 
 
 def record_numbers(root):
-    """Highest iteration, ERR and ADR numbers in the append-only records."""
+    """Highest iteration, ERR and ADR numbers in the records, as an entry or an index row."""
     memory = (root / BUILD_MEMORY).read_text(encoding="utf-8")
     errors = (root / ERROR_LOG).read_text(encoding="utf-8")
-    iterations = [int(n) for n in re.findall(r"^## (?:ITERATION-|Iteration )(\d+)", memory, re.M)]
-    faults = [int(n) for n in re.findall(r"^## ERR-(\d+)", errors, re.M)]
-    decisions = [[int(n) for n in re.findall(r"^## ADR-(\d+)", (root / name).read_text(encoding="utf-8"), re.M)]
+    iterations = [int(n) for n in re.findall(r"^(?:## Iteration |\| )(\d+)", memory, re.M)]
+    faults = [int(n) for n in re.findall(r"^(?:## |\| )ERR-(\d+)", errors, re.M)]
+    decisions = [[int(n) for n in re.findall(r"^(?:## |\| )ADR-(\d+)", (root / name).read_text(encoding="utf-8"), re.M)]
                  for name in DECISIONS]
     return (max(iterations, default=0), max(faults, default=0), *(max(found, default=0) for found in decisions))
 
@@ -144,14 +140,13 @@ def check_agent_guide(root, firmware, environment):
     linked = {(guide_path.parent / target.split("#", 1)[0]).resolve()
               for target in re.findall(r"\]\(([^\s)#:]+)(?:#[^\s)]*)?\)", guide)}
     for page in sorted((root / "docs/agents").rglob("*.md")):
-        if "archive" not in page.relative_to(root / "docs/agents").parts and page != guide_path \
-                and page.resolve() not in linked:
+        if page != guide_path and page.resolve() not in linked:
             errors.append(f"{AGENT_GUIDE}: page {page.relative_to(root).as_posix()} is missing from the guide")
     section = re.search(r"^## Reading order\n(.*?)^## ", guide, re.M | re.S)
     order = [target for target in re.findall(r"\]\(([^\s)#]+)\)", section.group(1))] if section else []
     positions = [order.index(page) if page in order else -1 for page in READING_ORDER]
-    if -1 in positions or positions[:3] != sorted(positions[:3]) or max(positions[:3]) > min(positions[3:]):
-        errors.append(f"{AGENT_GUIDE}: reading order must list context, state, map, then the role cards")
+    if -1 in positions or positions != sorted(positions):
+        errors.append(f"{AGENT_GUIDE}: reading order must list context, state, map, then the roles")
     if "docs/agents/README.md#reading-order" not in (root / "AGENTS.md").read_text(encoding="utf-8"):
         errors.append("AGENTS.md: link the agent reading order")
     text = (root / AGENT_STATE).read_text(encoding="utf-8")
@@ -466,8 +461,8 @@ def check(root):
         if not all(f"]({target})" in text for target in (guide, protocol_page, options)):
             errors.append(f"{name}: link directly to setup, protocol and build options")
         images = re.findall(r"!\[[^\]]+\]\(([^\s]+)\)", text)
-        if images != [ARCHITECTURE, ROTATION]:
-            errors.append(f"{name}: expected the shared architecture figure and rotating schedule")
+        if images != [MODES, ARCHITECTURE]:
+            errors.append(f"{name}: expected the mode comparison and the shared architecture figure")
         protocol_text = (root / protocol_page).read_text(encoding="utf-8")
         if f"]({TIMELINE})" not in protocol_text:
             errors.append(f"{protocol_page}: expected the frame timeline")
@@ -533,6 +528,10 @@ def check(root):
                             else "| Field test | Radio range and timing measurements pending |")
             if field_status not in text:
                 errors.append(f"{name}: field test and timing measurements must remain pending")
+    for path in sorted((root / "docs").rglob("*.md")):
+        page = path.relative_to(root).as_posix()
+        if page not in LINK_DOCS and not page.startswith("docs/agents/"):
+            errors.append(f"{page}: add the page to LINK_DOCS or merge it into an existing one")
     anchor_cache = {}
     for name in LINK_DOCS:
         path = root / name
@@ -573,10 +572,6 @@ def check(root):
                 head = path.read_text(encoding="utf-8").splitlines()[:2]
                 if head and not any(SPDX in line for line in head):
                     errors.append(f"{path.relative_to(root).as_posix()}: missing {SPDX} in the first two lines")
-    archive = (root / ARCHIVE).read_text(encoding="utf-8").splitlines()[:8]
-    notice = "\n".join(archive)
-    if "<!-- archived-contract -->" not in notice or "AGENTS.md" not in notice or "en/PROGRESS.md" not in notice:
-        errors.append(f"{ARCHIVE}: archival notice/current-contract links missing")
     return errors
 
 

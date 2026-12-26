@@ -313,7 +313,7 @@ def _comparisons(config, scenario, results, seeds):
     for comparison in config.comparisons:
         candidate = results[comparison.policy]
         reference = results[comparison.reference]
-        # A network the firmware refuses at start is not compared (CONTRACT.md, feasible).
+        # A network the firmware refuses at start is not compared (engine README, feasible).
         if _refused(candidate[seed] for seed in seeds) or _refused(reference[seed] for seed in seeds):
             continue
         for family, metrics in config.metric_families.items():

@@ -7,7 +7,7 @@ import unittest
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGE = ROOT / "docs/research/FRESHNESS_SCHEDULING.md"
+PAGE = ROOT / "docs/research/SCHEDULER_COMPARISON.md"
 FIGURE = ROOT / "docs/research/figures/adaptive-algorithm.tex"
 HEADER = ROOT / "src/common/protocol/freshness_scheduler.h"
 IMPLEMENTATION = HEADER.with_suffix(".cpp")
@@ -96,7 +96,7 @@ class ResearchSyncTest(unittest.TestCase):
 
     def test_revisit_bound_and_gateway_listing(self):
         self.assertIn("$`R+N-1`$sentframes", compact(self.algorithm))
-        self.assertIn("R + N − 1", self.page)
+        self.assertIn(r"$`R+N-1`$ sent frames, $`R=\max(2,2W)`$", self.page)
         self.assertEqual("std::max<uint32_t>(2,uint32_t(params.revisitFactor)*sweep)",
                          compact(self.initializer("revisit", self.cpp)))
         self.assertEqual("waited>=revisitTurns", compact(self.initializer("e.forced", self.cpp)))

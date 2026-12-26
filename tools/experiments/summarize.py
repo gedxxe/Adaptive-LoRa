@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Every number the iteration 059 results page quotes, from finished sweep directories.
+"""Every number of the results page, from finished sweep directories.
 
 Usage:
     python -m tools.experiments.summarize ROOT

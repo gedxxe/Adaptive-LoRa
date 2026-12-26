@@ -13,11 +13,24 @@ point-to-point protocol, not LoRaWAN. Energy monitoring is the
 application domain. The protocol carries opaque byte payloads.
 
 The research question is which Clients one half-duplex Gateway should
-poll together under an airtime budget, given mixed reporting rates and
-link qualities. FRESHNESS ranks positions from Request and DATA outcomes.
-Compare it with ROTATION on information age and per-Client delivery gaps.
-The [README](../../README.md) states the topic and the
-[results page](../en/PROGRESS.md) holds the evidence.
+poll together under an airtime budget, when it does not know which of them
+hold new data. [Research questions and contribution](../research/README.md)
+
+## The two modes
+
+The Gateway chooses the group of each frame with one of two rules. Radio,
+packets, frame, security, SF adaptation, airtime limits and Client firmware
+are the same.
+
+| | Rotation Mode | Freshness Mode |
+|---|---|---|
+| Name in code and serial output | `ROTATION` | `FRESHNESS` |
+| Build | `heltec_wifi_lora_32_V3_secure`, the default | `heltec_freshness`, on the Gateway |
+| Rule | The next Clients in registry order | The Clients with the largest expected age reduction, learned from earlier polls |
+| Status | Baseline | Experimental, off by default until a radio comparison (B13) |
+
+With Clients that all fit in one frame both modes choose the same group.
+[Comparison](../research/SCHEDULER_COMPARISON.md)
 
 ## How one superframe works
 
@@ -50,9 +63,8 @@ Since `0.3.0` the source tree builds one firmware image,
 every Client run it. A valid credential record in the `alora_nvs`
 partition selects the role.
 
-- **Rotation.** A registry of up to 128 Clients, sized by the provisioned
-  credentials. Each frame serves the next airtime-feasible group of at
-  most eight.
+- **Registry.** Up to 128 Clients, sized by the provisioned credentials.
+  Each frame serves one group of at most eight that fits the frame.
 - **Security.** Signed Gateway control, authenticated Requests and
   encrypted DATA.
 - **Build options.** Compile-time macros select the ADR rule, a fixed-SF7
@@ -72,8 +84,8 @@ Clients per frame is a wire limit. The
 |---|---|
 | Superframe, frame | One 15 s schedule period that starts with a Beacon |
 | Roster, group | The Clients a Beacon lists for this frame |
-| Registry, population | All Client IDs a rotating Gateway serves in turn, at most 128 |
-| Sweep | The frames a rotating Gateway needs to serve every registry position once |
+| Registry, population | All Client IDs that a Gateway serves, at most 128 |
+| Sweep | The frames that Rotation Mode needs to serve every registry position once |
 | Opportunity | One frame in which a given Client is on the roster. ADR clocks count these. |
 | Session, boot ID | The Gateway persists its ascending 32-bit session number before transmission. The Client chooses a random 32-bit boot ID. After a confirmed handshake the Client retains its Gateway session floor. |
 | Control SF / DATA SF | SF9 for Beacon, Grant and bitmaps. The roster assigns Request SF9 or SF10. DATA uses SF7–SF10. |
@@ -134,6 +146,6 @@ The owner sets scope, runs the bench, holds credentials, decides the RF
 profile and site, and merges pull requests unless a task says otherwise.
 Agents prepare commands, analyze logs and change the repository within
 the [contract](../../AGENTS.md). Ask the owner only for decisions that
-belong to the owner. [Asking the owner](ORCHESTRATION.md#asking-the-owner)
+belong to the owner. [Ask the owner](ROLES.md#ask-the-owner)
 
 Next: [STATE.md](STATE.md).

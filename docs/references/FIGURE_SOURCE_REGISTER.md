@@ -19,9 +19,8 @@ python -m tools.figures.draw
 python -m tools.figures.draw --check
 ```
 
-The experiment plots come from [plots.py](../../tools/experiments/plots.py)
-and the stored summaries. The [profile badges](../research/figures/project-profile.svg)
-name the hardware and tools in plain text.
+[plots.py](../../tools/experiments/plots.py) draws the experiment plots
+from a finished sweep. They are not kept in the tree.
 
 The listings for [Algorithm 1 (Gateway scheduling)](../../README.md#algorithm-1-gateway-scheduling)
 and [Algorithm 2 (Client delivery)](../../README.md#algorithm-2-client-delivery)
@@ -60,10 +59,7 @@ pdftoppm -r 288 -png -f 2 -l 2 -singlefile ../../../.pio/scheduler-comparison.pd
 pdftoppm -r 288 -png -f 3 -l 3 -singlefile ../../../.pio/scheduler-comparison.pdf scheduler-comparison-results
 ```
 
-The [v3 implementation diagram](../research/figures/v3-superframe.svg) was
-drawn for Iteration 020 from the production calendar and bitmap layout. The
-paper figures and the earlier explanatory drawings below remain available
-with their original attribution and adaptations.
+The paper figures below keep their original attribution and adaptations.
 
 [Reference entry point and full citations](README.md). PDF index is zero-based
 in the supplied local file. Printed page is the visible article page, which

@@ -1,2 +1,0 @@
-fuzz targets in .pio/binding-fuzz: frame_codec role_record console envelope credentials
-Exit code 0

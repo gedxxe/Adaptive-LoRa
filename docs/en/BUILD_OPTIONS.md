@@ -19,8 +19,8 @@ and every board reports `loop_watchdog` in `STATUS`.
 | `ADAPTIVE_LORA_REQUEST_SF_START` | `0`, `1` | `0` | A session without an earlier delivery starts a trial at the lowest DATA SF that its first Request margin supports, instead of SF7. It relies on the Request-to-DATA SNR offset, which needs calibration first (ADR-060). | `adr_options=request_sf_start` |
 | `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | `0`, `1` | `0` | A locked Client tries the next lower SF after three first-attempt deliveries instead of six, so a stale higher-SF reservation ends sooner (ERR-092). The lower SF still needs the rule's SNR or margin condition. | `adr_options=early_downshift` |
 | `ADAPTIVE_LORA_SF10_RETRY` | `0`, `1` | `0` | An SF10 trial survives one loss when the Request margin supports SF10, because the Gateway cannot tell a lost Grant from lost DATA (ERR-095). | `adr_options=sf10_retry` |
-| `ADAPTIVE_LORA_SCHEDULER` | `0`, `1` | `0` | Group selection rule on the Gateway (ADR-075). `0` is the rotation in registry order. `1` is the freshness rule: it ranks registry positions by the expected reduction of information age, learned from what each poll returned, packs them under the exact frame reservation, and prioritizes positions waiting at least twice the current rotation sweep, longest wait first. Both rules use the same frame reservation, Request SF, payload ceiling and airtime admission. Clients accept either rule's groups. [Freshness scheduling](../research/FRESHNESS_SCHEDULING.md) | `scheduler=ROTATION` or `FRESHNESS` |
-| `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` | `0`, `1`, `2` | `0` | Experimental Gateway pricing for `ADAPTIVE_LORA_SCHEDULER=1`. When the duty budget binds, `1` prices the squared-age gain of each roster prefix against its expected signed control airtime. `2` uses a linear age gain. Both remain opt-in after the [MODEL comparison](../research/FRESHNESS_SCHEDULING.md#gateway-duty-pricing-iteration-064). | `scheduler=FRESHNESS` |
+| `ADAPTIVE_LORA_SCHEDULER` | `0`, `1` | `0` | Group selection rule on the Gateway (ADR-075). `0` is Rotation Mode: registry order. `1` is Freshness Mode: it ranks registry positions by the expected reduction of information age, learned from what each poll returned, packs them under the exact frame reservation, and prioritizes positions waiting at least twice the current rotation sweep, longest wait first. Both rules use the same frame reservation, Request SF, payload ceiling and airtime admission. Clients accept either rule's groups. [Freshness scheduling](../research/SCHEDULER_COMPARISON.md) | `scheduler=ROTATION` or `FRESHNESS` |
+| `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` | `0`, `1`, `2` | `0` | Experimental Gateway pricing for `ADAPTIVE_LORA_SCHEDULER=1`. When the duty budget binds, `1` prices the squared-age gain of each roster prefix against its expected signed control airtime. `2` uses a linear age gain. Both remain opt-in after the [MODEL comparison](../research/RESULTS.md#duty-limited-operation). | `scheduler=FRESHNESS` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default Client workload: for a schema 1 record and for console staging. A schema 2 or 3 record names its own workload, which wins. With `application` the Client queues no synthetic sample; the application submits payloads, or the operator sends `probe`. [Configuration](CONFIGURATION.md#provisioned-settings) | `workload=application`, `auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Adds the Arduino loop task to the ESP-IDF task watchdog at the end of setup. A loop that stops returning for 5 s resets the board. Setup runs before the watchdog, so a radio that does not answer reports `RADIO_INIT` with `result=failed` and the console stays usable (ERR-098). Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
 
@@ -40,25 +40,25 @@ stays there until the slower downshift. `ADAPTIVE_LORA_SF10_RETRY` raised
 the mean worst delivery gap of every ADR rule over eight seeds. Both stay
 off. [Model results](PROGRESS.md#secure-rotation-experiment)
 
-The freshness rule is a host result: native tests over the production
+Freshness Mode is a host result: native tests over the production
 state machines and a frame-level model. Its gains and its costs depend
 on the reporting mix and the load, and they are NOT MEASURED on air. It
-stays off until a bench run compares both rules.
-[Comparison of both rules](../research/SCHEDULER_COMPARISON.md) ·
-[Freshness scheduling](../research/FRESHNESS_SCHEDULING.md#results)
+stays off until a bench run compares both modes.
+[Comparison of both modes](../research/SCHEDULER_COMPARISON.md) ·
+[Results](../research/RESULTS.md#freshness-mode-against-rotation-mode)
 
 ## Build an option image
 
-For a matched FRESHNESS run, select **heltec_freshness** in the VS Code
+For a matched Freshness Mode run, select **heltec_freshness** in the VS Code
 environment picker. Use **Upload and Monitor** for each board after
 the [bench preflight](BENCH_RUNBOOK.md). Check `scheduler=FRESHNESS`
 in the Gateway's `SCHEDULE_CONFIG`. For a build alone, run
 `pio run -e heltec_freshness`. The preset adds only
 `-DADAPTIVE_LORA_SCHEDULER=1`. Select `heltec_wifi_lora_32_V3_secure`
-to return to ROTATION.
+to return to Rotation Mode.
 
 Use a separate build directory and a dedicated shell for each option
-set. The following four sets, the FRESHNESS preset and the factory image cover the firmware
+set. The following four sets, the Freshness Mode preset and the factory image cover the firmware
 matrix in [CI](CI.md#what-each-gate-checks).
 
 | Build directory | `PLATFORMIO_BUILD_SRC_FLAGS` |
@@ -82,7 +82,7 @@ In a POSIX shell, set the same variables on the `pio` command with
 To upload an option image, use the same directory and flags with
 `-t upload --upload-port COMx`, replacing `COMx` with the observed port.
 Pass the matching artifacts to the installer, for example
-`--build-dir .pio/build/heltec_freshness` for the FRESHNESS preset.
+`--build-dir .pio/build/heltec_freshness` for the Freshness Mode preset.
 Send `status` after upload and check the reported options.
 [Upload and provision](BENCH_RUNBOOK.md)
 

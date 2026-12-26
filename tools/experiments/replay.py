@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Archive finished sweeps as compressed evidence, or unpack recorded evidence for replay.
 
-    python -m tools.experiments.replay unpack logs/test/iteration-059-experiments .pio/replay059
-    python -m tools.experiments.summarize .pio/replay059
+    python -m tools.experiments.replay unpack logs/test/iteration-066-experiments .pio/replay066
+    python -m tools.experiments.summarize .pio/replay066
 
 Unpacking checks each manifest against the preregistered plan before it
 writes the scenarios and CSVs (docs/research/EXPERIMENTS.md).

@@ -161,7 +161,7 @@ FHSS 要求跳频，欧盟配置则需要 868 MHz 射频版本。
 EIRP、天线增益、占用带宽及发射指标均为 NOT MEASURED。
 
 当前 `python tools/model_multiclient.py --regulatory` 同时报告标称估计及按标称报文用量计算的保守均匀间隔。
-两者均不能证明交付 SLA。[八小时容量上界](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
+两者均不能证明交付 SLA。[八小时容量上界](../research/RESULTS.md#iteration-077-eight-hour-capacity-bound)
 说明单网关面对 128 个 SF10 客户端时无法保证该期限。下表保留历史标称比较。
 [日志](../../logs/test/iteration-056-models.log)
 

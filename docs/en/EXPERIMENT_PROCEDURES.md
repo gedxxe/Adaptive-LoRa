@@ -84,7 +84,7 @@ from the raw streams within the matching Gateway boot segment.
    the upload command in the setup guide from that shell.
    [Build options](BUILD_OPTIONS.md#build-an-option-image)
 
-   Run the rotation build in its shell.
+   Run the Rotation Mode build in its shell.
 
    ```powershell
    $env:PLATFORMIO_BUILD_DIR = '.pio/bench-rotation'

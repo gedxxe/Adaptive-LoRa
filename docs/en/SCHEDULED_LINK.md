@@ -284,8 +284,8 @@ Use an ordered queue for history and a durable store across resets.
 This rotation is the factory rule. Since schedule revision 4 a Beacon may
 name any registered Clients in increasing ID order, not only a contiguous
 run, and a Client accepts such a group (ADR-075). The build option
-`ADAPTIVE_LORA_SCHEDULER=1` selects the
-[freshness rule](../research/FRESHNESS_SCHEDULING.md): the Gateway ranks
+`ADAPTIVE_LORA_SCHEDULER=1` selects
+[Freshness Mode](../research/SCHEDULER_COMPARISON.md): the Gateway ranks
 registry positions by the expected reduction of information age,
 learned from which polls brought a Request and which Requests ended in
 DATA, and adds them in that order while the group
@@ -619,8 +619,8 @@ The operator provisions the private trust material offline. Runtime never instal
 
 ## Protocol pseudocode notation
 
-Algorithm 1 uses the symbols of the
-[freshness rule](../research/FRESHNESS_SCHEDULING.md#algorithm). Algorithms 2
+Algorithm 1 uses the symbols of
+[Freshness Mode](../research/SCHEDULER_COMPARISON.md#algorithm). Algorithms 2
 and 3 call these steps:
 
 | Algorithm | Step or name | Meaning |

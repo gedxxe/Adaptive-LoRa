@@ -3,56 +3,33 @@
 The framework runs matched frame-level simulations of the Adaptive-LoRa
 Gateway and Clients. One plan fixes the workloads, policy pairs, primary
 metric and seed stream before the engine runs.
-[Engine and output contract](experiments/CONTRACT.md) · [Claim matrix](CLAIMS.md)
+[Research question](README.md) · [Results](RESULTS.md) · [Claims](CLAIMS.md) · [Engine reference](../../tools/experiments/engine/README.md)
 
 ## Run and resume
 
 Run from the repository root with the project Python and a C++17 host
-compiler. The supplied build commands use `g++` by default. Set `CXX` to
-a compiler executable to select another build.
+compiler. The build uses `g++`. Set `CXX` to select another compiler.
 
-1. Preview the plan. The preview prints the expanded scenarios, policy
-   pairs, seed range and initial and maximum run counts.
+```sh
+# 1. Preview scenarios, policy pairs, seeds and run counts.
+python -m tools.experiments.runner tools/experiments/configs/eval_scheduling.json --out .pio/experiments/eval_scheduling --dry-run
+# 2. Calibration smoke, then the evaluation plans, each in its own directory.
+python -m tools.experiments.runner tools/experiments/configs/calibration_smoke.json --out .pio/experiments/calibration_smoke
+python -m tools.experiments.runner tools/experiments/configs/eval_scheduling.json --out .pio/experiments/eval_scheduling --jobs 4
+python -m tools.experiments.runner tools/experiments/configs/eval_sf_policy.json --out .pio/experiments/eval_sf_policy --jobs 4
+python -m tools.experiments.runner tools/experiments/configs/eval_robustness.json --out .pio/experiments/eval_robustness --jobs 4
+# 3. Held-out validation, only after the design is fixed.
+python -m tools.experiments.runner tools/experiments/configs/validation.json --out .pio/experiments/validation --jobs 4
+# 4. Summary, figures (needs matplotlib) and the claim check.
+python -m tools.experiments.summarize .pio/experiments
+python -m tools.experiments.plots .pio/experiments/eval_scheduling --out .pio/experiments/eval_scheduling/figures
+python -m tools.experiments.claims --check
+```
 
-   ```powershell
-   $projectPython = "$env:USERPROFILE/.platformio/penv/Scripts/python.exe"
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/eval_scheduling.json --out .pio/experiments/eval_scheduling --dry-run
-   ```
-
-2. Run the calibration smoke plan, then run the evaluation plans in
-   distinct output directories. `--jobs` sets the number of concurrent
-   engine processes. The default is up to eight.
-
-   ```powershell
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/calibration_smoke.json --out .pio/experiments/calibration_smoke
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/eval_scheduling.json --out .pio/experiments/eval_scheduling --jobs 4
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/eval_sf_policy.json --out .pio/experiments/eval_sf_policy --jobs 4
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/eval_robustness.json --out .pio/experiments/eval_robustness --jobs 4
-   ```
-
-3. After fixing the design, run the held-out validation on its own
-   seed stream and in its own directory.
-
-   ```powershell
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/validation.json --out .pio/experiments/validation --jobs 4
-   ```
-
-4. Resume an interrupted run by repeating its command with the same
-   plan and output directory. Use one runner per output directory.
-   The runner reuses a built executable when its source, recipe and
-   binary hashes match the manifest. It checks completed run directories
-   as each seed batch is reached, reruns missing or damaged outputs, and
-   moves replaced outputs into `incomplete_runs/`.
-
-5. After the manifest reports `complete`, generate SVGs using the system
-   Python with matplotlib. The plotter reads only `aggregate.csv` and
-   `stats.csv`. It prints a message and exits with code 0 when matplotlib
-   is unavailable.
-
-   ```powershell
-   python -m tools.experiments.plots .pio/experiments/eval_scheduling --out .pio/experiments/eval_scheduling/figures
-   & $projectPython -m tools.experiments.claims --check
-   ```
+Repeat a command with the same plan and output directory to resume an
+interrupted run. Use one runner for each output directory. The runner
+checks finished runs by their hashes, repeats missing or damaged ones and
+moves replaced outputs to `incomplete_runs/`.
 
 Keep the manifest, expanded scenario files and raw outputs to reproduce
 an analysis. Use the recorded Git commit, config hash, engine source
@@ -68,7 +45,7 @@ Plans are strict JSON objects in [configs](../../tools/experiments/configs).
 |---|---|
 | `name`, `purpose`, `evidence` | Experiment name, seed stream (`calibration`, `evaluation` or `validation`) and engine evidence label (`MODEL`). |
 | `engine` | `path`, `build_command`, `compiler_version_command` and `sources`. Commands are arrays of arguments run from the repository root. Sources are repository-relative files or directories of C and C++ source and headers. |
-| `base_scenario` | Object with contract scenario keys. The runner expands the documented defaults into scenario text. It emits the applicable deadline form and emits a model duty budget only for `MODEL_DUTY`. |
+| `base_scenario` | Object with the scenario keys of the engine reference. The runner expands the documented defaults into scenario text. It emits the applicable deadline form and emits a model duty budget only for `MODEL_DUTY`. |
 | `factors` | Map from factor name to ordered level names and their scenario overrides. Each level changes the base independently. An empty override names the base level. A null override removes an explicit base key and restores its default where one applies. |
 | `factorial_blocks` | Optional map from block name to at least two factor names and selected level lists. The runner crosses only those levels. Overlapping levels may set the same value for a key. |
 | `policies`, `reference_policy` | List of distinct `[SF policy, access policy]` pairs and one reference pair from that list. Adaptive SF requires scheduled access. |
@@ -168,26 +145,23 @@ percentage regret. The table gives the number of scenarios contributing
 to each row.
 
 The engine may report different selector and elapsed times on repeat
-runs. The other engine outputs are deterministic under the contract.
+runs. The other engine outputs are deterministic.
 The manifest carries invocation timestamps, so compare the scenario
 files and results separately when checking reproducibility.
 
 ### Replay recorded evidence
 
-The recorded evidence of a finished sweep (compressed run rows,
-statistics, aggregates and manifests, as in
-`logs/test/iteration-059-experiments/`) regenerates the results summary
-without running the engine. The unpacker refuses a manifest whose
-config hash differs from the preregistered plan.
+The archived run rows of iteration 066 give the results summary again
+without running the engine. The unpacker refuses a manifest whose config
+hash differs from the preregistered plan.
 
-```powershell
-& $projectPython -m tools.experiments.replay unpack logs/test/iteration-059-experiments .pio/replay059
-& $projectPython -m tools.experiments.summarize .pio/replay059
+```sh
+python -m tools.experiments.replay unpack logs/test/iteration-066-experiments .pio/replay066
+python -m tools.experiments.summarize .pio/replay066
 ```
 
-The output equals `logs/test/iteration-059-results-summary.txt` without
-its first line (`test_experiment_replay.py`, iteration 062).
-[Replay record](../../logs/test/iteration-062-replay-059.log)
+The output equals `logs/test/iteration-066-results-summary.txt`
+(`test_experiment_replay.py`).
 
 ## Baseline classes
 
@@ -199,7 +173,7 @@ from prior work. Each engine policy lists its class. Compare values
 from matched scenarios in this framework. Published values supply
 design context because their radio, workloads, security overhead or
 measurement definitions can differ.
-[Literature and gap](FRESHNESS_SCHEDULING.md#literature-and-gap)
+[Closest work](README.md#closest-work)
 
 ## Evidence classes
 
@@ -208,11 +182,69 @@ measurement definitions can differ.
 | `ANALYTICAL` | Computation from the production equations. |
 | `MODEL` | Frame-level simulation that links production code and models the channel and workload. |
 | `HOST_SM` | Production Gateway and Client state machines on the host over a fake radio. |
-| `HIL` | Hardware in the loop. NOT MEASURED in this iteration. |
-| `BENCH` | Physical bench measurements. NOT MEASURED in this iteration. |
-| `FIELD` | Field measurements. NOT MEASURED in this iteration. |
+| `HIL` | Hardware in the loop. NOT MEASURED. |
+| `BENCH` | Physical bench measurements. NOT MEASURED. |
+| `FIELD` | Field measurements. NOT MEASURED. |
 
 Raw Client rows inherit the `MODEL` label from their paired run.
 Each aggregate and statistics row carries its own label. On-air timing,
 range, energy and the B13 comparison require physical measurements.
 [Claim matrix](CLAIMS.md)
+
+## Engine interface
+
+`tools/experiments/engine/` builds `lora_experiment`. The
+[engine reference](../../tools/experiments/engine/README.md) gives the
+command line, every scenario key and the definition of each metric. A test
+compares the names below with the program.
+
+SF policies: `FIXED_SF7`, `FIXED_SF8`, `FIXED_SF9`, `FIXED_SF10`
+(every Client at that DATA SF), `FIXED_LINK` (each Client's lowest SF with
+at least 3 dB modeled margin at start, then fixed), `LEGACY`,
+`MARGIN_EWMA`, `MARGIN_KALMAN` (the production rules of
+`src/app/adr_policy.*`, called, never copied).
+
+Access policies: `ROTATION`, `FRESHNESS` and its ablations `FR_COST`,
+`FR_NO_LEARN`, `FR_UNIFORM`, `FR_NO_REVISIT`, `FR_NO_GUARD` (production
+`selectFreshness` with `FreshnessParams`), `MAX_AGE`, `EDF_DEADLINE`
+(order by configured deadline minus time since last delivery; uses the
+provisioned deadlines, which the Gateway can know), `MAX_NORM_AGE`
+(fairness-aware: largest time since last delivery divided by the
+configured period), all packed by production `packInOrder`; and `ALOHA`
+(contention baseline, class `adapted`: each Client sends each new sample
+once at a uniformly random time inside its next period at one network-wide
+SF fixed by `aloha_sf`, default the largest SF any Client needs, with
+the same encryption overhead, no Request, no Grant, no feedback, the
+same per-role airtime accountant; the single-radio Gateway listens on
+that SF only; two overlapping receptions at that SF are both lost unless
+the stronger is at least `capture_db` = 6 dB above the weaker). Every
+scheduled policy runs the same production calendar, retry masks, Request
+SF boost and airtime admission.
+
+### Output columns
+
+`run.csv` columns, in this order: `evidence`, `engine_version`,
+`scenario_hash`, `seed`, `sf_policy`, `access`, `clients`, `hours`,
+`generated`, `offered_samples_per_h`, `offered_bytes_per_h`,
+`delivered_distinct`, `app_delivery_ratio`, `data_tx`, `data_rx_ok`,
+`pdr`, `goodput_bytes_per_h`, `first_attempt_success`,
+`retx_per_delivery`, `retx_airtime_share`, `gap_p50_s`, `gap_p95_s`,
+`gap_p99_s`, `gap_max_s`, `aoi_mean_s`, `aoi_norm_mean`,
+`peak_aoi_mean_s`, `aoi_max_s`, `deadline_miss_ratio`,
+`time_over_deadline`, `jain_delivery`, `jain_norm_aoi`,
+`starved_clients`, `first_delivery_mean_s`, `first_delivery_max_s`,
+`restart_recovery_mean_s`, `restart_recovery_max_s`,
+`sf_changes_per_client_h`, `sf_settle_mean_s`, `gw_tx_s_per_h`,
+`client_tx_s_per_h_mean`, `client_tx_s_per_h_max`,
+`reserved_unused_s_per_h`, `frames_sent_per_h`, `frames_deferred_per_h`,
+`energy_client_mj_per_h`, `select_us_mean`, `select_us_max`,
+`state_bytes`, `wall_s`, `feasible`.
+
+`clients.csv` columns: `seed`, `sf_policy`, `access`, `client`,
+`period_s`, `deadline_s`, `final_sf`, `generated`, `delivered_distinct`,
+`app_delivery_ratio`, `aoi_mean_s`, `aoi_norm_mean`, `peak_aoi_mean_s`,
+`deadline_miss_ratio`, `gap_max_s`, `first_delivery_s`, `sf_changes`,
+`tx_s_per_h`.
+
+Definitions (engine README): [outputs and metrics](../../tools/experiments/engine/README.md#outputs-and-metrics).
+An empty cell means not applicable.

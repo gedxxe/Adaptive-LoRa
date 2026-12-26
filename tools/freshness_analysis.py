@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Every number the freshness scheduling documents quote, from a raw grid of tools/freshness_model.py.
+"""Statistics of the fixed-SF grid, from the raw rows of tools/freshness_model.py.
 
 Usage: python tools/freshness_analysis.py logs/test/iteration-058-freshness-final-raw.csv
 MODEL-ONLY: the input rows come from the frame-level model, never from RF.

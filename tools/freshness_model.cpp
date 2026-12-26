@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Frame-level experiment for the Gateway group selection policies (ADR-075,
-// docs/research/FRESHNESS_SCHEDULING.md). Production code: Rotation::select,
+// docs/research/SCHEDULER_COMPARISON.md). Production code: Rotation::select,
 // selectFreshness, packInOrder, PositionHistory, the frame reservation, the
 // airtime equations, retry masks, the SF10 Request boost and the airtime
 // accountant under the access rules of a regional profile. Model: the

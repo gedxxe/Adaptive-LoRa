@@ -5,7 +5,7 @@ its registered Clients. It links the production calendar, packet airtime,
 airtime accountant, retry masks, selection and ADR rules. The modeled
 channel, traffic, timing and power inputs are described below. On-air
 delivery, timing and energy are NOT MEASURED.
-[Experiment contract](../../../docs/research/experiments/CONTRACT.md)
+[Experiment guide](../../../docs/research/EXPERIMENTS.md)
 
 ## Build and run
 
@@ -31,7 +31,7 @@ scenario key or value returns 2 with one diagnostic on stderr. Output or
 internal errors return 1. The scenario hash is the 16-digit hexadecimal
 FNV-1a-64 hash of the input bytes, including comments and line endings.
 The framework separately assigns the run identity from source, scenario,
-policies and seed. [Contract](../../../docs/research/experiments/CONTRACT.md#determinism-resumability-manifests)
+policies and seed. [Artifacts](../../../docs/research/EXPERIMENTS.md#artifacts)
 
 ## Scenario file
 
@@ -72,11 +72,11 @@ floor. Seconds and hours in the table describe modeled time.
 | `energy_source` | Nonempty citation for the supplied voltage and currents. Kept in the input and covered by the scenario hash. | Empty |
 | `trace` | `0` or `1`. | `0` |
 
-The contract names the three MMPP parameters and leaves their defaults
-unspecified. `traffic=bursty` requires their values. RF attenuation and
+The three burst parameters have no defaults. `traffic=bursty` requires
+their values. RF attenuation and
 margin entries are bounded by the finite float range used by the ADR
 interface. The parser checks deadline and energy products for finite
-representation. [Contract](../../../docs/research/experiments/CONTRACT.md#scenario-keys)
+representation.
 
 ## SF policies
 
@@ -172,7 +172,7 @@ engine uses the documented PHY, wire overhead and access-rule budgets.
   length through the turn. A bitmap confirming acceptance clears the
   committed sample if it is still pending. Newer queued samples survive
   the confirmation, and a Request that led to no DATA leaves the latest
-  sample available for the next turn. [ERR-109](../../../docs/en/ERROR_LOG.md#err-109--a-latest-value-queue-delivered-a-sample-one-period-old)
+  sample available for the next turn. [ERR-109](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/docs/en/ERROR_LOG.md#err-109--a-latest-value-queue-delivered-a-sample-one-period-old)
 - Nominal Request and Grant slots are relative to actual Beacon
   completion. Primary DATA and the retry calendar are relative to actual
   Grant completion. An ACK bitmap governs the retry mask, and missing
@@ -214,7 +214,7 @@ the measured cohort's delivered count. A sample unresolved when the run
 ends contributes a deadline miss for this cohort. The engine stops
 launches and receptions at the horizon.
 
-The contract definitions are reproduced below.
+Definitions:
 
 ```text
 - A sample is delivered when the Gateway accepts DATA that carries it;
@@ -275,25 +275,3 @@ misses and Gateway airtime deferrals. ALOHA events in a trace row belong
 to the period of their actual start or completion. Scheduled-only cells
 are blank there. Across identical inputs on one build all CSV data are
 deterministic apart from the three host timing columns.
-
-## Iteration 058 regression link
-
-`MODEL` means over seeds 1–20 for 16 Clients, 24 h, `US_FCC_15_249`,
-`periodic`, `two_class:60:900:0.2`, `sf_mix:0.4:0.3:0.2:0.1`, and
-`FIXED_LINK` in iteration 059.
-
-| Access | Iteration 059 `aoi_norm_mean` | Iteration 058 `mean_norm_age` |
-|---|---:|---:|
-| `ROTATION` | 0.8525 | 0.9586 |
-| `FRESHNESS` | 0.6847 | 0.7866 |
-
-The two means come from different model scopes. Iteration 058 uses a
-fixed fast-class size, an 8–32 B length drawn per Client, 2–6 dB of
-starting margin at each drawn SF, shared burst interference, and arrivals
-processed at the lattice point. This engine draws per-Client classes,
-uses 32 B sample payloads by default and a 3 dB starting margin for the
-SF mix, applies the specified independent channel, processes arrivals
-through Request time, and timestamps reception at the production slot's
-completion. The seeds are paired within each model. The comparison is
-reported without a numerical equality assertion.
-[Iteration 058 summary](../../../logs/test/iteration-058-freshness-final-summary.csv) · [Engine tests](../../../logs/test/iteration-059-engine-tests.log)

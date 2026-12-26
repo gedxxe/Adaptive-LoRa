@@ -223,7 +223,7 @@ EIRP, antenna gain, occupied bandwidth and emissions are NOT MEASURED.
 
 `python tools/model_multiclient.py --regulatory` reports both the nominal
 load estimate and a conservative uniform cadence under nominal packet
-charges. Neither is a delivery SLA. The [eight-hour capacity bound](../research/DUTY_LIMITED_MODE.md#iteration-077-eight-hour-capacity-bound)
+charges. Neither is a delivery SLA. The [eight-hour capacity bound](../research/RESULTS.md#iteration-077-eight-hour-capacity-bound)
 shows why one Gateway cannot guarantee that deadline at 128 SF10 Clients.
 The table below preserves the
 original nominal comparison. [Historical log](../../logs/test/iteration-056-models.log)

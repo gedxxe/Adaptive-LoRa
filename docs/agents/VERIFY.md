@@ -167,7 +167,8 @@ as `iteration-NNN-red-startup.log` for a failing test captured before a
 fix. Write each command as `$ command`, then its output, then
 `Exit code: N`. Replace workstation paths and user names with
 placeholders, trim trailing whitespace, and say in the build memory that
-you did. Never edit a completed log; add a new one.
+you did. Never edit a completed log; add a new one. Keep a log in the tree
+only while a page, claim or test uses it. Git history keeps the others.
 
 ## Reproducible images
 
@@ -181,28 +182,27 @@ output prints the value. An explicit `SOURCE_DATE_EPOCH` wins, and a
 source archive without Git falls back to an ordinary build. A working tree
 with uncommitted changes still uses the HEAD time, so publish hashes only
 for clean commits. Record the commit, toolchain versions and digest with a
-release. [Iteration 045 evidence](../../logs/build/iteration-045-reproducible-build.log) ·
-[Iteration 047 evidence](../../logs/build/iteration-047-reproducible-build.log)
+release.
 
 ## Records
 
 Every coding or build iteration, including a failed one, updates these
 files. Number new entries after the last one in each file. When several
 agents work at once, the integrating agent assigns numbers; see
-[orchestration](ORCHESTRATION.md#shared-records). ADR-029, ERR-039 and
+[roles](ROLES.md#work-with-several-agents). ADR-029, ERR-039 and
 ERR-040 were never assigned. Do not fill those gaps.
 
 | File | When | What to write |
 |---|---|---|
-| [BUILD_MEMORY](../en/BUILD_MEMORY.md) | Every iteration | One new section at the end |
+| [BUILD_MEMORY](../en/BUILD_MEMORY.md) | Every iteration | One new section at the end. Keep about five in full and move older ones to the index |
 | [PROGRESS](../en/PROGRESS.md) and its [Chinese companion](../zh-CN/PROGRESS.md) | Every iteration | Refresh the current-state table and any result that changed |
 | [ERROR_LOG](../en/ERROR_LOG.md) | Each error, failed test or blocking warning | A new `ERR-NNN` entry, or an appended status note on an existing one |
-| [DECISIONS](../en/DECISIONS.md) and its [Chinese companion](../zh-CN/DECISIONS.md) | When a decision changes | A new `ADR-NNN` in both languages |
+| [DECISIONS](../en/DECISIONS.md) and its [Chinese companion](../zh-CN/DECISIONS.md) | When a decision changes | A new `ADR-NNN` in both languages. Move a superseded one to the index |
 | [CHANGELOG](../../CHANGELOG.md) | Release, behavior or user-visible documentation changes | An entry under the release or under Unreleased |
 | Chinese guides | When an operator procedure or decision changes | The matching section in `docs/zh-CN/` |
 | [ASSURANCE](../en/ASSURANCE.md) | When a requirement, its code, its tests, a failure mode or the evidence class changes | The affected rows |
-| [STATE](STATE.md) | Every iteration | The ledger table, last iteration, in-flight rows, next steps and open risks. The checker compares the table with the records. |
-| [Backlog](BACKLOG.md) | Every iteration | Mark finished items with the iteration number and add new ones |
+| [STATE](STATE.md) | Every iteration | The table, the last iteration in a few lines, in-flight rows, next steps and open risks. Replace old text, do not collect it. The checker compares the table with the records. |
+| [Backlog](BACKLOG.md) | Every iteration | Remove finished items and add new ones |
 
 ### Build memory entry
 
@@ -225,8 +225,7 @@ Firmware, wire versions, PHY and NVS schema: unchanged, or what changed.
 
 ### Error entry
 
-The template at the top of the error log lists every field. A short
-entry is fine if it covers these:
+Cover these points:
 
 ```markdown
 ## ERR-NNN — Short title
@@ -240,7 +239,8 @@ files it touched. The verification command, exit code and log link.
 What still needs a physical test.
 ```
 
-Do not change an old entry's text. Append a dated status note under it.
+When the state changes, add a dated note and update the two tables at the
+top of the error log. Do not rewrite a reported result.
 
 ### Decision entry
 

@@ -1,5 +1,5 @@
 % Figures of docs/research/SCHEDULER_COMPARISON.md, one page each:
-%   1 the two rules, 2 closed form and estimator limit, 3 FRESHNESS against ROTATION.
+%   1 the two rules, 2 closed form and estimator limit, 3 Freshness Mode against Rotation Mode.
 % Data: scheduler-comparison-data.tex, written by tools/scheduler_comparison.py.
 % Build: see docs/references/FIGURE_SOURCE_REGISTER.md.
 \documentclass[8pt,multi=page,border=4pt]{standalone}
@@ -9,7 +9,7 @@
 \pgfplotsset{compat=1.18}
 \usepgfplotslibrary{groupplots}
 
-% Line colours of tools/figures/ieee.py: ROTATION blue, FRESHNESS orange.
+% Line colours of tools/figures/ieee.py: Rotation Mode blue, Freshness Mode orange.
 \definecolor{rot}{HTML}{1F64B5}
 \definecolor{fre}{HTML}{B9501C}
 \definecolor{rule}{HTML}{8A8A8A}
@@ -42,7 +42,7 @@
 
 \begin{document}
 \begin{page}
-\Rule{\textbf{(a) ROTATION}\enspace serve the registry in order}{%
+\Rule{\textbf{(a) Rotation Mode}\enspace serve the registry in order}{%
   \Line{0}{$\mathcal S_k\gets\varnothing$}
   \Line{0}{\textbf{for} $i=j,\,j+1,\dots,N$ \textbf{do}\hfill\textit{$j$: next position}}
   \Line{1}{\textbf{if} $|\mathcal S_k|=G$ \textbf{or} $T_{\mathrm{res}}(\mathcal S_k\cup\{i\})>T_{\mathrm{frame}}$ \textbf{then break}}
@@ -57,7 +57,7 @@
   \Fact{State, work}{one position; $O(G^2)$ for each frame}
   \vspace{1pt}\hrule height .8pt}%
 \hspace{12pt}%
-\Rule{\textbf{(b) FRESHNESS}\enspace serve the largest expected age reduction}{%
+\Rule{\textbf{(b) Freshness Mode}\enspace largest expected age reduction first}{%
   \Line{0}{$\mathcal S_k\gets\varnothing$, \enspace\textbf{for} $i=1,\dots,N$ \textbf{do}}
   \Line{1}{$I_i\gets\hat\lambda_i\,q_i\,p_i\,(h_i^2-z_i^2)$\hfill\textit{learned from past polls}}
   \Line{1}{$f_i\gets\mathbf 1[w_i\ge R]$, \enspace $\kappa_i\gets(f_i,\,(1-f_i)I_i,\,w_i,\,-i)$}
@@ -76,7 +76,7 @@
 \begin{page}
 \begin{tikzpicture}
 \begin{groupplot}[group style={group size=2 by 1, horizontal sep=.72in}, width=3.35in, height=2.25in]
-\nextgroupplot[title={(a) ROTATION, closed form against simulation}, xmode=log, ymode=log,
+\nextgroupplot[title={(a) Rotation Mode, closed form against simulation}, xmode=log, ymode=log,
   xmin=.5, xmax=130, ymin=.5, ymax=130, xtick={1,10,100}, ytick={1,10,100},
   xlabel={Simulated mean normalized age $J$}, ylabel={Closed form, Eq. (2)},
   legend pos=north west]
@@ -100,10 +100,10 @@
 \begin{groupplot}[group style={group size=3 by 1, horizontal sep=.6in}]
 \nextgroupplot[title={(a) Mean age, 48 scenarios}, xmode=log, xmin=.2, xmax=130, ymin=.65, ymax=1.08,
   xtick={1,10,100}, ytick={.7,.8,.9,1}, yticklabels={0.7,0.8,0.9,1.0},
-  xlabel={Offered samples for each poll}, ylabel={$J$ relative to ROTATION},
-  legend style={at={(.98,.84)}, anchor=north east}]
+  xlabel={Offered samples for each poll}, ylabel={$J$ relative to Rotation Mode},
+  legend style={at={(.98,.78)}, anchor=north east}]
 \addplot[rot, line width=1pt, domain=.2:130, samples=2, forget plot] {1};
-\node[font=\scriptsize, anchor=south east] at (axis cs:120,1.0) {ROTATION $=1$};
+\node[font=\scriptsize, anchor=south east] at (axis cs:120,1.0) {Rotation Mode $=1$};
 \addplot[free, fre, ci] table[x=load, y=ratio, y error=ci] {\RatioFree};
 \addplot[duty, fre, ci] table[x=load, y=ratio, y error=ci] {\RatioDuty};
 \legend{no duty rule, 1\,\% duty}
@@ -123,7 +123,7 @@
 \addplot[draw=none, fill=rot] table[x expr=\coordindex, y=rotation] {\Gaps};
 \addplot[draw=none, fill=fre] table[x expr=\coordindex, y=freshness] {\Gaps};
 \addplot[draw=black, fill=white, line width=.5pt] table[x expr=\coordindex, y=bound] {\Gaps};
-\legend{ROTATION, FRESHNESS, bound $R+N-1$}
+\legend{Rotation Mode, Freshness Mode, bound $R+N-1$}
 \end{groupplot}
 \end{tikzpicture}
 \end{page}

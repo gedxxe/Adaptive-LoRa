@@ -1,4 +1,4 @@
-% Algorithms 1 to 3. Symbols: docs/en/SCHEDULED_LINK.md and docs/research/FRESHNESS_SCHEDULING.md.
+% Algorithms 1 to 3. Symbols: docs/en/SCHEDULED_LINK.md and docs/research/SCHEDULER_COMPARISON.md.
 % Build: pdflatex adaptive-algorithm.tex, then pdftocairo -png -r 300, one page for each listing.
 \documentclass[10pt,multi=algorithm,border=6pt]{standalone}
 \usepackage{amsmath}
@@ -30,7 +30,7 @@
 \newcommand{\clip}{\operatorname{clip}}
 
 \begin{document}
-\begin{algorithm}{1}{FRESHNESS group selection at the Gateway}
+\begin{algorithm}{1}{Group selection at the Gateway in Freshness Mode}
   \Input{poll history of each position $i=1,\dots,N$; SFs $s_i,s_i^{\mathrm R}$; ceiling $\ell_{\max}$}
   \Output{roster $\mathcal S_k$ of frame $k$}
   \Line{0}{$W\gets\Call{RotationSweep}(s,s^{\mathrm R},\ell_{\max}),\quad R\gets\max(2,2W)$}
@@ -47,7 +47,7 @@
   \Line{0}{\Return $\mathcal S_k$ in ascending order of the Client ID}
 \end{algorithm}
 
-\begin{algorithm}{2}{Delivery of one record at Client $i$}
+\begin{algorithm}{2}{Delivery of one record at Client $i$ (both modes)}
   \Output{result of this turn}
   \Line{0}{$\mathit{beacon}\gets\Call{ReceiveBeacon}(),\quad D\gets\Call{OldestRecord}()$}
   \Line{0}{\If\textbf{not}\enspace$\Call{MyTurn}(\mathit{beacon},i,D)$\Then\Return\Out{PENDING}}
