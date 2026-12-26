@@ -8,9 +8,10 @@ These files support retained results:
 
 | Iteration | Files |
 |---|---|
+| 058, 062 | [Statistics of the first fixed-SF grid](test/iteration-058-freshness-final-analysis.txt), [recalculated from its rows](test/iteration-062-research-freshness.log) |
 | 073 | [Model manifest](test/iteration-073-model-manifest.json) with the source hashes of the runs |
-| 076 | [Model manifest](test/iteration-076-model-manifest.json), [delivery gap of each Client](test/iteration-076-model-client-gaps.csv.gz), [installer and model tests](test/iteration-076-focused.log) |
-| 077 | [Rotation tests](test/iteration-077-focused.log) |
+| 076 | [Model manifest](test/iteration-076-model-manifest.json), [summary](test/iteration-076-model-summary.csv), [delivery gap of each Client](test/iteration-076-model-client-gaps.csv.gz), [installer and model tests](test/iteration-076-focused.log) |
+| 077 | [Rotation tests with the sweep of each registry size](test/iteration-077-focused.log) |
 
 Older files are in Git only:
 

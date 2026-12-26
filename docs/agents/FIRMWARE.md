@@ -11,7 +11,7 @@ adds only `ADAPTIVE_LORA_SCHEDULER=1`. `native` builds the host tests. Use one
 release on every board of a run and keep results of different option sets
 apart. Images before wire v7 exist only in the tag `v0.2.0-alpha.7`.
 
-### Add a build option
+### Add or change a build option
 
 An option changes a setting of the default image. A third mode, a new
 environment or a new default needs an ADR.
@@ -21,13 +21,23 @@ environment or a new default needs an ADR.
 2. Pass the value from the caller to the pure function. For the selectors the
    caller is `MulticlientLink::nextGroup()`.
 3. Report the enabled option in serial status.
-   `FirmwareRuntime::status()` prints the scheduler and the SF options.
-4. Document it in [Build options](../en/CONFIGURATION.md) in both languages.
+   `FirmwareRuntime::status()` prints the scheduler and the SF options. The
+   option for Gateway duty pricing is not printed.
+4. Document it in [Build options](../en/CONFIGURATION.md#build-options) in both
+   languages, and add its default to `OPTION_DEFAULTS` in
+   `tools/check_consistency.py`.
 5. Test the default, each value, and that the built macro reaches the
    production code. A test that passes the parameter directly does not show
-   that. Build the enabled image in its own folder.
+   that: run the suite with the macro in
+   [`PLATFORMIO_BUILD_FLAGS`](../en/CONFIGURATION.md#host-options). Build the
+   enabled image in its own folder.
 
-The supervisor approves a change of shared flags or CI.
+To change what an existing option does, start at step 2: search the macro in
+`src/` and `include/`. The numbers of the SF options are in `AdrParams`
+(`src/app/adr_policy.h`), and `tools/secure_rotation_model.py` models them.
+
+The supervisor approves a change of shared flags or CI. The firmware matrix is
+in `.github/workflows/ci.yml`.
 
 ## Board and PHY
 

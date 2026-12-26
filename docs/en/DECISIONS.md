@@ -37,12 +37,12 @@ name its successor. ADR-029 was never assigned.
 | ADR-020 | Optional onboard OLED diagnostics | Display in force. Timing from ADR-023. |
 | ADR-021 | Separate v2 research image and restore the fixed PHY | v2 image, only in the tag. |
 | ADR-022 | Exact-length multi-client grants and shared retries | In force. |
-| ADR-023 | Schedule OLED work after the v3 radio phases | Keep quiet-window gating. The v3 OLED presets and frame reserves are historical. |
+| ADR-023 | Schedule OLED work after the v3 radio phases | In force: the display draws only in quiet windows. The v3 presets and frame reserves are only in the tag. |
 | ADR-024 | Keep one v3 firmware build target | Superseded by ADR-056. |
 | ADR-025 | Client OLED boot screen before beacon acquisition | In force. |
-| ADR-026 | Advance v3 OLED pages after a complete repaint | Start page dwell after repaint. |
+| ADR-026 | Advance v3 OLED pages after a complete repaint | In force: the 5 s of a page start after its repaint. The added 150 ms per frame is only in the tag. |
 | ADR-027 | Confirm bitmap transmission before opening gateway retry slots | In force. |
-| ADR-028 | Keep v3 diagnostics available during beacon search | Allow bounded display steps during Beacon search. The v3 frame adjustments are historical. |
+| ADR-028 | Keep v3 diagnostics available during beacon search | In force: single display steps during Beacon search. The added 250 ms per frame is only in the tag. |
 | ADR-030 | Separate radio completion time from slot launch time | In force. |
 | ADR-031 | Make multiclient the default and evaluate ADR offline | Superseded by ADR-032 and ADR-056. |
 | ADR-032 | Per-frame adaptive DATA grants with a common control PHY | In force. |

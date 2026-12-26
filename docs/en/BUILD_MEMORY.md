@@ -230,5 +230,32 @@ PHY, schedule revision, NVS schema and default build stay the same.
   the operator recovery procedures against the installer and scorer.
   Shell failure paths and backup validation were tested with synthetic
   inputs. PowerShell received a static review.
+- Correction of 2026-12-26 on the commits above. The initial build log has
+  the commit time of `b243a8d`; `7c1349e` only added the logs. The verified
+  build and native logs name `37923d3`, and the build log has its commit
+  time. From there to `4b41827` nothing changed in `src/`, `include/`,
+  `test/`, `platformio.ini` and `partitions.csv`. The Python log is from
+  `70e681c`. `702a86a` and `4b41827` changed the report, a figure and the
+  records after it. [CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/51973831492)
+  passed for `4b41827`. The outputs of the claim, figure and inventory checks
+  and of the 17 dry runs were not saved.
+- Correction of 2026-12-26 on the reviews above. Claude workers wrote the
+  pages up to `be6961e` and most of the operator procedures that Codex
+  committed as `88ba575`. Codex (GPT-6.2 Sol) made the commits `cda9cd1` to
+  `1d11bfb` and rewrote parts of the report. Claude workers then read the
+  report without running a command, and Codex applied their findings in
+  `70e681c` and `702a86a`. Nobody but Codex had read the state of `702a86a`.
+  A separate GPT-6.2 Sol session found a data-loss fault in the recovery
+  procedure of `88ba575`. It then checked the correction in `70e681c` with
+  eight synthetic comparison cases and found no blocker. That result was
+  only sent as a message, and the cases were not saved.
+- Third pass. Eight Claude Opus 5.6 workers audited the Codex commits and
+  their own earlier pages at `4b41827`, each for one part and on its own
+  branch. It found two firmware faults that stay open because the firmware is
+  unchanged in this iteration (ERR-166, ERR-167), a result against the method
+  that the first pass had removed (ERR-168), and ten errors whose open board
+  work was in no table. The consistency check now also compares named files
+  and tests, the figures of the status table with their logs, and flash
+  addresses with the partition table.
 - Bench and field measurements remain NOT MEASURED. The next physical
   task is the close-range pair test and its saved run record.

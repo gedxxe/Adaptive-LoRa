@@ -23,14 +23,16 @@ class ConsistencyTests(unittest.TestCase):
             shutil.copytree(source / folder, cls.root / folder, ignore=private)
         for name in ("VERSION", "LICENSE", "platformio.ini", "partitions.csv", *(p.name for p in source.glob("*.md"))):
             shutil.copy2(source / name, cls.root / name)
-        # A link to a log needs only the file, not its content.
+        # A link to a log needs only the file. The status table also needs the content of its logs.
+        evidence = {(source / STATUS).parent.joinpath(target).resolve()
+                    for target in link_targets((source / STATUS).read_text(encoding="utf-8"))}
         for original in (source / "logs").rglob("*"):
             target = cls.root / original.relative_to(source)
             if original.is_dir():
                 target.mkdir(parents=True, exist_ok=True)
             else:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(original, target) if original.suffix == ".md" else target.touch()
+                shutil.copy2(original, target) if original.suffix == ".md" or original in evidence else target.touch()
 
     def write(self, name, content):
         """Change a file for this test only."""
@@ -81,7 +83,9 @@ class ConsistencyTests(unittest.TestCase):
         path.mkdir()
         self.addCleanup(path.rmdir)
         self.append("README.md", "\n[Evidence](logs/not-a-file.log)\n")
-        self.expect("log link must name a file: logs/not-a-file.log")
+        self.append(BUILD_MEMORY, "\n[Python](../../logs/test/)\n")
+        self.expect("log link must name a file: logs/not-a-file.log",
+                    f"{BUILD_MEMORY}: log link must name a file: ../../logs/test/")
 
     def test_workflow_commands_link_to_existing_scripts(self):
         self.mutate(".github/workflows/ci.yml", "python tools/ci/inventory.py", "python tools/ci/no_such_tool.py")
@@ -114,6 +118,16 @@ class ConsistencyTests(unittest.TestCase):
     def test_a_command_in_a_table_is_checked(self):
         self.mutate("docs/agents/VERIFY.md", "`pio run -e heltec_freshness`", "`pio run -e heltec_missing`")
         self.expect("VERIFY.md: unknown build environment heltec_missing")
+
+    def test_a_workflow_builds_an_existing_environment(self):
+        self.mutate(".github/workflows/ci.yml", "pio test -e native -i", "pio test -e native_missing -i")
+        self.expect(".github/workflows/ci.yml: unknown build environment native_missing")
+
+    def test_a_flash_command_uses_the_range_of_a_partition(self):
+        for name in ("docs/en/OPERATIONS.md", "docs/zh-CN/OPERATIONS.md"):
+            self.write(name, self.read(name).replace("erase-region 0x680000 0x40000", "erase-region 0x670000 0x40000"))
+        self.expect("docs/en/OPERATIONS.md: erase-region 0x670000 0x40000 is no partition",
+                    "docs/zh-CN/OPERATIONS.md: erase-region 0x670000 0x40000 is no partition")
 
     def test_command_lines_drop_prompt_and_comment(self):
         self.assertEqual(["pio run -e native", "python -m tools.x --a"],
@@ -158,7 +172,36 @@ class ConsistencyTests(unittest.TestCase):
                     "| Build tools require cache/process access outside sandbox | done |")
         self.expect("ERR-093 has the status closed and is in ['bench']", "ERR-001 has the status done")
 
+    def test_a_full_error_entry_follows_the_error_tables(self):
+        self.append(ERROR_LOG, "\n## ERR-997 — A\n\nSeverity LOW. Status OPEN.\n"
+                    "\n## ERR-998 — B\n\nSeverity LOW. Status FIXED — UNVERIFIED.\n\n## ERR-999 — C\n\nSeverity LOW.\n")
+        self.expect("ERR-997 has the status open and is in no table", "ERR-998 has the status bench and is in no table",
+                    "ERR-999 has the status missing")
+
     # Agent guide and status
+
+    def test_named_files_and_tests_exist(self):
+        self.mutate("docs/agents/REPO_MAP.md", "`src/app/adr_policy.*`", "`src/app/no_policy.*`")
+        self.mutate("docs/agents/REPO_MAP.md", "`test_adr_shadow.py`", "`test_no_shadow.py`")
+        self.mutate(AGENT_GUIDE, "`test_scheduler`", "`test_no_scheduler`")
+        self.mutate(STATUS, "`old_grant_cannot_activate_a_restarted_client`", "`old_grant_is_never_used`")
+        self.expect("REPO_MAP.md: `src/app/no_policy.*` does not exist", "REPO_MAP.md: `test_no_shadow.py` does not exist",
+                    f"{AGENT_GUIDE}: `test_no_scheduler` does not exist",
+                    "names the missing test old_grant_is_never_used")
+
+    def test_status_figures_are_those_of_the_linked_logs(self):
+        row = next(line for line in self.read(STATUS).splitlines() if line.startswith("| Default image |"))
+        size = next(word for word in row.split() if word.count(",") and word[0].isdigit())
+        self.mutate(STATUS, f"{size} B static RAM", "1 B static RAM")
+        log = "logs/" + next(line for line in self.read(STATUS).splitlines()
+                             if line.startswith("| Python tests |")).split("logs/", 1)[1].split(")", 1)[0]
+        self.append(log, "Exit code: 1\n")
+        self.expect(f"gives {size} B", f"{Path(log).name} shows no passed run")
+
+    def test_the_contract_states_the_current_versions(self):
+        self.mutate(CONTRACT, "wire v7, schedule revision 4, role record schema 3",
+                    "wire v8, schedule revision 5, role record schema 2")
+        self.expect("the source has wire v7", "the source has schedule revision 4", "the source has role record schema 3")
 
     def test_state_names_wire_schedule_and_the_owner_of_board_work(self):
         self.mutate(AGENT_STATE, "| Wire version | `7` |", "| Wire version | `99` |")
@@ -173,8 +216,10 @@ class ConsistencyTests(unittest.TestCase):
         self.expect("docs/agents/EXTRA.md is missing from the guide", "reading order must list")
 
     def test_agent_guide_retry_rounds_match_the_protocol(self):
-        self.mutate(AGENT_GUIDE, "3 retry rounds follow", "7 retry rounds follow")
-        self.expect(f"{AGENT_GUIDE}: the protocol has 3 retry rounds")
+        text = self.read(AGENT_GUIDE)
+        for wrong in ("7 retry rounds", "Five retry rounds"):
+            self.write(AGENT_GUIDE, text + f"\n{wrong} follow.\n")
+            self.expect(f"{AGENT_GUIDE}: the protocol has 3 retry rounds, not {wrong.split()[0]}")
 
     def test_schedule_config_reports_the_scheduler_token(self):
         self.mutate("src/app/firmware_runtime.cpp", ",scheduler=%s", ",scheduling=%s")
@@ -226,13 +271,16 @@ class ConsistencyTests(unittest.TestCase):
         self.mutate("src/common/protocol/freshness_scheduler.h", "#define ADAPTIVE_LORA_SCHEDULER 0",
                     "#define ADAPTIVE_LORA_SCHEDULER 1")
         self.mutate("src/app/adr_policy.h", "#define ADAPTIVE_LORA_SF10_RETRY 0", "#define ADAPTIVE_LORA_SF10_RETRY 1")
-        self.expect("the default of ADAPTIVE_LORA_SCHEDULER must be 0", "the default of ADAPTIVE_LORA_SF10_RETRY must be 0")
+        self.mutate("docs/en/CONFIGURATION.md", "| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` |",
+                    "| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `0` |")
+        self.expect("the default of ADAPTIVE_LORA_SCHEDULER must be 0", "the default of ADAPTIVE_LORA_SF10_RETRY must be 0",
+                    "en/CONFIGURATION.md: the default of ADAPTIVE_LORA_LOOP_WATCHDOG is 1, not 0")
 
-    def test_default_environment_cannot_silently_select_freshness(self):
-        self.mutate("platformio.ini", "-Werror", "-Werror\n    -D ADAPTIVE_LORA_SCHEDULER=1")
-        self.assertTrue(any("default scheduler" in e for e in check(self.root)))
-        self.mutate("platformio.ini", "-D ADAPTIVE_LORA_SCHEDULER", "-DADAPTIVE_LORA_SCHEDULER")
-        self.assertTrue(any("default scheduler" in e for e in check(self.root)))
+    def test_default_environment_cannot_silently_set_an_option(self):
+        text = self.read("platformio.ini")
+        for flag in ("-D ADAPTIVE_LORA_SCHEDULER=1", "-DADAPTIVE_LORA_SCHEDULER=1", "-DADAPTIVE_LORA_SF10_RETRY=1"):
+            self.write("platformio.ini", text.replace("-Werror", f"-Werror\n    {flag}", 1))
+            self.expect("the default image sets no build option")
 
     def test_static_radiolib_and_partition_table_are_required(self):
         self.mutate("platformio.ini", "-D RADIOLIB_STATIC_ONLY=1", "")

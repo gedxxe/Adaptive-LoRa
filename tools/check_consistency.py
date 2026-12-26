@@ -6,6 +6,7 @@ that the source decides, not for a wording.
 """
 import argparse
 import configparser
+from fnmatch import fnmatch
 from functools import lru_cache
 import os
 from pathlib import Path
@@ -87,6 +88,9 @@ OPTION_DEFAULTS = {
 # Work that no agent may take over from the owner (AGENTS.md, boards and RF).
 BOARD_WORK_OWNER = "Owner"
 ERROR_STATUS = {"open", "bench", "closed", "superseded"}
+# First word of the status in a full entry, and the index word that means the same.
+ENTRY_STATUS = {"OPEN": "open", "FIXED": "bench", "CLOSED": "closed", "WONTFIX": "closed"}
+NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight")
 CODE = (".cpp", ".h", ".c", ".py", ".sh", ".ini", ".yml", ".ld")
 START = "<!-- current-state:start -->"
 END = "<!-- current-state:end -->"
@@ -203,13 +207,20 @@ def record_numbers(root):
 
 
 def check_error_index(tables, index):
-    """The status of an index row agrees with the tables of open and of board errors."""
+    """The status of an index row or a full entry agrees with the tables of open and of board errors."""
     errors = []
     current, _, board = tables.partition("\n## Fixed on the host")
     listed = {"open": set(re.findall(r"^\| ERR-(\d+)", current, re.M)),
               "bench": {number for cell in re.findall(r"^\| B[^|]*\|([^|]*)\|", board, re.M)
                         for number in re.findall(r"ERR-(\d+)", cell)}}
-    for number, status in re.findall(r"^\| ERR-(\d+) \|.*\| *([^|]*?) *\|$", index.split("\n## ")[0], re.M):
+    rows, *entries = re.split(r"^## ", index, flags=re.M)
+    stated = re.findall(r"^\| ERR-(\d+) \|.*\| *([^|]*?) *\|$", rows, re.M)
+    for entry in entries:
+        head = re.match(r"ERR-(\d+)", entry)
+        word = re.search(r"\bStatus\s+(OPEN|FIXED\s+—\s+UNVERIFIED|CLOSED|WONTFIX)\b", entry)
+        if head:
+            stated.append((head[1], ENTRY_STATUS.get(word[1].split()[0], "") if word else "missing"))
+    for number, status in stated:
         where = {name for name, found in listed.items() if number in found}
         if status not in ERROR_STATUS or where != {status} & set(listed):
             errors.append(f"{ERROR_LOG}: ERR-{number} has the status {status} and is in {sorted(where) or 'no table'}")
@@ -262,10 +273,10 @@ def check_agent_guide(root, firmware, environment, wire, schedule, numbers):
     guide_path = root / AGENT_GUIDE
     guide = guide_path.read_text(encoding="utf-8")
     linked = {(guide_path.parent / target.split("#", 1)[0]).resolve() for target in link_targets(guide)}
-    attempts = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kAttempts"]
-    retry_rounds = str(int(attempts) - 1)
-    if re.findall(r"\b(\d+) retry rounds?\b", guide) != [retry_rounds]:
-        errors.append(f"{AGENT_GUIDE}: the protocol has {retry_rounds} retry rounds")
+    retry_rounds = int(APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kAttempts"]) - 1
+    for found in re.findall(rf"\b(\d+|{'|'.join(NUMBER_WORDS)}) retry rounds?\b", guide, re.I):
+        if found.lower() not in (str(retry_rounds), NUMBER_WORDS[retry_rounds]):
+            errors.append(f"{AGENT_GUIDE}: the protocol has {retry_rounds} retry rounds, not {found}")
     for page in sorted((root / "docs/agents").rglob("*.md")):
         if page != guide_path and page.resolve() not in linked:
             errors.append(f"{AGENT_GUIDE}: page {page.relative_to(root).as_posix()} is missing from the guide")
@@ -312,9 +323,8 @@ def check_links(root):
             destination = path.parent / unquote(file_part) if file_part else path
             if not destination.exists():
                 errors.append(f"{name}: broken relative link {file_part}")
-            elif (destination.resolve().is_relative_to(root / "logs")
-                  and destination.suffix in {".csv", ".gz", ".json", ".log", ".txt"}
-                  and not destination.is_file()):
+            elif (destination.resolve().is_relative_to(root / "logs") and not destination.is_file()
+                  and (name in RECORDS + (STATUS,) or destination.suffix)):
                 errors.append(f"{name}: log link must name a file: {file_part}")
             elif fragment and destination.suffix == ".md":
                 key = destination.resolve()
@@ -342,6 +352,64 @@ def check_links(root):
     return errors
 
 
+def check_names(root):
+    """Paths, suites and test cases that the agent pages and the requirements table name exist."""
+    errors = []
+    folders = [root / name for name in ("src", "include", "test", "tools", ".github")]
+    paths = [path for folder in folders for path in folder.rglob("*") if "__pycache__" not in path.parts]
+    names = {path.name for path in paths}
+    cases = "\n".join(path.read_text(encoding="utf-8") for path in paths
+                      if path.suffix in (".cpp", ".h", ".py") and path.is_relative_to(root / "test"))
+    pages = {name: "\n".join(split_fences((root / name).read_text(encoding="utf-8"))[0])
+             for name in PAGES if name.startswith("docs/agents/")}
+    for name, text in pages.items():
+        for token in sorted(set(re.findall(r"`([^`\s]+)`", text))):
+            if re.match(r"(src|include|test|tools|docs|logs|\.github)/", token):
+                found = (root / token).exists() or any(root.glob(token))
+            elif re.fullmatch(r"test_[\w*]+(\.py)?|\w+\.(py|h|cpp)", token):
+                found = any(fnmatch(name, token) for name in names)
+            else:
+                continue
+            if not found:
+                errors.append(f"{name}: `{token}` does not exist")
+    section = re.search(r"^## Requirements\n(.*?)(?=^## )", (root / STATUS).read_text(encoding="utf-8"), re.M | re.S)
+    for row in re.findall(r"^\| R\d.*$", section[1] if section else "", re.M):
+        cells = row.split(" | ")
+        for token in re.findall(r"`(\w+(?:[\w*./]*))`", cells[3] if len(cells) > 3 else ""):
+            if not (any(fnmatch(name, token) for name in names) or (root / token).exists()
+                    or re.search(rf"\b{re.escape(token)}\b", cases)):
+                errors.append(f"{STATUS}: {cells[0].strip('| ')} names the missing test {token}")
+    return errors
+
+
+def check_status_evidence(root, status):
+    """The sizes and test counts of the status table are those of the logs that its rows link."""
+    errors = []
+    for row in status.splitlines():
+        for target in link_targets(row):
+            path = (root / STATUS).parent / target
+            if not target.endswith(".log") or not path.is_file():
+                continue
+            log = path.read_text(encoding="utf-8", errors="replace")
+            stated = [f"{int(value):,} B" for value in re.findall(r"\(used (\d+) bytes from", log)]
+            stated += [f"{passed}/{total}" for total, passed in re.findall(r"(\d+) test cases: (\d+) succeeded", log)]
+            stated += [f"{total}/{total}" for total in re.findall(r"^Ran (\d+) tests? in .*\s+OK\b", log, re.M)]
+            if not stated or set(re.findall(r"^Exit code: (\d+)", log, re.M)) != {"0"}:
+                errors.append(f"{STATUS}: {path.name} shows no passed run")
+            for value in sorted(set(stated)):
+                if value not in row:
+                    errors.append(f"{STATUS}: {path.name} gives {value}")
+    return errors
+
+
+def flash_ranges(root):
+    """Ranges that a command may read or erase: the partitions and the partition table."""
+    rows = [[cell.strip() for cell in line.split(",")]
+            for line in (root / PARTITIONS).read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+    return {(int(row[3], 0), int(row[4], 0)) for row in rows if len(row) >= 5} | {(0x8000, 0xc00)}
+
+
 def with_imports(script):
     """A script and the modules beside it that it imports, where an option can be read."""
     source = script.read_text(encoding="utf-8")
@@ -351,12 +419,20 @@ def with_imports(script):
 
 
 def check_commands(root, environments, monitor):
-    """Commands on current pages name real builds, tools and options."""
-    errors = []
+    """Commands on current pages and in the workflows name real builds, tools, options and flash ranges."""
+    errors, ranges = [], flash_ranges(root)
+    for path in sorted((root / ".github/workflows").glob("*.yml")):
+        for found in re.findall(r"\bpio (?:run|test)\b.*?\s-e ([A-Za-z0-9_]+)", path.read_text(encoding="utf-8")):
+            if found not in environments:
+                errors.append(f"{path.relative_to(root).as_posix()}: unknown build environment {found}")
     for name in markdown_pages(root):
         if name in HISTORY or name.startswith("logs/"):
             continue
-        for line in commands((root / name).read_text(encoding="utf-8")):
+        text = (root / name).read_text(encoding="utf-8")
+        for action, start, size in re.findall(r"\b(erase-region|read-flash) (0x[0-9a-fA-F]+) (0x[0-9a-fA-F]+)", text):
+            if (int(start, 0), int(size, 0)) not in ranges:
+                errors.append(f"{name}: {action} {start} {size} is no partition")
+        for line in commands(text):
             for found in re.findall(r"\bpio (?:run|test)\b.*?\s-e ([A-Za-z0-9_]+)", line):
                 if found not in environments:
                     errors.append(f"{name}: unknown build environment {found}")
@@ -553,8 +629,8 @@ def check_build(root, config):
             != [f"${{env:{FIRMWARE_ENV}.build_src_flags}}", "-DADAPTIVE_LORA_SCHEDULER=1"]):
         errors.append("platformio.ini: heltec_freshness must inherit the default and enable only FRESHNESS")
     firmware = config[f"env:{FIRMWARE_ENV}"]
-    if any("ADAPTIVE_LORA_SCHEDULER" in firmware.get(key, "") for key in ("build_flags", "build_src_flags")):
-        errors.append("platformio.ini: keep the default scheduler selection in the firmware")
+    if any("ADAPTIVE_LORA_" in firmware.get(key, "") for key in ("build_flags", "build_src_flags")):
+        errors.append("platformio.ini: the default image sets no build option, their defaults are in the source")
     if firmware.get("board") != BOARD or "jgromes/RadioLib@7.8.1" not in firmware.get("lib_deps", ""):
         errors.append("platformio.ini: board or pinned RadioLib 7.8.1 differs")
     if "RADIOLIB_STATIC_ONLY=1" not in firmware.get("build_flags", ""):
@@ -598,8 +674,13 @@ def check_build(root, config):
     errors.extend(check_regional_profiles(root))
     firmware_macros = source_macros(root, ("src", "include"))
     every_macro = firmware_macros | source_macros(root, ("test", "tools"))
+    defaults = {option: value for options in OPTION_DEFAULTS.values() for option, value in options.items()}
     for name in CONFIGURATIONS:
-        documented = set(re.findall(r"`(?:-D)?(ADAPTIVE_LORA_[A-Z0-9_]+)", (root / name).read_text(encoding="utf-8")))
+        text = (root / name).read_text(encoding="utf-8")
+        for option, value in re.findall(r"^\| `ADAPTIVE_LORA_([A-Z0-9_]+)` \|[^|]*\| `(\d+)` \|", text, re.M):
+            if value != defaults.get(option, value):
+                errors.append(f"{name}: the default of ADAPTIVE_LORA_{option} is {defaults[option]}, not {value}")
+        documented = set(re.findall(r"`(?:-D)?(ADAPTIVE_LORA_[A-Z0-9_]+)", text))
         for macro in sorted(firmware_macros - documented):
             errors.append(f"{name}: build option {macro} used in the source is undocumented")
         for macro in sorted(documented - every_macro):
@@ -667,6 +748,7 @@ def check(root):
     errors.extend(check_records(root, numbers))
     errors.extend(check_agent_guide(root, firmware, FIRMWARE_ENV, wire, schedule, numbers))
     errors.extend(check_links(root))
+    errors.extend(check_names(root))
     errors.extend(check_commands(root, environments, monitor))
     errors.extend(check_translations(root))
 
@@ -726,7 +808,12 @@ def check(root):
     contract = (root / CONTRACT).read_text(encoding="utf-8")
     if set(re.findall(r"\bFirmware `([^`]+)`", contract)) != {firmware} or f"`{FIRMWARE_ENV}`" not in contract:
         errors.append(f"{CONTRACT}: firmware version or default build differs from the source")
+    schema = APPROVED_SETTINGS["include/project_config.h"]["kConfigSchema"]
+    for label, value in (("wire v", wire), ("schedule revision ", schedule), ("role record schema ", schema)):
+        if set(re.findall(rf"\b{label}(\d+)", contract)) - {value}:
+            errors.append(f"{CONTRACT}: the source has {label}{value}")
     status = current_text((root / STATUS).read_text(encoding="utf-8"))
+    errors.extend(check_status_evidence(root, status))
     if f"| Firmware / protocol | `{firmware}` / `{wire}` |" not in status or f"`{FIRMWARE_ENV}`" not in status:
         errors.append(f"{STATUS}: firmware, protocol or default build differs from the source")
     # Change this row, and this check, only together with a saved field capture.
