@@ -275,7 +275,8 @@ MEASURED.
 
 The default firmware is `pio run -e heltec_wifi_lora_32_V3_secure` without
 options. Each option is a compile-time macro. Build every board of a run
-with the same options and record them with the run.
+with the same options and record them with the run, except for the Gateway
+scheduler setting varied in the [fixed-SF conformance test](EXPERIMENT_PROCEDURES.md#two-board-conformance-test).
 [Toolchain setup](../agents/VERIFY.md#prerequisites)
 
 ### Firmware options

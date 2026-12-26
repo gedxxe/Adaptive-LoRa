@@ -161,15 +161,19 @@ fault. The Client restarts its radio once per silent time and counts it in
    start a session and stays silent. `result=floor_write_failed` on a Client,
    or a `session_floor` that falls, means that the Client could not store the
    number. It still works, but after a reset it can accept old Beacons
-   again. Stop the measurement and save a private copy of `alora_nvs`, which
-   contains keys:
-   `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`. Installing the
-   credentials again does not find a storage fault. Press RESET on the
-   Client. If `session_floor` is now lower than `session` on the Gateway, wait
+   again. Stop the measurement, identify the Client by its label or by
+   connecting only that board, confirm the port, close the serial monitor and
+   use the first two commands in step 2 of [If the sample store does not open](#if-the-sample-store-does-not-open)
+   to check for an exact partition table match before backing up `alora_nvs`,
+   which contains keys. Stop at the first failed command.
+   `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`.
+   Installing the credentials again does not find a storage fault. Press RESET
+   on the Client and compare `session_floor` in its boot `SECURE_PROFILE` with
+   the Gateway's `session` before the next Grant. If the floor is lower, wait
    for `V3_SESSION` with `result=floor_saved` at the next Grant. If both are
-   equal, the number was stored and no such line comes. Continue only if
-   `session_floor` is the same after one more reset. If the failure returns,
-   replace the board.
+   equal, the number was stored and no such line comes. Continue only if the
+   next reset shows the Gateway's `session` as the floor in the Client's boot
+   `SECURE_PROFILE` before a Grant. If the failure returns, replace the board.
 7. `V3_DROP` with `stale_beacon` or `beacon_off_lattice`, or `SESS HOLD` on
    the display: a Beacon with an old session or a wrong time. Look for a
    recent Gateway change first. A repeated case can be a replay attack.
@@ -179,8 +183,8 @@ fault. The Client restarts its radio once per silent time and counts it in
 | Condition | Firmware | Operator |
 |---|---|---|
 | Watchdog, panic or brownout reset | Counts it. From the third in a row the radio waits. | Find the cause from `reset`. For `brownout` check cable and supply under transmission. |
-| Radio fault while running | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended, then `degraded` | Check supply and module. `reboot` starts again. |
-| Radio does not answer at boot | Same restarts. The watchdog is paused during each one. | Same |
+| Radio fault while running | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended. After three attempts without 60 s of healthy operation it reports `degraded` and probes at least 300 s apart while the fault persists. | Check supply and module. `reboot` starts again. |
+| Radio does not answer at boot | Same recovery and probe schedule. The watchdog is paused during each attempt. | Same |
 | Gateway off | Clients keep their queue and send nothing | Restore the Gateway. Samples follow in order, one per poll. |
 | Client silent | It keeps its poll and gets an SF10 Request slot | Visit the Client, or remove it with a [new generation](#replace-or-revoke-credentials) |
 | Reset history | One damaged copy: the other one is used. Both lost, for example after an erase of the default `nvs`: the count starts again. | None. Role and credentials are in `alora_nvs`. |
@@ -297,11 +301,12 @@ The message is `alora_nvs contains ambiguous data`,
 `the session record could not be read safely`. None of the options above
 applies. The usual cause is an interrupted `--apply`: `alora_nvs` then holds
 a part of the new image, and the complete image is still in your private
-directory. In this case connect only this board and run the check of the same
-image once more. It compares chip, partition table and firmware first, so the
-same message proves that this is the right port. Then save and erase
-`alora_nvs` on that port, and run the check and the installation again. Run
-one line at a time and stop at the first failure.
+directory. If installation was interrupted, identify the intended board by its
+label or by connecting only that board, confirm its port and close the monitor. Repeat the check
+of the same image on that port. Continue only if the same ambiguity follows
+successful chip, partition table and firmware checks. Then back up and erase
+`alora_nvs` on that port before running the check and installation again.
+From the backup onward, run one line at a time and stop at the first failure.
 
 ```sh
 esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin
@@ -382,15 +387,14 @@ The Gateway keeps its session number in `alora_nvs`. Each Client keeps the
 highest number it confirmed and refuses a lower one. A firmware upload
 keeps both. If the Gateway storage was lost or the Gateway was replaced, read
 `session_floor` on every active Client, and `session` if the old Gateway
-still answers. The highest value is `N`. If `N` is close to 4294967295, stop:
-the counter is used up, and neither way below repairs that.
+still answers. The highest value is `N`. Stop if `N` is 4294967295 because the
+counter is exhausted.
 
 **Keep the generation** if nobody else can have the keys and a replaced
 Gateway stays off for good. The Clients then need no change and keep their samples.
 
-1. If the installer reports ambiguous data on this Gateway, repeat the check,
-   then save and erase its `alora_nvs`
-   [as above](#if-the-installer-reports-ambiguous-data).
+1. If the installer reports ambiguous data on this Gateway, follow the
+   [board identification, check, backup and erase steps](#if-the-installer-reports-ambiguous-data).
 2. Install the Gateway image of the generation that the Clients use. Its
    sessions start again at `gateway_session_floor` in `generation.json`
    plus 1, and the Clients refuse them at first.
@@ -401,9 +405,10 @@ Gateway stays off for good. The Clients then need no change and keep their sampl
 **Create a new generation** if the Gateway was lost or stolen, or if `N` is
 too high for so many resets.
 
-1. Follow [Replace or revoke credentials](#replace-or-revoke-credentials) from
-   step 3 with `--gateway-session-floor N`. If the old Gateway stays in use,
-   take `N` plus 10.
+1. Use `N` as the floor, or `N` plus 10 if the old Gateway stays in use,
+   and confirm it is at most 4294967294 before following
+   [Replace or revoke credentials](#replace-or-revoke-credentials) from step 3
+   with the chosen `--gateway-session-floor` value.
 2. Samples that wait in the Client queues cannot be sent any more. A Client
    with such samples shows `delivery_store_unavailable`: see
    [If the sample store does not open](#if-the-sample-store-does-not-open).
@@ -415,22 +420,24 @@ too high for so many resets.
 All boards of a network need the same release, schedule revision and build
 options. Stop the network for a change.
 
-**Update.** For a board from before `0.3.0` do not upload yet: the
-[migration](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030) saves its
-old data first. For every other board record commit and image hash, then
+**Update.** For a board provisioned before `0.3.0`, save its old data before
+uploading and [migrate a supported wire-v7 legacy record](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030).
+For every other board record commit and image hash, then
 [upload](BENCH_RUNBOOK.md#flash-the-firmware). The upload keeps `alora_nvs`.
 Confirm one accepted sample per Client.
 
 **Remove an old core dump.** Older firmware could write stack contents to
-flash. Erase that region once, right after the upload and on the same port,
-because the upload wrote the partition table that these addresses need. Later,
-compare the table first, as in step 2 of
+flash. Identify the board by its label or by connecting only that board,
+confirm its port and close the serial monitor. Erase the region once on that
+board and port after a successful verified upload of the secure build or an
+exact installed table match using the first two commands in step 2 of
 [If the sample store does not open](#if-the-sample-store-does-not-open).
+Run one line at a time and stop at the first failed command.
 
 ```sh
 esppython -m esptool --chip esp32s3 --port COMx erase-region 0x7F0000 0x10000
-esppython -m esptool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
-python -c "from pathlib import Path; print('Region is empty') if Path('coredump.bin').read_bytes() == bytes([255]) * 0x10000 else exit('STOP: region is not empty')"
+esppython -m esptool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 PRIVATE_DIRECTORY/coredump.bin
+python -c "from pathlib import Path; import sys; print('Region is empty') if Path(sys.argv[1]).read_bytes() == bytes([255]) * 0x10000 else sys.exit('STOP: region is not empty')" PRIVATE_DIRECTORY/coredump.bin
 ```
 
 It must print `Region is empty`. Delete the file afterwards.
@@ -531,7 +538,7 @@ antenna or a 50 Ω load connected in every test. What to record for the scorer:
 | ID | Needs | Procedure | Pass |
 |---|---|---|---|
 | A1 | Fixture that stops the loop | Three watchdog resets in a row | Third start shows `mode=RESTART_HOLD`, `hold_ms` counts from 30,000, the console answers within 1 s, `RADIO_INIT` after 30 s ± 1 s |
-| A2 | Fixture that holds the SX1262 in reset or BUSY high | Boot a provisioned board | `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT` and a working console. Three `RADIO_RESTART` with `result=failed`, the third 8 to 75 s after `RADIO_INIT`: 8 s of planned waits and three detections of up to about 20 s each (ERR-098, from the source). Then `RADIO_DEGRADED`, attempts at least 300 s apart, no watchdog reset. |
+| A2 | Fixture that holds the SX1262 in reset or BUSY high | Boot a provisioned board | `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT` and a working console. Three `RADIO_RESTART` with `result=failed`, the third 8 to 75 s after `RADIO_INIT`, a provisional limit pending a detection measurement in [STATE B1](../agents/STATE.md#on-boards). The planned waits total 8 s, and detection time is NOT MEASURED (ERR-098). Then `RADIO_DEGRADED`, attempts at least 300 s apart, no watchdog reset. |
 | A3 | Application with durable storage | Cut the Gateway power ten times during traffic | Every record stored once, none missing, `store_errors=0` |
 | A4 | Two boards | Switch the Gateway off for 3 min | Every Client shows `LINK_LOST` within 135 s and starts no transmission until the Gateway returns |
 | A5 | Two Clients | Unplug one | `PEERS_UNREACHABLE` with its ID within 8 polls, the other Client keeps delivering |
