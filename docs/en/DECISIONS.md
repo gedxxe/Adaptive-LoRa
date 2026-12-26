@@ -201,8 +201,9 @@ off from 1 to 16 periods. The drift is NOT MEASURED.
 An SF9 Request reaches less far than SF10 DATA (ERR-102). A Client with SF10
 DATA sends its Request at SF10. A position that is silent in two polls gets
 an SF10 Request slot for eight polls after a Request arrives there. The slots
-cost calendar time. Under `ID_920_923` the calculated poll interval of one
-Client at 32 B is 450 s instead of 400 s. Beacon, Grant and bitmaps stay at SF9, because SF10
+cost calendar time. Under `ID_920_923` the nominal poll interval of one
+Client at 32 B is 450 s instead of 400 s, and 465 s with the reserve of
+ADR-098. Beacon, Grant and bitmaps stay at SF9, because SF10
 control costs 81 % more Gateway airtime.
 
 ## ADR-071 — Ordered Gateway sessions and a saved Client session floor
@@ -319,8 +320,9 @@ Beacon was sent.
 
 The rolling airtime check is made at packet start. The pending packet is
 reserved outside the window's history and charged at completion. A packet that expires before SET_TX
-is not charged. The FHSS and EU 868 profiles are at revision 2, and this board
-cannot use them.
+is not charged. The FHSS and EU 868 profiles are at revision 2. The radio stays
+off with both: the frame uses one channel, not 50, and the board starts at
+902 MHz.
 
 ## ADR-086 — Bind new credential generations to their network profile
 
@@ -380,7 +382,7 @@ is a planning value, not a service promise.
 
 The start check assumed groups that no calendar can hold (ERR-151). It uses the
 largest group that fits with the shortest Request and DATA slots. At 1 % duty
-128 Clients at SF10 need more than eight hours for one sweep.
+the planning interval of 128 Clients at SF10 with 32 B is 53,760 s.
 
 ## ADR-103 — Accept both durable backlog count conventions
 

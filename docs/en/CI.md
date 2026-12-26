@@ -10,7 +10,7 @@ quantities stay NOT MEASURED whatever a run says.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| [`ci.yml`](../../.github/workflows/ci.yml) | Pull request, push to `main`, manual | All checks of the next table except the nightly ones |
+| [`ci.yml`](../../.github/workflows/ci.yml) | Pull request, push to `main`, manual | All checks of the next table |
 | [`nightly.yml`](../../.github/workflows/nightly.yml) | 02:17 WIB daily, manual, pull requests that change its scripts or fixed versions | The slow tests |
 | [`release.yml`](../../.github/workflows/release.yml) | Tag `v*`. A pull request that changes a file of its path list (release scripts, locks, build hooks, `platformio.ini`) runs it without publishing. | Host verification, build, release files, prerelease |
 | [`lock-refresh.yml`](../../.github/workflows/lock-refresh.yml) | Monday 12:23 WIB, manual on `main` | Python locks |
@@ -22,8 +22,8 @@ suppression needs its reason on the line above. Record a real failure in the
 ## What each check does
 
 Run the commands from the repository root after the
-[setup](#set-up-the-tools). Sanitizers and fuzzing need
-Linux with clang. The rest also runs on macOS and Windows.
+[setup](#set-up-the-tools). Sanitizers and fuzzing need Linux, fuzzing also
+needs clang. The rest also runs on macOS and Windows.
 
 | Check | Local command | Fails on |
 |---|---|---|
@@ -48,7 +48,7 @@ job uploads the images, their SHA-256, the log and the
 [size report](../../tools/ci/firmware_report.py). Raising a size limit needs
 the reason in the pull request and the build memory.
 
-Nightly adds:
+Nightly repeats the advisory query and adds:
 
 | Job | Local command |
 |---|---|

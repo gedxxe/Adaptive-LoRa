@@ -45,10 +45,9 @@ and log. What still needs a board.
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-162 | The dependency check has an exception for one Pillow advisory until 2027-01-21 UTC. | H23, review before that date |
-
 | ERR-166 | Under a duty limit the admission of a frame does not count the software time of its packets. The last ACK bitmap can be refused. The limit is kept. | Measure the software time in B3, then decide on a margin |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
-| ERR-168 | The report does not name the result of iteration 068 for the fixed calendar, and its logs are not in the tree | Restore the logs and state the result in the report |
+| ERR-169 | The fixed-SF model let a Client without a Grant send DATA. The grids of iterations 058, 087 and 088 are affected. | Repeat the grid with the corrected model and replace its numbers in the report |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -57,6 +56,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | Item | Errors | What the board must show |
 |---|---|---|
 | B1 | ERR-033 | The Client display shows a page before the first Beacon. |
+| B1 | ERR-034, ERR-036, ERR-037 | The pages of both displays follow in order. With the Gateway off for 30 s the Client pages keep changing and show `SEARCH`. After its return the Client delivers without a reset. |
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
@@ -69,7 +69,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B4 | ERR-053, ERR-059 | After an outage the Client resumes at its confirmed SF. A lower-SF trial without a receipt ends in a rollback. |
 | B4 | ERR-102 | A Client beyond the reach of an SF9 Request joins through an SF10 Request slot. Record the SNR of Beacon and Request: the downlink stays at SF9. |
 | B4 | ERR-007 | A packet with a damaged header or a CRC error is dropped, and the next good packet is accepted. |
-| B4 | ERR-061, ERR-064 | Two stalls of an earlier walk have no measured cause. In a walk with captures of both boards, the DATA SF rises after first-attempt losses and delivery returns. |
+| B4 | ERR-061, ERR-064 | The stalls reported from two earlier field runs have no measured cause. In a walk with captures of both boards, the DATA SF rises after first-attempt losses and delivery returns. |
 | B4 | ERR-077 | A Client whose first DATA was not sent delivers in a retry slot. Check it where a capture shows it. |
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
@@ -89,6 +89,10 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 `open` and `bench` errors are in the tables above. `closed` means fixed or worked
 around and checked on the host. `superseded` means that the affected board or
 wire version left the tree (ADR-018, ADR-056).
+
+The regression tests of ERR-033 to ERR-038 and of ERR-063 left the tree with
+the older images in `3907ad0`. The fixes are in the present source. Their tests
+are only in the tag `v0.2.0-alpha.7` (TD18 in [ASSURANCE](ASSURANCE.md#known-gaps)).
 
 | Number | Subject | Status |
 |---|---|---|
@@ -125,10 +129,10 @@ wire version left the tree (ADR-018, ADR-056).
 | ERR-031 | Compiler compatibility in the v3 envelope and mask code | closed |
 | ERR-032 | Native runtime fixture stopped draining serial too early | closed |
 | ERR-033 | v3 Client OLED can stay dark before synchronization | bench |
-| ERR-034 | v3 OLED page numbers skip when the radio defers a repaint | closed |
+| ERR-034 | v3 OLED page numbers skip when the radio defers a repaint | bench |
 | ERR-035 | Gateway opened a retry receive slot after a failed bitmap TX | closed |
-| ERR-036 | Client OLED froze after loss of gateway beacons | closed |
-| ERR-037 | Gateway OLED starvation and persistent display fault | closed |
+| ERR-036 | Client OLED froze after loss of gateway beacons | bench |
+| ERR-037 | Gateway OLED starvation and persistent display fault | bench |
 | ERR-038 | Old title characters could trigger OLED redraws | closed |
 | ERR-041 | v3 used service time for on-air completion | bench |
 | ERR-042 | Iteration 021 validation setup | closed |
@@ -308,6 +312,7 @@ Iterations 066, 068, 073 and 076 and the first plan of iteration 088 (baselines)
 ran without the reserve. Their values under a duty limit are nominal and are
 not comparable with the grid. The second plan repeats the 1 % scenarios of
 the first with the reserve.
+This grid still has the fault of ERR-169.
 [Grid rows](../../logs/test/iteration-088-grid-runs.csv.gz) ·
 [Grid report](../../logs/test/iteration-088-grid-report.log)
 
@@ -323,7 +328,9 @@ all Gateway packets of the frame plus 2 s. After each packet
 longer than the nominal airtime. When the credit is only just enough at the
 Beacon, the longer charges can leave less than the 2 s reserve for the last
 ACK bitmap, and `RadioDriver::transmit` refuses it. A Client that needed that
-bitmap ends with an unknown result.
+bitmap ends with an unknown result. By the same source lines, a Client that
+sends its Request and all four DATA attempts at SF10 can lose the fourth
+attempt.
 
 A host program with the production accountant showed it: with 5.713024 s
 available, a group of three and an assumed 2 ms of software time for each
@@ -348,19 +355,44 @@ both cases. No fix in this iteration, because the firmware stays unchanged.
 
 ## ERR-168 — The cleanup removed the strongest result against the method
 
-Severity MEDIUM, documents. Status OPEN.
+Severity MEDIUM, documents. Status CLOSED — VERIFIED.
 Iteration 088, commit `b243a8d`.
 
 The cleanup removed the page with the results of iteration 068 and its logs.
-The report kept only the sentence that other calendars missed a criterion.
-The page held the strongest result against both modes: in the model with 128
-Clients at 1 % nominal duty the mean normalized age was 58.73 with Rotation
-Mode, 53.07 with Freshness Mode, 2.34 with `ALOHA` and 0.96 with a signed
-fixed calendar. The calendar had the lower age in all eight scenarios with a
-duty limit. It has fixed SFs and is not in the firmware.
+The report kept only the sentence that other calendars missed a criterion. In
+that model a signed fixed calendar had a lower mean normalized age than both
+modes in all eight scenarios with a duty limit. No reviewer of the first two
+passes, Claude or Codex, reported the loss. The third pass found it by comparing
+the report with `0f961f8`.
 
-No reviewer of the first two passes reported the loss. The third pass found
-it by comparing the report with `0f961f8`. Close this entry when the two
-summaries of iteration 068 are back in `logs/test/` and the report gives the
-result. The full page is in
+The logs came back in `1622b4f`, and the
+[report](../research/README.md#a-signed-frame-with-less-control) and the README
+give the result. Checked in the fourth pass: the restored files are byte-identical
+to `0f961f8`, and the means calculated from `runs.csv.gz` of both plans equal the
+values in the report. The old page stays in
 `git show 0f961f8:docs/research/DUTY_LIMITED_MODE.md`.
+[Summary](../../logs/test/iteration-068-duty-initial-summary.log) ·
+[Second summary](../../logs/test/iteration-068-duty-adaptive-summary.log)
+
+## ERR-169 — The fixed-SF model let a Client without a Grant send DATA
+
+Severity HIGH for the results, host model only. Status OPEN.
+Iteration 088, `tools/freshness_model.cpp`. The firmware is correct.
+
+A Client that missed the Grant has no DATA slot. The firmware Client returns to
+waiting for the next Beacon, and the Gateway may offer it a retry that it cannot
+use. In the model a Client that sent a Request, missed the Grant and then heard
+an ACK bitmap with its retry bit sent DATA in the retry round. The model
+therefore delivered samples that the firmware does not deliver.
+
+The fault is in the file since `173ec88`. It affects the grids of iterations
+058, 087 and 088 and every number taken from them. The experiment engine keeps
+the Clients that heard the Grant in `heardGrant`, and `HOST_SM` runs the
+firmware code, so their results do not change. The fourth pass of iteration 088
+found it by reading the model beside the Client code.
+
+In a first run (seed 1, 128 Clients, 1 % duty, `TWO_CLASS`, `MIXED`) the mean
+normalized age rose from 58.25 to 66.86 with Freshness Mode and from 77.12 to
+81.83 with Rotation Mode. That output is not archived. Fix: `3f87084`. Close
+this entry when the repeated grid is in `logs/test/` and the report, the claims
+and the figures use it. The recorded files of the old grids stay unchanged.
