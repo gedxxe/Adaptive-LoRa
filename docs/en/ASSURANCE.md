@@ -118,14 +118,14 @@ NOT MEASURED.
 |---|---|---|---|---|---|---|
 | F1 | The Arduino core formats the default `nvs` | None on role and keys | Records only in `alora_nvs` (ADR-057) | `CONFIG_INVALID` if they are lost | HIGH | Test on a board (B6) |
 | F2 | RadioLib waits on BUSY without a timeout (ERR-021) | The board falls silent | Watchdog reset after 5 s | Reset reason in `status` | HIGH | B6. A lasting fault repeats the reset. |
-| F3 | The SX1262 does not answer at boot | Radio off | Bounded detection, watchdog starts after setup | `RADIO_INIT` with `result=failed`, `RADIO FAULT` | HIGH | Repair. Setup time NOT MEASURED (B1). |
+| F3 | The SX1262 does not answer at boot | Radio off | Bounded detection, watchdog starts after setup, automatic restarts after 1 s, 4 s and then every 5 min | `RADIO_INIT` with `result=failed`, `RADIO_RESTART`, `RADIO FAULT` | HIGH | Repair. Setup time NOT MEASURED (B1). |
 | F4 | A restarted Gateway sends over the old calendar | Collisions for one frame | One silent period (ADR-052) | First Beacon after about 15 s | MEDIUM | B1 |
 | F5 | A Grant or bitmap is lost | A slot or a confirmation is missed | Retry rounds, cumulative bitmap | Client result `UNKNOWN` | MEDIUM | Loss rate (B4) |
 | F6 | A stalled Gateway loop misses a slot | Would look like RF loss | The sample is left out of the SF policy | `rx_window_unobserved` | MEDIUM | |
 | F7, F8 | A trial of a lower SF gets no receipt, or the Client is lost during it | SF that the Client cannot reach | Trial limit, return to the confirmed SF | Link sample | MEDIUM | |
 | F9 | A Client keeps a higher SF than it needs (ERR-092) | Longer poll gaps for others | Option `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | Link sample | MEDIUM | B4, H9 |
 | F10 | SNR thresholds and offset are not calibrated | SF too high or too low | Trials, receipts, rollback | Link sample | MEDIUM | B4, H27 |
-| F11 | Serial output or an NVS write blocks the loop (ERR-008, ERR-010) | Late slots | Bounded log queue, NVS writes with the radio off | `log_dropped` | MEDIUM | B3 |
+| F11 | Serial output or an NVS write blocks the loop (ERR-008, ERR-010) | Late slots | Bounded log queue. The role record is saved only before the radio starts, the session number of the Gateway before its first Beacon, and the reset history at boot or in a quiet window. A Client saves the session floor after the first Grant of a new session, before its DATA slot. | `log_dropped`, `floor_saved` | MEDIUM | B3 |
 | F12 | A flash rollback restores revoked credentials | A revoked Client is accepted | New generation for all boards after a restore | None | HIGH | [Procedure](OPERATIONS.md#replace-or-revoke-credentials). No rollback counter (ADR-074). |
 | F13 | Altered or replayed packets | Forged control or DATA | Signatures, tags, session numbers | `V3_DROP` | CRITICAL if it failed | A compromised Gateway is out of scope. |
 | F14 | Wrong RF variant, no antenna, weak supply | PA damage, brownouts | [Bench safety](../../AGENTS.md#boards-and-rf) | Reset reason | HIGH | B7 |
