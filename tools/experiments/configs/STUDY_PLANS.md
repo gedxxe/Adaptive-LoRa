@@ -1,10 +1,11 @@
 # Study plans
 
-Each plan below was committed before its first run. The text of a plan is
-unchanged since the commit named under its title, apart from the heading
-levels. The JSON file beside this page holds the scenarios, policies,
-metrics, seeds and stopping rule that the runner reads. All plans are
-`MODEL`. Times are UTC+7.
+Each plan below was committed to this repository before its first run. No
+outside registry holds it, also where a title says preregistration. The text
+of a plan is unchanged since the commit named under its title, apart from the
+heading levels. The result line under a title was added later. The JSON file
+beside this page holds the scenarios, policies, metrics, seeds and stopping
+rule that the runner reads. All plans are `MODEL`. Times are UTC+7.
 
 ## Plans with a JSON file only
 
@@ -24,12 +25,14 @@ same plans with the same seeds on newer firmware.
 `eval_scheduling` was first committed at 04:46 and corrected at 04:55, when
 the pairs of ALOHA with an adaptive SF were removed. `iteration_064_duty_baseline.json`
 is the baseline of the duty pricing plan below. The 48-scenario grid of
-iteration 058 and its rerun of iteration 087 had no plan in Git before the
-run.
+iteration 058 and its reruns of iterations 087 and 088 had no plan in Git
+before the run.
 
 ## Iteration 064 duty pricing preregistration
 
-Registered in [79e2094](https://github.com/gedxxe/Adaptive-LoRa/commit/79e2094), 2026-12-11 17:19. [Configuration](iteration_064_duty_ratio.json)
+Committed before the run in [79e2094](https://github.com/gedxxe/Adaptive-LoRa/commit/79e2094), 2026-12-11 17:19. [Configuration](iteration_064_duty_ratio.json)
+
+Result: the criterion was missed. At 10 % duty the age was +0.031 [−0.027, 0.089] against ROTATION and −0.116 [−0.169, −0.064] against FRESHNESS. At 1 % it was lower than both. [Log](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/logs/test/iteration-064-duty-ratio.log)
 
 Evidence class is MODEL. The baseline replay uses the iteration 059
 scheduling plan's 16-Client two-class workload, LEGACY SF policy, 24 h
@@ -66,7 +69,9 @@ failure using the preregistered frame traces and Client outcomes.
 
 ## Iteration 064 linear age gain preregistration
 
-Registered in [a3247aa](https://github.com/gedxxe/Adaptive-LoRa/commit/a3247aa), 2026-12-11 17:25. [Configuration](iteration_064_duty_linear.json)
+Committed before the run in [a3247aa](https://github.com/gedxxe/Adaptive-LoRa/commit/a3247aa), 2026-12-11 17:25. [Configuration](iteration_064_duty_linear.json)
+
+Result: the criterion was missed. At 10 % duty the age was higher than with ROTATION by 0.438 [0.356, 0.521] and than with FRESHNESS by 0.289 [0.236, 0.343]. At 1 % it was lower than with ROTATION and inconclusive against FRESHNESS. [Log](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/logs/test/iteration-064-duty-linear.log)
 
 Evidence class is MODEL. At 10 % duty, the first ratio rule reduced
 mean normalized age by 0.116 against FRESHNESS and was 0.031 higher
@@ -98,7 +103,9 @@ criterion of paired 95 % t upper bounds below zero against both baselines.
 
 ## Iteration 066 idle Request boost preregistration
 
-Registered in [9467d09](https://github.com/gedxxe/Adaptive-LoRa/commit/9467d09), 2026-12-11 22:46. [Configuration](iteration_066_idle_boost.json)
+Committed before the run in [9467d09](https://github.com/gedxxe/Adaptive-LoRa/commit/9467d09), 2026-12-11 22:46. [Configuration](iteration_066_idle_boost.json)
+
+Result: rejected. All 48 `MODEL` conditions passed, but in the host soak 2 of 2,048 Client runs had no first delivery. [Model gate](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/logs/test/iteration-066-turns-model-gate.log), [host soak](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/logs/test/iteration-066-turns-candidate-soak-summary.log)
 
 Evidence class is MODEL. Use the iteration 059 scheduling plan's
 periodic, Poisson and bursty traffic generators with the two-class
@@ -141,7 +148,9 @@ needs SF10. A host failure rejects promotion even if the MODEL criteria pass.
 
 ## Iteration 068 duty-limited access preregistration
 
-Registered in [4dcd59d](https://github.com/gedxxe/Adaptive-LoRa/commit/4dcd59d), 2026-12-12 10:35. [Configuration](iteration_068_duty.json)
+Committed before the run in [4dcd59d](https://github.com/gedxxe/Adaptive-LoRa/commit/4dcd59d), 2026-12-12 10:35. [Configuration](iteration_068_duty.json)
+
+Result: the fixed calendar met the numerical criteria in all eight scenarios with a duty limit. With 128 Clients at 1 % its age was 0.96 against 53.07 with FRESHNESS. It cannot adapt the SF, so the structural criterion was missed. The contention window missed the age ceiling with 128 Clients at 10 %. [Summary](../../../logs/test/iteration-068-duty-initial-summary.log)
 
 MODEL evaluation against the current engine at base 9d0af32. Match
 iteration 066's traffic, fixed-link SF policy, 24 h horizon, 20 % warm-up,
@@ -238,7 +247,9 @@ preregistered stronger revision and new paired seeds.
 
 ## Iteration 068 adaptive calendar revision preregistration
 
-Registered in [d1eabe6](https://github.com/gedxxe/Adaptive-LoRa/commit/d1eabe6), 2026-12-12 10:41. [Configuration](iteration_068_duty_adr.json)
+Committed before the run in [d1eabe6](https://github.com/gedxxe/Adaptive-LoRa/commit/d1eabe6), 2026-12-12 10:41. [Configuration](iteration_068_duty_adr.json)
+
+Result: rejected. The adaptive calendar was younger than FRESHNESS in all eight scenarios with a duty limit. It missed the age ceiling with 128 Clients and added control loss at both limits, and its worst Client was older than with FRESHNESS with 128 Clients at 10 %. [Summary](../../../logs/test/iteration-068-duty-adaptive-summary.log)
 
 The first MODEL sweep stopped after 2,700 runs. Contention missed the
 normalized age ceiling at 128 Clients and 10 %. The fixed DATA
@@ -291,7 +302,7 @@ structural gate failure rejects a firmware recommendation.
 
 ## Iteration 073 paired 1 % duty MODEL comparison
 
-Registered in [35baf53](https://github.com/gedxxe/Adaptive-LoRa/commit/35baf53), 2026-12-12 21:08. [Configuration](iteration_073_rotation_freshness.json)
+Committed before the run in [35baf53](https://github.com/gedxxe/Adaptive-LoRa/commit/35baf53), 2026-12-12 21:08. [Configuration](iteration_073_rotation_freshness.json)
 
 Primary scenario uses 128 Clients, 24 h, 20 % warm-up, 32-byte samples,
 the default channel, a 60/900 s two-class workload and a Gateway restart
@@ -317,7 +328,9 @@ airtime and provides no physical evidence about ERR-139.
 
 ## Iteration 076 paired population validation
 
-Registered in [db50f04](https://github.com/gedxxe/Adaptive-LoRa/commit/db50f04), 2026-12-13 08:10. [Configuration](iteration_076_duty_population.json)
+Committed before the run in [db50f04](https://github.com/gedxxe/Adaptive-LoRa/commit/db50f04), 2026-12-13 08:10. [Configuration](iteration_076_duty_population.json)
+
+Note: the [manifest](../../../logs/test/iteration-076-model-manifest.json) records uncommitted changes to tracked files when the run started, and not which files.
 
 Fix ten paired validation seeds (2600 to 2609) per cell. Use 1, 2, 4, 8,
 32 and 128 Clients at 1 % modeled duty, 24 h, 3 h warm-up, 32-byte
@@ -342,7 +355,7 @@ headroom and real SPI, crypto and RF timing require distinct evidence.
 
 ## Iteration 088 baselines and absent Clients
 
-Registered in [0790626](https://github.com/gedxxe/Adaptive-LoRa/commit/0790626), 2026-12-26, and amended in
+Committed before the run in [0790626](https://github.com/gedxxe/Adaptive-LoRa/commit/0790626), 2026-12-26, and amended in
 [45bae85](https://github.com/gedxxe/Adaptive-LoRa/commit/45bae85) before any metric was read.
 [Plan and hypotheses B1 to B5](iteration_088_baselines.json) ·
 [Results](../../../logs/test/iteration-088-baselines-summary.txt)
@@ -352,7 +365,7 @@ Registered in [0790626](https://github.com/gedxxe/Adaptive-LoRa/commit/0790626),
 
 ## Iteration 088 weight, return and transmit reserve
 
-Registered in [2222ff4](https://github.com/gedxxe/Adaptive-LoRa/commit/2222ff4), 2026-12-26 16:34, before any run of
+Committed before the run in [2222ff4](https://github.com/gedxxe/Adaptive-LoRa/commit/2222ff4), 2026-12-26 16:34, before any run of
 these plans. [Results](../../../logs/test/iteration-088-second-summary.txt)
 
 | Plan | Question | Cells, rules, seeds |

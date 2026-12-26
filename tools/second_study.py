@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Archive the second plan of iteration 088 and print its registered tests.
+"""Archive the second plan of iteration 088 and print its planned tests.
 
     for part in weight return reserve; do
         python -m tools.experiments.runner tools/experiments/configs/iteration_088_$part.json --out .pio/exp/$part
