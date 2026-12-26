@@ -246,8 +246,9 @@ PHY, schedule revision, NVS schema and default build stay the same.
   report without running a command, and Codex applied their findings in
   `70e681c` and `702a86a`. Nobody but Codex had read the state of `702a86a`.
   A separate GPT-6.2 Sol session found a data-loss fault in the recovery
-  procedure of `88ba575`. No review of its correction in `70e681c` was
-  saved, and no test of the comparison of the two backups.
+  procedure of `88ba575`. It then checked the correction in `70e681c` with
+  eight synthetic comparison cases and found no blocker. That result was
+  only sent as a message, and the cases were not saved.
 - Third pass. Eight Claude Opus 5.6 workers audited the Codex commits and
   their own earlier pages at `4b41827`, each for one part and on its own
   branch. It found two firmware faults that stay open because the firmware is
