@@ -27,11 +27,11 @@ v6) exist only in the tag `v0.2.0-alpha.7` (ADR-056).
 - The boards are Heltec V3.4, 902–928 MHz variant. Use the V3.2 schematic
   and the Arduino V3 variant as references. Verify SKU, antenna, Vext
   polarity and the display at 0x3C on each board. Do not assume PSRAM.
-- Board facts live in [board_profile.h](../../include/board_profile.h): the
+- Board facts are defined in [board_profile.h](../../include/board_profile.h): the
   SX1262 on GPIO 8 to 14 (NSS, SCK, MOSI, MISO, RESET, BUSY, DIO1), DIO2 as
   RF switch, 1.8 V TCXO on DIO3, 140 mA OCP, 1 MHz SPI. Pass the oscillator
   and regulator selection explicitly.
-- The modulation lives in [radio_config.h](../../include/radio_config.h):
+- The modulation is defined in [radio_config.h](../../include/radio_config.h):
   BW125, CR4/5, preamble 8, explicit header, CRC, sync word 0x12. SF11 and
   SF12 exist only in host models. A `static_assert` stops the build when
   bandwidth, coding rate, preamble or SF limits change without the airtime
@@ -80,7 +80,8 @@ deadlines and errors, over `Sx1262Hardware`.
   `AirtimeAccountant`. Add no other path to SET_TX.
 - The restart hold and the radio restarts stay separate from the SF policy.
 - Keep pure protocol code free of MCU, meter, fieldbus, backhaul, database
-  and UI code. Test it through the existing seams.
+  and UI code. Test it through the existing test
+  interfaces.
 - An ACK means that the application accepted the sample, not that it is
   stored (ADR-067). [Delivery stages](../en/SCHEDULED_LINK.md#delivery-semantics)
 
@@ -92,15 +93,15 @@ deadlines and errors, over `Sx1262Hardware`.
   frame is a wire change. The registry limit is 128 (`kPopulationLimit`).
 - A PHY or wire change needs a versioned agreement, a recovery path, a
   measured retune budget and an ADR.
-- Wire and schedule revision change the golden bytes of `test_frame_codec`.
+- Wire and schedule revision change the fixed wire bytes of `test_frame_codec`.
   Update them on purpose.
 
 ## Timing
 
 - Use wrap-safe deadlines within half the range of their timer type.
-- A Beacon starts on the lattice. The frame number advances at every lattice
-  point, also when the airtime budget defers the frame (ADR-069). Sign the
-  Beacon before the point. A Client checks the lattice before the signature.
+- A Beacon starts on the frame grid. The frame number advances at every grid
+  point, also when the airtime limit defers the frame (ADR-069). Sign the
+  Beacon before the point. A Client checks the grid before the signature.
 - A new Gateway session stays silent for one period plus one slot guard
   (ADR-052).
 - A Request uses the SF that the Beacon announces for its position

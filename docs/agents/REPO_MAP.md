@@ -10,7 +10,7 @@ Which files hold each part and which tests cover it.
 | `README.md`, `README.zh-CN.md` | Method summary, algorithms and links |
 | `VERSION`, `platformio.ini`, `partitions.csv` | Release, build environments with pinned libraries, flash layout |
 | `include/`, `src/` | Firmware constants and source |
-| `test/` | Unity suites, `test/support/` with fakes and the soak network |
+| `test/` | Unity suites, `test/support/` with fakes and the simulated network |
 | `tools/` | Models, provisioning, capture, checks and their Python tests |
 | `docs/en/`, `docs/zh-CN/` | English pages and the Chinese operator pages. The records and [ASSURANCE](../en/ASSURANCE.md) are English only. |
 | `docs/research/`, `docs/references/` | Research report, reproduction, claims, figures, paper sources |
@@ -33,7 +33,7 @@ Which files hold each part and which tests cover it.
 | `src/app/restart_guard.*`, `radio_supervisor.*`, `health_report.*` | Restart hold, bounded radio restarts, `HEALTH` line |
 | `src/app/nvs_config_store.*`, `preferences_config_storage.*`, `provisioning_console.*` | Role record in `alora_nvs`, serial commands |
 | `src/common/protocol/` | Codec, airtime, calendar, both group selectors, v7 constants and crypto calls |
-| `src/common/radio/` | `RadioDriver`, `AirtimeAccountant`, the SX1262 adapter and the seams |
+| `src/common/radio/` | `RadioDriver`, `AirtimeAccountant`, the SX1262 adapter and its interfaces |
 | `src/common/config/` | Role record validation and the regional RF checks |
 | `src/common/diagnostics/` | Serial logger and OLED display |
 | `include/radio_config.h`, `board_profile.h`, `regional_profiles.h` | Modulation, board facts, regional limits |
@@ -46,17 +46,17 @@ and `src/app/` with the host shims of `test/support/platform/`.
 
 | Suite | Covers |
 |---|---|
-| `test_role_config`, `test_config_store`, `test_provisioning_console` | Role record schemas 1 to 3, ranges, golden vectors, NVS readback, partition label, console parser |
+| `test_role_config`, `test_config_store`, `test_provisioning_console` | Role record schemas 1 to 3, ranges, fixed test vectors, NVS readback, partition label, console parser |
 | `test_radio_driver`, `test_sx1262_adapter`, `test_airtime` | Radio state and deadlines, the adapter, time on air |
-| `test_rotation`, `test_scheduler` | Registry, calendar, both selectors, revisit bound |
+| `test_rotation`, `test_scheduler` | Registry, calendar, both selectors, bound on the poll gap |
 | `test_adr_policy` | SF policy and its build options |
-| `test_secure_link` | Crypto vectors, envelope, sessions, timing budget, log secrecy, soaks up to 128 Clients |
+| `test_secure_link` | Crypto vectors, envelope, sessions, timing budget, log secrecy, long-run tests up to 128 Clients |
 | `test_delivery`, `test_application_output`, `test_model_check` | Delivery stages, queue, flash FIFO, record output, every queue sequence up to depth 7 |
 | `test_runtime`, `test_display`, `test_serial_logger` | Provisioning, status lines, OLED, whole-line log drops |
 | `test_recovery`, `test_fault_injection` | Restart hold, radio restarts, outages, replays, resets, stress |
-| `test_frame_codec`, `test_fuzz` | Golden wire bytes, every refusal class, seeded fuzzing of all parsers |
+| `test_frame_codec`, `test_fuzz` | Fixed wire bytes, every refusal class, seeded fuzzing of all parsers |
 | `test_bench_acceptance` | Host fixture for the serial capture that `tools/bench_acceptance.py` scores |
-| `test_experiments` | `HOST_SM` experiments. Six scenarios with `ADAPTIVE_LORA_HOST_EXPERIMENTS=1`, a smoke run without. |
+| `test_experiments` | `HOST_SM` experiments. Six scenarios with `ADAPTIVE_LORA_HOST_EXPERIMENTS=1`, a short check run without. |
 
 `test/support/` belongs to all suites: `fake_radio_transport.h`,
 `fake_radio_hardware.h` and `fake_config_storage.h` (fakes),

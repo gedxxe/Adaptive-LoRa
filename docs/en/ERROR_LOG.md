@@ -1,12 +1,12 @@
 # Error log
 
-[Decisions](DECISIONS.md) · [Build memory](BUILD_MEMORY.md) · [Backlog](../agents/BACKLOG.md)
+[Decisions](DECISIONS.md) · [Build memory](BUILD_MEMORY.md) · [Open work](../agents/STATE.md#open-work)
 
 Build errors, failed tests, runtime faults and warnings that block
-acceptance. This page lists what is open, what still needs a check on the
-boards, and an index of every number. The full text of ERR-001 to ERR-162
-is in the [snapshot](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/docs/en/ERROR_LOG.md), or in
-`git show 0f961f8:docs/en/ERROR_LOG.md`.
+acceptance: first what is open, then what still needs a board, then an index
+of every number. The full text of ERR-001 to ERR-164 is in the
+[snapshot](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/docs/en/ERROR_LOG.md),
+or in `git show 0f961f8:docs/en/ERROR_LOG.md`.
 
 ## Rules
 
@@ -29,23 +29,26 @@ is in the [snapshot](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22d
 |---|---|---|
 | ERR-008 | Blocking calls inside RadioLib and the SDK limit how fast the loop reacts. No failure observed. | B3, B6 |
 | ERR-010 | The logger checks free space but cannot prove that the serial driver never waits. | B1, B6 |
-| ERR-092 | A Client keeps a higher SF longer than needed and takes airtime from others. Build option `ADAPTIVE_LORA_EARLY_DOWNSHIFT` exists, default unchanged. | B4, H9 |
+| ERR-092 | A Client keeps a higher SF longer than needed and takes airtime from others. `ADAPTIVE_LORA_EARLY_DOWNSHIFT` exists as an option. | B4, H9 |
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | Erase the region when a board leaves service |
-| ERR-139 | The software reserves the maximum transmit charge. The real time on air at the limit is not measured. | B10 |
+| ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-162 | The dependency check has an exception for one Pillow advisory until 2027-01-21 UTC. | H23, review before that date |
 
 ## Fixed on the host, not yet checked on a board
 
-| Bench item | Errors |
-|---|---|
-| B1 | ERR-085, ERR-091 |
-| B2 | ERR-075 (Client side) |
-| B3 | ERR-131, ERR-146 |
-| B4 | ERR-095 |
-| B6 | ERR-009, ERR-021, ERR-023, ERR-098, ERR-132 |
-| B10 | ERR-101, ERR-102, ERR-103, ERR-133, ERR-134, ERR-141 |
-| B11 | ERR-104 |
-| B12 | ERR-105 |
+The [open work](../agents/STATE.md#on-boards) describes each bench item.
+
+| Bench item | Errors | What the board must show |
+|---|---|---|
+| B1 | ERR-085, ERR-091 | Delivery without typing `probe`, and after a Gateway restart |
+| B2 | ERR-075, ERR-009 | Client verification time; stack margin with the static SPI buffers that replaced RadioLib's allocations. Allocations elsewhere in the SDK are not excluded. |
+| B3 | ERR-131, ERR-146 | DIO1 only at packet end; launch inside the slot |
+| B4 | ERR-095, ERR-117, ERR-121 | First delivery after a Gateway start |
+| B6 | ERR-021, ERR-023, ERR-098, ERR-132 | Watchdog reset, records after an erased default `nvs`, radio fault with a console that answers |
+| B9 | ERR-126, ERR-149 | Migration and installer refusals |
+| B10 | ERR-101, ERR-102, ERR-103, ERR-133, ERR-134, ERR-135, ERR-141, ERR-145 | Airtime charge through faults and resets, waits, link margin, drift |
+| B11 | ERR-104, ERR-147, ERR-156 | Restart hold; queue and store through power cuts and a smaller capacity |
+| B12 | ERR-105 | Refusal of a Beacon from an older session |
 
 ## Index
 
@@ -183,7 +186,7 @@ is in the [snapshot](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22d
 | ERR-132 | Boot faults and the Client SF policy lacked clear status |
 | ERR-133 | A Gateway airtime hold looked like a link stall on the OLED |
 | ERR-134 | An uncertain TX start kept only the predicted packet charge |
-| ERR-135 | Failed |
+| ERR-135 | Failed pre-TX standby left an airtime charge |
 | ERR-136 | Ambiguous capture identity could produce acceptance evidence |
 | ERR-137 | Implicit site RF inputs and duplicate JSON keys |
 | ERR-138 | Windows sanitizer compiler and concurrent package setup |
@@ -211,66 +214,31 @@ is in the [snapshot](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22d
 | ERR-160 | Radio startup failure blocked durable submission |
 | ERR-161 | Unknown Gateway sink result acknowledged DATA |
 | ERR-162 | OSV failed on a new advisory with no fixed release |
-
-## ERR-163 — Documents explained the index wrongly and GitHub refused formulas
-
-Severity LOW, documentation only. Status CLOSED —
-VERIFIED on the host. Iteration 086. The code was correct in every case.
-
-1. The scheduler page called $`h_i^2-z_i^2`$ the continuous form of the
-   Max-Weight term of F6, and twice the age area that a delivery removes.
-   Both are wrong. F6 uses a linear Lyapunov function and gets
-   $`\beta_i p_i(h_i-z_i)`$. F5 uses a quadratic one and gets
-   $`\alpha_i p_i h_i(h_i+2)`$. The term of this project is the decrease of
-   $`h_i^2`$ at a delivery. No paper proves a bound for this combination.
-2. The text said that all four history weights decay per poll. The weights
-   of Requests and deliveries decay per Request.
-3. The frame figure and the architecture figure showed a group with SF7,
-   SF8 and SF9 DATA. That group needs 15.332 s and does not fit the frame of
-   15 s. The figures now show SF7, SF7 and SF8, 14.100 s.
-4. Algorithm 3 left out the rollback after a loss at SF10 and the Grants
-   that the airtime budget limits.
-5. Several symbols had two or three meanings, and the listings used other
-   letters than the text.
-6. GitHub refused `\operatorname`, and Markdown changed `\,` and `\{`
-   inside plain `$...$`, so products appeared with commas.
-7. The illustration of ATS-LoRa divided the EABS mode by angle and
-   distance. The paper divides it by angle only. The Blind ADR
-   illustration still named a fixed SF7 firmware.
-
-The consistency check now rejects the formula forms of item 6, and tests
-compare the estimator formulas and the figures with the code.
+| ERR-163 | Documents explained the index wrongly and GitHub refused formulas |
 
 ## ERR-164 — The freshness model gave all packets of a frame one start time
 
 Severity MEDIUM, host model only. Status CLOSED — VERIFIED on the host.
-Iteration 087. The firmware charges each packet at its own launch time
-and was correct.
+Iteration 087. The firmware charges each packet at its own launch time and
+was correct.
 
 `tools/freshness_model.cpp` passed the frame start to
-`AirtimeAccountant::admit` for the Beacon, the Grant and every bitmap,
-and did not read the result. Commit `80700c1` of 12 December 2026 made
-the accountant refuse a packet that starts while another is pending.
-From then on the model charged only the Beacon. With 16 Clients under
-the 1 % limit it reported 128 s of Gateway transmit time per hour
-against a budget of 36 s.
+`AirtimeAccountant::admit` for the Beacon, the Grant and every bitmap, and did
+not read the result. Since commit `80700c1` the account refuses a packet that
+starts while another is pending, so the model charged only the Beacon. With
+16 Clients under the 1 % limit it reported 128 s of Gateway transmit time per
+hour instead of at most 36 s.
 
-The model now charges each packet at its slot in the calendar and stops
-when a reserved packet is refused. `test_freshness_model.py` runs one
-duty-limited scenario and compares it with the archive. It fails on the
-old model and passes on the new one.
+The model now charges each packet at its slot and stops when a reserved packet
+is refused. `test_freshness_model.py` compares one scenario under a duty-cycle
+limit with the archive. It fails on the old model.
 
-The archived rows of iteration 058 predate the commit. They charge every
-packet at the frame start. With packets charged back to back from the
-frame start, 1,906 of 1,920 ROTATION and FRESHNESS rows are equal in every
-column except the host selection times, on another compiler and system.
-Of the other 14, 12 have 128 Clients, one 64 and one 16. Their mean age
-differs by at most 4.95 %, and the cause was not examined. An independent
-review then asked for the slot times. The rerun of the 48 scenarios with
-slot times gives the same counts, 46 lower and 2 higher, and moves the
-ranges at 1 % duty by at most 1.2 points. The build memory names no other
-result of this model after the commit. The experiment engine uses packet
-times and does not have this fault.
+The archived rows of iteration 058 are older than that commit and charge every
+packet at the frame start. With the same charge times, 1,906 of 1,920 rows of
+both modes are equal in every column except the host selection times. The mean
+age of the other 14 differs by at most 4.95 %; the cause was not examined. The
+rerun with slot times keeps the counts, 46 scenarios lower and 2 higher, and
+moves the ranges at 1 % duty by at most 1.2 points.
 [Before](../../logs/test/iteration-087-model-red.log) ·
 [After](../../logs/test/iteration-087-model-green.log) ·
 [Archive comparison](../../logs/test/iteration-087-model-archive.log) ·

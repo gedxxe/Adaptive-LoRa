@@ -82,12 +82,12 @@ CI runs this matrix and more on each pull request. It does not replace the
 local run. [CI](../en/CI.md)
 
 - Report the case count of each suite and every skipped case.
-- `test_secure_link` runs the 128-Client soak and takes about nine minutes.
+- `test_secure_link` runs the 128-Client long-run test and takes about nine minutes.
   A failure names the invariant, seed, time and node. Set `settings.trace`
   and `settings.traceNode` for that seed to print its frames.
 - `-DADAPTIVE_LORA_LONG_SOAK=41` runs the long first-delivery case for seed
   41, about 12 minutes. `1` runs seeds 41 to 48.
-- Keep seeds fixed. Keep protocol logic out of the soak network.
+- Keep seeds fixed. Keep protocol logic out of `soak_network.h`.
 - Two runs in one build folder corrupt each other (ERR-099). End the whole
   process tree of a stopped run before the next build.
 

@@ -1,6 +1,6 @@
 # Build memory
 
-[Decisions](DECISIONS.md) · [Error log](ERROR_LOG.md) · [Progress](PROGRESS.md) · [Log index](../../logs/README.md)
+[Decisions](DECISIONS.md) · [Error log](ERROR_LOG.md) · [Status](ASSURANCE.md#status) · [Log index](../../logs/README.md)
 
 One entry for each iteration that changes code, documents or evidence,
 also when it failed. This page holds the latest entries in full and an
@@ -158,7 +158,7 @@ index of the older ones. The full text of iterations 000 to 085 is in the
   [Bench green](../../logs/test/iteration-087-filter-green-bench.log) ·
   [Provisioning red](../../logs/test/iteration-087-filter-red-provision.log) ·
   [Provisioning green](../../logs/test/iteration-087-filter-green-provision.log)
-- The [comparison page](../research/SCHEDULER_COMPARISON.md) derives the
+- The [comparison](../research/README.md) derives the
   mean normalized age of the rotation, a reference with known periods and
   the limit of the demand estimator. `tools/scheduler_comparison.py` draws
   each network of the archived grid again from its seed and compares the
