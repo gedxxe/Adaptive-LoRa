@@ -11,7 +11,7 @@
 
 | Path | Responsibility |
 |---|---|
-| `src/main.cpp` | Arduino `setup` and `loop`, nothing else |
+| `src/main.cpp` | Arduino `setup` and `loop` |
 | `src/app/esp32_firmware.h` | Owns the storage, radio and display adapters and the entropy source |
 | `src/app/firmware_runtime.*` | Configuration load, radio start, watchdog, role, console, status lines |
 | `src/app/multiclient_link.*` | Gateway and Client state machines, group choice, link-sample logs |
@@ -68,8 +68,8 @@ A change in `test/support/` needs every suite that includes the file.
 | `reproducible_build.py`, `native_secure_crypto.py`, `stack_report.py` | Build hooks and stack summary | `test_reproducible_build.py`, `test_stack_report.py` |
 | `ci/` | Pins, budget, release files, OSV query, fuzz targets | `test_ci_tools.py` |
 
-`test_architecture.py` checks the module layers, `test_research_sync.py` the
-published selector equations.
+`test_architecture.py` checks the module layers. `test_research_sync.py` and
+`test_selector_port.py` check the published selector equations.
 
 ## Sources of truth
 

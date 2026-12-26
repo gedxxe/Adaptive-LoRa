@@ -126,7 +126,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 - **B14. Conformance of the selection with two boards.** Hypothesis 4a: the
   board chooses the groups that the host code chooses from the same poll
   results. After B1, and only when H30 is done.
-  [Design](../research/README.md#smallest-physical-study)
+  [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 
 ### On the host
 

@@ -106,7 +106,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 |---|---|---|
 | `PROVISIONING` | 角色、凭据或区域射频配置缺失或被拒绝。射频关闭。 | 安装有效记录并重启 |
 | `RESTART_HOLD` | 连续第三次或更多次异常复位。推迟射频启动，控制台可用。 | 30 s 后，每多一次复位加倍，最长 15 min |
-| `RADIO_DEGRADED` | 三次射频重启失败。每 300 s 尝试一次。 | 射频正常工作 60 s |
+| `RADIO_DEGRADED` | 三次射频重启后仍没有稳定工作满一分钟，重启成功也计入。之后两次尝试至少相隔 300 s。 | 射频正常工作 60 s |
 | `RADIO_RECOVERING` | 射频已重启或尚未启动 | 射频正常工作 60 s |
 | `LINK_LOST` | 客户端 120 s 未收到 Beacon，或网关在每个客户端 8 次轮询中均未收到应答 | 收到经验证的 Beacon 或 Request |
 | `PEERS_UNREACHABLE` | 至少一个客户端沉默。其他客户端正常服务。 | 该客户端发送有效 Request |
@@ -136,8 +136,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
    客户端仍能工作，但复位后可能再次接受旧 Beacon。停止测量，并保存 `alora_nvs` 的私有副本，其中含有密钥：
    `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`。
    重新安装凭据不能查出存储故障。
-   对客户端按 RESET，等待下一个 Grant。只有 `V3_SESSION` 显示 `result=floor_saved`，
-   且再复位一次后 `session_floor` 不变，才继续。故障再次出现时，更换该板。
+   对客户端按 RESET。如果 `session_floor` 此时小于网关的 `session`，等到下一个 Grant 后 `V3_SESSION` 显示 `result=floor_saved`。
+   两者相等时，会话号已保存，不会出现该行。只有再复位一次后 `session_floor` 不变，才继续。故障再次出现时，更换该板。
 7. `V3_DROP` 带有 `stale_beacon` 或 `beacon_off_lattice`，或屏幕显示 `SESS HOLD`：Beacon 的会话过旧或时间不对。
    先查近期是否更换过网关。反复出现时可能是重放攻击。
 
@@ -148,7 +148,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | 情况 | 固件 | 运维人员 |
 |---|---|---|
 | 看门狗、异常或欠压复位 | 计数。连续第三次起射频等待。 | 根据 `reset` 查找原因。`brownout` 时在发射状态下检查电缆和电源。 |
-| 运行中射频故障 | 3 s 后重启，之后间隔 1 s 和 4 s，然后为 `degraded` | 检查电源和模块。`reboot` 重新开始。 |
+| 运行中射频故障 | 3 s 后重启，之后在上次尝试结束 1 s 和 4 s 后重启，然后为 `degraded` | 检查电源和模块。`reboot` 重新开始。 |
 | 启动时射频无应答 | 同样重启。每次重启期间暂停看门狗。 | 同上 |
 | 网关关闭 | 客户端保留队列，不发送 | 恢复网关。样本按顺序送达，每次轮询一个。 |
 | 客户端沉默 | 保留其轮询，并获得 SF10 的 Request 时隙 | 现场检查，或用[新代次](#replace-or-revoke-credentials)移除 |
@@ -167,8 +167,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 镜像会替换整个 `alora_nvs` 分区，包括网关的会话号和客户端的 `session_floor`。`alora_fifo` 中的队列会保留，
 而旧凭据的样本会使客户端停止，因此必须在更换前发完。[交付模式](CONFIGURATION.md#delivery-mode)
 
-1. 在网络仍运行时清空队列。向每个客户端发送 `delivery off`，保持监视器打开，直到 `DELIVERY_CHANGE` 显示 `result=saved`。
-   客户端不再接收新样本，发完已存样本后重启。有占空比限制时可能超过一小时。
+1. 在网络仍运行时清空队列。向每个客户端发送 `delivery off`，保持监视器打开，直到 `DELIVERY_CHANGE` 显示 `result=saved`；
+   原来已是 `off` 时显示 `unchanged`。显示 `saved` 之前，客户端不再接收新样本，发完已存样本后重启。有占空比限制时可能超过一小时。
    `workload=application` 时，先停止样本来源。重启后客户端只在 RAM 中保留一个样本。
    仍使用记录交付的网关不接收它，断电时该样本丢失。
 2. 向每块板发送 `status`。记下网关的 `session` 和每个客户端的 `session_floor`。命令中的 `SESSION_FLOOR` 为其中最大值加 10，
@@ -230,7 +230,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 信息为 `alora_nvs contains ambiguous data`、`an NVS live entry has an invalid header` 或
 `the session record could not be read safely`。以上选项均不适用。常见原因是 `--apply` 被中断：`alora_nvs` 中只有新镜像的一部分，完整镜像仍在私有目录中。
-此时先保存该分区，只擦除 `alora_nvs`，再对同一镜像重新执行检查和安装。逐行运行，遇到第一个失败即停止。
+此时只连接该板，对同一镜像再运行一次检查。它先比较芯片、分区表和固件，因此出现同样信息即证明端口正确。
+然后在该端口上保存并擦除 `alora_nvs`，再重新执行检查和安装。逐行运行，遇到第一个失败即停止。
 
 ```sh
 esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin
@@ -288,10 +289,11 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 
 网关把会话号保存在 `alora_nvs` 中。每个客户端保存其确认过的最大会话号，并拒绝更小的值。上传固件会保留两者。
 网关存储丢失或更换网关时，读取每个在用客户端的 `session_floor`；旧网关仍能应答时，还读取其 `session`。最大值为 `N`。
+`N` 接近 4294967295 时停止：计数已用尽，以下两种方法都不能修复。
 
 **保留代次**：条件是其他人不可能得到密钥，且被更换的网关永久关闭。客户端无需更改，并保留其样本。
 
-1. 安装工具对该网关报告数据无法确定时，用[上文的两条命令](#if-the-installer-reports-ambiguous-data)保存并擦除其 `alora_nvs`。
+1. 安装工具对该网关报告数据无法确定时，先重复检查，再[按上文](#if-the-installer-reports-ambiguous-data)保存并擦除其 `alora_nvs`。
 2. 安装客户端所用代次的网关镜像。其会话从 `generation.json` 中的 `gateway_session_floor` 加 1 重新开始，客户端起初会拒绝。
 3. 按 RESET，等待 `V3_SESSION` 显示 `result=started`，重复到其 `session` 大于 `N`。每次启动加一。
    会话号会重复，但密钥不会重复。[威胁模型（英文）](../en/THREAT_MODEL.md#cryptographic-design)
@@ -299,7 +301,7 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 **生成新代次**：网关丢失或被盗，或 `N` 太大而无法靠复位达到时使用。
 
 1. 从第 3 步起按[更换或撤销凭据](#replace-or-revoke-credentials)操作，使用 `--gateway-session-floor N`。
-   `N` 不得超过 4294967294。继续使用旧网关时，用 `N` 加 10。
+   继续使用旧网关时，用 `N` 加 10。
 2. 客户端队列中等待的样本已无法发送。有这种样本的客户端显示 `delivery_store_unavailable`：
    见[样本存储无法打开时](#if-the-sample-store-does-not-open)。空队列不需要擦除。
 3. 确认网关的 `session` 大于 `N`。
@@ -310,10 +312,12 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 
 网络中的所有板卡须使用相同的版本、调度版本和编译选项。更改前停止网络。
 
-**更新。** 记录提交号和镜像哈希，然后[上传](BENCH_RUNBOOK.md#flash-the-firmware)到每块板。上传保留 `alora_nvs`。
-确认每个客户端有一个样本被接收。`0.3.0` 之前的板卡需要[迁移](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)。
+**更新。** `0.3.0` 之前的板卡先不要上传：[迁移](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)会先保存其旧数据。
+其他每块板记录提交号和镜像哈希，然后[上传](BENCH_RUNBOOK.md#flash-the-firmware)。上传保留 `alora_nvs`。
+确认每个客户端有一个样本被接收。
 
-**清除旧的核心转储。** 旧固件可能把栈内容写入闪存。更新后擦除该区域一次并回读。
+**清除旧的核心转储。** 旧固件可能把栈内容写入闪存。上传后立即在同一端口上擦除该区域一次，因为这些地址所需的分区表由上传写入。
+以后再做时，先按[样本存储无法打开时](#if-the-sample-store-does-not-open)第 2 步比较分区表。
 
 ```sh
 esppython -m esptool --chip esp32s3 --port COMx erase-region 0x7F0000 0x10000
@@ -409,7 +413,7 @@ reboot
 | ID | 需要 | 步骤 | 通过条件 |
 |---|---|---|---|
 | A1 | 使循环停止的装置 | 连续三次看门狗复位 | 第三次启动显示 `mode=RESTART_HOLD`，`hold_ms` 从 30,000 递减，控制台 1 s 内应答，30 s ± 1 s 后出现 `RADIO_INIT` |
-| A2 | 使 SX1262 保持复位或 BUSY 为高的装置 | 启动已配置的板卡 | `RADIO_INIT` 的 `result=failed`，`mode=RADIO_FAULT`，控制台可用。15 s 内三次 `RADIO_RESTART` 的 `result=failed`，然后为 `RADIO_DEGRADED`，每 300 s 尝试一次，无看门狗复位。RadioLib 的检测时间可能超过 15 s（ERR-098）。 |
+| A2 | 使 SX1262 保持复位或 BUSY 为高的装置 | 启动已配置的板卡 | `RADIO_INIT` 的 `result=failed`，`mode=RADIO_FAULT`，控制台可用。三次 `RADIO_RESTART` 的 `result=failed`，第三次在 `RADIO_INIT` 之后 8 至 75 s：计划等待共 8 s，加上三次检测，每次最长约 20 s（ERR-098，来自源码）。然后为 `RADIO_DEGRADED`，两次尝试至少相隔 300 s，无看门狗复位。 |
 | A3 | 具有持久存储的应用 | 通信期间十次切断网关电源 | 每条记录保存一次，没有缺失，`store_errors=0` |
 | A4 | 两块板 | 关闭网关 3 min | 每个客户端在 135 s 内显示 `LINK_LOST`，网关恢复前不开始发射 |
 | A5 | 两个客户端 | 拔掉一个 | 8 次轮询内出现 `PEERS_UNREACHABLE` 及其 ID，另一个客户端继续交付 |

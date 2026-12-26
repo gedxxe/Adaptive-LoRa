@@ -30,7 +30,7 @@ reporting period of the Client. An age of 1 means one period old.
 | | Question | Answer so far |
 |---|---|---|
 | RQ1 | Does choosing Clients from earlier poll results keep the data younger than a fixed rotation? | In the model yes, with every Client present: in all six scenarios of each of two planned studies, by 12.5 to 35.3 %. |
-| RQ2 | What does it cost? | A longer bound on the wait for a poll, and more transmit time of the Clients. Clients that stay off made the data of the others older than with the rotation in 8 of 18 scenarios. |
+| RQ2 | What does it cost? | A longer bound on the wait for a poll, and more transmit time of the Clients. Clients that stay off made the data of the others older than with the rotation in 8 of 18 scenarios by the planned test. |
 | RQ3 | When does the learned rate help as a weight? | In the model without a duty limit, and there it raises the age in seconds. At 1 % duty no effect was detected. |
 | RQ4 | Do the results hold on air? | NOT MEASURED |
 
@@ -117,14 +117,16 @@ study](logs/test/iteration-088-second-summary.txt)
 Like the firmware, the second study sends a frame only if its airtime plus 2 s is
 left under the duty limit. Values without this reserve are called nominal, as in
 the first study. In a grid of 48 scenarios with fixed spreading factors (SF),
-which had no plan, the age was GRID-PENDING-26.
+which had no plan, the age was lower with
+Freshness Mode in 46, by 5.8 to 31.7 %, higher in one, by 0.7 %, and
+inconclusive in one.
 
 Freshness Mode loses or does not help in these cases:
 
-- With 16 Clients and a 10 % duty limit (nominal), in a second model, it was
-  older: 1.602 against 1.478.
+- With 16 Clients and a 10 % duty limit (nominal, iteration 066) it was older:
+  1.602 against 1.478.
 - Other ways to use the channel had a much lower age. With 128 Clients at 1 %
-  (nominal) and fixed SFs, in the second model, it was 53.07 with Freshness Mode,
+  (nominal) and fixed SFs, in iteration 068, it was 53.07 with Freshness Mode,
   2.34 with `ALOHA`, in which Clients send at random without schedule or
   acknowledgment, and 0.96 with a signed fixed calendar. The calendar was younger
   in all eight scenarios with a duty limit. In an unplanned comparison, held to
@@ -133,22 +135,26 @@ Freshness Mode loses or does not help in these cases:
   cannot change the SF of a Client and is not in the firmware.
   [Log](logs/test/iteration-068-duty-initial-summary.log)
 - At 1 % duty with 64 or 128 Clients the data are tens of periods old in both
-  modes.
-- A rule that knows the reporting periods had a lower age in all six scenarios
-  of the first study in which every Client answered. Freshness Mode was
-  3.3 to 48.0 % older.
+  modes. With 128 Clients about 1 % of the readings arrive.
+- A rule that knows the reporting periods and who is off had a lower age in all
+  24 scenarios of the first study. Freshness Mode was 3.3 to 48.0 % older with
+  every Client present, and 18 to 172 % older with Clients that stay off.
 - Clients that stay off to the end of the run made the data of the others older
-  than with the rotation in 8 of 18 scenarios (nominal), and in 7 with the 2 s
-  reserve. In these seven, all without a duty limit, they were 27 to 52 % older.
-  An absence of 6 h did this only with 16 Clients. After the return the others
-  were younger than with the rotation in all eight scenarios.
+  than with the rotation in 8 of 18 scenarios (nominal) by the planned test. In
+  one of them the 95 % interval of the mean includes zero, and with the 2 s
+  reserve it is inconclusive. In the other seven, all without a duty limit, the
+  data were 27 to 52 % older and the longest gap between deliveries 50 to 83 %
+  longer. An absence of 6 h made the data older only with 16 Clients. After the
+  return the others were younger than with the rotation in all eight scenarios.
 - A rule that polls the least recently polled Client first (`LRP_SKIP`), without
   learning, was younger than Freshness Mode in 9 of these 18 scenarios. Against
-  the rotation it was never older in the 24 scenarios of the first study.
+  the rotation it was younger in 19 of the 24 scenarios of the first study and
+  inconclusive in 5.
 - Without a duty limit 61 to 86 % of the gain over a simpler rule with one
   estimate came from the weight for the reporting rate, which raised the age in
-  seconds. At 1 % duty there was no gain over the simpler rule. A benefit of the
-  second estimate is not shown.
+  seconds. At 1 % duty there was no gain over the simpler rule, and with 64 and
+  128 Clients the age was 103 and 174 s higher. A benefit of the second estimate
+  is not shown.
 
 Rotation Mode is therefore the default: Clients that stay off take no extra
 polls, and its longest wait is short. The frame format needs work before the
@@ -252,7 +258,8 @@ pio run -e heltec_wifi_lora_32_V3_secure
 The same image runs on both boards. A credential record makes one board the
 Gateway and the other a Client. The [setup guide](docs/en/BENCH_RUNBOOK.md)
 covers credentials, flashing and the first delivery. To use Freshness Mode,
-build `heltec_freshness` for the Gateway.
+build `heltec_freshness` and flash it on all boards. Only the Gateway uses the
+selection.
 
 No board is needed to repeat the results. These commands print the two planned
 studies and the grid from the recorded runs:
@@ -260,7 +267,7 @@ studies and the grid from the recorded runs:
 ```sh
 python -m tools.baseline_study summary
 python -m tools.second_study summary
-python tools/scheduler_comparison.py
+python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-grant-runs.csv.gz
 ```
 
 [All commands](docs/research/EXPERIMENTS.md)

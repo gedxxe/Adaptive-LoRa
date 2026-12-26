@@ -17,10 +17,14 @@ or in `git show 0f961f8:docs/en/ERROR_LOG.md`.
   degraded or failed recovery. `LOW` diagnostics and documents.
 - Status: `OPEN`, `FIXED — UNVERIFIED`, `CLOSED — VERIFIED`, `WONTFIX`
   with a reason.
-- Add a status note when the state changes, and update the two tables
-  and the entry status below. Move closed entries older than about five
-  iterations to the index. The top of this page then names the commit that has
-  their full text (ADR-110). ERR-039 and ERR-040 were never assigned.
+- When the status changes, edit the full entry and add a note with the evidence.
+  Without a full entry, edit the index row. In the same change add, move or
+  remove its row in the tables of [open](#open) and
+  [board](#fixed-on-the-host-not-yet-checked-on-a-board) errors. A closed error
+  has no row there.
+- Move closed entries older than about five iterations to the index. The top of
+  this page then names the commit that has their full text (ADR-110). ERR-039
+  and ERR-040 were never assigned.
 
 ### Entry form
 
@@ -90,9 +94,13 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 around and checked on the host. `superseded` means that the affected board or
 wire version left the tree (ADR-018, ADR-056).
 
-The regression tests of ERR-033 to ERR-038 and of ERR-063 left the tree with
-the older images in `3907ad0`. The fixes are in the present source. Their tests
-are only in the tag `v0.2.0-alpha.7` (TD18 in [ASSURANCE](ASSURANCE.md#known-gaps)).
+The regression tests of ERR-033 to ERR-038 and of ERR-063 left the tree with the
+older images in `3907ad0`. The fixes are in the present source, and the tests
+are in the tag `v0.2.0-alpha.7`. Three of these errors are closed on that older
+evidence only, until H31 ports the tests to wire v7
+([TD18](ASSURANCE.md#known-gaps)): ERR-035 passed on wire v3 and ERR-063 on
+wire v5, both in `0f961f8:logs/test/iteration-048-native.log`. ERR-038 passed on
+wire v3 in iteration 020.1.
 
 | Number | Subject | Status |
 |---|---|---|
@@ -130,10 +138,10 @@ are only in the tag `v0.2.0-alpha.7` (TD18 in [ASSURANCE](ASSURANCE.md#known-gap
 | ERR-032 | Native runtime fixture stopped draining serial too early | closed |
 | ERR-033 | v3 Client OLED can stay dark before synchronization | bench |
 | ERR-034 | v3 OLED page numbers skip when the radio defers a repaint | bench |
-| ERR-035 | Gateway opened a retry receive slot after a failed bitmap TX | closed |
+| ERR-035 | Gateway opened a retry receive slot after a failed bitmap TX (no test on wire v7, H31) | closed |
 | ERR-036 | Client OLED froze after loss of gateway beacons | bench |
 | ERR-037 | Gateway OLED starvation and persistent display fault | bench |
-| ERR-038 | Old title characters could trigger OLED redraws | closed |
+| ERR-038 | Old title characters could trigger OLED redraws (no test on wire v7, H31) | closed |
 | ERR-041 | v3 used service time for on-air completion | bench |
 | ERR-042 | Iteration 021 validation setup | closed |
 | ERR-043 | Documentation audit verification setup | closed |
@@ -156,7 +164,7 @@ are only in the tag `v0.2.0-alpha.7` (TD18 in [ASSURANCE](ASSURANCE.md#known-gap
 | ERR-060 | Documentation verification launcher and log path | closed |
 | ERR-061 | DATA SF stalls when the Request margin is optimistic | bench |
 | ERR-062 | Simulator test expected the former stalled behavior | closed |
-| ERR-063 | Frame timing status suppresses otherwise usable primary loss | closed |
+| ERR-063 | Frame timing status suppresses otherwise usable primary loss (no test on wire v7, H31) | closed |
 | ERR-064 | Intermittent complete loss never opens the recovery trial | bench |
 | ERR-065 | An extra display-math block violates the bilingual layout check | closed |
 | ERR-066 | Failed normal upshifts keep holding airtime | closed |
