@@ -181,7 +181,7 @@
    ```
 
 安装工具只写 `alora_nvs` 并回读比对。两条命令都会停止正在运行的固件，之后按 RESET。已有凭据的板卡按
-[更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作。安装中断后工具报告数据无法确定或 invalid header 时，见[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。
+[更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作。安装中断后工具拒绝该板时，见[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。
 其他情况下停止并保持板卡原样。
 只有从未存放过 Adaptive-LoRa 凭据的板卡，才可按[烧录固件](#flash-the-firmware)第 3 步擦除后重新设置。
 镜像含有密钥。每块板只能取得自己的镜像。
@@ -206,7 +206,11 @@ esppython tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 
 仅在 `alora_nvs` 未使用时可行。复制的记录还需要区域射频配置才能启动射频。
 [旧记录](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
-旧数据已丢失时，重新配置整个网络。
+工具找不到可迁移的数据时，写回备份，再重复这两条命令。备份也丢失时，重新配置整个网络。
+
+```sh
+esppython -m esptool --chip esp32s3 --port COMx --after no-reset write-flash 0x9000 "$HOME/alora-private/old-nvs.bin"
+```
 
 <a name="check-both-boards"></a>
 
@@ -388,7 +392,7 @@ pio device monitor --port COMx --baud 115200
    ```
 
    只有出现 `Client ready` 才继续。没有出现时，保持网关关闭，阅读最后一条信息并排除原因，然后用同一个 `gen2`
-   再次运行同一命令块。信息提到数据无法确定（ambiguous data）或 invalid header 时，按[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)处理，
+   再次运行同一命令块。安装曾被中断，且安装工具在此处或第 5 步拒绝该板时，按[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)处理，
    再运行该命令块。回读两次不一致时，更换该板。
    出现 `Client ready` 后断开客户端。
 5. 只连接网关，把其端口填入 `COMx`。

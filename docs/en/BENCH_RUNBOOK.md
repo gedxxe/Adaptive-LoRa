@@ -214,8 +214,7 @@ The installer writes only `alora_nvs` and reads it back. Both commands stop
 the running firmware: press RESET afterwards. A board that already has
 credentials needs the steps in
 [Replace or revoke credentials](OPERATIONS.md#replace-or-revoke-credentials).
-If the tool reports ambiguous data or an invalid header after an interrupted
-installation, see
+If the tool refuses the board after an interrupted installation, see
 [If the installer reports ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data).
 Otherwise stop and keep the board as it is. Only a board that never held
 Adaptive-LoRa credentials may be erased as in step 3 of
@@ -243,7 +242,12 @@ esppython tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 It works only while `alora_nvs` is unused. The copied record still needs a
 regional profile before the radio starts.
 [Older record](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
-If the old data is lost, provision the whole network again.
+If the tool finds nothing to migrate, write your copy back and repeat the two
+commands. If the copy is lost too, provision the whole network again.
+
+```sh
+esppython -m esptool --chip esp32s3 --port COMx --after no-reset write-flash 0x9000 "$HOME/alora-private/old-nvs.bin"
+```
 
 ## Check both boards
 
@@ -455,7 +459,8 @@ new folder in place of `gen2`.
 
    Go on only after `Client ready`. Without it keep the Gateway off, read the
    last message and remove the cause. Then run the same block with the same
-   `gen2` again. If the message names ambiguous data or an invalid header, follow
+   `gen2` again. If an installation was interrupted and the installer now
+   refuses the board, here or in step 5, follow
    [If the installer reports ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data)
    and then run the block again. If a readback differs twice, replace the
    board. After `Client ready` disconnect the Client.

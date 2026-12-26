@@ -265,8 +265,12 @@ order. Then repeat steps 4 to 7 with a higher `SESSION_FLOOR`, and give
 old one: a board refuses a generation that does not descend from its own.
 Boards that still have the old generation accept it too.
 
-**One board alone reports `security_profile_mismatch`.** Install its own image
-of the same generation with `--replace`. The installer refuses this if the
+**One board alone reports `security_profile_mismatch`.** If somebody changed
+its settings on the console, set `frequency-khz`, `tx-power-dbm`,
+`payload-bytes` and `rf-profile` back to the values of the generation, then
+send `config save` and `reboot`. The board keeps its session number and its
+samples. Otherwise install its own image of the same generation with
+`--replace`. The installer refuses this if the
 number stored on the board is higher than the one in the image. The image
 of a Client holds 0, and the image of a Gateway holds its `SESSION_FLOOR`.
 So a Client that confirmed a session and a Gateway that started one are
@@ -286,11 +290,12 @@ options below override a check. Write the reason in the run record.
 
 ### If the installer reports ambiguous data
 
-The message is `alora_nvs contains ambiguous data` or
-`an NVS live entry has an invalid header`. None of the options above applies.
-The usual cause is an interrupted `--apply`:
-`alora_nvs` then holds a part of the new image, and the complete image is
-still in your private directory. In this case save the partition, erase only
+The message is `alora_nvs contains ambiguous data`,
+`an NVS live entry has an invalid header` or
+`the session record could not be read safely`. None of the options above
+applies. The usual cause is an interrupted `--apply`: `alora_nvs` then holds
+a part of the new image, and the complete image is still in your private
+directory. In this case save the partition, erase only
 `alora_nvs`, and run the check and the installation of the same image again.
 Run one line at a time and stop at the first failure.
 
@@ -302,7 +307,9 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 Use only the image whose installation was interrupted. The installer cannot
 compare an empty partition with an image, so it would also accept an older
 generation or a lower session number. If no installation was interrupted, or
-the message returns, keep the board as it is and investigate the copy.
+the message returns, keep the board as it is and investigate the copy. The
+storage of a Gateway in service is then lost:
+[recover its session](#recover-a-gateway-session).
 
 ### If the sample store does not open
 
@@ -369,19 +376,34 @@ go to step 4.
 
 The Gateway keeps its session number in `alora_nvs`. Each Client keeps the
 highest number it confirmed and refuses a lower one. A firmware upload
-keeps both. If the Gateway storage was lost or the Gateway was replaced:
+keeps both. If the Gateway storage was lost or the Gateway was replaced, read
+`session_floor` on every active Client, and `session` if the old Gateway
+still answers. The highest value is `N`.
 
-1. Read `session_floor` on every active Client, and `session` if the old
-   Gateway still answers. Take the highest, `N`. It must be at most
-   4294967294.
-2. Create a new generation [as above](#replace-or-revoke-credentials) with
-   `--gateway-session-floor N` and install it on every board. If the old
-   Gateway stays in use, take `N` plus 10.
-3. Samples that wait in the Client queues cannot be sent any more. A Client
+**Keep the generation** if nobody else can have the keys and the old board
+stays off for good. The Clients then need no change and keep their samples.
+
+1. If the installer reports ambiguous data on this Gateway, save and erase
+   its `alora_nvs` with the
+   [two commands above](#if-the-installer-reports-ambiguous-data).
+2. Install the Gateway image of the generation that the Clients use. Its
+   sessions start again at `gateway_session_floor` in `generation.json`
+   plus 1, and the Clients refuse them at first.
+3. Press RESET, wait for `V3_SESSION` with `result=started`, and repeat this
+   until its `session` is above `N`. Each start adds one. The session number
+   repeats, but no key does. [Threat model](THREAT_MODEL.md#cryptographic-design)
+
+**Create a new generation** if the Gateway was lost or stolen, or if `N` is
+too high for so many resets.
+
+1. Follow [Replace or revoke credentials](#replace-or-revoke-credentials) from
+   step 3 with `--gateway-session-floor N`. `N` must be at most 4294967294.
+   If the old Gateway stays in use, take `N` plus 10.
+2. Samples that wait in the Client queues cannot be sent any more. A Client
    with such samples shows `delivery_store_unavailable`: see
    [If the sample store does not open](#if-the-sample-store-does-not-open).
    An empty queue needs no erase.
-4. Check that `session` on the Gateway is above `N`.
+3. Check that `session` on the Gateway is above `N`.
 
 ## Migrate or roll back firmware
 
