@@ -35,6 +35,22 @@ class ReplayTests(unittest.TestCase):
         published = (LOGS / "iteration-066-results-summary.txt").read_bytes()
         self.assertEqual(published, self._render_model_summary("066").encode("utf-8"))
 
+    def test_iteration_067_keeps_the_model_conclusions(self):
+        """The rerun on the integrated source changed ALOHA under a duty limit and nothing else."""
+        before = (LOGS / "iteration-066-results-summary.txt").read_text(encoding="utf-8").splitlines()
+        after = (LOGS / "iteration-067-results-summary.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(before), len(after))
+        section, changed = "", []
+        for old, new in zip(before, after):
+            if " on " in old and old.startswith("  ") and not old.startswith("    "):
+                self.assertEqual(old, new)
+                section = old.strip().split(" on ")[0]
+            elif old != new:
+                self.assertEqual(old.split(":")[0], new.split(":")[0])
+                self.assertRegex(old, "profile=(ID_920_923|model_10000)")
+                changed.append(section)
+        self.assertEqual(["FIXED_LINK/FRESHNESS - FIXED_LINK/ALOHA"] * 6, changed)
+
     def _assert_host_summary(self, iteration):
         prefix = f"iteration-{iteration}-host"
         with tempfile.TemporaryDirectory() as temp:
