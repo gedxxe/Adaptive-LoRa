@@ -82,10 +82,9 @@ submission every work must be read in the published version.
 | Read so far | Works |
 |---|---|
 | In full | 3, 4 |
-| Searched for the points used | 5 to 8, 10 to 12, 14, 15, 18 to 23, 27 |
+| Searched for the points used | 5 to 8, 10 to 12, 14, 15, 18 to 23, 27, 34 |
 | In part | 1, 2, 16, 17, 26, 29 to 33 |
 | Abstract only | 9, 13, 24, 25, 28, 35, 36, 37 |
-| Not opened again in the last check | 34 |
 
 For several works an open copy was read and not compared with the published
 version. For work 25 the earlier conference version was opened. The preprint
