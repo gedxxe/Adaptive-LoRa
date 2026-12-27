@@ -74,23 +74,26 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
 ## Wire
 
 - Use fixed buffers, little-endian fields, the 28 B header and the 237 B
-  packet limit. Check Beacon size, unique positions, ACK entries and calendar
+  packet limit. Check Beacon size, positions that are unique in each frame, ACK entries and calendar
   before signing. DATA payload ceiling is at most 64 B.
-- An ACK means sink acceptance or a known duplicate. Match the previous
-  attempt before using the new roster. Require a tag echo for each
-  unconfirmed attempt when sizing the ACK.
-- Keep the wire and schedule fields in `beacon_frame.h`. For a wire change
-  update the fixed vectors and refusal tests.
+- An ACK means sink acceptance or a known duplicate. Match every attempt since the
+  last heard Beacon before using the new table. Require a tag echo for each
+  unconfirmed attempt. A Beacon has room for at most six.
+- Send a record at most once between two heard Beacons, and seal one DATA for each frame.
+- The namespace `beacon_frame::v9` in `beacon_frame.*` is the wire of the firmware. The rest of the file is
+  wire v8, a reference of the engine, and shared parts such as `slotUs()`. For a wire change
+  update the fixed vectors and refusal tests of `test_beacon_frame_v9`.
 
 ## Timing
 
 - Use wrap-safe deadlines within half the timer range.
-- Pace Beacon starts on the frame grid. Advance the frame number across
-  skipped grid points. Advance the selection turn only for a sent Beacon.
-- Use `beacon_frame::calendarUs()` and `slotUs()` to plan the frame.
+- Start Beacons on the frame grid of 7.5 s, never before the last span ends. Advance the frame number across
+  all grid points. Advance the selection turn only for a sent Beacon.
+- Use `v9::frameSlots()`, `spanSlotUs()` and `openStartUs()` for the slots of a frame, and
+  `v9::validCalendar()` to check a table.
   Check the launch deadline again after radio setup and cryptography.
   A missed slot is skipped. A later slot uses its own frame identity.
-- Take the ACK snapshot after the last slot and reserve time for signature
+- Take the ACK snapshot after the last slot of the span and reserve time for signature
   and retune. Keep display work in quiet time. Keep startup work bounded.
 - After restart, honor the [hold and airtime rules](../en/SCHEDULED_LINK.md#frame-grid).
   A timing change needs host tests and [bench verification](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing).
@@ -99,7 +102,7 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
 
 Use `demand_schedule::Link` and `linkSf()` for DATA rate selection. Use
 authenticated DATA SNR, scheduled due misses and the boot number to classify
-losses. Keep RSSI out of the policy. Check that a missed receive window or
+losses. The firmware passes `span_schedule::kLink`, whose bias is bounded to −1 through +8 dB. Keep RSSI out of the policy. Check that a missed receive window or
 empty queue is not counted as proven loss. Keep model decoding thresholds
 independent of policy tuning. [SF rule](../en/SCHEDULED_LINK.md#adaptation-and-recovery)
 

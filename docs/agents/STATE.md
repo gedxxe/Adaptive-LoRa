@@ -11,12 +11,12 @@ the records. Keep the row names.
 |---|---|
 | Firmware | `0.4.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
-| Wire version | `8` |
-| Schedule revision | `5` |
+| Wire version | `9` |
+| Schedule revision | `6` |
 | Last iteration | 089 |
 | Last error entry | ERR-215 |
-| Last decision | ADR-113 |
-| Next numbers | Iteration 090, ERR-216, ADR-114 |
+| Last decision | ADR-117 |
+| Next numbers | Iteration 090, ERR-216, ADR-118 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -37,19 +37,20 @@ Everything on air is NOT MEASURED.
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/089-wire-v8` | Wire v8, study, report and pages | Open for the owner's review |
+| `claude/090-span-table` | Iteration 090: wire v9 with one Beacon for a span of frames (ADR-114 to ADR-117), its study, report and pages | In work. The firmware runs in the host tests. |
+| `claude/090-span-table` | Read wire v9 lines in `capture_join.py`, `bench_acceptance.py` and `test_schedule_replay` | Open. At this commit they read only the lines of wire v8. |
 
 ## Next
 
-1. Flash both boards with the wire-v8 image and test one pair with the profile
+1. Flash both boards with the wire-v9 image and test one pair with the profile
    `ID_920_923` and the supplied dipole antennas: first at close range (B8, B9,
-   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7 do not
-   understand this image.
+   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7 or v8 do not
+   understand this image. A board that sent with older firmware stays off for 1 h first.
    [Route](README.md#prepare-a-test-with-two-boards)
 2. Security and slot timing on the same pair (B2, B3). They decide whether the
    time budgets of the calendar hold.
-3. Conformance of the schedule and the share of slots of one live Client among 64
-   registered ones, in both modes (B14).
+3. Slots of one live Client among 128
+   registered ones, in both modes, and conformance of the schedule (B14).
    [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 4. Adaptive Mode against Rotation Mode on air, when enough boards exist (B13),
    then an industrial trial.
@@ -75,7 +76,7 @@ others are NOT MEASURED.
 ## Open work
 
 Remove an item when it is done and never reuse its number. B5 is part of B4,
-H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`), TD9 was accepted: the long-run tests are slow.
+H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for wire v8 logs), TD9 was accepted: the long-run tests are slow.
 
 ### On boards
 
@@ -87,8 +88,8 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 
 - **B1. Pair on the current image.** Flash and provision or migrate both
   boards. Match three Gateway `APP_PAYLOAD` lines with Client
-  `result=accepted`. Restart the Gateway and check the next delivery, about
-  61 min later with `ID_920_923`. Record the time from reset to the first
+  `V9_ACK` lines with `result=accepted`. Restart the Gateway and check the next delivery, about
+  8 min later with `ID_920_923`. Record the time from reset to the first
   `STATUS` line on both roles.
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
 - **B2. Security timing and memory.** Record `SECURITY_TIMING` and
@@ -96,12 +97,12 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 - **B3. Radio and slot timing.** [P3](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
   with the display active: at least 30 changes for each SF pair and direction,
   20 ms retune lead, 80 ms receive half-window, 60 ms launch window with the
-  encryption of DATA in it, 20 ms for the application, 220 ms to sign a Beacon.
+  encryption of DATA in it, 48 ms clock guard, 20 ms for the application, 220 ms to sign a Beacon.
   Also check whether a flash write overlaps the reception of a Beacon, and the
   delay of the DIO1 time stamp during a flash write, because its interrupt
   handler is not in IRAM.
 - **B4. Range and several Clients.** Walk with one Client while the Gateway
-  stays fixed. Then one, four and eight Clients over at least two sweeps with
+  stays fixed. Then one, four and eight Clients over at least 20 sent Beacons with
   Client, Gateway and simultaneous restarts, and a matched fixed-SF7 Gateway
   on the same route. [Steps](../en/BENCH_RUNBOOK.md#run-the-field-test)
 - **B6. Fault cases**, with the antenna or a 50-ohm load on the connector:
@@ -136,8 +137,10 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   comparison needs at least eight live Clients and six pairs of runs. With three
   pairs the smallest two-sided p of the signed-rank test is 0.25.
   [Steps](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
-- **B14. Conformance of the schedule with two boards.** The board chooses the slots
-  and SFs that the host code chooses from the same poll results. After B1: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
+- **B14. Schedule with two boards.** How many slots a live Client gets among absent ones in each mode, and
+  whether the board chooses the slots
+  and SFs that the host code chooses from the same poll results. The first part needs only the Gateway log. The
+  second one needs the replay for wire v9 lines. After B1: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
   pio test -e native -f test_schedule_replay`.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 
@@ -164,8 +167,8 @@ belong to the owner.
   tests of `v0.2.0-alpha.7`. Add tests for the refusal in `setup()`, the Client
   display windows and the stop after a display step over 10 ms.
 - **H32. Shorter guards.** After B2 and B3: replace the time budgets of the calendar
-  by measured values with a margin. A slot that is 30 ms shorter gives one
-  more Client in an SF9 frame (`ANALYTICAL`), so this is worth it only if much can
+  by measured values with a margin. With slots that are 30 ms shorter the first frame of a span holds one
+  more SF9 slot and a later frame the same number (`ANALYTICAL`, 32 B), so this is worth it only if much can
   be saved.
 
 ### Limits of a 128-Client claim

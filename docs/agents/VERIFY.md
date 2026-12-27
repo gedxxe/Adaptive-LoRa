@@ -28,16 +28,17 @@ python -m unittest discover -s tools -p "test_*.py" -v
 python tools/check_consistency.py
 ```
 
-For the v8 exchange, use `test_beacon_frame`, `test_wire_v8_pair`,
-`test_schedule_replay` and `test_wire_v8_security`. Run the native suites in both scheduling
+For the v9 exchange, use `test_beacon_frame_v9`, `test_wire_v9_span`, `test_wire_v9_pair`,
+`test_wire_v9_security` and `test_virtual_bench`. Run the native suites in both scheduling
 modes. For Rotation Mode use `PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1`
 and a separate build directory. Recompute protocol tables with
-`python tools/model_beacon_frame.py` and check its timing terms against
+`python tools/model_span_frame.py` and check its timing terms against
 the current calendar.
 
 | Change | Also run |
 |---|---|
 | Runtime or build options | The application-only image and each changed option in its own build folder. [Configuration](../en/CONFIGURATION.md) |
+| Schedule, queue or recovery | `python tools/compare_bench_model.py` with the native build of `test_virtual_bench` and the [engine](../../tools/experiments/engine/README.md#command-line). It compares the firmware with the engine of the study. |
 | Figures or claims | `python -m tools.figures.draw --check`, `python -m tools.experiments.claims --check` |
 
 - Report the case count of each suite and every skipped case.
@@ -129,7 +130,7 @@ named. Define a term once and use the same word after that.
   NOT AVAILABLE or TBD.
 - A model result names its assumptions, an operator report without a raw
   capture is named as such.
-- State the registry limit separately from the slot capacity of one frame.
+- State the registry limit separately from the slot capacity of one frame and of one span.
 - A comparison needs the same route, antennas, load, PHY, period and delivery mode. Report the spread over runs and Clients, and the results
   that speak against the method.
 - Write "confirm the permitted frequency, EIRP and airtime". The repository
