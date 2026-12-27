@@ -320,8 +320,7 @@ void FirmwareRuntime::command(ConsoleAction action) {
             constexpr char sample[] = "Adaptive-LoRa secure link probe!";
             static_assert(sizeof(sample) - 1 == kSyntheticSampleBytes,
                           "The link probe is one synthetic sample");
-            const auto result = submitPayload(reinterpret_cast<const uint8_t*>(sample),
-                                              kDefaultPayloadCeiling - kRecordHeaderBytes);
+            const auto result = submitPayload(reinterpret_cast<const uint8_t*>(sample), syntheticBytes());
             log_.event("SECURE_PROBE", result == SubmitResult::QUEUED ? "queued" :
                 result == SubmitResult::BUSY ? "busy" : result == SubmitResult::TOO_LARGE ? "too_large" :
                 result == SubmitResult::STORE_FAILED ? "store_failed" :

@@ -319,10 +319,12 @@ The record header is a 32-bit stream ID, chosen at each Client start, and a
 16-bit sequence that wraps after 65,536 records. It travels inside the
 encrypted payload. On the Gateway `RecordSink` removes it, passes each new
 record on once and answers a repeat with `DUPLICATE`. Its filter keeps two
-streams per Client and 32 sequence numbers per stream, in RAM. It refuses a
-record that is older than this window. After a Gateway reset only the
-application can detect a repeat. Use the network, Client ID and measurement
-ID as its key.
+streams per Client and 32 sequence numbers per stream, in RAM. The Client
+sends one queue head at a time. A gap outside the window starts a new one.
+After a gap of 65,505 to 65,536 unseen sequence numbers, a new record can wrap
+into a seen position and be mistaken for a duplicate. After a Gateway reset
+only the application can detect a repeat. Use the network, Client ID and
+measurement ID as its key.
 
 ### Separate application output
 

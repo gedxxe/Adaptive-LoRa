@@ -169,6 +169,25 @@ void factory_delivery_on_drains_before_disabling() {
     TEST_ASSERT_EQUAL_UINT(1, flash.erases);
 }
 
+void console_probe_fits_the_configured_application_ceiling() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    auto config = role(DeviceRole::CLIENT, 2);
+    config.payloadCeiling = 16;
+    device.nvs.provision(config);
+    device.runtime.setup();
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.loggedResult("CONFIG_VALID", "loaded"));
+    device.type("probe\n");
+    device.loops(24);
+    TEST_ASSERT_TRUE(device.loggedResult("SECURE_PROBE", "queued"));
+    TEST_ASSERT_EQUAL_UINT(1, delivery.depth());
+    StoredRecord record{};
+    TEST_ASSERT_EQUAL_UINT(1, delivery.load(&record, 1));
+    TEST_ASSERT_EQUAL_UINT8(config.payloadCeiling, record.size);
+}
+
 void empty_queue_mode_switch_survives_restart() {
     host_clock::set(0);
     MemoryDeliveryFlash flash;
@@ -567,10 +586,10 @@ void client_workload_and_payload_ceiling_follow_the_record() {
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOO_LARGE), int(device.runtime.submitPayload(sample, 17)));
         device.type("probe\nstatus\n");
         device.loops(40);  // Status carries the HEALTH line (iteration 055).
-        TEST_ASSERT_TRUE(device.logged("event=SECURE_PROBE"));
-        TEST_ASSERT_TRUE(device.logged("result=too_large"));
+        TEST_ASSERT_TRUE(device.loggedResult("SECURE_PROBE", "queued"));
         TEST_ASSERT_TRUE(device.logged("payload_pending=0,auto_sample=0"));
-        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(device.runtime.submitPayload(sample, 16 - kRecordHeaderBytes)));
+        TEST_ASSERT_TRUE(device.logged("payload_pending=1,auto_sample=0"));
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(device.runtime.submitPayload(sample, 16 - kRecordHeaderBytes)));
     }
     {
         Serial.reset();
@@ -723,6 +742,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(client_submission_uses_attached_durable_queue);
     RUN_TEST(factory_delivery_on_drains_before_disabling);
+    RUN_TEST(console_probe_fits_the_configured_application_ceiling);
     RUN_TEST(empty_queue_mode_switch_survives_restart);
     RUN_TEST(gateway_default_mode_deduplicates_record_metadata);
     RUN_TEST(flash_queue_accepts_records_while_the_radio_is_down);

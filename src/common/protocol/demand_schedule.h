@@ -49,7 +49,8 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
         client.missed = 0;
         client.unanswered = client.duePolls = 0;
     } else {
-        client.unanswered = client.unanswered == UINT8_MAX ? UINT8_MAX - 1 : client.unanswered + 1;
+        // Stay above the silence thresholds and preserve the phase modulo 2 and 3.
+        client.unanswered = client.unanswered == UINT8_MAX ? UINT8_MAX - 5 : client.unanswered + 1;
         if (due) {
             client.missed += useHint && client.knownDue() ? std::max(expected, client.missed < 1 ? 1.0f : 0.0f)
                                                         : expected;
