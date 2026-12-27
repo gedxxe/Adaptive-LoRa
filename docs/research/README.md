@@ -684,10 +684,11 @@ its ratio is 0.99, so it has no overall age benefit in this model.
 
 ## 9. Discussion
 
-**What limits a network with one radio.** In the earlier format it was control.
-In wire v8 it is the airtime of the DATA packets themselves: with 28 Clients they
-take 59 % of the frame. A further gain has to come from shorter records,
-lower SFs or a second channel.
+**What limits a network with one radio.** Control occupied much of a sent
+frame in wire v7. In wire v8, DATA occupies 59 % of the example frame with
+28 Clients. Shorter records or lower SFs can make room within a sent frame.
+Under a transmit-time limit, Beacon cadence also limits how often clients
+receive a slot table.
 
 **When to use which design.** At 1 %, a user who needs fresh values
 from a fixed registry can prefer the preconfigured fixed calendar if
