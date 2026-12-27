@@ -152,7 +152,8 @@ private:
         span_ = {};
         sent_ = {};
         if (fixed_ && feasible(e_.s, e_.sf, access_, e_.seed)) {
-            for (uint16_t p = 0; p < e_.s.clients;) {
+            if (e_.s.fixedWeight) weightedCalendar();
+            else for (uint16_t p = 0; p < e_.s.clients;) {
                 Group group;
                 for (; p < e_.s.clients; ++p) {
                     const bf::Entry entry{uint8_t(p), e_.nodes[p].config.sf, e_.s.ceiling};
@@ -165,6 +166,26 @@ private:
             cadence.sent(0, bf::beaconAir(0, 0, 0), pace.windowUs, pace.limitUs, pace.reserveUs);
             fixedStride_ = 1;
             while (!cadence.ready(fixedStride_)) ++fixedStride_;
+        }
+    }
+
+    // Slots in proportion to period^-w, spread evenly: each Client takes a place in the first frame with room after
+    // its next turn. With w = 1/2 this is the share that minimizes the sum of the normalized ages without a slot limit.
+    void weightedCalendar() {
+        const auto frames = unsigned(e_.measure.end / frameS_) + 1;
+        std::vector<std::pair<double, uint16_t>> turns;
+        std::vector<double> step(e_.s.clients);
+        for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            step[p] = std::pow(e_.nodes[p].config.period, e_.s.fixedWeight);
+            turns.push_back({step[p] * (p + 1) / e_.s.clients, p});
+        }
+        for (unsigned f = 0; f < frames; ++f) {
+            Group group;
+            std::sort(turns.begin(), turns.end());
+            for (auto& turn : turns)
+                if (append(group, {uint8_t(turn.second), e_.nodes[turn.second].config.sf, e_.s.ceiling}, 0, 0, true, periodUs_))
+                    turn.first += step[turn.second];
+            fixedGroups_.push_back(group);
         }
     }
 
@@ -342,10 +363,10 @@ private:
     // its ACK comes again only if there is no other.
     // Wire v9: the newest record, then the oldest. A record is sent once between two Beacons that the Client hears.
     Sample choose(const Node& node, const Client& client) const {
-        if (!e_.s.newestFirst) return node.pending;
         const auto open = [&](const Sample& x) {
             return std::none_of(client.span.begin(), client.span.end(), [&](const Attempt& a) { return a.serial == x.serial; });
         };
+        if (!e_.s.newestFirst) return !e_.s.wireV9 || open(node.pending) ? node.pending : Sample{};
         if (!node.behind.empty() && open(node.behind.back())) return node.behind.back();
         if (node.pending.serial && open(node.pending)) return node.pending;
         for (const auto& x : node.behind) if (open(x)) return x;
@@ -750,9 +771,7 @@ private:
             feedback_.positions[i] = p;
             ++peers_[p].opportunity;
             freshness_[p].turn(frame, turn_);
-            // With a Client airtime limit, wait for the next sync after a missed one.
-            const bool useAnchor = freeRunning_ && !hears[p] &&
-                (!node.air.limited() || clients_[p].lastSyncHeard) && fixedAnchor(p, frame, syncStart, syncEnd);
+            const bool useAnchor = freeRunning_ && !hears[p] && fixedAnchor(p, frame, syncStart, syncEnd);
             // launch() accounts for drift since the reference, so add only its phase here.
             const double offset = useAnchor ? node.anchor.start + (frame - node.anchor.lattice) * frameS_ - syncStart : 0;
             data(lattice, frame, entry, i, start, offset, hears[p] || useAnchor, radioFree, fs);

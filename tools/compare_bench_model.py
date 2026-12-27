@@ -18,21 +18,23 @@ import statistics
 import subprocess
 import tempfile
 
-# name: Clients, report period in s, Beacon loss, limit of 1 %
+# name: Clients, report period in s, Beacon loss, limit of 1 %, every record kept in flash
 SCENARIOS = {
-    "8-60s": (8, 60, 0.0, 1),
-    "8-60s-loss": (8, 60, 0.2, 1),
-    "16-300s": (16, 300, 0.0, 1),
-    "24-120s": (24, 120, 0.1, 1),
-    "16-60s-none": (16, 60, 0.0, 0),
-    "64-600s": (64, 600, 0.05, 1),
-    "128-900s": (128, 900, 0.0, 1),
+    "8-60s": (8, 60, 0.0, 1, 1),
+    "8-60s-loss": (8, 60, 0.2, 1, 1),
+    "16-300s": (16, 300, 0.0, 1, 1),
+    "24-120s": (24, 120, 0.1, 1, 1),
+    "16-60s-none": (16, 60, 0.0, 0, 1),
+    "64-600s": (64, 600, 0.05, 1, 1),
+    "128-900s": (128, 900, 0.0, 1, 1),
+    "8-60s-latest": (8, 60, 0.2, 1, 0),
+    "24-60s-latest": (24, 60, 0.1, 1, 0),
 }
 
 
 def bench(program, scenario, seed, hours):
-    clients, period, loss, duty = scenario
-    text = f"{clients},{clients},{hours * 3600},{hours * 600},{period},{loss},{duty},{seed}"
+    clients, period, loss, duty, durable = scenario
+    text = f"{clients},{clients},{hours * 3600},{hours * 600},{period},{loss},{duty},{seed},{durable}"
     result = subprocess.run([str(program)], env=os.environ | {"ADAPTIVE_LORA_BENCH_SCENARIO": text},
                             capture_output=True, text=True, check=True, timeout=900)
     row = dict(re.findall(r"(\w+)=([^,\s]+)", result.stdout))
@@ -40,12 +42,12 @@ def bench(program, scenario, seed, hours):
 
 
 def model(engine, scenario, seed, hours):
-    clients, period, loss, duty = scenario
+    clients, period, loss, duty, durable = scenario
     options = {
         "clients": clients, "hours": hours, "warmup_fraction": 1 / 6, "payload": "fixed:32", "payload_ceiling": 32,
         "period_mix": f"fixed:{period}", "rf": "homogeneous:20", "traffic": "periodic", "control_loss": loss,
         "profile": "ID_920_923" if duty else "US_FCC_15_249", "frame_format": "v9", "paced_duty": 1,
-        "tx_watchdog_reserve": 1, "queue_depth": 8, "newest_first": 1, "count_refused": 1,
+        "tx_watchdog_reserve": 1, "queue_depth": 8 * durable, "newest_first": durable, "count_refused": durable,
     }
     with tempfile.TemporaryDirectory(prefix="bench-model-") as temp:
         path = Path(temp, "scenario.txt")

@@ -757,7 +757,8 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
         }
     } else if (anchored_ && confirmed_ && start < lastBeaconStart_ + uint64_t(beacon_.frames) * v9::kFrameUs) stale = true;
     if (stale) {
-        refusedBeacon_ = refusedBeacon_ || sameSession;
+        // An old one, such as a replay, says nothing about the time reference.
+        refusedBeacon_ = refusedBeacon_ || (sameSession && next.frame > previous.frame);
         ++telemetry_.staleBeacons;
         return;
     }

@@ -6,12 +6,11 @@ namespace adaptive_lora {
 // Gateway-side idempotency for payloads that carry the PayloadQueue record
 // header. The key is the authenticated Client ID (the link only delivers
 // DATA that opened under that Client's key) plus the record stream and
-// sequence. Each registry position keeps the current and the previous
-// stream, each with a window of kRecordWindow sequence numbers. The Client
-// may deliver newer records first. After an outage the newest record jumps far
-// ahead, so a third window follows the older records that come behind it.
-// Backfill never moves the high watermark. A jump of half the counter range
-// is interpreted as old because the wire sequence number is 16-bit.
+// sequence. Each registry position has kWindows windows of kRecordWindow
+// numbers, the last used one first. The Client sends its newest record first.
+// After an outage that number is far ahead of the records that waited, and
+// after a reset it has another stream. Such records keep their own window, so
+// the filter knows them until kWindows other runs of numbers have come.
 //
 // The table lives in RAM. After a Gateway reset a retransmitted record is
 // new to it; a durable application store must then use the record ID that
@@ -30,10 +29,8 @@ private:
         uint16_t highest = 0;
         uint64_t seen = 0;     // Bit i: highest - i was accepted.
     };
-    static Verdict judge(const Window& window, const Window& passed, uint16_t sequence);
-    Window current_[multiclient::kPopulationLimit]{};
-    Window previous_[multiclient::kPopulationLimit]{};
-    Window passed_[multiclient::kPopulationLimit]{};
+    static constexpr uint8_t kWindows = 4;
+    Window windows_[multiclient::kPopulationLimit][kWindows]{};
 };
 static_assert(kRecordWindow == 64, "RecordFilter keeps one 64-bit window per stream");
 

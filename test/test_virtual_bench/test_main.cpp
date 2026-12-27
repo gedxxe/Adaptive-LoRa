@@ -35,7 +35,7 @@ struct Settings {
     uint64_t seed = 1;
     std::vector<std::pair<uint32_t, uint16_t>> resets;  // Second and board, 0 is the Gateway.
     bool duty = true;                   // 1 % for each board, else no limit.
-    bool durable = false;               // The factory default. Else eight records in RAM, the newest kept.
+    bool durable = false;               // The factory default keeps every record in flash. Else the newest ones in RAM.
 };
 
 struct Radio final : RadioHardware {
@@ -427,9 +427,9 @@ void no_limit_uses_the_shortest_span() {
 // tools/compare_bench_model.py runs the same scenario here and in the experiment engine.
 void scenario_from_the_environment(const char* text) {
     Settings s;
-    unsigned registered = 0, live = 0, seconds = 0, warmup = 0, period = 0, duty = 0, seed = 0;
-    TEST_ASSERT_EQUAL_INT(8, std::sscanf(text, "%u,%u,%u,%u,%u,%lf,%u,%u", &registered, &live, &seconds, &warmup, &period,
-                                         &s.beaconLoss, &duty, &seed));
+    unsigned registered = 0, live = 0, seconds = 0, warmup = 0, period = 0, duty = 0, seed = 0, durable = 0;
+    TEST_ASSERT_EQUAL_INT(9, std::sscanf(text, "%u,%u,%u,%u,%u,%lf,%u,%u,%u", &registered, &live, &seconds, &warmup, &period,
+                                         &s.beaconLoss, &duty, &seed, &durable));
     s.registered = uint16_t(registered);
     s.live = uint16_t(live);
     s.seconds = seconds;
@@ -437,7 +437,7 @@ void scenario_from_the_environment(const char* text) {
     s.periods = {period};
     s.duty = duty;
     s.seed = seed;
-    s.durable = true;  // As in the study: a full queue refuses the new record.
+    s.durable = durable;
     Bench bench(s);
     bench.run();
     bench.report("scenario");

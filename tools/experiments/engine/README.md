@@ -57,6 +57,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `aloha_slotted` | `1` adds the paced sync Beacon of `FIXED_TDMA`. A Client that has heard one within an hour starts its packets on a common grid of slots, the others send without slots. No ACK. `ALOHA` only. | `0` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
 | `fixed_repeats` | 0 to 15. A Client repeats its sample in up to this many of its next own slots, without an ACK. A newer sample replaces it. At an airtime limit the Client repeats only if the limit then also allows its next periodic sample. `FIXED_TDMA` only. | `0` |
+| `fixed_weight` | 0 to 1. A Client gets slots in proportion to its report period to the power of minus this value, 0.5 for the square root. 0 gives all Clients the same number. `FIXED_TDMA` only. | `0` |
 | `fixed_link_step` | 0 to 3. SF steps added to the lowest SF that has 3 dB of margin on the initial link, up to SF10. `FIXED_LINK` only. | `0` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v9` (span table), `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |

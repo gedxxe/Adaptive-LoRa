@@ -142,7 +142,7 @@ struct Scenario {
     double walkSigma{}, gilbertEnter{}, gilbertExit{}, gilbertDepth{};
     Blockage blockage{};
     double blockStartS{}, blockRate{}, blockMeanS{}, blockShare{}, blockDepth{};
-    double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever, alohaGapS = 60;
+    double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever, alohaGapS = 60, fixedWeight{};
     std::vector<double> gatewayRestarts;
     double energyTxMa{}, energyRxMa{}, energyV{};
     bool energy{};
@@ -461,6 +461,7 @@ Scenario parseScenario(const std::string& path) {
     s.alohaGapS = real(file.take("aloha_gap_s", "60"), "aloha_gap_s", 1, 86400);
     s.alohaSlotted = integer(file.take("aloha_slotted", "0"), "aloha_slotted", 0, 1) != 0;
     s.fixedRepeats = uint8_t(integer(file.take("fixed_repeats", "0"), "fixed_repeats", 0, 15));
+    s.fixedWeight = real(file.take("fixed_weight", "0"), "fixed_weight", 0, 1);
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;

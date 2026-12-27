@@ -1108,8 +1108,13 @@ void record_filter_keeps_the_previous_stream_after_a_client_restart() {
     f.accept(0, 20, 0);  // The Client restarted with stream 20.
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 10, 2)));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 20, 0)));
-    f.accept(0, 30, 0);
-    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(f.check(0, 10, 2)));  // Two streams back.
+    f.accept(0, 20, 500);  // A run of refused records lies between.
+    f.accept(0, 30, 0);    // A second restart. Record 2 of the first stream still waits for its ACK.
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 10, 2)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 20, 0)));
+    f.accept(0, 40, 0);    // The run used longest ago goes.
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(f.check(0, 10, 2)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 20, 0)));
     f.clear();  // A Gateway reset forgets everything; the durable sink must judge then.
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(f.check(0, 30, 0)));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::STALE), int(f.check(0, 0, 0)));
@@ -1422,7 +1427,7 @@ void resource_report_host_only() {
                 unsigned(sizeof(PayloadQueue)), unsigned(sizeof(RecordFilter)), unsigned(sizeof(RecordSink)),
                 unsigned(sizeof(RestartGuard)), unsigned(sizeof(RadioSupervisor)), unsigned(sizeof(MulticlientLink)),
                 unsigned(sizeof(MulticlientTelemetry)));
-    TEST_ASSERT_TRUE(sizeof(RecordFilter) <= 3u * kPopulationLimit * 16u);
+    TEST_ASSERT_TRUE(sizeof(RecordFilter) <= 4u * kPopulationLimit * 16u);
     TEST_ASSERT_TRUE(sizeof(PayloadQueue) <= 800u);
     constexpr unsigned kRounds = 200000;
     PayloadQueue q;

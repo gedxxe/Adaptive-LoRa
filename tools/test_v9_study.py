@@ -8,7 +8,7 @@ from tools import v9_study as study
 class StudyDesign(unittest.TestCase):
     def test_grid(self):
         self.assertEqual(len(study.CELLS), 77)
-        self.assertEqual(len(study.ARMS), 10)
+        self.assertEqual(len(study.ARMS), 11)
         self.assertEqual(len({tuple(s.items()) for s in study.CELLS.values()}), 77)
         for anchor in study.ANCHORS:
             for variant, change in study.VARIANTS.items():
@@ -44,8 +44,8 @@ class StudyDesign(unittest.TestCase):
             if options["frame_format"] == "v9":
                 self.assertEqual(options["newest_first"], 1)
         self.assertEqual(study.options_for(cell, "v8").get("newest_first", 0), 0)
-        fixed = study.options_for(cell, "calendar", (2, 1, 1))
-        self.assertEqual((fixed["fixed_repeats"], fixed["fixed_link_step"], fixed["newest_first"]), (2, 1, 1))
+        fixed = study.options_for(cell, "calendar", (2, 1, 1, 0.5))
+        self.assertEqual((fixed["fixed_repeats"], fixed["fixed_link_step"], fixed["newest_first"], fixed["fixed_weight"]), (2, 1, 1, 0.5))
         slotted = study.options_for(cell, "slotted", (9, 15, 4, 60, 0))
         self.assertEqual((slotted["aloha_slotted"], slotted["aloha_sf"], slotted["aloha_sends"]), (1, 9, 4))
         self.assertEqual(study.options_for("64-1", "fixed-span")["v9_frames_min"], 16)

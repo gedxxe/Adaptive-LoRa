@@ -57,14 +57,16 @@ is 81 B. At SF9 the resulting airtimes are 451.584 and 472.064 ms.
 | no-hint | v9 with next-sample announcements disabled |
 | no-outer-loop | v9 with OUTER_LOOP bias updates disabled, retaining SNR-based SF selection |
 | v8 | Adaptive Mode and OUTER_LOOP |
-| calendar | Free-running fixed TDMA with known initial modeled links and paced sync |
+| calendar | Free-running fixed TDMA with known initial modeled links, known report periods and paced sync |
+| even-calendar | The same without the periods: every Client gets the same number of slots |
 | aloha | Pure ALOHA without Gateway transmission |
 | slotted | ALOHA with the engine's paced sync Beacon and unslotted fallback without a valid reference |
 
 Tune calendar, pure ALOHA and slotted ALOHA independently in every cell.
 Screen at 6 h with seeds 1–4 by geometric mean normalized age. For the
-calendar screen repeats 0–2 and fixed SF steps 0–2 (0–3 for drift), then advance the best
-four. For each ALOHA arm screen SF7–10, delay bounds 0, 5 and 15 s, and one
+calendar screen repeats 0–2, fixed SF steps 0–2 (0–3 for drift) and slots in
+proportion to period^0, period^-0.5 or period^-1, then advance the best six.
+The even calendar takes the winner without the periods. For each ALOHA arm screen SF7–10, delay bounds 0, 5 and 15 s, and one
 or three sends with a 20 s gap. Advance the best two distinct SF/delay pairs.
 For each pair try one to four sends and gaps of 5, 20 and 60 s when there
 are multiple sends. In the queue-of-eight cells include both orders in the
@@ -177,10 +179,11 @@ ARMS = {
     "no-outer-loop": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v9", "v8_outer_loop": 0}),
     "v8": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v8"}),
     "calendar": ("FIXED_TDMA", "FIXED_LINK", {"frame_format": "v8"}),
+    "even-calendar": ("FIXED_TDMA", "FIXED_LINK", {"frame_format": "v8"}),
     "aloha": ("ALOHA", "FIXED_LINK", {"frame_format": "handshake"}),
     "slotted": ("ALOHA", "FIXED_LINK", {"frame_format": "handshake", "aloha_slotted": 1}),
 }
-BASELINES = ("calendar", "aloha", "slotted")
+BASELINES = ("calendar", "even-calendar", "aloha", "slotted")
 POISSON = tuple(f"{anchor}-poisson" for anchor in ANCHORS)
 CROWDED = tuple(f"{n}-{limit}" for n in (64, 128) for limit in ("1", "2", "5", "10", "none"))
 # (cell labels, comparator arm, direction of v9 against comparator). Each family has its own Holm correction.
@@ -207,94 +210,98 @@ FIELDS = {
 }
 
 
+def git(*arguments):
+    return subprocess.check_output(["git", *arguments], cwd=Path(__file__).resolve().parents[1], text=True).strip()
+
+
 def design_id():
     design = (CELLS, ARMS, SCREEN_HOURS, NARROW_HOURS, list(TUNE_SEEDS), list(HELD_OUT_SEEDS))
     return hashlib.sha256(json.dumps(design, sort_keys=True).encode("ascii")).hexdigest()
 
 
-# Calendar tuples are repeats, SF steps, newest-first.
+# Calendar tuples are repeats, SF steps, newest-first, weight of the period.
 # ALOHA tuples are SF, delay bound (s), sends, gap (s), newest-first.
 FROZEN_SETTINGS = {
-    "design_sha256": "ef097b9e8c55390aa390f4e683566f09196eee7bc58996c760ee4ca56f3369b8",
+    "design_sha256": "6f3ddf34163e07ea59a03e57b756f25793c1a3ea1760e262aeb623efc627b437",
     "seed_range": [1, 60],
     "settings": {
-        "16-05": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 60, 0)},
-        "16-07": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 0, 3, 5, 0)},
-        "16-1": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 60, 0)},
-        "16-2": {"calendar": (2, 1, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "16-5": {"calendar": (1, 1, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
-        "16-10": {"calendar": (2, 1, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 4, 5, 0)},
-        "16-none": {"calendar": (2, 1, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 4, 5, 0)},
-        "64-05": {"calendar": (2, 0, 0), "aloha": (9, 5, 2, 60, 0), "slotted": (9, 15, 2, 60, 0)},
-        "64-07": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (8, 15, 4, 60, 0)},
-        "64-1": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "64-2": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-5": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-10": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-none": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "128-05": {"calendar": (2, 0, 0), "aloha": (8, 15, 4, 60, 0), "slotted": (9, 15, 2, 60, 0)},
-        "128-07": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (8, 15, 4, 60, 0)},
-        "128-1": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-2": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-5": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-10": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-none": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "16-07-log": {"calendar": (2, 0, 0), "aloha": (9, 5, 2, 20, 0), "slotted": (9, 0, 2, 20, 0)},
-        "16-07-poisson": {"calendar": (1, 0, 0), "aloha": (9, 5, 2, 20, 0), "slotted": (9, 0, 2, 20, 0)},
-        "16-07-weak": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 60, 0)},
-        "16-07-outage": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 60, 0)},
-        "16-07-drift": {"calendar": (2, 1, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "16-07-loss": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 0, 2, 20, 0)},
-        "16-07-queue8": {"calendar": (2, 0, 1), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 0, 3, 5, 0)},
-        "16-2-log": {"calendar": (1, 1, 0), "aloha": (9, 5, 3, 20, 0), "slotted": (9, 5, 3, 20, 0)},
-        "16-2-poisson": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 20, 0), "slotted": (9, 5, 3, 20, 0)},
-        "16-2-weak": {"calendar": (2, 0, 0), "aloha": (10, 5, 3, 60, 0), "slotted": (10, 5, 3, 60, 0)},
-        "16-2-outage": {"calendar": (2, 1, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 60, 0)},
-        "16-2-drift": {"calendar": (2, 1, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (10, 5, 4, 60, 0)},
-        "16-2-loss": {"calendar": (2, 1, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 60, 0)},
-        "16-2-queue8": {"calendar": (2, 1, 1), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 1)},
-        "64-05-log": {"calendar": (2, 0, 0), "aloha": (9, 0, 3, 5, 0), "slotted": (9, 5, 2, 20, 0)},
-        "64-05-poisson": {"calendar": (1, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 2, 20, 0)},
-        "64-05-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "64-05-outage": {"calendar": (2, 0, 0), "aloha": (9, 5, 2, 60, 0), "slotted": (9, 5, 2, 60, 0)},
-        "64-05-drift": {"calendar": (2, 1, 0), "aloha": (9, 5, 2, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "64-05-loss": {"calendar": (2, 0, 0), "aloha": (9, 5, 2, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "64-05-queue8": {"calendar": (2, 0, 1), "aloha": (9, 5, 2, 60, 0), "slotted": (9, 15, 2, 60, 0)},
-        "64-1-log": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 2, 20, 0)},
-        "64-1-poisson": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-1-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "64-1-outage": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 3, 5, 0)},
-        "64-1-drift": {"calendar": (2, 1, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "64-1-loss": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "64-1-queue8": {"calendar": (2, 0, 1), "aloha": (9, 15, 3, 60, 1), "slotted": (9, 15, 3, 60, 0)},
-        "64-2-log": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 3, 20, 0)},
-        "64-2-poisson": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-2-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-2-outage": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-2-drift": {"calendar": (2, 1, 0), "aloha": (9, 15, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-2-loss": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-2-queue8": {"calendar": (2, 0, 1), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "128-07-log": {"calendar": (2, 0, 0), "aloha": (8, 5, 3, 20, 0), "slotted": (9, 5, 2, 20, 0)},
-        "128-07-poisson": {"calendar": (2, 0, 0), "aloha": (9, 5, 2, 20, 0), "slotted": (9, 5, 2, 20, 0)},
-        "128-07-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-07-outage": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 5, 3, 60, 0)},
-        "128-07-drift": {"calendar": (2, 1, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-07-loss": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (8, 15, 4, 60, 0)},
-        "128-07-queue8": {"calendar": (2, 0, 1), "aloha": (8, 5, 4, 60, 0), "slotted": (8, 15, 4, 60, 0)},
-        "128-2-log": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 5, 3, 5, 0)},
-        "128-2-poisson": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "128-2-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "128-2-outage": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-2-drift": {"calendar": (2, 1, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "128-2-loss": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-2-queue8": {"calendar": (2, 0, 1), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-none-log": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 5, 2, 5, 0)},
-        "128-none-poisson": {"calendar": (2, 0, 0), "aloha": (8, 15, 4, 20, 0), "slotted": (9, 15, 4, 60, 0)},
-        "128-none-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "128-none-outage": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 20, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-none-drift": {"calendar": (2, 1, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "128-none-loss": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-none-queue8": {"calendar": (2, 0, 1), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "16-05": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 60, 0)},
+        "16-07": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 0, 3, 5, 0)},
+        "16-1": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 60, 0)},
+        "16-2": {"calendar": (1, 1, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
+        "16-5": {"calendar": (1, 1, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
+        "16-10": {"calendar": (2, 1, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 4, 5, 0)},
+        "16-none": {"calendar": (2, 1, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 4, 5, 0)},
+        "64-05": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 2, 60, 0), "slotted": (9, 15, 2, 60, 0)},
+        "64-07": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (8, 15, 4, 60, 0)},
+        "64-1": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "64-2": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
+        "64-5": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
+        "64-10": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
+        "64-none": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
+        "128-05": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 15, 4, 60, 0), "slotted": (9, 15, 2, 60, 0)},
+        "128-07": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (8, 15, 4, 60, 0)},
+        "128-1": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "128-2": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "128-5": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "128-10": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "128-none": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "16-07-log": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 2, 20, 0), "slotted": (9, 0, 2, 20, 0)},
+        "16-07-poisson": {"calendar": (1, 0, 0, 0.5), "even-calendar": (1, 0, 0, 0), "aloha": (9, 5, 2, 20, 0), "slotted": (9, 0, 2, 20, 0)},
+        "16-07-weak": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 60, 0)},
+        "16-07-outage": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 60, 0)},
+        "16-07-drift": {"calendar": (2, 1, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
+        "16-07-loss": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 0, 2, 20, 0)},
+        "16-07-queue8": {"calendar": (2, 0, 1, 0.5), "even-calendar": (2, 0, 1, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 0, 3, 5, 0)},
+        "16-2-log": {"calendar": (2, 1, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 5, 3, 20, 0), "slotted": (9, 5, 3, 20, 0)},
+        "16-2-poisson": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 3, 20, 0), "slotted": (9, 5, 3, 20, 0)},
+        "16-2-weak": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (10, 5, 3, 60, 0), "slotted": (10, 5, 3, 60, 0)},
+        "16-2-outage": {"calendar": (1, 1, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 60, 0)},
+        "16-2-drift": {"calendar": (2, 2, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (10, 5, 4, 60, 0)},
+        "16-2-loss": {"calendar": (2, 2, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 60, 0)},
+        "16-2-queue8": {"calendar": (1, 1, 1, 0.5), "even-calendar": (2, 1, 1, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 1)},
+        "64-05-log": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 0, 3, 5, 0), "slotted": (9, 5, 2, 20, 0)},
+        "64-05-poisson": {"calendar": (1, 0, 0, 1), "even-calendar": (1, 0, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 2, 20, 0)},
+        "64-05-weak": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
+        "64-05-outage": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 2, 60, 0), "slotted": (9, 5, 2, 60, 0)},
+        "64-05-drift": {"calendar": (2, 1, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 5, 2, 60, 0), "slotted": (9, 15, 4, 60, 0)},
+        "64-05-loss": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 2, 60, 0), "slotted": (9, 15, 4, 60, 0)},
+        "64-05-queue8": {"calendar": (2, 0, 1, 1), "even-calendar": (2, 0, 1, 0), "aloha": (9, 5, 2, 60, 0), "slotted": (9, 15, 2, 60, 0)},
+        "64-1-log": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 2, 20, 0)},
+        "64-1-poisson": {"calendar": (1, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
+        "64-1-weak": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
+        "64-1-outage": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 3, 5, 0)},
+        "64-1-drift": {"calendar": (2, 1, 0, 1), "even-calendar": (2, 1, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 15, 4, 60, 0)},
+        "64-1-loss": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 4, 60, 0)},
+        "64-1-queue8": {"calendar": (2, 0, 1, 1), "even-calendar": (2, 0, 1, 0), "aloha": (9, 15, 3, 60, 1), "slotted": (9, 15, 3, 60, 0)},
+        "64-2-log": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 3, 20, 0)},
+        "64-2-poisson": {"calendar": (1, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
+        "64-2-weak": {"calendar": (2, 1, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 5, 4, 20, 0)},
+        "64-2-outage": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
+        "64-2-drift": {"calendar": (2, 1, 0, 1), "even-calendar": (2, 1, 0, 0), "aloha": (9, 15, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
+        "64-2-loss": {"calendar": (2, 0, 0, 1), "even-calendar": (2, 0, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
+        "64-2-queue8": {"calendar": (2, 0, 1, 1), "even-calendar": (2, 0, 1, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
+        "128-07-log": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 3, 20, 0), "slotted": (9, 5, 2, 20, 0)},
+        "128-07-poisson": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 2, 20, 0), "slotted": (9, 5, 2, 20, 0)},
+        "128-07-weak": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "128-07-outage": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 5, 3, 60, 0)},
+        "128-07-drift": {"calendar": (2, 1, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "128-07-loss": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (8, 15, 4, 60, 0)},
+        "128-07-queue8": {"calendar": (2, 0, 1, 0.5), "even-calendar": (2, 0, 1, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (8, 15, 4, 60, 0)},
+        "128-2-log": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 5, 3, 5, 0)},
+        "128-2-poisson": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 20, 0)},
+        "128-2-weak": {"calendar": (2, 1, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 4, 60, 0)},
+        "128-2-outage": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "128-2-drift": {"calendar": (2, 1, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
+        "128-2-loss": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "128-2-queue8": {"calendar": (2, 0, 1, 0.5), "even-calendar": (2, 0, 1, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "128-none-log": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 5, 2, 5, 0)},
+        "128-none-poisson": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 15, 4, 20, 0), "slotted": (9, 15, 4, 60, 0)},
+        "128-none-weak": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 4, 60, 0)},
+        "128-none-outage": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 20, 0), "slotted": (9, 15, 3, 60, 0)},
+        "128-none-drift": {"calendar": (2, 1, 0, 0.5), "even-calendar": (2, 1, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
+        "128-none-loss": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
+        "128-none-queue8": {"calendar": (2, 0, 1, 0.5), "even-calendar": (2, 0, 1, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 3, 60, 0)},
     },
 }
 
@@ -304,9 +311,9 @@ def options_for(cell, arm, setting=None, hours=None):
     if options["frame_format"] == "v9" and options["queue_depth"]:
         options["newest_first"] = 1
     if setting is not None:
-        if arm == "calendar":
-            repeats, step, newest = setting
-            options |= {"fixed_repeats": repeats, "fixed_link_step": step}
+        if arm.endswith("calendar"):
+            repeats, step, newest, weight = setting
+            options |= {"fixed_repeats": repeats, "fixed_link_step": step, "fixed_weight": weight}
         else:
             sf, delay, sends, gap, newest = setting
             options |= {"aloha_sf": sf, "aloha_delay_max_s": delay, "aloha_sends": sends, "aloha_gap_s": gap}
@@ -355,9 +362,9 @@ def orders(cell):
 
 
 def screen_settings(cell, arm):
-    if arm == "calendar":
+    if arm.endswith("calendar"):
         steps = range(4) if "link_dynamics" in CELLS[cell] else range(3)
-        return list(itertools.product(range(3), steps, orders(cell)))
+        return list(itertools.product(range(3), steps, orders(cell), (0, 0.5, 1) if arm == "calendar" else (0,)))
     return list(itertools.product(range(7, 11), (0, 5, 15), (1, 3), (20,), orders(cell)))
 
 
@@ -384,8 +391,8 @@ def tune(pool, engine, audit):
         table[cell] = {}
         for arm in BASELINES:
             screen = rank(pool, engine, cell, arm, screen_settings(cell, arm), range(1, 5), SCREEN_HOURS, audit, "screen")
-            if arm == "calendar":
-                candidates = screen[:4]
+            if arm.endswith("calendar"):
+                candidates = screen[:6]
             else:
                 pairs = list(dict.fromkeys(setting[:2] for setting in screen))[:2]
                 candidates = aloha_settings(cell, pairs)
@@ -402,9 +409,9 @@ def validate_settings(manifest):
         raise ValueError("settings must cover this study and use tuning seeds 1–60")
     for cell, settings in table.items():
         if set(settings) != set(BASELINES):
-            raise ValueError(f"{cell}: expected settings for all three baselines")
+            raise ValueError(f"{cell}: expected settings for every baseline")
         for arm, setting in settings.items():
-            allowed = (screen_settings(cell, arm) if arm == "calendar"
+            allowed = (screen_settings(cell, arm) if arm.endswith("calendar")
                        else aloha_settings(cell, itertools.product(range(7, 11), (0, 5, 15))))
             if tuple(setting) not in allowed:
                 raise ValueError(f"{cell}/{arm}: invalid baseline setting")
@@ -470,6 +477,8 @@ def main():
     else:
         try:
             seeds = seeds_for(args.mode, args.seed_start, args.seed_count)
+            if args.mode == "confirm" and (args.out.exists() or git("status", "--porcelain", "--untracked-files=no")):
+                raise ValueError("confirmation needs a clean commit and a new output folder")
             if args.mode == "confirm" and not HYPOTHESES:
                 raise ValueError("confirmation requires the final hypotheses")
             settings = validate_settings(FROZEN_SETTINGS)
@@ -494,8 +503,8 @@ def main():
     metadata = {"evidence": "MODEL", "mode": args.mode, "design_sha256": design_id(),
                 "engine_sha256": hashlib.sha256(engine.read_bytes()).hexdigest(),
                 "settings_sha256": hashlib.sha256(json.dumps(FROZEN_SETTINGS, sort_keys=True).encode("ascii")).hexdigest(),
-                "git_commit": subprocess.check_output(["git", "rev-parse", "HEAD"],
-                                                       cwd=Path(__file__).resolve().parents[1], text=True).strip(),
+                "hypotheses_sha256": hashlib.sha256(repr((HYPOTHESES, ORDER_EQUIVALENCE)).encode("ascii")).hexdigest(),
+                "git_commit": git("rev-parse", "HEAD"), "git_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
                 "jobs": args.jobs, "seeds": list(seeds), "runs": len(jobs), "wall_s": elapsed}
     if args.mode == "benchmark":
         metadata["confirm_estimate_s"] = elapsed * len(HELD_OUT_SEEDS) / len(seeds)
