@@ -485,6 +485,7 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.minFrames = uint8_t(integer(file.take("v9_frames_min", "2"), "v9_frames_min", 1, span_schedule::kMaxFrames));
         s.v9Rules.maxFrames = uint8_t(integer(file.take("v9_frames_max", "16"), "v9_frames_max", s.v9Rules.minFrames, span_schedule::kMaxFrames));
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
+        if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
