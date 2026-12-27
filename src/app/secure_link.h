@@ -15,7 +15,7 @@ struct BeaconIdentity {
 };
 
 struct DataIdentity {
-    BeaconIdentity beacon;
+    BeaconIdentity beacon;  // Session and actual DATA frame.
     uint32_t boot = 0;
     uint16_t source = 0;
     uint8_t slot = 0;
@@ -24,19 +24,6 @@ struct DataIdentity {
     uint8_t next = 0;
     bool confirmed = false;
     bool backlog = false;
-};
-
-// The link clears this at any loss of anchor, and attaches it only to a
-// locally launched packet. Its record token identifies the port submission.
-struct DataAttempt {
-    DataIdentity data;
-    uint32_t record = 0;
-    uint8_t slots = 0;
-    uint8_t tag[beacon_frame::kTagEchoBytes]{};
-    uint8_t epoch[secure::epochBytes]{};
-
-    bool acknowledged(BeaconIdentity beacon, const beacon_frame::Beacon& feedback,
-                      uint32_t boot, uint32_t pendingRecord, const uint8_t* verifiedEpoch) const;
 };
 
 // Spans hold one authenticated transmission per Client per frame. A port
@@ -77,14 +64,6 @@ public:
     void acceptEpoch(const uint8_t* epoch);
     void confirmSession(uint32_t session);
 
-    bool inspectBeacon(const uint8_t* bytes, size_t length, BeaconIdentity& identity,
-                       beacon_frame::Beacon& body) const;
-    bool verifyBeacon(const uint8_t* bytes, size_t length, uint8_t* epoch);
-    bool sealBeacon(BeaconIdentity identity, const beacon_frame::Beacon& body, uint8_t* bytes, size_t& length);
-    bool inspectData(const uint8_t* bytes, size_t length, DataIdentity& data) const;
-    bool openData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload);
-    bool sealData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length);
-
     bool inspectSpan(const uint8_t* bytes, size_t length, BeaconIdentity& identity,
                      beacon_frame::v9::Beacon& body) const;
     bool verifySpan(const uint8_t* bytes, size_t length, uint8_t* epoch);
@@ -103,13 +82,8 @@ private:
     bool writeSession(const char* key, uint32_t value);
     uint32_t allocateClientBoot();
     uint32_t allocateGatewaySession();
-    bool header(const uint8_t* bytes, size_t length, MessageType type, bool span = false) const;
-    void writeHeader(MessageType type, BeaconIdentity identity, uint8_t size, uint8_t* bytes, bool span = false) const;
-    bool verifyBeacon(const uint8_t* bytes, size_t length, uint8_t* epoch, bool span);
-    bool inspectData(const uint8_t* bytes, size_t length, DataIdentity& data, bool span) const;
-    bool openData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload, bool span);
-    bool sealData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length, bool span);
-    bool signBeacon(BeaconIdentity identity, size_t size, uint8_t* bytes, size_t& length, bool span);
+    bool header(const uint8_t* bytes, size_t length, MessageType type) const;
+    void writeHeader(MessageType type, BeaconIdentity identity, uint8_t size, uint8_t* bytes) const;
 
     static constexpr size_t recordPrefix = 12 + secure::epochBytes;
     DeviceConfig config_;

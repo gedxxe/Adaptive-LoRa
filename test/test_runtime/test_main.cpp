@@ -373,7 +373,7 @@ void loop_watchdog_starts_after_setup_even_when_the_radio_fails() {
 
 // Runs the Gateway until its first Beacon starts on the radio.
 void runToFirstBeacon(Device& device) {
-    for (uint64_t t = 0; t < 2 * uint64_t(kAdaptivePeriodUs) && !device.radio.count(HardwareCall::START_TX); t += 2000) {
+    for (uint64_t t = 0; t < 2 * uint64_t(beacon_frame::v9::kFrameUs) && !device.radio.count(HardwareCall::START_TX); t += 2000) {
         host_clock::set(t);
         device.runtime.loop();
     }
@@ -397,7 +397,7 @@ void legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent() {
     // does not get the Gateway's Beacon or a receive interrupt.
     TEST_ASSERT_NOT_EQUAL(gateway.radio.rf.frequencyKhz, client.radio.rf.frequencyKhz);
     const auto start = static_cast<uint64_t>(esp_timer_get_time());
-    for (uint64_t elapsed = 0; elapsed < 3 * uint64_t(kAdaptivePeriodUs); elapsed += 100000) {
+    for (uint64_t elapsed = 0; elapsed < 3 * uint64_t(beacon_frame::v9::kFrameUs); elapsed += 100000) {
         host_clock::set(start + elapsed);
         client.runtime.loop();
     }
@@ -407,7 +407,7 @@ void legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent() {
     TEST_ASSERT_TRUE(client.logged("event=CONFIG_VALID"));
     TEST_ASSERT_TRUE(client.logged("profile_binding=legacy,warning=legacy_unbound_profile"));
     TEST_ASSERT_FALSE(client.logged("event=CONFIG_INVALID"));
-    TEST_ASSERT_FALSE(client.logged("event=V8_DROP"));
+    TEST_ASSERT_FALSE(client.logged("event=V9_DROP"));
 }
 
 void bound_credentials_run_only_with_the_generation_profile() {
@@ -466,8 +466,8 @@ void provisioned_settings_reach_the_radio_schedule_and_report() {
     TEST_ASSERT_EQUAL_UINT32(923200, device.radio.rf.frequencyKhz);
     TEST_ASSERT_EQUAL_INT8(14, device.radio.rf.txPowerDbm);
     runToFirstBeacon(device);
-    beacon_frame::Beacon roster;
-    TEST_ASSERT_TRUE(beacon_frame::decode(device.radio.txBytes + kHeaderSize, device.radio.txBytes[26], roster));
+    beacon_frame::v9::Beacon roster;
+    TEST_ASSERT_TRUE(beacon_frame::v9::decode(device.radio.txBytes + kHeaderSize, device.radio.txBytes[26], roster));
     TEST_ASSERT_EQUAL_UINT8(48, roster.entries[0].ceiling);
     TEST_ASSERT_TRUE(device.logged("event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=923200,tx_power_dbm=14,"
                                    "bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,"
@@ -508,7 +508,7 @@ void schema_1_and_2_records_keep_the_radio_off_until_reprovisioned() {
         Device device;
         device.nvs.store(record.bytes, record.length, role(DeviceRole::GATEWAY, 1), 16);
         device.runtime.setup();
-        for (uint64_t t = 0; t < 3 * uint64_t(kAdaptivePeriodUs); t += 50000) {
+        for (uint64_t t = 0; t < 3 * uint64_t(beacon_frame::v9::kFrameUs); t += 50000) {
             host_clock::set(t);
             device.runtime.loop();
         }
@@ -543,7 +543,7 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
         device.runtime.loop();
     }
     TEST_ASSERT_EQUAL_UINT(0, device.radio.count(HardwareCall::START_TX));
-    TEST_ASSERT_TRUE(device.logged("event=V8_BEACON_TX"));
+    TEST_ASSERT_TRUE(device.logged("event=V9_BEACON_TX"));
     TEST_ASSERT_TRUE(device.logged("result=airtime_wait"));
     TEST_ASSERT_TRUE(device.logged("eirp_ddbm=170,eirp_limit_ddbm=260,duty_ppm=10000,duty_window_s=3600,tx_allowed=1"));
     TEST_ASSERT_TRUE(device.logged("worst_beacon_air_us="));
@@ -571,15 +571,15 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
 
     const auto rule = regulatory::accessRules(*regulatory::find(c.site.profile), true).duty;
     const auto minimumFrames = 1 + (uint64_t(air) * rule.windowUs - 1) /
-        ((rule.limitUs - kTxTimeoutUs) * kAdaptivePeriodUs);
-    for (t = completed + 10000; t < first + (minimumFrames + 2) * kAdaptivePeriodUs; t += 10000) {
+        ((rule.limitUs - kTxTimeoutUs) * beacon_frame::v9::kFrameUs);
+    for (t = completed + 10000; t < first + (minimumFrames + 2) * beacon_frame::v9::kFrameUs; t += 10000) {
         host_clock::set(t);
         device.runtime.loop();
         if (device.radio.count(HardwareCall::START_TX) > 1) break;
     }
     TEST_ASSERT_EQUAL_UINT(2, device.radio.count(HardwareCall::START_TX));
     TEST_ASSERT_EQUAL_UINT32(firstFrame + minimumFrames, get32(device.radio.txBytes + 16));
-    TEST_ASSERT_TRUE(t - first >= minimumFrames * kAdaptivePeriodUs - 10000);
+    TEST_ASSERT_TRUE(t - first >= minimumFrames * beacon_frame::v9::kFrameUs - 10000);
 
 }
 
@@ -600,21 +600,21 @@ void radio_supervisor_waits_for_the_observed_beacon_pace() {
     TEST_ASSERT_NULL(gateway.load(credentials, config, soak::soakEntropy));
     const auto session = gateway.newBoot(0);
     TEST_ASSERT_NOT_EQUAL(0, session);
-    constexpr uint64_t gap = 5 * uint64_t(kAdaptivePeriodUs);
+    constexpr uint64_t gap = 5 * uint64_t(beacon_frame::v9::kFrameUs);
     uint64_t lastAt = 0;
     for (uint32_t frame : {1u, 6u}) {
-        TEST_ASSERT_TRUE(gateway.sealBeacon({session, frame}, beacon_frame::Beacon{}, client.radio.rxBytes, client.radio.packetLength));
-        lastAt = uint64_t(frame) * kAdaptivePeriodUs + airAtSf(client.radio.packetLength, kControlSf);
+        TEST_ASSERT_TRUE(gateway.sealSpan({session, frame}, beacon_frame::v9::Beacon{}, client.radio.rxBytes, client.radio.packetLength));
+        lastAt = uint64_t(frame) * beacon_frame::v9::kFrameUs + airAtSf(client.radio.packetLength, kControlSf);
         host_clock::set(lastAt);
         client.radio.signal(radio_irq::rxDone);
         client.runtime.loop();
         client.radio.signal(0, false);
     }
     client.loops(70);
-    TEST_ASSERT_TRUE(client.loggedResult("V8_BEACON_RX", "accepted"));
+    TEST_ASSERT_TRUE(client.loggedResult("V9_BEACON_RX", "accepted"));
     TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
 
-    host_clock::set(lastAt + 9 * uint64_t(kAdaptivePeriodUs));
+    host_clock::set(lastAt + 9 * uint64_t(beacon_frame::v9::kFrameUs));
     client.runtime.loop();
     TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
     TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(client.runtime.nodeState()));
@@ -646,8 +646,8 @@ uint64_t feedBeacons(Device& client, std::initializer_list<uint32_t> frames) {
     const auto session = gateway.newBoot(0);
     uint64_t at = 0;
     for (const auto frame : frames) {
-        TEST_ASSERT_TRUE(gateway.sealBeacon({session, frame}, beacon_frame::Beacon{}, client.radio.rxBytes, client.radio.packetLength));
-        const auto end = uint64_t(frame) * kAdaptivePeriodUs + airAtSf(client.radio.packetLength, kControlSf);
+        TEST_ASSERT_TRUE(gateway.sealSpan({session, frame}, beacon_frame::v9::Beacon{}, client.radio.rxBytes, client.radio.packetLength));
+        const auto end = uint64_t(frame) * beacon_frame::v9::kFrameUs + airAtSf(client.radio.packetLength, kControlSf);
         for (; at < end; at += 1000000) {
             host_clock::set(at);
             client.runtime.loop();
@@ -688,10 +688,10 @@ void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t n
     const auto start = uint64_t(esp_timer_get_time());
     auto& radio = gateway.radio;
     BeaconIdentity identity;
-    beacon_frame::Beacon beacon;
+    beacon_frame::v9::Beacon beacon;
     uint8_t epoch[secure::epochBytes];
-    TEST_ASSERT_TRUE(client.inspectBeacon(radio.txBytes, radio.txLength, identity, beacon));
-    TEST_ASSERT_TRUE(client.verifyBeacon(radio.txBytes, radio.txLength, epoch));
+    TEST_ASSERT_TRUE(client.inspectSpan(radio.txBytes, radio.txLength, identity, beacon));
+    TEST_ASSERT_TRUE(client.verifySpan(radio.txBytes, radio.txLength, epoch));
     client.acceptEpoch(epoch);
     TEST_ASSERT_EQUAL_UINT8(1, beacon.n);
     const auto run = [&](uint64_t from, uint64_t until) {
@@ -717,10 +717,10 @@ void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t n
     put32(record, stream);
     put16(record + 4, number);
     const DataIdentity data{identity, boot, 2, 0, beacon.entries[0].sf, sizeof(record), 200, true};
-    TEST_ASSERT_TRUE(client.sealData(data, record, radio.rxBytes, radio.packetLength));
+    TEST_ASSERT_TRUE(client.sealSpanData(data, record, radio.rxBytes, radio.packetLength));
     const auto received = slot + beacon_frame::dataAir(sizeof(record), data.sf);
     event(radio_irq::rxDone, received);
-    run(received + 2000, start + 2 * uint64_t(kAdaptivePeriodUs));
+    run(received + 2000, start + 2 * uint64_t(beacon_frame::v9::kFrameUs));
 }
 
 // A slow store refuses a record, commits it outside the callback and answers its repeat with DUPLICATE.
@@ -972,7 +972,7 @@ void gateway_display_stays_off_the_bus_during_beacon_and_data() {
     device.runtime.setup();
     uint64_t now = 0;
     uint64_t beaconAt = 0;
-    for (; now < kAdaptivePeriodUs + 2 * kSlotGuardUs && !beaconAt; now += 1000) {
+    for (; now < beacon_frame::v9::kFrameUs + 2 * kSlotGuardUs && !beaconAt; now += 1000) {
         host_clock::set(now);
         device.radio.resetTrace();
         device.runtime.loop();
@@ -982,9 +982,9 @@ void gateway_display_stays_off_the_bus_during_beacon_and_data() {
     TEST_ASSERT_TRUE(device.panel.ready());
     TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::BEACON), device.radio.txBytes[3]);
     const auto writes = Wire.writes;
-    beacon_frame::Beacon roster;
-    TEST_ASSERT_TRUE(beacon_frame::decode(device.radio.txBytes + kHeaderSize, device.radio.txBytes[26], roster));
-    const uint64_t beaconEnd = beaconAt + beacon_frame::beaconAir(roster.n, roster.m, roster.e);
+    beacon_frame::v9::Beacon roster;
+    TEST_ASSERT_TRUE(beacon_frame::v9::decode(device.radio.txBytes + kHeaderSize, device.radio.txBytes[26], roster));
+    const uint64_t beaconEnd = beaconAt + beacon_frame::v9::beaconAir(roster);
     for (; now < beaconEnd; now += 1000) {
         host_clock::set(now);
         device.runtime.loop();
@@ -996,7 +996,8 @@ void gateway_display_stays_off_the_bus_during_beacon_and_data() {
     host_clock::set(now);
     device.runtime.loop();
     device.radio.signal(0, false);
-    const uint64_t slotEnd = beaconEnd + beacon_frame::kVerifyGapUs + beacon_frame::slotsUs(roster);
+    const uint64_t slotEnd = beaconAt + uint64_t(roster.frames) * beacon_frame::v9::kFrameUs -
+        beacon_frame::kTailUs - beacon_frame::kPrepareUs - kBeaconLaunchUs;
     for (; now < slotEnd; now += 1000) {
         host_clock::set(now);
         device.runtime.loop();

@@ -334,10 +334,12 @@ bool clientAcceptsGroup(std::initializer_list<uint16_t> ids) {
     MulticlientLink client(cc, radio, log, port, 4, kDefaultPayloadCeiling, clientSecurity);
     host_clock::set(0);
     client.update(0, {});
-    beacon_frame::Beacon roster;
+    beacon_frame::v9::Beacon roster;
     for (const auto id : ids) roster.entries[roster.n++] = {uint8_t(registryPosition(id, 1)), 9, 32};
+    roster.count[0] = roster.n;
+    roster.ceiling = 32;
     CapturedPacket packet;
-    TEST_ASSERT_TRUE(gateway.sealBeacon({gateway.newBoot(0), 1}, roster, packet.bytes, packet.length));
+    TEST_ASSERT_TRUE(gateway.sealSpan({gateway.newBoot(0), 1}, roster, packet.bytes, packet.length));
     const uint64_t at = 20000000;
     host_clock::set(at);
     auto event = radio.deliver(packet);

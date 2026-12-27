@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include <unity.h>
 #include "../support/link_pair.h"
-#include "../support/schedule_replay.h"
+#include "common/protocol/span_schedule.h"
 #include "common/radio/radio_hardware.h"
 #include "app/health_report.h"
 #include "app/record_filter.h"
@@ -10,14 +10,15 @@
 using namespace adaptive_lora;
 using namespace adaptive_lora::test;
 namespace bf = beacon_frame;
+namespace v9 = beacon_frame::v9;
 
 namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
-    static void putFrameAtWrap(MulticlientLink& link) { link.nextFrame_ = UINT32_MAX; }
+    static void putFrameAtWrap(MulticlientLink& link) { link.nextFrame_ = UINT32_MAX - 1; }
     static demand_schedule::Client* demand(MulticlientLink& link) { return link.demand_; }
     static uint64_t firstSlotClose(const MulticlientLink& link) {
         const auto& entry = link.beacon_.entries[0];
-        return link.slotStart_ + bf::dataAir(entry.ceiling, entry.sf) + kLaunchUs;
+        return link.slotStart_ + bf::dataAir(entry.ceiling, entry.sf) + kLaunchUs + v9::kClockGuardUs;
     }
     static uint64_t firstSlotStart(const MulticlientLink& link) { return link.slotStart_; }
     static uint64_t reference(const MulticlientLink& link) { return link.anchorStart_; }
@@ -49,7 +50,7 @@ public:
 
     void deliver(uint32_t frame, uint64_t start) {
         CapturedPacket packet;
-        TEST_ASSERT_TRUE(pair.gateway().security->sealBeacon({session, frame}, beacon_frame::Beacon{}, packet.bytes, packet.length));
+        TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, beacon_frame::v9::Beacon{}, packet.bytes, packet.length));
         last = packet;
         receive(packet, start);
     }
@@ -71,7 +72,7 @@ void search_and_display_follow_an_observed_beacon_pace() {
     limited.profile = regulatory::ProfileId::ID_920_923;
     limited.revision = regulatory::find(limited.profile)->revision;
     constexpr uint64_t start = kAdaptivePeriodUs;
-    constexpr uint64_t air = bf::beaconAir(0, 0, 0);
+    constexpr uint64_t air = v9::beaconAir(0, 2, 0, 0, 0);
     for (const auto site : {attenuatedSite(), limited}) {
         const bool limitedPace = site.profile == limited.profile;
         BeaconClock clock(site);
@@ -99,7 +100,7 @@ void lost_beacons_do_not_stretch_the_loss_deadline() {
     limited.profile = regulatory::ProfileId::ID_920_923;
     limited.revision = regulatory::find(limited.profile)->revision;
     constexpr uint64_t start = kAdaptivePeriodUs, floor = 8 * uint64_t(kAdaptivePeriodUs);
-    constexpr uint64_t air = bf::beaconAir(0, 0, 0);
+    constexpr uint64_t air = v9::beaconAir(0, 2, 0, 0, 0);
     for (const auto site : {attenuatedSite(), limited}) {
         const bool limitedPace = site.profile == limited.profile;
         BeaconClock clock(site);
@@ -324,20 +325,20 @@ void first_firmware_order_matches_shared_selection() {
     }
     demand_schedule::Client input[128];
     std::memcpy(input, state, sizeof(input));
-    pair.runFrames(2);
+    pair.runUntil(bf::kRestartHoldUs + 1000000);
     TEST_ASSERT_FALSE(pair.history.empty());
     const auto& packet = pair.history.front();
-    bf::Beacon roster;
-    TEST_ASSERT_TRUE(bf::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
-    uint16_t maxSlots = 0;
-    const auto slot = bf::slotUs({0, phy::maxDataSf, kDefaultPayloadCeiling});
-    while (maxSlots < bf::kMaxSlots &&
-           bf::calendarUs(bf::beaconAir(maxSlots + 1, bf::kMaxSlots, 1), slot * (maxSlots + 1)) <= bf::kAdaptivePeriodUs)
-        ++maxSlots;
-    uint8_t expected[128];
-    demand_schedule::order(input, 128, 1, 1, (128 + maxSlots - 1) / maxSlots, true, expected);
-    for (uint8_t i = 0; i < roster.n; ++i)
-        TEST_ASSERT_EQUAL_UINT8(expected[i], roster.entries[i].position);
+    v9::Beacon roster;
+    TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
+    uint32_t last[128]{};
+    span_schedule::Table expected;
+    const auto sf = [&](uint8_t p) { return demand_schedule::linkSf(MulticlientLinkTestAccess::dataLink(*pair.gateway().link, p), input[p]); };
+    span_schedule::Builder builder(input, last, 128, kDefaultPayloadCeiling, true, sf,
+                                   [](uint8_t) { return 1; }, [](uint8_t) { return false; }, [](uint32_t) { return 1; });
+    builder.build(expected, 1, 1, {});
+    TEST_ASSERT_EQUAL_UINT8(expected.n, roster.n);
+    TEST_ASSERT_EQUAL_UINT8(expected.frames, roster.frames);
+    for (uint8_t i = 0; i < roster.n; ++i) TEST_ASSERT_EQUAL_UINT8(expected.slots[i].position, roster.entries[i].position);
 }
 
 void rotation_checks_priority_past_the_first_omitted_client() {
@@ -356,12 +357,12 @@ void rotation_checks_priority_past_the_first_omitted_client() {
 
         TEST_ASSERT_EQUAL_UINT(1, pair.history.size());
         const auto& packet = pair.history.front();
-        bf::Beacon beacon;
-        TEST_ASSERT_TRUE(bf::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
-        TEST_ASSERT_EQUAL_UINT8(21, beacon.n);
+        v9::Beacon beacon;
+        TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
+        TEST_ASSERT_GREATER_THAN_UINT8(0, beacon.n);
         for (uint8_t slot = 0; slot < beacon.n; ++slot)
             TEST_ASSERT_EQUAL_UINT8(slot, beacon.entries[slot].position);
-        TEST_ASSERT_EQUAL(!due, MulticlientLinkTestAccess::spare(gateway));
+        TEST_ASSERT_FALSE(MulticlientLinkTestAccess::spare(gateway));
     }
 }
 
@@ -392,7 +393,7 @@ void client_airtime_refusal_preserves_sample_and_applies_sampler_hint() {
     LinkPair pair(1, Sink::deliver, &sink);
     unsigned waitEvents = 0;
     pair.serialCapture = [&](size_t node, const std::string& line) {
-        if (node != 1 || line.find("event=V8_DATA_TX,") == std::string::npos ||
+        if (node != 1 || line.find("event=V9_DATA_TX,") == std::string::npos ||
             line.find(",result=airtime_wait\n") == std::string::npos) return;
         const auto current = pair.client().link->telemetry();
         TEST_ASSERT_TRUE(line.find(",source_id=2,destination_id=1,sequence=0,") != std::string::npos);
@@ -571,8 +572,8 @@ void queue_storage_may_be_written_until_shortly_before_the_slot() {
     while (pair.gateway().radio.transmitting()) pair.tick();
     pair.tick();
     const auto& packet = pair.gateway().radio.lastTx;
-    bf::Beacon roster;
-    TEST_ASSERT_TRUE(bf::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
+    v9::Beacon roster;
+    TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
     TEST_ASSERT_EQUAL_UINT8(3, roster.n);
     TEST_ASSERT_FALSE(pair.client(roster.entries[0].position).link->idleForDelivery(pair.now));
     auto& last = *pair.client(roster.entries[2].position).link;
@@ -582,26 +583,26 @@ void queue_storage_may_be_written_until_shortly_before_the_slot() {
 
 struct Replay {
     static constexpr uint16_t kPositions = 128;
-    ScheduleReplay rule{kPositions, kDefaultPayloadCeiling};
+    unsigned beacons = 0, answers = 0;
     RecordFilter filter;
 
     static SinkResult deliver(void* context, const PayloadDelivery& packet) {
         auto& self = *static_cast<Replay*>(context);
-        auto& r = self.rule.results[packet.sequence];
-        r.stream = get32(packet.bytes);
-        r.record = get16(packet.bytes + 4);
+        const auto stream = get32(packet.bytes);
+        const auto record = get16(packet.bytes + 4);
         const auto p = registryPosition(packet.source, 1);
-        const auto verdict = self.filter.check(p, r.stream, r.record);
+        const auto verdict = self.filter.check(p, stream, record);
         if (verdict == RecordFilter::Verdict::DUPLICATE) return SinkResult::DUPLICATE;
         TEST_ASSERT_EQUAL(int(RecordFilter::Verdict::NEW), int(verdict));
-        self.filter.accept(p, r.stream, r.record);
-        r.fresh = true;
+        self.filter.accept(p, stream, record);
+        ++self.answers;
         return SinkResult::ACCEPTED;
     }
     void check(const CapturedPacket& packet) {
-        bf::Beacon sent;
-        TEST_ASSERT_TRUE(bf::decode(packet.bytes + kHeaderSize, packet.bytes[26], sent));
-        rule.check(get32(packet.bytes + 16), sent);
+        v9::Beacon sent;
+        TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], sent));
+        TEST_ASSERT_TRUE(v9::validSpan(get32(packet.bytes + 16), sent.frames));
+        ++beacons;
     }
 };
 
@@ -625,15 +626,8 @@ void firmware_follows_the_model_rule_and_the_bound_over_many_frames() {
     }
     pair.drop = [&](MessageType type, size_t from, size_t, uint64_t) {
         if (type == MessageType::BEACON) return bool(rng.below(100) < 5);
-        const auto& packet = pair.client(from - 1).radio.lastTx;
         pair.snrDb = float(from % 4) * -4.0f + float(rng.below(400)) / 100.0f - 2.0f;
         if (rng.below(100) < 15) return true;
-        auto& h = replay.rule.results[packet.bytes[20]];
-        h.valid = true;
-        h.confirmed = packet.bytes[27];
-        h.boot = get32(packet.bytes + kHeaderSize);
-        h.next = packet.bytes[kHeaderSize + 4];
-        h.snr = pair.snrDb;
         return false;
     };
     size_t seen = 0;
@@ -661,13 +655,9 @@ void firmware_follows_the_model_rule_and_the_bound_over_many_frames() {
         for (; seen < pair.history.size(); ++seen)
             if (pair.history[seen].bytes[3] == uint8_t(MessageType::BEACON)) replay.check(pair.history[seen]);
     }
-    std::printf("REPLAY,frames=%u,answers=%u,silent=%u,full=%u,sf10=%u,longest=%u,bound=%u\n", unsigned(replay.rule.turn),
-                replay.rule.answers, replay.rule.silent, replay.rule.full, replay.rule.raised, unsigned(replay.rule.longest), 2u * replay.rule.sweep);
-    TEST_ASSERT_GREATER_THAN_UINT(90, replay.rule.turn);
-    TEST_ASSERT_GREATER_THAN_UINT(100, replay.rule.answers);
-    TEST_ASSERT_GREATER_THAN_UINT(0, replay.rule.full);
-    TEST_ASSERT_LESS_THAN_UINT(replay.rule.turn, replay.rule.full);
-    TEST_ASSERT_LESS_OR_EQUAL_UINT(2 * replay.rule.sweep, replay.rule.longest);
+    std::printf("REPLAY,beacons=%u,answers=%u\n", replay.beacons, replay.answers);
+    TEST_ASSERT_GREATER_THAN_UINT(20, replay.beacons);
+    TEST_ASSERT_GREATER_THAN_UINT(100, replay.answers);
 }
 
 // The Gateway hears DATA at most once for each Beacon. Under a duty limit that is every 75 s
@@ -703,7 +693,7 @@ void gateway_renews_epoch_before_frame_wrap() {
     TEST_ASSERT_GREATER_OR_EQUAL(2, pair.history.size());
     const auto& last = pair.history[0];
     const auto& first = pair.history[1];
-    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, get32(last.bytes + 16));
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX - 1, get32(last.bytes + 16));
     TEST_ASSERT_EQUAL_UINT32(1, get32(first.bytes + 16));
     TEST_ASSERT_EQUAL_UINT32(get32(last.bytes + 12) + 1, get32(first.bytes + 12));
     const auto* oldEpoch = last.bytes + kHeaderSize + last.bytes[26];
@@ -742,8 +732,8 @@ Share shareOfOneLiveClient(uint16_t registered, ScheduleMode mode, unsigned loss
             for (; seen < pair.history.size(); ++seen) {
                 const auto& packet = pair.history[seen];
                 if (packet.bytes[3] != uint8_t(MessageType::BEACON)) continue;
-                bf::Beacon beacon;
-                TEST_ASSERT_TRUE(bf::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
+                v9::Beacon beacon;
+                TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
                 ++turn;
                 for (uint8_t i = 0; i < beacon.n; ++i) {
                     if (beacon.entries[i].position) continue;

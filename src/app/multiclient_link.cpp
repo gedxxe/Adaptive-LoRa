@@ -116,6 +116,7 @@ bool MulticlientLink::safeToRefreshDisplay(uint64_t now, uint32_t budget) const 
     const auto tolerance = beaconToleranceUs(frame * v9::kFrameUs);
     if (frame >= beacon_.frames && intoFrame < tolerance + kLongestBeaconAirUs) return false;
     if (intoFrame + budget + beaconToleranceUs((frame + 1) * v9::kFrameUs) > v9::kFrameUs) return false;
+    if (clientOpenAt_ && ready + secure::cryptoTxBudgetUs > clientOpenAt_) return false;
     return phase_ != Phase::CLIENT_SLOT || ready <= slotStart_;
 }
 
@@ -668,7 +669,7 @@ void MulticlientLink::loseAnchor() {
     phase_ = Phase::WAIT;
     clientPlannedFrame_ = clientSentFrame_ = 0;
     openToken_ = 0;
-    openEligibleFrame_ = 0;
+    openEligibleFrame_ = clientOpenAt_ = 0;
     openSent_ = staleOpenSent_ = false;
 }
 
@@ -763,6 +764,7 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     lastBeaconStart_ = start;
     beacon_ = incoming;
     openSent_ = staleOpenSent_ = false;
+    clientOpenAt_ = 0;
     clientPlannedFrame_ = 0;
     phase_ = Phase::WAIT;
     observePeer(at, config_.gatewayId, event);
@@ -805,6 +807,7 @@ void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
     openPart_ = true;
     staleSlot_ = stale;
     slotStart_ = frameStart(frame) + start + slotGuard() / 2;
+    if (stale && slotStart_ + kLaunchUs - lastBeaconStart_ > ss::kAnchorUs) return;
     if (now < slotStart_ + kLaunchUs) phase_ = Phase::CLIENT_SLOT;
 }
 
@@ -812,9 +815,12 @@ void MulticlientLink::planClientFrame(uint32_t frame, uint64_t now) {
     clientPlannedFrame_ = frame;
     dataFrame_ = frame;
     phase_ = Phase::WAIT;
+    clientOpenAt_ = 0;
     const auto gap = frame - identity_.frame;
     if (gap >= beacon_.frames) {
-        planOpen(frame, beacon_.frames, now);
+        const auto first = frameStart(frame) + v9::reservedStartUs(v9::kReservedOpenBase, beacon_.ceiling);
+        if (confirmed_ && !staleOpenSent_ && beacon_.frames > v9::kMinFrames &&
+            first - lastBeaconStart_ < ss::kAnchorUs) clientOpenAt_ = first;
         return;
     }
     const auto offset = uint8_t(gap);
@@ -832,7 +838,8 @@ void MulticlientLink::planClientFrame(uint32_t frame, uint64_t now) {
         }
         start += v9::spanSlotUs(entry);
     }
-    planOpen(frame, offset, now);
+    if (!hasOwnTableSlot(mode_ == ScheduleMode::ROTATION ? 0 : offset))
+        clientOpenAt_ = frameStart(frame) + frameSlots_.firstOpenUs;
 }
 
 void MulticlientLink::launchData(uint64_t now) {
@@ -902,7 +909,7 @@ void MulticlientLink::launchData(uint64_t now) {
 }
 
 void MulticlientLink::client(uint64_t now, const RadioEvent& event) {
-    if (anchored_ && now - lastBeaconStart_ >= ss::kAnchorUs) loseAnchor();
+    if (anchored_ && now - anchorAt_ >= kBeaconAnchorLifetimeUs) loseAnchor();
     if ((!boot_ || rotateBoot_) && now >= nextBootTry_) {
         nextBootTry_ = now + kBootRetryUs;
         const auto fresh = security_.newBoot(boot_);
@@ -923,6 +930,10 @@ void MulticlientLink::client(uint64_t now, const RadioEvent& event) {
         if (current <= UINT32_MAX && current != clientPlannedFrame_ && !radio_.transmitting()) {
             planClientFrame(uint32_t(current), now);
         }
+    }
+    if (clientOpenAt_ && now + kRetuneLeadUs + secure::cryptoTxBudgetUs >= clientOpenAt_) {
+        clientOpenAt_ = 0;
+        planOpen(dataFrame_, uint8_t(std::min<uint32_t>(dataFrame_ - identity_.frame, beacon_.frames)), now);
     }
     if (phase_ == Phase::CLIENT_SLOT) {
         if (now + kRetuneLeadUs >= slotStart_ && now < slotStart_ + kLaunchUs) prepareSf(slotSf(), now);

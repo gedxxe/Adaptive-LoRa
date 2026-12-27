@@ -160,6 +160,7 @@ private:
     uint32_t clientPlannedFrame_ = 0, clientSentFrame_ = 0;
     uint32_t openToken_ = 0;
     uint64_t openEligibleFrame_ = 0;
+    uint64_t clientOpenAt_ = 0;
     uint8_t openTries_ = 0;
     bool openSent_ = false, staleOpenSent_ = false, staleSlot_ = false;
 };

@@ -14,11 +14,9 @@ constexpr char credentialNamespace[] = "alora_sec";
 constexpr char credentialRecord[] = "v7";
 constexpr uint8_t legacyFormat[] = {'A', 'L', '0', '7'};
 constexpr uint8_t boundFormat[] = {'A', 'L', '0', '8'};
-constexpr uint8_t dataLabel[] = "Adaptive-LoRa/v8/data";
-constexpr uint8_t spanDataLabel[] = "Adaptive-LoRa/v9/data";
+constexpr uint8_t dataLabel[] = "Adaptive-LoRa/v9/data";
 constexpr uint8_t kDataConfirmed = 1;
 constexpr uint8_t kDataBacklog = 2;
-static_assert(sizeof(dataLabel) == sizeof(spanDataLabel));
 constexpr uint8_t zero[epochBytes]{};
 // Session order (ADR-071): the Gateway's last session number and a
 // Client's highest confirmed one, in the dedicated alora_nvs partition.
@@ -31,11 +29,6 @@ constexpr uint32_t anchorMask = (uint32_t{1} << anchorBits) - 1;
 constexpr uint32_t maxReset = UINT32_MAX >> anchorBits;
 constexpr size_t dataPrefix = kHeaderSize + sizeof(uint32_t) + 1;
 static_assert(dataPrefix + tagBytes == bf::kDataOverhead);
-
-bool feedbackValid(BeaconIdentity identity, const bf::Beacon& body) {
-    return identity.session && identity.frame > body.ackBack && body.periodUs == kAdaptivePeriodUs &&
-        bf::validCalendar(body);
-}
 
 bool spanValid(BeaconIdentity identity, const v9::Beacon& body, uint16_t population) {
     if (!identity.session || identity.frame <= body.ackBack || !v9::validSpan(identity.frame, body.frames) ||
@@ -243,17 +236,17 @@ bool SecureLink::signature(bool sign, const uint8_t* bytes, size_t length, uint8
         crypto_.verify(transcript, length + epochBytes, tag);
 }
 
-bool SecureLink::header(const uint8_t* b, size_t length, MessageType type, bool span) const {
+bool SecureLink::header(const uint8_t* b, size_t length, MessageType type) const {
     return population_ && b && length >= kHeaderSize && length <= maxPacket &&
-        get16(b) == 0x4D4C && b[2] == (span ? v9::kWireVersion : bf::kWireVersion) && b[3] == uint8_t(type) &&
+        get16(b) == 0x4D4C && b[2] == v9::kWireVersion && b[3] == uint8_t(type) &&
         !b[4] && b[5] == kHeaderSize && get16(b + 6) == config_.networkId &&
-        get32(b + 12) && get32(b + 16) && !get16(b + 22) && get16(b + 24) == (span ? v9::kScheduleVersion : bf::kScheduleVersion);
+        get32(b + 12) && get32(b + 16) && !get16(b + 22) && get16(b + 24) == v9::kScheduleVersion;
 }
 
-void SecureLink::writeHeader(MessageType type, BeaconIdentity identity, uint8_t size, uint8_t* bytes, bool span) const {
+void SecureLink::writeHeader(MessageType type, BeaconIdentity identity, uint8_t size, uint8_t* bytes) const {
     std::memset(bytes, 0, kHeaderSize);
     put16(bytes, 0x4D4C);
-    bytes[2] = span ? v9::kWireVersion : bf::kWireVersion;
+    bytes[2] = v9::kWireVersion;
     bytes[3] = uint8_t(type);
     bytes[5] = kHeaderSize;
     put16(bytes + 6, config_.networkId);
@@ -261,21 +254,12 @@ void SecureLink::writeHeader(MessageType type, BeaconIdentity identity, uint8_t 
     put16(bytes + 10, isGateway() ? kGroup : config_.gatewayId);
     put32(bytes + 12, identity.session);
     put32(bytes + 16, identity.frame);
-    put16(bytes + 24, span ? v9::kScheduleVersion : bf::kScheduleVersion);
+    put16(bytes + 24, v9::kScheduleVersion);
     bytes[26] = size;
 }
 
-bool SecureLink::inspectBeacon(const uint8_t* b, size_t length, BeaconIdentity& identity, bf::Beacon& body) const {
-    if (isGateway() || !header(b, length, MessageType::BEACON) ||
-        length != size_t(bf::kBeaconOverhead + b[26]) || b[27] || get16(b + 20) ||
-        get16(b + 8) != config_.gatewayId || get16(b + 10) != kGroup ||
-        !bf::decode(b + kHeaderSize, b[26], body)) return false;
-    identity = {get32(b + 12), get32(b + 16)};
-    return feedbackValid(identity, body);
-}
-
 bool SecureLink::inspectSpan(const uint8_t* b, size_t length, BeaconIdentity& identity, v9::Beacon& body) const {
-    if (isGateway() || !header(b, length, MessageType::BEACON, true) ||
+    if (isGateway() || !header(b, length, MessageType::BEACON) ||
         length != size_t(bf::kBeaconOverhead + b[26]) || b[27] || get16(b + 20) ||
         get16(b + 8) != config_.gatewayId || get16(b + 10) != kGroup ||
         !v9::decode(b + kHeaderSize, b[26], body)) return false;
@@ -284,18 +268,10 @@ bool SecureLink::inspectSpan(const uint8_t* b, size_t length, BeaconIdentity& id
 }
 
 bool SecureLink::verifySpan(const uint8_t* bytes, size_t length, uint8_t* epoch) {
-    return verifyBeacon(bytes, length, epoch, true);
-}
-
-bool SecureLink::verifyBeacon(const uint8_t* bytes, size_t length, uint8_t* epoch) {
-    return verifyBeacon(bytes, length, epoch, false);
-}
-
-bool SecureLink::verifyBeacon(const uint8_t* bytes, size_t length, uint8_t* epoch, bool span) {
     // The caller inspects the header, calendar and lattice first.
-    if (!epoch || !header(bytes, length, MessageType::BEACON, span) ||
+    if (!epoch || !header(bytes, length, MessageType::BEACON) ||
         length != size_t(bf::kBeaconOverhead + bytes[26]) ||
-        bytes[26] < (span ? v9::bodyBytes(0, v9::kMinFrames, 0, 0, 0) : bf::kFixedBodyBytes)) return false;
+        bytes[26] < v9::bodyBytes(0, v9::kMinFrames, 0, 0, 0)) return false;
     const auto* candidate = bytes + kHeaderSize + bytes[26];
     uint8_t tag[signatureBytes];
     std::memcpy(tag, candidate + epochBytes, sizeof(tag));
@@ -304,26 +280,14 @@ bool SecureLink::verifyBeacon(const uint8_t* bytes, size_t length, uint8_t* epoc
     return true;
 }
 
-bool SecureLink::sealBeacon(BeaconIdentity identity, const bf::Beacon& body, uint8_t* bytes, size_t& length) {
-    length = 0;
-    if (!bytes || !isGateway() || identity.session != boot_ || identity.frame <= sealedFrame_ ||
-        !feedbackValid(identity, body)) return false;
-    const auto size = bf::encode(body, bytes + kHeaderSize, maxPacket - bf::kBeaconOverhead);
-    return signBeacon(identity, size, bytes, length, false);
-}
-
 bool SecureLink::sealSpan(BeaconIdentity identity, const v9::Beacon& body, uint8_t* bytes, size_t& length) {
     length = 0;
     if (!bytes || !isGateway() || identity.session != boot_ || identity.frame <= sealedFrame_ ||
         !spanValid(identity, body, population_)) return false;
     const auto size = v9::encode(body, bytes + kHeaderSize, maxPacket - bf::kBeaconOverhead);
-    return signBeacon(identity, size, bytes, length, true);
-}
-
-bool SecureLink::signBeacon(BeaconIdentity identity, size_t size, uint8_t* bytes, size_t& length, bool span) {
     if (!size) return false;
     sealedFrame_ = identity.frame;
-    writeHeader(MessageType::BEACON, identity, uint8_t(size), bytes, span);
+    writeHeader(MessageType::BEACON, identity, uint8_t(size), bytes);
     auto* epoch = bytes + kHeaderSize + size;
     std::memcpy(epoch, epoch_, epochBytes);
     const auto signedBytes = kHeaderSize + size + epochBytes;
@@ -344,44 +308,27 @@ bool SecureLink::protectData(bool encrypt, uint16_t client, const uint8_t* h, co
     uint8_t nonce[nonceBytes]{};
     std::memcpy(nonce, h + kHeaderSize, sizeof(uint32_t));
     std::memcpy(nonce + sizeof(uint32_t), h + 16, sizeof(uint32_t));
-    const auto* label = h[2] == v9::kWireVersion ? spanDataLabel : dataLabel;
-    const bool ok = hkdf(master, keyBytes, salt, sizeof(salt), label, sizeof(dataLabel) - 1, key, sizeof(key)) &&
+    const bool ok = hkdf(master, keyBytes, salt, sizeof(salt), dataLabel, sizeof(dataLabel) - 1, key, sizeof(key)) &&
         ccm(encrypt, key, nonce, h, dataPrefix, input, output, length, tag);
     mbedtls_platform_zeroize(key, sizeof(key));
     return ok;
 }
 
-bool SecureLink::inspectData(const uint8_t* b, size_t length, DataIdentity& data) const {
-    return inspectData(b, length, data, false);
-}
-
-bool SecureLink::inspectSpanData(const uint8_t* bytes, size_t length, DataIdentity& data) const {
-    return inspectData(bytes, length, data, true);
-}
-
-bool SecureLink::inspectData(const uint8_t* b, size_t length, DataIdentity& data, bool span) const {
-    if (!isGateway() || !header(b, length, MessageType::DATA, span) || length != size_t(bf::kDataOverhead + b[26]) ||
+bool SecureLink::inspectSpanData(const uint8_t* b, size_t length, DataIdentity& data) const {
+    if (!isGateway() || !header(b, length, MessageType::DATA) || length != size_t(bf::kDataOverhead + b[26]) ||
         get32(b + 12) != boot_ || get16(b + 10) != config_.nodeId || !peerKey(get16(b + 8)) ||
-        (span ? !v9::validSlot(b[20]) : b[20] >= bf::kMaxSlots) ||
-        !validDataSf(b[21]) || (span && v9::openSlot(b[20]) && b[21] != kControlSf) ||
-        b[26] > 64 || b[27] > (span ? kDataConfirmed | kDataBacklog : kDataConfirmed) ||
+        !v9::validSlot(b[20]) ||
+        !validDataSf(b[21]) || (v9::openSlot(b[20]) && b[21] != kControlSf) ||
+        b[26] > 64 || b[27] > (kDataConfirmed | kDataBacklog) ||
         !get32(b + kHeaderSize)) return false;
     data = {{get32(b + 12), get32(b + 16)}, get32(b + kHeaderSize), get16(b + 8),
             b[20], b[21], b[26], b[kHeaderSize + 4], bool(b[27] & kDataConfirmed), bool(b[27] & kDataBacklog)};
     return true;
 }
 
-bool SecureLink::openData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload) {
-    return openData(bytes, length, expected, payload, false);
-}
-
 bool SecureLink::openSpanData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload) {
-    return openData(bytes, length, expected, payload, true);
-}
-
-bool SecureLink::openData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload, bool span) {
     DataIdentity actual;
-    if (!payload || !inspectData(bytes, length, actual, span) ||
+    if (!payload || !inspectSpanData(bytes, length, actual) ||
         actual.beacon.session != expected.beacon.session || actual.beacon.frame != expected.beacon.frame ||
         actual.source != expected.source || actual.slot != expected.slot || actual.sf != expected.sf ||
         actual.boot != expected.boot || actual.size != expected.size || actual.next != expected.next ||
@@ -391,24 +338,16 @@ bool SecureLink::openData(const uint8_t* bytes, size_t length, const DataIdentit
     return protectData(false, actual.source, bytes, bytes + dataPrefix, payload, actual.size, tag);
 }
 
-bool SecureLink::sealData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length) {
-    return sealData(data, payload, bytes, length, false);
-}
-
 bool SecureLink::sealSpanData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length) {
-    return sealData(data, payload, bytes, length, true);
-}
-
-bool SecureLink::sealData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length, bool span) {
     length = 0;
     if (!bytes || !payload || isGateway() || !boot_ || data.boot != boot_ || !data.beacon.session ||
         data.beacon.frame <= sealedFrame_ || data.source != config_.nodeId ||
-        (span ? !v9::validSlot(data.slot) : data.slot >= bf::kMaxSlots) ||
-        !validDataSf(data.sf) || (span && v9::openSlot(data.slot) && data.sf != kControlSf) ||
-        data.size > 64 || (!span && data.backlog)) return false;
+        !v9::validSlot(data.slot) ||
+        !validDataSf(data.sf) || (v9::openSlot(data.slot) && data.sf != kControlSf) ||
+        data.size > 64) return false;
     // Even a failed seal consumes this nonce. The calendar never retries it.
     sealedFrame_ = data.beacon.frame;
-    writeHeader(MessageType::DATA, data.beacon, data.size, bytes, span);
+    writeHeader(MessageType::DATA, data.beacon, data.size, bytes);
     bytes[20] = data.slot;
     bytes[21] = data.sf;
     bytes[27] = (data.confirmed ? kDataConfirmed : 0) | (data.backlog ? kDataBacklog : 0);
@@ -420,19 +359,6 @@ bool SecureLink::sealData(const DataIdentity& data, const uint8_t* payload, uint
     return true;
 }
 
-bool DataAttempt::acknowledged(BeaconIdentity beacon, const bf::Beacon& feedback, uint32_t boot,
-                                uint32_t pendingRecord, const uint8_t* verifiedEpoch) const {
-    if (!verifiedEpoch || !equal(epoch, verifiedEpoch, sizeof(epoch)) ||
-        !slots || !boot || boot != data.boot || record != pendingRecord || beacon.session != data.beacon.session ||
-        !bf::valid(feedback) || !feedback.ackBack || beacon.frame <= feedback.ackBack ||
-        beacon.frame - feedback.ackBack != data.beacon.frame ||
-        slots != feedback.m || data.slot >= slots || !(feedback.bitmap & bf::slotBit(data.slot))) return false;
-    if (data.confirmed) return true;
-    for (uint8_t i = 0; i < feedback.e; ++i)
-        if (feedback.echoes[i].slot == data.slot)
-            return equal(feedback.echoes[i].tag, tag, sizeof(tag));
-    return false;
-}
 int SpanAttempt::ackIndex(BeaconIdentity next, const v9::Beacon& feedback, uint8_t position) const {
     if (next.session != data.beacon.session || !feedback.ackBack || next.frame <= feedback.ackBack ||
         feedback.m > v9::kMaxSlots || feedback.o > v9::kMaxOpen) return -1;

@@ -65,6 +65,7 @@ public:
     uint32_t tickUs = 2000;
     unsigned transmissions = 0;
     unsigned clientDataTx = 0;
+    unsigned openCollisions = 0;
     std::vector<uint64_t> historyStarts;
     std::vector<CapturedPacket> history;  // Every packet that went on air.
 
@@ -113,7 +114,12 @@ public:
 
     void tick() {
         host_clock::set(now);
-        if (air_ && now >= airEnd_) finishAir();
+        for (size_t i = 0; i < air_.size();) {
+            if (now < air_[i].end) { ++i; continue; }
+            const auto completed = air_[i];
+            air_.erase(air_.begin() + i);
+            finishAir(completed);
+        }
         for (size_t i = 0; i < nodes_.size(); ++i) {
             PairNode& n = *nodes_[i];
             if (!n.powered || now < n.pausedUntil) continue;
@@ -157,54 +163,62 @@ private:
                                          true, scheduler_));
         n.radio = FakeRadioTransport{};
         n.hasPending = false;
-        if (air_ && airSender_ == i) air_ = false;
+        air_.erase(std::remove_if(air_.begin(), air_.end(), [i](const auto& item) { return item.sender == i; }),
+                   air_.end());
     }
+    struct Transmission {
+        size_t sender;
+        uint64_t end;
+        uint8_t sf;
+        bool open;
+        bool collided = false;
+    };
     void startAir() {
         for (size_t i = 0; i < nodes_.size(); ++i) {
             PairNode& n = *nodes_[i];
-            if (!n.powered || !n.radio.transmitting() || (air_ && airSender_ == i)) continue;
-            if (air_) {
-                char text[200];
-                std::snprintf(text, sizeof(text), "Two transmissions overlap: t=%lu ms, node %u type 0x%02X frame %lu "
-                              "starts while node %u type 0x%02X frame %lu is on air until %lu ms",
-                              static_cast<unsigned long>(now / 1000), unsigned(n.id), unsigned(n.radio.lastTx.bytes[3]),
-                              static_cast<unsigned long>(get32(n.radio.lastTx.bytes + 16)), unsigned(nodes_[airSender_]->id),
-                              unsigned(nodes_[airSender_]->radio.lastTx.bytes[3]),
-                              static_cast<unsigned long>(get32(nodes_[airSender_]->radio.lastTx.bytes + 16)),
-                              static_cast<unsigned long>(airEnd_ / 1000));
-                TEST_FAIL_MESSAGE(text);
+            if (!n.powered || !n.radio.transmitting() ||
+                std::any_of(air_.begin(), air_.end(), [i](const auto& item) { return item.sender == i; })) continue;
+            const bool data = n.radio.lastTx.bytes[3] == uint8_t(MessageType::DATA);
+            const bool open = data && beacon_frame::v9::openSlot(n.radio.lastTx.bytes[20]);
+            Transmission next{i, now + airAtSf(n.radio.lastTx.length, n.radio.sf), n.radio.sf, open};
+            for (auto& existing : air_) {
+                TEST_ASSERT_TRUE_MESSAGE(open && existing.open, "A scheduled transmission overlaps another packet");
+                next.collided = existing.collided = true;
+                ++openCollisions;
             }
-            air_ = true;
-            airSender_ = i;
-            airSf_ = n.radio.sf;
-            airEnd_ = now + airAtSf(n.radio.lastTx.length, airSf_);
+            air_.push_back(next);
             ++transmissions;
             historyStarts.push_back(now);
             history.push_back(n.radio.lastTx);
-            if (i && MessageType(n.radio.lastTx.bytes[3]) == MessageType::DATA) ++clientDataTx;
+            if (i && data) ++clientDataTx;
         }
     }
-    void finishAir() {
-        air_ = false;
-        PairNode& tx = *nodes_[airSender_];
+
+    void finishAir(const Transmission& completed) {
+        const auto sender = completed.sender;
+        PairNode& tx = *nodes_[sender];
         const CapturedPacket packet = tx.radio.lastTx;
         const auto type = MessageType(packet.bytes[3]);
         if (tx.powered && tx.radio.transmitting()) {
             tx.pending = tx.radio.completeTx();
             tx.pending.hasCompletionTime = true;
-            tx.pending.completionUs = airEnd_;
+            tx.pending.completionUs = completed.end;
             tx.hasPending = true;
         }
         for (size_t i = 0; i < nodes_.size(); ++i) {
             PairNode& rx = *nodes_[i];
-            if (i == airSender_ || !rx.powered || rx.hasPending || !rx.radio.receiving() || rx.radio.sf != airSf_)
+            if (!rx.powered || rx.hasPending || !rx.radio.receiving() || rx.radio.sf != completed.sf)
                 continue;
-            if ((i == 0) == (airSender_ == 0)) continue;  // Clients do not need each other's packets.
-            if (drop && drop(type, airSender_, i, airEnd_)) continue;
-            rx.pending = rx.radio.deliver(packet);
+            if ((i == 0) == (sender == 0)) continue;  // Clients do not need each other's packets.
+            if (drop && drop(type, sender, i, completed.end)) continue;
+            if (completed.collided) {
+                rx.radio.mode = FakeRadioTransport::Mode::IDLE;
+                rx.pending = {};
+                rx.pending.type = RadioEventType::CRC_ERROR;
+            } else rx.pending = rx.radio.deliver(packet);
             if (snrDb == snrDb) { rx.pending.metrics = true; rx.pending.snr = snrDb; }
             rx.pending.hasCompletionTime = true;
-            rx.pending.completionUs = airEnd_ + (delay ? delay(type, i) : 0);
+            rx.pending.completionUs = completed.end + (delay ? delay(type, i) : 0);
             rx.hasPending = true;
         }
     }
@@ -216,9 +230,6 @@ private:
     ScheduleMode scheduler_;
     regulatory::Installation site_;
     std::vector<std::unique_ptr<PairNode>> nodes_;
-    bool air_ = false;
-    size_t airSender_ = 0;
-    uint8_t airSf_ = kBaseSf;
-    uint64_t airEnd_ = 0;
+    std::vector<Transmission> air_;
 };
 }  // namespace adaptive_lora::test

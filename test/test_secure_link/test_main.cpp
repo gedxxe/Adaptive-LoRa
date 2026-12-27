@@ -135,8 +135,9 @@ void v9_span_envelope_and_open_data_authenticate() {
     TEST_ASSERT_TRUE(gateway.sealSpan({session, UINT32_MAX - 2}, body, packet, length));
     BeaconIdentity received;
     v9::Beacon decoded;
-    beacon_frame::Beacon legacy;
-    TEST_ASSERT_FALSE(client.inspectBeacon(packet, length, received, legacy));
+    packet[2] = 8;
+    TEST_ASSERT_FALSE(client.inspectSpan(packet, length, received, decoded));
+    packet[2] = v9::kWireVersion;
     TEST_ASSERT_TRUE(client.inspectSpan(packet, length, received, decoded));
     TEST_ASSERT_TRUE(client.verifySpan(packet, length, epoch));
     client.acceptEpoch(epoch);
@@ -146,7 +147,9 @@ void v9_span_envelope_and_open_data_authenticate() {
     DataIdentity data{{session, UINT32_MAX}, boot, 2, 158, kControlSf, sizeof(sample), 0, true, true};
     TEST_ASSERT_TRUE(client.sealSpanData(data, sample, packet, length));
     DataIdentity inspected;
-    TEST_ASSERT_FALSE(gateway.inspectData(packet, length, inspected));
+    packet[2] = 8;
+    TEST_ASSERT_FALSE(gateway.inspectSpanData(packet, length, inspected));
+    packet[2] = v9::kWireVersion;
     TEST_ASSERT_TRUE(gateway.inspectSpanData(packet, length, inspected));
     TEST_ASSERT_TRUE(inspected.confirmed && inspected.backlog);
     TEST_ASSERT_TRUE(gateway.openSpanData(packet, length, data, plain));

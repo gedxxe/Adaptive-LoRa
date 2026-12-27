@@ -157,24 +157,25 @@ void secure_envelope_opens_only_unaltered_packets() {
     TEST_ASSERT_NULL(client.load(cs, cc, soak::soakEntropy));
     const uint32_t session = gateway.newBoot(0);
     TEST_ASSERT_NOT_EQUAL(0, session);
-    beacon_frame::Beacon roster;
-    roster.n = 2;
+    beacon_frame::v9::Beacon roster;
+    roster.n = roster.count[0] = 2;
+    roster.ceiling = 32;
     roster.entries[0] = {0, 9, 32};
     roster.entries[1] = {1, 9, 32};
     uint8_t sealedBeacon[kRadioPacketLimit], sealedData[kRadioPacketLimit];
     size_t beaconLength = 0, dataLength = 0;
-    TEST_ASSERT_TRUE(gateway.sealBeacon({session, 1}, roster, sealedBeacon, beaconLength));
+    TEST_ASSERT_TRUE(gateway.sealSpan({session, 1}, roster, sealedBeacon, beaconLength));
     uint8_t epoch[secure::epochBytes];
-    TEST_ASSERT_TRUE(client.verifyBeacon(sealedBeacon, beaconLength, epoch));
+    TEST_ASSERT_TRUE(client.verifySpan(sealedBeacon, beaconLength, epoch));
     client.acceptEpoch(epoch);
     uint8_t sample[32]{}, decoded[64];
     DataIdentity identity{{session, 1}, client.newBoot(0), 2, 0, 9, sizeof(sample), 0, false};
-    TEST_ASSERT_TRUE(client.sealData(identity, sample, sealedData, dataLength));
-    TEST_ASSERT_TRUE(gateway.openData(sealedData, dataLength, identity, decoded));
+    TEST_ASSERT_TRUE(client.sealSpanData(identity, sample, sealedData, dataLength));
+    TEST_ASSERT_TRUE(gateway.openSpanData(sealedData, dataLength, identity, decoded));
     for (size_t i = 0; i < dataLength; ++i) {
-        TEST_ASSERT_FALSE(gateway.openData(sealedData, i, identity, decoded));
+        TEST_ASSERT_FALSE(gateway.openSpanData(sealedData, i, identity, decoded));
         sealedData[i] ^= 1;
-        TEST_ASSERT_FALSE(gateway.openData(sealedData, dataLength, identity, decoded));
+        TEST_ASSERT_FALSE(gateway.openSpanData(sealedData, dataLength, identity, decoded));
         sealedData[i] ^= 1;
     }
 
@@ -196,10 +197,10 @@ void secure_envelope_opens_only_unaltered_packets() {
         const bool same = length == (toGateway ? dataLength : beaconLength) && !std::memcmp(bytes, source, length);
         DataIdentity data;
         BeaconIdentity beacon;
-        beacon_frame::Beacon body;
+        beacon_frame::v9::Beacon body;
         const bool ok = toGateway
-            ? gateway.inspectData(bytes, length, data) && gateway.openData(bytes, length, identity, decoded)
-            : client.inspectBeacon(bytes, length, beacon, body) && client.verifyBeacon(bytes, length, epoch);
+            ? gateway.inspectSpanData(bytes, length, data) && gateway.openSpanData(bytes, length, identity, decoded)
+            : client.inspectSpan(bytes, length, beacon, body) && client.verifySpan(bytes, length, epoch);
         TEST_ASSERT_EQUAL_MESSAGE(same, ok, "An altered or random envelope opened");
         if (!ok) ++refused;
     }
