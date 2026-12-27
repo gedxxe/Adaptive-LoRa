@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "multiclient_link.h"
 #include "payload_queue.h"
+#include "common/radio/radio_hardware.h"
 #include <algorithm>
 #include <cmath>
 #include <cinttypes>
@@ -14,10 +15,24 @@ namespace ds = demand_schedule;
 namespace {
 constexpr uint32_t kRetuneRetryUs = 5000;
 constexpr uint64_t kBootRetryUs = 1000000;
+constexpr auto kLongestBeaconAirUs = bf::beaconAir(bf::kMaxSlots, bf::kMaxSlots, bf::kMaxEchoes);
 
 regulatory::AccessRules gatewayRules(const DeviceConfig& config) {
     const auto* profile = regulatory::find(config.site.profile);
     return profile ? regulatory::accessRules(*profile, true) : regulatory::AccessRules{};
+}
+
+uint64_t initialBeaconGap(const regulatory::AccessRules& rules) {
+    const auto spacing = [](const regulatory::AccessRule& rule) {
+        return ds::Pacer::spacingFrames(kLongestBeaconAirUs, rule.windowUs, rule.limitUs, kTxTimeoutUs);
+    };
+    return kAdaptivePeriodUs * std::max(spacing(rules.duty), spacing(rules.dwell));
+}
+
+bool completedReceive(const RadioEvent& event) {
+    return event.type == RadioEventType::RX_DONE || event.type == RadioEventType::CRC_ERROR ||
+        (event.type == RadioEventType::ERROR && event.code == radio_status::packetTooLong &&
+         (event.length < kHeaderSize || event.length > sizeof(event.bytes)));
 }
 
 uint64_t clockAtLeast(uint64_t now) {
@@ -36,7 +51,8 @@ MulticlientLink::MulticlientLink(const DeviceConfig& config, RadioTransport& rad
                                PayloadPort& payload, uint16_t registered, uint8_t payloadCeiling,
                                SecureLink& security, bool adaptDataSf, ScheduleMode mode)
     : config_(config), radio_(radio), log_(log), payload_(payload), security_(security), population_(registered),
-      ceiling_(payloadCeiling), adaptDataSf_(adaptDataSf), mode_(mode), gatewayRules_(gatewayRules(config)) {
+      ceiling_(payloadCeiling), adaptDataSf_(adaptDataSf), mode_(mode), gatewayRules_(gatewayRules(config)),
+      initialBeaconGapUs_(initialBeaconGap(gatewayRules_)) {
     valid_ = !validateConfig(config) && registered && registered == security.population() &&
         registered <= kPopulationLimit && ceiling_ && ceiling_ <= kMaxData;
     if (config.role == DeviceRole::CLIENT) boot_ = security_.clientBoot();
@@ -50,8 +66,17 @@ MulticlientTelemetry MulticlientLink::telemetry() const {
     return snapshot;
 }
 
+uint64_t MulticlientLink::beaconPaceUs() const {
+    return std::max<uint64_t>(kAdaptivePeriodUs, beaconGapUs_ ? beaconGapUs_ : initialBeaconGapUs_);
+}
+
+bool MulticlientLink::beaconsMissing(uint64_t now, unsigned periods, uint64_t minimumUs) const {
+    const auto since = identity_.session ? anchorAt_ : startedAt_;
+    return now >= since && now - since > std::max(minimumUs, periods * beaconPaceUs());
+}
+
 bool MulticlientLink::searchingForBeacon(uint64_t now) const {
-    return !anchored_ || (now >= anchorAt_ && now - anchorAt_ >= 2 * uint64_t(kAdaptivePeriodUs));
+    return !anchored_ || beaconsMissing(now, 2, 0);
 }
 
 bool MulticlientLink::idleForDelivery(uint64_t now) const {
@@ -63,8 +88,18 @@ bool MulticlientLink::idleForDelivery(uint64_t now) const {
 
 bool MulticlientLink::safeToRefreshDisplay(uint64_t now, uint32_t budget) const {
     if (!valid_ || radio_.transmitting()) return false;
-    if (config_.role == DeviceRole::CLIENT && phase_ == Phase::WAIT && searchingForBeacon(now)) return true;
-    return now >= quietStart_ && now < quietEnd_ && budget <= quietEnd_ - now;
+    if (config_.role == DeviceRole::GATEWAY)
+        return now >= quietStart_ && now < quietEnd_ && budget <= quietEnd_ - now;
+    if (!anchored_) return phase_ == Phase::WAIT;
+    if (now < quietStart_) return false;
+
+    // A shorter Beacon may allow an earlier grid point than the observed pace.
+    // Protect every possible receive window while the Client has an anchor.
+    const auto elapsed = now - anchorStart_;
+    const auto sinceGrid = elapsed % kAdaptivePeriodUs;
+    const auto gridGap = elapsed - sinceGrid;
+    if (gridGap && sinceGrid < beaconToleranceUs(gridGap) + kLongestBeaconAirUs) return false;
+    return sinceGrid + budget + beaconToleranceUs(gridGap + kAdaptivePeriodUs) <= kAdaptivePeriodUs;
 }
 
 void MulticlientLink::radioRestarted() {
@@ -151,7 +186,7 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
     if (event.type == RadioEventType::RX_DONE) ++telemetry_.rxPackets;
     else if (event.type != RadioEventType::NONE && event.type != RadioEventType::TX_DONE) {
         ++telemetry_.radioErrors;
-        rxReady_ = false;
+        if (!completedReceive(event)) rxReady_ = false;
         log_.event("V8_RADIO", "event_error", nullptr, &event, event.code);
     }
     if (config_.role == DeviceRole::GATEWAY) gateway(now, event);
@@ -368,7 +403,6 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         data.beacon.frame != identity_.frame || data.source != registeredId(entry.position, config_.gatewayId) ||
         data.sf != entry.sf || data.slot != slot_ || data.size > entry.ceiling || !data.size ||
         !receiveWindow(at, slotStart_, bf::dataAir(data.size, data.sf))) {
-        rxReady_ = false;
         return;
     }
     if (answered_) {
@@ -377,7 +411,6 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     }
     if (data.boot < peer.boot) {
         ++telemetry_.authDrops;
-        rxReady_ = false;
         return;
     }
     uint8_t bytes[64];
@@ -386,7 +419,6 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     measure(telemetry_.worstCryptoRxUs, cryptoAt);
     if (!valid) {
         ++telemetry_.authDrops;
-        rxReady_ = false;
         return;
     }
     ++telemetry_.authenticated;
@@ -462,7 +494,10 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
             return;
         }
         auto& demand = demand_[entry.position];
-        const bool silent = !answered_ && rxReady_ && radioSf_ == entry.sf && radio_.receiving();
+        // A completed receive stops RX before the loop sees it.
+        const bool completedInSlot = completedReceive(event) && radio_.healthy() &&
+            event.completedAt(now) >= slotStart_;
+        const bool silent = !answered_ && rxReady_ && radioSf_ == entry.sf && (radio_.receiving() || completedInSlot);
         if (silent) ds::poll(demand, identity_.frame, turn_, false, true, 0);
         else demand.lastTurn = turn_;
         logSlot(answered_ ? "received" : silent ? "silent" : "not_heard");
@@ -537,13 +572,16 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     const auto previous = identity_;
     const bool sameSession = previous.session == next.session;
     bool continuous = anchored_ && sameSession;
-    bool stale = next.session < security_.sessionFloor() || next.session < previous.session;
+    bool stale = next.session < security_.sessionFloor() || next.session < previous.session ||
+        (sameSession && next.frame <= previous.frame);
+    uint64_t reference = start;
     if (continuous) {
-        stale = stale || next.frame <= previous.frame;
         if (!stale) {
             const auto gap = uint64_t(next.frame - previous.frame) * kAdaptivePeriodUs;
             const auto expected = anchorStart_ + gap;
             const auto tolerance = beaconToleranceUs(gap);
+            // Launch jitter is allowed in this frame but cannot move the grid forward.
+            reference = std::min(start, expected + tolerance - kBeaconToleranceUs);
             if (start > expected + tolerance) stale = true;
             else if (start + tolerance < expected) {
                 // An unconfirmed anchor may have been a delayed copy. Use the
@@ -552,7 +590,7 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
                 else continuous = false;
             }
         }
-    } else if (anchored_ && start < anchorStart_ + kAdaptivePeriodUs) stale = true;
+    } else if (anchored_ && confirmed_ && start < lastBeaconStart_ + kAdaptivePeriodUs) stale = true;
     if (stale) {
         ++telemetry_.staleBeacons;
         return;
@@ -572,11 +610,13 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     security_.acceptEpoch(epoch);
     anchored_ = true;
     identity_ = next;
-    anchorStart_ = start;
+    anchorStart_ = continuous ? reference : start;
     anchorAt_ = at;
+    beaconGapUs_ = continuous && start > lastBeaconStart_ ? start - lastBeaconStart_ : 0;
+    lastBeaconStart_ = start;
     observePeer(at, config_.gatewayId, event);
+    telemetry_.peerPeriodUs = uint32_t(beaconPaceUs());
     quietStart_ = at + bf::kVerifyGapUs + bf::slotsUs(incoming);
-    quietEnd_ = start + kAdaptivePeriodUs - kBeaconToleranceUs;
     phase_ = Phase::WAIT;
     const auto header = logFrame(MessageType::BEACON, next, config_.gatewayId, next.session);
     log_.event("V8_BEACON_RX", continuous ? "accepted" : "anchor_only", &header, &event, 0, air, kControlSf);
@@ -614,18 +654,19 @@ void MulticlientLink::launchData(uint64_t now) {
         return;
     }
     const auto air = bf::dataAir(payload_.size_, entry.sf);
+    const auto header = logFrame(MessageType::DATA, identity_, config_.nodeId, boot_, slot_);
     if (!radio_.reserveFrame(now, air, bf::slotUs(entry))) {
         ++telemetry_.airtimeDeferrals;
         telemetry_.airtimeWaiting = true;
         telemetry_.clientIssue = ClientScheduleIssue::AIRTIME_WAIT;
+        log_.event("V8_DATA_TX", "airtime_wait", &header, nullptr, 0, air, entry.sf, identity_.session);
         return;
     }
     const auto cryptoAt = clockAtLeast(now);
     const DataIdentity data{identity_, boot_, config_.nodeId, slot_, entry.sf, payload_.size_,
-                            payload_.hint(anchorStart_), confirmed_};
+                            payload_.hint(lastBeaconStart_), confirmed_};
     uint8_t bytes[bf::kDataOverhead + 64];
     size_t length;
-    const auto header = logFrame(MessageType::DATA, identity_, config_.nodeId, boot_, slot_);
     if (!security_.sealData(data, payload_.bytes_, bytes, length)) {
         log_.event("V8_DATA_TX", "seal_failed", &header);
         return;

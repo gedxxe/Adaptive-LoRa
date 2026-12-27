@@ -16,7 +16,7 @@ void SerialLogger::text(const char* line) {
     ++count_;
 }
 void SerialLogger::event(const char* name, const char* result, const Frame* frame,
-                         const RadioEvent* rx, int16_t code, uint32_t toa, uint8_t sf) {
+                         const RadioEvent* rx, int16_t code, uint32_t toa, uint8_t sf, uint32_t session) {
     char line[kLogLineBytes];
     char identity[192];
     if (frame) std::snprintf(identity, sizeof(identity),
@@ -29,9 +29,11 @@ void SerialLogger::event(const char* name, const char* result, const Frame* fram
     char airtime[24];
     if (toa) std::snprintf(airtime, sizeof(airtime), "%" PRIu32, toa);
     else std::snprintf(airtime, sizeof(airtime), "N/A");
+    char sessionField[24]{};
+    if (session) std::snprintf(sessionField, sizeof(sessionField), ",session=%" PRIu32, session);
     const int size = std::snprintf(line, sizeof(line),
-        "uptime_us=%" PRId64 ",role=%s,network_id=%u,node_id=%u,event=%s,%s,sf=%u,bw_khz=%.0f,freq_mhz=%.3f,%s,toa_us=%s,code=%d,result=%s",
-        esp_timer_get_time(), roleName(config_.role), config_.networkId, config_.nodeId, name, identity,
+        "uptime_us=%" PRId64 ",role=%s,network_id=%u,node_id=%u,event=%s,%s%s,sf=%u,bw_khz=%.0f,freq_mhz=%.3f,%s,toa_us=%s,code=%d,result=%s",
+        esp_timer_get_time(), roleName(config_.role), config_.networkId, config_.nodeId, name, identity, sessionField,
         unsigned(sf ? sf : phy::dataSf), phy::bandwidthKhz, config_.rf.frequencyKhz / 1000.0, metrics, airtime, code, result);
     if (size < 0 || static_cast<size_t>(size) >= sizeof(line)) { ++dropped_; return; }
     text(line);
