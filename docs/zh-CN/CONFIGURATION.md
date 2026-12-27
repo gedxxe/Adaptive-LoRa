@@ -39,7 +39,7 @@
 | 天线增益 | `antenna-gain-dbi` | dBi，一位小数 | −10.0 至 30.0 | 0.0 | 取自天线数据手册或实测 |
 | 馈线损耗 | `feeder-loss-db` | dB，一位小数 | 0.0 至 30.0 | 0.0 | 射频与天线之间的线缆、接头和衰减器 |
 | 带通滤波器 | `band-filter` | | `none`、`fitted` | `none` | 运营方的声明。固件只记录，不检查。 |
-| 载荷上限 | `payload-bytes` | B | 7–64 | 32 | 网关：为每个位置预留并在 Beacon 中公布的 DATA 字节数。客户端：最大载荷，以及可接受的最大上限。同一网络使用同一值。[记录交付](#delivery-mode)至少需要 7 B。 |
+| 载荷上限 | `payload-bytes` | B | 7–64 | 32 | 网关：为每个位置预留并在 Beacon 中公布的 DATA 字节数。客户端：最大载荷，以及可接受的最大上限。同一网络使用同一值。记录头占 6 B。控制台也接受 1 至 6 B。低于 6 B 时无法启动；启用记录交付的客户端至少需要 7 B。 |
 | 负载类型 | `workload` | | `application`、`synthetic` | `synthetic`；使用 `ADAPTIVE_LORA_SECURE_APP_ONLY` 时为 `application` | 仅客户端。`synthetic` 在每个上报间隔排入一个台架样本：32 B；记录交付时若载荷上限减 6 B 更小，则取该值（默认上限下为 26 B）。`application` 只发送应用提交的数据。 |
 
 凭据记录包含登记数量（1–128）、凭据代次和密钥。`AL08` 格式还包含网络设置的摘要。
@@ -54,24 +54,39 @@
 - 客户端丢弃公布上限高于自身上限的 Beacon。
   超过公布上限的载荷以 `NOT_ADMITTED` 结束。
 
-| 错误 | 含义 |
-|---|---|
-| `nvs_missing_or_unreadable`、`nvs_missing_or_length`、`nvs_read_failed` | 没有角色记录，例如新板卡；记录不是 24 B（schema 1）、32 B（schema 2）或 36 B（schema 3）；读取失败 |
-| `config_corrupt` | 魔数、校验和、保留字节或射频标志错误 |
-| `unsupported_schema` | schema 与记录长度不符，或高于 3 |
-| `rf_profile_missing` | 记录有效但没有区域配置，例如所有 schema 1 或 2 的记录 |
-| 其他 `rf_*` 原因、`invalid_antenna_gain`、`invalid_feeder_loss` | 记录在本板卡上不满足其区域配置。[检查](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `schedule_gateway_frame_exceeds_access_rule`、`schedule_client_frame_exceeds_access_rule` | 准入检查所用的报文加 2 秒看门狗预留，超过配置允许的发射时间。[调度可行性](RF_PROFILES.md#schedule-feasibility) |
-| `invalid_role`、`invalid_network_id`、`invalid_node_id`、`invalid_gateway_id`、`invalid_hello_interval`、`invalid_frequency`、`invalid_tx_power`、`invalid_payload_ceiling`、`invalid_workload` | 字段超出范围 |
-| `invalid_rf_profile`、`invalid_band_filter` | 控制台不认识该值 |
-| `invalid_number`、`invalid_field_or_range` | 控制台拒绝非数字的值、超出范围的值或未知的键 |
-| `nvs_open_failed`、`nvs_write_failed`、`nvs_verify_failed` | `config save` 无法写入角色记录，或回读内容不一致 |
-| `gateway_id_mismatch`、`client_id_conflict`、`client_outside_registry` | 角色、ID 与登记范围不一致 |
-| `synthetic_sample_exceeds_ceiling` | 合成负载客户端的上限低于 32 B |
-| `security_missing`、`security_unavailable` | 没有凭据记录；密码模块或随机源未能启动 |
-| `security_invalid_length`、`security_invalid_registry`、`security_duplicate_key`、`security_invalid_record` | 凭据记录损坏，或与角色记录不一致 |
-| `security_profile_mismatch` | 角色记录与 `AL08` 摘要不一致 |
-| `delivery_store_unavailable`、`delivery_restore_failed`、`delivery_payload_ceiling`、`delivery_queue_conflict`、`delivery_adapter_requires_on` | [交付模式](#delivery-mode)：存储、载荷上限，或已挂接的队列或接收端使链路无法启动 |
+<a name="start-errors"></a>
+
+### 启动错误
+
+`CONFIG_INVALID` 和 `CONFIG` 的 `validity` 字段给出原因。下表的“新镜像”表示
+[给每块板使用新的凭据代次](OPERATIONS.md#replace-or-revoke-credentials)。
+
+| 错误 | 含义 | 处理 |
+|---|---|---|
+| `nvs_missing_or_unreadable`、`nvs_missing_or_length`、`nvs_read_failed` | 没有角色记录，例如新板卡；记录不是 24 B（schema 1）、32 B（schema 2）或 36 B（schema 3）；读取失败 | 新板卡安装自己的镜像。否则按 RESET。若仍有错误，在控制台把所有字段设为当前代次的值，执行 `config save` 和 `reboot`。 |
+| `config_corrupt` | 魔数、校验和、保留字节或射频标志错误 | 在控制台把所有字段设为当前代次的值，执行 `config save` 和 `reboot` |
+| `unsupported_schema` | schema 与记录长度不符，或高于 3 | 烧录网络所用的固件版本 |
+| `rf_profile_missing` | 记录有效但没有区域配置，例如所有 schema 1 或 2 的记录 | [添加区域配置](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record) |
+| 其他 `rf_*` 原因、`invalid_antenna_gain`、`invalid_feeder_loss` | 记录在本板卡上不满足其区域配置。[检查](RF_PROFILES.md#checks-before-the-radio-starts) | 修正部署配置，再安装新镜像 |
+| `schedule_gateway_frame_exceeds_access_rule`、`schedule_client_frame_exceeds_access_rule` | 最小准入情形加 2 s 看门狗预留，超过配置允许的发射时间。[调度可行性](RF_PROFILES.md#schedule-feasibility) | 降低载荷上限，或选择另一个获准使用的配置，再安装新镜像 |
+| `invalid_role`、`invalid_network_id`、`invalid_node_id`、`invalid_gateway_id`、`invalid_hello_interval`、`invalid_frequency`、`invalid_tx_power`、`invalid_payload_ceiling`、`invalid_workload` | 字段超出范围 | 在控制台修正字段。频率、功率和载荷上限必须与当前代次一致。 |
+| `gateway_id_mismatch`、`client_id_conflict`、`client_outside_registry` | 角色、ID 与登记范围不一致 | 在控制台修正角色和 ID |
+| `synthetic_sample_exceeds_ceiling` | 合成负载客户端的上限低于 32 B | 在控制台设置 `workload application`，或提高 `payload_bytes` 后安装新镜像 |
+| `record_payload_ceiling`、`delivery_payload_ceiling` | 容不下 6 B 记录头和一个字节的数据 | 将 `payload_bytes` 提高到至少 7，再安装新镜像 |
+| `security_missing` | 没有凭据记录 | 安装本板卡的镜像 |
+| `security_unavailable` | 密码模块或随机源未能启动 | 按 RESET。若仍有错误，更换板卡。 |
+| `security_invalid_length`、`security_invalid_registry`、`security_duplicate_key`、`security_invalid_record` | 凭据记录损坏，或与角色记录不一致 | 用 `--replace` 重新安装本板卡的镜像。若安装工具拒绝，见[数据含义不明确时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。 |
+| `security_profile_mismatch` | 角色记录与 `AL08` 摘要不一致 | [单块板卡的处理](OPERATIONS.md#replace-or-revoke-credentials) |
+| `client_boot_counter_unavailable` | 客户端无法读取或保存启动号。闪存故障，或计数器损坏或耗尽。 | 按 RESET。若仍有错误，安装新镜像以启用新计数器。若问题仍然存在，更换板卡。 |
+| `delivery_store_unavailable`、`delivery_restore_failed` | 有旧凭据的样本，或存储已损坏 | 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。先不要擦除。 |
+| `delivery_queue_conflict`、`record_queue_required` | 仅限自定义固件。在记录交付之外还挂接了队列，或队列缺少记录头。 | 修正[应用接入](SCHEDULED_LINK.md#integration) |
+
+控制台拒绝下列命令时，已存记录保持不变：
+
+| 错误 | 含义 | 处理 |
+|---|---|---|
+| `invalid_rf_profile`、`invalid_band_filter`、`invalid_number`、`invalid_field_or_range` | 值或键未知、值不是数字，或超出范围 | 使用[配置表](#provisioned-settings)中的值重新发送命令 |
+| `nvs_open_failed`、`nvs_write_failed`、`nvs_verify_failed` | `config save` 无法写入角色记录，或回读内容不一致 | 重试一次。若仍有错误，更换板卡。 |
 
 <a name="role-record-format"></a>
 
@@ -231,17 +246,17 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | 模式 | 客户端 | 网关 |
 |---|---|---|
 | 记录交付（`on`，空白分区时的默认值） | `alora_fifo` 闪存分区保存八条记录。记录保留到获得 ACK 为止。 | 去掉 6 B 记录头并过滤重复记录 |
-| 单样本交付（`off`） | RAM 中一个待发载荷 | 把载荷交给应用 |
+| 单样本交付（`off`） | RAM 中一个待发载荷 | 同上 |
 
-`alora_fifo` 位于 `0x680000`，占 256 KiB。其中的载荷在闪存中不加密。记录头占用载荷上限中的 6 B，
-因此记录交付要求上限大于 6 B。同一网络的所有板卡必须使用相同模式。存储缺失、不可读或不一致时，链路保持关闭。
+`alora_fifo` 位于 `0x680000`，占 256 KiB。其中的载荷在闪存中不加密。两种模式的记录头都占用载荷上限中的 6 B。
+模式仅改变客户端行为。网关保存设置，但两种模式的客户端都可接入。存储缺失、不可读或不一致时，链路保持关闭。
 重试前请检查分区表和所存身份。
 
 `delivery on` 和 `delivery off` 停止接收新样本，等待本机待发样本发送完毕，保存设置并重启。
-输入当前模式的命令可取消待定的切换。先切换客户端，最后切换网关。
+输入当前模式的命令可取消待定的切换。
 客户端仍在发送时，`health` 显示其队列深度。
 
-换回不支持记录交付的固件之前，按同样顺序把所有板卡切换为 `off`。保留新分区表和 NVS，
+换回不支持记录交付的固件之前，先把客户端切换为 `off`，最后切换网关。保留新分区表和 NVS，
 仅在应用分区偏移相同时使用旧应用镜像。安装新的凭据代次或更改网络、节点或网关 ID 之前，应先发送全部已存记录。
 旧身份的已存记录会使板卡以 `delivery_store_unavailable` 停止。队列为空时板卡可以启动，但处于默认模式 `on`，
 因此使用 `off` 的网络需要重新设置。
