@@ -21,7 +21,23 @@ void AirtimeAccountant::Rule::add(uint64_t atUs, uint64_t amount) {
     used[slot] += amount;
 }
 
-void AirtimeAccountant::configure(const regulatory::AccessRules& rules, uint64_t bootUs) {
+uint64_t AirtimeAccountant::Rule::creditAt(uint64_t nowUs) const {
+    if (nowUs <= creditAtUs) return credit;
+    const auto maxCredit = burstUs * refillWindowUs;
+    const auto room = maxCredit - credit;
+    const auto refill = limitUs - burstUs;
+    const auto elapsed = nowUs - creditAtUs;
+    // Test for saturation before multiplying. Below saturation the product
+    // cannot exceed the representable capacity checked in configure().
+    if (elapsed > room / refill) return maxCredit;
+    return credit + elapsed * refill;
+}
+
+void AirtimeAccountant::Rule::giveBack(uint32_t airUs) {
+    if (refillWindowUs) credit += uint64_t(airUs) * refillWindowUs;
+}
+
+void AirtimeAccountant::configure(const regulatory::AccessRules& rules, uint64_t bootUs, uint32_t burstUs) {
     *this = AirtimeAccountant{};
     const regulatory::AccessRule source[2] = {rules.duty, rules.dwell};
     for (unsigned i = 0; i < 2; ++i) {
@@ -31,17 +47,22 @@ void AirtimeAccountant::configure(const regulatory::AccessRules& rules, uint64_t
         rule.windowUs = source[i].windowUs;
         rule.limitUs = source[i].limitUs;
         rule.bucketUs = regulatory::airtimeBucketUs(rule.windowUs);
-        // Conservative restart: the whole budget may have been used just before boot.
+        // Leave out the short dwell rules. Their established worst-case
+        // boot hold is small, and the packet reserve can exceed the limit.
+        constexpr uint64_t kShortWindowUs = 60000000;
+        if (rule.windowUs > kShortWindowUs && burstUs && burstUs < rule.limitUs) {
+            // Allow a local clock to run 100 ppm fast. Round the added
+            // interval up and carry fractional credit without drift.
+            const auto margin = 1 + (rule.windowUs - 1) / 10000;
+            if (margin <= UINT64_MAX - rule.windowUs && rule.windowUs + margin <= UINT64_MAX / burstUs) {
+                rule.burstUs = burstUs;
+                rule.refillWindowUs = rule.windowUs + margin;
+                rule.creditAtUs = bootUs;
+                continue;
+            }
+        }
         rule.add(bootUs, rule.limitUs);
     }
-}
-
-void AirtimeAccountant::pace(uint64_t bootUs, uint32_t airUs, uint32_t reserveUs) {
-    if (!rules_[0].active) return;
-    burstAirUs_ = airUs;
-    bucketUs_ = uint64_t(airUs) + reserveUs;
-    level_ = 0;
-    levelAt_ = bootUs;
 }
 
 uint64_t AirtimeAccountant::usedUs(unsigned rule, uint64_t nowUs) const {
@@ -54,14 +75,16 @@ uint64_t AirtimeAccountant::usedUs(unsigned rule, uint64_t nowUs) const {
 }
 
 uint64_t AirtimeAccountant::availableUs(uint64_t nowUs) const {
-    if (bucketUs_) return uint64_t(levelAt(nowUs));
     uint64_t available = UINT64_MAX;
     for (unsigned i = 0; i < 2; ++i) {
         const auto& rule = rules_[i];
         if (!rule.active) continue;
-        const uint64_t used = usedUs(i, nowUs);
-        const uint64_t left = used >= rule.limitUs ? 0 : rule.limitUs - used;
-        if (left < available) available = left;
+        if (rule.refillWindowUs) {
+            available = std::min(available, rule.creditAt(nowUs) / rule.refillWindowUs);
+        } else {
+            const auto used = usedUs(i, nowUs);
+            available = std::min(available, used >= rule.limitUs ? 0 : rule.limitUs - used);
+        }
     }
     return available;
 }
@@ -75,13 +98,19 @@ bool AirtimeAccountant::admit(uint64_t nowUs, uint32_t airUs) {
     if (pendingAirUs_) complete(pendingEndUs_);
     pendingEndUs_ = nowUs + airUs;
     pendingAirUs_ = airUs;
-    if (bucketUs_) level_ = levelAt(nowUs) - airUs, levelAt_ = nowUs;
+    for (auto& rule : rules_) {
+        if (!rule.refillWindowUs) continue;
+        rule.credit = rule.creditAt(nowUs) - uint64_t(airUs) * rule.refillWindowUs;
+        rule.creditAtUs = std::max(rule.creditAtUs, nowUs);
+    }
     totals_.txUs += airUs;
     ++totals_.transmissions;
     return true;
 }
 
 void AirtimeAccountant::refund() {
+    if (!pendingAirUs_) return;
+    for (auto& rule : rules_) rule.giveBack(pendingAirUs_);
     totals_.txUs -= pendingAirUs_;
     pendingAirUs_ = 0;
     --totals_.transmissions;
@@ -93,7 +122,7 @@ void AirtimeAccountant::deferCompletion(uint64_t endUs) {
 
 void AirtimeAccountant::settle(uint64_t endUs, uint32_t airUs) {
     if (airUs < pendingAirUs_) {
-        if (bucketUs_) level_ += pendingAirUs_ - airUs;
+        for (auto& rule : rules_) rule.giveBack(pendingAirUs_ - airUs);
         totals_.txUs -= pendingAirUs_ - airUs;
         pendingAirUs_ = airUs;
     }

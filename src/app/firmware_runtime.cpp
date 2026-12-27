@@ -173,8 +173,12 @@ void FirmwareRuntime::setup() {
         const auto clientRules = regulatory::accessRules(profile, false);
         loadError_ = bf::admissionError(gatewayRules, clientRules, loaded_.payloadCeiling,
                                         adaptDataSf ? phy::maxDataSf : phy::dataSf);
-        if (!loadError_) radio_.configureAirtime(gateway ? gatewayRules : clientRules,
-                                                static_cast<uint64_t>(esp_timer_get_time()));
+        if (!loadError_) {
+            const auto longest = gateway ? multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf) :
+                bf::dataAir(loaded_.payloadCeiling, adaptDataSf ? phy::maxDataSf : phy::dataSf);
+            radio_.configureAirtime(gateway ? gatewayRules : clientRules, static_cast<uint64_t>(esp_timer_get_time()),
+                                    longest + kTxTimeoutUs);
+        }
     }
     if (!loadError_ && loaded_.payloadCeiling < kRecordHeaderBytes) loadError_ = "record_payload_ceiling";
     if (!loadError_ && loaded_.role == DeviceRole::CLIENT) {
