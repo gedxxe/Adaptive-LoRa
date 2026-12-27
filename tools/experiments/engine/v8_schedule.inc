@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 namespace bf = adaptive_lora::beacon_frame;
 namespace ds = adaptive_lora::demand_schedule;
+namespace ss = adaptive_lora::span_schedule;
 
 class V8Scheduled {
 public:
@@ -626,13 +627,49 @@ private:
         while (append(worst, {0, phy::maxDataSf, e_.s.ceiling}, bf::kMaxSlots, 1, false, kAdaptivePeriodUs)) {}
         const uint16_t sweep = uint16_t((count + std::max(1, int(worst.count)) - 1) / std::max(1, int(worst.count)));
         ++turn_;
-        // The shortest span that serves what is known to be due, or else the one with the most slots per frame.
         Span next;
-        for (unsigned frames = 1; frames <= kSpanFrames && !next.complete && (frames <= longest_ || !next.frames); ++frames) {
+        static const int fast = knob("X_FAST", 1);
+        if (fast) {
+            const auto sf = [&](uint8_t p) { return dataSf(p); };
+            const auto rest = [&](uint8_t dataSf) { return clientSpacing(bf::dataAir(e_.s.ceiling, dataSf)); };
+            const auto backlog = [&](uint8_t p) { return peers_[p].backlog; };
+            const auto fits = [&](uint32_t air, unsigned frames) {
+                return spacing(air) <= frames && fitsRules(e_.s.gatewayRules, air, e_.s.txReserveUs);
+            };
+            ss::Table table;
+            ss::Builder(demand_.data(), sent_.data(), count, e_.s.ceiling, e_.s.v8Hint, sf, rest, backlog, fits)
+                .build(table, frame, uint16_t(turn_), sweep, {prior, feedback_.open, uint8_t(waiting)});
+            next.frame = frame;
+            next.frames = table.frames;
+            next.echoes = uint8_t(waiting);
+            next.complete = table.complete;
+            for (unsigned i = 0; i < table.n; ++i) {
+                const auto& x = table.slots[i];
+                next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, x.offset, x.spare});
+            }
+            next.air = ss::beaconAir(table.n, table.frames, prior, feedback_.open, unsigned(waiting));
+        }
+        static const int cmp = knob("X_CMP", 0);
+        const Span quick = next;
+        if (!fast || cmp) next = Span{};
+        if (!fast || cmp) for (unsigned frames = 1; frames <= kSpanFrames && !next.complete && (frames <= longest_ || !next.frames); ++frames) {
             Span trial;
             if (!buildSpan(trial, frame, prior, uint8_t(waiting), frames, sweep)) continue;
             if (trial.complete || !next.frames || trial.slots.size() * next.frames > next.slots.size() * trial.frames)
                 next = std::move(trial);
+        }
+        if (cmp) {
+            static int shown = 0;
+            const auto key = [](const Span& x) { std::vector<std::pair<int,int>> v; for (auto& y : x.slots) v.push_back({y.entry.position, y.offset}); std::sort(v.begin(), v.end()); return v; };
+            const auto a = key(quick), b = key(next);
+            if (a != b && lattice > 5000 && shown < cmp) {
+                ++shown;
+                fprintf(stderr, "frame %u F %d/%d n %zu/%zu complete %d/%d\n only fast:", frame, quick.frames, next.frames, a.size(), b.size(), quick.complete, next.complete);
+                for (auto& x : a) if (std::find(b.begin(), b.end(), x) == b.end()) { const auto& c = demand_[x.first]; fprintf(stderr, " %d@%d(due%+d rate%.3f known%d silent%d sent%d sf%d given%d/%d)", x.first, x.second, int(c.nextDue - frame), c.rate, c.knownDue(), c.silent(), int(sent_[x.first] - frame), dataSf(x.first), int(std::count_if(a.begin(), a.end(), [&](auto& y) { return y.first == x.first; })), int(std::count_if(b.begin(), b.end(), [&](auto& y) { return y.first == x.first; }))); }
+                fprintf(stderr, "\n only slow:");
+                for (auto& x : b) if (std::find(a.begin(), a.end(), x) == a.end()) { const auto& c = demand_[x.first]; fprintf(stderr, " %d@%d(due%+d rate%.3f known%d silent%d sent%d sf%d given%d)", x.first, x.second, int(c.nextDue - frame), c.rate, c.knownDue(), c.silent(), int(sent_[x.first] - frame), dataSf(x.first), int(std::count_if(b.begin(), b.end(), [&](auto& y) { return y.first == x.first; }))); }
+                fprintf(stderr, "\n");
+            }
         }
         if (!next.frames) throw std::runtime_error("no span fits");
         spare_ = next.complete;

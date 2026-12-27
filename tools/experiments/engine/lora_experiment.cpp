@@ -3,6 +3,7 @@
 #include "report.h"
 #include "common/protocol/freshness_scheduler.h"
 #include "common/protocol/demand_schedule.h"
+#include "common/protocol/span_schedule.h"
 #include "common/radio/airtime_accountant.h"
 
 #include <array>
