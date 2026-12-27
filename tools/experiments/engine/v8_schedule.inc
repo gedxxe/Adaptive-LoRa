@@ -59,6 +59,7 @@ private:
         uint32_t openFrame = 0, openSpan = 0, sentFrame = 0;
         uint64_t openSerial = 0;
         uint8_t openTries = 0, heardFrames = 0;
+        bool blind = false;  // Tried an open slot since the last Beacon that it heard, without the present one.
         uint32_t resetBoot = 0, boot = 0;
         size_t floor = 0;
         double hold = 0;
@@ -135,7 +136,9 @@ private:
     }
 
     void reset(double at) {
-        const auto first = micros(at) + bf::kRestartHoldUs;
+        // A table of the old session may still be in use.
+        const auto oldSpan = e_.s.wireV9 ? std::min<uint64_t>(ss::kMaxFrames, spacing(airAtSf(kRadioPacketLimit, kControlSf))) * periodUs_ : 0;
+        const auto first = micros(at) + std::max<uint64_t>(bf::kRestartHoldUs, oldSpan);
         firstTick_ = uint32_t(first / periodUs_);
         phase_ = seconds(first % periodUs_);
         turn_ = 0;
@@ -561,6 +564,7 @@ private:
             next.hears[p] = hearBeacon(p, lattice, frame, packet, bf::Beacon{});
             if (!next.hears[p]) continue;
             client.heardFrames = next.frames;
+            client.blind = false;
             auto& node = e_.nodes[p];
             for (const auto& attempt : client.span) {
                 if (feedback_.tags[attempt.slot] != attempt.tag || !feedback_.bits[attempt.slot]) continue;
@@ -572,6 +576,7 @@ private:
                     client.probes = 0;
                 }
                 if (client.confirmed && attempt.serial) node.finish(attempt.serial);
+                if (attempt.slot >= ss::kSlots) client.openTries = 0;
             }
             client.span.clear();
         }
@@ -587,7 +592,13 @@ private:
         if (beacon) spanBeacon(lattice, frame, t, fs);
         else fs.deferred = true;
         const auto f = frame - span_.frame;
-        if (!span_.frames || f >= span_.frames) return;
+        if (!span_.frames) {
+            // No table. A Client cannot tell a pause from a Beacon that it missed, and its attempt is lost.
+            double none = 0;
+            if (span_.start > 0 && e_.s.v9Open && t >= span_.start)
+                openPart(lattice, frame, f, t, t + frameS_ - seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs), none, bf::kMaxSlots, fs);
+            return;
+        }
         const double begin = span_.start + f * frameS_ + (f ? 0 : seconds(span_.air));
         double start = begin + seconds(bf::kVerifyGapUs), radioFree = begin + seconds(kRetuneLeadUs);
         for (unsigned i = 0; i < span_.slots.size(); ++i) {
@@ -635,17 +646,19 @@ private:
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
             auto& node = e_.nodes[p];
-            const bool missed = !span_.hears[p];
+            const bool missed = !span_.frames || !span_.hears[p];
             if (missed && (client.heardFrames <= ss::kMinFrames || !client.anchored || !client.confirmed ||
                            node.anchor.session != e_.gatewayRestarts + 1 ||
                            micros(start - node.anchor.acceptedAt) > ss::kAnchorUs)) continue;
             node.advance(e_.s, e_.measure, start - seconds(secure::cryptoTxBudgetUs));
             const auto sample = choose(node, client);
             if (client.resetBoot != node.boot || !sample.serial || node.link.absent(start) || node.link.booting(start)) continue;
-            if (client.openSpan == span_.frame && (missed || (e_.s.v8Hint && e_.s.traffic == Traffic::PERIODIC))) continue;
+            if (missed ? client.blind : client.openSpan == span_.frame && e_.s.v8Hint && e_.s.traffic == Traffic::PERIODIC) continue;
+            if (!client.confirmed && start < client.hold) continue;
             const auto last = client.attempt;
             if (last.valid && last.serial == sample.serial && last.frame >= span_.frame) continue;
             if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, kControlSf))) continue;
+            if (node.air.availableUs(micros(start)) < bf::dataAir(sample.bytes, kControlSf) + uint64_t(e_.s.txReserveUs)) continue;
             if (!missed && std::any_of(span_.slots.begin(), span_.slots.end(), [&](const SpanSlot& x) {
                     return x.entry.position == p && x.offset >= f; })) continue;
             if (client.openSerial != sample.serial) {
@@ -657,7 +670,7 @@ private:
             choice[slots - pool + std::min<unsigned>(pool - 1, unsigned(frameStream(e_.seed, OPEN_SLOT, p, lattice).unit() * pool))].push_back(uint8_t(p));
         }
         for (unsigned i = 0; i < slots; start += i < first ? length : lastLength, ++i) {
-            collision_ = choice[i].size() > 1;
+            collision_ = !span_.frames || choice[i].size() > 1;
             for (const auto p : choice[i]) {
                 auto& client = clients_[p];
                 const bool answered = feedback_.open < ss::kOpenAcks;
@@ -665,6 +678,7 @@ private:
                 auto entry = shape;
                 entry.position = p;
                 client.openSpan = span_.frame;
+                client.blind = !span_.frames || !span_.hears[p];
                 client.openSerial = 0;
                 if (client.openTries < 3) ++client.openTries;
                 feedback_.positions[index] = p;
@@ -673,7 +687,6 @@ private:
                     if (answered) ++feedback_.open;
                     else feedback_.bits[index] = feedback_.needsEcho[index] = false;
                     sent_[p] = frame;
-                    client.openTries = 0;
                     e_.nodes[p].stats.lastPoll = start;
                 }
             }
