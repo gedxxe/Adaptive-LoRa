@@ -32,7 +32,7 @@ so every older role record needs a regional profile before it transmits.
 - The serial log has new events: `V8_SLOT` for each DATA slot of the Gateway and `V8_ACK`
   for each result of a Client. `capture_join.py` and `bench_acceptance.py` read them.
 - The Gateway display shows `LAST STALE` only after two Beacon spacings without DATA
-  (ERR-208), and `help` prints its whole list (ERR-209).
+  (ERR-205), and `help` prints its whole list (ERR-206).
 - `test_schedule_replay` repeats the slot choice of a recorded Gateway log.
 - In the model the mean age of the data was lower than with wire v7 in all 26
   scenarios. [Research report](docs/research/README.md)
@@ -99,7 +99,7 @@ so every older role record needs a regional profile before it transmits.
 - `tools/bench_acceptance.py` scores a captured run as PASS, FAIL or NOT
   MEASURED. `tools/app_ingest.py` imports application records.
 - `tools/capture_bench.py` goes on when a board loses its power, and opens its port
-  again (ERR-206). The fault test A4 needs the new metric `beacon_spacing_ms` (ERR-207).
+  again (ERR-203). The fault test A4 needs the new metric `beacon_spacing_ms` (ERR-204).
 - `python -m tools.v8_study` runs the planned study of wire v8 and
   `python -m tools.v8_tables` prints the tables of the report.
 - The operator guides in both languages check the flash layout and the backup

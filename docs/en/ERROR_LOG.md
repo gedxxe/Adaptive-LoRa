@@ -82,6 +82,8 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B12 | ERR-105 | A Beacon of an older session draws no DATA from a Client that knows the session. |
 | B1 | ERR-173 | At 1 % a healthy Client follows the Gateway pace and does not restart between Beacons. |
 | B4 | ERR-182, ERR-186 | Failed DATA reception counts as an unanswered poll. The SF responds after a sustained link change. |
+| B3, B1 | ERR-199 | A late receive start does not count as an unanswered poll. A Client tracks Beacon loss from the start of reception and within the profile pacing bound. |
+| B4 | ERR-197 | After a lasting link change, the SF recovers when measured thresholds differ from the model assumptions. |
 | B10 | ERR-181 | A Client reports an airtime deferral with its scheduled DATA identity. |
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
