@@ -4,6 +4,20 @@
 
 [简体中文](README.zh-CN.md) · [Research report](docs/research/README.md) · [Setup and field test](docs/en/BENCH_RUNBOOK.md)
 
+What if one low-cost Gateway with a single half-duplex LoRa radio could collect
+industrial telemetry from up to 128 Clients, without a multichannel
+concentrator? That question motivates this project. The design draws on
+Max-Weight scheduling for Age of Information
+([Kadota et al., 2018](https://doi.org/10.1109/TNET.2018.2873606)), on age with
+random arrivals
+([Kadota and Modiano, 2021](https://doi.org/10.1109/TMC.2019.2959774)) and on
+hardware-aware LoRa scheduling
+([LoRaHART](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)). A scheduling idea can
+look convincing on paper and still leave the practical question open: when
+packets go missing and equipment restarts, does one such Gateway still get
+timely readings over the weakest links? We want to answer it with real hardware
+at an industrial site.
+
 Adaptive-LoRa is a radio network for meters and sensors. One Gateway collects
 short readings from up to 128 boards, called Clients, over LoRa, a slow
 long-range radio. The Gateway has one radio, which either sends or receives, so
