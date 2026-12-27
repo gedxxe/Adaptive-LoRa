@@ -530,8 +530,8 @@ updated board needs one silent window once ([steps](RF_PROFILES.md#airtime-accou
 
 ## ADR-116 — A Client sends its newest record first
 
-Wire v8 sent the oldest record first. After an outage the Gateway then got old data while new data waited, and in the fifth
-study the data were 3 to 4 times as old with a queue of eight records. The Client now sends the newest record, then the oldest
+Wire v8 sent the oldest record first. After an outage or in an overloaded network
+the Gateway then got old data while new data waited. The Client now sends the newest record, then the oldest
 that is not on its way. Each attempt has its own acknowledgment. The records still leave the flash store in order: an
 acknowledged record waits there until all older ones are acknowledged too. The duplicate filter of the Gateway covers 64 record numbers
 and accepts an older record without moving its window. An application that needs the order has to sort by the
