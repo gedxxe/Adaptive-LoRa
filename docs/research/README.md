@@ -14,8 +14,7 @@ up to 32 slots with their spreading factor (SF) and acknowledges the previous
 frame. Each Client answers with one encrypted packet that also announces its next
 sample. The Gateway ranks the Clients by age and by announced or learned demand,
 serves every Client within a proven number of sent frames, spaces its Beacons under a
-transmit-time limit, and corrects the SNR thresholds of its SF rule by proven
-losses.
+transmit-time limit, and corrects the SNR thresholds of its SF rule from unanswered polls.
 
 With 32 B of payload a frame holds 32, 32, 21 or 13 Clients at SF7 to SF10, where
 the earlier format of this project held 3, 2, 2 or 1 (calculated). In a planned
@@ -108,9 +107,9 @@ No result here has the last two classes.
 3. **An SF rule that moves its own thresholds.** Coutinho et al. [14] already choose
    the SF from the SNR and the number of lost packets. New are three points. The
    losses move the SNR thresholds of each Client, so an error of the assumed
-   thresholds is corrected for all later slots. A loss counts only if the announced
-   sample time and a later packet of the same boot prove it, so a Client without a
-   sample or without power is not taken for a weak link. The step depends on the load:
+   thresholds is corrected for later slots. The rule counts short runs of unanswered
+   polls when a sample was due and a later packet has the same boot number. A missed
+   Beacon can leave a poll unanswered. The step depends on the load:
    in a frame with free slots the rule spends airtime for reliability, in a full frame
    it does not.
 4. **A way from the model to a small industrial trial.** The firmware for a
@@ -139,7 +138,7 @@ cellular power control [20]. The search was targeted and not a systematic review
 | LoRaHART [8] | No | Known periods | One step up for a repeat | Group bitmap | None found | Yes, 40 nodes |
 | TS-LoRa [9] | No | Every node, from its address | Planned | Group | LoRaWAN | Yes |
 | LA-EXP [18] | No | Group most likely to hold an event | Fixed | LoRaWAN | None found | No |
-| This work | Yes | Announced and learned demand, age | SNR and proven losses | In the next Beacon | Signature and AES-CCM | **Not yet** |
+| This work | Yes | Announced and learned demand, age | SNR and unanswered polls | In the next Beacon | Signature and AES-CCM | **Not yet** |
 
 "None found" refers to the text that we read and does not prove absence.
 
@@ -359,7 +358,7 @@ algorithms](figures/adaptive-algorithm.tex)
 | $`p_i`$, $`w_i`$ | Frame of the last poll, and sent frames since then. |
 | $`\hat\lambda_i`$, $`q_i`$ | Learned samples per frame, and probability that a sample waits. |
 | $`d_i`$ | Share of polls with a due sample that were answered (moving average, weight 1/8). |
-| $`A_i`$, $`z_i`$ | Age in frames of the last delivered sample and of the waiting one. |
+| $`A_i`$, $`z_i`$ | Frames since the Gateway received the last accepted sample, and estimated age in frames of the waiting sample. |
 | $`W`$ | Sent frames of one pass through all Clients with every slot at SF10. |
 | $`s_i`$, $`\mathcal{S}_k`$, $`\mathcal{E}`$ | SF of the next slot, slot table, tag echoes. |
 
@@ -367,8 +366,8 @@ algorithms](figures/adaptive-algorithm.tex)
 
 A periodic Client writes into each DATA packet how many frames remain until its
 next sample is ready. One byte is enough: 1 means that the sample is ready before
-the next Beacon, 255 that it is far away and 0 that the Client does not know. The
-Gateway then knows $`q_i\in\{0,1\}`$. For a Client that does not announce it
+the next Beacon, 255 means at least 255 grid intervals, and 0 means unknown.
+For hints 1 through 254 the Gateway knows $`q_i\in\{0,1\}`$. For hints 0 and 255 it
 assumes random reports at the learned rate, $`q_i=1-e^{-\hat\lambda_i(k-p_i)}`$.
 The rate comes from the record numbers, so lost records count as well.
 
@@ -391,8 +390,11 @@ The Gateway fills the frame in this order:
    reaches 15 % of its silence, so the probes become rare while it is off and are
    frequent after a short loss.
 3. Clients with a positive index, the largest first.
-4. All others, the longest wait first. They fill slots that would stay empty, at
+4. All others, including silent Clients whose probe is not due, the longest wait first. They fill slots that would stay empty, at
    a cost of 2 B in the Beacon for each.
+
+Authenticated DATA counts as an answer even if the application refuses its record.
+Only an accepted record or a recognized repeat sets the ACK bit.
 
 A Client that does not fit is skipped and the next one is tried. The fourth step
 matters for the age. A Client sends the newest record that is ready when its slot
@@ -446,18 +448,19 @@ transmit watchdog. The airtime account of the firmware still checks every packet
 
 The Gateway chooses the SF of every slot with Algorithm 3.
 
-<img src="figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, move the thresholds by proven losses and choose the lowest SF that the corrected SNR allows." width="620">
+<img src="figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, correct the thresholds from unanswered polls and choose the lowest SF that the corrected SNR allows." width="620">
 
 $`\bar y_i`$ is the mean SNR of received DATA with weight $`\alpha=0.25`$,
 $`\Gamma_\sigma`$ the assumed threshold of SF $`\sigma`$ (−7.5, −10, −12.5 and
 −15 dB for SF7 to SF10), $`h=1.5`$ dB a margin before a lower SF, and $`b_i`$ the
-correction, limited to $`b_{\max}=8`$ dB. Each received packet lowers $`b_i`$ by
-$`\delta^{-}=0.05`$ dB. A loss raises it, but only a proven one: a sample was due,
-no packet came, and the next packet carries the same boot number, so the Client
-had power all the time.
+correction, limited to −4 through +8 dB. Each received packet lowers
+$`b_i`$ by $`\delta^{-}=0.05`$ dB. A run of one or two unanswered polls
+raises it when a sample was due and the next DATA has the same boot number.
+That number rules out a reboot. Either the Beacon or the DATA may have
+been lost.
 
-The steps set the loss rate at which the rule settles, as in outer-loop power
-control [20]. With loss probability $`\epsilon`$ the correction stands still when
+The steps set a target for the rate of unanswered due polls, as in outer-loop power
+control [20]. In the idealized balance without clipping or long runs, with miss probability $`\epsilon`$ the correction stands still when
 $`\epsilon\delta^{+}=(1-\epsilon)\delta^{-}`$. In a full frame
 $`\delta^{+}=0.1`$ dB gives $`\epsilon=1/3`$, because one SF more costs about 1.8
 times the airtime and would take slots from others. In a frame that had room for
