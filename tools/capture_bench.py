@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Stream one board or a Gateway with up to eight Clients to a new directory.
 
-Only status commands are sent unless --no-status is used. Opening a port can
+Sends status at the start, and health and status at the end, unless --no-status
+is used. The health lines hold the delivery counters. Opening a port can
 reset some boards despite preconfigured DTR/RTS; finish backup/RF gates first.
 Run with PlatformIO's Python, which includes pyserial.
 """
@@ -17,7 +18,7 @@ from pathlib import Path
 import serial
 
 FINAL_STATUS_SECONDS = 1.0
-JOIN_SECONDS = 3.0
+JOIN_SECONDS = 5.0
 MAX_CLIENT_PORTS = 8
 
 
@@ -85,7 +86,7 @@ def main(argv=None):
               "run_id": args.out.name, "streams": streams, "operator_metadata": operator,
               "serial": {"baud": 115200, "read_timeout_s": 0.2, "write_timeout_s": 1,
                          "dtr_before_open": False, "rts_before_open": False,
-                         "open_reset_possible": True, "status_only": not args.no_status},
+                         "open_reset_possible": True, "read_only_commands": not args.no_status},
               "python": sys.version.split()[0], "pyserial": serial.VERSION,
               "capture_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               "hardware_measurements": "NOT MEASURED by this capture utility",
@@ -116,11 +117,12 @@ def main(argv=None):
             state["opened_utc"] = utc_now()
             with (args.out / state["raw_file"]).open("xb") as output, \
                     (args.out / state["chunk_file"]).open("x", encoding="utf-8") as journal:
-                def status():
-                    written = link.write(b"status\n")
-                    state["status_requests"].append({"utc": utc_now(), "written": written})
-                    if written != 7:
-                        raise OSError("Short status command write")
+                def request(command):
+                    line = command.encode() + b"\n"
+                    written = link.write(line)
+                    state["status_requests"].append({"utc": utc_now(), "command": command, "written": written})
+                    if written != len(line):
+                        raise OSError(f"Short {command} command write")
 
                 def read_chunk():
                     nonlocal last_newline_end
@@ -144,14 +146,17 @@ def main(argv=None):
                     state["trailing_bytes"] = state["bytes"] - last_newline_end
 
                 if not args.no_status:
-                    status()
+                    request("status")
                 while not stop.is_set():
                     read_chunk()
                 if reason["value"] == "COMPLETE" and not args.no_status:
-                    status()
-                    until = time.monotonic() + FINAL_STATUS_SECONDS
-                    while time.monotonic() < until:
-                        read_chunk()
+                    # One at a time: both answers together would overflow the 16-line log queue.
+                    # status comes last, so its log_dropped covers the health lines too.
+                    for command in ("health", "status"):
+                        request(command)
+                        until = time.monotonic() + FINAL_STATUS_SECONDS
+                        while time.monotonic() < until:
+                            read_chunk()
         except Exception as exc:
             state["error"] = f"{type(exc).__name__}: {exc}"
             stop.set()

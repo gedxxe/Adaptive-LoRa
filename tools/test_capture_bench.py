@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 import json
+import shutil
 import tempfile
 import threading
 import time
@@ -12,9 +13,18 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import bench_acceptance
 import capture_bench as capture
+import capture_join
 
 FIXTURE_WATCHDOG_SECONDS = 60
+# The formats of src/app/health_report.cpp.
+DELIVERY_LINE = ("event=DELIVERY,role=SIDE,ack_meaning=gateway_application,rx_packets=6,authenticated=6,auth_drops=0,"
+                 "app_accepted=4,app_persisted=0,app_refused=0,frame_duplicates=0,record_duplicates=0,worst_sink_us=9,"
+                 "ack_frame=5,ack_slots=4,ack_echoes=0\n")
+QUEUE_LINE = ("event=QUEUE,active=1,depth=8,high_water=8,in_flight=0,head_attempts=0,submitted=12,rejected_full=9,"
+              "store_failed=0,superseded=0,evicted=0,delivered=4,retried=0,expired=0,not_admitted=0,restored=0,"
+              "store_errors=0,oldest_age_ms=24000\n")
 
 
 class Port:
@@ -136,7 +146,7 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual({"gateway", "client"}, set(record["streams"]))
         self.assertEqual([(False, False), (False, False)], self.backend.lines)
         for port in self.backend.opened:
-            self.assertEqual([b"status\n", b"status\n"], port.writes)
+            self.assertEqual([b"status\n", b"health\n", b"status\n"], port.writes)
             self.assertIsNone(port.kwargs["port"])
         for role, state in record["streams"].items():
             raw = (self.out / (role + ".log")).read_bytes()
@@ -148,6 +158,27 @@ class CaptureTests(unittest.TestCase):
             self.assertIn("+00:00", rows[0]["utc"])
             self.assertGreaterEqual(rows[0]["monotonic_ns"], record["started_monotonic_ns"])
             self.assertEqual(0, state["trailing_bytes"])
+
+    def test_final_health_lines_do_not_disturb_the_scorer(self):
+        fixture = Path(__file__).parent / "fixtures" / "bench" / "host-adaptive"
+        run = self.directory / fixture.name
+        shutil.copytree(fixture, run)
+        record = json.loads((run / "capture.json").read_text(encoding="utf-8"))
+        for role, state in record["streams"].items():
+            side = "gateway" if role == "gateway" else "client"
+            raw = (run / state["raw_file"]).read_bytes() + DELIVERY_LINE.replace("SIDE", side).encode()
+            raw += b"" if side == "gateway" else QUEUE_LINE.encode()
+            (run / state["raw_file"]).write_bytes(raw)
+            state.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+        (run / "capture.json").write_text(json.dumps(record), encoding="utf-8")
+        joined = self.directory / "frames.csv"
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0, capture_join.main([str(run), "--out", str(joined)]))
+        _, results = bench_acceptance.evaluate(run, joined, run / "timing.csv")
+        status = {result.name: result.status for result in results}
+        self.assertNotIn("FAIL", status.values())
+        for name in ("capture_join", "log_privacy", "application_delivery", "serial_schedule"):
+            self.assertEqual("PASS", status[name])
 
     def test_single_board_passive_sends_no_bytes(self):
         self.assertEqual(0, self.run_capture(["--board", "FAKE_BOARD", "--no-status"]))
