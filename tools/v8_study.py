@@ -3,7 +3,7 @@
 """Held-out wire v8 MODEL study.
 
 Run with python -m tools.v8_study ENGINE --out DIRECTORY --jobs 4.
-Pair all arms by seed (9100 through 9139, 40 independent pairs per cell).
+Pair all arms by seed (9200 through 9239, 40 independent pairs per cell).
 The test mode uses only seeds 51 through 53. Simulate 72 h, or 168 h with
 a duty limit, and discard the first 20 %. The 17 development cells are
 on, half, weak, duty and duty-on at 16, 64 and 128 Clients plus 64-poisson
@@ -49,6 +49,12 @@ For H4, a cell exceeding 2 % extra refutes it. For H5, an ablation with lower
 pooled age refutes it. For H6, either sign costing over 5 % refutes it.
 An interval entirely on the contradictory side of the margin flags such
 evidence. A family is also not supported if any adjusted test fails.
+
+This is the second run of the same plan. The first (seeds 9100 through 9139,
+commit 8554b9e) used a gap of 360 ms and a tail of 300 ms, the generation time
+of a record and no reserved tag echo. The firmware has 340 ms, 400 ms, the
+reception time and one reserved echo. This run uses the firmware's rules and
+fresh seeds. Hypotheses, cells, arms, tests and margins are unchanged.
 """
 
 import argparse
@@ -70,7 +76,7 @@ if not __package__:
 
 from tools.experiments.stats import _regularized_beta, holm_bonferroni, mean_interval  # noqa: E402
 
-SEEDS = range(9100, 9140)
+SEEDS = range(9200, 9240)
 TEST_SEEDS = range(51, 54)
 HOURS = "hours=72\nwarmup_fraction=0.2\nperiod_mix=two_class:60:900:0.2\npower_detail=1\n"
 BLOCKAGE = "blockage=temporary:0.25:900:25\n"

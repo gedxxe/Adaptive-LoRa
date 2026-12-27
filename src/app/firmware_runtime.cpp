@@ -398,7 +398,7 @@ void FirmwareRuntime::deliveryMode(bool enabled) {
 
 bool FirmwareRuntime::safeToWriteDelivery() const {
     return !rebootPending_ && (!radio_.initialized() ||
-        (link_ && !radio_.irqPending() && link_->idleForDelivery()));
+        (link_ && !radio_.irqPending() && link_->idleForDelivery(static_cast<uint64_t>(esp_timer_get_time()))));
 }
 
 size_t FirmwareRuntime::syntheticBytes() const {

@@ -109,7 +109,6 @@ private:
 
     void reset(double at) {
         const auto first = micros(at) + bf::kRestartHoldUs;
-        origin_ = seconds(first);
         firstTick_ = uint32_t(first / kAdaptivePeriodUs);
         phase_ = seconds(first % kAdaptivePeriodUs);
         turn_ = 0;
@@ -125,7 +124,7 @@ private:
                 Group group;
                 for (; p < e_.s.clients; ++p) {
                     const bf::Entry entry{uint8_t(p), e_.nodes[p].config.sf, e_.s.ceiling};
-                    if (!append(group, entry, 0, true, kAdaptivePeriodUs)) break;
+                    if (!append(group, entry, 0, 0, true, kAdaptivePeriodUs)) break;
                 }
                 fixedGroups_.push_back(group);
             }
@@ -136,11 +135,11 @@ private:
         }
     }
 
-    bool append(Group& group, bf::Entry entry, uint8_t previous, bool fixed, uint32_t period) const {
+    bool append(Group& group, bf::Entry entry, uint8_t previous, uint8_t echoes, bool fixed, uint32_t period) const {
         if (group.count == bf::kMaxSlots) return false;
         const auto nextUs = group.slotsUs + bf::slotUs(entry);
         const auto n = fixed ? 0 : group.count + 1;
-        const auto air = bf::beaconAir(n, previous, 0);
+        const auto air = bf::beaconAir(n, previous, echoes);
         if (bf::calendarUs(air, nextUs) > period || !fitsRules(e_.s.gatewayRules, air, e_.s.txReserveUs)) return false;
         group.slots[group.count++] = entry;
         group.slotsUs = nextUs;
@@ -154,7 +153,7 @@ private:
         // ordering remains feasible even if every remaining Client needs SF10.
         Group worst;
         const bf::Entry largest{0, phy::maxDataSf, e_.s.ceiling};
-        while (append(worst, largest, bf::kMaxSlots, false, period)) {}
+        while (append(worst, largest, bf::kMaxSlots, 0, false, period)) {}
         const uint16_t sweep = uint16_t((count + std::max(1, int(worst.count)) - 1) / std::max(1, int(worst.count)));
         if (access_ == Access::ADAPTIVE) {
             ds::order(demand_.data(), count, frame, turn_, sweep, e_.s.v8Hint, order);
@@ -176,11 +175,13 @@ private:
                 });
             }
         }
+        // Keep room for one tag, or a full frame could never confirm a new boot.
+        const uint8_t echo = previous && feedback_.needsEcho ? 1 : 0;
         Group group;
         spare_ = true;
         for (uint16_t i = 0; i < count; ++i) {
             const auto p = order[i];
-            if (append(group, {p, dataSf(p), e_.s.ceiling}, previous, false, period)) continue;
+            if (append(group, {p, dataSf(p), e_.s.ceiling}, previous, echo, false, period)) continue;
             if (access_ == Access::ROTATION) break;
             if (ds::priority(demand_[p], frame, turn_, sweep, e_.s.v8Hint).tier) spare_ = false;
         }
@@ -360,9 +361,10 @@ private:
             peer.boot = client.boot;
         }
         uint8_t next = ds::kNoHint;
-        if (e_.s.v8Hint && e_.s.traffic == Traffic::PERIODIC) {
+        if (e_.s.v8Hint) {
             const bool queued = !node.behind.empty() || (node.pending.serial && node.pending.serial != sample.serial);
-            next = queued ? 1 : !std::isfinite(node.source.next()) ? ds::kFarHint
+            next = queued ? 1 : e_.s.traffic != Traffic::PERIODIC ? ds::kNoHint
+                : !std::isfinite(node.source.next()) ? ds::kFarHint
                 : ds::hint(micros(node.anchor.start), micros(node.source.next()));
         }
         if (e_.sf.outerLoop)
@@ -390,11 +392,8 @@ private:
             if (measured) ++stats.duty.duplicates;
             return;
         }
-        // The model uses four application bytes within L for generation
-        // time. Short payloads give the selector only reception time.
-        const auto generated = sample.bytes >= kRecordHeaderBytes + sizeof(uint32_t)
-            ? uint32_t(int32_t(std::floor((sample.generatedAt - origin_) / kFrameSeconds)) + 1) : frame;
-        ds::sample(demand_[p], generated, record, hasRecord && peer.rateStream == sample.stream);
+        // The Gateway knows when it received a record, not when the application made it.
+        ds::sample(demand_[p], frame, record, hasRecord && peer.rateStream == sample.stream);
         peer.rateStream = hasRecord ? sample.stream : 0;
         freshness_[p].delivery(frame);
         // Only measurement uses the source's identity across Gateway
@@ -498,5 +497,5 @@ private:
     uint16_t cursor_ = 0;
     bool spare_ = true;  // Every Client with something to send got a slot in this frame.
     uint32_t turn_ = 0;
-    double phase_ = 0, origin_ = 0;
+    double phase_ = 0;
 };

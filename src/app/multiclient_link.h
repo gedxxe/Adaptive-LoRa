@@ -25,7 +25,9 @@ public:
     void update(uint64_t now, const RadioEvent& event, bool allowTx = true);
     MulticlientTelemetry telemetry() const;
     bool safeToRefreshDisplay(uint64_t now, uint32_t stepBudgetUs) const;
-    bool idleForDelivery() const { return phase_ == Phase::WAIT && !radio_.transmitting(); }
+    bool idleForDelivery(uint64_t now) const;
+    // One sector erase (400 ms at most by data sheet) and one record. NOT MEASURED.
+    static constexpr uint32_t kDeliveryWriteBudgetUs = 500000;
     bool searchingForBeacon(uint64_t now) const;
     void radioRestarted();
     static constexpr uint8_t kUnreachableTurns = 8;
@@ -110,6 +112,7 @@ private:
     bool answered_ = false;
     uint16_t turn_ = 0;
     uint16_t cursor_ = 0;
+    bool spare_ = true;  // Every Client with a likely sample got a slot in this frame.
     Feedback feedback_;
     demand_schedule::Client demand_[multiclient::kPopulationLimit]{};
     Peer peers_[multiclient::kPopulationLimit]{};

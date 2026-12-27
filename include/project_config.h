@@ -4,7 +4,7 @@
 #include <cstdint>
 
 namespace adaptive_lora {
-constexpr char kFirmwareVersion[] = "0.3.0-alpha.1";
+constexpr char kFirmwareVersion[] = "0.4.0-alpha.1";
 constexpr char kBuildId[] = "adaptive-lora";
 // Role record schema. Schema 1 and 2 records are still read, without a
 // regional RF profile, so they keep the radio off (docs/en/CONFIGURATION.md).

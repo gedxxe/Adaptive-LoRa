@@ -112,6 +112,7 @@ private:
     // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
     void removeAt(uint8_t index);
+    void transfer(PayloadPort& port, uint64_t now);
     Removal settle(PayloadResult result);
     void reset();
     bool durable() const { return settings_.policy == QueuePolicy::STORE_AND_FORWARD; }

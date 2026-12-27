@@ -54,6 +54,13 @@ bool MulticlientLink::searchingForBeacon(uint64_t now) const {
     return !anchored_ || (now >= anchorAt_ && now - anchorAt_ >= 2 * uint64_t(kAdaptivePeriodUs));
 }
 
+bool MulticlientLink::idleForDelivery(uint64_t now) const {
+    if (radio_.transmitting()) return false;
+    // The record is read at the slot, so the queue may change until then.
+    return phase_ == Phase::WAIT ||
+        (phase_ == Phase::CLIENT_SLOT && now + kDeliveryWriteBudgetUs + kRetuneLeadUs <= slotStart_);
+}
+
 bool MulticlientLink::safeToRefreshDisplay(uint64_t now, uint32_t budget) const {
     if (!valid_ || radio_.transmitting()) return false;
     if (config_.role == DeviceRole::CLIENT && phase_ == Phase::WAIT && searchingForBeacon(now)) return true;
@@ -200,13 +207,16 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
     else
         for (uint16_t i = 0; i < population_; ++i) order[i] = uint8_t((i + cursor_) % population_);
     uint32_t slots = 0;
-    for (uint16_t i = 0; i < population_ && beacon_.n < bf::kMaxSlots; ++i) {
+    spare_ = true;
+    for (uint16_t i = 0; i < population_; ++i) {
         const auto p = order[i];
         const bf::Entry entry{p, adaptDataSf_ ? ds::linkSf(peers_[p].link, demand_[p]) : kBaseSf, ceiling_};
         const auto air = bf::beaconAir(beacon_.n + 1, beacon_.m, echoReserve);
         const auto duration = bf::slotUs(entry);
-        if (!fitsGatewayAir(air) || bf::calendarUs(air, slots + duration) > kAdaptivePeriodUs) {
+        if (beacon_.n == bf::kMaxSlots || !fitsGatewayAir(air) ||
+            bf::calendarUs(air, slots + duration) > kAdaptivePeriodUs) {
             if (mode_ == ScheduleMode::ROTATION) break;
+            if (ds::priority(demand_[p], next.frame, uint16_t(turn_ + 1), sweep, true).tier) spare_ = false;
             continue;
         }
         beacon_.entries[beacon_.n++] = entry;
@@ -382,7 +392,7 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     if (!sameBoot) peer.lastEcho = 0;
     peer.boot = data.boot;
     if (adaptDataSf_ && event.metrics && std::isfinite(event.snr))
-        ds::linkAnswer(peer.link, event.snr, data.sf, demand.duePolls, sameBoot);
+        ds::linkAnswer(peer.link, event.snr, data.sf, demand.duePolls, sameBoot, spare_);
     ds::poll(demand, identity_.frame, turn_, true, true, data.next);
     const auto sinkAt = clockAtLeast(now);
     const auto stage = payload_.deliver({data.source, data.boot, boot_, identity_.frame, data.slot, bytes, data.size});
@@ -553,7 +563,7 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
 
 void MulticlientLink::launchData(uint64_t now) {
     phase_ = Phase::WAIT;
-    if (!payload_.pending_ || !payload_.size_) return;
+    if (!payload_.pending_) return;
     const auto& entry = beacon_.entries[slot_];
     if (!launchWindow(now, slotStart_) || radioSf_ != entry.sf || !boot_ || rotateBoot_) {
         telemetry_.clientIssue = ClientScheduleIssue::NO_DATA_TX;
@@ -563,7 +573,7 @@ void MulticlientLink::launchData(uint64_t now) {
         telemetry_.clientIssue = ClientScheduleIssue::SESSION_HOLD;
         return;
     }
-    if (payload_.size_ > entry.ceiling) {
+    if (!payload_.size_ || payload_.size_ > entry.ceiling) {
         payload_.finish(PayloadResult::NOT_ADMITTED);
         telemetry_.result = PayloadResult::NOT_ADMITTED;
         return;
@@ -577,7 +587,7 @@ void MulticlientLink::launchData(uint64_t now) {
     }
     const auto cryptoAt = clockAtLeast(now);
     const DataIdentity data{identity_, boot_, config_.nodeId, slot_, entry.sf, payload_.size_,
-                            payload_.nextSampleAt_ ? ds::hint(now, payload_.nextSampleAt_) : ds::kNoHint, confirmed_};
+                            payload_.hint(anchorStart_), confirmed_};
     uint8_t bytes[bf::kDataOverhead + 64];
     size_t length;
     const auto header = logFrame(MessageType::DATA, identity_, config_.nodeId, boot_, slot_);

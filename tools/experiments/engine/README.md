@@ -108,8 +108,8 @@ Access policies:
 | `FIXED_TDMA` | inspired | Wire v8 fixed calendar with a sync Beacon and unacknowledged DATA. Requires a fixed SF policy. |
 | `ADAPTIVE` | production | Wire v8 demand-based ordering using next-sample hints, estimated age gain and a poll revisit bound |
 
-Use `frame_format=v8`, `ADAPTIVE` and `OUTER_LOOP` to model the default
-mode. Use `ROTATION` with the same format and SF policy for Rotation Mode.
+Use `frame_format=v8`, ADAPTIVE and the SF policy OUTER_LOOP to model the
+default mode. Use ROTATION with the same format and SF policy for Rotation Mode.
 Other access policies are model comparisons. The earlier-format baseline
 still runs when `frame_format=handshake` is selected by a plan or by default.
 The `production` labels are engine metadata and also mark policies taken
@@ -117,8 +117,10 @@ from earlier firmware. They do not select a firmware build.
 
 In scheduled v8, a Client sends DATA only when it has a record.
 The Beacon carries the previous ACK and echoes tags for unconfirmed DATA.
-The frame grid is 15 s. Timing choices are inputs of the study and can
-differ from the [firmware calendar](../../../docs/en/SCHEDULED_LINK.md#schedule-timing).
+The frame grid is 15 s. The engine compiles the calendar and the selection
+rule from the firmware headers, and it knows a record's age only from its
+reception, as the Gateway does.
+[Firmware calendar](../../../docs/en/SCHEDULED_LINK.md#schedule-timing)
 Rotation with fixed link SF serves as the fixed schedule with ACKs.
 
 The held-out plan and report command are in [v8_study.py](../../v8_study.py).

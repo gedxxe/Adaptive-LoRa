@@ -129,6 +129,11 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
 
 void PayloadQueue::pump(PayloadPort& port, uint64_t now) {
     if (!active_) return;
+    transfer(port, now);
+    port.setBacklog(inFlight_ && count_ > 1);
+}
+
+void PayloadQueue::transfer(PayloadPort& port, uint64_t now) {
     if (inFlight_) {
         if (port.pending()) {
             if (port.finishedSerial() != handedSerial_) return;

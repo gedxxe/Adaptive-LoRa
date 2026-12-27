@@ -16,22 +16,23 @@ except ImportError:
 
 FRAME_US = 15_000_000
 MAX_SLOTS = 32
+MAX_ECHOES = 6
 PACKET_LIMIT = 237
 BEACON_FIXED = 28 + 7 + 16 + 64  # Header, fixed body, session identifier, signature.
 DATA_FIXED = 28 + 4 + 1 + 16     # Header, boot ID, next-sample hint, tag.
 BEACON_SF = 9
 LAUNCH_US = 60_000       # Launch window: retune 20 ms, seal 40 ms.
-VERIFY_US = 360_000      # Signature check 300 ms, margin 40 ms, retune 20 ms.
+VERIFY_US = 340_000      # Signature check 300 ms, margin 40 ms. The launch window covers the retune.
 RX_WORK_US = 60_000      # Decrypt 40 ms, hand-over to the application 20 ms.
 RETUNE_US = 20_000
 SLOT_GUARD_US = LAUNCH_US + RX_WORK_US + RETUNE_US
-TAIL_US = 300_000
+TAIL_US = 400_000        # Last DATA, hand-over and selection.
 PREPARE_US = 220_000     # Sign the next Beacon.
 
 
 def beacon_bytes(n, m=0, e=0):
     """n slots in this frame, m slots acknowledged, e tag echoes."""
-    if not (0 <= n <= MAX_SLOTS and 0 <= m <= MAX_SLOTS and 0 <= e <= m):
+    if not (0 <= n <= MAX_SLOTS and 0 <= m <= MAX_SLOTS and 0 <= e <= min(m, MAX_ECHOES)):
         raise ValueError("slot counts")
     size = BEACON_FIXED + 2 * n + math.ceil(m / 8) + 9 * e
     if size > PACKET_LIMIT:
