@@ -4,7 +4,11 @@ namespace ds = adaptive_lora::demand_schedule;
 
 class V8Scheduled {
 public:
-    V8Scheduled(Environment& env, Access access) : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA) {}
+    V8Scheduled(Environment& env, Access access)
+        : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA) {
+        for (auto& threshold : linkParams_.required) threshold += e_.s.v8ThresholdError;
+        if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = 0;
+    }
 
     static bool feasible(const Scenario& s, const SfPolicy& sf, Access access, uint64_t seed) {
         const bool fixed = access == Access::FIXED_TDMA;
@@ -49,7 +53,7 @@ private:
         uint32_t resetBoot = 0, boot = 0;
         size_t floor = 0;
         double hold = 0;
-        uint8_t probes = 0, withoutAnswer = 0;
+        uint8_t probes = 0;
         bool anchored = false, confirmed = false;
     };
     enum class RecordResult { NEW, DUPLICATE, STALE };
@@ -108,7 +112,6 @@ private:
         origin_ = seconds(first);
         firstTick_ = uint32_t(first / kAdaptivePeriodUs);
         phase_ = seconds(first % kAdaptivePeriodUs);
-        nextTick_ = firstTick_;
         turn_ = 0;
         cursor_ = 0;
         feedback_ = {};
@@ -153,7 +156,7 @@ private:
         const bf::Entry largest{0, phy::maxDataSf, e_.s.ceiling};
         while (append(worst, largest, bf::kMaxSlots, false, period)) {}
         const uint16_t sweep = uint16_t((count + std::max(1, int(worst.count)) - 1) / std::max(1, int(worst.count)));
-        if (access_ == Access::DEMAND) {
+        if (access_ == Access::ADAPTIVE) {
             ds::order(demand_.data(), count, frame, turn_, sweep, e_.s.v8Hint, order);
         } else {
             for (uint16_t p = 0; p < count; ++p) order[p] = uint8_t((p + cursor_) % count);
@@ -174,9 +177,12 @@ private:
             }
         }
         Group group;
-        for (uint16_t i = 0; i < count && group.count < bf::kMaxSlots; ++i) {
+        spare_ = true;
+        for (uint16_t i = 0; i < count; ++i) {
             const auto p = order[i];
-            if (!append(group, {p, dataSf(p), e_.s.ceiling}, previous, false, period) && access_ == Access::ROTATION) break;
+            if (append(group, {p, dataSf(p), e_.s.ceiling}, previous, false, period)) continue;
+            if (access_ == Access::ROTATION) break;
+            if (ds::priority(demand_[p], frame, turn_, sweep, e_.s.v8Hint).tier) spare_ = false;
         }
         return group;
     }
@@ -184,7 +190,7 @@ private:
     uint8_t dataSf(uint8_t p) const {
         if (!e_.sf.adaptive) return e_.nodes[p].config.sf;
         if (e_.sf.outerLoop) return ds::linkSf(peers_[p].link, demand_[p]);
-        return ds::probeSf(demand_[p], peers_[p].adr.desired, e_.s.v8SilenceSf);
+        return peers_[p].adr.desired;
     }
 
     bf::Beacon buildBeacon(const Group& group, uint32_t frame, uint8_t previous, uint32_t period) {
@@ -236,7 +242,7 @@ private:
         if (client.resetBoot != node.boot) {
             rotateBoot(client, node.boot);
             client.hold = 0;
-            client.probes = client.withoutAnswer = 0;
+            client.probes = 0;
         }
         auto& anchor = node.anchor;
         if (client.anchored && micros(packet.end - anchor.acceptedAt) >= kBeaconAnchorLifetimeUs)
@@ -292,20 +298,15 @@ private:
         auto& node = e_.nodes[p];
         auto& client = clients_[p];
         if (!hears) return;
-        // Match handshake eligibility: a scheduled sample must be waiting
-        // after Beacon processing. The fixed calendar can sample until seal.
-        const bool eligible = fixed_ || node.pending.serial;
-        const auto empty = e_.s.v8Empty && client.withoutAnswer >= e_.s.v8Empty - 1;
-        if (client.withoutAnswer != UINT8_MAX) ++client.withoutAnswer;
         const auto at = e_.launch(lattice, p, DATA_JITTER, start, kLaunchUs, start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold)) return;
         // Sample selection precedes the seal budget. Arrivals during that
         // budget may replace the latest-only queue head but not this packet.
         node.advance(e_.s, e_.measure, at - seconds(secure::cryptoTxBudgetUs));
-        const auto sample = eligible ? node.pending : Sample{};
+        const auto sample = node.pending;
         node.advance(e_.s, e_.measure, at);
         if (client.resetBoot != node.boot || node.link.absent(at) || node.link.booting(at)) return;
-        if ((!sample.serial && (fixed_ || !empty)) || sample.bytes > entry.ceiling) return;
+        if (!sample.serial || sample.bytes > entry.ceiling) return;
         const uint32_t air = bf::dataAir(sample.bytes, entry.sf);
         const bool measured = e_.measure.contains(at);
         const double stop = std::min(offAt(node, at), e_.measure.end);
@@ -315,9 +316,8 @@ private:
         if (!packet.sent()) return;
         if (measured) e_.stats.usedFromReservations += packet.duration();
         const auto last = client.attempt;
-        const bool retry = sample.serial && last.valid && last.serial == sample.serial;
+        const bool retry = last.valid && last.serial == sample.serial;
         client.attempt = {++tag_, sample.serial, frame, slot, true};
-        client.withoutAnswer = 0;
         if (fixed_) node.sent();  // The fixed reference uses unacknowledged one-shot reports.
         else if (!client.confirmed) {
             const auto shift = std::min(client.probes, kCandidateBackoffShift);
@@ -363,9 +363,10 @@ private:
         if (e_.s.v8Hint && e_.s.traffic == Traffic::PERIODIC) {
             const bool queued = !node.behind.empty() || (node.pending.serial && node.pending.serial != sample.serial);
             next = queued ? 1 : !std::isfinite(node.source.next()) ? ds::kFarHint
-                : ds::hint(micros(at), micros(node.source.next()));
+                : ds::hint(micros(node.anchor.start), micros(node.source.next()));
         }
-        ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot);
+        if (e_.sf.outerLoop)
+            ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, spare_, linkParams_);
         ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
         if (e_.sf.adaptive && !e_.sf.outerLoop) {
             auto& adr = peer.adr;
@@ -382,11 +383,9 @@ private:
         const auto result = hasRecord ? peer.accept(sample.stream, record) : RecordResult::NEW;
         if (result == RecordResult::STALE) return;
         feedback_.bits |= bf::slotBit(slot);
-        // The optional wire variant authenticates a confirmation bit in
-        // reserved DATA header byte 27. A Client sets it only after its echo.
-        if (!e_.s.v8EchoFlag || !client.confirmed) feedback_.needsEcho |= bf::slotBit(slot);
+        // DATA carries the confirmation bit set after the Client sees its echo.
+        if (!client.confirmed) feedback_.needsEcho |= bf::slotBit(slot);
         feedback_.tags[slot] = client.attempt.tag;
-        if (!sample.serial) return;
         if (result == RecordResult::DUPLICATE) {
             if (measured) ++stats.duty.duplicates;
             return;
@@ -408,7 +407,6 @@ private:
     }
 
     void frame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
-        if (lattice < nextTick_) return;
         if (fixed_ && (frame - 1) % fixedStride_) return;
         const bool measured = e_.measure.contains(t);
         const auto defer = [&] {
@@ -417,8 +415,7 @@ private:
         };
         if (!fixed_ && e_.s.v8Pace && !pacer_.ready(lattice)) return defer();
         const auto prior = frame - feedback_.frame <= UINT8_MAX ? feedback_.count : uint8_t(0);
-        const auto span = fixed_ ? 1 : e_.s.v8Span;
-        const auto period = span * kAdaptivePeriodUs;
+        constexpr auto period = kAdaptivePeriodUs;
         ++turn_;
         const auto before = Clock::now();
         const auto group = fixed_ ? fixedGroups_[((frame - 1) / fixedStride_) % fixedGroups_.size()]
@@ -443,7 +440,6 @@ private:
             return;
         }
         if (measured) ++e_.stats.sent;
-        nextTick_ = lattice + span;
         pacer_.sent(lattice, air, e_.gateway.windowUs(0), e_.gateway.limitUs(0), e_.s.txReserveUs);
         if (access_ == Access::ROTATION) cursor_ = (cursor_ + group.count) % e_.s.clients;
 
@@ -469,11 +465,8 @@ private:
             ++peers_[p].opportunity;
             freshness_[p].turn(frame, turn_);
             data(lattice, frame, entry, i, start, hears[p], radioFree, fs);
-            if (!demand_[p].answered() || demand_[p].lastAnswer != frame) {
+            if (!demand_[p].answered() || demand_[p].lastAnswer != frame)
                 ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0);
-                auto& adr = peers_[p].adr;
-                if (e_.sf.adaptive && !e_.sf.outerLoop) adr.desired = ds::silenceSf(demand_[p], adr.desired, e_.s.v8SilenceSf);
-            }
             if (measured) {
                 ++e_.stats.polled;
                 e_.stats.polledAbsent += node.link.absent(t);
@@ -499,9 +492,11 @@ private:
     std::vector<Group> fixedGroups_;
     Feedback feedback_;
     ds::Pacer pacer_;
+    ds::LinkParams linkParams_ = ds::kLink;
     uint64_t tag_ = 0;
-    uint32_t firstTick_ = 0, nextTick_ = 0, fixedStride_ = 1;
+    uint32_t firstTick_ = 0, fixedStride_ = 1;
     uint16_t cursor_ = 0;
+    bool spare_ = true;  // Every Client with something to send got a slot in this frame.
     uint32_t turn_ = 0;
     double phase_ = 0, origin_ = 0;
 };
