@@ -176,7 +176,7 @@ in [STATE](../agents/STATE.md#open-work).
 
 - Required checks for `main`: `Python tools and documents`, the four
   `Native tests` jobs, `Native tests with ASan and UBSan`,
-  `Coverage-guided fuzzing (60 s per target)`, the six `Firmware` jobs,
+  `Coverage-guided fuzzing (60 s per target)`, the five `Firmware` jobs,
   `Static analysis and workflow lint`, `Secret scan of the history` and
   `Known vulnerabilities in locked packages`.
 - Dependency graph on, then the repository variable `DEPENDENCY_GRAPH` set to

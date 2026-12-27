@@ -101,6 +101,8 @@ jobs:
           mkdir -p ci-logs
           # shellcheck disable=SC2086  # ARGS holds several options.
           pio test -e native $ARGS -v 2>&1 | tee ci-logs/native.log
+          # PlatformIO exits 0 when the filter matches no suite.
+          grep -Eq "[1-9][0-9]* test cases: " ci-logs/native.log
           if [ "$ADAPTIVE_LORA_SANITIZE" = "1" ]; then
             ldd .pio/build/native/program | tee ci-logs/runtimes.txt
             grep -q libasan ci-logs/runtimes.txt

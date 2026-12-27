@@ -116,6 +116,8 @@ jobs:
           mkdir -p ci-logs
           # shellcheck disable=SC2086  # ARGS holds several options.
           pio test -e native $ARGS -v 2>&1 | tee ci-logs/native.log
+          # PlatformIO exits 0 when the filter matches no suite.
+          grep -Eq "[1-9][0-9]* test cases: " ci-logs/native.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
