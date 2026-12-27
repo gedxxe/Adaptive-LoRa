@@ -218,7 +218,7 @@ FreshnessParams freshnessParams(Access access) {
 bool ranked(Access access) {
     return access == Access::MAX_AGE || access == Access::EDF_DEADLINE || access == Access::MAX_NORM_AGE ||
         access == Access::LRP_SKIP || access == Access::MW_PERIOD || access == Access::QUEUE_GREEDY ||
-        access == Access::WF_SILENT_LOSS;
+        access == Access::WF_SILENT_LOSS || access == Access::WF_REPLY;
 }
 
 // FRESHNESS_SILENT_LIMIT: a Client is silent after this many unanswered polls
@@ -362,7 +362,7 @@ public:
         Rotation rotation = in.rotation;
         if (access_ == Access::ROTATION || access_ == Access::ROTATION_IDLE_EXEMPT)
             return {rotation.select(kGateway, budget, in.profiles.data(), in.requests.data()), rotation};
-        if (access_ == Access::FRESHNESS_SILENT_LIMIT) return {limitSilent(in), rotation};
+        if (access_ == Access::FRESHNESS_SILENT_LIMIT || access_ == Access::WF_REPLY_LIMIT) return {limitSilent(in), rotation};
         if (access_ == Access::PRESENCE || access_ == Access::PRESENCE_NO_GROUP) return {presenceGroup(in), rotation};
         if (access_ == Access::SILENCE || access_ == Access::SILENCE_ALONE) return {silenceGroup(in), rotation};
         if (!ranked(access_))
@@ -386,7 +386,11 @@ public:
                 // H is set to the age at each answer and then stays constant. An empty
                 // Client is silent here, so age - H is the time since the last accepted DATA.
                 scores[p] = (in.answered[p] + 1.0) / (in.history[p].polls + 1.0) * age * age;
-            else scores[p] = age;
+            else if (access_ == Access::WF_REPLY) {
+                // The same index with the empty replies of WiFresh: H is the age at the
+                // last answer of any kind, p counts answers, w is the learned report rate.
+                scores[p] = replyIndex(in, p);
+            } else scores[p] = age;
         }
         std::sort(order, order + count, [&](uint8_t a, uint8_t b) {
             if (scores[a] != scores[b]) return scores[a] > scores[b];
@@ -399,6 +403,11 @@ private:
     static uint32_t waitedTurns(const SelectionInput& in, uint16_t p) {
         const auto last = in.history[p].lastTurn;
         return last ? in.turn - last : in.turn;
+    }
+
+    static double replyIndex(const SelectionInput& in, uint16_t p) {
+        const double since = in.time - (in.lastRequest[p] >= 0 ? in.lastRequest[p] : in.sessionStart - kFrameSeconds);
+        return in.filter[p].rate() * (in.answered[p] + 1.0) / (in.history[p].polls + 1.0) * since * since;
     }
 
     static double deliveryEstimate(const PositionHistory& h) { return (h.delivered + 1.0) / (h.requests + 2.0); }
@@ -443,6 +452,8 @@ private:
             const auto e = freshnessEstimate(in.history[p], in.profiles[p], resolved[p], budget, in.frame, in.turn,
                                              revisit, sweep, params_);
             index[p] = silentClient(in, p) || !std::isfinite(e.index) ? 0.0f : e.index;
+            // Every present Client answers here, so the polls alone tell who is silent.
+            if (access_ == Access::WF_REPLY_LIMIT) index[p] = in.unanswered[p] >= kSilentPolls ? 0.0f : float(replyIndex(in, p));
             forced[p] = e.forced;
             order[p] = uint8_t(p);
         }
@@ -545,6 +556,7 @@ struct Slot {
     double snr = 0;
     Sample sample;
     bool beacon = false, countedReservation = false;
+    uint32_t emptyBoot = 0;  // Boot ID of an empty reply that the Gateway heard.
 };
 
 class Scheduled {
@@ -588,13 +600,15 @@ private:
 
     bool usesPresence() const { return access_ == Access::PRESENCE || access_ == Access::PRESENCE_NO_GROUP; }
 
+    bool repliesCount() const { return access_ == Access::WF_REPLY || access_ == Access::WF_REPLY_LIMIT; }
     bool usesFilter() const { return access_ == Access::SILENCE || access_ == Access::SILENCE_ALONE; }
     bool doubted(uint16_t p) const { return usesFilter() ? input_.filter[p].doubt != 0 : input_.presence[p].lost != 0; }
 
-    void observe(uint16_t p, uint32_t boot) {
+    void observe(uint16_t p, uint32_t request, uint32_t empty) {
+        const uint32_t boot = request ? request : empty;
         const auto before = input_.filter[p];
         auto& me = input_.filter[p];
-        me.poll(input_.frame, boot, kFilter);
+        me.poll(input_.frame, boot, kFilter, e_.s.emptyReply, !request);
         if (access_ != Access::SILENCE || !boot || !before.boot || before.boot == boot || !before.doubt) return;
         for (uint16_t q = 0; q < e_.s.clients; ++q)
             if (q != p) input_.filter[q].supplyReturned(before.heard, before.doubt, input_.frame, me.up, kFilter);
@@ -739,7 +753,7 @@ private:
             if (member < roster.count && p == slots[member].position) {
                 auto& slot = slots[member++];
                 slot.snr = snr;
-                slot.beacon = accepted && node.pending.serial;
+                slot.beacon = accepted && (node.pending.serial || e_.s.emptyReply);
                 slot.boot = node.boot;
                 auto& peer = peers_[p];
                 ++peer.opportunity;
@@ -765,9 +779,9 @@ private:
             const double start = beacon.end + seconds(roster.requestStart(k));
             plan.slots[k] = request(lattice, start, roster.nodes[k].requestSf, slots[k], fs);
             auto& peer = peers_[slots[k].position];
-            peer.silent = plan.slots[k].boot ? 0 : uint8_t(std::min(255, peer.silent + 1));
+            peer.silent = plan.slots[k].boot || slots[k].emptyBoot ? 0 : uint8_t(std::min(255, peer.silent + 1));
             input_.unanswered[slots[k].position] = peer.silent;
-            if (usesFilter()) observe(slots[k].position, plan.slots[k].boot);
+            if (usesFilter()) observe(slots[k].position, plan.slots[k].boot, slots[k].emptyBoot);
             if (usesPresence()) believe(slots[k].position, plan.slots[k].boot, polledBefore[k]);
             if (measured) {
                 ++e_.stats.polled;
@@ -800,6 +814,22 @@ private:
         dataRounds(lattice, grant.end, plan, slots, heardGrant, measured, countGrant, fs);
     }
 
+    // An empty reply has the size and the slot of a Request and starts no DATA.
+    void emptyReply(uint32_t lattice, double start, double at, uint8_t rsf, Slot& slot) {
+        const auto p = slot.position;
+        auto& node = e_.nodes[p];
+        const auto packet = transmit(node.air, e_.measure, at, requestAir(rsf), std::min(node.nextReset, e_.measure.end),
+                                     node.stats.txSeconds, e_.s.txReserveUs);
+        e_.stats.duty.request += e_.measure.overlap(packet.start, packet.end);
+        if (!packet.complete || packet.end >= e_.nextGatewayRestart() ||
+            !receiveWindow(micros(packet.end), micros(start), requestAir(rsf)) ||
+            !heard(e_.seed, lattice, p, REQUEST_RX, rsf, slot.snr)) return;
+        slot.emptyBoot = node.boot;
+        input_.lastRequest[p] = lattice * kFrameSeconds;
+        if (repliesCount()) input_.answered[p] = std::min(input_.history[p].polls, input_.answered[p] + 1.0f);
+        if (rsf > requestSfFor(input_.profiles[p])) peers_[p].hold = kRequestBoostHold;
+    }
+
     Assignment request(uint32_t lattice, double start, uint8_t rsf, Slot& slot, FrameStats& fs) {
         const auto p = slot.position;
         Assignment result{0, 0, input_.profiles[p]};
@@ -808,7 +838,11 @@ private:
         const double at = e_.launch(lattice, p, REQUEST_JITTER, start, kLaunchUs, start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end) return result;
         node.advance(e_.s, e_.measure, at);
-        if (slot.boot != node.boot || !node.pending.serial) return result;
+        if (slot.boot != node.boot) return result;
+        if (!node.pending.serial) {
+            if (e_.s.emptyReply) emptyReply(lattice, start, at, rsf, slot);
+            return result;
+        }
         const auto txBudget = clientFrameTxUs(node.pending.bytes);
         if (!node.air.reserveFrame(micros(at), txBudget, kAdaptivePeriodUs, e_.s.txReserveUs)) return result;
         slot.countedReservation = e_.measure.contains(at);
@@ -892,7 +926,7 @@ private:
         adr.deliveredOpportunity = peers_[p].opportunity;
         adr.deliveredSf = assignment.sf;
         input_.history[p].delivery(input_.frame);
-        if (usesFilter()) input_.filter[p].delivery(input_.frame, uint16_t(slot.sample.serial), kFilter);
+        if (usesFilter() || repliesCount()) input_.filter[p].delivery(input_.frame, uint16_t(slot.sample.serial), kFilter);
         input_.answered[p] = std::min(input_.history[p].polls, input_.answered[p] + 1.0f);
         input_.lastAccepted[p] = packet.end;
         if (slot.sample.serial > node.acceptedSerial) {

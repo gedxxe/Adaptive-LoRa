@@ -51,17 +51,20 @@ struct ClientFilter {
         return {{stay, waiting - (1 - waiting) * std::expm1(-rate() * g), up + g}, {std::max(0.0f, all - stay), fresh, v}, all};
     }
 
-    void poll(uint32_t frame, uint32_t bootSeen, const FilterParams& p) {
+    // With `replies` a powered Client answers every poll that it hears, also without a
+    // sample; `empty` marks such an answer.
+    void poll(uint32_t frame, uint32_t bootSeen, const FilterParams& p, bool replies = false, bool empty = false) {
         const auto f = forecast(frame, p);
         const float g = float(frame - lastPoll), q = link();
         waitingOn -= (1 - waitingOn) * std::expm1(-rate() * g);
         lastPoll = frame;
+        const float asks = replies ? 1 : waitingOn;  // Share of the powered states that answer.
         if (bootSeen) {
             const bool same = boot == bootSeen;
             if (same) {
                 // The sample of this Request waited since an unknown poll: the
                 // expected count over all arrival times that end in this answer.
-                const float met = missed / std::max(1e-6f, waitingOn) + 1;
+                const float met = missed / std::max(1e-6f, asks) + 1;
                 const float keep = std::exp(-met / p.forget);
                 answered = answered * keep + 1;
                 asked = asked * keep + met;
@@ -72,12 +75,23 @@ struct ClientFilter {
             boot = bootSeen;
             heard = frame;
             doubt = 0;
-            on = waiting = waitingOn = 1;
+            on = 1;
+            waiting = waitingOn = empty ? 0 : 1;
             up = float(frame - bootFrame);
             missed = 0;
+            if (empty) return;
             const float keep = 1 - 1 / p.forget;
             requests = requests * keep + 1;
             delivered *= keep;
+            return;
+        }
+        if (replies) {
+            missed += 1;
+            const float ls = f.stay.mass * (1 - q), lb = f.back.mass * (1 - q), sum = std::max(1e-9f, ls + lb);
+            waiting = (ls * f.stay.waiting + lb * f.back.waiting) / sum;
+            up = (ls * f.stay.up + lb * f.back.up / 2) / sum;
+            on = sum / (sum + 1 - f.on);
+            if (!doubt && on < 0.5f) doubt = frame;
             return;
         }
         const float silent = 1 - waitingOn * q;

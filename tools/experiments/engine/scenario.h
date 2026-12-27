@@ -52,7 +52,7 @@ enum class Access {
     ROTATION_IDLE_EXEMPT, FRESHNESS_IDLE_EXEMPT,
     MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR, DUTY_ADR_CALENDAR,
     LRP_SKIP, MW_PERIOD, QUEUE_GREEDY, FRESHNESS_SILENT_LIMIT, WF_SILENT_LOSS,
-    PRESENCE, PRESENCE_NO_GROUP, SILENCE, SILENCE_ALONE
+    PRESENCE, PRESENCE_NO_GROUP, SILENCE, SILENCE_ALONE, WF_REPLY, WF_REPLY_LIMIT
 };
 struct AccessPolicy { const char* name; const char* implementation; Access id; };
 constexpr AccessPolicy kAccessPolicies[] = {
@@ -77,6 +77,8 @@ constexpr AccessPolicy kAccessPolicies[] = {
     // Iteration 089 candidate, for the model only.
     {"PRESENCE", "inspired", Access::PRESENCE}, {"PRESENCE_NO_GROUP", "inspired", Access::PRESENCE_NO_GROUP},
     {"SILENCE", "inspired", Access::SILENCE}, {"SILENCE_ALONE", "inspired", Access::SILENCE_ALONE},
+    {"WF_REPLY", "adapted", Access::WF_REPLY},
+    {"WF_REPLY_LIMIT", "adapted", Access::WF_REPLY_LIMIT},
 };
 
 template <typename Policy, size_t N>
@@ -98,6 +100,7 @@ struct Scenario {
     uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{};
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
     bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{}, silenceMetrics{};
+    bool emptyReply{};  // A Client without a sample answers its poll with an empty Request.
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
     uint32_t txReserveUs{};
@@ -362,6 +365,7 @@ Scenario parseScenario(const std::string& path) {
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;
     s.silenceMetrics = integer(file.take("silence_metrics", "0"), "silence_metrics", 0, 1) != 0;
+    s.emptyReply = integer(file.take("empty_reply", "0"), "empty_reply", 0, 1) != 0;
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 
