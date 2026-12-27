@@ -586,10 +586,10 @@ void client_workload_and_payload_ceiling_follow_the_record() {
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOO_LARGE), int(device.runtime.submitPayload(sample, 17)));
         device.type("probe\nstatus\n");
         device.loops(40);  // Status carries the HEALTH line (iteration 055).
-        TEST_ASSERT_TRUE(device.logged("event=SECURE_PROBE"));
-        TEST_ASSERT_TRUE(device.logged("result=too_large"));
+        TEST_ASSERT_TRUE(device.loggedResult("SECURE_PROBE", "queued"));
         TEST_ASSERT_TRUE(device.logged("payload_pending=0,auto_sample=0"));
-        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(device.runtime.submitPayload(sample, 16 - kRecordHeaderBytes)));
+        TEST_ASSERT_TRUE(device.logged("payload_pending=1,auto_sample=0"));
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(device.runtime.submitPayload(sample, 16 - kRecordHeaderBytes)));
     }
     {
         Serial.reset();

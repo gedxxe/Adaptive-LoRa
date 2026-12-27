@@ -177,13 +177,19 @@ private:
         }
         // Keep room for one tag, or a full frame could never confirm a new boot.
         const uint8_t echo = previous && feedback_.needsEcho ? 1 : 0;
+        const auto hasPriority = [&](uint8_t p) {
+            return ds::priority(demand_[p], frame, turn_, sweep, e_.s.v8Hint).tier != 0;
+        };
         Group group;
         spare_ = true;
         for (uint16_t i = 0; i < count; ++i) {
             const auto p = order[i];
             if (append(group, {p, dataSf(p), e_.s.ceiling}, previous, echo, false, period)) continue;
-            if (access_ == Access::ROTATION) break;
-            if (ds::priority(demand_[p], frame, turn_, sweep, e_.s.v8Hint).tier) spare_ = false;
+            if (access_ == Access::ROTATION) {
+                spare_ = std::none_of(order + i, order + count, hasPriority);
+                break;
+            }
+            if (spare_ && hasPriority(p)) spare_ = false;
         }
         return group;
     }

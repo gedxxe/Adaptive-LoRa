@@ -13,6 +13,7 @@ namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
     static void putFrameAtWrap(MulticlientLink& link) { link.nextFrame_ = UINT32_MAX; }
     static demand_schedule::Client* demand(MulticlientLink& link) { return link.demand_; }
+    static bool spare(const MulticlientLink& link) { return link.spare_; }
 };
 }
 
@@ -123,6 +124,31 @@ void first_firmware_order_matches_shared_selection() {
     demand_schedule::order(input, 128, 1, 1, (128 + maxSlots - 1) / maxSlots, true, expected);
     for (uint8_t i = 0; i < roster.n; ++i)
         TEST_ASSERT_EQUAL_UINT8(expected[i], roster.entries[i].position);
+}
+
+void rotation_checks_priority_past_the_first_omitted_client() {
+    constexpr uint16_t population = 32;
+    for (const bool due : {false, true}) {
+        LinkPair pair(1, nullptr, nullptr, population, nullptr, ScheduleMode::ROTATION);
+        pair.tick();  // Open a session before populating demand.
+        auto& gateway = *pair.gateway().link;
+        auto* demand = MulticlientLinkTestAccess::demand(gateway);
+        for (uint16_t p = 0; p < population; ++p) {
+            demand[p].flags = demand_schedule::Client::kKnownDue;
+            demand[p].nextDue = 2;
+        }
+        if (due) demand[population - 1].nextDue = 1;
+        pair.runUntil(bf::kRestartHoldUs + 1000000);
+
+        TEST_ASSERT_EQUAL_UINT(1, pair.history.size());
+        const auto& packet = pair.history.front();
+        bf::Beacon beacon;
+        TEST_ASSERT_TRUE(bf::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
+        TEST_ASSERT_EQUAL_UINT8(21, beacon.n);
+        for (uint8_t slot = 0; slot < beacon.n; ++slot)
+            TEST_ASSERT_EQUAL_UINT8(slot, beacon.entries[slot].position);
+        TEST_ASSERT_EQUAL(!due, MulticlientLinkTestAccess::spare(gateway));
+    }
 }
 
 void client_counts_failed_beacons_but_ignores_peer_data() {
@@ -431,6 +457,7 @@ int main() {
     RUN_TEST(simultaneous_new_boots_wait_for_omitted_echoes);
     RUN_TEST(first_firmware_order_matches_shared_selection);
     RUN_TEST(gateway_renews_epoch_before_frame_wrap);
+    RUN_TEST(rotation_checks_priority_past_the_first_omitted_client);
     RUN_TEST(client_counts_failed_beacons_but_ignores_peer_data);
     RUN_TEST(client_airtime_refusal_preserves_sample_and_applies_sampler_hint);
     RUN_TEST(hint_counts_from_the_beacon_start);

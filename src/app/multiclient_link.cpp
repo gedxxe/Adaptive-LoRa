@@ -207,6 +207,9 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
         ds::order(demand_, population_, next.frame, uint16_t(turn_ + 1), sweep, true, order);
     else
         for (uint16_t i = 0; i < population_; ++i) order[i] = uint8_t((i + cursor_) % population_);
+    const auto hasPriority = [&](uint8_t p) {
+        return ds::priority(demand_[p], next.frame, uint16_t(turn_ + 1), sweep, true).tier != 0;
+    };
     uint32_t slots = 0;
     spare_ = true;
     for (uint16_t i = 0; i < population_; ++i) {
@@ -216,8 +219,11 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
         const auto duration = bf::slotUs(entry);
         if (beacon_.n == bf::kMaxSlots || !fitsGatewayAir(air) ||
             bf::calendarUs(air, slots + duration) > kAdaptivePeriodUs) {
-            if (mode_ == ScheduleMode::ROTATION) break;
-            if (ds::priority(demand_[p], next.frame, uint16_t(turn_ + 1), sweep, true).tier) spare_ = false;
+            if (mode_ == ScheduleMode::ROTATION) {
+                spare_ = std::none_of(order + i, order + population_, hasPriority);
+                break;
+            }
+            if (spare_ && hasPriority(p)) spare_ = false;
             continue;
         }
         beacon_.entries[beacon_.n++] = entry;
