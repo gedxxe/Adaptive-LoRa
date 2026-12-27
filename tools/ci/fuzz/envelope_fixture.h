@@ -47,10 +47,17 @@ public:
         std::memcpy(roster.echoes[0].tag, data.bytes + data.length - secure::tagBytes, beacon_frame::kTagEchoBytes);
         FUZZ_CHECK(gateway.sealSpan({session, 9}, roster, feedback.bytes, feedback.length));
         FUZZ_CHECK(client.verifySpan(feedback.bytes, feedback.length, epoch));
+
+        const uint8_t fullSample[64] = {1, 2, 3};
+        auto& open = packets[3];
+        open.name = "open";
+        const DataIdentity openIdentity{{session, 10}, boot, 2, beacon_frame::v9::kReservedOpenBase,
+            multiclient::kControlSf, sizeof(fullSample), 255, true, true};
+        FUZZ_CHECK(client.sealSpanData(openIdentity, fullSample, open.bytes, open.length));
     }
 
     SecureLink gateway, client;
-    Packet packets[3];
+    Packet packets[4];
 
 private:
     const DeviceConfig gatewayConfig_ = device(DeviceRole::GATEWAY);

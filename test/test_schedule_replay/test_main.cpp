@@ -7,9 +7,11 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <Arduino.h>
 #include <unity.h>
+#include "../support/link_pair.h"
 #include "../support/schedule_replay.h"
 
 using namespace adaptive_lora;
@@ -17,16 +19,83 @@ using namespace adaptive_lora::test;
 
 namespace {
 using Fields = std::map<std::string, std::string>;
+uint32_t number(const Fields& fields, const char* name);
 
 Fields parse(const std::string& line) {
     Fields fields;
-    for (size_t at = 0; at < line.size();) {
+    const auto prefix = line.rfind("LOG ", 0) == 0 ? line.find("event=") : 0;
+    for (size_t at = prefix; at < line.size();) {
         const auto end = std::min(line.find(',', at), line.size());
         const auto split = line.find('=', at);
         if (split < end) fields[line.substr(at, split - at)] = line.substr(split + 1, end - split - 1);
         at = end + 1;
     }
     return fields;
+}
+
+unsigned replaySpans(std::istream& log, uint16_t gateway) {
+    std::unique_ptr<SpanScheduleReplay> rule;
+    const regulatory::Profile* profile = nullptr;
+    uint32_t begun = 0, session = 0, beacon = 0;
+    uint16_t population = 0;
+    bool adaptiveSf = true;
+    unsigned spans = 0;
+    for (std::string line; std::getline(log, line);) {
+        const auto fields = parse(line);
+        const auto event = fields.find("event");
+        if (event == fields.end()) continue;
+        const auto& name = event->second;
+        if (name == "SCHEDULE_CONFIG") {
+            TEST_ASSERT_EQUAL_STRING("adaptive", fields.at("scheduler").c_str());
+            population = uint16_t(number(fields, "registered_count"));
+            adaptiveSf = !fields.count("sf_policy") || fields.at("sf_policy") == "DATA_SNR";
+        } else if (name == "RF_PROFILE") {
+            for (const auto& candidate : regulatory::kProfiles)
+                if (candidate.name == fields.at("profile")) profile = &candidate;
+        } else if (name == "V9_SESSION" && fields.at("result") == "started") {
+            begun = number(fields, "session");
+        } else if (name == "V9_BEACON_TX" && fields.at("result") == "sent") {
+            const auto next = number(fields, "session");
+            if (next != session) {
+                TEST_ASSERT_EQUAL_UINT_MESSAGE(begun, next, "Capture must include V9_SESSION started");
+                TEST_ASSERT_TRUE(population && population <= multiclient::kPopulationLimit);
+                TEST_ASSERT_NOT_NULL(profile);
+                rule.reset(new SpanScheduleReplay(population, uint8_t(number(fields, "ceiling")), adaptiveSf,
+                    regulatory::accessRules(*profile, true), regulatory::accessRules(*profile, false)));
+                session = next;
+            }
+            beacon = number(fields, "frame_id");
+            rule->start(beacon, number(fields, "frames"), number(fields, "entries"), number(fields, "slots"));
+            ++spans;
+        } else if (name == "V9_SLOT" || name == "V9_DATA_RX") {
+            TEST_ASSERT_NOT_NULL(rule);
+            TEST_ASSERT_EQUAL_UINT(session, number(fields, "session"));
+            TEST_ASSERT_EQUAL_UINT(beacon, number(fields, "beacon_frame"));
+            SlotResult r;
+            r.valid = name == "V9_DATA_RX";
+            const auto& result = fields.at("result");
+            bool spare = false, accepts = false, backlog = false;
+            if (r.valid) {
+                r.confirmed = number(fields, "confirmed");
+                r.fresh = number(fields, "fresh");
+                r.boot = number(fields, "client_boot");
+                r.stream = number(fields, "stream");
+                r.record = uint16_t(number(fields, "record"));
+                r.next = uint8_t(number(fields, "next"));
+                r.snr = std::strtof(fields.at("snr_db").c_str(), nullptr);
+                accepts = result == "accepted" || result == "persisted" || result == "record_duplicate";
+                backlog = number(fields, "backlog");
+            } else {
+                TEST_ASSERT_TRUE(result == "unanswered" || result == "not_heard");
+                r.heard = result == "unanswered";
+                spare = number(fields, "spare");
+            }
+            const auto position = multiclient::registryPosition(uint16_t(number(fields, "source_id")), gateway);
+            rule->observe(number(fields, "frame_id"), number(fields, "slot"), position, number(fields, "sf"), spare,
+                          r, accepts, backlog);
+        }
+    }
+    return spans;
 }
 uint32_t number(const Fields& fields, const char* name) {
     const auto found = fields.find(name);
@@ -94,9 +163,46 @@ std::ifstream open() {
 
 void logged_slot_tables_follow_the_schedule() {
     auto log = open();
+    bool v9 = false;
+    for (std::string line; std::getline(log, line);) {
+        if (line.find("event=V9_BEACON_TX,") != std::string::npos) { v9 = true; break; }
+    }
+    log.clear();
+    log.seekg(0);
+    if (v9) {
+        const auto spans = replaySpans(log, 1);
+        std::printf("REPLAY,spans=%u,differences=0\n", spans);
+        TEST_ASSERT_GREATER_THAN_UINT(3, spans);
+        return;
+    }
     const auto frames = replay(log, 1);
     std::printf("REPLAY,frames=%u,differences=0\n", frames);
     TEST_ASSERT_GREATER_THAN_UINT(3, frames);
+}
+
+void recorded_v9_answers_build_the_same_span_tables() {
+    LinkPair net(3, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr,
+                 0, nullptr, ScheduleMode::ADAPTIVE);
+    net.snrDb = -8;
+    std::stringstream recording;
+    recording << "event=RF_PROFILE,profile=US_FCC_15_249\n"
+                 "event=SCHEDULE_CONFIG,registered_count=3,scheduler=adaptive,sf_policy=DATA_SNR\n";
+    net.serialCapture = [&](size_t node, const std::string& bytes) { if (!node) recording << bytes; };
+    uint16_t records = 0;
+    while (net.now < 24 * uint64_t(span_schedule::kFrameUs)) {
+        for (unsigned p = 0; p < 3; ++p) {
+            auto& port = *net.client(p).port;
+            if (port.pending()) continue;
+            uint8_t sample[8]{};
+            put32(sample, p + 1);
+            put16(sample + 4, ++records);
+            port.setNextSampleAt(net.now + span_schedule::kFrameUs * (p + 1));
+            TEST_ASSERT_TRUE(port.submit(sample, sizeof(sample)) == SubmitResult::QUEUED);
+        }
+        net.tick();
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(5, net.clientDataTx);
+    TEST_ASSERT_GREATER_THAN_UINT(3, replaySpans(recording, 1));
 }
 }  // namespace
 
@@ -105,5 +211,6 @@ void tearDown() {}
 int main() {
     UNITY_BEGIN();
     RUN_TEST(logged_slot_tables_follow_the_schedule);
+    RUN_TEST(recorded_v9_answers_build_the_same_span_tables);
     return UNITY_END();
 }

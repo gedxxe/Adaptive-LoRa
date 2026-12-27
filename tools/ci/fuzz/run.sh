@@ -9,7 +9,7 @@ OUT=${1:?usage: run.sh OUT SECONDS}
 SECONDS_EACH=${2:?usage: run.sh OUT SECONDS}
 shift 2
 if [ "$#" -eq 0 ]; then
-    set -- frame_codec role_record console envelope credentials
+    set -- frame_codec role_record console envelope credentials span_beacon span_data
 fi
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:abort_on_error=1}"
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1:halt_on_error=1}"

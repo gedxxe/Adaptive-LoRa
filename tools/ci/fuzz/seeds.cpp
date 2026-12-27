@@ -105,6 +105,32 @@ int main(int argc, char** argv) {
     fuzz::EnvelopeFixture envelope;
     for (const auto& packet : envelope.packets)
         ok &= save(dir + "/envelope/" + packet.name, packet.bytes, packet.length);
+    for (unsigned i : {1u, 3u}) {
+        const auto& packet = envelope.packets[i];
+        ok &= save(dir + "/span_data/" + packet.name, packet.bytes, packet.length);
+    }
+    namespace v9 = beacon_frame::v9;
+    v9::Beacon span;
+    uint8_t body[kRadioPacketLimit];
+    auto size = v9::encode(span, body, sizeof(body));
+    ok &= size && save(dir + "/span_beacon/empty", body, size);
+    span.frames = 32;
+    span.ceiling = 64;
+    span.n = span.count[0] = 4;
+    for (uint8_t i = 0; i < span.n; ++i) {
+        span.entries[i] = {i, uint8_t(7 + i), span.ceiling};
+        span.every[i] = 1;
+    }
+    span.ackBack = 32;
+    span.m = v9::kMaxSlots;
+    span.bitmap.set(v9::kMaxSlots - 1);
+    span.o = 1;
+    span.open[0] = {127, 31};
+    span.e = 2;
+    span.echoes[0].slot = v9::kMaxSlots - 1;
+    span.echoes[1].slot = v9::kMaxSlots;
+    size = v9::encode(span, body, sizeof(body));
+    ok &= size && save(dir + "/span_beacon/repeats-and-feedback", body, size);
 
     const fuzz::CredentialFixture clientKeys(client, 2);
     const fuzz::CredentialFixture gatewayKeys(gateway, 2);

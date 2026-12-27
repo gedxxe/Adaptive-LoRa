@@ -13,14 +13,49 @@ import unittest
 
 from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, check, config_check, evaluate, gateway_frames,
                               instruments, known_repeats, main, peak_airtime, physical_airtime_evidence, reliability_checks,
-                              revisit_check, slot_checks)
-from capture_join import main as join_main
+                              revisit_check, slot_checks, span_launch_windows, span_schedule_check, span_spacing, tx_events)
+from capture_join import fields, main as join_main
+import model_span_frame as span
 from regional_profiles import NO_DUTY_LIMIT, PROFILES
 
 FIXTURES = Path(__file__).parent / "fixtures" / "bench"
 
 
 class AcceptanceTests(unittest.TestCase):
+    def test_wire9_span_timing_checks_repeats_open_counts_and_spacing(self):
+        body = span.SpanBeacon(32, (((0, 9, 1),), ()))
+        air = span.beacon_us(1, 2, repeats=1)
+        lines = [f"event=V9_BEACON_TX,result=sent,session=1,frame_id=4,entries=1,slots=2,frames=2,"
+                 f"ceiling=32,ack_back=0,ack_slots=0,open_acks=0,echoes=0,airtime_us={air}"]
+        for offset, (_, _, count) in enumerate(span.span_calendar(body)):
+            lines += [f"event=V9_SLOT,result=unanswered,session=1,beacon_frame=4,frame_id={4 + offset},"
+                      f"slot={offset},source_id=2,sf=9,spare=0",
+                      f"event=V9_OPEN,session=1,beacon_frame=4,frame_id={4 + offset},slots={count},authenticated=0"]
+        self.assertGreater(span_spacing(air, (3_600_000_000, 36_000_000)), 2)
+        lines += [lines[0].replace("frame_id=4", "frame_id=6")]
+
+        def score(raw, rules=(None, None)):
+            logs = {"gateway": [fields(line) for line in raw], "client": []}
+            return span_schedule_check(logs, tx_events(logs, wire=9), [2], rules)
+
+        self.assertEqual("PASS", score(lines).status)
+        self.assertIn("Beacon spacing", score(lines, ((3_600_000_000, 36_000_000), None)).detail)
+        wrong_air = [lines[0].replace(f"airtime_us={air}", "airtime_us=1"), *lines[1:]]
+        self.assertIn("Beacon dimensions or airtime", score(wrong_air).detail)
+        wrong_open = [*lines[:2], lines[2].replace("slots=", "slots=1"), *lines[3:]]
+        self.assertIn("open slot timing or identity", score(wrong_open).detail)
+
+        logs = {"gateway": [fields(line) for line in lines], "client": []}
+        transmissions = tx_events(logs, wire=9)
+        windows = {}
+        span_schedule_check(logs, transmissions, [2], (None, None), windows)
+        first = 10_000_000
+        starts = [(row, first + i * 2 * span.FRAME_US) for i, row in enumerate(transmissions["gateway"])]
+        data = {"event": "V9_DATA_TX", "session": "1", "frame_id": "5", "sequence": "1"}
+        edge = first + span.FRAME_US + span.frame.VERIFY_US + span.CLOCK_GUARD_US // 2
+        self.assertEqual("PASS", span_launch_windows([*starts, (data, edge)], windows).status)
+        self.assertEqual("FAIL", span_launch_windows([*starts, (data, edge - 40_000)], windows).status)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
