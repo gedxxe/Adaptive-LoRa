@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The Python model of the wire-v9 span against the firmware constants and known values."""
+import random
 import re
 import unittest
 from pathlib import Path
@@ -43,6 +44,36 @@ class SpanFrameModel(unittest.TestCase):
                          [span.FRAME_US, span.MIN_FRAMES, span.MAX_FRAMES, span.MAX_SLOTS, span.MAX_FRAME_SLOTS, span.RESERVED, span.MAX_OPEN_ACKS, span.MAX_ECHOES])
         self.assertIn("(40 + frames + 10 * n + back.slots + open + 7) / 8", source)
         self.assertEqual(span.CLOCK_GUARD_US, 48_000)
+
+
+class SpanBeaconModel(unittest.TestCase):
+    def test_cpp_vector_and_calendar(self):
+        vector = bytes.fromhex("064f880312007fc03a50206000200200010203040506074108090a0b0c0d0e0f")
+        beacon = span.SpanBeacon(
+            32, (((0, 7), (127, 10)), ((0, 8),), ()), 16, (1, 0, 1), ((0, 1), (15, 1)),
+            ((2, bytes(range(8))), (65, bytes(range(8, 16)))),
+        )
+        self.assertEqual(span.encode_span(beacon), vector)
+        self.assertEqual(span.decode_span(vector), beacon)
+        self.assertEqual(span.span_calendar(beacon),
+                         ((1_078_304, 2_619_616, 6), (340_000, 1_299_488, 8), (340_000, 639_424, 9)))
+        for cut in range(len(vector)):
+            with self.assertRaises(ValueError):
+                span.decode_span(vector[:cut])
+        for index, invalid in ((0, 0x80), (1, 0x10), (2, 0), (3, 0xFF), (4, 0x17),
+                               (13, 0x21), (14, 1), (23, 2), (23, 0x42)):
+            with self.subTest(index=index, invalid=invalid), self.assertRaises(ValueError):
+                span.decode_span(vector[:index] + bytes([invalid]) + vector[index + 1:])
+
+    def test_random_round_trips(self):
+        rng = random.Random(9042)
+        for _ in range(300):
+            table = tuple(tuple((p, rng.randrange(7, 11)) for p in rng.sample(range(128), rng.randrange(4)))
+                          for _ in range(rng.randrange(2, 17)))
+            ack = tuple(rng.randrange(2) for _ in range(rng.randrange(65)))
+            open_acks = tuple((i // 2, i) for i in range(rng.randrange(32)))
+            beacon = span.SpanBeacon(rng.randrange(1, 65), table, 16, ack, open_acks)
+            self.assertEqual(span.decode_span(span.encode_span(beacon)), beacon)
 
 
 if __name__ == "__main__":
