@@ -105,7 +105,7 @@ readings. The [plan](tools/v8_study.py) of the study was committed before the ru
   younger without a transmit-time limit. The calendar is then 1.03 to 1.75 times as old,
   and 3.27 and 4.42 times with 128 Clients and a queue of eight records.
 - **It does not win** at a limit of 1 %. The fixed calendar is younger there, at 0.65 to
-  0.91 times the age, because it can use slots between sync Beacons. With 128 Clients all on it
+  0.91 times the age, mostly because it can use slots between sync Beacons. With 128 Clients all on it
   delivers 77.9 % of the records and Adaptive Mode 41.9 %. It confirms nothing, and it
   needs known links and a fixed set of Clients. With drifting links the difference to
   ALOHA is inconclusive. Of the six hypotheses

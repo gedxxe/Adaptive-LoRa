@@ -5,6 +5,7 @@ import json
 from math import log
 from pathlib import Path
 import re
+from statistics import fmean
 import tempfile
 import unittest
 
@@ -127,6 +128,19 @@ class V8TablesTest(unittest.TestCase):
         for cell in ("64-walk", "64-burst"):
             self.assertIn("{:.2f} [{:.2f}, {:.2f}]".format(*self.ratio(cell, "fixed-sf")),
                           page.replace(" times as old", ""))
+
+    def test_gated_calendar(self):
+        page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8")
+        for cell in v8_study.DUTY_CELLS:
+            with self.subTest(cell=cell):
+                ages = " | ".join(v8_tables.number(fmean(self.rows[cell, arm, seed]["age/T"] for seed in v8_study.SEEDS))
+                                  for arm in ("adaptive", "fixed-tdma", "fixed-tdma-gated"))
+                ratios = " | ".join("{:.3f} [{:.3f}, {:.3f}]".format(*self.ratio(cell, arm))
+                                    for arm in ("fixed-tdma", "fixed-tdma-gated"))
+                self.assertIn(f"| {v8_tables.name(cell)} | {ages} | {ratios} |", page)
+        for cell in ("16-duty", "16-duty-on"):
+            self.assertIn("{:.3f} [{:.3f}, {:.3f}]".format(*self.ratio(cell, "fixed-tdma-gated", "fixed-sf")),
+                          " ".join(page.split()))
 
     def test_longest_waits_of_the_bound_claim(self):
         plan = json.loads((ROOT / "tools/experiments/claims.json").read_text(encoding="utf-8"))

@@ -23,8 +23,8 @@ of its two modes, were 1.38 to 54.3 times as old as with Adaptive Mode. The smal
 points to the frame, Beacon pacing and SF rule as contributors. Without a transmit-time limit a fixed
 calendar that knows the best SF of each link was 1.03 to 1.75 times as old, and 3.27 and
 4.42 times with 128 Clients and a queue. At a limit of 1 % this calendar was younger, at
-0.65 to 0.91 times the age, because it can use slots between sync Beacons. It has no
-confirmation and no joining. Of the six planned hypotheses three were supported, two were refuted and one was partly
+0.65 to 0.91 times the age. Its slots between sync Beacons explain this with 64 and 128
+Clients and most of it with 16. It has no confirmation and no joining. Of the six planned hypotheses three were supported, two were refuted and one was partly
 supported. Performance on
 air is NOT MEASURED.
 
@@ -678,6 +678,23 @@ than the fast Clients need. It is then 3.27 and 4.42 times as old.
 0.82 and 0.91 times the age for 16 Clients and 0.65 to 0.86 times for 64 and 128. Its
 Clients know their slots beforehand and use them also in the frames without a Beacon.
 In Adaptive Mode a frame without a Beacon has no slot table, so it carries no DATA.
+The gated control is the same calendar with DATA only in frames with a Beacon:
+
+| Clients, scenario | Adaptive | Fixed TDMA | Fixed TDMA, Beacon-gated | Fixed TDMA / Adaptive | Beacon-gated / Adaptive |
+|---|---:|---:|---:|---:|---:|
+| 16, 1 %, all on | 0.726 | 0.593 | 0.706 | 0.824 [0.798, 0.851] | 0.975 [0.962, 0.989] |
+| 64, 1 %, all on | 0.809 | 0.664 | 1.11 | 0.825 [0.807, 0.842] | 1.377 [1.361, 1.392] |
+| 128, 1 %, all on | 1.13 | 0.728 | 1.50 | 0.649 [0.628, 0.671] | 1.332 [1.309, 1.355] |
+| 16, 1 %, on and off | 1.31 | 1.17 | 1.28 | 0.906 [0.894, 0.917] | 0.988 [0.981, 0.995] |
+| 64, 1 %, on and off | 1.50 | 1.28 | 1.75 | 0.856 [0.846, 0.866] | 1.168 [1.160, 1.175] |
+| 128, 1 %, on and off | 2.00 | 1.35 | 2.17 | 0.683 [0.666, 0.700] | 1.090 [1.075, 1.105] |
+
+With 64 and 128 Clients the gated calendar is older than Adaptive Mode, so the advantage
+of the calendar comes from the slots between the Beacons. With 16 Clients these slots
+explain most of it, but the gated calendar is still 1 to 2 % younger. The calendar knows the
+SFs. Against Adaptive Mode with the same fixed SFs the difference is inconclusive, 0.995
+[0.988, 1.001] and 0.990 [0.978, 1.003]. The calendar also has a shorter Beacon. The study does
+not separate the two.
 
 **Against ALOHA.** The factor is 1.31 to 4.43 except with drifting links. There some
 links fall below the threshold of SF10 for long times, which dominates the mean of
