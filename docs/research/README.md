@@ -7,13 +7,13 @@
 
 A small LoRa network can save the cost of a multichannel gateway if one board with
 a single half-duplex radio takes its place. Such a Gateway cannot receive two
-packets at once or while it sends, so time slots are needed, and their control
+packets at once or while it sends. Time slots avoid both losses, but their control
 packets can take most of the airtime. This report describes a TDMA scheme for up
 to 128 Clients with two packet types. In each 15 s frame one signed Beacon assigns
 up to 32 slots with their spreading factor (SF) and acknowledges the previous
 frame. Each Client answers with one encrypted packet that also announces its next
 sample. The Gateway ranks the Clients by age and by announced or learned demand,
-serves every Client within a proven number of frames, spaces its Beacons under a
+serves every Client within a proven number of sent frames, spaces its Beacons under a
 transmit-time limit, and corrects the SNR thresholds of its SF rule by proven
 losses.
 
@@ -25,7 +25,8 @@ Clients and 2.2 to 73 with 64 or 128 Clients (95 % lower bound at least 3 in 21)
 fixed calendar that knows the best SF of each link was 5 to 42 % older in most
 scenarios, 0.4 % younger with random reports, and 2 % younger with 16 Clients at a
 limit of 1 %. Three of the six planned hypotheses failed, in one or two scenarios
-each. Performance on air is NOT MEASURED.
+each. The report gives the steps from here to a small industrial trial. Performance on
+air is NOT MEASURED.
 
 ## 1. Introduction
 
@@ -114,10 +115,10 @@ No result here has the last two classes.
    it does not.
 4. **A way from the model to a small industrial trial.** The firmware for a
    board of about 20 US dollars and the model use the same code for packet sizes,
-   calendar, selection and SF. The log of a Gateway can be replayed on a host and has to give the same
-   slot tables. The comparison with other designs follows a plan committed before the
-   run, with single ablations of the parts and the cases in which the design does not
-   win. [Section 10](#10-from-the-model-to-an-industrial-trial) gives the steps to the
+   calendar, selection and SF. The log of a Gateway can be replayed
+   on a host and has to give the same slot tables. The comparison with other designs
+   follows a plan committed before the run, with single ablations of the parts and the
+   cases in which the design does not win. [Section 10](#10-from-the-model-to-an-industrial-trial) gives the steps to the
    trial. None of them has been done yet.
 
 We found no other LoRa network with one half-duplex radio at the gateway in which a
@@ -536,8 +537,8 @@ for one tag echo, and run again with new seeds. Both runs give the same six verd
 | ALOHA | None. Each sample is sent once at a random time. | The largest that any Client needs | None |
 | Earlier format | Registry order with Request, Grant, four bitmaps and repeats in the frame | Rule of the earlier firmware | In the frame |
 
-Fixed TDMA is a strong reference: it spends almost nothing on control and knows
-the links, which no installer does exactly.
+Fixed TDMA spends almost nothing on control and knows the links at the start, which no
+installer does exactly. It has no acknowledgment and no repeat.
 
 Every design gets the same samples, power, links and channel draws in a seed, and
 the seed is the unit of the analysis: 40 pairs, seeds 9200 to 9239. The test is a
@@ -725,6 +726,18 @@ for which an idle Client, a lost packet and a Client without power looked the
 same. One byte in a DATA packet costs at most one LoRa symbol block, and Clients
 that cannot announce are handled by the learned rate.
 
+**Acknowledgments under a transmit-time limit.** Metin et al. [25] measured threshold
+ALOHA over LoRa under a duty limit. The data were fresher when the gateway sent no
+feedback. Two things differ here. The Beacon has to go out for the slot table, with
+or without acknowledgments. The bitmap adds 4 B to a Beacon with 32 slots, 20 ms of
+923 ms, and the spacing at 1 % stays 105 s (`ANALYTICAL`). A Client that keeps only its
+newest record also sends that record in the slot of a repeat, so the repeat does not
+delay a newer sample. With a queue it does. Their result still speaks for a design
+without feedback where all Clients fit one frame: at 1 % with 16 Clients the calendar
+without acknowledgments gives younger data in Table 3. No arm of the study removes the
+acknowledgment alone, so its effect on the age is not isolated. Its purpose is that a
+record is not lost.
+
 **Transfer.** The idea does not need this hardware. Any half-duplex star network
 in which a poll costs much more than one byte could use the same frame. The
 numbers hold for SF7 to SF10 at 125 kHz and 32 B only.
@@ -753,8 +766,9 @@ channel and one Gateway. Three steps lead there. None has been done yet.
    each Client, the recovery after power returns and the work of installation.
    The limits for a useful network are agreed with the operator before the start.
 
-With these data the comparison in [Section 2](#what-is-new) can be completed. Four
-of the single-radio designs in it have measured deliveries, and this one does not.
+With these data the comparison in [Section 2](#what-is-new) can be completed. Three
+of the single-radio designs in it, [13], [15] and [16], have measured deliveries, and
+this one does not.
 The transmit profile must be permitted at the site.
 
 | Topic | State |
