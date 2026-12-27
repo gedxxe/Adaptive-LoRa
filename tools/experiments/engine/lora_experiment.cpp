@@ -29,6 +29,8 @@ struct Node {
     AirtimeAccountant air;
     ClientStats stats;
     Sample pending;
+    std::vector<Sample> behind;  // Behind the head of the FIFO.
+    uint64_t numbers = 0;
     Anchor anchor;
     uint32_t boot = 1, receipt = 0;
     uint64_t acceptedSerial = 0;
@@ -45,7 +47,8 @@ struct Node {
 
     void reset(const Scenario& s, double t) {
         air.configure(s.clientRules, micros(t));
-        pending = Sample{};
+        if (!s.keepSample) pending = Sample{}, behind.clear();
+        numbers = 0;
         lastReset = stats.pendingRestart = t;
         nextReset = nextTime(t, resets.exponential(resetMean));
         for (const auto& o : link.off()) if (o.second > t) { nextReset = o.second; break; }
@@ -63,8 +66,25 @@ struct Node {
     void advance(const Scenario& s, const Measure& measure, double through) {
         while (std::min(source.next(), nextReset) <= through && std::min(source.next(), nextReset) < measure.end) {
             if (nextReset <= source.next()) reset(s, nextReset);
-            else pending = generate(measure);
+            else {
+                auto sample = generate(measure);
+                // Without power the source goes on, but it may not replace the kept sample.
+                if (s.keepSample && link.absent(sample.generatedAt)) continue;
+                if (!s.queueDepth) pending = sample;
+                else if (!pending.serial || behind.size() + 1 < s.queueDepth) {
+                    sample.number = ++numbers;
+                    if (pending.serial) behind.push_back(sample);
+                    else pending = sample;
+                }
+            }
         }
+    }
+
+    void sent() {
+        pending = Sample{};
+        if (behind.empty()) return;
+        pending = behind.front();
+        behind.erase(behind.begin());
     }
 
     bool acceptBeacon(const Scenario& s, size_t session, uint32_t lattice, double start, double end) {
@@ -136,6 +156,10 @@ public:
             const auto length = [&](double mean) { return mean * (0.5 + rng.unit()); };
             // Start at a random point of the cycle.
             double t = -rng.unit() * (s.machineUpS + s.machineDownS);
+            if (s.powerPattern != PowerPattern::RANDOM) {
+                off[g] = patternOff(rng);
+                continue;
+            }
             while (t < measure.end) {
                 const double from = t + length(s.machineUpS), until = from + length(s.machineDownS);
                 if (until > 0) off[g].emplace_back(std::max(0.0, from), until);
@@ -147,13 +171,78 @@ public:
             auto own = off[k % s.machineGroups];
             Stream boot(seed, MACHINE_BOOT, p);
             for (auto& o : own) o.second += boot.unit() * s.bootSpreadS;
+            if (s.powerPattern != PowerPattern::RANDOM) separate(own);
             nodes[p].nextReset = own.empty() ? kNever : own.front().second;
-            nodes[p].link.power(std::move(own));
+            const double delay = s.bootDelayMinS + Stream(seed, BOOT_DELAY, p).unit() * (s.bootDelayMaxS - s.bootDelayMinS);
+            nodes[p].link.power(std::move(own), delay);
+        }
+        if (s.ghosts) {
+            std::vector<std::pair<double, uint16_t>> order;
+            for (uint16_t i = 0; i < s.clients; ++i) order.emplace_back(Stream(seed, GHOST_MEMBER, i).unit(), i);
+            std::sort(order.begin(), order.end());
+            for (uint16_t k = 0; k < s.ghosts; ++k) {
+                auto& node = nodes[order[k].second];
+                node.link.power({{0, kNever}});
+                node.nextReset = kNever;
+            }
+        }
+        for (uint16_t i = 0; i < s.clients; ++i) {
+            if (!s.rateShare || Stream(seed, RATE_MEMBER, i).unit() >= s.rateShare) continue;
+            auto at = s.rateChangesS;
+            if (s.rateChangeAtReturn)
+                for (const auto& o : nodes[i].link.off()) if (o.second < kNever) at.push_back(o.second);
+            nodes[i].source.changeRate(std::move(at), s.rateFactor, Stream(seed, RATE_PHASE, i).unit());
         }
         for (auto& node : nodes) {
             node.stats.off = &node.link.off();
             node.stats.back.assign(node.link.off().size(), -1);
         }
+    }
+
+    // Losses of power of one machine, in order of time.
+    std::vector<std::pair<double, double>> patternOff(Stream& rng) const {
+        std::vector<std::pair<double, double>> off;
+        const auto add = [&](double from, double until) {
+            if (until > 0 && from < measure.end) off.emplace_back(std::max(0.0, from), until);
+        };
+        constexpr double day = 86400;
+        if (s.powerPattern == PowerPattern::FIXED) {
+            const double cycle = s.machineUpS + s.machineDownS;
+            for (double t = -rng.unit() * cycle; t < measure.end; t += cycle) add(t + s.machineUpS, t + cycle);
+        } else if (s.powerPattern == PowerPattern::FLAP) {
+            for (double t = 0;;) {
+                const double from = t + rng.exponential(day / s.flapsPerDay);
+                if (from >= measure.end) break;
+                t = from + s.flapMinS + rng.unit() * (s.flapMaxS - s.flapMinS);
+                add(from, t);
+            }
+        } else if (s.powerPattern == PowerPattern::COINCIDE) {
+            // Off at a common time, back after 0.1 to 1.9 mean times, at the latest in this cycle.
+            const double cycle = s.machineUpS + s.machineDownS;
+            for (double t = 0; t < measure.end; t += cycle) {
+                const double from = t + s.machineUpS / 2 + rng.unit() * s.machineSpreadS;
+                add(from, std::min(from + s.machineDownS * (0.1 + 1.8 * rng.unit()), t + cycle));
+            }
+        } else {
+            double from = 0;
+            for (unsigned d = 0; d * day < measure.end; ++d) {
+                if ((d + s.startDay) % 7 >= 5) continue;
+                add(from, d * day + s.shiftOnS + rng.unit() * s.machineSpreadS);
+                from = d * day + s.shiftOffS + rng.unit() * s.machineSpreadS;
+            }
+            if (from < measure.end) add(from, kNever);
+        }
+        return off;
+    }
+
+    // The boot spread can pass the next loss. Then the two losses are one.
+    static void separate(std::vector<std::pair<double, double>>& off) {
+        std::vector<std::pair<double, double>> joined;
+        for (const auto& o : off) {
+            if (!joined.empty() && o.first <= joined.back().second) joined.back().second = std::max(joined.back().second, o.second);
+            else joined.push_back(o);
+        }
+        off = std::move(joined);
     }
 
     void advanceLinks(double t) {
@@ -767,6 +856,7 @@ private:
                     for (const auto& o : node.link.off()) if (o.second <= t) on = o.second;
                     node.stats.longestWait = std::max(node.stats.longestWait, t - std::max(node.stats.lastPoll, on));
                 }
+                if (e_.s.powerDetail && e_.s.machineGroups) node.stats.waited(node.stats.lastPoll, t, e_.measure.from);
                 node.stats.lastPoll = t;
                 if (e_.sf.adaptive) expireAdrProbe(peer.adr, peer.opportunity);
             }
@@ -926,7 +1016,7 @@ private:
         adr.deliveredOpportunity = peers_[p].opportunity;
         adr.deliveredSf = assignment.sf;
         input_.history[p].delivery(input_.frame);
-        if (usesFilter() || repliesCount()) input_.filter[p].delivery(input_.frame, uint16_t(slot.sample.serial), kFilter);
+        if (usesFilter() || repliesCount()) input_.filter[p].delivery(input_.frame, uint16_t(slot.sample.number), kFilter);
         input_.answered[p] = std::min(input_.history[p].polls, input_.answered[p] + 1.0f);
         input_.lastAccepted[p] = packet.end;
         if (slot.sample.serial > node.acceptedSerial) {
@@ -970,7 +1060,7 @@ private:
                     if (node.boot != slot.boot || !e_.control(slot.position, lattice, slot.snr, BITMAP_RX + round, EXTRA_BITMAP_LOSS + round)) continue;
                     if (delivered & bit) {
                         node.receipt = input_.frame;
-                        if (node.pending.serial == slot.sample.serial) node.pending = Sample{};
+                        if (node.pending.serial == slot.sample.serial) node.sent();
                         heardGrant &= ~bit;
                     } else if (next & bit) heardSchedule |= bit;
                 }
@@ -1197,9 +1287,15 @@ int mainCommand(int argc, char** argv) {
         silence.finish();
     }
     if (scenario.machineGroups) {
-        CsvFile power(out, "power.csv", kPowerHeader);
-        writePowerReport(env.measure, env.nodes, env.stats, power);
+        if (scenario.powerDetail)
+            for (auto& node : env.nodes) node.stats.waited(node.stats.lastPoll, env.measure.end, env.measure.from);
+        const auto header = std::string(kPowerHeader) + (scenario.powerDetail ? kPowerDetailHeader : "");
+        CsvFile power(out, "power.csv", header.c_str());
+        writePowerReport(env.measure, env.nodes, env.stats, power, scenario.powerDetail);
         power.finish();
+        CsvFile list(out, "power_clients.csv", kPowerClientHeader, scenario.powerDetail);
+        if (scenario.powerDetail) writePowerClients(env.measure, env.nodes, list);
+        list.finish();
     }
     if (scenario.requestBoostMetrics) {
         CsvFile boost(out, "request_boost.csv", kRequestBoostHeader);

@@ -19,6 +19,7 @@ enum Purpose : uint64_t {
     EXTRA_BEACON_LOSS = 48, EXTRA_GRANT_LOSS, EXTRA_BITMAP_LOSS = 52,
     BEACON_JITTER = 64, REQUEST_JITTER, GRANT_JITTER, DATA_JITTER = 68, BITMAP_JITTER = 72,
     LEASE_DELAY = 80, ABSENT_MEMBER, MACHINE_MEMBER, MACHINE_POWER, MACHINE_BOOT,
+    GHOST_MEMBER, RATE_MEMBER, RATE_PHASE, SEQUENCE_JUMP, BOOT_DELAY,
 };
 
 struct Stream {
@@ -81,7 +82,7 @@ ClientConfig configureClient(const Scenario& s, const SfPolicy& policy, uint64_t
 }
 
 struct Sample {
-    uint64_t serial = 0;
+    uint64_t serial = 0, number = 0;  // The number is what the record header carries.
     double generatedAt = 0;
     uint8_t bytes = 0;
 };
@@ -91,7 +92,7 @@ public:
     Source(const Scenario& s, uint64_t seed, uint16_t client, double period)
         : scenario_(s), period_(period), horizon_(s.hours * kSecondsPerHour),
           arrivals_(seed, ARRIVAL, client), transitions_(seed, BURST, client),
-          payloads_(seed, BYTES, client), delay_(seed, ALOHA_DELAY, client) {
+          payloads_(seed, BYTES, client), delay_(seed, ALOHA_DELAY, client), jumps_(seed, SEQUENCE_JUMP, client) {
         if (s.traffic == Traffic::PERIODIC) next_ = Stream(seed, PHASE, client).unit() * period;
         else {
             if (s.traffic == Traffic::BURSTY) change_ = nextTime(0, transitions_.exponential(s.burstOffS));
@@ -106,13 +107,38 @@ public:
         const auto choices = unsigned(scenario_.payloadMax - scenario_.payloadMin) + 1;
         const auto bytes = uint8_t(scenario_.payloadMin + unsigned(payloads_.unit() * choices));
         next_ = following(now);
-        return {++serial_, now, bytes};
+        if (scenario_.jumpsPerDay && jumps_.unit() < scenario_.jumpsPerDay * period_ / 86400) serial_ += scenario_.jumpSize;
+        ++serial_;
+        return {serial_, serial_, now, bytes};
+    }
+
+    // From each of these times on, the period is multiplied by the factor, then again not, and so on.
+    void changeRate(std::vector<double> at, double factor, double phase) {
+        changes_ = std::move(at), factor_ = factor, phase_ = phase;
+        next_ = redrawn(0, next_);
     }
 
     double alohaDelay() { return delay_.unit() * period_; }
 
 private:
+    double periodAt(double now) const {
+        return (std::upper_bound(changes_.begin(), changes_.end(), now) - changes_.begin()) % 2 ? period_ * factor_ : period_;
+    }
+
+    double redrawn(double now, double next) {
+        for (;;) {
+            const auto change = std::upper_bound(changes_.begin(), changes_.end(), now);
+            if (change == changes_.end() || *change >= next) return next;
+            now = *change;
+            next = nextTime(now, scenario_.traffic == Traffic::PERIODIC ? phase_ * periodAt(now)
+                                                                        : arrivals_.exponential(periodAt(now)));
+        }
+    }
+
     double following(double now) {
+        if (!changes_.empty())
+            return redrawn(now, nextTime(now, scenario_.traffic == Traffic::PERIODIC ? periodAt(now)
+                                                                                     : arrivals_.exponential(periodAt(now))));
         if (scenario_.traffic == Traffic::PERIODIC) return nextTime(now, period_);
         if (scenario_.traffic == Traffic::POISSON) return nextTime(now, arrivals_.exponential(period_));
         for (;;) {
@@ -127,8 +153,10 @@ private:
 
     const Scenario& scenario_;
     const double period_, horizon_;
-    Stream arrivals_, transitions_, payloads_, delay_;
+    Stream arrivals_, transitions_, payloads_, delay_, jumps_;
     double next_ = 0, change_ = kNever;
+    std::vector<double> changes_;
+    double factor_ = 1, phase_ = 0;
     bool on_ = false;
     uint64_t serial_ = 0;
 };
@@ -146,11 +174,16 @@ public:
 
     // The Client is off in [from, until): no packet passes in either direction.
     void remove(double from, double until) { absentFrom_ = from; absentUntil_ = until; }
-    void power(std::vector<std::pair<double, double>> off) { off_ = std::move(off); }
+    void power(std::vector<std::pair<double, double>> off, double bootDelay = 0) { off_ = std::move(off), bootDelay_ = bootDelay; }
     const std::vector<std::pair<double, double>>& off() const { return off_; }
     bool absent(double t) const {
         if (t >= absentFrom_ && t < absentUntil_) return true;
         for (const auto& o : off_) if (t >= o.first && t < o.second) return true;
+        return false;
+    }
+
+    bool booting(double t) const {
+        if (bootDelay_) for (const auto& o : off_) if (t >= o.second && t < o.second + bootDelay_) return true;
         return false;
     }
 
@@ -165,7 +198,7 @@ public:
         }
         const bool blocked = t < blockUntil_ || (prolonged_ && t >= s.blockStartS && t - s.blockStartS < s.blockMeanS);
         margin_ = base_ - (bad_ ? s.gilbertDepth : 0) - (blocked ? s.blockDepth : 0);
-        if (absent(t)) margin_ = kAbsentSnr;
+        if (absent(t) || booting(t)) margin_ = kAbsentSnr;
     }
 
     double snr(uint64_t seed, uint16_t client, uint32_t frame) const {
@@ -175,6 +208,7 @@ public:
 private:
     double base_;
     std::vector<std::pair<double, double>> off_;  // Without power in [first, second).
+    double bootDelay_ = 0;
     Stream walk_, gilbert_, blockStarts_, blockTimes_;
     const double walkStep_;
     const bool prolonged_;
