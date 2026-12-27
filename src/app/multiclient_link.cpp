@@ -565,12 +565,15 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     const bool sameSession = previous.session == next.session;
     bool continuous = anchored_ && sameSession;
     bool stale = next.session < security_.sessionFloor() || next.session < previous.session;
+    uint64_t reference = start;
     if (continuous) {
         stale = stale || next.frame <= previous.frame;
         if (!stale) {
             const auto gap = uint64_t(next.frame - previous.frame) * kAdaptivePeriodUs;
             const auto expected = anchorStart_ + gap;
             const auto tolerance = beaconToleranceUs(gap);
+            // Launch jitter is allowed in this frame but cannot move the grid forward.
+            reference = std::min(start, expected + tolerance - kBeaconToleranceUs);
             if (start > expected + tolerance) stale = true;
             else if (start + tolerance < expected) {
                 // An unconfirmed anchor may have been a delayed copy. Use the
@@ -599,7 +602,7 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     security_.acceptEpoch(epoch);
     anchored_ = true;
     identity_ = next;
-    anchorStart_ = start;
+    anchorStart_ = continuous ? reference : start;
     anchorAt_ = at;
     beaconGapUs_ = continuous && start > lastBeaconStart_ ? start - lastBeaconStart_ : 0;
     lastBeaconStart_ = start;
@@ -654,7 +657,7 @@ void MulticlientLink::launchData(uint64_t now) {
     }
     const auto cryptoAt = clockAtLeast(now);
     const DataIdentity data{identity_, boot_, config_.nodeId, slot_, entry.sf, payload_.size_,
-                            payload_.hint(anchorStart_), confirmed_};
+                            payload_.hint(lastBeaconStart_), confirmed_};
     uint8_t bytes[bf::kDataOverhead + 64];
     size_t length;
     if (!security_.sealData(data, payload_.bytes_, bytes, length)) {

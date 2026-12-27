@@ -18,6 +18,7 @@ struct MulticlientLinkTestAccess {
         const auto& entry = link.beacon_.entries[0];
         return link.slotStart_ + bf::dataAir(entry.ceiling, entry.sf) + kLaunchUs;
     }
+    static uint64_t reference(const MulticlientLink& link) { return link.anchorStart_; }
     static bool spare(const MulticlientLink& link) { return link.spare_; }
 };
 }
@@ -80,6 +81,30 @@ void search_and_display_follow_an_observed_beacon_pace() {
         TEST_ASSERT_TRUE(link.safeToRefreshDisplay(second + kAdaptivePeriodUs + 3000000, 1000));
         TEST_ASSERT_FALSE(link.safeToRefreshDisplay(second + 2 * kAdaptivePeriodUs - 1000, 1000));
     }
+}
+
+void beacon_reference_tracks_drift_but_not_launch_jitter() {
+    constexpr uint64_t start = 4 * uint64_t(kAdaptivePeriodUs);
+    constexpr uint64_t drift = kAdaptivePeriodUs / (1000000 / kClockDriftPpm);
+    for (const int direction : {-1, 1}) {
+        BeaconClock clock;
+        auto& link = *clock.pair.client().link;
+        const uint64_t gap = direction < 0 ? kAdaptivePeriodUs - drift : kAdaptivePeriodUs + drift;
+        clock.deliver(1, start);
+        clock.deliver(2, start + gap + kBeaconLaunchUs);
+        TEST_ASSERT_LESS_OR_EQUAL_UINT64(start + kAdaptivePeriodUs + drift, MulticlientLinkTestAccess::reference(link));
+        clock.deliver(3, start + 2 * gap);
+        clock.deliver(4, start + 3 * gap + kBeaconLaunchUs);
+        TEST_ASSERT_EQUAL_UINT32(4, link.telemetry().frame);
+    }
+
+    BeaconClock late;
+    auto& link = *late.pair.client().link;
+    late.deliver(1, start + 2 * kBeaconToleranceUs);
+    late.deliver(2, start + kAdaptivePeriodUs);
+    TEST_ASSERT_EQUAL_UINT64(start + kAdaptivePeriodUs, MulticlientLinkTestAccess::reference(link));
+    late.deliver(3, start + 2 * kAdaptivePeriodUs);
+    TEST_ASSERT_EQUAL_UINT32(3, link.telemetry().frame);
 }
 
 void submit(PairNode& client, uint16_t number = 1) {
@@ -565,6 +590,7 @@ int main() {
     RUN_TEST(search_and_display_follow_an_observed_beacon_pace);
     RUN_TEST(crc_failure_counts_as_an_unanswered_poll);
     RUN_TEST(unusable_packets_count_as_unanswered_polls);
+    RUN_TEST(beacon_reference_tracks_drift_but_not_launch_jitter);
     RUN_TEST(client_airtime_refusal_preserves_sample_and_applies_sampler_hint);
     RUN_TEST(hint_counts_from_the_beacon_start);
     RUN_TEST(record_made_after_the_beacon_uses_its_slot);
