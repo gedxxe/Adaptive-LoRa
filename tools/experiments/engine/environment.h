@@ -87,6 +87,7 @@ struct Sample {
     double generatedAt = 0;
     uint8_t bytes = 0;
     uint32_t stream = 0;  // Boot in which it was taken.
+    uint8_t sends = 0;    // Sends so far of an arm without acknowledgment.
 };
 
 class Source {

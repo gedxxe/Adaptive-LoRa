@@ -99,7 +99,7 @@ struct Scenario {
     std::string id;
     // Every field starts at zero; parseScenario() assigns each from its key.
     uint16_t clients{};
-    uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{}, fixedLinkStep{};
+    uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{}, fixedLinkStep{}, alohaSends = 1, fixedRepeats{};
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
     bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{}, silenceMetrics{};
     bool v8{};
@@ -119,6 +119,8 @@ struct Scenario {
     bool powerDetail{};
     bool countRefused{};                                // The record number counts samples that a full queue refused.
     unsigned queueDepth{};                              // 0: only the newest sample waits.
+    bool newestFirst{};                                 // Arms without ACK send the newest record first.
+    bool alohaSlotted{};
     bool keepSample{};                                  // The waiting sample survives a loss of power.
     double bootDelayMinS{}, bootDelayMaxS{};            // From power-on until a Beacon can be used.
     double jumpsPerDay{};
@@ -136,7 +138,7 @@ struct Scenario {
     double walkSigma{}, gilbertEnter{}, gilbertExit{}, gilbertDepth{};
     Blockage blockage{};
     double blockStartS{}, blockRate{}, blockMeanS{}, blockShare{}, blockDepth{};
-    double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever;
+    double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever, alohaGapS = 60;
     std::vector<double> gatewayRestarts;
     double energyTxMa{}, energyRxMa{}, energyV{};
     bool energy{};
@@ -361,6 +363,8 @@ void parsePower(ScenarioFile& file, Scenario& s) {
     s.powerDetail = integer(file.take("power_detail", "0"), "power_detail", 0, 1) != 0;
     s.keepSample = integer(file.take("keep_sample", "0"), "keep_sample", 0, 1) != 0;
     s.queueDepth = unsigned(integer(file.take("queue_depth", "0"), "queue_depth", 0, 64));
+    s.newestFirst = integer(file.take("newest_first", "0"), "newest_first", 0, 1) != 0;
+    if (s.newestFirst && !s.queueDepth) invalid("newest_first", "needs a queue_depth above 0");
     s.countRefused = integer(file.take("count_refused", "0"), "count_refused", 0, 1) != 0;
     const auto d = split(file.take("boot_delay", "0:0"), ':');
     if (d.size() != 2) invalid("boot_delay");
@@ -449,6 +453,10 @@ Scenario parseScenario(const std::string& path) {
     s.captureDb = real(file.take("capture_db", "6"), "capture_db", 0, kMaxDb);
     const auto alohaDelay = file.take("aloha_delay_max_s", "period");
     if (alohaDelay != "period") s.alohaDelayMaxS = real(alohaDelay, "aloha_delay_max_s");
+    s.alohaSends = uint8_t(integer(file.take("aloha_sends", "1"), "aloha_sends", 1, 16));
+    s.alohaGapS = real(file.take("aloha_gap_s", "60"), "aloha_gap_s", 1, 86400);
+    s.alohaSlotted = integer(file.take("aloha_slotted", "0"), "aloha_slotted", 0, 1) != 0;
+    s.fixedRepeats = uint8_t(integer(file.take("fixed_repeats", "0"), "fixed_repeats", 0, 15));
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;

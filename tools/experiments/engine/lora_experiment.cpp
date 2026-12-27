@@ -8,6 +8,7 @@
 #include <array>
 #include <chrono>
 #include <queue>
+#include <unordered_set>
 #include <utility>
 
 namespace experiment {
@@ -34,6 +35,7 @@ struct Node {
     Anchor anchor;
     uint32_t boot = 1, receipt = 0;
     uint64_t acceptedSerial = 0;
+    std::unordered_set<uint64_t> delivered;  // Used with newest_first.
     bool absent = false;
 
     Node(const Scenario& s, const SfPolicy& policy, uint64_t seed, uint16_t position)
@@ -72,13 +74,57 @@ struct Node {
                 sample.stream = boot;
                 // Without power the source goes on, but it may not replace the kept sample.
                 if (s.keepSample && link.absent(sample.generatedAt)) continue;
-                if (!s.queueDepth) pending = sample;
-                else if (sample.number = ++numbers; !pending.serial || behind.size() + 1 < s.queueDepth) {
-                    if (pending.serial) behind.push_back(sample);
-                    else pending = sample;
-                } else if (!s.countRefused) --numbers;
+                store(s, sample);
             }
         }
+    }
+
+    void store(const Scenario& s, Sample sample) {
+        if (!s.queueDepth) {
+            pending = sample;
+            return;
+        }
+        sample.number = ++numbers;
+        // A record that waits only for a repeat makes room for a new one.
+        if (pending.serial && behind.size() + 1 >= s.queueDepth) {
+            if (pending.sends) sent();
+            else {
+                const auto it = std::find_if(behind.begin(), behind.end(), [](const Sample& x) { return x.sends != 0; });
+                if (it != behind.end()) behind.erase(it);
+            }
+        }
+        if (!pending.serial) pending = sample;
+        else if (behind.size() + 1 < s.queueDepth) behind.push_back(sample);
+        else if (!s.countRefused) --numbers;
+    }
+
+    // Next record of an arm without ACK: first the ones never sent, then those with a repeat left.
+    Sample next(bool newestFirst) const {
+        Sample best = pending;
+        for (const auto& x : behind)
+            if (!x.sends == !best.sends ? newestFirst : !x.sends) best = x;
+        return best;
+    }
+
+    // Counts a send. The record leaves the queue after the last one.
+    void countSend(uint64_t serial, unsigned limit) {
+        auto* record = &pending;
+        for (auto& x : behind) if (x.serial == serial) record = &x;
+        if (record->serial == serial && ++record->sends >= limit) finish(serial);
+    }
+
+    // A record leaves the queue wherever it stands.
+    void finish(uint64_t serial) {
+        if (pending.serial == serial) return sent();
+        for (auto it = behind.begin(); it != behind.end(); ++it) if (it->serial == serial) { behind.erase(it); return; }
+    }
+
+    // True for the first acceptance of a record. Only newest first can deliver a record after a newer one.
+    bool distinct(const Scenario& s, uint64_t serial) {
+        if (s.newestFirst) return delivered.insert(serial).second;
+        if (serial <= acceptedSerial) return false;
+        acceptedSerial = serial;
+        return true;
     }
 
     void sent() {
@@ -894,6 +940,8 @@ public:
             add({node.source.next(), EventKind::ARRIVAL, p});
             add({node.nextReset, EventKind::RESET, p});
         }
+        syncStride_ = uint32_t(adaptive_lora::demand_schedule::Pacer::spacingFrames(
+            bf::beaconAir(0, 0, 0), e_.gateway.windowUs(0), e_.gateway.limitUs(0), e_.s.txReserveUs));
     }
 
     void run() {
@@ -902,6 +950,7 @@ public:
             const double until = std::min(e_.measure.end, t + kFrameSeconds);
             e_.advanceLinks(t);
             FrameStats fs;
+            if (e_.s.alohaSlotted && lattice % syncStride_ == 0) sync(lattice, t);
             while (!events_.empty() && events_.top().at < until) {
                 const auto event = events_.top();
                 events_.pop();
@@ -924,42 +973,112 @@ private:
             case EventKind::RESET:
                 node.reset(e_.s, event.at);
                 add({node.nextReset, EventKind::RESET, event.position});
+                if (e_.s.newestFirst && node.pending.serial) startChain(event.position, event.at);
                 return;
             case EventKind::ARRIVAL: {
-                const auto sample = node.generate(e_.measure);
-                add({sample.generatedAt + node.source.alohaDelay(), EventKind::LAUNCH, event.position, node.boot, sample});
+                auto sample = node.generate(e_.measure);
+                if (e_.s.newestFirst) {
+                    if (!node.link.absent(sample.generatedAt)) {
+                        node.store(e_.s, sample);
+                        startChain(event.position, sample.generatedAt);
+                    }
+                    add({node.source.next(), EventKind::ARRIVAL, event.position});
+                    return;
+                }
+                newest_[event.position] = sample.serial;
+                for (; sample.sends < e_.s.alohaSends; ++sample.sends)
+                    add({start(event.position, sample.generatedAt + sample.sends * e_.s.alohaGapS + node.source.alohaDelay()),
+                         EventKind::LAUNCH, event.position, node.boot, sample});
                 add({node.source.next(), EventKind::ARRIVAL, event.position});
                 return;
             }
             case EventKind::LAUNCH:
-                if (event.boot == node.boot && signal.packet.end <= event.at) launch(event, lattice, fs);
+                if (event.boot != node.boot) return;
+                if (e_.s.newestFirst) return chain(event, lattice, fs);
+                if (e_.s.alohaSends > 1 && newest_[event.position] != event.sample.serial) return;  // A newer sample replaces it.
+                if (signal.packet.end <= event.at) launch(event, lattice, fs);
                 return;
             case EventKind::FINISH:
                 if (signal.serial != event.sample.serial || signal.session != e_.gatewayRestarts || !signal.captured || !signal.decoded) return;
                 if (e_.measure.contains(signal.packet.start)) {
                     ++e_.stats.dataRx;
-                    ++e_.stats.firstRx;
+                    if (!event.sample.sends) ++e_.stats.firstRx;
                 }
                 ++fs.dataRx;
+                if ((e_.s.alohaSends > 1 || e_.s.newestFirst) && !node.distinct(e_.s, event.sample.serial)) {
+                    if (e_.measure.contains(signal.packet.start)) ++e_.stats.duty.duplicates;
+                    return;
+                }
                 ++fs.distinct;
                 e_.stats.deliver(e_.measure, node.stats, node.config.deadline, event.sample.generatedAt, event.sample.bytes, event.at);
                 return;
         }
     }
 
-    void launch(const Event& event, uint32_t lattice, FrameStats& fs) {
+    // With newest_first one chain of launches serves the queue of a Client. A new record starts it again.
+    // Each launch takes the record that is next at that time.
+    void startChain(uint16_t p, double at) {
+        base_[p] = at;
+        continueChain(p, at, ++chain_[p]);
+    }
+    void continueChain(uint16_t p, double now, uint64_t id) {
+        auto& node = e_.nodes[p];
+        Sample token;
+        token.serial = id;
+        add({start(p, std::max(now, base_[p] + node.source.alohaDelay())), EventKind::LAUNCH, p, node.boot, token});
+    }
+    void chain(Event event, uint32_t lattice, FrameStats& fs) {
+        const auto p = event.position;
+        const auto id = event.sample.serial;
+        auto& node = e_.nodes[p];
+        if (chain_[p] != id || !node.pending.serial) return;
+        event.sample = node.next(true);
+        if (signals_[p].packet.end <= event.at && launch(event, lattice, fs))
+            node.countSend(event.sample.serial, e_.s.alohaSends);
+        if (!node.pending.serial) return;
+        base_[p] += e_.s.alohaGapS;
+        continueChain(p, event.at, id);
+    }
+
+    // aloha_slotted: a sync Beacon as in FIXED_TDMA gives the Clients a grid of slots.
+    void sync(uint32_t lattice, double t) {
+        const auto packet = e_.gatewayPacket(t, bf::beaconAir(0, 0, 0), true);
+        if (!packet.sent()) return;
+        beaconEnd_ = packet.end;
+        for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            auto& node = e_.nodes[p];
+            if (signals_[p].packet.end > t) signals_[p].captured = false;  // The Gateway transmits.
+            if (node.radioStop(t) <= packet.end || !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice), BEACON_RX, EXTRA_BEACON_LOSS)) continue;
+            anchorAt_[p] = packet.end;
+            anchorBoot_[p] = node.boot;
+            anchorSession_[p] = e_.gatewayRestarts;
+        }
+    }
+    double start(uint16_t p, double at) const {
+        const auto& node = e_.nodes[p];
+        if (!e_.s.alohaSlotted || anchorBoot_[p] != node.boot || anchorSession_[p] != e_.gatewayRestarts ||
+            at - anchorAt_[p] >= seconds(kBeaconAnchorLifetimeUs)) return at;
+        const double slot = seconds(bf::slotUs({0, sf_, e_.s.ceiling}));
+        const double first = seconds(bf::beaconAir(0, 0, 0) + bf::kVerifyGapUs);
+        const double slots = std::floor((kFrameSeconds - first - seconds(bf::kTailUs + bf::kPrepareUs)) / slot);
+        const double frame = std::floor(at / kFrameSeconds) * kFrameSeconds;
+        const double k = std::max(0.0, std::ceil((at - frame - first) / slot));
+        return k < slots ? std::max(at, frame + first + k * slot) : frame + kFrameSeconds + first;
+    }
+
+    bool launch(const Event& event, uint32_t lattice, FrameStats& fs) {
         auto& node = e_.nodes[event.position];
         const auto airUs = dataAir(event.sample.bytes, sf_);
         const auto stop = std::min(node.radioStop(event.at), e_.measure.end);
         const auto packet = transmit(node.air, e_.measure, event.at, airUs, stop, node.stats.txSeconds,
                                      e_.s.txReserveUs);
-        if (!packet.sent()) return;
-        e_.stats.duty.firstData += e_.measure.overlap(packet.start, packet.end);
+        if (!packet.sent()) return false;
+        (event.sample.sends ? e_.stats.duty.retryData : e_.stats.duty.firstData) += e_.measure.overlap(packet.start, packet.end);
         ++fs.dataTx;
         if (e_.measure.contains(packet.start)) ++e_.stats.dataTx;
 
         const double snr = node.link.channelSnr(e_.seed, event.position, lattice);
-        bool captured = true;
+        bool captured = event.at >= beaconEnd_;
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& other = signals_[p];
             if (p == event.position || other.packet.end <= event.at) continue;
@@ -971,11 +1090,18 @@ private:
         signal = {packet, snr, event.sample.serial, e_.gatewayRestarts, captured,
                   heard(e_.seed, lattice, event.position, DATA_RX, sf_, snr)};
         if (packet.complete) add({packet.end, EventKind::FINISH, event.position, node.boot, event.sample});
+        return true;
     }
 
     Environment& e_;
     uint8_t sf_ = kBaseSf;
     std::array<Signal, kPopulationLimit> signals_{};
+    std::array<uint64_t, kPopulationLimit> newest_{}, chain_{};
+    std::array<double, kPopulationLimit> base_{}, anchorAt_{};
+    std::array<uint32_t, kPopulationLimit> anchorBoot_{};
+    std::array<size_t, kPopulationLimit> anchorSession_{};
+    double beaconEnd_ = 0;
+    uint32_t syncStride_ = 1;
     std::priority_queue<Event, std::vector<Event>, LaterEvent> events_;
 };
 
@@ -1016,6 +1142,11 @@ int mainCommand(int argc, char** argv) {
         invalid("FIXED_TDMA", "requires v8 and a fixed SF policy");
     if (scenario.v8FixedGated && access.id != Access::FIXED_TDMA)
         invalid("v8_fixed_gated", "requires FIXED_TDMA");
+    if (scenario.fixedRepeats && access.id != Access::FIXED_TDMA) invalid("fixed_repeats", "requires FIXED_TDMA");
+    if (scenario.alohaSends > 1 && access.id != Access::ALOHA) invalid("aloha_sends", "requires ALOHA");
+    if (scenario.alohaSlotted && access.id != Access::ALOHA) invalid("aloha_slotted", "requires ALOHA");
+    if (scenario.newestFirst && access.id != Access::ALOHA && access.id != Access::FIXED_TDMA)
+        invalid("newest_first", "requires ALOHA or FIXED_TDMA");
     if (scenario.fixedLinkStep && (sf.adaptive || sf.fixedSf)) invalid("fixed_link_step", "requires FIXED_LINK");
     const bool fixedLease = access.id == Access::DUTY_WINDOW || access.id == Access::DUTY_CALENDAR;
     const bool hybrid = fixedLease || access.id == Access::DUTY_ADR_CALENDAR;

@@ -394,6 +394,100 @@ class ExperimentEngine(unittest.TestCase):
         self.assertEqual(rejected.returncode, 2)
         self.assertIn("aloha_delay_max_s", rejected.stderr)
 
+    def test_aloha_repeats_a_sample_until_a_newer_one_replaces_it(self):
+        scenario = {"clients": 1, "hours": 2, "warmup_fraction": 0, "rf": "homogeneous:20", "aloha_delay_max_s": 0,
+                    "duty_metrics": 1}
+        options = {"sf": "FIXED_SF7", "access": "ALOHA"}
+        for period, sends, expected in ((300, 1, 1), (300, 3, 3), (100, 3, 2)):
+            with self.subTest(period=period, sends=sends):
+                row, _, output = self.run_model(
+                    dict(scenario, period_mix=f"fixed:{period}", aloha_sends=sends, aloha_gap_s=60), **options)
+                samples = int(row["generated"])
+                # The end of the run can cut the repeats of the last sample.
+                self.assertAlmostEqual(int(row["data_tx"]), expected * samples, delta=expected - 1)
+                self.assertEqual(int(row["delivered_distinct"]), samples)
+                with (output / "duty.csv").open(encoding="ascii", newline="") as stream:
+                    duplicates = int(next(csv.DictReader(stream))["duplicates"])
+                self.assertEqual(duplicates, int(row["data_rx_ok"]) - samples)
+        loaded = dict(scenario, clients=64, hours=12, period_mix="fixed:900", rf="homogeneous:0", aloha_delay_max_s=20)
+        once, repeated = (self.run_model(dict(loaded, aloha_sends=n), **options)[0] for n in (1, 3))
+        self.assertLess(float(repeated["aoi_norm_mean"]), 0.9 * float(once["aoi_norm_mean"]))
+
+    def test_slotted_aloha_follows_a_sync_beacon(self):
+        scenario = {"clients": 128, "hours": 6, "period_mix": "fixed:60", "rf": "homogeneous:20", "aloha_delay_max_s": 10}
+        options = {"sf": "FIXED_SF9", "access": "ALOHA"}
+        plain, slotted, lost = (self.run_model(dict(scenario, **extra), **options)[0] for extra in (
+            {}, {"aloha_slotted": 1}, {"aloha_slotted": 1, "control_loss": 0.9}))
+        self.assertEqual(float(plain["gw_tx_s_per_h"]), 0)
+        self.assertGreater(float(slotted["gw_tx_s_per_h"]), 0)
+        self.assertGreater(float(slotted["pdr"]), 1.1 * float(plain["pdr"]))
+        # A Client keeps the slots after one Beacon, so even a high loss of Beacons costs little.
+        self.assertGreater(float(lost["pdr"]), 1.1 * float(plain["pdr"]))
+
+    def test_fixed_tdma_repeats_in_its_own_slots_if_the_airtime_allows_it(self):
+        base = {"frame_format": "v8", "clients": 1, "hours": 4, "rf": "homogeneous:20"}
+        duty = {"profile": "ID_920_923", "tx_watchdog_reserve": 1}
+
+        def sends(sf, period, **settings):
+            row, _, _ = self.run_model(dict(base, period_mix=f"fixed:{period}", **settings), access="FIXED_TDMA", sf=sf)
+            return int(row["data_tx"]), int(row["delivered_distinct"])
+
+        once, delivered = sends("FIXED_SF7", 300)
+        repeated, same = sends("FIXED_SF7", 300, fixed_repeats=2)
+        self.assertEqual(once, delivered)
+        self.assertEqual(same, delivered)
+        self.assertAlmostEqual(repeated, 3 * once, delta=2)
+        # A newer sample every 30 s leaves room for one repeat only.
+        self.assertAlmostEqual(sends("FIXED_SF7", 30, fixed_repeats=5)[0], 2 * sends("FIXED_SF7", 30)[0], delta=2)
+        # At SF10 and 1 % a packet costs the airtime of seven frames. A repeat would take that of a sample each 120 s.
+        self.assertEqual(sends("FIXED_SF10", 120, **duty, fixed_repeats=3), sends("FIXED_SF10", 120, **duty))
+        self.assertGreater(sends("FIXED_SF10", 600, **duty, fixed_repeats=3)[0], 3 * sends("FIXED_SF10", 600, **duty)[0])
+        _, _, output = self.run_model(dict(base, period_mix="fixed:600", trace=1, fixed_repeats=3, **duty),
+                                      access="FIXED_TDMA", sf="FIXED_SF10")
+        with (output / "frames.csv").open(encoding="ascii", newline="") as stream:
+            times = [float(r["time_s"]) for r in csv.DictReader(stream) if r["data_tx"] == "1"]
+        self.assertEqual(min(b - a for a, b in itertools.pairwise(times)), 7 * 15)
+
+    def test_newest_first_serves_the_queue_of_arms_without_ack(self):
+        # One slot each 15 s and one sample each 5 s keep the queue full.
+        fixed = {"frame_format": "v8", "clients": 1, "hours": 2, "period_mix": "fixed:5", "rf": "homogeneous:20",
+                 "queue_depth": 8, "count_refused": 1}
+        options = {"access": "FIXED_TDMA", "sf": "FIXED_SF7"}
+        fifo, newest = (self.run_model(dict(fixed, newest_first=n), **options)[0] for n in (0, 1))
+        self.assertLess(float(newest["aoi_mean_s"]), 0.5 * float(fifo["aoi_mean_s"]))
+        self.assertEqual(newest["data_tx"], fifo["data_tx"])
+        # Older records count as delivered.
+        self.assertAlmostEqual(int(newest["delivered_distinct"]), int(newest["data_rx_ok"]), delta=8)
+
+        # The airtime account starts full, so ALOHA cannot send in the first hour. The queue keeps those samples.
+        aloha = {"clients": 1, "hours": 2, "warmup_fraction": 0, "period_mix": "fixed:600", "rf": "homogeneous:20",
+                 "aloha_delay_max_s": 5, "queue_depth": 8, "profile": "ID_920_923", "tx_watchdog_reserve": 1}
+        options = {"access": "ALOHA", "sf": "FIXED_SF7"}
+        without, queued = (self.run_model(dict(aloha, newest_first=n), **options)[0] for n in (0, 1))
+        self.assertEqual(without["generated"], "12")
+        self.assertEqual(without["delivered_distinct"], "6")
+        self.assertGreaterEqual(int(queued["delivered_distinct"]), 11)
+        repeated, _, _ = self.run_model(dict(aloha, newest_first=1, aloha_sends=3), **options)
+        self.assertGreater(int(repeated["data_tx"]), 2 * int(queued["data_tx"]))
+        self.assertLessEqual(int(repeated["delivered_distinct"]), 12)
+
+    def test_baseline_options_name_the_arm_that_they_need(self):
+        v8 = {"frame_format": "v8"}
+        for key, scenario, options in (
+            ("fixed_repeats", dict(v8, fixed_repeats=1), {"access": "ROTATION"}),
+            ("fixed_repeats", dict(v8, fixed_repeats=16), {"access": "FIXED_TDMA"}),
+            ("aloha_sends", dict(v8, aloha_sends=2), {"access": "FIXED_TDMA"}),
+            ("aloha_sends", {"aloha_sends": 0}, {"access": "ALOHA"}),
+            ("aloha_slotted", dict(v8, aloha_slotted=1), {"access": "FIXED_TDMA"}),
+            ("aloha_gap_s", {"aloha_gap_s": 0}, {"access": "ALOHA"}),
+            ("newest_first", {"newest_first": 1}, {"access": "ALOHA"}),
+            ("newest_first", dict(v8, newest_first=1, queue_depth=8), {"access": "ROTATION"}),
+        ):
+            with self.subTest(scenario=scenario, options=options):
+                result, _ = self.invoke(scenario, **options)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertTrue(result.stderr.startswith(key + ":"), result.stderr)
+
     def test_aloha_power_loss_stops_airtime_and_interference(self):
         # Seed 25092 launches the departing Client at 3241.0875 s and its
         # neighbor at 3241.1316 s. The packets overlap without an outage.
