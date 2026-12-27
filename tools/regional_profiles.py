@@ -29,6 +29,9 @@ BANDWIDTH_HZ = 125000
 MIN_ANTENNA_GAIN_DDBI = -100
 MAX_ANTENNA_GAIN_DDBI = 300
 MAX_FEEDER_LOSS_DDB = 300
+PAYLOAD_BYTES = 32  # Default payload ceiling, for the full frames of the report.
+MAX_PAYLOAD_BYTES = 64
+TX_WATCHDOG_US = 2_000_000
 
 _ID_PM = ("Peraturan Menteri Komunikasi dan Informatika Nomor 2 Tahun 2023 tentang Penggunaan Spektrum "
           "Frekuensi Radio Berdasarkan Izin Kelas, enacted 21 March 2023",
@@ -162,14 +165,14 @@ PROFILES = {
 
 
 def longest_packet_us():
-    """The 237 B envelope at SF9 or the 112 B DATA packet at SF10, whichever is longer (longestPacketUs)."""
+    """The 237 B envelope at SF9 or the 113 B DATA packet at SF10, whichever is longer (longestPacketUs)."""
     if __package__:
         from . import lora_airtime
     else:
         import lora_airtime
     bw = lora_airtime.BANDWIDTHS_KHZ["125"]
     return int(max(lora_airtime.time_on_air_us(9, bw, 5, 8, 1, 1, "auto", 237),
-                   lora_airtime.time_on_air_us(10, bw, 5, 8, 1, 1, "auto", 112)))
+                   lora_airtime.time_on_air_us(10, bw, 5, 8, 1, 1, "auto", 113)))
 
 
 def eirp_ddbm(tx_power_dbm, antenna_gain_ddbi, feeder_loss_ddb):
@@ -237,15 +240,14 @@ def access_rules(name, gateway):
 
 
 def compliance_report():
-    """Compare nominal worst-case offered airtime and firmware reservations with each limit."""
+    """Compare wire-v8 packets and full frames, before any pacing, with the limits of each profile."""
     if __package__:
-        from . import model_multiclient as model
+        from . import model_beacon_frame as frame
     else:
-        import model_multiclient as model
+        import model_beacon_frame as frame
 
     hour_us = 3600 * 1_000_000
-    ceiling = model.CAP - model.HEADER - 4
-    frames_per_hour = hour_us // model.FRAME_US
+    frames_per_hour = hour_us // frame.FRAME_US
     roles = {}
     for name, profile in PROFILES.items():
         roles[name] = {}
@@ -254,31 +256,21 @@ def compliance_report():
             duty, dwell = access_rules(name, gateway)
             frames = []
             for sf in range(7, 11):
-                group = len(model.rotation_groups(model.MAX_GROUP, [sf] * model.MAX_GROUP, ceiling)[0])
-                frame_us = (model.gateway_frame_tx_us(group) if gateway
-                            else model.client_frame_tx_us(ceiling, max_sf=sf))
+                slots = frame.capacity(PAYLOAD_BYTES, sf)
+                frame_us = frame.beacon_us(slots, slots) if gateway else frame.data_us(PAYLOAD_BYTES, sf)
                 offered_us = frames_per_hour * frame_us
                 frames.append({
-                    "data_sf": sf, "uniform_group": group, "frame_tx_us": frame_us,
+                    "data_sf": sf, "slots": slots, "frame_tx_us": frame_us,
                     "offered_tx_us_per_hour": offered_us,
                     "duty_margin_us_per_hour": duty[1] * hour_us // duty[0] - offered_us if duty else None,
-                    "dwell_margin_us_per_frame_same_channel": dwell[1] - frame_us if dwell else None,
                 })
-            reservation_us = (model.gateway_frame_tx_us(model.MAX_GROUP) if gateway
-                              else model.client_frame_tx_us(ceiling))
-            packet_us = (model.airtime_us(93 + 18 * model.MAX_GROUP, model.CONTROL_PHY) if gateway
-                         else model.airtime_us(48 + ceiling, model.Phy(sf=10)))
+            packet_us = (frame.beacon_us(frame.MAX_SLOTS, frame.MAX_SLOTS, frame.MAX_ECHOES) if gateway
+                         else frame.data_us(MAX_PAYLOAD_BYTES, 10))
             roles[name][role] = {
                 "bench_default_result": check(name, profile["revision"], 915000, 22, 0, 0, False, gateway),
-                "firmware_reservation_ceiling_us": reservation_us,
-                "reservation_ceiling_us_per_hour": reservation_us * frames_per_hour,
-                "reservation_duty_margin_us_per_hour": (
-                    duty[1] * hour_us // duty[0] - reservation_us * frames_per_hour if duty else None
-                ),
                 "max_packet_tx_us": packet_us,
+                "reserved_tx_us": packet_us + TX_WATCHDOG_US,
                 "dwell_margin_us_per_packet": dwell[1] - packet_us if dwell else None,
-                "whole_reservations_per_duty_window": duty[1] // reservation_us if duty else None,
-                "whole_reservations_per_dwell_window_same_channel": dwell[1] // reservation_us if dwell else None,
                 "uniform_sf_frames": frames,
             }
     return {
@@ -286,10 +278,11 @@ def compliance_report():
         "evidence_class": "MODEL",
         "physical": "NOT MEASURED",
         "assumptions": {
-            "channel_bandwidth_hz": BANDWIDTH_HZ, "period_us": model.FRAME_US, "payload_ceiling_bytes": ceiling,
-            "offered_load": "One full frame per lattice point, before throttling; nominal PHY airtime.",
-            "reservation": "Eight Gateway positions even when the calendar admits fewer; Client reserves at SF10.",
-            "dwell": "Single fixed channel; packet and frame margins do not imply a hopping implementation.",
+            "wire": 8, "channel_bandwidth_hz": BANDWIDTH_HZ, "period_us": frame.FRAME_US,
+            "payload_bytes": PAYLOAD_BYTES,
+            "offered_load": "One full frame at every 15 s grid point. The firmware spaces the Beacons under a "
+                            "transmit-time limit, so it offers less.",
+            "reservation": "The longest packet of the role plus the 2 s TX watchdog.",
             "bench_defaults": "915000 kHz, 22 dBm, 0 dBi, 0 dB feeder loss, no declared filter.",
         },
         "profiles": {name: {**profile, "roles": roles[name]} for name, profile in PROFILES.items()},
