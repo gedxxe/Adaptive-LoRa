@@ -206,6 +206,31 @@ void ranks_tied_silent_probes_by_oldest_turn() {
     TEST_ASSERT_EQUAL_UINT8(1, order[0]);
 }
 
+void far_hint_uses_the_learned_rate() {
+    ds::Client client;
+    ds::poll(client, 1, 1, true, true, 254);
+    TEST_ASSERT_TRUE(client.knownDue());
+    ds::poll(client, 2, 2, true, true, ds::kFarHint);
+    TEST_ASSERT_FALSE(client.knownDue());
+    client.rate = 1.0f / 480;
+    ds::poll(client, 257, 3, false, true, 0);
+    TEST_ASSERT_EQUAL_UINT8(0, client.duePolls);
+}
+
+void link_recovers_after_a_sustained_snr_drop() {
+    ds::Link link;
+    for (unsigned i = 0; i < 200; ++i)
+        ds::linkAnswer(link, -5.0f, 7, 0, true, false);
+    TEST_ASSERT_EQUAL_FLOAT(-4.0f, link.bias);
+    TEST_ASSERT_EQUAL_UINT8(7, link.sf);
+
+    // SF7 and SF8 miss after the drop. SF9 supplies an SNR measurement.
+    for (unsigned i = 0; i < 20; ++i)
+        ds::linkAnswer(link, -12.0f, 9, 4, true, false);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT8(8, link.sf);
+    TEST_ASSERT_EQUAL_FLOAT(-4.0f, link.bias);
+}
+
 }  // namespace
 
 int main() {
@@ -220,5 +245,7 @@ int main() {
     RUN_TEST(pacing_with_packet_admission_obeys_the_rolling_limit);
     RUN_TEST(ranks_no_client_all_silent_all_due_and_one_client);
     RUN_TEST(ranks_tied_silent_probes_by_oldest_turn);
+    RUN_TEST(far_hint_uses_the_learned_rate);
+    RUN_TEST(link_recovers_after_a_sustained_snr_drop);
     return UNITY_END();
 }

@@ -41,7 +41,7 @@ A DATA packet with $`L`$ payload bytes is $`49+L`$ B. The Client selects the hea
 of its queue when sealing the DATA, including a record ready after the Beacon.
 The next-sample hint counts 15 s grid intervals from the start of this
 Beacon, even when the Gateway skips later grid points.
-`1` means ready by the next Beacon, `0` means unknown and `255` means far.
+`1` means ready by the next Beacon, `0` means unknown and `255` means at least 255 grid intervals. The Gateway uses the learned rate for hints `0` and `255`.
 See [boot numbers and key separation](THREAT_MODEL.md#cryptographic-design).
 
 ### Packet layout
@@ -175,14 +175,14 @@ Adaptive Mode is the default. It fills the frame in this order:
    polls and two expected samples. A probe is due when time since the last
    poll reaches 15 % of the silence.
 3. Positive index, largest first.
-4. Other Clients, longest wait first.
+4. Other Clients, including silent Clients whose probe is not due, longest wait first.
 
 The index is $`I_i=\sqrt{\hat\lambda_i}\,q_i\,d_i\,(A_i^2-z_i^2)`$.
 The learned rate $`\hat\lambda_i`$ comes from record numbers.
 The probability $`q_i`$ is 0 or 1 with a known hint, and
 $`1-e^{-\hat\lambda_i(k-p_i)}`$ otherwise. Here $`k`$ is the current frame,
-$`p_i`$ the last poll, $`d_i`$ the delivery estimate, $`A_i`$ the age of the
-last delivered sample and $`z_i`$ the estimated age of the waiting sample.
+$`p_i`$ the last poll, $`d_i`$ the delivery estimate, $`A_i`$ the number of frames since
+the Gateway received the last accepted sample and $`z_i`$ the estimated age of the waiting sample.
 The selector skips an entry that does not fit and tries the next one.
 
 Rotation Mode takes consecutive entries in registry order and resumes at
@@ -195,16 +195,17 @@ and SF rule.
 
 DATA starts at SF9. The Gateway uses DATA SNR with EWMA gain 0.25 and
 thresholds −7.5, −10, −12.5 and −15 dB for SF7 through SF10. It subtracts a
-bias bounded to ±8 dB from the SNR and requires another 1.5 dB of margin
-before lowering SF. An answer lowers the bias by 0.05 dB. Each proven loss
-adds 0.10 dB in a full frame or 0.45 dB with spare time. A loss counts when
-a sample was due, the next answer has the same boot number, and the loss
-run is at most two. A frame has spare time when every Client with priority
+bias bounded to −4 through +8 dB from the SNR and requires another 1.5 dB of margin
+before lowering SF. An answer lowers the bias by 0.05 dB. Each qualifying unanswered poll
+adds 0.10 dB in a full frame or 0.45 dB with spare time. An unanswered poll counts when
+a sample was due, the next DATA has the same boot number, and the run is at
+most two. A missed Beacon can cause an unanswered poll. A frame has spare time when every Client with priority
 tier above zero got a slot.
 
 Two consecutive due misses raise the next slot by one SF, up to SF10.
 A silent or never-heard Client uses its last SF, with SF10 at every third
-probe. An empty slot alone does not prove a loss.
+probe. Authenticated DATA counts as an answer even if the application refuses
+the record. A refusal leaves the ACK bit clear.
 
 ## Integration
 
