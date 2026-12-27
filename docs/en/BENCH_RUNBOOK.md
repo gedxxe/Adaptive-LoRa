@@ -8,10 +8,9 @@ data cables and one Mac, Linux or Windows computer. Steps that need more
 equipment say "needs ...". Nothing has been measured on air yet. Range,
 radio timing and delivery on the boards are NOT MEASURED.
 
-The first run ends with accepted samples, about 8 min after the boards
-are ready. With the profile `ID_920_923` a board sends nothing for about
-4 to 6 min after every reset, and then the 1 % duty-cycle limit allows one
-Beacon every 67.5 to 112.5 s. [Why](#what-a-duty-cycle-limited-test-looks-like)
+The first run needs samples that the application accepted and the Client saw acknowledged.
+With `ID_920_923`, after a reset the airtime account must earn the packet airtime and
+watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-cycle-limited-test-looks-like)
 
 ## Before powering a board
 
@@ -185,9 +184,8 @@ credentials as plaintext. A new board reports `CONFIG_INVALID` with
    }
    ```
 
-   Keep `interval_ms` at 10,000 for a test at 1 %. One Client then makes about nine samples for
-   each Beacon and gets about four slots at SF7, so its queue is always full and no slot stays
-   empty for lack of a sample. A shorter interval only makes the queue refuse more samples.
+   Keep `interval_ms` at 10,000 for this test at 1 %. The short interval keeps samples
+   queued across Beacon gaps. Check actual queue depth and refused submissions in `QUEUE`.
 
    Set `band_filter` to `true` only if the Gateway has the filter. With
    3.0 dBi and no feeder loss the tool accepts at most 16 dBm: 16 dBm plus
@@ -287,30 +285,21 @@ pio device monitor --port COMx --baud 115200
 
 ## What a duty-cycle-limited test looks like
 
-The board has no clock that survives a reset, so after each reset it starts
-with no saved transmit time. It earns time at a constant rate and sends when the packet
-and a reserve of 2 s are paid for. The table shows one host test of the complete
-firmware with a simulated radio (`HOST_SM`): `ID_920_923`, one Gateway, one Client near it,
-the profile below, no loss. The time starts at the reset of both boards.
-Times on the boards are NOT MEASURED.
+The airtime account starts empty at reset. At 1 % a 237 B Beacon and its 2 s watchdog reserve
+take about 347 s to earn. The first Beacon can be shorter. At 1 % an illustrative Beacon with
+64 entries, 64 ACK bits and no open acknowledgments or echoes needs 112.5 s between starts.
+32 repeating entries giving 128 slots can fit the same spacing. The full Beacon needs 135 s.
+Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
+[Analytical budgets](RF_PROFILES.md#beacon-pacing)
 
-| Time after the reset | What happens |
-|---|---|
-| 0–293 s | No transmission. The Gateway shows `AIR WAIT`, the Client `SEARCH`. |
-| 293 s | First Beacon. The Client takes its time from it and logs `V9_BEACON_RX` with `result=anchor_only`. |
-| 361 s | Second Beacon and right after it the first DATA |
-| 436 s | Third Beacon with the acknowledgment. The Client shows `ACKED DATA`. |
-| From then on | One Beacon every 75 s, and after about 10 min every 90 s with four slots for the Client. At SF10 it was one slot every 97.5 s. |
+- The first verified Beacon can set the Client's time reference and log `V9_BEACON_RX`
+  with `result=anchor_only`. Later verified Beacons can acknowledge DATA.
+- A Client reports `LINK_LOST` after three expected Beacons and at least 60 s without one.
+  The pace is capped at 135 s under the 1 % profile. [States](OPERATIONS.md#failure-states)
+- A sent Beacon logs `V9_BEACON_TX` with `result=sent`, `entries`, `slots` and `frames`.
+  A pacing gap may be longer than `frames`. The airtime account logs
+  `result=airtime_wait` once when it begins waiting.
 
-- In Rotation Mode the first Beacon came at 293 s too, then one every 120 s with one slot.
-- With 8 Clients the Beacon came every 90 s with 32 slots. A table of 64 slots needs 112.5 s.
-- The Client reports `state=LINK_LOST` after three missing Beacons at the spacing that it
-  last saw, and at least 60 s. Before it has seen a spacing it uses the longest one that
-  the profile allows, 135 s.
-  [States](OPERATIONS.md#failure-states)
-- Each sent Beacon writes one `V9_BEACON_TX` line with `result=sent`. `frames` is the length of its span
-  in frames of 7.5 s. The planned spacing writes no line of its own. `result=airtime_wait` appears
-  once when the airtime account begins to hold a Beacon, as after a reset.
 - A reset of either board starts its wait again. Opening a serial port
   can reset a board.
 - Reset both boards within a minute. The Client has its own hourly limit and
@@ -336,14 +325,12 @@ Times on the boards are NOT MEASURED.
    python tools/capture_join.py "$HOME/alora-private/run1" --out "$HOME/alora-private/run1/frames.csv"
    ```
 
-3. After about 8 min the Client display shows `ACKED DATA` with an SF. That is
-   the first accepted sample.
+3. After the Client receives its first acknowledgment, its display shows `ACKED DATA` with the acknowledged DATA SF.
 4. Read the two logs. The pair works when three `V9_DATA_RX` lines in a row in `gateway.log` have the same
    `session`, `source_id=2` and `result=accepted`, and `client.log` has for each of them a
    `V9_ACK` line with `result=accepted`, the same `frame_id` and the slot as `sequence`.
    `frame_id` counts the 7.5 s grid and not the sent Beacons. If there are no such lines, go to
    [If the pair does not deliver](#if-the-pair-does-not-deliver).
-   `frames.csv` stays empty with the tools of this commit. [Why](#save-the-results)
 5. Compare with the last `event=DELIVERY` line in `gateway.log`, which the capture
    requests at its end. `app_accepted` must equal the number of `V9_DATA_RX` lines before it
    with this `session` and `fresh=1`.
@@ -354,8 +341,7 @@ Do not score this run: it contains the resets. For the scored runs see
 `probe` queues one extra test sample on the Client and answers
 `SECURE_PROBE` with `result=queued`. `busy` means that the radio or a mode
 change blocks the flash write: try again. `queue_full` is the normal answer of a
-Client with test samples, also on a working link: it makes a sample every 10 s and
-gets about four slots in 90 s. A Client with an application instead of test
+Client with test samples, also on a working link: it makes a sample every 10 s and the table may serve it less often. A Client with an application instead of test
 samples uses `"workload": "application"` and shows `auto_sample=0`.
 
 ### Read the display
@@ -371,7 +357,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 | `SESS HOLD` | The Client restarted and no Beacon has confirmed it yet. It pauses longer after each attempt. |
 | `APP MISSING` / `APP UNKNOWN` | The next Beacon has no acknowledgment for the DATA / no Beacon told the result |
 | `APP NOT ADMITTED` | The sample is larger than the slot allows |
-| `ACK`, `SLOTS`, `ECHOES` on page 3 | Acknowledgment bits of the last Beacon for the table slots in 16 hexadecimal digits, bit 0 for the first slot, number of table slots of that span, and Clients confirmed after a start |
+| `ACK FRAME`, `SLOTS`, `ACKED`, `ECHOES` on page 3 | First frame of the acknowledged span, table slots, acknowledged table slots and tag echoes |
 | `AIR WAIT` | The airtime limit holds the next transmission. On a Client it means that slots stay empty although the link can be good. |
 
 ### If the pair does not deliver
@@ -587,24 +573,30 @@ closed in the middle of a line, the capture ends that line with `,capture=cut`. 
 can be joined and read, but not scored. Do not edit or rename these files. Add the filled
 [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) with the image hash.
 
-**Tools at this commit.** The capture works for wire v9. `capture_join.py`, `bench_acceptance.py` and
-`test_schedule_replay` still read the log lines of wire v8: with a wire v9 log `frames.csv` gets no
-rows, and the scorer cannot pass. Keep the captures, because they can be joined later, and judge a run
-from these serial lines until the tools are migrated ([STATE](../agents/STATE.md)):
+`capture_join.py` produces one row per Client `V9_DATA_TX` start. It joins Gateway evidence by
+session, frame, slot, Client and boot. A complete open summary can support `lost_open` when no
+matching RX exists. `unknown` means Gateway evidence is incomplete. The scorer checks the
+original logs and the CSV. The v9 replay compares the Adaptive Mode table with the Gateway log.
 
 | Line | Board | Meaning |
 |---|---|---|
-| `V9_BEACON_TX`, `result=sent` | Gateway | One for each Beacon: first frame of the span (`frame_id`), table slots (`slots`) and length (`frames`) |
-| `V9_DATA_RX` | Gateway | One for each authenticated DATA: `beacon_frame`, `frame_id`, `slot`, `source_id`, `sf`, `rssi_dbm`, `snr_db`. Slots 0 to 63 are table slots, 128 to 159 open slots. `result` is the answer of the application, and `fresh` is 1 for a record that was new to the Gateway. |
+| `V9_BEACON_TX`, `result=sent` | Gateway | One for each Beacon: first frame of the span (`frame_id`), table entries (`entries`), table slots including repeats (`slots`), and span length (`frames`) |
+| `V9_DATA_RX` | Gateway | One for each authenticated DATA: `beacon_frame`, `frame_id`, `slot`, `source_id`, `sf`, `rssi_dbm`, `snr_db`. Slots 0 to 127 are table slots, 128 to 159 open slots. `result` is the answer of the application, and `fresh` is 1 for a record that was new to the Gateway. |
 | `V9_SLOT` | Gateway | One for each table slot without valid DATA: `result=unanswered`, or `not_heard` if the Gateway did not listen in time |
 | `V9_OPEN` | Gateway | One for each frame: number of open slots, and the DATA in them that was authenticated, accepted and can be acknowledged |
 | `V9_DATA_TX`, `result=started` | Client | One for each sent DATA, with the slot as `sequence` |
 | `V9_ACK` | Client | One for each sent DATA after the next Beacon: `accepted`, `missing`, or `unknown` if no Beacon told the result |
 
-The table slots of a Client are its `V9_DATA_RX` lines with a slot below 64 plus its `V9_SLOT` lines.
-DATA that is lost in an open slot leaves no line on the Gateway. Only the Client log shows it.
+The table slots of a Client are its `V9_DATA_RX` lines with a slot below 128 plus its `V9_SLOT` lines.
+DATA that is lost in an open slot leaves no matching receive line on the Gateway. Check the Client start and the Gateway open summary.
 
-For a distance run, record the Gateway alone and join a copy of its log. Run
+Example format for a two-frame span with one entry and no feedback (ANALYTICAL airtime):
+
+```text
+event=V9_BEACON_TX,result=sent,session=1,frame_id=1,entries=1,slots=1,frames=2,ceiling=32,ack_back=0,ack_slots=0,open_acks=0,echoes=0,airtime_us=615424
+```
+
+For a distance run, record the Gateway and, when possible, the Client. Copy the logs to a join directory. Run
 one line at a time. Ctrl+C ends the capture before its 8 h are over and keeps
 the data.
 
@@ -615,9 +607,7 @@ cp "$HOME/alora-private/distance1/board.log" "$HOME/alora-private/distance1-join
 python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/alora-private/distance1-join/frames.csv"
 ```
 
-If a second computer recorded the Client, copy its `board.log` to the join
-folder as `client.log` first. Such a folder is for reading only: the scorer needs one unchanged
-capture of all boards. Report the share of the table slots with a `V9_DATA_RX` line for
+Before the join, copy the Client log as `client.log`. A Gateway-only v9 log gives a roster and received DATA, but no per-attempt CSV rows. The scorer needs one unchanged capture of all boards. Report the share of the table slots with a `V9_DATA_RX` line for
 each position, with the number of slots, RSSI, SNR and DATA SF.
 
 Read the lines with care:
@@ -638,9 +628,7 @@ Read the lines with care:
 
 ## Score a hardware acceptance run
 
-`bench_acceptance.py` checks one capture of all boards. At this commit it reads only
-wire v8 logs ([tools](#save-the-results)), so the limits below state what a wire v9 run must
-fulfil, not what the tool can score. Use one image and
+`bench_acceptance.py` reads one v9 capture of all boards and the joined CSV. It checks span timing, delivery and airtime. Check the registry order, slot gaps and reset recovery manually against the limits below. Use one image and
 one credential generation in a run. Start the capture while both boards
 already run, so that their first BOOT is not in it. The four runs take
 39,000 s (10 h 50 min) without preparation.
@@ -661,15 +649,15 @@ Give each run its own metadata file. For a restart that includes the Client:
 For the Rotation Mode image write `"scheduler":"rotation"`. 10,000 s is a planning value. If delivery has not returned at the end,
 report the run as unfinished. For four or eight Clients extend the capture
 until every Client had two slots in one Gateway session after the wait. A
-profile without a duty-cycle limit needs 120 s.
+profile without a duty-cycle limit can start with a 120 s capture. Extend it if the required deliveries or reset evidence are missing.
 
 | Check | Pass |
 |---|---|
 | Settings | Same network, frequency, power, payload limit and generation, schema 3, `log_dropped=0` |
 | Delivery | Every received DATA was accepted by the application and acknowledged to the Client. The first one after a start may need a second attempt. If the Client did not receive the Beacon with the ACK, or was reset before it, it sends the record again. The repeat must be acknowledged and must not reach the application a second time. The share of slots with DATA is reported and not judged. |
 | Duplicates | 0 repeated `APP_PAYLOAD` for one session, frame, Client and Client boot |
-| Slot gap | Adaptive Mode: a Client waits for its next slot at most 19 sent Beacons at 1 % and 35 without a limit. [Bound](SCHEDULED_LINK.md#slot-selection) In Rotation Mode the order is that of the registry. |
-| Serial schedule | 0 timing faults, Beacon start spread below 60 ms |
+| Slot gap | Adaptive Mode: a Client waits for its next slot at most 38 sent Beacons at 1 % and 35 without a limit. [Bound](SCHEDULED_LINK.md#slot-selection) In Rotation Mode the order is that of the registry. |
+| Serial schedule and probes | No reported timing faults, a valid span calendar and Beacon spacing. On common-clock probes the launch spread is below 60 ms. |
 | Airtime | Calculated airtime at most 36.000 s in any 3600 s for `ID_920_923`. After a logged BOOT the first packet waits until its airtime plus 2 s is earned: 287 s for a Beacon with one slot, 233 s for DATA of 32 B at SF7 (ANALYTICAL). |
 | Reset | All points of the list below |
 | Log privacy | No payload or key fields in the logs |
@@ -695,8 +683,8 @@ reset cases count from the applicable BOOT timestamp.
 The tool prints PASS, FAIL, BLOCKED or NOT MEASURED for each check. Exit
 code 0 means that nothing failed, 1 that a check is FAIL or BLOCKED, and 2
 that the files could not be read. Without instrument files it leaves
-`tx_slots`, `measured_airtime`, power, supply and the fault tests NOT
-MEASURED, and each of these stays open. A BOOT line at the start of the
+`tx_slots`, `span_launch_windows`, `measured_airtime`, power, supply and the fault tests NOT
+MEASURED. Scheduled v9 reset recovery is also NOT MEASURED by this scorer. A BOOT line at the start of the
 capture means that opening the port reset the board. The reset check then fails: repeat the run with a
 connection that does not reset the board, or report the failure and its
 cause. [Instrument files](EXPERIMENT_PROCEDURES.md#files-for-the-scorer)

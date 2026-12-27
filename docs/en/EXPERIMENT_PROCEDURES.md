@@ -34,8 +34,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
 4. Capture all boards with [`capture_bench.py`](BENCH_RUNBOOK.md#save-the-results)
    and keep raw files outside Git. Leave out incomplete spans at both ends.
 5. Under `ID_920_923` wait for the airtime account after every reset.
-   The first Beacon comes about 5 to 6 min after the reset of the Gateway, then one
-   every 67.5 to 112.5 s in Adaptive Mode and every 120 s in Rotation Mode (`HOST_SM`). Start warm-up and workload only after all boards may transmit.
+   Budget up to 347 s to earn a full Beacon and its reserve at 1 %. The longest Beacon spacing at this limit is 135 s. Start warm-up and workload after all boards may transmit.
    [Pattern](BENCH_RUNBOOK.md#what-a-duty-cycle-limited-test-looks-like)
 6. Report failed and unfinished trials with the successful ones.
 
@@ -44,7 +43,7 @@ Serial lines used below. The Gateway lines `V9_BEACON_TX` with `result=sent`, `V
 
 | Line | Use |
 |---|---|
-| `V9_BEACON_TX` with `result=sent` | `frame_id`, `slots`, `frames` and `airtime_us` of each Beacon |
+| `V9_BEACON_TX` with `result=sent` | `frame_id`, `entries`, `slots`, `frames` and `airtime_us` of each Beacon |
 | `V9_DATA_TX` with `result=started` | `uptime_us`, `frame_id`, `sequence` (the slot), `sf` and `toa_us` of each DATA of the Client |
 | `V9_BEACON_RX` | A verified Beacon on the Client with `uptime_us`, `rssi_dbm` and `snr_db` |
 | `V9_DATA_RX` | An authenticated DATA on the Gateway with `rssi_dbm` and `snr_db`. The `result` is the answer of the application. |
@@ -70,18 +69,18 @@ network of 128 live ones.
 
 One Gateway and one live Client (ID 2) in a registry of 128. It answers two
 questions: how often does each mode serve the live Client, and does the board choose the slots
-that the host code chooses? The second one is open until the replay test reads wire v9 lines.
+that the host code chooses? The second one uses the wire-v9 Adaptive Mode replay.
 
 | Item | Design |
 |---|---|
 | Factor | Mode of the Gateway image: `heltec_wifi_lora_32_V3_secure` or `heltec_rotation` |
 | Fixed | Commit, one generation with `clients=128`, 921.5 MHz, power, 32 B, antenna height and direction, supply. The Client makes a sample every 10 s (`interval_ms` 10,000), so its queue is full before the first Beacon. |
 | Placement | Near: 3 to 5 m in view. Far: a place where the DATA SNR is at least 10 dB lower and the Client still receives most Beacons. |
-| Length | 5 to 6 min of wait, then 120 sent Beacons, about 3 h in Adaptive Mode and 4 h in Rotation Mode at 1 %. The first 20 sent Beacons are not counted. |
+| Length | At 1 %, allow up to about 347 s for airtime to accrue and up to 135 s per Beacon spacing. Keep 120 complete spans from one session. Exclude the first 20 from the result. |
 | Repeats | Four pairs of runs, two Near and two Far. Adaptive Mode goes first in pairs 1 and 4. |
 | Primary result | Table slots of the live Client for each counted Beacon, one difference for each pair |
-| Prediction (`HOST_SM`) | 4.0 in Adaptive Mode and 0.5 in Rotation Mode without loss, 3.25 and 0.5 when the Client loses 20 % of the Beacons. One seed of [`test_virtual_bench`](../../test/test_virtual_bench/test_main.cpp) each, commit `8b90f65`, no log in this repository. Repeat it and store the log before the first run. |
-| Second result | Share of the counted Beacons with at least one slot. Prediction: 1.00 and 0.50 without loss, 0.95 and 0.50 with that loss. |
+| Prediction (`HOST_SM`) | Record the `ONE_LIVE` results of `test_wire_v9_pair` for the same registry size and duty limit on the candidate commit. |
+| Second result | Share of the counted Beacons with at least one slot. |
 | Conformance | Every slot table of an Adaptive Mode run equals the table that the host code computes from the logged results of the spans before |
 | Stop | After four valid pairs. A run is invalid after an unplanned reset, lost log lines or a wrong setting, judged before the result is computed. Repeat it once and report both. |
 
@@ -99,18 +98,19 @@ that the host code chooses? The second one is open until the replay test reads w
    15 s. There hold RESET on the Gateway, start the capture, and release it after 5 s.
 
    ```sh
-   python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 15500 --out "$HOME/alora-private/pair1-adaptive"
+   python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 16800 --out "$HOME/alora-private/pair1-adaptive"
    ```
 
-4. Compute both results from the Gateway log. The number of Beacons must be 120, all of one session.
+   The 1 % capture allows 347 s for a full Beacon's initial airtime wait, 120 spacings
+   of up to 135 s, and time for the reset and the end of the last span. Verify the Beacon count in the log.
+
+4. Compute both results from the Gateway log. Use the first 120 Beacons of one session. Check that all 120 spans are complete.
 
    ```sh
-   python -c "import re,sys; t=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace')]; b=[i['frame_id'] for i in t if i.get('event')=='V9_BEACON_TX' and i['result']=='sent'][:120]; k=b[20:]; n=[sum(i['beacon_frame']==f and i['source_id']=='2' and int(i['slot'])<64 for i in t if i.get('event') in ('V9_DATA_RX','V9_SLOT')) for f in k]; print(len(b),'Beacons, slots per Beacon',sum(n)/len(k),'share',sum(x>0 for x in n)/len(k))" "$HOME/alora-private/pair1-adaptive/gateway.log"
+   python -c "import re,sys; t=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace')]; b=[i['frame_id'] for i in t if i.get('event')=='V9_BEACON_TX' and i['result']=='sent'][:120]; k=b[20:]; n=[sum(i['beacon_frame']==f and i['source_id']=='2' and int(i['slot'])<128 for i in t if i.get('event') in ('V9_DATA_RX','V9_SLOT')) for f in k]; print(len(b),'Beacons, slots per Beacon',sum(n)/len(k),'share',sum(x>0 for x in n)/len(k))" "$HOME/alora-private/pair1-adaptive/gateway.log"
    ```
 
-5. Replay an Adaptive Mode run. At this commit `test_schedule_replay` reads the slot lines of wire v8
-   only, so keep the log and do this step after its migration. It needs the [host tests](CI.md#set-up-the-tools),
-   Gateway ID 1 and `log_dropped=0`. In PowerShell set the variable first with
+5. Replay an Adaptive Mode run with `test_schedule_replay`. Keep `RF_PROFILE`, `SCHEDULE_CONFIG`, the session-start line and all slot results from the first Beacon. It needs the [host tests](CI.md#set-up-the-tools), Gateway ID 1 and `log_dropped=0`. In PowerShell set the variable first with
    `$env:ADAPTIVE_LORA_REPLAY_LOG = '...'`.
 
    ```sh
@@ -157,8 +157,8 @@ deliveries, ACKs and airtime.
    a p-value below 0.25, with six the lowest is 0.031. Use 900 s of warm-up and at
    least 2700 s of observation. Extend both runs of a pair equally until the
    observation has 80 sent Beacons and six generated samples per slow Client. Every
-   Client needs an accepted sample in the warm-up. Under the 1 % limit 80 sent
-   Beacons take about 2 h in Adaptive Mode and 2 h 40 min in Rotation Mode.
+   Client needs an accepted sample in the warm-up. At 1 %, 80 spacings at the
+   135 s upper limit take 3 h. Use the observed Beacon count to end the run.
 5. Export `deliveries.csv` with `node_id,period_s,sample_id,rx_s,generated_s`
    in seconds from second 0, warm-up included, and score it with `--deliveries`
    and `"case":"mixed"`. The tool calculates the mean age divided by the period
@@ -216,8 +216,8 @@ BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
 | Quantity | Limit |
 |---|---|
 | Start of a Beacon | From 0 to below 60 ms after its grid point |
-| Start of DATA | From 24 to below 84 ms after the slot start on the clock of the Client. In the two reserved open slots from 84 to below 144 ms. |
-| End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 108 ms, and 228 ms in a reserved open slot. |
+| Start of DATA | From 24 to below 84 ms after the slot start on the clock of the Client. In the two reserved open slots from 108 to below 168 ms. |
+| End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 108 ms, and 276 ms in a reserved open slot. |
 | End of Beacon | From 80 ms before to below 60 ms after the nominal end |
 | Check of the Beacon signature on the Client, `rx_us_max` | Below 300 ms. The calendar leaves 340 ms with the change of the SF. |
 | Signing on the Gateway, `tx_us_max` | Below 220 ms with the choice of the slots, `selection_us_max` |
@@ -362,12 +362,12 @@ test. Needs an accredited laboratory for that.
 | 3 | Occupied bandwidth | 99 %, RBW 1 kHz, SF7 and SF10. 10 sweeps each. | Inside the band and the channel width of the profile |
 | 4 | Frequency error | Against the 10 MHz reference after 1 min and 30 min. 10 packets per board. | Channel stays inside the band. Record ppm. |
 | 5 | Time on air | SET_TX to TX_DONE, 30 per packet type and SF, 5 of them also in zero span | Within one symbol plus 1 ms of `lora::timeOnAirUs` |
-| 6 | Duty cycle | Start and end of the detected RF signal, including ramp-up and ramp-down, on the clock of the logic analyzer. Gateway and one Client, 64 registered Clients, ≥ 2 h without a gap. Largest sum in any 3600 s window: the scorer calculates it at every signal end. | ≤ 36.000 s per role in every window. After a reset no Beacon before 287 s and no DATA of 32 B before 233 s. |
+| 6 | Duty cycle | Start and end of the detected RF signal, including ramp-up and ramp-down, on the clock of the logic analyzer. Gateway and one Client, 64 registered Clients, ≥ 2 h without a gap. Largest sum in any 3600 s window: the scorer calculates it at every signal end. | ≤ 36.000 s per role in every window. After reset, check that each board waits to earn its packet airtime plus the 2 s reserve. At 1 %, a one-entry Beacon without feedback takes about 287 s to earn, and DATA of 32 B at SF7 about 233 s. |
 | 7 | SF change | First SetModulationParams until BUSY is low with the receiver on, SF9 to each DATA SF and back. 30 each. | Below 20 ms |
 | 8 | Turnaround | TX_DONE to receiver ready, RX_DONE to next SET_TX. 30 each. | With step 7 at most 80 ms |
 | 9 | Receiver restart | RX_DONE or refused TX to receiver ready. 30. | ≤ 80 ms |
 | 10 | Late start | Every transmission of step 6 as in P3 | Inside the P3 limits |
-| 11 | Drift | Beacon TX_DONE against Client RX_DONE, ≥ 90 Beacons over 2 h | ≤ 1 ms per 15 s |
+| 11 | Drift | Beacon TX_DONE against Client RX_DONE, ≥ 90 Beacons over at least 2 h | ≤ 1 ms per 15 s |
 | 12 | BUSY | Longest BUSY per command in steps 5 to 9 | Record. Above 1 ms needs an error entry. |
 | 13 | Band filter | Attenuation at 915 and 925 MHz relative to 921.5 MHz | > 50 dB |
 
@@ -416,8 +416,7 @@ stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm
 ### Record the fault tests
 
 Procedures and limits of A1 to A8 are in
-[Operations](OPERATIONS.md#acceptance-criteria). The scorer checks only the
-numbers in the file, not how they were measured. Keep the original logs and
+[Operations](OPERATIONS.md#acceptance-criteria). The scorer checks numbers in the file. Check A4 manually for v9, because its numeric scorer still applies the wire-v8 outage rule. Keep the original logs and
 instrument records. Measure times from the physical action, use the worst
 board and report failed and unfinished trials too.
 
@@ -426,7 +425,7 @@ board and report failed and unfinished trials too.
 | A1 | `watchdog_resets`, `first_hold_boot`, `initial_hold_ms`, `final_hold_ms`, `max_console_ms`, `hold_to_init_ms` | Three BOOT lines with `reset=watchdog`. Send `health` during the third hold. Console time from request to answer. Hold time from `RESTART_HOLD` to `RADIO_INIT` on the board clock. |
 | A2 | `initial_init_failures`, `initial_restart_failures`, `last_initial_restart_ms`, `degraded_states`, `degraded_probes`, `min_probe_gap_ms`, `watchdog_resets` | `RADIO_INIT` and `RADIO_RESTART` lines while the fault stays on, until at least two attempts in `RADIO_DEGRADED`. Take `last_initial_restart_ms` from `RADIO_INIT` to the third `RADIO_RESTART` on the board clock. |
 | A3 | `gateway_cuts`, `offered_records`, `missing_records`, `unexpected_records`, `duplicate_stores`, `store_errors` | Compare the list of offered measurement IDs with the stored ones over all ten cuts. `store_errors` from the Client `QUEUE` line before each reset. |
-| A4 | `beacon_spacing_ms`, `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `starts_after_link_lost`, `clients_without_recovery` | Spacing that the Client saw last before the cut: the difference of `frame_id` between its last two `V9_BEACON_RX`, times 7,500. Enter at most 135,000, because a Client uses no longer spacing. Enter 135,000 also if the last line says `anchor_only`. With several Clients take the largest value. A Client that lost a Beacon has seen a longer spacing than the Gateway sent. Time of the power cut and return. The limit is three spacings, at least 60 s, plus 15 s: send `health` to each Client then and keep the outage longer. At 90 s that is 285 s, at 135 s 420 s. Count `result=started` lines before the return. |
+| A4 | Observed spacing, outage, time to `LINK_LOST`, reserved DATA attempts and return to delivery | Use the last two accepted Beacons of one continuous session to find the spacing, or the full-Beacon spacing before the Client knows it. At 1 % clamp to 135 s. On the Client clock, take the larger of 60 s and three spacings since the last verified Beacon for the `LINK_LOST` threshold. Use a capture that also covers the 480 s reserved-slot window. Check each reserved attempt by record, slot and frame. No DATA starts after the reserved-slot window ends. |
 | A5 | `registered_clients`, `turns_to_unreachable`, `wrong_unreachable_ids`, `other_client_deliveries` | Count the `V9_SLOT` lines of the removed Client and read `first_unreachable` |
 | A6 | `worst_sink_us` | Gateway `DELIVERY` line under the real load |
 | A7 | `healthy_seconds`, `history_write_delta`, `log_drop_delta`, `in_run_boots` | `status` at the start and at the end, and every BOOT line between them |

@@ -143,9 +143,10 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 
 <img src="../research/figures/firmware-memory.svg" alt="默认镜像的内部 SRAM、静态数据和闪存，来自链接器输出" width="100%">
 
-空口 v9 的默认镜像使用 57,912 B 静态 RAM 和 472,972 B 闪存，由提交 `8b90f65` 构建。
-图中为空口 v8 的最后一个镜像，51,960 B 和 460,780 B。[空口 v8 的构建日志](../../logs/build/iteration-089-check3-build.log)
-应用的热路径不使用堆。一个 36,536 B 的静态对象容纳其缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
+固件源码为 `513e6da` 时，本地构建的自适应模式和轮换模式镜像均使用 62,560 B 静态 RAM 和 474,868 B 闪存。
+RAM 超出 CI 预算 1,120 B。图中为空口 v8 的历史镜像，使用 51,960 B RAM 和 460,780 B 闪存。
+[空口 v8 的构建日志](../../logs/build/iteration-089-check3-build.log)
+应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
 `event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
 静态 RAM 超过 61,440 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)
 
@@ -165,7 +166,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 `sf_policy` 在客户端为 `gateway_slot`，在网关为 `DATA_SNR` 或 `FIXED_SF`，错误使射频保持关闭时为 `inactive`。
 `STATUS` 报告版本、`protocol=9` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=6`、凭据代次、会话和会话下界。
 网关的 `SCHEDULE_CONFIG` 另外给出 `period_us=7500000`、`max_group=64`、`registered_count`、`scheduler` 和最长报文的空口时间。
-其中周期为一帧，`max_group` 为一个 Beacon 的时隙表上限。刚启动时 `available_us` 为 0，随时间增长。
+其中周期为一帧，`max_group` 为一个 Beacon 的表项数上限。刚启动时 `available_us` 为 0，随时间增长。
 `AIRTIME` 的说明见[空口时间核算](RF_PROFILES.md#airtime-accounting)。
 
 处于配置模式的板卡在记录没有区域配置时报告 `scope=needs_rf_profile`。其他错误均报告
@@ -250,9 +251,9 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | 模式 | 客户端 | 网关 |
 |---|---|---|
 | 记录交付（`on`，空白分区时的默认值） | `alora_fifo` 闪存分区保存八条记录。记录保留到获得 ACK 为止。 | 去掉 6 B 记录头并过滤重复记录 |
-| 不使用闪存的交付（`off`） | RAM 中八条记录。队列满时，新记录替换最旧的记录。一条记录在八次尝试后结束，重启会丢失全部记录。 | 同上 |
+| 不使用闪存的交付（`off`） | RAM 中保留一条记录。新样本会替换它，即使旧记录正在等待 ACK。八次尝试失败后丢弃，复位也会丢失。 | 同上 |
 
-`alora_fifo` 位于 `0x680000`，占 256 KiB。其中的载荷在闪存中不加密。两种模式的记录头都占用载荷上限中的 6 B。
+`alora_fifo` 位于 `0x680000`，占 256 KiB。其中的载荷在闪存中不加密。两种模式的记录头都占用载荷上限中的 6 B。上限为 6 B 时，端口直接保存仅含记录头的记录。记录未结束时，再提交返回 `BUSY`。
 模式仅改变客户端行为。网关保存设置，但两种模式的客户端都可接入。存储缺失、不可读或不一致时，链路保持关闭。
 重试前请检查分区表和所存身份。
 
@@ -375,7 +376,10 @@ flowchart TD
 | 调制 | BW125、CR 4/5、前导码 8、显式报头、CRC、同步字 0x12 | `include/radio_config.h` |
 | 扩频因子 | Beacon SF9，DATA SF7 至 SF10 | `include/radio_config.h` |
 | 帧 | 7.5 秒，最多 32 个表内时隙和 32 个开放时隙，帧尾 400 ms | `beacon_frame.h` |
-| 一个 Beacon 的跨度 | 2 至 16 帧，时隙表最多 64 个时隙 | `beacon_frame.h`、`span_schedule.h` |
+| 每个跨度的最大帧数（自适应模式） | 32 | `kMaxFrames` |
+| 每个 Beacon 的最大表项数 | 64 | `kMaxEntries` |
+| 每个跨度的最大表内时隙数 | 128 | `kMaxSlots` |
+| 每个客户端最多保留的 DATA 尝试数 | 64 | `secure_link.h` 中的 `SpanAttempts` |
 | 时隙的启动时间、SF 切换提前量和时钟保护 | 60 ms、20 ms 和 48 ms | `multiclient_protocol.h`、`span_schedule.h` |
 | 加密时间 | DATA 40 ms，签名 200 ms，验签 300 ms | `secure_wire.h` |
 | 交付应用 | 20 ms | `beacon_frame.h` |

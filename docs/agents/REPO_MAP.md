@@ -22,7 +22,7 @@
 | `src/app/nvs_config_store.*`, `preferences_config_storage.*`, `provisioning_console.*` | Role record in `alora_nvs`, serial commands |
 | `src/common/protocol/beacon_frame.*` | Beacon codec, airtime and calendar of wire v9 in the namespace `v9`, and of wire v8 as a reference |
 | `src/common/protocol/span_schedule.h` | Choice of the span and of its table slots. The engine uses the same file. |
-| `src/common/protocol/demand_schedule.h` | State of each Client, index, SF rule, and the Beacon pacer of wire v8 |
+| `src/common/protocol/demand_schedule.h` | Shared demand state, index, SF rule and Beacon pacer |
 | `src/common/protocol/multiclient_protocol.*` | Time budgets and registry functions of the firmware, and the packet format of wire v7 for the engine |
 | `src/common/protocol/freshness_scheduler.*`, `src/app/adr_policy.*` | Selection and SF rules of wire v7. Only the engine uses them (ADR-111). |
 | `src/common/radio/` | `RadioDriver`, `AirtimeAccountant`, the SX1262 adapter |
@@ -46,7 +46,7 @@ there.
 | `test_wire_v9_span` | Spans, open slots, their ACKs and long pauses |
 | `test_wire_v9_pair` | A Gateway and a Client with `support/link_pair.h`: slots, ACK, SF, pacing, one live Client among many registered ones |
 | `test_virtual_bench` | The complete runtime of one Gateway and several Clients, each with its own clock. `ADAPTIVE_LORA_BENCH_SCENARIO` runs one scenario instead of the tests. |
-| `test_schedule_replay` | `support/schedule_replay.h` repeats the slot choice of a Gateway log of wire v8 |
+| `test_schedule_replay` | `support/schedule_replay.h` compares Adaptive Mode tables using a wire-v9 Gateway log; also reads the historical wire-v8 fixture |
 | `test_wire_v9_security` | Session and boot numbers, authentication and ACK matching |
 | `test_scheduler`, `test_rotation`, `test_adr_policy` | Baseline rules of wire v7. `test_scheduler` also runs Adaptive Mode end to end. |
 | `test_secure_link` | Crypto vectors, envelope, sessions, timing budget, log secrecy, long-run tests up to 128 Clients |
@@ -79,7 +79,7 @@ A change in `test/support/` needs every suite that includes the file.
 | `figures/` | Figures drawn from the code | `test_figures.py` |
 | `secure_provision.py`, `install_secure_nvs.py`, `profiles/` | Credentials, NVS images, installation. [`application-example.json`](../../tools/profiles/application-example.json) is a complete profile. | `test_secure_provision.py` |
 | `regional_profiles.py` | Regional limits with their sources | `test_regional_profiles.py` |
-| `capture_bench.py`, `capture_join.py`, `bench_acceptance.py`, `app_ingest.py` | Serial capture, join, scoring, import of records. Example captures in `fixtures/` | Same names with `test_` |
+| `capture_bench.py`, `capture_join.py`, `bench_acceptance.py`, `app_ingest.py` | Serial capture, per-attempt join, span and timing scoring, import of records. Example captures in `fixtures/` | Same names with `test_` |
 | `reproducible_build.py`, `native_secure_crypto.py`, `stack_report.py` | Build hooks and stack summary | `test_reproducible_build.py`, `test_stack_report.py` |
 | `ci/` | Pins, budget, release files, OSV query, fuzz targets | `test_ci_tools.py` |
 

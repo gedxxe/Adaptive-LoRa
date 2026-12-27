@@ -7,12 +7,12 @@ up to 128 registered Clients on one LoRa channel. On-air behavior is NOT MEASURE
 
 ## Wire format
 
-Time is divided into frames of 7.5 s. A *span* is the 2 to 16 frames from one Beacon
+Time is divided into frames of 7.5 s. A *span* is the 2 to 32 frames from one Beacon
 to the next. There are two packet types.
 
-- The signed **Beacon** at SF9 opens a span. Its table gives up to 64 slots in the frames of the
-  span, each with a registry position and an SF from SF7 to SF10. It acknowledges the DATA of
-  the span before.
+- The signed **Beacon** at SF9 opens a span. Its table has up to 64 entries, each with a registry position and
+  an SF from SF7 to SF10. An entry gives one slot, or it *repeats*: one slot in every $`k`$-th frame until the span ends.
+  A span has up to 128 table slots. The Beacon also acknowledges the DATA of the span before.
 - A Client sends **DATA**, authenticated and encrypted, in its table slots. The free end of each
   frame is divided into *open slots* at SF9 without an owner. A Client that has a record and no
   slot in the rest of the span can use one.
@@ -23,12 +23,12 @@ A Client with an empty queue sends nothing.
 
 ## Secure wire v9
 
-With $`n`$ slots in $`F`$ frames, $`m`$ table slots and $`o`$ open receptions of the span
+With $`n`$ entries in $`F`$ frames, $`R`$ of them repeating, $`m`$ table slots and $`o`$ open receptions of the span
 that is acknowledged, and $`e`$ tag echoes, the length of a Beacon is
 
 ```math
-B=108+\left\lceil\frac{40+F+10n+m+8o+16\,[o>0]}{8}\right\rceil+9e\le237\ \mathrm{B},
-\qquad n,m\le64,\quad o\le31,\quad e\le6 .
+B=108+\left\lceil\frac{43+F+10n+[R>0]\,(n+5R)+m+8o+32\,[o>0]}{8}\right\rceil+9e\le237\ \mathrm{B},
+\qquad n\le64,\quad m\le128,\quad o\le31,\quad e\le6 .
 ```
 
 `ackBack` is the number of frames back to the Beacon whose span is acknowledged, from 2 to
@@ -62,7 +62,7 @@ Numbers of more than one byte are little endian. Every packet starts with a head
 | 10 | 2 | Destination ID | Group | Gateway |
 | 12 | 4 | Gateway session | | |
 | 16 | 4 | Frame number, from 1 | First frame of the span | Frame in which this DATA is sent |
-| 20 | 1 | Slot | 0 | 0 to 63: index in the table. 128 to 157: open slot. 158, 159: reserved open slot |
+| 20 | 1 | Slot | 0 | 0 to 127: number of the table slot. 128 to 157: open slot. 158, 159: reserved open slot |
 | 21 | 1 | SF | 0 | SF of this DATA |
 | 22 | 2 | Reserved, 0 | | |
 | 24 | 2 | Schedule revision, 6 | | |
@@ -74,22 +74,24 @@ a whole byte. The echoes follow.
 
 | Bits | Field |
 |---:|---|
-| 7 | Table slots $`n`$, 0 to 64 |
-| 4 | Frames of the span $`F-1`$ |
+| 7 | Table entries $`n`$, 0 to 64 |
+| 5 | Frames of the span $`F-1`$ |
 | 6 | Payload ceiling of every slot − 1, in bytes |
 | 8 | `ackBack` |
-| 7 | Table slots $`m`$ of the acknowledged span |
+| 8 | Table slots $`m`$ of the acknowledged span, 0 to 128 |
 | 5 | Acknowledged open receptions $`o`$ |
 | 3 | Echoes $`e`$ |
-| $`9n`$ | For each slot the registry position (7) and SF − 7 (2), in frame order |
-| $`n+F`$ | For each frame a one for each of its slots, then a zero |
+| 1 | The table has repeating entries |
+| $`9n`$, or $`10n+5R`$ with repeating entries | For each entry the registry position (7) and SF − 7 (2), in the order of their first frames. If the table has repeating entries, a flag follows (1), and after a set flag $`k-1`$ (5) |
+| $`n+F`$ | For each frame a one for each entry that starts there, then a zero |
 | $`m`$ | One acknowledgment bit for each table slot |
 | $`7o`$ | Registry position of each acknowledged open DATA, in order of reception |
-| $`o+16`$, none if $`o=0`$ | For each frame of the acknowledged span a one for each reception, then a zero |
-| $`72e`$ | For each echo its index (1 B: table slot, or 64 + number of the open reception) and the first 8 B of the DATA tag |
+| $`o+32`$, none if $`o=0`$ | For each frame of the acknowledged span a one for each reception, then a zero |
+| $`72e`$ | For each echo its index (1 B: table slot, or 128 + number of the open reception) and the first 8 B of the DATA tag |
 
-A receiver refuses a Beacon with other padding, with a Client twice in one frame, with more than 32 slots
-in a frame or with a frame that does not fit in 7.5 s. After the body come the 16 B epoch and the 64 B
+The table slots are numbered frame by frame, in each frame in the order of the entries. A receiver refuses a Beacon with other
+padding, with a Client twice in one frame, with a repeating entry that has only one slot, with more than 32 slots in a frame or 128 in
+the span, or with a frame that does not fit in 7.5 s. After the body come the 16 B epoch and the 64 B
 signature. After the header of DATA come the boot number (4 B), the announced sample time (1 B), the
 encrypted payload and the 16 B tag. [Source](../../src/common/protocol/beacon_frame.h)
 
@@ -119,7 +121,7 @@ T_{\mathrm{air}}(L,s)
 | $`n_{\mathrm{pre}}`$, $`n_{\mathrm{sync}}`$, $`n_0`$ | Preamble symbols, fixed synchronization symbols, first payload symbols | 8, 4.25, 8 |
 | $`c`$ | Symbols per coding group | 5 for CR 4/5 |
 | $`B_{\mathrm{w}}`$ | Bandwidth | 125 kHz |
-| $`T_{\mathrm{B}}`$ | Airtime of a Beacon, $`T_{\mathrm{air}}(B,9)`$ | 0.636 s for one slot, 1.168 s at 237 B |
+| $`T_{\mathrm{B}}`$ | Airtime of a Beacon, $`T_{\mathrm{air}}(B,9)`$ | 0.615 s for one entry, 1.168 s at 237 B |
 | $`T_{\mathrm{D}}(s,L)`$ | Airtime of DATA with $`L`$ payload bytes, $`T_{\mathrm{air}}(49+L,s)`$ | 0.144 s to 0.862 s with 32 B |
 
 SF11 and SF12 stay outside the firmware. [Airtime engine](RF_PROFILES.md#airtime-engine)
@@ -132,7 +134,7 @@ The first slot of the span starts 340 ms after the end of the Beacon, the first 
 340 ms after the start of the frame. The slot length is
 $`\tau_i=T_{\mathrm{D}}(s_i,L)+188\ \mathrm{ms}`$ with the announced ceiling $`L`$. The 188 ms are the
 60 ms launch window, 40 ms for CCM, 20 ms for the sink, 20 ms for retuning and 48 ms for the
-clocks: a Client may count from a Beacon that is 240 s old, with 100 ppm in both directions. The next slot starts
+clocks: a slot can be 240 s after its Beacon, with 100 ppm in both directions. The next slot starts
 at the end of the reserved slot, even if DATA is shorter or absent.
 
 ```math
@@ -149,13 +151,14 @@ budgets. [Timing procedure](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
 
 The time from the end of the table part to the tail holds as many open slots at SF9 as fit, at
 most 32, aligned to the end. The last two of each frame are *reserved*: the table never takes their place,
-and each is 120 ms longer than the others. A Client that did not hear the present Beacon does not know the table. It
-may use only these two, once until it hears a Beacon again, not longer than 240 s after the last one,
-and not if the last span had 2 frames.
+and each is 168 ms longer than the others. A Client that did not hear the present Beacon does not know the table. It
+may use only these two, not longer than 480 s after the last Beacon that it heard, and not if the last span had 2 frames.
+The 168 ms cover the older time reference (48 ms) and the launch windows of two Beacons (60 ms each).
 
-A Client that knows its next sampling time uses one open slot for each Beacon, another one in each
-frame. After $`j`$ attempts without an acknowledgment a new record first waits a random number of frames below
-$`2^{\min(j,3)}`$. The Client picks the slot at random. Two Clients in one slot are lost.
+A Client uses an open slot for a record if it has no table slot in the rest of the span. It sends each record at most
+once between two Beacons that it hears, in any kind of slot. After $`j`$ spans with unacknowledged open attempts a new record first
+waits a random number of frames below $`2^{\min(j,3)}`$. In a reserved slot after a missed Beacon it does not wait. The Client picks the
+slot at random. Two Clients in one slot are lost.
 
 ### Frame grid
 
@@ -174,21 +177,25 @@ slots in each frame.
 | SF | DATA (ms) | Slot (ms) | Table slots, first frame | Each later frame |
 |---|---:|---:|---:|---:|
 | 7 | 143.616 | 331.616 | 11 | 14 |
-| 8 | 256.512 | 444.512 | 8 | 11 |
+| 8 | 256.512 | 444.512 | 8 | 10 |
 | 9 | 472.064 | 660.064 | 5 | 7 |
 | 10 | 862.208 | 1050.208 | 3 | 4 |
 
-At a limit of 1 % a Beacon with 64 slots is allowed every 112.5 s. In Adaptive Mode each of 128 Clients gets a slot
-within 19 sent Beacons at 1 % and within 35 without a limit. The transmit-time limit can lengthen the time
+At a limit of 1 % a Beacon with 64 entries is allowed every 112.5 s. If each entry has four slots, one Beacon
+with 32 entries pays for 128 slots in the same time. In Adaptive Mode each of 128 Clients gets a slot
+within 38 sent Beacons at 1 % and within 35 without a limit. The transmit-time limit can lengthen the time
 between two Beacons, not their number. [Proof](../research/README.md#bound-on-the-wait)
 
 ## Slot selection
 
-Adaptive Mode is the default. Before each Beacon the Gateway tries spans of 2, 3, ... 16 frames. For each it
+Adaptive Mode is the default. Before each Beacon the Gateway builds a table for spans of 2, 3, ... 16, 18, ... 32 frames. For each it
 computes the largest table that its transmit-time limit pays for and places the slots. It takes the first span in which every known
-sample has a slot, or else the span with the most slots for each frame. The order is:
+sample has a slot. If there is none, it builds the tables again and lets a Client with a known period repeat: $`k`$ is that period in
+frames, rounded up, and at least the spacing that the limit of the Client needs. Of all these tables it takes the one with the largest $`S/F^2`$, where
+$`S`$ is the number of slots for known samples and $`F`$ the number of frames to the next Beacon. For the longest span it also tries a larger Beacon with a pause after
+it. The order in a table is:
 
-1. Clients that waited more than 16 Beacons, longest wait first, in all frames of the span.
+1. Clients that waited more than 16 Beacons, longest wait first, one slot each, in all frames of the span.
 2. In each frame the due probes of silent Clients, then the Clients whose announced sample is ready
    before the frame, by the index. Silence requires at least two unanswered
    polls and two expected samples. A probe is due when the time since the last
@@ -211,7 +218,7 @@ the Gateway received the last accepted sample and $`z_i`$ the estimated age of t
 The period of a Client is learned from the distance of two announcements and the number of records between them.
 
 Rotation Mode takes consecutive entries in registry order and resumes at
-the next entry on the next sent Beacon. Its span is the one that a full Beacon needs under the limit. Both
+the next entry on the next sent Beacon. Its span is the one that a full Beacon needs under the limit, at most 16 frames. Both
 modes use the same wire, open slots and SF rule.
 
 ## Adaptation and recovery
@@ -317,11 +324,9 @@ time.
 
 Within a frame the application sees one authenticated DATA packet at most
 once. The payload cannot change from the sealing of the DATA until its result is
-known (ERR-109). With single-sample delivery the link repeats the
-sample in later slots until it is acknowledged. `MISSING` and `UNKNOWN` are
-not final: the sample is still pending and a new one gets `BUSY`. A copy
-submitted later is a new record and is delivered twice. A Client reset loses
-the sample, and `NOT_ADMITTED` drops one above the announced ceiling. With
+known (ERR-109). `MISSING` and `UNKNOWN` are not final: the link sends the record again after the next Beacon. Without the flash queue
+the Client keeps one record. A new sample replaces it, also while it waits for its ACK, and a Client reset loses
+it. `NOT_ADMITTED` drops a sample above the announced ceiling. A copy that is submitted later is a new record and is delivered twice. With
 record delivery the FIFO repeats the record also after a reset. The link gives
 no order across Clients.
 
@@ -360,10 +365,9 @@ A queue without the record header stops it with `record_queue_required`.
 The record header is a 32-bit stream ID, chosen at each Client start, and a
 16-bit sequence that wraps after 65,536 records. It travels inside the
 encrypted payload. On the Gateway `RecordSink` removes it, passes each new
-record on once and answers a repeat with `DUPLICATE`. Its filter keeps two
-streams per Client and 64 sequence numbers per stream, in RAM. The Client
-can deliver newer records first. After a jump of 64 numbers or more, as after an outage, a further window
-follows the older records that come behind the newest one. Old records never move the main window.
+record on once and answers a repeat with `DUPLICATE`. Its filter keeps four windows of 64 sequence numbers per Client in RAM, each for one stream. The Client
+can deliver newer records first. A new stream, or a jump of 64 numbers or more as after an outage, takes the window that was used longest
+ago. Old records never move the newest number of a window back.
 The sequence has 16 bits, so a jump of more than half of its range looks like an older record. After a Gateway reset
 only the application can detect a repeat. Use the network, Client ID and
 measurement ID as its key.

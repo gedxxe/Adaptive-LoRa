@@ -59,13 +59,13 @@ python tools/app_ingest.py capture.stream --out received-records
 | 限值 | 数值 | 来源 |
 |---|---|---|
 | 每个网关登记的客户端 | 128 | `kPopulationLimit` |
-| 帧和跨度 | 每帧 7.5 s，每个 Beacon 2 至 16 帧 | `kFrameUs`、`kMinFrames`、`kMaxFrames` |
-| 时隙 | 每个 Beacon 的时隙表最多 64 个，每帧最多 32 个，每帧每个客户端一个。空闲时间为 SF9 开放时隙。[容量](SCHEDULED_LINK.md#frame-capacity) | `kMaxSlots`、`kMaxFrameSlots` |
+| 帧和跨度 | 每帧 7.5 s，自适应模式每个跨度 2 至 32 帧，轮换模式最多 16 帧 | `kFrameUs`、`kMinFrames`、`kMaxFrames` |
+| 时隙 | 每个 Beacon 最多 64 个表项，每个跨度最多 128 个表内时隙。每帧最多 32 个，每个客户端在一帧内最多一个。空闲时间为 SF9 开放时隙。[容量](SCHEDULED_LINK.md#frame-capacity) | `kMaxEntries`、`kMaxSlots`、`kMaxFrameSlots` |
 | 每个样本的发送次数 | 客户端收到的相邻两个 Beacon 之间 1 次。丢失的样本在下一个 Beacon 之后重发。 | |
 | 启动后获得确认的客户端 | 每个 Beacon 最多 6 个 | `kMaxEchoes` |
 | 每个样本的载荷 | 由配置决定，最多 64 B，含 6 B 记录头 | 角色记录 |
 | 客户端队列中的样本 | 1–8 | `kPayloadQueueDepth` |
-| 重复判定窗口 | 每个客户端两个流，每个流 64 条记录，跳号后另有 64 条较早的记录，在网关 RAM 中 | `kRecordWindow` |
+| 重复判定窗口 | 网关 RAM 中每个客户端有四个窗口，每个窗口记录一个流中的 64 个序号 | `kRecordWindow` |
 | 串口日志队列 | 16 行，每行 640 B。满时丢弃整行并计数。 | `kLogQueueLines` |
 | 循环看门狗 | 5 s，随后复位 | `ADAPTIVE_LORA_LOOP_WATCHDOG` |
 | 客户端 `LINK_LOST` | 按观察到的间隔错过三个 Beacon，且至少 60 s 未收到经验证的 Beacon | `kLinkLostPeriods` |
@@ -83,7 +83,7 @@ python tools/app_ingest.py capture.stream --out received-records
 | 上报很少的正常客户端也可能被标为不可达，此时其时隙使用 SF10 的次数多于链路所需。空口 v8 的模型从约 64 min 的上报间隔起出现这种情况。空口 v9 的界限未实测（NOT MEASURED）。 | 先对照配置的上报间隔，确认供电和采样正常，再判断是否为射频故障。如需使用可达性指示，请缩短上报间隔。 |
 | 序号跳过约 65,500 个且网关未收到其中任何记录时，新记录可能被误判为重复。 | 长时间离线后，按应用的测量标识核对收件结果。重要样本须另存副本。发现记录缺失时，先排空旧队列，再用新的客户端流重新提交。 |
 | 闪存队列可存八条记录，满时拒绝新记录。1 % 限制下，客户端产生样本的速度可能超过其获得时隙的速度，这时多数样本被拒绝。 | 降低采样频率或合并读数。1 % 限制下测试时，`interval_ms` 用 10,000。在应用中处理 `QUEUE_FULL`。在 `QUEUE` 中检查 `rejected_full`、`store_errors` 和队列深度，队列一直无法排空时，检查存储。 |
-| 没有当前跨度的 Beacon 时，客户端最多在预留开放时隙中发送一次，且仅限最后一个 Beacon 之后 240 s 内。 | 丢失 Beacon 后会有停顿。样本留在队列中。 |
+| 未收到当前 Beacon 时，已确认的客户端只有在上一跨度长于 2 帧时才可用预留开放时隙。每条记录最多尝试一次，限最近收到的 Beacon 之后 480 s。 | 丢失 Beacon 后会有停顿。样本留在队列中。 |
 
 <a name="health"></a>
 
@@ -107,7 +107,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `frame_duplicates`、`record_duplicates` | 同一帧内的重复，以及网关已计数记录的重复 |
 | `ack_frame`、`ack_slots`、`ack_echoes` | 上一个 Beacon 所确认跨度的第一帧、该跨度的表内时隙数、启动后获得确认的客户端数 |
 | `worst_sink_us` | 网关接收回调的最长耗时 |
-| `rejected_full`、`evicted`、`oldest_age_ms` | `QUEUE`：因队列满而拒绝的样本、被新样本替换的样本，以及最老样本的等待时间 |
+| `rejected_full`、`evicted`、`oldest_age_ms` | `QUEUE`：因队列满而拒绝的样本、按溢出规则删除的样本，以及最老样本的等待时间 |
 
 <a name="failure-states"></a>
 
@@ -125,11 +125,13 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `PEERS_UNREACHABLE` | 至少一个客户端沉默。其他客户端正常服务。 | 该客户端发送有效 DATA |
 | `OK` | 以上均不成立 | |
 
-在 1 % 限制下，时隙表只有一个时隙时网关每 67.5 s 发送一个 Beacon，有 64 个时隙时每 112.5 s 一个，计划间隔不超过 135 s
-（ANALYTICAL，[Beacon 节拍](RF_PROFILES.md#beacon-pacing)）。在这样的间隔内，客户端可能显示 `SEARCH`。客户端按最近一次观察到的间隔等待三个 Beacon，
-因此在 202.5 至 405 s 后报告 `LINK_LOST`。观察到的间隔以区域配置的最长间隔为上限，因此丢失 Beacon 不会使等待超过此范围。尚未测得间隔时，使用该最长间隔。
-1 % 限制下，网关复位后约 5 min 不发送，因此没有故障时客户端也可能报告 `LINK_LOST`。先看网关 `AIRTIME` 行中的 `airtime_wait`。
-每段沉默时间内客户端重启射频一次，计入 `stall_restarts`。这次重启保留会话和时间基准，客户端从下一个 Beacon 起继续工作。只有在这段沉默中拒绝过 Beacon 时，才在没有时间基准的情况下重新搜索。
+在 1 % 限制下，237 B 的满长 Beacon 需要相隔 18 帧（135 s）。例如，观察到的间隔为 67.5 s 时，`LINK_LOST` 阈值为 202.5 s。
+阈值取 60 s 和观察到的 Beacon 间隔的三倍中的较大值，从最近一个验证通过的 Beacon 到达时起算。
+固件以该射频配置下满长 Beacon 的间隔为上限。在客户端尚无连续时间基准前，直接采用此间隔。1 % 时阈值最长 405 s。
+[Beacon 节拍](RF_PROFILES.md#beacon-pacing)
+
+网关复位后空口时间账户从空开始。1 % 时，满长 Beacon 及看门狗预留约需累积 347 s。诊断前先查网关的 `airtime_wait`。
+客户端在每段沉默中重启射频一次，并计入 `stall_restarts`。除非客户端拒绝了同一会话中不符合时间基准的更新 Beacon，否则会话和时间基准继续有效。重放的 Beacon 不会触发这一变化（ADR-117）。
 
 <a name="diagnose-a-fault"></a>
 
@@ -144,7 +146,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 2. 发送 `health`。`auth_drops` 增长：比较两块板的 ID 和 `generation`。`app_refused` 增长：网关应用拒绝样本。
    统计缺失的日志行前先查 `log_dropped`。
 3. 客户端处于 `LINK_LOST`：先检查网关，再检查天线和距离。网关也显示 `LINK_LOST` 时，检查其天线和 `radio`。
-4. `rejected_full` 增长，或使用 `delivery off` 时 `evicted` 增长：客户端产生的样本多于其时隙所能承载，或链路中断。
+4. `rejected_full` 增长，或使用 `delivery off` 时 `superseded` 增长：客户端产生的样本多于其时隙所能承载，或链路中断。
 5. `worst_sink_us` 接近 10,000：应用阻塞了射频循环。把存储工作[移出回调](#connect-an-application)。
 6. 更换网关后客户端仍沉默：比较 `SECURE_PROFILE` 中网关的 `session` 和客户端的 `session_floor`。`session` 较低时，
    需要[恢复会话](#recover-a-gateway-session)。`V9_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。
@@ -168,7 +170,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | 看门狗、异常或欠压复位 | 计数。连续第三次起射频等待。 | 根据 `reset` 查找原因。`brownout` 时在发射状态下检查电缆和电源。 |
 | 运行中射频故障 | 3 s 后重启，之后在上次尝试结束 1 s 和 4 s 后重启。三次尝试之间若未连续正常工作 60 s，则显示 `degraded`，故障持续时两次探测至少相隔 300 s。 | 检查电源和模块。`reboot` 重新开始。 |
 | 启动时射频无应答 | 按相同的时间重启和探测。每次尝试期间暂停看门狗。 | 同上 |
-| 网关关闭 | 客户端保留队列。每个客户端最多再发送一次，使用预留开放时隙。 | 恢复网关。最新的样本先送达，然后从最旧的开始，每个时隙一个。 |
+| 网关关闭 | 客户端保留队列。已确认的客户端可在 480 s 内用预留开放时隙，每条记录最多尝试一次。 | 恢复网关。最新的样本先送达，然后从最旧的开始，每个时隙一个。 |
 | 客户端沉默 | 获得的时隙越来越少，另可使用其他客户端不需要的位置。每三个中有一个使用 SF10。 | 现场检查，或用[新代次](#replace-or-revoke-credentials)移除 |
 | 复位记录 | 一份损坏：使用另一份。两份都丢失，例如擦除默认 `nvs` 后：重新计数。 | 无。角色和凭据在 `alora_nvs` 中。 |
 
@@ -188,7 +190,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 1. 在网络仍运行时清空队列。向每个客户端发送 `delivery off`，保持监视器打开，直到 `DELIVERY_CHANGE` 显示 `result=saved` 或 `result=unchanged`（原来已是 `off`）。
    若需切换模式，客户端不再接收新样本，发完已存样本后重启。有占空比限制时可能需要许多分钟，Beacon 或 DATA 丢失时更久。
-   `workload=application` 时，先停止样本来源。重启后客户端最多在 RAM 中保留八个样本。
+   `workload=application` 时，先停止样本来源。重启后客户端在 RAM 中保留一个样本。
    断电时这些样本丢失。
 2. 向每块板发送 `status`。记下网关的 `session` 和每个客户端的 `session_floor`。命令中的 `SESSION_FLOOR` 为其中最大值加 10，
    因为网关每次复位使 `session` 加一。工具接受 0 至 4294967294。相加后超出范围，或某个值远大于至今的复位次数时，
@@ -424,7 +426,7 @@ reboot
 
 - SX1262 无应答时，一次射频重启最多可阻塞循环约 20 s（ERR-098，来自源码）。期间看门狗暂停。
 - 网关接收回调在 DATA 时隙内运行。应用队列的其他工作每次循环最多处理八条记录。
-- `RecordFilter` 需要 6,144 B，`PayloadQueue` 需要 800 B（主机上的大小）。可靠性模块不分配堆内存。
+- 网关为每个客户端保留四个重复判定窗口，客户端队列使用固定存储。[内存限制](CONFIGURATION.md#schedulability-and-memory)
 - 每次异常复位，以及其后的每次稳定运行，写入 40 B 复位记录。加上重启等待，每天最多约 200 次写入，
   每个闪存页每天少于两次擦除。假定寿命为 100,000 次，则超过 100 年。磨损未经测量。
 
@@ -442,7 +444,7 @@ reboot
 | A1 | 使循环停止的装置 | 连续三次看门狗复位 | 第三次启动显示 `mode=RESTART_HOLD`，`hold_ms` 从 30,000 递减，控制台 1 s 内应答，30 s ± 1 s 后出现 `RADIO_INIT` |
 | A2 | 使 SX1262 保持复位或 BUSY 为高的装置 | 启动已配置的板卡 | `RADIO_INIT` 的 `result=failed`，`mode=RADIO_FAULT`，控制台可用。三次 `RADIO_RESTART` 的 `result=failed`，第三次在 `RADIO_INIT` 之后 8 至 75 s，该范围为临时验收限值，待按 [STATE B6（英文）](../agents/STATE.md#on-boards) 实测检测耗时。计划等待共 8 s，检测耗时尚未测量（ERR-098）。然后为 `RADIO_DEGRADED`，两次尝试至少相隔 300 s，无看门狗复位。 |
 | A3 | 具有持久存储的应用 | 通信期间十次切断网关电源 | 每条记录保存一次，没有缺失，`store_errors=0` |
-| A4 | 两块板 | 关闭网关，时间超过掉线阈值 | 每个客户端错过三个预期的 Beacon 且至少等待 60 s 后显示 `LINK_LOST`。最后一个 Beacon 的跨度结束后，客户端最多再发射一次，且在该 Beacon 之后 240 s 内，此后网关恢复前不再发射。1 % 限制下，`LINK_LOST` 在最后一个 Beacon 之后 202.5 至 405 s 出现。 |
+| A4 | 两块板 | 关闭网关，时间超过掉线阈值 | 每个客户端错过三个预期的 Beacon 且至少等待 60 s 后显示 `LINK_LOST`。最后一个已知跨度结束后，检查每个 DATA 都使用预留时隙 158 或 159，每条记录最多尝试一次，且不晚于最近收到的 Beacon 之后 480 s。只有上一跨度长于 2 帧的已确认客户端才用此路径。1 % 限制下，掉线阈值取决于观察到的间隔，最长 405 s。 |
 | A5 | 两个客户端，上报间隔不超过 75 s | 拔掉一个 | 在它的 8 个时隙内出现 `PEERS_UNREACHABLE` 及其 ID，另一个客户端继续交付 |
 | A6 | 目标应用 | 正常通信 | `worst_sink_us` 小于 10,000 |
 | A7 | 两块板 | 无故障运行 24 h | `history_writes` 和 `log_dropped` 不变 |

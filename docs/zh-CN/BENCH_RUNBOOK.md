@@ -6,8 +6,7 @@
 （902–928 MHz 型号）、两根配套天线、两根 USB-C 数据线，以及一台 Mac、Linux 或 Windows 电脑。
 需要其他设备的步骤标有“需要……”。目前没有任何空口实测，板卡上的距离、射频时序和交付均为 NOT MEASURED。
 
-首次运行以被接收的样本结束，板卡就绪后约需 8 min。使用 `ID_920_923` 时，板卡每次复位后静默约 4 至 6 min，
-之后 1 % 的占空比限制每 67.5 至 112.5 s 允许一个 Beacon。[原因](#what-a-duty-cycle-limited-test-looks-like)
+首次运行以应用接收和客户端确认的样本为目标。使用 `ID_920_923` 时，复位后空口时间账户先累积报文的发射时间和看门狗预留，之后才可发送。[原因](#what-a-duty-cycle-limited-test-looks-like)
 
 <a name="before-powering-a-board"></a>
 
@@ -158,8 +157,7 @@
    }
    ```
 
-   在 1 % 限制下测试时，`interval_ms` 保持 10,000。这时单个客户端每个 Beacon 间隔约产生九个样本，在 SF7 下约获得四个时隙，
-   因此队列始终是满的，不会因缺少样本而空出时隙。间隔更短只会使队列拒绝更多样本。
+   在 1 % 限制下测试时，`interval_ms` 保持 10,000。较短的采样间隔有助于在两个 Beacon 之间保持队列有数据。请在 `QUEUE` 中核对实际队列深度和拒收次数。
 
    只有网关装有滤波器时才把 `band_filter` 设为 `true`。增益 3.0 dBi、无馈线损耗时，工具最多接受 16 dBm：
    16 dBm 加 1.0 dB 余量再加 3 dBi，等于客户端的 EIRP 上限 20 dBm。天线增益未经测量，应使用更低的功率。
@@ -249,25 +247,15 @@ pio device monitor --port COMx --baud 115200
 
 ## 占空比限制下的测试过程
 
-板卡没有复位后仍保持的时钟，所以每次复位后都从没有积累的发射时间开始。它以恒定速率获得发射时间，足够支付报文和 2 s 预留后才发送。
-下表来自完整固件在模拟射频下的一次主机测试（`HOST_SM`）：`ID_920_923`，一个网关，一个近处的客户端，使用上文的配置，没有丢包。
-时间从两块板复位算起。板卡上的时间未实测（NOT MEASURED）。
+复位后空口时间账户从空开始。在 1 % 限制下，237 B 的 Beacon 加上 2 s 看门狗预留约需累积 347 s。首个 Beacon 可以更短。
+例如，具有 64 个表项、64 个 ACK 位、无开放确认及回显的 Beacon 需要 112.5 s 间隔。
+32 个重复表项可在同一间隔内分配 128 个时隙。满长 Beacon 的间隔为 135 s。
+轮换模式的跨度最多 16 帧，节拍间隔可以长于跨度。[分析预算](RF_PROFILES.md#beacon-pacing)
 
-| 复位后时间 | 现象 |
-|---|---|
-| 0–293 s | 不发射。网关显示 `AIR WAIT`，客户端显示 `SEARCH`。 |
-| 293 s | 第一个 Beacon。客户端据此对时，并记录 `V9_BEACON_RX`，`result=anchor_only`。 |
-| 361 s | 第二个 Beacon，紧接着是第一个 DATA |
-| 436 s | 第三个 Beacon 带来确认。客户端显示 `ACKED DATA`。 |
-| 此后 | 每 75 s 一个 Beacon，约 10 min 后每 90 s 一个，客户端有四个时隙。在 SF10 下为每 97.5 s 一个时隙。 |
+- 首个验证通过的 Beacon 可以为客户端建立时间基准，记录 `V9_BEACON_RX`，`result=anchor_only`。后续验证通过的 Beacon 可以确认 DATA。
+- 客户端错过三个预期 Beacon 且至少 60 s 未收到时报告 `LINK_LOST`。1 % 配置下采用的间隔最长为 135 s。[故障状态](OPERATIONS.md#failure-states)
+- 发出的 Beacon 记录 `V9_BEACON_TX`，含 `result=sent`、`entries`、`slots` 和 `frames`。节拍间隔可长于 `frames` 指定的跨度。空口时间账户刚开始等待时记录一次 `result=airtime_wait`。
 
-- 轮换模式下，第一个 Beacon 也在 293 s 出现，之后每 120 s 一个，各有一个时隙。
-- 8 个客户端时，每 90 s 一个 Beacon，有 32 个时隙。64 个时隙的表需要 112.5 s。
-- 客户端按最近观察到的间隔错过三个 Beacon，且至少 60 s 未收到 Beacon 时，报告 `state=LINK_LOST`。
-  尚未观察到间隔时，按区域配置允许的最长间隔 135 s 计算。
-  见[故障状态](OPERATIONS.md#failure-states)。
-- 每个已发 Beacon 记录一行 `V9_BEACON_TX`，`result=sent`。`frames` 为其跨度的帧数，每帧 7.5 s。计划间隔不单独记日志。
-  空口时间账户开始推迟 Beacon 时记录一次 `result=airtime_wait`，例如刚复位后。
 - 任一板复位后，该板重新开始等待。打开串口可能使板卡复位。
 - 两块板在一分钟内先后复位。客户端有自己的每小时限额，它自己的等待时间（SF7 为 233 s，SF10 为 311 s，32 B，ANALYTICAL）
   过去之前不能发送 DATA。在此之前，它对自己的时隙记录 `V9_DATA_TX`，`result=airtime_wait`。
@@ -290,18 +278,17 @@ pio device monitor --port COMx --baud 115200
    python tools/capture_join.py "$HOME/alora-private/run1" --out "$HOME/alora-private/run1/frames.csv"
    ```
 
-3. 约 8 min 后，客户端屏幕显示 `ACKED DATA` 和 SF，即第一个被接收的样本。
+3. 客户端收到首条确认后，屏幕显示 `ACKED DATA` 和该 DATA 的 SF。
 4. 阅读两份日志。`gateway.log` 中连续三行 `V9_DATA_RX` 的 `session` 相同，`source_id=2`，`result=accepted`，
    且 `client.log` 对其中每一行都有一行 `V9_ACK`，`result=accepted`，`frame_id` 相同，`sequence` 等于时隙号时，这对板卡工作正常。
    `frame_id` 计数 7.5 s 格点，而不是已发送的 Beacon。没有这样的行时，见[不能交付时](#if-the-pair-does-not-deliver)。
-   使用本提交的工具时，`frames.csv` 没有数据行。[原因](#save-the-results)
 5. 对照 `gateway.log` 中最后一条 `event=DELIVERY`。采集工具在结束时请求这条日志。
    `app_accepted` 必须等于它之前该 `session` 中 `fresh=1` 的 `V9_DATA_RX` 行数。
 
 这次运行含有复位，不要评分。评分运行见[硬件验收评分](#score-a-hardware-acceptance-run)。
 
 `probe` 在客户端上额外排入一个测试样本，返回 `SECURE_PROBE`（`result=queued`）。`busy` 表示射频或模式切换阻止了闪存写入，
-请重试。使用测试样本的客户端通常返回 `queue_full`，链路正常时也是如此：它每 10 s 产生一个样本，而 90 s 内约有四个时隙。由应用提供样本的客户端使用 `"workload": "application"`，
+请重试。使用测试样本的客户端通常返回 `queue_full`，链路正常时也是如此：它每 10 s 产生一个样本，发出的时隙可能少于产生的样本。由应用提供样本的客户端使用 `"workload": "application"`，
 显示 `auto_sample=0`。
 
 <a name="read-the-display"></a>
@@ -319,7 +306,7 @@ pio device monitor --port COMx --baud 115200
 | `SESS HOLD` | 客户端已重启，尚无 Beacon 确认。每次尝试后停顿更久。 |
 | `APP MISSING` / `APP UNKNOWN` | 下一个 Beacon 没有该 DATA 的确认 / 没有 Beacon 告知结果 |
 | `APP NOT ADMITTED` | 样本大于时隙允许的长度 |
-| 第 3 页的 `ACK`、`SLOTS`、`ECHOES` | 上一个 Beacon 对表内时隙的确认位（16 位十六进制数字，位 0 为第一个时隙）、该跨度的表内时隙数、启动后获得确认的客户端数 |
+| 第 3 页的 `ACK FRAME`、`SLOTS`、`ACKED`、`ECHOES` | 被确认跨度的第一帧、表内时隙数、已确认的表内时隙数和标签回显数 |
 | `AIR WAIT` | 空口时间限制推迟了下一次发射。客户端即使链路正常，也可能留空时隙。 |
 
 <a name="if-the-pair-does-not-deliver"></a>
@@ -499,23 +486,29 @@ python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private
 这样的运行可以合并和阅读，但不能评分。
 不要编辑或重命名这些文件。附上填写好的[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)和镜像哈希。
 
-**本提交的工具。** 采集工具可用于空口 v9。`capture_join.py`、`bench_acceptance.py` 和 `test_schedule_replay` 仍读取空口 v8 的日志行：
-使用空口 v9 的日志时，`frames.csv` 没有数据行，评分不能通过。保留采集文件，以后可以再合并。工具迁移之前，按下列串口行判断一次运行
-（[STATE（英文）](../agents/STATE.md)）：
+`capture_join.py` 为每次客户端 `V9_DATA_TX` 开始发送保留一行，按会话、帧、时隙、客户端和启动号合并网关证据。
+若开放区汇总完整且没有匹配的接收行，可标为 `lost_open`。`unknown` 表示网关证据不完整。
+评分器检查原始日志和合并 CSV，回放工具用网关日志核对自适应模式的表。
 
 | 行 | 板卡 | 含义 |
 |---|---|---|
-| `V9_BEACON_TX`，`result=sent` | 网关 | 每个 Beacon 一行：跨度的第一帧（`frame_id`）、表内时隙数（`slots`）和长度（`frames`） |
-| `V9_DATA_RX` | 网关 | 每个已认证的 DATA 一行：`beacon_frame`、`frame_id`、`slot`、`source_id`、`sf`、`rssi_dbm`、`snr_db`。时隙 0 至 63 为表内时隙，128 至 159 为开放时隙。`result` 是应用的回答，`fresh` 为 1 表示对网关是新记录。 |
+| `V9_BEACON_TX`，`result=sent` | 网关 | 每个 Beacon 一行：跨度的第一帧（`frame_id`）、表项数（`entries`）、包含重复项的表内时隙数（`slots`）和跨度帧数（`frames`） |
+| `V9_DATA_RX` | 网关 | 每个已认证的 DATA 一行：`beacon_frame`、`frame_id`、`slot`、`source_id`、`sf`、`rssi_dbm`、`snr_db`。时隙 0 至 127 为表内时隙，128 至 159 为开放时隙。`result` 是应用的回答，`fresh` 为 1 表示对网关是新记录。 |
 | `V9_SLOT` | 网关 | 每个没有有效 DATA 的表内时隙一行：`result=unanswered`；网关未及时监听时为 `not_heard` |
 | `V9_OPEN` | 网关 | 每帧一行：开放时隙数，以及其中已认证、已接收和可以确认的 DATA 数 |
 | `V9_DATA_TX`，`result=started` | 客户端 | 每个已发送的 DATA 一行，`sequence` 为时隙号 |
 | `V9_ACK` | 客户端 | 每个已发送的 DATA 在下一个 Beacon 之后一行：`accepted`、`missing`，没有 Beacon 告知结果时为 `unknown` |
 
-客户端的表内时隙数等于其时隙号小于 64 的 `V9_DATA_RX` 行数加其 `V9_SLOT` 行数。
-在开放时隙中丢失的 DATA 在网关上没有日志，只有客户端日志能显示。
+客户端的表内时隙数等于其时隙号小于 128 的 `V9_DATA_RX` 行数加其 `V9_SLOT` 行数。
+开放时隙中丢失的 DATA 在网关上没有对应的接收行。检查客户端的发送行和网关的开放区汇总。
 
-距离测试时，单独记录网关，再合并其日志的副本。逐行运行。采集时长为 8 h，用 Ctrl+C 可提前结束并保留数据。
+以下为两帧、一个表项、无确认的格式示例（空口时间为分析值）：
+
+```text
+event=V9_BEACON_TX,result=sent,session=1,frame_id=1,entries=1,slots=1,frames=2,ceiling=32,ack_back=0,ack_slots=0,open_acks=0,echoes=0,airtime_us=615424
+```
+
+距离测试时记录网关，条件允许时也记录客户端。将日志复制到合并目录。逐行运行。采集时长为 8 h，用 Ctrl+C 可提前结束并保留数据。
 
 ```sh
 python tools/capture_bench.py --board COMx --seconds 28800 --out "$HOME/alora-private/distance1"
@@ -524,7 +517,7 @@ cp "$HOME/alora-private/distance1/board.log" "$HOME/alora-private/distance1-join
 python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/alora-private/distance1-join/frames.csv"
 ```
 
-如果另一台电脑记录了客户端，先把那份 `board.log` 以 `client.log` 为名放入合并目录。这种目录只供阅读：评分工具需要一次未经修改、覆盖全部板卡的采集。
+合并前把客户端日志以 `client.log` 为名放入目录。只有网关日志时，可以读取时隙表和收到的 DATA，但 v9 合并结果没有逐次发送的数据行。评分工具需要一次未经修改、覆盖全部板卡的采集。
 按位置报告有 `V9_DATA_RX` 行的表内时隙所占比例，并给出时隙数、RSSI、SNR 和 DATA SF。
 
 阅读各行时注意：
@@ -542,8 +535,7 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 
 ## 硬件验收评分
 
-`bench_acceptance.py` 检查一次覆盖全部板卡的采集。在本提交中它只读取空口 v8 的日志（[工具](#save-the-results)），
-因此下列限值说明空口 v9 的运行必须满足什么，而不是工具能评什么。一次运行只用一个镜像和一个凭据代次。
+`bench_acceptance.py` 读取覆盖全部板卡的 v9 采集和合并 CSV，检查跨度时序、交付和空口时间。按下表手工核对登记表顺序、时隙间隔和复位恢复。一次运行只用一个镜像和一个凭据代次。
 两块板都已运行后再启动采集，使首次 BOOT 不在其中。四次运行共 39,000 s（10 h 50 min），不含准备时间。
 
 | 运行 | 操作 | `case` | `ID_920_923` 的 `--seconds` |
@@ -560,15 +552,15 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 ```
 
 使用轮换模式镜像时写 `"scheduler":"rotation"`。10,000 s 是计划值。结束时仍未恢复交付的，报告为未完成。四个或八个客户端时，延长采集，
-直到等待结束后每个客户端在同一网关会话内都有两个时隙。没有占空比限制的配置需要 120 s。
+直到等待结束后每个客户端在同一网关会话内都有两个时隙。没有占空比限制时可先采集 120 s，缺少所需交付或复位证据时延长。
 
 | 检查 | 通过条件 |
 |---|---|
 | 设置 | 网络、频率、功率、载荷上限和代次相同，schema 3，`log_dropped=0` |
 | 交付 | 收到的每个 DATA 都被应用接收，并向客户端确认。启动后的第一个可能需要第二次尝试。客户端没有收到带 ACK 的 Beacon，或在此之前被复位时，会再次发送该记录。重发必须得到确认，且不得再次交给应用。有 DATA 的时隙比例只报告，不评判。 |
 | 重复 | 同一会话、帧、客户端和客户端启动内，重复的 `APP_PAYLOAD` 为 0 |
-| 时隙间隔 | 自适应模式：客户端等待下一个时隙，1 % 限制下最多 19 个已发 Beacon，无限制时最多 35 个。[界限](SCHEDULED_LINK.md#slot-selection) 轮换模式中顺序与登记表一致。 |
-| 串口时序 | 时序故障为 0，Beacon 起始时间的离散小于 60 ms |
+| 时隙间隔 | 自适应模式：客户端等待下一个时隙，1 % 限制下最多 38 个已发 Beacon，无限制时最多 35 个。[界限](SCHEDULED_LINK.md#slot-selection) 轮换模式中顺序与登记表一致。 |
+| 串口时序和探针 | 无报告的时序故障，跨度日历和 Beacon 间隔有效。使用共同时钟的探针时，Beacon 启动时间差小于 60 ms |
 | 空口时间 | `ID_920_923` 下任意 3600 s 内计算值不超过 36.000 s。日志中出现 BOOT 后，首个报文须等待其空口时间加 2 s 积累完成：只有一个时隙的 Beacon 为 287 s，SF7 的 32 B DATA 为 233 s（ANALYTICAL）。 |
 | 复位 | 满足下方列表的全部各点 |
 | 日志保密 | 日志中没有载荷或密钥字段 |
@@ -585,8 +577,7 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 
 工具对每项输出 PASS、FAIL、BLOCKED 或 NOT MEASURED。退出码 0 表示没有失败项，1 表示有 FAIL 或 BLOCKED，
 2 表示无法读取文件。没有仪器文件时，
-`tx_slots`、`measured_airtime`、功率、供电和故障测试保持 NOT MEASURED，
-这些项目仍未完成。采集开头出现 BOOT 行，表示打开串口使板卡复位，
+`tx_slots`、`span_launch_windows`、`measured_airtime`、功率、供电和故障测试保持 NOT MEASURED。评分器也将 v9 计划复位的恢复标为 NOT MEASURED。采集开头出现 BOOT 行，表示打开串口使板卡复位，
 复位检查随之失败：换用不会使板卡复位的连接重测，或报告失败及其原因。
 [仪器文件（英文）](../en/EXPERIMENT_PROCEDURES.md#files-for-the-scorer)
 

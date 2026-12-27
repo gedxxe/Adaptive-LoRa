@@ -15,8 +15,8 @@ the records. Keep the row names.
 | Schedule revision | `6` |
 | Last iteration | 089 |
 | Last error entry | ERR-215 |
-| Last decision | ADR-117 |
-| Next numbers | Iteration 090, ERR-216, ADR-118 |
+| Last decision | ADR-118 |
+| Next numbers | Iteration 090, ERR-216, ADR-119 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -37,8 +37,8 @@ Everything on air is NOT MEASURED.
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/090-span-table` | Iteration 090: wire v9 with one Beacon for a span of frames (ADR-114 to ADR-117), its study, report and pages | In work. The firmware runs in the host tests. |
-| `claude/090-span-table` | Read wire v9 lines in `capture_join.py`, `bench_acceptance.py` and `test_schedule_replay` | Open. At this commit they read only the lines of wire v8. |
+| `claude/090-span-table` | Iteration 090: wire v9 with one Beacon for a span of frames (ADR-114 to ADR-118), its study, report and pages | In work. The firmware runs in the host tests. |
+| `claude/090-span-table` | Read wire v9 lines in `capture_join.py`, `bench_acceptance.py` and `test_schedule_replay` | Done in host tests. Board captures are pending. |
 
 ## Next
 
@@ -76,7 +76,7 @@ others are NOT MEASURED.
 ## Open work
 
 Remove an item when it is done and never reuse its number. B5 is part of B4,
-H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for wire v8 logs), TD9 was accepted: the long-run tests are slow.
+H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for wire v8 and v9 logs), TD9 was accepted: the long-run tests are slow.
 
 ### On boards
 
@@ -88,8 +88,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 
 - **B1. Pair on the current image.** Flash and provision or migrate both
   boards. Match three Gateway `APP_PAYLOAD` lines with Client
-  `V9_ACK` lines with `result=accepted`. Restart the Gateway and check the next delivery, about
-  8 min later with `ID_920_923`. Record the time from reset to the first
+  `V9_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
   `STATUS` line on both roles.
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
 - **B2. Security timing and memory.** Record `SECURITY_TIMING` and
@@ -140,7 +139,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 - **B14. Schedule with two boards.** How many slots a live Client gets among absent ones in each mode, and
   whether the board chooses the slots
   and SFs that the host code chooses from the same poll results. The first part needs only the Gateway log. The
-  second one needs the replay for wire v9 lines. After B1: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
+  second one uses the wire-v9 replay. After B1: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
   pio test -e native -f test_schedule_replay`.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 

@@ -497,9 +497,10 @@ correction costs up to 10.3 % in age.
 At a limit of 1 % wire v8 sent a Beacon every five to seven frames, and the frames between them
 stayed empty. The fifth study showed the price: a fixed calendar had the younger data in all six scenarios.
 
-A frame now has 7.5 s, and one Beacon holds the slots of a span of 2 to 16 frames. The Gateway
+A frame now has 7.5 s, and one Beacon holds the slots of a span of frames. The Gateway
 chooses the length for each Beacon, the shortest that its limit pays for and that has a slot for each known
-sample. The table has up to 64 slots. The Beacon acknowledges the whole span before. The end of each frame is
+sample. The table has up to 64 entries. The first design had spans of up to 16 frames and one slot for each entry. [ADR-118](#adr-118--an-entry-of-the-table-can-repeat)
+changed both before a release. The Beacon acknowledges the whole span before. The end of each frame is
 open to Clients without a slot. Its last two slots are reserved, so a Client that missed
 the Beacon can use them without knowing the table. The schedule revision is 6. Boards of wire v8 and v9 do not
 understand each other.
@@ -562,3 +563,28 @@ loss. With 20 % Beacon loss the firmware is 4 % younger than the engine.
 Tried on development seeds and dropped: no count of a loss without an announced sample (20 % older in one
 scenario with a threshold error of −3 dB), a lower bound of 0 dB (older with an error of +3 dB), smaller and equal steps for loss and answer, and a
 faster step only when the table is not full.
+
+## ADR-118 — An entry of the table can repeat
+
+At a limit of 0.5 to 0.7 % one Beacon paid for too few slots. With 128 Clients the data were 1.2 to 1.55 times as old as
+with a fixed calendar that knows all links and periods. The entry of a Client costs 9 bits of the Beacon each time, although the Gateway
+knows when its next samples come.
+
+- **Repeat.** An entry can now give a slot in every k-th frame until the span ends. The Gateway takes k from the learned period.
+  One bit in the Beacon says whether the table has such entries, so a table without them is as short as before.
+- **Span.** It has up to 32 frames and 128 table slots. More than 16 frames help only below 1 %.
+- **Choice.** The Gateway first builds tables without repeats. The first span that serves every known sample is taken. If there is none, it also builds tables with
+  repeats and takes the one with the most slots for known samples per squared time to the next Beacon. The wait for a slot
+  grows with F/S, and what goes wrong costs time in proportion to F.
+- **Attempts.** A Client sends each record at most once between two Beacons that it hears. Two older caps are gone: one attempt
+  after a missed Beacon, and one open slot for each span with announced samples. They made the data up to 6 % older.
+- **Fairness.** A Client that waited more than 16 Beacons gets one slot without a repeat. So the bound on the wait still has a proof.
+
+In MODEL on development seeds, repeats give 6 to 13 % younger data at 0.5 % with 64 and 128 Clients and at 0.7 % with 128, and no change elsewhere.
+
+Tried on development seeds and dropped: repeats without a known period, repeats for older records, a common step for all repeats, repeats in every
+long span (a loss then costs up to 240 s), a bonus for complete tables, other powers than the square, room in the choice for Clients that
+announce nothing, a second copy of a record after a missed Beacon (up to 9 % older), no wait for a second Beacon after a start (at most 0.5 %
+younger), and the reserved slots after a span of two frames (3 % older with weak links).
+
+The baseline of the study is stronger now as well, after a review. The calendar gives slots by the report period and keeps sending after a missed sync.
