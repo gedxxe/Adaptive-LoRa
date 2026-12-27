@@ -12,22 +12,18 @@ import re
 
 try:
     from .capture_join import COLUMNS, fields, join
-    from .lora_airtime import time_on_air_us
+    from .model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
     from .regional_profiles import NO_DUTY_LIMIT, PROFILES, check as check_rf, eirp_ddbm
 except ImportError:  # Direct script entry point.
     from capture_join import COLUMNS, fields, join
-    from lora_airtime import time_on_air_us
+    from model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
     from regional_profiles import NO_DUTY_LIMIT, PROFILES, check as check_rf, eirp_ddbm
 
 PERIOD_US = 15_000_000
 RECOVERY_TURNS = 8  # EXPERIMENT_PROCEDURES.md P5
-LAUNCH_US = {"V3_BEACON_TX": 60_000, "V3_REQUEST_TX": 60_000, "V3_DATA_TX": 60_000,
-             "V3_GRANT_TX": 220_000, "V3_BITMAP_TX": 220_000}
-TIMING_FAILURES = {"deadline_miss", "launch_late", "security_launch_late", "radio_launch_late",
-                   "completion_missing_or_late", "schedule_unavailable", "adaptive_schedule_unavailable"}
-# Signed control lengths, including the wire header and security envelope.
-# SCHEDULED_LINK.md "Wire format" and "Secure wire v7".
-CONTROL_LENGTHS = {"V3_BEACON_TX": (113, 3), "V3_GRANT_TX": (93, 18), "V3_BITMAP_TX": (95, 4)}
+LAUNCH_US = {"V8_BEACON_TX": 60_000, "V8_DATA_TX": 60_000}
+RECEIVE_LATE_US = 80_000  # Launch window and receive time stamp, for the end of a packet.
+TIMING_FAILURES = {"security_launch_late", "radio_launch_late", "completion_missing_or_late"}
 TX_COLUMNS = ("stream", "tx_index", "event", "frame_id", "sequence", "slot_us", "edge_us", "end_us")
 RF_ENVELOPE_COLUMNS = ("rf_start_us", "rf_end_us")
 TIMEBASE_COLUMNS = ("stream", "start_marker_us", "end_marker_us")
@@ -111,13 +107,13 @@ def nonnegative(value):
 
 def requested_configuration(meta):
     nodes = meta["client_ids"]
-    require(isinstance(nodes, list) and 1 <= len(nodes) <= 8
+    require(isinstance(nodes, list) and 1 <= len(nodes) <= 32
             and all(type(node) is int and 1 <= node < 65535 for node in nodes)
             and sorted(set(nodes)) == nodes, "invalid client_ids")
     require(meta["evidence"] in ("HOST", "PHYSICAL"), "invalid evidence class")
     require(meta["case"] in ("steady", "mixed", "reset-gateway", "reset-client", "reset-both"),
             "invalid case")
-    require(meta["scheduler"] in ("ROTATION", "FRESHNESS"), "invalid scheduler")
+    require(meta["scheduler"] in ("rotation", "adaptive"), "invalid scheduler")
     profile = PROFILES[meta["rf_profile"]]
     require(profile["evidence"] == "VERIFIED" and profile["min_channels"] == 1
             and profile["band_khz"][1] > 902000, "RF profile cannot transmit on the current board")
@@ -212,7 +208,7 @@ def config_check(logs, meta, nodes, profile):
                          or int(row["duty_window_s"]) != profile["duty_window_s"] for row in rf):
             errors.append(f"{name} RF profile")
         if meta["evidence"] == "PHYSICAL":
-            if len(status) < 2 or any(row["protocol"] != "7" or row["profile"] != "secure"
+            if len(status) < 2 or any(row["protocol"] != "8" or row["profile"] != "secure"
                                      or int(row["log_dropped"]) != 0 for row in status):
                 errors.append(f"{name} logger/status")
             active = select_events(events, "CONFIG")
@@ -227,7 +223,7 @@ def config_check(logs, meta, nodes, profile):
             configs.update((row["network_id"], row["gateway_id"], row["frequency_khz"],
                             row["tx_power_dbm"], row["payload_ceiling_bytes"]) for row in active)
             secure = select_events(events, "SECURE_PROFILE")
-            if not secure or any(row["schedule_version"] != "4" or row.get("profile_binding") != "bound"
+            if not secure or any(row["schedule_version"] != "5" or row.get("profile_binding") != "bound"
                                  or not re.fullmatch(r"[0-9a-f]{8}", row.get("generation", ""))
                                  for row in secure):
                 errors.append(f"{name} schedule revision or credential binding")
@@ -240,8 +236,8 @@ def config_check(logs, meta, nodes, profile):
 
 
 def gateway_frames(events):
-    """Use complete Beacon groups. LINK_SAMPLE is emitted for idle roster seats too."""
-    frames = {}
+    """Every sent Beacon with its V8_SLOT rows, and the application callbacks."""
+    frames, beacons = {}, {}
     current = None
     apps = Counter()
     orphan = 0
@@ -249,12 +245,12 @@ def gateway_frames(events):
         event = row.get("event")
         if event == "BOOT":
             current = None
-        elif event == "V3_BEACON_TX" and row.get("result") == "started":
+        elif event == "V8_BEACON_TX" and row.get("result") == "started":
             current = (row["boot_id"], row["frame_id"])
             require(current not in frames, "duplicate Beacon session/frame")
-            frames[current] = []
-        elif event == "V3_LINK_SAMPLE":
-            key = (row["gateway_boot"], row["frame_id"])
+            frames[current], beacons[current] = [], row
+        elif event == "V8_SLOT":
+            key = (row["session"], row["frame_id"])
             if key in frames:
                 frames[key].append(row)
         elif event == "APP_PAYLOAD":
@@ -262,37 +258,39 @@ def gateway_frames(events):
                 apps[(*current, row["source_id"], row["boot_id"])] += 1
             else:
                 orphan += 1
-    return frames, apps, orphan
+    return frames, beacons, apps, orphan
 
 
-def completed_frames(frames, events):
-    # Keep fully sampled frames and reject holes inside each session.
+def completed_frames(frames, beacons, events):
+    """Frames with every slot logged. Holes inside a session and wrong Beacon lengths are faults."""
     by_boot = defaultdict(list)
     for key, rows in frames.items():
         by_boot[key[0]].append((key, rows))
-    reset_sessions = set()
-    bodies = defaultdict(list)
-    current = None
+    reset_sessions, current = set(), None
     for row in events:
-        if row.get("event") == "V3_BEACON_TX" and row.get("result") == "started":
+        if row.get("event") == "V8_BEACON_TX" and row.get("result") == "started":
             current = row["boot_id"]
         elif row.get("event") == "BOOT" and current is not None:
             reset_sessions.add(current)
-        if row.get("event") in CONTROL_LENGTHS and row.get("result") == "started":
-            bodies[(row["boot_id"], row["frame_id"])].append(row)
-    complete = {}
-    holes = 0
+    complete, holes = {}, 0
     for boot, segment in by_boot.items():
+        previous = None
         for index, (key, rows) in enumerate(segment):
-            if rows:
+            whole = bool(rows) and [int(row["slot"]) for row in rows] == list(range(int(rows[0]["slots"])))
+            if whole:
                 complete[key] = rows
-                for packet in bodies[key]:
-                    fixed, seat = CONTROL_LENGTHS[packet["event"]]
-                    length = fixed + seat * len(rows)
-                    expected = time_on_air_us(9, 125, 5, 8, 1, 1, "off", length)
-                    holes += int(int(packet["toa_us"]) != expected)
-            elif index < len(segment) - 1 or (boot != next(reversed(by_boot)) and boot not in reset_sessions):
-                holes += 1
+                # The Beacon lists these slots, one ACK bit for each slot of the frame before it, and tags.
+                # The first captured frame of a running session can acknowledge a frame that is not in the log.
+                if previous or key[1] == "1":
+                    acked = previous[1] if previous and int(key[1]) - previous[0] <= 255 else 0
+                    room = (PACKET_LIMIT - beacon_bytes(len(rows), acked)) // 9
+                    airtimes = {beacon_us(len(rows), acked, echoes) for echoes in range(min(acked, MAX_ECHOES, room) + 1)}
+                    holes += int(int(beacons[key]["toa_us"]) not in airtimes)
+                previous = (int(key[1]), len(rows))
+            else:
+                previous = None
+                if index < len(segment) - 1 or (boot != next(reversed(by_boot)) and boot not in reset_sessions):
+                    holes += 1
     return complete, holes
 
 
@@ -301,11 +299,11 @@ def tx_events(logs):
     for name, events in logs.items():
         starts = [row for row in events if row.get("event") in LAUNCH_US and row.get("result") == "started"]
         for row in starts:
-            is_control = row["event"] in CONTROL_LENGTHS
+            is_control = row["event"] == "V8_BEACON_TX"
             require(is_control == (name == "gateway") and row["source_id"] == row["node_id"]
-                    and row["schedule_version"] == "4" and row["bw_khz"] == "125" and row["code"] == "0",
+                    and row["schedule_version"] == "5" and row["bw_khz"] == "125" and row["code"] == "0",
                     "inconsistent TX metadata")
-            valid_sf = {"9"} if is_control else {"9", "10"} if row["event"] == "V3_REQUEST_TX" else {"7", "8", "9", "10"}
+            valid_sf = {"9"} if is_control else {"7", "8", "9", "10"}
             require(row["sf"] in valid_sf, "unexpected TX spreading factor")
         transmissions[name] = starts
     return transmissions
@@ -317,18 +315,18 @@ def duty_restart_hold_us(profile):
 
 
 def slot_checks(logs, transmissions, frames, timing_path):
-    late = sum(row.get("result") in TIMING_FAILURES or row.get("timing") == "invalid"
+    late = sum(row.get("result") in TIMING_FAILURES
                for events in logs.values() for row in events)
     # Each Beacon's logged dispatch is after SET_TX. A relative lattice
     # spread alone cannot establish the absolute Beacon launch offset.
     anchors = defaultdict(list)
     for row in transmissions["gateway"]:
-        if row["event"] == "V3_BEACON_TX":
+        if row["event"] == "V8_BEACON_TX":
             anchors[row["boot_id"]].append(nonnegative(row["uptime_us"]))
     lattice_errors = 0
     for times in anchors.values():
         offsets = [((stamp - times[0] + PERIOD_US // 2) % PERIOD_US) - PERIOD_US // 2 for stamp in times]
-        lattice_errors += int(max(offsets) - min(offsets) >= LAUNCH_US["V3_BEACON_TX"])
+        lattice_errors += int(max(offsets) - min(offsets) >= LAUNCH_US["V8_BEACON_TX"])
     serial = check("serial_schedule", not late and not lattice_errors and bool(frames),
                    f"{late} timing faults, {lattice_errors} Beacon sessions outside relative launch envelope")
     if timing_path is None:
@@ -350,10 +348,8 @@ def slot_checks(logs, transmissions, frames, timing_path):
         require(start < end and (not digital[name] or digital[name][-1][1] <= start),
                 f"{name}: overlapping, zero or reversed timing interval")
         nominal = nonnegative(tx["toa_us"])
-        signed = name == "gateway"
-        completion_limit = 240_000 if signed else 80_000
         bad += int(not slot <= start < slot + LAUNCH_US[tx["event"]]
-                   or not slot + nominal - 80_000 <= end < slot + nominal + completion_limit)
+                   or not slot + nominal - RECEIVE_LATE_US <= end < slot + nominal + RECEIVE_LATE_US)
         symbol_us = (1 << int(tx["sf"])) * 8  # BW125, SCHEDULED_LINK.md
         duration_errors += int(abs(end - start - nominal) > symbol_us + 1000)
         digital[name].append((start, end))
@@ -447,8 +443,8 @@ def physical_airtime_evidence(result, envelopes, timebase_path):
     return result
 
 
-def ack_events(logs, names, nodes, sessions):
-    """Resolve the Client's Gateway session at the same point as grant confirmation."""
+def ack_events(logs, names, nodes):
+    """Accepted DATA of each Client: (session, frame, node, Client boot). The Beacon gives the session."""
     acks = Counter()
     for name, node in zip(names[1:], nodes):
         session = None
@@ -458,51 +454,53 @@ def ack_events(logs, names, nodes, sessions):
             if event == "BOOT":
                 session = None
                 sent.clear()
-            elif event == "V3_SESSION" and result in ("floor_saved", "floor_write_failed"):
-                session = row["session"]
-            elif event == "SECURE_PROFILE" and row.get("session_floor", "0") != "0":
-                session = row["session_floor"]
-            elif event in ("V3_DATA_TX", "V3_PAYLOAD_RESULT"):
+            elif event == "V8_BEACON_RX":
+                session = row["boot_id"]
+            elif event in ("V8_DATA_TX", "V8_ACK"):
                 require(int(row["node_id"]) == node and row["source_id"] == str(node),
                         f"{name}: inconsistent Client identity")
                 key = (session, row["frame_id"], str(node), row["boot_id"])
-                if event == "V3_DATA_TX" and result == "started":
+                if event == "V8_DATA_TX" and result == "started":
                     sent.add(key)
-                elif event == "V3_PAYLOAD_RESULT" and result == "accepted" and key in sent:
-                    match = sessions[key[1:]]
-                    if match and session in match:
-                        acks[key] += 1
-                    elif session is None and len(match) == 1:
-                        acks[(next(iter(match)), *key[1:])] += 1
+                elif event == "V8_ACK" and result == "accepted" and key in sent:
+                    acks[key] += 1
                     sent.remove(key)
     return acks
 
 
 def delivery_checks(frames, apps, orphan, logs, names, nodes, meta):
-    sessions = defaultdict(set)
+    """Accepted by the application and acknowledged to the Client.
+
+    The last frame of a session has no later Beacon with its ACK, so it does
+    not count. Repeated DATA after a lost ACK or a new boot is no fault.
+    """
+    last = {boot: frame for boot, frame in frames}
     seen, offered = set(), set()
-    counts = Counter()
     for (boot, frame), rows in frames.items():
         for row in rows:
-            key = (boot, frame, row["source_id"], row["client_boot"])
-            sessions[key[1:]].add(boot)
-            seen.add(key)
-            if row["client_boot"] != "0":
-                offered.add(key)
-            counts[row["source_id"]] += 1
-    acks = ack_events(logs, names, nodes, sessions)
+            if last[boot] != frame:
+                key = (boot, frame, row["source_id"], row["client_boot"])
+                seen.add(key)
+                if row["outcome"] == "received":
+                    offered.add(key)
+    acks = ack_events(logs, names, nodes)
     confirmed = {key for key in offered if apps[key] == 1 and acks[key] == 1}
     duplicates = sum(count - 1 for count in apps.values())
-    unsupported = sum(key not in offered for key in apps if key[:2] in frames)
-    # With continuous synthetic traffic, every roster turn is an opportunity.
-    # Mixed cadence leaves intentional idle seats; any valid Request is offered
-    # and every Client still needs an end-to-end delivery.
-    denominator = len(seen if meta["case"] == "steady" else offered)
+    received = {(boot, frame, row["source_id"], row["client_boot"]) for (boot, frame), rows in frames.items()
+                for row in rows if row["outcome"] == "received"}
+    unsupported = sum(key not in received for key in apps if key[:2] in frames)
     complete_nodes = {int(key[2]) for key in confirmed}
-    ratio = 100 * len(confirmed) / denominator if denominator else 0
-    delivery = check("application_delivery", denominator > 0 and denominator == len(confirmed)
+    # A Client that has no confirmed boot yet can need a second frame for its tag echo.
+    first = {}
+    for key in sorted(offered - confirmed, key=lambda item: (int(item[0]), int(item[1]))):
+        first.setdefault((key[0], key[2], key[3]), key)
+    unconfirmed = offered - confirmed - {key for key in first.values() if acks[key] == 0}
+    ratio = 100 * len(confirmed) / len(offered) if offered else 0
+    heard = 100 * len(offered) / len(seen) if seen else 0
+    delivery = check("application_delivery", bool(offered) and not unconfirmed
                      and complete_nodes == set(nodes) and not unsupported and not orphan,
-                     f"{len(confirmed)}/{denominator} accepted and acknowledged ({ratio:.2f}%); "
+                     f"{len(confirmed)}/{len(offered)} received slots accepted and acknowledged ({ratio:.2f}%), "
+                     f"{len(offered)}/{len(seen)} slots with DATA ({heard:.2f}%); "
                      f"{len(complete_nodes)}/{len(nodes)} Clients; {unsupported + orphan} unmatched APP events")
     duplicate = check("application_duplicates", duplicates == 0,
                       f"{duplicates} extra callbacks for the same Gateway session, frame, Client and Client boot")
@@ -510,39 +508,37 @@ def delivery_checks(frames, apps, orphan, logs, names, nodes, meta):
 
 
 def revisit_check(frames, nodes, meta, holes):
+    """Registry order in Rotation Mode, and the bound in sent frames that each mode states."""
     per_boot = defaultdict(list)
-    node_set = set(nodes)
     for (boot, _), rows in frames.items():
-        per_boot[boot].append([int(row["source_id"]) for row in rows])
-    rotation = meta["scheduler"] == "ROTATION"
-    # At least one seat fits, so the worst sweep under changing SF is N frames.
-    bound = len(nodes) if rotation else 3 * len(nodes) - 1
+        per_boot[boot].append(rows)
+    rotation = meta["scheduler"] == "rotation"
     violations = holes
     visits = Counter()
-    longest = 0
+    longest = bound = 0
     for groups in per_boot.values():
         last = {}
         next_node = None
-        for turn, group in enumerate(groups, 1):
-            valid = 0 < len(group) <= 8 and group == sorted(set(group)) and set(group) <= node_set
+        for turn, rows in enumerate(groups, 1):
+            group = [int(row["source_id"]) for row in rows]
+            sweeps = {int(row["sweep"]) for row in rows}
+            require(len(sweeps) == 1 and min(sweeps) > 0, "V8_SLOT rows disagree on the sweep")
+            bound = sweeps.pop() * (1 if rotation else 2)
+            valid = 0 < len(group) <= MAX_SLOTS and len(set(group)) == len(group) and set(group) <= set(nodes)
             violations += int(not valid)
             if rotation and valid:
                 offset = nodes.index(group[0])
-                violations += int(group != nodes[offset:offset + len(group)]
+                violations += int(group != [nodes[(offset + i) % len(nodes)] for i in range(len(group))]
                                   or (next_node is not None and next_node != group[0]))
                 next_node = nodes[(offset + len(group)) % len(nodes)]
             for node in group:
+                gap = turn - last.get(node, 0)
+                violations += int(gap > bound)
                 if node in last:
-                    gap = turn - last[node]
                     longest = max(longest, gap)
-                    violations += int(gap > bound)
                     visits[node] += 1
-                else:
-                    violations += int(turn > bound)
                 last[node] = turn
-        for node in nodes:
-            # Unknown pre-capture visit cannot be more recent than turn 0.
-            violations += int(len(groups) - last.get(node, 0) >= bound)
+        violations += sum(len(groups) - last.get(node, 0) >= bound for node in nodes)
     success = bool(frames) and not violations and all(visits[node] for node in nodes)
     return check("group_revisit", success,
                  f"max complete gap {longest}/{bound} sent frames, "
@@ -593,7 +589,7 @@ def recovery_checks(directory, record, logs, streams, meta, names, nodes, frames
         boot_events[name] = [time for row, time in zip(events, times) if row.get("event") == "BOOT"]
         if name == "gateway":
             beacon_stamps = {(row["boot_id"], row["frame_id"]): time for row, time in zip(events, times)
-                             if row.get("event") == "V3_BEACON_TX" and row.get("result") == "started"}
+                             if row.get("event") == "V8_BEACON_TX" and row.get("result") == "started"}
     for target, name in (("gateway", "gateway"),
                          ("client", names[nodes.index(reset_client) + 1] if reset_client in nodes else None)):
         criterion = target + "_reset_recovery"
@@ -747,8 +743,8 @@ def evaluate(directory, joined_path, timing_path=None, instrument_path=None, rel
                      f"{len(joined)} rows compared with a fresh join of the raw streams")]
     results.append(config_check(logs, meta, nodes, profile))
     results.append(privacy(lines))
-    frames, apps, orphan = gateway_frames(logs["gateway"])
-    complete, holes = completed_frames(frames, logs["gateway"])
+    frames, beacons, apps, orphan = gateway_frames(logs["gateway"])
+    complete, holes = completed_frames(frames, beacons, logs["gateway"])
     delivery, duplicate, confirmed = delivery_checks(complete, apps, orphan, logs, names, nodes, meta)
     results.extend((delivery, duplicate, revisit_check(complete, nodes, meta, holes)))
     transmissions = tx_events(logs)

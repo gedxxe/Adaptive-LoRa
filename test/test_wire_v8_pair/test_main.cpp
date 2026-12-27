@@ -116,7 +116,7 @@ void first_firmware_order_matches_shared_selection() {
     uint16_t maxSlots = 0;
     const auto slot = bf::slotUs({0, phy::maxDataSf, kDefaultPayloadCeiling});
     while (maxSlots < bf::kMaxSlots &&
-           bf::calendarUs(bf::beaconAir(maxSlots + 1, bf::kMaxSlots, 0), slot * (maxSlots + 1)) <= bf::kAdaptivePeriodUs)
+           bf::calendarUs(bf::beaconAir(maxSlots + 1, bf::kMaxSlots, 1), slot * (maxSlots + 1)) <= bf::kAdaptivePeriodUs)
         ++maxSlots;
     uint8_t expected[128];
     demand_schedule::order(input, 128, 1, 1, (128 + maxSlots - 1) / maxSlots, true, expected);
@@ -278,7 +278,7 @@ struct Replay {
         };
         uint16_t worst = 0;
         const auto largest = bf::slotUs({0, phy::maxDataSf, kDefaultPayloadCeiling});
-        while (fits(worst + 1, bf::kMaxSlots, 0, largest * (worst + 1))) ++worst;
+        while (fits(worst + 1, bf::kMaxSlots, 1, largest * (worst + 1))) ++worst;
         sweep = uint16_t((kPositions + worst - 1) / worst);
         uint8_t order[kPositions];
         demand_schedule::order(demand, kPositions, frame, turn, sweep, true, order);

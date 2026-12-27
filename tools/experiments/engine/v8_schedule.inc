@@ -149,11 +149,11 @@ private:
     Group select(uint32_t frame, uint8_t previous, uint32_t period) {
         const auto count = e_.s.clients;
         uint8_t order[kPopulationLimit];
-        // A sweep is sized at SF10, with the largest ACK bitmap. The fallback
+        // A sweep is sized at SF10, with the largest ACK bitmap and one echo. The fallback
         // ordering remains feasible even if every remaining Client needs SF10.
         Group worst;
         const bf::Entry largest{0, phy::maxDataSf, e_.s.ceiling};
-        while (append(worst, largest, bf::kMaxSlots, 0, false, period)) {}
+        while (append(worst, largest, bf::kMaxSlots, 1, false, period)) {}
         const uint16_t sweep = uint16_t((count + std::max(1, int(worst.count)) - 1) / std::max(1, int(worst.count)));
         if (access_ == Access::ADAPTIVE) {
             ds::order(demand_.data(), count, frame, turn_, sweep, e_.s.v8Hint, order);

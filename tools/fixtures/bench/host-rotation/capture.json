@@ -7,7 +7,7 @@
   "operator_metadata": {
     "evidence": "HOST",
     "case": "steady",
-    "scheduler": "ROTATION",
+    "scheduler": "rotation",
     "client_ids": [
       2,
       3,
@@ -20,32 +20,32 @@
     "client-2": {
       "raw_file": "client-2.log",
       "error": null,
-      "bytes": 2700,
-      "sha256": "cd7bbea191ca268e7a06526f30cbc3371dad031187f2e7dd904e484fc2a1cb1f"
+      "bytes": 4100,
+      "sha256": "08bfdcd73386f0edac3f4e129d4105e0141ec3769cdf527d4f4af80bdf74575b"
     },
     "client-3": {
       "raw_file": "client-3.log",
       "error": null,
-      "bytes": 2709,
-      "sha256": "c16556d95f32264aa4288be72796530088345a73c73df3215c5c51474d5cceb5"
+      "bytes": 4100,
+      "sha256": "f1b77c3f37dd84ef29a65757d56871330df73fa2ce04a590f1c0dc61281a8d9b"
     },
     "client-4": {
       "raw_file": "client-4.log",
       "error": null,
-      "bytes": 2709,
-      "sha256": "f6b98608ac587b71df98f7547ee5eaa3e1c350a3028a6ff11e52543a49dfe0e7"
+      "bytes": 4091,
+      "sha256": "0c8c590ced10cffba0ec147cbf6689253f7b2f7f39083dc090db4da587fbcd57"
     },
     "client": {
       "raw_file": "client.log",
       "error": null,
-      "bytes": 2700,
-      "sha256": "cdd193334217b374a5845b5b6a6b33bcc0ef03497ecc155ef07498fad9e0ad0f"
+      "bytes": 4100,
+      "sha256": "27403e9e84d38f28584ec2c505bf3b5d739898819320b4a739d26d6950d76a70"
     },
     "gateway": {
       "raw_file": "gateway.log",
       "error": null,
-      "bytes": 18452,
-      "sha256": "ac2b181b60dac49e410ec7a42bce7e917948e085757553e21b003eb7a59e16f8"
+      "bytes": 11693,
+      "sha256": "9d97d570cea2f76904e91b5e4675ac181fe0c76cbe05501d58899a230497f3a4"
     }
   }
 }

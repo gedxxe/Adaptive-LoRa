@@ -196,10 +196,11 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
     const uint8_t echoReserve = beacon_.m && feedback_.needsEcho ? 1 : 0;
     const auto largest = bf::slotUs({0, phy::maxDataSf, ceiling_});
     uint16_t worst = 0;
-    while (worst < bf::kMaxSlots && fitsGatewayAir(bf::beaconAir(worst + 1, bf::kMaxSlots, 0)) &&
-           bf::calendarUs(bf::beaconAir(worst + 1, bf::kMaxSlots, 0), largest * (worst + 1)) <= kAdaptivePeriodUs) ++worst;
+    // One echo can take its share of any frame, so the bound of the sweep counts it too.
+    while (worst < bf::kMaxSlots && fitsGatewayAir(bf::beaconAir(worst + 1, bf::kMaxSlots, 1)) &&
+           bf::calendarUs(bf::beaconAir(worst + 1, bf::kMaxSlots, 1), largest * (worst + 1)) <= kAdaptivePeriodUs) ++worst;
     worst = std::max<uint16_t>(1, worst);
-    const auto sweep = uint16_t((population_ + worst - 1) / worst);
+    const auto sweep = sweep_ = uint16_t((population_ + worst - 1) / worst);
 
     uint8_t order[kPopulationLimit];
     if (mode_ == ScheduleMode::ADAPTIVE)
@@ -394,6 +395,7 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     if (adaptDataSf_ && event.metrics && std::isfinite(event.snr))
         ds::linkAnswer(peer.link, event.snr, data.sf, demand.duePolls, sameBoot, spare_);
     ds::poll(demand, identity_.frame, turn_, true, true, data.next);
+    slotNext_ = data.next;
     const auto sinkAt = clockAtLeast(now);
     const auto stage = payload_.deliver({data.source, data.boot, boot_, identity_.frame, data.slot, bytes, data.size});
     measure(telemetry_.worstSinkUs, sinkAt);
@@ -419,6 +421,19 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     log_.event("V8_DATA_RX", sinkResultName(stage), &header, &event, 0, bf::dataAir(data.size, data.sf), data.sf);
 }
 
+// One line for each slot, also for a slot without DATA. "silent" means that the
+// receiver was open on time. "not_heard" is a fault of this side and no sample.
+void MulticlientLink::logSlot(const char* outcome) {
+    const auto& entry = beacon_.entries[slot_];
+    char line[224];
+    std::snprintf(line, sizeof(line), "event=V8_SLOT,session=%" PRIu32 ",frame_id=%" PRIu32 ",slot=%u,slots=%u,"
+                  "source_id=%u,client_boot=%" PRIu32 ",sf=%u,outcome=%s,next=%u,spare=%u,sweep=%u",
+                  identity_.session, identity_.frame, unsigned(slot_), unsigned(beacon_.n),
+                  unsigned(registeredId(entry.position, config_.gatewayId)), peers_[entry.position].boot,
+                  unsigned(entry.sf), outcome, unsigned(answered_ ? slotNext_ : 0), unsigned(spare_), unsigned(sweep_));
+    log_.text(line);
+}
+
 void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
     if (event.type == RadioEventType::RX_DONE) {
         receiveData(event, now);
@@ -434,9 +449,10 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
             return;
         }
         auto& demand = demand_[entry.position];
-        if (!answered_ && rxReady_ && radioSf_ == entry.sf && radio_.receiving())
-            ds::poll(demand, identity_.frame, turn_, false, true, 0);
+        const bool silent = !answered_ && rxReady_ && radioSf_ == entry.sf && radio_.receiving();
+        if (silent) ds::poll(demand, identity_.frame, turn_, false, true, 0);
         else demand.lastTurn = turn_;
+        logSlot(answered_ ? "received" : silent ? "silent" : "not_heard");
         ++slot_;
         slotStart_ += advance;
         rxReady_ = answered_ = false;
@@ -466,6 +482,10 @@ void MulticlientLink::loseAnchor() {
 
 void MulticlientLink::acceptFeedback(BeaconIdentity next, const bf::Beacon& feedback, const uint8_t* epoch) {
     if (!attempt_.slots || !payload_.pending_) return;
+    const auto report = [&](const char* result) {
+        const auto header = logFrame(MessageType::DATA, attempt_.data.beacon, config_.nodeId, boot_, attempt_.data.slot);
+        log_.event("V8_ACK", result, &header, nullptr, 0, 0, attempt_.data.sf);
+    };
     if (attempt_.acknowledged(next, feedback, boot_, payload_.revision_, epoch)) {
         if (!confirmed_) security_.confirmSession(next.session);
         confirmed_ = true;
@@ -475,6 +495,7 @@ void MulticlientLink::acceptFeedback(BeaconIdentity next, const bf::Beacon& feed
         telemetry_.confirmedDataSf = attempt_.data.sf;
         telemetry_.result = PayloadResult::ACCEPTED;
         payload_.finish(PayloadResult::ACCEPTED);
+        report("accepted");
         attempt_ = {};
     } else if (next.frame > attempt_.data.beacon.frame && payload_.committed_) {
         const bool reportsMissing = feedback.ackBack && feedback.m == attempt_.slots &&
@@ -482,6 +503,7 @@ void MulticlientLink::acceptFeedback(BeaconIdentity next, const bf::Beacon& feed
             !(feedback.bitmap & bf::slotBit(attempt_.data.slot));
         telemetry_.result = reportsMissing ? PayloadResult::MISSING : PayloadResult::UNKNOWN;
         payload_.attemptEnded(telemetry_.result);
+        report(reportsMissing ? "missing" : "unknown");
     }
 }
 

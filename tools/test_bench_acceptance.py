@@ -53,8 +53,8 @@ class AcceptanceTests(unittest.TestCase):
         self.assertNotEqual(initial, modified)
         path.write_bytes(modified.encode("utf-8"))
 
-    def test_rotation_and_freshness_and_reset_production_fixtures(self):
-        for scenario in ("host-rotation", "host-freshness", "host-reset"):
+    def test_production_fixtures_of_both_modes_and_of_a_reset_pass(self):
+        for scenario in ("host-rotation", "host-adaptive", "host-reset"):
             with self.subTest(scenario=scenario):
                 results = self.fixtures(scenario)(refresh_hashes=False)
                 self.assertNotIn("FAIL", results.values())
@@ -67,8 +67,8 @@ class AcceptanceTests(unittest.TestCase):
 
     def test_missing_ack_fails_delivery_and_returns_nonzero(self):
         evaluate_run = self.fixtures()
-        self.modify("client.log", lambda s: re.sub(r"^.*event=V3_PAYLOAD_RESULT,.*result=accepted\n", "", s,
-                                                   count=1, flags=re.M))
+        self.modify("client.log", lambda s: re.sub(r"^.*event=V8_ACK,.*result=accepted\n", "", s,
+                                                   count=2, flags=re.M))
         self.assertEqual("FAIL", evaluate_run()["application_delivery"])
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
@@ -79,7 +79,7 @@ class AcceptanceTests(unittest.TestCase):
         evaluate_run = self.fixtures()
         with self.timing.open(newline="") as file:
             timing = list(csv.DictReader(file))
-        row = next(row for row in timing if row["event"] == "V3_DATA_TX")
+        row = next(row for row in timing if row["event"] == "V8_DATA_TX")
         row["slot_us"] = str(int(row["edge_us"]) - 60_000)
         with self.timing.open("w", newline="") as file:
             writer = csv.DictWriter(file, fieldnames=TX_COLUMNS)
@@ -113,7 +113,7 @@ class AcceptanceTests(unittest.TestCase):
                 self.assertEqual(expected, physical_airtime_evidence(result, intervals, path).status)
 
     def test_digital_edges_are_not_rf_airtime_evidence(self):
-        packets = [dict(event="V3_DATA_TX", boot_id="1", frame_id=str(i), sequence=str(i),
+        packets = [dict(event="V8_DATA_TX", boot_id="1", frame_id=str(i), sequence=str(i),
                         sf="7", toa_us="5000", uptime_us=str(start))
                    for i, start in enumerate((20_000, 1_040_000), 1)]
         tx = {"gateway": [], "client": packets}
@@ -156,13 +156,22 @@ class AcceptanceTests(unittest.TestCase):
 
     def test_missed_rotation_turn_fails_revisit(self):
         evaluate_run = self.fixtures()
-        self.modify("gateway.log", lambda s: re.sub(r"^event=V3_LINK_SAMPLE,.*frame_id=2,.*\n", "", s, flags=re.M))
+        self.modify("gateway.log", lambda s: re.sub(r"^event=V8_SLOT,.*frame_id=2,.*\n", "", s, flags=re.M))
         self.assertEqual("FAIL", evaluate_run()["group_revisit"])
 
-    def test_freshness_tail_missing_revisit(self):
-        rows = {(1, turn): [{"source_id": str(node)} for node in (2, 3) if node != 3 or turn < 3]
-                for turn in range(1, 8)}
-        self.assertEqual("FAIL", revisit_check(rows, [2, 3], {"scheduler": "FRESHNESS"}, 0).status)
+    def test_adaptive_bound_is_two_sweeps(self):
+        def frames(absent):
+            return {("1", str(turn)): [{"source_id": str(node), "sweep": "2"} for node in (2, 3)
+                                       if node != 3 or turn not in absent] for turn in range(1, 12)}
+        meta = {"scheduler": "adaptive"}
+        self.assertEqual("PASS", revisit_check(frames(range(3, 6)), [2, 3], meta, 0).status)
+        self.assertEqual("FAIL", revisit_check(frames(range(3, 7)), [2, 3], meta, 0).status)
+        self.assertEqual("FAIL", revisit_check(frames(range(8, 12)), [2, 3], meta, 0).status)
+
+    def test_a_wrong_beacon_length_fails_the_roster(self):
+        evaluate_run = self.fixtures()
+        self.modify("gateway.log", lambda s: re.sub(r"(event=V8_BEACON_TX,.*frame_id=3,.*toa_us=)\d+", r"\g<1>1", s, count=1))
+        self.assertEqual("FAIL", evaluate_run()["group_revisit"])
 
     def test_leaked_payload_byte_fails_privacy(self):
         evaluate_run = self.fixtures()
@@ -177,27 +186,27 @@ class AcceptanceTests(unittest.TestCase):
 
     def test_callback_between_gateway_boot_and_beacon_has_no_session(self):
         def beacon(boot):
-            return dict(event="V3_BEACON_TX", result="started", boot_id=boot, frame_id="5")
+            return dict(event="V8_BEACON_TX", result="started", boot_id=boot, frame_id="5")
 
         app = dict(event="APP_PAYLOAD", source_id="2", boot_id="21", frame_id="5", bytes="32")
-        _, apps, orphan = gateway_frames([beacon("11"), app, {"event": "BOOT"}, app, beacon("12"), app])
+        _, _, apps, orphan = gateway_frames([beacon("11"), app, {"event": "BOOT"}, app, beacon("12"), app])
         self.assertEqual(1, orphan)
         self.assertEqual({("11", "5", "2", "21"): 1, ("12", "5", "2", "21"): 1}, apps)
 
     def test_physical_configuration_refuses_inconsistent_rf_and_generation(self):
         def stream(role, node):
-            return [dict(event="STATUS", protocol="7", profile="secure", log_dropped="0")] * 2 + [
+            return [dict(event="STATUS", protocol="8", profile="secure", log_dropped="0")] * 2 + [
                 dict(event="CONFIG", scope="loaded", role=role, node_id=node, gateway_id="1", network_id="1",
                      stored_schema="3", frequency_khz="921500", tx_power_dbm="14", payload_ceiling_bytes="32"),
-                dict(event="SECURE_PROFILE", schedule_version="4", profile_binding="bound", generation="01020304"),
+                dict(event="SECURE_PROFILE", schedule_version="5", profile_binding="bound", generation="01020304"),
                 dict(event="RF_CONFIG", frequency_khz="921500", tx_power_dbm="14", bandwidth_khz="125"),
                 dict(event="RF_PROFILE", profile="ID_920_923", revision="1", duty_ppm="10000", duty_window_s="3600",
                      tx_allowed="1", antenna_gain_ddbi="0", feeder_loss_ddb="0", band_filter="0", eirp_ddbm="150"),
             ]
 
-        meta = dict(evidence="PHYSICAL", rf_profile="ID_920_923", scheduler="ROTATION")
+        meta = dict(evidence="PHYSICAL", rf_profile="ID_920_923", scheduler="rotation")
         profile = PROFILES[meta["rf_profile"]]
-        gateway = stream("GATEWAY", "1") + [dict(event="SCHEDULE_CONFIG", scheduler="ROTATION",
+        gateway = stream("GATEWAY", "1") + [dict(event="SCHEDULE_CONFIG", scheduler="rotation",
                                                     registered_count="1", period_us="15000000")]
         self.assertEqual("PASS", config_check({"gateway": gateway, "client": stream("CLIENT", "2")},
                                               meta, [2], profile).status)

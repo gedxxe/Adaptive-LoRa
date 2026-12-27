@@ -58,6 +58,7 @@ private:
     void beginData(uint64_t at);
     void gatewaySlot(uint64_t now, const RadioEvent& event);
     void receiveData(const RadioEvent& event, uint64_t now);
+    void logSlot(const char* outcome);
     void reviewReachability();
 
     void client(uint64_t now, const RadioEvent& event);
@@ -112,6 +113,8 @@ private:
     bool answered_ = false;
     uint16_t turn_ = 0;
     uint16_t cursor_ = 0;
+    uint16_t sweep_ = 0;
+    uint8_t slotNext_ = 0;
     bool spare_ = true;  // Every Client with a likely sample got a slot in this frame.
     Feedback feedback_;
     demand_schedule::Client demand_[multiclient::kPopulationLimit]{};

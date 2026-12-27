@@ -8,7 +8,7 @@ files are `HOST_SM` evidence, not a measurement.
 | Directory | Run |
 |---|---|
 | `host-rotation` | Rotation Mode, four Clients, 32 B samples without a pause |
-| `host-freshness` | Freshness Mode, same load |
+| `host-adaptive` | Adaptive Mode, same load |
 | `host-reset` | One Client, both boards reset at the same time |
 
 Score one of them from the repository root with a new CSV name:

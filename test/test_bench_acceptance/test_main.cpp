@@ -22,6 +22,7 @@ struct Fixture {
 
     explicit Fixture(uint16_t clients, ScheduleMode rule)
         : net(clients, receive, this, 0, nullptr, rule), logs(net.size()), starts(net.size()) {
+        net.snrDb = 5;
         const std::string profile = "event=RF_PROFILE,profile=US_FCC_15_249,revision=1,duty_ppm=1000000,duty_window_s=0\n";
         for (auto& log : logs) log = profile;
         logs[0] += "event=SCHEDULE_CONFIG,period_us=15000000,registered_count=" + std::to_string(clients) +
