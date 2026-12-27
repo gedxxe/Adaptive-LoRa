@@ -53,6 +53,17 @@ inline uint8_t echoLimit(const ds::Client* clients, uint16_t count, uint16_t tur
     return kEchoes;
 }
 
+// A span has room for the slots of a longer SF when the table holds every sample due, or when the
+// Gateway limit makes the span longer than the minimum. A lost answer then costs more than airtime.
+constexpr bool timeIsFree(bool complete, uint8_t frames) { return complete || frames > kMinFrames; }
+// Answers lower the thresholds by at most 1 dB. In a span of minutes a loss waits for the next Beacon.
+constexpr demand_schedule::LinkParams linkParams() {
+    demand_schedule::LinkParams p;
+    p.minBias = -1;
+    return p;
+}
+constexpr auto kLink = linkParams();
+
 struct Slot {
     uint8_t position = 0, sf = multiclient::kBaseSf, offset = 0;
     bool spare = false;  // For waiting older records. An empty answer says nothing about the link.
@@ -199,7 +210,7 @@ private:
             if (score_[p].tier) order_[n++] = uint8_t(p);
         }
         sort(n);
-        for (uint16_t i = 0; i < n && table.n < most_; ++i) putFirst(table, order_[i]);
+        for (uint16_t i = 0; i < n; ++i) if (table.n == most_ || !putFirst(table, order_[i])) table.complete = false;
     }
 
     void older(Table& table) {

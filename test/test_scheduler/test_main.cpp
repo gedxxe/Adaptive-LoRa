@@ -323,7 +323,7 @@ bool clientAcceptsGroup(std::initializer_list<uint16_t> ids) {
     cc.role = DeviceRole::CLIENT;
     cc.nodeId = 2;
     cc.site = attenuatedSite();
-    soak::Credentials gs(gc, 4), cs(cc, 4);
+    soak::Credentials gs(gc, 8), cs(cc, 4);  // The Gateway knows more Clients than this one does.
     SecureLink gateway, clientSecurity;
     TEST_ASSERT_NULL(gateway.load(gs, gc, soak::soakEntropy));
     TEST_ASSERT_NULL(clientSecurity.load(cs, cc, soak::soakEntropy));

@@ -85,7 +85,7 @@ void link_data_and_ack_pages() {
     TEST_ASSERT_EQUAL_STRING("GATEWAY 1 ACK", screen.rows[1]);
     TEST_ASSERT_EQUAL_STRING("ACK FRAME 34", screen.rows[2]);
     TEST_ASSERT_EQUAL_STRING("SLOTS 12", screen.rows[3]);
-    TEST_ASSERT_EQUAL_STRING("ACK 00000085", screen.rows[4]);
+    TEST_ASSERT_EQUAL_STRING("ACK 0000000000000085", screen.rows[4]);
     TEST_ASSERT_EQUAL_STRING("ECHOES 2", screen.rows[5]);
     TEST_ASSERT_EQUAL_STRING("RADIO OK RX", screen.rows[6]);
     screen = formatOledStatus(snapshot, 12000000);

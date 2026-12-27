@@ -8,6 +8,7 @@ public:
     V8Scheduled(Environment& env, Access access)
         : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA),
           freeRunning_(fixed_ && !env.s.v8FixedGated) {
+        if (e_.s.wireV9) linkParams_ = ss::kLink;
         for (auto& threshold : linkParams_.required) threshold += e_.s.v8ThresholdError;
         if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = 0;
     }
@@ -62,8 +63,7 @@ private:
         bool blind = false;  // Tried an open slot since the last Beacon that it heard, without the present one.
         uint32_t resetBoot = 0, boot = 0;
         size_t floor = 0;
-        double hold = 0;
-        uint8_t probes = 0;
+        struct Backoff { double until = 0; uint8_t probes = 0; } hold[2];  // For table slots and for open slots.
         bool anchored = false, confirmed = false, lastSyncHeard = false;
     };
     enum class RecordResult { NEW, DUPLICATE, STALE };
@@ -281,8 +281,7 @@ private:
         node.advance(e_.s, e_.measure, packet.end);
         if (client.resetBoot != node.boot) {
             rotateBoot(client, node.boot);
-            client.hold = 0;
-            client.probes = 0;
+            client.hold[0] = client.hold[1] = {};
         }
         auto& anchor = node.anchor;
         if (client.anchored && micros(packet.end - anchor.acceptedAt) >= kBeaconAnchorLifetimeUs)
@@ -317,8 +316,7 @@ private:
             if (tag != attempt.tag) break;
             client.confirmed = true;
             client.floor = session;
-            client.hold = 0;
-            client.probes = 0;
+            client.hold[0] = client.hold[1] = {};
         }
         if (client.confirmed) {
             if (attempt.serial && node.pending.serial == attempt.serial) node.sent();
@@ -373,7 +371,7 @@ private:
         if (!hears) return;
         const auto at = e_.launch(lattice, p, DATA_JITTER, start + clockOffset, kLaunchUs,
                                   start - node.anchor.acceptedAt, fs);
-        if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold)) return;
+        if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold[slot >= ss::kSlots].until)) return;
         if (freeRunning_ && micros(at - node.anchor.acceptedAt) >= kBeaconAnchorLifetimeUs) return;
         // Sample selection precedes the seal budget. Arrivals during that
         // budget may replace the latest-only queue head but not this packet.
@@ -400,9 +398,10 @@ private:
         if (fixed_ && !e_.s.fixedRepeats && !e_.s.newestFirst) node.sent();
         else if (fixed_) node.countSend(sample.serial, e_.s.fixedRepeats + 1u);  // The fixed reference uses unacknowledged one-shot reports.
         else if (!client.confirmed) {
-            const auto shift = std::min(client.probes, kCandidateBackoffShift);
-            client.hold = at + ((1u << shift) - 0.5) * frameS_;
-            if (client.probes != UINT8_MAX) ++client.probes;
+            auto& hold = client.hold[slot >= ss::kSlots];
+            const auto shift = std::min(hold.probes, kCandidateBackoffShift);
+            hold.until = at + ((1u << shift) - 0.5) * frameS_;
+            if (hold.probes != UINT8_MAX) ++hold.probes;
         }
         ++fs.dataTx;
         auto& stats = e_.stats;
@@ -542,7 +541,7 @@ private:
             next.air = ss::beaconAir(table.n, table.frames, back);
         }
         if (!next.frames) throw std::runtime_error("no span fits");
-        spare_ = next.complete;
+        spare_ = ss::timeIsFree(next.complete, next.frames);
         const auto packet = sendBeacon(lattice, t, next.air, fs);
         if (!packet.complete) {
             --turn_;
@@ -571,8 +570,7 @@ private:
                     if (echo[i] != attempt.slot) continue;
                     client.confirmed = true;
                     client.floor = node.anchor.session;
-                    client.hold = 0;
-                    client.probes = 0;
+                    client.hold[0] = client.hold[1] = {};
                 }
                 if (client.confirmed && attempt.serial) node.finish(attempt.serial);
                 if (attempt.slot >= ss::kSlots) client.openTries = 0;
@@ -653,7 +651,7 @@ private:
             const auto sample = choose(node, client);
             if (client.resetBoot != node.boot || !sample.serial || node.link.absent(start) || node.link.booting(start)) continue;
             if (missed ? client.blind : client.openSpan == span_.frame && e_.s.v8Hint && e_.s.traffic == Traffic::PERIODIC) continue;
-            if (!client.confirmed && start < client.hold) continue;
+            if (!client.confirmed && start < client.hold[1].until) continue;
             const auto last = client.attempt;
             if (last.valid && last.serial == sample.serial && last.frame >= span_.frame) continue;
             if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, kControlSf))) continue;

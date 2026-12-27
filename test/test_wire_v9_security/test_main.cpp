@@ -14,6 +14,7 @@ namespace v9 = beacon_frame::v9;
 
 namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
+    static uint32_t beaconFrame(const MulticlientLink& link) { return link.identity_.frame; }
     static uint64_t reference(const MulticlientLink& link) { return link.anchorStart_; }
     static bool confirmed(const MulticlientLink& link) { return link.confirmed_; }
 };
@@ -208,7 +209,7 @@ void relayed_beacons_shift_the_reference_slowly_and_the_client_recovers() {
     };
     for (int i = 0; i < 5; ++i) frame();
     TEST_ASSERT_TRUE(MulticlientLinkTestAccess::confirmed(link));
-    const auto first = link.telemetry().frame;
+    const auto first = MulticlientLinkTestAccess::beaconFrame(link);
     const auto stale = link.telemetry().staleBeacons;
     const auto before = MulticlientLinkTestAccess::reference(link);
 
@@ -218,8 +219,8 @@ void relayed_beacons_shift_the_reference_slowly_and_the_client_recovers() {
     };
     for (unsigned i = 0; i < relayed; ++i) frame();
     net.delay = nullptr;
-    const auto last = link.telemetry().frame;
-    TEST_ASSERT_EQUAL_UINT32(first + relayed, last);
+    const auto last = MulticlientLinkTestAccess::beaconFrame(link);
+    TEST_ASSERT_EQUAL_UINT32(first + v9::kMinFrames * relayed, last);  // A period is one span of two frames.
     TEST_ASSERT_EQUAL_UINT32(stale, link.telemetry().staleBeacons);
     const auto shift = MulticlientLinkTestAccess::reference(link) - before - uint64_t(relayed) * kAdaptivePeriodUs;
     // The simulated loop adds at most one tick.
@@ -229,7 +230,7 @@ void relayed_beacons_shift_the_reference_slowly_and_the_client_recovers() {
     // The recovery rule of FirmwareRuntime.
     const uint64_t end = net.now + 2 * uint64_t(kLinkLostPeriods) * kAdaptivePeriodUs;
     unsigned restarts = 0;
-    while (link.telemetry().frame == last && net.now < end) {
+    while (MulticlientLinkTestAccess::beaconFrame(link) == last && net.now < end) {
         if (!restarts && link.beaconsMissing(net.now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * kAdaptivePeriodUs)) {
             link.radioRestarted();
             ++restarts;
@@ -237,7 +238,7 @@ void relayed_beacons_shift_the_reference_slowly_and_the_client_recovers() {
         net.tick();
     }
     TEST_ASSERT_EQUAL_UINT(1, restarts);
-    TEST_ASSERT_EQUAL_UINT32(last + kLinkLostPeriods + 1, link.telemetry().frame);
+    TEST_ASSERT_EQUAL_UINT32(last + v9::kMinFrames * (kLinkLostPeriods + 1), MulticlientLinkTestAccess::beaconFrame(link));
     const auto accepted = link.telemetry().accepted;
     for (int i = 0; i < 3; ++i) frame();
     TEST_ASSERT_GREATER_THAN_UINT32(accepted, link.telemetry().accepted);

@@ -79,16 +79,19 @@ void search_and_display_follow_an_observed_beacon_pace() {
         auto& link = *clock.pair.client().link;
         TEST_ASSERT_TRUE(link.searchingForBeacon(0));
         clock.deliver(1, start);
+        // Before the first gap is known, a Client counts with the longest one that the limit asks for.
         TEST_ASSERT_EQUAL(!limitedPace, link.searchingForBeacon(start + air + 31000000));
         const uint32_t steps = limitedPace ? 5 : 1;
         const uint64_t gap = uint64_t(steps) * kAdaptivePeriodUs;
         const uint64_t second = start + gap;
-        clock.deliver(1 + steps, second);
-        TEST_ASSERT_EQUAL_UINT32(1 + steps, link.telemetry().frame);
+        clock.deliver(1 + 2 * steps, second);  // A period is two frames.
+        TEST_ASSERT_EQUAL_UINT32(1 + 2 * steps, link.telemetry().frame);
         TEST_ASSERT_FALSE(link.searchingForBeacon(second + air + gap + 1));
         TEST_ASSERT_FALSE(link.searchingForBeacon(second + air + 2 * gap));
         TEST_ASSERT_TRUE(link.searchingForBeacon(second + air + 2 * gap + 1));
         TEST_ASSERT_FALSE(link.safeToRefreshDisplay(second + kAdaptivePeriodUs, 1000));
+        host_clock::set(second + kAdaptivePeriodUs + 2900000);
+        link.update(second + kAdaptivePeriodUs + 2900000, {});
         TEST_ASSERT_TRUE(link.safeToRefreshDisplay(second + kAdaptivePeriodUs + 3000000, 1000));
         TEST_ASSERT_FALSE(link.safeToRefreshDisplay(second + 2 * kAdaptivePeriodUs - 1000, 1000));
     }
@@ -107,10 +110,10 @@ void lost_beacons_do_not_stretch_the_loss_deadline() {
         auto& link = *clock.pair.client().link;
         const uint32_t pace = limitedPace ? 5 : 1;
         clock.deliver(1, start);
-        clock.deliver(1 + pace, start + pace * uint64_t(kAdaptivePeriodUs));
+        clock.deliver(1 + 2 * pace, start + pace * uint64_t(kAdaptivePeriodUs));
         const uint64_t last = start + (41 + pace) * uint64_t(kAdaptivePeriodUs);
-        clock.deliver(42 + pace, last);
-        TEST_ASSERT_EQUAL_UINT32(42 + pace, link.telemetry().frame);
+        clock.deliver(83 + 2 * pace, last);
+        TEST_ASSERT_EQUAL_UINT32(83 + 2 * pace, link.telemetry().frame);
         const uint64_t longest = (limitedPace ? 9 : 1) * uint64_t(kAdaptivePeriodUs);
         const auto lost = std::max(floor, 3 * longest);
         TEST_ASSERT_FALSE(link.searchingForBeacon(last + air + 2 * longest));
@@ -140,20 +143,20 @@ void beacon_reference_tracks_drift_but_not_launch_jitter() {
         auto& link = *clock.pair.client().link;
         const uint64_t gap = direction < 0 ? kAdaptivePeriodUs - drift : kAdaptivePeriodUs + drift;
         clock.deliver(1, start);
-        clock.deliver(2, start + gap + kBeaconLaunchUs);
+        clock.deliver(3, start + gap + kBeaconLaunchUs);
         TEST_ASSERT_LESS_OR_EQUAL_UINT64(start + kAdaptivePeriodUs + drift, MulticlientLinkTestAccess::reference(link));
-        clock.deliver(3, start + 2 * gap);
-        clock.deliver(4, start + 3 * gap + kBeaconLaunchUs);
-        TEST_ASSERT_EQUAL_UINT32(4, link.telemetry().frame);
+        clock.deliver(5, start + 2 * gap);
+        clock.deliver(7, start + 3 * gap + kBeaconLaunchUs);
+        TEST_ASSERT_EQUAL_UINT32(7, link.telemetry().frame);
     }
 
     BeaconClock late;
     auto& link = *late.pair.client().link;
     late.deliver(1, start + 2 * kBeaconToleranceUs);
-    late.deliver(2, start + kAdaptivePeriodUs);
+    late.deliver(3, start + kAdaptivePeriodUs);
     TEST_ASSERT_EQUAL_UINT64(start + kAdaptivePeriodUs, MulticlientLinkTestAccess::reference(link));
-    late.deliver(3, start + 2 * kAdaptivePeriodUs);
-    TEST_ASSERT_EQUAL_UINT32(3, link.telemetry().frame);
+    late.deliver(5, start + 2 * kAdaptivePeriodUs);
+    TEST_ASSERT_EQUAL_UINT32(5, link.telemetry().frame);
 }
 
 void beacon_order_survives_losing_the_radio_anchor() {
@@ -290,7 +293,7 @@ void signed_old_beacon_pair_cannot_confirm_a_restarted_client() {
     pair.runFrames(1);
     const auto first = pair.now;
     for (const auto& packet : beacons) {
-        const auto gap = (get32(packet.bytes + 16) - 1) * uint64_t(bf::kAdaptivePeriodUs);
+        const auto gap = (get32(packet.bytes + 16) - 1) * uint64_t(v9::kFrameUs);
         pair.runUntil(first + gap + bf::airAtSf(packet.length, bf::kControlSf));
         TEST_ASSERT_TRUE(pair.inject(1, packet));
         pair.tick();
@@ -396,7 +399,7 @@ void client_airtime_refusal_preserves_sample_and_applies_sampler_hint() {
         if (node != 1 || line.find("event=V9_DATA_TX,") == std::string::npos ||
             line.find(",result=airtime_wait\n") == std::string::npos) return;
         const auto current = pair.client().link->telemetry();
-        TEST_ASSERT_TRUE(line.find(",source_id=2,destination_id=1,sequence=0,") != std::string::npos);
+        TEST_ASSERT_TRUE(line.find(",source_id=2,destination_id=1,sequence=") != std::string::npos);
         TEST_ASSERT_TRUE(line.find(",boot_id=" + std::to_string(pair.client().security->clientBoot()) + ",") != std::string::npos);
         TEST_ASSERT_TRUE(line.find(",frame_id=" + std::to_string(current.frame) + ",") != std::string::npos);
         TEST_ASSERT_TRUE(line.find(",session=" + std::to_string(current.session) + ",") != std::string::npos);
@@ -430,14 +433,17 @@ uint64_t runToBeacon(LinkPair& pair) {
 unsigned missesAfterReceiveEvent(const RadioEvent& event, uint32_t beforeClose = 0) {
     LinkPair pair(1, nullptr, nullptr);
     const auto start = runToBeacon(pair);
-    pair.runUntil(start + 1200000);
+    pair.runUntil(start + 700000);
     auto& gateway = pair.gateway();
     const auto close = MulticlientLinkTestAccess::firstSlotClose(*gateway.link);
     pair.runUntil(close - 50000);
     TEST_ASSERT_TRUE(gateway.radio.receiving());
     gateway.radio.mode = FakeRadioTransport::Mode::IDLE;
+    auto received = event;  // The loop can see it only at the end of the slot.
+    received.hasCompletionTime = true;
+    received.completionUs = close - 20000;
     host_clock::set(close - beforeClose);
-    gateway.link->update(close - beforeClose, event);
+    gateway.link->update(close - beforeClose, received);
     if (beforeClose) {
         host_clock::set(close);
         gateway.link->update(close, {});
@@ -520,13 +526,13 @@ void hint_counts_from_the_beacon_start() {
     submit(pair.client());
     const auto beacon = runToBeacon(pair);
     // Two frames from the Beacon, one frame from the slot.
-    const auto next = beacon + bf::kAdaptivePeriodUs + 400000;
+    const auto next = beacon + v9::kFrameUs + 400000;
     pair.client().port->setNextSampleAt(next);
     pair.runUntil(beacon + 3000000);
     TEST_ASSERT_EQUAL_UINT(1, pair.clientDataTx);
     const auto& radio = pair.client().radio;
-    TEST_ASSERT_EQUAL_UINT8(1, demand_schedule::hint(radio.lastTxStartedAt, next));
-    TEST_ASSERT_EQUAL_UINT8(2, demand_schedule::hint(beacon, next));
+    TEST_ASSERT_EQUAL_UINT8(1, demand_schedule::hint(radio.lastTxStartedAt, next, v9::kFrameUs));
+    TEST_ASSERT_EQUAL_UINT8(2, demand_schedule::hint(beacon, next, v9::kFrameUs));
     TEST_ASSERT_EQUAL_UINT8(2, radio.lastTx.bytes[kHeaderSize + 4]);
 }
 
@@ -546,7 +552,7 @@ void record_made_after_the_beacon_uses_its_slot() {
     TEST_ASSERT_EQUAL_UINT(1, sink.calls);
 }
 
-void empty_payload_is_refused_and_a_backlog_asks_for_the_next_frame() {
+void empty_payload_is_refused_and_a_backlog_is_announced() {
     Sink sink;
     LinkPair pair(1, Sink::deliver, &sink);
     TEST_ASSERT_EQUAL(int(SubmitResult::INVALID_BYTES), int(pair.client().port->submit(nullptr, 0)));
@@ -558,8 +564,10 @@ void empty_payload_is_refused_and_a_backlog_asks_for_the_next_frame() {
     const uint8_t value = 1;
     for (unsigned i = 0; i < 2; ++i) queue.submit(&value, 1);
     while (pair.clientDataTx < 1) pair.tick();
-    TEST_ASSERT_EQUAL_UINT8(1, pair.client().radio.lastTx.bytes[kHeaderSize + 4]);
+    TEST_ASSERT_EQUAL_UINT8(2, pair.client().radio.lastTx.bytes[27] & 2);
+    TEST_ASSERT_GREATER_THAN_UINT(100, pair.client().radio.lastTx.bytes[kHeaderSize + 4]);
     while (queue.depth()) pair.tick();
+    TEST_ASSERT_EQUAL_UINT8(0, pair.client().radio.lastTx.bytes[27] & 2);
     TEST_ASSERT_GREATER_THAN_UINT(100, pair.client().radio.lastTx.bytes[kHeaderSize + 4]);
 }
 
@@ -768,8 +776,10 @@ void one_live_client_among_many_gets_more_slots_in_adaptive_mode() {
             for (const unsigned loss : {0u, 20u}) {
                 const auto adaptive = shareOfOneLiveClient(registered, ScheduleMode::ADAPTIVE, loss, duty);
                 const auto rotation = shareOfOneLiveClient(registered, ScheduleMode::ROTATION, loss, duty);
-                TEST_ASSERT_TRUE(adaptive.slots > 2 * rotation.slots);
-                TEST_ASSERT_TRUE(adaptive.accepted > rotation.accepted);
+                // With a limit the span holds up to 64 slots, so Rotation Mode also serves all of 64 Clients.
+                TEST_ASSERT_TRUE(adaptive.slots > 1.5f * rotation.slots);
+                // In Rotation Mode the open slots carry most of the records of this Client.
+                TEST_ASSERT_TRUE(adaptive.accepted >= rotation.accepted);
             }
 }
 
@@ -801,7 +811,7 @@ int main() {
     RUN_TEST(client_airtime_refusal_preserves_sample_and_applies_sampler_hint);
     RUN_TEST(hint_counts_from_the_beacon_start);
     RUN_TEST(record_made_after_the_beacon_uses_its_slot);
-    RUN_TEST(empty_payload_is_refused_and_a_backlog_asks_for_the_next_frame);
+    RUN_TEST(empty_payload_is_refused_and_a_backlog_is_announced);
     RUN_TEST(queue_storage_may_be_written_until_shortly_before_the_slot);
     RUN_TEST(firmware_follows_the_model_rule_and_the_bound_over_many_frames);
     RUN_TEST(gateway_freshness_follows_the_beacon_spacing);

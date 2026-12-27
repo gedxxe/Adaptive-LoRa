@@ -377,7 +377,7 @@ void failed_read_and_invalid_provisioning_keep_radio_off() {
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(runtime.submitPayload(&sample, 1)));
 }
 
-void serial_probe_requires_a_provisioned_client_and_preserves_pending_payload() {
+void serial_probe_requires_a_provisioned_client_and_queues_each_payload() {
     for (uint16_t id : {1, 2, 3}) {
         Serial.reset();
         host_clock::set(0);
@@ -392,11 +392,10 @@ void serial_probe_requires_a_provisioned_client_and_preserves_pending_payload() 
         for (unsigned i = 0; i < 100; ++i) runtime.loop();
         const auto& output = Serial.output;
         if (id == 2) {
-            TEST_ASSERT_TRUE(output.find("result=queued") != std::string::npos);
-            TEST_ASSERT_TRUE(output.find("result=busy") != std::string::npos);
+            TEST_ASSERT_TRUE(output.find("result=queued") != output.rfind("result=queued"));
             TEST_ASSERT_TRUE(output.find("payload_pending=1,auto_sample=0") != std::string::npos);
             const uint8_t sample = 1;
-            TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(runtime.submitPayload(&sample, 1)));
+            TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(runtime.submitPayload(&sample, 1)));
         } else {
             TEST_ASSERT_TRUE(output.find("result=inactive") != std::string::npos);
             TEST_ASSERT_TRUE(output.find("payload_pending=0,auto_sample=0") != std::string::npos);
@@ -444,7 +443,7 @@ void secure_logs_carry_no_payload_or_credential_bytes() {
     const uint8_t sample[] = {'B','a','t','a'};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(pair.client().port->submit(sample, sizeof(sample))));
     pair.runFrames(4);
-    TEST_ASSERT_TRUE(output.find("event=V8_DATA_RX") != std::string::npos);
+    TEST_ASSERT_TRUE(output.find("event=V9_DATA_RX") != std::string::npos);
     assertNoSecrets(output);
 }
 
@@ -497,12 +496,13 @@ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
         gateway.update(firstBeacon, {});
         TEST_ASSERT_EQUAL_UINT(slowCall == host_adapter::TX ? 1 : 0, calls.calls[host_adapter::TX]);
         TEST_ASSERT_EQUAL_UINT(0, calls.calls[host_adapter::SET_TX]);
-        TEST_ASSERT_TRUE(driver.receiving());
+        TEST_ASSERT_FALSE(driver.transmitting());
 
+        // Nothing went on air, so the next frame carries a new Beacon.
         calls.delayUs[slowCall] = 0;
-        host_clock::set(firstBeacon + kAdaptivePeriodUs - beacon_frame::kPrepareUs - kRetuneLeadUs);
+        host_clock::set(firstBeacon + beacon_frame::v9::kFrameUs - beacon_frame::kPrepareUs - kRetuneLeadUs);
         gateway.update(host_clock::value(), {});
-        host_clock::set(firstBeacon + kAdaptivePeriodUs);
+        host_clock::set(firstBeacon + beacon_frame::v9::kFrameUs);
         gateway.update(host_clock::value(), {});
         TEST_ASSERT_EQUAL_UINT(1, calls.calls[host_adapter::SET_TX]);
         TEST_ASSERT_TRUE(driver.transmitting());
@@ -704,7 +704,7 @@ int main() {
     RUN_TEST(client_session_floor_survives_a_reset);
     RUN_TEST(rfc5869_hkdf_known_answer);
     RUN_TEST(failed_read_and_invalid_provisioning_keep_radio_off);
-    RUN_TEST(serial_probe_requires_a_provisioned_client_and_preserves_pending_payload);
+    RUN_TEST(serial_probe_requires_a_provisioned_client_and_queues_each_payload);
     RUN_TEST(secure_logs_carry_no_payload_or_credential_bytes);
     RUN_TEST(radio_stages_secure_packet_and_propagates_bounded_launch_failure);
     RUN_TEST(secure_beacon_preparation_overrun_does_not_issue_set_tx);

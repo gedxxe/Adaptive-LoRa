@@ -84,7 +84,7 @@ private:
     void planOpen(uint32_t frame, uint8_t offset, uint64_t now);
     uint64_t frameStart(uint32_t frame) const;
     bool fitsGatewayAir(uint32_t air) const;
-    bool tx(uint64_t now, uint64_t start, const Frame& frame, const char* name, const uint8_t* bytes, size_t length);
+    int16_t tx(uint64_t now, uint64_t start, const Frame& frame, const char* name, const uint8_t* bytes, size_t length);
     bool prepareSf(uint8_t sf, uint64_t now);
     void armRx(uint64_t now);
     void observePeer(uint64_t at, uint16_t peer, const RadioEvent& event);
@@ -154,8 +154,12 @@ private:
     uint64_t anchorAt_ = 0;
     uint64_t lastBeaconStart_ = 0;
     uint64_t beaconGapUs_ = 0;
-    uint64_t holdUntil_ = 0;
-    uint8_t probes_ = 0;
+    // Backoff before the session is confirmed, for table slots and for open slots. Collisions in the open
+    // slots must not cost the Client its own table slot.
+    struct Backoff {
+        uint64_t until = 0;
+        uint8_t probes = 0;
+    } backoff_[2];
     SpanAttempts attempts_;
     uint32_t clientPlannedFrame_ = 0, clientSentFrame_ = 0;
     uint32_t openToken_ = 0;

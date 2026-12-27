@@ -686,8 +686,9 @@ void radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace() {
     TEST_ASSERT_EQUAL_UINT(2, client.radio.count(HardwareCall::BEGIN));
 }
 
-// Answers the Beacon on air with one record in slot 0 and runs to the next Beacon.
-void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t number, uint32_t stream = 17) {
+// Answers the Beacon on air with one record in slot 0 and runs to the next Beacon. next is the announced frame.
+void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t number, uint32_t stream = 17,
+                  uint8_t next = 1) {
     const auto start = uint64_t(esp_timer_get_time());
     auto& radio = gateway.radio;
     BeaconIdentity identity;
@@ -719,11 +720,11 @@ void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t n
     uint8_t record[kRecordHeaderBytes + 1]{};
     put32(record, stream);
     put16(record + 4, number);
-    const DataIdentity data{identity, boot, 2, 0, beacon.entries[0].sf, sizeof(record), 200, true};
+    const DataIdentity data{identity, boot, 2, 0, beacon.entries[0].sf, sizeof(record), next, true};
     TEST_ASSERT_TRUE(client.sealSpanData(data, record, radio.rxBytes, radio.packetLength));
     const auto received = slot + beacon_frame::dataAir(sizeof(record), data.sf);
     event(radio_irq::rxDone, received);
-    run(received + 2000, start + 2 * uint64_t(beacon_frame::v9::kFrameUs));
+    run(received + 2000, start + 2 * uint64_t(beacon_frame::v9::kFrameUs) + 4000);
 }
 
 // A slow store refuses a record, commits it outside the callback and answers its repeat with DUPLICATE.
@@ -743,16 +744,16 @@ void deferred_store_counts_a_record_once_and_polls_for_it_again() {
     SecureLink client;
     TEST_ASSERT_NULL(client.load(credentials, config, soak::soakEntropy));
     const auto boot = client.newBoot(0);
-    const auto answer = [&](uint16_t number, const char* slot) {
+    const auto answer = [&](uint16_t number, const char* slot, uint8_t next = 1) {
         Serial.output.clear();
         gateway.radio.resetTrace();
-        answerBeacon(gateway, client, boot, number);
+        answerBeacon(gateway, client, boot, number, 17, next);
         TEST_ASSERT_TRUE_MESSAGE(gateway.logged(slot), Serial.output.c_str());
     };
-    answer(5, "next=1,");  // Refused: the record is due again in the next frame.
+    answer(5, "result=application_refused", 200);  // Due again in the next frame, although the next sample is far.
     answer(5, "fresh=1,stream=17,record=5");
     answer(5, "fresh=0,");  // The ACK was lost. The filter knows the record.
-    answer(7, "next=1,");
+    answer(7, "result=application_refused", 200);
     answer(7, "fresh=1,stream=17,record=7");
     TEST_ASSERT_EQUAL_UINT(4, calls);
     gateway.type("health\n");
@@ -1007,12 +1008,21 @@ void gateway_display_stays_off_the_bus_during_beacon_and_data() {
         const auto offset = uint8_t((now - beaconAt) / v9::kFrameUs);
         const auto into = (now - beaconAt) % v9::kFrameUs;
         const auto plan = v9::frameSlots(roster, offset);
-        uint32_t afterTable = plan.firstUs;
-        for (unsigned i = plan.first; i < unsigned(plan.first) + plan.count; ++i)
-            afterTable += v9::spanSlotUs(roster.entries[i]);
-        if ((plan.count && into >= plan.firstUs && into < afterTable - beacon_frame::kRxWorkUs - kRetuneLeadUs) ||
-            (into >= plan.firstOpenUs && into + beacon_frame::kRxWorkUs + kRetuneLeadUs < v9::kOpenEndUs))
-            TEST_ASSERT_FALSE_MESSAGE(device.runtime.safeToRefreshDisplay(now), "display allowed in a DATA window");
+        // Between two slots the Gateway has time for its own work. It must listen in each slot.
+        bool slot = false;
+        uint32_t at = plan.firstUs;
+        for (unsigned i = plan.first; i < unsigned(plan.first) + plan.count; ++i) {
+            const auto& entry = roster.entries[i];
+            const auto window = beacon_frame::dataAir(entry.ceiling, entry.sf) + kLaunchUs + v9::kClockGuardUs;
+            slot = slot || (into >= at && into < at + window);
+            at += v9::spanSlotUs(entry);
+        }
+        for (uint8_t i = 0; i < plan.open; ++i) {
+            const auto open = v9::openStartUs(plan, i, roster.ceiling);
+            const auto window = beacon_frame::dataAir(roster.ceiling, kControlSf) + kLaunchUs + v9::kClockGuardUs;
+            slot = slot || (into >= open && into < open + window);
+        }
+        if (slot) TEST_ASSERT_FALSE_MESSAGE(device.runtime.safeToRefreshDisplay(now), "display allowed in a DATA window");
     }
     // No DATA arrived, so the rest of the frame is free for the display.
     for (const uint64_t end = now + 2500000; now < end; now += 1000) {

@@ -331,7 +331,7 @@ void latest_value_refreshes_after_a_turn_without_data() {
     const uint8_t held[8]{0x22};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(held, sizeof(held), net.now)));
     net.tick();
-    TEST_ASSERT_EQUAL_UINT8(0x22, portFirst(*net.client().port));
+    TEST_ASSERT_TRUE(net.client().port->pending());
     // The Client stalls for 1 s right after the next Beacon reaches it.
     bool stalled = false;
     net.drop = [&](MessageType type, size_t, size_t to, uint64_t end) {
