@@ -14,10 +14,18 @@ namespace ds = demand_schedule;
 namespace {
 constexpr uint32_t kRetuneRetryUs = 5000;
 constexpr uint64_t kBootRetryUs = 1000000;
+constexpr auto kLongestBeaconAirUs = bf::beaconAir(bf::kMaxSlots, bf::kMaxSlots, bf::kMaxEchoes);
 
 regulatory::AccessRules gatewayRules(const DeviceConfig& config) {
     const auto* profile = regulatory::find(config.site.profile);
     return profile ? regulatory::accessRules(*profile, true) : regulatory::AccessRules{};
+}
+
+uint64_t initialBeaconGap(const regulatory::AccessRules& rules) {
+    const auto spacing = [](const regulatory::AccessRule& rule) {
+        return ds::Pacer::spacingFrames(kLongestBeaconAirUs, rule.windowUs, rule.limitUs, kTxTimeoutUs);
+    };
+    return kAdaptivePeriodUs * std::max(spacing(rules.duty), spacing(rules.dwell));
 }
 
 uint64_t clockAtLeast(uint64_t now) {
@@ -36,7 +44,8 @@ MulticlientLink::MulticlientLink(const DeviceConfig& config, RadioTransport& rad
                                PayloadPort& payload, uint16_t registered, uint8_t payloadCeiling,
                                SecureLink& security, bool adaptDataSf, ScheduleMode mode)
     : config_(config), radio_(radio), log_(log), payload_(payload), security_(security), population_(registered),
-      ceiling_(payloadCeiling), adaptDataSf_(adaptDataSf), mode_(mode), gatewayRules_(gatewayRules(config)) {
+      ceiling_(payloadCeiling), adaptDataSf_(adaptDataSf), mode_(mode), gatewayRules_(gatewayRules(config)),
+      initialBeaconGapUs_(initialBeaconGap(gatewayRules_)) {
     valid_ = !validateConfig(config) && registered && registered == security.population() &&
         registered <= kPopulationLimit && ceiling_ && ceiling_ <= kMaxData;
     if (config.role == DeviceRole::CLIENT) boot_ = security_.clientBoot();
@@ -51,7 +60,8 @@ MulticlientTelemetry MulticlientLink::telemetry() const {
 }
 
 bool MulticlientLink::searchingForBeacon(uint64_t now) const {
-    return !anchored_ || (now >= anchorAt_ && now - anchorAt_ >= 2 * uint64_t(kAdaptivePeriodUs));
+    const auto gap = beaconGapUs_ ? beaconGapUs_ : initialBeaconGapUs_;
+    return !anchored_ || (now >= anchorAt_ && now - anchorAt_ > 2 * std::max<uint64_t>(gap, kAdaptivePeriodUs));
 }
 
 bool MulticlientLink::idleForDelivery(uint64_t now) const {
@@ -63,8 +73,18 @@ bool MulticlientLink::idleForDelivery(uint64_t now) const {
 
 bool MulticlientLink::safeToRefreshDisplay(uint64_t now, uint32_t budget) const {
     if (!valid_ || radio_.transmitting()) return false;
-    if (config_.role == DeviceRole::CLIENT && phase_ == Phase::WAIT && searchingForBeacon(now)) return true;
-    return now >= quietStart_ && now < quietEnd_ && budget <= quietEnd_ - now;
+    if (config_.role == DeviceRole::GATEWAY)
+        return now >= quietStart_ && now < quietEnd_ && budget <= quietEnd_ - now;
+    if (!anchored_) return phase_ == Phase::WAIT;
+    if (now < quietStart_) return false;
+
+    // A shorter Beacon may allow an earlier grid point than the observed pace.
+    // Protect every possible receive window while the Client has an anchor.
+    const auto elapsed = now - anchorStart_;
+    const auto sinceGrid = elapsed % kAdaptivePeriodUs;
+    const auto gridGap = elapsed - sinceGrid;
+    if (gridGap && sinceGrid < beaconToleranceUs(gridGap) + kLongestBeaconAirUs) return false;
+    return sinceGrid + budget + beaconToleranceUs(gridGap + kAdaptivePeriodUs) <= kAdaptivePeriodUs;
 }
 
 void MulticlientLink::radioRestarted() {
@@ -574,9 +594,12 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     identity_ = next;
     anchorStart_ = start;
     anchorAt_ = at;
+    beaconGapUs_ = continuous && start > lastBeaconStart_ ? start - lastBeaconStart_ : 0;
+    lastBeaconStart_ = start;
     observePeer(at, config_.gatewayId, event);
+    telemetry_.peerPeriodUs = uint32_t(std::max<uint64_t>(kAdaptivePeriodUs,
+        beaconGapUs_ ? beaconGapUs_ : initialBeaconGapUs_));
     quietStart_ = at + bf::kVerifyGapUs + bf::slotsUs(incoming);
-    quietEnd_ = start + kAdaptivePeriodUs - kBeaconToleranceUs;
     phase_ = Phase::WAIT;
     const auto header = logFrame(MessageType::BEACON, next, config_.gatewayId, next.session);
     log_.event("V8_BEACON_RX", continuous ? "accepted" : "anchor_only", &header, &event, 0, air, kControlSf);

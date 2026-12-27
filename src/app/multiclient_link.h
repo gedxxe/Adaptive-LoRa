@@ -84,6 +84,7 @@ private:
     const bool adaptDataSf_;
     const ScheduleMode mode_;
     const regulatory::AccessRules gatewayRules_;
+    const uint64_t initialBeaconGapUs_;
     bool valid_ = false;
     bool started_ = false;
     uint64_t startedAt_ = 0;
@@ -138,6 +139,8 @@ private:
     bool rotateBoot_ = false;
     uint64_t anchorStart_ = 0;
     uint64_t anchorAt_ = 0;
+    uint64_t lastBeaconStart_ = 0;
+    uint64_t beaconGapUs_ = 0;
     uint64_t holdUntil_ = 0;
     uint8_t probes_ = 0;
     DataAttempt attempt_;

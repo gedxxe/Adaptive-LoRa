@@ -27,6 +27,56 @@ struct Sink {
         return sink.refuse ? SinkResult::REFUSED : SinkResult::ACCEPTED;
     }
 };
+class BeaconClock {
+public:
+    explicit BeaconClock(regulatory::Installation site = attenuatedSite())
+        : pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE, site) {
+        host_clock::set(0);
+        pair.client().link->update(0, {});
+        session = pair.gateway().security->newBoot(0);
+        TEST_ASSERT_NOT_EQUAL(0, session);
+    }
+
+    void deliver(uint32_t frame, uint64_t start) {
+        CapturedPacket packet;
+        TEST_ASSERT_TRUE(pair.gateway().security->sealBeacon({session, frame}, {}, packet.bytes, packet.length));
+        auto& client = pair.client();
+        TEST_ASSERT_TRUE(client.radio.receiving());
+        host_clock::set(start + airAtSf(packet.length, kControlSf));
+        client.link->update(start + airAtSf(packet.length, kControlSf), client.radio.deliver(packet));
+    }
+
+    LinkPair pair;
+    uint32_t session;
+};
+
+void search_and_display_follow_an_observed_beacon_pace() {
+    auto limited = attenuatedSite();
+    limited.profile = regulatory::ProfileId::ID_920_923;
+    limited.revision = regulatory::find(limited.profile)->revision;
+    constexpr uint64_t start = kAdaptivePeriodUs;
+    constexpr uint64_t air = bf::beaconAir(0, 0, 0);
+    for (const auto site : {attenuatedSite(), limited}) {
+        const bool limitedPace = site.profile == limited.profile;
+        BeaconClock clock(site);
+        auto& link = *clock.pair.client().link;
+        TEST_ASSERT_TRUE(link.searchingForBeacon(0));
+        clock.deliver(1, start);
+        TEST_ASSERT_EQUAL(!limitedPace, link.searchingForBeacon(start + air + 31000000));
+        const uint32_t steps = limitedPace ? 5 : 1;
+        const uint64_t gap = uint64_t(steps) * kAdaptivePeriodUs;
+        const uint64_t second = start + gap;
+        clock.deliver(1 + steps, second);
+        TEST_ASSERT_EQUAL_UINT32(1 + steps, link.telemetry().frame);
+        TEST_ASSERT_FALSE(link.searchingForBeacon(second + air + gap + 1));
+        TEST_ASSERT_FALSE(link.searchingForBeacon(second + air + 2 * gap));
+        TEST_ASSERT_TRUE(link.searchingForBeacon(second + air + 2 * gap + 1));
+        TEST_ASSERT_FALSE(link.safeToRefreshDisplay(second + kAdaptivePeriodUs, 1000));
+        TEST_ASSERT_TRUE(link.safeToRefreshDisplay(second + kAdaptivePeriodUs + 3000000, 1000));
+        TEST_ASSERT_FALSE(link.safeToRefreshDisplay(second + 2 * kAdaptivePeriodUs - 1000, 1000));
+    }
+}
+
 void submit(PairNode& client, uint16_t number = 1) {
     uint8_t record[kRecordHeaderBytes + 1]{};
     put32(record, 119);
@@ -459,6 +509,7 @@ int main() {
     RUN_TEST(gateway_renews_epoch_before_frame_wrap);
     RUN_TEST(rotation_checks_priority_past_the_first_omitted_client);
     RUN_TEST(client_counts_failed_beacons_but_ignores_peer_data);
+    RUN_TEST(search_and_display_follow_an_observed_beacon_pace);
     RUN_TEST(client_airtime_refusal_preserves_sample_and_applies_sampler_hint);
     RUN_TEST(hint_counts_from_the_beacon_start);
     RUN_TEST(record_made_after_the_beacon_uses_its_slot);
