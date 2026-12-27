@@ -19,12 +19,12 @@ transmit-time limit, and corrects the SNR thresholds of its SF rule from unanswe
 With 32 B of payload a frame holds 32, 32, 21 or 13 Clients at SF7 to SF10, where
 the earlier format of this project held 3, 2, 2 or 1 (calculated). A planned comparison
 covers 26 modeled scenarios with 40 seeds. The data of the earlier format, in the better
-of its two modes, were 1.38 to 54.3 times as old as with Adaptive Mode. Most of this gain
-comes from the frame and the spacing of the Beacons. Without a transmit-time limit a fixed
+of its two modes, were 1.38 to 54.3 times as old as with Adaptive Mode. The smaller gap to wire-v8 Rotation
+points to the frame, Beacon pacing and SF rule as contributors. Without a transmit-time limit a fixed
 calendar that knows the best SF of each link was 1.03 to 1.75 times as old, and 3.27 and
 4.42 times with 128 Clients and a queue. At a limit of 1 % this calendar was younger, at
-0.65 to 0.91 times the age, because its slots do not wait for a Beacon. It has no
-confirmation and no joining. Three of the six planned hypotheses failed. Performance on
+0.65 to 0.91 times the age, because it can use slots between sync Beacons. It has no
+confirmation and no joining. Three of the six planned hypotheses were not supported. Performance on
 air is NOT MEASURED.
 
 ## 1. Introduction
@@ -99,16 +99,15 @@ No result here has the last two classes.
    losses move the SNR thresholds of each Client, so an error of the assumed
    thresholds is corrected for later slots. The rule counts short runs of unanswered
    polls when a sample was due and a later packet has the same boot number. The step
-   depends on the load: in a frame with free slots the rule spends airtime for
-   reliability, in a full frame it does not.
+   depends on the load: with spare time the rule gives unanswered polls more weight than
+   in a full frame.
 3. **Point-to-multipoint TDMA with one ordinary radio.** One half-duplex Gateway
    serves up to 128 registered Clients without a concentrator, with two packet types.
    One signed Beacon gives up to 32 Clients a slot, an SF and a payload limit, and
    acknowledges the frame before. A beacon with the acknowledgment bits of the
    previous superframe is known from the low-latency mode of IEEE 802.15.4e [29], a
    short-range star network whose slots are assigned in a setup phase. This is a LoRa
-   version of that frame, and three things go beyond it. The slot table and the SFs
-   change in every frame. The schedule is signed with a key that no Client holds,
+   version of that frame, and three things go beyond it. The Gateway can change the slot table and SFs in each sent frame. The schedule is signed with a key that no Client holds,
    where [13] uses one shared key. All control for 32 Clients fits one packet, and
    the spacing of the Beacons follows a transmit-time limit.
 4. **A way from the model to a small industrial trial.** The firmware for a board of
@@ -120,8 +119,8 @@ No result here has the last two classes.
    the steps to the trial. None of them has been done yet.
 
 The parts do not help everywhere. [Section 8](#8-results) shows that the schedule adds
-little with 16 Clients, that the SF rule costs age when the assumed thresholds are
-right, and that a fixed calendar gives younger data under a limit of 1 %.
+little with 16 Clients, that threshold correction can increase age even when the assumed
+thresholds are right, and that a fixed calendar gives younger data under a limit of 1 %.
 
 We found no other LoRa network with one half-duplex radio at the gateway in which a
 new slot table in every frame follows the announced demand and the age of the data.
@@ -620,17 +619,17 @@ in a seed with its 95 % interval. A ratio above 1 means that Adaptive Mode is
 younger. The last column was not a hypothesis.
 
 **Against wire v7.** The younger of its two modes is 1.38 to 2.10 times as old as
-Adaptive Mode with 16 Clients and no transmit-time limit, 2.28 to 10.2 times with 64 or
-128 Clients, and 7.39 to 47.0 times at 1 %. With a queue of eight records the factor is
-25 to 54.3: wire v7 delivers more slowly than records arrive, so its queue is always
-full of old ones. With 16 Clients and no limit the factor cannot be much larger,
-because the age is 0.531 and the floor is 0.5. In seconds the factor is smaller,
+Adaptive Mode with 16 Clients and no transmit-time limit, and 2.28 to 10.2 times
+with 64 or 128 Clients and the newest-record queue without a limit. At 1 % the
+factor is 7.39 to 47.0. With an eight-record queue it is 25.0 to 54.3. Wire v7
+delivers queued records more slowly. In the 16-Client all-on cell without a limit,
+Adaptive Mode reaches 0.531, close to the periodic steady-state floor of 0.5. In seconds the factor is smaller,
 because the normalized age counts fast Clients more. With 64 Clients that go on and
 off the mean age falls from 865 to 431 s.
 
 **Against fixed TDMA without a transmit-time limit.** The fixed calendar is 1.03 to
 1.42 times as old, although it knows the SFs and has a shorter Beacon. Adaptive Mode
-repeats lost records and gives no slots to Clients without a sample. The difference is
+can repeat lost records and typically gives priority to Clients expected to have a sample. The difference is
 smallest with random reports, which cannot be announced. With drifting links, which the
 calendar cannot follow, it is 1.75 times as old. With a queue of eight records and 128
 Clients it needs more than one frame for all Clients, and one slot in each round is less
@@ -648,10 +647,10 @@ every design, and the difference is inconclusive, 1.13 [0.95, 1.34].
 **Format and schedule.** Rotation Mode on wire v8 has the same packets and SF rule as
 Adaptive Mode. Its gap to Adaptive Mode is much smaller than that of wire v7, so most of
 the gain over v7 comes from the frame, the spacing of the Beacons and the SF rule. The
-schedule adds 0 to 2 % with 16 Clients, because all of them get a slot in each frame.
+schedule adds 0 to 2 % with 16 Clients, because most of them fit in each sent frame.
 With 64 or 128 Clients the rotation is 9 to 32 % older when all are on, go on and off or
-have weak links, and 31 to 75 % older at 1 %. With a queue of eight records it is 1.5
-to 4.96 times as old. With random reports there is no difference.
+have weak links, and 31 to 75 % older at 1 % with 64 or 128 Clients. With a queue of eight records it is 1.5
+to 4.96 times as old. With random reports the ratio rounds to 1.00.
 
 ### Cost and service
 
@@ -686,8 +685,9 @@ With 128 Clients and no limit, 99.7 % of the samples arrive, and the Gateway tra
 a quarter of the time of wire v7. In the scenarios with power loss the share cannot
 reach 100 %, because samples whose time falls into a power loss count as not delivered.
 
-At 1 % condition (3) is not met with 128 Clients. They take more than 1,900 samples in
-an hour, and Adaptive Mode has at most 1,097 slots in a mean hour. It delivers 41.9 % of
+At 1 % in the 128-Client all-on scenario, the configured mix offers about 1,946
+samples per hour in expectation. At the example cadence of one 32-slot Beacon
+every 105 s, Adaptive Mode would have about 1,097 slots per hour. It delivers 41.9 % of
 the samples and the fixed calendar 77.9 %, with a mean age of 472 and 436 s. The gated
 control shows how much of this depends on the Beacon: if the same calendar sends DATA
 only in frames with a Beacon, it delivers 31.6 % and its age rises to 609 s. The control
@@ -709,17 +709,18 @@ spacing of the largest Beacon.
 **Table 5.** Age without one part divided by the age of the complete design.
 
 - **Announced sample time.** It has little effect when every Client gets a slot in each
-  frame, and none on random reports, which cannot be announced. With 64 or 128 Clients
-  and periodic reports the data are 7 to 45 % older without it, and 2.0 to 5.96 times
-  as old when a queue has to be emptied.
+  frame, and no clear effect with random reports. With 64 or 128 Clients and periodic
+  reports, age without the hint is 7.1 to 44.5 % higher in the newest-record
+  scenarios and 1.95 to 5.96 times as high with an eight-record queue.
 - **Spacing of the Beacons.** Without it the Gateway uses its hour in the first
   minutes. The part has no effect without a transmit-time limit.
-- **Correction of the thresholds.** With assumed thresholds 4 dB too low the data are
-  11 % older without it, with thresholds 4 dB too high 0.5 %. In the other scenarios the
-  assumed thresholds are exactly right and there is nothing to correct. The correction
-  then costs 0 to 3 % in most of them, 5 % with 128 Clients that go on and off at 1 %,
-  and 12 % when these are all on. Its value depends on how wrong the thresholds of real
-  boards are, which is NOT MEASURED.
+- **Correction of the thresholds.** Disabling correction makes data 10.7 %
+  older when assumed thresholds are 4 dB too low and 0.45 % older when they
+  are 4 dB too high. With exact thresholds, enabling correction raises age
+  by up to 2.8 % outside the two 128-Client duty scenarios. The increases
+  there are 4.5 % on and off and 12.1 % with all Clients on. The pooled
+  without/with ratio is 1.05 in the two threshold-error scenarios and 0.99
+  across all 26. The thresholds of real boards are NOT MEASURED.
 - **SF that follows the link.** This comparison was not a hypothesis. The archived runs
   also have Adaptive Mode with the SF that is ideal at the start and never changes. With
   drifting links its data are 1.56 [1.37, 1.78] times as old. With 128 Clients at 1 % they are 11 %
@@ -734,11 +735,11 @@ channel. Under a limit of 1 % it is the Beacon again, because no slot exists wit
 A schedule that also covers the frames without a Beacon is the next step for the design.
 It has not been modeled.
 
-**When to use which design.** A user who only needs fresh values at 1 %, from a fixed set
-of Clients whose links are known, gets them from a fixed calendar. It is simpler, and it
+**When to use which design.** At 1 %, the model favors a fixed calendar for fresh values from a fixed set
+of Clients with known link SFs. It is simpler, and it
 has no confirmation, no joining and no change of the SF. Adaptive Mode is for more
 Clients than fit in one frame, for links that differ or change, and for records that
-must not get lost. ALOHA needs no schedule, but each Client transmits two to four times
+need delivery confirmation. ALOHA needs no schedule, but each Client transmits two to four times
 as long as in Adaptive Mode without a limit, and lost samples stay lost.
 
 **What announcing the next sample means.** The Gateway does not have to infer
@@ -822,11 +823,11 @@ One control packet for each sent frame is enough to run a TDMA network over a si
 half-duplex LoRa radio, with a slot table, an SF for each slot and acknowledgments.
 This raised the calculated capacity of a frame from 3 to 32 Clients at SF7. In the model
 the younger mode of the earlier format was 1.38 to 54.3 times as old as Adaptive Mode.
-Most of this comes from the frame and the spacing of the Beacons, the rest from serving
-announced samples first. Without a transmit-time limit Adaptive Mode was also younger
+The smaller gap to wire-v8 Rotation points to the frame, Beacon pacing and
+SF rule as contributors. Without a transmit-time limit Adaptive Mode was also younger
 than a fixed calendar with ideal SFs.
 
-At 1 % this calendar was younger, and it delivered 77.9 % of the records of 128 Clients
+At 1 % this calendar was younger, and it delivered 77.9 % of the records of 128 always-powered Clients,
 where Adaptive Mode delivered 41.9 %. It needs known links and a fixed set of Clients,
 and it confirms nothing. The next steps are slots that do not wait for a Beacon, and the
 measurement on boards. Performance on air is NOT MEASURED.
