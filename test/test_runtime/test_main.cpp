@@ -644,7 +644,7 @@ void radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace() {
 }
 
 // Answers the Beacon on air with one record in slot 0 and runs to the next Beacon.
-void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t number) {
+void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t number, uint32_t stream = 17) {
     const auto start = uint64_t(esp_timer_get_time());
     auto& radio = gateway.radio;
     BeaconIdentity identity;
@@ -674,7 +674,7 @@ void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t n
     const auto slot = end + beacon_frame::kVerifyGapUs;
     run(end + 2000, slot + 1000);
     uint8_t record[kRecordHeaderBytes + 1]{};
-    put32(record, 17);
+    put32(record, stream);
     put16(record + 4, number);
     const DataIdentity data{identity, boot, 2, 0, beacon.entries[0].sf, sizeof(record), 200, true};
     TEST_ASSERT_TRUE(client.sealData(data, record, radio.rxBytes, radio.packetLength));
@@ -716,6 +716,46 @@ void deferred_store_counts_a_record_once_and_polls_for_it_again() {
     gateway.loops(80);
     TEST_ASSERT_TRUE(gateway.logged("app_accepted=2,app_persisted=2,app_refused=2,"));
     TEST_ASSERT_TRUE(gateway.logged("record_duplicates=1,"));
+}
+
+// Only a refused record can be stored later. A repeat that the filter answers was counted before,
+// also when it belongs to the previous stream.
+void repeat_of_an_accepted_record_is_not_a_stored_record() {
+    SinkResult result = SinkResult::ACCEPTED;
+    RecordSink sink(1, [](void* value, const PayloadDelivery&) { return *static_cast<SinkResult*>(value); }, &result);
+    host_clock::set(0);
+    Device gateway;
+    gateway.nvs.provision(role(DeviceRole::GATEWAY, 1), 1);
+    gateway.runtime.attachRecordSink(sink);
+    gateway.runtime.setup();
+    runToFirstBeacon(gateway);
+    const auto config = role(DeviceRole::CLIENT, 2);
+    soak::Credentials credentials(config, 1);
+    SecureLink client;
+    TEST_ASSERT_NULL(client.load(credentials, config, soak::soakEntropy));
+    const auto boot = client.newBoot(0);
+    const auto answer = [&](SinkResult next, uint32_t stream, uint16_t number, const char* slot) {
+        result = next;
+        Serial.output.clear();
+        gateway.radio.resetTrace();
+        answerBeacon(gateway, client, boot, number, stream);
+        TEST_ASSERT_TRUE_MESSAGE(gateway.logged(slot), Serial.output.c_str());
+    };
+    answer(SinkResult::ACCEPTED, 17, 0, "fresh=1,stream=17,record=0");
+    answer(SinkResult::ACCEPTED, 18, 0, "fresh=1,stream=18,record=0");
+    answer(SinkResult::ACCEPTED, 17, 0, "fresh=0,");
+    TEST_ASSERT_EQUAL_UINT32(0, sink.counters().persisted);
+    // The queue may skip more than half of the record numbers. The identity still matches.
+    answer(SinkResult::REFUSED, 18, 40000, "fresh=0,");
+    answer(SinkResult::DUPLICATE, 18, 40000, "fresh=1,stream=18,record=40000");
+    // A refused record that a newer one replaced is no evidence for another record.
+    answer(SinkResult::REFUSED, 18, 40001, "fresh=0,");
+    answer(SinkResult::ACCEPTED, 18, 40002, "fresh=1,stream=18,record=40002");
+    answer(SinkResult::DUPLICATE, 18, 40001, "fresh=0,");
+    gateway.type("health\n");
+    gateway.loops(80);
+    TEST_ASSERT_TRUE_MESSAGE(gateway.logged("app_accepted=4,app_persisted=1,app_refused=2,"), Serial.output.c_str());
+    TEST_ASSERT_TRUE(gateway.logged("record_duplicates=2,"));
 }
 
 // A record with a value outside the board or protocol limits, or from a
@@ -960,6 +1000,7 @@ int main() {
     RUN_TEST(radio_supervisor_waits_for_the_observed_beacon_pace);
     RUN_TEST(radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace);
     RUN_TEST(deferred_store_counts_a_record_once_and_polls_for_it_again);
+    RUN_TEST(repeat_of_an_accepted_record_is_not_a_stored_record);
     RUN_TEST(invalid_or_newer_records_fail_closed);
     RUN_TEST(client_workload_and_payload_ceiling_follow_the_record);
     RUN_TEST(config_save_in_provisioning_verifies_and_waits_for_reboot);

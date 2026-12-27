@@ -42,6 +42,8 @@ private:
         uint32_t boot = 0;
         uint32_t stream = 0;
         uint32_t lastEcho = 0;
+        uint32_t refusedStream = 0;  // The last refused record. Stream 0 means none.
+        uint16_t refusedRecord = 0;
     };
     struct Feedback {
         uint32_t frame = 0;

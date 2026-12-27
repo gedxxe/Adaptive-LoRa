@@ -724,7 +724,9 @@ The guide lets a slow application return `REFUSED`, commit the record, and retur
 
 Fix: `d7e2445` makes a refused Client due in the next frame. The first `DUPLICATE` of a record that the Gateway had not counted updates age and rate and counts as accepted and stored. Later repeats count as `record_duplicates`.
 
-Check: `deferred_store_counts_a_record_once_and_polls_for_it_again`.
+Correction 2026-12-27: `d7e2445` found an uncounted record by its stream and number. A repeat from the previous stream, which the RAM filter answers, then counted as stored without a write, and a refused record 32,768 or more ahead stayed uncounted. The Gateway now keeps the identity of the last refused record of each Client. Only a `DUPLICATE` for that identity counts as accepted and stored.
+
+Check: `deferred_store_counts_a_record_once_and_polls_for_it_again`, `repeat_of_an_accepted_record_is_not_a_stored_record` and `duplicate_sink_result_acknowledges_data`.
 
 ## ERR-199 — The link misjudges the time without reception
 

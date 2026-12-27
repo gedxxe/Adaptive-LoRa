@@ -443,6 +443,8 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     const auto next = sinkAcknowledges(stage) ? data.next : uint8_t(1);
     ds::poll(demand, identity_.frame, turn_, true, true, next);
     slotLog_ = {event.metrics ? event.snr : NAN, 0, 0, next, data.confirmed, false};
+    const auto stream = data.size >= kRecordHeaderBytes ? get32(bytes) : 0;
+    const auto record = stream ? get16(bytes + 4) : uint16_t(0);
     if (sinkAcknowledges(stage)) {
         const auto bit = bf::slotBit(slot_);
         feedback_.accepted |= bit;
@@ -450,11 +452,10 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
             feedback_.needsEcho |= bit;
             std::memcpy(feedback_.tags[slot_], event.bytes + event.length - secure::tagBytes, bf::kTagEchoBytes);
         }
-        const auto stream = data.size >= kRecordHeaderBytes ? get32(bytes) : 0;
-        const auto record = stream ? get16(bytes + 4) : uint16_t(0);
         // An application that stores a refused record later answers its repeat with DUPLICATE.
+        // Every other DUPLICATE repeats a record that was counted before.
         const bool stored = stage == SinkResult::DUPLICATE && stream &&
-            (peer.stream != stream || uint16_t(record - demand.record - 1) < 0x7FFF);
+            peer.refusedStream == stream && peer.refusedRecord == record;
         if (stage == SinkResult::DUPLICATE && !stored) ++telemetry_.recordDuplicates;
         else {
             slotLog_.fresh = true;
@@ -464,8 +465,13 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
             if (stored || stage == SinkResult::PERSISTED) ++telemetry_.persisted;
             ds::sample(demand, identity_.frame, record, stream && peer.stream == stream);
             if (stream) peer.stream = stream;
+            peer.refusedStream = 0;
         }
-    } else ++telemetry_.refused;
+    } else {
+        ++telemetry_.refused;
+        peer.refusedStream = stream;
+        peer.refusedRecord = record;
+    }
     const auto header = logFrame(MessageType::DATA, identity_, data.source, data.boot, slot_);
     log_.event("V8_DATA_RX", sinkResultName(stage), &header, &event, 0, bf::dataAir(data.size, data.sf), data.sf);
 }

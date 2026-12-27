@@ -262,7 +262,7 @@ durable storage (`app_persisted`).
 | `REFUSED` | No | The application did not take the record. It comes again in a later slot. |
 | `ACCEPTED` | Yes | The application took the record. A Gateway reset can still lose it. |
 | `PERSISTED` | Yes | The record is in durable storage. |
-| `DUPLICATE` | Yes | An earlier copy was accepted. If the Gateway did not count that copy, for example after a refusal, it counts the record as stored. |
+| `DUPLICATE` | Yes | An earlier copy was accepted. If the application refused this record in its last offer, the Gateway counts it now, as accepted and stored. |
 
 A boolean `Receiver` maps `true` to `ACCEPTED` and `false` to `REFUSED`.
 Wire v8 does not tell the Client whether a record is durable. An application
