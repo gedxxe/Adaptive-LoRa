@@ -32,8 +32,8 @@ public:
     // Copies the bytes. The caller may reuse its buffer when this returns.
     SubmitResult submit(const uint8_t* bytes, size_t length) {
         if (length > sizeof(bytes_)) return SubmitResult::TOO_LARGE;
-        if (!bytes || !length) return SubmitResult::INVALID_BYTES;  // Wire v8 has no empty DATA.
-        if (pending_) return SubmitResult::BUSY;
+        if (!bytes || !length) return SubmitResult::INVALID_BYTES;  // The port has no empty DATA.
+        if (queue_ || pending_) return SubmitResult::BUSY;
         size_ = static_cast<uint8_t>(length);
         if (size_) std::memcpy(bytes_, bytes, size_);
         pending_ = true;

@@ -72,6 +72,7 @@ public:
     bool profileBound() const { return profileBound_; }
     bool floorPersisted() const { return floorPersisted_; }
     bool sameEpoch(const uint8_t* epoch) const;
+    bool randomBelow(uint8_t bound, uint8_t& result);
     const uint8_t* epoch() const { return epoch_; }
     void acceptEpoch(const uint8_t* epoch);
     void confirmSession(uint32_t session);

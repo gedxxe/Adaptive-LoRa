@@ -220,6 +220,20 @@ void SecureLink::confirmSession(uint32_t session) {
     }
 }
 
+bool SecureLink::randomBelow(uint8_t bound, uint8_t& result) {
+    if (!bound) return false;
+    const auto threshold = uint32_t(0u - uint32_t(bound)) % bound;
+    for (unsigned i = 0; i < 2; ++i) {
+        uint8_t bytes[4];
+        if (!crypto_.random(bytes, sizeof(bytes))) return false;
+        const auto value = get32(bytes);
+        if (value < threshold) continue;
+        result = uint8_t(value % bound);
+        return true;
+    }
+    return false;
+}
+
 bool SecureLink::signature(bool sign, const uint8_t* bytes, size_t length, uint8_t* tag) {
     uint8_t transcript[epochBytes + maxPacket - signatureBytes];
     if (length > sizeof(transcript) - epochBytes) return false;

@@ -44,33 +44,44 @@ private:
         uint32_t lastEcho = 0;
         uint32_t refusedStream = 0;  // The last refused record. Stream 0 means none.
         uint16_t refusedRecord = 0;
+        bool backlog = false;
     };
+    static constexpr unsigned kFeedbackEntries = beacon_frame::v9::kMaxSlots + beacon_frame::v9::kMaxOpen;
     struct Feedback {
         uint32_t frame = 0;
-        uint32_t accepted = 0;
-        uint32_t needsEcho = 0;
-        uint8_t count = 0;
-        uint8_t positions[beacon_frame::kMaxSlots]{};
-        uint8_t tags[beacon_frame::kMaxSlots][beacon_frame::kTagEchoBytes]{};
+        uint64_t accepted = 0;
+        uint8_t count = 0, openCount = 0;
+        beacon_frame::v9::OpenAck open[beacon_frame::v9::kMaxOpen]{};
+        uint8_t positions[kFeedbackEntries]{};
+        bool echo[kFeedbackEntries]{};
+        uint8_t tags[kFeedbackEntries][beacon_frame::kTagEchoBytes]{};
     };
 
     void gateway(uint64_t now, const RadioEvent& event);
     void startSession(uint64_t now);
     void prepareBeacon(uint64_t now);
     void selectRoster(BeaconIdentity identity);
-    void snapshotFeedback(BeaconIdentity identity);
+    void snapshotFeedback(uint8_t maxEchoes, uint8_t* order, uint8_t& count) const;
     void beginData(uint64_t at);
+    void beginFrame(uint8_t offset);
+    void beginOpen();
     void gatewaySlot(uint64_t now, const RadioEvent& event);
     void receiveData(const RadioEvent& event, uint64_t now);
-    void logSlot(const char* outcome);
     void reviewReachability();
+    uint8_t slotSf() const;
+    uint32_t slotGuard() const;
+    bool hasOwnTableSlot(uint8_t offset) const;
 
     uint64_t beaconPaceUs() const;
     void client(uint64_t now, const RadioEvent& event);
     void receiveBeacon(const RadioEvent& event, uint64_t now);
     void launchData(uint64_t now);
     void loseAnchor();
-    void acceptFeedback(BeaconIdentity beacon, const beacon_frame::Beacon& feedback, const uint8_t* epoch);
+    void acceptFeedback(BeaconIdentity beacon, const beacon_frame::v9::Beacon& feedback);
+    void finishAttempts();
+    void planClientFrame(uint32_t frame, uint64_t now);
+    void planOpen(uint32_t frame, uint8_t offset, uint64_t now);
+    uint64_t frameStart(uint32_t frame) const;
     bool fitsGatewayAir(uint32_t air) const;
     bool tx(uint64_t now, uint64_t start, const Frame& frame, const char* name, const uint8_t* bytes, size_t length);
     bool prepareSf(uint8_t sf, uint64_t now);
@@ -88,6 +99,7 @@ private:
     const bool adaptDataSf_;
     const ScheduleMode mode_;
     const regulatory::AccessRules gatewayRules_;
+    const regulatory::AccessRules clientRules_;
     const uint64_t initialBeaconGapUs_;
     bool valid_ = false;
     bool started_ = false;
@@ -105,9 +117,16 @@ private:
     uint64_t quietEnd_ = 0;
     MulticlientTelemetry telemetry_;
 
-    beacon_frame::Beacon beacon_;
-    uint8_t slot_ = 0;
+    beacon_frame::v9::Beacon beacon_;
+    beacon_frame::v9::FrameSlots frameSlots_;
+    uint8_t slot_ = 0, frameOffset_ = 0, openIndex_ = 0;
+    uint32_t dataFrame_ = 0;
     uint64_t slotStart_ = 0;
+    bool openPart_ = false;
+    uint8_t openAuthenticated_ = 0, openAccepted_ = 0, openAcknowledged_ = 0;
+    uint64_t frameReceived_[2]{};
+    bool spareSlots_[beacon_frame::v9::kMaxSlots]{};
+    uint32_t sent_[multiclient::kPopulationLimit]{};
     // Gateway calendar and final ACK snapshot.
     uint64_t nextBeacon_ = 0;
     uint64_t nextFrame_ = 1;
@@ -119,27 +138,16 @@ private:
     bool answered_ = false;
     uint16_t turn_ = 0;
     uint16_t cursor_ = 0;
-    uint16_t sweep_ = 0;
-    // Inputs of the schedule from the present slot, for its log line.
-    struct {
-        float snr = NAN;
-        uint32_t stream = 0;
-        uint16_t record = 0;
-        uint8_t next = 0;
-        bool confirmed = false;
-        bool fresh = false;
-    } slotLog_;
-    bool spare_ = true;  // Every Client with a likely sample got a slot in this frame.
+    bool spare_ = false;
     Feedback feedback_;
     demand_schedule::Client demand_[multiclient::kPopulationLimit]{};
     Peer peers_[multiclient::kPopulationLimit]{};
-    demand_schedule::Pacer dutyPace_;
-    demand_schedule::Pacer dwellPace_;
 
     // Client state. A transport boot and confirmation survive only while
     // this anchor is continuous. The pause survives anchor changes.
     bool anchored_ = false;
     bool confirmed_ = false;
+    bool clientContinuous_ = false;
     bool rotateBoot_ = false;
     uint64_t anchorStart_ = 0;
     uint64_t anchorAt_ = 0;
@@ -147,6 +155,11 @@ private:
     uint64_t beaconGapUs_ = 0;
     uint64_t holdUntil_ = 0;
     uint8_t probes_ = 0;
-    DataAttempt attempt_;
+    SpanAttempts attempts_;
+    uint32_t clientPlannedFrame_ = 0, clientSentFrame_ = 0;
+    uint32_t openToken_ = 0;
+    uint64_t openEligibleFrame_ = 0;
+    uint8_t openTries_ = 0;
+    bool openSent_ = false, staleOpenSent_ = false, staleSlot_ = false;
 };
 }

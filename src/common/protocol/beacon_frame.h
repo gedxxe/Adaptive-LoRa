@@ -247,6 +247,17 @@ constexpr bool validSpan(uint32_t frame, uint8_t frames) {
 constexpr bool openSlot(uint8_t slot) { return slot >= kOpenBase && slot < kOpenBase + kMaxFrameSlots; }
 constexpr bool validSlot(uint8_t slot) { return slot < kMaxSlots || openSlot(slot); }
 
+constexpr const char* admissionError(const regulatory::AccessRules& gateway, const regulatory::AccessRules& client,
+                                     uint8_t ceiling, uint8_t maxSf) {
+    const Entry entry{0, maxSf, ceiling};
+    const auto air = v9::beaconAir(1, kMinFrames, 1, 0, 1);
+    if (!validEntry(entry) || air + kVerifyGapUs + spanSlotUs(entry) + kReservedOpen * reservedSlotUs(ceiling) > kOpenEndUs)
+        return "schedule_invalid_network";
+    if (!airAllowed(gateway, air)) return "schedule_gateway_frame_exceeds_access_rule";
+    if (!airAllowed(client, dataAir(ceiling, maxSf))) return "schedule_client_frame_exceeds_access_rule";
+    return nullptr;
+}
+
 bool valid(const Beacon& beacon);
 bool validCalendar(const Beacon& beacon);
 // Times relative to each frame. The first frame starts at the actual Beacon start.

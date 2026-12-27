@@ -65,6 +65,7 @@ public:
     uint32_t tickUs = 2000;
     unsigned transmissions = 0;
     unsigned clientDataTx = 0;
+    std::vector<uint64_t> historyStarts;
     std::vector<CapturedPacket> history;  // Every packet that went on air.
 
     LinkPair(uint16_t clients, PayloadPort::Sink sink, void* context, uint16_t registered = 0,
@@ -84,9 +85,9 @@ public:
     size_t size() const { return nodes_.size(); }
     bool ackBeacon() {
         const auto& packet = gateway().radio.lastTx;
-        beacon_frame::Beacon body;
+        beacon_frame::v9::Beacon body;
         return packet.bytes[3] == uint8_t(MessageType::BEACON) &&
-            beacon_frame::decode(packet.bytes + kHeaderSize, packet.bytes[26], body) && body.bitmap;
+            beacon_frame::v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], body) && (body.bitmap || body.o);
     }
 
     // A reset: RAM state, the pending sample and the radio state are lost.
@@ -120,7 +121,7 @@ public:
             // A delayed event reaches the node late; the node keeps running.
             if (n.hasPending && now >= n.pending.completionUs) { event = n.pending; n.hasPending = false; }
             host_clock::set(now);
-            if (n.queue) n.queue->pump(*n.port, now);
+            if (n.queue) n.queue->serviceSpan(*n.port, now, true);
             n.link->update(now, event);
             while (!n.log.empty()) n.log.drain();
             if (serialCapture && !Serial.output.empty()) {
@@ -178,6 +179,7 @@ private:
             airSf_ = n.radio.sf;
             airEnd_ = now + airAtSf(n.radio.lastTx.length, airSf_);
             ++transmissions;
+            historyStarts.push_back(now);
             history.push_back(n.radio.lastTx);
             if (i && MessageType(n.radio.lastTx.bytes[3]) == MessageType::DATA) ++clientDataTx;
         }
