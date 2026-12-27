@@ -52,8 +52,11 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `absent_clients` | `none`, `<count>:<start h>` or `<count>:<start h>:<return h>`. The seed draws the Clients. They stay registered, but no packet passes. A returned Client boots again and needs `client_restarts` `none`. | `none` |
 | `machine_power` | `none` or `<groups>:<share>:<mean h on>:<mean h off>:<boot spread s>`. Clients of a group lose power together, each length is 0.5 to 1.5 times its mean, and a returned Client boots again. Writes `power.csv`. | `none` |
 | `tx_watchdog_reserve` | `1` keeps the 2 s of the TX watchdog free at every frame and packet admission, as the firmware does | `0` |
-| `aloha_delay_max_s` | Upper bound on uniform wait from sample generation to first and only ALOHA attempt, in seconds. `period` uses each Client's configured period and `0` sends on generation. | `period` |
+| `aloha_delay_max_s` | Upper bound on uniform wait before each ALOHA attempt, from sample generation for the first one, in seconds. `period` uses each Client's configured period and `0` sends on generation. | `period` |
+| `aloha_sends`, `aloha_gap_s` | Sends of each sample, 1 to 16, and the seconds from one send to the next, 1 to 86400. Each send has its own random wait. A newer sample replaces the ones that are left. `ALOHA` only. | `1`, `60` |
+| `aloha_slotted` | `1` adds the paced sync Beacon of `FIXED_TDMA`. A Client that has heard one within an hour starts its packets on a common grid of slots, the others send without slots. No ACK. `ALOHA` only. | `0` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
+| `fixed_repeats` | 0 to 15. A Client repeats its sample in up to this many of its next own slots, without an ACK. A newer sample replaces it. At an airtime limit the Client repeats only if the limit then also allows its next periodic sample. `FIXED_TDMA` only. | `0` |
 | `fixed_link_step` | 0 to 3. SF steps added to the lowest SF that has 3 dB of margin on the initial link, up to SF10. `FIXED_LINK` only. | `0` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
@@ -63,6 +66,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `v8_outer_loop` | `0` removes the OUTER_LOOP threshold correction based on unanswered due polls followed by DATA from the same boot. Wire v8 only. | `1` |
 | `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8 only. | `0` |
 | `queue_depth`, `keep_sample` | Queue depth 0 to 64 and retain samples across Client resets (`0` or `1`). Depth 0 keeps only the latest sample. A positive depth uses a FIFO and rejects new samples when full. | `0`, `0` |
+| `newest_first` | `1` sends the newest record of the queue first and then the older ones. Repeats come after all records that were never sent, and a record that waits only for a repeat makes room when the queue is full. With `0`, `ALOHA` has no queue. `ALOHA` and `FIXED_TDMA` only, needs `queue_depth`. | `0` |
 | `power_detail` | `1` adds age and poll wait columns to the grouped Client outage results | `0` |
 | `trace` | `0`, `1` | `0` |
 
@@ -102,7 +106,7 @@ Access policies:
 | `MAX_AGE` | adapted | Longest time since the last accepted DATA |
 | `EDF_DEADLINE` | adapted | Smallest provisioned deadline minus that time |
 | `MAX_NORM_AGE` | adapted | That time divided by the provisioned period |
-| `ALOHA` | adapted | No schedule. One attempt for each sample with uniform random delay bounded by `aloha_delay_max_s`, on one SF, without scheduled control or acknowledgment. Fixed SF only. |
+| `ALOHA` | adapted | No schedule. `aloha_sends` attempts for each sample, one by default, with uniform random delay bounded by `aloha_delay_max_s`, on one SF, without scheduled control or acknowledgment. Fixed SF only. |
 | `DUTY_WINDOW` | inspired | Fixed SF with a duty-limited window |
 | `DUTY_CALENDAR` | inspired | Fixed SF with a duty-limited calendar |
 | `DUTY_ADR_CALENDAR` | inspired | Adaptive SF with a duty-limited calendar |
@@ -111,7 +115,7 @@ Access policies:
 | `QUEUE_GREEDY` | inspired | Largest expected decrease of the normalized age. It reads the true queues, which no Gateway can do. |
 | `FRESHNESS_SILENT_LIMIT` | inspired | Earlier-format baseline with a silent-Client cutoff of 3 unanswered polls and 2,700 s |
 | `WF_SILENT_LOSS` | adapted | WiFresh index with one success estimate. Silence counts as a loss. |
-| `FIXED_TDMA` | inspired | Wire v8 free-running calendar with paced sync Beacons and unacknowledged DATA. Requires a fixed SF policy. |
+| `FIXED_TDMA` | inspired | Wire v8 free-running calendar with paced sync Beacons and unacknowledged DATA, sent once or with `fixed_repeats`. Requires a fixed SF policy. |
 | `ADAPTIVE` | production | Wire v8 demand-based ordering using next-sample hints, estimated age gain and a poll revisit bound |
 
 Use `frame_format=v8`, ADAPTIVE and the SF policy OUTER_LOOP to model the

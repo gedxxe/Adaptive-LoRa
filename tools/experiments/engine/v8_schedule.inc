@@ -8,6 +8,9 @@ public:
         : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA),
           freeRunning_(fixed_ && !env.s.v8FixedGated) {
         for (auto& threshold : linkParams_.required) threshold += e_.s.v8ThresholdError;
+        linkParams_.probeEvery = uint8_t(knob("X_PROBE", 3));
+        linkParams_.lossDb = float(atof(std::getenv("X_LOSS") ? std::getenv("X_LOSS") : "0.1"));
+        linkParams_.lowerDb = float(atof(std::getenv("X_LOWER") ? std::getenv("X_LOWER") : "1.5"));
         if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = 0;
     }
 
@@ -228,7 +231,7 @@ private:
 
     uint8_t dataSf(uint8_t p) const {
         if (!e_.sf.adaptive) return e_.nodes[p].config.sf;
-        if (e_.sf.outerLoop) return ds::linkSf(peers_[p].link, demand_[p]);
+        if (e_.sf.outerLoop) return ds::linkSf(peers_[p].link, demand_[p], linkParams_);
         return peers_[p].adr.desired;
     }
 
@@ -359,6 +362,18 @@ private:
         return !blind ? Sample{} : node.pending;
     }
 
+    // Fixed TDMA: a repeat, or with newest_first an older record, uses only airtime that the next sample
+    // does not need. The Client knows its period, but not the next event of random traffic.
+    bool spareAirtime(const Node& node, const Client& client, const Sample& sample, uint32_t frame, double at, uint32_t air) const {
+        const bool older = e_.s.newestFirst && !node.behind.empty() && sample.serial != node.behind.back().serial;
+        if ((!sample.sends && !older) || !client.sentFrame) return true;
+        const auto since = frame - client.sentFrame;
+        const auto& duty = e_.s.clientRules.duty;
+        const auto rest = duty.active() ? ds::Pacer::spacingFrames(air, duty.windowUs, duty.limitUs, e_.s.txReserveUs) : 1;
+        if (since < rest) return false;
+        return rest == 1 || e_.s.traffic != Traffic::PERIODIC || at + double(rest - 1) * kFrameSeconds <= node.source.next();
+    }
+
     void data(uint32_t lattice, uint32_t frame, const bf::Entry& entry, uint8_t slot, double start, double clockOffset, bool hears,
               double& radioFree, FrameStats& fs) {
         const auto p = entry.position;
@@ -372,11 +387,12 @@ private:
         // Sample selection precedes the seal budget. Arrivals during that
         // budget may replace the latest-only queue head but not this packet.
         node.advance(e_.s, e_.measure, at - seconds(secure::cryptoTxBudgetUs));
-        const auto sample = choose(node, client);
+        const auto sample = fixed_ ? node.next(e_.s.newestFirst) : choose(node, client);
         node.advance(e_.s, e_.measure, at);
         if (client.resetBoot != node.boot || node.link.absent(at) || node.link.booting(at)) return;
         if (!sample.serial || sample.bytes > entry.ceiling) return;
         const uint32_t air = bf::dataAir(sample.bytes, entry.sf);
+        if (fixed_ && !spareAirtime(node, client, sample, frame, at, air)) return;
         const bool measured = e_.measure.contains(at);
         const double stop = std::min(node.radioStop(at), e_.measure.end);
         if (!node.air.reserveFrame(micros(at), air, bf::slotUs(entry), e_.s.txReserveUs)) return;
@@ -385,11 +401,13 @@ private:
         if (!packet.sent()) return;
         if (measured) e_.stats.usedFromReservations += packet.duration();
         const auto last = client.attempt;
-        const bool retry = last.valid && last.serial == sample.serial;
+        const bool retry = sample.sends || (last.valid && last.serial == sample.serial);
         client.attempt = {++tag_, sample.serial, frame, slot, true};
         client.sentFrame = frame;
         if (e_.s.v8Span) client.span.push_back(client.attempt);
-        if (fixed_) node.finish(sample.serial);  // The fixed reference uses unacknowledged one-shot reports.
+        // Without the new options this also drops a sample that arrived during the seal budget. Study 5 ran so.
+        if (fixed_ && !e_.s.fixedRepeats && !e_.s.newestFirst) node.sent();
+        else if (fixed_) node.countSend(sample.serial, e_.s.fixedRepeats + 1u);  // The fixed reference uses unacknowledged one-shot reports.
         else if (!client.confirmed) {
             const auto shift = std::min(client.probes, kCandidateBackoffShift);
             client.hold = at + ((1u << shift) - 0.5) * kFrameSeconds;
@@ -476,8 +494,7 @@ private:
         freshness_[p].delivery(frame);
         // Only measurement uses the source's identity across Gateway
         // restarts. The receiver's volatile record window has been cleared.
-        if (sample.serial > node.acceptedSerial) {
-            node.acceptedSerial = sample.serial;
+        if (node.distinct(e_.s, sample.serial)) {
             ++fs.distinct;
             stats.deliver(e_.measure, node.stats, node.config.deadline, sample.generatedAt, sample.bytes, accepted);
         } else if (measured) ++stats.duty.duplicates;
@@ -727,12 +744,6 @@ private:
             }
             if (bf::later(client.openFrame, frame)) continue;
             const auto room = missed ? reserved_ : slots;
-            static const int own = knob("X_OWN", 0);
-            if (own && !missed) {  // The open slots go round the registry. Only the owner sends.
-                const unsigned mine = unsigned((p + e_.s.clients - uint64_t(frame) * own % e_.s.clients) % e_.s.clients);
-                if (mine < slots) { choice[mine].push_back(uint8_t(p)); continue; }
-                if (own < 100) continue;
-            }
             choice[slots - room + std::min<unsigned>(room - 1, unsigned(frameStream(e_.seed, OPEN_SLOT, p, lattice).unit() * room))].push_back(uint8_t(p));
         }
         for (unsigned i = 0; i < slots; ++i, start += length) {
