@@ -378,3 +378,33 @@ build and the new complete runs are pending.
 Correction, 2026-12-27. The operator entries initially numbered 205 through 209
 were renumbered ERR-202 to ERR-203 during integration. The recorded
 test results stay attached to their original commits.
+
+### 2026-12-27. Second review wave and fourth wire-v8 model run
+
+The second wave reviewed `2c6f6ce`. Its faults in the firmware, the bench tools and the
+pages are ERR-197 to ERR-206. In the study it found that ALOHA could send without power
+and waited up to a full reporting period, and that fixed TDMA skipped its first slot
+after a sync. In the report it found a closer work that was not cited, a standard method
+called new, and archived comparisons that spoke against the design and were not shown.
+These points are corrected.
+
+The study ran again from clean commit `2c4a563`, seeds 9400–9439, four jobs, 11,680
+MODEL runs. It uses the corrected baselines and the SF rule that counts a long run of
+losses as two.
+
+| Hypothesis | Verdict by the plan | Comparisons |
+|---|---|---|
+| H1 younger than both wire-v7 modes | Supported | 52 of 52, both lower bounds at least 3 in 20 scenarios |
+| H2 younger than fixed TDMA with 64 or 128 Clients | Refuted | 17 of 21, all four failures at 1 % |
+| H3 younger than ALOHA | Refuted | 25 of 26, 0.86 [0.75, 0.98] with drifting links |
+| H4 at most 2 % older than fixed TDMA with 16 Clients | Refuted | 3 of 5, both failures at 1 % |
+| H5 each part makes the data younger | Supported | 3 of 3 in the specified subsets |
+| H6 thresholds wrong by 4 dB cost less than 5 % | Supported | 2 of 2 |
+
+H3 was inconclusive in the third run. At 1 % with 128 always-powered Clients fixed TDMA
+delivered 78.8 % of the samples and Adaptive 44.0 %. Mean ages were 440 and 470 s. The
+Beacon-gated control gave 611 s.
+
+[Report](../../logs/test/iteration-089-wire-v8-v4-report.txt) ·
+[Rows](../../logs/test/iteration-089-wire-v8-v4-runs.csv.gz). Board timing and delivery
+are NOT MEASURED.
