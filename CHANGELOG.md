@@ -31,7 +31,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - The serial events are now `V9_SPAN`, `V9_SLOT`, `V9_DATA_TX`, `V9_ACK` and others.
   `capture_join.py`, `bench_acceptance.py` and `test_schedule_replay` read them.
 - New tests run the complete firmware of several boards on a host and compare it with the model.
-- In the model the data are younger than with wire v8 in every cell of the main plane.
+- In the model the data are younger than with wire v8 in every cell of the main plane. With random samples, 128 Clients and no limit they are 4 % older.
   [Research report](docs/research/README.md)
 
 ### Wire v8, replaced by v9 before a release

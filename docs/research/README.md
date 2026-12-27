@@ -14,8 +14,8 @@ in one byte of their data. When airtime is short, one table entry gives a slot i
 We bound the wait of each Client for a slot, calculate how many slots a Beacon can pay for, and give a lower bound on the age of
 the data for any schedule. A planned simulation compares the scheme with ALOHA and with a fixed calendar that
 knows all links and reporting periods. Both send blind repeats and are tuned for each of 77 cells. With 64 or 128 Clients, periodic samples and a limit of
-1 % or more, the scheme gives 2 to 10 % younger data than the calendar, with 0.39 to 0.63 times the transmit time of a Client. ALOHA is older with 64 or 128 Clients at every limit.
-At 0.5 % the calendar is 1 to 16 % younger. It is also younger with samples at random times and with links that drift out of range.
+1 % or more, the scheme gives 2 to 10 % younger data than the calendar, with 0.39 to 0.62 times the transmit time of a Client. ALOHA is older with 64 or 128 Clients at every limit.
+At 0.5 % the calendar is 2 to 15 % younger. It is also younger with samples at random times and with links that drift out of range.
 The announced sample time gives most of the gain, and the order of the slots hardly matters. All results come from
 calculation, simulation and tests on a host. Performance on air is NOT MEASURED.
 
@@ -683,7 +683,7 @@ $`J`$ is the age (4) and $`\mathcal T_i`$ the measured time with power. $`B_i`$ 
 | 16, 1 % | 0.501 | **0.501** | 0.502 | 0.531 (1.06) | 0.534 (1.07) | 0.536 (1.07) |
 | 64, 0.5 % | 0.501 | **0.517** | 0.568 | 0.628 (1.22) | 0.620 (1.20) | 0.826 (1.60) |
 | 64, 1 % | 0.501 | **0.504** | 0.511 | 0.549 (1.09) | 0.565 (1.12) | 0.686 (1.36) |
-| 64, no limit | 0.501 | **0.501** | 0.502 | 0.528 (1.05) | 0.552 (1.10) | 0.677 (1.35) |
+| 64, no limit | 0.501 | **0.501** | 0.502 | 0.529 (1.05) | 0.552 (1.10) | 0.677 (1.35) |
 | 128, 0.5 % | 0.501 | **0.516** | 0.566 | 0.742 (1.44) | 0.645 (1.25) | 0.991 (1.92) |
 | 128, 0.7 % | 0.501 | **0.507** | 0.528 | 0.586 (1.16) | 0.618 (1.22) | 0.874 (1.73) |
 | 128, 1 % | 0.501 | **0.503** | 0.509 | 0.554 (1.10) | 0.601 (1.19) | 0.845 (1.68) |
@@ -691,7 +691,7 @@ $`J`$ is the age (4) and $`\mathcal T_i`$ the measured time with power. $`B_i`$ 
 | 128, no limit | 0.501 | **0.501** | 0.502 | 0.535 (1.07) | 0.591 (1.18) | 0.845 (1.69) |
 | 64, 1 %, lost Beacons, blockage | 0.729 | **0.731** | 0.746 | 0.817 (1.12) | 0.821 (1.12) | 0.944 (1.29) |
 | 64, 2 %, power on and off | 0.497 | **0.498** | 0.499 | 0.530 (1.07) | 0.548 (1.10) | 0.619 (1.24) |
-| 64, 2 %, weak links | 0.501 | **0.503** | 0.510 | 0.580 (1.15) | 0.598 (1.19) | 0.762 (1.52) |
+| 64, 2 %, weak links | 0.501 | **0.503** | 0.510 | 0.579 (1.15) | 0.598 (1.19) | 0.762 (1.52) |
 
 Geometric means over seeds 1 to 5, in brackets the ratio to the bound. "Better ALOHA" is the younger of the two forms. [Rows](../../logs/test/iteration-090-wire-v9-bound.csv) · [program](../../tools/experiments/bounds/README.md)
 
@@ -815,12 +815,17 @@ their own best setting for each cell. The search runs every setting for 24 h: 27
 120 for each form of ALOHA, and twice as many with a queue. It ranks all with 4 seeds, the best eight with 16 and the best three with 60. A real network would have
 to know its cell beforehand. In ALOHA the stronger of two packets can survive. In an open slot of the adaptive schedule both are lost.
 
-**Two runs.** The rule and the baselines were set with seeds up to 100. The hypotheses were written from a map with seeds 1 to 20 and
-committed before a run with 40 unused seeds. After the first run (`c68729b`, seeds 9600 to 9639) the results figure showed ALOHA
-older at 0.7 % than at 0.5 %. The search for its settings had dropped the best ones, and ALOHA was up to 23 % too old in some cells
-([ERR-229](../en/ERROR_LOG.md)). All baselines were tuned again with the search above, and the study ran a second time with seeds
-9700 to 9739. The adaptive schedule did not change between the runs. This report uses the second run (`e486901`). In the
-[first](../../logs/test/iteration-090-wire-v9-first-hypotheses.csv) all 77 comparisons had passed.
+**Three runs.** The rule and the baselines were set with seeds up to 100. The hypotheses were written from a map with seeds 1 to 20 and
+committed before a run with 40 unused seeds. Two faults that showed in the results figure led to a new run each, again with unused seeds.
+
+| Run | Commit, seeds | What was found afterwards |
+|---|---|---|
+| [1](../../logs/test/iteration-090-wire-v9-first-hypotheses.csv) | `c68729b`, 9600 to 9639 | ALOHA was older at 0.7 % than at 0.5 %. The search for its settings had dropped the best ones, and it was up to 23 % too old ([ERR-229](../en/ERROR_LOG.md)). All baselines were tuned again. |
+| [2](../../logs/test/iteration-090-wire-v9-second-hypotheses.csv) | `e486901`, 9700 to 9739 | The adaptive schedule was older at 5 % than at 2 % with 128 Clients. The code could take a short table that left samples out, against the rule of [Section 5](#length-of-the-span) ([ERR-232](../en/ERROR_LOG.md)). |
+| [3](../../logs/test/iteration-090-wire-v9-hypotheses.csv) | `e33ceca`, 9800 to 9839 | This report. |
+
+All 77 comparisons of the first run and all 85 of the second had passed. The results of the earlier runs were known when a later one was planned. Settings,
+cells and hypotheses did not change after the second run.
 
 **Test.** Every design gets the same samples, power and links in a seed. The seed is the unit: a paired t test on the logarithm of the
 age ratio, with a Holm adjustment at 0.05 in each family. Intervals are two-sided 95 % intervals. A hypothesis counts only if every
@@ -854,20 +859,20 @@ are repaired ([ADR-117](../en/DECISIONS.md)). Both use the same model of the cha
 | Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Calendar, 16 | **1.02** | **1.01** | 1.00 | 0.99 | 0.98 | 0.98 | 0.98 |
-| Calendar, 64 | **1.01** | 1.00 | 0.98 | 0.97 | 0.96 | 0.96 | 0.96 |
-| Calendar, 128 | **1.16** | 0.95 | 0.92 | 0.90 | 0.92 | 0.90 | 0.90 |
-| Calendar, equal slots, 16 | 1.02 | 1.01 | 0.99 | 0.99 | 0.98 | 0.98 | 0.98 |
-| Calendar, equal slots, 64 | 0.99 | 0.95 | 0.92 | 0.91 | 0.90 | 0.90 | 0.90 |
-| Calendar, equal slots, 128 | 1.10 | 0.88 | 0.84 | 0.82 | 0.83 | 0.81 | 0.81 |
-| ALOHA, 16 | 0.95 | 0.97 | 1.00 | 0.97 | 0.98 | 0.98 | 0.97 |
-| ALOHA, 64 | 0.78 | 0.81 | 0.81 | 0.79 | 0.78 | 0.78 | 0.78 |
-| ALOHA, 128 | 0.78 | 0.63 | 0.61 | 0.59 | 0.60 | 0.59 | 0.59 |
-| Slotted ALOHA, 16 | 0.94 | 0.96 | 0.98 | 0.96 | 0.97 | 0.97 | 0.97 |
-| Slotted ALOHA, 64 | 0.76 | 0.80 | 0.81 | 0.79 | 0.78 | 0.77 | 0.77 |
-| Slotted ALOHA, 128 | 0.75 | 0.66 | 0.65 | 0.63 | 0.64 | 0.62 | 0.62 |
-| Wire v8, 16 | 0.61 | 0.67 | 0.74 | 0.87 | 0.92 | 0.98 | 0.98 |
-| Wire v8, 64 | 0.56 | 0.62 | 0.70 | 0.81 | 0.90 | 0.98 | 0.98 |
-| Wire v8, 128 | 0.20 | 0.32 | 0.55 | 0.69 | 0.92 | 0.97 | 0.97 |
+| Calendar, 64 | **1.02** | 1.00 | 0.98 | 0.97 | 0.97 | 0.96 | 0.96 |
+| Calendar, 128 | **1.15** | 0.95 | 0.92 | 0.91 | 0.90 | 0.90 | 0.90 |
+| Calendar, equal slots, 16 | 1.01 | 1.01 | 1.00 | 0.99 | 0.98 | 0.98 | 0.98 |
+| Calendar, equal slots, 64 | 0.98 | 0.95 | 0.91 | 0.90 | 0.90 | 0.90 | 0.89 |
+| Calendar, equal slots, 128 | 1.08 | 0.88 | 0.83 | 0.81 | 0.81 | 0.81 | 0.81 |
+| ALOHA, 16 | 0.93 | 0.96 | 0.98 | 0.96 | 0.97 | 0.98 | 0.98 |
+| ALOHA, 64 | 0.79 | 0.82 | 0.81 | 0.79 | 0.78 | 0.78 | 0.78 |
+| ALOHA, 128 | 0.78 | 0.65 | 0.62 | 0.60 | 0.60 | 0.60 | 0.60 |
+| Slotted ALOHA, 16 | 0.92 | 0.95 | 0.97 | 0.96 | 0.97 | 0.97 | 0.96 |
+| Slotted ALOHA, 64 | 0.77 | 0.81 | 0.81 | 0.80 | 0.78 | 0.78 | 0.78 |
+| Slotted ALOHA, 128 | 0.75 | 0.67 | 0.66 | 0.64 | 0.63 | 0.63 | 0.63 |
+| Wire v8, 16 | 0.60 | 0.67 | 0.73 | 0.87 | 0.93 | 0.99 | 0.98 |
+| Wire v8, 64 | 0.56 | 0.63 | 0.71 | 0.81 | 0.90 | 0.97 | 0.97 |
+| Wire v8, 128 | 0.20 | 0.33 | 0.56 | 0.70 | 0.90 | 0.97 | 0.97 |
 
 **Table 5.** The same ratios, geometric means over 40 seeds. Bold: the calendar is younger, and the 95 % interval excludes 1.
 
@@ -877,80 +882,81 @@ are repaired ([ADR-117](../en/DECISIONS.md)). Both use the same model of the cha
 
 | Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 16 | 1.018 [1.008, 1.029] | 1.010 [1.002, 1.019] | 0.996 [0.990, 1.002] | 0.992 [0.986, 0.998] | 0.984 [0.979, 0.990] | 0.983 [0.977, 0.989] | 0.983 [0.977, 0.989] |
-| 64 | 1.009 [1.002, 1.017] | 0.996 [0.992, 1.000] | 0.977 [0.974, 0.980] | 0.968 [0.964, 0.972] | 0.961 [0.957, 0.964] | 0.959 [0.955, 0.963] | 0.959 [0.955, 0.963] |
-| 128 | 1.162 [1.143, 1.182] | 0.949 [0.945, 0.953] | 0.921 [0.918, 0.923] | 0.905 [0.902, 0.908] | 0.920 [0.916, 0.924] | 0.901 [0.898, 0.904] | 0.901 [0.898, 0.905] |
+| 16 | 1.016 [1.009, 1.022] | 1.007 [1.003, 1.012] | 0.996 [0.992, 1.000] | 0.991 [0.986, 0.996] | 0.985 [0.980, 0.990] | 0.982 [0.977, 0.987] | 0.982 [0.977, 0.987] |
+| 64 | 1.016 [1.011, 1.022] | 1.000 [0.997, 1.004] | 0.980 [0.976, 0.983] | 0.972 [0.968, 0.975] | 0.965 [0.962, 0.968] | 0.963 [0.960, 0.966] | 0.962 [0.959, 0.965] |
+| 128 | 1.153 [1.130, 1.176] | 0.950 [0.947, 0.953] | 0.922 [0.920, 0.924] | 0.907 [0.904, 0.910] | 0.901 [0.898, 0.904] | 0.904 [0.901, 0.907] | 0.904 [0.901, 0.907] |
 
 With 16 Clients the two are within 2 %, because one Beacon or a few fixed slots are enough. With 64 and 128 Clients and a limit of 1 %
 or more, the adaptive data are 2 to 10 % younger, although the calendar knows all links and periods.
-At 0.5 % the calendar is younger, by 1 % with 64 Clients and by 16 % with 128. There a Beacon with all slots
+At 0.5 % the calendar is younger, by 2 % with 64 Clients and by 15 % with 128. There a Beacon with all slots
 that the samples need costs more than the Gateway may send. The crossing lies near 0.7 % for 64 Clients and between 0.5 and 0.7 % for
-128. If the calendar does not know the periods, it is 9 to 23 % older than the adaptive
+128. If the calendar does not know the periods, it is 10 to 24 % older than the adaptive
 schedule at 1 % or more.
 
 **Against ALOHA.** With 64 and 128 Clients both forms are older at every limit. With 16 Clients the ratio to the better form is
-0.95 to 1.00, with 64
-0.78 to 0.81 and with 128
-0.62 to 0.78. Collisions grow with the number of Clients, and a repeat costs
+0.93 to 0.98, with 64
+0.78 to 0.82 and with 128
+0.63 to 0.78. Collisions grow with the number of Clients, and a repeat costs
 airtime and adds more of them.
 
-**Against wire v8**, the earlier format, the ratio is 0.20 to 0.98. The gain is largest where a Beacon is expensive: 0.55 with 128 Clients at 1 %
+**Against wire v8**, the earlier format, the ratio is 0.20 to 0.99 over the plane. In one other cell, random samples with 128 Clients and no limit, wire v8 is
+younger, 1.04. We did not look for the cause. The gain is largest where a Beacon is expensive: 0.56 with 128 Clients at 1 %
 and 0.20 at 0.5 %.
 
 **Other conditions.** Each value is the ratio to the calendar and to the better form of ALOHA:
 
 | Clients, limit | Spread periods | Power on and off | Lost Beacons, blockage | Weak links | Queue of 8 | Random samples | Drifting links |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 16, 0.7 % | 1.01 / 0.99 | 1.01 / 0.98 | 1.09 / 1.07 | 1.07 / 1.08 | 1.04 / 1.03 | 1.06 / 1.03 | 1.17 / 1.29 |
-| 16, 2 % | 0.99 / 0.98 | 0.99 / 0.98 | 0.97 / 0.96 | 1.04 / 1.01 | 1.01 / 0.98 | 1.01 / 1.01 | 1.22 / 1.40 |
-| 64, 0.5 % | 1.05 / 0.83 | 1.02 / 0.85 | 1.16 / 0.96 | 1.13 / 0.91 | 1.07 / 0.88 | 1.17 / 1.04 | 1.47 / 1.46 |
-| 64, 1 % | 0.97 / 0.78 | 0.98 / 0.87 | 1.01 / 0.88 | 1.00 / 0.82 | 1.00 / 0.84 | 1.10 / 1.01 | 1.35 / 1.30 |
-| 64, 2 % | 0.96 / 0.77 | 0.97 / 0.85 | 0.97 / 0.84 | 0.96 / 0.77 | 0.98 / 0.80 | 1.08 / 1.00 | 1.29 / 1.32 |
-| 128, 0.7 % | 1.02 / 0.67 | 0.96 / 0.75 | 1.10 / 0.84 | 1.04 / 0.75 | 1.01 / 0.72 | 1.25 / 1.03 | 1.72 / 1.50 |
-| 128, 2 % | 0.88 / 0.53 | 0.91 / 0.70 | 0.95 / 0.72 | 0.91 / 0.60 | 0.92 / 0.64 | 1.19 / 0.97 | 1.34 / 1.13 |
-| 128, no limit | 0.89 / 0.54 | 0.92 / 0.72 | 0.97 / 0.74 | 1.06 / 0.67 | 0.90 / 0.62 | 1.13 / 0.92 | 1.43 / 1.07 |
+| 16, 0.7 % | 1.01 / 0.98 | 1.01 / 0.98 | 1.10 / 1.06 | 1.06 / 1.05 | 1.03 / 1.02 | 1.06 / 1.03 | 1.27 / 1.36 |
+| 16, 2 % | 0.99 / 0.97 | 0.99 / 0.98 | 0.97 / 0.96 | 1.05 / 0.99 | 1.00 / 0.97 | 1.01 / 1.01 | 1.31 / 1.46 |
+| 64, 0.5 % | 1.06 / 0.83 | 1.02 / 0.86 | 1.17 / 0.97 | 1.13 / 0.91 | 1.09 / 0.92 | 1.17 / 1.04 | 1.57 / 1.64 |
+| 64, 1 % | 0.97 / 0.77 | 0.98 / 0.87 | 1.01 / 0.89 | 1.00 / 0.82 | 1.01 / 0.85 | 1.10 / 1.01 | 1.46 / 1.46 |
+| 64, 2 % | 0.96 / 0.76 | 0.97 / 0.86 | 0.97 / 0.85 | 0.96 / 0.77 | 0.99 / 0.81 | 1.08 / 1.01 | 1.41 / 1.47 |
+| 128, 0.7 % | 1.04 / 0.67 | 0.96 / 0.76 | 1.10 / 0.85 | 1.04 / 0.75 | 1.01 / 0.74 | 1.24 / 1.03 | 1.85 / 1.59 |
+| 128, 2 % | 0.88 / 0.53 | 0.91 / 0.71 | 0.95 / 0.73 | 0.91 / 0.61 | 0.92 / 0.65 | 1.18 / 0.97 | 1.47 / 1.21 |
+| 128, no limit | 0.88 / 0.53 | 0.90 / 0.71 | 0.94 / 0.73 | 0.94 / 0.60 | 0.90 / 0.63 | 1.13 / 0.92 | 1.40 / 1.05 |
 
 **Table 6.** One change at a time. The first number compares with the calendar, the second with the better form of ALOHA.
 
-- **Random samples.** A Client cannot announce what it does not know. The calendar is younger in all eight cells, by 1 to 25 %.
+- **Random samples.** A Client cannot announce what it does not know. The calendar is younger in all eight cells, by 1 to 24 %.
   ALOHA is about as young as the adaptive schedule.
-- **Drifting links** are the weakest point. In the mean the calendar is younger, by a ratio of 1.17 to 1.72, and so is ALOHA. For the typical Client, the geometric mean over the Clients of a run, the ratio is 0.85 to 1.06.
+- **Drifting links** are the weakest point. In the mean the calendar is younger, by a ratio of 1.27 to 1.85, and so is ALOHA. For the typical Client, the geometric mean over the Clients of a run, the ratio is 0.85 to 1.06.
   The difference comes from Clients that drift to the edge of the range. They lose the Beacon at SF9, while a Client of the calendar goes on
   sending at SF10 for an hour after its last Beacon, and ALOHA needs none. A design for such links would need a Beacon at SF10, with nearly twice the airtime.
-- **Spread periods** and **power on and off** change little. With spread periods the calendar is younger also with 128 Clients at 0.7 %, by 2 %.
-- **Lost Beacons, weak links and a queue** make the adaptive schedule lose at 0.7 % and below, and mostly not at 2 % or more. The clear exceptions are
-  weak links with 16 Clients at 2 %, 1.04, and with 128 without a limit, 1.06.
+- **Spread periods** and **power on and off** change little. With spread periods the calendar is younger also with 128 Clients at 0.7 %, by 4 %.
+- **Lost Beacons, weak links and a queue** make the adaptive schedule lose at 0.7 % and below, and mostly not at 2 % or more. The clear
+  exception is weak links with 16 Clients at 2 %, 1.05.
 
 ### Cost and service
 
 | Clients, limit | Design | Mean age | Typical Client | 95th percentile | Delivered | Gateway TX, s/h | Client TX, s/h |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 64, 1 % | Adaptive | 0.547 | 0.541 | 0.71 | 96.2 % | 32.0 | 3.9 |
-| 64, 1 % | Calendar | 0.560 | 0.554 | 0.72 | 98.1 % | 29.5 | 7.2 |
-| 64, 1 % | ALOHA | 0.679 | 0.648 | 1.17 | 75.5 % | 0.0 | 10.0 |
-| 64, 1 % | Slotted ALOHA | 0.682 | 0.652 | 1.14 | 76.1 % | 29.5 | 10.0 |
-| 64, no limit | Adaptive | 0.528 | 0.526 | 0.63 | 99.9 % | 159.9 | 4.6 |
-| 64, no limit | Calendar | 0.551 | 0.548 | 0.68 | 100.0 % | 147.7 | 11.8 |
-| 64, no limit | ALOHA | 0.679 | 0.648 | 1.17 | 75.5 % | 0.0 | 10.0 |
-| 64, no limit | Slotted ALOHA | 0.688 | 0.670 | 1.02 | 87.3 % | 147.7 | 22.8 |
-| 128, 0.5 % | Adaptive | 0.760 | 0.670 | 1.61 | 75.6 % | 14.8 | 3.5 |
-| 128, 0.5 % | Calendar | 0.651 | 0.623 | 1.10 | 88.9 % | 14.8 | 4.8 |
-| 128, 0.5 % | ALOHA | 0.974 | 0.747 | 2.49 | 64.5 % | 0.0 | 6.4 |
-| 128, 0.5 % | Slotted ALOHA | 1.018 | 0.844 | 2.56 | 44.4 % | 14.8 | 6.0 |
-| 128, 1 % | Adaptive | 0.556 | 0.547 | 0.75 | 95.4 % | 32.5 | 3.9 |
-| 128, 1 % | Calendar | 0.604 | 0.596 | 0.76 | 96.7 % | 29.5 | 6.2 |
-| 128, 1 % | ALOHA | 0.917 | 0.841 | 1.84 | 57.7 % | 0.0 | 9.9 |
-| 128, 1 % | Slotted ALOHA | 0.862 | 0.798 | 1.66 | 60.6 % | 29.5 | 9.9 |
-| 128, no limit | Adaptive | 0.536 | 0.533 | 0.67 | 99.8 % | 171.7 | 4.8 |
-| 128, no limit | Calendar | 0.595 | 0.591 | 0.75 | 99.9 % | 147.7 | 9.9 |
-| 128, no limit | ALOHA | 0.917 | 0.841 | 1.84 | 57.7 % | 0.0 | 9.9 |
-| 128, no limit | Slotted ALOHA | 0.862 | 0.798 | 1.66 | 60.6 % | 147.7 | 9.9 |
+| 64, 1 % | Adaptive | 0.550 | 0.542 | 0.70 | 95.9 % | 31.9 | 4.0 |
+| 64, 1 % | Calendar | 0.562 | 0.555 | 0.71 | 97.4 % | 29.5 | 7.2 |
+| 64, 1 % | ALOHA | 0.679 | 0.647 | 1.18 | 75.4 % | 0.0 | 9.9 |
+| 64, 1 % | Slotted ALOHA | 0.681 | 0.651 | 1.12 | 75.8 % | 29.5 | 9.9 |
+| 64, no limit | Adaptive | 0.528 | 0.526 | 0.63 | 99.9 % | 160.2 | 4.8 |
+| 64, no limit | Calendar | 0.549 | 0.547 | 0.69 | 100.0 % | 147.7 | 12.3 |
+| 64, no limit | ALOHA | 0.679 | 0.647 | 1.18 | 75.4 % | 0.0 | 9.9 |
+| 64, no limit | Slotted ALOHA | 0.681 | 0.664 | 1.00 | 87.7 % | 147.7 | 22.6 |
+| 128, 0.5 % | Adaptive | 0.749 | 0.663 | 1.57 | 76.5 % | 14.8 | 3.4 |
+| 128, 0.5 % | Calendar | 0.647 | 0.620 | 1.09 | 89.2 % | 14.8 | 4.8 |
+| 128, 0.5 % | ALOHA | 0.968 | 0.743 | 2.44 | 65.5 % | 0.0 | 6.3 |
+| 128, 0.5 % | Slotted ALOHA | 0.995 | 0.833 | 2.47 | 45.3 % | 14.8 | 5.9 |
+| 128, 1 % | Adaptive | 0.554 | 0.546 | 0.74 | 95.4 % | 32.5 | 3.8 |
+| 128, 1 % | Calendar | 0.601 | 0.594 | 0.75 | 96.8 % | 29.5 | 6.2 |
+| 128, 1 % | ALOHA | 0.892 | 0.824 | 1.75 | 59.0 % | 0.0 | 9.7 |
+| 128, 1 % | Slotted ALOHA | 0.845 | 0.786 | 1.60 | 61.6 % | 29.5 | 9.7 |
+| 128, no limit | Adaptive | 0.535 | 0.532 | 0.66 | 99.9 % | 163.4 | 4.7 |
+| 128, no limit | Calendar | 0.592 | 0.589 | 0.74 | 99.9 % | 147.7 | 9.8 |
+| 128, no limit | ALOHA | 0.892 | 0.824 | 1.75 | 59.0 % | 0.0 | 9.7 |
+| 128, no limit | Slotted ALOHA | 0.845 | 0.786 | 1.60 | 61.6 % | 147.7 | 9.7 |
 
 **Table 7.** Ages in reporting periods, mean over 40 seeds. The typical Client is the geometric mean over the Clients. The percentile is over the
 mean ages of the Clients. The Gateway of the calendar sends a sync as often as the limit allows, which favors the calendar.
 
 The calendar and the adaptive schedule deliver about the same share of the samples at 1 % and more. The calendar does it with blind repeats, so
-its Clients transmit longer: in the plane an adaptive Client needs 0.21 to 0.73 times the transmit time. This is the largest and
+its Clients transmit longer: in the plane an adaptive Client needs 0.22 to 0.71 times the transmit time. This is the largest and
 the most regular difference between the two. It is not a statement about energy, because a Client also has to listen for the Beacon and
 its receive time was not counted. At 128 Clients and 0.5 % the calendar delivers 89 % and the adaptive schedule 76 %. Only the adaptive schedule tells a Client that its record has arrived.
 
@@ -958,12 +964,12 @@ its receive time was not counted. At 128 Clients and 0.5 % the calendar delivers
 
 | Without | 21 cells, pooled | One cell | 64 and 128 Clients at 0.5 %, 128 at 0.7 % | Random samples, 8 cells |
 | --- | ---: | ---: | ---: | ---: |
-| Announced samples | 0.825 [0.815, 0.835] | 0.67 to 0.98 | 0.73 | 1.00 |
-| Variable span (16 frames instead) | 0.942 [0.938, 0.945] | 0.73 to 1.01 | 0.75 | 0.94 |
-| Spans above 16 frames and repeats | 0.946 [0.943, 0.949] | 0.66 to 1.00 | 0.72 | 0.95 |
-| Repeats | 0.982 [0.980, 0.984] | 0.86 to 1.00 | 0.89 | 1.00 |
-| Open slots | 0.974 [0.969, 0.979] | 0.85 to 1.00 | 0.91 | 0.65 |
-| Loss correction of the SF rule | 1.007 [1.006, 1.008] | 1.00 to 1.03 | 1.02 | 1.02 |
+| Announced samples | 0.825 [0.815, 0.836] | 0.68 to 0.98 | 0.74 | 1.00 |
+| Variable span (16 frames instead) | 0.941 [0.938, 0.945] | 0.72 to 1.00 | 0.75 | 0.94 |
+| Spans above 16 frames and repeats | 0.946 [0.943, 0.950] | 0.67 to 1.00 | 0.73 | 0.95 |
+| Repeats | 0.984 [0.981, 0.986] | 0.86 to 1.00 | 0.89 | 1.00 |
+| Open slots | 0.974 [0.970, 0.977] | 0.87 to 1.00 | 0.92 | 0.65 |
+| Loss correction of the SF rule | 1.006 [1.005, 1.007] | 1.00 to 1.03 | 1.02 | 1.02 |
 | Order by the index (due time instead) | 1.000 [1.000, 1.001] | 1.00 to 1.02 | 1.01 | 0.98 |
 
 **Table 8.** Age of the complete schedule divided by its age without one part. Below 1 the part helps.
@@ -971,10 +977,10 @@ its receive time was not counted. At 128 Clients and 0.5 % the calendar delivers
 - **Announced samples** give the most. Without them every Client is served as one with irregular samples, and the data are
   21 % older in the mean. With random samples there is nothing to announce, and the part has no effect.
 - **A variable span** and **spans above 16 frames with repeats** matter where the limit is tight. Of this, the **repeats** alone
-  give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 7 % with 64 at 0.5 %, and nothing at 1 % or more. There a table without
+  give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 6 % with 64 at 0.5 %, and nothing at 1 % or more. There a table without
   repeats already serves every known sample.
 - **Open slots** help little with periodic samples and decide with random ones: without them the data are 1.5 times as old.
-- **The loss correction of the SF rule** costs 0.7 % in the mean when the thresholds of the model are exact, and up to
+- **The loss correction of the SF rule** costs 0.6 % in the mean when the thresholds of the model are exact, and up to
   8 % with lost Beacons. It is kept as insurance against wrong thresholds, which this study did not vary.
 - **The order of the slots** hardly matters. The index and the plain order by due time differ by 0.0 % over the plane. Only with random samples
   is the index younger, by 2 % over the eight cells and by 7 % with 128 Clients at 2 %. For periodic samples the simpler rule is enough.
@@ -1065,7 +1071,7 @@ frames as its transmit-time limit demands. The Gateway computes this span for ea
 announce, lets entries repeat when the airtime is short, and gives every Client a slot within a proven number of Beacons.
 
 In the model this schedule has younger data than a tuned calendar that knows all links and periods, once 64 or more Clients share a limit of 1 % or more:
-by 2 to 10 %, with 0.39 to 0.63 times the transmit time of a Client and with a confirmation for each record. ALOHA is older with 64 and 128 Clients at every limit. The calendar
+by 2 to 10 %, with 0.39 to 0.62 times the transmit time of a Client and with a confirmation for each record. ALOHA is older with 64 and 128 Clients at every limit. The calendar
 stays better at 0.5 %, with random samples, and in the mean age with links that drift out of range. So the answer to RQ2 is a map and not a winner.
 The announced sample time gives most of the gain, the length of the span decides under a tight limit, and the order of the slots hardly matters.
 

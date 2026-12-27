@@ -1,6 +1,237 @@
 {
   "claims": [
     {
+      "id": "V9-capacity",
+      "text": "One Beacon can give up to 128 slots in up to 32 frames of 7.5 s, and a later frame of a span has room for 14, 10, 7 or 4 table slots at SF7 to SF10 with 32 B of payload.",
+      "scope": "From packet sizes, airtime and the time budgets of the firmware, 11, 8, 5 or 3 in the first frame. At a limit of 1 % a Beacon announces up to 8.5 slots for each 15 s without repeats. The budgets for signature, encryption and radio changes are NOT MEASURED on a board.",
+      "evidence": "ANALYTICAL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "tools/model_span_frame.py",
+          "evidence": "ANALYTICAL"
+        },
+        {
+          "path": "src/common/protocol/span_schedule.h",
+          "evidence": "ANALYTICAL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-wait-bound",
+      "text": "In a Gateway session every Client gets a table slot within a bounded number of sent Beacons.",
+      "scope": "Proof for a fixed registry of 128 Clients: at most C Beacons between two slots after the first X, with C and X from the program for each limit. A search with hostile announcements stayed below the bound. Seconds depend on the spacing of the Beacons.",
+      "evidence": "ANALYTICAL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "tools/experiments/bounds/wait_bound.py",
+          "evidence": "ANALYTICAL"
+        },
+        {
+          "path": "tools/experiments/bounds/wait_search.cpp",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-airtime-account",
+      "text": "The airtime of a board stays within its limit in every window, for any number of resets.",
+      "scope": "Proof for the token bucket that starts empty. Packets that older firmware sent before the update are not in the account.",
+      "evidence": "ANALYTICAL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "src/common/radio/airtime_accountant.cpp",
+          "evidence": "ANALYTICAL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-H1-calendar",
+      "text": "With 64 or 128 Clients, periodic samples and a limit of 1 % or more, or none, and with 128 at 0.7 %, the adaptive schedule has a lower mean age than a tuned calendar that knows links and periods. At 0.5 % the calendar has the lower age.",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 13 of 13 passed. Ratio 0.90 to 0.98 at 1 % or more, 1.02 and 1.15 at 0.5 %.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-090-wire-v9-hypotheses.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-090-wire-v9-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-H2-changed-conditions",
+      "text": "The advantage over the calendar holds with spread periods, with power on and off, and with lost Beacons and blockage, at 64 Clients and 2 % and at 128 Clients and 2 % or no limit.",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 9 of 9 passed.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-090-wire-v9-hypotheses.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-090-wire-v9-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-H3-equal-calendar",
+      "text": "Against a calendar that knows the links but not the periods, the adaptive schedule has a lower mean age also with 64 Clients at 0.7 %.",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 12 of 12 passed.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-090-wire-v9-hypotheses.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-090-wire-v9-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-H4-random-samples",
+      "text": "With samples at random times the calendar has the lower mean age.",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 8 of 8 passed. Ratio of the adaptive schedule to the calendar 1.01 to 1.24.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-090-wire-v9-hypotheses.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-090-wire-v9-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-H5-ALOHA",
+      "text": "With 64 or 128 Clients the adaptive schedule has a lower mean age than pure and slotted ALOHA with blind repeats at every limit.",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 28 of 28 passed. Ratio 0.63 to 0.82 to the better form. The ALOHA settings are tuned for each cell.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-090-wire-v9-hypotheses.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-090-wire-v9-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-H6-parts",
+      "text": "Announced samples, the variable span, the open slots, and repeats with long spans under a tight limit each lower the mean age. The order of the slots changes it by less than 1 %.",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 7 of 7 passed, the last one an equivalence test for the order. Ratio over the plane: announced samples 0.83, variable span 0.94, open slots 0.97, order 1.000.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-090-wire-v9-hypotheses.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-090-wire-v9-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-H7-drift",
+      "text": "With drifting links the calendar has the lower mean age.",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 8 of 8 passed. Ratio 1.27 to 1.85, and 0.85 to 1.06 for the typical Client.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-090-wire-v9-hypotheses.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-090-wire-v9-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-client-airtime",
+      "text": "A Client of the adaptive schedule transmits less than a Client of the tuned calendar.",
+      "scope": "The same run, all 21 cells of the plane, a ratio of the means and no planned test: 0.22 to 0.71. Receive time was not counted, so this says nothing about energy.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-090-wire-v9-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-lower-bound",
+      "text": "The adaptive schedule is close to a lower bound on the age that holds for every schedule.",
+      "scope": "Seeds 1 to 5, 13 cells, periodic samples of 32 B. Ratio of the mean age to the bound 1.05 to 1.10 at 1 % or more in the plane, 1.44 with 128 Clients at 0.5 %. The bound leaves out the limit of the Gateway, so the gap can also come from the bound. Proof in Section 6 of the report.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-090-wire-v9-bound.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/experiments/bounds/age_bound.cpp",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-firmware-model",
+      "text": "The complete firmware on virtual boards gives the ages of the model.",
+      "scope": "With four seeds of 3 h each, the mean ages agree within 0.4 % in six scenarios, among them 64 and 128 Clients. With 10 % Beacon loss and one record the firmware is 2 % younger, and with 20 % Beacon loss it is 2 % younger with one record and 3 % older with the flash queue. Both use the same channel model.",
+      "evidence": "HOST_SM",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-090-bench-model.csv",
+          "evidence": "HOST_SM"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V9-on-air",
+      "text": "Capacity, launch timing, delivery, energy, range and the age of the data on SX1262 boards.",
+      "scope": "Planned bench and field runs. No result exists.",
+      "evidence": "BENCH",
+      "physical": true,
+      "artifacts": [],
+      "status": "NOT MEASURED"
+    },
+    {
       "id": "V8-capacity",
       "text": "A frame of 15 s holds 32, 32, 21 or 13 Clients at SF7 to SF10 with 32 B of payload.",
       "scope": "From packet sizes, airtime and the time budgets of the firmware. The budgets for signature, encryption and radio changes are NOT MEASURED on a board.",
@@ -143,15 +374,6 @@
         }
       ],
       "status": "SUPPORTED"
-    },
-    {
-      "id": "V8-on-air",
-      "text": "Capacity, launch timing, delivery, energy, range and the age of the data on SX1262 boards.",
-      "scope": "Planned bench and field runs. No result exists.",
-      "evidence": "BENCH",
-      "physical": true,
-      "artifacts": [],
-      "status": "NOT MEASURED"
     },
     {
       "id": "RQ1-fixed-SF",

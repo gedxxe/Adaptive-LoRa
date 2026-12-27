@@ -41,9 +41,9 @@ recorded runs and the research report.
 ## What is new
 
 1. **A TDMA schedule whose length follows the transmit-time limit.** Many regions let a radio send
-   only a small share of the time. Before each Beacon the Gateway computes the shortest span that its
-   limit pays for and that has a slot for every reading that it knows to be due. If no span has
-   that many, entries of the table repeat. The due times come from one byte in each packet.
+   only a small share of the time. Before each Beacon the Gateway looks for the shortest span that its
+   limit pays for and that has a slot for every reading that it knows to be due. If that takes more than a minute,
+   it weighs the slots against the length of the span, and entries of the table can repeat. The due times come from one byte in each packet.
    Every Client gets a slot within a proven number of Beacons.
 2. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
    wait, and gives a lower bound on the age of the data that no schedule can beat. Without a limit or at 1 % the design is 5 to 10 %
@@ -86,23 +86,23 @@ schedule has the younger data. Bold values show where the other design is better
 | Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Calendar, 16 | **1.02** | **1.01** | 1.00 | 0.99 | 0.98 | 0.98 | 0.98 |
-| Calendar, 64 | **1.01** | 1.00 | 0.98 | 0.97 | 0.96 | 0.96 | 0.96 |
-| Calendar, 128 | **1.16** | 0.95 | 0.92 | 0.90 | 0.92 | 0.90 | 0.90 |
-| Better form of ALOHA, 16 | 0.95 | 0.97 | 1.00 | 0.97 | 0.98 | 0.98 | 0.97 |
-| Better form of ALOHA, 64 | 0.78 | 0.81 | 0.81 | 0.79 | 0.78 | 0.78 | 0.78 |
-| Better form of ALOHA, 128 | 0.78 | 0.66 | 0.65 | 0.63 | 0.64 | 0.62 | 0.62 |
+| Calendar, 64 | **1.02** | 1.00 | 0.98 | 0.97 | 0.97 | 0.96 | 0.96 |
+| Calendar, 128 | **1.15** | 0.95 | 0.92 | 0.91 | 0.90 | 0.90 | 0.90 |
+| Better form of ALOHA, 16 | 0.93 | 0.96 | 0.98 | 0.96 | 0.97 | 0.98 | 0.98 |
+| Better form of ALOHA, 64 | 0.79 | 0.82 | 0.81 | 0.80 | 0.78 | 0.78 | 0.78 |
+| Better form of ALOHA, 128 | 0.78 | 0.67 | 0.66 | 0.64 | 0.63 | 0.63 | 0.63 |
 
 The other designs have their best setting for each cell, the adaptive schedule has one for all. The calendar also knows all links and
 reporting periods, which the adaptive schedule has to learn.
 
-- **It wins** with 64 or 128 Clients and a limit of 1 % or more: 2 to 10 % younger than the calendar, and 19 to 38 % younger than the better form of ALOHA.
-  Its Clients transmit 0.21 to 0.73 times as long as those of the calendar, and each record is confirmed.
+- **It wins** with 64 or 128 Clients and a limit of 1 % or more: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
+  Its Clients transmit 0.22 to 0.71 times as long as those of the calendar, and each record is confirmed.
 - **It is even** with 16 Clients, within 2 % of the calendar.
-- **It does not win** at 0.5 %, where the calendar is 1 % younger with 64 Clients and 16 % with 128, with readings at random times (1 to 25 %), and in the
-  mean with links that drift out of range (ratio 1.17 to 1.72).
+- **It does not win** at 0.5 %, where the calendar is 2 % younger with 64 Clients and 15 % with 128, with readings at random times (1 to 24 %), and in the
+  mean with links that drift out of range (ratio 1.27 to 1.85).
 - **The parts.** Without the announced times the data are 21 % older. Repeats give 14 to 12 % with 128 Clients at 0.7 and 0.5 % and nothing at 1 % or more.
   Without the open part, random readings are 1.5 times as old. The order of the slots hardly matters.
-- **Against the earlier format**, wire v8, the ratio is 0.20 to 0.98.
+- **Against the earlier format**, wire v8, the ratio is 0.20 to 0.99. Only with random readings, 128 Clients and no limit is wire v8 younger, by 4 %.
 
 [All results](docs/research/README.md#9-results)
 
