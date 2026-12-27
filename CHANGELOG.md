@@ -5,12 +5,32 @@ Changes that a user of the firmware, the tools or the documents sees. The
 
 ## Unreleased
 
-State of `main` after the notes of 0.3.0-alpha.1. The firmware still reports
-`0.3.0-alpha.1`, and no board has run this state. Wire v7 and the modulation
-are unchanged. The schedule revision is 4 and the role record schema is 3, so
-every board of a network needs this state, and every older role record needs a
-regional profile before it transmits.
-[Entries in their original order](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/CHANGELOG.md#unreleased)
+State of `main` after the notes of 0.3.0-alpha.1. The firmware reports
+`0.4.0-alpha.1`, and no board has run this state. The wire version is 8 and the
+schedule revision 5. **Flash all boards of a network together: wire v7 and v8 do
+not understand each other.** Credentials stay valid. The role record schema is 3,
+so every older role record needs a regional profile before it transmits.
+[Earlier entries in their original order](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/CHANGELOG.md#unreleased)
+
+### Wire v8
+
+- A frame has one signed Beacon and one DATA packet for each slot. Request, Grant,
+  the four acknowledgment packets and the retry rounds are gone. The Beacon
+  carries the slots, the SFs and the acknowledgment of an earlier frame
+  (ADR-111). With 32 B a frame holds 32, 32, 21 or 13 Clients at SF7 to SF10,
+  before 3, 2, 2 or 1 (calculated).
+- Adaptive Mode is the default. It uses the time of the next sample that a Client
+  announces. Rotation Mode is the build `heltec_rotation`. Freshness Mode and
+  the build `heltec_freshness` are removed (ADR-112).
+- The SF of a slot follows the SNR of DATA, with thresholds corrected by losses. The
+  build options of the earlier SF rules are removed (ADR-113).
+- Under a duty-cycle limit the Beacons are spread over the hour. Before, the
+  Gateway was silent for up to 51 min (ERR-170).
+- A Client counts its resets in flash and uses the number in the encryption of
+  DATA. It does not transmit if the number cannot be stored.
+- An application can tell the link when its next sample will be ready.
+- In the model the mean age of the data was lower than with wire v7 in all 26
+  scenarios. [Research report](docs/research/README.md)
 
 ### Radio limits and records
 
@@ -26,22 +46,13 @@ regional profile before it transmits.
 - `band_filter=0` no longer stops an `ID_920_923` Gateway. The filter stays a
   requirement of the decree (ADR-109).
 
-### Protocol and group selection
+### Sessions and time
 
 - Beacons start on a fixed 15 s grid. A Client refuses a Beacon of its session
   outside it, so a replay moves its calendar by at most 80 ms plus 100 ppm of
   the gap (ADR-069).
 - Gateway sessions are numbered and saved in `alora_ses`. Clients refuse
   Beacons of older sessions, also after a reset (ADR-071).
-- A Client with SF10 DATA sends its Request at SF10, and a silent Client gets
-  an SF10 Request slot. Under `ID_920_923` one Client at 32 B is polled every
-  450 s instead of 400 s (ADR-070, ADR-078, ADR-081).
-- Freshness Mode is available as the build `heltec_freshness`, off by default.
-  Its results are host results (ADR-075, ADR-100).
-- A Beacon that missed its launch does not use up the turn of its group
-  (ADR-083).
-- `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` is an experimental option that did not
-  meet its criterion. Default `0` (ADR-080).
 
 ### Delivery and recovery
 
@@ -53,7 +64,7 @@ regional profile before it transmits.
 - `submitPayload` uses the attached queue. Queues refuse unknown policies,
   duplicate records and a backlog above their capacity (ADR-101, ADR-103,
   ADR-104). A `LATEST_VALUE` queue sends the newest value that it holds when
-  the Request goes out (ERR-109).
+  its slot starts (ERR-109).
 - Repeated abnormal resets hold the radio for 30 s to 15 min. Radio restarts
   are bounded. New status lines are `HEALTH`, `DELIVERY`, `QUEUE` and
   `AIRTIME` (ADR-068).
@@ -82,13 +93,13 @@ regional profile before it transmits.
   [Research report](docs/research/README.md)
 - `tools/bench_acceptance.py` scores a captured run as PASS, FAIL or NOT
   MEASURED. `tools/app_ingest.py` imports application records.
-- The freshness model charges each packet at its slot (ERR-164). The corrected
-  grid also uses the firmware's 2 s transmit reserve at admission (ERR-165).
+- `python -m tools.v8_study` runs the planned study of wire v8 and
+  `python -m tools.v8_tables` prints the tables of the report.
 - The operator guides in both languages check the flash layout and the backup
   before samples are recovered. The procedure for a power change stops when an
   installation fails.
-- One notation, one drawing style, two plain names for the modes, explicit
-  research questions, and only current text in the tree (ADR-108, ADR-110).
+- One notation, one drawing style, explicit research questions, and only current
+  text in the tree (ADR-108, ADR-110).
 
 ## 0.3.0-alpha.1 (2026-12-09)
 
