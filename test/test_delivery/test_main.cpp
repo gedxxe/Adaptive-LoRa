@@ -850,8 +850,63 @@ void record_filter_detects_duplicates_across_the_sequence_wrap() {
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(3, 77, 65535)));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(3, 77, 0)));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(f.check(3, 77, 6)));
-    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::STALE), int(f.check(3, 77, uint16_t(5 - kRecordWindow))));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(f.check(3, 77, uint16_t(5 - kRecordWindow))));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(f.check(4, 77, 0)));  // Other Client.
+}
+
+void queue_head_recovers_after_half_a_sequence_range_is_skipped() {
+    for (const auto policy : {QueuePolicy::STORE_AND_FORWARD, QueuePolicy::LATEST_VALUE, QueuePolicy::ORDERED}) {
+        const bool durable = policy == QueuePolicy::STORE_AND_FORWARD;
+        const auto overflow = policy == QueuePolicy::ORDERED ? OverflowRule::DROP_OLDEST : OverflowRule::REJECT_NEW;
+        PayloadQueue queue;
+        MemoryRecordStore store;
+        PayloadPort port;
+        RecordFilter filter;
+        constexpr uint32_t stream = 9;
+        TEST_ASSERT_TRUE(queue.begin(settings(policy, 1, overflow, 8, true), 32, stream, durable ? &store : nullptr));
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 1)));
+        queue.pump(port);
+        TEST_ASSERT_EQUAL_UINT16(0, get16(PayloadPortTestAccess::bytes(port) + 4));
+        filter.accept(0, stream, 0);
+        if (!durable) {
+            finish(port, PayloadResult::ACCEPTED);
+            queue.pump(port);
+        }
+        for (uint32_t sequence = 1; sequence < 32768; ++sequence) {
+            const auto expected = durable ? SubmitResult::QUEUE_FULL : SubmitResult::QUEUED;
+            TEST_ASSERT_EQUAL_INT(int(expected), int(submitByte(queue, 2)));
+        }
+        if (durable) {
+            finish(port, PayloadResult::ACCEPTED);
+            queue.pump(port);
+        }
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 3)));
+        queue.pump(port);
+        const auto head = get16(PayloadPortTestAccess::bytes(port) + 4);
+        TEST_ASSERT_EQUAL_UINT16(32768, head);
+        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, stream, head)));
+        filter.accept(0, stream, head);
+        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, stream, head)));
+    }
+}
+
+void record_filter_restarts_only_the_stream_that_jumps() {
+    RecordFilter filter;
+    filter.accept(0, 1, 100);
+    filter.accept(0, 2, 999);
+    for (const uint16_t next : {uint16_t(68), uint16_t(32), uint16_t(64), uint16_t(32768)}) {
+        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, next)));
+        filter.accept(0, 1, next);
+        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, next)));
+    }
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, 64)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 2, 999)));
+
+    // A full unseen wrap can alias a seen record, including offsets down to 31.
+    filter.accept(1, 1, 100);
+    filter.accept(1, 1, 131);
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(1, 1, uint16_t(131 + 65505))));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(1, 1, uint16_t(131 + 65536))));
 }
 
 void record_filter_keeps_the_previous_stream_after_a_client_restart() {
@@ -1213,6 +1268,8 @@ int main() {
     RUN_TEST(restore_checks_backlog_from_reported_total);
     RUN_TEST(queue_matches_its_reference_model);
     RUN_TEST(record_filter_detects_duplicates_across_the_sequence_wrap);
+    RUN_TEST(queue_head_recovers_after_half_a_sequence_range_is_skipped);
+    RUN_TEST(record_filter_restarts_only_the_stream_that_jumps);
     RUN_TEST(record_filter_keeps_the_previous_stream_after_a_client_restart);
     RUN_TEST(record_sink_strips_the_header_and_delivers_once);
     RUN_TEST(missed_beacons_keep_the_latest_sample_for_a_later_turn);
