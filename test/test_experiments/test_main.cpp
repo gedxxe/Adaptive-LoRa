@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <set>
 #include "common/radio/airtime_accountant.h"
+#include "common/protocol/span_schedule.h"
+#include "app/record_filter.h"
 #include "../support/link_pair.h"
 
 using namespace adaptive_lora;
@@ -123,7 +125,7 @@ public:
             for (uint16_t i = 0; i < clients_; ++i) generate(i, now);
             net_.tick();
             if (beaconDoneUs_ && now >= beaconDoneUs_) completeBeacon();
-            if (packets_ != net_.history.size()) observeTx(now);
+            while (packets_ != net_.history.size()) observeTx(now);  // Two Clients can choose one open slot.
         }
         for (size_t i = 0; i < net_.size(); ++i)
             TEST_ASSERT_EQUAL_UINT(0, net_.node(i).radio.contractViolations);
@@ -163,6 +165,16 @@ private:
     static SinkResult receive(void* context, const PayloadDelivery& d) {
         auto& run = *static_cast<Experiment*>(context);
         TEST_ASSERT_EQUAL_UINT(kSampleBytes + kRecordHeaderBytes, d.size);
+        // As RecordSink: a repeat of a record is acknowledged and does not reach the application again.
+        const auto position = registryPosition(d.source, 1);
+        run.lastTurn_[position] = run.turn_;  // A record in an open slot also ends the wait.
+        const auto stream = get32(d.bytes);
+        const auto number = get16(d.bytes + 4);
+        if (run.filter_.check(position, stream, number) == RecordFilter::Verdict::DUPLICATE) {
+            run.repeats_ += run.net_.now >= run.warmupUs_;
+            return SinkResult::DUPLICATE;
+        }
+        run.filter_.accept(position, stream, number);
         const auto* sample = d.bytes + kRecordHeaderBytes;
         TEST_ASSERT_EQUAL_UINT16(d.source, get16(sample));
         TEST_ASSERT_TRUE(registeredClient(d.source, 1, run.clients_));
@@ -207,6 +219,7 @@ private:
     void restart() {
         if (scenario_.fault == Fault::GATEWAY_RESET) {
             resetNode(0);
+            filter_.clear();
             beaconDoneUs_ = 0;
             for (uint16_t i = 0; i < clients_; ++i) sources_[i].resetUs = net_.now;
         }
@@ -230,8 +243,7 @@ private:
     }
 
     uint64_t reservationCeiling(size_t sender) const {
-        const auto group = uint8_t(std::min<size_t>(clients_, kMaxClients));
-        return sender == 0 ? gatewayFrameTxUs(group) : clientFrameTxUs(kDefaultPayloadCeiling);
+        return sender == 0 ? airAtSf(kRadioPacketLimit, kControlSf) : clientFrameTxUs(kDefaultPayloadCeiling);
     }
 
     void configureBudget(size_t i) {
@@ -243,7 +255,6 @@ private:
     }
 
     void observeTx(uint64_t now) {
-        TEST_ASSERT_EQUAL_UINT(packets_ + 1, net_.history.size());
         const auto& packet = net_.history[packets_++];
         const auto sender = size_t(get16(packet.bytes + 8) - 1);
         TEST_ASSERT_TRUE(sender < net_.size());
@@ -278,7 +289,7 @@ private:
             tx.retries = retries;
         }
         if (type == MessageType::BEACON) {
-            TEST_ASSERT_TRUE(beacon_frame::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon_));
+            TEST_ASSERT_TRUE(beacon_frame::v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon_));
             beaconBoot_ = boot;
             beaconDoneUs_ = done;
         }
@@ -292,7 +303,8 @@ private:
             lastTurn_.fill(0);
         }
         ++turn_;
-        const auto bound = rule_ == ScheduleMode::ADAPTIVE ? 2u * clients_ : clients_;
+        // Up to eight Clients: all that waited more than 16 Beacons fit in the next table.
+        const auto bound = rule_ == ScheduleMode::ADAPTIVE ? span_schedule::kWaitBeacons + 2u : clients_;
         for (uint8_t i = 0; i < beacon_.n; ++i) {
             const auto pos = beacon_.entries[i].position;
             TEST_ASSERT_TRUE(pos < clients_);
@@ -323,9 +335,9 @@ private:
                     double(delivered_) / generated_, age / span / clients_, over / span / clients_);
         first.print("first_delivery");
         recovery.print("restart_recovery");
-        std::printf(",data_tx=%u,retries=%u,gateway_tx_s=%.6f,client_tx_s_mean=%.6f,duplicates_at_app=%u\n",
+        std::printf(",data_tx=%u,retries=%u,gateway_tx_s=%.6f,client_tx_s_mean=%.6f,duplicates_at_app=%u,repeats=%u\n",
                     dataTx_, retries_, double(tx_[0].measuredTxUs) / kSecondUs,
-                    double(clientTxUs) / kSecondUs / clients_, measuredDuplicates_);
+                    double(clientTxUs) / kSecondUs / clients_, measuredDuplicates_, repeats_);
         std::fflush(stdout);
     }
 
@@ -338,11 +350,12 @@ private:
     std::array<Source, kClients> sources_{};
     std::array<TxAudit, kClients + 1> tx_{};
     std::array<uint32_t, kClients> lastTurn_{};
-    beacon_frame::Beacon beacon_;
+    beacon_frame::v9::Beacon beacon_;
     uint64_t beaconDoneUs_ = 0, nextStallUs_ = UINT64_MAX;
     uint32_t beaconBoot_ = 0, turnBoot_ = 0, turn_ = 0;
     size_t packets_ = 0;
-    unsigned generated_ = 0, delivered_ = 0, duplicates_ = 0, measuredDuplicates_ = 0, dataTx_ = 0, retries_ = 0;
+    RecordFilter filter_;
+    unsigned generated_ = 0, delivered_ = 0, duplicates_ = 0, measuredDuplicates_ = 0, repeats_ = 0, dataTx_ = 0, retries_ = 0;
 };
 
 constexpr ScheduleMode kRules[] = {ScheduleMode::ROTATION, ScheduleMode::ADAPTIVE};

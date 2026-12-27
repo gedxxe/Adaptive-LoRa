@@ -154,6 +154,11 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
         ++counters_.submitted;
         return SubmitResult::QUEUED;
     }
+    if (spanMode_ && settings_.policy == QueuePolicy::LATEST_VALUE && count_ >= settings_.capacity && !durable()) {
+        // The value on its way can wait minutes for its ACK. The newest one matters more than its retry.
+        removeAt(0);
+        ++counters_.superseded;
+    }
     // LATEST_VALUE holds the in-flight sample and one waiting value at most.
     if ((settings_.policy != QueuePolicy::LATEST_VALUE || spanMode_) && count_ >= settings_.capacity) {
         if (settings_.overflow == OverflowRule::REJECT_NEW || durable()) {
@@ -162,7 +167,11 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
         }
         // Drop the oldest sample the link does not own.
         uint8_t victim = inFlight_ ? 1 : 0;
-        if (spanMode_) while (victim < count_ && sentInSpan_[victim]) ++victim;
+        // If each one is on its way, the oldest gives up its retry.
+        if (spanMode_) {
+            while (victim < count_ && sentInSpan_[victim]) ++victim;
+            if (victim == count_) victim = 0;
+        }
         if (victim >= count_) {
             ++counters_.rejectedFull;
             return SubmitResult::QUEUE_FULL;
@@ -281,6 +290,7 @@ PayloadQueue::Removal PayloadQueue::settle(PayloadResult result) {
 
 void PayloadQueue::removeAt(uint8_t index) {
     if (index >= count_) return;
+    if (sentInSpan_[index]) --spanInFlight_;
     for (uint8_t i = index; i + 1 < count_; ++i) {
         records_[i] = records_[i + 1];
         queuedAt_[i] = queuedAt_[i + 1];
