@@ -447,3 +447,16 @@ frame than in a frame with free slots, because there a higher SF takes a slot
 from another Client. Runs of more than two losses count as an outage. The
 parameters were set on development seeds. The build options for the EWMA and
 Kalman rules of wire v7 are removed.
+
+### 2026-12-27 amendment to ADR-111 through ADR-113
+
+The third study compares both wire-v7 modes. Fixed TDMA uses its configured
+calendar between sync Beacons while its time reference is valid. Airtime-limited
+Clients pause after a missed expected sync. A Beacon-gated control measures
+the effect of requiring a Beacon for every DATA frame.
+
+The SF bias now ranges from −4 to +8 dB. A development drop test and four
+study cells on test seeds determined the floor. A saturated next-report hint
+(255) uses the learned rate because it gives a lower bound on the wait.
+
+[Third plan](../../tools/v8_study.py) · [MODEL report](../../logs/test/iteration-089-wire-v8-v3-report.txt).

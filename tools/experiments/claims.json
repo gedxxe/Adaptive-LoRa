@@ -21,7 +21,7 @@
     {
       "id": "V8-bound",
       "text": "In a Gateway session every Client gets a slot at least once in 2W sent frames, where W is one pass with every slot at SF10.",
-      "scope": "Proof for a fixed registry. In the 26 scenarios the longest wait was 180 s without a limit, where the bound for 128 Clients is 300 s, and 1,200 s at 1 %, where it is 2,100 s.",
+      "scope": "Proof for a fixed registry. In the 26 scenarios the longest wait was 180 s without a limit and 1,200 s at 1 %. The bound is in sent frames. Seconds depend on Beacon spacing.",
       "evidence": "ANALYTICAL",
       "physical": false,
       "artifacts": [
@@ -30,7 +30,7 @@
           "evidence": "ANALYTICAL"
         },
         {
-          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "path": "logs/test/iteration-089-wire-v8-v3-runs.csv.gz",
           "evidence": "MODEL"
         }
       ],
@@ -38,17 +38,17 @@
     },
     {
       "id": "V8-H1-earlier-format",
-      "text": "Adaptive Mode has a lower mean age than Rotation Mode of wire v7 in every scenario.",
-      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. 26 of 26 passed. Ratio 1.57 to 12.9 with 16 Clients and 2.19 to 72.8 with 64 or 128. The lower 95 % bound is at least 3 in 21. The two designs also differ in the SF rule.",
+      "text": "Adaptive Mode has a lower mean age than both wire-v7 modes in every scenario.",
+      "scope": "Third plan, 40 paired seeds, 26 scenarios. 52 of 52 passed. Ratio 1.38 to 54.3 against the younger wire-v7 mode; both lower bounds reach 3 in 20 scenarios. The v7 designs also use a different SF rule.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "path": "logs/test/iteration-089-wire-v8-v3-report.txt",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "path": "logs/test/iteration-089-wire-v8-v3-runs.csv.gz",
           "evidence": "MODEL"
         }
       ],
@@ -56,17 +56,17 @@
     },
     {
       "id": "V8-H2-fixed-TDMA",
-      "text": "Adaptive Mode has a lower mean age than a fixed calendar with ideal SFs in every scenario with 64 or 128 Clients.",
-      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. 20 of 21 passed. With random reports the ratio is 0.996 [0.993, 0.999].",
+      "text": "Adaptive Mode has a lower mean age than a free-running fixed calendar with ideal SFs in every scenario with 64 or 128 Clients.",
+      "scope": "Third plan, 40 paired seeds, 26 scenarios. 17 of 21 passed. With a 1 % limit, free-running fixed TDMA is younger in all four comparisons. For 128 always-powered Clients the ratio is 0.65 [0.63, 0.67].",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "path": "logs/test/iteration-089-wire-v8-v3-report.txt",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "path": "logs/test/iteration-089-wire-v8-v3-runs.csv.gz",
           "evidence": "MODEL"
         }
       ],
@@ -75,16 +75,16 @@
     {
       "id": "V8-H3-ALOHA",
       "text": "Adaptive Mode has a lower mean age than ALOHA in every scenario.",
-      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. 25 of 26 passed. With drifting links the ratio is 1.05 [0.87, 1.27].",
+      "scope": "Third plan, 40 paired seeds, 26 scenarios. 25 of 26 passed. With drifting links the ratio is 1.13 [0.95, 1.34].",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "path": "logs/test/iteration-089-wire-v8-v3-report.txt",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "path": "logs/test/iteration-089-wire-v8-v3-runs.csv.gz",
           "evidence": "MODEL"
         }
       ],
@@ -93,16 +93,16 @@
     {
       "id": "V8-H4-small-network",
       "text": "With 16 Clients Adaptive Mode is at most 2 % older than the fixed calendar.",
-      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. 3 of 5 passed, where Adaptive Mode is younger. At 1 % the ratio is 0.984 and 0.978, so the data are 1.6 and 2.3 % older.",
+      "scope": "Third plan, 40 paired seeds, 26 scenarios. 3 of 5 passed. Ratios at 1 % are 0.91 and 0.82.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "path": "logs/test/iteration-089-wire-v8-v3-report.txt",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "path": "logs/test/iteration-089-wire-v8-v3-runs.csv.gz",
           "evidence": "MODEL"
         }
       ],
@@ -110,17 +110,17 @@
     },
     {
       "id": "V8-H5-parts",
-      "text": "The announced sample time, the spacing of the Beacons and the correction of the SNR thresholds each lower the mean age.",
-      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. 3 of 3 passed. Pooled ratio without the part 1.72, 4.73 and 1.05. The correction was tested with thresholds that are wrong by 4 dB. With exact thresholds it raises the age by up to 11 %, with 128 Clients at 1 %.",
+      "text": "The announced sample time, the spacing of the Beacons and the correction of the SNR thresholds each lower the mean age in its specified subset.",
+      "scope": "Third plan, 40 paired seeds, 26 scenarios. 3 of 3 passed in the specified subsets. Pooled ratios are 1.36, 4.70 and 1.05. Across all 26 they are 1.36, 1.43 and 0.99.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "path": "logs/test/iteration-089-wire-v8-v3-report.txt",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "path": "logs/test/iteration-089-wire-v8-v3-runs.csv.gz",
           "evidence": "MODEL"
         }
       ],
@@ -129,16 +129,16 @@
     {
       "id": "V8-H6-threshold-error",
       "text": "SNR thresholds that are wrong by 4 dB raise the mean age by less than 5 %.",
-      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. 2 of 2 passed, 64 Clients with weak links. The ratio is 1.000 in both directions.",
+      "scope": "Third plan, 40 paired seeds, 26 scenarios. 2 of 2 passed. With 64 weak links the ratio rounds to 1.000 in both directions.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "path": "logs/test/iteration-089-wire-v8-v3-report.txt",
           "evidence": "MODEL"
         },
         {
-          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "path": "logs/test/iteration-089-wire-v8-v3-runs.csv.gz",
           "evidence": "MODEL"
         }
       ],

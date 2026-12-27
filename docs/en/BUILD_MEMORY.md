@@ -346,3 +346,19 @@ was checked by its author only. No person reviewed the changes.
 
 Board, radio and energy measurements are NOT MEASURED. The next board task is the
 close-range test of one pair (B1), then the comparison with two boards (B14).
+
+### 2026-12-27. Third wire-v8 model run
+
+Clean commit `b3594a3`, seeds 9300–9339, four jobs, 11,680 MODEL runs,
+exit 0. The first two runs remain historical. In the third plan, fixed TDMA
+can send between sync Beacons and H1 requires both wire-v7 comparisons.
+
+H1 passed 52/52, with both lower bounds at least 3 in 20/26 scenarios.
+H2 through H6 passed 17/21, 25/26, 3/5, 3/3 and 2/2 comparisons,
+respectively. At 1 % with 128 always-powered Clients, free-running fixed
+TDMA delivered 77.9 % of samples and Adaptive delivered 41.9 %. Mean ages
+were 436 and 472 s. The Beacon-gated control gave 609 s.
+
+[Report](../../logs/test/iteration-089-wire-v8-v3-report.txt) ·
+[Rows](../../logs/test/iteration-089-wire-v8-v3-runs.csv.gz). Board timing
+and delivery are NOT MEASURED.
