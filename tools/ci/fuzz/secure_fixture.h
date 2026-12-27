@@ -77,18 +77,27 @@ public:
         return session_ || (readOnly && !std::strcmp(name, "alora_sec"));
     }
     size_t getBytesLength(const char* key) override {
-        if (session_) return !std::strcmp(key, "gateway") ? counterLength_ : 0;
+        if (session_) {
+            if (!std::strcmp(key, "gateway")) return counterLength_;
+            return !std::strcmp(key, "boot_v8") ? bootLength_ : 0;
+        }
         return !std::strcmp(key, "v7") ? length_ : 0;
     }
     size_t getBytes(const char* key, void* out, size_t capacity) override {
         const size_t size = getBytesLength(key);
         if (!size || size > capacity) return 0;
-        std::memcpy(out, session_ ? counter_ : record_, size);
+        std::memcpy(out, session_ ? (!std::strcmp(key, "boot_v8") ? boot_ : counter_) : record_, size);
         return size;
     }
     size_t putBytes(const char* key, const void* in, size_t size) override {
         ++writes;
-        if (!writable_ || std::strcmp(key, "gateway") || size != sizeof(counter_)) return 0;
+        if (!writable_) return 0;
+        if (!std::strcmp(key, "boot_v8") && size == sizeof(boot_)) {
+            std::memcpy(boot_, in, size);
+            bootLength_ = size;
+            return size;
+        }
+        if (std::strcmp(key, "gateway") || size != sizeof(counter_)) return 0;
         std::memcpy(counter_, in, size);
         counterLength_ = size;
         return size;
@@ -103,6 +112,8 @@ private:
     bool session_ = false;
     bool writable_ = false;
     uint8_t counter_[4]{};
+    uint8_t boot_[8]{};
+    size_t bootLength_ = 0;
     size_t counterLength_ = 0;
 };
 }

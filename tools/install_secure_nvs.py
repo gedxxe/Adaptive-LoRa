@@ -241,14 +241,39 @@ def check_profile_binding(image, manifest, firmware):
         raise ValueError("the selected firmware cannot load profile-bound credentials")
 
 
-def session_order(data, role):
+def session_blob(data, key):
     namespace = b"alora_ses"
-    if namespace + b"\0" not in data:
+    value = nvs_blob(data, namespace, key)
+    if value is not None:
+        return value
+    entries = list(nvs_entries(data))
+    indices = [header[24] for header, _ in entries if header[:3] == b"\x00\x01\x01"
+               and header[8:24].split(b"\0", 1)[0] == namespace]
+    if len(indices) > 1 or any(header[0] in indices and header[8:24].split(b"\0", 1)[0] == key
+                               for header, _ in entries):
+        raise ValueError("a session counter could not be read safely")
+    return None
+
+
+def session_order(data, role):
+    value = session_blob(data, b"gateway" if role == 1 else b"floor")
+    if value is None:
         return 0
-    value = nvs_blob(data, namespace, b"gateway" if role == 1 else b"floor")
-    if value is None or len(value) != 4:
+    if len(value) != 4:
         raise ValueError("the session record could not be read safely")
     return int.from_bytes(value, "little")
+
+
+def client_boot_order(data):
+    value = session_blob(data, b"boot_v8")
+    if value is None:
+        return 0
+    if len(value) != 8:
+        raise ValueError("the client boot counter could not be read safely")
+    upper, inverse = struct.unpack("<II", value)
+    if not 0 < upper <= 0xfffff or upper ^ inverse != 0xffffffff:
+        raise ValueError("the client boot counter could not be read safely")
+    return upper
 
 
 def check_lineage(current, image, manifest, *, allow_unrelated=False, allow_reinstate=False,
@@ -268,6 +293,8 @@ def check_lineage(current, image, manifest, *, allow_unrelated=False, allow_rein
         if session_order(image, new["role"]) < session_order(current, board["role"]):
             raise ValueError("the image would lower the installed session order")
     if same_generation:
+        if same_identity and board["role"] == 2 and client_boot_order(image) < client_boot_order(current):
+            raise ValueError("the image would lower the installed client boot counter. Use a new credential generation")
         if board["profile_digest"] != new["profile_digest"]:
             raise ValueError("the network profile changed within the same credential generation")
         if same_identity and board["role"] == 1 and not allow_reinstate:

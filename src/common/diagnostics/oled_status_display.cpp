@@ -130,8 +130,6 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t page
     const char* suffix = title;
     if (!gateway) {
         switch (link.clientIssue) {
-            case ClientScheduleIssue::REQUEST_TX: suffix = "REQ FAIL"; break;
-            case ClientScheduleIssue::NO_GRANT: suffix = "NO GRANT"; break;
             case ClientScheduleIssue::NO_DATA_TX: suffix = "NO TX"; break;
             case ClientScheduleIssue::GROUP_WAIT: suffix = "GROUP WAIT"; break;
             case ClientScheduleIssue::AIRTIME_WAIT: suffix = "AIR WAIT"; break;
@@ -181,12 +179,12 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t page
         }
         std::snprintf(r[7], sizeof(r[7]), "RADIO ERR %" PRIu32, link.radioErrors);
     } else {
-        if (link.bitmap.seen) {
-            std::snprintf(r[2], sizeof(r[2]), "ACK FRAME %" PRIu32, link.bitmap.frame);
-            std::snprintf(r[3], sizeof(r[3]), "ROUND %u", unsigned(link.bitmap.round));
-            std::snprintf(r[4], sizeof(r[4]), "ACCEPT MASK %02X", unsigned(link.bitmap.accepted));
-            std::snprintf(r[5], sizeof(r[5]), "RETRY MASK %02X", unsigned(link.bitmap.retries));
-        } else std::snprintf(r[2], sizeof(r[2]), "BITMAP N/A");
+        if (link.ack.frame) {
+            std::snprintf(r[2], sizeof(r[2]), "ACK FRAME %" PRIu32, link.ack.frame);
+            std::snprintf(r[3], sizeof(r[3]), "SLOTS %u", unsigned(link.ack.slots));
+            std::snprintf(r[4], sizeof(r[4]), "ACK %08" PRIX32, link.ack.accepted);
+            std::snprintf(r[5], sizeof(r[5]), "ECHOES %u", unsigned(link.ack.echoes));
+        } else std::snprintf(r[2], sizeof(r[2]), "ACK N/A");
         std::snprintf(r[6], sizeof(r[6]), "RADIO %s %s", s.radioReady ? "OK" : "ERR", s.radioState);
         std::snprintf(r[7], sizeof(r[7]), "LOG DROP %" PRIu32, s.logDropped);
     }

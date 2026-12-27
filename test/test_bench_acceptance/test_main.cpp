@@ -20,12 +20,12 @@ struct Fixture {
     std::vector<unsigned> starts;
     std::string timing = "stream,tx_index,event,frame_id,sequence,slot_us,edge_us,end_us\n";
 
-    explicit Fixture(uint16_t clients, SchedulerRule rule)
+    explicit Fixture(uint16_t clients, ScheduleMode rule)
         : net(clients, receive, this, 0, nullptr, rule), logs(net.size()), starts(net.size()) {
         const std::string profile = "event=RF_PROFILE,profile=US_FCC_15_249,revision=1,duty_ppm=1000000,duty_window_s=0\n";
         for (auto& log : logs) log = profile;
         logs[0] += "event=SCHEDULE_CONFIG,period_us=15000000,registered_count=" + std::to_string(clients) +
-                   ",scheduler=" + schedulerRuleName(rule) + "\n";
+                   ",scheduler=" + scheduleModeName(rule) + "\n";
         net.serialCapture = [&](size_t node, const std::string& bytes) {
             logs[node] += bytes;
             auto& radio = net.node(node).radio;
@@ -35,17 +35,14 @@ struct Fixture {
             const char* event = nullptr;
             uint32_t window = kLaunchUs;
             switch (type) {
-                case MessageType::BEACON: event = "V3_BEACON_TX"; window = kBeaconLaunchUs; break;
-                case MessageType::PAYLOAD_REQUEST: event = "V3_REQUEST_TX"; break;
-                case MessageType::SLOT_GRANT: event = "V3_GRANT_TX"; window = kControlLaunchUs; break;
-                case MessageType::DATA: event = "V3_DATA_TX"; break;
-                case MessageType::ACK_BITMAP: event = "V3_BITMAP_TX"; window = kControlLaunchUs; break;
+                case MessageType::BEACON: event = "V8_BEACON_TX"; window = kBeaconLaunchUs; break;
+                case MessageType::DATA: event = "V8_DATA_TX"; break;
                 default: TEST_FAIL_MESSAGE("Unexpected scheduled TX");
             }
             char row[192];
             std::snprintf(row, sizeof(row), "%s,%u,%s,%lu,%u,%lu,%lu,%lu\n", streamName(node).c_str(),
                           ++starts[node], event, static_cast<unsigned long>(get32(wire + 16)),
-                          unsigned(get16(wire + 20)), static_cast<unsigned long>(radio.lastTxDeadline - window),
+                          unsigned(wire[20]), static_cast<unsigned long>(radio.lastTxDeadline - window),
                           static_cast<unsigned long>(net.now),
                           static_cast<unsigned long>(net.now + airAtSf(radio.lastTx.length, radio.sf)));
             timing += row;
@@ -104,21 +101,21 @@ struct Fixture {
 };
 
 void rotating_group_produces_joinable_serial() {
-    Fixture fixture(4, SchedulerRule::ROTATION);
+    Fixture fixture(4, ScheduleMode::ROTATION);
     fixture.run(7 * uint64_t(kAdaptivePeriodUs));
     TEST_ASSERT_GREATER_THAN(8, fixture.deliveries);
     fixture.save("host-rotation");
 }
 
-void freshness_group_produces_joinable_serial() {
-    Fixture fixture(4, SchedulerRule::FRESHNESS);
+void adaptive_group_produces_joinable_serial() {
+    Fixture fixture(4, ScheduleMode::ADAPTIVE);
     fixture.run(7 * uint64_t(kAdaptivePeriodUs));
     TEST_ASSERT_GREATER_THAN(8, fixture.deliveries);
-    fixture.save("host-freshness");
+    fixture.save("host-adaptive");
 }
 
 void pair_recovers_from_both_resets() {
-    Fixture fixture(1, SchedulerRule::ROTATION);
+    Fixture fixture(1, ScheduleMode::ROTATION);
     fixture.run(4 * uint64_t(kAdaptivePeriodUs));
     const auto before = fixture.deliveries;
     fixture.restart(0);
@@ -134,7 +131,7 @@ void tearDown() {}
 int main() {
     UNITY_BEGIN();
     RUN_TEST(rotating_group_produces_joinable_serial);
-    RUN_TEST(freshness_group_produces_joinable_serial);
+    RUN_TEST(adaptive_group_produces_joinable_serial);
     RUN_TEST(pair_recovers_from_both_resets);
     return UNITY_END();
 }

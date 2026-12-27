@@ -483,7 +483,7 @@ void link_delivers_across_clock_wrap_points() {
         for (int i = 0; i < 3; ++i) {
             const uint8_t sample[4] = {1, 2, 3, uint8_t(i)};
             TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
-            net.runFrames(3);
+            net.runUntil(net.now + 4 * uint64_t(kAdaptivePeriodUs));
             TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client().port->result()));
         }
         TEST_ASSERT_EQUAL_UINT(3, app.count);

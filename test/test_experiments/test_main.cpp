@@ -80,7 +80,7 @@ uint32_t draw(uint32_t seed, uint32_t frame, size_t client, uint8_t purpose, uin
 
 class Experiment {
 public:
-    Experiment(Scenario scenario, SchedulerRule rule, uint32_t seed, uint32_t frames, uint16_t clients = kClients)
+    Experiment(Scenario scenario, ScheduleMode rule, uint32_t seed, uint32_t frames, uint16_t clients = kClients)
         : scenario_(scenario), rule_(rule), seed_(seed), clients_(clients), endUs_(uint64_t(frames) * kAdaptivePeriodUs),
           warmupUs_(endUs_ / 4), net_(clients, receive, this, 0, nullptr, rule) {
         net_.tickUs = kTickUs;
@@ -157,16 +157,18 @@ private:
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(s.queue.submit(bytes, sizeof(bytes), now)));
         generated_ += s.nextUs >= warmupUs_;
         s.nextUs += s.periodUs;
+        net_.client(i).port->setNextSampleAt(s.nextUs);
     }
 
     static SinkResult receive(void* context, const PayloadDelivery& d) {
         auto& run = *static_cast<Experiment*>(context);
-        TEST_ASSERT_EQUAL_UINT(kSampleBytes, d.size);
-        TEST_ASSERT_EQUAL_UINT16(d.source, get16(d.bytes));
+        TEST_ASSERT_EQUAL_UINT(kSampleBytes + kRecordHeaderBytes, d.size);
+        const auto* sample = d.bytes + kRecordHeaderBytes;
+        TEST_ASSERT_EQUAL_UINT16(d.source, get16(sample));
         TEST_ASSERT_TRUE(registeredClient(d.source, 1, run.clients_));
         auto& s = run.sources_[registryPosition(d.source, 1)];
         const uint64_t now = run.net_.now;
-        const auto gen = get32(d.bytes + 2);
+        const auto gen = get32(sample + 2);
         const uint64_t genUs = uint64_t(gen) * 1000;
         TEST_ASSERT_TRUE(genUs < s.nextUs && genUs >= s.firstGenerationUs && genUs <= now);
         TEST_ASSERT_EQUAL_UINT64(0, (genUs - s.firstGenerationUs) % s.periodUs);
@@ -192,8 +194,7 @@ private:
             const bool blockedLink = from == 1 || to == 1 || from == 3 || to == 3;
             return blockedLink && at >= start && at < start + 10 * uint64_t(kAdaptivePeriodUs);
         }
-        const bool control = type == MessageType::BEACON || type == MessageType::SLOT_GRANT ||
-                             type == MessageType::ACK_BITMAP;
+        const bool control = type == MessageType::BEACON;
         if (!(fault == Fault::CONTROL_LOSS && control) && !(fault == Fault::DATA_LOSS && type == MessageType::DATA))
             return false;
         const auto* packet = net_.node(from).radio.lastTx.bytes;
@@ -277,10 +278,7 @@ private:
             tx.retries = retries;
         }
         if (type == MessageType::BEACON) {
-            const auto innerLength = kHeaderSize + packet.bytes[26];
-            Frame f;
-            TEST_ASSERT_EQUAL_INT(int(CodecResult::OK), int(decode(packet.bytes, innerLength, 1, kGroup, f)));
-            TEST_ASSERT_TRUE(readRoster(f, beacon_));
+            TEST_ASSERT_TRUE(beacon_frame::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon_));
             beaconBoot_ = boot;
             beaconDoneUs_ = done;
         }
@@ -294,14 +292,10 @@ private:
             lastTurn_.fill(0);
         }
         ++turn_;
-        // Every position fits alone, so the unavailable live rotation sweep W is at most N.
-        // The freshness bound R + N - 1 thus holds with R = max(2, factor * N).
-        const auto bound = rule_ == SchedulerRule::FRESHNESS ?
-            std::max(2u, unsigned(kFreshnessParams.revisitFactor) * clients_) + clients_ - 1 : clients_;
-        for (uint8_t i = 0; i < beacon_.count; ++i) {
-            const auto id = beacon_.nodes[i].id;
-            TEST_ASSERT_TRUE(registeredClient(id, 1, clients_));
-            const auto pos = registryPosition(id, 1);
+        const auto bound = rule_ == ScheduleMode::ADAPTIVE ? 2u * clients_ : clients_;
+        for (uint8_t i = 0; i < beacon_.n; ++i) {
+            const auto pos = beacon_.entries[i].position;
+            TEST_ASSERT_TRUE(pos < clients_);
             TEST_ASSERT_TRUE_MESSAGE(turn_ - lastTurn_[pos] <= bound, "A completed Beacon exceeded the revisit bound");
             lastTurn_[pos] = turn_;
         }
@@ -325,7 +319,7 @@ private:
         }
         std::printf("HOSTEXP,evidence=HOST_SM,scenario=%s,rule=%s,adr=%s,seed=%u,"
                     "app_delivery_ratio=%.6f,aoi_norm_mean=%.6f,time_over_2T=%.6f",
-                    scenario_.name, schedulerRuleName(rule_), adrRuleName(kFirmwareAdrRule), unsigned(seed_),
+                    scenario_.name, scheduleModeName(rule_), "DATA_SNR", unsigned(seed_),
                     double(delivered_) / generated_, age / span / clients_, over / span / clients_);
         first.print("first_delivery");
         recovery.print("restart_recovery");
@@ -336,7 +330,7 @@ private:
     }
 
     const Scenario scenario_;
-    const SchedulerRule rule_;
+    const ScheduleMode rule_;
     const uint32_t seed_;
     const uint16_t clients_;
     const uint64_t endUs_, warmupUs_;
@@ -344,14 +338,14 @@ private:
     std::array<Source, kClients> sources_{};
     std::array<TxAudit, kClients + 1> tx_{};
     std::array<uint32_t, kClients> lastTurn_{};
-    Roster beacon_;
+    beacon_frame::Beacon beacon_;
     uint64_t beaconDoneUs_ = 0, nextStallUs_ = UINT64_MAX;
     uint32_t beaconBoot_ = 0, turnBoot_ = 0, turn_ = 0;
     size_t packets_ = 0;
     unsigned generated_ = 0, delivered_ = 0, duplicates_ = 0, measuredDuplicates_ = 0, dataTx_ = 0, retries_ = 0;
 };
 
-constexpr SchedulerRule kRules[] = {SchedulerRule::ROTATION, SchedulerRule::FRESHNESS};
+constexpr ScheduleMode kRules[] = {ScheduleMode::ROTATION, ScheduleMode::ADAPTIVE};
 
 #if !defined(ADAPTIVE_LORA_HOST_EXPERIMENTS) || !ADAPTIVE_LORA_HOST_EXPERIMENTS
 void mixed_reporting_invariants() {
@@ -359,11 +353,11 @@ void mixed_reporting_invariants() {
 }
 
 void data_loss_invariants() {
-    for (auto rule : kRules) Experiment({"data_loss_30", Fault::DATA_LOSS, 300}, rule, 2000, kSmokeFrames).run(true);
+    for (auto rule : kRules) Experiment({"data_loss_30", Fault::DATA_LOSS, 300}, rule, 2000, 2 * kSmokeFrames).run(true);
 }
 
 void bounded_airtime_invariants() {
-    Experiment({"bounded_airtime", Fault::LIMITED_AIRTIME}, SchedulerRule::FRESHNESS, 2000, kSmokeFrames, 2).run(true);
+    Experiment({"bounded_airtime", Fault::LIMITED_AIRTIME}, ScheduleMode::ADAPTIVE, 2000, kSmokeFrames, 2).run(true);
 }
 #else
 constexpr uint32_t kFirstEvaluationSeed = 1000;

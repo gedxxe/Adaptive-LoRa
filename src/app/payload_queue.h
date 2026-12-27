@@ -3,9 +3,9 @@
 #include "payload_port.h"
 
 namespace adaptive_lora {
-// Optional record header that PayloadQueue prepends and RecordSink removes:
+// Record header that PayloadQueue prepends and RecordSink removes:
 // the Client's record stream (u32) and sequence (u16), little-endian. It is
-// part of the opaque application payload, not of the wire-v7 header, and is
+// part of the application payload and is
 // protected by the DATA encryption like the rest of the payload.
 constexpr uint8_t kRecordHeaderBytes = 6;
 
@@ -56,7 +56,7 @@ struct QueueSettings {
     // STORE_AND_FORWARD, whose retries the schedule bounds to one DATA
     // transaction per roster turn.
     uint8_t attemptLimit = 8;
-    bool recordHeader = false;  // Prepend the record header for RecordSink.
+    bool recordHeader = true;   // Required on a firmware link.
     bool retainNotAdmitted = false;  // Keep a durable head across a peer ceiling mismatch.
 };
 
@@ -90,6 +90,9 @@ public:
                RecordStore* store = nullptr, uint64_t now = 0);
     // Copies the bytes; the caller may reuse its buffer at once.
     SubmitResult submit(const uint8_t* bytes, size_t length, uint64_t now = 0);
+    // The sampler produced a value that could not be submitted (e.g. the
+    // durable backend is outside its write window).
+    void skipSample() { if (active_) ++nextSequence_; }
     // Moves the head into the port when the port is free and accounts for
     // the outcome of the sample the queue handed over before. Pass monotonic
     // microseconds to retry a failed durable removal after one frame period.
@@ -98,6 +101,7 @@ public:
     uint8_t depth() const { return count_; }
     bool inFlight() const { return inFlight_; }
     bool active() const { return active_; }
+    bool hasRecordHeader() const { return active_ && settings_.recordHeader; }
     const QueueCounters& counters() const { return counters_; }
     // Age of the oldest sample, 0 when empty. Restored records count from begin().
     uint64_t oldestAgeUs(uint64_t now) const;
@@ -124,6 +128,7 @@ private:
     Removal removal_ = Removal::NONE;
     uint64_t retryRemovalAt_ = 0;
     uint32_t handedSerial_ = 0;
+    uint32_t seenFailedAttempts_ = 0;
     uint32_t stream_ = 0;
     uint16_t nextSequence_ = 0;
     QueueCounters counters_{};

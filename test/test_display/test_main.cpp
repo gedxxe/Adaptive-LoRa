@@ -73,7 +73,7 @@ void link_data_and_ack_pages() {
 
     snapshot.config = config(DeviceRole::GATEWAY);
     link.refused = 2; link.duplicates = 4;
-    link.bitmap = {true, 34, 1, 0x05, 0x02};
+    link.ack = {34, 0x85, 12, 2};
     snapshot.radioReady = true;
     snapshot.radioState = "RX";
     screen = formatOledStatus(snapshot, 0, 1);
@@ -84,9 +84,9 @@ void link_data_and_ack_pages() {
     screen = formatOledStatus(snapshot, 0, 2);
     TEST_ASSERT_EQUAL_STRING("GATEWAY 1 ACK", screen.rows[1]);
     TEST_ASSERT_EQUAL_STRING("ACK FRAME 34", screen.rows[2]);
-    TEST_ASSERT_EQUAL_STRING("ROUND 1", screen.rows[3]);
-    TEST_ASSERT_EQUAL_STRING("ACCEPT MASK 05", screen.rows[4]);
-    TEST_ASSERT_EQUAL_STRING("RETRY MASK 02", screen.rows[5]);
+    TEST_ASSERT_EQUAL_STRING("SLOTS 12", screen.rows[3]);
+    TEST_ASSERT_EQUAL_STRING("ACK 00000085", screen.rows[4]);
+    TEST_ASSERT_EQUAL_STRING("ECHOES 2", screen.rows[5]);
     TEST_ASSERT_EQUAL_STRING("RADIO OK RX", screen.rows[6]);
     screen = formatOledStatus(snapshot, 12000000);
     TEST_ASSERT_EQUAL_STRING("LAST ONLINE P 1", screen.rows[2]);
@@ -132,8 +132,6 @@ void client_issue_labels_and_search() {
     snapshot.config = config(DeviceRole::CLIENT);
     snapshot.link.frame = 3;
     const struct { ClientScheduleIssue issue; const char* row; } cases[] = {
-        {ClientScheduleIssue::REQUEST_TX, "CLIENT 2 REQ FAIL"},
-        {ClientScheduleIssue::NO_GRANT, "CLIENT 2 NO GRANT"},
         {ClientScheduleIssue::NO_DATA_TX, "CLIENT 2 NO TX"},
         {ClientScheduleIssue::GROUP_WAIT, "CLIENT 2 GROUP WAIT"},
         {ClientScheduleIssue::NONE, "CLIENT 2 LINK"},

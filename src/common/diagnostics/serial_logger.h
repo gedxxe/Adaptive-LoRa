@@ -5,9 +5,8 @@
 #include "common/radio/radio_transport.h"
 
 namespace adaptive_lora {
-// One queued line, including its newline and terminator. The widest
-// adaptive V3_LINK_SAMPLE line is 528 characters with every field at its
-// largest value. A longer line is counted as dropped, never cut.
+// One queued line including its newline and terminator. The buffer covers
+// the widest status and per-packet metadata. Longer lines are dropped whole.
 constexpr size_t kLogLineBytes = 640;
 constexpr size_t kLogQueueLines = 16;
 // Largest single Serial.write, so one call cannot hold the loop for long.

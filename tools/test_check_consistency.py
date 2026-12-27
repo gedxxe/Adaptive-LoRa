@@ -297,9 +297,9 @@ class ConsistencyTests(unittest.TestCase):
         self.append("platformio.ini", "\n[env:heltec_wifi_lora_32_V3_adaptive]\nboard = x\n")
         self.expect("expected only heltec_wifi_lora_32_V3_secure")
 
-    def test_freshness_environment_keeps_default_firmware_settings(self):
-        self.mutate("platformio.ini", "-DADAPTIVE_LORA_SCHEDULER=1", "-DADAPTIVE_LORA_SCHEDULER=0")
-        self.assertTrue(any("heltec_freshness must inherit the default" in e for e in check(self.root)))
+    def test_rotation_environment_keeps_default_firmware_settings(self):
+        self.mutate("platformio.ini", "-DADAPTIVE_LORA_ROTATION=1", "-DADAPTIVE_LORA_ROTATION=0")
+        self.assertTrue(any("heltec_rotation must inherit the default" in e for e in check(self.root)))
 
     def test_option_defaults_in_the_source_are_fixed(self):
         self.mutate("src/common/protocol/freshness_scheduler.h", "#define ADAPTIVE_LORA_SCHEDULER 0",

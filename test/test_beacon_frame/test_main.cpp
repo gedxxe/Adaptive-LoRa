@@ -89,8 +89,8 @@ void calendar_equals_reserved_parts_for_all_data_sfs() {
             TEST_ASSERT_EQUAL_UINT32(data + multiclient::kLaunchUs + secure::cryptoTxBudgetUs +
                 bf::kSinkBudgetUs + multiclient::kRetuneLeadUs, slot);
             TEST_ASSERT_EQUAL_UINT32(multiclient::kBeaconLaunchUs + air + secure::verificationBudgetUs +
-                multiclient::kRadioGuardUs / 2 + multiclient::kRetuneLeadUs + 3 * slot +
-                multiclient::kAdaptiveTailUs + multiclient::kBeaconSealLeadUs,
+                multiclient::kRadioGuardUs / 2 + 3 * slot +
+                bf::kTailUs + multiclient::kBeaconSealLeadUs,
                 bf::calendarUs(air, 3 * slot));
         }
     }

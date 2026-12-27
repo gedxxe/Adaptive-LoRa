@@ -17,6 +17,7 @@ void PayloadQueue::reset() {
     removal_ = Removal::NONE;
     retryRemovalAt_ = 0;
     handedSerial_ = 0;
+    seenFailedAttempts_ = 0;
     stream_ = 0;
     nextSequence_ = 0;
     counters_ = QueueCounters{};
@@ -80,15 +81,16 @@ void PayloadQueue::put(uint8_t index, const StoredRecord& record, uint64_t now) 
 SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t now) {
     if (!active_) return SubmitResult::INACTIVE;
     if (!bytes && length) return SubmitResult::INVALID_BYTES;
+    const uint16_t sequence = nextSequence_++;
     const uint8_t header = settings_.recordHeader ? kRecordHeaderBytes : 0;
     if (length > size_t(ceiling_ - header)) return SubmitResult::TOO_LARGE;
     StoredRecord record;
     record.stream = stream_;
-    record.sequence = nextSequence_;
+    record.sequence = sequence;
     record.size = uint8_t(length + header);
     if (header) {
         put32(record.bytes, stream_);
-        put16(record.bytes + 4, nextSequence_);
+        put16(record.bytes + 4, sequence);
     }
     if (length) std::memcpy(record.bytes + header, bytes, length);
 
@@ -97,7 +99,6 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
         put(uint8_t(count_ - 1), record, now);
         ++counters_.superseded;
         ++counters_.submitted;
-        ++nextSequence_;
         return SubmitResult::QUEUED;
     }
     // LATEST_VALUE holds the in-flight sample and one waiting value at most.
@@ -121,7 +122,6 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     }
     put(count_, record, now);
     ++count_;
-    ++nextSequence_;  // Wraps at 65536; RecordFilter compares in serial order.
     ++counters_.submitted;
     if (count_ > counters_.highWater) counters_.highWater = count_;
     return SubmitResult::QUEUED;
@@ -131,27 +131,31 @@ void PayloadQueue::pump(PayloadPort& port, uint64_t now) {
     if (!active_) return;
     if (inFlight_) {
         if (port.pending()) {
-            // LATEST_VALUE: a newer waiting value replaces the one in the port
-            // while no Request has committed it, so the freshest value goes out
-            // (ERR-109). The replaced value counts as superseded. Only the
-            // sample this queue handed over and that is still unfinished is
-            // replaced; a sample another submitter put there stays.
-            if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > 1 &&
-                port.finishedSerial() == handedSerial_ &&
-                port.replace(records_[count_ - 1].bytes, records_[count_ - 1].size)) {
-                while (count_ > 1) {
-                    removeAt(0);
-                    ++counters_.superseded;
-                }
-                attempts_[0] = 1;
+            if (port.finishedSerial() != handedSerial_) return;
+            if (!port.committed() && port.failedAttempts() != seenFailedAttempts_) {
+                seenFailedAttempts_ = port.failedAttempts();
+                removal_ = settle(port.result());
+                if (removal_ != Removal::NONE) port.finish(port.result());
+                else if (attempts_[0] < UINT8_MAX) ++attempts_[0];
             }
-            return;
+            if (port.pending()) {
+                if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > 1 &&
+                    port.replace(records_[count_ - 1].bytes, records_[count_ - 1].size)) {
+                    while (count_ > 1) {
+                        removeAt(0);
+                        ++counters_.superseded;
+                    }
+                    attempts_[0] = 1;
+                }
+                return;
+            }
         }
         inFlight_ = false;
         // The port's serial moved by one when it finished our sample. Any
         // other value means another submitter replaced the outcome: treat it
         // as unknown, so the sample is sent again rather than lost.
-        removal_ = settle(port.finishedSerial() == handedSerial_ + 1 ? port.result() : PayloadResult::UNKNOWN);
+        if (removal_ == Removal::NONE)
+            removal_ = settle(port.finishedSerial() == handedSerial_ + 1 ? port.result() : PayloadResult::UNKNOWN);
     }
     if (removal_ != Removal::NONE) {
         if (now < retryRemovalAt_) return;
@@ -176,6 +180,7 @@ void PayloadQueue::pump(PayloadPort& port, uint64_t now) {
     if (port.submit(records_[0].bytes, records_[0].size) != SubmitResult::QUEUED) return;
     inFlight_ = true;
     handedSerial_ = port.finishedSerial();
+    seenFailedAttempts_ = port.failedAttempts();
     if (attempts_[0] < UINT8_MAX) ++attempts_[0];
 }
 

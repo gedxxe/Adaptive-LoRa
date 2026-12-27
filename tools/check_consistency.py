@@ -75,7 +75,7 @@ SPDX = "SPDX-License-Identifier: GPL-3.0-only"
 # Fallback of each option macro: the default image has none of the experiments on (ERR-153).
 OPTION_DEFAULTS = {
     "src/common/protocol/freshness_scheduler.h": {"SCHEDULER": "0"},
-    "src/app/multiclient_link.cpp": {"GATEWAY_DUTY_PRICING": "0"},
+    "src/app/multiclient_link.h": {"ROTATION": "0"},
     "src/app/adr_policy.h": {"REQUEST_SF_START": "0", "EARLY_DOWNSHIFT": "0", "SF10_RETRY": "0"},
     "include/project_config.h": {"LOOP_WATCHDOG": "1"},
 }
@@ -697,15 +697,15 @@ def check_build(root, config):
     errors = []
     environments = {name[4:] for name in config.sections() if name.startswith("env:")}
     if (config["platformio"].get("default_envs", "").strip() != FIRMWARE_ENV
-            or environments != {FIRMWARE_ENV, "heltec_freshness", "native"}):
-        errors.append(f"platformio.ini: expected only {FIRMWARE_ENV} (default), heltec_freshness and native")
+            or environments != {FIRMWARE_ENV, "heltec_rotation", "native"}):
+        errors.append(f"platformio.ini: expected only {FIRMWARE_ENV} (default), heltec_rotation and native")
         return errors, environments
-    freshness = config["env:heltec_freshness"]
-    if (set(freshness) != {"extends", "build_src_flags"}
-            or freshness.get("extends") != f"env:{FIRMWARE_ENV}"
-            or freshness.get("build_src_flags", "").split()
-            != [f"${{env:{FIRMWARE_ENV}.build_src_flags}}", "-DADAPTIVE_LORA_SCHEDULER=1"]):
-        errors.append("platformio.ini: heltec_freshness must inherit the default and enable only FRESHNESS")
+    rotation = config["env:heltec_rotation"]
+    if (set(rotation) != {"extends", "build_src_flags"}
+            or rotation.get("extends") != f"env:{FIRMWARE_ENV}"
+            or rotation.get("build_src_flags", "").split()
+            != [f"${{env:{FIRMWARE_ENV}.build_src_flags}}", "-DADAPTIVE_LORA_ROTATION=1"]):
+        errors.append("platformio.ini: heltec_rotation must inherit the default and enable only Rotation Mode")
     firmware = config[f"env:{FIRMWARE_ENV}"]
     if any("ADAPTIVE_LORA_" in firmware.get(key, "") for key in ("build_flags", "build_src_flags")):
         errors.append("platformio.ini: the default image sets no build option, their defaults are in the source")
@@ -817,7 +817,7 @@ def check(root):
             if not re.search(rf"\b{key}\s*=\s*{re.escape(value)}\s*;", contents):
                 errors.append(f"{name}: approved {key} must equal {value}")
     runtime = (root / "src/app/firmware_runtime.cpp").read_text(encoding="utf-8")
-    if '",scheduler=%s"' not in runtime:
+    if ",scheduler=%s" not in runtime:
         errors.append("firmware_runtime.cpp: SCHEDULE_CONFIG must report scheduler")
     found, expected = {name for name in markdown_pages(root) if name.startswith("docs/")}, set(PAGES)
     for name in sorted(found - expected):

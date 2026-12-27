@@ -350,15 +350,19 @@ class SecureProvisionTests(unittest.TestCase):
 
 
 def nvs_with_record(role, generation, keys=b"", network=1, count=2, profile_digest=None, session=None,
-                    node=None, signer=bytes(65)):
+                    node=None, signer=bytes(65), boot=None):
     """A partition image holding one credential record, as an installed board does."""
     node = role if node is None else node
     record = credential_blob(role, network, node, 1, count, generation,
                              (bytes(32) + keys) if role == 1 else signer + bytes(16), profile_digest=profile_digest)
     device = config_blob(role, network, node, 1, 3000, **RF)
     entries = board_entries(device, record, session if role == 1 else None)
-    if role == 2 and session is not None:
-        entries += (("alora_ses", "namespace", "", ""), ("floor", "data", "hex2bin", struct.pack("<I", session).hex()))
+    if role == 2 and (session is not None or boot is not None):
+        entries += (("alora_ses", "namespace", "", ""),)
+        if session is not None:
+            entries += (("floor", "data", "hex2bin", struct.pack("<I", session).hex()),)
+        if boot is not None:
+            entries += (("boot_v8", "data", "hex2bin", struct.pack("<II", boot, boot ^ 0xffffffff).hex()),)
     return render_nvs(nvs_partition_gen, entries)
 
 
@@ -678,6 +682,19 @@ class SecureInstallTests(unittest.TestCase):
                         else:
                             self.run_install(apply=apply, replace=True)
                             self.assertEqual(int(value == 10 and apply), len(self.writes()))
+
+    def test_same_generation_cannot_erase_or_lower_client_boot_counter(self):
+        generation = bytes(range(16))
+        self.fixture.flash[TARGET] = nvs_with_record(2, generation, boot=16)
+        for value in (None, 15, 16, 17):
+            with self.subTest(boot=value):
+                self.image = nvs_with_record(2, generation, boot=value)
+                if value is None or value < 16:
+                    with self.assertRaisesRegex(ValueError, "client boot counter"):
+                        self.run_install(replace=True)
+                else:
+                    self.run_install(replace=True)
+                self.assertEqual([], self.writes())
 
     def test_identity_replacement_requires_separate_permission(self):
         for role, node in ((1, 1), (2, 3)):

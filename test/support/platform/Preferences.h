@@ -50,6 +50,7 @@ public:
         const auto* value = find(key);
         return value ? value->size() : 0;
     }
+    bool isKey(const char* key) { return find(key) != nullptr; }
     size_t getBytes(const char* key, void* bytes, size_t capacity) {
         const auto* value = find(key);
         if (!value || !bytes || value->size() > capacity) return 0;

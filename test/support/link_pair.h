@@ -13,11 +13,13 @@
 #include "app/payload_queue.h"
 #include "fake_radio_transport.h"
 #include "soak_network.h"
+#include "rf_test_site.h"
 
 namespace adaptive_lora {
 // Lets host tests finish a PayloadPort sample without a link.
 struct PayloadPortTestAccess {
     static void finish(PayloadPort& port, PayloadResult result) { port.finish(result); }
+    static void attemptEnded(PayloadPort& port, PayloadResult result) { port.attemptEnded(result); }
     static SinkResult deliver(PayloadPort& port, const PayloadDelivery& packet) { return port.deliver(packet); }
     static const uint8_t* bytes(const PayloadPort& port) { return port.bytes_; }
     static uint8_t size(const PayloadPort& port) { return port.size_; }
@@ -63,10 +65,9 @@ public:
     std::vector<CapturedPacket> history;  // Every packet that went on air.
 
     LinkPair(uint16_t clients, PayloadPort::Sink sink, void* context, uint16_t registered = 0,
-             PayloadPort::Receiver receiver = nullptr, SchedulerRule scheduler = kFirmwareSchedulerRule,
-             bool recordDelivery = false)
+             PayloadPort::Receiver receiver = nullptr, ScheduleMode scheduler = kScheduleMode)
         : sink_(sink), receiver_(receiver), context_(context),
-          registered_(registered ? registered : clients), scheduler_(scheduler), recordDelivery_(recordDelivery) {
+          registered_(registered ? registered : clients), scheduler_(scheduler) {
         for (uint16_t i = 0; i <= clients; ++i) {
             nodes_.emplace_back(new PairNode);
             nodes_.back()->id = uint16_t(i + 1);
@@ -77,6 +78,12 @@ public:
     PairNode& gateway() { return *nodes_[0]; }
     PairNode& client(size_t i = 0) { return *nodes_[i + 1]; }
     size_t size() const { return nodes_.size(); }
+    bool ackBeacon() {
+        const auto& packet = gateway().radio.lastTx;
+        beacon_frame::Beacon body;
+        return packet.bytes[3] == uint8_t(MessageType::BEACON) &&
+            beacon_frame::decode(packet.bytes + kHeaderSize, packet.bytes[26], body) && body.bitmap;
+    }
 
     // A reset: RAM state, the pending sample and the radio state are lost.
     void restart(size_t i) {
@@ -141,8 +148,7 @@ private:
         n.security.reset(new SecureLink);
         TEST_ASSERT_NULL(n.security->load(*n.credentials, c, soak::soakEntropy));
         n.link.reset(new MulticlientLink(c, n.radio, n.log, *n.port, registered_, kDefaultPayloadCeiling, *n.security,
-                                         true, kFirmwareAdrRule, scheduler_));
-        if (recordDelivery_) n.link->enableRecordDelivery();
+                                         true, scheduler_));
         n.radio = FakeRadioTransport{};
         n.hasPending = false;
         if (air_ && airSender_ == i) air_ = false;
@@ -200,8 +206,7 @@ private:
     PayloadPort::Receiver receiver_;
     void* context_;
     uint16_t registered_;
-    SchedulerRule scheduler_;
-    bool recordDelivery_;
+    ScheduleMode scheduler_;
     std::vector<std::unique_ptr<PairNode>> nodes_;
     bool air_ = false;
     size_t airSender_ = 0;

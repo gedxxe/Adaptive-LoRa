@@ -16,23 +16,21 @@ struct LastReception {
     float snr = 0;
 };
 
-struct BitmapTelemetry {
-    bool seen = false;
+struct AckTelemetry {
     uint32_t frame = 0;
-    uint8_t round = 0;
-    uint8_t accepted = 0;
-    uint8_t retries = 0;
+    uint32_t accepted = 0;
+    uint8_t slots = 0;
+    uint8_t echoes = 0;
 };
 
-// SESSION_HOLD: Requests to an unconfirmed Gateway session back off (ERR-103).
-enum class ClientScheduleIssue : uint8_t { NONE, REQUEST_TX, NO_GRANT, NO_DATA_TX, GROUP_WAIT, AIRTIME_WAIT,
-                                           SESSION_HOLD };
+enum class ClientScheduleIssue : uint8_t { NONE, NO_DATA_TX, GROUP_WAIT, AIRTIME_WAIT, SESSION_HOLD };
 
 struct MulticlientTelemetry {
     uint32_t authDrops = 0;
     uint32_t cryptoLate = 0;
     uint32_t worstCryptoTxUs = 0;
     uint32_t worstCryptoRxUs = 0;
+    uint32_t worstSelectionUs = 0;
     LastReception peer;
     uint32_t peerPeriodUs = 0;
     uint32_t frame = 0;
@@ -55,17 +53,16 @@ struct MulticlientTelemetry {
     uint32_t staleBeacons = 0;
     // Gateway: its session number. Client: the session it follows (ADR-071).
     uint32_t session = 0;
-    BitmapTelemetry bitmap;
+    AckTelemetry ack;
     // Delivery stages (docs/en/SCHEDULED_LINK.md#delivery-semantics). Each
     // counter wraps at 2^32 and is a diagnostic, never a protocol input.
     uint32_t rxPackets = 0;       // RX_DONE events of the expected shape (RADIO).
-    uint32_t authenticated = 0;   // Packets that passed the v7 envelope (AUTHENTICATED).
+    uint32_t authenticated = 0;   // Packets that passed the wire-v8 envelope.
     uint32_t persisted = 0;       // Gateway: application reported durable storage (DURABLE).
     uint32_t recordDuplicates = 0;  // Gateway: application saw an earlier copy of the record.
     uint32_t worstSinkUs = 0;     // Gateway: longest receive callback.
-    // Health. A Gateway counts registered Clients without a valid Request in
-    // kUnreachableOpportunities of their own roster turns. A Client counts
-    // periods since its last verified Beacon.
+    // Gateway: Clients silent during due DATA slots. Client: periods since
+    // its last verified Beacon.
     uint16_t unreachableClients = 0;
     uint16_t firstUnreachable = 0;
     uint32_t beaconMissedPeriods = 0;

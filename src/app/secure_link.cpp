@@ -7,36 +7,29 @@
 namespace adaptive_lora {
 using namespace secure;
 using namespace multiclient;
+namespace bf = beacon_frame;
 namespace {
 constexpr char credentialNamespace[] = "alora_sec";
 constexpr char credentialRecord[] = "v7";
 constexpr uint8_t legacyFormat[] = {'A', 'L', '0', '7'};
 constexpr uint8_t boundFormat[] = {'A', 'L', '0', '8'};
-constexpr uint8_t requestLabel[] = "Adaptive-LoRa/v7/request";
-constexpr uint8_t dataLabel[] = "Adaptive-LoRa/v7/data";
-constexpr uint8_t zero[challengeBytes]{};
+constexpr uint8_t dataLabel[] = "Adaptive-LoRa/v8/data";
+constexpr uint8_t zero[epochBytes]{};
 // Session order (ADR-071): the Gateway's last session number and a
 // Client's highest confirmed one, in the dedicated alora_nvs partition.
 constexpr char sessionNamespace[] = "alora_ses";
 constexpr char gatewaySessionKey[] = "gateway";
 constexpr char clientFloorKey[] = "floor";
-static_assert(epochBytes == challengeBytes);
-static_assert(kHeaderSize + grantBytes(kMaxClients) + kMaxClients * echoBytes + signatureBytes == maxPacket);
-static_assert(maxPacket <= 255);
+constexpr char clientBootKey[] = "boot_v8";
+constexpr unsigned anchorBits = 12;
+constexpr uint32_t anchorMask = (uint32_t{1} << anchorBits) - 1;
+constexpr uint32_t maxReset = UINT32_MAX >> anchorBits;
+constexpr size_t dataPrefix = kHeaderSize + sizeof(uint32_t) + 1;
+static_assert(dataPrefix + tagBytes == bf::kDataOverhead);
 
-size_t overhead(MessageType type, uint8_t slots) {
-    switch (type) {
-        case MessageType::BEACON: return epochBytes + signatureBytes;
-        case MessageType::SLOT_GRANT: return slots * echoBytes + signatureBytes;
-        case MessageType::ACK_BITMAP: return signatureBytes;
-        case MessageType::PAYLOAD_REQUEST: return challengeBytes + tagBytes;
-        case MessageType::DATA: return tagBytes;
-        default: return 0;
-    }
-}
-
-bool gatewayMessage(MessageType type) {
-    return type == MessageType::BEACON || type == MessageType::SLOT_GRANT || type == MessageType::ACK_BITMAP;
+bool feedbackValid(BeaconIdentity identity, const bf::Beacon& body) {
+    return identity.session && identity.frame > body.ackBack && body.periodUs == kAdaptivePeriodUs &&
+        bf::validCalendar(body);
 }
 }
 
@@ -52,6 +45,8 @@ bool networkProfileDigest(const DeviceConfig& config, uint8_t (&digest)[kNetwork
 const char* SecureLink::load(ConfigStorage& storage, const DeviceConfig& device, Entropy entropy) {
     population_ = 0;
     generationTag_ = 0;
+    boot_ = sealedFrame_ = 0;
+    std::memset(epoch_, 0, sizeof(epoch_));
     profileBound_ = false;
     config_ = device;
     if (validateConfig(device) || !storage.begin(credentialNamespace, true)) return "security_missing";
@@ -133,173 +128,219 @@ const uint8_t* SecureLink::peerKey(uint16_t id) const {
     return equal(key, zero, keyBytes) ? nullptr : key;
 }
 
-uint32_t SecureLink::newBoot(uint32_t previous) {
-    uint8_t fresh[epochBytes];
-    if (!population_ || !crypto_.random(fresh, sizeof(fresh))) return 0;
-    if (!isGateway()) {
-        const auto id = get32(fresh);
-        return id && id != previous ? id : 0;
+uint32_t SecureLink::allocateClientBoot() {
+    // Open read/write so an unavailable namespace cannot look like a missing
+    // counter. Preferences commits putBytes before returning success.
+    if (!storage_->begin(sessionNamespace, false)) return 0;
+    const auto length = storage_->getBytesLength(clientBootKey);
+    uint8_t bytes[8];
+    uint32_t next = 0;
+    if (!length && !storage_->contains(clientBootKey)) {
+        if (crypto_.random(bytes, 4)) next = 1 + get32(bytes) % (maxReset - 1);
+    } else if (length == sizeof(bytes) && storage_->getBytes(clientBootKey, bytes, sizeof(bytes)) == sizeof(bytes)) {
+        const auto stored = get32(bytes);
+        if (stored && stored < maxReset && get32(bytes + 4) == ~stored) next = stored + 1;
     }
-    // The Gateway numbers its sessions and saves the number before the first
-    // Beacon, so Clients can refuse Beacons of older sessions (ERR-105).
+    if (next) {
+        put32(bytes, next);
+        put32(bytes + 4, ~next);
+        uint8_t check[sizeof(bytes)];
+        if (storage_->putBytes(clientBootKey, bytes, sizeof(bytes)) != sizeof(bytes) ||
+            storage_->getBytes(clientBootKey, check, sizeof(check)) != sizeof(check) ||
+            !equal(bytes, check, sizeof(bytes))) next = 0;
+    }
+    storage_->end();
+    return next << anchorBits;
+}
+
+uint32_t SecureLink::allocateGatewaySession() {
+    uint8_t fresh[epochBytes];
+    if (!crypto_.random(fresh, sizeof(fresh)) || equal(fresh, zero, sizeof(fresh))) return 0;
+    if (!storage_->begin(sessionNamespace, false)) return 0;
+    const auto length = storage_->getBytesLength(gatewaySessionKey);
+    uint8_t bytes[sizeof(uint32_t)];
+    const bool read = (!length && !storage_->contains(gatewaySessionKey)) || (length == sizeof(bytes) &&
+        storage_->getBytes(gatewaySessionKey, bytes, sizeof(bytes)) == sizeof(bytes));
     uint32_t stored = 0;
-    if (readSession(gatewaySessionKey, stored) < 0 || stored == UINT32_MAX) return 0;
-    const uint32_t next = stored + 1;
-    if (!writeSession(gatewaySessionKey, next)) return 0;
+    if (read && length) stored = get32(bytes);
+    const auto next = read && stored >= boot_ && stored != UINT32_MAX ? stored + 1 : 0;
+    put32(bytes, next);
+    uint8_t check[sizeof(bytes)];
+    const bool written = next && storage_->putBytes(gatewaySessionKey, bytes, sizeof(bytes)) == sizeof(bytes) &&
+        storage_->getBytes(gatewaySessionKey, check, sizeof(check)) == sizeof(check) &&
+        equal(bytes, check, sizeof(bytes));
+    storage_->end();
+    if (!written) return 0;
     std::memcpy(epoch_, fresh, epochBytes);
     return next;
 }
 
+uint32_t SecureLink::newBoot(uint32_t previous) {
+    if (!population_ || previous != boot_) return 0;
+    uint32_t next;
+    if (isGateway()) next = allocateGatewaySession();
+    else if (previous && (previous & anchorMask) != anchorMask) next = previous + 1;
+    else next = allocateClientBoot();
+    if (!next || next <= previous) return 0;
+    boot_ = next;
+    sealedFrame_ = 0;
+    return next;
+}
+
 bool SecureLink::sameEpoch(const uint8_t* epoch) const { return equal(epoch_, epoch, epochBytes); }
-bool SecureLink::retiredEpoch(const uint8_t* epoch) const { return equal(retired_, epoch, epochBytes); }
-bool SecureLink::confirmedEpoch(const uint8_t* epoch) const {
-    return confirmedFrame_ && equal(confirmed_, epoch, epochBytes);
-}
 
-void SecureLink::acceptBeacon(const uint8_t* epoch, uint32_t frame) {
-    if (confirmedEpoch(epoch)) confirmedFrame_ = frame;
-    std::memcpy(epoch_, epoch, epochBytes);
-    std::memset(proof_, 0, sizeof(proof_));
-    cachedLength_ = 0;
-}
-
-bool SecureLink::confirmGrant(uint32_t frame, uint32_t gatewaySession) {
-    if (candidateConfirmed()) return false;
-    std::memcpy(retired_, confirmed_, epochBytes);
-    std::memcpy(confirmed_, epoch_, epochBytes);
-    confirmedFrame_ = frame;
-    if (gatewaySession > floor_) {
-        floor_ = gatewaySession;
-        floorPersisted_ = writeSession(clientFloorKey, gatewaySession);
+void SecureLink::acceptEpoch(const uint8_t* epoch) {
+    if (!sameEpoch(epoch)) {
+        std::memcpy(epoch_, epoch, epochBytes);
+        sealedFrame_ = 0;
     }
+}
+
+void SecureLink::confirmSession(uint32_t session) {
+    if (session > floor_) {
+        floor_ = session;
+        floorPersisted_ = writeSession(clientFloorKey, session);
+    }
+}
+
+bool SecureLink::signature(bool sign, const uint8_t* bytes, size_t length, uint8_t* tag) {
+    uint8_t transcript[epochBytes + maxPacket - signatureBytes];
+    if (length > sizeof(transcript) - epochBytes) return false;
+    std::memcpy(transcript, record_ + 12, epochBytes);
+    std::memcpy(transcript + epochBytes, bytes, length);
+    return sign ? crypto_.sign(transcript, length + epochBytes, tag) :
+        crypto_.verify(transcript, length + epochBytes, tag);
+}
+
+bool SecureLink::header(const uint8_t* b, size_t length, MessageType type) const {
+    return population_ && b && length >= kHeaderSize && length <= maxPacket &&
+        get16(b) == 0x4D4C && b[2] == bf::kWireVersion && b[3] == uint8_t(type) &&
+        !b[4] && b[5] == kHeaderSize && get16(b + 6) == config_.networkId &&
+        get32(b + 12) && get32(b + 16) && !get16(b + 22) && get16(b + 24) == bf::kScheduleVersion;
+}
+
+void SecureLink::writeHeader(MessageType type, BeaconIdentity identity, uint8_t size, uint8_t* bytes) const {
+    std::memset(bytes, 0, kHeaderSize);
+    put16(bytes, 0x4D4C);
+    bytes[2] = bf::kWireVersion;
+    bytes[3] = uint8_t(type);
+    bytes[5] = kHeaderSize;
+    put16(bytes + 6, config_.networkId);
+    put16(bytes + 8, config_.nodeId);
+    put16(bytes + 10, isGateway() ? kGroup : config_.gatewayId);
+    put32(bytes + 12, identity.session);
+    put32(bytes + 16, identity.frame);
+    put16(bytes + 24, bf::kScheduleVersion);
+    bytes[26] = size;
+}
+
+bool SecureLink::inspectBeacon(const uint8_t* b, size_t length, BeaconIdentity& identity, bf::Beacon& body) const {
+    if (isGateway() || !header(b, length, MessageType::BEACON) ||
+        length != bf::kBeaconOverhead + b[26] || b[27] || get16(b + 20) ||
+        get16(b + 8) != config_.gatewayId || get16(b + 10) != kGroup ||
+        !bf::decode(b + kHeaderSize, b[26], body)) return false;
+    identity = {get32(b + 12), get32(b + 16)};
+    return feedbackValid(identity, body);
+}
+
+bool SecureLink::verifyBeacon(const uint8_t* bytes, size_t length, uint8_t* epoch) {
+    // The caller inspects the header, calendar and lattice first.
+    if (!epoch || !header(bytes, length, MessageType::BEACON) ||
+        length != bf::kBeaconOverhead + bytes[26] || bytes[26] < bf::kFixedBodyBytes) return false;
+    const auto* candidate = bytes + kHeaderSize + bytes[26];
+    uint8_t tag[signatureBytes];
+    std::memcpy(tag, candidate + epochBytes, sizeof(tag));
+    if (equal(candidate, zero, epochBytes) || !signature(false, bytes, length - sizeof(tag), tag)) return false;
+    std::memcpy(epoch, candidate, epochBytes);
     return true;
 }
 
-void SecureLink::beginGatewayFrame() { std::memset(requested_, 0, sizeof(requested_)); }
-
-void SecureLink::acceptRequest(uint8_t slot, const uint8_t* challenge) {
-    std::memcpy(requested_[slot], challenge, challengeBytes);
+bool SecureLink::sealBeacon(BeaconIdentity identity, const bf::Beacon& body, uint8_t* bytes, size_t& length) {
+    length = 0;
+    if (!bytes || !isGateway() || identity.session != boot_ || identity.frame <= sealedFrame_ ||
+        !feedbackValid(identity, body)) return false;
+    const auto size = bf::encode(body, bytes + kHeaderSize, maxPacket - bf::kBeaconOverhead);
+    if (!size) return false;
+    sealedFrame_ = identity.frame;
+    writeHeader(MessageType::BEACON, identity, uint8_t(size), bytes);
+    auto* epoch = bytes + kHeaderSize + size;
+    std::memcpy(epoch, epoch_, epochBytes);
+    const auto signedBytes = kHeaderSize + size + epochBytes;
+    if (!signature(true, bytes, signedBytes, bytes + signedBytes)) return false;
+    length = signedBytes + signatureBytes;
+    return true;
 }
 
-bool SecureLink::signature(bool sign, const uint8_t* epoch, const uint8_t* bytes, size_t length, uint8_t* tag) {
-    uint8_t transcript[2 * epochBytes + maxPacket - signatureBytes];
-    if (length > sizeof(transcript) - 2 * epochBytes) return false;
-    std::memcpy(transcript, record_ + 12, epochBytes);
-    std::memcpy(transcript + epochBytes, epoch, epochBytes);
-    std::memcpy(transcript + 2 * epochBytes, bytes, length);
-    return sign ? crypto_.sign(transcript, length + 2 * epochBytes, tag) :
-        crypto_.verify(transcript, length + 2 * epochBytes, tag);
-}
-
-bool SecureLink::authenticateRequest(const uint8_t* master, const uint8_t* bytes, size_t length, uint8_t* tag) {
-    uint8_t key[keyBytes]{};
-    uint8_t transcript[epochBytes + kHeaderSize + kRequestSize + challengeBytes];
-    if (!master || length != sizeof(transcript) - epochBytes) return false;
-    std::memcpy(transcript, epoch_, epochBytes);
-    std::memcpy(transcript + epochBytes, bytes, length);
-    const bool ok = hkdf(master, keyBytes, record_ + 12, epochBytes, requestLabel, sizeof(requestLabel) - 1,
-                         key, sizeof(key)) && mac(key, sizeof(key), transcript, sizeof(transcript), tag);
-    mbedtls_platform_zeroize(key, sizeof(key));
-    return ok;
-}
-
-bool SecureLink::protectData(bool encrypt, uint16_t client, const uint8_t* proof, const uint8_t* header,
-                             const uint8_t* input, uint8_t* output, size_t length, uint8_t* tag) {
+bool SecureLink::protectData(bool encrypt, uint16_t client, const uint8_t* h, const uint8_t* input,
+                             uint8_t* output, size_t length, uint8_t* tag) {
     const auto* master = peerKey(client);
-    if (!master || equal(proof, zero, challengeBytes)) return false;
+    if (!master || equal(epoch_, zero, epochBytes)) return false;
     uint8_t key[keyBytes]{};
-    uint8_t salt[2 * epochBytes + challengeBytes];
+    uint8_t salt[2 * epochBytes + sizeof(uint32_t)];
     std::memcpy(salt, record_ + 12, epochBytes);
     std::memcpy(salt + epochBytes, epoch_, epochBytes);
-    std::memcpy(salt + 2 * epochBytes, proof, challengeBytes);
+    std::memcpy(salt + 2 * epochBytes, h + kHeaderSize, sizeof(uint32_t));
     uint8_t nonce[nonceBytes]{};
-    std::memcpy(nonce, header + 12, 12); // Sender boot, frame, sequence and reserved config bytes.
-    nonce[12] = wireVersion;
+    std::memcpy(nonce, h + kHeaderSize, sizeof(uint32_t));
+    std::memcpy(nonce + sizeof(uint32_t), h + 16, sizeof(uint32_t));
     const bool ok = hkdf(master, keyBytes, salt, sizeof(salt), dataLabel, sizeof(dataLabel) - 1, key, sizeof(key)) &&
-        ccm(encrypt, key, nonce, header, kHeaderSize, input, output, length, tag);
+        ccm(encrypt, key, nonce, h, dataPrefix, input, output, length, tag);
     mbedtls_platform_zeroize(key, sizeof(key));
     return ok;
 }
 
-bool SecureLink::seal(const Frame& f, const Roster& roster, uint8_t slot, uint8_t* bytes, size_t& length) {
-    length = 0;
-    if (!population_ || gatewayMessage(f.type) != isGateway()) return false;
-    const size_t extra = overhead(f.type, roster.count);
-    if (!extra || roster.count > kMaxClients || encode(f, bytes, kMaxFrameSize, length) != CodecResult::OK ||
-        extra > maxPacket - length) return false;
-    auto* tail = bytes + length;
-    if (isGateway()) {
-        if (f.type == MessageType::BEACON) std::memcpy(tail, epoch_, epochBytes);
-        if (f.type == MessageType::SLOT_GRANT) {
-            for (uint8_t i = 0; i < roster.count; ++i)
-                std::memcpy(tail + i * echoBytes, requested_[i], echoBytes);
-        }
-        const size_t body = length + extra - signatureBytes;
-        if (!signature(true, epoch_, bytes, body, bytes + body)) return false;
-    } else if (f.type == MessageType::PAYLOAD_REQUEST) {
-        if (slot >= roster.count || !crypto_.random(proof_, sizeof(proof_)) || equal(proof_, zero, sizeof(proof_)))
-            return false;
-        std::memcpy(tail, proof_, sizeof(proof_));
-        if (!authenticateRequest(peerKey(f.sourceId), bytes, length + sizeof(proof_), tail + sizeof(proof_))) return false;
-    } else {
-        if (cachedLength_) {
-            if (std::memcmp(cachedData_, bytes, kHeaderSize)) return false;
-            length = cachedLength_;
-            std::memcpy(bytes, cachedData_, length);
-            return true;
-        }
-        if (!protectData(true, f.sourceId, proof_, bytes, f.payload, bytes + kHeaderSize, f.payloadLength, tail))
-            return false;
-        cachedLength_ = length + extra;
-        std::memcpy(cachedData_, bytes, cachedLength_);
-    }
-    length += extra;
+bool SecureLink::inspectData(const uint8_t* b, size_t length, DataIdentity& data) const {
+    if (!isGateway() || !header(b, length, MessageType::DATA) || length != size_t(bf::kDataOverhead + b[26]) ||
+        get32(b + 12) != boot_ || get16(b + 10) != config_.nodeId || !peerKey(get16(b + 8)) ||
+        b[20] >= bf::kMaxSlots || !validDataSf(b[21]) || b[26] > 64 || b[27] > 1 ||
+        !get32(b + kHeaderSize)) return false;
+    data = {{get32(b + 12), get32(b + 16)}, get32(b + kHeaderSize), get16(b + 8),
+            b[20], b[21], b[26], b[kHeaderSize + 4], b[27] != 0};
     return true;
 }
 
-bool SecureLink::open(const uint8_t* bytes, size_t length, const Roster& roster, uint8_t localSlot,
-                      Frame& frame, uint8_t* auxiliary) {
-    if (!population_ || !bytes || !auxiliary || length < kHeaderSize || length > maxPacket || bytes[2] != wireVersion ||
-        get16(bytes + 6) != config_.networkId || bytes[26] > kMaxPayloadSize || roster.count > kMaxClients)
-        return false;
-    const auto type = static_cast<MessageType>(bytes[3]);
-    const size_t plain = kHeaderSize + bytes[26];
-    const size_t extra = overhead(type, roster.count);
-    const uint16_t sender = get16(bytes + 8);
-    if (!extra || length != plain + extra || gatewayMessage(type) == isGateway()) return false;
-    if (!isGateway()) {
-        if (sender != config_.gatewayId || decode(bytes, plain, config_.networkId, config_.nodeId, frame) != CodecResult::OK)
-            return false;
-        if (type == MessageType::SLOT_GRANT && (localSlot >= roster.count ||
-            equal(proof_, zero, challengeBytes) || !equal(proof_, bytes + plain + localSlot * echoBytes, echoBytes)))
-            return false;
-        const auto* epoch = type == MessageType::BEACON ? bytes + plain : epoch_;
-        uint8_t signatureBytesCopy[signatureBytes];
-        std::memcpy(signatureBytesCopy, bytes + length - signatureBytes, signatureBytes);
-        if (equal(epoch, zero, epochBytes) ||
-            !signature(false, epoch, bytes, length - signatureBytes, signatureBytesCopy)) return false;
-        if (type == MessageType::BEACON) std::memcpy(auxiliary, epoch, epochBytes);
-        return true;
-    }
-    const int slot = roster.indexOf(sender);
-    if (slot < 0 || !peerKey(sender)) return false;
-    if (type == MessageType::PAYLOAD_REQUEST) {
-        uint8_t tag[tagBytes];
-        if (decode(bytes, plain, config_.networkId, config_.nodeId, frame) != CodecResult::OK ||
-            equal(bytes + plain, zero, challengeBytes) ||
-            !authenticateRequest(peerKey(sender), bytes, plain + challengeBytes, tag) ||
-            !equal(tag, bytes + plain + challengeBytes, tagBytes)) return false;
-        std::memcpy(auxiliary, bytes + plain, challengeBytes);
-        return true;
-    }
-    uint8_t decoded[kMaxFrameSize];
+bool SecureLink::openData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload) {
+    DataIdentity actual;
+    if (!payload || !inspectData(bytes, length, actual) ||
+        actual.beacon.session != expected.beacon.session || actual.beacon.frame != expected.beacon.frame ||
+        actual.source != expected.source || actual.slot != expected.slot || actual.sf != expected.sf ||
+        actual.boot != expected.boot || actual.size != expected.size || actual.next != expected.next ||
+        actual.confirmed != expected.confirmed) return false;
     uint8_t tag[tagBytes];
-    std::memcpy(decoded, bytes, kHeaderSize);
-    std::memcpy(tag, bytes + plain, tagBytes);
-    const bool ok = protectData(false, sender, requested_[slot], bytes, bytes + kHeaderSize,
-                                decoded + kHeaderSize, bytes[26], tag) &&
-        decode(decoded, plain, config_.networkId, config_.nodeId, frame) == CodecResult::OK;
-    mbedtls_platform_zeroize(decoded, sizeof(decoded));
-    return ok;
+    std::memcpy(tag, bytes + dataPrefix + actual.size, sizeof(tag));
+    return protectData(false, actual.source, bytes, bytes + dataPrefix, payload, actual.size, tag);
+}
+
+bool SecureLink::sealData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length) {
+    length = 0;
+    if (!bytes || !payload || isGateway() || !boot_ || data.boot != boot_ || !data.beacon.session ||
+        data.beacon.frame <= sealedFrame_ || data.source != config_.nodeId ||
+        data.slot >= bf::kMaxSlots || !validDataSf(data.sf) || data.size > 64) return false;
+    // Even a failed seal consumes this nonce. The calendar never retries it.
+    sealedFrame_ = data.beacon.frame;
+    writeHeader(MessageType::DATA, data.beacon, data.size, bytes);
+    bytes[20] = data.slot;
+    bytes[21] = data.sf;
+    bytes[27] = data.confirmed;
+    put32(bytes + kHeaderSize, data.boot);
+    bytes[kHeaderSize + 4] = data.next;
+    if (!protectData(true, data.source, bytes, payload, bytes + dataPrefix, data.size,
+                     bytes + dataPrefix + data.size)) return false;
+    length = bf::kDataOverhead + data.size;
+    return true;
+}
+
+bool DataAttempt::acknowledged(BeaconIdentity beacon, const bf::Beacon& feedback, uint32_t boot,
+                                uint32_t pendingRecord, const uint8_t* verifiedEpoch) const {
+    if (!verifiedEpoch || !equal(epoch, verifiedEpoch, sizeof(epoch)) ||
+        !slots || !boot || boot != data.boot || record != pendingRecord || beacon.session != data.beacon.session ||
+        !bf::valid(feedback) || !feedback.ackBack || beacon.frame <= feedback.ackBack ||
+        beacon.frame - feedback.ackBack != data.beacon.frame ||
+        slots != feedback.m || data.slot >= slots || !(feedback.bitmap & bf::slotBit(data.slot))) return false;
+    if (data.confirmed) return true;
+    for (uint8_t i = 0; i < feedback.e; ++i)
+        if (feedback.echoes[i].slot == data.slot)
+            return equal(feedback.echoes[i].tag, tag, sizeof(tag));
+    return false;
 }
 }

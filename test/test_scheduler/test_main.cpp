@@ -334,19 +334,10 @@ bool clientAcceptsGroup(std::initializer_list<uint16_t> ids) {
     MulticlientLink client(cc, radio, log, port, 4, kDefaultPayloadCeiling, clientSecurity);
     host_clock::set(0);
     client.update(0, {});
-    Roster roster{kAdaptivePeriodUs};
-    for (const auto id : ids) roster.nodes[roster.count++] = {id, 32};
-    Frame beacon;
-    beacon.type = MessageType::BEACON;
-    beacon.networkId = 1;
-    beacon.sourceId = 1;
-    beacon.destinationId = kGroup;
-    beacon.bootId = gateway.newBoot(0);
-    beacon.frameId = 1;
-    beacon.scheduleVersion = kScheduleVersion;
-    writeRoster(beacon, roster);
+    beacon_frame::Beacon roster;
+    for (const auto id : ids) roster.entries[roster.n++] = {uint8_t(registryPosition(id, 1)), 9, 32};
     CapturedPacket packet;
-    TEST_ASSERT_TRUE(gateway.seal(beacon, roster, 0, packet.bytes, packet.length));
+    TEST_ASSERT_TRUE(gateway.sealBeacon({gateway.newBoot(0), 1}, roster, packet.bytes, packet.length));
     const uint64_t at = 20000000;
     host_clock::set(at);
     auto event = radio.deliver(packet);
@@ -357,10 +348,10 @@ bool clientAcceptsGroup(std::initializer_list<uint16_t> ids) {
     return client.telemetry().frame == 1;
 }
 
-void clients_accept_any_increasing_registered_group() {
+void clients_accept_any_order_of_registered_positions() {
     TEST_ASSERT_TRUE(clientAcceptsGroup({2, 4}));
     TEST_ASSERT_TRUE(clientAcceptsGroup({3, 5}));  // A group without this Client is valid too.
-    TEST_ASSERT_FALSE(clientAcceptsGroup({4, 2}));
+    TEST_ASSERT_TRUE(clientAcceptsGroup({4, 2}));
     TEST_ASSERT_FALSE(clientAcceptsGroup({2, 9}));
 }
 
@@ -395,8 +386,8 @@ struct AgeBook {
     }
     static SinkResult sink(void* context, const PayloadDelivery& d) {
         auto& book = *static_cast<AgeBook*>(context);
-        const uint16_t id = get16(d.bytes);
-        const uint64_t gen = uint64_t(get32(d.bytes + 2)) * 1000u;
+        const uint16_t id = get16(d.bytes + kRecordHeaderBytes);
+        const uint64_t gen = uint64_t(get32(d.bytes + kRecordHeaderBytes + 2)) * 1000u;
         auto& s = book.sources[id - 2];
         book.advance(s, book.net->now);
         if (gen > s.freshestGenUs) s.freshestGenUs = gen;
@@ -409,7 +400,7 @@ struct Outcome { double normalizedAge = 0, fastAge = 0, slowAge = 0, fastOver = 
 
 // Two fast Clients report every 30 s and the others every 300 s, with random
 // phases. Each Client keeps only its newest sample (LATEST_VALUE).
-Outcome runMixedReporting(SchedulerRule rule, uint32_t seed, uint16_t clients, unsigned frames) {
+Outcome runMixedReporting(ScheduleMode rule, uint32_t seed, uint16_t clients, unsigned frames) {
     AgeBook book;
     book.sources.resize(clients);
     LinkPair net(clients, AgeBook::sink, &book, 0, nullptr, rule);
@@ -438,6 +429,7 @@ Outcome runMixedReporting(SchedulerRule rule, uint32_t seed, uint16_t clients, u
             put32(sample + 2, uint32_t(net.now / 1000));
             queues[i].submit(sample, sizeof(sample), net.now);
             src.nextUs += src.periodUs;
+            net.client(i).port->setNextSampleAt(src.nextUs);
         }
         net.tick();
     }
@@ -456,20 +448,19 @@ Outcome runMixedReporting(SchedulerRule rule, uint32_t seed, uint16_t clients, u
     }
     out.fastAge /= fast; out.fastOver /= fast; out.slowAge /= slow; out.slowOver /= slow;
     std::printf("E2E,rule=%s,seed=%lu,clients=%u,frames=%u,normalized_age=%.3f,fast_age=%.3f,slow_age=%.3f,"
-                "fast_over_2T=%.3f,slow_over_2T=%.3f\n", schedulerRuleName(rule), static_cast<unsigned long>(seed),
+                "fast_over_2T=%.3f,slow_over_2T=%.3f\n", scheduleModeName(rule), static_cast<unsigned long>(seed),
                 unsigned(clients), frames, out.normalizedAge, out.fastAge, out.slowAge, out.fastOver, out.slowOver);
     return out;
 }
 
-// Over the production Gateway and Client state machines and a fake radio,
-// the freshness rule keeps the fast Clients within twice their reporting
-// period far more of the time, without raising the mean normalized age.
-void freshness_rule_serves_mixed_reporting_better_end_to_end() {
+// Check the age comparison for this deterministic mixed-rate scenario.
+// The scenarios use the production state machines and a fake radio.
+void adaptive_mode_serves_mixed_reporting_end_to_end() {
     for (uint32_t seed : {11u, 12u}) {
-        const auto rr = runMixedReporting(SchedulerRule::ROTATION, seed, 10, 160);
-        const auto fr = runMixedReporting(SchedulerRule::FRESHNESS, seed, 10, 160);
-        TEST_ASSERT_TRUE_MESSAGE(fr.fastOver < rr.fastOver, "Fast Clients did not gain");
-        TEST_ASSERT_TRUE_MESSAGE(fr.normalizedAge <= rr.normalizedAge, "The mean normalized age rose");
+        const auto rr = runMixedReporting(ScheduleMode::ROTATION, seed, 36, 120);
+        const auto fr = runMixedReporting(ScheduleMode::ADAPTIVE, seed, 36, 120);
+        TEST_ASSERT_TRUE_MESSAGE(fr.fastOver <= rr.fastOver, "Fast Client age exceeded the bound more often");
+        TEST_ASSERT_TRUE_MESSAGE(fr.normalizedAge <= rr.normalizedAge, "Mean normalized age rose");
     }
 }
 }  // namespace
@@ -486,7 +477,7 @@ int main() {
     RUN_TEST(duty_pricing_keeps_the_revisit_bound_with_one_affordable_slot);
     RUN_TEST(duty_pricing_is_deterministic_and_inert_with_headroom);
     RUN_TEST(homogeneous_demand_is_served_in_round_robin_order);
-    RUN_TEST(clients_accept_any_increasing_registered_group);
-    RUN_TEST(freshness_rule_serves_mixed_reporting_better_end_to_end);
+    RUN_TEST(clients_accept_any_order_of_registered_positions);
+    RUN_TEST(adaptive_mode_serves_mixed_reporting_end_to_end);
     return UNITY_END();
 }

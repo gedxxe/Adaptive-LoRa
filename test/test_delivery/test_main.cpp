@@ -80,13 +80,13 @@ void ack_means_application_acceptance_not_durability() {
     App app;
     LinkPair net(1, App::sink, &app);
     submitSample(net.client(), 0x11);
-    net.runFrames(3);
+    net.runFrames(4);
     TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client().port->result()));
     TEST_ASSERT_EQUAL_UINT(1, app.payloads.size());
     const auto t = net.gateway().link->telemetry();
     TEST_ASSERT_EQUAL_UINT32(1, t.accepted);
     TEST_ASSERT_EQUAL_UINT32(0, t.persisted);
-    TEST_ASSERT_TRUE(t.rxPackets >= t.authenticated && t.authenticated >= 2);  // Request and DATA.
+    TEST_ASSERT_TRUE(t.rxPackets >= t.authenticated && t.authenticated == 1);
     char line[kLogLineBytes];
     TEST_ASSERT_TRUE(formatDelivery(line, sizeof(line), t, true));
     TEST_ASSERT_NOT_NULL(std::strstr(line, "ack_meaning=gateway_application"));
@@ -98,7 +98,7 @@ void durable_stage_is_reported_only_by_the_sink() {
     app.answer = SinkResult::PERSISTED;
     LinkPair net(1, App::sink, &app);
     submitSample(net.client(), 0x12);
-    net.runFrames(3);
+    net.runFrames(4);
     TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client().port->result()));
     TEST_ASSERT_EQUAL_UINT32(1, net.gateway().link->telemetry().persisted);
     TEST_ASSERT_EQUAL_UINT32(1, net.gateway().link->telemetry().accepted);
@@ -109,7 +109,7 @@ void refusing_sink_never_produces_an_ack() {
     app.answer = SinkResult::REFUSED;
     LinkPair net(1, App::sink, &app);
     submitSample(net.client(), 0x13);
-    net.runFrames(3);
+    net.runUntil(46000000);
     TEST_ASSERT_EQUAL_UINT(1, app.payloads.size());  // Offered once per wire identity.
     TEST_ASSERT_EQUAL_INT(int(PayloadResult::MISSING), int(net.client().port->result()));
     TEST_ASSERT_EQUAL_UINT32(1, net.gateway().link->telemetry().refused);
@@ -122,7 +122,7 @@ void unknown_sink_results_never_acknowledge_data() {
         app.answer = result;
         LinkPair net(1, App::sink, &app);
         submitSample(net.client(), 0x17);
-        net.runFrames(3);
+        net.runUntil(46000000);
         TEST_ASSERT_EQUAL_UINT(1, app.payloads.size());
         TEST_ASSERT_EQUAL_INT(int(PayloadResult::MISSING), int(net.client().port->result()));
         TEST_ASSERT_EQUAL_UINT32(0, net.gateway().link->telemetry().accepted);
@@ -135,7 +135,7 @@ void duplicate_sink_result_acknowledges_data() {
     app.answer = SinkResult::DUPLICATE;
     LinkPair net(1, App::sink, &app);
     submitSample(net.client(), 0x18);
-    net.runFrames(3);
+    net.runFrames(4);
     TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client().port->result()));
     TEST_ASSERT_EQUAL_UINT32(1, net.gateway().link->telemetry().recordDuplicates);
     TEST_ASSERT_EQUAL_UINT32(0, net.gateway().link->telemetry().persisted);
@@ -145,7 +145,7 @@ void boolean_receiver_keeps_its_meaning() {
     App app;
     LinkPair net(1, nullptr, &app, 0, App::legacy);
     submitSample(net.client(), 0x14);
-    net.runFrames(3);
+    net.runFrames(4);
     TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client().port->result()));
     TEST_ASSERT_EQUAL_UINT(1, app.payloads.size());
     PayloadPort refusing;  // No receiver at all refuses.
@@ -159,7 +159,7 @@ void sink_duration_is_measured() {
     app.sinkDelayUs = 7000;
     LinkPair net(1, App::sink, &app);
     submitSample(net.client(), 0x15);
-    net.runFrames(3);
+    net.runFrames(4);
     TEST_ASSERT_TRUE(net.gateway().link->telemetry().worstSinkUs >= 7000);
 }
 
@@ -167,7 +167,7 @@ void replayed_packet_counts_as_radio_but_not_authenticated() {
     App app;
     LinkPair net(1, App::sink, &app);
     submitSample(net.client(), 0x16);
-    net.runFrames(3);
+    net.runFrames(4);
     const auto before = net.gateway().link->telemetry();
     CapturedPacket data;
     for (const auto& p : net.history)
@@ -315,10 +315,10 @@ void latest_value_never_replaces_another_submitters_sample() {
     assertAccounting(q);
 }
 
-// A turn that ends without a Request, here a Request deadline missed after
-// a loop stall, leaves the sample replaceable: the next Request carries the
+// A turn that ends without DATA, here a DATA deadline missed after
+// a loop stall, leaves the sample replaceable: the next slot carries the
 // newest value, not the one held since before the stall (ERR-109).
-void latest_value_refreshes_after_a_turn_without_a_request() {
+void latest_value_refreshes_after_a_turn_without_data() {
     App app;
     LinkPair net(1, App::sink, &app);
     PayloadQueue queue;
@@ -326,7 +326,7 @@ void latest_value_refreshes_after_a_turn_without_a_request() {
     net.client().queue = &queue;
     const uint8_t first[8]{0x21};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(first, sizeof(first), net.now)));
-    net.runFrames(3);
+    net.runFrames(4);
     TEST_ASSERT_EQUAL_UINT(1, app.payloads.size());
     const uint8_t held[8]{0x22};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(held, sizeof(held), net.now)));
@@ -343,15 +343,41 @@ void latest_value_refreshes_after_a_turn_without_a_request() {
     };
     while (!stalled) net.tick();
     net.runUntil(net.client().pausedUntil + 200000);
-    TEST_ASSERT_EQUAL_INT(int(ClientScheduleIssue::REQUEST_TX), int(net.client().link->telemetry().clientIssue));
+    TEST_ASSERT_EQUAL_INT(int(ClientScheduleIssue::NO_DATA_TX), int(net.client().link->telemetry().clientIssue));
     TEST_ASSERT_EQUAL_UINT(1, app.payloads.size());
     TEST_ASSERT_FALSE(net.client().port->committed());
     const uint8_t newest[8]{0x23};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(newest, sizeof(newest), net.now)));
-    net.runFrames(3);
+    net.runFrames(4);
     TEST_ASSERT_EQUAL_UINT(2, app.payloads.size());
     TEST_ASSERT_EQUAL_UINT8(0x23, app.payloads[1][0]);
     assertAccounting(queue);
+}
+
+void record_number_counts_refused_and_replaced_samples() {
+    for (const auto policy : {QueuePolicy::ORDERED, QueuePolicy::LATEST_VALUE}) {
+        PayloadQueue queue;
+        PayloadPort port;
+        QueueSettings options;
+        options.policy = policy;
+        options.capacity = 1;
+        TEST_ASSERT_TRUE(queue.begin(options, 32, 17));
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 1)));
+        const auto second = policy == QueuePolicy::ORDERED ? SubmitResult::QUEUE_FULL : SubmitResult::QUEUED;
+        TEST_ASSERT_EQUAL_INT(int(second), int(submitByte(queue, 2)));
+        uint8_t tooLarge[32]{};
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOO_LARGE), int(queue.submit(tooLarge, sizeof(tooLarge))));
+        queue.pump(port);
+        TEST_ASSERT_EQUAL_UINT16(policy == QueuePolicy::ORDERED ? 0 : 1,
+                                 get16(PayloadPortTestAccess::bytes(port) + 4));
+        finish(port, PayloadResult::ACCEPTED);
+        queue.pump(port);
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 4)));
+        queue.pump(port);
+        TEST_ASSERT_EQUAL_UINT32(17, get32(PayloadPortTestAccess::bytes(port)));
+        TEST_ASSERT_EQUAL_UINT16(3, get16(PayloadPortTestAccess::bytes(port) + 4));
+        assertAccounting(queue);
+    }
 }
 
 void attempts_are_bounded_and_expiry_is_counted() {
@@ -891,6 +917,9 @@ void runLostAckExchange(LinkPair& net, PayloadQueue& queue, bool& lose) {
     uint8_t sample[8] = {0x42, 1, 2, 3, 4, 5, 6, 7};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(sample, sizeof(sample))));
     lose = true;
+    for (unsigned i = 0; i < 20 && !net.ackBeacon(); ++i) net.runFrames(1);
+    net.runUntil(net.now + 2000000);
+    lose = false;
     for (unsigned i = 0; i < 20 && !queue.counters().retried; ++i) net.runFrames(1);
     TEST_ASSERT_EQUAL_UINT32(1, queue.counters().retried);
     lose = false;
@@ -899,7 +928,7 @@ void runLostAckExchange(LinkPair& net, PayloadQueue& queue, bool& lose) {
 }
 
 void missed_beacons_keep_the_latest_sample_for_a_later_turn() {
-    for (auto rule : {SchedulerRule::ROTATION, SchedulerRule::FRESHNESS}) {
+    for (auto rule : {ScheduleMode::ROTATION, ScheduleMode::ADAPTIVE}) {
         App app;
         constexpr unsigned population = 8;
         LinkPair net(1, App::sink, &app, population, nullptr, rule);
@@ -934,7 +963,7 @@ void lost_ack_resend_reaches_the_application_once() {
     bool lose = false;
     LinkPair net(1, RecordSink::deliver, &gw.records);
     net.drop = [&](MessageType type, size_t, size_t to, uint64_t) {
-        return lose && to == 1 && type == MessageType::ACK_BITMAP;
+        return lose && to == 1 && type == MessageType::BEACON && net.ackBeacon();
     };
     PayloadQueue queue;
     TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::ORDERED, 4, OverflowRule::REJECT_NEW, 8, true), 32, 0x1234));
@@ -951,7 +980,7 @@ void without_record_sink_a_resent_sample_is_delivered_twice() {
     bool lose = false;
     LinkPair net(1, App::sink, &app);
     net.drop = [&](MessageType type, size_t, size_t to, uint64_t) {
-        return lose && to == 1 && type == MessageType::ACK_BITMAP;
+        return lose && to == 1 && type == MessageType::BEACON && net.ackBeacon();
     };
     PayloadQueue queue;
     TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::ORDERED, 4), 32, 0x1234));
@@ -962,9 +991,9 @@ void without_record_sink_a_resent_sample_is_delivered_twice() {
 void store_and_forward_record_is_delivered_once_across_a_client_reset() {
     Recorded gw;
     bool lose = false;
-    LinkPair net(1, RecordSink::deliver, &gw.records, 0, nullptr, kFirmwareSchedulerRule, true);
+    LinkPair net(1, RecordSink::deliver, &gw.records, 0, nullptr, kScheduleMode);
     net.drop = [&](MessageType type, size_t, size_t to, uint64_t) {
-        return lose && to == 1 && type == MessageType::ACK_BITMAP;
+        return lose && to == 1 && type == MessageType::BEACON && net.ackBeacon();
     };
     MemoryDeliveryFlash flash;
     FlashRecordStore store(flash);
@@ -1095,17 +1124,16 @@ void durable_head_survives_peer_refusal() {
     TEST_ASSERT_EQUAL_UINT(0, store.depth());
 }
 
-void mismatched_delivery_mode_cannot_acknowledge_samples() {
-    for (bool gatewayOn : {false, true}) {
-        App app;
-        LinkPair net(1, App::sink, &app);
-        (gatewayOn ? net.gateway() : net.client()).link->enableRecordDelivery();
-        submitSample(net.client(), 11);
-        net.runFrames(6);
-        TEST_ASSERT_EQUAL_UINT(0, net.clientDataTx);
-        TEST_ASSERT_TRUE(app.payloads.empty());
-        TEST_ASSERT_TRUE(net.client().port->pending());
-    }
+void record_sink_refuses_unframed_data() {
+    Recorded gw;
+    LinkPair net(1, RecordSink::deliver, &gw.records);
+    const uint8_t sample = 11;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(&sample, 1)));
+    net.runFrames(6);
+    TEST_ASSERT_GREATER_THAN_UINT(0, net.clientDataTx);
+    TEST_ASSERT_TRUE(gw.app.payloads.empty());
+    TEST_ASSERT_TRUE(net.client().port->pending());
+    TEST_ASSERT_GREATER_THAN_UINT(0, gw.records.counters().malformed);
 }
 // Host-only resource figures for docs/en/OPERATIONS.md#resource-analysis:
 // object sizes on this host and host time per operation. Neither is an
@@ -1165,7 +1193,8 @@ int main() {
     RUN_TEST(latest_value_replaces_the_waiting_sample);
     RUN_TEST(latest_value_refreshes_the_uncommitted_sample);
     RUN_TEST(latest_value_never_replaces_another_submitters_sample);
-    RUN_TEST(latest_value_refreshes_after_a_turn_without_a_request);
+    RUN_TEST(latest_value_refreshes_after_a_turn_without_data);
+    RUN_TEST(record_number_counts_refused_and_replaced_samples);
     RUN_TEST(attempts_are_bounded_and_expiry_is_counted);
     RUN_TEST(not_admitted_sample_is_dropped_and_counted);
     RUN_TEST(submitted_bytes_are_copied_at_once);
@@ -1190,7 +1219,7 @@ int main() {
     RUN_TEST(lost_ack_resend_reaches_the_application_once);
     RUN_TEST(without_record_sink_a_resent_sample_is_delivered_twice);
     RUN_TEST(store_and_forward_record_is_delivered_once_across_a_client_reset);
-    RUN_TEST(mismatched_delivery_mode_cannot_acknowledge_samples);
+    RUN_TEST(record_sink_refuses_unframed_data);
     RUN_TEST(flash_commit_faults_recover_only_complete_snapshots);
     RUN_TEST(flash_reuse_and_mode_preserve_identity);
     RUN_TEST(flash_unreadable_commit_blocks_further_mutation);

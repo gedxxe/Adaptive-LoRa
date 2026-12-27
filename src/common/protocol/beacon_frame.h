@@ -7,13 +7,17 @@ namespace adaptive_lora::beacon_frame {
 using namespace multiclient;
 
 constexpr uint8_t kMaxSlots = 32;
+constexpr uint8_t kMaxEchoes = 6;
+constexpr uint8_t kWireVersion = 8;
+constexpr uint16_t kScheduleVersion = 5;
 constexpr uint8_t kMaxSpan = 3;
 constexpr uint8_t kTagEchoBytes = 8;
 constexpr uint8_t kDataOverhead = 49;
 constexpr uint8_t kFixedBodyBytes = 7;  // Period in us, n, ackBack, m.
 constexpr uint8_t kBeaconOverhead = kHeaderSize + secure::epochBytes + secure::signatureBytes;
 constexpr uint32_t kPrepareUs = kBeaconSealLeadUs;
-constexpr uint32_t kVerifyGapUs = kAfterControlUs + kRetuneLeadUs;
+constexpr uint32_t kVerifyGapUs = kAfterControlUs;
+constexpr uint32_t kTailUs = 400000;
 constexpr uint32_t kSinkBudgetUs = 20000;  // Model budget, NOT MEASURED.
 constexpr uint32_t kRxWorkUs = secure::cryptoTxBudgetUs + kSinkBudgetUs;
 constexpr uint32_t kRestartHoldUs = kAdaptivePeriodUs + kSlotGuardUs;
@@ -32,7 +36,7 @@ struct Beacon {
     uint8_t n = 0, m = 0, e = 0, ackBack = 0;
     uint32_t bitmap = 0;
     Entry entries[kMaxSlots]{};
-    Echo echoes[kMaxSlots]{};
+    Echo echoes[kMaxEchoes]{};
 };
 
 constexpr size_t bodyBytes(unsigned n, unsigned m, unsigned e) {
@@ -42,7 +46,8 @@ constexpr size_t beaconBytes(unsigned n, unsigned m, unsigned e) {
     return kBeaconOverhead + bodyBytes(n, m, e);
 }
 constexpr bool fits(unsigned n, unsigned m, unsigned e) {
-    return n <= kMaxSlots && m <= kMaxSlots && e <= m && beaconBytes(n, m, e) <= kRadioPacketLimit;
+    return n <= kMaxSlots && m <= kMaxSlots && e <= kMaxEchoes && e <= m &&
+        beaconBytes(n, m, e) <= kRadioPacketLimit;
 }
 constexpr uint32_t slotBit(unsigned slot) { return uint32_t{1} << slot; }
 constexpr uint32_t slotMask(unsigned n) { return n == kMaxSlots ? UINT32_MAX : slotBit(n) - 1; }
@@ -61,7 +66,7 @@ constexpr uint32_t slotUs(const Entry& entry) {
 }
 constexpr uint32_t calendarUs(uint32_t air, uint32_t slotsUs) {
     // Reserve Beacon launch spread, Client verification, and the next Beacon's preparation.
-    return kBeaconLaunchUs + air + kVerifyGapUs + slotsUs + kAdaptiveTailUs + kPrepareUs;
+    return kBeaconLaunchUs + air + kVerifyGapUs + slotsUs + kTailUs + kPrepareUs;
 }
 constexpr bool later(uint32_t frame, uint32_t before) {
     const auto gap = frame - before;
@@ -88,6 +93,31 @@ inline bool valid(const Beacon& beacon) {
         echoed |= slotBit(slot);
     }
     return true;
+}
+
+inline uint32_t slotsUs(const Beacon& beacon) {
+    uint32_t us = 0;
+    for (uint8_t i = 0; i < beacon.n; ++i) us += slotUs(beacon.entries[i]);
+    return us;
+}
+
+inline bool validCalendar(const Beacon& beacon) {
+    return valid(beacon) && calendarUs(beaconAir(beacon.n, beacon.m, beacon.e), slotsUs(beacon)) <= beacon.periodUs;
+}
+
+constexpr bool airAllowed(const regulatory::AccessRules& rules, uint32_t air) {
+    return (!rules.duty.active() || regulatory::frameAdmissionFits(rules.duty.limitUs, air, kTxTimeoutUs)) &&
+        (!rules.dwell.active() || regulatory::frameAdmissionFits(rules.dwell.limitUs, air, kTxTimeoutUs));
+}
+
+constexpr const char* admissionError(const regulatory::AccessRules& gateway, const regulatory::AccessRules& client,
+                                     uint8_t ceiling, uint8_t maxSf) {
+    const auto beacon = beaconAir(1, 1, 1);
+    if (!validEntry({0, maxSf, ceiling}) || calendarUs(beacon, slotUs({0, maxSf, ceiling})) > kAdaptivePeriodUs)
+        return "schedule_invalid_network";
+    if (!airAllowed(gateway, beacon)) return "schedule_gateway_frame_exceeds_access_rule";
+    if (!airAllowed(client, dataAir(ceiling, maxSf))) return "schedule_client_frame_exceeds_access_rule";
+    return nullptr;
 }
 
 inline size_t encode(const Beacon& beacon, uint8_t* out, size_t capacity) {
