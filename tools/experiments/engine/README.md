@@ -50,6 +50,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `clock_drift_ppm`, `timing_jitter_us` | 0 to 500, and 0 to 100000 (standard deviation of the launch time) | `0`, `0` |
 | `gateway_restarts`, `client_restarts` | `none` or `at:<h>,<h>`, `none` or `rate:<per Client per day>` | `none` |
 | `absent_clients` | `none`, `<count>:<start h>` or `<count>:<start h>:<return h>`. The seed draws the Clients. They stay registered, but no packet passes. A returned Client boots again and needs `client_restarts` `none`. | `none` |
+| `machine_power` | `none` or `<groups>:<share>:<mean h on>:<mean h off>:<boot spread s>`. Clients of a group lose power together, each length is 0.5 to 1.5 times its mean, and a returned Client boots again. Writes `power.csv`. | `none` |
 | `tx_watchdog_reserve` | `1` keeps the 2 s of the TX watchdog free at every frame and packet admission, as the firmware does | `0` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
@@ -91,6 +92,8 @@ Access policies:
 | `QUEUE_GREEDY` | inspired | Largest expected decrease of the normalized age. It reads the true queues, which no Gateway can do. |
 | `FRESHNESS_SILENT_LIMIT` | inspired | Freshness Mode with index 0 for a Client after 3 unanswered polls and 2,700 s without a Request |
 | `WF_SILENT_LOSS` | adapted | WiFresh index with one success estimate. Silence counts as a loss. |
+| `PRESENCE` | inspired | Freshness Mode with a learned probability that the Client has power. Silence of a lost Client does not change its statistics, and one returned Client brings an early poll to those that fell silent with it. Candidate of iteration 089. |
+| `PRESENCE_NO_GROUP` | inspired | The same without the group poll |
 
 All ranked policies use the production packing and the same calendar,
 retries and airtime admission. No policy switches off all learning.

@@ -95,7 +95,8 @@ class ExperimentEngine(unittest.TestCase):
         self.assertEqual(listing.returncode, 0, listing.stderr)
         sf = [f"sf:{p},{'adapted' if p.startswith('FIXED_') else 'production'}" for p in self.sf_policies]
         classes = dict.fromkeys(("MAX_AGE", "EDF_DEADLINE", "MAX_NORM_AGE", "ALOHA", "MW_PERIOD", "WF_SILENT_LOSS"), "adapted")
-        classes.update(dict.fromkeys(("LRP_SKIP", "QUEUE_GREEDY", "FRESHNESS_SILENT_LIMIT"), "inspired"))
+        classes.update(dict.fromkeys(("LRP_SKIP", "QUEUE_GREEDY", "FRESHNESS_SILENT_LIMIT", "PRESENCE",
+                                      "PRESENCE_NO_GROUP"), "inspired"))
         access = [f"access:{p},{classes.get(p, 'production')}" for p in self.access_policies]
         access[2:2] = [
             "access:ROTATION_IDLE_EXEMPT,adapted",
