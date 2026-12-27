@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "multiclient_link.h"
 #include "payload_queue.h"
+#include "common/radio/radio_hardware.h"
 #include <algorithm>
 #include <cmath>
 #include <cinttypes>
@@ -29,7 +30,9 @@ uint64_t initialBeaconGap(const regulatory::AccessRules& rules) {
 }
 
 bool completedReceive(const RadioEvent& event) {
-    return event.type == RadioEventType::RX_DONE || event.type == RadioEventType::CRC_ERROR;
+    return event.type == RadioEventType::RX_DONE || event.type == RadioEventType::CRC_ERROR ||
+        (event.type == RadioEventType::ERROR && event.code == radio_status::packetTooLong &&
+         (event.length < kHeaderSize || event.length > sizeof(event.bytes)));
 }
 
 uint64_t clockAtLeast(uint64_t now) {
@@ -392,7 +395,6 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         data.beacon.frame != identity_.frame || data.source != registeredId(entry.position, config_.gatewayId) ||
         data.sf != entry.sf || data.slot != slot_ || data.size > entry.ceiling || !data.size ||
         !receiveWindow(at, slotStart_, bf::dataAir(data.size, data.sf))) {
-        rxReady_ = false;
         return;
     }
     if (answered_) {
@@ -401,7 +403,6 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     }
     if (data.boot < peer.boot) {
         ++telemetry_.authDrops;
-        rxReady_ = false;
         return;
     }
     uint8_t bytes[64];
@@ -410,7 +411,6 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     measure(telemetry_.worstCryptoRxUs, cryptoAt);
     if (!valid) {
         ++telemetry_.authDrops;
-        rxReady_ = false;
         return;
     }
     ++telemetry_.authenticated;

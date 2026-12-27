@@ -291,6 +291,17 @@ void crc_failure_counts_as_an_unanswered_poll() {
     TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(crc));
 }
 
+void unusable_packets_count_as_unanswered_polls() {
+    RadioEvent unexpected{RadioEventType::RX_DONE};
+    unexpected.length = kHeaderSize;
+    TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(unexpected, 20000));
+    TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(unexpected));
+    RadioEvent small{RadioEventType::ERROR, radio_status::packetTooLong};
+    small.length = kHeaderSize - 1;
+    TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(small));
+    TEST_ASSERT_EQUAL_UINT(0, missesAfterReceiveEvent({RadioEventType::RX_TIMEOUT, radio_status::rxTimeout}));
+}
+
 void hint_counts_from_the_beacon_start() {
     Sink sink;
     LinkPair pair(1, Sink::deliver, &sink);
@@ -553,6 +564,7 @@ int main() {
     RUN_TEST(client_counts_failed_beacons_but_ignores_peer_data);
     RUN_TEST(search_and_display_follow_an_observed_beacon_pace);
     RUN_TEST(crc_failure_counts_as_an_unanswered_poll);
+    RUN_TEST(unusable_packets_count_as_unanswered_polls);
     RUN_TEST(client_airtime_refusal_preserves_sample_and_applies_sampler_hint);
     RUN_TEST(hint_counts_from_the_beacon_start);
     RUN_TEST(record_made_after_the_beacon_uses_its_slot);
