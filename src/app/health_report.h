@@ -16,6 +16,7 @@ const char* nodeStateName(NodeState state);
 
 // Minimum number of grid periods without a verified Beacon before LINK_LOST.
 constexpr uint32_t kLinkLostPeriods = 8;
+constexpr unsigned kLinkLostBeacons = 3;
 
 struct HealthInputs {
     bool provisioning = false;
@@ -28,7 +29,7 @@ struct HealthInputs {
     const RadioSupervisor* supervisor = nullptr;
     MulticlientTelemetry link{};
     bool hasLink = false;
-    bool beaconOnTime = false;
+    bool clientBeaconsMissing = false;
 };
 NodeState nodeState(const HealthInputs& inputs);
 // A link that a radio restart might revive: a Client without Beacons, or a

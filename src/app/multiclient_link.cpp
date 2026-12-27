@@ -66,9 +66,17 @@ MulticlientTelemetry MulticlientLink::telemetry() const {
     return snapshot;
 }
 
+uint64_t MulticlientLink::beaconPaceUs() const {
+    return std::max<uint64_t>(kAdaptivePeriodUs, beaconGapUs_ ? beaconGapUs_ : initialBeaconGapUs_);
+}
+
+bool MulticlientLink::beaconsMissing(uint64_t now, unsigned periods, uint64_t minimumUs) const {
+    const auto since = identity_.session ? anchorAt_ : startedAt_;
+    return now >= since && now - since > std::max(minimumUs, periods * beaconPaceUs());
+}
+
 bool MulticlientLink::searchingForBeacon(uint64_t now) const {
-    const auto gap = beaconGapUs_ ? beaconGapUs_ : initialBeaconGapUs_;
-    return !anchored_ || (now >= anchorAt_ && now - anchorAt_ > 2 * std::max<uint64_t>(gap, kAdaptivePeriodUs));
+    return !anchored_ || beaconsMissing(now, 2, 0);
 }
 
 bool MulticlientLink::idleForDelivery(uint64_t now) const {
@@ -607,8 +615,7 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     beaconGapUs_ = continuous && start > lastBeaconStart_ ? start - lastBeaconStart_ : 0;
     lastBeaconStart_ = start;
     observePeer(at, config_.gatewayId, event);
-    telemetry_.peerPeriodUs = uint32_t(std::max<uint64_t>(kAdaptivePeriodUs,
-        beaconGapUs_ ? beaconGapUs_ : initialBeaconGapUs_));
+    telemetry_.peerPeriodUs = uint32_t(beaconPaceUs());
     quietStart_ = at + bf::kVerifyGapUs + bf::slotsUs(incoming);
     phase_ = Phase::WAIT;
     const auto header = logFrame(MessageType::BEACON, next, config_.gatewayId, next.session);

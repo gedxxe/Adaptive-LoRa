@@ -231,7 +231,8 @@ HealthInputs FirmwareRuntime::healthInputs(uint64_t now) const {
     in.hasLink = bool(link_);
     if (link_) {
         in.link = link_->telemetry();
-        in.beaconOnTime = !in.gateway && !link_->searchingForBeacon(now);
+        in.clientBeaconsMissing = !in.gateway && link_->beaconsMissing(
+            now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * multiclient::kAdaptivePeriodUs);
     }
     return in;
 }

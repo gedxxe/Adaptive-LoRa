@@ -30,6 +30,7 @@ public:
     // One sector erase (400 ms at most by data sheet) and one record. NOT MEASURED.
     static constexpr uint32_t kDeliveryWriteBudgetUs = 500000;
     bool searchingForBeacon(uint64_t now) const;
+    bool beaconsMissing(uint64_t now, unsigned periods, uint64_t minimumUs) const;
     void radioRestarted();
     static constexpr uint8_t kUnreachableTurns = 8;
 
@@ -62,6 +63,7 @@ private:
     void logSlot(const char* outcome);
     void reviewReachability();
 
+    uint64_t beaconPaceUs() const;
     void client(uint64_t now, const RadioEvent& event);
     void receiveBeacon(const RadioEvent& event, uint64_t now);
     void launchData(uint64_t now);

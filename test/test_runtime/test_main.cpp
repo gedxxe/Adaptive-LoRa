@@ -581,6 +581,11 @@ void radio_supervisor_waits_for_the_observed_beacon_pace() {
 
     host_clock::set(lastAt + 2 * gap + 1);
     client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+    TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(client.runtime.nodeState()));
+
+    host_clock::set(lastAt + 3 * gap + 1);
+    client.runtime.loop();
     TEST_ASSERT_EQUAL_UINT(2, client.radio.count(HardwareCall::BEGIN));
 }
 
