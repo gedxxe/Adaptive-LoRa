@@ -125,6 +125,28 @@ void first_firmware_order_matches_shared_selection() {
         TEST_ASSERT_EQUAL_UINT8(expected[i], roster.entries[i].position);
 }
 
+void client_counts_failed_beacons_but_ignores_peer_data() {
+    LinkPair pair(2, nullptr, nullptr);
+    submit(pair.client());
+    while (!pair.clientDataTx && pair.now < 3 * kAdaptivePeriodUs) pair.tick();
+    TEST_ASSERT_EQUAL_UINT(1, pair.clientDataTx);
+    auto packet = pair.history.back();
+    TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::DATA), packet.bytes[3]);
+    TEST_ASSERT_EQUAL_UINT8(kControlSf, pair.client().radio.sf);
+    pair.runUntil(pair.now + airAtSf(packet.length, kControlSf));
+
+    auto& listener = pair.client(1);
+    TEST_ASSERT_EQUAL_UINT8(kControlSf, listener.radio.sf);
+    const auto before = listener.link->telemetry().authDrops;
+    TEST_ASSERT_TRUE(pair.inject(2, packet));  // The fake channel filters peer DATA.
+    pair.tick();
+    TEST_ASSERT_EQUAL_UINT32(before, listener.link->telemetry().authDrops);
+    packet.bytes[3] = uint8_t(MessageType::BEACON);
+    TEST_ASSERT_TRUE(pair.inject(2, packet));
+    pair.tick();
+    TEST_ASSERT_EQUAL_UINT32(before + 1, listener.link->telemetry().authDrops);
+}
+
 void client_airtime_refusal_preserves_sample_and_applies_sampler_hint() {
     Sink sink;
     LinkPair pair(1, Sink::deliver, &sink);
@@ -409,6 +431,7 @@ int main() {
     RUN_TEST(simultaneous_new_boots_wait_for_omitted_echoes);
     RUN_TEST(first_firmware_order_matches_shared_selection);
     RUN_TEST(gateway_renews_epoch_before_frame_wrap);
+    RUN_TEST(client_counts_failed_beacons_but_ignores_peer_data);
     RUN_TEST(client_airtime_refusal_preserves_sample_and_applies_sampler_hint);
     RUN_TEST(hint_counts_from_the_beacon_start);
     RUN_TEST(record_made_after_the_beacon_uses_its_slot);

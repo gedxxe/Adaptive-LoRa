@@ -515,7 +515,7 @@ void MulticlientLink::acceptFeedback(BeaconIdentity next, const bf::Beacon& feed
 }
 
 void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
-    if (radioSf_ != kControlSf) return;
+    if (radioSf_ != kControlSf || event.length <= 3 || event.bytes[3] != uint8_t(MessageType::BEACON)) return;
     bf::Beacon incoming;
     BeaconIdentity next;
     if (!security_.inspectBeacon(event.bytes, event.length, next, incoming)) {
