@@ -158,7 +158,8 @@ private:
                 fixedGroups_.push_back(group);
             }
             ds::Pacer cadence;
-            cadence.sent(0, bf::beaconAir(0, 0, 0), e_.gateway.windowUs(0), e_.gateway.limitUs(0), e_.s.txReserveUs);
+            const auto pace = paceOf(e_.gateway, e_.s);
+            cadence.sent(0, bf::beaconAir(0, 0, 0), pace.windowUs, pace.limitUs, pace.reserveUs);
             fixedStride_ = 1;
             while (!cadence.ready(fixedStride_)) ++fixedStride_;
         }
@@ -500,17 +501,17 @@ private:
         fs.beaconTx = packet.sent();
         if (packet.complete) {
             if (measured) ++e_.stats.sent;
-            pacer_.sent(lattice, air, e_.gateway.windowUs(0), e_.gateway.limitUs(0), e_.s.txReserveUs, periodUs_);
+            const auto pace = paceOf(e_.gateway, e_.s);
+            pacer_.sent(lattice, air, pace.windowUs, pace.limitUs, pace.reserveUs, periodUs_);
         }
         return packet;
     }
 
     uint64_t clientSpacing(uint32_t air) const {
-        const auto& duty = e_.s.clientRules.duty;
-        return duty.active() ? ds::Pacer::spacingFrames(air, duty.windowUs, duty.limitUs - (e_.s.pacedDuty ? bf_dataAir(e_.s.ceiling) : 0), e_.s.txReserveUs, periodUs_) : 1;
+        return paceFrames(paceOf(e_.nodes[0].air, e_.s), air, periodUs_);
     }
     uint64_t spacing(uint32_t air) const {
-        return ds::Pacer::spacingFrames(air, e_.gateway.windowUs(0), e_.gateway.limitUs(0), e_.s.txReserveUs, periodUs_);
+        return paceFrames(paceOf(e_.gateway, e_.s), air, periodUs_);
     }
 
     void spanBeacon(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
