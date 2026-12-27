@@ -104,6 +104,7 @@ struct Scenario {
     bool v8{};
     bool v8Hint = true, v8Pace = true;
     float v8ThresholdError = 0;
+    bool v8OuterLoop = true;
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
     uint32_t txReserveUs{};
@@ -453,6 +454,7 @@ Scenario parseScenario(const std::string& path) {
     if (s.v8) {
         s.v8Hint = integer(file.take("v8_next_hint", "1"), "v8_next_hint", 0, 1) != 0;
         s.v8Pace = integer(file.take("v8_pacing", "1"), "v8_pacing", 0, 1) != 0;
+        s.v8OuterLoop = integer(file.take("v8_outer_loop", "1"), "v8_outer_loop", 0, 1) != 0;
         s.v8ThresholdError = float(real(file.take("v8_threshold_error", "0"), "v8_threshold_error", -kMaxDb, kMaxDb));
     }
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;

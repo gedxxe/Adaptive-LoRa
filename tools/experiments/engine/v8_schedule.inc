@@ -7,6 +7,7 @@ public:
     V8Scheduled(Environment& env, Access access)
         : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA) {
         for (auto& threshold : linkParams_.required) threshold += e_.s.v8ThresholdError;
+        if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = 0;
     }
 
     static bool feasible(const Scenario& s, const SfPolicy& sf, Access access, uint64_t seed) {
@@ -176,9 +177,12 @@ private:
             }
         }
         Group group;
-        for (uint16_t i = 0; i < count && group.count < bf::kMaxSlots; ++i) {
+        spare_ = true;
+        for (uint16_t i = 0; i < count; ++i) {
             const auto p = order[i];
-            if (!append(group, {p, dataSf(p), e_.s.ceiling}, previous, false, period) && access_ == Access::ROTATION) break;
+            if (append(group, {p, dataSf(p), e_.s.ceiling}, previous, false, period)) continue;
+            if (access_ == Access::ROTATION) break;
+            if (ds::priority(demand_[p], frame, turn_, sweep, e_.s.v8Hint).tier) spare_ = false;
         }
         return group;
     }
@@ -294,15 +298,12 @@ private:
         auto& node = e_.nodes[p];
         auto& client = clients_[p];
         if (!hears) return;
-        // Match handshake eligibility: a scheduled sample must be waiting
-        // after Beacon processing. The fixed calendar can sample until seal.
-        const bool eligible = fixed_ || node.pending.serial;
         const auto at = e_.launch(lattice, p, DATA_JITTER, start, kLaunchUs, start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold)) return;
         // Sample selection precedes the seal budget. Arrivals during that
         // budget may replace the latest-only queue head but not this packet.
         node.advance(e_.s, e_.measure, at - seconds(secure::cryptoTxBudgetUs));
-        const auto sample = eligible ? node.pending : Sample{};
+        const auto sample = node.pending;
         node.advance(e_.s, e_.measure, at);
         if (client.resetBoot != node.boot || node.link.absent(at) || node.link.booting(at)) return;
         if (!sample.serial || sample.bytes > entry.ceiling) return;
@@ -362,10 +363,10 @@ private:
         if (e_.s.v8Hint && e_.s.traffic == Traffic::PERIODIC) {
             const bool queued = !node.behind.empty() || (node.pending.serial && node.pending.serial != sample.serial);
             next = queued ? 1 : !std::isfinite(node.source.next()) ? ds::kFarHint
-                : ds::hint(micros(at), micros(node.source.next()));
+                : ds::hint(micros(node.anchor.start), micros(node.source.next()));
         }
         if (e_.sf.outerLoop)
-            ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, linkParams_);
+            ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, spare_, linkParams_);
         ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
         if (e_.sf.adaptive && !e_.sf.outerLoop) {
             auto& adr = peer.adr;
@@ -495,6 +496,7 @@ private:
     uint64_t tag_ = 0;
     uint32_t firstTick_ = 0, fixedStride_ = 1;
     uint16_t cursor_ = 0;
+    bool spare_ = true;  // Every Client with something to send got a slot in this frame.
     uint32_t turn_ = 0;
     double phase_ = 0, origin_ = 0;
 };

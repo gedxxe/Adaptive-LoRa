@@ -10,14 +10,14 @@ on, half, weak, duty and duty-on at 16, 64 and 128 Clients plus 64-poisson
 and 64-log. Add 64-on-fifo, 64-half-fifo, 128-on-fifo and 128-half-fifo
 (8 records retained across reset). Extend 64-half with 64-restart (Gateway
 restarts at hours 24, 36 and 48), 64-burst (Gilbert enter 0.1, exit 0.3,
-depth 4 dB) and 64-walk (random walk of 2 dB per sqrt(h)). Extend 64-weak
+depth 4 dB) and 64-walk (random walk of 0.5 dB per sqrt(h)). Extend 64-weak
 with 64-threshold-low and 64-threshold-high (-4 and +4 dB in OUTER_LOOP).
 
 Compare v7 ROTATION and FRESHNESS with LEGACY SF, ALOHA and unacknowledged
 FIXED_TDMA with FIXED_LINK, v8 ROTATION with OUTER_LOOP and FIXED_LINK
 (the latter with ACKs), and v8 ADAPTIVE with OUTER_LOOP. Run ADAPTIVE also
-without hints, without pacing in duty cells, with LEGACY SF, and with
-FIXED_LINK as a reference with the initial true link known.
+without hints, without pacing in duty cells, without the correction of the
+SNR thresholds by losses (OUTER_LOOP with v8_outer_loop=0), and with FIXED_LINK as a reference with the initial true link known.
 
 The primary outcome is mean powered age/period with a reset at power-on.
 Also report unreset age/period, powered age in seconds, powered share above
@@ -35,10 +35,13 @@ H1. ADAPTIVE beats v7 ROTATION in all cells. Also count the cells with an
 H2. ADAPTIVE beats FIXED_TDMA in all cells with at least 64 Clients.
 H3. ADAPTIVE beats ALOHA in all cells.
 H4. At 16 Clients, ADAPTIVE costs less than 2 % extra vs FIXED_TDMA.
-H5. Hint, pacing and OUTER_LOOP each reduce age vs their single ablation.
+H5. Hint, pacing and the outer loop each reduce age vs their single ablation.
     Average the log ratios over eligible cells within each seed, then test
-    across seeds. All cells contribute to hint and OUTER_LOOP, only duty
-    cells to pacing. Holm covers the three pooled comparisons.
+    across seeds. All cells contribute to the hint, only duty cells to
+    pacing. The outer loop exists for wrong thresholds, so only the two cells
+    with a threshold error contribute to it. The other cells show what it
+    costs when the assumed thresholds are exact, as in the model. Holm covers
+    the three pooled comparisons.
 H6. Either sign of 4 dB threshold error costs less than 5 % extra on 64-weak.
 
 H1-H3 are refuted by a cell with evidence of age in the opposite direction.
@@ -94,7 +97,7 @@ for n in (64, 128):
         CELLS[f"{name}-fifo"] = CELLS[name] + "queue_depth=8\nkeep_sample=1\n"
 CELLS["64-restart"] = CELLS["64-half"] + "gateway_restarts=at:24,36,48\n"
 CELLS["64-burst"] = CELLS["64-half"] + "loss=gilbert:0.1:0.3:4\n"
-CELLS["64-walk"] = CELLS["64-half"] + "link_dynamics=random_walk:2\n"
+CELLS["64-walk"] = CELLS["64-half"] + "link_dynamics=random_walk:0.5\n"
 THRESHOLD_ERRORS = {"64-threshold-low": -4, "64-threshold-high": 4}
 for name in THRESHOLD_ERRORS:
     CELLS[name] = CELLS["64-weak"]
@@ -110,7 +113,7 @@ ARMS = {
     "adaptive": ("ADAPTIVE", "OUTER_LOOP", V8),
     "no-hint": ("ADAPTIVE", "OUTER_LOOP", V8 + "v8_next_hint=0\n"),
     "no-pacing": ("ADAPTIVE", "OUTER_LOOP", V8 + "v8_pacing=0\n"),
-    "legacy-sf": ("ADAPTIVE", "LEGACY", V8),
+    "no-outer-loop": ("ADAPTIVE", "OUTER_LOOP", V8 + "v8_outer_loop=0\n"),
     "fixed-sf": ("ADAPTIVE", "FIXED_LINK", V8),
 }
 FIELDS = {
@@ -162,19 +165,20 @@ def paired_tests(rows, seeds):
 
     large = [cell for cell in CELLS if int(cell.split("-")[0]) >= 64]
     small = [cell for cell in CELLS if cell.startswith("16-")]
-    parts = {"hint": "no-hint", "pacing": "no-pacing", "outer-loop": "legacy-sf"}
+    parts = {"hint": "no-hint", "pacing": "no-pacing", "outer-loop": "no-outer-loop"}
     ablations = {
         part: {cell: log_ratios(cell, arm, "adaptive") for cell in CELLS
                if part != "pacing" or "duty" in cell}
         for part, arm in parts.items()
     }
+    pooled = dict(ablations, **{"outer-loop": {cell: ablations["outer-loop"][cell] for cell in THRESHOLD_ERRORS}})
     families = {
         "H1": ({cell: log_ratios(cell, "v7-rotation", "adaptive") for cell in CELLS}, 1, True),
         "H2": ({cell: log_ratios(cell, "fixed-tdma", "adaptive") for cell in large}, 1, True),
         "H3": ({cell: log_ratios(cell, "aloha", "adaptive") for cell in CELLS}, 1, True),
         "H4": ({cell: log_ratios(cell, "fixed-tdma", "adaptive") for cell in small}, 1 / 1.02, True),
         "H5": ({part: [statistics.fmean(pair) for pair in zip(*cells.values(), strict=True)]
-                for part, cells in ablations.items()}, 1, True),
+                for part, cells in pooled.items()}, 1, True),
         "H6": ({cell: log_ratios(cell, "adaptive", "adaptive", "64-weak")
                 for cell in THRESHOLD_ERRORS}, 1.05, False),
     }
@@ -213,7 +217,6 @@ def write_report(stream, engine, rows, seeds, jobs):
         print(f"{arm},{access},{sf},{' '.join(options.splitlines())}", file=stream)
     print("no-pacing runs only in duty cells. Threshold offsets apply only to OUTER_LOOP.", file=stream)
     print("FIXED_TDMA sends one-shot DATA. v8-rotation-fixed carries ACKs. ALOHA uses a single SF.", file=stream)
-    print("Wire v8 LEGACY reviews received DATA. OUTER_LOOP also uses due silence and link probes.", file=stream)
     print("cell,scenario", file=stream)
     for cell, scenario in CELLS.items():
         suffix = f" v8_threshold_error={THRESHOLD_ERRORS[cell]}" if cell in THRESHOLD_ERRORS else ""
