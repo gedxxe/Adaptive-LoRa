@@ -41,7 +41,7 @@ recorded runs and the research report.
 ## What is new
 
 1. **An adaptive schedule that follows announced demand.** One byte in each packet
-   tells the Gateway when a slot will be useful. For Clients that cannot announce, it
+   tells the Gateway when the next reading is ready and a slot will be useful. For Clients that cannot announce, it
    learns the report rate. Silent Clients are probed ever more rarely, free slots go
    to those that waited longest, and every Client gets a slot within a proven number
    of sent frames.
@@ -58,7 +58,9 @@ recorded runs and the research report.
 
 The parts are known one by one, for example TDMA with one LoRa radio
 ([Ngo et al., 2026](https://doi.org/10.3390/s26144381)), an adaptive SF in such a
-network ([Coutinho et al., 2023](https://doi.org/10.3390/fi15080273)) and group
+network ([Coutinho et al., 2023](https://doi.org/10.3390/fi15080273)), a slot map from
+the reported state of the nodes
+([Hashim et al., 2026](https://doi.org/10.22247/ijcna/2026/07)) and group
 acknowledgments ([LoRaHART, 2025](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)).
 In a targeted search, which was not a systematic review, we found no work that
 joins them.

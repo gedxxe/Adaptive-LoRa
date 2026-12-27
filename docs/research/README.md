@@ -88,9 +88,10 @@ No result here has the last two classes.
 1. **An adaptive schedule that follows announced demand, with a proven bound on the
    wait.** A Client adds one byte to its DATA, the number of frames until its next
    sample is ready. The Gateway then knows before it sends a Beacon for which Clients
-   a slot is useful, and no request or extra packet is needed. In the closest LoRa
-   scheme a node without data says so in the running cycle, with a packet of its own
-   [30]. The Gateway ranks the Clients by an age index with the announced time and
+   a slot is useful, and no request or extra packet is needed. A LoRa gateway that
+   makes a new slot map for each frame from the reported state of the nodes is known
+   [36]. There a node reports that an event is present now. New here are the announced
+   time of the next sample, the rank by age and the proven bound. The Gateway ranks the Clients by an age index with the announced time and
    uses a learned report rate for Clients that cannot announce. Clients that stay
    silent are probed less and less often. Every Client gets a slot within a proven
    number of sent frames, however wrong the announcements and the estimates are.
@@ -123,7 +124,9 @@ little with 16 Clients, that threshold correction can increase age even when the
 thresholds are right, and that a fixed calendar gives younger data under a limit of 1 %.
 
 We found no other LoRa network with one half-duplex radio at the gateway in which a
-new slot table in every frame follows the announced demand and the age of the data.
+new slot table in every frame follows the announced time of the next sample and the age
+of the data. Hashim et al. [36] come closest. Their scheduler uses event state and
+distance, and the paper does not say how many radios or channels the gateway has.
 The parts have earlier sources. A node that announces its next packet is known
 from MRMAC in short-range sensor networks [7], and a server that receives the
 reporting period of a node from LoRaWAN scheduling [10]. Grouped acknowledgments are
@@ -137,6 +140,7 @@ cellular power control [20]. The search was targeted and not a systematic review
 | Coutinho et al. [14] | Yes | Every node, fixed | SNR margin and lost packets | Every few packets, no repeat | None found | Prototype |
 | Piyare et al. [15] | Yes | A woken cluster or one addressed node | Fixed | None | None found | Yes, 9 nodes |
 | Prapas et al. [30] | Yes | A woken cluster, without the nodes that report no data | One of two | None found | None found | No |
+| Hashim et al. [36] | Not stated | Nodes in event state first, then the others | From distance | None found | AES-CCM on DATA, none found for the beacon | No |
 | Zhong and Nie [16] | Yes | No slots | LoRaWAN | Each packet | LoRaWAN | Yes, 8 nodes |
 | LoRaHART [8] | No | Known periods | One step up for a repeat | Group bitmap | None found | Yes, 40 nodes |
 | TS-LoRa [9] | No | Every node, from its address | Planned | Group | LoRaWAN | Yes |
@@ -193,7 +197,7 @@ et al. [15] wake the nodes with a second, short-range radio at a cluster head. T
 gateway asks for the data of one node or of a cluster, and the nodes of a cluster send
 in the order of their numbers. Prapas et al. [30] extend this in a simulation: a node
 without data says so, and the nodes after it send one slot earlier. This is the
-closest work to our use of demand. Zhong and Nie [16] confirm each uplink of eight
+closest single-radio work to our use of demand. Zhong and Nie [16] confirm each uplink of eight
 nodes with one SX1278, and Bine and Aylon [17] compare a gateway with one SX1262 to
 one with two channels and lose 15 to 20 % of the packets of 20 devices without a
 schedule. None of these designs ranks the nodes by the age of their data or knows the
@@ -212,6 +216,14 @@ allowed SFs and transmit powers of each channel, and the node picks its own
 parameters and time. TREMA [33] probes the traffic and switches a LoRaWAN between
 ALOHA and synchronized access. Polonelli et al. [35] measured slotted ALOHA on
 LoRaWAN, which needs a common clock but no slot table, and collisions remain.
+
+**Slots from reported demand.** Hashim et al. [36] simulate 30 nodes and one gateway.
+Each node sends its event state with its data. At the start of a frame the gateway ranks
+the nodes by event state and distance and sends the slot map of the next frame in a
+beacon. The other nodes share the remaining slots in turn. This is the closest work to
+our schedule. It uses neither the age of the data nor the time of the next sample. We
+found no wait bound, no acknowledgment and no transmit-time limit for the gateway in
+the text.
 
 **Scheduled LoRa with a concentrator.** TS-LoRa [9] computes slots from
 addresses. FREE [11] plans SFs and slots for bulk uploads and acknowledges them
@@ -896,3 +908,4 @@ work.
 33. L. Chasserat, N. Accettura, B. Prabhu, and P. Berthou, "TREMA: A Traffic-Aware Energy Efficient MAC Protocol to Adapt the LoRaWAN Capacity," in *Proc. Int. Conf. Comput. Commun. Netw. (ICCCN)*, 2021, pp. 1–6. [DOI](https://doi.org/10.1109/ICCCN52240.2021.9522147). Abstract only.
 34. Y. Shiferaw, A. Arora, and F. Kuipers, "LoRaWAN Class B Multicast Scalability," in *Proc. IFIP Networking Conf.*, 2020. [Open copy](https://dl.ifip.org/db/conf/networking/networking2020/1570619875.pdf).
 35. T. Polonelli, D. Brunelli, A. Marzocchi, and L. Benini, "Slotted ALOHA on LoRaWAN-Design, Analysis, and Deployment," *Sensors*, vol. 19, no. 4, Art. no. 838, 2019. [DOI](https://doi.org/10.3390/s19040838).
+36. I. H. Hashim, A. A. Al-Shammaa, A. N. Fadhel, and H. K. Rumuh, "A Novel Adaptive TDMA Protocol for Enhanced Collision Avoidance and Latency Reduction in LoRaWAN Networks," *Int. J. Comput. Netw. Appl.*, vol. 13, no. 1, pp. 131–144, 2026. [DOI](https://doi.org/10.22247/ijcna/2026/07).

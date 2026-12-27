@@ -45,7 +45,7 @@ pp. 12284–12293, Oct. 2024.
 
 The [related work](../research/README.md#related-work) rests on a targeted
 search of 26 and 27 December 2026 for work from 2018 to 2026, with older sources where
-a method started there. It used a general web search tool, OpenAlex, Crossref
+a method started there. It used a general web search tool, Consensus, OpenAlex, Crossref
 and the arXiv API with these strings:
 
 - "Age of Information scheduling polling unknown arrival rates learning partially observed queues Whittle index uplink"
@@ -67,6 +67,7 @@ and the arXiv API with these strings:
 - "LoRa TDMA beacon acknowledgment previous frame bitmap", "LoRa authenticated beacon digital signature duty cycle schedule"
 - "MAC protocol node announces next packet arrival time", "outer loop SIR target"
 - "IEEE 802.15.4e LLDN beacon group acknowledgment bitmap previous superframe", "LoRaWAN Class B uplink scheduling beacon slots"
+- "single-channel LoRa gateway beacon-scheduled TDMA slot allocation half-duplex one radio", "LoRa demand-based dynamic slot scheduling, node announces next transmission or buffer status in uplink packet" (Consensus)
 - "real-time LoRa protocol slot scheduling group acknowledgment", "LoRa demand-based slot allocation, reservation in uplink"
 
 The search strings for single-radio LoRa gateways and industrial trials were not
@@ -91,7 +92,7 @@ submission every work must be read in the published version.
 | Read so far | Works |
 |---|---|
 | In full | 5, 18 |
-| Searched for the points used | 2, 3, 6, 8, 9, 11, 13 to 17, 21, 22, 27, 29 to 31, 34, 35 |
+| Searched for the points used | 2, 3, 6, 8, 9, 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 36 |
 | In part | 1, 4, 10, 19, 26 |
 | Abstract only | 12, 23, 24, 25, 28, 32, 33 |
 | Record only: title, authors, venue and a search extract | 7, 20 |
