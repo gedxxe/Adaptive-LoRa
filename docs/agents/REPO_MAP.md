@@ -64,7 +64,8 @@ A change in `test/support/` needs every suite that includes the file.
 | Tool | Purpose | Python test |
 |---|---|---|
 | `model_span_frame.py` | Wire v9 packet airtime, capacity and Beacon spacing | `test_model_span_frame.py` |
-| `v9_study.py` | Plan and runner of the wire-v9 study | `test_v9_study.py` |
+| `v9_study.py`, `v9_tables.py` | Plan, runner and report tables of the wire-v9 study | `test_v9_study.py`, `test_v9_tables.py` |
+| `experiments/bounds/` | Bound on the wait and lower bound on the age of the report. [Commands](../../tools/experiments/bounds/README.md) | none |
 | `compare_bench_model.py` | One scenario in `test_virtual_bench` and in the engine (ADR-117) | none |
 | `model_beacon_frame.py` | Wire v8 packet airtime and calendar calculations | `test_model_beacon_frame.py` |
 | `v8_study.py`, `v8_tables.py` | Plan, runner and report tables of the wire-v8 study | `test_v8_study.py`, `test_v8_tables.py` |
@@ -84,7 +85,7 @@ A change in `test/support/` needs every suite that includes the file.
 | `ci/` | Pins, budget, release files, OSV query, fuzz targets | `test_ci_tools.py` |
 
 `test_architecture.py` checks the module layers. `test_research_sync.py` and
-`test_selector_port.py` check the published selector equations.
+`test_selector_port.py` check the published equations, the limits of the span and the order of the groups.
 
 ## Sources of truth
 

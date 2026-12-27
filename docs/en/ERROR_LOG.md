@@ -908,3 +908,163 @@ The first four studies tuned only the delay of ALOHA. Its SF was always the larg
 Fix: `d5372fe` adds `fixed_link_step` to the engine. `663f383` selects the SF and the delay of ALOHA and the SF step of the calendar for each scenario on test seeds 61 to 65. The settings before stay as reference arms outside the hypotheses.
 
 Check: `python -m tools.v8_study ENGINE --out DIRECTORY --select` repeats the table `TUNED`. The fifth study uses it.
+
+## ERR-216 — Most frames stay empty under a transmit-time limit
+
+Severity HIGH. Protocol. Status CLOSED — VERIFIED. Iteration 090, wire v8.
+
+At a limit of 1 % a Beacon went out every five to nine frames, and a frame without a Beacon carried no DATA. A fixed calendar then had the younger data in all six scenarios of the fifth study.
+
+Fix: Wire v9: one Beacon holds the slots of all frames until the next one (ADR-114, ADR-118).
+
+Check: In `MODEL` the age at 1 % is 0.57 to 0.73 times that of wire v8. [Map](../../logs/test/iteration-090-wire-v9-map.csv)
+
+## ERR-217 — A board stays silent for one hour after each reset
+
+Severity MEDIUM. Airtime account. Status CLOSED — VERIFIED. Iteration 090, wire v8.
+
+The account did not know what the board had sent before the reset, so it charged the full limit.
+
+Fix: The account starts empty and earns airtime at a constant rate (ADR-115). An update from older firmware still needs one silent window.
+
+Check: `boot_refill_and_refunds_are_exact` and `exact_window_check_with_resets_and_aborts`. The limit holds in every window. [Proof](../research/README.md#airtime-account)
+
+## ERR-218 — A radio restart ends the session of a Client
+
+Severity MEDIUM. Client link. Status CLOSED — VERIFIED. Iteration 090, wire v8 and v9 in development.
+
+A Client that missed three Beacons restarted its radio and also dropped its time reference and its confirmed session, although its clock had not stopped.
+
+Fix: The reference stays. It goes only if the Client refused a newer Beacon of the same session (ADR-117).
+
+Check: `restart_after_beacons_at_a_wrong_time_drops_the_reference` and the virtual bench (`test_virtual_bench`).
+
+## ERR-219 — Losses raise the SF too far
+
+Severity MEDIUM. SF rule. Status CLOSED — VERIFIED. Iteration 090, wire v8 and v9 in development.
+
+The thresholds could fall by 4 dB after answers, so the next loss came on a link without margin. A long span counted as busy time and used the small step.
+
+Fix: At most 1 dB down, and a span longer than two frames uses the large step (ADR-117).
+
+Check: 5 % younger data on development seeds (`MODEL`). The step sizes are not checked on recorded links.
+
+## ERR-220 — One shared pause can keep a Client out of the network
+
+Severity HIGH. First contact. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+Collisions in open slots also delayed the first DATA in a table slot. One of 128 Clients had no session for a whole test on a channel without loss.
+
+Fix: Table slots and open slots have separate pauses.
+
+Check: `full_secure_registry_serves_and_confirms_all_128_clients`.
+
+## ERR-221 — A Beacon that never went on air leaves a whole span empty
+
+Severity MEDIUM. Gateway link. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+The Gateway waited for the next span after a failed start of the transmitter.
+
+Fix: It sends the Beacon again in the next frame.
+
+Check: `missed_beacon_launch_keeps_the_rotation_cursor`.
+
+## ERR-222 — Delivered records keep their places in the flash queue
+
+Severity HIGH. Client queue. Status CLOSED — VERIFIED. Iteration 090, wire v8 and v9 in development.
+
+The queue removed records only from its front. Delivered records behind an open one stayed until eight places were full, and new samples were refused. With lost Beacons the data of the complete firmware were up to 2.6 times as old as in the model.
+
+Fix: One write removes all delivered records and can add the new one.
+
+Check: `span_queue_removes_every_acked_record_with_one_write` and [`compare_bench_model.py`](../../tools/compare_bench_model.py).
+
+## ERR-223 — The newest record waits behind older ones
+
+Severity MEDIUM. Client queue. Status CLOSED — VERIFIED. Iteration 090, wire v8 and v9 in development.
+
+The newest record went first only if no DATA waited for its acknowledgment. Without the flash queue a newer sample was refused while the old one waited.
+
+Fix: The newest record goes first in every slot, and a newer sample replaces the old one (ADR-116).
+
+Check: `ordered_queue_sends_newest_then_oldest_and_refuses_when_full` and `queue_matches_its_reference_model`.
+
+## ERR-224 — New Clients wait up to 20 minutes for their confirmation
+
+Severity MEDIUM. First contact. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+The Beacon kept room for one tag echo, although the size calculation allowed six.
+
+Fix: Up to six echoes, one while a Client has waited for more than 16 Beacons.
+
+Check: `simultaneous_new_boots_wait_for_omitted_echoes` and the virtual bench.
+
+## ERR-225 — A replayed Beacon can end the session of a Client
+
+Severity MEDIUM. Security. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+A refused old Beacon counted as a sign of a wrong time reference. With three lost Beacons the Client then dropped its session.
+
+Fix: Only a newer Beacon that does not fit the reference counts.
+
+Check: `stale_beacon_after_a_reset_cannot_lock_out_the_live_session` and `restart_after_beacons_at_a_wrong_time_drops_the_reference`.
+
+## ERR-226 — A record can be delivered twice after an outage
+
+Severity MEDIUM. Gateway record filter. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+The filter had one window of 64 numbers for each Client. After an outage the newest number was far ahead of the waiting records, and after two power cycles an old record looked new.
+
+Fix: Four windows for each Client. The one used longest ago goes first.
+
+Check: `record_filter_accepts_backfill_without_moving_the_window` and `record_filter_keeps_the_previous_stream_after_a_client_restart`.
+
+## ERR-227 — The study engine differs from the firmware in the open slots
+
+Severity MEDIUM. Model. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+A review found that the engine paused at another time after an open attempt, sent several echoes for one Client and set the backlog bit in other cases.
+
+Fix: The engine follows the firmware.
+
+Check: `compare_bench_model.py`, see the [build memory](BUILD_MEMORY.md).
+
+## ERR-228 — The calendar of the study is weaker than it has to be
+
+Severity HIGH. Model comparison. Status CLOSED — VERIFIED. Iteration 090, wire v9 study.
+
+The review of the plan found that the calendar gave each Client the same number of slots, although it knows the periods, and paused after a missed sync. This favored the design under test.
+
+Fix: The calendar gives slots by the report period, and both it and the variant with equal slots are arms of the study.
+
+Check: Against the old calendar the data were 0.82 to 0.92 times as old with 64 or 128 Clients and no limit or 1 %, against the new one 0.90 to 0.98 times.
+
+## ERR-229 — The search for the ALOHA settings drops the best ones
+
+Severity HIGH. Model comparison. Status CLOSED — VERIFIED. Iteration 090, wire v9 study.
+
+The search ranked runs of 6 h with four seeds and a gap of 20 s between sends, and kept two pairs of SF and delay. With a gap of 60 s SF9 is better than SF8, but it was out by then. In the first confirming run ALOHA was up to 23 % older than with its best setting, for example with 64 Clients at 0.7 %. The error showed in the results figure as a step at 0.7 %.
+
+Fix: All settings now run 24 h in each step of the search. The study ran again with new settings and unused seeds. The first run stays in the archive. The settings of the calendar were near their best: more repeats and finer weights change its age by at most 0.5 %.
+
+Check: The age of ALOHA no longer rises when the limit is relaxed, apart from 2 % for the slotted form with 64 Clients. At nine cells no setting outside the search was more than 0.1 % younger. [Log](../../logs/test/iteration-090-wire-v9-tuning-edge.log)
+
+## ERR-230 — The list of open attempts is too short, then too large
+
+Severity LOW. Client link. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+A Client can send one DATA in each frame up to 480 s after its last Beacon, 64 in total. The list had 33 places. With 64 places of 40 B the image was 1,120 B over the RAM budget of 61,440 B.
+
+Fix: 64 places of 20 B, with session and boot once for the list.
+
+Check: `test_secure_link`, `test_wire_v9_security`, `test_wire_v9_span`. The secure image has 61,288 B of static RAM.
+
+## ERR-231 — Rotation Mode with long spans polls a Client too rarely
+
+Severity LOW. Rotation Mode. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+With spans of 32 frames a Client in Rotation Mode had delivered 0.37 of its records after a reset in one host scenario.
+
+Fix: Rotation Mode keeps spans of at most 16 frames.
+
+Check: `gateway_freshness_follows_the_beacon_spacing` and the native suites in both modes.

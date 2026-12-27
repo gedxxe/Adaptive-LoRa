@@ -6,13 +6,35 @@ Changes that a user of the firmware, the tools or the documents sees. The
 ## Unreleased
 
 State of `main` after the notes of 0.3.0-alpha.1. The firmware reports
-`0.4.0-alpha.1`, and no board has run this state. The wire version is 8 and the
-schedule revision 5. **Flash all boards of a network together: wire v7 and v8 do
+`0.4.0-alpha.1`, and no board has run this state. The wire version is 9 and the
+schedule revision 6. **Flash all boards of a network together: wire v7, v8 and v9 do
 not understand each other.** Credentials stay valid. The role record schema is 3,
-so every older role record needs a regional profile before it transmits.
+so every older role record needs a regional profile before it transmits. A board that
+transmitted with older firmware under a duty-cycle limit stays off for one hour before the update
+([steps](docs/en/RF_PROFILES.md#airtime-accounting)).
 [Earlier entries in their original order](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/CHANGELOG.md#unreleased)
 
-### Wire v8
+### Wire v9
+
+- One Beacon gives the slots of a span of 2 to 32 frames of 7.5 s. The Gateway chooses the
+  length for each Beacon from its airtime limit and the announced samples (ADR-114). Wire v8
+  left all frames without a Beacon empty.
+- An entry of the table can give a slot in every k-th frame (ADR-118).
+- The end of each frame is open to Clients without a slot. The last two slots work also after a
+  missed Beacon.
+- A Client sends its newest record first, then the oldest one. **Records can arrive out of
+  order.** Sort them by record number or measurement ID (ADR-116).
+- After a reset under a duty-cycle limit a board can send after a few minutes and no longer waits one hour. The
+  limit still holds in every window (ADR-115).
+- Several records can wait for one Beacon. The flash queue removes all acknowledged ones in one write.
+- The Gateway keeps four windows of record numbers for each Client to recognize repeats after an outage.
+- The serial events are now `V9_SPAN`, `V9_SLOT`, `V9_DATA_TX`, `V9_ACK` and others.
+  `capture_join.py`, `bench_acceptance.py` and `test_schedule_replay` read them.
+- New tests run the complete firmware of several boards on a host and compare it with the model.
+- In the model the data are younger than with wire v8 in every cell of the main plane.
+  [Research report](docs/research/README.md)
+
+### Wire v8, replaced by v9 before a release
 
 - A frame has one signed Beacon and one DATA packet for each slot. Request, Grant,
   the four acknowledgment packets and the retry rounds are gone. The Beacon

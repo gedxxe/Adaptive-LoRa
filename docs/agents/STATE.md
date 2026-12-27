@@ -13,10 +13,10 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `9` |
 | Schedule revision | `6` |
-| Last iteration | 089 |
-| Last error entry | ERR-215 |
+| Last iteration | 090 |
+| Last error entry | ERR-231 |
 | Last decision | ADR-118 |
-| Next numbers | Iteration 090, ERR-216, ADR-119 |
+| Next numbers | Iteration 091, ERR-232, ADR-119 |
 | Work on boards | Owner |
 <!-- state:end -->
 

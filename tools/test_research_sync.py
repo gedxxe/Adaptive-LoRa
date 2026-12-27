@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/research/README.md"
 FIGURE = ROOT / "docs/research/figures/adaptive-algorithm.tex"
 SCHEDULE = ROOT / "src/common/protocol/demand_schedule.h"
+SPAN = ROOT / "src/common/protocol/span_schedule.h"
 
 
 def compact(text):
@@ -20,13 +21,14 @@ class ResearchSyncTest(unittest.TestCase):
         cls.page = compact(PAGE.read_text(encoding="utf-8"))
         cls.figure = compact(FIGURE.read_text(encoding="utf-8"))
         cls.code = compact(SCHEDULE.read_text(encoding="utf-8"))
+        cls.span = compact(SPAN.read_text(encoding="utf-8"))
 
     def value(self, name):
         return re.search(rf"\b{name}=([\d.]+)f?[,;]", self.code.replace("float", "float ").replace("uint8_t", "uint8_t "))[1]
 
     def test_index(self):
         self.assertIn(compact(r"I_i=\sqrt{\hat\lambda_i}\,q_i\,d_i\,(A_i^2-z_i^2)"), self.page)
-        self.assertIn(compact(r"I_i\gets\sqrt{\hat\lambda_i}\;q_i\,d_i\,(A_i^2-z_i^2)"), self.figure)
+        self.assertIn(compact(r"falling $I_i$ (8)"), self.figure)
         self.assertIn(compact("std::sqrt(rate) * chance * (client.delivery / 255.0f) * (age * age - z * z)"), self.code)
         self.assertIn(compact("-std::expm1(-rate * float(gap))"), self.code)
 
@@ -54,10 +56,34 @@ class ResearchSyncTest(unittest.TestCase):
         self.assertEqual("3", self.value("probeEvery"))
         self.assertIn("everythirdattempt", self.figure)
 
+    def test_span(self):
+        for name, value in (("kFrameUs", 7500000), ("kMinFrames", 2), ("kMaxFrames", 32), ("kEveryLength", 16), ("kEntries", 64),
+                            ("kSlots", 128), ("kReserved", 2), ("kOpenAcks", 31), ("kEchoes", 6), ("kWaitBeacons", 16)):
+            with self.subTest(name=name):
+                self.assertIn(f"{name}={value};", self.span)
+        self.assertIn("F=2,3,\\dots,16,18,\\dots,32", self.page)
+        self.assertIn("F=2,\\dots,16,18,\\dots,32", self.figure)
+        self.assertIn("W=16", self.page)
+        self.assertIn("Thefirst31packets", self.page)
+        self.assertIn("atmostsixunconfirmedboots", self.figure)
+        self.assertIn("kStaleUs=2*kAnchorUs;", self.span)
+        self.assertIn("upto480safterthelastBeacon", self.page)
+        self.assertIn("until480safterthelastBeacon", self.figure)
+
+    def test_choice_of_the_span(self):
+        self.assertIn("value=table.slots/(gap*gap);", self.span)
+        self.assertIn(r"V=\frac{S}{G^{2}}", self.page)
+        self.assertIn("V=S/G^2", self.figure)
+        self.assertIn("if(repeat&&(table.complete||!rules_.repeat))break;", self.span)
+
     def test_order_of_the_groups(self):
-        self.assertIn("if(waited>sweep)return{waited,3,0};", self.code)
-        self.assertIn(r"\Call{Overdue}if$w_i>W$", self.figure)
-        self.assertIn("waitedmorethan$`W`$sentframes", self.page)
+        self.assertIn("if(score_[p].tier==3)order_[n++]=uint8_t(p);", self.span)
+        self.assertIn("for$i$with$w_i>W$byfalling$w_i$", self.figure.replace(r"\For", "for"))
+        self.assertIn("waitedmorethan$`W`$Beacons", self.page)
+        calls = [self.span.index(f"{name}(table") for name in ("others", "older", "probe")]
+        self.assertEqual(sorted(calls), calls)
+        rows = [self.figure.index(compact(text)) for text in ("Clients without an announcement", "Clients with older records", "silent Clients by falling")]
+        self.assertEqual(sorted(rows), rows)
 
 
 if __name__ == "__main__":

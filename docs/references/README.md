@@ -44,7 +44,7 @@ pp. 12284–12293, Oct. 2024.
 ## Literature search
 
 The [related work](../research/README.md#related-work) rests on a targeted
-search of 26 and 27 December 2026 for work from 2018 to 2026, with older sources where
+search of 26 to 28 December 2026 for work from 2018 to 2026, with older sources where
 a method started there. It used a general web search tool, Consensus, OpenAlex, Crossref
 and the arXiv API with these strings:
 
@@ -70,6 +70,24 @@ and the arXiv API with these strings:
 - "IEEE 802.15.4e LLDN beacon group acknowledgment bitmap previous superframe", "LoRaWAN Class B uplink scheduling beacon slots"
 - "single-channel LoRa gateway beacon-scheduled TDMA slot allocation half-duplex one radio", "LoRa demand-based dynamic slot scheduling, node announces next transmission or buffer status in uplink packet" (Consensus)
 - "real-time LoRa protocol slot scheduling group acknowledgment", "LoRa demand-based slot allocation, reservation in uplink"
+
+For wire v9, on 27 and 28 December, with the same tools and with DataCite, HAL and Europe PMC for records:
+
+- "LoRa TDMA one beacon schedules several frames ahead gateway duty cycle limit downlink slot allocation multi-frame schedule"
+- "LoRa hybrid TDMA slotted ALOHA contention period unallocated slots scheduled slots beacon gateway protocol", "RT-LoRa superframe CAP CFP beacon"
+- "LoRa node announces next transmission time in uplink packet", "sensor node includes time until next packet, gateway allocates slot TDMA"
+- "packet reservation multiple access", "combined free demand assignment multiple access", "DOCSIS MAP contention region piggyback request"
+- "semi-persistent scheduling NB-IoT uplink periodic traffic", "configured grant", persistent allocation and MAP overhead in IEEE 802.16e, persistent scheduling in 5G sidelink
+- IEEE 802.11ah restricted access window with traffic estimation, "target wake time" with age of information
+- "age of information known future arrivals, announced generation times", "sampling times reported to scheduler", age of information with limited signaling
+- "frame-based uplink scheduling age of information", "schedule for a block of slots", "hybrid MAC TDMA and ALOHA", "control overhead frame length"
+- "age of information last generated first served", "newest first then older packets backfill", "age of information packet management"
+- "LoRaWAN Class B uplink scheduling, aggregated acknowledgement", "gateway downlink airtime budget determines scheduling horizon LPWAN"
+- "LoRaWAN duty cycle after reset", "token bucket duty cycle sub-GHz sliding window EN 300 220", "token bucket starts empty after restart", "duty cycle counter lost on power cycle"
+- "age of information feedback cost duty cycle multiple nodes", "scheduling against random access crossover LoRa", "LoRaWAN age of information confirmed NbTrans"
+- Patents through the general search: beacon with a slot table for several frames, scheduled and random slots with a group acknowledgment, slot assignment for later frames with the next transmission time, transmit budget after a power loss. No patent database with a search of claims was used.
+
+A combination that these strings did not find can still exist.
 
 The search strings for single-radio LoRa gateways and industrial trials were not
 all recorded. The works that they found are in the report.
@@ -97,6 +115,7 @@ submission every work must be read in the published version.
 | In part | 1, 4, 10, 19, 26 |
 | Abstract only | 12, 23, 24, 25, 28, 32, 33 |
 | Record only: title, authors, venue and a search extract | 7, 20 |
+| From 39 on | The entry in the report says it |
 
 Works 21, 27, 37 and 38 were read as preprints, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
 and not compared with the published version.
@@ -129,8 +148,8 @@ a paper, and none shows an RF measurement.
 
 | Figure in `docs/research/figures/` | Source | Content |
 |---|---|---|
-| `adaptive-architecture.svg`, `adaptive-packets.svg`, `adaptive-frame.svg`, `adaptive-slots.svg`, `airtime.svg` | [draw.py](../../tools/figures/draw.py) | Structure, packets and calendar. Times come from [model_beacon_frame.py](../../tools/model_beacon_frame.py), [model_multiclient.py](../../tools/model_multiclient.py) for the earlier format, and [lora_airtime.py](../../tools/lora_airtime.py). `adaptive-slots.svg` is an example and not a run. |
-| `adaptive-results.svg` | [draw.py](../../tools/figures/draw.py) | Mean ages (`MODEL`) from the [fifth study runs](../../logs/test/iteration-089-wire-v8-v5-runs.csv.gz) |
+| `adaptive-architecture.svg`, `adaptive-packets.svg`, `adaptive-frame.svg`, `adaptive-slots.svg`, `airtime.svg` | [draw.py](../../tools/figures/draw.py) | Structure, packets and calendar. Times come from [model_span_frame.py](../../tools/model_span_frame.py), [model_multiclient.py](../../tools/model_multiclient.py) for the earlier format, and [lora_airtime.py](../../tools/lora_airtime.py). `adaptive-slots.svg` is an example and not a run. |
+| `adaptive-results.svg` | [draw.py](../../tools/figures/draw.py) | Ratios of the mean ages (`MODEL`) from the [confirming run](../../logs/test/iteration-090-wire-v9-runs.csv.gz) |
 | `firmware-memory.svg` | [draw.py](../../tools/figures/draw.py) | Sizes from the linker output named in the script |
 | `adaptive-algorithm-gateway.png`, `-client.png`, `-adr.png` | [adaptive-algorithm.tex](../research/figures/adaptive-algorithm.tex) | Algorithms 1, 2 and 3 |
 

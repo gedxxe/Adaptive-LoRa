@@ -18,17 +18,17 @@ class StudyDesign(unittest.TestCase):
                 self.assertTrue(cells and set(cells) <= study.CELLS.keys())
                 self.assertIn(arm, study.ARMS)
                 self.assertIn(direction, ("older", "younger", "equivalent"))
-        self.assertEqual(max(x[1] for x in study.screen_settings("64-1-drift", "calendar")), 3)
-        self.assertEqual(max(x[1] for x in study.screen_settings("64-1", "calendar")), 2)
+        self.assertEqual(max(x[1] for x in study.settings_of("64-1-drift", "calendar")), 3)
+        self.assertEqual(max(x[1] for x in study.settings_of("64-1", "calendar")), 2)
 
     def test_seed_ranges(self):
         self.assertEqual(list(study.seeds_for("benchmark")), [1, 2])
-        self.assertEqual(study.seeds_for("confirm"), range(9600, 9640))
+        self.assertEqual(study.seeds_for("confirm"), range(9700, 9740))
         self.assertTrue(set(study.HELD_OUT_SEEDS).isdisjoint(study.TUNE_SEEDS))
         self.assertTrue(set(study.EXPLORE_SEEDS).issubset(study.TUNE_SEEDS))
         self.assertEqual(study.seeds_for("explore", 18, 3), range(18, 21))
-        for mode, start, count in (("explore", 9600, 2), ("explore", 20, 2),
-                                   ("explore", 1, 1), ("benchmark", 9600, 2),
+        for mode, start, count in (("explore", 9700, 2), ("explore", 20, 2),
+                                   ("explore", 1, 1), ("benchmark", 9700, 2),
                                    ("confirm", 1, 20)):
             with self.subTest(mode=mode, start=start, count=count), self.assertRaises(ValueError):
                 study.seeds_for(mode, start, count)
@@ -53,7 +53,7 @@ class StudyDesign(unittest.TestCase):
         self.assertEqual(study.options_for("64-1", "v9")["queue_depth"], 0)
 
     def test_manifest_requires_every_cell_and_valid_settings(self):
-        settings = {cell: {arm: study.screen_settings(cell, arm)[0] for arm in study.BASELINES}
+        settings = {cell: {arm: study.settings_of(cell, arm)[0] for arm in study.BASELINES}
                     for cell in study.CELLS}
         manifest = {"design_sha256": study.design_id(), "seed_range": [1, 60], "settings": settings}
         self.assertEqual(set(study.validate_settings(manifest)), set(study.CELLS))

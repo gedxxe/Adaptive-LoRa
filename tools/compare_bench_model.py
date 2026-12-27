@@ -36,7 +36,7 @@ def bench(program, scenario, seed, hours):
     clients, period, loss, duty, durable = scenario
     text = f"{clients},{clients},{hours * 3600},{hours * 600},{period},{loss},{duty},{seed},{durable}"
     result = subprocess.run([str(program)], env=os.environ | {"ADAPTIVE_LORA_BENCH_SCENARIO": text},
-                            capture_output=True, text=True, check=True, timeout=900)
+                            capture_output=True, text=True, check=True, timeout=7200)
     row = dict(re.findall(r"(\w+)=([^,\s]+)", result.stdout))
     return float(row["age"]), float(row["delivery"])
 

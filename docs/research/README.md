@@ -96,11 +96,11 @@ No result here has the last two classes.
 ### What is new
 
 1. **A TDMA schedule whose length follows the transmit-time limit.** One signed Beacon
-   holds the slots of a *span* of 2 to 16 frames. The Gateway chooses the length again for
+   holds the slots of a *span* of 2 to 32 frames of 7.5 s. The Gateway chooses the length again for
    each Beacon: the shortest span that its limit allows and that has a slot for every sample known
-   to be due. The sample times come from one byte in each DATA packet. Within the span the
-   slots follow the announced times, every Client gets a slot within a proven number of Beacons, and
-   the SF of each slot follows the losses of the link.
+   to be due. If no span has that many, entries may repeat, and it takes the table with the most
+   slots per squared length. The sample times come from one byte in each DATA packet. Every Client gets a
+   slot within a proven number of Beacons, and the SF of each slot follows the losses of the link.
 2. **What the limit costs.** For a given transmit share we calculate how many slots a Beacon can pay
    for and which span is the shortest, prove a bound on the wait, and give a lower bound on the age that
    holds for every schedule. The bound shows how much any other design could still gain.
@@ -126,12 +126,12 @@ listed.
 ### What we do not claim
 
 None of the parts is new. Slots for several periods in one control packet [10], [39], [48],
-contention in slots that nobody owns [40], [41], [51], one packet that acknowledges many [8], [9], [11],
+a grant that repeats [21], [60], [61], a slot only when the next packet is expected [59], contention in slots that nobody owns [40], [41], [51], one packet that acknowledges many [8], [9], [11],
 [29], the newest sample first [45], a node that announces its next packet [7] or its period [10], an
 index of age and probability [2], [6], [37], and an SF threshold that moves with the losses [14], [38] all
 have earlier sources. The airtime account that stays within its limit across resets is a token
 bucket that starts empty. The index of [Section 5](#who-gets-a-slot) is a heuristic, and the study shows
-that it matters only for irregular samples. The design is not the best one everywhere, and
+that it changes the age by at most 2 % against the order of the due times. The design is not the best one everywhere, and
 [Section 9](#9-results) says where a calendar is better. Nothing is claimed about its performance on air.
 
 ### Comparison with earlier designs
@@ -147,6 +147,7 @@ that it matters only for irregular samples. The design is not the best one every
 | Nico [40] | One module for each channel, two built | A node that asked, for up to 15 cycles. The others share the first 216 s. | Fixed for each module, or the best one for the node | LoRaWAN, each packet | Beacon encrypted with a network key | Yes |
 | DSME-LoRa [39] | Yes, nodes with a common transceiver | A node that asked | One setting | Each packet, optional | Security of the standard, use not checked | Yes |
 | Haxhibeqiri et al. [10] | No | Known period, first come, first served | LoRaWAN | None found | LoRaWAN, none found for the schedule | No, simulation |
+| Liu et al. [21] | No, 8 channels | Every node, each $`2^k`$-th frame | Fixed | None | LoRaWAN | Yes, 20 nodes |
 | J. Li [51] | Not checked | Periodic nodes. The others compete for slots that nobody owns. | Not checked | None in the abstract | Not checked | No, simulation |
 | RT-LoRa [41] | No | Every periodic node in every superframe | From the beacons | Group, no repeat | Not checked | No, simulation |
 | LoRaHART [8] | No | Known periods | One step up for a repeat | Group bitmap | None found | Yes, 40 nodes |
@@ -162,10 +163,11 @@ after [8]. Of [51] only the abstract was read.
 | LoRaWAN Class B [34] | 128 s, downlinks only | Constant | ALOHA uplinks |
 | Nico [40] | A cycle of 240 s | Constant, about twice the 115.5 s that a node must wait at 1 % | First 216 s of the cycle |
 | Haxhibeqiri et al. [10] | All slots of one node until its next synchronization | Clock accuracy or a period that the node asks for | Synchronization requests |
+| Liu et al. [21] | All slots of one node until a new allocation | Not limited | None |
 | DSME-LoRa [39] | A beacon interval of $`2^{BO-MO}`$ multisuperframes | Constant, set at the start | Contention period |
 | J. Li [51] | A superframe of several multiframes | Not checked | Slots that nobody owns |
 | Power-line beacon [48] | The current and later beacon periods, number given in the beacon | Chosen by the coordinator, rule not looked up | CSMA in time that is not allocated |
-| This work | 15 to 120 s | Airtime left at the Gateway and announced samples | Free end of each frame, SF9 |
+| This work | 2 to 32 frames, 15 to 240 s | Airtime left at the Gateway and announced samples | Free end of each frame, SF9 |
 
 **Table 1.** Earlier designs, and how long one control packet is valid.
 
@@ -251,6 +253,20 @@ the same as ours, the duty cycle of the gateway. Their schedule is computed once
 node and request. Ours is computed for the whole network before each Beacon and uses the
 newest announcement of each Client.
 
+**One grant for several slots.** An entry of our Beacon can give a slot in every *k*-th frame.
+Cellular networks have done this for a long time, for the same reason. In LTE one grant
+keeps its resources for the periodic packets of a voice call [60], and a proposal for IEEE
+802.16 groups users with the same allocation period to shrink the map in each frame [61].
+Without a central scheduler the price is known as well: in 5G vehicle links two users that
+collide keep colliding, and new grants can give younger data than persistent ones even for
+periodic messages [62]. In Wi-Fi an access point agrees on wake times with each
+station, and Busacca et al. [63] place them under an age constraint. On LoRaWAN, Liu et al. [21]
+give each device a slot in every $`2^k`$-th frame, with a concentrator, a separate radio
+for synchronization and no acknowledgment. In these works an allocation holds until it is
+changed. Ours ends with the span, so a lost Beacon cannot leave a Client with an old slot. The new
+question is when a repeat is worth its bits: only when the limit of the Gateway leaves too
+few Beacons ([Section 9](#rq3-parts)).
+
 **Reserved slots and open access.** The combination of both on a single-channel LoRa
 gateway is known as well. Nico [40] divides a cycle of 240 s into 216 s in which every node
 may send and 12 slots for nodes that asked for one. A reservation is valid for at most 15
@@ -270,7 +286,10 @@ the nodes by event state and distance and sends the slot map of the next frame i
 beacon. The other nodes share the remaining slots in turn. It uses neither the age of the data nor
 the time of the next sample. We found no wait bound, no acknowledgment and no transmit-time limit for
 the gateway in the text. A node that sends the time of its next packet is known from MRMAC [7], and a node
-that states its period from [10]. In [43] a request can travel in a data packet. Such a
+that states its period from [10]. An access point can also estimate it. In IEEE 802.11ah, Tian et
+al. [59] derive the interval and the next packet of each station from its earlier packets and give a slot only in the
+beacon intervals in which a packet is due. Zhao and Kadota [64] estimate the time stamps of the samples at a 5G base
+station. In [43] a request can travel in a data packet. Such a
 request reports a packet that already waits. Our byte gives the time of a sample that does
 not exist yet, so the Gateway can place the slot after it. This helps only if the Client
 knows that time.
@@ -428,8 +447,6 @@ J=\frac{1}{N}\sum_{i=1}^{N}\frac{1}{\lvert\mathcal{T}_i\rvert}\int_{\mathcal{T}_
 
 $`\mathcal{T}_i`$ is the time in which Client $`i`$ has power, because a Client
 without power has no data to deliver. At power-on its age starts again from zero.
-A second measure without this reset is given in [Section 9](#9-results) and in the
-[archived results](EXPERIMENTS.md).
 
 For a periodic source whose samples all arrive after a mean delay $`d_i`$, the
 age is
@@ -659,7 +676,7 @@ A *schedule* is any causal rule for who sends when and at which SF. It may know 
 
 - **A1.** A Client sends at most one packet in a frame.
 - **A2.** A packet arrives with probability at most $`p_s(M+Z)`$, the reception curve of the model at the link margin $`M`$. $`Z`$ is standard normal, drawn for each Client and 15 s. Given $`Z`$, packets are independent.
-- **A3.** At 1 % each Client keeps the airtime account above.
+- **A3.** Under a limit each Client keeps the airtime account above.
 
 **Proposition 4 (bound).** For given sample, power and blockage times, every schedule with A1 to A3 and all prices $`\mu_i\ge0`$,
 
@@ -686,7 +703,7 @@ Geometric means over seeds 61 to 65, in brackets the ratio to the bound. All arm
 
 With permanent power the bound is hardly above the floor 0.5 of (5). Blockage adds 0.24 to 0.28, which no schedule can recover. At 1 % the span is 11 to 23 % above the bound. With 16 Clients the calendar is as good or slightly better. "Greedy" knows each result at once and has no collisions. It stays within 3 % of the bound, so the bound is nearly tight for a network without a Gateway.
 
-*Limits:* the limit on the Gateway does not enter, since ALOHA needs no Beacon. How much of the gap a real Gateway could close is unknown. The values need the fading and seeds of the model. No arm was below the bound in 120 runs; the smallest ratio was 1.03. For the Client with the hardest limit among 16 a second program gave 0.6350, the bound 0.6346.
+*Limits:* the limit on the Gateway does not enter, since ALOHA needs no Beacon. How much of the gap a real Gateway could close is unknown. The values need the fading and seeds of the model. No arm was below the bound in 325 runs; the smallest ratio was 1.02. For the Client with the hardest limit among 16 a second program gave 0.6350, the bound 0.6346.
 
 ### Reserved open slots
 
@@ -739,9 +756,9 @@ Beacon, and each acknowledgment belongs to one attempt: a table slot, or the fra
 keeps the data young and the others complete the history.
 
 The stock firmware keeps eight records in flash. It removes a record only after its acknowledgment, all acknowledged ones
-in one write, and refuses a new sample while eight records wait. An application can choose a queue in RAM instead, which
-holds eight records and drops the oldest. After an outage the number of the newest record is far ahead of the older ones, so the
-Gateway keeps a second window of record numbers to recognize their repeats.
+in one write, and refuses a new sample while eight records wait. Without flash a Client keeps one record in RAM, and a
+new sample replaces it. After an outage the number of the newest record is far ahead of the older ones, so the
+Gateway keeps four windows of record numbers for each Client to recognize their repeats.
 
 - **Beacon.** An ECDSA P-256 signature covers the generation, the session
   number, the header and the body. A Client accepts a Beacon only if its session
@@ -1352,3 +1369,9 @@ work.
 56. LoRa Alliance, *LoRaWAN L2 1.0.4 Specification*, 2020. [Text](https://lora-alliance.org/wp-content/uploads/2021/11/LoRaWAN-Link-Layer-Specification-v1.0.4.pdf). Table 56 and its text read.
 57. R. L. Cruz, "A Calculus for Network Delay, Part I: Network Elements in Isolation," *IEEE Trans. Inf. Theory*, vol. 37, no. 1, pp. 114–131, Jan. 1991. [DOI](https://doi.org/10.1109/18.61109). Record only.
 58. A. Munari, "On the Value of Retransmissions for Age of Information in Random Access Networks without Feedback," in *Proc. IEEE Global Commun. Conf. (GLOBECOM)*, 2022, pp. 4964–4970. [DOI](https://doi.org/10.1109/GLOBECOM48099.2022.10001019). Open copy [arXiv:2205.15077](https://arxiv.org/abs/2205.15077). Read in part.
+59. L. Tian, E. Khorov, S. Latré, and J. Famaey, "Real-Time Station Grouping under Dynamic Traffic for IEEE 802.11ah," *Sensors*, vol. 17, no. 7, Art. no. 1559, 2017. [DOI](https://doi.org/10.3390/s17071559). Read in part.
+60. D. Jiang, H. Wang, E. Malkamäki, and E. Tuomaala, "Principle and Performance of Semi-Persistent Scheduling for VoIP in LTE System," in *Proc. Int. Conf. Wireless Commun., Netw. Mobile Comput. (WiCOM)*, 2007, pp. 2861–2864. [DOI](https://doi.org/10.1109/WICOM.2007.710). Record only.
+61. J. Moon et al., "Persistent Allocation Method for Reducing MAP Overhead," IEEE 802.16 Broadband Wireless Access Working Group, contribution C802.16maint-08/009, Jan. 2008. [Text](https://grouper.ieee.org/groups/802/16/maint/contrib/C80216maint-08_009.pdf). Read in part. A proposal, not the standard.
+62. A. Rolich, M. Yildiz, I. Turcanu, A. Vinel, and A. Baiocchi, "Rethinking Persistent Scheduling in 5G New Radio Vehicle-to-Everything Sidelink Communications," *IEEE Access*, vol. 13, pp. 164065–164083, 2025. [DOI](https://doi.org/10.1109/ACCESS.2025.3611486). [Open copy](https://publikationen.bibliothek.kit.edu/1000186143/168546968). Read in part.
+63. F. Busacca, C. Puligheddu, F. Raviglione, R. Rusca, C. Casetti, C. F. Chiasserini, and S. Palazzo, "Target Wake Time Scheduling for Time-Sensitive and Energy-Efficient Wi-Fi Networks," *IEEE Trans. Mobile Comput.*, vol. 25, no. 3, pp. 3469–3487, Mar. 2026. [DOI](https://doi.org/10.1109/TMC.2025.3617324). Open copy [arXiv:2509.26245](https://arxiv.org/abs/2509.26245). Abstract only.
+64. Z. Zhao and I. Kadota, "Toward Practical Age-of-Information Scheduling in 5G Cellular," 2026. Preprint [arXiv:2605.13012](https://arxiv.org/abs/2605.13012). Abstract and introduction read.

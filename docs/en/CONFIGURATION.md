@@ -146,10 +146,8 @@ bound. A larger ceiling puts fewer slots in a frame. The
 
 <img src="../research/figures/firmware-memory.svg" alt="Internal SRAM, static data and flash of the default image, from the linker output" width="100%">
 
-Local builds of the Adaptive and Rotation images from firmware source at `513e6da` both use
-62,560 B of static RAM and 474,868 B of flash. The RAM exceeds the CI budget by 1,120 B.
-The figure shows the historical wire-v8 image, with 51,960 B and 460,780 B.
-[Wire-v8 build](../../logs/build/iteration-089-check3-build.log)
+The Adaptive and the Rotation image both use 61,288 B of static RAM and 475,020 B of flash.
+[Build](../../logs/build/iteration-090-build.log) Only 152 B are left below the CI limit for RAM.
 The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
 heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on

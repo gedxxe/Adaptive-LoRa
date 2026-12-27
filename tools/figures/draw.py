@@ -9,7 +9,6 @@ come from the linker output of the default build, named at MEMORY below.
 """
 import csv
 import math
-import statistics
 import sys
 from pathlib import Path
 
@@ -18,21 +17,21 @@ import lora_airtime  # noqa: E402
 import model_beacon_frame as beacon  # noqa: E402
 import model_span_frame as span  # noqa: E402
 
-from tools import v8_tables  # noqa: E402
+from tools import v9_tables  # noqa: E402
 
 from .ieee import GROUPS, INK, ROOT, PAPER, RULE, SOFT, Figure, width  # noqa: E402
 
-# Default image heltec_wifi_lora_32_V3_secure at commit 66c787d, firmware 0.4.0-alpha.1.
+# Default image heltec_wifi_lora_32_V3_secure at commit a861e11, firmware 0.4.0-alpha.1.
 # Sections: xtensa-esp32s3-elf-size -A firmware.elf. Members of the runtime object:
 # xtensa-esp32s3-elf-gdb -batch -ex "ptype /o '(anonymous namespace)::runtime'" firmware.elf.
-# Flash use: logs/build/iteration-089-check3-build.log.
+# Flash use: logs/build/iteration-090-build.log.
 MEMORY = {
     "sram": 512 * 1024, "icache": 16 * 1024, "dcache": 32 * 1024,
-    "iram": 64000, "iram_sram0": 16384, "data": 14776, "bss": 37184,
-    "runtime": 30584,
-    "members": (("Radio link: slots, state of 128 Clients", 9456), ("Serial log queue, 16 lines", 10296),
-                ("Gateway record filter", 3112), ("Security records", 2428), ("Airtime accountant, radio driver", 2376),
-                ("Client queue and flash store", 752 + 604), ("Radio and display drivers", 552 + 400)),
+    "iram": 64000, "iram_sram0": 16384, "data": 14776, "bss": 46512,
+    "runtime": 39912,
+    "members": (("Radio link: slots, state of 128 Clients", 13552), ("Serial log queue, 16 lines", 10296),
+                ("Gateway record filter", 8240), ("Security records", 2428), ("Airtime accountant, radio driver", 2440),
+                ("Client queue and flash store", 792 + 604), ("Radio and display drivers", 552 + 400)),
 }
 
 
@@ -260,66 +259,64 @@ def airtime():
 
 
 def results():
-    """Mean age of four designs in the planned study, from the archived runs."""
-    rows = v8_tables.load()
-    seeds = sorted({seed for _, _, seed in rows})
+    """Age ratio of the adaptive schedule to four designs over the limit, from the archived run."""
+    f = Figure("adaptive-results", 1200, 470, "Where the adaptive schedule has the younger data",
+               "Age with the adaptive schedule divided by the age with another design, for 16, 64 and 128 Clients and seven transmit-time limits (MODEL, 40 seeds). "
+               "Below 1 the adaptive schedule has the younger data. With a limit of 0.5 % the calendar is younger, with 64 or 128 Clients and 1 % or more it is older. "
+               "The calendar and ALOHA have their best setting for each limit and send without acknowledgment.")
+    top, bottom, low, high, wide, gap = 74, 372, 0.5, 1.2, 340, 34
+    y = lambda ratio: bottom - (bottom - top) * (ratio - low) / (high - low)
+    styles = {"calendar": ("Calendar", "#1f64b5", None), "even-calendar": ("Calendar, equal slots", "#1f64b5", "6 4"),
+              "aloha": ("ALOHA", "#12784f", None), "slotted": ("Slotted ALOHA", "#b9501c", "2 4")}
 
-    def mean(cell, arm):
-        if arm == "younger-v7":
-            arm = v8_tables.younger_v7(rows, cell, seeds)
-        return statistics.fmean(rows[cell, arm, seed]["age/T"] for seed in seeds)
-
-    f = Figure("adaptive-results", 1200, 500, "Mean age of the data in the planned study",
-               "Mean normalized age in 15 of the 26 scenarios (MODEL, 40 seeds, logarithmic scale, lower is better). The dashed line is the floor "
-               "of 0.5 for periodic reports. Fixed TDMA and ALOHA have their best setting for each scenario and send without acknowledgment.")
-    left, top, bottom, low, high = 96, 56, 420, 0.4, 100.0
-    y = lambda age: bottom - (bottom - top) * math.log(age / low) / math.log(high / low)
-    group, step = 220, 60
-    f.line([(left, y(0.5)), (1190, y(0.5))], SOFT, 1.0, "5 4")
-    for tick in (0.5, 1, 2, 5, 10, 20, 50, 100):
-        f.line([(left - 6, y(tick)), (left, y(tick))])
-        if tick != 0.5:
-            f.parts.append(f'<line x1="{left}" y1="{y(tick):.1f}" x2="1190" y2="{y(tick):.1f}" stroke="#e2e2e2" stroke-width="0.8"/>')
-        f.text(left - 10, y(tick) + 5, f"{tick:g}", 16, anchor="end")
-    f.text(24, (top + bottom) / 2, "Mean age (reporting periods)", 17, anchor="middle", rotate=-90)
-    f.line([(left, top), (left, bottom), (1190, bottom)])
-
-    def mark(kind, cx, cy):
-        fill, edge = {"adaptive": ("#1f64b5", "#1f64b5"), "fixed-tdma": (PAPER, INK), "aloha": ("#cdeedd", "#12784f"),
-                      "younger-v7": ("#fcdfd0", "#b9501c")}[kind]
-        style = f'fill="{fill}" stroke="{edge}" stroke-width="1.4"'
-        if kind == "adaptive":
-            f.parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="7" {style}/>')
+    def mark(arm, cx, cy):
+        edge = styles[arm][1]
+        fill = edge if arm == "calendar" else PAPER
+        if arm.endswith("calendar"):
+            f.parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5" fill="{fill}" stroke="{edge}" stroke-width="1.6"/>')
             return
-        corners = {"fixed-tdma": ((0, -8), (8, 0), (0, 8), (-8, 0)), "aloha": ((0, -8), (8, 6), (-8, 6)),
-                   "younger-v7": ((-6.5, -6.5), (6.5, -6.5), (6.5, 6.5), (-6.5, 6.5))}[kind]
+        corners = ((0, -6), (6, 5), (-6, 5)) if arm == "aloha" else ((-5, -5), (5, -5), (5, 5), (-5, 5))
         points = " ".join(f"{cx + dx:.1f},{cy + dy:.1f}" for dx, dy in corners)
-        f.parts.append(f'<polygon points="{points}" {style}/>')
+        f.parts.append(f'<polygon points="{points}" fill="{fill}" stroke="{edge}" stroke-width="1.6"/>')
 
-    kinds = (("on", "All Clients on"), ("half", "On and off"), ("weak", "Weak links"), ("duty-on", "1 %, all on"), ("duty", "1 %, on and off"))
-    for g, (kind, name) in enumerate(kinds):
-        middle = left + group * (g + 0.5)
-        f.text(middle, bottom + 56, name, 17, bold=True, anchor="middle")
-        if g:
-            f.line([(left + group * g, top), (left + group * g, bottom)], RULE, 0.8, "2 4")
-        for n, clients in enumerate((16, 64, 128)):
-            cx = middle + (n - 1) * step
-            f.text(cx, bottom + 26, f"{clients}", 16, anchor="middle")
-            for arm in ("younger-v7", "aloha", "fixed-tdma", "adaptive"):
-                mark(arm, cx + {"fixed-tdma": -9, "adaptive": 9}.get(arm, 0), y(mean(f"{clients}-{kind}", arm)))
-    f.text(left - 10, bottom + 26, "Clients", 16, anchor="end")
-    x = left + 20
-    for arm, name in (("adaptive", "Adaptive Mode, wire v8"), ("fixed-tdma", "Fixed TDMA"), ("aloha", "ALOHA"), ("younger-v7", "younger wire v7 mode")):
-        mark(arm, x, 24)
-        f.text(x + 16, 30, name, 17)
-        x += 60 + width(name, 17)
+    for n, clients in enumerate(v9_tables.CLIENTS):
+        left = 92 + n * (wide + gap)
+        x = lambda i: left + 28 + i * (wide - 56) / (len(v9_tables.LIMITS) - 1)
+        f.text(left + wide / 2, top - 14, f"({'abc'[n]}) {clients} Clients", 17, bold=True, anchor="middle")
+        for tick in (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2):
+            f.parts.append(f'<line x1="{left}" y1="{y(tick):.1f}" x2="{left + wide}" y2="{y(tick):.1f}" stroke="{INK if tick == 1.0 else "#e2e2e2"}" '
+                           f'stroke-width="{1.4 if tick == 1.0 else 0.8}"/>')
+            if not n:
+                f.text(left - 10, y(tick) + 5, f"{tick:.1f}", 15, anchor="end")
+        f.line([(left, top), (left, bottom), (left + wide, bottom)])
+        for i, name in enumerate(v9_tables.LIMITS.values()):
+            f.line([(x(i), bottom), (x(i), bottom + 6)])
+            f.text(x(i), bottom + 23, name.replace("No limit", "none").replace(" %", ""), 15, anchor="middle")
+        for arm in ("slotted", "aloha", "even-calendar", "calendar"):
+            values = [v9_tables.pooled([f"{clients}-{limit}"], arm) for limit in v9_tables.LIMITS]
+            colour, dash = styles[arm][1:]
+            f.line([(x(i), y(v[0])) for i, v in enumerate(values)], colour, 1.8, dash)
+            for i, (mean, lower, upper) in enumerate(values):
+                if arm == "calendar":
+                    f.line([(x(i), y(lower)), (x(i), y(upper))], colour, 1.4)
+                mark(arm, x(i), y(mean))
+    f.text(92 + 1.5 * wide + gap, bottom + 50, "Transmit-time limit, % of each hour", 16, anchor="middle")
+    f.text(30, (top + bottom) / 2, "Age, adaptive / other design", 16, anchor="middle", rotate=-90)
+    f.text(102, y(1.15) + 5, "other design younger", 14, SOFT)
+    f.text(102, y(0.55) + 5, "adaptive younger", 14, SOFT)
+    at = 110
+    for arm, (name, colour, dash) in styles.items():
+        f.line([(at, 24), (at + 40, 24)], colour, 1.8, dash)
+        mark(arm, at + 20, 24)
+        f.text(at + 50, 29, name, 16)
+        at += 90 + width(name, 16)
     f.save()
 
 
 def memory():
     m = MEMORY
     heap = m["sram"] - m["icache"] - m["dcache"] - m["iram"] - m["data"] - m["bss"]
-    assert heap == 359176 and sum(size for _, size in m["members"]) < m["runtime"]
+    assert heap == 349848 and sum(size for _, size in m["members"]) < m["runtime"]
     with (ROOT / "partitions.csv").open(encoding="utf-8") as file:
         table = [[c.strip() for c in row] for row in csv.reader(line for line in file if not line.startswith("#"))]
     parts = {row[0]: (int(row[3], 16), int(row[4], 16)) for row in table}
@@ -327,7 +324,7 @@ def memory():
 
     f = Figure("firmware-memory", 1200, 640, "Memory of the firmware image",
                "Memory of the default image, firmware 0.4.0-alpha.1. (a) Internal SRAM, 512 KiB, to scale. (b) Static data, to scale. Parts 1 to 8 are "
-               "the runtime object of 30\u2009584 B, which holds every buffer of the application. (c) Flash, 8 MiB, not to scale. Sizes in (a) and (b) come from the linker. "
+               "the runtime object of 39\u2009912 B, which holds every buffer of the application. (c) Flash, 8 MiB, not to scale. Sizes in (a) and (b) come from the linker. "
                "How much of the heap region is used at run time is NOT MEASURED.")
     f.text(20, 26, "(a) Internal SRAM", 18, bold=True)
     x0, w = 20, 1160
@@ -373,7 +370,7 @@ def memory():
     # (c) flash
     f.text(20, 402, "(c) Flash", 18, bold=True)
     names = (("Bootloader", "partition table", None, "grey", 128), ("nvs", "Arduino core", "nvs", "grey", 92), ("otadata", "", "otadata", "grey", 76),
-             ("app0", "firmware, 460 780 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
+             ("app0", "firmware, 475 020 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
              ("alora_nvs", "role, keys, session", "alora_nvs", "green", 164), ("alora_fifo", "8 records, 64 sectors", "alora_fifo", "green", 188),
              ("coredump", "disabled", "coredump", "grey", 96))
     x = x0
