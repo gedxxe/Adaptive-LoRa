@@ -499,9 +499,8 @@ void FirmwareRuntime::loop() {
             link_->update(appNow, event, !rebootPending_);
         } else {
             link_->update(appNow, event, !rebootPending_);
-            if (safeToWriteDelivery()) {
-                queue_->pump(payload_, static_cast<uint64_t>(esp_timer_get_time()));
-            }
+            const auto mayWrite = safeToWriteDelivery();
+            queue_->pump(payload_, static_cast<uint64_t>(esp_timer_get_time()), mayWrite);
             queueSample(static_cast<uint64_t>(esp_timer_get_time()));
         }
     } else if (deliveryQueue_ && !loadError_) queueSample(appNow);

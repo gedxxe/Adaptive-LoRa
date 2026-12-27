@@ -559,6 +559,71 @@ void durable_head_cannot_advance_until_remove_is_committed() {
     }
 }
 
+void durable_ack_hands_off_inside_read_only_window() {
+    MemoryRecordStore store;
+    store.limit = 3;
+    const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 3, OverflowRule::REJECT_NEW, 0, true);
+    PayloadQueue q;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(q.begin(config, 32, 100, &store));
+    submitByte(q, 1);
+    submitByte(q, 2);
+    q.pump(port, 1, false);
+    finish(port, PayloadResult::ACCEPTED);
+    q.pump(port, 2, false);
+    TEST_ASSERT_TRUE(port.pending());
+    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port, kRecordHeaderBytes));
+    TEST_ASSERT_EQUAL_UINT(0, store.pops);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(q, 3)));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(q, 4)));
+
+    store.failNextPop = true;
+    q.pump(port, 3);
+    TEST_ASSERT_EQUAL_UINT32(1, q.counters().storeErrors);
+    finish(port, PayloadResult::ACCEPTED);
+    q.pump(port, 4, false);
+    TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
+    TEST_ASSERT_EQUAL_UINT(3, store.records.size());
+
+    // A reset before the pop restores exactly the acknowledged prefix and its identity.
+    PayloadQueue restored;
+    PayloadPort afterReset;
+    TEST_ASSERT_TRUE(restored.begin(config, 32, 200, &store));
+    restored.pump(afterReset, 5, false);
+    TEST_ASSERT_EQUAL_UINT32(100, get32(PayloadPortTestAccess::bytes(afterReset)));
+    TEST_ASSERT_EQUAL_UINT16(0, get16(PayloadPortTestAccess::bytes(afterReset) + 4));
+
+    q.pump(port, 3 + kAdaptivePeriodUs - 1);
+    TEST_ASSERT_EQUAL_UINT(0, store.pops);
+    q.pump(port, 3 + kAdaptivePeriodUs);
+    q.pump(port, 4 + kAdaptivePeriodUs);
+    TEST_ASSERT_EQUAL_UINT(2, store.pops);
+    TEST_ASSERT_EQUAL_UINT8(3, store.records.front().bytes[kRecordHeaderBytes]);
+    TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
+    finish(port, PayloadResult::ACCEPTED);
+    q.pump(port, 5 + kAdaptivePeriodUs);
+    TEST_ASSERT_TRUE(store.records.empty());
+    assertAccounting(q);
+}
+
+void durable_handoff_preserves_the_gateway_duplicate_window() {
+    MemoryRecordStore store;
+    PayloadQueue q;
+    PayloadPort port;
+    const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 0, true);
+    TEST_ASSERT_TRUE(q.begin(config, 32, 100, &store));
+    submitByte(q, 1);
+    for (unsigned i = 1; i < kRecordWindow; ++i) q.skipSample();
+    submitByte(q, 2);
+    q.pump(port, 1, false);
+    finish(port, PayloadResult::ACCEPTED);
+    q.pump(port, 2, false);
+    TEST_ASSERT_FALSE(port.pending());
+    q.pump(port, 3);
+    TEST_ASSERT_TRUE(port.pending());
+    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port, kRecordHeaderBytes));
+}
+
 void shrinking_capacity_must_not_hide_durable_records() {
     MemoryRecordStore store;
     PayloadQueue q;
@@ -1281,6 +1346,8 @@ int main() {
     RUN_TEST(store_and_forward_survives_power_loss);
     RUN_TEST(store_failures_are_reported_never_hidden);
     RUN_TEST(durable_head_cannot_advance_until_remove_is_committed);
+    RUN_TEST(durable_ack_hands_off_inside_read_only_window);
+    RUN_TEST(durable_handoff_preserves_the_gateway_duplicate_window);
     RUN_TEST(shrinking_capacity_must_not_hide_durable_records);
     RUN_TEST(unframed_queue_and_port_refuse_empty_records);
     RUN_TEST(empty_unframed_record_cannot_be_restored);
