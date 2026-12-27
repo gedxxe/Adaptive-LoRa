@@ -316,9 +316,9 @@ conditions have to hold:
 ```
 
 $`f`$ is the share of the 15 s grid on which a Beacon is sent. It is 1 without a
-transmit-time limit. At 1 % the Gateway can send 34.3 full Beacons in an hour,
-one in 105 s, so $`f=1/7`$. That is up to 1,097 slots in an hour, while the
-earlier format reached about 27.
+transmit-time limit. At 1 % the Gateway can send a Beacon with 32 slots every 105 s,
+so $`f=1/7`$. In the long run that is 34.3 Beacons and 1,097 slots in an hour, while
+the earlier format reached about 27. A single hour can hold 35 of these Beacons.
 
 ### Objective
 
@@ -419,9 +419,13 @@ sent frame serves at least the first $`c`$ of the group. The Client is therefore
 served not later than in the $`\lceil N/c\rceil`$-th frame of the group, which is
 frame $`W+\lceil N/c\rceil=2W`$ of its wait. ∎
 
-With 32 B, $`c=13`$, and 128 Clients give $`2W=20`$ frames, 5 min without a
-transmit-time limit and 35 min at 1 %. The bound covers slots and not deliveries.
-It does not use the estimates.
+With 32 B, $`c=13`$, and 128 Clients give $`2W=20`$ sent frames. The time follows from
+the spacing of the frames. Without a transmit-time limit it is 5 min when every frame
+is sent. At 1 % the spacing in (7) is 105 s after a Beacon with 32 slots and no echo,
+which gives 35 min, and 135 s after the largest Beacon of 237 B and 1.168 s, which gives
+45 min. The airtime account can defer a Beacon further, so under a limit the bound is
+proven in sent frames and not in seconds. It covers slots and not deliveries. It does
+not use the estimates.
 
 ### Spacing of the Beacons
 
@@ -672,10 +676,12 @@ transmits a quarter of the time of the earlier format. In the scenarios with
 power loss the share cannot reach 100 %, because samples whose time falls into a
 power loss count as not delivered. At 1 % with 128 Clients all designs lose more than half of the
 samples, since condition (3) is not met: the Clients take 1,944 samples in an hour,
-and at most 1,097 slots exist.
+and a mean hour has at most 1,097 slots.
 
 The longest wait of any Client for a slot was 180 s without a limit and 1,200 s at
-1 %, below the bounds of 300 s and 2,100 s from Section 5.
+1 %. For 128 Clients the bound of Section 5 is 20 sent frames, which is 300 s without
+a limit. At 1 % it is 2,100 s when a Beacon goes out every 105 s, and 2,700 s at the
+spacing of the largest Beacon.
 
 ### RQ3. Parts
 
