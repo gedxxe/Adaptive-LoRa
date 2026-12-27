@@ -107,8 +107,8 @@ setting for all.
 - **Without a transmit-time limit** the data are younger than with both simple methods in 19
   of 20 scenarios. A fixed calendar that knows the links is 1.01 to 1.26 times as old, and
   3.18 and 4.31 times with 128 Clients and a queue of eight records. ALOHA is 1.13 to 2.24
-  times as old. With drifting links both comparisons are inconclusive, and with other seeds
-  both methods were younger.
+  times as old. With drifting links both comparisons are inconclusive, and in a check with
+  40 other seeds both methods were younger.
 - **It does not win** at a limit of 1 %. The fixed calendar is younger in all six scenarios,
   at 0.67 to 0.89 times the age, mostly because it can use slots between sync Beacons. ALOHA
   is younger in four of the six, at 0.86 to 0.99 times. With 128 Clients all on the calendar

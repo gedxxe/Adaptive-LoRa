@@ -482,12 +482,12 @@ NOT MEASURED. With exact thresholds it costs up to 10.2 % in age.
 ### 2026-12-27 amendment to ADR-112 after the fifth study
 
 The fifth study gives fixed TDMA and ALOHA their best setting for each scenario (ERR-215).
-Adaptive Mode stays the default, because it confirms each record, needs no known links and
+Adaptive Mode stays the default, because it confirms each record that arrives, needs no known links and
 is never older than Rotation Mode, the only other mode of the firmware on wire v8, with
 the age of the plan. Without a transmit-time limit it is younger than
 both in 19 of 20 scenarios. With drifting links there is no proven advantage. At 1 % fixed
 TDMA is younger in all six scenarios and ALOHA in four. So ALOHA with drifting links, named
-in the amendment above, is no longer the only case against ALOHA. With exact thresholds the
+in the amendment above, is no longer the only case where ALOHA is younger. With exact thresholds the
 correction costs up to 10.3 % in age.
 
 [Plan](../../tools/v8_study.py) · [MODEL report](../../logs/test/iteration-089-wire-v8-v5-report.txt).

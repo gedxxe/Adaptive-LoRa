@@ -25,8 +25,8 @@ Mode. Rotation on wire v8 was at most 1.78 times as old with the newest-record q
 most of this gain comes from the frame, the pacing and the SF rule. Without a transmit-time
 limit Adaptive Mode was younger than both baselines in 19 of 20 scenarios. The calendar was
 1.01 to 1.26 times as old, and 3.18 and 4.31 times with 128 Clients and a queue. ALOHA was
-1.13 to 2.24 times as old. With drifting links both comparisons are inconclusive, and with
-other seeds both baselines were younger. At a limit of 1 % simpler methods gave the younger
+1.13 to 2.24 times as old. With drifting links both comparisons are inconclusive, and in
+a check with 40 other seeds both baselines were younger. At a limit of 1 % simpler methods gave the younger
 data: the calendar in all six scenarios, at 0.67 to 0.89 times the age, and ALOHA in four,
 at 0.86 to 0.99 times. Neither confirms a delivery. Of the six planned hypotheses three were
 supported and three were refuted. Performance on air is NOT MEASURED.
@@ -128,7 +128,7 @@ No result here has the last two classes.
 The parts do not help everywhere. [Section 8](#8-results) shows that the schedule adds
 little with 16 Clients, that the learned report rate alone is often no better than a
 rotation, that the SF rule costs a little age when the links are known and stable, that a fixed
-SF with more margin can replace it on drifting links, and that under a limit of 1 % a fixed
+calendar with more SF margin keeps up with it on drifting links, and that under a limit of 1 % a fixed
 calendar gives younger data, and in four of six scenarios ALOHA does too.
 
 We found no other LoRa network with one half-duplex radio at the gateway in which a new
@@ -575,12 +575,12 @@ thresholds. This choice favors the design: over all 26 scenarios the correction 
 data slightly older, and this part of `H5` would fail ([Table 6](#rq3-parts)). The ablation
 arm with the wire-v7 SF rule, which cannot work without Requests, was replaced. The drift of
 the links was lowered from 2 to 0.5 dB per square root of an hour, and the reason is not
-recorded. The lower drift favors the design against ALOHA. Against the calendar the check
-below shows no clear effect. We checked this after the fifth run with
-40 other seeds, 101 to 140, and with baselines tuned for each drift. ALOHA was 0.82 [0.71,
-0.95] times as old at 0.5 dB and 0.71 [0.67, 0.77] times at 2 dB. The calendar was 0.79
-[0.71, 0.89] and 0.83 [0.80, 0.86] times as old, and in seconds 0.97 [0.92, 1.03] and 0.92
-[0.90, 0.94] times. [Rows](../../logs/test/iteration-089-wire-v8-v5-drift.csv)
+recorded. We checked its effect after the fifth run with 40 other seeds, 101 to 140,
+and with baselines tuned for each drift. In seconds ALOHA was 1.23 [1.14, 1.32] times as old
+at 0.5 dB and 0.90 [0.89, 0.93] times at 2 dB, so the lower drift favors the design there. In
+the normalized age the effect is not clear: ALOHA had 0.82 [0.71, 0.95] and 0.71 [0.67, 0.77]
+times the age. For the calendar it is not clear in either measure: 0.79 [0.71, 0.89] and 0.83
+[0.80, 0.86] times the age, and in seconds 0.97 [0.92, 1.03] and 0.92 [0.90, 0.94] times. [Rows](../../logs/test/iteration-089-wire-v8-v5-drift.csv)
 
 - **Clients.** 16, 64 or 128. A Client reports every 60 s with probability 0.2
   and every 900 s otherwise, periodically with a random phase, 32 B each. One
@@ -821,7 +821,8 @@ In the second planned measure it keeps rising through the power loss. With 128 C
 1 % that go on and off, Rotation Mode on wire v8 is then younger than Adaptive Mode, 0.977
 [0.969, 0.984], and ALOHA stays younger, 0.879 [0.870, 0.888]. With drifting links the fixed
 calendar is clearly younger, 0.822 [0.703, 0.961]. It is no longer clearly older with 128
-weak links, 0.985 [0.964, 1.005], or with random reports, 0.995 [0.983, 1.007]. One
+weak links, 0.985 [0.964, 1.005], with random reports, 0.995 [0.983, 1.007], or with 16
+Clients without a limit that go on and off, 1.012 [0.988, 1.036], or have weak links, 1.017 [0.990, 1.044]. One
 comparison turns in favor of Adaptive Mode: with 16 Clients at 1 % that go on and off ALOHA
 is older, 1.034 [1.020, 1.047]. The other comparisons with these three designs keep the
 direction of Table 3 or are inconclusive in one of the two measures.
@@ -939,7 +940,7 @@ the design. It has not been modeled.
 
 **When to use which design.** Without a transmit-time limit the model favors Adaptive Mode:
 its data are younger than those of the calendar and of ALOHA in 19 of 20 scenarios, and it
-confirms each record. With drifting
+confirms each record that arrives. With drifting
 links it has no clear advantage in age, but it delivers more samples.
 
 At 1 % the model favors simpler methods for fresh values. A fixed calendar gives the youngest
@@ -1044,7 +1045,7 @@ this gain comes from the frame, the pacing and the SF rule.
 
 Without a transmit-time limit Adaptive Mode was younger than a fixed calendar and ALOHA in 19
 of 20 scenarios, although both had their best setting for each scenario. With drifting links
-the result is inconclusive, and with other seeds both were younger. Rotation Mode with fixed
+the result is inconclusive, and in a check with 40 other seeds both were younger. Rotation Mode with fixed
 SFs was also younger than the calendar with the same SFs, in 15 of 20 scenarios. Most of the
 gain of the schedule needs the announced time. With the learned rate alone the data were older
 than with a rotation in 9 of 26 scenarios.
@@ -1053,7 +1054,8 @@ At 1 % simpler methods gave the younger data: the calendar in all six scenarios 
 four. With 128 always-powered Clients the calendar delivered 78.9 % of the records, ALOHA
 61.8 % and Adaptive Mode 43.6 %. Neither baseline confirms anything. The answer to RQ2 is
 therefore only in part yes: always against the earlier format, and against the fixed calendar
-and ALOHA only without a transmit-time limit and without drifting links. `H2`, `H3` and `H4`
+and ALOHA without a transmit-time limit and without drifting links. At 1 % it was younger than
+ALOHA only with 64 and 128 Clients that are always on. `H2`, `H3` and `H4`
 are refuted. We propose Adaptive Mode for networks without a
 transmit-time limit. The next steps are slots that do not wait for a Beacon, and the
 measurement on boards. Performance on air is NOT MEASURED.
