@@ -13,6 +13,8 @@ static_assert(kDataSlotGuardUs <= kSlotGuardUs);
 namespace adaptive_lora::beacon_frame::v9 {
 namespace {
 static_assert(kFrameUs == span_schedule::kFrameUs && kMaxFrames == span_schedule::kMaxFrames);
+static_assert(kMinFrames == span_schedule::kMinFrames && kMaxSlots == span_schedule::kSlots);
+static_assert(kMaxFrameSlots == span_schedule::kFrameSlots && kMaxOpen == span_schedule::kOpenAcks && kMaxEchoes == span_schedule::kEchoes);
 static_assert(kClockGuardUs == span_schedule::kClockGuardUs && kReservedOpen == span_schedule::kReserved);
 static_assert(reservedSlotUs(64) == span_schedule::reservedSlotUs(64));
 static_assert(beaconBytes(64, 16, 64, 31, 0) == span_schedule::beaconBytes(64, 16, {64, 31, 0}));
