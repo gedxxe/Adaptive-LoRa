@@ -100,7 +100,8 @@ CELLS["64-log"] = CELLS["64-half"].replace("two_class:60:900:0.2", "log_uniform:
 for n in (64, 128):
     for power in ("on", "half"):
         name = f"{n}-{power}"
-        CELLS[f"{name}-fifo"] = CELLS[name] + "queue_depth=8\nkeep_sample=1\n"
+        # Firmware increments record numbers even when its durable FIFO refuses a sample.
+        CELLS[f"{name}-fifo"] = CELLS[name] + "queue_depth=8\nkeep_sample=1\ncount_refused=1\n"
 CELLS["64-restart"] = CELLS["64-half"] + "gateway_restarts=at:24,36,48\n"
 CELLS["64-burst"] = CELLS["64-half"] + "loss=gilbert:0.1:0.3:4\n"
 CELLS["64-walk"] = CELLS["64-half"] + "link_dynamics=random_walk:0.5\n"

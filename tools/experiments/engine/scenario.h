@@ -324,7 +324,8 @@ void parseChannel(ScenarioFile& file, Scenario& s) {
 //   coincide:G:SHARE:ON_H:OFF_H:BOOT_S:MACHINE_S    all off together, each back at its own time
 // ghost_clients: N Clients without power from start to end.
 // queue_depth=N: the durable FIFO of the firmware, oldest first, a full queue rejects the new sample.
-// Its record number counts accepted samples and starts again at each boot; count_refused=1: all samples.
+// Record numbers restart at each boot. Firmware uses count_refused=1: count all samples,
+// including samples that a full queue refused. With 0, only accepted samples count.
 // keep_sample=1, boot_delay=MIN_S:MAX_S, sequence_jump=PER_DAY:SIZE (one draw for each sample).
 // rate_change: return:FACTOR:SHARE or at:H1,H2:FACTOR:SHARE, each change toggles the factor.
 void parsePower(ScenarioFile& file, Scenario& s) {
