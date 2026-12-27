@@ -66,6 +66,8 @@ and the arXiv API with these strings:
 - "LoRa gateway polling sequential half-duplex single channel", "adaptive polling LoRa sensor network demand learning", "age-aware polling LoRa sensor network gateway"
 - "LoRa TDMA beacon acknowledgment previous frame bitmap", "LoRa authenticated beacon digital signature duty cycle schedule"
 - "MAC protocol node announces next packet arrival time", "outer loop SIR target"
+- "IEEE 802.15.4e LLDN beacon group acknowledgment bitmap previous superframe", "LoRaWAN Class B uplink scheduling beacon slots"
+- "real-time LoRa protocol slot scheduling group acknowledgment", "LoRa demand-based slot allocation, reservation in uplink"
 
 The search strings for single-radio LoRa gateways and industrial trials were not
 all recorded. The works that they found are in the report.
@@ -89,12 +91,12 @@ submission every work must be read in the published version.
 | Read so far | Works |
 |---|---|
 | In full | 5, 18 |
-| Searched for the points used | 2, 3, 6, 8, 9, 11, 13 to 17, 21, 22, 27 |
+| Searched for the points used | 2, 3, 6, 8, 9, 11, 13 to 17, 21, 22, 27, 29 to 31, 34, 35 |
 | In part | 1, 4, 10, 19, 26 |
-| Abstract only | 12, 23, 24, 25, 28 |
+| Abstract only | 12, 23, 24, 25, 28, 32, 33 |
 | Record only: title, authors, venue and a search extract | 7, 20 |
 
-Works 21 and 27 were read as preprints. For several works an open copy was read
+Works 21 and 27 were read as preprints, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
 and not compared with the published version.
 
 <a name="prices"></a>
