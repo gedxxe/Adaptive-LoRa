@@ -228,7 +228,35 @@ void link_recovers_after_a_sustained_snr_drop() {
     for (unsigned i = 0; i < 20; ++i)
         ds::linkAnswer(link, -12.0f, 9, 4, true, false);
     TEST_ASSERT_GREATER_OR_EQUAL_UINT8(8, link.sf);
-    TEST_ASSERT_EQUAL_FLOAT(-4.0f, link.bias);
+}
+
+// Polls a due Client whose receiver needs `error` dB more than the rule assumes.
+unsigned lossesOfPolls(ds::Link& link, ds::Client& client, uint32_t& frame, float snr, float error, unsigned polls) {
+    unsigned losses = 0;
+    while (polls--) {
+        const auto sf = ds::linkSf(link, client);
+        const bool answered = snr >= ds::kLink.required[sf - phy::dataSf] + error;
+        ++frame;
+        if (answered) ds::linkAnswer(link, snr, sf, client.duePolls, client.answered(), false);
+        else ++losses;
+        ds::poll(client, frame, uint16_t(frame), answered, true, answered ? 1 : 0);
+    }
+    return losses;
+}
+
+void link_recovers_from_a_drop_with_wrong_thresholds() {
+    for (const float error : {-4.0f, 0.0f, 1.0f, 2.0f, 4.0f}) {
+        for (float snr = -14.9f + error; snr < -5.0f; snr += 0.25f) {
+            ds::Link link;
+            ds::Client client;
+            uint32_t frame = 0;
+            lossesOfPolls(link, client, frame, 5.0f, error, 400);
+            TEST_ASSERT_EQUAL_UINT8(7, link.sf);
+            lossesOfPolls(link, client, frame, snr, error, 600);
+            // The steps of a full frame settle at one loss in three polls.
+            TEST_ASSERT_LESS_OR_EQUAL_UINT(120, lossesOfPolls(link, client, frame, snr, error, 300));
+        }
+    }
 }
 
 }  // namespace
@@ -247,5 +275,6 @@ int main() {
     RUN_TEST(ranks_tied_silent_probes_by_oldest_turn);
     RUN_TEST(far_hint_uses_the_learned_rate);
     RUN_TEST(link_recovers_after_a_sustained_snr_drop);
+    RUN_TEST(link_recovers_from_a_drop_with_wrong_thresholds);
     return UNITY_END();
 }

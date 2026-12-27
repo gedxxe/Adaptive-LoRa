@@ -76,7 +76,8 @@ inline void sample(Client& client, uint32_t generated, uint16_t record, bool sam
 }
 
 // Data rate of one Client. The SNR of its DATA gives the SF, and an outer loop
-// corrects the thresholds by losses that a later answer of the same boot proves.
+// corrects the thresholds by unanswered due polls before an answer of the same boot. A missed
+// Beacon causes such a poll too.
 // One SF up costs about 1.8 times the airtime. In a full frame the steps settle at one
 // loss in three polls. In a frame with spare time airtime is free, and they settle at one in ten.
 struct Link {
@@ -95,9 +96,10 @@ constexpr LinkParams kLink{};
 inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool sameBoot, bool spare, const LinkParams& p = kLink) {
     link.snr = link.heard ? link.snr + p.gain * (snr - link.snr) : snr;
     link.heard = true;
-    // A longer run of losses is an outage. linkSf() has raised the SF by then.
-    const bool proven = sameBoot && losses <= 2;
-    link.bias = std::clamp(link.bias + (proven ? (spare ? p.spareLossDb : p.lossDb) * float(losses) : 0) - p.answerDb, p.minBias, p.maxBias);
+    // linkSf() raises the SF after two losses. A longer run counts as two: an outage moves the
+    // thresholds little, and a Client whose link weakened for good still leaves a too low SF.
+    const auto counted = sameBoot ? float(std::min(losses, 2u)) : 0.0f;
+    link.bias = std::clamp(link.bias + (spare ? p.spareLossDb : p.lossDb) * counted - p.answerDb, p.minBias, p.maxBias);
     uint8_t best = phy::dataSf;
     while (best < phy::maxDataSf && link.snr - link.bias - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
     link.sf = best;
