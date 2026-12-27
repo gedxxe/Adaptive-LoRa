@@ -76,7 +76,7 @@ Adaptive-LoRa 是面向仪表和传感器的无线网络。一台网关通过 Lo
 
 <img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="算法 1。按节拍安排 Beacon，对客户端排序，填充本帧，发送 Beacon，并从每个时隙学习。" width="560">
 
-<img src="docs/research/figures/adaptive-algorithm-client.png" alt="算法 2。检查 Beacon，读取确认，等待时隙，加密并发送最新记录。" width="560">
+<img src="docs/research/figures/adaptive-algorithm-client.png" alt="算法 2。检查 Beacon，读取确认，等待时隙，加密并发送队首记录。" width="560">
 
 <img src="docs/research/figures/adaptive-algorithm-adr.png" alt="算法 3。平滑 SNR，依据未获应答的轮询校正门限，选择校正后 SNR 允许的最低 SF。" width="560">
 

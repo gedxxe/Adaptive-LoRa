@@ -147,7 +147,7 @@ differs.
 
 <img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Space the Beacons, rank the Clients, fill the frame, send the Beacon and learn from each slot." width="560">
 
-<img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgment, wait for the slot, encrypt the newest record and send it." width="560">
+<img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgment, wait for the slot, encrypt the record at the head of the queue and send it." width="560">
 
 <img src="docs/research/figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, correct the thresholds from unanswered polls and choose the lowest SF that the corrected SNR allows." width="560">
 
