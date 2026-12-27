@@ -1,19 +1,75 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Paired wire-v8 development study. All seeds are 31 through 36."""
+"""Held-out wire v8 MODEL study.
+
+Run with python -m tools.v8_study ENGINE --out DIRECTORY --jobs 4.
+Pair all arms by seed (9100 through 9139, 40 independent pairs per cell).
+The test mode uses only seeds 51 through 53. Simulate 72 h, or 168 h with
+a duty limit, and discard the first 20 %. The 17 development cells are
+on, half, weak, duty and duty-on at 16, 64 and 128 Clients plus 64-poisson
+and 64-log. Add 64-on-fifo, 64-half-fifo, 128-on-fifo and 128-half-fifo
+(8 records retained across reset). Extend 64-half with 64-restart (Gateway
+restarts at hours 24, 36 and 48), 64-burst (Gilbert enter 0.1, exit 0.3,
+depth 4 dB) and 64-walk (random walk of 2 dB per sqrt(h)). Extend 64-weak
+with 64-threshold-low and 64-threshold-high (-4 and +4 dB in OUTER_LOOP).
+
+Compare v7 ROTATION and FRESHNESS with LEGACY SF, ALOHA and unacknowledged
+FIXED_TDMA with FIXED_LINK, v8 ROTATION with OUTER_LOOP and FIXED_LINK
+(the latter with ACKs), and v8 ADAPTIVE with OUTER_LOOP. Run ADAPTIVE also
+without hints, without pacing in duty cells, with LEGACY SF, and with
+FIXED_LINK as a reference with the initial true link known.
+
+The primary outcome is mean powered age/period with a reset at power-on.
+Also report unreset age/period, powered age in seconds, powered share above
+two periods, delivered share, Gateway and mean Client transmit s/h, mean
+return delay and longest poll wait. ALOHA has no polls. Return delay is
+unavailable when no power returns occur, and the engine charges a missed
+return to the next power-off or end of the run.
+
+Use the paired log of reference/candidate age, except H6 uses error/no-error.
+Report geometric ratios and two-sided 95 % paired t intervals. Test the
+stated direction with one-sided paired t tests at 0.05 and Holm adjustment
+within each family. A family needs every planned comparison to pass.
+H1. ADAPTIVE beats v7 ROTATION in all cells. Also count the cells with an
+    unadjusted 95 % lower confidence bound of at least 3.
+H2. ADAPTIVE beats FIXED_TDMA in all cells with at least 64 Clients.
+H3. ADAPTIVE beats ALOHA in all cells.
+H4. At 16 Clients, ADAPTIVE costs less than 2 % extra vs FIXED_TDMA.
+H5. Hint, pacing and OUTER_LOOP each reduce age vs their single ablation.
+    Average the log ratios over eligible cells within each seed, then test
+    across seeds. All cells contribute to hint and OUTER_LOOP, only duty
+    cells to pacing. Holm covers the three pooled comparisons.
+H6. Either sign of 4 dB threshold error costs less than 5 % extra on 64-weak.
+
+H1-H3 are refuted by a cell with evidence of age in the opposite direction.
+For H4, a cell exceeding 2 % extra refutes it. For H5, an ablation with lower
+pooled age refutes it. For H6, either sign costing over 5 % refutes it.
+An interval entirely on the contradictory side of the margin flags such
+evidence. A family is also not supported if any adjusted test fails.
+"""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import csv
+import gzip
+import hashlib
 import math
 from pathlib import Path
 import statistics
 import subprocess
+import sys
 import tempfile
 
 
-SEEDS = range(31, 37)
-HOURS = "hours=72\nperiod_mix=two_class:60:900:0.2\npower_detail=1\n"
+ROOT = Path(__file__).resolve().parents[1]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+
+from tools.experiments.stats import _regularized_beta, holm_bonferroni, mean_interval  # noqa: E402
+
+SEEDS = range(9100, 9140)
+TEST_SEEDS = range(51, 54)
+HOURS = "hours=72\nwarmup_fraction=0.2\nperiod_mix=two_class:60:900:0.2\npower_detail=1\n"
 BLOCKAGE = "blockage=temporary:0.25:900:25\n"
 ON = "machine_power=1:0:10:14:0\n"
 DUTY = "profile=ID_920_923\ntx_watchdog_reserve=1\n"
@@ -32,23 +88,30 @@ for n, groups in GROUPS.items():
 CELLS["64-poisson"] = CELLS["64-half"] + "traffic=poisson\n"
 CELLS["64-log"] = CELLS["64-half"].replace("two_class:60:900:0.2", "log_uniform:60:3600")
 
+for n in (64, 128):
+    for power in ("on", "half"):
+        name = f"{n}-{power}"
+        CELLS[f"{name}-fifo"] = CELLS[name] + "queue_depth=8\nkeep_sample=1\n"
+CELLS["64-restart"] = CELLS["64-half"] + "gateway_restarts=at:24,36,48\n"
+CELLS["64-burst"] = CELLS["64-half"] + "loss=gilbert:0.1:0.3:4\n"
+CELLS["64-walk"] = CELLS["64-half"] + "link_dynamics=random_walk:2\n"
+THRESHOLD_ERRORS = {"64-threshold-low": -4, "64-threshold-high": 4}
+for name in THRESHOLD_ERRORS:
+    CELLS[name] = CELLS["64-weak"]
+
 V8 = "frame_format=v8\n"
 ARMS = {
     "v7-rotation": ("ROTATION", "LEGACY", ""),
     "v7-freshness": ("FRESHNESS", "LEGACY", ""),
     "aloha": ("ALOHA", "FIXED_LINK", ""),
     "fixed-tdma": ("FIXED_TDMA", "FIXED_LINK", V8),
-    "v8-rotation": ("ROTATION", "LEGACY", V8),
-    "v8-demand": ("DEMAND", "LEGACY", V8),
-    "no-hint": ("DEMAND", "LEGACY", V8 + "v8_next_hint=0\n"),
-    "no-pacing": ("DEMAND", "LEGACY", V8 + "v8_pacing=0\n"),
-    "no-silence-sf": ("DEMAND", "LEGACY", V8 + "v8_silence_sf=0\n"),
-    "span-2": ("DEMAND", "LEGACY", V8 + "v8_span=2\n"),
-    "span-3": ("DEMAND", "LEGACY", V8 + "v8_span=3\n"),
-    "empty-1": ("DEMAND", "LEGACY", V8 + "v8_empty=1\n"),
-    "empty-2": ("DEMAND", "LEGACY", V8 + "v8_empty=2\n"),
-    "echo-flag": ("DEMAND", "LEGACY", V8 + "v8_echo_flag=1\n"),
-    "empty-4": ("DEMAND", "LEGACY", V8 + "v8_empty=4\n"),
+    "v8-rotation": ("ROTATION", "OUTER_LOOP", V8),
+    "v8-rotation-fixed": ("ROTATION", "FIXED_LINK", V8),
+    "adaptive": ("ADAPTIVE", "OUTER_LOOP", V8),
+    "no-hint": ("ADAPTIVE", "OUTER_LOOP", V8 + "v8_next_hint=0\n"),
+    "no-pacing": ("ADAPTIVE", "OUTER_LOOP", V8 + "v8_pacing=0\n"),
+    "legacy-sf": ("ADAPTIVE", "LEGACY", V8),
+    "fixed-sf": ("ADAPTIVE", "FIXED_LINK", V8),
 }
 FIELDS = {
     "age/T": "powered_age_norm",
@@ -59,6 +122,7 @@ FIELDS = {
     "gw_tx_s/h": "gw_tx_s_per_h",
     "client_tx_s/h": "client_tx_s_per_h_mean",
     "return_s": "return_delay_mean_s",
+    "longest_poll_wait_s": "longest_poll_wait_s",
 }
 
 
@@ -72,6 +136,8 @@ def simulate(engine, cell, arm, seed):
     with tempfile.TemporaryDirectory(prefix="v8-run-") as tmp:
         path = Path(tmp)
         scenario = path / "scenario.txt"
+        if sf == "OUTER_LOOP" and cell in THRESHOLD_ERRORS:
+            options += f"v8_threshold_error={THRESHOLD_ERRORS[cell]}\n"
         scenario.write_text(CELLS[cell] + options, encoding="ascii")
         command = [str(engine), "--scenario", str(scenario), "--sf-policy", sf,
                    "--access", access, "--seed", str(seed), "--out", tmp]
@@ -81,39 +147,144 @@ def simulate(engine, cell, arm, seed):
         row = read_row(path / "run.csv") | read_row(path / "power.csv")
         if row["evidence"] != "MODEL" or row["feasible"] != "1":
             raise RuntimeError(f"{cell}/{arm}/{seed}: check feasibility and evidence")
-        return {name: float(row[key]) if row[key] else math.nan for name, key in FIELDS.items()}
+        values = {name: float(row[key]) if row[key] else None for name, key in FIELDS.items()}
+        if arm == "aloha":
+            values["longest_poll_wait_s"] = None
+        if values["age/T"] is None or not math.isfinite(values["age/T"]) or values["age/T"] <= 0:
+            raise RuntimeError(f"{cell}/{arm}/{seed}: primary outcome must be finite and positive")
+        return values
+
+
+def paired_tests(rows, seeds):
+    def log_ratios(cell, numerator, denominator, reference_cell=None):
+        return [math.log(rows[cell, numerator, seed]["age/T"] /
+                         rows[reference_cell or cell, denominator, seed]["age/T"]) for seed in seeds]
+
+    large = [cell for cell in CELLS if int(cell.split("-")[0]) >= 64]
+    small = [cell for cell in CELLS if cell.startswith("16-")]
+    parts = {"hint": "no-hint", "pacing": "no-pacing", "outer-loop": "legacy-sf"}
+    ablations = {
+        part: {cell: log_ratios(cell, arm, "adaptive") for cell in CELLS
+               if part != "pacing" or "duty" in cell}
+        for part, arm in parts.items()
+    }
+    families = {
+        "H1": ({cell: log_ratios(cell, "v7-rotation", "adaptive") for cell in CELLS}, 1, True),
+        "H2": ({cell: log_ratios(cell, "fixed-tdma", "adaptive") for cell in large}, 1, True),
+        "H3": ({cell: log_ratios(cell, "aloha", "adaptive") for cell in CELLS}, 1, True),
+        "H4": ({cell: log_ratios(cell, "fixed-tdma", "adaptive") for cell in small}, 1 / 1.02, True),
+        "H5": ({part: [statistics.fmean(pair) for pair in zip(*cells.values(), strict=True)]
+                for part, cells in ablations.items()}, 1, True),
+        "H6": ({cell: log_ratios(cell, "adaptive", "adaptive", "64-weak")
+                for cell in THRESHOLD_ERRORS}, 1.05, False),
+    }
+    return families, ablations
+
+
+def ratio_interval(values):
+    mean, half = mean_interval(values)
+    return math.exp(mean), math.exp(mean - half), math.exp(mean + half)
+
+
+def directional_p(values, margin, greater):
+    difference = statistics.fmean(values) - math.log(margin)
+    if not greater:
+        difference = -difference
+    error = statistics.stdev(values) / math.sqrt(len(values))
+    if error == 0:
+        return 0.0 if difference > 0 else 1.0
+    t = difference / error
+    df = len(values) - 1
+    tail = 0.5 * _regularized_beta(df / (df + t * t), df / 2, 0.5)
+    return tail if t >= 0 else 1 - tail
+
+
+def write_report(stream, engine, rows, seeds, jobs):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+    mode = "TEST SEEDS" if seeds == TEST_SEEDS else "HELD-OUT SEEDS"
+    print(f"MODEL | {mode} | {len(seeds)} pairs per comparison | {seeds[0]}–{seeds[-1]}", file=stream)
+    print(f"Commit {git('rev-parse', 'HEAD')} ({'dirty' if git('status', '--porcelain') else 'clean'})", file=stream)
+    print(f"Engine {engine.name} | SHA-256 {hashlib.sha256(engine.read_bytes()).hexdigest()} | jobs {jobs}", file=stream)
+    print("Engine flags --scenario FILE --sf-policy SF --access ACCESS --seed SEED --out DIR", file=stream)
+    print("arm,access,sf,scenario_overrides", file=stream)
+    for arm, (access, sf, options) in ARMS.items():
+        print(f"{arm},{access},{sf},{' '.join(options.splitlines())}", file=stream)
+    print("no-pacing runs only in duty cells. Threshold offsets apply only to OUTER_LOOP.", file=stream)
+    print("FIXED_TDMA sends one-shot DATA. v8-rotation-fixed carries ACKs. ALOHA uses a single SF.", file=stream)
+    print("Wire v8 LEGACY reviews received DATA. OUTER_LOOP also uses due silence and link probes.", file=stream)
+    print("cell,scenario", file=stream)
+    for cell, scenario in CELLS.items():
+        suffix = f" v8_threshold_error={THRESHOLD_ERRORS[cell]}" if cell in THRESHOLD_ERRORS else ""
+        print(f"{cell},{' '.join(scenario.splitlines())}{suffix}", file=stream)
+
+    print("\nArithmetic means over seeds (NA if unavailable in any pair)", file=stream)
+    print(",".join(("cell", "arm", *FIELDS)), file=stream)
+    for cell in CELLS:
+        for arm in ARMS:
+            if (cell, arm, seeds[0]) not in rows:
+                continue
+            columns = [[rows[cell, arm, seed][field] for seed in seeds] for field in FIELDS]
+            means = ["NA" if None in values else f"{statistics.fmean(values):.6g}" for values in columns]
+            print(",".join((cell, arm, *means)), file=stream)
+
+    families, ablations = paired_tests(rows, seeds)
+    print("\nHypothesis tests | reference / ADAPTIVE for H1–H5 | error / no error for H6", file=stream)
+    print("family,comparison,ratio,95%_low,95%_high,margin,one_sided_p,holm_p,verdict", file=stream)
+    for name, (comparisons, margin, greater) in families.items():
+        p_values = [directional_p(values, margin, greater) for values in comparisons.values()]
+        passes = 0
+        lower_at_least_three = 0
+        for (label, values), p, adjusted in zip(comparisons.items(), p_values, holm_bonferroni(p_values), strict=True):
+            ratio, low, high = ratio_interval(values)
+            supported = adjusted < 0.05
+            passes += supported
+            lower_at_least_three += low >= 3
+            opposite = high < margin if greater else low > margin
+            verdict = "SUPPORTED" if supported else "NOT SUPPORTED"
+            if opposite:
+                verdict += " (CI beyond margin in the opposite direction)"
+            print(f"{name},{label},{ratio:.6g},{low:.6g},{high:.6g},{margin:.6g},{p:.6g},{adjusted:.6g},{verdict}",
+                  file=stream)
+        total = len(comparisons)
+        verdict = "SUPPORTED" if passes == total else "NOT SUPPORTED"
+        print(f"{name} {verdict} ({passes}/{total} comparisons passed Holm)", file=stream)
+        if name == "H1":
+            print(f"H1 lower 95% bound >= 3 in {lower_at_least_three}/{total} cells", file=stream)
+
+    print("\nH5 per-cell intervals (descriptive)", file=stream)
+    print("ablation,cell,ratio,95%_low,95%_high", file=stream)
+    for ablation, by_cell in ablations.items():
+        for cell, values in by_cell.items():
+            interval = ",".join(f"{x:.6g}" for x in ratio_interval(values))
+            print(f"{ablation},{cell},{interval}", file=stream)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
-    parser.add_argument("--cells", nargs="+", choices=CELLS, default=list(CELLS))
-    parser.add_argument("--jobs", type=int, choices=(1, 2), default=2)
-    parser.add_argument("--raw", type=Path, help="Write the paired development rows as CSV")
+    parser.add_argument("--out", type=Path, required=True, help="Directory for rows.csv.gz and report.txt")
+    parser.add_argument("--jobs", type=int, choices=range(1, 5), default=2)
+    parser.add_argument("--test-seeds", action="store_true", help="Use only seeds 51 through 53")
     args = parser.parse_args()
+    seeds = TEST_SEEDS if args.test_seeds else SEEDS
     engine = args.engine.resolve()
-    jobs = [(cell, arm, seed) for cell in args.cells for arm in ARMS for seed in SEEDS
-            if arm not in ("span-2", "span-3", "no-pacing") or "duty" in cell]
+    jobs = [(cell, arm, seed) for cell in CELLS for arm in ARMS for seed in seeds
+            if arm != "no-pacing" or "duty" in cell]
     with ThreadPoolExecutor(args.jobs) as pool:
-        rows = dict(zip(jobs, pool.map(lambda job: simulate(engine, *job), jobs)))
+        rows = dict(zip(jobs, pool.map(lambda job: simulate(engine, *job), jobs), strict=True))
 
-    if args.raw:
-        with args.raw.open("w", encoding="ascii", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(("cell", "arm", "seed", *FIELDS))
-            for job, row in rows.items():
-                writer.writerow((*job, *row.values()))
-
-    print("MODEL. Six paired seeds per cell. Periodic floor: mean age/T >= 0.5 over complete powered periods.")
-    print("cell,arm," + ",".join(FIELDS) + ",v7_rotation/arm,min_seed_gain,max_seed_gain")
-    for cell in args.cells:
-        for arm in ARMS:
-            if (cell, arm, SEEDS[0]) not in rows:
-                continue
-            means = [statistics.mean(rows[cell, arm, seed][metric] for seed in SEEDS) for metric in FIELDS]
-            gains = [rows[cell, "v7-rotation", seed]["age/T"] / rows[cell, arm, seed]["age/T"] for seed in SEEDS]
-            print(f"{cell},{arm}," + ",".join(f"{x:.6g}" for x in
-                  (*means, statistics.geometric_mean(gains), min(gains), max(gains))))
+    args.out.mkdir(parents=True, exist_ok=True)
+    with gzip.open(args.out / "rows.csv.gz", "wt", encoding="ascii", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("cell", "arm", "seed", *FIELDS))
+        for job, row in rows.items():
+            writer.writerow((*job, *(row[field] for field in FIELDS)))
+    report = args.out / "report.txt"
+    with report.open("w", encoding="utf-8") as stream:
+        write_report(stream, engine, rows, seeds, args.jobs)
+    print(f"Wrote {len(rows)} MODEL rows and {report}")
 
 
 if __name__ == "__main__":

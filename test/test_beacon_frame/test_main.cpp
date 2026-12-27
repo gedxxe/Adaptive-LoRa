@@ -164,21 +164,6 @@ void ranks_no_client_all_silent_all_due_and_one_client() {
     TEST_ASSERT_EQUAL_UINT8(0, order[0]);
 }
 
-void sf_changes_after_due_misses_and_probes_alternate() {
-    ds::Client client;
-    ds::poll(client, 10, 1, true, true, 20);
-    ds::poll(client, 15, 2, false, true, 0);
-    TEST_ASSERT_EQUAL_UINT8(0, client.duePolls);
-    ds::poll(client, 30, 3, false, true, 0);
-    TEST_ASSERT_EQUAL_UINT8(7, ds::silenceSf(client, 7, true));
-    ds::poll(client, 50, 4, false, true, 0);
-    TEST_ASSERT_EQUAL_UINT8(8, ds::silenceSf(client, 7, true));
-    TEST_ASSERT_EQUAL_UINT8(7, ds::silenceSf(client, 7, false));
-    TEST_ASSERT_TRUE(client.silent());
-    TEST_ASSERT_EQUAL_UINT8(8, ds::probeSf(client, 8, true));
-    ds::poll(client, 70, 5, false, true, 0);
-    TEST_ASSERT_EQUAL_UINT8(10, ds::probeSf(client, 8, true));
-}
 }  // namespace
 
 int main() {
@@ -189,6 +174,5 @@ int main() {
     RUN_TEST(counters_wrap_without_losing_due_or_record_delta);
     RUN_TEST(pacing_with_packet_admission_obeys_the_rolling_limit);
     RUN_TEST(ranks_no_client_all_silent_all_due_and_one_client);
-    RUN_TEST(sf_changes_after_due_misses_and_probes_alternate);
     return UNITY_END();
 }

@@ -54,7 +54,7 @@ enum class Access {
     ROTATION_IDLE_EXEMPT, FRESHNESS_IDLE_EXEMPT,
     MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR, DUTY_ADR_CALENDAR,
     LRP_SKIP, MW_PERIOD, QUEUE_GREEDY, FRESHNESS_SILENT_LIMIT, WF_SILENT_LOSS,
-    PRESENCE, PRESENCE_NO_GROUP, SILENCE, SILENCE_ALONE, WF_REPLY, WF_REPLY_LIMIT, DEMAND, FIXED_TDMA
+    ADAPTIVE, FIXED_TDMA
 };
 struct AccessPolicy { const char* name; const char* implementation; Access id; };
 constexpr AccessPolicy kAccessPolicies[] = {
@@ -76,12 +76,8 @@ constexpr AccessPolicy kAccessPolicies[] = {
     {"QUEUE_GREEDY", "inspired", Access::QUEUE_GREEDY},
     {"FRESHNESS_SILENT_LIMIT", "inspired", Access::FRESHNESS_SILENT_LIMIT},
     {"WF_SILENT_LOSS", "adapted", Access::WF_SILENT_LOSS},
-    // Iteration 089 candidate, for the model only.
-    {"PRESENCE", "inspired", Access::PRESENCE}, {"PRESENCE_NO_GROUP", "inspired", Access::PRESENCE_NO_GROUP},
-    {"SILENCE", "inspired", Access::SILENCE}, {"SILENCE_ALONE", "inspired", Access::SILENCE_ALONE},
     {"FIXED_TDMA", "inspired", Access::FIXED_TDMA},
-    {"DEMAND", "inspired", Access::DEMAND}, {"WF_REPLY", "adapted", Access::WF_REPLY},
-    {"WF_REPLY_LIMIT", "adapted", Access::WF_REPLY_LIMIT},
+    {"ADAPTIVE", "production", Access::ADAPTIVE},
 };
 
 template <typename Policy, size_t N>
@@ -106,9 +102,8 @@ struct Scenario {
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
     bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{}, silenceMetrics{};
     bool v8{};
-    bool v8Hint = true, v8Pace = true, v8SilenceSf = true, v8EchoFlag = false;
-    uint8_t v8Span = 1, v8Empty = 0;
-    bool emptyReply{};  // A Client without a sample answers its poll with an empty Request.
+    bool v8Hint = true, v8Pace = true;
+    float v8ThresholdError = 0;
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
     uint32_t txReserveUs{};
@@ -458,14 +453,8 @@ Scenario parseScenario(const std::string& path) {
     if (s.v8) {
         s.v8Hint = integer(file.take("v8_next_hint", "1"), "v8_next_hint", 0, 1) != 0;
         s.v8Pace = integer(file.take("v8_pacing", "1"), "v8_pacing", 0, 1) != 0;
-        s.v8SilenceSf = integer(file.take("v8_silence_sf", "1"), "v8_silence_sf", 0, 1) != 0;
-        s.v8EchoFlag = integer(file.take("v8_echo_flag", "0"), "v8_echo_flag", 0, 1) != 0;
-        s.v8Span = uint8_t(integer(file.take("v8_span", "1"), "v8_span", 1, 3));
-        s.v8Empty = uint8_t(integer(file.take("v8_empty", "0"), "v8_empty", 0, 4));
-        if (s.v8Empty == 3) invalid("v8_empty", "use 0, 1, 2 or 4");
-        if (!s.gatewayRules.duty.active() && s.v8Span != 1) invalid("v8_span", "requires Gateway duty limit");
+        s.v8ThresholdError = float(real(file.take("v8_threshold_error", "0"), "v8_threshold_error", -kMaxDb, kMaxDb));
     }
-    s.emptyReply = integer(file.take("empty_reply", "0"), "empty_reply", 0, 1) != 0;
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 

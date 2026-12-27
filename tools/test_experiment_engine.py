@@ -94,19 +94,13 @@ class ExperimentEngine(unittest.TestCase):
         listing = self.cli("--list")
         self.assertEqual(listing.returncode, 0, listing.stderr)
         sf = [f"sf:{p},{'adapted' if p.startswith('FIXED_') else 'production'}" for p in self.sf_policies]
-        classes = dict.fromkeys(("MAX_AGE", "EDF_DEADLINE", "MAX_NORM_AGE", "ALOHA", "MW_PERIOD", "WF_SILENT_LOSS"), "adapted")
-        classes.update(dict.fromkeys(("LRP_SKIP", "QUEUE_GREEDY", "FRESHNESS_SILENT_LIMIT", "PRESENCE",
-                                      "PRESENCE_NO_GROUP"), "inspired"))
+        classes = dict.fromkeys(
+            ("MAX_AGE", "EDF_DEADLINE", "MAX_NORM_AGE", "ALOHA", "MW_PERIOD", "WF_SILENT_LOSS",
+             "ROTATION_IDLE_EXEMPT", "FRESHNESS_IDLE_EXEMPT"), "adapted")
+        classes.update(dict.fromkeys(
+            ("LRP_SKIP", "QUEUE_GREEDY", "FRESHNESS_SILENT_LIMIT", "FIXED_TDMA",
+             "DUTY_WINDOW", "DUTY_CALENDAR", "DUTY_ADR_CALENDAR"), "inspired"))
         access = [f"access:{p},{classes.get(p, 'production')}" for p in self.access_policies]
-        access[2:2] = [
-            "access:ROTATION_IDLE_EXEMPT,adapted",
-            "access:FRESHNESS_IDLE_EXEMPT,adapted",
-            "access:FR_GW_DUTY_RATIO,production",
-            "access:FR_GW_DUTY_LINEAR,production",
-        ]
-        after = access.index("access:ALOHA,adapted") + 1
-        access[after:after] = ["access:DUTY_WINDOW,inspired", "access:DUTY_CALENDAR,inspired",
-                               "access:DUTY_ADR_CALENDAR,inspired"]
         self.assertEqual(listing.stdout.splitlines(), sf + access)
         run, clients, output = self.run_model("# default scenario\n")
         self.assertEqual(list(run), self.headers[0])
@@ -143,6 +137,43 @@ class ExperimentEngine(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stderr, "adaptive SF needs a scheduled access policy\n")
 
+    def test_v8_policy_and_threshold_options(self):
+        for key in ("v8_echo_flag", "v8_empty", "v8_silence_sf", "v8_span", "empty_reply"):
+            with self.subTest(key=key):
+                result, _ = self.invoke({"frame_format": "v8", key: 1}, access="ADAPTIVE", sf="OUTER_LOOP")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertTrue(result.stderr.startswith(key + ":"))
+        for key, options in (
+            ("ADAPTIVE", {"access": "ADAPTIVE"}),
+            ("OUTER_LOOP", {"sf": "OUTER_LOOP"}),
+            ("FIXED_TDMA", {"access": "FIXED_TDMA"}),
+        ):
+            with self.subTest(key=key):
+                result, _ = self.invoke({}, **options)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertTrue(result.stderr.startswith(key + ":"))
+
+        scenario = {"frame_format": "v8", "clients": 4, "hours": 1, "period_mix": "fixed:60",
+                    "rf": "homogeneous:0", "trace": 1}
+        options = {"sf": "OUTER_LOOP", "access": "ADAPTIVE"}
+        _, _, normal = self.run_model(scenario, **options)
+        _, _, zero = self.run_model(dict(scenario, v8_threshold_error=0), **options)
+        low, _, _ = self.run_model(dict(scenario, v8_threshold_error=-4), **options)
+        high, _, _ = self.run_model(dict(scenario, v8_threshold_error=4), **options)
+        self.assertEqual((normal / "frames.csv").read_bytes(), (zero / "frames.csv").read_bytes())
+        self.assertGreater(float(high["client_tx_s_per_h_mean"]), float(low["client_tx_s_per_h_mean"]))
+
+    def handshake_pairs(self):
+        for sf, access in itertools.product(self.sf_policies, self.access_policies):
+            if sf == "OUTER_LOOP" or access in ("ADAPTIVE", "FIXED_TDMA"):
+                continue
+            fixed = sf.startswith("FIXED_")
+            if not fixed and access in ("ALOHA", "DUTY_WINDOW", "DUTY_CALENDAR"):
+                continue
+            if fixed and access == "DUTY_ADR_CALENDAR":
+                continue
+            yield sf, access
+
     def test_determinism_and_common_random_numbers_across_every_policy_pair(self):
         scenario = {"clients": 5, "hours": 1, "traffic": "bursty", "burst_rate_factor": 3,
                     "burst_on_s": 90, "burst_off_s": 120, "period_mix": "log_uniform:40:200",
@@ -159,9 +190,11 @@ class ExperimentEngine(unittest.TestCase):
             self.assertEqual([row.split(b",")[i] for i in keep], [repeat.split(b",")[i] for i in keep])
 
         scenario["trace"] = 0
-        for sf, access in itertools.product(self.sf_policies, self.access_policies):
-            if access == "ALOHA" and not sf.startswith("FIXED_"):
-                continue
+        pairs = [(*pair, "handshake") for pair in self.handshake_pairs()]
+        pairs += [(sf, access, "v8") for sf in self.sf_policies for access in ("ROTATION", "FRESHNESS", "ADAPTIVE")]
+        pairs += [(sf, "FIXED_TDMA", "v8") for sf in self.sf_policies if sf.startswith("FIXED_")]
+        for sf, access, frame_format in pairs:
+            scenario["frame_format"] = frame_format
             with self.subTest(sf=sf, access=access):
                 other, client_rows, _ = self.run_model(scenario, sf=sf, access=access, seed=137)
                 for key in ("generated", "offered_samples_per_h", "offered_bytes_per_h"):
@@ -185,8 +218,7 @@ class ExperimentEngine(unittest.TestCase):
                 scenario["model_duty_ppm"] = rng.choice([1, 10000, 1000000])
             if scenario["traffic"] == "bursty":
                 scenario.update(burst_rate_factor=4, burst_on_s=75, burst_off_s=60)
-            access = rng.choice(self.access_policies)
-            sf = "FIXED_LINK" if access == "ALOHA" else rng.choice(self.sf_policies)
+            sf, access = rng.choice(list(self.handshake_pairs()))
             with self.subTest(case=case, scenario=scenario, sf=sf, access=access):
                 row, clients, _ = self.run_model(scenario, seed=case + 1000, sf=sf, access=access)
                 self.assertEqual(len(clients), n)
@@ -233,9 +265,11 @@ class ExperimentEngine(unittest.TestCase):
         # Seed 1 generates its twelfth sample at 3584.531 s and schedules it
         # for ALOHA at 3817.358 s. Observe both events before sample 13 at 3884.531 s.
         scenario = {"clients": 1, "hours": 1.079, "warmup_fraction": 0, "period_mix": "fixed:300", "rf": "homogeneous:20"}
-        for access in self.access_policies:
+        for sf, access in self.handshake_pairs():
+            if sf != "FIXED_SF7":
+                continue
             with self.subTest(access=access):
-                row, _, _ = self.run_model(scenario, sf="FIXED_SF7", access=access)
+                row, _, _ = self.run_model(scenario, sf=sf, access=access)
                 self.assertEqual(int(row["generated"]), 12)
                 self.assertEqual(row["delivered_distinct"], row["generated"])
         sf7, _, _ = self.run_model(scenario, sf="FIXED_SF7")

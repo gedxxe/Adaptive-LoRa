@@ -72,15 +72,6 @@ inline void sample(Client& client, uint32_t generated, uint16_t record, bool sam
     client.flags |= Client::kSample;
 }
 
-inline uint8_t silenceSf(const Client& client, uint8_t sf, bool enabled) {
-    return enabled && client.duePolls >= 2 && client.missed >= 1 && client.duePolls % 2 == 0 && sf < phy::maxDataSf
-        ? uint8_t(sf + 1) : sf;
-}
-
-inline uint8_t probeSf(const Client& client, uint8_t sf, bool enabled) {
-    return enabled && client.silent() && client.unanswered % 2 == 0 ? phy::maxDataSf : sf;
-}
-
 // Data rate of one Client. The SNR of its DATA gives the SF, and an outer loop
 // corrects the thresholds by losses that a later answer of the same boot proves.
 // The steps settle at one loss in three polls. One SF up costs about 1.8 times the airtime.
