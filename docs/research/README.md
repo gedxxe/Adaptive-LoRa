@@ -548,18 +548,29 @@ model](../en/THREAT_MODEL.md)
 
 ## 7. Experimental design
 
-The [third plan](../../tools/v8_study.py) ran from clean commit `b3594a3`.
-It produced 11,680 MODEL rows. The first run (`8554b9e`, seeds 9100–9139)
-used a shorter fixed frame budget, generation time in the Gateway index,
-and no echo reserve. The second run (`658f3eb`, seeds 9200–9239) corrected
-those differences. Its fixed calendar still waited for a Beacon before every
-DATA frame, even when the schedule and a valid time reference were already
-known. Its main comparison also used only wire-v7 Rotation.
+The study ran four times, each time with 40 unused seeds and from a clean commit. The
+[plan](../../tools/v8_study.py) was committed before each run. This report uses the fourth
+run, commit `2c4a563`, with 11,680 `MODEL` rows. The results of the earlier runs were known
+when a later plan was written.
 
-The third plan was written with the first two results known. It compares
-both v7 schedulers and uses a fixed calendar that can run between Beacons.
-It corrects FIFO numbering for refused samples, rejects undersized v8
-records, and includes the reviewed SF bias floor and far-hint handling.
+| Run | Commit, seeds | What was found afterwards |
+|---|---|---|
+| [1](../../logs/test/iteration-089-wire-v8-first-report.txt) | `8554b9e`, 9100 to 9139 | The finished firmware had other time budgets, counted the age from reception and kept room for a tag echo. |
+| [2](../../logs/test/iteration-089-wire-v8-report.txt) | `658f3eb`, 9200 to 9239 | Fixed TDMA waited for a Beacon before every DATA frame. Only one wire-v7 mode was compared. Refused samples got no number. The SF correction could fall too low. |
+| [3](../../logs/test/iteration-089-wire-v8-v3-report.txt) | `b3594a3`, 9300 to 9339 | ALOHA sent without power and waited up to a full period. Fixed TDMA skipped its first slot after a sync. The SF rule ignored long runs of losses. |
+| [4](../../logs/test/iteration-089-wire-v8-v4-report.txt) | `2c4a563`, 9400 to 9439 | This report. |
+
+After the first run no scenario was added or removed and no margin changed. Four scenarios
+now number refused samples. `H1` became stricter with a second mode, and the corrected
+baselines became stronger. The SF rule was changed before runs 3 and 4 with test seeds that
+are in no run.
+
+Two choices were made shortly before the first run. After runs with development seeds the
+correction of the thresholds was counted for `H5` only in the two scenarios with wrong
+thresholds. This choice favors the design: over all 26 scenarios the correction makes the
+data slightly older, and this part of `H5` would fail ([Table 5](#rq3-parts)). The drift of
+the links was lowered from 2 to 0.5 dB per square root of an hour. The reason for this is
+not recorded.
 
 - **Clients.** 16, 64 or 128. A Client reports every 60 s with probability 0.2
   and every 900 s otherwise, periodically with a random phase, 32 B each. One
@@ -719,8 +730,8 @@ It loses samples to collisions, so the factor grows with the number of Clients.
 With drifting links ALOHA is younger, at 0.86 [0.75, 0.98] times the age. It is younger in
 21 of the 40 seeds. Adaptive Mode delivers more samples there, 62.4 against 49.6 %, and its
 data are less often older than two periods, 5.4 against 13.0 % of the powered time. Its
-mean is higher because of few Clients with very old data. A likely cause is the link: ALOHA
-always sends at SF10 and needs no reception, while a Client in Adaptive Mode first has to
+mean is still higher, so the data are very old in this small share of the time. A likely
+cause is the link: ALOHA sends at the largest SF, here SF10, and needs no reception, while a Client in Adaptive Mode first has to
 receive a Beacon at SF9. The study does not isolate this cause.
 
 **Format and schedule.** Rotation Mode on wire v8 has the same packets and SF rule as
@@ -905,7 +916,9 @@ The transmit profile must be permitted at the site.
 | Construct | The age is normalized, so a Client that reports each minute weighs more than one that reports each quarter hour. | The archived results also give the age in seconds, the share of time above two periods and the share of delivered samples. |
 | Construct | A periodic report cannot have an age below 0.5. | Factors are given with the ages. |
 | Construct | At power-on the age starts from zero. | The measure without this reset is archived for every run. |
-| Internal | The third plan was written when the results of the first two runs were known, and test seeds had shown that `H2` would fail at 1 %. | The seeds 9300 to 9339 were not used before. The margins stayed, `H1` became stricter with a second mode, and `H2` is reported as refuted. |
+| Internal | The plan has four versions, and each later one was written with the earlier results known. | Each run used new seeds, and all reports are archived. [Section 7](#7-experimental-design) lists the changes. `H2`, `H3` and `H4` are reported as refuted. |
+| Internal | `H5` counts the correction of the thresholds only in two scenarios, a choice made after development runs. | Table 5 also gives the result over all 26 scenarios, where the correction does not help. |
+| Internal | The delay of ALOHA was chosen on test seeds in five of the scenarios, and ALOHA has one SF for all Clients. | The best bound of ten was taken, 20 s. Another traffic or an SF for each Client can give another result. |
 | Internal | One project wrote the design, the model and the plan. | The plan and the code were committed before the run. No independent implementation has confirmed a result. |
 | Internal | The parameters were set on development seeds of the same scenarios. | The archived run uses other seeds. This protects against chance and not against a wrong model. |
 | Internal | The model decodes with the thresholds that the SF rule assumes. | Two scenarios shift the assumed thresholds by 4 dB in each direction. |
