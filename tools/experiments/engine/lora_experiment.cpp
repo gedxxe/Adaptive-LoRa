@@ -88,6 +88,11 @@ struct Node {
         behind.erase(behind.begin());
     }
 
+    double radioStop(double start) const {
+        if (link.absent(start) || link.booting(start)) return start;
+        return std::min(link.nextPowerLoss(start), nextReset);
+    }
+
     bool acceptBeacon(const Scenario& s, size_t session, uint32_t lattice, double start, double end) {
         if (lastReset > start) return false;
         if (anchor.session == session && micros(end - anchor.acceptedAt) < kBeaconAnchorLifetimeUs) {
@@ -114,7 +119,8 @@ Packet transmit(AirtimeAccountant& air, const Measure& measure, double at, uint3
     const double end = at + seconds(airUs);
     const double until = std::min(end, stop);
     // Keep the full admission check, then charge only the time actually sent.
-    if (until < end || reserveUs) air.settle(micros(until), uint32_t(micros(until - at)));
+    if (until < end) air.settle(micros(until), uint32_t(micros(until) - micros(at)));
+    else if (reserveUs) air.settle(micros(at) + airUs, airUs);
     tx += measure.overlap(at, until);
     return {at, until, end < stop};
 }
@@ -620,8 +626,9 @@ private:
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& node = e_.nodes[p];
             node.advance(e_.s, e_.measure, beacon.end);
-            const double snr = node.link.snr(e_.seed, p, lattice);
-            const bool accepted = e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS) &&
+            const double snr = node.link.channelSnr(e_.seed, p, lattice);
+            const bool accepted = node.radioStop(beacon.start) > beacon.end &&
+                e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS) &&
                 node.acceptBeacon(e_.s, session, lattice, beacon.start, beacon.end);
             if (member < roster.count && p == slots[member].position) {
                 auto& slot = slots[member++];
@@ -677,7 +684,8 @@ private:
             const auto& slot = slots[k];
             auto& node = e_.nodes[slot.position];
             node.advance(e_.s, e_.measure, grant.end);
-            if (slot.boot == node.boot && e_.control(slot.position, lattice, slot.snr, GRANT_RX, EXTRA_GRANT_LOSS)) {
+            if (slot.boot == node.boot && node.radioStop(grant.start) > grant.end &&
+                e_.control(slot.position, lattice, slot.snr, GRANT_RX, EXTRA_GRANT_LOSS)) {
                 heardGrant |= slotBit(k);
                 node.stats.appliedSf(e_.measure, plan.slots[k].sf, grant.end);
             }
@@ -694,12 +702,13 @@ private:
         if (at >= e_.measure.end) return result;
         node.advance(e_.s, e_.measure, at);
         if (slot.boot != node.boot) return result;
-        if (!node.pending.serial) return result;
+        const double stop = std::min(node.radioStop(at), e_.measure.end);
+        if (!node.pending.serial || stop <= at) return result;
         const auto txBudget = clientFrameTxUs(node.pending.bytes);
         if (!node.air.reserveFrame(micros(at), txBudget, kAdaptivePeriodUs, e_.s.txReserveUs)) return result;
         slot.countedReservation = e_.measure.contains(at);
         if (slot.countedReservation) e_.stats.reservedUs += txBudget;
-        const auto packet = transmit(node.air, e_.measure, at, requestAir(rsf), std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+        const auto packet = transmit(node.air, e_.measure, at, requestAir(rsf), stop, node.stats.txSeconds,
                                      e_.s.txReserveUs);
         e_.stats.duty.request += e_.measure.overlap(packet.start, packet.end);
         if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
@@ -752,7 +761,7 @@ private:
         node.advance(e_.s, e_.measure, at);
         if (node.boot != slot.boot) return false;
         const auto air = dataAir(assignment.bytes, assignment.sf);
-        const auto packet = transmit(node.air, e_.measure, at, air, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+        const auto packet = transmit(node.air, e_.measure, at, air, std::min(node.radioStop(at), e_.measure.end), node.stats.txSeconds,
                                      e_.s.txReserveUs);
         if (!packet.sent()) return false;
         if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
@@ -818,7 +827,8 @@ private:
                     const auto& slot = slots[k];
                     auto& node = e_.nodes[slot.position];
                     node.advance(e_.s, e_.measure, ack.end);
-                    if (node.boot != slot.boot || !e_.control(slot.position, lattice, slot.snr, BITMAP_RX + round, EXTRA_BITMAP_LOSS + round)) continue;
+                    if (node.boot != slot.boot || node.radioStop(ack.start) <= ack.end ||
+                        !e_.control(slot.position, lattice, slot.snr, BITMAP_RX + round, EXTRA_BITMAP_LOSS + round)) continue;
                     if (delivered & bit) {
                         node.receipt = input_.frame;
                         if (node.pending.serial == slot.sample.serial) node.sent();
@@ -939,9 +949,8 @@ private:
 
     void launch(const Event& event, uint32_t lattice, FrameStats& fs) {
         auto& node = e_.nodes[event.position];
-        if (node.link.absent(event.at) || node.link.booting(event.at)) return;
         const auto airUs = dataAir(event.sample.bytes, sf_);
-        const auto stop = std::min({node.link.nextPowerLoss(event.at), node.nextReset, e_.measure.end});
+        const auto stop = std::min(node.radioStop(event.at), e_.measure.end);
         const auto packet = transmit(node.air, e_.measure, event.at, airUs, stop, node.stats.txSeconds,
                                      e_.s.txReserveUs);
         if (!packet.sent()) return;

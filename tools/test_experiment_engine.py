@@ -351,6 +351,20 @@ class ExperimentEngine(unittest.TestCase):
         self.assertEqual(row["data_tx"], "11")
         self.assertEqual(row["delivered_distinct"], "11")
 
+    def test_wire_v7_does_not_request_after_losing_power(self):
+        scenario = {"clients": 2, "hours": 1, "warmup_fraction": 0, "period_mix": "fixed:1",
+                    "rf": "homogeneous:20", "trace": 1}
+        for access in ("ROTATION", "FRESHNESS"):
+            with self.subTest(access=access):
+                requests = []
+                for absent in ("none", f"1:{16 / 3600}"):
+                    _, _, output = self.run_model(dict(scenario, absent_clients=absent),
+                                                   access=access, sf="FIXED_SF7")
+                    with (output / "frames.csv").open(encoding="ascii", newline="") as stream:
+                        frame = list(csv.DictReader(stream))[1]
+                    requests.append(int(frame["requests"]))
+                self.assertEqual(requests, [2, 1])
+
     def test_aloha_delay_can_be_zero_and_defaults_to_a_period(self):
         scenario = {"clients": 1, "hours": 1, "warmup_fraction": 0, "period_mix": "fixed:300",
                     "rf": "homogeneous:20"}
