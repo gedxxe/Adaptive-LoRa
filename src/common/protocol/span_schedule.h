@@ -3,30 +3,37 @@
 
 #include "demand_schedule.h"
 
-// One Beacon gives the slots of a span, the frames until the next Beacon. Without a transmit-time
-// limit the span is one frame. Under a limit a Beacon is allowed only every few frames, and a table for
-// all of them keeps the frames between the Beacons in use. The firmware and the experiment engine
-// compile this file (docs/research/README.md#5-adaptive-schedule).
+// Wire v9: one Beacon gives the slots of a span, the frames until the next Beacon. A frame is 7.5 s and a
+// span has 2 to 16 of them. The Gateway takes the shortest span that its own transmit-time limit allows and
+// that serves the samples it knows of. The firmware and the experiment engine compile this file
+// (docs/research/README.md#5-adaptive-schedule).
 namespace adaptive_lora::span_schedule {
 namespace ds = demand_schedule;
 namespace bf = beacon_frame;
 
+constexpr uint32_t kFrameUs = 7500000;
+constexpr uint8_t kMinFrames = 2;    // At most one Beacon in 15 s.
+constexpr uint8_t kMaxFrames = 16;   // Longest span, 120 s.
 constexpr uint8_t kSlots = 64;       // Table entries of one Beacon.
 constexpr uint8_t kFrameSlots = 32;  // Table entries of one frame.
-constexpr uint32_t kFrameUs = 7500000;
-constexpr uint8_t kFrames = 16;      // Longest span, 120 s.
-constexpr uint8_t kReserved = 2;     // Open slots at the end of each frame of a longer span.
-constexpr uint8_t kOpenAcks = 16;    // Open receptions that one Beacon acknowledges.
+constexpr uint8_t kReserved = 2;     // Open slots at the end of each frame that the table never takes.
+constexpr uint8_t kOpenAcks = 31;    // Open receptions that one Beacon acknowledges.
 constexpr uint8_t kEchoes = 6;
-inline int knob1 = 0, kOpenBits = 7;
+constexpr uint16_t kWaitBeacons = 16;  // A Client that waited longer comes before all others.
 
-// Bits: n 7, frames 4, ceiling 6, ackBack 8, m 7, open 5, echoes 3. Then 9 for each slot (position 7, SF 2), a list of
-// one bit for each slot and one for each end of a frame, one for each acknowledged slot, 7 for each acknowledged open reception.
-inline size_t beaconBytes(unsigned n, unsigned frames, unsigned m, unsigned open, unsigned echoes) {
-    return bf::kBeaconOverhead + (40 + frames + 10 * n + m + kOpenBits * open + (kOpenBits == 8 && open ? kFrames : 0) + 7) / 8 + (1 + bf::kTagEchoBytes) * echoes;
+struct Feedback {
+    uint8_t slots = 0, open = 0, echoes = 0;  // Slots of the last table, open receptions, tag echoes.
+};
+
+// Bits: n 7, frames 4, ceiling 6, ackBack 8, slots of the last table 7, open receptions 5, echoes 3. The table has 9 for
+// each slot (position 7, SF 2), and a list with a one for each slot and a zero for each end of a frame. The feedback has one
+// for each slot of the last table, and for each open reception its position 7 and a list of the same kind.
+constexpr size_t beaconBytes(unsigned n, unsigned frames, Feedback back) {
+    const unsigned open = back.open ? 8 * back.open + kMaxFrames : 0;
+    return bf::kBeaconOverhead + (40 + frames + 10 * n + back.slots + open + 7) / 8 + (1 + bf::kTagEchoBytes) * back.echoes;
 }
-inline uint32_t beaconAir(unsigned n, unsigned frames, unsigned m, unsigned open, unsigned echoes) {
-    return multiclient::airAtSf(beaconBytes(n, frames, m, open, echoes), multiclient::kControlSf);
+constexpr uint32_t beaconAir(unsigned n, unsigned frames, Feedback back) {
+    return multiclient::airAtSf(beaconBytes(n, frames, back), multiclient::kControlSf);
 }
 constexpr uint32_t openSlotUs(uint8_t ceiling) { return bf::slotUs({0, multiclient::kControlSf, ceiling}); }
 
@@ -39,182 +46,171 @@ struct Table {
     uint8_t n = 0, frames = 0;
     bool complete = false;  // Each Client that is known to need a slot got one in time.
 };
-struct Feedback {
-    uint8_t slots = 0, open = 0, echoes = 0;
+enum class Order : uint8_t { INDEX, REQUEST };  // REQUEST is a reference: known samples by time, then the others in turn.
+struct Rules {
+    uint8_t minFrames = kMinFrames, maxFrames = kMaxFrames;
+    Order order = Order::INDEX;
 };
 
-// What the Gateway knows beside ds::Client. sent is the frame of the last DATA, 0 for none. rest is the
-// number of frames between two DATA of one Client that its own transmit-time limit asks for.
+// Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
+// sf(p) SF of the next DATA, rest(sf) frames between two DATA of one Client by its own transmit-time limit,
+// backlog(p) older records wait, fits(air, frames) a Beacon of this airtime may be sent once in this many frames.
 template <class Sf, class Rest, class Backlog, class Fits>
 class Builder {
 public:
     Builder(const ds::Client* clients, const uint32_t* sent, uint16_t count, uint8_t ceiling, bool useHint,
-            Sf sf, Rest rest, Backlog backlog, Fits fits)
+            Sf sf, Rest rest, Backlog backlog, Fits fits, Rules rules = {})
         : clients_(clients), sent_(sent), count_(count), ceiling_(ceiling), useHint_(useHint), sf_(sf), rest_(rest),
-          backlog_(backlog), fits_(fits) {}
+          backlog_(backlog), fits_(fits), rules_(rules) {}
 
-    // fits(air, frames): the Gateway may send a Beacon of this airtime once in this many frames.
-    // The result is the shortest span that serves the known demand, or else the longest one.
-    void build(Table& table, uint32_t frame, uint16_t turn, uint16_t sweep, Feedback back) {
+    // frames is 0 in the result if no Beacon may be sent within the longest span.
+    void build(Table& table, uint32_t frame, uint16_t turn, Feedback back) {
+        table = {};
+        frame_ = frame;
+        turn_ = turn;
         uint8_t best = 0, bestSlots = 0;
-        for (uint8_t frames = 1; frames <= kFrames; ++frames) {
-            if (frames == 1 && knob1 & 16) continue;
-            if (!known(table, frames, frame, turn, sweep, back)) continue;
-            if (table.complete) break;
-            if (!(knob1 & 2) || !best || table.n * best > bestSlots * frames) best = frames, bestSlots = table.n;
+        for (uint8_t frames = rules_.minFrames; frames <= rules_.maxFrames; ++frames) {
+            if (!known(table, frames, back)) continue;
+            if (table.complete) {
+                best = frames;
+                break;
+            }
+            // No span may serve everything. Then the one with the most slots for each frame counts.
+            if (!best || table.n * best > bestSlots * frames) best = frames, bestSlots = table.n;
         }
-        if (!best && !table.complete) return;
-        // No span serves everything: take the one with the most slots for each frame.
-        if (!table.complete && table.frames != best) known(table, best, frame, turn, sweep, back);
-        if (table.frames == 1) fill(table, frame, turn, sweep);
-        else {
-            rank(table, frame, turn, sweep);
-            older(table, frame);
+        if (!best) {
+            table = {};
+            return;
         }
+        if (table.frames != best) known(table, best, back);
+        others(table);
+        older(table);
+        probe(table);
         std::stable_sort(table.slots, table.slots + table.n, [](const Slot& a, const Slot& b) { return a.offset < b.offset; });
     }
 
 private:
-    bool allowed(unsigned n, unsigned frames, Feedback back) const {
-        const auto size = beaconBytes(n, frames, back.slots, back.open, back.echoes);
-        return size <= kRadioPacketLimit && fits_(multiclient::airAtSf(size, multiclient::kControlSf), frames);
-    }
-
-    void start(Table& table, uint8_t frames, uint8_t most, Feedback back) {
+    bool start(Table& table, uint8_t frames, Feedback back) {
+        const auto allowed = [&](unsigned n) {
+            return beaconBytes(n, frames, back) <= kRadioPacketLimit && fits_(beaconAir(n, frames, back), frames);
+        };
+        for (most_ = kSlots; most_ && !allowed(most_);) --most_;
+        if (!most_) return false;
         table.n = 0;
         table.frames = frames;
-        most_ = most;
-        beacon_ = beaconAir(most, frames, back.slots, back.open, back.echoes);
-        reserve_ = frames > 1 ? kReserved * openSlotUs(ceiling_) : 0;
+        beacon_ = beaconAir(most_, frames, back);
         std::fill(std::begin(used_), std::end(used_), 0);
         std::fill(std::begin(number_), std::end(number_), 0);
         std::fill(std::begin(has_), std::end(has_), 0);
+        return true;
     }
 
-    bool put(Table& table, uint32_t frame, uint8_t offset, uint8_t p, bool spare = false) {
-        if (table.n == most_ || number_[offset] == kFrameSlots || has_[p] >> offset & 1) return false;
+    bool put(Table& table, uint8_t offset, uint8_t p, bool spare = false) {
+        if (table.n == most_ || number_[offset] == kFrameSlots) return false;
         const bf::Entry entry{p, sf_(p), ceiling_};
-        const uint32_t rest = rest_(entry.sf);
-        if (sent_[p] && frame + offset - sent_[p] < rest) return false;
-        for (uint8_t f = 0; f < kFrames; ++f)
+        const uint32_t rest = std::max<uint32_t>(1, rest_(entry.sf));
+        if (sent_[p] && frame_ + offset - sent_[p] < rest) return false;
+        for (uint8_t f = 0; f < table.frames; ++f)
             if (has_[p] >> f & 1 && uint32_t(std::abs(int(offset) - int(f))) < rest) return false;
         const auto next = used_[offset] + bf::slotUs(entry);
-        if (bf::calendarUs(offset ? 0 : beacon_, next + reserve_) > kFrameUs) return false;
+        if (bf::calendarUs(offset ? 0 : beacon_, next + kReserved * openSlotUs(ceiling_)) > kFrameUs) return false;
         used_[offset] = next;
         ++number_[offset];
         has_[p] |= uint16_t(1u << offset);
         table.slots[table.n++] = {p, entry.sf, offset, spare};
         return true;
     }
+    bool putFirst(Table& table, uint8_t p) {
+        for (uint8_t f = 0; f < table.frames; ++f) if (put(table, f, p)) return true;
+        return false;
+    }
 
-    // Clients that waited for the whole sweep, silent Clients whose probe is due, and announced samples. A
-    // Client with announced samples has its next one a learned period later.
-    bool known(Table& table, uint8_t frames, uint32_t frame, uint16_t turn, uint16_t sweep, Feedback back) {
-        uint8_t most = kSlots;
-        while (most && !allowed(most, frames, back)) --most;
-        if (!most) return false;
-        start(table, frames, most, back);
+    // First, over all frames, the Clients that waited too long, the longest wait first. This order bounds the wait.
+    // Then in each frame the silent Clients whose probe is due and the announced samples.
+    bool known(Table& table, uint8_t frames, Feedback back) {
+        if (!start(table, frames, back)) return false;
+        bool left = false;
+        uint16_t n = 0;
         for (uint16_t p = 0; p < count_; ++p) {
             const auto& c = clients_[p];
-            wait_[p] = kNever;
-            if (ds::priority(c, frame, turn, sweep, useHint_).tier >= 2) wait_[p] = 0;
-            else if (!c.silent() && useHint_ && c.knownDue())
-                wait_[p] = int16_t(std::clamp<int32_t>(int32_t(c.nextDue - frame), -kNever, kNever));
+            score_[p] = priority(p, 0);
+            due_[p] = score_[p].tier == 2 ? 0 : score_[p].tier < 2 && announced(p)
+                ? int16_t(std::clamp<int32_t>(int32_t(c.nextDue - frame_), -kNever, kNever)) : kNever;
+            if (score_[p].tier == 3) order_[n++] = uint8_t(p);
         }
-        bool left = false, urgent = false;
-        base_ = frame;
-        if (knob1 & 1) {  // Clients that waited too long come first in all frames.
-            uint16_t n = 0;
+        sort(n);
+        for (uint16_t i = 0; i < n; ++i) if (!putFirst(table, order_[i])) left = true;
+        for (uint16_t i = 0; i < table.n; ++i) served(table.slots[i]);
+        bool late = false;
+        for (uint8_t f = 0; f < frames; ++f) {
+            n = 0;
             for (uint16_t p = 0; p < count_; ++p) {
-                score_[p] = ds::priority(clients_[p], frame, turn, sweep, useHint_);
-                if (score_[p].tier == 3) order_[n++] = uint8_t(p);
+                if (due_[p] > f) continue;
+                score_[p] = priority(p, f);
+                if (has_[p]) score_[p] = {score_[p].waited, 1, std::sqrt(clients_[p].rate) * (clients_[p].delivery / 255.0f)};
+                if (rules_.order == Order::REQUEST && score_[p].tier == 1) score_[p].index = float(2 * kNever - due_[p]);
+                order_[n++] = uint8_t(p);
             }
             sort(n);
-            for (uint16_t i = 0; i < n; ++i) {
-                bool given = false;
-                for (uint8_t f = 0; f < table.frames && !given; ++f) if (put(table, frame, f, order_[i])) { given = true; advance(order_[i], f); }
-                if (!given) urgent = true;
-            }
+            const auto before = table.n;
+            late = false;
+            for (uint16_t i = 0; i < n; ++i) if (!put(table, f, order_[i])) late = true;
+            for (auto i = before; i < table.n; ++i) served(table.slots[i]);
         }
-        for (uint8_t f = 0; f < table.frames; ++f) {
-            uint16_t n = 0;
-            for (uint16_t p = 0; p < count_; ++p) {
-                if (wait_[p] > f) continue;
-                order_[n] = uint8_t(p);
-                score_[p] = ds::priority(clients_[p], frame + f, turn, sweep, useHint_);
-                if (has_[p]) score_[p].index = std::sqrt(clients_[p].rate) * (clients_[p].delivery / 255.0f), score_[p].tier = 1;
-                if (knob1 & 8 && score_[p].tier == 1) score_[p].index = 2000.0f - wait_[p];
-                ++n;
-            }
-            sort(n);
-            left = false;
-            for (uint16_t i = 0; i < n; ++i) {
-                const auto p = order_[i];
-                if (!put(table, frame, f, p)) {
-                    left = true;
-                    continue;
-                }
-                advance(p, f);
-            }
-        }
-        table.complete = !left && !urgent;
+        table.complete = !left && !late;
         return true;
     }
+    bool announced(uint16_t p) const { return useHint_ && clients_[p].knownDue() && !clients_[p].silent(); }
 
-    void advance(uint8_t p, int f) {
-        const auto& c = clients_[p];
-        const bool announced = useHint_ && c.knownDue() && !c.silent();
+    // A Client sends its newest sample, so after a slot only a later sample needs one more. An overdue sample keeps its phase.
+    void served(const Slot& slot) {
+        const auto& c = clients_[slot.position];
+        if (!announced(slot.position)) {
+            due_[slot.position] = kNever;
+            return;
+        }
         const auto cycle = std::clamp(std::lround(1 / std::max(c.rate, 1e-4f)), 1L, long(kNever));
-        // The Client sends its newest sample, so only samples after this frame need one more slot.
-        const long wait = announced ? int32_t(c.nextDue - base_) : kNever;
-        wait_[p] = int16_t(std::min<long>(kNever, wait > f ? wait : wait + cycle * (1 + (f - wait) / cycle)));
+        const long due = std::clamp<int32_t>(int32_t(c.nextDue - frame_), -kNever, kNever);
+        due_[slot.position] = int16_t(std::min<long>(kNever, due > slot.offset ? due : due + cycle * (1 + (slot.offset - due) / cycle)));
     }
 
-    // The others by index, each once, in the first frame with room.
-    void rank(Table& table, uint32_t frame, uint16_t turn, uint16_t sweep) {
+    // The Clients without a known sample, each once, in the first frame with room.
+    void others(Table& table) {
         uint16_t n = 0;
         for (uint16_t p = 0; p < count_; ++p) {
             if (has_[p] || (useHint_ && clients_[p].knownDue())) continue;
-            score_[p] = ds::priority(clients_[p], frame, turn, sweep, useHint_);
-            if (knob1 & 8 && score_[p].tier == 1) score_[p].index = 1;
+            score_[p] = priority(p, 0);
+            if (rules_.order == Order::REQUEST && score_[p].tier == 1) score_[p].index = 1;
             if (score_[p].tier) order_[n++] = uint8_t(p);
         }
         sort(n);
-        for (uint16_t i = 0; i < n && table.n < most_; ++i)
-            for (uint8_t f = 0; f < table.frames; ++f) if (put(table, frame, f, order_[i])) break;
+        for (uint16_t i = 0; i < n && table.n < most_; ++i) putFirst(table, order_[i]);
     }
 
-    // One frame is filled in the order of wire v8.
-    void fill(Table& table, uint32_t frame, uint16_t turn, uint16_t sweep) {
-        table.n = 0;
-        used_[0] = number_[0] = 0;
-        std::fill(std::begin(has_), std::end(has_), 0);
-        ds::order(clients_, count_, frame, turn, sweep, useHint_, order_);
-        table.complete = true;
-        uint16_t i = 0;
-        for (; i < count_ && ds::priority(clients_[order_[i]], frame, turn, sweep, useHint_).tier; ++i)
-            if (!put(table, frame, 0, order_[i])) table.complete = false;
-        older(table, frame);
-        for (; i < count_; ++i) put(table, frame, 0, order_[i]);
-    }
-
-    void older(Table& table, uint32_t frame) {
+    void older(Table& table) {
         for (uint8_t f = 0; f < table.frames; ++f)
             for (uint16_t i = 0; i < count_ && table.n < most_; ++i) {
-                const auto p = uint8_t((i + frame) % count_);
-                if (backlog_(p) && !clients_[p].silent()) put(table, frame, f, p, true);
+                const auto p = uint8_t((i + frame_) % count_);
+                if (backlog_(p) && !clients_[p].silent()) put(table, f, p, true);
             }
     }
 
-    void sort(uint16_t n) {
+    // Places that are still free probe silent Clients, the longest silence of the Gateway first.
+    void probe(Table& table) {
+        uint16_t n = 0;
+        for (uint16_t p = 0; p < count_; ++p) if (!has_[p] && clients_[p].silent()) order_[n++] = uint8_t(p);
         std::sort(order_, order_ + n, [this](uint8_t a, uint8_t b) {
-            const auto& x = score_[a];
-            const auto& y = score_[b];
-            if (x.tier != y.tier) return x.tier > y.tier;
-            if (x.index != y.index) return x.index > y.index;
-            if (x.waited != y.waited) return x.waited > y.waited;
-            return a < b;
+            const auto x = frame_ - clients_[a].lastPoll, y = frame_ - clients_[b].lastPoll;
+            return x != y ? x > y : a < b;
         });
+        for (uint16_t i = 0; i < n && table.n < most_; ++i) putFirst(table, order_[i]);
+    }
+
+    ds::Priority priority(uint16_t p, uint8_t offset) const {
+        return ds::priority(clients_[p], frame_ + offset, turn_, kWaitBeacons, useHint_);
+    }
+    void sort(uint16_t n) {
+        std::sort(order_, order_ + n, [this](uint8_t a, uint8_t b) { return ds::before(score_[a], score_[b], a, b); });
     }
 
     static constexpr int16_t kNever = 1000;
@@ -227,12 +223,15 @@ private:
     Rest rest_;
     Backlog backlog_;
     Fits fits_;
-    uint32_t base_ = 0, beacon_ = 0, reserve_ = 0, used_[kFrames]{};
-    uint8_t most_ = 0, number_[kFrames]{};
+    const Rules rules_;
+    uint32_t frame_ = 0, beacon_ = 0, used_[kMaxFrames]{};
+    uint16_t turn_ = 0;
+    uint8_t most_ = 0, number_[kMaxFrames]{};
     uint16_t has_[multiclient::kPopulationLimit]{};  // Bit f: a slot in frame f of the span.
-    int16_t wait_[multiclient::kPopulationLimit]{};  // Frames until the next known sample. Negative: it waits already.
+    int16_t due_[multiclient::kPopulationLimit]{};   // Frame offset of the next known sample. Negative: it waits already.
     uint8_t order_[multiclient::kPopulationLimit]{};
     ds::Priority score_[multiclient::kPopulationLimit]{};
 };
-static_assert(kFrames <= 16, "One bit for each frame of a span");
+static_assert(kMaxFrames <= 16, "One bit for each frame of a span");
+static_assert(beaconBytes(kSlots, kMaxFrames, {kSlots, kOpenAcks, 0}) <= kRadioPacketLimit, "A full Beacon fits one packet");
 }  // namespace adaptive_lora::span_schedule

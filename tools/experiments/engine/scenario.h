@@ -4,6 +4,7 @@
 #include "app/adr_policy.h"
 #include "app/payload_queue.h"
 #include "common/protocol/multiclient_protocol.h"
+#include "common/protocol/span_schedule.h"
 #include "common/radio/radio_transport.h"
 
 #include <algorithm>
@@ -103,7 +104,9 @@ struct Scenario {
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
     bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{}, silenceMetrics{};
     bool v8{};
-    bool v8Hint = true, v8Pace = true, v8FixedGated = false, v8Span = false;
+    bool v8Hint = true, v8Pace = true, v8FixedGated = false;
+    bool wireV9 = false, v9Open = true;
+    span_schedule::Rules v9Rules{};
     float v8ThresholdError = 0;
     bool v8OuterLoop = true;
     uint16_t absentClients{};
@@ -461,20 +464,27 @@ Scenario parseScenario(const std::string& path) {
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;
-    if (std::getenv("X_RESERVE") && s.txReserveUs) s.txReserveUs = uint32_t(atoi(std::getenv("X_RESERVE")));
     s.pacedDuty = integer(file.take("paced_duty", "0"), "paced_duty", 0, 1) != 0;
     s.silenceMetrics = integer(file.take("silence_metrics", "0"), "silence_metrics", 0, 1) != 0;
     const auto format = file.take("frame_format", "handshake");
-    if (format != "handshake" && format != "v8") invalid("frame_format");
-    s.v8 = format == "v8";
+    if (format != "handshake" && format != "v8" && format != "v9") invalid("frame_format");
+    s.wireV9 = format == "v9";
+    s.v8 = format == "v8" || s.wireV9;
     if (s.v8) {
         if (s.payloadMin < kRecordHeaderBytes) invalid("payload", "wire v8 records need at least 6 bytes");
         s.v8Hint = integer(file.take("v8_next_hint", "1"), "v8_next_hint", 0, 1) != 0;
         s.v8FixedGated = integer(file.take("v8_fixed_gated", "0"), "v8_fixed_gated", 0, 1) != 0;
-        s.v8Span = integer(file.take("v8_multiframe", "0"), "v8_multiframe", 0, 1) != 0;
         s.v8Pace = integer(file.take("v8_pacing", "1"), "v8_pacing", 0, 1) != 0;
         s.v8OuterLoop = integer(file.take("v8_outer_loop", "1"), "v8_outer_loop", 0, 1) != 0;
         s.v8ThresholdError = float(real(file.take("v8_threshold_error", "0"), "v8_threshold_error", -kMaxDb, kMaxDb));
+    }
+    if (s.wireV9) {
+        const auto order = file.take("v9_order", "index");
+        if (order != "index" && order != "request") invalid("v9_order");
+        s.v9Rules.order = order == "index" ? span_schedule::Order::INDEX : span_schedule::Order::REQUEST;
+        s.v9Rules.minFrames = uint8_t(integer(file.take("v9_frames_min", "2"), "v9_frames_min", 1, span_schedule::kMaxFrames));
+        s.v9Rules.maxFrames = uint8_t(integer(file.take("v9_frames_max", "16"), "v9_frames_max", s.v9Rules.minFrames, span_schedule::kMaxFrames));
+        s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
     }
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;

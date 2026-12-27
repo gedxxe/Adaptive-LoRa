@@ -3,7 +3,6 @@
 #include "report.h"
 #include "common/protocol/freshness_scheduler.h"
 #include "common/protocol/demand_schedule.h"
-#include "common/protocol/span_schedule.h"
 #include "common/radio/airtime_accountant.h"
 
 #include <array>
@@ -1150,12 +1149,12 @@ int mainCommand(int argc, char** argv) {
         invalid("FIXED_TDMA", "requires v8 and a fixed SF policy");
     if (scenario.v8FixedGated && access.id != Access::FIXED_TDMA)
         invalid("v8_fixed_gated", "requires FIXED_TDMA");
-    if (scenario.v8Span && access.id != Access::ADAPTIVE) invalid("v8_multiframe", "requires ADAPTIVE");
+    if (scenario.wireV9 && access.id != Access::ADAPTIVE) invalid("frame_format", "v9 requires ADAPTIVE");
     if (scenario.fixedRepeats && access.id != Access::FIXED_TDMA) invalid("fixed_repeats", "requires FIXED_TDMA");
     if (scenario.alohaSends > 1 && access.id != Access::ALOHA) invalid("aloha_sends", "requires ALOHA");
     if (scenario.alohaSlotted && access.id != Access::ALOHA) invalid("aloha_slotted", "requires ALOHA");
-    if (scenario.newestFirst && access.id != Access::ALOHA && access.id != Access::FIXED_TDMA && !scenario.v8Span)
-        invalid("newest_first", "requires ALOHA, FIXED_TDMA or v8_multiframe");
+    if (scenario.newestFirst && access.id != Access::ALOHA && access.id != Access::FIXED_TDMA && !scenario.wireV9)
+        invalid("newest_first", "requires ALOHA, FIXED_TDMA or wire v9");
     if (scenario.fixedLinkStep && (sf.adaptive || sf.fixedSf)) invalid("fixed_link_step", "requires FIXED_LINK");
     const bool fixedLease = access.id == Access::DUTY_WINDOW || access.id == Access::DUTY_CALENDAR;
     const bool hybrid = fixedLease || access.id == Access::DUTY_ADR_CALENDAR;
