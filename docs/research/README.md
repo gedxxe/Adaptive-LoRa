@@ -88,30 +88,32 @@ No result here has the last two classes.
 
 1. **An adaptive schedule that follows announced demand, with a proven bound on the
    wait.** A Client adds one byte to its DATA, the number of frames until its next
-   sample is ready. The Gateway then knows before it sends a Beacon for which Clients
-   a slot is useful, and no request or extra packet is needed. A LoRa gateway that
-   makes a new slot map for each frame from the reported state of the nodes is known
-   [36]. There a node reports that an event is present now. This schedule adds the
-   announced time of the next sample, the rank by age and a proven bound. The Gateway ranks the Clients by an age index with the announced time and
-   uses a learned report rate for Clients that cannot announce. Clients that stay
-   silent are probed less and less often. Every Client gets a slot within a proven
-   number of sent frames, however wrong the announcements and the estimates are.
+   sample is ready. The Gateway then knows before it sends a Beacon for which Clients a
+   slot is useful, and no request or extra packet is needed. A LoRa gateway that makes
+   a new slot map for each frame from the reported state of the nodes is known [36].
+   There a node reports that an event is present now. This schedule adds the announced
+   time of the next sample, the rank by age and a proven bound. The Gateway ranks the
+   Clients by an age index with the announced time and uses a learned report rate for
+   Clients that cannot announce. Clients that stay silent are probed less and less
+   often. Every Client gets a slot within a proven number of sent frames, however wrong
+   the announcements and the estimates are.
 2. **An SF rule that moves its own thresholds.** Coutinho et al. [14] already choose
    the SF from the SNR and the number of lost packets. Moving a threshold or an SNR
-   offset of each user by its losses is outer-loop link adaptation, a standard method of
-   cellular networks [38]. We bring it to the SF of LoRa slots, with two additions. A filter counts only short runs of unanswered polls
-   when a sample was due and a later packet has the same boot number. The step depends
-   on the load: with spare time an unanswered poll has more weight than in a full
-   frame.
-3. **Point-to-multipoint TDMA with one ordinary radio.** One half-duplex Gateway
-   serves up to 128 registered Clients without a concentrator, with two packet types.
-   One signed Beacon gives up to 32 Clients a slot, an SF and a payload limit, and
-   acknowledges the frame before. A beacon with the acknowledgment bits of the
-   previous superframe is known from the low-latency mode of IEEE 802.15.4e [29], a
-   short-range star network whose slots are assigned in a setup phase. This is a LoRa
-   version of that frame, and three things go beyond it. The Gateway can change the slot table and SFs in each sent frame. The schedule is signed with a key that no Client holds,
-   where [13] uses one shared key. All control for 32 Clients fits one packet, and
-   the spacing of the Beacons follows a transmit-time limit.
+   offset of each user by its losses is outer-loop link adaptation, a standard method
+   of cellular networks [38]. We bring it to the SF of LoRa slots, with two additions.
+   A filter counts only short runs of unanswered polls when a sample was due and a
+   later packet has the same boot number. The step depends on the load: with spare time
+   an unanswered poll has more weight than in a full frame.
+3. **Point-to-multipoint TDMA with one ordinary radio.** One half-duplex Gateway serves
+   up to 128 registered Clients without a concentrator, with two packet types. One
+   signed Beacon gives up to 32 Clients a slot, an SF and a payload limit, and
+   acknowledges the frame before. A beacon with the acknowledgment bits of the previous
+   superframe is known from the low-latency mode of IEEE 802.15.4e [29], a short-range
+   star network whose slots are assigned in a setup phase. This is a LoRa version of
+   that frame, and three things go beyond it. The Gateway can change the slot table and
+   SFs in each sent frame. The schedule is signed with a key that no Client holds,
+   where [13] uses one shared key. All control for 32 Clients fits one packet, and the
+   spacing of the Beacons follows a transmit-time limit.
 4. **A way from the model to a small industrial trial.** The firmware for a board of
    about 20 US dollars and the model use the same code for packet sizes, calendar,
    selection and SF. The log of a Gateway can be replayed on a host and has to give
@@ -122,18 +124,20 @@ No result here has the last two classes.
 
 The parts do not help everywhere. [Section 8](#8-results) shows that the schedule adds
 little with 16 Clients, that the learned report rate alone is often no better than a
-rotation, that the SF rule costs a little age when the links are known and stable, and that a fixed calendar gives younger data under a limit of 1 %.
+rotation, that the SF rule costs a little age when the links are known and stable, and
+that a fixed calendar gives younger data under a limit of 1 %.
 
-We found no other LoRa network with one half-duplex radio at the gateway in which a
-new slot table in every frame follows the announced time of the next sample and the age
-of the data. Hashim et al. [36] come closest. Their scheduler uses event state and
-distance, and the paper does not say how many radios or channels the gateway has.
-The parts have earlier sources. A node that announces its next packet is known
-from MRMAC in short-range sensor networks [7], and a server that receives the
-reporting period of a node from LoRaWAN scheduling [10]. Grouped acknowledgments are
-used in [8], [9], [11], [12], [29], [31], and an outer loop on losses is standard in
-cellular power control [20] and link adaptation [38]. The search was targeted and not a systematic review. Its
-[strings, sources and gaps](../references/README.md#literature-search) are listed.
+We found no other LoRa network with one half-duplex radio at the gateway in which a new
+slot table in every frame follows the announced time of the next sample and the age of
+the data. Hashim et al. [36] come closest. Their scheduler uses event state and
+distance, and the paper does not say how many radios or channels the gateway has. The
+parts have earlier sources. A node that announces its next packet is known from MRMAC
+in short-range sensor networks [7], and a server that receives the reporting period of
+a node from LoRaWAN scheduling [10]. Grouped acknowledgments are used in [8], [9],
+[11], [12], [29], [31], and an outer loop on losses is standard in cellular power
+control [20] and link adaptation [38]. The search was targeted and not a systematic
+review. Its [strings, sources and gaps](../references/README.md#literature-search) are
+listed.
 
 | Work | One radio at the gateway | Who gets a slot | SF | Acknowledgment | Protected schedule | Measured on air |
 |---|---|---:|---:|---:|---:|---:|
@@ -503,15 +507,18 @@ silent Client uses SF10.
 
 ## 6. Delivery and security
 
-<img src="figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgment, wait for the slot, encrypt the newest record and send it." width="620">
+<img src="figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgment, wait for the slot, encrypt the record at the head of the queue and send it." width="620">
 
 A record stays in the queue of the Client until a Beacon acknowledges it. The
 Gateway sets the bit only after its application has accepted the record or has
 recognized a repeat. If the acknowledgment is lost, the Client sends the record
 again and the Gateway discards the copy. A record can therefore be delivered
 late but is not lost by the link, as long as the queue has room. This describes the
-first-in, first-out queue of record delivery. With the other setting the Client keeps only
-its newest record, and an older one that was not delivered is replaced.
+first-in, first-out queue of record delivery, the default of the stock firmware. With
+delivery off the Client holds one pending sample and refuses a new one until it is
+acknowledged or found too large for the announced payload limit. The newest-record queue
+of [Section 7](#7-experimental-design) needs an application with its own `FirmwareRuntime`
+and a `LATEST_VALUE` queue.
 
 - **Beacon.** An ECDSA P-256 signature covers the generation, the session
   number, the header and the body. A Client accepts a Beacon only if its session
@@ -564,8 +571,10 @@ records, and includes the reviewed SF bias floor and far-hint handling.
   square root of an hour.
 - **Limits.** No transmit-time limit, or 1 % in each hour for the Gateway and for
   every Client.
-- **Queue.** The Client keeps only its newest record, or the oldest eight records
-  as the stock firmware does.
+- **Queue.** In 22 scenarios the Client keeps only its newest record. The stock firmware
+  does not use this queue ([Section 6](#6-delivery-and-security)). In the four scenarios
+  "queue of 8" it keeps the oldest eight records, as the stock firmware does by default.
+  No scenario models the stock firmware with delivery off.
 - **Length.** 72 h, at 1 % 168 h. The first fifth is not counted.
 
 | Design | Slots | SF | Acknowledgment |
@@ -887,6 +896,7 @@ The transmit profile must be permitted at the site.
 | Internal | Model and firmware share the code for sizes, calendar, selection and SF. | An error in that code would not show in a comparison of the two. |
 | Internal | The reporting periods of 60 and 900 s are multiples of the frame, so a Client keeps its place in the frame. | One scenario draws periods from 60 to 3,600 s, one has random reports. |
 | External | Links, power and traffic are modeled, and there is no other network. | The numbers do not transfer to a site. |
+| External | 22 of 26 scenarios keep only the newest record, a queue that the stock firmware does not use. | Their ages do not describe the stock firmware. The four scenarios with a queue of eight model its default. The other 22 need an application with its own `FirmwareRuntime` and a `LATEST_VALUE` queue. |
 | External | Both wire-v7 selectors use their original SF rule. | The comparison is between two complete designs. The ablations in Table 5 isolate parts of the new one. |
 | Conclusion | Scenarios share seeds. | A count of scenarios is not a test over independent cases. |
 
