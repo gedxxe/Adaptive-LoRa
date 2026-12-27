@@ -369,12 +369,11 @@ Two waves of reviews of `a935136` and `2c6f6ce` found the faults ERR-172 to ERR-
 in the bench tools, the display and the console, ERR-202 to ERR-206. The
 [error log](ERROR_LOG.md) names the fix and the test of each one.
 
-Correction of the evidence list above: its sentence that no file in `src/`, `include/` or
-`test/` changed between the evidence commits is wrong. Between `ee1f6ce` and `c69e585`, 17
-of these files changed, and more changed in the reviews. The sizes and test counts above
-are true for the commits that they name and not for the current source. The new
-build and the new complete runs are pending.
+The evidence list above is correct: no file in `src/`, `include/` or `test/` changed
+between `ee1f6ce`, `0b2b33a` and `c69e585`. 22 of these files changed later, between
+`c69e585` and `2c6f6ce`, and more changed after the second wave. The sizes and test counts
+above are true for the commits that they name and not for the later source.
 
 Correction, 2026-12-27. The operator entries initially numbered 205 through 209
-were renumbered ERR-202 to ERR-203 during integration. The recorded
+were renumbered ERR-202 to ERR-206 during integration. The recorded
 test results stay attached to their original commits.

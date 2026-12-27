@@ -467,6 +467,8 @@ Fix: `0e94b98` compares lengths as `size_t` and assigns an explicit `Beacon{}`.
 
 Check: Compile `secure_link.cpp` and `test_beacon_frame` with GCC and `-Werror`. The reviewer compiled 214 files with GCC 14.2 after the fix, with zero failures. CI GCC 13.3 was not tested in that review.
 
+Correction, 2026-12-27: the fault came back. The fixes `1eaee47` and `9c41d61` passed `{}` as the body of `sealBeacon` in `test_wire_v8_pair` and `test_runtime`, which GCC 14.2 rejects and Apple Clang accepts. Fix: `4b62d6f` names `beacon_frame::Beacon{}` in both. Check: 61 files of `f148d99` in both scheduling modes, 122 compilations with GCC 14.2 and `-Werror`, 0 failures. This was a syntax check. GCC 13.3 is not tested.
+
 ## ERR-173 — The Client searches and restarts before paced Beacons are due
 
 Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
@@ -810,3 +812,23 @@ Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
 Fix: The runtime writes one line of the list in each loop, and only into an empty log queue.
 
 Check: `help_prints_every_command_and_drops_no_line`, which failed before.
+
+## ERR-207 — The ALOHA baseline waits too long and sends without power
+
+Severity HIGH. Model comparison. Status CLOSED — VERIFIED. Iteration 089, wire v8, second review.
+
+Two faults made the ALOHA arm of the first three studies differ from a fair baseline. Each Client waited a random time of up to one reporting period before it sent, which kept the mean normalized age at 1.0 or above. A Client also sent while it had no power or was still starting, and these packets disturbed those of other Clients. `H3` of these studies compares with this baseline.
+
+Fix: `1fbb2c4` makes the longest wait a setting, and `749b2a7` and `6e635ad` select 20 s on test seeds 61 to 65. `465b0c0` stops transmissions without power and ends a packet when the power fails. `2d7a6df` applies the same power limits to the scheduled arms and to the wire-v7 baselines. The fourth study uses these corrections.
+
+Check: `test_aloha_delay_can_be_zero_and_defaults_to_a_period`, `test_aloha_power_loss_stops_airtime_and_interference`, `test_aloha_cannot_launch_during_boot` and `test_wire_v7_does_not_request_after_losing_power`.
+
+## ERR-208 — Fixed TDMA loses its first slot after a sync
+
+Severity MEDIUM. Model comparison. Status CLOSED — VERIFIED. Iteration 089, wire v8, second review.
+
+The model held the fixed calendar to the rule of the firmware, which waits for a second consistent Beacon before it uses an announced slot. The fixed calendar needs only the time, so it lost one slot after each new sync.
+
+Fix: `bc522be` lets both fixed calendars use the slot of the first accepted Beacon. The wire-v8 firmware arms still wait for the second one. The fourth study uses this correction.
+
+Check: `test_only_fixed_tdma_uses_the_first_v8_sync_slot`.
