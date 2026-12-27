@@ -142,7 +142,7 @@ credit. Two open slots at the end of a scheduled frame have additional room
 for Clients using an older Beacon timestamp. The v9 age study compares the
 index policy, due-time and revisit order, no open access, and a fixed 16-frame
 table with the same format. It uses a separate tuning set from the confirming
-run and records the tuned settings by cell. [Study 6](../../../docs/research/plans/06-wire-v9.md)
+run and records the tuned settings by cell. [Study 6](../../v9_study.py)
 
 The wire-v8 held-out plan and report command are in [v8_study.py](../../v8_study.py).
 [Study plans](../configs/STUDY_PLANS.md)

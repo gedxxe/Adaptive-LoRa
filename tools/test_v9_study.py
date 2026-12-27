@@ -1,8 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-import json
 import math
-from pathlib import Path
-import tempfile
 import unittest
 
 from tools import v9_study as study
@@ -56,18 +53,13 @@ class StudyDesign(unittest.TestCase):
         settings = {cell: {arm: study.screen_settings(cell, arm)[0] for arm in study.BASELINES}
                     for cell in study.CELLS}
         manifest = {"design_sha256": study.design_id(), "seed_range": [1, 60], "settings": settings}
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "settings.json"
-            path.write_text(json.dumps(manifest), encoding="ascii")
-            self.assertEqual(set(study.load_settings(path)), set(study.CELLS))
-            settings["16-05"]["aloha"] = (11, 5, 1, 20, 0)
-            path.write_text(json.dumps(manifest), encoding="ascii")
-            with self.assertRaisesRegex(ValueError, "invalid baseline setting"):
-                study.load_settings(path)
-            del settings["16-05"]
-            path.write_text(json.dumps(manifest), encoding="ascii")
-            with self.assertRaisesRegex(ValueError, "cover this study"):
-                study.load_settings(path)
+        self.assertEqual(set(study.validate_settings(manifest)), set(study.CELLS))
+        settings["16-05"]["aloha"] = (11, 5, 1, 20, 0)
+        with self.assertRaisesRegex(ValueError, "invalid baseline setting"):
+            study.validate_settings(manifest)
+        del settings["16-05"]
+        with self.assertRaisesRegex(ValueError, "cover this study"):
+            study.validate_settings(manifest)
 
     def test_paired_direction_uses_v9_as_numerator(self):
         cell = "64-2"
