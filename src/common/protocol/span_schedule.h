@@ -27,6 +27,9 @@ constexpr uint64_t kAnchorUs = 2ull * kMaxFrames * kFrameUs;
 constexpr uint32_t kClockGuardUs = uint32_t(2 * kAnchorUs * multiclient::kClockDriftPpm / 1000000);
 constexpr uint32_t spanSlotUs(const bf::Entry& entry) { return bf::slotUs(entry) + kClockGuardUs; }
 constexpr uint32_t openSlotUs(uint8_t ceiling) { return spanSlotUs({0, multiclient::kControlSf, ceiling}); }
+// A Client that missed the Beacon counts from an older one. Each of the two started up to one launch window after its
+// grid time, so the reserved slots have that room in both directions.
+constexpr uint32_t reservedSlotUs(uint8_t ceiling) { return openSlotUs(ceiling) + 2 * bf::kBeaconLaunchUs; }
 
 struct Feedback {
     uint8_t slots = 0, open = 0, echoes = 0;  // Slots of the last table, open receptions, tag echoes.
@@ -60,45 +63,44 @@ struct Rules {
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
 // sf(p) SF of the next DATA, rest(sf) frames between two DATA of one Client by its own transmit-time limit,
-// backlog(p) older records wait, fits(air, frames) a Beacon of this airtime may be sent once in this many frames.
-template <class Sf, class Rest, class Backlog, class Fits>
+// backlog(p) older records wait, gap(air) frames from a Beacon of this airtime to the next one by the limit of the Gateway.
+template <class Sf, class Rest, class Backlog, class Gap>
 class Builder {
 public:
     Builder(const ds::Client* clients, const uint32_t* sent, uint16_t count, uint8_t ceiling, bool useHint,
-            Sf sf, Rest rest, Backlog backlog, Fits fits, Rules rules = {})
+            Sf sf, Rest rest, Backlog backlog, Gap gap, Rules rules = {})
         : clients_(clients), sent_(sent), count_(count), ceiling_(ceiling), useHint_(useHint), sf_(sf), rest_(rest),
-          backlog_(backlog), fits_(fits), rules_(rules) {}
+          backlog_(backlog), gap_(gap), rules_(rules) {}
 
-    // frames is 0 in the result if no Beacon may be sent within the longest span.
     void build(Table& table, uint32_t frame, uint16_t turn, Feedback back) {
         table = {};
         frame_ = frame;
         turn_ = turn;
-        uint8_t best = 0, bestSlots = 0;
+        uint32_t best = 0, bestSlots = 0;
+        bool pause = false;
         for (uint8_t frames = rules_.minFrames; frames <= rules_.maxFrames; ++frames) {
-            if (!known(table, frames, back)) continue;
-            if (table.complete) {
-                best = frames;
-                break;
-            }
+            if (!known(table, frames, back, false)) continue;
             // No span may serve everything. Then the one with the most slots for each frame counts.
-            if (!best || table.n * best > bestSlots * frames) best = frames, bestSlots = table.n;
+            if (table.complete || !best || table.n * best > bestSlots * frames) best = frames, bestSlots = table.n;
+            if (table.complete) break;
         }
-        if (!best) {
-            table = {};
-            return;
+        if (!table.complete || !best) {
+            // Under a strict limit a larger table with a pause after the longest span may give more slots.
+            known(table, rules_.maxFrames, back, true);
+            const auto gap = std::max<uint32_t>(rules_.maxFrames, gap_(beaconAir(table.n, table.frames, back)));
+            pause = !best || table.n * best > bestSlots * gap;
+            if (!pause) known(table, uint8_t(best), back, false);
         }
-        if (table.frames != best) known(table, best, back);
         others(table);
         older(table);
-        probe(table);
+        if (!pause) probe(table);
         std::stable_sort(table.slots, table.slots + table.n, [](const Slot& a, const Slot& b) { return a.offset < b.offset; });
     }
 
 private:
-    bool start(Table& table, uint8_t frames, Feedback back) {
+    bool start(Table& table, uint8_t frames, Feedback back, bool pause) {
         const auto allowed = [&](unsigned n) {
-            return beaconBytes(n, frames, back) <= kRadioPacketLimit && fits_(beaconAir(n, frames, back), frames);
+            return beaconBytes(n, frames, back) <= kRadioPacketLimit && (pause || gap_(beaconAir(n, frames, back)) <= frames);
         };
         for (most_ = kSlots; most_ && !allowed(most_);) --most_;
         if (!most_) return false;
@@ -119,7 +121,7 @@ private:
         for (uint8_t f = 0; f < table.frames; ++f)
             if (has_[p] >> f & 1 && uint32_t(std::abs(int(offset) - int(f))) < rest) return false;
         const auto next = used_[offset] + spanSlotUs(entry);
-        if (bf::calendarUs(offset ? 0 : beacon_, next + kReserved * openSlotUs(ceiling_)) > kFrameUs) return false;
+        if (bf::calendarUs(offset ? 0 : beacon_, next + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) return false;
         used_[offset] = next;
         ++number_[offset];
         has_[p] |= uint16_t(1u << offset);
@@ -133,8 +135,8 @@ private:
 
     // First, over all frames, the Clients that waited too long, the longest wait first. This order bounds the wait.
     // Then in each frame the silent Clients whose probe is due and the announced samples.
-    bool known(Table& table, uint8_t frames, Feedback back) {
-        if (!start(table, frames, back)) return false;
+    bool known(Table& table, uint8_t frames, Feedback back, bool pause) {
+        if (!start(table, frames, back, pause)) return false;
         bool left = false;
         uint16_t n = 0;
         for (uint16_t p = 0; p < count_; ++p) {
@@ -228,7 +230,7 @@ private:
     Sf sf_;
     Rest rest_;
     Backlog backlog_;
-    Fits fits_;
+    Gap gap_;
     const Rules rules_;
     uint32_t frame_ = 0, beacon_ = 0, used_[kMaxFrames]{};
     uint16_t turn_ = 0;

@@ -524,11 +524,9 @@ private:
             const auto sf = [&](uint8_t p) { return dataSf(p); };
             const auto rest = [&](uint8_t dataSf) { return clientSpacing(bf::dataAir(e_.s.ceiling, dataSf)); };
             const auto backlog = [&](uint8_t p) { return peers_[p].backlog; };
-            const auto fits = [&](uint32_t air, unsigned frames) {
-                return spacing(air) <= frames && fitsRules(e_.s.gatewayRules, air, e_.s.txReserveUs);
-            };
+            const auto gap = [&](uint32_t air) { return spacing(air); };
             ss::Table table;
-            ss::Builder(demand_.data(), sent_.data(), count, e_.s.ceiling, e_.s.v8Hint, sf, rest, backlog, fits, e_.s.v9Rules)
+            ss::Builder(demand_.data(), sent_.data(), count, e_.s.ceiling, e_.s.v8Hint, sf, rest, backlog, gap, e_.s.v9Rules)
                 .build(table, frame, uint16_t(turn_), back);
             next.frame = frame;
             next.frames = table.frames;
@@ -626,15 +624,18 @@ private:
                   unsigned limit, FrameStats& fs) {
         const bf::Entry shape{0, kControlSf, e_.s.ceiling};
         const double length = seconds(ss::spanSlotUs(shape));
-        const auto slots = std::min<unsigned>(limit, start < stop ? unsigned((stop - start) / length) : 0);
-        if (!slots) return;
-        start = stop - slots * length;
+        // The last two slots are longer. The table always leaves room for them.
+        const double lastLength = seconds(ss::reservedSlotUs(e_.s.ceiling));
+        const double room = stop - ss::kReserved * lastLength - start;
+        const auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved, unsigned(room / length)) : 0u;
+        const auto slots = first + ss::kReserved;
+        start = stop - ss::kReserved * lastLength - first * length;
         std::vector<std::vector<uint8_t>> choice(slots);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
             auto& node = e_.nodes[p];
             const bool missed = !span_.hears[p];
-            if (missed && (client.heardFrames <= ss::kMinFrames || slots < ss::kReserved || !client.anchored || !client.confirmed ||
+            if (missed && (client.heardFrames <= ss::kMinFrames || !client.anchored || !client.confirmed ||
                            node.anchor.session != e_.gatewayRestarts + 1 ||
                            micros(start - node.anchor.acceptedAt) > ss::kAnchorUs)) continue;
             node.advance(e_.s, e_.measure, start - seconds(secure::cryptoTxBudgetUs));
@@ -654,7 +655,7 @@ private:
             const auto pool = missed ? unsigned(ss::kReserved) : slots;
             choice[slots - pool + std::min<unsigned>(pool - 1, unsigned(frameStream(e_.seed, OPEN_SLOT, p, lattice).unit() * pool))].push_back(uint8_t(p));
         }
-        for (unsigned i = 0; i < slots; ++i, start += length) {
+        for (unsigned i = 0; i < slots; start += i < first ? length : lastLength, ++i) {
             collision_ = choice[i].size() > 1;
             for (const auto p : choice[i]) {
                 auto& client = clients_[p];
