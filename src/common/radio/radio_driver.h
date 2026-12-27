@@ -10,8 +10,8 @@ public:
     explicit RadioDriver(RadioHardware& hardware) : hardware_(hardware) {}
     // The access rules of the regional profile. Without a call, or with
     // inactive rules, every transmission is admitted.
-    void configureAirtime(const regulatory::AccessRules& rules, uint64_t bootUs) {
-        airtime_.configure(rules, bootUs);
+    void configureAirtime(const regulatory::AccessRules& rules, uint64_t bootUs, uint32_t burstUs = 0) {
+        airtime_.configure(rules, bootUs, burstUs);
     }
     int16_t begin(const phy::RfSettings& rf);
     int16_t receive() override;
