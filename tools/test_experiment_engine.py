@@ -337,6 +337,37 @@ class ExperimentEngine(unittest.TestCase):
         self.assertEqual(row["data_tx"], "11")
         self.assertEqual(row["delivered_distinct"], "11")
 
+    def test_aloha_power_loss_stops_airtime_and_interference(self):
+        # Seed 25092 launches the departing Client at 3241.0875 s and its
+        # neighbor at 3241.1316 s. The packets overlap without an outage.
+        scenario = {"clients": 2, "hours": 1, "warmup_fraction": 0, "period_mix": "fixed:3600",
+                    "rf": "homogeneous:20", "capture_db": 100}
+        options = {"sf": "FIXED_SF7", "access": "ALOHA", "seed": 25092}
+        both_on, _, _ = self.run_model(scenario, **options)
+        off_before, _, _ = self.run_model(
+            dict(scenario, absent_clients=f"1:{3241.08 / 3600}"), **options)
+        off_during, _, _ = self.run_model(
+            dict(scenario, absent_clients=f"1:{3241.11 / 3600}"), **options)
+        self.assertEqual((both_on["data_tx"], both_on["data_rx_ok"]), ("2", "0"))
+        self.assertEqual((off_before["data_tx"], off_before["data_rx_ok"]), ("1", "1"))
+        self.assertEqual((off_during["data_tx"], off_during["data_rx_ok"]), ("2", "1"))
+        self.assertAlmostEqual(float(off_during["client_tx_s_per_h_mean"]) -
+                               float(off_before["client_tx_s_per_h_mean"]),
+                               (3241.11 - 3241.0875) / 2, places=5)
+
+    def test_aloha_cannot_launch_during_boot(self):
+        # The first launch is at 79.936 s, after power returns at 67.850 s.
+        scenario = {"clients": 1, "hours": 1, "warmup_fraction": 0, "period_mix": "fixed:80",
+                    "rf": "homogeneous:20", "trace": 1, "power_pattern": "fixed:1:1:0.01:0.01:0"}
+        for delay, transmitted in (("0:0", "1"), ("30:30", "0")):
+            with self.subTest(delay=delay):
+                _, _, output = self.run_model(dict(scenario, boot_delay=delay),
+                                               sf="FIXED_SF7", access="ALOHA")
+                with (output / "frames.csv").open(encoding="ascii", newline="") as stream:
+                    frame = list(csv.DictReader(stream))[5]
+                self.assertEqual(float(frame["time_s"]), 75)
+                self.assertEqual(frame["data_tx"], transmitted)
+
     def test_aloha_overlap_and_the_common_sf(self):
         scenario = {"clients": 32, "hours": 1, "warmup_fraction": 0, "period_mix": "fixed:13",
                     "rf": "homogeneous:20", "aloha_sf": 10}

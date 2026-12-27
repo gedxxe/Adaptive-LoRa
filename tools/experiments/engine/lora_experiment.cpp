@@ -111,10 +111,10 @@ struct Packet {
 Packet transmit(AirtimeAccountant& air, const Measure& measure, double at, uint32_t airUs, double stop, double& tx,
                 uint32_t reserveUs = 0) {
     if (at >= stop || !air.admit(micros(at), airUs + reserveUs)) return {};
-    // The firmware admits with the TX watchdog time and charges the real airtime at the end.
-    if (reserveUs) air.settle(micros(at) + airUs, airUs);
     const double end = at + seconds(airUs);
     const double until = std::min(end, stop);
+    // Keep the full admission check, then charge only the time actually sent.
+    if (until < end || reserveUs) air.settle(micros(until), uint32_t(micros(until - at)));
     tx += measure.overlap(at, until);
     return {at, until, end < stop};
 }
@@ -939,15 +939,17 @@ private:
 
     void launch(const Event& event, uint32_t lattice, FrameStats& fs) {
         auto& node = e_.nodes[event.position];
+        if (node.link.absent(event.at) || node.link.booting(event.at)) return;
         const auto airUs = dataAir(event.sample.bytes, sf_);
-        const auto packet = transmit(node.air, e_.measure, event.at, airUs, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+        const auto stop = std::min({node.link.nextPowerLoss(event.at), node.nextReset, e_.measure.end});
+        const auto packet = transmit(node.air, e_.measure, event.at, airUs, stop, node.stats.txSeconds,
                                      e_.s.txReserveUs);
         if (!packet.sent()) return;
         e_.stats.duty.firstData += e_.measure.overlap(packet.start, packet.end);
         ++fs.dataTx;
         if (e_.measure.contains(packet.start)) ++e_.stats.dataTx;
 
-        const double snr = node.link.snr(e_.seed, event.position, lattice);
+        const double snr = node.link.channelSnr(e_.seed, event.position, lattice);
         bool captured = true;
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& other = signals_[p];
