@@ -316,6 +316,7 @@ private:
         const auto at = e_.launch(lattice, p, DATA_JITTER, start + clockOffset, kLaunchUs,
                                   start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold)) return;
+        if (freeRunning_ && micros(at - node.anchor.acceptedAt) >= kBeaconAnchorLifetimeUs) return;
         // Sample selection precedes the seal budget. Arrivals during that
         // budget may replace the latest-only queue head but not this packet.
         node.advance(e_.s, e_.measure, at - seconds(secure::cryptoTxBudgetUs));

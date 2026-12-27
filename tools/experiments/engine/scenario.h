@@ -2,6 +2,7 @@
 #pragma once
 
 #include "app/adr_policy.h"
+#include "app/payload_queue.h"
 #include "common/protocol/multiclient_protocol.h"
 #include "common/radio/radio_transport.h"
 
