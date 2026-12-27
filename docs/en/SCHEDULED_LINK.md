@@ -178,7 +178,9 @@ Adaptive Mode is the default. It fills the frame in this order:
 4. Other Clients, including silent Clients whose probe is not due, longest wait first.
 
 The index is $`I_i=\sqrt{\hat\lambda_i}\,q_i\,d_i\,(A_i^2-z_i^2)`$.
-The learned rate $`\hat\lambda_i`$ comes from record numbers.
+The learned rate $`\hat\lambda_i`$ is a moving average of new record numbers per frame
+between two accepted records. After a backlog, and with random reports, it can be far
+above the report rate until later records lower it.
 The probability $`q_i`$ is 0 or 1 with a known hint, and
 $`1-e^{-\hat\lambda_i(k-p_i)}`$ otherwise. Here $`k`$ is the current frame,
 $`p_i`$ the last poll, $`d_i`$ the delivery estimate, $`A_i`$ the number of frames since
@@ -198,14 +200,14 @@ thresholds −7.5, −10, −12.5 and −15 dB for SF7 through SF10. It subtract
 bias bounded to −4 through +8 dB from the SNR and requires another 1.5 dB of margin
 before lowering SF. An answer lowers the bias by 0.05 dB. Each qualifying unanswered poll
 adds 0.10 dB in a full frame or 0.45 dB with spare time. An unanswered poll counts when
-a sample was due, the next DATA has the same boot number, and the run is at
-most two. A missed Beacon can cause an unanswered poll. A frame has spare time when every Client with priority
+a sample was due and the next DATA has the same boot number. A longer run counts
+as two polls. A missed Beacon can cause an unanswered poll. A frame has spare time when every Client with priority
 tier above zero got a slot.
 
 Two consecutive due misses raise the next slot by one SF, up to SF10.
 A silent or never-heard Client uses its last SF, with SF10 at every third
 probe. Authenticated DATA counts as an answer even if the application refuses
-the record. A refusal leaves the ACK bit clear.
+the record. A refusal leaves the ACK bit clear and makes the Client due in the next frame.
 
 ## Integration
 
@@ -260,7 +262,7 @@ durable storage (`app_persisted`).
 | `REFUSED` | No | The application did not take the record. It comes again in a later slot. |
 | `ACCEPTED` | Yes | The application took the record. A Gateway reset can still lose it. |
 | `PERSISTED` | Yes | The record is in durable storage. |
-| `DUPLICATE` | Yes | An earlier copy was accepted. |
+| `DUPLICATE` | Yes | An earlier copy was accepted. If the Gateway did not count that copy, for example after a refusal, it counts the record as stored. |
 
 A boolean `Receiver` maps `true` to `ACCEPTED` and `false` to `REFUSED`.
 Wire v8 does not tell the Client whether a record is durable. An application

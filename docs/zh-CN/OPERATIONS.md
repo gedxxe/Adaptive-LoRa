@@ -32,7 +32,7 @@
    因为 16 位记录序号在 65,536 个值后重复。
 6. 先在 PC 上测试：队列满、写入后 ACK 丢失、存储不可用、单侧和双侧重启。在板上测量回调时间，因为它在射频时隙内运行。
 7. 写入对回调来说太慢时，把样本复制到有上限的缓冲区并返回 `REFUSED`，在回调之外写入。客户端再次提供相同测量标识时，
-   只有写入已完成才返回 `DUPLICATE`。写入结果不确定时，先检查存储。
+   只有写入已完成才返回 `DUPLICATE`。网关把这次重发视为下一帧到期，并把该记录在 `app_accepted` 和 `app_persisted` 中各计一次。因此每条记录至少占用两个时隙。写入结果不确定时，先检查存储。
 
 [接口和返回值](SCHEDULED_LINK.md#integration)
 
@@ -80,7 +80,7 @@ python tools/app_ingest.py capture.stream --out received-records
 
 | 限制 | 操作 |
 |---|---|
-| 上报间隔超过约 64 min 时，正常客户端也可能被标为不可达。在单个无丢包 SF7 客户端的后续模型中，2 h 和 4 h 上报间隔分别有 43 % 和 57 % 的时间被标为不可达。 | 先对照配置的上报间隔，确认供电和采样正常，再判断是否为射频故障。如需使用可达性指示，请缩短上报间隔。 |
+| 上报间隔超过约 64 min 时，正常客户端也可能被标为不可达。在单个无丢包 SF7 客户端的后续模型中，上报间隔为 64 min、75 min、2 h 和 4 h 时，分别有 30、33、43 和 57 % 的时间被标为不可达；链路只需 SF7，却分别有 25、27、32 和 36 % 的时隙使用 SF10。 | 先对照配置的上报间隔，确认供电和采样正常，再判断是否为射频故障。如需使用可达性指示，请缩短上报间隔。 |
 | 跳过 65,505 至 65,536 个未见序号后，新记录可能被误判为重复。 | 长时间离线后，按应用的测量标识核对收件结果。重要样本须另存副本。发现记录缺失时，先排空旧队列，再用新的客户端流重新提交。 |
 | 在同一流的去重窗口内，持久 FIFO 可以在从闪存移除队首前先发送后续记录。超出窗口时，必须等待移除完成。 | 在 `QUEUE` 中检查 `store_errors` 和队列深度。等到可写窗口后重试移除，并在应用中处理 `QUEUE_FULL`。队列一直无法排空时，检查存储。 |
 
@@ -103,7 +103,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `unreachable_clients`、`first_unreachable` | 网关：沉默的客户端数量及其中最小的 ID |
 | `beacon_missed_periods` | 客户端：距上次经验证的 Beacon 的整周期数 |
 | `auth_drops` | 认证失败的报文 |
-| `frame_duplicates`、`record_duplicates` | 同一帧内的重复，以及未再次交付的重复记录 |
+| `frame_duplicates`、`record_duplicates` | 同一帧内的重复，以及网关已计数记录的重复 |
 | `ack_frame`、`ack_slots`、`ack_echoes` | 上一个 Beacon 所确认的帧、该帧的时隙数、启动后获得确认的客户端数 |
 | `worst_sink_us` | 网关接收回调的最长耗时 |
 | `rejected_full`、`oldest_age_ms` | `QUEUE`：因队列满而拒绝的样本，以及最老样本的等待时间 |
@@ -124,7 +124,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `PEERS_UNREACHABLE` | 至少一个客户端沉默。其他客户端正常服务。 | 该客户端发送有效 DATA |
 | `OK` | 以上均不成立 | |
 
-在 1 % 限制下，网关通常每 75 至 135 s 发送一个 Beacon。客户端按最近一次观察到的间隔等待三个 Beacon，可能在 225 至 405 s 后报告 `LINK_LOST`。尚未测得间隔时，使用区域配置允许的最长间隔。网关复位后的空中时间限制也可能触发此状态。查找故障前，先看网关 `AIRTIME`
+在 1 % 限制下，网关通常每 75 至 135 s 发送一个 Beacon，模型中个别间隔可达 300 s。在这样的间隔内，客户端可能显示 `SEARCH`。客户端按最近一次观察到的间隔等待三个 Beacon，可能在 225 至 405 s 后报告 `LINK_LOST`。观察到的间隔以区域配置的最长间隔为上限，因此丢失 Beacon 不会使等待超过此范围。尚未测得间隔时，使用区域配置允许的最长间隔。网关复位后的空中时间限制也可能触发此状态。查找故障前，先看网关 `AIRTIME`
 行中的 `airtime_wait`。每段静默时间内客户端重启射频一次，计入 `stall_restarts`。
 
 <a name="diagnose-a-fault"></a>

@@ -81,7 +81,8 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B12 | ERR-103 | A missed Beacon that is replayed 1 s and 6 s later in the same session is refused. The bound assumes 100 ppm drift: measure it in B10. |
 | B12 | ERR-105 | A Beacon of an older session draws no DATA from a Client that knows the session. |
 | B1 | ERR-173 | At 1 % a healthy Client follows the Gateway pace and does not restart between Beacons. |
-| B4 | ERR-182, ERR-186 | Failed DATA reception counts as an unanswered poll. The SF responds after a sustained link change. |
+| B3, B4 | ERR-199 | Loop delays before a slot give `not_heard`, not an unanswered poll. After lost Beacons the Client restarts its radio within the documented time. |
+| B4 | ERR-182, ERR-186, ERR-197 | Failed DATA reception counts as an unanswered poll. The SF responds after a sustained link change. |
 | B10 | ERR-181 | A Client reports an airtime deferral with its scheduled DATA identity. |
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
@@ -601,7 +602,7 @@ Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
 
 A good link accumulated a correction of minus 8 dB. When the link weakened, that correction kept choosing a low SF despite sustained loss.
 
-Fix: `5964680` sets the lower correction bound to minus 4 dB.
+Fix: `5964680` sets the lower correction bound to minus 4 dB. This was enough only for exact thresholds (ERR-197).
 
 Check: `link_recovers_after_a_sustained_snr_drop`. Recovery on air is NOT MEASURED.
 
@@ -704,3 +705,33 @@ The regional profile tool printed old slot capacities and airtimes after the fir
 Fix: `8a4a3f8` reports wire-v8 capacities and load.
 
 Check: `test_report_has_limits_sources_and_offered_load_for_every_profile`.
+
+## ERR-197 — A Client stays at a too low SF when the assumed thresholds are wrong
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v8, second review.
+
+The SF rule ignored a run of more than two unanswered polls. After a good link had lowered the correction to minus 4 dB, a lasting drop could need two SFs more than the rule chose. SF7 and SF8 then failed twice each, SF9 answered, and nothing counted. With real thresholds 2 and 4 dB above the assumed ones, 17 and 25 of 32 Clients stayed above 60 % loss in a model at the 1 % limit. ERR-186 had been checked with exact thresholds only.
+
+Fix: `b11cdcd` counts a longer run as two unanswered polls. The model then shows no such Client for errors of minus 4 to plus 4 dB. The bound of minus 4 dB stays, because minus 8 dB raised the age by 4 % with drifting links.
+
+Check: `link_recovers_from_a_drop_with_wrong_thresholds`. Real thresholds are NOT MEASURED.
+
+## ERR-198 — A store that refuses first bypasses the schedule and the counters
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8, second review.
+
+The guide lets a slow application return `REFUSED`, commit the record, and return `DUPLICATE` for its repeat. After the refusal the Gateway waited for the next sample time, although the record still waited. It did not count the `DUPLICATE` as a sample, so the Client kept the initial report rate and an age since the start, and `app_accepted` and `app_persisted` stayed 0.
+
+Fix: `d7e2445` makes a refused Client due in the next frame. The first `DUPLICATE` of a record that the Gateway had not counted updates age and rate and counts as accepted and stored. Later repeats count as `record_duplicates`.
+
+Check: `deferred_store_counts_a_record_once_and_polls_for_it_again`.
+
+## ERR-199 — The link misjudges the time without reception
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 089, wire v8, second review.
+
+Three cases. A Client took the distance between two received Beacons as the pace of the Gateway, so lost Beacons extended the wait for `LINK_LOST` and the radio restart, up to 30 min in one example. Before its first loop a link counted the time since boot, so a restart hold of 240 s ended in `LINK_LOST`. A packet that ended just before a DATA slot left the receiver marked as ready, so a late rearm counted as an unanswered poll.
+
+Fix: `9aa1fca` limits the learned pace to the longest spacing of the profile, starts the wait at the first loop, and needs a new receive start after such a packet.
+
+Check: `lost_beacons_do_not_stretch_the_loss_deadline`, `radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace`, `beacons_are_not_missing_before_the_radio_has_listened` and `late_rearm_after_an_early_packet_is_not_an_unanswered_poll`. Loop delays on a board are NOT MEASURED.
