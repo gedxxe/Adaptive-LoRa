@@ -94,7 +94,7 @@ void full_open_feedback_delivers_the_thirty_second_reception_without_ack() {
             const auto slot = v9::openSlotId(i, slots.open);
             auto data = makeOpen(pair, i, session, frame + f, slot);
             const auto at = start + uint64_t(f) * v9::kFrameUs + v9::openStartUs(slots, i, body.ceiling) +
-                (slot >= v9::kReservedOpenBase ? v9::kClockGuardUs / 2 + kBeaconLaunchUs : v9::kClockGuardUs / 2) +
+                (slot >= v9::kReservedOpenBase ? v9::kReservedGuardUs / 2 : v9::kClockGuardUs / 2) +
                 airAtSf(data.length, kControlSf);
             pair.runUntil(at);
             TEST_ASSERT_TRUE(pair.inject(0, data));
@@ -227,7 +227,7 @@ void misses_one_long_span_and_matches_the_open_ack_after_240_seconds() {
     beacon.n = beacon.count[0] = 0;
     beacon.ackBack = 16;
     beacon.m = beacon.e = 1;
-    beacon.bitmap = 1;
+    beacon.bitmap.set(0);
     std::memcpy(beacon.echoes[0].tag, first.bytes + first.length - secure::tagBytes, beacon_frame::kTagEchoBytes);
     client.hear(33, grid(33), beacon);
     TEST_ASSERT_EQUAL_UINT32(1, node.link->telemetry().accepted);
@@ -245,7 +245,7 @@ void misses_one_long_span_and_matches_the_open_ack_after_240_seconds() {
     TEST_ASSERT_EQUAL_UINT8(1, blind.bytes[27] & 1);
     client.finishTx(sent + airAtSf(blind.length, kControlSf));
     beacon.m = beacon.e = 0;
-    beacon.bitmap = 0;
+    beacon.bitmap = {};
     beacon.o = 1;
     beacon.open[0] = {0, 0};
     client.at(grid(65));
@@ -295,8 +295,8 @@ void sample_generated_during_table_time_can_use_open_time() {
 void prints_native_state_sizes() {
     std::printf("WIRE9_SIZE,link=%zu,runtime_beacon=%zu,attempts=%zu,table=%zu\n",
                sizeof(MulticlientLink), sizeof(v9::Beacon), sizeof(SpanAttempts), sizeof(span_schedule::Table));
-    TEST_ASSERT_LESS_OR_EQUAL_UINT(16000, sizeof(MulticlientLink));
-    TEST_ASSERT_LESS_OR_EQUAL_UINT(800, sizeof(SpanAttempts));
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(18000, sizeof(MulticlientLink));
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(1600, sizeof(SpanAttempts));
 }
 }  // namespace
 

@@ -43,7 +43,7 @@ public:
         roster.m = roster.n;
         roster.e = 1;
         roster.ackBack = 2;
-        roster.bitmap = 1;
+        roster.bitmap.set(0);
         std::memcpy(roster.echoes[0].tag, data.bytes + data.length - secure::tagBytes, beacon_frame::kTagEchoBytes);
         FUZZ_CHECK(gateway.sealSpan({session, 9}, roster, feedback.bytes, feedback.length));
         FUZZ_CHECK(client.verifySpan(feedback.bytes, feedback.length, epoch));

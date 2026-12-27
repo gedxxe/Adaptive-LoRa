@@ -18,31 +18,31 @@ except ImportError:
     from model_multiclient import Phy, airtime_us
 
 FRAME_US = 7_500_000
-MIN_FRAMES, MAX_FRAMES = 2, 16
-MAX_SLOTS, MAX_FRAME_SLOTS, MAX_OPEN_ACKS, MAX_ECHOES = 64, 32, 31, 6
+MIN_FRAMES, MAX_FRAMES = 2, 32
+MAX_ENTRIES, MAX_SLOTS, MAX_FRAME_SLOTS, MAX_OPEN_ACKS, MAX_ECHOES = 64, 128, 32, 31, 6
 PACKET_LIMIT = 237
 BEACON_FIXED = 28 + 16 + 64                      # Header, session identifier, signature.
 BEACON_SF = OPEN_SF = 9
-ANCHOR_US = 2 * MAX_FRAMES * FRAME_US            # A Client counts from a Beacon of at most this age.
+ANCHOR_US = MAX_FRAMES * FRAME_US                # A table slot is at most this long after its Beacon.
 CLOCK_GUARD_US = 2 * ANCHOR_US * 100 // 10**6    # 100 ppm in both directions.
 RESERVED = 2                                     # Open slots at the end of a frame that the table never takes.
 OPEN_END_US = FRAME_US - frame.LAUNCH_US - frame.TAIL_US - frame.PREPARE_US
 RESERVE_US = 2_000_000                           # Watchdog reserve of the airtime account.
 
 
-def beacon_bytes(n, frames, m=0, o=0, e=0):
-    """n slots in the table, m slots and o open receptions acknowledged, e tag echoes."""
-    if not (0 <= n <= MAX_SLOTS and 0 <= m <= MAX_SLOTS and MIN_FRAMES <= frames <= MAX_FRAMES and 0 <= o <= MAX_OPEN_ACKS and
+def beacon_bytes(n, frames, m=0, o=0, e=0, repeats=0):
+    """n entries in the table, m slots and o open receptions acknowledged, e tag echoes, repeats: entries with more slots."""
+    if not (0 <= repeats <= n <= MAX_ENTRIES and 0 <= m <= MAX_SLOTS and MIN_FRAMES <= frames <= MAX_FRAMES and 0 <= o <= MAX_OPEN_ACKS and
             0 <= e <= min(MAX_ECHOES, m + o)):
         raise ValueError("counts")
-    size = BEACON_FIXED + math.ceil((40 + frames + 10 * n + m + (8 * o + MAX_FRAMES if o else 0)) / 8) + 9 * e
+    size = BEACON_FIXED + math.ceil((43 + frames + 10 * n + (n + 5 * repeats if repeats else 0) + m + (8 * o + MAX_FRAMES if o else 0)) / 8) + 9 * e
     if size > PACKET_LIMIT:
         raise ValueError("Beacon exceeds the packet limit")
     return size
 
 
-def beacon_us(n, frames, m=0, o=0, e=0):
-    return airtime_us(beacon_bytes(n, frames, m, o, e), Phy(sf=BEACON_SF))
+def beacon_us(n, frames, m=0, o=0, e=0, repeats=0):
+    return airtime_us(beacon_bytes(n, frames, m, o, e, repeats), Phy(sf=BEACON_SF))
 
 
 def data_us(payload, sf):
@@ -54,7 +54,8 @@ def slot_us(payload, sf):
 
 
 def reserved_us(payload):
-    return slot_us(payload, OPEN_SF) + 2 * frame.LAUNCH_US
+    """The room for a Client that counts from an older Beacon."""
+    return slot_us(payload, OPEN_SF) + CLOCK_GUARD_US + 2 * frame.LAUNCH_US
 
 
 def calendar_us(beacon, table):
@@ -75,8 +76,8 @@ def spacing(air, limit, window_us=3_600_000_000):
 
 
 def largest_table(frames, limit, o=0, e=0):
-    """Most slots of a Beacon that is allowed once in this number of frames and acknowledges as many slots."""
-    for n in range(MAX_SLOTS, 0, -1):
+    """Most entries without repeats of a Beacon that is allowed once in this number of frames and acknowledges as many slots."""
+    for n in range(MAX_ENTRIES, 0, -1):
         try:
             if spacing(beacon_us(n, frames, n, o, e), limit) <= frames:
                 return n
@@ -88,22 +89,32 @@ def largest_table(frames, limit, o=0, e=0):
 @dataclass(frozen=True)
 class SpanBeacon:
     ceiling: int
-    table: tuple         # Frames of (registry position, SF) pairs.
+    table: tuple         # For each frame the (registry position, SF, every) of the entries that start in it.
     ack_back: int = 0
     ack_bits: tuple = () # In previous table order.
     open_acks: tuple = ()  # (Frame offset, registry position), in reception order.
     echoes: tuple = ()   # (ACK index, eight tag bytes).
 
 
+def span_slots(table):
+    """The (position, SF) of the slots of each frame. An entry with every > 0 has one more slot in each every-th later frame."""
+    return tuple(tuple((p, sf) for start, row in enumerate(table[:f + 1]) for p, sf, every in row
+                       if start == f or (every and (f - start) % every == 0)) for f in range(len(table)))
+
+
+def _repeats(beacon):
+    return sum(every > 0 for row in beacon.table for _, _, every in row)
+
+
 def span_calendar(beacon):
     """Per-frame (first slot, first open slot, number of open slots), in microseconds."""
     size = beacon_bytes(sum(map(len, beacon.table)), len(beacon.table), len(beacon.ack_bits),
-                            len(beacon.open_acks), len(beacon.echoes))
+                            len(beacon.open_acks), len(beacon.echoes), _repeats(beacon))
     air = airtime_us(size, Phy(sf=BEACON_SF))
     open_us = slot_us(beacon.ceiling, OPEN_SF)
     reserved = RESERVED * reserved_us(beacon.ceiling)
     result = []
-    for f, row in enumerate(beacon.table):
+    for f, row in enumerate(span_slots(beacon.table)):
         first = frame.VERIFY_US + (0 if f else air)
         end = first + sum(slot_us(beacon.ceiling, sf) for _, sf in row)
         regular = min(30, (OPEN_END_US - end - reserved) // open_us)
@@ -117,24 +128,25 @@ def span_calendar(beacon):
 def _span_header(beacon):
     n, frames = sum(map(len, beacon.table)), len(beacon.table)
     m, o, e = len(beacon.ack_bits), len(beacon.open_acks), len(beacon.echoes)
-    beacon_bytes(n, frames, m, o, e)
+    beacon_bytes(n, frames, m, o, e, _repeats(beacon))
     if not 1 <= beacon.ceiling <= 64 or not (0 <= beacon.ack_back <= 255 and beacon.ack_back != 1):
         raise ValueError("span header")
     if (m or o) and not beacon.ack_back:
         raise ValueError("feedback without a previous frame")
     if any(bit not in (0, 1) for bit in beacon.ack_bits):
         raise ValueError("ACK bit")
-    for frame in beacon.table:
-        if len(frame) > MAX_FRAME_SLOTS or len(frame) != len({p for p, _ in frame}):
-            raise ValueError("frame slot counts")
-        if any(not (0 <= p < 128 and 7 <= sf <= 10) for p, sf in frame):
-            raise ValueError("table slot")
+    for f, row in enumerate(beacon.table):
+        if any(not (0 <= p < 128 and 7 <= sf <= 10 and 0 <= every < frames - f) for p, sf, every in row):
+            raise ValueError("table entry")
+    slots = span_slots(beacon.table)
+    if sum(map(len, slots)) > MAX_SLOTS or any(len(row) > MAX_FRAME_SLOTS or len(row) != len({p for p, _ in row}) for row in slots):
+        raise ValueError("frame slot counts")
     frames_open = [f for f, _ in beacon.open_acks]
     if frames_open != sorted(frames_open) or len(set(beacon.open_acks)) != o:
         raise ValueError("open reception order")
     if any(not (0 <= f < min(beacon.ack_back, MAX_FRAMES) and 0 <= p < 128) for f, p in beacon.open_acks):
         raise ValueError("open reception")
-    accepted = {i for i, bit in enumerate(beacon.ack_bits) if bit} | set(range(64, 64 + o))
+    accepted = {i for i, bit in enumerate(beacon.ack_bits) if bit} | set(range(MAX_SLOTS, MAX_SLOTS + o))
     seen = set()
     for index, tag in beacon.echoes:
         if index not in accepted or index in seen or len(tag) != 8:
@@ -142,13 +154,14 @@ def _span_header(beacon):
         seen.add(index)
     if any(count < 2 for _, _, count in span_calendar(beacon)):
         raise ValueError("frame has fewer than two open slots")
-    return n, frames - 1, beacon.ceiling - 1, beacon.ack_back, m, o, e
+    return n, frames - 1, beacon.ceiling - 1, beacon.ack_back, m, o, e, int(_repeats(beacon) > 0)
 
 
 def encode_span(beacon):
     header = _span_header(beacon)
-    bits = [format(value, f"0{width}b") for value, width in zip(header, (7, 4, 6, 8, 7, 5, 3))]
-    bits.extend(f"{p:07b}{sf - 7:02b}" for frame in beacon.table for p, sf in frame)
+    bits = [format(value, f"0{width}b") for value, width in zip(header, (7, 5, 6, 8, 8, 5, 3, 1))]
+    bits.extend(f"{p:07b}{sf - 7:02b}" + (f"1{every - 1:05b}" if every else "0" * header[-1])
+                for row in beacon.table for p, sf, every in row)
     bits.extend("1" * len(frame) + "0" for frame in beacon.table)
     bits.extend(str(int(bit)) for bit in beacon.ack_bits)
     bits.extend(f"{p:07b}" for _, p in beacon.open_acks)
@@ -162,7 +175,7 @@ def encode_span(beacon):
 
 
 def decode_span(data):
-    if not 5 <= len(data) <= PACKET_LIMIT - BEACON_FIXED:
+    if not 6 <= len(data) <= PACKET_LIMIT - BEACON_FIXED:
         raise ValueError("span body length")
     bits = "".join(f"{byte:08b}" for byte in data)
     at = 0
@@ -184,13 +197,16 @@ def decode_span(data):
                 raise ValueError("span slot count")
         return count
 
-    n, frames, ceiling, back, m, o, e = (read(width) for width in (7, 4, 6, 8, 7, 5, 3))
+    n, frames, ceiling, back, m, o, e, repeated = (read(width) for width in (7, 5, 6, 8, 8, 5, 3, 1))
     frames += 1
     ceiling += 1
-    if len(data) != beacon_bytes(n, frames, m, o, e) - BEACON_FIXED:
-        raise ValueError("span body length")
+    beacon_bytes(n, frames, m, o, e)
     limit -= 72 * e
-    entries = [(read(7), 7 + read(2)) for _ in range(n)]
+    entries = [(read(7), 7 + read(2), read(5) + 1 if repeated and read(1) else 0) for _ in range(n)]
+    if repeated != any(every for _, _, every in entries):
+        raise ValueError("repeat flag")
+    if len(data) != beacon_bytes(n, frames, m, o, e, sum(every > 0 for _, _, every in entries)) - BEACON_FIXED:
+        raise ValueError("span body length")
     table = []
     used = 0
     for _ in range(frames):
@@ -226,7 +242,7 @@ def main():
     for sf in range(7, 11):
         print(f"{sf}, {data_us(args.payload, sf) / 1e3:.1f}, {slot_us(args.payload, sf) / 1e3:.1f}, "
               f"{slots_in_frame(args.payload, sf, full)}, {slots_in_frame(args.payload, sf)}")
-    print(f"Limit {args.limit:.2%}: open receptions, echoes, frames, slots, slots in 15 s")
+    print(f"Limit {args.limit:.2%}: open receptions, echoes, frames, entries, entries in 15 s")
     for o, e in ((0, 0), (16, 1), (31, 1), (31, 6)):
         n, frames = max(((largest_table(f, args.limit, o, e), f) for f in range(MIN_FRAMES, MAX_FRAMES + 1)), key=lambda t: t[0] / t[1])
         print(f"{o}, {e}, {frames}, {n}, {n * 2 / frames:.2f}")

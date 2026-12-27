@@ -182,7 +182,7 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t page
         if (link.ack.frame) {
             std::snprintf(r[2], sizeof(r[2]), "ACK FRAME %" PRIu32, link.ack.frame);
             std::snprintf(r[3], sizeof(r[3]), "SLOTS %u", unsigned(link.ack.slots));
-            std::snprintf(r[4], sizeof(r[4]), "ACK %016" PRIX64, link.ack.accepted);
+            std::snprintf(r[4], sizeof(r[4]), "ACKED %u", unsigned(link.ack.accepted));
             std::snprintf(r[5], sizeof(r[5]), "ECHOES %u", unsigned(link.ack.echoes));
         } else std::snprintf(r[2], sizeof(r[2]), "ACK N/A");
         std::snprintf(r[6], sizeof(r[6]), "RADIO %s %s", s.radioReady ? "OK" : "ERR", s.radioState);

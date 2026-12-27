@@ -329,7 +329,7 @@ no order across Clients.
 
 | Policy of [`PayloadQueue`](../../src/app/payload_queue.h) | Use | When full |
 |---|---|---|
-| `LATEST_VALUE` | Only the newest value matters | The new value replaces the waiting one, and the one in the link until its DATA is sealed (`superseded`) |
+| `LATEST_VALUE` | Only the newest value matters | The new value replaces the old one, also while that waits for its ACK (`superseded`). The default without the flash queue, with one place |
 | `ORDERED` | Samples in order | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample that is not on its way, or the oldest of all when each one is (`evicted`) |
 | `STORE_AND_FORWARD` | Samples that survive a Client reset | Returns `QUEUE_FULL` and keeps every record in a `RecordStore` |
 

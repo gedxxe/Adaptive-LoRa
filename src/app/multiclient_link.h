@@ -49,7 +49,7 @@ private:
     static constexpr unsigned kFeedbackEntries = beacon_frame::v9::kMaxSlots + beacon_frame::v9::kMaxOpen;
     struct Feedback {
         uint32_t frame = 0;
-        uint64_t accepted = 0;
+        beacon_frame::v9::SlotMap accepted;
         uint8_t count = 0, openCount = 0;
         beacon_frame::v9::OpenAck open[beacon_frame::v9::kMaxOpen]{};
         uint8_t positions[kFeedbackEntries]{};
@@ -71,6 +71,8 @@ private:
     void reviewReachability();
     uint8_t slotSf() const;
     uint32_t slotGuard() const;
+    uint8_t entryIndex() const;
+    const beacon_frame::Entry& tableEntry() const;
     bool hasOwnTableSlot(uint8_t offset) const;
 
     uint64_t beaconPaceUs() const;
@@ -120,13 +122,13 @@ private:
 
     beacon_frame::v9::Beacon beacon_;
     beacon_frame::v9::FrameSlots frameSlots_;
-    uint8_t slot_ = 0, frameOffset_ = 0, openIndex_ = 0;
+    uint8_t slot_ = 0, spanSlots_ = 0, frameOffset_ = 0, openIndex_ = 0;
     uint32_t dataFrame_ = 0;
     uint64_t slotStart_ = 0;
     bool openPart_ = false;
     uint8_t openAuthenticated_ = 0, openAccepted_ = 0, openAcknowledged_ = 0;
     uint64_t frameReceived_[2]{};
-    bool spareSlots_[beacon_frame::v9::kMaxSlots]{};
+    bool spareEntries_[beacon_frame::v9::kMaxEntries]{};
     uint32_t sent_[multiclient::kPopulationLimit]{};
     // Gateway calendar and final ACK snapshot.
     uint64_t nextBeacon_ = 0;

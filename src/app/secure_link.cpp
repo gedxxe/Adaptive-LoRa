@@ -271,7 +271,7 @@ bool SecureLink::verifySpan(const uint8_t* bytes, size_t length, uint8_t* epoch)
     // The caller inspects the header, calendar and lattice first.
     if (!epoch || !header(bytes, length, MessageType::BEACON) ||
         length != size_t(bf::kBeaconOverhead + bytes[26]) ||
-        bytes[26] < v9::bodyBytes(0, v9::kMinFrames, 0, 0, 0)) return false;
+        bytes[26] < v9::bodyBytes(0, 0, v9::kMinFrames, 0, 0, 0)) return false;
     const auto* candidate = bytes + kHeaderSize + bytes[26];
     uint8_t tag[signatureBytes];
     std::memcpy(tag, candidate + epochBytes, sizeof(tag));
@@ -376,7 +376,7 @@ int SpanAttempt::ackIndex(BeaconIdentity next, const v9::Beacon& feedback, uint8
 
 bool SpanAttempt::acknowledged(BeaconIdentity next, const v9::Beacon& feedback, uint8_t position) const {
     const auto index = ackIndex(next, feedback, position);
-    if (index < 0 || (index < v9::kMaxSlots && !(feedback.bitmap & v9::slotBit(unsigned(index))))) return false;
+    if (index < 0 || (index < v9::kMaxSlots && !feedback.bitmap.has(unsigned(index)))) return false;
     if (data.confirmed) return true;
     if (feedback.e > bf::kMaxEchoes) return false;
     for (unsigned i = 0; i < feedback.e; ++i)

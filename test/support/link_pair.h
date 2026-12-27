@@ -88,7 +88,7 @@ public:
         const auto& packet = gateway().radio.lastTx;
         beacon_frame::v9::Beacon body;
         return packet.bytes[3] == uint8_t(MessageType::BEACON) &&
-            beacon_frame::v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], body) && (body.bitmap || body.o);
+            beacon_frame::v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], body) && (body.bitmap.count() || body.o);
     }
 
     // A reset: RAM state, the pending sample and the radio state are lost.

@@ -315,10 +315,11 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
         beacon_.frames = table.frames;
         beacon_.n = table.n;
         for (unsigned i = 0; i < table.n; ++i) {
-            const auto& slot = table.slots[i];
+            const auto& slot = table.entries[i];
             beacon_.entries[i] = {slot.position, slot.sf, ceiling_};
+            beacon_.every[i] = slot.every;
             ++beacon_.count[slot.offset];
-            spareSlots_[i] = slot.spare;
+            spareEntries_[i] = slot.spare;
         }
         spare_ = ss::timeIsFree(table.complete, table.frames);
     } else {
@@ -326,7 +327,7 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
         selectRotation(echoes);
     }
 
-    const auto baseGap = gap(v9::beaconAir(beacon_.n, beacon_.frames, beacon_.m, beacon_.o, echoes));
+    const auto baseGap = gap(v9::beaconAir(beacon_.n, v9::repeats(beacon_), beacon_.frames, beacon_.m, beacon_.o, echoes));
     for (unsigned i = 0; i < echoes; ++i) {
         const auto reserved = echoOrder[i];
         beacon_.echoes[beacon_.e] = {reserved, {}};
@@ -340,9 +341,9 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
 }
 
 void MulticlientLink::selectRotation(uint8_t echoReserve) {
-    uint8_t maxSlots = v9::kMaxSlots;
-    while (maxSlots && !v9::fits(maxSlots, beacon_.frames, beacon_.m, beacon_.o, echoReserve)) --maxSlots;
-    const auto maxAir = v9::beaconAir(maxSlots, beacon_.frames, beacon_.m, beacon_.o, echoReserve);
+    uint8_t maxSlots = v9::kMaxEntries;
+    while (maxSlots && !v9::fits(maxSlots, 0, beacon_.frames, beacon_.m, beacon_.o, echoReserve)) --maxSlots;
+    const auto maxAir = v9::beaconAir(maxSlots, 0, beacon_.frames, beacon_.m, beacon_.o, echoReserve);
     const auto reserve = bf::kVerifyGapUs + v9::kReservedOpen * v9::reservedSlotUs(ceiling_);
     const auto budget = v9::kOpenEndUs - reserve;
     uint32_t used = maxAir;
@@ -356,7 +357,7 @@ void MulticlientLink::selectRotation(uint8_t echoReserve) {
             used = 0;
             continue;
         }
-        spareSlots_[beacon_.n] = false;
+        spareEntries_[beacon_.n] = false;
         beacon_.entries[beacon_.n++] = entry;
         ++beacon_.count[offset];
         used += duration;
@@ -395,18 +396,17 @@ void MulticlientLink::beginData(uint64_t at) {
     const auto air = v9::beaconAir(beacon_);
     lastBeaconStart_ = at - air;
     ++turn_;
-    if (beacon_.ackBack) telemetry_.ack = {feedback_.frame, beacon_.bitmap, beacon_.m, beacon_.e};
+    if (beacon_.ackBack) telemetry_.ack = {feedback_.frame, beacon_.bitmap.count(), beacon_.m, beacon_.e};
     if (mode_ == ScheduleMode::ROTATION) cursor_ = (cursor_ + beacon_.n) % population_;
     for (unsigned i = 0; i < beacon_.e; ++i)
         peers_[feedback_.positions[beacon_.echoes[i].slot]].lastEcho = identity_.frame;
     feedback_ = {};
     feedback_.frame = identity_.frame;
-    feedback_.count = beacon_.n;
-    for (unsigned i = 0; i < beacon_.n; ++i) feedback_.positions[i] = beacon_.entries[i].position;
+    feedback_.count = uint8_t(v9::slotCount(beacon_));
     char line[kLogLineBytes];
     std::snprintf(line, sizeof(line), "event=V9_BEACON_TX,result=sent,session=%" PRIu32 ",frame_id=%" PRIu32
-        ",slots=%u,frames=%u,ceiling=%u,ack_back=%u,ack_slots=%u,open_acks=%u,echoes=%u,airtime_us=%" PRIu32,
-        identity_.session, identity_.frame, unsigned(beacon_.n), unsigned(beacon_.frames), unsigned(beacon_.ceiling),
+        ",entries=%u,slots=%u,frames=%u,ceiling=%u,ack_back=%u,ack_slots=%u,open_acks=%u,echoes=%u,airtime_us=%" PRIu32,
+        identity_.session, identity_.frame, unsigned(beacon_.n), unsigned(feedback_.count), unsigned(beacon_.frames), unsigned(beacon_.ceiling),
         unsigned(beacon_.ackBack), unsigned(beacon_.m), unsigned(beacon_.o), unsigned(beacon_.e), air);
     log_.text(line);
     beginFrame(0);
@@ -495,12 +495,15 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
 }
 
 uint8_t MulticlientLink::slotSf() const {
-    return openPart_ ? kControlSf : beacon_.entries[slot_].sf;
+    return openPart_ ? kControlSf : tableEntry().sf;
 }
 
 uint32_t MulticlientLink::slotGuard() const {
-    return v9::kClockGuardUs + (openPart_ && slot_ >= v9::kReservedOpenBase ? 2 * kBeaconLaunchUs : 0);
+    return openPart_ && slot_ >= v9::kReservedOpenBase ? v9::kReservedGuardUs : v9::kClockGuardUs;
 }
+
+uint8_t MulticlientLink::entryIndex() const { return frameSlots_.entries[slot_ - frameSlots_.first]; }
+const bf::Entry& MulticlientLink::tableEntry() const { return beacon_.entries[entryIndex()]; }
 
 void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     DataIdentity data;
@@ -510,9 +513,9 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         data.beacon.frame != dataFrame_ || data.sf != sf || data.slot != slot_ || data.size > ceiling_ || !data.size ||
         !receiveWindow(at, slotStart_, bf::dataAir(data.size, sf), kLaunchUs + slotGuard())) return;
     const auto position = registryPosition(data.source, config_.gatewayId);
-    if (position >= population_ || (!openPart_ && position != beacon_.entries[slot_].position)) return;
+    if (position >= population_ || (!openPart_ && position != tableEntry().position)) return;
     auto& peer = peers_[position];
-    const auto bit = v9::slotBit(position % 64);
+    const auto bit = uint64_t{1} << (position % 64);
     auto& seen = frameReceived_[position / 64];
     if (answered_ || (seen & bit)) {
         ++telemetry_.duplicates;
@@ -558,7 +561,7 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     bool fresh = false;
     if (sinkAcknowledges(stage)) {
         unsigned ack = slot_;
-        if (!openPart_) feedback_.accepted |= v9::slotBit(slot_);
+        if (!openPart_) feedback_.accepted.set(slot_);
         else {
             ++openAccepted_;
             ack = kFeedbackEntries;
@@ -620,12 +623,13 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
             return;
         }
         if (!openPart_) {
-            const auto p = beacon_.entries[slot_].position;
+            const auto p = tableEntry().position;
+            const bool spare = spareEntries_[entryIndex()];
             auto& demand = demand_[p];
             const bool completedInSlot = completedReceive(event) && radio_.healthy() &&
                 event.completedAt(now) >= slotStart_ && event.completedAt(now) < close;
             const bool heard = rxReady_ && radioSf_ == sf && (radio_.receiving() || completedInSlot);
-            if (!answered_ && heard && !spareSlots_[slot_]) {
+            if (!answered_ && heard && !spare) {
                 const bool hinted = mode_ == ScheduleMode::ADAPTIVE && demand.knownDue();
                 const bool due = hinted ? demand.due(dataFrame_) : demand.missed + demand.rate * float(dataFrame_ - demand.lastPoll) >= 1;
                 ds::poll(demand, dataFrame_, turn_, false, mode_ == ScheduleMode::ADAPTIVE, 0);
@@ -636,7 +640,7 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
                 std::snprintf(line, sizeof(line), "event=V9_SLOT,result=%s,session=%" PRIu32 ",beacon_frame=%" PRIu32
                     ",frame_id=%" PRIu32 ",slot=%u,source_id=%u,sf=%u,spare=%u", heard ? "unanswered" : "not_heard",
                     boot_, identity_.frame, dataFrame_, unsigned(slot_), unsigned(registeredId(p, config_.gatewayId)),
-                    unsigned(sf), unsigned(spareSlots_[slot_]));
+                    unsigned(sf), unsigned(spare));
                 log_.text(line);
             }
             ++slot_;
@@ -707,7 +711,7 @@ void MulticlientLink::acceptFeedback(BeaconIdentity next, const v9::Beacon& feed
             telemetry_.confirmedDataSf = attempt.data.sf;
             telemetry_.result = PayloadResult::ACCEPTED;
         } else {
-            const bool missing = index >= 0 && index < v9::kMaxSlots && !(feedback.bitmap & v9::slotBit(unsigned(index)));
+            const bool missing = index >= 0 && index < v9::kMaxSlots && !feedback.bitmap.has(unsigned(index));
             telemetry_.result = missing ? PayloadResult::MISSING : PayloadResult::UNKNOWN;
         }
         if (v9::openSlot(attempt.data.slot)) {
@@ -771,7 +775,7 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
         return;
     }
     ++telemetry_.authenticated;
-    if (incoming.ackBack) telemetry_.ack = {next.frame - incoming.ackBack, incoming.bitmap, incoming.m, incoming.e};
+    if (incoming.ackBack) telemetry_.ack = {next.frame - incoming.ackBack, incoming.bitmap.count(), incoming.m, incoming.e};
     if (continuous) acceptFeedback(next, incoming);
     else if (anchored_) loseAnchor();
     security_.acceptEpoch(epoch);
@@ -784,6 +788,7 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     beaconGapUs_ = continuous && start > lastBeaconStart_ ? start - lastBeaconStart_ : 0;
     lastBeaconStart_ = start;
     beacon_ = incoming;
+    spanSlots_ = uint8_t(v9::slotCount(beacon_));
     openSent_ = staleOpenSent_ = false;
     clientOpenAt_ = 0;
     clientPlannedFrame_ = 0;
@@ -796,10 +801,13 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
 
 bool MulticlientLink::hasOwnTableSlot(uint8_t offset) const {
     const auto position = registryPosition(config_.nodeId, config_.gatewayId);
-    unsigned first = 0;
-    for (unsigned f = 0; f < offset; ++f) first += beacon_.count[f];
-    for (unsigned i = first; i < beacon_.n; ++i)
-        if (beacon_.entries[i].position == position) return true;
+    unsigned end = 0;
+    for (unsigned f = 0; f < beacon_.frames; ++f)
+        for (const auto first = end; end < first + beacon_.count[f]; ++end) {
+            if (beacon_.entries[end].position != position) continue;
+            const auto every = beacon_.every[end];
+            if ((every ? f + (beacon_.frames - 1u - f) / every * every : f) >= offset) return true;
+        }
     return false;
 }
 
@@ -828,7 +836,7 @@ void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
     openPart_ = true;
     staleSlot_ = stale;
     slotStart_ = frameStart(frame) + start + slotGuard() / 2;
-    if (stale && slotStart_ + kLaunchUs - lastBeaconStart_ > ss::kAnchorUs) return;
+    if (stale && slotStart_ + kLaunchUs - lastBeaconStart_ > ss::kStaleUs) return;
     if (now < slotStart_ + kLaunchUs) phase_ = Phase::CLIENT_SLOT;
 }
 
@@ -841,17 +849,17 @@ void MulticlientLink::planClientFrame(uint32_t frame, uint64_t now) {
     if (gap >= beacon_.frames) {
         const auto first = frameStart(frame) + v9::reservedStartUs(v9::kReservedOpenBase, beacon_.ceiling);
         if (confirmed_ && !staleOpenSent_ && beacon_.frames > v9::kMinFrames &&
-            first - lastBeaconStart_ < ss::kAnchorUs) clientOpenAt_ = first;
+            first - lastBeaconStart_ < ss::kStaleUs) clientOpenAt_ = first;
         return;
     }
     const auto offset = uint8_t(gap);
     frameSlots_ = v9::frameSlots(beacon_, offset);
     const auto position = registryPosition(config_.nodeId, config_.gatewayId);
     auto start = frameStart(frame) + frameSlots_.firstUs;
-    for (unsigned i = frameSlots_.first; i < unsigned(frameSlots_.first) + frameSlots_.count; ++i) {
-        const auto& entry = beacon_.entries[i];
+    for (unsigned i = 0; i < frameSlots_.count; ++i) {
+        const auto& entry = beacon_.entries[frameSlots_.entries[i]];
         if (entry.position == position) {
-            slot_ = uint8_t(i);
+            slot_ = uint8_t(frameSlots_.first + i);
             openPart_ = staleSlot_ = false;
             slotStart_ = start + slotGuard() / 2;
             if (now < slotStart_ + kLaunchUs) phase_ = Phase::CLIENT_SLOT;
@@ -918,7 +926,7 @@ void MulticlientLink::launchData(uint64_t now) {
         telemetry_.clientIssue = ClientScheduleIssue::NO_DATA_TX;
         return;
     }
-    SpanAttempt attempt{data, candidate.token, staleSlot_ ? 0 : identity_.frame, beacon_.n, {}};
+    SpanAttempt attempt{data, candidate.token, staleSlot_ ? 0 : identity_.frame, spanSlots_, {}};
     std::memcpy(attempt.tag, bytes + length - secure::tagBytes, sizeof(attempt.tag));
     if (attempts_.append(attempt)) payload_.startAttempt(candidate.token);
     telemetry_.lastDataSf = sf;

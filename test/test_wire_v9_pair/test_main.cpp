@@ -73,7 +73,7 @@ void search_and_display_follow_an_observed_beacon_pace() {
     limited.profile = regulatory::ProfileId::ID_920_923;
     limited.revision = regulatory::find(limited.profile)->revision;
     constexpr uint64_t start = kAdaptivePeriodUs;
-    constexpr uint64_t air = v9::beaconAir(0, 2, 0, 0, 0);
+    constexpr uint64_t air = v9::beaconAir(0, 0, 2, 0, 0, 0);
     for (const auto site : {attenuatedSite(), limited}) {
         const bool limitedPace = site.profile == limited.profile;
         BeaconClock clock(site);
@@ -104,7 +104,7 @@ void lost_beacons_do_not_stretch_the_loss_deadline() {
     limited.profile = regulatory::ProfileId::ID_920_923;
     limited.revision = regulatory::find(limited.profile)->revision;
     constexpr uint64_t start = kAdaptivePeriodUs, floor = 8 * uint64_t(kAdaptivePeriodUs);
-    constexpr uint64_t air = v9::beaconAir(0, 2, 0, 0, 0);
+    constexpr uint64_t air = v9::beaconAir(0, 0, 2, 0, 0, 0);
     for (const auto site : {attenuatedSite(), limited}) {
         const bool limitedPace = site.profile == limited.profile;
         BeaconClock clock(site);
@@ -360,7 +360,7 @@ void first_firmware_order_matches_shared_selection() {
     builder.build(expected, 1, 1, {});
     TEST_ASSERT_EQUAL_UINT8(expected.n, roster.n);
     TEST_ASSERT_EQUAL_UINT8(expected.frames, roster.frames);
-    for (uint8_t i = 0; i < roster.n; ++i) TEST_ASSERT_EQUAL_UINT8(expected.slots[i].position, roster.entries[i].position);
+    for (uint8_t i = 0; i < roster.n; ++i) TEST_ASSERT_EQUAL_UINT8(expected.entries[i].position, roster.entries[i].position);
 }
 
 void rotation_checks_priority_past_the_first_omitted_client() {

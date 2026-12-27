@@ -88,7 +88,7 @@ struct Node {
 struct SpanRecord {
     v9::Beacon roster;
     uint64_t start = 0, beaconEnd = 0;
-    uint64_t sent = 0, accepted = 0;  // Table slots.
+    v9::SlotMap sent, accepted;
     std::set<uint8_t> openAccepted;   // Registry positions.
 };
 
@@ -217,7 +217,7 @@ private:
         auto* span = net.spanOf(d.gatewayBoot, d.frame);
         TEST_ASSERT_NOT_NULL_MESSAGE(span, "Gateway delivered DATA of an unknown Beacon");
         if (v9::openSlot(uint8_t(d.sequence))) span->openAccepted.insert(uint8_t(registryPosition(d.source, 1)));
-        else span->accepted |= v9::slotBit(d.sequence);
+        else span->accepted.set(d.sequence);
         net.accepted_.insert(std::make_pair(key, d.frame));
         net.firstDelivery_.emplace(source, uint32_t(net.now_ / kAdaptivePeriodUs));
         return duplicate ? SinkResult::DUPLICATE : SinkResult::ACCEPTED;
@@ -358,8 +358,8 @@ private:
             r.start = now_;
             if (r.roster.ackBack) {
                 const auto it = spans_.find({f.bootId, f.frameId - r.roster.ackBack});
-                if (it == spans_.end() || &it->second != before || it->second.roster.n != r.roster.m ||
-                    it->second.accepted != r.roster.bitmap)
+                if (it == spans_.end() || &it->second != before || v9::slotCount(it->second.roster) != r.roster.m ||
+                    std::memcmp(&it->second.accepted, &r.roster.bitmap, sizeof(v9::SlotMap)))
                     fail("Beacon feedback differs from the final sink decisions", f, sender);
                 for (uint8_t i = 0; i < r.roster.o; ++i)
                     if (!it->second.openAccepted.count(r.roster.open[i].position))
@@ -391,7 +391,7 @@ private:
             const auto* base = beaconBefore(f.bootId, f.frameId, &first);
             if (!base || sf != kControlSf ||
                 !fits(base->start + uint64_t(f.frameId - first) * v9::kFrameUs + v9::reservedStartUs(slot, kDefaultPayloadCeiling),
-                      v9::kClockGuardUs + 2 * kBeaconLaunchUs))
+                      v9::kReservedGuardUs))
                 fail("DATA outside the reserved open slots", f, sender);
             ++dataTx_;
             return;
@@ -411,15 +411,15 @@ private:
             return;
         }
         if (slot < slots.first || slot >= slots.first + slots.count) fail("DATA slot is outside its frame", f, sender);
-        const auto& entry = span->roster.entries[slot];
+        const auto& entry = span->roster.entries[slots.entries[slot - slots.first]];
         if (registeredId(entry.position, 1) != f.sourceId || sf != entry.sf ||
             f.payloadLength > entry.ceiling || packet.length != size_t(bf::kDataOverhead + f.payloadLength))
             fail("DATA identity, size or SF differs from the order", f, sender);
         auto start = frameAt + slots.firstUs;
-        for (unsigned i = slots.first; i < slot; ++i) start += v9::spanSlotUs(span->roster.entries[i]);
-        if (!fits(start, v9::kClockGuardUs) || (span->sent & v9::slotBit(slot)))
+        for (unsigned i = 0; i + slots.first < slot; ++i) start += v9::spanSlotUs(span->roster.entries[slots.entries[i]]);
+        if (!fits(start, v9::kClockGuardUs) || span->sent.has(slot))
             fail("DATA outside its launch window or duplicate slot", f, sender);
-        span->sent |= v9::slotBit(slot);
+        span->sent.set(slot);
         ++dataTx_;
     }
 

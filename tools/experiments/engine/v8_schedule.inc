@@ -555,11 +555,10 @@ private:
             next.frames = table.frames;
             next.echoes = uint8_t(waiting);
             next.complete = table.complete;
-            for (unsigned i = 0; i < table.n; ++i) {
-                const auto& x = table.slots[i];
-                next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, x.offset, x.spare});
-            }
-            next.air = ss::beaconAir(table.n, table.frames, back);
+            ss::forEachSlot(table, [&](const ss::Slot& x, uint8_t f) {
+                next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, f, x.spare});
+            });
+            next.air = ss::beaconAir(table.bits(), table.frames, back);
         }
         if (!next.frames) throw std::runtime_error("no span fits");
         spare_ = ss::timeIsFree(next.complete, next.frames);
@@ -667,7 +666,7 @@ private:
             const bool missed = !span_.frames || !span_.hears[p];
             if (missed && (client.heardFrames <= ss::kMinFrames || !client.anchored || !client.confirmed ||
                            node.anchor.session != e_.gatewayRestarts + 1 ||
-                           micros(start - node.anchor.acceptedAt) > ss::kAnchorUs)) continue;
+                           micros(start - node.anchor.acceptedAt) > ss::kStaleUs)) continue;
             node.advance(e_.s, e_.measure, start - seconds(secure::cryptoTxBudgetUs));
             const auto sample = choose(node, client);
             if (client.resetBoot != node.boot || !sample.serial || node.link.absent(start) || node.link.booting(start)) continue;

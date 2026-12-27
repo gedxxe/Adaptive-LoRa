@@ -18,7 +18,7 @@ struct LastReception {
 
 struct AckTelemetry {
     uint32_t frame = 0;
-    uint64_t accepted = 0;
+    uint8_t accepted = 0;  // Of the slots.
     uint8_t slots = 0;
     uint8_t echoes = 0;
 };

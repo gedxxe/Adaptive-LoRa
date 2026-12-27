@@ -118,7 +118,7 @@ void FirmwareRuntime::status() {
                       ",registered_count=%u,max_group=%u,payload_ceiling_bytes=%u,sf_policy=%s,scheduler=%s"
                       ",worst_beacon_air_us=%" PRIu32 ",worst_data_air_us=%" PRIu32,
                       v9::kFrameUs, unsigned(security_.population()),
-                      unsigned(v9::kMaxSlots), unsigned(loaded_.payloadCeiling),
+                      unsigned(v9::kMaxEntries), unsigned(loaded_.payloadCeiling),
                       adaptDataSf ? "DATA_SNR" : "FIXED_SF", scheduleModeName(kScheduleMode),
                       multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf),
                       bf::dataAir(loaded_.payloadCeiling, adaptDataSf ? phy::maxDataSf : phy::dataSf));

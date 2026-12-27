@@ -182,7 +182,7 @@ void v9_ack_matches_the_second_attempt_and_the_stale_frame() {
     v9::Beacon feedback;
     feedback.ackBack = 3;
     feedback.m = 3;
-    feedback.bitmap = 2;
+    feedback.bitmap.set(1);
     feedback.e = 1;
     feedback.echoes[0] = {1, {95}};
     for (unsigned i = 0; i < attempts.count; ++i)
@@ -193,7 +193,7 @@ void v9_ack_matches_the_second_attempt_and_the_stale_frame() {
     feedback.o = 2;
     feedback.open[0] = {0, 1};
     feedback.open[1] = {0, 2};
-    TEST_ASSERT_EQUAL_INT(65, attempt.ackIndex({2, 13}, feedback, 0));
+    TEST_ASSERT_EQUAL_INT(129, attempt.ackIndex({2, 13}, feedback, 0));
     TEST_ASSERT_TRUE(attempt.acknowledged({2, 13}, feedback, 0));
     TEST_ASSERT_FALSE(attempt.acknowledged({3, 13}, feedback, 0));
     TEST_ASSERT_FALSE(attempt.acknowledged({2, 13}, feedback, 1));

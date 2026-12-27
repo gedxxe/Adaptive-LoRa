@@ -62,7 +62,8 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v9` (span table), `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
 | `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. Either fixed arm can send in the first accepted sync frame. By default the calendar runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |
-| `v9_frames_min`, `v9_frames_max` | Set the wire-v9 table span bounds between 1 and 16 frames. Idle frames after the table can extend the Beacon interval. | `2`, `16` |
+| `v9_frames_min`, `v9_frames_max` | Set the wire-v9 table span bounds between 1 and 32 frames. Idle frames after the table can extend the Beacon interval. | `2`, `32` |
+| `v9_repeat` | `0` gives each table entry only one slot, without repeats in later frames of the span. | `1` |
 | `v9_order` | `index` uses the age index. `request` orders known due samples by due time and other Clients by revisit wait. Both prioritize forced service. | `index` |
 | `v9_open` | `0` disables open access while retaining the two reserved slots in the layout. | `1` |
 | `paced_duty` | `1` uses integer token-bucket duty accounting. | `0` |

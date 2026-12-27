@@ -162,7 +162,7 @@ void record_numbers_count_samples_not_submit_calls() {
         device.nvs.provision(config);
         device.runtime.setup();
         auto& port = FirmwareRuntimeTestAccess::port(device.runtime);
-        const unsigned held = kPayloadQueueDepth;
+        const unsigned held = durable ? kPayloadQueueDepth : 1;  // Without the flash queue only the newest sample stays.
         const uint8_t sample = 1;
         uint64_t now = 0;
         const auto step = [&](unsigned count) {
@@ -1010,8 +1010,8 @@ void gateway_display_stays_off_the_bus_during_beacon_and_data() {
         // Between two slots the Gateway has time for its own work. It must listen in each slot.
         bool slot = false;
         uint32_t at = plan.firstUs;
-        for (unsigned i = plan.first; i < unsigned(plan.first) + plan.count; ++i) {
-            const auto& entry = roster.entries[i];
+        for (unsigned i = 0; i < plan.count; ++i) {
+            const auto& entry = roster.entries[plan.entries[i]];
             const auto window = beacon_frame::dataAir(entry.ceiling, entry.sf) + kLaunchUs + v9::kClockGuardUs;
             slot = slot || (into >= at && into < at + window);
             at += v9::spanSlotUs(entry);

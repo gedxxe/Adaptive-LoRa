@@ -88,7 +88,7 @@ void ack_binds_span_count_slot_session_and_confirmation_at_tx() {
     v9::Beacon feedback;
     feedback.m = 2;
     feedback.ackBack = 3;
-    feedback.bitmap = v9::slotBit(1);
+    feedback.bitmap.set(1);
     TEST_ASSERT_FALSE(attempt.acknowledged({3, 104}, feedback, 0));
     TEST_ASSERT_FALSE(attempt.acknowledged({3, 103}, feedback, 0));
     feedback.e = 1;
@@ -124,7 +124,7 @@ void wire_round_trip_and_authenticated_data_fields() {
     TEST_ASSERT_TRUE(gateway.sealSpan({session, 1}, roster, bytes, length));
     TEST_ASSERT_EQUAL(9, bytes[2]);
     TEST_ASSERT_EQUAL(6, get16(bytes + 24));
-    TEST_ASSERT_EQUAL(v9::beaconBytes(1, 2, 0, 0, 0), length);
+    TEST_ASSERT_EQUAL(v9::beaconBytes(1, 0, 2, 0, 0, 0), length);
     BeaconIdentity identity;
     v9::Beacon decoded;
     uint8_t epoch[secure::epochBytes];
