@@ -349,7 +349,7 @@ void prints_native_state_sizes() {
     std::printf("WIRE9_SIZE,link=%zu,runtime_beacon=%zu,attempts=%zu,table=%zu\n",
                sizeof(MulticlientLink), sizeof(v9::Beacon), sizeof(SpanAttempts), sizeof(span_schedule::Table));
     TEST_ASSERT_LESS_OR_EQUAL_UINT(18000, sizeof(MulticlientLink));
-    TEST_ASSERT_LESS_OR_EQUAL_UINT(1600, sizeof(SpanAttempts));
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(2600, sizeof(SpanAttempts));
 }
 }  // namespace
 

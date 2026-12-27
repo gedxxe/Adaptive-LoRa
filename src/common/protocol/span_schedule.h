@@ -210,11 +210,11 @@ private:
         return put(table, offset, p);
     }
     bool placeFirst(Table& table, uint8_t p) {
-        for (uint8_t f = 0; f < table.frames; ++f) if (place(table, f, p)) return true;
+        for (uint8_t f = 0; f < table.frames; ++f) if (put(table, f, p)) return true;
         return false;
     }
 
-    // First, over all frames, the Clients that waited too long, the longest wait first. This order bounds the wait.
+    // First, over all frames, the Clients that waited too long, the longest wait first, one slot each. This bounds the wait.
     // Then in each frame the silent Clients whose probe is due and the announced samples.
     bool known(Table& table, uint8_t frames, Feedback back, bool pause) {
         if (!start(table, frames, back, pause)) return false;

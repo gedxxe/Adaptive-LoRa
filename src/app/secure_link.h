@@ -42,7 +42,8 @@ struct SpanAttempt {
 struct SpanAttempts {
     bool append(const SpanAttempt& attempt);
     void clear() { count = 0; }
-    SpanAttempt entries[beacon_frame::v9::kMaxFrames + 1]{};
+    // One DATA for each frame, up to 480 s after the last Beacon that the Client heard.
+    SpanAttempt entries[2 * beacon_frame::v9::kMaxFrames]{};
     uint8_t count = 0;
 };
 
