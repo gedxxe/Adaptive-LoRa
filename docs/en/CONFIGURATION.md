@@ -38,7 +38,7 @@ provisioning.
 | Antenna gain | `antenna-gain-dbi` | dBi, one decimal | −10.0 to 30.0 | 0.0 | From the antenna data sheet or a measurement |
 | Feeder loss | `feeder-loss-db` | dB, one decimal | 0.0 to 30.0 | 0.0 | Cable, connectors and attenuators between radio and antenna |
 | Band filter | `band-filter` | | `none`, `fitted` | `none` | Declaration of the operator. The firmware logs it and does not check it. |
-| Payload ceiling | `payload-bytes` | B | 7–64 | 32 | Gateway: DATA bytes reserved per position and announced in the Beacon. Client: its largest payload and the largest ceiling it accepts. One value per network. 6 B are the record header. The console also takes 1 to 6, but the board then does not start. |
+| Payload ceiling | `payload-bytes` | B | 7–64 | 32 | Gateway: DATA bytes reserved per position and announced in the Beacon. Client: its largest payload and the largest ceiling it accepts. One value per network. 6 B are the record header. The console also takes 1 to 6. Below 6 a board does not start, and a Client with record delivery needs at least 7. |
 | Workload | `workload` | | `application`, `synthetic` | `synthetic`, or `application` with `ADAPTIVE_LORA_SECURE_APP_ONLY` | Client only. `synthetic` queues a bench sample each report interval: 32 B, or the ceiling minus 6 B with record delivery if that is smaller (26 B at the default ceiling). `application` sends only what the application submits. |
 
 The credential record holds the registry size (1–128), the credential

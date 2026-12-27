@@ -289,10 +289,12 @@ Beacon waits for the next 15 s grid point.
 | About 61 min | First Beacon. The Client takes its time from it and logs `V8_BEACON_RX` with `result=anchor_only`. |
 | 75 s later | Second Beacon, first DATA |
 | 150 s later | Third Beacon with the acknowledgment. The Client shows `ACKED DATA`. |
-| From then on | One frame every 75 s with up to 8 Clients, every 105 s with 32 slots |
+| From then on | Usually one frame every 75 s with up to 8 Clients and every 105 s with 32 slots |
 
-- The Client reports `state=LINK_LOST` after 120 s without a Beacon. During the
-  first hour that is expected, and later it follows one lost Beacon.
+- The Client reports `state=LINK_LOST` after three missing Beacons at the spacing that it
+  last saw, and at least 120 s. Before it has seen a spacing it uses the longest one that
+  the profile allows, so the state can also appear while the first hour runs.
+  [States](OPERATIONS.md#failure-states)
 - The planned spacing of the Beacons writes no line of its own. The first Beacon
   after a skipped grid point is followed by `V8_BEACON_TX` with `result=airtime_resumed`, so
   at 1 % this line comes with almost every Beacon. `result=airtime_wait` appears only
@@ -346,7 +348,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 | Display | Meaning |
 |---|---|
 | `SYNC` / `SEARCH` | Beacons arrive at the spacing that the Client has seen / none yet, or Beacons are missing. This holds at 1 % too. |
-| `LAST WAIT` / `LAST STALE` | Nothing verified from the other side yet / the last packet is at least two frames old, which is normal at 1 % |
+| `LAST WAIT` / `LAST STALE` | Nothing verified from the other side yet / the last packet is at least two periods of the other side old. A Client takes the Beacon spacing that it last saw as the period. |
 | `GROUP WAIT` with `SYNC` | The current frame has no slot for this Client |
 | `TX SF8` | SF of the last DATA sent. It stays after a loss of contact. |
 | `ACKED DATA SF8` | SF of the last DATA that the Gateway confirmed |
@@ -367,7 +369,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 | `CONFIG INVALID` | Reason in `CONFIG_INVALID`. For `delivery_store_unavailable` see [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). For any other reason follow the [error table](CONFIGURATION.md#start-errors). |
 | `RADIO FAULT`, `RADIO_INIT` with `result=failed` | USB power, board variant. Keep the `code` value. |
 | Client stays on `SEARCH` although the Gateway logs `V8_BEACON_TX` with `result=started` | Same frequency and `generation`, antenna, distance |
-| `APP MISSING`, `APP UNKNOWN` or `SESS HOLD` | Compare both logs by Gateway session and `frame_id`. `V8_SLOT` with `outcome=silent` means that the Gateway received nothing: check in the Client log whether it sent. With `received` the next Beacon did not reach the Client. |
+| `APP MISSING`, `APP UNKNOWN` or `SESS HOLD` | Compare both logs by Gateway session and `frame_id`. `V8_SLOT` with `outcome=silent` means that the Gateway received no valid DATA: check in the Client log whether it sent. With `received` the Gateway has the DATA: `app_result` and `client_ack` tell a refusal by the application from a lost acknowledgment. |
 | `security_launch_late` / `radio_launch_late` | The send slot was missed: signing took too long / the radio was not ready. Not a radio loss. Keep the log. If it repeats, stop. |
 
 ## Run the field test
