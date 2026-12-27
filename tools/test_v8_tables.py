@@ -27,7 +27,7 @@ class V8TablesTest(unittest.TestCase):
 
     def status(self, family):
         passed, total = self.verdicts[family]
-        return "REFUTED" if family in self.opposite or not passed else "SUPPORTED" if passed == total else "PARTIAL"
+        return "REFUTED" if family in self.opposite else "SUPPORTED" if passed == total else "PARTIAL"
 
     def test_every_row_of_the_report(self):
         page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8").splitlines()

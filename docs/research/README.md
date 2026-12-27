@@ -91,16 +91,15 @@ No result here has the last two classes.
    sample is ready. The Gateway then knows before it sends a Beacon for which Clients
    a slot is useful, and no request or extra packet is needed. A LoRa gateway that
    makes a new slot map for each frame from the reported state of the nodes is known
-   [36]. There a node reports that an event is present now. New here are the announced
-   time of the next sample, the rank by age and the proven bound. The Gateway ranks the Clients by an age index with the announced time and
+   [36]. There a node reports that an event is present now. This schedule adds the
+   announced time of the next sample, the rank by age and a proven bound. The Gateway ranks the Clients by an age index with the announced time and
    uses a learned report rate for Clients that cannot announce. Clients that stay
    silent are probed less and less often. Every Client gets a slot within a proven
    number of sent frames, however wrong the announcements and the estimates are.
 2. **An SF rule that moves its own thresholds.** Coutinho et al. [14] already choose
    the SF from the SNR and the number of lost packets. Moving a threshold or an SNR
    offset of each user by its losses is outer-loop link adaptation, a standard method of
-   cellular networks [38]. We do not claim the method. We claim its use for the SF of
-   LoRa slots, with two additions. A filter counts only short runs of unanswered polls
+   cellular networks [38]. We bring it to the SF of LoRa slots, with two additions. A filter counts only short runs of unanswered polls
    when a sample was due and a later packet has the same boot number. The step depends
    on the load: with spare time an unanswered poll has more weight than in a full
    frame.
@@ -591,7 +590,7 @@ paired t test on the logarithm of the age ratio, one-sided in the stated
 direction, with a Holm adjustment within each hypothesis at 0.05. Intervals are
 two-sided 95 % intervals. A hypothesis is supported only if every comparison
 passes. By the plan it is refuted if one interval lies wholly on the opposite side of the
-margin. Otherwise it is partial.
+margin. Otherwise we call it partial.
 
 | | Hypothesis |
 |---|---|
@@ -734,7 +733,7 @@ to 4.96 times as old. With random reports the ratio rounds to 1.00.
 | 128, 1 %, all on | Younger wire v7 | 12,712 | 95.1 % | 1.1 % | 32.4 | 0.12 |
 | 128, 1 %, all on | Fixed TDMA, Beacon-gated | 609 | 17.0 % | 31.6 % | 29.5 | 1.51 |
 
-**Table 4.** Age in seconds, share of powered time with an age above two periods,
+**Table 4.** Age in seconds, mean of the Clients' shares of powered time with an age above two periods,
 share of samples delivered, and transmit time of the Gateway and of a mean Client.
 
 With 128 Clients and no limit, 99.7 % of the samples arrive, and the Gateway transmits
@@ -788,7 +787,7 @@ spacing of the largest Beacon.
   across all 26. The thresholds of real boards are NOT MEASURED.
 - **SF that follows the link.** The archived runs also have Adaptive Mode with the SF
   that is ideal at the start and never changes. Its mean ratio is below 1 in 23 of 26
-  scenarios, so the SF rule costs age there, mostly less than 2 %, and 11 % with 128
+  scenarios, so the SF rule costs age there, mostly less than 2 %, and 12 to 13 % with 128
   Clients at 1 %. The rule helps with drifting links, where the fixed SF is 1.56
   [1.37, 1.78] times as old, and a little with loss bursts, 1.01 [1.01, 1.01].
 
