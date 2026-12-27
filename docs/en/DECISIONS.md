@@ -448,3 +448,53 @@ that was in PROGRESS, the agent guide holds the open work in
 the comparison of the modes. Five evidence classes, `ANALYTICAL`, `MODEL`,
 `HOST_SM`, `BENCH` and `FIELD`, replace those of ADR-062. The consistency
 check finds pages by itself instead of from a list. No firmware change.
+
+## ADR-111 — Wire v8: a frame of one Beacon and one DATA packet for each slot
+
+Wire v7 needed a Beacon, Requests, a Grant and four acknowledgment packets
+for at most three Clients. The planned studies of iteration 088 showed that this
+control airtime, and not the selection, set the age of the data (H19, H29).
+
+Wire v8 has two packet types. The signed Beacon carries the slot table with SF
+and payload ceiling, one acknowledgment bit for each slot of an earlier frame,
+and echoes of the DATA tag for Clients whose boot is not confirmed. DATA is
+encrypted with a key of its Client, session and boot number and carries one byte
+that announces the next sample. A lost record gets a slot in a later frame. The
+schedule revision is 5. Boards of wire v7 and v8 do not understand each other.
+
+An independent review rejected the first draft. It had random boot numbers,
+which can repeat, and an acknowledgment that could be read against another slot
+table. The boot number is now a stored counter, and a Client checks the
+acknowledgment against its last transmission. Accepted price: a Client sends its first DATA of a boot
+without proof that a live Gateway is present. Growing pauses limit it.
+
+Wire v7 is removed from the firmware. The experiment engine keeps its model as
+the baseline of the study. [Protocol](SCHEDULED_LINK.md) ·
+[Threat model](THREAT_MODEL.md)
+
+## ADR-112 — Adaptive Mode replaces Freshness Mode and becomes the default
+
+Freshness Mode learned demand from silence, which can also mean a lost packet. In
+iteration 088 Clients that stayed off made the data of the others older. Adaptive
+Mode uses the announced sample time, a learned rate where none is announced,
+rarer probes of silent Clients, and fills free slots with the Clients that waited
+longest. Every Client gets a slot within $`2W`$ sent frames, where $`W`$ is one
+pass with all slots at SF10. Under a transmit-time limit the Beacons are spaced
+evenly (ERR-170). Adaptive Mode is the default build. Rotation Mode stays as the
+build `heltec_rotation` on the same wire, as a baseline and a fallback.
+
+Candidates that were tried in iteration 089 and dropped: longer frames of 30 or
+45 s, an empty answer of Clients without a sample, and a filter for silent Clients
+on wire v7. ADR-075, ADR-078, ADR-080, ADR-081 and ADR-106 describe wire v7
+and no longer apply. [Rule and bound](../research/README.md#5-adaptive-schedule)
+
+## ADR-113 — The SF follows the DATA SNR with thresholds corrected by losses
+
+The rule of wire v7 used the SNR of the Request and raised the SF after failures.
+Without a Request the Gateway has the SNR of DATA only, and its assumed
+thresholds can be wrong on real boards. The new rule corrects them by losses
+that a later packet of the same boot proves. It accepts more losses in a full
+frame than in a frame with free slots, because there a higher SF takes a slot
+from another Client. Runs of more than two losses count as an outage. The
+parameters were set on development seeds. The build options for the EWMA and
+Kalman rules of wire v7 are removed.

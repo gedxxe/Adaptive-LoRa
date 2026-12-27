@@ -1,9 +1,162 @@
 {
   "claims": [
     {
+      "id": "V8-capacity",
+      "text": "A frame of 15 s holds 32, 32, 21 or 13 Clients at SF7 to SF10 with 32 B of payload.",
+      "scope": "From packet sizes, airtime and the time budgets of the firmware. The budgets for signature, encryption and radio changes are NOT MEASURED on a board.",
+      "evidence": "ANALYTICAL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "tools/model_beacon_frame.py",
+          "evidence": "ANALYTICAL"
+        },
+        {
+          "path": "src/common/protocol/beacon_frame.h",
+          "evidence": "ANALYTICAL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V8-bound",
+      "text": "In a Gateway session every Client gets a slot at least once in 2W sent frames, where W is one pass with every slot at SF10.",
+      "scope": "Proof for a fixed registry. In the 26 scenarios the longest wait was 180 s without a limit, where the bound for 128 Clients is 300 s, and 1,200 s at 1 %, where it is 2,100 s.",
+      "evidence": "ANALYTICAL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "src/common/protocol/demand_schedule.h",
+          "evidence": "ANALYTICAL"
+        },
+        {
+          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V8-H1-earlier-format",
+      "text": "Adaptive Mode has a lower mean age than Rotation Mode of wire v7 in every scenario.",
+      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. 26 of 26 passed. Ratio 1.55 to 13.3 with 16 Clients and 2.22 to 75.9 with 64 or 128. The lower 95 % bound is at least 3 in 21. The two designs also differ in the SF rule.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V8-H2-fixed-TDMA",
+      "text": "Adaptive Mode has a lower mean age than a fixed calendar with ideal SFs in every scenario with 64 or 128 Clients.",
+      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. 20 of 21 passed. With random reports the ratio is 0.998 [0.996, 1.001].",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "V8-H3-ALOHA",
+      "text": "Adaptive Mode has a lower mean age than ALOHA in every scenario.",
+      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. 25 of 26 passed. With drifting links the ratio is 1.10 [0.95, 1.28].",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "V8-H4-small-network",
+      "text": "With 16 Clients Adaptive Mode is at most 2 % older than the fixed calendar.",
+      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. 3 of 5 passed, where Adaptive Mode is younger. At 1 % the ratio is 0.984 and 0.973, so the data are 1.6 and 2.8 % older.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "V8-H5-parts",
+      "text": "The announced sample time, the spacing of the Beacons and the correction of the SNR thresholds each lower the mean age.",
+      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. Pooled ratio without the part 1.53, 4.86 and 1.05. The correction was tested with thresholds that are wrong by 4 dB. With exact thresholds it raises the age by up to 12 %, with 128 Clients at 1 %.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V8-H6-threshold-error",
+      "text": "SNR thresholds that are wrong by 4 dB raise the mean age by less than 5 %.",
+      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. 2 of 2 passed, 64 Clients with weak links. The ratio is 1.000 in both directions.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-089-wire-v8-report.txt",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-089-wire-v8-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V8-on-air",
+      "text": "Capacity, launch timing, delivery, energy, range and the age of the data on SX1262 boards.",
+      "scope": "Planned bench and field runs. No result exists.",
+      "evidence": "BENCH",
+      "physical": true,
+      "artifacts": [],
+      "status": "NOT MEASURED"
+    },
+    {
       "id": "RQ1-fixed-SF",
       "text": "With fixed SFs, Freshness Mode has a lower mean normalized age than Rotation Mode.",
-      "scope": "48 scenarios with 16, 64 or 128 Clients, seeds 1–20, with the 2 s transmit reserve of the firmware. A repeat of iterations 058 and 087 on the corrected model, not a preregistered study. By paired 95 % intervals lower in 46 scenarios by 5.8 to 31.7 %, higher in one by 0.7 % and inconclusive in one, both with 16 Clients, Poisson reporting and no duty limit. After the Holm adjustment lower in 46 and higher in none. Seeds 1–10 were also used to set two parameters. Seeds 11–20 alone give 46 lower and 2 inconclusive.",
+      "scope": "Wire v7. 48 scenarios with 16, 64 or 128 Clients, seeds 1–20, with the 2 s transmit reserve of the firmware. A repeat of iterations 058 and 087 on the corrected model, not a preregistered study. By paired 95 % intervals lower in 46 scenarios by 5.8 to 31.7 %, higher in one by 0.7 % and inconclusive in one, both with 16 Clients, Poisson reporting and no duty limit. After the Holm adjustment lower in 46 and higher in none. Seeds 1–10 were also used to set two parameters. Seeds 11–20 alone give 46 lower and 2 inconclusive.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -25,7 +178,7 @@
     {
       "id": "RQ1-adaptive-SF",
       "text": "With the default SF rule, Freshness Mode has a lower mean normalized age than Rotation Mode.",
-      "scope": "Iteration 066, nominal airtime without the 2 s reserve, 17 feasible scheduling scenarios, 14 after merging scenarios with equal ages in every seed, 20 to 60 paired seeds from 1000. Lower in 16 (13 of the 14). Higher by 8.4 % under the 10 % model duty budget: +0.124 [0.067, 0.182], not significant after the Holm adjustment.",
+      "scope": "Wire v7. Iteration 066, nominal airtime without the 2 s reserve, 17 feasible scheduling scenarios, 14 after merging scenarios with equal ages in every seed, 20 to 60 paired seeds from 1000. Lower in 16 (13 of the 14). Higher by 8.4 % under the 10 % model duty budget: +0.124 [0.067, 0.182], not significant after the Holm adjustment.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -47,7 +200,7 @@
     {
       "id": "RQ1-state-machines",
       "text": "Over the production Gateway and Client state machines, Freshness Mode lowers the mean normalized age and raises the delivery ratio.",
-      "scope": "Ten Clients over a fake radio, latest-value samples, 160 frames, ten paired seeds. 12 scenarios with loss, restarts, late launches and blockage, nine when launch delays of 8, 24 and 40 ms join the fault-free case, from which the mean ages differ by about 0.0001 or less. All paired 95 % intervals favor Freshness Mode for both outcomes, without adjustment for multiple comparisons. A repeat in iteration 067 gives the same signs.",
+      "scope": "Wire v7. Ten Clients over a fake radio, latest-value samples, 160 frames, ten paired seeds. 12 scenarios with loss, restarts, late launches and blockage, nine when launch delays of 8, 24 and 40 ms join the fault-free case, from which the mean ages differ by about 0.0001 or less. All paired 95 % intervals favor Freshness Mode for both outcomes, without adjustment for multiple comparisons. A repeat in iteration 067 gives the same signs.",
       "evidence": "HOST_SM",
       "physical": false,
       "artifacts": [
@@ -69,7 +222,7 @@
     {
       "id": "RQ1-other-rules",
       "text": "Freshness Mode has the lowest mean normalized age of the scheduled rules tested.",
-      "scope": "Iteration 066, LEGACY: the rule MAX_NORM_AGE, which knows the configured periods, has a lower age in 9 of 17 scenarios, Freshness Mode in 7, and one interval includes zero. With fixed SFs and 1 % duty, MAX_AGE, which learns nothing, has a lower age than Freshness Mode in 7 of 16 scenarios with 64 or 128 Clients, a higher age in 2, and seven are inconclusive (Holm 3 and 0). In the baseline study of iteration 088 (1 % nominal), Freshness Mode has a lower age than MAX_AGE in 5 of 6 scenarios in which every Client answers, and one is inconclusive (Holm). MW_PERIOD, which knows the periods and which Clients are absent, has a lower age than Freshness Mode in all six, and Freshness Mode is 3.3 to 48.0 % older. With lasting absence it is lower in 18 of 18 (Holm), and Freshness Mode is 17.7 to 171.9 % older.",
+      "scope": "Wire v7. Iteration 066, LEGACY: the rule MAX_NORM_AGE, which knows the configured periods, has a lower age in 9 of 17 scenarios, Freshness Mode in 7, and one interval includes zero. With fixed SFs and 1 % duty, MAX_AGE, which learns nothing, has a lower age than Freshness Mode in 7 of 16 scenarios with 64 or 128 Clients, a higher age in 2, and seven are inconclusive (Holm 3 and 0). In the baseline study of iteration 088 (1 % nominal), Freshness Mode has a lower age than MAX_AGE in 5 of 6 scenarios in which every Client answers, and one is inconclusive (Holm). MW_PERIOD, which knows the periods and which Clients are absent, has a lower age than Freshness Mode in all six, and Freshness Mode is 3.3 to 48.0 % older. With lasting absence it is lower in 18 of 18 (Holm), and Freshness Mode is 17.7 to 171.9 % older.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -99,7 +252,7 @@
     {
       "id": "RQ1-ALOHA",
       "text": "At a 1 % duty budget, unacknowledged ALOHA has a lower mean normalized age than every polling rule of iteration 066.",
-      "scope": "Iteration 066, nominal airtime. ALOHA sends on one SF, the largest that any Client needs. The polling rules use fixed or adaptive SFs. With 128 Clients the age is 2.34 against 53.07 with Freshness Mode at fixed SFs and at least 49.6 with every rule that polls. With 16 Clients it is 1.33 against at least 7.6. The signed calendar of iteration 068 also has a schedule and is younger than ALOHA, 0.96 against 2.34. ALOHA has no authenticated schedule and no feedback, and each Client spends its own budget, so the two do not offer the same service.",
+      "scope": "Wire v7. Iteration 066, nominal airtime. ALOHA sends on one SF, the largest that any Client needs. The polling rules use fixed or adaptive SFs. With 128 Clients the age is 2.34 against 53.07 with Freshness Mode at fixed SFs and at least 49.6 with every rule that polls. With 16 Clients it is 1.33 against at least 7.6. The signed calendar of iteration 068 also has a schedule and is younger than ALOHA, 0.96 against 2.34. ALOHA has no authenticated schedule and no feedback, and each Client spends its own budget, so the two do not offer the same service.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -117,7 +270,7 @@
     {
       "id": "RQ1-signed-calendar",
       "text": "The present frame has the lowest age of the signed schedules modeled.",
-      "scope": "Iteration 068, plan committed before the run, nominal airtime, fixed SFs, 30 to 60 paired seeds. The rule DUTY_CALENDAR sends one signed packet with the schedule and the acknowledgments of the previous period, and each Client has its own slot. Its age is lower than with Freshness Mode in all eight scenarios with a 1 or 10 % limit and every paired 95 % interval excludes zero. With 128 Clients at 1 % the age is 0.96 against 53.07 and the delivery ratio 0.572 against 0.010. In an unplanned comparison over the 20 or 30 common seeds the calendar under a 10 % limit is also younger than Freshness Mode without a limit, in all four scenarios, 0.740 against 2.179 with 128 Clients. The calendar exists in the model only, needs provisioned SFs, which it cannot change, and was run without clock drift.",
+      "scope": "Wire v7. Iteration 068, plan committed before the run, nominal airtime, fixed SFs, 30 to 60 paired seeds. The rule DUTY_CALENDAR sends one signed packet with the schedule and the acknowledgments of the previous period, and each Client has its own slot. Its age is lower than with Freshness Mode in all eight scenarios with a 1 or 10 % limit and every paired 95 % interval excludes zero. With 128 Clients at 1 % the age is 0.96 against 53.07 and the delivery ratio 0.572 against 0.010. In an unplanned comparison over the 20 or 30 common seeds the calendar under a 10 % limit is also younger than Freshness Mode without a limit, in all four scenarios, 0.740 against 2.179 with 128 Clients. The calendar exists in the model only, needs provisioned SFs, which it cannot change, and was run without clock drift.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -135,7 +288,7 @@
     {
       "id": "RQ1-second-estimate",
       "text": "Two estimates for each Client, Request productivity and DATA acceptance, give a lower age than one estimate.",
-      "scope": "Iteration 088, second plan, committed before the run, FR_UNIFORM against WF_SILENT_LOSS, six scenarios, 40 paired seeds, Holm over 144 tests, 1 % duty with the 2 s reserve. Normalized age: lower in 2, higher in 1, inconclusive in 3. Age in seconds: lower in 1, higher in 3, inconclusive in 2. The rules also differ in the age of the waiting sample, so the effect of the second estimate alone is not isolated.",
+      "scope": "Wire v7. Iteration 088, second plan, committed before the run, FR_UNIFORM against WF_SILENT_LOSS, six scenarios, 40 paired seeds, Holm over 144 tests, 1 % duty with the 2 s reserve. Normalized age: lower in 2, higher in 1, inconclusive in 3. Age in seconds: lower in 1, higher in 3, inconclusive in 2. The rules also differ in the age of the waiting sample, so the effect of the second estimate alone is not isolated.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -153,7 +306,7 @@
     {
       "id": "RQ1-replacement",
       "text": "Replacing an uncommitted latest-value sample lowers the mean normalized age in both modes.",
-      "scope": "Ten Clients over the fake radio, two seeds only (11 and 12). In the frame model with 64 Clients and mixed SFs the age is 47 to 65 % lower in six scenarios, with every interval below zero (iteration 088, 20 seeds).",
+      "scope": "Wire v7. Ten Clients over the fake radio, two seeds only (11 and 12). In the frame model with 64 Clients and mixed SFs the age is 47 to 65 % lower in six scenarios, with every interval below zero (iteration 088, 20 seeds).",
       "evidence": "HOST_SM",
       "physical": false,
       "artifacts": [
@@ -175,7 +328,7 @@
     {
       "id": "RQ2-bound",
       "text": "With Freshness Mode, a Client of N is polled again within R + N − 1 sent frames, where R = max(2, 2W) and W is the largest sweep in the interval.",
-      "scope": "W is the number of frames that Rotation Mode plans for one sweep with the SFs of a frame. Proof for a fixed set of N Clients in one Gateway session. A frame counts when the Gateway observes the end of its Beacon. In 960 model runs no wait was above the bound, also with the first and the open wait. The largest ratio was 0.615.",
+      "scope": "Wire v7. W is the number of frames that Rotation Mode plans for one sweep with the SFs of a frame. Proof for a fixed set of N Clients in one Gateway session. A frame counts when the Gateway observes the end of its Beacon. In 960 model runs no wait was above the bound, also with the first and the open wait. The largest ratio was 0.615.",
       "evidence": "ANALYTICAL",
       "physical": false,
       "artifacts": [
@@ -197,7 +350,7 @@
     {
       "id": "RQ2-longest-gap",
       "text": "The longest time between two polls of a Client is longer with Freshness Mode.",
-      "scope": "All 48 fixed-SF scenarios, paired 95 % intervals. At 1 % duty with 128 Clients and mixed SFs the longest wait of any run is 16.2 h against 8.1 h.",
+      "scope": "Wire v7. All 48 fixed-SF scenarios, paired 95 % intervals. At 1 % duty with 128 Clients and mixed SFs the longest wait of any run is 16.2 h against 8.1 h.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -219,7 +372,7 @@
     {
       "id": "RQ2-delivery-gap",
       "text": "No rule without knowledge of the reporting periods has a shorter longest gap between deliveries than Freshness Mode.",
-      "scope": "Shorter than with Rotation Mode in 16 of 17 scheduling scenarios of iteration 066 and in all six scenarios of the baseline study in which every Client answers. In these six MAX_AGE has a shorter gap than Freshness Mode in all six and WF_SILENT_LOSS in five (Holm, 40 seeds). With lasting absence the longest gap of the live Clients is shorter than with Rotation Mode in 11 of 18 scenarios and longer in 7 (Holm), all seven without a duty limit, by 49.8 to 82.6 %. With 128 Clients, all answering, at 1 % nominal duty the mean over seeds is 92,580 s with Freshness Mode, 54,750 s with WF_SILENT_LOSS and 33,580 s with MAX_AGE.",
+      "scope": "Wire v7. Shorter than with Rotation Mode in 16 of 17 scheduling scenarios of iteration 066 and in all six scenarios of the baseline study in which every Client answers. In these six MAX_AGE has a shorter gap than Freshness Mode in all six and WF_SILENT_LOSS in five (Holm, 40 seeds). With lasting absence the longest gap of the live Clients is shorter than with Rotation Mode in 11 of 18 scenarios and longer in 7 (Holm), all seven without a duty limit, by 49.8 to 82.6 %. With 128 Clients, all answering, at 1 % nominal duty the mean over seeds is 92,580 s with Freshness Mode, 54,750 s with WF_SILENT_LOSS and 33,580 s with MAX_AGE.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -241,7 +394,7 @@
     {
       "id": "RQ2-airtime",
       "text": "Freshness Mode uses more transmit time than Rotation Mode.",
-      "scope": "Clients: higher in 40 of 48 fixed-SF scenarios and lower in 3. Higher in all 17 scheduling scenarios of iteration 066, by 1.5 to 68.6 %, median 22.0 %. Gateway: higher in 30 of the 48 and lower in 11, higher in 13 of the 17 and lower in 2. In the 12 state machine scenarios both use more, the Clients 20.2 to 52.6 % and the Gateway 10.8 to 45.8 %. Transmit time is not energy.",
+      "scope": "Wire v7. Clients: higher in 40 of 48 fixed-SF scenarios and lower in 3. Higher in all 17 scheduling scenarios of iteration 066, by 1.5 to 68.6 %, median 22.0 %. Gateway: higher in 30 of the 48 and lower in 11, higher in 13 of the 17 and lower in 2. In the 12 state machine scenarios both use more, the Clients 20.2 to 52.6 % and the Gateway 10.8 to 45.8 %. Transmit time is not energy.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -271,7 +424,7 @@
     {
       "id": "RQ2-host-time",
       "text": "The selection takes 12.5, 44.2 and 82.6 µs on average on the recorded host with 16, 64 and 128 Clients.",
-      "scope": "2,000 inputs for each size. The time depends on the host. The time on the ESP32-S3 is not measured.",
+      "scope": "Wire v7. 2,000 inputs for each size. The time depends on the host. The time on the ESP32-S3 is not measured.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -285,7 +438,7 @@
     {
       "id": "RQ2-service",
       "text": "At 1 % duty with 128 Clients, Freshness Mode passes the joint test of age and service that was planned before the run.",
-      "scope": "Iteration 073, seeds 1900–1909. The age is lower, 65.16 against 70.18 and 80.18 against 86.63 with 10 % added control loss, by the planned bootstrap intervals (Holm p 0.064 and 0.047). Every Client crossed the starvation limit in both modes, so the test failed.",
+      "scope": "Wire v7. Iteration 073, seeds 1900–1909. The age is lower, 65.16 against 70.18 and 80.18 against 86.63 with 10 % added control loss, by the planned bootstrap intervals (Holm p 0.064 and 0.047). Every Client crossed the starvation limit in both modes, so the test failed.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -303,7 +456,7 @@
     {
       "id": "RQ2-restart",
       "text": "At 1 % duty with 10 % control loss, Freshness Mode lowers the mean normalized age after a Gateway restart.",
-      "scope": "Iteration 076, 128 Clients, seeds 2600–2609: −3.14, bootstrap interval [−6.50, 0.02]. Inconclusive. Without a restart the difference is −6.36 [−11.04, −2.29]. The Holm p are 1.000 and 0.938. The manifest records uncommitted changes in the working tree at the start of the run.",
+      "scope": "Wire v7. Iteration 076, 128 Clients, seeds 2600–2609: −3.14, bootstrap interval [−6.50, 0.02]. Inconclusive. Without a restart the difference is −6.36 [−11.04, −2.29]. The Holm p are 1.000 and 0.938. The manifest records uncommitted changes in the working tree at the start of the run.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -321,7 +474,7 @@
     {
       "id": "RQ2-absent-Clients",
       "text": "Clients that stay absent do not make the data of the others older than in Rotation Mode.",
-      "scope": "Iteration 088, amended plan committed before the archived rerun of all scenarios, 40 paired seeds, nominal airtime. In 8 of 18 scenarios the live data are older with Freshness Mode by the planned signed-rank test with Holm adjustment. Seven have no duty limit and are 27 to 52 % older. The eighth, 16 Clients at 1 %, is +0.174 with a 95 % interval of the mean that includes zero, [−0.150, 0.498], and with the 2 s reserve its test is inconclusive too.",
+      "scope": "Wire v7. Iteration 088, amended plan committed before the archived rerun of all scenarios, 40 paired seeds, nominal airtime. In 8 of 18 scenarios the live data are older with Freshness Mode by the planned signed-rank test with Holm adjustment. Seven have no duty limit and are 27 to 52 % older. The eighth, 16 Clients at 1 %, is +0.174 with a 95 % interval of the mean that includes zero, [−0.150, 0.498], and with the 2 s reserve its test is inconclusive too.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -339,7 +492,7 @@
     {
       "id": "RQ2-temporary-absence",
       "text": "Clients that are absent for hours and then return do not make the data of the others older than in Rotation Mode.",
-      "scope": "Iteration 088, second plan, committed before the run, 40 paired seeds, eight scenarios, one Holm family of 144 tests. During the tested absences, 6 h starting at hour 2 or 48 h starting at hour 24 with 64 Clients at 1 % duty with the 2 s reserve, the others are older with Freshness Mode in the two scenarios with 16 Clients and no duty limit, 1.12 against 0.97 and 1.84 against 1.50. After the return they are younger in all eight.",
+      "scope": "Wire v7. Iteration 088, second plan, committed before the run, 40 paired seeds, eight scenarios, one Holm family of 144 tests. During the tested absences, 6 h starting at hour 2 or 48 h starting at hour 24 with 64 Clients at 1 % duty with the 2 s reserve, the others are older with Freshness Mode in the two scenarios with 16 Clients and no duty limit, 1.12 against 0.97 and 1.84 against 1.50. After the return they are younger in all eight.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -357,7 +510,7 @@
     {
       "id": "RQ2-steady-state",
       "text": "The ages at 1 % duty with 128 Clients and mixed SFs are steady-state values.",
-      "scope": "Three scenarios of 336 h, 20 seeds, eight equal parts of the measured time. With mixed SFs the mean age rises by 2 to 8 % from the first two to the last two parts. The intervals exclude zero with Freshness Mode and include it with Rotation Mode. With SF7 no rise is seen. Freshness Mode stays 20 to 31 % below Rotation Mode.",
+      "scope": "Wire v7. Three scenarios of 336 h, 20 seeds, eight equal parts of the measured time. With mixed SFs the mean age rises by 2 to 8 % from the first two to the last two parts. The intervals exclude zero with Freshness Mode and include it with Rotation Mode. With SF7 no rise is seen. Freshness Mode stays 20 to 31 % below Rotation Mode.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -375,7 +528,7 @@
     {
       "id": "RQ3-rate-weight",
       "text": "The learned rate weight lowers the mean normalized age when reporting periods differ and no duty limit applies.",
-      "scope": "Freshness Mode against the same index with equal weights. Fixed SF: lower in 17 of 18 such scenarios, one interval includes zero. With tenth reporting periods, which overload the network, the weight raises the age in iteration 066.",
+      "scope": "Wire v7. Freshness Mode against the same index with equal weights. Fixed SF: lower in 17 of 18 such scenarios, one interval includes zero. With tenth reporting periods, which overload the network, the weight raises the age in iteration 066.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -401,7 +554,7 @@
     {
       "id": "RQ3-weight-under-duty",
       "text": "The learned rate weight lowers the mean normalized age when the duty limit makes polls scarce.",
-      "scope": "Fixed SF, 1 % duty, 64 or 128 Clients: the weight raises the age in 7 of 16 scenarios and nine intervals include zero (Holm 3). With 16 Clients it lowers the age in 4 of 8 scenarios and four are inconclusive. The gain over Rotation Mode is 18.5 to 31.7 % with the weight. In iteration 066 the weight raised the age at 10 % duty by 23.1 % of the Rotation Mode age, and without it the rule was younger than Rotation Mode.",
+      "scope": "Wire v7. Fixed SF, 1 % duty, 64 or 128 Clients: the weight raises the age in 7 of 16 scenarios and nine intervals include zero (Holm 3). With 16 Clients it lowers the age in 4 of 8 scenarios and four are inconclusive. The gain over Rotation Mode is 18.5 to 31.7 % with the weight. In iteration 066 the weight raised the age at 10 % duty by 23.1 % of the Rotation Mode age, and without it the rule was younger than Rotation Mode.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -427,7 +580,7 @@
     {
       "id": "RQ3-cost-divisor",
       "text": "Dividing the index by the airtime of the Client lowers the mean normalized age further.",
-      "scope": "Iteration 066, LEGACY: higher in 12 of 17 scenarios and lower in none by paired 95 % intervals. After the Holm adjustment two are higher and none is lower.",
+      "scope": "Wire v7. Iteration 066, LEGACY: higher in 12 of 17 scenarios and lower in none by paired 95 % intervals. After the Holm adjustment two are higher and none is lower.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -445,7 +598,7 @@
     {
       "id": "model-closed-form",
       "text": "A closed form without fitted parameters approximates the mean normalized age of Rotation Mode.",
-      "scope": "48 fixed-SF scenarios, with the poll rate taken from each run and an assumed 5 s from the start of a frame to accepted DATA. Median absolute error 6.5 %. The error is −23.9 to −10.3 % at 1 % duty and −2.7 to 2.0 % without a duty limit. It does not predict the poll rate.",
+      "scope": "Wire v7. 48 fixed-SF scenarios, with the poll rate taken from each run and an assumed 5 s from the start of a frame to accepted DATA. Median absolute error 6.5 %. The error is −23.9 to −10.3 % at 1 % duty and −2.7 to 2.0 % without a duty limit. It does not predict the poll rate.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -463,24 +616,6 @@
         }
       ],
       "status": "PARTIAL"
-    },
-    {
-      "id": "RQ4-on-air",
-      "text": "The two modes differ in mean normalized age and in time above twice the reporting period on the SX1262 boards.",
-      "scope": "Planned bench comparison with the same Clients and workload in both modes.",
-      "evidence": "BENCH",
-      "physical": true,
-      "artifacts": [],
-      "status": "NOT MEASURED"
-    },
-    {
-      "id": "RQ4-timing-energy-range",
-      "text": "Launch timing, selection time, energy and range on the SX1262 and ESP32-S3.",
-      "scope": "Planned bench and field runs. No result exists.",
-      "evidence": "BENCH",
-      "physical": true,
-      "artifacts": [],
-      "status": "NOT MEASURED"
     }
   ]
 }

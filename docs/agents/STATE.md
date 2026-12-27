@@ -9,41 +9,45 @@ the records. Keep the row names.
 <!-- state:start -->
 | Field | Value |
 |---|---|
-| Firmware | `0.3.0-alpha.1` |
+| Firmware | `0.4.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
-| Wire version | `7` |
-| Schedule revision | `4` |
-| Last iteration | 088 |
-| Last error entry | ERR-169 |
-| Last decision | ADR-110 |
-| Next numbers | Iteration 089, ERR-170, ADR-111 |
+| Wire version | `8` |
+| Schedule revision | `5` |
+| Last iteration | 089 |
+| Last error entry | ERR-170 |
+| Last decision | ADR-113 |
+| Next numbers | Iteration 090, ERR-171, ADR-114 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
 
-Iteration 088 states the research questions, names the two modes and reduces
-documents, records and logs to what is current (ADR-110). The fixed-SF grid
-was repeated with the firmware transmit reserve (ERR-165). The comparison on
-air remains NOT MEASURED.
-[Build record](../en/BUILD_MEMORY.md#iteration-088-repository-cleanup-and-research-questions)
+Iteration 089 replaces the frame. Wire v8 has one signed Beacon and one DATA
+packet for each slot (ADR-111), Adaptive Mode is the default (ADR-112), and the
+SF follows the SNR of DATA with thresholds corrected by losses (ADR-113). In the
+planned study it was younger than wire v7 in all 26 scenarios. Everything on air
+is NOT MEASURED.
+[Build record](../en/BUILD_MEMORY.md#iteration-089-wire-v8-and-adaptive-mode)
 
 ## In flight
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/088-repo-cleanup` | Cleanup of iteration 088 | Open for the owner's review |
+| `claude/089-wire-v8` | Wire v8, study, report and pages | Open for the owner's review |
 
 ## Next
 
-1. Test of one pair with the profile `ID_920_923` and the supplied dipole
-   antennas: first at close range (B8, B9, B1), then outdoors with 32 B and
-   64 B payload (B4).
+1. Flash both boards with the wire-v8 image and test one pair with the profile
+   `ID_920_923` and the supplied dipole antennas: first at close range (B8, B9,
+   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7 do not
+   understand this image.
    [Route](README.md#prepare-a-test-with-two-boards)
-2. Security and radio timing on the same pair (B2, B3).
-3. Freshness Mode against Rotation Mode on air, when enough boards exist
-   (B13).
-4. CI settings of the owner and the Pillow review by 2027-01-21 UTC (H23).
+2. Security and slot timing on the same pair (B2, B3). They decide whether the
+   time budgets of the calendar hold.
+3. Conformance of the schedule with two boards (B14).
+4. Adaptive Mode against Rotation Mode on air, when enough boards exist (B13),
+   then an industrial trial.
+5. CI settings of the owner and the Pillow review by 2027-01-21 UTC (H23).
 
 ## Milestones
 
@@ -57,7 +61,7 @@ others are NOT MEASURED.
 | M1 Radio start and provisioning | B1, B6, B9 |
 | M2 First exchange of a pair | B1, by decision of the owner |
 | M3 Beacon and TDMA timing | B3 |
-| M4 ACK bitmap and retries, M6 recovery | B4 |
+| M4 Acknowledgment and repeated records, M6 recovery | B4 |
 | M5 SF adaptation | B4 with matched runs |
 | M7 Moxon antenna | A measured antenna comparison |
 | M8 Many Clients | B4 with 4 and 8 Clients, then H2 |
@@ -65,7 +69,7 @@ others are NOT MEASURED.
 ## Open work
 
 Remove an item when it is done and never reuse its number. B5 is part of B4,
-H20 is closed (ADR-083), TD9 was accepted: the long-run tests are slow.
+H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, TD9 was accepted: the long-run tests are slow.
 
 ### On boards
 
@@ -83,9 +87,10 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
 - **B2. Security timing and memory.** Record `SECURITY_TIMING` and
   `SECURITY_MEMORY` on both roles. Client verification stays below 300 ms.
-- **B3. Radio timing.** [P3](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
+- **B3. Radio and slot timing.** [P3](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
   with the display active: at least 30 changes for each SF pair and direction,
-  20 ms retune lead, 80 ms receive half-window.
+  20 ms retune lead, 80 ms receive half-window, 60 ms launch window with the
+  encryption of DATA in it, 20 ms for the application, 220 ms to sign a Beacon.
 - **B4. Range and several Clients.** Walk with one Client while the Gateway
   stays fixed. Then one, four and eight Clients over at least two sweeps with
   Client, Gateway and simultaneous restarts, and a matched fixed-SF7 Gateway
@@ -117,15 +122,14 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 - **B12. Security checks.** The
   [list](../en/OPERATIONS.md#security-checks) with a second radio that can
   record and send.
-- **B13. Freshness Mode against Rotation Mode on air.** Same Clients, places,
+- **B13. Adaptive Mode against Rotation Mode on air.** Same Clients, places,
   payload and reporting mix, both Gateway images alternated in time. The
-  comparison needs eight live Clients, more than fit in one frame, and six
-  pairs of runs. With three pairs the smallest two-sided p of the signed-rank
-  test is 0.25.
+  comparison needs at least eight live Clients and six pairs of runs. With three
+  pairs the smallest two-sided p of the signed-rank test is 0.25.
   [Steps](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
-- **B14. Conformance of the selection with two boards.** Hypothesis 4a: the
-  board chooses the groups that the host code chooses from the same poll
-  results. After B1, and only when H30 is done.
+- **B14. Conformance of the schedule with two boards.** The board chooses the slots
+  and SFs that the host code chooses from the same poll results. After B1, and only
+  when H30 is done.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 
 ### On the host
@@ -133,57 +137,30 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 An agent takes one of these when the owner asks for it. H12, H18 and H23
 belong to the owner.
 
-- **H2. More Clients in one frame.** After B2 and B3: model shorter guards,
-  fewer feedback rounds and a longer frame before any wire change.
 - **H5. Contention baseline on equal terms.** Add an acknowledgment and the
   same security to the ALOHA baseline (TD10).
-- **H9. Earlier release of a high SF (ERR-092).** After B4: compare
-  `ADAPTIVE_LORA_EARLY_DOWNSHIFT` with the default in matched field runs.
 - **H12 and H18. Flash rollback and hardware security.** Deferred by the
   owner (ADR-074). No eFuse writes.
-- **H19. Control airtime under a duty limit.** Four signed bitmaps are 62 to
-  65 % of the Gateway's worst-case frame airtime. An earlier end of the
-  feedback, compact bitmaps and a contention window each failed a criterion.
-  Two signed calendars were modeled in iteration 068 at nominal duty. The
-  fixed calendar met the numerical criteria (age 0.96 against 53.07 with 128
-  Clients at 1 %) and lacks SF adaptation. The adaptive one missed the age and
-  the worst-Client criterion. Next: a smaller SF10 intent reservation and
-  challenge sweep in the adaptive calendar.
-- **H21. Freshness Mode when a duty limit binds.** Duty pricing did not meet
-  its criterion (ADR-080). Next: model a rule that defers frames in which no
-  accepted DATA is expected.
-- **H22. Known reporting periods.** In the model with periodic traffic
-  `MAX_NORM_AGE` with known periods matched or reduced the mean normalized age
-  of Freshness Mode. It needs a record schema and an ADR.
 - **H23. CI settings of the owner.** Required checks for `main`, the
   dependency graph, permission for Actions to open pull requests, and the
   Pillow exception by 2027-01-21 UTC (ERR-162).
   [CI](../en/CI.md#owner-settings)
-- **H27. SNR offset between Request and DATA.** Measure it in B4, together
-  with the SNR at 50 % loss for each SF, before the request-margin start is
-  evaluated again (ADR-060, TD2).
-- **H28. SF after a Gateway restart (TD6).** Measure the first delivery in B4.
-  Then model whether saving the last confirmed DATA SF shortens it. Needs an
-  ADR.
-- **H29. The fixed calendar against the frame of the firmware.** The first
-  part decides the subject of the paper, the second what the report may claim
-  under a duty limit. Commit the plan before the run. Use the experiment
-  engine with fixed SFs.
-  - The signed fixed calendar without a duty limit, with clock drift. So far
-    this comparison was not planned and its clocks had no drift. First change
-    the engine: without a limit `DUTY_CALENDAR` runs the poll frame.
-  - 1 % duty where the sweep is shorter than the reporting period, with
-    periodic and Poisson reports, and `LRP_SKIP` and the calendar as
-    references. The 1 % scenarios so far have 6.9 to 91 samples for each poll
-    interval. Use the transmit reserve. The engine refuses it for the calendar
-    until that is modeled.
-- **H30. Replay for the conformance test.** A script that feeds the logged
-  poll results to the selector of `src/` and compares every group, with a host
-  test. First check that the serial log holds every input of the design.
-- **H31. Tests that wire v7 lost or never had (TD18, R16, R33).** Port the
-  display, failed-bitmap and late-fault tests of `v0.2.0-alpha.7` to wire v7.
-  Add tests for the refusal in `setup()`, the Client display windows and the
-  stop after a display step over 10 ms.
+- **H27. SNR thresholds.** Measure in B4 the SNR of DATA at 50 % loss for each SF.
+  The SF rule assumes −7.5, −10, −12.5 and −15 dB and corrects them by losses
+  (ADR-113). The result shows whether the correction is needed.
+- **H28. SF after a Gateway restart (TD6).** Every Client starts again at SF9.
+  Measure the first delivery in B4. Then model whether saving the SF shortens it.
+  Needs an ADR.
+- **H30. Replay for the conformance test.** A script that feeds the logged slot
+  results to the schedule of `src/` and compares every slot table, with a host
+  test. First check that the serial log holds every input.
+- **H31. Tests that wire v7 lost or never had (TD18, R16, R33).** Port the display
+  tests of `v0.2.0-alpha.7`. Add tests for the refusal in `setup()`, the Client
+  display windows and the stop after a display step over 10 ms.
+- **H32. Shorter guards.** After B2 and B3: replace the time budgets of the calendar
+  by measured values with a margin. A slot that is 30 ms shorter gives one
+  more Client in an SF9 frame (`ANALYTICAL`), so this is worth it only if much can
+  be saved.
 
 ### Limits of a 128-Client claim
 

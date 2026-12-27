@@ -61,6 +61,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1 | ERR-033 | The Client display shows a page before the first Beacon. |
 | B1 | ERR-034, ERR-036, ERR-037 | The pages of both displays follow in order. With the Gateway off for 30 s the Client pages keep changing and show `SEARCH`. After its return the Client delivers without a reset. |
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
+| B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
 | B3 | ERR-131, ERR-146 | DIO1 rises only at the end of a packet. SET_TX goes out inside its slot. |
@@ -372,7 +373,7 @@ passes, Claude or Codex, reported the loss. The third pass found it by comparing
 the report with `0f961f8`.
 
 The logs came back in `1622b4f`, and the
-[report](../research/README.md#a-signed-frame-with-less-control) and the README
+[report](../research/README.md#8-results) and the README
 give the result. Checked in the fourth pass: the restored files are byte-identical
 to `0f961f8`, and the means calculated from `runs.csv.gz` of both plans equal the
 values in the report. The old page stays in
@@ -412,3 +413,21 @@ The report, the claims and the figures use the new grid, and
 of iteration 088 is in Git at `4b41827`.
 [Grid rows](../../logs/test/iteration-088-grid-grant-runs.csv.gz) ·
 [Grid report](../../logs/test/iteration-088-grid-grant-report.log)
+
+## ERR-170 — The Gateway spent its hourly airtime in the first minutes
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v7 on every image
+with a duty-cycle limit, fixed with wire v8.
+
+Expected: frames spread over the hour. Observed in the model at 1 % duty: the
+Gateway sent a frame every 15 s until its account was empty and was then silent
+for about 205 frames, 51 min. The account was correct, but nothing spread the
+frames. Data taken during the silence were up to an hour old at the next poll.
+
+Fix: `Pacer` in `src/common/protocol/demand_schedule.h` gives the next Beacon a
+frame that keeps the mean airtime within the limit (ADR-112). The account still
+checks every packet. In the [planned study](../research/README.md#8-results) the
+same schedule without the spacing had much older data.
+
+Check: `python -m tools.v8_study`, arm `no-pacing`, and `test_beacon_frame`. A board
+has to show the spacing on air (B1).

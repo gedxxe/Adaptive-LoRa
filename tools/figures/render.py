@@ -3,7 +3,7 @@
 
     uv run --no-project --with pymupdf==1.24.14 python tools/figures/render.py
 
-Needs pdflatex on the PATH with standalone, newtx, amsmath and pgfplots.
+Needs pdflatex on the PATH with standalone, newtx and amsmath.
 """
 from pathlib import Path
 import subprocess
@@ -13,8 +13,7 @@ import fitz
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER = ROOT / "docs/research/figures"
 BUILD = ROOT / ".pio"
-PAGES = {"adaptive-algorithm": (("gateway", "client", "adr"), fitz.csGRAY),
-         "scheduler-comparison": (("rules", "theory", "results"), fitz.csRGB)}
+PAGES = {"adaptive-algorithm": (("gateway", "client", "adr"), fitz.csGRAY)}
 
 BUILD.mkdir(exist_ok=True)
 for source, (names, colours) in PAGES.items():
