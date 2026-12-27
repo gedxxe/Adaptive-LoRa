@@ -16,15 +16,9 @@
 #include "rf_test_site.h"
 
 namespace adaptive_lora {
-// Lets host tests finish a PayloadPort sample without a link.
+// Lets host tests exercise slot-time selection, attempts and reception without a link.
 struct PayloadPortTestAccess {
-    static void finish(PayloadPort& port, PayloadResult result) { port.finish(result); }
-    static void attemptEnded(PayloadPort& port, PayloadResult result) { port.attemptEnded(result); }
     static SinkResult deliver(PayloadPort& port, const PayloadDelivery& packet) { return port.deliver(packet); }
-    static const uint8_t* bytes(const PayloadPort& port) { return port.bytes_; }
-    static uint8_t size(const PayloadPort& port) { return port.size_; }
-    static void commit(PayloadPort& port) { port.committed_ = true; }
-    static void uncommit(PayloadPort& port) { port.committed_ = false; }
     static auto candidate(PayloadPort& port) { return port.candidate(); }
     static void start(PayloadPort& port, uint32_t token) { port.startAttempt(token); }
     static void end(PayloadPort& port, uint32_t token, PayloadResult result) { port.endAttempt(token, result); }
