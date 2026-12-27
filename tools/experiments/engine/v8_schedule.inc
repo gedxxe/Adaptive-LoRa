@@ -517,7 +517,7 @@ private:
     void spanBeacon(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
         const auto count = e_.s.clients;
         const auto prior = frame - feedback_.frame <= UINT8_MAX ? feedback_.count : uint8_t(0);
-        const auto waiting = prior || feedback_.open ? std::min<unsigned>(ss::kEchoes, unsigned(feedback_.needsEcho.count())) : 0u;
+        const auto waiting = prior || feedback_.open ? std::min<unsigned>(ss::echoLimit(demand_.data(), count, uint16_t(turn_ + 1)), unsigned(feedback_.needsEcho.count())) : 0u;
         const ss::Feedback back{prior, feedback_.open, uint8_t(waiting)};
         ++turn_;
         Span next;
