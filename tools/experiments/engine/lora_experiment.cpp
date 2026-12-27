@@ -616,7 +616,70 @@ private:
         const auto budget = env_.s.ceiling;
         uint8_t order[kPopulationLimit], resolved[kPopulationLimit];
         if (!resolveRequestSfs(in.profiles.data(), in.requests.data(), count, resolved)) return Roster{};
-        const auto sweep = rotationSweepFrames(kGateway, budget, in.profiles.data(), resolved, count);
+        demandOrder(in, resolved, rotationSweepFrames(kGateway, budget, in.profiles.data(), resolved, count), order);
+        return packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count);
+    }
+
+public:
+    // Direct frame: Beacon with roster, SFs and the ACK bits of the last frame, then DATA slots.
+    static uint32_t directBeaconAir(size_t n) {
+        return airAtSf(kHeaderSize + rosterBytes(uint8_t(n)) + (n + 7) / 8 + secure::epochBytes + secure::signatureBytes, kControlSf);
+    }
+    static bool directBeaconFits(size_t n) {
+        return kHeaderSize + rosterBytes(uint8_t(n)) + (n + 7) / 8 + secure::epochBytes + secure::signatureBytes <= kRadioPacketLimit;
+    }
+    uint32_t directSlot(const SelectionInput& in, uint16_t p) const {
+        return dataAir(env_.s.ceiling, in.profiles[p]) + kSlotGuardUs;
+    }
+    std::vector<uint16_t> packDirect(const SelectionInput& in, const uint8_t* order, size_t from = 0) const {
+        std::vector<uint16_t> group;
+        uint64_t slots = 0;
+        for (size_t k = 0; k < env_.s.clients; ++k) {
+            const auto p = order[(from + k) % env_.s.clients];
+            const auto n = group.size() + 1;
+            if (!directBeaconFits(n)) break;
+            if (2 * kSignedDelayUs + directBeaconAir(n) + kAfterControlUs + slots + directSlot(in, p) + kAdaptiveTailUs > kAdaptivePeriodUs) {
+                if (access_ == Access::ROTATION) break;
+                continue;
+            }
+            slots += directSlot(in, p);
+            group.push_back(p);
+        }
+        return group;
+    }
+    std::vector<uint16_t> directGroup(const SelectionInput& in, size_t& cursor) const {
+        const auto count = env_.s.clients;
+        uint8_t order[kPopulationLimit], resolved[kPopulationLimit];
+        for (uint16_t p = 0; p < count; ++p) order[p] = uint8_t(p), resolved[p] = kControlSf;
+        if (access_ == Access::ROTATION) {
+            const auto group = packDirect(in, order, cursor);
+            cursor = (cursor + group.size()) % count;
+            return group;
+        }
+        uint32_t sweep = 0;
+        for (size_t at = 0; at < count; ++sweep) at += packDirect(in, order, at).size();
+        if (access_ == Access::DEMAND) {
+            demandOrder(in, resolved, sweep, order);
+            return packDirect(in, order);
+        }
+        if (access_ != Access::FRESHNESS) throw std::invalid_argument("frame_format=direct needs ROTATION, FRESHNESS or DEMAND");
+        const auto revisit = std::max<uint32_t>(2, uint32_t(params_.revisitFactor) * sweep);
+        FreshnessEstimate e[kPopulationLimit];
+        for (uint16_t p = 0; p < count; ++p)
+            e[p] = freshnessEstimate(in.history[p], in.profiles[p], kControlSf, env_.s.ceiling, in.frame, in.turn, revisit, sweep, params_);
+        std::sort(order, order + count, [&](uint8_t a, uint8_t b) {
+            if (e[a].forced != e[b].forced) return e[a].forced;
+            if (!e[a].forced && e[a].index != e[b].index) return e[a].index > e[b].index;
+            const auto wa = waitedTurns(in, a), wb = waitedTurns(in, b);
+            return wa != wb ? wa > wb : a < b;
+        });
+        return packDirect(in, order);
+    }
+
+private:
+    void demandOrder(const SelectionInput& in, const uint8_t* resolved, uint32_t sweep, uint8_t* order) const {
+        const auto count = env_.s.clients;
+        const auto budget = env_.s.ceiling;
         const auto revisit = std::max<uint32_t>(2, uint32_t(params_.revisitFactor) * sweep);
         float index[kPopulationLimit];
         uint8_t rank[kPopulationLimit];  // 2: revisit bound or due probe, 1: by index, 0: silent, only spare places.
@@ -653,7 +716,6 @@ private:
             if (wa != wb) return wa > wb;
             return a < b;
         });
-        return packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count);
     }
 
     Roster silenceGroup(const SelectionInput& in) const {
@@ -730,7 +792,8 @@ public:
             input_.frame = lattice - origin_ + 1;
             input_.time = t;
             FrameStats fs;
-            frame(lattice, t, fs);
+            if (e_.s.direct) directFrame(lattice, t, fs);
+            else frame(lattice, t, fs);
             fs.write(e_.trace, lattice, t, true);
         }
         for (auto& node : e_.nodes) node.advance(e_.s, e_.measure, e_.measure.end);
@@ -747,7 +810,84 @@ private:
         input_.lastAccepted.fill(-1);
         input_.lastRequest.fill(-1);
         peers_ = {};
+        acks_.clear();
+        cursor_ = 0;
         origin_ = lattice;
+    }
+
+    void directFrame(uint32_t lattice, double t, FrameStats& fs) {
+        for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            if (e_.sf.adaptive) throw std::invalid_argument("frame_format=direct needs a fixed SF policy");
+            input_.profiles[p] = e_.nodes[p].config.sf;
+            input_.requests[p] = kControlSf;
+        }
+        size_t cursor = cursor_;
+        const auto group = selector_.directGroup(input_, cursor);
+        const auto air = Selector::directBeaconAir(std::max(group.size(), acks_.size()));
+        const bool measured = e_.measure.contains(t);
+        fs.roster = uint8_t(group.size());
+        if (!e_.gateway.reserveFrame(micros(t), air, kAdaptivePeriodUs, e_.s.txReserveUs)) {
+            fs.deferred = true;
+            if (measured) ++e_.stats.deferred;
+            return;
+        }
+        if (measured) e_.stats.reservedUs += air;
+        const double at = e_.launch(lattice, kGatewayStream, BEACON_JITTER, t, kBeaconLaunchUs, 0, fs);
+        const auto beacon = e_.gatewayPacket(at, air, measured);
+        e_.stats.duty.beacon += e_.measure.overlap(beacon.start, beacon.end);
+        fs.beaconTx = beacon.sent();
+        if (!beacon.complete) return;
+        if (measured) ++e_.stats.sent;
+        cursor_ = cursor;
+        std::vector<char> hears(e_.s.clients);
+        for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            auto& node = e_.nodes[p];
+            node.advance(e_.s, e_.measure, beacon.end);
+            hears[p] = e_.control(p, lattice, node.link.snr(e_.seed, p, lattice), BEACON_RX, EXTRA_BEACON_LOSS) &&
+                node.acceptBeacon(e_.s, e_.gatewayRestarts + 1, lattice, beacon.start, beacon.end);
+        }
+        for (const auto& ack : acks_) {
+            auto& node = e_.nodes[ack.position];
+            if (hears[ack.position] && node.boot == ack.boot && node.pending.serial == ack.sample.serial) node.sent();
+        }
+        acks_.clear();
+        double start = beacon.end + seconds(kAfterControlUs);
+        for (const auto p : group) {
+            auto& node = e_.nodes[p];
+            input_.history[p].turn(input_.frame, input_.turn);
+            input_.answered[p] *= 1.0f - kHistoryDecay;
+            Slot slot;
+            slot.position = p;
+            slot.boot = node.boot;
+            slot.snr = node.link.snr(e_.seed, p, lattice);
+            node.advance(e_.s, e_.measure, start);
+            bool accepted = false;
+            if (hears[p] && node.boot == slot.boot && node.pending.serial) {
+                slot.sample = node.pending;
+                const auto before = input_.history[p];
+                input_.history[p].request();
+                accepted = data(lattice, start, 0, {node.boot, slot.sample.bytes, node.config.sf}, slot, measured, fs);
+                if (!accepted) input_.history[p] = before;
+            }
+            if (accepted) {
+                input_.lastRequest[p] = t;
+                acks_.push_back(slot);
+            }
+            input_.unanswered[p] = accepted ? 0 : uint8_t(std::min(255, input_.unanswered[p] + 1));
+            if (access_ == Access::DEMAND) listen(p, accepted ? slot.boot : 0);
+            if (e_.s.machineGroups && measured && !node.link.absent(t)) {
+                double on = 0;
+                for (const auto& o : node.link.off()) if (o.second <= t) on = o.second;
+                node.stats.longestWait = std::max(node.stats.longestWait, t - std::max(node.stats.lastPoll, on));
+            }
+            node.stats.lastPoll = t;
+            if (measured) {
+                ++e_.stats.polled;
+                e_.stats.polledAbsent += node.link.absent(t);
+            }
+            start += seconds(selector_.directSlot(input_, p));
+        }
+        ++input_.turn;
     }
 
     bool usesPresence() const { return access_ == Access::PRESENCE || access_ == Access::PRESENCE_NO_GROUP; }
@@ -1161,6 +1301,8 @@ private:
     }
 
     Environment& e_;
+    std::vector<Slot> acks_;  // DATA of the last direct frame, acknowledged by the next Beacon.
+    size_t cursor_ = 0;
     Selector selector_;
     const Access access_;
     const bool idleExemption_;

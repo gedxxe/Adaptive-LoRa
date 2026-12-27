@@ -102,6 +102,7 @@ struct Scenario {
     uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{};
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
     bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{}, silenceMetrics{};
+    bool direct{};      // Beacon, then DATA slots; the next Beacon carries the ACK bits.
     bool emptyReply{};  // A Client without a sample answers its poll with an empty Request.
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
@@ -446,6 +447,9 @@ Scenario parseScenario(const std::string& path) {
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;
     s.silenceMetrics = integer(file.take("silence_metrics", "0"), "silence_metrics", 0, 1) != 0;
+    const auto format = file.take("frame_format", "handshake");
+    if (format != "handshake" && format != "direct") invalid("frame_format");
+    s.direct = format == "direct";
     s.emptyReply = integer(file.take("empty_reply", "0"), "empty_reply", 0, 1) != 0;
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
