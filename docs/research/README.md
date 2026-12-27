@@ -691,7 +691,7 @@ The gated control is the same calendar with DATA only in frames with a Beacon:
 
 With 64 and 128 Clients the gated calendar is older than Adaptive Mode, so the advantage
 of the calendar comes from the slots between the Beacons. With 16 Clients these slots
-explain most of it, but the gated calendar is still 1 to 2 % younger. The calendar knows the
+explain most of it, but the gated calendar is still 1.2 and 2.5 % younger. The calendar knows the
 SFs. Against Adaptive Mode with the same fixed SFs the difference is inconclusive, 0.995
 [0.988, 1.001] and 0.990 [0.978, 1.003]. The calendar also has a shorter Beacon. The study does
 not separate the two.
@@ -772,6 +772,7 @@ spacing of the largest Beacon.
   the learned rate. It is then older than Rotation Mode on wire v8 in 8 of 26 scenarios
   and younger in 14, by the 95 % intervals. The largest ratio is 2.35 [2.23, 2.49], with
   64 Clients all on and a queue of eight. With drifting links it is 1.35 [1.25, 1.47].
+  At 1 % with 64 or 128 Clients the learned rate helps, at 0.74 to 0.92 times the age.
 - **Rotation with fixed SFs.** The archived runs also have Rotation Mode with the SFs of
   the fixed calendar and with acknowledgments. It is younger than the fixed calendar in 15
   of the 20 scenarios without a limit, at 0.77 to 0.98 times the age. With random
@@ -791,10 +792,11 @@ spacing of the largest Beacon.
   Clients at 1 %. The rule helps with drifting links, where the fixed SF is 1.56
   [1.37, 1.78] times as old, and a little with loss bursts, 1.01 [1.01, 1.01].
 
-The three comparisons with the learned rate, with Rotation at fixed SFs and with the fixed SF were not
-hypotheses. For contribution 1 they mean that the shown gain needs the announced time and
-that the learned rate is a fallback without a proven benefit, and for contribution 2 that
-the SF rule replaces knowledge of the links and does not beat it while the links are stable.
+The comparisons with the learned rate, Rotation at fixed SFs and the fixed SF
+were not hypotheses. For contribution 1 they mean that without a limit most of the gain
+needs the announced time and that the learned rate is a fallback which can also do harm,
+and for contribution 2 that the SF rule replaces knowledge of the links and does not beat
+it while the links are stable.
 
 ## 9. Discussion
 
@@ -898,8 +900,9 @@ the younger mode of the earlier format was 1.38 to 54.3 times as old as Adaptive
 The smaller gap to wire-v8 Rotation points to the frame, Beacon pacing and
 SF rule as contributors. Without a transmit-time limit Adaptive Mode was also younger
 than a fixed calendar with ideal SFs. Rotation Mode with the same SFs was younger than
-this calendar too, in 15 of 20 scenarios. The gain of the schedule comes from the
-announced time. The learned rate alone was older than a rotation in 8 of 26 scenarios.
+this calendar too, in 15 of 20 scenarios. Without a limit most of the gain of the schedule needs
+the announced time. With the learned rate alone the data were older than with a rotation in
+8 of 26 scenarios.
 
 At 1 % this calendar was younger, and it delivered 77.9 % of the records of 128 always-powered Clients,
 where Adaptive Mode delivered 41.9 %. It needs known links and a fixed set of Clients,
