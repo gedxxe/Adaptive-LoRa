@@ -69,6 +69,13 @@ and v8 rejects undersized records. H1 now compares both earlier schedulers,
 H2 uses the corrected fixed calendar, and H5 reports the effect across all
 cells as well as its planned subsets. The margins and H3, H4 and H6 tests
 carry forward, with H4 using the corrected fixed calendar.
+
+A review before the third run found that a Client could remain at a low SF
+after a persistent SNR drop. We compared correction floors of −1, −2, −3
+and −4 dB on the drop case and on test seeds 61–65 in 64-threshold-high,
+64-weak, 64-walk and 128-duty. We chose −4 dB, the most negative candidate
+that removed the persistent high-loss case and increased geometric mean
+age by less than 1 % in each of the four cells. The +8 dB ceiling stays.
 """
 
 import argparse
