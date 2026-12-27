@@ -357,8 +357,8 @@ J=\frac{1}{N}\sum_{i=1}^{N}\frac{1}{\lvert\mathcal{T}_i\rvert}\int_{\mathcal{T}_
 
 $`\mathcal{T}_i`$ is the time in which Client $`i`$ has power, because a Client
 without power has no data to deliver. At power-on its age starts again from zero.
-A second measure without this reset is reported in the [archived
-results](EXPERIMENTS.md).
+A second measure without this reset is given in [Section 8](#8-results) and in the
+[archived results](EXPERIMENTS.md).
 
 For a periodic source whose samples all arrive after a mean delay $`d_i`$, the
 age is
@@ -385,7 +385,7 @@ algorithms](figures/adaptive-algorithm.tex)
 | $`\eta_i`$ | Frame in which the next sample of Client $`i`$ is due, as announced. |
 | $`p_i`$, $`w_i`$ | Frame of the last poll, and sent frames since then. |
 | $`\hat\lambda_i`$, $`q_i`$ | Learned samples per frame, and probability that a sample waits. |
-| $`d_i`$ | Share of polls with a due sample that were answered (moving average, weight 1/8). |
+| $`d_i`$ | Share of answered polls (moving average, weight 1/8). A poll without an answer counts only if a sample was due. |
 | $`A_i`$, $`z_i`$ | Frames since the Gateway received the last accepted sample, and estimated age in frames of the waiting sample. |
 | $`W`$ | Sent frames of one pass through all Clients with every slot at SF10. |
 | $`s_i`$, $`\mathcal{S}_k`$, $`\mathcal{E}`$ | SF of the next slot, slot table, tag echoes. |
@@ -747,6 +747,23 @@ have weak links, and 31 to 79 % older at 1 %. With a queue of eight records it i
 to 4.71 times as old. With random reports it is 2 % older, and with drifting links the
 difference is inconclusive, 1.02 [0.99, 1.05].
 
+**Without the reset at power-on.** The age above starts from zero when a Client gets power.
+In the second planned measure it keeps rising through the power loss. With 128 Clients at
+1 % that go on and off, the order then changes: ALOHA has 0.923 [0.915, 0.930] times the
+age of Adaptive Mode and Rotation Mode on wire v8 has 0.976 [0.970, 0.982] times. With
+random reports Rotation Mode is also younger, 0.990 [0.985, 0.995]. The fixed calendar is
+no longer clearly older with 128 weak links, 0.989 [0.975, 1.003], or with random reports,
+0.999 [0.992, 1.005]. The other comparisons with these three designs keep the direction of
+Table 3 or become inconclusive.
+
+**Return after a power loss.** This is the time from power-on to the first new sample at
+the Gateway, or to the next power loss if none arrives before it. Adaptive Mode does not have the shortest one. Rotation Mode on wire v8 is sooner in
+17 of 18 scenarios with power loss, mostly by less than 3 %. With 128 Clients it needs
+0.909 [0.905, 0.914] times the time at 1 % and 0.922 [0.914, 0.931] times with weak links.
+The fixed calendar needs 0.841 [0.836, 0.845] times at 1 % in the same scenario. A likely
+cause is that Adaptive Mode rarely probes a Client that has been silent for long. The study
+does not isolate it.
+
 ### Cost and service
 
 | Clients, scenario | Design | Age, s | Above two periods | Delivered | Gateway TX, s/h | Client TX, s/h |
@@ -919,8 +936,8 @@ The transmit profile must be permitted at the site.
 | Type | Threat | Consequence or treatment |
 |---|---|---|
 | Construct | The age is normalized, so a Client that reports each minute weighs more than one that reports each quarter hour. | The archived results also give the age in seconds, the share of time above two periods and the share of delivered samples. |
-| Construct | A periodic report cannot have an age below 0.5. | Factors are given with the ages. |
-| Construct | At power-on the age starts from zero. | The measure without this reset is archived for every run. |
+| Construct | In steady operation a periodic report cannot have an age below 0.5. | Factors are given with the ages. |
+| Construct | At power-on the age starts from zero. | Section 8 gives the measure without this reset. It changes the order against ALOHA and Rotation Mode with 128 Clients that go on and off at 1 %. |
 | Internal | The plan has four versions, and each later one was written with the earlier results known. | Each run used new seeds, and all reports are archived. [Section 7](#7-experimental-design) lists the changes. `H2`, `H3` and `H4` are reported as refuted. |
 | Internal | `H5` counts the correction of the thresholds only in two scenarios, a choice made after development runs. | Table 5 also gives the result over all 26 scenarios, where the correction does not help. |
 | Internal | The delay of ALOHA was chosen on test seeds in five of the scenarios, and ALOHA has one SF for all Clients. | The best bound of ten was taken, 20 s. Another traffic or an SF for each Client can give another result. |
@@ -947,6 +964,8 @@ than a fixed calendar with ideal SFs. Rotation Mode with the same SFs was younge
 this calendar too, in 15 of 20 scenarios. Without a limit most of the gain of the schedule needs
 the announced time. With the learned rate alone the data were older than with a rotation in
 10 of 26 scenarios. ALOHA was older in 25 scenarios and younger with drifting links.
+The answer to RQ2 is therefore only in part yes: always against the earlier format, and
+against the fixed calendar only without a transmit-time limit. `H2`, `H3` and `H4` are refuted.
 
 At 1 % this calendar was younger, and it delivered 78.8 % of the records of 128 always-powered Clients,
 where Adaptive Mode delivered 44.0 %. It needs known links and a fixed set of Clients,

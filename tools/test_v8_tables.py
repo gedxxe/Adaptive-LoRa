@@ -207,6 +207,33 @@ class V8TablesTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIn(text, page)
 
+    def test_planned_secondary_outcomes(self):
+        """The age without the reset at power-on and the return after a power loss."""
+        page = " ".join((ROOT / "docs/research/README.md").read_text(encoding="utf-8").split())
+        available = lambda cell: self.rows[cell, "adaptive", v8_study.SEEDS[0]]["return_s"] not in ("", None)
+
+        def interval(cell, arm, field):
+            return v8_study.ratio_interval([log(float(self.rows[cell, arm, seed][field]) /
+                                                float(self.rows[cell, "adaptive", seed][field])) for seed in v8_study.SEEDS])
+        for cell, arm, field in (
+                ("128-duty", "aloha", "unreset/T"), ("128-duty", "v8-rotation", "unreset/T"),
+                ("64-poisson", "v8-rotation", "unreset/T"), ("128-weak", "fixed-tdma", "unreset/T"),
+                ("64-poisson", "fixed-tdma", "unreset/T"), ("128-duty", "v8-rotation", "return_s"),
+                ("128-weak", "v8-rotation", "return_s"), ("128-duty", "fixed-tdma", "return_s")):
+            with self.subTest(cell=cell, arm=arm, field=field):
+                self.assertIn("{:.3f} [{:.3f}, {:.3f}]".format(*interval(cell, arm, field)), page)
+        # No other comparison changes its direction.
+        changed = set()
+        for cell in v8_study.CELLS:
+            for arm in ("aloha", "v8-rotation", "fixed-tdma"):
+                (_, low, high), (_, below, above) = interval(cell, arm, "age/T"), interval(cell, arm, "unreset/T")
+                if (low > 1 and above < 1) or (high < 1 and below > 1):
+                    changed.add((cell, arm))
+        self.assertEqual({("128-duty", "aloha"), ("128-duty", "v8-rotation"), ("64-poisson", "v8-rotation")}, changed)
+        returns = [cell for cell in v8_study.CELLS if available(cell)]
+        sooner = [cell for cell in returns if interval(cell, "v8-rotation", "return_s")[2] < 1]
+        self.assertIn(f"sooner in {len(sooner)} of {len(returns)} scenarios with power loss", page)
+
     def test_gated_calendar(self):
         page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8")
         for cell in v8_study.DUTY_CELLS:

@@ -81,8 +81,8 @@ Beacon every 105 s gives a long-run rate of about 1,097 slots per hour.
 ## Main result
 
 Age is the time since the newest received reading was taken, divided by the
-reporting period of the Client. 0.5 is the lowest possible mean for periodic
-readings. The [plan](tools/v8_study.py) of the study was committed before the run:
+reporting period of the Client. In steady operation 0.5 is the lowest possible mean for
+periodic readings. The [plan](tools/v8_study.py) of the study was committed before the run:
 26 scenarios, 40 seeds, six hypotheses (`MODEL`).
 
 ![Mean age of four designs in 15 scenarios](docs/research/figures/adaptive-results.svg)
