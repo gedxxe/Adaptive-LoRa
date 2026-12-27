@@ -2,6 +2,7 @@
 #include "environment.h"
 #include "report.h"
 #include "silence_filter.h"
+#include "demand_rule.h"
 #include "common/protocol/freshness_scheduler.h"
 #include "common/radio/airtime_accountant.h"
 
@@ -43,6 +44,7 @@ struct Node {
           nextReset(resetMean < kNever ? nextTime(0, resets.exponential(resetMean)) : kNever) {
         air.configure(s.clientRules, 0);
         stats.finalSf = config.sf;
+        stats.period = config.period;
     }
 
     void reset(const Scenario& s, double t) {
@@ -68,14 +70,14 @@ struct Node {
             if (nextReset <= source.next()) reset(s, nextReset);
             else {
                 auto sample = generate(measure);
+                sample.stream = boot;
                 // Without power the source goes on, but it may not replace the kept sample.
                 if (s.keepSample && link.absent(sample.generatedAt)) continue;
                 if (!s.queueDepth) pending = sample;
-                else if (!pending.serial || behind.size() + 1 < s.queueDepth) {
-                    sample.number = ++numbers;
+                else if (sample.number = ++numbers; !pending.serial || behind.size() + 1 < s.queueDepth) {
                     if (pending.serial) behind.push_back(sample);
                     else pending = sample;
-                }
+                } else if (!s.countRefused) --numbers;
             }
         }
     }
@@ -351,6 +353,19 @@ const FilterParams kFilter = [] {
     p.forget = float(option("F_FORGET", p.forget));
     return p;
 }();
+const DemandParams kDemand = [] {
+    DemandParams p;
+    p.missedReports = float(option("D_MISSED", p.missedReports));
+    p.silentPolls = unsigned(option("D_POLLS", p.silentPolls));
+    p.probeShare = float(option("D_SHARE", p.probeShare));
+    p.weight = float(option("D_WEIGHT", p.weight));
+    p.forget = float(option("D_FORGET", p.forget));
+    p.probes = unsigned(option("D_PROBES", p.probes));
+    p.jump = float(option("D_JUMP", p.jump));
+    p.together = option("D_GROUP", p.together) != 0;
+    p.pollRate = unsigned(option("D_POLLRATE", p.pollRate));
+    return p;
+}();
 const bool kFilterBoost = option("F_BOOST", 1) != 0;
 
 struct Presence {
@@ -376,6 +391,7 @@ struct SelectionInput {
     GatewayDutyBudget duty{};
     std::array<Presence, kPopulationLimit> presence{};
     std::array<ClientFilter, kPopulationLimit> filter{};
+    std::array<Demand, kPopulationLimit> demand{};
 };
 
 bool silentClient(const SelectionInput& in, uint16_t p) {
@@ -454,6 +470,7 @@ public:
         if (access_ == Access::FRESHNESS_SILENT_LIMIT || access_ == Access::WF_REPLY_LIMIT) return {limitSilent(in), rotation};
         if (access_ == Access::PRESENCE || access_ == Access::PRESENCE_NO_GROUP) return {presenceGroup(in), rotation};
         if (access_ == Access::SILENCE || access_ == Access::SILENCE_ALONE) return {silenceGroup(in), rotation};
+        if (access_ == Access::DEMAND) return {demandGroup(in), rotation};
         if (!ranked(access_))
             return {selectFreshness(kGateway, budget, in.profiles.data(), in.requests.data(), in.history.data(),
                                     count, in.frame, in.turn, params_, in.duty), rotation};
@@ -593,6 +610,52 @@ private:
         return packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count);
     }
 
+    // The index of Freshness Mode with the counted report rate, plus the probe rule.
+    Roster demandGroup(const SelectionInput& in) const {
+        const auto count = env_.s.clients;
+        const auto budget = env_.s.ceiling;
+        uint8_t order[kPopulationLimit], resolved[kPopulationLimit];
+        if (!resolveRequestSfs(in.profiles.data(), in.requests.data(), count, resolved)) return Roster{};
+        const auto sweep = rotationSweepFrames(kGateway, budget, in.profiles.data(), resolved, count);
+        const auto revisit = std::max<uint32_t>(2, uint32_t(params_.revisitFactor) * sweep);
+        float index[kPopulationLimit];
+        uint8_t rank[kPopulationLimit];  // 2: revisit bound or due probe, 1: by index, 0: silent, only spare places.
+        uint8_t probes[kPopulationLimit];
+        unsigned waiting = 0;
+        for (uint16_t p = 0; p < count; ++p) {
+            const auto& h = in.history[p];
+            const auto& d = in.demand[p];
+            const auto e = freshnessEstimate(h, in.profiles[p], resolved[p], budget, in.frame, in.turn, revisit, sweep, params_);
+            const float r = d.rate(e.ratePerFrame, kDemand), gap = float(h.lastTurn ? in.frame - h.lastPollFrame : in.frame);
+            const float age = float(h.lastDeliveryFrame ? in.frame - h.lastDeliveryFrame : in.frame + 1);
+            const float since = std::min(gap, age), fresh = std::min(age, ClientFilter::freshest(r, since));
+            const bool silent = d.silent(in.frame, in.unanswered[p], r, kDemand);
+            index[p] = silent ? 0 : std::pow(r, kDemand.weight) * -std::expm1(-r * since) * float(deliveryEstimate(h)) *
+                                    (age * age - fresh * fresh);
+            rank[p] = waitedTurns(in, p) >= revisit ? 2 : silent ? 0 : 1;
+            if (!rank[p] && d.due(in.frame, h.lastPollFrame, kDemand)) probes[waiting++] = uint8_t(p);
+            order[p] = uint8_t(p);
+        }
+        // The due probes that are most overdue in proportion to their silence get the places.
+        const auto overdue = [&](uint8_t p) {
+            return in.demand[p].wake > in.history[p].lastPollFrame ? 1e9f
+                : float(in.frame - in.history[p].lastPollFrame) / float(in.frame - in.demand[p].heard);
+        };
+        std::sort(probes, probes + waiting, [&](uint8_t a, uint8_t b) {
+            const float x = overdue(a), y = overdue(b);
+            return x != y ? x > y : a < b;
+        });
+        for (unsigned k = 0; k < std::min(waiting, kDemand.probes); ++k) rank[probes[k]] = 2;
+        std::sort(order, order + count, [&](uint8_t a, uint8_t b) {
+            if (rank[a] != rank[b]) return rank[a] > rank[b];
+            if (rank[a] == 1 && index[a] != index[b]) return index[a] > index[b];
+            const auto wa = waitedTurns(in, a), wb = waitedTurns(in, b);
+            if (wa != wb) return wa > wb;
+            return a < b;
+        });
+        return packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count);
+    }
+
     Roster silenceGroup(const SelectionInput& in) const {
         const auto count = env_.s.clients;
         const auto budget = env_.s.ceiling;
@@ -701,6 +764,23 @@ private:
         if (access_ != Access::SILENCE || !boot || !before.boot || before.boot == boot || !before.doubt) return;
         for (uint16_t q = 0; q < e_.s.clients; ++q)
             if (q != p) input_.filter[q].supplyReturned(before.heard, before.doubt, input_.frame, me.up, kFilter);
+    }
+
+    void listen(uint16_t p, uint32_t boot) {
+        auto& me = input_.demand[p];
+        if (!boot) {
+            if (!me.lost && me.silent(input_.frame, input_.unanswered[p], me.rate(), kDemand)) me.lost = input_.frame;
+            return;
+        }
+        if (kDemand.together && me.lost && boot != me.boot)
+            for (uint16_t q = 0; q < e_.s.clients; ++q) {
+                auto& other = input_.demand[q];
+                // Silent since a period that overlaps with the loss of this Client.
+                if (q != p && other.lost && other.heard <= me.lost && me.heard <= other.lost) other.wake = input_.frame;
+            }
+        me.boot = boot;
+        me.heard = input_.frame;
+        me.lost = 0;
     }
 
     void believe(uint16_t p, uint32_t boot, uint32_t polled) {
@@ -872,6 +952,7 @@ private:
             peer.silent = plan.slots[k].boot || slots[k].emptyBoot ? 0 : uint8_t(std::min(255, peer.silent + 1));
             input_.unanswered[slots[k].position] = peer.silent;
             if (usesFilter()) observe(slots[k].position, plan.slots[k].boot, slots[k].emptyBoot);
+            if (access_ == Access::DEMAND) listen(slots[k].position, plan.slots[k].boot ? plan.slots[k].boot : slots[k].emptyBoot);
             if (usesPresence()) believe(slots[k].position, plan.slots[k].boot, polledBefore[k]);
             if (measured) {
                 ++e_.stats.polled;
@@ -1017,6 +1098,8 @@ private:
         adr.deliveredSf = assignment.sf;
         input_.history[p].delivery(input_.frame);
         if (usesFilter() || repliesCount()) input_.filter[p].delivery(input_.frame, uint16_t(slot.sample.number), kFilter);
+        if (access_ == Access::DEMAND)
+            input_.demand[p].delivery(input_.frame, slot.sample.stream, uint16_t(slot.sample.number), kDemand);
         input_.answered[p] = std::min(input_.history[p].polls, input_.answered[p] + 1.0f);
         input_.lastAccepted[p] = packet.end;
         if (slot.sample.serial > node.acceptedSerial) {

@@ -52,7 +52,7 @@ enum class Access {
     ROTATION_IDLE_EXEMPT, FRESHNESS_IDLE_EXEMPT,
     MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR, DUTY_ADR_CALENDAR,
     LRP_SKIP, MW_PERIOD, QUEUE_GREEDY, FRESHNESS_SILENT_LIMIT, WF_SILENT_LOSS,
-    PRESENCE, PRESENCE_NO_GROUP, SILENCE, SILENCE_ALONE, WF_REPLY, WF_REPLY_LIMIT
+    PRESENCE, PRESENCE_NO_GROUP, SILENCE, SILENCE_ALONE, WF_REPLY, WF_REPLY_LIMIT, DEMAND
 };
 struct AccessPolicy { const char* name; const char* implementation; Access id; };
 constexpr AccessPolicy kAccessPolicies[] = {
@@ -77,7 +77,7 @@ constexpr AccessPolicy kAccessPolicies[] = {
     // Iteration 089 candidate, for the model only.
     {"PRESENCE", "inspired", Access::PRESENCE}, {"PRESENCE_NO_GROUP", "inspired", Access::PRESENCE_NO_GROUP},
     {"SILENCE", "inspired", Access::SILENCE}, {"SILENCE_ALONE", "inspired", Access::SILENCE_ALONE},
-    {"WF_REPLY", "adapted", Access::WF_REPLY},
+    {"DEMAND", "inspired", Access::DEMAND}, {"WF_REPLY", "adapted", Access::WF_REPLY},
     {"WF_REPLY_LIMIT", "adapted", Access::WF_REPLY_LIMIT},
 };
 
@@ -114,6 +114,7 @@ struct Scenario {
     double flapsPerDay{}, flapMinS{}, flapMaxS{};
     uint16_t ghosts{};                                  // Registered Clients that never had power.
     bool powerDetail{};
+    bool countRefused{};                                // The record number counts samples that a full queue refused.
     unsigned queueDepth{};                              // 0: only the newest sample waits.
     bool keepSample{};                                  // The waiting sample survives a loss of power.
     double bootDelayMinS{}, bootDelayMaxS{};            // From power-on until a Beacon can be used.
@@ -321,7 +322,7 @@ void parseChannel(ScenarioFile& file, Scenario& s) {
 //   coincide:G:SHARE:ON_H:OFF_H:BOOT_S:MACHINE_S    all off together, each back at its own time
 // ghost_clients: N Clients without power from start to end.
 // queue_depth=N: the durable FIFO of the firmware, oldest first, a full queue rejects the new sample.
-// Its record number counts accepted samples and starts again at each boot.
+// Its record number counts accepted samples and starts again at each boot; count_refused=1: all samples.
 // keep_sample=1, boot_delay=MIN_S:MAX_S, sequence_jump=PER_DAY:SIZE (one draw for each sample).
 // rate_change: return:FACTOR:SHARE or at:H1,H2:FACTOR:SHARE, each change toggles the factor.
 void parsePower(ScenarioFile& file, Scenario& s) {
@@ -356,6 +357,7 @@ void parsePower(ScenarioFile& file, Scenario& s) {
     s.powerDetail = integer(file.take("power_detail", "0"), "power_detail", 0, 1) != 0;
     s.keepSample = integer(file.take("keep_sample", "0"), "keep_sample", 0, 1) != 0;
     s.queueDepth = unsigned(integer(file.take("queue_depth", "0"), "queue_depth", 0, 64));
+    s.countRefused = integer(file.take("count_refused", "0"), "count_refused", 0, 1) != 0;
     const auto d = split(file.take("boot_delay", "0:0"), ':');
     if (d.size() != 2) invalid("boot_delay");
     s.bootDelayMinS = real(d[0], "boot_delay", 0, 3600);

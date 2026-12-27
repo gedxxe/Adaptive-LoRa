@@ -85,6 +85,7 @@ struct Sample {
     uint64_t serial = 0, number = 0;  // The number is what the record header carries.
     double generatedAt = 0;
     uint8_t bytes = 0;
+    uint32_t stream = 0;  // Boot in which it was taken.
 };
 
 class Source {

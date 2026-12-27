@@ -126,6 +126,7 @@ struct ClientStats {
     // Age while the Client has power, counted from the last sample or the last power-on.
     const std::vector<std::pair<double, double>>* off = nullptr;
     double poweredArea = 0, longestWait = 0, lastPoll = 0;
+    double rawArea = 0, overTwo = 0, period = 1;  // Age not reset at power-on; time with an age above two periods.
     double longestSilence = 0;  // As longestWait, but it includes waits that end with a loss of power or the run.
     void waited(double from, double to, double floor) {
         double on = 0;
@@ -145,6 +146,10 @@ struct ClientStats {
         for (size_t k = 0; k <= off->size(); ++k) {
             const double stop = k < off->size() ? (*off)[k].first : kNever;
             const double a = std::max(from, on), b = std::min(to, stop), base = std::max(freshest, on);
+            if (b > a) {
+                rawArea += (a + b - 2 * freshest) * (b - a) / 2;
+                overTwo += std::max(0.0, b - std::max(a, base + 2 * period));
+            }
             if (b > a && b > base) poweredArea += (std::max(a, base) + b - 2 * base) * (b - std::max(a, base)) / 2;
             if (k < off->size()) on = (*off)[k].second;
         }
@@ -316,7 +321,7 @@ constexpr const char* kPowerHeader =
     "return_delay_max_s,returns,returns_missed,longest_poll_wait_s,off_poll_share,live_silent_share";
 constexpr const char* kPowerClientHeader = "client,period_s,machine,powered_age_s,longest_silence_s,delivered";
 constexpr const char* kPowerDetailHeader =
-    ",powered_age_s,worst_age_norm,p95_age_norm,worst_age_s,p95_age_s,longest_silence_s,group_return_s,delivered";
+    ",powered_age_s,worst_age_norm,p95_age_norm,worst_age_s,p95_age_s,longest_silence_s,group_return_s,delivered,raw_age_norm,over_two_periods";
 
 // Ages count only the time with power, from the last sample or the last power-on.
 template <typename Nodes>
@@ -332,7 +337,7 @@ void writePowerClients(const Measure& m, const Nodes& nodes, CsvFile& file) {
 
 template <typename Nodes>
 void writePowerReport(const Measure& m, const Nodes& nodes, const RunStats& totals, CsvFile& file, bool detail) {
-    double sum[2]{}, wait = 0, ageSum = 0, silence = 0;
+    double sum[2]{}, wait = 0, ageSum = 0, silence = 0, raw = 0, over = 0;
     uint64_t delivered = 0;
     std::vector<double> norms, ages;
     unsigned count[2]{};
@@ -347,6 +352,8 @@ void writePowerReport(const Measure& m, const Nodes& nodes, const RunStats& tota
             sum[!off.empty()] += c.poweredArea / on / node.config.period;
             ++count[!off.empty()];
             ageSum += c.poweredArea / on;
+            raw += c.rawArea / on / node.config.period;
+            over += c.overTwo / on;
             ages.push_back(c.poweredArea / on);
             norms.push_back(c.poweredArea / on / node.config.period);
             delivered += c.distinct;
@@ -388,7 +395,7 @@ void writePowerReport(const Measure& m, const Nodes& nodes, const RunStats& tota
         double last = 0;
         for (const auto& event : events) last += event.second;
         row.ratio(ageSum, ages.size()).put(norms.back()).put(high(norms)).put(ages.back()).put(high(ages)).put(silence)
-            .ratio(last, events.size()).put(delivered);
+            .ratio(last, events.size()).put(delivered).ratio(raw, ages.size()).ratio(over, ages.size());
     }
     row.finish();
 }
