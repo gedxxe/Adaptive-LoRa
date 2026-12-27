@@ -711,6 +711,16 @@ Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
 
 `submitPayload` took a new number before it refused a sample. An application that tried again as the page says distorted the learned report rate. After 65,529 refusals a number that was still in the FIFO was used again. The Gateway took the new sample for a duplicate, and a restart stopped with `delivery_restore_failed`.
 
-Fix: only an admitted sample uses a number. `skipSample` counts a sample that is given up, by at most 32,000 numbers in one gap. A number that is still in the FIFO is passed over.
+Fix: `e42de42` uses a number only for an admitted sample. `skipSample` counts a sample that is given up, by at most 32,000 numbers in one gap. A number that is still in the FIFO is passed over.
 
 Check: `refused_retries_use_no_record_number`, `queued_record_number_is_never_used_twice` and `record_numbers_count_samples_not_submit_calls`.
+
+## ERR-201 — The single-sample page asks for a second submission
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The integration page told the application to submit an unconfirmed sample again. The link already repeats it, so the copy became a new record and the Gateway application received the measurement twice.
+
+Fix: the English and Chinese pages say that `MISSING` and `UNKNOWN` are not final and that only a Client reset loses the sample.
+
+Check: `single_sample_is_repeated_by_the_link_until_acknowledged`.

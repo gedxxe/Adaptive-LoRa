@@ -1176,6 +1176,28 @@ void without_record_sink_a_resent_sample_is_delivered_twice() {
     TEST_ASSERT_EQUAL_UINT(2, app.payloads.size());
 }
 
+void single_sample_is_repeated_by_the_link_until_acknowledged() {
+    Recorded gw;
+    bool lose = true;
+    LinkPair net(1, RecordSink::deliver, &gw.records, 0, nullptr, kScheduleMode);
+    net.drop = [&](MessageType type, size_t, size_t to, uint64_t) {
+        return lose && to == 1 && type == MessageType::BEACON && net.ackBeacon();
+    };
+    auto& port = *net.client().port;
+    const uint8_t record[]{7, 0, 0, 0, 0, 0, 0x42};  // Stream 7, number 0.
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(port.submit(record, sizeof(record))));
+    for (unsigned i = 0; i < 20 && port.result() == PayloadResult::NONE; ++i) net.runFrames(1);
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::UNKNOWN), int(port.result()));
+    // Not final: the sample still waits, and a second copy is refused.
+    TEST_ASSERT_TRUE(port.pending());
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(port.submit(record, sizeof(record))));
+    lose = false;
+    for (unsigned i = 0; i < 20 && port.pending(); ++i) net.runFrames(1);
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(port.result()));
+    TEST_ASSERT_TRUE(net.clientDataTx >= 2);
+    TEST_ASSERT_EQUAL_UINT(1, gw.app.payloads.size());
+}
+
 void store_and_forward_record_is_delivered_once_across_a_client_reset() {
     Recorded gw;
     bool lose = false;
@@ -1385,6 +1407,7 @@ int main() {
     RUN_TEST(record_number_counts_given_up_and_replaced_samples);
     RUN_TEST(refused_retries_use_no_record_number);
     RUN_TEST(queued_record_number_is_never_used_twice);
+    RUN_TEST(single_sample_is_repeated_by_the_link_until_acknowledged);
     RUN_TEST(attempts_are_bounded_and_expiry_is_counted);
     RUN_TEST(not_admitted_sample_is_dropped_and_counted);
     RUN_TEST(submitted_bytes_are_copied_at_once);

@@ -279,8 +279,8 @@ commit takes too long for the callback:
 3. When the same measurement ID is offered again, return `DUPLICATE` only if
    its commit is confirmed, else `REFUSED`.
 
-Record delivery offers the record again in a later slot. With single-sample
-delivery the application on the Client has to submit it again. Do not return
+In both delivery modes the link offers the record again in a later slot. The
+application on the Client does not submit it again. Do not return
 `ACCEPTED` for a record that is only in RAM: the duplicate filter then
 acknowledges every repeat, and a Gateway reset loses the record. The
 callback runs inside the DATA slot, and `worst_sink_us` reports its longest
@@ -288,10 +288,13 @@ time.
 
 Within a frame the application sees one authenticated DATA packet at most
 once. The payload cannot change from the sealing of the DATA until its result is
-known (ERR-109). With single-sample delivery the application handles an
-unconfirmed result. With record delivery the FIFO offers the same record
-again in later slots, also after a reset, until it is acknowledged. The link
-gives no order across Clients.
+known (ERR-109). With single-sample delivery the link repeats the
+sample in later slots until it is acknowledged. `MISSING` and `UNKNOWN` are
+not final: the sample is still pending and a new one gets `BUSY`. A copy
+submitted later is a new record and is delivered twice. A Client reset loses
+the sample, and `NOT_ADMITTED` drops one above the announced ceiling. With
+record delivery the FIFO repeats the record also after a reset. The link gives
+no order across Clients.
 
 ### Bounded queue and duplicate filter
 
