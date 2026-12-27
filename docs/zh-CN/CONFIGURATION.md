@@ -143,8 +143,9 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 
 <img src="../research/figures/firmware-memory.svg" alt="默认镜像的内部 SRAM、静态数据和闪存，来自链接器输出" width="100%">
 
-空口 v9 的默认镜像使用 57,912 B 静态 RAM 和 472,972 B 闪存，由提交 `8b90f65` 构建。
-图中为空口 v8 的最后一个镜像，51,960 B 和 460,780 B。[空口 v8 的构建日志](../../logs/build/iteration-089-check3-build.log)
+固件源码为 `513e6da` 时，本地构建的自适应模式和轮换模式镜像均使用 62,560 B 静态 RAM 和 474,868 B 闪存。
+RAM 超出 CI 预算 1,120 B。图中为空口 v8 的历史镜像，使用 51,960 B RAM 和 460,780 B 闪存。
+[空口 v8 的构建日志](../../logs/build/iteration-089-check3-build.log)
 应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
 `event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
 静态 RAM 超过 61,440 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)

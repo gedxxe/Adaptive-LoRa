@@ -124,7 +124,7 @@ default leaves the firmware unchanged, such as `Order` in `Rules`.
 
 First the pair test (B1): does a sample arrive? Then the two-board test of the schedule (B14):
 how many slots go to the one live Client in each mode, and does the board choose the slots
-that the host code chooses? The second question waits for the replay of wire v9 logs.
+that the host code chooses? The replay of wire v9 logs checks the Adaptive Mode table.
 
 1. The owner confirms RF setup and profile (B8) and handles the boards.
 2. Pair test: [runbook](../en/BENCH_RUNBOOK.md) from "Before powering a board"
@@ -162,8 +162,8 @@ wrong log stays and gets a [dated correction](VERIFY.md#records).
 One Gateway polls up to 128 registered Clients over one LoRa channel. All
 boards run the same image. A credential record selects the role.
 
-Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 16 frames, with a
-table of up to 64 DATA slots and the ACKs for the span before. Each Client with a record sends
+Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 32 frames (at most 16 in Rotation Mode), with a
+table of up to 64 entries and 128 table slots and the ACKs for the span before. Each Client with a record sends
 encrypted DATA at the SF listed for its slot, the newest record first. The free time of each frame holds open
 slots at SF9 for Clients without a slot. The Gateway chooses the shortest span that
 the airtime rules pay for and that serves the known samples. The Client accepts an ACK only for the matching
@@ -187,8 +187,8 @@ through the [payload interface](../en/SCHEDULED_LINK.md#integration).
 | Term | Meaning |
 |---|---|
 | Frame | A period of 7.5 s. 15 s in wire v7 and v8. `superframe` in some code names. |
-| Span | The 2 to 16 frames from one Beacon to the next one |
-| Table, table slot | The list of up to 64 DATA slots in a Beacon; a slot that it gives to one Client |
+| Span | The 2 to 32 frames assigned by one Beacon, with up to 64 entries and 128 table slots. Rotation Mode uses at most 16 frames |
+| Table, table slot | The Beacon list of entries. A table slot belongs to one Client. A repeating entry gives several slots |
 | Open slot, reserved slot | A slot at SF9 in the free time of a frame that any Client without a slot may use; the last two of each frame, which a Client that missed the Beacon may use too |
 | Sent Beacon | A Beacon that was completed in time. A turn in the code. |
 | Frame grid | The start times first Beacon + n × 7.5 s of one Gateway session. `lattice` in code and logs. |

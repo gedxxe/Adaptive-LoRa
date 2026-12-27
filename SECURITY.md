@@ -2,7 +2,7 @@
 
 Adaptive-LoRa is a research prototype for polling sensors over LoRa. It has
 had no independent security assessment. On-air behavior is NOT MEASURED. The [threat model](docs/en/THREAT_MODEL.md) lists what the firmware
-protects and what stays open. Read
+protects and what stays open. [简体中文](docs/zh-CN/THREAT_MODEL.md) Read
 [Operations](docs/en/OPERATIONS.md#check-every-board) before a pilot.
 
 ## Supported versions

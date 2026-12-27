@@ -34,7 +34,7 @@ needs clang. The rest also runs on macOS and Windows.
 | Fixed versions | `python tools/ci/inventory.py` | An action without a commit SHA, an inexact library, an unhashed lock, a difference from [THIRD_PARTY](../../THIRD_PARTY.md) |
 | Native tests | `pio test -e native -v` | Any case in the integrated native suites. |
 | Sanitizers | `ADAPTIVE_LORA_SANITIZE=1 pio test -e native -i test_secure_link -v` | Any ASan, LeakSanitizer or UBSan report |
-| Fuzzing, 60 s per target | `sh tools/ci/fuzz/build.sh .ci/fuzz`, then `sh tools/ci/fuzz/run.sh .ci/fuzz 60` | A crash, a timeout or a broken rule in one of five parsers |
+| Fuzzing, 60 s per target | `sh tools/ci/fuzz/build.sh .ci/fuzz`, then `sh tools/ci/fuzz/run.sh .ci/fuzz 60` | A crash, a timeout or a broken rule in one of seven targets |
 | Firmware | `pio run -e heltec_wifi_lora_32_V3_secure`, `pio run -e heltec_rotation` | A warning in project sources, or RAM and flash above [`size_budget.json`](../../tools/ci/size_budget.json) |
 | Static analysis | `sh tools/ci/cppcheck.sh`, `shellcheck tools/ci/*.sh tools/ci/fuzz/*.sh`, `actionlint` | Any finding |
 | Secrets | `gitleaks git --redact .` and `gitleaks dir --redact .` | A credential pattern in the history or the tree |
@@ -45,7 +45,7 @@ The CI matrix builds Adaptive Mode, Rotation Mode, application-only,
 watchdog-disabled and fixed-SF images. Its native jobs cover both scheduling
 modes. Verify nightly and release jobs against the integrated port before
 using them as evidence. Retain the image, SHA-256, build log and
-[size report](../../tools/ci/firmware_report.py).
+[size report](../../tools/ci/firmware_report.py). The size report enforces the CI budgets after PlatformIO builds the binary.
 
 Nightly repeats the advisory query and adds:
 
@@ -114,7 +114,7 @@ $env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
 
 | Case | Test |
 |---|---|
-| Malformed or truncated frames | `test_beacon_frame_v9` with fixed wire bytes and refusals, `test_fuzz`, `fuzz_envelope`. `test_frame_codec` and `fuzz_frame_codec` cover the wire-v7 baseline. |
+| Malformed or truncated frames | `test_beacon_frame_v9` with fixed wire bytes and refusals, `test_fuzz`, `fuzz_envelope`, `fuzz_span_beacon` and `fuzz_span_data`. `test_frame_codec` and `fuzz_frame_codec` cover the wire-v7 baseline. |
 | Altered, replayed or foreign packets | `test_wire_v9_security`, `test_fuzz`, `fuzz_envelope` |
 | Corrupt records and credentials | `test_config_store`, `test_role_config`, `fuzz_role_record`, `fuzz_console`, `fuzz_credentials` |
 | Clock and sequence wrap | `test_recovery`, `test_delivery` |
@@ -122,8 +122,8 @@ $env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
 | Interrupted writes, power loss, radio stalls | `test_recovery`, `test_delivery`, `test_fault_injection` |
 | Airtime limit reached | `test_airtime_accountant`, `test_radio_driver`, `test_secure_link` |
 | Lost Beacons, clocks that differ and resets with the complete runtime | `test_virtual_bench` |
-| Queue rules | `test_model_check` runs every sequence of up to seven operations over the queue and port, for five configurations |
-| Slot table and calendar bounds | `test_beacon_frame_v9`, `test_wire_v9_span` |
+| Queue rules | `test_model_check` runs every sequence of up to seven operations over the production span queue and port. It checks the configured bounds, token outcomes and atomic storage in six configurations |
+| Slot table and calendar bounds | `test_beacon_frame_v9`, `test_wire_v9_span`, `test_schedule_replay` for Adaptive Mode tables from a v9 Gateway log |
 
 ## Fixed versions
 
