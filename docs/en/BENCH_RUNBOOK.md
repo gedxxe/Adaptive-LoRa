@@ -86,7 +86,7 @@ Beacon every 67.5 to 112.5 s. [Why](#what-a-duty-cycle-limited-test-looks-like)
 
 Gateway and Client run the same image. The credentials select the role. Boards
 with an image of wire v8 or older do not understand this one, so flash both. If such a
-board has sent under a 1 % limit, keep it without power for 1 h before its first start with this image.
+board has sent under a 1 % limit, keep it without power for 1 h and then upload at once.
 [Why](OPERATIONS.md#migrate-or-roll-back-firmware)
 
 1. Build once, without option flags. The first build downloads the

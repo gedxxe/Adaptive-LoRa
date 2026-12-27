@@ -42,7 +42,8 @@ stays in the Client queue and is sent again in a later slot.
 5. Attach a `RecordSink` on the Gateway before setup. The default firmware
    only logs metadata and does not keep samples. Recognize repeated
    samples by network, Client ID and measurement ID, because the 16-bit
-   record sequence repeats after 65,536 values.
+   record sequence repeats after 65,536 values. Records can arrive out of order, because a
+   Client sends the newest one first. Sort by your own sampling time or measurement ID.
 6. Test on the PC first: full queue, ACK lost after the write, storage not
    available, restart of each side and of both. Measure the callback time
    on the board: it runs inside a radio slot.
