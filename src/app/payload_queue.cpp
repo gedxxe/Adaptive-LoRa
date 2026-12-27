@@ -10,7 +10,7 @@ bool PayloadPort::pending() const {
 PayloadPort::Candidate PayloadPort::candidate() const {
     if (queue_) return queue_->candidate();
     if (!pending_ || committed_) return {};
-    return {bytes_, revision_, size_, backlog_};
+    return {bytes_, revision_, size_, false};
 }
 
 void PayloadPort::startAttempt(uint32_t token) {
@@ -23,8 +23,9 @@ void PayloadPort::endAttempt(uint32_t token, PayloadResult result) {
         queue_->endAttempt(token, result);
         result_ = result;
     } else if (pending_ && token == revision_) {
-        if (result == PayloadResult::ACCEPTED || result == PayloadResult::NOT_ADMITTED) finish(result);
-        else attemptEnded(result);
+        result_ = result;
+        committed_ = false;
+        if (result == PayloadResult::ACCEPTED || result == PayloadResult::NOT_ADMITTED) pending_ = false;
     }
 }
 
@@ -45,15 +46,10 @@ void PayloadQueue::reset() {
         token_[i] = 0;
     }
     nextToken_ = spanInFlight_ = 0;
-    spanMode_ = false;
-    count_ = acknowledged_ = 0;
+    count_ = 0;
     ceiling_ = 0;
     active_ = false;
-    inFlight_ = false;
-    removal_ = Removal::NONE;
     retryRemovalAt_ = 0;
-    handedSerial_ = 0;
-    seenFailedAttempts_ = 0;
     stream_ = 0;
     numbers_ = {};
     counters_ = QueueCounters{};
@@ -139,22 +135,14 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     }
     if (length) std::memcpy(record.bytes + header, bytes, length);
 
-    if (spanMode_ && settings_.policy == QueuePolicy::LATEST_VALUE && count_ && !sentInSpan_[count_ - 1]) {
+    if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ && !sentInSpan_[count_ - 1]) {
         put(uint8_t(count_ - 1), record, now);
         numbers_.use();
         ++counters_.superseded;
         ++counters_.submitted;
         return SubmitResult::QUEUED;
     }
-    if (!spanMode_ && settings_.policy == QueuePolicy::LATEST_VALUE && count_ > (inFlight_ ? 1 : 0)) {
-        // One waiting value at most: the newest replaces it.
-        put(uint8_t(count_ - 1), record, now);
-        numbers_.use();
-        ++counters_.superseded;
-        ++counters_.submitted;
-        return SubmitResult::QUEUED;
-    }
-    if (spanMode_ && settings_.policy == QueuePolicy::LATEST_VALUE && count_ >= settings_.capacity && !durable()) {
+    if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ >= settings_.capacity) {
         // The value on its way can wait minutes for its ACK. The newest one matters more than its retry.
         removeAt(0);
         ++counters_.superseded;
@@ -163,23 +151,15 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     const uint8_t settled = settledRecords();
     uint8_t held = count_;
     for (uint8_t i = 0; i < count_; ++i) held -= (settled >> i) & 1u;
-    // LATEST_VALUE holds the in-flight sample and one waiting value at most.
-    if ((settings_.policy != QueuePolicy::LATEST_VALUE || spanMode_) && held >= settings_.capacity) {
+    if (held >= settings_.capacity) {
         if (settings_.overflow == OverflowRule::REJECT_NEW || durable()) {
             ++counters_.rejectedFull;
             return SubmitResult::QUEUE_FULL;
         }
-        // Drop the oldest sample the link does not own.
-        uint8_t victim = inFlight_ ? 1 : 0;
-        // If each one is on its way, the oldest gives up its retry.
-        if (spanMode_) {
-            while (victim < count_ && sentInSpan_[victim]) ++victim;
-            if (victim == count_) victim = 0;
-        }
-        if (victim >= count_) {
-            ++counters_.rejectedFull;
-            return SubmitResult::QUEUE_FULL;
-        }
+        // Drop the oldest waiting sample, or the oldest in-flight sample if all are on air.
+        uint8_t victim = 0;
+        while (victim < count_ && sentInSpan_[victim]) ++victim;
+        if (victim == count_) victim = 0;
         removeAt(victim);
         ++counters_.evicted;
     }
@@ -196,103 +176,6 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     ++counters_.submitted;
     if (count_ > counters_.highWater) counters_.highWater = count_;
     return SubmitResult::QUEUED;
-}
-
-void PayloadQueue::pump(PayloadPort& port, uint64_t now, bool allowStoreWrite) {
-    if (!active_) return;
-    settlePort(port);
-    removeSettled(now, allowStoreWrite);
-    if (!inFlight_ && !port.pending() && canHandOff()) {
-        const auto& head = records_[acknowledged_];
-        if (port.submit(head.bytes, head.size) == SubmitResult::QUEUED) {
-            inFlight_ = true;
-            handedSerial_ = port.finishedSerial();
-            seenFailedAttempts_ = port.failedAttempts();
-            if (attempts_[acknowledged_] < UINT8_MAX) ++attempts_[acknowledged_];
-        }
-    }
-    port.setBacklog(inFlight_ && count_ > acknowledged_ + 1);
-}
-
-void PayloadQueue::settlePort(PayloadPort& port) {
-    if (!inFlight_) return;
-    if (port.pending()) {
-        if (port.finishedSerial() != handedSerial_) return;
-        if (!port.committed() && port.failedAttempts() != seenFailedAttempts_) {
-            seenFailedAttempts_ = port.failedAttempts();
-            removal_ = settle(port.result());
-            if (removal_ != Removal::NONE) port.finish(port.result());
-            else if (attempts_[acknowledged_] < UINT8_MAX) ++attempts_[acknowledged_];
-        }
-        if (port.pending()) {
-            if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > 1 &&
-                port.replace(records_[count_ - 1].bytes, records_[count_ - 1].size)) {
-                while (count_ > 1) {
-                    removeAt(0);
-                    ++counters_.superseded;
-                }
-                attempts_[0] = 1;
-            }
-            return;
-        }
-    }
-
-    inFlight_ = false;
-    // If another producer replaced our outcome, offer the same identity again.
-    if (removal_ == Removal::NONE)
-        removal_ = settle(port.finishedSerial() == handedSerial_ + 1 ? port.result() : PayloadResult::UNKNOWN);
-    if (durable() && settings_.recordHeader && removal_ == Removal::DELIVERED) {
-        ++acknowledged_;
-        removal_ = Removal::NONE;
-    }
-}
-
-bool PayloadQueue::canHandOff() const {
-    if (removal_ != Removal::NONE || count_ == acknowledged_) return false;
-    if (!acknowledged_) return true;
-
-    // A reset can restore any ACKed entry still in flash. Keep those identities
-    // in the same Gateway deduplication window until their pops commit.
-    const auto& oldest = records_[0];
-    const auto& next = records_[acknowledged_];
-    const uint16_t gap = uint16_t(next.sequence - oldest.sequence);
-    return next.stream == oldest.stream && gap != 0 && gap < kRecordWindow;
-}
-
-void PayloadQueue::removeSettled(uint64_t now, bool allowStoreWrite) {
-    if (!acknowledged_ && removal_ == Removal::NONE) return;
-    if (durable()) {
-        if (!allowStoreWrite || now < retryRemovalAt_) return;
-        if (!store_->popFront()) {
-            ++counters_.storeErrors;
-            retryRemovalAt_ = now + multiclient::kAdaptivePeriodUs;
-            return;
-        }
-    }
-    if (acknowledged_) {
-        --acknowledged_;
-        ++counters_.delivered;
-    } else {
-        switch (removal_) {
-            case Removal::DELIVERED: ++counters_.delivered; break;
-            case Removal::NOT_ADMITTED: ++counters_.notAdmitted; break;
-            case Removal::SUPERSEDED: ++counters_.superseded; break;
-            case Removal::EXPIRED: ++counters_.expired; break;
-            case Removal::NONE: break;
-        }
-        removal_ = Removal::NONE;
-    }
-    retryRemovalAt_ = 0;
-    removeAt(0);
-}
-
-PayloadQueue::Removal PayloadQueue::settle(PayloadResult result) {
-    if (result == PayloadResult::ACCEPTED) return Removal::DELIVERED;
-    if (result == PayloadResult::NOT_ADMITTED && !settings_.retainNotAdmitted) return Removal::NOT_ADMITTED;
-    ++counters_.retried;
-    if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > 1) return Removal::SUPERSEDED;
-    if (settings_.attemptLimit && attempts_[acknowledged_] >= settings_.attemptLimit) return Removal::EXPIRED;
-    return Removal::NONE;
 }
 
 void PayloadQueue::removeAt(uint8_t index) {
@@ -372,10 +255,7 @@ void PayloadQueue::countRemoval(Removal reason) {
 
 void PayloadQueue::serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreWrite) {
     if (!active_) return;
-    if (!spanMode_) {
-        spanMode_ = true;
-        port.queue_ = this;
-    }
+    port.queue_ = this;
     const uint8_t settled = settledRecords();
     if (!settled || !allowStoreWrite || now < retryRemovalAt_) return;
     if (!store_->update(settled, nullptr)) {
