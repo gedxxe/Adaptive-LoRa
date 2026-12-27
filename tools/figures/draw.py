@@ -8,8 +8,8 @@ Times come from tools/model_multiclient.py and tools/lora_airtime.py. The memory
 come from the linker output of the default build, named at MEMORY below.
 """
 import csv
-import gzip
 import math
+import statistics
 import sys
 from pathlib import Path
 
@@ -17,6 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lora_airtime  # noqa: E402
 import model_beacon_frame as beacon  # noqa: E402
 import model_multiclient as model  # noqa: E402
+
+from tools import v8_tables  # noqa: E402
 
 from .ieee import GROUPS, INK, ROOT, PAPER, RULE, SOFT, Figure, width  # noqa: E402
 
@@ -32,7 +34,6 @@ MEMORY = {
                 ("Gateway record filter", 3112), ("Security records", 2428), ("Airtime accountant, radio driver", 2376),
                 ("Client queue and flash store", 752 + 604), ("Radio and display drivers", 552 + 400)),
 }
-RESULTS = "logs/test/iteration-089-wire-v8-runs.csv.gz"
 FRAME_GROUP = (7, 7, 8)                                  # Wire v7.
 V8_GROUP = (7,) * 11 + (8,) * 9 + (9,) * 5 + (10,) * 3  # Wire v8, the SF shares of the study.
 
@@ -248,13 +249,14 @@ def airtime():
 
 def results():
     """Mean age of four designs in the planned study, from the archived runs."""
-    sums = {}
-    with gzip.open(ROOT / RESULTS, "rt", encoding="ascii", newline="") as file:
-        for row in csv.DictReader(file):
-            total = sums.setdefault((row["cell"], row["arm"]), [0.0, 0])
-            total[0] += float(row["age/T"])
-            total[1] += 1
-    mean = lambda cell, arm: sums[cell, arm][0] / sums[cell, arm][1]
+    rows = v8_tables.load()
+    seeds = sorted({seed for _, _, seed in rows})
+
+    def mean(cell, arm):
+        if arm == "younger-v7":
+            arm = v8_tables.younger_v7(rows, cell, seeds)
+        return statistics.fmean(rows[cell, arm, seed]["age/T"] for seed in seeds)
+
     f = Figure("adaptive-results", 1200, 500, "Mean age of the data in the planned study",
                "Mean normalized age in 15 of the 26 scenarios (MODEL, 40 seeds, logarithmic scale, lower is better). The dashed line is the floor "
                "of 0.5 for periodic reports. Fixed TDMA knows the best SF of each link at the start and sends without acknowledgment.")
@@ -272,13 +274,13 @@ def results():
 
     def mark(kind, cx, cy):
         fill, edge = {"adaptive": ("#1f64b5", "#1f64b5"), "fixed-tdma": (PAPER, INK), "aloha": ("#cdeedd", "#12784f"),
-                      "v7-rotation": ("#fcdfd0", "#b9501c")}[kind]
+                      "younger-v7": ("#fcdfd0", "#b9501c")}[kind]
         style = f'fill="{fill}" stroke="{edge}" stroke-width="1.4"'
         if kind == "adaptive":
             f.parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="7" {style}/>')
             return
         corners = {"fixed-tdma": ((0, -8), (8, 0), (0, 8), (-8, 0)), "aloha": ((0, -8), (8, 6), (-8, 6)),
-                   "v7-rotation": ((-6.5, -6.5), (6.5, -6.5), (6.5, 6.5), (-6.5, 6.5))}[kind]
+                   "younger-v7": ((-6.5, -6.5), (6.5, -6.5), (6.5, 6.5), (-6.5, 6.5))}[kind]
         points = " ".join(f"{cx + dx:.1f},{cy + dy:.1f}" for dx, dy in corners)
         f.parts.append(f'<polygon points="{points}" {style}/>')
 
@@ -291,11 +293,11 @@ def results():
         for n, clients in enumerate((16, 64, 128)):
             cx = middle + (n - 1) * step
             f.text(cx, bottom + 26, f"{clients}", 16, anchor="middle")
-            for arm in ("v7-rotation", "aloha", "fixed-tdma", "adaptive"):
+            for arm in ("younger-v7", "aloha", "fixed-tdma", "adaptive"):
                 mark(arm, cx + {"fixed-tdma": -9, "adaptive": 9}.get(arm, 0), y(mean(f"{clients}-{kind}", arm)))
     f.text(left - 10, bottom + 26, "Clients", 16, anchor="end")
     x = left + 20
-    for arm, name in (("adaptive", "Adaptive Mode, wire v8"), ("fixed-tdma", "Fixed TDMA"), ("aloha", "ALOHA"), ("v7-rotation", "Earlier format, Rotation Mode")):
+    for arm, name in (("adaptive", "Adaptive Mode, wire v8"), ("fixed-tdma", "Fixed TDMA"), ("aloha", "ALOHA"), ("younger-v7", "younger wire v7 mode")):
         mark(arm, x, 24)
         f.text(x + 16, 30, name, 17)
         x += 60 + width(name, 17)
