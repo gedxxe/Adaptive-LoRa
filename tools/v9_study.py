@@ -16,10 +16,10 @@ and 80% at 900 s in expectation), permanent power and one pending record
 replaced by each new sample. The nominal link mix over SF7–10 is
 (0.55, 0.25, 0.15, 0.05).
 
-Eight anchors get five one-factor changes each. The anchors, written as
+Eight anchors get seven one-factor changes each. The anchors, written as
 (Client count, limit in percent), are (16, 0.7), (16, 2), (64, 0.5), (64, 1),
 (64, 2), (128, 0.7), (128, 2) and (128, no limit). These span the anticipated
-crossing, the load extremes and the high-load unlimited case. The 61 cells
+crossing, the load extremes and the high-load unlimited case. The 77 cells
 separate the effect of each change and keep the study short. They cannot
 estimate interactions between changes.
 
@@ -28,12 +28,14 @@ estimate interactions between changes.
 - Poisson arrivals with unchanged configured periods. The engine supports
   jitter on radio launch and lacks jitter on sample arrivals.
 - Weaker links with mix (0.15, 0.15, 0.25, 0.45).
-- Half of the Clients assigned to eight power groups with mean 2 h on and 2 h
+- Half of the Clients assigned to eight power groups with mean 4 h on and 4 h
   off and up to 60 s boot spread.
+- Link drift of 1 dB per square root hour via the random-walk channel.
+- Extra Beacon loss 0.1 plus temporary blockage (0.25 events/h, 900 s mean, 25 dB).
 - A queue of eight. Wire v9 sends the newest record first, then older records.
   Wire v8 uses FIFO. Queues start empty and clear on Client power loss.
 
-Each run simulates eight hours and discards the first two. All arms share the
+Each run simulates 24 hours and discards the first four. All arms share the
 traffic, link and power seeds, 32 B payload, airtime limit for each role,
 2 s watchdog reserve and paced duty accounting. The limits are model
 parameters. The unlimited cell uses the engine's no-duty profile.
@@ -52,14 +54,16 @@ is 81 B. At SF9 the resulting airtimes are 451.584 and 472.064 ms.
 | request | Same frame with `v9_order=request`, a CFDAMA-inspired due-time and revisit-order reference |
 | no-open | v9 with open access disabled, retaining the reserved layout |
 | fixed-span | v9 with a 16-frame table and idle time when airtime requires it |
+| no-hint | v9 with next-sample announcements disabled |
+| no-outer-loop | v9 with OUTER_LOOP bias updates disabled, retaining SNR-based SF selection |
 | v8 | Adaptive Mode and OUTER_LOOP |
 | calendar | Free-running fixed TDMA with known initial modeled links and paced sync |
 | aloha | Pure ALOHA without Gateway transmission |
 | slotted | ALOHA with the engine's paced sync Beacon and unslotted fallback without a valid reference |
 
 Tune calendar, pure ALOHA and slotted ALOHA independently in every cell.
-Screen at 2 h with seeds 1–4 by geometric mean normalized age. For the
-calendar screen repeats 0–2 and fixed SF steps 0–2, then advance the best
+Screen at 6 h with seeds 1–4 by geometric mean normalized age. For the
+calendar screen repeats 0–2 and fixed SF steps 0–2 (0–3 for drift), then advance the best
 four. For each ALOHA arm screen SF7–10, delay bounds 0, 5 and 15 s, and one
 or three sends with a 20 s gap. Advance the best two distinct SF/delay pairs.
 For each pair try one to four sends and gaps of 5, 20 and 60 s when there
@@ -67,7 +71,7 @@ are multiple sends. In the queue-of-eight cells include both orders in the
 search. For ALOHA, disabling newest-first uses the engine's unqueued
 implementation. In one-record cells use each baseline's default behavior.
 
-Narrow at 3 h with seeds 1–8. Compare the best two settings at 8 h on all
+Narrow at 8 h with seeds 1–8. Compare the best two settings at 24 h on all
 seeds 1–60. Break ties by the numeric setting tuple. Commit the winners in FROZEN_SETTINGS before confirmation.
 
 Exploration uses seeds 1–20, which overlap the tuning set. Benchmarking
@@ -89,12 +93,7 @@ mean difference to zero. Apply Holm correction within each family at 0.05.
 A family prediction holds only if every listed comparison passes its
 adjusted test. Other ratios describe the map.
 
-- Hypothesis 6.1, calendar crossover. v9 is older in 64-05 and 128-07. v9 is younger in
-  64-2 and 128-2.
-- Hypothesis 6.2, random access. v9 is older than pure ALOHA in 64-05. v9 is younger than
-  both pure and slotted ALOHA in 128-none.
-- Hypothesis 6.3, scheduled controls. v9 is younger than v8 in 64-1, than v9 without
-  open access in 128-07, and than v9 with a fixed span in 16-2.
+Hypotheses are specified after exploration and before the confirming run.
 
 ## Reproduction
 
@@ -139,19 +138,23 @@ BENCHMARK_SEEDS = range(1, 3)
 HELD_OUT_SEEDS = range(9600, 9640)
 LIMITS = {"05": 5000, "07": 7000, "1": 10000, "2": 20000, "5": 50000,
           "10": 100000, "none": None}
-HOURS = 8
+HOURS = 24
+SCREEN_HOURS = 6
+NARROW_HOURS = 8
 ANCHORS = ("16-07", "16-2", "64-05", "64-1", "64-2", "128-07", "128-2", "128-none")
 VARIANTS = {
     "log": {"period_mix": "log_uniform:60:2860"},
     "poisson": {"traffic": "poisson"},
     "weak": {"rf": "sf_mix:0.15:0.15:0.25:0.45"},
-    "outage": {"machine_power": "8:0.5:2:2:60"},
+    "outage": {"machine_power": "8:0.5:4:4:60"},
+    "drift": {"link_dynamics": "random_walk:1.0"},
+    "loss": {"control_loss": 0.1, "blockage": "temporary:0.25:900:25"},
     "queue8": {"queue_depth": 8, "count_refused": 1},
 }
 COMMON = {
-    "hours": HOURS, "warmup_fraction": 0.25, "payload": "fixed:32", "payload_ceiling": 32,
+    "hours": HOURS, "warmup_fraction": 1 / 6, "payload": "fixed:32", "payload_ceiling": 32,
     "period_mix": "two_class:60:900:0.2", "rf": "sf_mix:0.55:0.25:0.15:0.05",
-    "traffic": "periodic", "machine_power": "1:0:2:2:0", "power_detail": 1,
+    "traffic": "periodic", "machine_power": "1:0:4:4:0", "power_detail": 1,
     "paced_duty": 1, "tx_watchdog_reserve": 1, "queue_depth": 0,
 }
 CELLS = {}
@@ -160,6 +163,7 @@ for clients, (limit, ppm) in itertools.product((16, 64, 128), LIMITS.items()):
         "profile": "MODEL_DUTY", "model_duty_ppm": ppm,
     }
     CELLS[f"{clients}-{limit}"] = {**COMMON, "clients": clients, **profile}
+PLANE = tuple(CELLS)
 for anchor, (name, changes) in itertools.product(ANCHORS, VARIANTS.items()):
     CELLS[f"{anchor}-{name}"] = CELLS[anchor] | changes
 
@@ -169,20 +173,16 @@ ARMS = {
     "no-open": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v9", "v9_open": 0}),
     "fixed-span": ("ADAPTIVE", "OUTER_LOOP",
                    {"frame_format": "v9", "v9_frames_min": 16, "v9_frames_max": 16}),
+    "no-hint": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v9", "v8_next_hint": 0}),
+    "no-outer-loop": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v9", "v8_outer_loop": 0}),
     "v8": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v8"}),
     "calendar": ("FIXED_TDMA", "FIXED_LINK", {"frame_format": "v8"}),
     "aloha": ("ALOHA", "FIXED_LINK", {"frame_format": "handshake"}),
     "slotted": ("ALOHA", "FIXED_LINK", {"frame_format": "handshake", "aloha_slotted": 1}),
 }
 BASELINES = ("calendar", "aloha", "slotted")
-HYPOTHESES = {
-    "6.1": (("64-05", "calendar", True), ("128-07", "calendar", True),
-           ("64-2", "calendar", False), ("128-2", "calendar", False)),
-    "6.2": (("64-05", "aloha", True), ("128-none", "aloha", False),
-           ("128-none", "slotted", False)),
-    "6.3": (("64-1", "v8", False), ("128-07", "no-open", False),
-           ("16-2", "fixed-span", False)),
-}
+HYPOTHESES = {}
+
 FIELDS = {
     "age": "powered_age_norm", "p95_client_age": "p95_age_norm",
     "delivery": "app_delivery_ratio", "gateway_tx_s_h": "gw_tx_s_per_h",
@@ -191,79 +191,11 @@ FIELDS = {
 
 
 def design_id():
-    design = (CELLS, ARMS, HYPOTHESES, list(TUNE_SEEDS), list(HELD_OUT_SEEDS))
+    design = (CELLS, ARMS, SCREEN_HOURS, NARROW_HOURS, list(TUNE_SEEDS), list(HELD_OUT_SEEDS))
     return hashlib.sha256(json.dumps(design, sort_keys=True).encode("ascii")).hexdigest()
 
 
-# Calendar tuples are repeats, SF steps, newest-first.
-# ALOHA tuples are SF, delay bound (s), sends, gap (s), newest-first.
-FROZEN_SETTINGS = {
-    "design_sha256": "56e7976c1308143a743abfc9f2fcfa78f84c369360e5afb3fa5a8714009a0a96",
-    "seed_range": [1, 60],
-    "settings": {
-        "16-05": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 2, 60, 0)},
-        "16-07": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 0, 3, 5, 0)},
-        "16-1": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 3, 60, 0)},
-        "16-2": {"calendar": (1, 1, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 3, 60, 0)},
-        "16-5": {"calendar": (1, 1, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 4, 20, 0)},
-        "16-10": {"calendar": (1, 1, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 4, 5, 0)},
-        "16-none": {"calendar": (2, 1, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (10, 5, 4, 5, 0)},
-        "64-05": {"calendar": (2, 0, 0), "aloha": (9, 15, 2, 60, 0), "slotted": (9, 15, 2, 60, 0)},
-        "64-07": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (8, 5, 4, 20, 0)},
-        "64-1": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 20, 0), "slotted": (9, 5, 3, 5, 0)},
-        "64-2": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-5": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-10": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 5, 4, 5, 0)},
-        "64-none": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 5, 4, 5, 0)},
-        "128-05": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (8, 15, 4, 60, 0)},
-        "128-07": {"calendar": (2, 0, 0), "aloha": (8, 15, 4, 60, 0), "slotted": (8, 15, 3, 60, 0)},
-        "128-1": {"calendar": (2, 0, 0), "aloha": (8, 15, 4, 60, 0), "slotted": (8, 5, 4, 20, 0)},
-        "128-2": {"calendar": (2, 0, 0), "aloha": (8, 15, 4, 60, 0), "slotted": (9, 5, 3, 60, 0)},
-        "128-5": {"calendar": (2, 0, 0), "aloha": (8, 15, 4, 60, 0), "slotted": (8, 5, 4, 20, 0)},
-        "128-10": {"calendar": (2, 0, 0), "aloha": (8, 15, 4, 60, 0), "slotted": (8, 5, 4, 20, 0)},
-        "128-none": {"calendar": (2, 0, 0), "aloha": (8, 15, 4, 60, 0), "slotted": (8, 5, 4, 20, 0)},
-        "16-07-log": {"calendar": (2, 0, 0), "aloha": (9, 5, 2, 20, 0), "slotted": (9, 0, 2, 20, 0)},
-        "16-07-poisson": {"calendar": (1, 0, 0), "aloha": (9, 5, 2, 20, 0), "slotted": (9, 0, 2, 20, 0)},
-        "16-07-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 5, 4, 60, 0)},
-        "16-07-outage": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 0, 3, 5, 0)},
-        "16-07-queue8": {"calendar": (2, 0, 1), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 0, 3, 5, 0)},
-        "16-2-log": {"calendar": (1, 1, 0), "aloha": (9, 5, 3, 20, 0), "slotted": (9, 5, 3, 20, 0)},
-        "16-2-poisson": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 20, 0), "slotted": (9, 5, 4, 20, 0)},
-        "16-2-weak": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
-        "16-2-outage": {"calendar": (1, 1, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 0, 3, 5, 0)},
-        "16-2-queue8": {"calendar": (1, 1, 1), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 3, 60, 0)},
-        "64-05-log": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 2, 20, 0)},
-        "64-05-poisson": {"calendar": (1, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 0, 2, 20, 0)},
-        "64-05-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "64-05-outage": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (9, 15, 2, 60, 0)},
-        "64-05-queue8": {"calendar": (2, 0, 1), "aloha": (9, 15, 2, 60, 0), "slotted": (9, 15, 2, 60, 0)},
-        "64-1-log": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 2, 20, 0)},
-        "64-1-poisson": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-1-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "64-1-outage": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 3, 5, 0)},
-        "64-1-queue8": {"calendar": (2, 0, 1), "aloha": (8, 5, 4, 20, 1), "slotted": (9, 5, 3, 5, 0)},
-        "64-2-log": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 5, 0), "slotted": (9, 5, 3, 20, 0)},
-        "64-2-poisson": {"calendar": (2, 0, 0), "aloha": (9, 5, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-2-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 4, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-2-outage": {"calendar": (2, 0, 0), "aloha": (9, 5, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "64-2-queue8": {"calendar": (2, 0, 1), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 5, 4, 20, 0)},
-        "128-07-log": {"calendar": (2, 0, 0), "aloha": (8, 5, 3, 20, 0), "slotted": (9, 15, 2, 20, 0)},
-        "128-07-poisson": {"calendar": (2, 0, 0), "aloha": (9, 5, 2, 20, 0), "slotted": (9, 5, 2, 20, 0)},
-        "128-07-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-07-outage": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 60, 0), "slotted": (8, 15, 4, 60, 0)},
-        "128-07-queue8": {"calendar": (2, 0, 1), "aloha": (8, 15, 4, 60, 0), "slotted": (8, 15, 4, 60, 1)},
-        "128-2-log": {"calendar": (2, 0, 0), "aloha": (8, 5, 3, 60, 0), "slotted": (8, 5, 4, 20, 0)},
-        "128-2-poisson": {"calendar": (2, 0, 0), "aloha": (8, 15, 4, 20, 0), "slotted": (9, 5, 4, 20, 0)},
-        "128-2-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "128-2-outage": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 20, 0), "slotted": (9, 15, 3, 60, 0)},
-        "128-2-queue8": {"calendar": (2, 0, 1), "aloha": (8, 15, 4, 60, 0), "slotted": (9, 5, 3, 60, 0)},
-        "128-none-log": {"calendar": (2, 0, 0), "aloha": (8, 5, 3, 60, 0), "slotted": (8, 5, 4, 20, 0)},
-        "128-none-poisson": {"calendar": (2, 0, 0), "aloha": (8, 15, 4, 20, 0), "slotted": (9, 5, 4, 60, 0)},
-        "128-none-weak": {"calendar": (2, 0, 0), "aloha": (9, 15, 3, 60, 0), "slotted": (9, 15, 4, 60, 0)},
-        "128-none-outage": {"calendar": (2, 0, 0), "aloha": (8, 5, 4, 20, 0), "slotted": (8, 5, 4, 20, 0)},
-        "128-none-queue8": {"calendar": (2, 0, 1), "aloha": (8, 15, 4, 60, 0), "slotted": (8, 5, 4, 20, 0)},
-    },
-}
+FROZEN_SETTINGS = {}
 
 
 def options_for(cell, arm, setting=None, hours=None):
@@ -323,7 +255,8 @@ def orders(cell):
 
 def screen_settings(cell, arm):
     if arm == "calendar":
-        return list(itertools.product(range(3), range(3), orders(cell)))
+        steps = range(4) if "link_dynamics" in CELLS[cell] else range(3)
+        return list(itertools.product(range(3), steps, orders(cell)))
     return list(itertools.product(range(7, 11), (0, 5, 15), (1, 3), (20,), orders(cell)))
 
 
@@ -349,13 +282,13 @@ def tune(pool, engine, audit):
     for cell in CELLS:
         table[cell] = {}
         for arm in BASELINES:
-            screen = rank(pool, engine, cell, arm, screen_settings(cell, arm), range(1, 5), 2, audit, "screen")
+            screen = rank(pool, engine, cell, arm, screen_settings(cell, arm), range(1, 5), SCREEN_HOURS, audit, "screen")
             if arm == "calendar":
                 candidates = screen[:4]
             else:
                 pairs = list(dict.fromkeys(setting[:2] for setting in screen))[:2]
                 candidates = aloha_settings(cell, pairs)
-            narrowed = rank(pool, engine, cell, arm, candidates, range(1, 9), 3, audit, "narrow")
+            narrowed = rank(pool, engine, cell, arm, candidates, range(1, 9), NARROW_HOURS, audit, "narrow")
             selected = rank(pool, engine, cell, arm, narrowed[:2], TUNE_SEEDS, HOURS, audit, "final")
             table[cell][arm] = selected[0]
         print(f"Tuned {cell}", flush=True)
@@ -426,6 +359,8 @@ def main():
     else:
         try:
             seeds = seeds_for(args.mode, args.seed_start, args.seed_count)
+            if args.mode == "confirm" and not HYPOTHESES:
+                raise ValueError("confirmation requires the final hypotheses")
             settings = validate_settings(FROZEN_SETTINGS)
         except (OSError, ValueError, KeyError, TypeError) as error:
             parser.error(str(error))
