@@ -70,8 +70,8 @@ joins them.
 
 A reading that gets lost is not repeated in the same frame. The Client keeps it
 until a Beacon acknowledges it, and gets a slot in a later frame, usually the next.
-Under a transmit-time limit of 1 % the Gateway spreads its Beacons, about 34 in an
-hour, which gives up to 1,097 slots in an hour.
+Under a transmit-time limit of 1 % the Gateway spaces its Beacons. One 32-slot
+Beacon every 105 s gives a long-run rate of about 1,097 slots per hour.
 [Protocol](docs/en/SCHEDULED_LINK.md)
 
 ## Main result
@@ -104,7 +104,7 @@ readings. The [plan](tools/v8_study.py) of the study was committed before the ru
   0.91 times the age, because it can use slots between sync Beacons. With 128 Clients all on it
   delivers 77.9 % of the records and Adaptive Mode 41.9 %. It confirms nothing, and it
   needs known links and a fixed set of Clients. With drifting links the difference to
-  ALOHA is inconclusive. H2, H3 and H4 were not supported.
+  ALOHA is inconclusive. Three of the six hypotheses were not supported.
 - **The parts.** Without Beacon pacing, age at 1 % is 3.13 to 6.74 times as high.
   Without the hint, age is 7.1 to 44.5 % higher in the 64- and 128-Client
   periodic scenarios with the newest-record queue, and 1.95 to 5.96 times as
@@ -142,7 +142,7 @@ differs.
 
 <img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgment, wait for the slot, encrypt the newest record and send it." width="560">
 
-<img src="docs/research/figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, move the thresholds by proven losses and choose the lowest SF that the corrected SNR allows." width="560">
+<img src="docs/research/figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, correct the thresholds from unanswered polls and choose the lowest SF that the corrected SNR allows." width="560">
 
 ## How to start
 
