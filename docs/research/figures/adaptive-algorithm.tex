@@ -1,7 +1,5 @@
-% Algorithms 1 to 3. Symbols: README.md (1 and 2) and docs/en/SCHEDULED_LINK.md (3).
-% Source: freshness_scheduler.cpp (1), multiclient_link.cpp (2), adr_policy.cpp (3).
-% Scope: 1 is the selector with default settings. The duty gate runs after it. 2 is the normal flow
-% inside one frame. A new Beacon or a lost schedule ends an open delivery with UNKNOWN.
+% Algorithms 1 to 3 of the research report. Symbols: docs/research/README.md, section 5.
+% Source: demand_schedule.h (1 and 3), multiclient_link.cpp (2).
 % Build: docs/references/README.md.
 \documentclass[10pt,multi=algorithm,border=6pt]{standalone}
 \usepackage{amsmath}
@@ -33,68 +31,49 @@
 \newcommand{\clip}{\operatorname{clip}}
 
 \begin{document}
-\begin{algorithm}{1}{Group selection at the Gateway (Freshness Mode, default settings)}
-  \Input{poll history of each position $i=1,\dots,N$; SFs $s_i,s_i^{\mathrm R}$; ceiling $\ell_{\max}$}
-  \Output{roster $\mathcal S_k$ of frame $k$}
-  \Line{0}{$W\gets\Call{RotationSweep}(s,s^{\mathrm R},\ell_{\max}),\quad R\gets\max(2,2W)$}
+\begin{algorithm}{1}{Frame $k$ at the Gateway (Adaptive Mode)}
+  \Input{state of each Client $i=1,\dots,N$; ACK bits $\mathbf a$ and tags of the last frame sent}
+  \Output{Beacon with the slot table $\mathcal S_k$, or no frame}
+  \Line{0}{\If$k<k_{\mathrm{next}}$\Then\Return no frame\quad(\textit{airtime limit: Beacons are spaced})}
   \Line{0}{\For $i=1,\dots,N$\Do}
-  \Line{1}{$\phi_i\gets(m_i+0.5)/(n_i+1),\quad\tilde g_i\gets\min\bigl((g_i+g_0)/(n_i+1),\,W\bigr)$}
-  \Line{1}{$\hat\lambda_i\gets\clip_{[10^{-4},2]}\bigl(-\ln(1-\phi_i)/\tilde g_i\bigr)$}
-  \Line{1}{$q_i\gets1-e^{-\hat\lambda_ix_i},\quad p_i\gets(d_i+1)/(r_i+2)$}
-  \Line{1}{$z_i\gets\min\bigl(h_i,\,1/\hat\lambda_i-x_ie^{-\hat\lambda_ix_i}/(1-e^{-\hat\lambda_ix_i})\bigr)$}
-  \Line{1}{$I_i\gets\hat\lambda_i\,q_i\,p_i\max(0,h_i^2-z_i^2)$}
-  \Line{1}{$f_i\gets\mathbf 1[w_i\ge R],\quad\kappa_i\gets(f_i,\,(1-f_i)I_i,\,w_i,\,-i)$}
+  \Line{1}{$q_i\gets\mathbf 1[\eta_i\le k]$ if $\eta_i$ is known, else $1-e^{-\hat\lambda_i(k-p_i)}$\quad(\textit{is a sample waiting?})}
+  \Line{1}{$I_i\gets\sqrt{\hat\lambda_i}\;q_i\,d_i\,(A_i^2-z_i^2)$}
+  \Line{1}{$c_i\gets$ \Call{Overdue} if $w_i>W$, else \Call{Probe} if silent and due, else \Call{Index}}
   \Line{0}{$\mathcal S_k\gets\varnothing$}
-  \Line{0}{\For $i$ in descending lexicographic order of $\kappa_i$\Do}
-  \Line{1}{\If $|\mathcal S_k\cup\{i\}|\le G$\Und$T_{\mathrm{res}}(\mathcal S_k\cup\{i\})\le T_{\mathrm{frame}}$\Then$\mathcal S_k\gets\mathcal S_k\cup\{i\}$}
-  \Line{0}{\Return $\mathcal S_k$ in ascending order of the Client ID}
+  \Line{0}{\For $i$ in the order: \Call{Overdue}, \Call{Probe}, \Call{Index} by falling $I_i$, the rest by falling $w_i$\Do}
+  \Line{1}{\If$|\mathcal S_k|<32$\Und$T_{\mathrm{cal}}(\mathcal S_k\cup\{(i,s_i)\})\le T_{\mathrm{frame}}$\Then append $(i,s_i)$ to $\mathcal S_k$}
+  \Line{0}{$\mathcal E\gets$ tags of accepted DATA from Clients whose boot is not yet confirmed\quad(\textit{as many as fit})}
+  \Line{0}{sign and send $\Call{Beacon}(k,\mathcal S_k,\mathbf a,\mathcal E)$; update $k_{\mathrm{next}}$}
+  \Line{0}{\For $(i,s_i)$ in $\mathcal S_k$\Do}
+  \Line{1}{\If DATA of $i$ arrives in its slot, is authentic, and the application accepts it\Then}
+  \Line{2}{$a_i\gets1$;\enspace store $\eta_i\gets k+{}$announced frames;\enspace update $\hat\lambda_i,d_i$ and $s_i$ (Algorithm 3)}
+  \Line{1}{\Else$a_i\gets0$;\enspace \If a sample was due\Then count a miss}
 \end{algorithm}
 
-\begin{algorithm}{2}{One frame at Client $i$, normal flow (both modes)}
-  \Output{outcome of this frame for Client $i$}
-  \Line{0}{$\mathit{beacon}\gets\Call{ReceiveBeacon}()$}
-  \Line{0}{\If\textbf{not}\enspace$\Call{MyTurn}(\mathit{beacon},i)$\Then\Return\Out{PENDING}}
-  \Line{0}{$D\gets\Call{PendingPayload}()$}
-  \Line{0}{\If$|D|>\ell_i$\Then\Return\Out{NOT\_ADMITTED}}
-  \Line{0}{\If\textbf{not}\enspace$\Call{SlotOpen}(\mathit{beacon},i)$\Then\Return\Out{PENDING}}
-  \Line{0}{$D\gets\Call{PendingPayload}()$\quad(\textit{a newer value may have replaced it})}
-  \Line{0}{\If$|D|>\ell_i$\Then\Return\Out{NOT\_ADMITTED}}
-  \Line{0}{\If\textbf{not}\enspace$\Call{ReserveAirtime}(D)$\Then\Return\Out{PENDING}}
-  \Line{0}{$\mathit{grant}\gets\Call{RequestGrant}(\mathit{beacon},D)$}
-  \Line{0}{\If$\mathit{grant}=\varnothing$\Then\Return\Out{PENDING}}
-  \Line{0}{$\mathit{sent}\gets0,\quad\mathcal R\gets\{i\}$}
-  \Line{0}{\For$a=0,\dots,N_{\mathrm r}$\Do}
-  \Line{1}{\If$i\in\mathcal R$\Und$\Call{SendData}(\mathit{grant},D,a)$\Then$\mathit{sent}\gets1$}
-  \Line{1}{$(\mathcal A,\mathcal R,v)\gets\Call{ReceiveBitmap}(\mathit{grant},a)$}
-  \Line{1}{\If$\mathit{sent}=1$\Und$i\in\mathcal A$\Then\Return\Out{ACCEPTED}}
-  \Line{0}{\If$\mathit{sent}=0$\Then\Return\Out{PENDING}}
-  \Line{0}{\If$v=1$\Then\Return\Out{MISSING}\enspace\Else\Return\Out{UNKNOWN}}
+\begin{algorithm}{2}{One frame at Client $i$}
+  \Input{waiting record $D$; last transmission $(k',j',D')$; flag $\mathit{conf}$: this boot is confirmed}
+  \Line{0}{$B\gets\Call{ReceiveBeacon}()$\quad(\textit{signature, session, time grid})}
+  \Line{0}{\If$B$ is not valid\Then\Return}
+  \Line{0}{\If$B$ sets a new time reference\Then$\mathit{conf}\gets0$, \Return}
+  \Line{0}{\If$B$ acknowledges frame $k'$\Und bit $j'$ is 1\Then}
+  \Line{1}{\If the echo of slot $j'$ equals the tag that was sent\Then$\mathit{conf}\gets1$}
+  \Line{1}{\If$\mathit{conf}=1$\Then remove $D'$ from the queue}
+  \Line{0}{\If$i\notin\mathcal S_k$\Oder no record waits\Then\Return}
+  \Line{0}{\If$\mathit{conf}=0$\Und the pause after an unconfirmed attempt still runs\Then\Return}
+  \Line{0}{$\nu\gets$ frames until the next sample, 0 if unknown}
+  \Line{0}{encrypt $(D,\nu,\mathit{conf})$ for boot number and frame $k$}
+  \Line{0}{\If the airtime account allows it\Then send DATA in slot $j$ at SF $s_i$;\enspace$(k',j',D')\gets(k,j,D)$}
 \end{algorithm}
 
-\begin{algorithm}{3}{Default DATA SF rule at the Gateway, one turn of Client $i$}
-  \Input{outcome $o_i$ at SF $s$, loss indicators $e$ and $e^{\mathrm{miss}}$, SNR $y_i^{\mathrm D}$}
-  \Output{desired SF $s_i^{\mathrm{want}}$ for the next Grant}
-  \Line{0}{$\Call{ExpireTrial}(i),\quad\Call{ApplyReceipt}(i)$}
-  \Line{0}{\If$o_i$ is absent or excluded\Then\Return}
-  \Line{0}{\If$s$ differs from the last report\Then$N_i^{\mathrm{first}}\gets0$, clear $\mathbf e_i^{\mathrm{loss}},\mathbf e_i^{\mathrm{miss}},\bar y_i^{\mathrm D}$}
-  \Line{0}{\If a trial of a higher SF is active\Then}
-  \Line{1}{\If$N_{\mathrm{ack}}$ turns passed, or $o_i$ is a loss at $s=10$ and ($e=1$ or the session delivered before)\Then$\Call{Rollback}(i)$, \Return}
-  \Line{1}{\If$s\ne s_i^{\mathrm{want}}$\Then\Return\quad(\textit{the frame limits the Grant})}
-  \Line{1}{\If$o_i$ is a loss\Then$s_i^{\mathrm{want}}\gets\min(s+1,10)$, \Return}
-  \Line{0}{\If$s\ne s_i^{\mathrm{want}}$\Then}
-  \Line{1}{\If$o_i$ is a first-attempt delivery\Then$N_i^{\mathrm{first}}\gets N_i^{\mathrm{first}}+1$\enspace\Else$N_i^{\mathrm{first}}\gets0$}
-  \Line{1}{\If$N_i^{\mathrm{first}}\ge N_{\mathrm{lock}}$ and a receipt confirms $s$\Then$s_i^{\mathrm{want}}\gets s$, lock $s$}
-  \Line{1}{\Return}
-  \Line{0}{\If a trial of a lower SF is active, and $o_i$ is not a first-attempt delivery or $N_{\mathrm{ack}}$ turns passed without receipt\Then$\Call{Rollback}(i)$, \Return}
-  \Line{0}{append $e$ to $\mathbf e_i^{\mathrm{loss}}$ and $e^{\mathrm{miss}}$ to $\mathbf e_i^{\mathrm{miss}}$, keep the last $N_{\mathrm{obs}}$}
-  \Line{0}{\If$o_i$ is not a first-attempt delivery\Then$N_i^{\mathrm{first}}\gets0$}
-  \Line{1}{\If a trial is active\Then\Return}
-  \Line{1}{$N_i^{\mathrm{need}}\gets N_{\mathrm{fresh}}$ before the first delivery of the session with a Request margin below $M_{\mathrm{down}}$ or none, else $N_i^{\mathrm{need}}\gets N_{\mathrm{up}}$}
-  \Line{1}{\If$\bigl(e=1\Und\sum_je_{i,j}^{\mathrm{loss}}\ge N_{\mathrm{up}}\bigr)\Oder\bigl(e^{\mathrm{miss}}=1\Und\sum_je_{i,j}^{\mathrm{miss}}\ge N_i^{\mathrm{need}}\bigr)$}
-  \Line{2}{$\Call{StartTrial}(i,s+1)$ unless $s=10$ or $N_{\mathrm{cool}}$ still runs}
-  \Line{0}{\Else$N_i^{\mathrm{first}}\gets N_i^{\mathrm{first}}+1$, filter $y_i^{\mathrm D}$ into $\bar y_i^{\mathrm D}$}
-  \Line{1}{\If a trial of a higher SF is active\Then\Return\quad(\textit{wait for the receipt})}
-  \Line{1}{\If$N_i^{\mathrm{first}}\ge N_{\mathrm{lock}}$ and a receipt confirms $s$\Then lock $s$}
-  \Line{1}{\If locked, hold over, receipt for $s$, $s>7$, $N_i^{\mathrm{first}}\ge N_{\mathrm{probe}}$ and $\bar y_i^{\mathrm D}\ge\Gamma^{\mathrm{probe}}_{s-1}$\Then$\Call{StartTrial}(i,s-1)$}
+\begin{algorithm}{3}{SF of Client $i$ for its next slot}
+  \Input{DATA with SNR $y$ at SF $s$, or no DATA; $M_i$ misses in a row while a sample was due}
+  \Line{0}{\If DATA arrived\Then}
+  \Line{1}{$\bar y_i\gets\bar y_i+\alpha\,(y-\bar y_i)$}
+  \Line{1}{\If the boot number did not change\Then$b_i\gets b_i+\delta^{+}\min(M_i,3)$\quad(\textit{proven losses})}
+  \Line{1}{$b_i\gets\clip_{[-b_{\max},\,b_{\max}]}(b_i-\delta^{-}),\quad M_i\gets0$}
+  \Line{1}{$\hat s_i\gets$ lowest SF $\sigma$ with $\bar y_i-b_i\ge\Gamma_\sigma+h\,\mathbf 1[\sigma<s]$, else 10}
+  \Line{0}{\If the Client is silent or was never heard\Then}
+  \Line{1}{$s_i\gets10$ at every third attempt, else $\hat s_i$}
+  \Line{0}{\Else$s_i\gets\min(\hat s_i+\lfloor M_i/2\rfloor,\,10)$}
 \end{algorithm}
 \end{document}

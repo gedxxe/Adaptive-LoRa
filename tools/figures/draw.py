@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lora_airtime  # noqa: E402
+import model_beacon_frame as beacon  # noqa: E402
 import model_multiclient as model  # noqa: E402
 
 from .ieee import GROUPS, INK, ROOT, RULE, SOFT, Figure  # noqa: E402
@@ -29,16 +30,17 @@ MEMORY = {
                 ("Gateway record filter", 3112), ("Security records", 2716), ("Airtime accountant, radio driver", 2376),
                 ("Client queue and flash store", 752 + 604), ("Radio and display drivers", 552 + 400)),
 }
-FRAME_GROUP = (7, 7, 8)
+FRAME_GROUP = (7, 7, 8)                                  # Wire v7.
+V8_GROUP = (7,) * 11 + (8,) * 9 + (9,) * 5 + (10,) * 3  # Wire v8, the SF shares of the study.
 
 
 def architecture():
-    f = Figure("adaptive-architecture", 1200, 430, "Gateway and Clients share one LoRa channel",
-               "Structure of the network. One Gateway with one half-duplex radio polls up to 128 registered Clients, at most "
-               "eight in one 15 s frame. Every packet is authenticated. DATA is encrypted.")
+    f = Figure("adaptive-architecture", 1200, 430, "One Gateway radio serves up to 128 Clients on one LoRa channel",
+               "Structure of the network. One Gateway with one half-duplex radio schedules up to 128 registered Clients, at most "
+               "32 in one 15 s frame. The network has two packet types. Every packet is authenticated, and DATA is encrypted.")
     f.zone(20, 14, 440, 402, "Gateway: ESP32-S3, one SX1262")
-    left = (("Selector", "Rotation or Freshness Mode"), ("DATA SF rule", "SF7 to SF10 for each Client"),
-            ("Airtime accountant", "duty cycle and dwell time"), ("Record sink", "accepts and answers each record"))
+    left = (("Slot schedule", "Adaptive or Rotation Mode"), ("Data rate rule", "SF7 to SF10 for each Client"),
+            ("Airtime account", "spaces the Beacons"), ("Record sink", "accepts and stores records"))
     for n, (name, what) in enumerate(left):
         f.box(44, 52 + n * 88, 236, 68, [name, what], "control" if n < 3 else "green", bold=True)
     f.box(322, 52, 114, 332, ["Secure link", "sign,", "verify,", "decrypt"], "sand", bold=True)
@@ -49,135 +51,171 @@ def architecture():
     for n, name in enumerate(("Client 1", "Client 2", "Client *N*")):
         y = 52 + n * 122
         f.box(784, y, 128, 88, [name, "one SX1262"], "sand", bold=True)
-        f.box(960, y, 196, 88, ["Store and forward", "8 records in flash"], "green", bold=True)
+        f.box(960, y, 196, 88, ["Record queue", "in RAM or flash"], "green", bold=True)
         f.arrow([(960, y + 44), (912, y + 44)])
     f.text(848, 288, "· · ·", 20, SOFT, anchor="middle")
-    f.arrow([(436, 176), (760, 176)], "Beacon, Grant, ACK bitmap", at=(598, 150))
-    f.text(598, 168, "signed with ECDSA P-256, SF9", 14, SOFT, anchor="middle")
-    f.arrow([(760, 226), (436, 226)], "Request", at=(598, 202))
-    f.text(598, 219, "HMAC-SHA-256, SF9 or SF10", 14, SOFT, anchor="middle")
-    f.arrow([(760, 276), (436, 276)], "DATA", at=(598, 251))
-    f.text(598, 268, "AES-128-CCM, SF7 to SF10", 14, SOFT, anchor="middle")
-    f.text(598, 318, "One packet is on air at a time.", 16, anchor="middle")
+    f.arrow([(436, 160), (760, 160)], "Beacon: slots, SF, ACK bits", at=(598, 130))
+    f.text(598, 150, "signed with ECDSA P-256, SF9", 14, SOFT, anchor="middle")
+    f.arrow([(760, 240), (436, 240)], "DATA: record, time of the next one", at=(598, 210))
+    f.text(598, 230, "AES-128-CCM, SF7 to SF10", 14, SOFT, anchor="middle")
+    f.text(598, 300, "One packet is on air at a time.", 16, anchor="middle")
     f.save()
 
 
-def rotation():
-    groups = model.rotation_groups(8, [7] * 8)
-    sizes = [len(g) if hasattr(g, "__len__") else g for g in groups]
-    assert sizes == [3, 3, 2], sizes
-    f = Figure("rotation", 1200, 372, "Two ways to choose the group of a frame",
-               "Choice of the group for eight Clients at SF7 with 32 B payload, where three Clients fit one frame. (a) Rotation Mode takes the "
-               "next Clients of the registry. (b) Freshness Mode takes the largest sort keys *κ*_{i}. The row is an example and not a run: "
-               "Clients 2 and 5 report often. A Client that waited *R* = max(2, 2*W*) sent frames goes first.")
-    x0, wide = 190, 196
-    rows = (("(a) Rotation Mode", "control", ((1, 2, 3), (4, 5, 6), (7, 8), (1, 2, 3), (4, 5, 6))),
-            ("(b) Freshness Mode", "data", ((1, 2, 5), (2, 3, 5), (4, 5, 6), (2, 7, 8), (1, 2, 5))))
+def slots():
+    """Four frames of a small example: who gets a slot, from the rules of demand_schedule.h."""
+    f = Figure("adaptive-slots", 1200, 424, "Who gets a slot in the two modes",
+               "Example with eight Clients and four slots in a frame, not a run. A dot marks a frame before which a new sample became ready. "
+               "Filled slots carry DATA, white slots stay empty. Clients 1 and 5 report in every second frame, the others seldom. Client 7 "
+               "has no power. (a) Rotation Mode follows the registry. (b) Adaptive Mode gives the first slots to "
+               "announced samples and the free slots to the Clients that have waited longest.")
+    x0, wide = 176, 200
+    ready = {0: (1, 5), 1: (3,), 2: (1, 5, 8), 3: (2,), 4: (1, 5)}
+    f.text(20, 58, "New sample", 17)
     for n in range(5):
-        f.text(x0 + n * wide + 90, 34, "Frame *k*" + (f" + {n}" if n else ""), 17, anchor="middle")
-    for r, (name, group, frames) in enumerate(rows):
-        y = 52 + r * 132
-        f.text(20, y + 52, name, 18, bold=True)
+        f.text(x0 + n * wide + 90, 26, "Frame *k*" + (f" + {n}" if n else ""), 17, anchor="middle")
+        for m, client in enumerate(ready[n]):
+            cx = x0 + n * wide + 40 + m * 48
+            f.parts.append(f'<circle cx="{cx}" cy="52" r="5" fill="{INK}"/>')
+            f.text(cx + 9, 58, str(client), 17)
+
+    def row(y, name, frames):
+        f.text(20, y + 50, name, 17, bold=True)
+        waiting = set()
         for n, members in enumerate(frames):
+            waiting |= set(ready[n])
             x = x0 + n * wide
-            f.rect(x, y, 180, 92, "none", RULE, 1.0, "3 3")
+            f.rect(x, y, 184, 84, "none", RULE, 1.0, "3 3")
             for m, client in enumerate(members):
-                f.box(x + 9 + m * 55, y + 14, 50, 64, [f"{client}"], group, 20)
-    f.line([(x0, 316), (x0 + 5 * wide - 16, 316)], INK, 1.2, arrow=True)
-    f.text(x0, 344, "Time, 15 s for each frame", 17)
-    f.text(x0 + 5 * wide - 16, 344, "Sweep *W* = 3 frames = 45 s in (a)", 17, anchor="end")
+                used = client in waiting
+                f.box(x + 8 + m * 43, y + 12, 39, 60, [str(client)], "data" if used else "free", 19)
+                waiting.discard(client)
+        return waiting
+
+    row(84, "(a) Rotation", ((1, 2, 3, 4), (5, 6, 7, 8), (1, 2, 3, 4), (5, 6, 7, 8), (1, 2, 3, 4)))
+    left = row(190, "(b) Adaptive", ((1, 5, 2, 4), (3, 6, 7, 8), (1, 5, 8, 4), (2, 3, 6, 7), (1, 5, 4, 8)))
+    assert not left
+    f.line([(x0, 306), (x0 + 5 * wide - 16, 306)], INK, 1.2, arrow=True)
+    f.text(x0, 332, "Time, 15 s for each frame", 17)
+    for n, (group, name) in enumerate((("data", "slot with DATA"), ("free", "empty slot"))):
+        fill, edge = GROUPS[group]
+        f.rect(x0 + n * 200, 352, 26, 26, fill, edge, 1.1)
+        f.text(x0 + 34 + n * 200, 371, name, 17)
     f.save()
 
 
 def frame():
-    """The nominal slots and the reservation of one frame, from the terms of the equations and to scale."""
-    ms = lambda us: us / 1e6
-    n = len(FRAME_GROUP)
-    air = lambda size, sf: ms(model.airtime_us(size, model.Phy(sf=sf)))
-    guard, sign, req, after, before = 0.16, 0.24, 0.34, 0.58, 0.16
-    beacon, grant, ack, request = air(113 + 3 * n, 9), air(93 + 18 * n, 9), air(95 + 4 * n, 9), air(69, 9)
-    data = [air(48 + 32, sf) for sf in FRAME_GROUP]
-    events, marks, t = [], [], 0.0
-
-    def put(lane, group, name, length, hatch=False):
-        nonlocal t
-        events.append((lane, group, name, t, length, hatch))
-        t += length
-
-    put(0, "control", "Beacon", beacon)
-    t += req
-    marks.append(("Requests", t))
-    for i in range(n):
-        put(1, "green", f"{i + 1}", request)
-        t += guard
-    marks.append(("", t))
-    t += guard
-    put(0, "control", "Grant", grant)
-    t += req
-    for a in range(4):
-        marks.append((("DATA", "Retry 1", "Retry 2", "Retry 3")[a], t))
-        for i, length in enumerate(data):
-            put(1, "data", f"{i + 1}", length, a > 0)
-            t += guard
-        marks.append(("", t))
-        t += before
-        put(0, "control", "ACK", ack)
-        t += after
-    # Requests and DATA follow the actual end of the Beacon and the Grant (kAfterControlUs). The
-    # reservation also holds the latest completion of these two packets (kSignedDelayUs).
-    t += 2 * sign + model.TAIL_US / 1e6
-    budget = model.secure_budget(list(FRAME_GROUP))
-    assert abs(t - ms(budget["reserved_us"])) < 0.0015, (t, budget["reserved_us"])
-
-    packets = ms(budget["reserved_us"] - budget["guards_processing_tail_us"])
-    f = Figure("adaptive-frame", 1200, 438, "Calendar of one 15 s frame, to scale",
-               f"Calendar of one frame for three Clients at SF7, SF7 and SF8 with 32 B payload, to scale. (a) Nominal times on the single radio. "
-               f"Hatched slots are used only for DATA that did not arrive. (b) Share of each term in the reservation of {t:.3f} s. "
-               f"The packets take {packets:.3f} s with all retries. Guards, signing, verification and the tail take {t - packets:.3f} s.")
-    x0, scale = 142, 1030 / 15
+    """The calendars of wire v7 and v8 on one time axis, from the terms of the equations and to scale."""
+    x0, scale = 142, 1040 / 16.2
     X = lambda v: x0 + v * scale
-    f.text(20, 30, "(a)", 18, bold=True)
-    for y, name in ((112, "Gateway TX"), (190, "Client TX")):
-        f.text(20, y - 14, name, 17)
-        f.line([(x0, y), (X(15), y)], RULE, 0.8)
-    for lane, group, name, start, length, hatch in events:
-        y = (68, 146)[lane]
-        fill, edge = GROUPS[group]
-        f.rect(X(start), y, length * scale, 44, "#ffffff" if hatch else fill, edge, 1.1, hatch="used1" if hatch else None)
-        if lane == 0:
-            f.text(X(start + length / 2), y - 8, name, 16, anchor="middle")
-        elif group == "green":
-            f.text(X(start + length / 2), y + 28, name, 16, anchor="middle")
-    for (name, a), (_, b) in zip(marks[::2], marks[1::2]):
-        f.line([(X(a), 198), (X(a), 206), (X(b - guard), 206), (X(b - guard), 198)], SOFT, 0.9)
-        f.text(X((a + b - guard) / 2), 224, name, 16, anchor="middle")
-    f.line([(X(0), 246), (X(15), 246)], INK, 1.0)
-    for v in range(0, 16, 1):
-        f.line([(X(v), 246), (X(v), 252 if v % 5 else 256)], INK, 1.0)
+    air = lambda size, sf: model.airtime_us(size, model.Phy(sf=sf)) / 1e6
+    n = len(FRAME_GROUP)
+    old, t = [], 0.0
+
+    def put(lane, group, name, length, hatch=False, gap=0.0):
+        nonlocal t
+        old.append((lane, group, name, t, length, hatch))
+        t += length + gap
+
+    put(0, "control", "Beacon", air(113 + 3 * n, 9), gap=0.34)
+    for i in range(n):
+        put(1, "green", "", air(69, 9), gap=0.16)
+    t += 0.16
+    put(0, "control", "Grant", air(93 + 18 * n, 9), gap=0.34)
+    for a in range(4):
+        for sf in FRAME_GROUP:
+            put(1, "data", "", air(48 + 32, sf), a > 0, 0.16)
+        t += 0.16
+        put(0, "control", "ACK", air(95 + 4 * n, 9), gap=0.58)
+    t += 2 * 0.24 + model.TAIL_US / 1e6
+    budget = model.secure_budget(list(FRAME_GROUP))
+    assert abs(t - budget["reserved_us"] / 1e6) < 0.0015, (t, budget["reserved_us"])
+
+    sfs = sorted(V8_GROUP)
+    v8, m = [], len(sfs)
+    t = beacon.LAUNCH_US / 1e6
+    head = beacon.beacon_us(m, m) / 1e6
+    v8.append((0, "control", "Beacon *k*", t, head, False))
+    t += head + beacon.VERIFY_US / 1e6
+    first = {}
+    for sf in sfs:
+        first.setdefault(sf, t)
+        length = beacon.data_us(32, sf) / 1e6
+        v8.append((1, "data", "", t, length, False))
+        t += length + beacon.SLOT_GUARD_US / 1e6
+        last = t
+    t += (beacon.TAIL_US + beacon.PREPARE_US) / 1e6
+    assert abs(t - beacon.calendar_us(32, sfs) / 1e6) < 1e-6 and t <= 15
+    v8.append((0, "control", "", 15 + beacon.LAUNCH_US / 1e6, head, False))
+
+    count = {sf: sfs.count(sf) for sf in first}
+    f = Figure("adaptive-frame", 1200, 520, "Calendar of one 15 s frame in wire v7 and wire v8, to scale",
+               f"Calendar of one frame with 32 B payload, to scale. (a) The earlier wire v7 with three Clients at SF7, SF7 and SF8. Each frame has a Request, "
+               f"a Grant and four ACK packets, and hatched slots are used only for lost DATA. (b) Wire v8 with {m} Clients. The Beacon names the slots and the "
+               f"SF, and carries one ACK bit for each slot of the frame before. A lost record gets a slot in a later frame.")
+
+    def lanes(y, letter, title, events):
+        f.text(20, y + 4, letter, 18, bold=True)
+        f.text(52, y + 4, title, 18, bold=True)
+        for dy, name in ((78, "Gateway TX"), (142, "Client TX")):
+            f.text(20, y + dy - 12, name, 17)
+            f.line([(x0, y + dy), (X(16.2), y + dy)], RULE, 0.8)
+        for lane, group, name, start, length, hatch in events:
+            fill, edge = GROUPS[group]
+            top = y + (38, 102)[lane]
+            f.rect(X(start), top, length * scale, 40, "#ffffff" if hatch else fill, edge, 1.0, hatch="used1" if hatch else None)
+            if name:
+                f.text(X(start + length / 2), top - 7, name, 16, anchor="middle")
+
+    lanes(26, "(a)", "Wire v7: 3 Clients in a frame", old)
+    client = [e for e in old if e[0] == 1]
+    for i, name in enumerate(("Requests", "DATA", "Retry 1", "Retry 2", "Retry 3")):
+        part = client[i * n:(i + 1) * n]
+        f.text(X((part[0][3] + part[-1][3] + part[-1][4]) / 2), 188, name, 16, anchor="middle")
+    lanes(232, "(b)", f"Wire v8: {m} Clients in a frame", v8)
+    f.text(X(15.4), 263, "Beacon *k* + 1", 16, anchor="middle")
+    ends = list(first.values())[1:] + [last]
+    for (sf, a), b in zip(first.items(), ends):
+        b -= beacon.SLOT_GUARD_US / 1e6
+        f.line([(X(a), 382), (X(a), 390), (X(b), 390), (X(b), 382)], SOFT, 0.9)
+        f.text(X((a + b) / 2), 408, f"{count[sf]} × SF{sf}", 16, anchor="middle")
+    f.arrow([(X(ends[-1]) + 4, 354), (X(15.5), 354), (X(15.5), 314)])
+    f.text(X(15.5) + 6, 344, "ACK", 16)
+    f.line([(X(0), 436), (X(16.2), 436)], INK, 1.0)
+    for v in range(0, 17):
+        f.line([(X(v), 436), (X(v), 442 if v % 5 else 446)], INK, 1.0)
         if not v % 5:
-            f.text(X(v), 274, f"{v}", 16, anchor="middle")
-    f.text(X(12.5), 274, "Time (s)", 16, anchor="middle")
-    f.text(20, 318, "(b)", 18, bold=True)
-    parts = (("Signed control", "control", budget["gateway_control_tx_us"], None), ("Requests", "green", budget["request_tx_us"], None),
-             ("DATA", "data", budget["primary_data_tx_us"], None), ("Retries", "data", budget["retry_data_tx_us"], "used1"),
-             ("Guards, signing, verification, tail", "grey", budget["guards_processing_tail_us"], None),
-             ("Free", "free", 15_000_000 - budget["reserved_us"], None))
-    at = 0.0
-    for name, group, us, hatch in parts:
-        fill, edge = GROUPS[group]
-        length = us / 1e6
-        f.rect(X(at), 330, length * scale, 40, "#ffffff" if hatch else fill, edge, 1.1, hatch=hatch)
-        f.text(X(at + length / 2), 320, name, 16, anchor="middle")
-        f.text(X(at + length / 2), 392, f"{length:.3f} s", 16, anchor="middle")
-        at += length
-    f.text(20, 356, "Reservation", 17)
+            f.text(X(v), 464, f"{v}", 16, anchor="middle")
+    f.text(X(12.5), 464, "Time (s)", 16, anchor="middle")
+    f.line([(X(15), 270), (X(15), 436)], RULE, 0.9, "4 3")
+    f.save()
+
+
+def packets():
+    """Fields of the two packets of wire v8, widths not to scale."""
+    n = len(V8_GROUP)
+    f = Figure("adaptive-packets", 1200, 330, "Fields of the two packets of wire v8",
+               f"The two packets of wire v8, field widths not to scale. *n* slots of this frame, *m* slots of the acknowledged frame, *e* echoes for Clients "
+               f"after a boot, *L* payload bytes. With *n* = *m* = {n} and *e* = 0 the Beacon has {beacon.beacon_bytes(n, n)} B, and DATA with *L* = 32 has "
+               f"{beacon.DATA_FIXED + 32} B.")
+    rows = (("Beacon, SF9", 62, (("Header", "28 B", 110, "grey"), ("Session", "16 B", 100, "grey"), ("Period, *n*, *m*", "and ACK frame, 7 B", 170, "control"),
+                                 ("Slot table", "2*n* B: Client, SF, limit", 230, "control"), ("ACK bits", "⌈*m*/8⌉ B", 110, "control"),
+                                 ("Tag echoes", "9*e* B", 120, "green"), ("Signature", "64 B, ECDSA P-256", 180, "sand"))),
+            ("DATA, SF7 to SF10", 202, (("Header", "28 B, with confirmation bit", 260, "grey"), ("Boot number", "4 B", 130, "grey"), ("Next sample", "1 B, in frames", 170, "control"),
+                                        ("Record", "*L* B, encrypted", 250, "data"), ("Tag", "16 B, AES-CCM", 180, "sand"))))
+    for name, y, fields in rows:
+        f.text(20, y - 16, name, 18, bold=True)
+        x = 20
+        for title, size, wide, group in fields:
+            f.box(x, y, wide, 74, [title, size], group, 17, bold=True)
+            x += wide + 6
     f.save()
 
 
 def airtime():
     f = Figure("airtime", 700, 430, "Time on air against packet length",
-               "Time on air of the scheduled PHY: 125 kHz, CR 4/5, 8 preamble symbols, explicit header, CRC. Marks are the packets of a frame "
-               "with three Clients and 32 B payload. The Grant has 147 B and is not shown.")
+               "Time on air of the scheduled PHY: 125 kHz, CR 4/5, 8 preamble symbols, explicit header, CRC. Marks are DATA "
+               "with 32 B payload at each SF. The signed Beacon with 28 slots has 175 B at SF9 and takes 0.902 s.")
     x0, y0, w, h, top = 76, 372, 560, 340, 1.4
     X, Y = lambda b: x0 + b * w / 128, lambda s: y0 - s * h / top
     for v in range(0, 129, 16):
@@ -195,7 +233,7 @@ def airtime():
         d = f' stroke-dasharray="{dash}"' if dash else ""
         f.parts.append(f'<polyline points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in points)}" fill="none" stroke="{color}" stroke-width="1.6"{d}/>')
         f.text(X(128) + 8, Y(seconds(128, sf)) + 6, f"SF{sf}", 17, color, bold=True)
-    for size, sf, name in ((69, 9, "Request"), (80, 7, "DATA"), (107, 9, "ACK"), (122, 9, "Beacon")):
+    for size, sf, name in ((81, 7, "DATA"), (81, 8, "DATA"), (81, 9, "DATA"), (81, 10, "DATA")):
         f.parts.append(f'<circle cx="{X(size):.1f}" cy="{Y(seconds(size, sf)):.1f}" r="4.5" fill="#ffffff" stroke="{INK}" stroke-width="1.3"/>')
         f.text(X(size) + 2, Y(seconds(size, sf)) + 22, name, 15, anchor="middle", halo=True)
     f.line([(x0, y0 - h - 8), (x0, y0), (x0 + w, y0)], INK, 1.1)
@@ -278,7 +316,7 @@ def memory():
 
 
 def main():
-    for draw in (architecture, rotation, frame, airtime, memory):
+    for draw in (architecture, slots, frame, packets, airtime, memory):
         draw()
 
 
