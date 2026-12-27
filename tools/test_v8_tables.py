@@ -46,15 +46,17 @@ class V8TablesTest(unittest.TestCase):
                 self.assertIn(f"|{ages[cell]}|", text)
 
     def test_previous_archives(self):
-        for tag, first_seed in (("-first", 9100), ("", 9200)):
+        for tag, first_seed, label, passed, at_least_three in (
+                ("-first", 9100, "Earlier format", 26, 21), ("", 9200, "Earlier format", 26, 21),
+                ("-v3", 9300, "Younger wire v7", 52, 20)):
             with self.subTest(tag=tag):
                 stem = v8_tables.ARCHIVE / f"iteration-089-wire-v8{tag}"
                 rows = v8_tables.load(f"{stem}-runs.csv.gz")
                 self.assertEqual({key[2] for key in rows}, set(range(first_seed, first_seed + 40)))
-                self.assertTrue(any("Earlier format / Adaptive" in line for line in v8_tables.tables(rows)))
+                self.assertTrue(any(f"{label} / Adaptive" in line for line in v8_tables.tables(rows)))
                 verdicts, _, count = v8_tables.read_report(f"{stem}-report.txt")
-                self.assertEqual(verdicts["H1"], (26, 26))
-                self.assertEqual(count, 21)
+                self.assertEqual(verdicts["H1"], (passed, passed))
+                self.assertEqual(count, at_least_three)
 
     def test_verdicts_of_the_plan(self):
         page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8")

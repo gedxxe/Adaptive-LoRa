@@ -89,12 +89,12 @@ readings. The [plan](tools/v8_study.py) of the study was committed before the ru
 
 | Clients, scenario | Adaptive | Fixed TDMA | ALOHA | Younger wire v7 |
 |---|---:|---:|---:|---:|
-| 16, all on | 0.531 | 0.570 | 1.10 | 0.746 |
-| 128, all on | 0.555 | 0.706 | 2.47 | 2.62 |
-| 64, on and off | 0.781 | 0.900 | 1.64 | 2.71 |
-| 64, random reports | 1.37 | 1.41 | 2.10 | 3.17 |
-| 16, 1 %, all on | 0.726 | 0.593 | 1.17 | 8.15 |
-| 128, 1 %, all on | 1.13 | 0.728 | 2.12 | 53.3 |
+| 16, all on | 0.539 | 0.576 | 0.664 | 0.784 |
+| 128, all on | 0.553 | 0.697 | 2.00 | 2.48 |
+| 64, on and off | 0.783 | 0.904 | 1.18 | 2.54 |
+| 64, random reports | 1.37 | 1.42 | 1.69 | 3.03 |
+| 16, 1 %, all on | 0.758 | 0.603 | 0.859 | 9.19 |
+| 128, 1 %, all on | 1.07 | 0.717 | 1.74 | 51.1 |
 
 - **Against the earlier format**, in the better of its two modes, the data are younger
   in all 26 scenarios, by a factor of 1.38 to 10.2 with 16 Clients and 2.28 to 54.3 with
