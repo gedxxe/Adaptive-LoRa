@@ -7,6 +7,8 @@
 #include <cmath>
 #include <unity.h>
 #include "common/protocol/demand_schedule.h"
+#include "common/protocol/span_schedule.h"
+#include "common/radio/airtime_accountant.h"
 
 namespace adaptive_lora::test {
 struct SlotResult {
@@ -107,5 +109,120 @@ private:
     beacon_frame::Beacon body_;
     uint32_t frame_ = 0;
     bool echo_ = false;
+};
+
+class SpanScheduleReplay {
+public:
+    SpanScheduleReplay(uint16_t population, uint8_t ceiling, bool adaptiveSf,
+                       regulatory::AccessRules gatewayRules, regulatory::AccessRules clientRules)
+        : population_(population), ceiling_(ceiling), adaptiveSf_(adaptiveSf),
+          gatewayRules_(gatewayRules), clientRules_(clientRules) {}
+
+    void start(uint32_t frame, unsigned frames, unsigned entries, unsigned slots) {
+        TEST_ASSERT_EQUAL_UINT(expected_.slots, checked_);
+        namespace ss = span_schedule;
+        namespace bf = beacon_frame;
+        const bool feedback = turn_ && frame - frame_ <= UINT8_MAX;
+        ++turn_;
+        uint8_t echoes = 0;
+        for (unsigned p = 0; p < population_; ++p) echoes += echo_[p];
+        const auto limit = ss::echoLimit(demand_, population_, turn_);
+        const ss::Feedback back = feedback ? ss::Feedback{expected_.slots, openAcks_, std::min(echoes, limit)} : ss::Feedback{};
+        const auto sf = [&](uint8_t p) { return adaptiveSf_ ? demand_schedule::linkSf(links_[p], demand_[p]) : multiclient::kBaseSf; };
+        const auto rest = [&](uint8_t sf) {
+            const auto burst = bf::dataAir(ceiling_, adaptiveSf_ ? phy::maxDataSf : multiclient::kBaseSf) + kTxTimeoutUs;
+            return spacing(clientRules_, bf::dataAir(ceiling_, sf), burst);
+        };
+        const auto gap = [&](uint32_t air) -> uint32_t {
+            const auto burst = multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf) + kTxTimeoutUs;
+            return bf::airAllowed(gatewayRules_, air) ? spacing(gatewayRules_, air, burst) : UINT32_MAX;
+        };
+        const auto backlog = [&](uint8_t p) { return backlog_[p]; };
+        const auto left = uint8_t(std::min<uint64_t>(ss::kMaxFrames, uint64_t(UINT32_MAX) - frame + 1));
+        ss::Builder builder(demand_, sent_, population_, ceiling_, true, sf, rest, backlog, gap,
+                            ss::Rules{ss::kMinFrames, left});
+        builder.build(expected_, frame, turn_, back);
+        TEST_ASSERT_EQUAL_UINT(frames, expected_.frames);
+        TEST_ASSERT_EQUAL_UINT(entries, expected_.n);
+        TEST_ASSERT_EQUAL_UINT(slots, expected_.slots);
+        unsigned i = 0;
+        ss::forEachSlot(expected_, [&](const ss::Slot& slot, uint8_t offset) { slots_[i++] = {slot, offset}; });
+        frame_ = frame;
+        checked_ = openAcks_ = 0;
+        std::fill(std::begin(echo_), std::end(echo_), false);
+    }
+
+    void observe(uint32_t frame, unsigned slot, unsigned p, unsigned sf, bool spare, const SlotResult& r,
+                 bool accepts = false, bool backlog = false) {
+        namespace ss = span_schedule;
+        namespace ds = demand_schedule;
+        TEST_ASSERT_LESS_THAN_UINT(population_, p);
+        TEST_ASSERT_TRUE(frame >= frame_ && frame - frame_ < expected_.frames);
+        const bool open = slot >= ss::kSlots;
+        if (!open) {
+            TEST_ASSERT_LESS_THAN_UINT(expected_.slots, slot);
+            TEST_ASSERT_EQUAL_UINT(checked_, slot);
+            const auto& want = slots_[checked_++];
+            TEST_ASSERT_EQUAL_UINT(frame - frame_, want.offset);
+            TEST_ASSERT_EQUAL_UINT(p, want.entry.position);
+            TEST_ASSERT_EQUAL_UINT(sf, want.entry.sf);
+            if (!r.valid) TEST_ASSERT_EQUAL_INT(spare, want.entry.spare);
+        }
+        auto& demand = demand_[p];
+        if (!r.valid) {
+            if (!r.heard || spare) demand.lastTurn = turn_;
+            else {
+                const bool due = demand.knownDue() ? demand.due(frame) : demand.missed + demand.rate * float(frame - demand.lastPoll) >= 1;
+                ds::poll(demand, frame, turn_, false, true, 0);
+                if (due) sent_[p] = frame;
+            }
+            return;
+        }
+        const bool sameBoot = boots_[p] == r.boot;
+        boots_[p] = r.boot;
+        if (adaptiveSf_ && std::isfinite(r.snr))
+            ds::linkAnswer(links_[p], r.snr, sf, demand.duePolls, sameBoot,
+                           ss::timeIsFree(expected_.complete, expected_.frames), ss::kLink);
+        backlog_[p] = backlog;
+        sent_[p] = frame;
+        const bool sameStream = r.stream && r.stream == streams_[p];
+        const bool backfill = demand.delivered() && ((sameStream && uint16_t(r.record - demand.record) >= 0x8000)
+                                                    || (r.stream && r.stream < streams_[p]));
+        ds::poll(demand, frame, turn_, true, true, accepts ? r.next : r.confirmed ? uint8_t(1) : ds::kNoHint);
+        if (accepts && (!open || openAcks_ < ss::kOpenAcks)) {
+            if (open) ++openAcks_;
+            echo_[p] = echo_[p] || !r.confirmed;
+        }
+        if (r.fresh && !backfill) {
+            ds::sample(demand, frame, r.record, sameStream, true);
+            if (r.stream) streams_[p] = r.stream;
+        }
+    }
+
+private:
+    static uint32_t spacing(const regulatory::AccessRules& rules, uint32_t air, uint32_t burst) {
+        const auto forRule = [&](regulatory::AccessRule rule) {
+            if (!rule.active()) return uint64_t{1};
+            const auto window = AirtimeAccountant::refillWindow(rule, burst);
+            return demand_schedule::Pacer::spacingFrames(air, window ? window : rule.windowUs, rule.limitUs,
+                window ? burst : kTxTimeoutUs, span_schedule::kFrameUs);
+        };
+        return uint32_t(std::min<uint64_t>(UINT32_MAX, std::max(forRule(rules.duty), forRule(rules.dwell))));
+    }
+
+    const uint16_t population_;
+    const uint8_t ceiling_;
+    const bool adaptiveSf_;
+    const regulatory::AccessRules gatewayRules_, clientRules_;
+    demand_schedule::Client demand_[multiclient::kPopulationLimit]{};
+    demand_schedule::Link links_[multiclient::kPopulationLimit]{};
+    uint32_t sent_[multiclient::kPopulationLimit]{}, boots_[multiclient::kPopulationLimit]{}, streams_[multiclient::kPopulationLimit]{};
+    bool backlog_[multiclient::kPopulationLimit]{}, echo_[multiclient::kPopulationLimit]{};
+    span_schedule::Table expected_;
+    struct ExpandedSlot { span_schedule::Slot entry; uint8_t offset; } slots_[span_schedule::kSlots]{};
+    uint32_t frame_ = 0;
+    uint16_t turn_ = 0;
+    unsigned checked_ = 0;
+    uint8_t openAcks_ = 0;
 };
 }  // namespace adaptive_lora::test
