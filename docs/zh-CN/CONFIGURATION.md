@@ -379,6 +379,7 @@ flowchart TD
 | 每个跨度的最大帧数（自适应模式） | 32 | `kMaxFrames` |
 | 每个 Beacon 的最大表项数 | 64 | `kMaxEntries` |
 | 每个跨度的最大表内时隙数 | 128 | `kMaxSlots` |
+| 每个客户端最多保留的 DATA 尝试数 | 64 | `secure_link.h` 中的 `SpanAttempts` |
 | 时隙的启动时间、SF 切换提前量和时钟保护 | 60 ms、20 ms 和 48 ms | `multiclient_protocol.h`、`span_schedule.h` |
 | 加密时间 | DATA 40 ms，签名 200 ms，验签 300 ms | `secure_wire.h` |
 | 交付应用 | 20 ms | `beacon_frame.h` |

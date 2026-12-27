@@ -95,13 +95,23 @@ IEC 62443-4-2、IEC 62443-3-3 和 ETSI EN 303 645 仅用作议题清单。项目
 
 证据来自模块测试或 `HOST_SM`，适用于测试用例和上述假设。完整实现和用例见[英文追踪表](../en/THREAT_MODEL.md#security-requirements-traceability)。
 
-| 编号 | 要求 |
-|---|---|
-| SR1–SR3 | 校验签名和时隙表。DATA 只在指定客户端密钥下被接受。确认只作用于客户端自上次 Beacon 后的对应尝试。 |
-| SR4–SR7 | 首次使用前保存启动号。密钥与 nonce 对不用于两个明文。检查重放、跨复位会话下限和计数器回绕。 |
-| SR8–SR10 | 熵异常、记录或配置无效时保持射频关闭。解析器拒绝畸形内容或无损解码。 |
-| SR11–SR13 | 诊断日志不含密钥或载荷。安装器检查代次、吊销和镜像完整性。队列、空口时间和会话退避受限。 |
-| SR14–SR15 | 客户端密钥独立且与角色及 ID 绑定。控制台不能写入凭据，输入行长度受限。 |
+| 编号 | 要求 | 实现与检查 |
+|---|---|---|
+| SR1 | 客户端只接受本代次网关签名且日历有效的 Beacon | `inspectSpan`、`validCalendar`。见 `test_beacon_frame_v9` 和 `v9_span_envelope_and_open_data_authenticate`。 |
+| SR2 | 网关只接受发件客户端密钥下加密且经认证的 DATA | `inspectSpanData`、`openSpanData`。见 `test_wire_v9_security` 及 CCM、HKDF 已知答案测试。 |
+| SR3 | 确认只作用于客户端自上次 Beacon 后的对应发送 | `SpanAttempt::acknowledged`、`ack_binds_span_count_slot_session_and_confirmation_at_tx`。 |
+| SR4 | 同一 CCM 密钥和 nonce 对只覆盖一个明文，首次使用前保存启动号 | `allocateClientBoot`、`newBoot`、`sealSpanData`。测试计数器写入后断电及启动号耗尽。 |
+| SR5 | 会话内重放被拒绝，或时隙偏差受 TH2 限制 | `receiveBeacon`、`receiveData`。见 `test_wire_v9_pair` 和 `test_delivery`。 |
+| SR6 | 客户端保存确认下限后，复位也会拒绝更早的网关会话 | `confirmSession`、`inspectSpan`。见 `client_session_floor_survives_a_reset`。 |
+| SR7 | 计数器不因回绕而复用 | 帧号用尽后启动新会话，会话号用尽后拒绝启动。见 `gateway_renews_epoch_before_frame_wrap`。 |
+| SR8 | 熵源卡住或有偏置时射频保持关闭 | 启动熵检查。见 `stuck_or_biased_entropy_keeps_the_radio_off`。 |
+| SR9 | 凭据或 RF 配置缺失、损坏时射频关闭。网关会话号不可读或用尽时网关不发送 | `SecureLink::load`、`validateConfig`、`newBoot` 和失败关闭测试。 |
+| SR10 | 解析器拒绝畸形输入，或无损解码 | `test_fuzz`、`test_beacon_frame_v9`、`fuzz_span_beacon`、`fuzz_span_data`，以及角色记录、凭据和控制台的模糊测试。 |
+| SR11 | 诊断日志不含密钥或载荷，样本走独立的应用输出 | `SerialLogger`、`secure_logs_carry_no_payload_or_credential_bytes`。 |
+| SR12 | 无显式选项时，安装器拒绝旧代次或已吊销的客户端。镜像必须与清单相符 | `secure_provision.py`、`install_secure_nvs.py` 的沿革和清单检查及其测试。 |
+| SR13 | 队列、空口时间和验签前检查受所述限制 | 固定容量、空口时间账户、头部检查和会话退避。见 `test_delivery` 和 `test_fault_injection`。 |
+| SR14 | 每个客户端密钥独立生成，并绑定其角色及 ID | `test_matching_credentials_bound_to_role_and_revocation`。 |
+| SR15 | 控制台不能写凭据，输入行不得超过上限 | `ProvisioningConsole`、`FirmwareRuntime` 和主机控制台测试。 |
 
 <a name="esp32-s3-platform-security"></a>
 
@@ -109,6 +119,14 @@ IEC 62443-4-2、IEC 62443-3-3 和 ETSI EN 303 645 仅用作议题清单。项目
 
 研究镜像关闭 Secure Boot、闪存和 NVS 加密、回滚保护以及 JTAG 和下载模式的永久禁用功能（ADR-074）。
 这些功能需要 eFuse 或安全启动支持。本项目不写 eFuse。检测到 Secure Boot、安全下载或闪存加密时，安装器停止。
+
+| 芯片功能 | 对应机制 |
+|---|---|
+| Secure Boot v2 | RSA-3072，三个密钥摘要 |
+| 闪存加密 | XTS-AES-128 或 256 |
+| NVS 加密 | eFuse HMAC 密钥或闪存加密 |
+| 回滚防护 | eFuse 中的 `secure_version` |
+| 禁用 JTAG 和下载模式 | eFuse 位 |
 
 Mbed TLS 使用 AES、SHA 和大数硬件。固件替换预编译 SDK 的闪存转储函数，若 SDK 的原始写入函数仍参与链接，构建失败。
 

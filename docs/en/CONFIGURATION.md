@@ -397,6 +397,7 @@ rules. [Repository map](../agents/REPO_MAP.md#firmware)
 | Maximum frames per span (Adaptive Mode) | 32 | `kMaxFrames` |
 | Maximum entries per Beacon | 64 | `kMaxEntries` |
 | Maximum table slots per span | 128 | `kMaxSlots` |
+| DATA attempts retained per Client | 64 | `SpanAttempts` in `secure_link.h` |
 | Launch time, retune lead and clock guard of a slot | 60 ms, 20 ms and 48 ms | `multiclient_protocol.h`, `span_schedule.h` |
 | Crypto allowances | 40 ms for DATA, 200 ms signing, 300 ms verification | `secure_wire.h` |
 | Hand-over to the application | 20 ms | `beacon_frame.h` |

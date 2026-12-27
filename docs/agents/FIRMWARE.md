@@ -79,7 +79,8 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
 - An ACK means sink acceptance or a known duplicate. Match every attempt since the
   last heard Beacon before using the new table. Require a tag echo for each
   unconfirmed attempt. A Beacon has room for at most six.
-- Send a record at most once between two heard Beacons, and seal one DATA for each frame.
+- Send a record at most once between two heard Beacons, and seal at most one DATA for each frame. The Client keeps up to 64 outcomes
+  pending feedback in `SpanAttempts`, including attempts in reserved slots.
 - The namespace `beacon_frame::v9` in `beacon_frame.*` is the wire of the firmware. The rest of the file is
   wire v8, a reference of the engine, and shared parts such as `slotUs()`. For a wire change
   update the fixed vectors and refusal tests of `test_beacon_frame_v9`.
