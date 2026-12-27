@@ -14,9 +14,9 @@ measurement on boards or in the field.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `8` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`, commit `ee1f6ce`: 50,912 B static RAM, 458,840 B flash. `heltec_rotation`: the same RAM, 458,836 B flash. [Build](../../logs/build/iteration-089-build.log) |
-| Native tests | Commit `0b2b33a`, macOS arm64. Adaptive Mode 429/429 and the 128-Client suite 18/18. [Log](../../logs/test/iteration-089-native.log) Rotation Mode 429/429 and 18/18. [Log](../../logs/test/iteration-089-native-rotation.log) |
-| Python tests | Commit `c69e585`, Python 3.11.18: 343/343. [Log](../../logs/test/iteration-089-python.log) |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `ee1f6ce`: 50,912 B static RAM, 458,840 B flash. `heltec_rotation`: the same RAM, 458,836 B flash. Older than the last changes in `src/`, a new build is pending. [Build](../../logs/build/iteration-089-build.log) |
+| Native tests | Commit `0b2b33a`, macOS arm64. Adaptive Mode 429/429 and the 128-Client suite 18/18. [Log](../../logs/test/iteration-089-native.log) Rotation Mode 429/429 and 18/18. [Log](../../logs/test/iteration-089-native-rotation.log) Older than the last changes in `src/` and `test/`, a new run is pending. |
+| Python tests | Commit `c69e585`, Python 3.11.18: 343/343. [Log](../../logs/test/iteration-089-python.log) Older than the last changes in `tools/`, a new run is pending. |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
@@ -79,9 +79,9 @@ test covers. Numbers that are missing belonged to earlier wire versions.
 | R14 | No heap or `String` in hot paths, bounded parsing and logging | `provisioning_console.*`, `serial_logger.*` | `test_provisioning_console`, `test_serial_logger`, inspection | Heap and stack (B2) |
 | R15 | A loop that stops for 5 s resets the board. Setup cannot cause that reset. | `firmware_runtime.cpp` | `loop_watchdog_starts_after_setup_even_when_the_radio_fails` | The reset (B6) |
 | R16 | Display work runs only in windows without a radio slot, with a budget for each step | `oled_status_display.*`, `multiclient_link.cpp` | `test_oled_power_reset_then_bus_and_bounded_changed_pages` | Not tested: the windows of both roles, the stop after a step over 10 ms. Duration of a step (B3) |
-| R17 | The SF follows the SNR of DATA, corrected by losses that a later answer of the same boot proves. A frame with spare time weighs a loss more. | `demand_schedule.h`, `multiclient_link.cpp` | `firmware_follows_the_model_rule_and_the_bound_over_many_frames` | Thresholds (H27) |
+| R17 | The SF follows the SNR of DATA, corrected by unanswered due polls that DATA of the same boot follows. A frame with spare time weighs a loss more. | `demand_schedule.h`, `multiclient_link.cpp` | `firmware_follows_the_model_rule_and_the_bound_over_many_frames` | Thresholds (H27) |
 | R18 | A slot that the Gateway did not listen to is no evidence of loss | `multiclient_link.cpp` | `late_rearm_after_an_early_packet_is_not_an_unanswered_poll` | The replay also covers the rule, and `V8_SLOT` prints `not_heard`. |
-| R19 | The Client takes the newest record at its slot, also one that is younger than the Beacon. Without a record it stays silent. | `multiclient_link.cpp`, `payload_queue.*` | `record_made_after_the_beacon_uses_its_slot`, `empty_payload_is_refused_and_a_backlog_asks_for_the_next_frame` | |
+| R19 | The Client takes the record at the head of its queue at its slot, also one that is younger than the Beacon. Without a record it stays silent. | `multiclient_link.cpp`, `payload_queue.*` | `record_made_after_the_beacon_uses_its_slot`, `empty_payload_is_refused_and_a_backlog_asks_for_the_next_frame` | |
 | R20 | The hint counts frames from the start of the Beacon to the next sample. More waiting records give 1. | `demand_schedule.h`, `payload_port.h` | `hint_counts_from_the_beacon_start` | Drift (B10) |
 | R21 | Every stationary Client delivers after a Gateway start, SF10 included | `demand_schedule.h` | `stationary_128_client_registry_reaches_every_client`, `long_stationary_sweep_reaches_every_client` | First-delivery time (B4) |
 | R22, R29, R42 | Offline credentials. The tools refuse ambiguous JSON, missing site inputs, changed images, foreign generations and revoked Clients. | `tools/secure_provision.py`, `tools/install_secure_nvs.py` | `test_secure_provision.py` | B9 |

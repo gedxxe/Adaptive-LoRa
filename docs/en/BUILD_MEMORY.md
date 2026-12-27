@@ -362,3 +362,15 @@ were 436 and 472 s. The Beacon-gated control gave 609 s.
 [Report](../../logs/test/iteration-089-wire-v8-v3-report.txt) ·
 [Rows](../../logs/test/iteration-089-wire-v8-v3-runs.csv.gz). Board timing
 and delivery are NOT MEASURED.
+
+### 2026-12-27. Review rounds
+
+Two waves of reviews of `a935136` and `2c6f6ce` found the faults ERR-172 to ERR-196 and,
+in the bench tools, the display and the console, ERR-205 to ERR-209. The
+[error log](ERROR_LOG.md) names the fix and the test of each one.
+
+Correction of the evidence list above: its sentence that no file in `src/`, `include/` or
+`test/` changed between the evidence commits is wrong. Between `ee1f6ce` and `c69e585`, 17
+of these files changed, and more changed in the reviews. The sizes and test counts above
+are true for the commits that they name and not for the current source. The new
+build and the new complete runs are pending.

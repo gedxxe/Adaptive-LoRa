@@ -13,7 +13,7 @@ protects and what stays open. Read
 | Other wire and schedule revisions | No. Upgrade the Gateway and Clients together. |
 
 An alpha release can change the packet, record or credential format. Every
-board of a network must run the same release and build options.
+board of a network must run the same release.
 
 ## Report a vulnerability
 

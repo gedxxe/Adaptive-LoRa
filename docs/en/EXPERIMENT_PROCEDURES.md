@@ -81,9 +81,11 @@ often does each mode serve the live Client?
 | Conformance | Every slot table of an Adaptive Mode run equals the table that the host code computes from the logged results of the frames before |
 | Stop | After four valid pairs. A run is invalid after an unplanned reset, lost log lines or a wrong setting, judged before the result is computed. Repeat it once and report both. |
 
-1. Provision a [new network](BENCH_RUNBOOK.md#provision-a-new-network) with
-   `clients` 64. Install only `gateway-1.bin` and `client-2.bin`, and keep the other
-   images private.
+1. Boards that ran the pair test keep credentials and samples, and refuse the images of a
+   new network. Follow [Change the power](BENCH_RUNBOOK.md#change-the-power) with
+   `clients` 64 as the change, or as one more change beside the power. New boards get a
+   [new network](BENCH_RUNBOOK.md#provision-a-new-network) with `clients` 64. Install only
+   `gateway-1.bin` and `client-2.bin`, and keep the other images private.
 2. Flash the Gateway with the image of the run. The Client keeps the default
    image. Check `scheduler` and `registered_count=64` in `SCHEDULE_CONFIG`.
 3. Start the capture, then press RESET on the Client and on the Gateway, so that the
@@ -110,8 +112,10 @@ often does each mode serve the live Client?
    ```
 
 6. In one more Adaptive Mode run switch the Client off for 40 min and on again.
-   Record from the log the slots that it got while it was off, and the time from its
-   BOOT to the first accepted DATA.
+   The capture goes on [without its port](BENCH_RUNBOOK.md#save-the-results).
+   Record from the Gateway log the slots that it got while it was off, and from both logs the
+   time from its BOOT to the first accepted DATA. At 1 % this time contains its own wait of
+   61 min.
 
 The acceptance scorer is not for these runs, because it needs a log of every
 registered Client.
@@ -414,7 +418,7 @@ board and report failed and unfinished trials too.
 | A1 | `watchdog_resets`, `first_hold_boot`, `initial_hold_ms`, `final_hold_ms`, `max_console_ms`, `hold_to_init_ms` | Three BOOT lines with `reset=watchdog`. Send `health` during the third hold. Console time from request to answer. Hold time from `RESTART_HOLD` to `RADIO_INIT` on the board clock. |
 | A2 | `initial_init_failures`, `initial_restart_failures`, `last_initial_restart_ms`, `degraded_states`, `degraded_probes`, `min_probe_gap_ms`, `watchdog_resets` | `RADIO_INIT` and `RADIO_RESTART` lines while the fault stays on, until at least two attempts in `RADIO_DEGRADED`. Take `last_initial_restart_ms` from `RADIO_INIT` to the third `RADIO_RESTART` on the board clock. |
 | A3 | `gateway_cuts`, `offered_records`, `missing_records`, `unexpected_records`, `duplicate_stores`, `store_errors` | Compare the list of offered measurement IDs with the stored ones over all ten cuts. `store_errors` from the Client `QUEUE` line before each reset. |
-| A4 | `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `starts_after_link_lost`, `clients_without_recovery` | Time of the power cut and return. Send `health` to each Client near 135 s. Count `result=started` lines before the return. |
+| A4 | `beacon_spacing_ms`, `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `starts_after_link_lost`, `clients_without_recovery` | Last Beacon spacing before the cut, from `V8_BEACON_TX`. Time of the power cut and return. The limit is three spacings, at least 120 s, plus 15 s: send `health` to each Client then and keep the outage longer. At 75 s that is 240 s, at 135 s 420 s. Count `result=started` lines before the return. |
 | A5 | `registered_clients`, `turns_to_unreachable`, `wrong_unreachable_ids`, `other_client_deliveries` | Count the `V8_SLOT` lines of the removed Client and read `first_unreachable` |
 | A6 | `worst_sink_us` | Gateway `DELIVERY` line under the real load |
 | A7 | `healthy_seconds`, `history_write_delta`, `log_drop_delta`, `in_run_boots` | `status` at the start and at the end, and every BOOT line between them |

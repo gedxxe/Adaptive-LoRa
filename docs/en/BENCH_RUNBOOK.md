@@ -45,6 +45,10 @@ frame every 75 s with a few Clients. [Why](#what-a-duty-cycle-limited-test-looks
    python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
    ```
 
+   If your Linux has no `python3.11` package, as Ubuntu 24.04, install
+   [uv](https://docs.astral.sh/uv/getting-started/installation/) and replace the third line by
+   `uv venv --seed --python 3.11 .pio/host-venv && . .pio/host-venv/bin/activate`.
+
    Windows PowerShell:
 
    ```powershell
@@ -339,8 +343,9 @@ Do not score this run: it contains the resets. For the scored runs see
 
 `probe` queues one extra test sample on the Client and answers
 `SECURE_PROBE` with `result=queued`. `busy` means that the radio or a mode
-change blocks the flash write: try again. `queue_full` is normal while the
-Client waits for airtime. A Client with an application instead of test
+change blocks the flash write: try again. `queue_full` is the normal answer of a
+Client with test samples, also on a working link: it makes a sample every 3 s and
+sends one for each Beacon. A Client with an application instead of test
 samples uses `"workload": "application"` and shows `auto_sample=0`.
 
 ### Read the display
@@ -348,7 +353,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 | Display | Meaning |
 |---|---|
 | `SYNC` / `SEARCH` | Beacons arrive at the spacing that the Client has seen / none yet, or Beacons are missing. This holds at 1 % too. |
-| `LAST WAIT` / `LAST STALE` | Nothing verified from the other side yet / the last packet is at least two periods of the other side old. A Client takes the Beacon spacing that it last saw as the period. |
+| `LAST WAIT` / `LAST STALE` | Nothing verified from the other side yet / the last verified packet is at least two Beacon spacings old. Each board takes the last spacing that it sent or saw, so on a working link at 1 % neither shows it. On the Gateway it is also normal when every Client reports more rarely than that. |
 | `GROUP WAIT` with `SYNC` | The current frame has no slot for this Client |
 | `TX SF8` | SF of the last DATA sent. It stays after a loss of contact. |
 | `ACKED DATA SF8` | SF of the last DATA that the Gateway confirmed |
@@ -370,7 +375,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 | `RADIO FAULT`, `RADIO_INIT` with `result=failed` | USB power, board variant. Keep the `code` value. |
 | Client stays on `SEARCH` although the Gateway logs `V8_BEACON_TX` with `result=started` | Same frequency and `generation`, antenna, distance |
 | `APP MISSING`, `APP UNKNOWN` or `SESS HOLD` | Compare both logs by Gateway session and `frame_id`. `V8_SLOT` with `outcome=silent` means that the Gateway received no valid DATA: check in the Client log whether it sent. With `received` the Gateway has the DATA: `app_result` and `client_ack` tell a refusal by the application from a lost acknowledgment. |
-| `security_launch_late` / `radio_launch_late` | The send slot was missed: signing took too long / the radio was not ready. Not a radio loss. Keep the log. If it repeats, stop. |
+| `security_launch_late` / `radio_launch_late` | The send slot was missed: the encryption of DATA took too long / the radio was not ready. Not a radio loss. Keep the log. If it repeats, stop. |
 
 ## Run the field test
 
@@ -563,7 +568,14 @@ python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private
 
 The capture stores the raw serial bytes of each board, a time journal and
 `capture.json` with checksums. It sends `status` at the start, and `health` and then
-`status` at the end. A capture that you stop with Ctrl+C has no final lines. Do not edit or rename these files. Add the filled
+`status` at the end. A capture that you stop with Ctrl+C has no final lines, and
+the joining tool leaves out a last line that is cut.
+
+If a board loses its USB power, its port closes. The capture goes on with the other
+boards and opens the port again when the board is back. Use the same USB socket and
+check that the port name is the same. `gaps` in `capture.json` holds the times. If the port
+closed in the middle of a line, the capture ends that line with `,capture=cut`. Such a run
+can be joined and read, but not scored. Do not edit or rename these files. Add the filled
 [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) with the image hash.
 
 `frames.csv` has one row for each slot that the Gateway gave:
