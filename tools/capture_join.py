@@ -233,7 +233,7 @@ def main(argv=None):
     gateway = args.capture / "gateway.log"
     if not gateway.is_file():
         parser.exit(1, "The capture directory has no gateway.log.\n")
-    clients = sorted(args.capture.glob("client*.log"))
+    clients = sorted(args.capture.glob("client*.log"), key=lambda path: (len(path.stem), path.stem))
     try:
         rows = join(args.capture.name, complete_lines(gateway), [complete_lines(path) for path in clients])
     except (OSError, ValueError, KeyError) as error:

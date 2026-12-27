@@ -33,10 +33,15 @@ struct Fixture {
         logs[0] += "event=SCHEDULE_CONFIG,period_us=" + std::to_string(beacon_frame::v9::kFrameUs) +
                    ",registered_count=" + std::to_string(clients) +
                    ",payload_ceiling_bytes=" + std::to_string(kDefaultPayloadCeiling) + ",scheduler=" + scheduleModeName(rule) + "\n";
-        net.serialCapture = [&](size_t node, const std::string& bytes) {
-            logs[node] += bytes;
+        net.serialCapture = [&](size_t node, const std::string& bytes) { logs[node] += bytes; };
+    }
+
+    void tick() {
+        const auto at = net.now;
+        net.tick();
+        for (size_t node = 0; node < net.size(); ++node) {
             auto& radio = net.node(node).radio;
-            if (!radio.transmitting() || radio.lastTxStartedAt != net.now) return;
+            if (!radio.transmitting() || radio.lastTxStartedAt != at) continue;
             const auto* wire = radio.lastTx.bytes;
             const auto type = MessageType(wire[3]);
             const char* event = nullptr;
@@ -50,10 +55,10 @@ struct Fixture {
             std::snprintf(row, sizeof(row), "%s,%u,%s,%lu,%u,%lu,%lu,%lu\n", streamName(node).c_str(),
                           ++starts[node], event, static_cast<unsigned long>(get32(wire + 16)),
                           unsigned(wire[20]), static_cast<unsigned long>(radio.lastTxDeadline - window),
-                          static_cast<unsigned long>(net.now),
-                          static_cast<unsigned long>(net.now + airAtSf(radio.lastTx.length, radio.sf)));
+                          static_cast<unsigned long>(at),
+                          static_cast<unsigned long>(at + airAtSf(radio.lastTx.length, radio.sf)));
             timing += row;
-        };
+        }
     }
 
     static SinkResult receive(void* context, const PayloadDelivery& packet) {
@@ -80,7 +85,7 @@ struct Fixture {
                 put16(record + 4, ++records);
                 TEST_ASSERT_TRUE(port.submit(record, sizeof(record)) == SubmitResult::QUEUED);
             }
-            net.tick();
+            tick();
         }
     }
 
@@ -98,7 +103,7 @@ struct Fixture {
                 }
                 TEST_ASSERT_TRUE(port.submit(kept, sizeof(kept)) == SubmitResult::QUEUED);
             }
-            net.tick();
+            tick();
         }
     }
 
