@@ -64,12 +64,12 @@ others are NOT MEASURED.
 | M4 Acknowledgment and repeated records, M6 recovery | B4 |
 | M5 SF adaptation | B4 with matched runs |
 | M7 Moxon antenna | A measured antenna comparison |
-| M8 Many Clients | B4 with 4 and 8 Clients, then H2 |
+| M8 Many Clients | B4 with 4 and 8 Clients, then B13 |
 
 ## Open work
 
 Remove an item when it is done and never reuse its number. B5 is part of B4,
-H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, TD9 was accepted: the long-run tests are slow.
+H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`), TD9 was accepted: the long-run tests are slow.
 
 ### On boards
 
@@ -128,8 +128,8 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   pairs the smallest two-sided p of the signed-rank test is 0.25.
   [Steps](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
 - **B14. Conformance of the schedule with two boards.** The board chooses the slots
-  and SFs that the host code chooses from the same poll results. After B1, and only
-  when H30 is done.
+  and SFs that the host code chooses from the same poll results. After B1: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
+  pio test -e native -f test_schedule_replay`.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 
 ### On the host
@@ -151,10 +151,7 @@ belong to the owner.
 - **H28. SF after a Gateway restart (TD6).** Every Client starts again at SF9.
   Measure the first delivery in B4. Then model whether saving the SF shortens it.
   Needs an ADR.
-- **H30. Replay for the conformance test.** A script that feeds the logged slot
-  results to the schedule of `src/` and compares every slot table, with a host
-  test. First check that the serial log holds every input.
-- **H31. Tests that wire v7 lost or never had (TD18, R16, R33).** Port the display
+- **H31. Tests that are missing (TD18, R16, R18, R33).** Port the display
   tests of `v0.2.0-alpha.7`. Add tests for the refusal in `setup()`, the Client
   display windows and the stop after a display step over 10 ms.
 - **H32. Shorter guards.** After B2 and B3: replace the time budgets of the calendar

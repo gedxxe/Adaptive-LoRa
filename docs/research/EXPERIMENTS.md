@@ -23,7 +23,7 @@ g++ -std=c++17 -O2 -Iinclude -Isrc -o .pio/engine/lora_experiment \
 python -m tools.v8_study .pio/engine/lora_experiment --out .pio/exp/089 --jobs 4
 ```
 
-The archived run used commit `8554b9e`, Apple clang 21 and seeds 9100 to 9139. The [head of its report](../../logs/test/iteration-089-wire-v8-report.txt) names every arm and scenario. `--test-seeds` runs three other seeds in one minute.
+The archived run used commit `658f3eb`, Apple clang 21 and seeds 9200 to 9239. The [head of its report](../../logs/test/iteration-089-wire-v8-report.txt) names every arm and scenario. The first run of the plan, commit `8554b9e` with seeds 9100 to 9139, is kept as `iteration-089-wire-v8-first-runs.csv.gz` with its [report](../../logs/test/iteration-089-wire-v8-first-report.txt). `--test-seeds` runs three other seeds in one minute.
 
 In the archive `age/T` is the mean normalized age with a reset at power-on, `unreset/T` the same without the reset, `age_s` the age in seconds, `over_2T` the share of powered time above two periods, and `return_s` the mean time from power-on to the next delivery.
 

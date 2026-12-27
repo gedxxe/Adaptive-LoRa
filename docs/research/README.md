@@ -21,9 +21,9 @@ With 32 B of payload a frame holds 32, 32, 21 or 13 Clients at SF7 to SF10, wher
 the earlier format of this project held 3, 2, 2 or 1 (calculated). In a planned
 simulation study with 26 scenarios and 40 seeds the mean age of the data was lower
 than with the earlier format in every scenario, by a factor of 1.6 to 13 with 16
-Clients and 2.2 to 76 with 64 or 128 Clients (95 % lower bound at least 3 in 21). A
-fixed calendar that knows the best SF of each link was 5 to 41 % older in most
-scenarios, equal with random reports, and 2 to 3 % younger with 16 Clients at a
+Clients and 2.2 to 73 with 64 or 128 Clients (95 % lower bound at least 3 in 21). A
+fixed calendar that knows the best SF of each link was 5 to 42 % older in most
+scenarios, 0.4 % younger with random reports, and 2 % younger with 16 Clients at a
 limit of 1 %. Three of the six planned hypotheses failed, in one or two scenarios
 each. Performance on air is NOT MEASURED.
 
@@ -71,7 +71,7 @@ should improve, and test that against alternatives. The outcome is the age of th
 data at the Gateway in reporting periods ([Section 4](#objective)).
 
 | | Question | Not supported when | Evidence needed |
-|---|---|---|---|
+|---|---:|---:|---:|
 | RQ1 | How many Clients can one half-duplex radio serve in a frame if control is reduced to one packet? | The firmware needs more time than the calendar reserves | `ANALYTICAL`, then `BENCH` |
 | RQ2 | Does the adaptive schedule keep the data younger than the earlier format, a fixed TDMA calendar and ALOHA? | Hypotheses `H1` to `H4` of the plan fail | `MODEL`, then `FIELD` |
 | RQ3 | What do the announced sample time, the spacing of the Beacons and the SF rule each contribute? | Hypotheses `H5` and `H6` fail | `MODEL` |
@@ -114,7 +114,7 @@ control [20]. We found no work that joins them in a LoRa network with one radio 
 the gateway. The search was targeted and not a systematic review.
 
 | Work | One radio at the gateway | Who gets a slot | SF | Acknowledgment | Protected schedule | Measured on air |
-|---|---|---|---|---|---|---|
+|---|---|---:|---:|---:|---:|---:|
 | Ngo et al. [13] | Yes | Every node, fixed | Fixed | None found | Yes | Yes, 3 nodes |
 | Coutinho et al. [14] | Yes | Every node, fixed | From the SNR margin | Every few packets, no repeat | None found | Prototype |
 | Piyare et al. [15] | Yes | Every woken node | Fixed | None | None found | Yes, 9 nodes |
@@ -200,8 +200,8 @@ T_{\mathrm{cal}}(\mathcal{S})=T_{\mathrm{B}}(n,m,e)+\sum_{i\in\mathcal{S}}\tau_i
 $`T_{\mathrm{B}}`$ and $`T_{\mathrm{D}}`$ are the airtimes of the two packets at
 125 kHz and coding rate 4/5. The 140 ms cover the launch window, decryption, the
 hand-over to the application and the change of the radio settings.
-$`T_0=940`$ ms holds the launch window of the Beacon, 360 ms for the Clients to
-check the signature, 300 ms at the end and 220 ms to sign the next Beacon. The
+$`T_0=1020`$ ms holds the 60 ms launch window of the Beacon, 340 ms for the
+Clients to check the signature, 400 ms at the end and 220 ms to sign the next Beacon. The
 time budgets are taken from the firmware and are NOT MEASURED on a board.
 
 ![One frame of the earlier format with 3 Clients and one of wire v8 with 28 Clients, to scale](figures/adaptive-frame.svg)
@@ -226,7 +226,7 @@ Table 1 follows from (1) and (2) with 32 B of payload (`ANALYTICAL`,
 
 **Table 1.** Slots and capacity of one frame.
 
-A frame with 28 Clients (11, 9, 5 and 3 at SF7 to SF10) needs 14.597 s. Its
+A frame with 28 Clients (11, 9, 5 and 3 at SF7 to SF10) needs 14.677 s. Its
 Beacon has 175 B and takes 902 ms, or 32 ms for each Client. The earlier format
 used 3.713 s of Gateway airtime for three Clients.
 
@@ -333,7 +333,7 @@ the selection.
 
 **Proposition.** Let a slot at SF10 with the largest payload limit be the longest
 slot, let $`c`$ such slots fit a frame together with the largest acknowledgment
-field, and let $`W=\lceil N/c\rceil`$. In a Gateway session with $`N`$ registered
+field and one tag echo, and let $`W=\lceil N/c\rceil`$. In a Gateway session with $`N`$ registered
 Clients, every Client gets a slot at least once in $`2W`$ sent frames.
 
 *Proof.* A Client that has waited $`W+1`$ sent frames is in the first group, which
@@ -417,10 +417,16 @@ model](../en/THREAT_MODEL.md)
 
 ## 7. Experimental design
 
-The [plan](../../tools/v8_study.py) was committed at `8554b9e`, before the run
+The [plan](../../tools/v8_study.py) was committed at `658f3eb`, before the run
 with its seeds. It fixes scenarios, arms, outcome, tests and margins. The runs
 used a clean checkout of that commit. All results in Section 8 have the class
 `MODEL`.
+
+This is the second run of the plan. The [first](../../logs/test/iteration-089-wire-v8-first-report.txt)
+used seeds 9100 to 9139, a frame with 80 ms less fixed time, and the time at which a
+sample was taken, which a DATA packet does not carry. The model was then aligned with
+the firmware, which counts the age of a record from its reception and keeps room
+for one tag echo, and run again with new seeds. Both runs give the same six verdicts.
 
 - **Clients.** 16, 64 or 128. A Client reports every 60 s with probability 0.2
   and every 900 s otherwise, periodically with a random phase, 32 B each. One
@@ -443,7 +449,7 @@ used a clean checkout of that commit. All results in Section 8 have the class
 - **Length.** 72 h, at 1 % 168 h. The first fifth is not counted.
 
 | Design | Slots | SF | Acknowledgment |
-|---|---|---|---|
+|---|---:|---:|---:|
 | Adaptive Mode | Section 5 | Algorithm 3 | In the next Beacon |
 | Rotation Mode | Registry order, same packets | Algorithm 3 | In the next Beacon |
 | Fixed TDMA | Every Client has a fixed slot in a fixed frame. A short signed Beacon gives the time only. | Best SF of the true link at the start, not changed | None, each sample is sent once |
@@ -454,7 +460,7 @@ Fixed TDMA is a strong reference: it spends almost nothing on control and knows
 the links, which no installer does exactly.
 
 Every design gets the same samples, power, links and channel draws in a seed, and
-the seed is the unit of the analysis: 40 pairs, seeds 9100 to 9139. The test is a
+the seed is the unit of the analysis: 40 pairs, seeds 9200 to 9239. The test is a
 paired t test on the logarithm of the age ratio, one-sided in the stated
 direction, with a Holm adjustment within each hypothesis at 0.05. Intervals are
 two-sided 95 % intervals. A hypothesis is supported only if every comparison
@@ -474,8 +480,8 @@ passes.
 | | Verdict | Comparisons that passed |
 |---|---|---|
 | `H1` | Supported | 26 of 26. The lower end of the interval of the ratio is at least 3 in 21. |
-| `H2` | Not supported | 20 of 21. With random reports both are equal, ratio 0.998 [0.996, 1.001]. |
-| `H3` | Not supported | 25 of 26. With drifting links the ratio is 1.10 [0.95, 1.28]. |
+| `H2` | Not supported | 20 of 21. With random reports the calendar is slightly younger, ratio 0.996 [0.993, 0.999]. |
+| `H3` | Not supported | 25 of 26. With drifting links the ratio is 1.05 [0.87, 1.27]. |
 | `H4` | Not supported | 3 of 5. The two scenarios at 1 % fail. |
 | `H5` | Supported | 3 of 3 |
 | `H6` | Supported | 2 of 2 |
@@ -492,57 +498,58 @@ report](../../logs/test/iteration-089-wire-v8-report.txt) ·
 
 | Clients, scenario | Adaptive | Fixed TDMA | ALOHA | Earlier format | Earlier format / Adaptive | Fixed TDMA / Adaptive | Rotation, wire v8 / Adaptive |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 16, all on | 0.534 | 0.573 | 1.10 | 0.964 | 1.77 [1.67, 1.88] | 1.07 [1.07, 1.07] | 1.02 [1.01, 1.02] |
-| 64, all on | 0.545 | 0.646 | 1.57 | 2.24 | 4.07 [3.91, 4.24] | 1.19 [1.18, 1.19] | 1.09 [1.09, 1.10] |
-| 128, all on | 0.556 | 0.723 | 2.48 | 3.46 | 6.18 [5.97, 6.40] | 1.30 [1.29, 1.31] | 1.23 [1.23, 1.24] |
-| 16, on and off | 0.770 | 0.807 | 1.35 | 1.21 | 1.55 [1.49, 1.62] | 1.05 [1.05, 1.05] | 1.01 [1.01, 1.02] |
-| 64, on and off | 0.785 | 0.885 | 1.65 | 2.65 | 3.35 [3.21, 3.49] | 1.13 [1.12, 1.13] | 1.08 [1.08, 1.09] |
-| 128, on and off | 0.801 | 0.961 | 2.15 | 4.42 | 5.47 [5.29, 5.66] | 1.20 [1.19, 1.20] | 1.19 [1.19, 1.20] |
-| 16, weak links | 0.782 | 0.819 | 1.36 | 1.79 | 2.21 [2.07, 2.37] | 1.05 [1.04, 1.05] | 1.01 [1.01, 1.02] |
-| 64, weak links | 0.811 | 0.967 | 1.61 | 5.00 | 6.07 [5.75, 6.41] | 1.19 [1.18, 1.20] | 1.15 [1.15, 1.16] |
-| 128, weak links | 0.873 | 1.14 | 2.02 | 9.00 | 10.2 [9.9, 10.6] | 1.31 [1.30, 1.32] | 1.29 [1.28, 1.30] |
-| 16, 1 %, all on | 0.738 | 0.716 | 1.18 | 10.5 | 13.3 [12.1, 14.7] | 0.97 [0.96, 0.98] | 1.00 [1.00, 1.01] |
-| 64, 1 %, all on | 0.787 | 1.10 | 1.55 | 34.2 | 42.8 [41.0, 44.7] | 1.39 [1.38, 1.41] | 1.47 [1.45, 1.48] |
-| 128, 1 %, all on | 1.07 | 1.49 | 2.13 | 69.0 | 63.9 [61.4, 66.5] | 1.40 [1.38, 1.41] | 1.68 [1.66, 1.69] |
-| 16, 1 %, on and off | 1.34 | 1.31 | 1.94 | 11.5 | 8.24 [7.58, 8.96] | 0.98 [0.98, 0.99] | 1.00 [1.00, 1.00] |
-| 64, 1 %, on and off | 1.49 | 1.74 | 2.28 | 33.9 | 22.6 [21.8, 23.3] | 1.17 [1.16, 1.18] | 1.25 [1.25, 1.26] |
-| 128, 1 %, on and off | 1.97 | 2.16 | 2.61 | 62.4 | 31.3 [29.7, 33.1] | 1.10 [1.08, 1.11] | 1.32 [1.30, 1.33] |
-| 64, random reports | 1.38 | 1.38 | 2.12 | 3.08 | 2.22 [2.15, 2.29] | 1.00 [1.00, 1.00] | 0.99 [0.99, 0.99] |
-| 64, periods 60 to 3,600 s | 0.772 | 0.869 | 1.61 | 2.53 | 3.26 [3.16, 3.36] | 1.13 [1.12, 1.13] | 1.08 [1.08, 1.08] |
-| 64, all on, queue of 8 | 0.557 | 0.795 | 1.57 | 22.4 | 39.7 [37.8, 41.7] | 1.41 [1.34, 1.47] | 1.39 [1.31, 1.47] |
-| 128, all on, queue of 8 | 0.573 | 2.71 | 2.48 | 43.8 | 75.9 [73.6, 78.3] | 4.71 [4.58, 4.84] | 4.73 [4.58, 4.88] |
-| 64, on and off, queue of 8 | 0.827 | 1.13 | 1.65 | 23.2 | 27.8 [26.6, 28.9] | 1.36 [1.32, 1.41] | 1.43 [1.36, 1.51] |
-| 128, on and off, queue of 8 | 0.852 | 3.07 | 2.15 | 48.0 | 56.1 [54.8, 57.5] | 3.59 [3.52, 3.66] | 4.12 [4.02, 4.23] |
-| 64, Gateway restarts | 0.786 | 0.885 | 1.65 | 2.46 | 3.10 [2.99, 3.22] | 1.13 [1.12, 1.13] | 1.08 [1.08, 1.09] |
-| 64, loss bursts | 0.809 | 1.07 | 1.68 | 3.58 | 4.38 [4.19, 4.57] | 1.33 [1.32, 1.34] | 1.13 [1.12, 1.13] |
-| 64, drifting links | 2.22 | 4.21 | 2.01 | 10.7 | 5.16 [4.60, 5.80] | 2.10 [1.85, 2.37] | 1.07 [1.02, 1.11] |
-| 64, weak links, thresholds 4 dB too low | 0.811 | 0.967 | 1.61 | 5.00 | 6.07 [5.75, 6.41] | 1.19 [1.18, 1.20] | 1.15 [1.15, 1.16] |
-| 64, weak links, thresholds 4 dB too high | 0.811 | 0.967 | 1.61 | 5.00 | 6.07 [5.75, 6.41] | 1.19 [1.18, 1.20] | 1.16 [1.15, 1.16] |
+| 16, all on | 0.533 | 0.571 | 1.10 | 0.962 | 1.76 [1.65, 1.88] | 1.07 [1.07, 1.08] | 1.02 [1.01, 1.02] |
+| 64, all on | 0.541 | 0.641 | 1.53 | 2.18 | 3.96 [3.75, 4.18] | 1.18 [1.18, 1.19] | 1.09 [1.08, 1.10] |
+| 128, all on | 0.552 | 0.716 | 2.38 | 3.36 | 6.01 [5.75, 6.28] | 1.30 [1.29, 1.31] | 1.23 [1.22, 1.24] |
+| 16, on and off | 0.739 | 0.778 | 1.32 | 1.18 | 1.57 [1.49, 1.65] | 1.05 [1.05, 1.06] | 1.01 [1.01, 1.01] |
+| 64, on and off | 0.762 | 0.861 | 1.59 | 2.53 | 3.27 [3.12, 3.43] | 1.13 [1.12, 1.13] | 1.08 [1.08, 1.09] |
+| 128, on and off | 0.798 | 0.953 | 2.07 | 4.27 | 5.30 [5.10, 5.51] | 1.20 [1.19, 1.20] | 1.19 [1.18, 1.19] |
+| 16, weak links | 0.750 | 0.786 | 1.33 | 1.80 | 2.30 [2.13, 2.48] | 1.05 [1.05, 1.05] | 1.02 [1.01, 1.02] |
+| 64, weak links | 0.786 | 0.945 | 1.56 | 4.82 | 6.02 [5.72, 6.35] | 1.20 [1.19, 1.21] | 1.15 [1.14, 1.16] |
+| 128, weak links | 0.868 | 1.13 | 1.96 | 8.89 | 10.1 [9.7, 10.5] | 1.30 [1.30, 1.31] | 1.28 [1.28, 1.29] |
+| 16, 1 %, all on | 0.731 | 0.713 | 1.18 | 10.1 | 12.9 [11.7, 14.2] | 0.98 [0.97, 0.99] | 1.00 [1.00, 1.01] |
+| 64, 1 %, all on | 0.781 | 1.07 | 1.51 | 33.9 | 42.1 [39.4, 44.9] | 1.37 [1.35, 1.38] | 1.43 [1.41, 1.45] |
+| 128, 1 %, all on | 1.09 | 1.45 | 2.06 | 64.5 | 58.9 [56.7, 61.1] | 1.35 [1.32, 1.37] | 1.61 [1.59, 1.64] |
+| 16, 1 %, on and off | 1.29 | 1.27 | 1.90 | 11.8 | 8.49 [7.75, 9.30] | 0.98 [0.98, 0.99] | 1.00 [1.00, 1.00] |
+| 64, 1 %, on and off | 1.43 | 1.67 | 2.19 | 32.8 | 22.5 [21.5, 23.6] | 1.17 [1.16, 1.18] | 1.25 [1.24, 1.25] |
+| 128, 1 %, on and off | 1.94 | 2.11 | 2.55 | 58.1 | 29.9 [28.7, 31.1] | 1.09 [1.08, 1.11] | 1.31 [1.29, 1.33] |
+| 64, random reports | 1.36 | 1.36 | 2.07 | 3.01 | 2.19 [2.11, 2.28] | 1.00 [0.99, 1.00] | 0.98 [0.98, 0.99] |
+| 64, periods 60 to 3,600 s | 0.758 | 0.853 | 1.57 | 2.47 | 3.23 [3.10, 3.37] | 1.12 [1.12, 1.13] | 1.08 [1.07, 1.08] |
+| 64, all on, queue of 8 | 0.554 | 0.799 | 1.53 | 21.1 | 37.0 [34.3, 39.9] | 1.42 [1.35, 1.49] | 1.41 [1.33, 1.50] |
+| 128, all on, queue of 8 | 0.568 | 2.58 | 2.38 | 41.9 | 72.8 [69.5, 76.2] | 4.50 [4.33, 4.68] | 4.53 [4.33, 4.74] |
+| 64, on and off, queue of 8 | 0.802 | 1.11 | 1.59 | 21.8 | 26.4 [24.8, 28.2] | 1.37 [1.32, 1.42] | 1.45 [1.38, 1.53] |
+| 128, on and off, queue of 8 | 0.847 | 2.94 | 2.07 | 45.7 | 53.5 [51.8, 55.2] | 3.44 [3.34, 3.55] | 3.96 [3.83, 4.10] |
+| 64, Gateway restarts | 0.763 | 0.861 | 1.59 | 2.38 | 3.07 [2.92, 3.23] | 1.13 [1.12, 1.13] | 1.08 [1.08, 1.09] |
+| 64, loss bursts | 0.787 | 1.05 | 1.63 | 3.60 | 4.45 [4.18, 4.75] | 1.33 [1.33, 1.34] | 1.12 [1.12, 1.13] |
+| 64, drifting links | 2.66 | 5.05 | 2.03 | 10.7 | 4.52 [3.97, 5.16] | 2.22 [1.93, 2.56] | 1.01 [0.96, 1.07] |
+| 64, weak links, thresholds 4 dB too low | 0.786 | 0.945 | 1.56 | 4.82 | 6.02 [5.71, 6.35] | 1.20 [1.19, 1.21] | 1.15 [1.14, 1.16] |
+| 64, weak links, thresholds 4 dB too high | 0.786 | 0.945 | 1.56 | 4.82 | 6.02 [5.71, 6.34] | 1.20 [1.19, 1.21] | 1.15 [1.15, 1.16] |
 
 **Table 3.** Mean normalized age, and geometric mean of the ratio of two designs
 in a seed with its 95 % interval. A ratio above 1 means that Adaptive Mode is
 younger. The last column was not a hypothesis.
 
-**Against the earlier format.** The age falls by a factor of 1.55 to 2.21 with 16
-Clients and no transmit-time limit, 3.10 to 10.2 with 64 or 128 Clients, and 8.24
-to 63.9 at 1 %. Random reports give 2.22. With 16 Clients the factor cannot be much
-larger, because the age is 0.534 and the floor is 0.5. With a queue of eight
-records the factor is 28 to 76: the earlier format delivers more slowly than
+**Against the earlier format.** The age falls by a factor of 1.57 to 2.30 with 16
+Clients and no transmit-time limit, 3.07 to 10.1 with 64 or 128 Clients, and 8.49
+to 58.9 at 1 %. Random reports give 2.19. With 16 Clients the factor cannot be much
+larger, because the age is 0.533 and the floor is 0.5. With a queue of eight
+records the factor is 26 to 73: the earlier format delivers more slowly than
 records arrive, so its queue is always full of old ones.
 
 The factor is smaller in seconds, because the normalized age counts fast Clients
-more. With 64 Clients that go on and off the mean age falls from 869 to 429 s.
+more. With 64 Clients that go on and off the mean age falls from 876 to 438 s.
 
-**Against fixed TDMA.** The fixed calendar is 5 to 41 % older in most scenarios
+**Against fixed TDMA.** The fixed calendar is 5 to 42 % older in most scenarios
 although it knows the SFs and has a shorter Beacon. Adaptive Mode repeats lost
 records, follows changes of the links and gives no slots to Clients without a
 sample. With a queue of eight records and 128 Clients the fixed calendar needs
 more than one frame for all Clients, and one slot in each round is less than the
-fast Clients need. It is then 3.6 to 4.7 times as old. With
-drifting links, which it cannot follow, it is twice as old. It is 2 to 3 % younger with 16 Clients at 1 %. There all
-Clients fit one frame, and its shorter Beacon can be sent more often.
+fast Clients need. It is then 3.4 to 4.5 times as old. With
+drifting links, which it cannot follow, it is 2.2 times as old. It is 2 % younger with
+16 Clients at 1 %. There all Clients fit one frame, and its shorter Beacon can be sent
+more often. With random reports it is 0.4 % younger, because no sample can be announced.
 
-**Against ALOHA.** The factor is 1.3 to 4.4 except with drifting links. There some
+**Against ALOHA.** The factor is 1.3 to 4.3 except with drifting links. There some
 links fall below the threshold of SF10 for long times, which dominates the mean
 of every design. ALOHA uses the largest SF that any Client needs, and the
 difference is inconclusive.
@@ -551,34 +558,35 @@ difference is inconclusive.
 as Adaptive Mode. Most of the gain over the earlier format therefore comes from the
 frame. The schedule adds nothing with 16 Clients at 1 % and 1 to 2 % without a
 limit, because all of them get a slot in each frame. With 64 or 128 Clients the
-rotation is 7 to 29 % older without a limit and 25 to 68 % at 1 %, and 1.4 to 4.7
+rotation is 8 to 28 % older without a limit and 25 to 61 % at 1 %, and 1.4 to 4.5
 times as old with a queue of eight records. With random reports, which cannot be
-announced, the rotation is 1 % younger.
+announced, the rotation is 2 % younger. With drifting links the difference is
+inconclusive, 1.01 [0.96, 1.07].
 
 ### Cost and service
 
 | Clients, scenario | Design | Age, s | Above two periods | Delivered | Gateway TX, s/h | Client TX, s/h |
 |---|---|---:|---:|---:|---:|---:|
-| 16, all on | Adaptive | 377 | 0.0 % | 99.8 % | 187.0 | 5.44 |
-| 16, all on | Rotation, wire v8 | 379 | 0.0 % | 99.8 % | 187.0 | 5.44 |
-| 16, all on | Fixed TDMA | 404 | 0.2 % | 96.4 % | 147.7 | 4.87 |
-| 16, all on | ALOHA | 813 | 5.0 % | 92.0 % | 0.0 | 11.54 |
-| 16, all on | Earlier format | 483 | 9.9 % | 50.5 % | 459.5 | 7.77 |
-| 64, on and off | Adaptive | 429 | 2.4 % | 67.5 % | 206.0 | 3.63 |
-| 64, on and off | Rotation, wire v8 | 445 | 2.9 % | 64.0 % | 205.4 | 3.32 |
-| 64, on and off | Fixed TDMA | 470 | 3.2 % | 63.4 % | 147.7 | 3.06 |
-| 64, on and off | ALOHA | 1,084 | 20.6 % | 50.1 % | 0.0 | 13.30 |
-| 64, on and off | Earlier format | 869 | 23.4 % | 17.9 % | 581.6 | 3.10 |
-| 128, all on | Adaptive | 375 | 0.0 % | 99.7 % | 215.4 | 5.11 |
-| 128, all on | Rotation, wire v8 | 407 | 1.7 % | 84.4 % | 215.6 | 4.19 |
-| 128, all on | Fixed TDMA | 433 | 2.0 % | 78.5 % | 147.7 | 3.71 |
-| 128, all on | ALOHA | 1,805 | 47.2 % | 41.5 % | 0.0 | 13.38 |
-| 128, all on | Earlier format | 1,059 | 25.3 % | 20.4 % | 819.0 | 2.70 |
-| 128, 1 %, all on | Adaptive | 468 | 12.6 % | 41.4 % | 31.4 | 1.87 |
-| 128, 1 %, all on | Rotation, wire v8 | 666 | 18.0 % | 29.1 % | 30.9 | 1.45 |
-| 128, 1 %, all on | Fixed TDMA | 606 | 17.1 % | 31.5 % | 29.5 | 1.52 |
-| 128, 1 %, all on | ALOHA | 1,390 | 39.1 % | 37.8 % | 0.0 | 9.51 |
-| 128, 1 %, all on | Earlier format | 16,403 | 95.6 % | 0.9 % | 32.2 | 0.11 |
+| 16, all on | Adaptive | 381 | 0.0 % | 99.8 % | 187.0 | 5.48 |
+| 16, all on | Rotation, wire v8 | 384 | 0.0 % | 99.8 % | 187.0 | 5.48 |
+| 16, all on | Fixed TDMA | 409 | 0.3 % | 96.4 % | 147.7 | 4.85 |
+| 16, all on | ALOHA | 824 | 5.0 % | 92.0 % | 0.0 | 11.31 |
+| 16, all on | Earlier format | 485 | 9.5 % | 51.5 % | 454.0 | 7.48 |
+| 64, on and off | Adaptive | 438 | 2.3 % | 67.2 % | 205.6 | 3.49 |
+| 64, on and off | Rotation, wire v8 | 453 | 2.8 % | 63.6 % | 205.2 | 3.18 |
+| 64, on and off | Fixed TDMA | 480 | 3.2 % | 62.9 % | 147.7 | 2.92 |
+| 64, on and off | ALOHA | 1,079 | 19.4 % | 51.0 % | 0.0 | 12.44 |
+| 64, on and off | Earlier format | 876 | 21.9 % | 19.4 % | 575.6 | 3.08 |
+| 128, all on | Adaptive | 380 | 0.0 % | 99.7 % | 215.1 | 4.98 |
+| 128, all on | Rotation, wire v8 | 413 | 1.7 % | 84.4 % | 215.4 | 4.08 |
+| 128, all on | Fixed TDMA | 439 | 2.0 % | 78.7 % | 147.7 | 3.63 |
+| 128, all on | ALOHA | 1,755 | 45.2 % | 43.4 % | 0.0 | 12.75 |
+| 128, all on | Earlier format | 1,063 | 24.1 % | 21.4 % | 819.6 | 2.71 |
+| 128, 1 %, all on | Adaptive | 475 | 11.6 % | 43.6 % | 31.4 | 1.87 |
+| 128, 1 %, all on | Rotation, wire v8 | 671 | 17.0 % | 30.5 % | 30.9 | 1.44 |
+| 128, 1 %, all on | Fixed TDMA | 612 | 16.1 % | 32.7 % | 29.5 | 1.51 |
+| 128, 1 %, all on | ALOHA | 1,374 | 37.5 % | 39.1 % | 0.0 | 9.12 |
+| 128, 1 %, all on | Earlier format | 16,073 | 95.5 % | 1.0 % | 32.2 | 0.11 |
 
 **Table 4.** Age in seconds, share of powered time with an age above two periods,
 share of samples delivered, and transmit time of the Gateway and of a mean Client.
@@ -597,23 +605,23 @@ The longest wait of any Client for a slot was 180 s without a limit and 1,200 s 
 
 | Part removed | Scenarios | Pooled ratio | Smallest and largest ratio of one scenario |
 |---|---:|---:|---:|
-| Announced sample time | 26 | 1.53 [1.50, 1.56] | 1.00 to 9.03 |
-| Spacing of the Beacons | 6 | 4.86 [4.74, 4.98] | 3.16 to 6.84 |
-| Correction of the thresholds | 2 | 1.05 [1.05, 1.06] | 1.00 to 1.11 |
+| Announced sample time | 26 | 1.72 [1.69, 1.76] | 1.00 to 27.26 |
+| Spacing of the Beacons | 6 | 4.73 [4.62, 4.85] | 3.08 to 6.55 |
+| Correction of the thresholds | 2 | 1.05 [1.05, 1.06] | 1.00 to 1.10 |
 
 **Table 5.** Age without one part divided by the age of the complete design.
 
 - **Announced sample time.** It helps little when every Client gets a slot in each
-  frame, 8 to 58 % with 64 or 128 Clients, and by a factor of 5 to 9
+  frame, 7 to 37 % with 64 or 128 Clients, and by a factor of 8 to 27
   when a queue has to be emptied. It has no effect on random reports, which
   cannot be announced.
 - **Spacing of the Beacons.** Without it the Gateway uses its hour in the first
   minutes. This part matters most under a transmit-time limit.
 - **Correction of the thresholds.** With assumed thresholds 4 dB too low the
-  data are 11 % older without it, with thresholds 4 dB too high 0.4 %. When
+  data are 10 % older without it, with thresholds 4 dB too high 0.4 %. When
   the assumed thresholds are exactly right, as in the other scenarios, the
-  correction has nothing to correct. It then costs 0 to 3 % in most scenarios, and 5
-  and 12 % with 128 Clients at 1 %. Its value depends
+  correction has nothing to correct. It then costs 0 to 3 % in most scenarios, and 4
+  and 11 % with 128 Clients at 1 %. Its value depends
   on how wrong the thresholds of real boards are, which is NOT MEASURED.
 
 ## 9. Discussion
@@ -627,7 +635,7 @@ lower SFs or a second channel.
 Clients whose links are known and do not change. Adaptive Mode is for more
 Clients than fit in one frame, for different or changing links, and for records
 that must not get lost. ALOHA needs no Gateway schedule, but each Client transmits
-two to five times as long, and lost samples stay lost.
+two to seven times as long, and lost samples stay lost.
 
 **What announcing the next sample means.** The Gateway does not have to infer
 demand from silence. This removes the main weakness of our earlier selection rule,
@@ -693,11 +701,11 @@ The transmit profile must be permitted at the site.
 One control packet for each frame is enough to run a TDMA network over a single
 half-duplex LoRa radio, with a slot table, an SF for each slot and
 acknowledgments. This raised the calculated capacity of a frame from 3 to 32
-Clients at SF7. In the model the data were 1.6 to 76 times younger than with the
+Clients at SF7. In the model the age of the data was 1.6 to 73 times lower than with the
 earlier format. Most of this comes from the frame, the rest from serving announced
 samples first and from spacing the Beacons. A fixed calendar with ideal SFs was 5
-to 41 % older in most scenarios. It was as good with random reports and slightly
-better with 16 Clients under a 1 % limit. The next step is the measurement on
+to 42 % older in most scenarios. It was slightly better with random reports and with
+16 Clients under a 1 % limit. The next step is the measurement on
 boards.
 
 ## Reproduction

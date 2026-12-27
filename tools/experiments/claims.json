@@ -39,7 +39,7 @@
     {
       "id": "V8-H1-earlier-format",
       "text": "Adaptive Mode has a lower mean age than Rotation Mode of wire v7 in every scenario.",
-      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. 26 of 26 passed. Ratio 1.55 to 13.3 with 16 Clients and 2.22 to 75.9 with 64 or 128. The lower 95 % bound is at least 3 in 21. The two designs also differ in the SF rule.",
+      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. 26 of 26 passed. Ratio 1.57 to 12.9 with 16 Clients and 2.19 to 72.8 with 64 or 128. The lower 95 % bound is at least 3 in 21. The two designs also differ in the SF rule.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -57,7 +57,7 @@
     {
       "id": "V8-H2-fixed-TDMA",
       "text": "Adaptive Mode has a lower mean age than a fixed calendar with ideal SFs in every scenario with 64 or 128 Clients.",
-      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. 20 of 21 passed. With random reports the ratio is 0.998 [0.996, 1.001].",
+      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. 20 of 21 passed. With random reports the ratio is 0.996 [0.993, 0.999].",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -75,7 +75,7 @@
     {
       "id": "V8-H3-ALOHA",
       "text": "Adaptive Mode has a lower mean age than ALOHA in every scenario.",
-      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. 25 of 26 passed. With drifting links the ratio is 1.10 [0.95, 1.28].",
+      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. 25 of 26 passed. With drifting links the ratio is 1.05 [0.87, 1.27].",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -93,7 +93,7 @@
     {
       "id": "V8-H4-small-network",
       "text": "With 16 Clients Adaptive Mode is at most 2 % older than the fixed calendar.",
-      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. 3 of 5 passed, where Adaptive Mode is younger. At 1 % the ratio is 0.984 and 0.973, so the data are 1.6 and 2.8 % older.",
+      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. 3 of 5 passed, where Adaptive Mode is younger. At 1 % the ratio is 0.984 and 0.978, so the data are 1.6 and 2.3 % older.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -111,7 +111,7 @@
     {
       "id": "V8-H5-parts",
       "text": "The announced sample time, the spacing of the Beacons and the correction of the SNR thresholds each lower the mean age.",
-      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. Pooled ratio without the part 1.53, 4.86 and 1.05. The correction was tested with thresholds that are wrong by 4 dB. With exact thresholds it raises the age by up to 12 %, with 128 Clients at 1 %.",
+      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. Pooled ratio without the part 1.72, 4.73 and 1.05. The correction was tested with thresholds that are wrong by 4 dB. With exact thresholds it raises the age by up to 11 %, with 128 Clients at 1 %.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -129,7 +129,7 @@
     {
       "id": "V8-H6-threshold-error",
       "text": "SNR thresholds that are wrong by 4 dB raise the mean age by less than 5 %.",
-      "scope": "Iteration 089, plan committed before the run, 40 paired seeds, 26 scenarios. 2 of 2 passed, 64 Clients with weak links. The ratio is 1.000 in both directions.",
+      "scope": "Iteration 089, second run of a plan committed before it, 40 paired seeds, 26 scenarios. 2 of 2 passed, 64 Clients with weak links. The ratio is 1.000 in both directions.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [

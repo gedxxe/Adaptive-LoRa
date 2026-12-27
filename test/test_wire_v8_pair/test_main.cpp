@@ -325,6 +325,71 @@ void gateway_renews_epoch_before_frame_wrap() {
     TEST_ASSERT_FALSE(secure::equal(oldEpoch, newEpoch, secure::epochBytes));
 }
 
+// The prediction for the two-board test in docs/en/EXPERIMENT_PROCEDURES.md: one Client exists,
+// the registry holds many, and the modes differ in how often the live Client gets a slot.
+struct Share {
+    float slots = 0, worst = 0;  // Share of sent frames, and longest wait in sent frames.
+    unsigned accepted = 0, returned = 0;  // Frames from power-on to the next acceptance.
+};
+Share shareOfOneLiveClient(uint16_t registered, ScheduleMode mode, unsigned lossPercent) {
+    constexpr unsigned kWarmup = 20, kFrames = 120, kOff = 40;
+    Sink sink;
+    LinkPair pair(1, Sink::deliver, &sink, registered, nullptr, mode);
+    pair.tickUs = 4000;
+    pair.snrDb = 5;
+    soak::Rng rng(registered + lossPercent);
+    pair.drop = [&](MessageType, size_t, size_t, uint64_t) { return rng.below(100) < lossPercent; };
+    uint16_t number = 0;
+    unsigned turn = 0, last = 0, slots = 0, start = 0;
+    size_t seen = 0;
+    Share share;
+    const auto run = [&](unsigned until) {
+        while (turn < until) {
+            if (pair.client().powered && !pair.client().port->pending()) submit(pair.client(), ++number);
+            pair.client().port->setNextSampleAt(pair.now + 3000000);
+            pair.tick();
+            for (; seen < pair.history.size(); ++seen) {
+                const auto& packet = pair.history[seen];
+                if (packet.bytes[3] != uint8_t(MessageType::BEACON)) continue;
+                bf::Beacon beacon;
+                TEST_ASSERT_TRUE(bf::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
+                ++turn;
+                for (uint8_t i = 0; i < beacon.n; ++i) {
+                    if (beacon.entries[i].position) continue;
+                    if (turn > kWarmup && turn <= kFrames) {
+                        ++slots;
+                        share.worst = std::max(share.worst, float(turn - last));
+                    }
+                    last = turn;
+                }
+            }
+        }
+    };
+    run(kFrames);
+    share.slots = float(slots) / (kFrames - kWarmup);
+    share.accepted = sink.calls;
+    pair.power(1, false);
+    run(kFrames + kOff);
+    pair.power(1, true);
+    start = turn;
+    const auto before = sink.calls;
+    while (sink.calls == before && turn < start + 60) run(turn + 1);
+    share.returned = turn - start;
+    std::printf("ONE_LIVE,registered=%u,mode=%s,loss_percent=%u,slot_share=%.2f,longest_wait=%.0f,accepted=%u,return_frames=%u\n",
+                unsigned(registered), scheduleModeName(mode), lossPercent, share.slots, share.worst, share.accepted,
+                share.returned);
+    return share;
+}
+void one_live_client_among_many_gets_more_slots_in_adaptive_mode() {
+    for (const uint16_t registered : {uint16_t(64), uint16_t(128)})
+        for (const unsigned loss : {0u, 20u}) {
+            const auto adaptive = shareOfOneLiveClient(registered, ScheduleMode::ADAPTIVE, loss);
+            const auto rotation = shareOfOneLiveClient(registered, ScheduleMode::ROTATION, loss);
+            TEST_ASSERT_TRUE(adaptive.slots > 2 * rotation.slots);
+            TEST_ASSERT_TRUE(adaptive.accepted > rotation.accepted);
+        }
+}
+
 }
 
 void setUp() { Serial.output.clear(); }
@@ -343,5 +408,6 @@ int main() {
     RUN_TEST(empty_payload_is_refused_and_a_backlog_asks_for_the_next_frame);
     RUN_TEST(queue_storage_may_be_written_until_shortly_before_the_slot);
     RUN_TEST(firmware_follows_the_model_rule_and_the_bound_over_many_frames);
+    RUN_TEST(one_live_client_among_many_gets_more_slots_in_adaptive_mode);
     return UNITY_END();
 }

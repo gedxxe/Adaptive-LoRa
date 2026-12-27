@@ -85,28 +85,28 @@ readings. The [plan](tools/v8_study.py) of the study was committed before the ru
 
 | Clients, scenario | Adaptive | Fixed TDMA | ALOHA | Earlier format |
 |---|---:|---:|---:|---:|
-| 16, all on | 0.534 | 0.573 | 1.10 | 0.964 |
-| 128, all on | 0.556 | 0.723 | 2.48 | 3.46 |
-| 64, on and off | 0.785 | 0.885 | 1.65 | 2.65 |
-| 64, random reports | 1.38 | 1.38 | 2.12 | 3.08 |
-| 16, 1 %, all on | 0.738 | 0.716 | 1.18 | 10.5 |
-| 128, 1 %, all on | 1.07 | 1.49 | 2.13 | 69.0 |
+| 16, all on | 0.533 | 0.571 | 1.10 | 0.962 |
+| 128, all on | 0.552 | 0.716 | 2.38 | 3.36 |
+| 64, on and off | 0.762 | 0.861 | 1.59 | 2.53 |
+| 64, random reports | 1.36 | 1.36 | 2.07 | 3.01 |
+| 16, 1 %, all on | 0.731 | 0.713 | 1.18 | 10.1 |
+| 128, 1 %, all on | 1.09 | 1.45 | 2.06 | 64.5 |
 
 - **Against the earlier format** the data are younger in all 26 scenarios, by a
-  factor of 1.6 to 13 with 16 Clients and 2.2 to 76 with 64 or 128. The lower
+  factor of 1.6 to 13 with 16 Clients and 2.2 to 73 with 64 or 128. The lower
   bound of the 95 % interval is at least 3 in 21 scenarios. In seconds the gain is
-  smaller, for example 869 to 429 s with 64 Clients that go on and off.
+  smaller, for example 876 to 438 s with 64 Clients that go on and off.
 - **Against fixed TDMA**, a calendar that knows the best SF of each link, the gain is
-  smaller: the calendar is 5 to 41 % older in most scenarios.
-- **It does not win** with random reports, where both are equal, and with 16
-  Clients at 1 %, where the calendar is 2 to 3 % younger. With drifting links the
+  smaller: the calendar is 5 to 42 % older in most scenarios.
+- **It does not win** with random reports, where the calendar is 0.4 % younger, and
+  with 16 Clients at 1 %, where it is 2 % younger. With drifting links the
   difference to ALOHA is inconclusive. Three of the six hypotheses failed for these
   reasons.
 - **The parts.** Without the spaced Beacons the data at 1 % are 3 to 7 times as old.
-  Without the announced sample time they are 8 to 58 % older with 64 or 128
-  Clients, and 5 to 9 times as old with a queue. The correction of the SF
-  thresholds helps by 11 % when the assumed thresholds are 4 dB too low, and costs
-  up to 12 % when they are exact.
+  Without the announced sample time they are 7 to 37 % older with 64 or 128
+  Clients, and 8 to 27 times as old with a queue. The correction of the SF
+  thresholds helps by 10 % when the assumed thresholds are 4 dB too low, and costs
+  up to 11 % when they are exact.
 
 [All results](docs/research/README.md#8-results)
 

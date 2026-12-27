@@ -45,11 +45,9 @@ and log. What still needs a board.
 |---|---|---|
 | ERR-008 | Blocking calls inside RadioLib and the SDK limit how fast the loop reacts. No failure observed. | B3, B6 |
 | ERR-010 | The logger checks free space but cannot prove that the serial driver never waits. | B1, B6 |
-| ERR-092 | A Client keeps a higher SF longer than needed and takes airtime from others. `ADAPTIVE_LORA_EARLY_DOWNSHIFT` exists as an option. | B4, H9 |
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-162 | The dependency check has an exception for one Pillow advisory until 2027-01-21 UTC. | H23, review before that date |
-| ERR-166 | Under a duty limit the admission of a frame does not count the software time of its packets. The last ACK bitmap can be refused. The limit is kept. | Measure the software time in B3, then decide on a margin |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
 
 ## Fixed on the host, not yet checked on a board
@@ -65,16 +63,11 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
 | B3 | ERR-131, ERR-146 | DIO1 rises only at the end of a packet. SET_TX goes out inside its slot. |
-| B3 | ERR-041, ERR-048, ERR-050 | The time of DIO1 stays inside the receive window with the display active. Count the samples with `timing=invalid` and `rx_window_unobserved`. |
+| B3 | ERR-041, ERR-048, ERR-050 | The time of DIO1 stays inside the receive window with the display active. Count the slots with `outcome=not_heard`. |
 | B3, B10 | ERR-136 | Match a real instrument capture to the run metadata and RF instrument stream before scoring acceptance. |
-| B4 | ERR-095, ERR-117 | After a Gateway start every Client delivers, also one that needs SF10. Record the time. |
-| B4 | ERR-121 | A Client that reports rarely and has a strong signal starts at its low SF, not at SF10. |
-| B4 | ERR-093 | The Gateway receives valid Requests from a Client but misses its own Grant slot at least four times in a row. It keeps the SF state of that Client. |
-| B4 | ERR-053, ERR-059 | After an outage the Client resumes at its confirmed SF. A lower-SF trial without a receipt ends in a rollback. |
-| B4 | ERR-102 | A Client beyond the reach of an SF9 Request joins through an SF10 Request slot. Record the SNR of Beacon and Request: the downlink stays at SF9. |
+| B4 | ERR-095, ERR-117 | After a Gateway start every Client delivers, also one that needs SF10 and is reached by its third probe. Record the time. |
 | B4 | ERR-007 | A packet with a damaged header or a CRC error is dropped, and the next good packet is accepted. |
-| B4 | ERR-061, ERR-064 | The stalls reported from two earlier field runs have no measured cause. In a walk with captures of both boards, the DATA SF rises after first-attempt losses and delivery returns. |
-| B4 | ERR-077 | A Client whose first DATA was not sent delivers in a retry slot. Check it where a capture shows it. |
+| B4 | ERR-061, ERR-064 | The stalls reported from two earlier field runs have no measured cause. In a walk with captures of both boards, the SF rises after two missed samples and delivery returns. |
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |
@@ -86,7 +79,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-104 | Hold from the third abnormal reset, bounded radio restarts. A power-on reset does not hold. |
 | B11 | ERR-147, ERR-154, ERR-156 | No record is lost or skipped after a power cut or a failed removal. A capacity below the backlog or a duplicate identity refuses to start. |
 | B12 | ERR-103 | A missed Beacon that is replayed 1 s and 6 s later in the same session is refused. The bound assumes 100 ppm drift: measure it in B10. |
-| B12 | ERR-105 | A Beacon of an older session draws no Request. |
+| B12 | ERR-105 | A Beacon of an older session draws no DATA from a Client that knows the session. |
 
 ## Index
 
@@ -97,10 +90,15 @@ wire version left the tree (ADR-018, ADR-056).
 The regression tests of ERR-033 to ERR-038 and of ERR-063 left the tree with the
 older images in `3907ad0`. The fixes are in the present source, and the tests
 are in the tag `v0.2.0-alpha.7`. Three of these errors are closed on that older
-evidence only, until H31 ports the tests to wire v7
+evidence only, until H31 ports the tests to wire v8
 ([TD18](ASSURANCE.md#known-gaps)): ERR-035 passed on wire v3 and ERR-063 on
 wire v5, both in `0f961f8:logs/test/iteration-048-native.log`. ERR-038 passed on
 wire v3 in iteration 020.1.
+
+Wire v8 (ADR-111) ended ERR-053, ERR-059, ERR-077, ERR-092, ERR-093, ERR-102 and
+ERR-121: it has no Request, Grant, retry round or SF trial. The slower release
+of a high SF is part of the results for wire v7 in the
+[research report](../research/README.md).
 
 | Number | Subject | Status |
 |---|---|---|
@@ -138,10 +136,10 @@ wire v3 in iteration 020.1.
 | ERR-032 | Native runtime fixture stopped draining serial too early | closed |
 | ERR-033 | v3 Client OLED can stay dark before synchronization | bench |
 | ERR-034 | v3 OLED page numbers skip when the radio defers a repaint | bench |
-| ERR-035 | Gateway opened a retry receive slot after a failed bitmap TX (no test on wire v7, H31) | closed |
+| ERR-035 | Gateway opened a retry receive slot after a failed bitmap TX (no test since wire v7, H31) | closed |
 | ERR-036 | Client OLED froze after loss of gateway beacons | bench |
 | ERR-037 | Gateway OLED starvation and persistent display fault | bench |
-| ERR-038 | Old title characters could trigger OLED redraws (no test on wire v7, H31) | closed |
+| ERR-038 | Old title characters could trigger OLED redraws (no test since wire v7, H31) | closed |
 | ERR-041 | v3 used service time for on-air completion | bench |
 | ERR-042 | Iteration 021 validation setup | closed |
 | ERR-043 | Documentation audit verification setup | closed |
@@ -154,17 +152,17 @@ wire v3 in iteration 020.1.
 | ERR-050 | Gateway missed its receive slot and trained ADR on the retry | bench |
 | ERR-051 | SF10 DATA range and separation from control in the host test | closed |
 | ERR-052 | Nested Windows command failed to launch the comparison build | closed |
-| ERR-053 | ADR can restart too low after intermittent loss | bench |
+| ERR-053 | ADR can restart too low after intermittent loss | superseded |
 | ERR-054 | Optional Markdown preview dependency missing | closed |
 | ERR-055 | Native compiler and package lock during the 32 B revision | closed |
 | ERR-056 | Field status wording in the bilingual consistency check | closed |
 | ERR-057 | ADR test fixture carried earlier loss into the blockage case | closed |
 | ERR-058 | A missing Grant can train SF upward | closed |
-| ERR-059 | A lower-SF trial can outlive its receipt limit | bench |
+| ERR-059 | A lower-SF trial can outlive its receipt limit | superseded |
 | ERR-060 | Documentation verification launcher and log path | closed |
 | ERR-061 | DATA SF stalls when the Request margin is optimistic | bench |
 | ERR-062 | Simulator test expected the former stalled behavior | closed |
-| ERR-063 | Frame timing status suppresses otherwise usable primary loss (no test on wire v7, H31) | closed |
+| ERR-063 | Frame timing status suppresses otherwise usable primary loss (no test since wire v7, H31) | closed |
 | ERR-064 | Intermittent complete loss never opens the recovery trial | bench |
 | ERR-065 | An extra display-math block violates the bilingual layout check | closed |
 | ERR-066 | Failed normal upshifts keep holding airtime | closed |
@@ -178,7 +176,7 @@ wire v3 in iteration 020.1.
 | ERR-074 | Algorithm references and figure review | closed |
 | ERR-075 | Signed control missed the launch window | bench |
 | ERR-076 | Host model compiler blocked by Windows sandbox | closed |
-| ERR-077 | Client discarded a retry grant after a local TX failure | bench |
+| ERR-077 | Client discarded a retry grant after a local TX failure | superseded |
 | ERR-078 | PlatformIO initially failed to resolve the Arduino framework | closed |
 | ERR-079 | Stalled Client skipped the first valid cumulative bitmap | closed |
 | ERR-080 | Secure radio staging could dispatch outside the slot | closed |
@@ -193,8 +191,8 @@ wire v3 in iteration 020.1.
 | ERR-089 | Audit gaps in procedures and references | closed |
 | ERR-090 | Firmware images embed their build time | closed |
 | ERR-091 | A restarted Gateway beaconed over the previous calendar | bench |
-| ERR-092 | Higher-SF reservations outlast the need and starve peers | open |
-| ERR-093 | A failed Grant aged an active Client toward the idle reset | bench |
+| ERR-092 | Higher-SF reservations outlast the need and starve peers | superseded |
+| ERR-093 | A failed Grant aged an active Client toward the idle reset | superseded |
 | ERR-094 | A link-sample line could lose its last fields | closed |
 | ERR-095 | Under rotation a Client that needs SF10 can wait many sweeps | bench |
 | ERR-096 | Long host runs started from an agent shell were stopped | closed |
@@ -203,7 +201,7 @@ wire v3 in iteration 020.1.
 | ERR-099 | A shell escape and a stopped run broke two local builds | closed |
 | ERR-100 | Module layers depended upward and in a cycle | closed |
 | ERR-101 | Transmission needed no regional RF profile and no airtime accounting | bench |
-| ERR-102 | SF9 control has less link margin than SF10 DATA | bench |
+| ERR-102 | SF9 control has less link margin than SF10 DATA | superseded |
 | ERR-103 | A replayed Beacon that a Client missed shifts its calendar | bench |
 | ERR-104 | Repeated abnormal resets had no backoff and a failed radio no restart | bench |
 | ERR-105 | A replayed Beacon of an older Gateway session elicits a Request | bench |
@@ -222,7 +220,7 @@ wire v3 in iteration 020.1.
 | ERR-118 | Algorithm 1 described an SF10 trial the firmware did not start | closed |
 | ERR-119 | A stale Beacon copy could lock a reset Client out of its session | closed |
 | ERR-120 | A Beacon that missed its launch spent its group's rotation turn | closed |
-| ERR-121 | Idle Clients start an SF10 trial and shrink the rotation's groups | bench |
+| ERR-121 | Idle Clients start an SF10 trial and shrink the rotation's groups | superseded |
 | ERR-122 | A failed radio reinitialization kept the driver initialized | closed |
 | ERR-123 | Two tool checks depended on timing and file encoding | closed |
 | ERR-124 | A failed Beacon spent per-position turns | closed |
@@ -325,9 +323,13 @@ the first with the reserve.
 
 ## ERR-166 — The frame admission does not count the software time of its packets
 
-Severity LOW. Status OPEN.
+Severity LOW. Status CLOSED — VERIFIED by wire v8 (ADR-111).
 Iteration 088, `MulticlientLink` and `RadioDriver`, firmware 0.3.0-alpha.1,
 wire v7. Found by reading the source.
+
+In wire v8 each role sends one packet in a frame, and its reservation covers
+that packet. No later packet of the frame can be refused. The text below
+describes wire v7.
 
 Before a Beacon, `MulticlientLink::sealBeacon` reserves the nominal airtime of
 all Gateway packets of the frame plus 2 s. After each packet
