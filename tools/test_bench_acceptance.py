@@ -249,6 +249,15 @@ class AcceptanceTests(unittest.TestCase):
             self.assertEqual(expected, results["operations_A6"])
             self.assertEqual("NOT MEASURED", results["operations_A1"])
 
+    def test_a2_allows_three_radio_detections_after_the_planned_waits(self):
+        path = Path(self.temp.name) / "reliability.csv"
+        rows = ("case,metric,value\nA2,initial_init_failures,1\nA2,initial_restart_failures,3\n"
+                "A2,degraded_states,1\nA2,degraded_probes,2\nA2,min_probe_gap_ms,300000\nA2,watchdog_resets,0\n")
+        for last, expected in ((7999, "FAIL"), (38_000, "PASS"), (68_300, "PASS"), (75_001, "FAIL")):
+            path.write_text(f"{rows}A2,last_initial_restart_ms,{last}\n", encoding="utf-8")
+            results = {result.name: result.status for result in reliability_checks(path)}
+            self.assertEqual(expected, results["operations_A2"], last)
+
     def test_b13_age_includes_warmup_and_rejects_duplicate_samples(self):
         path = Path(self.temp.name) / "deliveries.csv"
         rows = "node_id,period_s,sample_id,rx_s,generated_s\n2,30,1,900,900\n2,30,2,2250,2250\n"

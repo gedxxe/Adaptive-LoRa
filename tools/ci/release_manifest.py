@@ -38,14 +38,14 @@ Release `{version}`, commit `{commit}`. Wire v{wire}, schedule version
 1. Check the files: `sha256sum -c SHA256SUMS`.
 2. Check the build provenance with the GitHub CLI:
    `gh attestation verify firmware.bin --repo {repository}`.
-3. Follow `docs/en/SECURE_DEPLOYMENT.md` at this commit to upload the
+3. Follow `docs/en/BENCH_RUNBOOK.md` at this commit to upload the
    firmware, generate a credential generation and install it. The
-   firmware never runs without a valid role record and credential record.
-4. Follow `docs/en/BENCH_RUNBOOK.md` for the bench checks. Before power,
+   radio stays off without a valid role record and credential record.
+4. Follow the same page for the bench checks. Before power,
    connect a suitable 50-ohm antenna or load.
 
 This release carries host and build evidence only. Radio timing, range and
-the M0-M2 physical acceptance are recorded in `docs/en/PROGRESS.md`; a
+the M0-M2 physical acceptance are recorded in `docs/en/ASSURANCE.md`; a
 value marked NOT MEASURED there is not measured.
 """
 
@@ -145,7 +145,7 @@ def build(root, report_path, dist, commit, repository):
         "libraries": report.get("libraries", {}),
         "usage": report.get("usage", {}),
         "files": {file: {"bytes": (dist / file).stat().st_size, "sha256": sha256(dist / file)} for file in files},
-        "evidence": "Build and host evidence only. Hardware acceptance: docs/en/PROGRESS.md.",
+        "evidence": "Build and host evidence only. Hardware acceptance: docs/en/ASSURANCE.md.",
     }
     (dist / "release-manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
                                                 encoding="utf-8", newline="\n")

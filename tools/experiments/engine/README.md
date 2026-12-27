@@ -1,299 +1,175 @@
-# LoRa experiment engine
+# Experiment engine
 
-Evidence class `MODEL`. The engine simulates one single-radio Gateway and
-its registered Clients. It links the production calendar, packet airtime,
-airtime accountant, retry masks, selection and ADR rules. The modeled
-channel, traffic, timing and power inputs are described below. On-air
-delivery, timing and energy are NOT MEASURED.
-[Experiment contract](../../../docs/research/experiments/CONTRACT.md)
+Evidence class `MODEL`. The engine simulates one Gateway with one
+half-duplex radio and its registered Clients, frame by frame. It links the
+production calendar, airtime equations, airtime accountant, retry masks,
+selectors and SF rules. Channel, traffic, timing and power are inputs of
+the model. A test compares the names on this page with the program.
+[Reproduction guide](../../../docs/research/EXPERIMENTS.md)
 
-## Build and run
-
-From the repository root, build with MinGW g++ 6.3.0 or a compatible
-compiler. The caller creates the output directory.
+## Command line
 
 ```sh
-g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude -Isrc \
+mkdir -p .pio/engine
+g++ -std=c++17 -O2 -Iinclude -Isrc -o .pio/engine/lora_experiment \
     tools/experiments/engine/lora_experiment.cpp src/app/adr_policy.cpp \
     src/common/protocol/freshness_scheduler.cpp src/common/protocol/multiclient_protocol.cpp \
-    src/common/protocol/frame_codec.cpp src/common/radio/airtime_accountant.cpp -o lora_experiment
-mkdir output
-./lora_experiment --scenario scenario.txt --sf-policy FIXED_LINK --access ROTATION --seed 1 --out output
-./lora_experiment --list
-./lora_experiment --header
+    src/common/protocol/frame_codec.cpp src/common/radio/airtime_accountant.cpp
+printf 'clients=16\nperiod_mix=two_class:60:900:0.2\n' > .pio/engine/scenario.txt
+.pio/engine/lora_experiment --scenario .pio/engine/scenario.txt --sf-policy LEGACY \
+    --access FRESHNESS --seed 1 --out .pio/engine
 ```
 
-`--header` prints the `run.csv` header followed by the `clients.csv`
-header. `--list` prints each policy and its class. A run accepts an unsigned
-64-bit decimal seed. It writes `run.csv`, `clients.csv` and, for `trace=1`,
-`frames.csv` in the output directory. Success returns 0. An invalid option,
-scenario key or value returns 2 with one diagnostic on stderr. Output or
-internal errors return 1. The scenario hash is the 16-digit hexadecimal
-FNV-1a-64 hash of the input bytes, including comments and line endings.
-The framework separately assigns the run identity from source, scenario,
-policies and seed. [Contract](../../../docs/research/experiments/CONTRACT.md#determinism-resumability-manifests)
+The run writes `run.csv` (one row), `clients.csv` (one row for each
+Client) and, with `trace=1`, `frames.csv`. `--list` prints the policies and
+their class, `--header` the two CSV headers. Exit 2 means an invalid
+option, key or value. Equal inputs on one build give equal files, except
+the three host times.
 
-## Scenario file
+## Scenario keys
 
-Enter one `key=value` per line. Surrounding spaces are permitted and `#`
-starts a comment. Numeric fields must be finite decimal values. Clients,
-payload lengths, the duty parts per million, `aloha_sf` and `trace` are
-integers. Seconds used for positive source intervals have a 1 µs numerical
-floor. Seconds and hours in the table describe modeled time.
+One `key=value` on each line. `#` starts a comment. Times are modeled time.
 
-| Key | Values and interpretation | Default |
+| Key | Values | Default |
 |---|---|---|
-| `clients` | 1–128 registered Clients | `16` |
-| `profile` | `US_FCC_15_249`, `ID_920_923` or `MODEL_DUTY` | `US_FCC_15_249` |
-| `model_duty_ppm` | 1–1000000 for both roles over 3600 s, accepted with `MODEL_DUTY` only. Model-only budget, not a regulation. | `10000` |
-| `hours` | 1–720 h, inclusive | `24` |
-| `warmup_fraction` | 0–0.5 of the horizon | `0.2` |
-| `traffic` | `periodic`, `poisson` or `bursty` | `periodic` |
-| `period_mix` | `fixed:<s>`, `two_class:<fast_s>:<slow_s>:<fast_share>` or `log_uniform:<min_s>:<max_s>`. Positive periods in ascending order and shares in [0, 1]. | `fixed:300` |
-| `burst_rate_factor` | At least 1. Multiplier of the off-state rate `1 / period_s`. | Explicit for `bursty` |
-| `burst_on_s`, `burst_off_s` | Positive mean holding times of the two MMPP states, in s. | Explicit for `bursty` |
-| `deadline_factor` | Positive multiple of a Client's period. | `2.0` |
-| `deadline_mix` | `classes:<f1>:<f2>:<share1>`. Positive factors and a share in [0, 1]. Replaces the common deadline factor. | Empty |
-| `payload` | `fixed:<B>` or `uniform:<min>:<max>`. Integer lengths in [1, `payload_ceiling`]. | `fixed:32` |
-| `payload_ceiling` | 1–64 B. Supply a compatible `payload` when lowering the ceiling below the default payload length. | `32` |
-| `rf` | `homogeneous:<margin_db>` relative to the SF7 threshold, or `sf_mix:<p7>:<p8>:<p9>:<p10>`. Probabilities in [0, 1] sum to one within 1e-9. | `sf_mix:0.4:0.3:0.2:0.1` |
-| `link_dynamics` | `static` or `random_walk:<sigma_db_per_sqrt_h>`, with nonnegative sigma. | `static` |
-| `loss` | `independent` or `gilbert:<p_good_to_bad>:<p_bad_to_good>:<bad_extra_db>`. Probabilities in [0, 1] per lattice frame with nonnegative extra attenuation. | `independent` |
-| `blockage` | `none`, `temporary:<rate_per_h>:<mean_s>:<depth_db>` or `prolonged:<start_h>:<duration_h>:<share_clients>:<depth_db>`. Nonnegative rate, start and depth, positive durations and a share in [0, 1]. | `none` |
-| `control_loss` | Extra independent decode loss, 0–0.9, for Beacon, Grant and ACK bitmaps. | `0` |
-| `clock_drift_ppm` | 0–500 ppm relative Client drift. | `0` |
-| `timing_jitter_us` | 0–100000 µs Gaussian TX launch sigma. | `0` |
-| `gateway_restarts` | `none` or `at:<h1>,<h2>,...` with nonnegative times in h from start. Coincident times coalesce. | `none` |
-| `client_restarts` | `none` or `rate:<per_client_per_day>` with a nonnegative rate. | `none` |
-| `aloha_sf` | 7–10. Explicit common ALOHA DATA SF. | Network maximum of the fixed SF choices |
-| `capture_db` | Nonnegative capture margin in dB. | `6` |
-| `energy_tx_ma`, `energy_rx_ma` | Nonnegative modeled Client TX and RX currents, in mA. | Empty |
-| `energy_v` | Positive modeled Client supply voltage, in V. | Empty |
-| `energy_source` | Nonempty citation for the supplied voltage and currents. Kept in the input and covered by the scenario hash. | Empty |
-| `trace` | `0` or `1`. | `0` |
+| `clients` | 1 to 128 | `16` |
+| `profile` | `US_FCC_15_249`, `ID_920_923`, `MODEL_DUTY` | `US_FCC_15_249` |
+| `model_duty_ppm` | 1 to 1000000 over 3600 s for each role, only with `MODEL_DUTY`. A model budget, not a regulation. | `10000` |
+| `hours`, `warmup_fraction` | 1 to 720 h, and 0 to 0.5 of it | `24`, `0.2` |
+| `traffic` | `periodic`, `poisson`, `bursty` | `periodic` |
+| `period_mix` | `fixed:<s>`, `two_class:<fast s>:<slow s>:<fast share>`, `log_uniform:<min s>:<max s>` | `fixed:300` |
+| `burst_rate_factor`, `burst_on_s`, `burst_off_s` | Rate factor of the on state, mean holding times | Required for `bursty` |
+| `deadline_factor` | Multiple of the period | `2.0` |
+| `deadline_mix` | `classes:<f1>:<f2>:<share of f1>`, replaces the factor | Empty |
+| `payload`, `payload_ceiling` | `fixed:<B>` or `uniform:<min>:<max>`, ceiling 1 to 64 B | `fixed:32`, `32` |
+| `rf` | `homogeneous:<margin dB>` above the SF7 threshold, or `sf_mix:<p7>:<p8>:<p9>:<p10>` | `sf_mix:0.4:0.3:0.2:0.1` |
+| `link_dynamics` | `static`, `random_walk:<dB per sqrt(h)>` | `static` |
+| `loss` | `independent`, `gilbert:<good to bad>:<bad to good>:<extra dB>` for each frame | `independent` |
+| `blockage` | `none`, `temporary:<per h>:<mean s>:<dB>`, `prolonged:<start h>:<hours>:<share>:<dB>` | `none` |
+| `control_loss` | 0 to 0.9, extra loss of Beacon, Grant and bitmap | `0` |
+| `clock_drift_ppm`, `timing_jitter_us` | 0 to 500, and 0 to 100000 (standard deviation of the launch time) | `0`, `0` |
+| `gateway_restarts`, `client_restarts` | `none` or `at:<h>,<h>`, `none` or `rate:<per Client per day>` | `none` |
+| `absent_clients` | `none`, `<count>:<start h>` or `<count>:<start h>:<return h>`. The seed draws the Clients. They stay registered, but no packet passes. A returned Client boots again and needs `client_restarts` `none`. | `none` |
+| `tx_watchdog_reserve` | `1` keeps the 2 s of the TX watchdog free at every frame and packet admission, as the firmware does | `0` |
+| `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
+| `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
+| `trace` | `0`, `1` | `0` |
 
-The contract names the three MMPP parameters and leaves their defaults
-unspecified. `traffic=bursty` requires their values. RF attenuation and
-margin entries are bounded by the finite float range used by the ADR
-interface. The parser checks deadline and energy products for finite
-representation. [Contract](../../../docs/research/experiments/CONTRACT.md#scenario-keys)
+`request_boost_metrics`, `duty_metrics`, `live_metrics` and
+`silence_metrics` (`0` or `1`) each add an extra CSV file. [config.py](../config.py) holds the checks.
 
-## SF policies
+## Policies
 
-| Policy | Class | Behavior |
+`production` calls the code of the firmware. `adapted` changes a published
+rule for this test bed. `inspired` takes only an idea.
+
+SF policies:
+
+| Policy | Class | DATA SF |
 |---|---|---|
-| `FIXED_SF7`, `FIXED_SF8`, `FIXED_SF9`, `FIXED_SF10` | `adapted` | Each variant constrains every DATA slot to its named SF while keeping the selected access policy. A faithful reproduction of a reference fixed-PHY system would need its modulation, packet sizes, power, channel and access rules. |
-| `FIXED_LINK` | `adapted` | Each Client takes the lowest DATA SF with at least 3 dB modeled margin at startup and keeps it, falling back to SF10 when no supported SF meets the target. A faithful reference implementation would need its measured or specified startup link estimate, thresholds, margin and fallback. |
-| `LEGACY`, `MARGIN_EWMA`, `MARGIN_KALMAN` | `production` | Start at SF7 and call the production policy over the modeled opportunities, SNR and receipt outcomes. The model runs the default ADR build options and caps Grant SF at the reserved profile. |
+| `FIXED_SF7`, `FIXED_SF8`, `FIXED_SF9`, `FIXED_SF10` | adapted | The named SF for every Client |
+| `FIXED_LINK` | adapted | Lowest SF with 3 dB of modeled margin at the start, then fixed. It knows the true link. |
+| `LEGACY`, `MARGIN_EWMA`, `MARGIN_KALMAN` | production | Start at SF7, then the firmware rule |
 
-The SF-policy loop follows `secure_rotation_model.cpp`. It expires trials
-on roster opportunities, applies reported receipts to the matching Client
-boot, and calls idle resume and Request start on a first or resumed
-Request. It reviews the classified outcome after the DATA and bitmap
-rounds. The production policy owns the SF transition rules.
-[ADR policy](../../../src/app/adr_policy.cpp) · [Earlier SF model](../../secure_rotation_model.cpp)
+Access policies:
 
-## Access policies
-
-| Policy | Class | Behavior |
+| Policy | Class | Order of the Clients |
 |---|---|---|
-| `ROTATION` | `production` | Use `Rotation::select`. Advance its cursor when the Beacon completes on air. |
-| `FRESHNESS` | `production` | Call `selectFreshness` with its production defaults. |
-| `FR_GW_DUTY_RATIO` | `production` | Price squared-age gain per expected Gateway TX time when the duty budget binds. |
-| `FR_GW_DUTY_LINEAR` | `production` | Use the same duty price with linear age gain for ranking and scoring. |
-| `FR_COST` | `production` | Set `airtimeNormalized = true`. |
-| `FR_NO_LEARN` | `production` | Set `learnDemand = false`. |
-| `FR_UNIFORM` | `production` | Set `rateWeights = false`. |
-| `FR_NO_REVISIT` | `production` | Set `revisitFactor = 255`, moving the forced-revisit threshold to 255 times the rotation sweep. |
-| `FR_NO_GUARD` | `production` | Set `saturationGuard = false`. |
-| `MAX_AGE` | `adapted` | Rank by time since the Gateway's last accepted DATA for each position. A faithful reproduction of a reference age policy would need its age state, source observability, cost model and decision epochs. |
-| `EDF_DEADLINE` | `adapted` | Rank the smallest provisioned deadline minus time since last accepted DATA first. A faithful EDF reproduction would need each released job's absolute deadline, readiness, and a matching service and preemption model. |
-| `MAX_NORM_AGE` | `adapted` | Rank the longest time since last accepted DATA divided by the configured period. A faithful reproduction of a reference normalized-age policy would need its exact age variable, weights, information state and service model. |
-| `ALOHA` | `adapted` | Each new sample draws one attempt uniformly over the following configured period, on a common SF, with encrypted DATA airtime and no Request, Grant or feedback. A faithful reference implementation would need its arrival and packet-start laws, PHY and receiver assumptions, capture behavior and retry rules. |
+| `ROTATION` | production | Registry order, Rotation Mode |
+| `FRESHNESS` | production | Freshness Mode |
+| `FR_COST` | production | Index divided by the slot cost |
+| `FR_NO_LEARN` | production | Pending probability fixed at 1. Weight and sample age still use the learned rate. |
+| `FR_UNIFORM` | production | Weight fixed at 1. Pending probability and sample age still use the learned rate. |
+| `FR_NO_REVISIT` | production | Revisit limit of 255 sweeps instead of 2 |
+| `FR_NO_GUARD` | production | No saturation guard |
+| `MAX_AGE` | adapted | Longest time since the last accepted DATA |
+| `EDF_DEADLINE` | adapted | Smallest provisioned deadline minus that time |
+| `MAX_NORM_AGE` | adapted | That time divided by the provisioned period |
+| `ALOHA` | adapted | No schedule. One attempt for each sample at a random time within its next period, on one SF, without Request, Grant or acknowledgment. Fixed SF only. |
+| `LRP_SKIP` | inspired | Most sent frames since the last poll. A Client that does not fit is skipped. |
+| `MW_PERIOD` | adapted | Max-Weight index of Kadota and Modiano with the provisioned period. It is told which Clients are absent. |
+| `QUEUE_GREEDY` | inspired | Largest expected decrease of the normalized age. It reads the true queues, which no Gateway can do. |
+| `FRESHNESS_SILENT_LIMIT` | inspired | Freshness Mode with index 0 for a Client after 3 unanswered polls and 2,700 s without a Request |
+| `WF_SILENT_LOSS` | adapted | WiFresh index with one success estimate. Silence counts as a loss. |
 
-The ranked policies break ties by registry position. Until the first
-accepted DATA in a Gateway session, ranking age runs from that session's
-first lattice point. They pass every position in ranked order to the
-production `packInOrder` after resolving Request SFs. Each freshness
-ablation changes one switch as in the previous model.
-[Freshness selector](../../../src/common/protocol/freshness_scheduler.cpp) · [Earlier freshness model](../../freshness_model.cpp)
+All ranked policies use the production packing and the same calendar,
+retries and airtime admission. No policy switches off all learning.
+`--list` also names seven candidates that were not adopted.
+[Study plans](../configs/STUDY_PLANS.md)
 
-Scheduled access works with all eight SF policies on the same calendar.
-ALOHA accepts the four fixed SF policies and `FIXED_LINK`. With fixed
-choices its default SF is the largest choice across the network.
-`aloha_sf` overrides that default. The Gateway listens at the common
-SF. Two overlapping packets at that SF both lose capture unless the
-stronger exceeds the other and meets `capture_db`. With multiple
-overlaps a packet must meet that test against each overlapping packet.
-Received SNR differences stand in for differences in power on the same
-noise floor. A Client skips an attempt if its own transmitter is busy,
-its sample's boot has ended, or its accountant cannot admit the packet.
-The ALOHA baseline makes one attempt per sample without the scheduled
-latest-value queue.
+## Model assumptions
 
-## Shared model
-
-Each random purpose has a SplitMix stream keyed by seed and registry
-position. Lattice-indexed draws are addressed by the global 15 s frame
-number as well, so a deferral, dropped Request, restart or skipped retry
-cannot consume another policy's samples or decode draws. Period classes,
-deadline classes, SF mix labels and prolonged blockage membership use
-independent per-Client draws. Periodic sources start at a uniform phase.
-Poisson sources draw exponential intervals of mean `period_s`. Bursty
-sources start off, switch at exponential intervals and use exponential
-arrivals at the current state's rate. Payload lengths are drawn for each
-generated sample, including samples which are never transmitted.
-[Random stream reference](../../freshness_model.cpp)
-
-| Modeled quantity | Rule |
-|---|---|
-| SF7–SF10 decode | Logistic probability `1 / (1 + exp((threshold - snr) / 0.75))`. Thresholds are −7.5, −10.0, −12.5 and −15.0 dB. The width and thresholds come from `secure_rotation_model.cpp`. |
-| Base link | `homogeneous` uses the supplied margin at SF7. `sf_mix` gives the drawn SF a 3 dB starting margin, matching the `FIXED_LINK` rule. The base SNR is symmetric across directions. |
-| Frame shadowing | Zero-mean Gaussian with 1 dB sigma, shared by packets on a Client link in a frame as in `freshness_model.cpp`. Distinct packet types and retry rounds use independent decode draws. ALOHA launch draws use their launch frame, including when a Client has several attempts in that frame. |
-| Random walk | Add a zero-mean Gaussian increment with sigma `sigma_db_per_sqrt_h × sqrt(15 / 3600)` each lattice step after startup. |
-| Gilbert loss | Start good and make one transition draw on each lattice step after startup. The bad state adds the configured attenuation. Independent mode uses the decode draws and frame shadowing. |
-| Temporary blockage | Start blockages from a Poisson process. Durations are exponential and overlapping blockage intervals extend the active interval. Apply the depth when the lattice point lies in that interval. |
-| Prolonged blockage | Apply the depth to the drawn Client subset from `start_h` through `duration_h`, sampled on the lattice. |
-
-The thresholds, shadowing and capture assumptions are model inputs. The
-engine uses the documented PHY, wire overhead and access-rule budgets.
-[Earlier channel models](../../secure_rotation_model.cpp) · [Earlier freshness model](../../freshness_model.cpp) · [RF profiles](../../../include/regional_profiles.h)
-
-### Scheduled calendar, launches and restarts
-
-- The Gateway reserves `gatewayFrameTxUs` at each lattice point. A Client
-  reserves `clientFrameTxUs` before transmitting its Request. The actual
-  airtime for each packet goes through `AirtimeAccountant::admit`. The
-  calendar uses the production payload ceilings and the SF10 Request
-  boost. A budget below the worst-case reservation produces deferrals.
-- The Client observes the Beacon and prepares a Request if it has a
-  pending sample. The queue can replace that sample through the moment
-  the Request launches. The Request freezes its sample identity and
-  length through the turn. A bitmap confirming acceptance clears the
-  committed sample if it is still pending. Newer queued samples survive
-  the confirmation, and a Request that led to no DATA leaves the latest
-  sample available for the next turn. [ERR-109](../../../docs/en/ERROR_LOG.md#err-109--a-latest-value-queue-delivered-a-sample-one-period-old)
-- Nominal Request and Grant slots are relative to actual Beacon
-  completion. Primary DATA and the retry calendar are relative to actual
-  Grant completion. An ACK bitmap governs the retry mask, and missing
-  one leaves the Client without that round's retry assignment.
-- A Gateway launch uses its nominal slot plus Gaussian jitter. A Client
-  launch adds `clock_drift_ppm × seconds_since_accepted_Beacon` µs to its
-  jitter. Positive drift means a late Client clock. A launch succeeds for
-  offsets in `[0, window)`, with `kLaunchUs` for Beacons, Requests and DATA
-  and `kControlLaunchUs` for Grants and bitmaps. Negative offsets model
-  early misses. Request and DATA reception also use `receiveWindow`.
-- A decoded Beacon is subject to the production lattice check. For an
-  anchored Client, the model predicts the new start from the last Beacon
-  start plus the lattice gap adjusted for relative drift. An absolute
-  error above `beaconToleranceUs(gap)` rejects that Beacon. This tolerance
-  starts at `kBeaconToleranceUs` and adds the production 100 ppm allowance
-  for the gap. The anchor expires after `kBeaconAnchorLifetimeUs` or when
-  the Gateway session changes. [Calendar and windows](../../../src/common/protocol/multiclient_protocol.h)
-- A Gateway restart cuts reception and TX at the configured instant.
-  At the next lattice point its scheduler history, rotation cursor and
-  ADR state are fresh. Each Client's restart times form a separate Poisson
-  process. A Client restart cuts its TX, clears its pending sample,
-  receipt and Beacon anchor, and invalidates its in-flight assignment.
-  The production accountant charges a full active budget at power-on
-  and at each restart. Scheduling resumes on the original lattice.
-  [Airtime accountant](../../../src/common/radio/airtime_accountant.h)
-
-The model processes application acceptance and record identity at DATA
-completion. It uses wire airtime and launch windows for authenticated
-frames. Cryptographic execution, provisioning, session security backoff,
-radio retune and application persistence are outside this model.
+- **Decoding.** Probability `1 / (1 + exp((threshold − SNR) / 0.75))` with
+  thresholds −7.5, −10, −12.5 and −15 dB for SF7 to SF10. The curve is not
+  fitted to measurements. Shadowing is Gaussian with 1 dB, one draw for each
+  Client and frame. Links are symmetric.
+- **Interference.** Only the `loss`, `control_loss` and `blockage` inputs.
+  There is no second network.
+- **ALOHA.** Two overlapping packets are both lost unless one is stronger by
+  the capture margin.
+- **Random numbers.** Each purpose has its own stream, keyed by seed,
+  Client and frame. All policies of a seed see the same samples and the
+  same decode draws.
+- **Clients.** They keep the newest sample until the Request leaves.
+- **Launch.** A packet is lost when its jitter and drift leave the
+  production launch window.
+- **Airtime.** Each packet is checked at its own launch time and charged when
+  it ends. Without
+  `tx_watchdog_reserve` a limited role sends more than the firmware would.
+  The archived plans before iteration 088 ran without it. The accountant starts with a full budget charged,
+  also after a restart.
+- **Restarts.** A Gateway restart clears histories, cursor and SF state. A
+  Client restart clears its sample and its timing.
+- **Not modeled.** Cryptographic time, radio retune, flash storage and
+  security backoff. Signed and encrypted packets count with their full size.
 
 ## Outputs and metrics
 
-`run.csv` has one row and `clients.csv` has one row per registered ID.
-Rates use observed hours after warm-up. Generation and app-delivery
-counts use the generated cohort in `[warmup, end)`. A delivery of a
-pre-warm-up sample updates the receiver and the AoI without increasing
-the measured cohort's delivered count. A sample unresolved when the run
-ends contributes a deadline miss for this cohort. The engine stops
-launches and receptions at the horizon.
+Counts and rates start after the warm-up. An empty cell means not
+applicable, never zero.
 
-The contract definitions are reproduced below.
+### Output columns
 
-```text
-- A sample is delivered when the Gateway accepts DATA that carries it;
-  a repeat of an already delivered sample is not distinct. Clients keep
-  the newest value (`LATEST_VALUE` with the ERR-109 commit rule), so a
-  superseded sample is never delivered.
-- `pdr` = accepted DATA frames / DATA transmissions.
-  `first_attempt_success` = deliveries in round 0 / granted Requests
-  (ALOHA: first transmissions received / first transmissions).
-- `aoi` is the age of the freshest delivered sample at the Gateway,
-  integrated after warm-up; `peak_aoi` is the age just before each
-  delivery; `aoi_norm` divides by the Client's period.
-- `deadline_miss_ratio` = generated samples (after warm-up) not
-  delivered within their deadline / generated samples;
-  `time_over_deadline` = share of time the AoI exceeds the deadline.
-- `starved_clients` = Clients without a delivery in any window of
-  10 × their period after warm-up.
-- `reserved_unused_s_per_h` = admitted worst-case frame TX minus actual TX
-  of both roles.
-- `energy_client_mj_per_h` is empty unless the scenario sets
-  `energy_tx_ma`, `energy_rx_ma`, `energy_v` and `energy_source` (a
-  citation); the engine never holds default currents.
-- `state_bytes` = static scheduler state per Gateway (for example
-  `sizeof(PositionHistory) × 128`).
-- Empty cell = not applicable; never 0 for "not applicable".
-```
-
-| Columns | Calculation and scope |
+| `run.csv`, in file order | Meaning |
 |---|---|
-| `evidence`, `engine_version`, `scenario_hash`, `seed`, `sf_policy`, `access`, `clients`, `hours` | `MODEL`, the engine release, scenario byte hash, run seed, selected policies, registry size and full duration. |
-| `client`, `period_s`, `deadline_s`, `final_sf` | Registered Client ID, provisioned period and deadline, and last SF applied through a decoded Grant. Before a Grant, use the policy's initial SF. ALOHA uses its common SF. |
-| `generated`, `delivered_distinct`, `app_delivery_ratio` | Cohort count, distinct accepted samples from that cohort before the end, and their ratio. Counts in the Client rows sum to the run counts. |
-| `offered_samples_per_h`, `offered_bytes_per_h`, `goodput_bytes_per_h` | Generated samples, generated application bytes and distinct received application bytes from the measured cohort, per hour. |
-| `data_tx`, `data_rx_ok`, `pdr` | DATA launches in the observation window and accepted frames from those launches. A duplicate accepted DATA frame contributes to PDR. |
-| `first_attempt_success` | The scheduled denominator is the number of Request assignments in Grants sent during observation, including a Grant the Client misses. The numerator is accepted primary DATA for those assignments. ALOHA uses the launch cohort for both counts. |
-| `retx_per_delivery`, `retx_airtime_share` | DATA launches in scheduled rounds 1–3 per distinct cohort delivery, and their actual TX time divided by all DATA TX time from observed launches. |
-| `gap_p50_s`, `gap_p95_s`, `gap_p99_s`, `gap_max_s` | Nearest-rank percentiles and maximum of complete gaps between distinct deliveries in the window. Pool gaps across Clients for the run row. |
-| `aoi_mean_s`, `aoi_norm_mean`, `peak_aoi_mean_s`, `aoi_max_s` | Integrate age exactly between distinct delivery times. A zero-time reference initializes age before the first real delivery. Use equal-Client means for age and normalized age, pool per-delivery peaks, and take the largest instantaneous age. A late ALOHA sample can count as delivered while the freshest generation time stays at the newer sample. |
-| `deadline_miss_ratio`, `time_over_deadline` | The count of cohort misses divided by cohort size and the equal-Client mean of each Client's share of observation above its deadline. |
-| `jain_delivery`, `jain_norm_aoi` | Jain index of the per-Client application delivery ratios and per-Client mean normalized ages. Exclude Clients with no cohort from delivery fairness. An all-zero vector has index 1 as equal outcomes. |
-| `starved_clients` | Count Clients with at least one full 10-period interval without a distinct delivery. Include the observable intervals between the observation boundary and first or last delivery. |
-| `first_delivery_s`, `first_delivery_mean_s`, `first_delivery_max_s` | Time from simulation start to the first distinct acceptance, including warm-up and airtime boot hold. Aggregate observed first deliveries. |
-| `restart_recovery_mean_s`, `restart_recovery_max_s` | From a Gateway restart to the first distinct acceptance anywhere, or from a Client restart to that Client's first distinct acceptance. A subsequent restart of the same role instance or the end censors a pending recovery. Aggregate completed recoveries. |
-| `sf_changes`, `sf_changes_per_client_h`, `sf_settle_mean_s` | Count changes in SF applied at a received Grant in the observation window. Divide the run count by Client-hours. The settle time is the time from start to the last observed SF change for adaptive Clients that delivered, with 0 for an SF which stayed at its initial setting. |
-| `gw_tx_s_per_h`, `client_tx_s_per_h_mean`, `client_tx_s_per_h_max`, `tx_s_per_h` | Actual occupied TX time intersected with observation, for the Gateway and individual Clients or their mean and maximum. |
-| `reserved_unused_s_per_h` | Sum unused airtime from each admitted reservation made during observation, including unused Requests, DATA and bitmap slots. ALOHA makes individual packet admissions. |
-| `frames_sent_per_h`, `frames_deferred_per_h` | Completed Beacon frames and frame reservations rejected by the Gateway airtime accountant, counted at their lattice points. Timing misses have a separate trace field. |
-| `energy_client_mj_per_h` | `V × (TX mA × TX s/h + RX mA × RX s/h)` averaged over Clients. Model a scheduled Client in RX for the observation time outside its TX. ALOHA Clients have TX energy only. |
-| `select_us_mean`, `select_us_max`, `wall_s` | Host `steady_clock` time of scheduled selections and the simulation. On a coarse clock replay identical selector inputs in blocks of at least 200 calls covering at least two ticks. Mean and maximum then refer to per-call block averages. The full simulation time includes timing replay, trace writes and warm-up. |
-| `state_bytes` | Static Gateway `PositionHistory` array for 128 positions, rotation cursor state and sent-turn counter. Ranked baselines also retain the array of last acceptance times. |
-| `feasible` | 1 when production `scheduleFeasibility` accepts the network (profile, registry size, payload ceiling), else 0: the firmware refuses it at start. The run is still simulated and sends no frame. Always 1 for `ALOHA`. The runner excludes comparisons that involve a refused network. |
+| `evidence`, `engine_version`, `scenario_hash`, `seed`, `sf_policy`, `access`, `clients`, `hours` | Identity of the run |
+| `generated`, `offered_samples_per_h`, `offered_bytes_per_h` | Samples of the measured time |
+| `delivered_distinct`, `app_delivery_ratio` | Samples accepted at least once, and their share |
+| `data_tx`, `data_rx_ok`, `pdr` | DATA packets sent, accepted, and the ratio |
+| `goodput_bytes_per_h` | Bytes of distinct samples |
+| `first_attempt_success`, `retx_per_delivery`, `retx_airtime_share` | Accepted in round 0 for each granted Request, retries for each delivery, their share of DATA airtime |
+| `gap_p50_s`, `gap_p95_s`, `gap_p99_s`, `gap_max_s` | Time between distinct deliveries of a Client, pooled over Clients |
+| `aoi_mean_s`, `aoi_norm_mean`, `peak_aoi_mean_s`, `aoi_max_s` | Age of the newest accepted sample: time mean, the same divided by the period, mean just before a delivery, maximum |
+| `deadline_miss_ratio`, `time_over_deadline` | Samples not delivered in time, share of time with an age above the deadline |
+| `jain_delivery`, `jain_norm_aoi` | Jain index over Clients |
+| `starved_clients` | Clients with ten periods without a delivery, window edges included |
+| `first_delivery_mean_s`, `first_delivery_max_s` | From the start, boot hold included |
+| `restart_recovery_mean_s`, `restart_recovery_max_s` | From a restart to the next delivery, observed recoveries only |
+| `sf_changes_per_client_h`, `sf_settle_mean_s` | Applied SF changes, time of the last one |
+| `gw_tx_s_per_h`, `client_tx_s_per_h_mean`, `client_tx_s_per_h_max` | Transmit time |
+| `reserved_unused_s_per_h` | Reserved minus used airtime, both roles |
+| `frames_sent_per_h`, `frames_deferred_per_h` | Beacons sent, frames refused by the airtime accountant |
+| `energy_client_mj_per_h` | From the energy inputs. A scheduled Client counts as receiving when it does not send. |
+| `select_us_mean`, `select_us_max` | Host time of one selection |
+| `state_bytes`, `wall_s` | Scheduler state, host time of the run |
+| `feasible` | 0 when the firmware would refuse the network at start |
 
-The optional trace gives one `MODEL` row per lattice point, including
-warm-up, with a one-based `frame` and the lattice `time_s`. It records
-roster size, Beacon launch, decoded Requests, granted Requests, DATA
-launches, accepted DATA frames, distinct samples received, launch-window
-misses and Gateway airtime deferrals. ALOHA events in a trace row belong
-to the period of their actual start or completion. Scheduled-only cells
-are blank there. Across identical inputs on one build all CSV data are
-deterministic apart from the three host timing columns.
+`clients.csv` columns: `seed`, `sf_policy`, `access`, `client`,
+`period_s`, `deadline_s`, `final_sf`, `generated`, `delivered_distinct`,
+`app_delivery_ratio`, `aoi_mean_s`, `aoi_norm_mean`, `peak_aoi_mean_s`,
+`deadline_miss_ratio`, `gap_max_s`, `first_delivery_s`, `sf_changes`,
+`tx_s_per_h`.
 
-## Iteration 058 regression link
+### Extra files
 
-`MODEL` means over seeds 1–20 for 16 Clients, 24 h, `US_FCC_15_249`,
-`periodic`, `two_class:60:900:0.2`, `sf_mix:0.4:0.3:0.2:0.1`, and
-`FIXED_LINK` in iteration 059.
+`live.csv` leaves out the absent Clients: `live_aoi_norm_mean`,
+`live_age_p95_norm` over all their time, `live_gap_max_s` with both window
+edges, `live_delivery_ratio`, and `absent_position_share`, the share of
+polls that absent Clients got.
 
-| Access | Iteration 059 `aoi_norm_mean` | Iteration 058 `mean_norm_age` |
-|---|---:|---:|
-| `ROTATION` | 0.8525 | 0.9586 |
-| `FRESHNESS` | 0.6847 | 0.7866 |
-
-The two means come from different model scopes. Iteration 058 uses a
-fixed fast-class size, an 8–32 B length drawn per Client, 2–6 dB of
-starting margin at each drawn SF, shared burst interference, and arrivals
-processed at the lattice point. This engine draws per-Client classes,
-uses 32 B sample payloads by default and a 3 dB starting margin for the
-SF mix, applies the specified independent channel, processes arrivals
-through Request time, and timestamps reception at the production slot's
-completion. The seeds are paired within each model. The comparison is
-reported without a numerical equality assertion.
-[Iteration 058 summary](../../../logs/test/iteration-058-freshness-final-summary.csv) · [Engine tests](../../../logs/test/iteration-059-engine-tests.log)
+`silence.csv` describes an absence that ends: `others_age_during_norm` and
+`others_age_after_norm` for the Clients that stay, over the absence and an
+equally long time after it, `return_delay_mean_s` and `return_delay_max_s`
+to the first delivery, `clients_not_returned`, and `live_silent_share`, the
+share of decisions in which `FRESHNESS_SILENT_LIMIT` takes a live Client for
+an absent one.

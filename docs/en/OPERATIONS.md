@@ -1,336 +1,574 @@
 # Operations
 
-How a deployed Adaptive-LoRa network delivers data, which limits it keeps,
-which health values it reports, how it fails and how an operator recovers
-it. It covers firmware `0.3.0-alpha.1`, including stock record delivery and
-its integration boundaries. [中文](../zh-CN/OPERATIONS.md)
+[Home](../../README.md) · [Setup and field test](BENCH_RUNBOOK.md) · [Protocol](SCHEDULED_LINK.md) · [Threat model](THREAT_MODEL.md) · [简体中文](../zh-CN/OPERATIONS.md)
 
-Evidence: every statement about behavior on this page is HOST VERIFIED by
-the native tests named below, or SIMULATED by the seeded soak and stress
-runs. No value on this page was measured on a board. Timing, current,
-flash time and stack depth on the ESP32-S3 are NOT MEASURED until the
-bench items in the [acceptance criteria](#acceptance-criteria) run.
+Running a network with firmware `0.3.0-alpha.1`, wire v7, schedule
+revision 4. The behavior described here is checked by host tests: firmware
+code compiled for the PC with a simulated radio. Behavior on the boards,
+flash time and stack use are NOT MEASURED until the
+[acceptance checks](#acceptance-criteria) run.
 
 ## Delivery semantics
 
-A sample passes four stages. The firmware reports each one separately and
-never reports a later stage from an earlier one.
-[Integration](SCHEDULED_LINK.md#delivery-semantics)
-
-| Stage | Who confirms it | Where it shows |
+| Stage | Meaning | Counter in `DELIVERY` |
 |---|---|---|
-| Radio reception | The Gateway radio received a packet of the expected shape | `DELIVERY` `rx_packets` |
-| Authenticated acceptance | The packet opened under the Client's key, in its slot, from the current session | `DELIVERY` `authenticated` |
-| Application acceptance | The Gateway application returned `ACCEPTED`, `PERSISTED` or `DUPLICATE`. Only then is the ACK bit set. | `app_accepted`; the Client's `PayloadResult::ACCEPTED` |
-| Durable persistence | The Gateway application returned `PERSISTED` | `app_persisted` on the Gateway only |
+| Received | The Gateway radio received a packet | `rx_packets` |
+| Authenticated | The packet has the key, slot and session of its Client | `authenticated` |
+| Accepted | The Gateway application took the sample. Only then the ACK bit is set. | `app_accepted` |
+| Stored | The Gateway application wrote it to durable storage | `app_persisted`, Gateway only |
 
-The Client learns only the third stage. To make the ACK conditional
-on durable storage, the Gateway sink returns `PERSISTED` after a commit,
-`DUPLICATE` for a confirmed earlier commit, and `REFUSED` if that evidence
-is absent. A refusal leaves the position out of the ACK and retry masks.
-In stock record mode, an unacknowledged head can return on a later turn.
-[Integration](SCHEDULED_LINK.md#integration)
+A Client learns that a sample was accepted, not that it was stored. If the
+ACK must mean "stored", the application returns `PERSISTED` only after the
+write, `DUPLICATE` only for a sample that is already stored, and `REFUSED`
+otherwise.
+A refused sample stays in the Client queue and returns in a later poll.
+[Protocol details](SCHEDULED_LINK.md#delivery-semantics)
+
+## Connect an application
+
+1. Fix the Adaptive-LoRa commit and take over its build flags, dependency
+   versions and partition table. Provision Clients with
+   `workload=application`.
+2. Keep data acquisition outside the protocol. Define a byte format with
+   version, units, byte order, sampling time and a measurement ID that
+   never repeats. The record header uses 6 B of the payload limit.
+3. Call `submitPayload` from the firmware loop and handle every
+   `SubmitResult`. The Client queue in flash holds eight records. Decide
+   what happens to new samples when it is full.
+4. Attach a `RecordSink` on the Gateway before setup. The default firmware
+   only logs metadata and does not keep samples. Recognize repeated
+   samples by network, Client ID and measurement ID, because the 16-bit
+   record sequence repeats after 65,536 values.
+5. Test on the PC first: full queue, ACK lost after the write, storage not
+   available, restart of each side and of both. Measure the callback time
+   on the board: it runs inside a radio slot.
+6. If the write is too slow for the callback, copy the sample to a limited
+   buffer and return `REFUSED`. Write it outside the callback. When the
+   Client offers the same measurement ID again, return `DUPLICATE` only if
+   the write is complete. After an uncertain write check the storage first.
+
+[Interface and return values](SCHEDULED_LINK.md#integration)
+
+### Collect application records
+
+The reference output sends one `ALORA1` text line per record through a
+separate application interface, not the serial console.
+[Line format](SCHEDULED_LINK.md#separate-application-output)
+
+```sh
+python tools/app_ingest.py capture.stream --out received-records
+```
+
+Use a new output directory and the stream of one Gateway. `-` reads
+standard input. Each `client-<id>.csv` holds the first copy of each record
+with its boot IDs and the body in hex. The tool stops on a damaged line and
+on a repeated record with different bytes. It lists sequence gaps between
+received records, but cannot see a loss before the first or after the last
+one, or order records that lie 32,768 or more numbers apart. A gap does not
+tell its cause: check `QUEUE` on the Client and `DELIVERY` on the Gateway.
+These files hold the sample contents: keep them private. Use with a real meter or database is
+NOT MEASURED.
 
 ## Operational limits
 
 | Limit | Value | Source |
 |---|---|---|
 | Registered Clients per Gateway | 128 | `kPopulationLimit` |
-| Clients per frame | 8 | `kMaxClients`, one-byte masks |
+| Clients per frame | At most 8 | `kMaxClients` |
 | Frame period | 15 s | `kAdaptivePeriodUs` |
-| DATA attempts per sample per frame | 4 (one primary, three retry rounds) | `kAttempts` |
-| Retry slots per round | 4, shared | `kRetrySlots` |
-| Payload per sample | the provisioned ceiling, at most 64 B; 6 B less with the record header | role record, `kRecordHeaderBytes` |
-| Samples in the link | 1 per Client | `PayloadPort` |
-| Samples in a `PayloadQueue` | 1–8, set by the application | `kPayloadQueueDepth` |
-| Frames one queued sample may use | 1–32, or no limit for store-and-forward | `kPayloadAttemptLimit` |
-| Duplicate window per Client stream | 32 sequence numbers, two streams per Client | `kRecordWindow`, `RecordFilter` |
-| Serial log queue | 16 lines of up to 640 B; a full queue drops whole lines and counts them | `kLogQueueLines`, `kLogLineBytes` |
-| Loop watchdog | 5 s, a reset with a panic | Arduino core, `ADAPTIVE_LORA_LOOP_WATCHDOG` |
-| Radio restarts before `degraded` | 3, 1 s and then 4 s apart, then one probe per 300 s | `RadioSupervisor` |
-| Restart hold | none for two abnormal resets in a row, then 30 s doubling to 15 min | `RestartGuard` |
-| Reset history writes | none on a normal boot; at most one per abnormal reset and one per stable run | `RestartGuard` |
+| DATA attempts per sample and frame | 4 | `kAttempts` |
+| Retry slots per retry round | 4, shared | `kRetrySlots` |
+| Payload per sample | Provisioned, at most 64 B including the 6 B record header | Role record |
+| Samples in a Client queue | 1–8 | `kPayloadQueueDepth` |
+| Duplicate window | 32 records in each of two streams per Client, in Gateway RAM | `kRecordWindow` |
+| Serial log queue | 16 lines of 640 B. When full it drops whole lines and counts them. | `kLogQueueLines` |
+| Loop watchdog | 5 s, then a reset | `ADAPTIVE_LORA_LOOP_WATCHDOG` |
 | Client `LINK_LOST` | 8 periods (120 s) without a verified Beacon | `kLinkLostPeriods` |
-| Gateway unreachable Client | 8 of its roster turns without a valid Request | `kUnreachableTurns` |
+| Gateway reports a Client as unreachable | 8 polls without a valid Request | `kUnreachableTurns` |
 
-## Health metrics
+There is one Gateway and no second one that takes over. While it is off, no
+sample moves and each Client keeps at most its queue. A Gateway reset loses
+the duplicate window, the SF of every Client and every sample that the
+application accepted but did not store.
 
-`status` prints one `HEALTH` line after the configuration and airtime
-lines that apply to the board. The console command `health` prints
-`HEALTH`, `DELIVERY` when a link exists and `QUEUE` when the application
-attached a queue.
+## Health
+
+`status` prints one `HEALTH` line. The command `health` adds `DELIVERY` and,
+on a board with a queue, `QUEUE`. Format example, not a measurement:
 
 ```text
 event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0
-event=DELIVERY,role=gateway,ack_meaning=gateway_application,rx_packets=40,authenticated=38,auth_drops=1,app_accepted=12,app_persisted=0,app_refused=0,frame_duplicates=1,record_duplicates=0,worst_sink_us=210
-event=QUEUE,active=1,depth=2,high_water=5,in_flight=1,head_attempts=1,submitted=60,rejected_full=0,store_failed=0,superseded=0,evicted=0,delivered=58,retried=3,expired=0,not_admitted=0,restored=0,store_errors=0,oldest_age_ms=14200
 ```
-
-The values above are an example of the format, not a measurement.
 
 | Field | Meaning |
 |---|---|
-| `state` | The node state, below |
-| `reset` | Class of the last reset: `power_on`, `software`, `watchdog`, `panic`, `brownout` or `other` |
-| `abnormal_streak` | Abnormal resets since the last stable run of 10 min |
-| `abnormal_total`, `watchdogs`, `panics`, `brownouts` | Totals kept in the reset history |
-| `history_writes`, `history` | Successful history writes (flash wear caused by the record), and `ok` or the last history error |
-| `hold_ms` | Time left before the radio starts, during `RESTART_HOLD` |
-| `radio`, `radio_restarts`, `radio_restart_failures`, `stall_restarts` | Radio health (`ok`, `recovering`, `degraded`) and restart counts |
-| `unreachable_clients`, `first_unreachable` | Gateway: registered Clients without a Request in 8 turns, and the lowest such ID |
+| `reset` | Last reset: `power_on`, `software`, `watchdog`, `panic`, `brownout` or `other` |
+| `abnormal_streak`, `abnormal_total` | Abnormal resets since the last stable run of 10 min, and in total |
+| `history_writes`, `history` | Writes of the reset history, and its last error |
+| `radio`, `radio_restarts`, `stall_restarts` | `ok`, `recovering` or `degraded`, and the number of radio restarts |
+| `unreachable_clients`, `first_unreachable` | Gateway: silent Clients and the lowest ID among them |
 | `beacon_missed_periods` | Client: whole periods since the last verified Beacon |
-| `frame_duplicates` | A retry of DATA that the Gateway already had in the same frame |
-| `record_duplicates` | A record that the application had already accepted, ACKed again without a second delivery |
-| `worst_sink_us` | The longest Gateway receive callback |
-| `oldest_age_ms` | Age of the oldest queued sample |
+| `auth_drops` | Packets that failed authentication |
+| `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeated records that were not handed over again |
+| `worst_sink_us` | Longest Gateway receive callback |
+| `rejected_full`, `oldest_age_ms` | `QUEUE`: samples refused because the queue was full, and age of the oldest one |
 
-Each counter is 32 bits and wraps; none feeds a protocol decision.
+### Failure states
 
-## Failure states
+`state` shows the most severe condition.
 
-`state` names the most severe condition. The display and the earlier
-status fields are unchanged.
+| State | Meaning | Ends when |
+|---|---|---|
+| `PROVISIONING` | Role, credentials or RF profile missing or refused. Radio off. | A valid record is installed and the board restarts |
+| `RESTART_HOLD` | Third or later abnormal reset in a row. The radio start waits, the console works. | After 30 s, doubling with each further reset to 15 min |
+| `RADIO_DEGRADED` | Three radio restarts without a stable minute, also if they succeeded. The next attempts are at least 300 s apart. | The radio works for 60 s |
+| `RADIO_RECOVERING` | The radio restarted or has not started yet | The radio works for 60 s |
+| `LINK_LOST` | A Client heard no Beacon for 120 s, or a Gateway heard no Client in 8 polls each | A verified Beacon or Request arrives |
+| `PEERS_UNREACHABLE` | At least one Client is silent. The others are served. | That Client sends a valid Request |
+| `OK` | None of these | |
 
-| State | Meaning | What still works | It ends when |
-|---|---|---|---|
-| `PROVISIONING` | Role or credentials missing, invalid or newer | Console; the radio is off | A valid record is installed and the board restarts |
-| `RESTART_HOLD` | The third or later abnormal reset in a row; the radio start is deferred | Console, `status`, `health`; `config save` is refused | The hold ends; the radio then starts |
-| `RADIO_DEGRADED` | Three radio restarts failed | Console; one radio probe per 300 s | A probe succeeds and the radio stays healthy for 60 s |
-| `RADIO_RECOVERING` | The radio was restarted or has not started yet | Console | 60 s of a healthy radio |
-| `LINK_LOST` | A Client heard no verified Beacon for 8 periods; or a Gateway heard no registered Client in 8 turns | The node listens; a Client sends nothing | A verified Beacon or Request arrives |
-| `PEERS_UNREACHABLE` | A Gateway serves, but at least one registered Client is silent | Delivery for every other Client; the silent position gets an SF10 Request slot (`REQUEST_SF` when one arrives) | The Client sends a valid Request |
-| `OK` | None of the above | Everything | — |
+Under a duty-cycle limit a Client also reports `LINK_LOST` while the
+Gateway waits for airtime, because it cannot see the reason. Look at
+`airtime_wait` in the Gateway's `AIRTIME` line before you search for a
+fault. The Client restarts its radio once per silent time and counts it in
+`stall_restarts`.
 
-A silent link earns one radio restart per episode, in case the receiver
-stalled. It never makes the radio `degraded`, because a restart cannot
-bring back a missing peer.
+## Diagnose a fault
 
-## Invariants
-
-The tests check these on the host. The channel is a model.
-
-| Invariant | Checked by |
-|---|---|
-| No false ACK: a Client's `ACCEPTED`, and a store-and-forward record leaving its store, only after the Gateway application accepted it | soak `checkResult`, `CheckedStore` in `test_fault_injection`, `refusing_sink_never_produces_an_ack` |
-| No duplicate delivery to the application inside one Gateway session | soak `receive`, `lost_ack_resend_reaches_the_application_once`, the stress run |
-| No sample stored twice by an idempotent application across Gateway resets | `gateway_reset_before_the_ack_is_absorbed_by_the_record_id`, the stress run |
-| Bounded queues: no queue grows past its capacity; a full queue refuses with `QUEUE_FULL` | `queue_matches_its_reference_model`, `gateway_outage_backpressures_and_recovers_in_order` |
-| No hidden loss: every sample leaves the queue through exactly one counter | `assertAccounting`, the model-based queue test |
-| Bounded retries: at most four DATA attempts per sample per frame, no TX without a Beacon, radio restarts bounded per day | stress run, `prolonged_interference_sends_nothing_unscheduled`, `radio_attempts_per_day_stay_bounded` |
-| Slot calendar respected and no overlapping packets | soak `checkSchedule`, `LinkPair` overlap check |
-| Authentication intact: replays and late packets are never delivered | `replayed_packets_are_never_delivered`, `late_events_never_produce_a_false_ack` |
-| Peer fairness under recovery: every Client is served, none at less than half the rate of another | stress run |
-| A cut or corrupt history write loses at most its own update | `interrupted_or_corrupt_writes_keep_the_previous_history`, `restart_history_matches_its_model_under_random_faults` |
-
-Beacons start on a session lattice (ADR-069). A Client refuses a Beacon
-of its session that starts more than 80 ms plus 100 ppm of the gap away
-from the predicted lattice point, so a missed Beacon replayed later moves
-its calendar by at most that bound (ERR-103, fixed on the host,
-`missed_beacon_replay_moves_the_request_at_most_by_the_tolerance`). The
-stress run replays every earlier packet, Beacons of every session
-included. Beacons of an older Gateway session carry a session number
-below the Client's saved floor and are refused, also after a reset
-(ERR-105, ADR-071, `replayed_old_session_beacons_are_refused_by_the_session_floor`).
-A Client that has never confirmed a session has no floor; its Requests to
-an unconfirmed session back off from 1 to 16 periods
-(`requests_to_an_unconfirmed_session_back_off`).
-
-## Diagnostic procedures
-
-1. Run `status`. In `mode=PROVISIONING`, check the `CONFIG` `validity`
-   and the `RF_PROFILE` `reason`. `rf_profile_missing` with
-   `stored_schema=1` or `2` needs the schema upgrade. `security_missing`
-   or `security_invalid_record` needs the correct per-board image. If
-   `mode=RESTART_HOLD` or `state=RESTART_HOLD`, check `reset`,
-   `abnormal_streak` and the per-class totals.
-   [Migrate or roll back firmware](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
-2. Run `health`. Use `DELIVERY` to compare `rx_packets`, `authenticated`,
-   `auth_drops`, `app_accepted` and `app_refused`. A receive completion
-   can be outside the expected slot before any authentication runs.
-   For rising `auth_drops`, compare IDs and generation on both boards.
-   For delivery gaps, follow `V3_LINK_SAMPLE` by session, frame and
-   Client. `app=refused` identifies a sink refusal, and `timing=invalid`
-   identifies a schedule fault. Check `log_dropped` before counting
-   missing serial rows.
-3. A Client in `LINK_LOST`: check the Gateway first. A Gateway whose
-   `state` is `LINK_LOST` hears no Client at all: check its antenna and
-   radio (`radio`, `radio_restarts`). A Gateway with `PEERS_UNREACHABLE`
-   names the lowest silent Client in `first_unreachable`.
-4. `QUEUE` with `rejected_full` rising: the Client produces faster than
-   its roster turns carry samples, or the link is down. `oldest_age_ms`
-   shows how far behind the queue is.
-5. `worst_sink_us` near the slot guard means the Gateway application
-   blocks the radio loop. Move storage work out of the callback.
-6. If a new Gateway boots but Clients stay silent, compare its `session`
-   with their `session_floor` in `SECURE_PROFILE`. A lower Gateway
-   session calls for session recovery. `V3_SESSION` with
-   `result=unavailable` on the Gateway means it could not start a
-   session. On a Client, `result=floor_write_failed` means the updated
-   floor is in RAM and needs a successful save to survive a reset.
-   [Recover a Gateway session](SECURE_DEPLOYMENT.md#recover-a-gateway-session)
-
-## Collect application records
-
-Configure the site application callback described in
-[Separate application output](SCHEDULED_LINK.md#separate-application-output)
-and collect the `ALORA1` stream from its separate application interface.
-Keep the capture and CSV files private. The diagnostic console and
-`capture_bench.py` carry only metadata. `capture_join.py` and
-`bench_acceptance.py` operate on those diagnostic captures.
-
-```sh
-python tools/app_ingest.py capture.stream --out received-records
-```
-
-Use a new output directory and one Gateway from one provisioned network
-per import. Use `-` for standard input through EOF. Each
-`client-<id>.csv` holds the first arrival of each record identity,
-including that arrival's boot IDs and the exact body in hex. The command
-fails on malformed frames or a repeated identity with different bytes.
-
-The summary reports changes in Gateway and Client boot IDs between
-observed records, including repeats. An idle reset may leave no observed
-boundary. Gap ranges count missing sequences between observed records in
-the same Client stream after late arrivals fill any holes. The importer
-uses 16-bit serial order across a wrap. The gap or reorder span must be
-less than 32,768 sequence positions. Gap endpoints are 16-bit values.
-Gaps before
-the first or after the last observed sequence are unknown. A gap does
-not identify its cause. Check Client `QUEUE` and Gateway `DELIVERY`
-for expiry, eviction, supersession or refusal.
-
-An acknowledged duplicate increments the record duplicate counter and
-does not produce another `APP_PAYLOAD` event. The HOST_SM fixture
-exercises both resets, lost DATA and feedback, a
-repeated record and the CSV import. Board integration with a real meter
-or application store remains NOT MEASURED.
+1. Send `status`. In `mode=PROVISIONING` read `validity` in `CONFIG`.
+   `RF_PROFILE` shows `reason=rf_profile_missing` for every missing or refused
+   role record, so do not use it for the cause. `nvs_missing_or_unreadable` is
+   normal on a new board: install its image. A `validity` of
+   `rf_profile_missing` with `stored_schema=1` or `2` needs [a regional profile](#add-a-regional-rf-profile-to-an-older-record).
+   `security_missing` or `security_invalid_record` needs the board's own
+   image. `delivery_store_unavailable` means stored samples from old
+   credentials, a read error or damaged storage. Do not erase yet:
+   [If the sample store does not open](#if-the-sample-store-does-not-open).
+2. Send `health`. Rising `auth_drops`: compare IDs and `generation` on both
+   boards. Rising `app_refused`: the Gateway application refuses samples.
+   Check `log_dropped` before you count missing log lines.
+3. Client in `LINK_LOST`: check the Gateway first, then antenna and
+   distance. If the Gateway shows `LINK_LOST` too, check its antenna and
+   `radio`.
+4. `rejected_full` rises: the Client produces more than its polls can
+   carry, or the link is down.
+5. `worst_sink_us` near 10,000: the application blocks the radio loop. Move
+   the storage work [out of the callback](#connect-an-application).
+6. Clients stay silent after a Gateway replacement: compare `session` on the
+   Gateway with `session_floor` on the Clients in `SECURE_PROFILE`. A lower
+   `session` needs [session recovery](#recover-a-gateway-session).
+   `V3_SESSION` with `result=unavailable` means that the Gateway could not
+   start a session and stays silent. `result=floor_write_failed` on a Client,
+   or a `session_floor` that falls, means that the Client could not store the
+   number. It still works, but after a reset it can accept old Beacons
+   again. Stop the measurement, identify the Client by its label or by
+   connecting only that board, confirm the port, close the serial monitor and
+   use the first two commands in step 2 of [If the sample store does not open](#if-the-sample-store-does-not-open)
+   to check for an exact partition table match before backing up `alora_nvs`,
+   which contains keys. Stop at the first failed command.
+   `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`.
+   Installing the credentials again does not find a storage fault. Press RESET
+   on the Client and compare `session_floor` in its boot `SECURE_PROFILE` with
+   the Gateway's `session` before the next Grant. If the floor is lower, wait
+   for `V3_SESSION` with `result=floor_saved` at the next Grant. If both are
+   equal, the number was stored and no such line comes. Continue only if the
+   next reset shows the Gateway's `session` as the floor in the Client's boot
+   `SECURE_PROFILE` before a Grant. If the failure returns, replace the board.
+7. `V3_DROP` with `stale_beacon` or `beacon_off_lattice`, or `SESS HOLD` on
+   the display: a Beacon with an old session or a wrong time. Look for a
+   recent Gateway change first. A repeated case can be a replay attack.
 
 ## Recovery procedures
 
-| Condition | Automatic action | Operator action |
+| Condition | Firmware | Operator |
 |---|---|---|
-| Watchdog, panic or brownout reset | Counted; from the third in a row the radio waits 30 s, doubling to 15 min | Find the cause from `reset`. For `brownout`, measure the supply under TX load (AGENTS.md bench rules). A power-on reset never holds the radio; under a duty-cycle profile the airtime wait below still applies. |
-| Radio fault while running | Restart after 3 s of fault, then after 1 s and 4 s; `degraded` after three | Check the radio module, its supply and the SPI wiring. `reboot` starts a new attempt cycle. |
-| Radio does not answer at boot | The same restarts, each with the loop watchdog paused (ERR-098) | As above; the console stays usable between attempts |
-| Gateway outage | Clients keep their samples, report `LINK_LOST` and send nothing. A store-and-forward queue keeps records across Client resets. | Restore the Gateway. Samples follow in order, one per Client per roster turn. |
-| Unreachable Client | It keeps its roster turn; the Gateway reports it | Visit the Client. Remove it from the generation only by reprovisioning ([revoke](BENCH_RUNBOOK.md#replace-or-revoke-credentials)). |
-| Damaged reset history | The other copy is used; a damaged pair means no backoff, never a blocked start | None; the next abnormal reset rewrites it |
-| Lost reset history (default `nvs` erased) | The count starts at zero | The role, credentials and session order are in `alora_nvs`. Use the deployment recovery procedure if that partition was also erased. |
+| Watchdog, panic or brownout reset | Counts it. From the third in a row the radio waits. | Find the cause from `reset`. For `brownout` check cable and supply under transmission. |
+| Radio fault while running | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended. After three attempts without 60 s of healthy operation it reports `degraded` and probes at least 300 s apart while the fault persists. | Check supply and module. `reboot` starts again. |
+| Radio does not answer at boot | Same recovery and probe schedule. The watchdog is paused during each attempt. | Same |
+| Gateway off | Clients keep their queue and send nothing | Restore the Gateway. Samples follow in order, one per poll. |
+| Client silent | It keeps its poll and gets an SF10 Request slot | Visit the Client, or remove it with a [new generation](#replace-or-revoke-credentials) |
+| Reset history | One damaged copy: the other one is used. Both lost, for example after an erase of the default `nvs`: the count starts again. | None. Role and credentials are in `alora_nvs`. |
 
-**Restart and airtime.** A reset also clears the airtime history. Under a
-profile with a duty-cycle limit the accountant charges the whole limit at
-boot ([RF profiles](RF_PROFILES.md#airtime-accounting)), so after any reset,
-a power-on reset included, the board transmits again only when the window
-frees: 3656.25 s under `ID_920_923`. The restart hold above adds to this
-wait only where it is longer. A profile without a duty-cycle limit, such
-as `US_FCC_15_249`, has no such wait.
+Every reset also clears the airtime account. Under a duty-cycle limit the
+board then waits as if the whole limit had been used: 3656.25 s for
+`ID_920_923`. Do not reset a waiting board to make it faster.
+[Airtime accounting](RF_PROFILES.md#airtime-accounting)
 
-Keep the network on one wire and schedule revision during recovery.
-Compare `schedule_version`, `stored_schema`, `generation` and the
-regional RF settings before reconnecting peers. Use the migration and
-rollback procedure when the image and saved records come from different
-releases. [Migrate or roll back firmware](SECURE_DEPLOYMENT.md#migrate-or-roll-back-firmware)
+## Replace or revoke credentials
 
-## Single-Gateway failure boundary
+Do this for a lost or stolen board, a removed Client, or a change of
+frequency, TX power, payload limit or regional profile. These four values
+are part of the credentials, so every board needs a new image.
 
-The network has one Gateway. There is no second Gateway, no failover, no
-replicated state and no high availability.
+An image replaces the whole `alora_nvs` partition, with the session number of
+the Gateway and the `session_floor` of a Client. The queue in `alora_fifo`
+stays, and samples from old credentials stop the Client, so they must be
+sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
 
-- While the Gateway is down, no sample moves. Clients buffer at most
-  their queue depth, in RAM or in the application's `RecordStore`.
-- What the Gateway application accepted but had not persisted is lost
-  when the Gateway loses power. Only `PERSISTED` survives.
-- `RecordFilter`, the SF state of every Client and the reachability
-  counts live in Gateway RAM and are lost at every Gateway reset. After a
-  reset a Client's retry of an already accepted record is new to the
-  filter. A durable sink uses network, Client ID and a stable application
-  measurement ID to recognize previously committed samples. The 16-bit
-  record sequence wraps within a stream.
-- After a reset the Gateway listens one period before its first Beacon,
-  and Clients climb their SFs again (TD6).
-- A Client's `ACCEPTED` never covers the path beyond the Gateway
-  application.
+1. Empty the queues while the network still runs. Send `delivery off` to
+   each Client and keep the monitor open until `DELIVERY_CHANGE` shows
+   `result=saved`, or `unchanged` if the mode was `off` already. Before `saved`
+   the Client takes no new sample, sends the stored ones and restarts. Under a duty-cycle limit this can take more than an hour.
+   With `workload=application` stop the source of samples before. After the
+   restart the Client keeps only one sample, in RAM. A Gateway that still
+   uses record delivery does not accept it, and it is lost at power-off.
+2. Send `status` to every board. Note `session` of the Gateway and
+   `session_floor` of each Client. `SESSION_FLOOR` in the command is the
+   highest of these values plus 10, because each Gateway reset raises
+   `session` by one. The tool accepts 0 to 4294967294. If the sum does not
+   fit, or a value is far above the number of resets so far, stop and find
+   the cause first: this procedure does not repair a used-up counter. Then
+   switch the Gateway off.
+3. Edit the deployment profile. To remove a Client, add its ID to `revoke`,
+   for example `[3]`. It cannot send any more, but its position still takes
+   its poll.
+4. Create the generation from the current one, so that it keeps earlier
+   revocations. Keep its directory private and encrypted.
+
+   ```sh
+   python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json --previous PRIVATE_OLD_DIRECTORY --gateway-session-floor SESSION_FLOOR
+   ```
+
+5. Check the new number before you change any Client. Connect only the
+   Gateway, run this command, which writes nothing, and disconnect the
+   Gateway again. `esppython` is the
+   [flash tool Python](BENCH_RUNBOOK.md#flash-the-firmware). With the
+   Freshness Mode image add `--build-dir .pio/build/heltec_freshness` here
+   and in step 6.
+
+   ```sh
+   esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --replace
+   ```
+
+   It must print `Checks passed`. If it says that the image would lower the
+   installed session order, repeat step 4 in a new directory with a higher
+   `SESSION_FLOOR`.
+6. Install the own image of every board, the Clients first and the Gateway
+   last. Connect one board at a time and find its port again each time. Run
+   the two commands one by one, the second only if the first printed
+   `Checks passed`. Go on to the next board after `Installed into alora_nvs`
+   or after the first command says that the selected image is already there.
+   Leave each finished Client without power until step 7: with power it
+   stores new samples, and a further generation could not send them.
+   If any command fails, keep the Gateway off and see below.
+
+   ```sh
+   esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --replace
+   esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/client-2.bin --replace --apply
+   ```
+
+7. Restart the Clients first, then the Gateway. Run the
+   [status check](#check-every-board) and confirm one
+   accepted sample per Client. Every board starts with record delivery on.
+   If the network used `delivery off`, set it again on every board.
+
+**Rollout stopped part-way.** Remove the cause and go on with the same
+`PRIVATE_NEW_DIRECTORY`. A board that is finished answers that the image is
+already in `alora_nvs`. Another generation is necessary only if a board
+refuses this one for good, for example the Gateway because of its session
+order. Then repeat steps 4 to 7 with a higher `SESSION_FLOOR`, and give
+`--previous` the newest generation that is installed on any board, not the
+old one: a board refuses a generation that does not descend from its own.
+Boards that still have the old generation accept it too.
+
+**One board alone reports `security_profile_mismatch`.** If somebody changed
+its settings on the console, set `frequency-khz`, `tx-power-dbm`,
+`payload-bytes` and `rf-profile` back to the values of the generation, then
+send `config save` and `reboot`. The board keeps its session number and its
+samples. Otherwise install its own image of the same generation with
+`--replace`. The installer refuses this if the
+number stored on the board is higher than the one in the image. The image
+of a Client holds 0, and the image of a Gateway holds its `SESSION_FLOOR`.
+So a Client that confirmed a session and a Gateway that started one are
+refused, and the whole network needs a new generation.
+
+The installer refuses an image that differs from `generation.json`, a
+generation that does not descend from the one on the board, a lower session
+number and a Gateway image that registers a revoked Client again. The
+options below override a check. Write the reason in the run record.
+
+| Option | Use |
+|---|---|
+| `--allow-identity-change` | Give the board another role, network or ID |
+| `--allow-unrelated` | Install a generation without a common ancestor |
+| `--allow-reinstate` | Register a revoked Client again. The generator needs `--reinstate ID` with `--previous`. |
+| `--legacy-image` | Install an image made before manifests existed |
+
+### If the installer reports ambiguous data
+
+The message is `alora_nvs contains ambiguous data`,
+`an NVS live entry has an invalid header` or
+`the session record could not be read safely`. None of the options above
+applies. The usual cause is an interrupted `--apply`: `alora_nvs` then holds
+a part of the new image, and the complete image is still in your private
+directory. If installation was interrupted, identify the intended board by its
+label or by connecting only that board, confirm its port and close the monitor. Repeat the check
+of the same image on that port. Continue only if the same ambiguity follows
+successful chip, partition table and firmware checks. Then back up and erase
+`alora_nvs` on that port before running the check and installation again.
+From the backup onward, run one line at a time and stop at the first failure.
+
+```sh
+esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin
+esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x670000 0x5000
+```
+
+Use only the image whose installation was interrupted. The installer cannot
+compare an empty partition with an image, so it would also accept an older
+generation or a lower session number. If no installation was interrupted, or
+the message returns, keep the board as it is and investigate the copy. The
+storage of a Gateway in service is then lost:
+[recover its session](#recover-a-gateway-session).
+
+### If the sample store does not open
+
+`delivery_store_unavailable` is one text for several causes: samples from
+old credentials, a flash read error, or damaged data or data of other
+firmware in `alora_fifo`. The serial log does not say which one. An empty
+queue from old credentials does not cause it and needs no erase. On a board
+that never worked as a Client of this firmware there are no samples to save:
+go to step 4.
+
+1. Stop the measurement. Note `role` and `node_id` in `CONFIG` and
+   `generation` in `SECURE_PROFILE`, and compare them with the generation
+   that this board had before.
+2. Close serial monitors, connect only the identified board and confirm its port. Use the local
+   partition image of the verified secure build. Its
+   [partition map](../../partitions.csv) places `alora_fifo` at
+   `0x680000` with size `0x40000`. First read the installed table and
+   require an exact match. Then read the queue twice into a private
+   directory. The files contain unencrypted payloads. Run one line at a
+   time and stop at the first failure. The commands leave the board in
+   the loader between reads.
+   [Espressif reset options](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/advanced-options.html#reset-after-operation-after)
+
+   ```sh
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x8000 0xc00 PRIVATE_DIRECTORY/partitions-read.bin
+   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); print('Partition table matches') if len(a) == 0xc00 and a == b else sys.exit('STOP: partition table differs')" PRIVATE_DIRECTORY/partitions-read.bin .pio/build/heltec_wifi_lora_32_V3_secure/partitions.bin
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-1.bin
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/queue-2.bin
+   python -c "from pathlib import Path; import sys; a,b=(Path(p).read_bytes() for p in sys.argv[1:]); print('Both copies are equal') if len(a) == 0x40000 and a == b else sys.exit('STOP: the copies differ')" PRIVATE_DIRECTORY/queue-1.bin PRIVATE_DIRECTORY/queue-2.bin
+   ```
+
+   Go on only after `Partition table matches` and `Both copies are equal`.
+   If a line prints `STOP` or an error, keep the board and the files as they
+   are for investigation.
+3. If somebody needs the samples, look at the generation of the Gateway.
+   - The Gateway still has the generation that the samples belong to:
+     install the image of this Client from that generation again, with
+     `--replace --allow-unrelated`, because this is a step back. Write it in
+     the run record and press RESET. The Client then sends its samples.
+     Empty the queue as in step 1 of the
+     [replacement](#replace-or-revoke-credentials), then install the new
+     image again. If the same reason appears with the old image, the storage
+     is damaged.
+   - The Gateway already has new credentials: the samples cannot be sent.
+     The installer refuses its old image because of the session order. Keep
+     the raw copies. No tool in this repository reads samples from them.
+4. Erasing deletes the samples on the board for good. Do it only after the
+   person responsible for the data has decided to give them up, and write
+   the decision in the run record. Confirm that the same board is still
+   connected. If it was disconnected, or if you skipped step 2, run the
+   partition comparison of step 2 first. Run one line at a time and stop at
+   the first failure.
+
+   ```sh
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x680000 0x40000
+   esppython -m esptool --chip esp32s3 --port COMx --after no-reset read-flash 0x680000 0x40000 PRIVATE_DIRECTORY/erased.bin
+   python -c "from pathlib import Path; import sys; print('Region is empty') if Path(sys.argv[1]).read_bytes() == bytes([255]) * 0x40000 else sys.exit('STOP: region is not empty')" PRIVATE_DIRECTORY/erased.bin
+   ```
+
+   After `Region is empty` press RESET. If the reason returns, replace the
+   board.
+
+## Recover a Gateway session
+
+The Gateway keeps its session number in `alora_nvs`. Each Client keeps the
+highest number it confirmed and refuses a lower one. A firmware upload
+keeps both. If the Gateway storage was lost or the Gateway was replaced, read
+`session_floor` on every active Client, and `session` if the old Gateway
+still answers. The highest value is `N`. Stop if `N` is 4294967295 because the
+counter is exhausted.
+
+**Keep the generation** if nobody else can have the keys and a replaced
+Gateway stays off for good. The Clients then need no change and keep their samples.
+
+1. If the installer reports ambiguous data on this Gateway, follow the
+   [board identification, check, backup and erase steps](#if-the-installer-reports-ambiguous-data).
+2. Install the Gateway image of the generation that the Clients use. Its
+   sessions start again at `gateway_session_floor` in `generation.json`
+   plus 1, and the Clients refuse them at first.
+3. Press RESET, wait for `V3_SESSION` with `result=started`, and repeat this
+   until its `session` is above `N`. Each start adds one. The session number
+   repeats, but no key does. [Threat model](THREAT_MODEL.md#cryptographic-design)
+
+**Create a new generation** if the Gateway was lost or stolen, or if `N` is
+too high for so many resets.
+
+1. Use `N` as the floor, or `N` plus 10 if the old Gateway stays in use,
+   and confirm it is at most 4294967294 before following
+   [Replace or revoke credentials](#replace-or-revoke-credentials) from step 3
+   with the chosen `--gateway-session-floor` value.
+2. Samples that wait in the Client queues cannot be sent any more. A Client
+   with such samples shows `delivery_store_unavailable`: see
+   [If the sample store does not open](#if-the-sample-store-does-not-open).
+   An empty queue needs no erase.
+3. Check that `session` on the Gateway is above `N`.
+
+## Migrate or roll back firmware
+
+All boards of a network need the same release, schedule revision and build
+options. Stop the network for a change.
+
+**Update.** For a board provisioned before `0.3.0`, save its old data before
+uploading and [migrate a supported wire-v7 legacy record](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030).
+For every other board record commit and image hash, then
+[upload](BENCH_RUNBOOK.md#flash-the-firmware). The upload keeps `alora_nvs`.
+Confirm one accepted sample per Client.
+
+**Remove an old core dump.** Older firmware could write stack contents to
+flash. Identify the board by its label or by connecting only that board,
+confirm its port and close the serial monitor. Erase the region once on that
+board and port after a successful verified upload of the secure build or an
+exact installed table match using the first two commands in step 2 of
+[If the sample store does not open](#if-the-sample-store-does-not-open).
+Run one line at a time and stop at the first failed command.
+
+```sh
+esppython -m esptool --chip esp32s3 --port COMx erase-region 0x7F0000 0x10000
+esppython -m esptool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 PRIVATE_DIRECTORY/coredump.bin
+python -c "from pathlib import Path; import sys; print('Region is empty') if Path(sys.argv[1]).read_bytes() == bytes([255]) * 0x10000 else sys.exit('STOP: region is not empty')" PRIVATE_DIRECTORY/coredump.bin
+```
+
+It must print `Region is empty`. Delete the file afterwards.
+
+**Roll back.** Save the captures. Send all stored records first and switch
+both roles to the [delivery mode](CONFIGURATION.md#delivery-mode) that the
+older image knows. The older image must accept role schema 3, `AL08`
+credentials and the same partition table. If it does not, erase the board,
+provision it with the tools of that commit and keep it on an isolated
+bench: older images do not enforce the airtime limit. Never restore an old
+flash copy: it brings back revoked keys and old session numbers.
+
+## Add a regional RF profile to an older record
+
+A role record of schema 1 or 2 names no regional profile. The board then
+shows `rf_profile_missing`, `scope=needs_rf_profile` and `tx_allowed=0`. For
+a network, create a new generation. For one board use the console:
+
+```text
+config set rf-profile ID_920_923
+config set antenna-gain-dbi 3.0
+config set feeder-loss-db 0.0
+config set band-filter none
+config show
+config save
+reboot
+```
+
+Set `frequency-khz` and `tx-power-dbm` before saving if they must change.
+Use `band-filter fitted` only when the filter is there. Wait for
+`CONFIG_SAVED` with `result=verified_reboot_required` before `reboot`.
+
+## Check every board
+
+| Field | Expect |
+|---|---|
+| `SECURE_PROFILE` `schedule_version` | `4` on every board |
+| `SECURE_PROFILE` `generation` | First eight hex digits of `generation` in `generation.json` |
+| `SECURE_PROFILE` `profile_binding` | `bound`. Credentials of the older `AL07` format show `legacy`. |
+| `SECURE_PROFILE` `session`, `session_floor` | The Gateway value grows by one per start. The Client value follows and survives a reset. |
+| `RF_PROFILE` | The profile of the site, `tx_allowed=1` |
+
+Keep boards in enclosures without access to the USB port. Anyone with the
+port can read the keys, because Secure Boot and flash encryption are off
+(ADR-074). [Residual risks](THREAT_MODEL.md#residual-risks)
+
+Before a pilot, build all boards from one commit, record the image hash and
+check the [dependency versions](../../SECURITY.md#dependency-security-inventory)
+for known vulnerabilities. Install the Clients before the first Gateway
+session where possible. Report a security fault privately, as the
+[security policy](../../SECURITY.md#report-a-vulnerability) says, and not
+with its details in an issue.
+
+## Decommission a board
+
+1. Create a generation that revokes the board, unless the whole network
+   ends. Delete its image when no generation in service needs it.
+2. Connect only this board and make sure that nobody needs the samples in
+   its queue. Erase the whole flash. This cannot be undone:
+   `pio run -e heltec_wifi_lora_32_V3_secure -t erase --upload-port COMx`.
+3. Read back the four data regions in a private directory and check them.
+
+   ```sh
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 alora_nvs.bin
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 nvs.bin
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x680000 0x40000 alora_fifo.bin
+   esppython -m esptool --chip esp32s3 --port COMx read-flash 0x7F0000 0x10000 coredump.bin
+   python -c "from pathlib import Path; files = {'alora_nvs.bin': 0x5000, 'nvs.bin': 0x5000, 'alora_fifo.bin': 0x40000, 'coredump.bin': 0x10000}; print('All four regions are empty') if all(Path(name).read_bytes() == bytes([255]) * size for name, size in files.items()) else exit('STOP: a region is not empty')"
+   ```
+
+   It must print `All four regions are empty`. Keep the result and delete
+   the files.
 
 ## Resource analysis
 
-Host analysis and compiler output only. On-board values are NOT MEASURED.
+Host analysis and compiler output, no board value.
 
-**Execution time, by construction.** Every new loop path is bounded by a
-fixed count: `PayloadQueue::submit` and the outcome handling move at most
-8 slots of 72 B; `pump` copies one sample of at most 64 B; `RecordFilter`
-does a constant number of operations; `RadioSupervisor::review` is
-constant; the Gateway's reachability review walks the 128 registry
-positions once per frame, before the Beacon. `RestartGuard::boot` reads
-two 40 B records and writes and reads back one, before the radio starts.
-Host timings are in the iteration 055 resource log and are no evidence
-for the ESP32-S3.
+- A radio restart can block the loop for up to about 20 s if the SX1262 does
+  not answer (ERR-098, from the source). The watchdog is paused meanwhile.
+- The Gateway receive callback runs inside a DATA slot. The other work of
+  the application queue is limited to eight records per loop pass.
+- `RecordFilter` needs 3 KiB and `PayloadQueue` 728 B (host sizes). The
+  reliability modules allocate no heap memory.
+- The reset history writes 40 B per abnormal reset and per stable run after
+  one. With the restart hold this is at most about 200 writes a day, less
+  than two erases per flash page and day. With an assumed endurance of
+  100,000 cycles that is more than 100 years. Wear was not measured.
 
-**Blocking calls.** Three new calls can block. A radio restart runs
-`RadioDriver::begin`: when the SX1262 does not answer, RadioLib retries
-detection for up to about 20 s (ERR-098, source analysis), so the loop
-watchdog is paused around it and the console waits. A history write is an
-NVS blob write; its flash time is NOT MEASURED (ERR-008), so the stable-run
-write waits for a 200 ms quiet window of the calendar and the boot write
-happens before the radio starts. The Gateway receive callback runs inside
-the DATA slot; its duration is measured as `worst_sink_us`.
-
-**Logging.** `HEALTH` is up to about 430 B, `DELIVERY` about 260 B and
-`QUEUE` about 300 B. At 115200 baud a line of 430 B takes about 37 ms of
-UART time, drained 128 B per loop pass, so it does not hold the loop.
-The widest case of each line is tested against the 640 B log slot.
-
-**Heap.** The new modules allocate nothing. All buffers are members with
-fixed sizes. RadioLib builds with static SPI buffers (ERR-009).
-
-**Static memory.** Firmware RAM and flash usage come from the build
-output: the default image uses 49,848 B of RAM and 459,532 B of flash,
-against 49,512 B and 453,116 B on `main` before this change (+336 B,
-+6,416 B; compile evidence, iteration 055 build and base-size logs).
-`RecordFilter` (3 KiB) and `PayloadQueue` (728 B on the host) exist only when
-an application creates them. The link adds 128 B of reachability counts.
-
-**Stack.** `tools/stack_report.py` lists the compiler's frame sizes from a
-build with `-fstack-usage`. In the iteration 055 build every frame is
-static; the largest is the existing `SerialLogger::event` at 1,056 B, and
-the largest new one is `FirmwareRuntime::reportHealth` at 864 B (one
-640 B line), run only on `status` and `health`. It reports single frames; the deepest chain
-needs a call graph, and the free loop stack on the board is reported by
-`SECURITY_MEMORY` and is NOT MEASURED on this release.
-
-**Contention.** The application queue is pumped once per loop pass, just
-before the link, and never waits. Display work, history writes and logging
-use only the quiet windows that the link reports. A Gateway receive
-callback is the one application path inside a radio deadline.
-
-## Flash wear
-
-The reset history writes to default `nvs`. An abnormal reset writes one
-40 B copy and reads it back. A stable run of 10 min after an abnormal
-reset writes one more. With the restart
-hold, a fault that resets the board as fast as it can still produces at
-most about 100 abnormal resets a day after the first hour, so at most
-about 200 history writes a day. Estimate (analytical model, not
-measured): a 40 B blob takes about four 32 B NVS entries, so 200 writes
-fill about six 4 KiB pages a day across the four usable pages of the
-20 KiB default `nvs` partition, under two erases per page a day. At the
-SPI flash data sheet's typical endurance of 100,000 cycles that is more
-than 100 years for the reset record. Session order uses `alora_nvs` and
-adds a 4 B write at each Gateway session start or a Client's confirmation
-of a newer session. The reset-history estimate covers default `nvs` only.
-[Session order](CONFIGURATION.md#lifecycle)
+[Memory limits](CONFIGURATION.md#schedulability-and-memory)
 
 ## Acceptance criteria
 
-Each item is a bench check for the owner. Until it runs, the behavior is
-host evidence only.
+Until a check has run on boards, the behavior is known from host tests only.
+"Fixture" means an image or a circuit that creates the fault. Keep the
+antenna or a 50 Ω load connected in every test. What to record for the scorer:
+[Fault tests](EXPERIMENT_PROCEDURES.md#record-the-fault-tests).
 
-| ID | Procedure | Pass |
-|---|---|---|
-| A1 | Fault fixture (B6): make the loop stop so the watchdog resets the board three times | The third boot shows `mode=RESTART_HOLD`. `hold_ms` counts down from the configured 30,000 ms. The console answers within 1 s and `RADIO_INIT` appears 30 s ± 1 s after the hold begins. |
-| A2 | Boot with the SX1262 held in reset (B6) | The acceptance target is three `RADIO_RESTART` events with `result=failed` within 15 s, then `state=RADIO_DEGRADED`, one probe per 300 s and zero watchdog resets. Record the initial `RADIO_INIT` failure, each attempt's duration and the backoff. RadioLib detection time can affect this gate (ERR-098). |
-| A3 | Gateway power cut ten times during traffic, store-and-forward Clients, an application that keys by record ID | Every record stored once; `store_errors=0`; no record missing after the Gateway returns |
-| A4 | Switch the Gateway off for 3 min | Every Client reports `LINK_LOST` within 135 s. From `LINK_LOST` to Gateway return there are zero `V3_REQUEST_TX` and `V3_DATA_TX` events with `result=started`. |
-| A5 | Unplug one Client of a running network with two Clients | The Gateway reports `PEERS_UNREACHABLE` with that ID within 8 of its roster turns. The other Client keeps delivering. |
-| A6 | Normal traffic with the intended Gateway application | `worst_sink_us` below 10,000 |
-| A7 | 24 h run without faults | `history_writes` unchanged; `log_dropped` unchanged after boot |
-| A8 | Lower the supply until brownouts occur, then restore it | `brownouts` counts each one; the hold engages from the third in a row and the board recovers once the supply is restored |
+| ID | Needs | Procedure | Pass |
+|---|---|---|---|
+| A1 | Fixture that stops the loop | Three watchdog resets in a row | Third start shows `mode=RESTART_HOLD`, `hold_ms` counts from 30,000, the console answers within 1 s, `RADIO_INIT` after 30 s ± 1 s |
+| A2 | Fixture that holds the SX1262 in reset or BUSY high | Boot a provisioned board | `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT` and a working console. Three `RADIO_RESTART` with `result=failed`, the third 8 to 75 s after `RADIO_INIT`, a provisional limit pending a detection measurement in [STATE B6](../agents/STATE.md#on-boards). The planned waits total 8 s, and detection time is NOT MEASURED (ERR-098). Then `RADIO_DEGRADED`, attempts at least 300 s apart, no watchdog reset. |
+| A3 | Application with durable storage | Cut the Gateway power ten times during traffic | Every record stored once, none missing, `store_errors=0` |
+| A4 | Two boards | Switch the Gateway off for 3 min | Every Client shows `LINK_LOST` within 135 s and starts no transmission until the Gateway returns |
+| A5 | Two Clients | Unplug one | `PEERS_UNREACHABLE` with its ID within 8 polls, the other Client keeps delivering |
+| A6 | The intended application | Normal traffic | `worst_sink_us` below 10,000 |
+| A7 | Two boards | 24 h without faults | `history_writes` and `log_dropped` do not change |
+| A8 | Adjustable supply | Three brownouts, then normal voltage | Each one counted, hold from the third, the board recovers |
+| A9 | Application with a real `RecordStore` | Set the queue capacity below the stored records, start, then restore it | The queue refuses to start and keeps the records. Then they arrive in order. Not scored by the tool. |
+| A10 | One board that is not in service | Erase the default `nvs` region (`0x9000`, `0x5000`) with `erase-region`. This also deletes the reset history. | Role and credentials still load (ERR-023) |
+
+### Security checks
+
+1. Every board shows the values of [Check every board](#check-every-board).
+2. Three Gateway resets raise `session` by one each. A Client reset keeps
+   `session_floor`.
+3. Needs a second radio that can record and send: replay a Beacon 1 s and
+   6 s later. The Client logs `V3_DROP` and sends no Request at that time.
+4. `rx_us_max` in `SECURITY_TIMING` of the Client stays below 300,000 over
+   24 h, at best with eight Clients.
+5. The installer refuses an image of an older generation and an image that
+   registers a revoked Client.
+6. A decommissioned board reads back empty.
+
+### Properties checked in the host tests
+
+| Property | Test |
+|---|---|
+| A Client gets `ACCEPTED` only after the Gateway application accepted | `refusing_sink_never_produces_an_ack` |
+| No second handover in one Gateway session | `lost_ack_resend_reaches_the_application_once` |
+| No second stored copy across a Gateway reset, if the application checks IDs | `gateway_reset_before_the_ack_is_absorbed_by_the_record_id` |
+| Limited queues, each sample leaves through one counter | `queue_matches_its_reference_model` |
+| No transmission outside the schedule under interference | `prolonged_interference_sends_nothing_unscheduled` |
+| Replayed and late packets are not accepted | `replayed_packets_are_never_delivered`, `late_events_never_produce_a_false_ack` |
+| An interrupted history write loses at most its own update | `interrupted_or_corrupt_writes_keep_the_previous_history` |

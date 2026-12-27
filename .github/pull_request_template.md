@@ -8,7 +8,7 @@ Iteration NNN. One paragraph: the owner's request and what changed.
 
 ## Evidence
 
-Keep compile, native test, model, simulation and physical results apart.
+Keep compile, host test, model and physical results apart.
 [Verification guide](../docs/agents/VERIFY.md#final-report)
 
 | Command | Exit code | Passed/total | Skipped |
@@ -30,8 +30,9 @@ or what changed.
 
 - BUILD_MEMORY: Iteration NNN
 - ERROR_LOG: ERR-NNN or none
-- DECISIONS (English and Chinese): ADR-NNN or none
-- CHANGELOG, PROGRESS (both languages), [STATE](../docs/agents/STATE.md), backlog
+- DECISIONS: ADR-NNN or none
+- CHANGELOG, ASSURANCE status, [STATE](../docs/agents/STATE.md)
+- Chinese pages of changed operator procedures, or none
 
 ## Physical checks
 
@@ -41,5 +42,5 @@ None, or the instrument, setup, sample count and log path.
 
 ## Agents
 
-Solo, or supervisor and workers with their tools. Audit reports for
-worker branches.
+Who planned, who did the work and who checked it, with their tools. Write
+"checked by its author only" when nobody else did.

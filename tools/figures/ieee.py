@@ -2,10 +2,9 @@
 """Drawing library for the figures of the documents, in the style of an IEEE paper.
 
 Times text, white background, thin black lines and one fixed set of soft colours. A
-figure is a function that fills a Figure and calls save(). The number in the caption is
-the position of the figure in the pages of READING_ORDER; a figure with a folder of its
-own has no number. save() stops when a text leaves its box or the canvas, or when it
-covers another text or a line.
+figure is a function that fills a Figure and calls save(). save() stops when a text
+leaves its box or the canvas, or when it covers another text or a line. The caption
+holds no number, because several pages show the same figure.
 """
 import html
 import re
@@ -14,7 +13,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/research/figures"
-READING_ORDER = ("README.md", "docs/en/SCHEDULED_LINK.md", "docs/en/CONFIGURATION.md")
 
 INK, SOFT, RULE, PAPER = "#111111", "#4d4d4d", "#8a8a8a", "#ffffff"
 # Fill, line. Blue, orange and green pass the colour vision check as a set; the
@@ -66,11 +64,11 @@ def sci(n, unit="B", digits=2):
 class Figure:
     """Canvas of w pixels (1200 for the full page, 700 for one column) and h pixels above the caption."""
 
-    def __init__(self, name, w, h, title, caption, folder=None):
+    def __init__(self, name, w, h, title, caption):
         self.name, self.w, self.title, self.parts = name, w, title, []
         self.texts, self.segments = [], []
-        self.path = (folder or OUT) / f"{name}.svg"
-        self.caption, self.body = caption if folder else f"Fig. {number(name)}. {caption}", h
+        self.path = OUT / f"{name}.svg"
+        self.caption, self.body = caption, h
         self.lines = self.wrap(self.caption, 19, w - 80)
         self.h = h + 26 + 25 * len(self.lines)
 
@@ -192,25 +190,7 @@ class Figure:
         write(self.path, svg)
 
 
-# --- numbers and files ------------------------------------------------------
-
-PICTURE = re.compile(r"!\[[^\]]*\]\((?:[^)\s]*/)?figures/([\w-]+)\.svg\)")
-
-
-def numbers():
-    """Name of every figure in reading order, with its number."""
-    found = {}
-    for file in READING_ORDER:
-        for name in PICTURE.findall((ROOT / file).read_text(encoding="utf-8")):
-            found.setdefault(name, len(found) + 1)
-    return found
-
-
-def number(name):
-    if name not in numbers():
-        sys.exit(f"{name}.svg is in no document of {', '.join(READING_ORDER)}")
-    return numbers()[name]
-
+# --- files ------------------------------------------------------
 
 def write(path, content):
     """Save a generated file. With --check on the command line: stop when it would change."""

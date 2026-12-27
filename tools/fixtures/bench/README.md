@@ -1,30 +1,24 @@
-# HOST bench acceptance traces
+# Example captures from host tests
 
-The native suite `test_bench_acceptance` runs the production link,
-security and serial logger over LinkPair. The fixture sink emits
-`APP_PAYLOAD` in the stock Gateway format. The native harness supplies
-the initial profile and schedule metadata, the simulated reset markers,
-and the simulated TX edges. There were no radios or instruments.
+Input for `tools/bench_acceptance.py`, written by the native test
+`test_bench_acceptance`. The firmware link, security and log code ran on a
+PC with a simulated radio. Resets and transmission edges are simulated. The
+files are `HOST_SM` evidence, not a measurement.
 
-The fixtures cover a four-Client rotation, a four-Client freshness
-schedule and a one-Client simultaneous reset. The two group runs
-submit a new 32 B sample whenever the payload port becomes free.
-The reset run starts traffic again with fresh link objects and the
-same stored credentials.
+| Directory | Run |
+|---|---|
+| `host-rotation` | Rotation Mode, four Clients, 32 B samples without a pause |
+| `host-freshness` | Freshness Mode, same load |
+| `host-reset` | One Client, both boards reset at the same time |
 
-From the repository root:
+Score one of them from the repository root with a new CSV name:
 
-```powershell
-$run = 'tools/fixtures/bench/host-rotation'
-$frames = Join-Path $env:TEMP 'adaptive-lora-host-rotation-frames.csv'
-python tools/capture_join.py $run --out $frames
-python tools/bench_acceptance.py $run $frames --timing (Join-Path $run 'timing.csv')
+```sh
+python tools/capture_join.py tools/fixtures/bench/host-rotation --out frames.csv
+python tools/bench_acceptance.py tools/fixtures/bench/host-rotation frames.csv --timing tools/fixtures/bench/host-rotation/timing.csv
 ```
 
-Use a new CSV filename on each invocation of `capture_join.py`.
-To regenerate the raw CPU-only traces, create the three `host-*`
-directories in a temporary directory, set
-`ADAPTIVE_LORA_BENCH_FIXTURE_DIR` to their parent, and run
-`pio test -e native -f test_bench_acceptance`. Compare the generated
-logs and timing files with these fixtures. The run-record hashes
-identify the checked-in byte streams.
+To write them again, create the three directories in a temporary
+directory, set `ADAPTIVE_LORA_BENCH_FIXTURE_DIR` to it and run
+`pio test -e native -f test_bench_acceptance`. The SHA-256 values in each
+`capture.json` identify the log files.

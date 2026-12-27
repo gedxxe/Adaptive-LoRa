@@ -1,218 +1,126 @@
-# Experiment framework
+# How to repeat the results
 
-The framework runs matched frame-level simulations of the Adaptive-LoRa
-Gateway and Clients. One plan fixes the workloads, policy pairs, primary
-metric and seed stream before the engine runs.
-[Engine and output contract](experiments/CONTRACT.md) · [Claim matrix](CLAIMS.md)
+This page gives the command behind each table and figure of the [report](README.md). No command uses a radio. Run them from the repository root with the project Python. The models also need a C++17 compiler: they call `g++`, or the compiler named in `CXX`. The times are from a laptop with 8 GB of memory and two parallel jobs, unless a line says otherwise.
 
-## Run and resume
+[Claims](CLAIMS.md) · [Study plans](../../tools/experiments/configs/STUDY_PLANS.md) · [Engine reference](../../tools/experiments/engine/README.md)
 
-Run from the repository root with the project Python and a C++17 host
-compiler. The supplied build commands use `g++` by default. Set `CXX` to
-a compiler executable to select another build.
+## From the retained runs
 
-1. Preview the plan. The preview prints the expanded scenarios, policy
-   pairs, seed range and initial and maximum run counts.
+These commands read `logs/test` and run no model. Each takes less than five seconds.
 
-   ```powershell
-   $projectPython = "$env:USERPROFILE/.platformio/penv/Scripts/python.exe"
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/eval_scheduling.json --out .pio/experiments/eval_scheduling --dry-run
-   ```
+| Result | Command | Expected output |
+|---|---|---|
+| Every comparison of the two modes, with intervals | `python -m tools.experiments.report_tables` | One part for each research question and model. `test_experiment_report_tables.py` pins the quoted values. |
+| Closed form against the model, fixed SFs | `python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-grant-runs.csv.gz` | The second part of `iteration-088-grid-grant-report.log`. |
+| Baselines and absent Clients | `python -m tools.baseline_study summary` | `iteration-088-baselines-summary.txt`, byte for byte |
+| Rate weight, return of absent Clients, transmit reserve | `python -m tools.second_study summary` | `iteration-088-second-summary.txt`, byte for byte. For hypotheses that predict no increase, `holds` means the test detected no increase. |
+| All scheduling and SF rules, adaptive SFs | The two commands below | `iteration-066-results-summary.txt`, byte for byte |
+| State machines on the host | `python tools/experiments/host/parse_hostexp.py logs/test/iteration-066-host-full.log --runs runs.csv --summary summary.csv` | `iteration-066-host-runs.csv` and `iteration-066-host-summary.csv`, byte for byte |
+| Claim matrix | `python -m tools.experiments.claims --check` | No output, exit code 0 |
 
-2. Run the calibration smoke plan, then run the evaluation plans in
-   distinct output directories. `--jobs` sets the number of concurrent
-   engine processes. The default is up to eight.
-
-   ```powershell
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/calibration_smoke.json --out .pio/experiments/calibration_smoke
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/eval_scheduling.json --out .pio/experiments/eval_scheduling --jobs 4
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/eval_sf_policy.json --out .pio/experiments/eval_sf_policy --jobs 4
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/eval_robustness.json --out .pio/experiments/eval_robustness --jobs 4
-   ```
-
-3. After fixing the design, run the held-out validation on its own
-   seed stream and in its own directory.
-
-   ```powershell
-   & $projectPython -m tools.experiments.runner tools/experiments/configs/validation.json --out .pio/experiments/validation --jobs 4
-   ```
-
-4. Resume an interrupted run by repeating its command with the same
-   plan and output directory. Use one runner per output directory.
-   The runner reuses a built executable when its source, recipe and
-   binary hashes match the manifest. It checks completed run directories
-   as each seed batch is reached, reruns missing or damaged outputs, and
-   moves replaced outputs into `incomplete_runs/`.
-
-5. After the manifest reports `complete`, generate SVGs using the system
-   Python with matplotlib. The plotter reads only `aggregate.csv` and
-   `stats.csv`. It prints a message and exits with code 0 when matplotlib
-   is unavailable.
-
-   ```powershell
-   python -m tools.experiments.plots .pio/experiments/eval_scheduling --out .pio/experiments/eval_scheduling/figures
-   & $projectPython -m tools.experiments.claims --check
-   ```
-
-Keep the manifest, expanded scenario files and raw outputs to reproduce
-an analysis. Use the recorded Git commit, config hash, engine source
-hash, compiler and version. Preserve the original source bytes. An
-engine or scenario change produces different run IDs. Use a fresh
-output directory for a different compiler or build recipe.
-
-## Plan fields
-
-Plans are strict JSON objects in [configs](../../tools/experiments/configs).
-
-| Field | Shape and meaning |
-|---|---|
-| `name`, `purpose`, `evidence` | Experiment name, seed stream (`calibration`, `evaluation` or `validation`) and engine evidence label (`MODEL`). |
-| `engine` | `path`, `build_command`, `compiler_version_command` and `sources`. Commands are arrays of arguments run from the repository root. Sources are repository-relative files or directories of C and C++ source and headers. |
-| `base_scenario` | Object with contract scenario keys. The runner expands the documented defaults into scenario text. It emits the applicable deadline form and emits a model duty budget only for `MODEL_DUTY`. |
-| `factors` | Map from factor name to ordered level names and their scenario overrides. Each level changes the base independently. An empty override names the base level. A null override removes an explicit base key and restores its default where one applies. |
-| `factorial_blocks` | Optional map from block name to at least two factor names and selected level lists. The runner crosses only those levels. Overlapping levels may set the same value for a key. |
-| `policies`, `reference_policy` | List of distinct `[SF policy, access policy]` pairs and one reference pair from that list. Adaptive SF requires scheduled access. |
-| `match_reference_by` | Optional `sf_policy` or `access`. Holds the named policy component fixed and uses the other component from the reference pair. |
-| `additional_comparisons` | Optional list of directed `{"policy": [SF, access], "reference": [SF, access]}` contrasts. |
-| `primary_metric`, `metric_families` | One numeric `run.csv` outcome and a map from family name to outcomes with `lower` or `higher` as the favorable direction. Put each outcome in a single family and include the primary metric. |
-| `seed_start`, `precision` | First seed and replication parameters `start`, `batch`, `relative_half_width` and `max`. All possible replications must fit the purpose's stream. |
-| `bootstrap` | Number of `resamples` and the resampling `seed`. This seed controls only the statistics. |
-
-The engine command substitutes `{out}`, `{exe}`, `{python}`,
-`{config_dir}`, `{cxx}` and `{engine}`. `{exe}` is `.exe` on Windows
-and empty elsewhere. A relative engine path is resolved at the
-repository root. Source directories are hashed recursively together
-with their relative filenames.
-
-Factor levels may change several keys together to define one treatment.
-For example, a `MODEL_DUTY` level sets both the profile and its budget
-in ppm. Identical scenario text runs once and retains all its sweep
-memberships.
-
-The scheduling plan crosses ten scheduled access policies with
-`FIXED_LINK`, `LEGACY` and `MARGIN_KALMAN`. It adds one ALOHA contention
-baseline at `FIXED_LINK` for 31 pairs total. Comparing access policies
-within these three SF groups preserves matched conditions and limits
-the run count. The configured reference is `LEGACY/ROTATION`. Matched
-comparisons use `ROTATION` in the same SF group. The scheduling plan
-changes offered load through the reporting periods and includes a
-population by profile block.
-
-The SF plan compares all eight SF policies under `ROTATION` and
-`FRESHNESS`. The launch and restart plan includes a drift by jitter
-block. Validation repeats a subset of evaluation conditions on a new
-stream.
-
-## Seed streams and statistics
-
-Calibration uses seeds 1–999, evaluation uses 1000–1999 and validation
-uses 2000–2999. The calibration smoke plan runs ten seeds for one
-scenario. Evaluation tables include evaluation seeds alone. Each
-scenario uses common random numbers across its policies at every seed.
-The engine keys sources, links and decode draws to the seed, Client,
-lattice frame and the draw's purpose.
-
-Evaluation and the supplied validation start at 10 seeds and add
-batches of 10. At each batch boundary, compute a two-sided 95% Student
-t interval for each policy's paired primary-metric difference from
-the configured reference. Stop the scenario when every half-width
-is at most 5% of the absolute reference mean, or at 60 seeds. A
-zero reference mean sets a zero half-width target. An unavailable
-primary pair prevents an early stop. The manifest records the seeds
-and the stop reason for each scenario.
-
-The report always includes every configured outcome and policy contrast.
-The difference is candidate minus reference. The t quantile comes from
-numerical inversion of the Student distribution. The two-sided
-percentile bootstrap resamples whole seed pairs with the fixed bootstrap
-seed. Cohen's `d_z` divides the mean difference by the sample standard
-deviation of the differences. The paired Hodges–Lehmann estimate is the
-median of their Walsh averages. An undefined effect size is empty.
-
-The two-sided Wilcoxon signed-rank test drops zeros and uses midranks
-for ties. It enumerates the signed-rank distribution through a
-subset-sum recurrence for up to 25 nonzero differences and uses a
-normal approximation with tie and continuity corrections above 25.
-An all-zero sample has p = 1. Holm–Bonferroni adjusts the available
-p-values across all metrics, scenarios and contrasts in one declared
-family within a single experiment. Sign counts use the configured
-favorable direction. Each comparison reports the available seed pairs.
-The intervals and p-values are nominal summaries after precision-based
-stopping. Treat held-out validation as a separate result.
-
-The statistics table flags a regression when the paired t interval
-lies wholly in the unfavorable direction. Examine the corresponding
-scenario, per-Client distributions, delivered samples and airtime to
-investigate it. Record the evidence and the cause when established.
-
-## Artifacts
-
-| Output | Contents |
-|---|---|
-| `manifest.json` | Provenance, evidence, policy classes from `--list`, per-scenario seed lists and stop reasons, invocation times and run count. |
-| `scenarios/<scenario_id>.txt` | Canonical scenario text in key order. |
-| `runs/<run_id>/` | `run.csv`, `clients.csv` and `frames.csv` when tracing is enabled. The SHA-256 run ID covers the engine source hash, scenario text, two policy names and seed. The runner checks the identity marker and CSV hashes on resume. |
-| `aggregate.csv`, `aggregate.json` | Per-scenario and per-policy means and t intervals over seeds. The two Client outcomes include exact frequency distributions from `clients.csv` for their ECDFs. |
-| `stats.csv`, `stats.json` | Paired statistics and the seed IDs used for each family and comparison. |
-| `sweep-*.svg`, `ecdf-*.svg`, `regret.svg` | Primary-metric contrasts with 95% paired intervals, pooled Client-seed ECDFs, and median and maximum percentage regret against the best observed policy in each comparable scenario. |
-
-The manifest's `git_dirty` flag covers tracked changes.
-`git_untracked_count` counts individual non-ignored untracked files
-at the start of the invocation.
-
-CSV empty cells and JSON nulls mark unavailable values. An ECDF pools
-available Client-seed observations and includes no uncertainty band.
-Regret uses the absolute best mean as its denominator. A tie at zero
-has zero regret. Other comparisons to a zero best mean have undefined
-percentage regret. The table gives the number of scenarios contributing
-to each row.
-
-The engine may report different selector and elapsed times on repeat
-runs. The other engine outputs are deterministic under the contract.
-The manifest carries invocation timestamps, so compare the scenario
-files and results separately when checking reproducibility.
-
-### Replay recorded evidence
-
-The recorded evidence of a finished sweep (compressed run rows,
-statistics, aggregates and manifests, as in
-`logs/test/iteration-059-experiments/`) regenerates the results summary
-without running the engine. The unpacker refuses a manifest whose
-config hash differs from the preregistered plan.
-
-```powershell
-& $projectPython -m tools.experiments.replay unpack logs/test/iteration-059-experiments .pio/replay059
-& $projectPython -m tools.experiments.summarize .pio/replay059
+```sh
+python -m tools.experiments.replay unpack logs/test/iteration-066-experiments .pio/replay066
+python -m tools.experiments.summarize .pio/replay066
 ```
 
-The output equals `logs/test/iteration-059-results-summary.txt` without
-its first line (`test_experiment_replay.py`, iteration 062).
-[Replay record](../../logs/test/iteration-062-replay-059.log)
+## Run the models again
 
-## Baseline classes
+| Result | Command | Time | Expected output |
+|---|---|---|---|
+| Fixed SFs, 48 latest-value and 6 one-sample-behind scenarios | `python tools/freshness_model.py --seeds 1-20 --jobs 2 --raw grid.csv` | 32 min | Plain CSV with 8,640 rows. Compare it with the decompressed `iteration-088-grid-grant-runs.csv.gz`, ignoring the two host-time columns. `--nominal-airtime` leaves out the 2 s transmit reserve. |
+| The same, 336 h | `python tools/freshness_model.py --seeds 1-20 --jobs 2 --hours-scale 2 --policies ROTATION FRESHNESS --only 128:ID_920_923:TWO_CLASS:SF7 128:ID_920_923:TWO_CLASS:MIXED 128:ID_920_923:POISSON:MIXED --raw steady.csv` | 1 min 33 s | `iteration-088-grid-grant-steady-runs.csv.gz`, as above |
+| Adaptive SFs, 1 % duty, 128 Clients | `python -m tools.experiments.runner tools/experiments/configs/iteration_073_rotation_freshness.json --out .pio/exp/073 --jobs 2` | 4 s | `stats.csv` with the means and intervals of `iteration-073-model-stats.csv` |
+| Population and restart | `python -m tools.experiments.runner tools/experiments/configs/iteration_076_duty_population.json --out .pio/exp/076 --jobs 2` | 5 s | `stats.csv` with the means and intervals of `iteration-076-model-stats.csv` |
+| Adaptive SFs, the four plans of iteration 066 | The commands below | 25 min in the first recorded run | The verdicts of the archive in `iteration-066-experiments`, not its exact rows: see below |
+| Airtime capacity of one deployment | `python tools/model_multiclient.py --profile ID_920_923 --registered 128 --payload-bytes 32 --sf 10 --max-service-s 28800` | 1 s | `Deployment rejected`, 53,760 s needed, exit code 1 |
+| Capacity options | `python tools/secure_rotation_model.py --capacity --seed 42 --frames 5760` | 4 s | One seed. The random order comes from the C++ library, so another compiler gives other values. |
+| Baselines, 24 scenarios | `python -m tools.experiments.runner tools/experiments/configs/iteration_088_baselines.json --out .pio/exp/088 --jobs 2` | Not repeated here | The rows of `iteration-088-baselines-runs.csv.gz` after `python -m tools.baseline_study archive .pio/exp/088`, which writes to `logs/test` |
+| Weight, return and reserve | The commands at the top of [second_study.py](../../tools/second_study.py) | Not repeated here | The three files `iteration-088-weight-runs.csv.gz`, `-return-` and `-reserve-`, which the commands write to `logs/test` |
+| Groups of the two-board study | `python tools/bench_selector.py` | 3 s | `iteration-088-bench-selector.log`, byte for byte |
+| Selection time | `python tools/freshness_model.py --bench 2000` | 20 s | Depends on the host. The recorded values are in `iteration-058-selection-bench.log`. |
 
-`production` calls the project's existing policy implementation.
-`faithful` follows a published rule with its operative assumptions.
-`adapted` changes those assumptions for this test bed, as the
-single-radio ALOHA baseline does. `inspired` borrows a rule or priority
-from prior work. Each engine policy lists its class. Compare values
-from matched scenarios in this framework. Published values supply
-design context because their radio, workloads, security overhead or
-measurement definitions can differ.
-[Literature and gap](FRESHNESS_SCHEDULING.md#literature-and-gap)
+```sh
+for plan in eval_scheduling eval_sf_policy eval_robustness validation; do
+  python -m tools.experiments.runner tools/experiments/configs/$plan.json --out .pio/exp/$plan --jobs 4
+done
+python -m tools.experiments.summarize .pio/exp
+```
 
-## Evidence classes
+Add `--dry-run` to see the scenarios and the number of runs first. `calibration_smoke.json` tests the setup with 20 runs in 4 s. The same command continues an interrupted run. Use an empty output folder after a change of compiler or source. The last digits of a sum can differ between platforms, which can move a rank test with near ties.
 
-| Label | Scope |
+## Run the state machines again
+
+```sh
+PLATFORMIO_BUILD_FLAGS="-O2 -DADAPTIVE_LORA_HOST_EXPERIMENTS=1" pio test -e native -f test_experiments -v
+```
+
+The recorded run took 1 h 53 min. Expect six passed test cases with 240 `HOST_SM` rows. `parse_hostexp.py` turns the saved output into the two CSV files. A value from 1000 to 1009 instead of 1 runs that seed alone.
+
+## Figures
+
+```sh
+python -m tools.figures.draw --check
+python tools/scheduler_comparison.py --check
+```
+
+The first command compares the SVG figures with their source, the second the plot data. Exit code 0 means that the files are current. The [reference page](../references/README.md) gives the LaTeX commands for the other figures. `python -m tools.experiments.plots .pio/exp/eval_scheduling --out .pio/exp/plots` draws the sweeps, distributions and regret of a plan and needs matplotlib.
+
+## Settings of the fixed-SF grid and the evaluation plans
+
+| Setting | Fixed-SF grid | Evaluation plans |
+|---|---|---|
+| Reporting | Equal periods of 300 s; 60 s for 3 of 16, 12 of 64 or 25 of 128 Clients and 900 s for the others; log-uniform from 60 to 3,600 s, periodic or Poisson | 60 s with probability 0.2 and 900 s otherwise as base. Variants: equal, log-uniform, Poisson, bursty, one quarter and one tenth of the periods |
+| SF | All SF7, or drawn with probabilities 0.4, 0.3, 0.2 and 0.1 for SF7 to SF10 | Firmware SF rule `LEGACY`. Others as repeats |
+| Scenarios | 48, all combinations | 18 scheduling, 11 SF, 12 robustness, 6 validation |
+| SNR of a link | 2 to 6 dB above the threshold of its SF | Set by the scenario, 1 dB fading for each frame |
+| Interference | 3 % loss in good frames and 65 % in bad ones. Bad spells hit all Clients at once, last 5.6 frames in the mean and cover 16.3 % of the time. | None in the base case. Some scenarios add bursts, blockage or loss of control packets. |
+| Launch | No random error. Beacon and Grant start 240 ms after their nominal time, the latest that the reservation allows. | Exactly at the slot, or with a random error |
+| New samples | Taken over at the Beacon. The firmware does so until the Request. | See the engine reference |
+| Warm-up, not counted | First fifth | First fifth, or 3 h |
+
+The host tests run 12 scenarios of 160 frames with 5 dB SNR and leave out the
+first quarter as warm-up.
+
+To count distinct age scenarios, the report matches the seed sets and compares
+the two modes' mean ages for each seed to within `$`10^{-9}`$` periods.
+
+## Repeat with another compiler
+
+Iteration 088 repeated the engine plans listed in the log with Apple clang 21.
+All four plans of iteration 088 gave identical rows after excluding the engine
+version, host time and state size. The archives of iterations 066 and 068
+come from MinGW GCC 6.3 and an earlier engine source, and single runs differ from
+them, sometimes much. The cause was not examined. All 1,228 comparisons of the
+normalized age in iteration 066 kept their verdict, by the interval and after
+the Holm adjustment. [Log](../../logs/test/iteration-088-engine-repeat.log)
+
+## Seeds and statistics
+
+| Runs | Seeds | Replications |
+|---|---|---|
+| Fixed SFs | 1–20. Seeds 1–10 also set the saturation guard and the cost divisor. | 20 |
+| Fixed SFs, repeat with Rotation Mode, Freshness Mode and `MAX_AGE` | 7001–7020 | 20 |
+| Evaluation plans | From 1000 | 10 to 60 in steps of 10 |
+| Validation plan | From 2000 | 10 to 60 in steps of 10 |
+| Iteration 068, two plans | From 1000 and from 1060 | 20 to 60 in steps of 10 |
+| Iterations 073 and 076 | 1900–1909 and 2600–2609 | 10 |
+| Iteration 088, baselines and their repeat with the reserve | 2700–2739 | 40 |
+| Iteration 088, weight and return | 2800–2839 | 40 |
+| State machines | 1000–1009 | 10 |
+
+The two modes get the same sources, links and channel draws at each seed. The analysis uses the difference for each seed.
+
+A plan with 10 to 60 replications stops for a scenario when the half-width of every 95 % interval is at most 5 % of the reference mean. Intervals and p-values are not corrected for this stopping rule.
+
+The interval is a two-sided 95 % Student t interval of the paired differences. The bootstrap interval resamples seeds. The test is a two-sided Wilcoxon signed-rank test, exact up to 25 differences that are not zero. The Holm adjustment covers all metrics, scenarios and contrasts of one family in a plan. For the fixed-SF grid it covers the 48 scenarios of one comparison: Freshness Mode against Rotation Mode, or against `FR_UNIFORM`. The table of six rules against Freshness Mode uses one family of 288 tests. The baseline study has 336 tests for each metric, the weight and return plans 144 tests together, and the repeat with the reserve 36 for each metric. The effect size `$`d_z`$` is the mean difference divided by the standard deviation of the differences. A result whose interval includes zero counts as inconclusive.
+
+<a id="artifacts"></a>
+## Files of a run
+
+| File | Content |
 |---|---|
-| `ANALYTICAL` | Computation from the production equations. |
-| `MODEL` | Frame-level simulation that links production code and models the channel and workload. |
-| `HOST_SM` | Production Gateway and Client state machines on the host over a fake radio. |
-| `HIL` | Hardware in the loop. NOT MEASURED in this iteration. |
-| `BENCH` | Physical bench measurements. NOT MEASURED in this iteration. |
-| `FIELD` | Field measurements. NOT MEASURED in this iteration. |
-
-Raw Client rows inherit the `MODEL` label from their paired run.
-Each aggregate and statistics row carries its own label. On-air timing,
-range, energy and the B13 comparison require physical measurements.
-[Claim matrix](CLAIMS.md)
+| `manifest.json` | Commit, state of the working tree, compiler, hashes, seeds and stop reason of each scenario |
+| `scenarios/` | The complete text of each scenario |
+| `runs/<run_id>/` | [Results of the run](../../tools/experiments/engine/README.md#output-columns), of each Client and, with a duty limit, of the airtime by frame type |
+| `aggregate.csv` | Means and intervals of each rule |
+| `stats.csv` | Paired differences, tests and effect sizes |

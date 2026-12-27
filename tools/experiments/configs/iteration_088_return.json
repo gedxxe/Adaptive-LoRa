@@ -1,0 +1,182 @@
+{
+  "name": "iteration_088_return",
+  "description": [
+    "Second plan of iteration 088. It has three files: iteration_088_weight, iteration_088_return and iteration_088_reserve. All three were committed before any of their runs. The first plan (iteration_088_baselines) and its results were known and motivated them.",
+    "Cells with the 1 % rule use tx_watchdog_reserve. As in the firmware, a frame and each packet are admitted only if 2 s more than their airtime are left, and the real airtime is charged at the end. The first plan did not have this reserve.",
+    "Seeds of the weight and return files: 2800 to 2839, 40 pairs, no sequential stop. No plan and no archived row used them. Reporting periods, payload and SF rule are those of the first plan.",
+    "Test: two-sided Wilcoxon signed-rank test over paired seeds, alpha 0.05. One Holm family holds all tests of the weight and return files: 6 cells x 6 comparisons x 2 metrics and 8 cells x 3 comparisons x 3 metrics, 144 tests. Intervals are 95 % t intervals, not corrected.",
+    "Before this commit the changed engine ran with calibration seeds 1 to 3 only, for tests of the code and for a look at each new metric. No rule was changed.",
+    "Question: what happens to the other Clients while some Clients are absent and after they return, and how fast does a returned Client deliver?",
+    "About 10 % of the Clients (2, 6, 13) are switched off at hour 2 and on again at hour 8. With 64 Clients at 1 % the absence is hour 24 to hour 72, because one round of polls takes several hours there. A returned Client boots: its queue is empty, and with the 1 % rule it may not send for the first hour, as in the firmware.",
+    "Weak cells: half of the Clients start 3 dB above the SF7 threshold and half 3 dB above the SF10 threshold. Control at SF9 is then lost often on the second half, so live Clients answer only some polls.",
+    "Arms: ROTATION, FRESHNESS and the candidate FRESHNESS_SILENT_LIMIT with the thresholds of the first plan.",
+    "Metrics: mean normalized age of the Clients that never leave, during the absence and in an equally long time after the return. Mean time from the return to the first delivery over the returned Clients. A Client without a delivery counts up to the end of the run, and its number is reported. Description: the share of decisions in which the candidate takes a live Client for absent, over sent frames after the warm-up.",
+    "D1: without a duty rule, the others are older with FRESHNESS than with ROTATION during the absence. Rejected in a cell when the corrected p is 0.05 or more or the mean difference is not above 0.",
+    "D2: the others are younger with the candidate than with ROTATION during the absence. Rejected in a cell when the corrected p is 0.05 or more or the mean difference is not below 0.",
+    "D3: after the return, the others are not older with FRESHNESS than with ROTATION. Rejected in a cell when the corrected p is below 0.05 and the mean difference is above 0.",
+    "D4: a returned Client does not wait longer for its first delivery with the candidate than with ROTATION. Rejected in a cell as in D3.",
+    "D5: in the weak cells the others are not older with the candidate than with FRESHNESS, during and after the absence. Rejected in a cell and period as in D3.",
+    "Every cell is reported."
+  ],
+  "purpose": "validation",
+  "evidence": "MODEL",
+  "engine": {
+    "path": "{out}/build/lora_experiment{exe}",
+    "build_command": [
+      "{cxx}",
+      "-std=c++17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Iinclude",
+      "-Isrc",
+      "tools/experiments/engine/lora_experiment.cpp",
+      "src/app/adr_policy.cpp",
+      "src/common/protocol/freshness_scheduler.cpp",
+      "src/common/protocol/multiclient_protocol.cpp",
+      "src/common/protocol/frame_codec.cpp",
+      "src/common/radio/airtime_accountant.cpp",
+      "src/common/config/rf_compliance.cpp",
+      "-o",
+      "{engine}"
+    ],
+    "compiler_version_command": [
+      "{cxx}",
+      "--version"
+    ],
+    "sources": [
+      "tools/experiments/engine",
+      "src/app/adr_policy.cpp",
+      "src/app/adr_policy.h",
+      "src/common/protocol",
+      "src/common/radio",
+      "src/common/config",
+      "include"
+    ]
+  },
+  "base_scenario": {
+    "clients": 16,
+    "hours": 24,
+    "period_mix": "two_class:60:900:0.2",
+    "live_metrics": 1,
+    "silence_metrics": 1,
+    "profile": "US_FCC_15_249",
+    "absent_clients": "2:2:8"
+  },
+  "factors": {
+    "cell": {
+      "16_free": {
+        "clients": 16,
+        "profile": "US_FCC_15_249",
+        "hours": 24,
+        "absent_clients": "2:2:8"
+      },
+      "64_free": {
+        "clients": 64,
+        "profile": "US_FCC_15_249",
+        "hours": 24,
+        "absent_clients": "6:2:8"
+      },
+      "128_free": {
+        "clients": 128,
+        "profile": "US_FCC_15_249",
+        "hours": 24,
+        "absent_clients": "13:2:8"
+      },
+      "16_free_weak": {
+        "clients": 16,
+        "profile": "US_FCC_15_249",
+        "hours": 24,
+        "rf": "sf_mix:0.5:0:0:0.5",
+        "absent_clients": "2:2:8"
+      },
+      "64_free_weak": {
+        "clients": 64,
+        "profile": "US_FCC_15_249",
+        "hours": 24,
+        "rf": "sf_mix:0.5:0:0:0.5",
+        "absent_clients": "6:2:8"
+      },
+      "16_duty": {
+        "clients": 16,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "tx_watchdog_reserve": 1,
+        "absent_clients": "2:2:8"
+      },
+      "64_duty": {
+        "clients": 64,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "tx_watchdog_reserve": 1,
+        "absent_clients": "6:24:72"
+      },
+      "64_duty_weak": {
+        "clients": 64,
+        "profile": "ID_920_923",
+        "hours": 168,
+        "tx_watchdog_reserve": 1,
+        "rf": "sf_mix:0.5:0:0:0.5",
+        "absent_clients": "6:24:72"
+      }
+    }
+  },
+  "policies": [
+    [
+      "LEGACY",
+      "ROTATION"
+    ],
+    [
+      "LEGACY",
+      "FRESHNESS"
+    ],
+    [
+      "LEGACY",
+      "FRESHNESS_SILENT_LIMIT"
+    ]
+  ],
+  "additional_comparisons": [
+    {
+      "policy": [
+        "LEGACY",
+        "FRESHNESS_SILENT_LIMIT"
+      ],
+      "reference": [
+        "LEGACY",
+        "FRESHNESS"
+      ]
+    }
+  ],
+  "metric_families": {
+    "others_during": {
+      "others_age_during_norm": "lower"
+    },
+    "others_after": {
+      "others_age_after_norm": "lower"
+    },
+    "return": {
+      "return_delay_mean_s": "lower"
+    },
+    "description": {
+      "return_delay_max_s": "lower",
+      "clients_not_returned": "lower",
+      "live_silent_share": "lower"
+    }
+  },
+  "reference_policy": [
+    "LEGACY",
+    "ROTATION"
+  ],
+  "primary_metric": "others_age_during_norm",
+  "precision": {
+    "start": 40,
+    "batch": 10,
+    "relative_half_width": 0.05,
+    "max": 40
+  },
+  "seed_start": 2800,
+  "bootstrap": {
+    "resamples": 1000,
+    "seed": 88001
+  }
+}

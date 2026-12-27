@@ -1,4 +1,0 @@
-$ bash tools/ci/cppcheck.sh
-Cppcheck 2.22.0
-cppcheck: no findings
-Exit code: 0

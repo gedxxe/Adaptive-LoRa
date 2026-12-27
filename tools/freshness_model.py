@@ -4,7 +4,7 @@
 The model (tools/freshness_model.cpp) links the production selectors, the
 frame reservation, the airtime equations, the retry masks and the airtime
 accountant. Sources, the channel and software timing are modeled, so every
-row is MODEL-ONLY and never RF evidence. docs/research/FRESHNESS_SCHEDULING.md
+row is MODEL-ONLY and never RF evidence. docs/research/README.md
 describes the model, the scenario grid and the results.
 """
 import argparse
@@ -57,9 +57,13 @@ def scenarios(grid):
     return rows
 
 
-def run_one(program, seed, scenario, hours, policies):
+def header(program):
+    return subprocess.run([str(program), "--header"], check=True, capture_output=True, text=True).stdout
+
+
+def run_one(program, seed, scenario, hours, policies, nominal=False):
     n, profile, traffic, sf, handoff = scenario
-    args = [str(program), str(seed), f"{hours:g}", str(n), profile, traffic, sf, handoff, *policies]
+    args = [str(program), *(["--nominal-airtime"] if nominal else []), str(seed), f"{hours:g}", str(n), profile, traffic, sf, handoff, *policies]
     done = subprocess.run(args, check=True, capture_output=True, text=True)
     return done.stdout
 
@@ -168,6 +172,9 @@ def main():
     parser.add_argument("--grid", choices=("full", "smoke"), default="full")
     parser.add_argument("--policies", nargs="*", default=POLICIES)
     parser.add_argument("--hours-scale", type=float, default=1.0, help="multiplies the simulated hours")
+    parser.add_argument("--only", nargs="+", metavar="CLIENTS:PROFILE:TRAFFIC:SF_MIX", help="run these scenarios of the grid")
+    parser.add_argument("--nominal-airtime", action="store_true",
+                        help="leave out the 2 s of the TX watchdog that the firmware keeps free, as before ERR-165")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     parser.add_argument("--raw", type=Path, help="write every run row to this CSV file")
     parser.add_argument("--summary", type=Path, help="write the per-scenario summary to this CSV file")
@@ -192,16 +199,19 @@ def main():
     unknown = set(args.policies) - set(POLICIES)
     if unknown or not seeds or args.hours_scale <= 0:
         parser.error(f"invalid policies {sorted(unknown)} or seeds or hours")
+    chosen = [s for s in scenarios(args.grid) if not args.only or ":".join(map(str, s[:4])) in args.only]
+    if not chosen or len(chosen) < len(set(args.only or ())):
+        parser.error("unknown scenario in --only")
     if args.from_raw:
         text = args.from_raw.read_text(encoding="utf-8")
     else:
         with tempfile.TemporaryDirectory(prefix="adaptive-lora-freshness-") as directory:
             program = build(directory)
-            header = subprocess.run([str(program), "--header"], check=True, capture_output=True, text=True).stdout
-            jobs = [(seed, sc, PROFILES[sc[1]] * args.hours_scale) for sc in scenarios(args.grid) for seed in seeds]
+            names = header(program)
+            jobs = [(seed, sc, PROFILES[sc[1]] * args.hours_scale) for sc in chosen for seed in seeds]
             with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-                outputs = list(pool.map(lambda j: run_one(program, j[0], j[1], j[2], args.policies), jobs))
-        text = header + "".join(outputs)
+                outputs = list(pool.map(lambda j: run_one(program, j[0], j[1], j[2], args.policies, args.nominal_airtime), jobs))
+        text = names + "".join(outputs)
     rows = list(csv.DictReader(io.StringIO(text)))
     if args.raw and not args.from_raw:
         args.raw.write_text(text, encoding="utf-8", newline="\n")

@@ -1,0 +1,15 @@
+Engine of commit 3af6148 against the engine of the amended iteration 088 plan, same compiler and flags.
+calibration_smoke: 2 runs at seed 1, 0 differ
+eval_robustness: 48 runs at seed 1000, 0 differ
+eval_scheduling: 558 runs at seed 1000, 0 differ
+eval_sf_policy: 176 runs at seed 1000, 0 differ
+iteration_064_duty_baseline: 6 runs at seed 1000, 0 differ
+iteration_064_duty_linear: 12 runs at seed 1060, 0 differ
+iteration_064_duty_ratio: 9 runs at seed 1000, 0 differ
+iteration_066_idle_boost: 24 runs at seed 1000, 0 differ
+iteration_068_duty: 60 runs at seed 1000, 0 differ
+iteration_068_duty_adr: 60 runs at seed 1060, 0 differ
+iteration_073_rotation_freshness: 4 runs at seed 1900, 0 differ
+iteration_076_duty_population: 24 runs at seed 2600, 0 differ
+validation: 36 runs at seed 2000, 0 differ
+total 1019 runs, 0 differ. Compared: every output file byte for byte, run.csv without select_us_mean, select_us_max and wall_s

@@ -1,2 +1,0 @@
-$ shellcheck (all scripts in tools/ci and tools/ci/fuzz)
-Exit code: 0

@@ -1,60 +1,52 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Check selected current-document facts; historical records are intentionally excluded."""
+"""Compare the current pages, records and tool limits with the source.
+
+Pages are found by discovery. A check looks for a value, a link or a number
+that the source decides, not for a wording.
+"""
 import argparse
 import configparser
+from fnmatch import fnmatch
 from functools import lru_cache
+import os
 from pathlib import Path
 import re
+import runpy
 import sys
 import unicodedata
+from urllib.parse import unquote
 
 from model_multiclient import AIRTIME_BUCKETS, FRAME_US, TX_HEADROOM_US, secure_report
 
+# The complete set of pages under docs/. A new page needs a reason to exist (ADR-110).
+LAYOUT = {
+    "docs/agents": ("README", "STATE", "REPO_MAP", "ROLES", "FIRMWARE", "VERIFY"),
+    "docs/en": ("ASSURANCE", "BENCH_RUNBOOK", "BUILD_MEMORY", "CI", "CONFIGURATION", "DECISIONS", "ERROR_LOG",
+                "EXPERIMENT_PROCEDURES", "OPERATIONS", "RF_PROFILES", "SCHEDULED_LINK", "THREAT_MODEL"),
+    "docs/zh-CN": ("BENCH_RUNBOOK", "CONFIGURATION", "OPERATIONS", "RF_PROFILES", "SCHEDULED_LINK"),
+    "docs/research": ("README", "EXPERIMENTS", "CLAIMS"),
+    "docs/references": ("README",),
+}
+PAGES = tuple(f"{folder}/{name}.md" for folder, names in LAYOUT.items() for name in names)
+# English page and Chinese page with the same equations, figures and commands.
 READMES = ("README.md", "README.zh-CN.md")
-GUIDES = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md")
-OPERATOR_DOCS = GUIDES + (
-    "docs/en/SECURE_DEPLOYMENT.md", "docs/zh-CN/SECURE_DEPLOYMENT.md", "docs/en/OPERATIONS.md",
-    "docs/zh-CN/OPERATIONS.md", "docs/en/THREAT_MODEL.md", "docs/en/EXPERIMENT_PROCEDURES.md")
+TRANSLATED = (READMES,) + tuple((f"docs/en/{name}.md", f"docs/zh-CN/{name}.md") for name in LAYOUT["docs/zh-CN"])
 PROTOCOLS = ("docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md")
-BUILD_OPTIONS = ("docs/en/BUILD_OPTIONS.md", "docs/zh-CN/BUILD_OPTIONS.md")
-CURRENT_DOCS = ("AGENTS.md", "docs/en/PROGRESS.md", "docs/zh-CN/PROGRESS.md")
-ARCHITECTURE = "docs/research/figures/adaptive-architecture.svg"
-ROTATION = "docs/research/figures/rotation.svg"
-ALGORITHM_FIGURES = tuple(f"docs/research/figures/adaptive-algorithm-{role}.png"
-                          for role in ("gateway", "client"))
-ALGORITHM_SOURCE = "docs/research/figures/adaptive-algorithm.tex"
-ADR_FIGURE = "docs/research/figures/adaptive-algorithm-adr.png"
-TIMELINE = "../research/figures/adaptive-frame.svg"
+CONFIGURATIONS = ("docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md")
+CONTRACT = "AGENTS.md"
+CLAUDE = "CLAUDE.md"
 AGENT_GUIDE = "docs/agents/README.md"
 AGENT_STATE = "docs/agents/STATE.md"
-# Steps 2-5 of the reading order, in order. Step 1 is AGENTS.md and the guide itself.
-READING_ORDER = ("CONTEXT.md", "STATE.md", "REPO_MAP.md", "roles/SOLO.md", "roles/SUPERVISOR.md", "roles/WORKER.md")
-AGENT_DOCS = tuple(f"docs/agents/{name}.md" for name in (
-    "README", "CONTEXT", "STATE", "REPO_MAP", "FIRMWARE", "VERIFY", "WRITING", "ORCHESTRATION", "BACKLOG",
-    "INTEGRATION_PROMPT", "roles/SOLO", "roles/SUPERVISOR", "roles/WORKER", "templates/TASK_BRIEF",
-    "templates/HANDOFF", "templates/AUDIT_REPORT", "templates/SESSION_HANDOVER", "adapters/CODEX",
-    "adapters/CLAUDE_CODE"))
-ARCHIVE = "docs/agents/archive/CODEX_START_PROMPT.md"
-CLAUDE = "CLAUDE.md"
+STATUS = "docs/en/ASSURANCE.md"
+THREAT_MODEL = "docs/en/THREAT_MODEL.md"
 BUILD_MEMORY = "docs/en/BUILD_MEMORY.md"
 ERROR_LOG = "docs/en/ERROR_LOG.md"
-DECISIONS = ("docs/en/DECISIONS.md", "docs/zh-CN/DECISIONS.md")
-RECORDS = (BUILD_MEMORY, ERROR_LOG, *DECISIONS, "CHANGELOG.md")
-# Append-only records keep the formulas they were written with.
-MATH_RECORDS = ("BUILD_MEMORY.md", "ERROR_LOG.md", "DECISIONS.md")
-LINK_DOCS = CURRENT_DOCS + READMES + GUIDES + PROTOCOLS + BUILD_OPTIONS + AGENT_DOCS + (
-    "docs/en/ASSURANCE.md", "docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md",
-    "docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md",
-    "docs/en/OPERATIONS.md", "docs/zh-CN/OPERATIONS.md",
-    "docs/en/THREAT_MODEL.md", "docs/en/SECURE_DEPLOYMENT.md", "docs/zh-CN/SECURE_DEPLOYMENT.md", "SECURITY.md",
-    "docs/research/ALGORITHM_TRACEABILITY.md", "docs/research/FRESHNESS_SCHEDULING.md",
-    "docs/research/EXPERIMENTS.md", "docs/research/CLAIMS.md", "docs/research/experiments/CONTRACT.md",
-    "docs/research/EXPERIMENT_RESULTS.md", "docs/research/SCHEDULER_COMPARISON.md",
-    "docs/en/EXPERIMENT_PROCEDURES.md", "tools/experiments/engine/README.md", "docs/en/CI.md",
-    "docs/en/RELEASE_READINESS.md",
-    "docs/references/FIGURE_SOURCE_REGISTER.md", "docs/references/README.md",
-    "logs/README.md", "logs/test/RUN_RECORD_TEMPLATE.md", ARCHIVE, CLAUDE,
-)
+DECISIONS = "docs/en/DECISIONS.md"
+RECORDS = (BUILD_MEMORY, ERROR_LOG, DECISIONS)
+# History: may name a removed file, an old value or a closed item.
+HISTORY = RECORDS + ("CHANGELOG.md",)
+# Numbers that were never assigned.
+NEVER_ASSIGNED = {"Iteration": {17}, "ERR": {39, 40}, "ADR": {29}}
 BOARD = "heltec_wifi_lora_32_V3"
 FIRMWARE_ENV = BOARD + "_secure"
 PARTITIONS = "partitions.csv"
@@ -80,17 +72,91 @@ APPROVED_SETTINGS = {
                                          "signingBudgetUs": "200000", "verificationBudgetUs": "300000"},
 }
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"
+# Fallback of each option macro: the default image has none of the experiments on (ERR-153).
+OPTION_DEFAULTS = {
+    "src/common/protocol/freshness_scheduler.h": {"SCHEDULER": "0"},
+    "src/app/multiclient_link.cpp": {"GATEWAY_DUTY_PRICING": "0"},
+    "src/app/adr_policy.h": {"REQUEST_SF_START": "0", "EARLY_DOWNSHIFT": "0", "SF10_RETRY": "0"},
+    "include/project_config.h": {"LOOP_WATCHDOG": "1"},
+}
+# Work that no agent may take over from the owner (AGENTS.md, boards and RF).
+BOARD_WORK_OWNER = "Owner"
+ERROR_STATUS = {"open", "bench", "closed", "superseded"}
+# First word of the status in a full entry, and the index word that means the same.
+ENTRY_STATUS = {"OPEN": "open", "FIXED": "bench", "CLOSED": "closed", "WONTFIX": "closed"}
+CODE = (".cpp", ".h", ".c", ".py", ".sh", ".ini", ".yml", ".ld")
 START = "<!-- current-state:start -->"
 END = "<!-- current-state:end -->"
 MACRO = re.compile(r"\bADAPTIVE_LORA_[A-Z0-9_]+\b")
+COMMAND = re.compile(r"(?:^|\s)(?:pio\s+(?:run|test|device)|\S*python\S*\s+(?:-m\s+)?tools[./])")
+SKIPPED_FOLDERS = {"node_modules", "__pycache__", "build", "dist", "artifacts", "paper-references"}
 
 
 def current_text(text):
-    if START in text or END in text:
-        if text.count(START) != 1 or text.count(END) != 1 or text.index(END) < text.index(START):
-            raise ValueError("current-state markers must form one ordered pair")
-        return text.split(START, 1)[1].split(END, 1)[0]
-    return text
+    if text.count(START) != 1 or text.count(END) != 1 or text.index(END) < text.index(START):
+        raise ValueError("current-state markers must form one ordered pair")
+    return text.split(START, 1)[1].split(END, 1)[0]
+
+
+def markdown_pages(root):
+    """Every Markdown file of the tree, without build output and private folders."""
+    found = []
+    for folder, names, files in os.walk(root):
+        names[:] = sorted(name for name in names
+                          if (not name.startswith(".") or name == ".github") and name not in SKIPPED_FOLDERS)
+        found.extend(Path(folder, name).relative_to(root).as_posix() for name in files if name.endswith(".md"))
+    return sorted(found)
+
+
+def split_fences(text):
+    """The lines outside fenced blocks, and the blocks as (language, body)."""
+    outside, blocks, mark = [], [], None
+    for line in text.splitlines():
+        fence = re.match(r"\s*(```+|~~~+)\s*(\w*)", line)
+        if mark is None and fence:
+            mark, body = fence[1], []
+            blocks.append((fence[2].lower(), body))
+        elif mark is not None and fence and fence[1].startswith(mark) and not fence[2]:
+            mark = None
+        elif mark is None:
+            outside.append(line)
+        else:
+            body.append(line)
+    return outside, [(language, "\n".join(body)) for language, body in blocks]
+
+
+def prose(text):
+    """The text without fenced blocks and inline code, where a link is not a link."""
+    return re.sub(r"`[^`\n]*`", "", "\n".join(split_fences(text)[0]))
+
+
+def link_targets(text):
+    text = prose(text)
+    return (re.findall(r"\]\(\s*<?([^\s)>]+)>?(?:\s+\"[^\"]*\")?\s*\)", text)
+            + re.findall(r"^\[[^\]]+\]:\s+(\S+)", text, re.M)
+            + re.findall(r"<(?:img|a)\b[^>]*?\b(?:src|href)=\"([^\"]+)\"", text))
+
+
+def images(text):
+    """Local images of a page in their order, in Markdown or HTML form."""
+    found = re.findall(r"!\[[^\]]*\]\(([^\s)]+)[^)]*\)|<img\b[^>]*?\bsrc=\"([^\"]+)\"", prose(text))
+    return [first or second for first, second in found]
+
+
+def equations(text):
+    return [body for language, body in split_fences(text)[1] if language == "math"]
+
+
+def commands(text):
+    """Command lines of the fenced blocks and table cells, without prompt and comment."""
+    lines = [span for line in split_fences(text)[0] if line.lstrip().startswith("|")
+             for span in re.findall(r"`([^`]+)`", line) if COMMAND.search(span)]
+    for _, body in split_fences(text)[1]:
+        for line in body.splitlines():
+            line = re.sub(r"\s+#.*$", "", line.strip().removeprefix("$ "))
+            if COMMAND.search(line):
+                lines.append(line)
+    return lines
 
 
 def heading_slug(heading):
@@ -108,13 +174,8 @@ def heading_slug(heading):
 
 def anchors(text):
     """Heading slugs, with GitHub's numeric suffixes for repeats, plus explicit <a name> targets."""
-    found, counts, fenced = set(), {}, False
-    for line in text.splitlines():
-        if line.startswith("```"):
-            fenced = not fenced
-            continue
-        if fenced:
-            continue
+    found, counts = set(), {}
+    for line in split_fences(text)[0]:
         found.update(re.findall(r'<a\s+(?:name|id)="([^"]+)"', line))
         heading = re.match(r"^#{1,6}\s+(.*?)\s*#*\s*$", line)
         if heading:
@@ -126,41 +187,102 @@ def anchors(text):
 
 
 def record_numbers(root):
-    """Highest iteration, ERR and ADR numbers in the append-only records."""
-    memory = (root / BUILD_MEMORY).read_text(encoding="utf-8")
-    errors = (root / ERROR_LOG).read_text(encoding="utf-8")
-    iterations = [int(n) for n in re.findall(r"^## (?:ITERATION-|Iteration )(\d+)", memory, re.M)]
-    faults = [int(n) for n in re.findall(r"^## ERR-(\d+)", errors, re.M)]
-    decisions = [[int(n) for n in re.findall(r"^## ADR-(\d+)", (root / name).read_text(encoding="utf-8"), re.M)]
-                 for name in DECISIONS]
-    return (max(iterations, default=0), max(faults, default=0), *(max(found, default=0) for found in decisions))
+    """Iteration, ERR and ADR numbers of the records, from full entries and index rows."""
+    numbers = {}
+    for name, kind, row in ((BUILD_MEMORY, "Iteration", r"^\| (\d+) \|"), (ERROR_LOG, "ERR", r"^\| ERR-(\d+) \|"),
+                            (DECISIONS, "ADR", r"^\| ADR-(\d+) \|")):
+        text = (root / name).read_text(encoding="utf-8")
+        # Other tables of a record repeat numbers. Only the index defines them.
+        index = re.search(r"^## Index.*?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+        entry = rf"^## {kind}[ -](\d+)"
+        numbers[kind] = [int(n) for n in re.findall(entry, text, re.M) + re.findall(row, index[1] if index else "", re.M)]
+    return numbers
 
 
-def check_agent_guide(root, firmware, environment):
-    """The reading order, page index and STATE ledger of docs/agents."""
+def check_error_index(tables, index):
+    """The status of an index row or a full entry agrees with the tables of open and of board errors."""
+    errors = []
+    current, _, board = tables.partition("\n## Fixed on the host")
+    listed = {"open": set(re.findall(r"^\| ERR-(\d+)", current, re.M)),
+              "bench": {number for cell in re.findall(r"^\| B[^|]*\|([^|]*)\|", board, re.M)
+                        for number in re.findall(r"ERR-(\d+)", cell)}}
+    rows, *entries = re.split(r"^## ", index, flags=re.M)
+    stated = re.findall(r"^\| ERR-(\d+) \|.*\| *([^|]*?) *\|$", rows, re.M)
+    for entry in entries:
+        head = re.match(r"ERR-(\d+)", entry)
+        word = re.search(r"\bStatus\s+(OPEN|FIXED\s+—\s+UNVERIFIED|CLOSED|WONTFIX)\b", entry)
+        if head:
+            stated.append((head[1], ENTRY_STATUS.get(word[1].split()[0], "") if word else "missing"))
+    for number, status in stated:
+        where = {name for name, found in listed.items() if number in found}
+        if status not in ERROR_STATUS or where != {status} & set(listed):
+            errors.append(f"{ERROR_LOG}: ERR-{number} has the status {status} and is in {sorted(where) or 'no table'}")
+    return errors
+
+
+def check_records(root, numbers):
+    """Each number exactly once, no gap, and no citation of a number or open item that does not exist."""
+    errors = []
+    for (kind, found), name in zip(numbers.items(), RECORDS):
+        expected = set(range(0 if kind == "Iteration" else 1, max(found, default=0) + 1)) - NEVER_ASSIGNED[kind]
+        for number in sorted(expected - set(found)):
+            errors.append(f"{name}: {kind} {number:03d} has no entry and no index row")
+        for number in sorted({n for n in found if found.count(n) > 1}):
+            errors.append(f"{name}: {kind} {number:03d} appears more than once")
+        for number in sorted(set(found) & NEVER_ASSIGNED[kind]):
+            errors.append(f"{name}: {kind} {number:03d} was never assigned")
+    items = {"B": set(), "H": set(), "TD": set()}
+    for heading in re.findall(r"^- \*\*(.+?)\*\*", (root / AGENT_STATE).read_text(encoding="utf-8"), re.M | re.S):
+        for kind, number in re.findall(r"\b([BH])(\d+)\b", heading.split(".")[0]):
+            items[kind].add(number)
+    items["TD"].update(re.findall(r"^\| TD(\d+) \|", (root / STATUS).read_text(encoding="utf-8"), re.M))
+    known = {kind: set(found) | NEVER_ASSIGNED[kind] for kind, found in numbers.items()}
+    for name in markdown_pages(root):
+        text = (root / name).read_text(encoding="utf-8")
+        # The state table names the next free numbers. check_agent_guide() compares it.
+        text = re.sub(r"^\| Next numbers \|.*$", "", text, flags=re.M) if name == AGENT_STATE else text
+        for kind in ("ERR", "ADR"):
+            for number in sorted({int(n) for n in re.findall(rf"\b{kind}-(\d{{3}})\b", text)} - known[kind]):
+                errors.append(f"{name}: {kind}-{number:03d} is not in the records")
+        if name == ERROR_LOG:  # Its two tables name open work, the entries are history.
+            text, _, index = text.partition("\n## Index")
+            errors.extend(check_error_index(text, index))
+        elif name in HISTORY or not name.startswith(("docs/", "README")):
+            continue
+        if name == AGENT_STATE:  # "Open work" names the retired numbers.
+            text = re.sub(r"^## Open work\n.*?(?=^### )", "", text, flags=re.M | re.S)
+        for kind, defined in items.items():
+            if kind == "B" and name == THREAT_MODEL:
+                continue  # B1 to B6 are trust boundaries there.
+            for number in sorted(set(re.findall(rf"(?<![\w-]){kind}(\d+)\b", prose(text))) - defined, key=int):
+                home = STATUS if kind == "TD" else AGENT_STATE
+                errors.append(f"{name}: open item {kind}{number} is not in {home}")
+    return errors
+
+
+def check_agent_guide(root, firmware, environment, wire, schedule, numbers):
+    """The entry points, page index and STATE table of docs/agents."""
     errors = []
     guide_path = root / AGENT_GUIDE
     guide = guide_path.read_text(encoding="utf-8")
-    linked = {(guide_path.parent / target.split("#", 1)[0]).resolve()
-              for target in re.findall(r"\]\(([^\s)#:]+)(?:#[^\s)]*)?\)", guide)}
+    linked = {(guide_path.parent / target.split("#", 1)[0]).resolve() for target in link_targets(guide)}
     for page in sorted((root / "docs/agents").rglob("*.md")):
-        if "archive" not in page.relative_to(root / "docs/agents").parts and page != guide_path \
-                and page.resolve() not in linked:
+        if page != guide_path and page.resolve() not in linked:
             errors.append(f"{AGENT_GUIDE}: page {page.relative_to(root).as_posix()} is missing from the guide")
-    section = re.search(r"^## Reading order\n(.*?)^## ", guide, re.M | re.S)
-    order = [target for target in re.findall(r"\]\(([^\s)#]+)\)", section.group(1))] if section else []
-    positions = [order.index(page) if page in order else -1 for page in READING_ORDER]
-    if -1 in positions or positions[:3] != sorted(positions[:3]) or max(positions[:3]) > min(positions[3:]):
-        errors.append(f"{AGENT_GUIDE}: reading order must list context, state, map, then the role cards")
-    if "docs/agents/README.md#reading-order" not in (root / "AGENTS.md").read_text(encoding="utf-8"):
-        errors.append("AGENTS.md: link the agent reading order")
+    if f"]({AGENT_GUIDE}" not in (root / CONTRACT).read_text(encoding="utf-8"):
+        errors.append(f"{CONTRACT}: link the agent guide")
+    if "@AGENTS.md" not in (root / CLAUDE).read_text(encoding="utf-8").splitlines():
+        errors.append(f"{CLAUDE}: must import AGENTS.md")
     text = (root / AGENT_STATE).read_text(encoding="utf-8")
     block = re.search(r"<!-- state:start -->(.*?)<!-- state:end -->", text, re.S)
-    rows = dict(re.findall(r"^\| ([^|]+?) \| (.+?) \|$", block.group(1), re.M)) if block else {}
-    iteration, fault, decision, chinese = record_numbers(root)
+    rows = dict(re.findall(r"^\| ([^|]+?) \| (.+?) \|$", block[1], re.M)) if block else {}
+    iteration, fault, decision = (max(found, default=0) for found in numbers.values())
     expected = {
         "Firmware": f"`{firmware}`",
         "Default build": f"`{environment}`",
+        "Wire version": f"`{wire}`",
+        "Schedule revision": f"`{schedule}`",
+        "Work on boards": BOARD_WORK_OWNER,
         "Last iteration": f"{iteration:03d}",
         "Last error entry": f"ERR-{fault:03d}",
         "Last decision": f"ADR-{decision:03d}",
@@ -169,14 +291,280 @@ def check_agent_guide(root, firmware, environment):
     for field, value in expected.items():
         if rows.get(field) != value:
             errors.append(f"{AGENT_STATE}: {field} must be {value}, found {rows.get(field, 'nothing')}")
-    if chinese != decision:
-        errors.append(f"{DECISIONS[1]}: last decision ADR-{chinese:03d} differs from ADR-{decision:03d}")
+    return errors
+
+
+def check_links(root):
+    """Local links and anchors, and file paths in source and workflows."""
+    errors, cache = [], {}
+    for name in markdown_pages(root):
+        path = root / name
+        for target in sorted(set(link_targets(path.read_text(encoding="utf-8")))):
+            if re.match(r"[a-z][a-z0-9+.-]*:", target, re.I):
+                continue  # External addresses are not opened.
+            file_part, _, fragment = target.partition("#")
+            destination = path.parent / unquote(file_part) if file_part else path
+            if not destination.exists():
+                errors.append(f"{name}: broken relative link {file_part}")
+            elif (destination.resolve().is_relative_to(root / "logs") and not destination.is_file()
+                  and (name in RECORDS + (STATUS,) or destination.suffix)):
+                errors.append(f"{name}: log link must name a file: {file_part}")
+            elif fragment and destination.suffix == ".md":
+                key = destination.resolve()
+                if key not in cache:
+                    cache[key] = anchors(destination.read_text(encoding="utf-8"))
+                if unquote(fragment) not in cache[key]:
+                    errors.append(f"{name}: broken anchor {target}")
+    for path in [root / "platformio.ini", *(p for folder in ("src", "include", "test", "tools", ".github")
+                                            for p in sorted((root / folder).rglob("*")))]:
+        if path.suffix in CODE and path.is_file() and path.name != "test_check_consistency.py":
+            text = path.read_text(encoding="utf-8")
+            for page in sorted(set(re.findall(r"\bdocs/[\w./-]+\.md\b", text))):
+                if not (root / page).is_file():
+                    errors.append(f"{path.relative_to(root).as_posix()}: names the missing page {page}")
+    for path in sorted((root / ".github/workflows").glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        invocations = re.findall(
+            r"\b(?:bash|sh|python3?)\s+(?:-m\s+(tools[\w.]+)|(tools/[\w./-]+\.(?:py|sh)))\b",
+            text,
+        )
+        for module, script in sorted(set(invocations)):
+            name = script or module.replace(".", "/") + ".py"
+            if not (root / name).is_file():
+                errors.append(f"{path.relative_to(root)}: command names the missing tool {name}")
+    return errors
+
+
+def check_names(root):
+    """Paths, suites and test cases that the agent pages and the requirements table name exist."""
+    errors = []
+    folders = [root / name for name in ("src", "include", "test", "tools", ".github")]
+    paths = [path for folder in folders for path in folder.rglob("*") if "__pycache__" not in path.parts]
+    names = {path.name for path in paths}
+    cases = "\n".join(path.read_text(encoding="utf-8") for path in paths
+                      if path.suffix in (".cpp", ".h", ".py") and path.is_relative_to(root / "test"))
+    pages = {name: "\n".join(split_fences((root / name).read_text(encoding="utf-8"))[0])
+             for name in PAGES if name.startswith("docs/agents/")}
+    for name, text in pages.items():
+        for token in sorted(set(re.findall(r"`([^`\s]+)`", text))):
+            if re.match(r"(src|include|test|tools|docs|logs|\.github)/", token):
+                found = (root / token).exists() or any(root.glob(token))
+            elif re.fullmatch(r"test_[\w*]+(\.py)?|\w+\.(py|h|cpp)", token):
+                found = any(fnmatch(name, token) for name in names)
+            else:
+                continue
+            if not found:
+                errors.append(f"{name}: `{token}` does not exist")
+    section = re.search(r"^## Requirements\n(.*?)(?=^## )", (root / STATUS).read_text(encoding="utf-8"), re.M | re.S)
+    for row in re.findall(r"^\| R\d.*$", section[1] if section else "", re.M):
+        cells = row.split(" | ")
+        for token in re.findall(r"`(\w+(?:[\w*./]*))`", cells[3] if len(cells) > 3 else ""):
+            if not (any(fnmatch(name, token) for name in names) or (root / token).exists()
+                    or re.search(rf"\b{re.escape(token)}\b", cases)):
+                errors.append(f"{STATUS}: {cells[0].strip('| ')} names the missing test {token}")
+    return errors
+
+
+def check_status_evidence(root, status):
+    """The sizes and test counts of the status table are those of the logs that its rows link."""
+    errors = []
+    for row in status.splitlines():
+        for target in link_targets(row):
+            path = (root / STATUS).parent / target
+            if not target.endswith(".log") or not path.is_file():
+                continue
+            log = path.read_text(encoding="utf-8", errors="replace")
+            stated = [f"{int(value):,} B" for value in re.findall(r"\(used (\d+) bytes from", log)]
+            stated += [f"{passed}/{total}" for total, passed in re.findall(r"(\d+) test cases: (\d+) succeeded", log)]
+            stated += [f"{total}/{total}" for total in re.findall(r"^Ran (\d+) tests? in .*\s+OK\b", log, re.M)]
+            if not stated or set(re.findall(r"^Exit code: (\d+)", log, re.M)) != {"0"}:
+                errors.append(f"{STATUS}: {path.name} shows no passed run")
+            for value in sorted(set(stated)):
+                if value not in row:
+                    errors.append(f"{STATUS}: {path.name} gives {value}")
+    return errors
+
+
+# How a page names a partition in the sentence before the command that erases it.
+ERASED_REGION = re.compile(r"`(alora_nvs|alora_fifo|nvs|coredump)`|(waiting samples|等待发送的样本)|(core dump|核心转储)")
+ERASE = re.compile(r"\berase-region (0x[0-9a-fA-F]+) (0x[0-9a-fA-F]+)|`(0x[0-9a-fA-F]+)`[,、]\s*`(0x[0-9a-fA-F]+)`")
+
+
+def check_erase_commands(name, text, partitions):
+    """An erase command has the range of the partition that its section named last before it."""
+    errors = []
+    for command in ERASE.finditer(text):
+        start, size = (int(value, 0) for value in command.groups() if value)
+        section = text[text.rfind("\n#", 0, command.start()) + 1:command.start()]
+        named = [found[1] or ("alora_fifo" if found[2] else "coredump") for found in ERASED_REGION.finditer(section)]
+        if not named or partitions.get(named[-1]) != (start, size):
+            errors.append(f"{name}: erase of {start:#x} {size:#x} is not the partition that the text before it names, "
+                          f"{named[-1] if named else 'none'}")
+    return errors
+
+
+def flash_partitions(root):
+    """The name and range of each partition, and the partition table."""
+    rows = [[cell.strip() for cell in line.split(",")]
+            for line in (root / PARTITIONS).read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+    partitions = {row[0]: (int(row[3], 0), int(row[4], 0)) for row in rows if len(row) >= 5}
+    return {"partition table": (0x8000, 0xc00), **partitions}
+
+
+def with_imports(script):
+    """A script and the modules beside it that it imports, where an option can be read."""
+    source = script.read_text(encoding="utf-8")
+    words = set(re.findall(r"\w+", " ".join(re.findall(r"^(?:from|import) .*$", source, re.M))))
+    beside = [path for path in sorted(script.parent.glob("*.py")) if path.stem in words and path != script]
+    return "\n".join([source, *(path.read_text(encoding="utf-8") for path in beside)])
+
+
+def check_commands(root, environments, monitor):
+    """Commands on current pages and in the workflows name real builds, tools, options and flash ranges."""
+    errors, partitions = [], flash_partitions(root)
+    for path in sorted((root / ".github/workflows").glob("*.yml")):
+        for found in re.findall(r"\bpio (?:run|test)\b.*?\s-e ([A-Za-z0-9_]+)", path.read_text(encoding="utf-8")):
+            if found not in environments:
+                errors.append(f"{path.relative_to(root).as_posix()}: unknown build environment {found}")
+    for name in markdown_pages(root):
+        if name in HISTORY or name.startswith("logs/"):
+            continue
+        text = (root / name).read_text(encoding="utf-8")
+        errors.extend(check_erase_commands(name, text, partitions))
+        for start, size in re.findall(r"\bread-flash (0x[0-9a-fA-F]+) (0x[0-9a-fA-F]+)", text):
+            if (int(start, 0), int(size, 0)) not in partitions.values():
+                errors.append(f"{name}: read-flash {start} {size} is no partition")
+        for line in commands(text):
+            for found in re.findall(r"\bpio (?:run|test)\b.*?\s-e ([A-Za-z0-9_]+)", line):
+                if found not in environments:
+                    errors.append(f"{name}: unknown build environment {found}")
+            for baud in re.findall(r"\bpio device monitor\b.*?--baud (\d+)", line):
+                if baud != monitor:
+                    errors.append(f"{name}: the monitor speed is {monitor}, not {baud}")
+            tool = re.search(r"python\S*\s+(?:-m\s+(tools[\w.]+)|(tools/[\w/]+\.py))", line)
+            if tool:
+                script = tool[2] or tool[1].replace(".", "/") + ".py"
+                if not (root / script).is_file():
+                    errors.append(f"{name}: command names the missing tool {script}")
+                    continue
+                source = with_imports(root / script)
+                for option in re.findall(r"\s(--[a-z][a-z0-9-]+)", line[tool.end():].split("|")[0].split("&&")[0]):
+                    if f'"{option}"' not in source:
+                        errors.append(f"{name}: {script} has no option {option}")
+    return errors
+
+
+def check_translations(root):
+    """Chinese pages repeat the equations, figures and commands of the English page."""
+    errors = []
+    for english, chinese in TRANSLATED:
+        pair = [(root / name).read_text(encoding="utf-8") for name in (english, chinese)]
+        for what, extract in (("equations", equations),
+                              ("figures", images), ("commands", commands)):
+            first, second = map(extract, pair)
+            if first != second:
+                differing = next((a or b for a, b in zip(first + [""], second + [""]) if a != b), "")
+                errors.append(f"{chinese}: {what} differ from {english} ({differing.strip().splitlines()[0][:80]})"
+                              if differing.strip() else f"{chinese}: {what} differ from {english}")
     return errors
 
 
 @lru_cache(maxsize=1)
 def cached_secure_report():
     return secure_report()
+
+
+def check_stated_values(root, firmware, wire, schedule, period, group):
+    """Versions, settings and printed values on every current page are those of the firmware (ERR-112)."""
+    errors = []
+    printed = {"fw": firmware, "protocol": wire, "schedule_version": schedule, "period_us": period, "max_group": group}
+    versions = ((r"(?<![\w.])(\d+\.\d+\.\d+-(?:alpha|beta|rc)\.\d+)", firmware, "firmware version"),
+                (r"\b(?:schedule\s+revision|调度版本)\s+(\d+)", schedule, "schedule revision"),
+                (r"\brole\s+record\s+schema\s+(\d+)", APPROVED_SETTINGS["include/project_config.h"]["kConfigSchema"],
+                 "role record schema"))
+    network = APPROVED_SETTINGS["src/common/config/device_config.h"]
+    project, radio = APPROVED_SETTINGS["include/project_config.h"], APPROVED_SETTINGS["include/radio_config.h"]
+    defaults = {"network-id": network["networkId"], "node-id": network["nodeId"], "gateway-id": network["gatewayId"],
+                "hello-interval-ms": project["kDefaultHelloIntervalMs"], "frequency-khz": radio["defaultFrequencyKhz"],
+                "tx-power-dbm": radio["defaultTxPowerDbm"], "payload-bytes": project["kDefaultPayloadCeiling"]}
+    for name in markdown_pages(root):
+        if name in HISTORY or name.startswith(("logs/", "tools/")):
+            continue
+        text = (root / name).read_text(encoding="utf-8")
+        for pattern, value, what in versions:
+            for found in sorted(set(re.findall(pattern, text)) - {value}):
+                errors.append(f"{name}: the {what} is {value}, not {found}")
+        for number, line in enumerate(text.splitlines(), 1):
+            stated = re.findall(r"\b(fw|protocol|schedule_version|period_us|max_group)=(\d[\w.-]*)", line)
+            cell = re.match(r"\s*\|.*`(protocol|schedule_version|period_us|max_group)`.*\| *`(\d+)`[^|`]*\|\s*$", line)
+            for token, value in stated + ([cell.groups()] if cell else []):
+                if value.rstrip(".-") != printed[token]:
+                    errors.append(f"{name}:{number}: {token} {value}, the firmware prints {printed[token]}")
+    for name in CONFIGURATIONS:
+        text = (root / name).read_text(encoding="utf-8")
+        rows = re.findall(r"^\|[^|]*\| `([\w-]+)` \|[^|]*\|[^|]*\| (\d[\d,]*)", text, re.M)
+        rows += [(field.replace("_", "-").replace("interval-ms", "hello-interval-ms"), value) for field, value in
+                 re.findall(r"^\| `(payload_bytes|interval_ms)` \|.*?(?:default|默认) (\d+)", text, re.M)]
+        for key in sorted(set(defaults) - {key for key, _ in rows}):
+            errors.append(f"{name}: no default for {key}")
+        for key, value in rows:
+            if value.replace(",", "") != defaults.get(key, value):
+                errors.append(f"{name}: the default of {key} is {defaults[key]}, not {value}")
+    return errors
+
+
+# The rows of the schedule timing table, in their order on both protocol pages.
+TIMING_ROWS = ("kRetuneLeadUs", "kBeaconSealLeadUs", "kBeaconLaunchUs", "kLaunchUs", "kSlotGuardUs", "kSlotGuardUs // 2",
+               "kControlLaunchUs", "kSignedDelayUs", "kAfterControlUs", "kAfterFeedbackUs", "kSlotGuardUs",
+               "kAdaptiveTailUs")
+
+
+def check_stated_limits(root):
+    """The tables of slot timing, RF profiles and setting ranges state the limits of the firmware."""
+    errors, times = [], {}
+    for name in ("secure_wire.h", "multiclient_protocol.h"):
+        source = (root / "src/common/protocol" / name).read_text(encoding="utf-8")
+        for key, value in re.findall(r"^constexpr uint32_t (\w+Us) = ([\w\s:+*/]+);", source, re.M):
+            times[key] = eval(value.replace("secure::", "").replace("/", "//"), {}, times)  # Trusted source.
+    timing = [str(eval(row, {}, times) // 1000) for row in TIMING_ROWS]
+    for page in PROTOCOLS:
+        stated = re.findall(r"^\|.*\| (\d+) ms \|$", (root / page).read_text(encoding="utf-8"), re.M)
+        if stated != timing:
+            errors.append(f"{page}: the slot timing is {' '.join(timing)} ms, not {' '.join(stated)}")
+    model = runpy.run_path(str(root / "tools/model_multiclient.py"))
+    launch = runpy.run_path(str(root / "tools/bench_acceptance.py"))["LAUNCH_US"]
+    copies = [("tools/model_multiclient.py: TAIL_US", model["TAIL_US"], "kAdaptiveTailUs")]
+    copies += [(f"tools/model_multiclient.py: SECURE {key}", model["SECURE"][key], constant) for key, constant in (
+        ("guard", "kSlotGuardUs"), ("after_control", "kAfterControlUs"), ("after_feedback", "kAfterFeedbackUs"),
+        ("before_feedback", "kSlotGuardUs"), ("signed", "kSignedDelayUs"))]
+    copies += [(f"tools/bench_acceptance.py: LAUNCH_US {event}", value,
+                "kControlLaunchUs" if event in ("V3_GRANT_TX", "V3_BITMAP_TX") else "kLaunchUs")
+               for event, value in launch.items()]
+    errors += [f"{name} must be {times[constant]}, {constant} of the firmware"
+               for name, value, constant in copies if value != times[constant]]
+    regional = runpy.run_path(str(root / "tools/regional_profiles.py"))
+    tool = runpy.run_path(str(root / "tools/secure_provision.py"))
+    for page in ("docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md"):
+        text = (root / page).read_text(encoding="utf-8").replace("−", "-")
+        for name, profile in regional["PROFILES"].items():
+            row = re.search(rf"^\| `{name}`[,，]\s*(\d+) \|(.*)$", text, re.M)
+            power = re.search(r"\| (-?[\d.]+) / (-?[\d.]+) dBm", row[2]) if row else None
+            duty = re.search(r"(?:Duty cycle|占空比) ([\d.]+) %", row[2]) if row else None
+            limits = [round(float(value) * 10) for value in power.groups()] if power else []
+            ppm = round(float(duty[1]) * 10000) if duty else regional["NO_DUTY_LIMIT"]
+            if (not row or int(row[1]) != profile["revision"] or limits != list(profile["eirp_ddbm"].values())
+                    or {ppm} != set(profile["duty_ppm"].values())):
+                errors.append(f"{page}: revision, EIRP or duty limit of {name} differs from tools/regional_profiles.py")
+    ranges = {"hello-interval-ms": "INTERVAL_MS", "frequency-khz": "FREQUENCY_KHZ", "tx-power-dbm": "TX_POWER_DBM",
+              "payload-bytes": "PAYLOAD_BYTES"}
+    for page in CONFIGURATIONS:
+        text = (root / page).read_text(encoding="utf-8").replace("−", "-").replace(",", "")
+        for key, limit in ranges.items():
+            low, high = tool.get(f"MIN_{limit}", 1), tool[f"MAX_{limit}"]
+            if not re.search(rf"^\|[^|]*\| `{key}` \|[^|]*\| {low}(?:–| to | 至 ){high} \|", text, re.M):
+                errors.append(f"{page}: the range of {key} is {low} to {high}")
+    return errors
 
 
 def source_macros(root, folders):
@@ -289,6 +677,7 @@ def check_provisioning_limits(root, provision):
             errors.append(f"tools/secure_provision.py: {name} must equal {source} in {path}")
     model = (root / "tools/model_multiclient.py").read_text(encoding="utf-8")
     for name, path, source in (
+            ("TEST_PAYLOAD", "include/project_config.h", "kDefaultPayloadCeiling"),
             ("MAX_REGISTERED", "src/common/protocol/multiclient_protocol.h", "kPopulationLimit"),
             ("MIN_DEPLOYMENT_SF", "include/radio_config.h", "dataSf"),
             ("MAX_DEPLOYMENT_SF", "include/radio_config.h", "maxDataSf")):
@@ -304,7 +693,7 @@ def check_provisioning_limits(root, provision):
 
 
 def check_build(root, config):
-    """The firmware and native environments, the flash layout and the build options pages."""
+    """The firmware and native environments, the flash layout and the build options."""
     errors = []
     environments = {name[4:] for name in config.sections() if name.startswith("env:")}
     if (config["platformio"].get("default_envs", "").strip() != FIRMWARE_ENV
@@ -318,8 +707,8 @@ def check_build(root, config):
             != [f"${{env:{FIRMWARE_ENV}.build_src_flags}}", "-DADAPTIVE_LORA_SCHEDULER=1"]):
         errors.append("platformio.ini: heltec_freshness must inherit the default and enable only FRESHNESS")
     firmware = config[f"env:{FIRMWARE_ENV}"]
-    if any("ADAPTIVE_LORA_SCHEDULER" in firmware.get(key, "") for key in ("build_flags", "build_src_flags")):
-        errors.append("platformio.ini: keep the default scheduler selection in the firmware")
+    if any("ADAPTIVE_LORA_" in firmware.get(key, "") for key in ("build_flags", "build_src_flags")):
+        errors.append("platformio.ini: the default image sets no build option, their defaults are in the source")
     if firmware.get("board") != BOARD or "jgromes/RadioLib@7.8.1" not in firmware.get("lib_deps", ""):
         errors.append("platformio.ini: board or pinned RadioLib 7.8.1 differs")
     if "RADIOLIB_STATIC_ONLY=1" not in firmware.get("build_flags", ""):
@@ -351,13 +740,25 @@ def check_build(root, config):
     if (f'kNvsPartition[] = "{label}";' not in header
             or not re.search(rf'^PARTITION_LABEL = "{label}"', provision, re.M)):
         errors.append(f"project_config.h and secure_provision.py: the NVS partition label must be {label}")
+    for name, options in OPTION_DEFAULTS.items():
+        source = (root / name).read_text(encoding="utf-8")
+        for option, value in options.items():
+            if re.findall(rf"^\s*#\s*define ADAPTIVE_LORA_{option} +(\S+)", source, re.M) != [value]:
+                errors.append(f"{name}: the default of ADAPTIVE_LORA_{option} must be {value}")
+    if "enum class SchedulerRule : uint8_t { ROTATION = 0, FRESHNESS = 1 };" not in (
+            root / "src/common/protocol/freshness_scheduler.h").read_text(encoding="utf-8"):
+        errors.append("freshness_scheduler.h: ROTATION must be 0 and FRESHNESS 1")
     errors.extend(check_provisioning_limits(root, provision))
     errors.extend(check_regional_profiles(root))
     firmware_macros = source_macros(root, ("src", "include"))
     every_macro = firmware_macros | source_macros(root, ("test", "tools"))
-    for name in BUILD_OPTIONS:
+    defaults = {option: value for options in OPTION_DEFAULTS.values() for option, value in options.items()}
+    for name in CONFIGURATIONS:
         text = (root / name).read_text(encoding="utf-8")
-        documented = set(re.findall(r"`(ADAPTIVE_LORA_[A-Z0-9_]+)", text))
+        for option, value in re.findall(r"^\| `ADAPTIVE_LORA_([A-Z0-9_]+)` \|[^|]*\| `(\d+)` \|", text, re.M):
+            if value != defaults.get(option, value):
+                errors.append(f"{name}: the default of ADAPTIVE_LORA_{option} is {defaults[option]}, not {value}")
+        documented = set(re.findall(r"`(?:-D)?(ADAPTIVE_LORA_[A-Z0-9_]+)", text))
         for macro in sorted(firmware_macros - documented):
             errors.append(f"{name}: build option {macro} used in the source is undocumented")
         for macro in sorted(documented - every_macro):
@@ -376,6 +777,8 @@ def math_errors(text):
         formulas = [line] if fence == "math" else re.findall(r"\$`([^`]*)`\$", line) if fence is None else []
         if any(re.search(r"\\(operatorname|DeclareMathOperator|newcommand|def)\b", formula) for formula in formulas):
             errors.append((number, "use GitHub-compatible math macros"))
+        if fence == "math" and re.search(r"(?<!\\)\\[ \t]*$", line):
+            errors.append((number, "use double backslashes for aligned math row breaks"))
         if fence is None:
             if line.lstrip().startswith("|") and any("|" in formula for formula in formulas):
                 errors.append((number, r"write \lvert and \rvert in a table, a bar ends the cell"))
@@ -383,6 +786,13 @@ def math_errors(text):
             if re.search(r"(?<!\\)\$[^\s$][^$]*\$", prose):
                 errors.append((number, "write inline math as $`...`$, Markdown changes a plain $...$"))
     return errors
+
+
+def cut_rows(text):
+    """First rows of tables without a header line, which GitHub shows as plain text."""
+    lines = ["", *split_fences(text)[0], ""]
+    return [line for before, line, after in zip(lines, lines[1:], lines[2:])
+            if line.startswith("|") and not before.startswith("|") and not re.fullmatch(r"\|[\s:|-]+", after)]
 
 
 def check(root):
@@ -407,76 +817,26 @@ def check(root):
             if not re.search(rf"\b{key}\s*=\s*{re.escape(value)}\s*;", contents):
                 errors.append(f"{name}: approved {key} must equal {value}")
     runtime = (root / "src/app/firmware_runtime.cpp").read_text(encoding="utf-8")
-    if 'profile = "secure";' not in runtime or "loop_watchdog=%u" not in runtime:
-        errors.append("firmware_runtime.cpp: status must report profile=secure and loop_watchdog")
+    if '",scheduler=%s"' not in runtime:
+        errors.append("firmware_runtime.cpp: SCHEDULE_CONFIG must report scheduler")
+    found, expected = {name for name in markdown_pages(root) if name.startswith("docs/")}, set(PAGES)
+    for name in sorted(found - expected):
+        errors.append(f"{name}: merge the page into an existing one or add it to LAYOUT")
+    missing = sorted(expected - found)
+    if missing:
+        # The other checks read these pages.
+        return errors + [f"{name}: missing page" for name in missing]
     monitor = config[f"env:{FIRMWARE_ENV}"].get("monitor_speed", "") if FIRMWARE_ENV in environments else ""
-    commands = {
-        "pio device list",
-        f"pio run -e {FIRMWARE_ENV} -t upload --upload-port COMx",
-        f"pio device monitor --port COMx --baud {monitor}",
-        "python tools/secure_provision.py --check --profile SITE_PROFILE.json",
-        "python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile SITE_PROFILE.json",
-        "python tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply",
-        "python tools/install_secure_nvs.py --port COMx --from-default-nvs --apply",
-        "& $python tools/capture_join.py $run --out (Join-Path $run 'frames.csv')",
-    }
-    tokens = (f"`fw={firmware}`", f"`protocol={wire}`", "`profile=secure`", "`loop_watchdog=1`",
-              f"`SECURE_PROFILE,schedule_version={schedule}`", f"`period_us={period}`", f"`max_group={group}`",
-              f"`payload_ceiling_bytes={ceiling}`", "`adr_options=none`", "`scheduler=ROTATION`", "`probe`", "`result=accepted`",
-              "`auto_sample=1`", "`auto_sample=0`", "`ADAPTIVE_LORA_SECURE_APP_ONLY=1`", "`LAST STALE`", "`--replace`")
-    for name in GUIDES:
-        text = (root / name).read_text(encoding="utf-8")
-        missing = sorted(commands - {line.strip() for line in text.splitlines()})
-        if missing:
-            errors.append(f"{name}: flash and provisioning commands must match the firmware ({missing[0]})")
-        absent = [token for token in tokens if token not in text]
-        if absent:
-            errors.append(f"{name}: serial status and provisioning tokens must match the firmware ({absent[0]})")
-        if any(value != wire for value in re.findall(r"`protocol=([^`\s]+)`", text)):
-            errors.append(f"{name}: serial status must report protocol={wire} in every example")
-        for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", text):
-            if found not in environments:
-                errors.append(f"{name}: unknown build environment {found}")
-    # Operator pages tell people which schedule version a correct board prints
-    # (ERR-112): every value they state must be the firmware's.
-    for name in OPERATOR_DOCS:
-        path = root / name
-        if not path.is_file():
-            continue
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            stated = re.findall(r"schedule_version=(\d+)", line)
-            if line.lstrip().startswith("|") and "`schedule_version`" in line:
-                stated += re.findall(r"`(\d+)`", line.rstrip().rstrip("|").rsplit("|", 1)[-1])
-            for value in stated:
-                if value != str(schedule):
-                    errors.append(f"{name}:{number}: schedule_version {value}, the firmware prints {schedule}")
-    for name in BUILD_OPTIONS:
-        text = (root / name).read_text(encoding="utf-8")
-        if f"pio run -e {FIRMWARE_ENV}" not in text or "PLATFORMIO_BUILD_DIR=" not in text:
-            errors.append(f"{name}: show an option build in its own build directory")
+    numbers = record_numbers(root)
+    errors.extend(check_records(root, numbers))
+    errors.extend(check_agent_guide(root, firmware, FIRMWARE_ENV, wire, schedule, numbers))
+    errors.extend(check_links(root))
+    errors.extend(check_names(root))
+    errors.extend(check_commands(root, environments, monitor))
+    errors.extend(check_translations(root))
 
-    for figure in (*ALGORITHM_FIGURES, ADR_FIGURE):
-        path = root / figure
-        if not path.is_file() or not path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
-            errors.append(f"{figure}: missing or invalid algorithm PNG")
-    for name, guide, protocol_page, options in zip(READMES, GUIDES, PROTOCOLS, BUILD_OPTIONS):
-        text = (root / name).read_text(encoding="utf-8")
-        if f"`{firmware}`" not in text or "`probe`" not in text:
-            errors.append(f"{name}: the firmware version and probe must be visible")
-        if not all(f"]({target})" in text for target in (guide, protocol_page, options)):
-            errors.append(f"{name}: link directly to setup, protocol and build options")
-        images = re.findall(r"!\[[^\]]+\]\(([^\s]+)\)", text)
-        if images != [ARCHITECTURE, ROTATION]:
-            errors.append(f"{name}: expected the shared architecture figure and rotating schedule")
-        protocol_text = (root / protocol_page).read_text(encoding="utf-8")
-        if f"]({TIMELINE})" not in protocol_text:
-            errors.append(f"{protocol_page}: expected the frame timeline")
-        if not re.search(r'<img\s+src="../research/figures/' + re.escape(Path(ADR_FIGURE).name) +
-                         r'"\s+alt="[^"]+"', protocol_text):
-            errors.append(f"{protocol_page}: expected the SF recovery figure with alt text")
-        algorithms = re.findall(r'<img\s+src="([^"]+)"\s+alt="[^"]+"[^>]*>', text)
-        if tuple(algorithms) != ALGORITHM_FIGURES or f"]({ALGORITHM_SOURCE})" not in text:
-            errors.append(f"{name}: embed both algorithm figures with alt text and link the LaTeX source")
+    errors.extend(check_stated_values(root, firmware, wire, schedule, period, group))
+    errors.extend(check_stated_limits(root))
     secure = cached_secure_report()
     for page in PROTOCOLS:
         lines = set((root / page).read_text(encoding="utf-8").splitlines())
@@ -492,80 +852,23 @@ def check(root):
             expected = f"| SF{row['sf']} | {row['clients']} | " + " | ".join(f"{v:.3f}" for v in values) + " |"
             if expected not in lines:
                 errors.append(f"{page}: v7 frame budget row for SF{row['sf']} differs from the model")
-    for pair, expected in ((READMES, 1), (PROTOCOLS, 9)):
-        equations = [re.findall(r"^```math\n(.*?)^```$",
-                                (root / name).read_text(encoding="utf-8"), re.M | re.S) for name in pair]
-        if len(equations[0]) != expected or equations[0] != equations[1] or not all(equations[0]):
-            errors.append(f"{pair[0]}: use the same airtime equations in both languages")
-        if pair == READMES and any(re.search(r"(?<!\\)\\[ \t]*$", block, re.M)
-                                   for document in equations for block in document):
-            errors.append(f"{pair[0]}: use double backslashes for aligned math row breaks")
-    for page in sorted({*READMES, *(path.relative_to(root).as_posix() for path in (root / "docs").rglob("*.md"))}):
-        if (root / page).is_file() and not page.endswith(MATH_RECORDS):
-            errors += [f"{page}:{number}: {problem}"
-                       for number, problem in math_errors((root / page).read_text(encoding="utf-8"))]
+    for page in markdown_pages(root):
+        text = (root / page).read_text(encoding="utf-8")
+        errors += [f"{page}:{number}: {problem}" for number, problem in math_errors(text)]
+        errors += [f"{page}: a blank line cuts this row from its table: {row[:60]}" for row in cut_rows(text)]
     header = (root / "include/project_config.h").read_text(encoding="utf-8")
     if not re.search(r'kFirmwareVersion\[\]\s*=\s*"' + re.escape(firmware) + '"', header):
         errors.append("project_config.h: firmware version differs from VERSION")
-    adapter = (root / "src/common/radio/sx1262_hardware.h").read_text(encoding="utf-8")
-    composition = (root / "src/app/esp32_firmware.h").read_text(encoding="utf-8")
-    if not re.search(r"\bSX1262\s+radio_", adapter) or not re.search(r"\bSx1262Hardware\s+radioHardware_", composition):
-        errors.append("production composition: expected sole SX1262 adapter")
-    for name in CURRENT_DOCS:
-        try:
-            text = current_text((root / name).read_text(encoding="utf-8"))
-        except (OSError, ValueError) as error:
-            errors.append(f"{name}: {error}")
-            continue
-        versions = set(re.findall(r"(?:\bFirmware|固件)(?: / (?:protocol|协议) \|)?\s*`([^`]+)`", text))
-        if versions != {firmware}:
-            errors.append(f"{name}: current firmware references differ from VERSION")
-        if FIRMWARE_ENV not in text or "SX1262" not in text:
-            errors.append(f"{name}: current board environment or radio missing")
-        for found in re.findall(r"pio run -e ([A-Za-z0-9_]+)", text):
-            if found not in environments:
-                errors.append(f"{name}: unknown build environment {found}")
-        if name.endswith("PROGRESS.md"):
-            row = re.search(r"\| (?:Firmware / protocol|固件 / 协议) \| `([^`]+)` / `([^`]+)`", text)
-            if not row or row.groups() != (firmware, wire):
-                errors.append(f"{name}: current firmware/protocol row mismatch")
-            field_status = ("| 现场试验 | 覆盖距离与无线时序仍待实测 |" if "/zh-CN/" in name
-                            else "| Field test | Radio range and timing measurements pending |")
-            if field_status not in text:
-                errors.append(f"{name}: field test and timing measurements must remain pending")
-    anchor_cache = {}
-    for name in LINK_DOCS:
-        path = root / name
-        if not path.exists():
-            errors.append(f"{name}: missing current document")
-            continue
-        text = path.read_text(encoding="utf-8")
-        current_text(text)  # Rejects malformed current-state markers.
-        # Local Markdown links and their fragments; external URLs are not crawled.
-        for target in re.findall(r"\]\(([^\s)]+)(?:\s+\"[^\"]*\")?\)", text):
-            if ":" in target:
-                continue
-            file_part, _, fragment = target.partition("#")
-            destination = path.parent / file_part if file_part else path
-            if file_part and not destination.exists():
-                errors.append(f"{name}: broken relative link {file_part}")
-                continue
-            if fragment and destination.suffix == ".md" and destination.is_file():
-                key = destination.resolve()
-                if key not in anchor_cache:
-                    anchor_cache[key] = anchors(destination.read_text(encoding="utf-8"))
-                if fragment not in anchor_cache[key]:
-                    errors.append(f"{name}: broken anchor {target}")
-    for name in AGENT_DOCS:
-        path = root / name
-        if path.exists():
-            for found in re.findall(r"pio (?:run|test) -e ([A-Za-z0-9_]+)", path.read_text(encoding="utf-8")):
-                if found not in environments:
-                    errors.append(f"{name}: unknown build environment {found}")
-    errors.extend(check_agent_guide(root, firmware, FIRMWARE_ENV))
-    claude = root / CLAUDE
-    if not claude.exists() or "@AGENTS.md" not in claude.read_text(encoding="utf-8").splitlines():
-        errors.append(f"{CLAUDE}: must import AGENTS.md")
+    status = current_text((root / STATUS).read_text(encoding="utf-8"))
+    errors.extend(check_status_evidence(root, status))
+    contract = (root / CONTRACT).read_text(encoding="utf-8")
+    if f"wire v{wire}" not in contract or f"`{FIRMWARE_ENV}`" not in contract:
+        errors.append(f"{CONTRACT}: wire version or default build differs from the source")
+    if f"| Firmware / protocol | `{firmware}` / `{wire}` |" not in status or f"`{FIRMWARE_ENV}`" not in status:
+        errors.append(f"{STATUS}: firmware, protocol or default build differs from the source")
+    # Change this row, and this check, only together with a saved field capture.
+    if "| Field test | Radio range and timing measurements pending |" not in status:
+        errors.append(f"{STATUS}: field test and timing measurements must remain pending")
     # Empty files are placeholders in the checker's own test tree.
     for folder in ("src", "include", "test", "tools"):
         for path in sorted((root / folder).rglob("*")):
@@ -573,10 +876,6 @@ def check(root):
                 head = path.read_text(encoding="utf-8").splitlines()[:2]
                 if head and not any(SPDX in line for line in head):
                     errors.append(f"{path.relative_to(root).as_posix()}: missing {SPDX} in the first two lines")
-    archive = (root / ARCHIVE).read_text(encoding="utf-8").splitlines()[:8]
-    notice = "\n".join(archive)
-    if "<!-- archived-contract -->" not in notice or "AGENTS.md" not in notice or "en/PROGRESS.md" not in notice:
-        errors.append(f"{ARCHIVE}: archival notice/current-contract links missing")
     return errors
 
 
@@ -593,7 +892,7 @@ def main():
         errors = [str(error)]
     for error in errors:
         print(error)
-    print(f"{'FAIL' if errors else 'PASS'}: selected current-document consistency ({len(errors)} errors)")
+    print(f"{'FAIL' if errors else 'PASS'}: documents, records and source ({len(errors)} errors)")
     return 1 if errors else 0
 
 

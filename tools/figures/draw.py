@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Draw the figures of README.md, SCHEDULED_LINK.md, CONFIGURATION.md and the references.
+"""Draw the SVG figures of README.md, SCHEDULED_LINK.md and CONFIGURATION.md.
 
     python -m tools.figures.draw           writes the SVG files
     python -m tools.figures.draw --check   stops when a file differs from its drawing
@@ -15,12 +15,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lora_airtime  # noqa: E402
 import model_multiclient as model  # noqa: E402
 
-from . import references  # noqa: E402
 from .ieee import GROUPS, INK, ROOT, RULE, SOFT, Figure  # noqa: E402
 
 # Default image heltec_wifi_lora_32_V3_secure at commit a59b59b, firmware 0.3.0-alpha.1.
 # Sections: xtensa-esp32s3-elf-size -A firmware.elf. Members of the runtime object:
 # xtensa-esp32s3-elf-gdb -batch -ex "ptype /o '(anonymous namespace)::runtime'" firmware.elf.
+# Flash use: logs/build/iteration-088-build.log. Static RAM is 58,624 B in both builds.
 MEMORY = {
     "sram": 512 * 1024, "icache": 16 * 1024, "dcache": 32 * 1024,
     "iram": 64000, "iram_sram0": 16384, "data": 14776, "bss": 43848,
@@ -37,7 +37,7 @@ def architecture():
                "Structure of the network. One Gateway with one half-duplex radio polls up to 128 registered Clients, at most "
                "eight in one 15 s frame. Every packet is authenticated. DATA is encrypted.")
     f.zone(20, 14, 440, 402, "Gateway: ESP32-S3, one SX1262")
-    left = (("Selector", "ROTATION or FRESHNESS"), ("DATA SF rule", "SF7 to SF10 for each Client"),
+    left = (("Selector", "Rotation or Freshness Mode"), ("DATA SF rule", "SF7 to SF10 for each Client"),
             ("Airtime accountant", "duty cycle and dwell time"), ("Record sink", "accepts and answers each record"))
     for n, (name, what) in enumerate(left):
         f.box(44, 52 + n * 88, 236, 68, [name, what], "control" if n < 3 else "green", bold=True)
@@ -67,12 +67,12 @@ def rotation():
     sizes = [len(g) if hasattr(g, "__len__") else g for g in groups]
     assert sizes == [3, 3, 2], sizes
     f = Figure("rotation", 1200, 372, "Two ways to choose the group of a frame",
-               "Choice of the group for eight Clients at SF7 with 32 B payload, where three Clients fit one frame. (a) ROTATION takes the "
-               "next Clients of the registry. (b) FRESHNESS takes the largest sort keys *κ*_{i}, here an example in which Clients "
-               "2 and 5 report often. A Client that waited *R* = max(2, 2*W*) turns goes first.")
+               "Choice of the group for eight Clients at SF7 with 32 B payload, where three Clients fit one frame. (a) Rotation Mode takes the "
+               "next Clients of the registry. (b) Freshness Mode takes the largest sort keys *κ*_{i}. The row is an example and not a run: "
+               "Clients 2 and 5 report often. A Client that waited *R* = max(2, 2*W*) sent frames goes first.")
     x0, wide = 190, 196
-    rows = (("(a) ROTATION", "control", ((1, 2, 3), (4, 5, 6), (7, 8), (1, 2, 3), (4, 5, 6))),
-            ("(b) FRESHNESS", "data", ((1, 2, 5), (2, 3, 5), (4, 5, 6), (2, 7, 8), (1, 2, 5))))
+    rows = (("(a) Rotation Mode", "control", ((1, 2, 3), (4, 5, 6), (7, 8), (1, 2, 3), (4, 5, 6))),
+            ("(b) Freshness Mode", "data", ((1, 2, 5), (2, 3, 5), (4, 5, 6), (2, 7, 8), (1, 2, 5))))
     for n in range(5):
         f.text(x0 + n * wide + 90, 34, "Frame *k*" + (f" + {n}" if n else ""), 17, anchor="middle")
     for r, (name, group, frames) in enumerate(rows):
@@ -90,7 +90,7 @@ def rotation():
 
 
 def frame():
-    """The reservation of one frame, drawn from the terms of the equations and to scale."""
+    """The nominal slots and the reservation of one frame, from the terms of the equations and to scale."""
     ms = lambda us: us / 1e6
     n = len(FRAME_GROUP)
     air = lambda size, sf: ms(model.airtime_us(size, model.Phy(sf=sf)))
@@ -105,7 +105,7 @@ def frame():
         t += length
 
     put(0, "control", "Beacon", beacon)
-    t += sign + req
+    t += req
     marks.append(("Requests", t))
     for i in range(n):
         put(1, "green", f"{i + 1}", request)
@@ -113,7 +113,7 @@ def frame():
     marks.append(("", t))
     t += guard
     put(0, "control", "Grant", grant)
-    t += sign + req
+    t += req
     for a in range(4):
         marks.append((("DATA", "Retry 1", "Retry 2", "Retry 3")[a], t))
         for i, length in enumerate(data):
@@ -123,14 +123,17 @@ def frame():
         t += before
         put(0, "control", "ACK", ack)
         t += after
-    t += model.TAIL_US / 1e6
+    # Requests and DATA follow the actual end of the Beacon and the Grant (kAfterControlUs). The
+    # reservation also holds the latest completion of these two packets (kSignedDelayUs).
+    t += 2 * sign + model.TAIL_US / 1e6
     budget = model.secure_budget(list(FRAME_GROUP))
     assert abs(t - ms(budget["reserved_us"])) < 0.0015, (t, budget["reserved_us"])
 
+    packets = ms(budget["reserved_us"] - budget["guards_processing_tail_us"])
     f = Figure("adaptive-frame", 1200, 438, "Calendar of one 15 s frame, to scale",
-               f"Calendar of one frame for three Clients at SF7, SF7 and SF8 with 32 B payload, to scale. (a) Slots on the single radio. "
+               f"Calendar of one frame for three Clients at SF7, SF7 and SF8 with 32 B payload, to scale. (a) Nominal times on the single radio. "
                f"Hatched slots are used only for DATA that did not arrive. (b) Share of each term in the reservation of {t:.3f} s. "
-               f"Signing, verification and guard times take more than the packets.")
+               f"The packets take {packets:.3f} s with all retries. Guards, signing, verification and the tail take {t - packets:.3f} s.")
     x0, scale = 142, 1030 / 15
     X = lambda v: x0 + v * scale
     f.text(20, 30, "(a)", 18, bold=True)
@@ -174,7 +177,7 @@ def frame():
 def airtime():
     f = Figure("airtime", 700, 430, "Time on air against packet length",
                "Time on air of the scheduled PHY: 125 kHz, CR 4/5, 8 preamble symbols, explicit header, CRC. Marks are the packets of a frame "
-               "with three Clients and 32 B payload.")
+               "with three Clients and 32 B payload. The Grant has 147 B and is not shown.")
     x0, y0, w, h, top = 76, 372, 560, 340, 1.4
     X, Y = lambda b: x0 + b * w / 128, lambda s: y0 - s * h / top
     for v in range(0, 129, 16):
@@ -229,9 +232,9 @@ def memory():
         spans[name] = (x, x + wide)
         lines = [name] + ([second] if second else [])
         if name == "Instruction":
-            f.text(x, 136, "Instruction cache, 16 KiB", 15)
+            f.text(x, 136, "I-cache, 16 KiB", 15)
         elif name == "Data":
-            f.text(x + wide, 136, "Data cache, 32 KiB", 15, anchor="end")
+            f.text(x + wide, 136, "D-cache, 32 KiB", 15, anchor="end")
         else:
             for n, line in enumerate(lines):
                 f.text(x + wide / 2, (72 if len(lines) > 1 else 66) + n * 20 - (6 if len(lines) > 1 else 0), line, 16 if n == 0 else 15,
@@ -258,7 +261,7 @@ def memory():
     # (c) flash
     f.text(20, 402, "(c) Flash", 18, bold=True)
     names = (("Bootloader", "partition table", None, "grey", 128), ("nvs", "Arduino core", "nvs", "grey", 92), ("otadata", "", "otadata", "grey", 76),
-             ("app0", "firmware, 472 584 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
+             ("app0", "firmware, 472 532 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
              ("alora_nvs", "role, keys, session", "alora_nvs", "green", 164), ("alora_fifo", "8 records, 64 sectors", "alora_fifo", "green", 188),
              ("coredump", "disabled", "coredump", "grey", 96))
     x = x0
@@ -275,7 +278,7 @@ def memory():
 
 
 def main():
-    for draw in (architecture, rotation, frame, airtime, memory, *references.ALL):
+    for draw in (architecture, rotation, frame, airtime, memory):
         draw()
 
 

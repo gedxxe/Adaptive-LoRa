@@ -15,8 +15,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTRACT = ROOT / "docs/research/experiments/CONTRACT.md"
-SUMMARY_058 = ROOT / "logs/test/iteration-058-freshness-final-summary.csv"
+CONTRACT = ROOT / "tools/experiments/engine/README.md"
 SOURCES = (
     "tools/experiments/engine/lora_experiment.cpp",
     "src/app/adr_policy.cpp",
@@ -33,15 +32,24 @@ RUN_RATIOS = (
 
 
 def contract_columns(doc):
-    columns = doc.split("### Output columns\n", 1)[1].split("Definitions (engine README", 1)[0]
+    columns = doc.split("### Output columns\n", 1)[1].split("in file order", 1)[1].split("\n### ", 1)[0]
     run, clients = columns.split("`clients.csv` columns:", 1)
     return tuple(re.findall(r"`([a-z][a-z_0-9]*)`", text) for text in (run, clients))
 
 
 def contract_policies(doc):
-    text = doc.split("\nSF policies:", 1)[1].split("### Output columns", 1)[0]
+    text = doc.split("\nSF policies:", 1)[1].split("## Model assumptions", 1)[0]
     sf, access = text.split("\nAccess policies:", 1)
     return tuple(re.findall(r"`([A-Z][A-Z_0-9]+)`", group) for group in (sf, access))
+
+
+def build_engine(directory):
+    binary = directory / ("lora_experiment.exe" if os.name == "nt" else "lora_experiment")
+    build = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc", *SOURCES, "-o", str(binary)]
+    result = subprocess.run(build, cwd=ROOT, text=True, capture_output=True, timeout=120)
+    if result.returncode:
+        raise RuntimeError(f"g++ exited {result.returncode}\n{result.stdout}{result.stderr}")
+    return binary
 
 
 class ExperimentEngine(unittest.TestCase):
@@ -50,12 +58,7 @@ class ExperimentEngine(unittest.TestCase):
         work = tempfile.TemporaryDirectory(prefix="exp-engine-")
         cls.addClassCleanup(work.cleanup)
         cls.work = Path(work.name)
-        cls.binary = cls.work / ("lora_experiment.exe" if os.name == "nt" else "lora_experiment")
-        build = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc",
-                 *SOURCES, "-o", str(cls.binary)]
-        result = subprocess.run(build, cwd=ROOT, text=True, capture_output=True, timeout=120)
-        if result.returncode:
-            raise RuntimeError(f"g++ exited {result.returncode}\n{result.stdout}{result.stderr}")
+        cls.binary = build_engine(cls.work)
         document = CONTRACT.read_text(encoding="utf-8")
         cls.headers = contract_columns(document)
         cls.sf_policies, cls.access_policies = contract_policies(document)
@@ -91,16 +94,18 @@ class ExperimentEngine(unittest.TestCase):
         listing = self.cli("--list")
         self.assertEqual(listing.returncode, 0, listing.stderr)
         sf = [f"sf:{p},{'adapted' if p.startswith('FIXED_') else 'production'}" for p in self.sf_policies]
-        adapted = {"MAX_AGE", "EDF_DEADLINE", "MAX_NORM_AGE", "ALOHA"}
-        access = [f"access:{p},{'adapted' if p in adapted else 'production'}" for p in self.access_policies]
+        classes = dict.fromkeys(("MAX_AGE", "EDF_DEADLINE", "MAX_NORM_AGE", "ALOHA", "MW_PERIOD", "WF_SILENT_LOSS"), "adapted")
+        classes.update(dict.fromkeys(("LRP_SKIP", "QUEUE_GREEDY", "FRESHNESS_SILENT_LIMIT"), "inspired"))
+        access = [f"access:{p},{classes.get(p, 'production')}" for p in self.access_policies]
         access[2:2] = [
             "access:ROTATION_IDLE_EXEMPT,adapted",
             "access:FRESHNESS_IDLE_EXEMPT,adapted",
             "access:FR_GW_DUTY_RATIO,production",
             "access:FR_GW_DUTY_LINEAR,production",
         ]
-        access.extend(("access:DUTY_WINDOW,inspired", "access:DUTY_CALENDAR,inspired",
-                       "access:DUTY_ADR_CALENDAR,inspired"))
+        after = access.index("access:ALOHA,adapted") + 1
+        access[after:after] = ["access:DUTY_WINDOW,inspired", "access:DUTY_CALENDAR,inspired",
+                               "access:DUTY_ADR_CALENDAR,inspired"]
         self.assertEqual(listing.stdout.splitlines(), sf + access)
         run, clients, output = self.run_model("# default scenario\n")
         self.assertEqual(list(run), self.headers[0])
@@ -281,18 +286,6 @@ class ExperimentEngine(unittest.TestCase):
                                              energy_source="synthetic test fixture"))
         self.assertAlmostEqual(float(supplied["energy_client_mj_per_h"]), 3 * (3600 + float(supplied["client_tx_s_per_h_mean"])),
                                delta=1e-6)
-
-    def test_regression_comparison_with_iteration_058(self):
-        scenario = {"clients": 16, "profile": "US_FCC_15_249", "traffic": "periodic", "hours": 24,
-                    "period_mix": "two_class:60:900:0.2", "rf": "sf_mix:0.4:0.3:0.2:0.1"}
-        with SUMMARY_058.open(encoding="ascii", newline="") as stream:
-            reference = {r["policy"]: r for r in csv.DictReader(stream)
-                         if (r["clients"], r["profile"], r["traffic"], r["sf_mix"], r["handoff"]) ==
-                         ("16", "US_FCC_15_249", "TWO_CLASS", "MIXED", "FRESH")}
-        for policy in ("ROTATION", "FRESHNESS"):
-            means = [float(self.run_model(scenario, access=policy, seed=seed)[0]["aoi_norm_mean"]) for seed in range(1, 21)]
-            print(f"MODEL {policy} seeds 1–20 aoi_norm_mean 059={statistics.mean(means):.4f} "
-                  f"058={reference[policy]['mean_norm_age']}", flush=True)
 
     def test_runtime_of_128_clients_for_24_hours(self):
         row, clients, _ = self.run_model({"clients": 128, "hours": 24}, access="FRESHNESS", sf="MARGIN_KALMAN")

@@ -29,7 +29,7 @@ COUNTS = {"data_tx", "retries", "duplicates_at_app"}
 OPTIONAL = {"first_delivery_mean_s", "first_delivery_max_s", "restart_recovery_mean_s", "restart_recovery_max_s"}
 COLOR_CODE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
-# t_(.975, df), df 1 to 59 (the 60-seed limit in the experiment contract).
+# t_(.975, df), df 1 to 59 (the 60-seed limit in docs/research/EXPERIMENTS.md).
 T95 = (
     12.706204736, 4.302652730, 3.182446305, 2.776445105, 2.570581836, 2.446911851, 2.364624252, 2.306004135,
     2.262157163, 2.228138852, 2.200985160, 2.178812830, 2.160368656, 2.144786688, 2.131449546, 2.119905299,
