@@ -25,6 +25,8 @@ SCENARIOS = {
     "16-300s": (16, 300, 0.0, 1),
     "24-120s": (24, 120, 0.1, 1),
     "16-60s-none": (16, 60, 0.0, 0),
+    "64-600s": (64, 600, 0.05, 1),
+    "128-900s": (128, 900, 0.0, 1),
 }
 
 
@@ -65,14 +67,15 @@ def main():
     parser.add_argument("--hours", type=int, default=3)
     parser.add_argument("--seeds", type=int, default=4)
     parser.add_argument("--jobs", type=int, default=3)
+    parser.add_argument("--only", nargs="+", choices=SCENARIOS, default=list(SCENARIOS))
     args = parser.parse_args()
     seeds = range(1, args.seeds + 1)
-    jobs = [(name, seed) for name in SCENARIOS for seed in seeds]
+    jobs = [(name, seed) for name in args.only for seed in seeds]
     with ThreadPoolExecutor(args.jobs) as pool:
         host = dict(zip(jobs, pool.map(lambda j: bench(args.program, SCENARIOS[j[0]], j[1], args.hours), jobs), strict=True))
         engine = dict(zip(jobs, pool.map(lambda j: model(args.engine, SCENARIOS[j[0]], j[1], args.hours), jobs), strict=True))
     print("scenario,host_sm_age,model_age,ratio,host_sm_delivery,model_delivery")
-    for name in SCENARIOS:
+    for name in args.only:
         a, b = (statistics.fmean(rows[name, seed][0] for seed in seeds) for rows in (host, engine))
         c, d = (statistics.fmean(rows[name, seed][1] for seed in seeds) for rows in (host, engine))
         print(f"{name},{a:.4f},{b:.4f},{a / b:.3f},{c:.4f},{d:.4f}")

@@ -36,8 +36,8 @@ B=108+\left\lceil\frac{40+F+10n+m+8o+16\,[o>0]}{8}\right\rceil+9e\le237\ \mathrm
 Beacon that it heard, with the frame, the slot, the record and the tag of each. At the next Beacon it compares
 the list with the bits of its table slots and with the frames of the open receptions, and then clears it.
 An attempt of an unconfirmed boot also needs the matching echo, the first 8 B of its DATA tag. The
-Gateway echoes only while the confirmation bit in DATA is zero. A Beacon has room for at
-least one waiting echo. While a Client has waited more than 16 Beacons for a slot, it carries at most one.
+Gateway echoes only while the confirmation bit in DATA is zero. A Beacon carries up to six
+echoes, the longest wait first. While a Client has waited more than 16 Beacons for a slot, it carries at most one.
 
 A DATA packet with $`L`$ payload bytes is $`49+L`$ B. The Client takes the record when it seals
 the DATA, so a record that became ready after the Beacon can go out. The newest record is sent first, then
@@ -220,18 +220,20 @@ modes use the same wire, open slots and SF rule.
 
 DATA starts at SF9. The Gateway uses DATA SNR with EWMA gain 0.25 and
 thresholds −7.5, −10, −12.5 and −15 dB for SF7 through SF10. It subtracts a
-bias bounded to −4 through +8 dB from the SNR and requires another 1.5 dB of margin
+bias bounded to −1 through +8 dB from the SNR and requires another 1.5 dB of margin
 before lowering SF. An answer lowers the bias by 0.05 dB. Each qualifying unanswered poll
 adds 0.10 dB in a full span or 0.45 dB with spare time. An unanswered poll counts when
 a sample was due and the next DATA has the same boot number. A longer run counts
 as two polls. A missed Beacon can cause an unanswered poll. A span has spare time when every known sample got a
-slot. An empty slot for older records and an open slot do not count.
+slot and every Client without a known sample too, or when it is longer than two frames. In a long span a loss waits
+for the next Beacon, which costs more than the airtime of the next SF. An empty slot for older records and an open slot do not count.
 
 Two consecutive due misses raise the next slot by one SF, up to SF10.
 A silent or never-heard Client uses its last SF, with SF10 at every third
 probe. Authenticated DATA counts as an answer even if the application refuses
 the record. A refusal leaves the ACK bit clear and makes a confirmed Client due in the next frame. That slot comes with the next Beacon.
-An unconfirmed Client waits longer after each try without an ACK, up to 16 frames. After
+An unconfirmed Client waits longer after each try without an ACK, up to 16 frames, separately for table
+slots and open slots. After
 its refusal the Gateway therefore uses the learned report rate and not a due time.
 
 ## Integration
@@ -337,11 +339,11 @@ announced ceiling refused. A sample leaves a queue as `delivered`,
 `superseded`, `evicted`, `expired` or `not_admitted`. `ORDERED` and
 `LATEST_VALUE` need an attempt limit of 1–32.
 
-A `RecordStore` must commit atomically, keep the FIFO order and stay
-unchanged after a failed call. After an ACK, the queue can send the next
-record from RAM before removing the acknowledged record from flash. It does
-so while the acknowledged records still fit the Gateway's duplicate window
-in the same stream. A failed removal retries once per frame period. A power
+A `RecordStore` must commit atomically, keep the order of the records and stay
+unchanged after a failed call. One call of `update` removes any set of records and can append
+one, so all records that a Beacon acknowledged leave flash in one write, also behind an older
+record that still waits. The next submitted record can take their places in the same write. A failed
+removal retries once per frame period. A power
 loss before the removal can repeat a record with the same identity (ERR-147).
 More stored records than the configured capacity, or two with the same
 identity, keep the queue inactive and the store intact, so check the result
@@ -360,7 +362,8 @@ The record header is a 32-bit stream ID, chosen at each Client start, and a
 encrypted payload. On the Gateway `RecordSink` removes it, passes each new
 record on once and answers a repeat with `DUPLICATE`. Its filter keeps two
 streams per Client and 64 sequence numbers per stream, in RAM. The Client
-can deliver newer records first. An older record outside the window counts as new and does not move the window.
+can deliver newer records first. After a jump of 64 numbers or more, as after an outage, a further window
+follows the older records that come behind the newest one. Old records never move the main window.
 The sequence has 16 bits, so a jump of more than half of its range looks like an older record. After a Gateway reset
 only the application can detect a repeat. Use the network, Client ID and
 measurement ID as its key.

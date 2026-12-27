@@ -181,8 +181,23 @@ ARMS = {
     "slotted": ("ALOHA", "FIXED_LINK", {"frame_format": "handshake", "aloha_slotted": 1}),
 }
 BASELINES = ("calendar", "aloha", "slotted")
-# (cell labels, comparator arm, direction of v9 against comparator)
-HYPOTHESES = {}
+POISSON = tuple(f"{anchor}-poisson" for anchor in ANCHORS)
+CROWDED = tuple(f"{n}-{limit}" for n in (64, 128) for limit in ("1", "2", "5", "10", "none"))
+# (cell labels, comparator arm, direction of v9 against comparator). Each family has its own Holm correction.
+# Written from the exploring seeds 1 to 20, before a run with a held-out seed.
+HYPOTHESES = {
+    # With 64 or more Clients and a limit of 1 % or more the feedback pays for its Beacons. At 0.5 % it does not.
+    "calendar": tuple(((cell,), "calendar", "younger") for cell in CROWDED) +
+                tuple(((cell,), "calendar", "older") for cell in ("16-05", "64-05", "128-05", "128-07")),
+    # A Client with irregular samples cannot announce the next one.
+    "irregular": tuple(((cell,), "calendar", "older") for cell in
+                       ("64-05-poisson", "64-1-poisson", "64-2-poisson", "128-07-poisson", "128-2-poisson",
+                        "128-none-poisson")),
+    "aloha": tuple(((cell,), arm, "younger") for cell in CROWDED for arm in ("aloha", "slotted")),
+    # What each part adds, over all cells of the plane, and the open slots also for irregular samples.
+    "parts": ((PLANE, "no-hint", "younger"), (PLANE, "fixed-span", "younger"), (PLANE, "no-open", "younger"),
+              (POISSON, "no-open", "younger"), (PLANE, "request", "equivalent")),
+}
 ORDER_EQUIVALENCE = (0.99, 1.01)
 
 FIELDS = {
@@ -433,7 +448,7 @@ def write_results(out, rows, seeds, mode):
                  for values, (_, _, direction) in zip(contrasts, tests, strict=True)]
             for test, values, raw, adjusted in zip(tests, contrasts, p, holm_bonferroni(p), strict=True):
                 cells, arm, direction = test
-                label = cells[0] if len(cells) == 1 else "plane-pooled"
+                label = cells[0] if len(cells) == 1 else "poisson-pooled" if cells == POISSON else "plane-pooled"
                 writer.writerow((mode, family, label, arm, direction, *ratio_interval(values), raw,
                                  adjusted, mode == "confirm" and adjusted < 0.05))
 

@@ -532,7 +532,31 @@ updated board needs one silent window once ([steps](RF_PROFILES.md#airtime-accou
 
 Wire v8 sent the oldest record first. After an outage or in an overloaded network
 the Gateway then got old data while new data waited. The Client now sends the newest record, then the oldest
-that is not on its way. Each attempt has its own acknowledgment. The records still leave the flash store in order: an
-acknowledged record waits there until all older ones are acknowledged too. The duplicate filter of the Gateway covers 64 record numbers
+that is not on its way. Each attempt has its own acknowledgment. The duplicate filter of the Gateway covers 64 record numbers
 and accepts an older record without moving its window. An application that needs the order has to sort by the
 record number or by its own measurement ID.
+
+## ADR-117 — Repairs after the firmware ran against the model
+
+The [virtual bench](../../test/test_virtual_bench/test_main.cpp) runs the complete firmware of a Gateway and
+several Clients, each with its own clock. [`compare_bench_model.py`](../../tools/compare_bench_model.py) runs the same
+scenario in the engine of the study. At first the firmware was up to 2.6 times older with lost Beacons and the
+flash queue. After these changes the ages agree within 1 % in six scenarios with 8 to 128 Clients and up to 10 % Beacon
+loss. With 20 % Beacon loss the firmware is 4 % younger than the engine.
+
+- **Queue.** A record leaves flash as soon as it is acknowledged, together with all others and in one write. Before, only the
+  oldest could leave, and delivered records behind it kept their places until new samples were refused. The filter of the Gateway
+  has a third window, because after an outage the newest number is far ahead of the records that waited.
+- **Radio restart.** After three missing Beacons a Client restarts its radio once. The clock runs on, so the time
+  reference and the confirmed session now stay. They go only if the Client refused a Beacon of the session since the last one that
+  it accepted, which is the sign of a wrong reference.
+- **First contact.** A Beacon carries up to six echoes in both programs. Table slots and open slots have separate waiting
+  times, because one shared time kept 1 of 128 Clients without a session on a channel without loss.
+- **Beacon.** One that never went on air comes again in the next frame, not after a whole span.
+- **SF rule.** Answers lower the thresholds by at most 1 dB, before 4 dB. In a span longer than two frames a loss counts 0.45 dB.
+  In MODEL on development seeds this gives 5 % younger data on average and 13 to 17 % with 128 Clients at 0.5 to 0.7 %. It
+  also holds with thresholds that are wrong by 3 dB in either direction.
+
+Tried on development seeds and dropped: no count of a loss without an announced sample (20 % older in one
+scenario with a threshold error of −3 dB), a lower bound of 0 dB (older with an error of +3 dB), smaller and equal steps for loss and answer, and a
+faster step only when the table is not full.
