@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `8` |
 | Schedule revision | `5` |
 | Last iteration | 089 |
-| Last error entry | ERR-171 |
+| Last error entry | ERR-196 |
 | Last decision | ADR-113 |
-| Next numbers | Iteration 090, ERR-172, ADR-114 |
+| Next numbers | Iteration 090, ERR-197, ADR-114 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -95,6 +95,9 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   with the display active: at least 30 changes for each SF pair and direction,
   20 ms retune lead, 80 ms receive half-window, 60 ms launch window with the
   encryption of DATA in it, 20 ms for the application, 220 ms to sign a Beacon.
+  Also check whether a flash write overlaps the reception of a Beacon, and the
+  delay of the DIO1 time stamp during a flash write, because its interrupt
+  handler is not in IRAM.
 - **B4. Range and several Clients.** Walk with one Client while the Gateway
   stays fixed. Then one, four and eight Clients over at least two sweeps with
   Client, Gateway and simultaneous restarts, and a matched fixed-SF7 Gateway

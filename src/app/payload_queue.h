@@ -96,7 +96,8 @@ public:
     // Moves the head into the port when the port is free and accounts for
     // the outcome of the sample the queue handed over before. Pass monotonic
     // microseconds to retry a failed durable removal after one frame period.
-    void pump(PayloadPort& port, uint64_t now = 0);
+    // Pass false outside a write window to hand off RAM records only.
+    void pump(PayloadPort& port, uint64_t now = 0, bool allowStoreWrite = true);
 
     uint8_t depth() const { return count_; }
     bool inFlight() const { return inFlight_; }
@@ -105,14 +106,16 @@ public:
     const QueueCounters& counters() const { return counters_; }
     // Age of the oldest sample, 0 when empty. Restored records count from begin().
     uint64_t oldestAgeUs(uint64_t now) const;
-    uint8_t headAttempts() const { return count_ ? attempts_[0] : 0; }
+    uint8_t headAttempts() const { return count_ > acknowledged_ ? attempts_[acknowledged_] : 0; }
 
 private:
     enum class Removal : uint8_t { NONE, DELIVERED, NOT_ADMITTED, SUPERSEDED, EXPIRED };
     // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
     void removeAt(uint8_t index);
-    void transfer(PayloadPort& port, uint64_t now);
+    void settlePort(PayloadPort& port);
+    void removeSettled(uint64_t now, bool allowStoreWrite);
+    bool canHandOff() const;
     Removal settle(PayloadResult result);
     void reset();
     bool durable() const { return settings_.policy == QueuePolicy::STORE_AND_FORWARD; }
@@ -123,6 +126,7 @@ private:
     uint64_t queuedAt_[kPayloadQueueDepth]{};
     uint8_t attempts_[kPayloadQueueDepth]{};
     uint8_t count_ = 0;
+    uint8_t acknowledged_ = 0;  // Prefix still present in the durable FIFO.
     uint8_t ceiling_ = 0;
     bool active_ = false;
     bool inFlight_ = false;

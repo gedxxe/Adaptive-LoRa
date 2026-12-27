@@ -57,7 +57,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | Item | Errors | What the board must show |
 |---|---|---|
 | B1 | ERR-033 | The Client display shows a page before the first Beacon. |
-| B1 | ERR-034, ERR-036, ERR-037 | The pages of both displays follow in order. With the Gateway off for 30 s the Client pages keep changing and show `SEARCH`. After its return the Client delivers without a reset. |
+| B1 | ERR-034, ERR-036, ERR-037 | The pages of both displays follow in order. With the Gateway off past the Beacon search deadline the Client pages keep changing and show `SEARCH`. After its return the Client delivers without a reset. |
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
 | B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
@@ -80,6 +80,11 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-147, ERR-154, ERR-156 | No record is lost or skipped after a power cut or a failed removal. A capacity below the backlog or a duplicate identity refuses to start. |
 | B12 | ERR-103 | A missed Beacon that is replayed 1 s and 6 s later in the same session is refused. The bound assumes 100 ppm drift: measure it in B10. |
 | B12 | ERR-105 | A Beacon of an older session draws no DATA from a Client that knows the session. |
+| B1 | ERR-173 | At 1 % a healthy Client follows the Gateway pace and does not restart between Beacons. |
+| B4 | ERR-182, ERR-186 | Failed DATA reception counts as an unanswered poll. The SF responds after a sustained link change. |
+| B10 | ERR-181 | A Client reports an airtime deferral with its scheduled DATA identity. |
+| B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
+| B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 
 ## Index
 
@@ -449,3 +454,253 @@ Fix: the random start lies in the lower half, so at least 524,000 resets remain.
 
 Check: `new_counter_leaves_room_for_half_a_million_resets` in
 `test_wire_v8_security`.
+
+## ERR-172 — GCC rejects the native wire-v8 build
+
+Severity HIGH. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+GCC 14.2 rejects a Beacon length comparison between `size_t` and `int` under `-Werror`. It also rejects the empty initializer assignment in the Beacon test.
+
+Fix: `0e94b98` compares lengths as `size_t` and assigns an explicit `Beacon{}`.
+
+Check: Compile `secure_link.cpp` and `test_beacon_frame` with GCC and `-Werror`. The reviewer compiled 214 files with GCC 14.2 after the fix, with zero failures. CI GCC 13.3 was not tested in that review.
+
+## ERR-173 — The Client searches and restarts before paced Beacons are due
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
+
+SEARCH assumed a Beacon every 15 s. Recovery used a fixed 120 s deadline, although a healthy 1 % run can space Beacons 135 s apart. The host channel reproduced the resulting delivery drop.
+
+Fix: `1eaee47`, `9c41d61` and `3780df4` share the observed Beacon pace. SEARCH waits through two expected Beacons. LINK_LOST waits through three and at least 120 s. The regional upper bound applies until a gap is known.
+
+Check: `search_and_display_follow_an_observed_beacon_pace` and `radio_supervisor_waits_for_the_observed_beacon_pace`. In the loss-free 1 % host channel, 24, 28 and 32 Clients delivered 860, 996 and 1,130 new records in 40 Beacons.
+
+## ERR-174 — An early slot stays empty after an ACK
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
+
+Flash removal and RAM handoff shared one write gate. The first slot opens 340 ms after the Beacon, inside the flash guard, so a backlogged Client skipped a slot.
+
+Fix: `8b517ed` hands off a RAM record inside the duplicate window and defers the durable pop to a write window.
+
+Check: `durable_ack_hands_off_inside_read_only_window` and `durable_handoff_preserves_the_gateway_duplicate_window`. The loss-free host runtime filled all 108 usable backlog slots. Board flash timing is NOT MEASURED.
+
+## ERR-175 — A large record sequence gap blocks delivery
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
+
+Refused samples consume sequence numbers. At a gap of 32,768, serial ordering treated a new FIFO head as stale and the Client retried it indefinitely.
+
+Fix: `54fa55d` starts a new window for a record outside the 32-number window and preserves sequence gaps. The full-wrap ambiguity remains documented in [operational limits](OPERATIONS.md#operational-limits).
+
+Check: `queue_head_recovers_after_half_a_sequence_range_is_skipped` and `record_filter_restarts_only_the_stream_that_jumps`.
+
+## ERR-176 — An empty unframed record blocks the queue
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The queue accepted a zero-byte unframed entry that the port could not load. The replacement API also accepted an empty value.
+
+Fix: `b18ad51` refuses empty unframed records at submission and restore, and refuses empty port replacements.
+
+Check: `unframed_queue_and_port_refuse_empty_records` and `empty_unframed_record_cannot_be_restored`.
+
+## ERR-177 — The unanswered counter changes the SF10 probe cadence
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+At saturation the counter alternated between 254 and 255. SF10 then appeared every second probe instead of every third.
+
+Fix: `fa62b3e` wraps the counter from 255 to 250, preserving its phase modulo two and three.
+
+Check: `probe_cadence_survives_the_unanswered_counter_wrap`.
+
+## ERR-178 — The console probe exceeds a provisioned ceiling
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The console always submitted 26 B before the record header. A valid 16 B ceiling refused the probe.
+
+Fix: `fae11b2` sizes the probe from the configured ceiling.
+
+Check: `console_probe_fits_the_configured_application_ceiling`.
+
+## ERR-179 — Peer DATA increments the Client authentication counter
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+A listening Client passed ordinary peer DATA to Beacon inspection and counted its rejection as a failed authentication.
+
+Fix: `3e1cb9c` checks packet type before inspecting a Beacon. A packet that claims to be a Beacon still counts if inspection fails.
+
+Check: `client_counts_failed_beacons_but_ignores_peer_data`.
+
+## ERR-180 — Rotation uses the spare-frame correction on a full frame
+
+Severity HIGH. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+Rotation stopped filling at the first slot that did not fit and left the spare flag set even when omitted Clients had priority.
+
+Fix: `db5849f` checks the whole omitted suffix in the firmware and model. The Rotation roster remains a prefix.
+
+Check: `rotation_checks_priority_past_the_first_omitted_client`.
+
+## ERR-181 — Client airtime refusal looks like a missed DATA packet
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
+
+When DATA frame admission refused transmission, the Client skipped its slot without identifying the reason in its capture.
+
+Fix: `b3b7c61` logs `V8_DATA_TX` with `result=airtime_wait` and identifies the scheduled transmission.
+
+Check: `client_airtime_refusal_preserves_sample_and_applies_sampler_hint`.
+
+## ERR-182 — Receive errors hide missed polls
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
+
+CRC and packet rejection paths cleared receive readiness even when the radio had been ready. The slot was logged as `not_heard`, so adaptation and reachability missed the unanswered poll.
+
+Fix: `d82d674` and `47a0b0c` retain receive coverage for CRC errors and unusable packets. Actual receive failures still invalidate it.
+
+Check: `crc_failure_counts_as_an_unanswered_poll` and `unusable_packets_count_as_unanswered_polls`.
+
+## ERR-183 — Beacon launch jitter moves the Client time reference
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
+
+Using every accepted arrival to set the next reference let repeated timing differences accumulate until valid Beacons fell outside the receive window.
+
+Fix: `c834411` limits forward motion of a continuous reference to 100 ppm of the elapsed frame gap. Slot timing still uses the actual Beacon completion.
+
+Check: `beacon_reference_tracks_drift_but_not_launch_jitter`. Relative drift on boards is NOT MEASURED.
+
+## ERR-184 — Losing an anchor disables Beacon order checks
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
+
+Radio recovery or anchor expiry removed the timing reference and bypassed the frame-order check for the current session.
+
+Fix: `b705a50` checks the remembered frame order even without an anchor.
+
+Check: `beacon_order_survives_losing_the_radio_anchor`.
+
+## ERR-185 — An unconfirmed anchor delays a live Gateway session
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
+
+After a Client reset, the stored floor alone cannot date a Beacon from the last confirmed session. The provisional anchor then enforced the minimum interval for a confirmed anchor and refused a newer live session.
+
+Fix: `9c41d61` applies that minimum interval only to a confirmed anchor. The stored floor and signature checks still apply.
+
+Check: `nearby_session_change_requires_a_confirmed_anchor_to_wait`.
+
+## ERR-186 — The SF correction remains too optimistic after a link weakens
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
+
+A good link accumulated a correction of minus 8 dB. When the link weakened, that correction kept choosing a low SF despite sustained loss.
+
+Fix: `5964680` sets the lower correction bound to minus 4 dB.
+
+Check: `link_recovers_after_a_sustained_snr_drop`. Recovery on air is NOT MEASURED.
+
+## ERR-187 — The far hint becomes an exact due time
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The scheduler treated a saturated hint of 255 as a deadline. A long-period Client was treated as due before its sample existed.
+
+Fix: `0323bbe` uses learned demand for hints of 255. The slow-reporting reachability limit remains documented in [operational limits](OPERATIONS.md#operational-limits).
+
+Check: `far_hint_uses_the_learned_rate`.
+
+## ERR-188 — Fixed TDMA spends its DATA slots only after a Beacon
+
+Severity HIGH. Model comparison. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The model gated fixed TDMA DATA on Gateway Beacon airtime. This coupled the fixed calendar to control airtime and lowered its offered service at 1 %.
+
+Fix: `485dd04` runs fixed slots between synchronization Beacons and retains a gated control. `c407800` includes holdover in the study scenarios.
+
+Check: `test_fixed_tdma_keeps_its_calendar_between_duty_paced_beacons`. The third study archive uses the new baseline.
+
+## ERR-189 — The model omits lost sample numbers and accepts undersized records
+
+Severity HIGH. Model comparison. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+Stock FIFO rejection did not consume a sample number in the model. This changed the input to rate learning. The v8 model also admitted records shorter than the firmware header.
+
+Fix: `ebe0a0c` counts refused samples in the stock FIFO cells. `9a4eeb3` enforces the record header minimum.
+
+Check: `test_stock_fifo_counts_refused_samples` and `test_v8_payload_must_hold_a_record_header`.
+
+## ERR-190 — A smaller registry forgets revocations
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+Provisioning discarded the revocations of Clients outside the smaller registry. Expanding it could reinstate an ID without the operator requesting reinstatement.
+
+Fix: `76ba50a` retains earlier revocations across registry changes.
+
+Check: `test_a_revocation_survives_a_smaller_registry`.
+
+## ERR-191 — The bench capture omits delivery counters needed for scoring
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The success check needs the final DELIVERY counters, but capture requested only status.
+
+Fix: `cf2fa1c` requests final health from each board.
+
+Check: `test_final_health_lines_do_not_disturb_the_scorer` and `test_final_metadata_failure_leaves_running_marker`.
+
+## ERR-192 — The timing procedure allows DATA to end after slot close
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The procedure allowed 80 ms after nominal completion. The Gateway can close the DATA slot at the announced ceiling airtime plus the 60 ms launch window.
+
+Fix: `31b27dd` records the 60 ms closing deadline and preserves the separate packet receive tolerance.
+
+Check: Compare the P3 completion row with `MulticlientLink::gatewaySlot()` and `calendar_equals_reserved_parts_for_all_data_sfs`. Board timing is NOT MEASURED.
+
+## ERR-193 — The slot guard guidance points at the earlier calendar
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The old `kSlotGuardUs` name could be read as the v8 slot length allowance. The consistency check missed some pages that described the v8 allowance.
+
+Fix: `4141a5b` names the v8 allowance and connects it to the guide and checker.
+
+Check: `test_documented_limits_are_those_of_the_firmware`.
+
+## ERR-194 — A CI gate can pass without running a test
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+PlatformIO can exit successfully when a filter matches no test suite. The checker also missed workflow suite and build names supplied as variables.
+
+Fix: `38c8bb4` requires a nonzero case count. `4141a5b` checks workflow names.
+
+Check: `test_a_workflow_names_existing_builds_and_suites`. The zero-case command now fails the workflow summary check.
+
+## ERR-195 — The claim checker accepts counts that differ from the report
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The report and claims could disagree on the status or count of v8 hypotheses while the claims check still passed.
+
+Fix: `9f1a918` compares status and counts against the archived report.
+
+Check: `test_claims` in `tools/test_v8_tables.py`.
+
+## ERR-196 — The regional report still calculates the wire-v7 calendar
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The regional profile tool printed old slot capacities and airtimes after the firmware moved to wire v8.
+
+Fix: `8a4a3f8` reports wire-v8 capacities and load.
+
+Check: `test_report_has_limits_sources_and_offered_load_for_every_profile`.

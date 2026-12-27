@@ -229,7 +229,11 @@ HealthInputs FirmwareRuntime::healthInputs(uint64_t now) const {
     in.restart = &restart_;
     in.supervisor = &supervisor_;
     in.hasLink = bool(link_);
-    if (link_) in.link = link_->telemetry();
+    if (link_) {
+        in.link = link_->telemetry();
+        in.clientBeaconsMissing = !in.gateway && link_->beaconsMissing(
+            now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * multiclient::kAdaptivePeriodUs);
+    }
     return in;
 }
 NodeState FirmwareRuntime::nodeState() const {
@@ -495,9 +499,8 @@ void FirmwareRuntime::loop() {
             link_->update(appNow, event, !rebootPending_);
         } else {
             link_->update(appNow, event, !rebootPending_);
-            if (safeToWriteDelivery()) {
-                queue_->pump(payload_, static_cast<uint64_t>(esp_timer_get_time()));
-            }
+            const auto mayWrite = safeToWriteDelivery();
+            queue_->pump(payload_, static_cast<uint64_t>(esp_timer_get_time()), mayWrite);
             queueSample(static_cast<uint64_t>(esp_timer_get_time()));
         }
     } else if (deliveryQueue_ && !loadError_) queueSample(appNow);
