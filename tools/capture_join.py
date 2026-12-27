@@ -6,7 +6,7 @@ are open slots. An unknown outcome lacks Gateway evidence for that attempt.
 Wire v8 produces one row per Gateway table slot for historical captures.
 """
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import csv
 from pathlib import Path
 import re
@@ -171,8 +171,12 @@ def join_v9(run_id, gateway_lines, client_logs):
         fields(line) for line in gateway_lines if "event=V9_" in line)
     # An exact authenticated identity can resolve a capture that starts after a Client heard its Beacon.
     observed = defaultdict(list)
+    open_rx = Counter()
     for session, *identity in rx:
         observed[tuple(identity)].append(session)
+        frame, slot, _, _ = identity
+        if int(slot) >= MAX_SLOTS:
+            open_rx[session, frame] += 1
     output, seen = [], set()
     for lines in client_logs:
         sent, acks = v9_client_events(lines)
@@ -188,7 +192,8 @@ def join_v9(run_id, gateway_lines, client_logs):
             is_open = int(slot) >= MAX_SLOTS
             opened = opens.get((session, frame), {}) if is_open else {}
             beacon = beacons.get((session, (reception or table).get("beacon_frame")), {})
-            open_lost = opened and v9_open_slot_logged(int(slot), int(opened["slots"]))
+            open_lost = (opened and v9_open_slot_logged(int(slot), int(opened["slots"]))
+                         and opened.get("authenticated") == str(open_rx[session, frame]))
             outcome = "received" if reception else table.get("result", "lost_open" if open_lost else "unknown")
             output.append({
                 "run_id": run_id, "session": session or "unknown", "frame_id": frame, "slot": slot,
