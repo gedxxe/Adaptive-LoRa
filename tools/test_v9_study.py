@@ -14,9 +14,12 @@ class StudyDesign(unittest.TestCase):
             for variant, change in study.VARIANTS.items():
                 self.assertEqual(study.CELLS[f"{anchor}-{variant}"], study.CELLS[anchor] | change)
         for predictions in study.HYPOTHESES.values():
-            for cell, arm, _ in predictions:
-                self.assertIn(cell, study.CELLS)
+            for cells, arm, direction in predictions:
+                self.assertTrue(cells and set(cells) <= study.CELLS.keys())
                 self.assertIn(arm, study.ARMS)
+                self.assertIn(direction, ("older", "younger", "equivalent"))
+        self.assertEqual(max(x[1] for x in study.screen_settings("64-1-drift", "calendar")), 3)
+        self.assertEqual(max(x[1] for x in study.screen_settings("64-1", "calendar")), 2)
 
     def test_seed_ranges(self):
         self.assertEqual(list(study.seeds_for("benchmark")), [1, 2])
@@ -68,3 +71,8 @@ class StudyDesign(unittest.TestCase):
         first, second = study.compare(rows, (1, 2), cell, "calendar")
         self.assertAlmostEqual(first, -math.log(2))
         self.assertAlmostEqual(second, math.log(2))
+
+    def test_equivalence_requires_both_one_sided_tests(self):
+        self.assertLess(study.contrast_p([0, 0.0001, -0.0001], "equivalent"), 0.05)
+        self.assertGreater(study.contrast_p([-0.02, -0.0201, -0.0199], "equivalent"), 0.95)
+        self.assertGreater(study.contrast_p([0.02, 0.0201, 0.0199], "equivalent"), 0.95)

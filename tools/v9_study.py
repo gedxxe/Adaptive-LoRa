@@ -129,7 +129,7 @@ import tempfile
 import time
 
 from tools.experiments.stats import holm_bonferroni
-from tools.v8_study import directional_p, ratio_interval, read_row
+from tools.v8_study import directional_p, pool_ratios, ratio_interval, read_row
 
 
 TUNE_SEEDS = range(1, 61)
@@ -181,7 +181,9 @@ ARMS = {
     "slotted": ("ALOHA", "FIXED_LINK", {"frame_format": "handshake", "aloha_slotted": 1}),
 }
 BASELINES = ("calendar", "aloha", "slotted")
+# (cell labels, comparator arm, direction of v9 against comparator)
 HYPOTHESES = {}
+ORDER_EQUIVALENCE = (0.99, 1.01)
 
 FIELDS = {
     "age": "powered_age_norm", "p95_client_age": "p95_age_norm",
@@ -315,6 +317,13 @@ def compare(rows, seeds, cell, comparator):
             for seed in seeds]
 
 
+def contrast_p(values, direction):
+    if direction == "equivalent":
+        low, high = ORDER_EQUIVALENCE
+        return max(directional_p(values, low, True), directional_p(values, high, False))
+    return directional_p(values, 1, direction == "older")
+
+
 def write_results(out, rows, seeds, mode):
     with gzip.open(out / "rows.csv.gz", "wt", encoding="ascii", newline="") as stream:
         writer = csv.writer(stream)
@@ -334,12 +343,15 @@ def write_results(out, rows, seeds, mode):
         writer.writerow(("mode", "family", "cell", "v9_vs", "direction", "ratio", "95_low",
                          "95_high", "one_sided_p", "holm_p", "supported"))
         for family, tests in HYPOTHESES.items():
-            contrasts = [compare(rows, seeds, cell, arm) for cell, arm, _ in tests]
-            p = [directional_p(values, 1, greater) for values, (_, _, greater) in zip(contrasts, tests, strict=True)]
+            contrasts = [pool_ratios(compare(rows, seeds, cell, arm) for cell in cells)
+                         for cells, arm, _ in tests]
+            p = [contrast_p(values, direction)
+                 for values, (_, _, direction) in zip(contrasts, tests, strict=True)]
             for test, values, raw, adjusted in zip(tests, contrasts, p, holm_bonferroni(p), strict=True):
-                cell, arm, greater = test
-                writer.writerow((mode, family, cell, arm, "older" if greater else "younger",
-                                 *ratio_interval(values), raw, adjusted, mode == "confirm" and adjusted < 0.05))
+                cells, arm, direction = test
+                label = cells[0] if len(cells) == 1 else "plane-pooled"
+                writer.writerow((mode, family, label, arm, direction, *ratio_interval(values), raw,
+                                 adjusted, mode == "confirm" and adjusted < 0.05))
 
 
 def main():

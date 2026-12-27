@@ -192,6 +192,38 @@ class ExperimentEngine(unittest.TestCase):
                 self.assertGreater(len(beacons), 2)
                 self.assertTrue(all(b - a > 16 for a, b in zip(beacons, beacons[1:])))
 
+    def test_v9_study_options_change_the_model(self):
+        scenario = {"frame_format": "v9", "clients": 128, "hours": 3, "trace": 1,
+                    "profile": "MODEL_DUTY", "model_duty_ppm": 10000, "paced_duty": 1,
+                    "tx_watchdog_reserve": 1, "period_mix": "two_class:60:900:0.2",
+                    "rf": "sf_mix:0.55:0.25:0.15:0.05"}
+        options = {"access": "ADAPTIVE", "sf": "OUTER_LOOP"}
+        base, _, base_output = self.run_model(scenario, **options)
+        labels = (
+            ("order", {"v9_order": "request"}),
+            ("open access", {"v9_open": 0}),
+            ("fixed span", {"v9_frames_min": 16, "v9_frames_max": 16}),
+            ("announcements", {"v8_next_hint": 0}),
+            ("outer loop", {"v8_outer_loop": 0}),
+        )
+        for label, change in labels:
+            with self.subTest(option=label):
+                row, _, out = self.run_model(scenario | change, **options)
+                self.assertNotEqual(row["aoi_norm_mean"], base["aoi_norm_mean"])
+                self.assertNotEqual((out / "frames.csv").read_bytes(), (base_output / "frames.csv").read_bytes())
+
+    def test_v9_pacing_changes_startup_at_half_percent(self):
+        scenario = {"frame_format": "v9", "clients": 16, "hours": 2, "trace": 1,
+                    "profile": "MODEL_DUTY", "model_duty_ppm": 5000,
+                    "tx_watchdog_reserve": 1}
+        first_beacons = []
+        for paced in (0, 1):
+            _, _, output = self.run_model(scenario | {"paced_duty": paced}, access="ADAPTIVE", sf="OUTER_LOOP")
+            with (output / "frames.csv").open(newline="", encoding="ascii") as stream:
+                first_beacons.append(next(float(frame["time_s"]) for frame in csv.DictReader(stream)
+                                          if frame["beacon_tx"] == "1"))
+        self.assertLess(first_beacons[1], first_beacons[0])
+
     def test_v8_payload_must_hold_a_record_header(self):
         for payload in ("fixed:5", "uniform:5:32"):
             with self.subTest(payload=payload):
