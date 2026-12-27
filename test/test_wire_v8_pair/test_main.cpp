@@ -331,10 +331,15 @@ struct Share {
     float slots = 0, worst = 0;  // Share of sent frames, and longest wait in sent frames.
     unsigned accepted = 0, returned = 0;  // Frames from power-on to the next acceptance.
 };
-Share shareOfOneLiveClient(uint16_t registered, ScheduleMode mode, unsigned lossPercent) {
+Share shareOfOneLiveClient(uint16_t registered, ScheduleMode mode, unsigned lossPercent, bool duty) {
     constexpr unsigned kWarmup = 20, kFrames = 120, kOff = 40;
     Sink sink;
-    LinkPair pair(1, Sink::deliver, &sink, registered, nullptr, mode);
+    auto site = attenuatedSite();
+    if (duty) {  // The Beacons are spaced for 1 %.
+        site.profile = regulatory::ProfileId::ID_920_923;
+        site.revision = regulatory::find(site.profile)->revision;
+    }
+    LinkPair pair(1, Sink::deliver, &sink, registered, nullptr, mode, site);
     pair.tickUs = 4000;
     pair.snrDb = 5;
     soak::Rng rng(registered + lossPercent);
@@ -368,6 +373,7 @@ Share shareOfOneLiveClient(uint16_t registered, ScheduleMode mode, unsigned loss
     run(kFrames);
     share.slots = float(slots) / (kFrames - kWarmup);
     share.accepted = sink.calls;
+    const auto hours = double(pair.now) / 3.6e9;
     pair.power(1, false);
     run(kFrames + kOff);
     pair.power(1, true);
@@ -375,19 +381,20 @@ Share shareOfOneLiveClient(uint16_t registered, ScheduleMode mode, unsigned loss
     const auto before = sink.calls;
     while (sink.calls == before && turn < start + 60) run(turn + 1);
     share.returned = turn - start;
-    std::printf("ONE_LIVE,registered=%u,mode=%s,loss_percent=%u,slot_share=%.2f,longest_wait=%.0f,accepted=%u,return_frames=%u\n",
-                unsigned(registered), scheduleModeName(mode), lossPercent, share.slots, share.worst, share.accepted,
+    std::printf("ONE_LIVE,registered=%u,mode=%s,duty=%u,loss_percent=%u,hours=%.1f,slot_share=%.2f,longest_wait=%.0f,accepted=%u,return_frames=%u\n",
+                unsigned(registered), scheduleModeName(mode), unsigned(duty), lossPercent, hours, share.slots, share.worst, share.accepted,
                 share.returned);
     return share;
 }
 void one_live_client_among_many_gets_more_slots_in_adaptive_mode() {
-    for (const uint16_t registered : {uint16_t(64), uint16_t(128)})
-        for (const unsigned loss : {0u, 20u}) {
-            const auto adaptive = shareOfOneLiveClient(registered, ScheduleMode::ADAPTIVE, loss);
-            const auto rotation = shareOfOneLiveClient(registered, ScheduleMode::ROTATION, loss);
-            TEST_ASSERT_TRUE(adaptive.slots > 2 * rotation.slots);
-            TEST_ASSERT_TRUE(adaptive.accepted > rotation.accepted);
-        }
+    for (const bool duty : {false, true})
+        for (const uint16_t registered : {uint16_t(64), uint16_t(128)})
+            for (const unsigned loss : {0u, 20u}) {
+                const auto adaptive = shareOfOneLiveClient(registered, ScheduleMode::ADAPTIVE, loss, duty);
+                const auto rotation = shareOfOneLiveClient(registered, ScheduleMode::ROTATION, loss, duty);
+                TEST_ASSERT_TRUE(adaptive.slots > 2 * rotation.slots);
+                TEST_ASSERT_TRUE(adaptive.accepted > rotation.accepted);
+            }
 }
 
 }

@@ -263,6 +263,8 @@ of a high SF is part of the results for wire v7 in the
 | ERR-161 | Unknown Gateway sink result acknowledged DATA | closed |
 | ERR-162 | OSV failed on a new advisory with no fixed release | open |
 | ERR-163 | Documents explained the index wrongly and GitHub refused formulas | closed |
+| ERR-170 | The Gateway spent its hourly airtime in the first minutes | bench |
+| ERR-171 | A new Client could start with few boot numbers left | closed |
 
 ## ERR-164 — The freshness model gave all packets of a frame one start time
 
@@ -433,3 +435,19 @@ same schedule without the spacing had much older data.
 
 Check: `python -m tools.v8_study`, arm `no-pacing`, and `test_beacon_frame`. A board
 has to show the spacing on air (B1).
+
+## ERR-171 — A new Client could start with few boot numbers left
+
+Severity HIGH. Status CLOSED — VERIFIED. Iteration 089, `SecureLink` in the first
+version of wire v8, before any release. Found while the threat model was written.
+
+Expected: a Client can restart for its whole life. Observed in the source: the
+20-bit reset counter started at a random value in its whole range. After the last
+value the Client never sends again until it gets new credentials. One Client in a
+thousand would have had about 1,000 resets left, less than three years with one
+power cycle a day.
+
+Fix: the random start lies in the lower half, so at least 524,000 resets remain.
+
+Check: `new_counter_leaves_room_for_half_a_million_resets` in
+`test_wire_v8_security`.

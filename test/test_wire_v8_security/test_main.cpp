@@ -33,6 +33,20 @@ void power_loss_after_counter_write_before_tx() {
     TEST_ASSERT_EQUAL_UINT32(firstBoot + 4096, restarted.newBoot(0));
 }
 
+void new_counter_leaves_room_for_half_a_million_resets() {
+    uint32_t largest = 0;
+    for (unsigned i = 0; i < 64; ++i) {
+        Credentials store(config(false), 1);
+        SecureLink link;
+        TEST_ASSERT_NULL(link.load(store, config(false), soakEntropy));
+        const auto counter = link.newBoot(0) >> 12;
+        TEST_ASSERT_GREATER_THAN_UINT32(0, counter);
+        TEST_ASSERT_LESS_OR_EQUAL_UINT32(0xFFFFF / 2, counter);
+        largest = std::max(largest, counter);
+    }
+    TEST_ASSERT_GREATER_THAN_UINT32(0xFFFFF / 8, largest);  // The start is still random.
+}
+
 void incarnation_rollover_and_exhaustion() {
     Credentials store(config(false), 1);
     auto& saved = store.session["boot_v8"];
@@ -176,6 +190,7 @@ void tearDown() {}
 int main() {
     UNITY_BEGIN();
     RUN_TEST(power_loss_after_counter_write_before_tx);
+    RUN_TEST(new_counter_leaves_room_for_half_a_million_resets);
     RUN_TEST(incarnation_rollover_and_exhaustion);
     RUN_TEST(ack_binds_target_frame_count_slot_boot_record_and_confirmation_at_tx);
     RUN_TEST(wire_round_trip_and_authenticated_data_fields);

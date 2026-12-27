@@ -1,0 +1,19 @@
+HOST_SM. One live Client (ID 2) in a registry of 64 or 128, 120 sent frames, the first 20 are not counted.
+Command: pio test -e native -f test_wire_v8_pair -v
+Then the Client is off for 40 frames; return_frames is the number of sent frames from power-on to the next accepted record.
+ONE_LIVE,registered=64,mode=adaptive,duty=0,loss_percent=0,hours=0.5,slot_share=0.89,longest_wait=4,accepted=101,return_frames=3
+ONE_LIVE,registered=64,mode=rotation,duty=0,loss_percent=0,hours=0.5,slot_share=0.27,longest_wait=5,accepted=32,return_frames=6
+ONE_LIVE,registered=64,mode=adaptive,duty=0,loss_percent=20,hours=0.5,slot_share=0.90,longest_wait=5,accepted=66,return_frames=2
+ONE_LIVE,registered=64,mode=rotation,duty=0,loss_percent=20,hours=0.5,slot_share=0.27,longest_wait=5,accepted=23,return_frames=9
+ONE_LIVE,registered=128,mode=adaptive,duty=0,loss_percent=0,hours=0.5,slot_share=0.90,longest_wait=8,accepted=96,return_frames=2
+ONE_LIVE,registered=128,mode=rotation,duty=0,loss_percent=0,hours=0.5,slot_share=0.14,longest_wait=10,accepted=16,return_frames=7
+ONE_LIVE,registered=128,mode=adaptive,duty=0,loss_percent=20,hours=0.5,slot_share=0.86,longest_wait=9,accepted=54,return_frames=15
+ONE_LIVE,registered=128,mode=rotation,duty=0,loss_percent=20,hours=0.5,slot_share=0.14,longest_wait=10,accepted=9,return_frames=17
+ONE_LIVE,registered=64,mode=adaptive,duty=1,loss_percent=0,hours=3.0,slot_share=1.00,longest_wait=1,accepted=108,return_frames=4
+ONE_LIVE,registered=64,mode=rotation,duty=1,loss_percent=0,hours=3.0,slot_share=0.27,longest_wait=5,accepted=32,return_frames=6
+ONE_LIVE,registered=64,mode=adaptive,duty=1,loss_percent=20,hours=3.0,slot_share=1.00,longest_wait=1,accepted=71,return_frames=2
+ONE_LIVE,registered=64,mode=rotation,duty=1,loss_percent=20,hours=3.0,slot_share=0.27,longest_wait=5,accepted=23,return_frames=9
+ONE_LIVE,registered=128,mode=adaptive,duty=1,loss_percent=0,hours=3.0,slot_share=0.84,longest_wait=6,accepted=91,return_frames=8
+ONE_LIVE,registered=128,mode=rotation,duty=1,loss_percent=0,hours=3.0,slot_share=0.14,longest_wait=10,accepted=16,return_frames=7
+ONE_LIVE,registered=128,mode=adaptive,duty=1,loss_percent=20,hours=3.0,slot_share=0.88,longest_wait=5,accepted=57,return_frames=10
+ONE_LIVE,registered=128,mode=rotation,duty=1,loss_percent=20,hours=3.0,slot_share=0.14,longest_wait=10,accepted=8,return_frames=17

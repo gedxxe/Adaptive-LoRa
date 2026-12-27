@@ -1,139 +1,571 @@
 # 安装与现场测试
 
-[配置](CONFIGURATION.md) · [射频配置](RF_PROFILES.md) · [运行](OPERATIONS.md) · [English](../en/BENCH_RUNBOOK.md)
+[首页](../../README.zh-CN.md) · [协议](SCHEDULED_LINK.md) · [配置](CONFIGURATION.md) · [区域射频配置](RF_PROFILES.md) · [运行](OPERATIONS.md) · [English](../en/BENCH_RUNBOOK.md)
+
+本页从开箱的两块板开始，到完成一次有评分的现场测试为止。英文页为准。需要两块 Heltec WiFi LoRa 32 V3.4
+（902–928 MHz 型号）、两根配套天线、两根 USB-C 数据线，以及一台 Mac、Linux 或 Windows 电脑。
+需要其他设备的步骤标有“需要……”。目前没有任何空口实测，板卡上的距离、射频时序和交付均为 NOT MEASURED。
+
+首次运行以被接收的样本结束，板卡就绪后约需 65 min。使用 `ID_920_923` 时，板卡每次复位后约静默 61 min，
+之后 1 % 的占空比限制在客户端较少时每 75 s 允许一帧。[原因](#what-a-duty-cycle-limited-test-looks-like)
 
 <a name="before-powering-a-board"></a>
 
 ## 上电前
 
-使用两块 902–928 MHz 的 V3.4 板、两根 USB 数据线，并为每块板提供额定至少 500 mA 的稳压 5 V。
-上电前接好天线或 50 Ω 负载，断电前不拔。核对批准的频率、EIRP、天线和空口时间。未获辐射许可时用屏蔽或传导连接。传导连接应有额定衰减，核对接收输入功率。距离、交付和时序未测量（NOT MEASURED）。
+1. 每次都先接天线或 50 Ω 负载再上电，只用一块板时也一样。已配置的板卡可能在启动时发射，接口开路时发射可能损坏功放。
+   通电时不要拆下。
+2. 核对标签为 902–928 MHz 型号，并确认天线在 U.FL 接头上扣紧。配套偶极天线的标称增益约 3 dBi，未经测量。
+3. 每块板由一个 USB 口或 USB 电源供电，5 V 下至少 500 mA。不要接电池或第二个电源。
+4. 两块板至少相距 2 m，从最低功率 −9 dBm 开始。不要用电缆直接连接两块板的天线口。
+5. 确认可以在该地点发射：频率、功率和空口时间。印度尼西亚技术标准提到 920–923 MHz 网关的带通滤波器，
+   固件和工具不检查这一点。[区域射频配置](RF_PROFILES.md#profiles)
 
 <a name="prepare-the-computer"></a>
 
-## 准备工具
+## 准备电脑
 
-在仓库根目录用[固定版本工具](../en/CI.md#set-up-the-tools)。每次只接一块板，运行 `pio device list` 识别端口。
-用实际端口替换 `COMx`。凭据和采集文件存到 Git 外的私有目录。
+1. 安装 Git 和 64 位 Python 3.11，然后获取源码和工具。本页不需要 C++ 编译器。
+
+   macOS 和 Linux：
+
+   ```sh
+   git clone https://github.com/gedxxe/Adaptive-LoRa.git
+   cd Adaptive-LoRa
+   python3.11 -m venv .pio/host-venv && . .pio/host-venv/bin/activate
+   python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
+   ```
+
+   Windows PowerShell：
+
+   ```powershell
+   git clone https://github.com/gedxxe/Adaptive-LoRa.git
+   cd Adaptive-LoRa
+   py -3.11 -m venv .pio/host-venv
+   $env:Path = (Resolve-Path .pio/host-venv/Scripts).Path + ';' + $env:Path
+   python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
+   ```
+
+   以后的命令都在此目录中运行。打开新终端时，先重复 `activate` 或 `$env:Path` 那一行。
+   此后 `python` 和 `pio` 就是项目工具。
+
+2. 在仓库外建一个私有目录，存放密钥和采集数据，不得提交到 Git。命令中使用 `$HOME/alora-private`，两种 shell 都适用。
+
+   ```sh
+   mkdir "$HOME/alora-private"
+   ```
+
+3. 接上一块板，运行 `pio device list`。拔下后再运行一次，消失的端口就是这块板的端口。给两块板贴上网关和客户端标签，
+   并记下端口。命令中的 `COMx` 换成所指板卡的端口。
+
+   | 系统 | 端口 | 没有端口时 |
+   |---|---|---|
+   | Windows | `COM5` 等 | 在设备管理器中查找 CP2102。有设备但没有端口：安装 [CP210x 驱动](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers)。没有设备：换一根线。 |
+   | macOS | `/dev/cu.usbserial-…` | 换一根线：许多线只供电 |
+   | Linux | `/dev/ttyUSB0` 等 | 将用户加入端口所属的组，通常是 `dialout` |
 
 <a name="flash-the-firmware"></a>
 
 ## 烧录固件
 
-自适应模式用 `heltec_wifi_lora_32_V3_secure`。轮换模式用 `heltec_rotation`。两板先用同一构建。
-记录提交、镜像 SHA-256 和环境。先构建所选环境以安装工具链。运行 `pio system info` 找到 Core Directory。
-在下列命令中，`esppython` 表示该目录下的 `penv/bin/python`，Windows 下为
-`penv/Scripts/python.exe`。操作前关闭监视器。
+网关和客户端使用同一镜像，由凭据决定角色。
 
-```sh
-esppython -m esptool --port COMx flash-id
-esppython -m esptool --port COMx get-security-info
-pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
-```
+1. 不加选项构建一次。首次构建会下载工具链。
 
-烧录前确认 ESP32-S3、8 MB 闪存，并确认安全启动、闪存加密和安全下载模式关闭。不符合就停。
-烧录与安装凭据分开。分区表相同时烧录保留 `alora_nvs`。未配置时有 `CONFIG_INVALID` 和
-`PROVISIONING`，结果为 `result=radio_disabled`。
+   ```sh
+   pio run -e heltec_wifi_lora_32_V3_secure
+   ```
+
+2. 构建会为访问闪存的工具安装另一个 Python。为它定义短名称 `esppython`，每个新终端都要重新定义。
+
+   macOS 和 Linux：
+
+   ```sh
+   esppython() { "${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/penv/bin/python" "$@"; }
+   esppython -m esptool version
+   ```
+
+   Windows PowerShell：
+
+   ```powershell
+   function esppython {
+     $core = if ($env:PLATFORMIO_CORE_DIR) { $env:PLATFORMIO_CORE_DIR } else { "$HOME/.platformio" }
+     & "$core/penv/Scripts/python.exe" @args
+   }
+   esppython -m esptool version
+   ```
+
+   它会输出版本号，此工具链为 5.3.0。文件不存在时，用 `pio system info` 查看 PlatformIO Core Directory，
+   并填入 `PLATFORMIO_CORE_DIR`。
+
+3. 关闭所有串口监视器，因为这些工具需要端口。只连接要烧录的板卡，并检查它。
+
+   ```sh
+   esppython -m esptool --port COMx flash-id
+   esppython -m esptool --port COMx get-security-info
+   ```
+
+   只有两条命令都成功，并显示 ESP32-S3、8 MB 闪存、`Secure Boot: Disabled` 和 `Flash Encryption: Disabled` 时才继续。
+   安全下载模式（secure download mode）也必须关闭：`Flags` 的第 2 位（`0x4`）为 0。
+   三项中任一项开启时，凭据安装工具会拒绝该板。不要向其他项目正在使用的板卡上传。
+   `0.3.0` 之前的板卡先要[备份旧数据](#migrate-a-board-provisioned-before-030)。
+
+   运行过其他固件的板卡，在 `alora_nvs` 和 `alora_fifo` 将占用的位置可能留有旧数据，安装工具或首次启动会因此拒绝该板。
+   板上没有任何人需要的内容时，擦除整个闪存一次。此操作不可撤销。不要对已有 Adaptive-LoRa 凭据的板卡执行。
+
+   ```sh
+   pio run -e heltec_wifi_lora_32_V3_secure -t erase --upload-port COMx
+   ```
+
+4. 上传。对另一块板重复第 3 和第 4 步。
+
+   ```sh
+   pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
+   ```
+
+记录提交号和 `.pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin` 的 SHA-256：macOS 用
+`shasum -a 256`，Linux 用 `sha256sum`，PowerShell 用 `Get-FileHash`。
+
+上传写入引导程序、分区表和应用程序。使用此分区表时会保留 `alora_nvs`，其中以明文存放角色和凭据。
+新板报告 `CONFIG_INVALID`（`result=nvs_missing_or_unreadable`）和 `PROVISIONING`（`result=radio_disabled`）。这属于正常，射频保持关闭。
 
 <a name="provision-a-new-network"></a>
 
 ## 配置新网络
 
-使用批准的部署配置，设置 `clients=1`。[字段和示例](CONFIGURATION.md#deployment-profiles)。
-按实际接法填射频字段。合成数据先用 32 B，按 Beacon 节拍设置报告周期。将镜像生成到新的私有目录。
+1. 将以下内容以无字节顺序标记的 UTF-8 存为主目录下的 `alora-private/pair.json`。它描述一个网关（ID 1）和一个客户端（ID 2），使用最低功率。
 
-```sh
-python tools/secure_provision.py --check --profile PROFILE.json
-python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile PROFILE.json
-esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin
-esppython tools/install_secure_nvs.py --port COMx --image PRIVATE_NEW_DIRECTORY/gateway-1.bin --apply
-```
+   ```json
+   {
+     "profile_version": 2,
+     "network": 1,
+     "gateway": 1,
+     "clients": 1,
+     "frequency_khz": 921500,
+     "tx_power_dbm": -9,
+     "rf_profile": "ID_920_923",
+     "antenna_gain_dbi": 3.0,
+     "feeder_loss_db": 0.0,
+     "band_filter": false,
+     "payload_bytes": 32,
+     "workload": "synthetic",
+     "interval_ms": 3000
+   }
+   ```
 
-示例网关 ID 为 1。用 `client-2.bin` 对客户端重复检查和安装。用轮换镜像时，给安装器加
-`--build-dir .pio/build/heltec_rotation`，选中实际烧录的文件。只连接目标板，安装后复位。
-已有凭据时按[更换步骤](OPERATIONS.md#replace-or-revoke-credentials)。安装报错时停止并保留输出。
+   只有网关装有滤波器时才把 `band_filter` 设为 `true`。增益 3.0 dBi、无馈线损耗时，工具最多接受 16 dBm：
+   16 dBm 加 1.0 dB 余量再加 3 dBi，等于客户端的 EIRP 上限 20 dBm。天线增益未经测量，应使用更低的功率。
+   [全部字段](CONFIGURATION.md#deployment-profiles) · [空白模板](../../tools/profiles/site-template.json.example)
+
+2. 检查文件，再生成镜像。目录 `gen1` 必须尚不存在。
+
+   ```sh
+   python tools/secure_provision.py --check --profile "$HOME/alora-private/pair.json"
+   python tools/secure_provision.py --bin --out "$HOME/alora-private/gen1" --profile "$HOME/alora-private/pair.json"
+   ```
+
+   配置不允许该网络时，工具拒绝生成并给出原因，例如 `rf_eirp_exceeds_limit`。
+
+3. 只连接网关板。第一条命令检查芯片、分区表和已烧录的固件，不写入。第二条执行安装。
+
+   ```sh
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/gateway-1.bin"
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/gateway-1.bin" --apply
+   ```
+
+4. 只连接客户端板，做同样操作。
+
+   ```sh
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin"
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin" --apply
+   ```
+
+新网络有更多客户端时，在第 1 步设置 `clients`，工具还会生成 `client-3.bin` 等镜像。对每块板用其自己的镜像重复第 4 步，
+先用一个客户端测试网关。
+
+安装工具只写 `alora_nvs` 并回读比对。两条命令都会停止正在运行的固件，之后按 RESET。已有凭据的板卡按
+[更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作。安装中断后工具拒绝该板时，见[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。
+其他情况下停止并保持板卡原样。
+只有从未存放过 Adaptive-LoRa 凭据的板卡，才可按[烧录固件](#flash-the-firmware)第 3 步擦除后重新设置。
+镜像含有密钥。每块板只能取得自己的镜像。
 
 <a name="migrate-a-board-provisioned-before-030"></a>
 
 ## 迁移 0.3.0 之前配置的板卡
 
-写入前备份分区表、角色、凭据和队列。旧板烧录前另备份默认 `nvs`：
+新板可跳过。旧固件把角色和凭据存放在默认 `nvs` 分区，Arduino 内核可能格式化该分区（ERR-023）。
+上传新固件前先保存一份私有备份。
 
 ```sh
-esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 old-nvs.bin
+esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 "$HOME/alora-private/old-nvs.bin"
 ```
 
-确认 `alora_nvs` 未使用。烧录后先检查，成功才应用：
+然后上传当前固件并复制旧分区。第一条命令只检查。它输出 `Checks passed` 后才运行第二条。
 
 ```sh
 esppython tools/install_secure_nvs.py --port COMx --from-default-nvs
 esppython tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 ```
 
-安装器不识别旧记录时，保留备份并按[迁移](OPERATIONS.md#migrate-or-roll-back-firmware)处理。
-没有区域配置时按[旧记录步骤](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)处理。
+仅在 `alora_nvs` 未使用时可行。复制的记录还需要区域射频配置才能启动射频。
+[旧记录](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
+工具找不到可迁移的数据时，把备份写回该板，再重复这两条命令。仍找不到时，旧记录不是空口 v7 格式。
+此时，或备份已丢失时，重新配置整个网络。
+
+```sh
+esppython -m esptool --chip esp32s3 --port COMx --after no-reset write-flash 0x9000 "$HOME/alora-private/old-nvs.bin"
+```
 
 <a name="check-both-boards"></a>
 
 ## 检查两块板
 
+对一块板打开串口监视器，按 RESET，输入 `status` 并回车。监视器不显示输入的内容。其他工具使用端口前，用 Ctrl+C 退出。
+对另一块板重复。
+
 ```sh
 pio device monitor --port COMx --baud 115200
 ```
 
-在两边运行 `status` 和 `health`，[核对字段](OPERATIONS.md#check-every-board)。分别记录两个串口及时间戳。
+| 串口行 | 两块板的预期 |
+|---|---|
+| `STATUS` | `fw=0.4.0-alpha.1`、`protocol=8`、`profile=secure`、`radio=ready`、`loop_watchdog=1` |
+| `SECURE_PROFILE,schedule_version=5` | 两块板的 `generation` 相同，`profile_binding=bound`，客户端 `auto_sample=1` |
+| `CONFIG` | `role` 和 `node_id` 正确，`stored_schema=3`，频率、功率和 `payload_ceiling_bytes=32` 相同 |
+| `RF_PROFILE` | `profile=ID_920_923`、`tx_allowed=1`。`eirp_limit_ddbm` 不同：网关为 260，客户端为 200。 |
+| `AIRTIME` | `airtime_wait`、`available_us` 和窗口内已用时间。第一小时内 `available_us=0` 属于正常。 |
+| `SCHEDULE_CONFIG`，仅网关 | `period_us=15000000`、`registered_count=1`、`max_group=32`、`sf_policy=DATA_SNR`、`scheduler=adaptive` |
+| `DELIVERY_MODE` | 两块板均为 `on`。[交付模式](CONFIGURATION.md#delivery-mode) |
 
 <a name="what-a-duty-cycle-limited-test-looks-like"></a>
 
-## 占空比限制下的测试
+## 占空比限制下的测试过程
 
-1 h 窗口的复位保守充账持续 3656.25 s（**ANALYTICAL**）。[空口时间账本](RF_PROFILES.md#airtime-accounting)。
-节拍和额度可延长等待。从首个 Beacon 前开始记录。看 `AIRTIME` 和 `V8_BEACON_TX` 区分等待和故障。
-按实际时隙与回显数[计算节拍](RF_PROFILES.md#control-plane-options)。
+板卡没有复位后仍保持的时钟，所以每次复位后都把每小时限额按已用完计算。
+下列数值按固件的 `ID_920_923` 空口时间规则计算。时间从网关上次复位算起。`uptime_us` 达到 3656.25 s 时限额可用，
+第一个 Beacon 还要等到下一个 15 s 格点。
+
+| 复位后时间 | 现象 |
+|---|---|
+| 0–61 min | 不发射。网关显示 `AIR WAIT`，客户端显示 `SEARCH`。 |
+| 约 61 min | 第一个 Beacon。客户端据此对时，并记录 `V8_BEACON_RX`，`result=anchor_only`。 |
+| 再过 75 s | 第二个 Beacon，第一个 DATA |
+| 再过 150 s | 第三个 Beacon 带来确认。客户端显示 `ACKED DATA`。 |
+| 此后 | 最多 8 个客户端时每 75 s 一帧，32 个时隙时每 105 s 一帧 |
+
+- 客户端 120 s 未收到 Beacon 后报告 `state=LINK_LOST`。第一个小时内属于预期，之后丢失一个 Beacon 也会出现。
+- `V8_BEACON_TX` 的 `result=airtime_wait` 表示开始等待空口时间，`result=airtime_resumed` 表示结束。
+- 任一板复位后，该板的 61 min 重新开始。打开串口可能使板卡复位。
+- 两块板在一分钟内先后复位。客户端有自己的每小时限额，它自己的 61 min 过去之前不能应答。
+- 防止电脑休眠：macOS 用 `caffeinate -i COMMAND`，Linux 用 `systemd-inhibit COMMAND`，Windows 中关闭睡眠。
 
 <a name="confirm-delivery"></a>
 
 ## 确认交付
 
-把 `V8_BEACON_TX` 与 `V8_BEACON_RX` 对应。初始同步可能先出现 `anchor_only`。
-按会话、帧和时隙配对 `V8_DATA_TX` 与 `V8_DATA_RX`。检查接收结果和下一已发 Beacon 的 ACK。
-客户端须显示 `APP ACCEPTED`，或 `DELIVERY.app_accepted` 增加。网关接受不足以说明客户端收到 ACK。
+1. 两块板相距 2–5 m，中间无遮挡，都连接到电脑。将以下内容存为 `alora-private/steady.json`：
+
+   ```json
+   {"evidence":"PHYSICAL","case":"steady","client_ids":[2],"scheduler":"adaptive","rf_profile":"ID_920_923"}
+   ```
+
+2. 关闭所有监视器，启动 75 min 的采集。在第一分钟内先对客户端、再对网关按 RESET。替换两个端口名。
+
+   ```sh
+   python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 4500 --metadata "$HOME/alora-private/steady.json" --out "$HOME/alora-private/run1"
+   python tools/capture_join.py "$HOME/alora-private/run1" --out "$HOME/alora-private/run1/frames.csv"
+   ```
+
+3. 约 64 min 后，客户端屏幕显示 `ACKED DATA` 和 SF，即第一个被接收的样本。
+4. 打开 `frames.csv`。相同 `session` 的连续三行都显示 `outcome=received`、`app_result=accepted` 和
+   `client_ack=accepted` 时，这对板卡工作正常。`frame_id` 逐行增加 5，因为它计数 15 s 格点，而不是已发送的帧。
+   网关的 `DELIVERY` 行必须显示相同的已接收样本数。没有这样的行时，见
+   [不能交付时](#if-the-pair-does-not-deliver)。
+
+这次运行含有复位，不要评分。评分运行见[硬件验收评分](#score-a-hardware-acceptance-run)。
+
+`probe` 在客户端上额外排入一个测试样本，返回 `SECURE_PROBE`（`result=queued`）。`busy` 表示射频或模式切换阻止了闪存写入，
+请重试。客户端等待空口时间期间，`queue_full` 属于正常。由应用提供样本的客户端使用 `"workload": "application"`，
+显示 `auto_sample=0`。
 
 <a name="read-the-display"></a>
 
 ### 读取屏幕
 
-| 页 | 读数 |
+| 显示 | 含义 |
 |---|---|
-| `LINK` | `SEARCH` 或 `SYNC`、帧、对端 RSSI 与 SNR |
-| `DATA` | DATA 数、`RETRY`、`APP OK`、客户端结果和 `ACKED DATA SF` |
-| `ACK` | `ACK FRAME`、`SLOTS`、`ACK`、`ECHOES` |
-
-`GROUP WAIT` 为未分配时隙。`NO TX`、`AIR WAIT` 和 `SESS HOLD` 分别提示发射未启动、时间限额和候选会话退避。用串口查询配置或射频错误。
+| `SYNC` / `SEARCH` | 客户端近期收到经验证的 Beacon / 正在监听 |
+| `LAST WAIT` / `LAST STALE` | 尚未收到对方经验证的报文 / 上一个报文距今至少两帧，在 1 % 限制下属于正常 |
+| `GROUP WAIT` 和 `SYNC` | 当前帧没有给该客户端的时隙 |
+| `TX SF8` | 上次发送 DATA 的 SF。失去联系后仍保留。 |
+| `ACKED DATA SF8` | 上次由网关确认的 DATA 的 SF |
+| `APP OK 5` | 复位以来网关应用接收的样本数：网关显示全部，客户端显示自己已获确认的数量 |
+| `NO TX` | 客户端有时隙和样本，但没有发送 |
+| `SESS HOLD` | 客户端已重启，尚无 Beacon 确认。每次尝试后停顿更久。 |
+| `APP MISSING` / `APP UNKNOWN` | 下一个 Beacon 没有该 DATA 的确认 / 没有 Beacon 告知结果 |
+| `APP NOT ADMITTED` | 样本大于时隙允许的长度 |
+| 第 3 页的 `ACK`、`SLOTS`、`ECHOES` | 上一个 Beacon 的确认位（十六进制，位 0 为第一个时隙）、该帧的时隙数、启动后获得确认的客户端数 |
+| `AIR WAIT` | 空口时间限制推迟了下一次发射 |
 
 <a name="if-the-pair-does-not-deliver"></a>
 
 ### 不能交付时
 
-按[故障诊断](OPERATIONS.md#diagnose-a-fault)操作。改配置前比较两边日志。在获准的射频接法下等待额度恢复。
+| 现象 | 检查 |
+|---|---|
+| `CREDENTIAL MISSING`、`CREDENTIAL INVALID`、`PROFILE MISMATCH` | 该板的角色和 `generation`。空板安装它自己的镜像。安装工具拒绝时，为两块板[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)。 |
+| `RF PROFILE REFUSED`、`RF PROFILE MISSING` | `CONFIG_INVALID` 中的原因。[检查项](RF_PROFILES.md#checks-before-the-radio-starts) |
+| `CONFIG INVALID` | `CONFIG_INVALID` 中的原因。`delivery_store_unavailable` 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。其他原因：修正配置文件，再[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)。 |
+| `RADIO FAULT`、`RADIO_INIT` 的 `result=failed` | USB 供电、板卡型号。保留 `code` 值。 |
+| 网关记录 `V8_BEACON_TX` 的 `result=started`，客户端却一直显示 `SEARCH` | 频率和 `generation` 是否相同、天线、距离 |
+| `APP MISSING`、`APP UNKNOWN` 或 `SESS HOLD` | 按网关会话和 `frame_id` 比较两份日志。`V8_SLOT` 的 `outcome=silent` 表示网关没有收到 DATA。为 `received` 时，下一个 Beacon 没有到达客户端。 |
+| `security_launch_late` / `radio_launch_late` | 错过了发送时隙：签名耗时过长 / 射频未就绪。不是无线丢失。保留日志，反复出现时停止。 |
 
 <a name="run-the-field-test"></a>
-<a name="change-the-power"></a>
-<a name="stop-conditions"></a>
-<a name="more-clients"></a>
 
 ## 现场测试
 
-[两板测试](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)通过后再做[工业试验](../en/EXPERIMENT_PROCEDURES.md#industrial-trial)。
-记录天线几何、功率、配置、流量和干扰。分别测 Beacon 接收和 DATA 接受。若改功率，保持信道、配置及负载，重新核对 EIRP，绑定字段有变更时[更换凭据](CONFIGURATION.md#changing-a-setting)。
-许可或负载不明确、电源不符或测试配置改变时停止。先验一块客户端。双模式测试注册八个位置，只装一块客户端板。
+近距离运行通过后再做。网关与电脑固定在一处。客户端用 USB 移动电源供电并随身携带，读取其屏幕。
+有些移动电源在低负载时会关断，使板卡复位。把客户端从电脑换到移动电源也会使其复位：
+先接好移动电源，启动网关的[距离测试记录](#save-the-results)，再复位网关，约 61 min 后出现第一帧。
+
+1. 选择功率，例如 14 dBm。改变功率需要为两块板更换凭据。
+   按[更改功率](#change-the-power)操作，再开始测试。同一组距离测试中，功率、天线及其朝向保持不变。
+2. 每个位置停留约 15 min，即十二帧，途中不要关闭客户端。从近处开始，之后例如每次距离加倍。
+3. 每个位置记录时间、距离、天线高度和朝向、障碍物、`RSSI`、`SNR`、`TX SF` 和 `ACKED DATA SF`。
+   最近六帧中 DATA SF 有变化时，停留更久。
+4. 交付停止时，回到上一个正常位置，确认链路恢复。`SEARCH` 指向 Beacon 丢失，`APP MISSING` 指向 DATA 丢失。
+   Beacon 始终使用 SF9，因此它可能先于 SF10 的 DATA 失效。
+5. 比较两种设置前，在另一天或以相反方向重复。比较模式、SF 规则或功率时，路线、固件提交和客户端设置保持相同。
+
+<a name="change-the-power"></a>
+
+### 更改功率
+
+此步骤会删除客户端上等待发送的样本，擦除不可撤销。只用于没有人需要的测试样本（`auto_sample=1`）。
+真实样本应使用[清空队列的步骤](OPERATIONS.md#replace-or-revoke-credentials)。
+一次只连接一块板，每次都用 `pio device list` 重新确认端口。某一步失败时，不要继续下一步。
+使用轮换模式镜像时，每条安装命令都加 `--build-dir .pio/build/heltec_rotation`。
+命令以首次更改为例，即从 `gen1` 到 `gen2`。以后再更改时，`--previous` 后写最新已安装的目录，并用新目录名代替 `gen2`。
+
+1. 向两块板发送 `status`。取网关 `session` 和客户端 `session_floor` 中较大的值再加 10，因为网关每次复位使它加一。
+   结果作为 `SESSION_FLOOR`。然后关闭所有监视器，断开两块板的电源。
+2. 把 `pair.json` 复制为 `pair-14dbm.json`，修改 `tx_power_dbm`，然后生成镜像。目录 `gen2` 必须尚不存在。
+
+   ```sh
+   python tools/secure_provision.py --bin --out "$HOME/alora-private/gen2" --profile "$HOME/alora-private/pair-14dbm.json" --previous "$HOME/alora-private/gen1" --gateway-session-floor SESSION_FLOOR
+   ```
+
+3. 只连接网关，检查其镜像。此命令不写入。
+
+   ```sh
+   esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen2/gateway-1.bin" --replace
+   ```
+
+   必须输出 `Checks passed`。如果提示镜像会降低会话顺序，把尚无板卡使用的目录改名，再用更大的数值重复第 2 步：
+   `mv "$HOME/alora-private/gen2" "$HOME/alora-private/gen2-unused"`。
+   然后断开网关。第 5 步之前网关保持关闭。
+4. 只连接客户端，把其端口填入适合所用系统的命令块中的 `COMx`。该命令块检查板卡，安装镜像，擦除等待中的样本，
+   再回读已擦除的区域，遇到第一个失败即停止。需要擦除，是因为旧凭据的样本会使启动停止并显示 `delivery_store_unavailable`。
+
+   macOS 和 Linux：
+
+   ```sh
+   CLIENT_PORT=COMx &&
+   esppython tools/install_secure_nvs.py --port "$CLIENT_PORT" --image "$HOME/alora-private/gen2/client-2.bin" --replace &&
+   esppython tools/install_secure_nvs.py --port "$CLIENT_PORT" --image "$HOME/alora-private/gen2/client-2.bin" --replace --apply &&
+   esppython -m esptool --chip esp32s3 --port "$CLIENT_PORT" --after no-reset erase-region 0x680000 0x40000 &&
+   esppython -m esptool --chip esp32s3 --port "$CLIENT_PORT" --after no-reset read-flash 0x680000 0x40000 "$HOME/alora-private/gen2/erased.bin" &&
+   python -c "from pathlib import Path; import sys; print('Region is empty') if Path(sys.argv[1]).read_bytes() == bytes([255]) * 0x40000 else sys.exit('STOP: region is not empty')" "$HOME/alora-private/gen2/erased.bin" &&
+   echo "Client ready"
+   ```
+
+   Windows PowerShell：
+
+   ```powershell
+   & {
+     $ErrorActionPreference = 'Stop'
+     $CLIENT_PORT = 'COMx'
+     esppython tools/install_secure_nvs.py --port $CLIENT_PORT --image "$HOME/alora-private/gen2/client-2.bin" --replace
+     if ($LASTEXITCODE -ne 0) { throw 'Check failed. Nothing was written.' }
+     esppython tools/install_secure_nvs.py --port $CLIENT_PORT --image "$HOME/alora-private/gen2/client-2.bin" --replace --apply
+     if ($LASTEXITCODE -ne 0) { throw 'Installation failed. Nothing was erased.' }
+     esppython -m esptool --chip esp32s3 --port $CLIENT_PORT --after no-reset erase-region 0x680000 0x40000
+     if ($LASTEXITCODE -ne 0) { throw 'Erase failed.' }
+     esppython -m esptool --chip esp32s3 --port $CLIENT_PORT --after no-reset read-flash 0x680000 0x40000 "$HOME/alora-private/gen2/erased.bin"
+     if ($LASTEXITCODE -ne 0) { throw 'Readback failed.' }
+     python -c "from pathlib import Path; import sys; print('Region is empty') if Path(sys.argv[1]).read_bytes() == bytes([255]) * 0x40000 else sys.exit('STOP: region is not empty')" "$HOME/alora-private/gen2/erased.bin"
+     if ($LASTEXITCODE -ne 0) { throw 'The region is not empty.' }
+     echo "Client ready"
+   }
+   ```
+
+   只有出现 `Client ready` 才继续。没有出现时，保持网关关闭，阅读最后一条信息并排除原因，然后用同一个 `gen2`
+   再次运行同一命令块。安装曾被中断，且安装工具在此处或第 5 步拒绝该板时，按[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)处理，
+   再运行该命令块。回读两次不一致时，更换该板。
+   出现 `Client ready` 后断开客户端。
+5. 只连接网关，把其端口填入 `COMx`。
+
+   macOS 和 Linux：
+
+   ```sh
+   GATEWAY_PORT=COMx &&
+   esppython tools/install_secure_nvs.py --port "$GATEWAY_PORT" --image "$HOME/alora-private/gen2/gateway-1.bin" --replace &&
+   esppython tools/install_secure_nvs.py --port "$GATEWAY_PORT" --image "$HOME/alora-private/gen2/gateway-1.bin" --replace --apply &&
+   echo "Gateway ready"
+   ```
+
+   Windows PowerShell：
+
+   ```powershell
+   & {
+     $ErrorActionPreference = 'Stop'
+     $GATEWAY_PORT = 'COMx'
+     esppython tools/install_secure_nvs.py --port $GATEWAY_PORT --image "$HOME/alora-private/gen2/gateway-1.bin" --replace
+     if ($LASTEXITCODE -ne 0) { throw 'Check failed. Nothing was written.' }
+     esppython tools/install_secure_nvs.py --port $GATEWAY_PORT --image "$HOME/alora-private/gen2/gateway-1.bin" --replace --apply
+     if ($LASTEXITCODE -ne 0) { throw 'Installation failed.' }
+     echo "Gateway ready"
+   }
+   ```
+
+   出现 `Gateway ready` 后断开网关。如果安装工具此时拒绝会话顺序，客户端已是 `gen2`，新镜像必须是它的后代：
+   `--previous` 指向 `gen2`，使用新目录 `gen3` 和更大的 `SESSION_FLOOR` 生成镜像。然后用 `gen3` 代替 `gen2`，
+   重复第 3 至第 5 步，第 4 步的擦除也要重做：客户端只要通电就会存入新的测试样本。
+   遇到其他失败时，保持网关关闭，排除报告的原因后再次运行同一命令块。
+6. 两块板都接好天线，先给客户端上电，再给网关上电。重复[检查两块板](#check-both-boards)：两块板显示新功率和相同的新 `generation`。
+7. 在近距离重复[确认交付](#confirm-delivery)。两条命令中的 `run1` 都改为 `run-gen2`，因为 `run1` 已存在。
+
+<a name="stop-conditions"></a>
+
+### 停止条件
+
+出现以下任一情况时停止，先保存日志再做任何更改：
+
+- 发射被拒绝，或 `AIRTIME` 不能解释等待；
+- 板卡发热、无命令复位或天线脱落；
+- 两块板的网络、频率、功率、载荷上限或代次不同；
+- 同一网关会话内，同一样本两次到达应用；
+- 串口日志有缺失，或 `log_dropped` 不为 0；
+- `V8_SLOT` 的 `outcome=not_heard`，或 `security_launch_late`、`radio_launch_late` 出现不止一次；
+- 场地或频段的负责人要求停止。
+
+<a name="more-clients"></a>
+
+### 更多客户端
+
+需要更多板卡。一对板卡通过后，依次使用四个和八个客户端。`clients` 原来较小时，修改它并为每块板[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)。
+重复近距离检查。客户端不超过 13 个时，即使在 SF10，每帧也能给每个客户端一个时隙。
+有客户端始终不能交付时停止。只登记实际存在的客户端：缺席的客户端仍偶尔占用一个时隙。
+[容量](SCHEDULED_LINK.md#frame-capacity)
 
 <a name="save-the-results"></a>
+
+## 保存结果
+
+每次运行使用新目录。有多个客户端时，按 ID 顺序重复 `--client`。
+
+```sh
+python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 9000 --metadata "$HOME/alora-private/steady.json" --out "$HOME/alora-private/run2"
+python tools/capture_join.py "$HOME/alora-private/run2" --out "$HOME/alora-private/run2/frames.csv"
+python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private/run2/frames.csv"
+```
+
+采集保存每块板的原始串口字节、时间记录和含校验和的 `capture.json`。它只在开始和结束时发送 `status`。
+不要编辑或重命名这些文件。附上填写好的[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)和镜像哈希。
+
+`frames.csv` 中网关给出的每个时隙占一行：
+
+```text
+run_id,session,frame_id,slot,slots,node_id,client_boot,data_sf,outcome,app_result,client_tx,client_ack,fresh,next_sample,spare,rssi_dbm,snr_db,segment
+```
+
+| 列 | 含义 |
+|---|---|
+| `outcome` | `received`；`silent` 表示没有收到有效报文；`not_heard` 表示网关未及时监听 |
+| `app_result` | 网关应用对收到的 DATA 的回答 |
+| `client_tx`、`client_ack` | 客户端日志的内容：是否发送，以及 `accepted`、`missing` 或 `unknown` |
+| `fresh` | 1 表示对网关是新记录，0 表示重复 |
+| `next_sample` | 声明的距下一个样本的帧数，0 表示未知 |
+| `spare` | 1 表示该帧中每个有预期样本的客户端都得到时隙 |
+
+距离测试时，单独记录网关，再合并其日志的副本。逐行运行。采集时长为 8 h，用 Ctrl+C 可提前结束并保留数据。
+
+```sh
+python tools/capture_bench.py --board COMx --seconds 28800 --out "$HOME/alora-private/distance1"
+mkdir "$HOME/alora-private/distance1-join"
+cp "$HOME/alora-private/distance1/board.log" "$HOME/alora-private/distance1-join/gateway.log"
+python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/alora-private/distance1-join/frames.csv"
+```
+
+如果另一台电脑记录了客户端，先把那份 `board.log` 以 `client.log` 为名放入合并目录。没有它时，客户端各列为 `unknown`，
+这不是丢失。这种目录只供阅读：评分工具需要一次未经修改、覆盖全部板卡的采集。
+按位置报告 `outcome=received` 的行所占比例，并给出行数、RSSI、SNR 和 DATA SF。
+
+阅读各行时注意：
+
+- `outcome=not_heard` 是网关上的调度故障，不是无线丢失。
+- `outcome=silent` 只有在客户端已发送时才是丢失。没有样本的客户端不发送，因此要比较 `client_tx`。
+- `app_result=application_refused` 表示网关应用未取走样本。默认固件中原因是日志队列已满。
+  统计丢失前先查 `log_dropped`。
+- `frame_id` 在每个网关会话中重新开始。按 `session`、`frame_id`、`node_id` 和 `client_boot` 匹配各行。
+- 仅凭缺少一行不能判断原因。排除采集首尾不完整的帧。
+
 <a name="score-a-hardware-acceptance-run"></a>
+
+## 硬件验收评分
+
+`bench_acceptance.py` 检查一次覆盖全部板卡的采集。一次运行只用一个镜像和一个凭据代次。
+两块板都已运行后再启动采集，使首次 BOOT 不在其中。四次运行共 39,000 s（10 h 50 min），不含准备时间。
+
+| 运行 | 操作 | `case` | `ID_920_923` 的 `--seconds` |
+|---|---|---|---|
+| 近距离 | 无 | `steady` | 9000 |
+| 网关重启 | 确认两个样本后按 RESET，即客户端屏幕上的 `APP OK` 增加了二 | `reset-gateway` | 10000 |
+| 客户端重启 | 对客户端做同样操作 | `reset-client` | 10000 |
+| 同时重启 | 对两块板同时操作 | `reset-both` | 10000 |
+
+每次运行使用自己的描述文件。包含客户端重启时：
+
+```json
+{"evidence":"PHYSICAL","case":"reset-client","reset_client_id":2,"client_ids":[2],"scheduler":"adaptive","rf_profile":"ID_920_923"}
+```
+
+使用轮换模式镜像时写 `"scheduler":"rotation"`。10,000 s 是计划值。结束时仍未恢复交付的，报告为未完成。四个或八个客户端时，延长采集，
+直到等待结束后每个客户端在同一网关会话内都有两个时隙。没有占空比限制的配置需要 120 s。
+
+| 检查 | 通过条件 |
+|---|---|
+| 设置 | 网络、频率、功率、载荷上限和代次相同，schema 3，`log_dropped=0` |
+| 交付 | 收到的每个 DATA 都被应用接收，并向客户端确认。启动后的第一个可能需要第二帧。有 DATA 的时隙比例只报告，不评判。 |
+| 重复 | 同一会话、帧、客户端和客户端启动内，重复的 `APP_PAYLOAD` 为 0 |
+| 时隙间隔 | 不超过日志中 `sweep` 给出的界限：轮换模式为 `W` 个已发送帧，自适应模式为 `2W` 个。轮换模式中顺序与登记表一致。 |
+| 串口时序 | 时序故障为 0，Beacon 起始时间的离散小于 60 ms |
+| 空口时间 | `ID_920_923` 下任意 3600 s 内计算值不超过 36.000 s。日志中出现 BOOT 后，首次发射的 `uptime_us` 至少为 3656.25 s。评分工具检查此限值，它等于固件启动后的等待时间。 |
+| 复位 | 满足下方列表的全部各点 |
+| 日志保密 | 日志中没有载荷或密钥字段 |
+
+“已确认的样本”指被应用接收一次并得到一次 ACK 的样本。复位运行须满足以下全部各点，才能通过复位检查：
+
+- 每块被复位的板恰好一条 BOOT，其他板没有；
+- 每个受影响的客户端在复位前有一个已确认的样本，复位后的前八个时隙内也有一个。网关复位影响所有客户端，
+  客户端复位只影响该客户端；
+- 网关复位后，后一个样本属于新的网关会话；客户端复位后，它属于新的客户端启动；
+- `reset-gateway` 和 `reset-both` 的采集中有两个网关会话，`reset-client` 中有一个。
+
+评分工具按捕获时钟上的网关 Beacon 时间戳计算符合条件的时隙。对于 `reset-client`，从客户端 BOOT 时间戳加上所选配置的重启等待时间起算。`ID_920_923` 为 3656.25 s，无占空比窗口的配置为零。其他复位场景从对应的 BOOT 时间戳起算。
+
+工具对每项输出 PASS、FAIL、BLOCKED 或 NOT MEASURED。退出码 0 表示没有失败项，1 表示有 FAIL 或 BLOCKED，
+2 表示无法读取文件。没有仪器文件时，
+`tx_slots`、`measured_airtime`、功率、供电和故障测试保持 NOT MEASURED，
+这些项目仍未完成。采集开头出现 BOOT 行，表示打开串口使板卡复位，
+复位检查随之失败：换用不会使板卡复位的连接重测，或报告失败及其原因。
+[仪器文件（英文）](../en/EXPERIMENT_PROCEDURES.md#files-for-the-scorer)
+
 <a name="validate-the-radio-on-the-bench"></a>
 
-## 保存和验收
+## 用仪器验证射频
 
-私下保存原始串口、仪器波形、固件摘要、环境、功率及清单。只发布匿名汇总。板上结果标 BENCH 或 FIELD。
-按[字段与验收条件](../en/EXPERIMENT_PROCEDURES.md#files-for-the-scorer)检查。确认评分工具理解 `V8_*`，否则手工核对。
-按[射频验证](../en/EXPERIMENT_PROCEDURES.md#rf-validation)测频率、功率、占用带宽、空口时间和占空比。空口时间用共时钟的 RF 边沿，时隙间隔用仪器时间戳。
+需要频谱仪、衰减器、逻辑分析仪和功率检波器。首次测试不需要。此流程通过前，传导功率、EIRP、带宽、频率误差、
+空口时间、占空比和射频保护时间均为 NOT MEASURED。占空比使用公共时钟上检波射频信号的边沿，不使用数字信号的边沿。
+[射频验证（英文）](../en/EXPERIMENT_PROCEDURES.md#rf-validation)

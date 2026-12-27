@@ -136,7 +136,8 @@ uint32_t SecureLink::allocateClientBoot() {
     uint8_t bytes[8];
     uint32_t next = 0;
     if (!length && !storage_->contains(clientBootKey)) {
-        if (crypto_.random(bytes, 4)) next = 1 + get32(bytes) % (maxReset - 1);
+        // Start in the lower half: at least 500,000 resets remain (ERR-171).
+        if (crypto_.random(bytes, 4)) next = 1 + get32(bytes) % (maxReset / 2);
     } else if (length == sizeof(bytes) && storage_->getBytes(clientBootKey, bytes, sizeof(bytes)) == sizeof(bytes)) {
         const auto stored = get32(bytes);
         if (stored && stored < maxReset && get32(bytes + 4) == ~stored) next = stored + 1;

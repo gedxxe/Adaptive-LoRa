@@ -65,9 +65,10 @@ public:
     std::vector<CapturedPacket> history;  // Every packet that went on air.
 
     LinkPair(uint16_t clients, PayloadPort::Sink sink, void* context, uint16_t registered = 0,
-             PayloadPort::Receiver receiver = nullptr, ScheduleMode scheduler = kScheduleMode)
+             PayloadPort::Receiver receiver = nullptr, ScheduleMode scheduler = kScheduleMode,
+             regulatory::Installation site = attenuatedSite())
         : sink_(sink), receiver_(receiver), context_(context),
-          registered_(registered ? registered : clients), scheduler_(scheduler) {
+          registered_(registered ? registered : clients), scheduler_(scheduler), site_(site) {
         for (uint16_t i = 0; i <= clients; ++i) {
             nodes_.emplace_back(new PairNode);
             nodes_.back()->id = uint16_t(i + 1);
@@ -138,7 +139,8 @@ private:
         DeviceConfig c;
         c.role = gw ? DeviceRole::GATEWAY : DeviceRole::CLIENT;
         c.nodeId = n.id;
-        c.site = attenuatedSite();  // A record needs a regional RF profile (iteration 054).
+        c.site = site_;  // A record needs a regional RF profile (iteration 054).
+        if (site_.profile == regulatory::ProfileId::ID_920_923) c.rf.frequencyKhz = 921500;
         n.link.reset();
         if (gw && sink_) n.port.reset(new PayloadPort(sink_, context_));
         else n.port.reset(new PayloadPort(gw ? receiver_ : nullptr, gw ? context_ : nullptr));
@@ -207,6 +209,7 @@ private:
     void* context_;
     uint16_t registered_;
     ScheduleMode scheduler_;
+    regulatory::Installation site_;
     std::vector<std::unique_ptr<PairNode>> nodes_;
     bool air_ = false;
     size_t airSender_ = 0;
