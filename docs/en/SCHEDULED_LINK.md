@@ -32,7 +32,8 @@ from the previous sent frame, from 1 to 255. Zero indicates no ACK section.
 The Client checks the ACK against its last transmission before using the new
 slot table. It checks epoch, session, frame, previous slot count, slot and its
 pending record and boot number. An ACK for an unconfirmed transmission also
-needs the matching tag echo. If the echo does not fit, the Client keeps the
+needs the matching tag echo. The Gateway keeps room for one echo when it chooses
+the slots. If an echo does not fit, the Client keeps the
 record and can send it again when polled. The Gateway echoes only while the
 authenticated confirmation bit at DATA header byte 27 is zero.
 
@@ -42,6 +43,45 @@ The next-sample hint counts 15 s grid intervals from the start of this
 Beacon, even when the Gateway skips later grid points.
 `1` means ready by the next Beacon, `0` means unknown and `255` means far.
 See [boot numbers and key separation](THREAT_MODEL.md#cryptographic-design).
+
+### Packet layout
+
+All numbers are little endian. Every packet starts with a header of 28 B.
+
+| Offset | Size | Header field | Beacon | DATA |
+|---:|---:|---|---|---|
+| 0 | 2 | Magic `0x4D4C` | | |
+| 2 | 1 | Wire version | 8 | 8 |
+| 3 | 1 | Packet type | Beacon | DATA |
+| 4 | 1 | Reserved, 0 | | |
+| 5 | 1 | Header size, 28 | | |
+| 6 | 2 | Network ID | | |
+| 8 | 2 | Source ID | Gateway | Client |
+| 10 | 2 | Destination ID | Group | Gateway |
+| 12 | 4 | Gateway session | | |
+| 16 | 4 | Frame number, from 1 | | |
+| 20 | 1 | Slot | 0 | Slot of this DATA |
+| 21 | 1 | SF | 0 | SF of this DATA |
+| 22 | 2 | Reserved, 0 | | |
+| 24 | 2 | Schedule revision, 5 | | |
+| 26 | 1 | Length | Body, $`7+2n+\lceil m/8\rceil+9e`$ B | Payload, B |
+| 27 | 1 | Boot confirmed | 0 | 1 after the echo, else 0 |
+
+The body of the Beacon follows its header:
+
+| Size | Field |
+|---:|---|
+| 4 | Frame period, µs, 15,000,000 |
+| 1 | Number of slots $`n`$ |
+| 1 | `ackBack`: distance to the acknowledged frame, 0 for none |
+| 1 | Slots $`m`$ of the acknowledged frame |
+| $`2n`$ | For each slot the registry position, then SF − 7 in the two high bits and the payload ceiling − 1 in the six low bits |
+| $`\lceil m/8\rceil`$ | Acknowledgment bits, bit 0 of the first byte for slot 0 |
+| $`9e`$ | For each echo the slot number and the first 8 B of its DATA tag |
+
+After the body come the 16 B epoch and the 64 B signature. After the header of DATA
+come the boot number (4 B), the announced sample time (1 B), the encrypted payload and
+the 16 B tag. [Source](../../src/common/protocol/beacon_frame.h)
 
 ## Airtime and slot budget
 
@@ -89,9 +129,11 @@ no airtime deferrals.
 
 With 11, 9, 5 and 3 slots at SF7 to SF10, the 175 B Beacon takes 902.144 ms
 and the calendar takes 14.677472 s. With 128 Clients, a homogeneous SF10
-sweep at 32 B takes $`W=\lceil128/13\rceil=10`$ sent frames. The Adaptive Mode
-target bound is $`2W=20`$ sent frames. This calculation assumes the stated
-capacity throughout. Tag echoes and admission limits can reduce it.
+sweep at 32 B takes $`W=\lceil128/13\rceil=10`$ sent frames. In Adaptive Mode
+every Client gets a slot at least once in $`2W=20`$ sent frames. $`W`$ is computed
+with the largest acknowledgment and one tag echo. The transmit-time limit can
+lengthen the time between two sent frames, not their number.
+[Proof](../research/README.md#bound-on-the-wait)
 
 ## Rotating schedule
 
@@ -135,18 +177,151 @@ probe. An empty slot alone does not prove a loss.
 
 ## Integration
 
+Run `Esp32Firmware` on the supported Heltec board and call its `setup()` and
+`loop()` from one task. Pin the commit, the build flags, the dependencies
+and the partition table. Another board needs its own radio and flash
+validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
+[Build options](CONFIGURATION.md#build-options)
+
+1. Provision the Clients with workload `application`, and the same delivery
+   mode mode and network settings on every board. Record delivery is on by
+   default and needs 6 B of the payload ceiling, so 32 B leave 26 B for the
+   application. [Configuration](CONFIGURATION.md#delivery-mode)
+2. Define a versioned binary payload with byte order, units, sampling time
+   and a stable measurement ID. Submit it with
+   `Esp32Firmware::submitPayload` from the firmware loop. A sampling task
+   passes its bytes to that loop through its own synchronized buffer. The
+   Client FIFO holds eight records, and one record goes out per slot. Call
+   `Esp32Firmware::setNextSampleAt` with the time of the next sample in
+   microseconds of the board clock. 0 means that it is not known.
+   [Payload boundary](../../src/app/payload_port.h)
+3. Attach a `RecordSink` on the Gateway before `setup()`. The default
+   firmware accepts it only with record delivery on. Without it the Gateway
+   acknowledges a record when its metadata line enters the serial log. The
+   measurement is not stored. The bytes are valid only during the callback,
+   so copy them.
+4. Test the receiver on the host first, with the cases in
+   [Connect an application](OPERATIONS.md#connect-an-application). Callback
+   and flash times on the board are NOT MEASURED.
+   [Open bench work](../agents/STATE.md)
+
+| Submit result | Meaning and action |
+|---|---|
+| `QUEUED` | The bytes were copied. With record delivery the flash commit is confirmed. |
+| `BUSY` | The port is occupied, no safe flash write is possible now, or a mode change is pending. Keep the sample and try again. |
+| `QUEUE_FULL` | Keep the new sample or apply a loss policy. The FIFO keeps its older records. |
+| `STORE_FAILED` | Report a storage fault. Resolve the uncertain commit with the same measurement ID. |
+| `TOO_LARGE`, `INVALID_BYTES` | Correct the size or the buffer. An empty sample is refused. |
+| `INACTIVE` | Check the role, the configuration and a pending reboot. With a valid FIFO, submission still works while the radio is down. |
+
+`payloadResult()` returns the latest link outcome. It is not a receipt for
+one submitted record.
+
 ### Delivery semantics
 
-The ACK means that the Gateway sink accepted the record or recognized
-a duplicate. See [delivery modes](CONFIGURATION.md#delivery-mode) and
-[operating procedures](OPERATIONS.md#delivery-semantics).
+The Gateway counts four stages: a received packet (`rx_packets`), a verified
+packet (`authenticated`), acceptance by the application (`app_accepted`) and
+durable storage (`app_persisted`).
+
+| Sink result | ACK bit | Meaning |
+|---|---|---|
+| `REFUSED` | No | The application did not take the record. It comes again in a later slot. |
+| `ACCEPTED` | Yes | The application took the record. A Gateway reset can still lose it. |
+| `PERSISTED` | Yes | The record is in durable storage. |
+| `DUPLICATE` | Yes | An earlier copy was accepted. |
+
+A boolean `Receiver` maps `true` to `ACCEPTED` and `false` to `REFUSED`.
+Wire v8 does not tell the Client whether a record is durable. An application
+that needs this meaning returns `PERSISTED` only after the commit. If the
+commit takes too long for the callback:
+
+1. Copy the record to a bounded buffer and return `REFUSED`.
+2. Commit it outside the callback, with its measurement ID.
+3. When the same measurement ID is offered again, return `DUPLICATE` only if
+   its commit is confirmed, else `REFUSED`.
+
+Record delivery offers the record again in a later slot. With single-sample
+delivery the application on the Client has to submit it again. Do not return
+`ACCEPTED` for a record that is only in RAM: the duplicate filter then
+acknowledges every repeat, and a Gateway reset loses the record. The
+callback runs inside the DATA slot, and `worst_sink_us` reports its longest
+time.
+
+Within a frame the application sees one authenticated DATA packet at most
+once. The payload cannot change from the sealing of the DATA until its result is
+known (ERR-109). With single-sample delivery the application handles an
+unconfirmed result. With record delivery the FIFO offers the same record
+again in later slots, also after a reset, until it is acknowledged. The link
+gives no order across Clients.
+
+### Bounded queue and duplicate filter
+
+| Policy of [`PayloadQueue`](../../src/app/payload_queue.h) | Use | When full |
+|---|---|---|
+| `LATEST_VALUE` | Only the newest value matters | The new value replaces the waiting one, and the one in the link until its DATA is sealed (`superseded`) |
+| `ORDERED` | Samples in order | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample that the link does not hold (`evicted`) |
+| `STORE_AND_FORWARD` | Samples that survive a Client reset | Returns `QUEUE_FULL` and keeps every record in a `RecordStore` |
+
+The default firmware runs `STORE_AND_FORWARD` on the `alora_fifo` partition
+with eight records and no attempt limit. It keeps a record that a smaller
+announced ceiling refused. A sample leaves a queue as `delivered`,
+`superseded`, `evicted`, `expired` or `not_admitted`. `ORDERED` and
+`LATEST_VALUE` need an attempt limit of 1–32.
+
+A `RecordStore` must commit atomically, keep the FIFO order and stay
+unchanged after a failed call. If removing the first record fails, the queue
+holds the later records and tries again once per frame period. A power loss
+before the removal can repeat a record with the same identity (ERR-147).
+More stored records than the configured capacity, or two with the same
+identity, keep the queue inactive and the store intact, so check the result
+of `begin()`. Restore the former capacity and send the records before you
+reduce it. A store call must return in bounded time, because it runs in the
+firmware loop.
+
+A custom queue needs an application that builds its own `FirmwareRuntime`
+without the managed delivery store, and calls `attachQueue` before
+`setup()`. `Esp32Firmware` always contains that store. There a custom queue
+stops the start with `delivery_queue_conflict` when record delivery is on
+and with `delivery_adapter_requires_on` when it is off.
+
+The record header is a 32-bit stream ID, chosen at each Client start, and a
+16-bit sequence that wraps after 65,536 records. It travels inside the
+encrypted payload. On the Gateway `RecordSink` removes it, passes each new
+record on once and answers a repeat with `DUPLICATE`. Its filter keeps two
+streams per Client and 32 sequence numbers per stream, in RAM. It refuses a
+record that is older than this window. After a Gateway reset only the
+application can detect a repeat. Use the network, Client ID and measurement
+ID as its key.
 
 ### Separate application output
 
-Use the [application interface](OPERATIONS.md#connect-an-application).
-Use its application output for the data and serial diagnostics for link events.
+`ApplicationRecordOutput` is a reference sink for `RecordSink`. The default
+firmware does not use it. It writes one ASCII line per record through an
+enqueue callback of the application:
+
+```text
+ALORA1,client_id,stream_id,sequence,gateway_boot,client_boot,body_length,body_hex<LF>
+```
+
+Numbers are unsigned decimal. `body_length` is 0–58 bytes, with two
+lowercase hexadecimal digits per byte. The callback copies the whole line
+and returns true, or returns false and takes nothing. The output then
+returns `ACCEPTED` or `REFUSED`. A Gateway reset can lose an accepted line
+before the host reads it. Keep this stream off the diagnostic console. Start
+a new stream ID before record 65,537 if the CSV identity must stay unique.
+[Collect application records](OPERATIONS.md#collect-application-records)
 
 ## Board reference
 
-See [setup](BENCH_RUNBOOK.md#before-powering-a-board) and
-[RF profiles](RF_PROFILES.md#profiles).
+The Heltec V3.4 carries an ESP32-S3, an SX1262 and a CP2102 on UART0. The
+V3.2 schematic is the electrical reference.
+
+| Function | GPIO |
+|---|---|
+| SX1262 NSS, SCK, MOSI, MISO, reset, BUSY, DIO1 | 8, 9, 10, 11, 12, 13, 14 |
+| Display SDA, SCL, reset, Vext (active low) | 17, 18, 21, 36 |
+
+DIO2 controls the RF switch and DIO3 supplies the 1.8 V TCXO. The PA
+overcurrent limit is 140 mA. The board profile allows 902–928 MHz and −9 to
+22 dBm. [Board profile](../../include/board_profile.h) ·
+[Heltec schematic](https://s.heltec.cn/download/WiFi_LoRa_32_V3/WiFi_LoRa_32_V3.2_Schematic_Diagram.pdf)

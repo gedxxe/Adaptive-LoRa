@@ -22,9 +22,49 @@ B(n,m,e)=115+2n+\lceil m/8\rceil+9e\le237\ \mathrm{B},
 \qquad n,m\le32,\quad e\le\min(m,6).
 ```
 
-上一帧每个时隙占一个 ACK 位。每个回显包含时隙号及 DATA 认证标签前 8 B。`ackBack` 为距上一已发帧的帧号差，范围 1 至 255，0 表示无 ACK 段。客户端先核对上次发送的纪元、会话、帧号、时隙数、时隙、待发记录和启动号，再使用新时隙表。未确认的发送还须匹配标签回显。放不下回显时，客户端保留记录，下次轮询可重发。仅当 DATA 报头字节 27 中经认证的确认位为 0 时，网关才回显。
+上一帧每个时隙占一个 ACK 位。每个回显包含时隙号及 DATA 认证标签前 8 B。`ackBack` 为距上一已发帧的帧号差，范围 1 至 255，0 表示无 ACK 段。客户端先核对上次发送的纪元、会话、帧号、时隙数、时隙、待发记录和启动号，再使用新时隙表。未确认的发送还须匹配标签回显。网关选择时隙时为一个回显预留空间。放不下回显时，客户端保留记录，下次轮询可重发。仅当 DATA 报头字节 27 中经认证的确认位为 0 时，网关才回显。
 
 载荷为 $`L`$ B 的 DATA 全长为 $`49+L`$ B。客户端密封 DATA 时取队首记录，包括收到 Beacon 后才就绪的记录。采样提示从本帧 Beacon 起点按 15 s 网格计，即使网关跳过后续网格点。`1` 表示下一 Beacon 前就绪，`0` 表示未知，`255` 表示很远。参见[启动号与密钥分离](../en/THREAT_MODEL.md#cryptographic-design)。
+
+<a name="packet-layout"></a>
+
+### 报文布局
+
+所有数值均为小端。每个报文以 28 B 报头开始。
+
+| 偏移 | 长度 | 报头字段 | Beacon | DATA |
+|---:|---:|---|---|---|
+| 0 | 2 | 魔数 `0x4D4C` | | |
+| 2 | 1 | 空口版本 | 8 | 8 |
+| 3 | 1 | 报文类型 | Beacon | DATA |
+| 4 | 1 | 保留，0 | | |
+| 5 | 1 | 报头长度，28 | | |
+| 6 | 2 | 网络 ID | | |
+| 8 | 2 | 源 ID | 网关 | 客户端 |
+| 10 | 2 | 目的 ID | 组 | 网关 |
+| 12 | 4 | 网关会话 | | |
+| 16 | 4 | 帧号，从 1 开始 | | |
+| 20 | 1 | 时隙 | 0 | 该 DATA 的时隙 |
+| 21 | 1 | SF | 0 | 该 DATA 的 SF |
+| 22 | 2 | 保留，0 | | |
+| 24 | 2 | 调度版本，5 | | |
+| 26 | 1 | 长度 | 正文，$`7+2n+\lceil m/8\rceil+9e`$ B | 载荷，B |
+| 27 | 1 | 启动已确认 | 0 | 收到回显后为 1，否则为 0 |
+
+Beacon 正文紧随报头：
+
+| 长度 | 字段 |
+|---:|---|
+| 4 | 帧周期，µs，15,000,000 |
+| 1 | 时隙数 $`n`$ |
+| 1 | `ackBack`：与被确认帧的距离，0 表示无 |
+| 1 | 被确认帧的时隙数 $`m`$ |
+| $`2n`$ | 每个时隙：登记位置，然后高两位为 SF − 7，低六位为载荷上限 − 1 |
+| $`\lceil m/8\rceil`$ | 确认位，首字节的位 0 对应时隙 0 |
+| $`9e`$ | 每个回显：时隙号和 DATA 标签的前 8 B |
+
+正文之后是 16 B 纪元和 64 B 签名。DATA 报头之后是启动号（4 B）、声明的采样时间（1 B）、加密载荷和 16 B 标签。
+[源代码](../../src/common/protocol/beacon_frame.h)
 
 <a name="airtime-and-slot-budget"></a>
 <a name="schedule-timing"></a>
@@ -60,7 +100,8 @@ T_{\mathrm{cal}}(\mathcal{S})=T_{\mathrm{B}}(n,m,e)
 | 9 | 472.064 | 612.064 | 21 |
 | 10 | 862.208 | 1002.208 | 13 |
 
-SF7 至 SF10 分别分配 11、9、5、3 个时隙时，175 B Beacon 占 902.144 ms，日历占 14.677472 s。128 个客户端均为 SF10、载荷 32 B 时，一轮为 $`W=\lceil128/13\rceil=10`$ 个已发帧。自适应模式的目标上界为 $`2W=20`$ 个已发帧。计算假设容量恒定。回显和准入限额可能降低容量。
+SF7 至 SF10 分别分配 11、9、5、3 个时隙时，175 B Beacon 占 902.144 ms，日历占 14.677472 s。128 个客户端均为 SF10、载荷 32 B 时，一轮为 $`W=\lceil128/13\rceil=10`$ 个已发帧。自适应模式中，每个客户端在 $`2W=20`$ 个已发帧内至少获得一个时隙。计算 $`W`$ 时取最大的确认字段和一个标签回显。
+发射时间限制会拉长两个已发帧之间的时间，但不增加帧数。[证明（英文）](../research/README.md#bound-on-the-wait)
 
 <a name="rotating-schedule"></a>
 
@@ -87,15 +128,122 @@ DATA 从 SF9 开始。网关用 DATA 的 SNR，EWMA 权重为 0.25。SF7 到 SF1
 每连续两次到期未答使下一个时隙升一级 SF，最高 SF10。静默或从未应答的客户端沿用上次 SF，每第三次探测使用 SF10。空时隙本身不能证明丢包。
 
 <a name="integration"></a>
-<a name="delivery-semantics"></a>
-<a name="separate-application-output"></a>
 
 ## 集成
 
-ACK 表示网关接收端接受记录或识别为重复。参见[交付模式](CONFIGURATION.md#delivery-mode)及[应用接口](OPERATIONS.md#connect-an-application)。数据走应用输出，链路事件走诊断串口。
+在受支持的 Heltec 板卡上运行 `Esp32Firmware`，在同一任务中调用其 `setup()` 和 `loop()`。
+固定提交版本、编译选项、依赖版本和分区表。其他板卡需要自己的射频和闪存验证。
+[ESP32 适配器](../../src/app/esp32_firmware.h) · [编译选项](CONFIGURATION.md#build-options)
+
+1. 将客户端负载类型配置为 `application`，所有板卡使用相同的交付模式和网络设置。默认启用记录交付，
+   占用载荷上限中的 6 B，因此 32 B 上限为应用留出 26 B。[配置](CONFIGURATION.md#delivery-mode)
+2. 定义带版本的二进制载荷，明确字节序、单位、采样时间和稳定的测量标识。在固件循环中用
+   `Esp32Firmware::submitPayload` 提交。采样任务通过自己的同步缓冲区把字节交给该循环。
+   客户端 FIFO 保存八条记录，每个时隙发送一条。用 `Esp32Firmware::setNextSampleAt` 告知下一个样本的时间，
+   以板卡时钟的微秒计。0 表示未知。
+   [载荷接口](../../src/app/payload_port.h)
+3. 在网关调用 `setup()` 之前挂接 `RecordSink`。默认固件只在记录交付启用时接受它。没有挂接时，网关在记录的元数据行写入串口日志后即确认该记录，
+   测量值不保存。字节只在回调期间有效，应复制后使用。
+4. 先按[接入应用](OPERATIONS.md#connect-an-application)中的各种情况在主机上测试接收端。
+   板卡上的回调和闪存耗时未实测（NOT MEASURED）。[待做的台架工作（英文）](../agents/STATE.md)
+
+| 提交结果 | 含义与处理 |
+|---|---|
+| `QUEUED` | 字节已复制。记录交付时闪存提交已确认。 |
+| `BUSY` | 端口被占用、当前不能安全写闪存，或正在切换模式。保留样本并重试。 |
+| `QUEUE_FULL` | 保留新样本或执行丢弃策略。FIFO 保留旧记录。 |
+| `STORE_FAILED` | 报告存储故障。用同一测量标识处理不确定的提交。 |
+| `TOO_LARGE`、`INVALID_BYTES` | 修正长度或缓冲区。空样本会被拒绝。 |
+| `INACTIVE` | 检查角色、配置和待重启状态。FIFO 有效时，射频停用期间仍可提交。 |
+
+`payloadResult()` 返回最近一次链路结果，不是某条提交记录的回执。
+
+<a name="delivery-semantics"></a>
+
+### 交付语义
+
+网关统计四个阶段：收到报文（`rx_packets`）、验证报文（`authenticated`）、应用接收（`app_accepted`）
+和持久保存（`app_persisted`）。
+
+| 接收端结果 | ACK 位 | 含义 |
+|---|---|---|
+| `REFUSED` | 否 | 应用没有接收记录。该记录在以后的时隙中再次到来。 |
+| `ACCEPTED` | 是 | 应用已接收记录。网关复位仍可能使其丢失。 |
+| `PERSISTED` | 是 | 记录已持久保存。 |
+| `DUPLICATE` | 是 | 此前已接收同一记录。 |
+
+布尔型 `Receiver` 把 `true` 映射为 `ACCEPTED`，把 `false` 映射为 `REFUSED`。空口 v8 不向客户端说明记录是否持久保存。
+需要这一含义的应用只在提交完成后返回 `PERSISTED`。
+若提交对回调来说太慢：
+
+1. 把记录复制到有界缓冲区，返回 `REFUSED`。
+2. 在回调之外连同测量标识一起提交。
+3. 同一测量标识再次到来时，仅在其提交已确认时返回 `DUPLICATE`，否则返回 `REFUSED`。
+
+记录交付会在之后的时隙中再次提交该记录。单样本交付时，客户端应用须自行重新提交。
+只在 RAM 中的记录不要返回 `ACCEPTED`：重复过滤器随后会确认每次重复，而网关复位会丢失该记录。
+回调在 DATA 时隙内运行，`worst_sink_us` 报告其最长耗时。
+
+同一帧内，应用最多看到一次同一已认证的 DATA。从封装 DATA 到得知其结果，载荷不能改变（ERR-109）。
+单样本交付时，由应用处理未确认的结果。记录交付时，FIFO 在之后的时隙中（包括复位后）再次提交同一记录，
+直到获得 ACK。链路不提供客户端之间的顺序。
+
+<a name="bounded-queue-and-duplicate-filter"></a>
+
+### 有界队列与重复过滤
+
+| [`PayloadQueue`](../../src/app/payload_queue.h) 策略 | 用途 | 队列满时 |
+|---|---|---|
+| `LATEST_VALUE` | 只需要最新值 | 新值替换等待中的值；链路中的值在其 DATA 封装之前也被替换（`superseded`） |
+| `ORDERED` | 按顺序发送样本 | `REJECT_NEW` 返回 `QUEUE_FULL`；`DROP_OLDEST` 删除链路未持有的最旧样本（`evicted`） |
+| `STORE_AND_FORWARD` | 样本须在客户端复位后保留 | 返回 `QUEUE_FULL`，全部记录保留在 `RecordStore` 中 |
+
+默认固件在 `alora_fifo` 分区上运行 `STORE_AND_FORWARD`，容量八条，没有尝试次数上限。
+因公布的上限较小而未被接纳的记录继续保留。样本以 `delivered`、`superseded`、`evicted`、`expired` 或
+`not_admitted` 之一离开队列。`ORDERED` 和 `LATEST_VALUE` 需要 1–32 的尝试次数上限。
+
+`RecordStore` 必须原子提交、保持 FIFO 顺序，并在调用失败后保持不变。删除首条记录失败时，队列暂停后续记录，
+每个帧周期重试一次。删除前断电可能使同一标识的记录重复（ERR-147）。
+已存记录多于配置容量，或两条记录标识相同时，队列保持停用，存储内容不变，
+因此应检查 `begin()` 的返回值。缩减容量之前，先恢复原容量并发送全部记录。
+存储调用在固件循环中运行，必须在有界时间内返回。
+
+自定义队列要求应用自行构建不含内置交付存储的 `FirmwareRuntime`，并在 `setup()` 之前调用 `attachQueue`。
+`Esp32Firmware` 总是包含该存储，其中的自定义队列会使启动停止：记录交付启用时原因为 `delivery_queue_conflict`，
+关闭时为 `delivery_adapter_requires_on`。
+
+记录头由每次客户端启动时选定的 32 位流 ID 和 16 位序号组成，序号每 65,536 条记录回绕一次。
+记录头位于加密载荷内。网关的 `RecordSink` 去掉记录头，把每条新记录提交一次，对重复记录返回 `DUPLICATE`。
+其过滤器在 RAM 中为每个客户端保留两个流，每个流 32 个序号，并拒收早于该窗口的记录。网关复位后只有应用能识别重复记录，
+应以网络、客户端 ID 和测量标识为键。
+
+<a name="separate-application-output"></a>
+
+### 独立的应用输出
+
+`ApplicationRecordOutput` 是 `RecordSink` 的参考接收端，默认固件不使用。它通过应用的入队回调，
+为每条记录写一行 ASCII 文本：
+
+```text
+ALORA1,client_id,stream_id,sequence,gateway_boot,client_boot,body_length,body_hex<LF>
+```
+
+数字为无符号十进制。`body_length` 为 0–58 字节，每字节两位小写十六进制。回调复制整行并返回 true，
+或返回 false 且不接收任何内容。输出随后返回 `ACCEPTED` 或 `REFUSED`。网关复位可能在主机读取之前丢失已接收的行。
+该数据流不要与诊断控制台共用。若 CSV 标识必须唯一，应在第 65,537 条记录之前启用新的流 ID。
+[采集应用记录](OPERATIONS.md#collect-application-records)
 
 <a name="board-reference"></a>
 
 ## 板卡参考
 
-见[安装](BENCH_RUNBOOK.md#before-powering-a-board)和[射频配置](RF_PROFILES.md#profiles)。
+Heltec V3.4 使用 ESP32-S3、SX1262 和接在 UART0 上的 CP2102。电气参考为 V3.2 原理图。
+
+| 功能 | GPIO |
+|---|---|
+| SX1262 NSS、SCK、MOSI、MISO、复位、BUSY、DIO1 | 8、9、10、11、12、13、14 |
+| 显示屏 SDA、SCL、复位、Vext（低电平有效） | 17、18、21、36 |
+
+DIO2 控制射频开关，DIO3 为 1.8 V TCXO 供电。PA 过流限制为 140 mA。板卡配置允许 902–928 MHz 和 −9 至 22 dBm。
+[板卡配置](../../include/board_profile.h) ·
+[Heltec 原理图](https://s.heltec.cn/download/WiFi_LoRa_32_V3/WiFi_LoRa_32_V3.2_Schematic_Diagram.pdf)

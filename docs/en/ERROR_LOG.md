@@ -263,8 +263,6 @@ of a high SF is part of the results for wire v7 in the
 | ERR-161 | Unknown Gateway sink result acknowledged DATA | closed |
 | ERR-162 | OSV failed on a new advisory with no fixed release | open |
 | ERR-163 | Documents explained the index wrongly and GitHub refused formulas | closed |
-| ERR-170 | The Gateway spent its hourly airtime in the first minutes | bench |
-| ERR-171 | A new Client could start with few boot numbers left | closed |
 
 ## ERR-164 — The freshness model gave all packets of a frame one start time
 
