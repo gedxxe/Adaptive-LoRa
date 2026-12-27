@@ -95,11 +95,11 @@ and prevention of jamming.
 |---|---|---|---|
 | TH1 | T2 forges a schedule or an acknowledgment | Signature over generation, session, header and body | Controlled |
 | TH2 | T2 replays a Beacon of the current session later | Beacon must start on the 15 s frame grid (ADR-069) | Limited to a shift of 80 ms plus 100 ppm of the time since the last Beacon |
-| TH3 | T2 replays a Beacon of an older session | Session number compared with the stored `session_floor` (ADR-071) | Controlled after the first confirmed session |
+| TH3 | T2 replays a Beacon of an older session | The Client refuses session numbers below the stored `session_floor` or below the latest session seen in RAM (ADR-071). | A Beacon at the stored floor can still set an unconfirmed time reference after a Client reset. A verified newer session can replace that reference. See RR4. |
 | TH4 | T2 replays DATA, or an acknowledgment for other DATA | DATA: session, frame, slot and boot number, one DATA per slot. Acknowledgment: compared with the last transmission of the Client, and for a new boot with the echo of its own tag. | Controlled |
 | TH5 | T3 sends as another Client | One key per Client | Controlled |
 | TH6 | T3 sends more than its share or announces false sample times | One DATA per slot. Every other Client keeps its slot within 2W sent frames whatever a Client announces. Revocation. | Limited to its own slots. A false announcement can take the slots that others do not need for the bound. |
-| TH7 | T2 floods packets to use Client CPU time | Time, grid and session checks before the signature check | Limited to the expected receive windows |
+| TH7 | T2 floods packets to use Client CPU time | Header, session and applicable frame-grid checks precede signature verification. | Packets that pass these checks can still reach verification. The Client has no general pre-verification rate limit. |
 | TH8 | T2 replays Beacons to use Client airtime | As TH2 and TH3, and growing pauses for an unconfirmed session | Limited by pauses of up to 16 frames. In the test at most 6 DATA in 40 replayed Beacons. |
 | TH9 | Malformed packets, records or console input | Fixed buffers, length checks, fuzz tests with ASan and UBSan in CI | Controlled in the tested inputs |
 | TH10 | Weak entropy at boot | Check before use, deterministic signatures | Depends on S2 |
@@ -161,7 +161,7 @@ link fails if the SDK writer is included.
 | RR1 | Physical access exposes all keys and allows any firmware | Flash is plaintext, no Secure Boot | Enclosure without USB access. Revoke a lost board. |
 | RR2 | An old core dump can hold stack contents with keys | An update does not erase it, and an older image can write a new one | [Erase the region](OPERATIONS.md#migrate-or-roll-back-firmware), again after a rollback |
 | RR3 | A Client that never confirmed a session answers replayed Beacons, with growing pauses | It has no stored session number yet | Install Clients before the first Gateway session |
-| RR4 | After a Client reset, two or more replayed Beacons of the current session in their original spacing can cause DATA. The payload stays encrypted and is not taken as delivered. | The Client uses the first Beacon only as time reference (ADR-079) and cannot tell its age. Wire v8 has no exchange before the first DATA (ADR-111). | Accepted |
+| RR4 | After a Client reboot, a Beacon from the last confirmed session can set a provisional time reference. Subsequent Beacons of that session can cause encrypted DATA. A matching tag echo is still needed to confirm delivery. | The stored floor records the session. The frame high-water mark survives radio recovery and anchor expiry in RAM, but a Client reboot clears it. A verified newer session can replace an unconfirmed reference. | Accepted |
 | RR5 | The Beacon time check assumes 100 ppm drift | NOT MEASURED | [P4](EXPERIMENT_PROCEDURES.md#p4-measure-relative-clock-drift) |
 | RR6 | A direct flash write can restore old credentials | No rollback protection in hardware | As RR1 |
 | RR8 | IDs, sizes, times, SF and the announced sample time are visible on air | The schedule needs them | Accepted |
