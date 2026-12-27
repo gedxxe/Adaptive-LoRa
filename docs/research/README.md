@@ -63,7 +63,9 @@ acknowledgment.
 An earlier version of this design had these extra packets and served three
 Clients in a frame. Its report is in the history of the repository at commit
 `07bd457`. It ended with the finding that the frame format, and not the
-selection rule, limited the network. This report covers the new format, wire v8.
+selection rule, limited the network. This report covers wire v8. It contributes demand- and link-adaptive LoRa
+on an ordinary single-radio point-to-multipoint Gateway, a two-packet TDMA
+exchange, and a plan for testing the design in a trial.
 
 ## 2. Research questions and contributions
 
@@ -85,40 +87,18 @@ No result here has the last two classes.
 
 ### What is new
 
-1. **Many Clients with one low-cost radio.** One signed Beacon in each frame gives
-   up to 32 Clients a slot, an SF and a payload limit, and acknowledges the frame
-   before. The Clients answer with DATA, and no third packet type exists. A beacon
-   with the acknowledgment bits of the previous superframe is known from the
-   low-latency mode of IEEE 802.15.4e [29], a short-range star network whose slots
-   are assigned in a setup phase. This is a LoRa version of that frame, and three
-   things go beyond it. The slot table and the SFs change in every frame. The
-   schedule is signed with a key that no Client holds, where [13] uses one shared key.
-   All control for 32 Clients fits one packet. With 32 B a frame holds up to 32
-   Clients at SF7 or SF8, where the earlier format held 3 or 2.
-2. **A schedule that follows announced demand, with a proven bound on the wait.** A
-   Client adds one byte to its DATA, the number of frames until its next sample is
-   ready. The Gateway then knows before it sends a Beacon for which Clients a slot is
-   useful, and no request or extra packet is needed. In the closest LoRa scheme a
-   node without data says so in the running cycle, with a packet of its own [30].
-   The Gateway ranks the Clients by an age index with the announced time and uses a
-   learned report rate for Clients that cannot announce. Clients that stay silent are
-   probed less and less often. Every Client gets a slot within a proven number of
-   sent frames, however wrong the announcements and the estimates are.
-3. **An SF rule that moves its own thresholds.** Coutinho et al. [14] already choose
-   the SF from the SNR and the number of lost packets. New are three points. The
-   losses move the SNR thresholds of each Client, so an error of the assumed
-   thresholds is corrected for later slots. The rule counts short runs of unanswered
-   polls when a sample was due and a later packet has the same boot number. A missed
-   Beacon can leave a poll unanswered. The step depends on the load:
-   in a frame with free slots the rule spends airtime for reliability, in a full frame
-   it does not.
-4. **A way from the model to a small industrial trial.** The firmware for a
-   board of about 20 US dollars and the model use the same code for packet sizes,
-   calendar, selection and SF. The log of a Gateway can be replayed
-   on a host and has to give the same slot tables. The comparison with other designs
-   follows a plan committed before the run, with single ablations of the parts and the
-   cases in which the design does not win. [Section 10](#10-from-the-model-to-an-industrial-trial) gives the steps to the
-   trial. None of them has been done yet.
+1. **Adaptive LoRa.** The Gateway schedules by announced or learned demand
+   and adjusts the DATA SF using SNR and recent unanswered polls. The
+   selector bounds waiting time in sent frames.
+2. **Point-to-multipoint with one ordinary radio.** One half-duplex LoRa
+   Gateway serves a registry of up to 128 Clients on one channel without
+   a concentrator.
+3. **TDMA with two packet types.** A signed Beacon carries the slot table,
+   SFs and acknowledgments. Clients send encrypted DATA. With 32 B per
+   record, calculated capacity is 32, 32, 21 and 13 slots at SF7–SF10.
+4. **A route to a trial.** An archived model comparison and a host replay
+   support a planned two-board check and a later industrial trial. Both
+   still require measurements on air.
 
 We found no other LoRa network with one half-duplex radio at the gateway in which a
 new slot table in every frame follows the announced demand and the age of the data.

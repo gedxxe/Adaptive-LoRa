@@ -40,21 +40,18 @@ recorded runs and the research report.
 
 ## What is new
 
-1. **A complete TDMA exchange with two packet types for one half-duplex radio.**
-   Slots, SFs and acknowledgments share one signed Beacon. With 32 B readings a
-   frame serves up to 32 Clients at SF7 or SF8, 21 at SF9 and 13 at SF10
-   (calculated). The earlier format of this project served 3, 2, 2 and 1.
-2. **A schedule that follows announced demand.** One byte in each packet tells the
-   Gateway when a slot will be useful. For Clients that cannot announce, it learns
-   the report rate. Silent Clients are probed ever more rarely, free slots go to
-   those that waited longest, and every Client gets a slot within a proven number
-   of frames.
-3. **An SF rule that corrects its own thresholds** by losses that a later packet
-   proves. It spends free airtime on reliability and saves it when the frame is
-   full.
-4. **A planned comparison** with a fixed calendar that knows the best SF of each
-   link, with ALOHA and with the earlier format, including the cases in which the
-   design does not win.
+1. **Adaptive LoRa.** The Gateway schedules by announced or learned demand
+   and adjusts the DATA SF using SNR and recent unanswered polls. The
+   selector bounds waiting time in sent frames.
+2. **Point-to-multipoint with one ordinary radio.** One half-duplex LoRa
+   Gateway serves a registry of up to 128 Clients on one channel without
+   a concentrator.
+3. **TDMA with two packet types.** A signed Beacon carries the slot table,
+   SFs and acknowledgments. Clients send encrypted DATA. With 32 B per
+   record, calculated capacity is 32, 32, 21 and 13 slots at SF7–SF10.
+4. **A route to a trial.** An archived model comparison and a host replay
+   support a planned two-board check and a later industrial trial. Both
+   still require measurements on air.
 
 The parts are known one by one, for example TDMA with one LoRa radio
 ([Ngo et al., 2026](https://doi.org/10.3390/s26144381)), an adaptive SF in such a
