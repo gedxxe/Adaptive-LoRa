@@ -8,8 +8,9 @@ namespace adaptive_lora {
 // DATA that opened under that Client's key) plus the record stream and
 // sequence. Each registry position keeps the current and the previous
 // stream, each with a window of kRecordWindow sequence numbers. The Client
-// may deliver newer records first. Backfill outside the window is delivered
-// without moving the high watermark. A jump of half the counter range
+// may deliver newer records first. After an outage the newest record jumps far
+// ahead, so a third window follows the older records that come behind it.
+// Backfill never moves the high watermark. A jump of half the counter range
 // is interpreted as old because the wire sequence number is 16-bit.
 //
 // The table lives in RAM. After a Gateway reset a retransmitted record is
@@ -29,9 +30,10 @@ private:
         uint16_t highest = 0;
         uint64_t seen = 0;     // Bit i: highest - i was accepted.
     };
-    static Verdict judge(const Window& window, uint16_t sequence);
+    static Verdict judge(const Window& window, const Window& passed, uint16_t sequence);
     Window current_[multiclient::kPopulationLimit]{};
     Window previous_[multiclient::kPopulationLimit]{};
+    Window passed_[multiclient::kPopulationLimit]{};
 };
 static_assert(kRecordWindow == 64, "RecordFilter keeps one 64-bit window per stream");
 

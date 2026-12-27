@@ -90,11 +90,12 @@ bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, 
     return healthy_ = true;
 }
 
-bool FlashRecordStore::commit(bool enabled, bool drop, const StoredRecord* add) {
+bool FlashRecordStore::commit(bool enabled, uint8_t drop, const StoredRecord* add) {
     if (!healthy_ || serial_ == UINT32_MAX) return false;
     const uint8_t next = serial_ ? (slot_ + 1) % kSectors : 0;
     const uint32_t at = uint32_t(next) * kDeliverySectorSize;
-    const uint8_t kept = count_ - unsigned(drop);
+    uint8_t keep[kPayloadQueueDepth], kept = 0;
+    for (uint8_t i = 0; i < count_; ++i) if (!((drop >> i) & 1u)) keep[kept++] = i;
     const uint8_t count = kept + unsigned(add != nullptr);
     uint8_t image[kSnapshot]{};
     put32(image, kFormat);
@@ -106,7 +107,7 @@ bool FlashRecordStore::commit(bool enabled, bool drop, const StoredRecord* add) 
     image[18] = count;
     image[19] = enabled;
     for (uint8_t i = 0; i < count; ++i) {
-        const auto& record = i < kept ? records_[i + unsigned(drop)] : *add;
+        const auto& record = i < kept ? records_[keep[i]] : *add;
         auto* entry = image + kHeader + i * kRecord;
         put32(entry, record.stream);
         put16(entry + 4, record.sequence);
@@ -127,7 +128,7 @@ bool FlashRecordStore::commit(bool enabled, bool drop, const StoredRecord* add) 
         return false;
     }
     if (get32(check + kSeal) != kCommitted) return false;
-    if (drop) for (uint8_t i = 0; i < kept; ++i) records_[i] = records_[i + 1];
+    for (uint8_t i = 0; i < kept; ++i) if (keep[i] != i) records_[i] = records_[keep[i]];
     if (add) records_[kept] = *add;
     count_ = count;
     slot_ = next;
@@ -136,17 +137,22 @@ bool FlashRecordStore::commit(bool enabled, bool drop, const StoredRecord* add) 
     return true;
 }
 
-bool FlashRecordStore::append(const StoredRecord& record) {
-    return enabled_ && count_ < kPayloadQueueDepth && record.stream && record.size <= multiclient::kMaxData &&
-        commit(true, false, &record);
+bool FlashRecordStore::update(uint8_t drop, const StoredRecord* add) {
+    uint8_t left = count_;
+    for (uint8_t i = 0; i < kPayloadQueueDepth; ++i) if ((drop >> i) & 1u) {
+        if (i >= count_) return false;
+        --left;
+    }
+    if (!drop && !add) return false;
+    if (add && (!enabled_ || left >= kPayloadQueueDepth || !add->stream || add->size > multiclient::kMaxData)) return false;
+    return commit(enabled_, drop, add);
 }
-bool FlashRecordStore::popFront() { return count_ && commit(true, true, nullptr); }
 size_t FlashRecordStore::load(StoredRecord* out, size_t capacity) {
     if (!healthy_) return SIZE_MAX;
     std::copy_n(records_, std::min<size_t>(count_, capacity), out);
     return count_;
 }
 bool FlashRecordStore::setEnabled(bool enabled) {
-    return healthy_ && (enabled == enabled_ || (!count_ && commit(enabled, false, nullptr)));
+    return healthy_ && (enabled == enabled_ || (!count_ && commit(enabled, 0, nullptr)));
 }
 }

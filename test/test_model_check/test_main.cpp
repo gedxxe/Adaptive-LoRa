@@ -43,15 +43,14 @@ struct MemoryStore final : RecordStore {
     StoredRecord items[kPayloadQueueDepth]{};
     size_t count = 0;
     size_t capacity = 2;
-    bool append(const StoredRecord& record) override {
-        if (count >= capacity) return false;
-        items[count++] = record;
-        return true;
-    }
-    bool popFront() override {
-        if (!count) return false;
-        for (size_t i = 1; i < count; ++i) items[i - 1] = items[i];
-        --count;
+    bool update(uint8_t drop, const StoredRecord* add) override {
+        size_t kept = 0;
+        for (size_t i = 0; i < count; ++i) kept += !((drop >> i) & 1u);
+        if ((drop >> count) || (!drop && !add) || (add && kept >= capacity)) return false;
+        kept = 0;
+        for (size_t i = 0; i < count; ++i) if (!((drop >> i) & 1u)) items[kept++] = items[i];
+        count = kept;
+        if (add) items[count++] = *add;
         return true;
     }
     size_t load(StoredRecord*, size_t) override { return 0; }

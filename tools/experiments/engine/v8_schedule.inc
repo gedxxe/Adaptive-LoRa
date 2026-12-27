@@ -658,11 +658,12 @@ private:
             if (node.air.availableUs(micros(start)) < bf::dataAir(sample.bytes, kControlSf) + uint64_t(e_.s.txReserveUs)) continue;
             if (!missed && std::any_of(span_.slots.begin(), span_.slots.end(), [&](const SpanSlot& x) {
                     return x.entry.position == p && x.offset >= f; })) continue;
-            if (client.openSerial != sample.serial) {
+            // The one attempt after a missed Beacon does not wait: it has the two reserved slots.
+            if (!missed && client.openSerial != sample.serial) {
                 client.openSerial = sample.serial;
                 client.openFrame = frame + uint32_t(frameStream(e_.seed, OPEN_FRAME, p, lattice).unit() * (1u << std::min<unsigned>(client.openTries, 3)));
             }
-            if (bf::later(client.openFrame, frame)) continue;
+            if (!missed && bf::later(client.openFrame, frame)) continue;
             const auto pool = missed ? unsigned(ss::kReserved) : slots;
             choice[slots - pool + std::min<unsigned>(pool - 1, unsigned(frameStream(e_.seed, OPEN_SLOT, p, lattice).unit() * pool))].push_back(uint8_t(p));
         }

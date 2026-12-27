@@ -24,15 +24,14 @@ class FlashRecordStore final : public RecordStore {
 public:
     explicit FlashRecordStore(DeliveryFlash& flash) : flash_(flash) {}
     bool begin(uint16_t network, uint16_t node, uint16_t gateway, uint32_t generation);
-    bool append(const StoredRecord& record) override;
-    bool popFront() override;
+    bool update(uint8_t drop, const StoredRecord* add) override;
     size_t load(StoredRecord* out, size_t capacity) override;
     bool setEnabled(bool enabled);
     bool enabled() const { return enabled_; }
     bool healthy() const { return healthy_; }
     uint8_t depth() const { return count_; }
 private:
-    bool commit(bool enabled, bool drop, const StoredRecord* add);
+    bool commit(bool enabled, uint8_t drop, const StoredRecord* add);
     DeliveryFlash& flash_;
     StoredRecord records_[kPayloadQueueDepth]{};
     uint32_t serial_ = 0, generation_ = 0;

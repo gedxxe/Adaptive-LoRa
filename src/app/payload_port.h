@@ -73,7 +73,7 @@ private:
         bool backlog = false;
         explicit operator bool() const { return bytes; }
     };
-    Candidate candidate(bool newest) const;
+    Candidate candidate() const;
     void startAttempt(uint32_t token);
     void endAttempt(uint32_t token, PayloadResult result);
     uint8_t spanHint(uint64_t frameUs) const;

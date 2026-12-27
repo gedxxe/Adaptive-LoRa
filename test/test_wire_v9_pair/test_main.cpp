@@ -23,6 +23,7 @@ struct MulticlientLinkTestAccess {
     static uint64_t firstSlotStart(const MulticlientLink& link) { return link.slotStart_; }
     static uint64_t reference(const MulticlientLink& link) { return link.anchorStart_; }
     static void confirmAnchor(MulticlientLink& link) { link.confirmed_ = true; }
+    static bool confirmed(const MulticlientLink& link) { return link.confirmed_; }
     static const demand_schedule::Link& dataLink(const MulticlientLink& link, uint16_t position) { return link.peers_[position].link; }
     static bool spare(const MulticlientLink& link) { return link.spare_; }
 };
@@ -167,7 +168,9 @@ void beacon_order_survives_losing_the_radio_anchor() {
         clock.deliver(7, start);
         const auto duplicate = clock.last;
         uint64_t at = start + kBeaconAnchorLifetimeUs + 1000000;
+        const uint32_t next = restart ? 7 + 3 * v9::kMinFrames : 8;
         if (restart) {
+            MulticlientLinkTestAccess::confirmAnchor(*client.link);
             client.radio = FakeRadioTransport{};
             client.link->radioRestarted();
             at = start + 2 * kAdaptivePeriodUs;
@@ -177,8 +180,10 @@ void beacon_order_survives_losing_the_radio_anchor() {
         const auto authenticated = client.link->telemetry().authenticated;
         clock.receive(duplicate, at + 1000);
         TEST_ASSERT_EQUAL_UINT32(authenticated, client.link->telemetry().authenticated);
-        clock.deliver(8, at + kAdaptivePeriodUs);
-        TEST_ASSERT_EQUAL_UINT32(8, client.link->telemetry().frame);
+        clock.deliver(next, at + kAdaptivePeriodUs);
+        TEST_ASSERT_EQUAL_UINT32(next, client.link->telemetry().frame);
+        // The clock runs on during a radio restart, so the session stays confirmed.
+        TEST_ASSERT_EQUAL(restart, MulticlientLinkTestAccess::confirmed(*client.link));
     }
 }
 

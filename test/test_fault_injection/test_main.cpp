@@ -59,13 +59,14 @@ struct CheckedStore final : RecordStore {
     MemoryRecordStore inner;
     const DurableApp* app = nullptr;
     uint16_t client = 0;
-    bool append(const StoredRecord& r) override { return inner.append(r); }
-    bool popFront() override {
-        TEST_ASSERT_FALSE(inner.records.empty());
-        const auto& head = inner.records.front();
-        TEST_ASSERT_TRUE_MESSAGE(app->stored.count(DurableApp::Key{client, head.stream, head.sequence}),
-                                 "False ACK: a record left the Client store before the Gateway stored it");
-        return inner.popFront();
+    bool update(uint8_t drop, const StoredRecord* add) override {
+        for (size_t i = 0; i < inner.records.size(); ++i) {
+            const auto& r = inner.records[i];
+            if ((drop >> i) & 1u)
+                TEST_ASSERT_TRUE_MESSAGE(app->stored.count(DurableApp::Key{client, r.stream, r.sequence}),
+                                         "False ACK: a record left the Client store before the Gateway stored it");
+        }
+        return inner.update(drop, add);
     }
     size_t load(StoredRecord* out, size_t capacity) override { return inner.load(out, capacity); }
 };
@@ -283,7 +284,7 @@ void gateway_reset_before_the_ack_is_absorbed_by_the_record_id() {
     fleet.assertAllStored();
 }
 
-void lost_ack_and_two_restarts_deliver_newest_first_and_drain_in_order() {
+void lost_ack_and_two_restarts_deliver_newest_first_and_drain_the_store() {
     Fleet fleet(1);
     bool cut = true;
     bool dropped = false;
@@ -309,14 +310,10 @@ void lost_ack_and_two_restarts_deliver_newest_first_and_drain_in_order() {
     TEST_ASSERT_EQUAL_UINT(2, fleet.queues[0].depth());
     cut = false;
     const auto deadline = fleet.net.now + 12 * uint64_t(kAdaptivePeriodUs);
-    // Flash gives up its oldest record first, so the confirmed newer record waits behind it.
-    while (fleet.net.now < deadline && !fleet.stores[0].inner.pops) fleet.net.tick();
-    TEST_ASSERT_EQUAL_UINT(1, fleet.stores[0].inner.pops);
+    while (fleet.net.now < deadline && fleet.queues[0].depth()) fleet.net.tick();
+    TEST_ASSERT_EQUAL_UINT(0, fleet.stores[0].inner.records.size());
     TEST_ASSERT_GREATER_THAN_UINT(offered, fleet.app.duplicateOffers);
     TEST_ASSERT_EQUAL_UINT(1, fleet.app.stored.count(firstKey));
-    TEST_ASSERT_EQUAL_UINT16(second.sequence, fleet.stores[0].inner.records.front().sequence);
-    fleet.net.runFrames(8);
-    TEST_ASSERT_EQUAL_UINT(2, fleet.stores[0].inner.pops);
     TEST_ASSERT_EQUAL_UINT(1, fleet.app.stored.count(secondKey));
     fleet.assertAllStored();
 }
@@ -709,7 +706,7 @@ int main() {
     RUN_TEST(late_events_never_produce_a_false_ack);
     RUN_TEST(replayed_packets_are_never_delivered);
     RUN_TEST(gateway_reset_before_the_ack_is_absorbed_by_the_record_id);
-    RUN_TEST(lost_ack_and_two_restarts_deliver_newest_first_and_drain_in_order);
+    RUN_TEST(lost_ack_and_two_restarts_deliver_newest_first_and_drain_the_store);
     RUN_TEST(repeated_brownouts_lose_nothing_durable);
     RUN_TEST(long_randomized_stress_keeps_every_invariant);
     RUN_TEST(soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning);

@@ -2,16 +2,20 @@
 #include "record_filter.h"
 
 namespace adaptive_lora {
-RecordFilter::Verdict RecordFilter::judge(const Window& window, uint16_t sequence) {
+RecordFilter::Verdict RecordFilter::judge(const Window& window, const Window& passed, uint16_t sequence) {
     const uint16_t behind = uint16_t(window.highest - sequence);
-    if (behind >= kRecordWindow) return Verdict::NEW;
+    if (behind >= kRecordWindow) {
+        const uint16_t before = uint16_t(passed.highest - sequence);
+        return passed.stream == window.stream && before < kRecordWindow && ((passed.seen >> before) & 1u) ?
+            Verdict::DUPLICATE : Verdict::NEW;
+    }
     return (window.seen >> behind) & 1u ? Verdict::DUPLICATE : Verdict::NEW;
 }
 
 RecordFilter::Verdict RecordFilter::check(uint16_t position, uint32_t stream, uint16_t sequence) const {
     if (position >= multiclient::kPopulationLimit || !stream) return Verdict::STALE;
-    if (current_[position].stream == stream) return judge(current_[position], sequence);
-    if (previous_[position].stream == stream) return judge(previous_[position], sequence);
+    if (current_[position].stream == stream) return judge(current_[position], passed_[position], sequence);
+    if (previous_[position].stream == stream) return judge(previous_[position], passed_[position], sequence);
     return Verdict::NEW;  // A stream the Gateway has not accepted from, or one older than two.
 }
 
@@ -25,13 +29,20 @@ void RecordFilter::accept(uint16_t position, uint32_t stream, uint16_t sequence)
         current_[position] = Window{stream, sequence, 1u};
         return;
     }
+    auto& passed = passed_[position];
+    if (uint16_t(window->highest - sequence) >= kRecordWindow && uint16_t(sequence - window->highest) >= 0x8000) {
+        // Backfill past the window, such as the records that waited through an outage.
+        if (passed.stream != stream) passed = Window{stream, sequence, 1u};
+        window = &passed;
+    }
     const uint16_t behind = uint16_t(window->highest - sequence);
     if (behind < kRecordWindow) {
         window->seen |= uint64_t{1} << behind;
         return;
     }
     const uint16_t ahead = uint16_t(sequence - window->highest);
-    if (ahead >= 0x8000) return;  // Backfill past the duplicate window.
+    if (ahead >= 0x8000) return;
+    if (ahead >= kRecordWindow && window != &passed) passed = *window;
     window->seen = ahead < kRecordWindow ? (window->seen << ahead) | 1u : 1u;
     window->highest = sequence;
 }
@@ -39,6 +50,7 @@ void RecordFilter::accept(uint16_t position, uint32_t stream, uint16_t sequence)
 void RecordFilter::clear() {
     for (auto& w : current_) w = Window{};
     for (auto& w : previous_) w = Window{};
+    for (auto& w : passed_) w = Window{};
 }
 
 SinkResult RecordSink::deliver(void* self, const PayloadDelivery& packet) {

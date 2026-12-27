@@ -35,23 +35,26 @@ struct StoredRecord {
     uint8_t bytes[multiclient::kMaxData]{};
 };
 
-// Durable FIFO for STORE_AND_FORWARD, supplied by the application (FRAM, an
+// Durable list for STORE_AND_FORWARD, supplied by the application (FRAM, an
 // SD card, a host link). The queue never writes NVS: the firmware rules
 // forbid per-sample NVS writes. Contract:
-// - append and popFront are atomic across power loss: after a reset the
-//   store holds the state before or after the call, never a mix.
-// - Both return true only once the change is durable.
-// - A false return leaves the FIFO unchanged. Resolve an uncertain outcome
-//   before returning; a retry must still address the same record.
+// - update removes record i for each bit i of drop, then appends add. The
+//   whole change is atomic across power loss: after a reset the store holds
+//   the state before or after the call, never a mix.
+// - It returns true only once the change is durable.
+// - A false return leaves the list unchanged. Resolve an uncertain outcome
+//   before returning; a retry must still address the same records.
 // - load copies min(backlog, capacity) records in append order. It may
 //   return the copied count or the total backlog. Never write beyond the
 //   supplied buffer. Startup asks for one extra record to detect overflow.
 // - The store bounds itself and refuses an append when it is full.
+static_assert(kPayloadQueueDepth <= 8, "RecordStore::update names the records in one byte");
 class RecordStore {
 public:
     virtual ~RecordStore() = default;
-    virtual bool append(const StoredRecord& record) = 0;
-    virtual bool popFront() = 0;
+    virtual bool update(uint8_t drop, const StoredRecord* add) = 0;
+    bool append(const StoredRecord& record) { return update(0, &record); }
+    bool popFront() { return update(1, nullptr); }
     virtual size_t load(StoredRecord* records, size_t capacity) = 0;
 };
 
@@ -116,8 +119,8 @@ public:
     // microseconds to retry a failed durable removal after one frame period.
     // Pass false outside a write window to hand off RAM records only.
     void pump(PayloadPort& port, uint64_t now = 0, bool allowStoreWrite = true);
-    // Attach for direct slot-time reads. Only this call may pop the durable
-    // prefix; resolving a later record never rewrites the store.
+    // Attach for direct slot-time reads, and remove every settled record from
+    // the store in one write. submit() does the same with the write of its record.
     void serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreWrite);
 
     uint8_t depth() const { return count_; }
@@ -133,13 +136,15 @@ public:
 private:
     enum class Removal : uint8_t { NONE, DELIVERED, NOT_ADMITTED, SUPERSEDED, EXPIRED };
     friend class PayloadPort;
-    PayloadPort::Candidate candidate(bool newest) const;
+    PayloadPort::Candidate candidate() const;
     void startAttempt(uint32_t token);
     void endAttempt(uint32_t token, PayloadResult result);
     void countRemoval(Removal reason);
     // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
     void removeAt(uint8_t index);
+    uint8_t settledRecords() const;
+    void forget(uint8_t settled);
     void settlePort(PayloadPort& port);
     void removeSettled(uint64_t now, bool allowStoreWrite);
     bool canHandOff() const;

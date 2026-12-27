@@ -7,8 +7,8 @@ bool PayloadPort::pending() const {
     return queue_ ? queue_->depth() != 0 : pending_;
 }
 
-PayloadPort::Candidate PayloadPort::candidate(bool newest) const {
-    if (queue_) return queue_->candidate(newest);
+PayloadPort::Candidate PayloadPort::candidate() const {
+    if (queue_) return queue_->candidate();
     if (!pending_ || committed_) return {};
     return {bytes_, revision_, size_, backlog_};
 }
@@ -159,8 +159,12 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
         removeAt(0);
         ++counters_.superseded;
     }
+    // Settled records leave the store with the write of this one.
+    const uint8_t settled = settledRecords();
+    uint8_t held = count_;
+    for (uint8_t i = 0; i < count_; ++i) held -= (settled >> i) & 1u;
     // LATEST_VALUE holds the in-flight sample and one waiting value at most.
-    if ((settings_.policy != QueuePolicy::LATEST_VALUE || spanMode_) && count_ >= settings_.capacity) {
+    if ((settings_.policy != QueuePolicy::LATEST_VALUE || spanMode_) && held >= settings_.capacity) {
         if (settings_.overflow == OverflowRule::REJECT_NEW || durable()) {
             ++counters_.rejectedFull;
             return SubmitResult::QUEUE_FULL;
@@ -179,9 +183,12 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
         removeAt(victim);
         ++counters_.evicted;
     }
-    if (durable() && !store_->append(record)) {
-        ++counters_.storeFailed;
-        return SubmitResult::STORE_FAILED;
+    if (durable()) {
+        if (!store_->update(settled, &record)) {
+            ++counters_.storeFailed;
+            return SubmitResult::STORE_FAILED;
+        }
+        forget(settled);
     }
     put(count_, record, now);
     numbers_.use();
@@ -302,12 +309,13 @@ void PayloadQueue::removeAt(uint8_t index) {
     --count_;
 }
 
-PayloadPort::Candidate PayloadQueue::candidate(bool newest) const {
+// The newest record, then the oldest that does not wait for its ACK.
+PayloadPort::Candidate PayloadQueue::candidate() const {
     uint8_t index = count_;
     unsigned ready = 0;
     for (uint8_t i = 0; i < count_; ++i) {
         if (sentInSpan_[i] || settled_[i] != Removal::NONE) continue;
-        if (index == count_ || newest) index = i;
+        if (index == count_ || i + 1 == count_) index = i;
         ++ready;
     }
     if (!ready) return {};
@@ -368,15 +376,29 @@ void PayloadQueue::serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreW
         spanMode_ = true;
         port.queue_ = this;
     }
-    if (!durable() || !count_ || settled_[0] == Removal::NONE || !allowStoreWrite || now < retryRemovalAt_) return;
-    if (!store_->popFront()) {
+    const uint8_t settled = settledRecords();
+    if (!settled || !allowStoreWrite || now < retryRemovalAt_) return;
+    if (!store_->update(settled, nullptr)) {
         ++counters_.storeErrors;
         retryRemovalAt_ = now + beacon_frame::v9::kFrameUs;
         return;
     }
-    countRemoval(settled_[0]);
-    removeAt(0);
+    forget(settled);
     retryRemovalAt_ = 0;
+}
+
+uint8_t PayloadQueue::settledRecords() const {
+    uint8_t mask = 0;
+    for (uint8_t i = 0; i < count_; ++i) if (settled_[i] != Removal::NONE) mask |= uint8_t(1u << i);
+    return mask;
+}
+
+void PayloadQueue::forget(uint8_t settled) {
+    for (uint8_t i = kPayloadQueueDepth; i-- > 0;) {
+        if (!((settled >> i) & 1u)) continue;
+        countRemoval(settled_[i]);
+        removeAt(i);
+    }
 }
 
 uint64_t PayloadQueue::oldestAgeUs(uint64_t now) const {

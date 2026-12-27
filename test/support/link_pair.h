@@ -25,7 +25,7 @@ struct PayloadPortTestAccess {
     static uint8_t size(const PayloadPort& port) { return port.size_; }
     static void commit(PayloadPort& port) { port.committed_ = true; }
     static void uncommit(PayloadPort& port) { port.committed_ = false; }
-    static auto candidate(PayloadPort& port, bool newest) { return port.candidate(newest); }
+    static auto candidate(PayloadPort& port) { return port.candidate(); }
     static void start(PayloadPort& port, uint32_t token) { port.startAttempt(token); }
     static void end(PayloadPort& port, uint32_t token, PayloadResult result) { port.endAttempt(token, result); }
 };

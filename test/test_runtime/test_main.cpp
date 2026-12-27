@@ -175,20 +175,19 @@ void record_numbers_count_samples_not_submit_calls() {
         step(held + 20);
         if (workload == Workload::APPLICATION) device.runtime.skipSample();
         // Release the waiting samples, then read the number of the next one.
-        for (unsigned i = 0; i < held; ++i) {
-            TEST_ASSERT_TRUE(port.pending());
-            const auto oldest = PayloadPortTestAccess::candidate(port, false);
-            TEST_ASSERT_TRUE(bool(oldest));
-            TEST_ASSERT_EQUAL_UINT16(i + (durable ? 0 : 20), get16(oldest.bytes + 4));
-            PayloadPortTestAccess::start(port, oldest.token);
-            PayloadPortTestAccess::end(port, oldest.token, PayloadResult::ACCEPTED);
+        std::set<uint16_t> numbers;
+        while (const auto record = PayloadPortTestAccess::candidate(port)) {
+            TEST_ASSERT_TRUE(numbers.insert(get16(record.bytes + 4)).second);
+            PayloadPortTestAccess::start(port, record.token);
+            PayloadPortTestAccess::end(port, record.token, PayloadResult::ACCEPTED);
             if (durable) device.runtime.loop();
         }
-        step(2);
+        for (unsigned i = 0; i < held; ++i) TEST_ASSERT_EQUAL_UINT(1, numbers.count(uint16_t(i + (durable ? 0 : 20))));
+        step(1);
         TEST_ASSERT_TRUE(port.pending());
-        const auto oldest = PayloadPortTestAccess::candidate(port, false);
-        TEST_ASSERT_TRUE(bool(oldest));
-        const auto next = get16(oldest.bytes + 4);
+        const auto record = PayloadPortTestAccess::candidate(port);
+        TEST_ASSERT_TRUE(bool(record));
+        const auto next = get16(record.bytes + 4);
         if (workload == Workload::APPLICATION) TEST_ASSERT_EQUAL_UINT16(held + (durable ? 1 : 21), next);
         else TEST_ASSERT_TRUE(next >= held + 19);
     }

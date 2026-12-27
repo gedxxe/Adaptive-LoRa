@@ -8,6 +8,7 @@
 #include <unity.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <deque>
 #include <map>
 #include <memory>
@@ -274,7 +275,7 @@ private:
             ++refused;
         } else TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(result));
         board.runtime->setNextSampleAt(board.local(next));
-        ++source.generated;
+        if (source.next >= s_.warmup * kSecond) ++source.generated;
         source.next = next;
     }
 
@@ -285,7 +286,8 @@ private:
         TEST_ASSERT_EQUAL_UINT16(packet.source, get16(packet.bytes));
         auto& source = bench.sources_.at(client);
         const auto made = get32(packet.bytes + 2);
-        if (!source.delivered.insert(made).second) return SinkResult::DUPLICATE;  // After a Gateway reset only.
+        if (!bench.seen_[client].insert(made).second) return SinkResult::DUPLICATE;  // After a Gateway reset only.
+        if (made * 1000ull >= bench.s_.warmup * kSecond) source.delivered.insert(made);
         bench.advanceAge(source, bench.now_);
         source.newest = std::max<uint64_t>(source.newest, made * 1000ull);
         return SinkResult::ACCEPTED;
@@ -358,6 +360,7 @@ private:
     std::vector<std::unique_ptr<Board>> boards_;
     std::map<uint16_t, Source> sources_;
     std::vector<Packet> air_;
+    std::map<uint16_t, std::set<uint32_t>> seen_;
     std::set<std::vector<uint8_t>> nonces_;
     std::map<size_t, std::vector<std::pair<uint64_t, uint32_t>>> airtime_;
 };
@@ -417,12 +420,35 @@ void no_limit_uses_the_shortest_span() {
     TEST_ASSERT_TRUE(bench.age() < 0.75);  // Half a period is the age of a source that is heard at once.
     TEST_ASSERT_GREATER_THAN_UINT(100, bench.beacons);
 }
+
+// tools/compare_bench_model.py runs the same scenario here and in the experiment engine.
+void scenario_from_the_environment(const char* text) {
+    Settings s;
+    unsigned registered = 0, live = 0, seconds = 0, warmup = 0, period = 0, duty = 0, seed = 0;
+    TEST_ASSERT_EQUAL_INT(8, std::sscanf(text, "%u,%u,%u,%u,%u,%lf,%u,%u", &registered, &live, &seconds, &warmup, &period,
+                                         &s.beaconLoss, &duty, &seed));
+    s.registered = uint16_t(registered);
+    s.live = uint16_t(live);
+    s.seconds = seconds;
+    s.warmup = warmup;
+    s.periods = {period};
+    s.duty = duty;
+    s.seed = seed;
+    s.durable = true;  // As in the study: a full queue refuses the new record.
+    Bench bench(s);
+    bench.run();
+    bench.report("scenario");
+}
 }  // namespace
 
 void setUp() { Serial.reset(); host_clock::set(0); }
 void tearDown() {}
 
 int main() {
+    if (const char* scenario = std::getenv("ADAPTIVE_LORA_BENCH_SCENARIO")) {
+        scenario_from_the_environment(scenario);
+        return 0;
+    }
     UNITY_BEGIN();
     RUN_TEST(two_boards_deliver_each_record_once);
     RUN_TEST(clocks_that_differ_by_40_ppm_stay_inside_the_slots);

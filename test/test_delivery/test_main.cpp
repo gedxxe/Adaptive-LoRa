@@ -772,8 +772,7 @@ struct RestoreStore final : RecordStore {
     bool reportsTotal;
 
     explicit RestoreStore(bool total) : reportsTotal(total) {}
-    bool append(const StoredRecord& record) override { return fifo.append(record); }
-    bool popFront() override { return fifo.popFront(); }
+    bool update(uint8_t drop, const StoredRecord* add) override { return fifo.update(drop, add); }
     size_t load(StoredRecord* out, size_t capacity) override {
         const size_t total = fifo.load(out, capacity);
         return reportsTotal ? total : std::min(total, capacity);
@@ -1019,8 +1018,7 @@ void queue_head_recovers_after_half_a_sequence_range_is_skipped() {
         TEST_ASSERT_EQUAL_UINT16(durable ? RecordNumbers::kMaxSkipped + 1 : 32768, head);
         TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, stream, head)));
         filter.accept(0, stream, head);
-        const auto expected = durable ? RecordFilter::Verdict::DUPLICATE : RecordFilter::Verdict::NEW;
-        TEST_ASSERT_EQUAL_INT(int(expected), int(filter.check(0, stream, head)));
+        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, stream, head)));
     }
 }
 
@@ -1031,14 +1029,31 @@ void record_filter_accepts_backfill_without_moving_the_window() {
     filter.accept(0, 1, 37);
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 37)));
     filter.accept(0, 1, 36);
-    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, 36)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 36)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, 35)));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 100)));
     filter.accept(0, 1, 32768);
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 32768)));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 2, 999)));
 }
 
-void span_queue_retires_acks_in_flash_order() {
+// After an outage the newest record comes first and is far ahead of the records that waited.
+void records_of_an_outage_arrive_once() {
+    RecordFilter filter;
+    filter.accept(0, 1, 9);
+    filter.accept(0, 1, 10);
+    filter.accept(0, 1, 2000);
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 10)));
+    for (uint16_t sequence = 11; sequence < 18; ++sequence) {
+        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, sequence)));
+        filter.accept(0, 1, sequence);
+        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, sequence)));
+    }
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 2000)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 2, 11)));
+}
+
+void span_queue_removes_every_acked_record_with_one_write() {
     PayloadQueue queue;
     MemoryRecordStore store;
     PayloadPort port;
@@ -1047,28 +1062,42 @@ void span_queue_retires_acks_in_flash_order() {
     queue.serviceSpan(port, 0, false);
     for (const auto value : {11, 22, 33})
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, uint8_t(value))));
-    const auto newest = PayloadPortTestAccess::candidate(port, true);
+    const auto newest = PayloadPortTestAccess::candidate(port);
     TEST_ASSERT_EQUAL_UINT8(33, newest.bytes[kRecordHeaderBytes]);
     TEST_ASSERT_TRUE(newest.backlog);
     PayloadPortTestAccess::start(port, newest.token);
-    const auto oldest = PayloadPortTestAccess::candidate(port, false);
+    const auto oldest = PayloadPortTestAccess::candidate(port);
     TEST_ASSERT_EQUAL_UINT8(11, oldest.bytes[kRecordHeaderBytes]);
     PayloadPortTestAccess::start(port, oldest.token);
-    const auto second = PayloadPortTestAccess::candidate(port, false);
+    const auto second = PayloadPortTestAccess::candidate(port);
     TEST_ASSERT_EQUAL_UINT8(22, second.bytes[kRecordHeaderBytes]);
     TEST_ASSERT_FALSE(second.backlog);
     PayloadPortTestAccess::start(port, second.token);
-    TEST_ASSERT_FALSE(bool(PayloadPortTestAccess::candidate(port, false)));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 44)));
+    const auto later = PayloadPortTestAccess::candidate(port);
+    TEST_ASSERT_EQUAL_UINT8(44, later.bytes[kRecordHeaderBytes]);
+    PayloadPortTestAccess::start(port, later.token);
+    TEST_ASSERT_FALSE(bool(PayloadPortTestAccess::candidate(port)));
     PayloadPortTestAccess::end(port, second.token, PayloadResult::ACCEPTED);
     PayloadPortTestAccess::end(port, newest.token, PayloadResult::ACCEPTED);
+    PayloadPortTestAccess::end(port, later.token, PayloadResult::ACCEPTED);
     queue.serviceSpan(port, 1, true);
-    TEST_ASSERT_EQUAL_UINT8(3, queue.depth());
+    // The oldest still waits for its ACK. The records behind it leave the store in one write.
+    TEST_ASSERT_EQUAL_UINT8(1, queue.depth());
+    TEST_ASSERT_EQUAL_UINT(1, store.pops);
+    TEST_ASSERT_EQUAL_UINT16(0, store.records.front().sequence);
+    for (const auto value : {55, 66, 77})
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, uint8_t(value))));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(queue, 88)));
     PayloadPortTestAccess::end(port, oldest.token, PayloadResult::ACCEPTED);
     queue.serviceSpan(port, 2, false);
-    TEST_ASSERT_EQUAL_UINT8(3, queue.depth());
-    for (unsigned i = 0; i < 3; ++i) queue.serviceSpan(port, 3 + i, true);
-    TEST_ASSERT_EQUAL_UINT8(0, queue.depth());
-    TEST_ASSERT_EQUAL_UINT32(3, queue.counters().delivered);
+    TEST_ASSERT_EQUAL_UINT8(4, queue.depth());
+    // The next record takes the place of the settled one, again with one write.
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 88)));
+    TEST_ASSERT_EQUAL_UINT8(4, queue.depth());
+    TEST_ASSERT_EQUAL_UINT(4, store.records.size());
+    TEST_ASSERT_EQUAL_UINT8(88, store.records.back().bytes[kRecordHeaderBytes]);
+    TEST_ASSERT_EQUAL_UINT32(4, queue.counters().delivered);
     assertAccounting(queue);
 }
 
@@ -1269,8 +1298,8 @@ void store_and_forward_record_is_delivered_once_across_a_client_reset() {
 
 void flash_commit_faults_recover_only_complete_snapshots() {
     // Test cut body, cut marker and a fully written marker whose driver
-    // returned an error. Test append and the destructive pop path.
-    for (bool pop : {false, true}) {
+    // returned an error. Test append, the destructive pop path, and both in one write.
+    for (const bool swap : {false, true}) for (const bool pop : {false, true}) {
         for (unsigned cut : {0u, 1u, 2u, 3u}) {
             MemoryDeliveryFlash flash;
             FlashRecordStore store(flash);
@@ -1282,11 +1311,20 @@ void flash_commit_faults_recover_only_complete_snapshots() {
             if (pop) TEST_ASSERT_TRUE(store.append(b));
             flash.cutWrite = flash.writes + (cut == 0 ? 1 : 2);
             flash.writePrefix = cut == 0 ? 20 : cut == 3 ? 4 : cut;
-            const bool committed = pop ? store.popFront() : store.append(b);
+            StoredRecord c;
+            c.stream = 99;
+            c.sequence = 2;
+            const bool committed = swap ? store.update(1, &c) : pop ? store.popFront() : store.append(b);
             TEST_ASSERT_EQUAL(cut == 3, committed);
             FlashRecordStore rebooted(flash);
             TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
             StoredRecord records[2];
+            if (swap) {
+                TEST_ASSERT_EQUAL_UINT(pop ? 2 : 1, rebooted.load(records, 2));
+                TEST_ASSERT_EQUAL_UINT16(!committed ? 0 : pop ? 1 : 2, records[0].sequence);
+                if (pop) TEST_ASSERT_EQUAL_UINT16(committed ? 2 : 1, records[1].sequence);
+                continue;
+            }
             TEST_ASSERT_EQUAL_UINT(committed == pop ? 1 : 2, rebooted.load(records, 2));
             TEST_ASSERT_EQUAL_UINT16(pop && committed ? 1 : 0, records[0].sequence);
             if (committed != pop) TEST_ASSERT_EQUAL_UINT16(1, records[1].sequence);
@@ -1384,7 +1422,7 @@ void resource_report_host_only() {
                 unsigned(sizeof(PayloadQueue)), unsigned(sizeof(RecordFilter)), unsigned(sizeof(RecordSink)),
                 unsigned(sizeof(RestartGuard)), unsigned(sizeof(RadioSupervisor)), unsigned(sizeof(MulticlientLink)),
                 unsigned(sizeof(MulticlientTelemetry)));
-    TEST_ASSERT_TRUE(sizeof(RecordFilter) <= 2u * kPopulationLimit * 16u);
+    TEST_ASSERT_TRUE(sizeof(RecordFilter) <= 3u * kPopulationLimit * 16u);
     TEST_ASSERT_TRUE(sizeof(PayloadQueue) <= 800u);
     constexpr unsigned kRounds = 200000;
     PayloadQueue q;
@@ -1462,7 +1500,8 @@ int main() {
     RUN_TEST(record_filter_detects_duplicates_across_the_sequence_wrap);
     RUN_TEST(queue_head_recovers_after_half_a_sequence_range_is_skipped);
     RUN_TEST(record_filter_accepts_backfill_without_moving_the_window);
-    RUN_TEST(span_queue_retires_acks_in_flash_order);
+    RUN_TEST(records_of_an_outage_arrive_once);
+    RUN_TEST(span_queue_removes_every_acked_record_with_one_write);
     RUN_TEST(record_filter_keeps_the_previous_stream_after_a_client_restart);
     RUN_TEST(record_sink_strips_the_header_and_delivers_once);
     RUN_TEST(missed_beacons_keep_the_latest_sample_for_a_later_turn);

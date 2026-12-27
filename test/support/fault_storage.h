@@ -130,18 +130,16 @@ public:
     bool failNextAppend = false, failNextPop = false;
     unsigned appends = 0, pops = 0;
 
-    bool append(const StoredRecord& record) override {
-        if (failNextAppend) { failNextAppend = false; return false; }
-        if (records.size() >= limit) return false;
-        records.push_back(record);
-        ++appends;
-        return true;
-    }
-    bool popFront() override {
-        if (failNextPop) { failNextPop = false; return false; }
-        if (records.empty()) return false;
-        records.pop_front();
-        ++pops;
+    bool update(uint8_t drop, const StoredRecord* add) override {
+        if (add && failNextAppend) { failNextAppend = false; return false; }
+        if (!add && failNextPop) { failNextPop = false; return false; }
+        std::deque<StoredRecord> next;
+        for (size_t i = 0; i < records.size(); ++i) if (!((drop >> i) & 1u)) next.push_back(records[i]);
+        if ((drop >> records.size()) || (!drop && !add) || (add && next.size() >= limit)) return false;
+        if (add) next.push_back(*add);
+        records.swap(next);
+        appends += add != nullptr;
+        pops += drop != 0;
         return true;
     }
     size_t load(StoredRecord* out, size_t capacity) override {
