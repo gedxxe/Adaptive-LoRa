@@ -281,41 +281,45 @@ void FirmwareRuntime::reportHealth(uint64_t now, bool full) {
     if (link_ && formatDelivery(line, sizeof(line), in.link, in.gateway)) log_.text(line);
     if (queue_ && formatQueue(line, sizeof(line), *queue_, now)) log_.text(line);
 }
+// One line for each loop, and only into an empty log queue: the list is longer than the queue.
+void FirmwareRuntime::printHelp() {
+    if (!helpLine_ || !log_.empty()) return;
+    constexpr unsigned kProfiles = sizeof(regulatory::kProfiles) / sizeof(regulatory::kProfiles[0]);
+    const unsigned line = helpLine_++;
+    char text[96];
+    const auto range = [&](const char* key, long low, long high) {
+        std::snprintf(text, sizeof(text), "command=config set %s <%ld..%ld>", key, low, high);
+        log_.text(text);
+    };
+    switch (line) {
+        case 1: log_.text("command=help|status|health|config show|config save|reboot"); return;
+        case 2: log_.text("command=config set role gateway|client"); return;
+        case 3: range("network-id", 1, kMaxNetworkId); return;
+        case 4: range("node-id", 1, kMaxNodeId); return;
+        case 5: range("gateway-id", 1, kMaxNodeId); return;
+        case 6: range("hello-interval-ms", kMinHelloIntervalMs, kMaxHelloIntervalMs); return;
+        case 7: range("frequency-khz", board::minFrequencyKhz, board::maxFrequencyKhz); return;
+        case 8: range("tx-power-dbm", board::minTxPowerDbm, board::maxTxPowerDbm); return;
+        case 9: range("payload-bytes", 1, multiclient::kMaxData); return;
+        case 10: log_.text("command=config set workload application|synthetic"); return;
+        case 11: log_.text("command=config set antenna-gain-dbi <-10.0..30.0>"); return;
+        case 12: log_.text("command=config set feeder-loss-db <0.0..30.0>"); return;
+        case 13: log_.text("command=config set band-filter none|fitted"); return;
+        case 14: log_.text("command=probe (queue one synthetic report on the Client)"); return;
+        default: break;
+    }
+    const unsigned profile = line - 15;
+    if (profile < kProfiles) {
+        std::snprintf(text, sizeof(text), "command=config set rf-profile %s", regulatory::kProfiles[profile].name);
+        log_.text(text);
+        return;
+    }
+    helpLine_ = 0;
+    if (delivery_) log_.text("command=delivery on|off (drains queued samples, then reboots)");
+}
 void FirmwareRuntime::command(ConsoleAction action) {
     switch (action) {
-        case ConsoleAction::HELP: {
-            log_.text("command=help|status|health|config show|config save|reboot");
-            log_.text("command=config set role gateway|client");
-            char line[96];
-            std::snprintf(line, sizeof(line), "command=config set network-id <1..%u>", unsigned(kMaxNetworkId));
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set node-id <1..%u>", unsigned(kMaxNodeId));
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set gateway-id <1..%u>", unsigned(kMaxNodeId));
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set hello-interval-ms <%" PRIu32 "..%" PRIu32 ">",
-                          kMinHelloIntervalMs, kMaxHelloIntervalMs);
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set frequency-khz <%" PRIu32 "..%" PRIu32 ">",
-                          board::minFrequencyKhz, board::maxFrequencyKhz);
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set tx-power-dbm <%d..%d>",
-                          int(board::minTxPowerDbm), int(board::maxTxPowerDbm));
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set payload-bytes <1..%u>", unsigned(multiclient::kMaxData));
-            log_.text(line);
-            log_.text("command=config set workload application|synthetic");
-            for (const auto& profile : regulatory::kProfiles) {
-                std::snprintf(line, sizeof(line), "command=config set rf-profile %s", profile.name);
-                log_.text(line);
-            }
-            log_.text("command=config set antenna-gain-dbi <-10.0..30.0>");
-            log_.text("command=config set feeder-loss-db <0.0..30.0>");
-            log_.text("command=config set band-filter none|fitted");
-            log_.text("command=probe (queue one synthetic report on the Client)");
-            if (delivery_) log_.text("command=delivery on|off (drains queued samples, then reboots)");
-            break;
-        }
+        case ConsoleAction::HELP: helpLine_ = 1; break;
         case ConsoleAction::STATUS: status(); break;
         case ConsoleAction::HEALTH: reportHealth(static_cast<uint64_t>(esp_timer_get_time()), true); break;
         case ConsoleAction::DELIVERY_ON: deliveryMode(true); break;
@@ -518,6 +522,7 @@ void FirmwareRuntime::loop() {
         rebootStopped_ = true;
         rebootAt_ = micros() + kRebootSettleUs;
     }
+    printHelp();
     log_.drain();
     if (rebootStopped_ && deadlineReached(micros(), rebootAt_)) {
         ESP.restart();
