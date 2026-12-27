@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <Arduino.h>
+#include <esp_timer.h>
 #include <unity.h>
+#include "../support/link_pair.h"
 #include "../support/rf_test_site.h"
 #include "../support/secure_credentials.h"
+#include "app/health_report.h"
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::test::soak;
 namespace bf = beacon_frame;
+
+namespace adaptive_lora {
+struct MulticlientLinkTestAccess {
+    static uint64_t reference(const MulticlientLink& link) { return link.anchorStart_; }
+    static bool confirmed(const MulticlientLink& link) { return link.confirmed_; }
+};
+}
 
 namespace {
 DeviceConfig config(bool gateway) {
@@ -182,6 +193,58 @@ void revoked_or_wrong_key_cannot_open_data() {
     }
 }
 
+SinkResult acceptSample(void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }
+
+// RR7: a relay hides the original Beacons and delays each one by the most that
+// the Client accepts. The reference moves by the drift allowance of each frame.
+// The live Beacons are then early until the radio restart drops the anchor.
+void relayed_beacons_shift_the_reference_slowly_and_the_client_recovers() {
+    constexpr unsigned relayed = 120;
+    constexpr uint64_t step = beaconToleranceUs(kAdaptivePeriodUs) - kBeaconToleranceUs;
+    TEST_ASSERT_EQUAL_UINT64(1500, step);
+    adaptive_lora::test::LinkPair net(1, acceptSample, nullptr);
+    auto& link = *net.client().link;
+    const uint8_t sample[4]{1, 2, 3, 4};
+    const auto frame = [&] {
+        if (!net.client().port->pending()) net.client().port->submit(sample, sizeof(sample));
+        net.runFrames(1);
+    };
+    for (int i = 0; i < 5; ++i) frame();
+    TEST_ASSERT_TRUE(MulticlientLinkTestAccess::confirmed(link));
+    const auto first = link.telemetry().frame;
+    const auto stale = link.telemetry().staleBeacons;
+    const auto before = MulticlientLinkTestAccess::reference(link);
+
+    unsigned count = 0;
+    net.delay = [&](MessageType type, size_t to) -> uint64_t {
+        return type == MessageType::BEACON && to == 1 ? 78000 + step * count++ : 0;
+    };
+    for (unsigned i = 0; i < relayed; ++i) frame();
+    net.delay = nullptr;
+    const auto last = link.telemetry().frame;
+    TEST_ASSERT_EQUAL_UINT32(first + relayed, last);
+    TEST_ASSERT_EQUAL_UINT32(stale, link.telemetry().staleBeacons);
+    const auto shift = MulticlientLinkTestAccess::reference(link) - before - uint64_t(relayed) * kAdaptivePeriodUs;
+    // The simulated loop adds at most one tick.
+    TEST_ASSERT_LESS_OR_EQUAL_UINT64(relayed * step + net.tickUs, shift);
+    TEST_ASSERT_GREATER_THAN_UINT64(kBeaconToleranceUs, shift);
+
+    // The recovery rule of FirmwareRuntime.
+    const uint64_t end = net.now + 2 * uint64_t(kLinkLostPeriods) * kAdaptivePeriodUs;
+    unsigned restarts = 0;
+    while (link.telemetry().frame == last && net.now < end) {
+        if (!restarts && link.beaconsMissing(net.now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * kAdaptivePeriodUs)) {
+            link.radioRestarted();
+            ++restarts;
+        }
+        net.tick();
+    }
+    TEST_ASSERT_EQUAL_UINT(1, restarts);
+    TEST_ASSERT_EQUAL_UINT32(last + kLinkLostPeriods + 1, link.telemetry().frame);
+    const auto accepted = link.telemetry().accepted;
+    for (int i = 0; i < 3; ++i) frame();
+    TEST_ASSERT_GREATER_THAN_UINT32(accepted, link.telemetry().accepted);
+}
 }
 
 void setUp() {}
@@ -195,5 +258,6 @@ int main() {
     RUN_TEST(ack_binds_target_frame_count_slot_boot_record_and_confirmation_at_tx);
     RUN_TEST(wire_round_trip_and_authenticated_data_fields);
     RUN_TEST(revoked_or_wrong_key_cannot_open_data);
+    RUN_TEST(relayed_beacons_shift_the_reference_slowly_and_the_client_recovers);
     return UNITY_END();
 }
