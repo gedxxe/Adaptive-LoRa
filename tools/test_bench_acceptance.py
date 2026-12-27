@@ -13,7 +13,7 @@ import unittest
 
 from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, check, config_check, evaluate, gateway_frames,
                               instruments, known_repeats, main, peak_airtime, physical_airtime_evidence, reliability_checks,
-                              revisit_check, slot_checks, span_schedule_check, span_spacing, tx_events)
+                              revisit_check, slot_checks, span_launch_windows, span_schedule_check, span_spacing, tx_events)
 from capture_join import fields, main as join_main
 import model_span_frame as span
 from regional_profiles import NO_DUTY_LIMIT, PROFILES
@@ -44,6 +44,17 @@ class AcceptanceTests(unittest.TestCase):
         self.assertIn("Beacon dimensions or airtime", score(wrong_air).detail)
         wrong_open = [*lines[:2], lines[2].replace("slots=", "slots=1"), *lines[3:]]
         self.assertIn("open slot timing or identity", score(wrong_open).detail)
+
+        logs = {"gateway": [fields(line) for line in lines], "client": []}
+        transmissions = tx_events(logs, wire=9)
+        windows = {}
+        span_schedule_check(logs, transmissions, [2], (None, None), windows)
+        first = 10_000_000
+        starts = [(row, first + i * 2 * span.FRAME_US) for i, row in enumerate(transmissions["gateway"])]
+        data = {"event": "V9_DATA_TX", "session": "1", "frame_id": "5", "sequence": "1"}
+        edge = first + span.FRAME_US + span.frame.VERIFY_US + span.CLOCK_GUARD_US // 2
+        self.assertEqual("PASS", span_launch_windows([*starts, (data, edge)], windows).status)
+        self.assertEqual("FAIL", span_launch_windows([*starts, (data, edge - 40_000)], windows).status)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

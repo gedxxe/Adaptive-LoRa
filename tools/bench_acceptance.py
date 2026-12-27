@@ -309,12 +309,17 @@ def tx_events(logs, wire=8):
     transmissions = {}
     for name, events in logs.items():
         starts = []
+        session = None
         for row in events:
+            if row.get("event") == "BOOT":
+                session = None
+            elif wire == 9 and row.get("event") == "V9_BEACON_RX" and row.get("result") in {"accepted", "anchor_only"}:
+                session = row["boot_id"]
             if wire == 9 and row.get("event") == "V9_BEACON_TX" and row.get("result") == "sent":
                 require(name == "gateway", "Beacon sent by a Client")
                 starts.append(dict(row, sequence="0", toa_us=row["airtime_us"], sf=str(span.BEACON_SF)))
             elif row.get("event") in LAUNCH_US and row.get("result") == "started":
-                starts.append(row)
+                starts.append(dict(row, session=row.get("session", session)) if wire == 9 else row)
         for row in starts:
             if row["event"] == "V9_BEACON_TX" and row["result"] == "sent":
                 continue
@@ -352,7 +357,7 @@ def slot_checks(logs, transmissions, frames, timing_path):
     return serial, slots, probes
 
 
-def probe_checks(transmissions, timing_path):
+def probe_checks(transmissions, timing_path, digital_starts=None):
     if timing_path is None:
         return missing("tx_slots", "absolute slot proof needs the P3 per-TX probe CSV"), {}
     digital = {name: [] for name in transmissions}
@@ -377,6 +382,8 @@ def probe_checks(transmissions, timing_path):
         symbol_us = (1 << int(tx["sf"])) * 8  # BW125, SCHEDULED_LINK.md
         duration_errors += int(abs(end - start - nominal) > symbol_us + 1000)
         digital[name].append((start, end))
+        if digital_starts is not None:
+            digital_starts.append((tx, start))
         if "rf_start_us" in row:
             rf_start, rf_end = (nonnegative(row[key]) for key in RF_ENVELOPE_COLUMNS)
             require(start <= rf_start < end and rf_start < rf_end
@@ -481,7 +488,7 @@ def beacon_airtimes(row):
     return possible
 
 
-def span_schedule_check(logs, transmissions, nodes, rules):
+def span_schedule_check(logs, transmissions, nodes, rules, windows=None):
     rx, vacant, opens, beacons, _ = v9_gateway_events(logs["gateway"])
     table, open_rx, last, ceilings = defaultdict(list), defaultdict(Counter), {}, {}
     for row in (*rx.values(), *vacant.values()):
@@ -492,7 +499,7 @@ def span_schedule_check(logs, transmissions, nodes, rules):
             open_rx[key].update([int(row["slot"])])
     errors = Counter()
     complete = 0
-    final = next(reversed(beacons), None)
+    final_frame = {session: frame for session, frame in beacons}
     for key, beacon in beacons.items():
         session, frame_text = key
         frame = int(frame_text)
@@ -519,12 +526,17 @@ def span_schedule_check(logs, transmissions, nodes, rules):
                      and [int(row["slot"]) for row in rows] == list(range(count, count + len(rows))))
             errors["table slot identity"] += int(not valid)
             count += len(rows)
+            first = span.frame.VERIFY_US + (air if not offset else 0)
+            cursor = offset * span.FRAME_US + first
+            if valid and windows is not None:
+                for row, sf in zip(rows, sfs):
+                    windows[session, str(data_frame), row["slot"]] = (frame_text, cursor, FRAME_LAUNCH_US + span.CLOCK_GUARD_US)
+                    cursor += span.slot_us(ceiling, sf)
             if closed is None:
                 # Captures may stop during their last span.
-                errors["missing open summary"] += int(key != final)
+                errors["missing open summary"] += int(frame_text != final_frame[session])
                 continue
             closed_frames += 1
-            first = span.frame.VERIFY_US + (air if not offset else 0)
             room = span.OPEN_END_US - first - sum(span.slot_us(ceiling, sf) for sf in sfs)
             reserved = span.RESERVED * span.reserved_us(ceiling)
             expected = span.RESERVED + min(span.MAX_FRAME_SLOTS - span.RESERVED,
@@ -533,6 +545,15 @@ def span_schedule_check(logs, transmissions, nodes, rules):
             errors["open slot timing or identity"] += int(room < reserved or opened != expected
                 or closed["beacon_frame"] != frame_text or sum(open_slots.values()) != int(closed["authenticated"])
                 or any(n != 1 or not v9_open_slot_logged(slot, opened) for slot, n in open_slots.items()))
+            if windows is not None and opened == expected and room >= reserved:
+                regular = opened - span.RESERVED
+                cursor = offset * span.FRAME_US + span.OPEN_END_US - reserved - regular * span.slot_us(ceiling, span.OPEN_SF)
+                for index in range(opened):
+                    is_reserved = index >= regular
+                    slot = span.MAX_SLOTS + (span.MAX_FRAME_SLOTS - opened + index if is_reserved else index)
+                    guard = 2 * (span.CLOCK_GUARD_US + FRAME_LAUNCH_US) if is_reserved else span.CLOCK_GUARD_US
+                    windows[session, str(data_frame), str(slot)] = (frame_text, cursor, FRAME_LAUNCH_US + guard)
+                    cursor += span.reserved_us(ceiling) if is_reserved else span.slot_us(ceiling, span.OPEN_SF)
             complete += 1
         errors["span slot total"] += int(count > length or (closed_frames == frames and count != length))
     errors["rows outside captured spans"] += sum(int(key[0] in last and key[2] >= last[key[0]][0])
@@ -549,6 +570,30 @@ def span_schedule_check(logs, transmissions, nodes, rules):
     detail = ", ".join(f"{n} {kind}" for kind, n in errors.items() if n)
     return check("serial_schedule", bool(complete) and not detail,
                  f"{len(beacons)} Beacons, {complete} closed frames" + (f", {detail}" if detail else ""))
+
+
+def span_launch_windows(starts, windows):
+    anchors = {(tx["session"], tx["frame_id"]): edge for tx, edge in starts if tx["event"] == "V9_BEACON_TX"}
+    grid = defaultdict(list)
+    for (session, frame), edge in anchors.items():
+        grid[session].append(edge - int(frame) * span.FRAME_US)
+    off_grid = sum(max(edges) - min(edges) >= FRAME_LAUNCH_US for edges in grid.values())
+    checked = outside = 0
+    for tx, edge in starts:
+        if tx["event"] != "V9_DATA_TX":
+            continue
+        planned = windows.get((tx["session"], tx["frame_id"], tx["sequence"]))
+        if planned is None:
+            continue
+        beacon, offset, width = planned
+        anchor = anchors.get((tx["session"], beacon))
+        if anchor is not None:
+            checked += 1
+            outside += int(not anchor + offset <= edge < anchor + offset + width)
+    if not checked and not off_grid:
+        return missing("span_launch_windows", "common-clock Gateway Beacon and Client DATA probes are required")
+    return check("span_launch_windows", not outside and not off_grid,
+                 f"{outside}/{checked} DATA outside receiver windows, {off_grid} Gateway sessions outside launch grid")
 
 
 def span_airtime_checks(logs, transmissions, envelopes, profile_name):
@@ -617,8 +662,10 @@ def span_results(logs, joined, nodes, meta, timing_path, timebase_path):
     transmissions = tx_events(logs, wire=9)
     rules = access_rules(meta["rf_profile"], True)
     results = span_delivery_checks(logs["gateway"], joined, nodes)
-    results.append(span_schedule_check(logs, transmissions, nodes, rules))
-    slots, envelopes = probe_checks(transmissions, timing_path)
+    windows, starts = {}, []
+    results.append(span_schedule_check(logs, transmissions, nodes, rules, windows))
+    slots, envelopes = probe_checks(transmissions, timing_path, starts)
+    results.append(span_launch_windows(starts, windows))
     accounted, measured = span_airtime_checks(logs, transmissions, envelopes, meta["rf_profile"])
     if meta["evidence"] == "PHYSICAL":
         measured = physical_airtime_evidence(measured, envelopes, timebase_path)
