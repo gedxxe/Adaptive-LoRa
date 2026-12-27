@@ -563,7 +563,7 @@ void radio_supervisor_waits_for_the_observed_beacon_pace() {
     constexpr uint64_t gap = 5 * uint64_t(kAdaptivePeriodUs);
     uint64_t lastAt = 0;
     for (uint32_t frame : {1u, 6u}) {
-        TEST_ASSERT_TRUE(gateway.sealBeacon({session, frame}, {}, client.radio.rxBytes, client.radio.packetLength));
+        TEST_ASSERT_TRUE(gateway.sealBeacon({session, frame}, beacon_frame::Beacon{}, client.radio.rxBytes, client.radio.packetLength));
         lastAt = uint64_t(frame) * kAdaptivePeriodUs + airAtSf(client.radio.packetLength, kControlSf);
         host_clock::set(lastAt);
         client.radio.signal(radio_irq::rxDone);

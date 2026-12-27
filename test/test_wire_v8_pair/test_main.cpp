@@ -46,7 +46,7 @@ public:
 
     void deliver(uint32_t frame, uint64_t start) {
         CapturedPacket packet;
-        TEST_ASSERT_TRUE(pair.gateway().security->sealBeacon({session, frame}, {}, packet.bytes, packet.length));
+        TEST_ASSERT_TRUE(pair.gateway().security->sealBeacon({session, frame}, beacon_frame::Beacon{}, packet.bytes, packet.length));
         last = packet;
         receive(packet, start);
     }

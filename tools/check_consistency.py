@@ -435,7 +435,7 @@ def check_commands(root, environments, monitor):
             if found not in environments:
                 errors.append(f"{name}: unknown build environment {found}")
         # PlatformIO runs nothing and exits 0 for a suite that does not exist.
-        for found in sorted(set(re.findall(r"\s-[fi] (test_\w+)", text))):
+        for found in sorted(set(re.findall(r"(?<![\w-])-[fi] (test_\w+)", text))):
             if not (root / "test" / found).is_dir():
                 errors.append(f"{name}: unknown test suite {found}")
     for name in markdown_pages(root):
