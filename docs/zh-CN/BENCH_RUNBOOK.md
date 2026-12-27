@@ -36,6 +36,10 @@
    python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
    ```
 
+   如果 Linux 没有 `python3.11` 软件包（例如 Ubuntu 24.04），安装
+   [uv](https://docs.astral.sh/uv/getting-started/installation/)，并把第三行换成
+   `uv venv --seed --python 3.11 .pio/host-venv && . .pio/host-venv/bin/activate`。
+
    Windows PowerShell：
 
    ```powershell
@@ -258,7 +262,7 @@ pio device monitor --port COMx --baud 115200
   见[故障状态](OPERATIONS.md#failure-states)。
 - 按计划跳过网格点时不单独记日志。跳过网格点后发出的第一个 Beacon 会在 `V8_BEACON_TX` 中记录
   `result=airtime_resumed`。在 1 % 限制下，几乎每个 Beacon 都有这条日志。
-  仅当空口时间账本拒绝 Beacon 发射时才记录 `result=airtime_wait`，例如刚复位后。
+  仅当空口时间账户拒绝 Beacon 发射时才记录 `result=airtime_wait`，例如刚复位后。
 - 任一板复位后，该板的 61 min 重新开始。打开串口可能使板卡复位。
 - 两块板在一分钟内先后复位。客户端有自己的每小时限额，它自己的 61 min 过去之前不能应答。
 - 防止电脑休眠：macOS 用 `caffeinate -i COMMAND`，Linux 用 `systemd-inhibit COMMAND`，Windows 中关闭睡眠。
@@ -291,7 +295,7 @@ pio device monitor --port COMx --baud 115200
 这次运行含有复位，不要评分。评分运行见[硬件验收评分](#score-a-hardware-acceptance-run)。
 
 `probe` 在客户端上额外排入一个测试样本，返回 `SECURE_PROBE`（`result=queued`）。`busy` 表示射频或模式切换阻止了闪存写入，
-请重试。客户端等待空口时间期间，`queue_full` 属于正常。由应用提供样本的客户端使用 `"workload": "application"`，
+请重试。使用测试样本的客户端通常返回 `queue_full`，链路正常时也是如此：它每 3 s 产生一个样本，每个 Beacon 只发送一个。由应用提供样本的客户端使用 `"workload": "application"`，
 显示 `auto_sample=0`。
 
 <a name="read-the-display"></a>
@@ -301,7 +305,7 @@ pio device monitor --port COMx --baud 115200
 | 显示 | 含义 |
 |---|---|
 | `SYNC` / `SEARCH` | Beacon 按客户端观察到的间隔到达 / 尚未收到 Beacon，或预期的 Beacon 未到达。1 % 限制下也如此。 |
-| `LAST WAIT` / `LAST STALE` | 尚未收到对方经验证的报文 / 距上一个经验证的报文已达两个对端周期。客户端按观察到的 Beacon 间隔判断。 |
+| `LAST WAIT` / `LAST STALE` | 尚未收到对方经验证的报文 / 距上一个经验证的报文已达两个 Beacon 间隔。每块板使用最近一次发出或观察到的间隔，因此在 1 % 限制下链路正常时两块板都不显示它。所有客户端的上报间隔都更长时，网关显示它也属正常。 |
 | `GROUP WAIT` 和 `SYNC` | 当前帧没有给该客户端的时隙 |
 | `TX SF8` | 上次发送 DATA 的 SF。失去联系后仍保留。 |
 | `ACKED DATA SF8` | 上次由网关确认的 DATA 的 SF |
@@ -325,7 +329,7 @@ pio device monitor --port COMx --baud 115200
 | `RADIO FAULT`、`RADIO_INIT` 的 `result=failed` | USB 供电、板卡型号。保留 `code` 值。 |
 | 网关记录 `V8_BEACON_TX` 的 `result=started`，客户端却一直显示 `SEARCH` | 频率和 `generation` 是否相同、天线、距离 |
 | `APP MISSING`、`APP UNKNOWN` 或 `SESS HOLD` | 按网关会话和 `frame_id` 比较两份日志。`V8_SLOT` 的 `outcome=silent` 表示网关没有收到有效 DATA。查客户端日志，确认它是否发送。为 `received` 时，网关已验证 DATA。再查 `app_result` 和 `client_ack`，区分应用拒收和未获确认。 |
-| `security_launch_late` / `radio_launch_late` | 错过了发送时隙：签名耗时过长 / 射频未就绪。不是无线丢失。保留日志，反复出现时停止。 |
+| `security_launch_late` / `radio_launch_late` | 错过了发送时隙：DATA 加密耗时过长 / 射频未就绪。不是无线丢失。保留日志，反复出现时停止。 |
 
 <a name="run-the-field-test"></a>
 
@@ -483,7 +487,11 @@ python tools/capture_join.py "$HOME/alora-private/run2" --out "$HOME/alora-priva
 python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private/run2/frames.csv"
 ```
 
-采集保存每块板的原始串口字节、时间记录和含校验和的 `capture.json`。采集工具在开始时发送 `status`，结束时先发 `health`，再发 `status`。用 Ctrl+C 提前停止时没有这些结束日志。
+采集保存每块板的原始串口字节、时间记录和含校验和的 `capture.json`。采集工具在开始时发送 `status`，结束时先发 `health`，再发 `status`。用 Ctrl+C 提前停止时没有这些结束日志，合并工具会略去末尾不完整的一行。
+
+板卡失去 USB 供电时，其端口关闭。采集继续记录其他板卡，并在该板恢复后重新打开端口。使用同一个 USB 插口，并确认端口名未变。
+`capture.json` 中的 `gaps` 记录时间。如果端口在一行中间关闭，采集工具以 `,capture=cut` 结束该行。
+这样的运行可以合并和阅读，但不能评分。
 不要编辑或重命名这些文件。附上填写好的[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)和镜像哈希。
 
 `frames.csv` 中网关给出的每个时隙占一行：

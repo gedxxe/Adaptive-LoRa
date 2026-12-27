@@ -118,7 +118,7 @@ T_{\mathrm{cal}}(\mathcal{S})=T_{\mathrm{B}}(n,m,e)
 
 ### 帧网格
 
-网关在 15 s 网格上按限额发 Beacon。推迟的网格点仍增加帧号，但不计已发帧或轮询轮次。只要帧号差在 `ackBack` 范围内，下一个实际发出的 Beacon 就携带 ACK。客户端须收到有效 Beacon 且被分配时隙才可发送。网关重启后，跨度为 1 时至少等 15.160 s 才能发 Beacon。空口时间账户可延长等待。[节拍与限额](RF_PROFILES.md#airtime-accounting)
+网关在 15 s 网格上按限额发 Beacon。推迟的网格点仍增加帧号，但不计已发帧或轮询轮次。只要帧号差在 `ackBack` 范围内，下一个实际发出的 Beacon 就携带 ACK。客户端须收到有效 Beacon 且被分配时隙才可发送。网关重启后至少等 15.160 s 才能发 Beacon。空口时间账户可延长等待。[节拍与限额](RF_PROFILES.md#airtime-accounting)
 
 <a name="frame-capacity"></a>
 
