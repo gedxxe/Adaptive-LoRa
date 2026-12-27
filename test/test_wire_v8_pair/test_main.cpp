@@ -226,6 +226,17 @@ void client_counts_failed_beacons_but_ignores_peer_data() {
 void client_airtime_refusal_preserves_sample_and_applies_sampler_hint() {
     Sink sink;
     LinkPair pair(1, Sink::deliver, &sink);
+    unsigned waitEvents = 0;
+    pair.serialCapture = [&](size_t node, const std::string& line) {
+        if (node != 1 || line.find("event=V8_DATA_TX,") == std::string::npos ||
+            line.find(",result=airtime_wait\n") == std::string::npos) return;
+        const auto current = pair.client().link->telemetry();
+        TEST_ASSERT_TRUE(line.find(",source_id=2,destination_id=1,sequence=0,") != std::string::npos);
+        TEST_ASSERT_TRUE(line.find(",boot_id=" + std::to_string(pair.client().security->clientBoot()) + ",") != std::string::npos);
+        TEST_ASSERT_TRUE(line.find(",frame_id=" + std::to_string(current.frame) + ",") != std::string::npos);
+        TEST_ASSERT_TRUE(line.find(",session=" + std::to_string(current.session) + ",") != std::string::npos);
+        ++waitEvents;
+    };
     submit(pair.client());
     constexpr uint64_t nextSample = 75000000;
     pair.client().port->setNextSampleAt(nextSample);
@@ -234,6 +245,8 @@ void client_airtime_refusal_preserves_sample_and_applies_sampler_hint() {
     TEST_ASSERT_EQUAL_UINT(0, pair.clientDataTx);
     TEST_ASSERT_TRUE(pair.client().port->pending());
     TEST_ASSERT_TRUE(pair.client().link->telemetry().airtimeWaiting);
+    TEST_ASSERT_GREATER_THAN_UINT(0, waitEvents);
+    TEST_ASSERT_EQUAL_UINT(pair.client().link->telemetry().airtimeDeferrals, waitEvents);
     pair.client().radio.admitFrames = true;
     pair.runFrames(3);
     TEST_ASSERT_EQUAL_UINT(1, pair.clientDataTx);

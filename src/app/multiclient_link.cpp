@@ -637,10 +637,12 @@ void MulticlientLink::launchData(uint64_t now) {
         return;
     }
     const auto air = bf::dataAir(payload_.size_, entry.sf);
+    const auto header = logFrame(MessageType::DATA, identity_, config_.nodeId, boot_, slot_);
     if (!radio_.reserveFrame(now, air, bf::slotUs(entry))) {
         ++telemetry_.airtimeDeferrals;
         telemetry_.airtimeWaiting = true;
         telemetry_.clientIssue = ClientScheduleIssue::AIRTIME_WAIT;
+        log_.event("V8_DATA_TX", "airtime_wait", &header, nullptr, 0, air, entry.sf, identity_.session);
         return;
     }
     const auto cryptoAt = clockAtLeast(now);
@@ -648,7 +650,6 @@ void MulticlientLink::launchData(uint64_t now) {
                             payload_.hint(anchorStart_), confirmed_};
     uint8_t bytes[bf::kDataOverhead + 64];
     size_t length;
-    const auto header = logFrame(MessageType::DATA, identity_, config_.nodeId, boot_, slot_);
     if (!security_.sealData(data, payload_.bytes_, bytes, length)) {
         log_.event("V8_DATA_TX", "seal_failed", &header);
         return;
