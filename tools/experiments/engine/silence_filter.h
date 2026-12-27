@@ -25,7 +25,9 @@ struct ClientFilter {
     float on = 0.5f;       // P(powered) after the last poll.
     float waiting = 0.5f;  // P(sample waits | powered).
     float up = 0;          // Mean time since power-on given powered, frames.
-    float waitingOn = 0.5f, exposure = 0;  // The same on the path without a power loss, and its open exposure.
+    // The path without a power loss since the last Request: P(sample waits) and
+    // the expected number of silent polls that met it, as mass on that state.
+    float waitingOn = 0.5f, missed = 0;
     float samples = 0, span = 0;           // Report rate: samples counted, frames.
     float answered = 0, asked = 0;         // Request link: answers, polls with a waiting sample.
     float delivered = 0, requests = 0;     // DATA link.
@@ -35,7 +37,7 @@ struct ClientFilter {
     bool counted = false;
 
     float rate() const { return std::max(1e-5f, (samples + 0.5f) / (span + 2.0f)); }
-    float link() const { return (answered + 1.8f) / (asked + 2.0f); }
+    float link() const { return std::min(0.98f, (answered + 1.8f) / (asked + 2.0f)); }
     float data() const { return (delivered + 1.8f) / (requests + 2.0f); }
 
     struct Branch { float mass, waiting, up; };  // Stayed on, or came back since the last poll.
@@ -45,21 +47,24 @@ struct ClientFilter {
         const float g = float(frame - lastPoll), a = 1 / p.meanUp, b = 1 / p.meanDown;
         const float s = b / (a + b), all = s + (on - s) * std::exp(-(a + b) * g), stay = on * std::exp(-a * g);
         const float v = std::min(g, p.meanUp), x = rate() * v;
-        const float fresh = x < 1e-3f ? x / 2 : 1 - (1 - std::exp(-x)) / x;
-        return {{stay, 1 - (1 - waiting) * std::exp(-rate() * g), up + g}, {std::max(0.0f, all - stay), fresh, v}, all};
+        const float fresh = x < 1e-2f ? x / 2 : 1 + std::expm1(-x) / x;
+        return {{stay, waiting - (1 - waiting) * std::expm1(-rate() * g), up + g}, {std::max(0.0f, all - stay), fresh, v}, all};
     }
 
     void poll(uint32_t frame, uint32_t bootSeen, const FilterParams& p) {
         const auto f = forecast(frame, p);
         const float g = float(frame - lastPoll), q = link();
-        waitingOn = 1 - (1 - waitingOn) * std::exp(-rate() * g);
+        waitingOn -= (1 - waitingOn) * std::expm1(-rate() * g);
         lastPoll = frame;
         if (bootSeen) {
             const bool same = boot == bootSeen;
             if (same) {
-                const float keep = std::exp(-(exposure + 1) / p.forget);
+                // The sample of this Request waited since an unknown poll: the
+                // expected count over all arrival times that end in this answer.
+                const float met = missed / std::max(1e-6f, waitingOn) + 1;
+                const float keep = std::exp(-met / p.forget);
                 answered = answered * keep + 1;
-                asked = asked * keep + exposure + 1;
+                asked = asked * keep + met;
             } else {
                 bootFrame = frame - uint32_t(boot ? std::min(g, f.back.up) / 2 : 0);
                 counted = false;
@@ -69,15 +74,15 @@ struct ClientFilter {
             doubt = 0;
             on = waiting = waitingOn = 1;
             up = float(frame - bootFrame);
-            exposure = 0;
+            missed = 0;
             const float keep = 1 - 1 / p.forget;
             requests = requests * keep + 1;
             delivered *= keep;
             return;
         }
-        const float still = waitingOn * (1 - q) / (1 - waitingOn * q);
-        exposure += still;
-        waitingOn = still;
+        const float silent = 1 - waitingOn * q;
+        missed = (missed + waitingOn) * (1 - q) / silent;
+        waitingOn *= (1 - q) / silent;
         const float ls = f.stay.mass * (1 - q * f.stay.waiting), lb = f.back.mass * (1 - q * f.back.waiting);
         const float sum = std::max(1e-9f, ls + lb);
         waiting = (f.stay.mass * f.stay.waiting + f.back.mass * f.back.waiting) * (1 - q) / sum;
@@ -88,42 +93,43 @@ struct ClientFilter {
 
     void delivery(uint32_t frame, uint16_t number, const FilterParams& p) {
         delivered = std::min(requests, delivered + 1);
-        waiting = waitingOn = 0;
+        waiting = waitingOn = missed = 0;
         if (counted) {
-            const float more = float(uint16_t(number - serial));
-            if (more > 0 && more < 32768) {
-                const float keep = std::exp(-more / p.forget);
-                samples = samples * keep + more;
-                span = span * keep + float(frame - serialFrame);
-            }
+            const uint16_t more = uint16_t(number - serial);
+            if (!more || more >= 32768) return;  // A repeated or older record tells nothing new.
+            const float keep = std::exp(-float(more) / p.forget);
+            samples = samples * keep + float(more);
+            span = span * keep + float(frame - serialFrame);
         }
         counted = true;
         serial = number;
         serialFrame = frame;
     }
 
-    // `other` came back with a new boot ID at `frame`. Both were lost in the
-    // windows [heard, doubt]. The joint window is wide or narrow: a chance
-    // meeting of two independent losses has probability joint / meanUp.
+    // Another Client came back with a new boot ID. Its loss lies in the window
+    // [otherHeard, otherDoubt], the loss of this one in [heard, doubt]. One
+    // common loss falls into both with probability overlap / other window, an
+    // independent one into this window with probability window / meanUp.
     void supplyReturned(uint32_t otherHeard, uint32_t otherDoubt, uint32_t frame, float backFor, const FilterParams& p) {
-        if (!doubt || !heard || !otherDoubt || heard > otherDoubt || otherHeard > doubt) return;
-        const float joint = float(std::max(doubt, otherDoubt) - std::min(heard, otherHeard));
-        const float chance = std::min(1.0f, joint / p.meanUp);
-        const float same = p.shared / (p.shared + (1 - p.shared) * chance);
+        if (!doubt || !heard || heard >= otherDoubt || otherHeard >= doubt) return;
+        const float overlap = float(std::min(doubt, otherDoubt) - std::max(heard, otherHeard));
+        const float odds = p.shared / (1 - p.shared) * overlap * p.meanUp /
+            (float(otherDoubt - otherHeard) * float(doubt - heard));
+        const float same = odds / (1 + odds);
         const auto f = forecast(frame, p);
         const float moved = (1 - f.on) * same, total = f.on + moved;
-        const float ready = 1 - std::exp(-rate() * backFor);
+        const float ready = -std::expm1(-rate() * backFor);
         waiting = (f.stay.mass * f.stay.waiting + f.back.mass * f.back.waiting + moved * ready) / total;
         up = (f.stay.mass * f.stay.up + f.back.mass * f.back.up / 2 + moved * backFor) / total;
         on = total;
         // The belief now holds for `frame`; the poll gap of the path without a loss goes on.
-        waitingOn = 1 - (1 - waitingOn) * std::exp(-rate() * float(frame - lastPoll));
+        waitingOn -= (1 - waitingOn) * std::expm1(-rate() * float(frame - lastPoll));
         lastPoll = frame;
     }
 
     static float freshest(float r, float g) {
         const float x = r * g;
-        if (x < 1e-3f) return g / 2;
+        if (x < 1e-2f) return g / 2;
         const float e = std::exp(-x);
         return std::max(0.0f, 1 / r - g * e / (1 - e));
     }
