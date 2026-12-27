@@ -121,8 +121,8 @@ No result here has the last two classes.
    the steps to the trial. None of them has been done yet.
 
 The parts do not help everywhere. [Section 8](#8-results) shows that the schedule adds
-little with 16 Clients, that threshold correction can increase age even when the assumed
-thresholds are right, and that a fixed calendar gives younger data under a limit of 1 %.
+little with 16 Clients, that the learned report rate alone is often no better than a
+rotation, that the SF rule costs a little age when the links are known and stable, and that a fixed calendar gives younger data under a limit of 1 %.
 
 We found no other LoRa network with one half-duplex radio at the gateway in which a
 new slot table in every frame follows the announced time of the next sample and the age
@@ -665,7 +665,9 @@ off the mean age falls from 865 to 431 s.
 **Against fixed TDMA without a transmit-time limit.** The fixed calendar is 1.03 to
 1.42 times as old, although it knows the SFs and has a shorter Beacon. Adaptive Mode
 can repeat lost records and typically gives priority to Clients expected to have a sample. The difference is
-smallest with random reports, which cannot be announced. With drifting links, which the
+smallest with random reports, which cannot be announced. A part of the gain does not
+come from the choice of the Clients: Rotation Mode with the same fixed SFs is also younger
+than the calendar in most of these scenarios ([RQ3](#rq3-parts)). With drifting links, which the
 calendar cannot follow, it is 1.75 times as old. With a queue of eight records and 128
 Clients it needs more than one frame for all Clients, and one slot in each round is less
 than the fast Clients need. It is then 3.27 and 4.42 times as old.
@@ -747,6 +749,14 @@ spacing of the largest Beacon.
   frame, and no clear effect with random reports. With 64 or 128 Clients and periodic
   reports, age without the hint is 7.1 to 44.5 % higher in the newest-record
   scenarios and 1.95 to 5.96 times as high with an eight-record queue.
+- **Learned rate instead of the hint.** Without the announcement Adaptive Mode has only
+  the learned rate. It is then older than Rotation Mode on wire v8 in 8 of 26 scenarios
+  and younger in 14, by the 95 % intervals. The largest ratio is 2.35 [2.23, 2.49], with
+  64 Clients all on and a queue of eight. With drifting links it is 1.35 [1.25, 1.47].
+- **Rotation with fixed SFs.** The archived runs also have Rotation Mode with the SFs of
+  the fixed calendar and with acknowledgments. It is younger than the fixed calendar in 15
+  of the 20 scenarios without a limit, at 0.77 to 0.98 times the age. With random
+  reports it is also younger than Adaptive Mode, 0.956 [0.954, 0.958].
 - **Spacing of the Beacons.** Without it the Gateway uses its hour in the first
   minutes. The part has no effect without a transmit-time limit.
 - **Correction of the thresholds.** Disabling correction makes data 10.7 %
@@ -756,10 +766,16 @@ spacing of the largest Beacon.
   there are 4.5 % on and off and 12.1 % with all Clients on. The pooled
   without/with ratio is 1.05 in the two threshold-error scenarios and 0.99
   across all 26. The thresholds of real boards are NOT MEASURED.
-- **SF that follows the link.** This comparison was not a hypothesis. The archived runs
-  also have Adaptive Mode with the SF that is ideal at the start and never changes. With
-  drifting links its data are 1.56 [1.37, 1.78] times as old. With 128 Clients at 1 % they are 11 %
-  younger.
+- **SF that follows the link.** The archived runs also have Adaptive Mode with the SF
+  that is ideal at the start and never changes. Its mean ratio is below 1 in 23 of 26
+  scenarios, so the SF rule costs age there, mostly less than 2 %, and 11 % with 128
+  Clients at 1 %. The rule helps with drifting links, where the fixed SF is 1.56
+  [1.37, 1.78] times as old, and a little with loss bursts, 1.01 [1.01, 1.01].
+
+The three comparisons with the learned rate, with Rotation at fixed SFs and with the fixed SF were not
+hypotheses. For contribution 1 they mean that the shown gain needs the announced time and
+that the learned rate is a fallback without a proven benefit, and for contribution 2 that
+the SF rule replaces knowledge of the links and does not beat it while the links are stable.
 
 ## 9. Discussion
 
@@ -862,7 +878,9 @@ This raised the calculated capacity of a frame from 3 to 32 Clients at SF7. In t
 the younger mode of the earlier format was 1.38 to 54.3 times as old as Adaptive Mode.
 The smaller gap to wire-v8 Rotation points to the frame, Beacon pacing and
 SF rule as contributors. Without a transmit-time limit Adaptive Mode was also younger
-than a fixed calendar with ideal SFs.
+than a fixed calendar with ideal SFs. Rotation Mode with the same SFs was younger than
+this calendar too, in 15 of 20 scenarios. The gain of the schedule comes from the
+announced time. The learned rate alone was older than a rotation in 8 of 26 scenarios.
 
 At 1 % this calendar was younger, and it delivered 77.9 % of the records of 128 always-powered Clients,
 where Adaptive Mode delivered 41.9 %. It needs known links and a fixed set of Clients,

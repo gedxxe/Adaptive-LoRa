@@ -2,6 +2,7 @@
 """The tables of the report and of both READMEs hold the numbers of the archived runs."""
 import io
 import json
+from math import log
 from pathlib import Path
 import re
 import tempfile
@@ -97,6 +98,28 @@ class V8TablesTest(unittest.TestCase):
         self.assertTrue(any("16, all on | 1.00 | 1.00 | 1.00 | 4.00 | 4.00" in line for line in lines))
         self.assertTrue(any("Fixed TDMA, Beacon-gated" in line for line in lines))
         self.assertTrue(any("All 26 scenarios, pooled ratio" in line for line in lines))
+
+    def ratio(self, cell, arm, reference="adaptive"):
+        return v8_study.ratio_interval([
+            log(self.rows[cell, arm, seed]["age/T"] / self.rows[cell, reference, seed]["age/T"]) for seed in v8_study.SEEDS])
+
+    def test_comparisons_outside_the_hypotheses(self):
+        page = " ".join((ROOT / "docs/research/README.md").read_text(encoding="utf-8").split())
+        learned = [self.ratio(cell, "no-hint", "v8-rotation") for cell in v8_study.CELLS]
+        self.assertIn(f"in {sum(low > 1 for _, low, _ in learned)} of 26 scenarios and younger in "
+                      f"{sum(high < 1 for *_, high in learned)}, by the 95 % intervals", page)
+        self.assertIn("The largest ratio is {:.2f} [{:.2f}, {:.2f}]".format(*max(learned)), page)
+        free = [cell for cell in v8_study.CELLS if cell not in v8_study.DUTY_CELLS]
+        rotation = [self.ratio(cell, "v8-rotation-fixed", "fixed-tdma") for cell in free]
+        younger = [ratio for ratio, _, high in rotation if high < 1]
+        self.assertIn(f"in {len(younger)} of the {len(free)} scenarios without a limit, at "
+                      f"{min(younger):.2f} to {max(younger):.2f} times the age", page)
+        self.assertIn("{:.3f} [{:.3f}, {:.3f}]".format(*self.ratio("64-poisson", "v8-rotation-fixed")), page)
+        fixed = [self.ratio(cell, "fixed-sf")[0] for cell in v8_study.CELLS]
+        self.assertIn(f"below 1 in {sum(ratio < 1 for ratio in fixed)} of 26", page)
+        for cell in ("64-walk", "64-burst"):
+            self.assertIn("{:.2f} [{:.2f}, {:.2f}]".format(*self.ratio(cell, "fixed-sf")),
+                          page.replace(" times as old", ""))
 
     def test_longest_waits_of_the_bound_claim(self):
         plan = json.loads((ROOT / "tools/experiments/claims.json").read_text(encoding="utf-8"))

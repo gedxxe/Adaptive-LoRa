@@ -112,7 +112,9 @@ readings. The [plan](tools/v8_study.py) of the study was committed before the ru
 - **The parts.** Without Beacon pacing, age at 1 % is 3.13 to 6.74 times as high.
   Without the hint, age is 7.1 to 44.5 % higher in the 64- and 128-Client
   periodic scenarios with the newest-record queue, and 1.95 to 5.96 times as
-  high with an eight-record queue. With thresholds 4 dB too low, disabling
+  high with an eight-record queue. With the learned rate alone, Adaptive Mode is older
+  than Rotation Mode in 8 of 26 scenarios. The SF rule costs age against a fixed ideal SF
+  in 23 of 26 scenarios and helps with drifting links. With thresholds 4 dB too low, disabling
   correction makes data 10.7 % older. With exact thresholds, enabling it
   costs up to 12.1 % in age. The pooled without/with ratio is 1.05 in the
   two threshold-error scenarios and 0.99 across all 26.
