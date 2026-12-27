@@ -45,8 +45,8 @@ recorded runs and the research report.
    learns the report rate. Silent Clients are probed ever more rarely, free slots go
    to those that waited longest, and every Client gets a slot within a proven number
    of sent frames.
-2. **An SF rule that corrects its own thresholds** by losses that a later packet
-   shows. It spends free airtime on reliability and saves it when the frame is full.
+2. **An SF rule that corrects its own thresholds** using unanswered polls followed by DATA from the same boot. The rule applies a
+   larger adjustment when the frame has spare time.
 3. **Point-to-multipoint TDMA with one ordinary half-duplex radio**, up to 128 Clients
    and no concentrator. Slots, SFs and acknowledgments share one signed Beacon. With
    32 B readings a frame serves up to 32 Clients at SF7 or SF8, 21 at SF9 and 13 at
@@ -70,8 +70,8 @@ joins them.
 
 A reading that gets lost is not repeated in the same frame. The Client keeps it
 until a Beacon acknowledges it, and gets a slot in a later frame, usually the next.
-Under a transmit-time limit of 1 % the Gateway spreads its Beacons, about 34 in an
-hour, which gives up to 1,097 slots in an hour.
+Under a transmit-time limit of 1 % the Gateway spaces its Beacons. One 32-slot
+Beacon every 105 s gives a long-run rate of about 1,097 slots per hour.
 [Protocol](docs/en/SCHEDULED_LINK.md)
 
 ## Main result
@@ -94,22 +94,24 @@ readings. The [plan](tools/v8_study.py) of the study was committed before the ru
 
 - **Against the earlier format**, in the better of its two modes, the data are younger
   in all 26 scenarios, by a factor of 1.38 to 10.2 with 16 Clients and 2.28 to 54.3 with
-  64 or 128. Both lower bounds of the 95 % interval reach 3 in 20 scenarios. Most of the
-  gain comes from the new frame and the spacing of the Beacons. In seconds it is
+  64 or 128. Both 95 % lower bounds reach 3 in 20 scenarios. The comparison with wire-v8
+  Rotation points to the frame and Beacon pacing. The SF rule also changed. In seconds it is
   smaller, for example 865 to 431 s with 64 Clients that go on and off.
 - **Against fixed TDMA**, a calendar that knows the best SF of each link, the data are
   younger without a transmit-time limit. The calendar is then 1.03 to 1.75 times as old,
   and 3.27 and 4.42 times with 128 Clients and a queue of eight records.
 - **It does not win** at a limit of 1 %. The fixed calendar is younger there, at 0.65 to
-  0.91 times the age, because its slots do not wait for a Beacon. With 128 Clients it
+  0.91 times the age, because it can use slots between sync Beacons. With 128 Clients all on it
   delivers 77.9 % of the records and Adaptive Mode 41.9 %. It confirms nothing, and it
   needs known links and a fixed set of Clients. With drifting links the difference to
-  ALOHA is inconclusive. Three of the six hypotheses failed for these reasons.
-- **The parts.** Without the spaced Beacons the data at 1 % are 3 to 7 times as old.
-  Without the announced sample time they are 7 to 45 % older with 64 or 128 Clients and
-  periodic reports, and 2 to 6 times as old with a queue. The correction of the SF
-  thresholds helps by 11 % when the assumed thresholds are 4 dB too low, and costs up to
-  12 % when they are exact.
+  ALOHA is inconclusive. Three of the six hypotheses were not supported.
+- **The parts.** Without Beacon pacing, age at 1 % is 3.13 to 6.74 times as high.
+  Without the hint, age is 7.1 to 44.5 % higher in the 64- and 128-Client
+  periodic scenarios with the newest-record queue, and 1.95 to 5.96 times as
+  high with an eight-record queue. With thresholds 4 dB too low, disabling
+  correction makes data 10.7 % older. With exact thresholds, enabling it
+  costs up to 12.1 % in age. The pooled without/with ratio is 1.05 in the
+  two threshold-error scenarios and 0.99 across all 26.
 
 [All results](docs/research/README.md#8-results)
 
@@ -140,7 +142,7 @@ differs.
 
 <img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgment, wait for the slot, encrypt the newest record and send it." width="560">
 
-<img src="docs/research/figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, move the thresholds by proven losses and choose the lowest SF that the corrected SNR allows." width="560">
+<img src="docs/research/figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, correct the thresholds from unanswered polls and choose the lowest SF that the corrected SNR allows." width="560">
 
 ## How to start
 
