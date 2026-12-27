@@ -46,15 +46,17 @@ class V8TablesTest(unittest.TestCase):
                 self.assertIn(f"|{ages[cell]}|", text)
 
     def test_previous_archives(self):
-        for tag, first_seed in (("-first", 9100), ("", 9200)):
+        for tag, first_seed, label, passed, at_least_three in (
+                ("-first", 9100, "Earlier format", 26, 21), ("", 9200, "Earlier format", 26, 21),
+                ("-v3", 9300, "Younger wire v7", 52, 20)):
             with self.subTest(tag=tag):
                 stem = v8_tables.ARCHIVE / f"iteration-089-wire-v8{tag}"
                 rows = v8_tables.load(f"{stem}-runs.csv.gz")
                 self.assertEqual({key[2] for key in rows}, set(range(first_seed, first_seed + 40)))
-                self.assertTrue(any("Earlier format / Adaptive" in line for line in v8_tables.tables(rows)))
+                self.assertTrue(any(f"{label} / Adaptive" in line for line in v8_tables.tables(rows)))
                 verdicts, _, count = v8_tables.read_report(f"{stem}-report.txt")
-                self.assertEqual(verdicts["H1"], (26, 26))
-                self.assertEqual(count, 21)
+                self.assertEqual(verdicts["H1"], (passed, passed))
+                self.assertEqual(count, at_least_three)
 
     def test_verdicts_of_the_plan(self):
         page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8")
@@ -128,6 +130,82 @@ class V8TablesTest(unittest.TestCase):
         for cell in ("64-walk", "64-burst"):
             self.assertIn("{:.2f} [{:.2f}, {:.2f}]".format(*self.ratio(cell, "fixed-sf")),
                           page.replace(" times as old", ""))
+
+    def test_ranges_in_the_text(self):
+        """Every range of ratios and every mean that the report states outside its tables."""
+        page = " ".join((ROOT / "docs/research/README.md").read_text(encoding="utf-8").split())
+        readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+        chinese = (ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
+        cells, duty = tuple(v8_study.CELLS), v8_study.DUTY_CELLS
+        queue = tuple(cell for cell in cells if cell.endswith("fifo"))
+        small = tuple(cell for cell in cells if cell.startswith("16-"))
+        large = tuple(cell for cell in cells if cell not in small)
+        free = tuple(cell for cell in cells if cell not in duty)
+        point = lambda arm, cell, reference="adaptive": self.ratio(cell, arm, reference)[0]
+        v7 = lambda cell: min(point(arm, cell) for arm in v8_study.V7_ARMS)
+        mean = lambda cell, arm, field: fmean(self.rows[cell, arm, seed][field] for seed in v8_study.SEEDS)
+
+        def span(values, scale=v8_tables.number, word="to"):
+            values = list(values)
+            return f"{scale(min(values))} {word} {scale(max(values))}"
+        two = "{:.2f}".format
+        percent = lambda value: f"{100 * (value - 1):.1f}"
+        whole = lambda value: f"{100 * (value - 1):.0f}"
+        plain = [cell for cell in free if cell not in queue and cell != "64-walk"]
+        others = [cell for cell in cells if cell != "64-walk"]
+        hint = [cell for cell in large if cell not in queue and cell != "64-poisson"]
+        everything, limited = span(map(v7, cells)), span([point("fixed-tdma", c) for c in duty], two)
+        calendar = f"{min(point('fixed-tdma', c) for c in plain):.2f} to {point('fixed-tdma', '64-walk'):.2f} times"
+        queued = f"{point('fixed-tdma', '128-half-fifo'):.2f} and {point('fixed-tdma', '128-on-fifo'):.2f} times"
+        aloha = span([point("aloha", c) for c in others], two)
+        without_hint = f"{span([point('no-hint', c) for c in hint], percent)} % higher"
+        with_queue = f"{span([point('no-hint', c) for c in queue], two)} times as"
+        seconds = f"{mean('64-half', 'v7-rotation', 'age_s'):.0f} to {mean('64-half', 'adaptive', 'age_s'):.0f} s"
+        delivered = [f"{100 * mean('128-duty-on', arm, 'delivered'):.1f} %" for arm in ("fixed-tdma", "adaptive")]
+        for text in (everything, limited, calendar, queued, aloha, without_hint, with_queue, seconds, *delivered):
+            with self.subTest(text=text):
+                self.assertIn(text, page)
+                if text != everything:
+                    self.assertIn(text, readme)
+        for values in ([v7(c) for c in small], [v7(c) for c in large]):
+            self.assertIn(span(values), readme)
+            self.assertIn(span(values, word="至"), chinese)
+        for values in ([point("fixed-tdma", c) for c in duty], [point("aloha", c) for c in others],
+                       [point("no-hint", c) for c in queue]):
+            self.assertIn(span(values, two, "至"), chinese)
+        for text in (
+                span(v7(c) for c in small if c in free), span(v7(c) for c in large if c in plain or c == "64-walk"),
+                span(map(v7, duty)), span(map(v7, queue)),
+                f"{span([point('aloha', c) for c in small if c in free], two)} times as old with 16 Clients",
+                f"{span([point('aloha', c) for c in large if c in plain or c in queue], two)} times with 64 or 128",
+                f"{span([point('aloha', c) for c in duty], two)} times at 1 %",
+                "{:.2f} [{:.2f}, {:.2f}] times the age".format(*self.ratio("64-walk", "aloha")),
+                f"{100 * mean('64-walk', 'adaptive', 'delivered'):.1f} against {100 * mean('64-walk', 'aloha', 'delivered'):.1f} %",
+                f"{100 * mean('64-walk', 'adaptive', 'over_2T'):.1f} against {100 * mean('64-walk', 'aloha', 'over_2T'):.1f} %",
+                "In seconds it is older, {:.2f} [{:.2f}, {:.2f}] times.".format(*v8_study.ratio_interval([
+                    log(self.rows["64-walk", "aloha", seed]["age_s"] / self.rows["64-walk", "adaptive", seed]["age_s"])
+                    for seed in v8_study.SEEDS])),
+                f"at most {max(point('v8-rotation', c) for c in cells if c not in queue):.2f} times as old with the newest-record",
+                "younger in {} of the 40 seeds".format(sum(self.rows["64-walk", "aloha", seed]["age/T"]
+                    < self.rows["64-walk", "adaptive", seed]["age/T"] for seed in v8_study.SEEDS)),
+                f"{span([point('v8-rotation', f'{n}-{k}') for n in (64, 128) for k in ('on', 'half', 'weak')], whole)} % older",
+                f"{span([point('v8-rotation', c) for c in duty if c in large], whole)} % older at 1 %",
+                f"{span([point('v8-rotation', c) for c in queue], two)} times as old",
+                f"{span([point('no-hint', c, 'v8-rotation') for c in duty if c in large], two)} times the age",
+                f"{percent(point('no-outer-loop', '64-threshold-low'))} % older when assumed",
+                f"{percent(point('no-outer-loop', '64-threshold-high'))} % older when they",
+                f"{percent(1 / point('no-outer-loop', '128-duty'))} % on and off and "
+                f"{percent(1 / point('no-outer-loop', '128-duty-on'))} % with all",
+                "up to {} % outside".format(percent(1 / min(point("no-outer-loop", c) for c in cells if "threshold" not in c
+                                                            and c not in ("128-duty", "128-duty-on")))),
+                span([mean(c, "aloha", "client_tx_s/h") / mean(c, "adaptive", "client_tx_s/h") for c in free], "{:.1f}".format),
+                f"Adaptive Mode reaches {mean('16-on', 'adaptive', 'age/T'):.3f}",
+                f"mean age of {mean('128-duty-on', 'adaptive', 'age_s'):.0f} and {mean('128-duty-on', 'fixed-tdma', 'age_s'):.0f} s",
+                f"delivers {100 * mean('128-duty-on', 'fixed-tdma-gated', 'delivered'):.1f} % and its age rises to "
+                f"{mean('128-duty-on', 'fixed-tdma-gated', 'age_s'):.0f} s",
+                "still {} and {} % younger".format(*(f"{100 * (1 - point('fixed-tdma-gated', c)):.1f}" for c in ("16-duty", "16-duty-on")))):
+            with self.subTest(text=text):
+                self.assertIn(text, page)
 
     def test_gated_calendar(self):
         page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8")

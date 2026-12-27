@@ -467,3 +467,14 @@ The correction counts at most two unanswered due polls when DATA follows
 from the same boot, including when the run is longer. The bias stays between
 −4 and +8 dB. The fourth study uses this rule. The third study used the
 earlier rule. [ERR-197](ERROR_LOG.md).
+
+### 2026-12-27 amendment to ADR-112 and ADR-113 after the fourth study
+
+The fourth study uses corrected ALOHA and fixed TDMA baselines and the SF rule
+of the second review. Adaptive Mode stays the default. It is younger than both
+wire-v7 modes in all 26 scenarios. It is not the youngest design everywhere:
+fixed TDMA is younger at 1 %, and ALOHA is younger with drifting links. The
+correction of the thresholds stays because the thresholds of real boards are
+NOT MEASURED. With exact thresholds it costs up to 10.2 % in age.
+
+[Plan](../../tools/v8_study.py) · [MODEL report](../../logs/test/iteration-089-wire-v8-v4-report.txt).
