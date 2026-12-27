@@ -357,8 +357,7 @@ private:
         const bool older = e_.s.newestFirst && !node.behind.empty() && sample.serial != node.behind.back().serial;
         if ((!sample.sends && !older) || !client.sentFrame) return true;
         const auto since = frame - client.sentFrame;
-        const auto& duty = e_.s.clientRules.duty;
-        const auto rest = duty.active() ? ds::Pacer::spacingFrames(air, duty.windowUs, duty.limitUs, e_.s.txReserveUs, periodUs_) : 1;
+        const auto rest = paceFrames(paceOf(node.air, e_.s), air, periodUs_);
         if (since < rest) return false;
         return rest == 1 || e_.s.traffic != Traffic::PERIODIC || at + double(rest - 1) * frameS_ <= node.source.next();
     }
