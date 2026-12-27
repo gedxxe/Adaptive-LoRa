@@ -457,6 +457,10 @@ Fix: the random start lies in the lower half, so at least 524,000 resets remain.
 Check: `new_counter_leaves_room_for_half_a_million_resets` in
 `test_wire_v8_security`.
 
+## Evidence of ERR-172 to ERR-208
+
+The C++ tests that these entries name passed in the complete native runs of `2c4a563`, exit code 0, in [Adaptive Mode](../../logs/test/iteration-089-final-native.log) and [Rotation Mode](../../logs/test/iteration-089-final-native-rotation.log). From there to `f148d99` only a comment in `src/` and the archive of the fourth study changed. [GCC 14.2 syntax check](../../logs/test/iteration-089-final-gcc.log) of `f148d99`, exit code 0. The Python tests have a separate log, which is pending.
+
 ## ERR-172 — GCC rejects the native wire-v8 build
 
 Severity HIGH. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
