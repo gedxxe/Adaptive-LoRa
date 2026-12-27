@@ -3,6 +3,7 @@
 #include <unity.h>
 #include "../support/link_pair.h"
 #include "../support/schedule_replay.h"
+#include "common/radio/radio_hardware.h"
 #include "app/record_filter.h"
 
 using namespace adaptive_lora;
@@ -13,6 +14,10 @@ namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
     static void putFrameAtWrap(MulticlientLink& link) { link.nextFrame_ = UINT32_MAX; }
     static demand_schedule::Client* demand(MulticlientLink& link) { return link.demand_; }
+    static uint64_t firstSlotClose(const MulticlientLink& link) {
+        const auto& entry = link.beacon_.entries[0];
+        return link.slotStart_ + bf::dataAir(entry.ceiling, entry.sf) + kLaunchUs;
+    }
     static bool spare(const MulticlientLink& link) { return link.spare_; }
 };
 }
@@ -260,6 +265,30 @@ uint64_t runToBeacon(LinkPair& pair) {
     const auto sent = pair.history.size();
     while (pair.history.size() == sent || pair.history.back().bytes[3] != uint8_t(MessageType::BEACON)) pair.tick();
     return pair.gateway().radio.lastTxStartedAt;
+}
+
+unsigned missesAfterReceiveEvent(const RadioEvent& event, uint32_t beforeClose = 0) {
+    LinkPair pair(1, nullptr, nullptr);
+    const auto start = runToBeacon(pair);
+    pair.runUntil(start + 1200000);
+    auto& gateway = pair.gateway();
+    const auto close = MulticlientLinkTestAccess::firstSlotClose(*gateway.link);
+    pair.runUntil(close - 50000);
+    TEST_ASSERT_TRUE(gateway.radio.receiving());
+    gateway.radio.mode = FakeRadioTransport::Mode::IDLE;
+    host_clock::set(close - beforeClose);
+    gateway.link->update(close - beforeClose, event);
+    if (beforeClose) {
+        host_clock::set(close);
+        gateway.link->update(close, {});
+    }
+    return MulticlientLinkTestAccess::demand(*gateway.link)[0].unanswered;
+}
+
+void crc_failure_counts_as_an_unanswered_poll() {
+    const RadioEvent crc{RadioEventType::CRC_ERROR, radio_status::crcMismatch};
+    TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(crc, 20000));
+    TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(crc));
 }
 
 void hint_counts_from_the_beacon_start() {
@@ -523,6 +552,7 @@ int main() {
     RUN_TEST(rotation_checks_priority_past_the_first_omitted_client);
     RUN_TEST(client_counts_failed_beacons_but_ignores_peer_data);
     RUN_TEST(search_and_display_follow_an_observed_beacon_pace);
+    RUN_TEST(crc_failure_counts_as_an_unanswered_poll);
     RUN_TEST(client_airtime_refusal_preserves_sample_and_applies_sampler_hint);
     RUN_TEST(hint_counts_from_the_beacon_start);
     RUN_TEST(record_made_after_the_beacon_uses_its_slot);

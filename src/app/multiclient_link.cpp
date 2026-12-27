@@ -28,6 +28,10 @@ uint64_t initialBeaconGap(const regulatory::AccessRules& rules) {
     return kAdaptivePeriodUs * std::max(spacing(rules.duty), spacing(rules.dwell));
 }
 
+bool completedReceive(const RadioEvent& event) {
+    return event.type == RadioEventType::RX_DONE || event.type == RadioEventType::CRC_ERROR;
+}
+
 uint64_t clockAtLeast(uint64_t now) {
     return std::max(now, static_cast<uint64_t>(esp_timer_get_time()));
 }
@@ -171,7 +175,7 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
     if (event.type == RadioEventType::RX_DONE) ++telemetry_.rxPackets;
     else if (event.type != RadioEventType::NONE && event.type != RadioEventType::TX_DONE) {
         ++telemetry_.radioErrors;
-        rxReady_ = false;
+        if (!completedReceive(event)) rxReady_ = false;
         log_.event("V8_RADIO", "event_error", nullptr, &event, event.code);
     }
     if (config_.role == DeviceRole::GATEWAY) gateway(now, event);
@@ -482,7 +486,10 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
             return;
         }
         auto& demand = demand_[entry.position];
-        const bool silent = !answered_ && rxReady_ && radioSf_ == entry.sf && radio_.receiving();
+        // A completed receive stops RX before the loop sees it.
+        const bool completedInSlot = completedReceive(event) && radio_.healthy() &&
+            event.completedAt(now) >= slotStart_;
+        const bool silent = !answered_ && rxReady_ && radioSf_ == entry.sf && (radio_.receiving() || completedInSlot);
         if (silent) ds::poll(demand, identity_.frame, turn_, false, true, 0);
         else demand.lastTurn = turn_;
         logSlot(answered_ ? "received" : silent ? "silent" : "not_heard");
