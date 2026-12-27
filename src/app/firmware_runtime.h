@@ -21,7 +21,7 @@ namespace runtime_optional = std;
 // Legacy native libstdc++ has the same used operations in experimental/optional.
 namespace runtime_optional = std::experimental;
 #endif
-// Loads the role and credentials, starts the radio and runs the wire-v7
+// Loads the role and credentials, starts the radio and runs the wire-v8
 // Gateway or Client. Without a valid role and credentials it stays in
 // provisioning with application TX disabled.
 class FirmwareRuntime {
@@ -38,6 +38,9 @@ public:
           payload_(receivePayload, this), receiver_(receiver), receiverContext_(context),
           display_(display), restart_(history), delivery_(delivery) {}
     SubmitResult submitPayload(const uint8_t* bytes, size_t length);
+    // Call once for each sample that the application gives up after a refusal.
+    void skipSample();
+    void setNextSampleAt(uint64_t atUs) { payload_.setNextSampleAt(atUs); }
     PayloadResult payloadResult() const { return payload_.result(); }
     bool safeToRefreshDisplay(uint64_t now) const;
     void setup();
@@ -45,7 +48,7 @@ public:
     // Route Client submissions through a bounded queue. Attach an initialized
     // queue before setup and keep it alive while the runtime uses it.
     void attachQueue(PayloadQueue* queue) { queue_ = queue; }
-    // Opt in before setup on a Gateway whose Clients use the record header.
+    // Install an application record sink before setup on a Gateway.
     // The caller owns the sink and keeps it alive for the runtime.
     void attachRecordSink(RecordSink& sink) { recordSink_ = &sink; }
     uint8_t payloadCeiling() const { return loaded_.payloadCeiling; }
@@ -60,6 +63,7 @@ private:
     void superviseRadio(uint64_t now);
     void reportHealth(uint64_t now, bool full);
     void command(ConsoleAction action);
+    void printHelp();
     void showConfig(const DeviceConfig& config, const char* scope, const char* validity, uint16_t storedSchema = 0);
     void status();
     void queueSample(uint64_t now);
@@ -76,7 +80,6 @@ private:
     void showRfProfile(const DeviceConfig& config);
     void showAirtime();
     DeviceConfig loaded_{};
-    multiclient::Feasibility feasibility_{};
     const char* loadError_ = "not_loaded";
     ConfigStorage& storage_;
     secure::Entropy entropy_;
@@ -91,7 +94,10 @@ private:
     RecordSink* recordSink_ = nullptr;
     runtime_optional::optional<MulticlientLink> link_;
     uint64_t nextReport_ = 0;
+    uint32_t recordStream_ = 0;
+    RecordNumbers records_;  // Single-sample delivery. A queue keeps its own numbers.
     uint16_t sampleSequence_ = 1;
+    uint8_t helpLine_ = 0;  // Next line of the help list, 0 when it is complete.
     bool rebootPending_ = false;
     bool rebootStopped_ = false;
     uint32_t rebootAt_ = 0;
@@ -105,7 +111,7 @@ private:
     PayloadQueue* queue_ = nullptr;
     FlashRecordStore* delivery_;
     runtime_optional::optional<PayloadQueue> deliveryQueue_;
-    runtime_optional::optional<RecordSink> deliverySink_;
+    runtime_optional::optional<RecordSink> defaultSink_;
     runtime_optional::optional<bool> nextDeliveryMode_;
     bool radioDeferred_ = false;  // RESTART_HOLD: the radio starts when the hold ends.
 };

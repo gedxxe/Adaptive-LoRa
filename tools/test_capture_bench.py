@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 import json
+import shutil
 import tempfile
 import threading
 import time
@@ -12,9 +13,22 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import bench_acceptance
 import capture_bench as capture
+import capture_join
 
 FIXTURE_WATCHDOG_SECONDS = 60
+# The formats of src/app/health_report.cpp.
+DELIVERY_LINE = ("event=DELIVERY,role=SIDE,ack_meaning=gateway_application,rx_packets=6,authenticated=6,auth_drops=0,"
+                 "app_accepted=4,app_persisted=0,app_refused=0,frame_duplicates=0,record_duplicates=0,worst_sink_us=9,"
+                 "ack_frame=5,ack_slots=4,ack_echoes=0\n")
+QUEUE_LINE = ("event=QUEUE,active=1,depth=8,high_water=8,in_flight=0,head_attempts=0,submitted=12,rejected_full=9,"
+              "store_failed=0,superseded=0,evicted=0,delivered=4,retried=0,expired=0,not_admitted=0,restored=0,"
+              "store_errors=0,oldest_age_ms=24000\n")
+
+
+class SerialException(OSError):
+    """As in pyserial."""
 
 
 class Port:
@@ -25,12 +39,15 @@ class Port:
         self.dtr = self.rts = True
         self.writes = []
         self.closed = threading.Event()
-        self.data = owner.data
+        self.data = owner.data_after if owner.unplugged and owner.data_after else owner.data
         self.offset = 0
         self.reads = 0
 
     def open(self):
         self.owner.opened.append(self)
+        if self.owner.unplugged and self.port == self.owner.unplug and self.owner.absent_opens:
+            self.owner.absent_opens -= 1
+            raise SerialException("Simulated absent port")
         if self.port.startswith("MISSING"):
             raise OSError("Simulated missing port")
         self.owner.lines.append((self.dtr, self.rts))
@@ -46,6 +63,9 @@ class Port:
             self.owner.release.wait()
         if self.owner.disconnect and self.reads:
             raise OSError("Simulated disconnect")
+        if self.port == self.owner.unplug and self.reads and not self.owner.unplugged:
+            self.owner.unplugged = True
+            raise SerialException("Simulated unplugged board")
         self.reads += 1
         result = self.data[self.offset:self.offset + size]
         self.offset += len(result)
@@ -70,6 +90,7 @@ class Backend:
         self.progress = threading.Condition()
         self.drained = set()
         self.expected_ports = 0
+        self.unplug, self.unplugged, self.absent_opens, self.data_after = None, False, 0, b""
 
     def Serial(self, **kwargs):
         return Port(self, **kwargs)
@@ -107,9 +128,11 @@ class CaptureTests(unittest.TestCase):
                             raise AssertionError("Fake readers did not drain")
                 return self.is_set()
 
-        self.patches = [patch.object(capture, "serial", types.SimpleNamespace(Serial=backend.Serial, VERSION="fake")),
+        self.patches = [patch.object(capture, "serial", types.SimpleNamespace(
+                            Serial=backend.Serial, SerialException=SerialException, VERSION="fake")),
                         patch.object(capture, "threading", types.SimpleNamespace(Event=StopEvent, Thread=threading.Thread)),
                         patch.object(capture, "FINAL_STATUS_SECONDS", 0.01),
+                        patch.object(capture, "REOPEN_SECONDS", 0.001),
                         patch.object(capture, "JOIN_SECONDS", FIXTURE_WATCHDOG_SECONDS)]
         for p in self.patches:
             p.start()
@@ -136,7 +159,7 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual({"gateway", "client"}, set(record["streams"]))
         self.assertEqual([(False, False), (False, False)], self.backend.lines)
         for port in self.backend.opened:
-            self.assertEqual([b"status\n", b"status\n"], port.writes)
+            self.assertEqual([b"status\n", b"health\n", b"status\n"], port.writes)
             self.assertIsNone(port.kwargs["port"])
         for role, state in record["streams"].items():
             raw = (self.out / (role + ".log")).read_bytes()
@@ -148,6 +171,27 @@ class CaptureTests(unittest.TestCase):
             self.assertIn("+00:00", rows[0]["utc"])
             self.assertGreaterEqual(rows[0]["monotonic_ns"], record["started_monotonic_ns"])
             self.assertEqual(0, state["trailing_bytes"])
+
+    def test_final_health_lines_do_not_disturb_the_scorer(self):
+        fixture = Path(__file__).parent / "fixtures" / "bench" / "host-adaptive"
+        run = self.directory / fixture.name
+        shutil.copytree(fixture, run)
+        record = json.loads((run / "capture.json").read_text(encoding="utf-8"))
+        for role, state in record["streams"].items():
+            side = "gateway" if role == "gateway" else "client"
+            raw = (run / state["raw_file"]).read_bytes() + DELIVERY_LINE.replace("SIDE", side).encode()
+            raw += b"" if side == "gateway" else QUEUE_LINE.encode()
+            (run / state["raw_file"]).write_bytes(raw)
+            state.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+        (run / "capture.json").write_text(json.dumps(record), encoding="utf-8")
+        joined = self.directory / "frames.csv"
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0, capture_join.main([str(run), "--out", str(joined)]))
+        _, results = bench_acceptance.evaluate(run, joined, run / "timing.csv")
+        status = {result.name: result.status for result in results}
+        self.assertNotIn("FAIL", status.values())
+        for name in ("capture_join", "log_privacy", "application_delivery", "serial_schedule"):
+            self.assertEqual("PASS", status[name])
 
     def test_single_board_passive_sends_no_bytes(self):
         self.assertEqual(0, self.run_capture(["--board", "FAKE_BOARD", "--no-status"]))
@@ -194,6 +238,27 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual("ERROR", self.record()["state"])
         self.assertEqual(self.backend.data, (self.out / "board.log").read_bytes())
         self.assertIn("Simulated disconnect", " ".join(self.record()["errors"]))
+
+    def test_a_board_without_power_does_not_end_the_capture_of_the_others(self):
+        self.backend.data = b"event=A\nevent=V8_SLOT,sess"
+        self.backend.data_after = b"event=BOOT\n"
+        self.backend.unplug, self.backend.absent_opens = "FAKE_CLIENT", 3
+        self.assertEqual(0, self.run_capture(["--gateway", "FAKE_GW", "--client", "FAKE_CLIENT"]))
+        record = self.record()
+        self.assertEqual("COMPLETE", record["state"])
+        self.assertEqual(self.backend.data, (self.out / "gateway.log").read_bytes())
+        raw = (self.out / "client.log").read_bytes()
+        self.assertEqual(b"event=A\nevent=V8_SLOT,sess,capture=cut\nevent=BOOT\n", raw)
+        self.assertEqual(["event=A", "event=BOOT"], capture_join.complete_lines(self.out / "client.log"))
+        client = record["streams"]["client"]
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), client["sha256"])
+        [gap] = client["gaps"]
+        self.assertIn("Simulated unplugged board", gap["reason"])
+        self.assertGreaterEqual(gap["reopened_monotonic_ns"], gap["closed_monotonic_ns"])
+        self.assertEqual([], record["streams"]["gateway"]["gaps"])
+        self.assertIn("client: port_closed_during_capture", record["quality_flags"])  # The scorer refuses it.
+        self.assertEqual([b"status\n", b"health\n", b"status\n"],
+                         [data for port in self.backend.opened if port.port == "FAKE_CLIENT" for data in port.writes])
 
     def test_long_partial_line_is_streamed_with_4096_byte_reads(self):
         self.backend.data = b"first\n" + bytes([255]) + b"x" * 12000

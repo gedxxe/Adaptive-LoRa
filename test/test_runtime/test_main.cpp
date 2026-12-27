@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// FirmwareRuntime for the wire-v7 image: provisioning, status, the serial
+// FirmwareRuntime for the wire-v8 image: provisioning, status, the serial
 // console, reboot, the loop watchdog and display gating. Production classes
 // run over fake NVS and a fake SX1262 seam.
 #include <unity.h>
@@ -24,6 +24,7 @@ struct FirmwareRuntimeTestAccess {
     static SinkResult deliver(FirmwareRuntime& runtime, const PayloadDelivery& delivery) {
         return PayloadPortTestAccess::deliver(runtime.payload_, delivery);
     }
+    static PayloadPort& port(FirmwareRuntime& runtime) { return runtime.payload_; }
 };
 }  // namespace adaptive_lora
 
@@ -149,6 +150,45 @@ void client_submission_uses_attached_durable_queue() {
     TEST_ASSERT_EQUAL_UINT8(second, store.records[1].bytes[kRecordHeaderBytes]);
 }
 
+// Both delivery modes, and both sources of samples: an application that tries
+// again keeps its number, and the periodic sampler gives each refused one up.
+void record_numbers_count_samples_not_submit_calls() {
+    for (const bool durable : {true, false}) for (const auto workload : {Workload::APPLICATION, Workload::SYNTHETIC}) {
+        host_clock::set(0);
+        MemoryDeliveryFlash flash;
+        FlashRecordStore delivery(flash);
+        Device device(false, durable ? &delivery : nullptr);
+        auto config = role(DeviceRole::CLIENT, 2, workload);
+        device.nvs.provision(config);
+        device.runtime.setup();
+        auto& port = FirmwareRuntimeTestAccess::port(device.runtime);
+        const unsigned held = durable ? kPayloadQueueDepth : 1;
+        const uint8_t sample = 1;
+        uint64_t now = 0;
+        const auto step = [&](unsigned count) {
+            for (unsigned i = 0; i < count; ++i) {
+                if (workload == Workload::APPLICATION) device.runtime.submitPayload(&sample, 1);
+                host_clock::set(now += uint64_t(config.helloIntervalMs) * 1000);
+                device.runtime.loop();
+            }
+        };
+        step(held + 20);
+        if (workload == Workload::APPLICATION) device.runtime.skipSample();
+        // Release the waiting samples, then read the number of the next one.
+        for (unsigned i = 0; i < held; ++i) {
+            TEST_ASSERT_TRUE(port.pending());
+            TEST_ASSERT_EQUAL_UINT16(i, get16(PayloadPortTestAccess::bytes(port) + 4));
+            PayloadPortTestAccess::finish(port, PayloadResult::ACCEPTED);
+            if (durable) device.runtime.loop();
+        }
+        step(2);
+        TEST_ASSERT_TRUE(port.pending());
+        const auto next = get16(PayloadPortTestAccess::bytes(port) + 4);
+        if (workload == Workload::APPLICATION) TEST_ASSERT_EQUAL_UINT16(held + 1, next);
+        else TEST_ASSERT_TRUE(next >= held + 19);
+    }
+}
+
 void factory_delivery_on_drains_before_disabling() {
     host_clock::set(0);
     MemoryDeliveryFlash flash;
@@ -167,6 +207,25 @@ void factory_delivery_on_drains_before_disabling() {
     TEST_ASSERT_EQUAL_UINT(1, delivery.depth());
     TEST_ASSERT_TRUE(delivery.enabled());
     TEST_ASSERT_EQUAL_UINT(1, flash.erases);
+}
+
+void console_probe_fits_the_configured_application_ceiling() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    auto config = role(DeviceRole::CLIENT, 2);
+    config.payloadCeiling = 16;
+    device.nvs.provision(config);
+    device.runtime.setup();
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.loggedResult("CONFIG_VALID", "loaded"));
+    device.type("probe\n");
+    device.loops(24);
+    TEST_ASSERT_TRUE(device.loggedResult("SECURE_PROBE", "queued"));
+    TEST_ASSERT_EQUAL_UINT(1, delivery.depth());
+    StoredRecord record{};
+    TEST_ASSERT_EQUAL_UINT(1, delivery.load(&record, 1));
+    TEST_ASSERT_EQUAL_UINT8(config.payloadCeiling, record.size);
 }
 
 void empty_queue_mode_switch_survives_restart() {
@@ -264,12 +323,11 @@ void status_reports_release_wire_profile_watchdog_and_policy() {
     device.runtime.setup();
     device.loops(200);
     TEST_ASSERT_EQUAL_UINT(1, loopWatchdogEnables());
-    const std::string status = std::string("fw=") + kFirmwareVersion + ",protocol=7,";
+    const std::string status = std::string("fw=") + kFirmwareVersion + ",protocol=8,";
     TEST_ASSERT_TRUE(device.logged(status.c_str()));
     TEST_ASSERT_TRUE(device.logged("profile=secure,loop_watchdog=1"));
-    TEST_ASSERT_TRUE(device.logged("event=SCHEDULE_CONFIG,period_us=15000000,registered_count=16,max_group=8,"
-                                   "payload_ceiling_bytes=32,adr_rule="));
-    TEST_ASSERT_TRUE(device.logged("adr_options="));
+    TEST_ASSERT_TRUE(device.logged("event=SCHEDULE_CONFIG,period_us=15000000,registered_count=16,max_group=32,"
+                                   "payload_ceiling_bytes=32,sf_policy="));
     TEST_ASSERT_EQUAL_UINT(1, device.radio.count(HardwareCall::BEGIN));
 }
 
@@ -281,7 +339,7 @@ void client_boot_status_reports_the_sf_policy() {
     TEST_ASSERT_TRUE(device.logged("mode=CLIENT,radio=ready"));
     TEST_ASSERT_TRUE(device.logged("event=RF_PROFILE,profile=US_FCC_15_249"));
     TEST_ASSERT_TRUE(device.logged(",control_sf=9,data_sf=7-10,"));
-    TEST_ASSERT_TRUE(device.logged(",sf_policy=gateway_grant"));
+    TEST_ASSERT_TRUE(device.logged(",sf_policy=gateway_slot"));
 }
 
 // ERR-098. A radio that does not answer keeps RadioLib in its detection
@@ -349,7 +407,7 @@ void legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent() {
     TEST_ASSERT_TRUE(client.logged("event=CONFIG_VALID"));
     TEST_ASSERT_TRUE(client.logged("profile_binding=legacy,warning=legacy_unbound_profile"));
     TEST_ASSERT_FALSE(client.logged("event=CONFIG_INVALID"));
-    TEST_ASSERT_FALSE(client.logged("event=V3_DROP"));
+    TEST_ASSERT_FALSE(client.logged("event=V8_DROP"));
 }
 
 void bound_credentials_run_only_with_the_generation_profile() {
@@ -408,11 +466,13 @@ void provisioned_settings_reach_the_radio_schedule_and_report() {
     TEST_ASSERT_EQUAL_UINT32(923200, device.radio.rf.frequencyKhz);
     TEST_ASSERT_EQUAL_INT8(14, device.radio.rf.txPowerDbm);
     runToFirstBeacon(device);
-    TEST_ASSERT_EQUAL_UINT8(48, device.radio.txBytes[kHeaderSize + 7]);  // First roster entry's budget.
+    beacon_frame::Beacon roster;
+    TEST_ASSERT_TRUE(beacon_frame::decode(device.radio.txBytes + kHeaderSize, device.radio.txBytes[26], roster));
+    TEST_ASSERT_EQUAL_UINT8(48, roster.entries[0].ceiling);
     TEST_ASSERT_TRUE(device.logged("event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=923200,tx_power_dbm=14,"
                                    "bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,"
                                    "data_sf=7-10,ocp_ma=140,band_khz=902000-928000"));
-    TEST_ASSERT_TRUE(device.logged("payload_ceiling_bytes=48,adr_rule="));
+    TEST_ASSERT_TRUE(device.logged("payload_ceiling_bytes=48,sf_policy="));
     TEST_ASSERT_TRUE(device.logged("frequency_khz=923200,tx_power_dbm=14,payload_ceiling_bytes=48,"
                                    "workload=application,stored_schema=3"));
     TEST_ASSERT_TRUE(device.logged("event=RF_PROFILE,profile=US_FCC_15_249,revision=1,table_version=1,"
@@ -478,30 +538,267 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
     const uint64_t window = 3600ull * 1000000u;
     const uint64_t bucket = window / AirtimeAccountant::kBucketsPerWindow;
     uint64_t t = 0;
-    for (; t < window + bucket && !device.radio.count(HardwareCall::START_TX); t += 100000) {
+    for (; t < window + bucket && !device.radio.count(HardwareCall::START_TX); t += 10000) {
         host_clock::set(t);
         device.runtime.loop();
     }
     TEST_ASSERT_EQUAL_UINT(0, device.radio.count(HardwareCall::START_TX));
-    TEST_ASSERT_TRUE(device.logged("event=V3_BEACON_TX"));
+    TEST_ASSERT_TRUE(device.logged("event=V8_BEACON_TX"));
     TEST_ASSERT_TRUE(device.logged("result=airtime_wait"));
     TEST_ASSERT_TRUE(device.logged("eirp_ddbm=170,eirp_limit_ddbm=260,duty_ppm=10000,duty_window_s=3600,tx_allowed=1"));
-    TEST_ASSERT_TRUE(device.logged("frames_per_window="));
+    TEST_ASSERT_TRUE(device.logged("worst_beacon_air_us="));
     device.type("status\n");
     device.loops(250);
     TEST_ASSERT_TRUE(device.logged("airtime_wait=1"));
-    for (; t < window + 3 * bucket && !device.radio.count(HardwareCall::START_TX); t += 100000) {
+    for (; t < window + 3 * bucket && !device.radio.count(HardwareCall::START_TX); t += 10000) {
         host_clock::set(t);
         device.runtime.loop();
     }
     TEST_ASSERT_EQUAL_UINT(1, device.radio.count(HardwareCall::START_TX));
     TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::BEACON), device.radio.txBytes[3]);
-    device.loops(50);  // Drain the queued log lines.
+    const auto first = t - 10000;
+    const auto firstFrame = get32(device.radio.txBytes + 16);
+    const auto air = beacon_frame::airAtSf(device.radio.txLength, beacon_frame::kControlSf);
+    const auto completed = first + air;
+    host_clock::set(completed);
+    device.radio.signal(radio_irq::txDone);
+    device.radio.irqTimeValid = true;
+    device.radio.irqTimeUs = completed;
+    device.runtime.loop();
+    device.radio.signal(0, false);
+    device.loops(50);
     TEST_ASSERT_TRUE(device.logged("result=airtime_resumed"));
-    Serial.output.clear();
-    device.type("status\n");
-    device.loops(250);
-    TEST_ASSERT_TRUE(device.logged("airtime_wait=0"));
+
+    const auto rule = regulatory::accessRules(*regulatory::find(c.site.profile), true).duty;
+    const auto minimumFrames = 1 + (uint64_t(air) * rule.windowUs - 1) /
+        ((rule.limitUs - kTxTimeoutUs) * kAdaptivePeriodUs);
+    for (t = completed + 10000; t < first + (minimumFrames + 2) * kAdaptivePeriodUs; t += 10000) {
+        host_clock::set(t);
+        device.runtime.loop();
+        if (device.radio.count(HardwareCall::START_TX) > 1) break;
+    }
+    TEST_ASSERT_EQUAL_UINT(2, device.radio.count(HardwareCall::START_TX));
+    TEST_ASSERT_EQUAL_UINT32(firstFrame + minimumFrames, get32(device.radio.txBytes + 16));
+    TEST_ASSERT_TRUE(t - first >= minimumFrames * kAdaptivePeriodUs - 10000);
+
+}
+
+void radio_supervisor_waits_for_the_observed_beacon_pace() {
+    auto config = role(DeviceRole::CLIENT, 2);
+    config.rf.frequencyKhz = 921500;
+    config.rf.txPowerDbm = 14;
+    config.site = {regulatory::ProfileId::ID_920_923, 1, 20, 0, true};
+    Device client;
+    client.nvs.provision(config);
+    client.runtime.setup();
+    client.runtime.loop();
+
+    config.role = DeviceRole::GATEWAY;
+    config.nodeId = 1;
+    soak::Credentials credentials(config, 8);
+    SecureLink gateway;
+    TEST_ASSERT_NULL(gateway.load(credentials, config, soak::soakEntropy));
+    const auto session = gateway.newBoot(0);
+    TEST_ASSERT_NOT_EQUAL(0, session);
+    constexpr uint64_t gap = 5 * uint64_t(kAdaptivePeriodUs);
+    uint64_t lastAt = 0;
+    for (uint32_t frame : {1u, 6u}) {
+        TEST_ASSERT_TRUE(gateway.sealBeacon({session, frame}, beacon_frame::Beacon{}, client.radio.rxBytes, client.radio.packetLength));
+        lastAt = uint64_t(frame) * kAdaptivePeriodUs + airAtSf(client.radio.packetLength, kControlSf);
+        host_clock::set(lastAt);
+        client.radio.signal(radio_irq::rxDone);
+        client.runtime.loop();
+        client.radio.signal(0, false);
+    }
+    client.loops(70);
+    TEST_ASSERT_TRUE(client.loggedResult("V8_BEACON_RX", "accepted"));
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+
+    host_clock::set(lastAt + 9 * uint64_t(kAdaptivePeriodUs));
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+    TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(client.runtime.nodeState()));
+
+    host_clock::set(lastAt + 2 * gap + 1);
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+    TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(client.runtime.nodeState()));
+
+    host_clock::set(lastAt + 3 * gap + 1);
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(2, client.radio.count(HardwareCall::BEGIN));
+}
+
+// Feeds signed Beacons to a Client of the 1 % profile and returns the end of the last one.
+uint64_t feedBeacons(Device& client, std::initializer_list<uint32_t> frames) {
+    auto config = role(DeviceRole::CLIENT, 2);
+    config.rf.frequencyKhz = 921500;
+    config.rf.txPowerDbm = 14;
+    config.site = {regulatory::ProfileId::ID_920_923, 1, 20, 0, true};
+    client.nvs.provision(config);
+    client.runtime.setup();
+    client.runtime.loop();
+    config.role = DeviceRole::GATEWAY;
+    config.nodeId = 1;
+    soak::Credentials credentials(config, 8);
+    SecureLink gateway;
+    TEST_ASSERT_NULL(gateway.load(credentials, config, soak::soakEntropy));
+    const auto session = gateway.newBoot(0);
+    uint64_t at = 0;
+    for (const auto frame : frames) {
+        TEST_ASSERT_TRUE(gateway.sealBeacon({session, frame}, beacon_frame::Beacon{}, client.radio.rxBytes, client.radio.packetLength));
+        const auto end = uint64_t(frame) * kAdaptivePeriodUs + airAtSf(client.radio.packetLength, kControlSf);
+        for (; at < end; at += 1000000) {
+            host_clock::set(at);
+            client.runtime.loop();
+        }
+        at = end;
+        host_clock::set(at);
+        client.radio.signal(radio_irq::rxDone);
+        client.runtime.loop();
+        client.radio.signal(0, false);
+        TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(client.runtime.nodeState()));
+    }
+    client.loops(70);
+    return at;
+}
+
+// The airtime account can defer one Beacon of a healthy Gateway: 210 s at a
+// pace of 75 s and 300 s at 120 s in the model.
+void radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace() {
+    for (const bool slow : {false, true}) {
+        Device client;
+        if (slow) feedBeacons(client, {1, 9, 29, 49, 57});
+        else feedBeacons(client, {1, 6, 20, 25, 39});
+        TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+    }
+    Device client;
+    const auto last = feedBeacons(client, {1, 6, 16});  // One lost Beacon looks like a pace of 150 s.
+    constexpr uint64_t limit = 3 * 135000000ull;
+    host_clock::set(last + limit);
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+    host_clock::set(last + limit + 1);
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(2, client.radio.count(HardwareCall::BEGIN));
+}
+
+// Answers the Beacon on air with one record in slot 0 and runs to the next Beacon.
+void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t number, uint32_t stream = 17) {
+    const auto start = uint64_t(esp_timer_get_time());
+    auto& radio = gateway.radio;
+    BeaconIdentity identity;
+    beacon_frame::Beacon beacon;
+    uint8_t epoch[secure::epochBytes];
+    TEST_ASSERT_TRUE(client.inspectBeacon(radio.txBytes, radio.txLength, identity, beacon));
+    TEST_ASSERT_TRUE(client.verifyBeacon(radio.txBytes, radio.txLength, epoch));
+    client.acceptEpoch(epoch);
+    TEST_ASSERT_EQUAL_UINT8(1, beacon.n);
+    const auto run = [&](uint64_t from, uint64_t until) {
+        const auto sent = radio.count(HardwareCall::START_TX);
+        for (auto t = from; t < until && radio.count(HardwareCall::START_TX) == sent; t += 2000) {
+            host_clock::set(t);
+            gateway.runtime.loop();
+        }
+    };
+    const auto event = [&](uint32_t flag, uint64_t at) {
+        host_clock::set(at);
+        radio.signal(flag);
+        radio.irqTimeValid = true;
+        radio.irqTimeUs = at;
+        gateway.runtime.loop();
+        radio.signal(0, false);
+    };
+    const auto end = start + airAtSf(radio.txLength, kControlSf);
+    event(radio_irq::txDone, end);
+    const auto slot = end + beacon_frame::kVerifyGapUs;
+    run(end + 2000, slot + 1000);
+    uint8_t record[kRecordHeaderBytes + 1]{};
+    put32(record, stream);
+    put16(record + 4, number);
+    const DataIdentity data{identity, boot, 2, 0, beacon.entries[0].sf, sizeof(record), 200, true};
+    TEST_ASSERT_TRUE(client.sealData(data, record, radio.rxBytes, radio.packetLength));
+    const auto received = slot + beacon_frame::dataAir(sizeof(record), data.sf);
+    event(radio_irq::rxDone, received);
+    run(received + 2000, start + 2 * uint64_t(kAdaptivePeriodUs));
+}
+
+// A slow store refuses a record, commits it outside the callback and answers its repeat with DUPLICATE.
+void deferred_store_counts_a_record_once_and_polls_for_it_again() {
+    unsigned calls = 0;
+    RecordSink sink(1, [](void* count, const PayloadDelivery&) {
+        return ++*static_cast<unsigned*>(count) % 2 ? SinkResult::REFUSED : SinkResult::DUPLICATE;
+    }, &calls);
+    host_clock::set(0);
+    Device gateway;
+    gateway.nvs.provision(role(DeviceRole::GATEWAY, 1), 1);
+    gateway.runtime.attachRecordSink(sink);
+    gateway.runtime.setup();
+    runToFirstBeacon(gateway);
+    const auto config = role(DeviceRole::CLIENT, 2);
+    soak::Credentials credentials(config, 1);
+    SecureLink client;
+    TEST_ASSERT_NULL(client.load(credentials, config, soak::soakEntropy));
+    const auto boot = client.newBoot(0);
+    const auto answer = [&](uint16_t number, const char* slot) {
+        Serial.output.clear();
+        gateway.radio.resetTrace();
+        answerBeacon(gateway, client, boot, number);
+        TEST_ASSERT_TRUE_MESSAGE(gateway.logged(slot), Serial.output.c_str());
+    };
+    answer(5, "next=1,");  // Refused: the record is due again in the next frame.
+    answer(5, "fresh=1,stream=17,record=5");
+    answer(5, "fresh=0,");  // The ACK was lost. The filter knows the record.
+    answer(7, "next=1,");
+    answer(7, "fresh=1,stream=17,record=7");
+    TEST_ASSERT_EQUAL_UINT(4, calls);
+    gateway.type("health\n");
+    gateway.loops(80);
+    TEST_ASSERT_TRUE(gateway.logged("app_accepted=2,app_persisted=2,app_refused=2,"));
+    TEST_ASSERT_TRUE(gateway.logged("record_duplicates=1,"));
+}
+
+// Only a refused record can be stored later. A repeat that the filter answers was counted before,
+// also when it belongs to the previous stream.
+void repeat_of_an_accepted_record_is_not_a_stored_record() {
+    SinkResult result = SinkResult::ACCEPTED;
+    RecordSink sink(1, [](void* value, const PayloadDelivery&) { return *static_cast<SinkResult*>(value); }, &result);
+    host_clock::set(0);
+    Device gateway;
+    gateway.nvs.provision(role(DeviceRole::GATEWAY, 1), 1);
+    gateway.runtime.attachRecordSink(sink);
+    gateway.runtime.setup();
+    runToFirstBeacon(gateway);
+    const auto config = role(DeviceRole::CLIENT, 2);
+    soak::Credentials credentials(config, 1);
+    SecureLink client;
+    TEST_ASSERT_NULL(client.load(credentials, config, soak::soakEntropy));
+    const auto boot = client.newBoot(0);
+    const auto answer = [&](SinkResult next, uint32_t stream, uint16_t number, const char* slot) {
+        result = next;
+        Serial.output.clear();
+        gateway.radio.resetTrace();
+        answerBeacon(gateway, client, boot, number, stream);
+        TEST_ASSERT_TRUE_MESSAGE(gateway.logged(slot), Serial.output.c_str());
+    };
+    answer(SinkResult::ACCEPTED, 17, 0, "fresh=1,stream=17,record=0");
+    answer(SinkResult::ACCEPTED, 18, 0, "fresh=1,stream=18,record=0");
+    answer(SinkResult::ACCEPTED, 17, 0, "fresh=0,");
+    TEST_ASSERT_EQUAL_UINT32(0, sink.counters().persisted);
+    // The queue may skip more than half of the record numbers. The identity still matches.
+    answer(SinkResult::REFUSED, 18, 40000, "fresh=0,");
+    answer(SinkResult::DUPLICATE, 18, 40000, "fresh=1,stream=18,record=40000");
+    // A refused record that a newer one replaced is no evidence for another record.
+    answer(SinkResult::REFUSED, 18, 40001, "fresh=0,");
+    answer(SinkResult::ACCEPTED, 18, 40002, "fresh=1,stream=18,record=40002");
+    answer(SinkResult::DUPLICATE, 18, 40001, "fresh=0,");
+    // An open refusal stands only for its own number.
+    answer(SinkResult::REFUSED, 18, 40003, "fresh=0,");
+    answer(SinkResult::DUPLICATE, 18, 40002, "fresh=0,");
+    gateway.type("health\n");
+    gateway.loops(80);
+    TEST_ASSERT_TRUE_MESSAGE(gateway.logged("app_accepted=4,app_persisted=1,app_refused=3,"), Serial.output.c_str());
+    TEST_ASSERT_TRUE(gateway.logged("record_duplicates=3,"));
 }
 
 // A record with a value outside the board or protocol limits, or from a
@@ -547,10 +844,10 @@ void client_workload_and_payload_ceiling_follow_the_record() {
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOO_LARGE), int(device.runtime.submitPayload(sample, 17)));
         device.type("probe\nstatus\n");
         device.loops(40);  // Status carries the HEALTH line (iteration 055).
-        TEST_ASSERT_TRUE(device.logged("event=SECURE_PROBE"));
-        TEST_ASSERT_TRUE(device.logged("result=too_large"));
+        TEST_ASSERT_TRUE(device.loggedResult("SECURE_PROBE", "queued"));
         TEST_ASSERT_TRUE(device.logged("payload_pending=0,auto_sample=0"));
-        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(device.runtime.submitPayload(sample, 16)));
+        TEST_ASSERT_TRUE(device.logged("payload_pending=1,auto_sample=0"));
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(device.runtime.submitPayload(sample, 16 - kRecordHeaderBytes)));
     }
     {
         Serial.reset();
@@ -603,6 +900,32 @@ void running_node_refuses_config_save_and_registry_overflow() {
     TEST_ASSERT_EQUAL_UINT(0, provisioning.nvs.roleWrites);
 }
 
+// help has more lines than the log queue. It must lose neither its own lines nor those of others.
+void help_prints_every_command_and_drops_no_line() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    device.nvs.provision(role(DeviceRole::GATEWAY, 1));
+    device.runtime.setup();
+    device.loops(250);
+    Serial.output.clear();
+    device.type("status\nhelp\nhelp\nprobe\n");
+    device.loops(400);
+    size_t lines = 0;
+    for (size_t at = 0; (at = Serial.output.find("command=", at)) != std::string::npos; ++at) ++lines;
+    TEST_ASSERT_EQUAL_UINT(19, lines);  // A second help starts the list again before its first line is out.
+    for (const char* line : {"command=help|status|health|config show|config save|reboot\n", "command=config set role gateway|client\n",
+                             "command=config set rf-profile EU_868_SRD\n", "command=config set band-filter none|fitted\n",
+                             "command=probe (", "command=delivery on|off ("})
+        TEST_ASSERT_TRUE_MESSAGE(device.logged(line), line);
+    TEST_ASSERT_TRUE(device.logged("event=HEALTH,"));
+    TEST_ASSERT_TRUE(device.logged("event=SECURE_PROBE,"));
+    device.type("status\n");
+    device.loops(250);
+    const auto last = Serial.output.rfind("log_dropped=");
+    TEST_ASSERT_EQUAL_STRING_LEN("log_dropped=0,", Serial.output.c_str() + last, 14);
+}
+
 void serial_input_is_bounded_per_loop_and_spans_loops() {
     Device device;
     device.runtime.setup();
@@ -643,7 +966,7 @@ void reboot_stops_the_radio_then_restarts_after_the_settle_time() {
 // The display may draw only in windows that no slot of the calendar uses.
 // Follow a Gateway from boot through its first Beacon and the empty Request
 // windows that follow, and check that no I2C write overlaps them.
-void gateway_display_stays_off_the_bus_during_beacon_and_requests() {
+void gateway_display_stays_off_the_bus_during_beacon_and_data() {
     Device device(true);
     device.nvs.provision(role(DeviceRole::GATEWAY, 1), 3);
     device.runtime.setup();
@@ -659,7 +982,9 @@ void gateway_display_stays_off_the_bus_during_beacon_and_requests() {
     TEST_ASSERT_TRUE(device.panel.ready());
     TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::BEACON), device.radio.txBytes[3]);
     const auto writes = Wire.writes;
-    const uint64_t beaconEnd = beaconAt + beaconAir(3);
+    beacon_frame::Beacon roster;
+    TEST_ASSERT_TRUE(beacon_frame::decode(device.radio.txBytes + kHeaderSize, device.radio.txBytes[26], roster));
+    const uint64_t beaconEnd = beaconAt + beacon_frame::beaconAir(roster.n, roster.m, roster.e);
     for (; now < beaconEnd; now += 1000) {
         host_clock::set(now);
         device.runtime.loop();
@@ -671,14 +996,14 @@ void gateway_display_stays_off_the_bus_during_beacon_and_requests() {
     host_clock::set(now);
     device.runtime.loop();
     device.radio.signal(0, false);
-    const uint64_t grantSlot = beaconEnd + grantStart(3);
-    for (; now < grantSlot; now += 1000) {
+    const uint64_t slotEnd = beaconEnd + beacon_frame::kVerifyGapUs + beacon_frame::slotsUs(roster);
+    for (; now < slotEnd; now += 1000) {
         host_clock::set(now);
         device.runtime.loop();
-        TEST_ASSERT_FALSE_MESSAGE(device.runtime.safeToRefreshDisplay(now), "display allowed in a Request window");
+        TEST_ASSERT_FALSE_MESSAGE(device.runtime.safeToRefreshDisplay(now), "display allowed in a DATA window");
     }
     TEST_ASSERT_EQUAL_UINT(writes, Wire.writes);
-    // No Request arrived, so the rest of the frame is free for the display.
+    // No DATA arrived, so the rest of the frame is free for the display.
     for (const uint64_t end = now + 2500000; now < end; now += 1000) {
         host_clock::set(now);
         device.runtime.loop();
@@ -700,7 +1025,9 @@ void tearDown() {}
 int main() {
     UNITY_BEGIN();
     RUN_TEST(client_submission_uses_attached_durable_queue);
+    RUN_TEST(record_numbers_count_samples_not_submit_calls);
     RUN_TEST(factory_delivery_on_drains_before_disabling);
+    RUN_TEST(console_probe_fits_the_configured_application_ceiling);
     RUN_TEST(empty_queue_mode_switch_survives_restart);
     RUN_TEST(gateway_default_mode_deduplicates_record_metadata);
     RUN_TEST(flash_queue_accepts_records_while_the_radio_is_down);
@@ -714,12 +1041,17 @@ int main() {
     RUN_TEST(bound_credentials_run_only_with_the_generation_profile);
     RUN_TEST(schema_1_and_2_records_keep_the_radio_off_until_reprovisioned);
     RUN_TEST(duty_cycle_profile_defers_the_first_beacon_after_a_reset);
+    RUN_TEST(radio_supervisor_waits_for_the_observed_beacon_pace);
+    RUN_TEST(radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace);
+    RUN_TEST(deferred_store_counts_a_record_once_and_polls_for_it_again);
+    RUN_TEST(repeat_of_an_accepted_record_is_not_a_stored_record);
     RUN_TEST(invalid_or_newer_records_fail_closed);
     RUN_TEST(client_workload_and_payload_ceiling_follow_the_record);
     RUN_TEST(config_save_in_provisioning_verifies_and_waits_for_reboot);
     RUN_TEST(running_node_refuses_config_save_and_registry_overflow);
+    RUN_TEST(help_prints_every_command_and_drops_no_line);
     RUN_TEST(serial_input_is_bounded_per_loop_and_spans_loops);
     RUN_TEST(reboot_stops_the_radio_then_restarts_after_the_settle_time);
-    RUN_TEST(gateway_display_stays_off_the_bus_during_beacon_and_requests);
+    RUN_TEST(gateway_display_stays_off_the_bus_during_beacon_and_data);
     return UNITY_END();
 }

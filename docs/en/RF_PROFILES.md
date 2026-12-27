@@ -67,10 +67,9 @@ Implementing Decision (EU) 2025/105.
 | `US_FCC_15_247_FHSS` | Channels, dwell, width, power, antenna | § 15.247(a)(1)(i): at least 50 channels and 0.4 s per channel in 20 s below 250 kHz (20 dB width); at least 25 channels and 0.4 s in 10 s from 250 kHz to 500 kHz. § 15.247(b)(2) and (b)(4): 1 W conducted with at least 50 channels, reduced dB for dB above 6 dBi. [§ 15.247](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf) |
 | `EU_868_SRD` | Band, power, access | Decision 2006/771/EC, Annex, Table 2, band 48: 868–868.6 MHz, 25 mW ERP, and the 1 % duty-cycle option over one hour. 25 mW ERP is 16.1 dBm EIRP with 2.15 dB dipole gain, rounded down. [EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123) |
 
-Hopping alone would not make the packets fit § 15.247(a)(1)(i): the 237 B
-Grant at SF9 takes 1.168 s and the 112 B DATA packet at SF10 takes 1.108 s,
-both above 0.4 s. The digital-modulation route of § 15.247(a)(2) requires a
-measured 6 dB bandwidth of at least 500 kHz, which BW125 does not have.
+**ANALYTICAL.** The 237 B Beacon at SF9 takes 1.168 s and the 113 B DATA
+packet at SF10 takes 1.108 s. Both exceed 0.4 s under § 15.247(a)(1)(i), so hopping alone would not permit them. The
+digital-modulation route of § 15.247(a)(2) requires a measured 6 dB bandwidth of at least 500 kHz, which BW125 does not have.
 
 ## Checks before the radio starts
 
@@ -96,7 +95,7 @@ first, so a value outside the board range reports `invalid_frequency` or
 | 9 | The channel width is permitted | `rf_bandwidth_not_permitted` |
 | 10 | Requested power + 1.0 dB, plus any antenna reduction, is within the conducted limit | `rf_conducted_power_exceeds_limit` |
 | 11 | Requested power + 1.0 dB + antenna gain − feeder loss is within the EIRP limit of the role | `rf_eirp_exceeds_limit` |
-| 12 | The longest packet, a 237 B Grant at SF9 (1.168 s), fits each dwell and duty-cycle limit | `rf_dwell_exceeds_limit`, `rf_duty_cycle_below_one_packet` |
+| 12 | The longest packet, a 237 B Beacon at SF9 (1.168 s), fits each dwell and duty-cycle limit | `rf_dwell_exceeds_limit`, `rf_duty_cycle_below_one_packet` |
 
 The 1.0 dB allowance is a provisional assumption. The conducted power is NOT
 MEASURED. Replace the allowance with the largest excess found in the
@@ -129,7 +128,7 @@ Two independent computations checked it on the host:
 
 `RadioDriver::transmit` is the only path to SET_TX. It first asks the
 [airtime account](../../src/common/radio/airtime_accountant.h), so every
-packet is counted, including retries and the console `probe`. A refused
+packet is counted, including DATA sent again in a later frame. A refused
 transmission returns `txAirtimeRefused`, the link logs `airtime_refused`,
 and the radio is not touched.
 
@@ -147,11 +146,10 @@ and the radio is not touched.
   the reservation. A timeout or an uncertain transmission keeps the whole
   reservation, so `tx_us` can include up to 2 s per packet that was not on
   air. The real RF duration is NOT MEASURED (ADR-094).
-- **Frames.** Before a Beacon the Gateway checks the time for the Beacon,
-  Grant and four bitmaps of the selected group. Before a Request a Client
-  checks one Request and four DATA attempts, all at SF10. Both add one 2 s
-  watchdog. If the time is not available, the Gateway skips this start time
-  and the Client keeps its sample. Each packet is still checked on its own.
+- **Frames.** The Gateway admits one Beacon, and the Client admits one DATA.
+  Each adds the 2 s TX watchdog reserve. With insufficient airtime the
+  Gateway skips the grid point and the Client keeps the record. The account
+  also checks each packet when it transmits.
 - **Reset.** A reset loses the history, so the account starts with the full
   limit charged. This charge counts until 65 buckets have passed. With a 1 h
   window the board transmits nothing before an `uptime_us` of 3,656.25 s.
@@ -164,92 +162,61 @@ available.
 
 ## Schedule feasibility
 
-At start `scheduleFeasibility` compares the worst frame of each role with
-its limits. It uses the largest group that fits the registry, the payload
-ceiling and the 15 s frame, with SF7 DATA and SF9 Requests. If a frame plus
-2 s exceeds a limit, the board stays in provisioning with
-`schedule_gateway_frame_exceeds_access_rule` or
-`schedule_client_frame_exceeds_access_rule`. Otherwise `SCHEDULE_CONFIG`
-reports the frame times and the planning interval between frames.
+At boot the admission case uses a Beacon with one slot, one ACK bit and one
+tag echo, and DATA at the configured ceiling and maximum SF. Each radio checks
+its packet airtime plus the 2 s watchdog reserve. Errors are
+`schedule_invalid_network`, `schedule_gateway_frame_exceeds_access_rule`
+or `schedule_client_frame_exceeds_access_rule`.
 
-For limit $`A_{\mathrm{lim}}`$, watchdog $`T_{\mathrm{wd}}=2`$ s, window
-$`T_{\mathrm{win}}`$ and nominal frame transmit time $`T_{\mathrm{tx}}`$, a
-window holds
-$`N_{\mathrm{tx}}=\lfloor(A_{\mathrm{lim}}-T_{\mathrm{wd}})/T_{\mathrm{tx}}\rfloor`$
-frames. The planning interval is
-$`(65\,\lceil T_{\mathrm{win}}/64\rceil+T_{\mathrm{frame}})/N_{\mathrm{tx}}`$,
-in microseconds, rounded up to a multiple of 15 s.
+<a name="control-plane-options"></a>
 
-The table is an `ANALYTICAL` result of
-`python tools/model_multiclient.py --regulatory` for Rotation Mode with 32 B
-payloads. The nominal interval is the largest of three times: the sweep
-without a limit, the Gateway transmit time per sweep divided by the 1 % duty
-cycle, and 3,600 s divided by the number of largest Client frames that fit
-in 36 s. The planning interval is the larger of the Gateway result of the
-equation above times the frames per sweep, and the Client result.
+## Beacon pacing
 
-| Registered Clients | DATA SF | Frames per sweep | Gateway TX per sweep | Interval without a duty-cycle limit | `ID_920_923`, nominal | `ID_920_923`, planning |
-|---:|---|---:|---:|---:|---:|---:|
-| 1 | SF7 | 1 | 3.426 s | 15 s | 450 s | 465 s |
-| 8 | SF7 | 3 | 11.037 s | 45 s | 1,104 s | 1,260 s |
-| 8 | SF7–SF10 | 5 | 17.684 s | 75 s | 1,768 s | 2,100 s |
-| 8 | SF10 | 8 | 27.410 s | 120 s | 2,741 s | 3,360 s |
-| 32 | SF7 | 11 | 40.741 s | 165 s | 4,074 s | 4,620 s |
-| 128 | SF7 | 43 | 159.558 s | 645 s | 15,956 s | 18,060 s |
-| 128 | SF7–SF10 | 65 | 234.322 s | 975 s | 23,432 s | 27,300 s |
-| 128 | SF10 | 128 | 438.567 s | 1,920 s | 43,857 s | 53,760 s |
+For a window $`H`$, transmit limit $`D`$, watchdog reserve $`R`$ and Beacon airtime
+$`T_B`$, the wait after sending is at least
+$`\lceil T_B H/((D-R)T_{\mathrm{f}})\rceil`$ grid intervals of 15 s.
+The rolling account can defer it further.
 
-These intervals are planned times between polls of one Client, without
-losses, faults or the wait after a reset. They do not promise a delivery
-within that time. One registered Client is limited by its own airtime: its
-worst frame takes 4.188 s, so eight fit in an hour. At 128 SF7 Clients the
-interval is the same for 16, 32 and 64 B, because the signed control takes
-most of the Gateway's transmit time.
+**ANALYTICAL.** At 1 % over 1 h the limit is 36 s. A 32-slot Beacon with
+32 previous ACK bits and no echoes is 183 B and takes 922.624 ms
+([`model_beacon_frame.py`](../../tools/model_beacon_frame.py)). With the
+2 s reserve it needs 7 grid intervals, or 105 s. This is equivalent to
+34.3 Beacons and 1097 slots per hour. Actual charges and the hold after a reset
+reduce the available slots. On-air durations are NOT MEASURED.
 
-`--profile` checks one deployment against the planning interval. One SF10
-Client with 16 B has a nominal interval of 360 s and a planning interval of
-420 s, so a target of 360 s is refused.
+The table gives one sweep of the registry, in which each Client gets one slot
+(`ANALYTICAL`, 32 B, no echo, $`m=n`$, equal shares of the SFs in mixed rows).
 
-`python tools/regional_profiles.py` reports the transmit time that the 15 s
-schedule would use without a limit. At a 64 B ceiling the Gateway needs
-891.126 s/h with SF7 Clients and one SF10 Client needs 1,241.088 s/h,
-against a limit of 36 s/h.
+| Registered Clients | DATA SF | Frames per sweep | Gateway TX per sweep | Sweep without a limit | Sweep with `ID_920_923` |
+|---:|---|---:|---:|---:|---:|
+| 1 | SF7 | 1 | 0.636 s | 15 s | 75 s |
+| 8 | SF7 to SF10 | 1 | 0.697 s | 15 s | 75 s |
+| 32 | SF7 | 1 | 0.923 s | 15 s | 105 s |
+| 64 | SF7 to SF10 | 3 | 2.481 s | 45 s | 270 s |
+| 128 | SF7 | 4 | 3.690 s | 60 s | 420 s |
+| 128 | SF7 to SF10 | 6 | 4.983 s | 90 s | 540 s |
+| 128 | SF10 | 10 | 7.383 s | 150 s | 900 s |
 
-## Control-plane options
-
-The calculation below varies the signed control for 128 SF7 Clients, 32 B and
-`ID_920_923`. None of the changes is implemented.
-
-| Option | Largest Gateway frame TX | Planning interval | Consequence |
-|---|---:|---:|---|
-| Current: Beacon, Grant and four signed bitmaps | 3.713 s | 18,060 s | none |
-| Two retry rounds, three bitmaps | 3.139 s | 16,125 s | One retry round less, new schedule revision |
-| One retry round, two bitmaps | 2.564 s | 12,255 s | Two retry rounds less, new schedule revision |
-| 32 B instead of 64 B signatures | 2.853 s | 14,835 s | No standard signature with 128-bit security has 32 B. With a shared MAC any Client could forge Gateway control. |
-| Four 16 B samples in one 64 B payload | 3.713 s | 18,060 s per payload, 4,515 s per sample | Done in the application, without a firmware change |
-
-A longer frame period does not help here, because the duty-cycle limit
-already sets the interval.
+Adaptive Mode does not sweep. It gives the slots of the same frames to the Clients
+with the most to gain. A Client is limited by its own airtime too: with the 2 s
+reserve, 39 DATA packets of 32 B or 30 of 64 B at SF10 fit in one hour at 1 %.
 
 ## Control and DATA coverage
 
-Beacon, Grant and bitmaps use SF9. A Request uses SF10 for an SF10 Client
-and for a [silent position](SCHEDULED_LINK.md#rotating-schedule). The table
-uses the provisional demodulation thresholds of the SF rule (SF7 −7.5 dB,
-SF8 −10 dB, SF9 −12.5 dB, SF10 −15 dB) and equal receivers.
+The Beacon uses SF9 and DATA uses SF7 to SF10. The table uses the assumed
+demodulation thresholds of the SF rule (−7.5, −10, −12.5 and −15 dB for SF7 to SF10)
+and equal receivers.
 
 | Packet | Direction | Margin relative to SF10 DATA, equal EIRP | `ID_920_923` at the EIRP limits |
 |---|---|---:|---:|
-| Request at SF10 | Client to Gateway | 0 dB | 0 dB |
-| Request at SF9 from a Client at SF7–SF9 | Client to Gateway | At least the margin of its own DATA | At least the margin of its own DATA |
-| Beacon, Grant, bitmaps at SF9 | Gateway to Client | −2.5 dB | +3.5 dB (26 against 20 dBm) |
+| DATA at SF10 | Client to Gateway | 0 dB | 0 dB |
+| Beacon at SF9 | Gateway to Client | −2.5 dB | +3.5 dB (26 against 20 dBm) |
 
-SF10 DATA extends coverage only if the Gateway control has at least 2.5 dB
-more EIRP than the Clients. With equal EIRP the SF9 downlink limits the
-coverage. Control at SF10 would raise the Gateway transmit time per frame
-from 3.426 s to 6.197 s for one Client, a factor of 1.81. A Request takes
-0.739 s at SF10 and 0.411 s at SF9. The thresholds are not measured on this
-board.
+SF10 DATA extends the coverage only if the Gateway has at least 2.5 dB more EIRP than
+the Clients. With equal EIRP the Beacon limits the coverage. A 28-slot Beacon at SF10
+would take 1.640 s instead of 0.902 s, a factor of 1.82. The thresholds are NOT
+MEASURED on this board.
+[Attenuation procedure](EXPERIMENT_PROCEDURES.md#p6-isolate-control-and-data-loss-with-attenuation)
 
 ## Timing budget
 
@@ -261,28 +228,29 @@ replace with a measurement.
 |---|---:|---|---|
 | Signing allowance | 200 ms | 121.595 ms measured P-256 signing (ERR-075) plus 50 %, rounded up to 40 ms | One measurement on one board |
 | Verification allowance | 300 ms | More than twice the signing time | Provisional, NOT MEASURED |
-| Symmetric crypto per side | 40 ms | HMAC and AES-CCM on at most 237 B | Provisional |
+| Encryption or decryption of DATA | 40 ms per side | AES-CCM on at most 113 B | Provisional |
+| Hand-over to the application | 20 ms | Assumed | Provisional |
 | Radio guard | 80 ms | Turnaround, IRQ latency and drift | Provisional |
 | Retune lead | 20 ms | Radio guard / 4 | Provisional |
-| Request and DATA slot guard δ | 160 ms | 80 ms + 2 × 40 ms | From provisional terms |
-| Request, DATA and Beacon launch window | 60 ms | 20 ms + 40 ms | From provisional terms |
-| Grant and bitmap launch window, Beacon signing lead | 220 ms | 20 ms + 200 ms | From provisional terms |
-| Receive half-window | 80 ms | δ / 2 | From provisional terms |
+| Launch window of Beacon and DATA | 60 ms | 20 ms retune + 40 ms encryption | From provisional terms |
+| Added to the airtime of each slot | 140 ms | 60 ms launch + 40 ms decryption + 20 ms hand-over + 20 ms retune | From provisional terms |
+| Gap after the Beacon | 340 ms | 300 ms verification + 40 ms | From provisional terms |
+| Preparation of the next Beacon | 220 ms | 200 ms signature + 20 ms retune | From provisional terms |
+| Tail after the last slot | 400 ms | Assumed | Provisional |
+| Receive half-window | 80 ms | Half of 80 ms + 2 × 40 ms | From provisional terms |
 | Beacon bound on the frame grid | 80 ms + 100 ppm of the gap | 60 ms launch window + 20 ms timestamp error; assumed clock error | Provisional |
-| End reserve | 300 ms | Assumed | Provisional |
-| Hardware TX timeout | 2 s | Longest DATA 1.108 s + 160 ms < 2 s, checked at build time | Computed |
+| Hardware TX timeout | 2 s | Longest packet, a Beacon of 1.168 s | Checked at build time for DATA |
 
-A Client uses the slots of a frame only after it accepted the Beacon of that
-frame, so slot timing drifts over at most one 15 s frame. An assumed
-relative error of 20 ppm gives 0.3 ms against the 80 ms receive half-window.
-The prediction of the next Beacon drifts longer, over every frame since the
-last accepted Beacon. The Beacon check allows 100 ppm for this gap, for
-example 80 ms + 40 ms after 400 s. A larger clock error would refuse valid
-Beacons until the reference expires after one hour.
+A Client uses a slot only after it accepted the Beacon of that frame, so slot timing
+drifts over at most one 15 s frame. An assumed relative error of 20 ppm gives 0.3 ms
+against the 80 ms receive half-window. The prediction of the next Beacon drifts over
+every frame since the last accepted Beacon. The check allows 100 ppm for this gap, for
+example 80 ms + 40 ms after 400 s. A larger clock error would refuse valid Beacons
+until the reference expires after one hour.
 
-The radio is half duplex. After TX_DONE or an error the link starts
-receiving at the next loop, or after 1 s if the start fails. A transmission
-that passes the 2 s timeout ends with `txTimeout`, makes the timing of that
-frame invalid for the SF rule, and is charged in full. The DIO1 interrupt
-only stores a timestamp. Turnaround, retune, IRQ latency, BUSY time and
-drift are NOT MEASURED.
+The radio is half duplex. After TX_DONE or an error the link starts receiving at the
+next loop, or after 1 s if the start fails. A transmission that passes the 2 s timeout
+is charged in full. The DIO1 interrupt only stores a timestamp. Turnaround, retune,
+IRQ latency, BUSY time and drift are NOT MEASURED.
+[Calendar](SCHEDULED_LINK.md#schedule-timing) ·
+[Timing procedure](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)

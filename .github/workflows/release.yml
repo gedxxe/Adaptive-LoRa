@@ -83,11 +83,11 @@ jobs:
           python -m tools.experiments.claims --check 2>&1 | tee ci-logs/claims.log
           python tools/ci/inventory.py
           pio test -e native -v 2>&1 | tee ci-logs/native.log
-      - name: Native tests with SF options
+      - name: Native tests of Rotation Mode
         env:
-          PLATFORMIO_BUILD_DIR: .pio/native-sf-options
-          PLATFORMIO_BUILD_FLAGS: -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1
-        run: pio test -e native -v 2>&1 | tee ci-logs/native-sf-options.log
+          PLATFORMIO_BUILD_DIR: .pio/native-rotation
+          PLATFORMIO_BUILD_FLAGS: -DADAPTIVE_LORA_ROTATION=1
+        run: pio test -e native -v 2>&1 | tee ci-logs/native-rotation.log
       - name: Known vulnerabilities in locked packages
         run: python tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -5,8 +5,12 @@
 #include "regional_profiles.h"
 #include "secure_wire.h"
 
+// Two things in one file. The firmware takes the time budgets, SF set, registry
+// functions and airtime functions from here. The rest is the packet format of wire v7:
+// Request, Grant, bitmaps, retry rounds and Rotation. The experiment engine keeps it as
+// the baseline of the study, and no firmware code calls it (ADR-111).
 namespace adaptive_lora::multiclient {
-constexpr uint8_t kWireVersion = secure::wireVersion;
+constexpr uint8_t kWireVersion = 7;
 constexpr uint16_t kScheduleVersion = 4;
 // A versioned application contract authenticated in the existing header.
 // Zero retains the legacy payload mode.
@@ -26,6 +30,9 @@ constexpr uint32_t kAdaptiveTailUs = 300000;
 constexpr uint32_t kCalendarLimitUs = kAdaptivePeriodUs;
 constexpr uint32_t kRadioGuardUs = 80000;
 constexpr uint32_t kRetuneLeadUs = kRadioGuardUs / 4;
+// Slot guard of wire v7. In wire v8 it sets the hold after a Gateway restart (beacon_frame::kRestartHoldUs) and,
+// by half, the window of receiveWindow() around the end of a packet, not the length of a slot. The slot guard
+// of wire v8 is beacon_frame::kDataSlotGuardUs.
 constexpr uint32_t kSlotGuardUs = kRadioGuardUs + 2 * secure::cryptoTxBudgetUs;
 constexpr uint32_t kLaunchUs = kRetuneLeadUs + secure::cryptoTxBudgetUs;
 constexpr uint32_t kControlLaunchUs = kRetuneLeadUs + secure::signingBudgetUs;

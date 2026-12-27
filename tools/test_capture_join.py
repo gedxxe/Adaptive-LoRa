@@ -9,129 +9,98 @@ import unittest
 from capture_join import COLUMNS, join, main
 
 
-def sample(gateway_boot, frame, node, client_boot, outcome="first", app="accepted", sf=7):
-    # Field order follows MulticlientLink::logLinkSamples.
-    received = outcome != "missed"
-    return (f"event=V3_LINK_SAMPLE,network_id=1,gateway_id=1,gateway_boot={gateway_boot},frame_id={frame},"
-            f"source_id={node},client_boot={client_boot},sf={sf},outcome={outcome},app={app if received else 'n/a'},"
-            f"rssi_dbm={'-61.5' if received else 'N/A'},snr_db={'9.25' if received else 'N/A'},next_sf={sf},"
-            f"locked=0,adr=observe,timing=ok,payload_bytes=32,rx_us={'4500000' if received else 'N/A'},"
-            "adr_rule=delivery_window")
-
-
-def client_event(name, node, client_boot, frame, result, sf=7):
+def event(name, node, boot, frame, slot, result, sf=7, snr="N/A"):
     # Field order follows SerialLogger::event.
     return (f"uptime_us=1000,role=CLIENT,network_id=1,node_id={node},event={name},source_id={node},"
-            f"destination_id=1,sequence=3,boot_id={client_boot},frame_id={frame},config_version=1,"
-            f"schedule_version=2,sf={sf},bw_khz=125,freq_mhz=915.000,rssi_dbm=N/A,snr_db=N/A,toa_us=N/A,"
-            f"code=0,result={result}")
+            f"destination_id=1,sequence={slot},boot_id={boot},frame_id={frame},config_version=0,"
+            f"schedule_version=5,sf={sf},bw_khz=125,freq_mhz=915.000,rssi_dbm={'N/A' if snr == 'N/A' else '-61.5'},"
+            f"snr_db={snr},toa_us=N/A,code=0,result={result}")
 
 
-def grant(node, frame, sf=7):
-    return f"event=ADR_APPLY,frame_id={frame},node_id={node},sf={sf}"
+def slot(session, frame, index, node, boot, outcome="received", app="accepted", slots=1):
+    # Field order follows MulticlientLink::logSlot.
+    line = (f"event=V8_SLOT,session={session},frame_id={frame},slot={index},slots={slots},source_id={node},"
+            f"client_boot={boot},sf=7,outcome={outcome},next=4,spare=1,sweep=1,"
+            f"snr={'9.25' if outcome == 'received' else 'nan'},confirmed=1,fresh=1,stream=7,record=3")
+    return [event("V8_DATA_RX", node, boot, frame, index, app, snr="9.2"), line] if outcome == "received" else [line]
+
+
+def beacon(node, session, frame):
+    return event("V8_BEACON_RX", node, session, frame, 0, "accepted", 9, "8.0")
 
 
 class CaptureJoinTests(unittest.TestCase):
-    def test_delivered_frame_joins_gateway_and_client_records(self):
-        gateway = [sample(11, 5, 2, 21), "event=APP_PAYLOAD,source_id=2,boot_id=21,frame_id=5,bytes=32"]
-        client = [grant(2, 5), client_event("V3_DATA_TX", 2, 21, 5, "started"),
-                  client_event("V3_PAYLOAD_RESULT", 2, 21, 5, "accepted")]
-        [row] = join("run-1", gateway, [client])
+    def test_accepted_slot_joins_both_logs(self):
+        client = [beacon(2, 11, 5), event("V8_DATA_TX", 2, 21, 5, 0, "started"),
+                  beacon(2, 11, 6), event("V8_ACK", 2, 21, 5, 0, "accepted")]
+        [row] = join("run-1", slot(11, 5, 0, 2, 21), [client])
+        self.assertEqual({"run_id": "run-1", "session": "11", "frame_id": "5", "slot": "0", "slots": "1", "node_id": "2",
+                          "client_boot": "21", "data_sf": "7", "outcome": "received", "app_result": "accepted",
+                          "client_tx": "yes", "client_ack": "accepted", "fresh": "1", "next_sample": "4", "spare": "1",
+                          "rssi_dbm": "-61.5", "snr_db": "9.25", "segment": "1"}, row)
         self.assertEqual(set(COLUMNS), set(row))
-        self.assertEqual({"run_id": "run-1", "gateway_boot": "11", "frame_id": "5", "node_id": "2",
-                          "client_boot": "21", "grant_seen": "yes", "payload_bytes": "32", "data_sf": "7",
-                          "first_tx": "yes", "first_received": "yes", "app_accepted": "yes", "client_ack": "yes",
-                          "attempts": "1", "rssi_dbm": "-61.5", "snr_db": "9.25", "rx_us": "4500000",
-                          "timing": "ok", "segment": "1"}, row)
 
-    def test_retry_and_exhausted_frames_count_every_start(self):
-        gateway = [sample(11, 6, 2, 21, outcome="retry"), sample(11, 7, 2, 21, outcome="missed")]
-        client = [grant(2, 6, 8), client_event("V3_DATA_TX", 2, 21, 6, "started", 8),
-                  client_event("V3_DATA_TX", 2, 21, 6, "started", 8),
-                  client_event("V3_PAYLOAD_RESULT", 2, 21, 6, "accepted", 8),
-                  client_event("V3_DATA_TX", 2, 21, 7, "deadline_miss"),
-                  client_event("V3_PAYLOAD_RESULT", 2, 21, 7, "retry_exhausted_unknown")]
-        retry, missed = join("run-2", gateway, [client])
-        self.assertEqual(("2", "no", "yes", "yes"),
-                         (retry["attempts"], retry["first_received"], retry["app_accepted"], retry["client_ack"]))
-        # Frame 7 had no Grant on the Client and no DATA start.
-        self.assertEqual(("no", "no", "0", "unknown", "N/A"),
-                         (missed["grant_seen"], missed["first_tx"], missed["attempts"], missed["client_ack"],
-                          missed["rx_us"]))
+    def test_a_lost_packet_differs_from_a_slot_without_a_sample(self):
+        gateway = slot(11, 5, 0, 2, 21, "silent") + slot(11, 6, 0, 2, 21, "silent") + slot(11, 7, 0, 2, 21, "not_heard")
+        client = [beacon(2, 11, 5), event("V8_DATA_TX", 2, 21, 5, 0, "started"), beacon(2, 11, 6),
+                  event("V8_ACK", 2, 21, 5, 0, "missing"), beacon(2, 11, 7),
+                  event("V8_DATA_TX", 2, 21, 7, 0, "radio_launch_late")]
+        lost, empty, late = join("run-2", gateway, [client])
+        self.assertEqual(("yes", "missing", "21", "N/A"),
+                         tuple(lost[key] for key in ("client_tx", "client_ack", "client_boot", "snr_db")))
+        self.assertEqual(("no", "no_data"), (empty["client_tx"], empty["client_ack"]))
+        self.assertEqual(("no", "not_heard"), (late["client_tx"], late["outcome"]))
 
     def test_missing_client_log_leaves_client_columns_unknown(self):
-        [row] = join("run-3", [sample(11, 5, 3, 31)], [])
-        for column in ("grant_seen", "first_tx", "client_ack", "attempts"):
-            self.assertEqual("unknown", row[column], column)
-        self.assertEqual("yes", row["app_accepted"])
+        [row] = join("run-3", slot(11, 5, 0, 3, 31), [[beacon(2, 11, 5)]])
+        self.assertEqual(("unknown", "unknown", "accepted"),
+                         (row["client_tx"], row["client_ack"], row["app_result"]))
 
-    def test_repeated_frame_after_gateway_restart_is_not_matched(self):
-        gateway = [sample(11, 5, 2, 21), sample(12, 5, 2, 21), sample(12, 6, 2, 0, outcome="missed")]
-        client = [grant(2, 5), client_event("V3_DATA_TX", 2, 21, 5, "started")]
-        first, second, absent = join("run-4", gateway, [client])
+    def test_repeated_frame_number_after_a_gateway_restart_stays_apart(self):
+        gateway = slot(11, 5, 0, 2, 21) + slot(12, 5, 0, 2, 22, app="application_refused")
+        client = [beacon(2, 11, 5), event("V8_DATA_TX", 2, 21, 5, 0, "started"), beacon(2, 12, 5)]
+        first, second = join("run-4", gateway, [client])
+        self.assertEqual(("yes", "no"), (first["client_tx"], second["client_tx"]))
         self.assertEqual(("1", "2"), (first["segment"], second["segment"]))
-        self.assertEqual(["unknown", "unknown"], [first["attempts"], second["attempts"]])
-        self.assertEqual("unknown", absent["client_boot"])
+        self.assertEqual("application_refused", second["app_result"])
 
-    def test_callback_and_grant_do_not_cross_gateway_reboots(self):
-        gateway = [sample(11, 5, 2, 21),
-                   "event=APP_PAYLOAD,source_id=2,boot_id=21,frame_id=5,bytes=32",
-                   sample(12, 5, 2, 21, app="refused"), sample(13, 5, 2, 22, app="refused")]
-        client = [grant(2, 5), client_event("V3_DATA_TX", 2, 21, 5, "started")]
-        first, second, third = join("reboot", gateway, [client])
-        self.assertEqual(["yes", "no", "no"], [row["app_accepted"] for row in (first, second, third)])
-        self.assertEqual(["unknown"] * 3, [row["grant_seen"] for row in (first, second, third)])
-
-    def test_malformed_sample_refuses_csv(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            capture = Path(tmp)
-            (capture / "gateway.log").write_text("event=V3_LINK_SAMPLE,frame_id=5\n", encoding="utf-8")
-            out = capture / "frames.csv"
-            with contextlib.redirect_stderr(io.StringIO()) as messages, self.assertRaises(SystemExit) as error:
-                main([str(capture), "--out", str(out)])
-            self.assertEqual(1, error.exception.code)
-            self.assertIn("V3_LINK_SAMPLE", messages.getvalue())
-            self.assertFalse(out.exists())
-
-    def test_grant_before_client_reboot_is_unknown_for_new_client_boot(self):
-        client = [grant(2, 5), client_event("BOOT", 2, 0, 0, "0.3.0-alpha.1"),
-                  client_event("V3_PAYLOAD_RESULT", 2, 22, 5, "retry_exhausted_unknown")]
-        [row] = join("client-reset", [sample(11, 5, 2, 22)], [client])
-        self.assertEqual("unknown", row["grant_seen"])
-        client.insert(2, grant(2, 5))
-        [row] = join("client-reset", [sample(11, 5, 2, 22)], [client])
-        self.assertEqual("yes", row["grant_seen"])
-
-    def test_grant_without_any_client_boot_evidence_is_unknown(self):
-        [row] = join("partial-client-log", [sample(11, 5, 2, 22)], [[grant(2, 5)]])
-        for column in ("grant_seen", "first_tx", "client_ack", "attempts"):
-            self.assertEqual("unknown", row[column], column)
-
-    def test_duplicate_sample_field_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "duplicate log field"):
-            join("malformed", [sample(11, 5, 2, 21) + ",app=refused"], [])
+    def test_malformed_logs_are_refused(self):
+        good = slot(11, 5, 0, 2, 21)
+        for name, lines in (("incomplete", ["event=V8_SLOT,frame_id=5"]), ("duplicate V8_SLOT", good + good),
+                            ("without its", good[1:]), ("duplicate log field", [good[0], good[1] + ",slot=3"])):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, name):
+                join("malformed", lines, [])
 
     def test_command_line_writes_a_new_csv_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             capture = Path(tmp) / "capture-1"
             capture.mkdir()
-            (capture / "gateway.log").write_text(sample(11, 5, 2, 21) + "\n", encoding="utf-8")
-            (capture / "client.log").write_text(grant(2, 5) + "\n", encoding="utf-8")
+            (capture / "gateway.log").write_text("\n".join(slot(11, 5, 0, 2, 21)) + "\n", encoding="utf-8")
+            (capture / "client.log").write_text(beacon(2, 11, 5) + "\n", encoding="utf-8")
             (capture / "client.chunks.jsonl").write_text("{}\n", encoding="utf-8")
-            out = Path(tmp) / "frames.csv"
+            out = Path(tmp) / "slots.csv"
             messages = io.StringIO()
             with contextlib.redirect_stderr(messages):
                 self.assertEqual(0, main([str(capture), "--out", str(out)]))
             with out.open(encoding="utf-8", newline="") as file:
                 rows = list(csv.DictReader(file))
-            self.assertEqual(["capture-1"], [row["run_id"] for row in rows])
-            self.assertEqual("unknown", rows[0]["grant_seen"])
-            with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit):
-                main([str(capture), "--out", str(out)])
-            with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit):
-                main([str(Path(tmp) / "missing"), "--out", str(Path(tmp) / "other.csv")])
-            self.assertIn("Joined 1 Client frames", messages.getvalue())
+            self.assertEqual([("capture-1", "no")], [(row["run_id"], row["client_tx"]) for row in rows])
+            for arguments in ([str(capture), "--out", str(out)], [tmp + "/missing", "--out", tmp + "/other.csv"]):
+                with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit):
+                    main(arguments)
+            self.assertIn("Joined 1 slots", messages.getvalue())
             self.assertIn("no gateway.log", messages.getvalue())
+            # Ctrl+C or a closed port can cut a line. The lines before it still count.
+            whole = "\n".join(slot(11, 5, 0, 2, 21)) + "\n"
+            for name, cut in (("end", "event=V8_SLOT,session=11,fr"), ("port", "event=V8_SLOT,sess,capture=cut\n")):
+                (capture / "gateway.log").write_text(whole + cut, encoding="utf-8")
+                with contextlib.redirect_stderr(messages):
+                    self.assertEqual(0, main([str(capture), "--out", f"{tmp}/{name}.csv"]))
+                self.assertEqual(2, len(Path(tmp, f"{name}.csv").read_text(encoding="utf-8").splitlines()))
+            (capture / "gateway.log").write_text("event=V8_SLOT,frame_id=5\n", encoding="utf-8")
+            with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit):
+                main([str(capture), "--out", tmp + "/bad.csv"])
+            self.assertFalse(Path(tmp, "bad.csv").exists())
 
 
 if __name__ == "__main__":

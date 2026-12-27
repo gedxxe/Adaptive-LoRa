@@ -12,11 +12,13 @@
 #include <esp_timer.h>
 #include <cstdio>
 #include <cinttypes>
+#include <cstring>
 
 namespace adaptive_lora {
+namespace bf = beacon_frame;
 namespace {
 #if defined(ADAPTIVE_LORA_FIXED_SF_COMPARISON)
-constexpr bool adaptDataSf = false;  // Matched comparison: every DATA grant at SF7.
+constexpr bool adaptDataSf = false;  // Matched comparison: every DATA slot at SF7.
 #else
 constexpr bool adaptDataSf = true;
 #endif
@@ -86,14 +88,14 @@ void FirmwareRuntime::status() {
         loadError_ ? "PROVISIONING" : radioDeferred_ ? "RESTART_HOLD" :
             (radio_.healthy() ? roleName(loaded_.role) : "RADIO_FAULT"),
         radio_.initialized() ? (radio_.healthy() ? "ready" : "fault") : "disabled",
-        radio_.initialized() ? radio_.chip() : "N/A", kFirmwareVersion, unsigned(multiclient::kWireVersion), kBuildId,
+        radio_.initialized() ? radio_.chip() : "N/A", kFirmwareVersion, unsigned(bf::kWireVersion), kBuildId,
         static_cast<int>(esp_reset_reason()), log_.dropped(), profile, unsigned(kLoopWatchdog));
     log_.text(line);
     const bool legacyCredentials = security_.population() && !security_.profileBound();
     std::snprintf(line, sizeof(line),
         "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u"
         ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32 ",profile_binding=%s%s",
-        unsigned(multiclient::kScheduleVersion), unsigned(payload_.pending()),
+        unsigned(bf::kScheduleVersion), unsigned(payload_.pending()),
         unsigned(syntheticWorkload()), security_.generationTag(), link_ ? link_->telemetry().session : 0u,
         security_.sessionFloor(), security_.profileBound() ? "bound" : legacyCredentials ? "legacy" : "unavailable",
         legacyCredentials ? ",warning=legacy_unbound_profile" : "");
@@ -108,53 +110,49 @@ void FirmwareRuntime::status() {
         unsigned(phy::codingRateDenominator), unsigned(phy::preambleSymbols), unsigned(phy::privateSyncWord),
         unsigned(phy::controlSf), unsigned(phy::dataSf), unsigned(phy::maxDataSf), board::txCurrentLimitMa,
         board::bandLowKhz, board::bandHighKhz, loadError_ ? "inactive" :
-            loaded_.role == DeviceRole::CLIENT ? "gateway_grant" : adaptDataSf ? adrRuleName(kFirmwareAdrRule) : "FIXED_SF");
+            loaded_.role == DeviceRole::CLIENT ? "gateway_slot" : adaptDataSf ? "DATA_SNR" : "FIXED_SF");
     log_.text(line);
     if (!loadError_ && loaded_.role == DeviceRole::GATEWAY) {
         std::snprintf(line, sizeof(line), "event=SCHEDULE_CONFIG,period_us=%" PRIu32
-                      ",registered_count=%u,max_group=%u,payload_ceiling_bytes=%u,adr_rule=%s,adr_options=%s"
-                      ",scheduler=%s"
-                      ",gateway_frame_tx_us=%" PRIu32 ",client_frame_tx_us=%" PRIu32 ",frames_per_window=%" PRIu32
-                      ",min_frame_spacing_us=%" PRIu64 ",client_min_frame_spacing_us=%" PRIu64,
+                      ",registered_count=%u,max_group=%u,payload_ceiling_bytes=%u,sf_policy=%s,scheduler=%s"
+                      ",worst_beacon_air_us=%" PRIu32 ",worst_data_air_us=%" PRIu32,
                       multiclient::kAdaptivePeriodUs, unsigned(security_.population()),
-                      unsigned(multiclient::kMaxClients), unsigned(loaded_.payloadCeiling),
-                      adaptDataSf ? adrRuleName(kFirmwareAdrRule) : "FIXED_SF", adrOptionsName(),
-                      multiclient::schedulerRuleName(multiclient::kFirmwareSchedulerRule),
-                      feasibility_.gatewayFrameTxUs, feasibility_.clientFrameTxUs,
-                      feasibility_.gatewayFramesPerWindow, feasibility_.minFrameSpacingUs,
-                      feasibility_.clientMinFrameSpacingUs);
+                      unsigned(bf::kMaxSlots), unsigned(loaded_.payloadCeiling),
+                      adaptDataSf ? "DATA_SNR" : "FIXED_SF", scheduleModeName(kScheduleMode),
+                      bf::beaconAir(bf::kMaxSlots, bf::kMaxSlots, bf::kMaxEchoes),
+                      bf::dataAir(loaded_.payloadCeiling, adaptDataSf ? phy::maxDataSf : phy::dataSf));
         log_.text(line);
     }
     if (radio_.initialized()) showAirtime();
     reportHealth(static_cast<uint64_t>(esp_timer_get_time()), false);
-    if (!display_) return;
     if (link_) {
         const auto snapshot = link_->telemetry();
         const auto now = static_cast<uint64_t>(esp_timer_get_time());
         const auto freshness = snapshot.freshness(now);
-        std::snprintf(line, sizeof(line), "event=V3_LINK_STATUS,freshness=%s,frame=%" PRIu32 ",beacon=%s",
+        std::snprintf(line, sizeof(line), "event=V8_LINK_STATUS,freshness=%s,frame=%" PRIu32 ",beacon=%s",
             freshness == LinkFreshness::WAIT ? "WAIT" : freshness == LinkFreshness::ONLINE ? "ONLINE" : "STALE",
             snapshot.frame, loaded_.role == DeviceRole::CLIENT ?
                 (link_->searchingForBeacon(now) ? "search" : "synced") : "n/a");
         log_.text(line);
-        std::snprintf(line, sizeof(line), "event=SECURITY_TIMING,auth_drops=%" PRIu32
-            ",tx_us_max=%" PRIu32 ",rx_us_max=%" PRIu32 ",late_tx=%" PRIu32,
-            snapshot.authDrops, snapshot.worstCryptoTxUs, snapshot.worstCryptoRxUs, snapshot.cryptoLate);
-        log_.text(line);
+        if (snapshot.frame) {
+            std::snprintf(line, sizeof(line), "event=SECURITY_TIMING,auth_drops=%" PRIu32
+                ",tx_us_max=%" PRIu32 ",rx_us_max=%" PRIu32 ",late_tx=%" PRIu32 ",selection_us_max=%" PRIu32
+                ",retunes=%" PRIu32 ",worst_phy_ready_us=%" PRIu32 ",acked_data_sf=%u",
+                snapshot.authDrops, snapshot.worstCryptoTxUs, snapshot.worstCryptoRxUs, snapshot.cryptoLate,
+                snapshot.worstSelectionUs, snapshot.retunes, snapshot.worstPhyReadyUs,
+                unsigned(snapshot.confirmedDataSf));
+            log_.text(line);
 #if !defined(ADAPTIVE_LORA_NATIVE_TEST)
-        std::snprintf(line, sizeof(line), "event=SECURITY_MEMORY,heap_free_bytes=%lu"
-            ",heap_min_bytes=%lu,loop_stack_min_free_bytes=%lu",
-            static_cast<unsigned long>(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
-            static_cast<unsigned long>(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT)),
-            static_cast<unsigned long>(uxTaskGetStackHighWaterMark(nullptr)));
-        log_.text(line);
+            std::snprintf(line, sizeof(line), "event=SECURITY_MEMORY,heap_free_bytes=%lu"
+                ",heap_min_bytes=%lu,loop_stack_min_free_bytes=%lu",
+                static_cast<unsigned long>(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
+                static_cast<unsigned long>(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT)),
+                static_cast<unsigned long>(uxTaskGetStackHighWaterMark(nullptr)));
+            log_.text(line);
 #endif
-        std::snprintf(line, sizeof(line), "event=ADR_TIMING,guard_us=%" PRIu32
-            ",retune_lead_us=%" PRIu32 ",retunes=%" PRIu32 ",worst_phy_ready_us=%" PRIu32
-            ",acked_data_sf=%u", multiclient::kSlotGuardUs, multiclient::kRetuneLeadUs,
-            snapshot.retunes, snapshot.worstPhyReadyUs, unsigned(snapshot.confirmedDataSf));
-        log_.text(line);
+        }
     }
+    if (!display_) return;
     std::snprintf(line, sizeof(line),
         "event=OLED_STATUS,result=%s,worst_i2c_us=%" PRIu32 ",worst_refresh_io_us=%" PRIu32
         ",worst_step_us=%" PRIu32 ",step_budget_us=%" PRIu32,
@@ -173,13 +171,22 @@ void FirmwareRuntime::setup() {
         const bool gateway = loaded_.role == DeviceRole::GATEWAY;
         const auto gatewayRules = regulatory::accessRules(profile, true);
         const auto clientRules = regulatory::accessRules(profile, false);
-        feasibility_ = multiclient::scheduleFeasibility(gatewayRules, clientRules, security_.population(),
-                                                        loaded_.payloadCeiling);
-        if (feasibility_.reason) loadError_ = feasibility_.reason;
-        else radio_.configureAirtime(gateway ? gatewayRules : clientRules,
-                                     static_cast<uint64_t>(esp_timer_get_time()));
+        loadError_ = bf::admissionError(gatewayRules, clientRules, loaded_.payloadCeiling,
+                                        adaptDataSf ? phy::maxDataSf : phy::dataSf);
+        if (!loadError_) radio_.configureAirtime(gateway ? gatewayRules : clientRules,
+                                                static_cast<uint64_t>(esp_timer_get_time()));
+    }
+    if (!loadError_ && loaded_.payloadCeiling < kRecordHeaderBytes) loadError_ = "record_payload_ceiling";
+    if (!loadError_ && loaded_.role == DeviceRole::CLIENT) {
+        recordStream_ = security_.newBoot(0);
+        if (!recordStream_) loadError_ = "client_boot_counter_unavailable";
+        else if (queue_ && !queue_->hasRecordHeader()) loadError_ = "record_queue_required";
     }
     if (!loadError_ && delivery_) beginDelivery();
+    if (!loadError_ && loaded_.role == DeviceRole::GATEWAY && !recordSink_) {
+        defaultSink_.emplace(loaded_.gatewayId, acceptRecord, this);
+        recordSink_ = &*defaultSink_;
+    }
     log_.begin(loaded_);
     console_.begin(loaded_);
     if (display_) display_->start(static_cast<uint64_t>(esp_timer_get_time()));
@@ -208,7 +215,6 @@ void FirmwareRuntime::startRadio() {
     if (code) return;
     link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
                   loaded_.payloadCeiling, security_, adaptDataSf);
-    if (delivery_ && delivery_->enabled()) link_->enableRecordDelivery();
     if (loaded_.role == DeviceRole::CLIENT && display_ && !display_->error())
         clientDisplayUntil_ = static_cast<uint64_t>(esp_timer_get_time()) + kClientDisplayStartupUs;
 }
@@ -223,7 +229,11 @@ HealthInputs FirmwareRuntime::healthInputs(uint64_t now) const {
     in.restart = &restart_;
     in.supervisor = &supervisor_;
     in.hasLink = bool(link_);
-    if (link_) in.link = link_->telemetry();
+    if (link_) {
+        in.link = link_->telemetry();
+        in.clientBeaconsMissing = !in.gateway && link_->beaconsMissing(
+            now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * multiclient::kAdaptivePeriodUs);
+    }
     return in;
 }
 NodeState FirmwareRuntime::nodeState() const {
@@ -256,8 +266,7 @@ void FirmwareRuntime::superviseRadio(uint64_t now) {
             else {
                 link_.emplace(loaded_, radio_, log_, payload_, security_.population(),
                               loaded_.payloadCeiling, security_, adaptDataSf);
-                if (delivery_ && delivery_->enabled()) link_->enableRecordDelivery();
-            }
+                        }
         }
         return;
     }
@@ -272,41 +281,45 @@ void FirmwareRuntime::reportHealth(uint64_t now, bool full) {
     if (link_ && formatDelivery(line, sizeof(line), in.link, in.gateway)) log_.text(line);
     if (queue_ && formatQueue(line, sizeof(line), *queue_, now)) log_.text(line);
 }
+// One line for each loop, and only into an empty log queue: the list is longer than the queue.
+void FirmwareRuntime::printHelp() {
+    if (!helpLine_ || !log_.empty()) return;
+    constexpr unsigned kProfiles = sizeof(regulatory::kProfiles) / sizeof(regulatory::kProfiles[0]);
+    const unsigned line = helpLine_++;
+    char text[96];
+    const auto range = [&](const char* key, long low, long high) {
+        std::snprintf(text, sizeof(text), "command=config set %s <%ld..%ld>", key, low, high);
+        log_.text(text);
+    };
+    switch (line) {
+        case 1: log_.text("command=help|status|health|config show|config save|reboot"); return;
+        case 2: log_.text("command=config set role gateway|client"); return;
+        case 3: range("network-id", 1, kMaxNetworkId); return;
+        case 4: range("node-id", 1, kMaxNodeId); return;
+        case 5: range("gateway-id", 1, kMaxNodeId); return;
+        case 6: range("hello-interval-ms", kMinHelloIntervalMs, kMaxHelloIntervalMs); return;
+        case 7: range("frequency-khz", board::minFrequencyKhz, board::maxFrequencyKhz); return;
+        case 8: range("tx-power-dbm", board::minTxPowerDbm, board::maxTxPowerDbm); return;
+        case 9: range("payload-bytes", 1, multiclient::kMaxData); return;
+        case 10: log_.text("command=config set workload application|synthetic"); return;
+        case 11: log_.text("command=config set antenna-gain-dbi <-10.0..30.0>"); return;
+        case 12: log_.text("command=config set feeder-loss-db <0.0..30.0>"); return;
+        case 13: log_.text("command=config set band-filter none|fitted"); return;
+        case 14: log_.text("command=probe (queue one synthetic report on the Client)"); return;
+        default: break;
+    }
+    const unsigned profile = line - 15;
+    if (profile < kProfiles) {
+        std::snprintf(text, sizeof(text), "command=config set rf-profile %s", regulatory::kProfiles[profile].name);
+        log_.text(text);
+        return;
+    }
+    helpLine_ = 0;
+    if (delivery_) log_.text("command=delivery on|off (drains queued samples, then reboots)");
+}
 void FirmwareRuntime::command(ConsoleAction action) {
     switch (action) {
-        case ConsoleAction::HELP: {
-            log_.text("command=help|status|health|config show|config save|reboot");
-            log_.text("command=config set role gateway|client");
-            char line[96];
-            std::snprintf(line, sizeof(line), "command=config set network-id <1..%u>", unsigned(kMaxNetworkId));
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set node-id <1..%u>", unsigned(kMaxNodeId));
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set gateway-id <1..%u>", unsigned(kMaxNodeId));
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set hello-interval-ms <%" PRIu32 "..%" PRIu32 ">",
-                          kMinHelloIntervalMs, kMaxHelloIntervalMs);
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set frequency-khz <%" PRIu32 "..%" PRIu32 ">",
-                          board::minFrequencyKhz, board::maxFrequencyKhz);
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set tx-power-dbm <%d..%d>",
-                          int(board::minTxPowerDbm), int(board::maxTxPowerDbm));
-            log_.text(line);
-            std::snprintf(line, sizeof(line), "command=config set payload-bytes <1..%u>", unsigned(multiclient::kMaxData));
-            log_.text(line);
-            log_.text("command=config set workload application|synthetic");
-            for (const auto& profile : regulatory::kProfiles) {
-                std::snprintf(line, sizeof(line), "command=config set rf-profile %s", profile.name);
-                log_.text(line);
-            }
-            log_.text("command=config set antenna-gain-dbi <-10.0..30.0>");
-            log_.text("command=config set feeder-loss-db <0.0..30.0>");
-            log_.text("command=config set band-filter none|fitted");
-            log_.text("command=probe (queue one synthetic report on the Client)");
-            if (delivery_) log_.text("command=delivery on|off (drains queued samples, then reboots)");
-            break;
-        }
+        case ConsoleAction::HELP: helpLine_ = 1; break;
         case ConsoleAction::STATUS: status(); break;
         case ConsoleAction::HEALTH: reportHealth(static_cast<uint64_t>(esp_timer_get_time()), true); break;
         case ConsoleAction::DELIVERY_ON: deliveryMode(true); break;
@@ -352,19 +365,9 @@ void FirmwareRuntime::beginDelivery() {
         loadError_ = "delivery_store_unavailable";
         return;
     }
-    if (!delivery_->enabled()) {
-        if (recordSink_ || queue_) loadError_ = "delivery_adapter_requires_on";
-        return;
-    }
+    if (!delivery_->enabled() || loaded_.role == DeviceRole::GATEWAY) return;
     if (loaded_.payloadCeiling <= kRecordHeaderBytes) {
         loadError_ = "delivery_payload_ceiling";
-        return;
-    }
-    if (loaded_.role == DeviceRole::GATEWAY) {
-        if (!recordSink_) {
-            deliverySink_.emplace(loaded_.gatewayId, acceptRecord, this);
-            recordSink_ = &*deliverySink_;
-        }
         return;
     }
     if (queue_) {
@@ -377,7 +380,7 @@ void FirmwareRuntime::beginDelivery() {
     settings.recordHeader = true;
     settings.retainNotAdmitted = true;
     deliveryQueue_.emplace();
-    if (deliveryQueue_->begin(settings, loaded_.payloadCeiling, security_.newBoot(0), delivery_,
+    if (deliveryQueue_->begin(settings, loaded_.payloadCeiling, recordStream_, delivery_,
                              static_cast<uint64_t>(esp_timer_get_time()))) queue_ = &*deliveryQueue_;
     else loadError_ = "delivery_restore_failed";
 }
@@ -396,22 +399,16 @@ void FirmwareRuntime::deliveryMode(bool enabled) {
         log_.event("DELIVERY_CHANGE", "payload_ceiling");
         return;
     }
-    if (!enabled && recordSink_ && !deliverySink_) {
-        log_.event("DELIVERY_CHANGE", "detach_application_sink_first");
-        return;
-    }
     nextDeliveryMode_ = enabled;
     log_.event("DELIVERY_CHANGE", "draining");
 }
 
 bool FirmwareRuntime::safeToWriteDelivery() const {
     return !rebootPending_ && (!radio_.initialized() ||
-        (link_ && !radio_.irqPending() && link_->idleForDelivery()));
+        (link_ && !radio_.irqPending() && link_->idleForDelivery(static_cast<uint64_t>(esp_timer_get_time()))));
 }
 
 size_t FirmwareRuntime::syntheticBytes() const {
-    if (!deliveryQueue_) return kSyntheticSampleBytes;
-    if (loaded_.payloadCeiling <= kRecordHeaderBytes) return 0;
     const size_t room = loaded_.payloadCeiling - kRecordHeaderBytes;
     return room < kSyntheticSampleBytes ? room : kSyntheticSampleBytes;
 }
@@ -419,27 +416,35 @@ size_t FirmwareRuntime::syntheticBytes() const {
 SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length) {
     if (loadError_ || (!link_ && !deliveryQueue_) || loaded_.role != DeviceRole::CLIENT || rebootPending_)
         return SubmitResult::INACTIVE;
-    if (nextDeliveryMode_) return SubmitResult::BUSY;
-    if (length > loaded_.payloadCeiling) return SubmitResult::TOO_LARGE;
+    if (!bytes && length) return SubmitResult::INVALID_BYTES;
     if (queue_) {
-        const auto now = static_cast<uint64_t>(esp_timer_get_time());
-        if (deliveryQueue_ && !safeToWriteDelivery()) return SubmitResult::BUSY;
-        return queue_->submit(bytes, length, now);
+        if (length > size_t(loaded_.payloadCeiling - kRecordHeaderBytes)) return SubmitResult::TOO_LARGE;
+        if (nextDeliveryMode_ || (deliveryQueue_ && !safeToWriteDelivery())) return SubmitResult::BUSY;
+        return queue_->submit(bytes, length, static_cast<uint64_t>(esp_timer_get_time()));
     }
-    return payload_.submit(bytes, length);
+    if (nextDeliveryMode_) return SubmitResult::BUSY;
+    if (length > size_t(loaded_.payloadCeiling - kRecordHeaderBytes)) return SubmitResult::TOO_LARGE;
+    uint8_t record[multiclient::kMaxData];
+    put32(record, recordStream_);
+    put16(record + 4, records_.next());
+    if (length) std::memcpy(record + kRecordHeaderBytes, bytes, length);
+    const auto result = payload_.submit(record, length + kRecordHeaderBytes);
+    if (result == SubmitResult::QUEUED) records_.use();
+    return result;
+}
+
+void FirmwareRuntime::skipSample() {
+    if (queue_) queue_->skipSample();
+    else records_.skip();
 }
 
 SinkResult FirmwareRuntime::receivePayload(void* context, const PayloadDelivery& packet) {
     auto& runtime = *static_cast<FirmwareRuntime*>(context);
-    if (runtime.deliverySink_) return RecordSink::deliver(runtime.recordSink_, packet);
-    if (!runtime.recordSink_ && runtime.receiver_) {
-        return runtime.receiver_(runtime.receiverContext_, packet) ? SinkResult::ACCEPTED : SinkResult::REFUSED;
-    }
-    const auto result = runtime.recordSink_ ? RecordSink::deliver(runtime.recordSink_, packet) : SinkResult::ACCEPTED;
-    if (!sinkAcknowledges(result) || result == SinkResult::DUPLICATE) return result;
-    const bool logged = runtime.logPayload(packet);
-    if (runtime.recordSink_) return result;  // Diagnostics cannot veto an application decision.
-    return logged ? SinkResult::ACCEPTED : SinkResult::REFUSED;
+    if (!runtime.recordSink_) return SinkResult::REFUSED;
+    const auto result = RecordSink::deliver(runtime.recordSink_, packet);
+    if (!runtime.defaultSink_ && sinkAcknowledges(result) && result != SinkResult::DUPLICATE)
+        runtime.logPayload(packet);
+    return result;
 }
 
 SinkResult FirmwareRuntime::acceptRecord(void* context, const PayloadDelivery& packet) {
@@ -468,17 +473,18 @@ bool FirmwareRuntime::logPayload(const PayloadDelivery& packet) {
 
 void FirmwareRuntime::queueSample(uint64_t now) {
     if (!syntheticWorkload() || now < nextReport_ || nextDeliveryMode_ || rebootPending_) return;
-    if (deliveryQueue_ && !safeToWriteDelivery()) return;
     nextReport_ = now + uint64_t(loaded_.helloIntervalMs) * 1000;
-    if (payload_.pending()) return;
+    payload_.setNextSampleAt(nextReport_);
     char sample[sizeof("ID=0000|SEQ=0000|MSG=HELLO WORLD")];
     static_assert(sizeof(sample) - 1 == kSyntheticSampleBytes,
                   "The synthetic sample has a fixed size");
     const int length = std::snprintf(sample, sizeof(sample), "ID=%04X|SEQ=%04X|MSG=HELLO WORLD",
         unsigned(loaded_.nodeId), unsigned(sampleSequence_));
-    if (length == static_cast<int>(sizeof(sample) - 1) &&
-        submitPayload(reinterpret_cast<const uint8_t*>(sample), syntheticBytes()) == SubmitResult::QUEUED)
-        ++sampleSequence_;
+    // The sampler has no buffer: a refused sample is given up.
+    if (length != static_cast<int>(sizeof(sample) - 1) ||
+        submitPayload(reinterpret_cast<const uint8_t*>(sample), syntheticBytes()) != SubmitResult::QUEUED)
+        skipSample();
+    ++sampleSequence_;
 }
 
 void FirmwareRuntime::loop() {
@@ -499,10 +505,9 @@ void FirmwareRuntime::loop() {
             link_->update(appNow, event, !rebootPending_);
         } else {
             link_->update(appNow, event, !rebootPending_);
-            if (safeToWriteDelivery()) {
-                queue_->pump(payload_, static_cast<uint64_t>(esp_timer_get_time()));
-                queueSample(static_cast<uint64_t>(esp_timer_get_time()));
-            }
+            const auto mayWrite = safeToWriteDelivery();
+            queue_->pump(payload_, static_cast<uint64_t>(esp_timer_get_time()), mayWrite);
+            queueSample(static_cast<uint64_t>(esp_timer_get_time()));
         }
     } else if (deliveryQueue_ && !loadError_) queueSample(appNow);
     if (!clientDisplayUntil_) superviseRadio(appNow);
@@ -511,14 +516,15 @@ void FirmwareRuntime::loop() {
     if (nextDeliveryMode_ && !payload_.pending() && !delivery_->depth()) rebootPending_ = true;
     if (rebootPending_ && !rebootStopped_ && !radio_.transmitting()) {
         const int16_t code = radio_.initialized() ? radio_.stop() : 0;
-        log_.event(code ? "RADIO_ERROR" : "REBOOT", code ? "standby_failed_restarting" : "radio_stopped", nullptr, nullptr, code);
         if (nextDeliveryMode_) {
             const bool saved = !code && delivery_->setEnabled(*nextDeliveryMode_);
             log_.event("DELIVERY_CHANGE", saved ? "saved" : "save_failed");
         }
+        log_.event(code ? "RADIO_ERROR" : "REBOOT", code ? "standby_failed_restarting" : "radio_stopped", nullptr, nullptr, code);
         rebootStopped_ = true;
         rebootAt_ = micros() + kRebootSettleUs;
     }
+    printHelp();
     log_.drain();
     if (rebootStopped_ && deadlineReached(micros(), rebootAt_)) {
         ESP.restart();

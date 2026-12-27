@@ -15,6 +15,7 @@ public:
     explicit PreferencesConfigStorage(const char* partition = kNvsPartition) : partition_(partition) {}
     bool begin(const char* name, bool readOnly) override;
     size_t getBytesLength(const char* key) override;
+    bool contains(const char* key) override;
     size_t getBytes(const char* key, void* bytes, size_t capacity) override;
     size_t putBytes(const char* key, const void* bytes, size_t length) override;
     void end() override;

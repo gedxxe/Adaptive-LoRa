@@ -2,7 +2,7 @@
 
 The [research report](../research/README.md) gives the related work on age
 of information and LoRa scheduling. This page lists the four papers behind
-the frame design, the board references and the source of every figure. The
+the frame design, the board references, prices and the source of every figure. The
 papers are not in the repository. Local copies belong in
 `paper-references/`, which Git ignores.
 
@@ -33,9 +33,9 @@ pp. 12284–12293, Oct. 2024.
 
 | Paper | Part of the paper | Used here | Different here |
 |---|---|---|---|
-| R1 | §§3.1–3.3, Figs. 1–3: superframe per SF and payload range, slot with two guard intervals, beacon fields | Slots counted from the Beacon, with time for payload and guard | Slots have the exact granted length. One SX1262 serves them in series, without parallel SF planes or channel hopping. |
-| R2 | §§3–4, Figs. 3–6: the device picks its SF from the beacon RSSI and a random slot | DATA SF chosen for each Client | The Gateway picks SF7 to SF10 from uplink SNR and losses, and grants the slot. No RSSI table. |
-| R3 | §§3 and 5, Figs. 1–3: half-duplex limits, uplink phase, multicast ACK bit vector, retries in the same superframe | Acknowledgment bitmap and retries in the same frame | Uplinks are serial, feedback is cumulative and retry slots are assigned. R3 uses a concentrator and contention for retries. |
+| R1 | §§3.1–3.3, Figs. 1–3: superframe per SF and payload range, slot with two guard intervals, beacon fields | Slots counted from the Beacon, with time for payload and guard | Slots have the length of their SF and payload ceiling. One SX1262 serves them in series, without parallel SF planes or channel hopping. |
+| R2 | §§3–4, Figs. 3–6: the device picks its SF from the beacon RSSI and a random slot | DATA SF chosen for each Client | The Gateway picks SF7 to SF10 from the SNR of DATA and from unanswered due polls that DATA of the same boot follows, and names it in the Beacon. No RSSI table. |
+| R3 | §§3 and 5, Figs. 1–3: half-duplex limits, uplink phase, multicast ACK bit vector, retries in the same superframe | Acknowledgment bitmap | The bitmap is in the next Beacon, and a lost record gets a slot in a later frame. R3 uses a concentrator and contention for retries. |
 | R4 | §III, Figs. 1–4 and 6: SF and slot from the position of the node, frame size from demand and airtime | Comparison for the frame budget only | No positions, SF zones or autonomous slot choice |
 
 [Frame and slot equations](../en/SCHEDULED_LINK.md#airtime-and-slot-budget) ·
@@ -43,9 +43,9 @@ pp. 12284–12293, Oct. 2024.
 
 ## Literature search
 
-The [related work](../research/README.md#3-related-work) rests on a targeted
+The [related work](../research/README.md#related-work) rests on a targeted
 search of 26 and 27 December 2026 for work from 2018 to 2026, with older sources where
-a method started there. It used a general web search tool, OpenAlex, Crossref
+a method started there. It used a general web search tool, Consensus, OpenAlex, Crossref
 and the arXiv API with these strings:
 
 - "Age of Information scheduling polling unknown arrival rates learning partially observed queues Whittle index uplink"
@@ -65,6 +65,14 @@ and the arXiv API with these strings:
 - "fast uplink grant age of information", "fast uplink grant bandit", "polling learning buffer status bandit scheduling"
 - "LoRa gateway polling sequential half-duplex single channel", "adaptive polling LoRa sensor network demand learning", "age-aware polling LoRa sensor network gateway"
 - "LoRa TDMA beacon acknowledgment previous frame bitmap", "LoRa authenticated beacon digital signature duty cycle schedule"
+- "MAC protocol node announces next packet arrival time", "outer loop SIR target"
+- "outer loop link adaptation offset SINR threshold per user ACK NACK step size ratio BLER target", "LoRa adaptive data rate SNR threshold correction from packet loss, outer loop link adaptation"
+- "IEEE 802.15.4e LLDN beacon group acknowledgment bitmap previous superframe", "LoRaWAN Class B uplink scheduling beacon slots"
+- "single-channel LoRa gateway beacon-scheduled TDMA slot allocation half-duplex one radio", "LoRa demand-based dynamic slot scheduling, node announces next transmission or buffer status in uplink packet" (Consensus)
+- "real-time LoRa protocol slot scheduling group acknowledgment", "LoRa demand-based slot allocation, reservation in uplink"
+
+The search strings for single-radio LoRa gateways and industrial trials were not
+all recorded. The works that they found are in the report.
 
 The titles of the papers that OpenAlex lists as citing Gong et al., Shao et
 al., both papers of Liu et al. and WiFresh were read as well. Papers citing
@@ -84,16 +92,27 @@ submission every work must be read in the published version.
 
 | Read so far | Works |
 |---|---|
-| In full | 3, 7 |
-| Searched for the points used | 4 to 6, 8 to 10, 12 to 14, 16, 19 to 24, 26, 29, 32, 36 |
-| In part | 1, 2, 17, 18, 28, 31, 33 to 35, 37, 38 |
-| Abstract only | 11, 15, 25, 27, 30, 39 to 41 |
+| In full | 5, 18 |
+| Searched for the points used | 2, 3, 6, 8, 9, 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38 |
+| In part | 1, 4, 10, 19, 26 |
+| Abstract only | 12, 23, 24, 25, 28, 32, 33 |
+| Record only: title, authors, venue and a search extract | 7, 20 |
 
-For several works an open copy was read and not compared with the published
-version. Works 4 and 6 are preprints without peer review. For work 27 the earlier
-conference version was opened. The preprint
-version of work 11 was withdrawn by its authors because of errors in a proof, so
-only the abstract of the journal version is used.
+Works 21, 27, 37 and 38 were read as preprints, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
+and not compared with the published version.
+
+<a name="prices"></a>
+
+## Prices
+
+List prices on the pages of the makers, read on 27 December 2026, without
+shipping and tax. They only show the order of size.
+
+| Part | Radio | Price, USD |
+|---|---|---:|
+| Heltec WiFi LoRa 32 V3 | One SX1262 | 18.90 to 20.90 |
+| Seeed Studio Wio-WM1302 module, needs a host computer | SX1302 concentrator | 35.90 |
+| Seeed Studio SenseCAP M2 gateway | SX1302 concentrator | 99.00 |
 
 ## Hardware
 
@@ -110,27 +129,20 @@ a paper, and none shows an RF measurement.
 
 | Figure in `docs/research/figures/` | Source | Content |
 |---|---|---|
-| `adaptive-architecture.svg`, `adaptive-frame.svg`, `airtime.svg`, `rotation.svg` | [draw.py](../../tools/figures/draw.py) | Structure and calendar. Times come from [model_multiclient.py](../../tools/model_multiclient.py) and [lora_airtime.py](../../tools/lora_airtime.py). |
+| `adaptive-architecture.svg`, `adaptive-packets.svg`, `adaptive-frame.svg`, `adaptive-slots.svg`, `airtime.svg` | [draw.py](../../tools/figures/draw.py) | Structure, packets and calendar. Times come from [model_beacon_frame.py](../../tools/model_beacon_frame.py), [model_multiclient.py](../../tools/model_multiclient.py) for the earlier format, and [lora_airtime.py](../../tools/lora_airtime.py). `adaptive-slots.svg` is an example and not a run. |
+| `adaptive-results.svg` | [draw.py](../../tools/figures/draw.py) | Mean ages (`MODEL`) from the [fifth study runs](../../logs/test/iteration-089-wire-v8-v5-runs.csv.gz) |
 | `firmware-memory.svg` | [draw.py](../../tools/figures/draw.py) | Sizes from the linker output named in the script |
 | `adaptive-algorithm-gateway.png`, `-client.png`, `-adr.png` | [adaptive-algorithm.tex](../research/figures/adaptive-algorithm.tex) | Algorithms 1, 2 and 3 |
-| `scheduler-comparison-rules.png`, `-theory.png`, `-results.png` | [scheduler-comparison.tex](../research/figures/scheduler-comparison.tex) and [its data](../research/figures/scheduler-comparison-data.tex) | The two rules, closed forms (`ANALYTICAL`) and results (`MODEL`). All model values come from [one grid](../../logs/test/iteration-088-grid-grant-runs.csv.gz), iteration 088 (ERR-169). It charges each packet to the duty budget when the packet ends, keeps the 2 s reserve of the firmware free and sends no DATA without a Grant. |
 
-Draw the SVG files, or compare them with the code:
+Draw the SVG files, or compare them with the code and the runs:
 
 ```sh
 python -m tools.figures.draw
 python -m tools.figures.draw --check
 ```
 
-Write the plot data, or compare it with the recorded runs:
-
-```sh
-python tools/scheduler_comparison.py
-python tools/scheduler_comparison.py --check
-```
-
 Build the LaTeX figures and render them at 288 dpi. This needs `pdflatex`
-with the packages `standalone`, `newtx`, `amsmath` and `pgfplots`:
+with the packages `standalone`, `newtx` and `amsmath`:
 
 ```sh
 uv run --no-project --with pymupdf==1.24.14 python tools/figures/render.py

@@ -13,12 +13,13 @@ provisioning.
 
 | Lifecycle | Changes | Source | Settings |
 |---|---|---|---|
-| Compile-time invariant | With a firmware release | `include/radio_config.h`, `include/project_config.h`, `src/common/protocol/`, `src/app/adr_policy.h` | Modulation, SFs, frame period, guards, crypto allowances, frame and buffer sizes, registry limit, ADR parameters. Every board of a network must agree. |
+| Compile-time invariant | With a firmware release | `include/radio_config.h`, `include/project_config.h`, `src/common/protocol/`, `src/common/protocol/demand_schedule.h` | Modulation, SFs, frame period, guards, crypto allowances, frame and buffer sizes, registry limit, ADR parameters. Every board of a network must agree. |
 | Board profile | With the build environment | `include/board_profile.h` | SX1262 pins, SPI clock, TCXO, regulator, PA overcurrent limit, RF band, TX power range |
-| Build option | With an option build | [Build options](#build-options) | Scheduler, ADR rule, fixed-SF baseline, SF options, default workload, loop watchdog |
+| Build option | With an option build | [Build options](#build-options) | Scheduler, fixed-SF baseline, default workload, loop watchdog |
 | Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
 | Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md#recover-a-gateway-session) |
-| Negotiated | Every frame, in signed wire-v7 packets | Beacon and Grant | Frame period, byte limit of each roster position, DATA SF |
+| Negotiated | Each sent frame, in the signed Beacon | Wire v8 | Frame period, byte limit of each roster position, DATA SF |
+| Client boot number | Before first TX and on anchor loss | `alora_ses/boot_v8` | High 20 bits in flash, low 12 bits in RAM. The 8 B record stores the high counter and its complement. [Boot numbers](THREAT_MODEL.md#cryptographic-design) |
 | Delivery mode | With `delivery on` or `delivery off`, then a reboot | `alora_fifo` flash partition | [Delivery mode](#delivery-mode) |
 | Runtime | While running | Serial console | `help`, `status`, `health`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
 
@@ -30,14 +31,14 @@ provisioning.
 | Network ID | `network-id` | | 1–65535 | 1 | |
 | Node ID | `node-id` | | 1–65534 | 2 | A Gateway's node ID equals its Gateway ID |
 | Gateway ID | `gateway-id` | | 1–65534 | 1 | |
-| Report interval | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | Synthetic workload only |
+| Report interval | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | Synthetic workload only. Use 10,000 at 1 % ([why](BENCH_RUNBOOK.md#save-the-results)). |
 | Channel frequency | `frequency-khz` | kHz | 902,063–927,937 | 915,000, provisional | The 125 kHz channel stays inside the 902–928 MHz board band. One value per network. |
 | TX power | `tx-power-dbm` | dBm | −9 to 22 | 22 | Requested SX1262 output. The profile checks it with a 1.0 dB allowance and as EIRP. |
 | Regional RF profile | `rf-profile` | | A name from [RF profiles](RF_PROFILES.md#profiles) | None | Required. The record stores the profile ID and revision. |
 | Antenna gain | `antenna-gain-dbi` | dBi, one decimal | −10.0 to 30.0 | 0.0 | From the antenna data sheet or a measurement |
 | Feeder loss | `feeder-loss-db` | dB, one decimal | 0.0 to 30.0 | 0.0 | Cable, connectors and attenuators between radio and antenna |
 | Band filter | `band-filter` | | `none`, `fitted` | `none` | Declaration of the operator. The firmware logs it and does not check it. |
-| Payload ceiling | `payload-bytes` | B | 1–64 | 32 | Gateway: DATA bytes reserved per position and announced in the Beacon. Client: its largest payload and the largest ceiling it accepts. One value per network. [Record delivery](#delivery-mode) needs at least 7 B. |
+| Payload ceiling | `payload-bytes` | B | 7–64 | 32 | Gateway: DATA bytes reserved per position and announced in the Beacon. Client: its largest payload and the largest ceiling it accepts. One value per network. 6 B are the record header. The console also takes 1 to 6. Below 6 a board does not start, and a Client with record delivery needs at least 7. |
 | Workload | `workload` | | `application`, `synthetic` | `synthetic`, or `application` with `ADAPTIVE_LORA_SECURE_APP_ONLY` | Client only. `synthetic` queues a bench sample each report interval: 32 B, or the ceiling minus 6 B with record delivery if that is smaller (26 B at the default ceiling). `application` sends only what the application submits. |
 
 The credential record holds the registry size (1–128), the credential
@@ -52,28 +53,41 @@ Rules across fields:
 - The role and IDs of the role record match the credential record.
 - With `AL08`, the frequency, TX power, payload ceiling and regional profile
   ID match the digest.
-- A Client drops a Beacon that announces a larger ceiling than its own and
-  logs `V3_DROP` with `invalid_group`. A payload above the announced ceiling
+- A Client drops a Beacon that announces a larger ceiling than its own. A payload above the announced ceiling
   ends as `NOT_ADMITTED`.
 
-| Error | Meaning |
-|---|---|
-| `nvs_missing_or_unreadable`, `nvs_missing_or_length`, `nvs_read_failed` | No role record, as on a new board; a record that is not 24 B (schema 1), 32 B (schema 2) or 36 B (schema 3); a failed read |
-| `config_corrupt` | Wrong magic number, checksum, reserved byte or RF flag |
-| `unsupported_schema` | The schema does not match the record size, or is newer than 3 |
-| `rf_profile_missing` | A valid record without a regional profile, such as every schema 1 or 2 record |
-| Other `rf_*` reasons, `invalid_antenna_gain`, `invalid_feeder_loss` | The record fails its regional profile on this board. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `schedule_gateway_frame_exceeds_access_rule`, `schedule_client_frame_exceeds_access_rule` | The largest frame plus the 2 s watchdog exceeds the transmit time that the profile allows. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility) |
-| `invalid_role`, `invalid_network_id`, `invalid_node_id`, `invalid_gateway_id`, `invalid_hello_interval`, `invalid_frequency`, `invalid_tx_power`, `invalid_payload_ceiling`, `invalid_workload` | A field outside its range |
-| `invalid_rf_profile`, `invalid_band_filter` | The console does not know this value |
-| `invalid_number`, `invalid_field_or_range` | The console refuses a value that is not a number or lies outside its range, or an unknown key |
-| `nvs_open_failed`, `nvs_write_failed`, `nvs_verify_failed` | `config save` could not write the role record or read it back unchanged |
-| `gateway_id_mismatch`, `client_id_conflict`, `client_outside_registry` | The role, the IDs and the registry disagree |
-| `synthetic_sample_exceeds_ceiling` | A synthetic Client with a ceiling below 32 B |
-| `security_missing`, `security_unavailable` | No credential record; cryptography or the random source did not start |
-| `security_invalid_length`, `security_invalid_registry`, `security_duplicate_key`, `security_invalid_record` | A damaged credential record, or one that does not match the role record |
-| `security_profile_mismatch` | The role record does not match the `AL08` digest |
-| `delivery_store_unavailable`, `delivery_restore_failed`, `delivery_payload_ceiling`, `delivery_queue_conflict`, `delivery_adapter_requires_on` | [Delivery mode](#delivery-mode): storage, ceiling or an attached queue or sink prevents the start |
+### Start errors
+
+`CONFIG_INVALID` and `validity` of `CONFIG` name the reason. "New images" means
+[a new generation for every board](OPERATIONS.md#replace-or-revoke-credentials).
+
+| Error | Meaning | What to do |
+|---|---|---|
+| `nvs_missing_or_unreadable`, `nvs_missing_or_length`, `nvs_read_failed` | No role record, as on a new board; a record that is not 24 B (schema 1), 32 B (schema 2) or 36 B (schema 3); a failed read | New board: install its image. Else press RESET. If it returns: set every field on the console to the value of the generation, `config save`, `reboot`. |
+| `config_corrupt` | Wrong magic number, checksum, reserved byte or RF flag | Set every field on the console to the value of the generation, `config save`, `reboot` |
+| `unsupported_schema` | The schema does not match the record size, or is newer than 3 | Flash the firmware release of the network |
+| `rf_profile_missing` | A valid record without a regional profile, such as every schema 1 or 2 record | [Add a profile](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record) |
+| Other `rf_*` reasons, `invalid_antenna_gain`, `invalid_feeder_loss` | The record fails its regional profile on this board. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) | Correct the deployment profile, then new images |
+| `schedule_gateway_frame_exceeds_access_rule`, `schedule_client_frame_exceeds_access_rule` | The minimum admission case plus the 2 s watchdog exceeds the transmit time that the profile allows. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility) | Lower the payload ceiling or choose another permitted profile, then new images |
+| `invalid_role`, `invalid_network_id`, `invalid_node_id`, `invalid_gateway_id`, `invalid_hello_interval`, `invalid_frequency`, `invalid_tx_power`, `invalid_payload_ceiling`, `invalid_workload` | A field outside its range | Correct the field on the console. Frequency, power and payload ceiling must match the generation. |
+| `gateway_id_mismatch`, `client_id_conflict`, `client_outside_registry` | The role, the IDs and the registry disagree | Correct the role and the IDs on the console |
+| `synthetic_sample_exceeds_ceiling` | A synthetic Client with a ceiling below 32 B | Set `workload application` on the console, or raise `payload_bytes` with new images |
+| `record_payload_ceiling`, `delivery_payload_ceiling` | No room for the 6 B record header and one byte of data | Raise `payload_bytes` to at least 7, then new images |
+| `security_missing` | No credential record | Install the image of this board |
+| `security_unavailable` | Cryptography or the random source did not start | Press RESET. If it returns, replace the board. |
+| `security_invalid_length`, `security_invalid_registry`, `security_duplicate_key`, `security_invalid_record` | A damaged credential record, or one that does not match the role record | Install the image of this board again with `--replace`. If the installer refuses, see [ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data). |
+| `security_profile_mismatch` | The role record does not match the `AL08` digest | [One board alone](OPERATIONS.md#replace-or-revoke-credentials) |
+| `client_boot_counter_unavailable` | The Client could not read or store its boot number: a flash fault, or a damaged or used-up counter | Press RESET. If it returns, new images, which start a new counter. If it still returns, replace the board. |
+| `delivery_store_unavailable` | Samples of old credentials, or damaged storage | [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). Do not erase first. |
+| `delivery_restore_failed` | The storage is readable, but a stored sample does not fit: it is larger than the payload limit, or two samples have the same record number | Do not erase first. If the payload limit was lowered, set the former `payload-bytes` and let the queue empty. Else copy the storage as in [step 2](OPERATIONS.md#if-the-sample-store-does-not-open) and keep the board for investigation. |
+| `delivery_queue_conflict`, `record_queue_required` | Own firmware only: a queue attached beside the record delivery, or a queue without the record header | Correct the [integration](SCHEDULED_LINK.md#integration) |
+
+The console refuses a command without a change to the stored record:
+
+| Error | Meaning | What to do |
+|---|---|---|
+| `invalid_rf_profile`, `invalid_band_filter`, `invalid_number`, `invalid_field_or_range` | An unknown value or key, not a number, or outside the range | Send the command again with a value from [this table](#provisioned-settings) |
+| `nvs_open_failed`, `nvs_write_failed`, `nvs_verify_failed` | `config save` could not write the role record or read it back unchanged | Repeat once. If it returns, replace the board. |
 
 ## Role record format
 
@@ -124,20 +138,20 @@ with `profile_binding=legacy,warning=legacy_unbound_profile`.
 
 ## Schedulability and memory
 
-Every buffer holds the 64 B DATA limit, so the payload ceiling changes no
-memory bound. A larger ceiling puts fewer Clients in a frame and makes the
-sweep longer. The [capacity tables](SCHEDULED_LINK.md#frame-capacity) use 32
-B. A host test polls all 128 registry positions once per sweep for every
-ceiling from 1 to 64 B at every DATA SF.
+Every buffer holds the 64 B DATA limit, so the payload ceiling changes no memory
+bound. A larger ceiling puts fewer Clients in a frame. The
+[capacity table](SCHEDULED_LINK.md#frame-capacity) uses 32 B.
+[Admission at start](RF_PROFILES.md#schedule-feasibility)
 
-![Internal SRAM, static runtime object and flash of the default firmware image](../research/figures/firmware-memory.svg)
+<img src="../research/figures/firmware-memory.svg" alt="Internal SRAM, static data and flash of the default image, from the linker output" width="100%">
 
-The application allocates nothing on the heap in its hot paths. One static
-object of 37,248 B holds the buffers. The heap serves task stacks, drivers,
-NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free heap, its lowest
-value and the unused stack of the loop task, which are NOT MEASURED on this
-release. The build stops when static RAM passes 61,440 B or the program
-passes 524,288 B. [Size limits](CI.md)
+The default image uses 51,960 B of static RAM and 460,780 B of flash.
+[Build](../../logs/build/iteration-089-check3-build.log) The application allocates nothing on
+the heap in its hot paths. One static object of 30,584 B holds its buffers. The heap
+serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
+heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
+this release. The CI build fails when static RAM passes 61,440 B or the program passes
+524,288 B. [Size limits](CI.md#what-each-check-does)
 
 ## Effective configuration
 
@@ -146,21 +160,23 @@ At boot and on `status` the firmware reports the values it runs with:
 ```text
 event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
 event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
-event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_grant
+event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_slot
 event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=36000000,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
 ```
 
-`sf_policy` is `gateway_grant` on a Client, the ADR rule or `FIXED_SF` on a
-Gateway, and `inactive` while an error keeps the radio off.
-[Airtime accounting](RF_PROFILES.md#airtime-accounting) explains `AIRTIME`.
-The Gateway's `SCHEDULE_CONFIG` adds the frame period, the registry size,
-the scheduler, the ADR rule and the SF options. `STATUS` reports the
-release, the wire version and the loop watchdog. A board in provisioning
-reports `scope=needs_rf_profile` for a record without a profile. For every
-other error it reports `scope=inactive_defaults` with the reason in
-`validity`. If the role record is missing or refused, the lines show the
-built-in defaults instead of the record. `RF_PROFILE` then reports
-`reason=rf_profile_missing` whatever the cause is, so read `validity`.
+`sf_policy` is `gateway_slot` on a Client, `DATA_SNR` or `FIXED_SF` on a Gateway, and
+`inactive` while an error keeps the radio off. `STATUS` reports the release,
+`protocol=8` and the loop watchdog. `SECURE_PROFILE` reports `schedule_version=5`, the
+generation, the session and the session floor. The Gateway's `SCHEDULE_CONFIG` adds
+`period_us=15000000`, `max_group=32`, `registered_count`, `scheduler` and the longest
+packet airtimes. [Airtime accounting](RF_PROFILES.md#airtime-accounting) explains
+`AIRTIME`.
+
+A board in provisioning reports `scope=needs_rf_profile` for a record without a
+profile. For every other error it reports `scope=inactive_defaults` with the reason in
+`validity`. If the role record is missing or refused, the lines show the built-in
+defaults instead of the record. `RF_PROFILE` then reports `reason=rf_profile_missing`
+whatever the cause is, so read `validity`.
 
 ## Changing a setting
 
@@ -247,22 +263,21 @@ Without `--profile`, the options `--clients`, `--frequency-khz`,
 | Mode | Client | Gateway |
 |---|---|---|
 | Record delivery (`on`, default on a blank partition) | Eight records in the `alora_fifo` flash partition. A record stays until it is acknowledged. | Removes the 6 B record header and filters repeats |
-| Single-sample delivery (`off`) | One pending payload in RAM | Passes the payload to the application |
+| Single-sample delivery (`off`) | One pending payload in RAM | The same |
 
 `alora_fifo` occupies 256 KiB at `0x680000`. Its payloads are not encrypted
-in flash. The record header takes 6 B of the payload ceiling, so record
-delivery needs a ceiling above 6 B. All boards of a network must use the
-same mode. Missing, unreadable or inconsistent storage keeps the link off.
+in flash. In both modes the record header takes 6 B of the payload ceiling. The mode
+changes only the Client: a Gateway stores the setting, but it accepts Clients of
+either mode. Missing, unreadable or inconsistent storage keeps the link off.
 Check the partition table and the stored identity before trying again.
 
 `delivery on` and `delivery off` stop new samples, wait until the local
 pending samples are sent, store the setting and restart. The command for the
-current mode cancels a pending change. Change the Clients first and the
-Gateway last. `health` shows the queue depth of a Client that is still
+current mode cancels a pending change. `health` shows the queue depth of a Client that is still
 sending.
 
-Before a return to a firmware without record delivery, switch all boards to
-`off` in this order. Keep the new partition table and NVS, and use the older
+Before a return to a firmware without record delivery, switch the Clients to
+`off` first and the Gateway last. Keep the new partition table and NVS, and use the older
 application image only if its application offsets are the same. Send all
 stored records before you install a new credential generation or change the
 network, node or Gateway ID. Stored records of the old identity stop the
@@ -273,71 +288,41 @@ MEASURED.
 
 ## Build options
 
-The default firmware is `pio run -e heltec_wifi_lora_32_V3_secure` without
-options. Each option is a compile-time macro. Build every board of a run
-with the same options and record them with the run, except for the Gateway
-scheduler setting varied in the [fixed-SF conformance test](EXPERIMENT_PROCEDURES.md#two-board-conformance-test).
-[Toolchain setup](../agents/VERIFY.md#prerequisites)
+Both boards can use the same image. Selection runs on the Gateway.
+
+| Environment | Mode |
+|---|---|
+| `heltec_wifi_lora_32_V3_secure` | Adaptive Mode, default |
+| `heltec_rotation` | Rotation Mode, adds `ADAPTIVE_LORA_ROTATION=1` |
+| `native` | Host tests |
 
 ### Firmware options
 
 | Macro | Values | Default | Effect | Serial status |
 |---|---|---|---|---|
-| `ADAPTIVE_LORA_SCHEDULER` | `0`, `1` | `0` | Group selection on the Gateway: `0` Rotation Mode, `1` Freshness Mode (ADR-075). [Rotating schedule](SCHEDULED_LINK.md#rotating-schedule) | `scheduler=ROTATION` or `FRESHNESS` |
-| `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` | `0`, `1`, `2` | `0` | Experimental, needs `ADAPTIVE_LORA_SCHEDULER=1`. It acts when the remaining duty-cycle time is short, and then changes [which group is sent](#duty-cycle-pricing): `1` counts the decrease in squared age, `2` the decrease in age. | None of its own |
-| `ADAPTIVE_LORA_ADR_RULE` | `0`, `1`, `2` | `0` | SF rule: `0` delivery window (Algorithm 3), `1` EWMA margin, `2` Kalman margin. In a model of one strong link with 20 % random interference rule `0` was above the needed SF for 78.5 % of the time, rules `1` and `2` for 0.06 %. After a 9 dB blockage rule `0` reacted faster (`python tools/adr_sim.py --seed 42`). [ADR rules](SCHEDULED_LINK.md#adaptation-and-recovery) | `adr_rule=LEGACY`, `MARGIN_EWMA` or `MARGIN_KALMAN` |
-| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | The Gateway grants every DATA slot at SF7, as a baseline | `adr_rule=FIXED_SF` |
-| `ADAPTIVE_LORA_REQUEST_SF_START` | `0`, `1` | `0` | A session without accepted DATA starts a trial at the lowest DATA SF that its first Request margin supports. It depends on the offset between Request and DATA SNR, which is not calibrated (ADR-060). | `adr_options=request_sf_start` |
-| `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | `0`, `1` | `0` | A locked Client tries the next lower SF after three first-attempt successes instead of six. The SNR or margin condition stays. | `adr_options=early_downshift` |
-| `ADAPTIVE_LORA_SF10_RETRY` | `0`, `1` | `0` | An SF10 trial survives one loss when the Request margin supports SF10 (ERR-095) | `adr_options=sf10_retry` |
+| `ADAPTIVE_LORA_ROTATION` | `0`, `1` | `0` | [Slot selection](SCHEDULED_LINK.md#slot-selection) on the Gateway: `0` Adaptive Mode, `1` Rotation Mode. The build `heltec_rotation` sets it. | `scheduler=adaptive` or `rotation` |
+| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | Every DATA slot uses SF7, as a baseline | `sf_policy=FIXED_SF` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default workload for schema 1 records and console staging. The workload of a schema 2 or 3 record wins. | `workload=application`, `auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
 
+Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
+Clients accept the slots of both modes. Both modes have host and model results only and
+are NOT MEASURED on air. [Results](../research/README.md)
+
 <a name="duty-cycle-pricing"></a>
 
-**Duty-cycle pricing.** With the option on in Freshness Mode, it acts only
-while all of these hold:
-
-- the duty-cycle limit of the window is too small for an eight-Client frame
-  in every 15 s period;
-- the unused part of this limit is below the Gateway transmit time of five
-  eight-Client frames, for a 1 h window;
-- the available airtime minus a reserve of 2 s is enough for a one-Client
-  frame.
-
-Otherwise Freshness Mode selects the group as usual. Positions keep the order
-of Freshness Mode: overdue first, then by gain. The Gateway adds them one by
-one and skips a position that does not fit the 15 s frame. It stops at the
-first group that needs more than the available airtime minus 2 s, and scores
-each group before that. The score is the sum of the gains divided by the expected
-Gateway transmit time: the Beacon, plus the probability that at least one
-Request arrives times the Grant and four bitmaps. The group with the most
-overdue positions wins, then the highest score. The airtime check of the
-whole frame and of each packet stays the same.
-
-Several SF options appear joined by `+`, for example
-`adr_options=request_sf_start+sf10_retry`. The default firmware reports
-`adr_options=none`. Omit a macro marked `defined` to turn it off, because
-the value `0` still defines it. Clients accept the groups of both schedulers
-and the Grants of every ADR rule. Everything that is off by default has host
-and model results only and is NOT MEASURED on air.
-[Results](../research/README.md)
+Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).
 
 ### Build an option image
 
-For Freshness Mode run `pio run -e heltec_freshness`, or select
-`heltec_freshness` in the VS Code environment picker. The preset adds only
-`-DADAPTIVE_LORA_SCHEDULER=1`. Select `heltec_wifi_lora_32_V3_secure` to
-return to Rotation Mode.
-
-Use a separate build directory for each other option set. These four sets,
-the preset and the default firmware are the firmware matrix in [CI](CI.md).
+For Rotation Mode run `pio run -e heltec_rotation`, or select it in the VS Code
+environment picker. Use a separate build directory for each other option set. These
+sets, Rotation Mode and the default firmware are the firmware matrix in [CI](CI.md).
 
 | Build directory | `PLATFORMIO_BUILD_SRC_FLAGS` |
 |---|---|
 | `.pio/secure-app-build` | `-DADAPTIVE_LORA_SECURE_APP_ONLY=1` |
-| `.pio/secure-ewma-options` | `-DADAPTIVE_LORA_ADR_RULE=1 -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1` |
-| `.pio/secure-kalman-debug` | `-DADAPTIVE_LORA_ADR_RULE=2 -DADAPTIVE_LORA_LOOP_WATCHDOG=0` |
+| `.pio/secure-no-watchdog` | `-DADAPTIVE_LORA_LOOP_WATCHDOG=0` |
 | `.pio/secure-fixed-sf` | `-DADAPTIVE_LORA_FIXED_SF_COMPARISON=1` |
 
 In a POSIX shell:
@@ -356,7 +341,7 @@ pio run -e heltec_wifi_lora_32_V3_secure
 
 To upload, keep the directory and the flags and add
 `-t upload --upload-port COMx` with the observed port. Give the installer
-the same artifacts, for example `--build-dir .pio/build/heltec_freshness`.
+the same artifacts, for example `--build-dir .pio/build/heltec_rotation`.
 Then send `status` and check the reported options.
 [Upload and provision](BENCH_RUNBOOK.md)
 
@@ -365,24 +350,25 @@ Then send `status` and check the reported options.
 | Name | Kind | Effect |
 |---|---|---|
 | `ADAPTIVE_LORA_NATIVE_TEST` | Macro set by `env:native` | Builds the production modules against the host fakes. Never set it for firmware. |
-| `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41–48, or one seed from 41 to 48 |
-| `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder |
+| `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41 to 48, or one seed from 41 to 48 |
+| `ADAPTIVE_LORA_REPLAY_LOG` | Environment variable | Gateway log that `test_schedule_replay` repeats |
+| `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder. [CI setup](CI.md#set-up-the-tools) |
 
 Host tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example
-`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_SF10_RETRY=1 pio test -e native -f test_adr_policy -f test_secure_link`.
+`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native -f test_wire_v8_pair`.
 [Verification matrix](../agents/VERIFY.md#verification-matrix)
 
 ## Module boundaries
 
 ```mermaid
 flowchart TD
-    entry["entry: src/main.cpp"] --> app["app: runtime, link, SF policy, security, storage adapter"]
+    entry["entry: src/main.cpp"] --> app["app: runtime, link, security, queue, storage adapter"]
     app --> diagnostics["diagnostics: serial log, OLED"]
     app --> radio["radio: driver, SX1262 adapter"]
     app --> settings["settings: role record codec and validation"]
     diagnostics --> radio
     diagnostics --> settings
-    settings --> protocol["protocol: codec, calendar, rotation, wire v7, payload types"]
+    settings --> protocol["protocol: Beacon codec, calendar, slot selection, SF rule, payload types"]
     diagnostics --> protocol
     app --> protocol
     protocol --> config["config: modulation, board profile, resource limits"]
@@ -391,21 +377,23 @@ flowchart TD
 ```
 
 Dependencies point down only. SDK and board headers stay in the adapters and
-the composition root, and the SF policy includes only its parameters.
+the composition root.
 [`tools/test_architecture.py`](../../tools/test_architecture.py) checks these
-rules.
+rules. [Repository map](../agents/REPO_MAP.md#firmware)
 
 ## Compile-time parameters
 
 | Parameter | Value | Source |
 |---|---|---|
 | Modulation | BW125, CR 4/5, preamble 8, explicit header, CRC, sync word 0x12 | `include/radio_config.h` |
-| Spreading factors | Control SF9, DATA SF7–SF10 | `include/radio_config.h` |
-| Frame | 15 s, with a 300 ms end reserve | `multiclient_protocol.h` |
+| Spreading factors | Beacon SF9, DATA SF7 to SF10 | `include/radio_config.h` |
+| Frame | 15 s, at most 32 slots, a 400 ms tail | `beacon_frame.h`, `multiclient_protocol.h` |
 | Radio guard and retune lead | 80 ms and 20 ms | `multiclient_protocol.h` |
-| Crypto allowances | 40 ms symmetric, 200 ms signing, 300 ms verification | `secure_wire.h` |
-| Sizes | 28 B header, 96 B inner frame, 237 B packet, 64 B DATA | `project_config.h`, `secure_wire.h` |
-| Group and retries | At most 8 Clients per frame, 4 attempts, 4 retry slots | `multiclient_protocol.h` |
+| Crypto allowances | 40 ms for DATA, 200 ms signing, 300 ms verification | `secure_wire.h` |
+| Hand-over to the application | 20 ms | `beacon_frame.h` |
+| Sizes | 28 B header, 237 B packet, 64 B payload | `project_config.h`, `secure_wire.h` |
 | Registry | Up to 128 Clients | `multiclient_protocol.h` |
-| SF policy | `kAdrParams`, `params_version` 6 | `src/app/adr_policy.h` |
+| Selection and SF rule | [Protocol](SCHEDULED_LINK.md#slot-selection) | `demand_schedule.h` |
 | Regional profiles | Table version 1, four profiles | `include/regional_profiles.h` |
+
+[Timing budget](RF_PROFILES.md#timing-budget)

@@ -22,24 +22,22 @@ needs its library source.
 
 ```sh
 pio run -e heltec_wifi_lora_32_V3_secure
+pio run -e heltec_rotation
 pio test -e native -v
 python -m unittest discover -s tools -p "test_*.py" -v
 python tools/check_consistency.py
 ```
 
-Run the native suites again with the SF options, in their own build folder:
-
-```sh
-PLATFORMIO_BUILD_DIR=.pio/native-sf-options PLATFORMIO_BUILD_FLAGS="-DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1" pio test -e native -v
-```
-
-PowerShell sets such variables with `$env:NAME = 'value'`; use a separate shell.
-For one suite add `-f`, for example `pio test -e native -f test_rotation -v`.
+For the v8 exchange, use `test_beacon_frame`, `test_wire_v8_pair`,
+`test_schedule_replay` and `test_wire_v8_security`. Run the native suites in both scheduling
+modes. For Rotation Mode use `PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1`
+and a separate build directory. Recompute protocol tables with
+`python tools/model_beacon_frame.py` and check its timing terms against
+the current calendar.
 
 | Change | Also run |
 |---|---|
-| Runtime or build options | The application-only image and each enabled option in its own build folder. [Configuration](../en/CONFIGURATION.md) |
-| Group selection | `pio run -e heltec_freshness` |
+| Runtime or build options | The application-only image and each changed option in its own build folder. [Configuration](../en/CONFIGURATION.md) |
 | Figures or claims | `python -m tools.figures.draw --check`, `python -m tools.experiments.claims --check` |
 
 - Report the case count of each suite and every skipped case.
@@ -131,10 +129,8 @@ named. Define a term once and use the same word after that.
   NOT AVAILABLE or TBD.
 - A model result names its assumptions, an operator report without a raw
   capture is named as such.
-- Write "rotates 128 registered Clients through groups of at most eight",
-  never "supports 128 nodes simultaneously".
-- A comparison needs the same route, antennas, load, control PHY, period and
-  retry policy. Report the spread over runs and Clients, and the results
+- State the registry limit separately from the slot capacity of one frame.
+- A comparison needs the same route, antennas, load, PHY, period and delivery mode. Report the spread over runs and Clients, and the results
   that speak against the method.
 - Write "confirm the permitted frequency, EIRP and airtime". The repository
   proves no regulatory compliance.

@@ -116,12 +116,19 @@ class ConsistencyTests(unittest.TestCase):
                     "command names the missing tool tools/no_such_tool.py", "secure_provision.py has no option --chekc")
 
     def test_a_command_in_a_table_is_checked(self):
-        self.mutate("docs/agents/VERIFY.md", "`pio run -e heltec_freshness`", "`pio run -e heltec_missing`")
+        self.mutate("docs/agents/VERIFY.md", "pio run -e heltec_rotation", "pio run -e heltec_missing")
         self.expect("VERIFY.md: unknown build environment heltec_missing")
 
     def test_a_workflow_builds_an_existing_environment(self):
         self.mutate(".github/workflows/ci.yml", "pio test -e native -i", "pio test -e native_missing -i")
         self.expect(".github/workflows/ci.yml: unknown build environment native_missing")
+
+    def test_a_workflow_names_existing_builds_and_suites(self):
+        self.mutate(".github/workflows/nightly.yml", "FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure", "FIRMWARE_ENV: heltec_old")
+        self.mutate(".github/workflows/ci.yml", "preset: heltec_rotation", "preset: heltec_gone")
+        self.mutate(".github/workflows/ci.yml", "args: -f test_secure_link", "args: -f test_gone")
+        self.expect("nightly.yml: unknown build environment heltec_old", "ci.yml: unknown build environment heltec_gone",
+                    "ci.yml: unknown test suite test_gone")
 
     def test_an_erase_command_has_the_range_of_the_partition_that_its_text_names(self):
         pages = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md", "docs/en/OPERATIONS.md",
@@ -176,11 +183,11 @@ class ConsistencyTests(unittest.TestCase):
         self.expect(f"{ERROR_LOG}: open item B99 is not in docs/agents/STATE.md")
 
     def test_index_status_follows_the_error_tables(self):
-        self.mutate(ERROR_LOG, "| ERR-093 | A failed Grant aged an active Client toward the idle reset | bench |",
-                    "| ERR-093 | A failed Grant aged an active Client toward the idle reset | closed |")
+        self.mutate(ERROR_LOG, "| ERR-007 | Driver header-error filter needs valid-header qualification | bench |",
+                    "| ERR-007 | Driver header-error filter needs valid-header qualification | closed |")
         self.mutate(ERROR_LOG, "| Build tools require cache/process access outside sandbox | closed |",
                     "| Build tools require cache/process access outside sandbox | done |")
-        self.expect("ERR-093 has the status closed and is in ['bench']", "ERR-001 has the status done")
+        self.expect("ERR-007 has the status closed and is in ['bench']", "ERR-001 has the status done")
 
     def test_a_full_error_entry_follows_the_error_tables(self):
         self.append(ERROR_LOG, "\n## ERR-997 — A\n\nSeverity LOW. Status OPEN.\n"
@@ -193,10 +200,10 @@ class ConsistencyTests(unittest.TestCase):
     def test_named_files_and_tests_exist(self):
         self.mutate("docs/agents/REPO_MAP.md", "`src/app/adr_policy.*`", "`src/app/no_policy.*`")
         self.mutate("docs/agents/REPO_MAP.md", "`test_adr_shadow.py`", "`test_no_shadow.py`")
-        self.mutate(AGENT_GUIDE, "`test_scheduler`", "`test_no_scheduler`")
-        self.mutate(STATUS, "`old_grant_cannot_activate_a_restarted_client`", "`old_grant_is_never_used`")
+        self.mutate(AGENT_GUIDE, "`test_wire_v8_pair`", "`test_no_pair`")
+        self.mutate(STATUS, "`revoked_or_wrong_key_cannot_open_data`", "`old_grant_is_never_used`")
         self.expect("REPO_MAP.md: `src/app/no_policy.*` does not exist", "REPO_MAP.md: `test_no_shadow.py` does not exist",
-                    f"{AGENT_GUIDE}: `test_no_scheduler` does not exist",
+                    f"{AGENT_GUIDE}: `test_no_pair` does not exist",
                     "names the missing test old_grant_is_never_used")
 
     def test_status_figures_are_those_of_the_linked_logs(self):
@@ -209,16 +216,16 @@ class ConsistencyTests(unittest.TestCase):
         self.expect(f"gives {size} B", f"{Path(log).name} shows no passed run")
 
     def test_the_contract_states_the_current_versions(self):
-        self.mutate(CONTRACT, "wire v7, schedule revision 4, role record schema 3",
-                    "wire v8, schedule revision 5, role record schema 2")
-        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 4, not 5",
+        self.mutate(CONTRACT, "wire v8, schedule revision 5, role record schema 3",
+                    "wire v7, schedule revision 4, role record schema 2")
+        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 5, not 4",
                     "AGENTS.md: the role record schema is 3, not 2")
 
     def test_state_names_wire_schedule_and_the_owner_of_board_work(self):
-        self.mutate(AGENT_STATE, "| Wire version | `7` |", "| Wire version | `99` |")
-        self.mutate(AGENT_STATE, "| Schedule revision | `4` |", "| Schedule revision | `3` |")
+        self.mutate(AGENT_STATE, "| Wire version | `8` |", "| Wire version | `99` |")
+        self.mutate(AGENT_STATE, "| Schedule revision | `5` |", "| Schedule revision | `3` |")
         self.mutate(AGENT_STATE, "| Work on boards | Owner |\n", "")
-        self.expect("Wire version must be `7`, found `99`", "Schedule revision must be `4`, found `3`",
+        self.expect("Wire version must be `8`, found `99`", "Schedule revision must be `5`, found `3`",
                     "Work on boards must be Owner, found nothing")
 
     def test_agent_pages_are_listed_in_the_guide(self):
@@ -236,8 +243,8 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_history_cannot_hide_a_wrong_current_version(self):
         version = self.read("VERSION").strip()
-        self.mutate(STATUS, f"`{version}` / `7`", f"`{version}` / `6`")
-        self.append(STATUS, f"\nEarlier: `{version}` / `7`\n")
+        self.mutate(STATUS, f"`{version}` / `8`", f"`{version}` / `6`")
+        self.append(STATUS, f"\nEarlier: `{version}` / `8`\n")
         self.expect(f"{STATUS}: firmware, protocol or default build differs")
 
     def test_physical_pass_claim_is_rejected(self):
@@ -249,9 +256,9 @@ class ConsistencyTests(unittest.TestCase):
             current_text("<!-- current-state:start --> no end")
 
     def test_pages_state_the_values_that_the_firmware_prints(self):
-        self.append("docs/en/THREAT_MODEL.md", "\nThe board prints `schedule_version=5` and `fw=0.0.1`.\n")
+        self.append("docs/en/THREAT_MODEL.md", "\nThe board prints `schedule_version=4` and `fw=0.0.1`.\n")
         self.append("docs/zh-CN/OPERATIONS.md", "\n| `schedule_version` | `3` |\n")
-        self.expect("schedule_version 5, the firmware prints", "fw 0.0.1, the firmware prints",
+        self.expect("schedule_version 4, the firmware prints", "fw 0.0.1, the firmware prints",
                     "schedule_version 3, the firmware prints")
 
     def test_a_version_on_any_current_page_is_the_firmware_version(self):
@@ -263,7 +270,7 @@ class ConsistencyTests(unittest.TestCase):
         self.assertFalse([e for e in failures if "0.0.2" in e])
 
     def test_documented_defaults_are_those_of_the_firmware(self):
-        self.mutate("docs/en/CONFIGURATION.md", "| B | 1–64 | 32 |", "| B | 1–64 | 48 |")
+        self.mutate("docs/en/CONFIGURATION.md", "| B | 7–64 | 32 |", "| B | 7–64 | 48 |")
         self.mutate("docs/zh-CN/CONFIGURATION.md", "载荷上限，默认 32", "载荷上限，默认 48")
         self.mutate("tools/model_multiclient.py", "TEST_PAYLOAD = 32", "TEST_PAYLOAD = 48")
         self.expect("docs/en/CONFIGURATION.md: the default of payload-bytes is 32, not 48",
@@ -271,20 +278,34 @@ class ConsistencyTests(unittest.TestCase):
                     "TEST_PAYLOAD must equal kDefaultPayloadCeiling")
 
     def test_documented_limits_are_those_of_the_firmware(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", "| Retune lead | 20 ms |", "| Retune lead | 25 ms |")
+        self.mutate("docs/en/SCHEDULED_LINK.md", "+140\\ \\mathrm{ms}", "+150\\ \\mathrm{ms}")
         self.mutate("docs/zh-CN/RF_PROFILES.md", "| 26 / 20 dBm |", "| 27 / 20 dBm |")
         self.mutate("docs/en/RF_PROFILES.md", "Duty cycle 1 % per", "Duty cycle 10 % per")
         self.mutate("docs/en/CONFIGURATION.md", "−9 to 22 |", "−9 to 20 |")
-        self.expect("docs/en/SCHEDULED_LINK.md: the slot timing is 20 220",
+        self.expect("docs/en/SCHEDULED_LINK.md: the slot guard is 140 ms",
                     "docs/zh-CN/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
                     "docs/en/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
                     "docs/en/CONFIGURATION.md: the range of tx-power-dbm is -9 to 22")
 
-    def test_a_new_signing_budget_needs_a_new_timing_table(self):
+    def test_a_new_time_budget_needs_new_pages_and_tools(self):
         self.mutate("src/common/protocol/secure_wire.h", "signingBudgetUs = 200000", "signingBudgetUs = 250000")
-        self.expect("docs/zh-CN/SCHEDULED_LINK.md: the slot timing is 20 270",
-                    "tools/model_multiclient.py: SECURE signed must be 290000",
-                    "tools/bench_acceptance.py: LAUNCH_US V3_GRANT_TX must be 270000")
+        self.mutate("src/common/protocol/beacon_frame.h", "kSinkBudgetUs = 20000", "kSinkBudgetUs = 30000")
+        self.expect("docs/zh-CN/SCHEDULED_LINK.md: the fixed frame time is 1070 ms",
+                    *(f"{page}: the slot guard is 150 ms" for page in (
+                        "docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md", "docs/en/RF_PROFILES.md",
+                        "docs/zh-CN/RF_PROFILES.md", "docs/research/README.md")),
+                    "tools/model_beacon_frame.py: PREPARE_US must be 270000",
+                    "tools/model_beacon_frame.py: RX_WORK_US must be 70000")
+
+    def test_the_example_frame_follows_the_frame_model(self):
+        self.mutate("tools/model_beacon_frame.py", "TAIL_US = 400_000", "TAIL_US = 410_000")
+        self.expect("docs/research/README.md: the frame with 28 slots takes 14.687472 s",
+                    "docs/zh-CN/SCHEDULED_LINK.md: the frame with 28 slots takes 14.687472 s")
+
+    def test_the_firmware_does_not_include_the_baseline_rules(self):
+        self.mutate("src/app/payload_port.h", '#include "common/protocol/demand_schedule.h"',
+                    '#include "common/protocol/freshness_scheduler.h"')
+        self.expect("src/app/payload_port.h: freshness_scheduler.h belongs to the model baseline")
 
     def test_a_blank_line_inside_a_table_is_reported(self):
         table = "| a |\n|---|\n| 1 |\n"
@@ -297,9 +318,9 @@ class ConsistencyTests(unittest.TestCase):
         self.append("platformio.ini", "\n[env:heltec_wifi_lora_32_V3_adaptive]\nboard = x\n")
         self.expect("expected only heltec_wifi_lora_32_V3_secure")
 
-    def test_freshness_environment_keeps_default_firmware_settings(self):
-        self.mutate("platformio.ini", "-DADAPTIVE_LORA_SCHEDULER=1", "-DADAPTIVE_LORA_SCHEDULER=0")
-        self.assertTrue(any("heltec_freshness must inherit the default" in e for e in check(self.root)))
+    def test_rotation_environment_keeps_default_firmware_settings(self):
+        self.mutate("platformio.ini", "-DADAPTIVE_LORA_ROTATION=1", "-DADAPTIVE_LORA_ROTATION=0")
+        self.assertTrue(any("heltec_rotation must inherit the default" in e for e in check(self.root)))
 
     def test_option_defaults_in_the_source_are_fixed(self):
         self.mutate("src/common/protocol/freshness_scheduler.h", "#define ADAPTIVE_LORA_SCHEDULER 0",
@@ -350,14 +371,10 @@ class ConsistencyTests(unittest.TestCase):
                          heading_slug("Migrate a board provisioned before 0.3.0"))
         self.assertEqual({"a", "a-1", "b-c", "kept"}, anchors("# A\n## A\n```\n# Fenced\n```\n### B `c`\n<a name=\"kept\"></a>"))
 
-    def test_rotation_tables_follow_the_published_equations(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", "| 128 | 645 s | 960 s |", "| 128 | 640 s | 960 s |")
-        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 84 | 420 秒 | 630 秒 |", "| 84 | 420 秒 | 600 秒 |")
-        self.mutate("docs/en/SCHEDULED_LINK.md", "| SF7 | 3 | 13.648 |", "| SF7 | 3 | 13.600 |")
-        failures = check(self.root)
-        self.assertTrue(any("en/SCHEDULED_LINK.md: v7 sweep row for 128" in e for e in failures))
-        self.assertTrue(any("zh-CN" in e and "v7 sweep row for 84" in e for e in failures))
-        self.assertTrue(any("v7 frame budget row for SF7" in e for e in failures))
+    def test_capacity_table_follows_the_frame_model(self):
+        self.mutate("docs/en/SCHEDULED_LINK.md", "| 9 | 472.064 | 612.064 | 21 |", "| 9 | 472.064 | 612.064 | 22 |")
+        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 7 | 143.616 |", "| 7 | 143.6 |")
+        self.expect("docs/en/SCHEDULED_LINK.md: the capacity row of SF9", "docs/zh-CN/SCHEDULED_LINK.md: the capacity row of SF7")
 
     def test_project_sources_keep_the_license_line(self):
         self.mutate("include/radio_config.h", "// SPDX-License-Identifier: GPL-3.0-only", "// Radio settings")
@@ -388,7 +405,7 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("MAX_PAYLOAD_BYTES must equal the DATA frame limit" in e for e in failures))
 
     def test_rejects_github_incompatible_operator_macro(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", r"\mathrm{hdr}", r"\operatorname{hdr}")
+        self.mutate("docs/en/SCHEDULED_LINK.md", r"\mathrm{cal}", r"\operatorname{cal}")
         self.assertTrue(any("GitHub-compatible math macros" in e for e in check(self.root)))
 
     def test_inline_math_that_github_changes_is_rejected(self):

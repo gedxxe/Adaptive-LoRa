@@ -2,8 +2,8 @@
 
 Evidence class `MODEL`. The engine simulates one Gateway with one
 half-duplex radio and its registered Clients, frame by frame. It links the
-production calendar, airtime equations, airtime accountant, retry masks,
-selectors and SF rules. Channel, traffic, timing and power are inputs of
+calendar, airtime equations, airtime accountant, selectors and SF rules
+for the selected frame format. Channel, traffic, timing and power are inputs of
 the model. A test compares the names on this page with the program.
 [Reproduction guide](../../../docs/research/EXPERIMENTS.md)
 
@@ -15,9 +15,9 @@ g++ -std=c++17 -O2 -Iinclude -Isrc -o .pio/engine/lora_experiment \
     tools/experiments/engine/lora_experiment.cpp src/app/adr_policy.cpp \
     src/common/protocol/freshness_scheduler.cpp src/common/protocol/multiclient_protocol.cpp \
     src/common/protocol/frame_codec.cpp src/common/radio/airtime_accountant.cpp
-printf 'clients=16\nperiod_mix=two_class:60:900:0.2\n' > .pio/engine/scenario.txt
-.pio/engine/lora_experiment --scenario .pio/engine/scenario.txt --sf-policy LEGACY \
-    --access FRESHNESS --seed 1 --out .pio/engine
+printf 'frame_format=v8\nclients=16\nperiod_mix=two_class:60:900:0.2\n' > .pio/engine/scenario.txt
+.pio/engine/lora_experiment --scenario .pio/engine/scenario.txt --sf-policy OUTER_LOOP \
+    --access ADAPTIVE --seed 1 --out .pio/engine
 ```
 
 The run writes `run.csv` (one row), `clients.csv` (one row for each
@@ -46,17 +46,29 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `link_dynamics` | `static`, `random_walk:<dB per sqrt(h)>` | `static` |
 | `loss` | `independent`, `gilbert:<good to bad>:<bad to good>:<extra dB>` for each frame | `independent` |
 | `blockage` | `none`, `temporary:<per h>:<mean s>:<dB>`, `prolonged:<start h>:<hours>:<share>:<dB>` | `none` |
-| `control_loss` | 0 to 0.9, extra loss of Beacon, Grant and bitmap | `0` |
+| `control_loss` | 0 to 0.9, extra control loss, applied to the Beacon in v8 | `0` |
 | `clock_drift_ppm`, `timing_jitter_us` | 0 to 500, and 0 to 100000 (standard deviation of the launch time) | `0`, `0` |
 | `gateway_restarts`, `client_restarts` | `none` or `at:<h>,<h>`, `none` or `rate:<per Client per day>` | `none` |
 | `absent_clients` | `none`, `<count>:<start h>` or `<count>:<start h>:<return h>`. The seed draws the Clients. They stay registered, but no packet passes. A returned Client boots again and needs `client_restarts` `none`. | `none` |
+| `machine_power` | `none` or `<groups>:<share>:<mean h on>:<mean h off>:<boot spread s>`. Clients of a group lose power together, each length is 0.5 to 1.5 times its mean, and a returned Client boots again. Writes `power.csv`. | `none` |
 | `tx_watchdog_reserve` | `1` keeps the 2 s of the TX watchdog free at every frame and packet admission, as the firmware does | `0` |
+| `aloha_delay_max_s` | Upper bound on uniform wait from sample generation to first and only ALOHA attempt, in seconds. `period` uses each Client's configured period and `0` sends on generation. | `period` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
+| `fixed_link_step` | 0 to 3. SF steps added to the lowest SF that has 3 dB of margin on the initial link, up to SF10. `FIXED_LINK` only. | `0` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
+| `frame_format` | `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
+| `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. Either fixed arm can send in the first accepted sync frame. By default the calendar runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |
+| `v8_next_hint`, `v8_pacing` | `0` or `1`. Enable the next-sample hint and Beacon pacing under a Gateway duty limit, respectively. Wire v8 only. | `1`, `1` |
+| `v8_outer_loop` | `0` removes the OUTER_LOOP threshold correction based on unanswered due polls followed by DATA from the same boot. Wire v8 only. | `1` |
+| `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8 only. | `0` |
+| `queue_depth`, `keep_sample` | Queue depth 0 to 64 and retain samples across Client resets (`0` or `1`). Depth 0 keeps only the latest sample. A positive depth uses a FIFO and rejects new samples when full. | `0`, `0` |
+| `power_detail` | `1` adds age and poll wait columns to the grouped Client outage results | `0` |
 | `trace` | `0`, `1` | `0` |
 
 `request_boost_metrics`, `duty_metrics`, `live_metrics` and
-`silence_metrics` (`0` or `1`) each add an extra CSV file. [config.py](../config.py) holds the checks.
+`silence_metrics` (`0` or `1`) each add an extra CSV file. The JSON runner
+validates its subset of keys in [config.py](../config.py). The v8 study
+passes scenario files directly to the engine.
 
 ## Policies
 
@@ -69,14 +81,18 @@ SF policies:
 |---|---|---|
 | `FIXED_SF7`, `FIXED_SF8`, `FIXED_SF9`, `FIXED_SF10` | adapted | The named SF for every Client |
 | `FIXED_LINK` | adapted | Lowest SF with 3 dB of modeled margin at the start, then fixed. It knows the true link. |
-| `LEGACY`, `MARGIN_EWMA`, `MARGIN_KALMAN` | production | Start at SF7, then the firmware rule |
+| `LEGACY`, `MARGIN_EWMA`, `MARGIN_KALMAN` | production | Earlier-format baseline SF policies, starting at SF7 |
+| `OUTER_LOOP` | production | Wire v8. DATA SNR with an EWMA and bias updates based on answers and due losses. |
 
 Access policies:
 
 | Policy | Class | Order of the Clients |
 |---|---|---|
 | `ROTATION` | production | Registry order, Rotation Mode |
-| `FRESHNESS` | production | Freshness Mode |
+| `FRESHNESS` | production | Earlier-format baseline selector |
+| `ROTATION_IDLE_EXEMPT`, `FRESHNESS_IDLE_EXEMPT` | adapted | Earlier-format baselines with idle exemption |
+| `FR_GW_DUTY_RATIO` | production | Earlier selector with squared age and a price on Gateway airtime |
+| `FR_GW_DUTY_LINEAR` | production | Earlier selector with linear age and a price on Gateway airtime |
 | `FR_COST` | production | Index divided by the slot cost |
 | `FR_NO_LEARN` | production | Pending probability fixed at 1. Weight and sample age still use the learned rate. |
 | `FR_UNIFORM` | production | Weight fixed at 1. Pending probability and sample age still use the learned rate. |
@@ -85,16 +101,34 @@ Access policies:
 | `MAX_AGE` | adapted | Longest time since the last accepted DATA |
 | `EDF_DEADLINE` | adapted | Smallest provisioned deadline minus that time |
 | `MAX_NORM_AGE` | adapted | That time divided by the provisioned period |
-| `ALOHA` | adapted | No schedule. One attempt for each sample at a random time within its next period, on one SF, without Request, Grant or acknowledgment. Fixed SF only. |
+| `ALOHA` | adapted | No schedule. One attempt for each sample with uniform random delay bounded by `aloha_delay_max_s`, on one SF, without scheduled control or acknowledgment. Fixed SF only. |
+| `DUTY_WINDOW` | inspired | Fixed SF with a duty-limited window |
+| `DUTY_CALENDAR` | inspired | Fixed SF with a duty-limited calendar |
+| `DUTY_ADR_CALENDAR` | inspired | Adaptive SF with a duty-limited calendar |
 | `LRP_SKIP` | inspired | Most sent frames since the last poll. A Client that does not fit is skipped. |
 | `MW_PERIOD` | adapted | Max-Weight index of Kadota and Modiano with the provisioned period. It is told which Clients are absent. |
 | `QUEUE_GREEDY` | inspired | Largest expected decrease of the normalized age. It reads the true queues, which no Gateway can do. |
-| `FRESHNESS_SILENT_LIMIT` | inspired | Freshness Mode with index 0 for a Client after 3 unanswered polls and 2,700 s without a Request |
+| `FRESHNESS_SILENT_LIMIT` | inspired | Earlier-format baseline with a silent-Client cutoff of 3 unanswered polls and 2,700 s |
 | `WF_SILENT_LOSS` | adapted | WiFresh index with one success estimate. Silence counts as a loss. |
+| `FIXED_TDMA` | inspired | Wire v8 free-running calendar with paced sync Beacons and unacknowledged DATA. Requires a fixed SF policy. |
+| `ADAPTIVE` | production | Wire v8 demand-based ordering using next-sample hints, estimated age gain and a poll revisit bound |
 
-All ranked policies use the production packing and the same calendar,
-retries and airtime admission. No policy switches off all learning.
-`--list` also names seven candidates that were not adopted.
+Use `frame_format=v8`, ADAPTIVE and the SF policy OUTER_LOOP to model the
+default mode. Use ROTATION with the same format and SF policy for Rotation Mode.
+Other access policies are model comparisons. The earlier-format baseline
+still runs when `frame_format=handshake` is selected by a plan or by default.
+The `production` labels are engine metadata and also mark policies taken
+from earlier firmware. They do not select a firmware build.
+
+In scheduled v8, a Client sends DATA only when it has a record.
+The Beacon carries the previous ACK and echoes tags for unconfirmed DATA.
+The frame grid is 15 s. The engine compiles the calendar and the selection
+rule from the firmware headers, and it knows a record's age only from its
+reception, as the Gateway does.
+[Firmware calendar](../../../docs/en/SCHEDULED_LINK.md#schedule-timing)
+Rotation with fixed link SF serves as the fixed schedule with ACKs.
+
+The held-out plan and report command are in [v8_study.py](../../v8_study.py).
 [Study plans](../configs/STUDY_PLANS.md)
 
 ## Model assumptions
@@ -110,7 +144,9 @@ retries and airtime admission. No policy switches off all learning.
 - **Random numbers.** Each purpose has its own stream, keyed by seed,
   Client and frame. All policies of a seed see the same samples and the
   same decode draws.
-- **Clients.** They keep the newest sample until the Request leaves.
+- **Clients.** The default queue holds the newest sample. A positive
+  `queue_depth` models FIFO. The v8 Client takes a queued sample for its
+  scheduled DATA slot.
 - **Launch.** A packet is lost when its jitter and drift leave the
   production launch window.
 - **Airtime.** Each packet is checked at its own launch time and charged when
@@ -137,7 +173,7 @@ applicable, never zero.
 | `delivered_distinct`, `app_delivery_ratio` | Samples accepted at least once, and their share |
 | `data_tx`, `data_rx_ok`, `pdr` | DATA packets sent, accepted, and the ratio |
 | `goodput_bytes_per_h` | Bytes of distinct samples |
-| `first_attempt_success`, `retx_per_delivery`, `retx_airtime_share` | Accepted in round 0 for each granted Request, retries for each delivery, their share of DATA airtime |
+| `first_attempt_success`, `retx_per_delivery`, `retx_airtime_share` | First-attempt acceptance, repeat attempts per delivery, their share of DATA airtime. Denominator follows the chosen format. |
 | `gap_p50_s`, `gap_p95_s`, `gap_p99_s`, `gap_max_s` | Time between distinct deliveries of a Client, pooled over Clients |
 | `aoi_mean_s`, `aoi_norm_mean`, `peak_aoi_mean_s`, `aoi_max_s` | Age of the newest accepted sample: time mean, the same divided by the period, mean just before a delivery, maximum |
 | `deadline_miss_ratio`, `time_over_deadline` | Samples not delivered in time, share of time with an age above the deadline |

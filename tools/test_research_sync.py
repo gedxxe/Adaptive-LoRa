@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Keep the documented default freshness rule tied to the production selector."""
-from fractions import Fraction
+"""Keep the constants and formulas of the report tied to the code of the schedule."""
 from pathlib import Path
 import re
 import unittest
@@ -8,113 +7,57 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/research/README.md"
 FIGURE = ROOT / "docs/research/figures/adaptive-algorithm.tex"
-HEADER = ROOT / "src/common/protocol/freshness_scheduler.h"
-IMPLEMENTATION = HEADER.with_suffix(".cpp")
-NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fF]?"
+SCHEDULE = ROOT / "src/common/protocol/demand_schedule.h"
 
 
 def compact(text):
-    return re.sub(r"\s+", "", text)
-
-
-def fraction(literal):
-    return Fraction(literal.rstrip("fF"))
+    return re.sub(r"\s+", "", text.replace("\N{MINUS SIGN}", "-"))
 
 
 class ResearchSyncTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.page = PAGE.read_text(encoding="utf-8")
-        cls.figure = FIGURE.read_text(encoding="utf-8")
-        cls.header = HEADER.read_text(encoding="utf-8")
-        cls.cpp = IMPLEMENTATION.read_text(encoding="utf-8")
+        cls.page = compact(PAGE.read_text(encoding="utf-8"))
+        cls.figure = compact(FIGURE.read_text(encoding="utf-8"))
+        cls.code = compact(SCHEDULE.read_text(encoding="utf-8"))
 
-    def groups(self, pattern, text):
-        match = re.search(pattern, text)
-        self.assertIsNotNone(match, pattern)
-        return match.groups()
+    def value(self, name):
+        return re.search(rf"\b{name}=([\d.]+)f?[,;]", self.code.replace("float", "float ").replace("uint8_t", "uint8_t "))[1]
 
-    def initializer(self, name, source):
-        return self.groups(rf"\b{re.escape(name)}\s*=\s*([^;]+);", source)[0]
+    def test_index(self):
+        self.assertIn(compact(r"I_i=\sqrt{\hat\lambda_i}\,q_i\,d_i\,(A_i^2-z_i^2)"), self.page)
+        self.assertIn(compact(r"I_i\gets\sqrt{\hat\lambda_i}\;q_i\,d_i\,(A_i^2-z_i^2)"), self.figure)
+        self.assertIn(compact("std::sqrt(rate) * chance * (client.delivery / 255.0f) * (age * age - z * z)"), self.code)
+        self.assertIn(compact("-std::expm1(-rate * float(gap))"), self.code)
 
-    def test_history_decay_prior_gap_and_revisit_factor(self):
-        decay, = self.groups(r"\bdecay\s+(?:by\s+)?(\d+/\d+)", self.page)
-        prior, = self.groups(r"\bprior\s+gap\s+(\d+)\s+frame", self.page)
-        factor, = self.groups(r"\brevisit\s+factor\s+(\d+)", self.page)
-        numerator, denominator = self.groups(
-            rf"^({NUMBER})\s*/\s*({NUMBER})$", self.initializer("kHistoryDecay", self.header))
-        self.assertEqual(Fraction(decay), fraction(numerator) / fraction(denominator), "kHistoryDecay")
-        self.assertEqual(Fraction(prior), fraction(self.initializer("priorGapFrames", self.header)), "priorGapFrames")
-        self.assertEqual(Fraction(factor), fraction(self.initializer("revisitFactor", self.header)), "revisitFactor")
-        self.assertEqual((prior,), self.groups(r"g_0\s*=\s*(\d+)(?:`\$)?\s+frame", self.page))
-        self.assertEqual((factor,), self.groups(r"R\s*=\s*\\max\(2,\s*(\d+)W\)", self.page))
-        self.assertEqual((factor,), self.groups(r"R\^\{\*\}\s*=\s*\\max\(2,\s*(\d+)\\max W\)", self.page))
-        self.assertIn("constfloatkeep=1.0f-kHistoryDecay;", compact(self.cpp))
-        self.assertIn("(h.gapFrames+params.priorGapFrames)/(h.polls+1.0f)", compact(self.cpp))
+    def test_silence_rule(self):
+        self.assertIn("unanswered>=2&&missed>=2.0f", self.code)
+        self.assertIn("uint64_t(gap)*100>=uint64_t(silence)*15", self.code)
+        self.assertIn("reaches15%ofitssilence", self.page)
 
-    def test_productive_prior_and_rate_clamp(self):
-        productive = self.groups(rf"\(m_i\s*\+\s*({NUMBER})\)/\(n_i\s*\+\s*({NUMBER})\)", self.page)
-        applied = self.groups(rf"\(h\.productive\s*\+\s*({NUMBER})\)\s*/\s*\(h\.polls\s*\+\s*({NUMBER})\)",
-                              self.initializer("share", self.cpp))
-        self.assertEqual(tuple(map(fraction, productive)), tuple(map(fraction, applied)), "productive-poll prior")
-        exponent, high = self.groups(rf"\[10\^\{{(-?\d+)\}},\s*({NUMBER})\](?:`\$)?\s+per\s+frame", self.page)
-        self.assertEqual(Fraction(10) ** int(exponent), fraction(self.initializer("kMinRatePerFrame", self.cpp)))
-        self.assertEqual(fraction(high), fraction(self.initializer("kMaxRatePerFrame", self.cpp)))
-        self.assertIn("std::min(kMaxRatePerFrame,std::max(kMinRatePerFrame,",
-                      compact(self.initializer("e.ratePerFrame", self.cpp)))
+    def test_sf_rule(self):
+        for name, symbol, unit in (("lossDb", r"\delta^{+}", "dB"), ("spareLossDb", r"\delta^{+}", "dB"),
+                                   ("answerDb", r"\delta^{-}", "dB"), ("lowerDb", "h", "dB"), ("gain", r"\alpha", "")):
+            number = self.value(name)
+            with self.subTest(name=name):
+                self.assertIn(f"{symbol}={number}`$" + unit, self.page)
+        self.assertIn("b_{\\max}=8`$dB", self.page)
+        self.assertEqual("8.0", self.value("maxBias"))
+        self.assertIn("required[phy::maxDataSf-phy::dataSf+1]={-7.5f,-10.0f,-12.5f,-15.0f}", self.code)
+        self.assertIn("(-7.5,-10,-12.5and-15dBforSF7toSF10)", self.page)
+        self.assertIn(r"\delta^{+}=0.45$dB", self.figure)
+        self.assertIn("else$0.1$dB", self.figure)
+        self.assertIn("sameBoot?float(std::min(losses,2u))", self.code)
+        self.assertIn(r"\min(M_i,2)", self.figure)
+        self.assertIn("client.duePolls/2", self.code)
+        self.assertIn(r"\lfloorM_i/2\rfloor", self.figure)
+        self.assertEqual("3", self.value("probeEvery"))
+        self.assertIn("everythirdattempt", self.figure)
 
-    def test_pending_delivery_and_sample_age(self):
-        page = compact(self.page)
-        for formula in (r"q_i=1-e^{-\hat{\lambda}_i x_i}", r"p_i=(d_i+1)/(r_i+2)",
-                        r"z_i=1/\hat{\lambda}_i-x_i e^{-\hat{\lambda}_i x_i}/(1-e^{-\hat{\lambda}_i x_i})"):
-            with self.subTest(formula=formula):
-                self.assertIn(compact(formula), page)
-        self.assertEqual("params.learnDemand?1.0f-std::exp(-e.ratePerFrame*gapNow):1.0f",
-                         compact(self.initializer("e.pending", self.cpp)))
-        self.assertEqual("(h.delivered+1.0f)/(h.requests+2.0f)", compact(self.initializer("e.delivery", self.cpp)))
-        self.assertEqual("std::min(e.ageFrames,freshestAge(e.ratePerFrame,gapNow))",
-                         compact(self.initializer("e.packetAgeFrames", self.cpp)))
-
-    def test_default_index_and_its_switches(self):
-        page = compact(self.page)
-        self.assertIn(compact(r"I_i=\hat{\lambda}_i\,q_i\,p_i\,(h_i^2-z_i^2)"), page)
-        self.assertIn(compact(r"\tilde{g}_i=\min(\bar{g}_i,W)"), page)
-        for flag, default in (("airtimeNormalized", "false"), ("saturationGuard", "true"), ("deliveryWeights", "true"),
-                              ("rateWeights", "true"), ("learnDemand", "true")):
-            with self.subTest(flag=flag):
-                self.assertEqual(default, self.initializer(flag, self.header))
-        self.assertRegex(self.header, r"\bconstexpr FreshnessParams kFreshnessParams\s*\{\s*\}\s*;")
-        self.assertEqual("weight*e.pending*(params.deliveryWeights?e.delivery:1.0f)*gain",
-                         compact(self.initializer("e.index", self.cpp)))
-        self.assertIn("if(params.airtimeNormalized)e.index/=e.costUs*1.0e-6f;", compact(self.cpp))
-        self.assertEqual("params.rateWeights?e.ratePerFrame:1.0f", compact(self.initializer("weight", self.cpp)))
-        self.assertEqual("std::max(0.0f,e.ageFrames*e.ageFrames-e.packetAgeFrames*e.packetAgeFrames)",
-                         compact(self.initializer("gain", self.cpp)))
-        self.assertIn("params.saturationGuard&&", compact(self.initializer("e.saturated", self.cpp)))
-        self.assertEqual("e.saturated?float(sweepFrames):ownGap", compact(self.initializer("meanGap", self.cpp)))
-
-    def test_revisit_bound_and_gateway_listing(self):
-        self.assertIn("R^{*}+N-1", compact(self.page))
-        self.assertEqual("std::max<uint32_t>(2,uint32_t(params.revisitFactor)*sweep)",
-                         compact(self.initializer("revisit", self.cpp)))
-        self.assertEqual("waited>=revisitTurns", compact(self.initializer("e.forced", self.cpp)))
-        self.assertIn("if(forced[a]!=forced[b])returnforced[a];", compact(self.cpp))
-        self.assertIn("if(waited[a]!=waited[b])returnwaited[a]>waited[b];", compact(self.cpp))
-        self.assertIn("returnpackInOrder(gateway,budget,profiles,requestSf,order,registry);", compact(self.cpp))
-
-        gateway = compact(self.figure.split(r"\begin{algorithm}{1}", 1)[1].split(r"\end{algorithm}", 1)[0])
-        factor = self.initializer("revisitFactor", self.header)
-        self.assertIn(r"R\gets\max(2," + factor + "W)", gateway)
-        self.assertIn(r"\hat\lambda_i\gets\clip_{[10^{-4},2]}\bigl(-\ln(1-\phi_i)/\tilde g_i\bigr)".replace(" ", ""), gateway)
-        self.assertIn(r"\phi_i\gets(m_i+0.5)/(n_i+1)", gateway)
-        self.assertIn(r"\min\bigl((g_i+g_0)/(n_i+1),\,W\bigr)", gateway)
-        self.assertIn(r"q_i\gets1-e^{-\hat\lambda_ix_i},\quadp_i\gets(d_i+1)/(r_i+2)", gateway)
-        self.assertIn(r"z_i\gets\min\bigl(h_i,\,1/\hat\lambda_i-x_ie^{-\hat\lambda_ix_i}/(1-e^{-\hat\lambda_ix_i})\bigr)",
-                      gateway)
-        self.assertIn(r"I_i\gets\hat\lambda_i\,q_i\,p_i\max(0,h_i^2-z_i^2)", gateway)
-        self.assertIn(r"\kappa_i\gets(f_i,\,(1-f_i)I_i,\,w_i,\,-i)", gateway)
-        self.assertIn(r"T_{\mathrm{res}}(\mathcalS_k\cup\{i\})\leT_{\mathrm{frame}}", gateway)
-        self.assertRegex(self.header, r"enum class SchedulerRule[^{}]*\{\s*ROTATION\s*=\s*0,\s*FRESHNESS\s*=\s*1\s*\}")
+    def test_order_of_the_groups(self):
+        self.assertIn("if(waited>sweep)return{waited,3,0};", self.code)
+        self.assertIn(r"\Call{Overdue}if$w_i>W$", self.figure)
+        self.assertIn("waitedmorethan$`W`$sentframes", self.page)
 
 
 if __name__ == "__main__":

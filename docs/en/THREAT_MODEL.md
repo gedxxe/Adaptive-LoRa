@@ -2,7 +2,7 @@
 
 [Home](../../README.md) · [Security policy](../../SECURITY.md) · [Operations](OPERATIONS.md) · [Protocol](SCHEDULED_LINK.md) · [Assurance](ASSURANCE.md)
 
-Threats to firmware `0.3.0-alpha.1`, wire v7 (`schedule_version=4`), the
+Threats to firmware `0.4.0-alpha.1`, wire v8 (`schedule_version=5`), the
 controls against them and what stays open. IEC 62443-4-2, IEC 62443-3-3
 and ETSI EN 303 645 were used as lists of topics. The project claims no
 conformity or security level under any of them, and nobody independent has
@@ -28,8 +28,8 @@ over USB.
 | Attacker | Can | Cannot, under the assumptions |
 |---|---|---|
 | T1 Listener | Record packets, IDs, sizes and times | Read samples or learn keys |
-| T2 Active radio attacker | Send, replay, delay and jam | Forge Gateway control, Requests or DATA |
-| T3 Attacker with the key of one Client | Send as that Client, jam | Sign Gateway control, act as another Client or read its DATA |
+| T2 Active radio attacker | Send, replay, delay and jam | Forge a Beacon or DATA |
+| T3 Attacker with the key of one Client | Send as that Client, jam | Sign a Beacon, act as another Client or read its DATA |
 | T4 Person with access to a board | Read and write flash, read the console, install firmware | No limit: flash encryption and Secure Boot are off |
 | T5 Operator mistake | Try an old generation or a revoked Client | Pass the installer checks without an explicit option |
 
@@ -51,46 +51,56 @@ and prevention of jamming.
 
 | Message | Protection | Separation and freshness |
 |---|---|---|
-| Beacon, Grant, ACK bitmap | ECDSA P-256 with SHA-256, deterministic nonce (RFC 6979) | Signature covers the credential generation, the Gateway session and the header with session number and frame ID. The Grant repeats 96 bits of each Client's challenge. |
-| Request | HMAC-SHA-256, 128-bit tag, key from HKDF (RFC 5869) with label `Adaptive-LoRa/v7/request` | Tag covers the session, the header and a new 128-bit challenge |
-| DATA | AES-128-CCM, 128-bit tag (NIST SP 800-38C), key from HKDF with label `Adaptive-LoRa/v7/data` | New key per exchange from generation, session and challenge. Header authenticated. |
+| Beacon | ECDSA P-256 with SHA-256, deterministic nonce (RFC 6979) | The signature covers the credential generation, the header with session and frame number, the body and a 16 B random epoch of the session. |
+| Acknowledgment in the Beacon | The same signature | It names the acknowledged frame and its slots. The Client compares epoch, session, frame, number of slots, own slot, boot number and record with its last DATA. |
+| DATA | AES-128-CCM, 128-bit tag (NIST SP 800-38C), key from HKDF (RFC 5869) with label `Adaptive-LoRa/v8/data` | The key depends on the Client key, generation, epoch and boot number. The nonce is boot number and frame number. Header, slot, SF, length, boot number and announced sample time are authenticated. |
 
-- **Nonces.** A DATA key belongs to one challenge. The Client encrypts once
-  and every retry sends the same bytes, so no key and nonce pair covers two
-  plaintexts. A reset draws a new boot ID and a new challenge. This also
-  holds if `alora_nvs` is erased and the same image is installed again: the
-  session number repeats, but the 128-bit session identifier and the
-  challenge are random and new, under S2.
-- **Counters.** After frame ID `UINT32_MAX` the Gateway starts a new
+- **Boot number.** It has 32 bits. The high 20 bits are a counter in flash that rises
+  before the first DATA after each reset. The low 12 bits rise in RAM each time
+  the Client loses its time reference. When they are used up, the flash counter rises. A
+  counter that is not there yet starts at a random value in the lower half. If the write fails or
+  reads back wrong, the Client sends nothing.
+- **Nonces.** A Client encrypts at most one DATA for a frame number, and a failed
+  attempt uses the number up. A repeat in a later frame is encrypted again with
+  the new frame number. Another epoch gives another key, and a change of the
+  epoch also raises the boot number. No pair of key and nonce covers two plaintexts,
+  also after a reset. If `alora_nvs` of the Gateway is
+  replaced, the session number can repeat, but the epoch is random and new, under S2.
+- **First DATA.** The Client sends it without proof that a live Gateway is present
+  (ADR-111). The Gateway answers with the first 8 B of the tag, and only this echo
+  confirms the boot. Before that an acknowledgment bit alone does not remove a record.
+  The pauses between attempts double up to 16 frames.
+- **Lower boot number.** Within a session the Gateway refuses DATA with a boot number
+  below the last one of this Client.
+- **Counters.** After frame number `UINT32_MAX` the Gateway starts a new
   session. After session number `UINT32_MAX` it refuses to start and needs
-  new credentials.
+  new credentials. The flash counter of a Client allows at least 524,000 resets
+  from its first start (ERR-171).
 - **Failure.** If the role, credentials, RF profile, Gateway session number
   or entropy check fails, the board sends nothing. A Client that cannot read
   its stored `session_floor`, or whose `alora_nvs` was erased, uses 0. It
   still works, but loses the protection of TH3 until it confirms a session.
-- **Cost.** Security adds 80 B to a Beacon, 32 B to a Request, 64 B plus
-  12 B per position to a Grant, 64 B to an ACK bitmap and 16 B to DATA. The
-  signatures take 1.802 s of the 3.426 s of Gateway airtime in a frame with
-  one Client, and 1.720 s of 4.594 s with eight (calculated).
+- **Cost.** Security adds 80 B to a Beacon, and 20 B to DATA: the tag and the boot
+  number.
 - **Time.** The frame reserves 200 ms per signature, 300 ms per
   verification and 40 ms per symmetric operation. Signing took 121.595 ms on
   one Gateway with an earlier image (ERR-075). Verification on a Client is
   NOT MEASURED. `SECURITY_TIMING` reports the longest times.
 
-[Wire format](SCHEDULED_LINK.md#secure-wire-v7)
+[Wire format](SCHEDULED_LINK.md#secure-wire-v8)
 
 ## Threats and controls
 
 | ID | Threat | Control | Status |
 |---|---|---|---|
-| TH1 | T2 forges Gateway control | Signature over generation, session, header and body | Controlled |
-| TH2 | T2 replays a Beacon of the current session later | Beacon must start on the 15 s frame grid (ADR-069) | Limited to a shift of 80 ms plus 100 ppm of the time since the last Beacon |
-| TH3 | T2 replays a Beacon of an older session | Session number compared with the stored `session_floor` (ADR-071) | Controlled after the first confirmed session |
-| TH4 | T2 replays a Request, Grant, DATA or ACK bitmap | Challenge, frame, boot and session checks | Controlled |
+| TH1 | T2 forges a schedule or an acknowledgment | Signature over generation, session, header and body | Controlled |
+| TH2 | T2 replays a Beacon of the current session later | Beacon must start on the 15 s frame grid (ADR-069) | One Beacon is accepted at most 80 ms plus 100 ppm of the time since the last Beacon late. Over consecutive delayed Beacons the 100 ppm part adds up. See RR7. |
+| TH3 | T2 replays a Beacon of an older session | The Client refuses session numbers below the stored `session_floor` or below the latest session seen in RAM (ADR-071). | A Beacon at the stored floor can still set an unconfirmed time reference after a Client reset. A verified newer session can replace that reference. See RR4. |
+| TH4 | T2 replays DATA, or an acknowledgment for other DATA | DATA: session, frame, slot and boot number, one DATA per slot. Acknowledgment: compared with the last transmission of the Client, and for a new boot with the echo of its own tag. | Controlled |
 | TH5 | T3 sends as another Client | One key per Client | Controlled |
-| TH6 | T3 sends too many Requests | One Request slot per poll. Revocation. | Limited to its own slots |
-| TH7 | T2 floods packets to use Client CPU time | Time, grid and session checks before the signature check | Limited to the expected receive windows |
-| TH8 | T2 replays Beacons to use Client airtime | As TH2 and TH3, and growing pauses for an unconfirmed session | Limited. In the test at most 6 Requests in 40 frames. |
+| TH6 | T3 sends more than its share or announces false sample times | One DATA per slot. Every other Client keeps its slot within 2W sent frames whatever a Client announces. Revocation. | Limited to its own slots. A false announcement can take the slots that others do not need for the bound. |
+| TH7 | T2 floods packets to use Client CPU time | Header, session and applicable frame-grid checks precede signature verification. | Packets that pass these checks can still reach verification. The Client has no general pre-verification rate limit. |
+| TH8 | T2 replays Beacons to use Client airtime | As TH2 and TH3, and growing pauses for an unconfirmed session | Limited by pauses of up to 16 frames. In the test at most 6 DATA in 40 replayed Beacons. |
 | TH9 | Malformed packets, records or console input | Fixed buffers, length checks, fuzz tests with ASan and UBSan in CI | Controlled in the tested inputs |
 | TH10 | Weak entropy at boot | Check before use, deterministic signatures | Depends on S2 |
 | TH11 | T4 reads keys from flash or an old core dump | New core dumps are suppressed | Open (RR1, RR2) |
@@ -107,19 +117,19 @@ A test shows the behavior for its cases, under the assumptions above.
 
 | ID | Requirement | Implementation | Tests |
 |---|---|---|---|
-| SR1 | Clients accept only Gateway-signed control of their generation and session | `secure_link.cpp` (`signature`, `open`), `secure_crypto.cpp` | `altered_beacon_request_grant_ack_and_data_are_rejected`, `rfc6979_p256_sha256_known_answer`, `secure_envelope_opens_only_unaltered_packets` |
-| SR2 | The Gateway accepts Requests and DATA only under the named Client's key; DATA is encrypted and authenticated | `authenticateRequest`, `protectData` | `wrong_and_revoked_client_credentials_are_rejected`, `data_rejects_each_altered_byte_and_all_short_lengths`, `rfc4231_hmac_sha256_known_answer`, `rfc3610_ccm_known_answer`, `rfc5869_hkdf_known_answer` |
-| SR3 | Keys are separated by purpose, generation, session and exchange | HKDF labels and salts in `secure_link.cpp` | `restored_credentials_negotiate_fresh_keys_after_both_reboot`, `rfc5869_hkdf_known_answer` |
-| SR4 | No CCM key and nonce pair covers two plaintexts; retries resend the sealed bytes | `seal` cache, per-exchange key | `secure_exchange_and_retry_reuse_ciphertext` |
-| SR5 | A replay inside a session is refused or shifts the schedule by at most the limit in TH2 | `beaconOnLattice`, challenge echo, frame checks | `missed_beacon_replay_moves_the_request_at_most_by_the_tolerance`, `replayed_packets_are_never_delivered`, `old_grant_cannot_activate_a_restarted_client` |
-| SR6 | Beacons of older Gateway sessions are refused across resets when the Client's confirmed floor was saved | `SecureLink::newBoot`, `confirmGrant`, `sessionFloor` | `gateway_session_numbers_persist_and_fail_closed`, `client_session_floor_survives_a_reset`, `replayed_old_session_beacons_are_refused_by_the_session_floor` |
-| SR7 | Counters cannot wrap into reuse | Session renewal at the frame limit; session limit refuses | `gateway_session_numbers_persist_and_fail_closed`; wrap points in `test_recovery` |
+| SR1 | Clients accept only a Beacon that the Gateway of their generation signed, with a valid calendar | `secure_link.cpp` (`signature`, `inspectBeacon`), `beacon_frame.h` (`valid`) | `secure_envelope_opens_only_unaltered_packets`, `validates_envelope_counts_and_malformed_ack`, `rfc6979_p256_sha256_known_answer` |
+| SR2 | The Gateway accepts DATA only under the key of the named Client. DATA is encrypted and authenticated. | `inspectData`, `openData` | `revoked_or_wrong_key_cannot_open_data`, `wire_round_trip_and_authenticated_data_fields`, `rfc3610_ccm_known_answer`, `rfc5869_hkdf_known_answer` |
+| SR3 | An acknowledgment counts only for the last DATA of the Client | `DataAttempt::acknowledged` | `ack_binds_target_frame_count_slot_boot_record_and_confirmation_at_tx`, `signed_old_beacon_pair_cannot_confirm_a_restarted_client` |
+| SR4 | No CCM key and nonce pair covers two plaintexts. The boot number is stored before its first use. | `allocateClientBoot`, `newBoot`, `sealData` | `power_loss_after_counter_write_before_tx`, `new_counter_leaves_room_for_half_a_million_resets`, `incarnation_rollover_and_exhaustion` |
+| SR5 | A replay inside a session is refused or shifts the slot by at most the limit in TH2 | `receiveBeacon`, `receiveData` | `missed_beacon_replay_moves_data_at_most_by_the_tolerance`, `relayed_beacons_shift_the_reference_slowly_and_the_client_recovers`, `replayed_packets_are_never_delivered` |
+| SR6 | Beacons of older Gateway sessions are refused across resets when the confirmed floor of the Client was saved | `confirmSession`, `inspectBeacon` | `gateway_session_numbers_persist_and_fail_closed`, `client_session_floor_survives_a_reset`, `replayed_old_session_beacons_are_refused_by_the_session_floor` |
+| SR7 | Counters cannot wrap into reuse | Session renewal at the frame limit; session limit refuses | `gateway_renews_epoch_before_frame_wrap`, `gateway_session_numbers_persist_and_fail_closed`, wrap points in `test_recovery` |
 | SR8 | A stuck or biased entropy source keeps the radio off | `entropyHealthy`, `Crypto::initialEntropy` | `stuck_or_biased_entropy_keeps_the_radio_off`, `failed_read_and_invalid_provisioning_keep_radio_off` |
 | SR9 | Missing or damaged credentials or profile keep the radio off. An unreadable or used-up Gateway session number stops the Gateway from sending. | `SecureLink::load`, `validateConfig`, `newBoot` | `failed_read_and_invalid_provisioning_keep_radio_off`, `invalid_or_newer_records_fail_closed`, `gateway_session_numbers_persist_and_fail_closed` |
-| SR10 | Every parser refuses malformed input or decodes it without a change | `frame_codec`, `multiclient_protocol.cpp`, `device_config.cpp`, `provisioning_console.cpp`, `SecureLink::load` | `test_fuzz` (five targets, seeded), `test_frame_codec`, libFuzzer targets in `tools/ci/fuzz/` |
+| SR10 | Every parser refuses malformed input or decodes it without a change | `beacon_frame.h`, `secure_link.cpp`, `device_config.cpp`, `provisioning_console.cpp`, `SecureLink::load` | `test_fuzz` (five targets, seeded), `test_beacon_frame`, libFuzzer targets in `tools/ci/fuzz/` |
 | SR11 | No key or payload bytes in the diagnostic log. The separate application output contains the samples. | `SerialLogger` fields | `secure_logs_carry_no_payload_or_credential_bytes` |
 | SR12 | Installation cannot restore an older generation or a revoked Client without an explicit override; images match their manifest | `secure_provision.py`, `install_secure_nvs.py` (`check_lineage`, `verified_manifest`) | `LineageTests`, `test_manifest_records_lineage_revocations_and_digests`, `test_install_refuses_a_generation_that_does_not_descend_from_the_board` |
-| SR13 | Forged or repeated traffic cannot use more queue space, airtime or signature checks than the stated limits | Limited queue, airtime account, pre-checks, session backoff | `test_delivery`, `requests_to_an_unconfirmed_session_back_off`, `test_fault_injection` |
+| SR13 | Forged or repeated traffic cannot use more queue space, airtime or signature checks than the stated limits | Limited queue, airtime account, pre-checks, session backoff | `test_delivery`, `data_to_an_unconfirmed_session_backs_off`, `test_fault_injection` |
 | SR14 | Each Client gets its own random key, bound to its role and ID | Independent random keys per Client | `test_matching_credentials_bound_to_role_and_revocation` |
 | SR15 | The console cannot write credentials or exceed its line bound | `ProvisioningConsole`, `FirmwareRuntime` | `test_provisioning_console`, `console_stays_bounded_under_random_bytes`, runtime NVS fake |
 
@@ -150,11 +160,12 @@ link fails if the SDK writer is included.
 |---|---|---|---|
 | RR1 | Physical access exposes all keys and allows any firmware | Flash is plaintext, no Secure Boot | Enclosure without USB access. Revoke a lost board. |
 | RR2 | An old core dump can hold stack contents with keys | An update does not erase it, and an older image can write a new one | [Erase the region](OPERATIONS.md#migrate-or-roll-back-firmware), again after a rollback |
-| RR3 | A Client that never confirmed a session answers a replayed Beacon, with growing pauses | It has no stored session number yet | Install Clients before the first Gateway session |
-| RR4 | After a Client reset, two or more replayed Beacons of the current session in their original spacing can cause a Request | The Client uses the first Beacon only as time reference (ADR-079) and cannot tell its age | Accepted |
+| RR3 | A Client that never confirmed a session answers replayed Beacons, with growing pauses | It has no stored session number yet | Install Clients before the first Gateway session |
+| RR4 | After a Client reboot, a Beacon from the last confirmed session can set a provisional time reference. Subsequent Beacons of that session can cause encrypted DATA. A matching tag echo is still needed to confirm delivery. | The stored floor records the session. The frame high-water mark survives radio recovery and anchor expiry in RAM, but a Client reboot clears it. A verified newer session can replace an unconfirmed reference. | Accepted |
 | RR5 | The Beacon time check assumes 100 ppm drift | NOT MEASURED | [P4](EXPERIMENT_PROCEDURES.md#p4-measure-relative-clock-drift) |
 | RR6 | A direct flash write can restore old credentials | No rollback protection in hardware | As RR1 |
-| RR8 | IDs, sizes, times and SF are visible on air | The schedule needs them | Accepted |
+| RR7 | A relay that hides the original Beacons and delays each one slightly more moves the time reference of a Client by 1.5 ms per 15 s frame, without a refusal. In the host test `relayed_beacons_shift_the_reference_slowly_and_the_client_recovers` the last of 120 delayed Beacons is 256 ms late. The DATA of the Client then misses its slot. After the relay stops, the Client refuses the live Beacons until its radio restarts, after three expected Beacons and at least 120 s. In this test, with a Beacon every 15 s, it was deaf for 135 s. | The time of a one-way Beacon does not prove its delay. The first delayed Beacon still has to meet the continuous-session timing check in TH2. | Accepted. Such a relay can also block the link. |
+| RR8 | IDs, sizes, times, SF and the announced sample time are visible on air | The schedule needs them | Accepted |
 | RR9 | No signed firmware, and no update of firmware or credentials over the air | Not part of the prototype | Depends on Secure Boot |
 | RR10 | The console has no password | Physical access already exposes the flash | As RR1 |
 

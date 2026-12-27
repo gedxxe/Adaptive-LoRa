@@ -85,12 +85,12 @@ jobs:
           - name: secure link
             args: -f test_secure_link
             flags: ""
-          - name: SF options suites
+          - name: Rotation suites
             args: -i test_secure_link
-            flags: -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1
-          - name: SF options secure link
+            flags: -DADAPTIVE_LORA_ROTATION=1
+          - name: Rotation secure link
             args: -f test_secure_link
-            flags: -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1
+            flags: -DADAPTIVE_LORA_ROTATION=1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -116,6 +116,8 @@ jobs:
           mkdir -p ci-logs
           # shellcheck disable=SC2086  # ARGS holds several options.
           pio test -e native $ARGS -v 2>&1 | tee ci-logs/native.log
+          # PlatformIO exits 0 when the filter matches no suite.
+          grep -Eq "[1-9][0-9]* test cases: " ci-logs/native.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -199,12 +201,10 @@ jobs:
             flags: ""
           - variant: app-only
             flags: -DADAPTIVE_LORA_SECURE_APP_ONLY=1
-          - variant: freshness
-            preset: heltec_freshness
-          - variant: sf-options-ewma
-            flags: -DADAPTIVE_LORA_ADR_RULE=1 -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1
-          - variant: kalman-no-watchdog
-            flags: -DADAPTIVE_LORA_ADR_RULE=2 -DADAPTIVE_LORA_LOOP_WATCHDOG=0
+          - variant: rotation
+            preset: heltec_rotation
+          - variant: no-watchdog
+            flags: -DADAPTIVE_LORA_LOOP_WATCHDOG=0
           - variant: fixed-sf7
             flags: -DADAPTIVE_LORA_FIXED_SF_COMPARISON=1
     steps:

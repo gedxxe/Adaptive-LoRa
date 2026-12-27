@@ -259,3 +259,221 @@ person reviewed the changes.
 
 The PowerShell commands were read and not run. Bench and field measurements are
 NOT MEASURED. The next board task is the close-range test of one pair (B1).
+
+## Iteration 089 wire v8 and Adaptive Mode
+
+2026-12-27. Branch `claude/089-wire-v8` from `main` at `07bd457`. Firmware
+`0.4.0-alpha.1`, wire version 8 instead of 7, schedule revision 5 instead of 4,
+default build in Adaptive Mode. PHY, role record schema 3 and credentials stay the
+same. Boards of wire v7 and v8 do not understand each other.
+
+**Changed.**
+
+- A frame is one signed Beacon and one DATA packet for each slot. The Beacon
+  acknowledges an earlier frame (ADR-111). `beacon_frame.h`, `secure_link.*`,
+  `multiclient_link.*`.
+- Adaptive Mode replaces Freshness Mode (ADR-112), and the SF follows the DATA SNR
+  with thresholds corrected by losses (ADR-113). `demand_schedule.h` holds both, and
+  the model engine compiles the same file.
+- A held-out study in `tools/v8_study.py`, the report, both READMEs, the claims, the
+  figures and all pages in both languages describe wire v8.
+- Tools: `capture_join.py` and `bench_acceptance.py` read the events `V8_SLOT` and
+  `V8_ACK`. `test_schedule_replay` repeats the slot choice of a recorded Gateway log.
+
+**Study** (`MODEL`, 40 pairs for each comparison). The plan was fixed in `8554b9e`
+before the first run, seeds 9100 to 9139. The finished firmware then differed from the
+model in three points, among them 80 ms of fixed time in the frame. The model was
+aligned with it, and the whole study was run again from `658f3eb` with the unused seeds
+9200 to 9239. The six verdicts are the same in both runs. The report uses the second.
+
+| Hypothesis | Verdict | Scenarios |
+|---|---|---|
+| H1 younger than wire v7 | Supported | 26 of 26, at least 3 times in 21 |
+| H2 younger than fixed TDMA with 64 or 128 Clients | Not supported | 20 of 21 |
+| H3 younger than ALOHA | Not supported | 25 of 26 |
+| H4 at most 2 % older than fixed TDMA with 16 Clients | Not supported | 3 of 5, both failures at a 1 % limit |
+| H5 each part of the rule makes the data younger | Supported | 3 of 3 |
+| H6 SNR thresholds wrong by 4 dB cost less than 5 % | Supported | 2 of 2 |
+
+[Report](../../logs/test/iteration-089-wire-v8-report.txt) ·
+[rows](../../logs/test/iteration-089-wire-v8-runs.csv.gz) ·
+[first report](../../logs/test/iteration-089-wire-v8-first-report.txt) ·
+[first rows](../../logs/test/iteration-089-wire-v8-first-runs.csv.gz)
+
+**Tried and dropped.** On wire v7: a filter for silent Clients. It passed its own
+held-out check (`9b25049`), but no selection rule on wire v7 could remove the control
+airtime. On the new frame: frames of 30 and 45 s and an empty answer of Clients
+without a sample. The candidates are in the history of the branch.
+
+**Evidence.**
+
+- Both images from `ee1f6ce`, macOS arm64, PlatformIO 6.2.0: 50,912 B static RAM
+  each, 458,840 B flash in Adaptive Mode and 458,836 B in Rotation Mode, exit 0. The
+  static RAM is 7,712 B smaller than in iteration 088.
+  [Build](../../logs/build/iteration-089-build.log)
+- Native suites from `0b2b33a`, Apple Clang 21.0.0, Mbed TLS 3.6.6: 429/429 in each
+  mode. The 128-Client suite `test_secure_link`, built with `-O2`: 18/18 in each mode.
+  [Adaptive Mode](../../logs/test/iteration-089-native.log) ·
+  [Rotation Mode](../../logs/test/iteration-089-native-rotation.log)
+- Address and undefined-behavior sanitizers in Adaptive Mode, from `3e7ab0f` and
+  `c69e585`: 378/378, then 30/30 for `test_wire_v8_pair` and `test_secure_link`. The
+  baseline suites `test_scheduler`, `test_adr_policy` and `test_rotation` were left out.
+  [Log](../../logs/test/iteration-089-sanitizers.log)
+- Python suite from `c69e585`, Python 3.11.18: 343/343.
+  [Log](../../logs/test/iteration-089-python.log)
+- Between these commits only documents, figures and Python tests changed, no file in
+  `src/`, `include/` or `test/`.
+- Not run here: the images with other build options, the eight long-soak seeds, fuzzing
+  and the `HOST_SM` experiment plan. CI and the nightly run cover them.
+- One live Client in a registry of 64 (`HOST_SM`): a slot in every sent frame in
+  Adaptive Mode and in 27 % of them in Rotation Mode, at a limit of 1 %.
+  [Log](../../logs/test/iteration-089-one-live-client.log)
+
+**Faults found on the way.** ERR-170: under a duty limit the Gateway spent its hourly
+airtime in the first minutes. ERR-171: a new Client could start with few boot numbers
+left. A review of the first design found boot numbers that could repeat and an
+acknowledgment that could be read against another slot table (ADR-111). The release
+manifest still named wire version 7, and its workflow tested SF options that the
+firmware no longer has. Both are corrected.
+
+**Authors and reviews.** Claude (Claude Opus 5.6) designed the frame, the rule and the
+study. Two Codex sessions (GPT-6.2 Sol) ported the firmware and part of the pages.
+Another Codex session reviewed the security of the design. The Codex account then ran
+out of credits. Claude finished the work, read the firmware changes and found that the
+port of the operator pages had dropped installation steps and the acceptance table.
+These pages were restored from `07bd457` and adapted. The last part, from `658f3eb`,
+was checked by its author only. No person reviewed the changes.
+
+Board, radio and energy measurements are NOT MEASURED. The next board task is the
+close-range test of one pair (B1), then the comparison with two boards (B14).
+
+### 2026-12-27. Third wire-v8 model run
+
+Clean commit `b3594a3`, seeds 9300–9339, four jobs, 11,680 MODEL runs,
+exit 0. The first two runs remain historical. In the third plan, fixed TDMA
+can send between sync Beacons and H1 requires both wire-v7 comparisons.
+
+H1 passed 52/52, with both lower bounds at least 3 in 20/26 scenarios.
+H2 through H6 passed 17/21, 25/26, 3/5, 3/3 and 2/2 comparisons,
+respectively. At 1 % with 128 always-powered Clients, free-running fixed
+TDMA delivered 77.9 % of samples and Adaptive delivered 41.9 %. Mean ages
+were 436 and 472 s. The Beacon-gated control gave 609 s.
+
+[Report](../../logs/test/iteration-089-wire-v8-v3-report.txt) ·
+[Rows](../../logs/test/iteration-089-wire-v8-v3-runs.csv.gz). Board timing
+and delivery are NOT MEASURED.
+
+### 2026-12-27. Review rounds
+
+Two waves of reviews of `a935136` and `2c6f6ce` found the faults ERR-172 to ERR-196 and,
+in the bench tools, the display and the console, ERR-202 to ERR-206. The
+[error log](ERROR_LOG.md) names the fix and the test of each one.
+
+The evidence list above is correct: no file in `src/`, `include/` or `test/` changed
+between `ee1f6ce`, `0b2b33a` and `c69e585`. 22 of these files changed later, between
+`c69e585` and `2c6f6ce`, and more changed after the second wave. The sizes and test counts
+above are true for the commits that they name and not for the later source.
+
+Correction, 2026-12-27. The operator entries initially numbered 205 through 209
+were renumbered ERR-202 to ERR-206 during integration. The recorded
+test results stay attached to their original commits.
+
+### 2026-12-27. Second review wave and fourth wire-v8 model run
+
+The second wave reviewed `2c6f6ce`. Its faults in the firmware, the bench tools and the
+pages are ERR-197 to ERR-206. In the study it found that ALOHA could send without power
+and waited up to a full reporting period, and that fixed TDMA skipped its first slot
+after a sync (ERR-207, ERR-208). In the report it found a closer work that was not cited, a standard method
+called new, and archived comparisons that spoke against the design and were not shown.
+These points are corrected.
+
+The study ran again from clean commit `2c4a563`, seeds 9400–9439, four jobs, 11,680
+MODEL runs. It uses the corrected baselines and the SF rule that counts a long run of
+losses as two.
+
+| Hypothesis | Verdict by the plan | Comparisons |
+|---|---|---|
+| H1 younger than both wire-v7 modes | Supported | 52 of 52, both lower bounds at least 3 in 20 scenarios |
+| H2 younger than fixed TDMA with 64 or 128 Clients | Refuted | 17 of 21, all four failures at 1 % |
+| H3 younger than ALOHA | Refuted | 25 of 26, 0.86 [0.75, 0.98] with drifting links |
+| H4 at most 2 % older than fixed TDMA with 16 Clients | Refuted | 3 of 5, both failures at 1 % |
+| H5 each part makes the data younger | Supported | 3 of 3 in the specified subsets |
+| H6 thresholds wrong by 4 dB cost less than 5 % | Supported | 2 of 2 |
+
+H3 was inconclusive in the third run. At 1 % with 128 always-powered Clients fixed TDMA
+delivered 78.8 % of the samples and Adaptive 44.0 %. Mean ages were 440 and 470 s. The
+Beacon-gated control gave 611 s.
+
+[Report](../../logs/test/iteration-089-wire-v8-v4-report.txt) ·
+[Rows](../../logs/test/iteration-089-wire-v8-v4-runs.csv.gz). Board timing and delivery
+are NOT MEASURED.
+
+### 2026-12-27. Final checks
+
+All runs exited with 0. From `2c4a563` to `ea6251b` only a comment in `src/`, Python tools
+and tests, pages and the study archive changed.
+
+- Native suites of `2c4a563`: 483/483 in each mode, with the 128-Client suite.
+  [Adaptive Mode](../../logs/test/iteration-089-final-native.log) ·
+  [Rotation Mode](../../logs/test/iteration-089-final-native-rotation.log)
+- Address and undefined-behavior sanitizers of `f148d99`, Adaptive Mode: 465/465, then
+  18/18 for `test_secure_link`. [Log](../../logs/test/iteration-089-final-sanitizers.log)
+- GCC 14.2 with `-Werror`, syntax only, of `f148d99`: 61 files in both modes.
+  [Log](../../logs/test/iteration-089-final-gcc.log)
+- Python suite of `ea6251b`: 366/366. On `f148d99` it had failed with 8 errors, because
+  `tools/v8_tables.py` still read the third study.
+  [Log](../../logs/test/iteration-089-final-python.log)
+- Both images of `ea6251b`: 51,960 B static RAM and 460,692 B flash each.
+  [Build](../../logs/build/iteration-089-final-build.log)
+
+GCC 13.3, Linux, fuzzing and the nightly jobs were not run. CI and the nightly run cover them.
+
+### 2026-12-27. Fifth wire-v8 model run
+
+A review of the fourth run found two baselines without their best setting (ERR-215). The
+fifth plan selects the SF and the delay of ALOHA and the SF step of fixed TDMA for each
+scenario on seeds 61–65. Clean commit `3bcaf78`, seeds 9500–9539, four jobs, 13,760 MODEL
+runs.
+
+| Hypothesis | Verdict by the plan | Comparisons |
+|---|---|---|
+| H1 younger than both wire-v7 modes | Supported | 52 of 52, both lower bounds at least 3 in 20 scenarios |
+| H2 younger than fixed TDMA with 64 or 128 Clients | Refuted | 16 of 21, four failures at 1 %, drifting links inconclusive |
+| H3 younger than ALOHA | Refuted | 21 of 26, younger ALOHA in four of six scenarios at 1 %, drifting links inconclusive |
+| H4 at most 2 % older than fixed TDMA with 16 Clients | Refuted | 3 of 5, both failures at 1 % |
+| H5 each part makes the data younger | Supported | 3 of 3 in the specified subsets |
+| H6 thresholds wrong by 4 dB cost less than 5 % | Supported | 2 of 2 |
+
+At 1 % with 128 always-powered Clients fixed TDMA delivered 78.9 % of the samples, ALOHA
+61.8 % and Adaptive 43.6 %. A check with 40 other seeds after the run gave both baselines
+younger data with drifting links, so the report claims no advantage there.
+
+[Report](../../logs/test/iteration-089-wire-v8-v5-report.txt) ·
+[Rows](../../logs/test/iteration-089-wire-v8-v5-runs.csv.gz) ·
+[Selection](../../logs/test/iteration-089-wire-v8-v5-selection.csv) ·
+[Drift check](../../logs/test/iteration-089-wire-v8-v5-drift.csv). Board timing and delivery
+are NOT MEASURED.
+
+### 2026-12-27. Third review and final checks
+
+Five Claude reviewers and one Codex reviewer read the changes after `2c6f6ce`. They found
+false `LINK_LOST` states while a store refuses data (ERR-209), a receiver that was logged as
+not heard (ERR-210), four faults in the scorer and in the bench steps (ERR-211 to ERR-214)
+and two baselines without their best setting (ERR-215). The report now also gives the age
+without the reset at power-on and the time to return after a power loss, which go against
+Adaptive Mode in some scenarios.
+
+All runs below exited with 0. No file in `src/`, `include/` or `test/` changed after `3bcaf78`.
+
+- Native suites of `3bcaf78`: 486/486 in each mode, with the 128-Client suite.
+  [Adaptive Mode](../../logs/test/iteration-089-check3-native.log) ·
+  [Rotation Mode](../../logs/test/iteration-089-check3-native-rotation.log)
+- Address and undefined-behavior sanitizers of `29e44f1`, Adaptive Mode: 468/468, then
+  18/18 for `test_secure_link`. [Log](../../logs/test/iteration-089-check3-sanitizers.log)
+- Python suite of `66c787d`: 375/375. [Log](../../logs/test/iteration-089-check3-python.log)
+- Both images of `66c787d`: 51,960 B static RAM and 460,780 B flash each.
+  [Build](../../logs/build/iteration-089-check3-build.log)
+- CI on Linux with fuzzing and sanitizers, and the nightly jobs, passed on `3bcaf78`:
+  runs 52108411880 and 52108423527.
+
+No board has run this firmware.

@@ -3,11 +3,11 @@
   "state": "COMPLETE",
   "errors": [],
   "quality_flags": [],
-  "run_id": "host-freshness",
+  "run_id": "host-adaptive",
   "operator_metadata": {
     "evidence": "HOST",
     "case": "mixed",
-    "scheduler": "FRESHNESS",
+    "scheduler": "adaptive",
     "client_ids": [
       2,
       3,
@@ -20,32 +20,32 @@
     "client-2": {
       "raw_file": "client-2.log",
       "error": null,
-      "bytes": 5289,
-      "sha256": "d947f1f376224c4d6d86bd8284db3d16f82675e70cc909b7e89af3861d38021e"
+      "bytes": 4091,
+      "sha256": "9ac146170909b1006959835020be2b34ad36d76252f68b5f5c55b910df21e726"
     },
     "client-3": {
       "raw_file": "client-3.log",
       "error": null,
-      "bytes": 2709,
-      "sha256": "9eaecd14fe4935907cb403b280a55d10a6794eb780bc776746f03a90a707dfde"
+      "bytes": 4100,
+      "sha256": "070bc9a703df8f8bf2246f1c8f85c54e3eb483797720c3b0ebd2caa6ae1b9e21"
     },
     "client-4": {
       "raw_file": "client-4.log",
       "error": null,
-      "bytes": 2709,
-      "sha256": "2a5f7f17990d3f87b2cb5406548c4e55e00908fa3d3956f83099263345118a29"
+      "bytes": 4100,
+      "sha256": "a59a99995231158dc3b2a136f0fddae1d517ba66c575cad8bc2610f31205c7a8"
     },
     "client": {
       "raw_file": "client.log",
       "error": null,
-      "bytes": 5289,
-      "sha256": "6e9260b9987ed34ad0c61023fb75bf3aecf7e42d698f766cd0ba01963f5e2669"
+      "bytes": 4100,
+      "sha256": "1e730123a2ff7313c078e437f8a76a00d5beeda1362ed3deb953b093135bc6c3"
     },
     "gateway": {
       "raw_file": "gateway.log",
       "error": null,
-      "bytes": 22786,
-      "sha256": "7723c7b13ae8c1bdecf0994230a19301e4ed7c6a3e50eec52b8f08924ef8a383"
+      "bytes": 12893,
+      "sha256": "364cb193df81ab4f93a5e570c0a47d00a7e8037fe8843429f64588eb68520483"
     }
   }
 }

@@ -10,6 +10,7 @@ public:
     virtual ~ConfigStorage() = default;
     virtual bool begin(const char* name, bool readOnly) = 0;
     virtual size_t getBytesLength(const char* key) = 0;
+    virtual bool contains(const char* key) { return getBytesLength(key) != 0; }
     virtual size_t getBytes(const char* key, void* bytes, size_t capacity) = 0;
     virtual size_t putBytes(const char* key, const void* bytes, size_t length) = 0;
     virtual void end() = 0;

@@ -16,8 +16,8 @@ const char* checkRfProfile(const regulatory::Profile& profile, const regulatory:
 // EIRP in 0.1 dBm: requested power plus the board's power allowance plus
 // antenna gain minus feeder loss.
 int16_t eirpDdbm(const regulatory::Installation& site, const phy::RfSettings& rf);
-// Longest packet this firmware can send: the larger of the 237 B wire-v7
-// envelope at the control SF and the 112 B DATA packet at the highest DATA
-// SF, 1.168 s at SF9.
+// Longest packet this firmware can send: the larger of the 237 B Beacon
+// at the control SF and the 113 B DATA packet at the highest DATA SF. It is
+// the Beacon, 1.168 s at SF9.
 uint32_t longestPacketUs();
 }  // namespace adaptive_lora

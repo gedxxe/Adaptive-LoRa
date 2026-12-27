@@ -1,8 +1,48 @@
 # How to repeat the results
 
-This page gives the command behind each table and figure of the [report](README.md). No command uses a radio. Run them from the repository root with the project Python. The models also need a C++17 compiler: they call `g++`, or the compiler named in `CXX`. The times are from a laptop with 8 GB of memory and two parallel jobs, unless a line says otherwise.
+This page gives the command behind each table and figure of the [report](README.md). No command uses a radio. Run them from the repository root with the project Python. The models also need a C++17 compiler: they call `g++`, or the compiler named in `CXX`.
 
 [Claims](CLAIMS.md) · [Study plans](../../tools/experiments/configs/STUDY_PLANS.md) · [Engine reference](../../tools/experiments/engine/README.md)
+
+## Wire v8
+
+| Result | Command | Time | Expected output |
+|---|---|---|---|
+| Table 1, capacity and airtime | `python tools/model_beacon_frame.py` | 1 s | The numbers of the report. `--payload` and `--sfs` give other frames. |
+| Tables 3 to 6 | `python -m tools.v8_tables` | 1 s | The four tables, row for row |
+| Figure 5 and all SVG figures | `python -m tools.figures.draw --check` | 1 s | No output, exit code 0 |
+| Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
+| Planned study, 26 scenarios, 40 seeds | The commands below | 4 jobs | 13,760 MODEL rows in `iteration-089-wire-v8-v5-runs.csv.gz` and the verdicts in `iteration-089-wire-v8-v5-report.txt` |
+
+```sh
+mkdir -p .pio/engine
+g++ -std=c++17 -O2 -Iinclude -Isrc -o .pio/engine/lora_experiment \
+    tools/experiments/engine/lora_experiment.cpp src/app/adr_policy.cpp \
+    src/common/protocol/freshness_scheduler.cpp src/common/protocol/multiclient_protocol.cpp \
+    src/common/protocol/frame_codec.cpp src/common/radio/airtime_accountant.cpp
+python -m tools.v8_study .pio/engine/lora_experiment --out .pio/exp/089-v5 --jobs 4
+```
+
+The [fifth archive](../../logs/test/iteration-089-wire-v8-v5-report.txt)
+records clean commit `3bcaf78`, seeds 9500–9539 and four jobs.
+`--select` repeats the
+[selection of the baseline settings](../../logs/test/iteration-089-wire-v8-v5-selection.csv).
+[The rows of the drift check](../../logs/test/iteration-089-wire-v8-v5-drift.csv) are
+explained in the [study plans](../../tools/experiments/configs/STUDY_PLANS.md).
+`--test-seeds` uses seeds 61–65. The previous runs remain archived:
+[v1](../../logs/test/iteration-089-wire-v8-first-report.txt) used commit
+`8554b9e`, seeds 9100–9139, [v2](../../logs/test/iteration-089-wire-v8-report.txt)
+used commit `658f3eb`, seeds 9200–9239,
+and [v3](../../logs/test/iteration-089-wire-v8-v3-report.txt) used commit `b3594a3`,
+seeds 9300–9339, and [v4](../../logs/test/iteration-089-wire-v8-v4-report.txt) used
+commit `2c4a563`, seeds 9400–9439. To reproduce their tables, pass the
+corresponding gzip CSV to `python -m tools.v8_tables --runs PATH`.
+
+In the archive `age/T` is the mean normalized age with a reset at power-on, `unreset/T` the same without the reset, `age_s` the age in seconds, `over_2T` the share of powered time above two periods, and `return_s` the mean time from power-on to the next delivery.
+
+# Earlier format, wire v7
+
+The commands below repeat the results of the [report at commit `07bd457`](https://github.com/gedxxe/Adaptive-LoRa/blob/07bd457/docs/research/README.md). Sections, tables and figures that they name are those of that report. The times are from a laptop with 8 GB of memory and two parallel jobs, unless a line says otherwise.
 
 ## From the retained runs
 
@@ -16,7 +56,6 @@ These commands read `logs/test` and run no model. Each takes less than five seco
 | Rate weight, return of absent Clients, transmit reserve | `python -m tools.second_study summary` | `iteration-088-second-summary.txt`, byte for byte. For hypotheses that predict no increase, `holds` means the test detected no increase. |
 | All scheduling and SF rules, adaptive SFs | The two commands below | `iteration-066-results-summary.txt`, byte for byte |
 | State machines on the host | `python tools/experiments/host/parse_hostexp.py logs/test/iteration-066-host-full.log --runs runs.csv --summary summary.csv` | `iteration-066-host-runs.csv` and `iteration-066-host-summary.csv`, byte for byte |
-| Claim matrix | `python -m tools.experiments.claims --check` | No output, exit code 0 |
 
 ```sh
 python -m tools.experiments.replay unpack logs/test/iteration-066-experiments .pio/replay066
@@ -56,14 +95,9 @@ PLATFORMIO_BUILD_FLAGS="-O2 -DADAPTIVE_LORA_HOST_EXPERIMENTS=1" pio test -e nati
 
 The recorded run took 1 h 53 min. Expect six passed test cases with 240 `HOST_SM` rows. `parse_hostexp.py` turns the saved output into the two CSV files. A value from 1000 to 1009 instead of 1 runs that seed alone.
 
-## Figures
+## Plots of a sweep
 
-```sh
-python -m tools.figures.draw --check
-python tools/scheduler_comparison.py --check
-```
-
-The first command compares the SVG figures with their source, the second the plot data. Exit code 0 means that the files are current. The [reference page](../references/README.md) gives the LaTeX commands for the other figures. `python -m tools.experiments.plots .pio/exp/eval_scheduling --out .pio/exp/plots` draws the sweeps, distributions and regret of a plan and needs matplotlib.
+`python -m tools.experiments.plots .pio/exp/eval_scheduling --out .pio/exp/plots` draws the sweeps, distributions and regret of a plan and needs matplotlib.
 
 ## Settings of the fixed-SF grid and the evaluation plans
 

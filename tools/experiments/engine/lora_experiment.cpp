@@ -2,6 +2,7 @@
 #include "environment.h"
 #include "report.h"
 #include "common/protocol/freshness_scheduler.h"
+#include "common/protocol/demand_schedule.h"
 #include "common/radio/airtime_accountant.h"
 
 #include <array>
@@ -28,6 +29,8 @@ struct Node {
     AirtimeAccountant air;
     ClientStats stats;
     Sample pending;
+    std::vector<Sample> behind;  // Behind the head of the FIFO.
+    uint64_t numbers = 0;
     Anchor anchor;
     uint32_t boot = 1, receipt = 0;
     uint64_t acceptedSerial = 0;
@@ -40,13 +43,16 @@ struct Node {
           nextReset(resetMean < kNever ? nextTime(0, resets.exponential(resetMean)) : kNever) {
         air.configure(s.clientRules, 0);
         stats.finalSf = config.sf;
+        stats.period = config.period;
     }
 
     void reset(const Scenario& s, double t) {
         air.configure(s.clientRules, micros(t));
-        pending = Sample{};
+        if (!s.keepSample) pending = Sample{}, behind.clear();
+        numbers = 0;
         lastReset = stats.pendingRestart = t;
         nextReset = nextTime(t, resets.exponential(resetMean));
+        for (const auto& o : link.off()) if (o.second > t) { nextReset = o.second; break; }
         anchor = Anchor{};
         receipt = 0;
         ++boot;
@@ -61,8 +67,30 @@ struct Node {
     void advance(const Scenario& s, const Measure& measure, double through) {
         while (std::min(source.next(), nextReset) <= through && std::min(source.next(), nextReset) < measure.end) {
             if (nextReset <= source.next()) reset(s, nextReset);
-            else pending = generate(measure);
+            else {
+                auto sample = generate(measure);
+                sample.stream = boot;
+                // Without power the source goes on, but it may not replace the kept sample.
+                if (s.keepSample && link.absent(sample.generatedAt)) continue;
+                if (!s.queueDepth) pending = sample;
+                else if (sample.number = ++numbers; !pending.serial || behind.size() + 1 < s.queueDepth) {
+                    if (pending.serial) behind.push_back(sample);
+                    else pending = sample;
+                } else if (!s.countRefused) --numbers;
+            }
         }
+    }
+
+    void sent() {
+        pending = Sample{};
+        if (behind.empty()) return;
+        pending = behind.front();
+        behind.erase(behind.begin());
+    }
+
+    double radioStop(double start) const {
+        if (link.absent(start) || link.booting(start)) return start;
+        return std::min(link.nextPowerLoss(start), nextReset);
     }
 
     bool acceptBeacon(const Scenario& s, size_t session, uint32_t lattice, double start, double end) {
@@ -88,10 +116,11 @@ struct Packet {
 Packet transmit(AirtimeAccountant& air, const Measure& measure, double at, uint32_t airUs, double stop, double& tx,
                 uint32_t reserveUs = 0) {
     if (at >= stop || !air.admit(micros(at), airUs + reserveUs)) return {};
-    // The firmware admits with the TX watchdog time and charges the real airtime at the end.
-    if (reserveUs) air.settle(micros(at) + airUs, airUs);
     const double end = at + seconds(airUs);
     const double until = std::min(end, stop);
+    // Keep the full admission check, then charge only the time actually sent.
+    if (until < end) air.settle(micros(until), uint32_t(micros(until) - micros(at)));
+    else if (reserveUs) air.settle(micros(at) + airUs, airUs);
     tx += measure.overlap(at, until);
     return {at, until, end < stop};
 }
@@ -117,7 +146,110 @@ public:
                 if (s.absentUntilS < kNever) nodes[draw[k].second].nextReset = s.absentUntilS;
             }
         }
+        if (s.machineGroups) powerMachines();
         gateway.configure(s.gatewayRules, 0);
+    }
+
+    // Machines switch off for hours. All Clients of one machine lose power at the
+    // same moment and boot again within the boot spread after it returns.
+    void powerMachines() {
+        std::vector<std::pair<double, uint16_t>> draw;
+        for (uint16_t i = 0; i < s.clients; ++i) draw.emplace_back(Stream(seed, MACHINE_MEMBER, i).unit(), i);
+        std::sort(draw.begin(), draw.end());
+        const auto members = size_t(std::lround(s.machineShare * s.clients));
+        std::vector<std::vector<std::pair<double, double>>> off(s.machineGroups);
+        for (uint16_t g = 0; g < s.machineGroups; ++g) {
+            Stream rng(seed, MACHINE_POWER, g);
+            const auto length = [&](double mean) { return mean * (0.5 + rng.unit()); };
+            // Start at a random point of the cycle.
+            double t = -rng.unit() * (s.machineUpS + s.machineDownS);
+            if (s.powerPattern != PowerPattern::RANDOM) {
+                off[g] = patternOff(rng);
+                continue;
+            }
+            while (t < measure.end) {
+                const double from = t + length(s.machineUpS), until = from + length(s.machineDownS);
+                if (until > 0) off[g].emplace_back(std::max(0.0, from), until);
+                t = until;
+            }
+        }
+        for (size_t k = 0; k < members; ++k) {
+            const auto p = draw[k].second;
+            auto own = off[k % s.machineGroups];
+            Stream boot(seed, MACHINE_BOOT, p);
+            for (auto& o : own) o.second += boot.unit() * s.bootSpreadS;
+            if (s.powerPattern != PowerPattern::RANDOM) separate(own);
+            nodes[p].nextReset = own.empty() ? kNever : own.front().second;
+            const double delay = s.bootDelayMinS + Stream(seed, BOOT_DELAY, p).unit() * (s.bootDelayMaxS - s.bootDelayMinS);
+            nodes[p].link.power(std::move(own), delay);
+        }
+        if (s.ghosts) {
+            std::vector<std::pair<double, uint16_t>> order;
+            for (uint16_t i = 0; i < s.clients; ++i) order.emplace_back(Stream(seed, GHOST_MEMBER, i).unit(), i);
+            std::sort(order.begin(), order.end());
+            for (uint16_t k = 0; k < s.ghosts; ++k) {
+                auto& node = nodes[order[k].second];
+                node.link.power({{0, kNever}});
+                node.nextReset = kNever;
+            }
+        }
+        for (uint16_t i = 0; i < s.clients; ++i) {
+            if (!s.rateShare || Stream(seed, RATE_MEMBER, i).unit() >= s.rateShare) continue;
+            auto at = s.rateChangesS;
+            if (s.rateChangeAtReturn)
+                for (const auto& o : nodes[i].link.off()) if (o.second < kNever) at.push_back(o.second);
+            nodes[i].source.changeRate(std::move(at), s.rateFactor, Stream(seed, RATE_PHASE, i).unit());
+        }
+        for (auto& node : nodes) {
+            node.stats.off = &node.link.off();
+            node.stats.back.assign(node.link.off().size(), -1);
+        }
+    }
+
+    // Losses of power of one machine, in order of time.
+    std::vector<std::pair<double, double>> patternOff(Stream& rng) const {
+        std::vector<std::pair<double, double>> off;
+        const auto add = [&](double from, double until) {
+            if (until > 0 && from < measure.end) off.emplace_back(std::max(0.0, from), until);
+        };
+        constexpr double day = 86400;
+        if (s.powerPattern == PowerPattern::FIXED) {
+            const double cycle = s.machineUpS + s.machineDownS;
+            for (double t = -rng.unit() * cycle; t < measure.end; t += cycle) add(t + s.machineUpS, t + cycle);
+        } else if (s.powerPattern == PowerPattern::FLAP) {
+            for (double t = 0;;) {
+                const double from = t + rng.exponential(day / s.flapsPerDay);
+                if (from >= measure.end) break;
+                t = from + s.flapMinS + rng.unit() * (s.flapMaxS - s.flapMinS);
+                add(from, t);
+            }
+        } else if (s.powerPattern == PowerPattern::COINCIDE) {
+            // Off at a common time, back after 0.1 to 1.9 mean times, at the latest in this cycle.
+            const double cycle = s.machineUpS + s.machineDownS;
+            for (double t = 0; t < measure.end; t += cycle) {
+                const double from = t + s.machineUpS / 2 + rng.unit() * s.machineSpreadS;
+                add(from, std::min(from + s.machineDownS * (0.1 + 1.8 * rng.unit()), t + cycle));
+            }
+        } else {
+            double from = 0;
+            for (unsigned d = 0; d * day < measure.end; ++d) {
+                if ((d + s.startDay) % 7 >= 5) continue;
+                add(from, d * day + s.shiftOnS + rng.unit() * s.machineSpreadS);
+                from = d * day + s.shiftOffS + rng.unit() * s.machineSpreadS;
+            }
+            if (from < measure.end) add(from, kNever);
+        }
+        return off;
+    }
+
+    // The boot spread can pass the next loss. Then the two losses are one.
+    static void separate(std::vector<std::pair<double, double>>& off) {
+        std::vector<std::pair<double, double>> joined;
+        for (const auto& o : off) {
+            if (!joined.empty() && o.first <= joined.back().second) joined.back().second = std::max(joined.back().second, o.second);
+            else joined.push_back(o);
+        }
+        off = std::move(joined);
     }
 
     void advanceLinks(double t) {
@@ -494,8 +626,9 @@ private:
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& node = e_.nodes[p];
             node.advance(e_.s, e_.measure, beacon.end);
-            const double snr = node.link.snr(e_.seed, p, lattice);
-            const bool accepted = e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS) &&
+            const double snr = node.link.channelSnr(e_.seed, p, lattice);
+            const bool accepted = node.radioStop(beacon.start) > beacon.end &&
+                e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS) &&
                 node.acceptBeacon(e_.s, session, lattice, beacon.start, beacon.end);
             if (member < roster.count && p == slots[member].position) {
                 auto& slot = slots[member++];
@@ -508,6 +641,13 @@ private:
                 if (peer.idleExempt) --peer.idleExempt;
                 input_.history[p].turn(input_.frame, input_.turn);
                 input_.answered[p] *= 1.0f - kHistoryDecay;
+                if (e_.s.machineGroups && measured && !node.link.absent(t)) {
+                    double on = 0;
+                    for (const auto& o : node.link.off()) if (o.second <= t) on = o.second;
+                    node.stats.longestWait = std::max(node.stats.longestWait, t - std::max(node.stats.lastPoll, on));
+                }
+                if (e_.s.powerDetail && e_.s.machineGroups) node.stats.waited(node.stats.lastPoll, t, e_.measure.from);
+                node.stats.lastPoll = t;
                 if (e_.sf.adaptive) expireAdrProbe(peer.adr, peer.opportunity);
             }
         }
@@ -544,7 +684,8 @@ private:
             const auto& slot = slots[k];
             auto& node = e_.nodes[slot.position];
             node.advance(e_.s, e_.measure, grant.end);
-            if (slot.boot == node.boot && e_.control(slot.position, lattice, slot.snr, GRANT_RX, EXTRA_GRANT_LOSS)) {
+            if (slot.boot == node.boot && node.radioStop(grant.start) > grant.end &&
+                e_.control(slot.position, lattice, slot.snr, GRANT_RX, EXTRA_GRANT_LOSS)) {
                 heardGrant |= slotBit(k);
                 node.stats.appliedSf(e_.measure, plan.slots[k].sf, grant.end);
             }
@@ -560,12 +701,14 @@ private:
         const double at = e_.launch(lattice, p, REQUEST_JITTER, start, kLaunchUs, start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end) return result;
         node.advance(e_.s, e_.measure, at);
-        if (slot.boot != node.boot || !node.pending.serial) return result;
+        if (slot.boot != node.boot) return result;
+        const double stop = std::min(node.radioStop(at), e_.measure.end);
+        if (!node.pending.serial || stop <= at) return result;
         const auto txBudget = clientFrameTxUs(node.pending.bytes);
         if (!node.air.reserveFrame(micros(at), txBudget, kAdaptivePeriodUs, e_.s.txReserveUs)) return result;
         slot.countedReservation = e_.measure.contains(at);
         if (slot.countedReservation) e_.stats.reservedUs += txBudget;
-        const auto packet = transmit(node.air, e_.measure, at, requestAir(rsf), std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+        const auto packet = transmit(node.air, e_.measure, at, requestAir(rsf), stop, node.stats.txSeconds,
                                      e_.s.txReserveUs);
         e_.stats.duty.request += e_.measure.overlap(packet.start, packet.end);
         if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
@@ -618,7 +761,7 @@ private:
         node.advance(e_.s, e_.measure, at);
         if (node.boot != slot.boot) return false;
         const auto air = dataAir(assignment.bytes, assignment.sf);
-        const auto packet = transmit(node.air, e_.measure, at, air, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+        const auto packet = transmit(node.air, e_.measure, at, air, std::min(node.radioStop(at), e_.measure.end), node.stats.txSeconds,
                                      e_.s.txReserveUs);
         if (!packet.sent()) return false;
         if (slot.countedReservation) e_.stats.usedFromReservations += packet.duration();
@@ -684,10 +827,11 @@ private:
                     const auto& slot = slots[k];
                     auto& node = e_.nodes[slot.position];
                     node.advance(e_.s, e_.measure, ack.end);
-                    if (node.boot != slot.boot || !e_.control(slot.position, lattice, slot.snr, BITMAP_RX + round, EXTRA_BITMAP_LOSS + round)) continue;
+                    if (node.boot != slot.boot || node.radioStop(ack.start) <= ack.end ||
+                        !e_.control(slot.position, lattice, slot.snr, BITMAP_RX + round, EXTRA_BITMAP_LOSS + round)) continue;
                     if (delivered & bit) {
                         node.receipt = input_.frame;
-                        if (node.pending.serial == slot.sample.serial) node.pending = Sample{};
+                        if (node.pending.serial == slot.sample.serial) node.sent();
                         heardGrant &= ~bit;
                     } else if (next & bit) heardSchedule |= bit;
                 }
@@ -712,6 +856,8 @@ private:
     std::array<Peer, kPopulationLimit> peers_{};
     uint32_t origin_ = 0;
 };
+
+#include "v8_schedule.inc"
 
 enum class EventKind { RESET, FINISH, ARRIVAL, LAUNCH };
 struct Event {
@@ -804,14 +950,15 @@ private:
     void launch(const Event& event, uint32_t lattice, FrameStats& fs) {
         auto& node = e_.nodes[event.position];
         const auto airUs = dataAir(event.sample.bytes, sf_);
-        const auto packet = transmit(node.air, e_.measure, event.at, airUs, std::min(node.nextReset, e_.measure.end), node.stats.txSeconds,
+        const auto stop = std::min(node.radioStop(event.at), e_.measure.end);
+        const auto packet = transmit(node.air, e_.measure, event.at, airUs, stop, node.stats.txSeconds,
                                      e_.s.txReserveUs);
         if (!packet.sent()) return;
         e_.stats.duty.firstData += e_.measure.overlap(packet.start, packet.end);
         ++fs.dataTx;
         if (e_.measure.contains(packet.start)) ++e_.stats.dataTx;
 
-        const double snr = node.link.snr(e_.seed, event.position, lattice);
+        const double snr = node.link.channelSnr(e_.seed, event.position, lattice);
         bool captured = true;
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& other = signals_[p];
@@ -860,6 +1007,16 @@ int mainCommand(int argc, char** argv) {
     if (sf.adaptive && access.id == Access::ALOHA) throw std::invalid_argument("adaptive SF needs a scheduled access policy");
     const auto seed = integer(args.at("--seed"), "--seed", 0, UINT64_MAX);
     const auto scenario = parseScenario(args.at("--scenario"));
+    if (scenario.v8 && access.id != Access::ROTATION && access.id != Access::FRESHNESS &&
+        access.id != Access::ADAPTIVE && access.id != Access::FIXED_TDMA)
+        invalid("frame_format", "v8 needs ROTATION, FRESHNESS, ADAPTIVE or FIXED_TDMA");
+    if (!scenario.v8 && access.id == Access::ADAPTIVE) invalid("ADAPTIVE", "requires v8");
+    if (!scenario.v8 && sf.outerLoop) invalid("OUTER_LOOP", "requires v8");
+    if (access.id == Access::FIXED_TDMA && (!scenario.v8 || sf.adaptive))
+        invalid("FIXED_TDMA", "requires v8 and a fixed SF policy");
+    if (scenario.v8FixedGated && access.id != Access::FIXED_TDMA)
+        invalid("v8_fixed_gated", "requires FIXED_TDMA");
+    if (scenario.fixedLinkStep && (sf.adaptive || sf.fixedSf)) invalid("fixed_link_step", "requires FIXED_LINK");
     const bool fixedLease = access.id == Access::DUTY_WINDOW || access.id == Access::DUTY_CALENDAR;
     const bool hybrid = fixedLease || access.id == Access::DUTY_ADR_CALENDAR;
     if (fixedLease && sf.adaptive) throw std::invalid_argument("duty lease evaluation needs fixed SF");
@@ -876,11 +1033,13 @@ int mainCommand(int argc, char** argv) {
     // feasible=0 so that no comparison treats it as a working network. The
     // check does not apply to ALOHA, which has no Gateway frames.
     bool feasible = access.id == Access::ALOHA ||
-        !scheduleFeasibility(scenario.gatewayRules, scenario.clientRules, scenario.clients, scenario.ceiling).reason;
+        (scenario.v8 ? V8Scheduled::feasible(scenario, sf, access.id, seed)
+                     : !scheduleFeasibility(scenario.gatewayRules, scenario.clientRules, scenario.clients, scenario.ceiling).reason);
     const auto start = Clock::now();
     Environment env(scenario, sf, seed, frames);
     size_t stateBytes = 0;
     if (access.id == Access::ALOHA) Aloha(env).run();
+    else if (scenario.v8) stateBytes = V8Scheduled(env, access.id).run(feasible);
     else if (hybrid && env.gateway.windowUs(0) &&
              env.gateway.limitUs(0) * kAdaptivePeriodUs < env.gateway.windowUs(0) * gatewayFrameTxUs(kMaxClients)) {
         DutyLease lease(env, access.id);
@@ -912,6 +1071,17 @@ int mainCommand(int argc, char** argv) {
         CsvFile silence(out, "silence.csv", kSilenceHeader);
         writeSilenceReport(env.measure, env.nodes, env.stats, silence);
         silence.finish();
+    }
+    if (scenario.machineGroups) {
+        if (scenario.powerDetail)
+            for (auto& node : env.nodes) node.stats.waited(node.stats.lastPoll, env.measure.end, env.measure.from);
+        const auto header = std::string(kPowerHeader) + (scenario.powerDetail ? kPowerDetailHeader : "");
+        CsvFile power(out, "power.csv", header.c_str());
+        writePowerReport(env.measure, env.nodes, env.stats, power, scenario.powerDetail);
+        power.finish();
+        CsvFile list(out, "power_clients.csv", kPowerClientHeader, scenario.powerDetail);
+        if (scenario.powerDetail) writePowerClients(env.measure, env.nodes, list);
+        list.finish();
     }
     if (scenario.requestBoostMetrics) {
         CsvFile boost(out, "request_boost.csv", kRequestBoostHeader);

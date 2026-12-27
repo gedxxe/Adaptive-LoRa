@@ -2,6 +2,7 @@
 #pragma once
 
 #include "app/adr_policy.h"
+#include "app/payload_queue.h"
 #include "common/protocol/multiclient_protocol.h"
 #include "common/radio/radio_transport.h"
 
@@ -37,6 +38,7 @@ struct SfPolicy {
     uint8_t fixedSf = 0;  // 0: derive the initial SF from the link or run ADR.
     bool adaptive = false;
     AdrRule rule = AdrRule::LEGACY;
+    bool outerLoop = false;  // Wire v8 only: SNR of DATA with an outer loop on confirmed losses.
 };
 constexpr SfPolicy kSfPolicies[] = {
     {"FIXED_SF7", "adapted", 7, false}, {"FIXED_SF8", "adapted", 8, false},
@@ -44,6 +46,7 @@ constexpr SfPolicy kSfPolicies[] = {
     {"FIXED_LINK", "adapted", 0, false}, {"LEGACY", "production", 0, true},
     {"MARGIN_EWMA", "production", 0, true, AdrRule::MARGIN_EWMA},
     {"MARGIN_KALMAN", "production", 0, true, AdrRule::MARGIN_KALMAN},
+    {"OUTER_LOOP", "production", 0, true, AdrRule::LEGACY, true},
 };
 
 enum class Access {
@@ -51,7 +54,8 @@ enum class Access {
     FR_GW_DUTY_RATIO, FR_GW_DUTY_LINEAR,
     ROTATION_IDLE_EXEMPT, FRESHNESS_IDLE_EXEMPT,
     MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR, DUTY_ADR_CALENDAR,
-    LRP_SKIP, MW_PERIOD, QUEUE_GREEDY, FRESHNESS_SILENT_LIMIT, WF_SILENT_LOSS
+    LRP_SKIP, MW_PERIOD, QUEUE_GREEDY, FRESHNESS_SILENT_LIMIT, WF_SILENT_LOSS,
+    ADAPTIVE, FIXED_TDMA
 };
 struct AccessPolicy { const char* name; const char* implementation; Access id; };
 constexpr AccessPolicy kAccessPolicies[] = {
@@ -73,6 +77,8 @@ constexpr AccessPolicy kAccessPolicies[] = {
     {"QUEUE_GREEDY", "inspired", Access::QUEUE_GREEDY},
     {"FRESHNESS_SILENT_LIMIT", "inspired", Access::FRESHNESS_SILENT_LIMIT},
     {"WF_SILENT_LOSS", "adapted", Access::WF_SILENT_LOSS},
+    {"FIXED_TDMA", "inspired", Access::FIXED_TDMA},
+    {"ADAPTIVE", "production", Access::ADAPTIVE},
 };
 
 template <typename Policy, size_t N>
@@ -86,17 +92,40 @@ enum class Traffic { PERIODIC, POISSON, BURSTY };
 enum class PeriodMix { FIXED, TWO_CLASS, LOG_UNIFORM };
 enum class Rf { HOMOGENEOUS, SF_MIX };
 enum class Blockage { NONE, TEMPORARY, PROLONGED };
+// Red team of iteration 089: other ways in which machines lose power.
+enum class PowerPattern { RANDOM, FIXED, SHIFT, FLAP, COINCIDE };
 
 struct Scenario {
     std::string id;
     // Every field starts at zero; parseScenario() assigns each from its key.
     uint16_t clients{};
-    uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{};
+    uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{}, fixedLinkStep{};
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
     bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{}, silenceMetrics{};
+    bool v8{};
+    bool v8Hint = true, v8Pace = true, v8FixedGated = false;
+    float v8ThresholdError = 0;
+    bool v8OuterLoop = true;
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
     uint32_t txReserveUs{};
+    uint16_t machineGroups{};  // Groups of Clients that lose power with their machine.
+    double machineShare{}, machineUpS{}, machineDownS{}, bootSpreadS{};
+    PowerPattern powerPattern{};
+    double shiftOnS{}, shiftOffS{}, machineSpreadS{};  // Second of the day; spread between machines.
+    unsigned startDay{};                                // 0: the run starts on a Monday at 00:00.
+    double flapsPerDay{}, flapMinS{}, flapMaxS{};
+    uint16_t ghosts{};                                  // Registered Clients that never had power.
+    bool powerDetail{};
+    bool countRefused{};                                // The record number counts samples that a full queue refused.
+    unsigned queueDepth{};                              // 0: only the newest sample waits.
+    bool keepSample{};                                  // The waiting sample survives a loss of power.
+    double bootDelayMinS{}, bootDelayMaxS{};            // From power-on until a Beacon can be used.
+    double jumpsPerDay{};
+    uint64_t jumpSize{};                                // Numbers skipped within one boot.
+    std::vector<double> rateChangesS;                   // Empty with rateChangeAtReturn.
+    bool rateChangeAtReturn{};
+    double rateFactor = 1, rateShare{};                 // The report period is multiplied by rateFactor.
     regulatory::AccessRules gatewayRules{}, clientRules{};
     Traffic traffic{};
     PeriodMix periodMix{};
@@ -107,7 +136,7 @@ struct Scenario {
     double walkSigma{}, gilbertEnter{}, gilbertExit{}, gilbertDepth{};
     Blockage blockage{};
     double blockStartS{}, blockRate{}, blockMeanS{}, blockShare{}, blockDepth{};
-    double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{};
+    double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever;
     std::vector<double> gatewayRestarts;
     double energyTxMa{}, energyRxMa{}, energyV{};
     bool energy{};
@@ -289,6 +318,70 @@ void parseChannel(ScenarioFile& file, Scenario& s) {
     } else if (b.size() != 1 || b[0] != "none") invalid("blockage");
 }
 
+// power_pattern, groups and share as in machine_power:
+//   fixed:G:SHARE:ON_H:OFF_H:BOOT_S                 exact times, random phase for each machine
+//   shift:G:SHARE:ON_CLOCK_H:OFF_CLOCK_H:BOOT_S:MACHINE_S:START_DAY   weekend off
+//   flap:G:SHARE:PER_DAY:MIN_S:MAX_S                short losses at random times
+//   coincide:G:SHARE:ON_H:OFF_H:BOOT_S:MACHINE_S    all off together, each back at its own time
+// ghost_clients: N Clients without power from start to end.
+// queue_depth=N: the durable FIFO of the firmware, oldest first, a full queue rejects the new sample.
+// Record numbers restart at each boot. Firmware uses count_refused=1: count all samples,
+// including samples that a full queue refused. With 0, only accepted samples count.
+// keep_sample=1, boot_delay=MIN_S:MAX_S, sequence_jump=PER_DAY:SIZE (one draw for each sample).
+// rate_change: return:FACTOR:SHARE or at:H1,H2:FACTOR:SHARE, each change toggles the factor.
+void parsePower(ScenarioFile& file, Scenario& s) {
+    const auto f = split(file.take("power_pattern", "none"), ':');
+    if (f[0] != "none") {
+        if (s.machineGroups || s.absentClients || s.restartsPerDay > 0)
+            invalid("power_pattern", "needs machine_power, absent_clients and client_restarts none");
+        if (f.size() < 6) invalid("power_pattern");
+        s.machineGroups = uint16_t(integer(f[1], "power_pattern", 1, s.clients));
+        s.machineShare = real(f[2], "power_pattern", 0, 1);
+        const double a = real(f[3], "power_pattern", 0.01, 720), b = real(f[4], "power_pattern", 0.01, 720);
+        const double c = real(f[5], "power_pattern", 0, 3600);
+        if (f[0] == "flap" && f.size() == 6) {
+            s.powerPattern = PowerPattern::FLAP;
+            s.flapsPerDay = a, s.flapMinS = b, s.flapMaxS = c;
+            if (c < b) invalid("power_pattern");
+        } else {
+            s.bootSpreadS = c;
+            s.machineUpS = a * kSecondsPerHour, s.machineDownS = b * kSecondsPerHour;
+            if (f.size() >= 7) s.machineSpreadS = real(f[6], "power_pattern", 0, 7200);
+            if (f[0] == "fixed" && f.size() == 6) s.powerPattern = PowerPattern::FIXED;
+            else if (f[0] == "coincide" && f.size() == 7) s.powerPattern = PowerPattern::COINCIDE;
+            else if (f[0] == "shift" && f.size() == 8 && a < b && b <= 24) {
+                s.powerPattern = PowerPattern::SHIFT;
+                s.shiftOnS = s.machineUpS, s.shiftOffS = s.machineDownS;
+                s.startDay = unsigned(integer(f[7], "power_pattern", 0, 6));
+            } else invalid("power_pattern");
+        }
+    }
+    s.ghosts = uint16_t(integer(file.take("ghost_clients", "0"), "ghost_clients", 0, s.clients - 1));
+    if (s.ghosts && !s.machineGroups) invalid("ghost_clients", "needs machine_power or power_pattern");
+    s.powerDetail = integer(file.take("power_detail", "0"), "power_detail", 0, 1) != 0;
+    s.keepSample = integer(file.take("keep_sample", "0"), "keep_sample", 0, 1) != 0;
+    s.queueDepth = unsigned(integer(file.take("queue_depth", "0"), "queue_depth", 0, 64));
+    s.countRefused = integer(file.take("count_refused", "0"), "count_refused", 0, 1) != 0;
+    const auto d = split(file.take("boot_delay", "0:0"), ':');
+    if (d.size() != 2) invalid("boot_delay");
+    s.bootDelayMinS = real(d[0], "boot_delay", 0, 3600);
+    s.bootDelayMaxS = real(d[1], "boot_delay", s.bootDelayMinS, 3600);
+    const auto j = split(file.take("sequence_jump", "0:0"), ':');
+    if (j.size() != 2) invalid("sequence_jump");
+    s.jumpsPerDay = real(j[0], "sequence_jump", 0, 1000);
+    s.jumpSize = integer(j[1], "sequence_jump", 0, 30000);
+    const auto r = split(file.take("rate_change", "none"), ':');
+    if (r[0] == "return" && r.size() == 3) s.rateChangeAtReturn = true;
+    else if (r[0] == "at" && r.size() == 4)
+        for (const auto& value : split(r[1], ',')) s.rateChangesS.push_back(real(value, "rate_change", 0, 720) * kSecondsPerHour);
+    else if (r[0] != "none") invalid("rate_change");
+    if (r[0] != "none") {
+        s.rateFactor = real(r[r.size() - 2], "rate_change", 0.001, 1000);
+        s.rateShare = real(r.back(), "rate_change", 0, 1);
+        if (s.traffic == Traffic::BURSTY) invalid("rate_change", "not with bursty traffic");
+    }
+}
+
 Scenario parseScenario(const std::string& path) {
     ScenarioFile file(path);
     Scenario s{};
@@ -341,12 +434,36 @@ Scenario parseScenario(const std::string& path) {
         }
         if (s.absentClients == s.clients) invalid("absent_clients", "one Client must stay");
     } else if (gone.size() != 1 || gone[0] != "none") invalid("absent_clients");
+    const auto m = split(file.take("machine_power", "none"), ':');
+    if (m.size() == 5) {
+        s.machineGroups = uint16_t(integer(m[0], "machine_power", 1, s.clients));
+        s.machineShare = real(m[1], "machine_power", 0, 1);
+        s.machineUpS = real(m[2], "machine_power", 0.1, 720) * kSecondsPerHour;
+        s.machineDownS = real(m[3], "machine_power", 0.1, 720) * kSecondsPerHour;
+        s.bootSpreadS = real(m[4], "machine_power", 0, 600);
+        if (s.absentClients || s.restartsPerDay > 0) invalid("machine_power", "needs absent_clients and client_restarts none");
+    } else if (m.size() != 1 || m[0] != "none") invalid("machine_power");
+    parsePower(file, s);
     if (file.has("aloha_sf")) s.alohaSf = uint8_t(integer(file.take("aloha_sf"), "aloha_sf", kBaseSf, phy::maxDataSf));
+    s.fixedLinkStep = uint8_t(integer(file.take("fixed_link_step", "0"), "fixed_link_step", 0, phy::maxDataSf - kBaseSf));
     s.captureDb = real(file.take("capture_db", "6"), "capture_db", 0, kMaxDb);
+    const auto alohaDelay = file.take("aloha_delay_max_s", "period");
+    if (alohaDelay != "period") s.alohaDelayMaxS = real(alohaDelay, "aloha_delay_max_s");
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;
     s.silenceMetrics = integer(file.take("silence_metrics", "0"), "silence_metrics", 0, 1) != 0;
+    const auto format = file.take("frame_format", "handshake");
+    if (format != "handshake" && format != "v8") invalid("frame_format");
+    s.v8 = format == "v8";
+    if (s.v8) {
+        if (s.payloadMin < kRecordHeaderBytes) invalid("payload", "wire v8 records need at least 6 bytes");
+        s.v8Hint = integer(file.take("v8_next_hint", "1"), "v8_next_hint", 0, 1) != 0;
+        s.v8FixedGated = integer(file.take("v8_fixed_gated", "0"), "v8_fixed_gated", 0, 1) != 0;
+        s.v8Pace = integer(file.take("v8_pacing", "1"), "v8_pacing", 0, 1) != 0;
+        s.v8OuterLoop = integer(file.take("v8_outer_loop", "1"), "v8_outer_loop", 0, 1) != 0;
+        s.v8ThresholdError = float(real(file.take("v8_threshold_error", "0"), "v8_threshold_error", -kMaxDb, kMaxDb));
+    }
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 

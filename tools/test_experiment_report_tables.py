@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Compare the numbers of the report and of the claim table with the retained runs."""
+"""Compare the wire-v7 numbers of the claim table with the retained runs."""
 import json
 from pathlib import Path
-import re
 import statistics
 import sys
 import unittest
@@ -12,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools import baseline_study, second_study  # noqa: E402
 from tools.experiments import report_tables as tables  # noqa: E402
 from tools.experiments.config import load_config  # noqa: E402
-from tools.experiments.contrasts import contrasts, fnv1a64  # noqa: E402
+from tools.experiments.contrasts import fnv1a64  # noqa: E402
 from tools.experiments.stats import holm_bonferroni, mean_interval, wilcoxon_signed_rank  # noqa: E402
 
 GRID_REPORT = tables.LOGS / "iteration-088-grid-grant-report.log"
@@ -30,17 +29,6 @@ AGE = "live_aoi_norm_mean"
 fmean = statistics.fmean
 
 
-def numbers(text):
-    """Signs, separators and trailing words vary between pages, the digits do not."""
-    text = text.replace("\N{MINUS SIGN}", "-").replace("+", "")
-    return re.findall(r"-?\d+(?:,\d{3})*(?:\.\d+)?", text)
-
-
-def table_rows(page):
-    """The numbers of each table row without its first cell."""
-    return [numbers(line.split("|", 2)[2]) for line in page.splitlines() if line.startswith("| ")]
-
-
 def interval(values, digits=3):
     mean, half = mean_interval(values)
     return f"{mean:.{digits}f} [{mean - half:.{digits}f}, {mean + half:.{digits}f}]"
@@ -51,90 +39,12 @@ def votes(differences):
     return [signs.count(name) for name in ("lower", "higher", "open")]
 
 
-def grid_rows():
-    runs, seeds = tables.grid(), range(1, 21)
-    age = lambda k, policy: fmean(tables.column(runs[k], policy, "mean_norm_age", seeds))
-    for _, member in tables.REGIMES:
-        part = [k for k in runs if member(k)]
-        gain = [100 * (1 - age(k, FRESH) / age(k, ROT)) for k in part]
-        rotation, max_age, uniform = (votes(tables.paired(runs[k], FRESH, rule, "mean_norm_age", seeds) for k in part)
-                                      for rule in (ROT, "MAX_AGE", "FR_UNIFORM"))
-        yield f"{len(part)} {rotation} {min(gain):.1f} {max(gain):.1f} {max_age} {uniform}"
-
-
-def adaptive_rows():
-    archive = tables.LOGS / "iteration-066-experiments"
-    for plan in ("eval_scheduling", "eval_sf_policy", "eval_robustness", "validation"):
-        runs = tables.read(archive / f"{plan}-runs.csv.gz")
-        # Not counted: the engine loses every packet that a random launch error makes early.
-        config = load_config(tables.ROOT / f"tools/experiments/configs/{plan}.json")
-        launch = {fnv1a64(s.text.encode()) for s in config.scenarios if "timing_jitter_us=0\n" not in s.text}
-        runs = [r for r in runs if r["scenario_hash"] not in launch]
-        table = contrasts(runs, *tables.MODES, "aoi_norm_mean")
-        change = [100 * r["difference"] / r["mean_b"] for r in table]
-        count = [tables.sign(r["difference"], r["t_high"] - r["difference"]) for r in table]
-        count = [count.count(name) for name in ("lower", "higher", "open")]
-        stats = [r for r in tables.read(archive / f"{plan}-stats.csv.gz")
-                 if (r["metric"], r["sf_policy"], r["access"], r["reference_sf_policy"], r["reference_access"])
-                 == ("aoi_norm_mean", *tables.MODES[0], *tables.MODES[1]) and r["scenario_id"] not in
-                 {s.id for s in config.scenarios if "timing_jitter_us=0\n" not in s.text}]
-        kept = [sum(float(r["holm_p"]) < 0.05 and s * float(r["mean_difference"]) > 0 for r in stats) for s in (-1, 1)]
-        distinct = tables.merged(runs, *tables.MODES, "aoi_norm_mean")
-        lower = distinct - count[1] - count[2]
-        yield f"{len(table)} {count} {distinct} {lower} {count[1:]} {min(change):.1f} {max(change):.1f} {kept}"
-        if plan == "eval_scheduling":
-            for mean, digits in ((0.933, 3), (3.205, 3), (59.14, 2), (1.478, 3)):
-                row = min(table, key=lambda r: abs(r["mean_b"] - mean))
-                yield (f"{row['mean_b']:.{digits}f} {row['mean_a']:.{digits}f} {row['difference']:.{digits}f} "
-                       f"{row['t_low']:.{digits}f} {row['t_high']:.{digits}f} {row['n']}")
-
-
-def host_rows():
-    runs = {}
-    for r in tables.read(tables.LOGS / "iteration-066-host-runs.csv"):
-        runs.setdefault(r["scenario"], {}).setdefault(r["rule"], []).append(r)
-    for scenario, by in runs.items():
-        if scenario in ("timing_8ms", "timing_24ms", "timing_40ms"):  # One row with the fault-free scenario.
-            continue
-        old, new = ([float(r["aoi_norm_mean"]) for r in by[p]] for p in (ROT, FRESH))
-        ratio = [fmean(float(r["app_delivery_ratio"]) for r in by[p]) for p in (ROT, FRESH)]
-        yield (f"{fmean(old):.3f} {fmean(new):.3f} {interval([a - b for a, b in zip(new, old)])} "
-               f"{ratio[0]:.3f} {ratio[1]:.3f}")
-
-
 def duty_plan():
     """Iteration 068, first plan: {scenario: {rule: {seed: row}}} where the duty limit defers frames."""
     runs = {}
     for r in tables.read(tables.LOGS / "iteration-068-duty-initial/runs.csv.gz"):
         runs.setdefault(r["scenario_hash"], {}).setdefault(r["access"], {})[r["seed"]] = r
     return {k: by for k, by in runs.items() if any(float(r["frames_deferred_per_h"] or 0) for r in by[FRESH].values())}
-
-
-def calendar_rows():
-    for by in duty_plan().values():
-        yield [fmean(float(r["aoi_norm_mean"]) for r in by[rule].values()) for rule in (ROT, FRESH, "ALOHA", "DUTY_CALENDAR")]
-
-
-def study_rows():
-    study = baseline_study.Study(baseline_study.load())
-    weight, back = second_study.Part("weight"), second_study.Part("return")
-    for size in ("16", "64", "128"):
-        for limit, digits in (("free", 3), ("duty", 2)):
-            cell = f"{size}_{limit}"
-            means = lambda part, name: " ".join(f"{part.mean(name, arm, AGE):.{digits}f}" for arm in (ROT, FRESH))
-            gap = lambda part, name: interval([a - b for a, b in zip(part.values(name, FRESH, AGE), part.values(name, ROT, AGE))], digits)
-            yield " ".join(show(part, name) for part, name in ((study, cell + "_all_live"), (weight, cell)) for show in (means, gap))
-            yield " ".join(f"{study.mean(cell + '_all_live', arm, AGE):.{digits}f}" for arm in
-                           (ROT, "LRP_SKIP", "MAX_AGE", ONE, FRESH, "MW_PERIOD", "QUEUE_GREEDY"))
-            yield " ".join(f"{study.tests[AGE][f'{cell}_{kind}', FRESH, ROT][0]:.3f}" for kind in ("absent10", "absent25", "absent10_h2"))
-            yield " ".join(f"{weight.mean(cell, arm, AGE):.{digits}f} {weight.mean(cell, arm, 'aoi_mean_s'):,.0f}"
-                           for arm in (ONE, "FR_UNIFORM", FRESH))
-    arms = ROT, FRESH, baseline_study.LIMIT
-    for cell in back.cells:
-        ages = [f"{back.mean(cell, arm, m):.2f}" for m in (second_study.DURING, second_study.AFTER) for arm in arms]
-        seconds = [back.mean(cell, arm, second_study.DELAY) for arm in arms]
-        delays = [f"{round(value, -1) if value >= 10_000 else value:,.0f}" for value in seconds]
-        yield " ".join(ages + delays)
 
 
 class ReportTablesTest(unittest.TestCase):
@@ -159,56 +69,12 @@ class ReportTablesTest(unittest.TestCase):
         [(older, adjusted_p)] = [(key, p) for key, p in zip(paired, adjusted)
                                  if p < 0.05 and fmean(paired[key]) > 0]
         self.assertEqual((16, "US_FCC_15_249", "POISSON", "SF7"), older)
-        change = 100 * fmean(paired[older]) / fmean(tables.column(runs[older], ROT, "mean_norm_age", seeds))
-        page = " ".join((tables.ROOT / "docs/research/README.md").read_text(encoding="utf-8").split())
-        self.assertIn(
-            f"older by {change:.1f} %, and with the new seeds this is significant after the adjustment"
-            f" (p = {adjusted_p:.3f})",
-            page,
-        )
 
     def test_quoted_lines_come_from_the_logs(self):
         lines = tables.report().splitlines()
         for line in QUOTED.splitlines():
             with self.subTest(line=line):
                 self.assertTrue(line in lines, "not printed by report_tables")
-
-    def test_rows_of_the_report_come_from_the_runs(self):
-        """Every result table of the report except those that test_scheduler_comparison.py checks."""
-        page = table_rows((tables.ROOT / "docs/research/README.md").read_text(encoding="utf-8"))
-        rows = [numbers(row) for part in (grid_rows, adaptive_rows, host_rows, study_rows) for row in part()]
-        self.assertEqual(4 + 8 + 9 + 24 + 8, len(rows))
-        for row in rows:
-            with self.subTest(row=row):
-                self.assertTrue(row in page, "not in docs/research/README.md")
-
-    def test_readme_study_tables_come_from_the_runs(self):
-        first = baseline_study.Study(baseline_study.load())
-        second = second_study.Part("weight")
-        for name, separator, none in (("README.md", ", ", "none"), ("README.zh-CN.md", "，", "无")):
-            page = (tables.ROOT / name).read_text(encoding="utf-8")
-            for clients in (16, 64, 128):
-                for regime, label, digits in (("free", none, 3), ("duty", "1 %", 2)):
-                    cell = f"{clients}_{regime}"
-                    means = [f"{plan.mean(key, policy, AGE):.{digits}f}"
-                             for plan, key in ((first, cell + "_all_live"), (second, cell))
-                             for policy in (FRESH, ROT)]
-                    row = " | ".join((f"{clients}{separator}{label}", *means))
-                    with self.subTest(page=name, row=row):
-                        self.assertIn(f"| {row} |", page)
-
-    def test_calendar_table_comes_from_the_runs(self):
-        """The report shows the four scenarios without added control loss."""
-        page = table_rows((tables.ROOT / "docs/research/README.md").read_text(encoding="utf-8"))
-        rows = [numbers(" ".join(f"{age:.2f}" for age in ages)) for ages in calendar_rows()]
-        self.assertEqual(8, len(rows))
-        self.assertEqual(4, sum(row in page for row in rows))
-
-    def test_a_changed_digit_is_found(self):
-        page = table_rows("| 16 Clients | 1,020 s | \N{MINUS SIGN}0.5 to +2.0 % |\n")
-        self.assertIn(numbers("1,020 -0.5 2.0"), page)
-        for wrong in ("1,021 -0.5 2.0", "1,020 0.5 2.0", "1,020 -0.5 2.1"):
-            self.assertNotIn(numbers(wrong), page)
 
 
 class ClaimNumbersTest(unittest.TestCase):

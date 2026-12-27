@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+from collections import Counter
 import contextlib
 import csv
 import hashlib
@@ -11,7 +12,7 @@ import tempfile
 import unittest
 
 from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, check, config_check, evaluate, gateway_frames,
-                              instruments, main, peak_airtime, physical_airtime_evidence, reliability_checks,
+                              instruments, known_repeats, main, peak_airtime, physical_airtime_evidence, reliability_checks,
                               revisit_check, slot_checks)
 from capture_join import main as join_main
 from regional_profiles import NO_DUTY_LIMIT, PROFILES
@@ -53,8 +54,8 @@ class AcceptanceTests(unittest.TestCase):
         self.assertNotEqual(initial, modified)
         path.write_bytes(modified.encode("utf-8"))
 
-    def test_rotation_and_freshness_and_reset_production_fixtures(self):
-        for scenario in ("host-rotation", "host-freshness", "host-reset"):
+    def test_production_fixtures_of_both_modes_and_of_a_reset_pass(self):
+        for scenario in ("host-rotation", "host-adaptive", "host-reset", "host-repeat"):
             with self.subTest(scenario=scenario):
                 results = self.fixtures(scenario)(refresh_hashes=False)
                 self.assertNotIn("FAIL", results.values())
@@ -65,10 +66,52 @@ class AcceptanceTests(unittest.TestCase):
                     self.assertEqual("PASS", results["client_reset_recovery"])
                     self.assertEqual("PASS", results["gateway_reset_recovery"])
 
+    def test_a_repeat_counts_only_after_an_earlier_delivery(self):
+        evaluate_run = self.fixtures("host-repeat")
+        original = (self.run / "gateway.log").read_text(encoding="utf-8")
+        self.assertEqual(2, original.count(",result=record_duplicate\n"))
+        self.assertEqual("PASS", evaluate_run()["application_delivery"])
+        app = re.compile(r"^event=APP_PAYLOAD,.*\n", re.M)
+        deliveries = {re.search(r"frame_id=(\d+)", line)[1]: line for line in app.findall(original)}
+        cases = {}
+        # The application never got the record of frame 3, which frame 5 repeats, nor that of frame 7, repeated in 9.
+        cases["lost Beacon"] = original.replace(deliveries["3"], "")
+        cases["reset"] = original.replace(deliveries["7"], "")
+        # The application got the repeat too.
+        boot = re.search(r"event=V8_DATA_RX,.*boot_id=(\d+),frame_id=5,.*record_duplicate", original)[1]
+        again = re.sub(r"boot_id=\d+,frame_id=\d+", f"boot_id={boot},frame_id=5", deliveries["3"])
+        row = next(line for line in original.splitlines(True) if "event=V8_DATA_RX," in line and "frame_id=5," in line)
+        cases["second delivery"] = original.replace(row, again + row)
+        client = (self.run / "client.log").read_text(encoding="utf-8")
+        for name, log in cases.items():
+            (self.run / "gateway.log").write_text(log, encoding="utf-8")
+            self.assertEqual("FAIL", evaluate_run()["application_delivery"], name)
+        (self.run / "gateway.log").write_text(original, encoding="utf-8")
+        # A record that was acknowledged comes again without a reset.
+        self.assertIn("result=unknown", client)
+        (self.run / "client.log").write_text(client.replace("result=unknown", "result=accepted"), encoding="utf-8")
+        self.assertEqual("FAIL", evaluate_run()["application_delivery"], "acknowledged before")
+        # The Client heard the Beacon, and it held no ACK for DATA that the Gateway accepted. The
+        # scorer excuses this once for each boot, so frame 6 loses its ACK too.
+        broken = client.replace("result=unknown", "result=missing")
+        ack = next(line for line in client.splitlines(True) if "event=V8_ACK," in line and "frame_id=6," in line)
+        (self.run / "client.log").write_text(broken.replace(ack, ack.replace("accepted", "missing")), encoding="utf-8")
+        self.assertEqual("FAIL", evaluate_run()["application_delivery"], "Beacon without the ACK")
+
+    def test_a_repeat_at_the_start_of_a_capture_is_left_out(self):
+        # The capture can begin between a delivery and its repeat.
+        rows = {frame: [{"outcome": "received", "source_id": "2", "client_boot": "7"}] for frame in ("9", "10", "11")}
+        frames = {("1", frame): row for frame, row in rows.items()}
+        keys = [("1", frame, "2", "7") for frame in rows]
+        apps, acks = Counter(keys[1:]), Counter(keys)
+        self.assertEqual((set(), {keys[0]}, set()), known_repeats(frames, {keys[0]}, apps, acks, set()))
+        self.assertEqual((set(), set(), set()), known_repeats(frames, {keys[0]}, apps, acks, {"1"}))
+        self.assertEqual((set(), {keys[0]}, set()), known_repeats(frames, {keys[0], keys[2]}, apps, acks, set()))
+
     def test_missing_ack_fails_delivery_and_returns_nonzero(self):
         evaluate_run = self.fixtures()
-        self.modify("client.log", lambda s: re.sub(r"^.*event=V3_PAYLOAD_RESULT,.*result=accepted\n", "", s,
-                                                   count=1, flags=re.M))
+        self.modify("client.log", lambda s: re.sub(r"^.*event=V8_ACK,.*result=accepted\n", "", s,
+                                                   count=2, flags=re.M))
         self.assertEqual("FAIL", evaluate_run()["application_delivery"])
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
@@ -79,7 +122,7 @@ class AcceptanceTests(unittest.TestCase):
         evaluate_run = self.fixtures()
         with self.timing.open(newline="") as file:
             timing = list(csv.DictReader(file))
-        row = next(row for row in timing if row["event"] == "V3_DATA_TX")
+        row = next(row for row in timing if row["event"] == "V8_DATA_TX")
         row["slot_us"] = str(int(row["edge_us"]) - 60_000)
         with self.timing.open("w", newline="") as file:
             writer = csv.DictWriter(file, fieldnames=TX_COLUMNS)
@@ -113,7 +156,7 @@ class AcceptanceTests(unittest.TestCase):
                 self.assertEqual(expected, physical_airtime_evidence(result, intervals, path).status)
 
     def test_digital_edges_are_not_rf_airtime_evidence(self):
-        packets = [dict(event="V3_DATA_TX", boot_id="1", frame_id=str(i), sequence=str(i),
+        packets = [dict(event="V8_DATA_TX", boot_id="1", frame_id=str(i), sequence=str(i),
                         sf="7", toa_us="5000", uptime_us=str(start))
                    for i, start in enumerate((20_000, 1_040_000), 1)]
         tx = {"gateway": [], "client": packets}
@@ -156,18 +199,39 @@ class AcceptanceTests(unittest.TestCase):
 
     def test_missed_rotation_turn_fails_revisit(self):
         evaluate_run = self.fixtures()
-        self.modify("gateway.log", lambda s: re.sub(r"^event=V3_LINK_SAMPLE,.*frame_id=2,.*\n", "", s, flags=re.M))
+        self.modify("gateway.log", lambda s: re.sub(r"^event=V8_SLOT,.*frame_id=2,.*\n", "", s, flags=re.M))
         self.assertEqual("FAIL", evaluate_run()["group_revisit"])
 
-    def test_freshness_tail_missing_revisit(self):
-        rows = {(1, turn): [{"source_id": str(node)} for node in (2, 3) if node != 3 or turn < 3]
-                for turn in range(1, 8)}
-        self.assertEqual("FAIL", revisit_check(rows, [2, 3], {"scheduler": "FRESHNESS"}, 0).status)
+    def test_adaptive_bound_is_two_sweeps(self):
+        def frames(absent):
+            return {("1", str(turn)): [{"source_id": str(node), "sweep": "2"} for node in (2, 3)
+                                       if node != 3 or turn not in absent] for turn in range(1, 12)}
+        meta = {"scheduler": "adaptive"}
+        self.assertEqual("PASS", revisit_check(frames(range(3, 6)), [2, 3], meta, 0).status)
+        self.assertEqual("FAIL", revisit_check(frames(range(3, 7)), [2, 3], meta, 0).status)
+        self.assertEqual("FAIL", revisit_check(frames(range(8, 12)), [2, 3], meta, 0).status)
+
+    def test_a_wrong_beacon_length_fails_the_roster(self):
+        evaluate_run = self.fixtures()
+        self.modify("gateway.log", lambda s: re.sub(r"(event=V8_BEACON_TX,.*frame_id=3,.*toa_us=)\d+", r"\g<1>1", s, count=1))
+        self.assertEqual("FAIL", evaluate_run()["group_revisit"])
 
     def test_leaked_payload_byte_fails_privacy(self):
         evaluate_run = self.fixtures()
         self.modify("gateway.log", lambda s: s.replace(",bytes=32\n", ",bytes=32,payload_hex=49\n", 1))
         self.assertEqual("FAIL", evaluate_run()["log_privacy"])
+
+    def test_a_client_that_waits_for_airtime_passes_privacy(self):
+        # A line of FirmwareRuntime in a host run. A Client writes it for each slot of its first hour.
+        line = ("uptime_us=90980000,role=CLIENT,network_id=1,node_id=2,event=V8_DATA_TX,source_id=2,destination_id=1,"
+                "sequence=0,boot_id=859148288,frame_id=6,config_version=0,schedule_version=5,session=1,sf=7,bw_khz=125,"
+                "freq_mhz=921.500,rssi_dbm=N/A,snr_db=N/A,toa_us=143616,code=0,result=airtime_wait\n")
+        evaluate_run = self.fixtures("host-reset")
+        original = (self.run / "client.log").read_bytes()
+        for row, expected in ((line, "PASS"), (line.replace("session=1,", "session=x,"), "FAIL"),
+                              (line.replace("session=1,", ""), "FAIL"), (line.replace("airtime_wait", "seal_failed"), "FAIL")):
+            (self.run / "client.log").write_bytes(original + row.encode())
+            self.assertEqual(expected, evaluate_run()["log_privacy"], row)
 
     def test_duplicate_gateway_application_callback_fails(self):
         evaluate_run = self.fixtures()
@@ -177,27 +241,27 @@ class AcceptanceTests(unittest.TestCase):
 
     def test_callback_between_gateway_boot_and_beacon_has_no_session(self):
         def beacon(boot):
-            return dict(event="V3_BEACON_TX", result="started", boot_id=boot, frame_id="5")
+            return dict(event="V8_BEACON_TX", result="started", boot_id=boot, frame_id="5")
 
         app = dict(event="APP_PAYLOAD", source_id="2", boot_id="21", frame_id="5", bytes="32")
-        _, apps, orphan = gateway_frames([beacon("11"), app, {"event": "BOOT"}, app, beacon("12"), app])
+        _, _, apps, orphan = gateway_frames([beacon("11"), app, {"event": "BOOT"}, app, beacon("12"), app])
         self.assertEqual(1, orphan)
         self.assertEqual({("11", "5", "2", "21"): 1, ("12", "5", "2", "21"): 1}, apps)
 
     def test_physical_configuration_refuses_inconsistent_rf_and_generation(self):
         def stream(role, node):
-            return [dict(event="STATUS", protocol="7", profile="secure", log_dropped="0")] * 2 + [
+            return [dict(event="STATUS", protocol="8", profile="secure", log_dropped="0")] * 2 + [
                 dict(event="CONFIG", scope="loaded", role=role, node_id=node, gateway_id="1", network_id="1",
                      stored_schema="3", frequency_khz="921500", tx_power_dbm="14", payload_ceiling_bytes="32"),
-                dict(event="SECURE_PROFILE", schedule_version="4", profile_binding="bound", generation="01020304"),
+                dict(event="SECURE_PROFILE", schedule_version="5", profile_binding="bound", generation="01020304"),
                 dict(event="RF_CONFIG", frequency_khz="921500", tx_power_dbm="14", bandwidth_khz="125"),
                 dict(event="RF_PROFILE", profile="ID_920_923", revision="1", duty_ppm="10000", duty_window_s="3600",
                      tx_allowed="1", antenna_gain_ddbi="0", feeder_loss_ddb="0", band_filter="0", eirp_ddbm="150"),
             ]
 
-        meta = dict(evidence="PHYSICAL", rf_profile="ID_920_923", scheduler="ROTATION")
+        meta = dict(evidence="PHYSICAL", rf_profile="ID_920_923", scheduler="rotation")
         profile = PROFILES[meta["rf_profile"]]
-        gateway = stream("GATEWAY", "1") + [dict(event="SCHEDULE_CONFIG", scheduler="ROTATION",
+        gateway = stream("GATEWAY", "1") + [dict(event="SCHEDULE_CONFIG", scheduler="rotation",
                                                     registered_count="1", period_us="15000000")]
         self.assertEqual("PASS", config_check({"gateway": gateway, "client": stream("CLIENT", "2")},
                                               meta, [2], profile).status)
@@ -257,6 +321,21 @@ class AcceptanceTests(unittest.TestCase):
             path.write_text(f"{rows}A2,last_initial_restart_ms,{last}\n", encoding="utf-8")
             results = {result.name: result.status for result in reliability_checks(path)}
             self.assertEqual(expected, results["operations_A2"], last)
+
+    def test_a4_limit_follows_the_beacon_spacing(self):
+        path = Path(self.temp.name) / "reliability.csv"
+        for spacing, outage, lost, expected in (
+                (15_000, 180_000, 134_000, "PASS"), (15_000, 180_000, 136_000, "FAIL"),
+                (75_000, 600_000, 225_000, "PASS"), (75_000, 600_000, 241_000, "FAIL"),
+                (75_000, 180_000, 134_000, "FAIL"), (135_000, 600_000, 405_000, "PASS"),
+                (150_000, 600_000, 405_000, "FAIL"),  # A Client never uses more than 135 s.
+                (None, 600_000, 134_000, "FAIL")):
+            path.write_text(f"case,metric,value\nA4,outage_ms,{outage}\nA4,latest_client_link_lost_ms,{lost}\n"
+                            "A4,clients_without_link_lost,0\nA4,starts_after_link_lost,0\n"
+                            "A4,clients_without_recovery,0\n"
+                            + (f"A4,beacon_spacing_ms,{spacing}\n" if spacing else ""), encoding="utf-8")
+            results = {result.name: result.status for result in reliability_checks(path)}
+            self.assertEqual(expected, results["operations_A4"], (spacing, outage, lost))
 
     def test_b13_age_includes_warmup_and_rejects_duplicate_samples(self):
         path = Path(self.temp.name) / "deliveries.csv"

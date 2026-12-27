@@ -21,8 +21,8 @@ from install_secure_nvs import (ENTRY, MD5_ENTRY_PREFIX, PROFILE_BINDING_FIRMWAR
                                 check_lineage, classify,
                                 credential_record, install, nvs_is_empty, partition_ranges, verified_manifest)
 from secure_provision import (MANIFEST, MAX_FREQUENCY_KHZ, MIN_FREQUENCY_KHZ, NVS_SIZE, board_entries, config_blob,
-                              credential_blob, generation_id, load_profile, main, network_profile_digest,
-                              provision, render_nvs, tenths)
+                              credential_blob, generation_id, load_manifest, load_profile, main,
+                              network_profile_digest, provision, render_nvs, tenths)
 import regional_profiles
 
 PROFILES = Path(__file__).with_name("profiles")
@@ -144,6 +144,23 @@ class SecureProvisionTests(unittest.TestCase):
                     self.assertEqual(settings["tx_power_dbm"], fields[11], path.name)
                     self.assertEqual(0 if role == 1 else {"application": 0, "synthetic": 1}[settings["workload"]],
                                      workload, path.name)
+
+    def test_payload_ceiling_leaves_room_behind_the_record_header(self):
+        settings = dict(json.loads((PROFILES / "bench-pair.json").read_text(encoding="utf-8")), workload="application")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "profile.json"
+            for size, accepted in ((1, False), (6, False), (7, True), (64, True), (65, False)):
+                path.write_text(json.dumps(dict(settings, payload_bytes=size)), encoding="utf-8")
+                with self.subTest(size=size):
+                    if accepted:
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            main(["--check", "--profile", str(path)])
+                    else:
+                        messages = io.StringIO()
+                        with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit) as stop:
+                            main(["--check", "--profile", str(path)])
+                        self.assertEqual(1, stop.exception.code)
+                        self.assertIn("payload ceiling must lie between 7 and 64 B", messages.getvalue())
 
     def test_profile_errors_stop_before_creation(self):
         base = json.loads((PROFILES / "bench-pair.json").read_text(encoding="utf-8"))
@@ -350,19 +367,42 @@ class SecureProvisionTests(unittest.TestCase):
 
 
 def nvs_with_record(role, generation, keys=b"", network=1, count=2, profile_digest=None, session=None,
-                    node=None, signer=bytes(65)):
+                    node=None, signer=bytes(65), boot=None):
     """A partition image holding one credential record, as an installed board does."""
     node = role if node is None else node
     record = credential_blob(role, network, node, 1, count, generation,
                              (bytes(32) + keys) if role == 1 else signer + bytes(16), profile_digest=profile_digest)
     device = config_blob(role, network, node, 1, 3000, **RF)
     entries = board_entries(device, record, session if role == 1 else None)
-    if role == 2 and session is not None:
-        entries += (("alora_ses", "namespace", "", ""), ("floor", "data", "hex2bin", struct.pack("<I", session).hex()))
+    if role == 2 and (session is not None or boot is not None):
+        entries += (("alora_ses", "namespace", "", ""),)
+        if session is not None:
+            entries += (("floor", "data", "hex2bin", struct.pack("<I", session).hex()),)
+        if boot is not None:
+            entries += (("boot_v8", "data", "hex2bin", struct.pack("<II", boot, boot ^ 0xffffffff).hex()),)
     return render_nvs(nvs_partition_gen, entries)
 
 
 class LineageTests(unittest.TestCase):
+    def test_a_revocation_survives_a_smaller_registry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            steps = [Path(tmp) / f"g{n}" for n in range(1, 5)]
+            provision(steps[0], 1, 1, 5, {5, 6}, 3000, **RF)
+            # Two earlier revocations outside a registry of two are not "all Clients revoked".
+            provision(steps[1], 1, 1, 2, set(), 3000, previous=steps[0], **RF)
+            provision(steps[2], 1, 1, 5, set(), 3000, previous=steps[1], **RF)
+            provision(steps[3], 1, 1, 5, set(), 3000, previous=steps[2], reinstate=[5], **RF)
+            manifests = [load_manifest(step) for step in steps]
+            self.assertEqual([[5, 6], [5, 6], [5, 6], [6]], [m["revoked"] for m in manifests])
+            self.assertEqual([[2, 3, 4], [2, 3], [2, 3, 4], [2, 3, 4, 5]], [m["clients"] for m in manifests])
+            self.assertFalse((steps[2] / "client-5.csv").exists())
+            keys = blobs(steps[2] / "gateway-1.csv")["v7"][60:60 + 5 * 16]
+            self.assertEqual(bytes(32), keys[3 * 16:])
+            image = steps[1] / "gateway-1.csv"
+            self.assertEqual(manifests[1], verified_manifest(image, image.read_bytes()))
+            with self.assertRaisesRegex(ValueError, "at least one registered Client"):
+                provision(Path(tmp) / "none", 1, 1, 4, {2, 3, 4}, 3000, previous=steps[0], **RF)
+
     def test_previous_and_install_manifests_reject_invalid_lineage(self):
         with tempfile.TemporaryDirectory() as tmp:
             previous = Path(tmp) / "previous"
@@ -678,6 +718,19 @@ class SecureInstallTests(unittest.TestCase):
                         else:
                             self.run_install(apply=apply, replace=True)
                             self.assertEqual(int(value == 10 and apply), len(self.writes()))
+
+    def test_same_generation_cannot_erase_or_lower_client_boot_counter(self):
+        generation = bytes(range(16))
+        self.fixture.flash[TARGET] = nvs_with_record(2, generation, boot=16)
+        for value in (None, 15, 16, 17):
+            with self.subTest(boot=value):
+                self.image = nvs_with_record(2, generation, boot=value)
+                if value is None or value < 16:
+                    with self.assertRaisesRegex(ValueError, "client boot counter"):
+                        self.run_install(replace=True)
+                else:
+                    self.run_install(replace=True)
+                self.assertEqual([], self.writes())
 
     def test_identity_replacement_requires_separate_permission(self):
         for role, node in ((1, 1), (2, 3)):

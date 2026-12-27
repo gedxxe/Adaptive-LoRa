@@ -10,6 +10,9 @@ bool PreferencesConfigStorage::begin(const char* name, bool readOnly) {
 size_t PreferencesConfigStorage::getBytesLength(const char* key) {
     return preferences_.getBytesLength(key);
 }
+bool PreferencesConfigStorage::contains(const char* key) {
+    return preferences_.isKey(key);
+}
 size_t PreferencesConfigStorage::getBytes(const char* key, void* bytes, size_t capacity) {
     return preferences_.getBytes(key, bytes, capacity);
 }

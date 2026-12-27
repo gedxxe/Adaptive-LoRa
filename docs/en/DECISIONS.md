@@ -18,14 +18,14 @@ name its successor. ADR-029 was never assigned.
 | ADR-001 | One firmware image with NVS role selection | In force. One image since ADR-056. |
 | ADR-002 | LLCC68 driver, not SX1262 | Superseded by ADR-018: SX1262. |
 | ADR-003 | Fixed-PHY HELLO/ACK before MAC scheduling | Done. The v1 image is only in the tag `v0.2.0-alpha.7`. |
-| ADR-004 | Gateway-scheduled TDMA | In force. |
-| ADR-005 | ACK bitmap and deterministic selective retry | In force. |
-| ADR-006 | Conservative gateway-controlled ADR | Principle in force. DATA uses SF7 to SF10 (ADR-035), rules from ADR-058, ADR-060, ADR-078 and ADR-081. |
+| ADR-004 | Gateway-scheduled TDMA | In force. One Beacon starts each frame since ADR-111. |
+| ADR-005 | ACK bitmap and deterministic selective retry | Bitmap in force, now in the next Beacon. Retry rounds are superseded by ADR-111. |
+| ADR-006 | Conservative gateway-controlled ADR | Principle in force. DATA uses SF7 to SF10 (ADR-035), the rule is ADR-113. |
 | ADR-007 | Keep cloud and meter integration out of M0–M2 | In force. |
 | ADR-008 | Non-monolithic application structure | In force. Layers are checked since ADR-064. |
 | ADR-009 | Bounded M2 persistence, console, replay window and diagnostics | v1 image and C3 board only. Records follow ADR-063 and ADR-065. |
 | ADR-010 | Test production M2 apps through a minimal transport reference | In force for tests. |
-| ADR-011 | Standalone Adaptive-LoRa identity and publication boundaries | Identity in force. Title from ADR-106, namespace from ADR-053 and ADR-057. |
+| ADR-011 | Standalone Adaptive-LoRa identity and publication boundaries | Identity in force. Title from ADR-106 until ADR-112, namespace from ADR-053 and ADR-057. |
 | ADR-012 | Verify production RadioDriver through one hardware reference | In force for tests. |
 | ADR-013 | Verify production configuration policy through five storage operations | In force for tests. |
 | ADR-014 | Execute the single production coordinator with native SDK adapters | In force. |
@@ -36,45 +36,54 @@ name its successor. ADR-029 was never assigned.
 | ADR-019 | Current contract and host-only scheduling research | Superseded: scheduling runs in the firmware since ADR-022. |
 | ADR-020 | Optional onboard OLED diagnostics | Display in force. Timing from ADR-023. |
 | ADR-021 | Separate v2 research image and restore the fixed PHY | v2 image, only in the tag. |
-| ADR-022 | Exact-length multi-client grants and shared retries | In force. |
+| ADR-022 | Exact-length multi-client grants and shared retries | Superseded by ADR-111: no Grant and no retry slots. |
 | ADR-023 | Schedule OLED work after the v3 radio phases | In force: the display draws only in quiet windows. The v3 presets and frame reserves are only in the tag. |
 | ADR-024 | Keep one v3 firmware build target | Superseded by ADR-056. |
 | ADR-025 | Client OLED boot screen before beacon acquisition | In force. |
 | ADR-026 | Advance v3 OLED pages after a complete repaint | In force: the 5 s of a page start after its repaint. The added 150 ms per frame is only in the tag. |
-| ADR-027 | Confirm bitmap transmission before opening gateway retry slots | In force. |
+| ADR-027 | Confirm bitmap transmission before opening gateway retry slots | Superseded by ADR-111: no retry slots. |
 | ADR-028 | Keep v3 diagnostics available during beacon search | In force: single display steps during Beacon search. The added 250 ms per frame is only in the tag. |
 | ADR-030 | Separate radio completion time from slot launch time | In force. |
 | ADR-031 | Make multiclient the default and evaluate ADR offline | Superseded by ADR-032 and ADR-056. |
-| ADR-032 | Per-frame adaptive DATA grants with a common control PHY | In force. |
+| ADR-032 | Per-frame adaptive DATA grants with a common control PHY | Control at SF9 in force. The Grant is superseded by ADR-111. |
 | ADR-033 | Eight-Client bench load and timing evidence | Load superseded by ADR-037 and ADR-063. |
-| ADR-034 | Observe DATA and separate scheduler faults from RF loss | In force. |
+| ADR-034 | Observe DATA and separate scheduler faults from RF loss | In force: a slot that the Gateway did not listen to is no evidence. |
 | ADR-035 | SF10 for budgeted DATA slots | In force. |
-| ADR-036 | Recover the last verified SF after a walk outage | Refined by ADR-039, ADR-040 and ADR-060. |
+| ADR-036 | Recover the last verified SF after a walk outage | Superseded by ADR-113. |
 | ADR-037 | Use 32-byte synthetic DATA in the adaptive field profile | In force as the default of ADR-063. |
-| ADR-038 | Separate loss evidence from SNR margin | Loss rule replaced by ADR-039. |
-| ADR-039 | Qualify complete DATA loss and bound trial lifetime | Refined by ADR-060. |
-| ADR-040 | Search for a usable DATA SF within the roster budget | Refined by ADR-042 and ADR-060. |
-| ADR-041 | Track primary receive evidence per Client | In force. |
-| ADR-042 | Give every DATA upshift a temporary reservation | In force. |
-| ADR-043 | Rotate the registry through feasible groups | Superseded. Groups follow ADR-075, turns ADR-083, the image ADR-056. A failed Beacon no longer uses up a turn (ERR-120). |
-| ADR-045 | Budget signed control separately | Allowances in force: 220 ms launch and 240 ms slip for signed control, 340 ms and 580 ms processing. Its schedule revision 2 is now 4 (ADR-075). |
+| ADR-038 | Separate loss evidence from SNR margin | Superseded by ADR-113. |
+| ADR-039 | Qualify complete DATA loss and bound trial lifetime | Superseded by ADR-113. |
+| ADR-040 | Search for a usable DATA SF within the roster budget | Superseded by ADR-113. |
+| ADR-041 | Track primary receive evidence per Client | In force for each slot. |
+| ADR-042 | Give every DATA upshift a temporary reservation | Superseded by ADR-113. |
+| ADR-043 | Rotate the registry through feasible groups | Superseded by ADR-111. Rotation Mode keeps the sweep, turns follow ADR-083. |
+| ADR-045 | Budget signed control separately | Superseded by ADR-111. The Beacon keeps 220 ms to sign and 340 ms to verify. |
 | ADR-046 | Test one secure report through the standard serial console | In force. The default workload sends samples without it (ADR-050). |
-| ADR-047 | Use the radio timestamp for feedback recovery | In force. |
-| ADR-048 | Enforce deadlines at the radio boundary and keep RX recovery live | In force for wire v7. Launch refined by ADR-095. The v1 part is only in the tag. |
+| ADR-047 | Use the radio timestamp for feedback recovery | Superseded by ADR-111: a missed slot is not recovered in its frame. |
+| ADR-048 | Enforce deadlines at the radio boundary and keep RX recovery live | In force at the radio boundary. Launch refined by ADR-095. |
 | ADR-049 | Separate firmware updates from initial secure provisioning | Superseded by ADR-057, ADR-072 and ADR-097. |
 | ADR-050 | Start secure test traffic without serial input | In force. The role record selects the workload (ADR-063). |
 | ADR-051 | Keep agent working rules in docs/agents | In force. File layout superseded by ADR-110. |
 | ADR-053 | Store the plaintext role under the project namespace | Superseded by ADR-056 and ADR-057. |
 | ADR-055 | Role-neutral agent handbook with a checked state ledger | In force. File layout superseded by ADR-110. |
+| ADR-058 | SF policy experiments are opt-in build options | Superseded by ADR-113. |
 | ADR-059 | Start each session close to the SF it needs | Superseded by ADR-060. |
+| ADR-060 | Session start without the uncalibrated SNR offset | Superseded by ADR-113. |
 | ADR-062 | Assurance page and the `Preferences` adapter in native tests | Page and adapter test in force. Its five evidence classes are replaced by ADR-110. |
+| ADR-070 | Requests at the DATA SF and SF10 Request slots for silent positions | Superseded by ADR-111: no Request. |
+| ADR-075 | Group selection rules and schedule revision 4 | Superseded by ADR-111 and ADR-112. |
+| ADR-078 | SF10 trial after a Request heard only in a boosted slot | Superseded by ADR-113. |
+| ADR-080 | Gateway duty pricing stays an opt-in experiment | Superseded by ADR-112. The options are removed. |
+| ADR-081 | A boosted Request with an SF9 margin keeps the session's SF | Superseded by ADR-113. |
 | ADR-085 | Attach a separate Gateway application record sink | In force. Diagnostic output has metadata only; an optional `RecordSink` takes the records. |
 | ADR-088 | Hold the airtime charge after an uncertain TX start | In force, restated in ADR-094. |
 | ADR-089 | Refund a packet after a failed pre-TX standby | In force, restated in ADR-094. |
 | ADR-090 | Require all site RF inputs in direct provisioning | In force. Missing RF inputs or duplicate JSON keys stop before a file is written (ERR-137). |
 | ADR-091 | Require session and RF evidence for offline acceptance | In force. The scorer uses session-tagged samples and matching RF records (ERR-136). |
 | ADR-093 | Use explicit deployment settings and cross-check physical evidence | In force. Deployment models check registry, SF and site values first (ERR-142). |
-| ADR-100 | Offer FRESHNESS as an inherited build preset | In force. The build adds only `ADAPTIVE_LORA_SCHEDULER=1` to the default. |
+| ADR-098 | Report a uniform rolling cadence with reusable headroom | Superseded by ADR-112: the Gateway spaces its Beacons. |
+| ADR-099 | Use the calendar's attainable roster for feasibility | Superseded by ADR-111: the start check takes one Beacon and one DATA packet for each role. |
+| ADR-100 | Offer FRESHNESS as an inherited build preset | Superseded by ADR-112. The build is removed. |
 | ADR-101 | Reject ambiguous queue state before service | In force. Duplicate identities or unknown policies refuse service (ERR-154, ERR-155). |
 | ADR-102 | Restore the complete durable FIFO or refuse service | In force: a backlog above the capacity refuses service. Its count rule is superseded by ADR-103. |
 | ADR-104 | Route Client submissions through the attached queue | In force. `submitPayload` uses the attached queue (ERR-159). |
@@ -86,6 +95,10 @@ another. The Gateway signs control packets with P-256. Each Client has its
 own secret for HMAC Requests and AES-CCM DATA. The signed 96-bit echo in the
 Grant confirms the Client's fresh challenge before DATA. Retries send the
 cached bytes. After a restored backup every board needs new credentials.
+
+Since ADR-111 the Request, the Grant and the retries are gone. The Gateway still
+signs, each Client still has its own secret, and the echo of the DATA tag in a
+Beacon proves the answer.
 
 ## ADR-052 — Stay silent for one superframe when a Gateway session starts
 
@@ -105,7 +118,7 @@ has an SPDX line.
 ## ADR-056 — One firmware image: wire v7 with build options
 
 Several images with different wire versions confused operators. The tree
-has one wire version, v7, and each build gives one image for both roles. Variants are compile-time
+has one wire version, now v8 (ADR-111), and each build gives one image for both roles. Variants are compile-time
 options that serial status reports. The plaintext images (wire v1, v2, v3,
 v5, v6) exist only in the tag `v0.2.0-alpha.7`.
 
@@ -116,22 +129,6 @@ Role and credentials are in their own 20 KiB partition `alora_nvs` at
 0x670000, which the core never formats. The installer writes only this
 partition and needs `--replace` to overwrite data. Older boards are migrated
 once with `--from-default-nvs`.
-
-## ADR-058 — SF policy experiments are opt-in build options
-
-The delivery-window rule stays the default. Request-margin start, early
-downshift and SF10 retry are options, because none was better in all model
-cases. A default changes only after field runs under the same conditions.
-
-## ADR-060 — Session start without the uncalibrated SNR offset
-
-A Client that needs SF10 waited many sweeps (ERR-095). A trial that the
-group's airtime limits keeps its SF until its deadline. A session without a
-delivery climbs after one miss when its margin is thin, and keeps an SF10
-trial through a loss that the Request margin does not confirm. The offset
-between Request and DATA SNR is not calibrated and selects no SF. The
-request-margin start is an option: it cost 2.4 to 3.8 % of the deliveries in
-the 24 h model.
 
 ## ADR-061 — The loop watchdog starts at the end of setup
 
@@ -169,11 +166,12 @@ checks are not proof of regulatory compliance.
 clock survives a power cycle, so the account is full after each reset: at a
 1 h duty-cycle limit a board waits 3,656.25 s. The Gateway reserves a whole
 frame before the Beacon, a Client a whole exchange before the Request. The
-Gateway refuses to start a network that the profile cannot carry.
+Gateway refuses to start a network that the profile cannot carry. Since
+ADR-111 the Gateway reserves one Beacon and a Client one DATA packet.
 
 ## ADR-067 — Delivery stages, a bounded application queue and record-level idempotency
 
-Wire v7 has no field for storage. An ACK therefore means that the
+The packets have no field for storage. An ACK therefore means that the
 application accepted the sample, not that it is stored. The Gateway sink
 returns `REFUSED`, `ACCEPTED`, `PERSISTED` or `DUPLICATE`. `PayloadQueue`
 holds 1 to 8 samples with an explicit policy. `RecordFilter` drops duplicate
@@ -194,17 +192,8 @@ first + (N − 1) × 15 s, and the number advances also when a frame is
 deferred. A Client accepts a Beacon of its session only within 80 ms plus
 100 ppm of the gap from the expected time, checked before the signature. The
 reference time expires after 1 h. Requests to an unconfirmed session back
-off from 1 to 16 periods. The drift is NOT MEASURED.
-
-## ADR-070 — Requests at the DATA SF and SF10 Request slots for silent positions
-
-An SF9 Request reaches less far than SF10 DATA (ERR-102). A Client with SF10
-DATA sends its Request at SF10. A position that is silent in two polls gets
-an SF10 Request slot for eight polls after a Request arrives there. The slots
-cost calendar time. Under `ID_920_923` the nominal poll interval of one
-Client at 32 B is 450 s instead of 400 s, and 465 s with the reserve of
-ADR-098. Beacon, Grant and bitmaps stay at SF9, because SF10
-control costs 81 % more Gateway airtime.
+off from 1 to 16 periods. Since ADR-111 this holds for DATA. The drift is NOT
+MEASURED.
 
 ## ADR-071 — Ordered Gateway sessions and a saved Client session floor
 
@@ -240,17 +229,6 @@ download burn eFuses and can lock a board out. The owner decided on
 spare one. Agents do not script, run or propose these steps. Physical access
 to a board still exposes its keys.
 
-## ADR-075 — Group selection rules and schedule revision 4
-
-The Gateway chooses each group through one function with two rules. `ROTATION`
-is the default. `FRESHNESS` (`ADAPTIVE_LORA_SCHEDULER=1`) puts overdue
-Clients first and orders the others by an estimated decrease of squared
-information age, then fills the frame. A position not polled for twice the
-sweep is overdue. That bounds the poll gap by `2 × sweep + N − 1` sent frames
-within one session. Dividing the index by airtime was rejected after tests.
-Schedule revision 4 lets a Beacon name any registered Clients in increasing
-order, so older boards do not join. The gains are host results.
-
 ## ADR-076 — Experiment framework and evaluation protocol
 
 Comparisons after the fact invite selection. One framework fixes reference,
@@ -269,39 +247,14 @@ Python packages and downloaded archives by digest. A failing check is repaired, 
 proves nothing about hardware. Branch rules are the owner's.
 [CI](CI.md)
 
-## ADR-078 — SF10 trial after a Request heard only in a boosted slot
-
-With 128 Clients a climb from SF7 took too many polls (ERR-117). When only the
-SF10 Request slot reached the Gateway and the session has no delivery, the
-DATA trial starts at SF10, unless ADR-081 keeps the SF.
-
 ## ADR-079 — Unconfirmed Beacon anchors give way to earlier live frames
 
 A stale copy of a Beacon could lock a reset Client out (ERR-119). A reference
 time that no Grant confirmed gives way to a newer Beacon of the same session
 that starts earlier than predicted, by more than the tolerance.
 The Client sends no Request in that frame and joins one period later. A
-confirmed reference stays strict.
-
-## ADR-080 — Gateway duty pricing stays an opt-in experiment
-
-Freshness Mode was worse than Rotation Mode under a 10 % limit, because a
-productive frame costs a Grant and four bitmaps.
-`ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` acts only when the limit can bind and the
-credit left does not cover a full group. It then shortens the group: of the
-prefixes in index order it takes the one with the largest summed gain per
-expected Gateway airtime. Mode `1` uses the gain in squared age, mode `2` in
-age. Overdue Clients still come first. Mode `1` did not meet its criterion at
-10 % (+0.031 against Rotation Mode, interval includes zero) and mode `2` was
-worse. The default stays `0`.
-
-## ADR-081 — A boosted Request with an SF9 margin keeps the session's SF
-
-Clients that only had no sample started at SF10 (ERR-121). A Request in an
-SF10 slot with an SNR of at least −8.5 dB, the provisional SF9 threshold plus
-4 dB margin, is assumed to be decodable at SF9 too. The session then keeps its
-SF. Below that value or without an SNR, ADR-078 applies. The assumption is not
-checked on boards (B4).
+confirmed reference stays strict. With wire v8 the ACK of the first DATA
+confirms the reference, and the Client sends no DATA in that frame.
 
 ## ADR-082 — Suppress SDK core dumps with linker wrappers
 
@@ -372,18 +325,6 @@ refuses unknown data and invalid entries, a lower session number for the same
 identity and signing key, and a change of identity without explicit
 permission. A dry run makes the same checks. Every byte is compared after the write.
 
-## ADR-098 — Report a uniform rolling cadence with reusable headroom
-
-Nominal airtime was reported as frame cadence (ERR-150). The model reserves one
-TX timeout and rounds the release of a charge to the frame grid. The result
-is a planning value, not a service promise.
-
-## ADR-099 — Use the calendar's attainable roster for feasibility
-
-The start check assumed groups that no calendar can hold (ERR-151). It uses the
-largest group that fits with the shortest Request and DATA slots. At 1 % duty
-the planning interval of 128 Clients at SF10 with 32 B is 53,760 s.
-
 ## ADR-103 — Accept both durable backlog count conventions
 
 A smaller capacity could hide stored records (ERR-156). Startup reads one
@@ -406,6 +347,9 @@ Airtime-Constrained Single-Radio LoRa. An application that must store a sample
 before the ACK needs its own durable sink, and a record ID that stays unique
 across the 16-bit sequence wrap. The Gateway
 accepts only the three defined positive sink results.
+
+Since ADR-112 the title and the selector text above no longer apply. The current
+title is that of the [report](../research/README.md). The rules on the sink stay.
 
 ## ADR-107 — Time-bounded OSV exceptions and weekly Python lock refresh
 
@@ -448,3 +392,102 @@ that was in PROGRESS, the agent guide holds the open work in
 the comparison of the modes. Five evidence classes, `ANALYTICAL`, `MODEL`,
 `HOST_SM`, `BENCH` and `FIELD`, replace those of ADR-062. The consistency
 check finds pages by itself instead of from a list. No firmware change.
+
+Since ADR-112 the two modes are Adaptive Mode and Rotation Mode. `FRESHNESS` names
+only the wire-v7 baseline of the model.
+
+## ADR-111 — Wire v8: a frame of one Beacon and one DATA packet for each slot
+
+Wire v7 needed a Beacon, Requests, a Grant and four acknowledgment packets
+for at most three Clients. The planned studies of iteration 088 showed that this
+control airtime, and not the selection, set the age of the data (H19, H29).
+
+Wire v8 has two packet types. The signed Beacon carries the slot table with SF
+and payload ceiling, one acknowledgment bit for each slot of an earlier frame,
+and echoes of the DATA tag for Clients whose boot is not confirmed. DATA is
+encrypted with a key of its Client, session and boot number and carries one byte
+that announces the next sample. A lost record gets a slot in a later frame. The
+schedule revision is 5. Boards of wire v7 and v8 do not understand each other.
+
+An independent review rejected the first draft. It had random boot numbers,
+which can repeat, and an acknowledgment that could be read against another slot
+table. The boot number is now a stored counter, and a Client checks the
+acknowledgment against its last transmission. Accepted price: a Client sends its first DATA of a boot
+without proof that a live Gateway is present. Growing pauses limit it.
+
+No firmware code calls wire v7. Its packet format, group selection and SF rule
+stay in the source as the baseline that the experiment engine compiles, because the
+recorded study plans name these files. The consistency check refuses a firmware
+file that includes them. [Protocol](SCHEDULED_LINK.md) ·
+[Threat model](THREAT_MODEL.md)
+
+## ADR-112 — Adaptive Mode replaces Freshness Mode and becomes the default
+
+Freshness Mode learned demand from silence, which can also mean a lost packet. In
+iteration 088 Clients that stayed off made the data of the others older. Adaptive
+Mode uses the announced sample time, a learned rate where none is announced,
+rarer probes of silent Clients, and fills free slots with the Clients that waited
+longest. Every Client gets a slot within $`2W`$ sent frames, where $`W`$ is one
+pass with all slots at SF10. Under a transmit-time limit the Beacons are spaced
+evenly (ERR-170). Adaptive Mode is the default build. Rotation Mode stays as the
+build `heltec_rotation` on the same wire, as a baseline and a fallback.
+
+Candidates that were tried in iteration 089 and dropped: longer frames of 30 or
+45 s, an empty answer of Clients without a sample, and a filter for silent Clients
+on wire v7. The title and the selector text of ADR-106 describe wire v7
+and no longer apply. Its rule on a durable sink stays. [Rule and bound](../research/README.md#5-adaptive-schedule)
+
+## ADR-113 — The SF follows the DATA SNR with thresholds corrected by losses
+
+The rule of wire v7 used the SNR of the Request and raised the SF after failures.
+Without a Request the Gateway has the SNR of DATA only, and its assumed
+thresholds can be wrong on real boards. The new rule corrects them by losses
+that a later packet of the same boot proves. It accepts more losses in a full
+frame than in a frame with free slots, because there a higher SF takes a slot
+from another Client. Runs of more than two losses count as an outage. The
+parameters were set on development seeds. The build options for the EWMA and
+Kalman rules of wire v7 are removed.
+
+### 2026-12-27 amendment to ADR-111 through ADR-113
+
+The third study compares both wire-v7 modes. Fixed TDMA uses its configured
+calendar between sync Beacons while its time reference is valid. Airtime-limited
+Clients pause after a missed expected sync. A Beacon-gated control measures
+the effect of requiring a Beacon for every DATA frame.
+
+The SF bias now ranges from −4 to +8 dB. A development drop test and four
+study cells on test seeds determined the floor. A saturated next-report hint
+(255) uses the learned rate because it gives a lower bound on the wait.
+
+[Third plan](../../tools/v8_study.py) · [MODEL report](../../logs/test/iteration-089-wire-v8-v3-report.txt).
+
+### 2026-12-27 amendment to ADR-113 after the second review
+
+The correction counts at most two unanswered due polls when DATA follows
+from the same boot, including when the run is longer. The bias stays between
+−4 and +8 dB. The fourth study uses this rule. The third study used the
+earlier rule. [ERR-197](ERROR_LOG.md).
+
+### 2026-12-27 amendment to ADR-112 and ADR-113 after the fourth study
+
+The fourth study uses corrected ALOHA and fixed TDMA baselines and the SF rule
+of the second review. Adaptive Mode stays the default. It is younger than both
+wire-v7 modes in all 26 scenarios. It is not the youngest design everywhere:
+fixed TDMA is younger at 1 %, and ALOHA is younger with drifting links. The
+correction of the thresholds stays because the thresholds of real boards are
+NOT MEASURED. With exact thresholds it costs up to 10.2 % in age.
+
+[Plan](../../tools/v8_study.py) · [MODEL report](../../logs/test/iteration-089-wire-v8-v4-report.txt).
+
+### 2026-12-27 amendment to ADR-112 after the fifth study
+
+The fifth study gives fixed TDMA and ALOHA their best setting for each scenario (ERR-215).
+Adaptive Mode stays the default, because it confirms each record that arrives, needs no known links and
+is never older than Rotation Mode, the only other mode of the firmware on wire v8, with
+the age of the plan. Without a transmit-time limit it is younger than
+both in 19 of 20 scenarios. With drifting links there is no proven advantage. At 1 % fixed
+TDMA is younger in all six scenarios and ALOHA in four. So ALOHA with drifting links, named
+in the amendment above, is no longer the only case where ALOHA is younger. With exact thresholds the
+correction costs up to 10.3 % in age.
+
+[Plan](../../tools/v8_study.py) · [MODEL report](../../logs/test/iteration-089-wire-v8-v5-report.txt).

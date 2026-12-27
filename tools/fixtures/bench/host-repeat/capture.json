@@ -1,0 +1,31 @@
+{
+  "capture_schema": 2,
+  "state": "COMPLETE",
+  "errors": [],
+  "quality_flags": [],
+  "run_id": "host-repeat",
+  "operator_metadata": {
+    "evidence": "HOST",
+    "case": "reset-client",
+    "scheduler": "adaptive",
+    "client_ids": [
+      2
+    ],
+    "rf_profile": "US_FCC_15_249",
+    "reset_client_id": 2
+  },
+  "streams": {
+    "client": {
+      "raw_file": "client.log",
+      "error": null,
+      "bytes": 7609,
+      "sha256": "89d461f1b0775f97d456728fd1cce9132e2171b74118b505894534414dc009de"
+    },
+    "gateway": {
+      "raw_file": "gateway.log",
+      "error": null,
+      "bytes": 8535,
+      "sha256": "1b0007937f3b8ed9912e8aa1a3382182cd662c79767e2617f263105d8fa267d6"
+    }
+  }
+}

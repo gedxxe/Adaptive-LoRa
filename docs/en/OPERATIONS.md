@@ -2,8 +2,8 @@
 
 [Home](../../README.md) · [Setup and field test](BENCH_RUNBOOK.md) · [Protocol](SCHEDULED_LINK.md) · [Threat model](THREAT_MODEL.md) · [简体中文](../zh-CN/OPERATIONS.md)
 
-Running a network with firmware `0.3.0-alpha.1`, wire v7, schedule
-revision 4. The behavior described here is checked by host tests: firmware
+Running a network with firmware `0.4.0-alpha.1`, wire v8, schedule
+revision 5. The behavior described here is checked by host tests: firmware
 code compiled for the PC with a simulated radio. Behavior on the boards,
 flash time and stack use are NOT MEASURED until the
 [acceptance checks](#acceptance-criteria) run.
@@ -13,7 +13,7 @@ flash time and stack use are NOT MEASURED until the
 | Stage | Meaning | Counter in `DELIVERY` |
 |---|---|---|
 | Received | The Gateway radio received a packet | `rx_packets` |
-| Authenticated | The packet has the key, slot and session of its Client | `authenticated` |
+| Authenticated | The packet has the key, slot, frame and session of its Client | `authenticated` |
 | Accepted | The Gateway application took the sample. Only then the ACK bit is set. | `app_accepted` |
 | Stored | The Gateway application wrote it to durable storage | `app_persisted`, Gateway only |
 
@@ -21,7 +21,8 @@ A Client learns that a sample was accepted, not that it was stored. If the
 ACK must mean "stored", the application returns `PERSISTED` only after the
 write, `DUPLICATE` only for a sample that is already stored, and `REFUSED`
 otherwise.
-A refused sample stays in the Client queue and returns in a later poll.
+The Client learns it from the next Beacon that it receives. A refused sample
+stays in the Client queue and is sent again in a later slot.
 [Protocol details](SCHEDULED_LINK.md#delivery-semantics)
 
 ## Connect an application
@@ -35,17 +36,22 @@ A refused sample stays in the Client queue and returns in a later poll.
 3. Call `submitPayload` from the firmware loop and handle every
    `SubmitResult`. The Client queue in flash holds eight records. Decide
    what happens to new samples when it is full.
-4. Attach a `RecordSink` on the Gateway before setup. The default firmware
+4. Tell the link when the next sample will be ready: call
+   `setNextSampleAt` with the time in microseconds. The Gateway then plans a slot for it. Without
+   the call it learns the report rate of this Client.
+5. Attach a `RecordSink` on the Gateway before setup. The default firmware
    only logs metadata and does not keep samples. Recognize repeated
    samples by network, Client ID and measurement ID, because the 16-bit
    record sequence repeats after 65,536 values.
-5. Test on the PC first: full queue, ACK lost after the write, storage not
+6. Test on the PC first: full queue, ACK lost after the write, storage not
    available, restart of each side and of both. Measure the callback time
    on the board: it runs inside a radio slot.
-6. If the write is too slow for the callback, copy the sample to a limited
+7. If the write is too slow for the callback, copy the sample to a limited
    buffer and return `REFUSED`. Write it outside the callback. When the
    Client offers the same measurement ID again, return `DUPLICATE` only if
-   the write is complete. After an uncertain write check the storage first.
+   the write is complete. The Gateway treats the repeat as due in the
+   next frame and counts the record once, in `app_accepted` and `app_persisted`.
+   Each record then needs at least two slots. After an uncertain write check the storage first.
 
 [Interface and return values](SCHEDULED_LINK.md#integration)
 
@@ -74,22 +80,30 @@ NOT MEASURED.
 | Limit | Value | Source |
 |---|---|---|
 | Registered Clients per Gateway | 128 | `kPopulationLimit` |
-| Clients per frame | At most 8 | `kMaxClients` |
+| Slots per frame | At most 32, one for each Client. [Capacity](SCHEDULED_LINK.md#frame-capacity) | `kMaxSlots` |
 | Frame period | 15 s | `kAdaptivePeriodUs` |
-| DATA attempts per sample and frame | 4 | `kAttempts` |
-| Retry slots per retry round | 4, shared | `kRetrySlots` |
+| Transmissions per sample and frame | 1. A lost sample is sent again in a later frame. | |
+| Clients confirmed after a start | At most 6 in a frame | `kMaxEchoes` |
 | Payload per sample | Provisioned, at most 64 B including the 6 B record header | Role record |
 | Samples in a Client queue | 1–8 | `kPayloadQueueDepth` |
 | Duplicate window | 32 records in each of two streams per Client, in Gateway RAM | `kRecordWindow` |
 | Serial log queue | 16 lines of 640 B. When full it drops whole lines and counts them. | `kLogQueueLines` |
 | Loop watchdog | 5 s, then a reset | `ADAPTIVE_LORA_LOOP_WATCHDOG` |
-| Client `LINK_LOST` | 8 periods (120 s) without a verified Beacon | `kLinkLostPeriods` |
-| Gateway reports a Client as unreachable | 8 polls without a valid Request | `kUnreachableTurns` |
+| Client `LINK_LOST` | Three missing Beacons at the observed pace and at least 120 s without a verified Beacon | `kLinkLostPeriods` |
+| Gateway reports a Client as unreachable | 8 slots in a row without valid DATA. At least 8 of them had an expected sample, or the Client counts as silent. | `kUnreachableTurns` |
 
 There is one Gateway and no second one that takes over. While it is off, no
 sample moves and each Client keeps at most its queue. A Gateway reset loses
-the duplicate window, the SF of every Client and every sample that the
-application accepted but did not store.
+the duplicate window, the SF and the report rate of every Client and every
+sample that the application accepted but did not store.
+
+### Limits that remain
+
+| Limit | Operator action |
+|---|---|
+| A healthy Client that reports less often than about every 64 min can be marked unreachable. With one loss-free SF7 Client, the follow-up model marked it unreachable for 30, 33, 43 and 57 % of the time at reporting intervals of 64 min, 75 min, 2 h and 4 h. It gave the Client SF10 in 25, 27, 32 and 36 % of its slots, although the link needed SF7. | Compare silence with the configured reporting interval and verify that power and sampling still work before treating it as an RF fault. Use a shorter report interval if the reachability indication is required. |
+| After a gap of 65,505 to 65,536 unseen sequence numbers, a new record can be mistaken for a duplicate. | Verify receipt by application measurement ID after a long outage. Preserve an independent copy when samples matter. If a record is missing, let the old queue drain and resubmit from a new Client stream. |
+| The durable FIFO can send ahead of the flash pop within the duplicate window of the same stream. Outside that window, it waits for the pop and leaves its slot empty. This repeats when the Client makes more than about 16 samples for each Beacon and its queue is full. | Sample less often, or combine readings. For a test at 1 % use `interval_ms` 10,000. Check `QUEUE` for `store_errors` and depth. Let the pop retry in a write window and handle `QUEUE_FULL` at the application. Investigate the store if the backlog does not drain. |
 
 ## Health
 
@@ -109,7 +123,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `unreachable_clients`, `first_unreachable` | Gateway: silent Clients and the lowest ID among them |
 | `beacon_missed_periods` | Client: whole periods since the last verified Beacon |
 | `auth_drops` | Packets that failed authentication |
-| `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeated records that were not handed over again |
+| `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeats of a record that the Gateway had already counted |
+| `ack_frame`, `ack_slots`, `ack_echoes` | Frame that the last Beacon acknowledged, its number of slots, and the Clients that it confirmed after a start |
 | `worst_sink_us` | Longest Gateway receive callback |
 | `rejected_full`, `oldest_age_ms` | `QUEUE`: samples refused because the queue was full, and age of the oldest one |
 
@@ -123,14 +138,18 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `RESTART_HOLD` | Third or later abnormal reset in a row. The radio start waits, the console works. | After 30 s, doubling with each further reset to 15 min |
 | `RADIO_DEGRADED` | Three radio restarts without a stable minute, also if they succeeded. The next attempts are at least 300 s apart. | The radio works for 60 s |
 | `RADIO_RECOVERING` | The radio restarted or has not started yet | The radio works for 60 s |
-| `LINK_LOST` | A Client heard no Beacon for 120 s, or a Gateway heard no Client in 8 polls each | A verified Beacon or Request arrives |
-| `PEERS_UNREACHABLE` | At least one Client is silent. The others are served. | That Client sends a valid Request |
+| `LINK_LOST` | A Client missed three Beacons and heard none for at least 120 s, or a Gateway reached the 8-slot silence threshold for every Client | A verified Beacon or DATA arrives |
+| `PEERS_UNREACHABLE` | At least one Client is silent. The others are served. | That Client sends valid DATA |
 | `OK` | None of these | |
 
-Under a duty-cycle limit a Client also reports `LINK_LOST` while the
-Gateway waits for airtime, because it cannot see the reason. Look at
-`airtime_wait` in the Gateway's `AIRTIME` line before you search for a
-fault. The Client restarts its radio once per silent time and counts it in
+Under the 1 % limit the Gateway usually sends a Beacon every 75 to 135 s, with
+single gaps up to 300 s in the model. A Client can show `SEARCH` in such a gap.
+It waits for three Beacons at the last observed pace, so `LINK_LOST`
+can take 225 to 405 s. The profile's longest spacing limits the observed pace,
+so lost Beacons do not extend the wait beyond that. Before the Client knows the
+pace, it uses this longest spacing. Airtime deferrals after a Gateway reset can
+also make the Client report `LINK_LOST`. Look at `airtime_wait` in the Gateway's
+`AIRTIME` line before you search for a fault. The Client restarts its radio once per silent time and counts it in
 `stall_restarts`.
 
 ## Diagnose a fault
@@ -150,16 +169,17 @@ fault. The Client restarts its radio once per silent time and counts it in
 3. Client in `LINK_LOST`: check the Gateway first, then antenna and
    distance. If the Gateway shows `LINK_LOST` too, check its antenna and
    `radio`.
-4. `rejected_full` rises: the Client produces more than its polls can
+4. `rejected_full` rises: the Client produces more than its slots can
    carry, or the link is down.
 5. `worst_sink_us` near 10,000: the application blocks the radio loop. Move
    the storage work [out of the callback](#connect-an-application).
 6. Clients stay silent after a Gateway replacement: compare `session` on the
    Gateway with `session_floor` on the Clients in `SECURE_PROFILE`. A lower
    `session` needs [session recovery](#recover-a-gateway-session).
-   `V3_SESSION` with `result=unavailable` means that the Gateway could not
-   start a session and stays silent. `result=floor_write_failed` on a Client,
-   or a `session_floor` that falls, means that the Client could not store the
+   `V8_SESSION` with `result=unavailable` means that the Gateway could not
+   start a session and stays silent. `result=boot_unavailable` on a Client
+   means that it could not store its boot number: it sends nothing. A
+   `session_floor` that falls means that the Client could not store the session
    number. It still works, but after a reset it can accept old Beacons
    again. Stop the measurement, identify the Client by its label or by
    connecting only that board, confirm the port, close the serial monitor and
@@ -168,15 +188,14 @@ fault. The Client restarts its radio once per silent time and counts it in
    which contains keys. Stop at the first failed command.
    `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`.
    Installing the credentials again does not find a storage fault. Press RESET
-   on the Client and compare `session_floor` in its boot `SECURE_PROFILE` with
-   the Gateway's `session` before the next Grant. If the floor is lower, wait
-   for `V3_SESSION` with `result=floor_saved` at the next Grant. If both are
-   equal, the number was stored and no such line comes. Continue only if the
-   next reset shows the Gateway's `session` as the floor in the Client's boot
-   `SECURE_PROFILE` before a Grant. If the failure returns, replace the board.
-7. `V3_DROP` with `stale_beacon` or `beacon_off_lattice`, or `SESS HOLD` on
-   the display: a Beacon with an old session or a wrong time. Look for a
-   recent Gateway change first. A repeated case can be a replay attack.
+   on the Client, wait for one `V8_ACK` with `result=accepted`, press RESET again
+   and compare `session_floor` in its boot `SECURE_PROFILE` with the Gateway's
+   `session`. Continue only if both are equal. If the failure returns, replace
+   the board.
+7. `SESS HOLD` on the display for many minutes: the Client sends, but no Beacon
+   confirms its start. Compare `generation`, and look for `V8_SLOT` lines of this
+   Client on the Gateway. A Beacon with an old session or a wrong time is ignored
+   without a log line.
 
 ## Recovery procedures
 
@@ -185,8 +204,8 @@ fault. The Client restarts its radio once per silent time and counts it in
 | Watchdog, panic or brownout reset | Counts it. From the third in a row the radio waits. | Find the cause from `reset`. For `brownout` check cable and supply under transmission. |
 | Radio fault while running | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended. After three attempts without 60 s of healthy operation it reports `degraded` and probes at least 300 s apart while the fault persists. | Check supply and module. `reboot` starts again. |
 | Radio does not answer at boot | Same recovery and probe schedule. The watchdog is paused during each attempt. | Same |
-| Gateway off | Clients keep their queue and send nothing | Restore the Gateway. Samples follow in order, one per poll. |
-| Client silent | It keeps its poll and gets an SF10 Request slot | Visit the Client, or remove it with a [new generation](#replace-or-revoke-credentials) |
+| Gateway off | Clients keep their queue and send nothing | Restore the Gateway. Samples follow in order, one per slot. |
+| Client silent | It gets a slot more and more rarely, every third one at SF10 | Visit the Client, or remove it with a [new generation](#replace-or-revoke-credentials) |
 | Reset history | One damaged copy: the other one is used. Both lost, for example after an erase of the default `nvs`: the count starts again. | None. Role and credentials are in `alora_nvs`. |
 
 Every reset also clears the airtime account. Under a duty-cycle limit the
@@ -210,8 +229,7 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
    `result=saved`, or `unchanged` if the mode was `off` already. Before `saved`
    the Client takes no new sample, sends the stored ones and restarts. Under a duty-cycle limit this can take more than an hour.
    With `workload=application` stop the source of samples before. After the
-   restart the Client keeps only one sample, in RAM. A Gateway that still
-   uses record delivery does not accept it, and it is lost at power-off.
+   restart the Client keeps only one sample, in RAM. It is lost at power-off.
 2. Send `status` to every board. Note `session` of the Gateway and
    `session_floor` of each Client. `SESSION_FLOOR` in the command is the
    highest of these values plus 10, because each Gateway reset raises
@@ -221,7 +239,7 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
    switch the Gateway off.
 3. Edit the deployment profile. To remove a Client, add its ID to `revoke`,
    for example `[3]`. It cannot send any more, but its position still takes
-   its poll.
+   a slot now and then.
 4. Create the generation from the current one, so that it keeps earlier
    revocations. Keep its directory private and encrypted.
 
@@ -233,7 +251,7 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
    Gateway, run this command, which writes nothing, and disconnect the
    Gateway again. `esppython` is the
    [flash tool Python](BENCH_RUNBOOK.md#flash-the-firmware). With the
-   Freshness Mode image add `--build-dir .pio/build/heltec_freshness` here
+   Rotation Mode image add `--build-dir .pio/build/heltec_rotation` here
    and in step 6.
 
    ```sh
@@ -260,7 +278,7 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
 7. Restart the Clients first, then the Gateway. Run the
    [status check](#check-every-board) and confirm one
    accepted sample per Client. Every board starts with record delivery on.
-   If the network used `delivery off`, set it again on every board.
+   If the Clients used `delivery off`, set it again on each of them.
 
 **Rollout stopped part-way.** Remove the cause and go on with the same
 `PRIVATE_NEW_DIRECTORY`. A board that is finished answers that the image is
@@ -276,7 +294,9 @@ its settings on the console, set `frequency-khz`, `tx-power-dbm`,
 `payload-bytes` and `rf-profile` back to the values of the generation, then
 send `config save` and `reboot`. The board keeps its session number and its
 samples. Otherwise install its own image of the same generation with
-`--replace`. The installer refuses this if the
+`--replace`. For a Client press RESET on the Gateway afterwards: the boot
+numbers of the Client then start at a new random value, and a running Gateway
+refuses one that is lower than before. The installer refuses this if the
 number stored on the board is higher than the one in the image. The image
 of a Client holds 0, and the image of a Gateway holds its `SESSION_FLOOR`.
 So a Client that confirmed a session and a Gateway that started one are
@@ -398,7 +418,7 @@ Gateway stays off for good. The Clients then need no change and keep their sampl
 2. Install the Gateway image of the generation that the Clients use. Its
    sessions start again at `gateway_session_floor` in `generation.json`
    plus 1, and the Clients refuse them at first.
-3. Press RESET, wait for `V3_SESSION` with `result=started`, and repeat this
+3. Press RESET, wait for `V8_SESSION` with `result=started`, and repeat this
    until its `session` is above `N`. Each start adds one. The session number
    repeats, but no key does. [Threat model](THREAT_MODEL.md#cryptographic-design)
 
@@ -417,8 +437,10 @@ too high for so many resets.
 
 ## Migrate or roll back firmware
 
-All boards of a network need the same release, schedule revision and build
-options. Stop the network for a change.
+All boards of a network need the same release and schedule revision. Stop the
+network for a change. Wire v7 and wire v8 do not understand each other, so
+flash all boards of a network from 0.3.0 before you start it again. Their
+credentials stay valid.
 
 **Update.** For a board provisioned before `0.3.0`, save its old data before
 uploading and [migrate a supported wire-v7 legacy record](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030).
@@ -474,7 +496,7 @@ Use `band-filter fitted` only when the filter is there. Wait for
 
 | Field | Expect |
 |---|---|
-| `SECURE_PROFILE` `schedule_version` | `4` on every board |
+| `SECURE_PROFILE` `schedule_version` | `5` on every board |
 | `SECURE_PROFILE` `generation` | First eight hex digits of `generation` in `generation.json` |
 | `SECURE_PROFILE` `profile_binding` | `bound`. Credentials of the older `AL07` format show `legacy`. |
 | `SECURE_PROFILE` `session`, `session_floor` | The Gateway value grows by one per start. The Client value follows and survives a reset. |
@@ -540,8 +562,8 @@ antenna or a 50 Ω load connected in every test. What to record for the scorer:
 | A1 | Fixture that stops the loop | Three watchdog resets in a row | Third start shows `mode=RESTART_HOLD`, `hold_ms` counts from 30,000, the console answers within 1 s, `RADIO_INIT` after 30 s ± 1 s |
 | A2 | Fixture that holds the SX1262 in reset or BUSY high | Boot a provisioned board | `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT` and a working console. Three `RADIO_RESTART` with `result=failed`, the third 8 to 75 s after `RADIO_INIT`, a provisional limit pending a detection measurement in [STATE B6](../agents/STATE.md#on-boards). The planned waits total 8 s, and detection time is NOT MEASURED (ERR-098). Then `RADIO_DEGRADED`, attempts at least 300 s apart, no watchdog reset. |
 | A3 | Application with durable storage | Cut the Gateway power ten times during traffic | Every record stored once, none missing, `store_errors=0` |
-| A4 | Two boards | Switch the Gateway off for 3 min | Every Client shows `LINK_LOST` within 135 s and starts no transmission until the Gateway returns |
-| A5 | Two Clients | Unplug one | `PEERS_UNREACHABLE` with its ID within 8 polls, the other Client keeps delivering |
+| A4 | Two boards | Switch the Gateway off for longer than the link-loss threshold | Every Client shows `LINK_LOST` after three expected Beacons and at least 120 s. After the slot of its last Beacon it starts no transmission until the Gateway returns. At 1 % this is usually 225 to 405 s after the cut. |
+| A5 | Two Clients that report at least every 75 s | Unplug one | `PEERS_UNREACHABLE` with its ID within 8 of its slots, the other Client keeps delivering |
 | A6 | The intended application | Normal traffic | `worst_sink_us` below 10,000 |
 | A7 | Two boards | 24 h without faults | `history_writes` and `log_dropped` do not change |
 | A8 | Adjustable supply | Three brownouts, then normal voltage | Each one counted, hold from the third, the board recovers |
@@ -554,7 +576,7 @@ antenna or a 50 Ω load connected in every test. What to record for the scorer:
 2. Three Gateway resets raise `session` by one each. A Client reset keeps
    `session_floor`.
 3. Needs a second radio that can record and send: replay a Beacon 1 s and
-   6 s later. The Client logs `V3_DROP` and sends no Request at that time.
+   6 s later. The Client logs no second `V8_BEACON_RX` and sends no DATA at that time.
 4. `rx_us_max` in `SECURITY_TIMING` of the Client stays below 300,000 over
    24 h, at best with eight Clients.
 5. The installer refuses an image of an older generation and an image that

@@ -2,7 +2,7 @@
 
 [Home](../../README.md) · [Protocol](SCHEDULED_LINK.md) · [Open work](../agents/STATE.md#open-work) · [Error log](ERROR_LOG.md)
 
-Evidence for firmware `0.3.0-alpha.1`.
+Evidence for firmware `0.4.0-alpha.1`.
 
 ## Status
 
@@ -12,20 +12,21 @@ measurement on boards or in the field.
 <!-- current-state:start -->
 | Check | Result |
 |---|---|
-| Firmware / protocol | `0.3.0-alpha.1` / `7` |
+| Firmware / protocol | `0.4.0-alpha.1` / `8` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`: 58,624 B static RAM, 472,532 B flash. [Build, iteration 088](../../logs/build/iteration-088-verified-build.log) |
-| Native tests | 460/460 with [default options](../../logs/test/iteration-088-verified-native.log) and 460/460 with the [three SF options](../../logs/test/iteration-088-verified-native-sf-options.log), iteration 088 |
-| Python tests | 342/342, [iteration 088](../../logs/test/iteration-088-final-python.log) |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `66c787d`: 51,960 B static RAM, 460,780 B flash. `heltec_rotation`: the same sizes. [Build](../../logs/build/iteration-089-check3-build.log) |
+| Native tests | Commit `3bcaf78`, macOS arm64, with the 128-Client suite. Adaptive Mode 486/486. [Log](../../logs/test/iteration-089-check3-native.log) Rotation Mode 486/486. [Log](../../logs/test/iteration-089-check3-native-rotation.log) |
+| Sanitizers | Commit `29e44f1`, Adaptive Mode, address and undefined behavior: 468/468 without the 128-Client suite, then 18/18 with it. [Log](../../logs/test/iteration-089-check3-sanitizers.log) |
+| Python tests | Commit `66c787d`: 375/375. [Log](../../logs/test/iteration-089-check3-python.log) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
 
 | Type of evidence | What exists for this release |
 |---|---|
-| `ANALYTICAL` | Frame time budget, sweep times, time on air and duty-cycle capacity. [Protocol](SCHEDULED_LINK.md#frame-capacity) |
-| `MODEL` | Both modes, their variants and the SF rules over a modeled channel. [Research report](../research/README.md) |
-| `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. [Research report](../research/README.md) |
+| `ANALYTICAL` | Frame time, frame capacity, revisit bound and Beacons per hour under a duty limit. [Protocol](SCHEDULED_LINK.md#frame-capacity) |
+| `MODEL` | Both modes against fixed TDMA, ALOHA and wire v7 over a modeled channel. [Research report](../research/README.md) |
+| `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. A replay shows that the firmware selects the Clients and SFs that the modeled rule selects. The [log of one live Client](../../logs/test/iteration-089-one-live-client.log) names no commit and no exit code. It was added in `909204b`. |
 | `BENCH` | None. On earlier wire-v7 images both roles loaded their credentials, and the Gateway signed in 121.595 ms and 121.653 ms (ERR-075). |
 | `FIELD` | None. |
 
@@ -42,14 +43,14 @@ the owner. [CI](CI.md#release)
 | Provisioning, `alora_nvs` | Host test | Installation, migration, an erased default `nvs` | B9, B6 |
 | One pair | Host test | Three deliveries and one Gateway restart | B1 |
 | Security timing and memory | Earlier image only | Client verification, stack, heap | B2 |
-| Radio timing | `HOST_SM` | Retune, receive start, drift | B3 |
+| Radio timing | `HOST_SM` | Retune, receive start, drift, time for the application | B3 |
 | Several Clients | `HOST_SM` | One, four and eight Clients with restarts | B4 |
-| SF adaptation | `MODEL`, `HOST_SM` | Measured SNR thresholds and Request-to-DATA offset | B4, H27 |
+| SF rule | `MODEL`, `HOST_SM` | SNR at 50 % loss for each SF | B4, H27 |
 | Range and antenna | None | Walk test, antenna gain and matching | B4, M7 |
 | Watchdog and radio faults | Host test | A stopped loop and a silent radio on a board | B6 |
 | Supply and board labels | None | Current at idle and during TX, SKU, RF variant | B7 |
-| RF power, EIRP, duty cycle | Host test of the checks | Site authorization; measurement with instruments | B8, B10 |
-| Freshness Mode on air | `MODEL`, `HOST_SM` | Comparison with Rotation Mode under the same conditions | B13 |
+| RF power, EIRP, duty cycle | Host test of the checks | Site authorization, measurement with instruments | B8, B10 |
+| Adaptive Mode on air | `MODEL`, `HOST_SM` | The slot tables of a board, and a comparison with Rotation Mode under the same conditions | B14, B13 |
 
 <a name="requirements-traceability"></a>
 
@@ -60,52 +61,54 @@ The table links each requirement to the checks that cover it. The
 `test/<suite>/test_main.cpp`, Python tests in `tools/`. `C` means
 `tools/check_consistency.py`. File names without a path are in `src/`. The
 last column names what only a board can show, and after "Not tested" what no
-test covers.
+test covers. Numbers that are missing belonged to earlier wire versions.
 
 | ID | Requirement | Code | Tests | Open |
 |---|---|---|---|---|
 | R1 | One modulation. Frequency 902,063 to 927,937 kHz and power −9 to 22 dBm stay inside the board profile. | `radio_config.h`, `board_profile.h`, `sx1262_hardware.cpp` | `test_sx1262_adapter`, `test_role_config`, C | RF output (B10) |
-| R2 | One radio: control at SF9, DATA at SF7 to SF10, never two SFs at once | `multiclient_link.cpp`, `radio_driver.*` | `test_radio_driver`, `test_secure_link` | Retune time (B3) |
-| R3 | 15 s frame, 20 ms retune lead, 80 ms receive half-window, at most 8 Clients | `multiclient_protocol.*` | `test_rotation`, `test_secure_link` | Timing (B3) |
-| R4 | Fixed buffers, little-endian fields, 28-byte header, 96-byte inner frame, packet up to 237 B | `frame_codec.*`, `secure_wire.h` | `test_frame_codec`, `test_secure_link` | |
-| R5 | Signed control, authenticated Requests, encrypted DATA | `secure_link.*`, `secure_crypto.*` | `rfc3610_ccm_known_answer`, `altered_beacon_request_grant_ack_and_data_are_rejected` | Client verification time (B2) |
-| R6, R41 | No replay across restarts. Beacons of an older session are refused. | `secure_link.cpp`, `multiclient_link.cpp` | `old_grant_cannot_activate_a_restarted_client`, `replayed_old_session_beacons_are_refused_by_the_session_floor`, `client_session_floor_survives_a_reset` | B12 |
-| R7 | Up to four attempts. A retry sends the same bytes. | `multiclient_link.cpp` | `secure_exchange_and_retry_reuse_ciphertext`, `randomized_secure_soak_keeps_slots_and_ack_meaning`, `eight_secure_clients_continue_through_grant_and_bitmap_loss` | B4 |
-| R8 | Up to 128 registered Clients, each polled once per sweep in Rotation Mode | `multiclient_protocol.*` | `full_secure_registry_serves_each_of_128_clients_once_per_sweep` | Only a pair has run (B4) |
-| R9 | A slot that is prepared too late is skipped without SET_TX | `radio_driver.*` | `missed_crypto_deadline_does_not_start_radio_tx` | B3 |
+| R2 | One radio: Beacon at SF9, DATA at SF7 to SF10, never two SFs at once | `multiclient_link.cpp`, `radio_driver.*` | `test_radio_driver`, `test_secure_link` | Retune time (B3) |
+| R3 | 15 s frame of one Beacon and up to 32 slots. The Gateway checks the whole calendar before it signs, and a Client checks it before it uses a slot. | `beacon_frame.h`, `secure_link.cpp` | `calendar_equals_reserved_parts_for_all_data_sfs`, `validates_envelope_counts_and_malformed_ack` | Timing (B3) |
+| R4 | Fixed buffers, little-endian fields, 28-byte header, packet up to 237 B | `beacon_frame.h`, `secure_link.cpp` | `test_beacon_frame`, `wire_round_trip_and_authenticated_data_fields` | |
+| R5 | Signed Beacon, encrypted and authenticated DATA | `secure_link.*`, `secure_crypto.*` | `rfc3610_ccm_known_answer`, `rfc6979_p256_sha256_known_answer`, `revoked_or_wrong_key_cannot_open_data` | Client verification time (B2) |
+| R6, R41 | Refuse Beacons below the Client's stored session floor and same-session frames at or below the frame last accepted in RAM. Refuse a lower Client boot number within a live Gateway session. After a Client reboot the floor can still name an unconfirmed reference. | `secure_link.cpp`, `multiclient_link.cpp` | `replayed_old_session_beacons_are_refused_by_the_session_floor`, `client_session_floor_survives_a_reset`, `beacon_order_survives_losing_the_radio_anchor`, `nearby_session_change_requires_a_confirmed_anchor_to_wait` | B12 and [RR4](THREAT_MODEL.md#residual-risks) |
+| R7 | An ACK counts only for the last DATA of the Client: same session, frame, slot, slot count, boot and record | `secure_link.cpp` | `ack_binds_target_frame_count_slot_boot_record_and_confirmation_at_tx`, `late_events_never_produce_a_false_ack` | |
+| R8 | Up to 128 registered Clients, each with a slot in every sweep of Rotation Mode | `multiclient_link.cpp` | `full_secure_registry_serves_and_confirms_all_128_clients`, `missed_beacon_launch_keeps_the_rotation_cursor` | Only a pair has run (B4) |
+| R9 | A packet that is prepared too late is not sent | `radio_driver.*` | `secure_beacon_preparation_overrun_does_not_issue_set_tx`, `scheduled_set_tx_rechecks_deadline_after_rf_switch` | B3 |
 | R10, R11 | One image. The records in `alora_nvs` select the role. Missing or invalid records and schema 1 or 2 keep the radio off. | `firmware_runtime.cpp`, `preferences_config_storage.cpp` | `test_runtime`, `test_config_store`, `test_secure_provision.py`, C | B1, B6, B9 |
-| R12 | No credential or payload bytes in a log | `serial_logger.*`, `multiclient_link.cpp` | `secure_logs_carry_no_payload_or_credential_bytes` | |
+| R12 | No credential or payload bytes in a log. `V8_SLOT` prints the record stream and number of the queue header. | `serial_logger.*`, `multiclient_link.cpp` | `secure_logs_carry_no_payload_or_credential_bytes`, `test_bench_acceptance.py` | |
 | R13 | A running board refuses configuration writes | `firmware_runtime.cpp` | `running_node_refuses_config_save_and_registry_overflow` | |
 | R14 | No heap or `String` in hot paths, bounded parsing and logging | `provisioning_console.*`, `serial_logger.*` | `test_provisioning_console`, `test_serial_logger`, inspection | Heap and stack (B2) |
 | R15 | A loop that stops for 5 s resets the board. Setup cannot cause that reset. | `firmware_runtime.cpp` | `loop_watchdog_starts_after_setup_even_when_the_radio_fails` | The reset (B6) |
-| R16 | Display work runs only in windows without a radio slot, with a budget for each step | `oled_status_display.*`, `multiclient_link.cpp` | `gateway_display_stays_off_the_bus_during_beacon_and_requests` | Not tested: the Client windows, the Gateway after the Grant, the stop after a step over 10 ms. Duration of a step (B3) |
-| R17, R19 | A changed DATA SF is a trial with a receipt, rollback and a limit | `adr_policy.*` | `test_adr_policy`, `test_secure_link` | B4 |
-| R18 | A slot that the Gateway did not listen to is no evidence of loss | `multiclient_link.cpp` | `gateway_stall_across_a_primary_slot_does_not_train_adr` | Not tested: a fault later in the frame (TD18) |
-| R20 | After an outage a Client resumes at its confirmed SF | `adr_policy.cpp` | `returning_client_resumes_its_confirmed_sf_after_an_outage` | B4 |
-| R21 | Every stationary Client delivers within 400 frames of a Gateway start, SF10 included | `adr_policy.cpp` | `stationary_128_client_registry_reaches_every_client` | First-delivery time (B4) |
+| R16 | Display work runs only in windows without a radio slot, with a budget for each step | `oled_status_display.*`, `multiclient_link.cpp` | `test_oled_power_reset_then_bus_and_bounded_changed_pages` | Not tested: the windows of both roles, the stop after a step over 10 ms. Duration of a step (B3) |
+| R17 | The SF follows the SNR of DATA, corrected by unanswered due polls that DATA of the same boot follows. A frame with spare time weighs a loss more. | `demand_schedule.h`, `multiclient_link.cpp` | `firmware_follows_the_model_rule_and_the_bound_over_many_frames` | Thresholds (H27) |
+| R18 | A slot that the Gateway did not listen to is no evidence of loss | `multiclient_link.cpp` | `late_rearm_after_an_early_packet_is_not_an_unanswered_poll` | The replay also covers the rule, and `V8_SLOT` prints `not_heard`. |
+| R19 | The Client takes the record at the head of its queue at its slot, also one that is younger than the Beacon. Without a record it stays silent. | `multiclient_link.cpp`, `payload_queue.*` | `record_made_after_the_beacon_uses_its_slot`, `empty_payload_is_refused_and_a_backlog_asks_for_the_next_frame` | |
+| R20 | The hint counts frames from the start of the Beacon to the next sample. More waiting records give 1. | `demand_schedule.h`, `payload_port.h` | `hint_counts_from_the_beacon_start` | Drift (B10) |
+| R21 | Every stationary Client delivers after a Gateway start, SF10 included | `demand_schedule.h` | `stationary_128_client_registry_reaches_every_client`, `long_stationary_sweep_reaches_every_client` | First-delivery time (B4) |
 | R22, R29, R42 | Offline credentials. The tools refuse ambiguous JSON, missing site inputs, changed images, foreign generations and revoked Clients. | `tools/secure_provision.py`, `tools/install_secure_nvs.py` | `test_secure_provision.py` | B9 |
-| R23 | A capture keeps every port and joins into one row per Client and frame | `tools/capture_bench.py`, `tools/capture_join.py` | `test_capture_bench.py`, `test_capture_join.py` | B1 |
+| R23 | A capture keeps every port and joins into one row for each slot | `tools/capture_bench.py`, `tools/capture_join.py` | `test_capture_bench.py`, `test_capture_join.py` | B1 |
 | R24 | Two clean Git builds of one commit give the same image with identical configuration and effective epoch, using one toolchain and host type | `tools/reproducible_build.py` | `test_reproducible_build.py`, nightly | |
 | R25 | Current pages match the source | `tools/check_consistency.py` | `test_check_consistency.py` | |
 | R26 | Every provisioned setting has a unit, a range and a default. Invalid or newer records keep the radio off. | `device_config.*` | `test_role_config`, `invalid_or_newer_records_fail_closed` | `RF_CONFIG` (B1) |
-| R27 | Every payload ceiling from 1 to 64 B fits a frame for the full registry | `multiclient_protocol.*` | `every_payload_ceiling_serves_the_full_registry_at_each_sf` | |
 | R28 | Module layers point down without cycles | All firmware files | `test_architecture.py` | |
 | R30 | No transmission without a valid regional profile for band, width, power, EIRP, dwell and duty cycle | `regional_profiles.h`, `rf_compliance.*` | `test_role_config`, `test_regional_profiles.py`, C | Power and EIRP (B10) |
 | R31 | Time on air for the whole SX1262 parameter space | `lora_airtime.h` | `test_airtime`, `test_lora_airtime.py` | B10 |
 | R32 | Every transmission passes the airtime account before SET_TX. A reset cannot reopen the limit. | `airtime_accountant.*`, `radio_driver.cpp` | `test_radio_driver`, `duty_cycle_profile_defers_the_first_beacon_after_a_reset` | Duty cycle (B10) |
-| R33 | A network whose frames break the profile is refused at start | `multiclient_protocol.cpp` | `schedule_feasibility_rejects_frames_the_rules_cannot_hold` | Not tested: the refusal in `setup()` |
-| R34 | An ACK means application acceptance. Storage is reported apart. | `payload_port.h`, `multiclient_link.cpp` | `ack_means_application_acceptance_not_durability` | B11 |
-| R35, R46 | Bounded queue with explicit refusal, complete FIFO recovery, newest value until a Request commits it | `payload_queue.*`, `flash_record_store.*` | `test_delivery`, `test_model_check` | Power cuts (B11) |
+| R33 | A network whose frames break the profile is refused at start | `beacon_frame.h`, `firmware_runtime.cpp` | None | Not tested: the refusal in `setup()` |
+| R34 | An ACK means application acceptance. A refused record gets none. Storage is reported apart. | `payload_port.h`, `multiclient_link.cpp` | `ack_means_application_acceptance_not_durability`, `sink_refusal_never_acks_and_lost_ack_is_recovered`, `deferred_store_counts_a_record_once_and_polls_for_it_again` | B11 |
+| R35, R46 | Bounded queue with explicit refusal, complete FIFO recovery, newest value until its DATA leaves. Flash is written until 520 ms before the own slot. | `payload_queue.*`, `flash_record_store.*` | `test_delivery`, `test_model_check`, `queue_storage_may_be_written_until_shortly_before_the_slot` | Power cuts (B11), erase time (B3) |
 | R36 | A record reaches the application once across retries and Client resets | `record_filter.*` | `lost_ack_resend_reaches_the_application_once`, `store_and_forward_record_is_delivered_once_across_a_client_reset` | Forgotten at a Gateway reset |
 | R37 | Repeated abnormal resets hold the radio. Radio restarts are bounded. | `restart_guard.*`, `radio_supervisor.*` | `test_recovery`, `radio_stall_is_bounded_and_recovers` | B11 |
 | R38 | The link rules hold under injected faults | `test/support/link_pair.h` | `test_fault_injection` | |
-| R39 | A Client accepts a Beacon of its session only on the frame grid. A replay moves its calendar by at most 80 ms plus 100 ppm of the gap. | `multiclient_link.cpp` | `missed_beacon_replay_moves_the_request_at_most_by_the_tolerance` | Drift (B10) |
-| R40 | The initial Request SF follows the reserved DATA profile, with a minimum of SF9. A boost can give a Client an SF10 Request while its DATA profile is lower. The Client follows the Beacon. | `multiclient_protocol.*` | `client_beyond_sf9_uplink_joins_through_an_sf10_request_slot` | Link margin (B4) |
+| R39 | A Client accepts a Beacon of its session only on the frame grid. One Beacon may start at most 80 ms plus 100 ppm of the gap late. Consecutive delayed Beacons move the reference by up to 100 ppm of the elapsed time in total ([RR7](THREAT_MODEL.md#residual-risks)). | `multiclient_link.cpp` | `missed_beacon_replay_moves_data_at_most_by_the_tolerance`, `relayed_beacons_shift_the_reference_slowly_and_the_client_recovers` | Drift (B10) |
+| R40 | A boot number is stored before the first DATA that uses it and is never used twice | `secure_link.cpp` | `power_loss_after_counter_write_before_tx`, `incarnation_rollover_and_exhaustion`, `new_counter_leaves_room_for_half_a_million_resets` | Power cuts on flash (B11) |
 | R43 | A stuck or biased entropy source keeps the radio off | `secure_crypto.cpp` | `stuck_or_biased_entropy_keeps_the_radio_off` | The board's source |
-| R44 | Every parser refuses or round-trips hostile input | Codec, record, console and credential loaders | `test_fuzz`, `test_frame_codec`, `tools/ci/fuzz/` | |
-| R45 | Every group fits its frame. Freshness Mode polls every Client again within `2 × sweep + N − 1` sent frames of one session, with the largest sweep in the interval. | `freshness_scheduler.*` | `test_scheduler` | B13 |
-| R47 | Policy comparisons are planned before the run, paired by seed and reproducible | `tools/experiments/` | `test_experiment_*.py` | |
+| R44 | Every parser refuses or round-trips hostile input | Codec, record, console and credential loaders | `test_fuzz`, `test_beacon_frame`, `tools/ci/fuzz/` | |
+| R45 | In Adaptive Mode every Client gets a slot at least once in 2W sent frames of a session | `demand_schedule.h` | `firmware_follows_the_model_rule_and_the_bound_over_many_frames`, `one_live_client_among_many_gets_more_slots_in_adaptive_mode`, `test_schedule_replay` | B14 |
+| R47 | Policy comparisons are planned before the run, paired by seed and reproducible | `tools/v8_study.py`, `tools/experiments/` | `test_v8_tables.py`, `test_experiment_*.py` | |
 | R48 | Pull requests run builds, tests, sanitizers, fuzzing and scans | `.github/workflows/`, `tools/ci/` | `test_ci_tools.py` | Merge rules need the owner. [CI](CI.md#owner-settings) |
+| R49 | A new boot is confirmed by the echo of the tag of its own DATA. Until then the Client spaces its DATA out. | `secure_link.cpp`, `multiclient_link.cpp` | `simultaneous_new_boots_wait_for_omitted_echoes`, `data_to_an_unconfirmed_session_backs_off` | B12 |
+| R50 | Under a duty limit the Beacons are spaced evenly | `demand_schedule.h` | `pacing_with_packet_admission_obeys_the_rolling_limit` | B1 |
 
 ## Failure modes
 
@@ -120,42 +123,42 @@ NOT MEASURED.
 | F2 | RadioLib waits on BUSY without a timeout (ERR-021) | The board falls silent | Watchdog reset after 5 s | Reset reason in `status` | HIGH | B6. A lasting fault repeats the reset. |
 | F3 | The SX1262 does not answer at boot | Radio off | Bounded detection, watchdog starts after setup, restarts after 3 s, then 1 s and 4 s after the previous attempt, then at least 300 s apart | `RADIO_INIT` with `result=failed`, `RADIO_RESTART`, `RADIO FAULT` | HIGH | Repair. Setup time NOT MEASURED (B1). |
 | F4 | A restarted Gateway sends over the old calendar | Collisions for one frame | One silent period (ADR-052) | First Beacon after about 15 s | MEDIUM | B1 |
-| F5 | A Grant or bitmap is lost | A slot or a confirmation is missed | Retry rounds, cumulative bitmap | Client result `UNKNOWN` | MEDIUM | Loss rate (B4) |
-| F6 | A stalled Gateway loop misses a slot | Would look like RF loss | The sample is left out of the SF policy | `rx_window_unobserved` | MEDIUM | |
-| F7, F8 | A trial of a lower SF gets no receipt, or the Client is lost during it | SF that the Client cannot reach | Trial limit, return to the confirmed SF | Link sample | MEDIUM | |
-| F9 | A Client keeps a higher SF than it needs (ERR-092) | Longer poll gaps for others | Option `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | Link sample | MEDIUM | B4, H9 |
-| F10 | SNR thresholds and offset are not calibrated | SF too high or too low | Trials, receipts, rollback | Link sample | MEDIUM | B4, H27 |
-| F11 | Serial output or an NVS write blocks the loop (ERR-008, ERR-010) | Late slots | Bounded log queue. The role record is saved only before the radio starts, the session number of the Gateway before its first Beacon, and the reset history at boot or in a quiet window. A Client saves the session floor after the first Grant of a new session, before its DATA slot. | `log_dropped`, `floor_saved` | MEDIUM | B3 |
-| F12 | A flash rollback restores revoked credentials | A revoked Client is accepted | New generation for all boards after a restore | None | HIGH | [Procedure](OPERATIONS.md#replace-or-revoke-credentials). No rollback counter (ADR-074). |
-| F13 | Altered or replayed packets | Forged control or DATA | Signatures, tags, session numbers | `V3_DROP` | CRITICAL if it failed | A compromised Gateway is out of scope. |
+| F5 | A Beacon is lost | The Client loses its slot and the ACK of its last DATA | It sends the record again in its next slot. The Gateway drops the copy. | `V8_ACK` with `result=unknown` | MEDIUM | Loss rate (B4) |
+| F6 | A stalled Gateway loop misses a slot | Would look like RF loss | The slot does not enter the schedule | `V8_SLOT` with `outcome=not_heard` | MEDIUM | |
+| F7 | A Client is off or out of range | Its probes cost slots of others | At most one probe per 15 % of the silence, at least one per 2W frames | `unreachable` in `health` | MEDIUM | |
+| F10 | The SNR thresholds are wrong for the board | SF too high or too low | Correction from qualifying unanswered polls, at most two for each run, bounded to −4 through +8 dB. `link_recovers_from_a_drop_with_wrong_thresholds` | `V8_SLOT` | MEDIUM | B4, H27 |
+| F11 | Serial output or an NVS write blocks the loop (ERR-008, ERR-010) | Late slots | Bounded log queue. The role record is saved only before the radio starts, the session number of the Gateway before its first Beacon, the boot number of a Client before its first DATA, the session floor after the first ACK, and the reset history at boot or in a quiet window. | `log_dropped` | MEDIUM | B3 |
+| F12 | A flash rollback restores revoked credentials or an old boot number | A revoked Client is accepted, or a boot number repeats | New generation for all boards after a restore | None | HIGH | [Procedure](OPERATIONS.md#replace-or-revoke-credentials). No rollback counter (ADR-074). |
+| F13 | Altered or replayed packets | Forged control or DATA | Signature, tags, session and boot numbers | `auth_drops` | CRITICAL if it failed | A compromised Gateway is out of scope. |
 | F14 | Wrong RF variant, no antenna, weak supply | PA damage, brownouts | [Bench safety](../../AGENTS.md#boards-and-rf) | Reset reason | HIGH | B7 |
 | F15 | Record and credential generation disagree | Provisioning, radio off | `AL08` credentials bind the RF settings (ADR-086) | `security_profile_mismatch` | HIGH | Older `AL07` credentials only warn (TD11). |
 | F16, F17 | A record schema that the image does not accept, or schema 1 or 2 without a profile | Radio off | Refusal at boot | `CONFIG_INVALID`, `rf_profile_missing` | HIGH | [Add a profile](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record) |
 | F18 | A reset under a duty-cycle limit | Silence for one window, up to 3,656.25 s at 1 h | Full charge at boot | `airtime_wait=1`, `AIR WAIT` | MEDIUM | Repeated resets keep the board silent (TD13). |
 | F19 | Wrong antenna gain, feeder loss or missing band filter in the record | EIRP or filter differs from the site rules | Values shown at boot | `RF_PROFILE` | HIGH | The operator checks the installation (B8, B10). |
-| F20, F23 | A Beacon is replayed, in its session or from an older one | A Request at the wrong time | Frame grid, session floor | `beacon_off_lattice` | LOW | Bound of R39. A Client without a floor only backs off. |
+| F20, F23 | A Beacon is replayed, in its session or from an older one | DATA at the wrong time | Frame grid, session floor | None in the log | LOW | Bound of R39. A Client without a floor sends at a growing distance until its tag is echoed. |
 | F21 | Resets in a loop | Repeated transmissions | Hold from the third reset, 30 s to 15 min | `mode=RESTART_HOLD` | MEDIUM | B11 |
 | F22 | The Gateway resets after acceptance and before storage | The sample is lost | Durable sink at the Gateway (ADR-067) | None | HIGH | One Gateway, no redundancy |
 | F24 | A crashed board is lost or stolen | An old core dump can hold keys (ERR-108) | New dumps suppressed (ADR-082), flash erase at end of use | None | MEDIUM | [Procedure](OPERATIONS.md) |
+| F25 | A Client loses its flash and starts with a lower random boot number | The Gateway refuses its DATA until the Gateway restarts | New generation, or a Gateway restart | `auth_drops` | HIGH | [Procedure](OPERATIONS.md#replace-or-revoke-credentials) |
 
 ## Known gaps
 
 | ID | Severity | Gap | Next | Item |
 |---|---|---|---|---|
 | TD1 | HIGH | No measurement on the current image | Bench work | B9, B1, B6, B2 to B4 |
-| TD2 | HIGH | `requiredSnrDb` is provisional and `dataOffsetDb` is zero | Estimate both from captures with `tools/adr_shadow.py` | B4, H27 |
+| TD2 | MEDIUM | The SNR thresholds of the SF rule are assumed | Measure the SNR at 50 % loss for each SF | B4, H27 |
 | TD3 | MEDIUM | Packet preparation and radio recovery can wait on BUSY (ERR-146) | Measure preparation and launch | B3, B6 |
 | TD4 | MEDIUM | No protection against flash rollback | Deferred by the owner (ADR-074) | H12 |
-| TD5 | MEDIUM | A high SF is released late by default (ERR-092) | Field comparison under the same conditions | H9 |
-| TD6 | MEDIUM | A Gateway restart loses the confirmed SF of each Client | Measure the first delivery, then model a saved hint | H28 |
+| TD6 | MEDIUM | After a Gateway restart every Client starts again at SF9 and the Gateway knows no report rate | Measure the first delivery, then model a saved state | H28 |
 | TD7 | LOW | Waits in serial output and NVS writes are not measured | Measure both in the slot timing run | B3 |
 | TD8 | LOW | The same image is shown only for the commits that nightly built | Repeat for the release commit | [Reproducible images](../agents/VERIFY.md#reproducible-images) |
 | TD10 | LOW | The contention baseline has no matching security and feedback | Match both before any claim across protocols | H5 |
 | TD11 | LOW | `AL07` credentials carry no profile digest. Boot warns with `legacy_unbound_profile`. | Provision again with an `AL08` generation | [Steps](OPERATIONS.md) |
-| TD12 | MEDIUM | Power allowance 1.0 dB, radio guard 80 ms, retune lead 20 ms and verification time are provisional | Measure | B2, B3, B10 |
+| TD12 | MEDIUM | Power allowance 1.0 dB, radio guard 80 ms, retune lead 20 ms, 20 ms for the application, 400 ms at the end of the frame and the verification time are provisional | Measure | B2, B3, B10 |
 | TD13 | MEDIUM | No stored airtime record, so each reset costs one full window | Deferred. Reopen when a clock that survives a power cycle is available. Needs an ADR. | none |
-| TD14 | LOW | With equal EIRP the SF9 downlink has 2.5 dB less margin than SF10 DATA | Accepted: SF10 control costs 81 % more control airtime. Reopen if B4 shows loss at the limit. [Coverage](RF_PROFILES.md#control-and-data-coverage) | B4 |
+| TD14 | LOW | With equal EIRP the SF9 downlink has 2.5 dB less margin than SF10 DATA | Accepted: a Beacon at SF10 takes about 1.8 times the airtime. Reopen if B4 shows loss at the limit. [Coverage](RF_PROFILES.md#control-and-data-coverage) | B4 |
 | TD15 | LOW | The Beacon check assumes 100 ppm drift | Measure and set the bound | B10 |
-| TD16 | LOW | Wire v7 does not tell the Client that a sample is stored | Accepted: acknowledge in the application. Reopen with the next wire version. | none |
-| TD17 | LOW | The session order is in plaintext flash | Flash encryption, deferred (ADR-074) | H18 |
-| TD18 | LOW | No test in the tree runs the page order, the redraw during `SEARCH` and the restart of the display after a bus error, a failed ACK bitmap at the Gateway (ERR-035), or the SF policy after a late fault in a frame (ERR-063) | Port the tests of `v0.2.0-alpha.7` to wire v7 | none |
+| TD16 | LOW | The wire format does not tell the Client that a sample is stored | Accepted: acknowledge in the application. Reopen with the next wire version. | none |
+| TD17 | LOW | The session and boot numbers are in plaintext flash | Flash encryption, deferred (ADR-074) | H18 |
+| TD18 | LOW | No test in the tree runs the page order, the redraw during `SEARCH`, the restart of the display after a bus error, or a slot of the Gateway with outcome `not_heard` (ERR-063) | Port the display tests of `v0.2.0-alpha.7` and add a link test | H31 |
+| TD19 | LOW | The Gateway estimates the age of a record from its reception. In the model the time of generation gave up to 4 % younger data with 128 Clients under a 1 % limit. | Reopen with the next wire version | none |

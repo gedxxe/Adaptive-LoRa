@@ -19,7 +19,7 @@ const char* nodeStateName(NodeState state) {
 
 bool linkSilent(const HealthInputs& in) {
     if (!in.hasLink) return false;
-    if (!in.gateway) return in.link.beaconMissedPeriods >= kLinkLostPeriods;
+    if (!in.gateway) return in.clientBeaconsMissing;
     return in.registered && in.link.unreachableClients >= in.registered;
 }
 
@@ -57,9 +57,11 @@ bool formatDelivery(char* line, size_t size, const MulticlientTelemetry& t, bool
     const int written = std::snprintf(line, size,
         "event=DELIVERY,role=%s,ack_meaning=gateway_application,rx_packets=%" PRIu32 ",authenticated=%" PRIu32
         ",auth_drops=%" PRIu32 ",app_accepted=%" PRIu32 ",app_persisted=%" PRIu32 ",app_refused=%" PRIu32
-        ",frame_duplicates=%" PRIu32 ",record_duplicates=%" PRIu32 ",worst_sink_us=%" PRIu32,
+        ",frame_duplicates=%" PRIu32 ",record_duplicates=%" PRIu32 ",worst_sink_us=%" PRIu32
+        ",ack_frame=%" PRIu32 ",ack_slots=%u,ack_echoes=%u",
         gateway ? "gateway" : "client", t.rxPackets, t.authenticated, t.authDrops, t.accepted,
-        t.persisted, t.refused, t.duplicates, t.recordDuplicates, t.worstSinkUs);
+        t.persisted, t.refused, t.duplicates, t.recordDuplicates, t.worstSinkUs, t.ack.frame,
+        unsigned(t.ack.slots), unsigned(t.ack.echoes));
     return written > 0 && size_t(written) < size;
 }
 

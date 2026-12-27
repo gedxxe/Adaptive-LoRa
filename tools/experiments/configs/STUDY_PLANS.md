@@ -384,3 +384,92 @@ seeds of the first plan, so it is a sensitivity check and no new evidence.
 No test, cell or seed departs from the plan. The plan left one point open:
 the reserve plan has 36 tests for each metric and the first plan 336, so a
 corrected p of one plan is not comparable with that of the other.
+
+## Iteration 089 wire v8 against the earlier format, fixed TDMA and ALOHA
+
+The plan is the docstring of [v8_study.py](../../v8_study.py), committed at `8554b9e` before the run with seeds 9100 to 9139. The code of that commit holds every scenario and arm. Seeds 21 to 53 were used for development. Two changes were made to the plan before that commit and after runs with development seeds: the correction of the thresholds is judged only in the two scenarios with wrong thresholds, because with exact thresholds it can only cost, and the arm without it replaced a comparison with the SF rule of wire v7, which cannot work without Requests. [Report](../../../logs/test/iteration-089-wire-v8-first-report.txt)
+
+Second run. When the firmware was finished, the model differed from it in three points: 80 ms of fixed time in the frame, the age of a record counted from the time it was taken instead of its reception, and no room kept for a tag echo. The model was corrected at `658f3eb`, and the same plan ran again from a clean checkout with the unused seeds 9200 to 9239. Hypotheses, scenarios, arms, tests and margins did not change. The results of the first run were known by then. The v2 report quoted the second run. All six verdicts were the same between v1 and v2. [Report](../../../logs/test/iteration-089-wire-v8-report.txt)
+
+
+Third run. Commit `b3594a3` ran 11,680 MODEL cases at seeds 9300–9339 with
+four jobs. The plan was revised with the earlier results known. It compares
+both v7 modes and uses free-running fixed TDMA with a Beacon-gated control
+at 1 %. Development used test seeds 61–65. The plan records the corrected
+FIFO numbering, SF floor and far-hint treatment.
+[Report](../../../logs/test/iteration-089-wire-v8-v3-report.txt) ·
+[Rows](../../../logs/test/iteration-089-wire-v8-v3-runs.csv.gz).
+
+Fourth plan. A review after the third run found that the ALOHA model
+could send while off and imposed a random delay of up to a full reporting
+period. Fixed TDMA skipped its slot in the first successfully synced
+frame. The fourth engine corrects these points and applies the same
+power boundaries to scheduled transmission. ALOHA uses a single SF and
+the delay bound with the lowest geometric mean of normalized age over
+seeds 61–65 in 16-on, 64-on, 128-on, 64-half and 128-duty-on. Candidate
+bounds are 0, 0.5, 2, 5 and 15 s and the full reporting period.
+The geometric means were 108.3307, 59.4362, 2.4249, 1.5607, 1.3584
+and 1.7826, respectively. The same cells and seeds were used to extend
+the sweep to 20, 30, 45 and 60 s. These bounds are within both Client
+periods (60 and 900 s). Their geometric means were 1.3507, 1.3530,
+1.3792 and 1.4161, respectively. The plan uses 20 s, which lowered
+the geometric mean by 0.57 % relative to 15 s.
+The third result was known when this plan was written. The scenarios,
+hypotheses, margins and tests carry forward to seeds 9400–9439.
+
+Fourth run. Clean commit `2c4a563` ran 11,680 MODEL cases at seeds 9400–9439
+with four jobs. H1, H5 and H6 passed all comparisons. H2 passed 17 of 21,
+H3 25 of 26 and H4 3 of 5. All three have an interval on the opposite side
+of the margin, so the plan calls them refuted. H3 fails with drifting links.
+[Report](../../../logs/test/iteration-089-wire-v8-v4-report.txt) ·
+[Rows](../../../logs/test/iteration-089-wire-v8-v4-runs.csv.gz).
+
+Correction, 2026-12-27. The first paragraph of this section names two changes
+of the plan before `8554b9e`. There was a third one: the drift of 64-walk was
+lowered from 2 to 0.5 dB per square root of an hour (`bafccd2` to `8554b9e`).
+The reason was not recorded.
+
+Correction, 2026-12-27. The text "Fourth plan" does not name one change that was
+in that run. The SF rule counts a run of unanswered due polls as at most two
+losses (`b11cdcd`). Before, a run longer than two counted as none. The docstring
+of `v8_study.py` at `2c4a563` has it.
+
+Fifth plan. A review of the fourth run found two baselines that were not tuned.
+ALOHA had the best of ten delays but always the largest SF that any Client needs.
+In the selection of the fourth plan SF9 with 20 s gives 1.0419 and the chosen SF10
+with 20 s 1.3507. On seeds 201–240 ALOHA at SF9 was younger than Adaptive in four
+of the six 1 % cells. The fixed calendar used the lowest SF with 3 dB of margin,
+and with one step more its ratio in 64-walk went from 1.975 to 0.986. The results
+of the fourth run and of the exploratory seeds 101–108 and 201–240 were known when
+this plan was written.
+
+Both baselines now have their best setting in each of the 26 cells, selected on
+seeds 61–65 by the smallest geometric mean of age/T. ALOHA has SF7 to SF10 with
+delay bounds of 0, 2, 5, 10, 20, 30 and 60 s. The free-running calendar has 0, 1 or
+2 SF steps above the lowest SF with 3 dB, up to SF10, and the gated calendar takes
+the same steps. The table is `TUNED` in [v8_study.py](../../v8_study.py), and
+[all swept values](../../../logs/test/iteration-089-wire-v8-v5-selection.csv) are
+archived. Adaptive Mode keeps one setting for all cells. The baselines of the fourth
+plan stay as `aloha-sf10` and `fixed-tdma-base`, in no hypothesis. Hypotheses,
+margins, tests, scenarios and the other arms carry forward to the unused seeds
+9500–9539, so H2, H3 and H4 are stricter. Five seeds are few for a cell with a large
+spread, above all 64-walk. The calendar still sends each sample once.
+A check of 3 steps on seeds 61–65 was not better in any cell, so the range of the
+steps does not limit the calendar.
+
+Fifth run. Clean commit `3bcaf78` ran 13,760 MODEL cases at seeds 9500–9539 with four
+jobs. H1, H5 and H6 passed all comparisons. H2 passed 16 of 21, H3 21 of 26 and H4 3 of 5.
+All three have an interval on the opposite side of the margin, so the plan calls them
+refuted. At 1 % the calendar is younger in all six cells and ALOHA in four. In 64-walk
+both are inconclusive.
+[Report](../../../logs/test/iteration-089-wire-v8-v5-report.txt) ·
+[Rows](../../../logs/test/iteration-089-wire-v8-v5-runs.csv.gz).
+
+Drift check after the fifth run, in no plan. It asks whether the lower drift of 64-walk
+favors the design. The engine of `3bcaf78` ran 64-walk with `link_dynamics=random_walk:0.5`
+and `random_walk:2` at seeds 101–140, 400 cases. At 0.5 dB the baselines have the settings of
+`TUNED`. At 2 dB they were selected on seeds 61–65 from SF9 and SF10 with all seven delays,
+SF7 and SF8 with 10 s, and 0 to 3 SF steps: SF10 with 10 s, and 3 steps. The untuned arms ran
+too. The seeds 101–108 had been used in exploratory runs before.
+[Rows](../../../logs/test/iteration-089-wire-v8-v5-drift.csv). In this check both tuned
+baselines are younger than Adaptive at 0.5 dB, while the fifth run is inconclusive.

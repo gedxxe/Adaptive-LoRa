@@ -7,7 +7,6 @@ that the source decides, not for a wording.
 import argparse
 import configparser
 from fnmatch import fnmatch
-from functools import lru_cache
 import os
 from pathlib import Path
 import re
@@ -16,7 +15,7 @@ import sys
 import unicodedata
 from urllib.parse import unquote
 
-from model_multiclient import AIRTIME_BUCKETS, FRAME_US, TX_HEADROOM_US, secure_report
+from model_multiclient import AIRTIME_BUCKETS, FRAME_US, TX_HEADROOM_US
 
 # The complete set of pages under docs/. A new page needs a reason to exist (ADR-110).
 LAYOUT = {
@@ -32,6 +31,8 @@ PAGES = tuple(f"{folder}/{name}.md" for folder, names in LAYOUT.items() for name
 READMES = ("README.md", "README.zh-CN.md")
 TRANSLATED = (READMES,) + tuple((f"docs/en/{name}.md", f"docs/zh-CN/{name}.md") for name in LAYOUT["docs/zh-CN"])
 PROTOCOLS = ("docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md")
+RF_PAGES = ("docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md")
+REPORT = "docs/research/README.md"
 CONFIGURATIONS = ("docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md")
 CONTRACT = "AGENTS.md"
 CLAUDE = "CLAUDE.md"
@@ -64,23 +65,27 @@ APPROVED_SETTINGS = {
                                 "maxTxPowerDbm": "22", "txPowerAllowanceDdb": "10"},
     "src/common/config/device_config.h": {"networkId": "1", "gatewayId": "1", "nodeId": "2",
                                           "helloIntervalMs": "kDefaultHelloIntervalMs"},
-    "src/common/protocol/multiclient_protocol.h": {"kScheduleVersion": "4", "kMaxClients": "8", "kAttempts": "4",
+    "src/common/protocol/multiclient_protocol.h": {"kWireVersion": "7", "kScheduleVersion": "4", "kMaxClients": "8", "kAttempts": "4",
                                                   "kRetrySlots": "4", "kAdaptivePeriodUs": str(FRAME_US),
                                                   "kAdaptiveTailUs": "300000", "kRadioGuardUs": "80000",
                                                   "kPopulationLimit": "128"},
-    "src/common/protocol/secure_wire.h": {"wireVersion": "7", "cryptoTxBudgetUs": "40000",
+    "src/common/protocol/beacon_frame.h": {"kWireVersion": "8", "kScheduleVersion": "5", "kMaxSlots": "32",
+                                          "kMaxEchoes": "6", "kTailUs": "400000", "kSinkBudgetUs": "20000"},
+    "src/common/protocol/secure_wire.h": {"cryptoTxBudgetUs": "40000",
                                          "signingBudgetUs": "200000", "verificationBudgetUs": "300000"},
 }
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"
 # Fallback of each option macro: the default image has none of the experiments on (ERR-153).
 OPTION_DEFAULTS = {
     "src/common/protocol/freshness_scheduler.h": {"SCHEDULER": "0"},
-    "src/app/multiclient_link.cpp": {"GATEWAY_DUTY_PRICING": "0"},
+    "src/app/multiclient_link.h": {"ROTATION": "0"},
     "src/app/adr_policy.h": {"REQUEST_SF_START": "0", "EARLY_DOWNSHIFT": "0", "SF10_RETRY": "0"},
     "include/project_config.h": {"LOOP_WATCHDOG": "1"},
 }
 # Work that no agent may take over from the owner (AGENTS.md, boards and RF).
 BOARD_WORK_OWNER = "Owner"
+# Rules of the earlier format. The experiment engine compiles them as a baseline, and the firmware does not include them.
+MODEL_ONLY = ("adr_policy", "freshness_scheduler")
 ERROR_STATUS = {"open", "bench", "closed", "superseded"}
 # First word of the status in a full entry, and the index word that means the same.
 ENTRY_STATUS = {"OPEN": "open", "FIXED": "bench", "CLOSED": "closed", "WONTFIX": "closed"}
@@ -424,9 +429,15 @@ def check_commands(root, environments, monitor):
     """Commands on current pages and in the workflows name real builds, tools, options and flash ranges."""
     errors, partitions = [], flash_partitions(root)
     for path in sorted((root / ".github/workflows").glob("*.yml")):
-        for found in re.findall(r"\bpio (?:run|test)\b.*?\s-e ([A-Za-z0-9_]+)", path.read_text(encoding="utf-8")):
+        name, text = path.relative_to(root).as_posix(), path.read_text(encoding="utf-8")
+        for found in (re.findall(r"\bpio (?:run|test)\b.*?\s-e ([A-Za-z0-9_]+)", text)
+                      + re.findall(r"^\s*(?:- )?(?:FIRMWARE_ENV|preset): (?:.*')?(\w+)", text, re.M)):
             if found not in environments:
-                errors.append(f"{path.relative_to(root).as_posix()}: unknown build environment {found}")
+                errors.append(f"{name}: unknown build environment {found}")
+        # PlatformIO runs nothing and exits 0 for a suite that does not exist.
+        for found in sorted(set(re.findall(r"(?<![\w-])-[fi] (test_\w+)", text))):
+            if not (root / "test" / found).is_dir():
+                errors.append(f"{name}: unknown test suite {found}")
     for name in markdown_pages(root):
         if name in HISTORY or name.startswith("logs/"):
             continue
@@ -470,11 +481,6 @@ def check_translations(root):
     return errors
 
 
-@lru_cache(maxsize=1)
-def cached_secure_report():
-    return secure_report()
-
-
 def check_stated_values(root, firmware, wire, schedule, period, group):
     """Versions, settings and printed values on every current page are those of the firmware (ERR-112)."""
     errors = []
@@ -514,38 +520,49 @@ def check_stated_values(root, firmware, wire, schedule, period, group):
     return errors
 
 
-# The rows of the schedule timing table, in their order on both protocol pages.
-TIMING_ROWS = ("kRetuneLeadUs", "kBeaconSealLeadUs", "kBeaconLaunchUs", "kLaunchUs", "kSlotGuardUs", "kSlotGuardUs // 2",
-               "kControlLaunchUs", "kSignedDelayUs", "kAfterControlUs", "kAfterFeedbackUs", "kSlotGuardUs",
-               "kAdaptiveTailUs")
-
-
 def check_stated_limits(root):
-    """The tables of slot timing, RF profiles and setting ranges state the limits of the firmware."""
+    """Frame timing, frame capacity, RF profiles and setting ranges state the limits of the firmware."""
     errors, times = [], {}
-    for name in ("secure_wire.h", "multiclient_protocol.h"):
+    for name in ("secure_wire.h", "multiclient_protocol.h", "beacon_frame.h"):
         source = (root / "src/common/protocol" / name).read_text(encoding="utf-8")
         for key, value in re.findall(r"^constexpr uint32_t (\w+Us) = ([\w\s:+*/]+);", source, re.M):
             times[key] = eval(value.replace("secure::", "").replace("/", "//"), {}, times)  # Trusted source.
-    timing = [str(eval(row, {}, times) // 1000) for row in TIMING_ROWS]
+    launch = times["kLaunchUs"]
+    guard = times["kDataSlotGuardUs"]
+    frame = runpy.run_path(str(root / "tools/model_beacon_frame.py"))
+    scorer = runpy.run_path(str(root / "tools/bench_acceptance.py"))["LAUNCH_US"]
+    copies = [(f"tools/model_beacon_frame.py: {name}", frame[name], value) for name, value in (
+        ("LAUNCH_US", launch), ("VERIFY_US", times["kVerifyGapUs"]), ("RX_WORK_US", times["kRxWorkUs"]),
+        ("RETUNE_US", times["kRetuneLeadUs"]), ("TAIL_US", times["kTailUs"]), ("PREPARE_US", times["kPrepareUs"]),
+        ("FRAME_US", FRAME_US))]
+    copies += [(f"tools/bench_acceptance.py: LAUNCH_US {event}", value, launch) for event, value in scorer.items()]
+    errors += [f"{name} must be {value}, as in the firmware" for name, found, value in copies if found != value]
+    fixed = times["kBeaconLaunchUs"] + times["kVerifyGapUs"] + times["kTailUs"] + times["kPrepareUs"]
+    payload = int(APPROVED_SETTINGS["include/project_config.h"]["kDefaultPayloadCeiling"])
+    # The frame that the pages take as their example: 11, 9, 5 and 3 slots at SF7 to SF10.
+    example = frame["calendar_us"](payload, [7] * 11 + [8] * 9 + [9] * 5 + [10] * 3) / 1e6
+    for page in PROTOCOLS + RF_PAGES + (REPORT,):
+        text = (root / page).read_text(encoding="utf-8")
+        if f"{guard // 1000} ms" not in text or (page == REPORT and rf"+{guard // 1000}\ \mathrm{{ms}}" not in text):
+            errors.append(f"{page}: the slot guard is {guard // 1000} ms")
+        if page not in RF_PAGES and not re.search(rf"\b({example:.6f}|{example:.3f}) s", text):
+            errors.append(f"{page}: the frame with 28 slots takes {example:.6f} s")
     for page in PROTOCOLS:
-        stated = re.findall(r"^\|.*\| (\d+) ms \|$", (root / page).read_text(encoding="utf-8"), re.M)
-        if stated != timing:
-            errors.append(f"{page}: the slot timing is {' '.join(timing)} ms, not {' '.join(stated)}")
-    model = runpy.run_path(str(root / "tools/model_multiclient.py"))
-    launch = runpy.run_path(str(root / "tools/bench_acceptance.py"))["LAUNCH_US"]
-    copies = [("tools/model_multiclient.py: TAIL_US", model["TAIL_US"], "kAdaptiveTailUs")]
-    copies += [(f"tools/model_multiclient.py: SECURE {key}", model["SECURE"][key], constant) for key, constant in (
-        ("guard", "kSlotGuardUs"), ("after_control", "kAfterControlUs"), ("after_feedback", "kAfterFeedbackUs"),
-        ("before_feedback", "kSlotGuardUs"), ("signed", "kSignedDelayUs"))]
-    copies += [(f"tools/bench_acceptance.py: LAUNCH_US {event}", value,
-                "kControlLaunchUs" if event in ("V3_GRANT_TX", "V3_BITMAP_TX") else "kLaunchUs")
-               for event, value in launch.items()]
-    errors += [f"{name} must be {times[constant]}, {constant} of the firmware"
-               for name, value, constant in copies if value != times[constant]]
+        text = (root / page).read_text(encoding="utf-8")
+        for what, value in (("slot guard", guard), ("fixed frame time", fixed)):
+            if rf"+{value // 1000}\ \mathrm{{ms}}" not in text:
+                errors.append(f"{page}: the {what} is {value // 1000} ms")
+        for name in ("kVerifyGapUs", "kTailUs"):
+            if f"{times[name] // 1000} ms" not in text:
+                errors.append(f"{page}: {name} is {times[name] // 1000} ms")
+        for sf in range(7, 11):
+            row = f"| {sf} | {frame['data_us'](payload, sf) / 1000:.3f} | {frame['slot_us'](payload, sf) / 1000:.3f} | " \
+                  f"{frame['capacity'](payload, sf)} |"
+            if row not in text:
+                errors.append(f"{page}: the capacity row of SF{sf} must be {row}")
     regional = runpy.run_path(str(root / "tools/regional_profiles.py"))
     tool = runpy.run_path(str(root / "tools/secure_provision.py"))
-    for page in ("docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md"):
+    for page in RF_PAGES:
         text = (root / page).read_text(encoding="utf-8").replace("−", "-")
         for name, profile in regional["PROFILES"].items():
             row = re.search(rf"^\| `{name}`[,，]\s*(\d+) \|(.*)$", text, re.M)
@@ -697,15 +714,15 @@ def check_build(root, config):
     errors = []
     environments = {name[4:] for name in config.sections() if name.startswith("env:")}
     if (config["platformio"].get("default_envs", "").strip() != FIRMWARE_ENV
-            or environments != {FIRMWARE_ENV, "heltec_freshness", "native"}):
-        errors.append(f"platformio.ini: expected only {FIRMWARE_ENV} (default), heltec_freshness and native")
+            or environments != {FIRMWARE_ENV, "heltec_rotation", "native"}):
+        errors.append(f"platformio.ini: expected only {FIRMWARE_ENV} (default), heltec_rotation and native")
         return errors, environments
-    freshness = config["env:heltec_freshness"]
-    if (set(freshness) != {"extends", "build_src_flags"}
-            or freshness.get("extends") != f"env:{FIRMWARE_ENV}"
-            or freshness.get("build_src_flags", "").split()
-            != [f"${{env:{FIRMWARE_ENV}.build_src_flags}}", "-DADAPTIVE_LORA_SCHEDULER=1"]):
-        errors.append("platformio.ini: heltec_freshness must inherit the default and enable only FRESHNESS")
+    rotation = config["env:heltec_rotation"]
+    if (set(rotation) != {"extends", "build_src_flags"}
+            or rotation.get("extends") != f"env:{FIRMWARE_ENV}"
+            or rotation.get("build_src_flags", "").split()
+            != [f"${{env:{FIRMWARE_ENV}.build_src_flags}}", "-DADAPTIVE_LORA_ROTATION=1"]):
+        errors.append("platformio.ini: heltec_rotation must inherit the default and enable only Rotation Mode")
     firmware = config[f"env:{FIRMWARE_ENV}"]
     if any("ADAPTIVE_LORA_" in firmware.get(key, "") for key in ("build_flags", "build_src_flags")):
         errors.append("platformio.ini: the default image sets no build option, their defaults are in the source")
@@ -750,7 +767,13 @@ def check_build(root, config):
         errors.append("freshness_scheduler.h: ROTATION must be 0 and FRESHNESS 1")
     errors.extend(check_provisioning_limits(root, provision))
     errors.extend(check_regional_profiles(root))
-    firmware_macros = source_macros(root, ("src", "include"))
+    firmware_macros = set()
+    for path in sorted(path for folder in ("src", "include") for path in (root / folder).rglob("*")
+                       if path.suffix in (".cpp", ".h", ".c") and path.stem not in MODEL_ONLY):
+        source = path.read_text(encoding="utf-8")
+        firmware_macros.update(MACRO.findall(source))
+        errors += [f"{path.relative_to(root).as_posix()}: {name}.h belongs to the model baseline"
+                   for name in MODEL_ONLY if re.search(rf'#include ".*\b{name}\.h"', source)]
     every_macro = firmware_macros | source_macros(root, ("test", "tools"))
     defaults = {option: value for options in OPTION_DEFAULTS.values() for option, value in options.items()}
     for name in CONFIGURATIONS:
@@ -803,21 +826,16 @@ def check(root):
     firmware = (root / "VERSION").read_text(encoding="utf-8").strip()
     build_errors, environments = check_build(root, config)
     errors.extend(build_errors)
-    protocol_source = (root / "src/common/protocol/multiclient_protocol.h").read_text(encoding="utf-8")
-    wire = APPROVED_SETTINGS["src/common/protocol/secure_wire.h"]["wireVersion"]
-    schedule = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kScheduleVersion"]
+    frame = APPROVED_SETTINGS["src/common/protocol/beacon_frame.h"]
+    wire, schedule, group = frame["kWireVersion"], frame["kScheduleVersion"], frame["kMaxSlots"]
     period = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kAdaptivePeriodUs"]
-    group = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kMaxClients"]
-    ceiling = APPROVED_SETTINGS["include/project_config.h"]["kDefaultPayloadCeiling"]
-    if "kWireVersion = secure::wireVersion;" not in protocol_source:
-        errors.append("multiclient_protocol.h: the wire version must come from secure_wire.h")
     for name, settings in APPROVED_SETTINGS.items():
         contents = (root / name).read_text(encoding="utf-8")
         for key, value in settings.items():
             if not re.search(rf"\b{key}\s*=\s*{re.escape(value)}\s*;", contents):
                 errors.append(f"{name}: approved {key} must equal {value}")
     runtime = (root / "src/app/firmware_runtime.cpp").read_text(encoding="utf-8")
-    if '",scheduler=%s"' not in runtime:
+    if ",scheduler=%s" not in runtime:
         errors.append("firmware_runtime.cpp: SCHEDULE_CONFIG must report scheduler")
     found, expected = {name for name in markdown_pages(root) if name.startswith("docs/")}, set(PAGES)
     for name in sorted(found - expected):
@@ -837,21 +855,6 @@ def check(root):
 
     errors.extend(check_stated_values(root, firmware, wire, schedule, period, group))
     errors.extend(check_stated_limits(root))
-    secure = cached_secure_report()
-    for page in PROTOCOLS:
-        lines = set((root / page).read_text(encoding="utf-8").splitlines())
-        unit = "秒" if "/zh-CN/" in page else "s"
-        for registered, sweeps in secure["sweep_s"].items():
-            cells = [f"{value:,} {unit}" for value in sweeps]
-            if "| " + " | ".join([str(registered)] + cells) + " |" not in lines:
-                errors.append(f"{page}: v7 sweep row for {registered} Clients differs from the model")
-        for row in secure["budget"]:
-            values = [row[key] / 1e6 for key in ("reserved_us", "gateway_control_tx_us", "request_tx_us",
-                                                  "primary_data_tx_us", "retry_data_tx_us",
-                                                  "guards_processing_tail_us")]
-            expected = f"| SF{row['sf']} | {row['clients']} | " + " | ".join(f"{v:.3f}" for v in values) + " |"
-            if expected not in lines:
-                errors.append(f"{page}: v7 frame budget row for SF{row['sf']} differs from the model")
     for page in markdown_pages(root):
         text = (root / page).read_text(encoding="utf-8")
         errors += [f"{page}:{number}: {problem}" for number, problem in math_errors(text)]

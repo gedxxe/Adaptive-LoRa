@@ -81,8 +81,8 @@ struct Fleet {
     unsigned submitted = 0, refusedFull = 0;
     size_t sessionStart = 0;  // First packet of the current Gateway session in net.history.
 
-    explicit Fleet(uint16_t clients, uint16_t registered = 0, bool recordMode = false)
-        : net(clients, RecordSink::deliver, &records, registered, nullptr, kFirmwareSchedulerRule, recordMode),
+    explicit Fleet(uint16_t clients, uint16_t registered = 0)
+        : net(clients, RecordSink::deliver, &records, registered, nullptr, kScheduleMode),
           stores(clients), queues(clients), counters(clients) {
         for (uint16_t i = 0; i < clients; ++i) {
             stores[i].app = &app;
@@ -132,8 +132,9 @@ struct Fleet {
 void gateway_outage_backpressures_and_recovers_in_order() {
     Fleet fleet(1);
     fleet.submit(0);
-    fleet.net.runFrames(3);
+    fleet.net.runFrames(4);
     TEST_ASSERT_EQUAL_UINT(1, fleet.app.stored.size());
+    TEST_ASSERT_EQUAL_UINT(0, fleet.queued());
     fleet.net.power(0, false);
     const unsigned txBefore = fleet.net.client().radio.txCalls;
     for (unsigned frame = 0; frame < 12; ++frame) {
@@ -149,6 +150,8 @@ void gateway_outage_backpressures_and_recovers_in_order() {
     HealthInputs in;
     in.hasLink = true;
     in.link = t;
+    in.clientBeaconsMissing = fleet.net.client().link->beaconsMissing(
+        fleet.net.now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * kAdaptivePeriodUs);
     TEST_ASSERT_EQUAL_INT(int(NodeState::LINK_LOST), int(nodeState(in)));
     fleet.net.power(0, true);  // The Gateway returns with a new session.
     fleet.records.filter().clear();
@@ -159,7 +162,11 @@ void gateway_outage_backpressures_and_recovers_in_order() {
 
 void unreachable_client_is_reported_while_peers_deliver() {
     Fleet fleet(2);
-    fleet.net.power(2, false);  // The second Client never answers.
+    fleet.net.client(1).port->setNextSampleAt(1);  // Periodic source, due after its first DATA.
+    fleet.submit(1);
+    fleet.net.runFrames(4);
+    TEST_ASSERT_EQUAL_UINT(1, fleet.app.perClient[3]);
+    fleet.net.power(2, false);
     for (unsigned frame = 0; frame < 12; ++frame) {
         fleet.submit(0);
         fleet.net.runFrames(1);
@@ -261,7 +268,7 @@ void gateway_reset_before_the_ack_is_absorbed_by_the_record_id() {
     Fleet fleet(1);
     bool cut = false;
     fleet.net.drop = [&](MessageType type, size_t from, size_t, uint64_t) {
-        return cut && from == 0 && type == MessageType::ACK_BITMAP;
+        return cut && from == 0 && type == MessageType::BEACON && fleet.net.ackBeacon();
     };
     fleet.submit(0);
     cut = true;
@@ -275,16 +282,20 @@ void gateway_reset_before_the_ack_is_absorbed_by_the_record_id() {
 }
 
 void lost_ack_and_two_restarts_drain_in_fifo_order() {
-    Fleet fleet(1, 0, true);
+    Fleet fleet(1);
     bool cut = true;
+    bool dropped = false;
     fleet.net.drop = [&](MessageType type, size_t from, size_t, uint64_t) {
-        return cut && from == 0 && type == MessageType::ACK_BITMAP;
+        if (!cut || from != 0 || type != MessageType::BEACON || !fleet.net.ackBeacon()) return false;
+        dropped = true;
+        return true;
     };
     fleet.submit(0);
     fleet.submit(0);
     const auto first = fleet.stores[0].inner.records[0];
     const auto second = fleet.stores[0].inner.records[1];
-    for (unsigned i = 0; i < 10 && fleet.app.stored.empty(); ++i) fleet.net.runFrames(1);
+    for (unsigned i = 0; i < 10 && !dropped; ++i) fleet.net.runFrames(1);
+    TEST_ASSERT_TRUE(dropped);
     const DurableApp::Key firstKey{2, first.stream, first.sequence};
     const DurableApp::Key secondKey{2, second.stream, second.sequence};
     TEST_ASSERT_EQUAL_UINT(1, fleet.app.stored.count(firstKey));
@@ -295,7 +306,8 @@ void lost_ack_and_two_restarts_drain_in_fifo_order() {
     fleet.restartClient(0);
     TEST_ASSERT_EQUAL_UINT(2, fleet.queues[0].depth());
     cut = false;
-    for (unsigned i = 0; i < 12 && !fleet.stores[0].inner.pops; ++i) fleet.net.runFrames(1);
+    const auto deadline = fleet.net.now + 12 * uint64_t(kAdaptivePeriodUs);
+    while (fleet.net.now < deadline && !fleet.stores[0].inner.pops) fleet.net.tick();
     TEST_ASSERT_EQUAL_UINT(1, fleet.stores[0].inner.pops);
     TEST_ASSERT_EQUAL_UINT(1, fleet.app.duplicateOffers);
     TEST_ASSERT_EQUAL_UINT(0, fleet.app.stored.count(secondKey));
@@ -362,10 +374,10 @@ void long_randomized_stress_keeps_every_invariant() {
             }
             if (rng.perMille(1)) fleet.net.node(rng.below(kClients + 1)).pausedUntil = fleet.net.now + rng.below(200000);
         }
-        // One frame allows a primary per Client and kRetrySlots per retry round;
+        // Each Client can launch at most once per Beacon;
         // a 15 s window can hold parts of two Gateway frames after a reset.
-        TEST_ASSERT_TRUE_MESSAGE(fleet.net.clientDataTx - dataBefore <= 2 * (kClients + (kAttempts - 1) * kRetrySlots),
-                                 "DATA attempts exceed the retry rounds of one frame");
+        TEST_ASSERT_TRUE_MESSAGE(fleet.net.clientDataTx - dataBefore <= 2 * (kClients),
+                                 "DATA exceeds the scheduled slots");
         for (const auto& q : fleet.queues) TEST_ASSERT_TRUE(q.depth() <= kPayloadQueueDepth);
         if (frame + kDrainFrames < kFrames) {
             if (schedule.perMille(15)) { fleet.restartGateway(); ++gatewayResets; }
@@ -435,12 +447,12 @@ struct AcceptAll {
     static SinkResult sink(void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }
 };
 
-// The first Request the Client sends after time from, and when it starts.
-uint64_t nextClientRequest(LinkPair& net, uint64_t until) {
+// The first DATA the Client sends after time from, and when it starts.
+uint64_t nextClientData(LinkPair& net, uint64_t until) {
     while (net.now < until) {
         net.tick();
         auto& radio = net.client().radio;
-        if (radio.transmitting() && MessageType(radio.lastTx.bytes[3]) == MessageType::PAYLOAD_REQUEST)
+        if (radio.transmitting() && MessageType(radio.lastTx.bytes[3]) == MessageType::DATA)
             return radio.lastTxStartedAt;
     }
     return 0;
@@ -449,10 +461,10 @@ uint64_t nextClientRequest(LinkPair& net, uint64_t until) {
 // ERR-103, fixed by the Beacon lattice (ADR-069). A Client that missed
 // Beacon N receives a copy replayed later. A copy that starts outside the
 // tolerance around N's lattice point is refused, so the Client sends no
-// Request on the attacker's timing; it requests in its slot after the next
+// DATA on the attacker's timing; it requests in its slot after the next
 // real Beacon. A copy inside the tolerance is indistinguishable from the
-// original and can shift the Request by at most that tolerance.
-void missed_beacon_replay_moves_the_request_at_most_by_the_tolerance() {
+// original and can shift the DATA by at most that tolerance.
+void missed_beacon_replay_moves_data_at_most_by_the_tolerance() {
     const uint32_t target = 3;
     const uint64_t tolerance = beaconToleranceUs(kAdaptivePeriodUs);
     for (const uint64_t replayDelay : {uint64_t(6000000), uint64_t(1000000), tolerance + 6000, uint64_t(30000)}) {
@@ -473,20 +485,20 @@ void missed_beacon_replay_moves_the_request_at_most_by_the_tolerance() {
         bool injected = false;
         while (!injected) { net.tick(); injected = net.inject(1, beacon); }
         const uint64_t replayedEnd = net.now - net.tickUs;
-        const uint64_t sent = nextClientRequest(net, realBeaconEnd + 2 * kAdaptivePeriodUs);
+        const uint64_t sent = nextClientData(net, realBeaconEnd + 2 * kAdaptivePeriodUs);
         TEST_ASSERT_NOT_EQUAL(0, sent);
         if (replayDelay > tolerance) {
-            // Refused: the Request follows the next real Beacon, in its slot.
+            // Refused: the DATA follows the next real Beacon, in its slot.
             TEST_ASSERT_TRUE(lastDelivered > replayedEnd);
-            const uint64_t slot = lastDelivered + requestStart(0);
+            const uint64_t slot = lastDelivered + beacon_frame::kVerifyGapUs;
             TEST_ASSERT_TRUE_MESSAGE(sent >= slot && sent < slot + kLaunchUs + net.tickUs,
                                      "The Client requested outside the Gateway's calendar");
         } else {
             // Accepted: the shift stays inside the tolerance.
-            const uint64_t slot = realBeaconEnd + requestStart(0);
+            const uint64_t slot = realBeaconEnd + beacon_frame::kVerifyGapUs;
             TEST_ASSERT_TRUE(sent >= slot);
             TEST_ASSERT_TRUE_MESSAGE(sent - slot <= tolerance + kLaunchUs + net.tickUs,
-                                     "A replay inside the tolerance moved the Request further than the tolerance");
+                                     "A replay inside the tolerance moved the DATA further than the tolerance");
         }
     }
 }
@@ -527,7 +539,7 @@ void replayed_old_session_beacons_are_refused_by_the_session_floor() {
         net.runUntil((net.now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs + 5000000);
         bool injected = false;
         while (!injected) { net.tick(); injected = net.inject(1, old[i]); }
-        TEST_ASSERT_EQUAL_UINT64(0, nextClientRequest(net, net.now + 3000000));
+        TEST_ASSERT_EQUAL_UINT64(0, nextClientData(net, net.now + 3000000));
     }
     TEST_ASSERT_EQUAL_UINT(transmitted, net.client().radio.successfulTxStarts);
     TEST_ASSERT_EQUAL_UINT32(0, net.client().link->telemetry().frame);
@@ -572,9 +584,9 @@ void stale_beacon_after_a_reset_cannot_lock_out_the_live_session() {
 }
 
 // A Client that has never confirmed a session has no floor. Beacons of an
-// unconfirmed session elicit Requests that back off: 1, 1, 2, 4, 8 and then
+// unconfirmed session elicit DATA that back off: 1, 1, 2, 4, 8 and then
 // 16 periods apart, so replays cannot spend its airtime budget.
-void requests_to_an_unconfirmed_session_back_off() {
+void data_to_an_unconfirmed_session_backs_off() {
     LinkPair net(1, AcceptAll::sink, nullptr);
     net.runFrames(42);
     std::vector<CapturedPacket> old;
@@ -586,15 +598,15 @@ void requests_to_an_unconfirmed_session_back_off() {
     const uint8_t sample[4] = {5, 6, 7, 8};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
     net.runFrames(2);
-    unsigned requests = 0;
+    unsigned attempts = 0;
     for (size_t i = 0; i < 40; ++i) {
         net.runUntil((net.now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs + 5000000);
         bool injected = false;
         while (!injected) { net.tick(); injected = net.inject(1, old[i]); }
-        if (nextClientRequest(net, net.now + 3000000)) ++requests;
+        if (nextClientData(net, net.now + 3000000)) ++attempts;
     }
-    std::printf("CANDIDATE_BACKOFF,replays=40,requests=%u\n", requests);
-    TEST_ASSERT_TRUE_MESSAGE(requests >= 2 && requests <= 6, "Requests to an unconfirmed session did not back off");
+    std::printf("CANDIDATE_BACKOFF,replays=40,attempts=%u\n", attempts);
+    TEST_ASSERT_TRUE_MESSAGE(attempts >= 2 && attempts <= 6, "DATA to an unconfirmed session did not back off");
 }
 
 // A Client whose clock error exceeded the assumed drift would refuse every
@@ -633,7 +645,7 @@ void beacon_anchor_expires_after_an_hour_without_beacons() {
 // registry, so the rotation sweep loses no position.
 void missed_beacon_launch_keeps_the_rotation_cursor() {
     constexpr uint16_t kClients = 10;
-    LinkPair net(kClients, nullptr, nullptr, 0, nullptr, SchedulerRule::ROTATION);
+    LinkPair net(kClients, nullptr, nullptr, 0, nullptr, ScheduleMode::ROTATION);
     size_t seen = 0;
     unsigned beacons = 0, stalls = 0, skipped = 0;
     int expected = -1;
@@ -650,17 +662,15 @@ void missed_beacon_launch_keeps_the_rotation_cursor() {
         for (; seen < net.history.size(); ++seen) {
             const auto& packet = net.history[seen];
             if (MessageType(packet.bytes[3]) != MessageType::BEACON) continue;
-            Frame f;
-            Roster roster;
-            TEST_ASSERT_EQUAL_INT(int(CodecResult::OK),
-                                  int(decode(packet.bytes, kHeaderSize + packet.bytes[26], 1, kGroup, f)));
-            TEST_ASSERT_TRUE(readRoster(f, roster));
-            TEST_ASSERT_TRUE(roster.count > 0);
-            const int first = registryPosition(roster.nodes[0].id, 1);
+            beacon_frame::Beacon roster;
+            TEST_ASSERT_TRUE(beacon_frame::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
+            TEST_ASSERT_TRUE(roster.n > 0);
+            const int first = roster.entries[0].position;
             if (expected >= 0) TEST_ASSERT_EQUAL_INT_MESSAGE(expected, first, "A missed Beacon lost its group's turn");
-            expected = (registryPosition(roster.nodes[roster.count - 1].id, 1) + 1) % kClients;
-            if (lastFrame && f.frameId > lastFrame + 1) skipped += f.frameId - lastFrame - 1;
-            lastFrame = f.frameId;
+            expected = (roster.entries[roster.n - 1].position + 1) % kClients;
+            const auto frame = get32(packet.bytes + 16);
+            if (lastFrame && frame > lastFrame + 1) skipped += frame - lastFrame - 1;
+            lastFrame = frame;
             // The launch tick is the lattice point within one tick.
             const uint64_t lattice = net.now - net.tickUs + kAdaptivePeriodUs;
             if (++beacons % 3 == 0) {
@@ -668,7 +678,7 @@ void missed_beacon_launch_keeps_the_rotation_cursor() {
                 stallAt = lattice - (seal ? kBeaconSealLeadUs + 4 * net.tickUs : net.tickUs / 2);
                 stallUntil = lattice + kBeaconLaunchUs + 2 * net.tickUs;
             } else if (beacons % 7 == 0) {
-                holdFrom = lattice - kBeaconSealLeadUs - 2 * net.tickUs;
+                holdFrom = lattice - kBeaconSealLeadUs - kRetuneLeadUs - 2 * net.tickUs;
                 holdUntil = lattice + kBeaconLaunchUs;
             }
         }
@@ -696,10 +706,10 @@ int main() {
     RUN_TEST(repeated_brownouts_lose_nothing_durable);
     RUN_TEST(long_randomized_stress_keeps_every_invariant);
     RUN_TEST(soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning);
-    RUN_TEST(missed_beacon_replay_moves_the_request_at_most_by_the_tolerance);
+    RUN_TEST(missed_beacon_replay_moves_data_at_most_by_the_tolerance);
     RUN_TEST(replayed_old_session_beacons_are_refused_by_the_session_floor);
     RUN_TEST(stale_beacon_after_a_reset_cannot_lock_out_the_live_session);
-    RUN_TEST(requests_to_an_unconfirmed_session_back_off);
+    RUN_TEST(data_to_an_unconfirmed_session_backs_off);
     RUN_TEST(beacon_anchor_expires_after_an_hour_without_beacons);
     RUN_TEST(missed_beacon_launch_keeps_the_rotation_cursor);
     return UNITY_END();

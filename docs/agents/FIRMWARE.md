@@ -5,43 +5,22 @@ equations are on the [protocol page](../en/SCHEDULED_LINK.md).
 
 ## Builds
 
-Each environment builds one image for the Gateway and every Client:
-`heltec_wifi_lora_32_V3_secure`, the default, and `heltec_freshness`, which
-adds only `ADAPTIVE_LORA_SCHEDULER=1`. `native` builds the host tests. Use one
-release on every board of a run and keep results of different option sets
-apart. Images before wire v7 exist only in the tag `v0.2.0-alpha.7`.
+Build one image for both roles. Use `heltec_wifi_lora_32_V3_secure`
+for Adaptive Mode and `heltec_rotation` for Rotation Mode. Rotation sets
+`ADAPTIVE_LORA_ROTATION=1`. Use `native` for host tests.
 
 ### Add or change a build option
 
-An option changes a setting of the default image. A third mode, a new
-environment or a new default needs an ADR.
-
-1. Define the macro, its default and a `static_assert` of its range, as
-   `freshness_scheduler.h` does. The default changes nothing.
-2. Pass the value from the caller to the pure function. For the selectors the
-   caller is `MulticlientLink::nextGroup()`.
-3. Report the enabled option in serial status.
-   `FirmwareRuntime::status()` prints the scheduler and the SF options. The
-   option for Gateway duty pricing is not printed.
-4. Document it in [Build options](../en/CONFIGURATION.md#build-options) in both
-   languages, and add its default to `OPTION_DEFAULTS` in
-   `tools/check_consistency.py`.
-5. Test the default, each value, and that the built macro reaches the
-   production code. A test that passes the parameter directly does not show
-   that: run the suite with the macro in
-   [`PLATFORMIO_BUILD_FLAGS`](../en/CONFIGURATION.md#host-options). Build the
-   enabled image in its own folder.
-
-To change what an existing option does, start at step 2: search the macro in
-`src/` and `include/`. The numbers of the SF options are in `AdrParams`
-(`src/app/adr_policy.h`), and `tools/secure_rotation_model.py` models them.
-
-The supervisor approves a change of shared flags or CI. The firmware matrix is
-in `.github/workflows/ci.yml`.
+Keep the default explicit, validate the macro and pass the option from its
+caller to the production code. Report the mode through
+`FirmwareRuntime::status()`. Update [configuration](../en/CONFIGURATION.md#build-options)
+and the consistency checks. Verify the default and each new value through
+the caller, in separate build folders. Get an ADR for a new default,
+environment or mode.
 
 ## Board and PHY
 
-- The boards are Heltec V3.4, 902–928 MHz variant. Use the V3.2 schematic
+- The boards are V3.4, 902–928 MHz variant. Use the V3.2 schematic
   and the Arduino V3 variant as references. Verify SKU, antenna, Vext
   polarity and the display at 0x3C on each board. Do not assume PSRAM.
 - Pins, RF switch, TCXO voltage and current limit are in
@@ -69,11 +48,12 @@ in `.github/workflows/ci.yml`.
   boot. Schema 1 and 2 load without permission to transmit. A new field needs
   a new schema, a migration test and an ADR.
 - `alora_nvs` holds the role (`alora_v7cfg`), the credentials (`alora_sec`)
-  and the session order (`alora_ses`). A migration path belongs in
+  and the session order and Client boot counter (`alora_ses`). A migration path belongs in
   `tools/install_secure_nvs.py`.
 - The Gateway saves its next session number before its first Beacon and
   starts no session if it cannot. A Client saves its session floor once per
-  newer session. Never write NVS per frame or per packet.
+  newer session. Reserve the high boot counter before the first Client TX.
+  Keep the anchor-loss count in RAM. Never write NVS per frame or per packet.
 
 ## Modules
 
@@ -85,56 +65,43 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
   `Esp32Firmware` (ADR-064). `tools/test_architecture.py` checks this.
 - Add no path to SET_TX beside `RadioDriver::transmit`.
 - The restart hold and the radio restarts stay separate from the SF policy.
+- `adr_policy.*`, `freshness_scheduler.*` and most of `multiclient_protocol.*` are the
+  wire-v7 baseline of the engine. Never include the first two in the firmware (ADR-111).
 - Keep protocol code free of MCU, backhaul, database and UI code. Test the
   production classes through the existing test interfaces. Never copy a state
   machine into a fake.
 
 ## Wire
 
-- Fixed buffers, explicit little-endian fields, 28-byte header, 96-byte
-  inner frame, envelope up to 237 B, at most 64 B of application data.
-- Grant, bitmap and retry masks are one byte. More than eight Clients in a
-  frame is a wire change. The registry limit is 128 (`kPopulationLimit`).
-- A PHY change also needs a measured retune budget. If the encoded bytes
-  change, update the fixed vectors of `test_frame_codec` with the version.
+- Use fixed buffers, little-endian fields, the 28 B header and the 237 B
+  packet limit. Check Beacon size, unique positions, ACK entries and calendar
+  before signing. DATA payload ceiling is at most 64 B.
+- An ACK means sink acceptance or a known duplicate. Match the previous
+  attempt before using the new roster. Require a tag echo for each
+  unconfirmed attempt when sizing the ACK.
+- Keep the wire and schedule fields in `beacon_frame.h`. For a wire change
+  update the fixed vectors and refusal tests.
 
 ## Timing
 
-- Use wrap-safe deadlines within half the range of their timer type.
-- A Beacon starts on the frame grid. The frame number advances at every grid
-  point, also when the airtime limit defers the frame (ADR-069). Sign the
-  Beacon before the point. A Client checks the grid before the signature.
-- A new Gateway session stays silent for one period plus one slot guard
-  (ADR-052).
-- Calendar code uses `Roster::requestStart` and `Roster::grantStart`, because
-  the Request SF differs between positions (ADR-070).
-- A retry sends the same sealed bytes and packet identity in its slot.
-- Carry the slot deadline through radio preparation and check it again
-  before SET_TX. A skipped slot leaves the driver idle.
-- Display work runs only in the quiet tail or between polls while a Client
-  searches for a Beacon.
-- The loop watchdog resets a board after 5 s without a loop pass. It starts
-  at the end of setup, because RadioLib's detection of a silent radio takes
-  longer (ERR-098). Keep every setup step bounded.
-- `multiclient_protocol.h` asserts that one Client at 64 B and SF10 fits a
-  frame. If it fails, find what made the reservation longer. A change of the
-  calendar or a limit needs an ADR.
+- Use wrap-safe deadlines within half the timer range.
+- Pace Beacon starts on the frame grid. Advance the frame number across
+  skipped grid points. Advance the selection turn only for a sent Beacon.
+- Use `beacon_frame::calendarUs()` and `slotUs()` to plan the frame.
+  Check the launch deadline again after radio setup and cryptography.
+  A missed slot is skipped. A later slot uses its own frame identity.
+- Take the ACK snapshot after the last slot and reserve time for signature
+  and retune. Keep display work in quiet time. Keep startup work bounded.
+- After restart, honor the [hold and airtime rules](../en/SCHEDULED_LINK.md#frame-grid).
+  A timing change needs host tests and [bench verification](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing).
 
 ## SF policy
 
-- A change of the DATA SF is a trial until a later Request confirms a
-  delivery made with it. Release the extra airtime on rollback.
-- A valid Request keeps the Client active, also when the Grant then fails
-  (ERR-093). A slot that the Gateway did not listen to is no evidence of loss
-  (ERR-050). RSSI does not trigger a change.
-- The SNR thresholds and the Request-to-DATA offset are not calibrated. The
-  default policy stays until field data support a change (ADR-058). Keep
-  model decode thresholds independent of policy tuning.
-
-Keep Algorithm 1 (selection) and 2 (Client delivery) in both READMEs,
-[Algorithm 3](../en/SCHEDULED_LINK.md#adaptation-and-recovery) (SF rule) on
-both protocol pages and their
-[LaTeX source](../research/figures/adaptive-algorithm.tex) equal to the code.
+Use `demand_schedule::Link` and `linkSf()` for DATA rate selection. Use
+authenticated DATA SNR, scheduled due misses and the boot number to classify
+losses. Keep RSSI out of the policy. Check that a missed receive window or
+empty queue is not counted as proven loss. Keep model decoding thresholds
+independent of policy tuning. [SF rule](../en/SCHEDULED_LINK.md#adaptation-and-recovery)
 
 ## Code
 

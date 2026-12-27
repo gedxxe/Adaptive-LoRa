@@ -3,11 +3,28 @@
 #include "payload_port.h"
 
 namespace adaptive_lora {
-// Optional record header that PayloadQueue prepends and RecordSink removes:
+// Record header that PayloadQueue prepends and RecordSink removes:
 // the Client's record stream (u32) and sequence (u16), little-endian. It is
-// part of the opaque application payload, not of the wire-v7 header, and is
+// part of the application payload and is
 // protected by the DATA encryption like the rest of the payload.
 constexpr uint8_t kRecordHeaderBytes = 6;
+
+// Numbers of one record stream. A number belongs to an admitted sample or to
+// one that the sampler gave up, never to a refused call. Thus the caller can
+// retry, and the Gateway still learns the report rate from the gaps.
+class RecordNumbers {
+public:
+    // A longer gap could wrap into a number that the Gateway still remembers.
+    static constexpr uint16_t kMaxSkipped = 32000;
+    uint16_t next() const { return next_; }
+    void use() { ++next_; skipped_ = 0; }
+    void skip() { if (skipped_ < kMaxSkipped) { ++next_; ++skipped_; } }
+    void pass() { ++next_; }  // Steps over a number that is still queued.
+
+private:
+    uint16_t next_ = 0;
+    uint16_t skipped_ = 0;
+};
 
 // One record as PayloadQueue keeps it and RecordStore persists it. bytes
 // hold the payload as it goes on air, with the record header if enabled.
@@ -56,7 +73,7 @@ struct QueueSettings {
     // STORE_AND_FORWARD, whose retries the schedule bounds to one DATA
     // transaction per roster turn.
     uint8_t attemptLimit = 8;
-    bool recordHeader = false;  // Prepend the record header for RecordSink.
+    bool recordHeader = true;   // Required on a firmware link.
     bool retainNotAdmitted = false;  // Keep a durable head across a peer ceiling mismatch.
 };
 
@@ -88,27 +105,37 @@ public:
     // Returns false for invalid settings; the queue then refuses samples.
     bool begin(const QueueSettings& settings, uint8_t ceiling, uint32_t stream,
                RecordStore* store = nullptr, uint64_t now = 0);
-    // Copies the bytes; the caller may reuse its buffer at once.
+    // Copies the bytes; the caller may reuse its buffer at once. Only QUEUED
+    // uses a record number, so a refused sample can be submitted again.
     SubmitResult submit(const uint8_t* bytes, size_t length, uint64_t now = 0);
+    // Call once for each sample that is given up after a refusal. It leaves a
+    // gap in the numbers, from which the Gateway learns the report rate.
+    void skipSample() { if (active_) numbers_.skip(); }
     // Moves the head into the port when the port is free and accounts for
     // the outcome of the sample the queue handed over before. Pass monotonic
     // microseconds to retry a failed durable removal after one frame period.
-    void pump(PayloadPort& port, uint64_t now = 0);
+    // Pass false outside a write window to hand off RAM records only.
+    void pump(PayloadPort& port, uint64_t now = 0, bool allowStoreWrite = true);
 
     uint8_t depth() const { return count_; }
     bool inFlight() const { return inFlight_; }
     bool active() const { return active_; }
+    bool hasRecordHeader() const { return active_ && settings_.recordHeader; }
     const QueueCounters& counters() const { return counters_; }
     // Age of the oldest sample, 0 when empty. Restored records count from begin().
     uint64_t oldestAgeUs(uint64_t now) const;
-    uint8_t headAttempts() const { return count_ ? attempts_[0] : 0; }
+    uint8_t headAttempts() const { return count_ > acknowledged_ ? attempts_[acknowledged_] : 0; }
 
 private:
     enum class Removal : uint8_t { NONE, DELIVERED, NOT_ADMITTED, SUPERSEDED, EXPIRED };
     // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
     void removeAt(uint8_t index);
+    void settlePort(PayloadPort& port);
+    void removeSettled(uint64_t now, bool allowStoreWrite);
+    bool canHandOff() const;
     Removal settle(PayloadResult result);
+    bool queued(uint16_t sequence) const;
     void reset();
     bool durable() const { return settings_.policy == QueuePolicy::STORE_AND_FORWARD; }
 
@@ -118,14 +145,16 @@ private:
     uint64_t queuedAt_[kPayloadQueueDepth]{};
     uint8_t attempts_[kPayloadQueueDepth]{};
     uint8_t count_ = 0;
+    uint8_t acknowledged_ = 0;  // Prefix still present in the durable FIFO.
     uint8_t ceiling_ = 0;
     bool active_ = false;
     bool inFlight_ = false;
     Removal removal_ = Removal::NONE;
     uint64_t retryRemovalAt_ = 0;
     uint32_t handedSerial_ = 0;
+    uint32_t seenFailedAttempts_ = 0;
     uint32_t stream_ = 0;
-    uint16_t nextSequence_ = 0;
+    RecordNumbers numbers_;
     QueueCounters counters_{};
 };
 }  // namespace adaptive_lora

@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include "beacon_frame.h"
+#include <algorithm>
+#include <cmath>
+
+namespace adaptive_lora::demand_schedule {
+using namespace beacon_frame;
+
+constexpr float kPriorRate = 0.05f;  // About one report per five minutes.
+constexpr uint8_t kNoHint = 0;
+constexpr uint8_t kFarHint = 255;
+
+struct Client {
+    uint32_t lastPoll = 0, lastAnswer = 0, lastSample = 0, nextDue = 0;
+    float rate = kPriorRate, missed = 0;
+    uint16_t record = 0, lastTurn = 0;
+    uint8_t delivery = 230, unanswered = 0, duePolls = 0, flags = 0;
+
+    static constexpr uint8_t kKnownDue = 1, kSample = 2, kAnswer = 4;
+    bool answered() const { return flags & kAnswer; }
+    bool delivered() const { return flags & kSample; }
+    bool knownDue() const { return flags & kKnownDue; }
+    bool due(uint32_t frame) const { return knownDue() && !later(nextDue, frame); }
+    bool silent() const { return unanswered >= 2 && missed >= 2.0f; }
+};
+static_assert(sizeof(Client) == 32, "Selector state per Client");
+
+// Frames until the next sample is ready before the Beacon, counted from the start of this
+// frame's Beacon. Counting from the slot would make a sample that is just late look lost.
+inline uint8_t hint(uint64_t beaconUs, uint64_t nextUs) {
+    if (nextUs <= beaconUs) return 1;
+    const auto gap = nextUs - beaconUs;
+    return uint8_t(std::min<uint64_t>(kFarHint, 1 + (gap - 1) / kAdaptivePeriodUs));
+}
+
+inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, bool useHint, uint8_t next) {
+    const auto gap = frame - client.lastPoll;
+    const float expected = client.rate * float(gap);
+    const bool due = useHint && client.knownDue() ? client.due(frame) : client.missed + expected >= 1;
+    if (answered) {
+        client.flags = uint8_t((client.flags & ~Client::kKnownDue) | Client::kAnswer);
+        if (useHint && next && next != kFarHint) {
+            client.nextDue = frame + next;
+            client.flags |= Client::kKnownDue;
+        }
+        client.lastAnswer = frame;
+        client.missed = 0;
+        client.unanswered = client.duePolls = 0;
+    } else {
+        // Stay above the silence thresholds and preserve the phase modulo 2 and 3.
+        client.unanswered = client.unanswered == UINT8_MAX ? UINT8_MAX - 5 : client.unanswered + 1;
+        if (due) {
+            client.missed += useHint && client.knownDue() ? std::max(expected, client.missed < 1 ? 1.0f : 0.0f)
+                                                        : expected;
+            if (client.duePolls != UINT8_MAX) ++client.duePolls;
+        } else if (!useHint || !client.knownDue()) {
+            client.missed += expected;
+        }
+    }
+    if (answered || due) client.delivery = uint8_t((7 * unsigned(client.delivery) + (answered ? 259 : 0)) / 8);
+    client.lastPoll = frame;
+    client.lastTurn = turn;
+}
+
+inline void sample(Client& client, uint32_t generated, uint16_t record, bool sameStream) {
+    if (client.delivered() && !later(generated, client.lastSample) && generated != client.lastSample) return;
+    const uint32_t elapsed = generated - client.lastSample;
+    const uint16_t count = uint16_t(record - client.record);
+    if (client.delivered() && sameStream && elapsed && count && count < 0x8000)
+        client.rate = 0.75f * client.rate + 0.25f * std::clamp(float(count) / elapsed, 1.0f / 65536, 16.0f);
+    client.lastSample = generated;
+    client.record = record;
+    client.flags |= Client::kSample;
+}
+
+// Data rate of one Client. The SNR of its DATA gives the SF, and an outer loop
+// corrects the thresholds by unanswered due polls that DATA of the same boot follows.
+// One SF up costs about 1.8 times the airtime. In a full frame the steps settle at one
+// loss in three polls. In a frame with spare time airtime is free, and they settle at one in ten.
+struct Link {
+    float snr = 0, bias = 0;
+    uint8_t sf = kControlSf;  // A Client that hears the Beacon probably also reaches the Gateway at its SF.
+    bool heard = false;
+};
+struct LinkParams {
+    float required[phy::maxDataSf - phy::dataSf + 1] = {-7.5f, -10.0f, -12.5f, -15.0f};
+    float gain = 0.25f, lossDb = 0.1f, spareLossDb = 0.45f, answerDb = 0.05f, maxBias = 8.0f, lowerDb = 1.5f;
+    float minBias = -4.0f;
+    uint8_t probeEvery = 3;
+};
+constexpr LinkParams kLink{};
+
+inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool sameBoot, bool spare, const LinkParams& p = kLink) {
+    link.snr = link.heard ? link.snr + p.gain * (snr - link.snr) : snr;
+    link.heard = true;
+    // linkSf() raises the SF after two losses. A longer run counts as two: an outage moves the
+    // thresholds little, and a Client whose link weakened for good still leaves a too low SF.
+    const auto counted = sameBoot ? float(std::min(losses, 2u)) : 0.0f;
+    link.bias = std::clamp(link.bias + (spare ? p.spareLossDb : p.lossDb) * counted - p.answerDb, p.minBias, p.maxBias);
+    uint8_t best = phy::dataSf;
+    while (best < phy::maxDataSf && link.snr - link.bias - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
+    link.sf = best;
+}
+// SF of the next slot. Silence raises it only while a sample was due. A Client that
+// counts as silent may be off, so most probes keep the short slot of its last SF.
+inline uint8_t linkSf(const Link& link, const Client& client, const LinkParams& p = kLink) {
+    if (client.silent() || !link.heard) return client.unanswered % p.probeEvery == p.probeEvery - 1 ? phy::maxDataSf : link.sf;
+    return uint8_t(std::min<unsigned>(phy::maxDataSf, link.sf + client.duePolls / 2));
+}
+
+struct Priority {
+    uint16_t waited = 0;
+    uint8_t tier = 0;
+    float index = 0;
+};
+
+inline Priority priority(const Client& client, uint32_t frame, uint16_t turn, uint16_t sweep, bool useHint) {
+    const auto waited = uint16_t(turn - client.lastTurn);
+    const auto gap = frame - client.lastPoll;
+    const auto silence = frame - client.lastAnswer;
+    // Start serving oldest Clients one sweep ahead of the deadline.
+    if (waited > sweep) return {waited, 3, 0};
+    if (client.silent()) return {waited, uint8_t(uint64_t(gap) * 100 >= uint64_t(silence) * 15 ? 2 : 0), 0};
+    const float age = float(client.delivered() ? frame - client.lastSample : frame + 1);
+    const float rate = client.rate;
+    const float chance = useHint && client.knownDue() ? float(client.due(frame))
+        : -std::expm1(-rate * float(gap));
+    const float window = std::min(float(gap), age);
+    const float x = rate * window;
+    const float z = useHint && client.knownDue() && client.due(frame)
+        ? std::min(age, float(frame - client.nextDue))
+        : x > 0.001f ? std::min(age, 1 / rate - window / std::expm1(x)) : window / 2;
+    const float index = std::sqrt(rate) * chance * (client.delivery / 255.0f) * (age * age - z * z);
+    return {waited, uint8_t(index > 0), index};
+}
+
+inline void order(const Client* clients, uint16_t count, uint32_t frame, uint16_t turn, uint16_t sweep,
+                  bool useHint, uint8_t* positions) {
+    if (!count) return;
+    Priority scores[kPopulationLimit];
+    for (uint16_t i = 0; i < count; ++i) {
+        positions[i] = uint8_t(i);
+        scores[i] = priority(clients[i], frame, turn, sweep, useHint);
+    }
+    std::sort(positions, positions + count, [&](uint8_t a, uint8_t b) {
+        const auto& x = scores[a];
+        const auto& y = scores[b];
+        if (x.tier != y.tier) return x.tier > y.tier;
+        if (x.index != y.index) return x.index > y.index;
+        if (x.waited != y.waited) return x.waited > y.waited;
+        return a < b;
+    });
+}
+
+class Pacer {
+public:
+    bool ready(uint64_t frame) const { return frame >= next_; }
+    static constexpr uint64_t spacingFrames(uint32_t air, uint64_t window, uint64_t limit, uint32_t reserve) {
+        if (!air || !window || limit <= reserve) return 1;
+        const auto cost = uint64_t(air) * window;
+        const auto budget = (limit - reserve) * kAdaptivePeriodUs;
+        return 1 + (cost - 1) / budget;
+    }
+    void sent(uint64_t frame, uint32_t air, uint64_t window, uint64_t limit, uint32_t reserve) {
+        if (!air || !window || limit <= reserve) return;
+        // Round to the lattice after each transmission. One Beacon can be
+        // ready after an idle interval. The rolling accountant also admits it.
+        next_ = frame + spacingFrames(air, window, limit, reserve);
+    }
+
+private:
+    uint64_t next_ = 0;
+};
+}  // namespace adaptive_lora::demand_schedule

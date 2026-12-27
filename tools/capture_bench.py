@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Stream one board or a Gateway with up to eight Clients to a new directory.
 
-Only status commands are sent unless --no-status is used. Opening a port can
-reset some boards despite preconfigured DTR/RTS; finish backup/RF gates first.
+Sends status at the start, and health and status at the end, unless --no-status
+is used. The health lines hold the delivery counters. If a port closes during the
+run, for example because the board lost its power, the other boards are recorded
+further and the port is opened again when it is back. capture.json lists each gap.
+Opening a port can reset some boards despite preconfigured DTR/RTS; finish backup/RF gates first.
 Run with PlatformIO's Python, which includes pyserial.
 """
 import argparse
@@ -16,8 +19,14 @@ from pathlib import Path
 
 import serial
 
+try:
+    from .capture_join import CUT_LINE
+except ImportError:  # Direct script entry point.
+    from capture_join import CUT_LINE
+
 FINAL_STATUS_SECONDS = 1.0
-JOIN_SECONDS = 3.0
+JOIN_SECONDS = 5.0
+REOPEN_SECONDS = 0.5
 MAX_CLIENT_PORTS = 8
 
 
@@ -78,14 +87,14 @@ def main(argv=None):
     streams = {role: {"port": port, "bytes": 0, "chunks": 0, "newlines": 0,
                       "trailing_bytes": 0, "sha256": None, "error": None,
                       "opened_utc": None, "closed_utc": None,
-                      "status_requests": [], "raw_file": role + ".log",
+                      "status_requests": [], "gaps": [], "raw_file": role + ".log",
                       "chunk_file": role + ".chunks.jsonl"} for role, port in ports.items()}
     record = {"capture_schema": 2, "state": "RUNNING", "started_utc": utc_now(),
               "started_monotonic_ns": time.monotonic_ns(), "requested_seconds": args.seconds,
               "run_id": args.out.name, "streams": streams, "operator_metadata": operator,
               "serial": {"baud": 115200, "read_timeout_s": 0.2, "write_timeout_s": 1,
                          "dtr_before_open": False, "rts_before_open": False,
-                         "open_reset_possible": True, "status_only": not args.no_status},
+                         "open_reset_possible": True, "read_only_commands": not args.no_status},
               "python": sys.version.split()[0], "pyserial": serial.VERSION,
               "capture_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               "hardware_measurements": "NOT MEASURED by this capture utility",
@@ -107,26 +116,29 @@ def main(argv=None):
         link = None
         digest = hashlib.sha256()
         last_newline_end = 0
-        try:
+
+        def open_port():
+            nonlocal link
             link = serial.Serial(port=None, baudrate=115200, timeout=0.2, write_timeout=1)
             link.dtr = False
             link.rts = False
             link.port = port
             link.open()
+
+        try:
+            open_port()
             state["opened_utc"] = utc_now()
             with (args.out / state["raw_file"]).open("xb") as output, \
                     (args.out / state["chunk_file"]).open("x", encoding="utf-8") as journal:
-                def status():
-                    written = link.write(b"status\n")
-                    state["status_requests"].append({"utc": utc_now(), "written": written})
-                    if written != 7:
-                        raise OSError("Short status command write")
+                def request(command):
+                    line = command.encode() + b"\n"
+                    written = link.write(line)
+                    state["status_requests"].append({"utc": utc_now(), "command": command, "written": written})
+                    if written != len(line):
+                        raise OSError(f"Short {command} command write")
 
-                def read_chunk():
+                def store(chunk):
                     nonlocal last_newline_end
-                    chunk = link.read(4096)
-                    if not chunk:
-                        return
                     observed = {"utc": utc_now(), "monotonic_ns": time.monotonic_ns(),
                                 "offset": state["bytes"], "length": len(chunk)}
                     if output.write(chunk) != len(chunk):
@@ -143,15 +155,50 @@ def main(argv=None):
                     state["newlines"] += chunk.count(b"\n")
                     state["trailing_bytes"] = state["bytes"] - last_newline_end
 
+                def read_chunk():
+                    chunk = link.read(4096)
+                    if chunk:
+                        store(chunk)
+
+                def wait_for_port(reason):
+                    """Record the gap and open the port again. False if the capture ended first."""
+                    gap = {"closed_utc": utc_now(), "closed_monotonic_ns": time.monotonic_ns(), "reopened_utc": None,
+                           "reopened_monotonic_ns": None, "reason": str(reason)}
+                    state["gaps"].append(gap)
+                    print(f"{role}: port closed, waiting for it", file=sys.stderr)
+                    if state["trailing_bytes"]:
+                        store(CUT_LINE.encode() + b"\n")
+                    while not stop.is_set():
+                        try:
+                            link.close()
+                        except OSError:
+                            pass  # The device is gone.
+                        try:
+                            open_port()
+                        except OSError:  # SerialException is one too.
+                            time.sleep(REOPEN_SECONDS)
+                            continue
+                        gap.update(reopened_utc=utc_now(), reopened_monotonic_ns=time.monotonic_ns())
+                        print(f"{role}: port open again", file=sys.stderr)
+                        return True
+                    return False
+
+                present = True
                 if not args.no_status:
-                    status()
-                while not stop.is_set():
-                    read_chunk()
-                if reason["value"] == "COMPLETE" and not args.no_status:
-                    status()
-                    until = time.monotonic() + FINAL_STATUS_SECONDS
-                    while time.monotonic() < until:
+                    request("status")
+                while present and not stop.is_set():
+                    try:
                         read_chunk()
+                    except serial.SerialException as exc:
+                        present = wait_for_port(exc)
+                if present and reason["value"] == "COMPLETE" and not args.no_status:
+                    # One at a time: both answers together would overflow the 16-line log queue.
+                    # status comes last, so its log_dropped covers the health lines too.
+                    for command in ("health", "status"):
+                        request(command)
+                        until = time.monotonic() + FINAL_STATUS_SECONDS
+                        while time.monotonic() < until:
+                            read_chunk()
         except Exception as exc:
             state["error"] = f"{type(exc).__name__}: {exc}"
             stop.set()
@@ -186,7 +233,8 @@ def main(argv=None):
                       unjoined_workers=alive, ended_utc=utc_now(), ended_monotonic_ns=time.monotonic_ns())
         record["quality_flags"] = [f"{role}: {flag}" for role, state in streams.items()
                                    for flag, present in (("empty_stream", not state["bytes"]),
-                                                         ("partial_final_line", state["trailing_bytes"] > 0)) if present]
+                                                         ("partial_final_line", state["trailing_bytes"] > 0),
+                                                         ("port_closed_during_capture", bool(state["gaps"]))) if present]
         if alive:
             record["quality_flags"].append("Unjoined writers: hashes/lengths are not finalized")
         try:
@@ -196,6 +244,9 @@ def main(argv=None):
             return 1
     for error in record["errors"]:
         print(error, file=sys.stderr)
+    for role, state in streams.items():
+        if state["gaps"]:
+            print(f"{role}: the port closed {len(state['gaps'])} time(s). This capture cannot be scored.", file=sys.stderr)
     print(f"Capture {record['state']}: {args.out}")
     if record["state"] == "ERROR":
         return 1

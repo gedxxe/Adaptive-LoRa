@@ -10,7 +10,7 @@ quantities stay NOT MEASURED whatever a run says.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| [`ci.yml`](../../.github/workflows/ci.yml) | Pull request, push to `main`, manual | All checks of the next table |
+| [`ci.yml`](../../.github/workflows/ci.yml) | Pull request, push to `main`, manual | Host and build checks. |
 | [`nightly.yml`](../../.github/workflows/nightly.yml) | 02:17 WIB daily, manual, pull requests that change its scripts or fixed versions | The slow tests |
 | [`release.yml`](../../.github/workflows/release.yml) | Tag `v*`. A pull request that changes a file of its path list (release scripts, locks, build hooks, `platformio.ini`) runs it without publishing. | Host verification, build, release files, prerelease |
 | [`lock-refresh.yml`](../../.github/workflows/lock-refresh.yml) | Monday 12:23 WIB, manual on `main` | Python locks |
@@ -32,21 +32,20 @@ needs clang. The rest also runs on macOS and Windows.
 | Claims | `python -m tools.experiments.claims --check` | A claim table that differs from `claims.json` |
 | Experiment plans | `python -m tools.experiments.runner CONFIG --out DIR --dry-run` | A plan in `tools/experiments/configs/` that does not validate |
 | Fixed versions | `python tools/ci/inventory.py` | An action without a commit SHA, an inexact library, an unhashed lock, a difference from [THIRD_PARTY](../../THIRD_PARTY.md) |
-| Native tests | `pio test -e native -v`, also with the [SF options](../agents/VERIFY.md#verification-matrix) | Any case. CI splits this into four jobs. |
+| Native tests | `pio test -e native -v` | Any case in the integrated native suites. |
 | Sanitizers | `ADAPTIVE_LORA_SANITIZE=1 pio test -e native -i test_secure_link -v` | Any ASan, LeakSanitizer or UBSan report |
 | Fuzzing, 60 s per target | `sh tools/ci/fuzz/build.sh .ci/fuzz`, then `sh tools/ci/fuzz/run.sh .ci/fuzz 60` | A crash, a timeout or a broken rule in one of five parsers |
-| Firmware | `pio run -e heltec_wifi_lora_32_V3_secure`, `pio run -e heltec_freshness` | A warning in project sources, or RAM and flash above [`size_budget.json`](../../tools/ci/size_budget.json) |
+| Firmware | `pio run -e heltec_wifi_lora_32_V3_secure`, `pio run -e heltec_rotation` | A warning in project sources, or RAM and flash above [`size_budget.json`](../../tools/ci/size_budget.json) |
 | Static analysis | `sh tools/ci/cppcheck.sh`, `shellcheck tools/ci/*.sh tools/ci/fuzz/*.sh`, `actionlint` | Any finding |
 | Secrets | `gitleaks git --redact .` and `gitleaks dir --redact .` | A credential pattern in the history or the tree |
 | Advisories | `python tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt` | An advisory without a valid exception |
 | Dependency review | GitHub only, pull requests | A new dependency with a moderate or worse advisory. Off until the owner enables it. |
 
-CI builds six firmware variants: the default; `ADAPTIVE_LORA_SECURE_APP_ONLY=1`;
-Freshness Mode; the EWMA rule with the three SF options; the Kalman rule with
-`ADAPTIVE_LORA_LOOP_WATCHDOG=0`; `ADAPTIVE_LORA_FIXED_SF_COMPARISON=1`. Each
-job uploads the images, their SHA-256, the log and the
-[size report](../../tools/ci/firmware_report.py). Raising a size limit needs
-the reason in the pull request and the build memory.
+The v8 CI matrix builds Adaptive Mode, Rotation Mode, application-only,
+watchdog-disabled and fixed-SF images. Its native jobs cover both scheduling
+modes. Verify nightly and release jobs against the integrated port before
+using them as evidence. Retain the image, SHA-256, build log and
+[size report](../../tools/ci/firmware_report.py).
 
 Nightly repeats the advisory query and adds:
 
@@ -115,15 +114,15 @@ $env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
 
 | Case | Test |
 |---|---|
-| Malformed or truncated frames | `test_frame_codec` with fixed wire bytes and every refusal class, `test_fuzz`, `fuzz_frame_codec` |
-| Altered, replayed or foreign packets | `test_secure_link`, `test_fault_injection`, `fuzz_envelope` |
+| Malformed or truncated frames | `test_beacon_frame` with fixed wire bytes and refusals, `test_fuzz`, `fuzz_envelope`. `test_frame_codec` and `fuzz_frame_codec` cover the wire-v7 baseline. |
+| Altered, replayed or foreign packets | `test_wire_v8_security`, `test_fuzz`, `fuzz_envelope` |
 | Corrupt records and credentials | `test_config_store`, `test_role_config`, `fuzz_role_record`, `fuzz_console`, `fuzz_credentials` |
 | Clock and sequence wrap | `test_recovery`, `test_delivery` |
-| Entropy failure, resets, old sessions, lost control packets | `test_secure_link` |
+| Session, boot and ACK checks | `test_wire_v8_security`, `test_wire_v8_pair` |
 | Interrupted writes, power loss, radio stalls | `test_recovery`, `test_delivery`, `test_fault_injection` |
 | Airtime limit reached | `test_radio_driver`, `test_airtime`, `test_secure_link` |
 | Queue rules | `test_model_check` runs every sequence of up to seven operations over the queue and port, for five configurations |
-| 128 registered Clients | `test_secure_link`, `test_rotation` |
+| Slot table and calendar bounds | `test_beacon_frame` |
 
 ## Fixed versions
 
@@ -177,7 +176,7 @@ in [STATE](../agents/STATE.md#open-work).
 
 - Required checks for `main`: `Python tools and documents`, the four
   `Native tests` jobs, `Native tests with ASan and UBSan`,
-  `Coverage-guided fuzzing (60 s per target)`, the six `Firmware` jobs,
+  `Coverage-guided fuzzing (60 s per target)`, the five `Firmware` jobs,
   `Static analysis and workflow lint`, `Secret scan of the history` and
   `Known vulnerabilities in locked packages`.
 - Dependency graph on, then the repository variable `DEPENDENCY_GRAPH` set to

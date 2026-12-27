@@ -14,7 +14,7 @@
 #include "common/radio/sx1262_hardware.h"
 #include "../support/fake_radio_hardware.h"
 #include "../support/fake_radio_transport.h"
-#include "../support/soak_network.h"
+#include "../support/link_pair.h"
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
@@ -154,23 +154,16 @@ void client_session_floor_survives_a_reset() {
     SecureLink client;
     TEST_ASSERT_NULL(client.load(storage, config(2), entropy));
     TEST_ASSERT_EQUAL_UINT32(0, client.sessionFloor());
-    uint8_t epoch[epochBytes];
-    std::memset(epoch, 7, sizeof(epoch));
-    client.acceptBeacon(epoch, 1);
-    TEST_ASSERT_TRUE(client.confirmGrant(1, 5));
+    client.confirmSession(5);
     TEST_ASSERT_EQUAL_UINT32(5, client.sessionFloor());
     TEST_ASSERT_TRUE(client.floorPersisted());
     SecureLink restarted;
     TEST_ASSERT_NULL(restarted.load(storage, config(2), entropy));
     TEST_ASSERT_EQUAL_UINT32(5, restarted.sessionFloor());
-    std::memset(epoch, 8, sizeof(epoch));
-    restarted.acceptBeacon(epoch, 1);
-    TEST_ASSERT_TRUE(restarted.confirmGrant(1, 4));
+    restarted.confirmSession(4);
     TEST_ASSERT_EQUAL_UINT32(5, restarted.sessionFloor());
     storage.failSessionWrites = true;
-    std::memset(epoch, 9, sizeof(epoch));
-    restarted.acceptBeacon(epoch, 1);
-    TEST_ASSERT_TRUE(restarted.confirmGrant(1, 6));
+    restarted.confirmSession(6);
     TEST_ASSERT_EQUAL_UINT32(6, restarted.sessionFloor());
     TEST_ASSERT_FALSE(restarted.floorPersisted());
 }
@@ -276,455 +269,6 @@ void rfc5869_hkdf_known_answer() {
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, out, sizeof(out));
 }
 
-struct Peer {
-    const DeviceConfig device;
-    Storage storage;
-    SecureLink security;
-    FakeRadioTransport radio;
-    SerialLogger log;
-    PayloadPort payload;
-    MulticlientLink link;
-    Peer(uint16_t id, PayloadPort::Receiver receiver = nullptr, void* context = nullptr, uint16_t count = 1)
-        : device(config(id)), storage(device, count), payload(receiver, context),
-          link(device, radio, log, payload, count, 32, security) {
-        TEST_ASSERT_NULL(security.load(storage, device, entropy));
-        log.begin(device);
-    }
-};
-
-// The Request SF that a captured Beacon gives its first roster position.
-uint8_t get8Roster(const CapturedPacket& beacon) {
-    return (beacon.bytes[kHeaderSize + 7] & kRequestSfFlag) ? phy::maxDataSf : kControlSf;
-}
-
-struct Network {
-    unsigned deliveries = 0;
-    uint8_t sampleBytes = 4;
-    bool losePrimary = false;
-    bool failPrimaryLaunch = false;
-    bool stallAcrossFirstFeedback = false;
-    bool clientPaused = false;
-    bool clientOutOfRange = false;     // No packet passes between the first Client and the Gateway.
-    uint8_t clientMinSf = kBaseSf;     // Client DATA below this SF never reaches the Gateway.
-    uint8_t requestMinSf = kBaseSf;    // Client Requests below this SF never reach the Gateway (ERR-102).
-    float requestSnr = kAdrMissingSnr; // SNR the Gateway measures on the Client's Request.
-    float dataSnr = kAdrMissingSnr;    // SNR the Gateway measures on the Client's DATA.
-    unsigned skipGrants = 0;           // Frames in which the Gateway sleeps through its Grant slot.
-    unsigned dropGrants = 0;           // Grants the first Client misses.
-    unsigned stallPrimaryRx = 0;       // Frames in which the Gateway stalls from its Grant to the end of the first Client's primary DATA.
-    bool gatewayStalled = false;
-    uint64_t gatewayResumeAt = 0;
-    bool keepOutput = false;           // Collect the serial output of every peer in output.
-    std::string output;
-    std::vector<uint8_t> clientDataSf;  // SF of each DATA attempt by the first Client.
-    std::vector<uint8_t> clientRequestSf;  // SF of each Request by the first Client.
-    MessageType tamper = MessageType::NONE;
-    MessageType dropForFirstClient = MessageType::NONE;
-    MessageType dropFromFirstClient = MessageType::NONE;
-    Peer gateway;
-    Peer client;
-    std::array<std::unique_ptr<Peer>, kMaxClients - 1> otherClients;
-    std::array<uint64_t, kMaxClients - 1> peerFreeAt{};
-    std::array<unsigned, kMaxClients> deliveriesByClient{};
-    std::array<uint32_t, kMaxClients> lastDeliveryFrame{};
-    // A Gateway session listens for one period and a guard before the first
-    // lattice point, and signs each Beacon kBeaconSealLeadUs ahead of its
-    // lattice point (ADR-069). The constructor and frame() stop just before
-    // that frame start work, so a test sees the finished frame and can set
-    // conditions before the next one begins.
-    static constexpr uint64_t kFirstFrameWork = kAdaptivePeriodUs + kSlotGuardUs - kBeaconSealLeadUs;
-    Network(uint16_t count = 1, uint16_t id = 2) : gateway(1, accept, this, count), client(id, nullptr, nullptr, count) {
-        for (; now < kFirstFrameWork; now += 2000) tick();
-    }
-    CapturedPacket beacon, grant, request, data, ack;
-    unsigned dataAttempts = 0;
-    uint64_t now = 0;
-    uint64_t txEnd = 0;
-    uint64_t clientFreeAt = 0;
-    bool grantSent = false;
-    uint32_t signingDelay = 0;
-    uint32_t verificationDelay = 0;
-    uint32_t beaconCompletionDelay = 0;
-    Peer* sender = nullptr;
-    static bool accept(void* context, const PayloadDelivery& data) {
-        auto& net = *static_cast<Network*>(context);
-        TEST_ASSERT_EQUAL_UINT8(net.sampleBytes, data.size);
-        TEST_ASSERT_EQUAL_UINT8(0x42, data.bytes[0]);
-        if (data.source >= 2 && data.source < 2 + kMaxClients) {
-            const auto index = data.source - 2;
-            TEST_ASSERT_NOT_EQUAL(net.lastDeliveryFrame[index], data.frame);
-            net.lastDeliveryFrame[index] = data.frame;
-            ++net.deliveriesByClient[index];
-        }
-        ++net.deliveries;
-        return true;
-    }
-    void submit() {
-        submit(client);
-    }
-    void submit(Peer& peer) {
-        const uint8_t sample[32]{0x42, 0x61, 0x74, 0x61};
-        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(peer.payload.submit(sample, sampleBytes)));
-    }
-    void tick() {
-        host_clock::set(now);
-        std::array<Peer*, kMaxClients + 1> peers{&gateway, &client};
-        for (size_t i = 0; i < otherClients.size(); ++i)
-            peers[i + 2] = otherClients[i].get();
-        RadioEvent events[kMaxClients + 1];
-        if (sender && now >= txEnd) {
-            auto packet = sender->radio.lastTx;
-            const auto type = MessageType(packet.bytes[3]);
-            const auto source = std::find(peers.begin(), peers.end(), sender) - peers.begin();
-            events[source] = sender->radio.completeTx();
-            const bool firstBitmap = type == MessageType::ACK_BITMAP && get16(packet.bytes + 20) == 0;
-            const bool drop = (source == 1 && type == MessageType::DATA && losePrimary && dataAttempts == 1) ||
-                (firstBitmap && stallAcrossFirstFeedback);
-            if (type == MessageType::ACK_BITMAP && stallAcrossFirstFeedback)
-                clientPaused = firstBitmap;
-            if (type == tamper) ++packet.bytes[packet.length - 1];
-            for (size_t i = 0; i < peers.size(); ++i) {
-                auto* receiver = peers[i];
-                if (drop || !receiver || (source == 0) == (i == 0) ||
-                    (i == 1 && type == dropForFirstClient) || (clientOutOfRange && (i == 1 || source == 1))) continue;
-                if (i == 0 && source == 1 && type == dropFromFirstClient) continue;
-                if (i == 0 && source == 1 && type == MessageType::DATA && sender->radio.sf < clientMinSf) continue;
-                if (i == 0 && source == 1 && type == MessageType::PAYLOAD_REQUEST && sender->radio.sf < requestMinSf)
-                    continue;
-                if (i == 1 && type == MessageType::SLOT_GRANT && dropGrants) { --dropGrants; continue; }
-                if (receiver->radio.receiving() && receiver->radio.sf == sender->radio.sf) {
-                    events[i] = receiver->radio.deliver(packet);
-                    const float snr = i || source != 1 ? kAdrMissingSnr :
-                        type == MessageType::PAYLOAD_REQUEST ? requestSnr : type == MessageType::DATA ? dataSnr : kAdrMissingSnr;
-                    if (events[i].type == RadioEventType::RX_DONE && std::isfinite(snr)) {
-                        events[i].metrics = true;
-                        events[i].snr = snr;
-                    }
-                }
-            }
-            if (type == MessageType::SLOT_GRANT && failPrimaryLaunch)
-                client.radio.failNextTx = true;
-            if (gatewayStalled && source == 1 && type == MessageType::DATA) {
-                gatewayStalled = false;
-                gatewayResumeAt = now;
-            }
-            grantSent = source == 0 && type == MessageType::SLOT_GRANT;
-            for (auto& event : events) { event.hasCompletionTime = true; event.completionUs = txEnd; }
-            sender = nullptr;
-        }
-        // Gateway time advances while sealing. The Client has its own clock.
-        if (events[0].type != RadioEventType::RX_DONE) host_clock::delayAfterNextRead(signingDelay);
-        if (now >= gatewayResumeAt) gateway.link.update(now, events[0]);
-        else TEST_ASSERT_EQUAL_INT(int(RadioEventType::NONE), int(events[0].type));
-        if (grantSent && stallPrimaryRx) {
-            // The Gateway loop stalls after its Grant, before it retunes for
-            // the primary DATA slot. The frame end bounds a stall without DATA.
-            --stallPrimaryRx;
-            gatewayStalled = true;
-            gatewayResumeAt = (now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs;
-        }
-        grantSent = false;
-        if (skipGrants && events[0].type == RadioEventType::RX_DONE &&
-            MessageType(events[0].bytes[3]) == MessageType::PAYLOAD_REQUEST) {
-            // The Gateway accepted the Request. Sleep past the Grant launch window.
-            --skipGrants;
-            gatewayResumeAt = now + 2 * kSlotGuardUs + kControlLaunchUs + kRetuneLeadUs;
-        }
-        for (size_t i = 1; i < peers.size(); ++i) {
-            if (!peers[i]) continue;
-            auto& freeAt = i == 1 ? clientFreeAt : peerFreeAt[i - 2];
-            if ((i == 1 && clientPaused) || now < freeAt) {
-                TEST_ASSERT_EQUAL_INT(int(RadioEventType::NONE), int(events[i].type));
-                continue;
-            }
-            host_clock::set(now);
-            host_clock::delayAfterNextRead(events[i].type == RadioEventType::RX_DONE ? verificationDelay : 0);
-            peers[i]->link.update(now, events[i]);
-            freeAt = host_clock::value();
-        }
-        host_clock::delayAfterNextRead(0);
-        for (auto* peer : peers) {
-            if (!peer) continue;
-            while (!peer->log.empty()) peer->log.drain();
-            if (!peer->radio.transmitting() || peer == sender) continue;
-            TEST_ASSERT_NULL(sender);
-            sender = peer;
-            const auto& packet = peer->radio.lastTx;
-            txEnd = peer->radio.lastTxStartedAt + airAtSf(packet.length, peer->radio.sf);
-            switch (MessageType(packet.bytes[3])) {
-                case MessageType::BEACON:
-                    beacon = packet;
-                    txEnd += beaconCompletionDelay;
-                    break;
-                case MessageType::SLOT_GRANT: grant = packet; break;
-                case MessageType::PAYLOAD_REQUEST:
-                    request = packet;
-                    if (peer == &client) clientRequestSf.push_back(peer->radio.sf);
-                    break;
-                case MessageType::ACK_BITMAP: if (!ack.length) ack = packet; break;
-                case MessageType::DATA:
-                    if (peer != &client) break;
-                    clientDataSf.push_back(peer->radio.sf);
-                    if (data.length && get32(data.bytes + 16) == get32(packet.bytes + 16)) {
-                        TEST_ASSERT_EQUAL_UINT(data.length, packet.length);
-                        TEST_ASSERT_EQUAL_UINT8_ARRAY(data.bytes, packet.bytes, data.length);
-                    }
-                    data = packet;
-                    ++dataAttempts;
-                    break;
-                default: TEST_FAIL_MESSAGE("unexpected secure packet");
-            }
-        }
-        if (keepOutput) output += Serial.output;
-        Serial.output.clear();
-    }
-    void frame() {
-        const auto end = now < kFirstFrameWork ? kFirstFrameWork :
-            kFirstFrameWork + ((now - kFirstFrameWork) / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs;
-        for (; now < end; now += 2000) tick();
-    }
-    void missBeacon(bool missSeal) {
-        const auto lattice = kFirstFrameWork + ((now - kFirstFrameWork) / kAdaptivePeriodUs) *
-            kAdaptivePeriodUs + kBeaconSealLeadUs;
-        if (missSeal) gatewayResumeAt = lattice + kBeaconLaunchUs;
-        else {
-            for (; now < lattice; now += 2000) tick();
-            gatewayResumeAt = lattice + kBeaconLaunchUs;
-        }
-        frame();
-    }
-    void frames(unsigned count) {
-        for (unsigned i = 0; i < count; ++i) {
-            if (!client.payload.pending()) submit();
-            frame();
-        }
-    }
-    bool sentAt(uint8_t sf) const {
-        return std::find(clientDataSf.begin(), clientDataSf.end(), sf) != clientDataSf.end();
-    }
-    // Runs at most limit frames and stops in the tick where the first Client
-    // starts DATA at sf, before that frame's feedback.
-    bool untilClientSends(uint8_t sf, unsigned limit) {
-        const auto end = (now / kAdaptivePeriodUs + limit) * kAdaptivePeriodUs;
-        for (bool boundary = true; now < end; now += 2000, boundary = now % kAdaptivePeriodUs == 0) {
-            if (boundary && !client.payload.pending()) submit();
-            const auto sent = clientDataSf.size();
-            tick();
-            if (clientDataSf.size() > sent && clientDataSf.back() == sf) {
-                now += 2000;
-                return true;
-            }
-        }
-        return false;
-    }
-    unsigned outputCount(const char* text) const {
-        unsigned count = 0;
-        for (auto at = output.find(text); at != std::string::npos; at = output.find(text, at + 1)) ++count;
-        return count;
-    }
-};
-
-void secure_exchange_and_retry_reuse_ciphertext() {
-    Network net;
-    net.losePrimary = true;
-    net.submit();
-    net.frame();
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-    TEST_ASSERT_EQUAL_UINT(2, net.dataAttempts);
-    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-    TEST_ASSERT_EQUAL_UINT(kHeaderSize + kPayloadPrefix + 4 + tagBytes, net.data.length);
-    TEST_ASSERT_NOT_EQUAL(0, std::memcmp(net.data.bytes + kHeaderSize + kPayloadPrefix, "\x42\x61\x74\x61", 4));
-}
-
-// A Gateway whose airtime budget cannot hold a whole frame sends no Beacon,
-// and starts again once the budget returns. It reserves the worst case of a
-// Beacon, a Grant and four bitmaps for its largest group.
-void gateway_without_airtime_defers_the_beacon() {
-    Network net;
-    net.gateway.radio.admitFrames = false;
-    net.submit();
-    net.frame();
-    TEST_ASSERT_EQUAL_UINT(0, net.gateway.radio.successfulTxStarts);
-    TEST_ASSERT_EQUAL_UINT(0, net.client.radio.successfulTxStarts);
-    TEST_ASSERT_TRUE(net.gateway.radio.frameReservations > 0);
-    TEST_ASSERT_EQUAL_UINT64(gatewayFrameTxUs(1), net.gateway.radio.lastReservedTxUs);
-    TEST_ASSERT_TRUE(net.gateway.link.telemetry().airtimeDeferrals > 0);
-    TEST_ASSERT_TRUE(net.client.payload.pending());
-    net.gateway.radio.admitFrames = true;
-    for (unsigned i = 0; i < 4 && !net.deliveries; ++i) net.frame();
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-}
-
-void asymmetric_loss_keeps_other_client_and_never_invents_an_ack() {
-    for (const auto type : {MessageType::BEACON, MessageType::SLOT_GRANT, MessageType::ACK_BITMAP,
-                            MessageType::PAYLOAD_REQUEST, MessageType::DATA}) {
-        Network net(2);
-        net.otherClients[0] = std::make_unique<Peer>(3, nullptr, nullptr, 2);
-        if (type == MessageType::PAYLOAD_REQUEST || type == MessageType::DATA)
-            net.dropFromFirstClient = type;
-        else net.dropForFirstClient = type;
-        net.submit();
-        net.submit(*net.otherClients[0]);
-        net.frame();
-        TEST_ASSERT_EQUAL_UINT(1, net.deliveriesByClient[1]);
-        TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.otherClients[0]->payload.result()));
-        TEST_ASSERT_EQUAL_UINT(type == MessageType::ACK_BITMAP ? 1 : 0, net.deliveriesByClient[0]);
-        TEST_ASSERT_NOT_EQUAL(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-        net.dropForFirstClient = net.dropFromFirstClient = MessageType::NONE;
-        if (!net.client.payload.pending()) net.submit();
-        net.frame();
-        TEST_ASSERT_EQUAL_UINT(type == MessageType::ACK_BITMAP ? 2 : 1, net.deliveriesByClient[0]);
-        TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-    }
-}
-
-// A Client whose budget cannot hold a Request and four DATA attempts at the
-// highest DATA SF withholds its Request and keeps the sample queued.
-void client_without_airtime_withholds_its_request() {
-    Network net;
-    net.client.radio.admitFrames = false;
-    net.submit();
-    for (unsigned i = 0; i < 4; ++i) net.frame();  // The first Beacon follows the 15.16 s start wait.
-    TEST_ASSERT_TRUE(net.gateway.radio.successfulTxStarts > 0);
-    TEST_ASSERT_EQUAL_UINT(0, net.client.radio.successfulTxStarts);
-    TEST_ASSERT_EQUAL_UINT(0, net.deliveries);
-    TEST_ASSERT_TRUE(net.client.payload.pending());
-    TEST_ASSERT_EQUAL_UINT64(clientFrameTxUs(4), net.client.radio.lastReservedTxUs);
-    TEST_ASSERT_EQUAL_INT(int(ClientScheduleIssue::AIRTIME_WAIT), int(net.client.link.telemetry().clientIssue));
-    net.client.radio.admitFrames = true;
-    for (unsigned i = 0; i < 4 && !net.deliveries; ++i) net.frame();
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-}
-
-void measured_signing_delay_allows_signed_control_and_retries() {
-    for (const auto delay : {uint32_t(121595), signingBudgetUs}) {
-        Network net;
-        net.signingDelay = delay;
-        net.verificationDelay = verificationBudgetUs;
-        net.losePrimary = true;
-        net.submit();
-        net.frame();
-        TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-        TEST_ASSERT_EQUAL_UINT(2, net.dataAttempts);
-        TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-        TEST_ASSERT_EQUAL_UINT(0, net.gateway.link.telemetry().cryptoLate);
-        TEST_ASSERT_EQUAL_UINT(net.signingDelay, net.gateway.link.telemetry().worstCryptoTxUs);
-        TEST_ASSERT_EQUAL_UINT(net.verificationDelay, net.client.link.telemetry().worstCryptoRxUs);
-    }
-}
-
-void signed_retry_grant_recovers_from_failed_primary_launch() {
-    Network net;
-    net.failPrimaryLaunch = true;
-    net.submit();
-    net.frame();
-    TEST_ASSERT_EQUAL_UINT(1, net.client.link.telemetry().radioErrors);
-    TEST_ASSERT_EQUAL_UINT(1, net.client.link.telemetry().retries);
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-}
-
-void signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall() {
-    Network net;
-    net.stallAcrossFirstFeedback = true;
-    net.submit();
-    const uint64_t limit = net.now + kAdaptivePeriodUs;
-    for (; net.now < limit && net.client.link.telemetry().bitmap.round == 0; net.now += 2000)
-        net.tick();
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-    TEST_ASSERT_EQUAL_UINT(1, net.client.link.telemetry().bitmap.round);
-    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-}
-
-void secure_continuous_reports_resume_after_beacon_blackout() {
-    Network net;
-    net.sampleBytes = 32;
-    net.signingDelay = signingBudgetUs;
-    net.verificationDelay = verificationBudgetUs;
-    for (unsigned i = 0; i < 4; ++i) {
-        net.submit();
-        net.frame();
-        TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-    }
-    net.submit();
-    net.tamper = MessageType::BEACON;
-    for (unsigned i = 0; i < 3; ++i) net.frame();
-    TEST_ASSERT_EQUAL_UINT(4, net.deliveries);
-    TEST_ASSERT_TRUE(net.client.payload.pending());
-    net.tamper = MessageType::NONE;
-    net.frame();
-    TEST_ASSERT_EQUAL_UINT(5, net.deliveries);
-    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-    for (unsigned i = 0; i < 4; ++i) {
-        net.submit();
-        net.frame();
-        TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-    }
-    TEST_ASSERT_EQUAL_UINT(9, net.deliveries);
-}
-
-void eight_secure_clients_continue_through_grant_and_bitmap_loss() {
-    Network net(kMaxClients);
-    for (size_t i = 0; i < net.otherClients.size(); ++i)
-        net.otherClients[i] = std::make_unique<Peer>(uint16_t(i + 3), nullptr, nullptr, kMaxClients);
-    net.sampleBytes = 32;
-    net.signingDelay = signingBudgetUs;
-    net.verificationDelay = verificationBudgetUs;
-    std::array<unsigned, kMaxClients> confirmed{};
-    std::array<unsigned, kMaxClients> beforeLoss{};
-    const auto service = [&](Peer& peer) {
-        if (!peer.payload.pending()) net.submit(peer);
-    };
-    const auto countAccepted = [&confirmed](const Peer& peer) {
-        if (peer.payload.result() == PayloadResult::ACCEPTED) ++confirmed[peer.device.nodeId - 2];
-    };
-    for (unsigned frame = 0; frame < 48; ++frame) {
-        if (frame == 12) {
-            beforeLoss = confirmed;
-            net.dropForFirstClient = MessageType::SLOT_GRANT;
-        }
-        if (frame == 18) net.dropForFirstClient = MessageType::ACK_BITMAP;
-        if (frame == 24) net.dropForFirstClient = MessageType::NONE;
-        service(net.client);
-        for (auto& peer : net.otherClients) service(*peer);
-        const auto firstClientConfirmations = confirmed[0];
-        const auto firstClientDeliveries = net.deliveriesByClient[0];
-        net.frame();
-        countAccepted(net.client);
-        for (auto& peer : net.otherClients) countAccepted(*peer);
-        if (frame >= 12 && frame < 24) TEST_ASSERT_EQUAL_UINT(firstClientConfirmations, confirmed[0]);
-        if (frame >= 12 && frame < 18) TEST_ASSERT_EQUAL_UINT(firstClientDeliveries, net.deliveriesByClient[0]);
-        if (frame == 23) {
-            for (size_t i = 1; i < confirmed.size(); ++i)
-                TEST_ASSERT_GREATER_THAN_UINT(beforeLoss[i], confirmed[i]);
-        }
-    }
-    TEST_ASSERT_GREATER_OR_EQUAL_UINT(8, confirmed[0]);
-    TEST_ASSERT_GREATER_THAN_UINT(confirmed[0], net.deliveriesByClient[0]);
-    for (size_t i = 1; i < confirmed.size(); ++i) {
-        TEST_ASSERT_GREATER_OR_EQUAL_UINT(12, confirmed[i]);
-        TEST_ASSERT_EQUAL_UINT(confirmed[i], net.deliveriesByClient[i]);
-        TEST_ASSERT_EQUAL_UINT(0, net.otherClients[i - 1]->radio.contractViolations);
-    }
-    TEST_ASSERT_EQUAL_UINT(0, net.gateway.radio.contractViolations);
-    TEST_ASSERT_EQUAL_UINT(0, net.client.radio.contractViolations);
-}
-void altered_beacon_request_grant_ack_and_data_are_rejected() {
-    for (auto type : {MessageType::BEACON, MessageType::PAYLOAD_REQUEST, MessageType::SLOT_GRANT,
-                      MessageType::DATA, MessageType::ACK_BITMAP}) {
-        Network net;
-        net.tamper = type;
-        net.submit();
-        net.frame();
-        if (type == MessageType::BEACON) TEST_ASSERT_EQUAL_UINT(0, net.client.link.telemetry().frame);
-        if (type == MessageType::ACK_BITMAP) TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-        else TEST_ASSERT_EQUAL_UINT(0, net.deliveries);
-        TEST_ASSERT_NOT_EQUAL(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-        TEST_ASSERT_GREATER_THAN_UINT(0, net.client.link.telemetry().authDrops + net.gateway.link.telemetry().authDrops);
-    }
-}
-
 void failed_read_and_invalid_provisioning_keep_radio_off() {
     for (auto fault : {0, 1, 2, 3, 4}) {
         Storage storage(config(1));
@@ -759,6 +303,7 @@ void serial_probe_requires_a_provisioned_client_and_preserves_pending_payload() 
         FakeRadioHardware radio;
         FirmwareRuntime runtime(storage, radio, nullptr, nullptr, nullptr, entropy);
         runtime.setup();
+        for (unsigned i = 0; i < 100; ++i) runtime.loop();
         constexpr char commands[] = "probe\nprobe\nstatus\n";
         TEST_ASSERT_TRUE(Serial.inject(commands, sizeof(commands) - 1));
         for (unsigned i = 0; i < 100; ++i) runtime.loop();
@@ -810,674 +355,14 @@ void secure_logs_carry_no_payload_or_credential_bytes() {
         TEST_ASSERT_TRUE(Serial.output.find("event=STATUS") != std::string::npos);
         assertNoSecrets(Serial.output);
     }
-    Network net;
-    net.keepOutput = true;
-    net.losePrimary = true;
-    net.submit();
-    net.frame();
-    net.frames(2);
-    TEST_ASSERT_EQUAL_UINT(3, net.deliveries);
-    TEST_ASSERT_EQUAL_UINT(3, net.outputCount("event=V3_LINK_SAMPLE"));
-    TEST_ASSERT_GREATER_THAN_UINT(0, net.outputCount("event=V3_DATA_RX"));
-    assertNoSecrets(net.output);
-}
-
-void default_secure_client_requests_32_bytes_without_serial_input() {
-    Network net;
-    net.frame();
-    for (bool useProductionDefault : {true, false}) {
-        Serial.reset();
-        host_clock::set(0);
-        // The factory default workload, or an application that has not
-        // submitted a sample yet.
-        const auto workload = useProductionDefault ? kDefaultWorkload : Workload::APPLICATION;
-        const bool synthetic = workload == Workload::SYNTHETIC;
-        Storage storage(config(2, workload));
-        FakeRadioHardware radio;
-        FirmwareRuntime runtime(storage, radio, nullptr, nullptr, nullptr, entropy);
-        runtime.setup();
-        runtime.loop();
-        TEST_ASSERT_GREATER_THAN_UINT(0, radio.count(HardwareCall::START_RX));
-        TEST_ASSERT_EQUAL_UINT(0, radio.count(HardwareCall::START_TX));
-
-        const auto beaconAt = beaconAir(1);
-        host_clock::set(beaconAt);
-        std::memcpy(radio.rxBytes, net.beacon.bytes, net.beacon.length);
-        radio.packetLength = net.beacon.length;
-        radio.signal(radio_irq::rxDone);
-        runtime.loop();
-        radio.signal(0, false);
-        host_clock::set(beaconAt + requestStart(0));
-        runtime.loop();
-
-        TEST_ASSERT_EQUAL_UINT(synthetic ? 1 : 0, radio.count(HardwareCall::START_TX));
-        if (synthetic) {
-            TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::PAYLOAD_REQUEST), radio.txBytes[3]);
-            TEST_ASSERT_EQUAL_UINT8(kSyntheticSampleBytes, radio.txBytes[kHeaderSize + 4]);
-        }
-    }
-}
-
-// ERR-093. A validated Request shows that the Client is active. Grants that
-// the Gateway itself fails to send must not age the session into the idle
-// reset, which would discard an unconfirmed SF9 trial and restart at SF7.
-void gateway_grant_failures_keep_an_active_clients_sf_trial() {
-    Network net;
-    net.clientMinSf = 9;
-    // Weak at SF7 and SF8, enough for SF9. With ADAPTIVE_LORA_REQUEST_SF_START
-    // that margin would open the session at SF9, so leave it out to keep the climb.
-    net.requestSnr = kAdrParams.requestStart ? kAdrMissingSnr : -11.0f;
-    for (unsigned i = 0; i < 12 && !net.sentAt(8); ++i) net.frames(1);
-    TEST_ASSERT_TRUE_MESSAGE(net.sentAt(8), "The search did not reach an SF8 trial");
-    TEST_ASSERT_FALSE(net.sentAt(9));
-    TEST_ASSERT_EQUAL_UINT(0, net.deliveries);
-    const auto before = net.clientDataSf.size();
-    net.skipGrants = kAdrParams.idleFrames - 1;
-    net.frames(kAdrParams.idleFrames - 1);
-    TEST_ASSERT_EQUAL_UINT(0, net.skipGrants);
-    TEST_ASSERT_EQUAL_UINT(before, net.clientDataSf.size());
-    net.frames(1);
-    TEST_ASSERT_GREATER_THAN_UINT(before, net.clientDataSf.size());
-    for (size_t i = before; i < net.clientDataSf.size(); ++i)
-        TEST_ASSERT_EQUAL_UINT8_MESSAGE(9, net.clientDataSf[i], "The Gateway restarted the search below SF9");
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-    net.frames(3);
-    TEST_ASSERT_EQUAL_UINT(4, net.deliveries);
-    TEST_ASSERT_EQUAL_UINT8(9, net.client.link.telemetry().confirmedDataSf);
-}
-
-// ERR-095. A new Client that needs SF10 misses its first SF10 Grant, and the
-// Gateway cannot tell a lost Grant from lost DATA. The Request margin still
-// supports SF10 and no lower SF ever delivered, so the trial continues and
-// the next frame delivers at SF10 instead of returning to SF7 (ADR-060).
-void missed_sf10_grant_keeps_a_fresh_sessions_trial() {
-    Network net;
-    net.clientMinSf = 10;
-    net.requestSnr = -12.0f;  // Weak below SF9, enough for SF10.
-    for (unsigned i = 0; i < 12 && !net.sentAt(9); ++i) net.frames(1);
-    TEST_ASSERT_TRUE_MESSAGE(net.sentAt(9), "The search did not reach an SF9 trial");
-    TEST_ASSERT_FALSE(net.sentAt(10));
-    const auto before = net.clientDataSf.size();
-    net.dropGrants = 1;
-    net.frames(1);
-    TEST_ASSERT_EQUAL_UINT(0, net.dropGrants);
-    TEST_ASSERT_EQUAL_UINT(before, net.clientDataSf.size());
-    net.frames(1);
-    TEST_ASSERT_GREATER_THAN_UINT(before, net.clientDataSf.size());
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(10, net.clientDataSf[before], "The trial rolled back after one missed Grant");
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-    net.frames(2);
-    TEST_ASSERT_EQUAL_UINT(3, net.deliveries);
-    TEST_ASSERT_EQUAL_UINT8(10, net.client.link.telemetry().confirmedDataSf);
-}
-
-// ERR-102, fixed by ADR-070. A Client at SF10 sends its Request at SF10,
-// so it keeps its slot when SF9 no longer reaches the Gateway.
-void sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway() {
-    Network net;
-    net.clientMinSf = 10;
-    net.requestSnr = -12.0f;  // Weak below SF9, enough for SF10.
-    for (unsigned i = 0; i < 16 && net.client.link.telemetry().confirmedDataSf != 10; ++i) net.frames(1);
-    TEST_ASSERT_EQUAL_UINT8(10, net.client.link.telemetry().confirmedDataSf);
-    TEST_ASSERT_EQUAL_UINT8(9, net.clientRequestSf.front());
-    net.requestMinSf = 10;
-    const auto delivered = net.deliveries;
-    const auto requests = net.clientRequestSf.size();
-    net.frames(4);
-    TEST_ASSERT_EQUAL_UINT(delivered + 4, net.deliveries);
-    for (size_t i = requests; i < net.clientRequestSf.size(); ++i) TEST_ASSERT_EQUAL_UINT8(10, net.clientRequestSf[i]);
-    TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, get8Roster(net.beacon));
-}
-
-// ERR-102. A Client whose uplink needs SF10 from its first Request cannot
-// reach the Gateway at SF9. After two silent turns its position gets an
-// SF10 Request slot; a Request that arrives there keeps the slot while the
-// SF policy climbs to SF10, so the Client delivers.
-void client_beyond_sf9_uplink_joins_through_an_sf10_request_slot() {
-    Network net;
-    net.clientMinSf = 10;
-    net.requestMinSf = 10;
-    net.requestSnr = -12.0f;
-    net.keepOutput = true;
-    for (unsigned i = 0; i < 12 && !net.deliveries; ++i) net.frames(1);
-    TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(0, net.deliveries, "A Client beyond the SF9 uplink never joined");
-    TEST_ASSERT_EQUAL_UINT8(9, net.clientRequestSf.front());
-    TEST_ASSERT_EQUAL_UINT8(10, net.clientRequestSf.back());
-    TEST_ASSERT_EQUAL_UINT8(10, net.clientDataSf.back());
-    TEST_ASSERT_TRUE(net.output.find("event=REQUEST_SF,") != std::string::npos);
-    TEST_ASSERT_TRUE(net.output.find(",sf=10,hold_turns=8") != std::string::npos);
-    net.frames(4);
-    TEST_ASSERT_TRUE(net.deliveries >= 4);
-}
-
-// ERR-117, ADR-078. Once its Request is heard only in the boosted SF10 slot,
-// a Client that never delivered sends SF10 DATA next instead of climbing
-// through SF8 and SF9, one missed turn each.
-void fresh_client_heard_in_a_boosted_slot_skips_the_climb() {
-    Network net;
-    net.clientMinSf = 10;
-    net.requestMinSf = 10;
-    net.requestSnr = -12.0f;
-    unsigned frames = 0;
-    for (; frames < 12 && !net.deliveries; ++frames) net.frames(1);
-    TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(0, net.deliveries, "A Client beyond the SF9 uplink never joined");
-    for (const auto sf : net.clientDataSf)
-        TEST_ASSERT_TRUE_MESSAGE(sf == kBaseSf || sf == phy::maxDataSf, "The session climbed through SF8 or SF9");
-    TEST_ASSERT_EQUAL_UINT8(10, net.clientDataSf.back());
-    std::printf("BOOSTED_JOIN,frames=%u,data_attempt_sfs=%u\n", frames, unsigned(net.clientDataSf.size()));
-    TEST_ASSERT_TRUE_MESSAGE(frames <= 4, "The boosted Client took more than four frames to deliver");
-}
-
-// ERR-121. A Client that only had no sample also gets the boosted SF10
-// Request slot (ADR-070). When its Request arrives there with a margin
-// that an SF9 Request slot would have carried, the position was idle, not
-// out of reach, and its session keeps SF7 instead of an SF10 trial.
-void idle_client_with_a_strong_request_keeps_its_sf() {
-    Network net;
-    net.requestSnr = 0.0f;  // Far above the SF9 Request floor.
-    for (unsigned i = 0; i < 4; ++i) net.frame();  // No sample: the position goes silent.
-    net.submit();
-    for (unsigned i = 0; i < 4 && !net.deliveries; ++i) net.frame();
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-    TEST_ASSERT_FALSE(net.clientRequestSf.empty());
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(phy::maxDataSf, net.clientRequestSf.front(), "The idle position had no boost");
-    TEST_ASSERT_FALSE(net.clientDataSf.empty());
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(kBaseSf, net.clientDataSf.front(), "An idle Client started an SF10 trial");
-}
-
-void missed_beacon_launch_does_not_spend_request_hold() {
-    Network net;
-    net.requestSnr = 0.0f;
-    for (unsigned i = 0; i < kRequestBoostTurns; ++i) net.frame();
-    net.frames(1);
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-    TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, get8Roster(net.beacon));
-    const auto before = get32(net.beacon.bytes + 16);
-    for (unsigned i = 0; i < kRequestBoostHold; ++i) net.missBeacon(false);
-    net.missBeacon(true);
-    TEST_ASSERT_EQUAL_UINT32(before, get32(net.beacon.bytes + 16));
-    net.frame();
-    TEST_ASSERT_EQUAL_UINT32(before + kRequestBoostHold + 2, get32(net.beacon.bytes + 16));
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(phy::maxDataSf, get8Roster(net.beacon),
-                                   "Unlaunched Beacons spent the SF10 Request hold");
-}
-
-void only_on_time_beacon_completions_age_a_silent_position() {
-    Network net;
-    net.beaconCompletionDelay = kControlRxLateUs;
-    for (unsigned i = 0; i < kRequestBoostTurns + 1; ++i) {
-        net.frame();
-        TEST_ASSERT_EQUAL_UINT8(kControlSf, get8Roster(net.beacon));
-    }
-    net.beaconCompletionDelay = 0;
-    for (unsigned i = 0; i < kRequestBoostTurns; ++i) {
-        net.frame();
-        TEST_ASSERT_EQUAL_UINT8(kControlSf, get8Roster(net.beacon));
-    }
-    net.frame();
-    TEST_ASSERT_EQUAL_UINT8(phy::maxDataSf, get8Roster(net.beacon));
-}
-
-// ERR-095. With ADAPTIVE_LORA_REQUEST_SF_START the first DATA of a session
-// uses the lowest SF that the Request margin supports. By default the
-// session starts at SF7 and climbs one SF per opportunity.
-void first_data_sf_follows_the_request_start_option() {
-    Network net;
-    net.clientMinSf = 9;
-    net.requestSnr = -11.0f;  // Weak at SF7 and SF8, enough for SF9.
-    net.frames(1);
-    TEST_ASSERT_FALSE(net.clientDataSf.empty());
-    TEST_ASSERT_EQUAL_UINT8(kAdrParams.requestStart ? 9 : kBaseSf, net.clientDataSf.front());
-    TEST_ASSERT_EQUAL_UINT(kAdrParams.requestStart ? 1 : 0, net.deliveries);
-}
-
-// H11. A Client that confirmed SF9 and then went silent past the idle
-// limit returns at SF9 from the remembered delivery, without a Request SNR
-// to help and without climbing from SF7 again.
-void returning_client_resumes_its_confirmed_sf_after_an_outage() {
-    Network net;
-    net.clientMinSf = 9;
-    net.requestSnr = -11.0f;  // Weak at SF7 and SF8, enough for SF9.
-    for (unsigned i = 0; i < 10 && net.deliveries < 3; ++i) net.frames(1);
-    TEST_ASSERT_EQUAL_UINT(3, net.deliveries);
-    TEST_ASSERT_EQUAL_UINT8(9, net.client.link.telemetry().confirmedDataSf);
-    const auto delivered = net.deliveries;
-    net.requestSnr = kAdrMissingSnr;
-    net.clientOutOfRange = true;
-    net.frames(kAdrParams.idleFrames + 2);
-    net.clientOutOfRange = false;
-    const auto before = net.clientDataSf.size();
-    for (unsigned i = 0; i < 6 && net.clientDataSf.size() == before; ++i) net.frames(1);
-    TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(before, net.clientDataSf.size(), "The Client did not return");
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(9, net.clientDataSf[before], "The returning Client restarted below SF9");
-    net.frames(1);
-    TEST_ASSERT_GREATER_THAN_UINT(delivered, net.deliveries);
-}
-
-// H11. A new Client with a strong Request margin that misses its first
-// Grant stays at SF7: one random loss is not evidence of a weak link.
-void strong_client_keeps_sf7_after_a_lost_first_grant() {
-    Network net;
-    net.requestSnr = -2.0f;  // 5.5 dB above the SF7 threshold.
-    net.dropGrants = 1;
-    for (unsigned i = 0; i < 6 && net.dropGrants; ++i) net.frames(1);
-    TEST_ASSERT_EQUAL_UINT(0, net.dropGrants);
-    net.frames(3);
-    TEST_ASSERT_FALSE(net.clientDataSf.empty());
-    for (const auto sf : net.clientDataSf) TEST_ASSERT_EQUAL_UINT8(kBaseSf, sf);
-    TEST_ASSERT_GREATER_THAN_UINT(1, net.deliveries);
-}
-
-// ERR-095. A new Client whose Request margin at SF7 is thin, but whose DATA
-// needs SF8, climbs after one miss and delivers at the next opportunity.
-void fresh_client_with_a_thin_margin_climbs_after_one_miss() {
-    Network net;
-    net.clientMinSf = 8;
-    net.requestSnr = -7.0f;  // 0.5 dB above the SF7 threshold: the start stays at SF7.
-    for (unsigned i = 0; i < 6 && net.clientDataSf.empty(); ++i) net.frames(1);
-    TEST_ASSERT_FALSE(net.clientDataSf.empty());
-    for (const auto sf : net.clientDataSf) TEST_ASSERT_EQUAL_UINT8(kBaseSf, sf);  // Primary and retries.
-    TEST_ASSERT_EQUAL_UINT(0, net.deliveries);
-    const auto before = net.clientDataSf.size();
-    net.frames(1);
-    TEST_ASSERT_GREATER_THAN_UINT(before, net.clientDataSf.size());
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(8, net.clientDataSf[before], "The fresh Client waited for a second miss");
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-}
-
-// H11. The Gateway loop stalls after its Grant and misses the retune for the
-// Client's primary DATA slot. The retry round delivers, but the Gateway never
-// listened in the primary slot, so the frame is no evidence of RF loss and
-// must not move the SF. Under LEGACY two rescued frames in three would climb.
-void gateway_stall_across_a_primary_slot_does_not_train_adr() {
-    Network net;
-    net.frames(4);
-    TEST_ASSERT_EQUAL_UINT(4, net.deliveries);
-    const auto retries = net.gateway.link.telemetry().retries;
-    const unsigned stalls = kAdrParams.legacyWindow;
-    net.keepOutput = true;
-    net.stallPrimaryRx = stalls;
-    net.frames(stalls);
-    TEST_ASSERT_EQUAL_UINT(0, net.stallPrimaryRx);
-    TEST_ASSERT_EQUAL_UINT(4 + stalls, net.deliveries);
-    TEST_ASSERT_EQUAL_UINT_MESSAGE(retries + stalls, net.gateway.link.telemetry().retries,
-                                   "Each stalled frame should deliver in a retry round");
-    const auto keptSf7 = [&net] {
-        for (const auto sf : net.clientDataSf) TEST_ASSERT_EQUAL_UINT8_MESSAGE(kBaseSf, sf, "A Gateway stall moved the SF");
-    };
-    keptSf7();
-    TEST_ASSERT_EQUAL_UINT(stalls, net.outputCount("adr=rx_window_unobserved,timing=invalid"));
-    net.keepOutput = false;
-    net.frames(2);
-    TEST_ASSERT_EQUAL_UINT(6 + stalls, net.deliveries);
-    keptSf7();
-}
-
-// Confirms SF8 for a Client that cannot reach the Gateway at SF7, then
-// raises the margin until the Gateway grants an SF7 trial. Returns in the
-// tick where the first SF7 DATA starts.
-void startSf7TrialFromConfirmedSf8(Network& net) {
-    net.clientMinSf = 8;
-    net.requestSnr = -9.0f;  // 1.5 dB short of SF7, 1 dB above SF8.
-    net.dataSnr = -6.0f;     // Below the LEGACY threshold for an SF7 trial.
-    for (unsigned i = 0; i < 12 && net.deliveries < unsigned(kAdrParams.confirmations) + 1; ++i) net.frames(1);
-    TEST_ASSERT_EQUAL_UINT8(8, net.client.link.telemetry().confirmedDataSf);
-    TEST_ASSERT_FALSE(net.sentAt(9));
-    net.clientMinSf = kBaseSf;
-    net.requestSnr = 0.0f;
-    net.dataSnr = 5.0f;
-    TEST_ASSERT_TRUE_MESSAGE(net.untilClientSends(kBaseSf, kAdrParams.firstBeforeProbe + kAdrParams.confirmations + 6),
-                             "The Gateway did not try SF7");
-}
-
-// H11. The Gateway accepts the SF7 DATA of a lower-SF trial, but no ACK
-// bitmap reaches the Client, so its Requests never report a receipt for SF7.
-// The trial ends at its receipt limit and the Client returns to SF8, the SF
-// it still holds as confirmed. No frame is lost on the way.
-void lower_sf_trial_expires_without_a_receipt() {
-    Network net;
-    startSf7TrialFromConfirmedSf8(net);
-    net.dropForFirstClient = MessageType::ACK_BITMAP;
-    const auto delivered = net.deliveries;
-    net.frame();
-    unsigned frames = 1;
-    for (; frames <= kAdrParams.probeReceiptLimit + 1u && net.clientDataSf.back() != 8; ++frames) net.frames(1);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(8, net.clientDataSf.back(), "The SF7 trial outlived its receipt limit");
-    TEST_ASSERT_EQUAL_UINT(delivered + frames, net.deliveries);
-    TEST_ASSERT_EQUAL_UINT8(8, net.client.link.telemetry().confirmedDataSf);
-    net.dropForFirstClient = MessageType::NONE;
-    const auto rolledBack = net.clientDataSf.size() - 1;
-    net.frames(2);
-    TEST_ASSERT_EQUAL_UINT(delivered + frames + 2, net.deliveries);
-    TEST_ASSERT_EQUAL_UINT8(8, net.client.link.telemetry().confirmedDataSf);
-    for (size_t i = rolledBack; i < net.clientDataSf.size(); ++i)
-        TEST_ASSERT_EQUAL_UINT8_MESSAGE(8, net.clientDataSf[i], "The Gateway retried SF7 inside the rollback hold");
-}
-
-void missed_beacon_launch_does_not_age_an_sf_trial() {
-    Network net;
-    startSf7TrialFromConfirmedSf8(net);
-    net.dropForFirstClient = MessageType::ACK_BITMAP;
-    net.frame();
-    net.keepOutput = true;
-    const auto before = get32(net.beacon.bytes + 16);
-    net.missBeacon(false);
-    net.missBeacon(true);
-    TEST_ASSERT_EQUAL_UINT32(before, get32(net.beacon.bytes + 16));
-    // Keep Requests valid so idle recovery does not reset ADR. A missed
-    // Grant gives ADR no observation, leaving only the opportunity deadline.
-    net.skipGrants = kAdrParams.probeReceiptLimit - 1;
-    net.frames(kAdrParams.probeReceiptLimit - 1);
-    TEST_ASSERT_EQUAL_UINT(0, net.skipGrants);
-    TEST_ASSERT_EQUAL_UINT32(before + kAdrParams.probeReceiptLimit + 1, get32(net.beacon.bytes + 16));
-    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, net.outputCount("result=expired"), "An unaired turn aged the SF trial");
-    net.frames(1);
-    TEST_ASSERT_EQUAL_UINT(1, net.outputCount("result=expired"));
-    TEST_ASSERT_EQUAL_UINT8(8, net.clientDataSf.back());
-}
-
-// H11. The Client confirms one SF7 frame of a lower-SF trial, then fades
-// below SF7 reach and loses contact. A short outage leaves the trial open,
-// so at most one frame after the return is lost before the rollback. An
-// outage past the idle limit resumes at the confirmed SF8 directly.
-void outage_during_a_downshift_trial_returns_to_the_previous_sf() {
-    for (const unsigned outage : {unsigned(kAdrParams.idleFrames) - 2u, unsigned(kAdrParams.idleFrames) + 1u}) {
-        Network net;
-        startSf7TrialFromConfirmedSf8(net);
-        net.frame();
-        TEST_ASSERT_EQUAL_UINT8(kBaseSf, net.client.link.telemetry().confirmedDataSf);
-        net.clientOutOfRange = true;
-        net.clientMinSf = 8;
-        net.requestSnr = -9.0f;
-        net.dataSnr = -6.0f;
-        net.frames(outage);
-        net.clientOutOfRange = false;
-        const auto delivered = net.deliveries;
-        const auto before = net.clientDataSf.size();
-        for (unsigned i = 0; i < 6 && net.clientDataSf.size() == before; ++i) net.frames(1);
-        TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(before, net.clientDataSf.size(), "The Client did not return");
-        const bool longOutage = outage >= kAdrParams.idleFrames;
-        if (net.deliveries == delivered) {
-            TEST_ASSERT_FALSE_MESSAGE(longOutage, "The Client did not resume at its confirmed SF8");
-            net.frames(1);
-        }
-        TEST_ASSERT_EQUAL_UINT(delivered + 1, net.deliveries);
-        TEST_ASSERT_EQUAL_UINT8(8, net.clientDataSf.back());
-        if (longOutage) TEST_ASSERT_EQUAL_UINT8(8, net.clientDataSf[before]);
-        net.frames(2);
-        TEST_ASSERT_EQUAL_UINT(delivered + 3, net.deliveries);
-        TEST_ASSERT_EQUAL_UINT8(8, net.client.link.telemetry().confirmedDataSf);
-    }
-}
-
-void secure_display_distinguishes_beacon_sync_and_exchange_age() {
-    DisplaySnapshot snapshot;
-    snapshot.config = config(2);
-    snapshot.link.frame = 6;
-    TEST_ASSERT_EQUAL_STRING("SYNC LAST WAIT", formatOledStatus(snapshot, 0).rows[2]);
-
-    auto& telemetry = snapshot.link;
-    telemetry.peer = {true, true, 1, 1000, -90, 5};
-    telemetry.peerPeriodUs = kAdaptivePeriodUs;
-    const uint64_t staleAt = telemetry.peer.atUs + 2 * uint64_t(kAdaptivePeriodUs);
-    TEST_ASSERT_EQUAL_STRING("SYNC LAST ONLINE", formatOledStatus(snapshot, staleAt - 1).rows[2]);
-    telemetry.clientIssue = ClientScheduleIssue::GROUP_WAIT;
-    auto screen = formatOledStatus(snapshot, staleAt);
-    TEST_ASSERT_EQUAL_STRING("CLIENT 2 GROUP WAIT", screen.rows[1]);
-    TEST_ASSERT_EQUAL_STRING("SYNC LAST STALE", screen.rows[2]);
-
-    snapshot.searchingForBeacon = true;
-    TEST_ASSERT_EQUAL_STRING("SEARCH LAST STALE", formatOledStatus(snapshot, staleAt).rows[2]);
-}
-
-void old_grant_cannot_activate_a_restarted_client() {
-    Network net;
-    net.submit();
-    net.frame();
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-    Peer restarted(2);
-    uint8_t bytes[4]{0x42};
-    restarted.payload.submit(bytes, sizeof(bytes));
-    host_clock::set(0);
-    restarted.link.update(0, {});
-    const auto beaconAt = beaconAir(1);
-    host_clock::set(beaconAt);
-    restarted.link.update(beaconAt, restarted.radio.deliver(net.beacon));
-    const auto requestAt = beaconAt + requestStart(0);
-    host_clock::set(requestAt);
-    restarted.link.update(requestAt, {});
-    TEST_ASSERT_TRUE(restarted.radio.transmitting());
-    const auto reqDone = requestAt + requestAir();
-    host_clock::set(reqDone);
-    restarted.link.update(reqDone, restarted.radio.completeTx());
-    const auto grantAt = beaconAt + grantStart(1) + grantAir(1);
-    host_clock::set(grantAt);
-    restarted.link.update(grantAt, restarted.radio.deliver(net.grant));
-    TEST_ASSERT_EQUAL_UINT(1, restarted.link.telemetry().authDrops);
-    TEST_ASSERT_FALSE(restarted.link.telemetry().peer.seen);
-    TEST_ASSERT_EQUAL_UINT(1, restarted.radio.successfulTxStarts);
-}
-
-void wire_shape_and_gateway_restart_reject_old_requests() {
-    Network net;
-    net.submit();
-    net.frame();
-    const Roster group{kAdaptivePeriodUs, 1, {{2, 32}}};
-    Frame decoded;
-    uint8_t auxiliary[challengeBytes]{};
-    TEST_ASSERT_TRUE(net.gateway.security.open(net.request.bytes, net.request.length, group, 0, decoded, auxiliary));
-    TEST_ASSERT_FALSE(net.gateway.security.open(net.request.bytes, net.request.length - 1, group, 0, decoded, auxiliary));
-    const uint8_t original = net.request.bytes[2];
-    net.request.bytes[2] = 6;
-    TEST_ASSERT_FALSE(net.gateway.security.open(net.request.bytes, net.request.length, group, 0, decoded, auxiliary));
-    net.request.bytes[2] = original;
-    TEST_ASSERT_EQUAL_UINT16(kScheduleVersion, get16(net.request.bytes + 24));
-    put16(net.request.bytes + 24, 1);
-    TEST_ASSERT_EQUAL_INT(int(CodecResult::RESERVED),
-        int(decode(net.request.bytes, kHeaderSize + kRequestSize, 1, 1, decoded)));
-    put16(net.request.bytes + 24, kScheduleVersion);
-    net.request.bytes[12] ^= 1;
-    TEST_ASSERT_FALSE(net.gateway.security.open(net.request.bytes, net.request.length, group, 0, decoded, auxiliary));
-    net.request.bytes[12] ^= 1;
-    Peer restarted(1);
-    TEST_ASSERT_NOT_EQUAL(0, restarted.security.newBoot(0));
-    TEST_ASSERT_FALSE(restarted.security.open(net.request.bytes, net.request.length, group, 0, decoded, auxiliary));
-}
-
-void data_rejects_each_altered_byte_and_all_short_lengths() {
-    Network net;
-    net.submit();
-    net.frame();
-    const Roster group{kAdaptivePeriodUs, 1, {{2, 32}}};
-    Frame decoded;
-    uint8_t auxiliary[challengeBytes]{};
-    TEST_ASSERT_TRUE(net.gateway.security.open(net.data.bytes, net.data.length, group, 0, decoded, auxiliary));
-    for (size_t size = 0; size < net.data.length; ++size)
-        TEST_ASSERT_FALSE(net.gateway.security.open(net.data.bytes, size, group, 0, decoded, auxiliary));
-    for (size_t i = 0; i < net.data.length; ++i) {
-        net.data.bytes[i] ^= 1;
-        TEST_ASSERT_FALSE(net.gateway.security.open(net.data.bytes, net.data.length, group, 0, decoded, auxiliary));
-        net.data.bytes[i] ^= 1;
-    }
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-}
-
-void restored_credentials_negotiate_fresh_keys_after_both_reboot() {
-    Network before;
-    before.submit();
-    before.frame();
-    Network after; // Same persisted provisioning, new entropy for each role.
-    after.submit();
-    after.frame();
-    TEST_ASSERT_EQUAL_UINT(1, before.deliveries);
-    TEST_ASSERT_EQUAL_UINT(1, after.deliveries);
-    const Roster group{kAdaptivePeriodUs, 1, {{2, 32}}};
-    Frame decoded;
-    uint8_t auxiliary[challengeBytes]{};
-    TEST_ASSERT_FALSE(after.gateway.security.open(before.data.bytes, before.data.length, group, 0, decoded, auxiliary));
-    TEST_ASSERT_NOT_EQUAL(0, std::memcmp(before.data.bytes + kHeaderSize, after.data.bytes + kHeaderSize,
-                                         before.data.length - kHeaderSize));
-}
-
-void tentative_epoch_does_not_clear_confirmed_delivery() {
-    Network previous;
-    previous.submit();
-    previous.frame();
-    Network current;
-    current.submit();
-    current.frame();
-    TEST_ASSERT_EQUAL_UINT(1, current.deliveries);
-    const auto confirmed = current.client.link.telemetry();
-    TEST_ASSERT_TRUE(confirmed.peer.seen);
-    // The Client confirmed frame F, whose Beacon started at lattice point F.
-    // A Beacon of another session is tentative once the confirmed one has
-    // been silent for a period and a guard.
-    const uint32_t confirmedFrame = get32(current.beacon.bytes + 16);
-    const uint64_t latticeF = kAdaptivePeriodUs + kSlotGuardUs + uint64_t(confirmedFrame - 1) * kAdaptivePeriodUs;
-    const auto air = beaconAir(1);
-    const auto later = latticeF + air + kAdaptivePeriodUs + kSlotGuardUs + 2000;
-    TEST_ASSERT_TRUE(later >= current.now);
-    host_clock::set(later);
-    current.client.link.update(later, current.client.radio.deliver(previous.beacon));
-    const auto tentative = current.client.link.telemetry();
-    TEST_ASSERT_TRUE(tentative.peer.seen);
-    TEST_ASSERT_EQUAL_UINT64(confirmed.peer.atUs, tentative.peer.atUs);
-    TEST_ASSERT_EQUAL_UINT8(confirmed.confirmedDataSf, tentative.confirmedDataSf);
-
-    const Roster group{kAdaptivePeriodUs, 1, {{2, 32}}};
-    Frame live;
-    TEST_ASSERT_EQUAL_INT(int(CodecResult::OK),
-        int(decode(current.beacon.bytes, kHeaderSize + current.beacon.bytes[26], 1, 2, live)));
-    // The confirmed session returns with frame F + 2 on its lattice.
-    live.frameId += 2;
-    CapturedPacket packet;
-    TEST_ASSERT_TRUE(current.gateway.security.seal(live, group, 0, packet.bytes, packet.length));
-    const auto restoredAt = latticeF + 2 * kAdaptivePeriodUs + air;
-    host_clock::set(restoredAt);
-    current.client.link.update(restoredAt, current.client.radio.deliver(packet));
-    TEST_ASSERT_EQUAL_UINT(live.frameId, current.client.link.telemetry().frame);
-    TEST_ASSERT_EQUAL_UINT64(confirmed.peer.atUs, current.client.link.telemetry().peer.atUs);
-}
-
-void wrong_and_revoked_client_credentials_are_rejected() {
-    Network net;
-    net.submit();
-    net.frame();
-    const Roster group{kAdaptivePeriodUs, 1, {{2, 32}}};
-    Storage wrong(config(2));
-    wrong.record[28 + publicKeyBytes] ^= 1;
-    SecureLink other;
-    TEST_ASSERT_NULL(other.load(wrong, config(2), entropy));
-    Frame frame;
-    uint8_t auxiliary[challengeBytes]{};
-    TEST_ASSERT_TRUE(other.open(net.beacon.bytes, net.beacon.length, group, 0, frame, auxiliary));
-    other.acceptBeacon(auxiliary, frame.frameId);
-    TEST_ASSERT_TRUE(net.gateway.security.open(net.request.bytes, net.request.length, group, 0, frame, auxiliary));
-    CapturedPacket wrongRequest;
-    TEST_ASSERT_TRUE(other.seal(frame, group, 0, wrongRequest.bytes, wrongRequest.length));
-    TEST_ASSERT_FALSE(net.gateway.security.open(wrongRequest.bytes, wrongRequest.length, group, 0, frame, auxiliary));
-
-    Storage revoked(config(1), 2);
-    std::memset(revoked.record + 28 + privateKeyBytes, 0, keyBytes);
-    SecureLink gatewayWithRevocation;
-    TEST_ASSERT_NULL(gatewayWithRevocation.load(revoked, config(1), entropy));
-    TEST_ASSERT_NOT_EQUAL(0, gatewayWithRevocation.newBoot(0));
-    TEST_ASSERT_FALSE(gatewayWithRevocation.open(net.request.bytes, net.request.length, group, 0, frame, auxiliary));
-}
-
-void last_registered_client_waits_and_delivers_on_its_group() {
-    Network net(kPopulationLimit, 129);
-    const uint64_t firstBeacon = net.now;
-    net.submit();
-    net.frame();
-    TEST_ASSERT_TRUE(net.client.payload.pending());
-    TEST_ASSERT_EQUAL_UINT(0, net.client.radio.successfulTxStarts);
-    uint8_t profiles[kPopulationLimit];
-    std::fill_n(profiles, kPopulationLimit, kBaseSf);
-    Rotation schedule{kPopulationLimit};
-    uint64_t end = firstBeacon;
-    do {
-        TEST_ASSERT_GREATER_THAN_UINT(0, schedule.select(1, 32, profiles).count);
-        end += kAdaptivePeriodUs;
-    } while (schedule.next);
-    for (; net.now < end; net.now += 2000) net.tick();
-    TEST_ASSERT_EQUAL_UINT(1, net.deliveries);
-    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(net.client.payload.result()));
-}
-
-void missed_crypto_deadline_does_not_start_radio_tx() {
-    Peer gateway(1);
-    host_clock::set(0);
-    gateway.link.update(0, {}); // Start the session and retune to control SF.
-    const uint64_t firstBeacon = kAdaptivePeriodUs + kSlotGuardUs;  // Quiet period after a new session.
-    host_clock::set(firstBeacon);
-    host_clock::delayAfterNextRead(kControlLaunchUs);
-    gateway.link.update(firstBeacon, {});
-    TEST_ASSERT_EQUAL_UINT(0, gateway.radio.successfulTxStarts);
-    TEST_ASSERT_EQUAL_UINT(1, gateway.link.telemetry().cryptoLate);
-}
-
-void secure_reservation_matches_the_published_model() {
-    // tools/model_multiclient.py computes these values from the published v7 terms.
-    Plan plan;
-    plan.count = 3;
-    for (uint8_t i = 0; i < plan.count; ++i) plan.slots[i] = {1, 32, kBaseSf};
-    TEST_ASSERT_EQUAL_UINT32(13648288, reservationUs(plan) + kAdaptiveTailUs);
-    plan.count = 4;
-    plan.slots[3] = {1, 32, kBaseSf};
-    TEST_ASSERT_EQUAL_UINT32(15597216, reservationUs(plan) + kAdaptiveTailUs);
-    Plan single;
-    single.count = 1;
-    single.slots[0] = {1, 32, phy::maxDataSf};
-    // An SF10 Client sends its Request at SF10 (ADR-070).
-    TEST_ASSERT_EQUAL_UINT32(12994464, reservationUs(single) + kAdaptiveTailUs);
-}
-
-void single_client_closed_form_matches_reservation() {
-    // The rotating build asserts that this value fits a frame at the largest size and SF.
-    const uint8_t sizes[] = {0, 1, 8, 32, kMaxData};
-    for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf) {
-        for (const auto bytes : sizes) {
-            Plan plan;
-            plan.count = 1;
-            plan.slots[0] = {1, bytes, sf};
-            TEST_ASSERT_EQUAL_UINT32(reservationUs(plan), singleReservationUs(bytes, sf));
-        }
-    }
-    TEST_ASSERT_TRUE(singleReservationUs(kMaxData, phy::maxDataSf) + kAdaptiveTailUs <= kAdaptivePeriodUs);
-}
-
-void capacity_accounts_for_each_secure_frame_and_guard() {
-    for (uint16_t count : {1, 4, 8, 16, 32, 63, 64, 70, 84, 96, 128}) {
-        for (uint8_t profile = kBaseSf; profile <= phy::maxDataSf + 1; ++profile) {
-            std::array<uint8_t, kPopulationLimit> profiles;
-            for (uint16_t i = 0; i < profiles.size(); ++i) {
-                profiles[i] = profile <= phy::maxDataSf ? profile :
-                    static_cast<uint8_t>(kBaseSf + i % (phy::maxDataSf - kBaseSf + 1));
-            }
-            Rotation rotation{count};
-            unsigned groups = 0, visits = 0;
-            do {
-                const auto roster = rotation.select(1, 32, profiles.data());
-                TEST_ASSERT_TRUE(roster.valid(1));
-                Plan ceiling;
-                ceiling.count = roster.count;
-                for (uint8_t i = 0; i < roster.count; ++i) {
-                    TEST_ASSERT_EQUAL_UINT16(visits + 2, roster.nodes[i].id);
-                    ceiling.slots[i] = {1, 32, profiles[visits++]};
-                }
-                TEST_ASSERT_TRUE(ceiling.matches(roster));
-                TEST_ASSERT_LESS_OR_EQUAL_UINT(maxPacket, kHeaderSize + grantBytes(roster.count) +
-                                               roster.count * echoBytes + signatureBytes);
-                ++groups;
-            } while (rotation.next);
-            TEST_ASSERT_EQUAL_UINT(count, visits);
-            std::printf("SECURE_CAPACITY,n=%u,", unsigned(count));
-            if (profile <= phy::maxDataSf) std::printf("sf=%u,", unsigned(profile));
-            else std::printf("profile=mixed,");
-            std::printf("sweep_s=%lu\n", static_cast<unsigned long>(groups) * kAdaptivePeriodUs / 1000000u);
-        }
-    }
+    LinkPair pair(1, nullptr, nullptr);
+    std::string output;
+    pair.serialCapture = [&](size_t, const std::string& line) { output += line; };
+    const uint8_t sample[] = {'B','a','t','a'};
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(pair.client().port->submit(sample, sizeof(sample))));
+    pair.runFrames(4);
+    TEST_ASSERT_TRUE(output.find("event=V8_DATA_RX") != std::string::npos);
+    assertNoSecrets(output);
 }
 
 void radio_stages_secure_packet_and_propagates_bounded_launch_failure() {
@@ -1521,10 +406,10 @@ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
         const uint64_t firstBeacon = kAdaptivePeriodUs + kSlotGuardUs;  // Quiet period after a new session.
         // The Gateway signs the Beacon ahead of its lattice point (ADR-069),
         // then prepares the radio at the lattice point.
-        host_clock::set(firstBeacon - kBeaconSealLeadUs);
+        host_clock::set(firstBeacon - beacon_frame::kPrepareUs - kRetuneLeadUs);
         gateway.update(host_clock::value(), {});
         TEST_ASSERT_EQUAL_UINT(0, calls.calls[host_adapter::TX]);
-        calls.delayUs[slowCall] = kControlLaunchUs;
+        calls.delayUs[slowCall] = kBeaconLaunchUs;
         host_clock::set(firstBeacon);
         gateway.update(firstBeacon, {});
         TEST_ASSERT_EQUAL_UINT(slowCall == host_adapter::TX ? 1 : 0, calls.calls[host_adapter::TX]);
@@ -1532,7 +417,7 @@ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
         TEST_ASSERT_TRUE(driver.receiving());
 
         calls.delayUs[slowCall] = 0;
-        host_clock::set(firstBeacon + kAdaptivePeriodUs - kBeaconSealLeadUs);
+        host_clock::set(firstBeacon + kAdaptivePeriodUs - beacon_frame::kPrepareUs - kRetuneLeadUs);
         gateway.update(host_clock::value(), {});
         host_clock::set(firstBeacon + kAdaptivePeriodUs);
         gateway.update(host_clock::value(), {});
@@ -1573,11 +458,11 @@ void scheduled_set_tx_does_not_request_radiolib_busy_wait() {
 }
 
 void randomized_secure_soak_keeps_slots_and_ack_meaning() {
-    const AdrRule rules[] = {AdrRule::LEGACY, AdrRule::MARGIN_EWMA, AdrRule::MARGIN_KALMAN};
+    const ScheduleMode modes[] = {ScheduleMode::ADAPTIVE, ScheduleMode::ROTATION};
     for (uint32_t seed = 21; seed <= 23; ++seed) {
         soak::Settings settings;
         settings.seed = seed;
-        settings.rule = rules[seed % 3];
+        settings.mode = modes[seed % 2];
         settings.clients = seed == 22 ? 8 : 12;
         settings.registered = seed == 22 ? 8 : 16;
         settings.frames = 60;
@@ -1586,11 +471,11 @@ void randomized_secure_soak_keeps_slots_and_ack_meaning() {
         network.report("secure");
         TEST_ASSERT_GREATER_THAN_UINT(0, network.deliveries());
     }
-    // Frequent resets exercise epoch changes, stale Grants and cached ciphertext.
+    // Frequent resets exercise epoch changes, stale Beacons and DATA identities.
     for (uint32_t seed = 121; seed <= 123; ++seed) {
         soak::Settings settings;
         settings.seed = seed;
-        settings.rule = rules[seed % 3];
+        settings.mode = modes[seed % 2];
         settings.clients = 8;
         settings.registered = 8;
         settings.frames = 60;
@@ -1608,56 +493,32 @@ void randomized_secure_soak_keeps_slots_and_ack_meaning() {
     }
 }
 
-namespace {
-// Frames in one v7 sweep of the full registry when every position needs one DATA SF.
-unsigned secureSweepFrames(uint8_t sf) {
-    std::array<uint8_t, kPopulationLimit> profiles;
-    profiles.fill(sf);
-    Rotation rotation{kPopulationLimit};
-    unsigned frames = 0;
-    do {
-        TEST_ASSERT_TRUE(rotation.select(1, kDefaultPayloadCeiling, profiles.data()).count);
-        ++frames;
-    } while (rotation.next);
-    return frames;
-}
-}
-
-// One Gateway with 128 provisioned Clients on an ideal channel. Signed
-// control, authenticated Requests and encrypted DATA serve every registry
-// position exactly once in one sweep. Every Client verifies every Beacon,
-// so this run is slow on the host. The rotating suite runs two sweeps.
-void full_secure_registry_serves_each_of_128_clients_once_per_sweep() {
+void full_secure_registry_serves_and_confirms_all_128_clients() {
     soak::Settings settings;
     settings.seed = 228;
-    settings.clients = kPopulationLimit;
-    settings.registered = kPopulationLimit;
+    settings.mode = ScheduleMode::ROTATION;
+    settings.clients = settings.registered = kPopulationLimit;
     settings.controlLossPerMille = settings.dataLossPerMille = 0;
     settings.stallPerMille = settings.refusePerMille = 0;
     settings.clientRebootPerMille = settings.gatewayRebootPerMille = 0;
     settings.mobilityPerMille = settings.outagePerMille = 0;
-    const unsigned sweep = secureSweepFrames(kBaseSf);
-    settings.frames = 1 + sweep;  // The quiet superframe after boot, then one sweep.
+    settings.frames = 72;
+    settings.tickUs = 10000;
     soak::Network network(settings);
     network.run();
     network.report("secure_128_ideal");
-    std::printf("SWEEP,profile=secure,clients=%u,sf=%u,frames=%u,seconds=%lu\n", unsigned(kPopulationLimit),
-                unsigned(kBaseSf), sweep, static_cast<unsigned long>(sweep) * kAdaptivePeriodUs / 1000000u);
-    TEST_ASSERT_EQUAL_UINT(kPopulationLimit, network.deliveries());
-    for (uint16_t i = 0; i < kPopulationLimit; ++i) {
-        const auto& client = network.client(i);
-        TEST_ASSERT_EQUAL_UINT_MESSAGE(1, network.deliveriesFrom(client.id), "Gateway deliveries per Client");
-        TEST_ASSERT_EQUAL_UINT_MESSAGE(1, client.accepted, "Client ACKs per Client");
-        TEST_ASSERT_EQUAL_UINT(0, client.missing + client.unknown);
-    }
+    TEST_ASSERT_EQUAL_UINT(0, network.clientsWithoutDelivery());
+    for (uint16_t i = 0; i < kPopulationLimit; ++i)
+        TEST_ASSERT_GREATER_THAN_UINT(0, network.client(i).accepted);
 }
 
-// The full v7 registry with loss, stalls, refusals, resets and changing
+// The full v8 registry with loss, stalls, refusals, resets and changing
 // links. Checks the calendar, authentication and ACK invariants.
 void randomized_128_client_secure_rotation_keeps_invariants() {
     soak::Settings settings;
     settings.seed = 231;
-    settings.rule = AdrRule::LEGACY;
+    settings.mode = ScheduleMode::ROTATION;
+    settings.tickUs = 10000;
     settings.clients = kPopulationLimit;
     settings.registered = kPopulationLimit;
     settings.frames = 60;
@@ -1669,19 +530,18 @@ void randomized_128_client_secure_rotation_keeps_invariants() {
 
 // Stationary Clients with fixed DATA SF floors drawn from a site survey
 // (55% SF7, 20% SF8, 17% SF9, 8% SF10), 4% control and 6% DATA loss and loop
-// stalls. The Request SNR in this model sits about one SF below the DATA
-// reach, and a v7 sweep of the mixed registry takes about 45-60 frames, so
-// each review is one sweep (ERR-095).
+// stalls. Each run observes first delivery separately at all four DATA SFs.
 struct FloorResult {
     unsigned clients[4]{};
     unsigned waiting[4]{};
     uint32_t latestFirst[4]{};  // Latest first delivery among Clients that delivered.
 };
 
-FloorResult stationarySweep(uint32_t seed, AdrRule rule, unsigned frames) {
+FloorResult stationarySweep(uint32_t seed, ScheduleMode mode, unsigned frames) {
     soak::Settings settings;
     settings.seed = seed;
-    settings.rule = rule;
+    settings.mode = mode;
+    settings.tickUs = 10000;
     settings.clients = kPopulationLimit;
     settings.registered = kPopulationLimit;
     settings.stationaryFloors = true;
@@ -1701,8 +561,8 @@ FloorResult stationarySweep(uint32_t seed, AdrRule rule, unsigned frames) {
         if (!network.firstDelivery(client.id, first)) ++result.waiting[floor];
         else result.latestFirst[floor] = std::max(result.latestFirst[floor], first + 1);
     }
-    std::printf("STATIONARY,seed=%lu,rule=%s,frames=%u,options=%s", static_cast<unsigned long>(seed),
-                adrRuleName(rule), frames, adrOptionsName());
+    std::printf("STATIONARY,seed=%lu,mode=%s,frames=%u", static_cast<unsigned long>(seed),
+                scheduleModeName(mode), frames);
     for (unsigned floor = 0; floor < 4; ++floor)
         std::printf(",sf%u=%u/%u/%lu", kBaseSf + floor, result.clients[floor], result.waiting[floor],
                     static_cast<unsigned long>(result.latestFirst[floor]));
@@ -1710,12 +570,10 @@ FloorResult stationarySweep(uint32_t seed, AdrRule rule, unsigned frames) {
     return result;
 }
 
-// ERR-095. With the budget hold and the one-miss climb of a fresh session,
-// every Client delivers within kStationaryFrames of the Gateway start,
-// including the Clients that need SF10.
-constexpr unsigned kStationaryFrames = 400;  // 100 min at 15 s per frame.
+// Each Client must deliver within kStationaryFrames, including SF10 Clients.
+constexpr unsigned kStationaryFrames = 144;  // 36 min at 15 s per frame.
 void stationary_128_client_registry_reaches_every_client() {
-    const auto result = stationarySweep(42, AdrRule::LEGACY, kStationaryFrames);
+    const auto result = stationarySweep(42, ScheduleMode::ADAPTIVE, kStationaryFrames);
     for (unsigned floor = 0; floor < 4; ++floor) {
         TEST_ASSERT_GREATER_THAN_UINT(0, result.clients[floor]);
         TEST_ASSERT_EQUAL_UINT_MESSAGE(0, result.waiting[floor], "A Client never delivered");
@@ -1723,8 +581,8 @@ void stationary_128_client_registry_reaches_every_client() {
 }
 
 #if defined(ADAPTIVE_LORA_LONG_SOAK)
-// Opt-in ERR-095 evidence: the stationary case over seeds 41-48 and two ADR
-// rules, printed per SF floor as clients/waiting/latest first-delivery frame.
+// Opt-in ERR-095 evidence: the stationary case over seeds 41-48 and both modes,
+// printed per SF floor as clients/waiting/latest first-delivery frame.
 // ADAPTIVE_LORA_LONG_SOAK=1 runs every seed, a value from 41 to 48 runs that
 // seed alone so the sweep can be split across processes. The opt-in build
 // runs only this case.
@@ -1735,8 +593,8 @@ void long_stationary_sweep_reaches_every_client() {
     const uint32_t last = ADAPTIVE_LORA_LONG_SOAK == 1 ? 48 : ADAPTIVE_LORA_LONG_SOAK;
     unsigned waiting = 0;
     for (uint32_t seed = first; seed <= last; ++seed) {
-        for (const auto rule : {AdrRule::LEGACY, AdrRule::MARGIN_KALMAN}) {
-            const auto result = stationarySweep(seed, rule, kStationaryFrames);
+        for (const auto mode : {ScheduleMode::ADAPTIVE, ScheduleMode::ROTATION}) {
+            const auto result = stationarySweep(seed, mode, kStationaryFrames);
             for (unsigned floor = 0; floor < 4; ++floor) waiting += result.waiting[floor];
         }
     }
@@ -1760,54 +618,15 @@ int main() {
     RUN_TEST(gateway_session_numbers_persist_and_fail_closed);
     RUN_TEST(client_session_floor_survives_a_reset);
     RUN_TEST(rfc5869_hkdf_known_answer);
-    RUN_TEST(secure_exchange_and_retry_reuse_ciphertext);
-    RUN_TEST(gateway_without_airtime_defers_the_beacon);
-    RUN_TEST(asymmetric_loss_keeps_other_client_and_never_invents_an_ack);
-    RUN_TEST(client_without_airtime_withholds_its_request);
-    RUN_TEST(measured_signing_delay_allows_signed_control_and_retries);
-    RUN_TEST(signed_retry_grant_recovers_from_failed_primary_launch);
-    RUN_TEST(signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall);
-    RUN_TEST(secure_continuous_reports_resume_after_beacon_blackout);
-    RUN_TEST(eight_secure_clients_continue_through_grant_and_bitmap_loss);
-    RUN_TEST(altered_beacon_request_grant_ack_and_data_are_rejected);
     RUN_TEST(failed_read_and_invalid_provisioning_keep_radio_off);
     RUN_TEST(serial_probe_requires_a_provisioned_client_and_preserves_pending_payload);
-    RUN_TEST(default_secure_client_requests_32_bytes_without_serial_input);
     RUN_TEST(secure_logs_carry_no_payload_or_credential_bytes);
-    RUN_TEST(secure_display_distinguishes_beacon_sync_and_exchange_age);
-    RUN_TEST(gateway_grant_failures_keep_an_active_clients_sf_trial);
-    RUN_TEST(missed_sf10_grant_keeps_a_fresh_sessions_trial);
-    RUN_TEST(first_data_sf_follows_the_request_start_option);
-    RUN_TEST(sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway);
-    RUN_TEST(client_beyond_sf9_uplink_joins_through_an_sf10_request_slot);
-    RUN_TEST(fresh_client_heard_in_a_boosted_slot_skips_the_climb);
-    RUN_TEST(idle_client_with_a_strong_request_keeps_its_sf);
-    RUN_TEST(missed_beacon_launch_does_not_spend_request_hold);
-    RUN_TEST(only_on_time_beacon_completions_age_a_silent_position);
-    RUN_TEST(returning_client_resumes_its_confirmed_sf_after_an_outage);
-    RUN_TEST(strong_client_keeps_sf7_after_a_lost_first_grant);
-    RUN_TEST(fresh_client_with_a_thin_margin_climbs_after_one_miss);
-    RUN_TEST(gateway_stall_across_a_primary_slot_does_not_train_adr);
-    RUN_TEST(lower_sf_trial_expires_without_a_receipt);
-    RUN_TEST(missed_beacon_launch_does_not_age_an_sf_trial);
-    RUN_TEST(outage_during_a_downshift_trial_returns_to_the_previous_sf);
-    RUN_TEST(old_grant_cannot_activate_a_restarted_client);
-    RUN_TEST(wire_shape_and_gateway_restart_reject_old_requests);
-    RUN_TEST(data_rejects_each_altered_byte_and_all_short_lengths);
-    RUN_TEST(restored_credentials_negotiate_fresh_keys_after_both_reboot);
-    RUN_TEST(tentative_epoch_does_not_clear_confirmed_delivery);
-    RUN_TEST(wrong_and_revoked_client_credentials_are_rejected);
-    RUN_TEST(last_registered_client_waits_and_delivers_on_its_group);
-    RUN_TEST(missed_crypto_deadline_does_not_start_radio_tx);
-    RUN_TEST(capacity_accounts_for_each_secure_frame_and_guard);
-    RUN_TEST(single_client_closed_form_matches_reservation);
-    RUN_TEST(secure_reservation_matches_the_published_model);
     RUN_TEST(radio_stages_secure_packet_and_propagates_bounded_launch_failure);
     RUN_TEST(secure_beacon_preparation_overrun_does_not_issue_set_tx);
     RUN_TEST(scheduled_set_tx_rechecks_deadline_after_rf_switch);
     RUN_TEST(scheduled_set_tx_does_not_request_radiolib_busy_wait);
     RUN_TEST(randomized_secure_soak_keeps_slots_and_ack_meaning);
-    RUN_TEST(full_secure_registry_serves_each_of_128_clients_once_per_sweep);
+    RUN_TEST(full_secure_registry_serves_and_confirms_all_128_clients);
     RUN_TEST(randomized_128_client_secure_rotation_keeps_invariants);
     RUN_TEST(stationary_128_client_registry_reaches_every_client);
     return UNITY_END();

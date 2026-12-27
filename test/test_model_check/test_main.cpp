@@ -8,7 +8,7 @@
 // - every accepted sample leaves through exactly one counter;
 // - depth stays within the policy bound, and a durable queue's store holds
 //   exactly the queued records;
-// - a Request-committed sample in the port never changes (ERR-109);
+// - a DATA-committed sample in the port never changes (ERR-109);
 // - another submitter's sample in the port is never replaced;
 // - LATEST_VALUE: after a pump an uncommitted queue sample in the port is the
 //   newest accepted value (ERR-109);
@@ -84,7 +84,7 @@ struct Run {
         const bool durable = c.settings.policy == QueuePolicy::STORE_AND_FORWARD;
         TEST_ASSERT_TRUE(queue.begin(c.settings, 32, 0x51, durable ? &store : nullptr));
     }
-    uint8_t portId() const { return PayloadPortTestAccess::bytes(port)[0]; }
+    uint8_t portId() const { return PayloadPortTestAccess::bytes(port)[kRecordHeaderBytes]; }
 
     void fail(const char* what) {
         char message[400];
@@ -155,14 +155,19 @@ struct Run {
                     acceptedId = portId();
                     acceptedForeign = acceptedId >= kForeign;
                 }
-                PayloadPortTestAccess::finish(port, result);
+                if (result == PayloadResult::MISSING || result == PayloadResult::UNKNOWN)
+                    PayloadPortTestAccess::attemptEnded(port, result);
+                else PayloadPortTestAccess::finish(port, result);
                 committed = false;
                 break;
             }
             case FOREIGN: {
                 if (port.pending()) return false;
                 const uint8_t id = nextForeign++;
-                check(port.submit(&id, 1) == SubmitResult::QUEUED, "a free port takes a foreign sample");
+                uint8_t sample[kRecordHeaderBytes + 1]{};
+                put32(sample, 0x55);
+                sample[kRecordHeaderBytes] = id;
+                check(port.submit(sample, sizeof(sample)) == SubmitResult::QUEUED, "a free port takes a foreign sample");
                 break;
             }
             default:

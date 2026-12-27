@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Join one capture directory into one CSV row per Client per Gateway frame.
+"""Join one capture directory into one CSV row for each DATA slot.
 
-Reads gateway.log and client*.log written by capture_bench.py. Gateway rows
-come from the session-tagged V3_LINK_SAMPLE. Client columns come from ADR_APPLY,
-V3_DATA_TX and V3_PAYLOAD_RESULT in the Client's own log. A Client value is
-"unknown" when that Client's log is missing or when its frame cannot be
-matched to exactly one Gateway session.
+Reads gateway.log and client*.log written by capture_bench.py. The Gateway
+columns come from V8_SLOT, which exists for every slot, and from V8_DATA_RX.
+The Client columns come from V8_DATA_TX and V8_ACK in the Client's own log.
+A Client value is "unknown" when no log of that Client covers the slot.
 """
 import argparse
 from collections import defaultdict
@@ -13,12 +12,12 @@ import csv
 from pathlib import Path
 import sys
 
-COLUMNS = ("run_id", "gateway_boot", "frame_id", "node_id", "client_boot", "grant_seen", "payload_bytes",
-           "data_sf", "first_tx", "first_received", "app_accepted", "client_ack", "attempts", "rssi_dbm",
-           "snr_db", "rx_us", "timing", "segment")
-ACK = {"accepted": "yes", "retry_exhausted_missing": "no", "retry_exhausted_unknown": "unknown"}
-SAMPLE_FIELDS = {"gateway_boot", "frame_id", "source_id", "client_boot", "payload_bytes", "sf", "outcome",
-                 "app", "rssi_dbm", "snr_db", "rx_us", "timing"}
+COLUMNS = ("run_id", "session", "frame_id", "slot", "slots", "node_id", "client_boot", "data_sf", "outcome",
+           "app_result", "client_tx", "client_ack", "fresh", "next_sample", "spare", "rssi_dbm", "snr_db", "segment")
+SLOT_FIELDS = {"session", "frame_id", "slot", "slots", "source_id", "client_boot", "sf", "outcome", "next", "spare",
+               "sweep", "snr", "confirmed", "fresh", "stream", "record"}
+CUT_LINE = ",capture=cut"  # capture_bench.py ends a line with it when the port closed in the middle.
+OUTCOMES = {"received", "silent", "not_heard"}
 
 
 def fields(line):
@@ -34,101 +33,82 @@ def fields(line):
 
 
 def gateway_rows(lines):
-    rows, seen, segments = [], set(), {}
+    """V8_SLOT rows, each with the V8_DATA_RX that its slot accepted."""
+    rows, seen, segments, received = [], set(), {}, None
     for line in lines:
-        if "event=V3_LINK_SAMPLE," in line:
-            f = fields(line.split("event=V3_LINK_SAMPLE,", 1)[1])
-            if not SAMPLE_FIELDS <= f.keys() or any(not f[key] for key in SAMPLE_FIELDS):
-                raise ValueError("incomplete V3_LINK_SAMPLE")
-            boot = f["gateway_boot"]
-            identity = (boot, f["frame_id"], f["source_id"])
+        if "event=V8_DATA_RX," in line:
+            received = fields(line)
+        elif "event=V8_SLOT," in line:
+            f = fields(line)
+            if not SLOT_FIELDS <= f.keys() or f["outcome"] not in OUTCOMES:
+                raise ValueError("incomplete V8_SLOT")
+            identity = (f["session"], f["frame_id"], f["slot"])
             if identity in seen:
-                raise ValueError("duplicate V3_LINK_SAMPLE identity")
+                raise ValueError("duplicate V8_SLOT")
             seen.add(identity)
-            segments.setdefault(boot, len(segments) + 1)
+            segments.setdefault(f["session"], len(segments) + 1)
+            f["rx"] = {}
+            if f["outcome"] == "received":
+                if (received is None or received["frame_id"] != f["frame_id"] or received["sequence"] != f["slot"]
+                        or received["source_id"] != f["source_id"]):
+                    raise ValueError("V8_SLOT without its V8_DATA_RX")
+                f["rx"] = received
+            received = None
             rows.append(f)
     return rows, segments
 
 
 def client_events(lines):
-    """Resolve untagged Grants against Client boot segments when possible."""
-    starts, results, grants = defaultdict(int), {}, defaultdict(set)
-    boots = defaultdict(set)
-    segment = 0
+    """Sent slots, ACK results and heard Beacons, all keyed by Gateway session."""
+    sent, acks, heard, session = set(), {}, set(), None
     for line in lines:
         if "event=BOOT," in line:
-            segment += 1
-        elif "event=ADR_APPLY," in line:
-            f = fields(line.split("event=ADR_APPLY,", 1)[1])
-            grants[(f.get("node_id"), f.get("frame_id"))].add(segment)
-            continue
-        if "event=V3_DATA_TX," not in line and "event=V3_PAYLOAD_RESULT," not in line:
-            continue
-        f = fields(line)
-        key = (f.get("node_id"), f.get("boot_id"), f.get("frame_id"))
-        if key[1] not in (None, "0"):
-            boots[(segment, key[0])].add(key[1])
-        if "event=V3_DATA_TX," in line and f.get("result") == "started":
-            starts[key] += 1
-        elif "event=V3_PAYLOAD_RESULT," in line:
-            results[key] = ACK.get(f.get("result"), "unknown")
-    resolved = defaultdict(set)
-    for key, segments in grants.items():
-        for observed in segments:
-            candidates = boots[(observed, key[0])]
-            if len(candidates) == 1:
-                resolved[key].update(candidates)
-            else:
-                resolved[key].add(None)
-    return starts, results, resolved
+            session = None
+        elif "event=V8_BEACON_RX," in line:
+            f = fields(line)
+            session = f["boot_id"]
+            heard.add((session, f["frame_id"], f["node_id"]))
+        elif "event=V8_DATA_TX," in line or "event=V8_ACK," in line:
+            f = fields(line)
+            key = (session, f["frame_id"], f["sequence"], f["node_id"], f["boot_id"])
+            if "event=V8_ACK," in line:
+                acks[key] = f["result"]
+            elif f["result"] == "started":
+                sent.add(key)
+    return sent, acks, heard
 
 
 def join(run_id, gateway_lines, client_logs):
     rows, segments = gateway_rows(gateway_lines)
-    starts, results, grants, client_boots = defaultdict(int), {}, defaultdict(set), set()
+    sent, acks, nodes = defaultdict(set), {}, set()
     for lines in client_logs:
-        s, r, g = client_events(lines)
-        for key, value in s.items():
-            starts[key] += value
-            client_boots.add(key[:2])
-        results.update(r)
-        client_boots.update(key[:2] for key in r)
-        for key, value in g.items():
-            grants[key].update(value)
-            client_boots.update((key[0], boot) for boot in value if boot is not None)
-    # A Client frame ID can repeat after a Gateway restart. Use Client values only for unique matches.
-    sessions = defaultdict(set)
-    grant_sessions = defaultdict(set)
-    for row in rows:
-        sessions[(row["source_id"], row["client_boot"], row["frame_id"])].add(row["gateway_boot"])
-        grant_sessions[(row["source_id"], row["frame_id"])].add(row["gateway_boot"])
+        s, a, h = client_events(lines)
+        for session, frame, slot, node, boot in s:
+            sent[(session, frame, slot, node)].add(boot)
+        acks.update(a)
+        nodes.update(node for *_, node in h)
     output = []
     for row in rows:
-        node, boot, frame = row["source_id"], row["client_boot"], row["frame_id"]
-        known = (node, boot) in client_boots and boot != "0" and len(sessions[(node, boot, frame)]) == 1
-        grant_known = known and len(grant_sessions[(node, frame)]) == 1
-        grant_boots = grants.get((node, frame), set())
-        grant = "unknown"
-        if grant_known:
-            if boot in grant_boots:
-                grant = "yes"
-            elif not grant_boots:
-                grant = "no"
-        attempts = starts.get((node, boot, frame), 0)
+        node, key = row["source_id"], (row["session"], row["frame_id"], row["slot"], row["source_id"])
+        boots = sent.get(key, set())
+        boot = row["client_boot"] if row["outcome"] == "received" else next(iter(boots)) if len(boots) == 1 else "unknown"
         output.append({
-            "run_id": run_id, "gateway_boot": row["gateway_boot"], "frame_id": frame, "node_id": node,
-            "client_boot": boot if boot != "0" else "unknown",
-            "grant_seen": grant,
-            "payload_bytes": row["payload_bytes"], "data_sf": row["sf"],
-            "first_tx": ("yes" if attempts else "no") if known else "unknown",
-            "first_received": "yes" if row["outcome"] == "first" else "no",
-            "app_accepted": "yes" if row["app"] == "accepted" else "no",
-            "client_ack": results.get((node, boot, frame), "unknown") if known else "unknown",
-            "attempts": str(attempts) if known else "unknown",
-            "rssi_dbm": row["rssi_dbm"], "snr_db": row["snr_db"], "rx_us": row["rx_us"],
-            "timing": row["timing"], "segment": str(segments[row["gateway_boot"]]),
+            "run_id": run_id, "session": row["session"], "frame_id": row["frame_id"], "slot": row["slot"],
+            "slots": row["slots"], "node_id": node, "client_boot": boot, "data_sf": row["sf"],
+            "outcome": row["outcome"], "app_result": row["rx"].get("result", "none"),
+            "client_tx": "unknown" if node not in nodes else "yes" if boots else "no",
+            "client_ack": acks.get((*key, boot), "none" if boots else "unknown" if node not in nodes else "no_data"),
+            "fresh": row["fresh"], "next_sample": row["next"], "spare": row["spare"],
+            "rssi_dbm": row["rx"].get("rssi_dbm", "N/A"), "snr_db": "N/A" if row["snr"] == "nan" else row["snr"],
+            "segment": str(segments[row["session"]]),
         })
     return output
+
+
+def complete_lines(path):
+    """Lines of a log. The capture can end, and a port can close, in the middle of a line."""
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+    return [line.rstrip("\r\n") for line in lines if line.endswith("\n") and not line.rstrip("\r\n").endswith(CUT_LINE)]
 
 
 def main(argv=None):
@@ -140,10 +120,9 @@ def main(argv=None):
     if not gateway.is_file():
         parser.exit(1, "The capture directory has no gateway.log.\n")
     clients = sorted(args.capture.glob("client*.log"))
-    read = lambda path: path.read_text(encoding="utf-8", errors="replace").splitlines()
     try:
-        rows = join(args.capture.name, read(gateway), [read(path) for path in clients])
-    except (OSError, ValueError) as error:
+        rows = join(args.capture.name, complete_lines(gateway), [complete_lines(path) for path in clients])
+    except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"Cannot join capture: {error}\n")
     try:
         with args.out.open("x", encoding="utf-8", newline="") as file:
@@ -152,7 +131,7 @@ def main(argv=None):
             writer.writerows(rows)
     except OSError as error:
         parser.exit(1, f"Cannot write {args.out}: {error}\n")
-    print(f"Joined {len(rows)} Client frames from {len(clients)} Client logs.", file=sys.stderr)
+    print(f"Joined {len(rows)} slots from {len(clients)} Client logs.", file=sys.stderr)
     return 0
 
 
