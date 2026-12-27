@@ -14,11 +14,11 @@ measurement on boards or in the field.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `9` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`, wire v9, commit `8b90f65`: 57,912 B static RAM, 472,972 B flash. Its log is not in the tree yet. |
-| Records of wire v9 | None in the tree yet. The next three rows are the last records of wire v8 and do not cover the present link code. |
-| Native tests, wire v8 | Commit `3bcaf78`, macOS arm64, with the 128-Client suite. Adaptive Mode 486/486. [Log](../../logs/test/iteration-089-check3-native.log) Rotation Mode 486/486. [Log](../../logs/test/iteration-089-check3-native-rotation.log) |
-| Sanitizers, wire v8 | Commit `29e44f1`, Adaptive Mode, address and undefined behavior: 468/468 without the 128-Client suite, then 18/18 with it. [Log](../../logs/test/iteration-089-check3-sanitizers.log) |
-| Python tests, wire v8 | Commit `66c787d`: 375/375. [Log](../../logs/test/iteration-089-check3-python.log) |
+| Records of wire v9 | None in the tree yet. The logs in the next four rows are the last ones of wire v8 and do not cover the present link code. |
+| Default image | `heltec_wifi_lora_32_V3_secure`, wire v8, commit `66c787d`: 51,960 B static RAM, 460,780 B flash. `heltec_rotation`: the same sizes. [Build](../../logs/build/iteration-089-check3-build.log) Wire v9, commit `8b90f65`: 57,912 B static RAM, 472,972 B flash, without a log in the tree. |
+| Native tests | Wire v8, commit `3bcaf78`, macOS arm64, with the 128-Client suite. Adaptive Mode 486/486. [Log](../../logs/test/iteration-089-check3-native.log) Rotation Mode 486/486. [Log](../../logs/test/iteration-089-check3-native-rotation.log) |
+| Sanitizers | Wire v8, commit `29e44f1`, Adaptive Mode, address and undefined behavior: 468/468 without the 128-Client suite, then 18/18 with it. [Log](../../logs/test/iteration-089-check3-sanitizers.log) |
+| Python tests | Wire v8, commit `66c787d`: 375/375. [Log](../../logs/test/iteration-089-check3-python.log) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->

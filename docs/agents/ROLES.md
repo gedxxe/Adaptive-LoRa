@@ -22,9 +22,9 @@ Only the supervisor edits `AGENTS.md`, `CLAUDE.md`, `docs/agents/`,
 
 | Changed part | Checks of the worker |
 |---|---|
-| `src/common/protocol/` | `test_beacon_frame`, `test_schedule_replay`, `test_wire_v8_pair`, `test_secure_link`, firmware build |
-| `src/app/multiclient_link.*`, `payload_port.h` | `test_wire_v8_pair`, `test_wire_v8_security`, `test_secure_link`, `test_delivery`, `test_runtime` |
-| Selection rule, SF rule and their models | `test_schedule_replay`, `test_wire_v8_pair`, `tools/test_v8_tables.py`, `tools/test_experiment_engine.py` |
+| `src/common/protocol/` | `test_beacon_frame`, `test_beacon_frame_v9`, `test_wire_v9_span`, `test_wire_v9_pair`, `test_secure_link`, `tools/test_model_span_frame.py`, firmware build |
+| `src/app/multiclient_link.*`, `payload_port.h` | `test_wire_v9_span`, `test_wire_v9_pair`, `test_wire_v9_security`, `test_virtual_bench`, `test_secure_link`, `test_delivery`, `test_runtime` |
+| Selection rule, SF rule and their models | `test_wire_v9_pair`, `test_virtual_bench`, `tools/test_v9_study.py`, `tools/test_experiment_engine.py` |
 | Security, provisioning, `partitions.csv` | `test_secure_link`, provisioning tests, firmware build |
 | Radio, runtime, NVS adapters | All native suites, firmware build |
 | `test/support/` | Every native suite that includes the changed file |
