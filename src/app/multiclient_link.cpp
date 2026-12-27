@@ -564,10 +564,10 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     const auto previous = identity_;
     const bool sameSession = previous.session == next.session;
     bool continuous = anchored_ && sameSession;
-    bool stale = next.session < security_.sessionFloor() || next.session < previous.session;
+    bool stale = next.session < security_.sessionFloor() || next.session < previous.session ||
+        (sameSession && next.frame <= previous.frame);
     uint64_t reference = start;
     if (continuous) {
-        stale = stale || next.frame <= previous.frame;
         if (!stale) {
             const auto gap = uint64_t(next.frame - previous.frame) * kAdaptivePeriodUs;
             const auto expected = anchorStart_ + gap;

@@ -46,6 +46,11 @@ public:
     void deliver(uint32_t frame, uint64_t start) {
         CapturedPacket packet;
         TEST_ASSERT_TRUE(pair.gateway().security->sealBeacon({session, frame}, {}, packet.bytes, packet.length));
+        last = packet;
+        receive(packet, start);
+    }
+
+    void receive(const CapturedPacket& packet, uint64_t start) {
         auto& client = pair.client();
         TEST_ASSERT_TRUE(client.radio.receiving());
         host_clock::set(start + airAtSf(packet.length, kControlSf));
@@ -54,6 +59,7 @@ public:
 
     LinkPair pair;
     uint32_t session;
+    CapturedPacket last;
 };
 
 void search_and_display_follow_an_observed_beacon_pace() {
@@ -105,6 +111,29 @@ void beacon_reference_tracks_drift_but_not_launch_jitter() {
     TEST_ASSERT_EQUAL_UINT64(start + kAdaptivePeriodUs, MulticlientLinkTestAccess::reference(link));
     late.deliver(3, start + 2 * kAdaptivePeriodUs);
     TEST_ASSERT_EQUAL_UINT32(3, link.telemetry().frame);
+}
+
+void beacon_order_survives_losing_the_radio_anchor() {
+    constexpr uint64_t start = kAdaptivePeriodUs;
+    for (const bool restart : {false, true}) {
+        BeaconClock clock;
+        auto& client = clock.pair.client();
+        clock.deliver(7, start);
+        const auto duplicate = clock.last;
+        uint64_t at = start + kBeaconAnchorLifetimeUs + 1000000;
+        if (restart) {
+            client.radio = FakeRadioTransport{};
+            client.link->radioRestarted();
+            at = start + 2 * kAdaptivePeriodUs;
+        }
+        host_clock::set(at);
+        client.link->update(at, {});
+        const auto authenticated = client.link->telemetry().authenticated;
+        clock.receive(duplicate, at + 1000);
+        TEST_ASSERT_EQUAL_UINT32(authenticated, client.link->telemetry().authenticated);
+        clock.deliver(8, at + kAdaptivePeriodUs);
+        TEST_ASSERT_EQUAL_UINT32(8, client.link->telemetry().frame);
+    }
 }
 
 void submit(PairNode& client, uint16_t number = 1) {
@@ -591,6 +620,7 @@ int main() {
     RUN_TEST(crc_failure_counts_as_an_unanswered_poll);
     RUN_TEST(unusable_packets_count_as_unanswered_polls);
     RUN_TEST(beacon_reference_tracks_drift_but_not_launch_jitter);
+    RUN_TEST(beacon_order_survives_losing_the_radio_anchor);
     RUN_TEST(client_airtime_refusal_preserves_sample_and_applies_sampler_hint);
     RUN_TEST(hint_counts_from_the_beacon_start);
     RUN_TEST(record_made_after_the_beacon_uses_its_slot);
