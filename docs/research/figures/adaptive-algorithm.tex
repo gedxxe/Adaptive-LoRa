@@ -45,7 +45,7 @@
   \Line{1}{Clients without an announcement by falling $I_i$ (7), each once}
   \Line{1}{Clients with older records, in turn}
   \Line{1}{silent Clients by falling $k-p_i$}
-  \Line{0}{sign and send $\Call{Beacon}(k,F,\mathcal S,\mathbf a,\mathcal E)$\quad(\textit{$\mathcal E$: tags of unconfirmed boots, as many as fit})}
+  \Line{0}{sign and send $\Call{Beacon}(k,F,\mathcal S,\mathbf a,\mathcal E)$\quad(\textit{$\mathcal E$: tags of at most six unconfirmed boots})}
   \Line{0}{\For each slot of $\mathcal S$ and each open slot in the span\Do}
   \Line{1}{\If authentic DATA of $i$ arrives\Then update $\bar y_i,b_i,d_i$ (Algorithm 3), $\eta_i$ and $c_i$ from the announcement}
   \Line{2}{\If the application accepts the record or knows it as a repeat\Then acknowledge it in $\mathbf a$}
@@ -81,11 +81,11 @@
 
 \begin{algorithm}{3}{SF of Client $i$ for its next slot}
   \Input{DATA with SNR $y$ at SF $s$, or no DATA; $M_i$ misses in a row while a sample was due}
-  \Step{$\delta^{+}=0.45$ dB if the span gave a slot to every Client with a due sample, else $0.1$ dB}
+  \Step{$\delta^{+}=0.45$ dB if every Client had a slot or $F>2$, else $0.1$ dB}
   \Line{0}{\If DATA arrived\Then}
   \Line{1}{$\bar y_i\gets\bar y_i+\alpha\,(y-\bar y_i)$}
   \Line{1}{\If the boot number did not change\Then$b_i\gets b_i+\delta^{+}\min(M_i,2)$\quad(\textit{due misses})}
-  \Line{1}{$b_i\gets\clip_{[-4,\,+8]\,\mathrm{dB}}(b_i-\delta^{-}),\quad M_i\gets0$}
+  \Line{1}{$b_i\gets\clip_{[-1,\,+8]\,\mathrm{dB}}(b_i-\delta^{-}),\quad M_i\gets0$}
   \Line{1}{$\hat s_i\gets$ lowest SF $\sigma$ with $\bar y_i-b_i\ge\Gamma_\sigma+h\,\mathbf 1[\sigma<s]$, else 10}
   \Line{0}{\If the Client is silent or was never heard\Then}
   \Line{1}{$s_i\gets10$ at every third attempt, else $\hat s_i$}

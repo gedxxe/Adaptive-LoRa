@@ -539,7 +539,7 @@ The Gateway chooses the SF of every table slot with Algorithm 3.
 $`\bar y_i`$ is the mean SNR of received DATA with weight $`\alpha=0.25`$,
 $`\Gamma_\sigma`$ the assumed threshold of SF $`\sigma`$ (−7.5, −10, −12.5 and
 −15 dB for SF7 to SF10), $`h=1.5`$ dB a margin before a lower SF, and $`b_i`$ the
-correction, limited by $`b_{\min}=-4`$ dB and $`b_{\max}=8`$ dB. Each received packet lowers
+correction, limited by $`b_{\min}=-1`$ dB and $`b_{\max}=8`$ dB. Each received packet lowers
 $`b_i`$ by $`\delta^{-}=0.05`$ dB. Unanswered polls
 raise it when a sample was due and the next DATA has the same boot number.
 That number rules out a reboot. Either the Beacon or the DATA may have
@@ -550,7 +550,9 @@ adaptation [38] and power control [20]. In the idealized balance without clippin
 $`\epsilon\delta^{+}=(1-\epsilon)\delta^{-}`$. In a full table
 $`\delta^{+}=0.1`$ dB gives $`\epsilon=1/3`$, because one SF more costs about 1.8
 times the airtime and would take slots from others. In a table that had room for
-every Client with a due sample $`\delta^{+}=0.45`$ dB gives $`\epsilon=0.1`$. A run
+every Client, and in every span longer than two frames, $`\delta^{+}=0.45`$ dB gives $`\epsilon=0.1`$: there
+a lost packet waits for the next Beacon, which costs more than the airtime of the next SF. For the same reason
+answers lower the thresholds by at most 1 dB. A run
 of more than two counts as two, so an outage moves the thresholds little and a Client
 whose link weakens for good still leaves a too low SF. During the
 outage the SF rises by one step for every two misses, and every third probe of a
@@ -721,7 +723,10 @@ The Client sends its newest record first and then the oldest one that is not on 
 Beacon, and each acknowledgment belongs to one attempt: a table slot, or the frame of an open one. The newest record
 keeps the data young and the others complete the history.
 
-@@QUEUE@@
+The stock firmware keeps eight records in flash. It removes a record only after its acknowledgment, all acknowledged ones
+in one write, and refuses a new sample while eight records wait. An application can choose a queue in RAM instead, which
+holds eight records and drops the oldest. After an outage the number of the newest record is far ahead of the older ones, so the
+Gateway keeps a second window of record numbers to recognize their repeats.
 
 - **Beacon.** An ECDSA P-256 signature covers the generation, the session
   number, the header and the body. A Client accepts a Beacon only if its session
@@ -738,7 +743,8 @@ keeps the data young and the others complete the history.
 - **First contact.** A new boot is confirmed when the Beacon repeats the first
   8 B of the tag that the Client sent. Before that an acknowledgment bit alone
   does not remove a record, because old Beacons could be replayed. Until the
-  confirmation the Client pauses longer after each attempt.
+  confirmation the Client pauses longer after each attempt, separately for table slots and open slots. A Beacon
+  carries up to six echoes.
 
 A Client sends its first DATA of a boot without proof that a live Gateway is present. A replayed Beacon can
 therefore trigger transmissions, which the pauses limit. [Threat
