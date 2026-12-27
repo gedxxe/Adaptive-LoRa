@@ -119,7 +119,10 @@ public:
         next_ = redrawn(0, next_);
     }
 
-    double alohaDelay() { return delay_.unit() * period_; }
+    double alohaDelay() {
+        const double limit = scenario_.alohaDelayMaxS == kNever ? period_ : scenario_.alohaDelayMaxS;
+        return delay_.unit() * limit;
+    }
 
 private:
     double periodAt(double now) const {
@@ -183,6 +186,12 @@ public:
         return false;
     }
 
+    double nextPowerLoss(double t) const {
+        const double removedAt = absentFrom_ > t ? absentFrom_ : kNever;
+        for (const auto& o : off_) if (o.first > t) return std::min(o.first, removedAt);
+        return removedAt;
+    }
+
     bool booting(double t) const {
         if (bootDelay_) for (const auto& o : off_) if (t >= o.second && t < o.second + bootDelay_) return true;
         return false;
@@ -199,11 +208,16 @@ public:
         }
         const bool blocked = t < blockUntil_ || (prolonged_ && t >= s.blockStartS && t - s.blockStartS < s.blockMeanS);
         margin_ = base_ - (bad_ ? s.gilbertDepth : 0) - (blocked ? s.blockDepth : 0);
-        if (absent(t) || booting(t)) margin_ = kAbsentSnr;
+        powered_ = !absent(t) && !booting(t);
+    }
+
+    double channelSnr(uint64_t seed, uint16_t client, uint32_t frame) const {
+        return margin_ + frameStream(seed, SHADOW, client, frame).normal();
     }
 
     double snr(uint64_t seed, uint16_t client, uint32_t frame) const {
-        return margin_ + frameStream(seed, SHADOW, client, frame).normal();
+        return powered_ ? channelSnr(seed, client, frame)
+                        : kAbsentSnr + frameStream(seed, SHADOW, client, frame).normal();
     }
 
 private:
@@ -213,7 +227,7 @@ private:
     Stream walk_, gilbert_, blockStarts_, blockTimes_;
     const double walkStep_;
     const bool prolonged_;
-    bool bad_ = false;
+    bool bad_ = false, powered_ = true;
     double nextBlock_ = kNever, blockUntil_ = 0, margin_ = 0, absentFrom_ = kNever, absentUntil_ = kNever;
 };
 

@@ -255,9 +255,8 @@ private:
         auto& anchor = node.anchor;
         if (client.anchored && micros(packet.end - anchor.acceptedAt) >= kBeaconAnchorLifetimeUs)
             rotateBoot(client, node.boot);
-        if (node.lastReset > packet.start || node.link.absent(packet.start) || node.link.absent(packet.end) ||
-            node.link.booting(packet.start) ||
-            !e_.control(p, lattice, node.link.snr(e_.seed, p, lattice), BEACON_RX, EXTRA_BEACON_LOSS)) return false;
+        if (node.lastReset > packet.start || node.radioStop(packet.start) <= packet.end ||
+            !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice), BEACON_RX, EXTRA_BEACON_LOSS)) return false;
         const auto session = e_.gatewayRestarts + 1;
         if (session < client.floor) return false;
         const bool continuous = client.anchored && anchor.session == session;
@@ -272,7 +271,9 @@ private:
         }
         anchor = {session, frame, packet.start, packet.end};
         client.anchored = true;
-        if (!continuous) return false;  // First heard Beacon supplies the time reference only.
+        // The fixed calendar needs only time. Wire v8 firmware waits for
+        // a second, continuous Beacon before it uses an announced slot.
+        if (!continuous) return fixed_;
         auto& attempt = client.attempt;
         if (!attempt.valid || !beacon.ackBack || frame - beacon.ackBack != attempt.frame || attempt.slot >= beacon.m ||
             !(beacon.bitmap & bf::slotBit(attempt.slot))) return true;
@@ -307,12 +308,6 @@ private:
         return std::abs(start - predicted) * kUsPerSecond <= beaconToleranceUs(gap);
     }
 
-    double offAt(const Node& node, double at) const {
-        if (node.link.absent(at) || node.link.booting(at)) return at;
-        for (const auto& off : node.link.off()) if (off.first > at) return std::min(off.first, node.nextReset);
-        return std::min(node.nextReset, e_.s.absentFromS > at && node.absent ? e_.s.absentFromS : kNever);
-    }
-
     void data(uint32_t lattice, uint32_t frame, const bf::Entry& entry, uint8_t slot, double start, double clockOffset, bool hears,
               double& radioFree, FrameStats& fs) {
         const auto p = entry.position;
@@ -332,7 +327,7 @@ private:
         if (!sample.serial || sample.bytes > entry.ceiling) return;
         const uint32_t air = bf::dataAir(sample.bytes, entry.sf);
         const bool measured = e_.measure.contains(at);
-        const double stop = std::min(offAt(node, at), e_.measure.end);
+        const double stop = std::min(node.radioStop(at), e_.measure.end);
         if (!node.air.reserveFrame(micros(at), air, bf::slotUs(entry), e_.s.txReserveUs)) return;
         if (measured) e_.stats.reservedUs += air;
         const auto packet = transmit(node.air, e_.measure, at, air, stop, node.stats.txSeconds, e_.s.txReserveUs);
@@ -363,7 +358,7 @@ private:
             if (measured) ++node.stats.sfChanges;
             node.stats.lastSfChange = at;
         }
-        const auto snr = node.link.snr(e_.seed, p, lattice);
+        const auto snr = node.link.channelSnr(e_.seed, p, lattice);
         if (!packet.complete || packet.end >= e_.nextGatewayRestart() ||
             micros(start) < micros(radioFree) ||
             !receiveWindow(micros(packet.end), micros(start), air) ||

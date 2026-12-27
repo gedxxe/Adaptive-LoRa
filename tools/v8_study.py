@@ -3,7 +3,7 @@
 """Held-out wire v8 MODEL study.
 
 Run with python -m tools.v8_study ENGINE --out DIRECTORY --jobs 4.
-Pair all arms by seed (9300 through 9339, 40 independent pairs per cell).
+Pair all arms by seed (9400 through 9439, 40 independent pairs per cell).
 The test mode uses only seeds 61 through 65. Simulate 72 h, or 168 h with
 a duty limit, and discard the first 20 %. The 17 development cells are
 on, half, weak, duty and duty-on at 16, 64 and 128 Clients plus 64-poisson
@@ -54,21 +54,40 @@ pooled age refutes it. For H6, either sign costing over 5 % refutes it.
 An interval entirely on the contradictory side of the margin flags such
 evidence. A family is also not supported if any adjusted test fails.
 
-This is the third version of the study. Results from versions one and two
-(seeds 9100–9139 and 9200–9239) were known when it was designed. The fixed
-calendar runs every 15 s with a valid time reference in all scenarios.
+This is the fourth version of the study. The results of versions one,
+two and three (seeds 9100–9139, 9200–9239 and 9300–9339) were known when
+it was designed. A review after version three found that ALOHA could
+transmit while a Client had no power, its random wait spanned a full reporting period,
+and Fixed TDMA skipped the first slot after establishing a valid time
+reference. The fourth engine suppresses ALOHA transmissions during
+outages or boot and caps packets at power loss, including in the v7
+baseline. The two fixed calendars can use the first accepted sync.
+The v8 firmware arms still need two consistent Beacons to send.
+
+The ALOHA delay bound is selected on test seeds 61–65 in 16-on, 64-on,
+128-on, 64-half and 128-duty-on, minimizing the geometric mean of
+age/period over the 25 runs. The original bounds were 0, 0.5, 2, 5 and
+15 s and each Client's full period. The extended sweep added 20, 30,
+45 and 60 s, all within the configured periods of 60 and 900 s.
+The selected bound is 20 s, with a geometric mean of 1.3507, 0.57 %
+below 15 s (1.3584). A full-period delay gave 1.7826.
+The held-out scenarios, hypotheses, margins and tests carry forward
+from version three.
+
+Version three corrected the earlier fixed calendar, which had required
+a Beacon before every DATA frame. The corrected calendar runs every 15 s
+with a valid time reference in all scenarios.
 An airtime-limited Client pauses after missing a scheduled sync until it
 receives another. This rule uses only the existing sync Beacon and the
 Client's own limit. In a development trace, continuing after missed syncs
 used the airtime budget sooner and produced longer delivery gaps. Without
 a limit, a Client can keep using a valid reference after a missed sync.
-Two-hour test runs, seeds 61–65, already found the free-running calendar
-younger than ADAPTIVE in all six 1 % cells, so H2 is expected to fail in
-its 1 % cells. FIFO numbering counts refusals as the firmware does,
-and v8 rejects undersized records. H1 now compares both earlier schedulers,
-H2 uses the corrected fixed calendar, and H5 reports the effect across all
-cells as well as its planned subsets. The margins and H3, H4 and H6 tests
-carry forward, with H4 using the corrected fixed calendar.
+Two-hour runs on seeds 61–65 before version three already found the
+free-running calendar younger than ADAPTIVE in all six 1 % cells.
+Version three updated FIFO numbering to count refusals and rejected
+undersized v8 records. H1 began comparing both earlier schedulers.
+H2 and H4 used the corrected fixed calendar, and H5 added descriptive
+results across all cells. The margins and H3, H4 and H6 tests carried forward.
 
 A review before the third run found that a Client could remain at a low SF
 after a persistent SNR drop. We compared correction floors of −1, −2, −3
@@ -97,7 +116,7 @@ if not __package__:
 
 from tools.experiments.stats import _regularized_beta, holm_bonferroni, mean_interval  # noqa: E402
 
-SEEDS = range(9300, 9340)
+SEEDS = range(9400, 9440)
 TEST_SEEDS = range(61, 66)
 HOURS = "hours=72\nwarmup_fraction=0.2\nperiod_mix=two_class:60:900:0.2\npower_detail=1\n"
 BLOCKAGE = "blockage=temporary:0.25:900:25\n"
@@ -134,7 +153,7 @@ V8 = "frame_format=v8\n"
 ARMS = {
     "v7-rotation": ("ROTATION", "LEGACY", ""),
     "v7-freshness": ("FRESHNESS", "LEGACY", ""),
-    "aloha": ("ALOHA", "FIXED_LINK", ""),
+    "aloha": ("ALOHA", "FIXED_LINK", "aloha_delay_max_s=20\n"),
     "fixed-tdma": ("FIXED_TDMA", "FIXED_LINK", V8),
     "fixed-tdma-gated": ("FIXED_TDMA", "FIXED_LINK", V8 + "v8_fixed_gated=1\n"),
     "v8-rotation": ("ROTATION", "OUTER_LOOP", V8),

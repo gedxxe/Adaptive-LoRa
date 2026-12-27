@@ -52,19 +52,22 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `absent_clients` | `none`, `<count>:<start h>` or `<count>:<start h>:<return h>`. The seed draws the Clients. They stay registered, but no packet passes. A returned Client boots again and needs `client_restarts` `none`. | `none` |
 | `machine_power` | `none` or `<groups>:<share>:<mean h on>:<mean h off>:<boot spread s>`. Clients of a group lose power together, each length is 0.5 to 1.5 times its mean, and a returned Client boots again. Writes `power.csv`. | `none` |
 | `tx_watchdog_reserve` | `1` keeps the 2 s of the TX watchdog free at every frame and packet admission, as the firmware does | `0` |
+| `aloha_delay_max_s` | Upper bound on uniform wait from sample generation to first and only ALOHA attempt, in seconds. `period` uses each Client's configured period and `0` sends on generation. | `period` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
-| `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. By default the calendar runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |
+| `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. Either fixed arm can send in the first accepted sync frame. By default the calendar runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |
 | `v8_next_hint`, `v8_pacing` | `0` or `1`. Enable the next-sample hint and Beacon pacing under a Gateway duty limit, respectively. Wire v8 only. | `1`, `1` |
-| `v8_outer_loop` | `0` removes the correction of the SNR thresholds by proven losses from OUTER_LOOP. Wire v8 only. | `1` |
+| `v8_outer_loop` | `0` removes the OUTER_LOOP threshold correction based on unanswered due polls followed by DATA from the same boot. Wire v8 only. | `1` |
 | `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8 only. | `0` |
 | `queue_depth`, `keep_sample` | Queue depth 0 to 64 and retain samples across Client resets (`0` or `1`). Depth 0 keeps only the latest sample. A positive depth uses a FIFO and rejects new samples when full. | `0`, `0` |
 | `power_detail` | `1` adds age and poll wait columns to the grouped Client outage results | `0` |
 | `trace` | `0`, `1` | `0` |
 
 `request_boost_metrics`, `duty_metrics`, `live_metrics` and
-`silence_metrics` (`0` or `1`) each add an extra CSV file. [config.py](../config.py) holds the checks.
+`silence_metrics` (`0` or `1`) each add an extra CSV file. The JSON runner
+validates its subset of keys in [config.py](../config.py). The v8 study
+passes scenario files directly to the engine.
 
 ## Policies
 
@@ -97,7 +100,7 @@ Access policies:
 | `MAX_AGE` | adapted | Longest time since the last accepted DATA |
 | `EDF_DEADLINE` | adapted | Smallest provisioned deadline minus that time |
 | `MAX_NORM_AGE` | adapted | That time divided by the provisioned period |
-| `ALOHA` | adapted | No schedule. One attempt for each sample at a random time within its next period, on one SF, without scheduled control or acknowledgment. Fixed SF only. |
+| `ALOHA` | adapted | No schedule. One attempt for each sample with uniform random delay bounded by `aloha_delay_max_s`, on one SF, without scheduled control or acknowledgment. Fixed SF only. |
 | `DUTY_WINDOW` | inspired | Fixed SF with a duty-limited window |
 | `DUTY_CALENDAR` | inspired | Fixed SF with a duty-limited calendar |
 | `DUTY_ADR_CALENDAR` | inspired | Adaptive SF with a duty-limited calendar |
