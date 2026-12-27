@@ -29,6 +29,9 @@ so every older role record needs a regional profile before it transmits.
 - A Client counts its resets in flash and uses the number in the encryption of
   DATA. It does not transmit if the number cannot be stored.
 - An application can tell the link when its next sample will be ready.
+- The serial log has new events: `V8_SLOT` for each DATA slot of the Gateway and `V8_ACK`
+  for each result of a Client. `capture_join.py` and `bench_acceptance.py` read them.
+- `test_schedule_replay` repeats the slot choice of a recorded Gateway log.
 - In the model the mean age of the data was lower than with wire v7 in all 26
   scenarios. [Research report](docs/research/README.md)
 

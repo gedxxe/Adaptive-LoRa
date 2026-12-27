@@ -28,8 +28,8 @@ python -m unittest discover -s tools -p "test_*.py" -v
 python tools/check_consistency.py
 ```
 
-For the v8 exchange, use `test_beacon_frame`, `test_wire_v8_pair`
-and `test_wire_v8_security`. Run the native suites in both scheduling
+For the v8 exchange, use `test_beacon_frame`, `test_wire_v8_pair`,
+`test_schedule_replay` and `test_wire_v8_security`. Run the native suites in both scheduling
 modes. For Rotation Mode use `PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1`
 and a separate build directory. Recompute protocol tables with
 `python tools/model_beacon_frame.py` and check its timing terms against

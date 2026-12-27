@@ -114,8 +114,8 @@ $env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
 
 | Case | Test |
 |---|---|
-| Malformed or truncated frames | `test_frame_codec` with fixed wire bytes and every refusal class, `test_fuzz`, `fuzz_frame_codec` |
-| Altered, replayed or foreign packets | `test_wire_v8_security`, with any other envelope suites and fuzz targets checked for v8 coverage |
+| Malformed or truncated frames | `test_beacon_frame` with fixed wire bytes and refusals, `test_fuzz`, `fuzz_envelope`. `test_frame_codec` and `fuzz_frame_codec` cover the wire-v7 baseline. |
+| Altered, replayed or foreign packets | `test_wire_v8_security`, `test_fuzz`, `fuzz_envelope` |
 | Corrupt records and credentials | `test_config_store`, `test_role_config`, `fuzz_role_record`, `fuzz_console`, `fuzz_credentials` |
 | Clock and sequence wrap | `test_recovery`, `test_delivery` |
 | Session, boot and ACK checks | `test_wire_v8_security`, `test_wire_v8_pair` |

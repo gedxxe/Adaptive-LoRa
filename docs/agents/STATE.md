@@ -25,7 +25,7 @@ the records. Keep the row names.
 Iteration 089 replaces the frame. Wire v8 has one signed Beacon and one DATA
 packet for each slot (ADR-111), Adaptive Mode is the default (ADR-112), and the
 SF follows the SNR of DATA with thresholds corrected by losses (ADR-113). In the
-planned study it was younger than wire v7 in all 26 scenarios. Everything on air
+planned study its data was younger than with wire v7 in all 26 scenarios. Everything on air
 is NOT MEASURED.
 [Build record](../en/BUILD_MEMORY.md#iteration-089-wire-v8-and-adaptive-mode)
 
@@ -44,7 +44,9 @@ is NOT MEASURED.
    [Route](README.md#prepare-a-test-with-two-boards)
 2. Security and slot timing on the same pair (B2, B3). They decide whether the
    time budgets of the calendar hold.
-3. Conformance of the schedule with two boards (B14).
+3. Conformance of the schedule and the share of slots of one live Client among 64
+   registered ones, in both modes (B14).
+   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 4. Adaptive Mode against Rotation Mode on air, when enough boards exist (B13),
    then an industrial trial.
 5. CI settings of the owner and the Pillow review by 2027-01-21 UTC (H23).

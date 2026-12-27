@@ -22,9 +22,9 @@ Only the supervisor edits `AGENTS.md`, `CLAUDE.md`, `docs/agents/`,
 
 | Changed part | Checks of the worker |
 |---|---|
-| `src/common/protocol/` | `test_rotation`, `test_scheduler`, `test_secure_link`, firmware build |
-| `src/app/multiclient_link.*`, `payload_port.h` | `test_secure_link`, `test_delivery`, `test_runtime` |
-| SF policy and its models | `test_adr_policy`, `test_secure_link` with and without the SF options, model tests |
+| `src/common/protocol/` | `test_beacon_frame`, `test_schedule_replay`, `test_wire_v8_pair`, `test_secure_link`, firmware build |
+| `src/app/multiclient_link.*`, `payload_port.h` | `test_wire_v8_pair`, `test_wire_v8_security`, `test_secure_link`, `test_delivery`, `test_runtime` |
+| Selection rule, SF rule and their models | `test_schedule_replay`, `test_wire_v8_pair`, `tools/test_v8_tables.py`, `tools/test_experiment_engine.py` |
 | Security, provisioning, `partitions.csv` | `test_secure_link`, provisioning tests, firmware build |
 | Radio, runtime, NVS adapters | All native suites, firmware build |
 | `test/support/` | Every native suite that includes the changed file |

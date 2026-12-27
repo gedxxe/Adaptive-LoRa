@@ -657,8 +657,12 @@ channel and one Gateway. Three steps lead there. None has been done yet.
    launch time of the DATA packet in its slot, the time from the end of DATA to
    the next slot, and the drift between the two clocks. The log of every frame is
    replayed through the selection code on a host, and every slot table must be
-   the same. The registry holds more Clients than exist, so the schedule also
-   shows how it treats silent ones. [Procedure](../en/EXPERIMENT_PROCEDURES.md)
+   the same. The registry holds 64 Clients and one of them exists, so the
+   schedule also shows how it treats silent ones. With the firmware code on a host
+   (`HOST_SM`) the live Client had a slot in every sent frame in Adaptive Mode and in
+   27 % of them in Rotation Mode, at a limit of 1 %.
+   [Procedure](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test) ·
+   [log](../../logs/test/iteration-089-one-live-client.log)
 2. **Eight or more boards in a building.** Adaptive and Rotation Mode in
    alternating runs, at least six pairs, with the time of each sample on one
    common clock. The outcome is the age as in (4).

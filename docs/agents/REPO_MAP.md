@@ -20,8 +20,10 @@
 | `src/app/flash_record_store.*`, `esp32_delivery_flash.h` | The Client FIFO in `alora_fifo` |
 | `src/app/restart_guard.*`, `radio_supervisor.*`, `health_report.*` | Restart hold, bounded radio restarts, `HEALTH` line |
 | `src/app/nvs_config_store.*`, `preferences_config_storage.*`, `provisioning_console.*` | Role record in `alora_nvs`, serial commands |
-| `src/common/protocol/beacon_frame.*` | Wire v8 Beacon codec, airtime and calendar |
-| `src/common/protocol/demand_schedule.*` | Adaptive selector, DATA SF policy and Beacon pacer |
+| `src/common/protocol/beacon_frame.h` | Wire v8 Beacon codec, airtime and calendar |
+| `src/common/protocol/demand_schedule.h` | Selection rule of both modes, SF rule and Beacon pacer |
+| `src/common/protocol/multiclient_protocol.*` | Time budgets and registry functions of the firmware, and the packet format of wire v7 for the engine |
+| `src/common/protocol/freshness_scheduler.*`, `src/app/adr_policy.*` | Selection and SF rules of wire v7. Only the engine uses them (ADR-111). |
 | `src/common/radio/` | `RadioDriver`, `AirtimeAccountant`, the SX1262 adapter |
 | `src/common/config/` | Role record validation and the regional RF checks |
 | `src/common/diagnostics/` | Serial logger and OLED display |
@@ -37,13 +39,16 @@ there.
 |---|---|
 | `test_role_config`, `test_config_store`, `test_provisioning_console` | Record schemas, ranges, NVS readback, console parser |
 | `test_radio_driver`, `test_sx1262_adapter`, `test_airtime` | Radio state and deadlines, the adapter, time on air |
-| `test_beacon_frame`, `test_wire_v8_pair` | Beacon codec, calendar, scheduler, SF and exchange |
+| `test_beacon_frame` | Beacon codec, limits and calendar |
+| `test_wire_v8_pair` | A Gateway and a Client with `support/link_pair.h`: slots, ACK, SF, pacing, one live Client among many registered ones |
+| `test_schedule_replay` | `support/schedule_replay.h` repeats the slot choice of a Gateway log. Without a log it checks the harness against the firmware. |
 | `test_wire_v8_security` | Session and boot numbers, authentication and ACK matching |
+| `test_scheduler`, `test_rotation`, `test_adr_policy` | Baseline rules of wire v7. `test_scheduler` also runs Adaptive Mode end to end. |
 | `test_secure_link` | Crypto vectors, envelope, sessions, timing budget, log secrecy, long-run tests up to 128 Clients |
 | `test_delivery`, `test_application_output`, `test_model_check` | Delivery stages, queue, flash FIFO, record output, every queue sequence up to depth 7 |
 | `test_runtime`, `test_display`, `test_serial_logger` | Provisioning, status lines, OLED, whole-line log drops |
 | `test_recovery`, `test_fault_injection` | Restart hold, radio restarts, outages, replays, resets |
-| `test_frame_codec`, `test_fuzz` | Fixed wire bytes, refusals, seeded fuzzing of all parsers |
+| `test_frame_codec`, `test_fuzz` | Codec of the wire-v7 baseline, seeded fuzzing of all parsers with the v8 envelope |
 | `test_bench_acceptance` | Fixture for `tools/bench_acceptance.py` |
 | `test_experiments` | `HOST_SM` experiments; a short check without `ADAPTIVE_LORA_HOST_EXPERIMENTS=1` |
 
@@ -54,9 +59,10 @@ A change in `test/support/` needs every suite that includes the file.
 | Tool | Purpose | Python test |
 |---|---|---|
 | `model_beacon_frame.py` | Wire v8 packet airtime and calendar calculations | `test_model_beacon_frame.py` |
+| `v8_study.py`, `v8_tables.py` | Plan, runner and report tables of the wire-v8 study | `test_v8_tables.py` |
 | `check_consistency.py` | Pages, records and tool limits against the source | `test_check_consistency.py` |
 | `model_multiclient.py`, `lora_airtime.py`, `radiolib_airtime_crosscheck.py` | Earlier frame model and airtime reference | `test_model_multiclient.py`, `test_lora_airtime.py` |
-| `adr_sim.*`, `adr_shadow.py`, `secure_rotation_model.*` | Earlier SF and rotation models, archived log evaluation | `test_adr_sim.py`, `test_adr_shadow.py`, `test_secure_rotation_model.py` |
+| `adr_sim.*`, `adr_shadow.py`, `secure_rotation_model.*` | Wire v7 only: SF and rotation models, evaluation of archived logs | `test_adr_sim.py`, `test_adr_shadow.py`, `test_secure_rotation_model.py` |
 | `freshness_model.*`, `scheduler_comparison.py` | `MODEL` grid with fixed SFs, closed forms and plot data | `test_freshness_model.py`, `test_scheduler_comparison.py` |
 | `freshness_analysis.py` | Repeats the log of iteration 062 | none |
 | `experiments/` | Model engine for the planned studies, runner, comparisons, report tables, claim table. [Guide](../research/EXPERIMENTS.md) | `test_experiment_*.py`, `test_baseline_arms.py` |
@@ -87,5 +93,5 @@ Change a fact at its source, then its copies in the same change.
 | Modulation, board limits, regional limits | `include/radio_config.h`, `board_profile.h`, `regional_profiles.h` | Protocol page, [RF profiles](../en/RF_PROFILES.md), `tools/regional_profiles.py` |
 | Role record | `src/common/config/device_config.*` | Configuration, `tools/secure_provision.py` |
 | SF policy parameters | `src/common/protocol/demand_schedule.h` | Protocol page |
-| Selector equations | `src/common/protocol/demand_schedule.*` | Research report |
+| Selector equations | `src/common/protocol/demand_schedule.h` | Research report |
 | Capacity tables | `tools/model_beacon_frame.py` with the current calendar constants | Protocol page |

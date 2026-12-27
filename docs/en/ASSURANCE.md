@@ -100,10 +100,10 @@ test covers. Numbers that are missing belonged to earlier wire versions.
 | R37 | Repeated abnormal resets hold the radio. Radio restarts are bounded. | `restart_guard.*`, `radio_supervisor.*` | `test_recovery`, `radio_stall_is_bounded_and_recovers` | B11 |
 | R38 | The link rules hold under injected faults | `test/support/link_pair.h` | `test_fault_injection` | |
 | R39 | A Client accepts a Beacon of its session only on the frame grid. A replay moves its calendar by at most 80 ms plus 100 ppm of the gap. | `multiclient_link.cpp` | `missed_beacon_replay_moves_data_at_most_by_the_tolerance` | Drift (B10) |
-| R40 | A boot number is stored before the first DATA that uses it and is never used twice | `secure_link.cpp` | `power_loss_after_counter_write_before_tx`, `incarnation_rollover_and_exhaustion` | Power cuts on flash (B11) |
+| R40 | A boot number is stored before the first DATA that uses it and is never used twice | `secure_link.cpp` | `power_loss_after_counter_write_before_tx`, `incarnation_rollover_and_exhaustion`, `new_counter_leaves_room_for_half_a_million_resets` | Power cuts on flash (B11) |
 | R43 | A stuck or biased entropy source keeps the radio off | `secure_crypto.cpp` | `stuck_or_biased_entropy_keeps_the_radio_off` | The board's source |
 | R44 | Every parser refuses or round-trips hostile input | Codec, record, console and credential loaders | `test_fuzz`, `test_beacon_frame`, `tools/ci/fuzz/` | |
-| R45 | In Adaptive Mode every Client gets a slot at least once in 2W sent frames of a session | `demand_schedule.h` | `firmware_follows_the_model_rule_and_the_bound_over_many_frames`, `test_schedule_replay` | B14 |
+| R45 | In Adaptive Mode every Client gets a slot at least once in 2W sent frames of a session | `demand_schedule.h` | `firmware_follows_the_model_rule_and_the_bound_over_many_frames`, `one_live_client_among_many_gets_more_slots_in_adaptive_mode`, `test_schedule_replay` | B14 |
 | R47 | Policy comparisons are planned before the run, paired by seed and reproducible | `tools/v8_study.py`, `tools/experiments/` | `test_v8_tables.py`, `test_experiment_*.py` | |
 | R48 | Pull requests run builds, tests, sanitizers, fuzzing and scans | `.github/workflows/`, `tools/ci/` | `test_ci_tools.py` | Merge rules need the owner. [CI](CI.md#owner-settings) |
 | R49 | A new boot is confirmed by the echo of the tag of its own DATA. Until then the Client spaces its DATA out. | `secure_link.cpp`, `multiclient_link.cpp` | `simultaneous_new_boots_wait_for_omitted_echoes`, `data_to_an_unconfirmed_session_backs_off` | B12 |

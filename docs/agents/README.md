@@ -114,7 +114,8 @@ Use the engine in `tools/experiments/engine/` and validate the plan with
 ### Prepare a test with two boards
 
 First the pair test (B1): does a sample arrive? Then the conformance test (B14):
-does the board use the v8 calendar and deliver in both modes?
+does the board choose the slots that the host code chooses, and how many of them go
+to the one live Client in each mode?
 
 1. The owner confirms RF setup and profile (B8) and handles the boards.
 2. Pair test: [runbook](../en/BENCH_RUNBOOK.md) from "Before powering a board"

@@ -12,7 +12,7 @@ for Adaptive Mode and `heltec_rotation` for Rotation Mode. Rotation sets
 ### Add or change a build option
 
 Keep the default explicit, validate the macro and pass the option from its
-caller to the production code. Report scheduler and SF options through
+caller to the production code. Report the mode through
 `FirmwareRuntime::status()`. Update [configuration](../en/CONFIGURATION.md#build-options)
 and the consistency checks. Verify the default and each new value through
 the caller, in separate build folders. Get an ADR for a new default,
@@ -65,6 +65,8 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
   `Esp32Firmware` (ADR-064). `tools/test_architecture.py` checks this.
 - Add no path to SET_TX beside `RadioDriver::transmit`.
 - The restart hold and the radio restarts stay separate from the SF policy.
+- `adr_policy.*`, `freshness_scheduler.*` and most of `multiclient_protocol.*` are the
+  wire-v7 baseline of the engine. Never include the first two in the firmware (ADR-111).
 - Keep protocol code free of MCU, backhaul, database and UI code. Test the
   production classes through the existing test interfaces. Never copy a state
   machine into a fake.
