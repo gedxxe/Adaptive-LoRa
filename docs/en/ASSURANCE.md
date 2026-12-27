@@ -25,7 +25,7 @@ measurement on boards or in the field.
 |---|---|
 | `ANALYTICAL` | Frame time, frame capacity, revisit bound and Beacons per hour under a duty limit. [Protocol](SCHEDULED_LINK.md#frame-capacity) |
 | `MODEL` | Both modes against fixed TDMA, ALOHA and wire v7 over a modeled channel. [Research report](../research/README.md) |
-| `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. A replay shows that the firmware selects the Clients and SFs that the modeled rule selects. |
+| `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. A replay shows that the firmware selects the Clients and SFs that the modeled rule selects. The [log of one live Client](../../logs/test/iteration-089-one-live-client.log) names no commit and no exit code. It was added in `909204b`. |
 | `BENCH` | None. On earlier wire-v7 images both roles loaded their credentials, and the Gateway signed in 121.595 ms and 121.653 ms (ERR-075). |
 | `FIELD` | None. |
 
