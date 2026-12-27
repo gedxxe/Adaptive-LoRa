@@ -41,7 +41,7 @@ needs clang. The rest also runs on macOS and Windows.
 | Advisories | `python tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt` | An advisory without a valid exception |
 | Dependency review | GitHub only, pull requests | A new dependency with a moderate or worse advisory. Off until the owner enables it. |
 
-The v8 CI matrix builds Adaptive Mode, Rotation Mode, application-only,
+The CI matrix builds Adaptive Mode, Rotation Mode, application-only,
 watchdog-disabled and fixed-SF images. Its native jobs cover both scheduling
 modes. Verify nightly and release jobs against the integrated port before
 using them as evidence. Retain the image, SHA-256, build log and
@@ -114,15 +114,16 @@ $env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
 
 | Case | Test |
 |---|---|
-| Malformed or truncated frames | `test_beacon_frame` with fixed wire bytes and refusals, `test_fuzz`, `fuzz_envelope`. `test_frame_codec` and `fuzz_frame_codec` cover the wire-v7 baseline. |
-| Altered, replayed or foreign packets | `test_wire_v8_security`, `test_fuzz`, `fuzz_envelope` |
+| Malformed or truncated frames | `test_beacon_frame_v9` with fixed wire bytes and refusals, `test_fuzz`, `fuzz_envelope`. `test_frame_codec` and `fuzz_frame_codec` cover the wire-v7 baseline. |
+| Altered, replayed or foreign packets | `test_wire_v9_security`, `test_fuzz`, `fuzz_envelope` |
 | Corrupt records and credentials | `test_config_store`, `test_role_config`, `fuzz_role_record`, `fuzz_console`, `fuzz_credentials` |
 | Clock and sequence wrap | `test_recovery`, `test_delivery` |
-| Session, boot and ACK checks | `test_wire_v8_security`, `test_wire_v8_pair` |
+| Session, boot and ACK checks | `test_wire_v9_security`, `test_wire_v9_pair`, `test_wire_v9_span` |
 | Interrupted writes, power loss, radio stalls | `test_recovery`, `test_delivery`, `test_fault_injection` |
-| Airtime limit reached | `test_radio_driver`, `test_airtime`, `test_secure_link` |
+| Airtime limit reached | `test_airtime_accountant`, `test_radio_driver`, `test_secure_link` |
+| Lost Beacons, clocks that differ and resets with the complete runtime | `test_virtual_bench` |
 | Queue rules | `test_model_check` runs every sequence of up to seven operations over the queue and port, for five configurations |
-| Slot table and calendar bounds | `test_beacon_frame` |
+| Slot table and calendar bounds | `test_beacon_frame_v9`, `test_wire_v9_span` |
 
 ## Fixed versions
 
