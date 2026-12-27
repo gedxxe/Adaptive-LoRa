@@ -16,6 +16,7 @@ COLUMNS = ("run_id", "session", "frame_id", "slot", "slots", "node_id", "client_
            "app_result", "client_tx", "client_ack", "fresh", "next_sample", "spare", "rssi_dbm", "snr_db", "segment")
 SLOT_FIELDS = {"session", "frame_id", "slot", "slots", "source_id", "client_boot", "sf", "outcome", "next", "spare",
                "sweep", "snr", "confirmed", "fresh", "stream", "record"}
+CUT_LINE = ",capture=cut"  # capture_bench.py ends a line with it when the port closed in the middle.
 OUTCOMES = {"received", "silent", "not_heard"}
 
 
@@ -104,6 +105,12 @@ def join(run_id, gateway_lines, client_logs):
     return output
 
 
+def complete_lines(path):
+    """Lines of a log. The capture can end, and a port can close, in the middle of a line."""
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+    return [line.rstrip("\r\n") for line in lines if line.endswith("\n") and not line.rstrip("\r\n").endswith(CUT_LINE)]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("capture", type=Path, help="directory written by capture_bench.py")
@@ -113,9 +120,8 @@ def main(argv=None):
     if not gateway.is_file():
         parser.exit(1, "The capture directory has no gateway.log.\n")
     clients = sorted(args.capture.glob("client*.log"))
-    read = lambda path: path.read_text(encoding="utf-8", errors="replace").splitlines()
     try:
-        rows = join(args.capture.name, read(gateway), [read(path) for path in clients])
+        rows = join(args.capture.name, complete_lines(gateway), [complete_lines(path) for path in clients])
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"Cannot join capture: {error}\n")
     try:

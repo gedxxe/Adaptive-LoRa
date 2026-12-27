@@ -112,7 +112,7 @@ void MulticlientLink::radioRestarted() {
 
 void MulticlientLink::observePeer(uint64_t at, uint16_t peer, const RadioEvent& event) {
     telemetry_.peer = {true, event.metrics, peer, at, event.rssi, event.snr};
-    telemetry_.peerPeriodUs = kAdaptivePeriodUs;
+    telemetry_.peerPeriodUs = uint32_t(beaconPaceUs());  // A Client sends DATA only after a Beacon.
 }
 
 Frame MulticlientLink::logFrame(MessageType type, BeaconIdentity identity, uint16_t source, uint32_t boot,
@@ -384,6 +384,8 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
     if (!tx(now, start, header, "V8_BEACON_TX", sealedBeacon_, length)) return;
     if (waiting) log_.event("V8_BEACON_TX", "airtime_resumed", &header);
     phase_ = Phase::BEACON_TX;
+    beaconGapUs_ = lastBeaconStart_ ? start - lastBeaconStart_ : 0;
+    lastBeaconStart_ = start;
     quietStart_ = start + bf::calendarUs(bf::beaconAir(beacon_.n, beacon_.m, beacon_.e), bf::slotsUs(beacon_)) -
         bf::kTailUs - bf::kPrepareUs;
     const auto charge = [&](ds::Pacer& pace, const regulatory::AccessRule& rule) {
@@ -615,7 +617,6 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     beaconGapUs_ = continuous && start > lastBeaconStart_ ? start - lastBeaconStart_ : 0;
     lastBeaconStart_ = start;
     observePeer(at, config_.gatewayId, event);
-    telemetry_.peerPeriodUs = uint32_t(beaconPaceUs());
     quietStart_ = at + bf::kVerifyGapUs + bf::slotsUs(incoming);
     phase_ = Phase::WAIT;
     const auto header = logFrame(MessageType::BEACON, next, config_.gatewayId, next.session);

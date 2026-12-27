@@ -34,7 +34,7 @@ pp. 12284–12293, Oct. 2024.
 | Paper | Part of the paper | Used here | Different here |
 |---|---|---|---|
 | R1 | §§3.1–3.3, Figs. 1–3: superframe per SF and payload range, slot with two guard intervals, beacon fields | Slots counted from the Beacon, with time for payload and guard | Slots have the length of their SF and payload ceiling. One SX1262 serves them in series, without parallel SF planes or channel hopping. |
-| R2 | §§3–4, Figs. 3–6: the device picks its SF from the beacon RSSI and a random slot | DATA SF chosen for each Client | The Gateway picks SF7 to SF10 from the SNR of DATA and from proven losses, and names it in the Beacon. No RSSI table. |
+| R2 | §§3–4, Figs. 3–6: the device picks its SF from the beacon RSSI and a random slot | DATA SF chosen for each Client | The Gateway picks SF7 to SF10 from the SNR of DATA and from unanswered due polls that DATA of the same boot follows, and names it in the Beacon. No RSSI table. |
 | R3 | §§3 and 5, Figs. 1–3: half-duplex limits, uplink phase, multicast ACK bit vector, retries in the same superframe | Acknowledgment bitmap | The bitmap is in the next Beacon, and a lost record gets a slot in a later frame. R3 uses a concentrator and contention for retries. |
 | R4 | §III, Figs. 1–4 and 6: SF and slot from the position of the node, frame size from demand and airtime | Comparison for the frame budget only | No positions, SF zones or autonomous slot choice |
 
@@ -45,7 +45,7 @@ pp. 12284–12293, Oct. 2024.
 
 The [related work](../research/README.md#related-work) rests on a targeted
 search of 26 and 27 December 2026 for work from 2018 to 2026, with older sources where
-a method started there. It used a general web search tool, OpenAlex, Crossref
+a method started there. It used a general web search tool, Consensus, OpenAlex, Crossref
 and the arXiv API with these strings:
 
 - "Age of Information scheduling polling unknown arrival rates learning partially observed queues Whittle index uplink"
@@ -66,7 +66,9 @@ and the arXiv API with these strings:
 - "LoRa gateway polling sequential half-duplex single channel", "adaptive polling LoRa sensor network demand learning", "age-aware polling LoRa sensor network gateway"
 - "LoRa TDMA beacon acknowledgment previous frame bitmap", "LoRa authenticated beacon digital signature duty cycle schedule"
 - "MAC protocol node announces next packet arrival time", "outer loop SIR target"
+- "outer loop link adaptation offset SINR threshold per user ACK NACK step size ratio BLER target", "LoRa adaptive data rate SNR threshold correction from packet loss, outer loop link adaptation"
 - "IEEE 802.15.4e LLDN beacon group acknowledgment bitmap previous superframe", "LoRaWAN Class B uplink scheduling beacon slots"
+- "single-channel LoRa gateway beacon-scheduled TDMA slot allocation half-duplex one radio", "LoRa demand-based dynamic slot scheduling, node announces next transmission or buffer status in uplink packet" (Consensus)
 - "real-time LoRa protocol slot scheduling group acknowledgment", "LoRa demand-based slot allocation, reservation in uplink"
 
 The search strings for single-radio LoRa gateways and industrial trials were not
@@ -91,12 +93,12 @@ submission every work must be read in the published version.
 | Read so far | Works |
 |---|---|
 | In full | 5, 18 |
-| Searched for the points used | 2, 3, 6, 8, 9, 11, 13 to 17, 21, 22, 27, 29 to 31, 34, 35 |
+| Searched for the points used | 2, 3, 6, 8, 9, 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38 |
 | In part | 1, 4, 10, 19, 26 |
 | Abstract only | 12, 23, 24, 25, 28, 32, 33 |
 | Record only: title, authors, venue and a search extract | 7, 20 |
 
-Works 21 and 27 were read as preprints, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
+Works 21, 27, 37 and 38 were read as preprints, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
 and not compared with the published version.
 
 <a name="prices"></a>

@@ -2,8 +2,10 @@
 """The tables of the report and of both READMEs hold the numbers of the archived runs."""
 import io
 import json
+from math import log
 from pathlib import Path
 import re
+from statistics import fmean
 import tempfile
 import unittest
 
@@ -19,6 +21,13 @@ class V8TablesTest(unittest.TestCase):
         cls.rows = v8_tables.load()
         cls.lines = [line for line in v8_tables.tables(cls.rows) if line.startswith("|")]
         cls.verdicts, cls.ratios, cls.at_least_three = v8_tables.read_report()
+        # Rule of the plan: evidence in the opposite direction in one comparison refutes a hypothesis.
+        text = v8_tables.REPORT.read_text(encoding="utf-8")
+        cls.opposite = set(re.findall(r"^(H\d),.*CI beyond margin in the opposite direction", text, re.M))
+
+    def status(self, family):
+        passed, total = self.verdicts[family]
+        return "REFUTED" if family in self.opposite else "SUPPORTED" if passed == total else "PARTIAL"
 
     def test_every_row_of_the_report(self):
         page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8").splitlines()
@@ -51,7 +60,7 @@ class V8TablesTest(unittest.TestCase):
         page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8")
         self.assertEqual(6, len(self.verdicts))
         for family, (passed, total) in self.verdicts.items():
-            word = "Supported" if passed == total else "Not supported"
+            word = self.status(family).capitalize()
             self.assertRegex(page, rf"\| `{family}` \| {word} \| {passed} of {total}")
         self.assertIn(f"Both lower bounds reach 3 in {self.at_least_three} scenarios.", page)
 
@@ -61,7 +70,7 @@ class V8TablesTest(unittest.TestCase):
         for family, (passed, total) in self.verdicts.items():
             with self.subTest(family=family):
                 claim, = [c for key, c in claims.items() if key.startswith(f"V8-{family}-")]
-                self.assertEqual("SUPPORTED" if passed == total else "PARTIAL" if passed else "REFUTED", claim["status"])
+                self.assertEqual(self.status(family), claim["status"])
                 self.assertEqual([(str(passed), str(total))], re.findall(r"(\d+) of (\d+) passed", claim["scope"]))
         for claim, key, pattern in (
                 ("V8-H2-fixed-TDMA", ("H2", "128-duty-on"), "{0:.2f} [{1:.2f}, {2:.2f}]"),
@@ -97,6 +106,41 @@ class V8TablesTest(unittest.TestCase):
         self.assertTrue(any("16, all on | 1.00 | 1.00 | 1.00 | 4.00 | 4.00" in line for line in lines))
         self.assertTrue(any("Fixed TDMA, Beacon-gated" in line for line in lines))
         self.assertTrue(any("All 26 scenarios, pooled ratio" in line for line in lines))
+
+    def ratio(self, cell, arm, reference="adaptive"):
+        return v8_study.ratio_interval([
+            log(self.rows[cell, arm, seed]["age/T"] / self.rows[cell, reference, seed]["age/T"]) for seed in v8_study.SEEDS])
+
+    def test_comparisons_outside_the_hypotheses(self):
+        page = " ".join((ROOT / "docs/research/README.md").read_text(encoding="utf-8").split())
+        learned = [self.ratio(cell, "no-hint", "v8-rotation") for cell in v8_study.CELLS]
+        self.assertIn(f"in {sum(low > 1 for _, low, _ in learned)} of 26 scenarios and younger in "
+                      f"{sum(high < 1 for *_, high in learned)}, by the 95 % intervals", page)
+        self.assertIn("The largest ratio is {:.2f} [{:.2f}, {:.2f}]".format(*max(learned)), page)
+        free = [cell for cell in v8_study.CELLS if cell not in v8_study.DUTY_CELLS]
+        rotation = [self.ratio(cell, "v8-rotation-fixed", "fixed-tdma") for cell in free]
+        younger = [ratio for ratio, _, high in rotation if high < 1]
+        self.assertIn(f"in {len(younger)} of the {len(free)} scenarios without a limit, at "
+                      f"{min(younger):.2f} to {max(younger):.2f} times the age", page)
+        self.assertIn("{:.3f} [{:.3f}, {:.3f}]".format(*self.ratio("64-poisson", "v8-rotation-fixed")), page)
+        fixed = [self.ratio(cell, "fixed-sf")[0] for cell in v8_study.CELLS]
+        self.assertIn(f"below 1 in {sum(ratio < 1 for ratio in fixed)} of 26", page)
+        for cell in ("64-walk", "64-burst"):
+            self.assertIn("{:.2f} [{:.2f}, {:.2f}]".format(*self.ratio(cell, "fixed-sf")),
+                          page.replace(" times as old", ""))
+
+    def test_gated_calendar(self):
+        page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8")
+        for cell in v8_study.DUTY_CELLS:
+            with self.subTest(cell=cell):
+                ages = " | ".join(v8_tables.number(fmean(self.rows[cell, arm, seed]["age/T"] for seed in v8_study.SEEDS))
+                                  for arm in ("adaptive", "fixed-tdma", "fixed-tdma-gated"))
+                ratios = " | ".join("{:.3f} [{:.3f}, {:.3f}]".format(*self.ratio(cell, arm))
+                                    for arm in ("fixed-tdma", "fixed-tdma-gated"))
+                self.assertIn(f"| {v8_tables.name(cell)} | {ages} | {ratios} |", page)
+        for cell in ("16-duty", "16-duty-on"):
+            self.assertIn("{:.3f} [{:.3f}, {:.3f}]".format(*self.ratio(cell, "fixed-tdma-gated", "fixed-sf")),
+                          " ".join(page.split()))
 
     def test_longest_waits_of_the_bound_claim(self):
         plan = json.loads((ROOT / "tools/experiments/claims.json").read_text(encoding="utf-8"))

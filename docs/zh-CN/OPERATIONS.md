@@ -120,12 +120,12 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `RESTART_HOLD` | 连续第三次或更多次异常复位。推迟射频启动，控制台可用。 | 30 s 后，每多一次复位加倍，最长 15 min |
 | `RADIO_DEGRADED` | 三次射频重启后仍没有稳定工作满一分钟，重启成功也计入。之后两次尝试至少相隔 300 s。 | 射频正常工作 60 s |
 | `RADIO_RECOVERING` | 射频已重启或尚未启动 | 射频正常工作 60 s |
-| `LINK_LOST` | 客户端错过三个 Beacon 且至少 120 s 未收到 Beacon，或网关的所有客户端都达到 8 个时隙的沉默阈值 | 收到经验证的 Beacon 或 DATA |
+| `LINK_LOST` | 客户端错过三个 Beacon 且至少 120 s 未收到 Beacon，或网关的所有客户端都达到 8 个时隙的沉默门限 | 收到经验证的 Beacon 或 DATA |
 | `PEERS_UNREACHABLE` | 至少一个客户端沉默。其他客户端正常服务。 | 该客户端发送有效 DATA |
 | `OK` | 以上均不成立 | |
 
-在 1 % 限制下，网关通常每 75 至 135 s 发送一个 Beacon。客户端按最近一次观察到的间隔等待三个 Beacon，可能在 225 至 405 s 后报告 `LINK_LOST`。尚未测得间隔时，使用区域配置允许的最长间隔。网关复位后的空中时间限制也可能触发此状态。查找故障前，先看网关 `AIRTIME`
-行中的 `airtime_wait`。每段静默时间内客户端重启射频一次，计入 `stall_restarts`。
+在 1 % 限制下，网关通常每 75 至 135 s 发送一个 Beacon。客户端按最近一次观察到的间隔等待三个 Beacon，可能在 225 至 405 s 后报告 `LINK_LOST`。尚未测得间隔时，使用区域配置允许的最长间隔。网关复位后的空口时间限制也可能触发此状态。查找故障前，先看网关 `AIRTIME`
+行中的 `airtime_wait`。每段沉默时间内客户端重启射频一次，计入 `stall_restarts`。
 
 <a name="diagnose-a-fault"></a>
 
@@ -432,7 +432,7 @@ reboot
 | A1 | 使循环停止的装置 | 连续三次看门狗复位 | 第三次启动显示 `mode=RESTART_HOLD`，`hold_ms` 从 30,000 递减，控制台 1 s 内应答，30 s ± 1 s 后出现 `RADIO_INIT` |
 | A2 | 使 SX1262 保持复位或 BUSY 为高的装置 | 启动已配置的板卡 | `RADIO_INIT` 的 `result=failed`，`mode=RADIO_FAULT`，控制台可用。三次 `RADIO_RESTART` 的 `result=failed`，第三次在 `RADIO_INIT` 之后 8 至 75 s，该范围为临时验收限值，待按 [STATE B6（英文）](../agents/STATE.md#on-boards) 实测检测耗时。计划等待共 8 s，检测耗时尚未测量（ERR-098）。然后为 `RADIO_DEGRADED`，两次尝试至少相隔 300 s，无看门狗复位。 |
 | A3 | 具有持久存储的应用 | 通信期间十次切断网关电源 | 每条记录保存一次，没有缺失，`store_errors=0` |
-| A4 | 两块板 | 关闭网关，时间超过掉线阈值 | 每个客户端错过三个预期的 Beacon 且至少等待 120 s 后显示 `LINK_LOST`。用完最后一个 Beacon 给出的时隙后，网关恢复前不开始发射。 |
+| A4 | 两块板 | 关闭网关，时间超过掉线阈值 | 每个客户端错过三个预期的 Beacon 且至少等待 120 s 后显示 `LINK_LOST`。用完最后一个 Beacon 给出的时隙后，网关恢复前不开始发射。1 % 限制下通常是断电后 225 至 405 s。 |
 | A5 | 两个客户端，上报间隔不超过 75 s | 拔掉一个 | 在它的 8 个时隙内出现 `PEERS_UNREACHABLE` 及其 ID，另一个客户端继续交付 |
 | A6 | 目标应用 | 正常通信 | `worst_sink_us` 小于 10,000 |
 | A7 | 两块板 | 无故障运行 24 h | `history_writes` 和 `log_dropped` 不变 |

@@ -603,7 +603,7 @@ void radio_supervisor_waits_for_the_observed_beacon_pace() {
     constexpr uint64_t gap = 5 * uint64_t(kAdaptivePeriodUs);
     uint64_t lastAt = 0;
     for (uint32_t frame : {1u, 6u}) {
-        TEST_ASSERT_TRUE(gateway.sealBeacon({session, frame}, {}, client.radio.rxBytes, client.radio.packetLength));
+        TEST_ASSERT_TRUE(gateway.sealBeacon({session, frame}, beacon_frame::Beacon{}, client.radio.rxBytes, client.radio.packetLength));
         lastAt = uint64_t(frame) * kAdaptivePeriodUs + airAtSf(client.radio.packetLength, kControlSf);
         host_clock::set(lastAt);
         client.radio.signal(radio_irq::rxDone);
@@ -728,6 +728,32 @@ void running_node_refuses_config_save_and_registry_overflow() {
     TEST_ASSERT_EQUAL_UINT(0, provisioning.nvs.roleWrites);
 }
 
+// help has more lines than the log queue. It must lose neither its own lines nor those of others.
+void help_prints_every_command_and_drops_no_line() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    device.nvs.provision(role(DeviceRole::GATEWAY, 1));
+    device.runtime.setup();
+    device.loops(250);
+    Serial.output.clear();
+    device.type("status\nhelp\nhelp\nprobe\n");
+    device.loops(400);
+    size_t lines = 0;
+    for (size_t at = 0; (at = Serial.output.find("command=", at)) != std::string::npos; ++at) ++lines;
+    TEST_ASSERT_EQUAL_UINT(19, lines);  // A second help starts the list again before its first line is out.
+    for (const char* line : {"command=help|status|health|config show|config save|reboot\n", "command=config set role gateway|client\n",
+                             "command=config set rf-profile EU_868_SRD\n", "command=config set band-filter none|fitted\n",
+                             "command=probe (", "command=delivery on|off ("})
+        TEST_ASSERT_TRUE_MESSAGE(device.logged(line), line);
+    TEST_ASSERT_TRUE(device.logged("event=HEALTH,"));
+    TEST_ASSERT_TRUE(device.logged("event=SECURE_PROBE,"));
+    device.type("status\n");
+    device.loops(250);
+    const auto last = Serial.output.rfind("log_dropped=");
+    TEST_ASSERT_EQUAL_STRING_LEN("log_dropped=0,", Serial.output.c_str() + last, 14);
+}
+
 void serial_input_is_bounded_per_loop_and_spans_loops() {
     Device device;
     device.runtime.setup();
@@ -848,6 +874,7 @@ int main() {
     RUN_TEST(client_workload_and_payload_ceiling_follow_the_record);
     RUN_TEST(config_save_in_provisioning_verifies_and_waits_for_reboot);
     RUN_TEST(running_node_refuses_config_save_and_registry_overflow);
+    RUN_TEST(help_prints_every_command_and_drops_no_line);
     RUN_TEST(serial_input_is_bounded_per_loop_and_spans_loops);
     RUN_TEST(reboot_stops_the_radio_then_restarts_after_the_settle_time);
     RUN_TEST(gateway_display_stays_off_the_bus_during_beacon_and_data);

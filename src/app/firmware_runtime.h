@@ -63,6 +63,7 @@ private:
     void superviseRadio(uint64_t now);
     void reportHealth(uint64_t now, bool full);
     void command(ConsoleAction action);
+    void printHelp();
     void showConfig(const DeviceConfig& config, const char* scope, const char* validity, uint16_t storedSchema = 0);
     void status();
     void queueSample(uint64_t now);
@@ -96,6 +97,7 @@ private:
     uint32_t recordStream_ = 0;
     RecordNumbers records_;  // Single-sample delivery. A queue keeps its own numbers.
     uint16_t sampleSequence_ = 1;
+    uint8_t helpLine_ = 0;  // Next line of the help list, 0 when it is complete.
     bool rebootPending_ = false;
     bool rebootStopped_ = false;
     uint32_t rebootAt_ = 0;

@@ -80,25 +80,26 @@ Every board of a network must agree, so this needs an ADR and a new
 
 ### Add a selection rule to the model
 
-Use the engine in `tools/experiments/engine/` and validate the plan with
-`frame_format=v8`. Keep the rule local to the model.
+The wire-v8 study is `tools/v8_study.py`. The JSON plans in `tools/experiments/configs/`
+and their runner know only the rules of wire v7. Keep the rule local to the model.
 
-1. `scenario.h`: a value in `Access` and a row in `kAccessPolicies` with its
-   class.
-2. `lora_experiment.cpp`: register the policy and dispatch it in the v8 simulation path.
-3. The name in `ACCESS_POLICIES` of `tools/experiments/config.py`, a row in
-   the [engine reference](../../tools/experiments/engine/README.md#policies)
-   and its class in `tools/test_experiment_engine.py`.
-4. Copy the nearest plan in `tools/experiments/configs/`, with `ROTATION`,
-   `ADAPTIVE` and the new rule. Write hypothesis and rejection criterion into
-   the [study plans](../../tools/experiments/configs/STUDY_PLANS.md) and commit
-   both before the first run. Use new seeds.
-5. Run, first with `--dry-run`, and compare:
+1. `tools/experiments/engine/scenario.h`: a value in `Access` and a row in
+   `kAccessPolicies` with its class.
+2. `lora_experiment.cpp`: allow the rule for `frame_format=v8`. Its order of the Clients
+   goes to `v8_schedule.inc`.
+3. A row in the [engine reference](../../tools/experiments/engine/README.md#policies)
+   and a test in `tools/test_experiment_engine.py`.
+4. `tools/v8_study.py`: a row in `ARMS` with access rule, SF policy and `V8`. The
+   scenarios are in `CELLS`. For a held-out run write hypothesis, margin and rejection
+   criterion into its docstring, set unused numbers in `SEEDS`, and commit both before the
+   first run. Update `tools/test_v8_study.py`.
+5. Build the engine as in its [reference](../../tools/experiments/engine/README.md#command-line).
+   Run the test seeds, then without `--test-seeds` the study, and compare the arms in `report.txt`:
 
    ```sh
-   python -m tools.experiments.runner tools/experiments/configs/PLAN.json --out .pio/exp/PLAN --jobs 2
-   python -m tools.experiments.contrasts .pio/exp/PLAN --a OUTER_LOOP/NEW_RULE --b OUTER_LOOP/ROTATION
-   python -m unittest discover -s tools -p "test_experiment_*.py"
+   python -m tools.v8_study .pio/engine/lora_experiment --out .pio/exp/v8-test --jobs 2 --test-seeds
+   python -m unittest discover -s tools -p "test_experiment_engine.py"
+   python -m unittest discover -s tools -p "test_v8_study.py"
    ```
 
 ### Correct a number in the report

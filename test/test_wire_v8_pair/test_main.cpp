@@ -46,7 +46,7 @@ public:
 
     void deliver(uint32_t frame, uint64_t start) {
         CapturedPacket packet;
-        TEST_ASSERT_TRUE(pair.gateway().security->sealBeacon({session, frame}, {}, packet.bytes, packet.length));
+        TEST_ASSERT_TRUE(pair.gateway().security->sealBeacon({session, frame}, beacon_frame::Beacon{}, packet.bytes, packet.length));
         last = packet;
         receive(packet, start);
     }
@@ -530,6 +530,31 @@ void firmware_follows_the_model_rule_and_the_bound_over_many_frames() {
     TEST_ASSERT_LESS_OR_EQUAL_UINT(2 * replay.rule.sweep, replay.rule.longest);
 }
 
+// The Gateway hears DATA at most once for each Beacon. Under a duty limit that is every 75 s
+// and more, so its display must measure the age of the last DATA in Beacon spacings.
+void gateway_freshness_follows_the_beacon_spacing() {
+    Sink sink;
+    auto site = attenuatedSite();
+    site.profile = regulatory::ProfileId::ID_920_923;
+    site.revision = regulatory::find(site.profile)->revision;
+    LinkPair pair(1, Sink::deliver, &sink, 0, nullptr, kScheduleMode, site);
+    pair.tickUs = 4000;
+    uint16_t number = 0;
+    unsigned stale = 0;
+    const auto freshness = [&] { return pair.gateway().link->telemetry().freshness(pair.now); };
+    while (sink.calls < 8 && pair.now < 60 * uint64_t(kAdaptivePeriodUs)) {
+        if (!pair.client().port->pending()) submit(pair.client(), ++number);
+        pair.tick();
+        stale += sink.calls && freshness() == LinkFreshness::STALE;
+    }
+    TEST_ASSERT_EQUAL_UINT(8, sink.calls);
+    TEST_ASSERT_GREATER_THAN_UINT64(30 * uint64_t(kAdaptivePeriodUs), pair.now);  // The Beacons were spaced.
+    TEST_ASSERT_EQUAL_UINT(0, stale);
+    pair.power(1, false);
+    pair.runFrames(11);  // Two spacings of 75 s without DATA.
+    TEST_ASSERT_EQUAL(int(LinkFreshness::STALE), int(freshness()));
+}
+
 void gateway_renews_epoch_before_frame_wrap() {
     LinkPair pair(1, nullptr, nullptr);
     pair.tick();
@@ -644,6 +669,7 @@ int main() {
     RUN_TEST(empty_payload_is_refused_and_a_backlog_asks_for_the_next_frame);
     RUN_TEST(queue_storage_may_be_written_until_shortly_before_the_slot);
     RUN_TEST(firmware_follows_the_model_rule_and_the_bound_over_many_frames);
+    RUN_TEST(gateway_freshness_follows_the_beacon_spacing);
     RUN_TEST(one_live_client_among_many_gets_more_slots_in_adaptive_mode);
     return UNITY_END();
 }

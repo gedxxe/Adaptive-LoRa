@@ -23,8 +23,9 @@ of its two modes, were 1.38 to 54.3 times as old as with Adaptive Mode. The smal
 points to the frame, Beacon pacing and SF rule as contributors. Without a transmit-time limit a fixed
 calendar that knows the best SF of each link was 1.03 to 1.75 times as old, and 3.27 and
 4.42 times with 128 Clients and a queue. At a limit of 1 % this calendar was younger, at
-0.65 to 0.91 times the age, because it can use slots between sync Beacons. It has no
-confirmation and no joining. Three of the six planned hypotheses were not supported. Performance on
+0.65 to 0.91 times the age. Its slots between sync Beacons explain this with 64 and 128
+Clients and most of it with 16. It has no confirmation and no joining. Of the six planned hypotheses three were supported, two were refuted and one was partly
+supported. Performance on
 air is NOT MEASURED.
 
 ## 1. Introduction
@@ -88,19 +89,20 @@ No result here has the last two classes.
 1. **An adaptive schedule that follows announced demand, with a proven bound on the
    wait.** A Client adds one byte to its DATA, the number of frames until its next
    sample is ready. The Gateway then knows before it sends a Beacon for which Clients
-   a slot is useful, and no request or extra packet is needed. In the closest LoRa
-   scheme a node without data says so in the running cycle, with a packet of its own
-   [30]. The Gateway ranks the Clients by an age index with the announced time and
+   a slot is useful, and no request or extra packet is needed. A LoRa gateway that
+   makes a new slot map for each frame from the reported state of the nodes is known
+   [36]. There a node reports that an event is present now. This schedule adds the
+   announced time of the next sample, the rank by age and a proven bound. The Gateway ranks the Clients by an age index with the announced time and
    uses a learned report rate for Clients that cannot announce. Clients that stay
    silent are probed less and less often. Every Client gets a slot within a proven
    number of sent frames, however wrong the announcements and the estimates are.
 2. **An SF rule that moves its own thresholds.** Coutinho et al. [14] already choose
-   the SF from the SNR and the number of lost packets. New are three points. The
-   losses move the SNR thresholds of each Client, so an error of the assumed
-   thresholds is corrected for later slots. The rule counts short runs of unanswered
-   polls when a sample was due and a later packet has the same boot number. The step
-   depends on the load: with spare time the rule gives unanswered polls more weight than
-   in a full frame.
+   the SF from the SNR and the number of lost packets. Moving a threshold or an SNR
+   offset of each user by its losses is outer-loop link adaptation, a standard method of
+   cellular networks [38]. We bring it to the SF of LoRa slots, with two additions. A filter counts only short runs of unanswered polls
+   when a sample was due and a later packet has the same boot number. The step depends
+   on the load: with spare time an unanswered poll has more weight than in a full
+   frame.
 3. **Point-to-multipoint TDMA with one ordinary radio.** One half-duplex Gateway
    serves up to 128 registered Clients without a concentrator, with two packet types.
    One signed Beacon gives up to 32 Clients a slot, an SF and a payload limit, and
@@ -119,16 +121,18 @@ No result here has the last two classes.
    the steps to the trial. None of them has been done yet.
 
 The parts do not help everywhere. [Section 8](#8-results) shows that the schedule adds
-little with 16 Clients, that threshold correction can increase age even when the assumed
-thresholds are right, and that a fixed calendar gives younger data under a limit of 1 %.
+little with 16 Clients, that the learned report rate alone is often no better than a
+rotation, that the SF rule costs a little age when the links are known and stable, and that a fixed calendar gives younger data under a limit of 1 %.
 
 We found no other LoRa network with one half-duplex radio at the gateway in which a
-new slot table in every frame follows the announced demand and the age of the data.
+new slot table in every frame follows the announced time of the next sample and the age
+of the data. Hashim et al. [36] come closest. Their scheduler uses event state and
+distance, and the paper does not say how many radios or channels the gateway has.
 The parts have earlier sources. A node that announces its next packet is known
 from MRMAC in short-range sensor networks [7], and a server that receives the
 reporting period of a node from LoRaWAN scheduling [10]. Grouped acknowledgments are
 used in [8], [9], [11], [12], [29], [31], and an outer loop on losses is standard in
-cellular power control [20]. The search was targeted and not a systematic review. Its
+cellular power control [20] and link adaptation [38]. The search was targeted and not a systematic review. Its
 [strings, sources and gaps](../references/README.md#literature-search) are listed.
 
 | Work | One radio at the gateway | Who gets a slot | SF | Acknowledgment | Protected schedule | Measured on air |
@@ -137,6 +141,7 @@ cellular power control [20]. The search was targeted and not a systematic review
 | Coutinho et al. [14] | Yes | Every node, fixed | SNR margin and lost packets | Every few packets, no repeat | None found | Prototype |
 | Piyare et al. [15] | Yes | A woken cluster or one addressed node | Fixed | None | None found | Yes, 9 nodes |
 | Prapas et al. [30] | Yes | A woken cluster, without the nodes that report no data | One of two | None found | None found | No |
+| Hashim et al. [36] | Not stated | Nodes in event state first, then the others | From distance | None found | AES-CCM on DATA, none found for the beacon | No |
 | Zhong and Nie [16] | Yes | No slots | LoRaWAN | Each packet | LoRaWAN | Yes, 8 nodes |
 | LoRaHART [8] | No | Known periods | One step up for a repeat | Group bitmap | None found | Yes, 40 nodes |
 | TS-LoRa [9] | No | Every node, from its address | Planned | Group | LoRaWAN | Yes |
@@ -193,7 +198,7 @@ et al. [15] wake the nodes with a second, short-range radio at a cluster head. T
 gateway asks for the data of one node or of a cluster, and the nodes of a cluster send
 in the order of their numbers. Prapas et al. [30] extend this in a simulation: a node
 without data says so, and the nodes after it send one slot earlier. This is the
-closest work to our use of demand. Zhong and Nie [16] confirm each uplink of eight
+closest single-radio work to our use of demand. Zhong and Nie [16] confirm each uplink of eight
 nodes with one SX1278, and Bine and Aylon [17] compare a gateway with one SX1262 to
 one with two channels and lose 15 to 20 % of the packets of 20 devices without a
 schedule. None of these designs ranks the nodes by the age of their data or knows the
@@ -213,6 +218,14 @@ parameters and time. TREMA [33] probes the traffic and switches a LoRaWAN betwee
 ALOHA and synchronized access. Polonelli et al. [35] measured slotted ALOHA on
 LoRaWAN, which needs a common clock but no slot table, and collisions remain.
 
+**Slots from reported demand.** Hashim et al. [36] simulate 30 nodes and one gateway.
+Each node sends its event state with its data. At the start of a frame the gateway ranks
+the nodes by event state and distance and sends the slot map of the next frame in a
+beacon. The other nodes share the remaining slots in turn. This is the closest work to
+our schedule. It uses neither the age of the data nor the time of the next sample. We
+found no wait bound, no acknowledgment and no transmit-time limit for the gateway in
+the text.
+
 **Scheduled LoRa with a concentrator.** TS-LoRa [9] computes slots from
 addresses. FREE [11] plans SFs and slots for bulk uploads and acknowledges them
 with a bitmap. LoRaHART [8] schedules known periodic traffic with a multicast
@@ -226,7 +239,10 @@ also tried over LoRa [12].
 received sample was generated [4]. Kadota et al. [2] derived Max-Weight rules that
 rank sources by the expected decrease of the squared age, and extended them to
 random arrivals [3]. When the scheduler does not see the arrivals, it can learn
-from polls, as in WiFresh [6] and in the Wi-Fi network of Balci et al. [5]. Report
+from polls, as in WiFresh [6] and in the Wi-Fi network of Balci et al. [5]. Liu et al.
+[37] solve this case for an uplink in which the access point does not see the arrivals.
+Their Max-Weight policy ranks a node by its weight, its probability of success and the
+expected drop of its age. [Section 5](#who-gets-a-slot) compares it with ours. Report
 rates from visits are known from web crawling [24]. Over LoRa, Yavascan et al.
 [22] adapt threshold ALOHA to a duty limit. Metin et al. [25] built this scheme and
 measured fresher data when the gateway sends no feedback ([Section
@@ -388,6 +404,16 @@ after the poll, times the probability of success. The square root of the rate is
 a compromise. Weight $`\hat\lambda_i`$ would follow (4) more closely but makes
 slow Clients wait longer in seconds. It was chosen on development seeds.
 
+The policy of Liu et al. [37] is the closest index. It also multiplies the probability
+of success by an expected drop of the age, and it keeps a belief about samples that the
+access point cannot see. Four things differ. Their arrival rates and success
+probabilities are known, while $`\hat\lambda_i`$ and $`d_i`$ are learned. Their nodes do
+not report arrivals, while the hint $`\eta_i`$ replaces the belief for periodic Clients.
+Their drop is linear in the age, and (6) uses squares and the root of the rate. They
+serve one node in each time slot, while a frame here holds up to 32 Clients with slots
+of different length. They derive bounds on the age of their policy. We have none for
+(6), only a bound on the wait. Their policy was not run in our study.
+
 The Gateway fills the frame in this order:
 
 1. Clients that have waited more than $`W`$ sent frames, the longest wait first.
@@ -465,8 +491,8 @@ raises it when a sample was due and the next DATA has the same boot number.
 That number rules out a reboot. Either the Beacon or the DATA may have
 been lost.
 
-The steps set a target for the rate of unanswered due polls, as in outer-loop power
-control [20]. In the idealized balance without clipping or long runs, with miss probability $`\epsilon`$ the correction stands still when
+The steps set a target for the rate of unanswered due polls, as in outer-loop link
+adaptation [38] and power control [20]. In the idealized balance without clipping or long runs, with miss probability $`\epsilon`$ the correction stands still when
 $`\epsilon\delta^{+}=(1-\epsilon)\delta^{-}`$. In a full frame
 $`\delta^{+}=0.1`$ dB gives $`\epsilon=1/3`$, because one SF more costs about 1.8
 times the airtime and would take slots from others. In a frame that had room for
@@ -563,7 +589,8 @@ the seed is the unit of the analysis: 40 pairs, seeds 9300 to 9339. The test is 
 paired t test on the logarithm of the age ratio, one-sided in the stated
 direction, with a Holm adjustment within each hypothesis at 0.05. Intervals are
 two-sided 95 % intervals. A hypothesis is supported only if every comparison
-passes.
+passes. By the plan it is refuted if one interval lies wholly on the opposite side of the
+margin. Otherwise we call it partial.
 
 | | Hypothesis |
 |---|---|
@@ -579,9 +606,9 @@ passes.
 | | Verdict | Comparisons that passed |
 |---|---|---|
 | `H1` | Supported | 52 of 52. Both lower bounds reach 3 in 20 scenarios. |
-| `H2` | Not supported | 17 of 21. The free-running calendar is younger in all four 1 % comparisons. |
-| `H3` | Not supported | 25 of 26. With drifting links the ratio is 1.13 [0.95, 1.34]. |
-| `H4` | Not supported | 3 of 5. The two fixed-calendar ratios at 1 % are 0.91 and 0.82. |
+| `H2` | Refuted | 17 of 21. The free-running calendar is younger in all four 1 % comparisons. |
+| `H3` | Partial | 25 of 26. With drifting links the ratio is inconclusive, 1.13 [0.95, 1.34]. |
+| `H4` | Refuted | 3 of 5. The two fixed-calendar ratios at 1 % are 0.91 and 0.82. |
 | `H5` | Supported | 3 of 3 in the specified subsets. |
 | `H6` | Supported | 2 of 2. |
 
@@ -639,7 +666,9 @@ off the mean age falls from 865 to 431 s.
 **Against fixed TDMA without a transmit-time limit.** The fixed calendar is 1.03 to
 1.42 times as old, although it knows the SFs and has a shorter Beacon. Adaptive Mode
 can repeat lost records and typically gives priority to Clients expected to have a sample. The difference is
-smallest with random reports, which cannot be announced. With drifting links, which the
+smallest with random reports, which cannot be announced. A part of the gain does not
+come from the choice of the Clients: Rotation Mode with the same fixed SFs is also younger
+than the calendar in most of these scenarios ([RQ3](#rq3-parts)). With drifting links, which the
 calendar cannot follow, it is 1.75 times as old. With a queue of eight records and 128
 Clients it needs more than one frame for all Clients, and one slot in each round is less
 than the fast Clients need. It is then 3.27 and 4.42 times as old.
@@ -648,6 +677,23 @@ than the fast Clients need. It is then 3.27 and 4.42 times as old.
 0.82 and 0.91 times the age for 16 Clients and 0.65 to 0.86 times for 64 and 128. Its
 Clients know their slots beforehand and use them also in the frames without a Beacon.
 In Adaptive Mode a frame without a Beacon has no slot table, so it carries no DATA.
+The gated control is the same calendar with DATA only in frames with a Beacon:
+
+| Clients, scenario | Adaptive | Fixed TDMA | Fixed TDMA, Beacon-gated | Fixed TDMA / Adaptive | Beacon-gated / Adaptive |
+|---|---:|---:|---:|---:|---:|
+| 16, 1 %, all on | 0.726 | 0.593 | 0.706 | 0.824 [0.798, 0.851] | 0.975 [0.962, 0.989] |
+| 64, 1 %, all on | 0.809 | 0.664 | 1.11 | 0.825 [0.807, 0.842] | 1.377 [1.361, 1.392] |
+| 128, 1 %, all on | 1.13 | 0.728 | 1.50 | 0.649 [0.628, 0.671] | 1.332 [1.309, 1.355] |
+| 16, 1 %, on and off | 1.31 | 1.17 | 1.28 | 0.906 [0.894, 0.917] | 0.988 [0.981, 0.995] |
+| 64, 1 %, on and off | 1.50 | 1.28 | 1.75 | 0.856 [0.846, 0.866] | 1.168 [1.160, 1.175] |
+| 128, 1 %, on and off | 2.00 | 1.35 | 2.17 | 0.683 [0.666, 0.700] | 1.090 [1.075, 1.105] |
+
+With 64 and 128 Clients the gated calendar is older than Adaptive Mode, so the advantage
+of the calendar comes from the slots between the Beacons. With 16 Clients these slots
+explain most of it, but the gated calendar is still 1.2 and 2.5 % younger. The calendar knows the
+SFs. Against Adaptive Mode with the same fixed SFs the difference is inconclusive, 0.995
+[0.988, 1.001] and 0.990 [0.978, 1.003]. The calendar also has a shorter Beacon. The study does
+not separate the two.
 
 **Against ALOHA.** The factor is 1.31 to 4.43 except with drifting links. There some
 links fall below the threshold of SF10 for long times, which dominates the mean of
@@ -687,7 +733,7 @@ to 4.96 times as old. With random reports the ratio rounds to 1.00.
 | 128, 1 %, all on | Younger wire v7 | 12,712 | 95.1 % | 1.1 % | 32.4 | 0.12 |
 | 128, 1 %, all on | Fixed TDMA, Beacon-gated | 609 | 17.0 % | 31.6 % | 29.5 | 1.51 |
 
-**Table 4.** Age in seconds, share of powered time with an age above two periods,
+**Table 4.** Age in seconds, mean of the Clients' shares of powered time with an age above two periods,
 share of samples delivered, and transmit time of the Gateway and of a mean Client.
 
 With 128 Clients and no limit, 99.7 % of the samples arrive, and the Gateway transmits
@@ -721,6 +767,15 @@ spacing of the largest Beacon.
   frame, and no clear effect with random reports. With 64 or 128 Clients and periodic
   reports, age without the hint is 7.1 to 44.5 % higher in the newest-record
   scenarios and 1.95 to 5.96 times as high with an eight-record queue.
+- **Learned rate instead of the hint.** Without the announcement Adaptive Mode has only
+  the learned rate. It is then older than Rotation Mode on wire v8 in 8 of 26 scenarios
+  and younger in 14, by the 95 % intervals. The largest ratio is 2.35 [2.23, 2.49], with
+  64 Clients all on and a queue of eight. With drifting links it is 1.35 [1.25, 1.47].
+  At 1 % with 64 or 128 Clients the learned rate helps, at 0.74 to 0.92 times the age.
+- **Rotation with fixed SFs.** The archived runs also have Rotation Mode with the SFs of
+  the fixed calendar and with acknowledgments. It is younger than the fixed calendar in 15
+  of the 20 scenarios without a limit, at 0.77 to 0.98 times the age. With random
+  reports it is also younger than Adaptive Mode, 0.956 [0.954, 0.958].
 - **Spacing of the Beacons.** Without it the Gateway uses its hour in the first
   minutes. The part has no effect without a transmit-time limit.
 - **Correction of the thresholds.** Disabling correction makes data 10.7 %
@@ -730,10 +785,17 @@ spacing of the largest Beacon.
   there are 4.5 % on and off and 12.1 % with all Clients on. The pooled
   without/with ratio is 1.05 in the two threshold-error scenarios and 0.99
   across all 26. The thresholds of real boards are NOT MEASURED.
-- **SF that follows the link.** This comparison was not a hypothesis. The archived runs
-  also have Adaptive Mode with the SF that is ideal at the start and never changes. With
-  drifting links its data are 1.56 [1.37, 1.78] times as old. With 128 Clients at 1 % they are 11 %
-  younger.
+- **SF that follows the link.** The archived runs also have Adaptive Mode with the SF
+  that is ideal at the start and never changes. Its mean ratio is below 1 in 23 of 26
+  scenarios, so the SF rule costs age there, mostly less than 2 %, and 12 to 13 % with 128
+  Clients at 1 %. The rule helps with drifting links, where the fixed SF is 1.56
+  [1.37, 1.78] times as old, and a little with loss bursts, 1.01 [1.01, 1.01].
+
+The comparisons with the learned rate, Rotation at fixed SFs and the fixed SF
+were not hypotheses. For contribution 1 they mean that without a limit most of the gain
+needs the announced time and that the learned rate is a fallback which can also do harm,
+and for contribution 2 that the SF rule replaces knowledge of the links and does not beat
+it while the links are stable.
 
 ## 9. Discussion
 
@@ -817,7 +879,7 @@ The transmit profile must be permitted at the site.
 | Construct | The age is normalized, so a Client that reports each minute weighs more than one that reports each quarter hour. | The archived results also give the age in seconds, the share of time above two periods and the share of delivered samples. |
 | Construct | A periodic report cannot have an age below 0.5. | Factors are given with the ages. |
 | Construct | At power-on the age starts from zero. | The measure without this reset is archived for every run. |
-| Internal | The third plan was written when the results of the first two runs were known, and test seeds had shown that `H2` would fail at 1 %. | The seeds 9300 to 9339 were not used before. The margins stayed, `H1` became stricter with a second mode, and `H2` is reported as not supported. |
+| Internal | The third plan was written when the results of the first two runs were known, and test seeds had shown that `H2` would fail at 1 %. | The seeds 9300 to 9339 were not used before. The margins stayed, `H1` became stricter with a second mode, and `H2` is reported as refuted. |
 | Internal | One project wrote the design, the model and the plan. | The plan and the code were committed before the run. No independent implementation has confirmed a result. |
 | Internal | The parameters were set on development seeds of the same scenarios. | The archived run uses other seeds. This protects against chance and not against a wrong model. |
 | Internal | The model decodes with the thresholds that the SF rule assumes. | Two scenarios shift the assumed thresholds by 4 dB in each direction. |
@@ -836,7 +898,10 @@ This raised the calculated capacity of a frame from 3 to 32 Clients at SF7. In t
 the younger mode of the earlier format was 1.38 to 54.3 times as old as Adaptive Mode.
 The smaller gap to wire-v8 Rotation points to the frame, Beacon pacing and
 SF rule as contributors. Without a transmit-time limit Adaptive Mode was also younger
-than a fixed calendar with ideal SFs.
+than a fixed calendar with ideal SFs. Rotation Mode with the same SFs was younger than
+this calendar too, in 15 of 20 scenarios. Without a limit most of the gain of the schedule needs
+the announced time. With the learned rate alone the data were older than with a rotation in
+8 of 26 scenarios.
 
 At 1 % this calendar was younger, and it delivered 77.9 % of the records of 128 always-powered Clients,
 where Adaptive Mode delivered 41.9 %. It needs known links and a fixed set of Clients,
@@ -896,3 +961,6 @@ work.
 33. L. Chasserat, N. Accettura, B. Prabhu, and P. Berthou, "TREMA: A Traffic-Aware Energy Efficient MAC Protocol to Adapt the LoRaWAN Capacity," in *Proc. Int. Conf. Comput. Commun. Netw. (ICCCN)*, 2021, pp. 1–6. [DOI](https://doi.org/10.1109/ICCCN52240.2021.9522147). Abstract only.
 34. Y. Shiferaw, A. Arora, and F. Kuipers, "LoRaWAN Class B Multicast Scalability," in *Proc. IFIP Networking Conf.*, 2020. [Open copy](https://dl.ifip.org/db/conf/networking/networking2020/1570619875.pdf).
 35. T. Polonelli, D. Brunelli, A. Marzocchi, and L. Benini, "Slotted ALOHA on LoRaWAN-Design, Analysis, and Deployment," *Sensors*, vol. 19, no. 4, Art. no. 838, 2019. [DOI](https://doi.org/10.3390/s19040838).
+36. I. H. Hashim, A. A. Al-Shammaa, A. N. Fadhel, and H. K. Rumuh, "A Novel Adaptive TDMA Protocol for Enhanced Collision Avoidance and Latency Reduction in LoRaWAN Networks," *Int. J. Comput. Netw. Appl.*, vol. 13, no. 1, pp. 131–144, 2026. [DOI](https://doi.org/10.22247/ijcna/2026/07).
+37. J. Liu, R. Zhang, A. Gong, and H. Chen, "Optimizing Age of Information in Wireless Uplink Networks With Partial Observations," *IEEE Trans. Commun.*, vol. 71, no. 7, pp. 4105–4118, Jul. 2023. [DOI](https://doi.org/10.1109/TCOMM.2023.3265091). Open copy [arXiv:2202.03152](https://arxiv.org/abs/2202.03152).
+38. R. Wiesmayr, L. Maggi, S. Cammerer, J. Hoydis, F. Aït Aoudia, and A. Keller, "SALAD: Self-Adaptive Link Adaptation," 2025. Preprint [arXiv:2510.05784](https://arxiv.org/abs/2510.05784).
