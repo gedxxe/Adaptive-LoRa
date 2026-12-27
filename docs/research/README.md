@@ -73,8 +73,8 @@ data at the Gateway in reporting periods ([Section 4](#objective)).
 | | Question | Not supported when | Evidence needed |
 |---|---|---|---|
 | RQ1 | How many Clients can one half-duplex radio serve in a frame if control is reduced to one packet? | The firmware needs more time than the calendar reserves | `ANALYTICAL`, then `BENCH` |
-| RQ2 | Does the adaptive schedule keep the data younger than the earlier format, a fixed TDMA calendar and ALOHA? | Hypotheses H1 to H4 of the plan fail | `MODEL`, then `FIELD` |
-| RQ3 | What do the announced sample time, the spacing of the Beacons and the SF rule each contribute? | Hypotheses H5 and H6 fail | `MODEL` |
+| RQ2 | Does the adaptive schedule keep the data younger than the earlier format, a fixed TDMA calendar and ALOHA? | Hypotheses `H1` to `H4` of the plan fail | `MODEL`, then `FIELD` |
+| RQ3 | What do the announced sample time, the spacing of the Beacons and the SF rule each contribute? | Hypotheses `H5` and `H6` fail | `MODEL` |
 | RQ4 | Do the results hold on air? | The test in [Section 10](#10-from-the-model-to-an-industrial-trial) fails | `BENCH`, then `FIELD` |
 
 Evidence has five classes. `ANALYTICAL` is a calculation, `MODEL` a simulation of
@@ -462,23 +462,23 @@ passes.
 
 | | Hypothesis |
 |---|---|
-| H1 | Adaptive Mode is younger than the earlier format in all 26 scenarios. |
-| H2 | It is younger than fixed TDMA in all 21 scenarios with 64 or 128 Clients. |
-| H3 | It is younger than ALOHA in all 26 scenarios. |
-| H4 | With 16 Clients it is at most 2 % older than fixed TDMA. |
-| H5 | Removing the announced sample time, the spacing of the Beacons or the correction of the thresholds makes the data older, pooled over the scenarios where the part acts. |
-| H6 | SNR thresholds that are wrong by 4 dB in either direction raise the age by less than 5 %. |
+| `H1` | Adaptive Mode is younger than the earlier format in all 26 scenarios. |
+| `H2` | It is younger than fixed TDMA in all 21 scenarios with 64 or 128 Clients. |
+| `H3` | It is younger than ALOHA in all 26 scenarios. |
+| `H4` | With 16 Clients it is at most 2 % older than fixed TDMA. |
+| `H5` | Removing the announced sample time, the spacing of the Beacons or the correction of the thresholds makes the data older, pooled over the scenarios where the part acts. |
+| `H6` | SNR thresholds that are wrong by 4 dB in either direction raise the age by less than 5 %. |
 
 ## 8. Results
 
 | | Verdict | Comparisons that passed |
 |---|---|---|
-| H1 | Supported | 26 of 26. The lower end of the interval of the ratio is at least 3 in 21. |
-| H2 | Not supported | 20 of 21. With random reports both are equal, ratio 0.998 [0.996, 1.001]. |
-| H3 | Not supported | 25 of 26. With drifting links the ratio is 1.10 [0.95, 1.28]. |
-| H4 | Not supported | 3 of 5. The two scenarios at 1 % fail. |
-| H5 | Supported | 3 of 3 |
-| H6 | Supported | 2 of 2 |
+| `H1` | Supported | 26 of 26. The lower end of the interval of the ratio is at least 3 in 21. |
+| `H2` | Not supported | 20 of 21. With random reports both are equal, ratio 0.998 [0.996, 1.001]. |
+| `H3` | Not supported | 25 of 26. With drifting links the ratio is 1.10 [0.95, 1.28]. |
+| `H4` | Not supported | 3 of 5. The two scenarios at 1 % fail. |
+| `H5` | Supported | 3 of 3 |
+| `H6` | Supported | 2 of 2 |
 
 **Table 2.** Verdicts of the plan. [Full
 report](../../logs/test/iteration-089-wire-v8-report.txt) ·

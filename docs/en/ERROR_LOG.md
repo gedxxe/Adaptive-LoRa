@@ -61,6 +61,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1 | ERR-033 | The Client display shows a page before the first Beacon. |
 | B1 | ERR-034, ERR-036, ERR-037 | The pages of both displays follow in order. With the Gateway off for 30 s the Client pages keep changing and show `SEARCH`. After its return the Client delivers without a reset. |
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
+| B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
 | B3 | ERR-131, ERR-146 | DIO1 rises only at the end of a packet. SET_TX goes out inside its slot. |
@@ -372,7 +373,7 @@ passes, Claude or Codex, reported the loss. The third pass found it by comparing
 the report with `0f961f8`.
 
 The logs came back in `1622b4f`, and the
-[report](../research/README.md#a-signed-frame-with-less-control) and the README
+[report](../research/README.md#8-results) and the README
 give the result. Checked in the fourth pass: the restored files are byte-identical
 to `0f961f8`, and the means calculated from `runs.csv.gz` of both plans equal the
 values in the report. The old page stays in

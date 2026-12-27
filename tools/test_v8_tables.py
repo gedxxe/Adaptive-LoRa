@@ -42,7 +42,7 @@ class V8TablesTest(unittest.TestCase):
         self.assertEqual(6, len(verdicts))
         for family, failed, passed, total in verdicts:
             word = "Not supported" if failed else "Supported"
-            self.assertRegex(page, rf"\| {family} \| {word} \| {passed} of {total}")
+            self.assertRegex(page, rf"\| `{family}` \| {word} \| {passed} of {total}")
         at_least_three = re.search(r"H1 lower 95% bound >= 3 in (\d+)/26", self.log)[1]
         self.assertIn(f"interval of the ratio is at least 3 in {at_least_three}.", page)
 

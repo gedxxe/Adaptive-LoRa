@@ -384,3 +384,7 @@ seeds of the first plan, so it is a sensitivity check and no new evidence.
 No test, cell or seed departs from the plan. The plan left one point open:
 the reserve plan has 36 tests for each metric and the first plan 336, so a
 corrected p of one plan is not comparable with that of the other.
+
+## Iteration 089 wire v8 against the earlier format, fixed TDMA and ALOHA
+
+The plan is the docstring of [v8_study.py](../../v8_study.py), committed at `8554b9e` before the run with seeds 9100 to 9139. The code of that commit holds every scenario and arm. Seeds 21 to 53 were used for development. Two changes were made to the plan before that commit and after runs with development seeds: the correction of the thresholds is judged only in the two scenarios with wrong thresholds, because with exact thresholds it can only cost, and the arm without it replaced a comparison with the SF rule of wire v7, which cannot work without Requests. [Report](../../../logs/test/iteration-089-wire-v8-report.txt)
