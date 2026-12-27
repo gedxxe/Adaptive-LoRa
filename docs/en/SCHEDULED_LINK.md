@@ -300,9 +300,11 @@ announced ceiling refused. A sample leaves a queue as `delivered`,
 `LATEST_VALUE` need an attempt limit of 1–32.
 
 A `RecordStore` must commit atomically, keep the FIFO order and stay
-unchanged after a failed call. If removing the first record fails, the queue
-holds the later records and tries again once per frame period. A power loss
-before the removal can repeat a record with the same identity (ERR-147).
+unchanged after a failed call. After an ACK, the queue can send the next
+record from RAM before removing the acknowledged record from flash. It does
+so while the acknowledged records still fit the Gateway's duplicate window
+in the same stream. A failed removal retries once per frame period. A power
+loss before the removal can repeat a record with the same identity (ERR-147).
 More stored records than the configured capacity, or two with the same
 identity, keep the queue inactive and the store intact, so check the result
 of `begin()`. Restore the former capacity and send the records before you

@@ -203,7 +203,7 @@ BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
 | Quantity | Limit |
 |---|---|
 | Start of Beacon and DATA | From 0 to below 60 ms after the slot start |
-| End of DATA | From 80 ms before to below 60 ms after the nominal end for the announced slot ceiling |
+| End of DATA | The receive window opens 80 ms before the actual packet is due. The slot closes 60 ms after the nominal end for its announced payload ceiling. |
 | End of Beacon | From 80 ms before to below 60 ms after the nominal end |
 | Check of the Beacon signature on the Client, `rx_us_max` | Below 300 ms. The calendar leaves 340 ms with the change of the SF. |
 | Signing on the Gateway, `tx_us_max` | Below 220 ms with the choice of the slots, `selection_us_max` |

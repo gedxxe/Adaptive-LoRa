@@ -150,6 +150,8 @@ void gateway_outage_backpressures_and_recovers_in_order() {
     HealthInputs in;
     in.hasLink = true;
     in.link = t;
+    in.clientBeaconsMissing = fleet.net.client().link->beaconsMissing(
+        fleet.net.now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * kAdaptivePeriodUs);
     TEST_ASSERT_EQUAL_INT(int(NodeState::LINK_LOST), int(nodeState(in)));
     fleet.net.power(0, true);  // The Gateway returns with a new session.
     fleet.records.filter().clear();
