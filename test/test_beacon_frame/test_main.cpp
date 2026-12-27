@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include <unity.h>
+#include "common/protocol/beacon_frame.h"
+#include "common/protocol/demand_schedule.h"
+#include "common/radio/airtime_accountant.h"
+
+namespace bf = adaptive_lora::beacon_frame;
+namespace ds = adaptive_lora::demand_schedule;
+using namespace adaptive_lora;
+
+namespace {
+void round_trip_keeps_current_slots_and_previous_ack_separate() {
+    bf::Beacon frame;
+    frame.periodUs *= 3;
+    frame.n = 4;
+    frame.m = 32;
+    frame.ackBack = 17;
+    frame.bitmap = bf::slotBit(0) | bf::slotBit(16) | bf::slotBit(31);
+    frame.e = 2;
+    frame.echoes[0] = {31, {1, 2, 3, 4, 5, 6, 7, 8}};
+    frame.echoes[1] = {0, {8, 7, 6, 5, 4, 3, 2, 1}};
+    for (uint8_t i = 0; i < frame.n; ++i)
+        frame.entries[i] = {uint8_t(127 - i), uint8_t(7 + i), uint8_t(i ? 64 : 1)};
+    uint8_t bytes[kRadioPacketLimit]{}, again[kRadioPacketLimit]{};
+    const auto size = bf::encode(frame, bytes, sizeof(bytes));
+    TEST_ASSERT_EQUAL_UINT(bf::bodyBytes(4, 32, 2), size);
+    bf::Beacon decoded;
+    TEST_ASSERT_TRUE(bf::decode(bytes, size, decoded));
+    TEST_ASSERT_EQUAL_UINT(size, bf::encode(decoded, again, sizeof(again)));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(bytes, again, size);
+    TEST_ASSERT_EQUAL_UINT32(frame.bitmap, decoded.bitmap);
+    TEST_ASSERT_EQUAL_UINT8(31, decoded.echoes[0].slot);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(frame.echoes[0].tag, decoded.echoes[0].tag, 8);
+    TEST_ASSERT_EQUAL_UINT8(64, decoded.entries[3].ceiling);
+    TEST_ASSERT_EQUAL_UINT8(10, decoded.entries[3].sf);
+    TEST_ASSERT_EQUAL_UINT8(124, decoded.entries[3].position);
+}
+
+void validates_envelope_counts_and_malformed_ack() {
+    bf::Beacon frame;
+    frame.n = frame.m = 32;
+    frame.ackBack = 1;
+    frame.e = 6;
+    frame.bitmap = 63;
+    for (uint8_t i = 0; i < frame.n; ++i) frame.entries[i].position = i;
+    for (uint8_t i = 0; i < frame.e; ++i) frame.echoes[i].slot = i;
+    uint8_t bytes[kRadioPacketLimit]{};
+    const auto size = bf::encode(frame, bytes, sizeof(bytes));
+    TEST_ASSERT_EQUAL_UINT(237, size + bf::kBeaconOverhead);
+    TEST_ASSERT_EQUAL_UINT(0, bf::encode(frame, bytes, size - 1));
+    bf::Beacon decoded;
+    TEST_ASSERT_TRUE(bf::decode(bytes, size, decoded));
+    TEST_ASSERT_FALSE(bf::decode(bytes, size - 1, decoded));
+    TEST_ASSERT_FALSE(bf::decode(bytes, size + 1, decoded));
+    bytes[4] = 33;
+    TEST_ASSERT_FALSE(bf::decode(bytes, size, decoded));
+    bytes[4] = 32;
+    bytes[5] = 0;
+    TEST_ASSERT_FALSE(bf::decode(bytes, size, decoded));
+    bytes[5] = 1;
+    bytes[6] = 33;
+    TEST_ASSERT_FALSE(bf::decode(bytes, size, decoded));
+    frame.e = 7;
+    TEST_ASSERT_FALSE(bf::valid(frame));
+    frame.e = 6;
+    frame.bitmap = 31;
+    TEST_ASSERT_FALSE(bf::valid(frame));
+    frame.bitmap = 63;
+    frame.echoes[5].slot = 4;
+    TEST_ASSERT_FALSE(bf::valid(frame));
+    frame.echoes[5].slot = 5;
+    frame.entries[31].position = 30;
+    TEST_ASSERT_FALSE(bf::valid(frame));
+    frame = {};
+    frame.ackBack = 1;
+    frame.m = 1;
+    frame.bitmap = 2;
+    TEST_ASSERT_FALSE(bf::valid(frame));
+    frame = {};
+    TEST_ASSERT_EQUAL_UINT(115 - bf::kBeaconOverhead, bf::encode(frame, bytes, sizeof(bytes)));
+}
+
+void calendar_equals_reserved_parts_for_all_data_sfs() {
+    for (uint8_t sf = 7; sf <= 10; ++sf) {
+        for (uint8_t ceiling = 1; ceiling <= 64; ++ceiling) {
+            const auto air = bf::beaconAir(3, 9, 2);
+            const auto data = multiclient::airAtSf(49 + ceiling, sf);
+            const auto slot = bf::slotUs({0, sf, ceiling});
+            TEST_ASSERT_EQUAL_UINT32(data + multiclient::kLaunchUs + secure::cryptoTxBudgetUs +
+                bf::kSinkBudgetUs + multiclient::kRetuneLeadUs, slot);
+            TEST_ASSERT_EQUAL_UINT32(multiclient::kBeaconLaunchUs + air + secure::verificationBudgetUs +
+                multiclient::kRadioGuardUs / 2 + multiclient::kRetuneLeadUs + 3 * slot +
+                multiclient::kAdaptiveTailUs + multiclient::kBeaconSealLeadUs,
+                bf::calendarUs(air, 3 * slot));
+        }
+    }
+}
+
+void counters_wrap_without_losing_due_or_record_delta() {
+    const uint32_t start = UINT32_MAX - 1;
+    ds::Client client;
+    ds::poll(client, start, UINT16_MAX, true, true, 2);
+    TEST_ASSERT_FALSE(client.due(UINT32_MAX));
+    TEST_ASSERT_TRUE(client.due(0));
+    TEST_ASSERT_TRUE(bf::later(0, UINT32_MAX));
+    TEST_ASSERT_FALSE(bf::later(UINT32_MAX, 0));
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, uint32_t(0) - uint8_t(1));
+    ds::sample(client, start, UINT16_MAX, false);
+    ds::sample(client, 0, 1, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.75f * ds::kPriorRate + 0.25f, client.rate);
+    TEST_ASSERT_EQUAL_UINT16(2, ds::priority(client, 1, 1, 2, true).waited);
+    TEST_ASSERT_EQUAL_UINT8(1, ds::hint(0, 1));
+    TEST_ASSERT_EQUAL_UINT8(2, ds::hint(0, bf::kAdaptivePeriodUs + 1));
+    TEST_ASSERT_EQUAL_UINT8(255, ds::hint(0, uint64_t(bf::kAdaptivePeriodUs) * 300));
+}
+
+void pacing_with_packet_admission_obeys_the_rolling_limit() {
+    constexpr uint64_t window = 3600ull * 1000000;
+    constexpr uint32_t limit = 36000000, reserve = 2000000;
+    AirtimeAccountant air;
+    air.configure({{window, limit}, {}}, 0);
+    ds::Pacer pacer;
+    unsigned sent = 0;
+    uint64_t last = 0, minGap = 0;
+    for (uint64_t frame = 0; frame < 24 * 240; ++frame) {
+        const auto now = frame * bf::kAdaptivePeriodUs;
+        const auto tx = frame % 2 ? bf::beaconAir(32, 32, 6) : bf::beaconAir(1, 0, 0);
+        if (!pacer.ready(frame) || !air.admit(now, tx + reserve)) continue;
+        TEST_ASSERT_TRUE(frame - last >= minGap);
+        air.settle(now + tx, tx);
+        TEST_ASSERT_TRUE(air.usedUs(0, now + tx) <= limit);
+        pacer.sent(frame, tx, window, limit, reserve);
+        minGap = (tx * window - 1) / ((limit - reserve) * uint64_t(bf::kAdaptivePeriodUs)) + 1;
+        last = frame;
+        ++sent;
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(400, sent);
+}
+
+void ranks_no_client_all_silent_all_due_and_one_client() {
+    ds::order(nullptr, 0, 9, 8, 6, true, nullptr);
+    ds::Client clients[3];
+    uint8_t order[3]{};
+    ds::order(clients, 1, 9, 8, 6, true, order);
+    TEST_ASSERT_EQUAL_UINT8(0, order[0]);
+    for (auto& client : clients) {
+        client.unanswered = 3;
+        client.missed = 2;
+        client.lastTurn = 4;
+    }
+    clients[1].lastPoll = 120;
+    clients[0].lastPoll = 195;
+    clients[2].lastPoll = 195;
+    ds::order(clients, 3, 200, 8, 6, true, order);
+    TEST_ASSERT_EQUAL_UINT8(1, order[0]);
+    for (uint8_t i = 0; i < 3; ++i) {
+        ds::poll(clients[i], 200, 8, true, true, 2);
+        ds::sample(clients[i], 190 - i, i, false);
+    }
+    ds::order(clients, 3, 202, 9, 6, true, order);
+    TEST_ASSERT_EQUAL_UINT8(2, order[0]);
+    clients[0].lastTurn = 1;
+    ds::order(clients, 3, 202, 9, 6, true, order);
+    TEST_ASSERT_EQUAL_UINT8(0, order[0]);
+}
+
+void sf_changes_after_due_misses_and_probes_alternate() {
+    ds::Client client;
+    ds::poll(client, 10, 1, true, true, 20);
+    ds::poll(client, 15, 2, false, true, 0);
+    TEST_ASSERT_EQUAL_UINT8(0, client.duePolls);
+    ds::poll(client, 30, 3, false, true, 0);
+    TEST_ASSERT_EQUAL_UINT8(7, ds::silenceSf(client, 7, true));
+    ds::poll(client, 50, 4, false, true, 0);
+    TEST_ASSERT_EQUAL_UINT8(8, ds::silenceSf(client, 7, true));
+    TEST_ASSERT_EQUAL_UINT8(7, ds::silenceSf(client, 7, false));
+    TEST_ASSERT_TRUE(client.silent());
+    TEST_ASSERT_EQUAL_UINT8(8, ds::probeSf(client, 8, true));
+    ds::poll(client, 70, 5, false, true, 0);
+    TEST_ASSERT_EQUAL_UINT8(10, ds::probeSf(client, 8, true));
+}
+}  // namespace
+
+int main() {
+    UNITY_BEGIN();
+    RUN_TEST(round_trip_keeps_current_slots_and_previous_ack_separate);
+    RUN_TEST(validates_envelope_counts_and_malformed_ack);
+    RUN_TEST(calendar_equals_reserved_parts_for_all_data_sfs);
+    RUN_TEST(counters_wrap_without_losing_due_or_record_delta);
+    RUN_TEST(pacing_with_packet_admission_obeys_the_rolling_limit);
+    RUN_TEST(ranks_no_client_all_silent_all_due_and_one_client);
+    RUN_TEST(sf_changes_after_due_misses_and_probes_alternate);
+    return UNITY_END();
+}
