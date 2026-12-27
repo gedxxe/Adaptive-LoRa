@@ -3,8 +3,8 @@
 """Held-out wire v8 MODEL study.
 
 Run with python -m tools.v8_study ENGINE --out DIRECTORY --jobs 4.
-Pair all arms by seed (9200 through 9239, 40 independent pairs per cell).
-The test mode uses only seeds 51 through 53. Simulate 72 h, or 168 h with
+Pair all arms by seed (9300 through 9339, 40 independent pairs per cell).
+The test mode uses only seeds 61 through 65. Simulate 72 h, or 168 h with
 a duty limit, and discard the first 20 %. The 17 development cells are
 on, half, weak, duty and duty-on at 16, 64 and 128 Clients plus 64-poisson
 and 64-log. Add 64-on-fifo, 64-half-fifo, 128-on-fifo and 128-half-fifo
@@ -14,10 +14,12 @@ depth 4 dB) and 64-walk (random walk of 0.5 dB per sqrt(h)). Extend 64-weak
 with 64-threshold-low and 64-threshold-high (-4 and +4 dB in OUTER_LOOP).
 
 Compare v7 ROTATION and FRESHNESS with LEGACY SF, ALOHA and unacknowledged
-FIXED_TDMA with FIXED_LINK, v8 ROTATION with OUTER_LOOP and FIXED_LINK
-(the latter with ACKs), and v8 ADAPTIVE with OUTER_LOOP. Run ADAPTIVE also
-without hints, without pacing in duty cells, without the correction of the
-SNR thresholds by losses (OUTER_LOOP with v8_outer_loop=0), and with FIXED_LINK as a reference with the initial true link known.
+free-running FIXED_TDMA with FIXED_LINK, v8 ROTATION with OUTER_LOOP and
+FIXED_LINK (the latter with ACKs), and v8 ADAPTIVE with OUTER_LOOP. Retain
+the Beacon-gated fixed calendar in the six 1 % cells. Run ADAPTIVE also
+without hints, without pacing, without the correction of the SNR thresholds
+by losses (OUTER_LOOP with v8_outer_loop=0), and with FIXED_LINK as a
+reference with the initial true link known.
 
 The primary outcome is mean powered age/period with a reset at power-on.
 Also report unreset age/period, powered age in seconds, powered share above
@@ -30,18 +32,20 @@ Use the paired log of reference/candidate age, except H6 uses error/no-error.
 Report geometric ratios and two-sided 95 % paired t intervals. Test the
 stated direction with one-sided paired t tests at 0.05 and Holm adjustment
 within each family. A family needs every planned comparison to pass.
-H1. ADAPTIVE beats v7 ROTATION in all cells. Also count the cells with an
-    unadjusted 95 % lower confidence bound of at least 3.
-H2. ADAPTIVE beats FIXED_TDMA in all cells with at least 64 Clients.
+H1. ADAPTIVE beats both v7 ROTATION and v7 FRESHNESS in each of the 26 cells.
+    Holm covers all 52 comparisons. Report the smaller geometric age ratio
+    of the two references in each cell. Count cells where both unadjusted
+    95 % lower confidence bounds reach 3.
+H2. ADAPTIVE beats free-running FIXED_TDMA in all cells with at least 64 Clients.
 H3. ADAPTIVE beats ALOHA in all cells.
 H4. At 16 Clients, ADAPTIVE costs less than 2 % extra vs FIXED_TDMA.
 H5. Hint, pacing and the outer loop each reduce age vs their single ablation.
     Average the log ratios over eligible cells within each seed, then test
-    across seeds. All cells contribute to the hint, only duty cells to
-    pacing. The outer loop exists for wrong thresholds, so only the two cells
-    with a threshold error contribute to it. The other cells show what it
-    costs when the assumed thresholds are exact, as in the model. Holm covers
-    the three pooled comparisons.
+    across seeds. Hints use all 26 cells. Pacing uses 16-duty, 16-duty-on,
+    64-duty, 64-duty-on, 128-duty and 128-duty-on. Threshold correction
+    uses 64-threshold-low and 64-threshold-high. Holm covers these three
+    pooled comparisons. Report descriptive ratios pooled over all 26 cells
+    for each ablation as well.
 H6. Either sign of 4 dB threshold error costs less than 5 % extra on 64-weak.
 
 H1-H3 are refuted by a cell with evidence of age in the opposite direction.
@@ -50,11 +54,14 @@ pooled age refutes it. For H6, either sign costing over 5 % refutes it.
 An interval entirely on the contradictory side of the margin flags such
 evidence. A family is also not supported if any adjusted test fails.
 
-This is the second run of the same plan. The first (seeds 9100 through 9139,
-commit 8554b9e) used a gap of 360 ms and a tail of 300 ms, the generation time
-of a record and no reserved tag echo. The firmware has 340 ms, 400 ms, the
-reception time and one reserved echo. This run uses the firmware's rules and
-fresh seeds. Hypotheses, cells, arms, tests and margins are unchanged.
+This is the third version of the study. Results from versions one and two
+(seeds 9100–9139 and 9200–9239) were known when it was designed. The fixed
+calendar now runs between sync Beacons so the Gateway duty limit does not
+gate every DATA frame. FIFO numbering counts refusals as the firmware does,
+and v8 rejects undersized records. H1 now compares both earlier schedulers,
+H2 uses the corrected fixed calendar, and H5 reports the effect across all
+cells as well as its planned subsets. The margins and H3, H4 and H6 tests
+carry forward, with H4 using the corrected fixed calendar.
 """
 
 import argparse
@@ -76,8 +83,8 @@ if not __package__:
 
 from tools.experiments.stats import _regularized_beta, holm_bonferroni, mean_interval  # noqa: E402
 
-SEEDS = range(9200, 9240)
-TEST_SEEDS = range(51, 54)
+SEEDS = range(9300, 9340)
+TEST_SEEDS = range(61, 66)
 HOURS = "hours=72\nwarmup_fraction=0.2\nperiod_mix=two_class:60:900:0.2\npower_detail=1\n"
 BLOCKAGE = "blockage=temporary:0.25:900:25\n"
 ON = "machine_power=1:0:10:14:0\n"
@@ -124,6 +131,10 @@ ARMS = {
     "no-outer-loop": ("ADAPTIVE", "OUTER_LOOP", V8 + "v8_outer_loop=0\n"),
     "fixed-sf": ("ADAPTIVE", "FIXED_LINK", V8),
 }
+V7_ARMS = ("v7-rotation", "v7-freshness")
+DUTY_CELLS = tuple(cell for cell in CELLS if "duty" in cell)
+ABLATION_ARMS = {"hint": "no-hint", "pacing": "no-pacing", "outer-loop": "no-outer-loop"}
+H5_CELLS = {"hint": tuple(CELLS), "pacing": DUTY_CELLS, "outer-loop": tuple(THRESHOLD_ERRORS)}
 FIELDS = {
     "age/T": "powered_age_norm",
     "unreset/T": "raw_age_norm",
@@ -166,28 +177,39 @@ def simulate(engine, cell, arm, seed):
         return values
 
 
-def paired_tests(rows, seeds):
-    def log_ratios(cell, numerator, denominator, reference_cell=None):
-        return [math.log(rows[cell, numerator, seed]["age/T"] /
-                         rows[reference_cell or cell, denominator, seed]["age/T"]) for seed in seeds]
+def study_arms():
+    return [(cell, arm) for cell in CELLS for arm in ARMS
+            if arm != "fixed-tdma-gated" or cell in DUTY_CELLS]
 
+
+def log_ratios(rows, seeds, cell, numerator, denominator, reference_cell=None):
+    return [math.log(rows[cell, numerator, seed]["age/T"] /
+                     rows[reference_cell or cell, denominator, seed]["age/T"]) for seed in seeds]
+
+
+def ablation_ratios(rows, seeds, pacing_cells=CELLS):
+    return {part: {cell: log_ratios(rows, seeds, cell, arm, "adaptive")
+                   for cell in (pacing_cells if part == "pacing" else CELLS)}
+            for part, arm in ABLATION_ARMS.items()}
+
+
+def pool_ratios(by_cell):
+    return [statistics.fmean(pair) for pair in zip(*by_cell, strict=True)]
+
+
+def paired_tests(rows, seeds):
     large = [cell for cell in CELLS if int(cell.split("-")[0]) >= 64]
     small = [cell for cell in CELLS if cell.startswith("16-")]
-    parts = {"hint": "no-hint", "pacing": "no-pacing", "outer-loop": "no-outer-loop"}
-    ablations = {
-        part: {cell: log_ratios(cell, arm, "adaptive") for cell in CELLS
-               if part != "pacing" or "duty" in cell}
-        for part, arm in parts.items()
-    }
-    pooled = dict(ablations, **{"outer-loop": {cell: ablations["outer-loop"][cell] for cell in THRESHOLD_ERRORS}})
+    ablations = ablation_ratios(rows, seeds)
     families = {
-        "H1": ({cell: log_ratios(cell, "v7-rotation", "adaptive") for cell in CELLS}, 1, True),
-        "H2": ({cell: log_ratios(cell, "fixed-tdma", "adaptive") for cell in large}, 1, True),
-        "H3": ({cell: log_ratios(cell, "aloha", "adaptive") for cell in CELLS}, 1, True),
-        "H4": ({cell: log_ratios(cell, "fixed-tdma", "adaptive") for cell in small}, 1 / 1.02, True),
-        "H5": ({part: [statistics.fmean(pair) for pair in zip(*cells.values(), strict=True)]
-                for part, cells in pooled.items()}, 1, True),
-        "H6": ({cell: log_ratios(cell, "adaptive", "adaptive", "64-weak")
+        "H1": ({f"{cell}/{arm}": log_ratios(rows, seeds, cell, arm, "adaptive")
+                for cell in CELLS for arm in V7_ARMS}, 1, True),
+        "H2": ({cell: log_ratios(rows, seeds, cell, "fixed-tdma", "adaptive") for cell in large}, 1, True),
+        "H3": ({cell: log_ratios(rows, seeds, cell, "aloha", "adaptive") for cell in CELLS}, 1, True),
+        "H4": ({cell: log_ratios(rows, seeds, cell, "fixed-tdma", "adaptive") for cell in small}, 1 / 1.02, True),
+        "H5": ({part: pool_ratios(ablations[part][cell] for cell in cells)
+                for part, cells in H5_CELLS.items()}, 1, True),
+        "H6": ({cell: log_ratios(rows, seeds, cell, "adaptive", "adaptive", "64-weak")
                 for cell in THRESHOLD_ERRORS}, 1.05, False),
     }
     return families, ablations
@@ -223,7 +245,7 @@ def write_report(stream, engine, rows, seeds, jobs):
     print("arm,access,sf,scenario_overrides", file=stream)
     for arm, (access, sf, options) in ARMS.items():
         print(f"{arm},{access},{sf},{' '.join(options.splitlines())}", file=stream)
-    print("no-pacing runs only in duty cells. Threshold offsets apply only to OUTER_LOOP.", file=stream)
+    print("fixed-tdma-gated runs only in duty cells. Threshold offsets apply only to OUTER_LOOP.", file=stream)
     print("FIXED_TDMA sends one-shot DATA. v8-rotation-fixed carries ACKs. ALOHA uses a single SF.", file=stream)
     print("cell,scenario", file=stream)
     for cell, scenario in CELLS.items():
@@ -232,13 +254,10 @@ def write_report(stream, engine, rows, seeds, jobs):
 
     print("\nArithmetic means over seeds (NA if unavailable in any pair)", file=stream)
     print(",".join(("cell", "arm", *FIELDS)), file=stream)
-    for cell in CELLS:
-        for arm in ARMS:
-            if (cell, arm, seeds[0]) not in rows:
-                continue
-            columns = [[rows[cell, arm, seed][field] for seed in seeds] for field in FIELDS]
-            means = ["NA" if None in values else f"{statistics.fmean(values):.6g}" for values in columns]
-            print(",".join((cell, arm, *means)), file=stream)
+    for cell, arm in study_arms():
+        columns = [[rows[cell, arm, seed][field] for seed in seeds] for field in FIELDS]
+        means = ["NA" if None in values else f"{statistics.fmean(values):.6g}" for values in columns]
+        print(",".join((cell, arm, *means)), file=stream)
 
     families, ablations = paired_tests(rows, seeds)
     print("\nHypothesis tests | reference / ADAPTIVE for H1–H5 | error / no error for H6", file=stream)
@@ -246,12 +265,10 @@ def write_report(stream, engine, rows, seeds, jobs):
     for name, (comparisons, margin, greater) in families.items():
         p_values = [directional_p(values, margin, greater) for values in comparisons.values()]
         passes = 0
-        lower_at_least_three = 0
         for (label, values), p, adjusted in zip(comparisons.items(), p_values, holm_bonferroni(p_values), strict=True):
             ratio, low, high = ratio_interval(values)
             supported = adjusted < 0.05
             passes += supported
-            lower_at_least_three += low >= 3
             opposite = high < margin if greater else low > margin
             verdict = "SUPPORTED" if supported else "NOT SUPPORTED"
             if opposite:
@@ -261,8 +278,22 @@ def write_report(stream, engine, rows, seeds, jobs):
         total = len(comparisons)
         verdict = "SUPPORTED" if passes == total else "NOT SUPPORTED"
         print(f"{name} {verdict} ({passes}/{total} comparisons passed Holm)", file=stream)
-        if name == "H1":
-            print(f"H1 lower 95% bound >= 3 in {lower_at_least_three}/{total} cells", file=stream)
+    print("\nH1 younger wire v7 reference by geometric mean (descriptive)", file=stream)
+    print("cell,arm,ratio", file=stream)
+    comparisons = families["H1"][0]
+    lower_at_least_three = 0
+    for cell in CELLS:
+        intervals = {arm: ratio_interval(comparisons[f"{cell}/{arm}"]) for arm in V7_ARMS}
+        better = min(intervals, key=lambda arm: intervals[arm][0])
+        lower_at_least_three += all(low >= 3 for _, low, _ in intervals.values())
+        print(f"{cell},{better},{intervals[better][0]:.6g}", file=stream)
+    print(f"H1 both lower 95% bounds >= 3 in {lower_at_least_three}/{len(CELLS)} cells", file=stream)
+
+    print("\nH5 all-cell pooled ratios (descriptive)", file=stream)
+    print("ablation,cells,ratio,95%_low,95%_high", file=stream)
+    for part, by_cell in ablations.items():
+        interval = ",".join(f"{x:.6g}" for x in ratio_interval(pool_ratios(by_cell.values())))
+        print(f"{part},{len(by_cell)},{interval}", file=stream)
 
     print("\nH5 per-cell intervals (descriptive)", file=stream)
     print("ablation,cell,ratio,95%_low,95%_high", file=stream)
@@ -277,12 +308,11 @@ def main():
     parser.add_argument("engine", type=Path)
     parser.add_argument("--out", type=Path, required=True, help="Directory for rows.csv.gz and report.txt")
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=2)
-    parser.add_argument("--test-seeds", action="store_true", help="Use only seeds 51 through 53")
+    parser.add_argument("--test-seeds", action="store_true", help="Use only seeds 61 through 65")
     args = parser.parse_args()
     seeds = TEST_SEEDS if args.test_seeds else SEEDS
     engine = args.engine.resolve()
-    jobs = [(cell, arm, seed) for cell in CELLS for arm in ARMS for seed in seeds
-            if arm not in ("no-pacing", "fixed-tdma-gated") or "duty" in cell]
+    jobs = [(cell, arm, seed) for cell, arm in study_arms() for seed in seeds]
     with ThreadPoolExecutor(args.jobs) as pool:
         rows = dict(zip(jobs, pool.map(lambda job: simulate(engine, *job), jobs), strict=True))
 

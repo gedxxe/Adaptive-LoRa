@@ -12,9 +12,11 @@ import statistics
 from math import log
 from pathlib import Path
 
-from tools.v8_study import CELLS, SEEDS, paired_tests, ratio_interval
+from tools.v8_study import CELLS, DUTY_CELLS, H5_CELLS, ablation_ratios, pool_ratios, ratio_interval
 
 ROOT = Path(__file__).resolve().parents[1]
+# These tables reproduce the second study from its archived rows.
+SEEDS = range(9200, 9240)
 RUNS = ROOT / "logs/test/iteration-089-wire-v8-runs.csv.gz"
 NAMES = {
     "on": "all on", "half": "on and off", "weak": "weak links", "duty-on": "1 %, all on", "duty": "1 %, on and off",
@@ -50,7 +52,7 @@ def interval(values):
 
 def tables(rows, seeds=SEEDS):
     mean = lambda cell, arm, field: statistics.fmean(rows[cell, arm, seed][field] for seed in seeds)
-    families, ablations = paired_tests(rows, seeds)
+    ablations = ablation_ratios(rows, seeds, DUTY_CELLS)
     order = sorted(CELLS, key=lambda cell: list(NAMES).index(cell.split("-", 1)[1]))
     ratio = lambda cell, arm: interval([log(rows[cell, arm, s]["age/T"] / rows[cell, "adaptive", s]["age/T"]) for s in seeds])
 
@@ -75,9 +77,9 @@ def tables(rows, seeds=SEEDS):
     yield "| Part removed | Scenarios | Pooled ratio | Smallest and largest ratio of one scenario |"
     yield "|---|---:|---:|---:|"
     for part, label in (("hint", "Announced sample time"), ("pacing", "Spacing of the Beacons"), ("outer-loop", "Correction of the thresholds")):
-        cells = [cell for cell in ablations[part] if part != "outer-loop" or "threshold" in cell]
-        single = [ratio_interval(ablations[part][cell])[0] for cell in cells]
-        yield f"| {label} | {len(cells)} | {interval(families['H5'][0][part])} | {min(single):.2f} to {max(single):.2f} |"
+        cells = [ablations[part][cell] for cell in H5_CELLS[part]]
+        single = [ratio_interval(values)[0] for values in cells]
+        yield f"| {label} | {len(cells)} | {interval(pool_ratios(cells))} | {min(single):.2f} to {max(single):.2f} |"
 
 
 def main():
