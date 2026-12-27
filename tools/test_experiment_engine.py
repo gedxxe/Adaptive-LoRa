@@ -398,8 +398,8 @@ class ExperimentEngine(unittest.TestCase):
                                (3241.11 - 3241.0875) / 2, places=5)
 
     def test_aloha_cannot_launch_during_boot(self):
-        # The first launch is at 79.936 s, after power returns at 67.850 s.
-        scenario = {"clients": 1, "hours": 1, "warmup_fraction": 0, "period_mix": "fixed:80",
+        # The first launch is at 89.928 s, after power returns at 79.260 s.
+        scenario = {"clients": 1, "hours": 1, "warmup_fraction": 0, "period_mix": "fixed:90",
                     "rf": "homogeneous:20", "trace": 1, "power_pattern": "fixed:1:1:0.01:0.01:0"}
         for delay, transmitted in (("0:0", "1"), ("30:30", "0")):
             with self.subTest(delay=delay):
