@@ -30,6 +30,9 @@ constexpr uint32_t kAdaptiveTailUs = 300000;
 constexpr uint32_t kCalendarLimitUs = kAdaptivePeriodUs;
 constexpr uint32_t kRadioGuardUs = 80000;
 constexpr uint32_t kRetuneLeadUs = kRadioGuardUs / 4;
+// Slot guard of wire v7. In wire v8 it sets the hold after a Gateway restart (beacon_frame::kRestartHoldUs) and,
+// by half, the window of receiveWindow() around the end of a packet, not the length of a slot. The slot guard
+// of wire v8 is beacon_frame::kDataSlotGuardUs.
 constexpr uint32_t kSlotGuardUs = kRadioGuardUs + 2 * secure::cryptoTxBudgetUs;
 constexpr uint32_t kLaunchUs = kRetuneLeadUs + secure::cryptoTxBudgetUs;
 constexpr uint32_t kControlLaunchUs = kRetuneLeadUs + secure::signingBudgetUs;

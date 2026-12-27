@@ -85,7 +85,7 @@ Change a fact at its source, then its copies in the same change.
 | Fact | Source | Copies |
 |---|---|---|
 | Firmware version | `VERSION`, `include/project_config.h` | Every current page. The checker finds them. |
-| Wire version, schedule revision, calendar | `beacon_frame.h` and referenced timing constants | Protocol page, setup guides, STATE, [FIRMWARE](FIRMWARE.md) |
+| Wire version, schedule revision, calendar | `beacon_frame.h` and referenced timing constants | [Route](README.md#change-a-frame-timing-constant) |
 | Flash layout | `partitions.csv`, `include/project_config.h` | `tools/secure_provision.py`, setup guides |
 | Build option defaults | The `#define` beside each option in `src/` and `include/` | [Configuration](../en/CONFIGURATION.md) |
 | Defaults of the role record | `include/project_config.h`, `radio_config.h`, `src/common/config/device_config.h` | Configuration, `tools/secure_provision.py`, `tools/model_multiclient.py` |
