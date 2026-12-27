@@ -434,7 +434,7 @@ The Gateway chooses the SF of every slot with Algorithm 3.
 $`\bar y_i`$ is the mean SNR of received DATA with weight $`\alpha=0.25`$,
 $`\Gamma_\sigma`$ the assumed threshold of SF $`\sigma`$ (−7.5, −10, −12.5 and
 −15 dB for SF7 to SF10), $`h=1.5`$ dB a margin before a lower SF, and $`b_i`$ the
-correction, limited to −4 through +8 dB. Each received packet lowers
+correction, limited by $`b_{\min}=-4`$ dB and $`b_{\max}=8`$ dB. Each received packet lowers
 $`b_i`$ by $`\delta^{-}=0.05`$ dB. A run of one or two unanswered polls
 raises it when a sample was due and the next DATA has the same boot number.
 That number rules out a reboot. Either the Beacon or the DATA may have
