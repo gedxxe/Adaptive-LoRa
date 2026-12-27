@@ -727,6 +727,12 @@ private:
             }
             if (bf::later(client.openFrame, frame)) continue;
             const auto room = missed ? reserved_ : slots;
+            static const int own = knob("X_OWN", 0);
+            if (own && !missed) {  // The open slots go round the registry. Only the owner sends.
+                const unsigned mine = unsigned((p + e_.s.clients - uint64_t(frame) * own % e_.s.clients) % e_.s.clients);
+                if (mine < slots) { choice[mine].push_back(uint8_t(p)); continue; }
+                if (own < 100) continue;
+            }
             choice[slots - room + std::min<unsigned>(room - 1, unsigned(frameStream(e_.seed, OPEN_SLOT, p, lattice).unit() * room))].push_back(uint8_t(p));
         }
         for (unsigned i = 0; i < slots; ++i, start += length) {
