@@ -19,8 +19,9 @@ transmit-time limit, and corrects the SNR thresholds of its SF rule from unanswe
 With 32 B of payload a frame holds 32, 32, 21 or 13 Clients at SF7 to SF10, where
 the earlier format of this project held 3, 2, 2 or 1 (calculated). A planned comparison
 covers 26 modeled scenarios with 40 seeds. The data of the earlier format, in the better
-of its two modes, were 1.43 to 52.5 times as old as with Adaptive Mode. The smaller gap
-to wire-v8 Rotation points to the frame, Beacon pacing and SF rule as contributors.
+of its two modes, were 1.43 to 52.5 times as old as with Adaptive Mode. Rotation
+on wire v8 was at most 1.79 times as old with the newest-record queue, so most of this gain
+comes from the frame, the pacing and the SF rule.
 Without a transmit-time limit a fixed calendar that knows the best SF of each link was
 1.04 to 1.96 times as old, and 3.15 and 4.27 times with 128 Clients and a queue. At a
 limit of 1 % this calendar was younger, at 0.68 to 0.90 times the age. Its slots between
@@ -565,12 +566,15 @@ now number refused samples. `H1` became stricter with a second mode, and the cor
 baselines became stronger. The SF rule was changed before runs 3 and 4 with test seeds that
 are in no run.
 
-Two choices were made shortly before the first run. After runs with development seeds the
+Three choices were made shortly before the first run. After runs with development seeds the
 correction of the thresholds was counted for `H5` only in the two scenarios with wrong
 thresholds. This choice favors the design: over all 26 scenarios the correction makes the
-data slightly older, and this part of `H5` would fail ([Table 5](#rq3-parts)). The drift of
-the links was lowered from 2 to 0.5 dB per square root of an hour. The reason for this is
-not recorded.
+data slightly older, and this part of `H5` would fail ([Table 5](#rq3-parts)). The ablation
+arm with the wire-v7 SF rule, which cannot work without Requests, was replaced. The drift of
+the links was lowered from 2 to 0.5 dB per square root of an hour, and the reason is not
+recorded. The lower drift favors the design against ALOHA. In an exploratory run of the
+engine of commit `2c4a563` with seeds 61 to 100, ALOHA was 0.81 times as old at 0.5 dB and
+0.72 times at 2 dB. In seconds the ratios were 1.25 and 0.89. These rows are not archived.
 
 - **Clients.** 16, 64 or 128. A Client reports every 60 s with probability 0.2
   and every 900 s otherwise, periodically with a random phase, 32 B each. One
@@ -728,9 +732,9 @@ transmit-time limit, 1.23 to 3.58 times with 64 or 128, and 1.11 to 1.63 times a
 It loses samples to collisions, so the factor grows with the number of Clients.
 
 With drifting links ALOHA is younger, at 0.86 [0.75, 0.98] times the age. It is younger in
-21 of the 40 seeds. Adaptive Mode delivers more samples there, 62.4 against 49.6 %, and its
+21 of the 40 seeds. In seconds it is older, 1.11 [1.03, 1.21] times. Adaptive Mode delivers more samples there, 62.4 against 49.6 %, and its
 data are less often older than two periods, 5.4 against 13.0 % of the powered time. Its
-mean is still higher, so the data are very old in this small share of the time. A likely
+mean normalized age is still higher, so the data are very old in this small share of the time. A likely
 cause is the link: ALOHA sends at the largest SF, here SF10, and needs no reception, while a Client in Adaptive Mode first has to
 receive a Beacon at SF9. The study does not isolate this cause.
 
@@ -846,8 +850,9 @@ the design. It has not been modeled.
 of Clients with known link SFs. It is simpler, and it
 has no confirmation, no joining and no change of the SF. Adaptive Mode is for more
 Clients than fit in one frame, for links that differ or change, and for records that
-need delivery confirmation. ALOHA needs no schedule and no reception, and it was the
-better choice where links drift below the reach of the Beacon. Each Client transmits 1.4
+need delivery confirmation. ALOHA needs no schedule and no reception. With drifting
+links it had the lower normalized age, but the higher age in seconds and fewer delivered
+samples. Each Client transmits 1.4
 to 2.7 times as long as in Adaptive Mode without a limit, and lost samples stay lost.
 
 **What announcing the next sample means.** The Gateway does not have to infer
@@ -936,8 +941,8 @@ One control packet for each sent frame is enough to run a TDMA network over a si
 half-duplex LoRa radio, with a slot table, an SF for each slot and acknowledgments.
 This raised the calculated capacity of a frame from 3 to 32 Clients at SF7. In the model
 the younger mode of the earlier format was 1.43 to 52.5 times as old as Adaptive Mode.
-The smaller gap to wire-v8 Rotation points to the frame, Beacon pacing and
-SF rule as contributors. Without a transmit-time limit Adaptive Mode was also younger
+Rotation on wire v8 was at most 1.79 times as old with the newest-record queue, so most of
+this gain comes from the frame, the pacing and the SF rule. Without a transmit-time limit Adaptive Mode was also younger
 than a fixed calendar with ideal SFs. Rotation Mode with the same SFs was younger than
 this calendar too, in 15 of 20 scenarios. Without a limit most of the gain of the schedule needs
 the announced time. With the learned rate alone the data were older than with a rotation in
@@ -945,7 +950,8 @@ the announced time. With the learned rate alone the data were older than with a 
 
 At 1 % this calendar was younger, and it delivered 78.8 % of the records of 128 always-powered Clients,
 where Adaptive Mode delivered 44.0 %. It needs known links and a fixed set of Clients,
-and it confirms nothing. The next steps are slots that do not wait for a Beacon, and the
+and it confirms nothing. We propose Adaptive Mode for networks without a
+transmit-time limit. The next steps are slots that do not wait for a Beacon, and the
 measurement on boards. Performance on air is NOT MEASURED.
 
 ## Reproduction

@@ -182,6 +182,10 @@ class V8TablesTest(unittest.TestCase):
                 "{:.2f} [{:.2f}, {:.2f}] times the age".format(*self.ratio("64-walk", "aloha")),
                 f"{100 * mean('64-walk', 'adaptive', 'delivered'):.1f} against {100 * mean('64-walk', 'aloha', 'delivered'):.1f} %",
                 f"{100 * mean('64-walk', 'adaptive', 'over_2T'):.1f} against {100 * mean('64-walk', 'aloha', 'over_2T'):.1f} %",
+                "In seconds it is older, {:.2f} [{:.2f}, {:.2f}] times.".format(*v8_study.ratio_interval([
+                    log(self.rows["64-walk", "aloha", seed]["age_s"] / self.rows["64-walk", "adaptive", seed]["age_s"])
+                    for seed in v8_study.SEEDS])),
+                f"at most {max(point('v8-rotation', c) for c in cells if c not in queue):.2f} times as old with the newest-record",
                 "younger in {} of the 40 seeds".format(sum(self.rows["64-walk", "aloha", seed]["age/T"]
                     < self.rows["64-walk", "adaptive", seed]["age/T"] for seed in v8_study.SEEDS)),
                 f"{span([point('v8-rotation', f'{n}-{k}') for n in (64, 128) for k in ('on', 'half', 'weak')], whole)} % older",
