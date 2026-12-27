@@ -24,6 +24,7 @@ struct FirmwareRuntimeTestAccess {
     static SinkResult deliver(FirmwareRuntime& runtime, const PayloadDelivery& delivery) {
         return PayloadPortTestAccess::deliver(runtime.payload_, delivery);
     }
+    static PayloadPort& port(FirmwareRuntime& runtime) { return runtime.payload_; }
 };
 }  // namespace adaptive_lora
 
@@ -147,6 +148,45 @@ void client_submission_uses_attached_durable_queue() {
     TEST_ASSERT_EQUAL_UINT(2, store.records.size());
     TEST_ASSERT_EQUAL_UINT8(first, store.records[0].bytes[kRecordHeaderBytes]);
     TEST_ASSERT_EQUAL_UINT8(second, store.records[1].bytes[kRecordHeaderBytes]);
+}
+
+// Both delivery modes, and both sources of samples: an application that tries
+// again keeps its number, and the periodic sampler gives each refused one up.
+void record_numbers_count_samples_not_submit_calls() {
+    for (const bool durable : {true, false}) for (const auto workload : {Workload::APPLICATION, Workload::SYNTHETIC}) {
+        host_clock::set(0);
+        MemoryDeliveryFlash flash;
+        FlashRecordStore delivery(flash);
+        Device device(false, durable ? &delivery : nullptr);
+        auto config = role(DeviceRole::CLIENT, 2, workload);
+        device.nvs.provision(config);
+        device.runtime.setup();
+        auto& port = FirmwareRuntimeTestAccess::port(device.runtime);
+        const unsigned held = durable ? kPayloadQueueDepth : 1;
+        const uint8_t sample = 1;
+        uint64_t now = 0;
+        const auto step = [&](unsigned count) {
+            for (unsigned i = 0; i < count; ++i) {
+                if (workload == Workload::APPLICATION) device.runtime.submitPayload(&sample, 1);
+                host_clock::set(now += uint64_t(config.helloIntervalMs) * 1000);
+                device.runtime.loop();
+            }
+        };
+        step(held + 20);
+        if (workload == Workload::APPLICATION) device.runtime.skipSample();
+        // Release the waiting samples, then read the number of the next one.
+        for (unsigned i = 0; i < held; ++i) {
+            TEST_ASSERT_TRUE(port.pending());
+            TEST_ASSERT_EQUAL_UINT16(i, get16(PayloadPortTestAccess::bytes(port) + 4));
+            PayloadPortTestAccess::finish(port, PayloadResult::ACCEPTED);
+            if (durable) device.runtime.loop();
+        }
+        step(2);
+        TEST_ASSERT_TRUE(port.pending());
+        const auto next = get16(PayloadPortTestAccess::bytes(port) + 4);
+        if (workload == Workload::APPLICATION) TEST_ASSERT_EQUAL_UINT16(held + 1, next);
+        else TEST_ASSERT_TRUE(next >= held + 19);
+    }
 }
 
 void factory_delivery_on_drains_before_disabling() {
@@ -787,6 +827,7 @@ void tearDown() {}
 int main() {
     UNITY_BEGIN();
     RUN_TEST(client_submission_uses_attached_durable_queue);
+    RUN_TEST(record_numbers_count_samples_not_submit_calls);
     RUN_TEST(factory_delivery_on_drains_before_disabling);
     RUN_TEST(console_probe_fits_the_configured_application_ceiling);
     RUN_TEST(empty_queue_mode_switch_survives_restart);

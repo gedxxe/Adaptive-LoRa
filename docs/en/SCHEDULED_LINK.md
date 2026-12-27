@@ -226,6 +226,7 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
    Client FIFO holds eight records, and one record goes out per slot. Call
    `Esp32Firmware::setNextSampleAt` with the time of the next sample in
    microseconds of the board clock. 0 means that it is not known.
+   When you give up a refused sample, call `Esp32Firmware::skipSample` once.
    [Payload boundary](../../src/app/payload_port.h)
 3. Attach a `RecordSink` on the Gateway before `setup()`. Without
    it the Gateway
@@ -245,6 +246,12 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 | `STORE_FAILED` | Report a storage fault. Resolve the uncertain commit with the same measurement ID. |
 | `TOO_LARGE`, `INVALID_BYTES` | Correct the size or the buffer. An empty sample is refused. |
 | `INACTIVE` | Check the role, the configuration and a pending reboot. With a valid FIFO, submission still works while the radio is down. |
+
+Only `QUEUED` uses a record number, so a new try with the same sample is
+free. The Gateway learns the report rate from these numbers. `skipSample`
+leaves a gap of one for a sample that is never sent. The built-in periodic
+sampler calls it for each refused sample. A gap grows to at most 32,000
+numbers, and a number that is still in the FIFO is not used again.
 
 `payloadResult()` returns the latest link outcome. It is not a receipt for
 one submitted record.

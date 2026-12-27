@@ -78,7 +78,8 @@
 | `security_invalid_length`、`security_invalid_registry`、`security_duplicate_key`、`security_invalid_record` | 凭据记录损坏，或与角色记录不一致 | 用 `--replace` 重新安装本板卡的镜像。若安装工具拒绝，见[数据含义不明确时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。 |
 | `security_profile_mismatch` | 角色记录与 `AL08` 摘要不一致 | [单块板卡的处理](OPERATIONS.md#replace-or-revoke-credentials) |
 | `client_boot_counter_unavailable` | 客户端无法读取或保存启动号。闪存故障，或计数器损坏或耗尽。 | 按 RESET。若仍有错误，安装新镜像以启用新计数器。若问题仍然存在，更换板卡。 |
-| `delivery_store_unavailable`、`delivery_restore_failed` | 有旧凭据的样本，或存储已损坏 | 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。先不要擦除。 |
+| `delivery_store_unavailable` | 有旧凭据的样本，或存储已损坏 | 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。先不要擦除。 |
+| `delivery_restore_failed` | 存储可读，但已存样本不符合要求：样本大于载荷上限，或两个样本的记录序号相同 | 先不要擦除。若载荷上限曾被调低，恢复原来的 `payload-bytes` 并等待队列排空。否则按[第 2 步](OPERATIONS.md#if-the-sample-store-does-not-open)复制存储，保留板卡待查。 |
 | `delivery_queue_conflict`、`record_queue_required` | 仅限自定义固件。在记录交付之外还挂接了队列，或队列缺少记录头。 | 修正[应用接入](SCHEDULED_LINK.md#integration) |
 
 控制台拒绝下列命令时，已存记录保持不变：
