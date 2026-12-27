@@ -432,11 +432,13 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     peer.boot = data.boot;
     if (adaptDataSf_ && event.metrics && std::isfinite(event.snr))
         ds::linkAnswer(peer.link, event.snr, data.sf, demand.duePolls, sameBoot, spare_);
-    ds::poll(demand, identity_.frame, turn_, true, true, data.next);
-    slotLog_ = {event.metrics ? event.snr : NAN, 0, 0, data.next, data.confirmed, false};
     const auto sinkAt = clockAtLeast(now);
     const auto stage = payload_.deliver({data.source, data.boot, boot_, identity_.frame, data.slot, bytes, data.size});
     measure(telemetry_.worstSinkUs, sinkAt);
+    // The Client keeps a refused record, so its next sample is ready now.
+    const auto next = sinkAcknowledges(stage) ? data.next : uint8_t(1);
+    ds::poll(demand, identity_.frame, turn_, true, true, next);
+    slotLog_ = {event.metrics ? event.snr : NAN, 0, 0, next, data.confirmed, false};
     if (sinkAcknowledges(stage)) {
         const auto bit = bf::slotBit(slot_);
         feedback_.accepted |= bit;
@@ -444,18 +446,20 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
             feedback_.needsEcho |= bit;
             std::memcpy(feedback_.tags[slot_], event.bytes + event.length - secure::tagBytes, bf::kTagEchoBytes);
         }
-        if (stage == SinkResult::DUPLICATE) ++telemetry_.recordDuplicates;
+        const auto stream = data.size >= kRecordHeaderBytes ? get32(bytes) : 0;
+        const auto record = stream ? get16(bytes + 4) : uint16_t(0);
+        // An application that stores a refused record later answers its repeat with DUPLICATE.
+        const bool stored = stage == SinkResult::DUPLICATE && stream &&
+            (peer.stream != stream || uint16_t(record - demand.record - 1) < 0x7FFF);
+        if (stage == SinkResult::DUPLICATE && !stored) ++telemetry_.recordDuplicates;
         else {
             slotLog_.fresh = true;
+            slotLog_.stream = stream;
+            slotLog_.record = record;
             ++telemetry_.accepted;
-            if (stage == SinkResult::PERSISTED) ++telemetry_.persisted;
-            if (data.size >= kRecordHeaderBytes && get32(bytes)) {
-                const auto stream = get32(bytes);
-                slotLog_.stream = stream;
-                slotLog_.record = get16(bytes + 4);
-                ds::sample(demand, identity_.frame, slotLog_.record, peer.stream == stream);
-                peer.stream = stream;
-            } else ds::sample(demand, identity_.frame, 0, false);
+            if (stored || stage == SinkResult::PERSISTED) ++telemetry_.persisted;
+            ds::sample(demand, identity_.frame, record, stream && peer.stream == stream);
+            if (stream) peer.stream = stream;
         }
     } else ++telemetry_.refused;
     const auto header = logFrame(MessageType::DATA, identity_, data.source, data.boot, slot_);
