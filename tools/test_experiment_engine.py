@@ -288,8 +288,10 @@ class ExperimentEngine(unittest.TestCase):
             if float(new["time_s"]) > 4000 and old["beacon_tx"] == "1" and old["data_tx"] == "0":
                 missed.append(i)
         self.assertTrue(missed)
-        for i in missed:
-            self.assertTrue(all(row["data_tx"] == "0" for row in limited_loss[i:i + 5]))
+        # A Client that misses a sync keeps its calendar from an older one.
+        self.assertTrue(any(row["data_tx"] == "1" for i in missed for row in limited_loss[i:i + 5]))
+        sends = [float(r["time_s"]) for r in limited_loss if int(r["data_tx"])]
+        self.assertTrue(all(sum(t <= at < t + 3600 for at in sends) * 0.143616 <= 36 for t in sends))
 
     def handshake_pairs(self):
         for sf, access in itertools.product(self.sf_policies, self.access_policies):

@@ -175,6 +175,8 @@ ARMS = {
     "no-open": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v9", "v9_open": 0}),
     "fixed-span": ("ADAPTIVE", "OUTER_LOOP",
                    {"frame_format": "v9", "v9_frames_min": 16, "v9_frames_max": 16}),
+    "no-repeat": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v9", "v9_repeat": 0}),
+    "short-span": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v9", "v9_repeat": 0, "v9_frames_max": 16}),
     "no-hint": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v9", "v8_next_hint": 0}),
     "no-outer-loop": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v9", "v8_outer_loop": 0}),
     "v8": ("ADAPTIVE", "OUTER_LOOP", {"frame_format": "v8"}),
@@ -215,14 +217,15 @@ def git(*arguments):
 
 
 def design_id():
-    design = (CELLS, ARMS, SCREEN_HOURS, NARROW_HOURS, list(TUNE_SEEDS), list(HELD_OUT_SEEDS))
+    """What the tuned settings depend on."""
+    design = (CELLS, {arm: ARMS[arm] for arm in BASELINES}, SCREEN_HOURS, NARROW_HOURS, list(TUNE_SEEDS), list(HELD_OUT_SEEDS))
     return hashlib.sha256(json.dumps(design, sort_keys=True).encode("ascii")).hexdigest()
 
 
 # Calendar tuples are repeats, SF steps, newest-first, weight of the period.
 # ALOHA tuples are SF, delay bound (s), sends, gap (s), newest-first.
 FROZEN_SETTINGS = {
-    "design_sha256": "6f3ddf34163e07ea59a03e57b756f25793c1a3ea1760e262aeb623efc627b437",
+    "design_sha256": "41f1056d91bd07cd95d67e1ea1e357c6893403f61bb30697c624cb46a75cc5db",
     "seed_range": [1, 60],
     "settings": {
         "16-05": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 60, 0)},

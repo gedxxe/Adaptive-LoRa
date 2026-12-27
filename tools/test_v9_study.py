@@ -8,7 +8,7 @@ from tools import v9_study as study
 class StudyDesign(unittest.TestCase):
     def test_grid(self):
         self.assertEqual(len(study.CELLS), 77)
-        self.assertEqual(len(study.ARMS), 11)
+        self.assertEqual(len(study.ARMS), 13)
         self.assertEqual(len({tuple(s.items()) for s in study.CELLS.values()}), 77)
         for anchor in study.ANCHORS:
             for variant, change in study.VARIANTS.items():
