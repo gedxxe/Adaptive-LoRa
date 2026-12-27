@@ -4,6 +4,7 @@
 #include <fstream>
 #include <Arduino.h>
 #include <unity.h>
+#include "app/record_filter.h"
 #include "support/link_pair.h"
 
 using namespace adaptive_lora;
@@ -19,10 +20,13 @@ struct Fixture {
     LinkPair net;
     std::vector<std::string> logs;
     std::vector<unsigned> starts;
+    RecordSink filter{1, receive, this};  // Used only by the run with repeats.
+    uint8_t kept[sizeof(sample) - 1]{};    // The record that the Client keeps until its ACK, also over a reset.
+    bool keeping = false;
     std::string timing = "stream,tx_index,event,frame_id,sequence,slot_us,edge_us,end_us\n";
 
-    explicit Fixture(uint16_t clients, ScheduleMode rule)
-        : net(clients, receive, this, 0, nullptr, rule), logs(net.size()), starts(net.size()) {
+    explicit Fixture(uint16_t clients, ScheduleMode rule, bool repeats = false)
+        : net(clients, repeats ? RecordSink::deliver : receive, repeats ? static_cast<void*>(&filter) : this, 0, nullptr, rule), logs(net.size()), starts(net.size()) {
         net.snrDb = 5;
         const std::string profile = "event=RF_PROFILE,profile=US_FCC_15_249,revision=1,duty_ppm=1000000,duty_window_s=0\n";
         for (auto& log : logs) log = profile;
@@ -74,6 +78,24 @@ struct Fixture {
                 put32(record, uint32_t(100 + i));  // The record header that PayloadQueue writes.
                 put16(record + 4, ++records);
                 TEST_ASSERT_TRUE(port.submit(record, sizeof(record)) == SubmitResult::QUEUED);
+            }
+            net.tick();
+        }
+    }
+
+    // One Client that offers a record until the Gateway acknowledged it, as the default firmware does.
+    void runUntilAcknowledged(uint64_t duration) {
+        const uint64_t until = net.now + duration;
+        while (net.now < until) {
+            auto& port = *net.client().port;
+            if (!port.pending()) {
+                if (!keeping || port.result() == PayloadResult::ACCEPTED) {
+                    std::memcpy(kept, sample, sizeof(kept));
+                    put32(kept, 101);
+                    put16(kept + 4, ++records);
+                    keeping = true;
+                }
+                TEST_ASSERT_TRUE(port.submit(kept, sizeof(kept)) == SubmitResult::QUEUED);
             }
             net.tick();
         }
@@ -131,6 +153,25 @@ void pair_recovers_from_both_resets() {
     TEST_ASSERT_GREATER_THAN(before, fixture.deliveries);
     fixture.save("host-reset");
 }
+// The Client sends one record again after a lost Beacon, and one after its own reset.
+void repeated_records_are_acknowledged_without_a_second_delivery() {
+    Fixture fixture(1, ScheduleMode::ADAPTIVE, true);
+    bool lose = false;
+    fixture.net.drop = [&](MessageType type, size_t, size_t, uint64_t) {
+        return lose && type == MessageType::BEACON;
+    };
+    fixture.runUntilAcknowledged(4 * uint64_t(kAdaptivePeriodUs));
+    lose = true;
+    fixture.runUntilAcknowledged(kAdaptivePeriodUs);
+    lose = false;
+    fixture.runUntilAcknowledged(3 * uint64_t(kAdaptivePeriodUs));
+    TEST_ASSERT_EQUAL_UINT32(1, fixture.filter.counters().duplicates);
+    fixture.restart(1);
+    fixture.runUntilAcknowledged(5 * uint64_t(kAdaptivePeriodUs));
+    TEST_ASSERT_EQUAL_UINT32(2, fixture.filter.counters().duplicates);
+    TEST_ASSERT_EQUAL_UINT32(fixture.filter.counters().delivered, fixture.deliveries);
+    fixture.save("host-repeat");
+}
 }  // namespace
 
 void setUp() { Serial.reset(); }
@@ -140,5 +181,6 @@ int main() {
     RUN_TEST(rotating_group_produces_joinable_serial);
     RUN_TEST(adaptive_group_produces_joinable_serial);
     RUN_TEST(pair_recovers_from_both_resets);
+    RUN_TEST(repeated_records_are_acknowledged_without_a_second_delivery);
     return UNITY_END();
 }

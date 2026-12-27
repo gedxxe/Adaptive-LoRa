@@ -32,7 +32,7 @@
 | 网络 ID | `network-id` | | 1–65535 | 1 | |
 | 节点 ID | `node-id` | | 1–65534 | 2 | 网关的节点 ID 等于网关 ID |
 | 网关 ID | `gateway-id` | | 1–65534 | 1 | |
-| 上报间隔 | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | 仅用于合成负载 |
+| 上报间隔 | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | 仅用于合成负载。1 % 限制下用 10,000（[原因](BENCH_RUNBOOK.md#save-the-results)）。 |
 | 信道频率 | `frequency-khz` | kHz | 902,063–927,937 | 915,000，暂定 | 125 kHz 信道位于板卡的 902–928 MHz 频段内。同一网络使用同一值。 |
 | 发射功率 | `tx-power-dbm` | dBm | −9 至 22 | 22 | 请求的 SX1262 输出功率。区域配置按 1.0 dB 余量并换算为 EIRP 检查。 |
 | 区域射频配置 | `rf-profile` | | [区域射频配置](RF_PROFILES.md#profiles)中的名称 | 无 | 必填。记录保存配置 ID 和修订号。 |

@@ -20,6 +20,7 @@ except ImportError:  # Direct script entry point.
     from regional_profiles import NO_DUTY_LIMIT, PROFILES, check as check_rf, eirp_ddbm
 
 PERIOD_US = 15_000_000
+QUEUE_DEPTH = 8  # kPayloadQueueDepth, records that a Client keeps over a reset
 RECOVERY_TURNS = 8  # EXPERIMENT_PROCEDURES.md P5
 LAUNCH_US = {"V8_BEACON_TX": 60_000, "V8_DATA_TX": 60_000}
 RECEIVE_LATE_US = 80_000  # Launch window and receive time stamp, for the end of a packet.
@@ -44,8 +45,9 @@ RELIABILITY_LIMITS = {
            "degraded_probes": (2, None), "min_probe_gap_ms": (300_000, None), "watchdog_resets": (0, 0)},
     "A3": {"gateway_cuts": (10, 10), "offered_records": (1, None), "missing_records": (0, 0),
            "unexpected_records": (0, 0), "duplicate_stores": (0, 0), "store_errors": (0, 0)},
-    # a4_limits() replaces the two times by those of the Beacon spacing before the outage.
-    "A4": {"beacon_spacing_ms": (15_000, None), "outage_ms": (135_000, None), "latest_client_link_lost_ms": (0, 135_000),
+    # a4_limits() replaces the two times by those of the spacing that the Client saw before the outage.
+    # A Client never uses more than 135 s, the longest planned spacing of a profile with a limit of 1 %.
+    "A4": {"beacon_spacing_ms": (15_000, 135_000), "outage_ms": (135_000, None), "latest_client_link_lost_ms": (0, 135_000),
            "clients_without_link_lost": (0, 0), "starts_after_link_lost": (0, 0),
            "clients_without_recovery": (0, 0)},
     "A5": {"registered_clients": (2, 2), "turns_to_unreachable": (1, 8),
@@ -450,8 +452,11 @@ def physical_airtime_evidence(result, envelopes, timebase_path):
 
 
 def ack_events(logs, names, nodes):
-    """Accepted DATA of each Client: (session, frame, node, Client boot). The Beacon gives the session."""
-    acks = Counter()
+    """Accepted DATA of each Client: (session, frame, node, Client boot). The Beacon gives the session.
+
+    The second result is the DATA that a Beacon did not acknowledge although the Client received it.
+    """
+    acks, denied = Counter(), set()
     for name, node in zip(names[1:], nodes):
         session = None
         sent = set()
@@ -471,17 +476,52 @@ def ack_events(logs, names, nodes):
                 elif event == "V8_ACK" and result == "accepted" and key in sent:
                     acks[key] += 1
                     sent.remove(key)
-    return acks
+                elif event == "V8_ACK" and result == "missing":
+                    denied.add(key)
+    return acks, denied
 
 
-def delivery_checks(frames, apps, orphan, logs, names, nodes, meta):
+def known_repeats(frames, repeats, apps, acks, begun):
+    """Repeats of a record that the application got before, repeats whose first DATA the capture does not
+    show, and the unacknowledged DATA that a repeat followed.
+
+    A Client sends a record again if its ACK did not arrive, and after a reset as long as its flash
+    still holds the record. The log names no record for a repeat, so the order of the DATA must explain it.
+    """
+    known, hidden, repeated, clients = set(), set(), set(), {}
+    for (session, frame), rows in frames.items():
+        for row in rows:
+            if row["outcome"] != "received":
+                continue
+            key = (session, frame, row["source_id"], row["client_boot"])
+            first = key[::2] not in clients
+            client = clients.setdefault(key[::2], {"boot": key[3], "delivered": 0, "stored": 0, "unacked": False, "open": None})
+            if client["boot"] != key[3]:
+                client.update(boot=key[3], stored=min(QUEUE_DEPTH, client["delivered"]), unacked=False)
+            if key not in repeats:
+                client["delivered"] += int(apps[key] > 0)
+                unacked = apps[key] > 0 and not acks[key]
+                client.update(stored=0, unacked=unacked, open=key if unacked else None)
+            elif client["unacked"] or client["stored"]:
+                known.add(key)
+                client["stored"] -= int(not client["unacked"])
+                repeated.add(client["open"])
+                client.update(unacked=not acks[key], open=None if acks[key] else key)
+            elif first and session not in begun:
+                hidden.add(key)
+    return known, hidden, repeated - {None}
+
+
+def delivery_checks(frames, apps, orphan, logs, names, nodes, repeats=frozenset()):
     """Accepted by the application and acknowledged to the Client.
 
     The last frame of a session has no later Beacon with its ACK, so it does
-    not count. Repeated DATA after a lost ACK or a new boot is no fault.
+    not count. Repeated DATA after a lost ACK or a new boot is no fault. The
+    Gateway acknowledges it and does not hand it to the application again. DATA
+    whose Beacon the Client did not receive passes if such a repeat followed.
     """
     last = {boot: frame for boot, frame in frames}
-    seen, offered = set(), set()
+    seen, offered, fresh = set(), set(), set()
     for (boot, frame), rows in frames.items():
         for row in rows:
             if last[boot] != frame:
@@ -489,8 +529,16 @@ def delivery_checks(frames, apps, orphan, logs, names, nodes, meta):
                 seen.add(key)
                 if row["outcome"] == "received":
                     offered.add(key)
-    acks = ack_events(logs, names, nodes)
-    confirmed = {key for key in offered if apps[key] == 1 and acks[key] == 1}
+                    if row["fresh"] == "1":
+                        fresh.add(key)
+    acks, denied = ack_events(logs, names, nodes)
+    begun = {row["session"] for row in select_events(logs["gateway"], "V8_SESSION")}
+    known, hidden, repeated = known_repeats(frames, repeats, apps, acks, begun)
+    offered -= hidden
+    undelivered = (sum(key not in known or apps[key] > 0 for key in repeats & offered)
+                   + sum(not apps[key] for key in fresh))
+    confirmed = {key for key in offered if acks[key] == 1
+                 and (key in known and not apps[key] if key in repeats else apps[key] == 1)}
     duplicates = sum(count - 1 for count in apps.values())
     received = {(boot, frame, row["source_id"], row["client_boot"]) for (boot, frame), rows in frames.items()
                 for row in rows if row["outcome"] == "received"}
@@ -498,16 +546,18 @@ def delivery_checks(frames, apps, orphan, logs, names, nodes, meta):
     complete_nodes = {int(key[2]) for key in confirmed}
     # A Client that has no confirmed boot yet can need a second frame for its tag echo.
     first = {}
-    for key in sorted(offered - confirmed, key=lambda item: (int(item[0]), int(item[1]))):
+    open_data = offered - confirmed - (repeated - denied)
+    for key in sorted(open_data, key=lambda item: (int(item[0]), int(item[1]))):
         first.setdefault((key[0], key[2], key[3]), key)
-    unconfirmed = offered - confirmed - {key for key in first.values() if acks[key] == 0}
+    unconfirmed = open_data - {key for key in first.values() if acks[key] == 0}
     ratio = 100 * len(confirmed) / len(offered) if offered else 0
     heard = 100 * len(offered) / len(seen) if seen else 0
     delivery = check("application_delivery", bool(offered) and not unconfirmed
-                     and complete_nodes == set(nodes) and not unsupported and not orphan,
+                     and complete_nodes == set(nodes) and not unsupported and not orphan and not undelivered,
                      f"{len(confirmed)}/{len(offered)} received slots accepted and acknowledged ({ratio:.2f}%), "
                      f"{len(offered)}/{len(seen)} slots with DATA ({heard:.2f}%); "
-                     f"{len(complete_nodes)}/{len(nodes)} Clients; {unsupported + orphan} unmatched APP events")
+                     f"{len(complete_nodes)}/{len(nodes)} Clients; {unsupported + orphan} unmatched APP events; "
+                     f"{len(repeats & offered)} repeats, {undelivered} records without exactly one delivery")
     duplicate = check("application_duplicates", duplicates == 0,
                       f"{duplicates} extra callbacks for the same Gateway session, frame, Client and Client boot")
     return delivery, duplicate, confirmed
@@ -668,7 +718,7 @@ def instruments(path, names, profile, logs=None):
 
 
 def a4_limits(limits, spacing_ms):
-    """A Client reports LINK_LOST after three Beacons at the last spacing, at least 120 s. One frame is added."""
+    """A Client reports LINK_LOST after three Beacons at the last spacing it saw, at least 120 s. One frame is added."""
     latest = max(120_000, 3 * spacing_ms) + PERIOD_US // 1000
     return limits | {"outage_ms": (latest, None), "latest_client_link_lost_ms": (0, latest)}
 
@@ -759,7 +809,9 @@ def evaluate(directory, joined_path, timing_path=None, instrument_path=None, rel
     results.append(privacy(lines))
     frames, beacons, apps, orphan = gateway_frames(logs["gateway"])
     complete, holes = completed_frames(frames, beacons, logs["gateway"])
-    delivery, duplicate, confirmed = delivery_checks(complete, apps, orphan, logs, names, nodes, meta)
+    repeats = {(row["session"], row["frame_id"], row["node_id"], row["client_boot"]) for row in computed_join
+               if row["app_result"] == "record_duplicate" and row["fresh"] == "0"}
+    delivery, duplicate, confirmed = delivery_checks(complete, apps, orphan, logs, names, nodes, repeats)
     results.extend((delivery, duplicate, revisit_check(complete, nodes, meta, holes)))
     transmissions = tx_events(logs)
     serial, slots, probes = slot_checks(logs, transmissions, complete, timing_path)

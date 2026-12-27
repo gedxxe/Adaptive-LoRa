@@ -836,3 +836,43 @@ The model held the fixed calendar to the rule of the firmware, which waits for a
 Fix: `bc522be` lets both fixed calendars use the slot of the first accepted Beacon. The wire-v8 firmware arms still wait for the second one. The fourth study uses this correction.
 
 Check: `test_only_fixed_tdma_uses_the_first_v8_sync_slot`.
+
+## ERR-211 — The scorer fails a good run in which a record is sent again
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8, third review.
+
+The scorer required an `APP_PAYLOAD` line for every received DATA. A Client that is reset before its ACK, or that misses the Beacon with the ACK, sends the record again. The Gateway acknowledges the repeat and does not hand it over again. In host runs of a pair without loss, 9 of 10 reset times failed `application_delivery`. P5 also waited for an `APP_PAYLOAD` that a repeat never writes.
+
+Fix: A repeat counts if an earlier delivery explains it and it reaches the application no second time. The DATA before it passes if the Client did not receive the Beacon. A Beacon without the ACK, a repeat without a delivery and a new record without `APP_PAYLOAD` fail.
+
+Check: `test_a_repeat_counts_only_after_an_earlier_delivery`, `test_a_repeat_at_the_start_of_a_capture_is_left_out` and the host capture `host-repeat`, on which the old scorer fails. A board run is NOT MEASURED.
+
+## ERR-212 — The bench profile leaves slots empty on a perfect link
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8, third review.
+
+The queue sends a record before the flash removal of the older one only if its number is less than 32 higher (ERR-174). With a sample every 3 s and a Beacon every 75 s one empty slot raises the step to 50, which empties a later slot again. A host pair without loss left 9 of 73 slots empty, and 25 of 128 with 64 registered Clients. The range test counted them as loss.
+
+Fix: The profiles of the runbook and of the conformance test use `interval_ms` 10,000. `bench-pair.json` keeps 3000, because its profile sends every 15 s. The pages name the queue as a reason for an unsent slot and leave out the first ten frames. The firmware and its default of 3000 did not change.
+
+Check: The same host pairs with 10,000 left 2 slots empty, both in the first ten frames, with 1 and with 64 registered Clients. These runs are not in the repository. A board run is NOT MEASURED.
+
+## ERR-213 — The replay refuses the log of a good conformance run
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8, third review.
+
+The page said to start the capture and then to press RESET. If the Gateway was already sending, the log began in the middle of the old session. `test_schedule_replay` then reported a difference that looks like a fault of the board.
+
+Fix: RESET comes first and the capture starts within the silent hour. For a profile without one the page says to hold RESET while the capture starts.
+
+Check: A host log in the old order failed the replay, and three in the new order gave 0 differences in 134 frames each. Holding RESET is not tried on a board.
+
+## ERR-214 — Two bench times come from a line that can be wrong or missing
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8, third review.
+
+A4 took the Beacon spacing from the Gateway log. A Client that lost a Beacon has learned a longer spacing, up to 135 s, and reports `LINK_LOST` later than the limit allowed. The conformance test took the start of the Client from its BOOT line, which can be lost because the serial chip has no power either.
+
+Fix: A4 takes the spacing from the `V8_BEACON_RX` lines of the Client, and the scorer accepts at most 135 s. The start time comes from `uptime_us` of the Client.
+
+Check: `test_a4_limit_follows_the_beacon_spacing`. The missing BOOT line is NOT MEASURED.
