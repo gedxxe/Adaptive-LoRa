@@ -30,17 +30,19 @@ class RegionalReportTests(unittest.TestCase):
 
         gateway = report["profiles"]["ID_920_923"]["roles"]["gateway"]
         client = report["profiles"]["ID_920_923"]["roles"]["client"]
-        self.assertEqual([3713024, 3610624, 3426304, 3426304],
+        # The capacity table of docs/en/SCHEDULED_LINK.md, and the packets of docs/en/RF_PROFILES.md.
+        self.assertEqual([32, 32, 21, 13], [frame["slots"] for frame in gateway["uniform_sf_frames"]])
+        self.assertEqual([922624, 922624, 820224, 738304],
                          [frame["frame_tx_us"] for frame in gateway["uniform_sf_frames"]])
-        self.assertEqual([1169408, 1764352, 2872320, 5171200],
+        self.assertEqual([143616, 256512, 472064, 862208],
                          [frame["frame_tx_us"] for frame in client["uniform_sf_frames"]])
-        self.assertEqual(7, gateway["whole_reservations_per_duty_window"])
-        self.assertEqual(6, client["whole_reservations_per_duty_window"])
-        self.assertEqual(-1205088000, client["reservation_duty_margin_us_per_hour"])
+        self.assertEqual(3168384, gateway["reserved_tx_us"])
+        self.assertEqual(3107968, client["reserved_tx_us"])
+        self.assertEqual(36_000_000 - 240 * 922624, gateway["uniform_sf_frames"][0]["duty_margin_us_per_hour"])
         fhss = report["profiles"]["US_FCC_15_247_FHSS"]["roles"]
         self.assertEqual(-768384, fhss["gateway"]["dwell_margin_us_per_packet"])
         self.assertEqual(-707968, fhss["client"]["dwell_margin_us_per_packet"])
-        self.assertIsNone(report["profiles"]["US_FCC_15_249"]["roles"]["gateway"]["reservation_duty_margin_us_per_hour"])
+        self.assertIsNone(report["profiles"]["US_FCC_15_249"]["roles"]["gateway"]["uniform_sf_frames"][0]["duty_margin_us_per_hour"])
 
     def test_installation_boundaries_fail_closed(self):
         profile = "US_FCC_15_249"

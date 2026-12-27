@@ -71,13 +71,20 @@ void validates_envelope_counts_and_malformed_ack() {
     frame.echoes[5].slot = 5;
     frame.entries[31].position = 30;
     TEST_ASSERT_FALSE(bf::valid(frame));
-    frame = {};
+    frame = bf::Beacon{};
     frame.ackBack = 1;
     frame.m = 1;
     frame.bitmap = 2;
     TEST_ASSERT_FALSE(bf::valid(frame));
-    frame = {};
+    frame = bf::Beacon{};
     TEST_ASSERT_EQUAL_UINT(115 - bf::kBeaconOverhead, bf::encode(frame, bytes, sizeof(bytes)));
+}
+
+void rejects_a_period_off_the_frame_grid() {
+    uint8_t bytes[bf::kFixedBodyBytes]{};
+    put32(bytes, bf::kAdaptivePeriodUs + 1);
+    bf::Beacon frame;
+    TEST_ASSERT_FALSE(bf::decode(bytes, sizeof(bytes), frame));
 }
 
 void calendar_equals_reserved_parts_for_all_data_sfs() {
@@ -112,6 +119,28 @@ void counters_wrap_without_losing_due_or_record_delta() {
     TEST_ASSERT_EQUAL_UINT8(1, ds::hint(0, 1));
     TEST_ASSERT_EQUAL_UINT8(2, ds::hint(0, bf::kAdaptivePeriodUs + 1));
     TEST_ASSERT_EQUAL_UINT8(255, ds::hint(0, uint64_t(bf::kAdaptivePeriodUs) * 300));
+}
+
+void hint_for_an_already_due_sample_is_one() {
+    TEST_ASSERT_EQUAL_UINT8(1, ds::hint(1000, 1000));
+    TEST_ASSERT_EQUAL_UINT8(1, ds::hint(1000, 999));
+}
+
+void probe_cadence_survives_the_unanswered_counter_wrap() {
+    ds::Client client;
+    ds::Link link;
+    link.heard = true;
+    link.sf = 7;
+    for (uint16_t frame = 1; frame <= 270; ++frame) {
+        ds::poll(client, frame, frame, false, true, 0);
+        if (frame < 250) continue;
+        TEST_ASSERT_TRUE(client.silent());
+        TEST_ASSERT_EQUAL_UINT8(frame % 2, client.unanswered % 2);
+        TEST_ASSERT_EQUAL_UINT8(frame % 3 == 2 ? 10 : 7, ds::linkSf(link, client));
+    }
+    ds::poll(client, 271, 271, true, true, 1);
+    TEST_ASSERT_EQUAL_UINT8(0, client.unanswered);
+    TEST_ASSERT_FALSE(client.silent());
 }
 
 void pacing_with_packet_admission_obeys_the_rolling_limit() {
@@ -164,15 +193,32 @@ void ranks_no_client_all_silent_all_due_and_one_client() {
     TEST_ASSERT_EQUAL_UINT8(0, order[0]);
 }
 
+void ranks_tied_silent_probes_by_oldest_turn() {
+    ds::Client clients[2];
+    for (auto& client : clients) {
+        client.unanswered = 2;
+        client.missed = 2;
+    }
+    clients[0].lastTurn = 8;
+    clients[1].lastTurn = 7;
+    uint8_t order[2]{};
+    ds::order(clients, 2, 10, 10, 4, true, order);
+    TEST_ASSERT_EQUAL_UINT8(1, order[0]);
+}
+
 }  // namespace
 
 int main() {
     UNITY_BEGIN();
     RUN_TEST(round_trip_keeps_current_slots_and_previous_ack_separate);
     RUN_TEST(validates_envelope_counts_and_malformed_ack);
+    RUN_TEST(rejects_a_period_off_the_frame_grid);
     RUN_TEST(calendar_equals_reserved_parts_for_all_data_sfs);
     RUN_TEST(counters_wrap_without_losing_due_or_record_delta);
+    RUN_TEST(hint_for_an_already_due_sample_is_one);
+    RUN_TEST(probe_cadence_survives_the_unanswered_counter_wrap);
     RUN_TEST(pacing_with_packet_admission_obeys_the_rolling_limit);
     RUN_TEST(ranks_no_client_all_silent_all_due_and_one_client);
+    RUN_TEST(ranks_tied_silent_probes_by_oldest_turn);
     return UNITY_END();
 }

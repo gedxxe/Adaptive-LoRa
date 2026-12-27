@@ -214,10 +214,10 @@ and the partition table. Another board needs its own radio and flash
 validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 [Build options](CONFIGURATION.md#build-options)
 
-1. Provision the Clients with workload `application`, and the same delivery
-   mode mode and network settings on every board. Record delivery is on by
-   default and needs 6 B of the payload ceiling, so 32 B leave 26 B for the
-   application. [Configuration](CONFIGURATION.md#delivery-mode)
+1. Provision the Clients with workload `application`, and the same network
+   settings on every board. The record header takes 6 B of the payload
+   ceiling, so 32 B leave 26 B for the application. Record delivery is on by
+   default, and a Gateway accepts Clients of either delivery mode. [Configuration](CONFIGURATION.md#delivery-mode)
 2. Define a versioned binary payload with byte order, units, sampling time
    and a stable measurement ID. Submit it with
    `Esp32Firmware::submitPayload` from the firmware loop. A sampling task
@@ -226,8 +226,8 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
    `Esp32Firmware::setNextSampleAt` with the time of the next sample in
    microseconds of the board clock. 0 means that it is not known.
    [Payload boundary](../../src/app/payload_port.h)
-3. Attach a `RecordSink` on the Gateway before `setup()`. The default
-   firmware accepts it only with record delivery on. Without it the Gateway
+3. Attach a `RecordSink` on the Gateway before `setup()`. Without
+   it the Gateway
    acknowledges a record when its metadata line enters the serial log. The
    measurement is not stored. The bytes are valid only during the callback,
    so copy them.
@@ -312,17 +312,19 @@ firmware loop.
 A custom queue needs an application that builds its own `FirmwareRuntime`
 without the managed delivery store, and calls `attachQueue` before
 `setup()`. `Esp32Firmware` always contains that store. There a custom queue
-stops the start with `delivery_queue_conflict` when record delivery is on
-and with `delivery_adapter_requires_on` when it is off.
+stops the start with `delivery_queue_conflict` when record delivery is on.
+A queue without the record header stops it with `record_queue_required`.
 
 The record header is a 32-bit stream ID, chosen at each Client start, and a
 16-bit sequence that wraps after 65,536 records. It travels inside the
 encrypted payload. On the Gateway `RecordSink` removes it, passes each new
 record on once and answers a repeat with `DUPLICATE`. Its filter keeps two
-streams per Client and 32 sequence numbers per stream, in RAM. It refuses a
-record that is older than this window. After a Gateway reset only the
-application can detect a repeat. Use the network, Client ID and measurement
-ID as its key.
+streams per Client and 32 sequence numbers per stream, in RAM. The Client
+sends one queue head at a time. A gap outside the window starts a new one.
+After a gap of 65,505 to 65,536 unseen sequence numbers, a new record can wrap
+into a seen position and be mistaken for a duplicate. After a Gateway reset
+only the application can detect a repeat. Use the network, Client ID and
+measurement ID as its key.
 
 ### Separate application output
 

@@ -293,8 +293,10 @@ Beacon waits for the next 15 s grid point.
 
 - The Client reports `state=LINK_LOST` after 120 s without a Beacon. During the
   first hour that is expected, and later it follows one lost Beacon.
-- `V8_BEACON_TX` with `result=airtime_wait` marks the start of a wait for
-  airtime, and `result=airtime_resumed` its end.
+- The planned spacing of the Beacons writes no line of its own. The first Beacon
+  after a skipped grid point is followed by `V8_BEACON_TX` with `result=airtime_resumed`, so
+  at 1 % this line comes with almost every Beacon. `result=airtime_wait` appears only
+  when the airtime account refuses a Beacon, as after a reset.
 - A reset of either board starts its 61 min again. Opening a serial port
   can reset a board.
 - Reset both boards within a minute. The Client has its own hourly limit and
@@ -324,9 +326,11 @@ Beacon waits for the next 15 s grid point.
 4. Open `frames.csv`. The pair works when three rows in a row with the same
    `session` show `outcome=received`, `app_result=accepted` and
    `client_ack=accepted`. `frame_id` rises by 5 from row to row, because it counts the
-   15 s grid and not the sent frames. The `DELIVERY` line of the Gateway must show the
-   same number of accepted samples. If there is no such row, go to
+   15 s grid and not the sent frames. If there are no such rows, go to
    [If the pair does not deliver](#if-the-pair-does-not-deliver).
+5. Compare with the last `event=DELIVERY` line in `gateway.log`, which the capture
+   requests at its end. `app_accepted` must equal the number of rows of this `session`
+   with `app_result=accepted`, or be one less if a sample arrived after the line.
 
 Do not score this run: it contains the resets. For the scored runs see
 [Score a hardware acceptance run](#score-a-hardware-acceptance-run).
@@ -341,7 +345,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 
 | Display | Meaning |
 |---|---|
-| `SYNC` / `SEARCH` | The Client has a recent verified Beacon / listens for one |
+| `SYNC` / `SEARCH` | Beacons arrive at the spacing that the Client has seen / none yet, or Beacons are missing. This holds at 1 % too. |
 | `LAST WAIT` / `LAST STALE` | Nothing verified from the other side yet / the last packet is at least two frames old, which is normal at 1 % |
 | `GROUP WAIT` with `SYNC` | The current frame has no slot for this Client |
 | `TX SF8` | SF of the last DATA sent. It stays after a loss of contact. |
@@ -352,7 +356,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 | `APP MISSING` / `APP UNKNOWN` | The next Beacon has no acknowledgment for the DATA / no Beacon told the result |
 | `APP NOT ADMITTED` | The sample is larger than the slot allows |
 | `ACK`, `SLOTS`, `ECHOES` on page 3 | Acknowledgment bits of the last Beacon in hexadecimal, bit 0 for the first slot, number of slots of that frame, and Clients confirmed after a start |
-| `AIR WAIT` | The airtime limit holds the next transmission |
+| `AIR WAIT` | The airtime limit holds the next transmission. On a Client it means that slots stay empty although the link can be good. |
 
 ### If the pair does not deliver
 
@@ -360,10 +364,10 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 |---|---|
 | `CREDENTIAL MISSING`, `CREDENTIAL INVALID`, `PROFILE MISMATCH` | Role and `generation` of that board. An empty board takes its own image. If the installer refuses, [replace the credentials](OPERATIONS.md#replace-or-revoke-credentials) of both boards. |
 | `RF PROFILE REFUSED`, `RF PROFILE MISSING` | Reason in `CONFIG_INVALID`. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `CONFIG INVALID` | Reason in `CONFIG_INVALID`. For `delivery_store_unavailable` see [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). For any other reason correct the profile and [replace the credentials](OPERATIONS.md#replace-or-revoke-credentials). |
+| `CONFIG INVALID` | Reason in `CONFIG_INVALID`. For `delivery_store_unavailable` see [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). For any other reason follow the [error table](CONFIGURATION.md#start-errors). |
 | `RADIO FAULT`, `RADIO_INIT` with `result=failed` | USB power, board variant. Keep the `code` value. |
 | Client stays on `SEARCH` although the Gateway logs `V8_BEACON_TX` with `result=started` | Same frequency and `generation`, antenna, distance |
-| `APP MISSING`, `APP UNKNOWN` or `SESS HOLD` | Compare both logs by Gateway session and `frame_id`. `V8_SLOT` with `outcome=silent` means that the Gateway did not receive the DATA. With `received` the next Beacon did not reach the Client. |
+| `APP MISSING`, `APP UNKNOWN` or `SESS HOLD` | Compare both logs by Gateway session and `frame_id`. `V8_SLOT` with `outcome=silent` means that the Gateway received nothing: check in the Client log whether it sent. With `received` the next Beacon did not reach the Client. |
 | `security_launch_late` / `radio_launch_late` | The send slot was missed: signing took too long / the radio was not ready. Not a radio loss. Keep the log. If it repeats, stop. |
 
 ## Run the field test
@@ -383,6 +387,14 @@ then reset the Gateway, and expect the first frame about 61 min later.
 2. Stay about 15 min at each position, which gives twelve frames, and do not
    switch the Client off on the way. Start close, then for example double the
    distance.
+
+   **Time at SF10.** One hour at 1 % holds 39 DATA packets of 32 B at SF10, but one Client
+   gets 48 slots. After about 49 min at SF10 it stays quiet for about 12 min, and the
+   Gateway logs `silent` as for a lost packet. Spend at most 30 min of any hour at positions
+   with `TX SF10`. A position where the Client shows `AIR WAIT` or logs `V8_DATA_TX`
+   with `result=airtime_wait` is not valid for the range: repeat it later. The Gateway
+   log alone does not show this, so read the Client display every 5 min or
+   capture the Client with a second computer.
 3. At each position note the time, distance, antenna height and
    orientation, obstacles, `RSSI`, `SNR`, `TX SF` and `ACKED DATA SF`. Stay
    longer if the DATA SF changed in the last six frames.
@@ -548,8 +560,8 @@ python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private
 ```
 
 The capture stores the raw serial bytes of each board, a time journal and
-`capture.json` with checksums. It sends only `status`, at the start and at
-the end. Do not edit or rename these files. Add the filled
+`capture.json` with checksums. It sends `status` at the start, and `health` and then
+`status` at the end. A capture that you stop with Ctrl+C has no final lines. Do not edit or rename these files. Add the filled
 [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) with the image hash.
 
 `frames.csv` has one row for each slot that the Gateway gave:
@@ -588,7 +600,7 @@ Read the rows with care:
 
 - `outcome=not_heard` is a schedule fault on the Gateway, not a radio loss.
 - `outcome=silent` is a loss only if the Client sent. A Client without a sample
-  sends nothing, so compare `client_tx`.
+  sends nothing, and neither does one that waits for airtime. Compare `client_tx`.
 - `app_result=application_refused` means that the Gateway application did
   not take the sample. In the default firmware the log queue was full.
   Check `log_dropped` before you count a loss.

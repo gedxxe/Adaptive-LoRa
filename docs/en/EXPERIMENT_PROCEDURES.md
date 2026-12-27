@@ -128,8 +128,9 @@ deliveries, ACKs and airtime.
    others 900 s.
 2. Build the test application on `FirmwareRuntime` without the managed
    delivery store, on Gateway and Clients. The default `Esp32Firmware`
-   always attaches that store and then refuses a second queue
-   (`delivery_queue_conflict`, `delivery_adapter_requires_on`). Use
+   always attaches that store and refuses a second queue in record delivery
+   (`delivery_queue_conflict`). The queue needs `recordHeader`, else the Client does not
+   start (`record_queue_required`). Use
    `workload=application`, a `LATEST_VALUE` queue of capacity 1, the default
    attempt limit, and 14 B records: the 6 B header and an 8 B sample. Call
    `setNextSampleAt` for each sample. Log the sample ID and

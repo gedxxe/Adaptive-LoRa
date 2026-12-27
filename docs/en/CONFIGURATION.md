@@ -38,7 +38,7 @@ provisioning.
 | Antenna gain | `antenna-gain-dbi` | dBi, one decimal | −10.0 to 30.0 | 0.0 | From the antenna data sheet or a measurement |
 | Feeder loss | `feeder-loss-db` | dB, one decimal | 0.0 to 30.0 | 0.0 | Cable, connectors and attenuators between radio and antenna |
 | Band filter | `band-filter` | | `none`, `fitted` | `none` | Declaration of the operator. The firmware logs it and does not check it. |
-| Payload ceiling | `payload-bytes` | B | 1–64 | 32 | Gateway: DATA bytes reserved per position and announced in the Beacon. Client: its largest payload and the largest ceiling it accepts. One value per network. [Record delivery](#delivery-mode) needs at least 7 B. |
+| Payload ceiling | `payload-bytes` | B | 7–64 | 32 | Gateway: DATA bytes reserved per position and announced in the Beacon. Client: its largest payload and the largest ceiling it accepts. One value per network. 6 B are the record header. The console also takes 1 to 6, but the board then does not start. |
 | Workload | `workload` | | `application`, `synthetic` | `synthetic`, or `application` with `ADAPTIVE_LORA_SECURE_APP_ONLY` | Client only. `synthetic` queues a bench sample each report interval: 32 B, or the ceiling minus 6 B with record delivery if that is smaller (26 B at the default ceiling). `application` sends only what the application submits. |
 
 The credential record holds the registry size (1–128), the credential
@@ -56,24 +56,37 @@ Rules across fields:
 - A Client drops a Beacon that announces a larger ceiling than its own. A payload above the announced ceiling
   ends as `NOT_ADMITTED`.
 
-| Error | Meaning |
-|---|---|
-| `nvs_missing_or_unreadable`, `nvs_missing_or_length`, `nvs_read_failed` | No role record, as on a new board; a record that is not 24 B (schema 1), 32 B (schema 2) or 36 B (schema 3); a failed read |
-| `config_corrupt` | Wrong magic number, checksum, reserved byte or RF flag |
-| `unsupported_schema` | The schema does not match the record size, or is newer than 3 |
-| `rf_profile_missing` | A valid record without a regional profile, such as every schema 1 or 2 record |
-| Other `rf_*` reasons, `invalid_antenna_gain`, `invalid_feeder_loss` | The record fails its regional profile on this board. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `schedule_gateway_frame_exceeds_access_rule`, `schedule_client_frame_exceeds_access_rule` | The minimum admission case plus the 2 s watchdog exceeds the transmit time that the profile allows. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility) |
-| `invalid_role`, `invalid_network_id`, `invalid_node_id`, `invalid_gateway_id`, `invalid_hello_interval`, `invalid_frequency`, `invalid_tx_power`, `invalid_payload_ceiling`, `invalid_workload` | A field outside its range |
-| `invalid_rf_profile`, `invalid_band_filter` | The console does not know this value |
-| `invalid_number`, `invalid_field_or_range` | The console refuses a value that is not a number or lies outside its range, or an unknown key |
-| `nvs_open_failed`, `nvs_write_failed`, `nvs_verify_failed` | `config save` could not write the role record or read it back unchanged |
-| `gateway_id_mismatch`, `client_id_conflict`, `client_outside_registry` | The role, the IDs and the registry disagree |
-| `synthetic_sample_exceeds_ceiling` | A synthetic Client with a ceiling below 32 B |
-| `security_missing`, `security_unavailable` | No credential record; cryptography or the random source did not start |
-| `security_invalid_length`, `security_invalid_registry`, `security_duplicate_key`, `security_invalid_record` | A damaged credential record, or one that does not match the role record |
-| `security_profile_mismatch` | The role record does not match the `AL08` digest |
-| `delivery_store_unavailable`, `delivery_restore_failed`, `delivery_payload_ceiling`, `delivery_queue_conflict`, `delivery_adapter_requires_on` | [Delivery mode](#delivery-mode): storage, ceiling or an attached queue or sink prevents the start |
+### Start errors
+
+`CONFIG_INVALID` and `validity` of `CONFIG` name the reason. "New images" means
+[a new generation for every board](OPERATIONS.md#replace-or-revoke-credentials).
+
+| Error | Meaning | What to do |
+|---|---|---|
+| `nvs_missing_or_unreadable`, `nvs_missing_or_length`, `nvs_read_failed` | No role record, as on a new board; a record that is not 24 B (schema 1), 32 B (schema 2) or 36 B (schema 3); a failed read | New board: install its image. Else press RESET. If it returns: set every field on the console to the value of the generation, `config save`, `reboot`. |
+| `config_corrupt` | Wrong magic number, checksum, reserved byte or RF flag | Set every field on the console to the value of the generation, `config save`, `reboot` |
+| `unsupported_schema` | The schema does not match the record size, or is newer than 3 | Flash the firmware release of the network |
+| `rf_profile_missing` | A valid record without a regional profile, such as every schema 1 or 2 record | [Add a profile](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record) |
+| Other `rf_*` reasons, `invalid_antenna_gain`, `invalid_feeder_loss` | The record fails its regional profile on this board. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) | Correct the deployment profile, then new images |
+| `schedule_gateway_frame_exceeds_access_rule`, `schedule_client_frame_exceeds_access_rule` | The minimum admission case plus the 2 s watchdog exceeds the transmit time that the profile allows. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility) | Lower the payload ceiling or choose another permitted profile, then new images |
+| `invalid_role`, `invalid_network_id`, `invalid_node_id`, `invalid_gateway_id`, `invalid_hello_interval`, `invalid_frequency`, `invalid_tx_power`, `invalid_payload_ceiling`, `invalid_workload` | A field outside its range | Correct the field on the console. Frequency, power and payload ceiling must match the generation. |
+| `gateway_id_mismatch`, `client_id_conflict`, `client_outside_registry` | The role, the IDs and the registry disagree | Correct the role and the IDs on the console |
+| `synthetic_sample_exceeds_ceiling` | A synthetic Client with a ceiling below 32 B | Set `workload application` on the console, or raise `payload_bytes` with new images |
+| `record_payload_ceiling`, `delivery_payload_ceiling` | No room for the 6 B record header and one byte of data | Raise `payload_bytes` to at least 7, then new images |
+| `security_missing` | No credential record | Install the image of this board |
+| `security_unavailable` | Cryptography or the random source did not start | Press RESET. If it returns, replace the board. |
+| `security_invalid_length`, `security_invalid_registry`, `security_duplicate_key`, `security_invalid_record` | A damaged credential record, or one that does not match the role record | Install the image of this board again with `--replace`. If the installer refuses, see [ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data). |
+| `security_profile_mismatch` | The role record does not match the `AL08` digest | [One board alone](OPERATIONS.md#replace-or-revoke-credentials) |
+| `client_boot_counter_unavailable` | The Client could not read or store its boot number: a flash fault, or a damaged or used-up counter | Press RESET. If it returns, new images, which start a new counter. If it still returns, replace the board. |
+| `delivery_store_unavailable`, `delivery_restore_failed` | Samples of old credentials, or damaged storage | [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). Do not erase first. |
+| `delivery_queue_conflict`, `record_queue_required` | Own firmware only: a queue attached beside the record delivery, or a queue without the record header | Correct the [integration](SCHEDULED_LINK.md#integration) |
+
+The console refuses a command without a change to the stored record:
+
+| Error | Meaning | What to do |
+|---|---|---|
+| `invalid_rf_profile`, `invalid_band_filter`, `invalid_number`, `invalid_field_or_range` | An unknown value or key, not a number, or outside the range | Send the command again with a value from [this table](#provisioned-settings) |
+| `nvs_open_failed`, `nvs_write_failed`, `nvs_verify_failed` | `config save` could not write the role record or read it back unchanged | Repeat once. If it returns, replace the board. |
 
 ## Role record format
 
@@ -249,22 +262,21 @@ Without `--profile`, the options `--clients`, `--frequency-khz`,
 | Mode | Client | Gateway |
 |---|---|---|
 | Record delivery (`on`, default on a blank partition) | Eight records in the `alora_fifo` flash partition. A record stays until it is acknowledged. | Removes the 6 B record header and filters repeats |
-| Single-sample delivery (`off`) | One pending payload in RAM | Passes the payload to the application |
+| Single-sample delivery (`off`) | One pending payload in RAM | The same |
 
 `alora_fifo` occupies 256 KiB at `0x680000`. Its payloads are not encrypted
-in flash. The record header takes 6 B of the payload ceiling, so record
-delivery needs a ceiling above 6 B. All boards of a network must use the
-same mode. Missing, unreadable or inconsistent storage keeps the link off.
+in flash. In both modes the record header takes 6 B of the payload ceiling. The mode
+changes only the Client: a Gateway stores the setting, but it accepts Clients of
+either mode. Missing, unreadable or inconsistent storage keeps the link off.
 Check the partition table and the stored identity before trying again.
 
 `delivery on` and `delivery off` stop new samples, wait until the local
 pending samples are sent, store the setting and restart. The command for the
-current mode cancels a pending change. Change the Clients first and the
-Gateway last. `health` shows the queue depth of a Client that is still
+current mode cancels a pending change. `health` shows the queue depth of a Client that is still
 sending.
 
-Before a return to a firmware without record delivery, switch all boards to
-`off` in this order. Keep the new partition table and NVS, and use the older
+Before a return to a firmware without record delivery, switch the Clients to
+`off` first and the Gateway last. Keep the new partition table and NVS, and use the older
 application image only if its application offsets are the same. Send all
 stored records before you install a new credential generation or change the
 network, node or Gateway ID. Stored records of the old identity stop the

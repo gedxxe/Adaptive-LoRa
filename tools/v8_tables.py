@@ -8,6 +8,7 @@ test_v8_tables.py compares every printed row with the report.
 """
 import csv
 import gzip
+import re
 import statistics
 from math import log
 from pathlib import Path
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # These tables reproduce the second study from its archived rows.
 SEEDS = range(9200, 9240)
 RUNS = ROOT / "logs/test/iteration-089-wire-v8-runs.csv.gz"
+REPORT = ROOT / "logs/test/iteration-089-wire-v8-report.txt"
 NAMES = {
     "on": "all on", "half": "on and off", "weak": "weak links", "duty-on": "1 %, all on", "duty": "1 %, on and off",
     "poisson": "random reports", "log": "periods 60 to 3,600 s", "on-fifo": "all on, queue of 8",
@@ -33,6 +35,17 @@ def load(path=RUNS):
             values = {key: float(value) if value else None for key, value in row.items() if key not in ("cell", "arm", "seed")}
             rows[row["cell"], row["arm"], int(row["seed"])] = values
     return rows
+
+
+def read_report(path=REPORT):
+    """The only reader of the archived report: verdicts {family: (passed, total)}, ratios
+    {(family, comparison): (ratio, low, high)} and the number of cells where H1 is at least 3."""
+    text = Path(path).read_text(encoding="utf-8")
+    verdicts = {family: (int(passed), int(total)) for family, passed, total in
+                re.findall(r"^(H\d) (?:NOT )?SUPPORTED \((\d+)/(\d+) comparisons", text, re.M)}
+    ratios = {(family, label): tuple(map(float, values.split(","))) for family, label, values in
+              re.findall(r"^(H\d),([\w-]+),([\d.]+,[\d.]+,[\d.]+),", text, re.M)}
+    return verdicts, ratios, int(re.search(r"^H1 lower 95% bound >= 3 in (\d+)/", text, re.M)[1])
 
 
 def name(cell):

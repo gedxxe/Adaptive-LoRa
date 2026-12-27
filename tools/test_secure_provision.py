@@ -21,8 +21,8 @@ from install_secure_nvs import (ENTRY, MD5_ENTRY_PREFIX, PROFILE_BINDING_FIRMWAR
                                 check_lineage, classify,
                                 credential_record, install, nvs_is_empty, partition_ranges, verified_manifest)
 from secure_provision import (MANIFEST, MAX_FREQUENCY_KHZ, MIN_FREQUENCY_KHZ, NVS_SIZE, board_entries, config_blob,
-                              credential_blob, generation_id, load_profile, main, network_profile_digest,
-                              provision, render_nvs, tenths)
+                              credential_blob, generation_id, load_manifest, load_profile, main,
+                              network_profile_digest, provision, render_nvs, tenths)
 import regional_profiles
 
 PROFILES = Path(__file__).with_name("profiles")
@@ -144,6 +144,23 @@ class SecureProvisionTests(unittest.TestCase):
                     self.assertEqual(settings["tx_power_dbm"], fields[11], path.name)
                     self.assertEqual(0 if role == 1 else {"application": 0, "synthetic": 1}[settings["workload"]],
                                      workload, path.name)
+
+    def test_payload_ceiling_leaves_room_behind_the_record_header(self):
+        settings = dict(json.loads((PROFILES / "bench-pair.json").read_text(encoding="utf-8")), workload="application")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "profile.json"
+            for size, accepted in ((1, False), (6, False), (7, True), (64, True), (65, False)):
+                path.write_text(json.dumps(dict(settings, payload_bytes=size)), encoding="utf-8")
+                with self.subTest(size=size):
+                    if accepted:
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            main(["--check", "--profile", str(path)])
+                    else:
+                        messages = io.StringIO()
+                        with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit) as stop:
+                            main(["--check", "--profile", str(path)])
+                        self.assertEqual(1, stop.exception.code)
+                        self.assertIn("payload ceiling must lie between 7 and 64 B", messages.getvalue())
 
     def test_profile_errors_stop_before_creation(self):
         base = json.loads((PROFILES / "bench-pair.json").read_text(encoding="utf-8"))
@@ -367,6 +384,25 @@ def nvs_with_record(role, generation, keys=b"", network=1, count=2, profile_dige
 
 
 class LineageTests(unittest.TestCase):
+    def test_a_revocation_survives_a_smaller_registry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            steps = [Path(tmp) / f"g{n}" for n in range(1, 5)]
+            provision(steps[0], 1, 1, 5, {5, 6}, 3000, **RF)
+            # Two earlier revocations outside a registry of two are not "all Clients revoked".
+            provision(steps[1], 1, 1, 2, set(), 3000, previous=steps[0], **RF)
+            provision(steps[2], 1, 1, 5, set(), 3000, previous=steps[1], **RF)
+            provision(steps[3], 1, 1, 5, set(), 3000, previous=steps[2], reinstate=[5], **RF)
+            manifests = [load_manifest(step) for step in steps]
+            self.assertEqual([[5, 6], [5, 6], [5, 6], [6]], [m["revoked"] for m in manifests])
+            self.assertEqual([[2, 3, 4], [2, 3], [2, 3, 4], [2, 3, 4, 5]], [m["clients"] for m in manifests])
+            self.assertFalse((steps[2] / "client-5.csv").exists())
+            keys = blobs(steps[2] / "gateway-1.csv")["v7"][60:60 + 5 * 16]
+            self.assertEqual(bytes(32), keys[3 * 16:])
+            image = steps[1] / "gateway-1.csv"
+            self.assertEqual(manifests[1], verified_manifest(image, image.read_bytes()))
+            with self.assertRaisesRegex(ValueError, "at least one registered Client"):
+                provision(Path(tmp) / "none", 1, 1, 4, {2, 3, 4}, 3000, previous=steps[0], **RF)
+
     def test_previous_and_install_manifests_reject_invalid_lineage(self):
         with tempfile.TemporaryDirectory() as tmp:
             previous = Path(tmp) / "previous"

@@ -53,7 +53,7 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
             for (size_t j = 0; j < i; ++j)
                 if (records_[j].stream == record.stream && records_[j].sequence == record.sequence)
                     duplicate = true;
-            if (record.stream == stream || !record.stream || record.size > ceiling || invalidHeader || duplicate) {
+            if (record.stream == stream || !record.stream || !record.size || record.size > ceiling || invalidHeader || duplicate) {
                 reset();
                 return false;
             }
@@ -80,7 +80,7 @@ void PayloadQueue::put(uint8_t index, const StoredRecord& record, uint64_t now) 
 
 SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t now) {
     if (!active_) return SubmitResult::INACTIVE;
-    if (!bytes && length) return SubmitResult::INVALID_BYTES;
+    if ((!bytes && length) || (!length && !settings_.recordHeader)) return SubmitResult::INVALID_BYTES;
     const uint16_t sequence = nextSequence_++;
     const uint8_t header = settings_.recordHeader ? kRecordHeaderBytes : 0;
     if (length > size_t(ceiling_ - header)) return SubmitResult::TOO_LARGE;

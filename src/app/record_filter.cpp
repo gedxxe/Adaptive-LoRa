@@ -3,11 +3,8 @@
 
 namespace adaptive_lora {
 RecordFilter::Verdict RecordFilter::judge(const Window& window, uint16_t sequence) {
-    // Serial-number order: a difference in [1, 32767] is newer.
-    const auto ahead = static_cast<int16_t>(uint16_t(sequence - window.highest));
-    if (ahead > 0) return Verdict::NEW;
-    const unsigned behind = unsigned(-int(ahead));
-    if (behind >= kRecordWindow) return Verdict::STALE;
+    const uint16_t behind = uint16_t(window.highest - sequence);
+    if (behind >= kRecordWindow) return Verdict::NEW;
     return (window.seen >> behind) & 1u ? Verdict::DUPLICATE : Verdict::NEW;
 }
 
@@ -28,14 +25,14 @@ void RecordFilter::accept(uint16_t position, uint32_t stream, uint16_t sequence)
         current_[position] = Window{stream, sequence, 1u};
         return;
     }
-    const auto ahead = static_cast<int16_t>(uint16_t(sequence - window->highest));
-    if (ahead > 0) {
-        window->seen = unsigned(ahead) >= kRecordWindow ? 0 : window->seen << unsigned(ahead);
-        window->seen |= 1u;
-        window->highest = sequence;
-    } else if (unsigned(-int(ahead)) < kRecordWindow) {
-        window->seen |= 1u << unsigned(-int(ahead));
+    const uint16_t behind = uint16_t(window->highest - sequence);
+    if (behind < kRecordWindow) {
+        window->seen |= 1u << behind;
+        return;
     }
+    const uint16_t ahead = uint16_t(sequence - window->highest);
+    window->seen = ahead < kRecordWindow ? (window->seen << ahead) | 1u : 1u;
+    window->highest = sequence;
 }
 
 void RecordFilter::clear() {

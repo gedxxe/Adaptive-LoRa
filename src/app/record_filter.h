@@ -7,8 +7,10 @@ namespace adaptive_lora {
 // header. The key is the authenticated Client ID (the link only delivers
 // DATA that opened under that Client's key) plus the record stream and
 // sequence. Each registry position keeps the current and the previous
-// stream, each with a window of kRecordWindow sequence numbers compared in
-// serial order, so the sequence may wrap from 65535 to 0.
+// stream, each with a window of kRecordWindow sequence numbers. The Client
+// sends one queue head at a time. A gap outside the window starts a new one.
+// After a gap of 65,505 to 65,536 unseen sequence numbers, a new record can
+// wrap into a seen position and be mistaken for a duplicate.
 //
 // The table lives in RAM. After a Gateway reset a retransmitted record is
 // new to it; a durable application store must then use the record ID that
@@ -39,7 +41,7 @@ struct RecordSinkCounters {
     uint32_t duplicates = 0;  // ACKed again without a second delivery.
     uint32_t refused = 0;     // The application refused it.
     uint32_t malformed = 0;   // Shorter than the header, stream 0 or outside the registry.
-    uint32_t stale = 0;       // Older than the window: refused and counted, never guessed.
+    uint32_t stale = 0;       // Invalid Client position or stream.
 };
 
 // A PayloadPort sink that removes the record header, drops duplicates and

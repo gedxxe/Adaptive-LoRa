@@ -68,7 +68,7 @@
 
 ## 烧录固件
 
-网关和客户端使用同一镜像，由凭据决定角色。
+网关和客户端使用同一镜像，由凭据决定角色。使用 0.3.0 或更早镜像的板卡与本镜像不能互通，因此两块板都要烧录。
 
 1. 不加选项构建一次。首次构建会下载工具链。
 
@@ -249,8 +249,8 @@ pio device monitor --port COMx --baud 115200
 |---|---|
 | 0–61 min | 不发射。网关显示 `AIR WAIT`，客户端显示 `SEARCH`。 |
 | 约 61 min | 第一个 Beacon。客户端据此对时，并记录 `V8_BEACON_RX`，`result=anchor_only`。 |
-| 再过 75 s | 第二个 Beacon，第一个 DATA |
-| 再过 150 s | 第三个 Beacon 带来确认。客户端显示 `ACKED DATA`。 |
+| 第一个 Beacon 之后 75 s | 第二个 Beacon，第一个 DATA |
+| 第一个 Beacon 之后 150 s | 第三个 Beacon 带来确认。客户端显示 `ACKED DATA`。 |
 | 此后 | 最多 8 个客户端时每 75 s 一帧，32 个时隙时每 105 s 一帧 |
 
 - 客户端 120 s 未收到 Beacon 后报告 `state=LINK_LOST`。第一个小时内属于预期，之后丢失一个 Beacon 也会出现。
@@ -553,7 +553,7 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 - 网关复位后，后一个样本属于新的网关会话；客户端复位后，它属于新的客户端启动；
 - `reset-gateway` 和 `reset-both` 的采集中有两个网关会话，`reset-client` 中有一个。
 
-评分工具按捕获时钟上的网关 Beacon 时间戳计算符合条件的时隙。对于 `reset-client`，从客户端 BOOT 时间戳加上所选配置的重启等待时间起算。`ID_920_923` 为 3656.25 s，无占空比窗口的配置为零。其他复位场景从对应的 BOOT 时间戳起算。
+评分工具按采集时钟上的网关 Beacon 时间戳计算符合条件的时隙。对于 `reset-client`，从客户端 BOOT 时间戳加上所选配置的重启等待时间起算。`ID_920_923` 为 3656.25 s，无占空比窗口的配置为零。其他复位场景从对应的 BOOT 时间戳起算。
 
 工具对每项输出 PASS、FAIL、BLOCKED 或 NOT MEASURED。退出码 0 表示没有失败项，1 表示有 FAIL 或 BLOCKED，
 2 表示无法读取文件。没有仪器文件时，

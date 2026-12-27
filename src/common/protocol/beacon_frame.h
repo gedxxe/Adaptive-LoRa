@@ -20,6 +20,8 @@ constexpr uint32_t kVerifyGapUs = kAfterControlUs;
 constexpr uint32_t kTailUs = 400000;
 constexpr uint32_t kSinkBudgetUs = 20000;  // Model budget, NOT MEASURED.
 constexpr uint32_t kRxWorkUs = secure::cryptoTxBudgetUs + kSinkBudgetUs;
+// Slot guard of wire v8, the part of a slot beside its airtime: launch window, decryption with hand-over, retune.
+constexpr uint32_t kDataSlotGuardUs = kLaunchUs + kRxWorkUs + kRetuneLeadUs;
 constexpr uint32_t kRestartHoldUs = kAdaptivePeriodUs + kSlotGuardUs;
 
 struct Entry {
@@ -62,7 +64,7 @@ constexpr bool validEntry(const Entry& entry) {
         entry.ceiling >= 1 && entry.ceiling <= 64;
 }
 constexpr uint32_t slotUs(const Entry& entry) {
-    return beacon_frame::dataAir(entry.ceiling, entry.sf) + kLaunchUs + kRxWorkUs + kRetuneLeadUs;
+    return beacon_frame::dataAir(entry.ceiling, entry.sf) + kDataSlotGuardUs;
 }
 constexpr uint32_t calendarUs(uint32_t air, uint32_t slotsUs) {
     // Reserve Beacon launch spread, Client verification, and the next Beacon's preparation.
