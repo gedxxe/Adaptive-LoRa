@@ -128,7 +128,8 @@ The parts have earlier sources. A node that announces its next packet is known
 from MRMAC in short-range sensor networks [7], and a server that receives the
 reporting period of a node from LoRaWAN scheduling [10]. Grouped acknowledgments are
 used in [8], [9], [11], [12], [29], [31], and an outer loop on losses is standard in
-cellular power control [20]. The search was targeted and not a systematic review.
+cellular power control [20]. The search was targeted and not a systematic review. Its
+[strings, sources and gaps](../references/README.md#literature-search) are listed.
 
 | Work | One radio at the gateway | Who gets a slot | SF | Acknowledgment | Protected schedule | Measured on air |
 |---|---|---:|---:|---:|---:|---:|
@@ -308,9 +309,10 @@ A frame with 28 Clients (11, 9, 5 and 3 at SF7 to SF10) needs 14.677 s. Its
 Beacon has 175 B and takes 902 ms, or 32 ms for each Client. The earlier format
 used 3.713 s of Gateway airtime for three Clients.
 
-A network is not overloaded when each sample can get a slot. With the mean
+A network is overloaded when there are not enough slots for the samples. With the mean
 reporting period $`T_i`$ and the share $`\rho_i`$ of slots that deliver, two
-conditions have to hold:
+conditions are necessary to avoid that. They do not promise that the slots of each
+frame fit or that the age is low:
 
 ```math
 \sum_{i=1}^{N}\frac{\tau_i}{\rho_iT_i}\le\frac{f\,(T_{\mathrm{f}}-T_{\mathrm{B}}-T_0)}{T_{\mathrm{f}}},\qquad
@@ -343,7 +345,9 @@ age is
 J_i=\tfrac12+d_i/T_i .\qquad(5)
 ```
 
-No schedule can bring the age of periodic reports below 0.5. An improvement
+In this steady state no schedule can bring the age below 0.5. In the study the age also
+starts from zero at power-on, so a mean over short periods with power can be lower.
+An improvement
 factor close to this floor says little, so the tables give the ages as well.
 
 ## 5. Adaptive schedule
@@ -399,7 +403,7 @@ Authenticated DATA counts as an answer even if the application refuses its recor
 Only an accepted record or a recognized repeat sets the ACK bit.
 
 A Client that does not fit is skipped and the next one is tried. The fourth step
-matters for the age. A Client sends the newest record that is ready when its slot
+matters for the age. A Client sends the record at the head of its queue when its slot
 starts, also one that was not ready at the Beacon. Clients with a waiting sample
 go first and the others last, so many samples leave in the frame in which they
 were taken.
@@ -479,7 +483,9 @@ A record stays in the queue of the Client until a Beacon acknowledges it. The
 Gateway sets the bit only after its application has accepted the record or has
 recognized a repeat. If the acknowledgment is lost, the Client sends the record
 again and the Gateway discards the copy. A record can therefore be delivered
-late but is not lost by the link, as long as the queue has room.
+late but is not lost by the link, as long as the queue has room. This describes the
+first-in, first-out queue of record delivery. With the other setting the Client keeps only
+its newest record, and an older one that was not delivered is replaced.
 
 - **Beacon.** An ECDSA P-256 signature covers the generation, the session
   number, the header and the body. A Client accepts a Beacon only if its session
@@ -549,7 +555,10 @@ A Client with an airtime limit pauses if it misses an expected sync. A gated
 control in the six 1 % scenarios requires the Beacon for each DATA frame.
 Neither fixed arm supports dynamic joining, acknowledgment or retransmission.
 
-Every design gets the same samples, power, links and channel draws in a seed, and
+Every design gets the same samples, power and links in a seed. The random draw of the
+channel depends on the seed, the Client, the frame and the type of packet, so two designs
+that use the same frame and SF for a Client see the same channel. They often use
+different frames, so the pairs remove only a part of the variance, and
 the seed is the unit of the analysis: 40 pairs, seeds 9300 to 9339. The test is a
 paired t test on the logarithm of the age ratio, one-sided in the stated
 direction, with a Holm adjustment within each hypothesis at 0.05. Intervals are
@@ -732,8 +741,8 @@ spacing of the largest Beacon.
 transmit-time limit it is the airtime of the DATA packets: with 28 Clients they take 59 %
 of the frame. A further gain has to come from shorter records, lower SFs or a second
 channel. Under a limit of 1 % it is the Beacon again, because no slot exists without one.
-A schedule that also covers the frames without a Beacon is the next step for the design.
-It has not been modeled.
+An Adaptive Mode whose slots also cover the frames without a Beacon is the next step for
+the design. It has not been modeled.
 
 **When to use which design.** At 1 %, the model favors a fixed calendar for fresh values from a fixed set
 of Clients with known link SFs. It is simpler, and it
@@ -781,7 +790,8 @@ channel and one Gateway. Three steps lead there. None has been done yet.
    [log](../../logs/test/iteration-089-one-live-client.log)
 2. **Eight or more boards in a building.** Adaptive and Rotation Mode in
    alternating runs, at least six pairs, with the time of each sample on one
-   common clock. The outcome is the age as in (4).
+   common clock. The outcome is the age as in (4). At a limit of 1 % a fixed calendar has
+   to run as well, otherwise its advantage in Table 3 stays a result of the model.
 3. **An industrial trial** next to the existing data collection, for several
    weeks. Reported are the age, the share of delivered records, the link margin of
    each Client, the recovery after power returns and the work of installation.
@@ -807,6 +817,7 @@ The transmit profile must be permitted at the site.
 | Construct | The age is normalized, so a Client that reports each minute weighs more than one that reports each quarter hour. | The archived results also give the age in seconds, the share of time above two periods and the share of delivered samples. |
 | Construct | A periodic report cannot have an age below 0.5. | Factors are given with the ages. |
 | Construct | At power-on the age starts from zero. | The measure without this reset is archived for every run. |
+| Internal | The third plan was written when the results of the first two runs were known, and test seeds had shown that `H2` would fail at 1 %. | The seeds 9300 to 9339 were not used before. The margins stayed, `H1` became stricter with a second mode, and `H2` is reported as not supported. |
 | Internal | One project wrote the design, the model and the plan. | The plan and the code were committed before the run. No independent implementation has confirmed a result. |
 | Internal | The parameters were set on development seeds of the same scenarios. | The archived run uses other seeds. This protects against chance and not against a wrong model. |
 | Internal | The model decodes with the thresholds that the SF rule assumes. | Two scenarios shift the assumed thresholds by 4 dB in each direction. |
