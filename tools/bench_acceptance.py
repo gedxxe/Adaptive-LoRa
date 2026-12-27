@@ -44,7 +44,8 @@ RELIABILITY_LIMITS = {
            "degraded_probes": (2, None), "min_probe_gap_ms": (300_000, None), "watchdog_resets": (0, 0)},
     "A3": {"gateway_cuts": (10, 10), "offered_records": (1, None), "missing_records": (0, 0),
            "unexpected_records": (0, 0), "duplicate_stores": (0, 0), "store_errors": (0, 0)},
-    "A4": {"outage_ms": (180_000, None), "latest_client_link_lost_ms": (0, 135_000),
+    # a4_limits() replaces the two times by those of the Beacon spacing before the outage.
+    "A4": {"beacon_spacing_ms": (15_000, None), "outage_ms": (135_000, None), "latest_client_link_lost_ms": (0, 135_000),
            "clients_without_link_lost": (0, 0), "starts_after_link_lost": (0, 0),
            "clients_without_recovery": (0, 0)},
     "A5": {"registered_clients": (2, 2), "turns_to_unreachable": (1, 8),
@@ -59,6 +60,8 @@ APP_FIELDS = {"event", "source_id", "boot_id", "frame_id", "bytes"}
 EVENT_FIELDS = {"uptime_us", "role", "network_id", "node_id", "event", "source_id", "destination_id", "sequence",
                 "boot_id", "frame_id", "config_version", "schedule_version", "sf", "bw_khz", "freq_mhz",
                 "rssi_dbm", "snr_db", "toa_us", "code", "result"}
+# A Client that waits for airtime names the Gateway session of the slot that it leaves empty.
+AIRTIME_WAIT_FIELDS = EVENT_FIELDS | {"session"}
 FORBIDDEN_FIELD = re.compile(
     r"(?:^|[\s,])(?:payload(?:_byte|_hex|_data|_dump)?|data|data_hex|secret|key|key_hex|"
     r"(?:\w+_)?(?:private_key|secret_key|root_key|client_key|hmac_key|psk|credentials?(?:_blob)?))\s*[:=]",
@@ -159,7 +162,10 @@ def privacy(lines):
                                   or any(not event[key].isascii() or not event[key].isdecimal()
                                          for key in APP_FIELDS - {"event"}))
             elif "uptime_us" in event:
-                violations += int(keys != EVENT_FIELDS or len(line.split(",")) != len(EVENT_FIELDS))
+                waits = event.get("event") == "V8_DATA_TX" and event.get("result") == "airtime_wait"
+                allowed = AIRTIME_WAIT_FIELDS if waits else EVENT_FIELDS
+                violations += int(keys != allowed or len(line.split(",")) != len(allowed)
+                                  or (waits and not (event["session"].isascii() and event["session"].isdecimal())))
     return check("log_privacy", violations == 0, f"{violations} lines violate the serial metadata rules")
 
 
@@ -661,6 +667,12 @@ def instruments(path, names, profile, logs=None):
             for label in labels]
 
 
+def a4_limits(limits, spacing_ms):
+    """A Client reports LINK_LOST after three Beacons at the last spacing, at least 120 s. One frame is added."""
+    latest = max(120_000, 3 * spacing_ms) + PERIOD_US // 1000
+    return limits | {"outage_ms": (latest, None), "latest_client_link_lost_ms": (0, latest)}
+
+
 def reliability_checks(path):
     observed = defaultdict(dict)
     if path is not None:
@@ -674,6 +686,8 @@ def reliability_checks(path):
         if case not in observed:
             yield missing(name, "dedicated fault fixture evidence absent")
             continue
+        if case == "A4" and "beacon_spacing_ms" in observed[case]:
+            limits = a4_limits(limits, observed[case]["beacon_spacing_ms"])
         failures = []
         for metric, (minimum, maximum) in limits.items():
             value = observed[case].get(metric)

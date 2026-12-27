@@ -704,3 +704,53 @@ The regional profile tool printed old slot capacities and airtimes after the fir
 Fix: `8a4a3f8` reports wire-v8 capacities and load.
 
 Check: `test_report_has_limits_sources_and_offered_load_for_every_profile`.
+
+## ERR-205 — The scorer reads an airtime wait as a privacy fault
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The line that ERR-181 added carries the field `session`, which the privacy check did not know. A Client writes it for each slot of its first hour, so every `reset-client` run at 1 % failed `log_privacy`.
+
+Fix: `tools/bench_acceptance.py` accepts a numeric `session` in `V8_DATA_TX` with `result=airtime_wait` and in no other event.
+
+Check: `test_a_client_that_waits_for_airtime_passes_privacy`.
+
+## ERR-206 — A board without power ends the capture of all boards
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+A board that loses its USB power closes its serial port. `capture_bench.py` then stopped every stream, so the tests that switch a board off could not be recorded. A log that ended in the middle of a `V8_SLOT` line could not be joined.
+
+Fix: The capture records the gap, goes on with the other boards and opens the port again. It marks the run, and the scorer refuses it. `capture_join.py` leaves out a line that was cut.
+
+Check: `test_a_board_without_power_does_not_end_the_capture_of_the_others` and `test_command_line_writes_a_new_csv_only`. A real port that closes and returns is NOT MEASURED.
+
+## ERR-207 — The A4 limit does not follow the Beacon spacing
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+Since ERR-173 a Client waits for three Beacons at the observed spacing, 225 to 405 s at 1 %. The scorer still required `LINK_LOST` within 135 s and accepted an outage of 180 s.
+
+Fix: The file of the fault tests names `beacon_spacing_ms`. The scorer allows three spacings, at least 120 s, plus one frame, and requires an outage of that length.
+
+Check: `test_a4_limit_follows_the_beacon_spacing`.
+
+## ERR-208 — The Gateway shows LAST STALE between paced Beacons
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+The Gateway measured the age of the last DATA in frames of 15 s. At 1 % a pair has DATA every 75 s, so a working Gateway showed `LAST STALE` for 60 % of the time in a host run.
+
+Fix: The Gateway uses the spacing of its own Beacons, as the Client does since ERR-173. The value reaches only the display and `status`.
+
+Check: `gateway_freshness_follows_the_beacon_spacing`, which failed before.
+
+## ERR-209 — The help command loses log lines
+
+Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
+
+`help` wrote 19 lines into the queue of 16 lines at once. The last three were lost and `log_dropped` rose, which is a stop condition of a bench run.
+
+Fix: The runtime writes one line of the list in each loop, and only into an empty log queue.
+
+Check: `help_prints_every_command_and_drops_no_line`, which failed before.

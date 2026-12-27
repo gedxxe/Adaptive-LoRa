@@ -76,7 +76,7 @@ inline void sample(Client& client, uint32_t generated, uint16_t record, bool sam
 }
 
 // Data rate of one Client. The SNR of its DATA gives the SF, and an outer loop
-// corrects the thresholds by losses that a later answer of the same boot proves.
+// corrects the thresholds by unanswered due polls that DATA of the same boot follows.
 // One SF up costs about 1.8 times the airtime. In a full frame the steps settle at one
 // loss in three polls. In a frame with spare time airtime is free, and they settle at one in ten.
 struct Link {

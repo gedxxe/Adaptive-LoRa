@@ -90,6 +90,13 @@ class CaptureJoinTests(unittest.TestCase):
                     main(arguments)
             self.assertIn("Joined 1 slots", messages.getvalue())
             self.assertIn("no gateway.log", messages.getvalue())
+            # Ctrl+C or a closed port can cut a line. The lines before it still count.
+            whole = "\n".join(slot(11, 5, 0, 2, 21)) + "\n"
+            for name, cut in (("end", "event=V8_SLOT,session=11,fr"), ("port", "event=V8_SLOT,sess,capture=cut\n")):
+                (capture / "gateway.log").write_text(whole + cut, encoding="utf-8")
+                with contextlib.redirect_stderr(messages):
+                    self.assertEqual(0, main([str(capture), "--out", f"{tmp}/{name}.csv"]))
+                self.assertEqual(2, len(Path(tmp, f"{name}.csv").read_text(encoding="utf-8").splitlines()))
             (capture / "gateway.log").write_text("event=V8_SLOT,frame_id=5\n", encoding="utf-8")
             with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit):
                 main([str(capture), "--out", tmp + "/bad.csv"])

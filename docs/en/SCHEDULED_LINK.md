@@ -140,7 +140,7 @@ The Gateway paces Beacons on the 15 s grid. A deferred grid point advances
 the frame number but does not consume a sent frame or a roster turn.
 The next sent Beacon carries the ACK, subject to the `ackBack` range. A
 Client needs a valid Beacon and its own slot before transmitting. After a
-Gateway restart, the hold with span 1 is 15.160 s before a new Beacon can be sent.
+Gateway restart, the hold is 15.160 s before a new Beacon can be sent.
 The airtime account can hold it longer. [Pacing and duty](RF_PROFILES.md#airtime-accounting)
 
 ### Frame capacity
