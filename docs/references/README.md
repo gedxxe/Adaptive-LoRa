@@ -43,7 +43,7 @@ pp. 12284–12293, Oct. 2024.
 
 ## Literature search
 
-The [related work](../research/README.md#3-related-work) rests on a targeted
+The [related work](../research/README.md#related-work) rests on a targeted
 search of 26 and 27 December 2026 for work from 2018 to 2026, with older sources where
 a method started there. It used a general web search tool, OpenAlex, Crossref
 and the arXiv API with these strings:

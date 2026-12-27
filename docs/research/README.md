@@ -142,7 +142,43 @@ cellular power control [20]. The search was targeted and not a systematic review
 
 "None found" refers to the text that we read and does not prove absence.
 
-## 3. Related work
+## 3. LoRa technology and related work
+
+### The LoRa link
+
+A LoRa symbol of spreading factor $`s`$ carries $`s`$ bits and lasts
+$`T_{\mathrm{sym}}(s)=2^{s}/B_{\mathrm{w}}`$ at the bandwidth $`B_{\mathrm{w}}`$. One SF
+more doubles the symbol time and adds one bit. A packet of $`L`$ bytes with 8 preamble
+symbols, explicit header, CRC and coding rate 4/5 takes at SF7 to SF10
+
+```math
+T_{\mathrm{air}}(L,s)=\left(20.25+5\left\lceil\frac{8L-4s+44}{4s}\right\rceil\right)\frac{2^{s}}{B_{\mathrm{w}}} .
+```
+
+This is the formula of the SX1261/2 datasheet, section 6.1.4, with these settings.
+[All terms](../en/SCHEDULED_LINK.md#airtime-and-slot-budget) A DATA packet with 32 B
+of payload takes about 1.8 times as long with each SF more.
+
+The longer symbol makes a weaker signal readable. The receiver needs an SNR above a
+threshold $`\Gamma_s`$, so its sensitivity in dBm is
+
+```math
+P_{\min}(s)=-174+10\log_{10}B_{\mathrm{w}}+F+\Gamma_s ,
+```
+
+with $`B_{\mathrm{w}}`$ in Hz and the noise figure $`F`$ of the receiver in dB. The
+rule of [Section 5](#data-rate) assumes that $`\Gamma_s`$ falls by 2.5 dB with each SF,
+from −7.5 dB at SF7 to −15 dB at SF10. It works with the measured SNR and needs
+neither $`F`$ nor the transmit power. A strong link should use a low SF to save
+airtime, and a weak link needs a high one.
+
+Two properties shape a network with one radio. The SX1262 receives one SF at a time,
+while a concentrator receives several. The Gateway must therefore know the SF of each
+packet before it arrives. A transmit-time limit, the duty cycle, applies to each
+transmitter: at 1 % a radio may send 36 s in an hour. A Gateway that sends control
+packets for many Clients reaches this limit first.
+
+### Related work
 
 **One radio at the gateway.** Ngo et al. [13] run a TDMA network with one SX1278 and
 three nodes. An authenticated beacon starts the frame, every node has a fixed slot,
@@ -235,9 +271,11 @@ T_{\mathrm{cal}}(\mathcal{S})=T_{\mathrm{B}}(n,m,e)+\sum_{i\in\mathcal{S}}\tau_i
 \qquad \tau_i=T_{\mathrm{D}}(s_i,L_i)+140\ \mathrm{ms}.\qquad(2)
 ```
 
-$`T_{\mathrm{B}}`$ and $`T_{\mathrm{D}}`$ are the airtimes of the two packets at
-125 kHz and coding rate 4/5. The 140 ms cover the launch window, decryption, the
-hand-over to the application and the change of the radio settings.
+$`T_{\mathrm{B}}=T_{\mathrm{air}}(B,9)`$ and
+$`T_{\mathrm{D}}(s,L)=T_{\mathrm{air}}(49+L,s)`$ are the airtimes of the two packets at
+$`B_{\mathrm{w}}=125`$ kHz ([Section 3](#the-lora-link)). The 140 ms
+cover the launch window, decryption, the hand-over to the application and the change
+of the radio settings.
 $`T_0=1020`$ ms holds the 60 ms launch window of the Beacon, 340 ms for the
 Clients to check the signature, 400 ms at the end and 220 ms to sign the next Beacon. The
 time budgets are taken from the firmware and are NOT MEASURED on a board.
