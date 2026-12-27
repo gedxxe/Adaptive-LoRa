@@ -200,7 +200,7 @@ class ConsistencyTests(unittest.TestCase):
     def test_named_files_and_tests_exist(self):
         self.mutate("docs/agents/REPO_MAP.md", "`src/app/adr_policy.*`", "`src/app/no_policy.*`")
         self.mutate("docs/agents/REPO_MAP.md", "`test_adr_shadow.py`", "`test_no_shadow.py`")
-        self.mutate(AGENT_GUIDE, "`test_wire_v8_pair`", "`test_no_pair`")
+        self.mutate(AGENT_GUIDE, "`test_wire_v9_pair`", "`test_no_pair`")
         self.mutate(STATUS, "`revoked_or_wrong_key_cannot_open_data`", "`old_grant_is_never_used`")
         self.expect("REPO_MAP.md: `src/app/no_policy.*` does not exist", "REPO_MAP.md: `test_no_shadow.py` does not exist",
                     f"{AGENT_GUIDE}: `test_no_pair` does not exist",
@@ -216,16 +216,16 @@ class ConsistencyTests(unittest.TestCase):
         self.expect(f"gives {size} B", f"{Path(log).name} shows no passed run")
 
     def test_the_contract_states_the_current_versions(self):
-        self.mutate(CONTRACT, "wire v8, schedule revision 5, role record schema 3",
+        self.mutate(CONTRACT, "wire v9, schedule revision 6, role record schema 3",
                     "wire v7, schedule revision 4, role record schema 2")
-        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 5, not 4",
+        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 6, not 4",
                     "AGENTS.md: the role record schema is 3, not 2")
 
     def test_state_names_wire_schedule_and_the_owner_of_board_work(self):
-        self.mutate(AGENT_STATE, "| Wire version | `8` |", "| Wire version | `99` |")
-        self.mutate(AGENT_STATE, "| Schedule revision | `5` |", "| Schedule revision | `3` |")
+        self.mutate(AGENT_STATE, "| Wire version | `9` |", "| Wire version | `99` |")
+        self.mutate(AGENT_STATE, "| Schedule revision | `6` |", "| Schedule revision | `3` |")
         self.mutate(AGENT_STATE, "| Work on boards | Owner |\n", "")
-        self.expect("Wire version must be `8`, found `99`", "Schedule revision must be `5`, found `3`",
+        self.expect("Wire version must be `9`, found `99`", "Schedule revision must be `6`, found `3`",
                     "Work on boards must be Owner, found nothing")
 
     def test_agent_pages_are_listed_in_the_guide(self):
@@ -243,8 +243,8 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_history_cannot_hide_a_wrong_current_version(self):
         version = self.read("VERSION").strip()
-        self.mutate(STATUS, f"`{version}` / `8`", f"`{version}` / `6`")
-        self.append(STATUS, f"\nEarlier: `{version}` / `8`\n")
+        self.mutate(STATUS, f"`{version}` / `9`", f"`{version}` / `6`")
+        self.append(STATUS, f"\nEarlier: `{version}` / `9`\n")
         self.expect(f"{STATUS}: firmware, protocol or default build differs")
 
     def test_physical_pass_claim_is_rejected(self):
@@ -291,16 +291,30 @@ class ConsistencyTests(unittest.TestCase):
         self.mutate("src/common/protocol/secure_wire.h", "signingBudgetUs = 200000", "signingBudgetUs = 250000")
         self.mutate("src/common/protocol/beacon_frame.h", "kSinkBudgetUs = 20000", "kSinkBudgetUs = 30000")
         self.expect("docs/zh-CN/SCHEDULED_LINK.md: the fixed frame time is 1070 ms",
-                    *(f"{page}: the slot guard is 150 ms" for page in (
+                    *(f"{page}: the slot guard is 198 ms" for page in (
                         "docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md", "docs/en/RF_PROFILES.md",
                         "docs/zh-CN/RF_PROFILES.md", "docs/research/README.md")),
                     "tools/model_beacon_frame.py: PREPARE_US must be 270000",
                     "tools/model_beacon_frame.py: RX_WORK_US must be 70000")
 
-    def test_the_example_frame_follows_the_frame_model(self):
+    def test_span_capacity_follows_the_frame_model(self):
         self.mutate("tools/model_beacon_frame.py", "TAIL_US = 400_000", "TAIL_US = 410_000")
-        self.expect("docs/research/README.md: the frame with 28 slots takes 14.687472 s",
-                    "docs/zh-CN/SCHEDULED_LINK.md: the frame with 28 slots takes 14.687472 s")
+        self.expect("tools/model_beacon_frame.py: TAIL_US must be 400000")
+
+    def test_wire9_limits_are_independent_of_the_legacy_frame(self):
+        self.mutate("src/common/protocol/beacon_frame.h", "kMaxSlots = 128", "kMaxSlots = 32")
+        self.mutate("src/common/protocol/span_schedule.h", "kMaxFrames = 32", "kMaxFrames = 16")
+        self.mutate("tools/model_span_frame.py", "FRAME_US = 7_500_000", "FRAME_US = 15_000_000")
+        self.expect("approved kMaxSlots must equal 128", "span_schedule.h: kMaxFrames must be 32",
+                    "tools/model_span_frame.py: FRAME_US must be 7500000")
+
+    def test_printed_period_and_entry_count_are_v9_limits(self):
+        self.mutate("docs/en/BENCH_RUNBOOK.md", "period_us=7500000", "period_us=15000000")
+        self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "max_group=64", "max_group=128")
+        self.mutate("docs/zh-CN/CONFIGURATION.md", "| 128 | `kMaxSlots` |", "| 64 | `kMaxSlots` |")
+        self.expect("period_us 15000000, the firmware prints 7500000",
+                    "max_group 128, the firmware prints 64",
+                    "CONFIGURATION.md: kMaxSlots must be 128")
 
     def test_the_firmware_does_not_include_the_baseline_rules(self):
         self.mutate("src/app/payload_port.h", '#include "common/protocol/demand_schedule.h"',
@@ -405,7 +419,7 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("MAX_PAYLOAD_BYTES must equal the DATA frame limit" in e for e in failures))
 
     def test_rejects_github_incompatible_operator_macro(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", r"\mathrm{cal}", r"\operatorname{cal}")
+        self.mutate("docs/en/SCHEDULED_LINK.md", r"\mathrm{air}", r"\operatorname{air}")
         self.assertTrue(any("GitHub-compatible math macros" in e for e in check(self.root)))
 
     def test_inline_math_that_github_changes_is_rejected(self):

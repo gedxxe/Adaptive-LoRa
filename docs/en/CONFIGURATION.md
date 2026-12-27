@@ -149,8 +149,7 @@ bound. A larger ceiling puts fewer slots in a frame. The
 The default image of wire v9 uses 57,912 B of static RAM and 472,972 B of flash, built
 from commit `8b90f65`. The figure shows the last image of wire v8, with 51,960 B and
 460,780 B. [Build of wire v8](../../logs/build/iteration-089-check3-build.log)
-The application allocates nothing on the heap in its hot paths. One static object of
-36,536 B holds its buffers. The heap
+The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
 heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
 this release. The CI build fails when static RAM passes 61,440 B or the program passes
@@ -171,7 +170,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 `inactive` while an error keeps the radio off. `STATUS` reports the release,
 `protocol=9` and the loop watchdog. `SECURE_PROFILE` reports `schedule_version=6`, the
 generation, the session and the session floor. The Gateway's `SCHEDULE_CONFIG` adds
-`period_us=7500000`, `max_group=64`, `registered_count`, `scheduler` and the longest
+`period_us=7500000`, `max_group=64` (maximum Beacon entries), `registered_count`, `scheduler` and the longest
 packet airtimes. The period is one frame, and the group is the largest table of one
 Beacon. Right after boot `available_us` is 0 and grows with time.
 [Airtime accounting](RF_PROFILES.md#airtime-accounting) explains `AIRTIME`.
@@ -267,10 +266,11 @@ Without `--profile`, the options `--clients`, `--frequency-khz`,
 | Mode | Client | Gateway |
 |---|---|---|
 | Record delivery (`on`, default on a blank partition) | Eight records in the `alora_fifo` flash partition. A record stays until it is acknowledged. | Removes the 6 B record header and filters repeats |
-| Delivery without flash (`off`) | Eight records in RAM. A new record replaces the oldest when the queue is full. A record ends after eight attempts, and a restart loses all of them. | The same |
+| Delivery without flash (`off`) | One record in RAM. A new sample replaces it, even while it waits for an ACK. A record ends after eight failed attempts, and a restart loses it. | The same |
 
 `alora_fifo` occupies 256 KiB at `0x680000`. Its payloads are not encrypted
-in flash. In both modes the record header takes 6 B of the payload ceiling. The mode
+in flash. In both modes the record header takes 6 B of the payload ceiling. At a payload ceiling of 6 B, the direct port waits for the header-only record to settle and returns `BUSY` to another submission.
+The mode
 changes only the Client: a Gateway stores the setting, but it accepts Clients of
 either mode. Missing, unreadable or inconsistent storage keeps the link off.
 Check the partition table and the stored identity before trying again.
@@ -393,7 +393,9 @@ rules. [Repository map](../agents/REPO_MAP.md#firmware)
 | Modulation | BW125, CR 4/5, preamble 8, explicit header, CRC, sync word 0x12 | `include/radio_config.h` |
 | Spreading factors | Beacon SF9, DATA SF7 to SF10 | `include/radio_config.h` |
 | Frame | 7.5 s, at most 32 table slots and 32 open slots, a 400 ms tail | `beacon_frame.h` |
-| Span of one Beacon | 2 to 16 frames, a table of up to 64 slots | `beacon_frame.h`, `span_schedule.h` |
+| Maximum frames per span (Adaptive Mode) | 32 | `kMaxFrames` |
+| Maximum entries per Beacon | 64 | `kMaxEntries` |
+| Maximum table slots per span | 128 | `kMaxSlots` |
 | Launch time, retune lead and clock guard of a slot | 60 ms, 20 ms and 48 ms | `multiclient_protocol.h`, `span_schedule.h` |
 | Crypto allowances | 40 ms for DATA, 200 ms signing, 300 ms verification | `secure_wire.h` |
 | Hand-over to the application | 20 ms | `beacon_frame.h` |
