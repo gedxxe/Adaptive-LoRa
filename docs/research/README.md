@@ -53,7 +53,8 @@ time-slotted LoRa networks plan slots from known periods and use a concentrator 
 [9], [11].
 
 Adaptive-LoRa joins the two. One Gateway with one half-duplex radio serves up to
-128 registered Clients. Every 15 s it sends one signed packet, the Beacon. The
+128 registered Clients. It sends a signed Beacon on a 15 s grid, subject to its
+airtime budget. The
 Beacon names the Clients of this frame, gives each a slot and an SF, and
 acknowledges the frame before. Each Client answers with one encrypted packet that
 also says when its next sample will be ready. The Gateway therefore knows for
@@ -63,8 +64,8 @@ acknowledgment.
 An earlier version of this design had these extra packets and served three
 Clients in a frame. Its report is in the history of the repository at commit
 `07bd457`. It ended with the finding that the frame format, and not the
-selection rule, limited the network. This report covers wire v8. It contributes demand- and link-adaptive LoRa
-on an ordinary single-radio point-to-multipoint Gateway, a two-packet TDMA
+selection rule, limited the network. This report covers wire v8. It contributes demand- and link-adaptive
+LoRa on a single-radio point-to-multipoint Gateway, a two-packet TDMA
 exchange, and a plan for testing the design in a trial.
 
 ## 2. Research questions and contributions

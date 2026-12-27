@@ -23,7 +23,7 @@ short readings from up to 128 boards, called Clients, over LoRa, a slow
 long-range radio. The Gateway is the same low-cost ESP32-S3 board as a Client. It
 has one radio, which either sends or receives, on one channel.
 
-Every 15 s the Gateway sends one signed packet, the Beacon. It says which Clients
+The Gateway sends one signed Beacon on a 15 s grid, subject to its airtime budget. It says which Clients
 may send in this frame, when, and at which spreading factor (SF), and it
 acknowledges the readings of the frame before. Each Client answers with one
 encrypted packet that holds a reading and says when the next one will be ready.

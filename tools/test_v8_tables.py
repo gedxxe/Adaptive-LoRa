@@ -53,7 +53,7 @@ class V8TablesTest(unittest.TestCase):
         for family, (passed, total) in self.verdicts.items():
             word = "Supported" if passed == total else "Not supported"
             self.assertRegex(page, rf"\| `{family}` \| {word} \| {passed} of {total}")
-        self.assertIn(f"both lower bounds reach 3 in {self.at_least_three}.", page)
+        self.assertIn(f"Both lower bounds reach 3 in {self.at_least_three} scenarios.", page)
 
     def test_claims(self):
         plan = json.loads((ROOT / "tools/experiments/claims.json").read_text(encoding="utf-8"))
