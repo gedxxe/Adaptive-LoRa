@@ -109,6 +109,7 @@ struct Scenario {
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
     uint32_t txReserveUs{};
+    bool pacedDuty = false;
     uint16_t machineGroups{};  // Groups of Clients that lose power with their machine.
     double machineShare{}, machineUpS{}, machineDownS{}, bootSpreadS{};
     PowerPattern powerPattern{};
@@ -452,6 +453,8 @@ Scenario parseScenario(const std::string& path) {
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;
+    if (std::getenv("X_RESERVE") && s.txReserveUs) s.txReserveUs = uint32_t(atoi(std::getenv("X_RESERVE")));
+    s.pacedDuty = integer(file.take("paced_duty", "0"), "paced_duty", 0, 1) != 0;
     s.silenceMetrics = integer(file.take("silence_metrics", "0"), "silence_metrics", 0, 1) != 0;
     const auto format = file.take("frame_format", "handshake");
     if (format != "handshake" && format != "v8") invalid("frame_format");

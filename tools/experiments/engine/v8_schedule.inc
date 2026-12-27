@@ -39,11 +39,15 @@ public:
             fs.write(e_.trace, lattice, t, true);
         }
         for (auto& node : e_.nodes) node.advance(e_.s, e_.measure, e_.measure.end);
+        if (std::getenv("X_STAT")) fprintf(stderr, "tx %llu dup %llu again %llu open %llu stale %llu\n", tx_, dup_, again_, openTx_, stale_);
         return fixed_ ? 0 : e_.s.clients * sizeof(ds::Client);
     }
 
 private:
     static constexpr unsigned kSpanSlots = 64, kSpanFrames = 15, kOpenAcks = 16;
+    static int knob(const char* n, int d) { const auto v = std::getenv(n); return v ? atoi(v) : d; }
+    const unsigned reserved_ = unsigned(knob("X_RES", 4)), longest_ = unsigned(knob("X_MAXF", 8));
+    const int extraMode_ = knob("X_EXTRA", 1), refresh_ = knob("X_DROP", 0);
     using Bits = std::bitset<kSpanSlots + kOpenAcks>;
     static Bits bit(unsigned slot) { return Bits{}.set(slot); }
     struct Attempt {
@@ -66,7 +70,9 @@ private:
     };
     enum class RecordResult { NEW, DUPLICATE, STALE };
     struct RecordWindow {
-        uint32_t stream = 0, seen = 0;
+        static constexpr unsigned kRecordWindow = 64;
+        uint32_t stream = 0;
+        uint64_t seen = 0;
         uint16_t highest = 0;
 
         RecordResult accept(uint16_t number) {
@@ -78,7 +84,7 @@ private:
             }
             const auto behind = uint16_t(highest - number);
             if (behind >= kRecordWindow) return RecordResult::STALE;
-            const auto bit = uint32_t{1} << behind;
+            const auto bit = uint64_t{1} << behind;
             if (seen & bit) return RecordResult::DUPLICATE;
             seen |= bit;
             return RecordResult::NEW;
@@ -336,12 +342,21 @@ private:
     // Newest first, and the older records of the queue behind it. A record of this span that waits for
     // its ACK comes again only if there is no other.
     Sample choose(const Node& node, const Client& client) const {
-        if (!e_.s.newestFirst || node.behind.empty()) return node.pending;
+        if (!e_.s.newestFirst) return node.pending;
         const auto open = [&](const Sample& x) {
             return std::none_of(client.span.begin(), client.span.end(), [&](const Attempt& a) { return a.serial == x.serial; });
         };
-        for (auto it = node.behind.rbegin(); it != node.behind.rend(); ++it) if (open(*it)) return *it;
-        return open(node.pending) ? node.pending : node.behind.back();
+        // Never a window or more ahead of the oldest record that waits, or the Gateway could not know that one later.
+        static const int gap = knob("X_GAP", 100000);
+        const auto fresh = [&](const Sample& x) {
+            return open(x) && (x.stream != node.pending.stream || x.number - node.pending.number < unsigned(gap));
+        };
+        if (!node.behind.empty() && fresh(node.behind.back())) return node.behind.back();
+        if (node.pending.serial && open(node.pending)) return node.pending;
+        for (const auto& x : node.behind) if (fresh(x)) return x;
+        ++again_;
+        static const int blind = knob("X_BLIND", 0);
+        return !blind ? Sample{} : node.pending;
     }
 
     void data(uint32_t lattice, uint32_t frame, const bf::Entry& entry, uint8_t slot, double start, double clockOffset, bool hears,
@@ -380,7 +395,7 @@ private:
             client.hold = at + ((1u << shift) - 0.5) * kFrameSeconds;
             if (client.probes != UINT8_MAX) ++client.probes;
         }
-        ++fs.dataTx;
+        ++fs.dataTx; ++tx_; openTx_ += slot >= kSpanSlots;
         auto& stats = e_.stats;
         (retry ? stats.duty.retryData : stats.duty.firstData) += e_.measure.overlap(packet.start, packet.end);
         if (measured) {
@@ -440,13 +455,16 @@ private:
         freshness_[p].request();
         const bool hasRecord = sample.bytes >= kRecordHeaderBytes;
         const auto record = uint16_t(sample.number);
-        const auto result = hasRecord ? peer.accept(sample.stream, record) : RecordResult::NEW;
+        auto result = hasRecord ? peer.accept(sample.stream, record) : RecordResult::NEW;
+        stale_ += result == RecordResult::STALE;
+        if (e_.s.newestFirst && result == RecordResult::STALE) result = RecordResult::NEW;  // As RecordFilter::judge().
         if (result == RecordResult::STALE) return;
         feedback_.bits |= bit(slot);
         // DATA carries the confirmation bit set after the Client sees its echo.
         if (!client.confirmed) feedback_.needsEcho |= bit(slot);
         feedback_.tags[slot] = client.attempt.tag;
         if (result == RecordResult::DUPLICATE) {
+            ++dup_;
             if (measured) ++stats.duty.duplicates;
             return;
         }
@@ -491,8 +509,9 @@ private:
     }
     uint64_t clientSpacing(uint32_t air) const {
         const auto& duty = e_.s.clientRules.duty;
-        return duty.active() ? ds::Pacer::spacingFrames(air, duty.windowUs, duty.limitUs, e_.s.txReserveUs) : 1;
+        return duty.active() ? ds::Pacer::spacingFrames(air, duty.windowUs, duty.limitUs - (e_.s.pacedDuty ? bf_dataAir(e_.s.ceiling) : 0), e_.s.txReserveUs) : 1;
     }
+    bool gated() const { return e_.s.gatewayRules.duty.active(); }
     uint64_t spacing(uint32_t air) const {
         return ds::Pacer::spacingFrames(air, e_.gateway.windowUs(0), e_.gateway.limitUs(0), e_.s.txReserveUs);
     }
@@ -523,7 +542,7 @@ private:
             const bf::Entry entry{p, dataSf(p), e_.s.ceiling};
             const auto next = used[f] + bf::slotUs(entry);
             if (has[f][p] || out.slots.size() >= most || number[f] >= bf::kMaxSlots ||
-                bf::calendarUs(f ? 0 : beacon, next) > kAdaptivePeriodUs) return false;
+                bf::calendarUs(f ? 0 : beacon, next + (gated() ? reserved_ * bf::slotUs({0, kControlSf, e_.s.ceiling}) : 0)) > kAdaptivePeriodUs) return false;
             used[f] = next;
             ++number[f];
             has[f][p] = true;
@@ -568,7 +587,7 @@ private:
         }
         out.complete = !left;
         // Older records take the table places that are still free.
-        for (unsigned f = 0; f < frames; ++f) for (uint16_t i = 0; i < count; ++i) {
+        if (extraMode_) for (unsigned f = 0; f < frames; ++f) for (uint16_t i = 0; i < count; ++i) {
             const auto p = uint8_t((i + frame) % count);
             if (peers_[p].backlog && !demand_[p].silent() && put(f, p)) out.slots.back().extra = true;
         }
@@ -592,7 +611,7 @@ private:
         ++turn_;
         // The shortest span that serves what is known to be due, or else the one with the most slots per frame.
         Span next;
-        for (unsigned frames = 1; frames <= kSpanFrames && !next.complete; ++frames) {
+        for (unsigned frames = 1; frames <= kSpanFrames && !next.complete && (frames <= longest_ || !next.frames); ++frames) {
             Span trial;
             if (!buildSpan(trial, frame, prior, uint8_t(waiting), frames, sweep)) continue;
             if (trial.complete || !next.frames || trial.slots.size() * next.frames > next.slots.size() * trial.frames)
@@ -685,25 +704,30 @@ private:
         const double length = seconds(bf::slotUs(shape));
         const auto slots = std::min<unsigned>(limit, start < stop ? unsigned((stop - start) / length) : 0);
         if (!slots) return;
+        start = stop - slots * length;
         std::vector<std::vector<uint8_t>> choice(slots);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
             auto& node = e_.nodes[p];
-            if (!span_.hears[p]) continue;
+            const bool missed = !span_.hears[p];
+            if (missed && (!reserved_ || !gated() || slots < reserved_ || !client.anchored || !client.confirmed ||
+                           node.anchor.session != e_.gatewayRestarts + 1 ||
+                           micros(start - node.anchor.acceptedAt) >= kBeaconAnchorLifetimeUs / 4)) continue;
             node.advance(e_.s, e_.measure, start - seconds(secure::cryptoTxBudgetUs));
             if (client.resetBoot != node.boot || !node.pending.serial || node.link.absent(start) || node.link.booting(start)) continue;
             if (client.openSpan == span_.frame) continue;  // One try for each Beacon, the next one confirms it.
             const auto last = client.attempt;
             if (last.valid && last.serial == node.pending.serial && last.frame >= span_.frame) continue;
             if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, kControlSf))) continue;
-            if (std::any_of(span_.slots.begin(), span_.slots.end(), [&](const SpanSlot& x) {
+            if (!missed && std::any_of(span_.slots.begin(), span_.slots.end(), [&](const SpanSlot& x) {
                     return x.entry.position == p && x.offset >= f; })) continue;
             if (client.openSerial != node.pending.serial) {
                 client.openSerial = node.pending.serial;
                 client.openFrame = frame + uint32_t(frameStream(e_.seed, OPEN_FRAME, p, lattice).unit() * (1u << std::min<unsigned>(client.openTries, 3)));
             }
             if (bf::later(client.openFrame, frame)) continue;
-            choice[std::min<unsigned>(slots - 1, unsigned(frameStream(e_.seed, OPEN_SLOT, p, lattice).unit() * slots))].push_back(uint8_t(p));
+            const auto room = missed ? reserved_ : slots;
+            choice[slots - room + std::min<unsigned>(room - 1, unsigned(frameStream(e_.seed, OPEN_SLOT, p, lattice).unit() * room))].push_back(uint8_t(p));
         }
         for (unsigned i = 0; i < slots; ++i, start += length) {
             collision_ = choice[i].size() > 1;
@@ -822,6 +846,7 @@ private:
     std::array<uint32_t, kPopulationLimit> sent_{};  // Frame of the last slot in which a Client probably sent.
     ds::Pacer pacer_;
     Span span_;
+    mutable uint64_t again_ = 0, dup_ = 0, tx_ = 0, openTx_ = 0, stale_ = 0;
     bool collision_ = false;
     ds::LinkParams linkParams_ = ds::kLink;
     uint64_t tag_ = 0;

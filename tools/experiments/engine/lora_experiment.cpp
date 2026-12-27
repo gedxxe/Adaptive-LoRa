@@ -21,6 +21,8 @@ struct Anchor {
     double start = 0, acceptedAt = 0;
 };
 
+uint32_t bf_dataAir(uint8_t ceiling) { return adaptive_lora::beacon_frame::dataAir(ceiling, phy::maxDataSf); }
+
 struct Node {
     ClientConfig config;
     Source source;
@@ -43,12 +45,14 @@ struct Node {
           resetMean(s.restartsPerDay > 0 ? 86400 / s.restartsPerDay : kNever),
           nextReset(resetMean < kNever ? nextTime(0, resets.exponential(resetMean)) : kNever) {
         air.configure(s.clientRules, 0);
+        if (s.pacedDuty) air.pace(0, bf_dataAir(s.ceiling), s.txReserveUs);
         stats.finalSf = config.sf;
         stats.period = config.period;
     }
 
     void reset(const Scenario& s, double t) {
         air.configure(s.clientRules, micros(t));
+        if (s.pacedDuty) air.pace(micros(t), bf_dataAir(s.ceiling), s.txReserveUs);
         if (!s.keepSample) pending = Sample{}, behind.clear();
         numbers = 0;
         lastReset = stats.pendingRestart = t;
@@ -155,6 +159,7 @@ public:
         }
         if (s.machineGroups) powerMachines();
         gateway.configure(s.gatewayRules, 0);
+        if (s.pacedDuty) gateway.pace(0, airAtSf(kRadioPacketLimit, kControlSf), s.txReserveUs);
     }
 
     // Machines switch off for hours. All Clients of one machine lose power at the
@@ -270,6 +275,7 @@ public:
     void resetGateway() {
         const auto at = nextGatewayRestart();
         gateway.configure(s.gatewayRules, micros(at));
+        if (s.pacedDuty) gateway.pace(micros(at), airAtSf(kRadioPacketLimit, kControlSf), s.txReserveUs);
         stats.pendingGatewayRestart = at;
         ++gatewayRestarts;
     }

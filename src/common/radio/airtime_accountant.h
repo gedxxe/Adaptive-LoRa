@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include "regional_profiles.h"
 
@@ -51,7 +52,11 @@ public:
     const Totals& totals() const { return totals_; }
     // Charged time in the window of rule 0 (duty) or 1 (dwell) that ends now.
     uint64_t usedUs(unsigned rule, uint64_t nowUs) const;
-    uint64_t limitUs(unsigned rule) const { return rule < 2 ? rules_[rule].limitUs : 0; }
+    uint64_t limitUs(unsigned rule) const { return rule < 2 ? rules_[rule].limitUs - burstAirUs_ : 0; }
+    void pace(uint64_t bootUs, uint32_t airUs, uint32_t reserveUs);  // PROTOTYPE
+    uint64_t burstAirUs_ = 0, bucketUs_ = 0, levelAt_ = 0; double level_ = 0;
+    double rate() const { return double(rules_[0].limitUs - bucketUs_) / double(rules_[0].windowUs); }
+    double levelAt(uint64_t now) const { return now <= levelAt_ ? level_ : std::min(double(bucketUs_), level_ + rate() * double(now - levelAt_)); }
     uint64_t windowUs(unsigned rule) const { return rule < 2 ? rules_[rule].windowUs : 0; }
 
 private:

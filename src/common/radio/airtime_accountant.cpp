@@ -36,6 +36,14 @@ void AirtimeAccountant::configure(const regulatory::AccessRules& rules, uint64_t
     }
 }
 
+void AirtimeAccountant::pace(uint64_t bootUs, uint32_t airUs, uint32_t reserveUs) {
+    if (!rules_[0].active) return;
+    burstAirUs_ = airUs;
+    bucketUs_ = uint64_t(airUs) + reserveUs;
+    level_ = 0;
+    levelAt_ = bootUs;
+}
+
 uint64_t AirtimeAccountant::usedUs(unsigned rule, uint64_t nowUs) const {
     if (rule >= 2 || !rules_[rule].active) return 0;
     const auto& entry = rules_[rule];
@@ -46,6 +54,7 @@ uint64_t AirtimeAccountant::usedUs(unsigned rule, uint64_t nowUs) const {
 }
 
 uint64_t AirtimeAccountant::availableUs(uint64_t nowUs) const {
+    if (bucketUs_) return uint64_t(levelAt(nowUs));
     uint64_t available = UINT64_MAX;
     for (unsigned i = 0; i < 2; ++i) {
         const auto& rule = rules_[i];
@@ -66,6 +75,7 @@ bool AirtimeAccountant::admit(uint64_t nowUs, uint32_t airUs) {
     if (pendingAirUs_) complete(pendingEndUs_);
     pendingEndUs_ = nowUs + airUs;
     pendingAirUs_ = airUs;
+    if (bucketUs_) level_ = levelAt(nowUs) - airUs, levelAt_ = nowUs;
     totals_.txUs += airUs;
     ++totals_.transmissions;
     return true;
@@ -83,6 +93,7 @@ void AirtimeAccountant::deferCompletion(uint64_t endUs) {
 
 void AirtimeAccountant::settle(uint64_t endUs, uint32_t airUs) {
     if (airUs < pendingAirUs_) {
+        if (bucketUs_) level_ += pendingAirUs_ - airUs;
         totals_.txUs -= pendingAirUs_ - airUs;
         pendingAirUs_ = airUs;
     }
