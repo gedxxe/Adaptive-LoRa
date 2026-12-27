@@ -9,7 +9,7 @@ protects and what stays open. Read
 
 | Version | Supported |
 |---|---|
-| `main` with wire v8, schedule revision 5 | Yes |
+| `main`, firmware `0.4.0-alpha.1`, wire v8, schedule revision 5 | Yes |
 | Other wire and schedule revisions | No. Upgrade the Gateway and Clients together. |
 
 An alpha release can change the packet, record or credential format. Every

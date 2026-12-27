@@ -116,7 +116,7 @@ class ConsistencyTests(unittest.TestCase):
                     "command names the missing tool tools/no_such_tool.py", "secure_provision.py has no option --chekc")
 
     def test_a_command_in_a_table_is_checked(self):
-        self.mutate("docs/agents/VERIFY.md", "`pio run -e heltec_freshness`", "`pio run -e heltec_missing`")
+        self.mutate("docs/agents/VERIFY.md", "pio run -e heltec_rotation", "pio run -e heltec_missing")
         self.expect("VERIFY.md: unknown build environment heltec_missing")
 
     def test_a_workflow_builds_an_existing_environment(self):
@@ -176,11 +176,11 @@ class ConsistencyTests(unittest.TestCase):
         self.expect(f"{ERROR_LOG}: open item B99 is not in docs/agents/STATE.md")
 
     def test_index_status_follows_the_error_tables(self):
-        self.mutate(ERROR_LOG, "| ERR-093 | A failed Grant aged an active Client toward the idle reset | bench |",
-                    "| ERR-093 | A failed Grant aged an active Client toward the idle reset | closed |")
+        self.mutate(ERROR_LOG, "| ERR-007 | Driver header-error filter needs valid-header qualification | bench |",
+                    "| ERR-007 | Driver header-error filter needs valid-header qualification | closed |")
         self.mutate(ERROR_LOG, "| Build tools require cache/process access outside sandbox | closed |",
                     "| Build tools require cache/process access outside sandbox | done |")
-        self.expect("ERR-093 has the status closed and is in ['bench']", "ERR-001 has the status done")
+        self.expect("ERR-007 has the status closed and is in ['bench']", "ERR-001 has the status done")
 
     def test_a_full_error_entry_follows_the_error_tables(self):
         self.append(ERROR_LOG, "\n## ERR-997 — A\n\nSeverity LOW. Status OPEN.\n"
@@ -193,10 +193,10 @@ class ConsistencyTests(unittest.TestCase):
     def test_named_files_and_tests_exist(self):
         self.mutate("docs/agents/REPO_MAP.md", "`src/app/adr_policy.*`", "`src/app/no_policy.*`")
         self.mutate("docs/agents/REPO_MAP.md", "`test_adr_shadow.py`", "`test_no_shadow.py`")
-        self.mutate(AGENT_GUIDE, "`test_scheduler`", "`test_no_scheduler`")
-        self.mutate(STATUS, "`old_grant_cannot_activate_a_restarted_client`", "`old_grant_is_never_used`")
+        self.mutate(AGENT_GUIDE, "`test_wire_v8_pair`", "`test_no_pair`")
+        self.mutate(STATUS, "`revoked_or_wrong_key_cannot_open_data`", "`old_grant_is_never_used`")
         self.expect("REPO_MAP.md: `src/app/no_policy.*` does not exist", "REPO_MAP.md: `test_no_shadow.py` does not exist",
-                    f"{AGENT_GUIDE}: `test_no_scheduler` does not exist",
+                    f"{AGENT_GUIDE}: `test_no_pair` does not exist",
                     "names the missing test old_grant_is_never_used")
 
     def test_status_figures_are_those_of_the_linked_logs(self):
@@ -391,7 +391,7 @@ class ConsistencyTests(unittest.TestCase):
         self.assertTrue(any("MAX_PAYLOAD_BYTES must equal the DATA frame limit" in e for e in failures))
 
     def test_rejects_github_incompatible_operator_macro(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", r"\mathrm{hdr}", r"\operatorname{hdr}")
+        self.mutate("docs/en/SCHEDULED_LINK.md", r"\mathrm{cal}", r"\operatorname{cal}")
         self.assertTrue(any("GitHub-compatible math macros" in e for e in check(self.root)))
 
     def test_inline_math_that_github_changes_is_rejected(self):

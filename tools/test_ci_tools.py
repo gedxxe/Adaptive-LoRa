@@ -106,7 +106,7 @@ class InventoryTests(unittest.TestCase):
         self.replace("platformio.ini", "extends = env:heltec_wifi_lora_32_V3_secure",
                      "extends = env:heltec_wifi_lora_32_V3_secure\nlib_deps = jgromes/RadioLib@^7.8.1")
         errors, _ = inventory.check_platformio(self.root)
-        self.assertTrue(any("[env:heltec_freshness]" in error and "needs an exact version" in error
+        self.assertTrue(any("[env:heltec_rotation]" in error and "needs an exact version" in error
                             for error in errors))
         self.replace("platformio.ini", "RadioLib@^7.8.1", "RadioLib@7.9.0")
         errors, _ = inventory.check_platformio(self.root)
@@ -116,7 +116,7 @@ class InventoryTests(unittest.TestCase):
         self.replace("platformio.ini", "extends = env:heltec_wifi_lora_32_V3_secure",
                      "extends = env:missing\nplatform = platformio/native@1.2.1")
         errors, _ = inventory.check_platformio(self.root)
-        self.assertTrue(any("[env:heltec_freshness]" in error and "unsupported extends" in error for error in errors))
+        self.assertTrue(any("[env:heltec_rotation]" in error and "unsupported extends" in error for error in errors))
 
     def test_action_by_tag_is_refused(self):
         (self.root / ".github/workflows/extra.yml").write_text(

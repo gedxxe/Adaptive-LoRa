@@ -67,9 +67,42 @@ Beacon 正文紧随报头：
 [源代码](../../src/common/protocol/beacon_frame.h)
 
 <a name="airtime-and-slot-budget"></a>
-<a name="schedule-timing"></a>
 
 ## 空口时间和时隙预算
+
+$`L`$ 为送入 LoRa 调制解调器的字节数，$`s`$ 为扩频因子，$`B_{\mathrm{w}}`$ 为以 Hz 表示的带宽。
+公式中的常数适用于 SF7 至 SF12（SX1261/2 数据手册第 6.1.4 节）。
+[Semtech LoRa 计算器](https://www.semtech.com/design-support/lora-calculator)
+
+```math
+\begin{aligned}
+T_{\mathrm{sym}}(s)&=\frac{2^{s}}{B_{\mathrm{w}}},\\
+n_{\mathrm{code}}(L,s)
+  &=\max\!\left(0,\left\lceil
+     \frac{8L-4s+28+16\,u_{\mathrm{CRC}}-20\,u_{\mathrm{IH}}}
+          {4\,(s-2\,u_{\mathrm{DE}})}
+     \right\rceil\right),\\
+T_{\mathrm{air}}(L,s)
+  &=\bigl(n_{\mathrm{pre}}+n_{\mathrm{sync}}+n_0+c\,n_{\mathrm{code}}(L,s)\bigr)\,T_{\mathrm{sym}}(s).
+\end{aligned}
+```
+
+| 符号 | 含义 | 取值 |
+|---|---|---|
+| $`u_{\mathrm{CRC}}`$、$`u_{\mathrm{IH}}`$、$`u_{\mathrm{DE}}`$ | 标志位，取 0 或 1：PHY CRC、隐式报头、低速率优化 | SF7 至 SF10 时为 1、0、0 |
+| $`n_{\mathrm{pre}}`$、$`n_{\mathrm{sync}}`$、$`n_0`$ | 前导符号、固定同步符号、首批载荷符号 | 8、4.25、8 |
+| $`c`$ | 每编码组符号数 | CR 4/5 时为 5 |
+| $`B_{\mathrm{w}}`$ | 带宽 | 125 kHz |
+| $`T_{\mathrm{B}}(n,m,e)`$ | Beacon 的空口时间，$`T_{\mathrm{air}}(B(n,m,e),9)`$ | 一个时隙时 0.636 秒，237 B 时 1.168 秒 |
+| $`T_{\mathrm{D}}(s,L)`$ | 载荷为 $`L`$ 字节的 DATA 的空口时间，$`T_{\mathrm{air}}(49+L,s)`$ | 32 B 时 0.144 至 0.862 秒 |
+
+固件不使用 SF11 和 SF12。[空口时间引擎](RF_PROFILES.md#airtime-engine)
+
+<a name="schedule-timing"></a>
+
+### 日历时序
+
+<img src="../research/figures/airtime.svg" alt="SF7 至 SF10 下空口时间与报文长度的关系" width="60%">
 
 第一时隙在 Beacon 结束后 340 ms 开始。时隙长度为 $`\tau_i=T_{\mathrm{D}}(s_i,L_i)+140\ \mathrm{ms}`$，其中 $`L_i`$ 取声明的载荷上限。140 ms 包括 60 ms 发射窗口、40 ms CCM、20 ms 接收端交付及 20 ms 调频。即使 DATA 较短或缺席，下一时隙也按预留时长开始。
 
@@ -103,7 +136,7 @@ T_{\mathrm{cal}}(\mathcal{S})=T_{\mathrm{B}}(n,m,e)
 SF7 至 SF10 分别分配 11、9、5、3 个时隙时，175 B Beacon 占 902.144 ms，日历占 14.677472 s。128 个客户端均为 SF10、载荷 32 B 时，一轮为 $`W=\lceil128/13\rceil=10`$ 个已发帧。自适应模式中，每个客户端在 $`2W=20`$ 个已发帧内至少获得一个时隙。计算 $`W`$ 时取最大的确认字段和一个标签回显。
 发射时间限制会拉长两个已发帧之间的时间，但不增加帧数。[证明（英文）](../research/README.md#bound-on-the-wait)
 
-<a name="rotating-schedule"></a>
+<a name="slot-selection"></a>
 
 ## 调度模式
 
@@ -119,7 +152,7 @@ SF7 至 SF10 分别分配 11、9、5、3 个时隙时，175 B Beacon 占 902.144
 轮换模式（Rotation Mode）按注册表顺序分配连续表项，下一已发 Beacon 从下一项开始。两种模式使用同一空口、节拍与 SF 规则。
 
 <a name="adaptation-and-recovery"></a>
-<a name="loss-cause-aware-adr"></a>
+<a name="sf-rule"></a>
 
 ## SF 与恢复
 

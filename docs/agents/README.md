@@ -25,7 +25,7 @@ fact in [REPO_MAP](REPO_MAP.md), commands, records and writing rules in
 | Serial log line | [Code rules](FIRMWARE.md#code) | `git grep NAME` with the event name finds the formatter in `src/`, the pages and the readers: `tools/capture_join.py`, `bench_acceptance.py`, `adr_shadow.py`, with their tests and `tools/fixtures/`. Widest case: `test_recovery`, `test_serial_logger`. |
 | Payload size, report interval or another setting | [Route](#change-a-setting-or-its-default) | |
 | Build option | [Rules](FIRMWARE.md#add-or-change-a-build-option), [options](../en/CONFIGURATION.md#build-options) in both languages | The macro default, its caller, `FirmwareRuntime::status()` |
-| Slot selection in firmware | [Scheduler](../en/SCHEDULED_LINK.md#rotating-schedule) | `demand_schedule.h`, `MulticlientLink::selectRoster()`, `test_beacon_frame` and `test_wire_v8_pair`. |
+| Slot selection in firmware | [Scheduler](../en/SCHEDULED_LINK.md#slot-selection) | `demand_schedule.h`, `MulticlientLink::selectRoster()`, `test_beacon_frame` and `test_wire_v8_pair`. |
 | Slot selection in the model only | [Route](#add-a-selection-rule-to-the-model) | |
 | SF policy | [Adaptation](../en/SCHEDULED_LINK.md#adaptation-and-recovery) | `src/common/protocol/demand_schedule.h`, `test_beacon_frame` |
 | Security, provisioning | [Wire v8](../en/SCHEDULED_LINK.md#secure-wire-v8), [threat model](../en/THREAT_MODEL.md), [provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network) | `src/app/secure_link.*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
@@ -163,7 +163,7 @@ attempt and requires an echo while its boot is unconfirmed.
 
 Adaptive Mode is the default in `heltec_wifi_lora_32_V3_secure`.
 Rotation Mode (`heltec_rotation`) fills slots in registry order. See
-[selection and SF](../en/SCHEDULED_LINK.md#rotating-schedule).
+[selection and SF](../en/SCHEDULED_LINK.md#slot-selection).
 
 ### Scope
 

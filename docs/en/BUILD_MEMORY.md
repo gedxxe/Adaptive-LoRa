@@ -259,3 +259,78 @@ person reviewed the changes.
 
 The PowerShell commands were read and not run. Bench and field measurements are
 NOT MEASURED. The next board task is the close-range test of one pair (B1).
+
+## Iteration 089 wire v8 and Adaptive Mode
+
+2026-12-27. Branch `claude/089-wire-v8` from `main` at `07bd457`. Firmware
+`0.4.0-alpha.1`, wire version 8 instead of 7, schedule revision 5 instead of 4,
+default build in Adaptive Mode. PHY, role record schema 3 and credentials stay the
+same. Boards of wire v7 and v8 do not understand each other.
+
+**Changed.**
+
+- A frame is one signed Beacon and one DATA packet for each slot. The Beacon
+  acknowledges an earlier frame (ADR-111). `beacon_frame.h`, `secure_link.*`,
+  `multiclient_link.*`.
+- Adaptive Mode replaces Freshness Mode (ADR-112), and the SF follows the DATA SNR
+  with thresholds corrected by losses (ADR-113). `demand_schedule.h` holds both, and
+  the model engine compiles the same file.
+- A held-out study in `tools/v8_study.py`, the report, both READMEs, the claims, the
+  figures and all pages in both languages describe wire v8.
+- Tools: `capture_join.py` and `bench_acceptance.py` read the events `V8_SLOT` and
+  `V8_ACK`. `test_schedule_replay` repeats the slot choice of a recorded Gateway log.
+
+**Study** (`MODEL`, 40 pairs for each comparison). The plan was fixed in `8554b9e`
+before the first run, seeds 9100 to 9139. The finished firmware then differed from the
+model in three points, among them 80 ms of fixed time in the frame. The model was
+aligned with it, and the whole study was run again from `658f3eb` with the unused seeds
+9200 to 9239. The six verdicts are the same in both runs. The report uses the second.
+
+| Hypothesis | Verdict | Scenarios |
+|---|---|---|
+| H1 younger than wire v7 | Supported | 26 of 26, at least 3 times in 21 |
+| H2 younger than fixed TDMA with 64 or 128 Clients | Not supported | 20 of 21 |
+| H3 younger than ALOHA | Not supported | 25 of 26 |
+| H4 at most 2 % older than fixed TDMA with 16 Clients | Not supported | 3 of 5, both failures at a 1 % limit |
+| H5 each part of the rule makes the data younger | Supported | 3 of 3 |
+| H6 SNR thresholds wrong by 4 dB cost less than 5 % | Supported | 2 of 2 |
+
+[Report](../../logs/test/iteration-089-wire-v8-report.txt) ·
+[rows](../../logs/test/iteration-089-wire-v8-runs.csv.gz) ·
+[first report](../../logs/test/iteration-089-wire-v8-first-report.txt) ·
+[first rows](../../logs/test/iteration-089-wire-v8-first-runs.csv.gz)
+
+**Tried and dropped.** On wire v7: a filter for silent Clients. It passed its own
+held-out check (`9b25049`), but no selection rule on wire v7 could remove the control
+airtime. On the new frame: frames of 30 and 45 s and an empty answer of Clients
+without a sample. The candidates are in the history of the branch.
+
+**Evidence.**
+
+- Both images from `ee1f6ce`, macOS arm64, PlatformIO 6.2.0: 50,912 B static RAM
+  each, 458,840 B flash in Adaptive Mode and 458,836 B in Rotation Mode, exit 0. The
+  static RAM is 7,712 B smaller than in iteration 088.
+  [Build](../../logs/build/iteration-089-build.log)
+@@NATIVE_ENTRY@@
+@@PYTHON_ENTRY@@
+- One live Client in a registry of 64 (`HOST_SM`): a slot in every sent frame in
+  Adaptive Mode and in 27 % of them in Rotation Mode, at a limit of 1 %.
+  [Log](../../logs/test/iteration-089-one-live-client.log)
+
+**Faults found on the way.** ERR-170: under a duty limit the Gateway spent its hourly
+airtime in the first minutes. ERR-171: a new Client could start with few boot numbers
+left. A review of the first design found boot numbers that could repeat and an
+acknowledgment that could be read against another slot table (ADR-111). The release
+manifest still named wire version 7, and its workflow tested SF options that the
+firmware no longer has. Both are corrected.
+
+**Authors and reviews.** Claude (Claude Opus 5.6) designed the frame, the rule and the
+study. Two Codex sessions (GPT-6.2 Sol) ported the firmware and part of the pages.
+Another Codex session reviewed the security of the design. The Codex account then ran
+out of credits. Claude finished the work, read the firmware changes and found that the
+port of the operator pages had dropped installation steps and the acceptance table.
+These pages were restored from `07bd457` and adapted. The last part, from `658f3eb`,
+was checked by its author only. No person reviewed the changes.
+
+Board, radio and energy measurements are NOT MEASURED. The next board task is the
+close-range test of one pair (B1), then the comparison with two boards (B14).

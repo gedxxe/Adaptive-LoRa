@@ -121,20 +121,37 @@
 
 ## 可调度性与内存
 
-载荷上限影响日历。见[时隙容量](SCHEDULED_LINK.md#frame-capacity)和[准入](RF_PROFILES.md#schedule-feasibility)。
-`SECURITY_MEMORY` 显示剩余堆、最小剩余堆和循环任务栈的最低余量。空口 v8 在板上未测量（NOT MEASURED）。[构建大小限制](../en/CI.md#what-each-check-does)
+所有缓冲区都能容纳 64 B 的 DATA 上限，因此载荷上限不改变内存上界。上限越大，每帧的客户端越少。
+[容量表](SCHEDULED_LINK.md#frame-capacity)按 32 B 计算。[启动时的准入检查](RF_PROFILES.md#schedule-feasibility)
+
+<img src="../research/figures/firmware-memory.svg" alt="默认镜像的内部 SRAM、静态数据和闪存，来自链接器输出" width="100%">
+
+默认镜像使用 50,912 B 静态 RAM 和 458,840 B 闪存。[构建日志](../../logs/build/iteration-089-build.log)
+应用的热路径不使用堆。一个 29,536 B 的静态对象容纳其缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
+`event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
+静态 RAM 超过 61,440 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)
 
 <a name="effective-configuration"></a>
 
 ## 实际生效的配置
 
-启动或输入 `status` 后，`CONFIG` 显示角色、格式版本和配置，`RF_PROFILE` 显示射频检查，`STATUS` 显示
-`protocol=8`。`SECURE_PROFILE` 显示 `schedule_version=5`、凭据代、会话及会话下界。
-`RF_CONFIG` 在客户端显示 `sf_policy=gateway_slot`，在网关显示 `DATA_SNR` 或 `FIXED_SF`，配置失败时显示 `inactive`。
-网关的 `SCHEDULE_CONFIG` 显示 `period_us=15000000`、`max_group=32`、`registered_count`、`scheduler` 和最长包的空口时间。
+启动时和执行 `status` 时，固件报告正在使用的值：
 
-角色记录缺少射频配置时，`CONFIG` 显示 `scope=needs_rf_profile`。其他错误显示
-`scope=inactive_defaults`。用 `validity` 查看原因。见[空口时间字段](RF_PROFILES.md#airtime-accounting)。
+```text
+event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
+event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
+event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_slot
+event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=36000000,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
+```
+
+`sf_policy` 在客户端为 `gateway_slot`，在网关为 `DATA_SNR` 或 `FIXED_SF`，错误使射频保持关闭时为 `inactive`。
+`STATUS` 报告版本、`protocol=8` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=5`、凭据代、会话和会话下界。
+网关的 `SCHEDULE_CONFIG` 另外给出 `period_us=15000000`、`max_group=32`、`registered_count`、`scheduler` 和最长报文的空口时间。
+`AIRTIME` 的说明见[空口时间核算](RF_PROFILES.md#airtime-accounting)。
+
+处于配置模式的板卡在记录没有区域配置时报告 `scope=needs_rf_profile`。其他错误均报告
+`scope=inactive_defaults`，原因见 `validity`。角色记录缺失或被拒绝时，各行显示内置默认值，而不是记录内容。
+此时无论原因为何，`RF_PROFILE` 都报告 `reason=rf_profile_missing`，因此应以 `validity` 为准。
 
 <a name="changing-a-setting"></a>
 
@@ -246,40 +263,104 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 
 ### 固件选项
 
-| 宏 | 默认 | 效果 |
-|---|---|---|
-| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | 未定义 | 定义后，每个 DATA 时隙为 SF7。 |
-| `ADAPTIVE_LORA_SECURE_APP_ONLY` | 未定义 | 定义后，格式 1 及控制台暂存配置的默认负载为 application。 |
-| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `1` | 断点调试时可设为 `0`。默认循环 5 s 未通过则复位。 |
+| 宏 | 取值 | 默认 | 作用 | 串口状态 |
+|---|---|---|---|---|
+| `ADAPTIVE_LORA_ROTATION` | `0`、`1` | `0` | 网关的[时隙选择](SCHEDULED_LINK.md#slot-selection)：`0` 自适应模式，`1` 轮换模式。`heltec_rotation` 构建会设置它。 | `scheduler=adaptive` 或 `rotation` |
+| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | 定义即启用 | 关 | 所有 DATA 时隙使用 SF7，作为基线 | `sf_policy=FIXED_SF` |
+| `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为架构 1 记录和控制台暂存的默认负载类型。架构 2 或 3 记录中的负载类型优先。 | `workload=application`、`auto_sample=0` |
+| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
+
+关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的时隙。
+两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。[结果（英文）](../research/README.md)
 
 <a name="duty-cycle-pricing"></a>
 
-有限额配置见 [Beacon 节拍](RF_PROFILES.md#airtime-accounting)。
+存在发射时间限额时，两种模式都会[拉开 Beacon 间隔](RF_PROFILES.md#beacon-pacing)。
 
 <a name="build-an-option-image"></a>
 
 ### 构建选项镜像
 
+轮换模式使用 `pio run -e heltec_rotation`，或在 VS Code 的环境列表中选择它。
+其他每组选项使用独立的构建目录。以下各组、轮换模式和默认固件构成 [CI（英文）](../en/CI.md)的固件矩阵。
+
+| 构建目录 | `PLATFORMIO_BUILD_SRC_FLAGS` |
+|---|---|
+| `.pio/secure-app-build` | `-DADAPTIVE_LORA_SECURE_APP_ONLY=1` |
+| `.pio/secure-no-watchdog` | `-DADAPTIVE_LORA_LOOP_WATCHDOG=0` |
+| `.pio/secure-fixed-sf` | `-DADAPTIVE_LORA_FIXED_SF_COMPARISON=1` |
+
+POSIX 终端：
+
 ```sh
-pio run -e heltec_wifi_lora_32_V3_secure
-pio run -e heltec_rotation
+PLATFORMIO_BUILD_DIR=.pio/secure-app-build PLATFORMIO_BUILD_SRC_FLAGS='-DADAPTIVE_LORA_SECURE_APP_ONLY=1' pio run -e heltec_wifi_lora_32_V3_secure
 ```
+
+PowerShell，使用仅用于该组选项的终端：
+
+```powershell
+$env:PLATFORMIO_BUILD_DIR = '.pio/secure-app-build'
+$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SECURE_APP_ONLY=1'
+pio run -e heltec_wifi_lora_32_V3_secure
+```
+
+上传时沿用相同的目录和参数，并加上 `-t upload --upload-port COMx`，其中端口为实际观察到的端口。
+安装工具使用同一构建产物，例如 `--build-dir .pio/build/heltec_rotation`。
+然后发送 `status`，核对报告的选项。[烧录与配置](BENCH_RUNBOOK.md)
 
 <a name="host-options"></a>
 
 ### 主机选项
 
-主机环境定义 `ADAPTIVE_LORA_NATIVE_TEST=1`。使用外部 Mbed TLS 3.6.6 源码时，
-用 `ADAPTIVE_LORA_MBEDTLS_DIR` 指定目录。[CI 设置](../en/CI.md#set-up-the-tools)
+| 名称 | 类型 | 作用 |
+|---|---|---|
+| `ADAPTIVE_LORA_NATIVE_TEST` | 由 `env:native` 设置的宏 | 用主机替身构建正式模块。固件构建不得设置。 |
+| `ADAPTIVE_LORA_LONG_SOAK` | 宏 | 使 `test_secure_link` 只包含 128 客户端静止轮换测试：`1` 运行种子 41 至 48，或指定其中一个种子 |
+| `ADAPTIVE_LORA_REPLAY_LOG` | 环境变量 | `test_schedule_replay` 重放的网关日志 |
+| `ADAPTIVE_LORA_MBEDTLS_DIR` | 环境变量 | 主机测试使用的 Mbed TLS 3.6.6 源码目录，用于源码不在 PlatformIO 包目录时。[CI 设置（英文）](../en/CI.md#set-up-the-tools) |
+
+主机测试通过 `PLATFORMIO_BUILD_FLAGS` 传入宏，例如
+`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native -f test_wire_v8_pair`。
+[验证矩阵（英文）](../agents/VERIFY.md#verification-matrix)
 
 <a name="module-boundaries"></a>
 
 ## 模块边界
 
-参见[仓库地图](../agents/REPO_MAP.md#firmware)。
+```mermaid
+flowchart TD
+    entry["entry：src/main.cpp"] --> app["app：运行时、链路、安全、队列、存储适配器"]
+    app --> diagnostics["diagnostics：串口日志、OLED"]
+    app --> radio["radio：驱动、SX1262 适配器"]
+    app --> settings["settings：角色记录编解码与校验"]
+    diagnostics --> radio
+    diagnostics --> settings
+    settings --> protocol["protocol：Beacon 编解码、日历、时隙选择、SF 规则、载荷类型"]
+    diagnostics --> protocol
+    app --> protocol
+    protocol --> config["config：调制、板卡配置、资源上限"]
+    radio --> config
+    settings --> config
+```
+
+依赖只向下指向。SDK 和板卡头文件只出现在适配器和组装入口中。
+[`tools/test_architecture.py`](../../tools/test_architecture.py) 检查这些规则。[仓库地图（英文）](../agents/REPO_MAP.md#firmware)
 
 <a name="compile-time-parameters"></a>
 
 ## 编译期参数
 
-[空口参考](SCHEDULED_LINK.md#wire-format)定义 15 s 日历、最多 32 个时隙、最多 128 个注册客户端及 SF 规则。射频配置和板卡头文件定义区域与板卡限制。
+| 参数 | 值 | 来源 |
+|---|---|---|
+| 调制 | BW125、CR 4/5、前导码 8、显式报头、CRC、同步字 0x12 | `include/radio_config.h` |
+| 扩频因子 | Beacon SF9，DATA SF7 至 SF10 | `include/radio_config.h` |
+| 帧 | 15 秒，最多 32 个时隙，帧尾 400 ms | `beacon_frame.h`、`multiclient_protocol.h` |
+| 射频保护与换频提前量 | 80 ms 和 20 ms | `multiclient_protocol.h` |
+| 加密时间 | DATA 40 ms，签名 200 ms，验签 300 ms | `secure_wire.h` |
+| 交付应用 | 20 ms | `beacon_frame.h` |
+| 长度 | 报头 28 B，报文 237 B，载荷 64 B | `project_config.h`、`secure_wire.h` |
+| 登记 | 最多 128 个客户端 | `multiclient_protocol.h` |
+| 时隙选择与 SF 规则 | [协议](SCHEDULED_LINK.md#slot-selection) | `demand_schedule.h` |
+| 区域配置 | 表版本 1，四个配置 | `include/regional_profiles.h` |
+
+[时序预算](RF_PROFILES.md#timing-budget)

@@ -68,8 +68,8 @@ Implementing Decision (EU) 2025/105.
 | `EU_868_SRD` | Band, power, access | Decision 2006/771/EC, Annex, Table 2, band 48: 868–868.6 MHz, 25 mW ERP, and the 1 % duty-cycle option over one hour. 25 mW ERP is 16.1 dBm EIRP with 2.15 dB dipole gain, rounded down. [EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123) |
 
 **ANALYTICAL.** The 237 B Beacon at SF9 takes 1.168 s and the 113 B DATA
-packet at SF10 takes 1.108 s. Both exceed 0.4 s under § 15.247(a)(1)(i). The digital-modulation route of § 15.247(a)(2) requires a
-measured 6 dB bandwidth of at least 500 kHz, which BW125 does not have.
+packet at SF10 takes 1.108 s. Both exceed 0.4 s under § 15.247(a)(1)(i), so hopping alone would not permit them. The
+digital-modulation route of § 15.247(a)(2) requires a measured 6 dB bandwidth of at least 500 kHz, which BW125 does not have.
 
 ## Checks before the radio starts
 
@@ -177,20 +177,80 @@ $`T_B`$, the wait after sending is at least
 $`\lceil T_B H/((D-R)T_{\mathrm{f}})\rceil`$ grid intervals of 15 s.
 The rolling account can defer it further.
 
-**ANALYTICAL.** At 1% over 1 h, the limit is 36 s. A 32-slot Beacon with
+**ANALYTICAL.** At 1 % over 1 h the limit is 36 s. A 32-slot Beacon with
 32 previous ACK bits and no echoes is 183 B and takes 922.624 ms
 ([`model_beacon_frame.py`](../../tools/model_beacon_frame.py)). With the
 2 s reserve it needs 7 grid intervals, or 105 s. This is equivalent to
-34.3 Beacons and 1097 slots per hour. Actual charges and startup hold
-affect the available slots. On-air durations are NOT MEASURED.
+34.3 Beacons and 1097 slots per hour. Actual charges and the hold after a reset
+reduce the available slots. On-air durations are NOT MEASURED.
+
+The table gives one sweep of the registry, in which each Client gets one slot
+(`ANALYTICAL`, 32 B, no echo, $`m=n`$, equal shares of the SFs in mixed rows).
+
+| Registered Clients | DATA SF | Frames per sweep | Gateway TX per sweep | Sweep without a limit | Sweep with `ID_920_923` |
+|---:|---|---:|---:|---:|---:|
+| 1 | SF7 | 1 | 0.636 s | 15 s | 75 s |
+| 8 | SF7 to SF10 | 1 | 0.697 s | 15 s | 75 s |
+| 32 | SF7 | 1 | 0.923 s | 15 s | 105 s |
+| 64 | SF7 to SF10 | 3 | 2.481 s | 45 s | 270 s |
+| 128 | SF7 | 4 | 3.690 s | 60 s | 420 s |
+| 128 | SF7 to SF10 | 6 | 4.983 s | 90 s | 540 s |
+| 128 | SF10 | 10 | 7.383 s | 150 s | 900 s |
+
+Adaptive Mode does not sweep. It gives the slots of the same frames to the Clients
+with the most to gain. A Client is limited by its own airtime too: with the 2 s
+reserve, 39 DATA packets of 32 B or 30 of 64 B at SF10 fit in one hour at 1 %.
 
 ## Control and DATA coverage
 
-The SF9 Beacon can limit reach even when SF10 DATA can be received.
-Measure each direction under the same profile and antenna setup.
+The Beacon uses SF9 and DATA uses SF7 to SF10. The table uses the assumed
+demodulation thresholds of the SF rule (−7.5, −10, −12.5 and −15 dB for SF7 to SF10)
+and equal receivers.
+
+| Packet | Direction | Margin relative to SF10 DATA, equal EIRP | `ID_920_923` at the EIRP limits |
+|---|---|---:|---:|
+| DATA at SF10 | Client to Gateway | 0 dB | 0 dB |
+| Beacon at SF9 | Gateway to Client | −2.5 dB | +3.5 dB (26 against 20 dBm) |
+
+SF10 DATA extends the coverage only if the Gateway has at least 2.5 dB more EIRP than
+the Clients. With equal EIRP the Beacon limits the coverage. A 28-slot Beacon at SF10
+would take 1.640 s instead of 0.902 s, a factor of 1.82. The thresholds are NOT
+MEASURED on this board.
 [Attenuation procedure](EXPERIMENT_PROCEDURES.md#p6-isolate-control-and-data-loss-with-attenuation)
 
 ## Timing budget
 
-See the [calendar budgets](SCHEDULED_LINK.md#schedule-timing) and
-[timing procedure](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing).
+Provisional means a documented assumption that the
+[bench validation](BENCH_RUNBOOK.md#validate-the-radio-on-the-bench) has to
+replace with a measurement.
+
+| Term | Value | Derivation | Status |
+|---|---:|---|---|
+| Signing allowance | 200 ms | 121.595 ms measured P-256 signing (ERR-075) plus 50 %, rounded up to 40 ms | One measurement on one board |
+| Verification allowance | 300 ms | More than twice the signing time | Provisional, NOT MEASURED |
+| Encryption or decryption of DATA | 40 ms per side | AES-CCM on at most 113 B | Provisional |
+| Hand-over to the application | 20 ms | Assumed | Provisional |
+| Radio guard | 80 ms | Turnaround, IRQ latency and drift | Provisional |
+| Retune lead | 20 ms | Radio guard / 4 | Provisional |
+| Launch window of Beacon and DATA | 60 ms | 20 ms retune + 40 ms encryption | From provisional terms |
+| Added to the airtime of each slot | 140 ms | 60 ms launch + 40 ms decryption + 20 ms hand-over + 20 ms retune | From provisional terms |
+| Gap after the Beacon | 340 ms | 300 ms verification + 40 ms | From provisional terms |
+| Preparation of the next Beacon | 220 ms | 200 ms signature + 20 ms retune | From provisional terms |
+| Tail after the last slot | 400 ms | Assumed | Provisional |
+| Receive half-window | 80 ms | Half of 80 ms + 2 × 40 ms | From provisional terms |
+| Beacon bound on the frame grid | 80 ms + 100 ppm of the gap | 60 ms launch window + 20 ms timestamp error; assumed clock error | Provisional |
+| Hardware TX timeout | 2 s | Longest packet, a Beacon of 1.168 s | Checked at build time for DATA |
+
+A Client uses a slot only after it accepted the Beacon of that frame, so slot timing
+drifts over at most one 15 s frame. An assumed relative error of 20 ppm gives 0.3 ms
+against the 80 ms receive half-window. The prediction of the next Beacon drifts over
+every frame since the last accepted Beacon. The check allows 100 ppm for this gap, for
+example 80 ms + 40 ms after 400 s. A larger clock error would refuse valid Beacons
+until the reference expires after one hour.
+
+The radio is half duplex. After TX_DONE or an error the link starts receiving at the
+next loop, or after 1 s if the start fails. A transmission that passes the 2 s timeout
+is charged in full. The DIO1 interrupt only stores a timestamp. Turnaround, retune,
+IRQ latency, BUSY time and drift are NOT MEASURED.
+[Calendar](SCHEDULED_LINK.md#schedule-timing) ·
+[Timing procedure](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)

@@ -135,26 +135,77 @@ SF5 和 SF6 使用 6.25 个同步符号且不含“+8”项。每种带宽都是
 `schedule_client_frame_exceeds_access_rule`。
 
 <a name="control-plane-options"></a>
+<a name="beacon-pacing"></a>
 
 ## Beacon 节拍
 
 若一个窗口为 $`H`$，发射限额为 $`D`$，看门狗预留为 $`R`$，Beacon 空口时间为 $`T_B`$，
 则发送后至少等 $`\lceil T_B H/((D-R)T_{\mathrm{f}})\rceil`$ 个 15 s 网格间隔。账本仍可推迟发送。
 
-**ANALYTICAL。** 1 h 的 1% 为 36 s。32 个时隙、上一帧 32 个 ACK 位、无回显的 Beacon，按
+**ANALYTICAL。** 1 h 的 1 % 为 36 s。32 个时隙、上一帧 32 个 ACK 位、无回显的 Beacon，按
 [`model_beacon_frame.py`](../../tools/model_beacon_frame.py) 计算为 183 B、922.624 ms。
 用 2 s 预留，间隔为 7 个网格点，即 105 s。等效每小时 34.3 个 Beacon、1097 个时隙。
 实际充账和初始等待会改变可用时隙。空口未测量（NOT MEASURED）。
+
+下表给出登记表的一轮，每个客户端获得一个时隙（`ANALYTICAL`，32 B，无回显，$`m=n`$，混合行中各 SF 均分）。
+
+| 登记客户端 | DATA SF | 每轮帧数 | 每轮网关发射时间 | 无限额时的一轮 | `ID_920_923` 下的一轮 |
+|---:|---|---:|---:|---:|---:|
+| 1 | SF7 | 1 | 0.636 秒 | 15 秒 | 75 秒 |
+| 8 | SF7 至 SF10 | 1 | 0.697 秒 | 15 秒 | 75 秒 |
+| 32 | SF7 | 1 | 0.923 秒 | 15 秒 | 105 秒 |
+| 64 | SF7 至 SF10 | 3 | 2.481 秒 | 45 秒 | 270 秒 |
+| 128 | SF7 | 4 | 3.690 秒 | 60 秒 | 420 秒 |
+| 128 | SF7 至 SF10 | 6 | 4.983 秒 | 90 秒 | 540 秒 |
+| 128 | SF10 | 10 | 7.383 秒 | 150 秒 | 900 秒 |
+
+自适应模式不做轮换，而是把相同帧的时隙分给收益最大的客户端。客户端也受自身空口时间限制：
+按 1 % 和 2 s 预留，SF10 下每小时可发 39 个 32 B 或 30 个 64 B 的 DATA。
 
 <a name="control-and-data-coverage"></a>
 
 ## 控制与 DATA 覆盖
 
-SF9 Beacon 的覆盖可能限制 SF10 DATA 的使用。应分别测两个方向的接收能力及衰减，
-并使用相同的射频配置与天线。[衰减测试](../en/EXPERIMENT_PROCEDURES.md#p6-isolate-control-and-data-loss-with-attenuation)
+Beacon 使用 SF9，DATA 使用 SF7 至 SF10。下表采用 SF 规则的假定解调门限
+（SF7 至 SF10 为 −7.5、−10、−12.5 和 −15 dB），并假定两端接收机相同。
+
+| 报文 | 方向 | 相对 SF10 DATA 的余量，EIRP 相同 | `ID_920_923` 下取 EIRP 限值 |
+|---|---|---:|---:|
+| SF10 的 DATA | 客户端到网关 | 0 dB | 0 dB |
+| SF9 的 Beacon | 网关到客户端 | −2.5 dB | +3.5 dB（26 对 20 dBm） |
+
+只有网关的 EIRP 比客户端至少高 2.5 dB 时，SF10 DATA 才能扩大覆盖。EIRP 相同时，覆盖由 Beacon 决定。
+28 个时隙的 Beacon 改用 SF10 时需 1.640 秒而非 0.902 秒，为 1.82 倍。这些门限未在本板卡上测量（NOT MEASURED）。
+[衰减测试（英文）](../en/EXPERIMENT_PROCEDURES.md#p6-isolate-control-and-data-loss-with-attenuation)
 
 <a name="timing-budget"></a>
 
 ## 时序预算
 
-见[日历预算](SCHEDULED_LINK.md#schedule-timing)和[测量步骤](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)。
+“暂定”指已写明的假设，应由[台架验证](BENCH_RUNBOOK.md#validate-the-radio-on-the-bench)的测量值替换。
+
+| 项目 | 数值 | 推导 | 状态 |
+|---|---:|---|---|
+| 签名时间 | 200 ms | P-256 签名实测 121.595 ms（ERR-075）加 50 %，向上取整到 40 ms 的倍数 | 单板一次测量 |
+| 验签时间 | 300 ms | 超过签名时间的两倍 | 暂定，NOT MEASURED |
+| DATA 加密或解密 | 每侧 40 ms | 最多 113 B 的 AES-CCM | 暂定 |
+| 交付应用 | 20 ms | 假定 | 暂定 |
+| 射频保护 | 80 ms | 收发切换、中断延迟和漂移 | 暂定 |
+| 换频提前量 | 20 ms | 射频保护 / 4 | 暂定 |
+| Beacon 和 DATA 发射窗口 | 60 ms | 20 ms 换频 + 40 ms 加密 | 由暂定项推导 |
+| 每个时隙在空口时间外增加 | 140 ms | 60 ms 发射 + 40 ms 解密 + 20 ms 交付 + 20 ms 换频 | 由暂定项推导 |
+| Beacon 之后的间隔 | 340 ms | 300 ms 验签 + 40 ms | 由暂定项推导 |
+| 准备下一个 Beacon | 220 ms | 200 ms 签名 + 20 ms 换频 | 由暂定项推导 |
+| 最后时隙后的帧尾 | 400 ms | 假定 | 暂定 |
+| 接收半窗口 | 80 ms | 80 ms + 2 × 40 ms 的一半 | 由暂定项推导 |
+| Beacon 在帧网格上的界限 | 80 ms + 间隔的 100 ppm | 60 ms 发射窗口 + 20 ms 时间戳误差；假定的时钟误差 | 暂定 |
+| 硬件 TX 超时 | 2 秒 | 最长报文为 1.168 秒的 Beacon | DATA 在构建期检查 |
+
+客户端只在接受某帧的 Beacon 之后使用时隙，因此时隙时间最多漂移一个 15 秒帧。假定相对误差为 20 ppm 时，
+漂移为 0.3 ms，而接收半窗口为 80 ms。对下一个 Beacon 的预测漂移覆盖自上次接受 Beacon 以来的每一帧。
+检查对该间隔允许 100 ppm，例如 400 秒后为 80 ms + 40 ms。时钟误差更大时，会拒收有效 Beacon，直到参考在一小时后失效。
+
+射频为半双工。TX_DONE 或出错之后，链路在下一次循环开始接收，启动失败时在 1 秒后重试。
+超过 2 秒超时的发射全额计入。DIO1 中断只保存时间戳。
+收发切换、换频、中断延迟、BUSY 时间和漂移均未实测（NOT MEASURED）。
+[日历](SCHEDULED_LINK.md#schedule-timing) · [测量步骤（英文）](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)

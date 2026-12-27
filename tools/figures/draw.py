@@ -20,16 +20,16 @@ import model_multiclient as model  # noqa: E402
 
 from .ieee import GROUPS, INK, ROOT, PAPER, RULE, SOFT, Figure, width  # noqa: E402
 
-# Default image heltec_wifi_lora_32_V3_secure at commit a59b59b, firmware 0.3.0-alpha.1.
+# Default image heltec_wifi_lora_32_V3_secure at commit ee1f6ce, firmware 0.4.0-alpha.1.
 # Sections: xtensa-esp32s3-elf-size -A firmware.elf. Members of the runtime object:
 # xtensa-esp32s3-elf-gdb -batch -ex "ptype /o '(anonymous namespace)::runtime'" firmware.elf.
-# Flash use: logs/build/iteration-088-build.log. Static RAM is 58,624 B in both builds.
+# Flash use: logs/build/iteration-089-build.log.
 MEMORY = {
     "sram": 512 * 1024, "icache": 16 * 1024, "dcache": 32 * 1024,
-    "iram": 64000, "iram_sram0": 16384, "data": 14776, "bss": 43848,
-    "runtime": 37248,
-    "members": (("Radio link: roster, histories, ADR", 15824), ("Serial log queue, 16 lines", 10296),
-                ("Gateway record filter", 3112), ("Security records", 2716), ("Airtime accountant, radio driver", 2376),
+    "iram": 64000, "iram_sram0": 16384, "data": 14776, "bss": 36136,
+    "runtime": 29536,
+    "members": (("Radio link: slots, state of 128 Clients", 8408), ("Serial log queue, 16 lines", 10296),
+                ("Gateway record filter", 3112), ("Security records", 2428), ("Airtime accountant, radio driver", 2376),
                 ("Client queue and flash store", 752 + 604), ("Radio and display drivers", 552 + 400)),
 }
 RESULTS = "logs/test/iteration-089-wire-v8-runs.csv.gz"
@@ -236,9 +236,10 @@ def airtime():
         d = f' stroke-dasharray="{dash}"' if dash else ""
         f.parts.append(f'<polyline points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in points)}" fill="none" stroke="{color}" stroke-width="1.6"{d}/>')
         f.text(X(128) + 8, Y(seconds(128, sf)) + 6, f"SF{sf}", 17, color, bold=True)
-    for size, sf, name in ((81, 7, "DATA"), (81, 8, "DATA"), (81, 9, "DATA"), (81, 10, "DATA")):
+    for size, sf, name in ((81, 7, ""), (81, 8, ""), (81, 9, ""), (81, 10, "DATA, 32 B payload")):
         f.parts.append(f'<circle cx="{X(size):.1f}" cy="{Y(seconds(size, sf)):.1f}" r="4.5" fill="#ffffff" stroke="{INK}" stroke-width="1.3"/>')
-        f.text(X(size) + 2, Y(seconds(size, sf)) + 22, name, 15, anchor="middle", halo=True)
+        if name:
+            f.text(X(size) - 12, Y(seconds(size, sf)) - 8, name, 15, anchor="end", halo=True)
     f.line([(x0, y0 - h - 8), (x0, y0), (x0 + w, y0)], INK, 1.1)
     f.text(x0 + w / 2, y0 + 46, "Packet length *L* (B)", 17, anchor="middle")
     f.text(22, y0 - h / 2, "Time on air *T*_{air} (s)", 17, anchor="middle", rotate=-90)
@@ -304,15 +305,15 @@ def results():
 def memory():
     m = MEMORY
     heap = m["sram"] - m["icache"] - m["dcache"] - m["iram"] - m["data"] - m["bss"]
-    assert heap == 352512 and sum(size for _, size in m["members"]) < m["runtime"]
+    assert heap == 360224 and sum(size for _, size in m["members"]) < m["runtime"]
     with (ROOT / "partitions.csv").open(encoding="utf-8") as file:
         table = [[c.strip() for c in row] for row in csv.reader(line for line in file if not line.startswith("#"))]
     parts = {row[0]: (int(row[3], 16), int(row[4], 16)) for row in table}
     kib = lambda n: f"{n / 1024:.2f}".rstrip("0").rstrip(".") + " KiB"
 
     f = Figure("firmware-memory", 1200, 640, "Memory of the firmware image",
-               "Memory of the default image, firmware 0.3.0-alpha.1. (a) Internal SRAM, 512 KiB, to scale. (b) Static data, to scale. Parts 1 to 8 are "
-               "the runtime object of 37\u2009248 B, which holds every buffer of the application. (c) Flash, 8 MiB, not to scale. Sizes in (a) and (b) come from the linker. "
+               "Memory of the default image, firmware 0.4.0-alpha.1. (a) Internal SRAM, 512 KiB, to scale. (b) Static data, to scale. Parts 1 to 8 are "
+               "the runtime object of 29\u2009536 B, which holds every buffer of the application. (c) Flash, 8 MiB, not to scale. Sizes in (a) and (b) come from the linker. "
                "How much of the heap region is used at run time is NOT MEASURED.")
     f.text(20, 26, "(a) Internal SRAM", 18, bold=True)
     x0, w = 20, 1160
@@ -358,7 +359,7 @@ def memory():
     # (c) flash
     f.text(20, 402, "(c) Flash", 18, bold=True)
     names = (("Bootloader", "partition table", None, "grey", 128), ("nvs", "Arduino core", "nvs", "grey", 92), ("otadata", "", "otadata", "grey", 76),
-             ("app0", "firmware, 472 532 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
+             ("app0", "firmware, 458 840 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
              ("alora_nvs", "role, keys, session", "alora_nvs", "green", 164), ("alora_fifo", "8 records, 64 sectors", "alora_fifo", "green", 188),
              ("coredump", "disabled", "coredump", "grey", 96))
     x = x0

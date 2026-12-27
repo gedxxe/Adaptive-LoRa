@@ -85,7 +85,38 @@ the 16 B tag. [Source](../../src/common/protocol/beacon_frame.h)
 
 ## Airtime and slot budget
 
+$`L`$ is the number of bytes given to the LoRa modem, $`s`$ the spreading factor and
+$`B_{\mathrm{w}}`$ the bandwidth in Hz. The constants hold for SF7 to SF12
+(SX1261/2 datasheet, section 6.1.4).
+[Semtech LoRa Calculator](https://www.semtech.com/design-support/lora-calculator)
+
+```math
+\begin{aligned}
+T_{\mathrm{sym}}(s)&=\frac{2^{s}}{B_{\mathrm{w}}},\\
+n_{\mathrm{code}}(L,s)
+  &=\max\!\left(0,\left\lceil
+     \frac{8L-4s+28+16\,u_{\mathrm{CRC}}-20\,u_{\mathrm{IH}}}
+          {4\,(s-2\,u_{\mathrm{DE}})}
+     \right\rceil\right),\\
+T_{\mathrm{air}}(L,s)
+  &=\bigl(n_{\mathrm{pre}}+n_{\mathrm{sync}}+n_0+c\,n_{\mathrm{code}}(L,s)\bigr)\,T_{\mathrm{sym}}(s).
+\end{aligned}
+```
+
+| Symbol | Meaning | Value |
+|---|---|---|
+| $`u_{\mathrm{CRC}}`$, $`u_{\mathrm{IH}}`$, $`u_{\mathrm{DE}}`$ | Flags, 0 or 1: PHY CRC, implicit header, low-data-rate optimization | 1, 0, 0 for SF7 to SF10 |
+| $`n_{\mathrm{pre}}`$, $`n_{\mathrm{sync}}`$, $`n_0`$ | Preamble symbols, fixed synchronization symbols, first payload symbols | 8, 4.25, 8 |
+| $`c`$ | Symbols per coding group | 5 for CR 4/5 |
+| $`B_{\mathrm{w}}`$ | Bandwidth | 125 kHz |
+| $`T_{\mathrm{B}}(n,m,e)`$ | Airtime of a Beacon, $`T_{\mathrm{air}}(B(n,m,e),9)`$ | 0.636 s for one slot, 1.168 s at 237 B |
+| $`T_{\mathrm{D}}(s,L)`$ | Airtime of DATA with $`L`$ payload bytes, $`T_{\mathrm{air}}(49+L,s)`$ | 0.144 s to 0.862 s with 32 B |
+
+SF11 and SF12 stay outside the firmware. [Airtime engine](RF_PROFILES.md#airtime-engine)
+
 ### Schedule timing
+
+<img src="../research/figures/airtime.svg" alt="Time on air of the scheduled PHY against packet length for SF7 to SF10" width="60%">
 
 The planned start of the first slot is 340 ms after Beacon end. The slot
 length is $`\tau_i=T_{\mathrm{D}}(s_i,L_i)+140\ \mathrm{ms}`$, using the
@@ -135,14 +166,14 @@ with the largest acknowledgment and one tag echo. The transmit-time limit can
 lengthen the time between two sent frames, not their number.
 [Proof](../research/README.md#bound-on-the-wait)
 
-## Rotating schedule
+## Slot selection
 
 Adaptive Mode is the default. It fills the frame in this order:
 
 1. Clients waiting more than $`W`$ sent frames, longest wait first.
 2. Due probes of silent Clients. Silence requires at least two unanswered
    polls and two expected samples. A probe is due when time since the last
-   poll reaches 15% of the silence.
+   poll reaches 15 % of the silence.
 3. Positive index, largest first.
 4. Other Clients, longest wait first.
 
@@ -160,7 +191,7 @@ and SF rule.
 
 ## Adaptation and recovery
 
-### Loss-cause-aware ADR
+### SF rule
 
 DATA starts at SF9. The Gateway uses DATA SNR with EWMA gain 0.25 and
 thresholds −7.5, −10, −12.5 and −15 dB for SF7 through SF10. It subtracts a

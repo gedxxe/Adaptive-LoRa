@@ -164,4 +164,4 @@ belong to the owner.
 ### Limits of a 128-Client claim
 
 A paper can claim measured results only for the Clients that B4 measured, and
-modeled results for 128. [Sweep times](../en/SCHEDULED_LINK.md#rotating-schedule)
+modeled results for 128. [Capacity](../en/SCHEDULED_LINK.md#frame-capacity)

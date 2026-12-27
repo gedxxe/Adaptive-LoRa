@@ -124,24 +124,45 @@ with `profile_binding=legacy,warning=legacy_unbound_profile`.
 
 ## Schedulability and memory
 
-The payload ceiling affects the calendar. See [slot capacity](SCHEDULED_LINK.md#frame-capacity)
-and [admission](RF_PROFILES.md#schedule-feasibility). Check `SECURITY_MEMORY` for
-free heap, minimum heap and the loop stack low-water mark. These quantities
-are NOT MEASURED on boards for wire v8. [Build size limits](CI.md#what-each-check-does)
+Every buffer holds the 64 B DATA limit, so the payload ceiling changes no memory
+bound. A larger ceiling puts fewer Clients in a frame. The
+[capacity table](SCHEDULED_LINK.md#frame-capacity) uses 32 B.
+[Admission at start](RF_PROFILES.md#schedule-feasibility)
+
+<img src="../research/figures/firmware-memory.svg" alt="Internal SRAM, static data and flash of the default image, from the linker output" width="100%">
+
+The default image uses 50,912 B of static RAM and 458,840 B of flash.
+[Build](../../logs/build/iteration-089-build.log) The application allocates nothing on
+the heap in its hot paths. One static object of 29,536 B holds its buffers. The heap
+serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
+heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
+this release. The CI build fails when static RAM passes 61,440 B or the program passes
+524,288 B. [Size limits](CI.md#what-each-check-does)
 
 ## Effective configuration
 
-At boot and on `status`, read `CONFIG` for the loaded role, schema and
-settings, `RF_PROFILE` for RF checks, and `STATUS` for `protocol=8`.
-`SECURE_PROFILE` reports `schedule_version=5`, generation, session and
-session floor. `RF_CONFIG` reports `sf_policy=gateway_slot` on a Client,
-`DATA_SNR` or `FIXED_SF` on a Gateway, and `inactive` if configuration failed.
-Gateway `SCHEDULE_CONFIG` reports `period_us=15000000`, `max_group=32`,
-`registered_count`, `scheduler` and the worst packet airtimes.
+At boot and on `status` the firmware reports the values it runs with:
 
-`CONFIG` uses `scope=needs_rf_profile` if a saved role lacks a profile.
-Other configuration failures use `scope=inactive_defaults`. Read
-`validity` for the cause. See [airtime fields](RF_PROFILES.md#airtime-accounting).
+```text
+event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
+event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
+event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_slot
+event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=36000000,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
+```
+
+`sf_policy` is `gateway_slot` on a Client, `DATA_SNR` or `FIXED_SF` on a Gateway, and
+`inactive` while an error keeps the radio off. `STATUS` reports the release,
+`protocol=8` and the loop watchdog. `SECURE_PROFILE` reports `schedule_version=5`, the
+generation, the session and the session floor. The Gateway's `SCHEDULE_CONFIG` adds
+`period_us=15000000`, `max_group=32`, `registered_count`, `scheduler` and the longest
+packet airtimes. [Airtime accounting](RF_PROFILES.md#airtime-accounting) explains
+`AIRTIME`.
+
+A board in provisioning reports `scope=needs_rf_profile` for a record without a
+profile. For every other error it reports `scope=inactive_defaults` with the reason in
+`validity`. If the role record is missing or refused, the lines show the built-in
+defaults instead of the record. `RF_PROFILE` then reports `reason=rf_profile_missing`
+whatever the cause is, so read `validity`.
 
 ## Changing a setting
 
@@ -264,35 +285,102 @@ Both boards can use the same image. Selection runs on the Gateway.
 
 ### Firmware options
 
-| Macro | Default | Effect |
-|---|---|---|
-| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | Omitted | Defined: every DATA slot uses SF7. |
-| `ADAPTIVE_LORA_SECURE_APP_ONLY` | Omitted | Defined: default workload is application for schema 1 and console staging. |
-| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `1` | Set to `0` for breakpoint debugging. The default resets after 5 s without a loop pass. |
+| Macro | Values | Default | Effect | Serial status |
+|---|---|---|---|---|
+| `ADAPTIVE_LORA_ROTATION` | `0`, `1` | `0` | [Slot selection](SCHEDULED_LINK.md#slot-selection) on the Gateway: `0` Adaptive Mode, `1` Rotation Mode. The build `heltec_rotation` sets it. | `scheduler=adaptive` or `rotation` |
+| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | Every DATA slot uses SF7, as a baseline | `sf_policy=FIXED_SF` |
+| `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default workload for schema 1 records and console staging. The workload of a schema 2 or 3 record wins. | `workload=application`, `auto_sample=0` |
+| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
+
+Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
+Clients accept the slots of both modes. Both modes have host and model results only and
+are NOT MEASURED on air. [Results](../research/README.md)
 
 <a name="duty-cycle-pricing"></a>
 
-See [Beacon pacing](RF_PROFILES.md#airtime-accounting) for limited profiles.
+Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).
 
 ### Build an option image
 
+For Rotation Mode run `pio run -e heltec_rotation`, or select it in the VS Code
+environment picker. Use a separate build directory for each other option set. These
+sets, Rotation Mode and the default firmware are the firmware matrix in [CI](CI.md).
+
+| Build directory | `PLATFORMIO_BUILD_SRC_FLAGS` |
+|---|---|
+| `.pio/secure-app-build` | `-DADAPTIVE_LORA_SECURE_APP_ONLY=1` |
+| `.pio/secure-no-watchdog` | `-DADAPTIVE_LORA_LOOP_WATCHDOG=0` |
+| `.pio/secure-fixed-sf` | `-DADAPTIVE_LORA_FIXED_SF_COMPARISON=1` |
+
+In a POSIX shell:
+
 ```sh
-pio run -e heltec_wifi_lora_32_V3_secure
-pio run -e heltec_rotation
+PLATFORMIO_BUILD_DIR=.pio/secure-app-build PLATFORMIO_BUILD_SRC_FLAGS='-DADAPTIVE_LORA_SECURE_APP_ONLY=1' pio run -e heltec_wifi_lora_32_V3_secure
 ```
+
+In PowerShell, in a shell used only for this option set:
+
+```powershell
+$env:PLATFORMIO_BUILD_DIR = '.pio/secure-app-build'
+$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SECURE_APP_ONLY=1'
+pio run -e heltec_wifi_lora_32_V3_secure
+```
+
+To upload, keep the directory and the flags and add
+`-t upload --upload-port COMx` with the observed port. Give the installer
+the same artifacts, for example `--build-dir .pio/build/heltec_rotation`.
+Then send `status` and check the reported options.
+[Upload and provision](BENCH_RUNBOOK.md)
 
 ### Host options
 
-The native environment defines `ADAPTIVE_LORA_NATIVE_TEST=1`.
-Set `ADAPTIVE_LORA_MBEDTLS_DIR` to the Mbed TLS 3.6.6 source directory when
-using an external copy. [CI setup](CI.md#set-up-the-tools)
+| Name | Kind | Effect |
+|---|---|---|
+| `ADAPTIVE_LORA_NATIVE_TEST` | Macro set by `env:native` | Builds the production modules against the host fakes. Never set it for firmware. |
+| `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41 to 48, or one seed from 41 to 48 |
+| `ADAPTIVE_LORA_REPLAY_LOG` | Environment variable | Gateway log that `test_schedule_replay` repeats |
+| `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder. [CI setup](CI.md#set-up-the-tools) |
+
+Host tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example
+`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native -f test_wire_v8_pair`.
+[Verification matrix](../agents/VERIFY.md#verification-matrix)
 
 ## Module boundaries
 
-See the [repository map](../agents/REPO_MAP.md#firmware).
+```mermaid
+flowchart TD
+    entry["entry: src/main.cpp"] --> app["app: runtime, link, security, queue, storage adapter"]
+    app --> diagnostics["diagnostics: serial log, OLED"]
+    app --> radio["radio: driver, SX1262 adapter"]
+    app --> settings["settings: role record codec and validation"]
+    diagnostics --> radio
+    diagnostics --> settings
+    settings --> protocol["protocol: Beacon codec, calendar, slot selection, SF rule, payload types"]
+    diagnostics --> protocol
+    app --> protocol
+    protocol --> config["config: modulation, board profile, resource limits"]
+    radio --> config
+    settings --> config
+```
+
+Dependencies point down only. SDK and board headers stay in the adapters and
+the composition root.
+[`tools/test_architecture.py`](../../tools/test_architecture.py) checks these
+rules. [Repository map](../agents/REPO_MAP.md#firmware)
 
 ## Compile-time parameters
 
-The [wire reference](SCHEDULED_LINK.md#wire-format) defines the 15 s calendar,
-up to 32 slots, up to 128 registered Clients and the SF policy. The RF profile
-and board headers define the regional and board limits.
+| Parameter | Value | Source |
+|---|---|---|
+| Modulation | BW125, CR 4/5, preamble 8, explicit header, CRC, sync word 0x12 | `include/radio_config.h` |
+| Spreading factors | Beacon SF9, DATA SF7 to SF10 | `include/radio_config.h` |
+| Frame | 15 s, at most 32 slots, a 400 ms tail | `beacon_frame.h`, `multiclient_protocol.h` |
+| Radio guard and retune lead | 80 ms and 20 ms | `multiclient_protocol.h` |
+| Crypto allowances | 40 ms for DATA, 200 ms signing, 300 ms verification | `secure_wire.h` |
+| Hand-over to the application | 20 ms | `beacon_frame.h` |
+| Sizes | 28 B header, 237 B packet, 64 B payload | `project_config.h`, `secure_wire.h` |
+| Registry | Up to 128 Clients | `multiclient_protocol.h` |
+| Selection and SF rule | [Protocol](SCHEDULED_LINK.md#slot-selection) | `demand_schedule.h` |
+| Regional profiles | Table version 1, four profiles | `include/regional_profiles.h` |
+
+[Timing budget](RF_PROFILES.md#timing-budget)
