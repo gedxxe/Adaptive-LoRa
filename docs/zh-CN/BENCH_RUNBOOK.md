@@ -324,7 +324,7 @@ pio device monitor --port COMx --baud 115200
 | `CONFIG INVALID` | `CONFIG_INVALID` 中的原因。`delivery_store_unavailable` 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。其他原因见[启动错误表](CONFIGURATION.md#start-errors)。 |
 | `RADIO FAULT`、`RADIO_INIT` 的 `result=failed` | USB 供电、板卡型号。保留 `code` 值。 |
 | 网关记录 `V8_BEACON_TX` 的 `result=started`，客户端却一直显示 `SEARCH` | 频率和 `generation` 是否相同、天线、距离 |
-| `APP MISSING`、`APP UNKNOWN` 或 `SESS HOLD` | 按网关会话和 `frame_id` 比较两份日志。`V8_SLOT` 的 `outcome=silent` 表示网关没有收到有效 DATA。查客户端日志，确认它是否发送。为 `received` 时，下一个 Beacon 没有到达客户端。 |
+| `APP MISSING`、`APP UNKNOWN` 或 `SESS HOLD` | 按网关会话和 `frame_id` 比较两份日志。`V8_SLOT` 的 `outcome=silent` 表示网关没有收到有效 DATA。查客户端日志，确认它是否发送。为 `received` 时，网关已验证 DATA。再查 `app_result` 和 `client_ack`，区分应用拒收和未获确认。 |
 | `security_launch_late` / `radio_launch_late` | 错过了发送时隙：签名耗时过长 / 射频未就绪。不是无线丢失。保留日志，反复出现时停止。 |
 
 <a name="run-the-field-test"></a>
