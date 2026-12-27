@@ -1068,3 +1068,13 @@ With spans of 32 frames a Client in Rotation Mode had delivered 0.37 of its reco
 Fix: Rotation Mode keeps spans of at most 16 frames.
 
 Check: `gateway_freshness_follows_the_beacon_spacing` and the native suites in both modes.
+
+## ERR-232 — A full table loses against a shorter one that leaves samples out
+
+Severity MEDIUM. Slot selection. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+The report said that the first span with a slot for every known sample is taken. The code ended its search there, but then took the table with the largest number of slots for its squared length. With 128 Clients and no limit this could be a table of two frames that left samples out. Its Beacons took more time, and the queue grew. The error showed in the results figure of the second confirming run: at 5 % the data were 1.6 % older than at 2 %.
+
+Fix: A table that serves every known sample is always taken if its span has at most 8 frames. For longer spans the comparison stays, because it gives younger data there. In MODEL on development seeds the data are 10 % younger with weak links, 3 % with lost Beacons or power on and off, each with 128 Clients and no limit, and 3 % younger with 128 Clients at 5 %. No other cell at 1 % or more is older by more than 0.2 %.
+
+Check: `a_span_of_one_minute_serves_every_known_sample`. The study ran again with unused seeds.

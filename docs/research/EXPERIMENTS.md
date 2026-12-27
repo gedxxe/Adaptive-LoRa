@@ -27,13 +27,14 @@ g++ -std=c++17 -O2 -Iinclude -Isrc -o .pio/engine/span \
 python -m tools.v9_study .pio/engine/span --confirm --out .pio/v9-confirm --jobs 4
 ```
 
-The [metadata](../../logs/test/iteration-090-wire-v9-metadata.json) name the commit, the seeds 9700 to 9739, the compiler and the
+The [metadata](../../logs/test/iteration-090-wire-v9-metadata.json) name the commit, the seeds 9800 to 9839, the compiler and the
 hashes of the engine, the settings and the hypotheses. The [rows](../../logs/test/iteration-090-wire-v9-runs.csv.gz) hold each run, the
 [map](../../logs/test/iteration-090-wire-v9-map.csv) all ratios with intervals, and the
 [tuning](../../logs/test/iteration-090-wire-v9-tuning.csv.gz) every setting that was tried. The
 [exploration](../../logs/test/iteration-090-wire-v9-explore-map.csv) with seeds 1 to 20 is the map from which the hypotheses were written. The
 [first confirming run](../../logs/test/iteration-090-wire-v9-first-metadata.json) used seeds 9600 to 9639 at `c68729b` and baselines that were not tuned
-well enough ([ERR-229](../en/ERROR_LOG.md)). [Plan](../../tools/experiments/configs/STUDY_PLANS.md)
+well enough ([ERR-229](../en/ERROR_LOG.md)). The [second](../../logs/test/iteration-090-wire-v9-second-metadata.json) used seeds 9700 to 9739 at `e486901` and a
+fault in the choice of the span ([ERR-232](../en/ERROR_LOG.md)). [Plan](../../tools/experiments/configs/STUDY_PLANS.md)
 
 In the rows `age` is the mean normalized age of equation (4), `typical_age` the geometric mean over the Clients, `p95_client_age` the 95th percentile of the mean
 ages of the Clients, `delivery` the share of samples that arrived, and `client_tx_s_h` and `gateway_tx_s_h` the transmit time in seconds per hour.

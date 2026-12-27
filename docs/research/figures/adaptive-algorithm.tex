@@ -38,9 +38,9 @@
   \Line{0}{\For $\mathit{rep}=0,1$ and $F=2,\dots,16,18,\dots,32$\Do\quad(\textit{$\mathit{rep}=1$ only if no table served all})}
   \Line{1}{$c\gets$ largest size of a table with $\Delta k(T_{\mathrm B})\le F$\quad(\textit{airtime limit, (6)}); next $F$ if none}
   \Line{1}{$\mathcal S\gets\Call{Known}(F,c,\mathit{rep})$;\enspace$S\gets$ its slots}
-  \Line{1}{\If each due sample has a slot in time\Then take $\mathcal S$ and end the search}
   \Line{1}{keep $\mathcal S$ if $V=S/G^2$ is the largest so far\quad(\textit{equation (7), $G$: frames to the next Beacon})}
-  \Line{0}{also for $F=32$ with a full Beacon and a pause after the span, $G>F$}
+  \Line{1}{\If each due sample has a slot in time\Then end the search, and keep $\mathcal S$ if $F\le8$}
+  \Line{0}{if no table served all, also $F=32$ with a full Beacon and a pause after the span, $G>F$}
   \Line{0}{fill free places of $\mathcal S$ up to size $c$, each in the first frame with room:}
   \Line{1}{Clients without an announcement by falling $I_i$ (8), each once}
   \Line{1}{Clients with older records, in turn}

@@ -80,12 +80,16 @@ numeric setting tuple. Commit the winners in FROZEN_SETTINGS before confirmation
 The first confirming run (seeds 9600–9639, commit c68729b) used an ALOHA
 search that ranked runs of 6 h with a 20 s gap only. It dropped the best
 settings of some cells, and ALOHA was up to 23 % too old there (ERR-229).
-The second run has new settings, new seeds and a family for drifting links.
-The first results were known when its hypotheses were written.
+The second run (seeds 9700–9739, commit e486901) had new settings, new seeds
+and a family for drifting links. Its figure showed the adaptive schedule older
+at 5 % than at 2 % with 128 Clients: the code could prefer a short table that
+left known samples out (ERR-232). The third run has the corrected rule and new
+seeds. Settings of the baselines, cells, arms, tests and hypotheses are those
+of the second run. The earlier results were known.
 
 Exploration uses seeds 1–20, which overlap the tuning set. Benchmarking
 uses seeds 1 and 2 for the complete design and scales elapsed time by 20.
-Confirmation uses paired seeds 9700–9739 and requires `--confirm`. Keep
+Confirmation uses paired seeds 9800–9839 and requires `--confirm`. Keep
 held-out seeds out of every setting or hypothesis decision.
 
 ## Outcomes and hypotheses
@@ -146,7 +150,7 @@ from tools.v8_study import directional_p, pool_ratios, ratio_interval, read_row
 TUNE_SEEDS = range(1, 61)
 EXPLORE_SEEDS = range(1, 21)
 BENCHMARK_SEEDS = range(1, 3)
-HELD_OUT_SEEDS = range(9700, 9740)  # The first run used 9600 to 9639.
+HELD_OUT_SEEDS = range(9800, 9840)  # The first run used 9600 to 9639, the second 9700 to 9739.
 LIMITS = {"05": 5000, "07": 7000, "1": 10000, "2": 20000, "5": 50000,
           "10": 100000, "none": None}
 HOURS = 24
@@ -244,7 +248,7 @@ def design_id():
 # Calendar tuples are repeats, SF steps, newest-first, weight of the period.
 # ALOHA tuples are SF, delay bound (s), sends, gap (s), newest-first.
 FROZEN_SETTINGS = {
-    "design_sha256": "4ae5fc86c44fbe9cfbb40fcd375367bb5980ad1a17ca600f6616f53a9a69522b",
+    "design_sha256": "44c3e7ff800de8c5c2ce86cee35ad659b1b55cd7e837efa465adb1397f6db7d8",
     "seed_range": [1, 60],
     "settings": {
         "16-05": {"calendar": (2, 0, 0, 0.5), "even-calendar": (2, 0, 0, 0), "aloha": (9, 5, 4, 60, 0), "slotted": (9, 5, 4, 60, 0)},

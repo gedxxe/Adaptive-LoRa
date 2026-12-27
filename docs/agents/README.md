@@ -165,8 +165,8 @@ boards run the same image. A credential record selects the role.
 Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 32 frames (at most 16 in Rotation Mode), with a
 table of up to 64 entries and 128 table slots and the ACKs for the span before. Each Client with a record sends
 encrypted DATA at the SF listed for its slot, the newest record first. The free time of each frame holds open
-slots at SF9 for Clients without a slot. The Gateway chooses the shortest span that
-the airtime rules pay for and that serves the known samples. The Client accepts an ACK only for the matching
+slots at SF9 for Clients without a slot. Up to 8 frames the Gateway chooses the shortest span that
+the airtime rules pay for and that serves the known samples. Beyond that it compares slots with the squared length. The Client accepts an ACK only for the matching
 attempt and requires an echo while its boot is unconfirmed.
 
 ### The two modes

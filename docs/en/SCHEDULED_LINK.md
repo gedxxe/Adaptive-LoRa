@@ -189,9 +189,9 @@ between two Beacons, not their number. [Proof](../research/README.md#bound-on-th
 ## Slot selection
 
 Adaptive Mode is the default. Before each Beacon the Gateway builds a table for spans of 2, 3, ... 16, 18, ... 32 frames. For each it
-computes the largest table that its transmit-time limit pays for and places the slots. It takes the first span in which every known
-sample has a slot. If there is none, it builds the tables again and lets a Client with a known period repeat: $`k`$ is that period in
-frames, rounded up, and at least the spacing that the limit of the Client needs. Of all these tables it takes the one with the largest $`S/F^2`$, where
+computes the largest table that its transmit-time limit pays for and places the slots. The search ends at the first span in which every known
+sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with a known period repeat: $`k`$ is that period in
+frames, rounded up, and at least the spacing that the limit of the Client needs. In all other cases it takes from the tables that it built the one with the largest $`S/F^2`$, where
 $`S`$ is the number of slots for known samples and $`F`$ the number of frames to the next Beacon. For the longest span it also tries a larger Beacon with a pause after
 it. The order in a table is:
 

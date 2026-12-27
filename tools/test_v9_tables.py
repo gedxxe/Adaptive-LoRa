@@ -42,9 +42,10 @@ class V9TablesTest(unittest.TestCase):
                 self.assertIn(f"{passed} of {total} passed", claim["scope"])
                 self.assertEqual("SUPPORTED" if passed == total else "REFUTED", claim["status"])
 
-    def test_first_run_is_kept(self):
-        with (ARCHIVE / "iteration-090-wire-v9-first-hypotheses.csv").open(encoding="utf-8", newline="") as file:
-            self.assertEqual([True] * 77, [row["supported"] == "True" for row in csv.DictReader(file)])
+    def test_earlier_runs_are_kept(self):
+        for name, count in (("first", 77), ("second", 85)):
+            with self.subTest(run=name), (ARCHIVE / f"iteration-090-wire-v9-{name}-hypotheses.csv").open(encoding="utf-8", newline="") as file:
+                self.assertEqual([True] * count, [row["supported"] == "True" for row in csv.DictReader(file)])
 
 
 if __name__ == "__main__":

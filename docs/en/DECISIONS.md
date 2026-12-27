@@ -573,8 +573,9 @@ knows when its next samples come.
 - **Repeat.** An entry can now give a slot in every k-th frame until the span ends. The Gateway takes k from the learned period.
   One bit in the Beacon says whether the table has such entries, so a table without them is as short as before.
 - **Span.** It has up to 32 frames and 128 table slots. More than 16 frames help only below 1 %.
-- **Choice.** The Gateway first builds tables without repeats. The first span that serves every known sample is taken. If there is none, it also builds tables with
-  repeats and takes the one with the most slots for known samples per squared time to the next Beacon. The wait for a slot
+- **Choice.** The Gateway first builds tables without repeats. The search ends at the first span that serves every known sample. Up to 8 frames, one minute, this table is
+  taken (ERR-232). If no span serves all, the Gateway also builds tables with
+  repeats. Else it takes the table with the most slots for known samples per squared time to the next Beacon. The wait for a slot
   grows with F/S, and what goes wrong costs time in proportion to F.
 - **Attempts.** A Client sends each record at most once between two Beacons that it hears. Two older caps are gone: one attempt
   after a missed Beacon, and one open slot for each span with announced samples. They made the data up to 6 % older.

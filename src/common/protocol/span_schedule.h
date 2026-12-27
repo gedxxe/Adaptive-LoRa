@@ -17,6 +17,7 @@ constexpr uint32_t kFrameUs = 7500000;
 constexpr uint8_t kMinFrames = 2;    // At most one Beacon in 15 s.
 constexpr uint8_t kMaxFrames = 32;   // Longest span, 240 s.
 constexpr uint8_t kEveryLength = 16; // Longer spans have an even number of frames. That halves the search.
+constexpr uint8_t kShortSpan = 8;    // Up to one minute a table that serves every known sample is always taken.
 constexpr uint8_t kEntries = 64;     // Table entries of one Beacon.
 constexpr uint8_t kSlots = 128;      // Table slots of one span, with the repeats.
 constexpr uint8_t kFrameSlots = 32;  // Table slots of one frame.
@@ -122,8 +123,9 @@ public:
             length_[sf - phy::dataSf] = spanSlotUs({0, sf, ceiling_});
         }
         // With n slots in the F frames to the next Beacon a Client waits in proportion to F / n for a slot, and a loss
-        // costs in proportion to F. So the table with the largest n / F^2 is taken. A table without repeats that serves
-        // every known sample ends the search: a longer one adds only slots for later samples.
+        // costs in proportion to F. So the table with the largest n / F^2 is taken. A table that serves every known sample
+        // ends the search, because a longer one adds only slots for later samples. Within kShortSpan it also wins: a
+        // shorter table that leaves samples out has more Beacons and less time for DATA, and its queue would grow.
         struct Choice {
             uint8_t frames = 0;
             bool repeat = false, pause = false;
@@ -134,7 +136,7 @@ public:
             if (!known(table, frames, back, pause)) return;
             const auto gap = float(std::max<uint32_t>(frames, gap_(beaconAir(table.bits(), frames, back))));
             const float value = table.slots / (gap * gap);
-            if (!best.frames || value > best.value) best = {frames, repeat, pause, value};
+            if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value};
         };
         for (const bool repeat : {false, true}) {
             if (repeat && (table.complete || !rules_.repeat)) break;

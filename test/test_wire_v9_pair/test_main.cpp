@@ -363,6 +363,32 @@ void first_firmware_order_matches_shared_selection() {
     for (uint8_t i = 0; i < roster.n; ++i) TEST_ASSERT_EQUAL_UINT8(expected.entries[i].position, roster.entries[i].position);
 }
 
+// A frame holds three SF10 slots after the Beacon and four in each later frame. No transmit-time limit.
+void a_span_of_one_minute_serves_every_known_sample() {
+    const auto frames = [](uint16_t clients) {
+        demand_schedule::Client input[128];
+        uint32_t last[128]{};
+        for (uint16_t p = 0; p < clients; ++p) {
+            input[p].flags = demand_schedule::Client::kKnownDue | demand_schedule::Client::kPeriod;
+            input[p].nextDue = 100;
+            input[p].rate = 1.0f / 120;
+            input[p].lastPoll = 90;
+        }
+        const auto sf = [](uint8_t) { return uint8_t(10); };
+        span_schedule::Builder builder(input, last, clients, kDefaultPayloadCeiling, true, sf,
+                                       [](uint8_t) { return 1; }, [](uint8_t) { return false; }, [](uint32_t) { return 1; });
+        span_schedule::Table table;
+        builder.build(table, 100, 1, {});
+        TEST_ASSERT_EQUAL_UINT8(std::min<unsigned>(clients, 4 * table.frames - 1), table.n);
+        TEST_ASSERT_EQUAL(clients <= table.n, table.complete);
+        return table.frames;
+    };
+    TEST_ASSERT_EQUAL_UINT8(2, frames(7));
+    TEST_ASSERT_EQUAL_UINT8(6, frames(20));  // 7 slots in 2 frames have the larger n / F^2.
+    TEST_ASSERT_EQUAL_UINT8(8, frames(31));
+    TEST_ASSERT_EQUAL_UINT8(2, frames(32));  // Nine frames would be too long.
+}
+
 void rotation_checks_priority_past_the_first_omitted_client() {
     constexpr uint16_t population = 32;
     for (const bool due : {false, true}) {
@@ -815,6 +841,7 @@ int main() {
     RUN_TEST(simultaneous_new_boots_wait_for_omitted_echoes);
     RUN_TEST(first_firmware_order_matches_shared_selection);
     RUN_TEST(gateway_renews_epoch_before_frame_wrap);
+    RUN_TEST(a_span_of_one_minute_serves_every_known_sample);
     RUN_TEST(rotation_checks_priority_past_the_first_omitted_client);
     RUN_TEST(client_counts_failed_beacons_but_ignores_peer_data);
     RUN_TEST(search_and_display_follow_an_observed_beacon_pace);

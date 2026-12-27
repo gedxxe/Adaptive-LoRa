@@ -23,11 +23,11 @@ short readings from up to 128 boards, called Clients, over LoRa, a slow
 long-range radio. The Gateway is the same low-cost ESP32-S3 board as a Client. It
 has one radio, which either sends or receives, on one channel.
 
-The Gateway sends one signed Beacon on a 15 s grid, subject to its airtime budget. It says which Clients
-may send in this frame, when, and at which spreading factor (SF), and it
-acknowledges the readings of the frame before. Each Client answers with one
-encrypted packet that holds a reading and says when the next one will be ready.
-There are no other packets.
+The Gateway sends one signed Beacon and with it the slots of a *span* of 2 to 32 frames of
+7.5 s. The Beacon says which Clients may send, when, and at which spreading factor (SF), and it
+acknowledges every reading of the span before. Each Client answers with one encrypted packet
+that holds a reading and says when the next one will be ready. The end of each frame is open to
+Clients without a slot. There are no other packets.
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
@@ -40,91 +40,69 @@ recorded runs and the research report.
 
 ## What is new
 
-1. **An adaptive schedule that follows announced demand.** One byte in each packet
-   tells the Gateway when the next reading is ready and a slot will be useful. For Clients that cannot announce, it
-   learns the report rate. Silent Clients are probed ever more rarely, free slots go
-   to those that waited longest, and every Client gets a slot within a proven number
-   of sent frames.
-2. **An SF rule that corrects its own thresholds.** It brings outer-loop link adaptation,
-   a standard method of cellular networks, to the SF of LoRa slots. It counts only
-   unanswered polls followed by DATA from the same boot, and takes a larger step when
-   the frame has spare time.
-3. **Point-to-multipoint TDMA with one ordinary half-duplex radio**, up to 128 Clients
-   and no concentrator. Slots, SFs and acknowledgments share one signed Beacon. With
-   32 B readings a frame serves up to 32 Clients at SF7 or SF8, 21 at SF9 and 13 at
-   SF10 (calculated). The earlier format of this project served 3, 2, 2 and 1.
-4. **A way from the model to a trial.** Firmware and model share the code for sizes,
-   calendar, selection and SF, and the log of a Gateway can be replayed on a host. The
-   planned comparison includes the cases in which the design does not win. The test
-   with two boards and the industrial trial are still to be done.
+1. **A TDMA schedule whose length follows the transmit-time limit.** Many regions let a radio send
+   only a small share of the time. Before each Beacon the Gateway computes the shortest span that its
+   limit pays for and that has a slot for every reading that it knows to be due. If no span has
+   that many, entries of the table repeat. The due times come from one byte in each packet.
+   Every Client gets a slot within a proven number of Beacons.
+2. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
+   wait, and gives a lower bound on the age of the data that no schedule can beat. Without a limit or at 1 % the design is 5 to 10 %
+   above it (`MODEL`).
+3. **When feedback pays.** A map over limit and number of Clients shows where a schedule with acknowledgments has
+   younger data than a calendar or ALOHA without them, and where it does not.
+4. **Point-to-multipoint TDMA with one ordinary half-duplex radio**, up to 128 Clients and no concentrator. Firmware
+   and model share the code for sizes, slot tables, SF and airtime, and the log of a Gateway can be replayed on a host.
+   The test with two boards and the industrial trial are still to be done.
 
 The parts are known one by one, for example TDMA with one LoRa radio
-([Ngo et al., 2026](https://doi.org/10.3390/s26144381)), an adaptive SF in such a
-network ([Coutinho et al., 2023](https://doi.org/10.3390/fi15080273)), a slot map from
-the reported state of the nodes
-([Hashim et al., 2026](https://doi.org/10.22247/ijcna/2026/07)) and group
+([Ngo et al., 2026](https://doi.org/10.3390/s26144381)), all slots of a node in one reply
+([Haxhibeqiri et al., 2019](https://doi.org/10.1109/JIOT.2018.2878942)), grants that repeat
+([Jiang et al., 2007](https://doi.org/10.1109/WICOM.2007.710)) and group
 acknowledgments ([LoRaHART, 2025](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)).
-In a targeted search, which was not a systematic review, we found no work that
-joins them.
+In a targeted search, which was not a systematic review, we found no LoRa network that computes the span of each Beacon from the airtime
+that is left and from announced readings.
 [Comparison with the closest works](docs/research/README.md#what-is-new)
 
 ## Frame
 
-![One frame of the earlier format with 3 Clients and one of wire v8 with 28 Clients, to scale](docs/research/figures/adaptive-frame.svg)
+![Spans and frames of wire v9 to scale](docs/research/figures/adaptive-frame.svg)
 
-A reading that gets lost is not repeated in the same frame. The Client keeps it
-until a Beacon acknowledges it, and gets a slot in a later frame, usually the next.
-Under a transmit-time limit of 1 % the Gateway spaces its Beacons. One 32-slot
-Beacon every 105 s gives a long-run rate of about 1,097 slots per hour.
+A reading that gets lost is not repeated in the same span. The Client keeps it until a Beacon acknowledges it.
+With 32 B readings a frame holds up to 14, 10, 7 or 4 slots at SF7 to SF10 (calculated).
 [Protocol](docs/en/SCHEDULED_LINK.md)
 
 ## Main result
 
 Age is the time since the newest received reading was taken, divided by the
 reporting period of the Client. In steady operation 0.5 is the lowest possible mean for
-periodic readings. The [plan](tools/v8_study.py) of the study was committed before the run:
-26 scenarios, 40 seeds, six hypotheses (`MODEL`).
+periodic readings. The [plan](tools/v9_study.py) of the study was committed before the run:
+77 cells, 40 seeds, 85 comparisons in 7 hypotheses (`MODEL`).
 
-![Mean age of four designs in 15 scenarios](docs/research/figures/adaptive-results.svg)
+![Age ratio of the adaptive schedule to four designs against the limit](docs/research/figures/adaptive-results.svg)
 
-| Clients, scenario | Adaptive | Fixed TDMA | ALOHA | Younger wire v7 |
-|---|---:|---:|---:|---:|
-| 16, all on | 0.536 | 0.543 | 0.656 | 0.776 |
-| 128, all on | 0.553 | 0.698 | 1.24 | 2.49 |
-| 64, on and off | 0.783 | 0.897 | 1.06 | 2.59 |
-| 64, random reports | 1.37 | 1.41 | 1.55 | 3.05 |
-| 16, 1 %, all on | 0.749 | 0.597 | 0.647 | 9.28 |
-| 128, 1 %, all on | 1.08 | 0.717 | 1.24 | 51.6 |
+The table gives the age with the adaptive schedule divided by the age with the other design, for each transmit-time limit. Below 1 the adaptive
+schedule has the younger data. Bold values show where the other design is better.
 
-Fixed TDMA and ALOHA have their best setting for each scenario, Adaptive Mode has one
-setting for all.
+| Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Calendar, 16 | **1.02** | **1.01** | 1.00 | 0.99 | 0.98 | 0.98 | 0.98 |
+| Calendar, 64 | **1.01** | 1.00 | 0.98 | 0.97 | 0.96 | 0.96 | 0.96 |
+| Calendar, 128 | **1.16** | 0.95 | 0.92 | 0.90 | 0.92 | 0.90 | 0.90 |
+| Better form of ALOHA, 16 | 0.95 | 0.97 | 1.00 | 0.97 | 0.98 | 0.98 | 0.97 |
+| Better form of ALOHA, 64 | 0.78 | 0.81 | 0.81 | 0.79 | 0.78 | 0.78 | 0.78 |
+| Better form of ALOHA, 128 | 0.78 | 0.66 | 0.65 | 0.63 | 0.64 | 0.62 | 0.62 |
 
-- **Against the earlier format**, in the better of its two modes, the data are younger
-  in all 26 scenarios, by a factor of 1.43 to 11.7 with 16 Clients and 2.20 to 53.1 with
-  64 or 128. Both 95 % lower bounds reach 3 in 20 scenarios. The comparison with wire-v8
-  Rotation points to the frame and Beacon pacing. The SF rule also changed. In seconds it is
-  smaller, for example 871 to 431 s with 64 Clients that go on and off.
-- **Without a transmit-time limit** the data are younger than with both simple methods in 19
-  of 20 scenarios. A fixed calendar that knows the links is 1.01 to 1.26 times as old, and
-  3.18 and 4.31 times with 128 Clients and a queue of eight records. ALOHA is 1.13 to 2.24
-  times as old. With drifting links both comparisons are inconclusive, and in a check with
-  40 other seeds both methods were younger.
-- **It does not win** at a limit of 1 %. The fixed calendar is younger in all six scenarios,
-  at 0.67 to 0.89 times the age, mostly because it can use slots between sync Beacons. ALOHA
-  is younger in four of the six, at 0.86 to 0.99 times. With 128 Clients all on the calendar
-  delivers 78.9 % of the records, ALOHA 61.8 % and Adaptive Mode 43.6 %. The calendar needs
-  known links and a fixed set of Clients. The Clients of ALOHA transmit 2.0 to 3.5 times as
-  long. Neither confirms anything. Of the six hypotheses three were supported and three were
-  refuted (two on fixed TDMA, one on ALOHA).
-- **The parts.** Without Beacon pacing, age at 1 % is 3.14 to 6.97 times as high.
-  Without the hint, age is 7.9 to 31.4 % higher in the 64- and 128-Client
-  periodic scenarios with the newest-record queue, and 3.09 to 5.56 times as
-  high with an eight-record queue. With the learned rate alone, Adaptive Mode is older
-  than Rotation Mode in 9 of 26 scenarios and younger in 14. The SF rule costs age against
-  a fixed SF chosen from the known link in 23 of 26 scenarios, mostly less than 2 %, and helps with drifting links. With thresholds 4 dB too low, disabling
-  correction makes data 9.3 % older. With exact thresholds, enabling it
-  costs up to 10.3 % in age. The pooled without/with ratio is 1.05 in the
-  two threshold-error scenarios and 0.99 across all 26.
+The other designs have their best setting for each cell, the adaptive schedule has one for all. The calendar also knows all links and
+reporting periods, which the adaptive schedule has to learn.
+
+- **It wins** with 64 or 128 Clients and a limit of 1 % or more: 2 to 10 % younger than the calendar, and 19 to 38 % younger than the better form of ALOHA.
+  Its Clients transmit 0.21 to 0.73 times as long as those of the calendar, and each record is confirmed.
+- **It is even** with 16 Clients, within 2 % of the calendar.
+- **It does not win** at 0.5 %, where the calendar is 1 % younger with 64 Clients and 16 % with 128, with readings at random times (1 to 25 %), and in the
+  mean with links that drift out of range (ratio 1.17 to 1.72).
+- **The parts.** Without the announced times the data are 21 % older. Repeats give 14 to 12 % with 128 Clients at 0.7 and 0.5 % and nothing at 1 % or more.
+  Without the open part, random readings are 1.5 times as old. The order of the slots hardly matters.
+- **Against the earlier format**, wire v8, the ratio is 0.20 to 0.98.
 
 [All results](docs/research/README.md#9-results)
 
@@ -139,9 +117,10 @@ differs.
 
 | | Adaptive Mode (default) | Rotation Mode |
 |---|---|---|
-| Next Clients | Overdue, then probes of silent Clients, then those with a sample by expected gain, then the longest wait | The next ones in the list |
+| Next Clients | Those that waited for more than 16 Beacons, then those with a known sample by expected gain, then probes and the longest wait | The next ones in the list |
+| Span | 2 to 32 frames, entries can repeat | 2 to 16 frames, one slot for each Client |
 | Uses the announced sample time | Yes | No |
-| A Client does not fit in the frame | Try the next one | Close the frame |
+| A slot does not fit in the frame | Try a later frame, then the next Client | Use the next frame |
 | A Client stays silent | Rarer probes | One slot in each pass |
 | Use it for | Normal operation | Baseline of a comparison |
 | Build | `heltec_wifi_lora_32_V3_secure` | `heltec_rotation` |
@@ -151,9 +130,9 @@ differs.
 [Symbols and derivation](docs/research/README.md#5-adaptive-schedule) ·
 [LaTeX source](docs/research/figures/adaptive-algorithm.tex)
 
-<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Space the Beacons, rank the Clients, fill the frame, send the Beacon and learn from each slot." width="560">
+<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Rank the Clients, build the tables of all affordable spans, choose one, send the Beacon and learn from each slot." width="560">
 
-<img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgment, wait for the slot, encrypt the record at the head of the queue and send it." width="560">
+<img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgments, use the own slots or an open one, and send the newest record first." width="560">
 
 <img src="docs/research/figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, correct the thresholds from unanswered polls and choose the lowest SF that the corrected SNR allows." width="560">
 
@@ -176,7 +155,7 @@ No board is needed to repeat the results. This command prints the tables of the
 report from the recorded runs:
 
 ```sh
-python -m tools.v8_tables
+python -m tools.v9_tables
 ```
 
 [All commands](docs/research/EXPERIMENTS.md)

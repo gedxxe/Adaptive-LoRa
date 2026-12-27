@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `9` |
 | Schedule revision | `6` |
 | Last iteration | 090 |
-| Last error entry | ERR-231 |
+| Last error entry | ERR-232 |
 | Last decision | ADR-118 |
-| Next numbers | Iteration 091, ERR-232, ADR-119 |
+| Next numbers | Iteration 091, ERR-233, ADR-119 |
 | Work on boards | Owner |
 <!-- state:end -->
 

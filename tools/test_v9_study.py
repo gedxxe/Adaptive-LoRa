@@ -23,7 +23,7 @@ class StudyDesign(unittest.TestCase):
 
     def test_seed_ranges(self):
         self.assertEqual(list(study.seeds_for("benchmark")), [1, 2])
-        self.assertEqual(study.seeds_for("confirm"), range(9700, 9740))
+        self.assertEqual(study.seeds_for("confirm"), range(9800, 9840))
         self.assertTrue(set(study.HELD_OUT_SEEDS).isdisjoint(study.TUNE_SEEDS))
         self.assertTrue(set(study.EXPLORE_SEEDS).issubset(study.TUNE_SEEDS))
         self.assertEqual(study.seeds_for("explore", 18, 3), range(18, 21))
