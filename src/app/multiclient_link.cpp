@@ -279,7 +279,7 @@ void MulticlientLink::snapshotFeedback(uint8_t maxEchoes, uint8_t* order, uint8_
 }
 
 void MulticlientLink::selectRoster(BeaconIdentity next) {
-    beacon_ = {};
+    beacon_ = v9::Beacon();
     beacon_.ceiling = ceiling_;
     if (feedback_.frame && next.frame - feedback_.frame <= UINT8_MAX) {
         beacon_.ackBack = uint8_t(next.frame - feedback_.frame);

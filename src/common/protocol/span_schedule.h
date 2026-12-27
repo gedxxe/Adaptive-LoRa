@@ -2,6 +2,7 @@
 #pragma once
 
 #include "demand_schedule.h"
+#include <iterator>
 
 // Wire v9: one Beacon gives the slots of a span, the frames until the next Beacon. A frame is 7.5 s and a
 // span has 2 to 16 of them. The Gateway takes the shortest span that its own transmit-time limit allows and
@@ -91,7 +92,7 @@ public:
           backlog_(backlog), gap_(gap), rules_(rules) {}
 
     void build(Table& table, uint32_t frame, uint16_t turn, Feedback back) {
-        table = {};
+        table = Table();
         frame_ = frame;
         turn_ = turn;
         uint32_t best = 0, bestSlots = 0;
