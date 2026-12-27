@@ -263,7 +263,7 @@ class ConsistencyTests(unittest.TestCase):
         self.assertFalse([e for e in failures if "0.0.2" in e])
 
     def test_documented_defaults_are_those_of_the_firmware(self):
-        self.mutate("docs/en/CONFIGURATION.md", "| B | 1–64 | 32 |", "| B | 1–64 | 48 |")
+        self.mutate("docs/en/CONFIGURATION.md", "| B | 7–64 | 32 |", "| B | 7–64 | 48 |")
         self.mutate("docs/zh-CN/CONFIGURATION.md", "载荷上限，默认 32", "载荷上限，默认 48")
         self.mutate("tools/model_multiclient.py", "TEST_PAYLOAD = 32", "TEST_PAYLOAD = 48")
         self.expect("docs/en/CONFIGURATION.md: the default of payload-bytes is 32, not 48",
