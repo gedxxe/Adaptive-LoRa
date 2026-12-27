@@ -65,10 +65,17 @@ Every board of a network must agree, so this needs an ADR and a new
 `kScheduleVersion`.
 
 1. The constant in `src/common/protocol/beacon_frame.h` or its PHY and crypto inputs. Most others derive from it.
-2. Checker pins, slot tables, `tools/model_beacon_frame.py` and scorer launch limits.
-3. `SCHEDULED_LINK.md` and `CONFIGURATION.md` in both languages, RF budget,
-   [P3 limits](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing) and
-   `tools/test_selector_port.py`.
+   The slot guard is `kDataSlotGuardUs`: change one of its parts. `kSlotGuardUs` is
+   the guard of wire v7. It still sets the hold after a restart and, by half, the
+   80 ms receive window of `receiveWindow()`, not the slot length. An input in
+   `multiclient_protocol.h` or `secure_wire.h` also changes the wire-v7 baseline of the model.
+2. Checker pins, `tools/model_beacon_frame.py` with its test and the scorer launch
+   limits. Then correct what the checker names until it passes.
+3. By hand, because the checker does not read each part of a sum: the timing text of
+   `SCHEDULED_LINK.md`, `CONFIGURATION.md` and `RF_PROFILES.md` in both languages, equation 2 and the
+   example frame of the [report](../research/README.md),
+   [P3 limits](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing), B3 in
+   [STATE](STATE.md) and TD12 in [ASSURANCE](../en/ASSURANCE.md#known-gaps).
 4. Steps 4 and 5 above. Recorded model runs keep the old calendar.
 
 ### Add a selection rule to the model
