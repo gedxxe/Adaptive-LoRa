@@ -20,10 +20,9 @@ int16_t eirpDdbm(const regulatory::Installation& site, const phy::RfSettings& rf
 }
 
 uint32_t longestPacketUs() {
-    // The largest envelope is control at the control SF; the largest DATA
-    // packet is header, prefix, 64 B and tag at the highest DATA SF.
+    // The largest DATA packet is header, boot number, hint, 64 B and tag.
     const auto control = lora::timeOnAirUs(phy::params(phy::controlSf), kRadioPacketLimit);
-    const auto data = lora::timeOnAirUs(phy::params(phy::maxDataSf), kMaxFrameSize + secure::tagBytes);
+    const auto data = lora::timeOnAirUs(phy::params(phy::maxDataSf), kMaxFrameSize + 1 + secure::tagBytes);
     return static_cast<uint32_t>(control > data ? control : data);
 }
 

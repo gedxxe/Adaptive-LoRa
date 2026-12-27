@@ -13,7 +13,7 @@ namespace adaptive_lora {
 enum class SubmitResult { QUEUED, BUSY, TOO_LARGE, INVALID_BYTES, INACTIVE, QUEUE_FULL, STORE_FAILED };
 
 // Client outcome of one submitted sample (docs/en/SCHEDULED_LINK.md#integration).
-// ACCEPTED means the Gateway's signed ACK bitmap marked the DATA: the
+// ACCEPTED means the signed ACK bits of a Beacon marked the DATA: the
 // Gateway application accepted it. It never means durable storage unless
 // the Gateway application refuses everything it has not persisted.
 enum class PayloadResult { NONE, ACCEPTED, MISSING, UNKNOWN, NOT_ADMITTED };
@@ -27,7 +27,7 @@ enum class SinkResult : uint8_t { REFUSED, ACCEPTED, PERSISTED, DUPLICATE };
 
 // The delivery stages that the firmware reports separately. Each stage
 // implies the ones before it. RADIO is a received packet of the expected
-// shape, AUTHENTICATED a packet that passed the v7 envelope checks,
+// shape, AUTHENTICATED a packet that passed the checks of secure_link.cpp,
 // APPLICATION a payload the Gateway application accepted (the ACK), and
 // DURABLE a payload the application reported as persisted.
 enum class DeliveryStage : uint8_t { RADIO, AUTHENTICATED, APPLICATION, DURABLE };

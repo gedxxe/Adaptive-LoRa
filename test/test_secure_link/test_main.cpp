@@ -581,7 +581,8 @@ void stationary_128_client_registry_reaches_every_client() {
 }
 
 #if defined(ADAPTIVE_LORA_LONG_SOAK)
-// Opt-in ERR-095 evidence: the stationary case over seeds 41-48 and both modes, printed per SF floor as clients/waiting/latest first-delivery frame.
+// Opt-in ERR-095 evidence: the stationary case over seeds 41-48 and both modes,
+// printed per SF floor as clients/waiting/latest first-delivery frame.
 // ADAPTIVE_LORA_LONG_SOAK=1 runs every seed, a value from 41 to 48 runs that
 // seed alone so the sweep can be split across processes. The opt-in build
 // runs only this case.
@@ -600,47 +601,6 @@ void long_stationary_sweep_reaches_every_client() {
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0, waiting, "A Client never delivered");
 }
 #endif
-
-// Wire v7 integration cases superseded by v8. Pure v7 model tests remain.
-// secure_exchange_and_retry_reuse_ciphertext: Replaced by v8 nonce/round-trip and lost-ACK tests. DATA is freshly sealed on a later frame.
-// gateway_without_airtime_defers_the_beacon: Ported to runtime duty-window and pair admission checks.
-// asymmetric_loss_keeps_other_client_and_never_invents_an_ack: Ported to v8 randomized soak with a per-sample ACK oracle.
-// client_without_airtime_withholds_its_request: Request removed. Ported to DATA admission in the wire-v8 pair suite.
-// measured_signing_delay_allows_signed_control_and_retries: Beacon is the sole signed control. Covered by the staged Beacon deadline test.
-// signed_retry_grant_recovers_from_failed_primary_launch: Retry Grant removed. Later opportunities are checked by recovery tests.
-// signed_second_bitmap_is_applied_on_the_first_poll_after_a_stall: Second bitmap removed. Lost Beacon feedback is checked by pair tests.
-// secure_continuous_reports_resume_after_beacon_blackout: Ported to fault injection and restart soak.
-// eight_secure_clients_continue_through_grant_and_bitmap_loss: Grant removed. Soak keeps control and DATA loss.
-// altered_beacon_request_grant_ack_and_data_are_rejected: Ported to the v8 authenticated envelope and fuzz tests.
-// default_secure_client_requests_32_bytes_without_serial_input: Request removed. Ported to the runtime synthetic sampler test.
-// gateway_grant_failures_keep_an_active_clients_sf_trial: Grant and v7 ADR trial removed. Shared DATA SNR policy is checked separately.
-// missed_sf10_grant_keeps_a_fresh_sessions_trial: Grant and v7 ADR trial removed.
-// first_data_sf_follows_the_request_start_option: Request-SF option removed. Shared link policy chooses DATA SF.
-// sf10_client_keeps_its_requests_when_sf9_stops_reaching_the_gateway: Request removed. Mixed SF soak requires SF10 delivery.
-// client_beyond_sf9_uplink_joins_through_an_sf10_request_slot: Request removed. Mixed SF soak requires SF10 delivery.
-// fresh_client_heard_in_a_boosted_slot_skips_the_climb: Request boost removed. Shared link policy learns from DATA.
-// idle_client_with_a_strong_request_keeps_its_sf: Request removed. Empty clients stay silent.
-// missed_beacon_launch_does_not_spend_request_hold: Request hold removed. Gateway timing still skips missed lattice points.
-// only_on_time_beacon_completions_age_a_silent_position: Ported to the shared calendar and soak checks.
-// returning_client_resumes_its_confirmed_sf_after_an_outage: Confirmed v7 ADR state removed. Outages are checked by v8 soak.
-// strong_client_keeps_sf7_after_a_lost_first_grant: Grant removed. DATA SNR field controls SF.
-// fresh_client_with_a_thin_margin_climbs_after_one_miss: One-miss policy removed. Shared outer loop and probing are used.
-// gateway_stall_across_a_primary_slot_does_not_train_adr: In-frame primary removed. Slot readiness guards proven losses.
-// lower_sf_trial_expires_without_a_receipt: Trial and later receipt removed under the shared DATA SNR policy.
-// missed_beacon_launch_does_not_age_an_sf_trial: v7 ADR trial removed.
-// outage_during_a_downshift_trial_returns_to_the_previous_sf: v7 ADR trial and rollback removed.
-// secure_display_distinguishes_beacon_sync_and_exchange_age: Ported to display tests for Beacon sync and DATA feedback.
-// old_grant_cannot_activate_a_restarted_client: Grant removed. Ported to replayed Beacon pair test.
-// wire_shape_and_gateway_restart_reject_old_requests: Request removed. DATA context and epoch checked in v8 security tests.
-// data_rejects_each_altered_byte_and_all_short_lengths: Ported to the v8 fuzz suite.
-// restored_credentials_negotiate_fresh_keys_after_both_reboot: Ported to boot persistence and session renewal tests.
-// tentative_epoch_does_not_clear_confirmed_delivery: Ported to replayed Beacon pair and last-TX tuple checks.
-// wrong_and_revoked_client_credentials_are_rejected: Moved to wire-v8 security tests.
-// last_registered_client_waits_and_delivers_on_its_group: Ported to the full-registry v8 soak.
-// missed_crypto_deadline_does_not_start_radio_tx: Preserved by Beacon preparation and radio deadline tests.
-// capacity_accounts_for_each_secure_frame_and_guard: Ported to shared Beacon calendar tests.
-// single_client_closed_form_matches_reservation: Pure v7 reservation remains covered by baseline tests.
-// secure_reservation_matches_the_published_model: Pure v7 reservation remains covered by baseline tests.
 
 void setUp() { Serial.output.clear(); }
 void tearDown() {}

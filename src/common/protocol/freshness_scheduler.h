@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
+// Model baseline of wire v7. The firmware does not include this file (ADR-111,
+// ADR-112). The current rule is in demand_schedule.h.
+//
 // Gateway group selection policies behind one interface (ADR-075). The
 // rotation of Rotation::select stays the reproducible baseline. The
 // freshness policy ranks registry positions by the expected reduction of

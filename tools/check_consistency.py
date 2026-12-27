@@ -63,13 +63,13 @@ APPROVED_SETTINGS = {
                                 "maxTxPowerDbm": "22", "txPowerAllowanceDdb": "10"},
     "src/common/config/device_config.h": {"networkId": "1", "gatewayId": "1", "nodeId": "2",
                                           "helloIntervalMs": "kDefaultHelloIntervalMs"},
-    "src/common/protocol/multiclient_protocol.h": {"kScheduleVersion": "4", "kMaxClients": "8", "kAttempts": "4",
+    "src/common/protocol/multiclient_protocol.h": {"kWireVersion": "7", "kScheduleVersion": "4", "kMaxClients": "8", "kAttempts": "4",
                                                   "kRetrySlots": "4", "kAdaptivePeriodUs": str(FRAME_US),
                                                   "kAdaptiveTailUs": "300000", "kRadioGuardUs": "80000",
                                                   "kPopulationLimit": "128"},
     "src/common/protocol/beacon_frame.h": {"kWireVersion": "8", "kScheduleVersion": "5", "kMaxSlots": "32",
                                           "kMaxEchoes": "6", "kTailUs": "400000", "kSinkBudgetUs": "20000"},
-    "src/common/protocol/secure_wire.h": {"wireVersion": "7", "cryptoTxBudgetUs": "40000",
+    "src/common/protocol/secure_wire.h": {"cryptoTxBudgetUs": "40000",
                                          "signingBudgetUs": "200000", "verificationBudgetUs": "300000"},
 }
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"

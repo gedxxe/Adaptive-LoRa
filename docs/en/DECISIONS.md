@@ -468,8 +468,10 @@ table. The boot number is now a stored counter, and a Client checks the
 acknowledgment against its last transmission. Accepted price: a Client sends its first DATA of a boot
 without proof that a live Gateway is present. Growing pauses limit it.
 
-Wire v7 is removed from the firmware. The experiment engine keeps its model as
-the baseline of the study. [Protocol](SCHEDULED_LINK.md) ·
+No firmware code calls wire v7. Its packet format, group selection and SF rule
+stay in the source as the baseline that the experiment engine compiles, because the
+recorded study plans name these files. The consistency check refuses a firmware
+file that includes them. [Protocol](SCHEDULED_LINK.md) ·
 [Threat model](THREAT_MODEL.md)
 
 ## ADR-112 — Adaptive Mode replaces Freshness Mode and becomes the default

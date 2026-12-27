@@ -190,8 +190,8 @@ class ReleaseManifestTests(unittest.TestCase):
     def test_versions_come_from_the_source(self):
         facts = release_manifest.versions(ROOT)
         self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), facts["firmware"])
-        self.assertEqual(7, facts["wire_version"])
-        self.assertEqual(4, facts["schedule_version"])
+        self.assertEqual(8, facts["wire_version"])
+        self.assertEqual(5, facts["schedule_version"])
         self.assertEqual(3, facts["role_record_schema"])
         self.assertEqual("alora_nvs", facts["nvs_partition"])
 

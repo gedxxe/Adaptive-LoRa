@@ -62,8 +62,8 @@ def versions(root):
     """Return the firmware, wire, schedule and configuration facts from the source."""
     return {
         "firmware": source_value(root, "include/project_config.h", r'kFirmwareVersion\[\] = "([^"]+)"'),
-        "wire_version": int(source_value(root, "src/common/protocol/secure_wire.h", r"wireVersion = (\d+);")),
-        "schedule_version": int(source_value(root, "src/common/protocol/multiclient_protocol.h",
+        "wire_version": int(source_value(root, "src/common/protocol/beacon_frame.h", r"kWireVersion = (\d+);")),
+        "schedule_version": int(source_value(root, "src/common/protocol/beacon_frame.h",
                                              r"kScheduleVersion = (\d+);")),
         "role_record_schema": int(source_value(root, "include/project_config.h", r"kConfigSchema = (\d+);")),
         "role_record_schemas_read": [1, 2, 3],

@@ -5,8 +5,12 @@
 #include "regional_profiles.h"
 #include "secure_wire.h"
 
+// Two things in one file. The firmware takes the time budgets, SF set, registry
+// functions and airtime functions from here. The rest is the packet format of wire v7:
+// Request, Grant, bitmaps, retry rounds and Rotation. The experiment engine keeps it as
+// the baseline of the study, and no firmware code calls it (ADR-111).
 namespace adaptive_lora::multiclient {
-constexpr uint8_t kWireVersion = secure::wireVersion;
+constexpr uint8_t kWireVersion = 7;
 constexpr uint16_t kScheduleVersion = 4;
 // A versioned application contract authenticated in the existing header.
 // Zero retains the legacy payload mode.
