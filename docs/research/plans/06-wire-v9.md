@@ -85,11 +85,11 @@ mean difference to zero. Apply Holm correction within each family at 0.05.
 A family prediction holds only if every listed comparison passes its
 adjusted test. Other ratios describe the map.
 
-- H1, calendar crossover. v9 is older in 64-05 and 128-07. v9 is younger in
+- Hypothesis 6.1, calendar crossover. v9 is older in 64-05 and 128-07. v9 is younger in
   64-2 and 128-2.
-- H2, random access. v9 is older than pure ALOHA in 64-05. v9 is younger than
+- Hypothesis 6.2, random access. v9 is older than pure ALOHA in 64-05. v9 is younger than
   both pure and slotted ALOHA in 128-none.
-- H3, scheduled controls. v9 is younger than v8 in 64-1, than v9 without
+- Hypothesis 6.3, scheduled controls. v9 is younger than v8 in 64-1, than v9 without
   open access in 128-07, and than v9 with a fixed span in 16-2.
 
 ## Reproduction

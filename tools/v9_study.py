@@ -62,11 +62,11 @@ ARMS = {
 }
 BASELINES = ("calendar", "aloha", "slotted")
 HYPOTHESES = {
-    "H1": (("64-05", "calendar", True), ("128-07", "calendar", True),
+    "6.1": (("64-05", "calendar", True), ("128-07", "calendar", True),
            ("64-2", "calendar", False), ("128-2", "calendar", False)),
-    "H2": (("64-05", "aloha", True), ("128-none", "aloha", False),
+    "6.2": (("64-05", "aloha", True), ("128-none", "aloha", False),
            ("128-none", "slotted", False)),
-    "H3": (("64-1", "v8", False), ("128-07", "no-open", False),
+    "6.3": (("64-1", "v8", False), ("128-07", "no-open", False),
            ("16-2", "fixed-span", False)),
 }
 FIELDS = {
@@ -234,8 +234,8 @@ def main():
     parser.add_argument("--seed-start", type=int)
     parser.add_argument("--seed-count", type=int)
     modes = parser.add_mutually_exclusive_group(required=True)
-    for mode in ("tune", "benchmark", "explore", "confirm"):
-        modes.add_argument(f"--{mode}", dest="mode", action="store_const", const=mode)
+    for flag in ("--tune", "--benchmark", "--explore", "--confirm"):
+        modes.add_argument(flag, dest="mode", action="store_const", const=flag[2:])
     args = parser.parse_args()
     if args.mode == "tune":
         if (args.seed_start, args.seed_count) != (None, None):

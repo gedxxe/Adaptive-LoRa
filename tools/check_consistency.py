@@ -24,6 +24,7 @@ LAYOUT = {
                 "EXPERIMENT_PROCEDURES", "OPERATIONS", "RF_PROFILES", "SCHEDULED_LINK", "THREAT_MODEL"),
     "docs/zh-CN": ("BENCH_RUNBOOK", "CONFIGURATION", "OPERATIONS", "RF_PROFILES", "SCHEDULED_LINK"),
     "docs/research": ("README", "EXPERIMENTS", "CLAIMS"),
+    "docs/research/plans": ("06-wire-v9",),
     "docs/references": ("README",),
 }
 PAGES = tuple(f"{folder}/{name}.md" for folder, names in LAYOUT.items() for name in names)

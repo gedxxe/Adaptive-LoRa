@@ -178,6 +178,20 @@ class ExperimentEngine(unittest.TestCase):
         self.assertEqual((normal / "frames.csv").read_bytes(), (zero / "frames.csv").read_bytes())
         self.assertGreater(float(high["client_tx_s_per_h_mean"]), float(low["client_tx_s_per_h_mean"]))
 
+    def test_v9_can_pause_under_half_percent_limit(self):
+        scenario = {"frame_format": "v9", "clients": 16, "hours": 2, "trace": 1,
+                    "profile": "MODEL_DUTY", "model_duty_ppm": 5000, "paced_duty": 1,
+                    "tx_watchdog_reserve": 1, "rf": "homogeneous:15"}
+        for extra in ({}, {"v9_frames_min": 16, "v9_frames_max": 16}):
+            with self.subTest(extra=extra):
+                row, _, output = self.run_model(scenario | extra, access="ADAPTIVE", sf="OUTER_LOOP")
+                self.assertEqual(row["feasible"], "1")
+                self.assertGreater(int(row["delivered_distinct"]), 0)
+                with (output / "frames.csv").open(newline="", encoding="ascii") as stream:
+                    beacons = [int(frame["frame"]) for frame in csv.DictReader(stream) if frame["beacon_tx"] == "1"]
+                self.assertGreater(len(beacons), 2)
+                self.assertTrue(all(b - a > 16 for a, b in zip(beacons, beacons[1:])))
+
     def test_v8_payload_must_hold_a_record_header(self):
         for payload in ("fixed:5", "uniform:5:32"):
             with self.subTest(payload=payload):
