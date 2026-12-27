@@ -25,6 +25,9 @@ python -m tools.v8_study .pio/engine/lora_experiment --out .pio/exp/089-v4 --job
 
 The [fourth archive](../../logs/test/iteration-089-wire-v8-v4-report.txt)
 records clean commit `2c4a563`, seeds 9400–9439 and four jobs.
+To repeat it, check out that commit. The current `v8_study.py` holds the fifth plan
+with seeds 9500–9539, which has not run yet. `--select` repeats its
+[selection of the baseline settings](../../logs/test/iteration-089-wire-v8-v5-selection.csv).
 `--test-seeds` uses seeds 61–65. The previous runs remain archived:
 [v1](../../logs/test/iteration-089-wire-v8-first-report.txt) used commit
 `8554b9e`, seeds 9100–9139, and [v2](../../logs/test/iteration-089-wire-v8-report.txt)

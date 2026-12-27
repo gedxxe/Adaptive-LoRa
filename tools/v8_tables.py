@@ -15,7 +15,7 @@ import statistics
 from math import log
 from pathlib import Path
 
-from tools.v8_study import CELLS, DUTY_CELLS, H5_CELLS, V7_ARMS, ablation_ratios, pool_ratios, ratio_interval
+from tools.v8_study import CELLS, DUTY_CELLS, H5_CELLS, TUNED, V7_ARMS, ablation_ratios, pool_ratios, ratio_interval
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = ROOT / "logs/test"
@@ -90,6 +90,16 @@ def tables(rows, seeds=None):
     for cell in order:
         ages = " | ".join(number(mean(cell, arm, "age/T")) for arm in ("adaptive", "fixed-tdma", "aloha", earlier[cell]))
         yield f"| {name(cell)} | {ages} | {ratio(cell, earlier[cell])} | {ratio(cell, 'fixed-tdma')} | {ratio(cell, 'v8-rotation')} |"
+
+    if any(arm == "aloha-sf10" for _, arm, _ in rows):
+        yield "Tuning of the baselines"
+        yield ("| Clients, scenario | ALOHA SF, delay bound | ALOHA untuned / Adaptive | ALOHA tuned / Adaptive | "
+               "Fixed TDMA SF steps | Fixed TDMA untuned / Adaptive | Fixed TDMA tuned / Adaptive |")
+        yield "|---|---:|---:|---:|---:|---:|---:|"
+        for cell in order:
+            sf, delay, step = TUNED[cell]
+            yield (f"| {name(cell)} | SF{sf}, {delay} s | {ratio(cell, 'aloha-sf10')} | {ratio(cell, 'aloha')} | "
+                   f"{step} | {ratio(cell, 'fixed-tdma-base')} | {ratio(cell, 'fixed-tdma')} |")
 
     yield "Cost and service"
     yield "| Clients, scenario | Design | Age, s | Above two periods | Delivered | Gateway TX, s/h | Client TX, s/h |"
