@@ -172,7 +172,11 @@ void MulticlientLink::armRx(uint64_t now) {
         retunePending_ = false;
         measure(telemetry_.worstPhyReadyUs, retuneStarted_);
     }
-    if (!code) return;
+    if (!code) {
+        // The next loop can run after the slot has started.
+        if (phase_ == Phase::DATA && radioSf_ == beacon_.entries[slot_].sf && clockAtLeast(now) <= slotStart_) rxReady_ = true;
+        return;
+    }
     nextRx_ = now + kRadioRecoveryUs;
     rxReady_ = false;
     ++telemetry_.radioErrors;
@@ -439,8 +443,9 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     const auto sinkAt = clockAtLeast(now);
     const auto stage = payload_.deliver({data.source, data.boot, boot_, identity_.frame, data.slot, bytes, data.size});
     measure(telemetry_.worstSinkUs, sinkAt);
-    // The Client keeps a refused record, so its next sample is ready now.
-    const auto next = sinkAcknowledges(stage) ? data.next : uint8_t(1);
+    // The Client keeps a refused record, so its next sample is ready now. An unconfirmed
+    // Client waits longer after each try without an ACK. The time of its next DATA is unknown.
+    const auto next = sinkAcknowledges(stage) ? data.next : data.confirmed ? uint8_t(1) : ds::kNoHint;
     ds::poll(demand, identity_.frame, turn_, true, true, next);
     slotLog_ = {event.metrics ? event.snr : NAN, 0, 0, next, data.confirmed, false};
     const auto stream = data.size >= kRecordHeaderBytes ? get32(bytes) : 0;
