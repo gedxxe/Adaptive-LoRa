@@ -237,7 +237,7 @@ void SecureLink::writeHeader(MessageType type, BeaconIdentity identity, uint8_t 
 
 bool SecureLink::inspectBeacon(const uint8_t* b, size_t length, BeaconIdentity& identity, bf::Beacon& body) const {
     if (isGateway() || !header(b, length, MessageType::BEACON) ||
-        length != bf::kBeaconOverhead + b[26] || b[27] || get16(b + 20) ||
+        length != size_t(bf::kBeaconOverhead + b[26]) || b[27] || get16(b + 20) ||
         get16(b + 8) != config_.gatewayId || get16(b + 10) != kGroup ||
         !bf::decode(b + kHeaderSize, b[26], body)) return false;
     identity = {get32(b + 12), get32(b + 16)};
@@ -247,7 +247,7 @@ bool SecureLink::inspectBeacon(const uint8_t* b, size_t length, BeaconIdentity& 
 bool SecureLink::verifyBeacon(const uint8_t* bytes, size_t length, uint8_t* epoch) {
     // The caller inspects the header, calendar and lattice first.
     if (!epoch || !header(bytes, length, MessageType::BEACON) ||
-        length != bf::kBeaconOverhead + bytes[26] || bytes[26] < bf::kFixedBodyBytes) return false;
+        length != size_t(bf::kBeaconOverhead + bytes[26]) || bytes[26] < bf::kFixedBodyBytes) return false;
     const auto* candidate = bytes + kHeaderSize + bytes[26];
     uint8_t tag[signatureBytes];
     std::memcpy(tag, candidate + epochBytes, sizeof(tag));

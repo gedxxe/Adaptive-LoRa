@@ -123,6 +123,13 @@ class ConsistencyTests(unittest.TestCase):
         self.mutate(".github/workflows/ci.yml", "pio test -e native -i", "pio test -e native_missing -i")
         self.expect(".github/workflows/ci.yml: unknown build environment native_missing")
 
+    def test_a_workflow_names_existing_builds_and_suites(self):
+        self.mutate(".github/workflows/nightly.yml", "FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure", "FIRMWARE_ENV: heltec_old")
+        self.mutate(".github/workflows/ci.yml", "preset: heltec_rotation", "preset: heltec_gone")
+        self.mutate(".github/workflows/ci.yml", "args: -f test_secure_link", "args: -f test_gone")
+        self.expect("nightly.yml: unknown build environment heltec_old", "ci.yml: unknown build environment heltec_gone",
+                    "ci.yml: unknown test suite test_gone")
+
     def test_an_erase_command_has_the_range_of_the_partition_that_its_text_names(self):
         pages = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md", "docs/en/OPERATIONS.md",
                  "docs/zh-CN/OPERATIONS.md")
@@ -263,7 +270,7 @@ class ConsistencyTests(unittest.TestCase):
         self.assertFalse([e for e in failures if "0.0.2" in e])
 
     def test_documented_defaults_are_those_of_the_firmware(self):
-        self.mutate("docs/en/CONFIGURATION.md", "| B | 1–64 | 32 |", "| B | 1–64 | 48 |")
+        self.mutate("docs/en/CONFIGURATION.md", "| B | 7–64 | 32 |", "| B | 7–64 | 48 |")
         self.mutate("docs/zh-CN/CONFIGURATION.md", "载荷上限，默认 32", "载荷上限，默认 48")
         self.mutate("tools/model_multiclient.py", "TEST_PAYLOAD = 32", "TEST_PAYLOAD = 48")
         self.expect("docs/en/CONFIGURATION.md: the default of payload-bytes is 32, not 48",
@@ -284,9 +291,16 @@ class ConsistencyTests(unittest.TestCase):
         self.mutate("src/common/protocol/secure_wire.h", "signingBudgetUs = 200000", "signingBudgetUs = 250000")
         self.mutate("src/common/protocol/beacon_frame.h", "kSinkBudgetUs = 20000", "kSinkBudgetUs = 30000")
         self.expect("docs/zh-CN/SCHEDULED_LINK.md: the fixed frame time is 1070 ms",
-                    "docs/en/SCHEDULED_LINK.md: the slot guard is 150 ms",
+                    *(f"{page}: the slot guard is 150 ms" for page in (
+                        "docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md", "docs/en/RF_PROFILES.md",
+                        "docs/zh-CN/RF_PROFILES.md", "docs/research/README.md")),
                     "tools/model_beacon_frame.py: PREPARE_US must be 270000",
                     "tools/model_beacon_frame.py: RX_WORK_US must be 70000")
+
+    def test_the_example_frame_follows_the_frame_model(self):
+        self.mutate("tools/model_beacon_frame.py", "TAIL_US = 400_000", "TAIL_US = 410_000")
+        self.expect("docs/research/README.md: the frame with 28 slots takes 14.687472 s",
+                    "docs/zh-CN/SCHEDULED_LINK.md: the frame with 28 slots takes 14.687472 s")
 
     def test_the_firmware_does_not_include_the_baseline_rules(self):
         self.mutate("src/app/payload_port.h", '#include "common/protocol/demand_schedule.h"',

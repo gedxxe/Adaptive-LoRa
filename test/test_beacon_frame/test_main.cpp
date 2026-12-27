@@ -71,12 +71,12 @@ void validates_envelope_counts_and_malformed_ack() {
     frame.echoes[5].slot = 5;
     frame.entries[31].position = 30;
     TEST_ASSERT_FALSE(bf::valid(frame));
-    frame = {};
+    frame = bf::Beacon{};
     frame.ackBack = 1;
     frame.m = 1;
     frame.bitmap = 2;
     TEST_ASSERT_FALSE(bf::valid(frame));
-    frame = {};
+    frame = bf::Beacon{};
     TEST_ASSERT_EQUAL_UINT(115 - bf::kBeaconOverhead, bf::encode(frame, bytes, sizeof(bytes)));
 }
 

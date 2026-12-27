@@ -55,6 +55,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
+| `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. By default the calendar runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |
 | `v8_next_hint`, `v8_pacing` | `0` or `1`. Enable the next-sample hint and Beacon pacing under a Gateway duty limit, respectively. Wire v8 only. | `1`, `1` |
 | `v8_outer_loop` | `0` removes the correction of the SNR thresholds by proven losses from OUTER_LOOP. Wire v8 only. | `1` |
 | `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8 only. | `0` |
@@ -105,7 +106,7 @@ Access policies:
 | `QUEUE_GREEDY` | inspired | Largest expected decrease of the normalized age. It reads the true queues, which no Gateway can do. |
 | `FRESHNESS_SILENT_LIMIT` | inspired | Earlier-format baseline with a silent-Client cutoff of 3 unanswered polls and 2,700 s |
 | `WF_SILENT_LOSS` | adapted | WiFresh index with one success estimate. Silence counts as a loss. |
-| `FIXED_TDMA` | inspired | Wire v8 fixed calendar with a sync Beacon and unacknowledged DATA. Requires a fixed SF policy. |
+| `FIXED_TDMA` | inspired | Wire v8 free-running calendar with paced sync Beacons and unacknowledged DATA. Requires a fixed SF policy. |
 | `ADAPTIVE` | production | Wire v8 demand-based ordering using next-sample hints, estimated age gain and a poll revisit bound |
 
 Use `frame_format=v8`, ADAPTIVE and the SF policy OUTER_LOOP to model the

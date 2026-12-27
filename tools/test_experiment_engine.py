@@ -163,6 +163,58 @@ class ExperimentEngine(unittest.TestCase):
         self.assertEqual((normal / "frames.csv").read_bytes(), (zero / "frames.csv").read_bytes())
         self.assertGreater(float(high["client_tx_s_per_h_mean"]), float(low["client_tx_s_per_h_mean"]))
 
+    def test_v8_payload_must_hold_a_record_header(self):
+        for payload in ("fixed:5", "uniform:5:32"):
+            with self.subTest(payload=payload):
+                result, _ = self.invoke({"frame_format": "v8", "payload": payload},
+                                        access="ADAPTIVE", sf="OUTER_LOOP")
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr, "payload: wire v8 records need at least 6 bytes\n")
+        self.run_model({"frame_format": "v8", "payload": "fixed:6"}, access="ADAPTIVE", sf="OUTER_LOOP")
+        self.run_model({"payload": "fixed:5"})
+
+    def test_fixed_tdma_keeps_its_calendar_between_duty_paced_beacons(self):
+        scenario = {"frame_format": "v8", "clients": 1, "hours": 3, "period_mix": "fixed:1",
+                    "rf": "homogeneous:20", "trace": 1, "warmup_fraction": 0}
+        options = {"access": "FIXED_TDMA", "sf": "FIXED_SF7"}
+
+        def trace(**settings):
+            _, clients, out = self.run_model(dict(scenario, **settings), **options)
+            with (out / "frames.csv").open(encoding="ascii", newline="") as stream:
+                return list(csv.DictReader(stream)), clients[0]
+
+        unlimited, _ = trace(control_loss=0.4)
+        unlimited_gated, _ = trace(control_loss=0.4, v8_fixed_gated=1)
+        self.assertEqual([r["beacon_tx"] for r in unlimited], [r["beacon_tx"] for r in unlimited_gated])
+        self.assertGreater(sum(int(r["data_tx"]) for r in unlimited),
+                           sum(int(r["data_tx"]) for r in unlimited_gated))
+
+        duty = {"profile": "ID_920_923", "tx_watchdog_reserve": 1}
+        free, client = trace(**duty)
+        gated, _ = trace(**duty, v8_fixed_gated=1)
+        beacon_times = [r["time_s"] for r in free if r["beacon_tx"] == "1"]
+        self.assertEqual(beacon_times, [r["time_s"] for r in gated if r["beacon_tx"] == "1"])
+        self.assertTrue(beacon_times)
+        between = [r for r in free if r["beacon_tx"] == "0" and int(r["data_tx"])]
+        self.assertTrue(between)
+        self.assertGreater(float(between[0]["time_s"]), float(beacon_times[0]))
+        self.assertFalse(any(r["beacon_tx"] == "0" and int(r["data_tx"]) for r in gated))
+        self.assertGreater(sum(int(r["data_tx"]) for r in free), sum(int(r["data_tx"]) for r in gated))
+        sends = [float(r["time_s"]) for r in free if int(r["data_tx"])]
+        self.assertTrue(all(sum(t <= at < t + 3600 for at in sends) * 0.143616 <= 36 for t in sends))
+        self.assertGreater(float(client["tx_s_per_h"]), 0)
+
+        limited_loss, _ = trace(**duty, control_loss=0.4)
+        gated_loss, _ = trace(**duty, control_loss=0.4, v8_fixed_gated=1)
+        pairs = list(zip(limited_loss, gated_loss, strict=True))
+        missed = []
+        for i, (new, old) in enumerate(pairs):
+            if float(new["time_s"]) > 4000 and old["beacon_tx"] == "1" and old["data_tx"] == "0":
+                missed.append(i)
+        self.assertTrue(missed)
+        for i in missed:
+            self.assertTrue(all(row["data_tx"] == "0" for row in limited_loss[i:i + 5]))
+
     def handshake_pairs(self):
         for sf, access in itertools.product(self.sf_policies, self.access_policies):
             if sf == "OUTER_LOOP" or access in ("ADAPTIVE", "FIXED_TDMA"):

@@ -31,6 +31,8 @@ PAGES = tuple(f"{folder}/{name}.md" for folder, names in LAYOUT.items() for name
 READMES = ("README.md", "README.zh-CN.md")
 TRANSLATED = (READMES,) + tuple((f"docs/en/{name}.md", f"docs/zh-CN/{name}.md") for name in LAYOUT["docs/zh-CN"])
 PROTOCOLS = ("docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md")
+RF_PAGES = ("docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md")
+REPORT = "docs/research/README.md"
 CONFIGURATIONS = ("docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md")
 CONTRACT = "AGENTS.md"
 CLAUDE = "CLAUDE.md"
@@ -427,9 +429,15 @@ def check_commands(root, environments, monitor):
     """Commands on current pages and in the workflows name real builds, tools, options and flash ranges."""
     errors, partitions = [], flash_partitions(root)
     for path in sorted((root / ".github/workflows").glob("*.yml")):
-        for found in re.findall(r"\bpio (?:run|test)\b.*?\s-e ([A-Za-z0-9_]+)", path.read_text(encoding="utf-8")):
+        name, text = path.relative_to(root).as_posix(), path.read_text(encoding="utf-8")
+        for found in (re.findall(r"\bpio (?:run|test)\b.*?\s-e ([A-Za-z0-9_]+)", text)
+                      + re.findall(r"^\s*(?:- )?(?:FIRMWARE_ENV|preset): (?:.*')?(\w+)", text, re.M)):
             if found not in environments:
-                errors.append(f"{path.relative_to(root).as_posix()}: unknown build environment {found}")
+                errors.append(f"{name}: unknown build environment {found}")
+        # PlatformIO runs nothing and exits 0 for a suite that does not exist.
+        for found in sorted(set(re.findall(r"\s-[fi] (test_\w+)", text))):
+            if not (root / "test" / found).is_dir():
+                errors.append(f"{name}: unknown test suite {found}")
     for name in markdown_pages(root):
         if name in HISTORY or name.startswith("logs/"):
             continue
@@ -520,7 +528,7 @@ def check_stated_limits(root):
         for key, value in re.findall(r"^constexpr uint32_t (\w+Us) = ([\w\s:+*/]+);", source, re.M):
             times[key] = eval(value.replace("secure::", "").replace("/", "//"), {}, times)  # Trusted source.
     launch = times["kLaunchUs"]
-    guard = launch + times["kRxWorkUs"] + times["kRetuneLeadUs"]
+    guard = times["kDataSlotGuardUs"]
     frame = runpy.run_path(str(root / "tools/model_beacon_frame.py"))
     scorer = runpy.run_path(str(root / "tools/bench_acceptance.py"))["LAUNCH_US"]
     copies = [(f"tools/model_beacon_frame.py: {name}", frame[name], value) for name, value in (
@@ -531,6 +539,14 @@ def check_stated_limits(root):
     errors += [f"{name} must be {value}, as in the firmware" for name, found, value in copies if found != value]
     fixed = times["kBeaconLaunchUs"] + times["kVerifyGapUs"] + times["kTailUs"] + times["kPrepareUs"]
     payload = int(APPROVED_SETTINGS["include/project_config.h"]["kDefaultPayloadCeiling"])
+    # The frame that the pages take as their example: 11, 9, 5 and 3 slots at SF7 to SF10.
+    example = frame["calendar_us"](payload, [7] * 11 + [8] * 9 + [9] * 5 + [10] * 3) / 1e6
+    for page in PROTOCOLS + RF_PAGES + (REPORT,):
+        text = (root / page).read_text(encoding="utf-8")
+        if f"{guard // 1000} ms" not in text or (page == REPORT and rf"+{guard // 1000}\ \mathrm{{ms}}" not in text):
+            errors.append(f"{page}: the slot guard is {guard // 1000} ms")
+        if page not in RF_PAGES and not re.search(rf"\b({example:.6f}|{example:.3f}) s", text):
+            errors.append(f"{page}: the frame with 28 slots takes {example:.6f} s")
     for page in PROTOCOLS:
         text = (root / page).read_text(encoding="utf-8")
         for what, value in (("slot guard", guard), ("fixed frame time", fixed)):
@@ -546,7 +562,7 @@ def check_stated_limits(root):
                 errors.append(f"{page}: the capacity row of SF{sf} must be {row}")
     regional = runpy.run_path(str(root / "tools/regional_profiles.py"))
     tool = runpy.run_path(str(root / "tools/secure_provision.py"))
-    for page in ("docs/en/RF_PROFILES.md", "docs/zh-CN/RF_PROFILES.md"):
+    for page in RF_PAGES:
         text = (root / page).read_text(encoding="utf-8").replace("−", "-")
         for name, profile in regional["PROFILES"].items():
             row = re.search(rf"^\| `{name}`[,，]\s*(\d+) \|(.*)$", text, re.M)

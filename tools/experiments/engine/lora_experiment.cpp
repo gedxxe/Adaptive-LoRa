@@ -3,7 +3,6 @@
 #include "report.h"
 #include "common/protocol/freshness_scheduler.h"
 #include "common/protocol/demand_schedule.h"
-#include "app/payload_queue.h"
 #include "common/radio/airtime_accountant.h"
 
 #include <array>
@@ -1004,6 +1003,8 @@ int mainCommand(int argc, char** argv) {
     if (!scenario.v8 && sf.outerLoop) invalid("OUTER_LOOP", "requires v8");
     if (access.id == Access::FIXED_TDMA && (!scenario.v8 || sf.adaptive))
         invalid("FIXED_TDMA", "requires v8 and a fixed SF policy");
+    if (scenario.v8FixedGated && access.id != Access::FIXED_TDMA)
+        invalid("v8_fixed_gated", "requires FIXED_TDMA");
     const bool fixedLease = access.id == Access::DUTY_WINDOW || access.id == Access::DUTY_CALENDAR;
     const bool hybrid = fixedLease || access.id == Access::DUTY_ADR_CALENDAR;
     if (fixedLease && sf.adaptive) throw std::invalid_argument("duty lease evaluation needs fixed SF");

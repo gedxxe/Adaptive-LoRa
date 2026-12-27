@@ -2,7 +2,7 @@
 
 *Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway*
 
-[English](README.md) · [研究报告（英文）](docs/research/README.md) · [烧录与现场测试](docs/zh-CN/BENCH_RUNBOOK.md)
+[English](README.md) · [研究报告（英文）](docs/research/README.md) · [安装与现场测试](docs/zh-CN/BENCH_RUNBOOK.md)
 
 如果只用一部半双工 LoRa 射频组成低成本网关，不使用多通道集中器，能否收集最多 128 个客户端的工业遥测数据？这个问题是本项目的出发点。设计借鉴了面向信息年龄的 Max-Weight 调度（[Kadota 等，2018](https://doi.org/10.1109/TNET.2018.2873606)）、随机更新到达下的信息年龄研究（[Kadota 和 Modiano，2021](https://doi.org/10.1109/TMC.2019.2959774)），以及考虑硬件约束的 LoRa 调度（[LoRaHART](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)）。调度算法可以在论文中成立，却仍留下一个实际问题：当报文丢失、设备重启时，这样一台网关能否及时收到最弱链路上的读数？我们希望用真实硬件在工业现场回答它。
 
@@ -20,7 +20,7 @@ Adaptive-LoRa 是面向仪表和传感器的无线网络。一台网关通过 Lo
 
 1. **面向单个半双工射频、只有两种报文的完整 TDMA 交换。** 时隙、SF 和确认共用一个签名 Beacon。读数为 32 B 时，一帧最多容纳 SF7 或 SF8 客户端 32 个、SF9 客户端 21 个、SF10 客户端 13 个（计算值）。本项目较早的格式分别为 3、2、2、1 个。
 2. **跟随已声明需求的调度。** 每个报文中的一个字节告诉网关何时分配时隙才有用。对无法声明的客户端，网关学习其上报速率。对沉默客户端的探测越来越少，空闲时隙分给等待最久的客户端，每个客户端都能在经证明的帧数内得到时隙。
-3. **能校正自身阈值的 SF 规则。** 它依据后续报文证实的丢失来校正阈值，帧内有空闲时用空口时间换取可靠性，帧满时则节省空口时间。
+3. **能校正自身门限的 SF 规则。** 它依据后续报文证实的丢失来校正门限，帧内有空闲时用空口时间换取可靠性，帧满时则节省空口时间。
 4. **事先计划的比较。** 对照包括已知每条链路最佳 SF 的固定日历、ALOHA 和较早的格式，也报告本设计没有胜出的情况。
 
 各组成部分单独来看都是已知的，例如单个 LoRa 射频的 TDMA（[Ngo 等，2026](https://doi.org/10.3390/s26144381)）、此类网络中的自适应 SF（[Coutinho 等，2023](https://doi.org/10.3390/fi15080273)）以及成组确认（[LoRaHART，2025](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)）。在一次有针对性的检索中，我们没有找到把它们结合起来的工作；该检索不是系统综述。[与最接近工作的比较（英文）](docs/research/README.md#what-is-new)
@@ -29,7 +29,7 @@ Adaptive-LoRa 是面向仪表和传感器的无线网络。一台网关通过 Lo
 
 ![按比例绘制的两帧：较早的格式含 3 个客户端，空口 v8 含 28 个客户端](docs/research/figures/adaptive-frame.svg)
 
-丢失的读数不在同一帧内重发。客户端保留它，直到 Beacon 确认为止，并在之后的帧（通常是下一帧）得到时隙。在 1 % 发射时间限制下，网关均匀分布 Beacon，每小时约 34 个，即每小时最多 1,097 个时隙。[协议](docs/zh-CN/SCHEDULED_LINK.md)
+丢失的读数不在同一帧内重发。客户端保留它，直到 Beacon 确认为止，并在之后的帧（通常是下一帧）得到时隙。在 1 % 发射时间限制下，网关按节拍发送 Beacon，每小时约 34 个，即每小时最多 1,097 个时隙。[协议](docs/zh-CN/SCHEDULED_LINK.md)
 
 ## 主要结果
 
@@ -46,10 +46,10 @@ Adaptive-LoRa 是面向仪表和传感器的无线网络。一台网关通过 Lo
 | 16，1 %，全部在线 | 0.731 | 0.713 | 1.18 | 10.1 |
 | 128，1 %，全部在线 | 1.09 | 1.45 | 2.06 | 64.5 |
 
-- **与较早的格式相比**，全部 26 个场景中数据都更新：16 个客户端时为 1.6 至 13 倍，64 或 128 个客户端时为 2.2 至 73 倍。其中 21 个场景的 95 % 区间下界不低于 3。以秒计的收益较小，例如 64 个时开时关的客户端从 876 秒降到 438 秒。
+- **与较早的格式相比**，全部 26 个场景中数据都更新鲜：16 个客户端时，较早格式的数据年龄是本设计的 1.6 至 13 倍，64 或 128 个客户端时为 2.2 至 73 倍。在 21 个场景中，该倍数的 95 % 区间下界不低于 3。以秒计的收益较小，例如 64 个时开时关的客户端从 876 秒降到 438 秒。
 - **与固定 TDMA 相比**（该日历已知每条链路的最佳 SF），收益较小：多数场景中该日历的数据旧 5 至 42 %。
 - **没有胜出的情况：** 随机上报时固定日历的数据新 0.4 %；16 个客户端、1 % 限制时新 2 %。链路漂移时与 ALOHA 的差异无定论。六个假设中有三个因此未成立。
-- **各部分的作用。** 1 % 限制下若不均匀分布 Beacon，数据年龄为 3 至 7 倍。若不声明下一条读数的时间，64 或 128 个客户端时数据旧 7 至 37 %，有队列时为 8 至 27 倍。假定的 SF 阈值偏低 4 dB 时，阈值校正带来 10 % 的好处；阈值完全准确时，它最多有 11 % 的代价。
+- **各部分的作用。** 1 % 限制下若没有 Beacon 节拍，数据年龄为 3 至 7 倍。若不声明下一条读数的时间，64 或 128 个客户端时数据旧 7 至 37 %，有队列时为 8 至 27 倍。假定的 SF 门限偏低 4 dB 时，门限校正带来 10 % 的好处；门限完全准确时，它最多有 11 % 的代价。
 
 [全部结果（英文）](docs/research/README.md#8-results)
 
@@ -74,11 +74,11 @@ Adaptive-LoRa 是面向仪表和传感器的无线网络。一台网关通过 Lo
 
 [符号与推导（英文）](docs/research/README.md#5-adaptive-schedule) · [LaTeX 源文件](docs/research/figures/adaptive-algorithm.tex)
 
-<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="算法 1。均匀分布 Beacon，对客户端排序，填充本帧，发送 Beacon，并从每个时隙学习。" width="560">
+<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="算法 1。按节拍安排 Beacon，对客户端排序，填充本帧，发送 Beacon，并从每个时隙学习。" width="560">
 
-<img src="docs/research/figures/adaptive-algorithm-client.png" alt="算法 2。检查 Beacon，读取确认，等待时隙，加密并发送记录。" width="560">
+<img src="docs/research/figures/adaptive-algorithm-client.png" alt="算法 2。检查 Beacon，读取确认，等待时隙，加密并发送最新记录。" width="560">
 
-<img src="docs/research/figures/adaptive-algorithm-adr.png" alt="算法 3。平滑 SNR，依据已证实的丢失移动阈值，选择校正后 SNR 允许的最低 SF。" width="560">
+<img src="docs/research/figures/adaptive-algorithm-adr.png" alt="算法 3。平滑 SNR，依据已证实的丢失移动门限，选择校正后 SNR 允许的最低 SF。" width="560">
 
 ## 开始使用
 
@@ -88,7 +88,7 @@ Adaptive-LoRa 是面向仪表和传感器的无线网络。一台网关通过 Lo
 pio run -e heltec_wifi_lora_32_V3_secure
 ```
 
-两块板使用同一镜像，由凭据记录决定哪块是网关、哪块是客户端。[烧录与现场测试](docs/zh-CN/BENCH_RUNBOOK.md)说明凭据、烧录和首次交付。同一网络的所有板卡必须使用相同的空口版本。
+两块板使用同一镜像，由凭据记录决定哪块是网关、哪块是客户端。[安装与现场测试](docs/zh-CN/BENCH_RUNBOOK.md)说明凭据、烧录和首次交付。同一网络的所有板卡必须使用相同的空口版本。
 
 重复研究结果不需要板卡。以下命令由运行记录输出报告中的表格：
 

@@ -25,7 +25,7 @@ name its successor. ADR-029 was never assigned.
 | ADR-008 | Non-monolithic application structure | In force. Layers are checked since ADR-064. |
 | ADR-009 | Bounded M2 persistence, console, replay window and diagnostics | v1 image and C3 board only. Records follow ADR-063 and ADR-065. |
 | ADR-010 | Test production M2 apps through a minimal transport reference | In force for tests. |
-| ADR-011 | Standalone Adaptive-LoRa identity and publication boundaries | Identity in force. Title from ADR-106, namespace from ADR-053 and ADR-057. |
+| ADR-011 | Standalone Adaptive-LoRa identity and publication boundaries | Identity in force. Title from ADR-106 until ADR-112, namespace from ADR-053 and ADR-057. |
 | ADR-012 | Verify production RadioDriver through one hardware reference | In force for tests. |
 | ADR-013 | Verify production configuration policy through five storage operations | In force for tests. |
 | ADR-014 | Execute the single production coordinator with native SDK adapters | In force. |
@@ -348,6 +348,9 @@ before the ACK needs its own durable sink, and a record ID that stays unique
 across the 16-bit sequence wrap. The Gateway
 accepts only the three defined positive sink results.
 
+Since ADR-112 the title and the selector text above no longer apply. The current
+title is that of the [report](../research/README.md). The rules on the sink stay.
+
 ## ADR-107 — Time-bounded OSV exceptions and weekly Python lock refresh
 
 An advisory without a fixed release failed the check (ERR-162). An exception names
@@ -389,6 +392,9 @@ that was in PROGRESS, the agent guide holds the open work in
 the comparison of the modes. Five evidence classes, `ANALYTICAL`, `MODEL`,
 `HOST_SM`, `BENCH` and `FIELD`, replace those of ADR-062. The consistency
 check finds pages by itself instead of from a list. No firmware change.
+
+Since ADR-112 the two modes are Adaptive Mode and Rotation Mode. `FRESHNESS` names
+only the wire-v7 baseline of the model.
 
 ## ADR-111 — Wire v8: a frame of one Beacon and one DATA packet for each slot
 
