@@ -172,3 +172,86 @@ inline bool decode(const uint8_t* in, size_t size, Beacon& beacon) {
     return true;
 }
 }  // namespace adaptive_lora::beacon_frame
+
+namespace adaptive_lora::beacon_frame::v9 {
+constexpr uint8_t kWireVersion = 9;
+constexpr uint16_t kScheduleVersion = 6;
+constexpr uint8_t kMaxSlots = 64;
+constexpr uint8_t kMaxFrameSlots = 32;
+constexpr uint8_t kMaxOpen = 31;
+constexpr uint8_t kOpenBase = 128;
+constexpr uint8_t kReservedOpenBase = 158;
+constexpr uint8_t kReservedOpen = 2;
+constexpr uint8_t kMaxFrames = 16;
+constexpr uint8_t kMinFrames = 2;
+constexpr uint32_t kFrameUs = 7500000;
+constexpr uint32_t kClockGuardUs = 48000;
+constexpr uint32_t kOpenEndUs = kFrameUs - kTailUs - kPrepareUs - kBeaconLaunchUs;
+
+struct OpenAck {
+    uint8_t position = 0;
+    uint8_t frame = 0;
+};
+
+struct Beacon {
+    uint8_t n = 0, frames = kMinFrames, ceiling = 1, ackBack = 0, m = 0, o = 0, e = 0;
+    uint64_t bitmap = 0;
+    Entry entries[kMaxSlots]{};
+    uint8_t count[kMaxFrames]{};
+    OpenAck open[kMaxOpen]{};
+    Echo echoes[kMaxEchoes]{};
+};
+
+struct FrameSlots {
+    uint32_t firstUs = 0;
+    uint32_t firstOpenUs = 0;
+    uint8_t first = 0, count = 0, open = 0;
+};
+
+constexpr size_t bodyBytes(unsigned n, unsigned frames, unsigned m, unsigned o, unsigned e) {
+    const auto openBits = o ? 8 * o + kMaxFrames : 0;
+    return (40 + 10 * n + frames + m + openBits + 7) / 8 + (1 + kTagEchoBytes) * e;
+}
+constexpr size_t beaconBytes(unsigned n, unsigned frames, unsigned m, unsigned o, unsigned e) {
+    return kBeaconOverhead + v9::bodyBytes(n, frames, m, o, e);
+}
+constexpr bool fits(unsigned n, unsigned frames, unsigned m, unsigned o, unsigned e) {
+    return n <= kMaxSlots && frames >= kMinFrames && frames <= kMaxFrames && m <= kMaxSlots &&
+        o <= kMaxOpen && e <= kMaxEchoes && e <= m + o && v9::beaconBytes(n, frames, m, o, e) <= kRadioPacketLimit;
+}
+constexpr uint64_t slotBit(unsigned index) { return uint64_t{1} << index; }
+constexpr uint64_t slotMask(unsigned n) { return n == kMaxSlots ? UINT64_MAX : v9::slotBit(n) - 1; }
+constexpr uint32_t beaconAir(unsigned n, unsigned frames, unsigned m, unsigned o, unsigned e) {
+    return airAtSf(v9::beaconBytes(n, frames, m, o, e), kControlSf);
+}
+constexpr uint32_t beaconAir(const Beacon& beacon) {
+    return v9::beaconAir(beacon.n, beacon.frames, beacon.m, beacon.o, beacon.e);
+}
+constexpr uint32_t spanSlotUs(const Entry& entry) { return beacon_frame::slotUs(entry) + kClockGuardUs; }
+constexpr uint32_t openSlotUs(uint8_t ceiling) { return v9::spanSlotUs({0, kControlSf, ceiling}); }
+constexpr uint32_t reservedSlotUs(uint8_t ceiling) { return openSlotUs(ceiling) + 2 * kBeaconLaunchUs; }
+constexpr uint8_t openSlotId(uint8_t index, uint8_t count) {
+    return index < count - kReservedOpen ? kOpenBase + index : kReservedOpenBase + index - (count - kReservedOpen);
+}
+constexpr uint32_t openStartUs(const FrameSlots& frame, uint8_t index, uint8_t ceiling) {
+    const auto regular = frame.open - kReservedOpen;
+    if (index < regular) return frame.firstOpenUs + index * openSlotUs(ceiling);
+    return kOpenEndUs - (frame.open - index) * reservedSlotUs(ceiling);
+}
+constexpr uint32_t reservedStartUs(uint8_t slot, uint8_t ceiling) {
+    return kOpenEndUs - (kOpenBase + kMaxFrameSlots - slot) * reservedSlotUs(ceiling);
+}
+constexpr bool validSpan(uint32_t frame, uint8_t frames) {
+    return frame && frames >= kMinFrames && frames <= kMaxFrames && frame <= UINT32_MAX - (frames - 1u);
+}
+constexpr bool openSlot(uint8_t slot) { return slot >= kOpenBase && slot < kOpenBase + kMaxFrameSlots; }
+constexpr bool validSlot(uint8_t slot) { return slot < kMaxSlots || openSlot(slot); }
+
+bool valid(const Beacon& beacon);
+bool validCalendar(const Beacon& beacon);
+// Times relative to each frame. The first frame starts at the actual Beacon start.
+// Call after validating the Beacon and only for offsets in its span.
+FrameSlots frameSlots(const Beacon& beacon, uint8_t offset);
+size_t encode(const Beacon& beacon, uint8_t* out, size_t capacity);
+bool decode(const uint8_t* in, size_t size, Beacon& beacon);
+}  // namespace adaptive_lora::beacon_frame::v9
