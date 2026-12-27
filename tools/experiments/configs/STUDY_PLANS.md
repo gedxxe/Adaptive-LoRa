@@ -389,4 +389,13 @@ corrected p of one plan is not comparable with that of the other.
 
 The plan is the docstring of [v8_study.py](../../v8_study.py), committed at `8554b9e` before the run with seeds 9100 to 9139. The code of that commit holds every scenario and arm. Seeds 21 to 53 were used for development. Two changes were made to the plan before that commit and after runs with development seeds: the correction of the thresholds is judged only in the two scenarios with wrong thresholds, because with exact thresholds it can only cost, and the arm without it replaced a comparison with the SF rule of wire v7, which cannot work without Requests. [Report](../../../logs/test/iteration-089-wire-v8-first-report.txt)
 
-Second run. When the firmware was finished, the model differed from it in three points: 80 ms of fixed time in the frame, the age of a record counted from the time it was taken instead of its reception, and no room kept for a tag echo. The model was corrected at `658f3eb`, and the same plan ran again from a clean checkout with the unused seeds 9200 to 9239. Hypotheses, scenarios, arms, tests and margins did not change. The results of the first run were known by then. The report quotes only the second run. All six verdicts are the same. [Report](../../../logs/test/iteration-089-wire-v8-report.txt)
+Second run. When the firmware was finished, the model differed from it in three points: 80 ms of fixed time in the frame, the age of a record counted from the time it was taken instead of its reception, and no room kept for a tag echo. The model was corrected at `658f3eb`, and the same plan ran again from a clean checkout with the unused seeds 9200 to 9239. Hypotheses, scenarios, arms, tests and margins did not change. The results of the first run were known by then. The v2 report quoted the second run. All six verdicts were the same between v1 and v2. [Report](../../../logs/test/iteration-089-wire-v8-report.txt)
+
+
+Third run. Commit `b3594a3` ran 11,680 MODEL cases at seeds 9300–9339 with
+four jobs. The plan was revised with the earlier results known. It compares
+both v7 modes and uses free-running fixed TDMA with a Beacon-gated control
+at 1 %. Development used test seeds 61–65. The plan records the corrected
+FIFO numbering, SF floor and far-hint treatment.
+[Report](../../../logs/test/iteration-089-wire-v8-v3-report.txt) ·
+[Rows](../../../logs/test/iteration-089-wire-v8-v3-runs.csv.gz).

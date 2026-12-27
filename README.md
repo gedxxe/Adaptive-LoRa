@@ -23,7 +23,7 @@ short readings from up to 128 boards, called Clients, over LoRa, a slow
 long-range radio. The Gateway is the same low-cost ESP32-S3 board as a Client. It
 has one radio, which either sends or receives, on one channel.
 
-Every 15 s the Gateway sends one signed packet, the Beacon. It says which Clients
+The Gateway sends one signed Beacon on a 15 s grid, subject to its airtime budget. It says which Clients
 may send in this frame, when, and at which spreading factor (SF), and it
 acknowledges the readings of the frame before. Each Client answers with one
 encrypted packet that holds a reading and says when the next one will be ready.
@@ -40,21 +40,18 @@ recorded runs and the research report.
 
 ## What is new
 
-1. **A complete TDMA exchange with two packet types for one half-duplex radio.**
-   Slots, SFs and acknowledgments share one signed Beacon. With 32 B readings a
-   frame serves up to 32 Clients at SF7 or SF8, 21 at SF9 and 13 at SF10
-   (calculated). The earlier format of this project served 3, 2, 2 and 1.
-2. **A schedule that follows announced demand.** One byte in each packet tells the
-   Gateway when a slot will be useful. For Clients that cannot announce, it learns
-   the report rate. Silent Clients are probed ever more rarely, free slots go to
-   those that waited longest, and every Client gets a slot within a proven number
-   of frames.
-3. **An SF rule that corrects its own thresholds** by losses that a later packet
-   proves. It spends free airtime on reliability and saves it when the frame is
-   full.
-4. **A planned comparison** with a fixed calendar that knows the best SF of each
-   link, with ALOHA and with the earlier format, including the cases in which the
-   design does not win.
+1. **Adaptive LoRa.** The Gateway schedules by announced or learned demand
+   and adjusts the DATA SF using SNR and recent unanswered polls. The
+   selector bounds waiting time in sent frames.
+2. **Point-to-multipoint with one ordinary radio.** One half-duplex LoRa
+   Gateway serves a registry of up to 128 Clients on one channel without
+   a concentrator.
+3. **TDMA with two packet types.** A signed Beacon carries the slot table,
+   SFs and acknowledgments. Clients send encrypted DATA. With 32 B per
+   record, calculated capacity is 32, 32, 21 and 13 slots at SF7–SF10.
+4. **A route to a trial.** An archived model comparison and a host replay
+   support a planned two-board check and a later industrial trial. Both
+   still require measurements on air.
 
 The parts are known one by one, for example TDMA with one LoRa radio
 ([Ngo et al., 2026](https://doi.org/10.3390/s26144381)), an adaptive SF in such a
@@ -83,30 +80,27 @@ readings. The [plan](tools/v8_study.py) of the study was committed before the ru
 
 ![Mean age of four designs in 15 scenarios](docs/research/figures/adaptive-results.svg)
 
-| Clients, scenario | Adaptive | Fixed TDMA | ALOHA | Earlier format |
+| Clients, scenario | Adaptive | Fixed TDMA | ALOHA | Younger wire v7 |
 |---|---:|---:|---:|---:|
-| 16, all on | 0.533 | 0.571 | 1.10 | 0.962 |
-| 128, all on | 0.552 | 0.716 | 2.38 | 3.36 |
-| 64, on and off | 0.762 | 0.861 | 1.59 | 2.53 |
-| 64, random reports | 1.36 | 1.36 | 2.07 | 3.01 |
-| 16, 1 %, all on | 0.731 | 0.713 | 1.18 | 10.1 |
-| 128, 1 %, all on | 1.09 | 1.45 | 2.06 | 64.5 |
+| 16, all on | 0.531 | 0.570 | 1.10 | 0.746 |
+| 128, all on | 0.555 | 0.706 | 2.47 | 2.62 |
+| 64, on and off | 0.781 | 0.900 | 1.64 | 2.71 |
+| 64, random reports | 1.37 | 1.41 | 2.10 | 3.17 |
+| 16, 1 %, all on | 0.726 | 0.593 | 1.17 | 8.15 |
+| 128, 1 %, all on | 1.13 | 0.728 | 2.12 | 53.3 |
 
-- **Against the earlier format** the data are younger in all 26 scenarios, by a
-  factor of 1.6 to 13 with 16 Clients and 2.2 to 73 with 64 or 128. The lower
-  bound of the 95 % interval is at least 3 in 21 scenarios. In seconds the gain is
-  smaller, for example 876 to 438 s with 64 Clients that go on and off.
-- **Against fixed TDMA**, a calendar that knows the best SF of each link, the gain is
-  smaller: the calendar is 5 to 42 % older in most scenarios.
-- **It does not win** with random reports, where the calendar is 0.4 % younger, and
-  with 16 Clients at 1 %, where it is 2 % younger. With drifting links the
-  difference to ALOHA is inconclusive. Three of the six hypotheses failed for these
-  reasons.
-- **The parts.** Without the spaced Beacons the data at 1 % are 3 to 7 times as old.
-  Without the announced sample time they are 7 to 37 % older with 64 or 128
-  Clients, and 8 to 27 times as old with a queue. The correction of the SF
-  thresholds helps by 10 % when the assumed thresholds are 4 dB too low, and costs
-  up to 11 % when they are exact.
+- The younger wire-v7 mode was 1.38 to 54.3 times older than Adaptive across
+  26 scenarios. Both lower bounds reached 3 in 20 scenarios. The comparison
+  with Rotation on wire v8 points to the frame format and pacing as the main
+  sources of improvement over v7.
+- At 1 %, free-running fixed TDMA gave younger data. With 128 Clients all on,
+  it delivered 77.9 % of records and Adaptive delivered 41.9 %. The fixed
+  reference assumes known link SFs and preconfigured membership. It runs
+  between sync Beacons and offers no delivery confirmation or dynamic joining.
+- Without a limit, Adaptive was younger than fixed TDMA. The difference with
+  ALOHA was inconclusive with drifting links. Threshold correction helped
+  in the two threshold-error scenarios (1.05 pooled), with no overall
+  age benefit across all 26 (0.99 pooled). These results are MODEL.
 
 [All results](docs/research/README.md#8-results)
 

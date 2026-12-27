@@ -25,8 +25,10 @@ the records. Keep the row names.
 Iteration 089 replaces the frame. Wire v8 has one signed Beacon and one DATA
 packet for each slot (ADR-111), Adaptive Mode is the default (ADR-112), and the
 SF follows the SNR of DATA with thresholds corrected by losses (ADR-113). In the
-planned study its data was younger than with wire v7 in all 26 scenarios. Everything on air
-is NOT MEASURED.
+third MODEL study Adaptive was younger than both wire-v7 modes in all 26
+scenarios. At 1 % the free-running fixed calendar with known link SFs gave
+younger readings. Everything on air is NOT MEASURED.
+[Third study](../research/README.md#8-results)
 [Build record](../en/BUILD_MEMORY.md#iteration-089-wire-v8-and-adaptive-mode)
 
 ## In flight

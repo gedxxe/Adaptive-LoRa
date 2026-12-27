@@ -18,10 +18,9 @@ from pathlib import Path
 from tools.v8_study import CELLS, DUTY_CELLS, H5_CELLS, V7_ARMS, ablation_ratios, pool_ratios, ratio_interval
 
 ROOT = Path(__file__).resolve().parents[1]
-# These tables reproduce the second study from its archived rows.
-SEEDS = range(9200, 9240)
-RUNS = ROOT / "logs/test/iteration-089-wire-v8-runs.csv.gz"
-REPORT = ROOT / "logs/test/iteration-089-wire-v8-report.txt"
+ARCHIVE = ROOT / "logs/test"
+RUNS = ARCHIVE / "iteration-089-wire-v8-v3-runs.csv.gz"
+REPORT = ARCHIVE / "iteration-089-wire-v8-v3-report.txt"
 NAMES = {
     "on": "all on", "half": "on and off", "weak": "weak links", "duty-on": "1 %, all on", "duty": "1 %, on and off",
     "poisson": "random reports", "log": "periods 60 to 3,600 s", "on-fifo": "all on, queue of 8",
@@ -66,6 +65,11 @@ def interval(values):
     return f"{mean:.{digits}f} [{low:.{digits}f}, {high:.{digits}f}]"
 
 
+def younger_v7(rows, cell, seeds):
+    return min(V7_ARMS, key=lambda arm: statistics.fmean(
+        log(rows[cell, arm, seed]["age/T"] / rows[cell, "adaptive", seed]["age/T"]) for seed in seeds))
+
+
 def tables(rows, seeds=None):
     if seeds is None:
         seeds = sorted({seed for _, _, seed in rows})
@@ -75,7 +79,7 @@ def tables(rows, seeds=None):
     order = sorted(CELLS, key=lambda cell: list(NAMES).index(cell.split("-", 1)[1]))
     ratios = lambda cell, arm: [log(rows[cell, arm, s]["age/T"] / rows[cell, "adaptive", s]["age/T"]) for s in seeds]
     ratio = lambda cell, arm: interval(ratios(cell, arm))
-    earlier = {cell: min(V7_ARMS, key=lambda arm: statistics.fmean(ratios(cell, arm))) if third else "v7-rotation"
+    earlier = {cell: younger_v7(rows, cell, seeds) if third else "v7-rotation"
                for cell in CELLS}
     earlier_label = "Younger wire v7" if third else "Earlier format"
 
