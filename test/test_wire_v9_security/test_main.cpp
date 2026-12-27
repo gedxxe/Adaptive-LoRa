@@ -84,27 +84,30 @@ void incarnation_rollover_and_exhaustion() {
 
 void ack_binds_span_count_slot_session_and_confirmation_at_tx() {
     const uint32_t boot = 0xDD001;
-    SpanAttempt attempt{{{3, 101}, boot, 2, 1, 9, 7, 0, false}, 17, 100, 2, {9}};
+    DataIdentity data{{3, 101}, boot, 2, 1, 9, 7, 0, false};
+    const uint8_t tag[8]{9};
+    SpanAttempts attempt;
+    TEST_ASSERT_TRUE(attempt.append(data, 17, 100, 2, tag));
     v9::Beacon feedback;
     feedback.m = 2;
     feedback.ackBack = 3;
     feedback.bitmap.set(1);
-    TEST_ASSERT_FALSE(attempt.acknowledged({3, 104}, feedback, 0));
-    TEST_ASSERT_FALSE(attempt.acknowledged({3, 103}, feedback, 0));
+    TEST_ASSERT_FALSE(attempt.acknowledged(0, {3, 104}, feedback, 0));
+    TEST_ASSERT_FALSE(attempt.acknowledged(0, {3, 103}, feedback, 0));
     feedback.e = 1;
     feedback.echoes[0] = {1, {8}};
-    TEST_ASSERT_FALSE(attempt.acknowledged({3, 103}, feedback, 0));
+    TEST_ASSERT_FALSE(attempt.acknowledged(0, {3, 103}, feedback, 0));
     feedback.echoes[0].tag[0] = 9;
     feedback.n = 1;  // The new table has a different size.
-    TEST_ASSERT_TRUE(attempt.acknowledged({3, 103}, feedback, 0));
-    TEST_ASSERT_FALSE(attempt.acknowledged({4, 103}, feedback, 0));
+    TEST_ASSERT_TRUE(attempt.acknowledged(0, {3, 103}, feedback, 0));
+    TEST_ASSERT_FALSE(attempt.acknowledged(0, {4, 103}, feedback, 0));
     feedback.m = 3;
-    TEST_ASSERT_FALSE(attempt.acknowledged({3, 103}, feedback, 0));
+    TEST_ASSERT_FALSE(attempt.acknowledged(0, {3, 103}, feedback, 0));
     feedback.m = 2;
     feedback.e = 0;
-    attempt.data.confirmed = true;
-    TEST_ASSERT_TRUE(attempt.acknowledged({3, 103}, feedback, 0));
-    TEST_ASSERT_FALSE(attempt.acknowledged({3, 1}, feedback, 0));
+    attempt.entries[0].confirmed = true;
+    TEST_ASSERT_TRUE(attempt.acknowledged(0, {3, 103}, feedback, 0));
+    TEST_ASSERT_FALSE(attempt.acknowledged(0, {3, 1}, feedback, 0));
 }
 
 void wire_round_trip_and_authenticated_data_fields() {

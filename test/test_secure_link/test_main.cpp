@@ -163,40 +163,43 @@ void v9_span_envelope_and_open_data_authenticate() {
 void v9_ack_matches_the_second_attempt_and_the_stale_frame() {
     namespace v9 = adaptive_lora::beacon_frame::v9;
     SpanAttempts attempts;
-    SpanAttempt attempt;
-    attempt.spanFrame = 10;
-    attempt.slots = 3;
-    attempt.data = {{2, 10}, 1, 2, 0, 7, 6, 0, false, false};
-    attempt.record = 40;
-    TEST_ASSERT_TRUE(attempts.append(attempt));
-    ++attempt.data.beacon.frame;
-    ++attempt.data.slot;
-    ++attempt.record;
-    attempt.tag[0] = 95;
-    TEST_ASSERT_TRUE(attempts.append(attempt));
-    ++attempt.data.beacon.frame;
-    ++attempt.data.slot;
-    ++attempt.record;
-    TEST_ASSERT_TRUE(attempts.append(attempt));
-    TEST_ASSERT_FALSE(attempts.append(attempt));
+    DataIdentity data{{2, 10}, 1, 2, 0, 7, 6, 0, false, false};
+    const uint8_t none[8]{}, tag[8]{95};
+    TEST_ASSERT_TRUE(attempts.append(data, 40, 10, 3, none));
+    data.beacon.frame = 11, data.slot = 1;
+    TEST_ASSERT_FALSE(attempts.append(data, 40, 10, 3, tag));  // The record is on its way.
+    TEST_ASSERT_TRUE(attempts.append(data, 41, 10, 3, tag));
+    TEST_ASSERT_FALSE(attempts.append(data, 42, 10, 3, tag));  // One DATA for each frame.
+    data.beacon.frame = 12, data.slot = 2;
+    ++data.boot;
+    TEST_ASSERT_FALSE(attempts.append(data, 42, 10, 3, none));
+    --data.boot, ++data.beacon.session;
+    TEST_ASSERT_FALSE(attempts.append(data, 42, 10, 3, none));
+    --data.beacon.session;
+    TEST_ASSERT_TRUE(attempts.append(data, 42, 10, 3, none));
     v9::Beacon feedback;
     feedback.ackBack = 3;
     feedback.m = 3;
     feedback.bitmap.set(1);
     feedback.e = 1;
     feedback.echoes[0] = {1, {95}};
+    TEST_ASSERT_EQUAL(3, attempts.count);
     for (unsigned i = 0; i < attempts.count; ++i)
-        TEST_ASSERT_EQUAL(i == 1, attempts.entries[i].acknowledged({2, 13}, feedback, 0));
-    attempt.spanFrame = 0;
-    attempt.data.slot = 159;
-    attempt.data.confirmed = true;
+        TEST_ASSERT_EQUAL(i == 1, attempts.acknowledged(i, {2, 13}, feedback, 0));
+    attempts.clear();
+    data.slot = 159;
+    data.confirmed = true;
+    TEST_ASSERT_TRUE(attempts.append(data, 43, 0, 3, none));
     feedback.o = 2;
     feedback.open[0] = {0, 1};
     feedback.open[1] = {0, 2};
-    TEST_ASSERT_EQUAL_INT(129, attempt.ackIndex({2, 13}, feedback, 0));
-    TEST_ASSERT_TRUE(attempt.acknowledged({2, 13}, feedback, 0));
-    TEST_ASSERT_FALSE(attempt.acknowledged({3, 13}, feedback, 0));
-    TEST_ASSERT_FALSE(attempt.acknowledged({2, 13}, feedback, 1));
+    TEST_ASSERT_EQUAL_INT(129, attempts.ackIndex(0, {2, 13}, feedback, 0));
+    TEST_ASSERT_TRUE(attempts.acknowledged(0, {2, 13}, feedback, 0));
+    TEST_ASSERT_FALSE(attempts.acknowledged(0, {3, 13}, feedback, 0));
+    TEST_ASSERT_FALSE(attempts.acknowledged(0, {2, 13}, feedback, 1));
+    for (data.beacon.frame = 13; attempts.count < SpanAttempts::kCapacity; ++data.beacon.frame)
+        TEST_ASSERT_TRUE(attempts.append(data, data.beacon.frame + 100, 0, 3, none));
+    TEST_ASSERT_FALSE(attempts.append(data, data.beacon.frame + 100, 0, 3, none));
 }
 
 // ADR-071, ERR-105: a Gateway numbers its sessions in alora_ses before the

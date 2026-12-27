@@ -702,27 +702,27 @@ void MulticlientLink::acceptFeedback(BeaconIdentity next, const v9::Beacon& feed
     bool openAccepted = false, openUnanswered = false;
     for (unsigned i = 0; i < attempts_.count; ++i) {
         const auto& attempt = attempts_.entries[i];
-        const auto index = attempt.ackIndex(next, feedback, position);
-        const bool accepted = attempt.data.boot == boot_ && attempt.acknowledged(next, feedback, position);
+        const auto index = attempts_.ackIndex(i, next, feedback, position);
+        const bool accepted = attempts_.boot == boot_ && attempts_.acknowledged(i, next, feedback, position);
         if (accepted) {
             if (!confirmed_) security_.confirmSession(next.session);
             confirmed_ = true;
             backoff_[0] = backoff_[1] = {};
             ++telemetry_.accepted;
-            telemetry_.confirmedDataSf = attempt.data.sf;
+            telemetry_.confirmedDataSf = attempt.sf;
             telemetry_.result = PayloadResult::ACCEPTED;
         } else {
             const bool missing = index >= 0 && index < v9::kMaxSlots && !feedback.bitmap.has(unsigned(index));
             telemetry_.result = missing ? PayloadResult::MISSING : PayloadResult::UNKNOWN;
         }
-        if (v9::openSlot(attempt.data.slot)) {
+        if (v9::openSlot(attempt.slot)) {
             openAccepted = openAccepted || accepted;
             openUnanswered = openUnanswered || !accepted;
         }
         payload_.endAttempt(attempt.record, telemetry_.result);
-        const auto header = logFrame(MessageType::DATA, attempt.data.beacon, config_.nodeId, boot_, attempt.data.slot);
+        const auto header = logFrame(MessageType::DATA, {attempts_.session, attempt.frame}, config_.nodeId, boot_, attempt.slot);
         log_.event("V9_ACK", accepted ? "accepted" : telemetry_.result == PayloadResult::MISSING ? "missing" : "unknown",
-                   &header, nullptr, 0, 0, attempt.data.sf);
+                   &header, nullptr, 0, 0, attempt.sf);
     }
     if (openAccepted) openTries_ = 0;
     else if (openUnanswered && openTries_ < 3) ++openTries_;
@@ -874,7 +874,7 @@ void MulticlientLink::planClientFrame(uint32_t frame, uint64_t now) {
 void MulticlientLink::launchData(uint64_t now) {
     phase_ = Phase::WAIT;
     const auto candidate = payload_.candidate();
-    if (!candidate || attempts_.count >= sizeof(attempts_.entries) / sizeof(attempts_.entries[0])) return;
+    if (!candidate || attempts_.count >= SpanAttempts::kCapacity) return;
     const auto sf = slotSf();
     if (!launchWindow(now, slotStart_) || radioSf_ != sf || !boot_ || rotateBoot_) {
         telemetry_.clientIssue = ClientScheduleIssue::NO_DATA_TX;
@@ -921,9 +921,9 @@ void MulticlientLink::launchData(uint64_t now) {
         telemetry_.clientIssue = ClientScheduleIssue::NO_DATA_TX;
         return;
     }
-    SpanAttempt attempt{data, candidate.token, staleSlot_ ? 0 : identity_.frame, spanSlots_, {}};
-    std::memcpy(attempt.tag, bytes + length - secure::tagBytes, sizeof(attempt.tag));
-    if (attempts_.append(attempt)) payload_.startAttempt(candidate.token);
+    uint8_t tag[bf::kTagEchoBytes];
+    std::memcpy(tag, bytes + length - secure::tagBytes, sizeof(tag));
+    if (attempts_.append(data, candidate.token, staleSlot_ ? 0 : identity_.frame, spanSlots_, tag)) payload_.startAttempt(candidate.token);
     telemetry_.lastDataSf = sf;
     telemetry_.clientIssue = ClientScheduleIssue::NONE;
     ++telemetry_.data;

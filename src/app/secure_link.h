@@ -26,24 +26,33 @@ struct DataIdentity {
     bool backlog = false;
 };
 
-// Spans hold one authenticated transmission per Client per frame. A port
-// token identifies the immutable record while the attempt is outstanding.
+// One DATA for each frame, up to 480 s after the last Beacon that the Client heard. A port token
+// identifies the immutable record while its attempt is outstanding. All attempts of a list have the
+// same session and boot, so an entry keeps only what its acknowledgment needs.
 struct SpanAttempt {
-    DataIdentity data;
+    static constexpr uint8_t kStale = UINT8_MAX;  // Sent without the current Beacon.
     uint32_t record = 0;
-    uint32_t spanFrame = 0;  // Zero for a stale-anchor open attempt.
+    uint32_t frame = 0;
+    uint8_t offset = 0;  // Frame in the span, or kStale.
+    uint8_t slot = 0;
     uint8_t slots = 0;
+    uint8_t sf : 7;
+    uint8_t confirmed : 1;
     uint8_t tag[beacon_frame::kTagEchoBytes]{};
-
-    int ackIndex(BeaconIdentity next, const beacon_frame::v9::Beacon& feedback, uint8_t position) const;
-    bool acknowledged(BeaconIdentity next, const beacon_frame::v9::Beacon& feedback, uint8_t position) const;
+    SpanAttempt() : sf(0), confirmed(0) {}
 };
 
 struct SpanAttempts {
-    bool append(const SpanAttempt& attempt);
+    // spanFrame is the frame of the current Beacon, or zero for an attempt without it.
+    bool append(const DataIdentity& data, uint32_t record, uint32_t spanFrame, uint8_t slots,
+                const uint8_t (&tag)[beacon_frame::kTagEchoBytes]);
+    int ackIndex(unsigned entry, BeaconIdentity next, const beacon_frame::v9::Beacon& feedback, uint8_t position) const;
+    bool acknowledged(unsigned entry, BeaconIdentity next, const beacon_frame::v9::Beacon& feedback, uint8_t position) const;
     void clear() { count = 0; }
-    // One DATA for each frame, up to 480 s after the last Beacon that the Client heard.
-    SpanAttempt entries[2 * beacon_frame::v9::kMaxFrames]{};
+    static constexpr uint8_t kCapacity = 2 * beacon_frame::v9::kMaxFrames;
+    SpanAttempt entries[kCapacity]{};
+    uint32_t session = 0;
+    uint32_t boot = 0;
     uint8_t count = 0;
 };
 

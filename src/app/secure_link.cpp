@@ -359,36 +359,53 @@ bool SecureLink::sealSpanData(const DataIdentity& data, const uint8_t* payload, 
     return true;
 }
 
-int SpanAttempt::ackIndex(BeaconIdentity next, const v9::Beacon& feedback, uint8_t position) const {
-    if (next.session != data.beacon.session || !feedback.ackBack || next.frame <= feedback.ackBack ||
+int SpanAttempts::ackIndex(unsigned entry, BeaconIdentity next, const v9::Beacon& feedback, uint8_t position) const {
+    const auto& attempt = entries[entry];
+    if (next.session != session || !feedback.ackBack || next.frame <= feedback.ackBack ||
         feedback.m > v9::kMaxSlots || feedback.o > v9::kMaxOpen) return -1;
     const auto ackFrame = next.frame - feedback.ackBack;
-    if (data.beacon.frame < ackFrame || data.beacon.frame >= next.frame ||
-        (spanFrame && spanFrame != ackFrame)) return -1;
-    if (!v9::openSlot(data.slot))
-        return spanFrame && slots == feedback.m && data.slot < slots ? data.slot : -1;
-    const auto offset = data.beacon.frame - ackFrame;
+    const bool stale = attempt.offset == SpanAttempt::kStale;
+    if (attempt.frame < ackFrame || attempt.frame >= next.frame ||
+        (!stale && attempt.frame - attempt.offset != ackFrame)) return -1;
+    if (!v9::openSlot(attempt.slot))
+        return !stale && attempt.slots == feedback.m && attempt.slot < attempt.slots ? attempt.slot : -1;
+    const auto offset = attempt.frame - ackFrame;
     for (unsigned i = 0; i < feedback.o; ++i)
         if (feedback.open[i].position == position && feedback.open[i].frame == offset)
             return int(v9::kMaxSlots + i);
     return -1;
 }
 
-bool SpanAttempt::acknowledged(BeaconIdentity next, const v9::Beacon& feedback, uint8_t position) const {
-    const auto index = ackIndex(next, feedback, position);
+bool SpanAttempts::acknowledged(unsigned entry, BeaconIdentity next, const v9::Beacon& feedback, uint8_t position) const {
+    const auto index = ackIndex(entry, next, feedback, position);
     if (index < 0 || (index < v9::kMaxSlots && !feedback.bitmap.has(unsigned(index)))) return false;
-    if (data.confirmed) return true;
+    if (entries[entry].confirmed) return true;
     if (feedback.e > bf::kMaxEchoes) return false;
     for (unsigned i = 0; i < feedback.e; ++i)
-        if (feedback.echoes[i].slot == index) return equal(feedback.echoes[i].tag, tag, sizeof(tag));
+        if (feedback.echoes[i].slot == index)
+            return equal(feedback.echoes[i].tag, entries[entry].tag, sizeof(entries[entry].tag));
     return false;
 }
 
-bool SpanAttempts::append(const SpanAttempt& attempt) {
-    if (count >= sizeof(entries) / sizeof(entries[0])) return false;
+bool SpanAttempts::append(const DataIdentity& data, uint32_t record, uint32_t spanFrame, uint8_t slots,
+                          const uint8_t (&tag)[bf::kTagEchoBytes]) {
+    if (count >= kCapacity || (spanFrame && (data.beacon.frame < spanFrame ||
+        data.beacon.frame - spanFrame >= v9::kMaxFrames))) return false;
+    if (!count) {
+        session = data.beacon.session;
+        boot = data.boot;
+    } else if (session != data.beacon.session || boot != data.boot) return false;
     for (unsigned i = 0; i < count; ++i)
-        if (entries[i].record == attempt.record || entries[i].data.beacon.frame == attempt.data.beacon.frame) return false;
-    entries[count++] = attempt;
+        if (entries[i].record == record || entries[i].frame == data.beacon.frame) return false;
+    auto& entry = entries[count++];
+    entry.record = record;
+    entry.frame = data.beacon.frame;
+    entry.offset = spanFrame ? uint8_t(data.beacon.frame - spanFrame) : SpanAttempt::kStale;
+    entry.slot = data.slot;
+    entry.slots = slots;
+    entry.sf = data.sf & 0x7F;
+    entry.confirmed = data.confirmed;
+    std::memcpy(entry.tag, tag, sizeof(entry.tag));
     return true;
 }
 
