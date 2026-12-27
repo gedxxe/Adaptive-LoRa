@@ -395,7 +395,7 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     if (adaptDataSf_ && event.metrics && std::isfinite(event.snr))
         ds::linkAnswer(peer.link, event.snr, data.sf, demand.duePolls, sameBoot, spare_);
     ds::poll(demand, identity_.frame, turn_, true, true, data.next);
-    slotNext_ = data.next;
+    slotLog_ = {event.metrics ? event.snr : NAN, 0, 0, data.next, data.confirmed, false};
     const auto sinkAt = clockAtLeast(now);
     const auto stage = payload_.deliver({data.source, data.boot, boot_, identity_.frame, data.slot, bytes, data.size});
     measure(telemetry_.worstSinkUs, sinkAt);
@@ -408,11 +408,14 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         }
         if (stage == SinkResult::DUPLICATE) ++telemetry_.recordDuplicates;
         else {
+            slotLog_.fresh = true;
             ++telemetry_.accepted;
             if (stage == SinkResult::PERSISTED) ++telemetry_.persisted;
             if (data.size >= kRecordHeaderBytes && get32(bytes)) {
                 const auto stream = get32(bytes);
-                ds::sample(demand, identity_.frame, get16(bytes + 4), peer.stream == stream);
+                slotLog_.stream = stream;
+                slotLog_.record = get16(bytes + 4);
+                ds::sample(demand, identity_.frame, slotLog_.record, peer.stream == stream);
                 peer.stream = stream;
             } else ds::sample(demand, identity_.frame, 0, false);
         }
@@ -423,15 +426,19 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
 
 // One line for each slot, also for a slot without DATA. "silent" means that the
 // receiver was open on time. "not_heard" is a fault of this side and no sample.
+// The line holds every input of the schedule, so a log can be replayed.
 void MulticlientLink::logSlot(const char* outcome) {
     const auto& entry = beacon_.entries[slot_];
-    char line[224];
+    char line[384];
     std::snprintf(line, sizeof(line), "event=V8_SLOT,session=%" PRIu32 ",frame_id=%" PRIu32 ",slot=%u,slots=%u,"
-                  "source_id=%u,client_boot=%" PRIu32 ",sf=%u,outcome=%s,next=%u,spare=%u,sweep=%u",
+                  "source_id=%u,client_boot=%" PRIu32 ",sf=%u,outcome=%s,next=%u,spare=%u,sweep=%u,"
+                  "snr=%.2f,confirmed=%u,fresh=%u,stream=%" PRIu32 ",record=%u",
                   identity_.session, identity_.frame, unsigned(slot_), unsigned(beacon_.n),
                   unsigned(registeredId(entry.position, config_.gatewayId)), peers_[entry.position].boot,
-                  unsigned(entry.sf), outcome, unsigned(answered_ ? slotNext_ : 0), unsigned(spare_), unsigned(sweep_));
+                  unsigned(entry.sf), outcome, unsigned(slotLog_.next), unsigned(spare_), unsigned(sweep_), slotLog_.snr,
+                  unsigned(slotLog_.confirmed), unsigned(slotLog_.fresh), slotLog_.stream, unsigned(slotLog_.record));
     log_.text(line);
+    slotLog_ = {};
 }
 
 void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {

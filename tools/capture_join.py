@@ -13,9 +13,9 @@ from pathlib import Path
 import sys
 
 COLUMNS = ("run_id", "session", "frame_id", "slot", "slots", "node_id", "client_boot", "data_sf", "outcome",
-           "app_result", "client_tx", "client_ack", "next_sample", "spare", "rssi_dbm", "snr_db", "segment")
+           "app_result", "client_tx", "client_ack", "fresh", "next_sample", "spare", "rssi_dbm", "snr_db", "segment")
 SLOT_FIELDS = {"session", "frame_id", "slot", "slots", "source_id", "client_boot", "sf", "outcome", "next", "spare",
-               "sweep"}
+               "sweep", "snr", "confirmed", "fresh", "stream", "record"}
 OUTCOMES = {"received", "silent", "not_heard"}
 
 
@@ -97,8 +97,8 @@ def join(run_id, gateway_lines, client_logs):
             "outcome": row["outcome"], "app_result": row["rx"].get("result", "none"),
             "client_tx": "unknown" if node not in nodes else "yes" if boots else "no",
             "client_ack": acks.get((*key, boot), "none" if boots else "unknown" if node not in nodes else "no_data"),
-            "next_sample": row["next"], "spare": row["spare"],
-            "rssi_dbm": row["rx"].get("rssi_dbm", "N/A"), "snr_db": row["rx"].get("snr_db", "N/A"),
+            "fresh": row["fresh"], "next_sample": row["next"], "spare": row["spare"],
+            "rssi_dbm": row["rx"].get("rssi_dbm", "N/A"), "snr_db": "N/A" if row["snr"] == "nan" else row["snr"],
             "segment": str(segments[row["session"]]),
         })
     return output

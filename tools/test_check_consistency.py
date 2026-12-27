@@ -209,16 +209,16 @@ class ConsistencyTests(unittest.TestCase):
         self.expect(f"gives {size} B", f"{Path(log).name} shows no passed run")
 
     def test_the_contract_states_the_current_versions(self):
-        self.mutate(CONTRACT, "wire v7, schedule revision 4, role record schema 3",
-                    "wire v8, schedule revision 5, role record schema 2")
-        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 4, not 5",
+        self.mutate(CONTRACT, "wire v8, schedule revision 5, role record schema 3",
+                    "wire v7, schedule revision 4, role record schema 2")
+        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 5, not 4",
                     "AGENTS.md: the role record schema is 3, not 2")
 
     def test_state_names_wire_schedule_and_the_owner_of_board_work(self):
-        self.mutate(AGENT_STATE, "| Wire version | `7` |", "| Wire version | `99` |")
-        self.mutate(AGENT_STATE, "| Schedule revision | `4` |", "| Schedule revision | `3` |")
+        self.mutate(AGENT_STATE, "| Wire version | `8` |", "| Wire version | `99` |")
+        self.mutate(AGENT_STATE, "| Schedule revision | `5` |", "| Schedule revision | `3` |")
         self.mutate(AGENT_STATE, "| Work on boards | Owner |\n", "")
-        self.expect("Wire version must be `7`, found `99`", "Schedule revision must be `4`, found `3`",
+        self.expect("Wire version must be `8`, found `99`", "Schedule revision must be `5`, found `3`",
                     "Work on boards must be Owner, found nothing")
 
     def test_agent_pages_are_listed_in_the_guide(self):
@@ -236,8 +236,8 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_history_cannot_hide_a_wrong_current_version(self):
         version = self.read("VERSION").strip()
-        self.mutate(STATUS, f"`{version}` / `7`", f"`{version}` / `6`")
-        self.append(STATUS, f"\nEarlier: `{version}` / `7`\n")
+        self.mutate(STATUS, f"`{version}` / `8`", f"`{version}` / `6`")
+        self.append(STATUS, f"\nEarlier: `{version}` / `8`\n")
         self.expect(f"{STATUS}: firmware, protocol or default build differs")
 
     def test_physical_pass_claim_is_rejected(self):
@@ -249,9 +249,9 @@ class ConsistencyTests(unittest.TestCase):
             current_text("<!-- current-state:start --> no end")
 
     def test_pages_state_the_values_that_the_firmware_prints(self):
-        self.append("docs/en/THREAT_MODEL.md", "\nThe board prints `schedule_version=5` and `fw=0.0.1`.\n")
+        self.append("docs/en/THREAT_MODEL.md", "\nThe board prints `schedule_version=4` and `fw=0.0.1`.\n")
         self.append("docs/zh-CN/OPERATIONS.md", "\n| `schedule_version` | `3` |\n")
-        self.expect("schedule_version 5, the firmware prints", "fw 0.0.1, the firmware prints",
+        self.expect("schedule_version 4, the firmware prints", "fw 0.0.1, the firmware prints",
                     "schedule_version 3, the firmware prints")
 
     def test_a_version_on_any_current_page_is_the_firmware_version(self):
@@ -271,20 +271,27 @@ class ConsistencyTests(unittest.TestCase):
                     "TEST_PAYLOAD must equal kDefaultPayloadCeiling")
 
     def test_documented_limits_are_those_of_the_firmware(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", "| Retune lead | 20 ms |", "| Retune lead | 25 ms |")
+        self.mutate("docs/en/SCHEDULED_LINK.md", "+140\\ \\mathrm{ms}", "+150\\ \\mathrm{ms}")
         self.mutate("docs/zh-CN/RF_PROFILES.md", "| 26 / 20 dBm |", "| 27 / 20 dBm |")
         self.mutate("docs/en/RF_PROFILES.md", "Duty cycle 1 % per", "Duty cycle 10 % per")
         self.mutate("docs/en/CONFIGURATION.md", "−9 to 22 |", "−9 to 20 |")
-        self.expect("docs/en/SCHEDULED_LINK.md: the slot timing is 20 220",
+        self.expect("docs/en/SCHEDULED_LINK.md: the slot guard is 140 ms",
                     "docs/zh-CN/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
                     "docs/en/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
                     "docs/en/CONFIGURATION.md: the range of tx-power-dbm is -9 to 22")
 
-    def test_a_new_signing_budget_needs_a_new_timing_table(self):
+    def test_a_new_time_budget_needs_new_pages_and_tools(self):
         self.mutate("src/common/protocol/secure_wire.h", "signingBudgetUs = 200000", "signingBudgetUs = 250000")
-        self.expect("docs/zh-CN/SCHEDULED_LINK.md: the slot timing is 20 270",
-                    "tools/model_multiclient.py: SECURE signed must be 290000",
-                    "tools/bench_acceptance.py: LAUNCH_US V3_GRANT_TX must be 270000")
+        self.mutate("src/common/protocol/beacon_frame.h", "kSinkBudgetUs = 20000", "kSinkBudgetUs = 30000")
+        self.expect("docs/zh-CN/SCHEDULED_LINK.md: the fixed frame time is 1070 ms",
+                    "docs/en/SCHEDULED_LINK.md: the slot guard is 150 ms",
+                    "tools/model_beacon_frame.py: PREPARE_US must be 270000",
+                    "tools/model_beacon_frame.py: RX_WORK_US must be 70000")
+
+    def test_the_firmware_does_not_include_the_baseline_rules(self):
+        self.mutate("src/app/payload_port.h", '#include "common/protocol/demand_schedule.h"',
+                    '#include "common/protocol/freshness_scheduler.h"')
+        self.expect("src/app/payload_port.h: freshness_scheduler.h belongs to the model baseline")
 
     def test_a_blank_line_inside_a_table_is_reported(self):
         table = "| a |\n|---|\n| 1 |\n"
@@ -350,14 +357,10 @@ class ConsistencyTests(unittest.TestCase):
                          heading_slug("Migrate a board provisioned before 0.3.0"))
         self.assertEqual({"a", "a-1", "b-c", "kept"}, anchors("# A\n## A\n```\n# Fenced\n```\n### B `c`\n<a name=\"kept\"></a>"))
 
-    def test_rotation_tables_follow_the_published_equations(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", "| 128 | 645 s | 960 s |", "| 128 | 640 s | 960 s |")
-        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 84 | 420 秒 | 630 秒 |", "| 84 | 420 秒 | 600 秒 |")
-        self.mutate("docs/en/SCHEDULED_LINK.md", "| SF7 | 3 | 13.648 |", "| SF7 | 3 | 13.600 |")
-        failures = check(self.root)
-        self.assertTrue(any("en/SCHEDULED_LINK.md: v7 sweep row for 128" in e for e in failures))
-        self.assertTrue(any("zh-CN" in e and "v7 sweep row for 84" in e for e in failures))
-        self.assertTrue(any("v7 frame budget row for SF7" in e for e in failures))
+    def test_capacity_table_follows_the_frame_model(self):
+        self.mutate("docs/en/SCHEDULED_LINK.md", "| 9 | 472.064 | 612.064 | 21 |", "| 9 | 472.064 | 612.064 | 22 |")
+        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 7 | 143.616 |", "| 7 | 143.6 |")
+        self.expect("docs/en/SCHEDULED_LINK.md: the capacity row of SF9", "docs/zh-CN/SCHEDULED_LINK.md: the capacity row of SF7")
 
     def test_project_sources_keep_the_license_line(self):
         self.mutate("include/radio_config.h", "// SPDX-License-Identifier: GPL-3.0-only", "// Radio settings")

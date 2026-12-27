@@ -20,7 +20,8 @@ def event(name, node, boot, frame, slot, result, sf=7, snr="N/A"):
 def slot(session, frame, index, node, boot, outcome="received", app="accepted", slots=1):
     # Field order follows MulticlientLink::logSlot.
     line = (f"event=V8_SLOT,session={session},frame_id={frame},slot={index},slots={slots},source_id={node},"
-            f"client_boot={boot},sf=7,outcome={outcome},next=4,spare=1,sweep=1")
+            f"client_boot={boot},sf=7,outcome={outcome},next=4,spare=1,sweep=1,"
+            f"snr={'9.25' if outcome == 'received' else 'nan'},confirmed=1,fresh=1,stream=7,record=3")
     return [event("V8_DATA_RX", node, boot, frame, index, app, snr="9.2"), line] if outcome == "received" else [line]
 
 
@@ -35,8 +36,8 @@ class CaptureJoinTests(unittest.TestCase):
         [row] = join("run-1", slot(11, 5, 0, 2, 21), [client])
         self.assertEqual({"run_id": "run-1", "session": "11", "frame_id": "5", "slot": "0", "slots": "1", "node_id": "2",
                           "client_boot": "21", "data_sf": "7", "outcome": "received", "app_result": "accepted",
-                          "client_tx": "yes", "client_ack": "accepted", "next_sample": "4", "spare": "1",
-                          "rssi_dbm": "-61.5", "snr_db": "9.2", "segment": "1"}, row)
+                          "client_tx": "yes", "client_ack": "accepted", "fresh": "1", "next_sample": "4", "spare": "1",
+                          "rssi_dbm": "-61.5", "snr_db": "9.25", "segment": "1"}, row)
         self.assertEqual(set(COLUMNS), set(row))
 
     def test_a_lost_packet_differs_from_a_slot_without_a_sample(self):

@@ -44,8 +44,8 @@
     "gateway": {
       "raw_file": "gateway.log",
       "error": null,
-      "bytes": 11693,
-      "sha256": "9d97d570cea2f76904e91b5e4675ac181fe0c76cbe05501d58899a230497f3a4"
+      "bytes": 12893,
+      "sha256": "ea165effd6a66a662b0525a3ad4daec80314e3d9f08d7160e7bc7830ae1344ee"
     }
   }
 }

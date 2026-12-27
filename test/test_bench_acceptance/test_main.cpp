@@ -15,6 +15,7 @@ constexpr uint8_t sample[] = "ID=0002|SEQ=0001|MSG=HELLO WORLD";
 
 struct Fixture {
     size_t deliveries = 0;
+    uint16_t records = 0;
     LinkPair net;
     std::vector<std::string> logs;
     std::vector<unsigned> starts;
@@ -26,7 +27,7 @@ struct Fixture {
         const std::string profile = "event=RF_PROFILE,profile=US_FCC_15_249,revision=1,duty_ppm=1000000,duty_window_s=0\n";
         for (auto& log : logs) log = profile;
         logs[0] += "event=SCHEDULE_CONFIG,period_us=15000000,registered_count=" + std::to_string(clients) +
-                   ",scheduler=" + scheduleModeName(rule) + "\n";
+                   ",payload_ceiling_bytes=" + std::to_string(kDefaultPayloadCeiling) + ",scheduler=" + scheduleModeName(rule) + "\n";
         net.serialCapture = [&](size_t node, const std::string& bytes) {
             logs[node] += bytes;
             auto& radio = net.node(node).radio;
@@ -67,7 +68,12 @@ struct Fixture {
         while (net.now < until) {
             for (size_t i = 1; i < net.size(); ++i) {
                 auto& port = *net.node(i).port;
-                if (!port.pending()) TEST_ASSERT_TRUE(port.submit(sample, sizeof(sample) - 1) == SubmitResult::QUEUED);
+                if (port.pending()) continue;
+                uint8_t record[sizeof(sample) - 1];
+                std::memcpy(record, sample, sizeof(record));
+                put32(record, uint32_t(100 + i));  // The record header that PayloadQueue writes.
+                put16(record + 4, ++records);
+                TEST_ASSERT_TRUE(port.submit(record, sizeof(record)) == SubmitResult::QUEUED);
             }
             net.tick();
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "payload_port.h"
+#include <cmath>
 #include "common/diagnostics/serial_logger.h"
 #include "common/diagnostics/display_snapshot.h"
 #include "secure_link.h"
@@ -114,7 +115,15 @@ private:
     uint16_t turn_ = 0;
     uint16_t cursor_ = 0;
     uint16_t sweep_ = 0;
-    uint8_t slotNext_ = 0;
+    // Inputs of the schedule from the present slot, for its log line.
+    struct {
+        float snr = NAN;
+        uint32_t stream = 0;
+        uint16_t record = 0;
+        uint8_t next = 0;
+        bool confirmed = false;
+        bool fresh = false;
+    } slotLog_;
     bool spare_ = true;  // Every Client with a likely sample got a slot in this frame.
     Feedback feedback_;
     demand_schedule::Client demand_[multiclient::kPopulationLimit]{};

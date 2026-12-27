@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <unity.h>
 #include "../support/link_pair.h"
+#include "../support/schedule_replay.h"
 #include "app/record_filter.h"
 
 using namespace adaptive_lora;
@@ -218,93 +219,28 @@ void queue_storage_may_be_written_until_shortly_before_the_slot() {
     TEST_ASSERT_FALSE(last.idleForDelivery(pair.now + bf::kVerifyGapUs + 2 * bf::slotUs(roster.entries[0])));
 }
 
-// Follows the Gateway from what goes on air and what its sink receives, and
-// fills every frame with the rule of tools/experiments/engine/v8_schedule.inc.
 struct Replay {
-    struct Heard { bool valid = false, confirmed = false, fresh = false; uint32_t boot = 0, stream = 0;
-                   uint16_t record = 0; uint8_t sf = 0, next = 0; float snr = 0; };
     static constexpr uint16_t kPositions = 128;
-    demand_schedule::Client demand[kPositions]{};
-    demand_schedule::Link links[kPositions]{};
-    uint32_t boots[kPositions]{}, streams[kPositions]{};
-    uint16_t turn = 0, lastTurn[kPositions]{}, longest = 0, sweep = 0;
-    uint32_t frame = 0;
-    bool spare = true, echo = false;
-    bf::Beacon body;
-    Heard heard[bf::kMaxSlots]{};
+    ScheduleReplay rule{kPositions, kDefaultPayloadCeiling};
     RecordFilter filter;
-    unsigned answers = 0, silent = 0, full = 0, raised = 0;
 
     static SinkResult deliver(void* context, const PayloadDelivery& packet) {
         auto& self = *static_cast<Replay*>(context);
-        auto& h = self.heard[packet.sequence];
-        h.stream = get32(packet.bytes);
-        h.record = get16(packet.bytes + 4);
+        auto& r = self.rule.results[packet.sequence];
+        r.stream = get32(packet.bytes);
+        r.record = get16(packet.bytes + 4);
         const auto p = registryPosition(packet.source, 1);
-        const auto verdict = self.filter.check(p, h.stream, h.record);
+        const auto verdict = self.filter.check(p, r.stream, r.record);
         if (verdict == RecordFilter::Verdict::DUPLICATE) return SinkResult::DUPLICATE;
         TEST_ASSERT_EQUAL(int(RecordFilter::Verdict::NEW), int(verdict));
-        self.filter.accept(p, h.stream, h.record);
-        h.fresh = true;
+        self.filter.accept(p, r.stream, r.record);
+        r.fresh = true;
         return SinkResult::ACCEPTED;
     }
-    void close() {
-        echo = false;
-        for (uint8_t i = 0; i < body.n; ++i) {
-            const auto p = body.entries[i].position;
-            const auto& h = heard[i];
-            if (h.valid) {
-                demand_schedule::linkAnswer(links[p], h.snr, h.sf, demand[p].duePolls, boots[p] == h.boot, spare);
-                boots[p] = h.boot;
-                echo = echo || !h.confirmed;
-                ++answers;
-            } else ++silent;
-            demand_schedule::poll(demand[p], frame, turn, h.valid, true, h.next);
-            if (h.fresh) {
-                demand_schedule::sample(demand[p], frame, h.record, streams[p] == h.stream);
-                streams[p] = h.stream;
-            }
-        }
-        for (auto& h : heard) h = {};
-    }
     void check(const CapturedPacket& packet) {
-        if (frame) close();
-        const auto next = get32(packet.bytes + 16);
-        const auto previous = frame && next - frame <= UINT8_MAX ? body.n : uint8_t(0);
-        frame = next;
-        ++turn;
-        const auto fits = [&](unsigned n, unsigned m, unsigned e, uint32_t slots) {
-            return n <= bf::kMaxSlots && bf::calendarUs(bf::beaconAir(n, m, e), slots) <= bf::kAdaptivePeriodUs;
-        };
-        uint16_t worst = 0;
-        const auto largest = bf::slotUs({0, phy::maxDataSf, kDefaultPayloadCeiling});
-        while (fits(worst + 1, bf::kMaxSlots, 1, largest * (worst + 1))) ++worst;
-        sweep = uint16_t((kPositions + worst - 1) / worst);
-        uint8_t order[kPositions];
-        demand_schedule::order(demand, kPositions, frame, turn, sweep, true, order);
-        bf::Beacon expected;
-        uint32_t slots = 0;
-        spare = true;
-        for (const auto p : order) {
-            const bf::Entry entry{p, demand_schedule::linkSf(links[p], demand[p]), kDefaultPayloadCeiling};
-            if (fits(expected.n + 1, previous, echo && previous, slots + bf::slotUs(entry))) {
-                expected.entries[expected.n++] = entry;
-                slots += bf::slotUs(entry);
-            } else if (demand_schedule::priority(demand[p], frame, turn, sweep, true).tier) spare = false;
-        }
-        full += !spare;
-        TEST_ASSERT_TRUE(bf::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
-        TEST_ASSERT_EQUAL_UINT8(expected.n, body.n);
-        TEST_ASSERT_EQUAL_UINT8(previous, body.m);
-        for (uint8_t i = 0; i < body.n; ++i) {
-            const auto& entry = body.entries[i];
-            TEST_ASSERT_EQUAL_UINT8(expected.entries[i].position, entry.position);
-            TEST_ASSERT_EQUAL_UINT8(expected.entries[i].sf, entry.sf);
-            raised += entry.sf == phy::maxDataSf;
-            longest = std::max<uint16_t>(longest, uint16_t(turn - lastTurn[entry.position]));
-            lastTurn[entry.position] = turn;
-        }
-        for (const auto last : lastTurn) longest = std::max<uint16_t>(longest, uint16_t(turn - last));
+        bf::Beacon sent;
+        TEST_ASSERT_TRUE(bf::decode(packet.bytes + kHeaderSize, packet.bytes[26], sent));
+        rule.check(get32(packet.bytes + 16), sent);
     }
 };
 
@@ -331,11 +267,10 @@ void firmware_follows_the_model_rule_and_the_bound_over_many_frames() {
         const auto& packet = pair.client(from - 1).radio.lastTx;
         pair.snrDb = float(from % 4) * -4.0f + float(rng.below(400)) / 100.0f - 2.0f;
         if (rng.below(100) < 15) return true;
-        auto& h = replay.heard[packet.bytes[20]];
+        auto& h = replay.rule.results[packet.bytes[20]];
         h.valid = true;
         h.confirmed = packet.bytes[27];
         h.boot = get32(packet.bytes + kHeaderSize);
-        h.sf = packet.bytes[21];
         h.next = packet.bytes[kHeaderSize + 4];
         h.snr = pair.snrDb;
         return false;
@@ -365,13 +300,13 @@ void firmware_follows_the_model_rule_and_the_bound_over_many_frames() {
         for (; seen < pair.history.size(); ++seen)
             if (pair.history[seen].bytes[3] == uint8_t(MessageType::BEACON)) replay.check(pair.history[seen]);
     }
-    std::printf("REPLAY,frames=%u,answers=%u,silent=%u,full=%u,sf10=%u,longest=%u,bound=%u\n", unsigned(replay.turn),
-                replay.answers, replay.silent, replay.full, replay.raised, unsigned(replay.longest), 2u * replay.sweep);
-    TEST_ASSERT_GREATER_THAN_UINT(90, replay.turn);
-    TEST_ASSERT_GREATER_THAN_UINT(100, replay.answers);
-    TEST_ASSERT_GREATER_THAN_UINT(0, replay.full);
-    TEST_ASSERT_LESS_THAN_UINT(replay.turn, replay.full);
-    TEST_ASSERT_LESS_OR_EQUAL_UINT(2 * replay.sweep, replay.longest);
+    std::printf("REPLAY,frames=%u,answers=%u,silent=%u,full=%u,sf10=%u,longest=%u,bound=%u\n", unsigned(replay.rule.turn),
+                replay.rule.answers, replay.rule.silent, replay.rule.full, replay.rule.raised, unsigned(replay.rule.longest), 2u * replay.rule.sweep);
+    TEST_ASSERT_GREATER_THAN_UINT(90, replay.rule.turn);
+    TEST_ASSERT_GREATER_THAN_UINT(100, replay.rule.answers);
+    TEST_ASSERT_GREATER_THAN_UINT(0, replay.rule.full);
+    TEST_ASSERT_LESS_THAN_UINT(replay.rule.turn, replay.rule.full);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(2 * replay.rule.sweep, replay.rule.longest);
 }
 
 void gateway_renews_epoch_before_frame_wrap() {
