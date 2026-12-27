@@ -81,6 +81,36 @@ inline uint8_t probeSf(const Client& client, uint8_t sf, bool enabled) {
     return enabled && client.silent() && client.unanswered % 2 == 0 ? phy::maxDataSf : sf;
 }
 
+// Data rate of one Client. The SNR of its DATA gives the SF, and an outer loop
+// corrects the thresholds by losses that a later answer of the same boot proves.
+// The steps settle at one loss in three polls. One SF up costs about 1.8 times the airtime.
+struct Link {
+    float snr = 0, bias = 0;
+    uint8_t sf = kControlSf;  // A Client that hears the Beacon probably also reaches the Gateway at its SF.
+    bool heard = false;
+};
+struct LinkParams {
+    float required[phy::maxDataSf - phy::dataSf + 1] = {-7.5f, -10.0f, -12.5f, -15.0f};
+    float gain = 0.25f, lossDb = 0.1f, answerDb = 0.05f, maxBias = 8.0f, lowerDb = 1.5f;
+    uint8_t probeEvery = 3;
+};
+constexpr LinkParams kLink{};
+
+inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool sameBoot, const LinkParams& p = kLink) {
+    link.snr = link.heard ? link.snr + p.gain * (snr - link.snr) : snr;
+    link.heard = true;
+    link.bias = std::clamp(link.bias + (sameBoot ? p.lossDb * float(std::min(losses, 3u)) : 0) - p.answerDb, -p.maxBias, p.maxBias);
+    uint8_t best = phy::dataSf;
+    while (best < phy::maxDataSf && link.snr - link.bias - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
+    link.sf = best;
+}
+// SF of the next slot. Silence raises it only while a sample was due. A Client that
+// counts as silent may be off, so most probes keep the short slot of its last SF.
+inline uint8_t linkSf(const Link& link, const Client& client, const LinkParams& p = kLink) {
+    if (client.silent() || !link.heard) return client.unanswered % p.probeEvery == p.probeEvery - 1 ? phy::maxDataSf : link.sf;
+    return uint8_t(std::min<unsigned>(phy::maxDataSf, link.sf + client.duePolls / 2));
+}
+
 struct Priority {
     uint16_t waited = 0;
     uint8_t tier = 0;

@@ -37,6 +37,7 @@ struct SfPolicy {
     uint8_t fixedSf = 0;  // 0: derive the initial SF from the link or run ADR.
     bool adaptive = false;
     AdrRule rule = AdrRule::LEGACY;
+    bool outerLoop = false;  // Wire v8 only: SNR of DATA with an outer loop on confirmed losses.
 };
 constexpr SfPolicy kSfPolicies[] = {
     {"FIXED_SF7", "adapted", 7, false}, {"FIXED_SF8", "adapted", 8, false},
@@ -44,6 +45,7 @@ constexpr SfPolicy kSfPolicies[] = {
     {"FIXED_LINK", "adapted", 0, false}, {"LEGACY", "production", 0, true},
     {"MARGIN_EWMA", "production", 0, true, AdrRule::MARGIN_EWMA},
     {"MARGIN_KALMAN", "production", 0, true, AdrRule::MARGIN_KALMAN},
+    {"OUTER_LOOP", "production", 0, true, AdrRule::LEGACY, true},
 };
 
 enum class Access {

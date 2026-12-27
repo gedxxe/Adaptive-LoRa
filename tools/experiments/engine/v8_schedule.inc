@@ -74,6 +74,7 @@ private:
     };
     struct Peer {
         AdrState adr;
+        ds::Link link;
         RecordWindow current, previous;
         uint32_t rateStream = 0, boot = 0, lastEcho = 0, opportunity = 0;
 
@@ -182,6 +183,7 @@ private:
 
     uint8_t dataSf(uint8_t p) const {
         if (!e_.sf.adaptive) return e_.nodes[p].config.sf;
+        if (e_.sf.outerLoop) return ds::linkSf(peers_[p].link, demand_[p]);
         return ds::probeSf(demand_[p], peers_[p].adr.desired, e_.s.v8SilenceSf);
     }
 
@@ -352,6 +354,7 @@ private:
             if (!retry) ++stats.firstRx;
         }
         auto& peer = peers_[p];
+        const bool sameBoot = peer.boot == client.boot;
         if (peer.boot != client.boot) {
             peer.lastEcho = 0;
             peer.boot = client.boot;
@@ -362,8 +365,9 @@ private:
             next = queued ? 1 : !std::isfinite(node.source.next()) ? ds::kFarHint
                 : ds::hint(micros(at), micros(node.source.next()));
         }
+        ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot);
         ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
-        if (e_.sf.adaptive) {
+        if (e_.sf.adaptive && !e_.sf.outerLoop) {
             auto& adr = peer.adr;
             if (entry.sf != adr.desired) adr.desired = adr.reservedSf = entry.sf;
             adr.deliveredFrame = frame;
@@ -468,7 +472,7 @@ private:
             if (!demand_[p].answered() || demand_[p].lastAnswer != frame) {
                 ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0);
                 auto& adr = peers_[p].adr;
-                if (e_.sf.adaptive) adr.desired = ds::silenceSf(demand_[p], adr.desired, e_.s.v8SilenceSf);
+                if (e_.sf.adaptive && !e_.sf.outerLoop) adr.desired = ds::silenceSf(demand_[p], adr.desired, e_.s.v8SilenceSf);
             }
             if (measured) {
                 ++e_.stats.polled;
