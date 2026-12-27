@@ -30,7 +30,8 @@ struct Fixture {
         net.snrDb = 5;
         const std::string profile = "event=RF_PROFILE,profile=US_FCC_15_249,revision=1,duty_ppm=1000000,duty_window_s=0\n";
         for (auto& log : logs) log = profile;
-        logs[0] += "event=SCHEDULE_CONFIG,period_us=15000000,registered_count=" + std::to_string(clients) +
+        logs[0] += "event=SCHEDULE_CONFIG,period_us=" + std::to_string(beacon_frame::v9::kFrameUs) +
+                   ",registered_count=" + std::to_string(clients) +
                    ",payload_ceiling_bytes=" + std::to_string(kDefaultPayloadCeiling) + ",scheduler=" + scheduleModeName(rule) + "\n";
         net.serialCapture = [&](size_t node, const std::string& bytes) {
             logs[node] += bytes;
@@ -41,8 +42,8 @@ struct Fixture {
             const char* event = nullptr;
             uint32_t window = kLaunchUs;
             switch (type) {
-                case MessageType::BEACON: event = "V8_BEACON_TX"; window = kBeaconLaunchUs; break;
-                case MessageType::DATA: event = "V8_DATA_TX"; break;
+                case MessageType::BEACON: event = "V9_BEACON_TX"; window = kBeaconLaunchUs; break;
+                case MessageType::DATA: event = "V9_DATA_TX"; break;
                 default: TEST_FAIL_MESSAGE("Unexpected scheduled TX");
             }
             char row[192];
