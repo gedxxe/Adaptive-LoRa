@@ -92,21 +92,18 @@ readings. The [plan](tools/v8_study.py) of the study was committed before the ru
 | 16, 1 %, all on | 0.726 | 0.593 | 1.17 | 8.15 |
 | 128, 1 %, all on | 1.13 | 0.728 | 2.12 | 53.3 |
 
-- **Against the earlier format** the data are younger in all 26 scenarios, by a
-  factor of 1.6 to 13 with 16 Clients and 2.2 to 73 with 64 or 128. The lower
-  bound of the 95 % interval is at least 3 in 21 scenarios. In seconds the gain is
-  smaller, for example 876 to 438 s with 64 Clients that go on and off.
-- **Against fixed TDMA**, a calendar that knows the best SF of each link, the gain is
-  smaller: the calendar is 5 to 42 % older in most scenarios.
-- **It does not win** with random reports, where the calendar is 0.4 % younger, and
-  with 16 Clients at 1 %, where it is 2 % younger. With drifting links the
-  difference to ALOHA is inconclusive. Three of the six hypotheses failed for these
-  reasons.
-- **The parts.** Without the spaced Beacons the data at 1 % are 3 to 7 times as old.
-  Without the announced sample time they are 7 to 37 % older with 64 or 128
-  Clients, and 8 to 27 times as old with a queue. The correction of the SF
-  thresholds helps by 10 % when the assumed thresholds are 4 dB too low, and costs
-  up to 11 % when they are exact.
+- The younger wire-v7 mode was 1.38 to 54.3 times older than Adaptive across
+  26 scenarios. Both lower bounds reached 3 in 20 scenarios. The comparison
+  with Rotation on wire v8 points to the frame format and pacing as the main
+  sources of improvement over v7.
+- At 1 %, free-running fixed TDMA gave younger data. With 128 Clients all on,
+  it delivered 77.9 % of records and Adaptive delivered 41.9 %. The fixed
+  reference assumes known link SFs and preconfigured membership. It runs
+  between sync Beacons and offers no delivery confirmation or dynamic joining.
+- Without a limit, Adaptive was younger than fixed TDMA. The difference with
+  ALOHA was inconclusive with drifting links. Threshold correction helped
+  in the two threshold-error scenarios (1.05 pooled), with no overall
+  age benefit across all 26 (0.99 pooled). These results are MODEL.
 
 [All results](docs/research/README.md#8-results)
 
