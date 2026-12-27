@@ -19,6 +19,7 @@ enum Purpose : uint64_t {
     EXTRA_BEACON_LOSS = 48, EXTRA_GRANT_LOSS, EXTRA_BITMAP_LOSS = 52,
     BEACON_JITTER = 64, REQUEST_JITTER, GRANT_JITTER, DATA_JITTER = 68, BITMAP_JITTER = 72,
     LEASE_DELAY = 80, ABSENT_MEMBER, MACHINE_MEMBER, MACHINE_POWER, MACHINE_BOOT,
+    GHOST_MEMBER, RATE_MEMBER, RATE_PHASE,
 };
 
 struct Stream {
@@ -109,10 +110,33 @@ public:
         return {++serial_, now, bytes};
     }
 
+    // From each of these times on, the period is multiplied by the factor, then again not, and so on.
+    void changeRate(std::vector<double> at, double factor, double phase) {
+        changes_ = std::move(at), factor_ = factor, phase_ = phase;
+        next_ = redrawn(0, next_);
+    }
+
     double alohaDelay() { return delay_.unit() * period_; }
 
 private:
+    double periodAt(double now) const {
+        return (std::upper_bound(changes_.begin(), changes_.end(), now) - changes_.begin()) % 2 ? period_ * factor_ : period_;
+    }
+
+    double redrawn(double now, double next) {
+        for (;;) {
+            const auto change = std::upper_bound(changes_.begin(), changes_.end(), now);
+            if (change == changes_.end() || *change >= next) return next;
+            now = *change;
+            next = nextTime(now, scenario_.traffic == Traffic::PERIODIC ? phase_ * periodAt(now)
+                                                                        : arrivals_.exponential(periodAt(now)));
+        }
+    }
+
     double following(double now) {
+        if (!changes_.empty())
+            return redrawn(now, nextTime(now, scenario_.traffic == Traffic::PERIODIC ? periodAt(now)
+                                                                                     : arrivals_.exponential(periodAt(now))));
         if (scenario_.traffic == Traffic::PERIODIC) return nextTime(now, period_);
         if (scenario_.traffic == Traffic::POISSON) return nextTime(now, arrivals_.exponential(period_));
         for (;;) {
@@ -129,6 +153,8 @@ private:
     const double period_, horizon_;
     Stream arrivals_, transitions_, payloads_, delay_;
     double next_ = 0, change_ = kNever;
+    std::vector<double> changes_;
+    double factor_ = 1, phase_ = 0;
     bool on_ = false;
     uint64_t serial_ = 0;
 };

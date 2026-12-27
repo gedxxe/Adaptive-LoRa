@@ -126,6 +126,16 @@ struct ClientStats {
     // Age while the Client has power, counted from the last sample or the last power-on.
     const std::vector<std::pair<double, double>>* off = nullptr;
     double poweredArea = 0, longestWait = 0, lastPoll = 0;
+    double longestSilence = 0;  // As longestWait, but it includes waits that end with a loss of power or the run.
+    void waited(double from, double to, double floor) {
+        double on = 0;
+        for (size_t k = 0; k <= off->size(); ++k) {
+            const double stop = k < off->size() ? (*off)[k].first : kNever;
+            const double b = std::min(to, stop);
+            if (b > floor) longestSilence = std::max(longestSilence, b - std::max(from, on));
+            if (k < off->size()) on = (*off)[k].second;
+        }
+    }
     std::vector<double> back;  // First delivery after each power-on.
 
     void powered(const Measure& measure, double from, double to) {
@@ -304,11 +314,15 @@ void writeSilenceReport(const Measure& m, const Nodes& nodes, const RunStats& to
 constexpr const char* kPowerHeader =
     "evidence,powered_age_norm,steady_age_norm,machine_age_norm,return_delay_mean_s,return_delay_p95_s,"
     "return_delay_max_s,returns,returns_missed,longest_poll_wait_s,off_poll_share,live_silent_share";
+constexpr const char* kPowerDetailHeader =
+    ",powered_age_s,worst_age_norm,p95_age_norm,worst_age_s,p95_age_s,longest_silence_s,group_return_s,delivered";
 
 // Ages count only the time with power, from the last sample or the last power-on.
 template <typename Nodes>
-void writePowerReport(const Measure& m, const Nodes& nodes, const RunStats& totals, CsvFile& file) {
-    double sum[2]{}, wait = 0;
+void writePowerReport(const Measure& m, const Nodes& nodes, const RunStats& totals, CsvFile& file, bool detail) {
+    double sum[2]{}, wait = 0, ageSum = 0, silence = 0;
+    uint64_t delivered = 0;
+    std::vector<double> norms, ages;
     unsigned count[2]{};
     uint64_t missed = 0;
     std::vector<double> delays;
@@ -320,7 +334,12 @@ void writePowerReport(const Measure& m, const Nodes& nodes, const RunStats& tota
         if (on > 0) {
             sum[!off.empty()] += c.poweredArea / on / node.config.period;
             ++count[!off.empty()];
+            ageSum += c.poweredArea / on;
+            ages.push_back(c.poweredArea / on);
+            norms.push_back(c.poweredArea / on / node.config.period);
+            delivered += c.distinct;
         }
+        silence = std::max(silence, c.longestSilence);
         wait = std::max(wait, c.longestWait);
         for (size_t k = 0; k < off.size(); ++k) {
             if (!m.contains(off[k].second)) continue;
@@ -333,10 +352,33 @@ void writePowerReport(const Measure& m, const Nodes& nodes, const RunStats& tota
     double total = 0;
     for (double d : delays) total += d;
     const bool any = !delays.empty();
-    Row(file).put(kEvidence).ratio(sum[0] + sum[1], count[0] + count[1]).ratio(sum[0], count[0]).ratio(sum[1], count[1])
+    Row row(file);
+    row.put(kEvidence).ratio(sum[0] + sum[1], count[0] + count[1]).ratio(sum[0], count[0]).ratio(sum[1], count[1])
         .ratio(total, delays.size()).put(any ? delays[size_t(0.95 * (delays.size() - 1) + 0.5)] : 0, any)
         .put(any ? delays.back() : 0, any).put(delays.size()).put(missed).put(wait)
-        .ratio(totals.polledAbsent, totals.polled).ratio(totals.liveSilent, totals.liveDecisions).finish();
+        .ratio(totals.polledAbsent, totals.polled).ratio(totals.liveSilent, totals.liveDecisions);
+    if (detail) {
+        std::sort(norms.begin(), norms.end());
+        std::sort(ages.begin(), ages.end());
+        const auto high = [](const std::vector<double>& v) { return v[size_t(0.95 * (v.size() - 1) + 0.5)]; };
+        // Mean over the power-on events (within one hour) of the time until the last Client has delivered.
+        std::map<int64_t, double> events;
+        for (const auto& node : nodes) {
+            const auto& c = node.stats;
+            const auto& off = *c.off;
+            for (size_t k = 0; k < off.size(); ++k) {
+                if (!m.contains(off[k].second)) continue;
+                const double until = k + 1 < off.size() ? std::min(m.end, off[k + 1].first) : m.end;
+                auto& last = events[int64_t(off[k].second / kSecondsPerHour)];
+                last = std::max(last, (c.back[k] < 0 ? until : c.back[k]) - off[k].second);
+            }
+        }
+        double last = 0;
+        for (const auto& event : events) last += event.second;
+        row.ratio(ageSum, ages.size()).put(norms.back()).put(high(norms)).put(ages.back()).put(high(ages)).put(silence)
+            .ratio(last, events.size()).put(delivered);
+    }
+    row.finish();
 }
 
 struct Jain {
