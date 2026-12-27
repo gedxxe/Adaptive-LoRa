@@ -99,7 +99,7 @@ struct Scenario {
     std::string id;
     // Every field starts at zero; parseScenario() assigns each from its key.
     uint16_t clients{};
-    uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{};
+    uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{}, fixedLinkStep{};
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
     bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{}, silenceMetrics{};
     bool v8{};
@@ -445,6 +445,7 @@ Scenario parseScenario(const std::string& path) {
     } else if (m.size() != 1 || m[0] != "none") invalid("machine_power");
     parsePower(file, s);
     if (file.has("aloha_sf")) s.alohaSf = uint8_t(integer(file.take("aloha_sf"), "aloha_sf", kBaseSf, phy::maxDataSf));
+    s.fixedLinkStep = uint8_t(integer(file.take("fixed_link_step", "0"), "fixed_link_step", 0, phy::maxDataSf - kBaseSf));
     s.captureDb = real(file.take("capture_db", "6"), "capture_db", 0, kMaxDb);
     const auto alohaDelay = file.take("aloha_delay_max_s", "period");
     if (alohaDelay != "period") s.alohaDelayMaxS = real(alohaDelay, "aloha_delay_max_s");
