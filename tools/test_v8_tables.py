@@ -292,18 +292,18 @@ class V8TablesTest(unittest.TestCase):
         def text(drift, arm, field):
             return "{:.2f} [{:.2f}, {:.2f}]".format(*v8_study.ratio_interval([
                 log(float(rows[drift, arm, seed][field]) / float(rows[drift, "adaptive", seed][field])) for seed in range(101, 141)]))
-        self.assertIn(f"In seconds ALOHA was {text('0.5', 'aloha', 'age_s')} times as old at 0.5 dB and "
+        self.assertIn(f"ALOHA was {text('0.5', 'aloha', 'age_s')} times as old at 0.5 dB and "
                       f"{text('2', 'aloha', 'age_s')} times at 2 dB", page)
         self.assertIn(f"ALOHA had {text('0.5', 'aloha', 'age/T')} and {text('2', 'aloha', 'age/T')} times the age", page)
-        self.assertIn(f"{text('0.5', 'fixed-tdma', 'age/T')} and {text('2', 'fixed-tdma', 'age/T')} times the age, "
-                      f"and in seconds {text('0.5', 'fixed-tdma', 'age_s')} and {text('2', 'fixed-tdma', 'age_s')} times", page)
+        self.assertIn(f"the calendar {text('0.5', 'fixed-tdma', 'age_s')} and {text('2', 'fixed-tdma', 'age_s')} times.", page)
+        self.assertIn(f"the calendar {text('0.5', 'fixed-tdma', 'age/T')} and {text('2', 'fixed-tdma', 'age/T')} times.", page)
 
         def clear(arm, field):
             """The ratio differs between the two drifts by a paired 95 % interval."""
             ratio = lambda drift, seed: log(float(rows[drift, arm, seed][field]) / float(rows[drift, "adaptive", seed][field]))
             _, low, high = v8_study.ratio_interval([ratio("2", seed) - ratio("0.5", seed) for seed in range(101, 141)])
             return low > 1 or high < 1
-        self.assertEqual([True, False, False, False], [clear(arm, field) for arm in ("aloha", "fixed-tdma")
+        self.assertEqual([True, False, True, False], [clear(arm, field) for arm in ("aloha", "fixed-tdma")
                                                        for field in ("age_s", "age/T")])
 
     def test_gated_calendar(self):

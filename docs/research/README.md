@@ -576,11 +576,11 @@ data slightly older, and this part of `H5` would fail ([Table 6](#rq3-parts)). T
 arm with the wire-v7 SF rule, which cannot work without Requests, was replaced. The drift of
 the links was lowered from 2 to 0.5 dB per square root of an hour, and the reason is not
 recorded. We checked its effect after the fifth run with 40 other seeds, 101 to 140,
-and with baselines tuned for each drift. In seconds ALOHA was 1.23 [1.14, 1.32] times as old
-at 0.5 dB and 0.90 [0.89, 0.93] times at 2 dB, so the lower drift favors the design there. In
-the normalized age the effect is not clear: ALOHA had 0.82 [0.71, 0.95] and 0.71 [0.67, 0.77]
-times the age. For the calendar it is not clear in either measure: 0.79 [0.71, 0.89] and 0.83
-[0.80, 0.86] times the age, and in seconds 0.97 [0.92, 1.03] and 0.92 [0.90, 0.94] times. [Rows](../../logs/test/iteration-089-wire-v8-v5-drift.csv)
+and with baselines tuned for each drift. In seconds the lower
+drift favors the design: ALOHA was 1.23 [1.14, 1.32] times as old at 0.5 dB and 0.90 [0.89,
+0.93] times at 2 dB, the calendar 0.97 [0.92, 1.03] and 0.92 [0.90, 0.94] times. In the
+normalized age the effect is not clear: ALOHA had 0.82 [0.71, 0.95] and 0.71 [0.67, 0.77]
+times the age, the calendar 0.79 [0.71, 0.89] and 0.83 [0.80, 0.86] times. [Rows](../../logs/test/iteration-089-wire-v8-v5-drift.csv)
 
 - **Clients.** 16, 64 or 128. A Client reports every 60 s with probability 0.2
   and every 900 s otherwise, periodically with a random phase, 32 B each. One
