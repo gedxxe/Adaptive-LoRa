@@ -22,25 +22,25 @@ the records. Keep the row names.
 
 ## Last iteration
 
-Iteration 089 replaces the frame. Wire v8 has one signed Beacon and one DATA
-packet for each slot (ADR-111), Adaptive Mode is the default (ADR-112), and the
-SF follows the SNR of DATA with thresholds corrected by losses (ADR-113). In the
-fifth MODEL study the baselines are tuned for each scenario. Adaptive was younger than
-both wire-v7 modes in all 26 scenarios, and than fixed TDMA and ALOHA in 19 of 20 without
-a transmit-time limit. At 1 % fixed TDMA gave younger readings in all six scenarios and
-ALOHA in four. Three of the six hypotheses are refuted.
+Iteration 090 lets one signed Beacon cover a span of 2 to 32 frames of 7.5 s (wire v9, schedule
+revision 6, ADR-114). The Gateway computes the span for each Beacon from its remaining airtime and the announced sample times, and
+table entries can repeat (ADR-118). In the third confirming MODEL run (77 cells, 40 seeds) the data of the adaptive schedule are 2 to 10 % younger
+than those of a tuned calendar with 64 or 128 Clients, periodic samples and a limit of 1 % or more, and younger than ALOHA at
+every limit. The calendar is younger at 0.5 %, with random samples, and in the mean with drifting links. All 85 planned
+comparisons passed. Two earlier runs were replaced because of ERR-229 and ERR-232.
 Everything on air is NOT MEASURED.
-[Fifth study](../research/README.md#9-results)
-[Build record](../en/BUILD_MEMORY.md#iteration-089-wire-v8-and-adaptive-mode)
+[Results](../research/README.md#9-results) ·
+[Build record](../en/BUILD_MEMORY.md#iteration-090-wire-v9-and-one-beacon-for-a-span-of-frames)
 
 ## In flight
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/090-span-table` | Iteration 090: wire v9 with one Beacon for a span of frames (ADR-114 to ADR-118), its study, report and pages | In work. The firmware runs in the host tests. |
-| `claude/090-span-table` | Read wire v9 lines in `capture_join.py`, `bench_acceptance.py` and `test_schedule_replay` | Done in host tests. Board captures are pending. |
+| `claude/090-span-table` | Iteration 090, ADR-114 to ADR-118 | Study, firmware and pages done. Audit, CI and the pull request are open. |
 
 ## Next
+
+Work on boards starts when the owner asks for it.
 
 1. Flash both boards with the wire-v9 image and test one pair with the profile
    `ID_920_923` and the supplied dipole antennas: first at close range (B8, B9,

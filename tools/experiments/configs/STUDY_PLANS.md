@@ -473,3 +473,41 @@ SF7 and SF8 with 10 s, and 0 to 3 SF steps: SF10 with 10 s, and 3 steps. The unt
 too. The seeds 101–108 had been used in exploratory runs before.
 [Rows](../../../logs/test/iteration-089-wire-v8-v5-drift.csv). In this check both tuned
 baselines are younger than Adaptive at 0.5 dB, while the fifth run is inconclusive.
+
+## Iteration 090 wire v9 when feedback pays
+
+The plan is the docstring of [v9_study.py](../../v9_study.py). The file also holds the cells, the arms, the settings of the baselines and the
+hypotheses. Development used seeds 1 to 100.
+
+First run. Clean commit `c68729b`, seeds 9600 to 9639, 40,040 runs, 919 s. The hypotheses were committed in `ebb47f8`, before the
+run, from an exploring map with seeds 1 to 20. All 77 comparisons passed.
+[Hypotheses](../../../logs/test/iteration-090-wire-v9-first-hypotheses.csv) ·
+[Map](../../../logs/test/iteration-090-wire-v9-first-map.csv) ·
+[Rows](../../../logs/test/iteration-090-wire-v9-first-runs.csv.gz) ·
+[Metadata](../../../logs/test/iteration-090-wire-v9-first-metadata.json)
+
+Fault. The figure of the first run showed ALOHA older at 0.7 % than at 0.5 %, which cannot be right, because every setting of the
+stricter limit is also allowed at the other one. The search had ranked the ALOHA settings with runs of 6 h, 4 seeds and one gap of 20 s
+between repeats. This dropped the best settings (SF9, 60 s) in several cells, and ALOHA was up to 23 % too old there (ERR-229). The fault
+favored the adaptive schedule.
+
+Change before the second run. Every setting of every baseline runs for 24 h, and all gaps are in the first stage. The adaptive rule and the
+engine did not change. The results of the first run were known when the hypotheses of the second were written. A family for links that
+drift was added, in which the calendar is expected to be younger.
+
+Second run. Clean commit `e486901`, unused seeds 9700 to 9739, 40,040 runs, 890 s. All 85 comparisons passed.
+[Hypotheses](../../../logs/test/iteration-090-wire-v9-second-hypotheses.csv) ·
+[Map](../../../logs/test/iteration-090-wire-v9-second-map.csv) ·
+[Rows](../../../logs/test/iteration-090-wire-v9-second-runs.csv.gz) ·
+[Metadata](../../../logs/test/iteration-090-wire-v9-second-metadata.json)
+
+Fault. With 128 Clients the adaptive schedule was older at 5 % than at 2 %. The code could take a short table that left known samples out, although
+the plan and the report said that a table with all of them is taken (ERR-232). The rule was corrected for spans of up to 8 frames, on development seeds.
+Settings of the baselines, cells, arms, tests and hypotheses did not change. The results of both runs were known.
+
+Third run. Clean commit `e33ceca`, unused seeds 9800 to 9839, 40,040 runs. The run took 846 s. All 85 comparisons passed. This is the run of the report.
+[Hypotheses](../../../logs/test/iteration-090-wire-v9-hypotheses.csv) ·
+[Map](../../../logs/test/iteration-090-wire-v9-map.csv) ·
+[Rows](../../../logs/test/iteration-090-wire-v9-runs.csv.gz) ·
+[Metadata](../../../logs/test/iteration-090-wire-v9-metadata.json) ·
+[Tuning](../../../logs/test/iteration-090-wire-v9-tuning.csv.gz)
