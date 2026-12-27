@@ -456,3 +456,20 @@ margins, tests, scenarios and the other arms carry forward to the unused seeds
 spread, above all 64-walk. The calendar still sends each sample once.
 A check of 3 steps on seeds 61–65 was not better in any cell, so the range of the
 steps does not limit the calendar.
+
+Fifth run. Clean commit `3bcaf78` ran 13,760 MODEL cases at seeds 9500–9539 with four
+jobs. H1, H5 and H6 passed all comparisons. H2 passed 16 of 21, H3 21 of 26 and H4 3 of 5.
+All three have an interval on the opposite side of the margin, so the plan calls them
+refuted. At 1 % the calendar is younger in all six cells and ALOHA in four. In 64-walk
+both are inconclusive.
+[Report](../../../logs/test/iteration-089-wire-v8-v5-report.txt) ·
+[Rows](../../../logs/test/iteration-089-wire-v8-v5-runs.csv.gz).
+
+Drift check after the fifth run, in no plan. It asks whether the lower drift of 64-walk
+favors the design. The engine of `3bcaf78` ran 64-walk with `link_dynamics=random_walk:0.5`
+and `random_walk:2` at seeds 101–140, 400 cases. At 0.5 dB the baselines have the settings of
+`TUNED`. At 2 dB they were selected on seeds 61–65 from SF9 and SF10 with all seven delays,
+SF7 and SF8 with 10 s, and 0 to 3 SF steps: SF10 with 10 s, and 3 steps. The untuned arms ran
+too. The seeds 101–108 had been used in exploratory runs before.
+[Rows](../../../logs/test/iteration-089-wire-v8-v5-drift.csv). In this check both tuned
+baselines are younger than Adaptive at 0.5 dB, while the fifth run is inconclusive.

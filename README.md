@@ -89,35 +89,41 @@ periodic readings. The [plan](tools/v8_study.py) of the study was committed befo
 
 | Clients, scenario | Adaptive | Fixed TDMA | ALOHA | Younger wire v7 |
 |---|---:|---:|---:|---:|
-| 16, all on | 0.539 | 0.576 | 0.664 | 0.784 |
-| 128, all on | 0.553 | 0.697 | 2.00 | 2.48 |
-| 64, on and off | 0.783 | 0.904 | 1.18 | 2.54 |
-| 64, random reports | 1.37 | 1.42 | 1.69 | 3.03 |
-| 16, 1 %, all on | 0.758 | 0.603 | 0.859 | 9.19 |
-| 128, 1 %, all on | 1.07 | 0.717 | 1.74 | 51.1 |
+| 16, all on | 0.536 | 0.543 | 0.656 | 0.776 |
+| 128, all on | 0.553 | 0.698 | 1.24 | 2.49 |
+| 64, on and off | 0.783 | 0.897 | 1.06 | 2.59 |
+| 64, random reports | 1.37 | 1.41 | 1.55 | 3.05 |
+| 16, 1 %, all on | 0.749 | 0.597 | 0.647 | 9.28 |
+| 128, 1 %, all on | 1.08 | 0.717 | 1.24 | 51.6 |
+
+Fixed TDMA and ALOHA have their best setting for each scenario, Adaptive Mode has one
+setting for all.
 
 - **Against the earlier format**, in the better of its two modes, the data are younger
-  in all 26 scenarios, by a factor of 1.43 to 11.5 with 16 Clients and 2.19 to 52.5 with
+  in all 26 scenarios, by a factor of 1.43 to 11.7 with 16 Clients and 2.20 to 53.1 with
   64 or 128. Both 95 % lower bounds reach 3 in 20 scenarios. The comparison with wire-v8
   Rotation points to the frame and Beacon pacing. The SF rule also changed. In seconds it is
-  smaller, for example 862 to 433 s with 64 Clients that go on and off.
-- **Against fixed TDMA**, a calendar that knows the best SF of each link, the data are
-  younger without a transmit-time limit. The calendar is then 1.04 to 1.96 times as old,
-  and 3.15 and 4.27 times with 128 Clients and a queue of eight records.
-- **It does not win** at a limit of 1 %. The fixed calendar is younger there, at 0.68 to
-  0.90 times the age, mostly because it can use slots between sync Beacons. With 128 Clients all on it
-  delivers 78.8 % of the records and Adaptive Mode 44.0 %. It confirms nothing, and it
-  needs known links and a fixed set of Clients. ALOHA is 1.11 to 3.58 times as old in
-  25 scenarios, but younger with drifting links, at 0.86 times the age. Of the six
-  hypotheses three were supported and three were refuted (two on fixed TDMA, one on ALOHA).
-- **The parts.** Without Beacon pacing, age at 1 % is 3.10 to 6.94 times as high.
-  Without the hint, age is 7.1 to 32.1 % higher in the 64- and 128-Client
-  periodic scenarios with the newest-record queue, and 3.11 to 5.52 times as
+  smaller, for example 871 to 431 s with 64 Clients that go on and off.
+- **Without a transmit-time limit** the data are younger than with both simple methods in 19
+  of 20 scenarios. A fixed calendar that knows the links is 1.01 to 1.26 times as old, and
+  3.18 and 4.31 times with 128 Clients and a queue of eight records. ALOHA is 1.13 to 2.24
+  times as old. With drifting links both comparisons are inconclusive, and with other seeds
+  both methods were younger.
+- **It does not win** at a limit of 1 %. The fixed calendar is younger in all six scenarios,
+  at 0.67 to 0.89 times the age, mostly because it can use slots between sync Beacons. ALOHA
+  is younger in four of the six, at 0.86 to 0.99 times. With 128 Clients all on the calendar
+  delivers 78.9 % of the records, ALOHA 61.8 % and Adaptive Mode 43.6 %. The calendar needs
+  known links and a fixed set of Clients. The Clients of ALOHA transmit 2.0 to 3.5 times as
+  long. Neither confirms anything. Of the six hypotheses three were supported and three were
+  refuted (two on fixed TDMA, one on ALOHA).
+- **The parts.** Without Beacon pacing, age at 1 % is 3.14 to 6.97 times as high.
+  Without the hint, age is 7.9 to 31.4 % higher in the 64- and 128-Client
+  periodic scenarios with the newest-record queue, and 3.09 to 5.56 times as
   high with an eight-record queue. With the learned rate alone, Adaptive Mode is older
-  than Rotation Mode in 10 of 26 scenarios and younger in 13. The SF rule costs age against
-  a fixed ideal SF in 23 of 26 scenarios, mostly less than 2 %, and helps with drifting links. With thresholds 4 dB too low, disabling
-  correction makes data 9.8 % older. With exact thresholds, enabling it
-  costs up to 10.2 % in age. The pooled without/with ratio is 1.05 in the
+  than Rotation Mode in 9 of 26 scenarios and younger in 14. The SF rule costs age against
+  a fixed SF chosen from the known link in 23 of 26 scenarios, mostly less than 2 %, and helps with drifting links. With thresholds 4 dB too low, disabling
+  correction makes data 9.3 % older. With exact thresholds, enabling it
+  costs up to 10.3 % in age. The pooled without/with ratio is 1.05 in the
   two threshold-error scenarios and 0.99 across all 26.
 
 [All results](docs/research/README.md#8-results)

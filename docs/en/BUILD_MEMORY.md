@@ -427,3 +427,29 @@ and tests, pages and the study archive changed.
   [Build](../../logs/build/iteration-089-final-build.log)
 
 GCC 13.3, Linux, fuzzing and the nightly jobs were not run. CI and the nightly run cover them.
+
+### 2026-12-27. Fifth wire-v8 model run
+
+A review of the fourth run found two baselines without their best setting (ERR-215). The
+fifth plan selects the SF and the delay of ALOHA and the SF step of fixed TDMA for each
+scenario on seeds 61–65. Clean commit `3bcaf78`, seeds 9500–9539, four jobs, 13,760 MODEL
+runs.
+
+| Hypothesis | Verdict by the plan | Comparisons |
+|---|---|---|
+| H1 younger than both wire-v7 modes | Supported | 52 of 52, both lower bounds at least 3 in 20 scenarios |
+| H2 younger than fixed TDMA with 64 or 128 Clients | Refuted | 16 of 21, four failures at 1 %, drifting links inconclusive |
+| H3 younger than ALOHA | Refuted | 21 of 26, younger ALOHA in four of six scenarios at 1 %, drifting links inconclusive |
+| H4 at most 2 % older than fixed TDMA with 16 Clients | Refuted | 3 of 5, both failures at 1 % |
+| H5 each part makes the data younger | Supported | 3 of 3 in the specified subsets |
+| H6 thresholds wrong by 4 dB cost less than 5 % | Supported | 2 of 2 |
+
+At 1 % with 128 always-powered Clients fixed TDMA delivered 78.9 % of the samples, ALOHA
+61.8 % and Adaptive 43.6 %. A check with 40 other seeds after the run gave both baselines
+younger data with drifting links, so the report claims no advantage there.
+
+[Report](../../logs/test/iteration-089-wire-v8-v5-report.txt) ·
+[Rows](../../logs/test/iteration-089-wire-v8-v5-runs.csv.gz) ·
+[Selection](../../logs/test/iteration-089-wire-v8-v5-selection.csv) ·
+[Drift check](../../logs/test/iteration-089-wire-v8-v5-drift.csv). Board timing and delivery
+are NOT MEASURED.

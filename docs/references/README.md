@@ -130,7 +130,7 @@ a paper, and none shows an RF measurement.
 | Figure in `docs/research/figures/` | Source | Content |
 |---|---|---|
 | `adaptive-architecture.svg`, `adaptive-packets.svg`, `adaptive-frame.svg`, `adaptive-slots.svg`, `airtime.svg` | [draw.py](../../tools/figures/draw.py) | Structure, packets and calendar. Times come from [model_beacon_frame.py](../../tools/model_beacon_frame.py), [model_multiclient.py](../../tools/model_multiclient.py) for the earlier format, and [lora_airtime.py](../../tools/lora_airtime.py). `adaptive-slots.svg` is an example and not a run. |
-| `adaptive-results.svg` | [draw.py](../../tools/figures/draw.py) | Mean ages (`MODEL`) from the [fourth study runs](../../logs/test/iteration-089-wire-v8-v4-runs.csv.gz) |
+| `adaptive-results.svg` | [draw.py](../../tools/figures/draw.py) | Mean ages (`MODEL`) from the [fifth study runs](../../logs/test/iteration-089-wire-v8-v5-runs.csv.gz) |
 | `firmware-memory.svg` | [draw.py](../../tools/figures/draw.py) | Sizes from the linker output named in the script |
 | `adaptive-algorithm-gateway.png`, `-client.png`, `-adr.png` | [adaptive-algorithm.tex](../research/figures/adaptive-algorithm.tex) | Algorithms 1, 2 and 3 |
 

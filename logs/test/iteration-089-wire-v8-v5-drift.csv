@@ -1,0 +1,401 @@
+drift_db_per_sqrt_h,arm,setting,seed,age/T,age_s
+0.5,adaptive,,101,1.57392,780.326
+0.5,adaptive,,102,0.917872,471.883
+0.5,adaptive,,103,7.83753,928.328
+0.5,adaptive,,104,4.11767,672.543
+0.5,adaptive,,105,0.884953,598.083
+0.5,adaptive,,106,1.28556,586.346
+0.5,adaptive,,107,0.974632,500.506
+0.5,adaptive,,108,0.919901,603.291
+0.5,adaptive,,109,8.65262,835.45
+0.5,adaptive,,110,5.04773,2018.89
+0.5,adaptive,,111,8.11204,988.449
+0.5,adaptive,,112,3.57497,1149.06
+0.5,adaptive,,113,1.44233,538.474
+0.5,adaptive,,114,0.798753,472.37
+0.5,adaptive,,115,2.62172,2130.06
+0.5,adaptive,,116,4.48358,686.855
+0.5,adaptive,,117,1.32527,445.353
+0.5,adaptive,,118,1.00524,749.049
+0.5,adaptive,,119,4.04018,804.272
+0.5,adaptive,,120,1.86047,1364.54
+0.5,adaptive,,121,1.18058,497.724
+0.5,adaptive,,122,1.0174,547.238
+0.5,adaptive,,123,2.2429,644.942
+0.5,adaptive,,124,3.34981,1236.9
+0.5,adaptive,,125,1.58196,407.256
+0.5,adaptive,,126,0.903734,582.902
+0.5,adaptive,,127,1.37873,567.299
+0.5,adaptive,,128,0.885403,499.235
+0.5,adaptive,,129,1.30966,750.464
+0.5,adaptive,,130,1.28654,490.655
+0.5,adaptive,,131,5.04429,1503.49
+0.5,adaptive,,132,1.65446,980.65
+0.5,adaptive,,133,1.04984,485.394
+0.5,adaptive,,134,0.957273,705.662
+0.5,adaptive,,135,3.72602,1161.31
+0.5,adaptive,,136,1.38212,972.21
+0.5,adaptive,,137,1.76393,1451.76
+0.5,adaptive,,138,1.25272,775.894
+0.5,adaptive,,139,3.44136,914.969
+0.5,adaptive,,140,3.10403,634.22
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,101,1.18809,850.156
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,102,1.25469,768.264
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,103,3.70064,985.14
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,104,1.64041,745.37
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,105,1.12626,782.932
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,106,1.41068,840.263
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,107,1.49369,933.397
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,108,1.1857,839.99
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,109,5.50312,954.458
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,110,2.68106,1930.58
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,111,3.73685,937.092
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,112,2.12943,1220.71
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,113,1.35631,803.609
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,114,1.24549,831.712
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,115,2.12751,1774.35
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,116,1.58229,849.703
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,117,1.29851,780.808
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,118,1.29793,991.945
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,119,1.74527,851.893
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,120,1.65192,1147.82
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,121,1.32712,818.258
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,122,1.07343,796.308
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,123,2.2499,869.493
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,124,2.04127,1288.01
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,125,1.619,726.826
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,126,1.21311,896.067
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,127,1.38506,820.176
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,128,1.02858,696.958
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,129,1.69973,1060.31
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,130,1.12092,706.278
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,131,1.72035,1114.91
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,132,1.38582,978.143
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,133,1.36343,775.539
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,134,1.06506,791.932
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,135,1.83666,1197.99
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,136,1.18905,829.454
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,137,1.83274,1498.42
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,138,1.39293,961.872
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,139,1.27366,796.213
+0.5,aloha,aloha_sf=10 aloha_delay_max_s=10,140,1.00363,702.872
+0.5,aloha-sf10,aloha_delay_max_s=20,101,1.1813,834.456
+0.5,aloha-sf10,aloha_delay_max_s=20,102,1.23709,752.121
+0.5,aloha-sf10,aloha_delay_max_s=20,103,3.19183,921.428
+0.5,aloha-sf10,aloha_delay_max_s=20,104,1.74006,750.941
+0.5,aloha-sf10,aloha_delay_max_s=20,105,1.13832,792.079
+0.5,aloha-sf10,aloha_delay_max_s=20,106,1.44955,859.275
+0.5,aloha-sf10,aloha_delay_max_s=20,107,1.50075,921.038
+0.5,aloha-sf10,aloha_delay_max_s=20,108,1.18568,825.739
+0.5,aloha-sf10,aloha_delay_max_s=20,109,5.49822,918.713
+0.5,aloha-sf10,aloha_delay_max_s=20,110,2.54419,1837.49
+0.5,aloha-sf10,aloha_delay_max_s=20,111,3.89541,939.438
+0.5,aloha-sf10,aloha_delay_max_s=20,112,2.01767,1179.17
+0.5,aloha-sf10,aloha_delay_max_s=20,113,1.33351,776.118
+0.5,aloha-sf10,aloha_delay_max_s=20,114,1.22503,796.396
+0.5,aloha-sf10,aloha_delay_max_s=20,115,1.86553,1526.98
+0.5,aloha-sf10,aloha_delay_max_s=20,116,1.60806,825.48
+0.5,aloha-sf10,aloha_delay_max_s=20,117,1.32909,789.884
+0.5,aloha-sf10,aloha_delay_max_s=20,118,1.19336,885.856
+0.5,aloha-sf10,aloha_delay_max_s=20,119,1.83318,856.651
+0.5,aloha-sf10,aloha_delay_max_s=20,120,1.41736,915.443
+0.5,aloha-sf10,aloha_delay_max_s=20,121,1.33071,804.663
+0.5,aloha-sf10,aloha_delay_max_s=20,122,1.04505,760.003
+0.5,aloha-sf10,aloha_delay_max_s=20,123,1.81316,830.602
+0.5,aloha-sf10,aloha_delay_max_s=20,124,2.23445,1400.27
+0.5,aloha-sf10,aloha_delay_max_s=20,125,1.62338,726.707
+0.5,aloha-sf10,aloha_delay_max_s=20,126,1.18042,859.154
+0.5,aloha-sf10,aloha_delay_max_s=20,127,1.37629,803.733
+0.5,aloha-sf10,aloha_delay_max_s=20,128,1.04731,703.051
+0.5,aloha-sf10,aloha_delay_max_s=20,129,1.63954,993.148
+0.5,aloha-sf10,aloha_delay_max_s=20,130,1.13366,692.541
+0.5,aloha-sf10,aloha_delay_max_s=20,131,1.74161,1103.3
+0.5,aloha-sf10,aloha_delay_max_s=20,132,1.45866,1029.86
+0.5,aloha-sf10,aloha_delay_max_s=20,133,1.35795,786.401
+0.5,aloha-sf10,aloha_delay_max_s=20,134,1.05361,771.024
+0.5,aloha-sf10,aloha_delay_max_s=20,135,1.76028,1146.44
+0.5,aloha-sf10,aloha_delay_max_s=20,136,1.25559,873.096
+0.5,aloha-sf10,aloha_delay_max_s=20,137,1.40582,1105.79
+0.5,aloha-sf10,aloha_delay_max_s=20,138,1.42113,980.529
+0.5,aloha-sf10,aloha_delay_max_s=20,139,1.32608,866.706
+0.5,aloha-sf10,aloha_delay_max_s=20,140,0.997073,703.96
+0.5,fixed-tdma,fixed_link_step=2,101,1.16454,786.777
+0.5,fixed-tdma,fixed_link_step=2,102,1.03005,530.291
+0.5,fixed-tdma,fixed_link_step=2,103,5.79844,862.478
+0.5,fixed-tdma,fixed_link_step=2,104,1.70526,558.228
+0.5,fixed-tdma,fixed_link_step=2,105,1.04711,685.66
+0.5,fixed-tdma,fixed_link_step=2,106,1.16287,592.34
+0.5,fixed-tdma,fixed_link_step=2,107,1.16893,613.353
+0.5,fixed-tdma,fixed_link_step=2,108,1.07003,672.813
+0.5,fixed-tdma,fixed_link_step=2,109,5.69165,697.074
+0.5,fixed-tdma,fixed_link_step=2,110,3.00675,1813.02
+0.5,fixed-tdma,fixed_link_step=2,111,7.41657,927.833
+0.5,fixed-tdma,fixed_link_step=2,112,2.48853,1029.9
+0.5,fixed-tdma,fixed_link_step=2,113,1.17018,597.031
+0.5,fixed-tdma,fixed_link_step=2,114,0.971207,548.465
+0.5,fixed-tdma,fixed_link_step=2,115,2.36139,1945.59
+0.5,fixed-tdma,fixed_link_step=2,116,1.92552,608.19
+0.5,fixed-tdma,fixed_link_step=2,117,0.9986,470.027
+0.5,fixed-tdma,fixed_link_step=2,118,1.13365,809.602
+0.5,fixed-tdma,fixed_link_step=2,119,2.62494,687.226
+0.5,fixed-tdma,fixed_link_step=2,120,1.28094,761.8
+0.5,fixed-tdma,fixed_link_step=2,121,1.0853,541.162
+0.5,fixed-tdma,fixed_link_step=2,122,0.908448,603.858
+0.5,fixed-tdma,fixed_link_step=2,123,2.16922,666.548
+0.5,fixed-tdma,fixed_link_step=2,124,2.40243,1192.8
+0.5,fixed-tdma,fixed_link_step=2,125,1.22609,422.232
+0.5,fixed-tdma,fixed_link_step=2,126,1.07282,730.9
+0.5,fixed-tdma,fixed_link_step=2,127,1.14506,594.491
+0.5,fixed-tdma,fixed_link_step=2,128,0.951126,563.832
+0.5,fixed-tdma,fixed_link_step=2,129,1.5674,927.542
+0.5,fixed-tdma,fixed_link_step=2,130,0.996517,536.704
+0.5,fixed-tdma,fixed_link_step=2,131,2.02228,1004.34
+0.5,fixed-tdma,fixed_link_step=2,132,1.28822,846.19
+0.5,fixed-tdma,fixed_link_step=2,133,1.0821,528.244
+0.5,fixed-tdma,fixed_link_step=2,134,0.942547,643.83
+0.5,fixed-tdma,fixed_link_step=2,135,1.62743,932.581
+0.5,fixed-tdma,fixed_link_step=2,136,1.29542,873.412
+0.5,fixed-tdma,fixed_link_step=2,137,1.73312,1377.38
+0.5,fixed-tdma,fixed_link_step=2,138,1.18552,732.82
+0.5,fixed-tdma,fixed_link_step=2,139,1.4506,796.568
+0.5,fixed-tdma,fixed_link_step=2,140,0.878575,563.123
+0.5,fixed-tdma-base,,101,1.46535,1058.09
+0.5,fixed-tdma-base,,102,3.5394,2046.22
+0.5,fixed-tdma-base,,103,7.71867,2837.01
+0.5,fixed-tdma-base,,104,3.78315,1702.48
+0.5,fixed-tdma-base,,105,1.98401,1452.53
+0.5,fixed-tdma-base,,106,2.61645,1395.85
+0.5,fixed-tdma-base,,107,2.8032,1917.32
+0.5,fixed-tdma-base,,108,5.97514,1356.1
+0.5,fixed-tdma-base,,109,15.2265,2454.92
+0.5,fixed-tdma-base,,110,5.85761,3006.55
+0.5,fixed-tdma-base,,111,8.62128,1718.35
+0.5,fixed-tdma-base,,112,10.0832,2196.06
+0.5,fixed-tdma-base,,113,2.62679,1586.01
+0.5,fixed-tdma-base,,114,2.40674,1612.61
+0.5,fixed-tdma-base,,115,4.27123,3399.65
+0.5,fixed-tdma-base,,116,3.02119,1601.29
+0.5,fixed-tdma-base,,117,2.35488,1063.11
+0.5,fixed-tdma-base,,118,3.43325,2481.78
+0.5,fixed-tdma-base,,119,3.40494,1313.4
+0.5,fixed-tdma-base,,120,2.04425,1401.91
+0.5,fixed-tdma-base,,121,5.07433,1655.57
+0.5,fixed-tdma-base,,122,2.80978,2324.66
+0.5,fixed-tdma-base,,123,3.56147,1855.95
+0.5,fixed-tdma-base,,124,4.24685,2591.26
+0.5,fixed-tdma-base,,125,2.23427,718.902
+0.5,fixed-tdma-base,,126,4.37439,3566.64
+0.5,fixed-tdma-base,,127,2.29267,1192.11
+0.5,fixed-tdma-base,,128,4.37185,1891.58
+0.5,fixed-tdma-base,,129,3.10272,2229.93
+0.5,fixed-tdma-base,,130,3.68098,2296.58
+0.5,fixed-tdma-base,,131,5.92997,1709.98
+0.5,fixed-tdma-base,,132,2.95428,1922.32
+0.5,fixed-tdma-base,,133,2.71268,1234.53
+0.5,fixed-tdma-base,,134,1.79645,1331.1
+0.5,fixed-tdma-base,,135,5.81625,2189.92
+0.5,fixed-tdma-base,,136,2.09224,1566.54
+0.5,fixed-tdma-base,,137,2.81435,2314.98
+0.5,fixed-tdma-base,,138,2.07882,1345.41
+0.5,fixed-tdma-base,,139,11.5157,2813.34
+0.5,fixed-tdma-base,,140,5.42797,1777.35
+2,adaptive,,101,58.1626,9942.51
+2,adaptive,,102,36.9711,9815.43
+2,adaptive,,103,47.48,9736.51
+2,adaptive,,104,46.7784,8098.85
+2,adaptive,,105,21.4562,8944.44
+2,adaptive,,106,41.6367,8810.42
+2,adaptive,,107,38.8192,8078.43
+2,adaptive,,108,21.0815,6065.31
+2,adaptive,,109,115.121,14056.8
+2,adaptive,,110,66.2115,12965.8
+2,adaptive,,111,78.7362,10911.2
+2,adaptive,,112,68.7289,13771.6
+2,adaptive,,113,40.5633,9609.43
+2,adaptive,,114,18.9981,7348.14
+2,adaptive,,115,26.3213,15413.6
+2,adaptive,,116,34.2222,5814.83
+2,adaptive,,117,57.9192,8223.21
+2,adaptive,,118,26.0637,8638.07
+2,adaptive,,119,20.0834,8214.76
+2,adaptive,,120,23.4298,6148
+2,adaptive,,121,55.8178,8956.94
+2,adaptive,,122,17.4151,7960.82
+2,adaptive,,123,26.9629,10593.4
+2,adaptive,,124,36.8973,13912.3
+2,adaptive,,125,55.518,5631.13
+2,adaptive,,126,36.1676,15318.5
+2,adaptive,,127,63.89,10300.7
+2,adaptive,,128,59.0081,12974.1
+2,adaptive,,129,31.8743,8401.94
+2,adaptive,,130,36.8401,9087.68
+2,adaptive,,131,20.4893,5712.84
+2,adaptive,,132,55.3982,11593.7
+2,adaptive,,133,33.8203,6427.9
+2,adaptive,,134,15.4197,7210.83
+2,adaptive,,135,45.119,11333.3
+2,adaptive,,136,26.1038,8400.87
+2,adaptive,,137,22.2617,10851.2
+2,adaptive,,138,30.178,8132.18
+2,adaptive,,139,38.3854,11316.9
+2,adaptive,,140,36.2264,7940.68
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,101,18.6769,7999.14
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,102,28.9788,8789.62
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,103,34.331,8558.39
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,104,31.602,7105.41
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,105,13.9801,8286.96
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,106,23.8167,7551.26
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,107,19.8739,7149.22
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,108,18.6628,5876.37
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,109,87.5042,12429
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,110,50.6191,11304.1
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,111,40.579,8577.82
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,112,46.4592,11802.2
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,113,31.2298,8329.95
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,114,14.707,6961.88
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,115,19.4844,14044.8
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,116,23.2146,5049.06
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,117,48.9691,7722.2
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,118,21.8688,8669.89
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,119,17.4442,8112.36
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,120,15.3106,5773.64
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,121,40.1981,7749.76
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,122,11.2921,7563.3
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,123,21.7168,9869.3
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,124,29.9459,13878.7
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,125,43.9253,4975.58
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,126,29.2835,14787.1
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,127,26.8221,7256.86
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,128,43.0109,11531.4
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,129,25.6426,8237.23
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,130,28.2335,8143.66
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,131,19.0248,5647.47
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,132,44.1215,10645.4
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,133,25.3988,5861.6
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,134,13.3784,6765.48
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,135,40.887,10699.4
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,136,16.498,7527.79
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,137,13.3299,9089.03
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,138,18.3813,7461.83
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,139,34.4746,10892.6
+2,aloha,aloha_sf=10 aloha_delay_max_s=10,140,31.6281,7511.07
+2,aloha-sf10,aloha_delay_max_s=20,101,17.8851,7326.32
+2,aloha-sf10,aloha_delay_max_s=20,102,29.4842,9418.33
+2,aloha-sf10,aloha_delay_max_s=20,103,35.3212,8848.72
+2,aloha-sf10,aloha_delay_max_s=20,104,35.3695,7239.67
+2,aloha-sf10,aloha_delay_max_s=20,105,13.9725,8232.31
+2,aloha-sf10,aloha_delay_max_s=20,106,23.0277,7682.83
+2,aloha-sf10,aloha_delay_max_s=20,107,20.2975,7141.32
+2,aloha-sf10,aloha_delay_max_s=20,108,18.3323,5827.74
+2,aloha-sf10,aloha_delay_max_s=20,109,88.6682,12112.6
+2,aloha-sf10,aloha_delay_max_s=20,110,50.3652,11155
+2,aloha-sf10,aloha_delay_max_s=20,111,39.8167,8475.35
+2,aloha-sf10,aloha_delay_max_s=20,112,46.2596,11650
+2,aloha-sf10,aloha_delay_max_s=20,113,31.0819,8195.02
+2,aloha-sf10,aloha_delay_max_s=20,114,15.1545,6816.32
+2,aloha-sf10,aloha_delay_max_s=20,115,18.2262,12948.1
+2,aloha-sf10,aloha_delay_max_s=20,116,22.0638,5027.99
+2,aloha-sf10,aloha_delay_max_s=20,117,48.4468,7617.17
+2,aloha-sf10,aloha_delay_max_s=20,118,21.4513,8386.25
+2,aloha-sf10,aloha_delay_max_s=20,119,17.0514,7700.81
+2,aloha-sf10,aloha_delay_max_s=20,120,15.3031,5789.93
+2,aloha-sf10,aloha_delay_max_s=20,121,43.4637,8155.42
+2,aloha-sf10,aloha_delay_max_s=20,122,11.8376,7587.29
+2,aloha-sf10,aloha_delay_max_s=20,123,21.668,9912.33
+2,aloha-sf10,aloha_delay_max_s=20,124,31.8073,13549.7
+2,aloha-sf10,aloha_delay_max_s=20,125,40.2186,4811.23
+2,aloha-sf10,aloha_delay_max_s=20,126,25.5653,14197.4
+2,aloha-sf10,aloha_delay_max_s=20,127,28.4696,8128.35
+2,aloha-sf10,aloha_delay_max_s=20,128,44.911,11615.6
+2,aloha-sf10,aloha_delay_max_s=20,129,25.3327,8270.48
+2,aloha-sf10,aloha_delay_max_s=20,130,28.3526,8067.58
+2,aloha-sf10,aloha_delay_max_s=20,131,19.15,5683.35
+2,aloha-sf10,aloha_delay_max_s=20,132,42.5866,10690
+2,aloha-sf10,aloha_delay_max_s=20,133,25.8811,5807.86
+2,aloha-sf10,aloha_delay_max_s=20,134,13.6885,6872.21
+2,aloha-sf10,aloha_delay_max_s=20,135,41.2712,10842.1
+2,aloha-sf10,aloha_delay_max_s=20,136,14.374,6559.66
+2,aloha-sf10,aloha_delay_max_s=20,137,12.8013,8605.94
+2,aloha-sf10,aloha_delay_max_s=20,138,17.0898,7392.83
+2,aloha-sf10,aloha_delay_max_s=20,139,34.5639,10967.1
+2,aloha-sf10,aloha_delay_max_s=20,140,31.2382,7442.64
+2,fixed-tdma,fixed_link_step=3,101,32.7399,8075.81
+2,fixed-tdma,fixed_link_step=3,102,31.3702,9167.39
+2,fixed-tdma,fixed_link_step=3,103,36.7335,8748.78
+2,fixed-tdma,fixed_link_step=3,104,38.1485,7348.48
+2,fixed-tdma,fixed_link_step=3,105,17.2757,8900.73
+2,fixed-tdma,fixed_link_step=3,106,36.1342,7912.5
+2,fixed-tdma,fixed_link_step=3,107,35.8476,7958.97
+2,fixed-tdma,fixed_link_step=3,108,20.3533,5884.97
+2,fixed-tdma,fixed_link_step=3,109,103.074,13085.2
+2,fixed-tdma,fixed_link_step=3,110,54.6379,11772
+2,fixed-tdma,fixed_link_step=3,111,59.0223,9418.96
+2,fixed-tdma,fixed_link_step=3,112,48.0114,11579.9
+2,fixed-tdma,fixed_link_step=3,113,36.3835,9067.68
+2,fixed-tdma,fixed_link_step=3,114,14.9033,6305.7
+2,fixed-tdma,fixed_link_step=3,115,22.1332,14404.5
+2,fixed-tdma,fixed_link_step=3,116,28.6127,5283.67
+2,fixed-tdma,fixed_link_step=3,117,50.384,7570.64
+2,fixed-tdma,fixed_link_step=3,118,24.4432,8316.67
+2,fixed-tdma,fixed_link_step=3,119,17.0491,7355.57
+2,fixed-tdma,fixed_link_step=3,120,17.3889,5740.55
+2,fixed-tdma,fixed_link_step=3,121,50.0874,8538.93
+2,fixed-tdma,fixed_link_step=3,122,15.202,7768.46
+2,fixed-tdma,fixed_link_step=3,123,22.1427,9156.56
+2,fixed-tdma,fixed_link_step=3,124,31.9779,13251.7
+2,fixed-tdma,fixed_link_step=3,125,49.9065,5140.11
+2,fixed-tdma,fixed_link_step=3,126,30.8663,14932.1
+2,fixed-tdma,fixed_link_step=3,127,39.0569,7377.81
+2,fixed-tdma,fixed_link_step=3,128,48.4654,11776.8
+2,fixed-tdma,fixed_link_step=3,129,27.7422,8226.08
+2,fixed-tdma,fixed_link_step=3,130,31.8821,8535.31
+2,fixed-tdma,fixed_link_step=3,131,19.7367,5556.74
+2,fixed-tdma,fixed_link_step=3,132,46.9765,10862.9
+2,fixed-tdma,fixed_link_step=3,133,31.6562,5983.57
+2,fixed-tdma,fixed_link_step=3,134,13.9148,6772.66
+2,fixed-tdma,fixed_link_step=3,135,42.7727,10743.9
+2,fixed-tdma,fixed_link_step=3,136,19.3747,7495.28
+2,fixed-tdma,fixed_link_step=3,137,14.4128,9510.51
+2,fixed-tdma,fixed_link_step=3,138,21.6898,7363.99
+2,fixed-tdma,fixed_link_step=3,139,36.2764,10887.9
+2,fixed-tdma,fixed_link_step=3,140,33.6877,7337.88
+2,fixed-tdma-base,,101,43.0019,11205.5
+2,fixed-tdma-base,,102,48.4117,16970.8
+2,fixed-tdma-base,,103,70.2747,16028
+2,fixed-tdma-base,,104,45.0242,10111.5
+2,fixed-tdma-base,,105,39.7936,14205.5
+2,fixed-tdma-base,,106,67.4273,16282.3
+2,fixed-tdma-base,,107,63.3045,12588.2
+2,fixed-tdma-base,,108,31.6644,10787.9
+2,fixed-tdma-base,,109,139.21,22124.7
+2,fixed-tdma-base,,110,82.5668,18413.2
+2,fixed-tdma-base,,111,90.2165,16440.4
+2,fixed-tdma-base,,112,91.8028,21553.6
+2,fixed-tdma-base,,113,51.484,13127.6
+2,fixed-tdma-base,,114,30.7804,15593.1
+2,fixed-tdma-base,,115,34.3441,21105.4
+2,fixed-tdma-base,,116,81.2106,12661.5
+2,fixed-tdma-base,,117,77.3988,12690.6
+2,fixed-tdma-base,,118,35.1102,14170.3
+2,fixed-tdma-base,,119,33.6312,15066.7
+2,fixed-tdma-base,,120,33.8476,12341.2
+2,fixed-tdma-base,,121,82.4312,13480.4
+2,fixed-tdma-base,,122,26.8762,10179.7
+2,fixed-tdma-base,,123,32.4734,14095.9
+2,fixed-tdma-base,,124,50.403,22064.4
+2,fixed-tdma-base,,125,67.1521,8994.86
+2,fixed-tdma-base,,126,55.0695,21043.1
+2,fixed-tdma-base,,127,57.416,12586.7
+2,fixed-tdma-base,,128,76.5047,18697.9
+2,fixed-tdma-base,,129,39.5653,13179
+2,fixed-tdma-base,,130,49.8025,16473.8
+2,fixed-tdma-base,,131,24.0438,7450.27
+2,fixed-tdma-base,,132,76.4027,18094.1
+2,fixed-tdma-base,,133,51.9266,12313.2
+2,fixed-tdma-base,,134,21.0178,11642.7
+2,fixed-tdma-base,,135,53.2392,14948.6
+2,fixed-tdma-base,,136,37.7353,11577.9
+2,fixed-tdma-base,,137,39.7785,17457.7
+2,fixed-tdma-base,,138,46.8543,14302
+2,fixed-tdma-base,,139,47.5812,17256.9
+2,fixed-tdma-base,,140,42.2856,12978.6

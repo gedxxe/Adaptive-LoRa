@@ -9,10 +9,10 @@ This page gives the command behind each table and figure of the [report](README.
 | Result | Command | Time | Expected output |
 |---|---|---|---|
 | Table 1, capacity and airtime | `python tools/model_beacon_frame.py` | 1 s | The numbers of the report. `--payload` and `--sfs` give other frames. |
-| Tables 3 to 5 | `python -m tools.v8_tables` | 1 s | The three tables, row for row |
+| Tables 3 to 6 | `python -m tools.v8_tables` | 1 s | The four tables, row for row |
 | Figure 5 and all SVG figures | `python -m tools.figures.draw --check` | 1 s | No output, exit code 0 |
 | Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
-| Planned study, 26 scenarios, 40 seeds | The commands below | 4 jobs | 11,680 MODEL rows in `iteration-089-wire-v8-v4-runs.csv.gz` and the verdicts in `iteration-089-wire-v8-v4-report.txt` |
+| Planned study, 26 scenarios, 40 seeds | The commands below | 4 jobs | 13,760 MODEL rows in `iteration-089-wire-v8-v5-runs.csv.gz` and the verdicts in `iteration-089-wire-v8-v5-report.txt` |
 
 ```sh
 mkdir -p .pio/engine
@@ -20,20 +20,22 @@ g++ -std=c++17 -O2 -Iinclude -Isrc -o .pio/engine/lora_experiment \
     tools/experiments/engine/lora_experiment.cpp src/app/adr_policy.cpp \
     src/common/protocol/freshness_scheduler.cpp src/common/protocol/multiclient_protocol.cpp \
     src/common/protocol/frame_codec.cpp src/common/radio/airtime_accountant.cpp
-python -m tools.v8_study .pio/engine/lora_experiment --out .pio/exp/089-v4 --jobs 4
+python -m tools.v8_study .pio/engine/lora_experiment --out .pio/exp/089-v5 --jobs 4
 ```
 
-The [fourth archive](../../logs/test/iteration-089-wire-v8-v4-report.txt)
-records clean commit `2c4a563`, seeds 9400–9439 and four jobs.
-To repeat it, check out that commit. The current `v8_study.py` holds the fifth plan
-with seeds 9500–9539, which has not run yet. `--select` repeats its
+The [fifth archive](../../logs/test/iteration-089-wire-v8-v5-report.txt)
+records clean commit `3bcaf78`, seeds 9500–9539 and four jobs.
+`--select` repeats the
 [selection of the baseline settings](../../logs/test/iteration-089-wire-v8-v5-selection.csv).
+[The rows of the drift check](../../logs/test/iteration-089-wire-v8-v5-drift.csv) are
+explained in the [study plans](../../tools/experiments/configs/STUDY_PLANS.md).
 `--test-seeds` uses seeds 61–65. The previous runs remain archived:
 [v1](../../logs/test/iteration-089-wire-v8-first-report.txt) used commit
-`8554b9e`, seeds 9100–9139, and [v2](../../logs/test/iteration-089-wire-v8-report.txt)
+`8554b9e`, seeds 9100–9139, [v2](../../logs/test/iteration-089-wire-v8-report.txt)
 used commit `658f3eb`, seeds 9200–9239,
 and [v3](../../logs/test/iteration-089-wire-v8-v3-report.txt) used commit `b3594a3`,
-seeds 9300–9339. To reproduce their tables, pass the
+seeds 9300–9339, and [v4](../../logs/test/iteration-089-wire-v8-v4-report.txt) used
+commit `2c4a563`, seeds 9400–9439. To reproduce their tables, pass the
 corresponding gzip CSV to `python -m tools.v8_tables --runs PATH`.
 
 In the archive `age/T` is the mean normalized age with a reset at power-on, `unreset/T` the same without the reset, `age_s` the age in seconds, `over_2T` the share of powered time above two periods, and `return_s` the mean time from power-on to the next delivery.

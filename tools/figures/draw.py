@@ -259,7 +259,7 @@ def results():
 
     f = Figure("adaptive-results", 1200, 500, "Mean age of the data in the planned study",
                "Mean normalized age in 15 of the 26 scenarios (MODEL, 40 seeds, logarithmic scale, lower is better). The dashed line is the floor "
-               "of 0.5 for periodic reports. Fixed TDMA knows the best SF of each link at the start and sends without acknowledgment.")
+               "of 0.5 for periodic reports. Fixed TDMA and ALOHA have their best setting for each scenario and send without acknowledgment.")
     left, top, bottom, low, high = 96, 56, 420, 0.4, 100.0
     y = lambda age: bottom - (bottom - top) * math.log(age / low) / math.log(high / low)
     group, step = 220, 60
