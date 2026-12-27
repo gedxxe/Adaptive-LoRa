@@ -38,6 +38,8 @@ public:
           payload_(receivePayload, this), receiver_(receiver), receiverContext_(context),
           display_(display), restart_(history), delivery_(delivery) {}
     SubmitResult submitPayload(const uint8_t* bytes, size_t length);
+    // Call once for each sample that the application gives up after a refusal.
+    void skipSample();
     void setNextSampleAt(uint64_t atUs) { payload_.setNextSampleAt(atUs); }
     PayloadResult payloadResult() const { return payload_.result(); }
     bool safeToRefreshDisplay(uint64_t now) const;
@@ -93,7 +95,7 @@ private:
     runtime_optional::optional<MulticlientLink> link_;
     uint64_t nextReport_ = 0;
     uint32_t recordStream_ = 0;
-    uint16_t nextRecord_ = 0;
+    RecordNumbers records_;  // Single-sample delivery. A queue keeps its own numbers.
     uint16_t sampleSequence_ = 1;
     uint8_t helpLine_ = 0;  // Next line of the help list, 0 when it is complete.
     bool rebootPending_ = false;

@@ -354,7 +354,7 @@ void latest_value_refreshes_after_a_turn_without_data() {
     assertAccounting(queue);
 }
 
-void record_number_counts_refused_and_replaced_samples() {
+void record_number_counts_given_up_and_replaced_samples() {
     for (const auto policy : {QueuePolicy::ORDERED, QueuePolicy::LATEST_VALUE}) {
         PayloadQueue queue;
         PayloadPort port;
@@ -365,8 +365,10 @@ void record_number_counts_refused_and_replaced_samples() {
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 1)));
         const auto second = policy == QueuePolicy::ORDERED ? SubmitResult::QUEUE_FULL : SubmitResult::QUEUED;
         TEST_ASSERT_EQUAL_INT(int(second), int(submitByte(queue, 2)));
+        if (second != SubmitResult::QUEUED) queue.skipSample();
         uint8_t tooLarge[32]{};
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOO_LARGE), int(queue.submit(tooLarge, sizeof(tooLarge))));
+        queue.skipSample();
         queue.pump(port);
         TEST_ASSERT_EQUAL_UINT16(policy == QueuePolicy::ORDERED ? 0 : 1,
                                  get16(PayloadPortTestAccess::bytes(port) + 4));
@@ -378,6 +380,49 @@ void record_number_counts_refused_and_replaced_samples() {
         TEST_ASSERT_EQUAL_UINT16(3, get16(PayloadPortTestAccess::bytes(port) + 4));
         assertAccounting(queue);
     }
+}
+
+void refused_retries_use_no_record_number() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 0, true),
+                                 32, 17, &store));
+    submitByte(queue, 1);
+    store.failNextAppend = true;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::STORE_FAILED), int(submitByte(queue, 2)));
+    submitByte(queue, 2);
+    // More refusals than there are numbers.
+    for (uint32_t i = 0; i < 70000; ++i)
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(queue, 3)));
+    queue.pump(port);
+    finish(port, PayloadResult::ACCEPTED);
+    queue.pump(port);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 3)));
+    TEST_ASSERT_EQUAL_UINT16(1, store.records[0].sequence);
+    TEST_ASSERT_EQUAL_UINT16(2, store.records[1].sequence);
+}
+
+void queued_record_number_is_never_used_twice() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 5, OverflowRule::REJECT_NEW, 0, true);
+    TEST_ASSERT_TRUE(queue.begin(config, 32, 17, &store));
+    submitByte(queue, 1);
+    submitByte(queue, 2);
+    // Two gaps at the limit and a shorter one lead back to number 0, which waits.
+    for (unsigned i = 0; i < 40000; ++i) queue.skipSample();
+    submitByte(queue, 3);
+    TEST_ASSERT_EQUAL_UINT16(2 + RecordNumbers::kMaxSkipped, store.records[2].sequence);
+    for (unsigned i = 0; i < 40000; ++i) queue.skipSample();
+    submitByte(queue, 4);
+    const auto last = store.records[3].sequence;
+    for (unsigned i = last + 1u; i < 65536; ++i) queue.skipSample();
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 5)));
+    TEST_ASSERT_EQUAL_UINT16(2, store.records[4].sequence);
+    PayloadQueue rebooted;
+    TEST_ASSERT_TRUE(rebooted.begin(config, 32, 18, &store));
+    TEST_ASSERT_EQUAL_UINT8(5, rebooted.depth());
 }
 
 void attempts_are_bounded_and_expiry_is_counted() {
@@ -961,8 +1006,8 @@ void queue_head_recovers_after_half_a_sequence_range_is_skipped() {
             queue.pump(port);
         }
         for (uint32_t sequence = 1; sequence < 32768; ++sequence) {
-            const auto expected = durable ? SubmitResult::QUEUE_FULL : SubmitResult::QUEUED;
-            TEST_ASSERT_EQUAL_INT(int(expected), int(submitByte(queue, 2)));
+            if (durable) queue.skipSample();
+            else TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 2)));
         }
         if (durable) {
             finish(port, PayloadResult::ACCEPTED);
@@ -971,7 +1016,7 @@ void queue_head_recovers_after_half_a_sequence_range_is_skipped() {
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 3)));
         queue.pump(port);
         const auto head = get16(PayloadPortTestAccess::bytes(port) + 4);
-        TEST_ASSERT_EQUAL_UINT16(32768, head);
+        TEST_ASSERT_EQUAL_UINT16(durable ? RecordNumbers::kMaxSkipped + 1 : 32768, head);
         TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, stream, head)));
         filter.accept(0, stream, head);
         TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, stream, head)));
@@ -1129,6 +1174,28 @@ void without_record_sink_a_resent_sample_is_delivered_twice() {
     TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::ORDERED, 4), 32, 0x1234));
     runLostAckExchange(net, queue, lose);
     TEST_ASSERT_EQUAL_UINT(2, app.payloads.size());
+}
+
+void single_sample_is_repeated_by_the_link_until_acknowledged() {
+    Recorded gw;
+    bool lose = true;
+    LinkPair net(1, RecordSink::deliver, &gw.records, 0, nullptr, kScheduleMode);
+    net.drop = [&](MessageType type, size_t, size_t to, uint64_t) {
+        return lose && to == 1 && type == MessageType::BEACON && net.ackBeacon();
+    };
+    auto& port = *net.client().port;
+    const uint8_t record[]{7, 0, 0, 0, 0, 0, 0x42};  // Stream 7, number 0.
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(port.submit(record, sizeof(record))));
+    for (unsigned i = 0; i < 20 && port.result() == PayloadResult::NONE; ++i) net.runFrames(1);
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::UNKNOWN), int(port.result()));
+    // Not final: the sample still waits, and a second copy is refused.
+    TEST_ASSERT_TRUE(port.pending());
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(port.submit(record, sizeof(record))));
+    lose = false;
+    for (unsigned i = 0; i < 20 && port.pending(); ++i) net.runFrames(1);
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(port.result()));
+    TEST_ASSERT_TRUE(net.clientDataTx >= 2);
+    TEST_ASSERT_EQUAL_UINT(1, gw.app.payloads.size());
 }
 
 void store_and_forward_record_is_delivered_once_across_a_client_reset() {
@@ -1337,7 +1404,10 @@ int main() {
     RUN_TEST(latest_value_refreshes_the_uncommitted_sample);
     RUN_TEST(latest_value_never_replaces_another_submitters_sample);
     RUN_TEST(latest_value_refreshes_after_a_turn_without_data);
-    RUN_TEST(record_number_counts_refused_and_replaced_samples);
+    RUN_TEST(record_number_counts_given_up_and_replaced_samples);
+    RUN_TEST(refused_retries_use_no_record_number);
+    RUN_TEST(queued_record_number_is_never_used_twice);
+    RUN_TEST(single_sample_is_repeated_by_the_link_until_acknowledged);
     RUN_TEST(attempts_are_bounded_and_expiry_is_counted);
     RUN_TEST(not_admitted_sample_is_dropped_and_counted);
     RUN_TEST(submitted_bytes_are_copied_at_once);

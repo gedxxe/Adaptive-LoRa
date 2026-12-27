@@ -418,24 +418,24 @@ SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length)
         return SubmitResult::INACTIVE;
     if (!bytes && length) return SubmitResult::INVALID_BYTES;
     if (queue_) {
-        if (length > size_t(loaded_.payloadCeiling - kRecordHeaderBytes)) {
-            queue_->skipSample();
-            return SubmitResult::TOO_LARGE;
-        }
-        if (nextDeliveryMode_ || (deliveryQueue_ && !safeToWriteDelivery())) {
-            queue_->skipSample();
-            return SubmitResult::BUSY;
-        }
+        if (length > size_t(loaded_.payloadCeiling - kRecordHeaderBytes)) return SubmitResult::TOO_LARGE;
+        if (nextDeliveryMode_ || (deliveryQueue_ && !safeToWriteDelivery())) return SubmitResult::BUSY;
         return queue_->submit(bytes, length, static_cast<uint64_t>(esp_timer_get_time()));
     }
-    const auto sequence = nextRecord_++;
     if (nextDeliveryMode_) return SubmitResult::BUSY;
     if (length > size_t(loaded_.payloadCeiling - kRecordHeaderBytes)) return SubmitResult::TOO_LARGE;
     uint8_t record[multiclient::kMaxData];
     put32(record, recordStream_);
-    put16(record + 4, sequence);
+    put16(record + 4, records_.next());
     if (length) std::memcpy(record + kRecordHeaderBytes, bytes, length);
-    return payload_.submit(record, length + kRecordHeaderBytes);
+    const auto result = payload_.submit(record, length + kRecordHeaderBytes);
+    if (result == SubmitResult::QUEUED) records_.use();
+    return result;
+}
+
+void FirmwareRuntime::skipSample() {
+    if (queue_) queue_->skipSample();
+    else records_.skip();
 }
 
 SinkResult FirmwareRuntime::receivePayload(void* context, const PayloadDelivery& packet) {
@@ -480,8 +480,10 @@ void FirmwareRuntime::queueSample(uint64_t now) {
                   "The synthetic sample has a fixed size");
     const int length = std::snprintf(sample, sizeof(sample), "ID=%04X|SEQ=%04X|MSG=HELLO WORLD",
         unsigned(loaded_.nodeId), unsigned(sampleSequence_));
-    if (length == static_cast<int>(sizeof(sample) - 1))
-        submitPayload(reinterpret_cast<const uint8_t*>(sample), syntheticBytes());
+    // The sampler has no buffer: a refused sample is given up.
+    if (length != static_cast<int>(sizeof(sample) - 1) ||
+        submitPayload(reinterpret_cast<const uint8_t*>(sample), syntheticBytes()) != SubmitResult::QUEUED)
+        skipSample();
     ++sampleSequence_;
 }
 

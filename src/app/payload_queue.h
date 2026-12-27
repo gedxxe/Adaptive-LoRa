@@ -9,6 +9,23 @@ namespace adaptive_lora {
 // protected by the DATA encryption like the rest of the payload.
 constexpr uint8_t kRecordHeaderBytes = 6;
 
+// Numbers of one record stream. A number belongs to an admitted sample or to
+// one that the sampler gave up, never to a refused call. Thus the caller can
+// retry, and the Gateway still learns the report rate from the gaps.
+class RecordNumbers {
+public:
+    // A longer gap could wrap into a number that the Gateway still remembers.
+    static constexpr uint16_t kMaxSkipped = 32000;
+    uint16_t next() const { return next_; }
+    void use() { ++next_; skipped_ = 0; }
+    void skip() { if (skipped_ < kMaxSkipped) { ++next_; ++skipped_; } }
+    void pass() { ++next_; }  // Steps over a number that is still queued.
+
+private:
+    uint16_t next_ = 0;
+    uint16_t skipped_ = 0;
+};
+
 // One record as PayloadQueue keeps it and RecordStore persists it. bytes
 // hold the payload as it goes on air, with the record header if enabled.
 struct StoredRecord {
@@ -88,11 +105,12 @@ public:
     // Returns false for invalid settings; the queue then refuses samples.
     bool begin(const QueueSettings& settings, uint8_t ceiling, uint32_t stream,
                RecordStore* store = nullptr, uint64_t now = 0);
-    // Copies the bytes; the caller may reuse its buffer at once.
+    // Copies the bytes; the caller may reuse its buffer at once. Only QUEUED
+    // uses a record number, so a refused sample can be submitted again.
     SubmitResult submit(const uint8_t* bytes, size_t length, uint64_t now = 0);
-    // The sampler produced a value that could not be submitted (e.g. the
-    // durable backend is outside its write window).
-    void skipSample() { if (active_) ++nextSequence_; }
+    // Call once for each sample that is given up after a refusal. It leaves a
+    // gap in the numbers, from which the Gateway learns the report rate.
+    void skipSample() { if (active_) numbers_.skip(); }
     // Moves the head into the port when the port is free and accounts for
     // the outcome of the sample the queue handed over before. Pass monotonic
     // microseconds to retry a failed durable removal after one frame period.
@@ -117,6 +135,7 @@ private:
     void removeSettled(uint64_t now, bool allowStoreWrite);
     bool canHandOff() const;
     Removal settle(PayloadResult result);
+    bool queued(uint16_t sequence) const;
     void reset();
     bool durable() const { return settings_.policy == QueuePolicy::STORE_AND_FORWARD; }
 
@@ -135,7 +154,7 @@ private:
     uint32_t handedSerial_ = 0;
     uint32_t seenFailedAttempts_ = 0;
     uint32_t stream_ = 0;
-    uint16_t nextSequence_ = 0;
+    RecordNumbers numbers_;
     QueueCounters counters_{};
 };
 }  // namespace adaptive_lora

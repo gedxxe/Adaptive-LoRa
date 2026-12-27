@@ -19,7 +19,7 @@ void PayloadQueue::reset() {
     handedSerial_ = 0;
     seenFailedAttempts_ = 0;
     stream_ = 0;
-    nextSequence_ = 0;
+    numbers_ = {};
     counters_ = QueueCounters{};
 }
 
@@ -78,12 +78,19 @@ void PayloadQueue::put(uint8_t index, const StoredRecord& record, uint64_t now) 
     attempts_[index] = 0;
 }
 
+bool PayloadQueue::queued(uint16_t sequence) const {
+    for (uint8_t i = 0; i < count_; ++i)
+        if (records_[i].stream == stream_ && records_[i].sequence == sequence) return true;
+    return false;
+}
+
 SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t now) {
     if (!active_) return SubmitResult::INACTIVE;
     if ((!bytes && length) || (!length && !settings_.recordHeader)) return SubmitResult::INVALID_BYTES;
-    const uint16_t sequence = nextSequence_++;
     const uint8_t header = settings_.recordHeader ? kRecordHeaderBytes : 0;
     if (length > size_t(ceiling_ - header)) return SubmitResult::TOO_LARGE;
+    while (queued(numbers_.next())) numbers_.pass();
+    const uint16_t sequence = numbers_.next();
     StoredRecord record;
     record.stream = stream_;
     record.sequence = sequence;
@@ -97,6 +104,7 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > (inFlight_ ? 1 : 0)) {
         // One waiting value at most: the newest replaces it.
         put(uint8_t(count_ - 1), record, now);
+        numbers_.use();
         ++counters_.superseded;
         ++counters_.submitted;
         return SubmitResult::QUEUED;
@@ -121,6 +129,7 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
         return SubmitResult::STORE_FAILED;
     }
     put(count_, record, now);
+    numbers_.use();
     ++count_;
     ++counters_.submitted;
     if (count_ > counters_.highWater) counters_.highWater = count_;
