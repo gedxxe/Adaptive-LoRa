@@ -22,7 +22,23 @@ struct Anchor {
     double start = 0, acceptedAt = 0;
 };
 
-uint32_t bf_dataAir(uint8_t ceiling) { return adaptive_lora::beacon_frame::dataAir(ceiling, phy::maxDataSf); }
+// Burst of the transmit account: the longest packet of the role and the watchdog reserve. 0 keeps the rolling window.
+uint32_t clientBurst(const Scenario& s) {
+    return s.pacedDuty ? beacon_frame::dataAir(s.ceiling, phy::maxDataSf) + s.txReserveUs : 0;
+}
+uint32_t gatewayBurst(const Scenario& s) { return s.pacedDuty ? airAtSf(kRadioPacketLimit, kControlSf) + s.txReserveUs : 0; }
+// Frames from one packet to the next at the rate that the account sustains.
+struct Pace {
+    uint64_t windowUs, limitUs;
+    uint32_t reserveUs;
+};
+Pace paceOf(const AirtimeAccountant& account, const Scenario& s) {
+    if (account.paceUs(0) == account.limitUs(0)) return {account.windowUs(0), account.limitUs(0), s.txReserveUs};
+    return {account.paceWindowUs(0), account.paceUs(0), 0};
+}
+uint64_t paceFrames(const Pace& pace, uint32_t air, uint32_t periodUs = kAdaptivePeriodUs) {
+    return demand_schedule::Pacer::spacingFrames(air, pace.windowUs, pace.limitUs, pace.reserveUs, periodUs);
+}
 
 struct Node {
     ClientConfig config;
@@ -46,15 +62,13 @@ struct Node {
           link(s, seed, position, config.startSnr), resets(seed, CLIENT_RESET, position),
           resetMean(s.restartsPerDay > 0 ? 86400 / s.restartsPerDay : kNever),
           nextReset(resetMean < kNever ? nextTime(0, resets.exponential(resetMean)) : kNever) {
-        air.configure(s.clientRules, 0);
-        if (s.pacedDuty) air.pace(0, bf_dataAir(s.ceiling), s.txReserveUs);
+        air.configure(s.clientRules, 0, clientBurst(s));
         stats.finalSf = config.sf;
         stats.period = config.period;
     }
 
     void reset(const Scenario& s, double t) {
-        air.configure(s.clientRules, micros(t));
-        if (s.pacedDuty) air.pace(micros(t), bf_dataAir(s.ceiling), s.txReserveUs);
+        air.configure(s.clientRules, micros(t), clientBurst(s));
         if (!s.keepSample) pending = Sample{}, behind.clear();
         numbers = 0;
         lastReset = stats.pendingRestart = t;
@@ -198,8 +212,7 @@ public:
             }
         }
         if (s.machineGroups) powerMachines();
-        gateway.configure(s.gatewayRules, 0);
-        if (s.pacedDuty) gateway.pace(0, airAtSf(kRadioPacketLimit, kControlSf), s.txReserveUs);
+        gateway.configure(s.gatewayRules, 0, gatewayBurst(s));
     }
 
     // Machines switch off for hours. All Clients of one machine lose power at the
@@ -314,8 +327,7 @@ public:
 
     void resetGateway() {
         const auto at = nextGatewayRestart();
-        gateway.configure(s.gatewayRules, micros(at));
-        if (s.pacedDuty) gateway.pace(micros(at), airAtSf(kRadioPacketLimit, kControlSf), s.txReserveUs);
+        gateway.configure(s.gatewayRules, micros(at), gatewayBurst(s));
         stats.pendingGatewayRestart = at;
         ++gatewayRestarts;
     }
@@ -947,8 +959,7 @@ public:
             add({node.source.next(), EventKind::ARRIVAL, p});
             add({node.nextReset, EventKind::RESET, p});
         }
-        syncStride_ = uint32_t(adaptive_lora::demand_schedule::Pacer::spacingFrames(
-            bf::beaconAir(0, 0, 0), e_.gateway.windowUs(0), e_.gateway.limitUs(0), e_.s.txReserveUs));
+        syncStride_ = uint32_t(paceFrames(paceOf(e_.gateway, e_.s), bf::beaconAir(0, 0, 0)));
     }
 
     void run() {
