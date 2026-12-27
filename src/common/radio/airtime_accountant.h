@@ -17,6 +17,13 @@ class AirtimeAccountant {
 public:
     static constexpr unsigned kBucketsPerWindow = regulatory::kAirtimeBucketsPerWindow;
 
+    static constexpr uint64_t refillWindow(regulatory::AccessRule rule, uint32_t burstUs) {
+        if (!rule.active() || rule.windowUs <= 60000000 || !burstUs || burstUs >= rule.limitUs) return 0;
+        const auto margin = 1 + (rule.windowUs - 1) / 10000;
+        if (margin > UINT64_MAX - rule.windowUs || rule.windowUs + margin > UINT64_MAX / burstUs) return 0;
+        return rule.windowUs + margin;
+    }
+
     void configure(const regulatory::AccessRules& rules, uint64_t bootUs, uint32_t burstUs = 0);
     bool limited() const { return rules_[0].active || rules_[1].active; }
     // Transmit time every rule still allows for a transmission that ends at

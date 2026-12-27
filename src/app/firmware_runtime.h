@@ -21,7 +21,7 @@ namespace runtime_optional = std;
 // Legacy native libstdc++ has the same used operations in experimental/optional.
 namespace runtime_optional = std::experimental;
 #endif
-// Loads the role and credentials, starts the radio and runs the wire-v8
+// Loads the role and credentials, starts the radio and runs the wire-v9
 // Gateway or Client. Without a valid role and credentials it stays in
 // provisioning with application TX disabled.
 class FirmwareRuntime {
@@ -95,7 +95,7 @@ private:
     runtime_optional::optional<MulticlientLink> link_;
     uint64_t nextReport_ = 0;
     uint32_t recordStream_ = 0;
-    RecordNumbers records_;  // Single-sample delivery. A queue keeps its own numbers.
+    RecordNumbers records_;  // Header-only payloads use the direct port.
     uint16_t sampleSequence_ = 1;
     uint8_t helpLine_ = 0;  // Next line of the help list, 0 when it is complete.
     bool rebootPending_ = false;
@@ -110,7 +110,8 @@ private:
     RadioSupervisor supervisor_;
     PayloadQueue* queue_ = nullptr;
     FlashRecordStore* delivery_;
-    runtime_optional::optional<PayloadQueue> deliveryQueue_;
+    runtime_optional::optional<PayloadQueue> managedQueue_;
+    bool durableQueue_ = false;
     runtime_optional::optional<RecordSink> defaultSink_;
     runtime_optional::optional<bool> nextDeliveryMode_;
     bool radioDeferred_ = false;  // RESTART_HOLD: the radio starts when the hold ends.

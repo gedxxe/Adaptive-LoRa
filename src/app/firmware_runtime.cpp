@@ -16,6 +16,7 @@
 
 namespace adaptive_lora {
 namespace bf = beacon_frame;
+namespace v9 = beacon_frame::v9;
 namespace {
 #if defined(ADAPTIVE_LORA_FIXED_SF_COMPARISON)
 constexpr bool adaptDataSf = false;  // Matched comparison: every DATA slot at SF7.
@@ -88,14 +89,14 @@ void FirmwareRuntime::status() {
         loadError_ ? "PROVISIONING" : radioDeferred_ ? "RESTART_HOLD" :
             (radio_.healthy() ? roleName(loaded_.role) : "RADIO_FAULT"),
         radio_.initialized() ? (radio_.healthy() ? "ready" : "fault") : "disabled",
-        radio_.initialized() ? radio_.chip() : "N/A", kFirmwareVersion, unsigned(bf::kWireVersion), kBuildId,
+        radio_.initialized() ? radio_.chip() : "N/A", kFirmwareVersion, unsigned(v9::kWireVersion), kBuildId,
         static_cast<int>(esp_reset_reason()), log_.dropped(), profile, unsigned(kLoopWatchdog));
     log_.text(line);
     const bool legacyCredentials = security_.population() && !security_.profileBound();
     std::snprintf(line, sizeof(line),
         "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u"
         ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32 ",profile_binding=%s%s",
-        unsigned(bf::kScheduleVersion), unsigned(payload_.pending()),
+        unsigned(v9::kScheduleVersion), unsigned(payload_.pending()),
         unsigned(syntheticWorkload()), security_.generationTag(), link_ ? link_->telemetry().session : 0u,
         security_.sessionFloor(), security_.profileBound() ? "bound" : legacyCredentials ? "legacy" : "unavailable",
         legacyCredentials ? ",warning=legacy_unbound_profile" : "");
@@ -129,7 +130,7 @@ void FirmwareRuntime::status() {
         const auto snapshot = link_->telemetry();
         const auto now = static_cast<uint64_t>(esp_timer_get_time());
         const auto freshness = snapshot.freshness(now);
-        std::snprintf(line, sizeof(line), "event=V8_LINK_STATUS,freshness=%s,frame=%" PRIu32 ",beacon=%s",
+        std::snprintf(line, sizeof(line), "event=V9_LINK_STATUS,freshness=%s,frame=%" PRIu32 ",beacon=%s",
             freshness == LinkFreshness::WAIT ? "WAIT" : freshness == LinkFreshness::ONLINE ? "ONLINE" : "STALE",
             snapshot.frame, loaded_.role == DeviceRole::CLIENT ?
                 (link_->searchingForBeacon(now) ? "search" : "synced") : "n/a");
@@ -171,7 +172,7 @@ void FirmwareRuntime::setup() {
         const bool gateway = loaded_.role == DeviceRole::GATEWAY;
         const auto gatewayRules = regulatory::accessRules(profile, true);
         const auto clientRules = regulatory::accessRules(profile, false);
-        loadError_ = bf::admissionError(gatewayRules, clientRules, loaded_.payloadCeiling,
+        loadError_ = v9::admissionError(gatewayRules, clientRules, loaded_.payloadCeiling,
                                         adaptDataSf ? phy::maxDataSf : phy::dataSf);
         if (!loadError_) {
             const auto longest = gateway ? multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf) :
@@ -187,6 +188,16 @@ void FirmwareRuntime::setup() {
         else if (queue_ && !queue_->hasRecordHeader()) loadError_ = "record_queue_required";
     }
     if (!loadError_ && delivery_) beginDelivery();
+    if (!loadError_ && loaded_.role == DeviceRole::CLIENT) {
+        if (!queue_ && loaded_.payloadCeiling > kRecordHeaderBytes) {
+            QueueSettings settings;
+            settings.overflow = OverflowRule::DROP_OLDEST;
+            managedQueue_.emplace();
+            if (managedQueue_->begin(settings, loaded_.payloadCeiling, recordStream_)) queue_ = &*managedQueue_;
+            else loadError_ = "volatile_queue_unavailable";
+        }
+        if (queue_) queue_->serviceSpan(payload_, static_cast<uint64_t>(esp_timer_get_time()), false);
+    }
     if (!loadError_ && loaded_.role == DeviceRole::GATEWAY && !recordSink_) {
         defaultSink_.emplace(loaded_.gatewayId, acceptRecord, this);
         recordSink_ = &*defaultSink_;
@@ -236,7 +247,7 @@ HealthInputs FirmwareRuntime::healthInputs(uint64_t now) const {
     if (link_) {
         in.link = link_->telemetry();
         in.clientBeaconsMissing = !in.gateway && link_->beaconsMissing(
-            now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * multiclient::kAdaptivePeriodUs);
+            now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * v9::kFrameUs);
     }
     return in;
 }
@@ -383,9 +394,10 @@ void FirmwareRuntime::beginDelivery() {
     settings.attemptLimit = 0;
     settings.recordHeader = true;
     settings.retainNotAdmitted = true;
-    deliveryQueue_.emplace();
-    if (deliveryQueue_->begin(settings, loaded_.payloadCeiling, recordStream_, delivery_,
-                             static_cast<uint64_t>(esp_timer_get_time()))) queue_ = &*deliveryQueue_;
+    managedQueue_.emplace();
+    durableQueue_ = managedQueue_->begin(settings, loaded_.payloadCeiling, recordStream_, delivery_,
+                                         static_cast<uint64_t>(esp_timer_get_time()));
+    if (durableQueue_) queue_ = &*managedQueue_;
     else loadError_ = "delivery_restore_failed";
 }
 
@@ -418,12 +430,12 @@ size_t FirmwareRuntime::syntheticBytes() const {
 }
 
 SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length) {
-    if (loadError_ || (!link_ && !deliveryQueue_) || loaded_.role != DeviceRole::CLIENT || rebootPending_)
+    if (loadError_ || (!link_ && !durableQueue_) || loaded_.role != DeviceRole::CLIENT || rebootPending_)
         return SubmitResult::INACTIVE;
     if (!bytes && length) return SubmitResult::INVALID_BYTES;
     if (queue_) {
         if (length > size_t(loaded_.payloadCeiling - kRecordHeaderBytes)) return SubmitResult::TOO_LARGE;
-        if (nextDeliveryMode_ || (deliveryQueue_ && !safeToWriteDelivery())) return SubmitResult::BUSY;
+        if (nextDeliveryMode_ || (queue_->usesStore() && !safeToWriteDelivery())) return SubmitResult::BUSY;
         return queue_->submit(bytes, length, static_cast<uint64_t>(esp_timer_get_time()));
     }
     if (nextDeliveryMode_) return SubmitResult::BUSY;
@@ -503,17 +515,15 @@ void FirmwareRuntime::loop() {
         }
     }
     if (link_ && !clientDisplayUntil_) {
-        if (!deliveryQueue_) {
-            queueSample(appNow);
-            if (queue_ && loaded_.role == DeviceRole::CLIENT) queue_->pump(payload_, appNow);
-            link_->update(appNow, event, !rebootPending_);
-        } else {
-            link_->update(appNow, event, !rebootPending_);
+        const bool stored = queue_ && queue_->usesStore();
+        if (!stored) queueSample(appNow);
+        link_->update(appNow, event, !rebootPending_);
+        if (stored) {
             const auto mayWrite = safeToWriteDelivery();
-            queue_->pump(payload_, static_cast<uint64_t>(esp_timer_get_time()), mayWrite);
+            queue_->serviceSpan(payload_, static_cast<uint64_t>(esp_timer_get_time()), mayWrite);
             queueSample(static_cast<uint64_t>(esp_timer_get_time()));
         }
-    } else if (deliveryQueue_ && !loadError_) queueSample(appNow);
+    } else if (durableQueue_ && !loadError_) queueSample(appNow);
     if (!clientDisplayUntil_) superviseRadio(appNow);
     for (unsigned budget = 0; budget < kConsoleBytesPerLoop && Serial.available(); ++budget)
         command(console_.feed(static_cast<char>(Serial.read())));

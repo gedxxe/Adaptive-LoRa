@@ -116,10 +116,14 @@ public:
     // microseconds to retry a failed durable removal after one frame period.
     // Pass false outside a write window to hand off RAM records only.
     void pump(PayloadPort& port, uint64_t now = 0, bool allowStoreWrite = true);
+    // Attach for direct slot-time reads. Only this call may pop the durable
+    // prefix; resolving a later record never rewrites the store.
+    void serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreWrite);
 
     uint8_t depth() const { return count_; }
-    bool inFlight() const { return inFlight_; }
+    bool inFlight() const { return inFlight_ || spanInFlight_; }
     bool active() const { return active_; }
+    bool usesStore() const { return durable(); }
     bool hasRecordHeader() const { return active_ && settings_.recordHeader; }
     const QueueCounters& counters() const { return counters_; }
     // Age of the oldest sample, 0 when empty. Restored records count from begin().
@@ -128,6 +132,11 @@ public:
 
 private:
     enum class Removal : uint8_t { NONE, DELIVERED, NOT_ADMITTED, SUPERSEDED, EXPIRED };
+    friend class PayloadPort;
+    PayloadPort::Candidate candidate(bool newest) const;
+    void startAttempt(uint32_t token);
+    void endAttempt(uint32_t token, PayloadResult result);
+    void countRemoval(Removal reason);
     // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
     void removeAt(uint8_t index);
@@ -144,6 +153,12 @@ private:
     StoredRecord records_[kPayloadQueueDepth]{};
     uint64_t queuedAt_[kPayloadQueueDepth]{};
     uint8_t attempts_[kPayloadQueueDepth]{};
+    bool sentInSpan_[kPayloadQueueDepth]{};
+    Removal settled_[kPayloadQueueDepth]{};
+    uint32_t token_[kPayloadQueueDepth]{};
+    uint32_t nextToken_ = 0;
+    uint8_t spanInFlight_ = 0;
+    bool spanMode_ = false;
     uint8_t count_ = 0;
     uint8_t acknowledged_ = 0;  // Prefix still present in the durable FIFO.
     uint8_t ceiling_ = 0;

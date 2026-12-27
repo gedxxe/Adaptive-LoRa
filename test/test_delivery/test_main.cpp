@@ -1019,27 +1019,57 @@ void queue_head_recovers_after_half_a_sequence_range_is_skipped() {
         TEST_ASSERT_EQUAL_UINT16(durable ? RecordNumbers::kMaxSkipped + 1 : 32768, head);
         TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, stream, head)));
         filter.accept(0, stream, head);
-        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, stream, head)));
+        const auto expected = durable ? RecordFilter::Verdict::DUPLICATE : RecordFilter::Verdict::NEW;
+        TEST_ASSERT_EQUAL_INT(int(expected), int(filter.check(0, stream, head)));
     }
 }
 
-void record_filter_restarts_only_the_stream_that_jumps() {
+void record_filter_accepts_backfill_without_moving_the_window() {
     RecordFilter filter;
     filter.accept(0, 1, 100);
     filter.accept(0, 2, 999);
-    for (const uint16_t next : {uint16_t(68), uint16_t(32), uint16_t(64), uint16_t(32768)}) {
-        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, next)));
-        filter.accept(0, 1, next);
-        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, next)));
-    }
-    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, 64)));
+    filter.accept(0, 1, 37);
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 37)));
+    filter.accept(0, 1, 36);
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, 36)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 100)));
+    filter.accept(0, 1, 32768);
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 32768)));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 2, 999)));
+}
 
-    // A full unseen wrap can alias a seen record, including offsets down to 31.
-    filter.accept(1, 1, 100);
-    filter.accept(1, 1, 131);
-    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(1, 1, uint16_t(131 + 65505))));
-    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(1, 1, uint16_t(131 + 65536))));
+void span_queue_retires_acks_in_flash_order() {
+    PayloadQueue queue;
+    MemoryRecordStore store;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 4, OverflowRule::REJECT_NEW, 0, true),
+                                 32, 71, &store));
+    queue.serviceSpan(port, 0, false);
+    for (const auto value : {11, 22, 33})
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, uint8_t(value))));
+    const auto newest = PayloadPortTestAccess::candidate(port, true);
+    TEST_ASSERT_EQUAL_UINT8(33, newest.bytes[kRecordHeaderBytes]);
+    TEST_ASSERT_TRUE(newest.backlog);
+    PayloadPortTestAccess::start(port, newest.token);
+    const auto oldest = PayloadPortTestAccess::candidate(port, false);
+    TEST_ASSERT_EQUAL_UINT8(11, oldest.bytes[kRecordHeaderBytes]);
+    PayloadPortTestAccess::start(port, oldest.token);
+    const auto second = PayloadPortTestAccess::candidate(port, false);
+    TEST_ASSERT_EQUAL_UINT8(22, second.bytes[kRecordHeaderBytes]);
+    TEST_ASSERT_FALSE(second.backlog);
+    PayloadPortTestAccess::start(port, second.token);
+    TEST_ASSERT_FALSE(bool(PayloadPortTestAccess::candidate(port, false)));
+    PayloadPortTestAccess::end(port, second.token, PayloadResult::ACCEPTED);
+    PayloadPortTestAccess::end(port, newest.token, PayloadResult::ACCEPTED);
+    queue.serviceSpan(port, 1, true);
+    TEST_ASSERT_EQUAL_UINT8(3, queue.depth());
+    PayloadPortTestAccess::end(port, oldest.token, PayloadResult::ACCEPTED);
+    queue.serviceSpan(port, 2, false);
+    TEST_ASSERT_EQUAL_UINT8(3, queue.depth());
+    for (unsigned i = 0; i < 3; ++i) queue.serviceSpan(port, 3 + i, true);
+    TEST_ASSERT_EQUAL_UINT8(0, queue.depth());
+    TEST_ASSERT_EQUAL_UINT32(3, queue.counters().delivered);
+    assertAccounting(queue);
 }
 
 void record_filter_keeps_the_previous_stream_after_a_client_restart() {
@@ -1354,7 +1384,7 @@ void resource_report_host_only() {
                 unsigned(sizeof(PayloadQueue)), unsigned(sizeof(RecordFilter)), unsigned(sizeof(RecordSink)),
                 unsigned(sizeof(RestartGuard)), unsigned(sizeof(RadioSupervisor)), unsigned(sizeof(MulticlientLink)),
                 unsigned(sizeof(MulticlientTelemetry)));
-    TEST_ASSERT_TRUE(sizeof(RecordFilter) <= 2u * kPopulationLimit * 12u);
+    TEST_ASSERT_TRUE(sizeof(RecordFilter) <= 2u * kPopulationLimit * 16u);
     TEST_ASSERT_TRUE(sizeof(PayloadQueue) <= 800u);
     constexpr unsigned kRounds = 200000;
     PayloadQueue q;
@@ -1431,7 +1461,8 @@ int main() {
     RUN_TEST(queue_matches_its_reference_model);
     RUN_TEST(record_filter_detects_duplicates_across_the_sequence_wrap);
     RUN_TEST(queue_head_recovers_after_half_a_sequence_range_is_skipped);
-    RUN_TEST(record_filter_restarts_only_the_stream_that_jumps);
+    RUN_TEST(record_filter_accepts_backfill_without_moving_the_window);
+    RUN_TEST(span_queue_retires_acks_in_flash_order);
     RUN_TEST(record_filter_keeps_the_previous_stream_after_a_client_restart);
     RUN_TEST(record_sink_strips_the_header_and_delivers_once);
     RUN_TEST(missed_beacons_keep_the_latest_sample_for_a_later_turn);

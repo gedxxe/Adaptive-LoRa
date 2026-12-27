@@ -1,7 +1,38 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "payload_queue.h"
+#include "common/protocol/beacon_frame.h"
 
 namespace adaptive_lora {
+bool PayloadPort::pending() const {
+    return queue_ ? queue_->depth() != 0 : pending_;
+}
+
+PayloadPort::Candidate PayloadPort::candidate(bool newest) const {
+    if (queue_) return queue_->candidate(newest);
+    if (!pending_ || committed_) return {};
+    return {bytes_, revision_, size_, backlog_};
+}
+
+void PayloadPort::startAttempt(uint32_t token) {
+    if (queue_) queue_->startAttempt(token);
+    else if (pending_ && token == revision_) committed_ = true;
+}
+
+void PayloadPort::endAttempt(uint32_t token, PayloadResult result) {
+    if (queue_) {
+        queue_->endAttempt(token, result);
+        result_ = result;
+    } else if (pending_ && token == revision_) {
+        if (result == PayloadResult::ACCEPTED || result == PayloadResult::NOT_ADMITTED) finish(result);
+        else attemptEnded(result);
+    }
+}
+
+uint8_t PayloadPort::spanHint(uint64_t frameUs) const {
+    return nextSampleAt_ ? demand_schedule::hint(frameUs, nextSampleAt_, beacon_frame::v9::kFrameUs) :
+        demand_schedule::kNoHint;
+}
+
 void PayloadQueue::reset() {
     settings_ = QueueSettings{};
     store_ = nullptr;
@@ -9,7 +40,12 @@ void PayloadQueue::reset() {
         records_[i] = StoredRecord{};
         queuedAt_[i] = 0;
         attempts_[i] = 0;
+        sentInSpan_[i] = false;
+        settled_[i] = Removal::NONE;
+        token_[i] = 0;
     }
+    nextToken_ = spanInFlight_ = 0;
+    spanMode_ = false;
     count_ = acknowledged_ = 0;
     ceiling_ = 0;
     active_ = false;
@@ -57,8 +93,7 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
                 reset();
                 return false;
             }
-            records_[i] = record;
-            queuedAt_[i] = now;
+            put(uint8_t(i), record, now);
             ++count_;
             ++counters_.restored;
         }
@@ -76,6 +111,9 @@ void PayloadQueue::put(uint8_t index, const StoredRecord& record, uint64_t now) 
     records_[index] = record;
     queuedAt_[index] = now;
     attempts_[index] = 0;
+    sentInSpan_[index] = false;
+    settled_[index] = Removal::NONE;
+    token_[index] = ++nextToken_;
 }
 
 bool PayloadQueue::queued(uint16_t sequence) const {
@@ -101,7 +139,14 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     }
     if (length) std::memcpy(record.bytes + header, bytes, length);
 
-    if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ > (inFlight_ ? 1 : 0)) {
+    if (spanMode_ && settings_.policy == QueuePolicy::LATEST_VALUE && count_ && !sentInSpan_[count_ - 1]) {
+        put(uint8_t(count_ - 1), record, now);
+        numbers_.use();
+        ++counters_.superseded;
+        ++counters_.submitted;
+        return SubmitResult::QUEUED;
+    }
+    if (!spanMode_ && settings_.policy == QueuePolicy::LATEST_VALUE && count_ > (inFlight_ ? 1 : 0)) {
         // One waiting value at most: the newest replaces it.
         put(uint8_t(count_ - 1), record, now);
         numbers_.use();
@@ -110,13 +155,14 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
         return SubmitResult::QUEUED;
     }
     // LATEST_VALUE holds the in-flight sample and one waiting value at most.
-    if (settings_.policy != QueuePolicy::LATEST_VALUE && count_ >= settings_.capacity) {
+    if ((settings_.policy != QueuePolicy::LATEST_VALUE || spanMode_) && count_ >= settings_.capacity) {
         if (settings_.overflow == OverflowRule::REJECT_NEW || durable()) {
             ++counters_.rejectedFull;
             return SubmitResult::QUEUE_FULL;
         }
         // Drop the oldest sample the link does not own.
-        const uint8_t victim = inFlight_ ? 1 : 0;
+        uint8_t victim = inFlight_ ? 1 : 0;
+        if (spanMode_) while (victim < count_ && sentInSpan_[victim]) ++victim;
         if (victim >= count_) {
             ++counters_.rejectedFull;
             return SubmitResult::QUEUE_FULL;
@@ -239,9 +285,88 @@ void PayloadQueue::removeAt(uint8_t index) {
         records_[i] = records_[i + 1];
         queuedAt_[i] = queuedAt_[i + 1];
         attempts_[i] = attempts_[i + 1];
+        sentInSpan_[i] = sentInSpan_[i + 1];
+        settled_[i] = settled_[i + 1];
+        token_[i] = token_[i + 1];
     }
-    put(uint8_t(count_ - 1), StoredRecord{}, 0);
     --count_;
+}
+
+PayloadPort::Candidate PayloadQueue::candidate(bool newest) const {
+    uint8_t index = count_;
+    unsigned ready = 0;
+    for (uint8_t i = 0; i < count_; ++i) {
+        if (sentInSpan_[i] || settled_[i] != Removal::NONE) continue;
+        if (index == count_ || newest) index = i;
+        ++ready;
+    }
+    if (!ready) return {};
+    const auto& record = records_[index];
+    return {record.bytes, token_[index], record.size, ready > 1};
+}
+
+void PayloadQueue::startAttempt(uint32_t token) {
+    for (uint8_t i = 0; i < count_; ++i) {
+        if (token_[i] != token || sentInSpan_[i] || settled_[i] != Removal::NONE) continue;
+        sentInSpan_[i] = true;
+        ++spanInFlight_;
+        if (attempts_[i] < UINT8_MAX) ++attempts_[i];
+        return;
+    }
+}
+
+void PayloadQueue::endAttempt(uint32_t token, PayloadResult result) {
+    for (uint8_t i = 0; i < count_; ++i) {
+        if (token_[i] != token || settled_[i] != Removal::NONE) continue;
+        if (sentInSpan_[i]) {
+            sentInSpan_[i] = false;
+            --spanInFlight_;
+        }
+        Removal terminal = Removal::NONE;
+        if (result == PayloadResult::ACCEPTED) terminal = Removal::DELIVERED;
+        else if (result == PayloadResult::NOT_ADMITTED) {
+            if (!settings_.retainNotAdmitted) terminal = Removal::NOT_ADMITTED;
+        } else {
+            ++counters_.retried;
+            if (settings_.policy == QueuePolicy::LATEST_VALUE && i + 1 < count_) terminal = Removal::SUPERSEDED;
+            else if (settings_.attemptLimit && attempts_[i] >= settings_.attemptLimit) terminal = Removal::EXPIRED;
+        }
+        if (terminal != Removal::NONE) {
+            if (durable()) settled_[i] = terminal;
+            else {
+                countRemoval(terminal);
+                removeAt(i);
+            }
+        }
+        return;
+    }
+}
+
+void PayloadQueue::countRemoval(Removal reason) {
+    switch (reason) {
+        case Removal::DELIVERED: ++counters_.delivered; break;
+        case Removal::NOT_ADMITTED: ++counters_.notAdmitted; break;
+        case Removal::SUPERSEDED: ++counters_.superseded; break;
+        case Removal::EXPIRED: ++counters_.expired; break;
+        case Removal::NONE: break;
+    }
+}
+
+void PayloadQueue::serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreWrite) {
+    if (!active_) return;
+    if (!spanMode_) {
+        spanMode_ = true;
+        port.queue_ = this;
+    }
+    if (!durable() || !count_ || settled_[0] == Removal::NONE || !allowStoreWrite || now < retryRemovalAt_) return;
+    if (!store_->popFront()) {
+        ++counters_.storeErrors;
+        retryRemovalAt_ = now + beacon_frame::v9::kFrameUs;
+        return;
+    }
+    countRemoval(settled_[0]);
+    removeAt(0);
+    retryRemovalAt_ = 0;
 }
 
 uint64_t PayloadQueue::oldestAgeUs(uint64_t now) const {

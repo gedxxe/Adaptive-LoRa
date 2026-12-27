@@ -27,10 +27,11 @@ void RecordFilter::accept(uint16_t position, uint32_t stream, uint16_t sequence)
     }
     const uint16_t behind = uint16_t(window->highest - sequence);
     if (behind < kRecordWindow) {
-        window->seen |= 1u << behind;
+        window->seen |= uint64_t{1} << behind;
         return;
     }
     const uint16_t ahead = uint16_t(sequence - window->highest);
+    if (ahead >= 0x8000) return;  // Backfill past the duplicate window.
     window->seen = ahead < kRecordWindow ? (window->seen << ahead) | 1u : 1u;
     window->highest = sequence;
 }

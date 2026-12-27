@@ -49,17 +49,12 @@ void AirtimeAccountant::configure(const regulatory::AccessRules& rules, uint64_t
         rule.bucketUs = regulatory::airtimeBucketUs(rule.windowUs);
         // Leave out the short dwell rules. Their established worst-case
         // boot hold is small, and the packet reserve can exceed the limit.
-        constexpr uint64_t kShortWindowUs = 60000000;
-        if (rule.windowUs > kShortWindowUs && burstUs && burstUs < rule.limitUs) {
-            // Allow a local clock to run 100 ppm fast. Round the added
-            // interval up and carry fractional credit without drift.
-            const auto margin = 1 + (rule.windowUs - 1) / 10000;
-            if (margin <= UINT64_MAX - rule.windowUs && rule.windowUs + margin <= UINT64_MAX / burstUs) {
-                rule.burstUs = burstUs;
-                rule.refillWindowUs = rule.windowUs + margin;
-                rule.creditAtUs = bootUs;
-                continue;
-            }
+        // Allow a local clock to run 100 ppm fast.
+        rule.refillWindowUs = refillWindow(source[i], burstUs);
+        if (rule.refillWindowUs) {
+            rule.burstUs = burstUs;
+            rule.creditAtUs = bootUs;
+            continue;
         }
         rule.add(bootUs, rule.limitUs);
     }
