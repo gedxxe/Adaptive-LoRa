@@ -39,7 +39,7 @@
     {
       "id": "V8-H1-earlier-format",
       "text": "Adaptive Mode has a lower mean age than both wire-v7 modes in every scenario.",
-      "scope": "Third plan, 40 paired seeds, 26 scenarios. 52 of 52 passed. Ratio 1.38 to 54.3 against the younger wire-v7 mode; both lower bounds reach 3 in 20 scenarios. The v7 designs also use a different SF rule.",
+      "scope": "Third plan, 40 paired seeds, 26 scenarios. 52 of 52 passed. Ratio 1.38 to 54.3 against the younger wire-v7 mode, and both lower bounds reach 3 in 20 scenarios. The v7 designs also use a different SF rule.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
