@@ -123,6 +123,22 @@ struct ClientStats {
     uint8_t finalSf = kBaseSf;
     Absence absence;
     double absenceArea[2]{}, firstBack = -1;
+    // Age while the Client has power, counted from the last sample or the last power-on.
+    const std::vector<std::pair<double, double>>* off = nullptr;
+    double poweredArea = 0, longestWait = 0, lastPoll = 0;
+    std::vector<double> back;  // First delivery after each power-on.
+
+    void powered(const Measure& measure, double from, double to) {
+        from = std::max(from, measure.from);
+        to = std::min(to, measure.end);
+        double on = 0;
+        for (size_t k = 0; k <= off->size(); ++k) {
+            const double stop = k < off->size() ? (*off)[k].first : kNever;
+            const double a = std::max(from, on), b = std::min(to, stop), base = std::max(freshest, on);
+            if (b > a && b > base) poweredArea += (std::max(a, base) + b - 2 * base) * (b - std::max(a, base)) / 2;
+            if (k < off->size()) on = (*off)[k].second;
+        }
+    }
     bool keepAges = false;
     std::vector<std::pair<double, double>> ages;  // Age at both ends of each linear piece.
     Moments peaks;
@@ -143,6 +159,7 @@ struct ClientStats {
             ageMax = std::max(ageMax, ageTo);
             if (keepAges) ages.emplace_back(ageFrom, ageTo);
         }
+        if (off) powered(measure, integratedTo, at);
         if (absence.until < kNever)
             for (unsigned w = 0; w < 2; ++w) {
                 const double a = std::max(integratedTo, w ? absence.until : absence.from);
@@ -181,6 +198,10 @@ struct RunStats {
     void deliver(const Measure& measure, ClientStats& node, double deadline, double taken, uint8_t bytes, double at) {
         node.advance(measure, at, deadline);
         if (node.first < 0) node.first = at;
+        if (node.off)
+            for (size_t k = 0; k < node.off->size(); ++k)
+                if (node.back[k] < 0 && at >= (*node.off)[k].second &&
+                    (k + 1 == node.off->size() || at < (*node.off)[k + 1].first)) node.back[k] = at;
         if (node.firstBack < 0 && at >= node.absence.until) node.firstBack = at;
         if (pendingGatewayRestart >= 0) {
             recovery.add(at - pendingGatewayRestart);
@@ -278,6 +299,44 @@ void writeSilenceReport(const Measure& m, const Nodes& nodes, const RunStats& to
     Row(file).put(kEvidence).put(area[0] / others, returns).put(area[1] / others, returns)
         .ratio(delay.total, delay.count).put(delay.high, delay.count != 0).put(missing, returns)
         .ratio(totals.liveSilent, totals.liveDecisions).finish();
+}
+
+constexpr const char* kPowerHeader =
+    "evidence,powered_age_norm,steady_age_norm,machine_age_norm,return_delay_mean_s,return_delay_p95_s,"
+    "return_delay_max_s,returns,returns_missed,longest_poll_wait_s,off_poll_share,live_silent_share";
+
+// Ages count only the time with power, from the last sample or the last power-on.
+template <typename Nodes>
+void writePowerReport(const Measure& m, const Nodes& nodes, const RunStats& totals, CsvFile& file) {
+    double sum[2]{}, wait = 0;
+    unsigned count[2]{};
+    uint64_t missed = 0;
+    std::vector<double> delays;
+    for (const auto& node : nodes) {
+        const auto& c = node.stats;
+        const auto& off = *c.off;
+        double on = m.span();
+        for (const auto& o : off) on -= m.overlap(o.first, o.second);
+        if (on > 0) {
+            sum[!off.empty()] += c.poweredArea / on / node.config.period;
+            ++count[!off.empty()];
+        }
+        wait = std::max(wait, c.longestWait);
+        for (size_t k = 0; k < off.size(); ++k) {
+            if (!m.contains(off[k].second)) continue;
+            const double until = k + 1 < off.size() ? std::min(m.end, off[k + 1].first) : m.end;
+            missed += c.back[k] < 0;
+            delays.push_back((c.back[k] < 0 ? until : c.back[k]) - off[k].second);
+        }
+    }
+    std::sort(delays.begin(), delays.end());
+    double total = 0;
+    for (double d : delays) total += d;
+    const bool any = !delays.empty();
+    Row(file).put(kEvidence).ratio(sum[0] + sum[1], count[0] + count[1]).ratio(sum[0], count[0]).ratio(sum[1], count[1])
+        .ratio(total, delays.size()).put(any ? delays[size_t(0.95 * (delays.size() - 1) + 0.5)] : 0, any)
+        .put(any ? delays.back() : 0, any).put(delays.size()).put(missed).put(wait)
+        .ratio(totals.polledAbsent, totals.polled).ratio(totals.liveSilent, totals.liveDecisions).finish();
 }
 
 struct Jain {

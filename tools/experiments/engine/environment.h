@@ -18,7 +18,7 @@ enum Purpose : uint64_t {
     BEACON_RX = 32, REQUEST_RX, GRANT_RX, DATA_RX = 36, BITMAP_RX = 40,
     EXTRA_BEACON_LOSS = 48, EXTRA_GRANT_LOSS, EXTRA_BITMAP_LOSS = 52,
     BEACON_JITTER = 64, REQUEST_JITTER, GRANT_JITTER, DATA_JITTER = 68, BITMAP_JITTER = 72,
-    LEASE_DELAY = 80, ABSENT_MEMBER,
+    LEASE_DELAY = 80, ABSENT_MEMBER, MACHINE_MEMBER, MACHINE_POWER, MACHINE_BOOT,
 };
 
 struct Stream {
@@ -146,7 +146,13 @@ public:
 
     // The Client is off in [from, until): no packet passes in either direction.
     void remove(double from, double until) { absentFrom_ = from; absentUntil_ = until; }
-    bool absent(double t) const { return t >= absentFrom_ && t < absentUntil_; }
+    void power(std::vector<std::pair<double, double>> off) { off_ = std::move(off); }
+    const std::vector<std::pair<double, double>>& off() const { return off_; }
+    bool absent(double t) const {
+        if (t >= absentFrom_ && t < absentUntil_) return true;
+        for (const auto& o : off_) if (t >= o.first && t < o.second) return true;
+        return false;
+    }
 
     void advance(const Scenario& s, double t) {
         if (t > 0) {
@@ -168,6 +174,7 @@ public:
 
 private:
     double base_;
+    std::vector<std::pair<double, double>> off_;  // Without power in [first, second).
     Stream walk_, gilbert_, blockStarts_, blockTimes_;
     const double walkStep_;
     const bool prolonged_;

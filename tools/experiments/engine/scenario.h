@@ -51,7 +51,8 @@ enum class Access {
     FR_GW_DUTY_RATIO, FR_GW_DUTY_LINEAR,
     ROTATION_IDLE_EXEMPT, FRESHNESS_IDLE_EXEMPT,
     MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR, DUTY_ADR_CALENDAR,
-    LRP_SKIP, MW_PERIOD, QUEUE_GREEDY, FRESHNESS_SILENT_LIMIT, WF_SILENT_LOSS
+    LRP_SKIP, MW_PERIOD, QUEUE_GREEDY, FRESHNESS_SILENT_LIMIT, WF_SILENT_LOSS,
+    PRESENCE, PRESENCE_NO_GROUP
 };
 struct AccessPolicy { const char* name; const char* implementation; Access id; };
 constexpr AccessPolicy kAccessPolicies[] = {
@@ -73,6 +74,8 @@ constexpr AccessPolicy kAccessPolicies[] = {
     {"QUEUE_GREEDY", "inspired", Access::QUEUE_GREEDY},
     {"FRESHNESS_SILENT_LIMIT", "inspired", Access::FRESHNESS_SILENT_LIMIT},
     {"WF_SILENT_LOSS", "adapted", Access::WF_SILENT_LOSS},
+    // Iteration 089 candidate, for the model only.
+    {"PRESENCE", "inspired", Access::PRESENCE}, {"PRESENCE_NO_GROUP", "inspired", Access::PRESENCE_NO_GROUP},
 };
 
 template <typename Policy, size_t N>
@@ -97,6 +100,8 @@ struct Scenario {
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
     uint32_t txReserveUs{};
+    uint16_t machineGroups{};  // Groups of Clients that lose power with their machine.
+    double machineShare{}, machineUpS{}, machineDownS{}, bootSpreadS{};
     regulatory::AccessRules gatewayRules{}, clientRules{};
     Traffic traffic{};
     PeriodMix periodMix{};
@@ -341,6 +346,15 @@ Scenario parseScenario(const std::string& path) {
         }
         if (s.absentClients == s.clients) invalid("absent_clients", "one Client must stay");
     } else if (gone.size() != 1 || gone[0] != "none") invalid("absent_clients");
+    const auto m = split(file.take("machine_power", "none"), ':');
+    if (m.size() == 5) {
+        s.machineGroups = uint16_t(integer(m[0], "machine_power", 1, s.clients));
+        s.machineShare = real(m[1], "machine_power", 0, 1);
+        s.machineUpS = real(m[2], "machine_power", 0.1, 720) * kSecondsPerHour;
+        s.machineDownS = real(m[3], "machine_power", 0.1, 720) * kSecondsPerHour;
+        s.bootSpreadS = real(m[4], "machine_power", 0, 600);
+        if (s.absentClients || s.restartsPerDay > 0) invalid("machine_power", "needs absent_clients and client_restarts none");
+    } else if (m.size() != 1 || m[0] != "none") invalid("machine_power");
     if (file.has("aloha_sf")) s.alohaSf = uint8_t(integer(file.take("aloha_sf"), "aloha_sf", kBaseSf, phy::maxDataSf));
     s.captureDb = real(file.take("capture_db", "6"), "capture_db", 0, kMaxDb);
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;

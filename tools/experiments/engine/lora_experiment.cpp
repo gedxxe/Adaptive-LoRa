@@ -47,6 +47,7 @@ struct Node {
         pending = Sample{};
         lastReset = stats.pendingRestart = t;
         nextReset = nextTime(t, resets.exponential(resetMean));
+        for (const auto& o : link.off()) if (o.second > t) { nextReset = o.second; break; }
         anchor = Anchor{};
         receipt = 0;
         ++boot;
@@ -117,7 +118,41 @@ public:
                 if (s.absentUntilS < kNever) nodes[draw[k].second].nextReset = s.absentUntilS;
             }
         }
+        if (s.machineGroups) powerMachines();
         gateway.configure(s.gatewayRules, 0);
+    }
+
+    // Machines switch off for hours. All Clients of one machine lose power at the
+    // same moment and boot again within the boot spread after it returns.
+    void powerMachines() {
+        std::vector<std::pair<double, uint16_t>> draw;
+        for (uint16_t i = 0; i < s.clients; ++i) draw.emplace_back(Stream(seed, MACHINE_MEMBER, i).unit(), i);
+        std::sort(draw.begin(), draw.end());
+        const auto members = size_t(std::lround(s.machineShare * s.clients));
+        std::vector<std::vector<std::pair<double, double>>> off(s.machineGroups);
+        for (uint16_t g = 0; g < s.machineGroups; ++g) {
+            Stream rng(seed, MACHINE_POWER, g);
+            const auto length = [&](double mean) { return mean * (0.5 + rng.unit()); };
+            // Start at a random point of the cycle.
+            double t = -rng.unit() * (s.machineUpS + s.machineDownS);
+            while (t < measure.end) {
+                const double from = t + length(s.machineUpS), until = from + length(s.machineDownS);
+                if (until > 0) off[g].emplace_back(std::max(0.0, from), until);
+                t = until;
+            }
+        }
+        for (size_t k = 0; k < members; ++k) {
+            const auto p = draw[k].second;
+            auto own = off[k % s.machineGroups];
+            Stream boot(seed, MACHINE_BOOT, p);
+            for (auto& o : own) o.second += boot.unit() * s.bootSpreadS;
+            nodes[p].nextReset = own.empty() ? kNever : own.front().second;
+            nodes[p].link.power(std::move(own));
+        }
+        for (auto& node : nodes) {
+            node.stats.off = &node.link.off();
+            node.stats.back.assign(node.link.off().size(), -1);
+        }
     }
 
     void advanceLinks(double t) {
@@ -191,7 +226,46 @@ bool ranked(Access access) {
 constexpr uint8_t kSilentPolls = 3;
 constexpr double kSilentSeconds = 3 * 900;
 
+// PRESENCE: what the Gateway believes about the power of one Client.
+struct PresenceParams {
+    double meanUp = 12, meanDown = 12;  // Hours, prior of the two-state model.
+    double suspect = 0.2, gone = 0.05, hint = 0.5, maxAnswer = 0.95;
+    unsigned suspectRevisit = 2;        // Sweeps between forced polls of a suspect.
+    bool sparseBoost = true;
+    unsigned keepStreak = 2;            // Same boot ID: 0 learn all silence, 1 none, 2 up to the loss.
+};
+double option(const char* name, double fallback) {
+    const char* text = std::getenv(name);
+    return text ? std::atof(text) : fallback;
+}
+PresenceParams presenceParams() {
+    PresenceParams p;
+    p.meanUp = option("P_UP", p.meanUp);
+    p.meanDown = option("P_DOWN", p.meanDown);
+    p.suspect = option("P_SUS", p.suspect);
+    p.gone = option("P_GONE", p.gone);
+    p.hint = option("P_HINT", p.hint);
+    p.maxAnswer = option("P_MAXANS", p.maxAnswer);
+    p.suspectRevisit = unsigned(option("P_REV", p.suspectRevisit));
+    p.sparseBoost = option("P_BOOST", p.sparseBoost) != 0;
+    p.keepStreak = unsigned(option("P_KEEP", p.keepStreak));
+    return p;
+}
+const PresenceParams kPresence = presenceParams();
+constexpr double kFramesPerHour = kSecondsPerHour / kFrameSeconds;
+
+struct Presence {
+    float present = 1;            // P(powered and reachable) after the last poll.
+    uint32_t boot = 0;            // Boot ID of the last Request.
+    uint32_t heard = 0;           // Frame of the last Request.
+    uint32_t lost = 0;            // Frame in which the belief fell below the limit.
+    uint32_t since = 0;           // Earliest frame from which a sample can wait.
+    PositionHistory before;       // Statistics at the last Request.
+    PositionHistory atLoss;       // Statistics when the belief fell below the limit.
+};
+
 struct SelectionInput {
+
     Rotation rotation;
     uint32_t frame = 0, turn = 0;
     double time = 0, sessionStart = 0;
@@ -201,6 +275,7 @@ struct SelectionInput {
     std::array<float, kPopulationLimit> answered{};  // Polls with accepted DATA, forgotten like PositionHistory::polls.
     std::array<uint8_t, kPopulationLimit> unanswered{};
     GatewayDutyBudget duty{};
+    std::array<Presence, kPopulationLimit> presence{};
 };
 
 bool silentClient(const SelectionInput& in, uint16_t p) {
@@ -277,6 +352,7 @@ public:
         if (access_ == Access::ROTATION || access_ == Access::ROTATION_IDLE_EXEMPT)
             return {rotation.select(kGateway, budget, in.profiles.data(), in.requests.data()), rotation};
         if (access_ == Access::FRESHNESS_SILENT_LIMIT) return {limitSilent(in), rotation};
+        if (access_ == Access::PRESENCE || access_ == Access::PRESENCE_NO_GROUP) return {presenceGroup(in), rotation};
         if (!ranked(access_))
             return {selectFreshness(kGateway, budget, in.profiles.data(), in.requests.data(), in.history.data(),
                                     count, in.frame, in.turn, params_, in.duty), rotation};
@@ -368,6 +444,51 @@ private:
         return packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count);
     }
 
+    // Expected gain over both explanations of silence: the Client stayed
+    // (its whole age counts), or it came back since the last poll (only the
+    // time since then can hold a sample).
+    Roster presenceGroup(const SelectionInput& in) const {
+        const auto count = env_.s.clients;
+        const auto budget = env_.s.ceiling;
+        uint8_t order[kPopulationLimit], resolved[kPopulationLimit];
+        if (!resolveRequestSfs(in.profiles.data(), in.requests.data(), count, resolved)) return Roster{};
+        const auto sweep = rotationSweepFrames(kGateway, budget, in.profiles.data(), resolved, count);
+        const auto revisit = std::max<uint32_t>(2, uint32_t(params_.revisitFactor) * sweep);
+        double index[kPopulationLimit];
+        bool forced[kPopulationLimit];
+        for (uint16_t p = 0; p < count; ++p) {
+            const auto& h = in.history[p];
+            const auto& pr = in.presence[p];
+            const bool suspect = pr.lost != 0;
+            const auto e = freshnessEstimate(suspect ? pr.before : h, in.profiles[p], resolved[p], budget, in.frame,
+                                             in.turn, revisit, sweep, params_);
+            const double gap = h.lastTurn ? in.frame - h.lastPollFrame : in.frame;
+            const double stay = pr.present * std::exp(-gap / (kPresence.meanUp * kFramesPerHour));
+            const double back = (1 - pr.present) * (1 - std::exp(-gap / (kPresence.meanDown * kFramesPerHour)));
+            const double age = std::min<double>(e.ageFrames, in.frame - pr.since);
+            index[p] = stay * gain(e, gap, age) + back * gain(e, gap, std::min(gap, age));
+            if (!std::isfinite(index[p])) index[p] = 0;
+            forced[p] = waitedTurns(in, p) >= (suspect ? revisit / 2 * kPresence.suspectRevisit : revisit);
+            order[p] = uint8_t(p);
+        }
+        std::sort(order, order + count, [&](uint8_t a, uint8_t b) {
+            if (forced[a] != forced[b]) return bool(forced[a]);
+            if (!forced[a] && index[a] != index[b]) return index[a] > index[b];
+            const auto wa = waitedTurns(in, a), wb = waitedTurns(in, b);
+            if (wa != wb) return wa > wb;
+            return a < b;
+        });
+        return packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count);
+    }
+
+    static double gain(const FreshnessEstimate& e, double gap, double age) {
+        const double rate = e.ratePerFrame, x = rate * std::min(gap, age);
+        const double fresh = x < 1e-4 ? std::min(gap, age) / 2
+                                      : std::max(0.0, 1 / rate - std::min(gap, age) * std::exp(-x) / (1 - std::exp(-x)));
+        const double waiting = std::min(age, fresh);
+        return rate * (1 - std::exp(-x)) * e.delivery * (age * age - waiting * waiting);
+    }
+
     const Environment& env_;
     const Access access_;
     const FreshnessParams params_;
@@ -428,6 +549,65 @@ private:
         origin_ = lattice;
     }
 
+    bool usesPresence() const { return access_ == Access::PRESENCE || access_ == Access::PRESENCE_NO_GROUP; }
+
+    void believe(uint16_t p, uint32_t boot, uint32_t polled) {
+        auto& pr = input_.presence[p];
+        auto& h = input_.history[p];
+        const uint32_t frame = input_.frame;
+        const double gap = frame - polled;
+        if (boot) {
+            const bool rebooted = pr.boot && pr.boot != boot, wasLost = pr.lost != 0;
+            if (wasLost && (rebooted || kPresence.keepStreak)) {
+                // The silence came from the missing power and says nothing about the reports.
+                const auto now = h;
+                h = rebooted || kPresence.keepStreak == 1 ? pr.before : pr.atLoss;
+                h.lastTurn = now.lastTurn;
+                h.lastPollFrame = now.lastPollFrame;
+                const float meanGap = h.polls > 0 ? h.gapFrames / h.polls : 1;
+                h.polls = h.polls * (1 - kHistoryDecay) + 1;
+                h.gapFrames = h.gapFrames * (1 - kHistoryDecay) + meanGap;
+                h.productive *= 1 - kHistoryDecay;
+                h.request();
+            }
+            if (wasLost && access_ == Access::PRESENCE) wakeGroup(p);
+            pr.present = 1;
+            pr.boot = boot;
+            pr.heard = frame;
+            pr.since = 0;
+            pr.lost = 0;
+            pr.before = h;
+            return;
+        }
+        // Silence: Bayes with the chance that a powered Client had answered.
+        const auto e = freshnessEstimate(pr.before, input_.profiles[p], kControlSf, e_.s.ceiling, frame, input_.turn,
+                                         UINT32_MAX, 0, kFreshnessParams);
+        const double window = std::min(gap, double(frame - pr.since));
+        const double answer = std::min(kPresence.maxAnswer, 1 - std::exp(-e.ratePerFrame * window));
+        const double stay = pr.present * std::exp(-gap / (kPresence.meanUp * kFramesPerHour));
+        const double back = (1 - pr.present) * (1 - std::exp(-gap / (kPresence.meanDown * kFramesPerHour)));
+        const double on = (stay + back) * (1 - answer);
+        pr.present = float(on / (on + 1 - stay - back));
+        if (!pr.lost && pr.present < kPresence.suspect) {
+            pr.lost = frame;
+            pr.atLoss = h;
+        }
+        if (pr.present < kPresence.gone) pr.since = frame;
+    }
+
+    // One Client of a machine is back. Those that fell silent in the same
+    // period probably share its power and get a poll soon.
+    void wakeGroup(uint16_t p) {
+        const auto& me = input_.presence[p];
+        for (uint16_t q = 0; q < e_.s.clients; ++q) {
+            auto& other = input_.presence[q];
+            if (q == p || !other.lost) continue;
+            if (other.heard > me.lost || me.heard > other.lost) continue;
+            other.present = std::max(other.present, float(kPresence.hint));
+            other.since = input_.history[q].lastPollFrame;
+        }
+    }
+
     void measureIdleBoosts(uint32_t lattice, const Roster& roster) {
         auto unboosted = input_;
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
@@ -448,7 +628,10 @@ private:
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             const auto& peer = peers_[p];
             input_.profiles[p] = e_.sf.adaptive ? std::max(peer.adr.desired, peer.adr.reservedSf) : e_.nodes[p].config.sf;
-            input_.requests[p] = (boostRequest(peer.silent) && !peer.idleExempt) || peer.hold
+            // A suspect gets the longer SF10 slot only at every second probe.
+            const bool sparse = kPresence.sparseBoost && usesPresence() &&
+                input_.presence[p].lost && peer.silent % 2;
+            input_.requests[p] = (boostRequest(peer.silent) && !peer.idleExempt && !sparse) || peer.hold
                 ? phy::maxDataSf : kControlSf;
         }
         if ((access_ == Access::FR_GW_DUTY_RATIO || access_ == Access::FR_GW_DUTY_LINEAR) && e_.gateway.windowUs(0)) {
@@ -477,6 +660,12 @@ private:
         fs.beaconTx = beacon.sent();
         if (!beacon.complete) return;
         if (measured) ++e_.stats.sent;
+        if (measured && usesPresence())
+            for (uint16_t p = 0; p < e_.s.clients; ++p) {
+                if (e_.nodes[p].link.absent(t)) continue;
+                ++e_.stats.liveDecisions;
+                e_.stats.liveSilent += input_.presence[p].lost != 0;
+            }
         if (measured && access_ == Access::FRESHNESS_SILENT_LIMIT)
             for (uint16_t p = 0; p < e_.s.clients; ++p) {
                 if (e_.nodes[p].link.absent(t)) continue;
@@ -491,6 +680,7 @@ private:
         Slot slots[kMaxClients];
         for (uint8_t k = 0; k < roster.count; ++k) slots[k].position = registryPosition(roster.nodes[k].id, kGateway);
         uint8_t member = 0;
+        uint32_t polledBefore[kMaxClients]{};
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& node = e_.nodes[p];
             node.advance(e_.s, e_.measure, beacon.end);
@@ -506,8 +696,15 @@ private:
                 ++peer.opportunity;
                 if (peer.hold) --peer.hold;
                 if (peer.idleExempt) --peer.idleExempt;
+                polledBefore[member - 1] = input_.history[p].lastPollFrame;
                 input_.history[p].turn(input_.frame, input_.turn);
                 input_.answered[p] *= 1.0f - kHistoryDecay;
+                if (e_.s.machineGroups && measured && !node.link.absent(t)) {
+                    double on = 0;
+                    for (const auto& o : node.link.off()) if (o.second <= t) on = o.second;
+                    node.stats.longestWait = std::max(node.stats.longestWait, t - std::max(node.stats.lastPoll, on));
+                }
+                node.stats.lastPoll = t;
                 if (e_.sf.adaptive) expireAdrProbe(peer.adr, peer.opportunity);
             }
         }
@@ -521,6 +718,7 @@ private:
             auto& peer = peers_[slots[k].position];
             peer.silent = plan.slots[k].boot ? 0 : uint8_t(std::min(255, peer.silent + 1));
             input_.unanswered[slots[k].position] = peer.silent;
+            if (usesPresence()) believe(slots[k].position, plan.slots[k].boot, polledBefore[k]);
             if (measured) {
                 ++e_.stats.polled;
                 e_.stats.polledAbsent += e_.nodes[slots[k].position].link.absent(t);
@@ -912,6 +1110,11 @@ int mainCommand(int argc, char** argv) {
         CsvFile silence(out, "silence.csv", kSilenceHeader);
         writeSilenceReport(env.measure, env.nodes, env.stats, silence);
         silence.finish();
+    }
+    if (scenario.machineGroups) {
+        CsvFile power(out, "power.csv", kPowerHeader);
+        writePowerReport(env.measure, env.nodes, env.stats, power);
+        power.finish();
     }
     if (scenario.requestBoostMetrics) {
         CsvFile boost(out, "request_boost.csv", kRequestBoostHeader);
