@@ -163,6 +163,16 @@ class ExperimentEngine(unittest.TestCase):
         self.assertEqual((normal / "frames.csv").read_bytes(), (zero / "frames.csv").read_bytes())
         self.assertGreater(float(high["client_tx_s_per_h_mean"]), float(low["client_tx_s_per_h_mean"]))
 
+    def test_v8_payload_must_hold_a_record_header(self):
+        for payload in ("fixed:5", "uniform:5:32"):
+            with self.subTest(payload=payload):
+                result, _ = self.invoke({"frame_format": "v8", "payload": payload},
+                                        access="ADAPTIVE", sf="OUTER_LOOP")
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr, "payload: wire v8 records need at least 6 bytes\n")
+        self.run_model({"frame_format": "v8", "payload": "fixed:6"}, access="ADAPTIVE", sf="OUTER_LOOP")
+        self.run_model({"payload": "fixed:5"})
+
     def test_fixed_tdma_keeps_its_calendar_between_duty_paced_beacons(self):
         scenario = {"frame_format": "v8", "clients": 1, "hours": 3, "period_mix": "fixed:1",
                     "rf": "homogeneous:20", "trace": 1, "warmup_fraction": 0}
