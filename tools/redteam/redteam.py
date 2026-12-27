@@ -94,6 +94,9 @@ def cells():
                                           "period_mix=two_class:60:14400:0.5")
         # b. What the Client does over a loss of power.
         c[f"b_keep_{n}"] = f"{BASE} clients={n} {OLD[n]} keep_sample=1"
+        # The firmware's durable queue: oldest first, the record number restarts at each boot.
+        c[f"b_fifo_{n}"] = f"{BASE} clients={n} {OLD[n]} keep_sample=1 queue_depth=8"
+        c[f"b_fifo_on_{n}"] = f"{BASE} clients={n} {ON} keep_sample=1 queue_depth=8"
         c[f"b_delay_{n}"] = f"{BASE} clients={n} {OLD[n]} boot_delay=30:120"
         c[f"b_keep_delay_{n}"] = f"{BASE} clients={n} {OLD[n]} keep_sample=1 boot_delay=30:120"
         # c. Half of the Clients lose 25 dB, or 8 dB, for hours, then the link is good again.
@@ -119,8 +122,17 @@ def run(engine, name, arm, seed):
             row = next(csv.DictReader(file))
         with open(Path(work) / "run.csv", newline="") as file:
             extra = next(csv.DictReader(file))
+        with open(Path(work) / "power_clients.csv", newline="") as file:
+            clients = [r for r in csv.DictReader(file) if r["powered_age_s"]]
+        periods = [float(r["period_s"]) for r in clients]
+        middle = math.sqrt(min(periods) * max(periods))
+        ages = [float(r["powered_age_s"]) for r in clients]
+        for key, part in (("fast", [a for a, t in zip(ages, periods) if t < middle]),
+                          ("slow", [a for a, t in zip(ages, periods) if t >= middle])):
+            extra[key + "_age_s"] = sum(part) / len(part) if part else ""
+        extra["ages"] = " ".join(f"{a:.5g}" for a in ages)
         return {"cell": name, "arm": arm, "seed": seed, **row,
-                **{k: extra[k] for k in ("frames_sent_per_h", "frames_deferred_per_h", "gw_tx_s_per_h", "feasible")}}
+                **{k: extra[k] for k in ("frames_sent_per_h", "frames_deferred_per_h", "gw_tx_s_per_h", "feasible", "fast_age_s", "slow_age_s", "ages")}}
 
 
 def seeds(text):
@@ -145,7 +157,19 @@ def report(path, chosen, only, reference, metrics, worse=False):
         for r in csv.DictReader(file):
             if int(r["seed"]) in chosen:
                 rows.setdefault(r["cell"], {}).setdefault(r["arm"], {})[int(r["seed"])] = r
-    for metric in metrics:
+    if "older" in metrics:
+        print("\nolder: share of Clients in percent that are older than with the arm, and the 95th percentile of the age ratio")
+        for name, arms in rows.items():
+            line = f"{name:26}"
+            for a in arms:
+                if (only and not any(t in name for t in only)) or a == reference or reference not in arms:
+                    continue
+                ratio = sorted(float(x) / float(y) for seed, r in arms[reference].items()
+                               for x, y in zip(r["ages"].split(), arms[a][seed]["ages"].split()))
+                line += f" {a}={100 * sum(r > 1 for r in ratio) / len(ratio):.0f}% p95 {ratio[int(0.95 * len(ratio))]:.2f}"
+            if "=" in line:
+                print(line)
+    for metric in [m for m in metrics if m != "older"]:
         print(f"\n{metric}: mean, then change of {reference} in percent with 95 % interval. * worse, + better")
         for name, arms in rows.items():
             if only and not any(t in name for t in only):
