@@ -102,7 +102,7 @@ struct Scenario {
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
     bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{}, silenceMetrics{};
     bool v8{};
-    bool v8Hint = true, v8Pace = true;
+    bool v8Hint = true, v8Pace = true, v8FixedGated = false;
     float v8ThresholdError = 0;
     bool v8OuterLoop = true;
     uint16_t absentClients{};
@@ -453,6 +453,7 @@ Scenario parseScenario(const std::string& path) {
     s.v8 = format == "v8";
     if (s.v8) {
         s.v8Hint = integer(file.take("v8_next_hint", "1"), "v8_next_hint", 0, 1) != 0;
+        s.v8FixedGated = integer(file.take("v8_fixed_gated", "0"), "v8_fixed_gated", 0, 1) != 0;
         s.v8Pace = integer(file.take("v8_pacing", "1"), "v8_pacing", 0, 1) != 0;
         s.v8OuterLoop = integer(file.take("v8_outer_loop", "1"), "v8_outer_loop", 0, 1) != 0;
         s.v8ThresholdError = float(real(file.take("v8_threshold_error", "0"), "v8_threshold_error", -kMaxDb, kMaxDb));

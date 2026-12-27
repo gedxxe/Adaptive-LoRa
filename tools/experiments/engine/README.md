@@ -55,6 +55,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
+| `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. With a duty limit, the default uses the calendar every 15 s while the Client has a valid time reference. Requires wire v8 and `FIXED_TDMA`. | `0` |
 | `v8_next_hint`, `v8_pacing` | `0` or `1`. Enable the next-sample hint and Beacon pacing under a Gateway duty limit, respectively. Wire v8 only. | `1`, `1` |
 | `v8_outer_loop` | `0` removes the correction of the SNR thresholds by proven losses from OUTER_LOOP. Wire v8 only. | `1` |
 | `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8 only. | `0` |

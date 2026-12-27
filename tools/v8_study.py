@@ -114,6 +114,7 @@ ARMS = {
     "v7-freshness": ("FRESHNESS", "LEGACY", ""),
     "aloha": ("ALOHA", "FIXED_LINK", ""),
     "fixed-tdma": ("FIXED_TDMA", "FIXED_LINK", V8),
+    "fixed-tdma-gated": ("FIXED_TDMA", "FIXED_LINK", V8 + "v8_fixed_gated=1\n"),
     "v8-rotation": ("ROTATION", "OUTER_LOOP", V8),
     "v8-rotation-fixed": ("ROTATION", "FIXED_LINK", V8),
     "adaptive": ("ADAPTIVE", "OUTER_LOOP", V8),
@@ -280,7 +281,7 @@ def main():
     seeds = TEST_SEEDS if args.test_seeds else SEEDS
     engine = args.engine.resolve()
     jobs = [(cell, arm, seed) for cell in CELLS for arm in ARMS for seed in seeds
-            if arm != "no-pacing" or "duty" in cell]
+            if arm not in ("no-pacing", "fixed-tdma-gated") or "duty" in cell]
     with ThreadPoolExecutor(args.jobs) as pool:
         rows = dict(zip(jobs, pool.map(lambda job: simulate(engine, *job), jobs), strict=True))
 

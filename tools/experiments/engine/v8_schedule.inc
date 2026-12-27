@@ -5,7 +5,8 @@ namespace ds = adaptive_lora::demand_schedule;
 class V8Scheduled {
 public:
     V8Scheduled(Environment& env, Access access)
-        : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA) {
+        : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA),
+          freeRunning_(fixed_ && env.s.gatewayRules.duty.active() && !env.s.v8FixedGated) {
         for (auto& threshold : linkParams_.required) threshold += e_.s.v8ThresholdError;
         if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = 0;
     }
@@ -287,19 +288,33 @@ private:
         return true;
     }
 
+    bool fixedAnchor(uint8_t p, uint32_t frame, double start, double end) {
+        auto& node = e_.nodes[p];
+        node.advance(e_.s, e_.measure, end);
+        const auto& anchor = node.anchor;
+        const auto& client = clients_[p];
+        if (!client.anchored || client.resetBoot != node.boot || anchor.session != e_.gatewayRestarts + 1 ||
+            frame <= anchor.lattice || micros(end - anchor.acceptedAt) >= kBeaconAnchorLifetimeUs)
+            return false;
+        const auto gap = uint64_t(frame - anchor.lattice) * kAdaptivePeriodUs;
+        const double predicted = anchor.start + seconds(gap) * (1 + e_.s.clockDrift / kUsPerSecond);
+        return std::abs(start - predicted) * kUsPerSecond <= beaconToleranceUs(gap);
+    }
+
     double offAt(const Node& node, double at) const {
         if (node.link.absent(at) || node.link.booting(at)) return at;
         for (const auto& off : node.link.off()) if (off.first > at) return std::min(off.first, node.nextReset);
         return std::min(node.nextReset, e_.s.absentFromS > at && node.absent ? e_.s.absentFromS : kNever);
     }
 
-    void data(uint32_t lattice, uint32_t frame, const bf::Entry& entry, uint8_t slot, double start, bool hears,
+    void data(uint32_t lattice, uint32_t frame, const bf::Entry& entry, uint8_t slot, double start, double clockOffset, bool hears,
               double& radioFree, FrameStats& fs) {
         const auto p = entry.position;
         auto& node = e_.nodes[p];
         auto& client = clients_[p];
         if (!hears) return;
-        const auto at = e_.launch(lattice, p, DATA_JITTER, start, kLaunchUs, start - node.anchor.acceptedAt, fs);
+        const auto at = e_.launch(lattice, p, DATA_JITTER, start + clockOffset, kLaunchUs,
+                                  start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold)) return;
         // Sample selection precedes the seal budget. Arrivals during that
         // budget may replace the latest-only queue head but not this packet.
@@ -405,43 +420,54 @@ private:
         } else if (measured) ++stats.duty.duplicates;
     }
 
-    void frame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
-        if (fixed_ && (frame - 1) % fixedStride_) return;
+    Packet sendBeacon(uint32_t lattice, double t, uint32_t air, FrameStats& fs) {
         const bool measured = e_.measure.contains(t);
-        const auto defer = [&] {
+        if (!e_.gateway.reserveFrame(micros(t), air, kAdaptivePeriodUs, e_.s.txReserveUs)) {
             fs.deferred = true;
             if (measured) ++e_.stats.deferred;
-        };
-        if (!fixed_ && e_.s.v8Pace && !pacer_.ready(lattice)) return defer();
-        const auto prior = frame - feedback_.frame <= UINT8_MAX ? feedback_.count : uint8_t(0);
-        constexpr auto period = kAdaptivePeriodUs;
-        ++turn_;
-        const auto before = Clock::now();
-        const auto group = fixed_ ? fixedGroups_[((frame - 1) / fixedStride_) % fixedGroups_.size()]
-                                  : select(frame, prior, period);
-        const auto body = buildBeacon(group, frame, prior, period);
-        if (measured && !fixed_)
-            e_.stats.selections.add(std::chrono::duration<double, std::micro>(Clock::now() - before).count());
-        const auto air = bf::beaconAir(body.n, body.m, body.e);
-        fs.roster = group.count;
-        const bool ready = e_.gateway.reserveFrame(micros(t), air, period, e_.s.txReserveUs);
-        if (!ready) {
-            --turn_;
-            return defer();
+            return {};
         }
         if (measured) e_.stats.reservedUs += air;
         const auto at = e_.launch(lattice, kGatewayStream, BEACON_JITTER, t, kBeaconLaunchUs, 0, fs);
         const auto packet = e_.gatewayPacket(at, air, measured);
         e_.stats.duty.beacon += e_.measure.overlap(packet.start, packet.end);
         fs.beaconTx = packet.sent();
-        if (!packet.complete) {
+        if (packet.complete) {
+            if (measured) ++e_.stats.sent;
+            pacer_.sent(lattice, air, e_.gateway.windowUs(0), e_.gateway.limitUs(0), e_.s.txReserveUs);
+        }
+        return packet;
+    }
+
+    void frame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
+        const bool syncDue = !fixed_ || (frame - 1) % fixedStride_ == 0;
+        if (!syncDue && !freeRunning_) return;
+        const bool measured = e_.measure.contains(t);
+        if (!fixed_ && e_.s.v8Pace && !pacer_.ready(lattice)) {
+            fs.deferred = true;
+            if (measured) ++e_.stats.deferred;
+            return;
+        }
+        const auto prior = frame - feedback_.frame <= UINT8_MAX ? feedback_.count : uint8_t(0);
+        constexpr auto period = kAdaptivePeriodUs;
+        ++turn_;
+        const auto before = Clock::now();
+        const auto group = fixed_ ? fixedGroups_[((frame - 1) / (freeRunning_ ? 1 : fixedStride_)) % fixedGroups_.size()]
+                                  : select(frame, prior, period);
+        const auto body = buildBeacon(group, frame, prior, period);
+        if (measured && !fixed_)
+            e_.stats.selections.add(std::chrono::duration<double, std::micro>(Clock::now() - before).count());
+        const auto air = bf::beaconAir(body.n, body.m, body.e);
+        fs.roster = group.count;
+        const auto packet = syncDue ? sendBeacon(lattice, t, air, fs) : Packet{};
+        if (!packet.complete && !freeRunning_) {
             --turn_;
             return;
         }
-        if (measured) ++e_.stats.sent;
-        pacer_.sent(lattice, air, e_.gateway.windowUs(0), e_.gateway.limitUs(0), e_.s.txReserveUs);
         if (access_ == Access::ROTATION) cursor_ = (cursor_ + group.count) % e_.s.clients;
 
+        const double syncStart = packet.complete ? packet.start : t;
+        const double syncEnd = packet.complete ? packet.end : t + seconds(air);
         uint8_t bytes[kRadioPacketLimit]{};
         const auto size = bf::encode(body, bytes, sizeof(bytes));
         bf::Beacon decoded;
@@ -449,13 +475,14 @@ private:
             throw std::runtime_error("v8 Beacon exceeded its envelope or calendar");
         for (uint8_t i = 0; i < decoded.e; ++i) peers_[feedback_.positions[decoded.echoes[i].slot]].lastEcho = frame;
         std::array<bool, kPopulationLimit> hears{};
-        for (uint16_t p = 0; p < e_.s.clients; ++p) hears[p] = hearBeacon(p, lattice, frame, packet, decoded);
+        if (packet.complete)
+            for (uint16_t p = 0; p < e_.s.clients; ++p) hears[p] = hearBeacon(p, lattice, frame, packet, decoded);
 
         feedback_ = {};
         feedback_.frame = frame;
         feedback_.count = fixed_ ? 0 : group.count;
-        double start = packet.end + seconds(bf::kVerifyGapUs);
-        double radioFree = packet.end + seconds(kRetuneLeadUs);
+        double start = syncEnd + seconds(bf::kVerifyGapUs);
+        double radioFree = syncEnd + seconds(kRetuneLeadUs);
         for (uint8_t i = 0; i < group.count; ++i) {
             const auto& entry = fixed_ ? group.slots[i] : decoded.entries[i];
             const auto p = entry.position;
@@ -463,7 +490,10 @@ private:
             feedback_.positions[i] = p;
             ++peers_[p].opportunity;
             freshness_[p].turn(frame, turn_);
-            data(lattice, frame, entry, i, start, hears[p], radioFree, fs);
+            const bool useAnchor = freeRunning_ && !hears[p] && fixedAnchor(p, frame, syncStart, syncEnd);
+            // launch() accounts for drift since the reference, so add only its phase here.
+            const double offset = useAnchor ? node.anchor.start + (frame - node.anchor.lattice) * kFrameSeconds - syncStart : 0;
+            data(lattice, frame, entry, i, start, offset, hears[p] || useAnchor, radioFree, fs);
             if (!demand_[p].answered() || demand_[p].lastAnswer != frame)
                 ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0);
             if (measured) {
@@ -483,7 +513,7 @@ private:
 
     Environment& e_;
     const Access access_;
-    const bool fixed_;
+    const bool fixed_, freeRunning_;
     std::array<Client, kPopulationLimit> clients_{};
     std::array<Peer, kPopulationLimit> peers_{};
     std::array<ds::Client, kPopulationLimit> demand_{};
