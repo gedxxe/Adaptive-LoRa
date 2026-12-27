@@ -95,6 +95,14 @@ sample moves and each Client keeps at most its queue. A Gateway reset loses
 the duplicate window, the SF and the report rate of every Client and every
 sample that the application accepted but did not store.
 
+### Limits that remain
+
+| Limit | Operator action |
+|---|---|
+| A healthy Client that reports less often than about every 64 min can be marked unreachable. With one loss-free SF7 Client, the follow-up model marked it unreachable for 43 % of the time at a 2 h reporting interval and 57 % at 4 h. | Compare silence with the configured reporting interval and verify that power and sampling still work before treating it as an RF fault. Use a shorter report interval if the reachability indication is required. |
+| After a gap of 65,505 to 65,536 unseen sequence numbers, a new record can be mistaken for a duplicate. | Verify receipt by application measurement ID after a long outage. Preserve an independent copy when samples matter. If a record is missing, let the old queue drain and resubmit from a new Client stream. |
+| The durable FIFO can send ahead of the flash pop within the duplicate window of the same stream. Outside that window, it waits for the pop. | Check `QUEUE` for `store_errors` and depth. Let the pop retry in a write window and handle `QUEUE_FULL` at the application. Investigate the store if the backlog does not drain. |
+
 ## Health
 
 `status` prints one `HEALTH` line. The command `health` adds `DELIVERY` and,
