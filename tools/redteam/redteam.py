@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Red team of the PRESENCE and SILENCE rules (iteration 089, MODEL): find the factory in which it fails.
 
-    python tools/redteam/redteam.py ENGINE OUT.csv --seeds 9240-9244 [--only TEXT ...]
+    python tools/redteam/redteam.py ENGINE OUT.csv --seeds 9240-9244 [--only CELL|TEXT ...]
     python tools/redteam/redteam.py --report OUT.csv [--seeds 9245-9259] [--reference SILENCE] [--metric ...]
 
 Seeds 9240 to 9244 find a case, 9245 to 9259 confirm it. A difference is the
@@ -201,7 +201,9 @@ def main():
         return report(a.report, a.seeds, a.only, a.reference, a.metric, a.worse)
     if not set(a.seeds) <= set(range(9240, 9260)):
         raise SystemExit("seeds 9240 to 9259 only")
-    names = [n for n in CELLS if not a.only or any(t in n for t in a.only)]
+    names = [n for n in CELLS if not a.only or n in a.only or (not any(t in CELLS for t in a.only) and any(t in n for t in a.only))]
+    if not names:
+        raise SystemExit("no cell matches")
     jobs = [(a.engine, n, arm, s) for n in names for arm in a.arms for s in a.seeds]
     with ThreadPoolExecutor(2) as pool, open(a.out, "w", newline="") as file:
         writer = None
