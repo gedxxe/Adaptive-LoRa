@@ -192,20 +192,28 @@ ARMS = {
 BASELINES = ("calendar", "even-calendar", "aloha", "slotted")
 POISSON = tuple(f"{anchor}-poisson" for anchor in ANCHORS)
 CROWDED = tuple(f"{n}-{limit}" for n in (64, 128) for limit in ("1", "2", "5", "10", "none"))
+STRICT = ("64-05", "128-05", "128-07")  # Here a Beacon has to serve many samples.
+CHANGED = tuple(f"{anchor}-{change}" for anchor in ("64-2", "128-2", "128-none") for change in ("log", "outage", "loss"))
+POOLED = {PLANE: "plane-pooled", POISSON: "poisson-pooled", STRICT: "strict-pooled"}
 # (cell labels, comparator arm, direction of v9 against comparator). Each family has its own Holm correction.
 # Written from the exploring seeds 1 to 20, before a run with a held-out seed.
 HYPOTHESES = {
-    # With 64 or more Clients and a limit of 1 % or more the feedback pays for its Beacons. At 0.5 % it does not.
-    "calendar": tuple(((cell,), "calendar", "younger") for cell in CROWDED) +
-                tuple(((cell,), "calendar", "older") for cell in ("16-05", "64-05", "128-05", "128-07")),
+    # With 64 or more Clients and a limit of 1 % or more, or 0.7 % with 128 Clients, the feedback pays for its
+    # Beacons, although the calendar knows all links and periods. At 0.5 % it does not.
+    "calendar": tuple(((cell,), "calendar", "younger") for cell in (*CROWDED, "128-07")) +
+                tuple(((cell,), "calendar", "older") for cell in ("64-05", "128-05")),
+    # The same with other periods, power losses and lost Beacons.
+    "changed": tuple(((cell,), "calendar", "younger") for cell in CHANGED),
+    # A calendar that does not know the periods.
+    "even-calendar": tuple(((cell,), "even-calendar", "younger") for cell in (*CROWDED, "64-07", "128-07")),
     # A Client with irregular samples cannot announce the next one.
-    "irregular": tuple(((cell,), "calendar", "older") for cell in
-                       ("64-05-poisson", "64-1-poisson", "64-2-poisson", "128-07-poisson", "128-2-poisson",
-                        "128-none-poisson")),
-    "aloha": tuple(((cell,), arm, "younger") for cell in CROWDED for arm in ("aloha", "slotted")),
-    # What each part adds, over all cells of the plane, and the open slots also for irregular samples.
+    "irregular": tuple(((cell,), "calendar", "older") for cell in POISSON),
+    "aloha": tuple(((cell,), arm, "younger") for cell in (*CROWDED, "64-05", "64-07", "128-05", "128-07")
+                   for arm in ("aloha", "slotted")),
+    # What each part adds on average. The map shows the cells in which it does not help.
     "parts": ((PLANE, "no-hint", "younger"), (PLANE, "fixed-span", "younger"), (PLANE, "no-open", "younger"),
-              (POISSON, "no-open", "younger"), (PLANE, "request", "equivalent")),
+              (POISSON, "no-open", "younger"), (STRICT, "no-repeat", "younger"), (STRICT, "short-span", "younger"),
+              (PLANE, "request", "equivalent")),
 }
 ORDER_EQUIVALENCE = (0.99, 1.01)
 
@@ -465,7 +473,7 @@ def write_results(out, rows, seeds, mode):
                  for values, (_, _, direction) in zip(contrasts, tests, strict=True)]
             for test, values, raw, adjusted in zip(tests, contrasts, p, holm_bonferroni(p), strict=True):
                 cells, arm, direction = test
-                label = cells[0] if len(cells) == 1 else "poisson-pooled" if cells == POISSON else "plane-pooled"
+                label = cells[0] if len(cells) == 1 else POOLED[cells]
                 writer.writerow((mode, family, label, arm, direction, *ratio_interval(values), raw,
                                  adjusted, mode == "confirm" and adjusted < 0.05))
 
