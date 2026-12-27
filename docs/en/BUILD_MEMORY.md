@@ -311,8 +311,20 @@ without a sample. The candidates are in the history of the branch.
   each, 458,840 B flash in Adaptive Mode and 458,836 B in Rotation Mode, exit 0. The
   static RAM is 7,712 B smaller than in iteration 088.
   [Build](../../logs/build/iteration-089-build.log)
-@@NATIVE_ENTRY@@
-@@PYTHON_ENTRY@@
+- Native suites from `0b2b33a`, Apple Clang 21.0.0, Mbed TLS 3.6.6: 429/429 in each
+  mode. The 128-Client suite `test_secure_link`, built with `-O2`: 18/18 in each mode.
+  [Adaptive Mode](../../logs/test/iteration-089-native.log) ·
+  [Rotation Mode](../../logs/test/iteration-089-native-rotation.log)
+- Address and undefined-behavior sanitizers in Adaptive Mode, from `3e7ab0f` and
+  `c69e585`: 378/378, then 30/30 for `test_wire_v8_pair` and `test_secure_link`. The
+  baseline suites `test_scheduler`, `test_adr_policy` and `test_rotation` were left out.
+  [Log](../../logs/test/iteration-089-sanitizers.log)
+- Python suite from `c69e585`, Python 3.11.18: 343/343.
+  [Log](../../logs/test/iteration-089-python.log)
+- Between these commits only documents, figures and Python tests changed, no file in
+  `src/`, `include/` or `test/`.
+- Not run here: the images with other build options, the eight long-soak seeds, fuzzing
+  and the `HOST_SM` experiment plan. CI and the nightly run cover them.
 - One live Client in a registry of 64 (`HOST_SM`): a slot in every sent frame in
   Adaptive Mode and in 27 % of them in Rotation Mode, at a limit of 1 %.
   [Log](../../logs/test/iteration-089-one-live-client.log)

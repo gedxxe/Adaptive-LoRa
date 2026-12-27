@@ -19,7 +19,7 @@ losses.
 
 With 32 B of payload a frame holds 32, 32, 21 or 13 Clients at SF7 to SF10, where
 the earlier format of this project held 3, 2, 2 or 1 (calculated). In a planned
-simulation study with 26 scenarios and 40 seeds the mean age of the data was lower
+comparison over 26 modeled scenarios and 40 seeds the mean age of the data was lower
 than with the earlier format in every scenario, by a factor of 1.6 to 13 with 16
 Clients and 2.2 to 73 with 64 or 128 Clients (95 % lower bound at least 3 in 21). A
 fixed calendar that knows the best SF of each link was 5 to 42 % older in most
