@@ -185,16 +185,19 @@ shortest span for which this holds. [Choice of the span](SCHEDULED_LINK.md#slot-
 **ANALYTICAL.** At 1 % over 1 h, as many acknowledged slots as table slots, no open receptions
 and no echoes ([`model_span_frame.py`](../../tools/model_span_frame.py)):
 
-| Table slots | Beacon | Airtime | Shortest span, frames | Time | Slots in 1 h |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 116 B | 615.4 ms | 9 | 67.5 s | 53 |
-| 8 | 126 B | 676.9 ms | 10 | 75.0 s | 384 |
-| 16 | 137 B | 717.8 ms | 11 | 82.5 s | 698 |
-| 32 | 159 B | 820.2 ms | 12 | 90.0 s | 1,280 |
-| 48 | 181 B | 922.6 ms | 14 | 105.0 s | 1,645 |
-| 64 | 203 B | 1025.0 ms | 15 | 112.5 s | 2,048 |
+| Entries | Table slots | Beacon | Airtime | Shortest span, frames | Time | Slots in 1 h |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 116 B | 615.4 ms | 9 | 67.5 s | 53 |
+| 8 | 8 | 126 B | 676.9 ms | 10 | 75.0 s | 384 |
+| 16 | 16 | 137 B | 717.8 ms | 11 | 82.5 s | 698 |
+| 32 | 32 | 159 B | 820.2 ms | 12 | 90.0 s | 1,280 |
+| 48 | 48 | 182 B | 922.6 ms | 14 | 105.0 s | 1,646 |
+| 64 | 64 | 204 B | 1025.0 ms | 15 | 112.5 s | 2,048 |
+| 16 | 64 | 155 B | 799.7 ms | 12 | 90.0 s | 2,560 |
+| 32 | 128 | 196 B | 984.1 ms | 15 | 112.5 s | 4,096 |
 
-A pause can follow a span of 16 frames under a limit below about 0.8 %. A Client is limited by its own
+The last two rows have entries that repeat, with four slots each. A Beacon of 237 B needs 18 frames at 1 % and
+38 frames at 0.5 %, so below about 0.6 % a pause can follow the longest span of 32 frames. A Client is limited by its own
 airtime too: at 1 % it can send 38 DATA packets of 32 B or 29 of 64 B at SF10 in an hour. On-air durations are NOT MEASURED.
 
 ## Control and DATA coverage
@@ -231,7 +234,7 @@ replace with a measurement.
 | Launch window of Beacon and DATA | 60 ms | 20 ms retune + 40 ms encryption | From provisional terms |
 | Clock guard of each slot | 48 ms | 2 × 100 ppm of 240 s | Provisional |
 | Added to the airtime of each slot | 188 ms | 60 ms launch + 40 ms decryption + 20 ms hand-over + 20 ms retune + 48 ms clocks | From provisional terms |
-| Added to a reserved open slot | 120 ms | 2 × 60 ms launch window of the Beacons | From provisional terms |
+| Added to a reserved open slot | 168 ms | 2 × 60 ms launch window of the Beacons + 48 ms clocks | From provisional terms |
 | Gap after the Beacon | 340 ms | 300 ms verification + 40 ms | From provisional terms |
 | Preparation of the next Beacon | 220 ms | 200 ms signature + 20 ms retune | From provisional terms |
 | Tail after the last slot | 400 ms | Assumed | Provisional |
@@ -239,8 +242,8 @@ replace with a measurement.
 | Beacon bound on the frame grid | 80 ms + 100 ppm of the gap | 60 ms launch window + 20 ms timestamp error; assumed clock error | Provisional |
 | Hardware TX timeout | 2 s | Longest packet, a Beacon of 1.168 s | Checked at build time for DATA |
 
-A table slot is at most 120 s after its Beacon, and a reserved open slot at most 240 s after the last Beacon that
-the Client heard. The clock guard covers 100 ppm over 240 s in both directions. The prediction of the next Beacon drifts over
+A table slot is at most 240 s after its Beacon, and a reserved open slot at most 480 s after the last Beacon that
+the Client heard. The clock guard covers 100 ppm over 240 s in both directions, and a reserved slot has it twice. The prediction of the next Beacon drifts over
 every frame since the last accepted Beacon. The check allows 100 ppm for this gap, for
 example 80 ms + 40 ms after 400 s. A larger clock error would refuse valid Beacons
 until the reference expires after one hour.
