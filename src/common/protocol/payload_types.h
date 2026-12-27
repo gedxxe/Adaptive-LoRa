@@ -23,6 +23,8 @@ enum class PayloadResult { NONE, ACCEPTED, MISSING, UNKNOWN, NOT_ADMITTED };
 // REFUSED. PERSISTED is the only stage that reports durable storage, and
 // only the application can return it. DUPLICATE means an earlier copy of
 // the same application record was accepted; the bytes are not handed on.
+// An application that stores slowly may return REFUSED, store the record and
+// return DUPLICATE for the next copy: the link then counts the record once.
 enum class SinkResult : uint8_t { REFUSED, ACCEPTED, PERSISTED, DUPLICATE };
 
 // The delivery stages that the firmware reports separately. Each stage
