@@ -318,13 +318,14 @@ def provision(directory, network, gateway, clients, revoked, interval, *, freque
                             payload_bytes, workload, rf_profile, antenna_gain_ddbi, feeder_loss_ddb, band_filter)
     lineage = {"sequence": 1, "ancestors": []}
     if previous is not None:
-        # Revocations carry forward; only an explicit --reinstate lifts one.
+        # Revocations carry forward, also those outside a smaller registry, which can
+        # grow again. Only an explicit --reinstate lifts one.
         earlier = load_manifest(previous)
         if (earlier.get("network"), earlier.get("gateway")) != (network, gateway):
             raise ValueError("the previous generation belongs to another network or Gateway")
         if not reinstate.issubset(set(earlier.get("revoked", []))):
             raise ValueError("--reinstate names a Client that the previous generation did not revoke")
-        revoked |= {node for node in earlier.get("revoked", []) if node in ids} - reinstate
+        revoked |= set(earlier.get("revoked", [])) - reinstate
         lineage = {"sequence": int(earlier["sequence"]) + 1,
                    "ancestors": list(earlier["ancestors"]) + [earlier["generation"]]}
     elif reinstate:
@@ -332,7 +333,7 @@ def provision(directory, network, gateway, clients, revoked, interval, *, freque
     if gateway_session_floor is not None and (type(gateway_session_floor) is not int or
                                               not 0 <= gateway_session_floor < 0xFFFFFFFF):
         raise ValueError("the Gateway session floor must lie between 0 and 4294967294")
-    if len(revoked) == clients:
+    if revoked.issuperset(ids):
         raise ValueError("revocation must leave at least one registered Client")
     radio = {"frequency_khz": frequency_khz, "tx_power_dbm": tx_power_dbm, "payload_bytes": payload_bytes,
              "rf_profile": rf_profile, "antenna_gain_ddbi": antenna_gain_ddbi, "feeder_loss_ddb": feeder_loss_ddb,
