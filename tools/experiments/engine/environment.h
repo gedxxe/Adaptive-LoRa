@@ -119,7 +119,10 @@ public:
         next_ = redrawn(0, next_);
     }
 
-    double alohaDelay() { return delay_.unit() * period_; }
+    double alohaDelay() {
+        const double limit = scenario_.alohaDelayMaxS == kNever ? period_ : scenario_.alohaDelayMaxS;
+        return delay_.unit() * limit;
+    }
 
 private:
     double periodAt(double now) const {

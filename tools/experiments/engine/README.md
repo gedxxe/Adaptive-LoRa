@@ -52,6 +52,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `absent_clients` | `none`, `<count>:<start h>` or `<count>:<start h>:<return h>`. The seed draws the Clients. They stay registered, but no packet passes. A returned Client boots again and needs `client_restarts` `none`. | `none` |
 | `machine_power` | `none` or `<groups>:<share>:<mean h on>:<mean h off>:<boot spread s>`. Clients of a group lose power together, each length is 0.5 to 1.5 times its mean, and a returned Client boots again. Writes `power.csv`. | `none` |
 | `tx_watchdog_reserve` | `1` keeps the 2 s of the TX watchdog free at every frame and packet admission, as the firmware does | `0` |
+| `aloha_delay_max_s` | Upper bound on uniform wait from sample generation to first and only ALOHA attempt, in seconds. `period` uses each Client's configured period and `0` sends on generation. | `period` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
@@ -97,7 +98,7 @@ Access policies:
 | `MAX_AGE` | adapted | Longest time since the last accepted DATA |
 | `EDF_DEADLINE` | adapted | Smallest provisioned deadline minus that time |
 | `MAX_NORM_AGE` | adapted | That time divided by the provisioned period |
-| `ALOHA` | adapted | No schedule. One attempt for each sample at a random time within its next period, on one SF, without scheduled control or acknowledgment. Fixed SF only. |
+| `ALOHA` | adapted | No schedule. One attempt for each sample with uniform random delay bounded by `aloha_delay_max_s`, on one SF, without scheduled control or acknowledgment. Fixed SF only. |
 | `DUTY_WINDOW` | inspired | Fixed SF with a duty-limited window |
 | `DUTY_CALENDAR` | inspired | Fixed SF with a duty-limited calendar |
 | `DUTY_ADR_CALENDAR` | inspired | Adaptive SF with a duty-limited calendar |

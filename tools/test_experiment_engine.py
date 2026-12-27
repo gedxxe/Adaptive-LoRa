@@ -337,6 +337,20 @@ class ExperimentEngine(unittest.TestCase):
         self.assertEqual(row["data_tx"], "11")
         self.assertEqual(row["delivered_distinct"], "11")
 
+    def test_aloha_delay_can_be_zero_and_defaults_to_a_period(self):
+        scenario = {"clients": 1, "hours": 1, "warmup_fraction": 0, "period_mix": "fixed:300",
+                    "rf": "homogeneous:20"}
+        options = {"sf": "FIXED_SF7", "access": "ALOHA"}
+        default, _, _ = self.run_model(scenario, **options)
+        period, _, _ = self.run_model(dict(scenario, aloha_delay_max_s="period"), **options)
+        immediate, _, _ = self.run_model(dict(scenario, aloha_delay_max_s=0), **options)
+        self.assertEqual(default["data_tx"], period["data_tx"])
+        self.assertEqual(period["data_tx"], "11")
+        self.assertEqual(immediate["data_tx"], "12")
+        rejected, _ = self.invoke(dict(scenario, aloha_delay_max_s=-1), **options)
+        self.assertEqual(rejected.returncode, 2)
+        self.assertIn("aloha_delay_max_s", rejected.stderr)
+
     def test_aloha_power_loss_stops_airtime_and_interference(self):
         # Seed 25092 launches the departing Client at 3241.0875 s and its
         # neighbor at 3241.1316 s. The packets overlap without an outage.

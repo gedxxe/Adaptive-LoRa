@@ -136,7 +136,7 @@ struct Scenario {
     double walkSigma{}, gilbertEnter{}, gilbertExit{}, gilbertDepth{};
     Blockage blockage{};
     double blockStartS{}, blockRate{}, blockMeanS{}, blockShare{}, blockDepth{};
-    double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{};
+    double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever;
     std::vector<double> gatewayRestarts;
     double energyTxMa{}, energyRxMa{}, energyV{};
     bool energy{};
@@ -446,6 +446,8 @@ Scenario parseScenario(const std::string& path) {
     parsePower(file, s);
     if (file.has("aloha_sf")) s.alohaSf = uint8_t(integer(file.take("aloha_sf"), "aloha_sf", kBaseSf, phy::maxDataSf));
     s.captureDb = real(file.take("capture_db", "6"), "capture_db", 0, kMaxDb);
+    const auto alohaDelay = file.take("aloha_delay_max_s", "period");
+    if (alohaDelay != "period") s.alohaDelayMaxS = real(alohaDelay, "aloha_delay_max_s");
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;
