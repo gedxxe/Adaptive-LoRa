@@ -46,6 +46,13 @@ constexpr uint32_t beaconAir(unsigned n, unsigned frames, Feedback back) {
     return multiclient::airAtSf(beaconBytes(n, frames, back), multiclient::kControlSf);
 }
 
+// Echoes take the place of table slots. While a Client has waited too long, one Beacon carries at most one,
+// so that the table has room for these Clients.
+inline uint8_t echoLimit(const ds::Client* clients, uint16_t count, uint16_t turn) {
+    for (uint16_t p = 0; p < count; ++p) if (uint16_t(turn - clients[p].lastTurn) > kWaitBeacons) return 1;
+    return kEchoes;
+}
+
 struct Slot {
     uint8_t position = 0, sf = multiclient::kBaseSf, offset = 0;
     bool spare = false;  // For waiting older records. An empty answer says nothing about the link.
