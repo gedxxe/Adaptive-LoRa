@@ -215,8 +215,7 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
    `result=saved`, or `unchanged` if the mode was `off` already. Before `saved`
    the Client takes no new sample, sends the stored ones and restarts. Under a duty-cycle limit this can take more than an hour.
    With `workload=application` stop the source of samples before. After the
-   restart the Client keeps only one sample, in RAM. A Gateway that still
-   uses record delivery does not accept it, and it is lost at power-off.
+   restart the Client keeps only one sample, in RAM. It is lost at power-off.
 2. Send `status` to every board. Note `session` of the Gateway and
    `session_floor` of each Client. `SESSION_FLOOR` in the command is the
    highest of these values plus 10, because each Gateway reset raises
@@ -265,7 +264,7 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
 7. Restart the Clients first, then the Gateway. Run the
    [status check](#check-every-board) and confirm one
    accepted sample per Client. Every board starts with record delivery on.
-   If the network used `delivery off`, set it again on every board.
+   If the Clients used `delivery off`, set it again on each of them.
 
 **Rollout stopped part-way.** Remove the cause and go on with the same
 `PRIVATE_NEW_DIRECTORY`. A board that is finished answers that the image is
