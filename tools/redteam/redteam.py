@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Red team of the PRESENCE rule (iteration 089, MODEL): find the factory in which it fails.
+"""Red team of the PRESENCE and SILENCE rules (iteration 089, MODEL): find the factory in which it fails.
 
     python tools/redteam/redteam.py ENGINE OUT.csv --seeds 9240-9244 [--only TEXT ...]
-    python tools/redteam/redteam.py --report OUT.csv [--seeds 9245-9259] [--reference PRESENCE] [--metric ...]
+    python tools/redteam/redteam.py --report OUT.csv [--seeds 9245-9259] [--reference SILENCE] [--metric ...]
 
 Seeds 9240 to 9244 find a case, 9245 to 9259 confirm it. A difference is the
-paired change of PRESENCE against another arm in percent of the mean of that
-arm, with the 95 % t interval over seeds. No correction for the number of
+paired change of the reference against another arm in percent (geometric mean over
+seeds) with its 95 % t interval. No correction for the number of
 cells: about one of 20 intervals that touch zero is wrong.
-An arm name can carry engine options: PRESENCE@P_UP=1.2,P_DOWN=1.2
+An arm name can carry engine options: SILENCE@F_UP=1.2,F_DOWN=1.2
 """
 import argparse
 import csv
+import math
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -24,9 +25,9 @@ DUTY = "profile=ID_920_923 tx_watchdog_reserve=1"
 ON = "machine_power=1:0:10:14:0"
 OLD = {16: "machine_power=3:0.5:10:14:60", 32: "machine_power=5:0.5:10:14:60", 64: "machine_power=8:0.5:10:14:60",
        128: "machine_power=12:0.5:10:14:60"}
-ARMS = ("ROTATION", "FRESHNESS", "LRP_SKIP", "PRESENCE")
+ARMS = ("ROTATION", "FRESHNESS", "LRP_SKIP", "PRESENCE", "SILENCE", "SILENCE_ALONE")
 # Student t, 0.975, for 5, 15 and 20 pairs.
-T = {5: 2.776, 15: 2.145, 20: 2.093}
+T = {3: 4.303, 4: 3.182, 5: 2.776, 15: 2.145, 20: 2.093}
 
 
 def cells():
@@ -81,6 +82,24 @@ def cells():
         c[f"11_signal30m_{n}"] = f"{BASE} clients={n} {ON} blockage=temporary:0.5:1800:25"
         c[f"11_signal10m_{n}"] = f"{BASE} clients={n} {ON} blockage=temporary:2:600:25"
         c[f"11_signal3h_{n}"] = f"{BASE} clients={n} {ON} blockage=temporary:0.1:10800:25"
+    # a. The report rate that the filter reads from sequence numbers.
+    for n in (16, 64, 128):
+        slow = f"hours=336 power_detail=1 blockage=temporary:0.25:900:25 clients={n}"
+        c[f"a_bursty_{n}"] = (f"{BASE} clients={n} {OLD[n]} traffic=bursty burst_rate_factor=20 burst_on_s=600 burst_off_s=7200")
+        c[f"a_jump_{n}"] = f"{BASE} clients={n} {OLD[n]} sequence_jump=1:1000"
+        c[f"a_1to6h_{n}"] = f"{slow} {OLD[n]} period_mix=log_uniform:3600:21600"
+        c[f"a_1to6h_on_{n}"] = f"{slow} {ON} period_mix=log_uniform:3600:21600"
+        c[f"a_mixed_1min_4h_{n}"] = f"{slow} {OLD[n]} period_mix=two_class:60:14400:0.5"
+        c[f"a_mixed_1min_4h_flap_{n}"] = (f"{slow} hours=168 power_pattern=flap:{n // 8}:0.5:10:10:120 "
+                                          "period_mix=two_class:60:14400:0.5")
+        # b. What the Client does over a loss of power.
+        c[f"b_keep_{n}"] = f"{BASE} clients={n} {OLD[n]} keep_sample=1"
+        c[f"b_delay_{n}"] = f"{BASE} clients={n} {OLD[n]} boot_delay=30:120"
+        c[f"b_keep_delay_{n}"] = f"{BASE} clients={n} {OLD[n]} keep_sample=1 boot_delay=30:120"
+        # c. Half of the Clients lose 25 dB, or 8 dB, for hours, then the link is good again.
+        c[f"c_blocked6h_{n}"] = f"{BASE} clients={n} {ON} blockage=prolonged:20:6:0.5:25"
+        c[f"c_faded6h_{n}"] = f"{BASE} clients={n} {ON} rf=homogeneous:3 blockage=prolonged:20:6:0.5:8"
+        c[f"c_very_weak_{n}"] = f"{WEEK} clients={n} {OLD[n]} rf=homogeneous:-6"
     return {name: dict(pair.split("=", 1) for pair in text.split()) for name, text in c.items()}
 
 
@@ -110,16 +129,17 @@ def seeds(text):
 
 
 def paired(x, y):
-    """Mean difference and half width of its 95 % interval, both in percent of mean y."""
-    d = [a - b for a, b in zip(x, y)]
-    n, mean, base = len(d), sum(d) / len(d), sum(y) / len(y)
-    if not base:
-        return float("nan"), float("nan")
+    """Mean change in percent (geometric mean of the ratios of the seeds) and its 95 % interval."""
+    d = [math.log(a / b) for a, b in zip(x, y) if a > 0 and b > 0]
+    n = len(d)
+    if n < len(x) or n not in T:
+        return float("nan"), float("nan"), float("nan")
+    mean = sum(d) / n
     half = T[n] * (sum((v - mean) ** 2 for v in d) / (n - 1) / n) ** 0.5
-    return 100 * mean / base, 100 * half / base
+    return tuple(100 * (math.exp(v) - 1) for v in (mean, mean - half, mean + half))
 
 
-def report(path, chosen, only, reference, metrics):
+def report(path, chosen, only, reference, metrics, worse=False):
     rows = {}
     with open(path, newline="") as file:
         for r in csv.DictReader(file):
@@ -133,11 +153,12 @@ def report(path, chosen, only, reference, metrics):
             values = {a: [float(r[metric] or "nan") for _, r in sorted(v.items())] for a, v in arms.items()}
             line = f"{name:26}"
             for a, v in values.items():
-                line += f" {a.replace('PRESENCE', 'P')[:22]}={sum(v) / len(v):.4g}"
+                line += f" {a.replace('PRESENCE', 'P').replace('SILENCE', 'S').replace('ROTATION', 'Rot').replace('FRESHNESS', 'Fr').replace('LRP_SKIP', 'LRP')}={sum(v) / len(v):.4g}"
                 if a != reference:
-                    change, half = paired(values[reference], v)
-                    line += f"[{change:+.1f}±{half:.1f}{'*' if change > half else '+' if -change > half else ''}]"
-            print(line)
+                    change, low, high = paired(values[reference], v)
+                    line += f"[{change:+.1f} {low:+.1f}..{high:+.1f}{'*' if low > 0 else '+' if high < 0 else ''}]"
+            if "*" in line or not worse:
+                print(line)
 
 
 def main():
@@ -148,21 +169,24 @@ def main():
     p.add_argument("--seeds", type=seeds, default=seeds("9240-9244"))
     p.add_argument("--only", nargs="+", default=[])
     p.add_argument("--arms", nargs="+", default=ARMS)
-    p.add_argument("--reference", default="PRESENCE")
+    p.add_argument("--reference", default="SILENCE")
     p.add_argument("--metric", nargs="+", default=["powered_age_norm"])
+    p.add_argument("--worse", action="store_true", help="print only the cells with a case against the reference")
     a = p.parse_args()
     if a.report:
-        return report(a.report, a.seeds, a.only, a.reference, a.metric)
+        return report(a.report, a.seeds, a.only, a.reference, a.metric, a.worse)
     if not set(a.seeds) <= set(range(9240, 9260)):
         raise SystemExit("seeds 9240 to 9259 only")
     names = [n for n in CELLS if not a.only or any(t in n for t in a.only)]
     jobs = [(a.engine, n, arm, s) for n in names for arm in a.arms for s in a.seeds]
-    with ThreadPoolExecutor(2) as pool:
-        result = list(pool.map(lambda job: run(*job), jobs))
-    with open(a.out, "w", newline="") as file:
-        writer = csv.DictWriter(file, result[0], lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(result)
+    with ThreadPoolExecutor(2) as pool, open(a.out, "w", newline="") as file:
+        writer = None
+        for row in pool.map(lambda job: run(*job), jobs):
+            writer = writer or csv.DictWriter(file, row, lineterminator="\n")
+            if row["cell"] and not file.tell():
+                writer.writeheader()
+            writer.writerow(row)
+            file.flush()
 
 
 if __name__ == "__main__":

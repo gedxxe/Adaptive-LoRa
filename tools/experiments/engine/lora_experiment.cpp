@@ -29,6 +29,8 @@ struct Node {
     AirtimeAccountant air;
     ClientStats stats;
     Sample pending;
+    std::vector<Sample> behind;  // Behind the head of the FIFO.
+    uint64_t numbers = 0;
     Anchor anchor;
     uint32_t boot = 1, receipt = 0;
     uint64_t acceptedSerial = 0;
@@ -45,7 +47,8 @@ struct Node {
 
     void reset(const Scenario& s, double t) {
         air.configure(s.clientRules, micros(t));
-        if (!s.keepSample) pending = Sample{};
+        if (!s.keepSample) pending = Sample{}, behind.clear();
+        numbers = 0;
         lastReset = stats.pendingRestart = t;
         nextReset = nextTime(t, resets.exponential(resetMean));
         for (const auto& o : link.off()) if (o.second > t) { nextReset = o.second; break; }
@@ -64,11 +67,24 @@ struct Node {
         while (std::min(source.next(), nextReset) <= through && std::min(source.next(), nextReset) < measure.end) {
             if (nextReset <= source.next()) reset(s, nextReset);
             else {
-                const auto sample = generate(measure);
+                auto sample = generate(measure);
                 // Without power the source goes on, but it may not replace the kept sample.
-                if (!s.keepSample || !link.absent(sample.generatedAt)) pending = sample;
+                if (s.keepSample && link.absent(sample.generatedAt)) continue;
+                if (!s.queueDepth) pending = sample;
+                else if (!pending.serial || behind.size() + 1 < s.queueDepth) {
+                    sample.number = ++numbers;
+                    if (pending.serial) behind.push_back(sample);
+                    else pending = sample;
+                }
             }
         }
+    }
+
+    void sent() {
+        pending = Sample{};
+        if (behind.empty()) return;
+        pending = behind.front();
+        behind.erase(behind.begin());
     }
 
     bool acceptBeacon(const Scenario& s, size_t session, uint32_t lattice, double start, double end) {
@@ -966,7 +982,7 @@ private:
         adr.deliveredOpportunity = peers_[p].opportunity;
         adr.deliveredSf = assignment.sf;
         input_.history[p].delivery(input_.frame);
-        if (usesFilter()) input_.filter[p].delivery(input_.frame, uint16_t(slot.sample.serial), kFilter);
+        if (usesFilter()) input_.filter[p].delivery(input_.frame, uint16_t(slot.sample.number), kFilter);
         input_.answered[p] = std::min(input_.history[p].polls, input_.answered[p] + 1.0f);
         input_.lastAccepted[p] = packet.end;
         if (slot.sample.serial > node.acceptedSerial) {
@@ -1010,7 +1026,7 @@ private:
                     if (node.boot != slot.boot || !e_.control(slot.position, lattice, slot.snr, BITMAP_RX + round, EXTRA_BITMAP_LOSS + round)) continue;
                     if (delivered & bit) {
                         node.receipt = input_.frame;
-                        if (node.pending.serial == slot.sample.serial) node.pending = Sample{};
+                        if (node.pending.serial == slot.sample.serial) node.sent();
                         heardGrant &= ~bit;
                     } else if (next & bit) heardSchedule |= bit;
                 }
@@ -1243,6 +1259,9 @@ int mainCommand(int argc, char** argv) {
         CsvFile power(out, "power.csv", header.c_str());
         writePowerReport(env.measure, env.nodes, env.stats, power, scenario.powerDetail);
         power.finish();
+        CsvFile list(out, "power_clients.csv", kPowerClientHeader, scenario.powerDetail);
+        if (scenario.powerDetail) writePowerClients(env.measure, env.nodes, list);
+        list.finish();
     }
     if (scenario.requestBoostMetrics) {
         CsvFile boost(out, "request_boost.csv", kRequestBoostHeader);

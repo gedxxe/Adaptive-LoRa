@@ -111,6 +111,7 @@ struct Scenario {
     double flapsPerDay{}, flapMinS{}, flapMaxS{};
     uint16_t ghosts{};                                  // Registered Clients that never had power.
     bool powerDetail{};
+    unsigned queueDepth{};                              // 0: only the newest sample waits.
     bool keepSample{};                                  // The waiting sample survives a loss of power.
     double bootDelayMinS{}, bootDelayMaxS{};            // From power-on until a Beacon can be used.
     double jumpsPerDay{};
@@ -316,6 +317,8 @@ void parseChannel(ScenarioFile& file, Scenario& s) {
 //   flap:G:SHARE:PER_DAY:MIN_S:MAX_S                short losses at random times
 //   coincide:G:SHARE:ON_H:OFF_H:BOOT_S:MACHINE_S    all off together, each back at its own time
 // ghost_clients: N Clients without power from start to end.
+// queue_depth=N: the durable FIFO of the firmware, oldest first, a full queue rejects the new sample.
+// Its record number counts accepted samples and starts again at each boot.
 // keep_sample=1, boot_delay=MIN_S:MAX_S, sequence_jump=PER_DAY:SIZE (one draw for each sample).
 // rate_change: return:FACTOR:SHARE or at:H1,H2:FACTOR:SHARE, each change toggles the factor.
 void parsePower(ScenarioFile& file, Scenario& s) {
@@ -349,6 +352,7 @@ void parsePower(ScenarioFile& file, Scenario& s) {
     if (s.ghosts && !s.machineGroups) invalid("ghost_clients", "needs machine_power or power_pattern");
     s.powerDetail = integer(file.take("power_detail", "0"), "power_detail", 0, 1) != 0;
     s.keepSample = integer(file.take("keep_sample", "0"), "keep_sample", 0, 1) != 0;
+    s.queueDepth = unsigned(integer(file.take("queue_depth", "0"), "queue_depth", 0, 64));
     const auto d = split(file.take("boot_delay", "0:0"), ':');
     if (d.size() != 2) invalid("boot_delay");
     s.bootDelayMinS = real(d[0], "boot_delay", 0, 3600);

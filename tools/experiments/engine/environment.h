@@ -82,7 +82,7 @@ ClientConfig configureClient(const Scenario& s, const SfPolicy& policy, uint64_t
 }
 
 struct Sample {
-    uint64_t serial = 0;
+    uint64_t serial = 0, number = 0;  // The number is what the record header carries.
     double generatedAt = 0;
     uint8_t bytes = 0;
 };
@@ -108,7 +108,8 @@ public:
         const auto bytes = uint8_t(scenario_.payloadMin + unsigned(payloads_.unit() * choices));
         next_ = following(now);
         if (scenario_.jumpsPerDay && jumps_.unit() < scenario_.jumpsPerDay * period_ / 86400) serial_ += scenario_.jumpSize;
-        return {++serial_, now, bytes};
+        ++serial_;
+        return {serial_, serial_, now, bytes};
     }
 
     // From each of these times on, the period is multiplied by the factor, then again not, and so on.

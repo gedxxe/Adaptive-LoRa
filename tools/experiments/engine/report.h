@@ -314,10 +314,22 @@ void writeSilenceReport(const Measure& m, const Nodes& nodes, const RunStats& to
 constexpr const char* kPowerHeader =
     "evidence,powered_age_norm,steady_age_norm,machine_age_norm,return_delay_mean_s,return_delay_p95_s,"
     "return_delay_max_s,returns,returns_missed,longest_poll_wait_s,off_poll_share,live_silent_share";
+constexpr const char* kPowerClientHeader = "client,period_s,machine,powered_age_s,longest_silence_s,delivered";
 constexpr const char* kPowerDetailHeader =
     ",powered_age_s,worst_age_norm,p95_age_norm,worst_age_s,p95_age_s,longest_silence_s,group_return_s,delivered";
 
 // Ages count only the time with power, from the last sample or the last power-on.
+template <typename Nodes>
+void writePowerClients(const Measure& m, const Nodes& nodes, CsvFile& file) {
+    unsigned id = 0;
+    for (const auto& node : nodes) {
+        double on = m.span();
+        for (const auto& o : *node.stats.off) on -= m.overlap(o.first, o.second);
+        Row(file).put(++id).put(node.config.period).put(node.stats.off->empty() ? 0 : 1)
+            .ratio(node.stats.poweredArea, on).put(node.stats.longestSilence).put(node.stats.distinct).finish();
+    }
+}
+
 template <typename Nodes>
 void writePowerReport(const Measure& m, const Nodes& nodes, const RunStats& totals, CsvFile& file, bool detail) {
     double sum[2]{}, wait = 0, ageSum = 0, silence = 0;
