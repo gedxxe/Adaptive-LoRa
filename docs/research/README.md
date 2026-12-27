@@ -24,8 +24,10 @@ Rotation on wire v8 points to the frame format and Beacon pacing as the main
 sources of improvement over v7. At 1 %, a preconfigured fixed calendar with
 known link SFs and no acknowledgments delivered younger readings. With 128
 always-powered Clients it delivered 77.9 % of records, versus 41.9 % for Adaptive.
-The calendar runs between sync Beacons and offers no dynamic joining or
-delivery confirmation. Board performance is NOT MEASURED.
+Requiring a sync Beacon for every fixed DATA frame raised its mean age
+from 436 to 609 s, against 472 s for Adaptive. The fixed calendar offers
+no dynamic joining or delivery confirmation. Board performance is NOT
+MEASURED.
 
 ## 1. Introduction
 
@@ -690,7 +692,9 @@ lower SFs or a second channel.
 **When to use which design.** At 1 %, a user who needs fresh values
 from a fixed registry can prefer the preconfigured fixed calendar if
 link SFs are known and delivery confirmation is unnecessary. Its DATA can
-use slots between sync Beacons. Adaptive Mode supplies an updated slot
+use slots between sync Beacons. In the 128-Client all-on cell, requiring a
+Beacon for each fixed DATA frame reduced delivery from 77.9 % to 31.6 %,
+with the same Gateway airtime. Adaptive Mode supplies an updated slot
 table, changes SF with the link and confirms delivery. These are different
 service requirements. The model results do not establish which design will
 give fresher readings at a site.
