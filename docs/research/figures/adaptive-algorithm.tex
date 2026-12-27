@@ -14,6 +14,7 @@
   \vspace{3pt}\hrule height .4pt\vspace{4pt}%
 }{\par\vspace{4pt}\hrule height .8pt\end{minipage}}
 \newcommand{\Input}[1]{\textbf{Input:} #1\par}
+\newcommand{\Step}[1]{\textbf{Step:} #1\par}
 \newcommand{\Output}[1]{\textbf{Output:} #1\par\vspace{2pt}}
 \newcommand{\Line}[2]{\refstepcounter{step}\hangindent=\dimexpr19pt+#1em+1em\relax\hangafter=1
   \makebox[14pt][r]{\footnotesize\arabic{step}:}\hspace*{5pt}\hspace*{#1em}#2\par}
@@ -51,25 +52,27 @@
 \end{algorithm}
 
 \begin{algorithm}{2}{One frame at Client $i$}
-  \Input{waiting record $D$; last transmission $(k',j',D')$; flag $\mathit{conf}$: this boot is confirmed}
+  \Input{record queue; last transmission $(k',j',D')$; flag $\mathit{conf}$: this boot is confirmed}
   \Line{0}{$B\gets\Call{ReceiveBeacon}()$\quad(\textit{signature, session, time grid})}
   \Line{0}{\If$B$ is not valid\Then\Return}
   \Line{0}{\If$B$ sets a new time reference\Then$\mathit{conf}\gets0$, \Return}
   \Line{0}{\If$B$ acknowledges frame $k'$\Und bit $j'$ is 1\Then}
   \Line{1}{\If the echo of slot $j'$ equals the tag that was sent\Then$\mathit{conf}\gets1$}
   \Line{1}{\If$\mathit{conf}=1$\Then remove $D'$ from the queue}
-  \Line{0}{\If$i\notin\mathcal S_k$\Oder no record waits\Then\Return}
+  \Line{0}{\If$i\notin\mathcal S_k$\Then\Return}
   \Line{0}{\If$\mathit{conf}=0$\Und the pause after an unconfirmed attempt still runs\Then\Return}
-  \Line{0}{$\nu\gets$ frames until the next sample, 0 if unknown}
+  \Line{0}{just before slot $j$: $D\gets$ record at the head of the queue; \Return if the queue is empty}
+  \Line{0}{$\nu\gets$ frames from this Beacon to the next sample, 0 if unknown}
   \Line{0}{encrypt $(D,\nu,\mathit{conf})$ for boot number and frame $k$}
   \Line{0}{\If the airtime account allows it\Then send DATA in slot $j$ at SF $s_i$;\enspace$(k',j',D')\gets(k,j,D)$}
 \end{algorithm}
 
 \begin{algorithm}{3}{SF of Client $i$ for its next slot}
   \Input{DATA with SNR $y$ at SF $s$, or no DATA; $M_i$ misses in a row while a sample was due}
+  \Step{$\delta^{+}=0.45$ dB if frame $k$ gave a slot to every Client with a due sample, else $0.1$ dB}
   \Line{0}{\If DATA arrived\Then}
   \Line{1}{$\bar y_i\gets\bar y_i+\alpha\,(y-\bar y_i)$}
-  \Line{1}{\If the boot number did not change\Then$b_i\gets b_i+\delta^{+}\min(M_i,3)$\quad(\textit{proven losses})}
+  \Line{1}{\If the boot number did not change\Und$M_i\le2$\Then$b_i\gets b_i+\delta^{+}M_i$\quad(\textit{proven losses})}
   \Line{1}{$b_i\gets\clip_{[-b_{\max},\,b_{\max}]}(b_i-\delta^{-}),\quad M_i\gets0$}
   \Line{1}{$\hat s_i\gets$ lowest SF $\sigma$ with $\bar y_i-b_i\ge\Gamma_\sigma+h\,\mathbf 1[\sigma<s]$, else 10}
   \Line{0}{\If the Client is silent or was never heard\Then}
