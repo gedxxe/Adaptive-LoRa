@@ -61,6 +61,7 @@ private:
     void startSession(uint64_t now);
     void prepareBeacon(uint64_t now);
     void selectRoster(BeaconIdentity identity);
+    void selectRotation(uint8_t echoReserve);
     void snapshotFeedback(uint8_t maxEchoes, uint8_t* order, uint8_t& count) const;
     void beginData(uint64_t at);
     void beginFrame(uint8_t offset);

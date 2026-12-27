@@ -123,6 +123,7 @@ public:
     uint8_t depth() const { return count_; }
     bool inFlight() const { return inFlight_ || spanInFlight_; }
     bool active() const { return active_; }
+    bool usesStore() const { return durable(); }
     bool hasRecordHeader() const { return active_ && settings_.recordHeader; }
     const QueueCounters& counters() const { return counters_; }
     // Age of the oldest sample, 0 when empty. Restored records count from begin().

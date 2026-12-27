@@ -320,29 +320,7 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
         spare_ = table.complete;
     } else {
         beacon_.frames = uint8_t(std::clamp<uint32_t>(gap(kLongestBeaconAirUs), v9::kMinFrames, framesLeft));
-        beacon_.e = uint8_t(echoes != 0);
-        uint8_t offset = 0;
-        while (beacon_.n < population_ && beacon_.n < v9::kMaxSlots && offset < beacon_.frames) {
-            const auto p = uint8_t((cursor_ + beacon_.n) % population_);
-            const auto index = beacon_.n++;
-            beacon_.entries[index] = {p, rate(p), ceiling_};
-            ++beacon_.count[offset];
-            if (!v9::fits(beacon_.n, beacon_.frames, beacon_.m, beacon_.o, beacon_.e)) {
-                --beacon_.count[offset];
-                --beacon_.n;
-                break;
-            }
-            const bool firstTooFull = v9::frameSlots(beacon_, 0).open < ss::kReserved;
-            if (firstTooFull || beacon_.count[offset] > v9::kMaxFrameSlots ||
-                v9::frameSlots(beacon_, offset).open < ss::kReserved) {
-                --beacon_.count[offset];
-                --beacon_.n;
-                if (offset && firstTooFull) break;
-                ++offset;
-            } else spareSlots_[index] = false;
-        }
-        beacon_.e = 0;
-        spare_ = false;
+        selectRotation(uint8_t(echoes != 0));
     }
 
     const auto baseGap = gap(v9::beaconAir(beacon_.n, beacon_.frames, beacon_.m, beacon_.o, uint8_t(echoes != 0)));
@@ -356,6 +334,31 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
             break;
         }
     }
+}
+
+void MulticlientLink::selectRotation(uint8_t echoReserve) {
+    uint8_t maxSlots = v9::kMaxSlots;
+    while (maxSlots && !v9::fits(maxSlots, beacon_.frames, beacon_.m, beacon_.o, echoReserve)) --maxSlots;
+    const auto maxAir = v9::beaconAir(maxSlots, beacon_.frames, beacon_.m, beacon_.o, echoReserve);
+    const auto reserve = bf::kVerifyGapUs + v9::kReservedOpen * v9::reservedSlotUs(ceiling_);
+    const auto budget = v9::kOpenEndUs - reserve;
+    uint32_t used = maxAir;
+    uint8_t offset = 0;
+    while (beacon_.n < population_ && beacon_.n < maxSlots && offset < beacon_.frames) {
+        const auto p = uint8_t((cursor_ + beacon_.n) % population_);
+        const bf::Entry entry{p, adaptDataSf_ ? ds::linkSf(peers_[p].link, demand_[p]) : kBaseSf, ceiling_};
+        const auto duration = v9::spanSlotUs(entry);
+        if (beacon_.count[offset] == v9::kMaxFrameSlots || used + duration > budget) {
+            ++offset;
+            used = 0;
+            continue;
+        }
+        spareSlots_[beacon_.n] = false;
+        beacon_.entries[beacon_.n++] = entry;
+        ++beacon_.count[offset];
+        used += duration;
+    }
+    spare_ = false;
 }
 
 void MulticlientLink::prepareBeacon(uint64_t now) {

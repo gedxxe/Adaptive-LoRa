@@ -435,7 +435,7 @@ SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length)
     if (!bytes && length) return SubmitResult::INVALID_BYTES;
     if (queue_) {
         if (length > size_t(loaded_.payloadCeiling - kRecordHeaderBytes)) return SubmitResult::TOO_LARGE;
-        if (nextDeliveryMode_ || (durableQueue_ && !safeToWriteDelivery())) return SubmitResult::BUSY;
+        if (nextDeliveryMode_ || (queue_->usesStore() && !safeToWriteDelivery())) return SubmitResult::BUSY;
         return queue_->submit(bytes, length, static_cast<uint64_t>(esp_timer_get_time()));
     }
     if (nextDeliveryMode_) return SubmitResult::BUSY;
@@ -515,11 +515,10 @@ void FirmwareRuntime::loop() {
         }
     }
     if (link_ && !clientDisplayUntil_) {
-        if (!durableQueue_) {
-            queueSample(appNow);
-            link_->update(appNow, event, !rebootPending_);
-        } else {
-            link_->update(appNow, event, !rebootPending_);
+        const bool stored = queue_ && queue_->usesStore();
+        if (!stored) queueSample(appNow);
+        link_->update(appNow, event, !rebootPending_);
+        if (stored) {
             const auto mayWrite = safeToWriteDelivery();
             queue_->serviceSpan(payload_, static_cast<uint64_t>(esp_timer_get_time()), mayWrite);
             queueSample(static_cast<uint64_t>(esp_timer_get_time()));
