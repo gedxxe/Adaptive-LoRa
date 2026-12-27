@@ -183,9 +183,11 @@ class ExperimentEngine(unittest.TestCase):
             with (out / "frames.csv").open(encoding="ascii", newline="") as stream:
                 return list(csv.DictReader(stream)), clients[0]
 
-        unlimited, _ = trace()
-        unlimited_gated, _ = trace(v8_fixed_gated=1)
-        self.assertEqual(unlimited, unlimited_gated)
+        unlimited, _ = trace(control_loss=0.4)
+        unlimited_gated, _ = trace(control_loss=0.4, v8_fixed_gated=1)
+        self.assertEqual([r["beacon_tx"] for r in unlimited], [r["beacon_tx"] for r in unlimited_gated])
+        self.assertGreater(sum(int(r["data_tx"]) for r in unlimited),
+                           sum(int(r["data_tx"]) for r in unlimited_gated))
 
         duty = {"profile": "ID_920_923", "tx_watchdog_reserve": 1}
         free, client = trace(**duty)
@@ -201,6 +203,17 @@ class ExperimentEngine(unittest.TestCase):
         sends = [float(r["time_s"]) for r in free if int(r["data_tx"])]
         self.assertTrue(all(sum(t <= at < t + 3600 for at in sends) * 0.143616 <= 36 for t in sends))
         self.assertGreater(float(client["tx_s_per_h"]), 0)
+
+        limited_loss, _ = trace(**duty, control_loss=0.4)
+        gated_loss, _ = trace(**duty, control_loss=0.4, v8_fixed_gated=1)
+        pairs = list(zip(limited_loss, gated_loss, strict=True))
+        missed = []
+        for i, (new, old) in enumerate(pairs):
+            if float(new["time_s"]) > 4000 and old["beacon_tx"] == "1" and old["data_tx"] == "0":
+                missed.append(i)
+        self.assertTrue(missed)
+        for i in missed:
+            self.assertTrue(all(row["data_tx"] == "0" for row in limited_loss[i:i + 5]))
 
     def handshake_pairs(self):
         for sf, access in itertools.product(self.sf_policies, self.access_policies):

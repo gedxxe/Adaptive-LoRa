@@ -56,8 +56,15 @@ evidence. A family is also not supported if any adjusted test fails.
 
 This is the third version of the study. Results from versions one and two
 (seeds 9100–9139 and 9200–9239) were known when it was designed. The fixed
-calendar now runs between sync Beacons so the Gateway duty limit does not
-gate every DATA frame. FIFO numbering counts refusals as the firmware does,
+calendar runs every 15 s with a valid time reference in all scenarios.
+An airtime-limited Client pauses after missing a scheduled sync until it
+receives another. This rule uses only the existing sync Beacon and the
+Client's own limit. In a development trace, continuing after missed syncs
+used the airtime budget sooner and produced longer delivery gaps. Without
+a limit, a Client can keep using a valid reference after a missed sync.
+Two-hour test runs, seeds 61–65, already found the free-running calendar
+younger than ADAPTIVE in all six 1 % cells, so H2 is expected to fail in
+its 1 % cells. FIFO numbering counts refusals as the firmware does,
 and v8 rejects undersized records. H1 now compares both earlier schedulers,
 H2 uses the corrected fixed calendar, and H5 reports the effect across all
 cells as well as its planned subsets. The margins and H3, H4 and H6 tests

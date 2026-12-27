@@ -6,7 +6,7 @@ class V8Scheduled {
 public:
     V8Scheduled(Environment& env, Access access)
         : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA),
-          freeRunning_(fixed_ && env.s.gatewayRules.duty.active() && !env.s.v8FixedGated) {
+          freeRunning_(fixed_ && !env.s.v8FixedGated) {
         for (auto& threshold : linkParams_.required) threshold += e_.s.v8ThresholdError;
         if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = 0;
     }
@@ -55,7 +55,7 @@ private:
         size_t floor = 0;
         double hold = 0;
         uint8_t probes = 0;
-        bool anchored = false, confirmed = false;
+        bool anchored = false, confirmed = false, lastSyncHeard = false;
     };
     enum class RecordResult { NEW, DUPLICATE, STALE };
     struct RecordWindow {
@@ -482,8 +482,14 @@ private:
             throw std::runtime_error("v8 Beacon exceeded its envelope or calendar");
         for (uint8_t i = 0; i < decoded.e; ++i) peers_[feedback_.positions[decoded.echoes[i].slot]].lastEcho = frame;
         std::array<bool, kPopulationLimit> hears{};
-        if (packet.complete)
-            for (uint16_t p = 0; p < e_.s.clients; ++p) hears[p] = hearBeacon(p, lattice, frame, packet, decoded);
+        if (syncDue) {
+            for (uint16_t p = 0; p < e_.s.clients; ++p) {
+                hears[p] = packet.complete && hearBeacon(p, lattice, frame, packet, decoded);
+                if (freeRunning_)
+                    clients_[p].lastSyncHeard = packet.complete && clients_[p].anchored &&
+                                               e_.nodes[p].anchor.lattice == frame;
+            }
+        }
 
         feedback_ = {};
         feedback_.frame = frame;
@@ -497,7 +503,9 @@ private:
             feedback_.positions[i] = p;
             ++peers_[p].opportunity;
             freshness_[p].turn(frame, turn_);
-            const bool useAnchor = freeRunning_ && !hears[p] && fixedAnchor(p, frame, syncStart, syncEnd);
+            // With a Client airtime limit, wait for the next sync after a missed one.
+            const bool useAnchor = freeRunning_ && !hears[p] &&
+                (!node.air.limited() || clients_[p].lastSyncHeard) && fixedAnchor(p, frame, syncStart, syncEnd);
             // launch() accounts for drift since the reference, so add only its phase here.
             const double offset = useAnchor ? node.anchor.start + (frame - node.anchor.lattice) * kFrameSeconds - syncStart : 0;
             data(lattice, frame, entry, i, start, offset, hears[p] || useAnchor, radioFree, fs);
