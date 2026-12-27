@@ -77,6 +77,7 @@ ClientConfig configureClient(const Scenario& s, const SfPolicy& policy, uint64_t
     if (!sf) {
         sf = kBaseSf;
         while (!policy.adaptive && sf < phy::maxDataSf && snr - kDecodeThreshold[sf - kBaseSf] < kFixedMargin) ++sf;
+        sf = uint8_t(std::min<unsigned>(phy::maxDataSf, sf + s.fixedLinkStep));
     }
     return {period, period * factor, snr, sf};
 }

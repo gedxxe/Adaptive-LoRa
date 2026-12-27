@@ -3,7 +3,7 @@
 """Held-out wire v8 MODEL study.
 
 Run with python -m tools.v8_study ENGINE --out DIRECTORY --jobs 4.
-Pair all arms by seed (9400 through 9439, 40 independent pairs per cell).
+Pair all arms by seed (9500 through 9539, 40 independent pairs per cell).
 The test mode uses only seeds 61 through 65. Simulate 72 h, or 168 h with
 a duty limit, and discard the first 20 %. The 17 development cells are
 on, half, weak, duty and duty-on at 16, 64 and 128 Clients plus 64-poisson
@@ -20,6 +20,19 @@ the Beacon-gated fixed calendar in the six 1 % cells. Run ADAPTIVE also
 without hints, without pacing, without the correction of the SNR thresholds
 by losses (OUTER_LOOP with v8_outer_loop=0), and with FIXED_LINK as a
 reference with the initial true link known.
+
+ALOHA and the free-running FIXED_TDMA have their best setting of a sweep in
+each cell, in the table TUNED. For ALOHA it is the SF of the network, 7 to 10,
+and the bound of the random delay, 0, 2, 5, 10, 20, 30 or 60 s. For FIXED_TDMA
+each Client has the lowest SF with 3 dB of margin on its initial link, plus 0,
+1 or 2 steps up to SF10. The smallest geometric mean of age/period over the
+test seeds 61 to 65 selects the setting. The Beacon-gated calendar uses the
+steps of the free-running one. "python -m tools.v8_study ENGINE --out DIRECTORY
+--select" repeats the sweep and prints the table. All its values are in
+logs/test/iteration-089-wire-v8-v5-selection.csv. ADAPTIVE keeps one setting
+for all cells. Two untuned references are in no hypothesis. aloha-sf10 uses the
+largest SF that any Client needs, SF10 if one of them starts there, and 20 s.
+fixed-tdma-base adds no step. Both are the baselines of version four.
 
 The primary outcome is mean powered age/period with a reset at power-on.
 Also report unreset age/period, powered age in seconds, powered share above
@@ -54,26 +67,36 @@ pooled age refutes it. For H6, either sign costing over 5 % refutes it.
 An interval entirely on the contradictory side of the margin flags such
 evidence. A family is also not supported if any adjusted test fails.
 
-This is the fourth version of the study. The results of versions one,
-two and three (seeds 9100–9139, 9200–9239 and 9300–9339) were known when
-it was designed. A review after version three found that ALOHA could
+This is the fifth version of the study. The results of versions one to four
+(seeds 9100–9139, 9200–9239, 9300–9339 and 9400–9439) were known when it was
+designed. A review of version four found that only the delay of ALOHA had been
+tuned and not its SF, and that the SF of the fixed calendar was not the best one.
+Exploratory runs of that review with seeds 101–108 and 201–240 were known too.
+On seeds 201–240 ALOHA at SF9 and 20 s was younger than ADAPTIVE in four of the
+six 1 % cells, at 0.84 to 0.98 times the age. One SF step more moved the ratio
+of the fixed calendar in 64-walk from 1.98 to 0.99. H2, H3 and H4 now test
+against the tuned baselines and are therefore stricter. Hypotheses, margins,
+tests, scenarios and all other arms carry forward from version four. The
+selection uses five seeds, so in cells with a large spread, above all 64-walk,
+another setting can be better on other seeds. FIXED_TDMA still sends each
+sample once.
+
+Version four followed a review of version three, which found that ALOHA could
 transmit while a Client had no power, its random wait spanned a full reporting period,
 and Fixed TDMA skipped the first slot after establishing a valid time
-reference. The fourth engine suppresses ALOHA transmissions during
+reference. Since version four the engine suppresses ALOHA transmissions during
 outages or boot and caps packets at power loss, including in the v7
 baseline. The two fixed calendars can use the first accepted sync.
 The v8 firmware arms still need two consistent Beacons to send.
 
-The ALOHA delay bound is selected on test seeds 61–65 in 16-on, 64-on,
+In version four the ALOHA delay bound was selected on test seeds 61–65 in 16-on, 64-on,
 128-on, 64-half and 128-duty-on, minimizing the geometric mean of
 age/period over the 25 runs. The original bounds were 0, 0.5, 2, 5 and
 15 s and each Client's full period. The extended sweep added 20, 30,
 45 and 60 s, all within the configured periods of 60 and 900 s.
-The selected bound is 20 s, with a geometric mean of 1.3507, 0.57 %
+The selected bound was 20 s, with a geometric mean of 1.3507, 0.57 %
 below 15 s (1.3584). A full-period delay gave 1.7826.
-The held-out scenarios, hypotheses, margins and tests carry forward
-from version three.
-The fourth study also uses the revised OUTER_LOOP rule from the second
+Version four also introduced the revised OUTER_LOOP rule from the second
 review. For DATA that follows unanswered due polls in the same boot,
 the correction counts at most two polls even if the run is longer. The
 bias bounds remain -4 and +8 dB.
@@ -120,7 +143,7 @@ if not __package__:
 
 from tools.experiments.stats import _regularized_beta, holm_bonferroni, mean_interval  # noqa: E402
 
-SEEDS = range(9400, 9440)
+SEEDS = range(9500, 9540)
 TEST_SEEDS = range(61, 66)
 HOURS = "hours=72\nwarmup_fraction=0.2\nperiod_mix=two_class:60:900:0.2\npower_detail=1\n"
 BLOCKAGE = "blockage=temporary:0.25:900:25\n"
@@ -157,8 +180,10 @@ V8 = "frame_format=v8\n"
 ARMS = {
     "v7-rotation": ("ROTATION", "LEGACY", ""),
     "v7-freshness": ("FRESHNESS", "LEGACY", ""),
-    "aloha": ("ALOHA", "FIXED_LINK", "aloha_delay_max_s=20\n"),
+    "aloha": ("ALOHA", "FIXED_LINK", ""),
+    "aloha-sf10": ("ALOHA", "FIXED_LINK", "aloha_delay_max_s=20\n"),
     "fixed-tdma": ("FIXED_TDMA", "FIXED_LINK", V8),
+    "fixed-tdma-base": ("FIXED_TDMA", "FIXED_LINK", V8),
     "fixed-tdma-gated": ("FIXED_TDMA", "FIXED_LINK", V8 + "v8_fixed_gated=1\n"),
     "v8-rotation": ("ROTATION", "OUTER_LOOP", V8),
     "v8-rotation-fixed": ("ROTATION", "FIXED_LINK", V8),
@@ -168,6 +193,38 @@ ARMS = {
     "no-outer-loop": ("ADAPTIVE", "OUTER_LOOP", V8 + "v8_outer_loop=0\n"),
     "fixed-sf": ("ADAPTIVE", "FIXED_LINK", V8),
 }
+ALOHA_SETTINGS = tuple((sf, delay) for sf in (7, 8, 9, 10) for delay in (0, 2, 5, 10, 20, 30, 60))
+TDMA_STEPS = (0, 1, 2)
+# Selected by select_settings(). SF and delay bound in seconds of ALOHA, and SF steps of fixed TDMA.
+TUNED = {
+    "16-on": (9, 10, 1),
+    "16-half": (10, 10, 1),
+    "16-weak": (10, 10, 1),
+    "16-duty": (9, 5, 0),
+    "16-duty-on": (9, 5, 0),
+    "64-on": (9, 10, 1),
+    "64-half": (9, 10, 1),
+    "64-weak": (10, 10, 2),
+    "64-duty": (9, 10, 0),
+    "64-duty-on": (9, 10, 0),
+    "128-on": (9, 10, 0),
+    "128-half": (9, 10, 0),
+    "128-weak": (9, 10, 0),
+    "128-duty": (9, 10, 0),
+    "128-duty-on": (9, 10, 0),
+    "64-poisson": (9, 0, 1),
+    "64-log": (9, 0, 1),
+    "64-on-fifo": (9, 10, 1),
+    "64-half-fifo": (9, 10, 0),
+    "128-on-fifo": (9, 10, 0),
+    "128-half-fifo": (9, 10, 0),
+    "64-restart": (9, 10, 1),
+    "64-burst": (9, 10, 1),
+    "64-walk": (10, 10, 2),
+    "64-threshold-low": (10, 10, 2),
+    "64-threshold-high": (10, 10, 2),
+}
+ALOHA_ARMS = ("aloha", "aloha-sf10")
 V7_ARMS = ("v7-rotation", "v7-freshness")
 DUTY_CELLS = tuple(cell for cell in CELLS if "duty" in cell)
 ABLATION_ARMS = {"hint": "no-hint", "pacing": "no-pacing", "outer-loop": "no-outer-loop"}
@@ -190,8 +247,24 @@ def read_row(path):
         return next(csv.DictReader(stream))
 
 
-def simulate(engine, cell, arm, seed):
-    access, sf, options = ARMS[arm]
+def aloha_options(setting):
+    return "aloha_sf={}\naloha_delay_max_s={}\n".format(*setting)
+
+
+def arm_options(cell, arm):
+    """Scenario lines of an arm. The tuned baselines have their own setting in each cell."""
+    options = ARMS[arm][2]
+    if arm == "aloha":
+        options += aloha_options(TUNED[cell][:2])
+    elif arm in ("fixed-tdma", "fixed-tdma-gated"):
+        options += f"fixed_link_step={TUNED[cell][2]}\n"
+    return options
+
+
+def simulate(engine, cell, arm, seed, options=None):
+    access, sf, _ = ARMS[arm]
+    if options is None:
+        options = arm_options(cell, arm)
     with tempfile.TemporaryDirectory(prefix="v8-run-") as tmp:
         path = Path(tmp)
         scenario = path / "scenario.txt"
@@ -207,11 +280,43 @@ def simulate(engine, cell, arm, seed):
         if row["evidence"] != "MODEL" or row["feasible"] != "1":
             raise RuntimeError(f"{cell}/{arm}/{seed}: check feasibility and evidence")
         values = {name: float(row[key]) if row[key] else None for name, key in FIELDS.items()}
-        if arm == "aloha":
+        if arm in ALOHA_ARMS:
             values["longest_poll_wait_s"] = None
         if values["age/T"] is None or not math.isfinite(values["age/T"]) or values["age/T"] <= 0:
             raise RuntimeError(f"{cell}/{arm}/{seed}: primary outcome must be finite and positive")
         return values
+
+
+def select_settings(engine, jobs):
+    """Sweep every baseline setting in every cell with the test seeds."""
+    settings = [("aloha", *setting, aloha_options(setting)) for setting in ALOHA_SETTINGS]
+    settings += [("fixed-tdma", step, "", V8 + f"fixed_link_step={step}\n") for step in TDMA_STEPS]
+    runs = {}  # Cells that differ only in the thresholds of OUTER_LOOP share their runs.
+    for cell, scenario in CELLS.items():
+        for setting in settings:
+            for seed in TEST_SEEDS:
+                runs.setdefault((scenario, setting, seed), cell)
+    with ThreadPoolExecutor(jobs) as pool:
+        ages = dict(zip(runs, pool.map(lambda run: simulate(
+            engine, runs[run], run[1][0], run[2], run[1][3])["age/T"], runs), strict=True))
+    return [{"cell": cell, "arm": setting[0], "sf_or_step": setting[1], "delay_max_s": setting[2],
+             **{f"seed_{seed}": f"{ages[scenario, setting, seed]:.6g}" for seed in TEST_SEEDS}}
+            for cell, scenario in CELLS.items() for setting in settings]
+
+
+def selected(rows):
+    """Smallest geometric mean of age/T for each cell. The first setting wins a tie."""
+    best = {}
+    for row in rows:
+        key = row["cell"], row["arm"]
+        score = statistics.fmean(math.log(float(row[f"seed_{seed}"])) for seed in TEST_SEEDS)
+        if key not in best or score < best[key][0]:
+            best[key] = score, row
+    table = {}
+    for cell in CELLS:
+        aloha, fixed = best[cell, "aloha"][1], best[cell, "fixed-tdma"][1]
+        table[cell] = int(aloha["sf_or_step"]), int(aloha["delay_max_s"]), int(fixed["sf_or_step"])
+    return table
 
 
 def study_arms():
@@ -282,6 +387,9 @@ def write_report(stream, engine, rows, seeds, jobs):
     print("arm,access,sf,scenario_overrides", file=stream)
     for arm, (access, sf, options) in ARMS.items():
         print(f"{arm},{access},{sf},{' '.join(options.splitlines())}", file=stream)
+    print("cell,aloha_sf,aloha_delay_max_s,fixed_link_step (aloha, and fixed-tdma with its gated control)", file=stream)
+    for cell, setting in TUNED.items():
+        print(",".join(map(str, (cell, *setting))), file=stream)
     print("fixed-tdma-gated runs only in duty cells. Threshold offsets apply only to OUTER_LOOP.", file=stream)
     print("FIXED_TDMA sends one-shot DATA. v8-rotation-fixed carries ACKs. ALOHA uses a single SF.", file=stream)
     print("cell,scenario", file=stream)
@@ -343,10 +451,22 @@ def write_report(stream, engine, rows, seeds, jobs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
-    parser.add_argument("--out", type=Path, required=True, help="Directory for rows.csv.gz and report.txt")
+    parser.add_argument("--out", type=Path, required=True, help="Directory for rows.csv.gz and report.txt, or selection.csv")
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=2)
     parser.add_argument("--test-seeds", action="store_true", help="Use only seeds 61 through 65")
+    parser.add_argument("--select", action="store_true",
+                        help="Only sweep the baseline settings on the test seeds and print the table TUNED")
     args = parser.parse_args()
+    if args.select:
+        rows = select_settings(args.engine.resolve(), args.jobs)
+        args.out.mkdir(parents=True, exist_ok=True)
+        with (args.out / "selection.csv").open("w", encoding="ascii", newline="") as stream:
+            writer = csv.DictWriter(stream, rows[0], lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        for cell, setting in selected(rows).items():
+            print(f'    "{cell}": {setting},')
+        return
     seeds = TEST_SEEDS if args.test_seeds else SEEDS
     engine = args.engine.resolve()
     jobs = [(cell, arm, seed) for cell, arm in study_arms() for seed in seeds]

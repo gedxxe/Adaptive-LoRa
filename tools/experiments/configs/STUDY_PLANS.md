@@ -428,3 +428,31 @@ Correction, 2026-12-27. The first paragraph of this section names two changes
 of the plan before `8554b9e`. There was a third one: the drift of 64-walk was
 lowered from 2 to 0.5 dB per square root of an hour (`bafccd2` to `8554b9e`).
 The reason was not recorded.
+
+Correction, 2026-12-27. The text "Fourth plan" does not name one change that was
+in that run. The SF rule counts a run of unanswered due polls as at most two
+losses (`b11cdcd`). Before, a run longer than two counted as none. The docstring
+of `v8_study.py` at `2c4a563` has it.
+
+Fifth plan. A review of the fourth run found two baselines that were not tuned.
+ALOHA had the best of ten delays but always the largest SF that any Client needs.
+In the selection of the fourth plan SF9 with 20 s gives 1.0419 and the chosen SF10
+with 20 s 1.3507. On seeds 201–240 ALOHA at SF9 was younger than Adaptive in four
+of the six 1 % cells. The fixed calendar used the lowest SF with 3 dB of margin,
+and with one step more its ratio in 64-walk went from 1.975 to 0.986. The results
+of the fourth run and of the exploratory seeds 101–108 and 201–240 were known when
+this plan was written.
+
+Both baselines now have their best setting in each of the 26 cells, selected on
+seeds 61–65 by the smallest geometric mean of age/T. ALOHA has SF7 to SF10 with
+delay bounds of 0, 2, 5, 10, 20, 30 and 60 s. The free-running calendar has 0, 1 or
+2 SF steps above the lowest SF with 3 dB, up to SF10, and the gated calendar takes
+the same steps. The table is `TUNED` in [v8_study.py](../../v8_study.py), and
+[all swept values](../../../logs/test/iteration-089-wire-v8-v5-selection.csv) are
+archived. Adaptive Mode keeps one setting for all cells. The baselines of the fourth
+plan stay as `aloha-sf10` and `fixed-tdma-base`, in no hypothesis. Hypotheses,
+margins, tests, scenarios and the other arms carry forward to the unused seeds
+9500–9539, so H2, H3 and H4 are stricter. Five seeds are few for a cell with a large
+spread, above all 64-walk. The calendar still sends each sample once.
+A check of 3 steps on seeds 61–65 was not better in any cell, so the range of the
+steps does not limit the calendar.

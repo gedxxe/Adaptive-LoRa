@@ -54,6 +54,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `tx_watchdog_reserve` | `1` keeps the 2 s of the TX watchdog free at every frame and packet admission, as the firmware does | `0` |
 | `aloha_delay_max_s` | Upper bound on uniform wait from sample generation to first and only ALOHA attempt, in seconds. `period` uses each Client's configured period and `0` sends on generation. | `period` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
+| `fixed_link_step` | 0 to 3. SF steps added to the lowest SF that has 3 dB of margin on the initial link, up to SF10. `FIXED_LINK` only. | `0` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
 | `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. Either fixed arm can send in the first accepted sync frame. By default the calendar runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |

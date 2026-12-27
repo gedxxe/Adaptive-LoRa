@@ -137,6 +137,21 @@ class ExperimentEngine(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stderr, "adaptive SF needs a scheduled access policy\n")
 
+    def test_fixed_link_step_raises_the_sf_of_every_client_up_to_sf10(self):
+        base = {"clients": 32, "hours": 1, "frame_format": "v8"}
+        options = {"access": "FIXED_TDMA", "seed": 61}
+        sf = {step: [int(c["final_sf"]) for c in self.run_model(dict(base, fixed_link_step=step), **options)[1]]
+              for step in range(4)}
+        self.assertEqual(set(sf[0]), {7, 8, 9, 10})
+        for step in range(1, 4):
+            self.assertEqual(sf[step], [min(10, value + step) for value in sf[0]])
+        for policy, access in (("OUTER_LOOP", "ADAPTIVE"), ("FIXED_SF7", "FIXED_TDMA")):
+            result, _ = self.invoke(dict(base, fixed_link_step=1), sf=policy, access=access)
+            self.assertEqual(result.returncode, 2)
+            self.assertTrue(result.stderr.startswith("fixed_link_step:"), result.stderr)
+        result, _ = self.invoke(dict(base, fixed_link_step=4), **options)
+        self.assertEqual(result.returncode, 2)
+
     def test_v8_policy_and_threshold_options(self):
         for key in ("v8_echo_flag", "v8_empty", "v8_silence_sf", "v8_span", "empty_reply"):
             with self.subTest(key=key):

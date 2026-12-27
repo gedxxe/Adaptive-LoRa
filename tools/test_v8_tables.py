@@ -12,6 +12,7 @@ import unittest
 from tools import v8_study, v8_tables
 
 ROOT = Path(__file__).resolve().parents[1]
+SEEDS = range(9400, 9440)  # Of the archived run that the report uses. v8_study.SEEDS belongs to the next plan.
 README_ROWS = ("16-on", "128-on", "64-half", "64-poisson", "16-duty-on", "128-duty-on")
 
 
@@ -19,6 +20,7 @@ class V8TablesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.rows = v8_tables.load()
+        assert {seed for *_, seed in cls.rows} == set(SEEDS)
         cls.lines = [line for line in v8_tables.tables(cls.rows) if line.startswith("|")]
         cls.verdicts, cls.ratios, cls.at_least_three = v8_tables.read_report()
         # Rule of the plan: evidence in the opposite direction in one comparison refutes a hypothesis.
@@ -88,10 +90,10 @@ class V8TablesTest(unittest.TestCase):
         self.assertIn(f"both lower bounds reach 3 in {self.at_least_three}",
                       claims["V8-H1-earlier-format"]["scope"])
 
-    def test_third_study_report_and_tables(self):
+    def test_report_and_tables_of_the_current_plan(self):
         seeds = v8_study.TEST_SEEDS
         arms = v8_study.study_arms()
-        values = {"v7-rotation": 5, "v7-freshness": 4, "no-pacing": 2}
+        values = {"v7-rotation": 5, "v7-freshness": 4, "no-pacing": 2, "aloha-sf10": 3, "fixed-tdma-base": 1.5}
         rows = {(cell, arm, seed): dict.fromkeys(v8_study.FIELDS, values.get(arm, 1))
                 for cell, arm in arms for seed in seeds}
         report = io.StringIO()
@@ -107,11 +109,15 @@ class V8TablesTest(unittest.TestCase):
         lines = list(v8_tables.tables(rows))
         self.assertTrue(any("16, all on | 1.00 | 1.00 | 1.00 | 4.00 | 4.00" in line for line in lines))
         self.assertTrue(any("Fixed TDMA, Beacon-gated" in line for line in lines))
+        sf, delay, step = v8_study.TUNED["16-on"]
+        self.assertIn(f"| 16, all on | SF{sf}, {delay} s | 3.00 [3.00, 3.00] | 1.00 [1.00, 1.00] | {step} | "
+                      "1.50 [1.50, 1.50] | 1.00 [1.00, 1.00] |", lines)
+        self.assertFalse(any("Tuning" in line for line in v8_tables.tables(self.rows)))
         self.assertTrue(any("All 26 scenarios, pooled ratio" in line for line in lines))
 
     def ratio(self, cell, arm, reference="adaptive"):
         return v8_study.ratio_interval([
-            log(self.rows[cell, arm, seed]["age/T"] / self.rows[cell, reference, seed]["age/T"]) for seed in v8_study.SEEDS])
+            log(self.rows[cell, arm, seed]["age/T"] / self.rows[cell, reference, seed]["age/T"]) for seed in SEEDS])
 
     def test_comparisons_outside_the_hypotheses(self):
         page = " ".join((ROOT / "docs/research/README.md").read_text(encoding="utf-8").split())
@@ -143,7 +149,7 @@ class V8TablesTest(unittest.TestCase):
         free = tuple(cell for cell in cells if cell not in duty)
         point = lambda arm, cell, reference="adaptive": self.ratio(cell, arm, reference)[0]
         v7 = lambda cell: min(point(arm, cell) for arm in v8_study.V7_ARMS)
-        mean = lambda cell, arm, field: fmean(self.rows[cell, arm, seed][field] for seed in v8_study.SEEDS)
+        mean = lambda cell, arm, field: fmean(self.rows[cell, arm, seed][field] for seed in SEEDS)
 
         def span(values, scale=v8_tables.number, word="to"):
             values = list(values)
@@ -184,10 +190,10 @@ class V8TablesTest(unittest.TestCase):
                 f"{100 * mean('64-walk', 'adaptive', 'over_2T'):.1f} against {100 * mean('64-walk', 'aloha', 'over_2T'):.1f} %",
                 "In seconds it is older, {:.2f} [{:.2f}, {:.2f}] times.".format(*v8_study.ratio_interval([
                     log(self.rows["64-walk", "aloha", seed]["age_s"] / self.rows["64-walk", "adaptive", seed]["age_s"])
-                    for seed in v8_study.SEEDS])),
+                    for seed in SEEDS])),
                 f"at most {max(point('v8-rotation', c) for c in cells if c not in queue):.2f} times as old with the newest-record",
                 "younger in {} of the 40 seeds".format(sum(self.rows["64-walk", "aloha", seed]["age/T"]
-                    < self.rows["64-walk", "adaptive", seed]["age/T"] for seed in v8_study.SEEDS)),
+                    < self.rows["64-walk", "adaptive", seed]["age/T"] for seed in SEEDS)),
                 f"{span([point('v8-rotation', f'{n}-{k}') for n in (64, 128) for k in ('on', 'half', 'weak')], whole)} % older",
                 f"{span([point('v8-rotation', c) for c in duty if c in large], whole)} % older at 1 %",
                 f"{span([point('v8-rotation', c) for c in queue], two)} times as old",
@@ -210,11 +216,11 @@ class V8TablesTest(unittest.TestCase):
     def test_planned_secondary_outcomes(self):
         """The age without the reset at power-on and the return after a power loss."""
         page = " ".join((ROOT / "docs/research/README.md").read_text(encoding="utf-8").split())
-        available = lambda cell: self.rows[cell, "adaptive", v8_study.SEEDS[0]]["return_s"] not in ("", None)
+        available = lambda cell: self.rows[cell, "adaptive", SEEDS[0]]["return_s"] not in ("", None)
 
         def interval(cell, arm, field):
             return v8_study.ratio_interval([log(float(self.rows[cell, arm, seed][field]) /
-                                                float(self.rows[cell, "adaptive", seed][field])) for seed in v8_study.SEEDS])
+                                                float(self.rows[cell, "adaptive", seed][field])) for seed in SEEDS])
         for cell, arm, field in (
                 ("128-duty", "aloha", "unreset/T"), ("128-duty", "v8-rotation", "unreset/T"),
                 ("64-poisson", "v8-rotation", "unreset/T"), ("128-weak", "fixed-tdma", "unreset/T"),
@@ -238,7 +244,7 @@ class V8TablesTest(unittest.TestCase):
         page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8")
         for cell in v8_study.DUTY_CELLS:
             with self.subTest(cell=cell):
-                ages = " | ".join(v8_tables.number(fmean(self.rows[cell, arm, seed]["age/T"] for seed in v8_study.SEEDS))
+                ages = " | ".join(v8_tables.number(fmean(self.rows[cell, arm, seed]["age/T"] for seed in SEEDS))
                                   for arm in ("adaptive", "fixed-tdma", "fixed-tdma-gated"))
                 ratios = " | ".join("{:.3f} [{:.3f}, {:.3f}]".format(*self.ratio(cell, arm))
                                     for arm in ("fixed-tdma", "fixed-tdma-gated"))
