@@ -82,7 +82,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B12 | ERR-105 | A Beacon of an older session draws no DATA from a Client that knows the session. |
 | B1 | ERR-173 | At 1 % a healthy Client follows the Gateway pace and does not restart between Beacons. |
 | B4 | ERR-182, ERR-186 | Failed DATA reception counts as an unanswered poll. The SF responds after a sustained link change. |
-| B3, B1 | ERR-199 | A late receive start does not count as an unanswered poll. A Client tracks Beacon loss from the start of reception and within the profile pacing bound. |
+| B3, B1 | ERR-199, ERR-210 | A late receive start does not count as an unanswered poll, one just before the slot does. A Client tracks Beacon loss from the start of reception and within the profile pacing bound. |
 | B4 | ERR-197 | After a lasting link change, the SF recovers when measured thresholds differ from the model assumptions. |
 | B10 | ERR-181 | A Client reports an airtime deferral with its scheduled DATA identity. |
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
@@ -836,3 +836,25 @@ The model held the fixed calendar to the rule of the firmware, which waits for a
 Fix: `bc522be` lets both fixed calendars use the slot of the first accepted Beacon. The wire-v8 firmware arms still wait for the second one. The fourth study uses this correction.
 
 Check: `test_only_fixed_tdma_uses_the_first_v8_sync_slot`.
+
+## ERR-209 — A store that keeps refusing makes healthy Clients look unreachable
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8, third review.
+
+Since ERR-198 the Gateway expected a refused Client in the next frame. An unconfirmed Client gets no ACK and waits longer after each try, up to 16 frames. The Gateway counted these waits as unanswered due polls. After a Gateway start with a store that refused for 30 min, a host model of eight Clients without packet loss showed `LINK_LOST` in 48 of 120 frames, first after 6.5 min. With one Client the SF correction rose to +8 dB.
+
+Fix: `multiclient_link.cpp` sets the due time to the next frame only for a confirmed Client. For an unconfirmed one it uses the learned report rate.
+
+Check: `refusing_store_does_not_make_unconfirmed_clients_unreachable`, which failed before. One Beacon confirms at most six unconfirmed Clients, so others can wait another 16 frames after the store accepts.
+
+Remaining limit: a Client with a high learned rate that restarts while the store refuses can still look unreachable, because its learned rate makes the skipped polls due. In the same model a Client with a sample in each frame was unreachable in 20 of 60 frames, and its SF correction reached +8 dB.
+
+## ERR-210 — A receiver that opens just before the slot is logged as not heard
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 089, wire v8, third review.
+
+Since ERR-199 a packet that ends before a DATA slot clears the mark of a ready receiver, and only a later loop before the slot start set it again. If the receiver opened in time but the next loop ran after the slot start, a silent Client gave `not_heard`. The SF rule and the demand estimate then missed an unanswered poll.
+
+Fix: `multiclient_link.cpp` also sets the mark when the receive start succeeds, if the SF is that of the slot and the clock read afterwards is not past the slot start.
+
+Check: `rearm_just_before_the_slot_counts_without_another_loop`, which failed before. A receive start after the slot start still does not count. The delay on a board is NOT MEASURED.

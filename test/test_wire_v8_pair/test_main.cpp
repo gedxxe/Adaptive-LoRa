@@ -4,6 +4,7 @@
 #include "../support/link_pair.h"
 #include "../support/schedule_replay.h"
 #include "common/radio/radio_hardware.h"
+#include "app/health_report.h"
 #include "app/record_filter.h"
 
 using namespace adaptive_lora;
@@ -21,6 +22,7 @@ struct MulticlientLinkTestAccess {
     static uint64_t firstSlotStart(const MulticlientLink& link) { return link.slotStart_; }
     static uint64_t reference(const MulticlientLink& link) { return link.anchorStart_; }
     static void confirmAnchor(MulticlientLink& link) { link.confirmed_ = true; }
+    static const demand_schedule::Link& dataLink(const MulticlientLink& link, uint16_t position) { return link.peers_[position].link; }
     static bool spare(const MulticlientLink& link) { return link.spare_; }
 };
 }
@@ -221,6 +223,54 @@ void sink_refusal_never_acks_and_lost_ack_is_recovered() {
     TEST_ASSERT_EQUAL(int(PayloadResult::ACCEPTED), int(pair.client().port->result()));
 }
 
+// After a Gateway start no Client is confirmed. Each refusal doubles the wait of the Client.
+// These waits are neither a dead Client nor a weak link.
+void refusing_store_does_not_make_unconfirmed_clients_unreachable() {
+    constexpr unsigned kClients = 8, kRefusedFrames = 40;
+    constexpr uint64_t kReportUs = 300000000;
+    Sink sink{true};
+    LinkPair pair(kClients, Sink::deliver, &sink);
+    pair.snrDb = 5;
+    auto& gateway = *pair.gateway().link;
+    const float startBias = MulticlientLinkTestAccess::dataLink(gateway, 0).bias;
+    uint64_t next[kClients]{};
+    uint16_t number = 0;
+    const auto frame = [&] {
+        for (unsigned i = 0; i < kClients; ++i) {
+            if (pair.now < next[i]) continue;
+            next[i] = pair.now + kReportUs + (next[i] ? 0 : i * uint64_t(kAdaptivePeriodUs));
+            auto& client = pair.client(i);
+            if (!client.port->pending()) submit(client, ++number);
+            client.port->setNextSampleAt(next[i]);
+        }
+        pair.runFrames(1);
+        HealthInputs health;
+        health.gateway = health.hasLink = true;
+        health.registered = kClients;
+        health.link = gateway.telemetry();
+        TEST_ASSERT_EQUAL_UINT(0, health.link.unreachableClients);
+        TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(nodeState(health)));
+        for (uint16_t i = 0; i < kClients; ++i)
+            TEST_ASSERT_TRUE(MulticlientLinkTestAccess::dataLink(gateway, i).bias <= startBias);
+    };
+    for (unsigned i = 0; i < kRefusedFrames; ++i) frame();
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(3 * kClients, sink.calls);
+    TEST_ASSERT_EQUAL_UINT32(0, gateway.telemetry().accepted);
+    sink.refuse = false;
+    // An unconfirmed Client waits at most 16 frames. A Beacon confirms at most six of them,
+    // so the other two of a full round need a second wait.
+    const auto framesUntil = [&](auto done) {
+        unsigned frames = 0;
+        for (uint16_t i = 0; i < kClients; ++i)
+            while (!done(i) && frames < 60) { frame(); ++frames; }
+        return frames;
+    };
+    const auto stored = framesUntil([&](uint16_t i) { return MulticlientLinkTestAccess::demand(gateway)[i].delivered(); });
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(17, stored);
+    const auto confirmed = framesUntil([&](uint16_t i) { return pair.client(i).link->telemetry().accepted > 0; });
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(34, stored + confirmed);
+}
+
 void signed_old_beacon_pair_cannot_confirm_a_restarted_client() {
     Sink sink;
     LinkPair pair(1, Sink::deliver, &sink);
@@ -419,6 +469,33 @@ void late_rearm_after_an_early_packet_is_not_an_unanswered_poll() {
         for (const auto at : {seen, seen + 2000, close}) {
             host_clock::set(at);
             gateway.link->update(at, at == seen ? crc : RadioEvent{});
+        }
+        TEST_ASSERT_EQUAL_UINT(late ? 0 : 1, MulticlientLinkTestAccess::demand(*gateway.link)[0].unanswered);
+    }
+}
+
+// The receiver opens again before the slot starts, but the next loop runs after the start.
+// The Gateway listened, so the poll counts. A receiver that opened after the start does not.
+void rearm_just_before_the_slot_counts_without_another_loop() {
+    for (const bool late : {false, true}) {
+        LinkPair pair(1, nullptr, nullptr);
+        const auto start = runToBeacon(pair);
+        pair.runUntil(start + 700000);
+        auto& gateway = pair.gateway();
+        const auto slot = MulticlientLinkTestAccess::firstSlotStart(*gateway.link);
+        const auto close = MulticlientLinkTestAccess::firstSlotClose(*gateway.link);
+        pair.runUntil(slot - 10000);
+        TEST_ASSERT_TRUE(gateway.radio.receiving());
+        auto crc = gateway.radio.error(RadioEventType::CRC_ERROR, radio_status::crcMismatch);
+        crc.hasCompletionTime = true;
+        crc.completionUs = slot - 10000;
+        // Late: the loop began before the slot, but the clock has passed its start at the rearm.
+        host_clock::set(late ? slot + 1 : slot - 5000);
+        gateway.link->update(slot - 6000, crc);
+        TEST_ASSERT_TRUE(gateway.radio.receiving());
+        for (const auto at : {slot + 1000, close}) {
+            host_clock::set(at);
+            gateway.link->update(at, {});
         }
         TEST_ASSERT_EQUAL_UINT(late ? 0 : 1, MulticlientLinkTestAccess::demand(*gateway.link)[0].unanswered);
     }
@@ -725,6 +802,8 @@ int main() {
     RUN_TEST(unusable_packets_count_as_unanswered_polls);
     RUN_TEST(lost_beacons_do_not_stretch_the_loss_deadline);
     RUN_TEST(beacons_are_not_missing_before_the_radio_has_listened);
+    RUN_TEST(refusing_store_does_not_make_unconfirmed_clients_unreachable);
+    RUN_TEST(rearm_just_before_the_slot_counts_without_another_loop);
     RUN_TEST(late_rearm_after_an_early_packet_is_not_an_unanswered_poll);
     RUN_TEST(beacon_reference_tracks_drift_but_not_launch_jitter);
     RUN_TEST(beacon_order_survives_losing_the_radio_anchor);

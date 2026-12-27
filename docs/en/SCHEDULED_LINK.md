@@ -207,7 +207,9 @@ tier above zero got a slot.
 Two consecutive due misses raise the next slot by one SF, up to SF10.
 A silent or never-heard Client uses its last SF, with SF10 at every third
 probe. Authenticated DATA counts as an answer even if the application refuses
-the record. A refusal leaves the ACK bit clear and makes the Client due in the next frame.
+the record. A refusal leaves the ACK bit clear and makes a confirmed Client due in the next frame.
+An unconfirmed Client waits longer after each try without an ACK, up to 16 frames. After
+its refusal the Gateway therefore uses the learned report rate and not a due time.
 
 ## Integration
 

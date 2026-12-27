@@ -792,10 +792,13 @@ void repeat_of_an_accepted_record_is_not_a_stored_record() {
     answer(SinkResult::REFUSED, 18, 40001, "fresh=0,");
     answer(SinkResult::ACCEPTED, 18, 40002, "fresh=1,stream=18,record=40002");
     answer(SinkResult::DUPLICATE, 18, 40001, "fresh=0,");
+    // An open refusal stands only for its own number.
+    answer(SinkResult::REFUSED, 18, 40003, "fresh=0,");
+    answer(SinkResult::DUPLICATE, 18, 40002, "fresh=0,");
     gateway.type("health\n");
     gateway.loops(80);
-    TEST_ASSERT_TRUE_MESSAGE(gateway.logged("app_accepted=4,app_persisted=1,app_refused=2,"), Serial.output.c_str());
-    TEST_ASSERT_TRUE(gateway.logged("record_duplicates=2,"));
+    TEST_ASSERT_TRUE_MESSAGE(gateway.logged("app_accepted=4,app_persisted=1,app_refused=3,"), Serial.output.c_str());
+    TEST_ASSERT_TRUE(gateway.logged("record_duplicates=3,"));
 }
 
 // A record with a value outside the board or protocol limits, or from a
