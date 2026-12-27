@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The tables of the report and of both READMEs hold the numbers of the archived runs."""
+import io
 import json
 from pathlib import Path
 import re
+import tempfile
 import unittest
 
-from tools import v8_tables
+from tools import v8_study, v8_tables
 
 ROOT = Path(__file__).resolve().parents[1]
 README_ROWS = ("16-on", "128-on", "64-half", "64-poisson", "16-duty-on", "128-duty-on")
@@ -55,12 +57,37 @@ class V8TablesTest(unittest.TestCase):
                 ("V8-H2-fixed-TDMA", ("H2", "64-poisson"), "{0:.3f} [{1:.3f}, {2:.3f}]"),
                 ("V8-H3-ALOHA", ("H3", "64-walk"), "{0:.2f} [{1:.2f}, {2:.2f}]")):
             self.assertIn(pattern.format(*self.ratios[key]), claims[claim]["scope"])
-        ratios = {cell: values[0] for (family, cell), values in self.ratios.items() if family == "H1"}
+        ratios = {}
+        for (family, comparison), values in self.ratios.items():
+            if family == "H1":
+                cell = comparison.split("/", 1)[0]
+                ratios[cell] = min(ratios.get(cell, values[0]), values[0])
         small = [v for cell, v in ratios.items() if cell.startswith("16-")]
         large = [v for cell, v in ratios.items() if not cell.startswith("16-")]
         self.assertIn(f"Ratio {min(small):.2f} to {max(small):.1f} with 16 Clients and {min(large):.2f} to {max(large):.1f} with",
                       claims["V8-H1-earlier-format"]["scope"])
         self.assertIn(f"bound is at least 3 in {self.at_least_three}.", claims["V8-H1-earlier-format"]["scope"])
+
+    def test_third_study_report_and_tables(self):
+        seeds = v8_study.TEST_SEEDS
+        arms = v8_study.study_arms()
+        values = {"v7-rotation": 5, "v7-freshness": 4, "no-pacing": 2}
+        rows = {(cell, arm, seed): dict.fromkeys(v8_study.FIELDS, values.get(arm, 1))
+                for cell, arm in arms for seed in seeds}
+        report = io.StringIO()
+        v8_study.write_report(report, Path(__file__), rows, seeds, 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.txt"
+            path.write_text(report.getvalue(), encoding="utf-8")
+            verdicts, ratios, at_least_three = v8_tables.read_report(path)
+        self.assertEqual(verdicts["H1"], (52, 52))
+        self.assertEqual(ratios["H1", "16-on/v7-rotation"], (5, 5, 5))
+        self.assertEqual(ratios["H1", "16-on/v7-freshness"], (4, 4, 4))
+        self.assertEqual(at_least_three, 26)
+        lines = list(v8_tables.tables(rows))
+        self.assertTrue(any("16, all on | 1.00 | 1.00 | 1.00 | 4.00 | 4.00" in line for line in lines))
+        self.assertTrue(any("Fixed TDMA, Beacon-gated" in line for line in lines))
+        self.assertTrue(any("All 26 scenarios, pooled ratio" in line for line in lines))
 
     def test_longest_waits_of_the_bound_claim(self):
         plan = json.loads((ROOT / "tools/experiments/claims.json").read_text(encoding="utf-8"))
