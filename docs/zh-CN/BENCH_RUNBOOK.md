@@ -553,7 +553,7 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 - 网关复位后，后一个样本属于新的网关会话；客户端复位后，它属于新的客户端启动；
 - `reset-gateway` 和 `reset-both` 的采集中有两个网关会话，`reset-client` 中有一个。
 
-评分工具按捕获时钟上的网关 Beacon 时间戳计算符合条件的时隙。对于 `reset-client`，从客户端 BOOT 时间戳加上所选配置的重启等待时间起算。`ID_920_923` 为 3656.25 s，无占空比窗口的配置为零。其他复位场景从对应的 BOOT 时间戳起算。
+评分工具按采集时钟上的网关 Beacon 时间戳计算符合条件的时隙。对于 `reset-client`，从客户端 BOOT 时间戳加上所选配置的重启等待时间起算。`ID_920_923` 为 3656.25 s，无占空比窗口的配置为零。其他复位场景从对应的 BOOT 时间戳起算。
 
 工具对每项输出 PASS、FAIL、BLOCKED 或 NOT MEASURED。退出码 0 表示没有失败项，1 表示有 FAIL 或 BLOCKED，
 2 表示无法读取文件。没有仪器文件时，

@@ -1,6 +1,6 @@
 # 配置
 
-[首页](../../README.zh-CN.md) · [烧录与现场测试](BENCH_RUNBOOK.md) · [协议](SCHEDULED_LINK.md) · [区域射频配置](RF_PROFILES.md) · [保证矩阵（英文）](../en/ASSURANCE.md) · [English](../en/CONFIGURATION.md)
+[首页](../../README.zh-CN.md) · [安装与现场测试](BENCH_RUNBOOK.md) · [协议](SCHEDULED_LINK.md) · [区域射频配置](RF_PROFILES.md) · [保证矩阵（英文）](../en/ASSURANCE.md) · [English](../en/CONFIGURATION.md)
 
 本页列出每项设置、保存它的记录以及[编译选项](#build-options)。固件在启动时、射频启动之前校验已配置的设置。
 值超出范围、记录损坏、记录的 schema 版本高于固件支持的版本，或记录不满足其[区域射频配置](RF_PROFILES.md)时，
@@ -17,7 +17,7 @@
 | 编译选项 | 随选项构建 | [编译选项](#build-options) | 调度器、固定 SF 基线、默认负载、主循环看门狗 |
 | 配置期设置 | 离线写入后重启 | `alora_nvs`：角色记录 `alora_v7cfg/device`、凭据记录 `alora_sec/v7` | [站点和网络设置](#provisioned-settings)、密钥 |
 | 会话顺序 | 网关每次开始会话时，以及客户端确认更新的会话时 | `alora_nvs`：`alora_ses/gateway`、`alora_ses/floor`，各 4 B | 网关最近的会话号，客户端确认过的最高会话号。记录缺失时读为 0，客户端记录不可读时也读为 0。网关记录不可读时不开始会话。NVS 镜像会替换这两条记录（ADR-071）。[恢复会话](OPERATIONS.md#recover-a-gateway-session) |
-| 协商 | 在每个已发帧的签名 Beacon 中 | 空口 v8 | 帧周期、名单中每个位置的字节上限、DATA SF |
+| 协商 | 在每个已发帧的签名 Beacon 中 | 空口 v8 | 帧周期、登记表中每个位置的字节上限、DATA SF |
 | 客户端启动号 | 首次发射前及失去同步时 | `alora_ses/boot_v8` | 高 20 位存于闪存，低 12 位留在 RAM。存储记录为 8 B，含高位计数及其反码。[启动号](../en/THREAT_MODEL.md#cryptographic-design) |
 | 交付模式 | 执行 `delivery on` 或 `delivery off` 后重启 | `alora_fifo` 闪存分区 | [交付模式](#delivery-mode) |
 | 运行期 | 运行中 | 串口控制台 | `help`、`status`、`health`、`probe`、`reboot`、暂存的修改。射频运行时任何设置都不改变。 |
@@ -56,10 +56,10 @@
 
 | 错误 | 含义 |
 |---|---|
-| `nvs_missing_or_unreadable`、`nvs_missing_or_length`、`nvs_read_failed` | 没有角色记录，例如新板卡；记录不是 24 B（架构 1）、32 B（架构 2）或 36 B（架构 3）；读取失败 |
+| `nvs_missing_or_unreadable`、`nvs_missing_or_length`、`nvs_read_failed` | 没有角色记录，例如新板卡；记录不是 24 B（schema 1）、32 B（schema 2）或 36 B（schema 3）；读取失败 |
 | `config_corrupt` | 魔数、校验和、保留字节或射频标志错误 |
-| `unsupported_schema` | 架构与记录长度不符，或高于 3 |
-| `rf_profile_missing` | 记录有效但没有区域配置，例如所有架构 1 或 2 的记录 |
+| `unsupported_schema` | schema 与记录长度不符，或高于 3 |
+| `rf_profile_missing` | 记录有效但没有区域配置，例如所有 schema 1 或 2 的记录 |
 | 其他 `rf_*` 原因、`invalid_antenna_gain`、`invalid_feeder_loss` | 记录在本板卡上不满足其区域配置。[检查](RF_PROFILES.md#checks-before-the-radio-starts) |
 | `schedule_gateway_frame_exceeds_access_rule`、`schedule_client_frame_exceeds_access_rule` | 准入检查所用的报文加 2 秒看门狗预留，超过配置允许的发射时间。[调度可行性](RF_PROFILES.md#schedule-feasibility) |
 | `invalid_role`、`invalid_network_id`、`invalid_node_id`、`invalid_gateway_id`、`invalid_hello_interval`、`invalid_frequency`、`invalid_tx_power`、`invalid_payload_ceiling`、`invalid_workload` | 字段超出范围 |
@@ -77,12 +77,12 @@
 
 ## 角色记录格式
 
-架构 3 为 36 B，小端序：
+schema 3 为 36 B，小端序：
 
 | 偏移 | 长度 | 字段 |
 |---:|---:|---|
 | 0 | 4 | 魔数 `0x4344464D` |
-| 4 | 2 | 架构，3 |
+| 4 | 2 | schema，3 |
 | 6 | 1 | 角色：1 网关，2 客户端 |
 | 7 | 1 | 负载类型：0 应用，1 合成 |
 | 8 | 2 | 网络 ID |
@@ -100,10 +100,10 @@
 | 30 | 2 | 馈线损耗，0.1 dB |
 | 32 | 4 | 第 0–31 字节的 FNV-1a 校验和 |
 
-固件仍可读取两种旧架构。架构 2 为 32 B：偏移 24 及之前的字段相同，偏移 15 和 25–27 为保留字节，校验和位于偏移 28。
-架构 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保留字节，校验和位于偏移 20。
+固件仍可读取两种旧 schema。schema 2 为 32 B：偏移 24 及之前的字段相同，偏移 15 和 25–27 为保留字节，校验和位于偏移 28。
+schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保留字节，校验和位于偏移 20。
 两者都没有区域配置，因此板卡报告 `rf_profile_missing` 并停留在配置模式，控制台暂存旧字段。
-固件启动时从不改写记录。`config save` 和配置工具写入架构 3。
+固件启动时从不改写记录。`config save` 和配置工具写入 schema 3。
 [为旧记录添加区域射频配置](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
 
 校验和检测意外损坏。每次保存都会回读记录并逐字节比较。
@@ -145,7 +145,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 ```
 
 `sf_policy` 在客户端为 `gateway_slot`，在网关为 `DATA_SNR` 或 `FIXED_SF`，错误使射频保持关闭时为 `inactive`。
-`STATUS` 报告版本、`protocol=8` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=5`、凭据代、会话和会话下界。
+`STATUS` 报告版本、`protocol=8` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=5`、凭据代次、会话和会话下界。
 网关的 `SCHEDULE_CONFIG` 另外给出 `period_us=15000000`、`max_group=32`、`registered_count`、`scheduler` 和最长报文的空口时间。
 `AIRTIME` 的说明见[空口时间核算](RF_PROFILES.md#airtime-accounting)。
 
@@ -160,7 +160,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 修改在离线状态下进行，重启后生效。
 
 1. **网络。** 用 `tools/secure_provision.py` 生成新记录，用 `tools/install_secure_nvs.py` 安装，
-   步骤见[烧录指南](BENCH_RUNBOOK.md#provision-a-new-network)。修改频率、发射功率、载荷上限或区域配置时，
+   步骤见[安装与现场测试](BENCH_RUNBOOK.md#provision-a-new-network)。修改频率、发射功率、载荷上限或区域配置时，
    每块活动板卡都需要新的凭据代次。对已经运行过的网络，请按
    [更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作，该步骤同时延续会话号。
 2. **单块板卡。** 在配置模式下，`config set <键> <值>` 暂存修改，`config show` 显示修改，
@@ -267,7 +267,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_ROTATION` | `0`、`1` | `0` | 网关的[时隙选择](SCHEDULED_LINK.md#slot-selection)：`0` 自适应模式，`1` 轮换模式。`heltec_rotation` 构建会设置它。 | `scheduler=adaptive` 或 `rotation` |
 | `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | 定义即启用 | 关 | 所有 DATA 时隙使用 SF7，作为基线 | `sf_policy=FIXED_SF` |
-| `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为架构 1 记录和控制台暂存的默认负载类型。架构 2 或 3 记录中的负载类型优先。 | `workload=application`、`auto_sample=0` |
+| `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为 schema 1 记录和控制台暂存的默认负载类型。schema 2 或 3 记录中的负载类型优先。 | `workload=application`、`auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
 关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的时隙。
@@ -275,7 +275,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 
 <a name="duty-cycle-pricing"></a>
 
-存在发射时间限额时，两种模式都会[拉开 Beacon 间隔](RF_PROFILES.md#beacon-pacing)。
+存在发射时间限额时，两种模式都遵循 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)。
 
 <a name="build-an-option-image"></a>
 
