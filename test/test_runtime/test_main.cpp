@@ -629,6 +629,175 @@ void radio_supervisor_waits_for_the_observed_beacon_pace() {
     TEST_ASSERT_EQUAL_UINT(2, client.radio.count(HardwareCall::BEGIN));
 }
 
+// Feeds signed Beacons to a Client of the 1 % profile and returns the end of the last one.
+uint64_t feedBeacons(Device& client, std::initializer_list<uint32_t> frames) {
+    auto config = role(DeviceRole::CLIENT, 2);
+    config.rf.frequencyKhz = 921500;
+    config.rf.txPowerDbm = 14;
+    config.site = {regulatory::ProfileId::ID_920_923, 1, 20, 0, true};
+    client.nvs.provision(config);
+    client.runtime.setup();
+    client.runtime.loop();
+    config.role = DeviceRole::GATEWAY;
+    config.nodeId = 1;
+    soak::Credentials credentials(config, 8);
+    SecureLink gateway;
+    TEST_ASSERT_NULL(gateway.load(credentials, config, soak::soakEntropy));
+    const auto session = gateway.newBoot(0);
+    uint64_t at = 0;
+    for (const auto frame : frames) {
+        TEST_ASSERT_TRUE(gateway.sealBeacon({session, frame}, beacon_frame::Beacon{}, client.radio.rxBytes, client.radio.packetLength));
+        const auto end = uint64_t(frame) * kAdaptivePeriodUs + airAtSf(client.radio.packetLength, kControlSf);
+        for (; at < end; at += 1000000) {
+            host_clock::set(at);
+            client.runtime.loop();
+        }
+        at = end;
+        host_clock::set(at);
+        client.radio.signal(radio_irq::rxDone);
+        client.runtime.loop();
+        client.radio.signal(0, false);
+        TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(client.runtime.nodeState()));
+    }
+    client.loops(70);
+    return at;
+}
+
+// The airtime account can defer one Beacon of a healthy Gateway: 210 s at a
+// pace of 75 s and 300 s at 120 s in the model.
+void radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace() {
+    for (const bool slow : {false, true}) {
+        Device client;
+        if (slow) feedBeacons(client, {1, 9, 29, 49, 57});
+        else feedBeacons(client, {1, 6, 20, 25, 39});
+        TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+    }
+    Device client;
+    const auto last = feedBeacons(client, {1, 6, 16});  // One lost Beacon looks like a pace of 150 s.
+    constexpr uint64_t limit = 3 * 135000000ull;
+    host_clock::set(last + limit);
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+    host_clock::set(last + limit + 1);
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(2, client.radio.count(HardwareCall::BEGIN));
+}
+
+// Answers the Beacon on air with one record in slot 0 and runs to the next Beacon.
+void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t number, uint32_t stream = 17) {
+    const auto start = uint64_t(esp_timer_get_time());
+    auto& radio = gateway.radio;
+    BeaconIdentity identity;
+    beacon_frame::Beacon beacon;
+    uint8_t epoch[secure::epochBytes];
+    TEST_ASSERT_TRUE(client.inspectBeacon(radio.txBytes, radio.txLength, identity, beacon));
+    TEST_ASSERT_TRUE(client.verifyBeacon(radio.txBytes, radio.txLength, epoch));
+    client.acceptEpoch(epoch);
+    TEST_ASSERT_EQUAL_UINT8(1, beacon.n);
+    const auto run = [&](uint64_t from, uint64_t until) {
+        const auto sent = radio.count(HardwareCall::START_TX);
+        for (auto t = from; t < until && radio.count(HardwareCall::START_TX) == sent; t += 2000) {
+            host_clock::set(t);
+            gateway.runtime.loop();
+        }
+    };
+    const auto event = [&](uint32_t flag, uint64_t at) {
+        host_clock::set(at);
+        radio.signal(flag);
+        radio.irqTimeValid = true;
+        radio.irqTimeUs = at;
+        gateway.runtime.loop();
+        radio.signal(0, false);
+    };
+    const auto end = start + airAtSf(radio.txLength, kControlSf);
+    event(radio_irq::txDone, end);
+    const auto slot = end + beacon_frame::kVerifyGapUs;
+    run(end + 2000, slot + 1000);
+    uint8_t record[kRecordHeaderBytes + 1]{};
+    put32(record, stream);
+    put16(record + 4, number);
+    const DataIdentity data{identity, boot, 2, 0, beacon.entries[0].sf, sizeof(record), 200, true};
+    TEST_ASSERT_TRUE(client.sealData(data, record, radio.rxBytes, radio.packetLength));
+    const auto received = slot + beacon_frame::dataAir(sizeof(record), data.sf);
+    event(radio_irq::rxDone, received);
+    run(received + 2000, start + 2 * uint64_t(kAdaptivePeriodUs));
+}
+
+// A slow store refuses a record, commits it outside the callback and answers its repeat with DUPLICATE.
+void deferred_store_counts_a_record_once_and_polls_for_it_again() {
+    unsigned calls = 0;
+    RecordSink sink(1, [](void* count, const PayloadDelivery&) {
+        return ++*static_cast<unsigned*>(count) % 2 ? SinkResult::REFUSED : SinkResult::DUPLICATE;
+    }, &calls);
+    host_clock::set(0);
+    Device gateway;
+    gateway.nvs.provision(role(DeviceRole::GATEWAY, 1), 1);
+    gateway.runtime.attachRecordSink(sink);
+    gateway.runtime.setup();
+    runToFirstBeacon(gateway);
+    const auto config = role(DeviceRole::CLIENT, 2);
+    soak::Credentials credentials(config, 1);
+    SecureLink client;
+    TEST_ASSERT_NULL(client.load(credentials, config, soak::soakEntropy));
+    const auto boot = client.newBoot(0);
+    const auto answer = [&](uint16_t number, const char* slot) {
+        Serial.output.clear();
+        gateway.radio.resetTrace();
+        answerBeacon(gateway, client, boot, number);
+        TEST_ASSERT_TRUE_MESSAGE(gateway.logged(slot), Serial.output.c_str());
+    };
+    answer(5, "next=1,");  // Refused: the record is due again in the next frame.
+    answer(5, "fresh=1,stream=17,record=5");
+    answer(5, "fresh=0,");  // The ACK was lost. The filter knows the record.
+    answer(7, "next=1,");
+    answer(7, "fresh=1,stream=17,record=7");
+    TEST_ASSERT_EQUAL_UINT(4, calls);
+    gateway.type("health\n");
+    gateway.loops(80);
+    TEST_ASSERT_TRUE(gateway.logged("app_accepted=2,app_persisted=2,app_refused=2,"));
+    TEST_ASSERT_TRUE(gateway.logged("record_duplicates=1,"));
+}
+
+// Only a refused record can be stored later. A repeat that the filter answers was counted before,
+// also when it belongs to the previous stream.
+void repeat_of_an_accepted_record_is_not_a_stored_record() {
+    SinkResult result = SinkResult::ACCEPTED;
+    RecordSink sink(1, [](void* value, const PayloadDelivery&) { return *static_cast<SinkResult*>(value); }, &result);
+    host_clock::set(0);
+    Device gateway;
+    gateway.nvs.provision(role(DeviceRole::GATEWAY, 1), 1);
+    gateway.runtime.attachRecordSink(sink);
+    gateway.runtime.setup();
+    runToFirstBeacon(gateway);
+    const auto config = role(DeviceRole::CLIENT, 2);
+    soak::Credentials credentials(config, 1);
+    SecureLink client;
+    TEST_ASSERT_NULL(client.load(credentials, config, soak::soakEntropy));
+    const auto boot = client.newBoot(0);
+    const auto answer = [&](SinkResult next, uint32_t stream, uint16_t number, const char* slot) {
+        result = next;
+        Serial.output.clear();
+        gateway.radio.resetTrace();
+        answerBeacon(gateway, client, boot, number, stream);
+        TEST_ASSERT_TRUE_MESSAGE(gateway.logged(slot), Serial.output.c_str());
+    };
+    answer(SinkResult::ACCEPTED, 17, 0, "fresh=1,stream=17,record=0");
+    answer(SinkResult::ACCEPTED, 18, 0, "fresh=1,stream=18,record=0");
+    answer(SinkResult::ACCEPTED, 17, 0, "fresh=0,");
+    TEST_ASSERT_EQUAL_UINT32(0, sink.counters().persisted);
+    // The queue may skip more than half of the record numbers. The identity still matches.
+    answer(SinkResult::REFUSED, 18, 40000, "fresh=0,");
+    answer(SinkResult::DUPLICATE, 18, 40000, "fresh=1,stream=18,record=40000");
+    // A refused record that a newer one replaced is no evidence for another record.
+    answer(SinkResult::REFUSED, 18, 40001, "fresh=0,");
+    answer(SinkResult::ACCEPTED, 18, 40002, "fresh=1,stream=18,record=40002");
+    answer(SinkResult::DUPLICATE, 18, 40001, "fresh=0,");
+    gateway.type("health\n");
+    gateway.loops(80);
+    TEST_ASSERT_TRUE_MESSAGE(gateway.logged("app_accepted=4,app_persisted=1,app_refused=2,"), Serial.output.c_str());
+    TEST_ASSERT_TRUE(gateway.logged("record_duplicates=2,"));
+}
+
 // A record with a value outside the board or protocol limits, or from a
 // newer schema, keeps the radio off and the board in provisioning.
 void invalid_or_newer_records_fail_closed() {
@@ -870,6 +1039,9 @@ int main() {
     RUN_TEST(schema_1_and_2_records_keep_the_radio_off_until_reprovisioned);
     RUN_TEST(duty_cycle_profile_defers_the_first_beacon_after_a_reset);
     RUN_TEST(radio_supervisor_waits_for_the_observed_beacon_pace);
+    RUN_TEST(radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace);
+    RUN_TEST(deferred_store_counts_a_record_once_and_polls_for_it_again);
+    RUN_TEST(repeat_of_an_accepted_record_is_not_a_stored_record);
     RUN_TEST(invalid_or_newer_records_fail_closed);
     RUN_TEST(client_workload_and_payload_ceiling_follow_the_record);
     RUN_TEST(config_save_in_provisioning_verifies_and_waits_for_reboot);

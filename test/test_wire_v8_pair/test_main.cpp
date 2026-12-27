@@ -18,6 +18,7 @@ struct MulticlientLinkTestAccess {
         const auto& entry = link.beacon_.entries[0];
         return link.slotStart_ + bf::dataAir(entry.ceiling, entry.sf) + kLaunchUs;
     }
+    static uint64_t firstSlotStart(const MulticlientLink& link) { return link.slotStart_; }
     static uint64_t reference(const MulticlientLink& link) { return link.anchorStart_; }
     static void confirmAnchor(MulticlientLink& link) { link.confirmed_ = true; }
     static bool spare(const MulticlientLink& link) { return link.spare_; }
@@ -88,6 +89,44 @@ void search_and_display_follow_an_observed_beacon_pace() {
         TEST_ASSERT_TRUE(link.safeToRefreshDisplay(second + kAdaptivePeriodUs + 3000000, 1000));
         TEST_ASSERT_FALSE(link.safeToRefreshDisplay(second + 2 * kAdaptivePeriodUs - 1000, 1000));
     }
+}
+
+// A lost Beacon makes the Gateway look slower than it is.
+void lost_beacons_do_not_stretch_the_loss_deadline() {
+    auto limited = attenuatedSite();
+    limited.profile = regulatory::ProfileId::ID_920_923;
+    limited.revision = regulatory::find(limited.profile)->revision;
+    constexpr uint64_t start = kAdaptivePeriodUs, floor = 8 * uint64_t(kAdaptivePeriodUs);
+    constexpr uint64_t air = bf::beaconAir(0, 0, 0);
+    for (const auto site : {attenuatedSite(), limited}) {
+        const bool limitedPace = site.profile == limited.profile;
+        BeaconClock clock(site);
+        auto& link = *clock.pair.client().link;
+        const uint32_t pace = limitedPace ? 5 : 1;
+        clock.deliver(1, start);
+        clock.deliver(1 + pace, start + pace * uint64_t(kAdaptivePeriodUs));
+        const uint64_t last = start + (41 + pace) * uint64_t(kAdaptivePeriodUs);
+        clock.deliver(42 + pace, last);
+        TEST_ASSERT_EQUAL_UINT32(42 + pace, link.telemetry().frame);
+        const uint64_t longest = (limitedPace ? 9 : 1) * uint64_t(kAdaptivePeriodUs);
+        const auto lost = std::max(floor, 3 * longest);
+        TEST_ASSERT_FALSE(link.searchingForBeacon(last + air + 2 * longest));
+        TEST_ASSERT_TRUE(link.searchingForBeacon(last + air + 2 * longest + 1));
+        TEST_ASSERT_FALSE(link.beaconsMissing(last + air + lost, 3, floor));
+        TEST_ASSERT_TRUE(link.beaconsMissing(last + air + lost + 1, 3, floor));
+    }
+}
+
+void beacons_are_not_missing_before_the_radio_has_listened() {
+    LinkPair pair(1, nullptr, nullptr);
+    auto& link = *pair.client().link;
+    constexpr uint64_t released = 240000000, floor = 120000000;
+    TEST_ASSERT_FALSE(link.beaconsMissing(released, 3, floor));
+    TEST_ASSERT_TRUE(link.searchingForBeacon(released));
+    host_clock::set(released);
+    link.update(released, {});
+    TEST_ASSERT_FALSE(link.beaconsMissing(released + floor, 3, floor));
+    TEST_ASSERT_TRUE(link.beaconsMissing(released + floor + 1, 3, floor));
 }
 
 void beacon_reference_tracks_drift_but_not_launch_jitter() {
@@ -359,6 +398,30 @@ void crc_failure_counts_as_an_unanswered_poll() {
     const RadioEvent crc{RadioEventType::CRC_ERROR, radio_status::crcMismatch};
     TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(crc, 20000));
     TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(crc));
+}
+
+// A packet that ends 10 ms before the slot closes the receiver. The poll counts
+// only if the loop arms the receiver again before the slot starts.
+void late_rearm_after_an_early_packet_is_not_an_unanswered_poll() {
+    for (const bool late : {false, true}) {
+        LinkPair pair(1, nullptr, nullptr);
+        const auto start = runToBeacon(pair);
+        pair.runUntil(start + 700000);
+        auto& gateway = pair.gateway();
+        const auto slot = MulticlientLinkTestAccess::firstSlotStart(*gateway.link);
+        const auto close = MulticlientLinkTestAccess::firstSlotClose(*gateway.link);
+        pair.runUntil(slot - 10000);
+        TEST_ASSERT_TRUE(gateway.radio.receiving());
+        auto crc = gateway.radio.error(RadioEventType::CRC_ERROR, radio_status::crcMismatch);
+        crc.hasCompletionTime = true;
+        crc.completionUs = slot - 10000;
+        const auto seen = late ? slot + 100000 : slot - 6000;
+        for (const auto at : {seen, seen + 2000, close}) {
+            host_clock::set(at);
+            gateway.link->update(at, at == seen ? crc : RadioEvent{});
+        }
+        TEST_ASSERT_EQUAL_UINT(late ? 0 : 1, MulticlientLinkTestAccess::demand(*gateway.link)[0].unanswered);
+    }
 }
 
 void unusable_packets_count_as_unanswered_polls() {
@@ -660,6 +723,9 @@ int main() {
     RUN_TEST(search_and_display_follow_an_observed_beacon_pace);
     RUN_TEST(crc_failure_counts_as_an_unanswered_poll);
     RUN_TEST(unusable_packets_count_as_unanswered_polls);
+    RUN_TEST(lost_beacons_do_not_stretch_the_loss_deadline);
+    RUN_TEST(beacons_are_not_missing_before_the_radio_has_listened);
+    RUN_TEST(late_rearm_after_an_early_packet_is_not_an_unanswered_poll);
     RUN_TEST(beacon_reference_tracks_drift_but_not_launch_jitter);
     RUN_TEST(beacon_order_survives_losing_the_radio_anchor);
     RUN_TEST(nearby_session_change_requires_a_confirmed_anchor_to_wait);

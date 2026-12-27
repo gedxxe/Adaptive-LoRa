@@ -50,8 +50,9 @@
   \Line{1}{$a_i\gets0$}
   \Line{1}{\If authentic DATA of $i$ arrives in its slot\Then}
   \Line{2}{record an answer; update $d_i,s_i$ (Algorithm 3); store $\eta_i\gets k+\nu$ if $1\le\nu<255$, else clear it}
-  \Line{2}{\If the application accepts a new record\Then$a_i\gets1$; update $\hat\lambda_i$ and the receipt frame}
+  \Line{2}{\If the application accepts a new record or has stored it since a refusal\Then$a_i\gets1$; update $\hat\lambda_i$ and the receipt frame}
   \Line{2}{\Elif the application recognizes a repeat\Then$a_i\gets1$}
+  \Line{2}{\Else$\eta_i\gets k+1$\quad(\textit{the refused record still waits})}
   \Line{1}{\Elif the receiver was ready and a sample was due\Then count a miss}
 \end{algorithm}
 
@@ -76,7 +77,7 @@
   \Step{$\delta^{+}=0.45$ dB if frame $k$ gave a slot to every Client with a due sample, else $0.1$ dB}
   \Line{0}{\If DATA arrived\Then}
   \Line{1}{$\bar y_i\gets\bar y_i+\alpha\,(y-\bar y_i)$}
-  \Line{1}{\If the boot number did not change\Und$M_i\le2$\Then$b_i\gets b_i+\delta^{+}M_i$\quad(\textit{due misses})}
+  \Line{1}{\If the boot number did not change\Then$b_i\gets b_i+\delta^{+}\min(M_i,2)$\quad(\textit{due misses})}
   \Line{1}{$b_i\gets\clip_{[-4,\,+8]\,\mathrm{dB}}(b_i-\delta^{-}),\quad M_i\gets0$}
   \Line{1}{$\hat s_i\gets$ lowest SF $\sigma$ with $\bar y_i-b_i\ge\Gamma_\sigma+h\,\mathbf 1[\sigma<s]$, else 10}
   \Line{0}{\If the Client is silent or was never heard\Then}

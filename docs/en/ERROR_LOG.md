@@ -707,6 +707,38 @@ Fix: `8a4a3f8` reports wire-v8 capacities and load.
 
 Check: `test_report_has_limits_sources_and_offered_load_for_every_profile`.
 
+## ERR-197 — A Client stays at a too low SF when the assumed thresholds are wrong
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v8, second review.
+
+The SF rule ignored a run of more than two unanswered polls. After a good link had lowered the correction to minus 4 dB, a lasting drop could need two SFs more than the rule chose. SF7 and SF8 then failed twice each, SF9 answered, and nothing counted. With real thresholds 2 and 4 dB above the assumed ones, 17 and 25 of 32 Clients stayed above 60 % loss in a model at the 1 % limit. ERR-186 had been checked with exact thresholds only.
+
+Fix: `b11cdcd` counts a longer run as two unanswered polls. The model then shows no such Client for errors of minus 4 to plus 4 dB. The bound of minus 4 dB stays, because minus 8 dB raised the age by 4 % with drifting links.
+
+Check: `link_recovers_from_a_drop_with_wrong_thresholds`. Real thresholds are NOT MEASURED.
+
+## ERR-198 — A store that refuses first bypasses the schedule and the counters
+
+Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8, second review.
+
+The guide lets a slow application return `REFUSED`, commit the record, and return `DUPLICATE` for its repeat. After the refusal the Gateway waited for the next sample time, although the record still waited. It did not count the `DUPLICATE` as a sample, so the Client kept the initial report rate and an age since the start, and `app_accepted` and `app_persisted` stayed 0.
+
+Fix: `d7e2445` makes a refused Client due in the next frame. The first `DUPLICATE` of a record that the Gateway had not counted updates age and rate and counts as accepted and stored. Later repeats count as `record_duplicates`.
+
+Correction 2026-12-27: `d7e2445` found an uncounted record by its stream and number. A repeat from the previous stream, which the RAM filter answers, then counted as stored without a write, and a refused record 32,768 or more ahead stayed uncounted. The Gateway now keeps the identity of the last refused record of each Client. Only a `DUPLICATE` for that identity counts as accepted and stored.
+
+Check: `deferred_store_counts_a_record_once_and_polls_for_it_again`, `repeat_of_an_accepted_record_is_not_a_stored_record` and `duplicate_sink_result_acknowledges_data`.
+
+## ERR-199 — The link misjudges the time without reception
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 089, wire v8, second review.
+
+Three cases. A Client took the distance between two received Beacons as the pace of the Gateway, so lost Beacons extended the wait for `LINK_LOST` and the radio restart, up to 30 min in one example. Before its first loop a link counted the time since boot, so a restart hold of 240 s ended in `LINK_LOST`. A packet that ended just before a DATA slot left the receiver marked as ready, so a late rearm counted as an unanswered poll.
+
+Fix: `9aa1fca` limits the learned pace to the longest spacing of the profile, starts the wait at the first loop, and needs a new receive start after such a packet.
+
+Check: `lost_beacons_do_not_stretch_the_loss_deadline`, `radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace`, `beacons_are_not_missing_before_the_radio_has_listened` and `late_rearm_after_an_early_packet_is_not_an_unanswered_poll`. Loop delays on a board are NOT MEASURED.
+
 ## ERR-200 — Each retry of a refused sample uses a record number
 
 Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
@@ -727,7 +759,7 @@ Fix: the English and Chinese pages say that `MISSING` and `UNKNOWN` are not fina
 
 Check: `single_sample_is_repeated_by_the_link_until_acknowledged`.
 
-## ERR-205 — The scorer reads an airtime wait as a privacy fault
+## ERR-202 — The scorer reads an airtime wait as a privacy fault
 
 Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
 
@@ -737,7 +769,7 @@ Fix: `tools/bench_acceptance.py` accepts a numeric `session` in `V8_DATA_TX` wit
 
 Check: `test_a_client_that_waits_for_airtime_passes_privacy`.
 
-## ERR-206 — A board without power ends the capture of all boards
+## ERR-203 — A board without power ends the capture of all boards
 
 Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
 
@@ -747,7 +779,7 @@ Fix: The capture records the gap, goes on with the other boards and opens the po
 
 Check: `test_a_board_without_power_does_not_end_the_capture_of_the_others` and `test_command_line_writes_a_new_csv_only`. A real port that closes and returns is NOT MEASURED.
 
-## ERR-207 — The A4 limit does not follow the Beacon spacing
+## ERR-204 — The A4 limit does not follow the Beacon spacing
 
 Severity MEDIUM. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
 
@@ -757,7 +789,7 @@ Fix: The file of the fault tests names `beacon_spacing_ms`. The scorer allows th
 
 Check: `test_a4_limit_follows_the_beacon_spacing`.
 
-## ERR-208 — The Gateway shows LAST STALE between paced Beacons
+## ERR-205 — The Gateway shows LAST STALE between paced Beacons
 
 Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
 
@@ -767,7 +799,7 @@ Fix: The Gateway uses the spacing of its own Beacons, as the Client does since E
 
 Check: `gateway_freshness_follows_the_beacon_spacing`, which failed before.
 
-## ERR-209 — The help command loses log lines
+## ERR-206 — The help command loses log lines
 
 Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8 review.
 

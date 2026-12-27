@@ -35,7 +35,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
    and keep raw files outside Git. Leave out incomplete frames at both ends.
 5. Under `ID_920_923` wait for the airtime account after every reset.
    The first Beacon comes about 61 min after the reset of the Gateway, then one
-   every 75 to 135 s. Start warm-up and workload only after all boards may transmit.
+   usually every 75 to 135 s, with single gaps up to 300 s in the model. Start warm-up and workload only after all boards may transmit.
    [Pattern](BENCH_RUNBOOK.md#what-a-duty-cycle-limited-test-looks-like)
 6. Report failed and unfinished trials with the successful ones.
 

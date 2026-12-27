@@ -49,7 +49,9 @@ stays in the Client queue and is sent again in a later slot.
 7. If the write is too slow for the callback, copy the sample to a limited
    buffer and return `REFUSED`. Write it outside the callback. When the
    Client offers the same measurement ID again, return `DUPLICATE` only if
-   the write is complete. After an uncertain write check the storage first.
+   the write is complete. The Gateway treats the repeat as due in the
+   next frame and counts the record once, in `app_accepted` and `app_persisted`.
+   Each record then needs at least two slots. After an uncertain write check the storage first.
 
 [Interface and return values](SCHEDULED_LINK.md#integration)
 
@@ -99,7 +101,7 @@ sample that the application accepted but did not store.
 
 | Limit | Operator action |
 |---|---|
-| A healthy Client that reports less often than about every 64 min can be marked unreachable. With one loss-free SF7 Client, the follow-up model marked it unreachable for 43 % of the time at a 2 h reporting interval and 57 % at 4 h. | Compare silence with the configured reporting interval and verify that power and sampling still work before treating it as an RF fault. Use a shorter report interval if the reachability indication is required. |
+| A healthy Client that reports less often than about every 64 min can be marked unreachable. With one loss-free SF7 Client, the follow-up model marked it unreachable for 30, 33, 43 and 57 % of the time at reporting intervals of 64 min, 75 min, 2 h and 4 h. It gave the Client SF10 in 25, 27, 32 and 36 % of its slots, although the link needed SF7. | Compare silence with the configured reporting interval and verify that power and sampling still work before treating it as an RF fault. Use a shorter report interval if the reachability indication is required. |
 | After a gap of 65,505 to 65,536 unseen sequence numbers, a new record can be mistaken for a duplicate. | Verify receipt by application measurement ID after a long outage. Preserve an independent copy when samples matter. If a record is missing, let the old queue drain and resubmit from a new Client stream. |
 | The durable FIFO can send ahead of the flash pop within the duplicate window of the same stream. Outside that window, it waits for the pop. | Check `QUEUE` for `store_errors` and depth. Let the pop retry in a write window and handle `QUEUE_FULL` at the application. Investigate the store if the backlog does not drain. |
 
@@ -121,7 +123,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `unreachable_clients`, `first_unreachable` | Gateway: silent Clients and the lowest ID among them |
 | `beacon_missed_periods` | Client: whole periods since the last verified Beacon |
 | `auth_drops` | Packets that failed authentication |
-| `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeated records that were not handed over again |
+| `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeats of a record that the Gateway had already counted |
 | `ack_frame`, `ack_slots`, `ack_echoes` | Frame that the last Beacon acknowledged, its number of slots, and the Clients that it confirmed after a start |
 | `worst_sink_us` | Longest Gateway receive callback |
 | `rejected_full`, `oldest_age_ms` | `QUEUE`: samples refused because the queue was full, and age of the oldest one |
@@ -140,10 +142,12 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `PEERS_UNREACHABLE` | At least one Client is silent. The others are served. | That Client sends valid DATA |
 | `OK` | None of these | |
 
-Under the 1 % limit the Gateway usually sends a Beacon every 75 to 135 s.
-A Client waits for three Beacons at the last observed pace, so `LINK_LOST`
-can take 225 to 405 s. Before the Client knows the pace, it uses the
-profile's longest spacing. Airtime deferrals after a Gateway reset can
+Under the 1 % limit the Gateway usually sends a Beacon every 75 to 135 s, with
+single gaps up to 300 s in the model. A Client can show `SEARCH` in such a gap.
+It waits for three Beacons at the last observed pace, so `LINK_LOST`
+can take 225 to 405 s. The profile's longest spacing limits the observed pace,
+so lost Beacons do not extend the wait beyond that. Before the Client knows the
+pace, it uses this longest spacing. Airtime deferrals after a Gateway reset can
 also make the Client report `LINK_LOST`. Look at `airtime_wait` in the Gateway's
 `AIRTIME` line before you search for a fault. The Client restarts its radio once per silent time and counts it in
 `stall_restarts`.

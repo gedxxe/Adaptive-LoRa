@@ -67,10 +67,12 @@ MulticlientTelemetry MulticlientLink::telemetry() const {
 }
 
 uint64_t MulticlientLink::beaconPaceUs() const {
-    return std::max<uint64_t>(kAdaptivePeriodUs, beaconGapUs_ ? beaconGapUs_ : initialBeaconGapUs_);
+    // A lost Beacon looks like a slower Gateway. The profile limits the learned spacing.
+    return std::max<uint64_t>(kAdaptivePeriodUs, beaconGapUs_ ? std::min(beaconGapUs_, initialBeaconGapUs_) : initialBeaconGapUs_);
 }
 
 bool MulticlientLink::beaconsMissing(uint64_t now, unsigned periods, uint64_t minimumUs) const {
+    if (!started_) return false;  // The radio has not listened yet.
     const auto since = identity_.session ? anchorAt_ : startedAt_;
     return now >= since && now - since > std::max(minimumUs, periods * beaconPaceUs());
 }
@@ -434,11 +436,15 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     peer.boot = data.boot;
     if (adaptDataSf_ && event.metrics && std::isfinite(event.snr))
         ds::linkAnswer(peer.link, event.snr, data.sf, demand.duePolls, sameBoot, spare_);
-    ds::poll(demand, identity_.frame, turn_, true, true, data.next);
-    slotLog_ = {event.metrics ? event.snr : NAN, 0, 0, data.next, data.confirmed, false};
     const auto sinkAt = clockAtLeast(now);
     const auto stage = payload_.deliver({data.source, data.boot, boot_, identity_.frame, data.slot, bytes, data.size});
     measure(telemetry_.worstSinkUs, sinkAt);
+    // The Client keeps a refused record, so its next sample is ready now.
+    const auto next = sinkAcknowledges(stage) ? data.next : uint8_t(1);
+    ds::poll(demand, identity_.frame, turn_, true, true, next);
+    slotLog_ = {event.metrics ? event.snr : NAN, 0, 0, next, data.confirmed, false};
+    const auto stream = data.size >= kRecordHeaderBytes ? get32(bytes) : 0;
+    const auto record = stream ? get16(bytes + 4) : uint16_t(0);
     if (sinkAcknowledges(stage)) {
         const auto bit = bf::slotBit(slot_);
         feedback_.accepted |= bit;
@@ -446,20 +452,26 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
             feedback_.needsEcho |= bit;
             std::memcpy(feedback_.tags[slot_], event.bytes + event.length - secure::tagBytes, bf::kTagEchoBytes);
         }
-        if (stage == SinkResult::DUPLICATE) ++telemetry_.recordDuplicates;
+        // An application that stores a refused record later answers its repeat with DUPLICATE.
+        // Every other DUPLICATE repeats a record that was counted before.
+        const bool stored = stage == SinkResult::DUPLICATE && stream &&
+            peer.refusedStream == stream && peer.refusedRecord == record;
+        if (stage == SinkResult::DUPLICATE && !stored) ++telemetry_.recordDuplicates;
         else {
             slotLog_.fresh = true;
+            slotLog_.stream = stream;
+            slotLog_.record = record;
             ++telemetry_.accepted;
-            if (stage == SinkResult::PERSISTED) ++telemetry_.persisted;
-            if (data.size >= kRecordHeaderBytes && get32(bytes)) {
-                const auto stream = get32(bytes);
-                slotLog_.stream = stream;
-                slotLog_.record = get16(bytes + 4);
-                ds::sample(demand, identity_.frame, slotLog_.record, peer.stream == stream);
-                peer.stream = stream;
-            } else ds::sample(demand, identity_.frame, 0, false);
+            if (stored || stage == SinkResult::PERSISTED) ++telemetry_.persisted;
+            ds::sample(demand, identity_.frame, record, stream && peer.stream == stream);
+            if (stream) peer.stream = stream;
+            peer.refusedStream = 0;
         }
-    } else ++telemetry_.refused;
+    } else {
+        ++telemetry_.refused;
+        peer.refusedStream = stream;
+        peer.refusedRecord = record;
+    }
     const auto header = logFrame(MessageType::DATA, identity_, data.source, data.boot, slot_);
     log_.event("V8_DATA_RX", sinkResultName(stage), &header, &event, 0, bf::dataAir(data.size, data.sf), data.sf);
 }
@@ -486,6 +498,8 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
         receiveData(event, now);
         now = clockAtLeast(now);
     }
+    // A receive that ended before the slot closed the receiver. It must be armed again on time.
+    if (completedReceive(event) && event.completedAt(now) < slotStart_) rxReady_ = false;
     while (slot_ < beacon_.n) {
         const auto& entry = beacon_.entries[slot_];
         const auto advance = bf::slotUs(entry);

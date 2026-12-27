@@ -374,3 +374,7 @@ Correction of the evidence list above: its sentence that no file in `src/`, `inc
 of these files changed, and more changed in the reviews. The sizes and test counts above
 are true for the commits that they name and not for the current source. The new
 build and the new complete runs are pending.
+
+Correction, 2026-12-27. The operator entries called ERR-205 to ERR-209
+above were renumbered ERR-202 to ERR-206 during integration. The recorded
+test results stay attached to their original commits.

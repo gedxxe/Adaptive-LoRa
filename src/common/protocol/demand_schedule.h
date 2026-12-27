@@ -95,9 +95,10 @@ constexpr LinkParams kLink{};
 inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool sameBoot, bool spare, const LinkParams& p = kLink) {
     link.snr = link.heard ? link.snr + p.gain * (snr - link.snr) : snr;
     link.heard = true;
-    // A longer run of losses is an outage. linkSf() has raised the SF by then.
-    const bool proven = sameBoot && losses <= 2;
-    link.bias = std::clamp(link.bias + (proven ? (spare ? p.spareLossDb : p.lossDb) * float(losses) : 0) - p.answerDb, p.minBias, p.maxBias);
+    // linkSf() raises the SF after two losses. A longer run counts as two: an outage moves the
+    // thresholds little, and a Client whose link weakened for good still leaves a too low SF.
+    const auto counted = sameBoot ? float(std::min(losses, 2u)) : 0.0f;
+    link.bias = std::clamp(link.bias + (spare ? p.spareLossDb : p.lossDb) * counted - p.answerDb, p.minBias, p.maxBias);
     uint8_t best = phy::dataSf;
     while (best < phy::maxDataSf && link.snr - link.bias - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
     link.sf = best;
