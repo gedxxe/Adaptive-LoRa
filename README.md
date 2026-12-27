@@ -83,14 +83,14 @@ readings. The [plan](tools/v8_study.py) of the study was committed before the ru
 
 ![Mean age of four designs in 15 scenarios](docs/research/figures/adaptive-results.svg)
 
-| Clients, scenario | Adaptive | Fixed TDMA | ALOHA | Earlier format |
+| Clients, scenario | Adaptive | Fixed TDMA | ALOHA | Younger wire v7 |
 |---|---:|---:|---:|---:|
-| 16, all on | 0.533 | 0.571 | 1.10 | 0.962 |
-| 128, all on | 0.552 | 0.716 | 2.38 | 3.36 |
-| 64, on and off | 0.762 | 0.861 | 1.59 | 2.53 |
-| 64, random reports | 1.36 | 1.36 | 2.07 | 3.01 |
-| 16, 1 %, all on | 0.731 | 0.713 | 1.18 | 10.1 |
-| 128, 1 %, all on | 1.09 | 1.45 | 2.06 | 64.5 |
+| 16, all on | 0.531 | 0.570 | 1.10 | 0.746 |
+| 128, all on | 0.555 | 0.706 | 2.47 | 2.62 |
+| 64, on and off | 0.781 | 0.900 | 1.64 | 2.71 |
+| 64, random reports | 1.37 | 1.41 | 2.10 | 3.17 |
+| 16, 1 %, all on | 0.726 | 0.593 | 1.17 | 8.15 |
+| 128, 1 %, all on | 1.13 | 0.728 | 2.12 | 53.3 |
 
 - **Against the earlier format** the data are younger in all 26 scenarios, by a
   factor of 1.6 to 13 with 16 Clients and 2.2 to 73 with 64 or 128. The lower

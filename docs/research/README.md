@@ -563,16 +563,15 @@ passes.
 
 | | Verdict | Comparisons that passed |
 |---|---|---|
-| `H1` | Supported | 26 of 26. The lower end of the interval of the ratio is at least 3 in 21. |
-| `H2` | Not supported | 20 of 21. With random reports the calendar is slightly younger, ratio 0.996 [0.993, 0.999]. |
-| `H3` | Not supported | 25 of 26. With drifting links the ratio is 1.05 [0.87, 1.27]. |
-| `H4` | Not supported | 3 of 5. The two scenarios at 1 % fail. |
-| `H5` | Supported | 3 of 3 |
-| `H6` | Supported | 2 of 2 |
+| `H1` | Supported | 52 of 52. Both lower bounds reach 3 in 20 scenarios. |
+| `H2` | Not supported | 17 of 21. The free-running calendar is younger in all four 1 % comparisons. |
+| `H3` | Not supported | 25 of 26. With drifting links the ratio is 1.13 [0.95, 1.34]. |
+| `H4` | Not supported | 3 of 5. The two fixed-calendar ratios at 1 % are 0.91 and 0.82. |
+| `H5` | Supported | 3 of 3 in the specified subsets. |
+| `H6` | Supported | 2 of 2. |
 
-**Table 2.** Verdicts of the plan. [Full
-report](../../logs/test/iteration-089-wire-v8-report.txt) ·
-[runs](../../logs/test/iteration-089-wire-v8-runs.csv.gz)
+**Table 2.** Verdicts of the third plan. [Full report](../../logs/test/iteration-089-wire-v8-v3-report.txt) ·
+[Run rows](../../logs/test/iteration-089-wire-v8-v3-runs.csv.gz)
 
 ![Mean age of four designs in 15 scenarios](figures/adaptive-results.svg)
 
@@ -580,34 +579,34 @@ report](../../logs/test/iteration-089-wire-v8-report.txt) ·
 
 ### RQ2. Age
 
-| Clients, scenario | Adaptive | Fixed TDMA | ALOHA | Earlier format | Earlier format / Adaptive | Fixed TDMA / Adaptive | Rotation, wire v8 / Adaptive |
+| Clients, scenario | Adaptive | Fixed TDMA | ALOHA | Younger wire v7 | Younger wire v7 / Adaptive | Fixed TDMA / Adaptive | Rotation, wire v8 / Adaptive |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 16, all on | 0.533 | 0.571 | 1.10 | 0.962 | 1.76 [1.65, 1.88] | 1.07 [1.07, 1.08] | 1.02 [1.01, 1.02] |
-| 64, all on | 0.541 | 0.641 | 1.53 | 2.18 | 3.96 [3.75, 4.18] | 1.18 [1.18, 1.19] | 1.09 [1.08, 1.10] |
-| 128, all on | 0.552 | 0.716 | 2.38 | 3.36 | 6.01 [5.75, 6.28] | 1.30 [1.29, 1.31] | 1.23 [1.22, 1.24] |
-| 16, on and off | 0.739 | 0.778 | 1.32 | 1.18 | 1.57 [1.49, 1.65] | 1.05 [1.05, 1.06] | 1.01 [1.01, 1.01] |
-| 64, on and off | 0.762 | 0.861 | 1.59 | 2.53 | 3.27 [3.12, 3.43] | 1.13 [1.12, 1.13] | 1.08 [1.08, 1.09] |
-| 128, on and off | 0.798 | 0.953 | 2.07 | 4.27 | 5.30 [5.10, 5.51] | 1.20 [1.19, 1.20] | 1.19 [1.18, 1.19] |
-| 16, weak links | 0.750 | 0.786 | 1.33 | 1.80 | 2.30 [2.13, 2.48] | 1.05 [1.05, 1.05] | 1.02 [1.01, 1.02] |
-| 64, weak links | 0.786 | 0.945 | 1.56 | 4.82 | 6.02 [5.72, 6.35] | 1.20 [1.19, 1.21] | 1.15 [1.14, 1.16] |
-| 128, weak links | 0.868 | 1.13 | 1.96 | 8.89 | 10.1 [9.7, 10.5] | 1.30 [1.30, 1.31] | 1.28 [1.28, 1.29] |
-| 16, 1 %, all on | 0.731 | 0.713 | 1.18 | 10.1 | 12.9 [11.7, 14.2] | 0.98 [0.97, 0.99] | 1.00 [1.00, 1.01] |
-| 64, 1 %, all on | 0.781 | 1.07 | 1.51 | 33.9 | 42.1 [39.4, 44.9] | 1.37 [1.35, 1.38] | 1.43 [1.41, 1.45] |
-| 128, 1 %, all on | 1.09 | 1.45 | 2.06 | 64.5 | 58.9 [56.7, 61.1] | 1.35 [1.32, 1.37] | 1.61 [1.59, 1.64] |
-| 16, 1 %, on and off | 1.29 | 1.27 | 1.90 | 11.8 | 8.49 [7.75, 9.30] | 0.98 [0.98, 0.99] | 1.00 [1.00, 1.00] |
-| 64, 1 %, on and off | 1.43 | 1.67 | 2.19 | 32.8 | 22.5 [21.5, 23.6] | 1.17 [1.16, 1.18] | 1.25 [1.24, 1.25] |
-| 128, 1 %, on and off | 1.94 | 2.11 | 2.55 | 58.1 | 29.9 [28.7, 31.1] | 1.09 [1.08, 1.11] | 1.31 [1.29, 1.33] |
-| 64, random reports | 1.36 | 1.36 | 2.07 | 3.01 | 2.19 [2.11, 2.28] | 1.00 [0.99, 1.00] | 0.98 [0.98, 0.99] |
-| 64, periods 60 to 3,600 s | 0.758 | 0.853 | 1.57 | 2.47 | 3.23 [3.10, 3.37] | 1.12 [1.12, 1.13] | 1.08 [1.07, 1.08] |
-| 64, all on, queue of 8 | 0.554 | 0.799 | 1.53 | 21.1 | 37.0 [34.3, 39.9] | 1.42 [1.35, 1.49] | 1.41 [1.33, 1.50] |
-| 128, all on, queue of 8 | 0.568 | 2.58 | 2.38 | 41.9 | 72.8 [69.5, 76.2] | 4.50 [4.33, 4.68] | 4.53 [4.33, 4.74] |
-| 64, on and off, queue of 8 | 0.802 | 1.11 | 1.59 | 21.8 | 26.4 [24.8, 28.2] | 1.37 [1.32, 1.42] | 1.45 [1.38, 1.53] |
-| 128, on and off, queue of 8 | 0.847 | 2.94 | 2.07 | 45.7 | 53.5 [51.8, 55.2] | 3.44 [3.34, 3.55] | 3.96 [3.83, 4.10] |
-| 64, Gateway restarts | 0.763 | 0.861 | 1.59 | 2.38 | 3.07 [2.92, 3.23] | 1.13 [1.12, 1.13] | 1.08 [1.08, 1.09] |
-| 64, loss bursts | 0.787 | 1.05 | 1.63 | 3.60 | 4.45 [4.18, 4.75] | 1.33 [1.33, 1.34] | 1.12 [1.12, 1.13] |
-| 64, drifting links | 2.66 | 5.05 | 2.03 | 10.7 | 4.52 [3.97, 5.16] | 2.22 [1.93, 2.56] | 1.01 [0.96, 1.07] |
-| 64, weak links, thresholds 4 dB too low | 0.786 | 0.945 | 1.56 | 4.82 | 6.02 [5.71, 6.35] | 1.20 [1.19, 1.21] | 1.15 [1.14, 1.16] |
-| 64, weak links, thresholds 4 dB too high | 0.786 | 0.945 | 1.56 | 4.82 | 6.02 [5.71, 6.34] | 1.20 [1.19, 1.21] | 1.15 [1.15, 1.16] |
+| 16, all on | 0.531 | 0.570 | 1.10 | 0.746 | 1.38 [1.30, 1.46] | 1.07 [1.07, 1.08] | 1.02 [1.01, 1.02] |
+| 64, all on | 0.545 | 0.636 | 1.56 | 1.55 | 2.78 [2.60, 2.97] | 1.17 [1.16, 1.17] | 1.13 [1.12, 1.14] |
+| 128, all on | 0.555 | 0.706 | 2.47 | 2.62 | 4.64 [4.41, 4.89] | 1.27 [1.26, 1.28] | 1.32 [1.30, 1.33] |
+| 16, on and off | 0.748 | 0.820 | 1.32 | 1.16 | 1.51 [1.44, 1.59] | 1.10 [1.09, 1.11] | 1.01 [1.01, 1.02] |
+| 64, on and off | 0.781 | 0.900 | 1.64 | 2.71 | 3.40 [3.22, 3.58] | 1.15 [1.15, 1.16] | 1.09 [1.09, 1.10] |
+| 128, on and off | 0.804 | 0.973 | 2.14 | 4.36 | 5.35 [5.12, 5.59] | 1.21 [1.21, 1.21] | 1.22 [1.21, 1.22] |
+| 16, weak links | 0.758 | 0.821 | 1.34 | 1.67 | 2.10 [1.95, 2.27] | 1.09 [1.08, 1.10] | 1.02 [1.01, 1.02] |
+| 64, weak links | 0.805 | 0.928 | 1.60 | 4.90 | 5.96 [5.63, 6.30] | 1.15 [1.15, 1.16] | 1.13 [1.12, 1.14] |
+| 128, weak links | 0.877 | 1.04 | 2.01 | 9.02 | 10.2 [9.8, 10.5] | 1.19 [1.17, 1.20] | 1.24 [1.24, 1.25] |
+| 16, 1 %, all on | 0.726 | 0.593 | 1.17 | 8.15 | 10.2 [9.2, 11.4] | 0.82 [0.80, 0.85] | 1.00 [0.99, 1.01] |
+| 64, 1 %, all on | 0.809 | 0.664 | 1.54 | 28.4 | 34.4 [33.0, 35.9] | 0.82 [0.81, 0.84] | 1.54 [1.52, 1.56] |
+| 128, 1 %, all on | 1.13 | 0.728 | 2.12 | 53.3 | 47.0 [46.1, 47.8] | 0.65 [0.63, 0.67] | 1.75 [1.73, 1.78] |
+| 16, 1 %, on and off | 1.31 | 1.17 | 1.94 | 10.4 | 7.39 [6.84, 7.98] | 0.91 [0.89, 0.92] | 1.00 [1.00, 1.00] |
+| 64, 1 %, on and off | 1.50 | 1.28 | 2.26 | 33.7 | 22.0 [20.9, 23.1] | 0.86 [0.85, 0.87] | 1.31 [1.30, 1.32] |
+| 128, 1 %, on and off | 2.00 | 1.35 | 2.61 | 56.8 | 28.4 [27.8, 29.0] | 0.68 [0.67, 0.70] | 1.41 [1.39, 1.42] |
+| 64, random reports | 1.37 | 1.41 | 2.10 | 3.17 | 2.28 [2.18, 2.38] | 1.03 [1.02, 1.04] | 1.00 [1.00, 1.01] |
+| 64, periods 60 to 3,600 s | 0.768 | 0.884 | 1.60 | 2.53 | 3.25 [3.12, 3.40] | 1.15 [1.15, 1.15] | 1.09 [1.09, 1.09] |
+| 64, all on, queue of 8 | 0.561 | 0.636 | 1.56 | 15.0 | 25.0 [22.5, 27.8] | 1.13 [1.12, 1.15] | 1.55 [1.44, 1.66] |
+| 128, all on, queue of 8 | 0.575 | 2.56 | 2.47 | 32.0 | 54.0 [50.3, 57.8] | 4.42 [4.28, 4.57] | 4.96 [4.78, 5.15] |
+| 64, on and off, queue of 8 | 0.826 | 0.903 | 1.64 | 23.3 | 27.3 [25.7, 29.0] | 1.10 [1.08, 1.11] | 1.50 [1.42, 1.59] |
+| 128, on and off, queue of 8 | 0.859 | 2.82 | 2.14 | 47.0 | 54.3 [52.7, 55.9] | 3.27 [3.19, 3.35] | 4.02 [3.90, 4.14] |
+| 64, Gateway restarts | 0.783 | 0.900 | 1.64 | 2.51 | 3.15 [2.99, 3.31] | 1.15 [1.15, 1.15] | 1.10 [1.09, 1.10] |
+| 64, loss bursts | 0.809 | 1.15 | 1.67 | 3.72 | 4.48 [4.21, 4.76] | 1.42 [1.41, 1.44] | 1.12 [1.12, 1.13] |
+| 64, drifting links | 2.79 | 3.68 | 2.23 | 11.6 | 4.86 [4.17, 5.67] | 1.75 [1.46, 2.10] | 1.07 [1.01, 1.13] |
+| 64, weak links, thresholds 4 dB too low | 0.805 | 0.928 | 1.60 | 4.90 | 5.95 [5.63, 6.30] | 1.15 [1.15, 1.16] | 1.14 [1.13, 1.15] |
+| 64, weak links, thresholds 4 dB too high | 0.805 | 0.928 | 1.60 | 4.90 | 5.95 [5.63, 6.30] | 1.15 [1.15, 1.16] | 1.15 [1.14, 1.16] |
 
 **Table 3.** Mean normalized age, and geometric mean of the ratio of two designs
 in a seed with its 95 % interval. A ratio above 1 means that Adaptive Mode is
@@ -651,26 +650,27 @@ inconclusive, 1.01 [0.96, 1.07].
 
 | Clients, scenario | Design | Age, s | Above two periods | Delivered | Gateway TX, s/h | Client TX, s/h |
 |---|---|---:|---:|---:|---:|---:|
-| 16, all on | Adaptive | 381 | 0.0 % | 99.8 % | 187.0 | 5.48 |
-| 16, all on | Rotation, wire v8 | 384 | 0.0 % | 99.8 % | 187.0 | 5.48 |
-| 16, all on | Fixed TDMA | 409 | 0.3 % | 96.4 % | 147.7 | 4.85 |
-| 16, all on | ALOHA | 824 | 5.0 % | 92.0 % | 0.0 | 11.31 |
-| 16, all on | Earlier format | 485 | 9.5 % | 51.5 % | 454.0 | 7.48 |
-| 64, on and off | Adaptive | 438 | 2.3 % | 67.2 % | 205.6 | 3.49 |
-| 64, on and off | Rotation, wire v8 | 453 | 2.8 % | 63.6 % | 205.2 | 3.18 |
-| 64, on and off | Fixed TDMA | 480 | 3.2 % | 62.9 % | 147.7 | 2.92 |
-| 64, on and off | ALOHA | 1,079 | 19.4 % | 51.0 % | 0.0 | 12.44 |
-| 64, on and off | Earlier format | 876 | 21.9 % | 19.4 % | 575.6 | 3.08 |
-| 128, all on | Adaptive | 380 | 0.0 % | 99.7 % | 215.1 | 4.98 |
-| 128, all on | Rotation, wire v8 | 413 | 1.7 % | 84.4 % | 215.4 | 4.08 |
-| 128, all on | Fixed TDMA | 439 | 2.0 % | 78.7 % | 147.7 | 3.63 |
-| 128, all on | ALOHA | 1,755 | 45.2 % | 43.4 % | 0.0 | 12.75 |
-| 128, all on | Earlier format | 1,063 | 24.1 % | 21.4 % | 819.6 | 2.71 |
-| 128, 1 %, all on | Adaptive | 475 | 11.6 % | 43.6 % | 31.4 | 1.87 |
-| 128, 1 %, all on | Rotation, wire v8 | 671 | 17.0 % | 30.5 % | 30.9 | 1.44 |
-| 128, 1 %, all on | Fixed TDMA | 612 | 16.1 % | 32.7 % | 29.5 | 1.51 |
-| 128, 1 %, all on | ALOHA | 1,374 | 37.5 % | 39.1 % | 0.0 | 9.12 |
-| 128, 1 %, all on | Earlier format | 16,073 | 95.5 % | 1.0 % | 32.2 | 0.11 |
+| 16, all on | Adaptive | 384 | 0.0 % | 99.8 % | 187.0 | 5.04 |
+| 16, all on | Rotation, wire v8 | 386 | 0.0 % | 99.8 % | 187.0 | 5.03 |
+| 16, all on | Fixed TDMA | 414 | 0.3 % | 96.2 % | 147.7 | 4.50 |
+| 16, all on | ALOHA | 824 | 4.7 % | 92.4 % | 0.0 | 10.90 |
+| 16, all on | Younger wire v7 | 446 | 2.9 % | 82.0 % | 572.9 | 12.15 |
+| 64, on and off | Adaptive | 431 | 2.4 % | 67.0 % | 208.3 | 3.63 |
+| 64, on and off | Rotation, wire v8 | 449 | 3.2 % | 62.0 % | 216.4 | 2.98 |
+| 64, on and off | Fixed TDMA | 497 | 3.7 % | 64.0 % | 147.7 | 3.48 |
+| 64, on and off | ALOHA | 1,081 | 20.4 % | 50.0 % | 0.0 | 13.19 |
+| 64, on and off | Younger wire v7 | 865 | 22.9 % | 18.3 % | 580.3 | 3.08 |
+| 128, all on | Adaptive | 376 | 0.0 % | 99.7 % | 215.3 | 5.11 |
+| 128, all on | Rotation, wire v8 | 421 | 3.4 % | 81.0 % | 221.4 | 3.54 |
+| 128, all on | Fixed TDMA | 431 | 1.4 % | 80.5 % | 147.7 | 4.02 |
+| 128, all on | ALOHA | 1,803 | 46.9 % | 41.9 % | 0.0 | 13.28 |
+| 128, all on | Younger wire v7 | 869 | 22.4 % | 25.3 % | 865.0 | 3.25 |
+| 128, 1 %, all on | Adaptive | 472 | 12.5 % | 41.9 % | 31.4 | 1.85 |
+| 128, 1 %, all on | Rotation, wire v8 | 719 | 19.0 % | 28.0 % | 31.6 | 1.24 |
+| 128, 1 %, all on | Fixed TDMA | 436 | 2.2 % | 77.9 % | 29.5 | 3.68 |
+| 128, 1 %, all on | ALOHA | 1,390 | 38.9 % | 38.0 % | 0.0 | 9.45 |
+| 128, 1 %, all on | Younger wire v7 | 12,712 | 95.1 % | 1.1 % | 32.4 | 0.12 |
+| 128, 1 %, all on | Fixed TDMA, Beacon-gated | 609 | 17.0 % | 31.6 % | 29.5 | 1.51 |
 
 **Table 4.** Age in seconds, share of powered time with an age above two periods,
 share of samples delivered, and transmit time of the Gateway and of a mean Client.
@@ -689,11 +689,11 @@ spacing of the largest Beacon.
 
 ### RQ3. Parts
 
-| Part removed | Scenarios | Pooled ratio | Smallest and largest ratio of one scenario |
-|---|---:|---:|---:|
-| Announced sample time | 26 | 1.72 [1.69, 1.76] | 1.00 to 27.26 |
-| Spacing of the Beacons | 6 | 4.73 [4.62, 4.85] | 3.08 to 6.55 |
-| Correction of the thresholds | 2 | 1.05 [1.05, 1.06] | 1.00 to 1.10 |
+| Part removed | Scenarios | Pooled ratio | Smallest and largest ratio of one scenario | All 26 scenarios, pooled ratio |
+|---|---:|---:|---:|---:|
+| Announced sample time | 26 | 1.36 [1.35, 1.37] | 1.00 to 5.96 | 1.36 [1.35, 1.37] |
+| Spacing of the Beacons | 6 | 4.70 [4.55, 4.85] | 3.13 to 6.74 | 1.43 [1.42, 1.44] |
+| Correction of the thresholds | 2 | 1.05 [1.05, 1.06] | 1.00 to 1.11 | 0.99 [0.99, 1.00] |
 
 **Table 5.** Age without one part divided by the age of the complete design.
 
