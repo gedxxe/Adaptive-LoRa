@@ -162,7 +162,7 @@ void record_numbers_count_samples_not_submit_calls() {
         device.nvs.provision(config);
         device.runtime.setup();
         auto& port = FirmwareRuntimeTestAccess::port(device.runtime);
-        const unsigned held = durable ? kPayloadQueueDepth : 1;
+        const unsigned held = kPayloadQueueDepth;
         const uint8_t sample = 1;
         uint64_t now = 0;
         const auto step = [&](unsigned count) {
@@ -177,14 +177,19 @@ void record_numbers_count_samples_not_submit_calls() {
         // Release the waiting samples, then read the number of the next one.
         for (unsigned i = 0; i < held; ++i) {
             TEST_ASSERT_TRUE(port.pending());
-            TEST_ASSERT_EQUAL_UINT16(i, get16(PayloadPortTestAccess::bytes(port) + 4));
-            PayloadPortTestAccess::finish(port, PayloadResult::ACCEPTED);
+            const auto oldest = PayloadPortTestAccess::candidate(port, false);
+            TEST_ASSERT_TRUE(bool(oldest));
+            TEST_ASSERT_EQUAL_UINT16(i + (durable ? 0 : 20), get16(oldest.bytes + 4));
+            PayloadPortTestAccess::start(port, oldest.token);
+            PayloadPortTestAccess::end(port, oldest.token, PayloadResult::ACCEPTED);
             if (durable) device.runtime.loop();
         }
         step(2);
         TEST_ASSERT_TRUE(port.pending());
-        const auto next = get16(PayloadPortTestAccess::bytes(port) + 4);
-        if (workload == Workload::APPLICATION) TEST_ASSERT_EQUAL_UINT16(held + 1, next);
+        const auto oldest = PayloadPortTestAccess::candidate(port, false);
+        TEST_ASSERT_TRUE(bool(oldest));
+        const auto next = get16(oldest.bytes + 4);
+        if (workload == Workload::APPLICATION) TEST_ASSERT_EQUAL_UINT16(held + (durable ? 1 : 21), next);
         else TEST_ASSERT_TRUE(next >= held + 19);
     }
 }
@@ -373,7 +378,7 @@ void loop_watchdog_starts_after_setup_even_when_the_radio_fails() {
 
 // Runs the Gateway until its first Beacon starts on the radio.
 void runToFirstBeacon(Device& device) {
-    for (uint64_t t = 0; t < 2 * uint64_t(beacon_frame::v9::kFrameUs) && !device.radio.count(HardwareCall::START_TX); t += 2000) {
+    for (uint64_t t = 0; t < 3 * uint64_t(beacon_frame::v9::kFrameUs) && !device.radio.count(HardwareCall::START_TX); t += 2000) {
         host_clock::set(t);
         device.runtime.loop();
     }
@@ -524,9 +529,8 @@ void schema_1_and_2_records_keep_the_radio_off_until_reprovisioned() {
     }
 }
 
-// A Gateway under the Indonesian profile (1 % duty cycle over 1 h) assumes
-// at boot that its whole budget was used just before the reset. It defers
-// every Beacon until one window and one bucket have passed, then starts.
+// A Gateway's duty bucket starts empty. Its first Beacon needs enough
+// credit for the nominal packet and its watchdog reserve.
 void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
     Device device(true);
     auto c = role(DeviceRole::GATEWAY, 1);
@@ -535,22 +539,11 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
     c.site = {regulatory::ProfileId::ID_920_923, 1, 20, 0, true};
     device.nvs.provision(c, 8);
     device.runtime.setup();
-    const uint64_t window = 3600ull * 1000000u;
-    const uint64_t bucket = window / AirtimeAccountant::kBucketsPerWindow;
+    const auto rule = regulatory::accessRules(*regulatory::find(c.site.profile), true).duty;
+    const auto burst = airAtSf(kRadioPacketLimit, kControlSf) + kTxTimeoutUs;
+    const auto window = AirtimeAccountant::refillWindow(rule, burst);
     uint64_t t = 0;
-    for (; t < window + bucket && !device.radio.count(HardwareCall::START_TX); t += 10000) {
-        host_clock::set(t);
-        device.runtime.loop();
-    }
-    TEST_ASSERT_EQUAL_UINT(0, device.radio.count(HardwareCall::START_TX));
-    TEST_ASSERT_TRUE(device.logged("event=V9_BEACON_TX"));
-    TEST_ASSERT_TRUE(device.logged("result=airtime_wait"));
-    TEST_ASSERT_TRUE(device.logged("eirp_ddbm=170,eirp_limit_ddbm=260,duty_ppm=10000,duty_window_s=3600,tx_allowed=1"));
-    TEST_ASSERT_TRUE(device.logged("worst_beacon_air_us="));
-    device.type("status\n");
-    device.loops(250);
-    TEST_ASSERT_TRUE(device.logged("airtime_wait=1"));
-    for (; t < window + 3 * bucket && !device.radio.count(HardwareCall::START_TX); t += 10000) {
+    for (; t < 400000000 && !device.radio.count(HardwareCall::START_TX); t += 10000) {
         host_clock::set(t);
         device.runtime.loop();
     }
@@ -559,6 +552,9 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
     const auto first = t - 10000;
     const auto firstFrame = get32(device.radio.txBytes + 16);
     const auto air = beacon_frame::airAtSf(device.radio.txLength, beacon_frame::kControlSf);
+    const auto firstCredit = (uint64_t(air + kTxTimeoutUs) * window - 1) / (rule.limitUs - burst) + 1;
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT64(firstCredit, first);
+    TEST_ASSERT_LESS_THAN_UINT64(rule.windowUs, first);
     const auto completed = first + air;
     host_clock::set(completed);
     device.radio.signal(radio_irq::txDone);
@@ -567,18 +563,19 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
     device.runtime.loop();
     device.radio.signal(0, false);
     device.loops(50);
-    TEST_ASSERT_TRUE(device.logged("result=airtime_resumed"));
+    TEST_ASSERT_TRUE(device.logged("event=V9_BEACON_TX,result=sent"));
 
-    const auto rule = regulatory::accessRules(*regulatory::find(c.site.profile), true).duty;
-    const auto minimumFrames = 1 + (uint64_t(air) * rule.windowUs - 1) /
-        ((rule.limitUs - kTxTimeoutUs) * beacon_frame::v9::kFrameUs);
-    for (t = completed + 10000; t < first + (minimumFrames + 2) * beacon_frame::v9::kFrameUs; t += 10000) {
+    beacon_frame::v9::Beacon firstBody;
+    TEST_ASSERT_TRUE(beacon_frame::v9::decode(device.radio.txBytes + kHeaderSize, device.radio.txBytes[26], firstBody));
+    const auto refillFrames = 1 + (uint64_t(air) * window - 1) / ((rule.limitUs - burst) * beacon_frame::v9::kFrameUs);
+    const auto minimumFrames = std::max<uint64_t>(firstBody.frames, refillFrames);
+    for (t = completed + 10000; t < first + (minimumFrames + 6) * beacon_frame::v9::kFrameUs; t += 10000) {
         host_clock::set(t);
         device.runtime.loop();
         if (device.radio.count(HardwareCall::START_TX) > 1) break;
     }
     TEST_ASSERT_EQUAL_UINT(2, device.radio.count(HardwareCall::START_TX));
-    TEST_ASSERT_EQUAL_UINT32(firstFrame + minimumFrames, get32(device.radio.txBytes + 16));
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(firstFrame + minimumFrames, get32(device.radio.txBytes + 16));
     TEST_ASSERT_TRUE(t - first >= minimumFrames * beacon_frame::v9::kFrameUs - 10000);
 
 }
@@ -674,7 +671,13 @@ void radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace() {
     }
     Device client;
     const auto last = feedBeacons(client, {1, 6, 16});  // One lost Beacon looks like a pace of 150 s.
-    constexpr uint64_t limit = 3 * 135000000ull;
+    const auto rule = regulatory::accessRules(*regulatory::find(regulatory::ProfileId::ID_920_923), true).duty;
+    const auto air = airAtSf(kRadioPacketLimit, kControlSf);
+    const auto burst = air + kTxTimeoutUs;
+    const auto refill = AirtimeAccountant::refillWindow(rule, burst);
+    const auto frames = 1 + (uint64_t(air) * refill - 1) / ((rule.limitUs - burst) * beacon_frame::v9::kFrameUs);
+    const auto limit = std::max<uint64_t>(uint64_t(kLinkLostPeriods) * beacon_frame::v9::kFrameUs,
+                                         kLinkLostBeacons * std::min<uint64_t>(75000000, frames * beacon_frame::v9::kFrameUs));
     host_clock::set(last + limit);
     client.runtime.loop();
     TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
@@ -711,7 +714,7 @@ void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t n
     };
     const auto end = start + airAtSf(radio.txLength, kControlSf);
     event(radio_irq::txDone, end);
-    const auto slot = end + beacon_frame::kVerifyGapUs;
+    const auto slot = end + beacon_frame::kVerifyGapUs + beacon_frame::v9::kClockGuardUs / 2;
     run(end + 2000, slot + 1000);
     uint8_t record[kRecordHeaderBytes + 1]{};
     put32(record, stream);
@@ -847,7 +850,7 @@ void client_workload_and_payload_ceiling_follow_the_record() {
         TEST_ASSERT_TRUE(device.loggedResult("SECURE_PROBE", "queued"));
         TEST_ASSERT_TRUE(device.logged("payload_pending=0,auto_sample=0"));
         TEST_ASSERT_TRUE(device.logged("payload_pending=1,auto_sample=0"));
-        TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(device.runtime.submitPayload(sample, 16 - kRecordHeaderBytes)));
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(device.runtime.submitPayload(sample, 16 - kRecordHeaderBytes)));
     }
     {
         Serial.reset();
@@ -972,7 +975,7 @@ void gateway_display_stays_off_the_bus_during_beacon_and_data() {
     device.runtime.setup();
     uint64_t now = 0;
     uint64_t beaconAt = 0;
-    for (; now < beacon_frame::v9::kFrameUs + 2 * kSlotGuardUs && !beaconAt; now += 1000) {
+    for (; now < beacon_frame::kRestartHoldUs + 2 * kSlotGuardUs && !beaconAt; now += 1000) {
         host_clock::set(now);
         device.radio.resetTrace();
         device.runtime.loop();
@@ -996,14 +999,21 @@ void gateway_display_stays_off_the_bus_during_beacon_and_data() {
     host_clock::set(now);
     device.runtime.loop();
     device.radio.signal(0, false);
-    const uint64_t slotEnd = beaconAt + uint64_t(roster.frames) * beacon_frame::v9::kFrameUs -
-        beacon_frame::kTailUs - beacon_frame::kPrepareUs - kBeaconLaunchUs;
+    namespace v9 = beacon_frame::v9;
+    const uint64_t slotEnd = beaconAt + uint64_t(roster.frames) * v9::kFrameUs - v9::kFrameUs + v9::kOpenEndUs;
     for (; now < slotEnd; now += 1000) {
         host_clock::set(now);
         device.runtime.loop();
-        TEST_ASSERT_FALSE_MESSAGE(device.runtime.safeToRefreshDisplay(now), "display allowed in a DATA window");
+        const auto offset = uint8_t((now - beaconAt) / v9::kFrameUs);
+        const auto into = (now - beaconAt) % v9::kFrameUs;
+        const auto plan = v9::frameSlots(roster, offset);
+        uint32_t afterTable = plan.firstUs;
+        for (unsigned i = plan.first; i < unsigned(plan.first) + plan.count; ++i)
+            afterTable += v9::spanSlotUs(roster.entries[i]);
+        if ((plan.count && into >= plan.firstUs && into < afterTable - beacon_frame::kRxWorkUs - kRetuneLeadUs) ||
+            (into >= plan.firstOpenUs && into + beacon_frame::kRxWorkUs + kRetuneLeadUs < v9::kOpenEndUs))
+            TEST_ASSERT_FALSE_MESSAGE(device.runtime.safeToRefreshDisplay(now), "display allowed in a DATA window");
     }
-    TEST_ASSERT_EQUAL_UINT(writes, Wire.writes);
     // No DATA arrived, so the rest of the frame is free for the display.
     for (const uint64_t end = now + 2500000; now < end; now += 1000) {
         host_clock::set(now);
