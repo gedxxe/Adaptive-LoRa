@@ -13,12 +13,13 @@ provisioning.
 
 | Lifecycle | Changes | Source | Settings |
 |---|---|---|---|
-| Compile-time invariant | With a firmware release | `include/radio_config.h`, `include/project_config.h`, `src/common/protocol/`, `src/app/adr_policy.h` | Modulation, SFs, frame period, guards, crypto allowances, frame and buffer sizes, registry limit, ADR parameters. Every board of a network must agree. |
+| Compile-time invariant | With a firmware release | `include/radio_config.h`, `include/project_config.h`, `src/common/protocol/`, `src/common/protocol/demand_schedule.h` | Modulation, SFs, frame period, guards, crypto allowances, frame and buffer sizes, registry limit, ADR parameters. Every board of a network must agree. |
 | Board profile | With the build environment | `include/board_profile.h` | SX1262 pins, SPI clock, TCXO, regulator, PA overcurrent limit, RF band, TX power range |
-| Build option | With an option build | [Build options](#build-options) | Scheduler, ADR rule, fixed-SF baseline, SF options, default workload, loop watchdog |
+| Build option | With an option build | [Build options](#build-options) | Scheduler, fixed-SF baseline, default workload, loop watchdog |
 | Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
 | Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md#recover-a-gateway-session) |
-| Negotiated | Every frame, in signed wire-v7 packets | Beacon and Grant | Frame period, byte limit of each roster position, DATA SF |
+| Negotiated | Each sent frame, in the signed Beacon | Wire v8 | Frame period, byte limit of each roster position, DATA SF |
+| Client boot number | Before first TX and on anchor loss | `alora_ses/boot_v8` | High 20 bits in flash, low 12 bits in RAM. The 8 B record stores the high counter and its complement. [Boot numbers](THREAT_MODEL.md#cryptographic-design) |
 | Delivery mode | With `delivery on` or `delivery off`, then a reboot | `alora_fifo` flash partition | [Delivery mode](#delivery-mode) |
 | Runtime | While running | Serial console | `help`, `status`, `health`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
 
@@ -52,8 +53,7 @@ Rules across fields:
 - The role and IDs of the role record match the credential record.
 - With `AL08`, the frequency, TX power, payload ceiling and regional profile
   ID match the digest.
-- A Client drops a Beacon that announces a larger ceiling than its own and
-  logs `V3_DROP` with `invalid_group`. A payload above the announced ceiling
+- A Client drops a Beacon that announces a larger ceiling than its own. A payload above the announced ceiling
   ends as `NOT_ADMITTED`.
 
 | Error | Meaning |
@@ -63,7 +63,7 @@ Rules across fields:
 | `unsupported_schema` | The schema does not match the record size, or is newer than 3 |
 | `rf_profile_missing` | A valid record without a regional profile, such as every schema 1 or 2 record |
 | Other `rf_*` reasons, `invalid_antenna_gain`, `invalid_feeder_loss` | The record fails its regional profile on this board. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `schedule_gateway_frame_exceeds_access_rule`, `schedule_client_frame_exceeds_access_rule` | The largest frame plus the 2 s watchdog exceeds the transmit time that the profile allows. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility) |
+| `schedule_gateway_frame_exceeds_access_rule`, `schedule_client_frame_exceeds_access_rule` | The minimum admission case plus the 2 s watchdog exceeds the transmit time that the profile allows. [Schedule feasibility](RF_PROFILES.md#schedule-feasibility) |
 | `invalid_role`, `invalid_network_id`, `invalid_node_id`, `invalid_gateway_id`, `invalid_hello_interval`, `invalid_frequency`, `invalid_tx_power`, `invalid_payload_ceiling`, `invalid_workload` | A field outside its range |
 | `invalid_rf_profile`, `invalid_band_filter` | The console does not know this value |
 | `invalid_number`, `invalid_field_or_range` | The console refuses a value that is not a number or lies outside its range, or an unknown key |
@@ -124,43 +124,24 @@ with `profile_binding=legacy,warning=legacy_unbound_profile`.
 
 ## Schedulability and memory
 
-Every buffer holds the 64 B DATA limit, so the payload ceiling changes no
-memory bound. A larger ceiling puts fewer Clients in a frame and makes the
-sweep longer. The [capacity tables](SCHEDULED_LINK.md#frame-capacity) use 32
-B. A host test polls all 128 registry positions once per sweep for every
-ceiling from 1 to 64 B at every DATA SF.
-
-![Internal SRAM, static runtime object and flash of the default firmware image](../research/figures/firmware-memory.svg)
-
-The application allocates nothing on the heap in its hot paths. One static
-object of 37,248 B holds the buffers. The heap serves task stacks, drivers,
-NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free heap, its lowest
-value and the unused stack of the loop task, which are NOT MEASURED on this
-release. The build stops when static RAM passes 61,440 B or the program
-passes 524,288 B. [Size limits](CI.md)
+The payload ceiling affects the calendar. See [slot capacity](SCHEDULED_LINK.md#frame-capacity)
+and [admission](RF_PROFILES.md#schedule-feasibility). Check `SECURITY_MEMORY` for
+free heap, minimum heap and the loop stack low-water mark. These quantities
+are NOT MEASURED on boards for wire v8. [Build size limits](CI.md#what-each-check-does)
 
 ## Effective configuration
 
-At boot and on `status` the firmware reports the values it runs with:
+At boot and on `status`, read `CONFIG` for the loaded role, schema and
+settings, `RF_PROFILE` for RF checks, and `STATUS` for `protocol=8`.
+`SECURE_PROFILE` reports `schedule_version=5`, generation, session and
+session floor. `RF_CONFIG` reports `sf_policy=gateway_slot` on a Client,
+`DATA_SNR` or `FIXED_SF` on a Gateway, and `inactive` if configuration failed.
+Gateway `SCHEDULE_CONFIG` reports `period_us=15000000`, `max_group=32`,
+`registered_count`, `scheduler` and the worst packet airtimes.
 
-```text
-event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
-event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
-event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_grant
-event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=36000000,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
-```
-
-`sf_policy` is `gateway_grant` on a Client, the ADR rule or `FIXED_SF` on a
-Gateway, and `inactive` while an error keeps the radio off.
-[Airtime accounting](RF_PROFILES.md#airtime-accounting) explains `AIRTIME`.
-The Gateway's `SCHEDULE_CONFIG` adds the frame period, the registry size,
-the scheduler, the ADR rule and the SF options. `STATUS` reports the
-release, the wire version and the loop watchdog. A board in provisioning
-reports `scope=needs_rf_profile` for a record without a profile. For every
-other error it reports `scope=inactive_defaults` with the reason in
-`validity`. If the role record is missing or refused, the lines show the
-built-in defaults instead of the record. `RF_PROFILE` then reports
-`reason=rf_profile_missing` whatever the cause is, so read `validity`.
+`CONFIG` uses `scope=needs_rf_profile` if a saved role lacks a profile.
+Other configuration failures use `scope=inactive_defaults`. Read
+`validity` for the cause. See [airtime fields](RF_PROFILES.md#airtime-accounting).
 
 ## Changing a setting
 
@@ -273,139 +254,45 @@ MEASURED.
 
 ## Build options
 
-The default firmware is `pio run -e heltec_wifi_lora_32_V3_secure` without
-options. Each option is a compile-time macro. Build every board of a run
-with the same options and record them with the run, except for the Gateway
-scheduler setting varied in the [fixed-SF conformance test](EXPERIMENT_PROCEDURES.md#two-board-conformance-test).
-[Toolchain setup](../agents/VERIFY.md#prerequisites)
+Both boards can use the same image. Selection runs on the Gateway.
+
+| Environment | Mode |
+|---|---|
+| `heltec_wifi_lora_32_V3_secure` | Adaptive Mode, default |
+| `heltec_rotation` | Rotation Mode, adds `ADAPTIVE_LORA_ROTATION=1` |
+| `native` | Host tests |
 
 ### Firmware options
 
-| Macro | Values | Default | Effect | Serial status |
-|---|---|---|---|---|
-| `ADAPTIVE_LORA_SCHEDULER` | `0`, `1` | `0` | Group selection on the Gateway: `0` Rotation Mode, `1` Freshness Mode (ADR-075). [Rotating schedule](SCHEDULED_LINK.md#rotating-schedule) | `scheduler=ROTATION` or `FRESHNESS` |
-| `ADAPTIVE_LORA_GATEWAY_DUTY_PRICING` | `0`, `1`, `2` | `0` | Experimental, needs `ADAPTIVE_LORA_SCHEDULER=1`. It acts when the remaining duty-cycle time is short, and then changes [which group is sent](#duty-cycle-pricing): `1` counts the decrease in squared age, `2` the decrease in age. | None of its own |
-| `ADAPTIVE_LORA_ADR_RULE` | `0`, `1`, `2` | `0` | SF rule: `0` delivery window (Algorithm 3), `1` EWMA margin, `2` Kalman margin. In a model of one strong link with 20 % random interference rule `0` was above the needed SF for 78.5 % of the time, rules `1` and `2` for 0.06 %. After a 9 dB blockage rule `0` reacted faster (`python tools/adr_sim.py --seed 42`). [ADR rules](SCHEDULED_LINK.md#adaptation-and-recovery) | `adr_rule=LEGACY`, `MARGIN_EWMA` or `MARGIN_KALMAN` |
-| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | The Gateway grants every DATA slot at SF7, as a baseline | `adr_rule=FIXED_SF` |
-| `ADAPTIVE_LORA_REQUEST_SF_START` | `0`, `1` | `0` | A session without accepted DATA starts a trial at the lowest DATA SF that its first Request margin supports. It depends on the offset between Request and DATA SNR, which is not calibrated (ADR-060). | `adr_options=request_sf_start` |
-| `ADAPTIVE_LORA_EARLY_DOWNSHIFT` | `0`, `1` | `0` | A locked Client tries the next lower SF after three first-attempt successes instead of six. The SNR or margin condition stays. | `adr_options=early_downshift` |
-| `ADAPTIVE_LORA_SF10_RETRY` | `0`, `1` | `0` | An SF10 trial survives one loss when the Request margin supports SF10 (ERR-095) | `adr_options=sf10_retry` |
-| `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default workload for schema 1 records and console staging. The workload of a schema 2 or 3 record wins. | `workload=application`, `auto_sample=0` |
-| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
+| Macro | Default | Effect |
+|---|---|---|
+| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | Omitted | Defined: every DATA slot uses SF7. |
+| `ADAPTIVE_LORA_SECURE_APP_ONLY` | Omitted | Defined: default workload is application for schema 1 and console staging. |
+| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `1` | Set to `0` for breakpoint debugging. The default resets after 5 s without a loop pass. |
 
 <a name="duty-cycle-pricing"></a>
 
-**Duty-cycle pricing.** With the option on in Freshness Mode, it acts only
-while all of these hold:
-
-- the duty-cycle limit of the window is too small for an eight-Client frame
-  in every 15 s period;
-- the unused part of this limit is below the Gateway transmit time of five
-  eight-Client frames, for a 1 h window;
-- the available airtime minus a reserve of 2 s is enough for a one-Client
-  frame.
-
-Otherwise Freshness Mode selects the group as usual. Positions keep the order
-of Freshness Mode: overdue first, then by gain. The Gateway adds them one by
-one and skips a position that does not fit the 15 s frame. It stops at the
-first group that needs more than the available airtime minus 2 s, and scores
-each group before that. The score is the sum of the gains divided by the expected
-Gateway transmit time: the Beacon, plus the probability that at least one
-Request arrives times the Grant and four bitmaps. The group with the most
-overdue positions wins, then the highest score. The airtime check of the
-whole frame and of each packet stays the same.
-
-Several SF options appear joined by `+`, for example
-`adr_options=request_sf_start+sf10_retry`. The default firmware reports
-`adr_options=none`. Omit a macro marked `defined` to turn it off, because
-the value `0` still defines it. Clients accept the groups of both schedulers
-and the Grants of every ADR rule. Everything that is off by default has host
-and model results only and is NOT MEASURED on air.
-[Results](../research/README.md)
+See [Beacon pacing](RF_PROFILES.md#airtime-accounting) for limited profiles.
 
 ### Build an option image
 
-For Freshness Mode run `pio run -e heltec_freshness`, or select
-`heltec_freshness` in the VS Code environment picker. The preset adds only
-`-DADAPTIVE_LORA_SCHEDULER=1`. Select `heltec_wifi_lora_32_V3_secure` to
-return to Rotation Mode.
-
-Use a separate build directory for each other option set. These four sets,
-the preset and the default firmware are the firmware matrix in [CI](CI.md).
-
-| Build directory | `PLATFORMIO_BUILD_SRC_FLAGS` |
-|---|---|
-| `.pio/secure-app-build` | `-DADAPTIVE_LORA_SECURE_APP_ONLY=1` |
-| `.pio/secure-ewma-options` | `-DADAPTIVE_LORA_ADR_RULE=1 -DADAPTIVE_LORA_REQUEST_SF_START=1 -DADAPTIVE_LORA_EARLY_DOWNSHIFT=1 -DADAPTIVE_LORA_SF10_RETRY=1` |
-| `.pio/secure-kalman-debug` | `-DADAPTIVE_LORA_ADR_RULE=2 -DADAPTIVE_LORA_LOOP_WATCHDOG=0` |
-| `.pio/secure-fixed-sf` | `-DADAPTIVE_LORA_FIXED_SF_COMPARISON=1` |
-
-In a POSIX shell:
-
 ```sh
-PLATFORMIO_BUILD_DIR=.pio/secure-app-build PLATFORMIO_BUILD_SRC_FLAGS='-DADAPTIVE_LORA_SECURE_APP_ONLY=1' pio run -e heltec_wifi_lora_32_V3_secure
-```
-
-In PowerShell, in a shell used only for this option set:
-
-```powershell
-$env:PLATFORMIO_BUILD_DIR = '.pio/secure-app-build'
-$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SECURE_APP_ONLY=1'
 pio run -e heltec_wifi_lora_32_V3_secure
+pio run -e heltec_rotation
 ```
-
-To upload, keep the directory and the flags and add
-`-t upload --upload-port COMx` with the observed port. Give the installer
-the same artifacts, for example `--build-dir .pio/build/heltec_freshness`.
-Then send `status` and check the reported options.
-[Upload and provision](BENCH_RUNBOOK.md)
 
 ### Host options
 
-| Name | Kind | Effect |
-|---|---|---|
-| `ADAPTIVE_LORA_NATIVE_TEST` | Macro set by `env:native` | Builds the production modules against the host fakes. Never set it for firmware. |
-| `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41–48, or one seed from 41 to 48 |
-| `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder |
-
-Host tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example
-`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_SF10_RETRY=1 pio test -e native -f test_adr_policy -f test_secure_link`.
-[Verification matrix](../agents/VERIFY.md#verification-matrix)
+The native environment defines `ADAPTIVE_LORA_NATIVE_TEST=1`.
+Set `ADAPTIVE_LORA_MBEDTLS_DIR` to the Mbed TLS 3.6.6 source directory when
+using an external copy. [CI setup](CI.md#set-up-the-tools)
 
 ## Module boundaries
 
-```mermaid
-flowchart TD
-    entry["entry: src/main.cpp"] --> app["app: runtime, link, SF policy, security, storage adapter"]
-    app --> diagnostics["diagnostics: serial log, OLED"]
-    app --> radio["radio: driver, SX1262 adapter"]
-    app --> settings["settings: role record codec and validation"]
-    diagnostics --> radio
-    diagnostics --> settings
-    settings --> protocol["protocol: codec, calendar, rotation, wire v7, payload types"]
-    diagnostics --> protocol
-    app --> protocol
-    protocol --> config["config: modulation, board profile, resource limits"]
-    radio --> config
-    settings --> config
-```
-
-Dependencies point down only. SDK and board headers stay in the adapters and
-the composition root, and the SF policy includes only its parameters.
-[`tools/test_architecture.py`](../../tools/test_architecture.py) checks these
-rules.
+See the [repository map](../agents/REPO_MAP.md#firmware).
 
 ## Compile-time parameters
 
-| Parameter | Value | Source |
-|---|---|---|
-| Modulation | BW125, CR 4/5, preamble 8, explicit header, CRC, sync word 0x12 | `include/radio_config.h` |
-| Spreading factors | Control SF9, DATA SF7–SF10 | `include/radio_config.h` |
-| Frame | 15 s, with a 300 ms end reserve | `multiclient_protocol.h` |
-| Radio guard and retune lead | 80 ms and 20 ms | `multiclient_protocol.h` |
-| Crypto allowances | 40 ms symmetric, 200 ms signing, 300 ms verification | `secure_wire.h` |
-| Sizes | 28 B header, 96 B inner frame, 237 B packet, 64 B DATA | `project_config.h`, `secure_wire.h` |
-| Group and retries | At most 8 Clients per frame, 4 attempts, 4 retry slots | `multiclient_protocol.h` |
-| Registry | Up to 128 Clients | `multiclient_protocol.h` |
-| SF policy | `kAdrParams`, `params_version` 6 | `src/app/adr_policy.h` |
-| Regional profiles | Table version 1, four profiles | `include/regional_profiles.h` |
+The [wire reference](SCHEDULED_LINK.md#wire-format) defines the 15 s calendar,
+up to 32 slots, up to 128 registered Clients and the SF policy. The RF profile
+and board headers define the regional and board limits.

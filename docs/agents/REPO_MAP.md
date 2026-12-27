@@ -14,14 +14,14 @@
 | `src/main.cpp` | Arduino `setup` and `loop` |
 | `src/app/esp32_firmware.h` | Owns the storage, radio and display adapters and the entropy source |
 | `src/app/firmware_runtime.*` | Configuration load, radio start, watchdog, role, console, status lines |
-| `src/app/multiclient_link.*` | Gateway and Client state machines, group choice, link-sample logs |
-| `src/app/adr_policy.*` | DATA SF policy: rules, options, trials, receipts |
-| `src/app/secure_link.*` | Credential load, signatures, Request tags, DATA encryption, retry cache |
+| `src/app/multiclient_link.*` | Gateway and Client state machines, slot selection, pacing and v8 events |
+| `src/app/secure_link.*` | Credential load, Beacon signatures, session and boot numbers, DATA encryption, ACK matching |
 | `src/app/payload_port.h`, `payload_queue.*`, `record_filter.*` | One pending sample, the bounded queue, duplicate suppression on the Gateway |
 | `src/app/flash_record_store.*`, `esp32_delivery_flash.h` | The Client FIFO in `alora_fifo` |
 | `src/app/restart_guard.*`, `radio_supervisor.*`, `health_report.*` | Restart hold, bounded radio restarts, `HEALTH` line |
 | `src/app/nvs_config_store.*`, `preferences_config_storage.*`, `provisioning_console.*` | Role record in `alora_nvs`, serial commands |
-| `src/common/protocol/` | Codec, calendar, both group selectors, v7 constants and crypto calls |
+| `src/common/protocol/beacon_frame.*` | Wire v8 Beacon codec, airtime and calendar |
+| `src/common/protocol/demand_schedule.*` | Adaptive selector, DATA SF policy and Beacon pacer |
 | `src/common/radio/` | `RadioDriver`, `AirtimeAccountant`, the SX1262 adapter |
 | `src/common/config/` | Role record validation and the regional RF checks |
 | `src/common/diagnostics/` | Serial logger and OLED display |
@@ -37,8 +37,8 @@ there.
 |---|---|
 | `test_role_config`, `test_config_store`, `test_provisioning_console` | Record schemas, ranges, NVS readback, console parser |
 | `test_radio_driver`, `test_sx1262_adapter`, `test_airtime` | Radio state and deadlines, the adapter, time on air |
-| `test_rotation`, `test_scheduler` | Registry, calendar, both selectors, bound on the poll gap |
-| `test_adr_policy` | SF policy and its build options |
+| `test_beacon_frame`, `test_wire_v8_pair` | Beacon codec, calendar, scheduler, SF and exchange |
+| `test_wire_v8_security` | Session and boot numbers, authentication and ACK matching |
 | `test_secure_link` | Crypto vectors, envelope, sessions, timing budget, log secrecy, long-run tests up to 128 Clients |
 | `test_delivery`, `test_application_output`, `test_model_check` | Delivery stages, queue, flash FIFO, record output, every queue sequence up to depth 7 |
 | `test_runtime`, `test_display`, `test_serial_logger` | Provisioning, status lines, OLED, whole-line log drops |
@@ -53,14 +53,15 @@ A change in `test/support/` needs every suite that includes the file.
 
 | Tool | Purpose | Python test |
 |---|---|---|
+| `model_beacon_frame.py` | Wire v8 packet airtime and calendar calculations | `test_model_beacon_frame.py` |
 | `check_consistency.py` | Pages, records and tool limits against the source | `test_check_consistency.py` |
-| `model_multiclient.py`, `lora_airtime.py`, `radiolib_airtime_crosscheck.py` | Frame budget and sweeps; airtime reference | `test_model_multiclient.py`, `test_lora_airtime.py` |
-| `adr_sim.*`, `adr_shadow.py`, `secure_rotation_model.*` | `MODEL` runs of the SF policy, evaluation of Gateway logs | `test_adr_sim.py`, `test_adr_shadow.py`, `test_secure_rotation_model.py` |
+| `model_multiclient.py`, `lora_airtime.py`, `radiolib_airtime_crosscheck.py` | Earlier frame model and airtime reference | `test_model_multiclient.py`, `test_lora_airtime.py` |
+| `adr_sim.*`, `adr_shadow.py`, `secure_rotation_model.*` | Earlier SF and rotation models, archived log evaluation | `test_adr_sim.py`, `test_adr_shadow.py`, `test_secure_rotation_model.py` |
 | `freshness_model.*`, `scheduler_comparison.py` | `MODEL` grid with fixed SFs, closed forms and plot data | `test_freshness_model.py`, `test_scheduler_comparison.py` |
 | `freshness_analysis.py` | Repeats the log of iteration 062 | none |
 | `experiments/` | Model engine for the planned studies, runner, comparisons, report tables, claim table. [Guide](../research/EXPERIMENTS.md) | `test_experiment_*.py`, `test_baseline_arms.py` |
 | `baseline_study.py`, `second_study.py` | Archive and summary of the two studies of iteration 088 | `test_baseline_study.py` |
-| `bench_selector.*` | Prediction for the conformance test with two boards | `test_bench_selector.py` |
+| `bench_selector.*` | Earlier selector model for archived runs | `test_bench_selector.py` |
 | `figures/` | Figures drawn from the code | `test_figures.py` |
 | `secure_provision.py`, `install_secure_nvs.py`, `profiles/` | Credentials, NVS images, installation. [`application-example.json`](../../tools/profiles/application-example.json) is a complete profile. | `test_secure_provision.py` |
 | `regional_profiles.py` | Regional limits with their sources | `test_regional_profiles.py` |
@@ -78,13 +79,13 @@ Change a fact at its source, then its copies in the same change.
 | Fact | Source | Copies |
 |---|---|---|
 | Firmware version | `VERSION`, `include/project_config.h` | Every current page. The checker finds them. |
-| Wire version, schedule revision, calendar | `secure_wire.h`, `multiclient_protocol.h` | Protocol page, setup guides, STATE, [FIRMWARE](FIRMWARE.md) |
+| Wire version, schedule revision, calendar | `beacon_frame.h` and referenced timing constants | Protocol page, setup guides, STATE, [FIRMWARE](FIRMWARE.md) |
 | Flash layout | `partitions.csv`, `include/project_config.h` | `tools/secure_provision.py`, setup guides |
 | Build option defaults | The `#define` beside each option in `src/` and `include/` | [Configuration](../en/CONFIGURATION.md) |
 | Defaults of the role record | `include/project_config.h`, `radio_config.h`, `src/common/config/device_config.h` | Configuration, `tools/secure_provision.py`, `tools/model_multiclient.py` |
 | Versions of dependencies | `platformio.ini`, `tools/ci/*.in`, `tools/ci/fetch_mbedtls.sh` | [THIRD_PARTY](../../THIRD_PARTY.md) |
 | Modulation, board limits, regional limits | `include/radio_config.h`, `board_profile.h`, `regional_profiles.h` | Protocol page, [RF profiles](../en/RF_PROFILES.md), `tools/regional_profiles.py` |
 | Role record | `src/common/config/device_config.*` | Configuration, `tools/secure_provision.py` |
-| SF policy parameters | `src/app/adr_policy.h` | Protocol page, Algorithm 3 |
-| Selector equations | `src/common/protocol/freshness_scheduler.*` | Research report, Algorithm 1 in both READMEs |
-| Capacity tables | `tools/model_multiclient.py` | Protocol page |
+| SF policy parameters | `src/common/protocol/demand_schedule.h` | Protocol page |
+| Selector equations | `src/common/protocol/demand_schedule.*` | Research report |
+| Capacity tables | `tools/model_beacon_frame.py` with the current calendar constants | Protocol page |

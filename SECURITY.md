@@ -1,8 +1,7 @@
 # Security policy
 
 Adaptive-LoRa is a research prototype for polling sensors over LoRa. It has
-had no independent security assessment and was not tested at an industrial
-site. The [threat model](docs/en/THREAT_MODEL.md) lists what the firmware
+had no independent security assessment. On-air behavior is NOT MEASURED. The [threat model](docs/en/THREAT_MODEL.md) lists what the firmware
 protects and what stays open. Read
 [Operations](docs/en/OPERATIONS.md#check-every-board) before a pilot.
 
@@ -10,9 +9,8 @@ protects and what stays open. Read
 
 | Version | Supported |
 |---|---|
-| `main` with firmware `0.3.0-alpha.1`, wire v7, schedule revision 4 | Yes |
-| Images of `main` with an older schedule revision | No. Replace them on every board of a network. |
-| Tags up to `v0.2.0-alpha.7`, wire v1 to v6 | No. Wire v1, v2, v3, v5 and v6 have no authentication. |
+| `main` with wire v8, schedule revision 5 | Yes |
+| Other wire and schedule revisions | No. Upgrade the Gateway and Clients together. |
 
 An alpha release can change the packet, record or credential format. Every
 board of a network must run the same release and build options.
@@ -39,7 +37,7 @@ is on `main`, unless both sides agree otherwise.
 
 ## Scope
 
-In scope: firmware in `src/` and `include/`, wire v7, the tools in `tools/`
+In scope: firmware in `src/` and `include/`, wire v8, the tools in `tools/`
 and the documented procedures.
 
 Out of scope: jamming, a compromised Gateway, physical attacks on a board

@@ -4,15 +4,14 @@ These rules apply to everybody who changes this repository. The
 [agent guide](docs/agents/README.md) explains the system and the terms.
 
 Adaptive-LoRa is research firmware and tooling for polling over one custom
-LoRa channel. It is not LoRaWAN. The study compares Adaptive-LoRa (Freshness
-Mode) with Adaptive-LoRa (Rotation Mode). The repository is public.
+LoRa channel. The study compares Adaptive Mode with Rotation Mode. The repository is public.
 
 | Item | Current state |
 |---|---|
-| Release | Firmware `0.3.0-alpha.1`, wire v7, schedule revision 4, role record schema 3 |
-| Boards | Heltec WiFi LoRa 32 V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, dipole antennas of unmeasured gain |
-| Default build | `heltec_wifi_lora_32_V3_secure`, Rotation Mode |
-| Freshness Mode | `heltec_freshness`, experimental |
+| Design | Firmware `0.3.0-alpha.1`, wire v8, schedule revision 5, role record schema 3 |
+| Boards | V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, dipole antennas of unmeasured gain |
+| Default build | `heltec_wifi_lora_32_V3_secure`, Adaptive Mode |
+| Rotation Mode | `heltec_rotation` |
 | Evidence | Host tests and models only. Radio timing and range are NOT MEASURED. [Status](docs/en/ASSURANCE.md#status) |
 
 ## Before editing
@@ -37,7 +36,7 @@ the word of its author.
 
 ## Boards and RF
 
-The owner handles the boards, credentials, site and RF profile. Do not flash,
+The owner handles the boards, credentials, RF setup and profile. Do not flash,
 provision or transmit unless the owner asks for it on an identified board.
 
 - Before power, identify the board, RF variant and antenna connector, and
@@ -60,8 +59,8 @@ The [firmware rules](docs/agents/FIRMWARE.md) apply to every change of the
 firmware and its tests. Above all:
 
 - Every transmission passes `RadioDriver::transmit` and the airtime account.
-- One radio cannot receive two SFs at once. Control uses SF9, DATA SF7 to
-  SF10, a Request the SF that the Beacon announces.
+- One radio cannot receive two SFs at once. The Beacon uses SF9. DATA uses
+  the slot SF announced by the Beacon, SF7 to SF10.
 - Keep the modulation, header, frame limits, error classes, NVS keys and
   record layouts. A PHY, wire, schema or partition change needs an ADR, a
   version, a migration or recovery path and an operator note.
