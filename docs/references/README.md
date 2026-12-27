@@ -66,6 +66,7 @@ and the arXiv API with these strings:
 - "LoRa gateway polling sequential half-duplex single channel", "adaptive polling LoRa sensor network demand learning", "age-aware polling LoRa sensor network gateway"
 - "LoRa TDMA beacon acknowledgment previous frame bitmap", "LoRa authenticated beacon digital signature duty cycle schedule"
 - "MAC protocol node announces next packet arrival time", "outer loop SIR target"
+- "outer loop link adaptation offset SINR threshold per user ACK NACK step size ratio BLER target", "LoRa adaptive data rate SNR threshold correction from packet loss, outer loop link adaptation"
 - "IEEE 802.15.4e LLDN beacon group acknowledgment bitmap previous superframe", "LoRaWAN Class B uplink scheduling beacon slots"
 - "single-channel LoRa gateway beacon-scheduled TDMA slot allocation half-duplex one radio", "LoRa demand-based dynamic slot scheduling, node announces next transmission or buffer status in uplink packet" (Consensus)
 - "real-time LoRa protocol slot scheduling group acknowledgment", "LoRa demand-based slot allocation, reservation in uplink"
@@ -92,12 +93,12 @@ submission every work must be read in the published version.
 | Read so far | Works |
 |---|---|
 | In full | 5, 18 |
-| Searched for the points used | 2, 3, 6, 8, 9, 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 36 |
+| Searched for the points used | 2, 3, 6, 8, 9, 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38 |
 | In part | 1, 4, 10, 19, 26 |
 | Abstract only | 12, 23, 24, 25, 28, 32, 33 |
 | Record only: title, authors, venue and a search extract | 7, 20 |
 
-Works 21 and 27 were read as preprints, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
+Works 21, 27, 37 and 38 were read as preprints, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
 and not compared with the published version.
 
 <a name="prices"></a>

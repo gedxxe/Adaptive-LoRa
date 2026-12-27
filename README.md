@@ -45,8 +45,10 @@ recorded runs and the research report.
    learns the report rate. Silent Clients are probed ever more rarely, free slots go
    to those that waited longest, and every Client gets a slot within a proven number
    of sent frames.
-2. **An SF rule that corrects its own thresholds** using unanswered polls followed by DATA from the same boot. The rule applies a
-   larger adjustment when the frame has spare time.
+2. **An SF rule that corrects its own thresholds.** It brings outer-loop link adaptation,
+   a standard method of cellular networks, to the SF of LoRa slots. It counts only
+   unanswered polls followed by DATA from the same boot, and takes a larger step when
+   the frame has spare time.
 3. **Point-to-multipoint TDMA with one ordinary half-duplex radio**, up to 128 Clients
    and no concentrator. Slots, SFs and acknowledgments share one signed Beacon. With
    32 B readings a frame serves up to 32 Clients at SF7 or SF8, 21 at SF9 and 13 at

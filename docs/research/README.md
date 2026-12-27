@@ -96,12 +96,13 @@ No result here has the last two classes.
    silent are probed less and less often. Every Client gets a slot within a proven
    number of sent frames, however wrong the announcements and the estimates are.
 2. **An SF rule that moves its own thresholds.** Coutinho et al. [14] already choose
-   the SF from the SNR and the number of lost packets. New are three points. The
-   losses move the SNR thresholds of each Client, so an error of the assumed
-   thresholds is corrected for later slots. The rule counts short runs of unanswered
-   polls when a sample was due and a later packet has the same boot number. The step
-   depends on the load: with spare time the rule gives unanswered polls more weight than
-   in a full frame.
+   the SF from the SNR and the number of lost packets. Moving a threshold or an SNR
+   offset of each user by its losses is outer-loop link adaptation, a standard method of
+   cellular networks [38]. We do not claim the method. We claim its use for the SF of
+   LoRa slots, with two additions. A filter counts only short runs of unanswered polls
+   when a sample was due and a later packet has the same boot number. The step depends
+   on the load: with spare time an unanswered poll has more weight than in a full
+   frame.
 3. **Point-to-multipoint TDMA with one ordinary radio.** One half-duplex Gateway
    serves up to 128 registered Clients without a concentrator, with two packet types.
    One signed Beacon gives up to 32 Clients a slot, an SF and a payload limit, and
@@ -131,7 +132,7 @@ The parts have earlier sources. A node that announces its next packet is known
 from MRMAC in short-range sensor networks [7], and a server that receives the
 reporting period of a node from LoRaWAN scheduling [10]. Grouped acknowledgments are
 used in [8], [9], [11], [12], [29], [31], and an outer loop on losses is standard in
-cellular power control [20]. The search was targeted and not a systematic review. Its
+cellular power control [20] and link adaptation [38]. The search was targeted and not a systematic review. Its
 [strings, sources and gaps](../references/README.md#literature-search) are listed.
 
 | Work | One radio at the gateway | Who gets a slot | SF | Acknowledgment | Protected schedule | Measured on air |
@@ -238,7 +239,10 @@ also tried over LoRa [12].
 received sample was generated [4]. Kadota et al. [2] derived Max-Weight rules that
 rank sources by the expected decrease of the squared age, and extended them to
 random arrivals [3]. When the scheduler does not see the arrivals, it can learn
-from polls, as in WiFresh [6] and in the Wi-Fi network of Balci et al. [5]. Report
+from polls, as in WiFresh [6] and in the Wi-Fi network of Balci et al. [5]. Liu et al.
+[37] solve this case for an uplink in which the access point does not see the arrivals.
+Their Max-Weight policy ranks a node by its weight, its probability of success and the
+expected drop of its age. [Section 5](#who-gets-a-slot) compares it with ours. Report
 rates from visits are known from web crawling [24]. Over LoRa, Yavascan et al.
 [22] adapt threshold ALOHA to a duty limit. Metin et al. [25] built this scheme and
 measured fresher data when the gateway sends no feedback ([Section
@@ -400,6 +404,16 @@ after the poll, times the probability of success. The square root of the rate is
 a compromise. Weight $`\hat\lambda_i`$ would follow (4) more closely but makes
 slow Clients wait longer in seconds. It was chosen on development seeds.
 
+The policy of Liu et al. [37] is the closest index. It also multiplies the probability
+of success by an expected drop of the age, and it keeps a belief about samples that the
+access point cannot see. Four things differ. Their arrival rates and success
+probabilities are known, while $`\hat\lambda_i`$ and $`d_i`$ are learned. Their nodes do
+not report arrivals, while the hint $`\eta_i`$ replaces the belief for periodic Clients.
+Their drop is linear in the age, and (6) uses squares and the root of the rate. They
+serve one node in each time slot, while a frame here holds up to 32 Clients with slots
+of different length. They derive bounds on the age of their policy. We have none for
+(6), only a bound on the wait. Their policy was not run in our study.
+
 The Gateway fills the frame in this order:
 
 1. Clients that have waited more than $`W`$ sent frames, the longest wait first.
@@ -477,8 +491,8 @@ raises it when a sample was due and the next DATA has the same boot number.
 That number rules out a reboot. Either the Beacon or the DATA may have
 been lost.
 
-The steps set a target for the rate of unanswered due polls, as in outer-loop power
-control [20]. In the idealized balance without clipping or long runs, with miss probability $`\epsilon`$ the correction stands still when
+The steps set a target for the rate of unanswered due polls, as in outer-loop link
+adaptation [38] and power control [20]. In the idealized balance without clipping or long runs, with miss probability $`\epsilon`$ the correction stands still when
 $`\epsilon\delta^{+}=(1-\epsilon)\delta^{-}`$. In a full frame
 $`\delta^{+}=0.1`$ dB gives $`\epsilon=1/3`$, because one SF more costs about 1.8
 times the airtime and would take slots from others. In a frame that had room for
@@ -909,3 +923,5 @@ work.
 34. Y. Shiferaw, A. Arora, and F. Kuipers, "LoRaWAN Class B Multicast Scalability," in *Proc. IFIP Networking Conf.*, 2020. [Open copy](https://dl.ifip.org/db/conf/networking/networking2020/1570619875.pdf).
 35. T. Polonelli, D. Brunelli, A. Marzocchi, and L. Benini, "Slotted ALOHA on LoRaWAN-Design, Analysis, and Deployment," *Sensors*, vol. 19, no. 4, Art. no. 838, 2019. [DOI](https://doi.org/10.3390/s19040838).
 36. I. H. Hashim, A. A. Al-Shammaa, A. N. Fadhel, and H. K. Rumuh, "A Novel Adaptive TDMA Protocol for Enhanced Collision Avoidance and Latency Reduction in LoRaWAN Networks," *Int. J. Comput. Netw. Appl.*, vol. 13, no. 1, pp. 131–144, 2026. [DOI](https://doi.org/10.22247/ijcna/2026/07).
+37. J. Liu, R. Zhang, A. Gong, and H. Chen, "Optimizing Age of Information in Wireless Uplink Networks With Partial Observations," *IEEE Trans. Commun.*, vol. 71, no. 7, pp. 4105–4118, Jul. 2023. [DOI](https://doi.org/10.1109/TCOMM.2023.3265091). Open copy [arXiv:2202.03152](https://arxiv.org/abs/2202.03152).
+38. R. Wiesmayr, L. Maggi, S. Cammerer, J. Hoydis, F. Aït Aoudia, and A. Keller, "SALAD: Self-Adaptive Link Adaptation," 2025. Preprint [arXiv:2510.05784](https://arxiv.org/abs/2510.05784).
