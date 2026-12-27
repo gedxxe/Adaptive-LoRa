@@ -460,3 +460,10 @@ study cells on test seeds determined the floor. A saturated next-report hint
 (255) uses the learned rate because it gives a lower bound on the wait.
 
 [Third plan](../../tools/v8_study.py) · [MODEL report](../../logs/test/iteration-089-wire-v8-v3-report.txt).
+
+### 2026-12-27 amendment to ADR-113 after the second review
+
+The correction counts at most two unanswered due polls when DATA follows
+from the same boot, including when the run is longer. The bias stays between
+−4 and +8 dB. The fourth study uses this rule. The third study used the
+earlier rule. [ERR-197](ERROR_LOG.md).

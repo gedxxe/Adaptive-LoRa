@@ -73,6 +73,10 @@ The selected bound is 20 s, with a geometric mean of 1.3507, 0.57 %
 below 15 s (1.3584). A full-period delay gave 1.7826.
 The held-out scenarios, hypotheses, margins and tests carry forward
 from version three.
+The fourth study also uses the revised OUTER_LOOP rule from the second
+review. For DATA that follows unanswered due polls in the same boot,
+the correction counts at most two polls even if the run is longer. The
+bias bounds remain -4 and +8 dB.
 
 Version three corrected the earlier fixed calendar, which had required
 a Beacon before every DATA frame. The corrected calendar runs every 15 s
