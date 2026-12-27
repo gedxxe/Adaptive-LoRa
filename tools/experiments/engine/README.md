@@ -54,6 +54,12 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `tx_watchdog_reserve` | `1` keeps the 2 s of the TX watchdog free at every frame and packet admission, as the firmware does | `0` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
+| `frame_format` | `handshake` (wire v7) or `v8` (Beacon and DATA) | `handshake` |
+| `v8_next_hint`, `v8_pacing` | `0` or `1`. Enable the next-sample hint and Beacon pacing under a Gateway duty limit, respectively. Wire v8 only. | `1`, `1` |
+| `v8_outer_loop` | `0` removes the correction of the SNR thresholds by proven losses from OUTER_LOOP. Wire v8 only. | `1` |
+| `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8 only. | `0` |
+| `queue_depth`, `keep_sample` | Queue depth 0 to 64 and retain samples across Client resets (`0` or `1`). Depth 0 keeps only the latest sample. A positive depth uses a FIFO and rejects new samples when full. | `0`, `0` |
+| `power_detail` | `1` adds age and poll wait columns to the machine power results | `0` |
 | `trace` | `0`, `1` | `0` |
 
 `request_boost_metrics`, `duty_metrics`, `live_metrics` and
@@ -71,6 +77,7 @@ SF policies:
 | `FIXED_SF7`, `FIXED_SF8`, `FIXED_SF9`, `FIXED_SF10` | adapted | The named SF for every Client |
 | `FIXED_LINK` | adapted | Lowest SF with 3 dB of modeled margin at the start, then fixed. It knows the true link. |
 | `LEGACY`, `MARGIN_EWMA`, `MARGIN_KALMAN` | production | Start at SF7, then the firmware rule |
+| `OUTER_LOOP` | production | Wire v8. DATA SNR with an EWMA and bias updates based on answers and due losses. |
 
 Access policies:
 
@@ -78,6 +85,9 @@ Access policies:
 |---|---|---|
 | `ROTATION` | production | Registry order, Rotation Mode |
 | `FRESHNESS` | production | Freshness Mode |
+| `ROTATION_IDLE_EXEMPT`, `FRESHNESS_IDLE_EXEMPT` | adapted | Rotation or Freshness with an exemption from Request SF boosts after an idle period |
+| `FR_GW_DUTY_RATIO` | production | Freshness with squared age and a price on Gateway airtime |
+| `FR_GW_DUTY_LINEAR` | production | Freshness with linear age and a price on Gateway airtime |
 | `FR_COST` | production | Index divided by the slot cost |
 | `FR_NO_LEARN` | production | Pending probability fixed at 1. Weight and sample age still use the learned rate. |
 | `FR_UNIFORM` | production | Weight fixed at 1. Pending probability and sample age still use the learned rate. |
@@ -87,17 +97,25 @@ Access policies:
 | `EDF_DEADLINE` | adapted | Smallest provisioned deadline minus that time |
 | `MAX_NORM_AGE` | adapted | That time divided by the provisioned period |
 | `ALOHA` | adapted | No schedule. One attempt for each sample at a random time within its next period, on one SF, without Request, Grant or acknowledgment. Fixed SF only. |
+| `DUTY_WINDOW` | inspired | Fixed SF with a duty-limited window |
+| `DUTY_CALENDAR` | inspired | Fixed SF with a duty-limited calendar |
+| `DUTY_ADR_CALENDAR` | inspired | Adaptive SF with a duty-limited calendar |
 | `LRP_SKIP` | inspired | Most sent frames since the last poll. A Client that does not fit is skipped. |
 | `MW_PERIOD` | adapted | Max-Weight index of Kadota and Modiano with the provisioned period. It is told which Clients are absent. |
 | `QUEUE_GREEDY` | inspired | Largest expected decrease of the normalized age. It reads the true queues, which no Gateway can do. |
 | `FRESHNESS_SILENT_LIMIT` | inspired | Freshness Mode with index 0 for a Client after 3 unanswered polls and 2,700 s without a Request |
 | `WF_SILENT_LOSS` | adapted | WiFresh index with one success estimate. Silence counts as a loss. |
-| `PRESENCE` | inspired | Freshness Mode with a learned probability that the Client has power. Silence of a lost Client does not change its statistics, and one returned Client brings an early poll to those that fell silent with it. Candidate of iteration 089. |
-| `PRESENCE_NO_GROUP` | inspired | The same without the group poll |
+| `FIXED_TDMA` | inspired | Wire v8 fixed calendar with a sync Beacon and unacknowledged DATA. Requires a fixed SF policy. |
+| `ADAPTIVE` | production | Wire v8 demand-based ordering using next-sample hints, estimated age gain and a poll revisit bound |
 
-All ranked policies use the production packing and the same calendar,
-retries and airtime admission. No policy switches off all learning.
-`--list` also names seven candidates that were not adopted.
+The wire v7 ranked policies share the production packing, calendar, retries
+and airtime admission. Wire v8 supports rotation, freshness, adaptive
+ordering and the fixed calendar. Scheduled wire v8 sends DATA only for
+queued samples. The Gateway includes the previous ACK bitmap and echoes
+tags for DATA with the confirmation bit clear. Frames occupy one 15 s
+period. Rotation with fixed link SF serves as the fixed schedule with ACKs.
+
+The held-out plan and report command are in [v8_study.py](../../v8_study.py).
 [Study plans](../configs/STUDY_PLANS.md)
 
 ## Model assumptions
