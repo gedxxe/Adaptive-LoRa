@@ -575,6 +575,8 @@ Fix: `c834411` limits forward motion of a continuous reference to 100 ppm of the
 
 Check: `beacon_reference_tracks_drift_but_not_launch_jitter`. Relative drift on boards is NOT MEASURED.
 
+Correction, 2026-12-27: the fix stops the accumulation of launch jitter, not of a deliberate delay. A relay can still move the reference by 100 ppm of the elapsed time ([RR7](THREAT_MODEL.md#residual-risks)). Check: `relayed_beacons_shift_the_reference_slowly_and_the_client_recovers`.
+
 ## ERR-184 — Losing an anchor disables Beacon order checks
 
 Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 089, wire v8 review.
