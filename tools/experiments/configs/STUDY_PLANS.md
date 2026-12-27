@@ -409,6 +409,10 @@ the delay bound with the lowest geometric mean of normalized age over
 seeds 61–65 in 16-on, 64-on, 128-on, 64-half and 128-duty-on. Candidate
 bounds are 0, 0.5, 2, 5 and 15 s and the full reporting period.
 The geometric means were 108.3307, 59.4362, 2.4249, 1.5607, 1.3584
-and 1.7826, respectively. The plan uses 15 s.
+and 1.7826, respectively. The same cells and seeds were used to extend
+the sweep to 20, 30, 45 and 60 s. These bounds are within both Client
+periods (60 and 900 s). Their geometric means were 1.3507, 1.3530,
+1.3792 and 1.4161, respectively. The plan uses 20 s, which lowered
+the geometric mean by 0.57 % relative to 15 s.
 The third result was known when this plan was written. The scenarios,
 hypotheses, margins and tests carry forward to seeds 9400–9439.

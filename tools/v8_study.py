@@ -66,9 +66,11 @@ The v8 firmware arms still need two consistent Beacons to send.
 
 The ALOHA delay bound is selected on test seeds 61–65 in 16-on, 64-on,
 128-on, 64-half and 128-duty-on, minimizing the geometric mean of
-age/period over the 25 runs. The candidate bounds are 0, 0.5, 2, 5 and
-15 s and each Client's full period. The selected bound is 15 s, which
-gave a geometric mean of 1.3584 versus 1.7826 with a full-period delay.
+age/period over the 25 runs. The original bounds were 0, 0.5, 2, 5 and
+15 s and each Client's full period. The extended sweep added 20, 30,
+45 and 60 s, all within the configured periods of 60 and 900 s.
+The selected bound is 20 s, with a geometric mean of 1.3507, 0.57 %
+below 15 s (1.3584). A full-period delay gave 1.7826.
 The held-out scenarios, hypotheses, margins and tests carry forward
 from version three.
 
@@ -151,7 +153,7 @@ V8 = "frame_format=v8\n"
 ARMS = {
     "v7-rotation": ("ROTATION", "LEGACY", ""),
     "v7-freshness": ("FRESHNESS", "LEGACY", ""),
-    "aloha": ("ALOHA", "FIXED_LINK", "aloha_delay_max_s=15\n"),
+    "aloha": ("ALOHA", "FIXED_LINK", "aloha_delay_max_s=20\n"),
     "fixed-tdma": ("FIXED_TDMA", "FIXED_LINK", V8),
     "fixed-tdma-gated": ("FIXED_TDMA", "FIXED_LINK", V8 + "v8_fixed_gated=1\n"),
     "v8-rotation": ("ROTATION", "OUTER_LOOP", V8),

@@ -58,7 +58,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `frame_format` | `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
 | `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. Either fixed arm can send in the first accepted sync frame. By default the calendar runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |
 | `v8_next_hint`, `v8_pacing` | `0` or `1`. Enable the next-sample hint and Beacon pacing under a Gateway duty limit, respectively. Wire v8 only. | `1`, `1` |
-| `v8_outer_loop` | `0` removes the correction of the SNR thresholds by proven losses from OUTER_LOOP. Wire v8 only. | `1` |
+| `v8_outer_loop` | `0` removes the OUTER_LOOP threshold correction based on unanswered due polls followed by DATA from the same boot. Wire v8 only. | `1` |
 | `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8 only. | `0` |
 | `queue_depth`, `keep_sample` | Queue depth 0 to 64 and retain samples across Client resets (`0` or `1`). Depth 0 keeps only the latest sample. A positive depth uses a FIFO and rejects new samples when full. | `0`, `0` |
 | `power_detail` | `1` adds age and poll wait columns to the grouped Client outage results | `0` |

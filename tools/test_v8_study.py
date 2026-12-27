@@ -25,7 +25,7 @@ class V8StudyTest(unittest.TestCase):
     def test_fourth_plan_schedules_all_ablation_cells_and_limits_gated_control(self):
         self.assertEqual(list(v8_study.SEEDS), list(range(9400, 9440)))
         self.assertEqual(list(v8_study.TEST_SEEDS), list(range(61, 66)))
-        self.assertEqual(v8_study.ARMS["aloha"], ("ALOHA", "FIXED_LINK", "aloha_delay_max_s=15\n"))
+        self.assertEqual(v8_study.ARMS["aloha"], ("ALOHA", "FIXED_LINK", "aloha_delay_max_s=20\n"))
         planned = set(v8_study.study_arms())
         self.assertEqual({cell for cell, arm in planned if arm == "fixed-tdma-gated"},
                          {"16-duty", "16-duty-on", "64-duty", "64-duty-on", "128-duty", "128-duty-on"})
