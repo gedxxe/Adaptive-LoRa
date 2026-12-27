@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Compare Rotation Mode with Freshness Mode: closed forms against one model grid.
+"""Compare Rotation Mode with Freshness Mode of wire v7: closed forms against one model grid.
 
-    python tools/scheduler_comparison.py            writes the plot data and prints the report
-    python tools/scheduler_comparison.py --check    stops when the plot data differs
+    python tools/scheduler_comparison.py            prints the report
 
-The runs are those of tools/freshness_model.py (MODEL). RAW is the one file that feeds every
-number of the figures. The closed forms are ANALYTICAL.
+The runs are those of tools/freshness_model.py (MODEL). The closed forms are ANALYTICAL.
 They read the Client periods and link margins of each run, which this script draws again
 from the seed, and the poll rate that the run reached. No parameter is fitted. The spacing
 and allocation ratios compare idealized rules at one common poll rate. They do not measure
-what caused a simulated gain. docs/research/README.md states the formulas.
+what caused a simulated gain. The report of wire v7, docs/research/README.md at commit 07bd457,
+states the formulas.
 """
 import argparse
 import csv
@@ -22,9 +21,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "logs/test/iteration-088-grid-grant-runs.csv.gz"
-VERSION = "iteration 088 (ERR-169)"  # 2 s reserve and Grant rule of the firmware.
 DUTY_PROFILE = "ID_920_923"  # The access rule with 1 % duty. The other profile of the grid has none.
-DATA = ROOT / "docs/research/figures/scheduler-comparison-data.tex"
 SEEDS = range(1, 21)
 T95 = 2.093  # Two-sided 95 % Student t quantile, 19 degrees of freedom.
 
@@ -207,31 +204,6 @@ def scenarios(raw=RAW):
     return out
 
 
-def table(name, columns, rows):
-    lines = [" ".join(columns)] + [" ".join(f"{v:.4f}" if isinstance(v, float) else str(v) for v in row) for row in rows]
-    return f"\\pgfplotstableread{{\n" + "\n".join(lines) + f"\n}}\\{name}\n"
-
-
-def plot_data(rows):
-    text = ("% Written by tools/scheduler_comparison.py. Do not edit.\n"
-            f"% Model version: {VERSION}, {RAW.relative_to(ROOT).as_posix()}\n")
-    for duty, suffix in ((0, "Free"), (1, "Duty")):
-        part = [r for r in rows if r["duty"] == duty]
-        text += table("Closed" + suffix, ("rotation", "closed"), [(r["rotation"], r["closed"]) for r in part])
-        text += table("Ratio" + suffix, ("load", "ratio", "ci"), [(r["load"], r["ratio"], r["ratio_ci"]) for r in part])
-        text += table("Weight" + suffix, ("load", "gain", "ci"), [(r["load"], r["weight"], r["weight_ci"]) for r in part])
-        text += table("MaxAge" + suffix, ("load", "change", "ci"), [(r["load"], r["max_age"], r["max_age_ci"]) for r in part])
-    gaps = []
-    for clients in (16, 64, 128):
-        part = [r for r in rows if r["clients"] == clients and r["sf"] == "SF7"]
-        gaps.append((clients, max(r["gap_rotation"] for r in part), max(r["gap_freshness"] for r in part),
-                     max(r["bound"] for r in part), max(r["sweep"] for r in part)))
-    text += table("Gaps", ("clients", "rotation", "freshness", "bound", "sweep"), [tuple(int(v) for v in g) for g in gaps])
-    request = statistics.fmean(r["request"] for r in rows if r["sf"] == "SF7")
-    curve = [(10 ** (e / 20), learned_load(10 ** (e / 20), request)) for e in range(-20, 41)]
-    return text + table("Learned", ("load", "learned"), curve) + f"\\newcommand{{\\LearnedLimit}}{{{-math.log(1 - request):.4f}}}\n"
-
-
 def span(rows, name, base=None):
     """Range of the decrease in percent that a ratio, or one age over another, gives."""
     values = [100 * (1 - (r[name] / r[base] if base else r[name])) for r in rows]
@@ -313,20 +285,8 @@ def report(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--check", action="store_true", help="stop when the plot data is out of date")
-    parser.add_argument("--raw", type=Path, help="report on another raw grid and leave the plot data as it is")
-    args = parser.parse_args()
-    if args.raw:
-        sys.stdout.write(report(scenarios(args.raw)))
-        return
-    rows = scenarios()
-    text = plot_data(rows)
-    if args.check:
-        if not DATA.exists() or DATA.read_text(encoding="utf-8") != text:
-            sys.exit(f"{DATA.relative_to(ROOT).as_posix()} is out of date: run python tools/scheduler_comparison.py")
-        return
-    DATA.write_text(text, encoding="utf-8", newline="\n")
-    sys.stdout.write(report(rows))
+    parser.add_argument("--raw", type=Path, default=RAW, help="report on another raw grid")
+    sys.stdout.write(report(scenarios(parser.parse_args().raw)))
 
 
 if __name__ == "__main__":

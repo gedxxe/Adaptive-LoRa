@@ -412,3 +412,21 @@ The report, the claims and the figures use the new grid, and
 of iteration 088 is in Git at `4b41827`.
 [Grid rows](../../logs/test/iteration-088-grid-grant-runs.csv.gz) ·
 [Grid report](../../logs/test/iteration-088-grid-grant-report.log)
+
+## ERR-170 — The Gateway spent its hourly airtime in the first minutes
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 089, wire v7 on every image
+with a duty-cycle limit, fixed with wire v8.
+
+Expected: frames spread over the hour. Observed in the model at 1 % duty: the
+Gateway sent a frame every 15 s until its account was empty and was then silent
+for about 205 frames, 51 min. The account was correct, but nothing spread the
+frames. Data taken during the silence were up to an hour old at the next poll.
+
+Fix: `Pacer` in `src/common/protocol/demand_schedule.h` gives the next Beacon a
+frame that keeps the mean airtime within the limit (ADR-112). The account still
+checks every packet. In the [planned study](../research/README.md#8-results) the
+same schedule without the spacing had much older data.
+
+Check: `python -m tools.v8_study`, arm `no-pacing`, and `test_beacon_frame`. A board
+has to show the spacing on air (B1).

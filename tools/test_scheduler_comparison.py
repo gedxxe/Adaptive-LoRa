@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Tests for the closed forms and the plot data of the scheduler comparison."""
+"""Tests for the closed forms of the scheduler comparison (wire v7)."""
 import json
 import math
 import random
@@ -7,20 +7,15 @@ import statistics
 import unittest
 
 import scheduler_comparison as comparison
-from test_experiment_report_tables import GRID_REPORT, FRESH, ROT, interval, tables
-from tools.experiments.stats import holm_bonferroni, wilcoxon_signed_rank
+from test_experiment_report_tables import GRID_REPORT
 
 ROOT = comparison.ROOT
-PAGE = ROOT / "docs/research/README.md"
 
 
 class SchedulerComparisonTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.rows = comparison.scenarios()
-
-    def test_plot_data_is_current(self):
-        self.assertEqual(comparison.DATA.read_text(encoding="utf-8"), comparison.plot_data(self.rows))
 
     def test_channel_constants_are_those_of_the_model(self):
         model = (ROOT / "tools/freshness_model.cpp").read_text(encoding="utf-8")
@@ -86,40 +81,6 @@ class SchedulerComparisonTest(unittest.TestCase):
 
     def test_grid_is_complete(self):
         self.assertEqual([sum(r["duty"] == duty for r in self.rows) for duty in (0, 1)], [24, 24])
-
-    def test_figures_name_the_model_version(self):
-        self.assertIn(f"% Model version: {comparison.VERSION}, {comparison.RAW.relative_to(ROOT).as_posix()}",
-                      comparison.DATA.read_text(encoding="utf-8"))
-        page = (ROOT / "docs/references/README.md").read_text(encoding="utf-8")
-        self.assertIn(comparison.VERSION, page)
-        self.assertIn(comparison.RAW.name, page)
-
-    def test_sensitivity_section_matches_the_grid(self):
-        text = " ".join(PAGE.read_text(encoding="utf-8").replace("\N{MINUS SIGN}", "-").split())
-        page = text.split("### Sensitivity: fixed SFs", 1)[1].split("### RQ4.", 1)[0]
-        runs = tables.grid()
-        paired = {key: tables.paired(run, FRESH, ROT, "mean_norm_age", comparison.SEEDS)
-                  for key, run in runs.items()}
-        adjusted = dict(zip(paired, holm_bonferroni([wilcoxon_signed_rank(values)[0] for values in paired.values()])))
-        poisson = (16, "US_FCC_15_249", "POISSON", "SF7")
-        self.assertIn(f"by +{interval(paired[poisson])}", page)
-        self.assertIn(f"(p = {adjusted[poisson]:.3f})", page)
-        lower = sum(p < 0.05 and statistics.fmean(paired[key]) < 0 for key, p in adjusted.items())
-        self.assertIn(f"all {lower} lower ages stay significant", page)
-        rotation, freshness = (max(row[f"gap_{name}"] for row in self.rows) for name in ("rotation", "freshness"))
-        self.assertIn(f"{rotation:.0f} sent frames with Rotation Mode and {freshness:.0f} with Freshness Mode", page)
-        rotation, freshness = (max(row["gap_h"][policy] for row in self.rows if row["duty"]) for policy in (ROT, FRESH))
-        self.assertIn(f"it lasted {rotation:.1f} h and {freshness:.1f} h", page)
-        errors = {duty: [100 * (row["closed"] / row["rotation"] - 1) for row in self.rows if row["duty"] == duty]
-                  for duty in (0, 1)}
-        caption = text.split("**Figure 4.**", 1)[1].split("## 6. Experimental design", 1)[0]
-        self.assertIn(f"off by {min(errors[0]):+.1f} to {max(errors[0]):+.1f} %", caption)
-        self.assertIn(f"by {-max(errors[1]):.1f} to {-min(errors[1]):.1f} %", caption)
-        self.assertIn(f"its median is {-statistics.median(errors[1]):.1f} %", page)
-        reference = {duty: [100 * (1 - row["reference"] / row["freshness"]) for row in self.rows if row["duty"] == duty]
-                     for duty in (0, 1)}
-        self.assertIn(f"was {min(reference[1]):.1f} to {max(reference[1]):.1f} % below", page)
-        self.assertIn(f"between {-min(reference[0]):.1f} % above and {max(reference[0]):.1f} % below", page)
 
 
 if __name__ == "__main__":
