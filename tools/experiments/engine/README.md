@@ -140,8 +140,8 @@ Wire v9 uses the adaptive access rule and a 7.5 s grid. A Beacon may cover
 multiple frames, followed by idle frames if the Gateway needs more airtime
 credit. Two open slots at the end of a scheduled frame have additional room
 for Clients using an older Beacon timestamp. The v9 age study compares the
-index policy, due-time and revisit order, no open access, and a fixed 16-frame
-table with the same format. It uses a separate tuning set from the confirming
+index policy, due-time and revisit order, no open access, a fixed 16-frame
+table, no next-sample announcements, and no OUTER_LOOP bias updates. It uses a separate tuning set from the confirming
 run and records the tuned settings by cell. [Study 6](../../v9_study.py)
 
 The wire-v8 held-out plan and report command are in [v8_study.py](../../v8_study.py).

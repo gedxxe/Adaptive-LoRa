@@ -202,7 +202,8 @@ class ExperimentEngine(unittest.TestCase):
         labels = (
             ("order", {"v9_order": "request"}),
             ("open access", {"v9_open": 0}),
-            ("fixed span", {"v9_frames_min": 16, "v9_frames_max": 16}),
+            ("minimum span", {"v9_frames_min": 16}),
+            ("maximum span", {"v9_frames_max": 2}),
             ("announcements", {"v8_next_hint": 0}),
             ("outer loop", {"v8_outer_loop": 0}),
         )
