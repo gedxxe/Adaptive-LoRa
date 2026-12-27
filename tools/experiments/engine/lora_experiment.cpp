@@ -6,6 +6,7 @@
 #include "common/radio/airtime_accountant.h"
 
 #include <array>
+#include <bitset>
 #include <chrono>
 #include <queue>
 #include <utility>
@@ -1016,6 +1017,7 @@ int mainCommand(int argc, char** argv) {
         invalid("FIXED_TDMA", "requires v8 and a fixed SF policy");
     if (scenario.v8FixedGated && access.id != Access::FIXED_TDMA)
         invalid("v8_fixed_gated", "requires FIXED_TDMA");
+    if (scenario.v8Span && access.id != Access::ADAPTIVE) invalid("v8_multiframe", "requires ADAPTIVE");
     if (scenario.fixedLinkStep && (sf.adaptive || sf.fixedSf)) invalid("fixed_link_step", "requires FIXED_LINK");
     const bool fixedLease = access.id == Access::DUTY_WINDOW || access.id == Access::DUTY_CALENDAR;
     const bool hybrid = fixedLease || access.id == Access::DUTY_ADR_CALENDAR;
