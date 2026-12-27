@@ -116,6 +116,86 @@ struct Storage final : ConfigStorage {
     void end() override { sessionOpen = false; credential = false; }
 };
 
+void v9_span_envelope_and_open_data_authenticate() {
+    namespace v9 = adaptive_lora::beacon_frame::v9;
+    Storage gatewayStore(config(1)), clientStore(config(2));
+    SecureLink gateway, client;
+    TEST_ASSERT_NULL(gateway.load(gatewayStore, config(1), entropy));
+    TEST_ASSERT_NULL(client.load(clientStore, config(2), entropy));
+    const auto session = gateway.newBoot(0);
+    const auto boot = client.newBoot(0);
+    TEST_ASSERT_NOT_EQUAL(0, session);
+    TEST_ASSERT_NOT_EQUAL(0, boot);
+    v9::Beacon body;
+    body.frames = 3;
+    body.ceiling = 32;
+    uint8_t packet[kRadioPacketLimit]{}, epoch[epochBytes]{};
+    size_t length = 0;
+    TEST_ASSERT_FALSE(gateway.sealSpan({session, UINT32_MAX - 1}, body, packet, length));
+    TEST_ASSERT_TRUE(gateway.sealSpan({session, UINT32_MAX - 2}, body, packet, length));
+    BeaconIdentity received;
+    v9::Beacon decoded;
+    beacon_frame::Beacon legacy;
+    TEST_ASSERT_FALSE(client.inspectBeacon(packet, length, received, legacy));
+    TEST_ASSERT_TRUE(client.inspectSpan(packet, length, received, decoded));
+    TEST_ASSERT_TRUE(client.verifySpan(packet, length, epoch));
+    client.acceptEpoch(epoch);
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX - 2, received.frame);
+    const uint8_t sample[] = {0x27, 0xa3};
+    uint8_t plain[sizeof(sample)]{};
+    DataIdentity data{{session, UINT32_MAX}, boot, 2, 158, kControlSf, sizeof(sample), 0, true, true};
+    TEST_ASSERT_TRUE(client.sealSpanData(data, sample, packet, length));
+    DataIdentity inspected;
+    TEST_ASSERT_FALSE(gateway.inspectData(packet, length, inspected));
+    TEST_ASSERT_TRUE(gateway.inspectSpanData(packet, length, inspected));
+    TEST_ASSERT_TRUE(inspected.confirmed && inspected.backlog);
+    TEST_ASSERT_TRUE(gateway.openSpanData(packet, length, data, plain));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(sample, plain, sizeof(sample));
+    packet[27] = 1;
+    data.backlog = false;
+    TEST_ASSERT_FALSE(gateway.openSpanData(packet, length, data, plain));
+    TEST_ASSERT_FALSE(client.sealSpanData(data, sample, packet, length));
+}
+
+void v9_ack_matches_the_second_attempt_and_the_stale_frame() {
+    namespace v9 = adaptive_lora::beacon_frame::v9;
+    SpanAttempts attempts;
+    SpanAttempt attempt;
+    attempt.spanFrame = 10;
+    attempt.slots = 3;
+    attempt.data = {{2, 10}, 1, 2, 0, 7, 6, 0, false, false};
+    attempt.record = 40;
+    TEST_ASSERT_TRUE(attempts.append(attempt));
+    ++attempt.data.beacon.frame;
+    ++attempt.data.slot;
+    ++attempt.record;
+    attempt.tag[0] = 95;
+    TEST_ASSERT_TRUE(attempts.append(attempt));
+    ++attempt.data.beacon.frame;
+    ++attempt.data.slot;
+    ++attempt.record;
+    TEST_ASSERT_TRUE(attempts.append(attempt));
+    TEST_ASSERT_FALSE(attempts.append(attempt));
+    v9::Beacon feedback;
+    feedback.ackBack = 3;
+    feedback.m = 3;
+    feedback.bitmap = 2;
+    feedback.e = 1;
+    feedback.echoes[0] = {1, {95}};
+    for (unsigned i = 0; i < attempts.count; ++i)
+        TEST_ASSERT_EQUAL(i == 1, attempts.entries[i].acknowledged({2, 13}, feedback, 0));
+    attempt.spanFrame = 0;
+    attempt.data.slot = 159;
+    attempt.data.confirmed = true;
+    feedback.o = 2;
+    feedback.open[0] = {0, 1};
+    feedback.open[1] = {0, 2};
+    TEST_ASSERT_EQUAL_INT(65, attempt.ackIndex({2, 13}, feedback, 0));
+    TEST_ASSERT_TRUE(attempt.acknowledged({2, 13}, feedback, 0));
+    TEST_ASSERT_FALSE(attempt.acknowledged({3, 13}, feedback, 0));
+    TEST_ASSERT_FALSE(attempt.acknowledged({2, 13}, feedback, 1));
+}
+
 // ADR-071, ERR-105: a Gateway numbers its sessions in alora_ses before the
 // first Beacon. A reset continues the count. A failed or unreadable save,
 // or an exhausted counter, gives no session, so the radio stays silent. A
@@ -611,6 +691,8 @@ int main() {
     RUN_TEST(long_stationary_sweep_reaches_every_client);
     return UNITY_END();
 #endif
+    RUN_TEST(v9_span_envelope_and_open_data_authenticate);
+    RUN_TEST(v9_ack_matches_the_second_attempt_and_the_stale_frame);
     RUN_TEST(rfc3610_ccm_known_answer);
     RUN_TEST(rfc6979_p256_sha256_known_answer);
     RUN_TEST(rfc4231_hmac_sha256_known_answer);

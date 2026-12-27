@@ -23,6 +23,7 @@ struct DataIdentity {
     uint8_t size = 0;
     uint8_t next = 0;
     bool confirmed = false;
+    bool backlog = false;
 };
 
 // The link clears this at any loss of anchor, and attaches it only to a
@@ -36,6 +37,26 @@ struct DataAttempt {
 
     bool acknowledged(BeaconIdentity beacon, const beacon_frame::Beacon& feedback,
                       uint32_t boot, uint32_t pendingRecord, const uint8_t* verifiedEpoch) const;
+};
+
+// Spans hold one authenticated transmission per Client per frame. A port
+// token identifies the immutable record while the attempt is outstanding.
+struct SpanAttempt {
+    DataIdentity data;
+    uint32_t record = 0;
+    uint32_t spanFrame = 0;  // Zero for a stale-anchor open attempt.
+    uint8_t slots = 0;
+    uint8_t tag[beacon_frame::kTagEchoBytes]{};
+
+    int ackIndex(BeaconIdentity next, const beacon_frame::v9::Beacon& feedback, uint8_t position) const;
+    bool acknowledged(BeaconIdentity next, const beacon_frame::v9::Beacon& feedback, uint8_t position) const;
+};
+
+struct SpanAttempts {
+    bool append(const SpanAttempt& attempt);
+    void clear() { count = 0; }
+    SpanAttempt entries[beacon_frame::v9::kMaxFrames + 1]{};
+    uint8_t count = 0;
 };
 
 class SecureLink {
@@ -63,6 +84,14 @@ public:
     bool openData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload);
     bool sealData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length);
 
+    bool inspectSpan(const uint8_t* bytes, size_t length, BeaconIdentity& identity,
+                     beacon_frame::v9::Beacon& body) const;
+    bool verifySpan(const uint8_t* bytes, size_t length, uint8_t* epoch);
+    bool sealSpan(BeaconIdentity identity, const beacon_frame::v9::Beacon& body, uint8_t* bytes, size_t& length);
+    bool inspectSpanData(const uint8_t* bytes, size_t length, DataIdentity& data) const;
+    bool openSpanData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload);
+    bool sealSpanData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length);
+
 private:
     const uint8_t* peerKey(uint16_t id) const;
     bool protectData(bool encrypt, uint16_t client, const uint8_t* header, const uint8_t* input,
@@ -73,8 +102,13 @@ private:
     bool writeSession(const char* key, uint32_t value);
     uint32_t allocateClientBoot();
     uint32_t allocateGatewaySession();
-    bool header(const uint8_t* bytes, size_t length, MessageType type) const;
-    void writeHeader(MessageType type, BeaconIdentity identity, uint8_t size, uint8_t* bytes) const;
+    bool header(const uint8_t* bytes, size_t length, MessageType type, bool span = false) const;
+    void writeHeader(MessageType type, BeaconIdentity identity, uint8_t size, uint8_t* bytes, bool span = false) const;
+    bool verifyBeacon(const uint8_t* bytes, size_t length, uint8_t* epoch, bool span);
+    bool inspectData(const uint8_t* bytes, size_t length, DataIdentity& data, bool span) const;
+    bool openData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload, bool span);
+    bool sealData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length, bool span);
+    bool signBeacon(BeaconIdentity identity, size_t size, uint8_t* bytes, size_t& length, bool span);
 
     static constexpr size_t recordPrefix = 12 + secure::epochBytes;
     DeviceConfig config_;
