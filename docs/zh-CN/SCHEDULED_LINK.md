@@ -6,7 +6,7 @@
 
 <a name="wire-format"></a>
 
-## 帧格式
+## 空口格式
 
 只有两种包。SF9 签名 Beacon 携带时隙表和上一已发帧的 ACK。各表项指定唯一注册位置、SF7 至 SF10 和 1 至 64 B 的载荷上限。队列有记录的客户端在分配的时隙内发一个加密且经认证的 DATA。空队列保持静默。重发需要后续帧的另一个时隙。
 
@@ -104,7 +104,7 @@ T_{\mathrm{air}}(L,s)
 
 <img src="../research/figures/airtime.svg" alt="SF7 至 SF10 下空口时间与报文长度的关系" width="60%">
 
-第一时隙在 Beacon 结束后 340 ms 开始。时隙长度为 $`\tau_i=T_{\mathrm{D}}(s_i,L_i)+140\ \mathrm{ms}`$，其中 $`L_i`$ 取声明的载荷上限。140 ms 包括 60 ms 发射窗口、40 ms CCM、20 ms 接收端交付及 20 ms 调频。即使 DATA 较短或缺席，下一时隙也按预留时长开始。
+第一时隙在 Beacon 结束后 340 ms 开始。时隙长度为 $`\tau_i=T_{\mathrm{D}}(s_i,L_i)+140\ \mathrm{ms}`$，其中 $`L_i`$ 取声明的载荷上限。140 ms 包括 60 ms 发射窗口、40 ms CCM、20 ms 接收端交付及 20 ms SF 切换。即使 DATA 较短或缺席，下一时隙也按预留时长开始。
 
 ```math
 T_{\mathrm{cal}}(\mathcal{S})=T_{\mathrm{B}}(n,m,e)
@@ -217,7 +217,7 @@ DATA 从 SF9 开始。网关用 DATA 的 SNR，EWMA 权重为 0.25。SF7 到 SF1
 只在 RAM 中的记录不要返回 `ACCEPTED`：重复过滤器随后会确认每次重复，而网关复位会丢失该记录。
 回调在 DATA 时隙内运行，`worst_sink_us` 报告其最长耗时。
 
-同一帧内，应用最多看到一次同一已认证的 DATA。从封装 DATA 到得知其结果，载荷不能改变（ERR-109）。
+同一帧内，应用最多看到一次同一已认证的 DATA。从密封 DATA 到得知其结果，载荷不能改变（ERR-109）。
 单样本交付时，由应用处理未确认的结果。记录交付时，FIFO 在之后的时隙中（包括复位后）再次提交同一记录，
 直到获得 ACK。链路不提供客户端之间的顺序。
 
@@ -227,7 +227,7 @@ DATA 从 SF9 开始。网关用 DATA 的 SNR，EWMA 权重为 0.25。SF7 到 SF1
 
 | [`PayloadQueue`](../../src/app/payload_queue.h) 策略 | 用途 | 队列满时 |
 |---|---|---|
-| `LATEST_VALUE` | 只需要最新值 | 新值替换等待中的值；链路中的值在其 DATA 封装之前也被替换（`superseded`） |
+| `LATEST_VALUE` | 只需要最新值 | 新值替换等待中的值；链路中的值在其 DATA 密封之前也被替换（`superseded`） |
 | `ORDERED` | 按顺序发送样本 | `REJECT_NEW` 返回 `QUEUE_FULL`；`DROP_OLDEST` 删除链路未持有的最旧样本（`evicted`） |
 | `STORE_AND_FORWARD` | 样本须在客户端复位后保留 | 返回 `QUEUE_FULL`，全部记录保留在 `RecordStore` 中 |
 

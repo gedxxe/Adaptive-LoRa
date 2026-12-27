@@ -54,7 +54,7 @@ Bab I huruf A angka 3 把网关定义为具有其他技术回传链路的设备�
 | `EU_868_SRD` | 频段、功率、接入 | 欧盟决定 2006/771/EC 附件表 2 第 48 项：868–868.6 MHz、25 mW ERP，以及 1 小时内 1 % 占空比方案。按偶极子增益 2.15 dB 换算，25 mW ERP 为 16.1 dBm EIRP，向下取整。[EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123) |
 
 **ANALYTICAL。** SF9 的 237 B Beacon 用时 1.168 秒。SF10 的 113 B DATA 用时 1.108 秒。
-两者均超过 § 15.247(a)(1)(i) 的 0.4 秒。§ 15.247(a)(2) 的数字调制方案要求
+两者均超过 § 15.247(a)(1)(i) 的 0.4 秒，因此仅靠跳频也不能使其获准。§ 15.247(a)(2) 的数字调制方案要求
 实测 6 dB 带宽至少 500 kHz，BW125 不满足。
 
 <a name="checks-before-the-radio-starts"></a>
@@ -107,7 +107,7 @@ SF5 和 SF6 使用 6.25 个同步符号且不含“+8”项。每种带宽都是
 ## 空口时间核算
 
 `RadioDriver::transmit` 是通往 SET_TX 的唯一路径。它先询问
-[空口时间账户](../../src/common/radio/airtime_accountant.h)，因此重传和控制台 `probe` 等所有报文都计入。
+[空口时间账户](../../src/common/radio/airtime_accountant.h)，因此所有报文都计入，包括在后续帧中重发的 DATA。
 被拒绝的发射返回 `txAirtimeRefused`，链路记录 `airtime_refused`，射频不受影响。
 
 - **限值。** 配置为每个角色给出最多两项限值：占空比窗口内的发射时间，以及驻留窗口内的信道占用。
@@ -145,7 +145,7 @@ SF5 和 SF6 使用 6.25 个同步符号且不含“+8”项。每种带宽都是
 **ANALYTICAL。** 1 h 的 1 % 为 36 s。32 个时隙、上一帧 32 个 ACK 位、无回显的 Beacon，按
 [`model_beacon_frame.py`](../../tools/model_beacon_frame.py) 计算为 183 B、922.624 ms。
 用 2 s 预留，间隔为 7 个网格点，即 105 s。等效每小时 34.3 个 Beacon、1097 个时隙。
-实际充账和初始等待会改变可用时隙。空口未测量（NOT MEASURED）。
+实际计入的时间和复位后的等待会减少可用时隙。空口未测量（NOT MEASURED）。
 
 下表给出登记表的一轮，每个客户端获得一个时隙（`ANALYTICAL`，32 B，无回显，$`m=n`$，混合行中各 SF 均分）。
 
@@ -191,11 +191,11 @@ Beacon 使用 SF9，DATA 使用 SF7 至 SF10。下表采用 SF 规则的假定�
 | DATA 加密或解密 | 每侧 40 ms | 最多 113 B 的 AES-CCM | 暂定 |
 | 交付应用 | 20 ms | 假定 | 暂定 |
 | 射频保护 | 80 ms | 收发切换、中断延迟和漂移 | 暂定 |
-| 换频提前量 | 20 ms | 射频保护 / 4 | 暂定 |
-| Beacon 和 DATA 发射窗口 | 60 ms | 20 ms 换频 + 40 ms 加密 | 由暂定项推导 |
-| 每个时隙在空口时间外增加 | 140 ms | 60 ms 发射 + 40 ms 解密 + 20 ms 交付 + 20 ms 换频 | 由暂定项推导 |
+| SF 切换提前量 | 20 ms | 射频保护 / 4 | 暂定 |
+| Beacon 和 DATA 发射窗口 | 60 ms | 20 ms SF 切换 + 40 ms 加密 | 由暂定项推导 |
+| 每个时隙在空口时间外增加 | 140 ms | 60 ms 发射 + 40 ms 解密 + 20 ms 交付 + 20 ms SF 切换 | 由暂定项推导 |
 | Beacon 之后的间隔 | 340 ms | 300 ms 验签 + 40 ms | 由暂定项推导 |
-| 准备下一个 Beacon | 220 ms | 200 ms 签名 + 20 ms 换频 | 由暂定项推导 |
+| 准备下一个 Beacon | 220 ms | 200 ms 签名 + 20 ms SF 切换 | 由暂定项推导 |
 | 最后时隙后的帧尾 | 400 ms | 假定 | 暂定 |
 | 接收半窗口 | 80 ms | 80 ms + 2 × 40 ms 的一半 | 由暂定项推导 |
 | Beacon 在帧网格上的界限 | 80 ms + 间隔的 100 ppm | 60 ms 发射窗口 + 20 ms 时间戳误差；假定的时钟误差 | 暂定 |
@@ -207,5 +207,5 @@ Beacon 使用 SF9，DATA 使用 SF7 至 SF10。下表采用 SF 规则的假定�
 
 射频为半双工。TX_DONE 或出错之后，链路在下一次循环开始接收，启动失败时在 1 秒后重试。
 超过 2 秒超时的发射全额计入。DIO1 中断只保存时间戳。
-收发切换、换频、中断延迟、BUSY 时间和漂移均未实测（NOT MEASURED）。
+收发切换、SF 切换、中断延迟、BUSY 时间和漂移均未实测（NOT MEASURED）。
 [日历](SCHEDULED_LINK.md#schedule-timing) · [测量步骤（英文）](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)

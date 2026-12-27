@@ -3,7 +3,7 @@
 [首页](../../README.zh-CN.md) · [烧录与现场测试](BENCH_RUNBOOK.md) · [协议](SCHEDULED_LINK.md) · [区域射频配置](RF_PROFILES.md) · [保证矩阵（英文）](../en/ASSURANCE.md) · [English](../en/CONFIGURATION.md)
 
 本页列出每项设置、保存它的记录以及[编译选项](#build-options)。固件在启动时、射频启动之前校验已配置的设置。
-值超出范围、记录损坏、架构版本更新，或记录不满足其[区域射频配置](RF_PROFILES.md)时，
+值超出范围、记录损坏、记录的 schema 版本高于固件支持的版本，或记录不满足其[区域射频配置](RF_PROFILES.md)时，
 射频保持关闭，板卡停留在配置模式。
 
 <a name="lifecycle"></a>
@@ -34,7 +34,7 @@
 | 网关 ID | `gateway-id` | | 1–65534 | 1 | |
 | 上报间隔 | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | 仅用于合成负载 |
 | 信道频率 | `frequency-khz` | kHz | 902,063–927,937 | 915,000，暂定 | 125 kHz 信道位于板卡的 902–928 MHz 频段内。同一网络使用同一值。 |
-| 发射功率 | `tx-power-dbm` | dBm | −9 至 22 | 22 | SX1262 请求输出功率。区域配置按 1.0 dB 余量并换算为 EIRP 检查。 |
+| 发射功率 | `tx-power-dbm` | dBm | −9 至 22 | 22 | 请求的 SX1262 输出功率。区域配置按 1.0 dB 余量并换算为 EIRP 检查。 |
 | 区域射频配置 | `rf-profile` | | [区域射频配置](RF_PROFILES.md#profiles)中的名称 | 无 | 必填。记录保存配置 ID 和修订号。 |
 | 天线增益 | `antenna-gain-dbi` | dBi，一位小数 | −10.0 至 30.0 | 0.0 | 取自天线数据手册或实测 |
 | 馈线损耗 | `feeder-loss-db` | dB，一位小数 | 0.0 至 30.0 | 0.0 | 射频与天线之间的线缆、接头和衰减器 |
@@ -61,7 +61,7 @@
 | `unsupported_schema` | 架构与记录长度不符，或高于 3 |
 | `rf_profile_missing` | 记录有效但没有区域配置，例如所有架构 1 或 2 的记录 |
 | 其他 `rf_*` 原因、`invalid_antenna_gain`、`invalid_feeder_loss` | 记录在本板卡上不满足其区域配置。[检查](RF_PROFILES.md#checks-before-the-radio-starts) |
-| `schedule_gateway_frame_exceeds_access_rule`、`schedule_client_frame_exceeds_access_rule` | 最小准入报文加 2 秒看门狗预留，超过配置允许的发射时间。[调度可行性](RF_PROFILES.md#schedule-feasibility) |
+| `schedule_gateway_frame_exceeds_access_rule`、`schedule_client_frame_exceeds_access_rule` | 准入检查所用的报文加 2 秒看门狗预留，超过配置允许的发射时间。[调度可行性](RF_PROFILES.md#schedule-feasibility) |
 | `invalid_role`、`invalid_network_id`、`invalid_node_id`、`invalid_gateway_id`、`invalid_hello_interval`、`invalid_frequency`、`invalid_tx_power`、`invalid_payload_ceiling`、`invalid_workload` | 字段超出范围 |
 | `invalid_rf_profile`、`invalid_band_filter` | 控制台不认识该值 |
 | `invalid_number`、`invalid_field_or_range` | 控制台拒绝非数字的值、超出范围的值或未知的键 |
@@ -315,7 +315,7 @@ pio run -e heltec_wifi_lora_32_V3_secure
 | 名称 | 类型 | 作用 |
 |---|---|---|
 | `ADAPTIVE_LORA_NATIVE_TEST` | 由 `env:native` 设置的宏 | 用主机替身构建正式模块。固件构建不得设置。 |
-| `ADAPTIVE_LORA_LONG_SOAK` | 宏 | 使 `test_secure_link` 只包含 128 客户端静止轮换测试：`1` 运行种子 41 至 48，或指定其中一个种子 |
+| `ADAPTIVE_LORA_LONG_SOAK` | 宏 | 使 `test_secure_link` 只包含 128 个静止客户端的全覆盖测试：`1` 运行种子 41 至 48，或指定其中一个种子 |
 | `ADAPTIVE_LORA_REPLAY_LOG` | 环境变量 | `test_schedule_replay` 重放的网关日志 |
 | `ADAPTIVE_LORA_MBEDTLS_DIR` | 环境变量 | 主机测试使用的 Mbed TLS 3.6.6 源码目录，用于源码不在 PlatformIO 包目录时。[CI 设置（英文）](../en/CI.md#set-up-the-tools) |
 
@@ -355,7 +355,7 @@ flowchart TD
 | 调制 | BW125、CR 4/5、前导码 8、显式报头、CRC、同步字 0x12 | `include/radio_config.h` |
 | 扩频因子 | Beacon SF9，DATA SF7 至 SF10 | `include/radio_config.h` |
 | 帧 | 15 秒，最多 32 个时隙，帧尾 400 ms | `beacon_frame.h`、`multiclient_protocol.h` |
-| 射频保护与换频提前量 | 80 ms 和 20 ms | `multiclient_protocol.h` |
+| 射频保护与 SF 切换提前量 | 80 ms 和 20 ms | `multiclient_protocol.h` |
 | 加密时间 | DATA 40 ms，签名 200 ms，验签 300 ms | `secure_wire.h` |
 | 交付应用 | 20 ms | `beacon_frame.h` |
 | 长度 | 报头 28 B，报文 237 B，载荷 64 B | `project_config.h`、`secure_wire.h` |
