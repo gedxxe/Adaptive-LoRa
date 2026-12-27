@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "environment.h"
 #include "report.h"
+#include "silence_filter.h"
 #include "common/protocol/freshness_scheduler.h"
 #include "common/radio/airtime_accountant.h"
 
@@ -321,6 +322,15 @@ PresenceParams presenceParams() {
 }
 const PresenceParams kPresence = presenceParams();
 constexpr double kFramesPerHour = kSecondsPerHour / kFrameSeconds;
+const FilterParams kFilter = [] {
+    FilterParams p;
+    p.meanUp = float(option("F_UP", 12) * kFramesPerHour);
+    p.meanDown = float(option("F_DOWN", 12) * kFramesPerHour);
+    p.shared = float(option("F_SHARED", p.shared));
+    p.forget = float(option("F_FORGET", p.forget));
+    return p;
+}();
+const bool kFilterBoost = option("F_BOOST", 1) != 0;
 
 struct Presence {
     float present = 1;            // P(powered and reachable) after the last poll.
@@ -344,6 +354,7 @@ struct SelectionInput {
     std::array<uint8_t, kPopulationLimit> unanswered{};
     GatewayDutyBudget duty{};
     std::array<Presence, kPopulationLimit> presence{};
+    std::array<ClientFilter, kPopulationLimit> filter{};
 };
 
 bool silentClient(const SelectionInput& in, uint16_t p) {
@@ -421,6 +432,7 @@ public:
             return {rotation.select(kGateway, budget, in.profiles.data(), in.requests.data()), rotation};
         if (access_ == Access::FRESHNESS_SILENT_LIMIT) return {limitSilent(in), rotation};
         if (access_ == Access::PRESENCE || access_ == Access::PRESENCE_NO_GROUP) return {presenceGroup(in), rotation};
+        if (access_ == Access::SILENCE || access_ == Access::SILENCE_ALONE) return {silenceGroup(in), rotation};
         if (!ranked(access_))
             return {selectFreshness(kGateway, budget, in.profiles.data(), in.requests.data(), in.history.data(),
                                     count, in.frame, in.turn, params_, in.duty), rotation};
@@ -549,6 +561,31 @@ private:
         return packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count);
     }
 
+    Roster silenceGroup(const SelectionInput& in) const {
+        const auto count = env_.s.clients;
+        const auto budget = env_.s.ceiling;
+        uint8_t order[kPopulationLimit], resolved[kPopulationLimit];
+        if (!resolveRequestSfs(in.profiles.data(), in.requests.data(), count, resolved)) return Roster{};
+        const auto sweep = rotationSweepFrames(kGateway, budget, in.profiles.data(), resolved, count);
+        const auto revisit = std::max<uint32_t>(2, uint32_t(params_.revisitFactor) * sweep);
+        float index[kPopulationLimit];
+        bool forced[kPopulationLimit];
+        for (uint16_t p = 0; p < count; ++p) {
+            const auto last = in.history[p].lastDeliveryFrame;
+            index[p] = in.filter[p].index(in.frame, float(last ? in.frame - last : in.frame + 1), kFilter);
+            forced[p] = waitedTurns(in, p) >= revisit;
+            order[p] = uint8_t(p);
+        }
+        std::sort(order, order + count, [&](uint8_t a, uint8_t b) {
+            if (forced[a] != forced[b]) return bool(forced[a]);
+            if (!forced[a] && index[a] != index[b]) return index[a] > index[b];
+            const auto wa = waitedTurns(in, a), wb = waitedTurns(in, b);
+            if (wa != wb) return wa > wb;
+            return a < b;
+        });
+        return packInOrder(kGateway, budget, in.profiles.data(), resolved, order, count);
+    }
+
     static double gain(const FreshnessEstimate& e, double gap, double age) {
         const double rate = e.ratePerFrame, x = rate * std::min(gap, age);
         const double fresh = x < 1e-4 ? std::min(gap, age) / 2
@@ -618,6 +655,18 @@ private:
     }
 
     bool usesPresence() const { return access_ == Access::PRESENCE || access_ == Access::PRESENCE_NO_GROUP; }
+
+    bool usesFilter() const { return access_ == Access::SILENCE || access_ == Access::SILENCE_ALONE; }
+    bool doubted(uint16_t p) const { return usesFilter() ? input_.filter[p].doubt != 0 : input_.presence[p].lost != 0; }
+
+    void observe(uint16_t p, uint32_t boot) {
+        const auto before = input_.filter[p];
+        auto& me = input_.filter[p];
+        me.poll(input_.frame, boot, kFilter);
+        if (access_ != Access::SILENCE || !boot || !before.boot || before.boot == boot || !before.doubt) return;
+        for (uint16_t q = 0; q < e_.s.clients; ++q)
+            if (q != p) input_.filter[q].supplyReturned(before.heard, before.doubt, input_.frame, me.up, kFilter);
+    }
 
     void believe(uint16_t p, uint32_t boot, uint32_t polled) {
         auto& pr = input_.presence[p];
@@ -697,8 +746,8 @@ private:
             const auto& peer = peers_[p];
             input_.profiles[p] = e_.sf.adaptive ? std::max(peer.adr.desired, peer.adr.reservedSf) : e_.nodes[p].config.sf;
             // A suspect gets the longer SF10 slot only at every second probe.
-            const bool sparse = kPresence.sparseBoost && usesPresence() &&
-                input_.presence[p].lost && peer.silent % 2;
+            const bool sparse = ((kPresence.sparseBoost && usesPresence()) || (kFilterBoost && usesFilter())) &&
+                doubted(p) && peer.silent % 2;
             input_.requests[p] = (boostRequest(peer.silent) && !peer.idleExempt && !sparse) || peer.hold
                 ? phy::maxDataSf : kControlSf;
         }
@@ -728,11 +777,11 @@ private:
         fs.beaconTx = beacon.sent();
         if (!beacon.complete) return;
         if (measured) ++e_.stats.sent;
-        if (measured && usesPresence())
+        if (measured && (usesPresence() || usesFilter()))
             for (uint16_t p = 0; p < e_.s.clients; ++p) {
                 if (e_.nodes[p].link.absent(t)) continue;
                 ++e_.stats.liveDecisions;
-                e_.stats.liveSilent += input_.presence[p].lost != 0;
+                e_.stats.liveSilent += doubted(p);
             }
         if (measured && access_ == Access::FRESHNESS_SILENT_LIMIT)
             for (uint16_t p = 0; p < e_.s.clients; ++p) {
@@ -787,6 +836,7 @@ private:
             auto& peer = peers_[slots[k].position];
             peer.silent = plan.slots[k].boot ? 0 : uint8_t(std::min(255, peer.silent + 1));
             input_.unanswered[slots[k].position] = peer.silent;
+            if (usesFilter()) observe(slots[k].position, plan.slots[k].boot);
             if (usesPresence()) believe(slots[k].position, plan.slots[k].boot, polledBefore[k]);
             if (measured) {
                 ++e_.stats.polled;
@@ -911,6 +961,7 @@ private:
         adr.deliveredOpportunity = peers_[p].opportunity;
         adr.deliveredSf = assignment.sf;
         input_.history[p].delivery(input_.frame);
+        if (usesFilter()) input_.filter[p].delivery(input_.frame, uint16_t(slot.sample.serial), kFilter);
         input_.answered[p] = std::min(input_.history[p].polls, input_.answered[p] + 1.0f);
         input_.lastAccepted[p] = packet.end;
         if (slot.sample.serial > node.acceptedSerial) {

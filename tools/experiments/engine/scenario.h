@@ -52,7 +52,7 @@ enum class Access {
     ROTATION_IDLE_EXEMPT, FRESHNESS_IDLE_EXEMPT,
     MAX_AGE, EDF_DEADLINE, MAX_NORM_AGE, ALOHA, DUTY_WINDOW, DUTY_CALENDAR, DUTY_ADR_CALENDAR,
     LRP_SKIP, MW_PERIOD, QUEUE_GREEDY, FRESHNESS_SILENT_LIMIT, WF_SILENT_LOSS,
-    PRESENCE, PRESENCE_NO_GROUP
+    PRESENCE, PRESENCE_NO_GROUP, SILENCE, SILENCE_ALONE
 };
 struct AccessPolicy { const char* name; const char* implementation; Access id; };
 constexpr AccessPolicy kAccessPolicies[] = {
@@ -76,6 +76,7 @@ constexpr AccessPolicy kAccessPolicies[] = {
     {"WF_SILENT_LOSS", "adapted", Access::WF_SILENT_LOSS},
     // Iteration 089 candidate, for the model only.
     {"PRESENCE", "inspired", Access::PRESENCE}, {"PRESENCE_NO_GROUP", "inspired", Access::PRESENCE_NO_GROUP},
+    {"SILENCE", "inspired", Access::SILENCE}, {"SILENCE_ALONE", "inspired", Access::SILENCE_ALONE},
 };
 
 template <typename Policy, size_t N>
