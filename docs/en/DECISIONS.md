@@ -491,3 +491,48 @@ in the amendment above, is no longer the only case where ALOHA is younger. With 
 correction costs up to 10.3 % in age.
 
 [Plan](../../tools/v8_study.py) · [MODEL report](../../logs/test/iteration-089-wire-v8-v5-report.txt).
+
+## ADR-114 — Wire v9: one Beacon gives the slots of a span of frames
+
+At a limit of 1 % wire v8 sent a Beacon every five to seven frames, and the frames between them
+stayed empty. The fifth study showed the price: a fixed calendar had the younger data in all six scenarios.
+
+A frame now has 7.5 s, and one Beacon holds the slots of a span of 2 to 16 frames. The Gateway
+chooses the length for each Beacon, the shortest that its limit pays for and that has a slot for each known
+sample. The table has up to 64 slots. The Beacon acknowledges the whole span before. The end of each frame is
+open to Clients without a slot. Its last two slots are reserved, so a Client that missed
+the Beacon can use them without knowing the table. The schedule revision is 6. Boards of wire v8 and v9 do not
+understand each other.
+
+The slots of a frame are placed with a guard of 48 ms for the clocks, because a Client can count from a
+Beacon that is 240 s old. The drift of real boards is NOT MEASURED. If it is larger than 100 ppm, the guard has to grow.
+
+Tried on development seeds and dropped: a second, blind copy of DATA in free places (0.1 to 0.4 % younger), a
+part of the airtime of a Client kept for new records (no gain), open slots at SF7 or SF8, or before a later slot of the
+same Client, or for the newest record only, reserved slots at SF10 (8 % younger with drifting links, up to 8 % older with
+random reports), a frame of 5 s (older with 128 Clients and a queue), a Beacon in every frame without a limit (no gain),
+and a wait of 5 or 8 Beacons instead of 16 before a Client comes first (older by up to 0.8 %).
+
+The model keeps wire v8 as a reference. [Protocol](SCHEDULED_LINK.md) · [Rule](../research/README.md#5-adaptive-schedule) ·
+[Analysis](../research/README.md#6-analysis)
+
+## ADR-115 — The airtime account is a token bucket that starts empty
+
+The rolling account charged the full limit at each start, so a board stayed silent for one hour after each reset. It
+also needed 65 counters. For windows longer than one minute the account now earns airtime at a constant rate and holds
+at most the longest packet plus the watchdog reserve. The limit holds in every window for any number of resets
+([proof](../research/README.md#airtime-account)). After a reset a Client can send after 233 to 311 s at 1 %. The price is a
+long-run share of 0.91 to 0.92 % instead of up to 1 %.
+
+The method is known, and the report claims nothing for it. Short dwell windows keep the rolling account, because
+the packet reserve can be larger than their limit. Older firmware left no record of its transmissions, so an
+updated board needs one silent window once ([steps](RF_PROFILES.md#airtime-accounting)).
+
+## ADR-116 — A Client sends its newest record first
+
+Wire v8 sent the oldest record first. After an outage the Gateway then got old data while new data waited, and in the fifth
+study the data were 3 to 4 times as old with a queue of eight records. The Client now sends the newest record, then the oldest
+that is not on its way. Each attempt has its own acknowledgment. The records still leave the flash store in order: an
+acknowledged record waits there until all older ones are acknowledged too. The duplicate filter of the Gateway covers 64 record numbers
+and accepts an older record without moving its window. An application that needs the order has to sort by the
+record number or by its own measurement ID.
