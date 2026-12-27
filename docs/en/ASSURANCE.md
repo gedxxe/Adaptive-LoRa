@@ -14,8 +14,9 @@ measurement on boards or in the field.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `8` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`, commit `ee1f6ce`: 50,912 B static RAM, 458,840 B flash. `heltec_rotation`: the same RAM, 458,836 B flash. Older than the last changes in `src/`, a new build is pending. [Build](../../logs/build/iteration-089-build.log) |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `ea6251b`, with the same `src/` and `include/` as `f148d99`: 51,960 B static RAM, 460,692 B flash. `heltec_rotation`: the same sizes. [Build](../../logs/build/iteration-089-final-build.log) |
 | Native tests | Commit `2c4a563`, macOS arm64, with the 128-Client suite. Adaptive Mode 483/483. [Log](../../logs/test/iteration-089-final-native.log) Rotation Mode 483/483. [Log](../../logs/test/iteration-089-final-native-rotation.log) From there to `f148d99` only a comment in `src/` and the archive of the fourth study changed. |
+| Sanitizers | Commit `f148d99`, Adaptive Mode, address and undefined behavior: 465/465 without the 128-Client suite, then 18/18 with it. [Log](../../logs/test/iteration-089-final-sanitizers.log) |
 | Python tests | Commit `c69e585`, Python 3.11.18: 343/343. [Log](../../logs/test/iteration-089-python.log) Older than the last changes in `tools/`, a new run is pending. |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
