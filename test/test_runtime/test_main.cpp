@@ -589,6 +589,60 @@ void radio_supervisor_waits_for_the_observed_beacon_pace() {
     TEST_ASSERT_EQUAL_UINT(2, client.radio.count(HardwareCall::BEGIN));
 }
 
+// Feeds signed Beacons to a Client of the 1 % profile and returns the end of the last one.
+uint64_t feedBeacons(Device& client, std::initializer_list<uint32_t> frames) {
+    auto config = role(DeviceRole::CLIENT, 2);
+    config.rf.frequencyKhz = 921500;
+    config.rf.txPowerDbm = 14;
+    config.site = {regulatory::ProfileId::ID_920_923, 1, 20, 0, true};
+    client.nvs.provision(config);
+    client.runtime.setup();
+    client.runtime.loop();
+    config.role = DeviceRole::GATEWAY;
+    config.nodeId = 1;
+    soak::Credentials credentials(config, 8);
+    SecureLink gateway;
+    TEST_ASSERT_NULL(gateway.load(credentials, config, soak::soakEntropy));
+    const auto session = gateway.newBoot(0);
+    uint64_t at = 0;
+    for (const auto frame : frames) {
+        TEST_ASSERT_TRUE(gateway.sealBeacon({session, frame}, beacon_frame::Beacon{}, client.radio.rxBytes, client.radio.packetLength));
+        const auto end = uint64_t(frame) * kAdaptivePeriodUs + airAtSf(client.radio.packetLength, kControlSf);
+        for (; at < end; at += 1000000) {
+            host_clock::set(at);
+            client.runtime.loop();
+        }
+        at = end;
+        host_clock::set(at);
+        client.radio.signal(radio_irq::rxDone);
+        client.runtime.loop();
+        client.radio.signal(0, false);
+        TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(client.runtime.nodeState()));
+    }
+    client.loops(70);
+    return at;
+}
+
+// The airtime account can defer one Beacon of a healthy Gateway: 210 s at a
+// pace of 75 s and 300 s at 120 s in the model.
+void radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace() {
+    for (const bool slow : {false, true}) {
+        Device client;
+        if (slow) feedBeacons(client, {1, 9, 29, 49, 57});
+        else feedBeacons(client, {1, 6, 20, 25, 39});
+        TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+    }
+    Device client;
+    const auto last = feedBeacons(client, {1, 6, 16});  // One lost Beacon looks like a pace of 150 s.
+    constexpr uint64_t limit = 3 * 135000000ull;
+    host_clock::set(last + limit);
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+    host_clock::set(last + limit + 1);
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(2, client.radio.count(HardwareCall::BEGIN));
+}
+
 // Answers the Beacon on air with one record in slot 0 and runs to the next Beacon.
 void answerBeacon(Device& gateway, SecureLink& client, uint32_t boot, uint16_t number) {
     const auto start = uint64_t(esp_timer_get_time());
@@ -878,6 +932,7 @@ int main() {
     RUN_TEST(schema_1_and_2_records_keep_the_radio_off_until_reprovisioned);
     RUN_TEST(duty_cycle_profile_defers_the_first_beacon_after_a_reset);
     RUN_TEST(radio_supervisor_waits_for_the_observed_beacon_pace);
+    RUN_TEST(radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace);
     RUN_TEST(deferred_store_counts_a_record_once_and_polls_for_it_again);
     RUN_TEST(invalid_or_newer_records_fail_closed);
     RUN_TEST(client_workload_and_payload_ceiling_follow_the_record);

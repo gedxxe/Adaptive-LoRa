@@ -67,10 +67,12 @@ MulticlientTelemetry MulticlientLink::telemetry() const {
 }
 
 uint64_t MulticlientLink::beaconPaceUs() const {
-    return std::max<uint64_t>(kAdaptivePeriodUs, beaconGapUs_ ? beaconGapUs_ : initialBeaconGapUs_);
+    // A lost Beacon looks like a slower Gateway. The profile limits the learned spacing.
+    return std::max<uint64_t>(kAdaptivePeriodUs, beaconGapUs_ ? std::min(beaconGapUs_, initialBeaconGapUs_) : initialBeaconGapUs_);
 }
 
 bool MulticlientLink::beaconsMissing(uint64_t now, unsigned periods, uint64_t minimumUs) const {
+    if (!started_) return false;  // The radio has not listened yet.
     const auto since = identity_.session ? anchorAt_ : startedAt_;
     return now >= since && now - since > std::max(minimumUs, periods * beaconPaceUs());
 }
@@ -488,6 +490,8 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
         receiveData(event, now);
         now = clockAtLeast(now);
     }
+    // A receive that ended before the slot closed the receiver. It must be armed again on time.
+    if (completedReceive(event) && event.completedAt(now) < slotStart_) rxReady_ = false;
     while (slot_ < beacon_.n) {
         const auto& entry = beacon_.entries[slot_];
         const auto advance = bf::slotUs(entry);
