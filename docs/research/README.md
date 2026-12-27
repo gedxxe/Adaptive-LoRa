@@ -24,7 +24,8 @@ points to the frame, Beacon pacing and SF rule as contributors. Without a transm
 calendar that knows the best SF of each link was 1.03 to 1.75 times as old, and 3.27 and
 4.42 times with 128 Clients and a queue. At a limit of 1 % this calendar was younger, at
 0.65 to 0.91 times the age, because it can use slots between sync Beacons. It has no
-confirmation and no joining. Three of the six planned hypotheses were not supported. Performance on
+confirmation and no joining. Of the six planned hypotheses three were supported, two were refuted and one was partly
+supported. Performance on
 air is NOT MEASURED.
 
 ## 1. Introduction
@@ -589,7 +590,8 @@ the seed is the unit of the analysis: 40 pairs, seeds 9300 to 9339. The test is 
 paired t test on the logarithm of the age ratio, one-sided in the stated
 direction, with a Holm adjustment within each hypothesis at 0.05. Intervals are
 two-sided 95 % intervals. A hypothesis is supported only if every comparison
-passes.
+passes. By the plan it is refuted if one interval lies wholly on the opposite side of the
+margin. Otherwise it is partial.
 
 | | Hypothesis |
 |---|---|
@@ -605,9 +607,9 @@ passes.
 | | Verdict | Comparisons that passed |
 |---|---|---|
 | `H1` | Supported | 52 of 52. Both lower bounds reach 3 in 20 scenarios. |
-| `H2` | Not supported | 17 of 21. The free-running calendar is younger in all four 1 % comparisons. |
-| `H3` | Not supported | 25 of 26. With drifting links the ratio is 1.13 [0.95, 1.34]. |
-| `H4` | Not supported | 3 of 5. The two fixed-calendar ratios at 1 % are 0.91 and 0.82. |
+| `H2` | Refuted | 17 of 21. The free-running calendar is younger in all four 1 % comparisons. |
+| `H3` | Partial | 25 of 26. With drifting links the ratio is inconclusive, 1.13 [0.95, 1.34]. |
+| `H4` | Refuted | 3 of 5. The two fixed-calendar ratios at 1 % are 0.91 and 0.82. |
 | `H5` | Supported | 3 of 3 in the specified subsets. |
 | `H6` | Supported | 2 of 2. |
 
@@ -859,7 +861,7 @@ The transmit profile must be permitted at the site.
 | Construct | The age is normalized, so a Client that reports each minute weighs more than one that reports each quarter hour. | The archived results also give the age in seconds, the share of time above two periods and the share of delivered samples. |
 | Construct | A periodic report cannot have an age below 0.5. | Factors are given with the ages. |
 | Construct | At power-on the age starts from zero. | The measure without this reset is archived for every run. |
-| Internal | The third plan was written when the results of the first two runs were known, and test seeds had shown that `H2` would fail at 1 %. | The seeds 9300 to 9339 were not used before. The margins stayed, `H1` became stricter with a second mode, and `H2` is reported as not supported. |
+| Internal | The third plan was written when the results of the first two runs were known, and test seeds had shown that `H2` would fail at 1 %. | The seeds 9300 to 9339 were not used before. The margins stayed, `H1` became stricter with a second mode, and `H2` is reported as refuted. |
 | Internal | One project wrote the design, the model and the plan. | The plan and the code were committed before the run. No independent implementation has confirmed a result. |
 | Internal | The parameters were set on development seeds of the same scenarios. | The archived run uses other seeds. This protects against chance and not against a wrong model. |
 | Internal | The model decodes with the thresholds that the SF rule assumes. | Two scenarios shift the assumed thresholds by 4 dB in each direction. |

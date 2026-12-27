@@ -20,6 +20,13 @@ class V8TablesTest(unittest.TestCase):
         cls.rows = v8_tables.load()
         cls.lines = [line for line in v8_tables.tables(cls.rows) if line.startswith("|")]
         cls.verdicts, cls.ratios, cls.at_least_three = v8_tables.read_report()
+        # Rule of the plan: evidence in the opposite direction in one comparison refutes a hypothesis.
+        text = v8_tables.REPORT.read_text(encoding="utf-8")
+        cls.opposite = set(re.findall(r"^(H\d),.*CI beyond margin in the opposite direction", text, re.M))
+
+    def status(self, family):
+        passed, total = self.verdicts[family]
+        return "REFUTED" if family in self.opposite or not passed else "SUPPORTED" if passed == total else "PARTIAL"
 
     def test_every_row_of_the_report(self):
         page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8").splitlines()
@@ -52,7 +59,7 @@ class V8TablesTest(unittest.TestCase):
         page = (ROOT / "docs/research/README.md").read_text(encoding="utf-8")
         self.assertEqual(6, len(self.verdicts))
         for family, (passed, total) in self.verdicts.items():
-            word = "Supported" if passed == total else "Not supported"
+            word = self.status(family).capitalize()
             self.assertRegex(page, rf"\| `{family}` \| {word} \| {passed} of {total}")
         self.assertIn(f"Both lower bounds reach 3 in {self.at_least_three} scenarios.", page)
 
@@ -62,7 +69,7 @@ class V8TablesTest(unittest.TestCase):
         for family, (passed, total) in self.verdicts.items():
             with self.subTest(family=family):
                 claim, = [c for key, c in claims.items() if key.startswith(f"V8-{family}-")]
-                self.assertEqual("SUPPORTED" if passed == total else "PARTIAL" if passed else "REFUTED", claim["status"])
+                self.assertEqual(self.status(family), claim["status"])
                 self.assertEqual([(str(passed), str(total))], re.findall(r"(\d+) of (\d+) passed", claim["scope"]))
         for claim, key, pattern in (
                 ("V8-H2-fixed-TDMA", ("H2", "128-duty-on"), "{0:.2f} [{1:.2f}, {2:.2f}]"),
