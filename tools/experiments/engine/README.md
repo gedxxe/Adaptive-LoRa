@@ -65,7 +65,9 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `trace` | `0`, `1` | `0` |
 
 `request_boost_metrics`, `duty_metrics`, `live_metrics` and
-`silence_metrics` (`0` or `1`) each add an extra CSV file. [config.py](../config.py) holds the checks.
+`silence_metrics` (`0` or `1`) each add an extra CSV file. The JSON runner
+validates its subset of keys in [config.py](../config.py). The v8 study
+passes scenario files directly to the engine.
 
 ## Policies
 

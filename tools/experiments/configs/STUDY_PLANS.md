@@ -399,3 +399,16 @@ at 1 %. Development used test seeds 61–65. The plan records the corrected
 FIFO numbering, SF floor and far-hint treatment.
 [Report](../../../logs/test/iteration-089-wire-v8-v3-report.txt) ·
 [Rows](../../../logs/test/iteration-089-wire-v8-v3-runs.csv.gz).
+
+Fourth plan. A review after the third run found that the ALOHA model
+could send while off and imposed a random delay of up to a full reporting
+period. Fixed TDMA skipped its slot in the first successfully synced
+frame. The fourth engine corrects these points and applies the same
+power boundaries to scheduled transmission. ALOHA uses a single SF and
+the delay bound with the lowest geometric mean of normalized age over
+seeds 61–65 in 16-on, 64-on, 128-on, 64-half and 128-duty-on. Candidate
+bounds are 0, 0.5, 2, 5 and 15 s and the full reporting period.
+The geometric means were 108.3307, 59.4362, 2.4249, 1.5607, 1.3584
+and 1.7826, respectively. The plan uses 15 s.
+The third result was known when this plan was written. The scenarios,
+hypotheses, margins and tests carry forward to seeds 9400–9439.
