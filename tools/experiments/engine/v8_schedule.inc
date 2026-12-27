@@ -9,8 +9,9 @@ public:
         : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA),
           freeRunning_(fixed_ && !env.s.v8FixedGated) {
         for (auto& threshold : linkParams_.required) threshold += e_.s.v8ThresholdError;
-        ss::knob1 = knob("X_K", 0);
-        ds::knobPeriod = knob("X_PER", 0);
+        ss::knob1 = knob("X_K", 19);
+        ss::kOpenBits = manyOpen_ ? 8 : 7;
+        ds::knobPeriod = knob("X_PER", 1);
         linkParams_.probeEvery = uint8_t(knob("X_PROBE", 3));
         linkParams_.lossDb = float(atof(std::getenv("X_LOSS") ? std::getenv("X_LOSS") : "0.1"));
         linkParams_.lowerDb = float(atof(std::getenv("X_LOWER") ? std::getenv("X_LOWER") : "1.5"));
@@ -50,7 +51,8 @@ public:
     }
 
 private:
-    static constexpr unsigned kSpanSlots = 64, kSpanFrames = 15, kOpenAcks = 16;
+    static constexpr unsigned kSpanSlots = 64, kSpanFrames = 15, kOpenAcks = 33;  // The last one stands for DATA without an ACK.
+    const unsigned openAcks_ = unsigned(knob("X_OA", 32)), manyOpen_ = unsigned(knob("X_MANY", 1));
     static int knob(const char* n, int d) { const auto v = std::getenv(n); return v ? atoi(v) : d; }
     const unsigned reserved_ = unsigned(knob("X_RES", 2));
     using Bits = std::bitset<kSpanSlots + kOpenAcks>;
@@ -539,9 +541,7 @@ private:
         const auto count = e_.s.clients;
         const auto prior = frame - feedback_.frame <= UINT8_MAX ? feedback_.count : uint8_t(0);
         const auto waiting = prior || feedback_.open ? std::min(6, int(feedback_.needsEcho.count())) : 0;
-        Group worst;
-        while (append(worst, {0, phy::maxDataSf, e_.s.ceiling}, bf::kMaxSlots, 1, false, periodUs_)) {}
-        const uint16_t sweep = uint16_t((count + std::max(1, int(worst.count)) - 1) / std::max(1, int(worst.count)));
+        const uint16_t sweep = uint16_t(knob("X_W", 16));
         ++turn_;
         Span next;
         {
@@ -661,15 +661,16 @@ private:
                            node.anchor.session != e_.gatewayRestarts + 1 ||
                            micros(start - node.anchor.acceptedAt) >= kBeaconAnchorLifetimeUs / 4)) continue;
             node.advance(e_.s, e_.measure, start - seconds(secure::cryptoTxBudgetUs));
-            if (client.resetBoot != node.boot || !node.pending.serial || node.link.absent(start) || node.link.booting(start)) continue;
-            if (client.openSpan == span_.frame) continue;  // One try for each Beacon, the next one confirms it.
+            const auto sample = choose(node, client);
+            if (client.resetBoot != node.boot || !sample.serial || node.link.absent(start) || node.link.booting(start)) continue;
+            if (client.openSpan == span_.frame && (missed || !manyOpen_ || (e_.s.v8Hint && e_.s.traffic == Traffic::PERIODIC))) continue;  // One try for each Beacon, the next one confirms it.
             const auto last = client.attempt;
-            if (last.valid && last.serial == node.pending.serial && last.frame >= span_.frame) continue;
+            if (last.valid && last.serial == sample.serial && last.frame >= span_.frame) continue;
             if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, kControlSf))) continue;
             if (!missed && std::any_of(span_.slots.begin(), span_.slots.end(), [&](const SpanSlot& x) {
                     return x.entry.position == p && x.offset >= f; })) continue;
-            if (client.openSerial != node.pending.serial) {
-                client.openSerial = node.pending.serial;
+            if (client.openSerial != sample.serial) {
+                client.openSerial = sample.serial;
                 client.openFrame = frame + uint32_t(frameStream(e_.seed, OPEN_FRAME, p, lattice).unit() * (1u << std::min<unsigned>(client.openTries, 3)));
             }
             if (bf::later(client.openFrame, frame)) continue;
@@ -679,9 +680,9 @@ private:
         for (unsigned i = 0; i < slots; ++i, start += length) {
             collision_ = choice[i].size() > 1;
             for (const auto p : choice[i]) {
-                if (feedback_.open == kOpenAcks) break;
                 auto& client = clients_[p];
-                const auto index = kSpanSlots + feedback_.open;
+                const bool answered = feedback_.open < openAcks_;
+                const auto index = kSpanSlots + (answered ? feedback_.open : kOpenAcks - 1);
                 auto entry = shape;
                 entry.position = p;
                 client.openSpan = span_.frame;
@@ -690,7 +691,8 @@ private:
                 feedback_.positions[index] = p;
                 data(lattice, frame, entry, uint8_t(index), start, 0, true, radioFree, fs);
                 if (feedback_.bits[index]) {
-                    ++feedback_.open;
+                    if (answered) ++feedback_.open;
+                    else feedback_.bits[index] = feedback_.needsEcho[index] = false;
                     sent_[p] = frame;
                     client.openTries = 0;
                     e_.nodes[p].stats.lastPoll = start;

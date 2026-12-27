@@ -18,14 +18,14 @@ constexpr uint8_t kFrames = 16;      // Longest span, 120 s.
 constexpr uint8_t kReserved = 2;     // Open slots at the end of each frame of a longer span.
 constexpr uint8_t kOpenAcks = 16;    // Open receptions that one Beacon acknowledges.
 constexpr uint8_t kEchoes = 6;
-inline int knob1 = 0;
+inline int knob1 = 0, kOpenBits = 7;
 
 // Bits: n 7, frames 4, ceiling 6, ackBack 8, m 7, open 5, echoes 3. Then 9 for each slot (position 7, SF 2), a list of
 // one bit for each slot and one for each end of a frame, one for each acknowledged slot, 7 for each acknowledged open reception.
-constexpr size_t beaconBytes(unsigned n, unsigned frames, unsigned m, unsigned open, unsigned echoes) {
-    return bf::kBeaconOverhead + (40 + frames + 10 * n + m + 7 * open + 7) / 8 + (1 + bf::kTagEchoBytes) * echoes;
+inline size_t beaconBytes(unsigned n, unsigned frames, unsigned m, unsigned open, unsigned echoes) {
+    return bf::kBeaconOverhead + (40 + frames + 10 * n + m + kOpenBits * open + (kOpenBits == 8 && open ? kFrames : 0) + 7) / 8 + (1 + bf::kTagEchoBytes) * echoes;
 }
-constexpr uint32_t beaconAir(unsigned n, unsigned frames, unsigned m, unsigned open, unsigned echoes) {
+inline uint32_t beaconAir(unsigned n, unsigned frames, unsigned m, unsigned open, unsigned echoes) {
     return multiclient::airAtSf(beaconBytes(n, frames, m, open, echoes), multiclient::kControlSf);
 }
 constexpr uint32_t openSlotUs(uint8_t ceiling) { return bf::slotUs({0, multiclient::kControlSf, ceiling}); }
