@@ -27,6 +27,10 @@ QUEUE_LINE = ("event=QUEUE,active=1,depth=8,high_water=8,in_flight=0,head_attemp
               "store_errors=0,oldest_age_ms=24000\n")
 
 
+class SerialException(OSError):
+    """As in pyserial."""
+
+
 class Port:
     def __init__(self, owner, **kwargs):
         self.owner = owner
@@ -35,12 +39,15 @@ class Port:
         self.dtr = self.rts = True
         self.writes = []
         self.closed = threading.Event()
-        self.data = owner.data
+        self.data = owner.data_after if owner.unplugged and owner.data_after else owner.data
         self.offset = 0
         self.reads = 0
 
     def open(self):
         self.owner.opened.append(self)
+        if self.owner.unplugged and self.port == self.owner.unplug and self.owner.absent_opens:
+            self.owner.absent_opens -= 1
+            raise SerialException("Simulated absent port")
         if self.port.startswith("MISSING"):
             raise OSError("Simulated missing port")
         self.owner.lines.append((self.dtr, self.rts))
@@ -56,6 +63,9 @@ class Port:
             self.owner.release.wait()
         if self.owner.disconnect and self.reads:
             raise OSError("Simulated disconnect")
+        if self.port == self.owner.unplug and self.reads and not self.owner.unplugged:
+            self.owner.unplugged = True
+            raise SerialException("Simulated unplugged board")
         self.reads += 1
         result = self.data[self.offset:self.offset + size]
         self.offset += len(result)
@@ -80,6 +90,7 @@ class Backend:
         self.progress = threading.Condition()
         self.drained = set()
         self.expected_ports = 0
+        self.unplug, self.unplugged, self.absent_opens, self.data_after = None, False, 0, b""
 
     def Serial(self, **kwargs):
         return Port(self, **kwargs)
@@ -117,9 +128,11 @@ class CaptureTests(unittest.TestCase):
                             raise AssertionError("Fake readers did not drain")
                 return self.is_set()
 
-        self.patches = [patch.object(capture, "serial", types.SimpleNamespace(Serial=backend.Serial, VERSION="fake")),
+        self.patches = [patch.object(capture, "serial", types.SimpleNamespace(
+                            Serial=backend.Serial, SerialException=SerialException, VERSION="fake")),
                         patch.object(capture, "threading", types.SimpleNamespace(Event=StopEvent, Thread=threading.Thread)),
                         patch.object(capture, "FINAL_STATUS_SECONDS", 0.01),
+                        patch.object(capture, "REOPEN_SECONDS", 0.001),
                         patch.object(capture, "JOIN_SECONDS", FIXTURE_WATCHDOG_SECONDS)]
         for p in self.patches:
             p.start()
@@ -225,6 +238,27 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual("ERROR", self.record()["state"])
         self.assertEqual(self.backend.data, (self.out / "board.log").read_bytes())
         self.assertIn("Simulated disconnect", " ".join(self.record()["errors"]))
+
+    def test_a_board_without_power_does_not_end_the_capture_of_the_others(self):
+        self.backend.data = b"event=A\nevent=V8_SLOT,sess"
+        self.backend.data_after = b"event=BOOT\n"
+        self.backend.unplug, self.backend.absent_opens = "FAKE_CLIENT", 3
+        self.assertEqual(0, self.run_capture(["--gateway", "FAKE_GW", "--client", "FAKE_CLIENT"]))
+        record = self.record()
+        self.assertEqual("COMPLETE", record["state"])
+        self.assertEqual(self.backend.data, (self.out / "gateway.log").read_bytes())
+        raw = (self.out / "client.log").read_bytes()
+        self.assertEqual(b"event=A\nevent=V8_SLOT,sess,capture=cut\nevent=BOOT\n", raw)
+        self.assertEqual(["event=A", "event=BOOT"], capture_join.complete_lines(self.out / "client.log"))
+        client = record["streams"]["client"]
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), client["sha256"])
+        [gap] = client["gaps"]
+        self.assertIn("Simulated unplugged board", gap["reason"])
+        self.assertGreaterEqual(gap["reopened_monotonic_ns"], gap["closed_monotonic_ns"])
+        self.assertEqual([], record["streams"]["gateway"]["gaps"])
+        self.assertIn("client: port_closed_during_capture", record["quality_flags"])  # The scorer refuses it.
+        self.assertEqual([b"status\n", b"health\n", b"status\n"],
+                         [data for port in self.backend.opened if port.port == "FAKE_CLIENT" for data in port.writes])
 
     def test_long_partial_line_is_streamed_with_4096_byte_reads(self):
         self.backend.data = b"first\n" + bytes([255]) + b"x" * 12000
