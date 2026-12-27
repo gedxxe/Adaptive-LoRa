@@ -111,6 +111,10 @@ struct Scenario {
     double flapsPerDay{}, flapMinS{}, flapMaxS{};
     uint16_t ghosts{};                                  // Registered Clients that never had power.
     bool powerDetail{};
+    bool keepSample{};                                  // The waiting sample survives a loss of power.
+    double bootDelayMinS{}, bootDelayMaxS{};            // From power-on until a Beacon can be used.
+    double jumpsPerDay{};
+    uint64_t jumpSize{};                                // Numbers skipped within one boot.
     std::vector<double> rateChangesS;                   // Empty with rateChangeAtReturn.
     bool rateChangeAtReturn{};
     double rateFactor = 1, rateShare{};                 // The report period is multiplied by rateFactor.
@@ -312,6 +316,7 @@ void parseChannel(ScenarioFile& file, Scenario& s) {
 //   flap:G:SHARE:PER_DAY:MIN_S:MAX_S                short losses at random times
 //   coincide:G:SHARE:ON_H:OFF_H:BOOT_S:MACHINE_S    all off together, each back at its own time
 // ghost_clients: N Clients without power from start to end.
+// keep_sample=1, boot_delay=MIN_S:MAX_S, sequence_jump=PER_DAY:SIZE (one draw for each sample).
 // rate_change: return:FACTOR:SHARE or at:H1,H2:FACTOR:SHARE, each change toggles the factor.
 void parsePower(ScenarioFile& file, Scenario& s) {
     const auto f = split(file.take("power_pattern", "none"), ':');
@@ -343,6 +348,15 @@ void parsePower(ScenarioFile& file, Scenario& s) {
     s.ghosts = uint16_t(integer(file.take("ghost_clients", "0"), "ghost_clients", 0, s.clients - 1));
     if (s.ghosts && !s.machineGroups) invalid("ghost_clients", "needs machine_power or power_pattern");
     s.powerDetail = integer(file.take("power_detail", "0"), "power_detail", 0, 1) != 0;
+    s.keepSample = integer(file.take("keep_sample", "0"), "keep_sample", 0, 1) != 0;
+    const auto d = split(file.take("boot_delay", "0:0"), ':');
+    if (d.size() != 2) invalid("boot_delay");
+    s.bootDelayMinS = real(d[0], "boot_delay", 0, 3600);
+    s.bootDelayMaxS = real(d[1], "boot_delay", s.bootDelayMinS, 3600);
+    const auto j = split(file.take("sequence_jump", "0:0"), ':');
+    if (j.size() != 2) invalid("sequence_jump");
+    s.jumpsPerDay = real(j[0], "sequence_jump", 0, 1000);
+    s.jumpSize = integer(j[1], "sequence_jump", 0, 30000);
     const auto r = split(file.take("rate_change", "none"), ':');
     if (r[0] == "return" && r.size() == 3) s.rateChangeAtReturn = true;
     else if (r[0] == "at" && r.size() == 4)

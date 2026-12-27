@@ -45,7 +45,7 @@ struct Node {
 
     void reset(const Scenario& s, double t) {
         air.configure(s.clientRules, micros(t));
-        pending = Sample{};
+        if (!s.keepSample) pending = Sample{};
         lastReset = stats.pendingRestart = t;
         nextReset = nextTime(t, resets.exponential(resetMean));
         for (const auto& o : link.off()) if (o.second > t) { nextReset = o.second; break; }
@@ -63,7 +63,11 @@ struct Node {
     void advance(const Scenario& s, const Measure& measure, double through) {
         while (std::min(source.next(), nextReset) <= through && std::min(source.next(), nextReset) < measure.end) {
             if (nextReset <= source.next()) reset(s, nextReset);
-            else pending = generate(measure);
+            else {
+                const auto sample = generate(measure);
+                // Without power the source goes on, but it may not replace the kept sample.
+                if (!s.keepSample || !link.absent(sample.generatedAt)) pending = sample;
+            }
         }
     }
 
@@ -153,7 +157,8 @@ public:
             for (auto& o : own) o.second += boot.unit() * s.bootSpreadS;
             if (s.powerPattern != PowerPattern::RANDOM) separate(own);
             nodes[p].nextReset = own.empty() ? kNever : own.front().second;
-            nodes[p].link.power(std::move(own));
+            const double delay = s.bootDelayMinS + Stream(seed, BOOT_DELAY, p).unit() * (s.bootDelayMaxS - s.bootDelayMinS);
+            nodes[p].link.power(std::move(own), delay);
         }
         if (s.ghosts) {
             std::vector<std::pair<double, uint16_t>> order;
