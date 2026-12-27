@@ -38,8 +38,8 @@ MEMORY = {
 
 def architecture():
     f = Figure("adaptive-architecture", 1200, 430, "One Gateway radio serves up to 128 Clients on one LoRa channel",
-               "Structure of the network. One Gateway with one half-duplex radio serves up to 128 registered Clients. One Beacon gives up to 64 slots "
-               "in the 2 to 16 frames before the next one. The network has two packet types. Every packet is authenticated, and DATA is encrypted.")
+               "Structure of the network. One Gateway with one half-duplex radio serves up to 128 registered Clients. One Beacon gives up to 128 slots "
+               "in the 2 to 32 frames before the next one. The network has two packet types. Every packet is authenticated, and DATA is encrypted.")
     f.zone(20, 14, 440, 402, "Gateway: ESP32-S3, one SX1262")
     left = (("Slot schedule", "Adaptive or Rotation Mode"), ("Data rate rule", "SF7 to SF10 for each Client"),
             ("Airtime account", "limits the span"), ("Record sink", "accepts and stores records"))
@@ -69,7 +69,7 @@ def slots():
     f = Figure("adaptive-slots", 1200, 474, "Who gets a slot in the two modes",
                "Example of one span with eight Clients and room for three table slots in a frame, not a run. A dot marks a frame before which a new sample became ready. "
                "Client 8 cannot announce its samples, Client 7 has no power, and Clients 4 and 6 have announced samples after the span. (a) Rotation Mode follows the registry. "
-               "(b) Adaptive Mode places a slot after each announced sample, one for Client 8 and one probe for Client 7. A sample without a later slot uses an open slot.")
+               "(b) Adaptive Mode places a slot after each announced sample, one for Client 8 and one probe for Client 7. The two slots of Client 1 can be one entry that repeats. A sample without a later slot uses an open slot.")
     x0, wide, frames = 176, 252, 4
     ready = {0: (1, 5), 1: (3,), 2: (1, 8), 3: (2, 5)}
     f.text(20, 58, "New sample", 17)
@@ -102,11 +102,15 @@ def slots():
         assert not waiting
         return sum(map(len, table))
 
+    # Client 1 reports every two frames. Its two slots can be one entry of the table.
     counts = (row(84, "(a) Rotation", ((1, 2, 3), (4, 5, 6), (7, 8, 1), (2, 3, 4)), {3: 5}),
               row(190, "(b) Adaptive", ((1, 5, 8), (3, 7), (1,), (2, 5)), {2: 8}))
     assert counts == (12, 8)
-    f.line([(x0, 306), (x0 + frames * wide - 16, 306)], INK, 1.2, arrow=True)
-    f.text(x0, 332, "Time, 7.5 s for each frame. The Beacon before frame *k* lists 12 slots in (a) and 8 in (b).", 17)
+    middle = lambda n, m: x0 + n * wide + 8 + m * 43 + 19.5
+    f.parts.append(f'<path d="M{middle(0, 0)} 262 v18 H{middle(2, 0)} v-18" fill="none" stroke="{INK}" stroke-width="1.2" stroke-dasharray="5 3"/>')
+    f.text((middle(0, 0) + middle(2, 0)) / 2, 298, "one entry if it repeats every 2 frames", 16, anchor="middle")
+    f.line([(x0, 310), (x0 + frames * wide - 16, 310)], INK, 1.2, arrow=True)
+    f.text(x0, 334, "Time, 7.5 s for each frame. The Beacon before frame *k* has 12 entries in (a), and 8 or 7 in (b).", 17)
     for n, (group, name) in enumerate((("data", "table slot with DATA"), ("free", "table slot, empty"), ("green", "open slot with DATA"), ("", "open slot, empty"))):
         fill, edge = GROUPS[group] if group else (PAPER, GROUPS["green"][1])
         x = x0 + n * 240
@@ -207,12 +211,12 @@ def frame():
 def packets():
     """Fields of the two packets of wire v9, widths not to scale."""
     f = Figure("adaptive-packets", 1200, 330, "Fields of the two packets of wire v9",
-               "The two packets of wire v9, field widths not to scale. *F* frames and *n* slots of the span, *m* slots and *o* open receptions of the acknowledged span, *e* echoes for Clients "
-               f"after a boot, *L* payload bytes. With 64 slots, 16 frames, 64 acknowledged slots and 16 open receptions the Beacon has {span.beacon_bytes(64, 16, 64, 16)} B. DATA with *L* = 32 has "
+               "The two packets of wire v9, field widths not to scale. *F* frames and *n* table entries of the span, *R* of them with repeats, *m* slots and *o* open receptions of the acknowledged span, *e* echoes for Clients "
+               f"after a boot, *L* payload bytes. The field for repeats is there only if *R* > 0. With 64 entries without repeats, 16 frames, 64 acknowledged slots and 16 open receptions the Beacon has {span.beacon_bytes(64, 16, 64, 16)} B. DATA with *L* = 32 has "
                f"{beacon.DATA_FIXED + 32} B.")
-    rows = (("Beacon, SF9", 62, (("Header", "28 B", 84, "grey"), ("Session", "16 B", 84, "grey"), ("Counts, limit", "40 bits", 116, "control"),
-                                 ("Slot table", "9*n* bits: Client, SF", 172, "control"), ("Frame ends", "*n* + *F* bits", 116, "control"), ("ACK bits", "*m* bits", 90, "control"),
-                                 ("Open ACKs", "8*o* + 16 bits", 118, "green"), ("Tag echoes", "9*e* B", 104, "green"), ("Signature", "64 B, ECDSA P-256", 152, "sand"))),
+    rows = (("Beacon, SF9", 62, (("Header", "28 B", 74, "grey"), ("Session", "16 B", 80, "grey"), ("Counts, limit", "43 bits", 116, "control"),
+                                 ("Table", "9*n* bits: Client, SF", 204, "control"), ("Repeats", "*n* + 5*R* bits", 116, "data"), ("Frames", "*n* + *F* bits", 106, "control"), ("ACK bits", "*m* bits", 80, "control"),
+                                 ("Open ACKs", "8*o* + 32 bits", 112, "green"), ("Echoes", "9*e* B", 72, "green"), ("Signature", "64 B, ECDSA P-256", 152, "sand"))),
             ("DATA, SF7 to SF10", 202, (("Header", "28 B, with two flag bits", 230, "grey"), ("Boot number", "4 B", 130, "grey"), ("Next sample", "1 B, in frames", 170, "control"),
                                         ("Record", "*L* B, encrypted", 250, "data"), ("Tag", "16 B, AES-CCM", 180, "sand"))))
     for name, y, fields in rows:
