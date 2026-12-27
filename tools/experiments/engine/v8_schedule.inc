@@ -614,7 +614,7 @@ private:
             if (e_.s.powerDetail && e_.s.machineGroups) node.stats.waited(node.stats.lastPoll, t, e_.measure.from);
             if (demand_[p].lastAnswer == frame || demand_[p].duePolls) sent_[p] = frame;
             node.stats.lastPoll = t;
-            start += seconds(bf::slotUs(slot.entry));
+            start += seconds(ss::spanSlotUs(slot.entry));
         }
         if (e_.s.v9Open) openPart(lattice, frame, f, start, span_.start + (f + 1) * frameS_ - seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs),
                  radioFree, bf::kMaxSlots, fs);
@@ -625,7 +625,7 @@ private:
     void openPart(uint32_t lattice, uint32_t frame, uint32_t f, double start, double stop, double& radioFree,
                   unsigned limit, FrameStats& fs) {
         const bf::Entry shape{0, kControlSf, e_.s.ceiling};
-        const double length = seconds(bf::slotUs(shape));
+        const double length = seconds(ss::spanSlotUs(shape));
         const auto slots = std::min<unsigned>(limit, start < stop ? unsigned((stop - start) / length) : 0);
         if (!slots) return;
         start = stop - slots * length;
@@ -636,7 +636,7 @@ private:
             const bool missed = !span_.hears[p];
             if (missed && (client.heardFrames <= ss::kMinFrames || slots < ss::kReserved || !client.anchored || !client.confirmed ||
                            node.anchor.session != e_.gatewayRestarts + 1 ||
-                           micros(start - node.anchor.acceptedAt) >= kBeaconAnchorLifetimeUs / 4)) continue;
+                           micros(start - node.anchor.acceptedAt) > ss::kAnchorUs)) continue;
             node.advance(e_.s, e_.measure, start - seconds(secure::cryptoTxBudgetUs));
             const auto sample = choose(node, client);
             if (client.resetBoot != node.boot || !sample.serial || node.link.absent(start) || node.link.booting(start)) continue;

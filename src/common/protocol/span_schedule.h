@@ -21,6 +21,13 @@ constexpr uint8_t kOpenAcks = 31;    // Open receptions that one Beacon acknowle
 constexpr uint8_t kEchoes = 6;
 constexpr uint16_t kWaitBeacons = 16;  // A Client that waited longer comes before all others.
 
+// A slot may be 120 s after its Beacon, and 240 s after the last one that a Client heard. Each slot has room for
+// the assumed clock error over that time in both directions.
+constexpr uint64_t kAnchorUs = 2ull * kMaxFrames * kFrameUs;
+constexpr uint32_t kClockGuardUs = uint32_t(2 * kAnchorUs * multiclient::kClockDriftPpm / 1000000);
+constexpr uint32_t spanSlotUs(const bf::Entry& entry) { return bf::slotUs(entry) + kClockGuardUs; }
+constexpr uint32_t openSlotUs(uint8_t ceiling) { return spanSlotUs({0, multiclient::kControlSf, ceiling}); }
+
 struct Feedback {
     uint8_t slots = 0, open = 0, echoes = 0;  // Slots of the last table, open receptions, tag echoes.
 };
@@ -35,7 +42,6 @@ constexpr size_t beaconBytes(unsigned n, unsigned frames, Feedback back) {
 constexpr uint32_t beaconAir(unsigned n, unsigned frames, Feedback back) {
     return multiclient::airAtSf(beaconBytes(n, frames, back), multiclient::kControlSf);
 }
-constexpr uint32_t openSlotUs(uint8_t ceiling) { return bf::slotUs({0, multiclient::kControlSf, ceiling}); }
 
 struct Slot {
     uint8_t position = 0, sf = multiclient::kBaseSf, offset = 0;
@@ -112,7 +118,7 @@ private:
         if (sent_[p] && frame_ + offset - sent_[p] < rest) return false;
         for (uint8_t f = 0; f < table.frames; ++f)
             if (has_[p] >> f & 1 && uint32_t(std::abs(int(offset) - int(f))) < rest) return false;
-        const auto next = used_[offset] + bf::slotUs(entry);
+        const auto next = used_[offset] + spanSlotUs(entry);
         if (bf::calendarUs(offset ? 0 : beacon_, next + kReserved * openSlotUs(ceiling_)) > kFrameUs) return false;
         used_[offset] = next;
         ++number_[offset];
