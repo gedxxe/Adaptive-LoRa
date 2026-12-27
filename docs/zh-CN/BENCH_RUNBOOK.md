@@ -68,7 +68,7 @@
 
 ## 烧录固件
 
-网关和客户端使用同一镜像，由凭据决定角色。
+网关和客户端使用同一镜像，由凭据决定角色。使用 0.3.0 或更早镜像的板卡与本镜像不能互通，因此两块板都要烧录。
 
 1. 不加选项构建一次。首次构建会下载工具链。
 
@@ -249,8 +249,8 @@ pio device monitor --port COMx --baud 115200
 |---|---|
 | 0–61 min | 不发射。网关显示 `AIR WAIT`，客户端显示 `SEARCH`。 |
 | 约 61 min | 第一个 Beacon。客户端据此对时，并记录 `V8_BEACON_RX`，`result=anchor_only`。 |
-| 再过 75 s | 第二个 Beacon，第一个 DATA |
-| 再过 150 s | 第三个 Beacon 带来确认。客户端显示 `ACKED DATA`。 |
+| 第一个 Beacon 之后 75 s | 第二个 Beacon，第一个 DATA |
+| 第一个 Beacon 之后 150 s | 第三个 Beacon 带来确认。客户端显示 `ACKED DATA`。 |
 | 此后 | 最多 8 个客户端时每 75 s 一帧，32 个时隙时每 105 s 一帧 |
 
 - 客户端 120 s 未收到 Beacon 后报告 `state=LINK_LOST`。第一个小时内属于预期，之后丢失一个 Beacon 也会出现。
