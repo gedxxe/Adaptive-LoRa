@@ -178,6 +178,18 @@ class AcceptanceTests(unittest.TestCase):
         self.modify("gateway.log", lambda s: s.replace(",bytes=32\n", ",bytes=32,payload_hex=49\n", 1))
         self.assertEqual("FAIL", evaluate_run()["log_privacy"])
 
+    def test_a_client_that_waits_for_airtime_passes_privacy(self):
+        # A line of FirmwareRuntime in a host run. A Client writes it for each slot of its first hour.
+        line = ("uptime_us=90980000,role=CLIENT,network_id=1,node_id=2,event=V8_DATA_TX,source_id=2,destination_id=1,"
+                "sequence=0,boot_id=859148288,frame_id=6,config_version=0,schedule_version=5,session=1,sf=7,bw_khz=125,"
+                "freq_mhz=921.500,rssi_dbm=N/A,snr_db=N/A,toa_us=143616,code=0,result=airtime_wait\n")
+        evaluate_run = self.fixtures("host-reset")
+        original = (self.run / "client.log").read_bytes()
+        for row, expected in ((line, "PASS"), (line.replace("session=1,", "session=x,"), "FAIL"),
+                              (line.replace("session=1,", ""), "FAIL"), (line.replace("airtime_wait", "seal_failed"), "FAIL")):
+            (self.run / "client.log").write_bytes(original + row.encode())
+            self.assertEqual(expected, evaluate_run()["log_privacy"], row)
+
     def test_duplicate_gateway_application_callback_fails(self):
         evaluate_run = self.fixtures()
         self.modify("gateway.log", lambda s: re.sub(r"^event=APP_PAYLOAD,.*\n", r"\g<0>\g<0>", s,
@@ -266,6 +278,20 @@ class AcceptanceTests(unittest.TestCase):
             path.write_text(f"{rows}A2,last_initial_restart_ms,{last}\n", encoding="utf-8")
             results = {result.name: result.status for result in reliability_checks(path)}
             self.assertEqual(expected, results["operations_A2"], last)
+
+    def test_a4_limit_follows_the_beacon_spacing(self):
+        path = Path(self.temp.name) / "reliability.csv"
+        for spacing, outage, lost, expected in (
+                (15_000, 180_000, 134_000, "PASS"), (15_000, 180_000, 136_000, "FAIL"),
+                (75_000, 600_000, 225_000, "PASS"), (75_000, 600_000, 241_000, "FAIL"),
+                (75_000, 180_000, 134_000, "FAIL"), (135_000, 600_000, 405_000, "PASS"),
+                (None, 600_000, 134_000, "FAIL")):
+            path.write_text(f"case,metric,value\nA4,outage_ms,{outage}\nA4,latest_client_link_lost_ms,{lost}\n"
+                            "A4,clients_without_link_lost,0\nA4,starts_after_link_lost,0\n"
+                            "A4,clients_without_recovery,0\n"
+                            + (f"A4,beacon_spacing_ms,{spacing}\n" if spacing else ""), encoding="utf-8")
+            results = {result.name: result.status for result in reliability_checks(path)}
+            self.assertEqual(expected, results["operations_A4"], (spacing, outage, lost))
 
     def test_b13_age_includes_warmup_and_rejects_duplicate_samples(self):
         path = Path(self.temp.name) / "deliveries.csv"
