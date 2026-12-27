@@ -179,9 +179,12 @@ credentials as plaintext. A new board reports `CONFIG_INVALID` with
      "band_filter": false,
      "payload_bytes": 32,
      "workload": "synthetic",
-     "interval_ms": 3000
+     "interval_ms": 10000
    }
    ```
+
+   Keep `interval_ms` at 10,000 for a test at 1 %. With 3000 a perfect link leaves one slot
+   in nine empty. [Why](#save-the-results)
 
    Set `band_filter` to `true` only if the Gateway has the filter. With
    3.0 dBi and no feeder loss the tool accepts at most 16 dBm: 16 dBm plus
@@ -344,7 +347,7 @@ Do not score this run: it contains the resets. For the scored runs see
 `probe` queues one extra test sample on the Client and answers
 `SECURE_PROBE` with `result=queued`. `busy` means that the radio or a mode
 change blocks the flash write: try again. `queue_full` is the normal answer of a
-Client with test samples, also on a working link: it makes a sample every 3 s and
+Client with test samples, also on a working link: it makes a sample every 10 s and
 sends one for each Beacon. A Client with an application instead of test
 samples uses `"workload": "application"` and shows `auto_sample=0`.
 
@@ -615,6 +618,12 @@ Read the rows with care:
 - `outcome=not_heard` is a schedule fault on the Gateway, not a radio loss.
 - `outcome=silent` is a loss only if the Client sent. A Client without a sample
   sends nothing, and neither does one that waits for airtime. Compare `client_tx`.
+- The queue of the Client is the third reason for an unsent slot. After an ACK the Client must
+  remove the old sample from its flash before it sends one whose number is 32 or more higher.
+  It then leaves one slot empty and writes no line for it. With `interval_ms` 10,000 this
+  happens once in the first ten frames after a start, and the first slot can be empty too. Leave
+  these ten frames out of a share. A Client from an older profile with 3000 does it again
+  and again: provision it with 10,000 first.
 - `app_result=application_refused` means that the Gateway application did
   not take the sample. In the default firmware the log queue was full.
   Check `log_dropped` before you count a loss.
@@ -651,7 +660,7 @@ profile without a duty-cycle limit needs 120 s.
 | Check | Pass |
 |---|---|
 | Settings | Same network, frequency, power, payload limit and generation, schema 3, `log_dropped=0` |
-| Delivery | Every received DATA was accepted by the application and acknowledged to the Client. The first one after a start may need a second frame. The share of slots with DATA is reported and not judged. |
+| Delivery | Every received DATA was accepted by the application and acknowledged to the Client. The first one after a start may need a second frame. If the Client did not receive the Beacon with the ACK, or was reset before it, it sends the record again. The repeat must be acknowledged and must not reach the application a second time. The share of slots with DATA is reported and not judged. |
 | Duplicates | 0 repeated `APP_PAYLOAD` for one session, frame, Client and Client boot |
 | Slot gap | Within the bound that the log states as `sweep`: `W` sent frames in Rotation Mode, `2W` in Adaptive Mode. In Rotation Mode the order is that of the registry. |
 | Serial schedule | 0 timing faults, Beacon start spread below 60 ms |

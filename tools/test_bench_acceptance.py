@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+from collections import Counter
 import contextlib
 import csv
 import hashlib
@@ -11,7 +12,7 @@ import tempfile
 import unittest
 
 from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, check, config_check, evaluate, gateway_frames,
-                              instruments, main, peak_airtime, physical_airtime_evidence, reliability_checks,
+                              instruments, known_repeats, main, peak_airtime, physical_airtime_evidence, reliability_checks,
                               revisit_check, slot_checks)
 from capture_join import main as join_main
 from regional_profiles import NO_DUTY_LIMIT, PROFILES
@@ -54,7 +55,7 @@ class AcceptanceTests(unittest.TestCase):
         path.write_bytes(modified.encode("utf-8"))
 
     def test_production_fixtures_of_both_modes_and_of_a_reset_pass(self):
-        for scenario in ("host-rotation", "host-adaptive", "host-reset"):
+        for scenario in ("host-rotation", "host-adaptive", "host-reset", "host-repeat"):
             with self.subTest(scenario=scenario):
                 results = self.fixtures(scenario)(refresh_hashes=False)
                 self.assertNotIn("FAIL", results.values())
@@ -64,6 +65,48 @@ class AcceptanceTests(unittest.TestCase):
                 if scenario == "host-reset":
                     self.assertEqual("PASS", results["client_reset_recovery"])
                     self.assertEqual("PASS", results["gateway_reset_recovery"])
+
+    def test_a_repeat_counts_only_after_an_earlier_delivery(self):
+        evaluate_run = self.fixtures("host-repeat")
+        original = (self.run / "gateway.log").read_text(encoding="utf-8")
+        self.assertEqual(2, original.count(",result=record_duplicate\n"))
+        self.assertEqual("PASS", evaluate_run()["application_delivery"])
+        app = re.compile(r"^event=APP_PAYLOAD,.*\n", re.M)
+        deliveries = {re.search(r"frame_id=(\d+)", line)[1]: line for line in app.findall(original)}
+        cases = {}
+        # The application never got the record of frame 3, which frame 5 repeats, nor that of frame 7, repeated in 9.
+        cases["lost Beacon"] = original.replace(deliveries["3"], "")
+        cases["reset"] = original.replace(deliveries["7"], "")
+        # The application got the repeat too.
+        boot = re.search(r"event=V8_DATA_RX,.*boot_id=(\d+),frame_id=5,.*record_duplicate", original)[1]
+        again = re.sub(r"boot_id=\d+,frame_id=\d+", f"boot_id={boot},frame_id=5", deliveries["3"])
+        row = next(line for line in original.splitlines(True) if "event=V8_DATA_RX," in line and "frame_id=5," in line)
+        cases["second delivery"] = original.replace(row, again + row)
+        client = (self.run / "client.log").read_text(encoding="utf-8")
+        for name, log in cases.items():
+            (self.run / "gateway.log").write_text(log, encoding="utf-8")
+            self.assertEqual("FAIL", evaluate_run()["application_delivery"], name)
+        (self.run / "gateway.log").write_text(original, encoding="utf-8")
+        # A record that was acknowledged comes again without a reset.
+        self.assertIn("result=unknown", client)
+        (self.run / "client.log").write_text(client.replace("result=unknown", "result=accepted"), encoding="utf-8")
+        self.assertEqual("FAIL", evaluate_run()["application_delivery"], "acknowledged before")
+        # The Client heard the Beacon, and it held no ACK for DATA that the Gateway accepted. The
+        # scorer excuses this once for each boot, so frame 6 loses its ACK too.
+        broken = client.replace("result=unknown", "result=missing")
+        ack = next(line for line in client.splitlines(True) if "event=V8_ACK," in line and "frame_id=6," in line)
+        (self.run / "client.log").write_text(broken.replace(ack, ack.replace("accepted", "missing")), encoding="utf-8")
+        self.assertEqual("FAIL", evaluate_run()["application_delivery"], "Beacon without the ACK")
+
+    def test_a_repeat_at_the_start_of_a_capture_is_left_out(self):
+        # The capture can begin between a delivery and its repeat.
+        rows = {frame: [{"outcome": "received", "source_id": "2", "client_boot": "7"}] for frame in ("9", "10", "11")}
+        frames = {("1", frame): row for frame, row in rows.items()}
+        keys = [("1", frame, "2", "7") for frame in rows]
+        apps, acks = Counter(keys[1:]), Counter(keys)
+        self.assertEqual((set(), {keys[0]}, set()), known_repeats(frames, {keys[0]}, apps, acks, set()))
+        self.assertEqual((set(), set(), set()), known_repeats(frames, {keys[0]}, apps, acks, {"1"}))
+        self.assertEqual((set(), {keys[0]}, set()), known_repeats(frames, {keys[0], keys[2]}, apps, acks, set()))
 
     def test_missing_ack_fails_delivery_and_returns_nonzero(self):
         evaluate_run = self.fixtures()
@@ -285,6 +328,7 @@ class AcceptanceTests(unittest.TestCase):
                 (15_000, 180_000, 134_000, "PASS"), (15_000, 180_000, 136_000, "FAIL"),
                 (75_000, 600_000, 225_000, "PASS"), (75_000, 600_000, 241_000, "FAIL"),
                 (75_000, 180_000, 134_000, "FAIL"), (135_000, 600_000, 405_000, "PASS"),
+                (150_000, 600_000, 405_000, "FAIL"),  # A Client never uses more than 135 s.
                 (None, 600_000, 134_000, "FAIL")):
             path.write_text(f"case,metric,value\nA4,outage_ms,{outage}\nA4,latest_client_link_lost_ms,{lost}\n"
                             "A4,clients_without_link_lost,0\nA4,starts_after_link_lost,0\n"

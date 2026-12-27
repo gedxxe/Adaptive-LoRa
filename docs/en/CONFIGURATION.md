@@ -31,7 +31,7 @@ provisioning.
 | Network ID | `network-id` | | 1–65535 | 1 | |
 | Node ID | `node-id` | | 1–65534 | 2 | A Gateway's node ID equals its Gateway ID |
 | Gateway ID | `gateway-id` | | 1–65534 | 1 | |
-| Report interval | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | Synthetic workload only |
+| Report interval | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | Synthetic workload only. Use 10,000 at 1 % ([why](BENCH_RUNBOOK.md#save-the-results)). |
 | Channel frequency | `frequency-khz` | kHz | 902,063–927,937 | 915,000, provisional | The 125 kHz channel stays inside the 902–928 MHz board band. One value per network. |
 | TX power | `tx-power-dbm` | dBm | −9 to 22 | 22 | Requested SX1262 output. The profile checks it with a 1.0 dB allowance and as EIRP. |
 | Regional RF profile | `rf-profile` | | A name from [RF profiles](RF_PROFILES.md#profiles) | None | Required. The record stores the profile ID and revision. |

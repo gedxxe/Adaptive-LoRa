@@ -153,9 +153,12 @@
      "band_filter": false,
      "payload_bytes": 32,
      "workload": "synthetic",
-     "interval_ms": 3000
+     "interval_ms": 10000
    }
    ```
+
+   在 1 % 限制下测试时，`interval_ms` 保持 10,000。设为 3000 时，即使链路没有丢包，每九个时隙也有一个空着。
+   [原因](#save-the-results)
 
    只有网关装有滤波器时才把 `band_filter` 设为 `true`。增益 3.0 dBi、无馈线损耗时，工具最多接受 16 dBm：
    16 dBm 加 1.0 dB 余量再加 3 dBi，等于客户端的 EIRP 上限 20 dBm。天线增益未经测量，应使用更低的功率。
@@ -295,7 +298,7 @@ pio device monitor --port COMx --baud 115200
 这次运行含有复位，不要评分。评分运行见[硬件验收评分](#score-a-hardware-acceptance-run)。
 
 `probe` 在客户端上额外排入一个测试样本，返回 `SECURE_PROBE`（`result=queued`）。`busy` 表示射频或模式切换阻止了闪存写入，
-请重试。使用测试样本的客户端通常返回 `queue_full`，链路正常时也是如此：它每 3 s 产生一个样本，每个 Beacon 只发送一个。由应用提供样本的客户端使用 `"workload": "application"`，
+请重试。使用测试样本的客户端通常返回 `queue_full`，链路正常时也是如此：它每 10 s 产生一个样本，每个 Beacon 只发送一个。由应用提供样本的客户端使用 `"workload": "application"`，
 显示 `auto_sample=0`。
 
 <a name="read-the-display"></a>
@@ -526,6 +529,9 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 
 - `outcome=not_heard` 是网关上的调度故障，不是无线丢失。
 - `outcome=silent` 只有在客户端已发送时才是丢失。没有样本或正在等待空口时间的客户端不发送。比较 `client_tx`。
+- 时隙未发送的第三个原因是客户端的队列。收到 ACK 后，如果下一个样本的序号比旧样本大 32 或更多，客户端必须先从闪存移除旧样本，
+  才能发送下一个。此时它空出一个时隙，且不记日志。`interval_ms` 为 10,000 时，这种情况在启动后的前十帧内出现一次，
+  第一个时隙也可能空着。计算比例时不计这十帧。使用旧配置（3000）的客户端会反复出现这种情况，应先用 10,000 重新配置。
 - `app_result=application_refused` 表示网关应用未取走样本。默认固件中原因是日志队列已满。
   统计丢失前先查 `log_dropped`。
 - `frame_id` 在每个网关会话中重新开始。按 `session`、`frame_id`、`node_id` 和 `client_boot` 匹配各行。
@@ -557,7 +563,7 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 | 检查 | 通过条件 |
 |---|---|
 | 设置 | 网络、频率、功率、载荷上限和代次相同，schema 3，`log_dropped=0` |
-| 交付 | 收到的每个 DATA 都被应用接收，并向客户端确认。启动后的第一个可能需要第二帧。有 DATA 的时隙比例只报告，不评判。 |
+| 交付 | 收到的每个 DATA 都被应用接收，并向客户端确认。启动后的第一个可能需要第二帧。客户端没有收到带 ACK 的 Beacon，或在此之前被复位时，会再次发送该记录。重发必须得到确认，且不得再次交给应用。有 DATA 的时隙比例只报告，不评判。 |
 | 重复 | 同一会话、帧、客户端和客户端启动内，重复的 `APP_PAYLOAD` 为 0 |
 | 时隙间隔 | 不超过日志中 `sweep` 给出的界限：轮换模式为 `W` 个已发送帧，自适应模式为 `2W` 个。轮换模式中顺序与登记表一致。 |
 | 串口时序 | 时序故障为 0，Beacon 起始时间的离散小于 60 ms |

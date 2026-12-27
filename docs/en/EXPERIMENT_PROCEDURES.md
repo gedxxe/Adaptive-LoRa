@@ -72,7 +72,7 @@ often does each mode serve the live Client?
 | Item | Design |
 |---|---|
 | Factor | Mode of the Gateway image: `heltec_wifi_lora_32_V3_secure` or `heltec_rotation` |
-| Fixed | Commit, one generation with `clients=64`, 921.5 MHz, power, 32 B, antenna height and direction, supply. The Client makes a sample every 3 s, so it always holds one. |
+| Fixed | Commit, one generation with `clients=64`, 921.5 MHz, power, 32 B, antenna height and direction, supply. The Client makes a sample every 10 s (`interval_ms` 10,000), so its queue is full before the first frame. Up to two slots stay empty in the first ten frames, also without loss. [Why](BENCH_RUNBOOK.md#save-the-results) |
 | Placement | Near: 3 to 5 m in view. Far: a place where the DATA SNR is at least 10 dB lower and the Client still receives most Beacons. |
 | Length | 61 min of wait, then 120 sent frames, about 3 h at 1 %. The first 20 sent frames are not counted. |
 | Repeats | Four pairs of runs, two Near and two Far. Adaptive Mode goes first in pairs 1 and 4. |
@@ -85,11 +85,15 @@ often does each mode serve the live Client?
    new network. Follow [Change the power](BENCH_RUNBOOK.md#change-the-power) with
    `clients` 64 as the change, or as one more change beside the power. New boards get a
    [new network](BENCH_RUNBOOK.md#provision-a-new-network) with `clients` 64. Install only
-   `gateway-1.bin` and `client-2.bin`, and keep the other images private.
+   `gateway-1.bin` and `client-2.bin`, and keep the other images private. The profile needs
+   `"interval_ms": 10000`, as in the runbook.
 2. Flash the Gateway with the image of the run. The Client keeps the default
    image. Check `scheduler` and `registered_count=64` in `SCHEDULE_CONFIG`.
-3. Start the capture, then press RESET on the Client and on the Gateway, so that the
-   log starts before the first Beacon of the session.
+3. Press RESET on the Client and on the Gateway, then start the capture within 50 min. The
+   Gateway sends nothing for 61 min after its reset, so the log holds one session from its first
+   Beacon. A log that begins in the middle of a session fails in step 5, also on a good
+   board. A profile without a duty-cycle limit has no silent hour and sends after about
+   15 s. There hold RESET on the Gateway, start the capture, and release it after 5 s.
 
    ```sh
    python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 15500 --out "$HOME/alora-private/pair1-adaptive"
@@ -113,9 +117,11 @@ often does each mode serve the live Client?
 
 6. In one more Adaptive Mode run switch the Client off for 40 min and on again.
    The capture goes on [without its port](BENCH_RUNBOOK.md#save-the-results).
-   Record from the Gateway log the slots that it got while it was off, and from both logs the
-   time from its BOOT to the first accepted DATA. At 1 % this time contains its own wait of
-   61 min.
+   Record from the Gateway log the slots that it got while it was off. For the time from its
+   start to the first accepted DATA find the first `V8_ACK` with `result=accepted` after the
+   gap in the Client log, and the `V8_DATA_TX` with `result=started` and the same `boot_id`
+   and `frame_id`. Its `uptime_us` is this time. Do not use the BOOT line: the USB
+   serial chip loses power with the board, so the line can be missing. At 1 % the time contains the Client's own wait of 61 min.
 
 The acceptance scorer is not for these runs, because it needs a log of every
 registered Client.
@@ -263,8 +269,8 @@ outside the grid without a log line. Check that every `V8_BEACON_TX` has a
    RESET and note the time. Use a new capture for each trial, ten trials
    per role, spread over the phases of a frame.
 2. Take the host time of the BOOT line from the `.chunks.jsonl` journal and
-   of the first `APP_PAYLOAD` with a new `boot_id` or a new Gateway session,
-   with its `V8_ACK` and `result=accepted` on the Client. The difference is the recovery
+   of the first `V8_DATA_RX` with a new `boot_id` or a new Gateway session and
+   `result=accepted` or `record_duplicate`, with its `V8_ACK` and `result=accepted` on the Client. The difference is the recovery
    time from boot. The time from the button to BOOT needs a scope on the
    reset line.
 3. Record `uptime_us` of `RADIO_INIT` and check that its `result` is not
@@ -418,7 +424,7 @@ board and report failed and unfinished trials too.
 | A1 | `watchdog_resets`, `first_hold_boot`, `initial_hold_ms`, `final_hold_ms`, `max_console_ms`, `hold_to_init_ms` | Three BOOT lines with `reset=watchdog`. Send `health` during the third hold. Console time from request to answer. Hold time from `RESTART_HOLD` to `RADIO_INIT` on the board clock. |
 | A2 | `initial_init_failures`, `initial_restart_failures`, `last_initial_restart_ms`, `degraded_states`, `degraded_probes`, `min_probe_gap_ms`, `watchdog_resets` | `RADIO_INIT` and `RADIO_RESTART` lines while the fault stays on, until at least two attempts in `RADIO_DEGRADED`. Take `last_initial_restart_ms` from `RADIO_INIT` to the third `RADIO_RESTART` on the board clock. |
 | A3 | `gateway_cuts`, `offered_records`, `missing_records`, `unexpected_records`, `duplicate_stores`, `store_errors` | Compare the list of offered measurement IDs with the stored ones over all ten cuts. `store_errors` from the Client `QUEUE` line before each reset. |
-| A4 | `beacon_spacing_ms`, `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `starts_after_link_lost`, `clients_without_recovery` | Last Beacon spacing before the cut, from `V8_BEACON_TX`. Time of the power cut and return. The limit is three spacings, at least 120 s, plus 15 s: send `health` to each Client then and keep the outage longer. At 75 s that is 240 s, at 135 s 420 s. Count `result=started` lines before the return. |
+| A4 | `beacon_spacing_ms`, `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `starts_after_link_lost`, `clients_without_recovery` | Spacing that the Client saw last before the cut: the difference of `frame_id` between its last two `V8_BEACON_RX`, times 15,000. Enter at most 135,000, because a Client uses no longer spacing. Enter 135,000 also if the last line says `anchor_only`. With several Clients take the largest value. A Client that lost a Beacon has seen a longer spacing than the Gateway sent. Time of the power cut and return. The limit is three spacings, at least 120 s, plus 15 s: send `health` to each Client then and keep the outage longer. At 75 s that is 240 s, at 135 s 420 s. Count `result=started` lines before the return. |
 | A5 | `registered_clients`, `turns_to_unreachable`, `wrong_unreachable_ids`, `other_client_deliveries` | Count the `V8_SLOT` lines of the removed Client and read `first_unreachable` |
 | A6 | `worst_sink_us` | Gateway `DELIVERY` line under the real load |
 | A7 | `healthy_seconds`, `history_write_delta`, `log_drop_delta`, `in_run_boots` | `status` at the start and at the end, and every BOOT line between them |
