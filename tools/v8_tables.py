@@ -19,8 +19,8 @@ from tools.v8_study import CELLS, DUTY_CELLS, H5_CELLS, V7_ARMS, ablation_ratios
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = ROOT / "logs/test"
-RUNS = ARCHIVE / "iteration-089-wire-v8-v3-runs.csv.gz"
-REPORT = ARCHIVE / "iteration-089-wire-v8-v3-report.txt"
+RUNS = ARCHIVE / "iteration-089-wire-v8-v4-runs.csv.gz"
+REPORT = ARCHIVE / "iteration-089-wire-v8-v4-report.txt"
 NAMES = {
     "on": "all on", "half": "on and off", "weak": "weak links", "duty-on": "1 %, all on", "duty": "1 %, on and off",
     "poisson": "random reports", "log": "periods 60 to 3,600 s", "on-fifo": "all on, queue of 8",

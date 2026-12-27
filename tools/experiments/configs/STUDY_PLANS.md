@@ -416,3 +416,15 @@ periods (60 and 900 s). Their geometric means were 1.3507, 1.3530,
 the geometric mean by 0.57 % relative to 15 s.
 The third result was known when this plan was written. The scenarios,
 hypotheses, margins and tests carry forward to seeds 9400–9439.
+
+Fourth run. Clean commit `2c4a563` ran 11,680 MODEL cases at seeds 9400–9439
+with four jobs. H1, H5 and H6 passed all comparisons. H2 passed 17 of 21,
+H3 25 of 26 and H4 3 of 5. All three have an interval on the opposite side
+of the margin, so the plan calls them refuted. H3 fails with drifting links.
+[Report](../../../logs/test/iteration-089-wire-v8-v4-report.txt) ·
+[Rows](../../../logs/test/iteration-089-wire-v8-v4-runs.csv.gz).
+
+Correction, 2026-12-27. The first paragraph of this section names two changes
+of the plan before `8554b9e`. There was a third one: the drift of 64-walk was
+lowered from 2 to 0.5 dB per square root of an hour (`bafccd2` to `8554b9e`).
+The reason was not recorded.

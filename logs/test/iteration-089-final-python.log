@@ -1,0 +1,25 @@
+Commit ea6251bc716c40e4a9fbde8143a36363d3d82e50
+$ python -m unittest discover -s tools -p "test_*.py"
+........................................................................................................................................................................................ram: 56896 B (+0 B against the baseline 56896 B, budget 61440 B)
+flash: 475728 B (+0 B against the baseline 475728 B, budget 524288 B)
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.elf  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  bootloader.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  partitions.bin  4 B
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=0.225194167
+................................................................In file included from <TMP>/tmp38w74eim/crosscheck.cpp:5:
+<WORKSPACE>/include/lora_airtime.h:12:24: warning: nested namespace definition is a C++17 extension; define each namespace separately [-Wc++17-extensions]
+   12 | namespace adaptive_lora::lora {
+      |                        ^~~~~~
+      |                         { namespace lora
+1 warning generated.
+.......................................................................................................no .su files for src/ found; build with -fstack-usage first
+...............
+----------------------------------------------------------------------
+Ran 366 tests in 95.228s
+
+OK
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time
+Exit code: 0

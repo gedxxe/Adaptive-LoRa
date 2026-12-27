@@ -377,3 +377,53 @@ above are true for the commits that they name and not for the later source.
 Correction, 2026-12-27. The operator entries initially numbered 205 through 209
 were renumbered ERR-202 to ERR-206 during integration. The recorded
 test results stay attached to their original commits.
+
+### 2026-12-27. Second review wave and fourth wire-v8 model run
+
+The second wave reviewed `2c6f6ce`. Its faults in the firmware, the bench tools and the
+pages are ERR-197 to ERR-206. In the study it found that ALOHA could send without power
+and waited up to a full reporting period, and that fixed TDMA skipped its first slot
+after a sync (ERR-207, ERR-208). In the report it found a closer work that was not cited, a standard method
+called new, and archived comparisons that spoke against the design and were not shown.
+These points are corrected.
+
+The study ran again from clean commit `2c4a563`, seeds 9400–9439, four jobs, 11,680
+MODEL runs. It uses the corrected baselines and the SF rule that counts a long run of
+losses as two.
+
+| Hypothesis | Verdict by the plan | Comparisons |
+|---|---|---|
+| H1 younger than both wire-v7 modes | Supported | 52 of 52, both lower bounds at least 3 in 20 scenarios |
+| H2 younger than fixed TDMA with 64 or 128 Clients | Refuted | 17 of 21, all four failures at 1 % |
+| H3 younger than ALOHA | Refuted | 25 of 26, 0.86 [0.75, 0.98] with drifting links |
+| H4 at most 2 % older than fixed TDMA with 16 Clients | Refuted | 3 of 5, both failures at 1 % |
+| H5 each part makes the data younger | Supported | 3 of 3 in the specified subsets |
+| H6 thresholds wrong by 4 dB cost less than 5 % | Supported | 2 of 2 |
+
+H3 was inconclusive in the third run. At 1 % with 128 always-powered Clients fixed TDMA
+delivered 78.8 % of the samples and Adaptive 44.0 %. Mean ages were 440 and 470 s. The
+Beacon-gated control gave 611 s.
+
+[Report](../../logs/test/iteration-089-wire-v8-v4-report.txt) ·
+[Rows](../../logs/test/iteration-089-wire-v8-v4-runs.csv.gz). Board timing and delivery
+are NOT MEASURED.
+
+### 2026-12-27. Final checks
+
+All runs exited with 0. From `2c4a563` to `ea6251b` only a comment in `src/`, Python tools
+and tests, pages and the study archive changed.
+
+- Native suites of `2c4a563`: 483/483 in each mode, with the 128-Client suite.
+  [Adaptive Mode](../../logs/test/iteration-089-final-native.log) ·
+  [Rotation Mode](../../logs/test/iteration-089-final-native-rotation.log)
+- Address and undefined-behavior sanitizers of `f148d99`, Adaptive Mode: 465/465, then
+  18/18 for `test_secure_link`. [Log](../../logs/test/iteration-089-final-sanitizers.log)
+- GCC 14.2 with `-Werror`, syntax only, of `f148d99`: 61 files in both modes.
+  [Log](../../logs/test/iteration-089-final-gcc.log)
+- Python suite of `ea6251b`: 366/366. On `f148d99` it had failed with 8 errors, because
+  `tools/v8_tables.py` still read the third study.
+  [Log](../../logs/test/iteration-089-final-python.log)
+- Both images of `ea6251b`: 51,960 B static RAM and 460,692 B flash each.
+  [Build](../../logs/build/iteration-089-final-build.log)
+
+GCC 13.3, Linux, fuzzing and the nightly jobs were not run. CI and the nightly run cover them.
