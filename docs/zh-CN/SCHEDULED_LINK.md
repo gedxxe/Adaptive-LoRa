@@ -1,6 +1,6 @@
 # 协议与公式
 
-[配置](CONFIGURATION.md) · [射频配置](RF_PROFILES.md) · [English](../en/SCHEDULED_LINK.md)
+[配置](CONFIGURATION.md) · [射频配置](RF_PROFILES.md) · [威胁模型（英文）](../en/THREAT_MODEL.md) · [English](../en/SCHEDULED_LINK.md)
 
 空口 v8，调度版本 5，由 v7 改来。半双工网关在一个 LoRa 信道上服务最多 128 个登记客户端。空口表现未测量（NOT MEASURED）。
 

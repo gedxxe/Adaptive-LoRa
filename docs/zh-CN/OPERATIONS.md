@@ -41,7 +41,7 @@
 ### 采集应用记录
 
 参考输出为每条记录发送一行 `ALORA1` 文本，使用独立的应用接口，不经过串口控制台。
-[行格式](../en/SCHEDULED_LINK.md#separate-application-output)
+[行格式](SCHEDULED_LINK.md#separate-application-output)
 
 ```sh
 python tools/app_ingest.py capture.stream --out received-records
@@ -408,7 +408,7 @@ reboot
 - 每次异常复位，以及其后的每次稳定运行，写入 40 B 复位记录。加上重启等待，每天最多约 200 次写入，
   每个闪存页每天少于两次擦除。假定寿命为 100,000 次，则超过 100 年。磨损未经测量。
 
-[内存限值](../en/CONFIGURATION.md#schedulability-and-memory)
+[内存限值](CONFIGURATION.md#schedulability-and-memory)
 
 <a name="acceptance-criteria"></a>
 
