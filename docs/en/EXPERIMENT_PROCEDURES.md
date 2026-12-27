@@ -35,7 +35,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
    and keep raw files outside Git. Leave out incomplete frames at both ends.
 5. Under `ID_920_923` wait for the airtime account after every reset.
    The first Beacon comes about 61 min after the reset of the Gateway, then one
-   every 75 to 105 s. Start warm-up and workload only after all boards may transmit.
+   every 75 to 135 s. Start warm-up and workload only after all boards may transmit.
    [Pattern](BENCH_RUNBOOK.md#what-a-duty-cycle-limited-test-looks-like)
 6. Report failed and unfinished trials with the successful ones.
 
@@ -203,7 +203,8 @@ BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
 | Quantity | Limit |
 |---|---|
 | Start of Beacon and DATA | From 0 to below 60 ms after the slot start |
-| End of Beacon and DATA | From 80 ms before to below 80 ms after the nominal end |
+| End of DATA | From 80 ms before to below 60 ms after the nominal end for the announced slot ceiling |
+| End of Beacon | From 80 ms before to below 60 ms after the nominal end |
 | Check of the Beacon signature on the Client, `rx_us_max` | Below 300 ms. The calendar leaves 340 ms with the change of the SF. |
 | Signing on the Gateway, `tx_us_max` | Below 220 ms with the choice of the slots, `selection_us_max` |
 | Decryption and handover on the Gateway, `rx_us_max` and `worst_sink_us` | Below 40 ms and 20 ms |
