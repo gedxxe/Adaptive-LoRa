@@ -88,6 +88,7 @@ private:
         AdrState adr;
         ds::Link link;
         RecordWindow current, previous;
+        bool backlog = false;  // One bit of the hint byte: more records wait.
         uint32_t rateStream = 0, boot = 0, lastEcho = 0, opportunity = 0;
 
         RecordResult accept(uint32_t stream, uint16_t number) {
@@ -108,6 +109,7 @@ private:
     struct SpanSlot {
         bf::Entry entry{};
         uint8_t offset = 0;
+        bool extra = false;
     };
     // One Beacon with the slots of all frames until the next Beacon that its airtime allows.
     struct Span {
@@ -331,6 +333,17 @@ private:
         return std::abs(start - predicted) * kUsPerSecond <= beaconToleranceUs(gap);
     }
 
+    // Newest first, and the older records of the queue behind it. A record of this span that waits for
+    // its ACK comes again only if there is no other.
+    Sample choose(const Node& node, const Client& client) const {
+        if (!e_.s.newestFirst || node.behind.empty()) return node.pending;
+        const auto open = [&](const Sample& x) {
+            return std::none_of(client.span.begin(), client.span.end(), [&](const Attempt& a) { return a.serial == x.serial; });
+        };
+        for (auto it = node.behind.rbegin(); it != node.behind.rend(); ++it) if (open(*it)) return *it;
+        return open(node.pending) ? node.pending : node.behind.back();
+    }
+
     void data(uint32_t lattice, uint32_t frame, const bf::Entry& entry, uint8_t slot, double start, double clockOffset, bool hears,
               double& radioFree, FrameStats& fs) {
         const auto p = entry.position;
@@ -344,7 +357,7 @@ private:
         // Sample selection precedes the seal budget. Arrivals during that
         // budget may replace the latest-only queue head but not this packet.
         node.advance(e_.s, e_.measure, at - seconds(secure::cryptoTxBudgetUs));
-        const auto sample = node.pending;
+        const auto sample = choose(node, client);
         node.advance(e_.s, e_.measure, at);
         if (client.resetBoot != node.boot || node.link.absent(at) || node.link.booting(at)) return;
         if (!sample.serial || sample.bytes > entry.ceiling) return;
@@ -361,7 +374,7 @@ private:
         client.attempt = {++tag_, sample.serial, frame, slot, true};
         client.sentFrame = frame;
         if (e_.s.v8Span) client.span.push_back(client.attempt);
-        if (fixed_) node.sent();  // The fixed reference uses unacknowledged one-shot reports.
+        if (fixed_) node.finish(sample.serial);  // The fixed reference uses unacknowledged one-shot reports.
         else if (!client.confirmed) {
             const auto shift = std::min(client.probes, kCandidateBackoffShift);
             client.hold = at + ((1u << shift) - 0.5) * kFrameSeconds;
@@ -404,7 +417,9 @@ private:
         }
         uint8_t next = ds::kNoHint;
         if (e_.s.v8Hint) {
-            const bool queued = !node.behind.empty() || (node.pending.serial && node.pending.serial != sample.serial);
+            const bool waiting = !node.behind.empty() || (node.pending.serial && node.pending.serial != sample.serial);
+            const bool queued = waiting && !e_.s.newestFirst;
+            peer.backlog = waiting && e_.s.newestFirst;
             next = queued ? 1 : e_.s.traffic != Traffic::PERIODIC ? ds::kNoHint
                 : !std::isfinite(node.source.next()) ? ds::kFarHint
                 : ds::hint(micros(node.anchor.start) + uint64_t(frame - node.anchor.lattice) * kAdaptivePeriodUs,
@@ -436,7 +451,9 @@ private:
             return;
         }
         // The Gateway knows when it received a record, not when the application made it.
-        ds::sample(demand_[p], frame, record, hasRecord && peer.rateStream == sample.stream);
+        const bool sameStream = hasRecord && peer.rateStream == sample.stream;
+        if (!e_.s.newestFirst || !sameStream || uint16_t(record - demand_[p].record) < 0x8000)
+            ds::sample(demand_[p], frame, record, sameStream);
         peer.rateStream = hasRecord ? sample.stream : 0;
         freshness_[p].delivery(frame);
         // Only measurement uses the source's identity across Gateway
@@ -467,10 +484,10 @@ private:
         return packet;
     }
 
-    // Nine bits for a slot (Client and SF), six for the number of slots of a frame.
+    // Layout of the review: 40 bits of counts, six for the slots of a frame, nine for a slot (Client and SF),
+    // one for the ACK of a slot and seven for the ACK of an open reception (Client).
     static size_t spanBytes(unsigned n, unsigned frames, unsigned m, unsigned open, unsigned echoes) {
-        return bf::kBeaconOverhead + bf::kFixedBodyBytes + 2 + open + (9 * n + 6 * frames + 7) / 8 + (m + 7) / 8 +
-            (1 + bf::kTagEchoBytes) * echoes;
+        return bf::kBeaconOverhead + (40 + 6 * frames + 9 * n + m + 7 * open + 7) / 8 + (1 + bf::kTagEchoBytes) * echoes;
     }
     uint64_t clientSpacing(uint32_t air) const {
         const auto& duty = e_.s.clientRules.duty;
@@ -550,6 +567,11 @@ private:
             }
         }
         out.complete = !left;
+        // Older records take the table places that are still free.
+        for (unsigned f = 0; f < frames; ++f) for (uint16_t i = 0; i < count; ++i) {
+            const auto p = uint8_t((i + frame) % count);
+            if (peers_[p].backlog && !demand_[p].silent() && put(f, p)) out.slots.back().extra = true;
+        }
         // A span of one frame fills its free time like wire v8 does, with the Clients next in order.
         if (frames == 1) {
             ds::order(demand_.data(), count, frame, turn_, sweep, e_.s.v8Hint, order);
@@ -607,7 +629,7 @@ private:
                     client.hold = 0;
                     client.probes = 0;
                 }
-                if (client.confirmed && attempt.serial && node.pending.serial == attempt.serial) node.sent();
+                if (client.confirmed && attempt.serial) node.finish(attempt.serial);
             }
             client.span.clear();
         }
@@ -618,7 +640,8 @@ private:
     }
 
     void spanFrame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
-        const bool beacon = pacer_.ready(lattice);
+        if (span_.frames && frame - span_.frame >= span_.frames) span_.frames = 0;  // The table has ended.
+        const bool beacon = !span_.frames && pacer_.ready(lattice);
         if (beacon) spanBeacon(lattice, frame, t, fs);
         else fs.deferred = true;
         const auto f = frame - span_.frame;
@@ -633,7 +656,7 @@ private:
             ++fs.roster;
             ++peers_[p].opportunity;
             data(lattice, frame, slot.entry, uint8_t(i), start, 0, span_.hears[p], radioFree, fs);
-            if (!demand_[p].answered() || demand_[p].lastAnswer != frame)
+            if (!slot.extra && (!demand_[p].answered() || demand_[p].lastAnswer != frame))
                 ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0);
             auto& node = e_.nodes[p];
             if (e_.measure.contains(t)) {

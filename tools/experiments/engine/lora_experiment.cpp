@@ -89,6 +89,12 @@ struct Node {
         behind.erase(behind.begin());
     }
 
+    // A record leaves the queue wherever it stands.
+    void finish(uint64_t serial) {
+        if (pending.serial == serial) return sent();
+        for (auto it = behind.begin(); it != behind.end(); ++it) if (it->serial == serial) { behind.erase(it); return; }
+    }
+
     double radioStop(double start) const {
         if (link.absent(start) || link.booting(start)) return start;
         return std::min(link.nextPowerLoss(start), nextReset);
