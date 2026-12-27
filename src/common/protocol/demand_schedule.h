@@ -8,7 +8,7 @@
 namespace adaptive_lora::demand_schedule {
 using namespace beacon_frame;
 
-constexpr float kPriorRate = 0.05f;  // About one report per five minutes.
+constexpr float kPriorRate = 0.05f;  // Reports per frame before the first one: one in 5 min (v8), 2.5 min (v9).
 constexpr uint8_t kNoHint = 0;
 constexpr uint8_t kFarHint = 255;
 

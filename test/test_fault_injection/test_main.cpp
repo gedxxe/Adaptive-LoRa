@@ -167,7 +167,9 @@ void unreachable_client_is_reported_while_peers_deliver() {
     fleet.net.runFrames(4);
     TEST_ASSERT_EQUAL_UINT(1, fleet.app.perClient[3]);
     fleet.net.power(2, false);
-    for (unsigned frame = 0; frame < 12; ++frame) {
+    // Rotation Mode has no announced samples. It learns from the report rate that the silence is not normal.
+    constexpr unsigned kPeriods = kScheduleMode == ScheduleMode::ADAPTIVE ? 12 : 48;
+    for (unsigned frame = 0; frame < kPeriods; ++frame) {
         fleet.submit(0);
         fleet.net.runFrames(1);
     }

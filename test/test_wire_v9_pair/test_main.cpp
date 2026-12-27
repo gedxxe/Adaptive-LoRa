@@ -393,7 +393,7 @@ void client_counts_failed_beacons_but_ignores_peer_data() {
 
 void client_airtime_refusal_preserves_sample_and_applies_sampler_hint() {
     Sink sink;
-    LinkPair pair(1, Sink::deliver, &sink);
+    LinkPair pair(1, Sink::deliver, &sink, 0, nullptr, ScheduleMode::ADAPTIVE);  // Only this mode announces samples.
     unsigned waitEvents = 0;
     pair.serialCapture = [&](size_t node, const std::string& line) {
         if (node != 1 || line.find("event=V9_DATA_TX,") == std::string::npos ||
@@ -521,7 +521,7 @@ void unusable_packets_count_as_unanswered_polls() {
 
 void hint_counts_from_the_beacon_start() {
     Sink sink;
-    LinkPair pair(1, Sink::deliver, &sink);
+    LinkPair pair(1, Sink::deliver, &sink, 0, nullptr, ScheduleMode::ADAPTIVE);  // Only this mode announces samples.
     runToBeacon(pair);  // The first Beacon only gives the time reference.
     submit(pair.client());
     const auto beacon = runToBeacon(pair);
@@ -554,7 +554,7 @@ void record_made_after_the_beacon_uses_its_slot() {
 
 void empty_payload_is_refused_and_a_backlog_is_announced() {
     Sink sink;
-    LinkPair pair(1, Sink::deliver, &sink);
+    LinkPair pair(1, Sink::deliver, &sink, 0, nullptr, ScheduleMode::ADAPTIVE);  // Only this mode announces samples.
     TEST_ASSERT_EQUAL(int(SubmitResult::INVALID_BYTES), int(pair.client().port->submit(nullptr, 0)));
     TEST_ASSERT_FALSE(pair.client().port->pending());
     PayloadQueue queue;
@@ -680,7 +680,7 @@ void gateway_freshness_follows_the_beacon_spacing() {
     uint16_t number = 0;
     unsigned stale = 0;
     const auto freshness = [&] { return pair.gateway().link->telemetry().freshness(pair.now); };
-    while (sink.calls < 8 && pair.now < 60 * uint64_t(kAdaptivePeriodUs)) {
+    while (sink.calls < 8 && pair.now < 90 * uint64_t(kAdaptivePeriodUs)) {
         if (!pair.client().port->pending()) submit(pair.client(), ++number);
         pair.tick();
         stale += sink.calls && freshness() == LinkFreshness::STALE;
@@ -689,7 +689,7 @@ void gateway_freshness_follows_the_beacon_spacing() {
     TEST_ASSERT_GREATER_THAN_UINT64(30 * uint64_t(kAdaptivePeriodUs), pair.now);  // The Beacons were spaced.
     TEST_ASSERT_EQUAL_UINT(0, stale);
     pair.power(1, false);
-    pair.runFrames(11);  // Two spacings of 75 s without DATA.
+    pair.runFrames(17);  // Two spacings of at most 120 s without DATA.
     TEST_ASSERT_EQUAL(int(LinkFreshness::STALE), int(freshness()));
 }
 
