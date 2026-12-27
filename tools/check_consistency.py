@@ -69,7 +69,7 @@ APPROVED_SETTINGS = {
                                                   "kRetrySlots": "4", "kAdaptivePeriodUs": str(FRAME_US),
                                                   "kAdaptiveTailUs": "300000", "kRadioGuardUs": "80000",
                                                   "kPopulationLimit": "128"},
-    "src/common/protocol/beacon_frame.h": {"kWireVersion": "8", "kScheduleVersion": "5", "kMaxSlots": "32",
+    "src/common/protocol/beacon_frame.h": {"kWireVersion": "9", "kScheduleVersion": "6", "kMaxSlots": "64",
                                           "kMaxEchoes": "6", "kTailUs": "400000", "kSinkBudgetUs": "20000"},
     "src/common/protocol/secure_wire.h": {"cryptoTxBudgetUs": "40000",
                                          "signingBudgetUs": "200000", "verificationBudgetUs": "300000"},
@@ -528,8 +528,9 @@ def check_stated_limits(root):
         for key, value in re.findall(r"^constexpr uint32_t (\w+Us) = ([\w\s:+*/]+);", source, re.M):
             times[key] = eval(value.replace("secure::", "").replace("/", "//"), {}, times)  # Trusted source.
     launch = times["kLaunchUs"]
-    guard = times["kDataSlotGuardUs"]
     frame = runpy.run_path(str(root / "tools/model_beacon_frame.py"))
+    span = runpy.run_path(str(root / "tools/model_span_frame.py"))
+    guard = times["kDataSlotGuardUs"] + span["CLOCK_GUARD_US"]
     scorer = runpy.run_path(str(root / "tools/bench_acceptance.py"))["LAUNCH_US"]
     copies = [(f"tools/model_beacon_frame.py: {name}", frame[name], value) for name, value in (
         ("LAUNCH_US", launch), ("VERIFY_US", times["kVerifyGapUs"]), ("RX_WORK_US", times["kRxWorkUs"]),
@@ -539,14 +540,11 @@ def check_stated_limits(root):
     errors += [f"{name} must be {value}, as in the firmware" for name, found, value in copies if found != value]
     fixed = times["kBeaconLaunchUs"] + times["kVerifyGapUs"] + times["kTailUs"] + times["kPrepareUs"]
     payload = int(APPROVED_SETTINGS["include/project_config.h"]["kDefaultPayloadCeiling"])
-    # The frame that the pages take as their example: 11, 9, 5 and 3 slots at SF7 to SF10.
-    example = frame["calendar_us"](payload, [7] * 11 + [8] * 9 + [9] * 5 + [10] * 3) / 1e6
     for page in PROTOCOLS + RF_PAGES + (REPORT,):
         text = (root / page).read_text(encoding="utf-8")
         if f"{guard // 1000} ms" not in text or (page == REPORT and rf"+{guard // 1000}\ \mathrm{{ms}}" not in text):
             errors.append(f"{page}: the slot guard is {guard // 1000} ms")
-        if page not in RF_PAGES and not re.search(rf"\b({example:.6f}|{example:.3f}) s", text):
-            errors.append(f"{page}: the frame with 28 slots takes {example:.6f} s")
+    longest = span["airtime_us"](span["PACKET_LIMIT"], span["Phy"](sf=span["BEACON_SF"]))
     for page in PROTOCOLS:
         text = (root / page).read_text(encoding="utf-8")
         for what, value in (("slot guard", guard), ("fixed frame time", fixed)):
@@ -556,8 +554,8 @@ def check_stated_limits(root):
             if f"{times[name] // 1000} ms" not in text:
                 errors.append(f"{page}: {name} is {times[name] // 1000} ms")
         for sf in range(7, 11):
-            row = f"| {sf} | {frame['data_us'](payload, sf) / 1000:.3f} | {frame['slot_us'](payload, sf) / 1000:.3f} | " \
-                  f"{frame['capacity'](payload, sf)} |"
+            row = f"| {sf} | {span['data_us'](payload, sf) / 1000:.3f} | {span['slot_us'](payload, sf) / 1000:.3f} | " \
+                  f"{span['slots_in_frame'](payload, sf, longest)} | {span['slots_in_frame'](payload, sf)} |"
             if row not in text:
                 errors.append(f"{page}: the capacity row of SF{sf} must be {row}")
     regional = runpy.run_path(str(root / "tools/regional_profiles.py"))

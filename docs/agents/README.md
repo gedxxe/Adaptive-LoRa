@@ -28,7 +28,7 @@ fact in [REPO_MAP](REPO_MAP.md), commands, records and writing rules in
 | Slot selection in firmware | [Scheduler](../en/SCHEDULED_LINK.md#slot-selection) | `demand_schedule.h`, `MulticlientLink::selectRoster()`, `test_beacon_frame` and `test_wire_v8_pair`. |
 | Slot selection in the model only | [Route](#add-a-selection-rule-to-the-model) | |
 | SF policy | [Adaptation](../en/SCHEDULED_LINK.md#adaptation-and-recovery) | `src/common/protocol/demand_schedule.h`, `test_beacon_frame` |
-| Security, provisioning | [Wire v8](../en/SCHEDULED_LINK.md#secure-wire-v8), [threat model](../en/THREAT_MODEL.md), [provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network) | `src/app/secure_link.*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
+| Security, provisioning | [Wire v9](../en/SCHEDULED_LINK.md#secure-wire-v9), [threat model](../en/THREAT_MODEL.md), [provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network) | `src/app/secure_link.*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
 | Integration | [Payload interface](../en/SCHEDULED_LINK.md#integration), [operations](../en/OPERATIONS.md#connect-an-application) | `src/app/esp32_firmware.h`, `test_runtime`, `test_delivery` |
 | Test with two boards | [Route](#prepare-a-test-with-two-boards) | |
 | Another bench or field test | Its [item](STATE.md#on-boards), [runbook](../en/BENCH_RUNBOOK.md), [procedures](../en/EXPERIMENT_PROCEDURES.md) | [What each board check must show](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board) |

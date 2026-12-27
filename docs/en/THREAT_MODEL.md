@@ -87,7 +87,7 @@ and prevention of jamming.
   one Gateway with an earlier image (ERR-075). Verification on a Client is
   NOT MEASURED. `SECURITY_TIMING` reports the longest times.
 
-[Wire format](SCHEDULED_LINK.md#secure-wire-v8)
+[Wire format](SCHEDULED_LINK.md#secure-wire-v9)
 
 ## Threats and controls
 

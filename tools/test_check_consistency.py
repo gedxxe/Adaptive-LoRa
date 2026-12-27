@@ -278,11 +278,11 @@ class ConsistencyTests(unittest.TestCase):
                     "TEST_PAYLOAD must equal kDefaultPayloadCeiling")
 
     def test_documented_limits_are_those_of_the_firmware(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", "+140\\ \\mathrm{ms}", "+150\\ \\mathrm{ms}")
+        self.mutate("docs/en/SCHEDULED_LINK.md", "+188\\ \\mathrm{ms}", "+150\\ \\mathrm{ms}")
         self.mutate("docs/zh-CN/RF_PROFILES.md", "| 26 / 20 dBm |", "| 27 / 20 dBm |")
         self.mutate("docs/en/RF_PROFILES.md", "Duty cycle 1 % per", "Duty cycle 10 % per")
         self.mutate("docs/en/CONFIGURATION.md", "−9 to 22 |", "−9 to 20 |")
-        self.expect("docs/en/SCHEDULED_LINK.md: the slot guard is 140 ms",
+        self.expect("docs/en/SCHEDULED_LINK.md: the slot guard is 188 ms",
                     "docs/zh-CN/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
                     "docs/en/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
                     "docs/en/CONFIGURATION.md: the range of tx-power-dbm is -9 to 22")
@@ -372,7 +372,7 @@ class ConsistencyTests(unittest.TestCase):
         self.assertEqual({"a", "a-1", "b-c", "kept"}, anchors("# A\n## A\n```\n# Fenced\n```\n### B `c`\n<a name=\"kept\"></a>"))
 
     def test_capacity_table_follows_the_frame_model(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", "| 9 | 472.064 | 612.064 | 21 |", "| 9 | 472.064 | 612.064 | 22 |")
+        self.mutate("docs/en/SCHEDULED_LINK.md", "| 9 | 472.064 | 660.064 | 5 | 7 |", "| 9 | 472.064 | 660.064 | 5 | 8 |")
         self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 7 | 143.616 |", "| 7 | 143.6 |")
         self.expect("docs/en/SCHEDULED_LINK.md: the capacity row of SF9", "docs/zh-CN/SCHEDULED_LINK.md: the capacity row of SF7")
 
