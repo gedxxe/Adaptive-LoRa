@@ -173,6 +173,20 @@ class ExperimentEngine(unittest.TestCase):
         self.run_model({"frame_format": "v8", "payload": "fixed:6"}, access="ADAPTIVE", sf="OUTER_LOOP")
         self.run_model({"payload": "fixed:5"})
 
+    def test_only_fixed_tdma_uses_the_first_v8_sync_slot(self):
+        scenario = {"frame_format": "v8", "clients": 1, "hours": 1, "period_mix": "fixed:1",
+                    "rf": "homogeneous:20", "trace": 1, "warmup_fraction": 0}
+        arms = (("FIXED_TDMA", "FIXED_SF7", 0, "1"), ("FIXED_TDMA", "FIXED_SF7", 1, "1"),
+                ("ADAPTIVE", "OUTER_LOOP", 0, "0"), ("ADAPTIVE", "FIXED_LINK", 0, "0"),
+                ("ROTATION", "OUTER_LOOP", 0, "0"), ("ROTATION", "FIXED_LINK", 0, "0"))
+        for access, sf, gated, transmitted in arms:
+            with self.subTest(access=access, sf=sf, gated=gated):
+                _, _, output = self.run_model(dict(scenario, v8_fixed_gated=gated), access=access, sf=sf)
+                with (output / "frames.csv").open(encoding="ascii", newline="") as stream:
+                    beacons = [r for r in csv.DictReader(stream) if r["beacon_tx"] == "1"]
+                self.assertEqual(beacons[0]["data_tx"], transmitted)
+                self.assertEqual(beacons[1]["data_tx"], "1")
+
     def test_fixed_tdma_keeps_its_calendar_between_duty_paced_beacons(self):
         scenario = {"frame_format": "v8", "clients": 1, "hours": 3, "period_mix": "fixed:1",
                     "rf": "homogeneous:20", "trace": 1, "warmup_fraction": 0}

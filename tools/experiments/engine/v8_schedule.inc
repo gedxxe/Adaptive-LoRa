@@ -272,7 +272,9 @@ private:
         }
         anchor = {session, frame, packet.start, packet.end};
         client.anchored = true;
-        if (!continuous) return false;  // First heard Beacon supplies the time reference only.
+        // The fixed calendar needs only time. Wire v8 firmware waits for
+        // a second, continuous Beacon before it uses an announced slot.
+        if (!continuous) return fixed_;
         auto& attempt = client.attempt;
         if (!attempt.valid || !beacon.ackBack || frame - beacon.ackBack != attempt.frame || attempt.slot >= beacon.m ||
             !(beacon.bitmap & bf::slotBit(attempt.slot))) return true;
