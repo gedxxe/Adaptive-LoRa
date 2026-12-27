@@ -434,7 +434,7 @@ board and report failed and unfinished trials too.
 
 After the bench passed, one Gateway and one Client run beside the existing data
 collection, then up to eight Clients. The plan is in the
-[research report](../research/README.md#10-from-the-model-to-an-industrial-trial).
+[research report](../research/README.md#11-from-the-model-to-an-industrial-trial).
 Use the same roles, RF settings, sample stream and trial length in paired runs, and
 alternate the order of the modes. Record interference and outages, and keep failed
 runs. Report for each Client the share of delivered records, delay, normalized age,

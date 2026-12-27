@@ -382,7 +382,7 @@ passes, Claude or Codex, reported the loss. The third pass found it by comparing
 the report with `0f961f8`.
 
 The logs came back in `1622b4f`, and the
-[report](../research/README.md#8-results) and the README
+[report](../research/README.md#9-results) and the README
 give the result. Checked in the fourth pass: the restored files are byte-identical
 to `0f961f8`, and the means calculated from `runs.csv.gz` of both plans equal the
 values in the report. The old page stays in
@@ -435,7 +435,7 @@ frames. Data taken during the silence were up to an hour old at the next poll.
 
 Fix: `Pacer` in `src/common/protocol/demand_schedule.h` gives the next Beacon a
 frame that keeps the mean airtime within the limit (ADR-112). The account still
-checks every packet. In the [planned study](../research/README.md#8-results) the
+checks every packet. In the [planned study](../research/README.md#9-results) the
 same schedule without the spacing had much older data.
 
 Check: `python -m tools.v8_study`, arm `no-pacing`, and `test_beacon_frame`. A board

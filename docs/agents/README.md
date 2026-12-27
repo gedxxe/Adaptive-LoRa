@@ -18,7 +18,7 @@ fact in [REPO_MAP](REPO_MAP.md), commands, records and writing rules in
 
 | Task | Read | Change and check |
 |---|---|---|
-| Question about the results | [Results](../research/README.md#8-results), [threats to validity](../research/README.md#11-threats-to-validity) | Give the evidence class, scenarios and exceptions of its [claim](../research/CLAIMS.md). On air every answer is NOT MEASURED. |
+| Question about the results | [Results](../research/README.md#9-results), [threats to validity](../research/README.md#12-threats-to-validity) | Give the evidence class, scenarios and exceptions of its [claim](../research/CLAIMS.md). On air every answer is NOT MEASURED. |
 | Firmware or protocol | [FIRMWARE](FIRMWARE.md), [protocol](../en/SCHEDULED_LINK.md) | The ADR and ERR numbers named in the code |
 | DATA or ACK | [FIRMWARE](FIRMWARE.md), [slot times](../en/SCHEDULED_LINK.md#schedule-timing) | `beacon_frame.h`, `MulticlientLink::receiveData()`, `acceptFeedback()` and `DataAttempt::acknowledged()`. Check `test_wire_v8_pair` and `test_wire_v8_security`. |
 | Frame timing constant | [Slot times](../en/SCHEDULED_LINK.md#schedule-timing), [their origin](../en/RF_PROFILES.md#timing-budget), [rules](FIRMWARE.md#timing) | [Route](#change-a-frame-timing-constant) |

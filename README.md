@@ -126,7 +126,7 @@ setting for all.
   costs up to 10.3 % in age. The pooled without/with ratio is 1.05 in the
   two threshold-error scenarios and 0.99 across all 26.
 
-[All results](docs/research/README.md#8-results)
+[All results](docs/research/README.md#9-results)
 
 <a name="mode-comparison"></a>
 

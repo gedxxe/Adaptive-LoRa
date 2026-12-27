@@ -30,7 +30,7 @@ both wire-v7 modes in all 26 scenarios, and than fixed TDMA and ALOHA in 19 of 2
 a transmit-time limit. At 1 % fixed TDMA gave younger readings in all six scenarios and
 ALOHA in four. Three of the six hypotheses are refuted.
 Everything on air is NOT MEASURED.
-[Fifth study](../research/README.md#8-results)
+[Fifth study](../research/README.md#9-results)
 [Build record](../en/BUILD_MEMORY.md#iteration-089-wire-v8-and-adaptive-mode)
 
 ## In flight
