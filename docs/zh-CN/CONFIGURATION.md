@@ -142,7 +142,7 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 
 <img src="../research/figures/firmware-memory.svg" alt="默认镜像的内部 SRAM、静态数据和闪存，来自链接器输出" width="100%">
 
-默认镜像使用 51,960 B 静态 RAM 和 460,692 B 闪存。[构建日志](../../logs/build/iteration-089-final-build.log)
+默认镜像使用 51,960 B 静态 RAM 和 460,780 B 闪存。[构建日志](../../logs/build/iteration-089-check3-build.log)
 应用的热路径不使用堆。一个 30,584 B 的静态对象容纳其缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
 `event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
 静态 RAM 超过 61,440 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)

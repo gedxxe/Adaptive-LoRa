@@ -453,3 +453,27 @@ younger data with drifting links, so the report claims no advantage there.
 [Selection](../../logs/test/iteration-089-wire-v8-v5-selection.csv) ·
 [Drift check](../../logs/test/iteration-089-wire-v8-v5-drift.csv). Board timing and delivery
 are NOT MEASURED.
+
+### 2026-12-27. Third review and final checks
+
+Five Claude reviewers and one Codex reviewer read the changes after `2c6f6ce`. They found
+false `LINK_LOST` states while a store refuses data (ERR-209), a receiver that was logged as
+not heard (ERR-210), four faults in the scorer and in the bench steps (ERR-211 to ERR-214)
+and two baselines without their best setting (ERR-215). The report now also gives the age
+without the reset at power-on and the time to return after a power loss, which go against
+Adaptive Mode in some scenarios.
+
+All runs below exited with 0. No file in `src/`, `include/` or `test/` changed after `3bcaf78`.
+
+- Native suites of `3bcaf78`: 486/486 in each mode, with the 128-Client suite.
+  [Adaptive Mode](../../logs/test/iteration-089-check3-native.log) ·
+  [Rotation Mode](../../logs/test/iteration-089-check3-native-rotation.log)
+- Address and undefined-behavior sanitizers of `29e44f1`, Adaptive Mode: 468/468, then
+  18/18 for `test_secure_link`. [Log](../../logs/test/iteration-089-check3-sanitizers.log)
+- Python suite of `66c787d`: 375/375. [Log](../../logs/test/iteration-089-check3-python.log)
+- Both images of `66c787d`: 51,960 B static RAM and 460,780 B flash each.
+  [Build](../../logs/build/iteration-089-check3-build.log)
+- CI on Linux with fuzzing and sanitizers, and the nightly jobs, passed on `3bcaf78`:
+  runs 52108411880 and 52108423527.
+
+No board has run this firmware.

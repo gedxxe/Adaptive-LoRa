@@ -145,8 +145,8 @@ bound. A larger ceiling puts fewer Clients in a frame. The
 
 <img src="../research/figures/firmware-memory.svg" alt="Internal SRAM, static data and flash of the default image, from the linker output" width="100%">
 
-The default image uses 51,960 B of static RAM and 460,692 B of flash.
-[Build](../../logs/build/iteration-089-final-build.log) The application allocates nothing on
+The default image uses 51,960 B of static RAM and 460,780 B of flash.
+[Build](../../logs/build/iteration-089-check3-build.log) The application allocates nothing on
 the heap in its hot paths. One static object of 30,584 B holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
 heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
