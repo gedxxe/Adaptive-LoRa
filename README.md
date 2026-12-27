@@ -41,12 +41,14 @@ recorded runs and the research report.
 ## What is new
 
 1. **An adaptive schedule that follows announced demand.** One byte in each packet
-   tells the Gateway when a slot will be useful. For Clients that cannot announce, it
+   tells the Gateway when the next reading is ready and a slot will be useful. For Clients that cannot announce, it
    learns the report rate. Silent Clients are probed ever more rarely, free slots go
    to those that waited longest, and every Client gets a slot within a proven number
    of sent frames.
-2. **An SF rule that corrects its own thresholds** using unanswered polls followed by DATA from the same boot. The rule applies a
-   larger adjustment when the frame has spare time.
+2. **An SF rule that corrects its own thresholds.** It brings outer-loop link adaptation,
+   a standard method of cellular networks, to the SF of LoRa slots. It counts only
+   unanswered polls followed by DATA from the same boot, and takes a larger step when
+   the frame has spare time.
 3. **Point-to-multipoint TDMA with one ordinary half-duplex radio**, up to 128 Clients
    and no concentrator. Slots, SFs and acknowledgments share one signed Beacon. With
    32 B readings a frame serves up to 32 Clients at SF7 or SF8, 21 at SF9 and 13 at
@@ -58,7 +60,9 @@ recorded runs and the research report.
 
 The parts are known one by one, for example TDMA with one LoRa radio
 ([Ngo et al., 2026](https://doi.org/10.3390/s26144381)), an adaptive SF in such a
-network ([Coutinho et al., 2023](https://doi.org/10.3390/fi15080273)) and group
+network ([Coutinho et al., 2023](https://doi.org/10.3390/fi15080273)), a slot map from
+the reported state of the nodes
+([Hashim et al., 2026](https://doi.org/10.22247/ijcna/2026/07)) and group
 acknowledgments ([LoRaHART, 2025](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)).
 In a targeted search, which was not a systematic review, we found no work that
 joins them.
@@ -101,14 +105,17 @@ readings. The [plan](tools/v8_study.py) of the study was committed before the ru
   younger without a transmit-time limit. The calendar is then 1.03 to 1.75 times as old,
   and 3.27 and 4.42 times with 128 Clients and a queue of eight records.
 - **It does not win** at a limit of 1 %. The fixed calendar is younger there, at 0.65 to
-  0.91 times the age, because it can use slots between sync Beacons. With 128 Clients all on it
+  0.91 times the age, mostly because it can use slots between sync Beacons. With 128 Clients all on it
   delivers 77.9 % of the records and Adaptive Mode 41.9 %. It confirms nothing, and it
   needs known links and a fixed set of Clients. With drifting links the difference to
-  ALOHA is inconclusive. Three of the six hypotheses were not supported.
+  ALOHA is inconclusive. Of the six hypotheses
+  three were supported, two were refuted (fixed TDMA) and one is partial (ALOHA).
 - **The parts.** Without Beacon pacing, age at 1 % is 3.13 to 6.74 times as high.
   Without the hint, age is 7.1 to 44.5 % higher in the 64- and 128-Client
   periodic scenarios with the newest-record queue, and 1.95 to 5.96 times as
-  high with an eight-record queue. With thresholds 4 dB too low, disabling
+  high with an eight-record queue. With the learned rate alone, Adaptive Mode is older
+  than Rotation Mode in 8 of 26 scenarios and younger in 14. The SF rule costs age against
+  a fixed ideal SF in 23 of 26 scenarios, mostly less than 2 %, and helps with drifting links. With thresholds 4 dB too low, disabling
   correction makes data 10.7 % older. With exact thresholds, enabling it
   costs up to 12.1 % in age. The pooled without/with ratio is 1.05 in the
   two threshold-error scenarios and 0.99 across all 26.
