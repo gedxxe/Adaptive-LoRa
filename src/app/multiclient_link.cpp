@@ -582,7 +582,7 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
                 else continuous = false;
             }
         }
-    } else if (anchored_ && start < anchorStart_ + kAdaptivePeriodUs) stale = true;
+    } else if (anchored_ && confirmed_ && start < lastBeaconStart_ + kAdaptivePeriodUs) stale = true;
     if (stale) {
         ++telemetry_.staleBeacons;
         return;

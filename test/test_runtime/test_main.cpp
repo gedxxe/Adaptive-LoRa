@@ -543,6 +543,47 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
 
 }
 
+void radio_supervisor_waits_for_the_observed_beacon_pace() {
+    auto config = role(DeviceRole::CLIENT, 2);
+    config.rf.frequencyKhz = 921500;
+    config.rf.txPowerDbm = 14;
+    config.site = {regulatory::ProfileId::ID_920_923, 1, 20, 0, true};
+    Device client;
+    client.nvs.provision(config);
+    client.runtime.setup();
+    client.runtime.loop();
+
+    config.role = DeviceRole::GATEWAY;
+    config.nodeId = 1;
+    soak::Credentials credentials(config, 8);
+    SecureLink gateway;
+    TEST_ASSERT_NULL(gateway.load(credentials, config, soak::soakEntropy));
+    const auto session = gateway.newBoot(0);
+    TEST_ASSERT_NOT_EQUAL(0, session);
+    constexpr uint64_t gap = 5 * uint64_t(kAdaptivePeriodUs);
+    uint64_t lastAt = 0;
+    for (uint32_t frame : {1u, 6u}) {
+        TEST_ASSERT_TRUE(gateway.sealBeacon({session, frame}, {}, client.radio.rxBytes, client.radio.packetLength));
+        lastAt = uint64_t(frame) * kAdaptivePeriodUs + airAtSf(client.radio.packetLength, kControlSf);
+        host_clock::set(lastAt);
+        client.radio.signal(radio_irq::rxDone);
+        client.runtime.loop();
+        client.radio.signal(0, false);
+    }
+    client.loops(70);
+    TEST_ASSERT_TRUE(client.loggedResult("V8_BEACON_RX", "accepted"));
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+
+    host_clock::set(lastAt + 9 * uint64_t(kAdaptivePeriodUs));
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+    TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(client.runtime.nodeState()));
+
+    host_clock::set(lastAt + 2 * gap + 1);
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(2, client.radio.count(HardwareCall::BEGIN));
+}
+
 // A record with a value outside the board or protocol limits, or from a
 // newer schema, keeps the radio off and the board in provisioning.
 void invalid_or_newer_records_fail_closed() {
@@ -756,6 +797,7 @@ int main() {
     RUN_TEST(bound_credentials_run_only_with_the_generation_profile);
     RUN_TEST(schema_1_and_2_records_keep_the_radio_off_until_reprovisioned);
     RUN_TEST(duty_cycle_profile_defers_the_first_beacon_after_a_reset);
+    RUN_TEST(radio_supervisor_waits_for_the_observed_beacon_pace);
     RUN_TEST(invalid_or_newer_records_fail_closed);
     RUN_TEST(client_workload_and_payload_ceiling_follow_the_record);
     RUN_TEST(config_save_in_provisioning_verifies_and_waits_for_reboot);

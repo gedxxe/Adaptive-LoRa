@@ -19,6 +19,7 @@ struct MulticlientLinkTestAccess {
         return link.slotStart_ + bf::dataAir(entry.ceiling, entry.sf) + kLaunchUs;
     }
     static uint64_t reference(const MulticlientLink& link) { return link.anchorStart_; }
+    static void confirmAnchor(MulticlientLink& link) { link.confirmed_ = true; }
     static bool spare(const MulticlientLink& link) { return link.spare_; }
 };
 }
@@ -133,6 +134,21 @@ void beacon_order_survives_losing_the_radio_anchor() {
         TEST_ASSERT_EQUAL_UINT32(authenticated, client.link->telemetry().authenticated);
         clock.deliver(8, at + kAdaptivePeriodUs);
         TEST_ASSERT_EQUAL_UINT32(8, client.link->telemetry().frame);
+    }
+}
+
+void nearby_session_change_requires_a_confirmed_anchor_to_wait() {
+    constexpr uint64_t start = kAdaptivePeriodUs;
+    for (const bool confirmed : {false, true}) {
+        BeaconClock clock;
+        auto& link = *clock.pair.client().link;
+        clock.deliver(10, start);
+        if (confirmed) MulticlientLinkTestAccess::confirmAnchor(link);
+        const auto prior = clock.session;
+        clock.session = clock.pair.gateway().security->newBoot(prior);
+        TEST_ASSERT_GREATER_THAN_UINT32(prior, clock.session);
+        clock.deliver(1, start + kAdaptivePeriodUs / 2);
+        TEST_ASSERT_EQUAL_UINT32(confirmed ? prior : clock.session, link.telemetry().session);
     }
 }
 
@@ -621,6 +637,7 @@ int main() {
     RUN_TEST(unusable_packets_count_as_unanswered_polls);
     RUN_TEST(beacon_reference_tracks_drift_but_not_launch_jitter);
     RUN_TEST(beacon_order_survives_losing_the_radio_anchor);
+    RUN_TEST(nearby_session_change_requires_a_confirmed_anchor_to_wait);
     RUN_TEST(client_airtime_refusal_preserves_sample_and_applies_sampler_hint);
     RUN_TEST(hint_counts_from_the_beacon_start);
     RUN_TEST(record_made_after_the_beacon_uses_its_slot);

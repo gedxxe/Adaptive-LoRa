@@ -19,7 +19,7 @@ const char* nodeStateName(NodeState state) {
 
 bool linkSilent(const HealthInputs& in) {
     if (!in.hasLink) return false;
-    if (!in.gateway) return in.link.beaconMissedPeriods >= kLinkLostPeriods;
+    if (!in.gateway) return !in.beaconOnTime && in.link.beaconMissedPeriods >= kLinkLostPeriods;
     return in.registered && in.link.unreachableClients >= in.registered;
 }
 

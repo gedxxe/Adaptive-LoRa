@@ -229,7 +229,10 @@ HealthInputs FirmwareRuntime::healthInputs(uint64_t now) const {
     in.restart = &restart_;
     in.supervisor = &supervisor_;
     in.hasLink = bool(link_);
-    if (link_) in.link = link_->telemetry();
+    if (link_) {
+        in.link = link_->telemetry();
+        in.beaconOnTime = !in.gateway && !link_->searchingForBeacon(now);
+    }
     return in;
 }
 NodeState FirmwareRuntime::nodeState() const {
