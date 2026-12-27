@@ -546,10 +546,12 @@ loss. With 20 % Beacon loss the firmware is 4 % younger than the engine.
 
 - **Queue.** A record leaves flash as soon as it is acknowledged, together with all others and in one write. Before, only the
   oldest could leave, and delivered records behind it kept their places until new samples were refused. The filter of the Gateway
-  has a third window, because after an outage the newest number is far ahead of the records that waited.
+  has four windows of 64 numbers for each Client, because after an outage the newest number is far ahead of the records that
+  waited. A new boot or a jump of 64 or more takes the window that was used longest ago. Without the flash queue a
+  Client keeps one record, and a new sample replaces it.
 - **Radio restart.** After three missing Beacons a Client restarts its radio once. The clock runs on, so the time
-  reference and the confirmed session now stay. They go only if the Client refused a Beacon of the session since the last one that
-  it accepted, which is the sign of a wrong reference.
+  reference and the confirmed session now stay. They go only if the Client refused a Beacon of the session, newer than the last one that
+  it accepted, which is the sign of a wrong reference. A replayed Beacon is not newer, so it cannot end the session.
 - **First contact.** A Beacon carries up to six echoes in both programs. Table slots and open slots have separate waiting
   times, because one shared time kept 1 of 128 Clients without a session on a channel without loss.
 - **Beacon.** One that never went on air comes again in the next frame, not after a whole span.

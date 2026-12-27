@@ -57,10 +57,9 @@ private:
     struct Client {
         Attempt attempt;
         std::vector<Attempt> span;
-        uint32_t openFrame = 0, openSpan = 0, sentFrame = 0;
+        uint32_t openFrame = 0, sentFrame = 0;
         uint64_t openSerial = 0;
         uint8_t openTries = 0, heardFrames = 0;
-        bool blind = false;  // Tried an open slot since the last Beacon that it heard, without the present one.
         uint32_t resetBoot = 0, boot = 0;
         size_t floor = 0;
         struct Backoff { double until = 0; uint8_t probes = 0; } hold[2];  // For table slots and for open slots.
@@ -398,6 +397,12 @@ private:
         // budget may replace the latest-only queue head but not this packet.
         node.advance(e_.s, e_.measure, at - seconds(secure::cryptoTxBudgetUs));
         const auto sample = fixed_ ? node.next(e_.s.newestFirst) : choose(node, client);
+        // Wire v9: another record that does not wait for its ACK.
+        const auto ready = [&](const Sample& s) {
+            return s.serial && s.serial != sample.serial && std::none_of(client.span.begin(), client.span.end(),
+                [&](const Attempt& a) { return a.serial == s.serial; });
+        };
+        const bool backlog = ready(node.pending) || std::any_of(node.behind.begin(), node.behind.end(), ready);
         node.advance(e_.s, e_.measure, at);
         if (client.resetBoot != node.boot || node.link.absent(at) || node.link.booting(at)) return;
         if (!sample.serial || sample.bytes > entry.ceiling) return;
@@ -463,7 +468,7 @@ private:
         if (e_.s.v8Hint) {
             const bool waiting = !node.behind.empty() || (node.pending.serial && node.pending.serial != sample.serial);
             const bool queued = waiting && !e_.s.newestFirst;
-            peer.backlog = waiting && e_.s.newestFirst;
+            peer.backlog = e_.s.wireV9 ? backlog : waiting && e_.s.newestFirst;
             next = queued ? 1 : e_.s.traffic != Traffic::PERIODIC ? ds::kNoHint
                 : !std::isfinite(node.source.next()) ? ds::kFarHint
                 : ds::hint(micros(node.anchor.start) + uint64_t(frame - node.anchor.lattice) * periodUs_,
@@ -539,7 +544,15 @@ private:
     void spanBeacon(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
         const auto count = e_.s.clients;
         const auto prior = frame - feedback_.frame <= UINT8_MAX ? feedback_.count : uint8_t(0);
-        const auto waiting = prior || feedback_.open ? std::min<unsigned>(ss::echoLimit(demand_.data(), count, uint16_t(turn_ + 1)), unsigned(feedback_.needsEcho.count())) : 0u;
+        // One echo for each Client, for the first DATA of its new boot.
+        std::array<uint8_t, ss::kSlots + kOpenLists> echo{};
+        std::array<bool, kPopulationLimit> echoed{};
+        unsigned echoes = 0;
+        for (uint8_t i = 0; i < ss::kSlots + kOpenLists; ++i) {
+            if (!feedback_.needsEcho[i] || (i < ss::kSlots ? i >= prior : !prior && !feedback_.open)) continue;
+            if (!std::exchange(echoed[feedback_.positions[i]], true)) echo[echoes++] = i;
+        }
+        const auto waiting = std::min<unsigned>(ss::echoLimit(demand_.data(), count, uint16_t(turn_ + 1)), echoes);
         const ss::Feedback back{prior, feedback_.open, uint8_t(waiting)};
         ++turn_;
         Span next;
@@ -569,9 +582,6 @@ private:
             return;
         }
         next.start = packet.start;
-        std::array<uint8_t, ss::kSlots + kOpenLists> echo{};
-        unsigned echoes = 0;
-        for (uint8_t i = 0; i < ss::kSlots + kOpenLists; ++i) if (feedback_.needsEcho[i]) echo[echoes++] = i;
         std::stable_sort(echo.begin(), echo.begin() + echoes, [&](uint8_t a, uint8_t b) {
             return peers_[feedback_.positions[a]].lastEcho < peers_[feedback_.positions[b]].lastEcho;
         });
@@ -582,9 +592,10 @@ private:
             next.hears[p] = hearBeacon(p, lattice, frame, packet, bf::Beacon{});
             if (!next.hears[p]) continue;
             client.heardFrames = next.frames;
-            client.blind = false;
             auto& node = e_.nodes[p];
+            bool opened = false, openAccepted = false;
             for (const auto& attempt : client.span) {
+                opened = opened || attempt.slot >= ss::kSlots;
                 if (feedback_.tags[attempt.slot] != attempt.tag || !feedback_.bits[attempt.slot]) continue;
                 for (unsigned i = 0; i < echoes && !client.confirmed; ++i) {
                     if (echo[i] != attempt.slot) continue;
@@ -593,8 +604,11 @@ private:
                     client.hold[0] = client.hold[1] = {};
                 }
                 if (client.confirmed && attempt.serial) node.finish(attempt.serial);
-                if (attempt.slot >= ss::kSlots) client.openTries = 0;
+                openAccepted = openAccepted || (client.confirmed && attempt.slot >= ss::kSlots);
             }
+            if (openAccepted) client.openTries = 0;
+            else if (opened && client.openTries < 3) ++client.openTries;
+            client.openSerial = 0;
             client.span.clear();
         }
         feedback_ = {};
@@ -670,7 +684,6 @@ private:
             node.advance(e_.s, e_.measure, start - seconds(secure::cryptoTxBudgetUs));
             const auto sample = choose(node, client);
             if (client.resetBoot != node.boot || !sample.serial || node.link.absent(start) || node.link.booting(start)) continue;
-            if (missed ? client.blind : client.openSpan == span_.frame && e_.s.v8Hint && e_.s.traffic == Traffic::PERIODIC) continue;
             if (!client.confirmed && start < client.hold[1].until) continue;
             const auto last = client.attempt;
             if (last.valid && last.serial == sample.serial && last.frame >= span_.frame) continue;
@@ -678,7 +691,7 @@ private:
             if (node.air.availableUs(micros(start)) < bf::dataAir(sample.bytes, kControlSf) + uint64_t(e_.s.txReserveUs)) continue;
             if (!missed && std::any_of(span_.slots.begin(), span_.slots.end(), [&](const SpanSlot& x) {
                     return x.entry.position == p && x.offset >= f; })) continue;
-            // The one attempt after a missed Beacon does not wait: it has the two reserved slots.
+            // After a missed Beacon a record does not wait: it has the two reserved slots.
             if (!missed && client.openSerial != sample.serial) {
                 client.openSerial = sample.serial;
                 client.openFrame = frame + uint32_t(frameStream(e_.seed, OPEN_FRAME, p, lattice).unit() * (1u << std::min<unsigned>(client.openTries, 3)));
@@ -690,15 +703,10 @@ private:
         for (unsigned i = 0; i < slots; start += i < first ? length : lastLength, ++i) {
             collision_ = !span_.frames || choice[i].size() > 1;
             for (const auto p : choice[i]) {
-                auto& client = clients_[p];
                 const bool answered = feedback_.open < ss::kOpenAcks;
                 const auto index = ss::kSlots + (answered ? feedback_.open : ss::kOpenAcks);
                 auto entry = shape;
                 entry.position = p;
-                client.openSpan = span_.frame;
-                client.blind = !span_.frames || !span_.hears[p];
-                client.openSerial = 0;
-                if (client.openTries < 3) ++client.openTries;
                 feedback_.positions[index] = p;
                 data(lattice, frame, entry, uint8_t(index), start, 0, true, radioFree, fs);
                 if (feedback_.bits[index]) {

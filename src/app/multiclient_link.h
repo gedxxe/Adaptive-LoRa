@@ -169,6 +169,6 @@ private:
     uint64_t openEligibleFrame_ = 0;
     uint64_t clientOpenAt_ = 0;
     uint8_t openTries_ = 0;
-    bool openSent_ = false, staleOpenSent_ = false, staleSlot_ = false;
+    bool staleSlot_ = false;
 };
 }

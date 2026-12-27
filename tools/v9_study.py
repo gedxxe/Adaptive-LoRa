@@ -54,7 +54,9 @@ is 81 B. At SF9 the resulting airtimes are 451.584 and 472.064 ms.
 | request | Same frame with `v9_order=request`, a CFDAMA-inspired due-time and revisit-order reference |
 | no-open | v9 with open access disabled, retaining the reserved layout |
 | fixed-span | v9 with a 16-frame table and idle time when airtime requires it |
-| no-hint | v9 with next-sample announcements disabled |
+| no-repeat | v9 with one slot for each table entry |
+| short-span | no-repeat with spans of at most 16 frames |
+| no-hint | v9 without next-sample announcements, so every Client is served as one with irregular samples |
 | no-outer-loop | v9 with OUTER_LOOP bias updates disabled, retaining SNR-based SF selection |
 | v8 | Adaptive Mode and OUTER_LOOP |
 | calendar | Free-running fixed TDMA with known initial modeled links, known report periods and paced sync |
@@ -84,7 +86,9 @@ held-out seeds out of every setting or hypothesis decision.
 ## Outcomes and hypotheses
 
 The primary outcome is normalized age from equation (4), over the time with
-power and reset at power-on. Secondary metrics are distinct delivered share,
+power and reset at power-on. Secondary metrics are the geometric mean over the
+Clients of their normalized age (a few Clients out of range cannot decide it),
+distinct delivered share,
 the 95th percentile across Clients of their mean powered normalized age,
 Gateway transmit seconds per hour and mean Client transmit seconds per hour.
 
@@ -206,7 +210,7 @@ HYPOTHESES = {
 ORDER_EQUIVALENCE = (0.99, 1.01)
 
 FIELDS = {
-    "age": "powered_age_norm", "p95_client_age": "p95_age_norm",
+    "age": "powered_age_norm", "typical_age": "typical_age", "p95_client_age": "p95_age_norm",
     "delivery": "app_delivery_ratio", "gateway_tx_s_h": "gw_tx_s_per_h",
     "client_tx_s_h": "client_tx_s_per_h_mean",
 }
@@ -354,6 +358,9 @@ def simulate(engine, cell, arm, seed, setting=None, hours=None):
         row = read_row(path / "run.csv") | read_row(path / "power.csv")
         if row["evidence"] != "MODEL" or row["feasible"] != "1":
             raise RuntimeError(f"{cell}/{arm}/{seed}: invalid evidence or infeasible scenario")
+        with (path / "power_clients.csv").open(encoding="ascii", newline="") as stream:
+            ages = [float(x["powered_age_s"]) / float(x["period_s"]) for x in csv.DictReader(line for line in stream if line[0] != "#")]
+        row["typical_age"] = math.exp(statistics.fmean(math.log(max(age, 1e-6)) for age in ages if age > 0))
         values = {name: float(row[key]) for name, key in FIELDS.items()}
         if values["age"] <= 0 or not all(map(math.isfinite, values.values())):
             raise RuntimeError(f"{cell}/{arm}/{seed}: invalid outcome")

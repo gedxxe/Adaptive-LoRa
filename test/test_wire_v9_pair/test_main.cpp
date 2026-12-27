@@ -708,7 +708,7 @@ void gateway_freshness_follows_the_beacon_spacing() {
     TEST_ASSERT_GREATER_THAN_UINT64(30 * uint64_t(kAdaptivePeriodUs), pair.now);  // The Beacons were spaced.
     TEST_ASSERT_EQUAL_UINT(0, stale);
     pair.power(1, false);
-    pair.runFrames(17);  // Two spacings of at most 120 s without DATA.
+    pair.runFrames(33);  // Two spacings of at most 240 s without DATA.
     TEST_ASSERT_EQUAL(int(LinkFreshness::STALE), int(freshness()));
 }
 

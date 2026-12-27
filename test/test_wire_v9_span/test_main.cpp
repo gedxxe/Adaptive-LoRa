@@ -254,6 +254,59 @@ void misses_one_long_span_and_matches_the_open_ack_after_240_seconds() {
     TEST_ASSERT_EQUAL_UINT32(2, node.link->telemetry().accepted);
 }
 
+void each_record_has_one_attempt_after_a_missed_beacon() {
+    ScriptedClient client;
+    auto& node = client.pair.client();
+    PayloadQueue queue;
+    TEST_ASSERT_TRUE(queue.begin(QueueSettings{}, 32, 7));
+    queue.serviceSpan(*node.port, 0, true);
+    v9::Beacon beacon;
+    beacon.frames = 16;
+    beacon.ceiling = 32;
+    constexpr uint64_t start = 20000000;
+    const auto grid = [](uint32_t frame) { return start + uint64_t(frame - 1) * v9::kFrameUs; };
+    const auto attempts = [&](uint32_t first, uint32_t end) {
+        unsigned count = 0;
+        for (auto now = grid(first); now < grid(end); now += 2000) {
+            client.at(now);
+            if (!node.radio.transmitting()) continue;
+            const auto sent = node.radio.lastTx;
+            TEST_ASSERT_GREATER_OR_EQUAL_UINT8(v9::kReservedOpenBase, sent.bytes[20]);
+            client.finishTx(now + airAtSf(sent.length, kControlSf));
+            now += airAtSf(sent.length, kControlSf);
+            ++count;
+        }
+        return count;
+    };
+    const uint8_t value = 1;
+    client.hear(1, grid(1), beacon);
+    client.hear(17, grid(17), beacon);
+    // An open slot and its echo confirm the Client.
+    queue.submit(&value, 1);
+    auto now = grid(18);
+    while (!node.radio.transmitting() && now < grid(33)) client.at(now += 2000);
+    TEST_ASSERT_TRUE(node.radio.transmitting());
+    const auto first = node.radio.lastTx;
+    client.finishTx(now + airAtSf(first.length, kControlSf));
+    beacon.ackBack = 16;
+    beacon.o = beacon.e = 1;
+    beacon.open[0] = {0, uint8_t(get32(first.bytes + 16) - 17)};
+    beacon.echoes[0].slot = v9::kMaxSlots;
+    std::memcpy(beacon.echoes[0].tag, first.bytes + first.length - secure::tagBytes, beacon_frame::kTagEchoBytes);
+    client.hear(33, grid(33), beacon);
+    TEST_ASSERT_EQUAL_UINT32(1, node.link->telemetry().accepted);
+
+    client.at(grid(49));
+    queue.submit(&value, 1);
+    TEST_ASSERT_EQUAL_UINT(1, attempts(49, 56));
+    queue.submit(&value, 1);
+    TEST_ASSERT_EQUAL_UINT(1, attempts(56, 63));
+    queue.submit(&value, 1);
+    TEST_ASSERT_EQUAL_UINT(1, attempts(90, 97));  // Up to 480 s after the last Beacon.
+    queue.submit(&value, 1);
+    TEST_ASSERT_EQUAL_UINT(0, attempts(97, 104));
+}
+
 void a_pause_of_38_frames_keeps_the_lattice() {
     ScriptedClient client;
     v9::Beacon beacon;
@@ -308,6 +361,7 @@ int main() {
     RUN_TEST(colliding_open_senders_get_no_ack);
     RUN_TEST(gateway_restarts_only_after_the_old_span_can_end);
     RUN_TEST(misses_one_long_span_and_matches_the_open_ack_after_240_seconds);
+    RUN_TEST(each_record_has_one_attempt_after_a_missed_beacon);
     RUN_TEST(a_pause_of_38_frames_keeps_the_lattice);
     RUN_TEST(sample_generated_during_table_time_can_use_open_time);
     RUN_TEST(prints_native_state_sizes);
