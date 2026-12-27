@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Generate offline, per-board NVS images for the alora_nvs partition of the wire-v7 image."""
+"""Generate offline, per-board NVS images for the alora_nvs partition of the firmware."""
 import argparse
 import csv
 import hashlib
@@ -34,6 +34,7 @@ CONFIG_MAGIC = 0x4344464D
 BANDWIDTH_KHZ = regional_profiles.BANDWIDTH_HZ // 1000
 MIN_TX_POWER_DBM = regional_profiles.MIN_TX_POWER_DBM
 MAX_TX_POWER_DBM = regional_profiles.MAX_TX_POWER_DBM
+MIN_PAYLOAD_BYTES = 7  # The 6 B record header and one byte. The board refuses less at start.
 MAX_PAYLOAD_BYTES = 64
 SYNTHETIC_SAMPLE_BYTES = 32
 DEFAULT_PAYLOAD_BYTES = 32
@@ -116,8 +117,8 @@ def validate_role(role, network, node, gateway, interval, frequency_khz, tx_powe
         raise ValueError("frequency is out of bounds for this board")
     if not MIN_TX_POWER_DBM <= tx_power_dbm <= MAX_TX_POWER_DBM:
         raise ValueError("TX power is out of bounds for this board")
-    if not 1 <= payload_bytes <= MAX_PAYLOAD_BYTES:
-        raise ValueError("payload ceiling is out of bounds")
+    if not MIN_PAYLOAD_BYTES <= payload_bytes <= MAX_PAYLOAD_BYTES:
+        raise ValueError(f"payload ceiling must lie between {MIN_PAYLOAD_BYTES} and {MAX_PAYLOAD_BYTES} B")
     if not isinstance(workload, str) or workload not in WORKLOADS:
         raise ValueError("unknown workload")
     if role == 2 and workload == "synthetic" and payload_bytes < SYNTHETIC_SAMPLE_BYTES:

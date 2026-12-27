@@ -145,6 +145,23 @@ class SecureProvisionTests(unittest.TestCase):
                     self.assertEqual(0 if role == 1 else {"application": 0, "synthetic": 1}[settings["workload"]],
                                      workload, path.name)
 
+    def test_payload_ceiling_leaves_room_behind_the_record_header(self):
+        settings = dict(json.loads((PROFILES / "bench-pair.json").read_text(encoding="utf-8")), workload="application")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "profile.json"
+            for size, accepted in ((1, False), (6, False), (7, True), (64, True), (65, False)):
+                path.write_text(json.dumps(dict(settings, payload_bytes=size)), encoding="utf-8")
+                with self.subTest(size=size):
+                    if accepted:
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            main(["--check", "--profile", str(path)])
+                    else:
+                        messages = io.StringIO()
+                        with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit) as stop:
+                            main(["--check", "--profile", str(path)])
+                        self.assertEqual(1, stop.exception.code)
+                        self.assertIn("payload ceiling must lie between 7 and 64 B", messages.getvalue())
+
     def test_profile_errors_stop_before_creation(self):
         base = json.loads((PROFILES / "bench-pair.json").read_text(encoding="utf-8"))
         cases = [{"profile_version": 3}, {"unknown": 1}, {"frequency_khz": None}, {"clients": "8"},
