@@ -87,6 +87,7 @@ struct Link {
 struct LinkParams {
     float required[phy::maxDataSf - phy::dataSf + 1] = {-7.5f, -10.0f, -12.5f, -15.0f};
     float gain = 0.25f, lossDb = 0.1f, spareLossDb = 0.45f, answerDb = 0.05f, maxBias = 8.0f, lowerDb = 1.5f;
+    float minBias = -4.0f;
     uint8_t probeEvery = 3;
 };
 constexpr LinkParams kLink{};
@@ -96,7 +97,7 @@ inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool 
     link.heard = true;
     // A longer run of losses is an outage. linkSf() has raised the SF by then.
     const bool proven = sameBoot && losses <= 2;
-    link.bias = std::clamp(link.bias + (proven ? (spare ? p.spareLossDb : p.lossDb) * float(losses) : 0) - p.answerDb, -p.maxBias, p.maxBias);
+    link.bias = std::clamp(link.bias + (proven ? (spare ? p.spareLossDb : p.lossDb) * float(losses) : 0) - p.answerDb, p.minBias, p.maxBias);
     uint8_t best = phy::dataSf;
     while (best < phy::maxDataSf && link.snr - link.bias - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
     link.sf = best;
