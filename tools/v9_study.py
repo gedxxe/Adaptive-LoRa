@@ -38,7 +38,9 @@ traffic, link and power seeds, 32 B payload, airtime limit for each role,
 2 s watchdog reserve and paced duty accounting. The limits are model
 parameters. The unlimited cell uses the engine's no-duty profile.
 Comparisons use common seeds. Each format uses its own frame and launch grid,
-so decode draws at equal wall time can differ.
+so decode draws at equal wall time can differ. The v9 open-slot model
+treats every collision as a loss. The ALOHA baselines can capture the
+stronger packet, which favors those baselines under contention.
 
 ## Arms and tuning
 
@@ -338,7 +340,7 @@ def write_results(out, rows, seeds, mode):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=4)
