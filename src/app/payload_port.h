@@ -46,7 +46,7 @@ public:
     // A newer value may replace a sample outside its ACK wait. The port
     // submission stays the same, but the transmission identity changes.
     bool replace(const uint8_t* bytes, size_t length) {
-        if (!pending_ || committed_ || length > sizeof(bytes_) || (!bytes && length)) return false;
+        if (!pending_ || committed_ || length > sizeof(bytes_) || !bytes || !length) return false;
         size_ = static_cast<uint8_t>(length);
         if (size_) std::memcpy(bytes_, bytes, size_);
         ++revision_;

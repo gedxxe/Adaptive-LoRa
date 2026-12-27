@@ -587,6 +587,29 @@ void shrinking_capacity_must_not_hide_durable_records() {
     assertAccounting(q);
 }
 
+void unframed_queue_and_port_refuse_empty_records() {
+    PayloadQueue queue;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::ORDERED), 32, 1));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::INVALID_BYTES), int(queue.submit(nullptr, 0)));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 42)));
+    queue.pump(port);
+    TEST_ASSERT_TRUE(port.pending());
+    TEST_ASSERT_FALSE(port.replace(nullptr, 0));
+    TEST_ASSERT_EQUAL_UINT8(42, portFirst(port));
+}
+
+void empty_unframed_record_cannot_be_restored() {
+    MemoryRecordStore store;
+    StoredRecord record{};
+    record.stream = 7;
+    TEST_ASSERT_TRUE(store.append(record));
+    PayloadQueue queue;
+    TEST_ASSERT_FALSE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD), 32, 8, &store));
+    TEST_ASSERT_FALSE(queue.active());
+    TEST_ASSERT_EQUAL_UINT(1, store.records.size());
+}
+
 void corrupted_restored_record_stays_in_storage() {
     MemoryRecordStore store;
     const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 4, OverflowRule::REJECT_NEW, 0, true);
@@ -1259,6 +1282,8 @@ int main() {
     RUN_TEST(store_failures_are_reported_never_hidden);
     RUN_TEST(durable_head_cannot_advance_until_remove_is_committed);
     RUN_TEST(shrinking_capacity_must_not_hide_durable_records);
+    RUN_TEST(unframed_queue_and_port_refuse_empty_records);
+    RUN_TEST(empty_unframed_record_cannot_be_restored);
     RUN_TEST(corrupted_restored_record_stays_in_storage);
     RUN_TEST(restored_record_identities_must_be_unique);
     RUN_TEST(unknown_queue_policy_is_refused);
