@@ -206,6 +206,17 @@ void ranks_tied_silent_probes_by_oldest_turn() {
     TEST_ASSERT_EQUAL_UINT8(1, order[0]);
 }
 
+void far_hint_uses_the_learned_rate() {
+    ds::Client client;
+    ds::poll(client, 1, 1, true, true, 254);
+    TEST_ASSERT_TRUE(client.knownDue());
+    ds::poll(client, 2, 2, true, true, ds::kFarHint);
+    TEST_ASSERT_FALSE(client.knownDue());
+    client.rate = 1.0f / 480;
+    ds::poll(client, 257, 3, false, true, 0);
+    TEST_ASSERT_EQUAL_UINT8(0, client.duePolls);
+}
+
 void link_recovers_after_a_sustained_snr_drop() {
     ds::Link link;
     for (unsigned i = 0; i < 200; ++i)
@@ -234,6 +245,7 @@ int main() {
     RUN_TEST(pacing_with_packet_admission_obeys_the_rolling_limit);
     RUN_TEST(ranks_no_client_all_silent_all_due_and_one_client);
     RUN_TEST(ranks_tied_silent_probes_by_oldest_turn);
+    RUN_TEST(far_hint_uses_the_learned_rate);
     RUN_TEST(link_recovers_after_a_sustained_snr_drop);
     return UNITY_END();
 }

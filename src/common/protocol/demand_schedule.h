@@ -41,7 +41,7 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
     const bool due = useHint && client.knownDue() ? client.due(frame) : client.missed + expected >= 1;
     if (answered) {
         client.flags = uint8_t((client.flags & ~Client::kKnownDue) | Client::kAnswer);
-        if (useHint && next) {
+        if (useHint && next && next != kFarHint) {
             client.nextDue = frame + next;
             client.flags |= Client::kKnownDue;
         }
