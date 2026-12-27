@@ -213,13 +213,14 @@ void ordered_queue_sends_newest_then_oldest_and_refuses_when_full() {
     for (uint8_t i = 1; i <= 3; ++i) TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(q, i)));
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(q, 4)));
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().rejectedFull);
+    q.serviceSpan(port, 0, false);
+    uint32_t tokens[3]{};
     for (const uint8_t i : {3, 1, 2}) {
-        q.serviceSpan(port, 0, true);
         TEST_ASSERT_TRUE(port.pending());
         TEST_ASSERT_EQUAL_UINT8(i, portFirst(port));
-        attempt(port, PayloadResult::ACCEPTED);
+        tokens[i - 1] = start(port);
     }
-    q.serviceSpan(port, 0, true);
+    for (const auto token : tokens) PayloadPortTestAccess::end(port, token, PayloadResult::ACCEPTED);
     TEST_ASSERT_EQUAL_UINT8(0, q.depth());
     TEST_ASSERT_EQUAL_UINT32(3, q.counters().delivered);
     TEST_ASSERT_EQUAL_UINT8(3, q.counters().highWater);
