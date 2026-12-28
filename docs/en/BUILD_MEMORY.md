@@ -524,7 +524,7 @@ and then the adaptive data are 1 to 6 % older in the same cells (ERR-237).
 - Address and undefined-behavior sanitizers of `d93c93f`, Adaptive Mode: 513/513. [Log](../../logs/test/iteration-090-sanitizers.log)
 - Both images of `d93c93f`: 61,288 B static RAM, 152 B below the limit of CI, and 475,040 B flash each.
   [Build](../../logs/build/iteration-090-build.log)
-- CI of `bcfb950` failed in one job, run 52188889911: the Python test of the records, because this entry was still missing. Its other ten jobs
+- CI of `bcfb950` failed in one job, run 52188889911: the consistency test of the records, among others because this entry was still missing. Its other ten jobs
   passed, among them fuzzing, sanitizers and both images. The nightly run 52188893539 of the same commit passed.
 - Firmware against model before the repairs, 11 scenarios with 8 to 128 Clients: ages equal within 0.5 % in eight, 2 to 3 % apart in three with lost
   Beacons. [Ages](../../logs/test/iteration-090-bench-model.csv)
