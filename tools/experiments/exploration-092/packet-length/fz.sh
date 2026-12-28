@@ -1,0 +1,1 @@
+cd <WORKSPACE>/092-review && g++ -std=c++17 -O1 -g -fsanitize=address,undefined -Iinclude -Isrc -o <SCRATCH>/fuzz <SCRATCH>/fuzz.cpp src/common/protocol/beacon_frame.cpp src/common/protocol/multiclient_protocol.cpp src/common/protocol/frame_codec.cpp && <SCRATCH>/fuzz | tail -30

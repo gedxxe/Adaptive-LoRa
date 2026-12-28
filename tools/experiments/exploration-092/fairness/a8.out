@@ -1,0 +1,32 @@
+hold only (guard 0), study calendar at its frozen setting
+16-2-loss (2, 2, 0, 0.5) hold 90: 0.982 [0.977, 0.987] hold 150: 0.978 [0.974, 0.982] hold 300: 0.979 [0.976, 0.983] hold 900: 0.986 [0.983, 0.988]
+64-1-loss (2, 0, 0, 1) hold 90: 1.023 [1.016, 1.030] hold 150: 0.997 [0.993, 1.002] hold 300: 0.991 [0.988, 0.994] hold 900: 0.993 [0.991, 0.996]
+64-2-loss (2, 0, 0, 1) hold 90: 0.988 [0.984, 0.991] hold 150: 0.983 [0.981, 0.985] hold 300: 0.983 [0.982, 0.985] hold 900: 0.988 [0.987, 0.990]
+128-2-loss (2, 0, 0, 0.5) hold 90: 1.000 [0.998, 1.003] hold 150: 0.994 [0.992, 0.996] hold 300: 0.993 [0.991, 0.994] hold 900: 0.995 [0.994, 0.996]
+128-none-loss (2, 0, 0, 0.5) hold 90: 0.986 [0.985, 0.987] hold 150: 0.986 [0.985, 0.987] hold 300: 0.987 [0.986, 0.988] hold 900: 0.991 [0.990, 0.992]
+steps of the improved calendar, guard 0, relative to study calendar
+16-1 
+    7.5s frame, one slot per Client per frame, 460 ms tail kept, no SF weight: 0.972 [0.966, 0.979] 
+    + tail only before a sync: 0.972 [0.966, 0.979] 
+    + several slots: 0.963 [0.956, 0.971] 
+    + SF weight: 0.963 [0.956, 0.970]
+16-none 
+    7.5s frame, one slot per Client per frame, 460 ms tail kept, no SF weight: 0.977 [0.969, 0.985] 
+    + tail only before a sync: 0.977 [0.969, 0.985] 
+    + several slots: 0.967 [0.958, 0.975] 
+    + SF weight: 0.966 [0.958, 0.975]
+64-1 
+    7.5s frame, one slot per Client per frame, 460 ms tail kept, no SF weight: 0.991 [0.985, 0.996] 
+    + tail only before a sync: 0.987 [0.981, 0.993] 
+    + several slots: 0.987 [0.981, 0.993] 
+    + SF weight: 0.983 [0.978, 0.988]
+128-1 
+    7.5s frame, one slot per Client per frame, 460 ms tail kept, no SF weight: 0.989 [0.986, 0.991] 
+    + tail only before a sync: 0.982 [0.978, 0.985] 
+    + several slots: 0.982 [0.978, 0.985] 
+    + SF weight: 0.975 [0.973, 0.977]
+128-none 
+    7.5s frame, one slot per Client per frame, 460 ms tail kept, no SF weight: 0.989 [0.986, 0.992] 
+    + tail only before a sync: 0.981 [0.978, 0.984] 
+    + several slots: 0.981 [0.978, 0.984] 
+    + SF weight: 0.976 [0.973, 0.979]

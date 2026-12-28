@@ -1,0 +1,1 @@
+cd <WORKSPACE>/092-review && g++ -std=c++17 -O1 -Iinclude -Isrc -o <SCRATCH>/unit <SCRATCH>/unit.cpp src/common/protocol/beacon_frame.cpp src/common/protocol/multiclient_protocol.cpp src/common/protocol/frame_codec.cpp && <SCRATCH>/unit

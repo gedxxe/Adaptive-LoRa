@@ -97,7 +97,7 @@ public:
         : scenario_(s), period_(period), horizon_(s.hours * kSecondsPerHour),
           arrivals_(seed, ARRIVAL, client), transitions_(seed, BURST, client),
           payloads_(seed, BYTES, client), delay_(seed, ALOHA_DELAY, client), jumps_(seed, SEQUENCE_JUMP, client) {
-        if (s.traffic == Traffic::PERIODIC) next_ = Stream(seed, PHASE, client).unit() * period;
+        if (s.traffic == Traffic::PERIODIC) { next_ = Stream(seed, PHASE, client).unit() * period; if (x.stagger) next_ = std::fmod(client * 0.6180339887498949, 1.0) * period; }
         else {
             if (s.traffic == Traffic::BURSTY) change_ = nextTime(0, transitions_.exponential(s.burstOffS));
             next_ = following(0);
@@ -215,7 +215,7 @@ public:
     }
 
     double channelSnr(uint64_t seed, uint16_t client, uint32_t frame) const {
-        return margin_ + frameStream(seed, SHADOW, client, frame).normal();
+        return margin_ + x.fade * frameStream(seed, SHADOW, client, frame).normal();
     }
 
     double snr(uint64_t seed, uint16_t client, uint32_t frame) const {
@@ -234,8 +234,10 @@ private:
     double nextBlock_ = kNever, blockUntil_ = 0, margin_ = 0, absentFrom_ = kNever, absentUntil_ = kNever;
 };
 
-bool heard(uint64_t seed, uint32_t frame, uint16_t client, uint64_t purpose, uint8_t sf, double snr) {
-    const double probability = 1 / (1 + std::exp((kDecodeThreshold[sf - kBaseSf] - snr) / kDecodeWidth));
+bool heard(uint64_t seed, uint32_t frame, uint16_t client, uint64_t purpose, uint8_t sf, double snr, double length = 1) {
+    double probability = 1 / (1 + std::exp((kDecodeThreshold[sf - kBaseSf] + x.thr - snr) / x.width));
+    if (x.lenPer) probability = std::pow(probability, length);
+    if (purpose == DATA_RX) probability *= 1 - x.dataLoss;
     return frameStream(seed, purpose, client, frame).unit() < probability;
 }
 }  // namespace experiment
