@@ -35,7 +35,8 @@ inline uint8_t hint(uint64_t beaconUs, uint64_t nextUs, uint32_t periodUs = kAda
     return uint8_t(std::min<uint64_t>(kFarHint, 1 + (gap - 1) / periodUs));
 }
 
-inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, bool useHint, uint8_t next) {
+inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, bool useHint, uint8_t next,
+                 bool perBeacon = false) {
     const auto gap = frame - client.lastPoll;
     const float expected = client.rate * float(gap);
     const bool due = useHint && client.knownDue() ? client.due(frame) : client.missed + expected >= 1;
@@ -54,7 +55,7 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
         if (due) {
             client.missed += useHint && client.knownDue() ? std::max(expected, client.missed < 1 ? 1.0f : 0.0f)
                                                         : expected;
-            if (client.duePolls != UINT8_MAX) ++client.duePolls;
+            if (client.duePolls != UINT8_MAX && (!perBeacon || turn != client.lastTurn || !client.duePolls)) ++client.duePolls;
         } else if (!useHint || !client.knownDue()) {
             client.missed += expected;
         }
@@ -98,8 +99,14 @@ struct LinkParams {
     float gain = 0.25f, lossDb = 0.1f, spareLossDb = 0.45f, answerDb = 0.05f, maxBias = 8.0f, lowerDb = 1.5f;
     float minBias = -4.0f;
     uint8_t probeEvery = 3;
+    float width = 0, step = 0.5f, floor = 0.1f, need = 0, spareNeed = 0;  // width 0: the steps above.
 };
 constexpr LinkParams kLink{};
+
+// Likelihood step of the threshold error. P(answer) = (1 - floor) / (1 + exp(-margin / width)).
+inline float linkOk(const Link& link, uint8_t sf, const LinkParams& p) {
+    return 1 / (1 + std::exp((p.required[sf - phy::dataSf] + link.bias - link.snr) / p.width));
+}
 
 inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool sameBoot, bool spare, const LinkParams& p = kLink) {
     link.snr = link.heard ? link.snr + p.gain * (snr - link.snr) : snr;
@@ -107,9 +114,18 @@ inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool 
     // linkSf() raises the SF after two losses. A longer run counts as two: an outage moves the
     // thresholds little, and a Client whose link weakened for good still leaves a too low SF.
     const auto counted = sameBoot ? float(std::min(losses, 2u)) : 0.0f;
-    link.bias = std::clamp(link.bias + (spare ? p.spareLossDb : p.lossDb) * counted - p.answerDb, p.minBias, p.maxBias);
+    if (p.width > 0) {
+        for (unsigned i = 0; i < unsigned(counted); ++i) {
+            const float ok = linkOk(link, link.sf, p);
+            link.bias += p.step * (1 - p.floor) * ok * (1 - ok) / (1 - (1 - p.floor) * ok);
+        }
+        link.bias = std::clamp(link.bias - p.step * (1 - linkOk(link, sf, p)), p.minBias, p.maxBias);
+    } else {
+        link.bias = std::clamp(link.bias + (spare ? p.spareLossDb : p.lossDb) * counted - p.answerDb, p.minBias, p.maxBias);
+    }
+    const float need = p.width > 0 ? (spare ? p.spareNeed : p.need) : 0;
     uint8_t best = phy::dataSf;
-    while (best < phy::maxDataSf && link.snr - link.bias - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
+    while (best < phy::maxDataSf && link.snr - link.bias - need - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
     link.sf = best;
 }
 // SF of the next slot. Silence raises it only while a sample was due. A Client that

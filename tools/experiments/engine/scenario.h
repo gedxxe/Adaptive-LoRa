@@ -110,6 +110,8 @@ struct Scenario {
     bool wireV9 = false, v9Open = true;
     span_schedule::Rules v9Rules{};
     float v8ThresholdError = 0;
+    float linkWidth = 0, linkStep = 0.5f, linkFloor = 0.1f, linkNeed = 0, linkSpareNeed = 0, linkLower = 1.5f, linkMinBias = -1;
+    bool lossPerBeacon = false;
     bool v8OuterLoop = true;
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
@@ -480,6 +482,10 @@ Scenario parseScenario(const std::string& path) {
         s.v8FixedGated = integer(file.take("v8_fixed_gated", "0"), "v8_fixed_gated", 0, 1) != 0;
         s.v8Pace = integer(file.take("v8_pacing", "1"), "v8_pacing", 0, 1) != 0;
         s.v8OuterLoop = integer(file.take("v8_outer_loop", "1"), "v8_outer_loop", 0, 1) != 0;
+        const auto db = [&](const char* key, float& value) { value = float(real(file.take(key, std::to_string(value).c_str()), key, -20, 20)); };
+        db("link_width", s.linkWidth); db("link_step", s.linkStep); db("link_floor", s.linkFloor); db("link_need", s.linkNeed);
+        db("link_spare_need", s.linkSpareNeed); db("link_lower", s.linkLower); db("link_min_bias", s.linkMinBias);
+        s.lossPerBeacon = integer(file.take("loss_per_beacon", "0"), "loss_per_beacon", 0, 1) != 0;
         s.v8ThresholdError = float(real(file.take("v8_threshold_error", "0"), "v8_threshold_error", -kMaxDb, kMaxDb));
     }
     if (s.wireV9) {
