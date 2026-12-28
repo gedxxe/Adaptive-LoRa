@@ -144,6 +144,7 @@ private:
         phase_ = seconds(first % periodUs_);
         turn_ = 0;
         cursor_ = 0;
+        walkStart_ = walkRound_ = 0;
         feedback_ = {};
         pacer_ = {};
         peers_ = {};
@@ -683,6 +684,7 @@ private:
         const ss::Feedback back{prior, feedback_.open, uint8_t(waiting)};
         ++turn_;
         Span next;
+        auto walkStart = walkStart_, walkRound = walkRound_;
         {
             const auto sf = [&](uint8_t p) { return dataSf(p); };
             const auto rest = [&](uint8_t dataSf) { return clientSpacing(bf::dataAir(e_.s.ceiling, dataSf)); };
@@ -702,7 +704,7 @@ private:
                 next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, f, x.spare});
             });
             next.air = ss::beaconAir(table.bits(), table.frames, back);
-            if (table.turns) walkStart_ = table.nextStart, walkRound_ = table.nextRound;
+            if (table.turns) walkStart = table.nextStart, walkRound = table.nextRound;
         }
         if (!next.frames) throw std::runtime_error("no span fits");
         spare_ = ss::timeIsFree(next.complete, next.frames);
@@ -712,6 +714,8 @@ private:
             span_.frames = 0;
             return;
         }
+        walkStart_ = walkStart;
+        walkRound_ = walkRound;
         next.start = packet.start;
         std::stable_sort(echo.begin(), echo.begin() + echoes, [&](uint8_t a, uint8_t b) {
             return peers_[feedback_.positions[a]].lastEcho < peers_[feedback_.positions[b]].lastEcho;
