@@ -11,7 +11,7 @@ every acknowledgment is paid from this share. This report describes a TDMA schem
 direction. One signed Beacon gives the slots of a span of 2 to 32 frames of 7.5 s, their spreading factors, and the acknowledgments
 of the span before. The Gateway computes the length of the span for each Beacon from its remaining airtime and from the sample times that the Clients announce
 in one byte of their data. When airtime is short, one table entry gives a slot in every *k*-th frame.
-We bound the wait of each Client for a slot, calculate how many slots a Beacon can pay for, and give a lower bound on the age of
+We bound the wait of each Client for a slot or a reception in an open one, calculate how many slots a Beacon can pay for, and give a lower bound on the age of
 the data for schedules that send at most one packet of a Client in a frame. A planned simulation compares the scheme with ALOHA and with a fixed calendar that
 knows all links and reporting periods but not the sampling times. Both send blind repeats and are tuned for each of 77 cells. With 64 or 128 Clients, periodic samples and a limit of
 1 % or more, the scheme gives 2 to 10 % younger data than this calendar, with 0.57 to 0.72 times the transmit time of a Client if the
@@ -90,7 +90,7 @@ No result here has the last two classes.
    each Beacon: up to one minute the shortest span that its limit allows and that has a slot for every
    sample known to be due. Above one minute it takes the table with the most slots per squared length,
    and entries may repeat only if no span serves every known sample. The sample times come from one byte in each DATA packet. Every Client gets a
-   slot within a proven number of Beacons, and the SF of each slot follows the losses of the link.
+   slot, or is received in an open slot, within a proven number of Beacons, and the SF of each slot follows the losses of the link.
 2. **What the limit costs.** For a given transmit share we calculate how many slots a Beacon can pay
    for and which span is the shortest, prove a bound on the wait, and give a lower bound on the age for
    every schedule that sends at most one packet of a Client in a frame, under the channel model. At 1 % or more the design is 5 to 10 % above it with periodic
