@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The report holds the tables and the verdicts of the archived confirming run of wire v9."""
+import ast
 import collections
 import csv
+import gzip
 import json
 import math
 from pathlib import Path
@@ -71,6 +73,25 @@ class V9TablesTest(unittest.TestCase):
                 claim, = [c for c in claims if c["id"].startswith(f"V9-H{number}-")]
                 self.assertIn(f"{passed} of {total} passed", claim["scope"])
                 self.assertEqual("SUPPORTED" if passed == total else "REFUTED", claim["status"])
+
+    def test_aloha_of_the_first_run(self):
+        """How much older ALOHA was with the settings of the first run than with the corrected ones, on its seeds."""
+        with gzip.open(ARCHIVE / "iteration-090-wire-v9-first-runs.csv.gz", "rt", encoding="ascii", newline="") as file:
+            first = {(row["cell"], row["arm"], row["seed"]): float(row["age"]) for row in csv.DictReader(file)}
+        logs = collections.defaultdict(list)
+        with (ARCHIVE / "iteration-092-wire-v9-first-run-aloha.csv").open(encoding="ascii", newline="") as file:
+            for row in csv.DictReader(file):
+                key = row["cell"], row["arm"]
+                self.assertEqual(first[*key, row["seed"]], float(row["first_age"]))
+                self.assertEqual(v9_study.FROZEN_SETTINGS["settings"][row["cell"]][row["arm"]], ast.literal_eval(row["corrected_setting"]))
+                logs[key].append(math.log(float(row["first_age"]) / float(row["corrected_age"])))
+        self.assertEqual({40}, {len(values) for values in logs.values()})
+        ratio = {key: "{:.2f} [{:.2f}, {:.2f}]".format(*v9_study.ratio_interval(values)) for key, values in logs.items()}
+        worst, second = sorted(logs, key=lambda key: -statistics.fmean(logs[key]))[:2]
+        self.assertEqual((("16-07", "slotted"), ("64-07", "slotted")), (worst, second))
+        self.assertIn(ratio[worst], self.page)
+        self.assertIn(ratio[second], self.page)
+        self.assertEqual("1.00", f"{math.exp(statistics.median(logs[worst])):.2f}")
 
     def test_earlier_runs_are_kept(self):
         for name, count in (("first", 77), ("second", 85)):

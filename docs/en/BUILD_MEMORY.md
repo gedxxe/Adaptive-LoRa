@@ -364,6 +364,8 @@ The third, commit `e33ceca`, seeds 9800 to 9839, is in the report. All its 85 co
 | H6 each part helps where it was predicted, and the order of the slots changes less than 1 % | 7 of 7 |
 | H7 older than the calendar with drifting links | 8 of 8 |
 
+Correction, 2026-12-28. The last part of H6 is a test of the mean over the 21 cells of the stable periodic plane, 1.000 [1.000, 1.001]. Single cells differ by more: 1.017 [1.010, 1.024] with 128 Clients at 0.5 %, and outside the plane 0.930 with random samples and 1.070 with drifting links, both with 128 Clients at 2 %.
+
 With periodic samples and stable links the data are 2 to 10 % younger than those of the
 calendar with 64 or 128 Clients at 1 % or more. That calendar does not know the sampling times. A check after the run gave it these times,
 and then the adaptive data are 1 to 6 % older in the same cells (ERR-237).

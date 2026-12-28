@@ -137,7 +137,7 @@
     {
       "id": "V9-H5-ALOHA",
       "text": "With 64 or 128 Clients, periodic samples and stable links the adaptive schedule has a lower mean age than pure and slotted ALOHA with blind repeats at every limit.",
-      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 28 of 28 passed. Ratio 0.63 to 0.82 to the better form. The ALOHA settings are tuned for each cell.",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 28 of 28 passed. Ratio 0.63 to 0.82 to the better form. The ALOHA settings are tuned for each cell. The 28 comparisons use 14 different sets of ALOHA ages.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -154,8 +154,8 @@
     },
     {
       "id": "V9-H6-parts",
-      "text": "Announced samples, the variable span, the open slots, and repeats with long spans under a tight limit each lower the mean age. The order of the slots changes it by less than 1 %.",
-      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 7 of 7 passed, the last one an equivalence test for the order. Ratio over the plane: announced samples 0.83, variable span 0.94, open slots 0.97, order 1.000.",
+      "text": "Announced samples, the variable span, the open slots, and repeats with long spans under a tight limit each lower the mean age. The order of the slots changes the mean over the periodic plane by less than 1 %.",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 7 of 7 passed, the last one an equivalence test for the order. Ratio over the plane: announced samples 0.83, variable span 0.94, open slots 0.97, order 1.000. Without announced samples no entry repeats, so that ratio includes the repeats. Order in single cells: 1.02 with 128 Clients at 0.5 %, 0.93 with random samples and 1.07 with drifting links at 128 Clients and 2 %.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -223,7 +223,7 @@
     {
       "id": "V9-lower-bound",
       "text": "In the evaluated periodic plane cells at 1 % or more or without a limit, the adaptive age is 5 to 10 % above the numerical estimate of the relaxation in Proposition 4.",
-      "scope": "Seeds 1 to 5, 13 cells, periodic samples of 32 B. The ratio is 1.44 with 128 Clients at 0.5 %. The relaxation drops the Gateway and assumes at most one attempt per Client per frame. The numerical implementation uses a finite history and quadrature with no certified error bound.",
+      "scope": "Seeds 1 to 5, also used for tuning, 13 cells, periodic samples of 32 B. The ratio is 1.44 with 128 Clients at 0.5 %. The relaxation drops the Gateway and assumes at most one attempt per Client per frame. The numerical implementation uses a finite history and quadrature with no certified error bound.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [

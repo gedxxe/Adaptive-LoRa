@@ -493,6 +493,8 @@ between repeats. This dropped the best settings (SF9, 60 s) in several cells, an
 before all cells were compared). The fault
 favored the adaptive schedule.
 
+Correction, 2026-12-28. On the seeds of the first run the age of ALOHA was up to 1.43 [0.98, 2.07] times that with the corrected setting, with a median of 1.00, because four of 40 seeds decide it. The 32 % above has no source in the archive (ERR-229). [Rows](../../../logs/test/iteration-092-wire-v9-first-run-aloha.csv)
+
 Change before the second run. Every setting of every baseline runs for 24 h, and all gaps are in the first stage. The adaptive rule and the
 engine did not change. The results of the first run were known when the hypotheses of the second were written. A family for links that
 drift was added, in which the calendar is expected to be younger.
