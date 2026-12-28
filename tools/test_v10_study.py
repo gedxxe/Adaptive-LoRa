@@ -46,6 +46,8 @@ class PlanSeven(unittest.TestCase):
         self.assertEqual(study.options_for("64-1", "aloha", (9, 5, 3, 60, 0)), v9_study.options_for("64-1", "aloha", (9, 5, 3, 60, 0)))
         self.assertEqual(study.options_for("64-1", "sense", (9, 5, 3, 60, 0))["aloha_sense"], 1)
         self.assertEqual(study.options_for("64-1-queue8", "dense", (4, 0, 1, 0.5, 0.5, 240, 0))["newest_first"], 1)
+        self.assertEqual(study.options_for("64-1", "known-times", (7, 0, 0, -1))["fixed_phase"], 1)
+        self.assertEqual(study.options_for("64-1", "known-times", (7, 0, 0, 0))["fixed_phase"], 2)
         self.assertNotIn("fixed_weight", study.options_for("64-1", "known-times", (7, 0, 0, 0)))
 
     def test_seeds(self):

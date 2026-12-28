@@ -49,7 +49,7 @@ those of study 6. The same limits of the evidence hold.
 | no-<part> | v10 with one new part switched off, one arm for each entry of PARTS |
 | dense | Primary baseline. Free-running calendar with frames of 7.5 s, room for a sync only in frames with one, several slots of a Client in a frame. A Client sends by its own clock up to a hold time after the last sync, and each slot has a guard of 200 us for each second of that time (two clocks with 100 ppm each) |
 | calendar | The calendar of study 6: frames of 15 s, hold of one hour, no guard |
-| known-times | A calendar with the frames of study 6 that also knows each sampling time before the run. Not with random samples. Each slot is planned at a time at which the Client has airtime for it (`fixed_phase=2`). The archived rows of study 6 used `fixed_phase=1`, which was 1 % older at 10 % than at 5 % |
+| known-times | A calendar with the frames of study 6 that also knows each sampling time before the run. Not with random samples. The tuning chooses between the plan of study 6 (`fixed_phase=1`), which was 1 % older at 10 % than at 5 %, and a plan that gives each slot at a time at which the Client has airtime for it (`fixed_phase=2`), which is better at loose limits and worse at strict ones |
 | aloha, slotted | As in study 6 |
 | sense | Pure ALOHA with ideal carrier sense, all Clients hear each other |
 | sense-half | The same, each pair of Clients hears each other with probability 0.5 |
@@ -194,8 +194,9 @@ LADDERS = {
     # Repeats, SF steps, newest first, weight of the period, weight of the slot length, hold (s), distance of the syncs (s).
     "dense": ((0, 1, 2, 4, 8, 15), STEPS, ORDERS, WEIGHTS, (0, 0.25, 0.5, 0.75, 1), (30, 60, 120, 240, 480, 960, 1920, 3600, 7200),
               (0, 30, 60, 120, 240)),
-    # Repeats, SF steps, newest first, largest share of the time for one Client in the plan (ppm). The last is its limit.
-    "known-times": ((0, 1, 2, 3, 7, 15), STEPS, ORDERS, (5000, 7000, 10000, 20000, 50000, 100000, 0)),
+    # Repeats, SF steps, newest first, largest share of the time for one Client in the plan (ppm). 0 is its limit, and -1 is
+    # the plan of study 6, which counts frames.
+    "known-times": ((0, 1, 2, 3, 7, 15), STEPS, ORDERS, (-1, 5000, 7000, 10000, 20000, 50000, 100000, 0)),
     # SF, delay bound (s), sends, gap (s), newest first.
     **dict.fromkeys(("aloha", "slotted", "sense", "sense-half"), ALOHA_LADDER),
 }
@@ -203,7 +204,7 @@ LADDERS = {
 # limit allows, no delay, one send. All other ends are reported, also those that are limits of the engine.
 NATURAL = {
     "dense": ({0}, {0, 3}, {0, 1}, {0}, {0}, set(), {0}),
-    "known-times": ({0}, {0, 3}, {0, 1}, {0}),
+    "known-times": ({0}, {0, 3}, {0, 1}, {-1, 0}),
     **dict.fromkeys(("aloha", "slotted", "sense", "sense-half"), ({7, 10}, {0}, {1}, set(), {0, 1})),
 }
 STAGES = (("screen", range(1, 5), 8), ("narrow", range(1, 17), 3), ("final", study6.TUNE_SEEDS, 1))
@@ -242,7 +243,12 @@ def options_for(cell, arm, setting=None):
     if arm in CALENDARS:
         options |= {"fixed_repeats": setting[0], "fixed_link_step": setting[1]}
         newest = setting[2]
-        options["fixed_plan_ppm" if arm == "known-times" else "fixed_weight"] = setting[3]
+        if arm != "known-times":
+            options["fixed_weight"] = setting[3]
+        elif setting[3] < 0:
+            options["fixed_phase"] = 1
+        else:
+            options["fixed_plan_ppm"] = setting[3]
         if arm == "dense":
             slot_weight, hold, sync = setting[4:]
             options |= {"fixed_slot_weight": slot_weight, "fixed_hold_s": hold, "fixed_sync_s": sync,
@@ -275,7 +281,7 @@ def grid(cell, arm):
     if arm == "calendar":
         return list(itertools.product(range(3), range(4 if hard else 3), orders, (0, 0.5, 1)))
     if arm == "known-times":
-        return list(itertools.product((2, 7), STEPS if hard else (0, 1), orders, (50000, 0)))
+        return list(itertools.product((2, 7), STEPS if hard else (0, 1), orders, (-1, 50000, 0)))
     if arm == "dense":
         return list(itertools.product((2, 4), STEPS if hard else (0, 1), orders, (0.5, 1), (0.5,), (60, 120, 240, 480, 960), (0, 60)))
     settings = [(sf, delay, sends, gap, order) for sf in range(7, 11) for delay in (5, 15) for order in orders
@@ -394,6 +400,8 @@ def baseline_digest(engine):
     def setting(cell, arm):
         values = list(PROBES["settings"][arm])
         values[2 if arm in CALENDARS else 4] = int(CELLS[cell]["queue_depth"] > 0)  # Newest first if there is a queue.
+        if arm == "known-times" and cell in ("16-05", "64-1-queue8"):
+            values[3] = -1  # The plan of study 6.
         return tuple(values)
     outcomes = [simulate(engine, cell, arm, 1, setting(cell, arm)) for cell in PROBES["cells"] for arm in baselines_of(cell)]
     return hashlib.sha256(json.dumps(outcomes).encode("ascii")).hexdigest()
