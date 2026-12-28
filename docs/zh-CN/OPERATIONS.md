@@ -387,8 +387,8 @@ reboot
 
 | 字段 | 预期 |
 |---|---|
-| `STATUS` `protocol` | 每块板均为 `9` |
-| `SECURE_PROFILE` `schedule_version` | 每块板均为 `6` |
+| `STATUS` `protocol` | 每块板均为 `10` |
+| `SECURE_PROFILE` `schedule_version` | 每块板均为 `7` |
 | `SECURE_PROFILE` `generation` | `generation.json` 中 `generation` 的前八位十六进制数 |
 | `SECURE_PROFILE` `profile_binding` | `bound`。较旧的 `AL07` 格式显示 `legacy`。 |
 | `SECURE_PROFILE` `session`、`session_floor` | 网关值每次启动加一。客户端值随之更新，复位后保留。 |

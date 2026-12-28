@@ -517,8 +517,8 @@ Use `band-filter fitted` only when the filter is there. Wait for
 
 | Field | Expect |
 |---|---|
-| `STATUS` `protocol` | `9` on every board |
-| `SECURE_PROFILE` `schedule_version` | `6` on every board |
+| `STATUS` `protocol` | `10` on every board |
+| `SECURE_PROFILE` `schedule_version` | `7` on every board |
 | `SECURE_PROFILE` `generation` | First eight hex digits of `generation` in `generation.json` |
 | `SECURE_PROFILE` `profile_binding` | `bound`. Credentials of the older `AL07` format show `legacy`. |
 | `SECURE_PROFILE` `session`, `session_floor` | The Gateway value grows by one per start. The Client value follows and survives a reset. |
