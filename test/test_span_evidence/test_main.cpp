@@ -19,6 +19,7 @@ namespace ss = span_schedule;
 
 namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
+    static void holdOpen(MulticlientLink& link, uint64_t until) { link.backoff_[true] = {until, 4}; link.openTries_ = 3; }
     static uint64_t selection(const MulticlientLink& link) { return link.nextBeacon_ - bf::kTailUs - bf::kPrepareUs; }
     static ds::Client& demandOf(MulticlientLink& link, uint16_t p) { return link.demand_[p]; }
     static bool prepared(const MulticlientLink& link) { return link.prepared_; }
@@ -432,6 +433,44 @@ void a_slow_selection_goes_on_without_lists() {
     TEST_ASSERT_GREATER_THAN_UINT(0, listed(8));
 }
 
+// Unconfirmed Clients with the same history leave their backoff in the same frame. The random wait of 0 to 7 frames begins
+// there and spreads them. When it began inside the backoff, all of them met again (cold start of 128 Clients, first hour).
+void the_random_wait_begins_after_the_backoff() {
+    constexpr uint32_t kHoldFrames = 12;
+    std::set<uint32_t> frames;
+    for (unsigned trial = 0; trial < 16; ++trial) {
+        LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+        auto& client = pair.client();
+        const auto at = [&](uint64_t now, const RadioEvent& event = {}) { host_clock::set(now); client.link->update(now, event); };
+        at(0);
+        const auto session = pair.gateway().security->newBoot(0);
+        uint64_t start = 20000000;
+        for (const uint32_t frame : {1u, 3u}) {
+            v10::Beacon beacon;
+            beacon.ceiling = 32;
+            beacon.frames = frame == 1 ? 2 : 32;
+            CapturedPacket packet;
+            TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, beacon, packet.bytes, packet.length));
+            if (frame == 3) start += 2 * uint64_t(v10::kFrameUs);
+            auto event = client.radio.deliver(packet);
+            event.hasCompletionTime = true;
+            event.completionUs = start + v10::beaconAir(beacon);
+            at(event.completionUs, event);
+        }
+        const auto end = start + kHoldFrames * uint64_t(v10::kFrameUs);
+        MulticlientLinkTestAccess::holdOpen(*client.link, end);
+        const uint8_t sample[7]{1};
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(client.port->submit(sample, sizeof(sample))));
+        auto now = start + 2000000;
+        while (!client.radio.transmitting() && now < end + 20 * uint64_t(v10::kFrameUs)) at(now += 4000);
+        TEST_ASSERT_TRUE(client.radio.transmitting());
+        const auto frame = get32(client.radio.lastTx.bytes + 16);
+        TEST_ASSERT_TRUE(frame >= 3 + kHoldFrames && frame <= 3 + kHoldFrames + 8);
+        frames.insert(frame);
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(2, frames.size());
+}
+
 // The Gateway sends no Beacon for 70 frames. A Client that hears nothing cannot know that, so the Gateway listens in each
 // rescue slot. The list of open receptions reaches 31 frames back: it takes later records, but does not confirm them.
 void the_gateway_hears_the_rescue_slot_in_a_pause() {
@@ -562,6 +601,7 @@ int main() {
     RUN_TEST(overdue_clients_keep_64_entries_and_refuse_the_list);
     RUN_TEST(lists_end_with_the_frame_numbers_and_go_on_in_a_new_session);
     RUN_TEST(a_slow_selection_goes_on_without_lists);
+    RUN_TEST(the_random_wait_begins_after_the_backoff);
     RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
     RUN_TEST(one_old_beacon_costs_a_bounded_number_of_rescue_packets);
     RUN_TEST(a_beacon_that_nobody_hears_changes_no_client);

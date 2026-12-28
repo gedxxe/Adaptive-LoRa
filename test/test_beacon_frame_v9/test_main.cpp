@@ -257,7 +257,15 @@ void random_lists_round_trip_and_match_the_size_of_the_builder() {
         TEST_ASSERT_TRUE(v10::decode(bytes, size, decoded));
         TEST_ASSERT_EQUAL_UINT(size, v10::encode(decoded, after, sizeof(after)));
         TEST_ASSERT_EQUAL_UINT8_ARRAY(bytes, after, size);
-        TEST_ASSERT_EQUAL_MEMORY(&data.list, &decoded.list, sizeof(data.list));
+        // Field by field, because the padding of the structure has any value.
+        const auto& got = decoded.list;
+        const uint8_t want[]{list.form, list.bytes, list.cycle, list.rounds, list.least, list.start, list.round};
+        const uint8_t have[]{got.form, got.bytes, got.cycle, got.rounds, got.least, got.start, got.round};
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(want, have, sizeof(want));
+        TEST_ASSERT_EQUAL_MEMORY(list.in, got.in, sizeof(list.in));
+        TEST_ASSERT_EQUAL_MEMORY(list.slow, got.slow, sizeof(list.slow));
+        TEST_ASSERT_EQUAL_MEMORY(list.sf, got.sf, sizeof(list.sf));
+        TEST_ASSERT_EQUAL_MEMORY(list.first, got.first, sizeof(list.first));
         TEST_ASSERT_EQUAL_UINT(v10::slotCount(data), v10::slotCount(decoded));
         TEST_ASSERT_FALSE(v10::decode(bytes, size - 1, decoded));
     }

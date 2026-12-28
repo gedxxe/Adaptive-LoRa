@@ -871,6 +871,14 @@ void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
     if (clientSentFrame_ && frame - clientSentFrame_ < rest) return;
     const auto candidate = payload_.candidate();
     if (!candidate) return;
+    // The random wait begins after the backoff of an unconfirmed Client. Inside it the wait would be over at its end, and
+    // Clients with the same history would send together again.
+    const auto opens = frameStart(frame) + (rescue ? v10::reservedStartUs(v10::kRescueSlot, beacon_.ceiling) + v10::rescueGuardUs(beacon_.ceiling) / 2 :
+        stale ? v10::reservedStartUs(v10::kReservedOpenBase, beacon_.ceiling) : frameSlots_.firstOpenUs);
+    if (!confirmed_ && opens < backoff_[true].until) {
+        telemetry_.clientIssue = ClientScheduleIssue::SESSION_HOLD;
+        return;
+    }
     if (!stale && (!openEligibleFrame_ || candidate.token != openToken_)) {
         uint8_t wait;
         if (!security_.randomBelow(uint8_t(1u << openTries_), wait)) return;
