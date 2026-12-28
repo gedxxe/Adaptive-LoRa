@@ -533,6 +533,7 @@ class ExperimentEngine(unittest.TestCase):
             ("fixed_repeats", dict(v8, fixed_repeats=16), {"access": "FIXED_TDMA"}),
             ("fixed_phase", dict(v8, fixed_phase=1), {"access": "ROTATION"}),
             ("fixed_phase", dict(v8, fixed_phase=1, traffic="poisson"), {"access": "FIXED_TDMA"}),
+            ("fixed_phase", dict(v8, fixed_phase=1, v8_fixed_gated=1), {"access": "FIXED_TDMA"}),
             ("aloha_sends", dict(v8, aloha_sends=2), {"access": "FIXED_TDMA"}),
             ("aloha_sends", {"aloha_sends": 0}, {"access": "ALOHA"}),
             ("aloha_slotted", dict(v8, aloha_slotted=1), {"access": "FIXED_TDMA"}),
