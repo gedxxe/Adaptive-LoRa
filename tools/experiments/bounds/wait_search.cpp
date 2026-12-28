@@ -30,7 +30,11 @@ struct Network {
     bool step(unsigned b, uint8_t open, bool echo, bool taken, Sf sf, Backlog backlog, Next next) {
         const double gw = rate(1167360 + 2e6), cl = rate(bf::dataAir(kCeiling, 10) + 2e6);
         ss::Rules r;
-        r.group = 3, r.tight = true, r.steady = .15f, r.time = .6f, r.fill = .9f, r.open = 2.5f, r.turnStart = start, r.turnRound = round;
+        // Every field, so that the result does not depend on the defaults.
+        r.minFrames = ss::kMinFrames, r.maxFrames = ss::kMaxFrames, r.order = ss::Order::INDEX, r.repeat = true;
+        r.group = 3, r.turnMax = 32, r.turnMin = 4, r.ahead = 16, r.quiet = 6, r.load = .8f, r.margin = 1.2f, r.tight = true;
+        r.steady = .15f, r.steadyMax = 32, r.defer = 0, r.open = 2.5f, r.time = .6f, r.fill = .9f;
+        r.turnStart = start, r.turnRound = round;
         const ss::Feedback fb{slots, open, uint8_t(echo && (slots || open))};
         const auto gap = [&](uint32_t air) { return std::max<uint32_t>(2, uint32_t(std::ceil(air / (gw * 7.5e6)))); };
         ss::Table t;
