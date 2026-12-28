@@ -19,6 +19,9 @@ namespace ss = span_schedule;
 
 namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
+    static uint64_t selection(const MulticlientLink& link) { return link.nextBeacon_ - bf::kTailUs - bf::kPrepareUs; }
+    static ds::Client& demandOf(MulticlientLink& link, uint16_t p) { return link.demand_[p]; }
+    static bool prepared(const MulticlientLink& link) { return link.prepared_; }
     static void startAt(MulticlientLink& link, uint32_t frame) { link.nextFrame_ = frame; }
     static void pause(MulticlientLink& link, uint32_t frames) {
         const auto more = frames - uint32_t(link.nextFrame_ - link.identity_.frame);
@@ -32,6 +35,13 @@ struct MulticlientLinkTestAccess {
 }
 
 namespace {
+regulatory::Installation limitedSite() {  // 1 % for each device.
+    auto site = attenuatedSite();
+    site.profile = regulatory::ProfileId::ID_920_923;
+    site.revision = regulatory::find(site.profile)->revision;
+    return site;
+}
+
 ds::Client announcing(uint32_t frame, uint8_t next) {
     ds::Client c;
     ss::slotAnswered(c, frame, 1, next, true);
@@ -334,10 +344,7 @@ void lists_end_with_the_frame_numbers_and_go_on_in_a_new_session() {
     static std::map<uint16_t, std::set<uint32_t>> sessions;
     sessions.clear();
     struct Accept { static SinkResult sink(void*, const PayloadDelivery& d) { sessions[d.source].insert(d.gatewayBoot); return SinkResult::ACCEPTED; } };
-    auto site = attenuatedSite();
-    site.profile = regulatory::ProfileId::ID_920_923;
-    site.revision = regulatory::find(site.profile)->revision;
-    LinkPair pair(kClients, Accept::sink, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE, site);
+    LinkPair pair(kClients, Accept::sink, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE, limitedSite());
     pair.tickUs = 4000;
     static PayloadQueue queues[kClients];
     QueueSettings newest;
@@ -380,6 +387,49 @@ void lists_end_with_the_frame_numbers_and_go_on_in_a_new_session() {
     TEST_ASSERT_GREATER_THAN_UINT(0, lists[1]);
     TEST_ASSERT_EQUAL_UINT(kClients, sessions.size());
     for (const auto& client : sessions) TEST_ASSERT_EQUAL_UINT(2, client.second.size());
+}
+
+// A processor that needs too long for a table with a list loses this Beacon. The next ones come in time, without a list.
+void a_slow_selection_goes_on_without_lists() {
+    LinkPair pair(1, nullptr, nullptr, 128, nullptr, ScheduleMode::ADAPTIVE, limitedSite());  // Without a limit entries are enough.
+    pair.tickUs = 4000;
+    pair.tick();
+    auto& gateway = pair.gateway();
+    const auto beacons = [&] { return std::count_if(pair.history.begin(), pair.history.end(), [](const CapturedPacket& p) {
+        return p.bytes[3] == uint8_t(MessageType::BEACON); }); };
+    const auto listed = [&](unsigned count) {  // Lists in the next Beacons. Every Client always has a sample.
+        unsigned lists = 0;
+        for (const auto end = beacons() + count; beacons() < end;) {
+            const auto before = pair.history.size();
+            const auto frame = gateway.link->telemetry().frame;
+            for (uint16_t p = 0; p < 128; ++p) {
+                auto& d = MulticlientLinkTestAccess::demandOf(*gateway.link, p);
+                d.flags = ds::Client::kKnownDue | ds::Client::kSample | ds::Client::kAnswer;
+                d.rate = 1.0f / 8;
+                d.nextDue = frame + 1 + p % 8;
+                d.unanswered = 0;
+                d.missed = 0;
+            }
+            pair.tick();
+            if (pair.history.size() == before || pair.history.back().bytes[3] != uint8_t(MessageType::BEACON)) continue;
+            v9::Beacon body;
+            TEST_ASSERT_TRUE(v9::decode(pair.history.back().bytes + kHeaderSize, pair.history.back().bytes[26], body));
+            lists += body.list.form != v9::List::NONE;
+        }
+        return lists;
+    };
+    TEST_ASSERT_GREATER_THAN_UINT(0, listed(8));
+    while (MulticlientLinkTestAccess::prepared(*gateway.link) || pair.now + pair.tickUs < MulticlientLinkTestAccess::selection(*gateway.link)) pair.tick();
+    const auto late = gateway.link->telemetry().cryptoLate;
+    pair.now = MulticlientLinkTestAccess::selection(*gateway.link);
+    host_clock::set(pair.now);
+    host_clock::delayAfterNextRead(700000);  // The first read of this loop is the start of the selection.
+    gateway.link->update(pair.now, {});
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(700000, gateway.link->telemetry().worstSelectionUs);
+    TEST_ASSERT_EQUAL_UINT32(late + 1, gateway.link->telemetry().cryptoLate);
+    TEST_ASSERT_EQUAL_UINT(0, listed(32));
+    TEST_ASSERT_EQUAL_UINT32(late + 1, gateway.link->telemetry().cryptoLate);
+    TEST_ASSERT_GREATER_THAN_UINT(0, listed(8));
 }
 
 // The Gateway sends no Beacon for 70 frames. A Client that hears nothing cannot know that, so the Gateway listens in each
@@ -511,6 +561,7 @@ int main() {
     RUN_TEST(no_client_of_a_full_turn_list_waits_longer_than_the_bound);
     RUN_TEST(overdue_clients_keep_64_entries_and_refuse_the_list);
     RUN_TEST(lists_end_with_the_frame_numbers_and_go_on_in_a_new_session);
+    RUN_TEST(a_slow_selection_goes_on_without_lists);
     RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
     RUN_TEST(one_old_beacon_costs_a_bounded_number_of_rescue_packets);
     RUN_TEST(a_beacon_that_nobody_hears_changes_no_client);

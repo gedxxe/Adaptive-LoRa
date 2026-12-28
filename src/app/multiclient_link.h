@@ -146,6 +146,9 @@ private:
     bool rxReady_ = false;
     bool answered_ = false;
     uint16_t turn_ = 0;
+    static constexpr uint32_t kSelectionBudgetUs = beacon_frame::kTailUs + beacon_frame::kPrepareUs - secure::signingBudgetUs - multiclient::kRetuneLeadUs;
+    static constexpr uint8_t kPlainTables = 32;
+    uint8_t plainTables_ = 0;  // So many next tables have no list.
     uint16_t cursor_ = 0;
     span_schedule::Cursor turns_{}, nextTurns_{};  // Where the turns of the next list begin, now and after the prepared Beacon.
     bool spare_ = false;

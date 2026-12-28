@@ -321,6 +321,10 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
         rules.maxFrames = framesLeft;
         rules.turnStart = turns_.start;
         rules.turnRound = turns_.round;
+        if (plainTables_) {
+            --plainTables_;
+            rules.group = 0;
+        }
         ss::Builder builder(demand_, sent_, population_, ceiling_, true, rate, rest, backlog, gap, rules);
         builder.build(table, next.frame, uint16_t(turn_ + 1), {beacon_.m, beacon_.o, echoes});
         if (!table.frames) return;
@@ -380,6 +384,8 @@ void MulticlientLink::prepareBeacon(uint64_t now) {
     const auto selectionAt = clockAtLeast(now);
     selectRoster(next);
     measure(telemetry_.worstSelectionUs, selectionAt);
+    // The list needs about twice the time of the entries. A processor that is too slow for it must not miss every Beacon.
+    if (clockAtLeast(selectionAt) - selectionAt > kSelectionBudgetUs) plainTables_ = kPlainTables;
     const auto air = v9::beaconAir(beacon_);
     const auto start = clockAtLeast(now);
     if (start >= nextBeacon_ || nextBeacon_ - start < secure::signingBudgetUs + kRetuneLeadUs) {
@@ -466,7 +472,7 @@ void MulticlientLink::waitForBeacon(uint64_t now) {
     phase_ = Phase::DATA;
     pause_ = openPart_ = true;
     dataFrame_ = uint32_t(frame);
-    frameSlots_ = {};
+    frameSlots_ = v9::FrameSlots();
     frameReceived_[0] = frameReceived_[1] = 0;
     slot_ = v9::kRescueSlot;
     slotStart_ = frameStart(dataFrame_) + at;
