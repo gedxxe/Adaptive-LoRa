@@ -1078,3 +1078,55 @@ The report said that the first span with a slot for every known sample is taken.
 Fix: A table that serves every known sample is always taken if its span has at most 8 frames. For longer spans the comparison stays, because it gives younger data there. In MODEL on development seeds the data are 10 % younger with weak links, 3 % with lost Beacons or power on and off, each with 128 Clients and no limit, and 3 % younger with 128 Clients at 5 %. No other cell at 1 % or more is older by more than 0.2 %.
 
 Check: `a_span_of_one_minute_serves_every_known_sample`. The study ran again with unused seeds.
+
+## ERR-233 — A Client restarts its radio inside a long span
+
+Severity HIGH. Client link. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+A Client counted its link as lost after 60 s or three observed Beacon spacings. The spacing is capped at that of a full Beacon, which is 15 s without a transmit-time limit. A span of 8 frames is 60 s long, so healthy Clients restarted their radio before the next Beacon. With 30 Clients at SF10, one sample each minute and no limit they delivered @F1OLD@ of the samples.
+
+Fix: The threshold is never below three lengths of the last span that the Client heard. The price is that a Client notices a dead Gateway later, after 720 s if the last span had 32 frames. One case stays: if a Client without a limit misses the first long span after a short one, it can still restart its radio once. It keeps the session and the time reference (ERR-218).
+
+Check: `a_long_span_is_not_a_lost_link` fails without the repair. In the same scenario delivery is now @F1NEW@.
+
+## ERR-234 — The record filter can push out an accepted record
+
+Severity MEDIUM. Gateway record filter. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+A new number moved a window of 64 numbers forward also when an accepted number fell out of it. If the ACK of that record was lost, the record was still in the flash queue and reached the application twice. This happened after an outage in which the full queue refused 57 to 62 samples.
+
+Fix: A number that would push an accepted one out takes its own window, the one used longest ago.
+
+Check: `a_new_record_shifts_no_accepted_record_out` fails without the repair. The filter still has a limit. With no gap in the numbers it knows a record until 256 newer ones of its stream were accepted, before the repair 64. After a Client restart it knows a record of the old stream until 193 of the new one were accepted. Before the repair an unbroken new stream never pushed the old one out. A record would have to wait in the queue for so long with a lost ACK.
+
+The engine has the same fault, with one window for each stream. It counts each sample once by its own identity, and an older record does not change the learned period, so delivery and age do not depend on it. The first two confirming runs, the third and the comparison with the firmware stay valid.
+
+## ERR-235 — The RAM queue does not have the policy that its documents name
+
+Severity LOW. Client queue. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+Without the flash queue the firmware set up `ORDERED` with `DROP_OLDEST` and one place, although the comment and the documents name `LATEST_VALUE`. With one place both keep the newest sample. Only the counter differed: a replaced sample counted as `evicted` and not as `superseded`, the one that the operator page tells to read.
+
+Fix: The queue starts with `LATEST_VALUE`.
+
+Check: By reading `firmware_runtime.cpp` and the queue tests with one place. No test reads the policy of the default queue.
+
+## ERR-236 — The bound on the wait forgets the open slots
+
+Severity LOW. Research report. Status CLOSED — VERIFIED. Iteration 090, documents.
+
+Proposition 3 said that each registered Client gets a slot within a number of Beacons. A reception in an open slot also ends the wait in the code, so a Client that is heard there can go longer without a slot of its own.
+
+Fix: The wait ends with a slot or with a reception in an open slot, in the proposition and in all places that quote it.
+
+Check: `MulticlientLink` calls `demand_schedule::poll` for each valid DATA, also in the open part, and this sets the last turn.
+
+## ERR-237 — The report does not say what the calendar does not know
+
+Severity MEDIUM. Research report. Status CLOSED — VERIFIED. Iteration 090, documents.
+
+The calendar of the study knows all links and report periods, but not the sampling times. The adaptive schedule gets them from the Clients. The report called the conditions of the baselines the better ones and did not name this difference.
+
+Fix: The report says what each design knows and gives a second comparison, made after the run. Against a calendar that also knows each sampling time, the adaptive data are 1 to 6 % older with 64 or 128 Clients at 1 % or more. Against the calendar of the plan they are 2 to 10 % younger.
+
+Check: The ratios were computed again from the rows of both runs, seeds 9800 to 9839 (`MODEL`): 1.011 to 1.057 in the ten cells.

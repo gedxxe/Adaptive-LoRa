@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `9` |
 | Schedule revision | `6` |
 | Last iteration | 090 |
-| Last error entry | ERR-232 |
+| Last error entry | ERR-237 |
 | Last decision | ADR-118 |
-| Next numbers | Iteration 091, ERR-233, ADR-119 |
+| Next numbers | Iteration 091, ERR-238, ADR-119 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -27,7 +27,8 @@ revision 6, ADR-114). The Gateway computes the span for each Beacon from its rem
 table entries can repeat (ADR-118). In the third confirming MODEL run (77 cells, 40 seeds) the data of the adaptive schedule are 2 to 10 % younger
 than those of a tuned calendar with 64 or 128 Clients, periodic samples and a limit of 1 % or more, and younger than ALOHA at
 every limit. The calendar is younger at 0.5 %, with random samples, and in the mean with drifting links. All 85 planned
-comparisons passed. Two earlier runs were replaced because of ERR-229 and ERR-232.
+comparisons passed. Two earlier runs were replaced because of ERR-229 and ERR-232. The calendar does not know the sampling times. Against
+one that does, the adaptive data are 1 to 6 % older with 64 or 128 Clients at 1 % or more (ERR-237).
 Everything on air is NOT MEASURED.
 [Results](../research/README.md#9-results) ·
 [Build record](../en/BUILD_MEMORY.md#iteration-090-wire-v9-and-one-beacon-for-a-span-of-frames)
@@ -36,7 +37,7 @@ Everything on air is NOT MEASURED.
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/090-span-table` | Iteration 090, ADR-114 to ADR-118 | Study, firmware and pages done. Audit, CI and the pull request are open. |
+| `claude/090-span-table` | Iteration 090, ADR-114 to ADR-118 | Study, firmware and audit done. The checks of the final commit, CI and the pull request are open. |
 
 ## Next
 

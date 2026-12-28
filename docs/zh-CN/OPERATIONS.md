@@ -65,10 +65,10 @@ python tools/app_ingest.py capture.stream --out received-records
 | 启动后获得确认的客户端 | 每个 Beacon 最多 6 个 | `kMaxEchoes` |
 | 每个样本的载荷 | 由配置决定，最多 64 B，含 6 B 记录头 | 角色记录 |
 | 客户端队列中的样本 | 1–8 | `kPayloadQueueDepth` |
-| 重复判定窗口 | 网关 RAM 中每个客户端有四个窗口，每个窗口记录一个流中的 64 个序号 | `kRecordWindow` |
+| 重复判定窗口 | 网关 RAM 中每个客户端有四个窗口，每个窗口记录一个流中的 64 个序号。[限度](SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter) | `kRecordWindow` |
 | 串口日志队列 | 16 行，每行 640 B。满时丢弃整行并计数。 | `kLogQueueLines` |
 | 循环看门狗 | 5 s，随后复位 | `ADAPTIVE_LORA_LOOP_WATCHDOG` |
-| 客户端 `LINK_LOST` | 按观察到的间隔错过三个 Beacon，且至少 60 s 未收到经验证的 Beacon | `kLinkLostPeriods` |
+| 客户端 `LINK_LOST` | 按观察到的间隔错过三个 Beacon，且未收到经验证的 Beacon 的时间至少为 60 s 和最近一个跨度长度的三倍 | `kLinkLostBeacons`、`kLinkLostPeriods` |
 | 网关报告客户端不可达 | 连续 8 个时隙无有效 DATA，且其中至少 8 个有预期样本，或该客户端已被视为沉默。网关在每个跨度结束时检查。 | `kUnreachableTurns` |
 
 只有一个网关，没有接替它的第二个网关。网关关闭时不传递样本，每个客户端最多保留其队列中的样本。网关复位会丢失重复判定窗口、
@@ -126,8 +126,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `OK` | 以上均不成立 | |
 
 在 1 % 限制下，237 B 的满长 Beacon 需要相隔 18 帧（135 s）。例如，观察到的间隔为 67.5 s 时，`LINK_LOST` 阈值为 202.5 s。
-阈值取 60 s 和观察到的 Beacon 间隔的三倍中的较大值，从最近一个验证通过的 Beacon 到达时起算。
-固件以该射频配置下满长 Beacon 的间隔为上限。在客户端尚无连续时间基准前，直接采用此间隔。1 % 时阈值最长 405 s。
+阈值为观察到的 Beacon 间隔的三倍，但不低于 60 s，也不低于客户端最近收到的跨度长度的三倍，从最近一个验证通过的 Beacon 到达时起算。
+观察到的间隔以该射频配置下满长 Beacon 的间隔为上限。在客户端尚无连续时间基准前，直接采用此间隔。1 % 时，最近的跨度不超过 18 帧则阈值最长 405 s，最长跨度 32 帧之后为 720 s。
 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)
 
 网关复位后空口时间账户从空开始。1 % 时，满长 Beacon 及看门狗预留约需累积 347 s。诊断前先查网关的 `airtime_wait`。
@@ -444,7 +444,7 @@ reboot
 | A1 | 使循环停止的装置 | 连续三次看门狗复位 | 第三次启动显示 `mode=RESTART_HOLD`，`hold_ms` 从 30,000 递减，控制台 1 s 内应答，30 s ± 1 s 后出现 `RADIO_INIT` |
 | A2 | 使 SX1262 保持复位或 BUSY 为高的装置 | 启动已配置的板卡 | `RADIO_INIT` 的 `result=failed`，`mode=RADIO_FAULT`，控制台可用。三次 `RADIO_RESTART` 的 `result=failed`，第三次在 `RADIO_INIT` 之后 8 至 75 s，该范围为临时验收限值，待按 [STATE B6（英文）](../agents/STATE.md#on-boards) 实测检测耗时。计划等待共 8 s，检测耗时尚未测量（ERR-098）。然后为 `RADIO_DEGRADED`，两次尝试至少相隔 300 s，无看门狗复位。 |
 | A3 | 具有持久存储的应用 | 通信期间十次切断网关电源 | 每条记录保存一次，没有缺失，`store_errors=0` |
-| A4 | 两块板 | 关闭网关，时间超过掉线阈值 | 每个客户端错过三个预期的 Beacon 且至少等待 60 s 后显示 `LINK_LOST`。最后一个已知跨度结束后，检查每个 DATA 都使用预留时隙 158 或 159，每条记录最多尝试一次，且不晚于最近收到的 Beacon 之后 480 s。只有上一跨度长于 2 帧的已确认客户端才用此路径。1 % 限制下，掉线阈值取决于观察到的间隔，最长 405 s。 |
+| A4 | 两块板 | 关闭网关，时间超过掉线阈值 | 每个客户端错过三个预期的 Beacon 且至少等待 60 s 后显示 `LINK_LOST`。最后一个已知跨度结束后，检查每个 DATA 都使用预留时隙 158 或 159，每条记录最多尝试一次，且不晚于最近收到的 Beacon 之后 480 s。只有上一跨度长于 2 帧的已确认客户端才用此路径。到 `LINK_LOST` 的时间由[阈值](#failure-states)决定，1 % 限制下最长 720 s。 |
 | A5 | 两个客户端，上报间隔不超过 75 s | 拔掉一个 | 在它的 8 个时隙内出现 `PEERS_UNREACHABLE` 及其 ID，另一个客户端继续交付 |
 | A6 | 目标应用 | 正常通信 | `worst_sink_us` 小于 10,000 |
 | A7 | 两块板 | 无故障运行 24 h | `history_writes` 和 `log_dropped` 不变 |

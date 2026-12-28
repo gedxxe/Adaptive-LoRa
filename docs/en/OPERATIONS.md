@@ -87,10 +87,10 @@ NOT MEASURED.
 | Clients confirmed after a start | At most 6 in a Beacon | `kMaxEchoes` |
 | Payload per sample | Provisioned, at most 64 B including the 6 B record header | Role record |
 | Samples in a Client queue | 1–8 | `kPayloadQueueDepth` |
-| Duplicate window | Four windows per Client in Gateway RAM. Each holds 64 sequence numbers of one stream | `kRecordWindow` |
+| Duplicate window | Four windows per Client in Gateway RAM. Each holds 64 sequence numbers of one stream. [Limit](SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter) | `kRecordWindow` |
 | Serial log queue | 16 lines of 640 B. When full it drops whole lines and counts them. | `kLogQueueLines` |
 | Loop watchdog | 5 s, then a reset | `ADAPTIVE_LORA_LOOP_WATCHDOG` |
-| Client `LINK_LOST` | Three missing Beacons at the observed pace and at least 60 s without a verified Beacon | `kLinkLostPeriods` |
+| Client `LINK_LOST` | Three missing Beacons at the observed pace, and at least 60 s and three lengths of the last span without a verified Beacon | `kLinkLostBeacons`, `kLinkLostPeriods` |
 | Gateway reports a Client as unreachable | 8 slots in a row without valid DATA. At least 8 of them had an expected sample, or the Client counts as silent. The Gateway checks this at the end of each span. | `kUnreachableTurns` |
 
 There is one Gateway and no second one that takes over. While it is off, no
@@ -146,10 +146,11 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 Under the 1 % limit a full 237 B Beacon needs a spacing of 18 frames (135 s).
 For example, a spacing of 67.5 s gives a `LINK_LOST` threshold of 202.5 s.
-The threshold is the larger of 60 s and three times the Client's observed Beacon spacing.
+The threshold is three times the Client's observed Beacon spacing, but never below 60 s and never
+below three lengths of the last span that the Client heard.
 The firmware uses time since the last verified Beacon arrived. It caps the observed spacing at
 the full-Beacon spacing of the RF profile and uses that spacing before the Client has a
-continuous timing reference. At 1 % the threshold is at most 405 s.
+continuous timing reference. At 1 % the threshold is at most 405 s after a span of up to 18 frames, and 720 s after the longest one of 32 frames.
 [Beacon pacing](RF_PROFILES.md#beacon-pacing)
 
 After a Gateway reset the account starts empty. At 1 % a full Beacon and its watchdog reserve
@@ -579,7 +580,7 @@ antenna or a 50 Ω load connected in every test. What to record for the scorer:
 | A1 | Fixture that stops the loop | Three watchdog resets in a row | Third start shows `mode=RESTART_HOLD`, `hold_ms` counts from 30,000, the console answers within 1 s, `RADIO_INIT` after 30 s ± 1 s |
 | A2 | Fixture that holds the SX1262 in reset or BUSY high | Boot a provisioned board | `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT` and a working console. Three `RADIO_RESTART` with `result=failed`, the third 8 to 75 s after `RADIO_INIT`, a provisional limit pending a detection measurement in [STATE B6](../agents/STATE.md#on-boards). The planned waits total 8 s, and detection time is NOT MEASURED (ERR-098). Then `RADIO_DEGRADED`, attempts at least 300 s apart, no watchdog reset. |
 | A3 | Application with durable storage | Cut the Gateway power ten times during traffic | Every record stored once, none missing, `store_errors=0` |
-| A4 | Two boards | Switch the Gateway off for longer than the link-loss threshold | Every Client shows `LINK_LOST` after three expected Beacons and at least 60 s. After the last known span, check that every DATA uses reserved slot 158 or 159, with at most one attempt per record and no attempt beyond 480 s from the last heard Beacon. A confirmed Client uses this path only if the last span was longer than 2 frames. The time to `LINK_LOST` is set by the observed pace and is at most 405 s at 1 %. |
+| A4 | Two boards | Switch the Gateway off for longer than the link-loss threshold | Every Client shows `LINK_LOST` after three expected Beacons and at least 60 s. After the last known span, check that every DATA uses reserved slot 158 or 159, with at most one attempt per record and no attempt beyond 480 s from the last heard Beacon. A confirmed Client uses this path only if the last span was longer than 2 frames. The time to `LINK_LOST` follows the [threshold](#failure-states), at 1 % at most 720 s. |
 | A5 | Two Clients that report at least every 75 s | Unplug one | `PEERS_UNREACHABLE` with its ID within 8 of its slots, the other Client keeps delivering |
 | A6 | The intended application | Normal traffic | `worst_sink_us` below 10,000 |
 | A7 | Two boards | 24 h without faults | `history_writes` and `log_dropped` do not change |
