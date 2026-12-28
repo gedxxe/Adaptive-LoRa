@@ -21,7 +21,7 @@
     {
       "id": "V9-wait-bound",
       "text": "In Adaptive Mode each registered Client gets a table slot or an authenticated open-slot reception within a bounded number of sent Beacons.",
-      "scope": "Proposition 3 assumes a fixed registry, a 32 B ceiling, Client spacing of at most 33 frames and completed calendars in one Gateway session. With 128 Clients the conservative bound is 144 sent Beacons. The tighter capacity estimates require a proof for the firmware search.",
+      "scope": "Proposition 3 assumes a fixed registry, a 32 B ceiling, Client spacing at most 33 frames, completed calendars in one session and the full 32-frame search range. For 128 Clients the bounds are 21, 21, 20, 26 and 35 sent Beacons at 0.5 %, 0.7 %, 1 %, 2 % and no limit.",
       "evidence": "ANALYTICAL",
       "physical": false,
       "artifacts": [
@@ -35,6 +35,10 @@
         },
         {
           "path": "src/app/multiclient_link.cpp",
+          "evidence": "ANALYTICAL"
+        },
+        {
+          "path": "tools/experiments/bounds/wait_bound.py",
           "evidence": "ANALYTICAL"
         }
       ],
