@@ -13,14 +13,19 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `9` |
 | Schedule revision | `6` |
-| Last iteration | 091 |
+| Last iteration | 092 |
 | Last error entry | ERR-243 |
 | Last decision | ADR-118 |
-| Next numbers | Iteration 092, ERR-244, ADR-119 |
+| Next numbers | Iteration 093, ERR-244, ADR-119 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
+
+Iteration 092 is a new audit of the firmware, the proofs, the numbers and the pages. A forged Beacon can no longer end a session at a radio restart (ERR-241).
+A second simulator, written from the text alone, gives the same direction in seven stable cells. The loss with drifting links comes from the 6.7 % of the Clients
+that miss the SF9 Beacon most of the time. The schedule, the wire and the study results are unchanged.
+[Record](../en/BUILD_MEMORY.md#iteration-092-audit-second-simulator-and-diagnosis-of-the-weak-cells)
 
 Iteration 091 removes the tools, study files and logs that only wire v7 used. They stay in Git at commit `c558ae8`. The firmware and
 the results of wire v8 and v9 are unchanged.
@@ -44,6 +49,7 @@ Everything on air is NOT MEASURED.
 | Branch | Work | State |
 |---|---|---|
 | `claude/091-remove-v7` | Iteration 091 | Done on the host. The pull request is open for the owner. |
+| `claude/092-reaudit` | Iteration 092, on top of 091 | Done on the host. The pull request is open for the owner. |
 
 ## Next
 

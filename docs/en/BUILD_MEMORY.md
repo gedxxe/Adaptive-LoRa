@@ -430,3 +430,35 @@ No firmware was built here, because no source of it changed, and the other nativ
 
 **Authors and reviews.** Claude (Claude Opus 5.6) made the change. A Codex session (GPT-6.2 Sol) reviewed it. It found that seven of the deleted logs
 were not about wire v7 and that one check had no replacement. Both are repaired. No person reviewed the change.
+
+## Iteration 092 audit, second simulator and diagnosis of the weak cells
+
+2026-12-28. Branch `claude/092-reaudit` on top of iteration 091 (`a32f0ac`). Wire version 9, schedule revision 6, PHY and NVS schema: unchanged.
+The schedule rule and the results of the third confirming run are unchanged.
+
+**Changed.**
+
+- Firmware: a Client checks the signature of a late Beacon before it doubts its time reference (ERR-241).
+- The pages give the limits of the repeat filter (ERR-242), the missing forward secrecy and the erased boot counter. A cut sector erase is open (ERR-243).
+- Report: related work with 12 more references [68] to [79], three contributions with their limits, steps that were missing in the proofs of
+  Propositions 2 and 3, the text of the rule in line with its code, and a row on packet length in Section 12.
+- Corrected numbers: the excess of the first ALOHA settings, and the claim on the slot order, which holds for the mean over the plane only.
+- Operator pages in both languages, and the first screen of the README.
+
+**New evidence, all `MODEL`, exploration after the confirming run.**
+
+- [Second simulator](../../tools/independent_model/README.md). Its first version was written before its author read the engine. With its own tuned calendar the
+  adaptive-to-calendar ratio is 0.911 to 0.968 in six stable periodic cells at 1 % or more and 1.113 with 128 Clients at 0.5 %. With a more detailed calendar 64 Clients at 1 % give
+  1.003 [0.996, 1.009].
+- [Drifting links and random samples](../../logs/test/iteration-092-drift-and-random-samples.md), 4,500 runs. The Clients that miss the SF9 Beacon at least half of the time carry the whole
+  excess. Four variants were tried and not adopted (ADR-119).
+
+**Evidence.** Host, macOS arm64, Python 3.11.18.
+
+@@EVIDENCE@@
+
+No board was used. Nothing on air was measured.
+
+**Authors and reviews.** Claude (Claude Opus 5.6) led the work. Eight Claude sessions checked the schedule, security, proofs, numbers, novelty, model and pages, and one of them tried a new variant. Two Codex sessions
+(GPT-6.2 Sol) wrote the second simulator and the diagnosis. A third one, an adversarial check of the firmware, stopped before it had a result, and a Claude session did its reliability part.
+@@REVIEW@@ No person reviewed the change.
