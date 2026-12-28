@@ -169,13 +169,13 @@ struct Rules {
     uint8_t minFrames = kMinFrames, maxFrames = kMaxFrames;
     Order order = Order::INDEX;
     bool repeat = true;
-    // The compact list. 1: members with a common period, 2: members that take turns, 3: both. 4 more: always turns.
+    // The compact list. 1: members with a common period, 2: members that take turns, 3: both.
     uint8_t group = 0;
-    uint8_t turnMax = 16, turnMin = 4;      // Longest period of a member that takes turns, least frames between its turns.
-    uint8_t ahead = 0;                      // Members that may pass one without room in this frame.
-    uint8_t quiet = 0;                      // A Client without announcements takes turns until it missed so many samples.
-    float load = 0;                         // Members take turns if the best other table serves a smaller share of the samples.
-    float margin = 1;                       // Turns are blind, so their value must be so many times larger.
+    uint8_t turnMax = 32, turnMin = 4;      // Longest period of a member that takes turns, least frames between its turns.
+    uint8_t ahead = 16;                     // Members that may pass one without room in this frame.
+    uint8_t quiet = 6;                      // A Client without announcements takes turns until it missed so many samples.
+    float load = 0.8f;                       // Members take turns if the best other table serves a smaller share of the samples.
+    float margin = 1.2f;                    // Turns are blind, so their value must be so many times larger.
     bool tight = false;                     // Room for the clock error since the Beacon, not over the longest span.
     uint8_t turnStart = 0, turnRound = 0;   // Where the last span ended.
 };
@@ -253,7 +253,7 @@ public:
                 search(true);
                 cycle_ = 0;
             }
-            if (rules_.group & 6) {
+            if (rules_.group & 2) {
                 const bool crowded = !best.complete && float(best.slots) < rules_.load * need * float(best.frames);
                 if (crowded || random) {
                     const auto old = best;
