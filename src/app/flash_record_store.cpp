@@ -116,6 +116,11 @@ bool FlashRecordStore::commit(bool enabled, uint8_t drop, const StoredRecord* ad
     }
     put32(image + kChecksum, checksum(image));
     uint8_t check[kSnapshot];
+    // A cut erase leaves any mix of old and erased bits. Clear the old commit word
+    // first, so that such a sector never counts as a damaged commit (ERR-243).
+    const uint8_t retired[4]{};
+    if (!flash_.read(at + kSeal, check, 4) ||
+        (get32(check) != UINT32_MAX && !flash_.write(at + kSeal, retired, 4))) return false;
     if (!flash_.erase(at) || !flash_.write(at, image, kSeal) ||
         !flash_.read(at, check, sizeof(check)) || std::memcmp(image, check, kSeal) ||
         get32(check + kSeal) != UINT32_MAX) return false;
