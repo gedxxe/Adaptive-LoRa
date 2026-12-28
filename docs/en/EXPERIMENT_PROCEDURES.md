@@ -34,7 +34,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
 4. Capture all boards with [`capture_bench.py`](BENCH_RUNBOOK.md#save-the-results)
    and keep raw files outside Git. Leave out incomplete spans at both ends.
 5. Under `ID_920_923` wait for the airtime account after every reset.
-   Budget up to 347 s to earn a full Beacon and its reserve at 1 %. The longest Beacon spacing at this limit is 135 s. Start warm-up and workload after all boards may transmit.
+   Budget about 347 s to earn a full Beacon and its reserve at 1 %. A full Beacon needs at least 135 s between starts, and an announced span can last up to 240 s. Start warm-up and workload after all boards may transmit.
    [Pattern](BENCH_RUNBOOK.md#what-a-duty-cycle-limited-test-looks-like)
 6. Report failed and unfinished trials with the successful ones.
 
@@ -57,10 +57,10 @@ Serial lines used below. The Gateway lines `V9_BEACON_TX` with `result=sent`, `V
 
 ## P1. Compare Adaptive Mode and Rotation Mode
 
-Both modes use the same packets and the same SF rule. The Gateway image selects
-the mode. Rotation Mode gives the registered Clients one table slot in turn, up to 64 in one
+Both modes use the same packet format. The Gateway image selects the table rule, and the Client image selects
+whether to announce sample times and use open slots after its last table slot. Rotation Mode gives the registered Clients one table slot in turn, up to 64 in one
 Beacon, also to absent ones. Adaptive Mode rarely gives a slot to a silent Client and fills free
-places with older records of the live ones. One Beacon of wire v9 can hold a registry of 64, so the
+places with older records of the live ones. One Beacon of wire v9 can hold up to 64 table entries. The
 two-board test uses a registry of 128, of which most Clients do
 not exist. This shows how a mode treats absent Clients. It does not measure a
 network of 128 live ones.
@@ -73,13 +73,13 @@ that the host code chooses? The second one uses the wire-v9 Adaptive Mode replay
 
 | Item | Design |
 |---|---|
-| Factor | Mode of the Gateway image: `heltec_wifi_lora_32_V3_secure` or `heltec_rotation` |
+| Factor | Mode of both board images: `heltec_wifi_lora_32_V3_secure` or `heltec_rotation` |
 | Fixed | Commit, one generation with `clients=128`, 921.5 MHz, power, 32 B, antenna height and direction, supply. The Client makes a sample every 10 s (`interval_ms` 10,000), so its queue is full before the first Beacon. |
 | Placement | Near: 3 to 5 m in view. Far: a place where the DATA SNR is at least 10 dB lower and the Client still receives most Beacons. |
-| Length | At 1 %, allow up to about 347 s for airtime to accrue and up to 135 s per Beacon spacing. Keep 120 complete spans from one session. Exclude the first 20 from the result. |
+| Length | At 1 %, allow about 347 s for a full Beacon's initial airtime wait. A span may take up to 240 s. Keep 120 complete spans from one session. Exclude the first 20 from the result. |
 | Repeats | Four pairs of runs, two Near and two Far. Adaptive Mode goes first in pairs 1 and 4. |
 | Primary result | Table slots of the live Client for each counted Beacon, one difference for each pair |
-| Prediction (`HOST_SM`) | Record the `ONE_LIVE` results of `test_wire_v9_pair` for the same registry size and duty limit on the candidate commit. |
+| Prediction (`HOST_SM`) | Record the `ONE_LIVE` results of `test_wire_v9_pair` for the same registry size and duty limit on the candidate commit. Its `slot_share` counts table entries per Beacon. A repeating entry can contribute more than one slot to the board result. |
 | Second result | Share of the counted Beacons with at least one slot. |
 | Conformance | Every slot table of an Adaptive Mode run equals the table that the host code computes from the logged results of the spans before |
 | Stop | After four valid pairs. A run is invalid after an unplanned reset, lost log lines or a wrong setting, judged before the result is computed. Repeat it once and report both. |
@@ -90,20 +90,20 @@ that the host code chooses? The second one uses the wire-v9 Adaptive Mode replay
    [new network](BENCH_RUNBOOK.md#provision-a-new-network) with `clients` 128. Install only
    `gateway-1.bin` and `client-2.bin`, and keep the other images private. The profile needs
    `"interval_ms": 10000`, as in the runbook.
-2. Flash the Gateway with the image of the run. The Client keeps the default
-   image. Check `scheduler` and `registered_count=128` in `SCHEDULE_CONFIG`.
+2. Flash both boards with the image of the run. Check `scheduler` and `registered_count=128` in the Gateway's `SCHEDULE_CONFIG`.
 3. Press RESET on the Client. Hold RESET on the Gateway, start the capture, and release it after 5 s. The log must
    hold `V9_SESSION` with `result=started`, because the replay needs it. The first Beacon follows after 5 to 6 min at a limit of
    1 %, or after about 15 s without a duty-cycle limit.
 
    ```sh
-   python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 16800 --out "$HOME/alora-private/pair1-adaptive"
+   python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 29400 --out "$HOME/alora-private/pair1-adaptive"
    ```
 
-   The 1 % capture allows 347 s for a full Beacon's initial airtime wait, 120 spacings
-   of up to 135 s, and time for the reset and the end of the last span. Verify the Beacon count in the log.
+   The 1 % capture allows 347 s for a full Beacon's initial airtime wait, 120 spans
+   of up to 240 s and time for the reset. Verify the span count in the log.
 
 4. Compute both results from the Gateway log. Use the first 120 Beacons of one session. Check that all 120 spans are complete.
+   The last `V9_OPEN` for each Beacon must have `frame_id` equal to the Beacon's `frame_id + frames - 1`.
 
    ```sh
    python -c "import re,sys; t=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace')]; b=[i['frame_id'] for i in t if i.get('event')=='V9_BEACON_TX' and i['result']=='sent'][:120]; k=b[20:]; n=[sum(i['beacon_frame']==f and i['source_id']=='2' and int(i['slot'])<128 for i in t if i.get('event') in ('V9_DATA_RX','V9_SLOT')) for f in k]; print(len(b),'Beacons, slots per Beacon',sum(n)/len(k),'share',sum(x>0 for x in n)/len(k))" "$HOME/alora-private/pair1-adaptive/gateway.log"
@@ -156,8 +156,8 @@ deliveries, ACKs and airtime.
    a p-value below 0.25, with six the lowest is 0.031. Use 900 s of warm-up and at
    least 2700 s of observation. Extend both runs of a pair equally until the
    observation has 80 sent Beacons and six generated samples per slow Client. Every
-   Client needs an accepted sample in the warm-up. At 1 %, 80 spacings at the
-   135 s upper limit take 3 h. Use the observed Beacon count to end the run.
+   Client needs an accepted sample in the warm-up. At 1 %, 80 spans of 32 frames
+   take 5 h 20 min. Use the observed Beacon count to end the run.
 5. Export `deliveries.csv` with `node_id,period_s,sample_id,rx_s,generated_s`
    in seconds from second 0, warm-up included, and score it with `--deliveries`
    and `"case":"mixed"`. The tool calculates the mean age divided by the period
@@ -416,16 +416,22 @@ stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm
 ### Record the fault tests
 
 Procedures and limits of A1 to A8 are in
-[Operations](OPERATIONS.md#acceptance-criteria). The scorer checks numbers in the file. Check A4 manually for v9, because its numeric scorer still applies the wire-v8 outage rule. Keep the original logs and
+[Operations](OPERATIONS.md#acceptance-criteria). The scorer checks numbers in the file. Keep the original logs and
 instrument records. Measure times from the physical action, use the worst
 board and report failed and unfinished trials too.
+
+For A4, use a separate serial monitor on each board with `pio device monitor --port COMx --baud 115200 --filter time --filter log2file`.
+Keep both logs and send `health` to the Client at intervals shorter than 7.5 s. The regular capture tool sends
+`health` only at the end. To check one attempt per record with stock serial logs, use an application-workload
+Client, confirm its session and drain its queue, then queue one record with `probe` after the Gateway stops.
+Keep the Client powered and wait for `SECURE_PROBE,result=queued` before counting DATA starts.
 
 | Case | Metrics | How to get them |
 |---|---|---|
 | A1 | `watchdog_resets`, `first_hold_boot`, `initial_hold_ms`, `final_hold_ms`, `max_console_ms`, `hold_to_init_ms` | Three BOOT lines with `reset=watchdog`. Send `health` during the third hold. Console time from request to answer. Hold time from `RESTART_HOLD` to `RADIO_INIT` on the board clock. |
 | A2 | `initial_init_failures`, `initial_restart_failures`, `last_initial_restart_ms`, `degraded_states`, `degraded_probes`, `min_probe_gap_ms`, `watchdog_resets` | `RADIO_INIT` and `RADIO_RESTART` lines while the fault stays on, until at least two attempts in `RADIO_DEGRADED`. Take `last_initial_restart_ms` from `RADIO_INIT` to the third `RADIO_RESTART` on the board clock. |
 | A3 | `gateway_cuts`, `offered_records`, `missing_records`, `unexpected_records`, `duplicate_stores`, `store_errors` | Compare the list of offered measurement IDs with the stored ones over all ten cuts. `store_errors` from the Client `QUEUE` line before each reset. |
-| A4 | Observed spacing, outage, time to `LINK_LOST`, reserved DATA attempts and return to delivery | Use the last two accepted Beacons of one continuous session to find the spacing, or the full-Beacon spacing before the Client knows it. At 1 % clamp to 135 s. On the Client clock, take the larger of 60 s and three spacings since the last verified Beacon for the `LINK_LOST` threshold. Use a capture that also covers the 480 s reserved-slot window. Check each reserved attempt by record, slot and frame. No DATA starts after the reserved-slot window ends. |
+| A4 | `beacon_spacing_ms`, `last_span_frames`, `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `invalid_reserved_attempts`, `clients_without_recovery` | Use the last two verified Beacon starts in one continuous session on the Client clock for the spacing. Enter 0 if the reference is not continuous. Match the last verified Beacon to the Gateway `V9_BEACON_TX` for `frames`. Time `LINK_LOST` from the end of the last verified Beacon. Poll `health` at least every 7.5 s. The scorer allows one frame to observe the state after the [threshold](OPERATIONS.md#failure-states). Keep the outage for at least that long and capture through the end of the 480 s reserved-slot window. Count DATA attempts that violate A4 in `invalid_reserved_attempts`. Before restoring the Gateway, record whether the Client showed `LINK_LOST`. After restoring it, check for a delivery with an ACK. |
 | A5 | `registered_clients`, `turns_to_unreachable`, `wrong_unreachable_ids`, `other_client_deliveries` | Count the `V9_SLOT` lines of the removed Client and read `first_unreachable` |
 | A6 | `worst_sink_us` | Gateway `DELIVERY` line under the real load |
 | A7 | `healthy_seconds`, `history_write_delta`, `log_drop_delta`, `in_run_boots` | `status` at the start and at the end, and every BOOT line between them |

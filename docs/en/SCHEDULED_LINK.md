@@ -7,8 +7,8 @@ up to 128 registered Clients on one LoRa channel. On-air behavior is NOT MEASURE
 
 ## Wire format
 
-Time is divided into frames of 7.5 s. A *span* is the 2 to 32 frames from one Beacon
-to the next. There are two packet types.
+Time is divided into frames of 7.5 s. A *span* is the 2 to 32 frames scheduled by one Beacon.
+A pacing gap can follow the span before the next Beacon. There are two packet types.
 
 - The signed **Beacon** at SF9 opens a span. Its table has up to 64 entries, each with a registry position and
   an SF from SF7 to SF10. An entry gives one slot, or it *repeats*: one slot in every $`k`$-th frame until the span ends.
@@ -152,7 +152,8 @@ budgets. [Timing procedure](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
 The time from the end of the table part to the tail holds as many open slots at SF9 as fit, at
 most 32, aligned to the end. The last two of each frame are *reserved*: the table never takes their place,
 and each is 168 ms longer than the others. A Client that did not hear the present Beacon does not know the table. It
-may use only these two, not longer than 480 s after the last Beacon that it heard, and not if the last span had 2 frames.
+may use only these two after the last known span. This requires a confirmed session and a last span longer
+than 2 frames. The launch window must end within 480 s of the start of the last verified Beacon.
 The 168 ms cover the older time reference (48 ms) and the launch windows of two Beacons (60 ms each).
 
 A Client uses an open slot for a record if it has no table slot in the rest of the span. It sends each record at most
@@ -163,7 +164,8 @@ slot at random. Two Clients in one slot are lost.
 ### Frame grid
 
 In the same session, the Gateway sends Beacons on the 7.5 s grid after each announced span ends.
-Under a strict limit a pause can follow the span, with no slots assigned by the Gateway. The frame number
+Under a strict limit a pause can follow the span, with no slots assigned by the Gateway. A Client may
+still try a reserved slot by its last time reference. The frame number
 counts all grid points. After a restart, the Gateway waits at least 15.160 s or the airtime spacing of a
 full Beacon, whichever is longer. An old table can cover up to 240 s and can still be in use after that
 hold. A confirmed Client continues to use the old table and ignores Beacons of the new session until its
@@ -194,9 +196,10 @@ between two Beacons, not their number. [Proof](../research/README.md#bound-on-th
 Adaptive Mode is the default. Before each Beacon the Gateway builds a table for spans of 2, 3, ... 16, 18, ... 32 frames. For each it
 computes the largest table that its transmit-time limit pays for and places the slots. The search ends at the first span in which every known
 sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with a known period repeat. A table of at most 8 frames that serves all is
-taken here too. $`k`$ is that period in
-frames, rounded up, and at least the spacing that the limit of the Client needs. In all other cases it takes from the tables that it built the one with the largest $`S/F^2`$, where
-$`S`$ is the number of slots for known samples and $`F`$ the number of frames to the next Beacon. For the longest span it also tries a larger Beacon with a pause after
+taken here too. The repeat interval $`k`$ is the estimated period in frames minus 0.1 frame, rounded up,
+and at least the spacing that the limit of the Client needs. Otherwise the Gateway maximizes $`S/F^2`$.
+$`S`$ counts the slots for overdue polls, due probes and known samples before any other slots are added.
+$`F`$ is the number of frames to the next Beacon, including a pacing gap. For the longest span it also tries a larger Beacon with a pause after
 it. The order in a table is:
 
 1. Clients that waited more than 16 Beacons, longest wait first, one slot each, in all frames of the span.
@@ -212,9 +215,10 @@ Groups 3 and 5 take the first frame with room, group 4 each frame. A Client that
 transmit-time limit does not allow the slot.
 
 The index is $`I_i=\sqrt{\hat\lambda_i}\,q_i\,d_i\,(A_i^2-z_i^2)`$.
-The learned rate $`\hat\lambda_i`$ is a moving average of new record numbers per frame
-between two accepted records. After a backlog, and with random reports, it can be far
-above the report rate until later records lower it.
+The learned rate $`\hat\lambda_i`$ uses the difference between two accepted record numbers from one stream
+and the elapsed frames between their next-sample announcements. Without both announcements it uses the
+frames between the receptions. The first estimate from two announcements sets the rate. Later estimates
+update it with weight 0.25. A backlog or random reports can temporarily make the estimate too high.
 The probability $`q_i`$ is 0 or 1 with a known hint, and
 $`1-e^{-\hat\lambda_i(k-p_i)}`$ otherwise. Here $`k`$ is the current frame,
 $`p_i`$ the last poll, $`d_i`$ the delivery estimate, $`A_i`$ the number of frames since
@@ -223,7 +227,8 @@ The period of a Client is learned from the distance of two announcements and the
 
 Rotation Mode takes consecutive entries in registry order and resumes at
 the next entry on the next sent Beacon. Its span is the one that a full Beacon needs under the limit, at most 16 frames. Both modes use the same wire. In Rotation
-Mode a Client with a table slot anywhere in the span uses no open slot, and a loss always counts 0.10 dB.
+Mode a Client with a table slot anywhere in the span uses no open slot. A Rotation Client sends no
+next-sample hint. A qualifying loss always counts 0.10 dB.
 
 ## Adaptation and recovery
 

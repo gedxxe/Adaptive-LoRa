@@ -24,7 +24,7 @@ measurement on boards or in the field.
 
 | Type of evidence | What exists for this release |
 |---|---|
-| `ANALYTICAL` | Frame capacity, bound on the wait for a slot, Beacon spacing and the wait after a reset under a duty limit. [Protocol](SCHEDULED_LINK.md#frame-capacity) |
+| `ANALYTICAL` | Frame capacity, bound on the wait for a slot or an open reception, Beacon spacing and the wait after a reset under a duty limit. [Protocol](SCHEDULED_LINK.md#frame-capacity) |
 | `MODEL` | Both modes against other access methods over a modeled channel. [Research report](../research/README.md) |
 | `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. `test_virtual_bench` runs the complete firmware runtime of a Gateway and several Clients, each with its own clock. `tools/compare_bench_model.py` compares it with the engine of the study (ADR-117). The [log of one live Client](../../logs/test/iteration-089-one-live-client.log) is for wire v8 and names no commit and no exit code. It was added in `909204b`. |
 | `BENCH` | None. On earlier wire-v7 images both roles loaded their credentials, and the Gateway signed in 121.595 ms and 121.653 ms (ERR-075). |
@@ -104,11 +104,11 @@ test covers. Numbers that are missing belonged to earlier wire versions.
 | R40 | A boot number is stored before the first DATA that uses it and is never used twice | `secure_link.cpp` | `power_loss_after_counter_write_before_tx`, `incarnation_rollover_and_exhaustion`, `new_counter_leaves_room_for_half_a_million_resets` | Power cuts on flash (B11) |
 | R43 | A stuck or biased entropy source keeps the radio off | `secure_crypto.cpp` | `stuck_or_biased_entropy_keeps_the_radio_off` | The board's source |
 | R44 | Every parser refuses or round-trips hostile input | Codec, record, console and credential loaders | `test_fuzz`, `test_beacon_frame_v9`, `tools/ci/fuzz/` | |
-| R45 | In Adaptive Mode each of 128 Clients gets a slot within 38 sent Beacons at 1 % and within 35 without a limit | `span_schedule.h` | `firmware_follows_the_model_rule_and_the_bound_over_many_frames`, `one_live_client_among_many_gets_more_slots_in_adaptive_mode` | B14. `test_schedule_replay` checks Adaptive Mode tables from v9 Gateway logs. |
+| R45 | In Adaptive Mode at a 32 B ceiling each of 128 Clients gets a slot, or is received in an open slot, within 38 sent Beacons at 1 % and within 35 without a limit | `span_schedule.h` | `firmware_follows_the_model_rule_and_the_bound_over_many_frames`, `one_live_client_among_many_gets_more_slots_in_adaptive_mode` | B14. `test_schedule_replay` checks Adaptive Mode tables from v9 Gateway logs. |
 | R47 | Policy comparisons are planned before the run, paired by seed and reproducible | `tools/v9_study.py`, `tools/v8_study.py`, `tools/experiments/` | `test_v9_study.py`, `test_v8_tables.py`, `test_experiment_*.py` | |
 | R48 | Pull requests run builds, tests, sanitizers, fuzzing and scans | `.github/workflows/`, `tools/ci/` | `test_ci_tools.py` | Merge rules need the owner. [CI](CI.md#owner-settings) |
 | R49 | A new boot is confirmed by the echo of the tag of its own DATA. Until then the Client spaces its DATA out. | `secure_link.cpp`, `multiclient_link.cpp` | `simultaneous_new_boots_wait_for_omitted_echoes`, `data_to_an_unconfirmed_session_backs_off` | B12 |
-| R50 | Under a duty limit the Gateway takes the shortest span that the limit pays for | `span_schedule.h`, `multiclient_link.cpp` | `no_limit_uses_the_shortest_span`, `test_model_span_frame.py` | B1 |
+| R50 | The Gateway compares spans that fit the airtime budget. A complete table of up to 8 frames takes priority. Otherwise the Gateway scores slots against the squared time to the next Beacon. | `span_schedule.h`, `multiclient_link.cpp` | `no_limit_uses_the_shortest_span`, `test_model_span_frame.py` | B1 |
 
 ## Failure modes
 

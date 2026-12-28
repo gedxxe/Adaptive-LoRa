@@ -124,8 +124,8 @@ Access policies:
 | `FIXED_TDMA` | inspired | Wire v8 free-running calendar with paced sync Beacons and unacknowledged DATA, sent once or with `fixed_repeats`. Requires a fixed SF policy. |
 | `ADAPTIVE` | production | Wire v8 demand-based ordering using next-sample hints, estimated age gain and a poll revisit bound |
 
-Use `frame_format=v8`, ADAPTIVE and the SF policy OUTER_LOOP to model the
-default mode. Use ROTATION with the same format and SF policy for Rotation Mode.
+Use `frame_format=v8`, `ADAPTIVE` and the SF policy `OUTER_LOOP` for the wire-v8
+Adaptive reference. Use `ROTATION` with the same format and SF policy for the wire-v8 Rotation reference.
 Other access policies are model comparisons. The earlier-format baseline
 still runs when `frame_format=handshake` is selected by a plan or by default.
 The `production` labels are engine metadata and also mark policies taken
@@ -136,10 +136,13 @@ The Beacon carries the previous ACK and echoes tags for unconfirmed DATA.
 The frame grid is 15 s. The engine compiles the calendar and the selection
 rule from the firmware headers, and it knows a record's age only from its
 reception, as the Gateway does.
-[Firmware calendar](../../../docs/en/SCHEDULED_LINK.md#schedule-timing)
 Rotation with fixed link SF serves as the fixed schedule with ACKs.
 
-Wire v9 uses the adaptive access rule and a 7.5 s grid. A Beacon may cover
+Use `frame_format=v9`, `ADAPTIVE` and `OUTER_LOOP` for the current Adaptive rule.
+The engine accepts only the adaptive access rule in v9. The firmware's v9 Rotation Mode is exercised on the host.
+[Firmware calendar](../../../docs/en/SCHEDULED_LINK.md#schedule-timing)
+
+Wire v9 uses a 7.5 s grid. A Beacon may cover
 multiple frames, followed by idle frames if the Gateway needs more airtime
 credit. Two open slots at the end of a scheduled frame have additional room
 for Clients using an older Beacon timestamp. The v9 age study compares the

@@ -195,7 +195,7 @@ through the [payload interface](../en/SCHEDULED_LINK.md#integration).
 | Registry, position | The Client IDs that a Gateway serves, at most 128; the index of a Client in that list |
 | Roster | The table of one Beacon. A Client can be in it several times, once for each frame. |
 | Poll | One table slot of a given Client that the Gateway listened to. The SF policy counts polls, not seconds. |
-| Poll gap, delivery gap | Sent Beacons between two polls of a Client; time between two of its accepted DATA |
+| Poll gap, delivery gap | Frames between two polls of a Client; time between two of its accepted DATA |
 | Sweep | One pass of Rotation Mode over the whole registry |
 | Session, floor | One Gateway start to the next, with an increasing saved number; the highest number that a Client has confirmed |
 | Tag echo | Previous DATA slot and part of its tag in the Beacon, needed for an ACK of an unconfirmed boot. |

@@ -61,6 +61,10 @@ RELIABILITY_LIMITS = {
     "A8": {"induced_brownouts": (3, None), "uncounted_brownouts": (0, 0),
            "first_hold_boot": (3, 3), "recovered_boards": (1, None), "unrecovered_boards": (0, 0)},
 }
+SPAN_A4_LIMITS = {"beacon_spacing_ms": (0, None), "last_span_frames": (span.MIN_FRAMES, span.MAX_FRAMES),
+                  "outage_ms": (0, None), "latest_client_link_lost_ms": (0, None),
+                  "clients_without_link_lost": (0, 0), "invalid_reserved_attempts": (0, 0),
+                  "clients_without_recovery": (0, 0)}
 APP_FIELDS = {"event", "source_id", "boot_id", "frame_id", "bytes"}
 EVENT_FIELDS = {"uptime_us", "role", "network_id", "node_id", "event", "source_id", "destination_id", "sequence",
                 "boot_id", "frame_id", "config_version", "schedule_version", "sf", "bw_khz", "freq_mhz",
@@ -972,21 +976,39 @@ def a4_limits(limits, spacing_ms):
     return limits | {"outage_ms": (latest, None), "latest_client_link_lost_ms": (0, latest)}
 
 
-def reliability_checks(path):
+def span_a4_limits(observed, profile_name):
+    period_ms = span.FRAME_US // 1000
+    air = span.airtime_us(span.PACKET_LIMIT, span.Phy(sf=span.BEACON_SF))
+    rules = access_rules(profile_name, True)
+    full_spacing = max(span.MIN_FRAMES, *(span_spacing(air, rule) for rule in rules)) * period_ms
+    observed_spacing = observed["beacon_spacing_ms"] or full_spacing
+    last_span_ms = observed["last_span_frames"] * period_ms
+    threshold_ms = max(60_000, 3 * min(observed_spacing, full_spacing), 3 * last_span_ms)
+    # The operator polls health once per frame or faster.
+    latest_ms = threshold_ms + period_ms
+    return SPAN_A4_LIMITS | {"outage_ms": (latest_ms, None),
+                             "latest_client_link_lost_ms": (threshold_ms, latest_ms)}
+
+
+def reliability_checks(path, *, wire=8, profile=None):
+    limits_by_case = RELIABILITY_LIMITS if wire == 8 else RELIABILITY_LIMITS | {"A4": SPAN_A4_LIMITS}
     observed = defaultdict(dict)
     if path is not None:
         for row in read_csv(path, RELIABILITY_COLUMNS):
             case, metric = row["case"], row["metric"]
-            require(case in RELIABILITY_LIMITS and metric in RELIABILITY_LIMITS[case]
+            require(case in limits_by_case and metric in limits_by_case[case]
                     and metric not in observed[case], "unknown or repeated Operations evidence field")
             observed[case][metric] = nonnegative(row["value"])
-    for case, limits in RELIABILITY_LIMITS.items():
+    for case, limits in limits_by_case.items():
         name = "operations_" + case
         if case not in observed:
             yield missing(name, "dedicated fault fixture evidence absent")
             continue
         if case == "A4" and "beacon_spacing_ms" in observed[case]:
-            limits = a4_limits(limits, observed[case]["beacon_spacing_ms"])
+            if wire == 8:
+                limits = a4_limits(limits, observed[case]["beacon_spacing_ms"])
+            elif "last_span_frames" in observed[case]:
+                limits = span_a4_limits(observed[case], profile)
         failures = []
         for metric, (minimum, maximum) in limits.items():
             value = observed[case].get(metric)
@@ -1061,7 +1083,7 @@ def evaluate(directory, joined_path, timing_path=None, instrument_path=None, rel
     if wire == 9:
         results.extend(span_results(logs, computed_join, nodes, meta, timing_path, timebase_path))
         results.extend(instruments(instrument_path, names, profile, logs if meta["evidence"] == "PHYSICAL" else None))
-        results.extend(reliability_checks(reliability_path))
+        results.extend(reliability_checks(reliability_path, wire=wire, profile=meta["rf_profile"]))
         results.append(age_check(age_path, nodes, meta))
         return meta["evidence"], results
     frames, beacons, apps, orphan = gateway_frames(logs["gateway"])
