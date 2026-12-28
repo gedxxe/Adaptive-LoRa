@@ -21,14 +21,14 @@ watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-
 2. Check the label for the 902–928 MHz variant and check that the antenna
    sits firmly on its U.FL connector. The supplied dipoles have about 3 dBi
    nominal gain. The gain is not measured.
-3. Power each board from one USB port or USB supply rated for at least
-   500 mA at 5 V. Do not connect a battery or a second supply.
-4. Keep the boards at least 2 m apart and start at −9 dBm, the lowest
-   setting. Never connect the antenna ports of two boards with a cable.
-5. Confirm that you may transmit at the site: frequency, power and airtime.
+3. Confirm that you may transmit at the site: frequency, power and airtime.
    The Indonesian technical standard names a band filter on a 920–923 MHz
    Gateway, and the firmware and tools do not check for one.
    [RF profiles](RF_PROFILES.md#profiles)
+4. Keep the boards at least 2 m apart and start at −9 dBm, the lowest
+   setting. Never connect the antenna ports of two boards with a cable.
+5. Power each board from one USB port or USB supply rated for at least
+   500 mA at 5 V. Do not connect a battery or a second supply.
 
 ## Prepare the computer
 
@@ -657,7 +657,7 @@ profile without a duty-cycle limit can start with a 120 s capture. Extend it if 
 | Settings | Same network, frequency, power, payload limit and generation, schema 3, `log_dropped=0` |
 | Delivery | Every received DATA was accepted by the application and acknowledged to the Client. The first one after a start may need a second attempt. If the Client did not receive the Beacon with the ACK, or was reset before it, it sends the record again. The repeat must be acknowledged and must not reach the application a second time. The share of slots with DATA is reported and not judged. |
 | Duplicates | 0 repeated `APP_PAYLOAD` for one session, frame, Client and Client boot |
-| Slot gap | Adaptive Mode: a Client gets a slot, or is received in an open slot, within 38 sent Beacons at 1 % and 35 without a limit. [Bound](SCHEDULED_LINK.md#slot-selection) In Rotation Mode the order is that of the registry. |
+| Slot gap | Adaptive Mode at 32 B: a Client gets a slot, or is received in an open slot, within 38 sent Beacons at 1 % and 35 without a limit. In Rotation Mode the order is that of the registry. [Bound](SCHEDULED_LINK.md#frame-capacity) |
 | Serial schedule and probes | No reported timing faults, a valid span calendar and Beacon spacing. On common-clock probes the launch spread is below 60 ms. |
 | Airtime | Calculated airtime at most 36.000 s in any 3600 s for `ID_920_923`. After a logged BOOT the first packet waits until its airtime plus 2 s is earned: 287 s for a Beacon with one slot, 233 s for DATA of 32 B at SF7 (ANALYTICAL). |
 | Reset | All points of the list below |
