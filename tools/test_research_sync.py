@@ -93,7 +93,10 @@ class ResearchSyncTest(unittest.TestCase):
         self.assertIn("if(repeat&&(table.complete||!rules_.repeat))break;", self.span)
 
     def test_order_of_the_groups(self):
-        self.assertIn("if(score_[p].tier==3)order_[n++]=uint8_t(p);", self.span)
+        self.assertIn("first_[p]=tier==3?kOverdue:", self.span)
+        known = self.span[self.span.index("boolknown("):]
+        steps = [known.index(text) for text in ("if(due_[p]==kOverdue)", "order_[n++]=uint8_t(p);", "sort(n);", "placeFirst(table,order_[i])")]
+        self.assertEqual(sorted(steps), steps)
         self.assertIn("for$i$with$w_i>W$byfalling$w_i$", self.figure.replace(r"\For", "for"))
         self.assertIn("waitedmorethan$`W`$Beacons", self.page)
         calls = [self.span.index(f"{name}(table") for name in ("others", "older", "probe")]
