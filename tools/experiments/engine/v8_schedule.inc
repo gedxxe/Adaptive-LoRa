@@ -366,7 +366,7 @@ private:
         const double gridStart = packet.start - seconds(offsetUs);
         if (node.stats.diagnoseV9)
             node.stats.v9.beacon(e_.measure, packet.start, decoded,
-                e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS, phy::maxDataSf));
+                e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS, phy::maxDataSf), sf);
         if (node.lastReset > packet.start || node.radioStop(packet.start) <= packet.end ||
             (!decoded && !e_.s.v9BeaconOracle)) return false;
         const auto session = e_.gatewayRestarts + 1;
@@ -501,6 +501,7 @@ private:
             if (slot < ss::kSlots) ++d.tableTx;
             else {
                 ++d.openTx;
+                d.fastOpenTx += entry.sf == kBaseSf;
                 if (!span_.frames) ++d.openWithoutTable;
                 else if (collision_) ++d.openCollisions;
             }

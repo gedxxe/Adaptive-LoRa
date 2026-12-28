@@ -1169,6 +1169,7 @@ int mainCommand(int argc, char** argv) {
     if (scenario.v8FixedGated && access.id != Access::FIXED_TDMA)
         invalid("v8_fixed_gated", "requires FIXED_TDMA");
     if (scenario.wireV9 && access.id != Access::ADAPTIVE) invalid("frame_format", "v9 requires ADAPTIVE");
+    if (scenario.v9RescueBeacon && !sf.outerLoop) invalid("v9_rescue_beacon", "requires OUTER_LOOP");
     if (scenario.fixedWeight && access.id != Access::FIXED_TDMA) invalid("fixed_weight", "requires FIXED_TDMA");
     if (scenario.fixedPhase && (access.id != Access::FIXED_TDMA || scenario.traffic != Traffic::PERIODIC || scenario.fixedWeight ||
                                 scenario.v8FixedGated))
@@ -1259,7 +1260,7 @@ int mainCommand(int argc, char** argv) {
             "client,period_s,start_snr,source_age_norm,reset_age_norm,delay_s,updates,"
             "beacons,misses,sf10_misses,beacon_time_s,miss_time_s,polls,unheard_polls,empty_polls,table_tx,"
             "open_tx,open_collisions,open_without_table,open_rx,"
-            "pre_tx_age_norm,after_open_collision_age_norm,after_other_tx_age_norm");
+            "pre_tx_age_norm,after_open_collision_age_norm,after_other_tx_age_norm,sf10_beacons,fast_open_tx");
         for (uint16_t p = 0; p < scenario.clients; ++p) {
             auto& node = env.nodes[p];
             auto& d = node.stats.v9;
@@ -1273,7 +1274,8 @@ int mainCommand(int argc, char** argv) {
                 .put(d.beacons).put(d.misses).put(d.sf10Misses).put(d.beaconTime).put(d.missTime)
                 .put(d.polls).put(d.unheardPolls).put(d.emptyPolls).put(d.tableTx)
                 .put(d.openTx).put(d.openCollisions).put(d.openWithoutTable).put(d.openRx)
-                .put(gap.beforeTx / norm).put(gap.afterOpenCollision / norm).put(gap.afterOtherTx / norm).finish();
+                .put(gap.beforeTx / norm).put(gap.afterOpenCollision / norm).put(gap.afterOtherTx / norm)
+                .put(d.sf10Beacons).put(d.fastOpenTx).finish();
         }
         diagnostic.finish();
     }

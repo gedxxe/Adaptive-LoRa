@@ -118,9 +118,9 @@ struct Absence {
 struct V9Diagnostics {
     double newestGenerated = 0, sourceArea = 0, acceptedAt = 0, resetArea = 0;
     double beaconAt = 0, beaconTime = 0, missTime = 0;
-    uint64_t beacons = 0, misses = 0, sf10Misses = 0;
+    uint64_t beacons = 0, misses = 0, sf10Misses = 0, sf10Beacons = 0;
     uint64_t polls = 0, unheardPolls = 0, emptyPolls = 0, tableTx = 0;
-    uint64_t openTx = 0, openCollisions = 0, openWithoutTable = 0, openRx = 0;
+    uint64_t openTx = 0, openCollisions = 0, openWithoutTable = 0, openRx = 0, fastOpenTx = 0;
     Moments deliveredDelay;
     struct Attempt { double taken, at; bool openCollision; };
     struct Delivery { double taken, at; };
@@ -169,12 +169,13 @@ struct V9Diagnostics {
 
     bool lastMissed = false;
 
-    void beacon(const Measure& measure, double at, bool decoded, bool decodedSf10) {
+    void beacon(const Measure& measure, double at, bool decoded, bool decodedSf10, uint8_t sf) {
         advanceBeacon(measure, at);
         if (measure.contains(at)) {
             ++beacons;
             misses += !decoded;
             sf10Misses += !decodedSf10;
+            sf10Beacons += sf == phy::maxDataSf;
         }
         lastMissed = !decoded;
     }
