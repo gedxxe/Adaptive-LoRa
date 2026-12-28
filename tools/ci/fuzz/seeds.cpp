@@ -109,10 +109,10 @@ int main(int argc, char** argv) {
         const auto& packet = envelope.packets[i];
         ok &= save(dir + "/span_data/" + packet.name, packet.bytes, packet.length);
     }
-    namespace v9 = beacon_frame::v9;
-    v9::Beacon span;
+    namespace v10 = beacon_frame::v10;
+    v10::Beacon span;
     uint8_t body[kRadioPacketLimit];
-    auto size = v9::encode(span, body, sizeof(body));
+    auto size = v10::encode(span, body, sizeof(body));
     ok &= size && save(dir + "/span_beacon/empty", body, size);
     span.frames = 32;
     span.ceiling = 64;
@@ -122,14 +122,14 @@ int main(int argc, char** argv) {
         span.every[i] = 1;
     }
     span.ackBack = 32;
-    span.m = v9::kMaxSlots;
-    span.bitmap.set(v9::kMaxSlots - 1);
+    span.m = v10::kMaxSlots;
+    span.bitmap.set(v10::kMaxSlots - 1);
     span.o = 1;
     span.open[0] = {127, 31};
     span.e = 2;
-    span.echoes[0].slot = v9::kMaxSlots - 1;
-    span.echoes[1].slot = v9::kMaxSlots;
-    size = v9::encode(span, body, sizeof(body));
+    span.echoes[0].slot = v10::kMaxSlots - 1;
+    span.echoes[1].slot = v10::kMaxSlots;
+    size = v10::encode(span, body, sizeof(body));
     ok &= size && save(dir + "/span_beacon/repeats-and-feedback", body, size);
 
     const fuzz::CredentialFixture clientKeys(client, 2);
