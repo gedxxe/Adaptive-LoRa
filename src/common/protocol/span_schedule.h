@@ -7,8 +7,8 @@
 // Wire v9: one Beacon gives the slots of a span, the frames until the next Beacon. A frame is 7.5 s and a
 // span has 2 to 32 of them. An entry of the table gives one slot, or a slot in every k-th frame until the span
 // ends, so a Client with a known period costs one entry for all its samples. The Gateway takes the table with the
-// most slots for the square of its span. The firmware and the experiment engine compile this file
-// (docs/research/README.md#5-adaptive-schedule).
+// most slots for the square of its span, unless one of at most 8 frames serves every known sample. The firmware
+// and the experiment engine compile this file (docs/research/README.md#5-adaptive-schedule).
 namespace adaptive_lora::span_schedule {
 namespace ds = demand_schedule;
 namespace bf = beacon_frame;
