@@ -41,6 +41,7 @@ constexpr uint32_t reservedSlotUs(uint8_t ceiling) {
 
 struct Feedback {
     uint8_t slots = 0, open = 0, echoes = 0;  // Slots of the last table, open receptions, tag echoes.
+    uint16_t extra = 0;                       // Bits of the lease prototype.
 };
 
 // Bits: n 7, frames 5, ceiling 6, ackBack 8, slots of the last table 8, open receptions 5, echoes 3, repeats 1. An entry
@@ -50,7 +51,7 @@ struct Feedback {
 constexpr unsigned tableBits(unsigned n, unsigned repeats) { return 10 * n + (repeats ? n + 5 * repeats : 0); }
 constexpr size_t beaconBytes(unsigned bits, unsigned frames, Feedback back) {
     const unsigned open = back.open ? 8 * back.open + kMaxFrames : 0;
-    return bf::kBeaconOverhead + (43 + frames + bits + back.slots + open + 7) / 8 + (1 + bf::kTagEchoBytes) * back.echoes;
+    return bf::kBeaconOverhead + (43 + frames + bits + back.slots + open + back.extra + 7) / 8 + (1 + bf::kTagEchoBytes) * back.echoes;
 }
 constexpr uint32_t beaconAir(unsigned bits, unsigned frames, Feedback back) {
     return multiclient::airAtSf(beaconBytes(bits, frames, back), multiclient::kControlSf);
@@ -97,10 +98,20 @@ void forEachSlot(const Table& table, Use use) {
             if (hasSlot(table.entries[i].offset, table.entries[i].every, f)) use(table.entries[i], f);
 }
 enum class Order : uint8_t { INDEX, REQUEST };  // REQUEST is a reference: known samples by time, then the others in turn.
+// Leases that hold in the next span (prototype of the model, no firmware sends it).
+struct Standing {
+    static constexpr int16_t kNone = 1000;
+    uint32_t usedUs[kMaxFrames]{};                   // Time that leased places take in each frame.
+    uint32_t uses[multiclient::kPopulationLimit]{};  // Bit f: a leased place of this Client in frame f.
+    bool active[multiclient::kPopulationLimit]{};
+    int16_t need[multiclient::kPopulationLimit]{};   // One more slot is wanted from this frame on, kNone if not,
+    int16_t until[multiclient::kPopulationLimit]{};  // and up to this one.
+};
 struct Rules {
     uint8_t minFrames = kMinFrames, maxFrames = kMaxFrames;
     Order order = Order::INDEX;
     bool repeat = true;
+    const Standing* standing = nullptr;
     bool freeKnown = false;  // Oracle of the model: an entry for an announced sample costs no bits.
 };
 
@@ -173,6 +184,10 @@ private:
         std::fill(std::begin(used_), std::end(used_), 0);
         std::fill(std::begin(number_), std::end(number_), 0);
         std::fill(std::begin(has_), std::end(has_), 0);
+        if (rules_.standing) {
+            std::copy(std::begin(rules_.standing->usedUs), std::end(rules_.standing->usedUs), std::begin(used_));
+            std::copy(std::begin(rules_.standing->uses), std::end(rules_.standing->uses), std::begin(has_));
+        }
         return true;
     }
 
@@ -212,7 +227,7 @@ private:
     }
     // In a table with repeats a Client whose period is known gets a slot after each of its samples.
     bool place(Table& table, uint8_t offset, uint8_t p) {
-        if (repeat_ && announced(p)) {
+        if (repeat_ && announced(p) && !leased(p)) {
             const auto every = std::max<uint32_t>(uint32_t(std::ceil(cycle(p) - 0.1f)), spacing_[dataSf_[p] - phy::dataSf]);
             if (offset + every < table.frames && put(table, offset, p, uint8_t(every))) return true;
         }
@@ -234,6 +249,7 @@ private:
             score_[p] = priority(p, 0);
             due_[p] = score_[p].tier == 2 ? 0 : score_[p].tier < 2 && announced(p)
                 ? int16_t(std::clamp<int32_t>(int32_t(c.nextDue - frame_), -kNever, kNever)) : kNever;
+            if (leased(p)) due_[p] = rules_.standing->need[p];
             if (score_[p].tier == 3) order_[n++] = uint8_t(p);
         }
         sort(n);
@@ -243,9 +259,9 @@ private:
         for (uint8_t f = 0; f < frames; ++f) {
             n = 0;
             for (uint16_t p = 0; p < count_; ++p) {
-                if (due_[p] > f) continue;
+                if (due_[p] > f || (leased(p) && rules_.standing->until[p] < f)) continue;
                 score_[p] = priority(p, f);
-                if (has_[p]) score_[p] = {score_[p].waited, 1, std::sqrt(clients_[p].rate) * (clients_[p].delivery / 255.0f)};
+                if (rules_.standing ? has_[p] & ~rules_.standing->uses[p] : has_[p]) score_[p] = {score_[p].waited, 1, std::sqrt(clients_[p].rate) * (clients_[p].delivery / 255.0f)};
                 if (rules_.order == Order::REQUEST && score_[p].tier == 1) score_[p].index = float(2 * kNever - due_[p]);
                 order_[n++] = uint8_t(p);
             }
@@ -258,6 +274,7 @@ private:
         table.complete = !left && !late;
         return true;
     }
+    bool leased(uint16_t p) const { return rules_.standing && rules_.standing->active[p]; }
     bool announced(uint16_t p) const { return useHint_ && clients_[p].knownDue() && !clients_[p].silent(); }
 
     float cycle(uint16_t p) const { return std::clamp(1 / std::max(clients_[p].rate, 1e-4f), 1.0f, float(kNever)); }
@@ -265,7 +282,7 @@ private:
     // A Client sends its newest sample, so after a slot only a later sample needs one more. An overdue sample keeps its phase.
     void served(const Slot& slot, uint8_t frames) {
         const auto p = slot.position;
-        if (!announced(p)) {
+        if (!announced(p) || leased(p)) {
             due_[p] = kNever;
             return;
         }
@@ -279,7 +296,7 @@ private:
     void others(Table& table) {
         uint16_t n = 0;
         for (uint16_t p = 0; p < count_; ++p) {
-            if (has_[p] || (useHint_ && clients_[p].knownDue())) continue;
+            if (has_[p] || leased(p) || (useHint_ && clients_[p].knownDue())) continue;
             score_[p] = priority(p, 0);
             if (rules_.order == Order::REQUEST && score_[p].tier == 1) score_[p].index = 1;
             if (score_[p].tier) order_[n++] = uint8_t(p);

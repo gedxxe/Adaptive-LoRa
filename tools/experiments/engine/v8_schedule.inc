@@ -46,12 +46,13 @@ public:
 
 private:
     static constexpr unsigned kOpenLists = ss::kOpenAcks + 1;  // The last one stands for DATA without an ACK.
-    using Bits = std::bitset<ss::kSlots + kOpenLists>;
+    static constexpr unsigned kLeaseBase = ss::kSlots + kOpenLists, kLeaseUses = 384;  // Feedback places of leased slots.
+    using Bits = std::bitset<kLeaseBase + kLeaseUses>;
     static Bits bit(unsigned slot) { return Bits{}.set(slot); }
     struct Attempt {
         uint64_t tag = 0, serial = 0;
         uint32_t frame = 0;
-        uint8_t slot = 0;
+        uint16_t slot = 0;
         bool valid = false;
     };
     struct Client {
@@ -106,8 +107,9 @@ private:
         uint32_t frame = 0;
         Bits bits, needsEcho;
         uint8_t count = 0, open = 0;  // Slots of the table, and DATA received in the open part.
-        std::array<uint8_t, ss::kSlots + kOpenLists> positions{};
-        std::array<uint64_t, ss::kSlots + kOpenLists> tags{};
+        uint16_t leased = 0;
+        std::array<uint8_t, kLeaseBase + kLeaseUses> positions{};
+        std::array<uint64_t, kLeaseBase + kLeaseUses> tags{};
     };
     struct SpanSlot {
         bf::Entry entry{};
@@ -121,7 +123,7 @@ private:
         uint32_t frame = 0, air = 0;
         uint8_t frames = 0, echoes = 0;
         bool complete = false;  // Every announced sample and every due turn has a slot.
-        double start = 0;
+        double start = 0, hole = 0;  // hole: time that leases take before the reserved open slots.
     };
     struct Group {
         std::array<bf::Entry, bf::kMaxSlots> slots{};
@@ -150,6 +152,7 @@ private:
         fixedGroups_.clear();
         span_ = {};
         sent_ = {};
+        leases_ = {};
         if (fixed_ && feasible(e_.s, e_.sf, access_, e_.seed)) {
             if (e_.s.fixedPhase) phaseCalendar();
             else if (e_.s.fixedWeight) weightedCalendar();
@@ -428,7 +431,7 @@ private:
         return rest == 1 || e_.s.traffic != Traffic::PERIODIC || at + double(rest - 1) * frameS_ <= node.source.next();
     }
 
-    void data(uint32_t lattice, uint32_t frame, const bf::Entry& entry, uint8_t slot, double start, double clockOffset, bool hears,
+    void data(uint32_t lattice, uint32_t frame, const bf::Entry& entry, uint16_t slot, double start, double clockOffset, bool hears,
               double& radioFree, FrameStats& fs) {
         const auto p = entry.position;
         auto& node = e_.nodes[p];
@@ -508,6 +511,7 @@ private:
         if (peer.boot != client.boot) {
             peer.lastEcho = 0;
             peer.boot = client.boot;
+            leases_[p] = {};  // A new boot has no lease, so all its places are free.
         }
         uint8_t next = ds::kNoHint;
         if (e_.s.v8Hint) {
@@ -531,6 +535,7 @@ private:
             applyAdrReceipt(adr, frame);  // Valid DATA at the assigned SF confirms the SF.
             reviewAdr(adr, e_.sf.rule, entry.sf, peer.opportunity, {AdrOutcome::OK_FIRST, kAdrMissingSnr, float(snr)});
         }
+        if (leasing()) leaseHeard(p, frame, slot);
         freshness_[p].request();
         const bool hasRecord = sample.bytes >= kRecordHeaderBytes;
         const auto record = uint16_t(sample.number);
@@ -548,7 +553,10 @@ private:
         // The Gateway knows when it received a record, not when the application made it.
         const bool sameStream = hasRecord && peer.rateStream == sample.stream;
         if (!e_.s.newestFirst || !sameStream || uint16_t(record - demand_[p].record) < 0x8000)
+        {
             ds::sample(demand_[p], frame, record, sameStream, e_.s.wireV9);
+            if (leasing()) learnPeriod(p, record, sameStream, next);
+        }
         peer.rateStream = hasRecord ? sample.stream : 0;
         freshness_[p].delivery(frame);
         // Only measurement uses the source's identity across Gateway
@@ -598,20 +606,27 @@ private:
             if (!std::exchange(echoed[feedback_.positions[i]], true)) echo[echoes++] = i;
         }
         const auto waiting = std::min<unsigned>(ss::echoLimit(demand_.data(), count, uint16_t(turn_ + 1)), echoes);
-        const ss::Feedback back{prior, feedback_.open, uint8_t(waiting)};
+        ss::Feedback back{prior, feedback_.open, uint8_t(waiting)};
         ++turn_;
         Span next;
+        LeasePlan plan;
+        auto rules = e_.s.v9Rules;
+        if (leasing()) {
+            planLeases(plan, frame, back);
+            rules.standing = &plan.standing;
+        }
         {
             const auto sf = [&](uint8_t p) { return dataSf(p); };
             const auto rest = [&](uint8_t dataSf) { return clientSpacing(bf::dataAir(e_.s.ceiling, dataSf)); };
             const auto backlog = [&](uint8_t p) { return peers_[p].backlog; };
             const auto gap = [&](uint32_t air) { return spacing(air); };
             ss::Table table;
-            ss::Builder(demand_.data(), sent_.data(), count, e_.s.ceiling, e_.s.v8Hint, sf, rest, backlog, gap, e_.s.v9Rules)
+            ss::Builder(demand_.data(), sent_.data(), count, e_.s.ceiling, e_.s.v8Hint, sf, rest, backlog, gap, rules)
                 .build(table, frame, uint16_t(turn_), back);
             next.frame = frame;
             next.frames = table.frames;
-            next.echoes = uint8_t(waiting);
+            next.echoes = back.echoes;
+            next.hole = plan.hole;
             next.complete = table.complete;
             ss::forEachSlot(table, [&](const ss::Slot& x, uint8_t f) {
                 next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, f, x.spare});
@@ -627,10 +642,11 @@ private:
             return;
         }
         next.start = packet.start;
+        if (leasing()) leases_ = plan.leases;
         std::stable_sort(echo.begin(), echo.begin() + echoes, [&](uint8_t a, uint8_t b) {
             return peers_[feedback_.positions[a]].lastEcho < peers_[feedback_.positions[b]].lastEcho;
         });
-        echoes = std::min<unsigned>(echoes, unsigned(waiting));
+        echoes = std::min<unsigned>(echoes, back.echoes);
         for (unsigned i = 0; i < echoes; ++i) peers_[feedback_.positions[echo[i]]].lastEcho = frame;
         for (uint16_t p = 0; p < count; ++p) {
             auto& client = clients_[p];
@@ -640,7 +656,8 @@ private:
             auto& node = e_.nodes[p];
             bool opened = false, openAccepted = false;
             for (const auto& attempt : client.span) {
-                opened = opened || attempt.slot >= ss::kSlots;
+                const bool open = attempt.slot >= ss::kSlots && attempt.slot < kLeaseBase;
+                opened = opened || open;
                 if (feedback_.tags[attempt.slot] != attempt.tag || !feedback_.bits[attempt.slot]) continue;
                 for (unsigned i = 0; i < echoes && !client.confirmed; ++i) {
                     if (echo[i] != attempt.slot) continue;
@@ -649,12 +666,14 @@ private:
                     client.hold[0] = client.hold[1] = {};
                 }
                 if (client.confirmed && attempt.serial) node.finish(attempt.serial);
-                openAccepted = openAccepted || (client.confirmed && attempt.slot >= ss::kSlots);
+                openAccepted = openAccepted || (client.confirmed && open);
             }
             if (openAccepted) client.openTries = 0;
             else if (opened && client.openTries < 3) ++client.openTries;
             client.openSerial = 0;
             client.span.clear();
+            for (const auto& grant : plan.grants)
+                if (grant.first == p && client.confirmed) held_[p] = {grant.second, client.boot, node.anchor.session};
         }
         feedback_ = {};
         feedback_.frame = frame;
@@ -667,6 +686,7 @@ private:
         const bool beacon = !span_.frames && pacer_.ready(lattice);
         if (beacon) spanBeacon(lattice, frame, t, fs);
         else fs.deferred = true;
+        if (leasing()) leasedSlots(lattice, frame, t, fs);
         const auto f = frame - span_.frame;
         if (!span_.frames) {
             // No table. A Client cannot tell a pause from a Beacon that it missed, and its attempt is lost.
@@ -724,10 +744,10 @@ private:
         const double length = seconds(ss::spanSlotUs(shape));
         // The last two slots are longer. The table always leaves room for them.
         const double lastLength = seconds(ss::reservedSlotUs(e_.s.ceiling));
-        const double room = stop - ss::kReserved * lastLength - start;
+        const double room = stop - ss::kReserved * lastLength - span_.hole - start;
         const auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved, unsigned(room / length)) : 0u;
         const auto slots = first + ss::kReserved;
-        start = stop - ss::kReserved * lastLength - first * length;
+        start = stop - ss::kReserved * lastLength - span_.hole - first * length;
         std::vector<std::vector<uint8_t>> choice(slots);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
@@ -746,6 +766,7 @@ private:
             if (node.air.availableUs(micros(start)) < bf::dataAir(sample.bytes, kControlSf) + uint64_t(e_.s.txReserveUs)) continue;
             if (!missed && std::any_of(span_.slots.begin(), span_.slots.end(), [&](const SpanSlot& x) {
                     return x.entry.position == p && x.offset >= f; })) continue;
+            if (leasing() && leaseSoon(uint8_t(p), frame, start)) continue;
             // After a missed Beacon a record does not wait: it has the two reserved slots.
             if (!missed && client.openSerial != sample.serial) {
                 client.openSerial = sample.serial;
@@ -756,6 +777,7 @@ private:
             choice[slots - pool + std::min<unsigned>(pool - 1, unsigned(frameStream(e_.seed, OPEN_SLOT, p, lattice).unit() * pool))].push_back(uint8_t(p));
         }
         for (unsigned i = 0; i < slots; start += i < first ? length : lastLength, ++i) {
+            if (i == first) start += span_.hole;
             collision_ = !span_.frames || choice[i].size() > 1;
             for (const auto p : choice[i]) {
                 const bool answered = feedback_.open < ss::kOpenAcks;
@@ -774,6 +796,8 @@ private:
         }
         collision_ = false;
     }
+
+#include "v9_lease.inc"
 
     void frame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
         if (e_.s.wireV9) return spanFrame(lattice, frame, t, fs);
@@ -869,6 +893,8 @@ private:
     std::array<uint32_t, kPopulationLimit> sent_{};  // Frame of the last slot in which a Client probably sent.
     ds::Pacer pacer_;
     Span span_;
+    std::array<LeasePeer, kPopulationLimit> leases_{};  // What the Gateway knows.
+    std::array<Holder, kPopulationLimit> held_{};       // What each Client holds.
     bool collision_ = false;
     ds::LinkParams linkParams_ = ds::kLink;
     uint64_t tag_ = 0;
