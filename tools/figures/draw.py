@@ -24,7 +24,7 @@ from .ieee import GROUPS, INK, ROOT, PAPER, RULE, SOFT, Figure, width  # noqa: E
 # Default image heltec_wifi_lora_32_V3_secure at commit a861e11, firmware 0.4.0-alpha.1.
 # Sections: xtensa-esp32s3-elf-size -A firmware.elf. Members of the runtime object:
 # xtensa-esp32s3-elf-gdb -batch -ex "ptype /o '(anonymous namespace)::runtime'" firmware.elf.
-# Flash use: logs/build/iteration-090-build.log.
+# Flash use: build of f5d35a2, logs/build/iteration-090-build.log.
 MEMORY = {
     "sram": 512 * 1024, "icache": 16 * 1024, "dcache": 32 * 1024,
     "iram": 64000, "iram_sram0": 16384, "data": 14776, "bss": 46512,
@@ -369,7 +369,7 @@ def memory():
     # (c) flash
     f.text(20, 402, "(c) Flash", 18, bold=True)
     names = (("Bootloader", "partition table", None, "grey", 128), ("nvs", "Arduino core", "nvs", "grey", 92), ("otadata", "", "otadata", "grey", 76),
-             ("app0", "firmware, 475 096 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
+             ("app0", "firmware, 473 224 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
              ("alora_nvs", "role, keys, session", "alora_nvs", "green", 164), ("alora_fifo", "8 records, 64 sectors", "alora_fifo", "green", 188),
              ("coredump", "disabled", "coredump", "grey", 96))
     x = x0
