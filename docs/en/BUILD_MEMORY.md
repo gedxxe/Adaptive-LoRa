@@ -477,3 +477,63 @@ All runs below exited with 0. No file in `src/`, `include/` or `test/` changed a
   runs 52108411880 and 52108423527.
 
 No board has run this firmware.
+
+## Iteration 090 wire v9 and one Beacon for a span of frames
+
+2026-12-28. Branch `claude/090-span-table` from `main` at `cc3be32`. Firmware `0.4.0-alpha.1`, wire version 9 instead of 8,
+schedule revision 6 instead of 5. Role record schema 3 and credentials stay the same. Boards of wire v7, v8 and v9 do not
+understand each other.
+
+**Changed.**
+
+- One Beacon gives the slots of 2 to 32 frames of 7.5 s (ADR-114), and a table entry can repeat every k-th frame (ADR-118).
+  `span_schedule.h`, `beacon_frame.h`, `multiclient_link.*`.
+- The airtime account survives a reset without one hour of silence (ADR-115).
+- A Client sends the newest record first and then the oldest. The Gateway accepts records out of order (ADR-116).
+- The complete firmware runs on virtual boards with their own clocks, and its ages are compared with the model (ADR-117).
+  `test_virtual_bench`, `compare_bench_model.py`.
+- `v9_study.py` holds the plan, `v9_tables.py` the tables, and `experiments/bounds` the bounds of the report.
+- The report, both READMEs, the claims, the figures and all pages describe wire v9.
+
+**Study** (`MODEL`). Three confirming runs with 77 cells, 13 arms and 40 seeds each, 40,040 model runs. The first had a weak ALOHA baseline
+(ERR-229), the second a fault in the choice of the span (ERR-232). Both are archived, and all their comparisons had passed, 77 and 85.
+The third, commit `e33ceca`, seeds 9800 to 9839, is in the report. All its 85 comparisons passed:
+
+| Hypothesis | Comparisons |
+|---|---|
+| H1 younger than the calendar with 64 and 128 Clients at 1 % or more and with 128 at 0.7 %, older at 0.5 % | 13 of 13 |
+| H2 the same with spread periods, power on and off, and lost Beacons in the chosen cells | 9 of 9 |
+| H3 younger than a calendar with equal slots, also with 64 Clients at 0.7 % | 12 of 12 |
+| H4 older than the calendar with random samples | 8 of 8 |
+| H5 younger than both forms of ALOHA with 64 and 128 Clients | 28 of 28 |
+| H6 each part helps where it was predicted, and the order of the slots changes less than 1 % | 7 of 7 |
+
+The other eight comparisons are those with drifting links, where the calendar is younger. In the plane the data are 2 to 10 % younger than those of the
+calendar with 64 or 128 Clients at 1 % or more. That calendar does not know the sampling times. A check after the run gave it these times,
+and then the adaptive data are 1 to 6 % older in the same cells (ERR-237).
+[Hypotheses](../../logs/test/iteration-090-wire-v9-hypotheses.csv) ·
+[plans and runs](../../tools/experiments/configs/STUDY_PLANS.md#iteration-090-wire-v9-when-feedback-pays)
+
+**Tried and dropped.** ADR-114, ADR-117 and ADR-118 list the variants with their effect on development seeds.
+
+**Evidence.** Host, macOS arm64. The runs of `d93c93f` came before the repairs of ERR-233 to ERR-235, so the last round counts.
+
+- Last round, with the repairs: @FINAL@
+- Native suites of `d93c93f`: 513/513 in each mode, with the 128-Client suite.
+  [Adaptive Mode](../../logs/test/iteration-090-native.log) · [Rotation Mode](../../logs/test/iteration-090-native-rotation.log)
+- Address and undefined-behavior sanitizers of `d93c93f`, Adaptive Mode: 513/513. [Log](../../logs/test/iteration-090-sanitizers.log)
+- Both images of `d93c93f`: 61,288 B static RAM, 152 B below the limit of CI, and 475,040 B flash each.
+  [Build](../../logs/build/iteration-090-build.log)
+- CI of `bcfb950` failed in one job, run 52188889911: the Python test of the records, because this entry was still missing. Its other ten jobs
+  passed, among them fuzzing, sanitizers and both images. The nightly run 52188893539 of the same commit passed.
+- Firmware against model before the repairs, 11 scenarios with 8 to 128 Clients: ages equal within 0.5 % in eight, 2 to 3 % apart in three with lost
+  Beacons. [Ages](../../logs/test/iteration-090-bench-model.csv)
+
+No board has run this firmware. Radio timing, range and delivery are NOT MEASURED.
+
+**Faults found on the way.** ERR-216 to ERR-237 in the [error log](ERROR_LOG.md).
+
+**Authors and reviews.** Claude (Claude Opus 5.6) designed the format, the rule and the study and wrote the firmware changes. Codex
+(GPT-6.2 Sol) wrote the log tools, the operator and agent pages and parts of the tests. Reviews by several Claude and Codex sessions found most
+of the faults. On 28 December ten Claude agents audited one part each: algorithm, firmware, numbers, operator pages, other pages, proofs,
+references (two), statistics and novelty. Two more reviewers and a third one, who also wrote this record, then checked the repairs. No person reviewed the changes.
