@@ -15,8 +15,8 @@ the records. Keep the row names.
 | Schedule revision | `6` |
 | Last iteration | 092 |
 | Last error entry | ERR-243 |
-| Last decision | ADR-118 |
-| Next numbers | Iteration 093, ERR-244, ADR-119 |
+| Last decision | ADR-119 |
+| Next numbers | Iteration 093, ERR-244, ADR-120 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -24,7 +24,8 @@ the records. Keep the row names.
 
 Iteration 092 is a new audit of the firmware, the proofs, the numbers and the pages. A forged Beacon can no longer end a session at a radio restart (ERR-241).
 A second simulator, written from the text alone, gives the same direction in seven stable cells. The loss with drifting links comes from the 6.7 % of the Clients
-that miss the SF9 Beacon most of the time. The schedule, the wire and the study results are unchanged.
+that miss the SF9 Beacon most of the time. The gain over the calendar at 1 % ends with a higher load, interference, lost DATA or less link margin. Five variants of the rule were tried and not adopted (ADR-119).
+The schedule, the wire and the study results are unchanged.
 [Record](../en/BUILD_MEMORY.md#iteration-092-audit-second-simulator-and-diagnosis-of-the-weak-cells)
 
 Iteration 091 removes the tools, study files and logs that only wire v7 used. They stay in Git at commit `c558ae8`. The firmware and

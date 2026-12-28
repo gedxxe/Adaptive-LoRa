@@ -452,13 +452,20 @@ The schedule rule and the results of the third confirming run are unchanged.
   1.003 [0.996, 1.009].
 - [Drifting links and random samples](../../logs/test/iteration-092-drift-and-random-samples.md), 4,500 runs. The Clients that miss the SF9 Beacon at least half of the time carry the whole
   excess. Four variants were tried and not adopted (ADR-119).
+- [Fairness review](../../logs/test/iteration-092-fairness-review.md). At 1 % the calendar is younger when all Clients report every 60 s, with another transmitter 5 % of the time and with 1.5 dB less link margin.
+  Against a better calendar that also pays for clock error the gain stays, 0.98 with 64 Clients and 0.93 with 128 at 1 %. The report and the README say this now.
+- [Slots with a lifetime](../../logs/test/iteration-092-slot-lifetime.md). Better with 128 Clients at 0.5 %, worse in most other tight cells, not adopted (ADR-119).
 
 **Evidence.** Host, macOS arm64, Python 3.11.18.
 
-@@EVIDENCE@@
+- Native suites in Adaptive Mode: 520/520, commit `d588768`. [Log](../../logs/test/iteration-092-native.log)
+- `beacon_without_a_valid_signature_does_not_cost_the_session_at_a_restart` failed before the repair of ERR-241 and passes after it.
+- Image `heltec_wifi_lora_32_V3_secure`: builds, 61,288 B of RAM and 473,276 B of flash.
+
+The native suites in Rotation Mode, the sanitizers and the fuzzers were left to CI.
 
 No board was used. Nothing on air was measured.
 
 **Authors and reviews.** Claude (Claude Opus 5.6) led the work. Eight Claude sessions checked the schedule, security, proofs, numbers, novelty, model and pages, and one of them tried a new variant. Two Codex sessions
 (GPT-6.2 Sol) wrote the second simulator and the diagnosis. A third one, an adversarial check of the firmware, stopped before it had a result, and a Claude session did its reliability part.
-@@REVIEW@@ No person reviewed the change.
+The author of each part and the leading session read the changes. No session that had no part in them read the whole diff. No person reviewed the change.

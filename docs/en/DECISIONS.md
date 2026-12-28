@@ -595,3 +595,22 @@ announce nothing, a second copy of a record after a missed Beacon (up to 9 % old
 younger), and the reserved slots after a span of two frames (3 % older with weak links).
 
 The baseline of the study is stronger now as well, after a review. The calendar gives slots by the report period and keeps sending after a missed sync.
+
+## ADR-119 — Five variants of the schedule are not adopted
+
+After the confirming run of wire v9 we looked for a rule that repairs its weak cells. The condition was set before the last builds: no cell of the periodic plane gets
+older by more than 0.5 %. All values are `MODEL`, seeds 1 to 20, as ratios to the present rule.
+
+| Variant | Helps | Costs | Decision |
+|---|---|---|---|
+| Slots with a lifetime. A grant stays valid over many Beacons, for up to 960 s after the last one | 0.90 with 128 Clients at 0.5 % | 1 to 3 % older with 16 and 64 Clients at 0.7 and 1 % | No |
+| Beacon at SF10 for weak Clients, one in four at most | 0.82 with drifting links | Up to 1.29 with 128 Clients at 0.5 % | No |
+| Part of the open slots at SF7, fixed or sized by the learned rates | 0.99 and 0.98 with random samples | None above 0.2 % in the plane, but a new Beacon field | No, the gain is too small for a new wire version |
+| No poll of a Client with random samples until 0.7 samples are expected | 0.99 with random samples | None in the plane | Open. Small, and it needs no change of the wire |
+
+With random samples and with drifting links the calendar stays younger with each of them. Even grants that cost no airtime would give at most about 1 % at a limit of 1 % or more, so
+the lifetime of a grant is not what separates the schedule from a calendar with known sampling times.
+
+The two leads that are left for a new study: a Beacon that weak Clients can hear without a cost for the others, and a loss correction of the SF rule that stops when
+the measured SNR has margin ([Section 9](../research/README.md#where-the-result-ends)). Tables: [drift and random samples](../../logs/test/iteration-092-drift-and-random-samples.md),
+[slots with a lifetime](../../logs/test/iteration-092-slot-lifetime.md).
