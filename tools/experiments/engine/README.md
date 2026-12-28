@@ -98,6 +98,9 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `v9_dead_span_resend` | `1` sends the next Beacon early after such a span, when the airtime account allows it. | `0` |
 | `v9_miss_once_per_beacon` | `1` counts the unanswered polls of one Client under one Beacon as one. Only announced samples. | `0` |
 | `v9_beacon_listen` | `1` moves a Beacon by one frame if the Gateway hears a burst over the noise at its start. | `0` |
+| `x_rescue` | Spacing in frames of the rescue slot for Clients without a current Beacon. `0` disables rescue. | `0` |
+| `x_rescue_snr`, `x_rescue_stale`, `x_rescue_s` | Weak-Beacon threshold in dB, fallback age in seconds for that threshold, and maximum rescue anchor age in seconds. | `-99`, `480`, `2400` |
+| `x_rescue_keep`, `x_rescue_new` | Retain SF9 fallback in other frames and allow rescue access subject to the Client's open-slot backoff. | `0`, `0` |
 | `paced_duty` | `1` uses integer token-bucket duty accounting. | `0` |
 | `v8_next_hint` | `0` or `1`. `1` uses the announced time of the next sample. Wire v8 and v9. | `1` |
 | `v8_pacing` | `0` or `1`. `1` spaces the Beacons under a Gateway duty limit. Wire v8 only. | `1` |

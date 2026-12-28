@@ -155,6 +155,10 @@ struct Scenario {
     bool v9MissOncePerBeacon = false;
     bool v9BeaconListen = false;
     uint8_t jamWhere{};
+    // Optional SF10 slot in the reserved room for Clients that missed a Beacon.
+    int rescue = 0, rescueSf = 10, rescueWindow = 1, rescueAfter = 0, rescueRepeat = 0, rescueSync = 0, rescueBit = 0;
+    bool rescueKeep = false, rescueHear = false, rescueNew = false, rescueAll = false;
+    double rescueS = 2400, rescueSnr = -99, rescueStale = 480, rescueSyncAge = 900, rescueOnS = 7200;
     bool lengthLoss{}, evenPhases{};
     // The dense calendar and its clock guard, and ALOHA with carrier sense.
     bool fixedDense{}, fixedManySlots = true;
@@ -575,6 +579,22 @@ Scenario parseScenario(const std::string& path) {
         s.v9BeaconListen = integer(file.take("v9_beacon_listen", "0"), "v9_beacon_listen", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }
+    s.rescue = int(integer(file.take("x_rescue", "0"), "x_rescue", 0, 64));
+    s.rescueS = real(file.take("x_rescue_s", "2400"), "x_rescue_s");
+    s.rescueSf = int(integer(file.take("x_rescue_sf", "10"), "x_rescue_sf", 7, 10));
+    s.rescueWindow = int(integer(file.take("x_rescue_window", "1"), "x_rescue_window", 1, 64));
+    s.rescueAfter = int(integer(file.take("x_rescue_after", "0"), "x_rescue_after", 0, 320));
+    s.rescueKeep = integer(file.take("x_rescue_keep", "0"), "x_rescue_keep", 0, 1) != 0;
+    s.rescueRepeat = int(integer(file.take("x_rescue_repeat", "0"), "x_rescue_repeat", 0, 15));
+    s.rescueSnr = real(file.take("x_rescue_snr", "-99"), "x_rescue_snr", -99, 20);
+    s.rescueHear = integer(file.take("x_rescue_hear", "0"), "x_rescue_hear", 0, 1) != 0;
+    s.rescueNew = integer(file.take("x_rescue_new", "0"), "x_rescue_new", 0, 1) != 0;
+    s.rescueAll = integer(file.take("x_rescue_all", "0"), "x_rescue_all", 0, 1) != 0;
+    s.rescueSync = int(integer(file.take("x_rescue_sync", "0"), "x_rescue_sync", 0, 256));
+    s.rescueBit = int(integer(file.take("x_rescue_bit", "0"), "x_rescue_bit", 0, 2));
+    s.rescueOnS = real(file.take("x_rescue_on_s", "7200"), "x_rescue_on_s");
+    s.rescueStale = real(file.take("x_rescue_stale", "480"), "x_rescue_stale");
+    s.rescueSyncAge = real(file.take("x_rescue_sync_age", "900"), "x_rescue_sync_age");
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 
