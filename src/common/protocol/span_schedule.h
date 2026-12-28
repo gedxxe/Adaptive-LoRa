@@ -103,6 +103,7 @@ struct Rules {
     float steady = 0;     // Expected samples of an irregular Client between two of its steady slots. 0: no steady slots.
     float steadyMax = 32; // Longest mean period in frames that gets steady slots.
     float defer = 0;      // No poll of another irregular Client before this many samples are expected.
+    float open = 0;       // Open slots kept free in a frame for each sample expected there from irregular Clients.
     bool steadyOnce = false;  // A steady entry counts as one slot in the choice of the span.
 };
 
@@ -130,6 +131,10 @@ public:
         // costs in proportion to F. So the table with the largest n / F^2 is taken. A table that serves every known sample
         // ends the search, because a longer one adds only slots for later samples. Within kShortSpan it also wins: a
         // shorter table that leaves samples out has more Beacons and less time for DATA, and its queue would grow.
+        float load = 0;
+        for (uint16_t p = 0; p < count_; ++p)
+            if (clients_[p].irregular() && !clients_[p].silent() && !steady(p)) load += clients_[p].rate;
+        open_ = uint32_t(std::min(8.0f, std::ceil(rules_.open * load))) * openSlotUs(ceiling_);
         struct Choice {
             uint8_t frames = 0;
             bool repeat = false, pause = false;
@@ -194,11 +199,12 @@ private:
         const auto length = length_[dataSf_[p] - phy::dataSf], rest = steady(p) ? 1 : spacing_[dataSf_[p] - phy::dataSf];
         if (!steady(p) && sent_[p] && frame_ + offset - sent_[p] < rest) return false;
         const uint8_t step = every ? every : kMaxFrames;
+        const uint32_t open = !forced_ && clients_[p].irregular() ? open_ : 0;
         uint8_t slots = 0;
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step), ++slots) {
             if (number_[g] == kFrameSlots || table.slots + slots == kSlots) return false;
             if (has_[p] & near(g, rest)) return false;
-            if (bf::calendarUs(g ? 0 : beacon_, used_[g] + length + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) return false;
+            if (bf::calendarUs(g ? 0 : beacon_, used_[g] + length + open + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) return false;
         }
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step)) {
             used_[g] += length;
@@ -244,7 +250,9 @@ private:
             if (score_[p].tier == 3) order_[n++] = uint8_t(p);
         }
         sort(n);
+        forced_ = true;
         for (uint16_t i = 0; i < n; ++i) if (!placeFirst(table, order_[i])) left = true;
+        forced_ = false;
         for (uint16_t i = 0; i < table.n; ++i) served(table.entries[i], frames);
         bool late = false;
         for (uint8_t f = 0; f < frames; ++f) {
@@ -341,6 +349,8 @@ private:
     const Rules rules_;
     uint32_t frame_ = 0, beacon_ = 0, used_[kMaxFrames]{};
     uint16_t turn_ = 0;
+    uint32_t open_ = 0;  // Time kept free for open slots.
+    bool forced_ = false;
     uint16_t extra_ = 0; // Repeats of steady entries.
     uint16_t most_ = 0;  // Bits for the entries.
     bool repeat_ = false;
