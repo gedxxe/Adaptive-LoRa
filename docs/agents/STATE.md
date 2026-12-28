@@ -103,7 +103,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 - **B3. Radio and slot timing.** [P3](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
   with the display active: at least 30 changes for each SF pair and direction,
   20 ms retune lead, 80 ms receive half-window, 60 ms launch window with the
-  encryption of DATA in it, 48 ms clock guard, 20 ms for the application, 220 ms to sign a Beacon.
+  encryption of DATA in it, 48 ms clock guard, 20 ms for the application, 200 ms to sign a Beacon.
   Also check whether a flash write overlaps the reception of a Beacon, and the
   delay of the DIO1 time stamp during a flash write, because its interrupt
   handler is not in IRAM.

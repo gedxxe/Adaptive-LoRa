@@ -19,8 +19,6 @@ A pacing gap can follow the span before the next Beacon. There are two packet ty
 
 A Client with an empty queue sends nothing.
 
-<a name="secure-wire-v7"></a>
-
 ## Secure wire v9
 
 With $`n`$ entries in $`F`$ frames, $`R`$ of them repeating, $`m`$ table slots and $`o`$ open receptions of the span
@@ -197,9 +195,9 @@ Adaptive Mode is the default. Before each Beacon the Gateway builds a table for 
 computes the largest table that its transmit-time limit pays for and places the slots. The search ends at the first span in which every known
 sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with a known period repeat. A table of at most 8 frames that serves all is
 taken here too. The repeat interval $`k`$ is the estimated period in frames minus 0.1 frame, rounded up,
-and at least the spacing that the limit of the Client needs. Otherwise the Gateway maximizes $`S/F^2`$.
+and at least the spacing that the limit of the Client needs. Otherwise the Gateway maximizes $`S/G^2`$.
 $`S`$ counts the slots for overdue polls, due probes and known samples before any other slots are added.
-$`F`$ is the number of frames to the next Beacon, including a pacing gap. For the longest span it also tries a larger Beacon with a pause after
+$`G`$ is the number of frames to the next Beacon, including a pacing gap. For the longest span it also tries a larger Beacon with a pause after
 it. The order in a table is:
 
 1. Clients that waited more than 16 Beacons, longest wait first, one slot each, in all frames of the span.

@@ -622,8 +622,8 @@ Read the lines with care:
   not take the sample. In the default firmware the log queue was full.
   Check `log_dropped` before you count a loss.
 - `frame_id` starts again with each Gateway session. Match lines by
-  `session`, `frame_id`, slot, Client ID and Client boot. The lines `V9_DATA_TX` and `V9_ACK` of a Client have no `session`: it is
-  `boot_id` of its last `V9_BEACON_RX`.
+  `session`, `frame_id`, slot, Client ID and Client boot. On a Client, `V9_ACK` has no `session`, and `V9_DATA_TX` has it only
+  with `result=airtime_wait`. In the other lines it is `boot_id` of the last `V9_BEACON_RX`.
 - A missing line alone does not tell what happened. Exclude incomplete
   spans at both ends of the capture.
 

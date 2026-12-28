@@ -32,7 +32,7 @@
 | 网络 ID | `network-id` | | 1–65535 | 1 | |
 | 节点 ID | `node-id` | | 1–65534 | 2 | 网关的节点 ID 等于网关 ID |
 | 网关 ID | `gateway-id` | | 1–65534 | 1 | |
-| 上报间隔 | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | 仅用于合成负载。1 % 限制下用 10,000（[原因](BENCH_RUNBOOK.md#save-the-results)）。 |
+| 上报间隔 | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | 仅用于合成负载。1 % 限制下用 10,000（[原因](BENCH_RUNBOOK.md#provision-a-new-network)）。 |
 | 信道频率 | `frequency-khz` | kHz | 902,063–927,937 | 915,000，暂定 | 125 kHz 信道位于板卡的 902–928 MHz 频段内。同一网络使用同一值。 |
 | 发射功率 | `tx-power-dbm` | dBm | −9 至 22 | 22 | 请求的 SX1262 输出功率。区域配置按 1.0 dB 余量并换算为 EIRP 检查。 |
 | 区域射频配置 | `rf-profile` | | [区域射频配置](RF_PROFILES.md#profiles)中的名称 | 无 | 必填。记录保存配置 ID 和修订号。 |
@@ -40,7 +40,7 @@
 | 馈线损耗 | `feeder-loss-db` | dB，一位小数 | 0.0 至 30.0 | 0.0 | 射频与天线之间的线缆、接头和衰减器 |
 | 带通滤波器 | `band-filter` | | `none`、`fitted` | `none` | 运营方的声明。固件只记录，不检查。 |
 | 载荷上限 | `payload-bytes` | B | 7–64 | 32 | 网关：为每个位置预留并在 Beacon 中公布的 DATA 字节数。客户端：最大载荷，以及可接受的最大上限。同一网络使用同一值。记录头占 6 B。控制台也接受 1 至 6 B。低于 6 B 时无法启动；启用记录交付的客户端至少需要 7 B。 |
-| 负载类型 | `workload` | | `application`、`synthetic` | `synthetic`；使用 `ADAPTIVE_LORA_SECURE_APP_ONLY` 时为 `application` | 仅客户端。`synthetic` 在每个上报间隔排入一个台架样本：32 B；记录交付时若载荷上限减 6 B 更小，则取该值（默认上限下为 26 B）。`application` 只发送应用提交的数据。 |
+| 负载类型 | `workload` | | `application`、`synthetic` | `synthetic`；使用 `ADAPTIVE_LORA_SECURE_APP_ONLY` 时为 `application` | 仅客户端。`synthetic` 在每个上报间隔排入一个台架样本：32 B；若载荷上限减 6 B 更小，则取该值（默认上限下为 26 B）。`application` 只发送应用提交的数据。 |
 
 凭据记录包含登记数量（1–128）、凭据代次和密钥。`AL08` 格式还包含网络设置的摘要。
 记录由 `tools/secure_provision.py` 生成。
@@ -291,8 +291,6 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 
 关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的时隙。
 两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。[结果（英文）](../research/README.md)
-
-<a name="duty-cycle-pricing"></a>
 
 存在发射时间限额时，两种模式都遵循 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)。
 

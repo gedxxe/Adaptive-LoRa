@@ -31,7 +31,7 @@ provisioning.
 | Network ID | `network-id` | | 1–65535 | 1 | |
 | Node ID | `node-id` | | 1–65534 | 2 | A Gateway's node ID equals its Gateway ID |
 | Gateway ID | `gateway-id` | | 1–65534 | 1 | |
-| Report interval | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | Synthetic workload only. Use 10,000 at 1 % ([why](BENCH_RUNBOOK.md#save-the-results)). |
+| Report interval | `hello-interval-ms` | ms | 1000–3,600,000 | 3000 | Synthetic workload only. Use 10,000 at 1 % ([why](BENCH_RUNBOOK.md#provision-a-new-network)). |
 | Channel frequency | `frequency-khz` | kHz | 902,063–927,937 | 915,000, provisional | The 125 kHz channel stays inside the 902–928 MHz board band. One value per network. |
 | TX power | `tx-power-dbm` | dBm | −9 to 22 | 22 | Requested SX1262 output. The profile checks it with a 1.0 dB allowance and as EIRP. |
 | Regional RF profile | `rf-profile` | | A name from [RF profiles](RF_PROFILES.md#profiles) | None | Required. The record stores the profile ID and revision. |
@@ -39,7 +39,7 @@ provisioning.
 | Feeder loss | `feeder-loss-db` | dB, one decimal | 0.0 to 30.0 | 0.0 | Cable, connectors and attenuators between radio and antenna |
 | Band filter | `band-filter` | | `none`, `fitted` | `none` | Declaration of the operator. The firmware logs it and does not check it. |
 | Payload ceiling | `payload-bytes` | B | 7–64 | 32 | Gateway: DATA bytes reserved per position and announced in the Beacon. Client: its largest payload and the largest ceiling it accepts. One value per network. 6 B are the record header. The console also takes 1 to 6. Below 6 a board does not start, and a Client with record delivery needs at least 7. |
-| Workload | `workload` | | `application`, `synthetic` | `synthetic`, or `application` with `ADAPTIVE_LORA_SECURE_APP_ONLY` | Client only. `synthetic` queues a bench sample each report interval: 32 B, or the ceiling minus 6 B with record delivery if that is smaller (26 B at the default ceiling). `application` sends only what the application submits. |
+| Workload | `workload` | | `application`, `synthetic` | `synthetic`, or `application` with `ADAPTIVE_LORA_SECURE_APP_ONLY` | Client only. `synthetic` queues a bench sample each report interval: 32 B, or the ceiling minus 6 B if that is smaller (26 B at the default ceiling). `application` sends only what the application submits. |
 
 The credential record holds the registry size (1–128), the credential
 generation, the keys and, in format `AL08`, a digest of the network
@@ -312,8 +312,6 @@ sample time and uses an open slot only if it has no table slot in the whole span
 Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
 Clients accept the slots of both modes. Both modes have host and model results only and
 are NOT MEASURED on air. [Results](../research/README.md)
-
-<a name="duty-cycle-pricing"></a>
 
 Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).
 
