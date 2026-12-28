@@ -603,7 +603,7 @@ older by more than 0.5 %. All values are `MODEL`, seeds 1 to 20, as ratios to th
 
 | Variant | Helps | Costs | Decision |
 |---|---|---|---|
-| Slots with a lifetime. A grant stays valid over many Beacons, for up to 960 s after the last one | 0.90 with 128 Clients at 0.5 % | 1 to 3 % older with 16 and 64 Clients at 0.7 and 1 % | No |
+| Slots with a lifetime. A grant stays valid over many Beacons, for up to 960 s after the last one | 0.89 with 128 Clients at 0.5 %, 0.93 to 0.97 with lost Beacons at 0.7 % and below | Worse by more than 0.5 % in 12 of 21 cells of the plane, up to 1.21 with spread periods or drift | No |
 | Beacon at SF10 for weak Clients, one in four at most | 0.82 with drifting links | Up to 1.29 with 128 Clients at 0.5 % | No |
 | Part of the open slots at SF7, fixed or sized by the learned rates | 0.99 and 0.98 with random samples | None above 0.2 % in the plane, but a new Beacon field | No, the gain is too small for a new wire version |
 | No poll of a Client with random samples until 0.7 samples are expected | 0.99 with random samples | None in the plane | Open. Small, and it needs no change of the wire |

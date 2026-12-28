@@ -461,6 +461,7 @@ The schedule rule and the results of the third confirming run are unchanged.
 - Native suites in Adaptive Mode: 520/520, commit `d588768`. [Log](../../logs/test/iteration-092-native.log)
 - `beacon_without_a_valid_signature_does_not_cost_the_session_at_a_restart` failed before the repair of ERR-241 and passes after it.
 - Image `heltec_wifi_lora_32_V3_secure`: builds, 61,288 B of RAM and 473,276 B of flash.
+- Python tools: 334/334, none skipped, commit `7a38f97`. [Log](../../logs/test/iteration-092-python.log)
 
 The native suites in Rotation Mode, the sanitizers and the fuzzers were left to CI.
 

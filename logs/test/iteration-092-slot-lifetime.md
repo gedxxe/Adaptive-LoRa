@@ -124,12 +124,41 @@ On seeds 11 to 20 the point estimate is worse by more than 0.5 % in 12 of 21 cel
 | 64-05-queue8 | 1.157 [1.124, 1.191] | 1.174 [1.117, 1.233] |
 | 64-1-log | 1.069 [1.064, 1.074] | 1.065 [1.060, 1.071] |
 | 64-1-poisson | 1.001 [1.000, 1.002] | 1.002 [0.999, 1.006] |
-| 64-1-weak | 1.061 [1.037, 1.087] | not run |
-| 128-07-log | 1.001 [0.986, 1.017] | not run |
-| 128-07-loss | 0.924 [0.916, 0.933] | not run |
-| 128-2-drift | 1.134 [1.036, 1.241] | not run |
+| 64-1-weak | 1.061 [1.037, 1.087] | 1.062 [1.031, 1.094] |
+| 64-1-outage | 1.020 [1.015, 1.025] | 1.031 [1.020, 1.041] |
+| 64-1-drift | 0.978 [0.927, 1.032] | 1.023 [0.931, 1.126] |
+| 64-1-loss | 1.023 [1.012, 1.034] | 1.011 [0.996, 1.026] |
+| 64-1-queue8 | 1.048 [1.028, 1.068] | 1.053 [1.033, 1.075] |
+| 64-2-log | 1.066 [1.061, 1.072] | 1.065 [1.058, 1.072] |
+| 64-2-poisson | 1.000 [0.999, 1.002] | 1.002 [1.000, 1.005] |
+| 64-2-weak | 0.965 [0.956, 0.973] | 0.972 [0.958, 0.985] |
+| 64-2-outage | 1.007 [1.003, 1.011] | 1.011 [1.007, 1.014] |
+| 64-2-drift | 1.104 [0.948, 1.284] | 1.030 [0.923, 1.150] |
+| 64-2-loss | 1.004 [0.998, 1.010] | 1.006 [1.001, 1.010] |
+| 64-2-queue8 | 1.007 [1.000, 1.015] | 1.012 [1.004, 1.021] |
+| 128-07-log | 1.001 [0.986, 1.017] | 0.997 [0.982, 1.012] |
+| 128-07-poisson | 1.004 [0.999, 1.009] | 1.003 [0.999, 1.007] |
+| 128-07-weak | 1.036 [0.981, 1.093] | 1.079 [0.989, 1.178] |
+| 128-07-outage | 1.011 [0.993, 1.030] | 1.006 [0.997, 1.015] |
+| 128-07-drift | 0.979 [0.920, 1.042] | 0.965 [0.902, 1.032] |
+| 128-07-loss | 0.924 [0.916, 0.933] | 0.928 [0.914, 0.942] |
+| 128-07-queue8 | 1.198 [1.127, 1.273] | 1.142 [1.107, 1.177] |
+| 128-2-log | 1.159 [1.135, 1.183] | 1.156 [1.130, 1.183] |
+| 128-2-poisson | 1.002 [0.999, 1.006] | 1.003 [1.002, 1.004] |
+| 128-2-weak | 1.071 [1.041, 1.102] | 1.064 [1.029, 1.100] |
+| 128-2-outage | 1.028 [1.021, 1.035] | 1.025 [1.016, 1.034] |
+| 128-2-drift | 1.134 [1.036, 1.241] | 1.206 [1.064, 1.368] |
+| 128-2-loss | 1.016 [1.009, 1.023] | 1.016 [1.006, 1.025] |
+| 128-2-queue8 | 1.045 [1.027, 1.063] | 1.081 [1.013, 1.154] |
+| 128-none-log | 1.204 [1.160, 1.249] | 1.196 [1.154, 1.240] |
+| 128-none-poisson | 1.004 [1.001, 1.006] | 1.002 [1.001, 1.003] |
+| 128-none-weak | 1.127 [1.091, 1.164] | 1.106 [1.084, 1.128] |
+| 128-none-outage | 1.000 [1.000, 1.001] | 1.010 [0.988, 1.032] |
+| 128-none-drift | 0.927 [0.784, 1.096] | 1.083 [0.973, 1.205] |
+| 128-none-loss | 1.010 [0.998, 1.023] | 1.010 [0.996, 1.024] |
+| 128-none-queue8 | 1.015 [0.997, 1.032] | 1.023 [0.992, 1.054] |
 
-29 of these cells have no run of the last build when this report was written. "not run" and short sets mean the same for single columns. The known-times calendar was not tuned for these cells.
+Lost Beacons gain in three of eight cells (16 and 128 Clients at 0.7 %, 64 at 0.5 %: 3 to 8 % on seeds 11 to 20), weak links in 64-05 and 64-2 (3 %). The largest losses are spread periods without a limit (20 %), the queue of 8 at 0.5 and 0.7 % (14 to 17 %) and weak links without a limit (11 %). The known-times calendar was not tuned for these cells.
 
 ## 8. All variants tried, ratio to the present rule
 
@@ -162,7 +191,7 @@ Build 1 ran in five single runs only (seed 1) and is not in the table. Reading a
 
 ## 10. Checks
 
-- **Default off.** Build 4 against the engine of the frozen commit: 77 cells, seed 1, arm v9: all output files equal apart from the three host times (`select_us_mean`, `select_us_max`, `wall_s`). Last build: not compared (no lock in time). The code of the switch is the same, but this is not proven for it.
+- **Default off.** Build 4 against the engine of the frozen commit: 77 cells, seed 1, arm v9: all output files equal apart from the three host times (`select_us_mean`, `select_us_max`, `wall_s`). Last build: the same comparison with the arms v9, v8 and calendar, 231 pairs, 0 different.
 - **Invariant.** The two checks of Section 4 were active in all runs from build 1 on, and no run stopped.
 - **Load rule.** One comparison of 77 pairs and some single diagnostic runs went without the lock.
 - **Checked by its author only.**
@@ -176,5 +205,5 @@ Build 1 ran in five single runs only (seed 1) and is not in the table. Reading a
 
 ## Not checked
 
-48 of the 56 changed cells with the last build, and seeds 11 to 20 of the other eight. Clock drift other than 0, Gateway restarts, Proposition 3 with grants, energy, any board. The final setting has no held-out confirmation.
-
+Clock drift other than 0, Gateway restarts, Proposition 3 with grants, energy, any board. The final setting has no held-out confirmation.
+Rows of all runs: `<SCRATCH>/rows.csv` (last build: label `P1g4`), not in the repository.
