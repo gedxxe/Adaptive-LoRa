@@ -295,7 +295,7 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
 - The first verified Beacon can set the Client's time reference and log `V9_BEACON_RX`
   with `result=anchor_only`. Later verified Beacons can acknowledge DATA.
 - A Client reports `LINK_LOST` after three expected Beacons and at least 60 s without one.
-  The pace is capped at 135 s under the 1 % profile. [States](OPERATIONS.md#failure-states)
+  At 1 %, the Client caps the observed spacing at 135 s and uses at least the length of the last announced span as its pace. [States](OPERATIONS.md#failure-states)
 - A sent Beacon logs `V9_BEACON_TX` with `result=sent`, `entries`, `slots` and `frames`.
   A pacing gap may be longer than `frames`. The airtime account logs
   `result=airtime_wait` once when it begins waiting.
@@ -657,7 +657,7 @@ profile without a duty-cycle limit can start with a 120 s capture. Extend it if 
 | Settings | Same network, frequency, power, payload limit and generation, schema 3, `log_dropped=0` |
 | Delivery | Every received DATA was accepted by the application and acknowledged to the Client. The first one after a start may need a second attempt. If the Client did not receive the Beacon with the ACK, or was reset before it, it sends the record again. The repeat must be acknowledged and must not reach the application a second time. The share of slots with DATA is reported and not judged. |
 | Duplicates | 0 repeated `APP_PAYLOAD` for one session, frame, Client and Client boot |
-| Slot gap | Adaptive Mode: a Client waits for its next slot at most 38 sent Beacons at 1 % and 35 without a limit. [Bound](SCHEDULED_LINK.md#slot-selection) In Rotation Mode the order is that of the registry. |
+| Slot gap | Adaptive Mode: a Client gets a slot, or is received in an open slot, within 38 sent Beacons at 1 % and 35 without a limit. [Bound](SCHEDULED_LINK.md#slot-selection) In Rotation Mode the order is that of the registry. |
 | Serial schedule and probes | No reported timing faults, a valid span calendar and Beacon spacing. On common-clock probes the launch spread is below 60 ms. |
 | Airtime | Calculated airtime at most 36.000 s in any 3600 s for `ID_920_923`. After a logged BOOT the first packet waits until its airtime plus 2 s is earned: 287 s for a Beacon with one slot, 233 s for DATA of 32 B at SF7 (ANALYTICAL). |
 | Reset | All points of the list below |

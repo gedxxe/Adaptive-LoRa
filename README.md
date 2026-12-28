@@ -44,13 +44,14 @@ recorded runs and the research report.
    One signed Beacon schedules many frames and acknowledges them, and a Client needs one packet for each reading. Firmware
    and model share the code for sizes, slot tables, SF and airtime, and the log of a Gateway can be replayed on a host.
 2. **A TDMA schedule whose length follows the transmit-time limit.** Many regions let a radio send
-   only a small share of the time. Before each Beacon the Gateway looks for the shortest span that its
-   limit pays for and that has a slot for every reading that it knows to be due. If that takes more than a minute,
-   it weighs the slots against the length of the span. If no span serves all, entries of the table can repeat. The due times come from one
-   byte in each packet. Every Client gets a slot, or is received in an open slot, within a proven number of Beacons.
+   only a small share of the time. Before each Beacon the Gateway considers spans that fit its airtime budget.
+   It takes a span of at most one minute that serves every known due reading if the search finds one. Otherwise it weighs
+   the number of slots against the time to the next Beacon. If no span without repeats serves all, the search also tries repeating entries.
+   The due times come from one byte in each DATA packet. Every Client gets a slot, or is received in an open slot, within a proven number of Beacons.
 3. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
-   wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame. At a limit of 1 % or
-   more the design is 5 to 10 % above it (`MODEL`, 7 to 15 % with lost Beacons, weak links or power cuts).
+   wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame under the channel model.
+   The bound leaves out the Gateway limit. At 1 % or more the design is 5 to 10 % above it with periodic readings and continuous power
+   (`MODEL`, 7 to 15 % in three scenarios with lost Beacons, weak links or power cuts).
 4. **When feedback pays.** A map over limit and number of Clients shows where a schedule with acknowledgments has
    younger data than a calendar or ALOHA without them, and where it does not.
 
@@ -70,7 +71,8 @@ that is left and from announced readings.
 
 ![Spans and frames of wire v9 to scale](docs/research/figures/adaptive-frame.svg)
 
-A reading that gets lost is not repeated in the same span. The Client keeps it until a Beacon acknowledges it.
+A Client attempts each reading at most once between two verified Beacons. Its queue retains unacknowledged readings subject to its
+[delivery settings](docs/en/CONFIGURATION.md#delivery-mode).
 With 32 B readings a frame holds up to 14, 10, 7 or 4 slots at SF7 to SF10 (calculated).
 [Protocol](docs/en/SCHEDULED_LINK.md)
 
@@ -128,7 +130,7 @@ differs.
 | Next Clients | Those that waited for more than 16 Beacons, then due probes of silent Clients, then known samples by expected gain, then the longest wait | The next ones in the list |
 | Span | 2 to 32 frames, entries can repeat | 2 to 16 frames, one slot for each Client |
 | Uses the announced sample time | Yes | No |
-| A slot does not fit in the frame | Try a later frame, then the next Client | Use the next frame |
+| A slot does not fit in the frame | Try other candidates. A due sample can move to a later frame | Use the next frame |
 | A Client stays silent | Rarer probes | One slot in each pass |
 | Use it for | Normal operation | Baseline of a comparison |
 | Build | `heltec_wifi_lora_32_V3_secure` | `heltec_rotation` |
@@ -146,18 +148,14 @@ differs.
 
 ## How to start
 
-You need two Heltec WiFi LoRa 32 V3 boards with antennas, and a radio profile
-that is permitted at your site. Never transmit without an antenna or a 50-ohm
-load. Build the firmware:
+Use two Heltec WiFi LoRa 32 V3.4 boards of the 902–928 MHz variant, two antennas
+and two USB-C data cables. Follow the [setup guide](docs/en/BENCH_RUNBOOK.md) in order:
 
-```sh
-pio run -e heltec_wifi_lora_32_V3_secure
-```
-
-The same image runs on both boards. A credential record makes one board the
-Gateway and the other a Client. The [setup guide](docs/en/BENCH_RUNBOOK.md)
-covers credentials, flashing and the first delivery. All boards of a network need
-the same wire version.
+1. Attach the antennas before powering the boards and confirm the permitted RF setup for your site.
+2. Install PlatformIO and the host tools, identify both serial ports, and build and upload
+   `heltec_wifi_lora_32_V3_secure` to both boards.
+3. Provision one Gateway and one Client using the same credential generation. Reset both boards, check their
+   configuration and capture the first DATA deliveries and their ACKs.
 
 No board is needed to repeat the results. This command prints the tables of the
 report from the recorded runs:

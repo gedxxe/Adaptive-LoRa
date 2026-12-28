@@ -253,7 +253,7 @@ pio device monitor --port COMx --baud 115200
 轮换模式的跨度最多 16 帧，节拍间隔可以长于跨度。[分析预算](RF_PROFILES.md#beacon-pacing)
 
 - 首个验证通过的 Beacon 可以为客户端建立时间基准，记录 `V9_BEACON_RX`，`result=anchor_only`。后续验证通过的 Beacon 可以确认 DATA。
-- 客户端错过三个预期 Beacon 且至少 60 s 未收到时报告 `LINK_LOST`。1 % 配置下采用的间隔最长为 135 s。[故障状态](OPERATIONS.md#failure-states)
+- 客户端错过三个预期 Beacon 且至少 60 s 未收到时报告 `LINK_LOST`。在 1 % 限制下，客户端把观察到的间隔限制为最多 135 s，再与最近声明的跨度时长取较大值作为节拍。[故障状态](OPERATIONS.md#failure-states)
 - 发出的 Beacon 记录 `V9_BEACON_TX`，含 `result=sent`、`entries`、`slots` 和 `frames`。节拍间隔可长于 `frames` 指定的跨度。空口时间账户刚开始等待时记录一次 `result=airtime_wait`。
 
 - 任一板复位后，该板重新开始等待。打开串口可能使板卡复位。
@@ -559,7 +559,7 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 | 设置 | 网络、频率、功率、载荷上限和代次相同，schema 3，`log_dropped=0` |
 | 交付 | 收到的每个 DATA 都被应用接收，并向客户端确认。启动后的第一个可能需要第二次尝试。客户端没有收到带 ACK 的 Beacon，或在此之前被复位时，会再次发送该记录。重发必须得到确认，且不得再次交给应用。有 DATA 的时隙比例只报告，不评判。 |
 | 重复 | 同一会话、帧、客户端和客户端启动内，重复的 `APP_PAYLOAD` 为 0 |
-| 时隙间隔 | 自适应模式：客户端等待下一个时隙，1 % 限制下最多 38 个已发 Beacon，无限制时最多 35 个。[界限](SCHEDULED_LINK.md#slot-selection) 轮换模式中顺序与登记表一致。 |
+| 时隙间隔 | 自适应模式：客户端在 1 % 限制下最多经过 38 个已发 Beacon 就得到时隙，或在开放时隙中被网关收到，无限制时最多 35 个。[界限](SCHEDULED_LINK.md#slot-selection) 轮换模式中顺序与登记表一致。 |
 | 串口时序和探针 | 无报告的时序故障，跨度日历和 Beacon 间隔有效。使用共同时钟的探针时，Beacon 启动时间差小于 60 ms |
 | 空口时间 | `ID_920_923` 下任意 3600 s 内计算值不超过 36.000 s。日志中出现 BOOT 后，首个报文须等待其空口时间加 2 s 积累完成：只有一个时隙的 Beacon 为 287 s，SF7 的 32 B DATA 为 233 s（ANALYTICAL）。 |
 | 复位 | 满足下方列表的全部各点 |
