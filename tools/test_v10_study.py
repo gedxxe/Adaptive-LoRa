@@ -183,7 +183,7 @@ class PlanSeven(unittest.TestCase):
 
     def test_results_have_the_new_outcomes_and_no_known_times_with_random_samples(self):
         few = {cell: study.CELLS[cell] for cell in ("64-1", "64-2", "64-1-poisson")}
-        with tempfile.TemporaryDirectory() as temp, mock.patch.object(study, "CELLS", few):
+        with tempfile.TemporaryDirectory() as temp, mock.patch.multiple(study, CELLS=few, HYPOTHESES={}):
             seeds = (1, 2)
             rows = {job: dict.fromkeys(study.FIELDS, 1 + job[2] / 10 + (job[0] == "64-2")) for job in study.jobs_for(seeds)}
             study.write_results(study, Path(temp), rows, seeds, "explore")
@@ -194,6 +194,16 @@ class PlanSeven(unittest.TestCase):
         self.assertEqual({row["cell"] for row in table if row["arm"] == "known-times"}, {"64-1", "64-2"})
         self.assertTrue({"older_than_2", "older_than_3", "v10_over_arm"} <= table[0].keys())
         self.assertEqual({row["arm"] for row in faults}, set(study.BASELINES))
+
+    def test_hypotheses_use_only_pairs_that_the_plan_runs(self):
+        runs = {(cell, arm) for cell, arm, _ in study.jobs_for((1,))}
+        for family, tests in study.HYPOTHESES.items():
+            self.assertEqual(len(set(tests)), len(tests), family)
+            for cells, arm, direction in tests:
+                self.assertIn(direction, ("younger", "older"))
+                self.assertTrue(cells and cells in study.POOLED, (family, arm))
+                self.assertEqual({(cell, name) for cell in cells for name in (arm, "v10")} - runs, set(), family)
+        self.assertFalse(any(cell.endswith("-drift") for cells, _, _ in study.HYPOTHESES["dense"] for cell in cells))
 
 
 if __name__ == "__main__":

@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """# Plan 7. Where feedback pays, against a denser calendar
 
-DRAFT until HYPOTHESES, NOTES and the settings file are filled in. `--confirm`
-refuses to run before that.
-
 Evidence class MODEL. Radio timing and range are NOT MEASURED. The runner,
 the fixed inputs and the names of study 6 come from v9_study.py.
 
@@ -119,8 +116,13 @@ Secondary: those of study 6, and the share of the time with power in which
 the data of a Client are older than two and three of its periods, mean over
 the Clients (`older_than_2`, `older_than_3`). Statistics as in study 6.
 
-The hypotheses are written after the exploration and before the confirming
-run.
+The hypotheses were written after the exploration and before the confirming
+run. Seven families, each with Holm's correction. A test is a group of cells
+(GROUPS): the mean of their log ratios, paired by seed. `dense` is the primary
+family. `dense-wins`, `aloha-wins` and `references-win` name the places in which
+another arm is expected to be younger. The other cells are in the map without a
+test, among them `thr15`, `fade5` and `bdloss`, in which v10 is younger than the
+calendar in the mean but older in `64-1`.
 
 ## Reproduction
 
@@ -169,8 +171,6 @@ PARTS = {
     "irregular": ({"irregular": 0}, ("*-poisson",)),
     "rescue": ({"rescue": 0}, ("*-weak", "*-drift", "*-thr15", "*-thr3")),
 }
-HYPOTHESES = {}
-POOLED = {study6.PLANE: "plane-pooled"}
 # "cell/arm" of the entries of `edges` and `limits` in the settings file, with wildcards: why they do not matter.
 # "The last step" is the gain of the winner over the value next to the end, with the seeds 1 to 16.
 NOTES = {
@@ -181,8 +181,9 @@ NOTES = {
     "*-fade5/dense": "15 repeats are the most that the engine allows. The last step gains less than 0.1 %.",
     "64-05-*60/dense": "A full weight of the slot length. The last step gains at most 1.4 %. The calendar is expected to be younger.",
     "*-drift/dense": "A hold of 7,200 s is twice that of the firmware. The last step gains 0.3 to 6.3 %, so a longer hold could make "
-                     "the calendar younger still. No hypothesis says that v10 is younger in a drift cell.",
-    "*-drift/*": "Ends and rises of the ALOHA arms with drift. The last step gains at most 3.9 %. No hypothesis uses these pairs.",
+                     "the calendar younger still. No hypothesis says that v10 is younger than it in a drift cell.",
+    "*-drift/*": "Ends and rises of the ALOHA arms with drift. The last step gains at most 3.9 %, so ALOHA could be "
+                 "younger still. The only hypothesis with such a pair (16-2-drift) already expects ALOHA to be younger.",
     "*60/aloha": "A gap of 1 s is the smallest that the engine allows. The last step gains less than 0.1 %.",
     "*60/slotted": "A gap of 1 s is the smallest that the engine allows. The last step gains less than 0.1 %.",
     "*/sense": "A gap of 1 s is the smallest that the engine allows. The last step gains at most 1.3 % outside the drift cells. Ages rise "
@@ -214,6 +215,64 @@ CELLS |= {name: options for name, options in study6.CELLS.items()
 CELLS |= {f"{cell}-{name}": CELLS[cell] | change for cell in DISTURBED for name, change in DISTURBANCES.items()}
 CELLS |= {f"{cell}-jam5": CELLS[cell] | {"interference_share": 0.05} for cell in ("64-1", "128-1")}
 CELLS |= {f"{cell}-all300": CELLS[cell] | {"period_mix": "fixed:300"} for cell in ("64-1", "128-1")}
+
+
+
+def pick(*patterns):
+    return tuple(cell for cell in CELLS if any(fnmatch.fnmatchcase(cell, pattern) for pattern in patterns))
+
+
+# Written after the exploration with the seeds 1 to 20. A group is one test: the mean of the log ratios of its cells.
+LOOSE = ("1", "2", "none")
+GROUPS = {
+    "plane": study6.PLANE,
+    "plane-16": tuple(cell for cell in study6.PLANE if cell.startswith("16-")),
+    "plane-64": tuple(cell for cell in study6.PLANE if cell.startswith("64-")),
+    "plane-128-from-0.7": tuple(cell for cell in study6.PLANE if cell.startswith("128-") and cell != "128-05"),
+    "plane-64-and-128": tuple(cell for cell in study6.PLANE if not cell.startswith("16-")),
+    "128-at-0.5": ("128-05", "128-05-length"),
+    "all900": pick("*-all900"),
+    "half60-from-1": pick(*(f"*-{limit}-half60" for limit in LOOSE)),
+    "all60-64-from-1": pick(*(f"64-{limit}-all60" for limit in LOOSE)),
+    "all60-128": pick("128-*-all60"),
+    "fast-at-0.5": pick("*-05-half60", "64-05-all60"),
+    "fast": pick("*-half60", "*-all60"),
+    "length-from-1": pick(*(f"*-{limit}-length" for limit in LOOSE)),
+    "lost-packets": pick("*-dloss", "*-bloss", "*-cap5"),
+    "margin-cells": pick("*-loss", "*-dloss", "*-cap5", "*-fade5"),
+    "poisson": pick("*-poisson"),
+    "weak-or-loss-strict": pick(*(f"{anchor}-{name}" for anchor in ("16-07", "16-2", "64-05", "128-07") for name in ("weak", "loss"))),
+    "drift": pick("*-drift"),
+    "drift-or-thr3": pick("*-drift", "*-thr3"),
+    "jam5": pick("*-jam5"),
+    "16-07-weak": ("16-07-weak",),
+    "16-2-drift": ("16-2-drift",),
+}
+POOLED = {cells: name for name, cells in GROUPS.items()}
+
+
+def family(direction, *tests):
+    return tuple((GROUPS[group], arm, direction) for group, arm in tests)
+
+
+HYPOTHESES = {
+    # Primary. Where feedback pays against the calendar that is tuned for each cell.
+    "dense": family("younger", *((group, "dense") for group in (
+        "plane-64", "plane-128-from-0.7", "all900", "half60-from-1", "all60-64-from-1", "length-from-1", "lost-packets"))),
+    # Where the calendar is expected to be younger.
+    "dense-wins": family("older", *((group, "dense") for group in (
+        "plane-16", "128-at-0.5", "all60-128", "fast-at-0.5", "poisson", "weak-or-loss-strict", "drift-or-thr3", "jam5"))),
+    # Against the rule of study 6.
+    "v9": family("younger", *((group, "v9") for group in ("plane", "fast", "poisson", "lost-packets", "drift-or-thr3", "jam5"))),
+    # Each part in the cells that it was made for.
+    "parts": family("younger", ("margin-cells", "no-margin"), ("jam5", "no-dead_span"), ("fast", "no-list"), ("poisson", "no-irregular"),
+                    ("drift-or-thr3", "no-rescue")),
+    # Random access. Two single cells in which ALOHA is expected to be younger.
+    "aloha": family("younger", ("plane-64-and-128", "aloha"), ("fast", "aloha"), ("poisson", "aloha")),
+    "aloha-wins": family("older", ("16-07-weak", "aloha"), ("16-2-drift", "aloha")),
+    # References that no installation has: ideal carrier sense, and a calendar that knows each sampling time.
+    "references-win": family("older", ("plane", "sense"), ("plane", "known-times")),
+}
 
 SPAN = {"frame_format": "v9"}
 FIXED = {"frame_format": "v8"}
