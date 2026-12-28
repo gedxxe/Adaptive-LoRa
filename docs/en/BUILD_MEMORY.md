@@ -479,14 +479,15 @@ The author of each part and the leading session read the changes. A Codex sessio
 
 - Rule of the study model: compact list, weighed losses in the SF rule, dead spans, steady slots for random samples, rescue slot at SF10 (ADR-120). Each part was written and judged by one author in its own branch, then merged.
 - Plan 7 with 123 cells and a calendar without empty time as primary baseline, tuned for each cell ([plan](../../tools/v10_study.py)).
-- Report, protocol page, operator pages and figures for wire v10. `TODO-CONFIRM`, `TODO-P1` and `TODO-FW` mark what is missing.
+- Report, protocol page, operator pages and figures for wire v10. `TODO-CONFIRM` and `TODO-FW` mark what is missing.
 - Seven statements from iteration 092 corrected, in the report, both READMEs, the protocol pages, ADR-119 and ERR-242. Three logs keep their text, and the [new log](../../logs/test/iteration-093-development.md#corrections-to-earlier-logs) names the corrections.
 
 **Evidence, `MODEL`, exploration.** Seeds 11 to 20, used more than once: mean ratio to the rule of wire v9 0.988 in the plane, 0.921 with one change, 0.872 with other load or disturbances, highest of 121 cells 1.009.
 [Tables of all cells](../../logs/test/iteration-093-development.md). Before the audit below.
 
-**Found by the audit of the rule, open.** An early Beacon can cut a running span, the model launches a rescue packet by the clock of the Gateway, late rescue packets have no acknowledgment code, the least distance of turns is missing on the wire, and the new
-calendar baseline chose records before they were sampled. The proof work found that turns can pass a Client that waited more than 16 Beacons.
+**Found by the audit and the proof, repaired before the confirming run.** Turns could pass a waiting Client without end, the list was never sent with a pause, the model dropped old tables after an early Beacon, a rescue packet started by the clock of the Gateway, late rescue
+packets had no acknowledgment code, the count of dead spans could be cleared by one late DATA, and the new calendar baseline chose records before they were sampled. The early Beacon was removed. [Decisions](DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses).
+The bound on the wait is 31 sent Beacons at 1 % and 73 without a limit (`ANALYTICAL`).
 
 **Checks.** At `2e9c168` the author of the merge reports 68/68 cases in six native suites and 52/52 in three Python suites, on macOS arm64. No firmware image, full native run, sanitizer or fuzzer has run for wire v10. No board was used. Nothing on air was measured.
 

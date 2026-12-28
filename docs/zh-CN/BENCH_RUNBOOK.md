@@ -493,7 +493,7 @@ python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private
 | 行 | 板卡 | 含义 |
 |---|---|---|
 | `V9_BEACON_TX`，`result=sent` | 网关 | 每个 Beacon 一行：跨度的第一帧（`frame_id`）、表项数（`entries`）、包含重复项的表内时隙数（`slots`）和跨度帧数（`frames`） |
-| `V9_DATA_RX` | 网关 | 每个已认证的 DATA 一行：`beacon_frame`、`frame_id`、`slot`、`source_id`、`sf`、`rssi_dbm`、`snr_db`。时隙 0 至 127 为表内时隙，128 至 159 为开放时隙。`result` 是应用的回答，`fresh` 为 1 表示对网关是新记录。 |
+| `V9_DATA_RX` | 网关 | 每个已认证的 DATA 一行：`beacon_frame`、`frame_id`、`slot`、`source_id`、`sf`、`rssi_dbm`、`snr_db`。时隙 0 至 215 为表内时隙，216 至 245 为开放时隙，246 和 247 为预留时隙，SF10 的 246 为救援时隙。`result` 是应用的回答，`fresh` 为 1 表示对网关是新记录。 |
 | `V9_SLOT` | 网关 | 每个没有有效 DATA 的表内时隙一行：`result=unanswered`；网关未及时监听时为 `not_heard` |
 | `V9_OPEN` | 网关 | 每帧一行：开放时隙数，以及其中已认证、已接收和可以确认的 DATA 数 |
 | `V9_DATA_TX`，`result=started` | 客户端 | 每个已发送的 DATA 一行，`sequence` 为时隙号 |
@@ -559,7 +559,7 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 | 设置 | 网络、频率、功率、载荷上限和代次相同，schema 3，`log_dropped=0` |
 | 交付 | 收到的每个 DATA 都被应用接收，并向客户端确认。启动后的第一个可能需要第二次尝试。客户端没有收到带 ACK 的 Beacon，或在此之前被复位时，会再次发送该记录。重发必须得到确认，且不得再次交给应用。有 DATA 的时隙比例只报告，不评判。 |
 | 重复 | 同一会话、帧、客户端和客户端启动内，重复的 `APP_PAYLOAD` 为 0 |
-| 时隙间隔 | 自适应模式，载荷上限为 32 B 且可搜索完整跨度范围：客户端在 1 % 限制下最多经过 20 个已发 Beacon 就得到时隙，或在开放时隙中被网关收到通过认证的 DATA。无限制时上界为 35 个。轮换模式中顺序与登记表一致。[界限](SCHEDULED_LINK.md#frame-capacity) |
+| 时隙间隔 | 自适应模式，载荷上限为 32 B 且可搜索完整跨度范围：客户端在 1 % 限制下最多经过 31 个已发 Beacon 就得到时隙，或在开放时隙中被网关收到通过认证的 DATA。无限制时上界为 73 个。没有跨度被撤销时分别为 21 和 35 个。轮换模式中顺序与登记表一致。[界限](SCHEDULED_LINK.md#frame-capacity) |
 | 串口时序和探针 | 无报告的时序故障，跨度日历和 Beacon 间隔有效。使用共同时钟的探针时，Beacon 启动时间差小于 60 ms |
 | 空口时间 | `ID_920_923` 下任意 3600 s 内计算值不超过 36.000 s。日志中出现 BOOT 后，首个报文须等待其空口时间加 2 s 积累完成：只有一个时隙的 Beacon 为 287 s，SF7 的 32 B DATA 为 233 s（ANALYTICAL）。 |
 | 复位 | 满足下方列表的全部各点 |

@@ -111,7 +111,7 @@ The list, the 216 slots and the rescue slot of wire v10 are inside the signed bo
 | TH12 | T4 installs changed firmware | None | Open (RR1) |
 | TH13 | T4 or T5 restores an old generation or a revoked Client | Installer checks ancestors and revocations | Controlled in the installer, open for direct flash writes (RR6) |
 | TH14 | Keys or samples in logs | Fixed log fields, tested with known keys and samples | Controlled |
-| TH15 | Jamming, also of the open or rescue slots only | None. Health lines show the loss. | Open. If no Client answers for a span, the Gateway sends its next Beacon earlier, at most twice in a row and within its airtime limit. |
+| TH15 | Jamming, also of the open or rescue slots only | None. Health lines show the loss. | Open. If nobody answers in a span, its misses do not raise the SF, for at most two spans in a row. |
 | TH16 | T2 sends in open slots without a key | The checks of TH5. A packet without a valid tag is not acknowledged and does not use one of the 31 open acknowledgments. | Nothing is accepted. It can collide as in TH15, and each packet with a plausible header costs one tag check. |
 
 ## Security requirements traceability

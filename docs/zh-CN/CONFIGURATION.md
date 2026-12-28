@@ -376,8 +376,8 @@ flowchart TD
 | 每个跨度的最大帧数（自适应模式） | 32 | `kMaxFrames` |
 | 每个 Beacon 的最大表项数 | 64 | `kMaxEntries` |
 | 每个跨度的最大表内时隙数 | 128 | `kMaxSlots` |
-| 有名单时 | 216 | TODO-FW |
-| 救援时隙 | SF10，每第 7 帧，最近一个 Beacon 之后 480 至 2,400 s | TODO-FW |
+| 有名单时 | 216，名单之外最多 62 个表项 | `span_schedule.h` |
+| 救援时隙 | SF10，每第 7 帧，最近一个 Beacon 之后 480 至 2,400 s | [协议](SCHEDULED_LINK.md#rescue-slot) |
 | 每个客户端最多保留的 DATA 尝试数 | 64 | `secure_link.h` 中的 `SpanAttempts` |
 | 时隙的启动时间、SF 切换提前量和时钟保护 | 60 ms、20 ms，以及自 Beacon 起每帧 1.5 ms，最多 48 ms；开放时隙固定为 48 ms | `multiclient_protocol.h`、`span_schedule.h` |
 | 加密时间 | DATA 40 ms，签名 200 ms，验签 300 ms | `secure_wire.h` |

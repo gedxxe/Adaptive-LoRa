@@ -5,7 +5,7 @@
 Wire v10, schedule revision 7, changed from v9. One half-duplex Gateway serves
 up to 128 registered Clients on one LoRa channel. On-air behavior is NOT MEASURED.
 
-> The firmware of this page is in preparation. `TODO-FW` marks a value that the firmware work has to fix. The study model already uses these rules.
+> The firmware of this page is in preparation. `TODO-FW` marks a point that the firmware work still has to confirm.
 
 ## Wire format
 
@@ -66,7 +66,7 @@ Numbers of more than one byte are little endian. Every packet starts with a head
 | 10 | 2 | Destination ID | Group | Gateway |
 | 12 | 4 | Gateway session | | |
 | 16 | 4 | Frame number, from 1 | First frame of the span | Frame in which this DATA is sent |
-| 20 | 1 | Slot | 0 | Number of the table slot, of the open slot, or of the reserved or rescue slot. TODO-FW: ranges, since 216 table slots need more numbers than 0 to 127 |
+| 20 | 1 | Slot | 0 | 0 to 215: number of the table slot. 216 to 245: open slot. 246, 247: reserved open slot. 246 at SF10: rescue slot, only in a frame whose number is a multiple of 7, where 247 and 246 at SF9 are refused. Others are refused |
 | 21 | 1 | SF | 0 | SF of this DATA |
 | 22 | 2 | Reserved, 0 | | |
 | 24 | 2 | Schedule revision, 7 | | |
@@ -81,7 +81,7 @@ a whole byte. The echoes follow.
 | 7 | Table entries $`n`$, 0 to 64. The values 65 to 127 mean $`n-65`$ entries and a list |
 | 5 | Frames of the span $`F-1`$ |
 | 6 | Payload ceiling of every slot − 1, in bytes |
-| 8 | `ackBack` |
+| 8 | `ackBack`, 0 or 2 to 255 |
 | 8 | Table slots $`m`$ of the acknowledged span, 0 to 216 |
 | 5 | Acknowledged open receptions $`o`$ |
 | 3 | Echoes $`e`$ |
@@ -91,20 +91,20 @@ a whole byte. The echoes follow.
 | $`m`$ | One acknowledgment bit for each table slot |
 | $`7o`$ | Registry position of each acknowledged open DATA, in order of reception |
 | $`o+32`$, none if $`o=0`$ | For each frame of the acknowledged span a one for each reception, then a zero |
-| $`72e`$ | For each echo its index (1 B: table slot or open reception, TODO-FW: ranges) and the first 8 B of the DATA tag |
+| $`72e`$ | For each echo its index (1 B: table slot, or 216 + number of the open reception) and the first 8 B of the DATA tag |
 
 <a name="list"></a>
 
-With a list, these fields follow (TODO-FW: their place in the string).
+With a list, these fields follow the frame list, before the acknowledgment bits. The most significant bit comes first.
 
 | Bits | Field |
 |---:|---|
-| 2 | Form: first frames, or turns |
-| 5 | First frames: common period $`C-1`$ in frames. Turns: least distance between two slots of a Client − 1 (TODO-FW) |
-| 5 | Length of the bitmap in bytes, $`\lceil N/8\rceil`$ |
-| $`8\lceil N/8\rceil`$ | One bit for each registry place, set for a member |
-| 12, only for turns | Period of the rounds (2), next registry place (7), present round (3) |
-| $`2+\lceil\log_2C\rceil`$, or 2, or 3 | For each member SF − 7 (2), then its first frame (first form), or a flag for a slow member (1) if there is more than one round (turns) |
+| 2 | Form: 1 first frames, 2 turns. 0 and 3 are refused |
+| 5 | First frames: common period $`C-1`$ in frames, $`C`$ from 2 to 32. Turns: least distance between two slots of a Client − 1 |
+| 5 | Length $`b`$ of the bitmap in bytes, 1 to 16 |
+| $`8b`$ | One bit for each registry place, place 0 first. At least one member, each inside the registry |
+| 12, only for turns | Rounds $`\chi`$ as $`\log_2\chi`$ (2), position of the next member, below $`8b`$ (7), number of the round (3) |
+| $`2+\lceil\log_2C\rceil`$, or 2, or 3 | For each member SF − 7 (2), then its first frame, below $`C`$ and $`F`$ (first form), or with $`\chi>1`$ a one if it takes part only in every $`\chi`$-th round (turns) |
 
 With 128 registered Clients that are all members, a list takes 98 B with first frames and $`C=8`$, and 51 B with turns. With 64 it takes 50 B and 27 B. The slots of
 the turns are not in the packet. Gateway and Client compute them with the same integer steps from the entries, the list, the airtime of the Beacon and the common limit of the Clients
@@ -181,8 +181,8 @@ The 168 ms cover the older time reference (48 ms) and the launch windows of two 
 
 **Rescue slot.** In each frame whose number is a multiple of 7 the Gateway listens at SF10 in the room of the two reserved slots, also in a pause. A Client that heard no Beacon for 480 s may send there until
 2,400 s after its last Beacon, each record once. With a 32 B ceiling the room is 1,656.1 ms: 862.2 ms of DATA, 260 ms of slot and launch times, and 267 ms before and after
-for the clock. A difference of 100 ppm gives 240 ms after 2,400 s. The Client starts in the middle. Two Clients in one rescue slot are lost, and the Gateway acknowledges the packet like one of an
-open slot. TODO-FW: the condition for a Client with an unconfirmed boot (ERR-103), the start by the clock of the Client, and packets that lie too far back for an acknowledgment.
+for the clock. The clocks of Client and Gateway may differ by at most 100 ppm in either direction, which gives 240 ms after 2,400 s. The Client counts from its own last Beacon and starts in the middle. The Gateway receives at SF10 in the whole room. Two Clients in one rescue slot are lost, and the Gateway acknowledges the packet like one of an
+open slot. A packet more than 31 frames after the Beacon is delivered without an acknowledgment. A Client with an unconfirmed boot waits for its pause first (TODO-FW: confirm against ERR-103).
 
 A Client uses an open slot for a record if it has no table slot in the rest of the span. It sends each record at most
 once between two Beacons that it hears, in any kind of slot. After $`j`$ spans with unacknowledged open attempts a new record first
@@ -215,9 +215,9 @@ slots in each frame.
 | 10 | 862.208 | 1003.708 | 1050.208 | 3 | 4 | 4 |
 
 At a limit of 1 % a Beacon with 64 entries is allowed every 112.5 s. If each entry has four slots, one Beacon
-with 32 entries pays for 128 slots in the same time. TODO-P1: the next bound was proved for the tables of wire v9. With a 32 B ceiling and the full span search in Adaptive Mode,
-each of 128 Clients gets a slot or an authenticated open-slot reception within 20 sent Beacons at 1 % and
-35 without a limit. The bound counts completed Beacon calendars within one Gateway session. [Proof and assumptions](../research/README.md#bound-on-the-wait)
+with 32 entries pays for 128 slots in the same time. With a 32 B ceiling and the full span search in Adaptive Mode,
+each of 128 Clients gets a slot or an authenticated open-slot reception within 31 sent Beacons at 1 % and
+73 without a limit, or 21 and 35 if no span is [taken back](#dead-span). The bound counts completed Beacon calendars within one Gateway session. [Proof and assumptions](../research/README.md#bound-on-the-wait)
 
 ## Slot selection
 
@@ -231,7 +231,8 @@ $`G`$ is the number of frames to the next Beacon, including a pacing gap. For th
 it.
 
 **List.** The same search also builds tables with a list of first frames, which compete by $`S/G^2`$. If the best table leaves a known sample out and serves less than 80 % of them, or if more than half of the Clients announce nothing
-that the Gateway can use, it tries turns. Against known samples turns have to be worth 1.2 times as much. Members are the Clients that are not silent and have a period of at most 32 frames. TODO-P1: a Client that waited more than 16 Beacons gets an entry and is no member.
+that the Gateway can use, it tries turns. Against known samples turns have to be worth 1.2 times as much. Members are the Clients that are not silent and have a period of at most 32 frames. A Client that waited more than 16 Beacons gets an entry and is no member, and a table with turns that leaves one of them out is refused.
+If no span up to 32 frames pays for turns, one of 32 frames with a pause after it is tried.
 
 **Random samples.** A Client whose last DATA announced no next sample, with a mean period of at most 32 frames, gets one repeating entry: a slot for each 0.15 expected samples, or for more if these slots would fill 60 % of the free time or 90 % of
 128 slots. The table leaves 2.5 open slots for each sample that is expected from the slower ones, at most 8 in a frame.
@@ -281,8 +282,10 @@ as two polls. A span has spare time when every known sample got a
 slot and every Client without a known sample too, or when it is longer than two frames. In a long span a loss waits
 for the next Beacon, which costs more than the airtime of the next SF. An empty slot for older records and an open slot do not count.
 
-**Dead span.** If three announced samples of a span got no answer and no table slot was answered, the Gateway takes the Beacon as lost for all. It takes back the misses of this span, except for Clients that it heard in an open slot, and sends the
-next Beacon as soon as its airtime allows one of the same length. The next span is longer by the frames taken in advance. After two dead spans in a row this stops. TODO-FW: whether the early Beacon may come before the end of the announced span.
+<a name="dead-span"></a>
+
+**Dead span.** If three announced samples got no answer and no table slot was answered so far in a span, the Gateway takes the Beacon as lost for all. It forgets the polls of the span so far, except for Clients that it heard in an open slot.
+At most two spans in a row are taken back. The next Beacon comes at the end of the span as usual.
 
 Two consecutive due misses raise the next slot by one SF, up to SF10.
 A silent or never-heard Client uses its last SF, with SF10 at every third

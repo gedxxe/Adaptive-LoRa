@@ -63,8 +63,8 @@ Interference 5 % of the time in bursts of 0.5 s, without capture. In one seed 13
 | Parts, cells `64-1`, `128-1`, `64-2`, `128-none` with interference | Ratio |
 |---|---|
 | One miss for each Client and Beacon | 0.998, 0.996, 1.002, 0.992 |
-| and misses taken back | 0.921, 0.879, 0.958, 0.912 |
-| and an early Beacon (adopted) | 0.889, 0.877, 0.938, 0.882 |
+| and misses taken back (adopted) | 0.921, 0.879, 0.958, 0.912 |
+| and an early Beacon (removed later, see [Repairs](#repairs)) | 0.889, 0.877, 0.938, 0.882 |
 | and listening before the Beacon (not adopted) | 0.869, 0.850, 0.928, 0.873 |
 
 With all four parts the plane stays within 0.998 to 1.002. The rule found 399 of 408 dead spans in `64-1-jam5` and 392 of 400 in `128-1-jam5` (seeds 1 to 5), with 18 and 4 false alarms.
@@ -157,7 +157,7 @@ Arm (e), seeds 11 to 20. Mean of the plane 0.988 (0.922 to 0.999), of the varian
 
 ## Audit of the frozen rule
 
-A second reader checked commit `2e9c168` on development seeds. The findings below were open when this page was written, so the ratios above can still change.
+A second reader checked commit `2e9c168` on development seeds. All tables above are from before the [repairs](#repairs).
 
 | Part | Finding | Consequence |
 |---|---|---|
@@ -168,4 +168,31 @@ A second reader checked commit `2e9c168` on development seeds. The findings belo
 | Turns | The smallest distance between two slots of a Client depends on what only the Gateway knows | Send it in the cycle field, which turns do not use |
 | Draws | Reception draws are paired by frame number, so arms with frames of 15 s use other draws | State it, or index by time |
 
-The proof work found one more: turns could pass a Client that had waited more than 16 Beacons. The proposed repair gives these Clients entries first and refuses a table with turns that leaves one of them out.
+The proof work found one more: turns could pass a Client that had waited more than 16 Beacons. The repair gives these Clients entries first and refuses a table with turns that leaves one of them out.
+
+## Repairs
+
+Decided on 2026-12-29, before the confirming run. The constants of the rule stay.
+
+| Repair | Result, `MODEL`, development seeds |
+|---|---|
+| A Client that waited more than 16 Beacons is no member and gets an entry | Seeds 1 to 6: mean 1.000 in the plane, with random samples and with spread periods, highest 1.001. `128-1-half60` 1.004* [0.995, 1.013] |
+| The list with turns is also tried with 32 frames and a pause | Seeds 1 to 4: `128-05-all60` 0.536, `128-05-half60` 0.663, others 0.996 to 1.001 |
+| Early Beacon removed | The limit was set before the numbers: at least 2 % younger with interference. With a model that keeps the old tables it gave 1.2 % without capture and 0 % with 6 dB capture. The misses are still taken back |
+| The limit of two spans in a row counts the spans that were taken back | In `64-1-jam5`, seed 1, three in a row were taken back before, two after |
+| Rescue packet by the clock of the Client, worst case 100 ppm, reception in the whole room, no acknowledgment after 31 frames | Not judged alone |
+| The dense calendar selects a record only when it sends | About 0.06 % |
+| At most 62 entries beside a list, least distance of turns in the period field | Not judged alone |
+
+## Where the repaired rule still loses
+
+Ratios to the dense calendar of plan 7 with its own tuning, before the repairs unless marked, seeds 1 to 6 (1 to 4 for the first two). The causes come from one traced run for each cell.
+
+| Cells | Ratio | Cause |
+|---|---|---|
+| `128-05-all60`, `128-05-half60` | 3.02 and 1.75, repaired 1.62 and 1.16 | One Beacon in about 30 frames acknowledges at most 216 table slots |
+| `64-05-all60`, `128-05` | 1.24, 1.08 | The same for the first. The second was not traced |
+| `64-05-weak`, `16-07-weak`, `16-2-weak` | 1.06, 1.05, 1.05 | A loss is seen only at the next Beacon. The calendar repeats blindly |
+| `64-05-loss`, `16-07-loss` | 1.07, 1.04 | The same. The calendar spends 9.5 against 4.1 s/h in the first |
+| `64-05-drift`, `64-2-drift`, `16-2-drift`, `64-1-drift` | 1.15 [0.86, 1.53], 1.07, 1.07, 1.06, all intervals include 1 | One or two Clients that reach the Gateway only at SF10 |
+| 16 Clients in the plane | 1.015 to 1.021 | A frame has free time, so repeats cost nothing |

@@ -394,8 +394,8 @@ rules. [Repository map](../agents/REPO_MAP.md#firmware)
 | Maximum frames per span (Adaptive Mode) | 32 | `kMaxFrames` |
 | Maximum entries per Beacon | 64 | `kMaxEntries` |
 | Maximum table slots per span | 128 | `kMaxSlots` |
-| The same with a list | 216 | TODO-FW |
-| Rescue slot | SF10, each 7th frame, 480 to 2,400 s after the last Beacon | TODO-FW |
+| The same with a list | 216, with at most 62 entries beside it | `span_schedule.h` |
+| Rescue slot | SF10, each 7th frame, 480 to 2,400 s after the last Beacon | [Protocol](SCHEDULED_LINK.md#rescue-slot) |
 | DATA attempts retained per Client | 64 | `SpanAttempts` in `secure_link.h` |
 | Launch time, retune lead and clock guard of a slot | 60 ms, 20 ms and 1.5 ms for each frame since the Beacon, 48 ms at most and in open slots | `multiclient_protocol.h`, `span_schedule.h` |
 | Crypto allowances | 40 ms for DATA, 200 ms signing, 300 ms verification | `secure_wire.h` |

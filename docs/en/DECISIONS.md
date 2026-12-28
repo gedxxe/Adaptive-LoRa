@@ -630,12 +630,25 @@ valid for 960 s without a Beacon.
 |---|---|---|---|
 | Compact list | One bit for each registry place names the members. They get a common period and a first frame, or take turns. The clock guard of a table slot grows with its distance from the Beacon. | List fields, up to 216 table slots | 0.495 with 128 Clients at 60 s and 1 % |
 | SF rule | A loss raises the SF correction only as far as the SNR margin leaves the result open | None | 0.93 with 10 % of the DATA lost at 1 % |
-| Dead span | When nobody answered, take back the misses and send the next Beacon as soon as the airtime allows it. One miss for each Client and Beacon. | None | 0.88 to 0.94 with interference, no capture (1, 2 % and no limit) |
+| Dead span | When nobody answered, take back the misses, at most two spans in a row. One miss for each Client and Beacon. | None | 0.88 to 0.96 with interference, no capture (1, 2 % and no limit) |
 | Random samples | A repeating entry for the faster Clients, room in the open part for the slower ones, loss and rate from expected samples | None | 0.845 to 0.991 |
 | Rescue slot | SF10 in each 7th frame, in place of the two reserved SF9 slots, 480 to 2,400 s after the last Beacon | New meaning of a slot | 0.698 with drifting links |
 
 Together, on seeds 11 to 20, the mean ratio to the rule of wire v9 is 0.988 in the 21 cells of the plane, 0.921 in 56 cells with one change and 0.872 in 44 cells with other load or disturbances. The highest of the 121 ratios is 1.009.
 These seeds were used more than once, so this is exploration and no confirmation. [Tables](../../logs/test/iteration-093-development.md)
+
+**Repairs after the audit, before the confirming run.** The constants stay. The numbers above are from before these repairs.
+
+| Point | Decision |
+|---|---|
+| Turns could pass a Client that waited more than 16 Beacons, without end | It gets an entry and is no member. A table with turns that leaves one out is refused. Seeds 1 to 6: mean 1.000 in the plane, 1.004 [0.995, 1.013] in `128-1-half60` |
+| At 0.5 % the list was never sent, because it was not tried with a pause | One attempt with 32 frames and a pause. Seeds 1 to 4: 0.536 in `128-05-all60`, 0.663 in `128-05-half60`, others 0.996 to 1.001 |
+| Entries beside a list | At most 62, the codes 65 to 127 of the entry count |
+| Clock of the rescue slot | One difference of at most 100 ppm between Client and Gateway, in either direction. The Client starts by its own clock, and the Gateway receives in the whole room |
+| Rescue packet more than 31 frames after the Beacon | Delivered, not acknowledged. No new format |
+| Least distance of turns | In the period field of the list, no extra bits |
+| Limit of two spans taken back | It counts the spans that were taken back. Before, one late DATA cleared the count |
+| Slot numbers | Table 0 to 215, open 216 to 245, reserved 246 and 247, rescue 246 at SF10 |
 
 **Not adopted.** Ratios are to the rule of wire v9 unless the line says otherwise.
 
@@ -649,6 +662,7 @@ These seeds were used more than once, so this is exploration and no confirmation
 | Share of random loss learned over all Clients | 3 to 5 % better with thresholds 1.5 dB higher, 0.3 % worse in the plane | Not worth a state |
 | Spans of at most 8 frames against lost Beacons | 1.13 and 1.22 with 64 and 128 Clients | The limit pays for airtime, not for spans |
 | Beacon loss inside the value of a span | 0.997 to 1.007 | No gain, also with the true loss rate |
+| Early Beacon after a dead span | 1.2 % younger with interference without capture, 0 % with 6 dB capture | The limit set before the run was 2 %. The first gain of about 12 % came mostly from the undo and from a model that dropped the old table of Clients that missed the early Beacon. It also had no proven bound on the wait. |
 | Listening before the Beacon | 2 to 3 % more with interference at 1 % | Helps only if the Gateway hears the bursts that hit the Clients. Needs a board test. |
 | Steady slots with the old loss evidence | Worse in 6 of 7 cells with random samples | The SF stayed at SF9 or SF10 |
 | Later polls of Clients with random samples | 0.9125 against 0.913 | No effect beside steady slots |
@@ -663,9 +677,8 @@ These seeds were used more than once, so this is exploration and no confirmation
 **Consequences.**
 
 - All boards of a network change together. The PHY, the packet limit, the NVS layout and the keys stay (TODO-FW: confirm).
-- The bound on the wait has to be proved again, because turns can pass a Client that waited too long and steady entries repeat (TODO-P1).
+- The bound on the wait is proved again for the new tables: 31 sent Beacons at 1 % and 73 without a limit, 21 and 35 if no span is taken back ([Proposition 3](../research/README.md#bound-on-the-wait)).
 - The receive window of the rescue slot, the retune to SF10 and the search time on the board are NOT MEASURED.
 - The calendar is not beaten everywhere. Exploration of the single parts still found the calendar younger with random samples by 1 to 5 %, with 128 Clients at 60 s, and with 16 Clients.
 
-**Open before the confirming run** ([audit](../../logs/test/iteration-093-development.md#audit-of-the-frozen-rule)): whether an early Beacon may replace a running span, the start of a rescue packet by the clock of the Client, the condition for a Client with an unconfirmed
-boot (ERR-103), and the least distance of turns on the wire.
+**Open.** The condition for a Client with an unconfirmed boot in the rescue slot (ERR-103).

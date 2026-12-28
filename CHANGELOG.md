@@ -19,9 +19,10 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 The study model has this format. The firmware on this branch still sends wire v9. **Flash all boards of a network together** when it changes: wire v9 and v10 do not understand each other.
 
 - A Beacon can name many Clients in a compact list, one bit for each registry place, with up to 216 slots in a span (ADR-120).
+- Slot numbers of open DATA change: 216 to 245, reserved 246 and 247, rescue 246 at SF10.
 - A Client that heard no Beacon for 480 s to 2,400 s can use a rescue slot at SF10 in each 7th frame.
 - The SF no longer rises for losses that the measured SNR margin does not explain.
-- If no Client answers in a span, the Gateway takes back the misses and sends its next Beacon earlier.
+- If no Client answers in a span, the Gateway takes back the misses, at most twice in a row.
 - Clients with samples at random times get repeating slots.
 - The clock guard of a table slot grows from 1.5 to 48 ms with the time since the Beacon.
 - Seven statements about the study of wire v9 are corrected ([list](docs/en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)).

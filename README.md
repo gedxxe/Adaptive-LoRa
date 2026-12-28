@@ -54,8 +54,8 @@ times in advance. [Main result](#main-result)
 2. **A TDMA schedule whose length follows the transmit-time limit.** Many regions let a radio send only a small share of the time.
    Before each Beacon the Gateway looks for a span of at most one minute that its airtime pays for and that serves every reading known to be due.
    If there is none, it weighs the number of slots against the time to the next Beacon. A table entry can repeat if no span serves all readings without that.
-   For 128 Clients and a payload ceiling of 32 B, the wait for a slot or an authenticated reception in an open slot is at most 20 sent Beacons at 1 % and
-   35 without a limit (TODO-P1: proved for the tables of wire v9, [conditions of Proposition 3](docs/research/README.md#bound-on-the-wait)).
+   For 128 Clients and a payload ceiling of 32 B, the wait for a slot or an authenticated reception in an open slot is at most 31 sent Beacons at 1 % and
+   73 without a limit, or 21 and 35 if the Gateway takes no span back ([conditions of Proposition 3](docs/research/README.md#bound-on-the-wait)).
 3. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
    wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame under the channel model.
    The bound leaves out the Gateway limit. At 1 % or more the design is 5 to 10 % above it with periodic readings and continuous power
@@ -83,7 +83,7 @@ Five parts were added against the cases in which wire v9 lost ([decision](docs/e
 |---|---|
 | Many Clients report every minute, and the Beacon is full | One bit for each Client names it in a list. Listed Clients share a period or take turns, and Gateway and Clients compute the same slots. |
 | Packets are lost although the signal is strong | The SF stays, because a higher SF would not help |
-| No Client heard the Beacon | The Gateway takes back the misses and sends the next Beacon earlier |
+| No Client heard the Beacon | The Gateway takes back the misses, so no Client gets a higher SF for it |
 | Readings come at random times | Frequent Clients get a repeating slot, rare ones use the open part |
 | A Client no longer hears the Beacon at SF9 | From 8 to 40 min after the last Beacon it may use the rescue slot at SF10 |
 

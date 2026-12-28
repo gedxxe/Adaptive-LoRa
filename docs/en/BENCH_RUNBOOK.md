@@ -581,7 +581,7 @@ original logs and the CSV. The v9 replay compares the Adaptive Mode table with t
 | Line | Board | Meaning |
 |---|---|---|
 | `V9_BEACON_TX`, `result=sent` | Gateway | One for each Beacon: first frame of the span (`frame_id`), table entries (`entries`), table slots including repeats (`slots`), and span length (`frames`) |
-| `V9_DATA_RX` | Gateway | One for each authenticated DATA: `beacon_frame`, `frame_id`, `slot`, `source_id`, `sf`, `rssi_dbm`, `snr_db`. Slots 0 to 127 are table slots, 128 to 159 open slots. `result` is the answer of the application, and `fresh` is 1 for a record that was new to the Gateway. |
+| `V9_DATA_RX` | Gateway | One for each authenticated DATA: `beacon_frame`, `frame_id`, `slot`, `source_id`, `sf`, `rssi_dbm`, `snr_db`. Slots 0 to 215 are table slots, 216 to 245 open slots, 246 and 247 reserved ones, and 246 at SF10 the rescue slot. `result` is the answer of the application, and `fresh` is 1 for a record that was new to the Gateway. |
 | `V9_SLOT` | Gateway | One for each table slot without valid DATA: `result=unanswered`, or `not_heard` if the Gateway did not listen in time |
 | `V9_OPEN` | Gateway | One for each frame: number of open slots, and the DATA in them that was authenticated, accepted and can be acknowledged |
 | `V9_DATA_TX`, `result=started` | Client | One for each sent DATA, with the slot as `sequence` |
@@ -657,7 +657,7 @@ profile without a duty-cycle limit can start with a 120 s capture. Extend it if 
 | Settings | Same network, frequency, power, payload limit and generation, schema 3, `log_dropped=0` |
 | Delivery | Every received DATA was accepted by the application and acknowledged to the Client. The first one after a start may need a second attempt. If the Client did not receive the Beacon with the ACK, or was reset before it, it sends the record again. The repeat must be acknowledged and must not reach the application a second time. The share of slots with DATA is reported and not judged. |
 | Duplicates | 0 repeated `APP_PAYLOAD` for one session, frame, Client and Client boot |
-| Slot gap | Adaptive Mode at a 32 B ceiling with the full span search: a Client gets a slot or an authenticated open-slot reception within 20 sent Beacons at 1 % and 35 without a limit. In Rotation Mode the order is that of the registry. [Bound](SCHEDULED_LINK.md#frame-capacity) |
+| Slot gap | Adaptive Mode at a 32 B ceiling with the full span search: a Client gets a slot or an authenticated open-slot reception within 31 sent Beacons at 1 % and 73 without a limit, or 21 and 35 if no span is taken back. In Rotation Mode the order is that of the registry. [Bound](SCHEDULED_LINK.md#frame-capacity) |
 | Serial schedule and probes | No reported timing faults, a valid span calendar and Beacon spacing. On common-clock probes the launch spread is below 60 ms. |
 | Airtime | Calculated airtime at most 36.000 s in any 3600 s for `ID_920_923`. After a logged BOOT the first packet waits until its airtime plus 2 s is earned: 287 s for a Beacon with one slot, 233 s for DATA of 32 B at SF7 (ANALYTICAL). |
 | Reset | All points of the list below |
