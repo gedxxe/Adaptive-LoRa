@@ -332,19 +332,30 @@ public:
         ++gatewayRestarts;
     }
 
-    // External interference: bursts of x.jamBurst s, Poisson starts, busy for x.jamShare of the time, heard by all radios.
-    mutable std::vector<std::pair<double, double>> jam; mutable bool jamReady = false;
-    bool jammed(double a, double b) const {
-        if (!x.jamShare) return false;
-        if (!jamReady) {
-            Stream rng(seed, 200, 0);
+    // External interference: bursts of x.jamBurst s, Poisson starts, busy for x.jamShare of the time. x.jamWhere: 0 all radios
+    // hear the same bursts, 1 only the Gateway, 2 only the Clients, 3 each radio has its own bursts. Without x.jamCapture a
+    // burst destroys each packet that it touches. With it the packet survives if it is that many dB stronger at its
+    // receiver. The burst then comes from a place drawn in a disc around the receiver, with x.jamFloor dB over the noise
+    // from its edge and the path loss exponent x.jamExponent.
+    static constexpr uint16_t kAtGateway = kPopulationLimit;
+    mutable std::array<std::vector<std::pair<double, double>>, kPopulationLimit + 1> jam;
+    bool jammed(double a, double b, uint16_t receiver, double snr) const {
+        if (!x.jamShare || (x.jamWhere == 1 && receiver != kAtGateway) || (x.jamWhere == 2 && receiver == kAtGateway)) return false;
+        const auto source = x.jamWhere == 3 ? receiver : uint16_t(0);
+        auto& bursts = jam[source];
+        if (bursts.empty()) {
+            Stream rng(seed, 200, source);
             const double gap = x.jamBurst * (1 - x.jamShare) / x.jamShare;
-            for (double t = rng.exponential(gap); t < measure.end; ) { jam.push_back({t, t + x.jamBurst}); t += x.jamBurst + rng.exponential(gap); }
-            jamReady = true;
+            for (double t = rng.exponential(gap); t < measure.end; ) { bursts.push_back({t, t + x.jamBurst}); t += x.jamBurst + rng.exponential(gap); }
         }
-        auto it = std::upper_bound(jam.begin(), jam.end(), std::make_pair(a, kNever));
-        if (it != jam.begin() && std::prev(it)->second > a) return true;
-        return it != jam.end() && it->first < b;
+        auto it = std::upper_bound(bursts.begin(), bursts.end(), std::make_pair(a, kNever));
+        if (it != bursts.begin() && std::prev(it)->second > a) --it;
+        for (; it != bursts.end() && it->first < b; ++it) {
+            if (!x.jamCapture) return true;
+            const double place = 1 - frameStream(seed, 202, receiver, uint32_t(it - bursts.begin())).unit();
+            if (snr - (x.jamFloor - 5 * x.jamExponent * std::log10(place)) < x.jamCapture) return true;
+        }
+        return false;
     }
     bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra, double length = 1.4) const {
         return heard(seed, frame, p, purpose, kControlSf, snr, length) &&
@@ -1130,7 +1141,7 @@ private:
         auto& signal = signals_[event.position];
         signal = {packet, snr, event.sample.serial, e_.gatewayRestarts, captured,
                   heard(e_.seed, lattice, event.position, DATA_RX, sf_, snr)};
-        if (e_.jammed(packet.start, packet.end)) signal.captured = false;
+        if (e_.jammed(packet.start, packet.end, Environment::kAtGateway, snr)) signal.captured = false;
         if (packet.complete) add({packet.end, EventKind::FINISH, event.position, node.boot, event.sample});
         return true;
     }
