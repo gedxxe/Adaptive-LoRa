@@ -109,6 +109,7 @@ struct Scenario {
     bool v8Hint = true, v8Pace = true, v8FixedGated = false;
     bool wireV9 = false, v9Open = true;
     span_schedule::Rules v9Rules{};
+    bool v9Irregular = false;  // The Gateway marks Clients that announce no next sample.
     float v8ThresholdError = 0;
     bool v8OuterLoop = true;
     uint16_t absentClients{};
@@ -493,6 +494,9 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.steady = float(real(file.take("v9_steady", "0"), "v9_steady", 0, 4));
         s.v9Rules.steadyMax = float(real(file.take("v9_steady_max", "32"), "v9_steady_max", 0, 1000));
         s.v9Rules.defer = float(real(file.take("v9_defer", "0"), "v9_defer", 0, 100));
+        s.v9Irregular = integer(file.take("v9_irregular", "0"), "v9_irregular", 0, 1) != 0;
+        demand_schedule::quietLoss = float(real(file.take("v9_quiet_loss", "3"), "v9_quiet_loss", 1, 1e6));
+        demand_schedule::quietSilent = float(real(file.take("v9_quiet_silent", "4"), "v9_quiet_silent", 1, 1e6));
         s.v9Rules.steadyOnce = integer(file.take("v9_steady_once", "0"), "v9_steady_once", 0, 1) != 0;
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.

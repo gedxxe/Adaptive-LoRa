@@ -9,6 +9,9 @@ namespace adaptive_lora::demand_schedule {
 using namespace beacon_frame;
 
 constexpr float kPriorRate = 0.05f;  // Reports per frame before the first one: one in 5 min (v8), 2.5 min (v9).
+// An empty slot of a Client that cannot announce is no loss: it had no sample with the probability e^-n, where n is the
+// number of expected samples. Only n = 3 counts as one unanswered due poll. TODO tune, then constexpr.
+inline float quietLoss = 3, quietSilent = 4;
 constexpr uint8_t kNoHint = 0;
 constexpr uint8_t kFarHint = 255;
 
@@ -25,7 +28,7 @@ struct Client {
     bool due(uint32_t frame) const { return knownDue() && !later(nextDue, frame); }
     // The last DATA announced no next sample. Such a Client is quiet for two mean periods in 13 % of the cases.
     bool irregular() const { return flags & kIrregular; }
-    bool silent() const { return unanswered >= 2 && missed >= (irregular() ? 4.0f : 2.0f); }
+    bool silent() const { return unanswered >= 2 && missed >= (irregular() ? quietSilent : 2.0f); }
 };
 static_assert(sizeof(Client) == 36, "Selector state per Client");
 
@@ -40,7 +43,7 @@ inline uint8_t hint(uint64_t beaconUs, uint64_t nextUs, uint32_t periodUs = kAda
 inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, bool useHint, uint8_t next) {
     const auto gap = frame - client.lastPoll;
     const float expected = client.rate * float(gap);
-    const bool due = useHint && client.knownDue() ? client.due(frame) : client.missed + expected >= 1;
+    const bool due = useHint && client.knownDue() ? client.due(frame) : client.missed + expected >= (client.irregular() ? quietLoss : 1);
     if (answered) {
         client.flags = uint8_t((client.flags & ~Client::kKnownDue) | Client::kAnswer);
         if (useHint && next && next != kFarHint) {
@@ -56,7 +59,7 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
         if (due) {
             client.missed += useHint && client.knownDue() ? std::max(expected, client.missed < 1 ? 1.0f : 0.0f)
                                                         : expected;
-            if (client.irregular()) client.duePolls = uint8_t(std::min(client.missed / 2, 255.0f));
+            if (client.irregular()) client.duePolls = uint8_t(std::min(client.missed / quietLoss, 255.0f));
             else if (client.duePolls != UINT8_MAX) ++client.duePolls;
         } else if (!useHint || !client.knownDue()) {
             client.missed += expected;
@@ -78,7 +81,11 @@ inline void sample(Client& client, uint32_t generated, uint16_t record, bool sam
     if (next && elapsed && elapsed < 0x80000000u) {
         const float seen = std::clamp(float(count) / elapsed, 1.0f / 65536, 16.0f);
         const bool first = announced && client.lastDue && !(client.flags & Client::kPeriod);
-        client.rate = first ? seen : 0.75f * client.rate + 0.25f * seen;
+        if (client.irregular()) {
+            // The mean of 1 / interval is far above the rate of random samples. The mean interval is not.
+            const float n = std::min<float>(count, 4), cycle = 1 / client.rate;
+            client.rate = std::clamp(1 / std::max(cycle + 0.125f * n * (float(elapsed) / count - cycle), 1e-2f), 1.0f / 65536, 16.0f);
+        } else client.rate = first ? seen : 0.75f * client.rate + 0.25f * seen;
         if (first) client.flags |= Client::kPeriod;
     }
     client.lastDue = announced ? client.nextDue : 0;
