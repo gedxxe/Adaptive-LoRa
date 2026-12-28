@@ -83,7 +83,10 @@ struct Node {
     Sample generate(const Measure& measure) {
         const auto sample = source.take();
         stats.offer(measure, sample.generatedAt, sample.bytes);
-        if (stats.diagnoseV9) stats.v9.advanceSource(measure, sample.generatedAt);
+        if (stats.diagnoseV9) {
+            stats.v9.advanceSource(measure, sample.generatedAt);
+            stats.v9.generated.push_back(sample.generatedAt);
+        }
         return sample;
     }
 
@@ -1252,19 +1255,22 @@ int mainCommand(int argc, char** argv) {
         CsvFile diagnostic(out, "v9_diagnostics.csv",
             "client,period_s,start_snr,source_age_norm,reset_age_norm,delay_s,updates,"
             "beacons,misses,sf10_misses,beacon_time_s,miss_time_s,polls,unheard_polls,empty_polls,table_tx,"
-            "open_tx,open_collisions,open_without_table,open_rx");
+            "open_tx,open_collisions,open_without_table,open_rx,"
+            "pre_tx_age_norm,after_open_collision_age_norm,after_other_tx_age_norm");
         for (uint16_t p = 0; p < scenario.clients; ++p) {
             auto& node = env.nodes[p];
             auto& d = node.stats.v9;
             d.advanceSource(env.measure, env.measure.end);
             d.advanceBeacon(env.measure, env.measure.end);
             const auto norm = node.config.period * env.measure.span();
+            const auto gap = d.splitGap(env.measure);
             Row(diagnostic).put(p).put(node.config.period).put(node.config.startSnr)
                 .put(d.sourceArea / norm).put(d.resetArea / norm)
                 .ratio(d.deliveredDelay.total, d.deliveredDelay.count).put(d.deliveredDelay.count)
                 .put(d.beacons).put(d.misses).put(d.sf10Misses).put(d.beaconTime).put(d.missTime)
                 .put(d.polls).put(d.unheardPolls).put(d.emptyPolls).put(d.tableTx)
-                .put(d.openTx).put(d.openCollisions).put(d.openWithoutTable).put(d.openRx).finish();
+                .put(d.openTx).put(d.openCollisions).put(d.openWithoutTable).put(d.openRx)
+                .put(gap.beforeTx / norm).put(gap.afterOpenCollision / norm).put(gap.afterOtherTx / norm).finish();
         }
         diagnostic.finish();
     }

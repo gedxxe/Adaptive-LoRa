@@ -44,7 +44,7 @@ def simulate(engine, work, cell, arm, seed):
     return {
         "cell": cell, "arm": arm, "seed": seed, "age": power["powered_age_norm"],
         "data_tx": run["data_tx"], "data_rx": run["data_rx_ok"], "gw_tx_s_h": run["gw_tx_s_per_h"],
-    }, [row | diagnostics.get(int(row["client"]), {}) for row in clients]
+    }, [row | diagnostics[int(row["client"]) - 1] if diagnostics else row for row in clients]
 
 
 def main():

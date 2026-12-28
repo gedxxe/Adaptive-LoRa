@@ -483,6 +483,8 @@ private:
             if (hold.probes != UINT8_MAX) ++hold.probes;
         }
         ++fs.dataTx;
+        if (node.stats.diagnoseV9)
+            node.stats.v9.attempts.push_back({sample.generatedAt, packet.start, slot >= ss::kSlots && span_.frames && collision_});
         if (node.stats.diagnoseV9 && measured) {
             auto& d = node.stats.v9;
             if (slot < ss::kSlots) ++d.tableTx;

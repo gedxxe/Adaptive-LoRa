@@ -122,6 +122,34 @@ struct V9Diagnostics {
     uint64_t polls = 0, unheardPolls = 0, emptyPolls = 0, tableTx = 0;
     uint64_t openTx = 0, openCollisions = 0, openWithoutTable = 0, openRx = 0;
     Moments deliveredDelay;
+    struct Attempt { double taken, at; bool openCollision; };
+    struct Delivery { double taken, at; };
+    std::vector<double> generated;
+    std::vector<Attempt> attempts;
+    std::vector<Delivery> deliveries;
+
+    struct Gap { double beforeTx = 0, afterOpenCollision = 0, afterOtherTx = 0; };
+
+    // Each generation advances the source timestamp by a positive increment.
+    // That increment stays missing until any sample at least as new arrives.
+    Gap splitGap(const Measure& measure) const {
+        Gap gap;
+        size_t tx = 0, rx = 0;
+        double previous = 0;
+        for (const auto taken : generated) {
+            const auto increment = taken - previous;
+            previous = taken;
+            while (tx < attempts.size() && attempts[tx].taken < taken) ++tx;
+            while (rx < deliveries.size() && deliveries[rx].taken < taken) ++rx;
+            const auto end = rx < deliveries.size() ? deliveries[rx].at : measure.end;
+            const auto split = tx < attempts.size() ? std::min(end, attempts[tx].at) : end;
+            gap.beforeTx += increment * measure.overlap(taken, split);
+            const auto remainder = increment * measure.overlap(split, end);
+            if (tx < attempts.size() && attempts[tx].openCollision) gap.afterOpenCollision += remainder;
+            else gap.afterOtherTx += remainder;
+        }
+        return gap;
+    }
 
     void advanceSource(const Measure& measure, double at) {
         const auto from = std::max(measure.from, newestGenerated);
@@ -283,6 +311,7 @@ struct RunStats {
         }
         if (node.diagnoseV9 && taken > node.freshest) {
             node.v9.acceptedAt = at;
+            node.v9.deliveries.push_back({taken, at});
             if (measure.contains(at)) node.v9.deliveredDelay.add(at - taken);
         }
         node.freshest = std::max(node.freshest, taken);
