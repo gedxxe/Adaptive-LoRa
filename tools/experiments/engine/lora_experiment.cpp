@@ -357,6 +357,10 @@ public:
         }
         return false;
     }
+    // A burst above the noise is busy. Without capture all overlapping bursts are busy.
+    bool interferenceBusy(double at) const {
+        return jammed(at, std::nextafter(at, kNever), kAtGateway, s.jamCaptureDb);
+    }
     bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra, double length = 1.4) const {
         return heard(s, seed, frame, p, purpose, kControlSf, snr, length) &&
             (!s.controlLoss || frameStream(seed, extra, p, frame).unit() >= s.controlLoss);

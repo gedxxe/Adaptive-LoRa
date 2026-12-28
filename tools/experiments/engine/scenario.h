@@ -146,6 +146,10 @@ struct Scenario {
     double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever, alohaGapS = 60, fixedWeight{};
     // Sensitivity of the channel and of the sampling times.
     double fadingDb = 1, decodeWidthDb = 0.75, thresholdShiftDb{}, dataLoss{}, jamShare{}, jamBurstS = 0.5, jamCaptureDb{}, jamFloorDb = -20, jamExponent = 3.5;
+    bool v9DeadSpanUndo = false;
+    bool v9DeadSpanResend = false;
+    bool v9MissOncePerBeacon = false;
+    bool v9BeaconListen = false;
     uint8_t jamWhere{};
     bool lengthLoss{}, evenPhases{};
     // The dense calendar and its clock guard, and ALOHA with carrier sense.
@@ -539,6 +543,10 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.maxFrames = uint8_t(integer(file.take("v9_frames_max", "32"), "v9_frames_max", s.v9Rules.minFrames, span_schedule::kMaxFrames));
         s.v9Rules.repeat = integer(file.take("v9_repeat", "1"), "v9_repeat", 0, 1) != 0;
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
+        s.v9DeadSpanUndo = integer(file.take("v9_dead_span_undo", "0"), "v9_dead_span_undo", 0, 1) != 0;
+        s.v9DeadSpanResend = integer(file.take("v9_dead_span_resend", "0"), "v9_dead_span_resend", 0, 1) != 0;
+        s.v9MissOncePerBeacon = integer(file.take("v9_miss_once_per_beacon", "0"), "v9_miss_once_per_beacon", 0, 1) != 0;
+        s.v9BeaconListen = integer(file.take("v9_beacon_listen", "0"), "v9_beacon_listen", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
