@@ -58,7 +58,7 @@ class ResearchSyncTest(unittest.TestCase):
 
     def test_span(self):
         for name, value in (("kFrameUs", 7500000), ("kMinFrames", 2), ("kMaxFrames", 32), ("kEveryLength", 16), ("kEntries", 64),
-                            ("kSlots", 128), ("kReserved", 2), ("kOpenAcks", 31), ("kEchoes", 6), ("kWaitBeacons", 16)):
+                            ("kSlots", 128), ("kShortSpan", 8), ("kReserved", 2), ("kOpenAcks", 31), ("kEchoes", 6), ("kWaitBeacons", 16)):
             with self.subTest(name=name):
                 self.assertIn(f"{name}={value};", self.span)
         self.assertIn("F=2,3,\\dots,16,18,\\dots,32", self.page)

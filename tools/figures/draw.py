@@ -59,7 +59,7 @@ def architecture():
     f.text(598, 150, "signed with ECDSA P-256, SF9", 14, SOFT, anchor="middle")
     f.arrow([(760, 240), (436, 240)], "DATA: record, time of the next one", at=(598, 210))
     f.text(598, 230, "AES-128-CCM, SF7 to SF10", 14, SOFT, anchor="middle")
-    f.text(598, 300, "One packet is on air at a time.", 16, anchor="middle")
+    f.text(598, 300, "One packet at a time, except in open slots.", 16, anchor="middle")
     f.save()
 
 
@@ -67,7 +67,7 @@ def slots():
     """One span of a small example: who gets a slot, from the rules of span_schedule.h."""
     f = Figure("adaptive-slots", 1200, 474, "Who gets a slot in the two modes",
                "Example of one span with eight Clients and room for three table slots in a frame, not a run. A dot marks a frame before which a new sample became ready. "
-               "Client 8 cannot announce its samples, Client 7 has no power, and Clients 4 and 6 have announced samples after the span. (a) Rotation Mode follows the registry. "
+               "Client 8 cannot announce its samples, Client 7 has no power, and Clients 4 and 6 have announced samples after the span. (a) Rotation Mode lists each Client once in registry order, and a listed Client uses no open slot. The later samples of 1, 2, 3 and 5 wait for the next span.  "
                "(b) Adaptive Mode places a slot after each announced sample, one for Client 8 and one probe for Client 7. The two slots of Client 1 can be one entry that repeats. A sample without a later slot uses an open slot.")
     x0, wide, frames = 176, 252, 4
     ready = {0: (1, 5), 1: (3,), 2: (1, 8), 3: (2, 5)}
@@ -79,7 +79,7 @@ def slots():
             f.parts.append(f'<circle cx="{cx}" cy="52" r="5" fill="{INK}"/>')
             f.text(cx + 9, 58, str(client), 17)
 
-    def row(y, name, table, open_part):
+    def row(y, name, table, open_part, late):
         f.text(20, y + 50, name, 17, bold=True)
         waiting = set()
         for n in range(frames):
@@ -98,18 +98,18 @@ def slots():
                     waiting.discard(client)
                 else:
                     f.rect(left, y + 12, 39, 60, PAPER, GROUPS["green"][1], 1.0, "4 3")
-        assert not waiting
+        assert waiting == late
         return sum(map(len, table))
 
     # Client 1 reports every two frames. Its two slots can be one entry of the table.
-    counts = (row(84, "(a) Rotation", ((1, 2, 3), (4, 5, 6), (7, 8, 1), (2, 3, 4)), {3: 5}),
-              row(190, "(b) Adaptive", ((1, 5, 8), (3, 7), (1,), (2, 5)), {2: 8}))
-    assert counts == (12, 8)
+    counts = (row(84, "(a) Rotation", ((1, 2, 3), (4, 5, 6), (7, 8), ()), {}, {1, 2, 3, 5}),
+              row(190, "(b) Adaptive", ((1, 5, 8), (3, 7), (1,), (2, 5)), {2: 8}, set()))
+    assert counts == (8, 8)
     middle = lambda n, m: x0 + n * wide + 8 + m * 43 + 19.5
     f.parts.append(f'<path d="M{middle(0, 0)} 262 v18 H{middle(2, 0)} v-18" fill="none" stroke="{INK}" stroke-width="1.2" stroke-dasharray="5 3"/>')
     f.text((middle(0, 0) + middle(2, 0)) / 2, 298, "one entry if it repeats every 2 frames", 16, anchor="middle")
     f.line([(x0, 310), (x0 + frames * wide - 16, 310)], INK, 1.2, arrow=True)
-    f.text(x0, 334, "Time, 7.5 s for each frame. The Beacon before frame *k* has 12 entries in (a), and 8 or 7 in (b).", 17)
+    f.text(x0, 334, "Time, 7.5 s for each frame. The Beacon before frame *k* has 8 entries in (a), and 8 or 7 in (b).", 17)
     for n, (group, name) in enumerate((("data", "table slot with DATA"), ("free", "table slot, empty"), ("green", "open slot with DATA"), ("", "open slot, empty"))):
         fill, edge = GROUPS[group] if group else (PAPER, GROUPS["green"][1])
         x = x0 + n * 240
@@ -213,9 +213,9 @@ def packets():
                "The two packets of wire v9, field widths not to scale. *F* frames and *n* table entries of the span, *R* of them with repeats, *m* slots and *o* open receptions of the acknowledged span, *e* echoes for Clients "
                f"after a boot, *L* payload bytes. The field for repeats is there only if *R* > 0. With 64 entries without repeats, 16 frames, 64 acknowledged slots and 16 open receptions the Beacon has {span.beacon_bytes(64, 16, 64, 16)} B. DATA with *L* = 32 has "
                f"{beacon.DATA_FIXED + 32} B.")
-    rows = (("Beacon, SF9", 62, (("Header", "28 B", 74, "grey"), ("Session", "16 B", 80, "grey"), ("Counts, limit", "43 bits", 116, "control"),
+    rows = (("Beacon, SF9", 62, (("Header", "28 B", 74, "grey"),  ("Counts, limit", "43 bits", 116, "control"),
                                  ("Table", "9*n* bits: Client, SF", 204, "control"), ("Repeats", "*n* + 5*R* bits", 116, "data"), ("Frames", "*n* + *F* bits", 106, "control"), ("ACK bits", "*m* bits", 80, "control"),
-                                 ("Open ACKs", "8*o* + 32 bits", 112, "green"), ("Echoes", "9*e* B", 72, "green"), ("Signature", "64 B, ECDSA P-256", 152, "sand"))),
+                                 ("Open ACKs", "8*o* + 32 bits", 112, "green"), ("Echoes", "9*e* B", 72, "green"), ("Epoch", "16 B", 80, "grey"), ("Signature", "64 B, ECDSA P-256", 152, "sand"))),
             ("DATA, SF7 to SF10", 202, (("Header", "28 B, with two flag bits", 230, "grey"), ("Boot number", "4 B", 130, "grey"), ("Next sample", "1 B, in frames", 170, "control"),
                                         ("Record", "*L* B, encrypted", 250, "data"), ("Tag", "16 B, AES-CCM", 180, "sand"))))
     for name, y, fields in rows:

@@ -41,10 +41,10 @@
   \Line{1}{keep $\mathcal S$ if $V=S/G^2$ is the largest so far\quad(\textit{equation (7), $G$: frames to the next Beacon})}
   \Line{1}{\If each due sample has a slot in time\Then end the search, and keep $\mathcal S$ if $F\le8$}
   \Line{0}{if no table served all, also $F=32$ with a full Beacon and a pause after the span, $G>F$}
-  \Line{0}{fill free places of $\mathcal S$ up to size $c$, each in the first frame with room:}
-  \Line{1}{Clients without an announcement by falling $I_i$ (8), each once}
-  \Line{1}{Clients with older records, in turn}
-  \Line{1}{silent Clients by falling $k-p_i$}
+  \Line{0}{fill free places of $\mathcal S$ up to size $c$:}
+  \Line{1}{Clients without an announcement by falling $I_i$ (8), each once, first frame with room}
+  \Line{1}{Clients with older records, in turn, in each frame with room}
+  \Line{1}{silent Clients by falling $k-p_i$, first frame with room\quad(\textit{not before a pause})}
   \Line{0}{sign and send $\Call{Beacon}(k,F,\mathcal S,\mathbf a,\mathcal E)$\quad(\textit{$\mathcal E$: tags of at most six unconfirmed boots})}
   \Line{0}{\For each slot of $\mathcal S$ and each open slot in the span\Do}
   \Line{1}{\If authentic DATA of $i$ arrives\Then update $\bar y_i,b_i,d_i$ (Algorithm 3), $\eta_i$ and $c_i$ from the announcement}
@@ -74,7 +74,7 @@
   \Line{1}{\Elif$i$ has no later slot in the span and its random delay has ended\Then}
   \Line{2}{send $D$ at SF9 in a random open slot of the frame}
   \Line{1}{add the attempt to $\mathcal A$}
-  \Line{0}{\If the next Beacon is missed after a span of $F>2$\Then}
+  \Line{0}{\If the next Beacon is missed after a span of $F>2$ and $\mathit{conf}=1$\Then}
   \Line{1}{\For each frame until 480 s after the last Beacon\Do\enspace choose $D$ as above;}
   \Line{2}{send $D$ in one of the last two slots of the frame and add the attempt to $\mathcal A$}
   \vspace{4pt}
@@ -83,8 +83,8 @@
 \end{algorithm}
 
 \begin{algorithm}{3}{SF of Client $i$ for its next slot}
-  \Input{DATA with SNR $y$ at SF $s$, or no DATA; $M_i$ misses in a row while a sample was due}
-  \Step{$\delta^{+}=0.45$ dB if every Client had a slot or $F>2$, else $0.1$ dB}
+  \Input{DATA with SNR $y$ at SF $s$, or no DATA; $M_i$ misses in a row while a sample was due. At first $\hat s_i=9$ and $\bar y_i=y$}
+  \Step{$\delta^{+}=0.45$ dB if every known sample and every Client without one got a slot, or if $F>2$, else $0.1$ dB}
   \Line{0}{\If DATA arrived\Then}
   \Line{1}{$\bar y_i\gets\bar y_i+\alpha\,(y-\bar y_i)$}
   \Line{1}{\If the boot number did not change\Then$b_i\gets b_i+\delta^{+}\min(M_i,2)$\quad(\textit{due misses})}

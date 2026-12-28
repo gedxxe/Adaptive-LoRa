@@ -43,7 +43,7 @@ recorded runs and the research report.
 1. **A TDMA schedule whose length follows the transmit-time limit.** Many regions let a radio send
    only a small share of the time. Before each Beacon the Gateway looks for the shortest span that its
    limit pays for and that has a slot for every reading that it knows to be due. If that takes more than a minute,
-   it weighs the slots against the length of the span, and entries of the table can repeat. The due times come from one byte in each packet.
+   it weighs the slots against the length of the span. If no span serves all, entries of the table can repeat. The due times come from one byte in each packet.
    Every Client gets a slot within a proven number of Beacons.
 2. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
    wait, and gives a lower bound on the age of the data that no schedule can beat. Without a limit or at 1 % the design is 5 to 10 %

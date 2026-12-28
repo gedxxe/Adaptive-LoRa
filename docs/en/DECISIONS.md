@@ -500,7 +500,7 @@ stayed empty. The fifth study showed the price: a fixed calendar had the younger
 A frame now has 7.5 s, and one Beacon holds the slots of a span of frames. The Gateway
 chooses the length for each Beacon, the shortest that its limit pays for and that has a slot for each known
 sample. The table has up to 64 entries. The first design had spans of up to 16 frames and one slot for each entry. [ADR-118](#adr-118--an-entry-of-the-table-can-repeat)
-changed both before a release. The Beacon acknowledges the whole span before. The end of each frame is
+changed both before a release and has the present rule for the length. The Beacon acknowledges the whole span before. The end of each frame is
 open to Clients without a slot. Its last two slots are reserved, so a Client that missed
 the Beacon can use them without knowing the table. The schedule revision is 6. Boards of wire v8 and v9 do not
 understand each other.
@@ -574,9 +574,9 @@ knows when its next samples come.
   One bit in the Beacon says whether the table has such entries, so a table without them is as short as before.
 - **Span.** It has up to 32 frames and 128 table slots. More than 16 frames help only below 1 %.
 - **Choice.** The Gateway first builds tables without repeats. The search ends at the first span that serves every known sample. Up to 8 frames, one minute, this table is
-  taken (ERR-232). If no span serves all, the Gateway also builds tables with
-  repeats. Else it takes the table with the most slots for known samples per squared time to the next Beacon. The wait for a slot
-  grows with F/S, and what goes wrong costs time in proportion to F.
+  taken (ERR-232). If no span serves all, the Gateway also builds tables with repeats, and one of at most 8 frames that serves all is
+  taken. In all other cases it takes the table with the most slots for known samples per squared time G to the next Beacon. The wait for a slot
+  grows with G/S, and what goes wrong costs time in proportion to G.
 - **Attempts.** A Client sends each record at most once between two Beacons that it hears. Two older caps are gone: one attempt
   after a missed Beacon, and one open slot for each span with announced samples. They made the data up to 6 % older.
 - **Fairness.** A Client that waited more than 16 Beacons gets one slot without a repeat. So the bound on the wait still has a proof.

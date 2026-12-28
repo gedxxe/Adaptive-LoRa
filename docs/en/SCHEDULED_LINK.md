@@ -190,7 +190,8 @@ between two Beacons, not their number. [Proof](../research/README.md#bound-on-th
 
 Adaptive Mode is the default. Before each Beacon the Gateway builds a table for spans of 2, 3, ... 16, 18, ... 32 frames. For each it
 computes the largest table that its transmit-time limit pays for and places the slots. The search ends at the first span in which every known
-sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with a known period repeat: $`k`$ is that period in
+sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with a known period repeat. A table of at most 8 frames that serves all is
+taken here too. $`k`$ is that period in
 frames, rounded up, and at least the spacing that the limit of the Client needs. In all other cases it takes from the tables that it built the one with the largest $`S/F^2`$, where
 $`S`$ is the number of slots for known samples and $`F`$ the number of frames to the next Beacon. For the longest span it also tries a larger Beacon with a pause after
 it. The order in a table is:
@@ -204,7 +205,7 @@ it. The order in a table is:
 4. Clients with older records, in turn.
 5. Silent Clients whose probe is not due, longest silence of the Gateway first.
 
-Groups 3 to 5 take the first frame with room. A Client that does not fit is skipped, also when its own
+Groups 3 and 5 take the first frame with room, group 4 each frame. A Client that does not fit is skipped, also when its own
 transmit-time limit does not allow the slot.
 
 The index is $`I_i=\sqrt{\hat\lambda_i}\,q_i\,d_i\,(A_i^2-z_i^2)`$.
@@ -218,8 +219,8 @@ the Gateway received the last accepted sample and $`z_i`$ the estimated age of t
 The period of a Client is learned from the distance of two announcements and the number of records between them.
 
 Rotation Mode takes consecutive entries in registry order and resumes at
-the next entry on the next sent Beacon. Its span is the one that a full Beacon needs under the limit, at most 16 frames. Both
-modes use the same wire, open slots and SF rule.
+the next entry on the next sent Beacon. Its span is the one that a full Beacon needs under the limit, at most 16 frames. Both modes use the same wire. In Rotation
+Mode a Client with a table slot anywhere in the span uses no open slot, and a loss always counts 0.10 dB.
 
 ## Adaptation and recovery
 
