@@ -16,7 +16,7 @@ measurement on boards or in the field.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `10` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`, commit `f840f63`: 70,616 B static RAM, 491,500 B flash, 1,064 B of RAM below the limit of 71,680 B. [Log](../../logs/build/iteration-093-build.log). `heltec_rotation`: size not reported. Wire v9 had [61,288 B and 473,224 B](../../logs/build/iteration-090-build.log). |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `f840f63`: 70,616 B static RAM, 491,500 B flash, 1,064 B of RAM below the limit of 71,680 B. [Log](../../logs/build/iteration-093-build.log). `heltec_rotation`: size not reported. |
 | Native tests | Commit `f840f63`, macOS arm64, all 31 suites. Adaptive Mode 567/567. [Log](../../logs/test/iteration-093-native.log) Rotation Mode 567/567. [Log](../../logs/test/iteration-093-native-rotation.log) |
 | Sanitizers | Wire v9, commit `d5ff890`, Adaptive Mode, address and undefined behavior: 517/517. [Log](../../logs/test/iteration-090-sanitizers.log) |
 | Python tests | Commit `87c4ce4`, macOS arm64: 329/329. [Log](../../logs/test/iteration-091-python.log) |
