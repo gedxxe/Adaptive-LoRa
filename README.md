@@ -47,7 +47,7 @@ recorded runs and the research report.
    only a small share of the time. Before each Beacon the Gateway considers spans that fit its airtime budget.
    It takes a span of at most one minute that serves every known due reading if the search finds one. Otherwise it weighs
    the number of slots against the time to the next Beacon. If no span without repeats serves all, the search also tries repeating entries.
-   The due times come from one byte in each DATA packet. Every Client gets a slot, or is received in an open slot, within a proven number of Beacons.
+   The due times come from one byte in each DATA packet. For 128 Clients at a 32 B ceiling, the wait for a slot or authenticated open-slot reception is at most 20 sent Beacons at 1 % and 35 without a limit, under the [conditions of Proposition 3](docs/research/README.md#bound-on-the-wait).
 3. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
    wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame under the channel model.
    The bound leaves out the Gateway limit. At 1 % or more the design is 5 to 10 % above it with periodic readings and continuous power
@@ -101,7 +101,7 @@ schedule has the younger data. Bold values show where the other design is better
 
 The other designs have their best setting for each cell, the adaptive schedule has one for all. The calendar also knows all links and
 reporting periods, which the adaptive schedule has to learn. It does not know the sampling times, which the Clients of the adaptive schedule
-announce. A calendar that knows these too, before the start, is better: with 64 or 128 Clients at 1 % or more the adaptive data are 1 to 6 % older
+announce. A calendar that knows these too, before the start, is better: with 64 or 128 Clients at 1 % or more the adaptive data are 3 to 8 % older
 ([check after the run](docs/research/README.md#rq2-when-feedback-pays)).
 
 - **It wins** with 64 or 128 Clients, periodic readings and a limit of 1 % or more: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.

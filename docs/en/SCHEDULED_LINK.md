@@ -187,9 +187,9 @@ slots in each frame.
 | 10 | 862.208 | 1050.208 | 3 | 4 |
 
 At a limit of 1 % a Beacon with 64 entries is allowed every 112.5 s. If each entry has four slots, one Beacon
-with 32 entries pays for 128 slots in the same time. In Adaptive Mode each of 128 Clients gets a slot,
-or is received in an open slot, within 38 sent Beacons at 1 % and within 35 without a limit. The transmit-time limit can lengthen the time
-between two Beacons, not their number. [Proof](../research/README.md#bound-on-the-wait)
+with 32 entries pays for 128 slots in the same time. With a 32 B ceiling and the full span search in Adaptive Mode,
+each of 128 Clients gets a slot or an authenticated open-slot reception within 20 sent Beacons at 1 % and
+35 without a limit. The bound counts completed Beacon calendars within one Gateway session. [Proof and assumptions](../research/README.md#bound-on-the-wait)
 
 ## Slot selection
 

@@ -5,9 +5,9 @@
 
 ## Abstract
 
-Periodic monitoring over LoRa needs fresh readings and a way to confirm delivery despite packet loss. A single half-duplex radio can serve many Clients in sequence, but its control packets consume airtime. We implement an adaptive TDMA schedule for up to 128 registered Clients. One signed Beacon assigns slots and spreading factors for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway chooses the span using its transmit-time limit and the next sampling times announced by Clients.
+Periodic monitoring over LoRa needs fresh readings and a way to confirm delivery despite packet loss. A single-radio Gateway can serve many Clients in sequence on one low-cost board in place of a multichannel gateway. Its control packets consume airtime. We implement an adaptive TDMA schedule for up to 128 registered Clients. One signed Beacon assigns slots and spreading factors for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway chooses the span using its transmit-time limit and the next sampling times announced by Clients.
 
-In a simulation of 77 cells with 40 paired seeds per cell, the schedule gave 2 to 10 % younger data than a tuned fixed calendar in the stable periodic cells with 64 or 128 Clients and a limit of at least 1 % or no limit. It also beat both forms of ALOHA in those periodic cells at every tested limit. The fixed calendar knew the links and reporting periods. In a follow-up comparison with a calendar that also knew the sampling times, the adaptive data were 1 to 6 % older at 1 % or more or without a limit. The original calendar gave younger data at 0.5 %, with random samples and, in mean age, with drifting links. Announced sampling times gave the largest gain among the parts tested in the periodic cells. The results come from analysis, simulation and host tests. Performance on air is NOT MEASURED.
+In a simulation of 77 cells with 40 paired seeds per cell, the schedule gave 2 to 10 % younger data than a tuned fixed calendar in the stable periodic cells with 64 or 128 Clients and a limit of at least 1 % or no limit. It also beat both forms of ALOHA in those periodic cells at every tested limit. The fixed calendar knew the links and reporting periods. In a follow-up comparison with a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older at 1 % or more or without a limit. The original calendar gave younger data at 0.5 %, with random samples and, in mean age, with drifting links. Announced sampling times gave the largest gain among the parts tested in the periodic cells. The results come from analysis, simulation and host tests. Performance on air is NOT MEASURED.
 
 ## 1. Introduction
 
@@ -600,11 +600,25 @@ If each Beacon is lost independently with probability $`\varepsilon`$, a sample 
 
 The wait counts sent Beacons since the last one that assigned the Client a slot or received authenticated DATA from it in an open slot. The rule first serves Clients that have waited more than $`W=16`$ Beacons, in descending order of wait. In this group each Client gets at most one entry before the other groups are considered.
 
-**Proposition 3 (conditional bound).** Consider a fixed registry of $`N`$ Clients in one Gateway session. Assume a 32 B payload ceiling, at least two frames between sent Beacons, Client spacing at most 33 frames and a completed calendar for every sent Beacon. If each such calendar serves at least $`C\ge1`$ of the longest-waiting group when that many are eligible, the wait is at most $`W+\lceil N/C\rceil`$ sent Beacons. Use $`C=1`$ as a conservative bound for the supported calendars under these assumptions.
+**Proposition 3 (conditional bound).** In Adaptive Mode, fix the registry at up to 128 Clients and the payload ceiling at 32 B. Assume a single Gateway session, completed Beacon calendars, at least two frames between sent Beacons, Client pacing of at most 33 frames and the full 32-frame search range. For the one-hour transmit limits below, with no separate dwell limit, each Client gets a slot or an authenticated open-slot reception within the calculated number of sent Beacons.
 
-*Proof.* On the first Beacon at which the wait exceeds $`W`$, the frame of the last assignment or open reception is at least $`2(W+1)-1=33`$ frames earlier, even if that event occurred in the last frame before the next Beacon. The Client's spacing has expired. The same holds for the Clients ahead of it. A later entrant cannot overtake it, and assignment or authenticated reception resets the wait of a Client ahead. There are at most $`N-1`$ ahead. The first eligible Client can fit because a sent Adaptive Mode calendar reserves room for at least one entry. Even with the maximum Beacon of 237 B, a frame can hold an SF10 slot and both reserved open slots at a 32 B ceiling (Table 2). While this group waits, the Beacon carries at most one echo, which leaves room for an entry even at the feedback size limits. This proves $`C=1`$, hence at most 144 sent Beacons at $`N=128`$. ∎
+| Transmit-time limit | Calculated bound, sent Beacons | Longest wait in the hostile search, sent Beacons |
+|---|---:|---:|
+| 0.5 % | 21 | 18 |
+| 0.7 % | 21 | 18 |
+| 1 % | 20 | 18 |
+| 2 % | 26 | 19 |
+| No limit | 35 | 26 |
 
-[The capacity calculation](../../tools/experiments/bounds/wait_bound.py) estimates tighter waits of 38, 48, 38, 59 and 35 Beacons at 0.5 %, 0.7 %, 1 %, 2 % and no limit, respectively. It compares scores over candidate lengths. The firmware can stop that search at the first complete table and reserves time for the airtime of the largest affordable encoded table, including repeat bits. The sharper numbers therefore need a proof for the actual search and reservation rule. A [host search](../../tools/experiments/bounds/wait_search.cpp) exercises the builder with hostile demand states. The bound counts calendar opportunities or authenticated receptions. It gives no delivery deadline or wall-clock bound through Gateway outages.
+*Proof.* A Client enters the group after 16 Beacons without service. At its first eligible Beacon, the frame of its last assignment or open reception is at least $`2(16+1)-1=33`$ frames earlier. Its pacing has expired. The same holds for the Clients ahead. Later entrants follow it in order. Assignment or authenticated reception removes a Client ahead of it.
+
+For each feedback size, the calculation reserves airtime for the largest encoded table the Builder permits, including space that could be used for repeat bits. Before serving other groups, the Builder fills single entries in the order of wait. The entry cap and the number of SF10 slots give a lower bound on the number it can place in order. The count of SF7 slots gives an upper limit on how many can fit. A candidate cannot end the first pass early unless all waiting Clients could fit at SF7. The first candidate at which this is possible is included in the guaranteed prefix. If no candidate can fit the group, the whole first pass is guaranteed.
+
+If a chosen table omits a waiting Client and fills its entry cap with the group, the Builder's score in (7) is the score of that many single entries. It can be ruled out when that score is strictly below a guaranteed candidate's lower score. For the guaranteed candidate, divide the SF10 slot count, capped by the entry cap and waiting count, by the square of the largest possible gap. A complete table of up to eight frames can override a better score, but it serves the entire group. The argument also applies if a repeating table wins the second pass, since the first pass has already run and the group itself is placed without repetition.
+
+Taking the minimum over feedback states and all group sizes at least as large as a Client's position gives guaranteed progress for that position. The calculation bounds the next position after removing at least that many of the earliest Clients. It takes the worst remaining wait over all smaller positions that can result. Starting at position 128 and adding 16 grace Beacons gives the table. Near frame rollover the search may be shorter. The first waiting Client still fits in any completed calendar at a 32 B ceiling, since one entry fits within the feedback budget and at least one SF10 slot fits even after the longest Beacon. Under the other assumptions, this gives the conservative bound of 144 sent Beacons. ∎
+
+The [enumeration](../../tools/experiments/bounds/wait_bound.py) gives the calculated bounds. The [separate hostile search](../../tools/experiments/bounds/wait_search.cpp) built 72,000 tables, including states with idle or silent Clients, and gives the observed maxima in the table. The wait ends with an assignment or an authenticated reception. It is a count of Beacons, with no guarantee of delivery or wall-clock time through outages.
 
 ### Lower bound on the age
 
@@ -844,19 +858,19 @@ At 0.5 % the calendar is younger, by 2 % with 64 Clients and by 13 % with 128. A
 
 **What the sampling times are worth.** Two more comparisons, which no hypothesis covers. The first divides the age of the adaptive schedule
 by that of a calendar that knows each sampling time before the start. It was made [after the run](../../logs/test/iteration-090-wire-v9-calendar-known-sampling-times.csv),
-with the setting chosen on seeds 1 to 10. The second divides the age of the adaptive schedule without announced samples by that of the calendar of the study.
+with 2, 3, 7 or 15 repeats and 0 or 1 SF steps tuned on seeds 1 to 10, then tested on seeds 9800 to 9839. The second divides the age of the adaptive schedule without announced samples by that of the calendar of the study.
 
 | Ratio, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Against known sampling times, 16 | 1.019 [0.999, 1.039] | 0.998 [0.989, 1.008] | 0.995 [0.989, 1.001] | 0.992 [0.985, 0.999] | 0.992 [0.987, 0.997] | 0.991 [0.986, 0.995] | 0.990 [0.985, 0.995] |
-| Against known sampling times, 64 | 1.045 [1.034, 1.056] | 1.034 [1.026, 1.042] | 1.011 [1.004, 1.017] | 1.025 [1.020, 1.031] | 1.029 [1.024, 1.034] | 1.027 [1.022, 1.031] | 1.026 [1.021, 1.030] |
-| Against known sampling times, 128 | 1.262 [1.229, 1.296] | 1.066 [1.057, 1.075] | 1.052 [1.045, 1.058] | 1.052 [1.047, 1.057] | 1.052 [1.049, 1.055] | 1.055 [1.052, 1.059] | 1.057 [1.053, 1.061] |
+| Against known sampling times, 16 | 1.075 [1.056, 1.095] | 1.034 [1.023, 1.046] | 1.010 [1.005, 1.016] | 1.005 [1.000, 1.011] | 0.999 [0.994, 1.004] | 0.996 [0.991, 1.001] | 0.995 [0.990, 1.001] |
+| Against known sampling times, 64 | 1.119 [1.108, 1.131] | 1.078 [1.070, 1.087] | 1.045 [1.040, 1.050] | 1.044 [1.040, 1.049] | 1.039 [1.035, 1.043] | 1.029 [1.026, 1.033] | 1.036 [1.032, 1.040] |
+| Against known sampling times, 128 | 1.363 [1.329, 1.397] | 1.111 [1.103, 1.119] | 1.076 [1.070, 1.082] | 1.061 [1.056, 1.065] | 1.055 [1.051, 1.058] | 1.056 [1.052, 1.059] | 1.058 [1.054, 1.061] |
 | Without announced samples, 16 | 1.231 [1.194, 1.269] | 1.191 [1.159, 1.224] | 1.033 [1.020, 1.046] | 1.019 [1.012, 1.025] | 1.002 [0.997, 1.008] | 1.006 [1.000, 1.012] | 1.006 [0.999, 1.012] |
 | Without announced samples, 64 | 1.288 [1.261, 1.316] | 1.273 [1.248, 1.299] | 1.173 [1.151, 1.195] | 1.244 [1.221, 1.268] | 1.106 [1.092, 1.121] | 1.086 [1.074, 1.099] | 1.086 [1.073, 1.099] |
 | Without announced samples, 128 | 1.584 [1.546, 1.623] | 1.370 [1.340, 1.400] | 1.301 [1.275, 1.327] | 1.337 [1.312, 1.363] | 1.202 [1.185, 1.218] | 1.194 [1.179, 1.210] | 1.192 [1.177, 1.207] |
 
-With 64 or 128 Clients at a limit of at least 1 % or without a limit, the adaptive data are 1 to 6 % older than with the first calendar, and without the announced samples 9 to 34 %
-older than with the calendar of the study. The announcement ablation removed the advantage over the primary calendar in these cells. The follow-up calendar is a reference for sampling times fixed in advance. It fills its slots by a greedy rule. With 16 Clients at 0.7 % its mean age is about 1 % higher than the primary calendar’s.
+With 64 or 128 Clients at a limit of at least 1 % or without a limit, the adaptive data are 3 to 8 % older than with the first calendar, and without the announced samples 9 to 34 %
+older than with the calendar of the study. The announcement ablation removed the advantage over the primary calendar in these cells. The follow-up calendar is a reference for sampling times fixed in advance. It fills its slots by a greedy rule.
 
 **Against ALOHA.** With 64 and 128 Clients both forms are older at every limit. With 16 Clients the ratio to the better form is
 0.93 to 0.98, with 64
@@ -959,7 +973,7 @@ its receive time was not counted. At 128 Clients and 0.5 % the calendar delivers
 
 **Cost of feedback.** At 0.5 % the Gateway has fewer opportunities to announce slots. In the 128-Client cell the adaptive schedule delivered 76.5 % of samples versus 89.2 % for the calendar. Repeated entries raise the number of slots per Beacon, but the calendar still gave younger data at that limit.
 
-**Choice of access.** In the tested periodic cells with 64 or 128 Clients at 1 % or more or without a limit, the adaptive schedule gave younger data than the calendar that knew the links and periods. The calendar with known sampling times gave younger data in the same cells. For 16 Clients the ages in the stable periodic plane were within 2 %. With random samples or drifting links the calendar had the lower mean age in all eight cells of each change. These comparisons use the simulated links, traffic and synchronization assumptions of Section 8.
+**Choice of access.** In the tested periodic cells with 64 or 128 Clients at 1 % or more or without a limit, the adaptive schedule gave younger data than the calendar that knew the links and periods. With known sampling times the calendar gave younger data in the same cells, with adaptive ages 3 to 8 % higher. At 0.5 % the adaptive ages were 12 % higher with 64 Clients and 36 % higher with 128. For 16 Clients the ages in the stable periodic plane were within 2 %. With random samples or drifting links the calendar had the lower mean age in all eight cells of each change. These comparisons use the simulated links, traffic and synchronization assumptions of Section 8.
 
 **Feedback and age in earlier work.** Metin et al. [25] measured fresher data over LoRa when the gateway sent no feedback. Munari and
 Badia [47] found that feedback at the cost of a transmission can almost double the age of one source at a duty cycle of 1 %. Hegde et al. [53] found a fixed
@@ -1025,7 +1039,7 @@ The transmit profile must be permitted at the site.
 
 One half-duplex LoRa Gateway schedules up to 128 registered Clients with a Beacon that covers 2 to 32 frames. The Beacon assigns slots and spreading factors and acknowledges the preceding span. Its length follows the transmit-time limit and the samples announced by Clients.
 
-In the stable periodic simulation cells with 64 or 128 Clients and a limit of at least 1 % or no limit, the schedule gave 2 to 10 % younger data than a tuned calendar that knew the links and periods. In a follow-up with a calendar that also knew the sampling times, the adaptive data were 1 to 6 % older in the same cells. Both forms of ALOHA had older data in the stable periodic cells with 64 or 128 Clients at every tested limit. The primary calendar had younger data at 0.5 %, with random samples and in mean age with drifting links. Among the tested parts, announcing the sampling times had the largest effect in the periodic cells.
+In the stable periodic simulation cells with 64 or 128 Clients and a limit of at least 1 % or no limit, the schedule gave 2 to 10 % younger data than a tuned calendar that knew the links and periods. In a follow-up with a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older in the same cells. Both forms of ALOHA had older data in the stable periodic cells with 64 or 128 Clients at every tested limit. The primary calendar had younger data at 0.5 %, with random samples and in mean age with drifting links. Among the tested parts, announcing the sampling times had the largest effect in the periodic cells.
 
 The industrial validation steps are in [Section 11](#11-from-the-model-to-an-industrial-trial). Performance on air is NOT MEASURED.
 

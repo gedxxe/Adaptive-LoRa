@@ -21,7 +21,7 @@
     {
       "id": "V9-wait-bound",
       "text": "In Adaptive Mode each registered Client gets a table slot or an authenticated open-slot reception within a bounded number of sent Beacons.",
-      "scope": "Proposition 3 assumes a fixed registry, a 32 B ceiling, Client spacing of at most 33 frames and completed calendars in one Gateway session. With 128 Clients the conservative bound is 144 sent Beacons. The tighter capacity estimates require a proof for the firmware search.",
+      "scope": "Proposition 3 assumes a fixed registry, a 32 B ceiling, Client spacing at most 33 frames, completed calendars in one session and the full 32-frame search range. For 128 Clients the bounds are 21, 21, 20, 26 and 35 sent Beacons at 0.5 %, 0.7 %, 1 %, 2 % and no limit.",
       "evidence": "ANALYTICAL",
       "physical": false,
       "artifacts": [
@@ -35,6 +35,10 @@
         },
         {
           "path": "src/app/multiclient_link.cpp",
+          "evidence": "ANALYTICAL"
+        },
+        {
+          "path": "tools/experiments/bounds/wait_bound.py",
           "evidence": "ANALYTICAL"
         }
       ],
@@ -57,7 +61,7 @@
     {
       "id": "V9-H1-calendar",
       "text": "In the tested stable periodic cells the adaptive schedule gives younger data than the tuned calendar with 64 or 128 Clients at 1 % or more or without a limit, and with 128 at 0.7 %. The calendar is younger with 64 and 128 Clients at 0.5 %.",
-      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 13 of 13 passed. Ratio 0.90 to 0.98 at 1 % or more, 1.02 and 1.15 at 0.5 %. Against a calendar that also knows each sampling time the ratio is 1.01 to 1.06 at 1 % or more (checked after the run, no planned test).",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 13 of 13 passed. Ratio 0.90 to 0.98 at 1 % or more, 1.02 and 1.15 at 0.5 %. Against a calendar that also knows each sampling time the ratio is 1.029 to 1.076 at 1 % or more or without a limit (retuned after the run, no planned test).",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [

@@ -10,7 +10,7 @@ This page gives the command behind each table and figure of the [report](README.
 |---|---|---|---|
 | Table 2, capacity and airtime | `python tools/model_span_frame.py` | 1 s | The numbers of the report. `--payload` gives other frames. |
 | Tables 5 to 8 and the table of the lower bound | `python -m tools.v9_tables` | 5 s | The tables, row for row |
-| Tighter wait estimates | `python -m tools.experiments.bounds.wait_bound` | Some minutes | Candidate-capacity estimates of `C` and `X`. The firmware bound with `C=1` is in Proposition 3. |
+| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | 21, 21, 20, 26 and 35 sent Beacons for the listed limits |
 | Numerical estimate of the age relaxation | [Bounds](../../tools/experiments/bounds/README.md) | 5 min | `iteration-090-wire-v9-bound.csv` |
 | Figure 5 and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
 | Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |

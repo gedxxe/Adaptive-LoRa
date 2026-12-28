@@ -2,7 +2,7 @@
 
 | Program | Result | Class |
 |---|---|---|
-| `wait_bound.py` | Proposition 3: `C` and `X` for each transmit-time limit | `ANALYTICAL` |
+| `wait_bound.py` | Proposition 3: wait bound at each of the five evaluated limits with the full Builder search | `ANALYTICAL` |
 | `wait_search.cpp` | Longest wait for a table slot that a search with hostile announcements found, on the slot tables of the firmware | `MODEL` |
 | `age_bound.cpp`, `age_bound.py` | Proposition 4: lower bound on the age for the traces of a seed, next to five designs of the study | `MODEL` |
 
