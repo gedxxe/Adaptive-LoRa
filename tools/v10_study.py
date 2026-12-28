@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """# Plan 7. Where feedback pays, against a denser calendar
 
-DRAFT. RULE, PARTS, HYPOTHESES and the settings file are empty or provisional
-until the rules are chosen. `--confirm` refuses to run before that.
+DRAFT until HYPOTHESES, NOTES and the settings file are filled in. `--confirm`
+refuses to run before that.
 
 Evidence class MODEL. Radio timing and range are NOT MEASURED. The runner,
 the fixed inputs and the names of study 6 come from v9_study.py.
@@ -37,6 +37,12 @@ noise from its edge, path loss exponent 3.5. These numbers are assumptions.
 Total loss of every packet that a burst touches (`jam5`) is pessimistic, so
 it stays in two cells as the worst case. Carrier sense does not notice bursts.
 
+The arms with frames of 7.5 s (v10, v9, dense) and those with frames of 15 s
+(calendar, known-times, slotted) share the sampling times, the shadowing and the
+interference of a seed. Their random draws for the decoding of a packet are
+separate, because a draw belongs to a frame number. This adds noise to the
+paired ratios of the 15 s arms, but no known bias.
+
 The seeds, inputs, limits and model rules that this page does not name are
 those of study 6. The same limits of the evidence hold.
 
@@ -44,7 +50,7 @@ those of study 6. The same limits of the evidence hold.
 
 | Arm | Rule |
 |---|---|
-| v10 | The rule under test: the rule of study 6 with five new parts. `margin`: the SF correction weighs each loss by the SNR margin. `dead_span`: a span in which nobody answers does not count against the Clients, and the next Beacon comes early. `list`: a compact list of Clients with turns. `irregular`: steady and open slots for Clients that cannot announce a sample. `rescue`: one SF10 slot in every 7th frame for Clients with an old Beacon |
+| v10 | The rule under test: the rule of study 6 with five new parts. `margin`: the SF correction weighs each loss by the SNR margin. `dead_span`: a span in which nobody answers does not count against the Clients. `list`: a compact list of Clients with turns. `irregular`: steady and open slots for Clients that cannot announce a sample. `rescue`: one SF10 slot in every 7th frame for Clients with an old Beacon |
 | v9 | The rule of study 6 |
 | no-<part> | v10 with one new part switched off, one arm for each entry of PARTS |
 | dense | Primary baseline. Free-running calendar with frames of 7.5 s, room for a sync only in frames with one, several slots of a Client in a frame. A Client sends by its own clock up to a hold time after the last sync, and each slot has a guard of 200 us for each second of that time (the clocks of a Client and the Gateway differ by at most 100 ppm, in both directions) |
@@ -79,6 +85,23 @@ its frozen settings where the cell is the same.
 The hold goes up to 7,200 s, twice the limit of the firmware, with the guard
 that belongs to it.
 
+### Repairs after the tuning
+
+The tuning found a calendar that is clearly better than the one with which the
+rule was developed. The comparison with it, on the seeds 1 to 4, showed an
+oversight in the list: at a limit of 0.5 % with 128 Clients and many 60 s Clients
+the Beacon needs a pause after its span, and the search tried that pause for the
+other tables only. The list was never sent there. It now has the same attempt.
+An early Beacon after a span without answers was part of the rule until a truer
+model of the Clients that miss it showed only 1.2 % (`jam5`) and 0 % (`cap5`) on
+the seeds 1 to 20. The limit set before was 2 %, so it was removed.
+
+An audit of the model found that the dense calendar could send a sample a moment
+before it was made, in frames without a sync. After this repair its last tuning
+stage (the best three settings with seeds 1 to 60) and step 4 run again, with
+`--again`. In 14 mixed cells with one seed the other baselines are the same
+before and after the repair.
+
 The settings file names every winner that lies at an end of its range
 (`edges`), except ends that have no other side, such as no repeats, SF10 or
 no delay. It also names every case in which a baseline is older
@@ -103,7 +126,8 @@ run.
 
 ```sh
 lockf -k /tmp/al-heavy.lock python -m tools.v10_study .pio/engine/lora_experiment --tune --out .pio/v10-tune --jobs 4
-cp .pio/v10-tune/settings.json tools/experiments/configs/v10_settings.json
+python -m tools.v10_study .pio/engine/lora_experiment --again .pio/v10-tune --out .pio/v10-tune-again --jobs 4
+cp .pio/v10-tune-again/settings.json tools/experiments/configs/v10_settings.json
 lockf -k /tmp/al-heavy.lock python -m tools.v10_study .pio/engine/lora_experiment --explore --out .pio/v10-explore --jobs 4
 lockf -k /tmp/al-heavy.lock python -m tools.v10_study .pio/engine/lora_experiment --confirm --out .pio/v10-confirm --jobs 4
 ```
@@ -116,6 +140,8 @@ mixed cells with one seed (PROBES), for a resumed tuning and before
 exploration and confirmation.
 """
 
+import argparse
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import fnmatch
 import hashlib
@@ -189,6 +215,7 @@ ARMS = {
 CALENDARS = ("dense", "calendar", "known-times")
 SECOND = ("calendar", "known-times", "slotted", "sense-half")  # Left out in the cells with these names.
 SHORT = tuple(f"-{name}" for name in ("length", "all300", "jam5", *DISTURBANCES))
+REPAIRED = ("dense",)  # The arms that a repair of the engine changed after the tuning.
 BASELINES = (*CALENDARS, "aloha", "slotted", "sense", "sense-half")
 
 GUARD_US_PER_S = 200  # A Client differs from the Gateway by at most 100 ppm, in both directions.
@@ -417,6 +444,42 @@ def check_engine(engine):
         raise ValueError("the baselines of this engine differ from those of the tuning")
 
 
+def finalists(folder):
+    """The settings that a tuning compared with all its seeds, for each cell and arm, and the scores of its winners."""
+    found = {}
+    with (folder / "tuning.csv").open(encoding="ascii", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if row["stage"] in ("final", "study-6"):
+                found.setdefault((row["cell"], row["arm"]), {})[tuple(json.loads(row["setting"]))] = math.log(float(row["age_geomean"]))
+    return found
+
+
+def tune_again(pool, engine, before, out):
+    """Repeats the last stage for the arms of REPAIRED, and step 4, after a repair in the engine that moved their ages a
+    little. The winners of the other arms stay. The digest binds the result to `engine`."""
+    found = finalists(before)
+    missing = {(cell, arm) for cell in CELLS for arm in baselines_of(cell)} - found.keys()
+    if missing:
+        raise SystemExit(f"{before}: the tuning is not complete, {len(missing)} winners are missing")
+    out.mkdir(parents=True)
+    with (out / "tuning.csv").open("w", encoding="ascii", newline="") as stream:
+        audit = csv.writer(stream)
+        audit.writerow(("cell", "arm", "stage", "n_seeds", "setting", "age_geomean"))
+        search = Search(pool, lambda cell, arm, seed, setting: simulate(engine, cell, arm, seed, setting)["age"], audit)
+        table, logs = {}, {}
+        for cell in CELLS:
+            table[cell] = {}
+            for arm in baselines_of(cell):
+                scores = found[cell, arm]
+                ranked = search.score(cell, arm, scores, study6.TUNE_SEEDS, "again") if arm in REPAIRED else \
+                    sorted((score, setting) for setting, score in scores.items())
+                logs[cell, arm], table[cell][arm] = ranked[0]
+            stream.flush()
+            print(f"Repeated {cell}, {len(table)} of {len(CELLS)}", flush=True)
+        search.carry(table, logs)
+    write_settings(out, {"design_sha256": design_id(), "baselines_sha256": baseline_digest(engine)}, table, logs)
+
+
 def tune_to(pool, engine, out):
     """Tunes all cells. After each cell the state is saved, so that a stopped run can go on."""
     state_file = out / "state.json"
@@ -439,6 +502,10 @@ def tune_to(pool, engine, out):
         table = {cell: {arm: tuple(setting) for arm, (setting, _) in arms.items()} for cell, arms in state["cells"].items()}
         logs = {(cell, arm): score for cell, arms in state["cells"].items() for arm, (_, score) in arms.items()}
         search.carry(table, logs)
+    write_settings(out, identity, table, logs)
+
+
+def write_settings(out, identity, table, logs):
     manifest = identity | {"seed_range": [1, 60], "edges": edges(table), "limits": limit_faults(logs), "settings": table}
     # One line for each cell.
     lines = ",\n".join(f"  {json.dumps(cell)}: {json.dumps(arms)}" for cell, arms in table.items())
@@ -487,4 +554,14 @@ def write_results(study, out, rows, seeds, mode):
 
 
 if __name__ == "__main__":
-    study6.main(sys.modules[__name__])
+    if "--again" in sys.argv:
+        parser = argparse.ArgumentParser(description=tune_again.__doc__)
+        parser.add_argument("engine", type=Path)
+        parser.add_argument("--again", required=True, type=Path, help="folder of the complete tuning")
+        parser.add_argument("--out", required=True, type=Path)
+        parser.add_argument("--jobs", type=int, choices=range(1, 5), default=4)
+        args = parser.parse_args()
+        with ThreadPoolExecutor(args.jobs) as workers:
+            tune_again(workers, args.engine.resolve(), args.again, args.out)
+    else:
+        study6.main(sys.modules[__name__])

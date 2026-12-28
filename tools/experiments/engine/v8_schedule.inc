@@ -152,7 +152,7 @@ private:
         fixedGroups_.clear();
         span_ = {};
         sent_ = {};
-        dead_ = false;
+        undone_ = false;
         deadRun_ = 0;
         if (fixed_ && feasible(e_.s, e_.sf, access_, e_.seed)) {
             ds::Pacer cadence;
@@ -686,12 +686,7 @@ private:
             const auto sf = [&](uint8_t p) { return dataSf(p); };
             const auto rest = [&](uint8_t dataSf) { return clientSpacing(bf::dataAir(e_.s.ceiling, dataSf)); };
             const auto backlog = [&](uint8_t p) { return peers_[p].backlog; };
-            const auto debt = pacer_.debt(lattice);
-            const auto credit = debt ? e_.gateway.availableUs(micros(t)) : 0;
-            const auto gap = [&](uint32_t air) -> uint64_t {
-                if (debt && air + uint64_t(e_.s.txReserveUs) > credit) return 1000000;  // The account has no airtime for it yet.
-                return debt + spacing(air);
-            };
+            const auto gap = [&](uint32_t air) { return spacing(air); };
             ss::Table table;
             auto rules = e_.s.v9Rules;
             rules.turnStart = walkStart_;
@@ -750,8 +745,8 @@ private:
         feedback_.frame = frame;
         feedback_.count = uint8_t(next.slots.size());
         span_ = std::move(next);
-        deadRun_ = dead_ ? deadRun_ + 1 : 0;
-        dead_ = false;
+        deadRun_ = undone_ ? deadRun_ + 1 : 0;
+        undone_ = false;
         emptyDue_ = received_ = 0;
         before_ = demand_;
         sentBefore_ = sent_;
@@ -759,9 +754,7 @@ private:
 
     void spanFrame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
         if (span_.frames && frame - span_.frame >= span_.frames) span_.frames = 0;  // The table has ended.
-        // After a dead span the next Beacon does not wait for the end of the table or for the pace, only for airtime.
-        const bool resend = dead_ && (pacer_.ready(lattice) || e_.gateway.availableUs(micros(t)) >= uint64_t(span_.air) + e_.s.txReserveUs);
-        const bool beacon = resend || (!span_.frames && pacer_.ready(lattice));
+        const bool beacon = !span_.frames && pacer_.ready(lattice);
         if (beacon) spanBeacon(lattice, frame, t, fs);
         else fs.deferred = true;
         const auto f = frame - span_.frame;
@@ -811,10 +804,9 @@ private:
         if (e_.s.v9Open) openPart(lattice, frame, f, start, span_.start + (f + 1) * frameS_ - seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs),
                  radioFree, bf::kMaxSlots, fs);
         // An open reception proves nothing: a Client that missed the Beacon sends there as well.
-        if (received_) dead_ = false;
         if (e_.s.partDeadSpan && !received_ && deadRun_ < 2 && emptyDue_ >= 3) {
             // Nobody answered: the Beacon was lost for all. Its polls say nothing about a Client or its link.
-            dead_ = true;
+            undone_ = true;
             // Not for a Client that was received in an open slot of this span.
             for (uint16_t p = 0; p < e_.s.clients; ++p) {
                 if (demand_[p].answered() && demand_[p].lastAnswer >= span_.frame) continue;
@@ -1046,7 +1038,7 @@ private:
     ds::Pacer pacer_;
     Span span_;
     // A span in which nobody answers. After two in a row the Clients are off, and the polls count again.
-    bool dead_ = false;
+    bool undone_ = false;
     unsigned emptyDue_ = 0, received_ = 0, deadRun_ = 0;
     std::array<ds::Client, kPopulationLimit> before_{};
     std::array<uint32_t, kPopulationLimit> sentBefore_{};

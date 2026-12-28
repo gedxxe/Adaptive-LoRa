@@ -660,7 +660,7 @@ class ExperimentEngine(unittest.TestCase):
             return [statistics.fmean(float(row[name]) for row in rows) for name in ("aoi_norm_mean", "client_tx_s_per_h_mean")]
         for part, change, age, airtime in (
                 ("margin", {"data_loss": 0.1}, 0.98, 0.85),  # A lost packet is not taken for a weak link.
-                ("dead_span", {"interference_share": 0.05}, 0.92, 0.85),
+                ("dead_span", {"interference_share": 0.05}, 0.92, 0.95),
                 ("list", {"period_mix": "fixed:60"}, 0.7, 0.85),
                 ("irregular", {"traffic": "poisson"}, 0.96, 0.8),
                 ("rescue", {"threshold_shift_db": 3}, 0.95, 1.1)):
