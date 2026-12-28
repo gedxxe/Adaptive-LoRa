@@ -192,7 +192,7 @@ private:
     // A reference that no installation has: the calendar knows each sampling time before the run. A slot goes to the sample
     // with the largest wait in periods, new samples before repeats.
     void phaseCalendar() {
-        struct Turn { double first = 0; long sample = -1; unsigned repeats = 0; };
+        struct Turn { double first = 0; long sample = -1; unsigned repeats = 0, frame = 0; };
         std::vector<Turn> turns(e_.s.clients);
         for (uint16_t p = 0; p < e_.s.clients; ++p) turns[p].first = e_.nodes[p].source.next();
         const auto frames = unsigned(e_.measure.end / frameS_) + 1;
@@ -211,6 +211,11 @@ private:
                     if (used[p] || waited < 0) continue;
                     const bool fresh = long(waited) > turn.sample;
                     if (!fresh && !turn.repeats) continue;
+                    if (!fresh) {  // The Client sends a repeat only with airtime that its next sample does not need.
+                        const auto air = bf::dataAir(e_.s.ceiling, e_.nodes[p].config.sf);
+                        const auto rest = paceFrames(paceOf(e_.nodes[p].air, e_.s), air, periodUs_);
+                        if (f - turn.frame < rest || (rest > 1 && ready + double(rest - 1) * frameS_ > turn.first + double(turn.sample + 1) * period)) continue;
+                    }
                     const double value = fresh ? 1e6 + waited - std::floor(waited) + 60 / period : 1e3 * turn.repeats + 60 / period;
                     Group with = group;
                     if (value > most && append(with, {uint8_t(p), e_.nodes[p].config.sf, e_.s.ceiling}, 0, 0, true, periodUs_)) most = value, best = p, next = with;
@@ -219,6 +224,7 @@ private:
                 group = next;
                 used[best] = true;
                 auto& turn = turns[best];
+                turn.frame = f;
                 const long sample = long((ready - turn.first) / e_.nodes[best].config.period);
                 if (sample > turn.sample) turn.sample = sample, turn.repeats = e_.s.fixedRepeats;
                 else --turn.repeats;
@@ -679,8 +685,10 @@ private:
             ++fs.roster;
             ++peers_[p].opportunity;
             data(lattice, frame, slot.entry, uint8_t(i), start, 0, span_.hears[p], radioFree, fs);
-            if (!slot.extra && (!demand_[p].answered() || demand_[p].lastAnswer != frame))
-                ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0);
+            const auto& state = demand_[p];
+            const bool answered = state.answered() && state.lastAnswer == frame;
+            const bool due = e_.s.v8Hint && state.knownDue() ? state.due(frame) : state.missed + state.rate * float(frame - state.lastPoll) >= 1;
+            if (!slot.extra && !answered) ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0);
             auto& node = e_.nodes[p];
             if (e_.measure.contains(t)) {
                 ++e_.stats.polled;
@@ -692,7 +700,7 @@ private:
                 }
             }
             if (e_.s.powerDetail && e_.s.machineGroups) node.stats.waited(node.stats.lastPoll, t, e_.measure.from);
-            if (demand_[p].lastAnswer == frame || demand_[p].duePolls) sent_[p] = frame;
+            if (answered || (!slot.extra && due)) sent_[p] = frame;
             node.stats.lastPoll = t;
             start += seconds(ss::spanSlotUs(slot.entry));
         }
