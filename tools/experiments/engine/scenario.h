@@ -89,8 +89,6 @@ const Policy& findPolicy(const Policy (&policies)[N], const std::string& name, c
     throw std::invalid_argument(std::string(option) + ": unknown policy");
 }
 
-// Sensitivity knobs of the review of iteration 092. All defaults leave the study unchanged.
-struct X { double fade=1,width=0.75,thr=0,dataLoss=0,jamShare=0,jamBurst=0.5,syncS=0,sfExp=0,guardUs=0,anchorS=3600,tailUs=0,csma=0; int cal=0,lenPer=0,stagger=0,multi=1; } x;
 enum class Traffic { PERIODIC, POISSON, BURSTY };
 enum class PeriodMix { FIXED, TWO_CLASS, LOG_UNIFORM };
 enum class Rf { HOMOGENEOUS, SF_MIX };
@@ -126,7 +124,8 @@ struct Scenario {
     bool countRefused{};                                // The record number counts samples that a full queue refused.
     unsigned queueDepth{};                              // 0: only the newest sample waits.
     bool newestFirst{};                                 // Arms without ACK send the newest record first.
-    bool alohaSlotted{}, fixedPhase{};
+    bool alohaSlotted{};
+    uint8_t fixedPhase{};                               // 2: each slot also has the airtime that it needs.
     bool keepSample{};                                  // The waiting sample survives a loss of power.
     double bootDelayMinS{}, bootDelayMaxS{};            // From power-on until a Beacon can be used.
     double jumpsPerDay{};
@@ -145,6 +144,14 @@ struct Scenario {
     Blockage blockage{};
     double blockStartS{}, blockRate{}, blockMeanS{}, blockShare{}, blockDepth{};
     double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever, alohaGapS = 60, fixedWeight{};
+    // Sensitivity of the channel and of the sampling times.
+    double fadingDb = 1, decodeWidthDb = 0.75, thresholdShiftDb{}, dataLoss{}, jamShare{}, jamBurstS = 0.5, jamCaptureDb{}, jamFloorDb = -20, jamExponent = 3.5;
+    uint8_t jamWhere{};
+    bool lengthLoss{}, evenPhases{};
+    // The dense calendar and its clock guard, and ALOHA with carrier sense.
+    bool fixedDense{}, fixedManySlots = true;
+    double fixedSyncS{}, fixedSlotWeight{}, fixedHoldS = 3600, alohaSense{};
+    uint32_t fixedGuardUs{}, fixedTailUs{}, fixedPlanPpm{};
     std::vector<double> gatewayRestarts;
     double energyTxMa{}, energyRxMa{}, energyV{};
     bool energy{};
@@ -220,6 +227,14 @@ public:
     }
 
     bool has(const char* key) const { return values_.count(key) != 0; }
+
+    // Names of the first version of these keys, until no program of the present iteration uses them.
+    void rename(const char* old, const char* key) {
+        const auto it = values_.find(old);
+        if (it == values_.end()) return;
+        if (!values_.emplace(key, it->second).second) invalid(key, "duplicate key");
+        values_.erase(it);
+    }
 
     std::string take(const char* key, const char* fallback = nullptr) {
         const auto it = values_.find(key);
@@ -396,6 +411,15 @@ Scenario parseScenario(const std::string& path) {
     ScenarioFile file(path);
     Scenario s{};
     s.id = file.id;
+    constexpr const char* kOldNames[][2] = {
+        {"x_fade", "fading_db"}, {"x_width", "decode_width_db"}, {"x_thr", "threshold_shift_db"}, {"x_len_per", "length_loss"},
+        {"x_data_loss", "data_loss"}, {"x_jam", "interference_share"}, {"x_jam_burst", "interference_burst_s"},
+        {"x_jam_where", "interference_where"}, {"x_jam_capture", "interference_capture_db"}, {"x_jam_floor", "interference_floor_db"},
+        {"x_jam_exponent", "interference_exponent"},
+        {"x_stagger", "even_phases"}, {"x_csma", "aloha_sense"}, {"x_cal", "fixed_dense"}, {"x_multi", "fixed_many_slots"},
+        {"x_sync_s", "fixed_sync_s"}, {"x_sf_exp", "fixed_slot_weight"}, {"x_guard_us", "fixed_guard_us"},
+        {"x_anchor_s", "fixed_hold_s"}, {"x_tail_us", "fixed_tail_us"}};
+    for (const auto& name : kOldNames) file.rename(name[0], name[1]);
     s.clients = uint16_t(integer(file.take("clients", "16"), "clients", 1, kPopulationLimit));
     s.hours = real(file.take("hours", "24"), "hours", 1, 720);
     s.warmup = real(file.take("warmup_fraction", "0.2"), "warmup_fraction", 0, 0.5);
@@ -419,6 +443,19 @@ Scenario parseScenario(const std::string& path) {
     parseTraffic(file, s);
     parseChannel(file, s);
     s.controlLoss = real(file.take("control_loss", "0"), "control_loss", 0, 0.9);
+    s.dataLoss = real(file.take("data_loss", "0"), "data_loss", 0, 0.9);
+    s.fadingDb = real(file.take("fading_db", "1"), "fading_db", 0, 20);
+    s.decodeWidthDb = real(file.take("decode_width_db", "0.75"), "decode_width_db", 0.01, 20);
+    s.thresholdShiftDb = real(file.take("threshold_shift_db", "0"), "threshold_shift_db", -20, 20);
+    s.lengthLoss = integer(file.take("length_loss", "0"), "length_loss", 0, 1) != 0;
+    s.jamShare = real(file.take("interference_share", "0"), "interference_share", 0, 0.9);
+    s.jamBurstS = real(file.take("interference_burst_s", "0.5"), "interference_burst_s", 0.001, 3600);
+    s.jamWhere = uint8_t(integer(file.take("interference_where", "0"), "interference_where", 0, 3));
+    s.jamCaptureDb = real(file.take("interference_capture_db", "0"), "interference_capture_db", 0, 60);
+    s.jamFloorDb = real(file.take("interference_floor_db", "-20"), "interference_floor_db", -60, 60);
+    s.jamExponent = real(file.take("interference_exponent", "3.5"), "interference_exponent", 1, 10);
+    s.evenPhases = integer(file.take("even_phases", "0"), "even_phases", 0, 1) != 0;
+    if (s.evenPhases && s.traffic != Traffic::PERIODIC) invalid("even_phases", "requires periodic traffic");
     s.clockDrift = real(file.take("clock_drift_ppm", "0"), "clock_drift_ppm", 0, 500);
     s.jitter = real(file.take("timing_jitter_us", "0"), "timing_jitter_us", 0, 100000);
 
@@ -464,7 +501,19 @@ Scenario parseScenario(const std::string& path) {
     s.alohaSlotted = integer(file.take("aloha_slotted", "0"), "aloha_slotted", 0, 1) != 0;
     s.fixedRepeats = uint8_t(integer(file.take("fixed_repeats", "0"), "fixed_repeats", 0, 15));
     s.fixedWeight = real(file.take("fixed_weight", "0"), "fixed_weight", 0, 1);
-    s.fixedPhase = integer(file.take("fixed_phase", "0"), "fixed_phase", 0, 1) != 0;
+    s.fixedPhase = uint8_t(integer(file.take("fixed_phase", "0"), "fixed_phase", 0, 2));
+    s.fixedPlanPpm = uint32_t(integer(file.take("fixed_plan_ppm", "0"), "fixed_plan_ppm", 0, 1000000));
+    if (s.fixedPlanPpm && s.fixedPhase != 2) invalid("fixed_plan_ppm", "requires fixed_phase=2");
+    s.fixedDense = integer(file.take("fixed_dense", "0"), "fixed_dense", 0, 1) != 0;
+    for (const char* key : {"fixed_sync_s", "fixed_slot_weight", "fixed_many_slots", "fixed_tail_us"})
+        if (!s.fixedDense && file.has(key)) invalid(key, "requires fixed_dense");
+    s.fixedSyncS = real(file.take("fixed_sync_s", "0"), "fixed_sync_s", 0, 3600);
+    s.fixedSlotWeight = real(file.take("fixed_slot_weight", "0"), "fixed_slot_weight", 0, 1);
+    s.fixedManySlots = integer(file.take("fixed_many_slots", "1"), "fixed_many_slots", 0, 1) != 0;
+    s.fixedTailUs = uint32_t(integer(file.take("fixed_tail_us", "0"), "fixed_tail_us", 0, 1000000));
+    s.fixedGuardUs = uint32_t(integer(file.take("fixed_guard_us", "0"), "fixed_guard_us", 0, 2000000));
+    s.fixedHoldS = real(file.take("fixed_hold_s", "3600"), "fixed_hold_s", 1, 7200);
+    s.alohaSense = real(file.take("aloha_sense", "0"), "aloha_sense", 0, 1);
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;
@@ -492,12 +541,6 @@ Scenario parseScenario(const std::string& path) {
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }
-    x.fade=real(file.take("x_fade","1"),"x_fade"); x.width=real(file.take("x_width","0.75"),"x_width"); x.thr=real(file.take("x_thr","0"),"x_thr",-20,20);
-    x.dataLoss=real(file.take("x_data_loss","0"),"x_data_loss"); x.jamShare=real(file.take("x_jam","0"),"x_jam"); x.jamBurst=real(file.take("x_jam_burst","0.5"),"x_jam_burst");
-    x.syncS=real(file.take("x_sync_s","0"),"x_sync_s"); x.sfExp=real(file.take("x_sf_exp","0"),"x_sf_exp"); x.guardUs=real(file.take("x_guard_us","0"),"x_guard_us");
-    x.anchorS=real(file.take("x_anchor_s","3600"),"x_anchor_s"); x.tailUs=real(file.take("x_tail_us","0"),"x_tail_us"); x.csma=real(file.take("x_csma","0"),"x_csma");
-    x.cal=int(integer(file.take("x_cal","0"),"x_cal",0,1)); x.lenPer=int(integer(file.take("x_len_per","0"),"x_len_per",0,1)); x.stagger=int(integer(file.take("x_stagger","0"),"x_stagger",0,1));
-    x.multi=int(integer(file.take("x_multi","1"),"x_multi",0,1));
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 

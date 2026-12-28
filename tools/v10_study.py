@@ -1,0 +1,477 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""# Plan 7. Where feedback pays, against a denser calendar
+
+DRAFT. RULE, PARTS, HYPOTHESES and the settings file are empty or provisional
+until the rules are chosen. `--confirm` refuses to run before that.
+
+Evidence class MODEL. Radio timing and range are NOT MEASURED. The runner,
+the fixed inputs and the names of study 6 come from v9_study.py.
+
+## Question and design
+
+For which load, transmit-time limit and link conditions does a schedule from
+feedback give younger data at a one-radio Gateway than a calendar that has no
+empty time, pays for its clock error and is tuned for each cell? The cells in
+which the calendar or random access wins are part of the result.
+
+| Group | Cells | Content |
+|---|---:|---|
+| plane | 21 | 16, 64 and 128 Clients at 0.5, 0.7, 1, 2, 5, 10 % and without a limit, as in study 6 |
+| load | 24 | Share of 60 s Clients 0, 0.5 and 1 (else 900 s) at 0.5, 1, 2 % and without a limit, 64 and 128 Clients. The plane has the share 0.2 |
+| length | 8 | Reception that falls with the packet length, 64 and 128 Clients at the same four limits. The baselines are tuned under the same switch |
+| weak spots of study 6 | 32 | poisson, weak, drift and loss at its eight anchors |
+| other changes of study 6 | 6 | log, outage and queue8 at 64 Clients, 1 % and 128 Clients, 2 % |
+| disturbances | 28 | 10 % DATA loss, 10 % Beacon loss, both, 5 % interference with capture, thresholds 1.5 and 3 dB higher, fading of 5 dB, each at 64 and 128 Clients at 1 %, 64 at 2 % and 128 without a limit |
+| worst interference | 2 | 5 % interference in which no packet survives a burst, 64 and 128 Clients at 1 % |
+| all300 | 2 | All Clients at 300 s, 64 and 128 Clients at 1 % |
+
+18 cells of study 6 are left out: log, outage and queue8 at the other six
+anchors. In study 6 the power losses moved the ratio to the calendar by at
+most 0.013. The load group replaces the log-uniform periods. The queue is
+kept at one anchor for each Client count.
+
+Interference is made of bursts of 0.5 s that all radios hear, 5 % of the time.
+In the four `cap5` cells a packet survives a burst if it is 6 dB stronger at
+its receiver. The burst comes from a random place in a disc, -20 dB over the
+noise from its edge, path loss exponent 3.5. These numbers are assumptions.
+Total loss of every packet that a burst touches (`jam5`) is pessimistic, so
+it stays in two cells as the worst case. Carrier sense does not notice bursts.
+
+The seeds, inputs, limits and model rules that this page does not name are
+those of study 6. The same limits of the evidence hold.
+
+## Arms
+
+| Arm | Rule |
+|---|---|
+| v10 | The rule under test: wire v9 with the switches of RULE |
+| v9 | The rule of study 6 |
+| no-<part> | v10 with one new part switched off, one arm for each entry of PARTS |
+| dense | Primary baseline. Free-running calendar with frames of 7.5 s, room for a sync only in frames with one, several slots of a Client in a frame. A Client sends by its own clock up to a hold time after the last sync, and each slot has a guard of 200 us for each second of that time (two clocks with 100 ppm each) |
+| calendar | The calendar of study 6: frames of 15 s, hold of one hour, no guard |
+| known-times | A calendar with the frames of study 6 that also knows each sampling time before the run. Not with random samples. Each slot is planned at a time at which the Client has airtime for it (`fixed_phase=2`). The archived rows of study 6 used `fixed_phase=1`, which was 1 % older at 10 % than at 5 % |
+| aloha, slotted | As in study 6 |
+| sense | Pure ALOHA with ideal carrier sense, all Clients hear each other |
+| sense-half | The same, each pair of Clients hears each other with probability 0.5 |
+
+Every calendar knows the links and the report periods at the start.
+
+To keep the confirming run near half an hour with four jobs, the length,
+disturbance and all300 cells have v10, v9, dense, aloha and sense only. An arm
+no-<part> runs in the plane and in the cells that PARTS names for it.
+
+## Tuning
+
+Seeds 1 to 60. Every setting runs the full 24 h. For each cell and arm:
+
+1. A grid with seeds 1 to 4. The setting of study 6 joins it if there is one.
+   The best eight with seeds 1 to 16.
+2. From the best, one step up or down in each value of LADDERS, with seeds 1
+   to 16, until no step helps.
+3. The best three of all settings with 16 seeds, with seeds 1 to 60.
+4. A setting that is allowed at a stricter limit is also allowed at a looser
+   one. From the strictest limit on, the winner is tried at the next limit
+   and replaces the winner there if it is younger.
+
+The calendar of study 6 keeps the search of study 6 (no steps 2 and 4), and
+its frozen settings where the cell is the same.
+
+The hold goes up to 7,200 s, twice the limit of the firmware, with the guard
+that belongs to it.
+
+The settings file names every winner that lies at an end of its range
+(`edges`), except ends that have no other side, such as no repeats, SF10 or
+no delay. It also names every case in which a baseline is older
+at a looser limit by more than 0.2 % (`limits`). The runner recomputes the
+first list. Before the confirming run each entry needs a line in NOTES that
+says why it does not matter (ERR-229).
+
+Exploration uses seeds 1 to 20, which overlap the tuning seeds. The held-out
+seeds 9900 to 9939 are used once, with `--confirm`.
+
+## Outcomes and hypotheses
+
+Primary: normalized age as in study 6, v10 against each arm, paired by seed.
+Secondary: those of study 6, and the share of the time with power in which
+the data of a Client are older than two and three of its periods, mean over
+the Clients (`older_than_2`, `older_than_3`). Statistics as in study 6.
+
+The hypotheses are written after the exploration and before the confirming
+run.
+
+## Reproduction
+
+```sh
+lockf -k /tmp/al-heavy.lock python -m tools.v10_study .pio/engine/lora_experiment --tune --out .pio/v10-tune --jobs 4
+cp .pio/v10-tune/settings.json tools/experiments/configs/v10_settings.json
+lockf -k /tmp/al-heavy.lock python -m tools.v10_study .pio/engine/lora_experiment --explore --out .pio/v10-explore --jobs 4
+lockf -k /tmp/al-heavy.lock python -m tools.v10_study .pio/engine/lora_experiment --confirm --out .pio/v10-confirm --jobs 4
+```
+
+A stopped tuning goes on where it stopped if the plan and the output folder
+are the same and the engine gives the same baselines. The settings depend on
+the baselines only, so a new schedule rule in the engine does not make them
+invalid. The runner compares a digest of the outcomes of all baselines in 14
+mixed cells with one seed (PROBES), for a resumed tuning and before
+exploration and confirmation.
+"""
+
+import csv
+import fnmatch
+import hashlib
+import itertools
+import json
+import math
+from pathlib import Path
+import statistics
+import sys
+
+from tools import v9_study as study6
+
+
+HELD_OUT_SEEDS = range(9900, 9940)
+LEAD = "v10"
+FIELDS = study6.FIELDS | {"older_than_2": "over_two_periods", "older_than_3": "over_three_periods"}
+
+# The supervisor fills in these two. RULE: engine switches of the new rule. PARTS: for each new part, the values that
+# switch it off and the cells outside the plane in which the part is tested, for example
+# {"rescue": ({"v9_rescue": 0}, ("*-bloss", "*-loss"))}.
+RULE = {}
+PARTS = {}
+HYPOTHESES = {}
+POOLED = {study6.PLANE: "plane-pooled"}
+# "cell/arm" of the entries of `edges` and `limits` in the settings file, with wildcards: why they do not matter.
+NOTES = {}
+
+SHARES = {"all900": 0, "half60": 0.5, "all60": 1}  # Share of Clients with a period of 60 s.
+CROSS = tuple(f"{clients}-{limit}" for clients in (64, 128) for limit in ("05", "1", "2", "none"))
+DISTURBED = ("64-1", "128-1", "64-2", "128-none")
+DISTURBANCES = {
+    "dloss": {"data_loss": 0.1},
+    "bloss": {"control_loss": 0.1},
+    "bdloss": {"data_loss": 0.1, "control_loss": 0.1},
+    "cap5": {"interference_share": 0.05, "interference_capture_db": 6},
+    "thr15": {"threshold_shift_db": 1.5},
+    "thr3": {"threshold_shift_db": 3},
+    "fade5": {"fading_db": 5},
+}
+CELLS = {cell: study6.CELLS[cell] for cell in study6.PLANE}
+CELLS |= {f"{cell}-{load}": CELLS[cell] | {"period_mix": f"two_class:60:900:{share}"}
+          for cell in CROSS for load, share in SHARES.items()}
+CELLS |= {f"{cell}-length": CELLS[cell] | {"length_loss": 1} for cell in CROSS}
+CELLS |= {name: options for name, options in study6.CELLS.items()
+          if name.endswith(("-poisson", "-weak", "-drift", "-loss"))
+          or name.startswith(("64-1-", "128-2-")) and name.endswith(("-log", "-outage", "-queue8"))}
+CELLS |= {f"{cell}-{name}": CELLS[cell] | change for cell in DISTURBED for name, change in DISTURBANCES.items()}
+CELLS |= {f"{cell}-jam5": CELLS[cell] | {"interference_share": 0.05} for cell in ("64-1", "128-1")}
+CELLS |= {f"{cell}-all300": CELLS[cell] | {"period_mix": "fixed:300"} for cell in ("64-1", "128-1")}
+
+SPAN = {"frame_format": "v9"}
+FIXED = {"frame_format": "v8"}
+RANDOM = {"frame_format": "handshake"}
+ARMS = {
+    "v10": ("ADAPTIVE", "OUTER_LOOP", SPAN | RULE),
+    "v9": ("ADAPTIVE", "OUTER_LOOP", SPAN),
+    **{f"no-{part}": ("ADAPTIVE", "OUTER_LOOP", SPAN | RULE | off) for part, (off, _) in PARTS.items()},
+    "dense": ("FIXED_TDMA", "FIXED_LINK", FIXED | {"fixed_dense": 1}),
+    "calendar": study6.ARMS["calendar"],
+    "known-times": ("FIXED_TDMA", "FIXED_LINK", FIXED | {"fixed_phase": 2}),
+    "aloha": study6.ARMS["aloha"],
+    "slotted": study6.ARMS["slotted"],
+    "sense": ("ALOHA", "FIXED_LINK", RANDOM | {"aloha_sense": 1}),
+    "sense-half": ("ALOHA", "FIXED_LINK", RANDOM | {"aloha_sense": 0.5}),
+}
+CALENDARS = ("dense", "calendar", "known-times")
+SECOND = ("calendar", "known-times", "slotted", "sense-half")  # Left out in the cells with these names.
+SHORT = tuple(f"-{name}" for name in ("length", "all300", "jam5", *DISTURBANCES))
+BASELINES = (*CALENDARS, "aloha", "slotted", "sense", "sense-half")
+
+GUARD_US_PER_S = 200  # Two clocks with an error of 100 ppm each.
+# The values of each part of a setting. The search starts in GRIDS and moves along these.
+STEPS, ORDERS, WEIGHTS = (0, 1, 2, 3), (0, 1), (0, 0.25, 0.5, 0.75, 1)
+ALOHA_LADDER = ((7, 8, 9, 10), (0, 5, 15, 30, 60), (1, 2, 3, 4, 6, 8, 12, 16), (1, 2, 5, 20, 60, 120, 240), ORDERS)
+LADDERS = {
+    # Repeats, SF steps, newest first, weight of the period, weight of the slot length, hold (s), distance of the syncs (s).
+    "dense": ((0, 1, 2, 4, 8, 15), STEPS, ORDERS, WEIGHTS, (0, 0.25, 0.5, 0.75, 1), (30, 60, 120, 240, 480, 960, 1920, 3600, 7200),
+              (0, 30, 60, 120, 240)),
+    # Repeats, SF steps, newest first, largest share of the time for one Client in the plan (ppm). The last is its limit.
+    "known-times": ((0, 1, 2, 3, 7, 15), STEPS, ORDERS, (5000, 7000, 10000, 20000, 50000, 100000, 0)),
+    # SF, delay bound (s), sends, gap (s), newest first.
+    **dict.fromkeys(("aloha", "slotted", "sense", "sense-half"), ALOHA_LADDER),
+}
+# Ends of a range that cannot be passed: no repeats, SF7 and SF10, no weight, no smaller distance of the syncs than the
+# limit allows, no delay, one send. All other ends are reported, also those that are limits of the engine.
+NATURAL = {
+    "dense": ({0}, {0, 3}, {0, 1}, {0}, {0}, set(), {0}),
+    "known-times": ({0}, {0, 3}, {0, 1}, {0}),
+    **dict.fromkeys(("aloha", "slotted", "sense", "sense-half"), ({7, 10}, {0}, {1}, set(), {0, 1})),
+}
+STAGES = (("screen", range(1, 5), 8), ("narrow", range(1, 17), 3), ("final", study6.TUNE_SEEDS, 1))
+LIMIT_TOLERANCE = 1.002
+SETTINGS_FILE = Path(__file__).resolve().parent / "experiments/configs/v10_settings.json"
+FROZEN_SETTINGS = json.loads(SETTINGS_FILE.read_text(encoding="ascii")) if SETTINGS_FILE.exists() else {}
+
+
+def arms_of(cell):
+    arms = list(ARMS)
+    if cell.endswith(SHORT):
+        arms = [arm for arm in arms if arm not in SECOND]
+    if CELLS[cell]["traffic"] != "periodic":
+        arms.remove("known-times")  # A calendar cannot know the times of random samples.
+    if cell not in study6.PLANE:
+        for part, (_, cells) in PARTS.items():
+            if not any(fnmatch.fnmatchcase(cell, pattern) for pattern in cells):
+                arms.remove(f"no-{part}")
+    return tuple(arms)
+
+
+def baselines_of(cell):
+    return tuple(arm for arm in arms_of(cell) if arm in BASELINES)
+
+
+def jobs_for(seeds):
+    return [(cell, arm, seed) for cell in CELLS for arm in arms_of(cell) for seed in seeds]
+
+
+def options_for(cell, arm, setting=None):
+    options = CELLS[cell] | ARMS[arm][2]
+    if options["frame_format"] == "v9" and options["queue_depth"]:
+        options["newest_first"] = 1
+    if setting is None:
+        return options
+    if arm in CALENDARS:
+        options |= {"fixed_repeats": setting[0], "fixed_link_step": setting[1]}
+        newest = setting[2]
+        options["fixed_plan_ppm" if arm == "known-times" else "fixed_weight"] = setting[3]
+        if arm == "dense":
+            slot_weight, hold, sync = setting[4:]
+            options |= {"fixed_slot_weight": slot_weight, "fixed_hold_s": hold, "fixed_sync_s": sync,
+                        "fixed_guard_us": GUARD_US_PER_S * hold}
+    else:
+        sf, delay, sends, gap, newest = setting
+        options |= {"aloha_sf": sf, "aloha_delay_max_s": delay, "aloha_sends": sends, "aloha_gap_s": gap}
+    if newest:
+        options["newest_first"] = 1
+    return options
+
+
+def simulate(engine, cell, arm, seed, setting=None):
+    return study6.run_engine(engine, f"{cell}/{arm}/{seed}", ARMS[arm][:2], options_for(cell, arm, setting), seed, FIELDS)
+
+
+def study6_setting(cell, arm):
+    """The frozen setting of study 6, if the cell is the same."""
+    if study6.CELLS.get(cell) != CELLS[cell] or arm in ("dense", "known-times"):
+        return None
+    return study6.FROZEN_SETTINGS["settings"][cell]["aloha" if arm in ("sense", "sense-half") else arm]
+
+
+def grid(cell, arm):
+    """The settings of the first stage."""
+    # The calendar can need a larger SF than its first link margin says.
+    hard = any(key in CELLS[cell] for key in ("link_dynamics", "data_loss", "threshold_shift_db", "interference_share", "length_loss")) or \
+        CELLS[cell].get("fading_db", 1) > 1 or CELLS[cell].get("control_loss", 0) > 0 or CELLS[cell]["rf"] != study6.COMMON["rf"]
+    orders = study6.orders(cell) if cell in study6.CELLS else (0,)
+    if arm == "calendar":
+        return list(itertools.product(range(3), range(4 if hard else 3), orders, (0, 0.5, 1)))
+    if arm == "known-times":
+        return list(itertools.product((2, 7), STEPS if hard else (0, 1), orders, (50000, 0)))
+    if arm == "dense":
+        return list(itertools.product((2, 4), STEPS if hard else (0, 1), orders, (0.5, 1), (0.5,), (60, 120, 240, 480, 960), (0, 60)))
+    settings = [(sf, delay, sends, gap, order) for sf in range(7, 11) for delay in (5, 15) for order in orders
+                for sends, gap in ((1, 20), (2, 20), (2, 60), (4, 20), (4, 60))]
+    old = study6_setting(cell, arm)
+    return settings if old is None or old in settings else [*settings, old]
+
+
+def neighbours(cell, arm, setting):
+    """One step up or down in one value."""
+    found = []
+    for place, (ladder, value) in enumerate(zip(LADDERS[arm], setting, strict=True)):
+        if ladder == ORDERS and not CELLS[cell]["queue_depth"]:
+            continue
+        at = ladder.index(value)
+        for other in (at - 1, at + 1):
+            if 0 <= other < len(ladder):
+                found.append((*setting[:place], ladder[other], *setting[place + 1:]))
+    return found
+
+
+def valid(cell, arm, setting):
+    if arm == "calendar":
+        return setting in (study6_setting(cell, arm), *grid(cell, arm))
+    return len(setting) == len(LADDERS[arm]) and all(value in ladder for value, ladder in zip(setting, LADDERS[arm])) and \
+        (bool(CELLS[cell]["queue_depth"]) or not options_for(cell, arm, setting).get("newest_first"))
+
+
+def edges(settings):
+    """Winners at an end of their range that is no natural limit, as [cell, arm, place, value]."""
+    return [[cell, arm, place, value] for cell, arms in settings.items() for arm, setting in arms.items() if arm in LADDERS
+            for place, value in enumerate(setting)
+            if value in (LADDERS[arm][place][0], LADDERS[arm][place][-1]) and value not in NATURAL[arm][place]]
+
+
+def limit_chains():
+    """Cells that differ only in the limit, from the strictest to none."""
+    chains = {}
+    for cell, options in CELLS.items():
+        same = tuple(sorted((key, value) for key, value in options.items() if key not in ("profile", "model_duty_ppm")))
+        chains.setdefault(same, []).append(cell)
+    return [sorted(chain, key=lambda cell: CELLS[cell].get("model_duty_ppm", math.inf)) for chain in chains.values() if len(chain) > 1]
+
+
+def limit_faults(logs):
+    """Baselines that are older at a looser limit, as [stricter cell, looser cell, arm, ratio]. `logs` holds the mean log age."""
+    return [[strict, loose, arm, math.exp(logs[loose, arm] - logs[strict, arm])]
+            for chain in limit_chains() for strict, loose in itertools.pairwise(chain) for arm in baselines_of(strict)
+            if (strict, arm) in logs and (loose, arm) in logs and logs[loose, arm] - logs[strict, arm] > math.log(LIMIT_TOLERANCE)]
+
+
+class Search:
+    """Tunes one baseline of one cell. Each run is simulated once."""
+
+    def __init__(self, pool, run, audit=None):
+        self.pool, self.run, self.audit, self.ages = pool, run, audit, {}
+
+    def score(self, cell, arm, settings, seeds, stage):
+        settings = list(dict.fromkeys(settings))
+        jobs = [(cell, arm, seed, setting) for setting in settings for seed in seeds if (cell, arm, seed, setting) not in self.ages]
+        self.ages.update(zip(jobs, self.pool.map(lambda job: math.log(self.run(*job)), jobs)))
+        scores = sorted((statistics.fmean(self.ages[cell, arm, seed, setting] for seed in seeds), setting) for setting in settings)
+        if self.audit:
+            self.audit.writerows((cell, arm, stage, len(seeds), json.dumps(setting), math.exp(score)) for score, setting in scores)
+        return scores
+
+    def tune(self, cell, arm):
+        (_, few, wide), (_, more, narrow), (_, seeds, _) = STAGES
+        known = study6_setting(cell, arm) if arm == "calendar" else None
+        if known is not None:
+            return known, self.score(cell, arm, [known], seeds, "study-6")[0][0]
+        scores = self.score(cell, arm, grid(cell, arm), few, "screen")[:wide]
+        scores = self.score(cell, arm, [setting for _, setting in scores], more, "narrow")
+        while arm in LADDERS:
+            best = scores[0]
+            scores = sorted({*scores, *self.score(cell, arm, neighbours(cell, arm, best[1]), more, "step")})
+            if scores[0] == best:
+                break
+        score, setting = self.score(cell, arm, [setting for _, setting in scores[:narrow]], seeds, "final")[0]
+        return setting, score
+
+    def carry(self, table, logs):
+        """Tries the winner of a stricter limit at the next looser one."""
+        for chain in limit_chains():
+            for strict, loose in itertools.pairwise(chain):
+                for arm in baselines_of(loose):
+                    if arm not in LADDERS:
+                        continue
+                    setting = table[strict][arm]
+                    if arm == "known-times" and not setting[3]:  # The plan at the stricter limit.
+                        setting = (*setting[:3], min(CELLS[strict]["model_duty_ppm"], LADDERS[arm][3][-2]))
+                    settings = {setting} if valid(loose, arm, setting) else {table[strict][arm]}
+                    score, setting = self.score(loose, arm, settings, study6.TUNE_SEEDS, "carry")[0]
+                    if score < logs[loose, arm]:
+                        table[loose][arm], logs[loose, arm] = setting, score
+
+
+def design_id():
+    """What the tuned settings depend on."""
+    design = (CELLS, {arm: ARMS[arm] for arm in BASELINES}, LADDERS, GUARD_US_PER_S,
+              {f"{cell}/{arm}": grid(cell, arm) for cell in CELLS for arm in baselines_of(cell)},
+              [(name, list(seeds), keep) for name, seeds, keep in STAGES], list(HELD_OUT_SEEDS))
+    return hashlib.sha256(json.dumps(design, sort_keys=True).encode("ascii")).hexdigest()
+
+
+# One seed of all baselines in mixed cells. Each switch of a baseline and of a cell is on somewhere.
+PROBES = {
+    "cells": ("16-05", "128-none", "64-2-all60", "64-1-length", "16-2-poisson", "64-05-drift", "64-1-loss", "64-1-queue8",
+              "128-2-outage", "64-1-bdloss", "64-1-cap5", "64-1-jam5", "64-1-thr3", "64-1-fade5"),
+    "settings": {"dense": (4, 1, 0, 0.5, 0.25, 240, 30), "calendar": (2, 0, 0, 0.5), "known-times": (7, 1, 0, 50000),
+                 **dict.fromkeys(("aloha", "slotted", "sense", "sense-half"), (9, 5, 3, 20, 0))},
+}
+
+
+def baseline_digest(engine):
+    def setting(cell, arm):
+        values = list(PROBES["settings"][arm])
+        values[2 if arm in CALENDARS else 4] = int(CELLS[cell]["queue_depth"] > 0)  # Newest first if there is a queue.
+        return tuple(values)
+    outcomes = [simulate(engine, cell, arm, 1, setting(cell, arm)) for cell in PROBES["cells"] for arm in baselines_of(cell)]
+    return hashlib.sha256(json.dumps(outcomes).encode("ascii")).hexdigest()
+
+
+def check_engine(engine):
+    if baseline_digest(engine) != FROZEN_SETTINGS["baselines_sha256"]:
+        raise ValueError("the baselines of this engine differ from those of the tuning")
+
+
+def tune_to(pool, engine, out):
+    """Tunes all cells. After each cell the state is saved, so that a stopped run can go on."""
+    state_file = out / "state.json"
+    identity = {"design_sha256": design_id(), "baselines_sha256": baseline_digest(engine)}
+    state = json.loads(state_file.read_text(encoding="ascii")) if state_file.exists() else identity | {"cells": {}}
+    if {key: state[key] for key in identity} != identity:
+        raise SystemExit(f"{out}: started with other baselines or another plan. Use a new folder.")
+    with (out / "tuning.csv").open("a", encoding="ascii", newline="") as stream:
+        audit = csv.writer(stream)
+        if not stream.tell():
+            audit.writerow(("cell", "arm", "stage", "n_seeds", "setting", "age_geomean"))
+        search = Search(pool, lambda cell, arm, seed, setting: simulate(engine, cell, arm, seed, setting)["age"], audit)
+        for cell in CELLS:
+            if cell not in state["cells"]:
+                state["cells"][cell] = {arm: search.tune(cell, arm) for arm in baselines_of(cell)}
+                state_file.write_text(json.dumps(state), encoding="ascii")
+                stream.flush()
+                search.ages.clear()
+                print(f"Tuned {cell}, {len(state['cells'])} of {len(CELLS)}", flush=True)
+        table = {cell: {arm: tuple(setting) for arm, (setting, _) in arms.items()} for cell, arms in state["cells"].items()}
+        logs = {(cell, arm): score for cell, arms in state["cells"].items() for arm, (_, score) in arms.items()}
+        search.carry(table, logs)
+    manifest = identity | {"seed_range": [1, 60], "edges": edges(table), "limits": limit_faults(logs), "settings": table}
+    # One line for each cell.
+    lines = ",\n".join(f"  {json.dumps(cell)}: {json.dumps(arms)}" for cell, arms in table.items())
+    head = "".join(f" {json.dumps(key)}: {json.dumps(value)},\n" for key, value in manifest.items() if key != "settings")
+    (out / "settings.json").write_text(f'{{\n{head} "settings": {{\n{lines}\n }}\n}}\n', encoding="ascii")
+    print(f"{len(manifest['edges'])} settings at an end of their range, {len(manifest['limits'])} ages that rise with the limit")
+
+
+def validate_settings(manifest):
+    if not manifest:
+        raise ValueError(f"no tuned settings. Run --tune and copy settings.json to {SETTINGS_FILE.name}")
+    if manifest["design_sha256"] != design_id() or manifest["seed_range"] != [1, 60] or manifest["settings"].keys() != CELLS.keys():
+        raise ValueError("settings must cover this study and use tuning seeds 1–60")
+    table = {cell: {arm: tuple(setting) for arm, setting in arms.items()} for cell, arms in manifest["settings"].items()}
+    for cell, arms in table.items():
+        if set(arms) != set(baselines_of(cell)):
+            raise ValueError(f"{cell}: expected settings for every baseline")
+        for arm, setting in arms.items():
+            if not valid(cell, arm, setting):
+                raise ValueError(f"{cell}/{arm}: invalid baseline setting")
+    if manifest["edges"] != edges(table):
+        raise ValueError("the settings file does not name its settings at an end of their range")
+    return table
+
+
+def require_plan():
+    if not RULE or not PARTS:
+        raise ValueError("confirmation requires the frozen RULE and PARTS")
+    if not HYPOTHESES:
+        raise ValueError("confirmation requires the final hypotheses")
+    entries = {f"{cell}/{arm}" for cell, arm, *_ in FROZEN_SETTINGS.get("edges", ())} | \
+        {f"{loose}/{arm}" for _, loose, arm, _ in FROZEN_SETTINGS.get("limits", ())}
+    missing = sorted(entry for entry in entries if not any(fnmatch.fnmatchcase(entry, pattern) for pattern in NOTES))
+    if missing:
+        raise ValueError(f"confirmation requires a line in NOTES for {', '.join(missing[:3])} ({len(missing)} in total)")
+
+
+def write_results(study, out, rows, seeds, mode):
+    study6.write_results(study, out, rows, seeds, mode)
+    logs = {(cell, arm): statistics.fmean(math.log(rows[cell, arm, seed]["age"]) for seed in seeds)
+            for cell in CELLS for arm in baselines_of(cell)}
+    with (out / "limits.csv").open("w", encoding="ascii", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("stricter", "looser", "arm", "age_looser_over_stricter"))
+        writer.writerows(limit_faults(logs))
+
+
+if __name__ == "__main__":
+    study6.main(sys.modules[__name__])
