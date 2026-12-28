@@ -466,6 +466,49 @@ void a_list_serves_a_demand_that_entries_cannot() {
     TEST_ASSERT_EQUAL(turns.walked, i);
 }
 
+void steady_entries_and_turns_serve_different_clients() {
+    namespace ss = adaptive_lora::span_schedule;
+    namespace ds = adaptive_lora::demand_schedule;
+    constexpr unsigned count = 128, periodic = 120;
+    ds::Client clients[count]{};
+    uint32_t sent[count]{};
+    for (unsigned p = 0; p < count; ++p) {
+        auto& client = clients[p];
+        client.flags = ds::Client::kSample | ds::Client::kAnswer;
+        client.lastPoll = 90;
+        client.lastAnswer = 98;
+        if (p < periodic) {
+            client.flags |= ds::Client::kKnownDue | ds::Client::kPeriod;
+            client.nextDue = 100 + p % 8;
+            client.rate = 1.0f / 8;
+        } else {
+            client.flags |= ds::Client::kIrregular;
+            client.rate = 1.0f / 16;
+        }
+    }
+    ss::Rules rules;
+    rules.group = 2;
+    rules.minFrames = rules.maxFrames = 8;
+    rules.tight = true;
+    rules.steady = 0.15f;
+    rules.time = 0.6f;
+    rules.fill = 0.9f;
+    ss::Builder builder(clients, sent, count, kDefaultPayloadCeiling, true, [](uint8_t) { return uint8_t(7); },
+                        [](uint8_t) { return 1; }, [](uint8_t) { return false; }, [](uint32_t) { return 1; }, rules);
+    ss::Table table;
+    builder.build(table, 100, 1, {});
+    TEST_ASSERT_TRUE(table.turns);
+    TEST_ASSERT_GREATER_THAN_UINT8(0, table.walked);
+    for (uint8_t i = 0; i < table.walked; ++i)
+        TEST_ASSERT_LESS_THAN_UINT8(periodic, table.walk[i].position);
+    for (unsigned p = periodic; p < count; ++p)
+        TEST_ASSERT_EQUAL_UINT64(0, table.list.in[p / 64] & (uint64_t{1} << (p % 64)));
+    unsigned steadyEntries = 0;
+    for (uint8_t i = 0; i < table.n; ++i)
+        if (table.entries[i].position >= periodic && table.entries[i].every) ++steadyEntries;
+    TEST_ASSERT_EQUAL_UINT(count - periodic, steadyEntries);
+}
+
 void rotation_checks_priority_past_the_first_omitted_client() {
     constexpr uint16_t population = 32;
     for (const bool due : {false, true}) {
@@ -949,6 +992,7 @@ int main() {
     RUN_TEST(queue_storage_may_be_written_until_shortly_before_the_slot);
     RUN_TEST(firmware_follows_the_model_rule_and_the_bound_over_many_frames);
     RUN_TEST(a_list_serves_a_demand_that_entries_cannot);
+    RUN_TEST(steady_entries_and_turns_serve_different_clients);
     RUN_TEST(gateway_freshness_follows_the_beacon_spacing);
     RUN_TEST(one_live_client_among_many_gets_more_slots_in_adaptive_mode);
     return UNITY_END();
