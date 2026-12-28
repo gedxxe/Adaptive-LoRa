@@ -1083,11 +1083,11 @@ Check: `a_span_of_one_minute_serves_every_known_sample`. The study ran again wit
 
 Severity HIGH. Client link. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
 
-A Client counted its link as lost after 60 s or three observed Beacon spacings. The spacing is capped at that of a full Beacon, which is 15 s without a transmit-time limit. A span of 8 frames is 60 s long, so healthy Clients restarted their radio before the next Beacon. With 30 Clients at SF10, one sample each minute and no limit they delivered @F1OLD@ of the samples.
+A Client counted its link as lost after 60 s or three observed Beacon spacings. The spacing is capped at that of a full Beacon, which is 15 s without a transmit-time limit. A span of 8 frames is 60 s long, so healthy Clients restarted their radio before the next Beacon. With 30 Clients at an SNR of −14 dB (SF10), one sample each minute, the flash queue and no limit they restarted 210 times in 40 min on the virtual bench and delivered 78 and 77 % of the samples (`HOST_SM`, seeds 1 and 2).
 
-Fix: The threshold is never below three lengths of the last span that the Client heard. The price is that a Client notices a dead Gateway later, after 720 s if the last span had 32 frames. One case stays: if a Client without a limit misses the first long span after a short one, it can still restart its radio once. It keeps the session and the time reference (ERR-218).
+Fix: The threshold is never below three lengths of the last span that the Client heard. The price is that a Client notices a dead Gateway later, after 720 s if the last span had 32 frames. One case stays: a Client that hears a short span and misses the Beacon of a long one can still restart its radio once. With 10 % of the Beacons lost there were 9 to 30 restarts in 40 min with 30 Clients. It keeps the session and the time reference (ERR-218), and three seeds show no clear cost.
 
-Check: `a_long_span_is_not_a_lost_link` fails without the repair. In the same scenario delivery is now @F1NEW@.
+Check: `a_long_span_is_not_a_lost_link` fails without the repair. In the scenario above delivery is now 99 % with both seeds, without a restart. The first version of the test used −11 dB, which is SF9, and passed without the repair.
 
 ## ERR-234 — The record filter can push out an accepted record
 
@@ -1099,7 +1099,7 @@ Fix: A number that would push an accepted one out takes its own window, the one 
 
 Check: `a_new_record_shifts_no_accepted_record_out` fails without the repair. The filter still has a limit. With no gap in the numbers it knows a record until 256 newer ones of its stream were accepted, before the repair 64. After a Client restart it knows a record of the old stream until 193 of the new one were accepted. Before the repair an unbroken new stream never pushed the old one out. A record would have to wait in the queue for so long with a lost ACK.
 
-The engine has the same fault, with one window for each stream. It counts each sample once by its own identity, and an older record does not change the learned period, so delivery and age do not depend on it. The first two confirming runs, the third and the comparison with the firmware stay valid.
+The engine has the same fault, with one window for each stream. It counts each sample once by its own identity, and an older record does not change the learned period. An engine that forgets no record gave the same results for the adaptive schedule in all eight cells with a queue, seeds 9800 to 9809, although the fault came up 4,272 times (`MODEL`). The other cells have no queue. So the archived runs stay valid.
 
 ## ERR-235 — The RAM queue does not have the policy that its documents name
 
