@@ -281,14 +281,14 @@ def results():
     styles = {"calendar": ("circle", "Calendar", "#1f64b5", None), "even-calendar": ("circle", "Calendar, equal slots", "#1f64b5", "6 4"),
               "aloha": ("triangle", "ALOHA", "#12784f", None), "slotted": ("square", "Slotted ALOHA", "#b9501c", "2 4")}
     panels = [(f"{n} Clients", list(v9_tables.LIMITS.values()), lambda arm, n=n: [f"{n}-{limit}" for limit in v9_tables.LIMITS]) for n in v9_tables.CLIENTS]
-    y = ratio_panels(f, panels, (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2), styles, "calendar", lambda cell, arm: v9_tables.pooled([cell], arm), 340, 372)
-    f.text(102, y(1.15) + 5, "other design younger", 14, SOFT)
-    f.text(102, y(0.55) + 5, "adaptive younger", 14, SOFT)
+    ratio_panels(f, panels, (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2), styles, "calendar", lambda cell, arm: v9_tables.pooled([cell], arm), 340, 372,
+                 ((1.15, "other design younger"), (0.55, "adaptive younger")))
     f.save()
 
 
-def ratio_panels(f, panels, ticks, styles, main, values, wide, base):
-    """Panels of the age ratio over the limit. A panel is a title, the names of the limits and the cells. `main` has intervals."""
+def ratio_panels(f, panels, ticks, styles, main, values, wide, base, notes):
+    """Panels of the age ratio over the limit. A panel is a title, the names of the limits and the cells. `main` has intervals.
+    `notes` are texts at a ratio."""
     top, bottom, gap = 74, base, 34
     low, high = ticks[0], ticks[-1]
     y = lambda ratio: bottom - (bottom - top) * (ratio - low) / (high - low)
@@ -326,13 +326,14 @@ def ratio_panels(f, panels, ticks, styles, main, values, wide, base):
                 mark(arm, x(i), y(mean))
     f.text(92 + (len(panels) * (wide + gap) - gap) / 2, bottom + 50, "Transmit-time limit, % of each hour", 16, anchor="middle")
     f.text(30, (top + bottom) / 2, "Age, adaptive / other design", 16, anchor="middle", rotate=-90)
+    for ratio, note in notes:
+        f.text(102, y(ratio) + 5, note, 14, SOFT)
     at = 110
     for arm, (_, name, colour, dash) in styles.items():
         f.line([(at, 24), (at + 40, 24)], colour, 1.8, dash)
         mark(arm, at + 20, 24)
         f.text(at + 50, 29, name, 16)
         at += 90 + width(name, 16)
-    return y
 
 
 def results_v10():
@@ -346,9 +347,8 @@ def results_v10():
               "aloha": ("triangle", "ALOHA", "#12784f", None)}
     panels = [(f"{n} Clients", list(v10_tables.LIMITS.values()), lambda arm, n=n: [f"{n}-{limit}" for limit in v10_tables.LIMITS])
               for n in v10_tables.CLIENTS]
-    y = ratio_panels(f, panels, (0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2), styles, "dense", values, 340, 372)
-    f.text(102, y(1.15) + 5, "other design younger", 14, SOFT)
-    f.text(102, y(0.65) + 5, "adaptive younger", 14, SOFT)
+    ratio_panels(f, panels, (0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2), styles, "dense", values, 340, 372,
+                 ((1.15, "other design younger"), (0.65, "adaptive younger")))
     f.save()
 
     f = Figure("adaptive-results-load", 1200, 470, "Wire v10 against the dense calendar by the load",
@@ -359,9 +359,8 @@ def results_v10():
     styles = {"-all60": ("square", "All at 60 s", "#b9501c", None), "-half60": ("triangle", "Half at 60 s", "#12784f", None),
               "": ("circle", "20 % at 60 s, the plane", "#1f64b5", None), "-all900": ("circle", "None at 60 s", "#666666", "6 4")}
     panels = [(f"{n} Clients", [v10_tables.LIMITS[limit] for limit in limits], lambda load, n=n: [f"{n}-{limit}{load}" for limit in limits]) for n in (64, 128)]
-    y = ratio_panels(f, panels, (0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7), styles, "", lambda cell, _: values(cell, "dense"), 527, 372)
-    f.text(102, y(1.65) + 5, "calendar younger", 14, SOFT)
-    f.text(102, y(0.85) + 5, "adaptive younger", 14, SOFT)
+    ratio_panels(f, panels, (0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7), styles, "", lambda cell, _: values(cell, "dense"), 527, 372,
+                 ((1.65, "calendar younger"), (0.85, "adaptive younger")))
     f.save()
 
 
