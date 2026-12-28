@@ -535,3 +535,29 @@ Checks after the third run, in no plan. Reviews asked for them.
   [Rows](../../../logs/test/iteration-090-wire-v9-calendar-known-sampling-times.csv)
 
 `python -m tools.v9_tables` recomputes the ratios of the last two checks.
+
+## Iteration 093 wire v10 against a denser calendar
+
+The plan is the docstring of [v10_study.py](../../v10_study.py). The file also holds the cells, the arms, the hypotheses and the notes on the
+settings at the end of a range. The frozen [settings](v10_settings.json) of the baselines are bound to the cells and to the output of the engine.
+
+Order. The design was drafted in `76a4b4a`, 2026-12-28 21:11, and tuned with all baselines on seeds 1 to 60. The rule of wire v10 was chosen in
+the same days on seeds 1 to 20. While the tuning ran, a review found errors in the rule and in the calendar. They were repaired before the confirming run,
+and the last stage of the tuning was repeated for the one arm that the repair changes, the dense calendar (`0e7db24`). No winner changed.
+The hypotheses were written in `1c2f19f`, 2026-12-29 02:23, from a map with seeds 1 to 20, which overlap the tuning seeds. The count over all
+cells was declared in `2f65e7a` before the run. [Development](../../../logs/test/iteration-093-development.md)
+
+Result: 33 of 33 comparisons in seven families passed. Clean commit `2f65e7a`, unused seeds 9900 to 9939, 45,040 runs, one run of 2,602 s.
+Seven of them say that the adaptive schedule is younger than the dense calendar, and eight that the calendar is younger. The groups were
+cut after the exploration, so these two families are read together, next to the count: against the dense calendar 73 of 123 cells are
+younger, 40 older and 10 undecided. The eight cells with drifting links are undecided as a group, 1.020 [0.976, 1.067].
+[Hypotheses](../../../logs/test/iteration-093-wire-v10-hypotheses.csv) ·
+[Count](../../../logs/test/iteration-093-wire-v10-counts.csv) ·
+[Map](../../../logs/test/iteration-093-wire-v10-map.csv) ·
+[Rows](../../../logs/test/iteration-093-wire-v10-runs.csv.gz) ·
+[Metadata](../../../logs/test/iteration-093-wire-v10-metadata.json) ·
+[Tuning](../../../logs/test/iteration-093-wire-v10-tuning.csv.gz) ·
+[Repeated stage](../../../logs/test/iteration-093-wire-v10-tuning-again.csv) ·
+[Steps to a looser limit](../../../logs/test/iteration-093-wire-v10-limits.csv)
+
+`python -m tools.v10_tables` recomputes the tables of the report from the rows.

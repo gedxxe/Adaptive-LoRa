@@ -4,6 +4,32 @@ This page gives the command behind each table and figure of the [report](README.
 
 [Claims](CLAIMS.md) · [Study plans](../../tools/experiments/configs/STUDY_PLANS.md) · [Engine reference](../../tools/experiments/engine/README.md)
 
+## Wire v10
+
+| Result | Command | Time | Expected output |
+|---|---|---|---|
+| Tables of the results of wire v10 | `python -m tools.v10_tables` | 1 s | The tables with intervals, the 33 tests and the count over 123 cells |
+| Result figures and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
+| Confirming run, 123 cells, 40 seeds | The commands below | 43 min, 4 jobs | 45,040 rows and the test of each hypothesis |
+| Settings of the baselines | The same with `--tune` instead of `--confirm`, then `--again` | Hours, 4 jobs | [v10_settings.json](../../tools/experiments/configs/v10_settings.json) |
+
+```sh
+git checkout 2f65e7a
+mkdir -p .pio/engine
+g++ -std=c++17 -O2 -Iinclude -Isrc -o .pio/engine/lora_experiment \
+    tools/experiments/engine/lora_experiment.cpp src/app/adr_policy.cpp \
+    src/common/protocol/freshness_scheduler.cpp src/common/protocol/multiclient_protocol.cpp \
+    src/common/protocol/frame_codec.cpp src/common/radio/airtime_accountant.cpp
+python -m tools.v10_study .pio/engine/lora_experiment --confirm --out .pio/v10-confirm --jobs 4
+```
+
+The [metadata](../../logs/test/iteration-093-wire-v10-metadata.json) name the commit, the seeds 9900 to 9939 and the hashes of the engine, the settings and the
+hypotheses. The archive holds the [rows](../../logs/test/iteration-093-wire-v10-runs.csv.gz), the
+[map](../../logs/test/iteration-093-wire-v10-map.csv) of all ratios with intervals, the [tests](../../logs/test/iteration-093-wire-v10-hypotheses.csv), the
+[count](../../logs/test/iteration-093-wire-v10-counts.csv) and the [tuning](../../logs/test/iteration-093-wire-v10-tuning.csv.gz). The two extra
+columns `older_than_2` and `older_than_3` are the share of the time in which the data of a Client are older than two and three of its periods.
+[Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-093-wire-v10-against-a-denser-calendar)
+
 ## Wire v9
 
 | Result | Command | Time | Expected output |
@@ -61,7 +87,7 @@ The [independent model](../../tools/independent_model/README.md) uses Python 3.1
 
 To use the archived independent rows, replace `tuned.csv` in the comparison command with `logs/test/iteration-092-independent-model-tuned.csv`. The [model rules](../../tools/experiments/engine/README.md#model-rules-that-the-report-leaves-out) describe the published study used in the comparison.
 
-## Wire v8, the format before
+## Wire v8, two formats before
 
 Sections and tables of these commands are those of the [report at commit `cc3be32`](https://github.com/gedxxe/Adaptive-LoRa/blob/cc3be32/docs/research/README.md).
 The study repeats only at that commit, because the engine now also holds wire v9.
@@ -98,7 +124,7 @@ corresponding gzip CSV to `python -m tools.v8_tables --runs PATH`.
 
 In the archive `age/T` is the mean normalized age with a reset at power-on, `unreset/T` the same without the reset, `age_s` the age in seconds, `over_2T` the share of powered time above two periods, and `return_s` the mean time from power-on to the next delivery.
 
-## Wire v7, two formats before
+## Wire v7, three formats before
 
 The studies of wire v7 are no longer part of this repository. Their tools, rows and commands are in Git at commit `c558ae8`,
 with the [reproduction guide](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/docs/research/EXPERIMENTS.md#earlier-format-wire-v7) and the

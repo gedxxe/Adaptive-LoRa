@@ -17,7 +17,7 @@ import lora_airtime  # noqa: E402
 import model_beacon_frame as beacon  # noqa: E402
 import model_span_frame as span  # noqa: E402
 
-from tools import v9_tables  # noqa: E402
+from tools import v10_tables, v9_tables  # noqa: E402
 
 from .ieee import GROUPS, INK, ROOT, PAPER, RULE, SOFT, Figure, width  # noqa: E402
 
@@ -278,52 +278,90 @@ def results():
                "Age with the adaptive schedule divided by the age with another design, for 16, 64 and 128 Clients and seven transmit-time limits (MODEL, 40 seeds). "
                "Below 1 the adaptive schedule has the younger data. With a limit of 0.5 % the calendar is younger, with 64 or 128 Clients and 1 % or more it is older. "
                "The calendar and ALOHA have their best setting for each limit and send without acknowledgment.")
-    top, bottom, low, high, wide, gap = 74, 372, 0.5, 1.2, 340, 34
+    styles = {"calendar": ("circle", "Calendar", "#1f64b5", None), "even-calendar": ("circle", "Calendar, equal slots", "#1f64b5", "6 4"),
+              "aloha": ("triangle", "ALOHA", "#12784f", None), "slotted": ("square", "Slotted ALOHA", "#b9501c", "2 4")}
+    panels = [(f"{n} Clients", list(v9_tables.LIMITS.values()), lambda arm, n=n: [f"{n}-{limit}" for limit in v9_tables.LIMITS]) for n in v9_tables.CLIENTS]
+    y = ratio_panels(f, panels, (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2), styles, "calendar", lambda cell, arm: v9_tables.pooled([cell], arm), 340, 372)
+    f.text(102, y(1.15) + 5, "other design younger", 14, SOFT)
+    f.text(102, y(0.55) + 5, "adaptive younger", 14, SOFT)
+    f.save()
+
+
+def ratio_panels(f, panels, ticks, styles, main, values, wide, base):
+    """Panels of the age ratio over the limit. A panel is a title, the names of the limits and the cells. `main` has intervals."""
+    top, bottom, gap = 74, base, 34
+    low, high = ticks[0], ticks[-1]
     y = lambda ratio: bottom - (bottom - top) * (ratio - low) / (high - low)
-    styles = {"calendar": ("Calendar", "#1f64b5", None), "even-calendar": ("Calendar, equal slots", "#1f64b5", "6 4"),
-              "aloha": ("ALOHA", "#12784f", None), "slotted": ("Slotted ALOHA", "#b9501c", "2 4")}
 
     def mark(arm, cx, cy):
-        edge = styles[arm][1]
-        fill = edge if arm == "calendar" else PAPER
-        if arm.endswith("calendar"):
+        shape, _, edge, _ = styles[arm]
+        fill = edge if arm == main else PAPER
+        if shape == "circle":
             f.parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5" fill="{fill}" stroke="{edge}" stroke-width="1.6"/>')
             return
-        corners = ((0, -6), (6, 5), (-6, 5)) if arm == "aloha" else ((-5, -5), (5, -5), (5, 5), (-5, 5))
+        corners = ((0, -6), (6, 5), (-6, 5)) if shape == "triangle" else ((-5, -5), (5, -5), (5, 5), (-5, 5))
         points = " ".join(f"{cx + dx:.1f},{cy + dy:.1f}" for dx, dy in corners)
         f.parts.append(f'<polygon points="{points}" fill="{fill}" stroke="{edge}" stroke-width="1.6"/>')
 
-    for n, clients in enumerate(v9_tables.CLIENTS):
+    for n, (title, limits, cells) in enumerate(panels):
         left = 92 + n * (wide + gap)
-        x = lambda i: left + 28 + i * (wide - 56) / (len(v9_tables.LIMITS) - 1)
-        f.text(left + wide / 2, top - 14, f"({'abc'[n]}) {clients} Clients", 17, bold=True, anchor="middle")
-        for tick in (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2):
+        x = lambda i: left + 28 + i * (wide - 56) / (len(limits) - 1)
+        f.text(left + wide / 2, top - 14, f"({'abcd'[n]}) {title}", 17, bold=True, anchor="middle")
+        for tick in ticks:
             f.parts.append(f'<line x1="{left}" y1="{y(tick):.1f}" x2="{left + wide}" y2="{y(tick):.1f}" stroke="{INK if tick == 1.0 else "#e2e2e2"}" '
                            f'stroke-width="{1.4 if tick == 1.0 else 0.8}"/>')
             if not n:
                 f.text(left - 10, y(tick) + 5, f"{tick:.1f}", 15, anchor="end")
         f.line([(left, top), (left, bottom), (left + wide, bottom)])
-        for i, name in enumerate(v9_tables.LIMITS.values()):
+        for i, name in enumerate(limits):
             f.line([(x(i), bottom), (x(i), bottom + 6)])
             f.text(x(i), bottom + 23, name.replace("No limit", "none").replace(" %", ""), 15, anchor="middle")
-        for arm in ("slotted", "aloha", "even-calendar", "calendar"):
-            values = [v9_tables.pooled([f"{clients}-{limit}"], arm) for limit in v9_tables.LIMITS]
-            colour, dash = styles[arm][1:]
-            f.line([(x(i), y(v[0])) for i, v in enumerate(values)], colour, 1.8, dash)
-            for i, (mean, lower, upper) in enumerate(values):
-                if arm == "calendar":
+        for arm in reversed(styles):
+            row = [values(cell, arm) for cell in cells(arm)]
+            colour, dash = styles[arm][2:]
+            f.line([(x(i), y(v[0])) for i, v in enumerate(row)], colour, 1.8, dash)
+            for i, (mean, lower, upper) in enumerate(row):
+                if arm == main:
                     f.line([(x(i), y(lower)), (x(i), y(upper))], colour, 1.4)
                 mark(arm, x(i), y(mean))
-    f.text(92 + 1.5 * wide + gap, bottom + 50, "Transmit-time limit, % of each hour", 16, anchor="middle")
+    f.text(92 + (len(panels) * (wide + gap) - gap) / 2, bottom + 50, "Transmit-time limit, % of each hour", 16, anchor="middle")
     f.text(30, (top + bottom) / 2, "Age, adaptive / other design", 16, anchor="middle", rotate=-90)
-    f.text(102, y(1.15) + 5, "other design younger", 14, SOFT)
-    f.text(102, y(0.55) + 5, "adaptive younger", 14, SOFT)
     at = 110
-    for arm, (name, colour, dash) in styles.items():
+    for arm, (_, name, colour, dash) in styles.items():
         f.line([(at, 24), (at + 40, 24)], colour, 1.8, dash)
         mark(arm, at + 20, 24)
         f.text(at + 50, 29, name, 16)
         at += 90 + width(name, 16)
+    return y
+
+
+def results_v10():
+    """Age ratio of wire v10 over the limit, in the plane and by the load, from the archived run of plan 7."""
+    values = lambda cell, arm: v10_tables.pooled([cell], arm)
+    f = Figure("adaptive-results-v10", 1200, 470, "Wire v10 against the dense calendar, ALOHA and ideal carrier sense",
+               "Age with wire v10 divided by the age with another design, for 16, 64 and 128 Clients and seven transmit-time limits (MODEL, 40 seeds). "
+               "Below 1 wire v10 has the younger data. The dense calendar is younger with 16 Clients at every limit and with 128 Clients at 0.5 %, and older in the "
+               "other cells. Ideal carrier sense is younger nearly everywhere. The baselines have their best setting for each limit.")
+    styles = {"dense": ("circle", "Dense calendar", "#1f64b5", None), "sense": ("square", "Ideal carrier sense", "#b9501c", "2 4"),
+              "aloha": ("triangle", "ALOHA", "#12784f", None)}
+    panels = [(f"{n} Clients", list(v10_tables.LIMITS.values()), lambda arm, n=n: [f"{n}-{limit}" for limit in v10_tables.LIMITS])
+              for n in v10_tables.CLIENTS]
+    y = ratio_panels(f, panels, (0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2), styles, "dense", values, 340, 372)
+    f.text(102, y(1.15) + 5, "other design younger", 14, SOFT)
+    f.text(102, y(0.65) + 5, "adaptive younger", 14, SOFT)
+    f.save()
+
+    f = Figure("adaptive-results-load", 1200, 470, "Wire v10 against the dense calendar by the load",
+               "Age with wire v10 divided by the age with the dense calendar, for 64 and 128 Clients, four transmit-time limits and four shares of Clients with a "
+               "period of 60 s, the others 900 s (MODEL, 40 seeds). Below 1 wire v10 has the younger data. With all 128 Clients at 60 s the calendar is younger at "
+               "every limit, 1.40 to 1.63.")
+    limits = ("05", "1", "2", "none")
+    styles = {"-all60": ("square", "All at 60 s", "#b9501c", None), "-half60": ("triangle", "Half at 60 s", "#12784f", None),
+              "": ("circle", "20 % at 60 s, the plane", "#1f64b5", None), "-all900": ("circle", "None at 60 s", "#666666", "6 4")}
+    panels = [(f"{n} Clients", [v10_tables.LIMITS[limit] for limit in limits], lambda load, n=n: [f"{n}-{limit}{load}" for limit in limits]) for n in (64, 128)]
+    y = ratio_panels(f, panels, (0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7), styles, "", lambda cell, _: values(cell, "dense"), 527, 372)
+    f.text(102, y(1.65) + 5, "calendar younger", 14, SOFT)
+    f.text(102, y(0.85) + 5, "adaptive younger", 14, SOFT)
     f.save()
 
 
@@ -401,7 +439,7 @@ def memory():
 
 
 def main():
-    for draw in (architecture, slots, frame, packets, airtime, results, memory):
+    for draw in (architecture, slots, frame, packets, airtime, results, results_v10, memory):
         draw()
 
 
