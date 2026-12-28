@@ -104,6 +104,7 @@ struct Rules {
     float steadyMax = 32; // Longest mean period in frames that gets steady slots.
     float defer = 0;      // No poll of another irregular Client before this many samples are expected.
     float open = 0;       // Open slots kept free in a frame for each sample expected there from irregular Clients.
+    float time = 0;       // And at most this share of the time of a frame beside the open slots. 0: no limit.
     float fill = 0;       // Steady slots take at most this share of the slots of a span. 0: no limit.
 };
 
@@ -132,8 +133,11 @@ public:
         // ends the search, because a longer one adds only slots for later samples. Within kShortSpan it also wins: a
         // shorter table that leaves samples out has more Beacons and less time for DATA, and its queue would grow.
         float load = 0;
-        steadyRate_ = 0;
-        for (uint16_t p = 0; p < count_; ++p) if (steady(p)) steadyRate_ += clients_[p].rate;
+        steadyRate_ = steadyUs_ = 0;
+        for (uint16_t p = 0; p < count_; ++p) if (steady(p)) {
+            steadyRate_ += clients_[p].rate;
+            steadyUs_ += clients_[p].rate * float(length_[dataSf_[p] - phy::dataSf]);
+        }
         for (uint16_t p = 0; p < count_; ++p)
             if (clients_[p].irregular() && !clients_[p].silent() && !steady(p)) load += clients_[p].rate;
         open_ = uint32_t(std::min(8.0f, std::ceil(rules_.open * load))) * openSlotUs(ceiling_);
@@ -178,8 +182,9 @@ private:
         while (most_ < tableBits(kEntries, kEntries) && allowed(most_ + 1u)) ++most_;
         table.n = table.repeats = table.slots = 0;
         table.frames = frames;
-        share_ = std::max(rules_.steady, rules_.fill > 0 ? steadyRate_ * frames / (rules_.fill * kSlots) : 0.0f);
         beacon_ = beaconAir(most_, frames, back);
+        share_ = std::max(rules_.steady, rules_.fill > 0 ? steadyRate_ * frames / (rules_.fill * kSlots) : 0.0f);
+        if (rules_.time > 0) share_ = std::max(share_, steadyUs_ / (rules_.time * float(kFrameUs - open_ - kReserved * reservedSlotUs(ceiling_) - beacon_ / frames)));
         std::fill(std::begin(used_), std::end(used_), 0);
         std::fill(std::begin(number_), std::end(number_), 0);
         std::fill(std::begin(has_), std::end(has_), 0);
@@ -348,7 +353,7 @@ private:
     const Rules rules_;
     uint32_t frame_ = 0, beacon_ = 0, used_[kMaxFrames]{};
     uint16_t turn_ = 0;
-    float share_ = 0, steadyRate_ = 0;  // Expected samples between two steady slots, and in a frame from all Clients with them.
+    float share_ = 0, steadyRate_ = 0, steadyUs_ = 0;  // Expected samples between two steady slots. In a frame, samples and slot time of all Clients with them.
     uint32_t open_ = 0;  // Time kept free for open slots.
     bool forced_ = false;
     uint16_t most_ = 0;  // Bits for the entries.

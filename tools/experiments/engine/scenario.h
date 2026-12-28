@@ -495,9 +495,8 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.steadyMax = float(real(file.take("v9_steady_max", "32"), "v9_steady_max", 0, 1000));
         s.v9Rules.defer = float(real(file.take("v9_defer", "0"), "v9_defer", 0, 100));
         s.v9Irregular = integer(file.take("v9_irregular", "0"), "v9_irregular", 0, 1) != 0;
-        demand_schedule::quietLoss = float(real(file.take("v9_quiet_loss", "3"), "v9_quiet_loss", 1, 1e6));
-        demand_schedule::quietSilent = float(real(file.take("v9_quiet_silent", "4"), "v9_quiet_silent", 1, 1e6));
         s.v9Rules.open = float(real(file.take("v9_open_load", "0"), "v9_open_load", 0, 100));
+        s.v9Rules.time = float(real(file.take("v9_time", "0"), "v9_time", 0, 1));
         s.v9Rules.fill = float(real(file.take("v9_fill", "0"), "v9_fill", 0, 1));
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
