@@ -73,7 +73,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `fixed_sync_s` | 0 to 3600 s, the smallest distance of two syncs. An airtime limit can make it longer. `fixed_dense` only. | `0` |
 | `fixed_slot_weight` | 0 to 1. The number of slots is also in proportion to the slot length to the power of minus this value. `fixed_dense` only. | `0` |
 | `fixed_many_slots`, `fixed_tail_us` | `0` gives a Client at most one slot in a frame. Empty time at the end of a frame without a following sync, 0 to 1000000. `fixed_dense` only. | `1`, `0` |
-| `fixed_guard_us`, `fixed_hold_s` | Empty time added to each slot, 0 to 2000000, and how long a Client sends by its clock after the last received sync, 1 to 7200 s. The firmware stops after 3600 s. Two clocks with an error of 100 ppm each need a guard of 200 us for each second of hold. The engine does not check this. `FIXED_TDMA` only. | `0`, `3600` |
+| `fixed_guard_us`, `fixed_hold_s` | Empty time added to each slot, 0 to 2000000, and how long a Client sends by its clock after the last received sync, 1 to 7200 s. The firmware stops after 3600 s. A Client that differs from the Gateway by at most 100 ppm, in both directions, needs a guard of 200 us for each second of hold. The engine does not check this. `FIXED_TDMA` only. | `0`, `3600` |
 | `fixed_link_step` | 0 to 3. SF steps added to the lowest SF that has 3 dB of margin on the initial link, up to SF10. `FIXED_LINK` only. | `0` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v9` (span table), `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
@@ -82,30 +82,14 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `v9_repeat` | `0` gives each table entry only one slot, without repeats in later frames of the span. | `1` |
 | `v9_order` | `index` uses the age index. `request` orders known due samples by due time and other Clients by revisit wait. Both prioritize forced service. | `index` |
 | `v9_open` | `0` disables open access while retaining the two reserved slots in the layout. | `1` |
-| `v9_group` | Compact member lists for incomplete ordinary tables or mostly unannounced traffic. `1` uses a shared period, `2` uses turns, and `3` tries both. | `0` |
-| `v9_turn_max`, `v9_turn_min` | Longest period of an announced member eligible for turns and minimum gap between turns, in frames. Unannounced traffic uses half the minimum gap. | `32`, `4` |
-| `v9_turn_ahead`, `v9_turn_quiet` | Members that can pass a member without room and missed expected samples before a silent unannounced Client leaves the list. | `16`, `6` |
-| `v9_turn_load`, `v9_turn_margin` | Try turns for an incomplete table below this share of demand. Require this value ratio for turns under announced traffic. | `0.8`, `1.2` |
-| `v9_tight` | `1` sizes the slot guard for the elapsed time since the Beacon. | `0` |
-| `v9_certain` | Expected samples before an unannounced empty poll counts as loss evidence. | `1` |
-| `v9_interval` | `1` enables interval smoothing for samples without a period announcement. | `0` |
-| `v9_irregular` | `1` marks Clients that send without a next-sample hint, estimates their rate from mean intervals and delays loss evidence. | `0` |
-| `v9_steady`, `v9_steady_max` | Expected samples between polls for fast irregular Clients and their maximum mean period in frames. With steady polling enabled, irregular Clients stay out of the compact lists. | `0`, `32` |
-| `v9_time`, `v9_fill` | Maximum shares of frame time and span slots used to size steady polling intervals. A zero share disables its limit. | `0`, `0` |
-| `v9_open_load` | Open slots reserved for each expected sample from irregular Clients outside steady polling. | `0` |
-| `v9_defer` | Expected samples before a non-forced, unannounced irregular Client is polled outside steady polling. | `0` |
-| `v9_dead_span_undo` | `1` takes back the polls of a span in which three announced samples and nobody else in the table answered. | `0` |
-| `v9_dead_span_resend` | `1` sends the next Beacon early after such a span, when the airtime account allows it. | `0` |
-| `v9_miss_once_per_beacon` | `1` counts the unanswered polls of one Client under one Beacon as one. Only announced samples. | `0` |
-| `v9_beacon_listen` | `1` moves a Beacon by one frame if the Gateway hears a burst over the noise at its start. | `0` |
-| `x_rescue` | Spacing in frames of the rescue slot for Clients without a current Beacon. `0` disables rescue. | `0` |
-| `x_rescue_snr`, `x_rescue_stale`, `x_rescue_s` | Weak-Beacon threshold in dB, fallback age in seconds for that threshold, and maximum rescue anchor age in seconds. | `-99`, `480`, `2400` |
-| `x_rescue_keep`, `x_rescue_new` | Retain SF9 fallback in other frames and allow rescue access subject to the Client's open-slot backoff. | `0`, `0` |
+| `margin` | `1` weighs each answer and each loss in the SF correction by the SNR margin (`ds::linkAnswer()` with a width of 1 dB). Wire v9, as the next four. | `0` |
+| `dead_span` | `1` acts when three announced samples and no other Client in the table are answered. The polls of that span are taken back, except for Clients received in an open slot. After two such spans in a row the polls count again. The unanswered polls of one Client under one Beacon count as one. | `0` |
+| `list` | `1` allows the compact list of Clients with a common period or with turns, if the ordinary table leaves known demand out or most Clients announce nothing. The guard of a slot covers the time since the Beacon. Without an announcement an empty poll counts as a loss after 3 expected samples, and the rate follows the mean interval. | `0` |
+| `irregular` | `1` marks Clients that announce no next sample. The fast ones get steady slots, at least 0.15 expected samples apart and in at most 60 % of the time and 90 % of the slots. The others use open slots, 2.5 for each expected sample. | `0` |
+| `rescue` | `1` replaces the two reserved slots of every 7th frame by one SF10 slot. A Client uses it if it missed the Beacon and its last one is 480 to 2,400 s old. In the other frames it uses the reserved slots only up to 480 s. | `0` |
 | `paced_duty` | `1` uses integer token-bucket duty accounting. | `0` |
 | `v8_next_hint` | `0` or `1`. `1` uses the announced time of the next sample. Wire v8 and v9. | `1` |
 | `v8_pacing` | `0` or `1`. `1` spaces the Beacons under a Gateway duty limit. Wire v8 only. | `1` |
-| `link_width` | Transition width in dB for the margin-weighted SF correction. `0` keeps the existing correction. | `0` |
-| `link_step`, `link_floor`, `link_need` | Correction step (dB), unrelated loss probability, and spare-time margin (dB) when the margin-weighted correction is active. | `0.5`, `0.2`, `2` |
 | `v8_outer_loop` | `0` removes the OUTER_LOOP threshold correction based on unanswered due polls followed by DATA from the same boot. Wire v8 and v9. | `1` |
 | `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8 and v9. | `0` |
 | `queue_depth`, `keep_sample` | Queue depth 0 to 64 and retain samples across Client resets (`0` or `1`). Depth 0 keeps only the latest sample. A positive depth uses a FIFO and rejects new samples when full. | `0`, `0` |

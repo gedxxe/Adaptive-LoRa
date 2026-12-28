@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import csv
+import fnmatch
 import math
 from pathlib import Path
 import tempfile
@@ -46,6 +47,8 @@ class PlanSeven(unittest.TestCase):
         self.assertEqual(study.options_for("64-1", "aloha", (9, 5, 3, 60, 0)), v9_study.options_for("64-1", "aloha", (9, 5, 3, 60, 0)))
         self.assertEqual(study.options_for("64-1", "sense", (9, 5, 3, 60, 0))["aloha_sense"], 1)
         self.assertEqual(study.options_for("64-1-queue8", "dense", (4, 0, 1, 0.5, 0.5, 240, 0))["newest_first"], 1)
+        self.assertEqual(study.options_for("64-1", "known-times", (7, 0, 0, -1))["fixed_phase"], 1)
+        self.assertEqual(study.options_for("64-1", "known-times", (7, 0, 0, 0))["fixed_phase"], 2)
         self.assertNotIn("fixed_weight", study.options_for("64-1", "known-times", (7, 0, 0, 0)))
 
     def test_seeds(self):
@@ -118,6 +121,27 @@ class PlanSeven(unittest.TestCase):
                         study.check_engine(engine)
                 with self.assertRaisesRegex(SystemExit, "other baselines"):
                     study.tune_to(pool, engine, out)
+                # A repair of the calendar turns the order of its finalists. The other winners stay.
+                turned = lambda engine, cell, arm, seed, setting: (calls.append((arm, seed)), {
+                    "age": 3 - setting[0] / 100 if arm in study.REPAIRED else 1 + setting[0] / 100})[1]
+                calls.clear()
+                with mock.patch.object(study, "simulate", turned):
+                    study.tune_again(pool, engine, out, out / "again")
+                again = study.json.loads((out / "again/settings.json").read_text(encoding="ascii"))
+                study.validate_settings(again)
+                self.assertNotEqual(again["baselines_sha256"], settings["baselines_sha256"])
+                finalists = study.finalists(out, "dense")
+                for cell, arms in again["settings"].items():
+                    for arm, setting in arms.items():
+                        if arm in study.REPAIRED:
+                            self.assertEqual(setting[0], max(found[0] for found in finalists[cell]))
+                        else:
+                            self.assertEqual(setting, settings["settings"][cell][arm])
+                with (out / "tuning.csv").open(encoding="ascii") as stream:
+                    lines = stream.readlines()
+                (out / "tuning.csv").write_text("".join(line for line in lines if not line.startswith("16-07,dense,")), encoding="ascii")
+                with self.assertRaisesRegex(SystemExit, "no finalists for 16-07/dense .1 in total"):
+                    study.tune_again(pool, engine, out, out / "third")
 
     def test_settings_file(self):
         with self.assertRaisesRegex(ValueError, "no tuned settings"):
@@ -132,6 +156,17 @@ class PlanSeven(unittest.TestCase):
             study.validate_settings(good)
         if study.FROZEN_SETTINGS:
             study.validate_settings(study.FROZEN_SETTINGS)
+
+    def test_each_part_of_the_rule_has_one_arm_without_it(self):
+        self.assertEqual(set(study.RULE), set(study.PARTS))
+        for part, (off, patterns) in study.PARTS.items():
+            self.assertEqual(off, {part: 0})
+            self.assertEqual(study.options_for("64-1", f"no-{part}"), study.options_for("64-1", "v10") | off)
+            self.assertIn(f"no-{part}", study.arms_of("64-1"))
+            for pattern in patterns:
+                cells = [cell for cell in study.CELLS if fnmatch.fnmatchcase(cell, pattern)]
+                self.assertTrue(cells, pattern)
+                self.assertTrue(all(f"no-{part}" in study.arms_of(cell) for cell in cells))
 
     def test_confirmation_needs_the_rule_the_hypotheses_and_the_notes(self):
         settings = {"edges": [["16-05", "dense", 0, 15]], "limits": [["16-05", "16-07", "aloha", 1.01]]}
@@ -148,17 +183,39 @@ class PlanSeven(unittest.TestCase):
 
     def test_results_have_the_new_outcomes_and_no_known_times_with_random_samples(self):
         few = {cell: study.CELLS[cell] for cell in ("64-1", "64-2", "64-1-poisson")}
-        with tempfile.TemporaryDirectory() as temp, mock.patch.object(study, "CELLS", few):
+        with tempfile.TemporaryDirectory() as temp, mock.patch.multiple(study, CELLS=few, HYPOTHESES={}):
             seeds = (1, 2)
             rows = {job: dict.fromkeys(study.FIELDS, 1 + job[2] / 10 + (job[0] == "64-2")) for job in study.jobs_for(seeds)}
-            study.write_results(study, Path(temp), rows, seeds, "explore")
+            # v10 / dense: younger in 64-1, older in 64-2, open in 64-1-poisson.
+            for cell, ages in (("64-1", (0.5, 0.51)), ("64-2", (9.0, 9.1)), ("64-1-poisson", (0.5, 2.4))):
+                for seed, age in zip(seeds, ages, strict=True):
+                    rows[cell, "v10", seed] = rows[cell, "v10", seed] | {"age": age}
+                    rows[cell, "dense", seed] = rows[cell, "dense", seed] | {"age": 2.0 if cell == "64-2" else 1.0}
+            with mock.patch.object(study, "HYPOTHESES", {"dense": ((("64-1",), "dense", "younger"),)}):
+                study.write_results(study, Path(temp), rows, seeds, "explore")
+            with (Path(temp) / "counts.csv").open(encoding="ascii", newline="") as stream:
+                counts = {(row["arm"], row["result"]): (int(row["count"]), row["cells"]) for row in csv.DictReader(stream)}
             with (Path(temp) / "map.csv").open(encoding="ascii", newline="") as stream:
                 table = list(csv.DictReader(stream))
             with (Path(temp) / "limits.csv").open(encoding="ascii", newline="") as stream:
                 faults = list(csv.DictReader(stream))
+        self.assertEqual({key[1]: value for key, value in counts.items() if key[0] == "dense"},
+                         {"v10 younger": (1, "64-1"), "v10 older": (1, "64-2"), "open": (1, "64-1-poisson"),
+                          "no test": (2, "64-2 64-1-poisson")})
+        self.assertEqual({arm for arm, _ in counts}, {"dense", "v9", "aloha"})
         self.assertEqual({row["cell"] for row in table if row["arm"] == "known-times"}, {"64-1", "64-2"})
         self.assertTrue({"older_than_2", "older_than_3", "v10_over_arm"} <= table[0].keys())
         self.assertEqual({row["arm"] for row in faults}, set(study.BASELINES))
+
+    def test_hypotheses_use_only_pairs_that_the_plan_runs(self):
+        runs = {(cell, arm) for cell, arm, _ in study.jobs_for((1,))}
+        for family, tests in study.HYPOTHESES.items():
+            self.assertEqual(len(set(tests)), len(tests), family)
+            for cells, arm, direction in tests:
+                self.assertIn(direction, ("younger", "older"))
+                self.assertTrue(cells and cells in study.POOLED, (family, arm))
+                self.assertEqual({(cell, name) for cell in cells for name in (arm, "v10")} - runs, set(), family)
+        self.assertFalse(any(cell.endswith("-drift") for cells, _, _ in study.HYPOTHESES["dense"] for cell in cells))
 
 
 if __name__ == "__main__":
