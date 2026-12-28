@@ -151,6 +151,7 @@ private:
         fixedGroups_.clear();
         span_ = {};
         sent_ = {};
+        rescueAnswer_ = 0;
         if (fixed_ && feasible(e_.s, e_.sf, access_, e_.seed)) {
             if (x.cal) continuousCalendar();
             else if (e_.s.fixedPhase) phaseCalendar();
@@ -682,6 +683,7 @@ private:
             next.air = ss::beaconAir(table.bits(), table.frames, back);
         }
         if (!next.frames) throw std::runtime_error("no span fits");
+        rescueOn_ = rescueWanted(frame);
         spare_ = ss::timeIsFree(next.complete, next.frames);
         const auto packet = sendBeacon(lattice, t, next.air, fs);
         if (!packet.complete) {
@@ -785,14 +787,15 @@ private:
         const auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved, unsigned(room / length)) : 0u;
         const bool rescue = x.rescue && frame % x.rescue == 0;
         if (rescue) rescueSlot(lattice, frame, stop);
-        const auto slots = rescue ? first : first + ss::kReserved;
+        const bool taken = rescue && rescueOn_;
+        const auto slots = taken ? first : first + ss::kReserved;
         start = stop - ss::kReserved * lastLength - first * length;
         std::vector<std::vector<uint8_t>> choice(slots);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
             auto& node = e_.nodes[p];
             const bool missed = !span_.frames || !span_.hears[p];
-            if (rescue && (missed || !slots)) continue;
+            if (rescue && (missed || !slots)) continue;  // A Client without the Beacon does not know the bit.
             if (missed && x.rescue && !x.rescueKeep) continue;
             if (x.rescue && weak(p, start) && (missed || x.rescueHear)) continue;
             if (missed && (client.heardFrames <= ss::kMinFrames || !client.anchored || !client.confirmed ||
@@ -836,6 +839,18 @@ private:
         }
         if (rescue) sendRescue(lattice, frame, radioFree, fs);
         collision_ = false;
+    }
+
+    // One bit of the Beacon header tells whether the Gateway listens at SF10 in the rescue frames of the span. It does
+    // while it misses a Client that it heard not long ago, or after a rescue packet.
+    bool rescueOn_ = true;
+    uint32_t rescueAnswer_ = 0;
+    bool rescueWanted(uint32_t frame) const {
+        if (!x.rescueBit) return true;
+        const auto recent = [&](uint32_t since) { return since && double(frame - since) * frameS_ < x.rescueOnS; };
+        if (recent(rescueAnswer_)) return true;
+        return std::any_of(demand_.begin(), demand_.begin() + e_.s.clients, [&](const ds::Client& c) {
+            return recent(c.lastAnswer) && (x.rescueBit == 1 ? c.silent() : c.duePolls >= 2); });
     }
 
     // One SF10 packet in the room of the two reserved slots. A Client that did not hear the Beacon sends a new sample
@@ -924,7 +939,7 @@ private:
         }
     }
     void sendRescue(uint32_t lattice, uint32_t frame, double& radioFree, FrameStats& fs) {
-        collision_ = rescued_.size() > 1;
+        collision_ = rescued_.size() > 1 || !rescueOn_;
         for (const auto p : rescued_) {
             const bool answered = feedback_.open < ss::kOpenAcks;
             const auto index = ss::kSlots + (answered ? feedback_.open : ss::kOpenAcks);
@@ -933,6 +948,7 @@ private:
             data(lattice, frame, {p, uint8_t(x.rescueSf), e_.s.ceiling}, uint8_t(index), rescueAt_, 0, true, radioFree, fs);
             rescuing_ = false;
             if (feedback_.bits[index]) {
+                rescueAnswer_ = frame;
                 asked_ = asked_ || rescueAt_ - e_.nodes[p].anchor.acceptedAt > x.rescueSyncAge;
                 if (answered) ++feedback_.open;
                 else feedback_.bits[index] = feedback_.needsEcho[index] = false;
