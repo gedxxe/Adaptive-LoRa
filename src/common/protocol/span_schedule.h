@@ -122,6 +122,7 @@ struct Rules {
     uint8_t ahead = 0;                      // Members that may pass one without room in this frame.
     uint8_t quiet = 0;                      // A Client without announcements takes turns until it missed so many samples.
     float load = 0;                         // Members take turns if the best other table serves a smaller share of the samples.
+    float margin = 1;                       // Turns are blind, so their value must be so many times larger.
     bool tight = false;                     // Room for the clock error since the Beacon, not over the longest span.
     uint8_t turnStart = 0, turnRound = 0;   // Where the last span ended.
 };
@@ -155,6 +156,7 @@ public:
             bool repeat = false, pause = false;
             float value = 0;
             uint8_t slots = 0;
+            bool complete = false;
         } best;
         uint8_t bestCycle = 0;
         bool bestTurns = false;
@@ -165,7 +167,7 @@ public:
             if (!this->known(table, frames, back, pause)) return;
             const auto gap = float(std::max<uint32_t>(frames, gap_(beaconAir(table.bits(), frames, back))));
             const float value = (turns_ ? gain_ : float(table.slots)) / (gap * gap);
-            if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value, table.slots}, bestCycle = cycle_, bestTurns = turns_;
+            if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value, table.slots, table.complete}, bestCycle = cycle_, bestTurns = turns_;
         };
         for (const bool repeat : {false, true}) {
             if (repeat && (table.complete || !rules_.repeat)) break;
@@ -199,14 +201,15 @@ public:
                 cycle_ = 0;
             }
             if (rules_.group & 6) {
-                const bool crowded = float(best.slots) < rules_.load * need * float(best.frames);
+                const bool crowded = !best.complete && float(best.slots) < rules_.load * need * float(best.frames);
                 if (crowded || random) {
                     const auto old = best;
                     const auto oldCycle = bestCycle;
-                    if (rules_.group & 4) best = {};
+                    if (random) best = {};
+                    best.value *= rules_.margin;
                     turns_ = true;
                     search(false);
-                    if (!best.frames) best = old, bestCycle = oldCycle, bestTurns = false;
+                    if (!bestTurns) best = old, bestCycle = oldCycle;
                 }
             }
         }
@@ -400,7 +403,7 @@ private:
                 const auto p = at;
                 const auto i = dataSf_[p] - phy::dataSf;
                 const bool turn = member(p) && !((slow_[p / 64] >> (p % 64) & 1) && (round + p) % rounds_);
-                if (turn && !(has_[p] & near(f, std::max<uint32_t>(rules_.turnMin, spacing_[i])))) {
+                if (turn && !(has_[p] & near(f, std::max<uint32_t>(announced(p) ? rules_.turnMin : rules_.turnMin / 2, spacing_[i])))) {
                     const auto length = slotUs(p, f);
                     if (number_[f] == kFrameSlots || table.slots >= unsigned(kGroupSlots) * (f + 1u) / table.frames) break;
                     if (bf::calendarUs(f ? 0 : beacon_, used_[f] + length + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) {

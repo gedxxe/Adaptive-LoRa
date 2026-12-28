@@ -499,6 +499,7 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.load = float(real(file.take("v9_turn_load", "0"), "v9_turn_load"));
         s.v9Certain = float(real(file.take("v9_certain", "1"), "v9_certain"));
         s.v9Interval = integer(file.take("v9_interval", "0"), "v9_interval", 0, 1) != 0;
+        s.v9Rules.margin = float(real(file.take("v9_turn_margin", "1"), "v9_turn_margin"));
         s.v9Rules.tight = integer(file.take("v9_tight", "0"), "v9_tight", 0, 1) != 0;
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
