@@ -1176,7 +1176,7 @@ Severity MEDIUM. Client link. Status CLOSED — VERIFIED. Iteration 092.
 
 A Client that refused a newer Beacon of its session marked its time reference as doubtful before it checked the signature. The session and the frame
 number are readable on air, so a packet with a broken signature was enough. At the next radio restart the Client dropped the time reference and
-the confirmed session. The threat model (TH8), the operating guide and ADR-117 said that a replay cannot do this. No record was lost.
+the confirmed session. The threat model (TH8), the operating guide and ADR-117 said that a replay cannot do this. The effect on records was not tested.
 
 Fix: `receiveBeacon` sets the mark only after the signature and the epoch pass. A signed Beacon that the Client missed and that comes late
 still sets it, because it looks the same as a wrong reference. The pages now say so.
@@ -1189,7 +1189,7 @@ Severity MEDIUM. Documents and test bench. Status CLOSED — VERIFIED. Iteration
 
 The Gateway remembers a record in four windows of 64 numbers. Refused samples leave gaps, and with accepted numbers 64 or more apart a record is
 forgotten after four newer ones. With 4 Clients, a sample every 3 s, a limit of 1 % and 10 % of Beacons and DATA lost, the application was offered
-14 of 10,671 records twice without a reset (`HOST_SM`, 6 runs of 4 h). R36 and the report named no such case. A comment in the virtual bench said that
+14 of 10,671 records twice without a reset (`HOST_SM`, 6 runs of 4 h, [log](../../logs/test/iteration-092-record-filter-and-store.md)). R36 and the report named no such case. A comment in the virtual bench said that
 repeats come only after a Gateway reset.
 
 Fix: The pages give the limits, and that the application has to use the measurement ID also without a Gateway reset. The filter is unchanged, because a larger one
@@ -1201,8 +1201,8 @@ Check: `record_filter_forgets_a_record_sooner_when_numbers_have_gaps`.
 
 Severity LOW. Flash queue of the Client. Status OPEN. Iteration 092, found by reading and a host model.
 
-If the power fails early in the erase of the oldest sector, its commit word can still be intact while bits of its serial number already read 1. A serial that is
-not below the newest one is refused, and the Client starts with `delivery_store_unavailable` and the radio off. In a host model with random single bits
-the store was refused in 0 to 34 % of such cuts, depending on the share of changed bits. How the flash of the board looks after a cut erase is NOT MEASURED.
+If the power fails early in the erase of the oldest sector, its commit word can still be intact while bits of its serial number already read 1. If the damaged serial is at least the newest valid one, other than `UINT32_MAX`,
+the store refuses to open, and the Client starts with `delivery_store_unavailable` and the radio off. In a host model with random single bits
+the store was refused in 0 to 34 % of such cuts, depending on the share of changed bits ([log](../../logs/test/iteration-092-record-filter-and-store.md)). How the flash of the board looks after a cut erase is NOT MEASURED.
 
 Next: Measure it on a board before the rule changes, because a looser rule can skip a damaged newest record without a message.

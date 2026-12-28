@@ -599,7 +599,7 @@ The baseline of the study is stronger now as well, after a review. The calendar 
 ## ADR-119 — Five variants of the schedule are not adopted
 
 After the confirming run of wire v9 we looked for a rule that repairs its weak cells. The condition was set before the last builds: no cell of the periodic plane gets
-older by more than 0.5 %. All values are `MODEL`, seeds 1 to 20, as ratios to the present rule.
+older by more than 0.5 %. All values are exploratory `MODEL` ratios to the present rule: seeds 11 to 20 for slots with a lifetime, whose settings were chosen on seeds 1 to 10, and seeds 1 to 20 for the others.
 
 | Variant | Helps | Costs | Decision |
 |---|---|---|---|
@@ -608,8 +608,8 @@ older by more than 0.5 %. All values are `MODEL`, seeds 1 to 20, as ratios to th
 | Part of the open slots at SF7, fixed or sized by the learned rates | 0.99 and 0.98 with random samples | None above 0.2 % in the plane, but a new Beacon field | No, the gain is too small for a new wire version |
 | No poll of a Client with random samples until 0.7 samples are expected | 0.99 with random samples | None in the plane | Open. Small, and it needs no change of the wire |
 
-With random samples and with drifting links the calendar stays younger with each of them. Even grants that cost no airtime would give at most about 1 % at a limit of 1 % or more, so
-the lifetime of a grant is not what separates the schedule from a calendar with known sampling times.
+With random samples and with drifting links the calendar stays younger with each of them. If announced samples cost no table bits, while acknowledgments and slot times stay, the gain in the periodic cells tested at 1 % or more was at most about 1 %
+(seeds 1 to 6), and the calendar with known sampling times stayed younger.
 
 The two leads that are left for a new study: a Beacon that weak Clients can hear without a cost for the others, and a loss correction of the SF rule that stops when
 the measured SNR has margin ([Section 9](../research/README.md#where-the-result-ends)). Tables: [drift and random samples](../../logs/test/iteration-092-drift-and-random-samples.md),

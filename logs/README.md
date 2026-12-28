@@ -17,6 +17,7 @@ These files support retained results:
 | 092 | [Diagnosis of drifting links and random samples](test/iteration-092-drift-and-random-samples.md) with four variants of the rule that were not adopted |
 | 092 | [Fairness review](test/iteration-092-fairness-review.md): load, loss, interference, link margin, packet length, other calendars and ALOHA with carrier sense |
 | 092 | [Slots with a lifetime](test/iteration-092-slot-lifetime.md), a prototype that was not adopted |
+| 092 | [Repeat filter and flash store](test/iteration-092-record-filter-and-store.md), two host tests |
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 

@@ -193,7 +193,7 @@ each of 128 Clients gets a slot or an authenticated open-slot reception within 2
 
 Adaptive Mode is the default. Before each Beacon the Gateway builds a table for spans of 2, 3, ... 16, 18, ... 32 frames. For each it
 computes the largest table that its transmit-time limit pays for and places the slots. The search ends at the first span in which every known
-sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with an announced sample repeat. Before two announcements have given its period, one sample in 20 frames is assumed. A table of at most 8 frames that serves all is
+sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with an announced sample repeat. The period starts as one sample in 20 frames, and times of reception or two announcements correct it. A repeating entry without room is tried as one slot. A table of at most 8 frames that serves all is
 taken here too. The repeat interval $`k`$ is the estimated period in frames minus 0.1 frame, rounded up,
 and at least the spacing that the limit of the Client needs. Otherwise the Gateway maximizes $`S/G^2`$.
 $`S`$ counts the slots for overdue polls, due probes and known samples before any other slots are added.
@@ -206,7 +206,7 @@ it. The order in a table is:
    polls and two expected samples. A probe is due when the time since the last
    poll reaches 15 % of the silence.
 3. Clients without an announced sample, by the index, each once.
-4. Clients with older records, in each frame from another start in the registry.
+4. Clients with older records that are not silent, in registry order. The start is the first frame number of the span modulo the registry size.
 5. Silent Clients whose probe is not due, longest silence of the Gateway first.
 
 Groups 3 and 5 take the first frame with room, group 4 each frame. A Client that does not fit is skipped, also when its own
@@ -378,7 +378,7 @@ out of its window, takes the window that was used longest ago. Old records never
 The memory is limited: with no gap in the numbers, a record is known until 256 newer ones of its stream were accepted, or 193 of the stream
 after a Client restart. Refused samples leave gaps, and the memory is then shorter: 32 newer records if the accepted numbers are 8 apart, 8 if they are 32 apart and
 4 if they are 64 or more apart. A record whose ACK was lost and that waited in the queue for so long is passed on again.
-On the virtual bench with 4 Clients, a sample every 3 s, 1 % and 10 % of the packets lost this happened to 14 of 10,671 records in 24 h, and to none of 7,256 with a sample every 15 s (`HOST_SM`).
+On the virtual bench with 4 Clients, a sample every 3 s, 1 % and 10 % of the packets lost this happened to 14 of 10,671 records in 24 h, and to none of 7,256 with a sample every 15 s (`HOST_SM`, [log](../../logs/test/iteration-092-record-filter-and-store.md)).
 So the application needs the key below also without a Gateway reset.
 The sequence has 16 bits, so a jump of more than half of its range looks like an older record.
 After roughly 65,536 submissions to the RAM queue without delivery, a sequence can wrap to a number

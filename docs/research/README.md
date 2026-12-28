@@ -462,7 +462,7 @@ $`b`$ is the burst of the airtime account ([Section 6](#airtime-account)). The s
    minute, it is taken. Without a limit this is $`F=2`$ in most cases, one Beacon in 15 s.
 2. If the search without repeats found no complete span, it also builds tables in which each Client with an announced sample repeats, with
    $`\kappa_i`$ equal to its period minus 0.1 frame, rounded up to whole frames, or to the spacing that the limit of the Client needs if that is longer.
-   Before two announcements have given the period, the assumed rate of one sample in 20 frames counts.
+   The period starts as one sample in 20 frames, and times of reception or two announcements correct it. A repeating entry without room is tried as one slot.
    A table of at most 8 frames that serves them all is taken as in step 1.
    Otherwise the Gateway takes from all tables that it built the one with the largest
 
@@ -496,7 +496,7 @@ The Gateway fills the span in this order. A Client that does not fit is skipped 
    reaches 15 % of its silence, so the probes become rare while it is off and are
    frequent after a short loss.
 3. Clients without an announcement, by the index (8), each once. They do not make the span longer.
-4. Clients with older records, in each frame with room, starting from a Client that changes with the frame number.
+4. Clients with older records that are not silent, in each frame with room, in registry order. The start in the registry is the first frame number of the span modulo its size.
 5. Silent Clients whose probe is not due, in places that would stay empty, but not before a pause.
 
 Within group 2, and for all of group 3, the order is given by the index
@@ -930,7 +930,7 @@ A follow-up allowed up to [15 calendar repeats](../../logs/test/iteration-090-wi
 ### Where the result ends
 
 The plan fixes 20 % of the Clients at 60 s and 80 % at 900 s, no interference, DATA loss from the links only, and links that start 3 dB above the threshold of their SF. After the run a
-review changed one of these at a time, on development seeds, at 1 % ([all rows](../../logs/test/iteration-092-fairness-review.md)). The ratio to the calendar is then:
+review changed one of these at a time, on development seeds, at 1 % ([all rows](../../logs/test/iteration-092-fairness-review.md)). The ratio to the calendar is then as follows. A star marks an interval that includes 1:
 
 | Change, limit of 1 % | 64 Clients | 128 Clients |
 | --- | ---: | ---: |
@@ -939,15 +939,15 @@ review changed one of these at a time, on development seeds, at 1 % ([all rows](
 | All Clients at 300 s | 0.96 | 0.88 |
 | Half of the Clients at 60 s | 0.97 | 1.38 |
 | All Clients at 60 s | 1.47 | 2.69 |
-| 10 % of the DATA packets lost | 1.06 | 1.00 |
+| 10 % of the DATA packets lost | 1.06 | 1.00* |
 | 10 % of the Beacons and of the DATA packets lost | 1.17 | 1.12 |
 | Another transmitter 5 % of the time, no capture | 1.25 | 1.29 |
-| Thresholds 1.5 dB higher | 1.04 | 1.02 |
+| Thresholds 1.5 dB higher | 1.04 | 1.02* |
 | Thresholds 3 dB higher | 2.01 | 4.12 |
 | Fading of 5 dB instead of 1 dB | 1.04 | 1.03 |
 | Payload of 16 or 64 B | 0.97 to 0.98 | 0.91 to 0.92 |
 
-So the gain at 1 % belongs to a network with a moderate load, a clean channel and links with margin. With 128 Clients at 60 s the demand is 32 slots in 15 s, and the Beacon can announce at most 17.1 at this limit. Without a limit the ratio with half of the
+So the gain at 1 % belongs to a network with a moderate load, a clean channel and links with margin. With 128 Clients at 60 s the demand is 32 slots in 15 s, and the Beacon can announce at most 17.9 at this limit ([Section 6](#length-of-a-span)). Without a limit the ratio with half of the
 Clients at 60 s is 0.91 for 64 and 0.97 [0.91, 1.03] for 128, and with all at 60 s 0.83 and 1.72. These cells were chosen to find the end of the region, and they are not a sample of real networks.
 
 - **Lost DATA.** The loss correction of the SF rule takes the loss for a weak link and chooses longer packets. Without the correction the adaptive data are 6.7 % younger with 10 % lost DATA, and
@@ -1035,8 +1035,8 @@ covers many frames, and the Clients announce their samples, the price for each r
 **What announcing the next sample means.** The Gateway does not have to guess demand from silence. One byte in a DATA packet adds at most one LoRa coded block with the tested PHY, and Clients that cannot announce are found through the open slots and the learned rate. A device that samples on a timer knows this byte.
 
 **Where drifting links lose.** After the run we replayed the eight drift cells on seeds 1 to 20 and divided the Clients by the share of time in which they miss the SF9 Beacon. The 6.7 % of the Clients that
-miss it at least half of the time carry the whole excess over the calendar (101 %, the others together are slightly younger). If every Beacon were received, the age would fall by 54 % and beat
-the calendar in all eight cells, and the best SF for every DATA packet would give 10 %. So the common Beacon at one SF is the limit, not the choice of the slots. A Beacon at SF10 for weak Clients lowered the age with drift by 18 %,
+miss it at least half of the time carry 101 % of the net excess age over the calendar, so the others together are slightly younger. Without lost Beacons in the model the age falls by 54 %, with point estimates below
+the calendar in all eight cells. With the reception curve of SF10 for the DATA packets that were sent, at their own airtime, it falls by 10 %. This points to the common Beacon at one SF as the larger limit. A Beacon at SF10 for weak Clients lowered the age with drift by 18 %,
 still 22 % above the calendar, and made it up to 29 % older in the stable cells, so it is not adopted ([tables](../../logs/test/iteration-092-drift-and-random-samples.md)).
 
 **Transfer.** The idea does not need this hardware. Any half-duplex star network in which the central station may send only a small share of the time
@@ -1085,7 +1085,7 @@ The transmit profile must be permitted at the site.
 | Internal | No design has a clock error in the model. Only the adaptive slots carry guard time for it. The calendar keeps its time for one hour after a lost sync. | This favors the calendar in the plane and with drifting links. With lost Beacons and blockage a shorter hold time would make the calendar up to 2.2 % younger. |
 | Internal | One project wrote the design, the model and the plan. | The plan was committed before each run. Another agent reviewed the code and the plan. After the run a third agent wrote a [second simulator](../../tools/independent_model/README.md) from the text alone and tuned its own calendar. It gives the same direction in seven stable periodic cells with 64 or 128 Clients, with adaptive-to-calendar ratios of 0.911 to 0.968 at 1 % or more and 1.113 with 128 Clients at 0.5 %. The size of the gain depends on the calendar and the channel: with a more detailed calendar the ratio for 64 Clients at 1 % is 1.003 [0.996, 1.009]. |
 | Internal | The model decodes with the thresholds that the SF rule assumes. | The loss correction costs 0.6 % over the plane. With weak links it helps by 1 to 2 % in five of eight cells. |
-| Internal | A packet of any length is lost with the same probability at the same SNR and SF. A Beacon of the schedule takes up to 1.168 s and the sync of the calendar 0.615 s. | This favors the adaptive schedule where Beacons are long. If the chance to receive a Beacon falls with its length (power of its airtime over 0.615 s, an upper estimate, seeds 1 to 20 after the run), the ratio for 128 Clients goes from 0.951 to 0.971 at 0.7 % and from 0.923 to between 0.930 and 0.938 at 1 %, in two separate tests. With weak links it goes from 0.998 to 1.020 for 64 Clients at 1 % and from 1.04 to 1.21 for 128 at 0.7 %. |
+| Internal | A packet of any length is lost with the same probability at the same SNR and SF. A Beacon of the schedule takes up to 1.168 s and the sync of the calendar 0.615 s. | This favors the adaptive schedule where Beacons are long. If the chance to receive a Beacon falls with its length (to the power of its airtime over 0.615 s, seeds 1 to 20 after the run), the ratio for 128 Clients goes from 0.951 to 0.971 at 0.7 % and from 0.923 to 0.930 at 1 %. A [second test](../../logs/test/iteration-092-fairness-review.md) by packet bytes with a calendar tuned again gave 0.938 at 1 % on seeds 7 to 20. With weak links it goes from 0.998 to 1.020 for 64 Clients at 1 % and from 1.04 to 1.21 for 128 at 0.7 %. |
 | Internal | Fading has 1 dB and is new every 15 s, which is two frames. This is mild. | Blockage and drift are separate cells. The rule has not seen recorded links. |
 | Internal | Model and firmware share the code for sizes, tables, SF and airtime. | An error in that code would not show in a comparison of the two. |
 | Internal | In a development simulation with all links near the SF9 Beacon threshold, preferring a complete span of up to eight frames gave 7 to 11 % older data at a mean SNR of −10.5 dB and 17 to 28 % older at −11.5 dB than choosing by the score in (7) alone. | 30 or 32 Clients, 60 s samples, no limit, 3 h, seeds 1 to 10, with and without the queue. [ADR-118](../en/DECISIONS.md#adr-118--an-entry-of-the-table-can-repeat) |
