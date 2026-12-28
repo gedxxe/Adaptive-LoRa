@@ -5,9 +5,11 @@
 
 ## Abstract
 
-Periodic monitoring over LoRa needs fresh readings and a way to confirm delivery despite packet loss. A single-radio Gateway can serve many Clients in sequence on one low-cost board in place of a multichannel gateway. Its control packets consume airtime. We implement an adaptive TDMA schedule for up to 128 registered Clients. One signed Beacon assigns slots and spreading factors for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway chooses the span using its transmit-time limit and the next sampling times announced by Clients.
+Periodic monitoring over LoRa needs fresh readings and a way to confirm delivery despite packet loss. A single-radio Gateway can serve many Clients in sequence on one low-cost board in place of a multichannel gateway. Its control packets consume airtime. We implement an adaptive TDMA schedule for up to 128 registered Clients. One signed Beacon assigns slots and spreading factors for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway chooses the span using its transmit-time limit and the next sampling times announced by Clients. Under high load a compact list replaces single table entries. Clients that miss the Beacon for minutes can use a reserved slot at SF10, and the SF rule weighs each loss by the measured SNR margin.
 
-In a simulation of 77 cells with 40 paired seeds per cell, the schedule gave 2 to 10 % younger data than a tuned fixed calendar in the stable periodic cells with 64 or 128 Clients and a limit of at least 1 % or no limit. It also beat ALOHA without carrier sense, pure and slotted, in those periodic cells at every tested limit. The fixed calendar knew the links and reporting periods. In a follow-up against a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older in the same cells. The original calendar gave younger data at 0.5 %, with random samples and, in mean age, with drifting links. In the mean over the periodic cells, announced sampling times gave the largest gain of the tested parts. Each Client reports every 60 s with probability 0.2 and else every 900 s. Exploration after the study shows that at 1 % a higher load, interference, lost DATA or less link margin removes the gain. The results come from analysis, simulation and host tests. Performance on air is NOT MEASURED.
+TODO-CONFIRM: one or two sentences with the result of plan 7 against the dense calendar and ALOHA, and the cells that are lost.
+
+In the earlier study, a simulation of 77 cells with 40 paired seeds per cell, the schedule without these three parts gave 2 to 10 % younger data than a tuned fixed calendar in the stable periodic cells with 64 or 128 Clients and a limit of at least 1 % or no limit. It also beat ALOHA without carrier sense, pure and slotted, in those periodic cells at every tested limit. The fixed calendar knew the links and reporting periods. In a follow-up against a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older in the same cells. The original calendar gave younger data at 0.5 %, with random samples and, in mean age, with drifting links. In the mean over the periodic cells, announced sampling times gave the largest gain of the tested parts. Each Client reports every 60 s with probability 0.2 and else every 900 s. Exploration after the study shows that at 1 % a higher load, interference, lost DATA or less link margin removes the gain. The results come from analysis, simulation and host tests. Performance on air is NOT MEASURED.
 
 ## 1. Introduction
 
@@ -54,7 +56,7 @@ sampling times. The Gateway still needs its registry of Clients and its transmit
 1. **One Beacon for the whole network, sized again each time.** We know of no published LoRa design in which one gateway packet grants uplink slots to a whole
    network over several frames, acknowledges the previous grants, and is sized again before each transmission from the
    gateway's transmit-time budget and the next sampling times that the nodes announce. A *span* is 2 to 32 frames of 7.5 s,
-   and the times come from one byte in each DATA packet ([rule](#5-adaptive-schedule)). Against the best constant length of each cell this gives no younger data: the ratio
+   and the times come from one byte in each DATA packet ([rule](#5-adaptive-schedule)). The packet can name many Clients in a compact list, and the Gateway chooses the form of the table before each Beacon. In the study of wire v9, against the best constant length of each cell this gives no younger data: the ratio
    of the ages is 1.000 [1.000, 1.001]. It removes that setting. The best single length for all cells gives 3.4 % older data ([Section 9](#rq3-parts)).
 2. **What the limit costs with this packet format.** We give the shortest affordable span, a bound on the wait in Beacons under the
    conditions of Proposition 3, and a numerical lower bound on the age under the assumptions of Proposition 4. In the periodic cells
@@ -77,7 +79,7 @@ The search was targeted, with these [strings, sources and gaps](../references/RE
 
 ### Design precedents
 
-None of the parts is new. A schedule period computed from reported demand [65] or from a duty cycle [10], [66], [71],
+None of the parts is new, and neither are the five that wire v10 adds ([related work](#recovery-lists-and-losses)). The contribution is the combination and the evidence for it. A schedule period computed from reported demand [65] or from a duty cycle [10], [66], [71],
 slots for several periods in one control packet [10], [39], [48],
 a grant that repeats [21], [60], [61], a slot only when the next packet is expected [59], contention in slots that nobody owns [40], [41], [51], [70], one packet that acknowledges many [8], [9], [11],
 [29], the newest sample first [45], a node that announces its next packet [7] or its period [10], [65], an
@@ -244,6 +246,13 @@ networks serve requests first and give the free slots to the other terminals in 
 and cable networks announce grants, a contention region and the acknowledgment of requests
 in one packet [50].
 
+<a name="recovery-lists-and-losses"></a>
+
+**Recovery, lists and losses.** The rescue slot, the list, the steady slots and the weighed losses follow known ideas. A Client that missed the Beacon keeps its clock for a limited time and sends in a reserved contention slot, similar to the shared cell of the minimal
+TSCH configuration [80], which each node knows without a schedule update. Reserved slots and repeating entries are close to autonomously computed cells [81] and to semi-persistent grants [60], [62]. Ours end with the span. A rule-based table lets one short field stand for many entries, as computed schedules do [9], [68], [69].
+The Gateway chooses the form before each Beacon. A rate rule that does not lower the rate for collisions is known from Wi-Fi, where CARA [82] finds them with RTS/CTS. For LoRaWAN, a recent frame-aware ADR [83] uses the metadata of received frames against needless SF increases under collision loss.
+As these works do, our Gateway does not raise the SF for losses that the measured SNR margin does not explain.
+
 **Slots from reported demand.** Hashim et al. [36] simulate 30 nodes and one gateway.
 Each node sends its event state with its data. At the start of a frame the gateway ranks
 the nodes by event state and distance and sends the slot map of the next frame in a
@@ -326,19 +335,23 @@ Only two packets exist. Figure 2 shows their fields.
 
 ![Fields of the Beacon and of the DATA packet](figures/adaptive-packets.svg)
 
-**Figure 2.** The packets of wire v9.
+**Figure 2.** The packets of wire v10.
 
 The Beacon goes out at SF9. Its table has $`n\le64`$ entries. An entry costs 9 bits, 7 for the Client and 2 for the SF, and
 one bit in a list that gives its first frame. It stands for one slot, or it *repeats*: then it gives a slot in every
 $`\kappa`$-th frame until the span ends, and 5 more bits hold $`\kappa`$. So a Client that reports every minute can have
-four slots of a span of 240 s for the price of one entry. A span has up to 128 table slots, subject to its airtime and timing budgets. The Beacon also acknowledges the span before: one bit for each of its
+four slots of a span of 240 s for the price of one entry. For many Clients with short periods a [compact list](#compact-list) takes the place of entries. With it a table has at most 62 other entries.
+A span has up to 128 table slots, 216 with a list, subject to its airtime and timing budgets. The Beacon also acknowledges the span before: one bit for each of its
 $`m`$ table slots and 8 bits for each of the $`o\le31`$ packets received in open slots. $`e`$ echoes
 of 9 B confirm Clients that have just started ([Section
-7](#7-delivery-and-security)). With $`R`$ repeating entries its size in bytes is
+7](#7-delivery-and-security)). With $`R`$ repeating entries and a list of $`U`$ bits its size in bytes is
 
 ```math
-B=108+\left\lceil\frac{43+F+10n+[R>0]\,(n+5R)+m+8o+32\,[o>0]}{8}\right\rceil+9e\le237 .\qquad(1)
+B=108+\left\lceil\frac{43+F+10n+[R>0]\,(n+5R)+U+m+8o+32\,[o>0]}{8}\right\rceil+9e\le237 .\qquad(1)
 ```
+
+Without a list $`U=0`$. With $`n_{\mathrm L}`$ members, $`U=12+8\lceil N/8\rceil+(2+\lceil\log_2C\rceil)\,n_{\mathrm L}`$ for the form with first frames in a cycle of $`C`$ frames, and
+$`U=24+8\lceil N/8\rceil+(2+[\chi>1])\,n_{\mathrm L}`$ for turns in $`\chi`$ rounds. For 128 members this is 98 B with $`C=8`$ and 51 B with one round of turns.
 
 A DATA packet with $`\ell_{\mathrm{p}}`$ bytes of payload has $`49+\ell_{\mathrm{p}}`$ bytes. It is sent in the
 slot and at the SF that the Beacon gave, SF7 to SF10. Slots $`\mathcal{S}_f`$ are allowed in frame
@@ -346,15 +359,15 @@ $`f`$ of the span when they fit together with the two reserved open slots:
 
 ```math
 T_{\mathrm{B}}\,[f=0]+\sum_{i\in\mathcal{S}_f}\tau_i+2\tau_{\mathrm{R}}+T_0\le T_{\mathrm{f}},
-\qquad \tau_i=T_{\mathrm{D}}(s_i,\ell_{\mathrm{p}})+188\ \mathrm{ms}.\qquad(2)
+\qquad \tau_i=T_{\mathrm{D}}(s_i,\ell_{\mathrm{p}})+140\ \mathrm{ms}+1.5\,(f+1)\ \mathrm{ms}.\qquad(2)
 ```
 
 $`T_{\mathrm{B}}=T_{\mathrm{air}}(B,9)`$ and
 $`T_{\mathrm{D}}(s,\ell_{\mathrm{p}})=T_{\mathrm{air}}(49+\ell_{\mathrm{p}},s)`$ are the airtimes of the two packets at
-$`B_{\mathrm{w}}=125`$ kHz ([Section 3](#the-lora-link)). Of the 188 ms, 140 ms
+$`B_{\mathrm{w}}=125`$ kHz ([Section 3](#the-lora-link)). The 140 ms
 cover the launch window, decryption, the hand-over to the application and the change
-of the radio settings, and 48 ms the clocks: a slot can be 240 s after the Beacon. The assumed clock error is 100 ppm.
-$`\tau_{\mathrm{R}}`$ is a slot at SF9 with 168 ms more, because a Client that missed the present
+of the radio settings. The last term covers the clocks since the Beacon, 1.5 ms for each frame, under the assumption that the two clocks differ by at most 100 ppm. An open slot has the full 48 ms of a span of 240 s.
+$`\tau_{\mathrm{R}}`$ is an open slot with 168 ms more, because a Client that missed the present
 Beacon counts from an older one, up to 480 s ago, and does not know the launch time of the new one. $`T_0=1020`$ ms holds the 60 ms launch window of the Beacon, 340 ms for the
 Clients to check the signature, 400 ms at the end and 220 ms to sign the next Beacon. The
 time budgets are taken from the firmware and are NOT MEASURED on a board.
@@ -365,7 +378,7 @@ time budgets are taken from the firmware and are NOT MEASURED on a board.
 
 **Open part.** The time of a frame that the table leaves free is divided into slots at SF9 that
 belong to nobody. A Client with a sample and without a slot of its own later in the span picks one at random. The model treats simultaneous transmissions in one open slot as a collision with no reception. The table never takes the last two slots of a frame. A Client that missed the Beacon
-does not know the table and uses only these two, and only after a span of more than two frames.
+does not know the table and uses only these two. In every 7th frame one [rescue slot](#open-slots-and-the-rescue-slot) at SF10 takes their place, for Clients that have heard no Beacon for more than 480 s.
 
 A lost packet is known only at the next Beacon. The Client keeps the record
 until a Beacon acknowledges it, and sends it at most once between two Beacons that it hears.
@@ -378,13 +391,15 @@ Table 2 follows from (1) and (2) with 32 B of payload (`ANALYTICAL`,
 | | SF7 | SF8 | SF9 | SF10 |
 |---|---:|---:|---:|---:|
 | DATA airtime, ms | 143.6 | 256.5 | 472.1 | 862.2 |
-| Slot, ms | 331.6 | 444.5 | 660.1 | 1,050.2 |
-| Table slots in the first frame of a span | 11 | 8 | 5 | 3 |
-| Table slots in each later frame | 14 | 10 | 7 | 4 |
+| Slot in the first frame, ms | 285.1 | 398.0 | 613.6 | 1,003.7 |
+| Slot in the last of 32 frames, ms | 331.6 | 444.5 | 660.1 | 1,050.2 |
+| Table slots in the first frame of a span | 12 | 9 | 5 | 3 |
+| Table slots in the second frame | 16 | 12 | 7 | 4 |
+| Table slots in the last of 32 frames | 14 | 10 | 7 | 4 |
 
 **Table 2.** Slots in a frame, after a Beacon of 237 B.
 
-Without a transmit-time limit a span of two frames has room for 25, 18, 12 or 7 table slots in
+Without a transmit-time limit a span of two frames has room for 28, 21, 12 or 7 table slots in
 15 s and for at least four open ones. Wire v8 had 32, 32, 21 or 13 and no open part, so the new format has less room
 when all links are weak and the limit is absent. Under a limit the Beacon is the bottleneck and
 not the time. At 1 % wire v8 could announce 4.6 slots for each 15 s. A span announces 8.5, and 17.1 if each
@@ -426,10 +441,9 @@ factor close to this floor says little, so the tables give the ages as well.
 
 ## 5. Adaptive schedule
 
-Algorithm 1 runs in the Gateway before each Beacon. [Source of the
-algorithms](figures/adaptive-algorithm.tex)
+Algorithm 1 runs in the Gateway before each Beacon. [Source of the algorithms](figures/adaptive-algorithm.tex)
 
-<img src="figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Choose the span and its table under the transmit-time limit, send the Beacon and learn from each slot." width="620">
+<img src="figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Choose the span and its table under the transmit-time limit, use a compact list if entries cannot serve the demand, send the Beacon and learn from each slot." width="620">
 
 | Symbol | Meaning |
 |---|---|
@@ -443,7 +457,9 @@ algorithms](figures/adaptive-algorithm.tex)
 | $`d_i`$ | Share of answered polls (moving average, weight 1/8). A poll without an answer counts only if a sample was due. |
 | $`A_i`$, $`z_i`$ | Frames since the Gateway received the last accepted sample, and estimated age in frames of the waiting sample. |
 | $`W=16`$ | Beacons that a Client may wait before it comes first. |
-| $`s_i`$, $`\mathcal{E}`$ | SF of the next slot, tag echoes. |
+| $`s_i`$, $`\psi(s)`$ | SF of the next slot, and least frames between two DATA of one Client at SF $`s`$ by its own limit. |
+| $`C`$, $`\chi`$, $`\pi`$, $`\xi`$ | Common period of a list, rounds of a list with turns, and the position and round at which its turns go on. |
+| $`\mathcal{E}`$ | Tag echoes. |
 
 ### Length of the span
 
@@ -455,51 +471,39 @@ $`T_{\mathrm{B}}`$ is affordable once in
 ```
 
 frames. $`L`$ is the allowed airtime in the window $`T_{\mathrm{win}}`$, 36 s in one hour at 1 %, and
-$`b`$ is the burst of the airtime account ([Section 6](#airtime-account)). The search uses packet airtime and the effective refill rate to compute the minimum Beacon spacing. Before transmission the Gateway checks the available airtime credit separately. The Gateway decides in two steps.
+$`b`$ is the burst of the airtime account ([Section 6](#airtime-account)). The Gateway decides in three steps.
 
-1. It tries $`F=2,3,\dots,16,18,\dots,32`$. For each $`F`$ it places the Clients with a known need in the frames, as
-   many as the largest affordable Beacon can hold. The first $`F`$ that serves them all ends the search. If it has at most 8 frames, one
-   minute, it is taken. Without a limit this is $`F=2`$ in most cases, one Beacon in 15 s.
-2. If the search without repeats found no complete span, it also builds tables in which each Client with an announced sample repeats, with
-   $`\kappa_i`$ equal to its period minus 0.1 frame, rounded up to whole frames, or to the spacing that the limit of the Client needs if that is longer.
-   The period starts as one sample in 20 frames, and times of reception or two announcements correct it. A repeating entry without room is tried as one slot.
-   A table of at most 8 frames that serves them all is taken as in step 1.
-   Otherwise the Gateway takes from all tables that it built the one with the largest
+1. It tries $`F=2,3,\dots,16,18,\dots,32`$ and places the Clients with a known need in the frames, as many as the largest affordable Beacon can hold.
+   The first $`F`$ that serves them all ends the search. Up to 8 frames, one minute, it is taken. Without a limit this is $`F=2`$ in most cases.
+2. If none serves them all, it also builds tables in which a Client with an announced sample repeats, with $`\kappa_i`$ equal to its period minus 0.1 frame, rounded up,
+   or to the spacing that its own limit needs if that is longer. A complete one of at most 8 frames is taken as in step 1. Otherwise the Gateway takes from all tables the one with the largest
 
 ```math
 V=\frac{S}{G^{2}} .\qquad(7)
 ```
 
-For $`F=32`$ it also tries a longer Beacon with a pause after the span, $`G>F`$. It can win below about 0.6 %.
-The $`G`$ in (7) is taken before older records fill free places, which can lengthen the Beacon and the pause. A Client whose own limit does not allow a slot yet counts as not served.
+3. If that table still leaves known samples out, the [compact list](#compact-list) competes.
 
-The reason for (7): in overload a Client waits for its turn in proportion to $`G/S`$, and everything that goes wrong costs time in
-proportion to $`G`$. That is a lost Beacon, a lost DATA packet or a sample that nobody announced. The product of the two is $`G^2/S`$. The reason against short spans is that
-a Beacon has a fixed part of about 0.6 s at SF9, which is paid again for each span. Up to one minute this reason is the stronger one:
-a table that leaves samples out has more Beacons and less time for DATA, and the queue grows. With a longer span a loss costs more than a few samples that wait for the next Beacon. Repeats are the second choice because their slots
-are blind: the Gateway cannot react to a loss before the span ends. The square was chosen among several powers on development seeds.
+In overload a Client waits for its turn in proportion to $`G/S`$, and what goes wrong, such as a lost packet or an unannounced sample, costs time in
+proportion to $`G`$. The product is $`G^2/S`$. Against short spans speaks the fixed part of a Beacon, about 0.6 s at SF9. Up to one minute this reason is the stronger one: a
+table that leaves samples out lets the queue grow. The square was chosen among several powers on development seeds.
+For $`F=32`$ the Gateway also tries a longer Beacon with a pause after the span, which can win below about 0.6 %.
 
 ### Who gets a slot
 
-A Client with a predicted sampling time writes into each DATA packet how many frames remain until that sample is ready. One byte is enough: 1 means that the sample is ready before
-the next frame, 255 means at least 255 frames, and 0 means unknown. The distance
-of two announcements and the number of records between them give the period. This is more exact than the
-times of reception, which carry the delay of the slot. The rate of a Client that cannot announce is learned from its record
-numbers and the times of reception, so lost records count as well. One more bit says that older records wait.
+A Client with a predicted sampling time writes into each DATA packet how many frames remain until that sample: 1 means before
+the next frame, 255 at least 255 frames, 0 unknown. Two announcements and the number of records between them give the period. One more bit says that older records wait.
 
 The Gateway fills the span in this order. A Client that does not fit is skipped and the next one is tried.
 
 1. Clients that have waited more than $`W`$ Beacons, the longest wait first, one slot each, in all frames of the span.
-2. Frame by frame, probes of silent Clients that are due at the first frame of the span, and announced samples that are ready before the frame. A Client with a short
-   period gets several slots in a span, one for each sample, by several entries or by one that repeats. A Client is silent after two unanswered polls and two
-   samples that should have come. It gets a slot when the time since its last poll
-   reaches 15 % of its silence, so the probes become rare while it is off and are
-   frequent after a short loss.
-3. Clients without an announcement, by the index (8), each once. They do not make the span longer.
-4. Clients with older records that are not silent, in each frame with room, in registry order. The start in the registry is the first frame number of the span modulo its size.
+2. Frame by frame, probes of silent Clients that are due, announced samples that are ready before the frame, and [Clients with random samples](#clients-with-random-samples). A Client is silent after two unanswered polls and two
+   samples that should have come. It gets a probe when the time since its last poll reaches 15 % of its silence.
+3. Other Clients without an announcement, by the index (8), each once. They do not make the span longer.
+4. Clients with older records that are not silent, in turn, in each frame with room.
 5. Silent Clients whose probe is not due, in places that would stay empty, but not before a pause.
 
-Within group 2, and for all of group 3, the order is given by the index
+A list with turns has no groups 3 to 5. Within a group the order is given by the index
 
 ```math
 I_i=\sqrt{\hat\lambda_i}\,q_i\,d_i\,(A_i^2-z_i^2).\qquad(8)
@@ -507,52 +511,86 @@ I_i=\sqrt{\hat\lambda_i}\,q_i\,d_i\,(A_i^2-z_i^2).\qquad(8)
 
 For a further slot in the same span the factor $`A_i^2-z_i^2`$ is left out.
 For announced samples $`q_i\in\{0,1\}`$. Otherwise the Gateway assumes random reports at the
-learned rate, $`q_i=1-e^{-\hat\lambda_i(k-p_i)}`$. The index follows the Max-Weight idea [2], with the age after the poll as in [3]: the squared
-age before minus the squared age after the poll, times the probability of success. WiFresh [6] polls the source with the largest
-$`\hat p_i(\hat\Delta_i-\hat H_i)^2`$ from estimated values, and the policy of Liu et al. [37] multiplies
-the probability of success by an expected drop of the age. The square root of the rate is a compromise that was chosen on
-development seeds. The two tested orders gave nearly the same mean age over the periodic plane. Slot order can still change the delivery time within a frame ([Section 9](#rq3-parts)).
+learned rate, $`q_i=1-e^{-\hat\lambda_i(k-p_i)}`$. The index follows the Max-Weight idea [2], with the age after the poll as in [3]. WiFresh [6] and Liu et al. [37] use related products of
+success probability and age. The square root of the rate was chosen on development seeds. The order hardly changes the mean age over the periodic plane ([Section 9](#rq3-parts)).
 
-![Example of the slots of one span with eight Clients](figures/adaptive-slots.svg)
+![Example of the slots of one span with eight Clients, and of a list with turns](figures/adaptive-slots.svg)
 
-**Figure 4.** Example of a span with announced samples, a silent Client and open slots, and the same span in
-Rotation Mode, which lists each Client once in registry order. Rotation Mode is the reference for the selection.
+**Figure 4.** Example of a span in Rotation Mode, in Adaptive Mode with entries, and with a list whose members take turns. Rotation Mode is the reference for the selection.
 
-### Open slots
+### Compact list
 
-The Client uses the open part when it has a sample and the table gives it no slot in the rest of the span. It
-waits a random number of frames below $`2^{\min(j,3)}`$ after $`j`$ spans with unacknowledged attempts and then picks one of the open slots of the frame at
-random. After a missed Beacon it does not wait and picks one of the two reserved slots, for up to 480 s after the last Beacon that it heard. This needs a
-confirmed boot and a last span of more than two frames. Otherwise it waits for the next Beacon. A Client cannot tell a pause from a missed Beacon, and such a packet is lost in a pause.
-One rule limits all of this: a record goes out at most once between two Beacons that the Client hears. The first 31 packets received in open slots of a span are acknowledged. Later ones are
-delivered, and the Client repeats them because it does not know.
+**Why.** An entry costs at least 11 bits with its place in the frame list and its later acknowledgment. When many Clients report every minute, the Beacon is full while the frames are half empty: with 64 Clients at 60 s and
+1 % it announced 5.2 slots in a frame that has room for about 11 (`MODEL`, one seed, [log](../../logs/test/iteration-093-development.md#compact-list)).
+A list names a Client with one bit for each place of the registry, plus 2 bits for the SF of each member. It has two forms.
+
+- **First frames.** All members share one period of $`C`$ frames, and each has its first frame in $`\lceil\log_2C\rceil`$ bits. $`C`$ is the most common announced period, or $`F`$. Other Clients keep entries. These tables compete by (7).
+- **Turns.** The members get no first frame. They take turns in registry order through the room that the entries leave, from where the last span ended. Gateway and Clients compute the same slots from the Beacon with Algorithm 4.
+  A turn is blind, so $`S`$ counts expected new samples and not slots. This form is tried when the best other table serves less than 80 % of the known samples, or when more than half of the Clients outside
+  the group with random samples announce nothing that the Gateway can use. Against known samples its $`V`$ has to be 1.2 times larger.
+
+<img src="figures/adaptive-algorithm-turns.png" alt="Algorithm 4. Give the entries their slots, then let the members of the list take turns in registry order through the room of each frame." width="620">
+
+Members are the Clients with a period of at most 32 frames that are not silent. Those with less than a third of the highest rate take part in every second, 4th or 8th round. At most 216 slots of a span
+with a list are acknowledged, and Algorithm 4 spreads them over the frames. The limits of 80 % and 1.2 were set on development seeds, and the second is a narrow choice
+([Section 12](#12-threats-to-validity)).
+
+### Clients with random samples
+
+A Client whose last DATA announced no next sample is *irregular*. An empty slot says little about it, so three things differ.
+
+- **Evidence.** An empty slot counts as a loss only for each 3 expected samples, and the Client is silent after 4. The rate comes from the mean interval, not from the mean of single rates, which is far too high for random samples.
+- **Steady slots.** With a mean period of at most 32 frames it gets a repeating entry with one slot for each $`g_{\mathrm{s}}`$ expected samples, $`\kappa_i=g_{\mathrm{s}}/\hat\lambda_i`$ rounded and limited to 1 to 31. $`g_{\mathrm{s}}`$ is 0.15, or more
+  if these slots would take over 60 % of the free time of a frame or 90 % of 128 slots. Most of them stay empty, and the Client checks its own limit before it sends.
+- **Open slots.** The slower ones use open slots. The entries of irregular Clients leave room for 2.5 open slots for each sample expected there in a frame, at most 8.
+
+### Open slots and the rescue slot
+
+A Client uses the open part when it has a sample and no slot in the rest of the span. It
+waits a random number of frames below $`2^{\min(j,3)}`$ after $`j`$ spans with unacknowledged attempts and then picks one of the open slots at
+random. A record goes out at most once between two Beacons that the Client hears. The first 31 packets received in open slots of a span are acknowledged.
+
+A Client that missed the Beacon does not know the table. What it may do depends on the time since the last Beacon that it heard.
+
+| Time since the last Beacon | Frames | Slot | Condition |
+|---|---|---|---|
+| Up to 480 s, after the span | $`k\bmod7\ne0`$ | One of the last two open slots, SF9 | Confirmed boot, last span longer than two frames |
+| 480 to 2,400 s | $`k\bmod7=0`$ | The rescue slot, SF10 | The pause of an unconfirmed boot has ended |
+
+**Why.** The Clients at the edge of the SF9 Beacon carried the whole excess age with drifting links ([Section 10](#10-discussion)). They can still be heard at SF10. In every 7th frame, 52.5 s apart, one SF10 slot takes the place of the two
+reserved SF9 slots. A Client starts in the middle of that room. With 32 B it has 267 ms before and after for its clock, which is more than the 240 ms that a difference of 100 ppm gives after
+2,400 s ([Section 6](#6-analysis)). On development seeds distances of 5 and 7 frames cost less than 4 and 8 for the same gain. The Gateway listens there also in a pause. Two Clients in one rescue slot are both lost.
 
 ### Data rate
 
 The Gateway chooses the SF of every table slot with Algorithm 3.
 
-<img src="figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, correct the thresholds from unanswered polls and choose the lowest SF that the corrected SNR allows." width="620">
+<img src="figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, correct the thresholds by the likelihood of each answer and miss, and choose the lowest SF that the corrected SNR allows." width="620">
 
 $`\bar y_i`$ is the mean SNR of received DATA with weight $`\alpha=0.25`$,
 $`\Gamma_\sigma`$ the assumed threshold of SF $`\sigma`$ (−7.5, −10, −12.5 and
-−15 dB for SF7 to SF10), $`h=1.5`$ dB a margin before a lower SF, and $`b_i`$ the
-correction, limited by $`b_{\min}=-1`$ dB and $`b_{\max}=8`$ dB. Each received packet lowers
-$`b_i`$ by $`\delta^{-}=0.05`$ dB. Unanswered polls
-raise it when a sample was due and the next DATA has the same boot number.
-That number rules out a reboot. Either the Beacon or the DATA may have
-been lost. An empty slot that was given for older records does not count.
+−15 dB for SF7 to SF10), $`h=1.5`$ dB a margin before a lower SF, and $`b_i`$ the correction of the thresholds, −1 to 8 dB.
 
-The steps set a target for the rate of unanswered due polls, as in outer-loop link
-adaptation [38] and power control [20]. In the idealized balance without clipping or long runs, with miss probability $`\epsilon`$ the correction stands still when
-$`\epsilon\delta^{+}=(1-\epsilon)\delta^{-}`$. In a full table
-$`\delta^{+}=0.1`$ dB gives $`\epsilon=1/3`$, because one SF more costs about 1.8
-times the airtime and would take slots from others. In a table that served every known sample and every Client without one, and in every span longer than two frames, $`\delta^{+}=0.45`$ dB gives $`\epsilon=0.1`$: there
-a lost packet waits for the next Beacon, which costs more than the airtime of the next SF. For the same reason
-answers lower the thresholds by at most 1 dB. At most two misses from a run contribute to a threshold update. For a nonsilent Client with a previous reception, every two unanswered due polls raise the slot SF by one step, up to SF10. For a silent Client or one without a previous reception, every third probe uses SF10.
+**Why.** A rule that counts each loss takes interference for a weak link, and answers with longer packets. With 10 % of the DATA lost at random the earlier rule moved $`b_i`$ to its limit.
+Now each poll moves $`b_i`$ only as far as the margin leaves its result open. With the decoding curve of width $`\omega=1`$ dB, the SF decodes with probability $`u`$. The rule assumes that a share $`\varphi=0.2`$ of the polls
+fails for other reasons, and takes a gradient step of $`\delta=0.5`$ dB on the likelihood of the result. At a good margin $`u`$ is near 1 and a loss changes almost nothing. Near the threshold it counts.
+At most two misses of a run count, and only if the next DATA has the same boot number. All polls of one Client under one Beacon count as one miss, because they share that Beacon.
+
+With spare time in the table the SF also needs $`\zeta=2`$ dB over the corrected threshold, because a lost packet waits for the next Beacon. In a full table it needs none, since a longer slot takes the place of others.
+Every two unanswered due polls in a row raise the SF of the next slot by one step. For a silent Client every third probe uses SF10. An SNR margin cannot show interference that hit only the lost packet.
+
+### Dead spans
+
+If the Beacon is lost for all Clients, every link looks bad at once. When three announced samples of a span got no answer and no table slot was answered, the Gateway takes this as proof. It takes back the misses of this span, except for
+Clients that it heard in an open slot, and sends the next Beacon as soon as the airtime account can pay for one of the same length. The span after it is longer by the frames taken in advance, so the mean pace stays.
+After two dead spans in a row the rule stops, because then the Clients are off. An open reception proves nothing, since a Client that missed the Beacon sends there as well.
 
 ## 6. Analysis
 
 Sizes and times are `ANALYTICAL`, ages are `MODEL`. Nothing was measured.
+
+TODO-P1: the subsections on the length of a span, the wait bound and the reserved slots still hold for the tables of wire v9, without a list, steady slots and the rescue frame. The size of the list, the capacity with it, the bound for the new tables and the guard of the rescue slot are to be added here. The proof work found a case in which turns can
+pass a Client that has waited too long, and proposes that such Clients always get entries first.
 
 ### Definitions
 
@@ -762,7 +800,33 @@ model](../en/THREAT_MODEL.md)
 
 ## 8. Experimental design
 
-The [plan](../../tools/v9_study.py) varies the transmit-time limit and the number of Clients, because these two decide
+[Plan 7](../../tools/v10_study.py) asks for which load, transmit-time limit and link conditions the schedule of wire v10 gives younger data than a calendar without empty time that is tuned for each cell. The cells in which the calendar
+or random access is younger are part of the result. All results are `MODEL`. The [earlier study](#the-earlier-study-of-wire-v9) of wire v9 follows below, because plan 7 keeps its inputs, statistics and [model rules](../../tools/experiments/engine/README.md#model-rules-that-the-report-leaves-out).
+
+| Group | Cells | Content |
+|---|---:|---|
+| Plane | 21 | 16, 64 and 128 Clients at 0.5, 0.7, 1, 2, 5 and 10 % and without a limit |
+| Load | 24 | Chance of a 60 s period 0, 0.5 and 1, else 900 s, at 0.5, 1, 2 % and without a limit, 64 and 128 Clients. The plane has 0.2. |
+| Packet length | 8 | Reception that falls with the length, 64 and 128 Clients at the same four limits |
+| Weak spots of the earlier study | 32 | Random samples, weak links, drifting links, and lost Beacons with blockage, at its eight anchors |
+| Other changes | 6 | Spread periods, power on and off, queue of eight, at 64 Clients and 1 % and at 128 and 2 % |
+| Disturbances | 28 | 10 % of the DATA lost, 10 % of the Beacons, both, interference 5 % of the time with 6 dB capture, thresholds 1.5 and 3 dB higher, fading of 5 dB |
+| Worst interference | 2 | The same interference without capture, 64 and 128 Clients at 1 % |
+| All at 300 s | 2 | 64 and 128 Clients at 1 % |
+
+**Designs.** The primary baseline is the *dense calendar*: frames of 7.5 s, room for a sync only in frames that have one, several slots of a Client in a frame, and a guard of 200 µs for each second of its hold time. It knows all links and reporting periods.
+The others are the calendar of the earlier study, a calendar that knows all sampling times, pure and slotted ALOHA, and pure ALOHA with ideal carrier sense in which all Clients, or half of the pairs, hear each other. The schedule of wire v9 and wire v10 without one
+of its parts run as references. The adaptive schedule has one setting for all cells.
+
+**Tuning.** Each baseline has its own best setting in each cell, from a grid and a step-by-step search on seeds 1 to 60, always over the full 24 h. A setting of a stricter limit is also tried at the next looser one. Settings at an end of a range are listed and explained before the run (ERR-229).
+
+**Test.** Seeds 9900 to 9939 are used once. Outcomes are the normalized age and the share of time in which the data of a Client are older than two and three periods. The rule was frozen before the run. TODO-CONFIRM: hypotheses, families, commit of the plan and digest of the settings.
+
+**What the rule has seen.** Its constants were chosen on seeds 1 to 10 and judged on seeds 11 to 20, some of them two or three times ([log](../../logs/test/iteration-093-development.md)). Most disturbance and load cells of plan 7 were used in that work. The held-out seeds are new, the cells are not.
+
+### The earlier study of wire v9
+
+The [plan](../../tools/v9_study.py) of that study varies the transmit-time limit and the number of Clients, because these two decide
 how much feedback a Gateway can pay for. The stable periodic plane has 16, 64 and 128 Clients at limits of 0.5, 0.7, 1, 2, 5 and 10 % and
 without a limit, 21 cells. At eight of these cells seven single changes follow, 56 cells more. All results are `MODEL`.
 
@@ -781,7 +845,7 @@ The [model rules](../../tools/experiments/engine/README.md#model-rules-that-the-
 
 | Design | Slots | SF | Acknowledgment |
 |---|---|---|---|
-| Adaptive | [Section 5](#5-adaptive-schedule), one setting for all cells | Algorithm 3 | One Beacon for the span |
+| Adaptive | The rule of wire v9: entries and repeats of [Section 5](#5-adaptive-schedule) without list, steady slots, rescue slot and dead spans, one setting for all cells | Counts each miss, 0.1 or 0.45 dB ([ADR-113](../en/DECISIONS.md), ADR-117) | One Beacon for the span |
 | Calendar | A frame of 15 s with at most one slot for each Client, fixed in proportion to a power of its report rate, from the first sync on, also without a Beacon | Known from the true link at the start, plus 0 to 3 steps | None, up to two blind repeats |
 | Calendar, equal slots | The same, without knowledge of the periods | The same | The same |
 | ALOHA | None, random delay up to a bound | One for all Clients, SF7 to SF10 | None, up to three blind repeats |
@@ -838,6 +902,33 @@ The tested cells were chosen after the exploring map. 39 of the 77 comparisons w
 [Program](../../tools/compare_bench_model.py) · [Archived ages](../../logs/test/iteration-090-bench-model.csv) · [Build record](../en/BUILD_MEMORY.md#iteration-090-wire-v9-and-one-beacon-for-a-span-of-frames)
 
 ## 9. Results
+
+### Wire v10 against the calendars and ALOHA
+
+TODO-CONFIRM. The confirming run of plan 7 has not finished. This section will hold the ratio to the dense calendar over the plane and the load, the table of the other conditions, the parts, the service outcomes, and the hypotheses that passed and failed.
+
+| Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense calendar, 16 | TODO-CONFIRM | | | | | | |
+| Dense calendar, 64 | TODO-CONFIRM | | | | | | |
+| Dense calendar, 128 | TODO-CONFIRM | | | | | | |
+
+### What the development showed
+
+These ratios divide the age with the rule of wire v10 by the age with the rule of wire v9. They are exploratory, `MODEL`, seeds 11 to 20, and [all cells are in the log](../../logs/test/iteration-093-development.md).
+
+| Cells | Mean ratio | Lowest | Highest |
+| --- | ---: | ---: | ---: |
+| Plane, 21 | 0.988 | 0.922 (128 Clients, 0.5 %) | 0.999 |
+| Seven changes at eight anchors, 56 | 0.921 | 0.587 (16 Clients, 0.7 %, drift) | 0.999 |
+| Load and disturbances, 44 | 0.872 | 0.313 (128 Clients, 1 %, thresholds 3 dB higher) | 1.009 (64 Clients, 2 %, fading of 5 dB or thresholds 1.5 dB higher) |
+
+The gain is small in the plane and large where the earlier rule was weak. With drifting links most of it belongs to few Clients: the geometric mean over the Clients falls by 4 to 10 %, the mean by 25 to 41 %.
+A lower ratio to the earlier rule does not mean that the schedule beats a calendar. In the exploration of the single parts the calendar stayed younger with random samples, by 1 to 5 %, with all Clients at 60 s and 128 Clients at 1 % (ratio 1.33) or without a limit (1.60), and with 16 Clients.
+
+### Results of wire v9
+
+Everything from here to the end of the section is the third confirming run of the earlier study, with the schedule of wire v9.
 
 ![Age ratio of the adaptive schedule to four designs against the limit, for 16, 64 and 128 Clients](figures/adaptive-results.svg)
 
@@ -1039,6 +1130,8 @@ miss it at least half of the time carry 101 % of the net excess age over the cal
 the calendar in all eight cells. With the reception curve of SF10 for the DATA packets that were sent, at their own airtime, it falls by 10 %. This points to the common Beacon at one SF as the larger limit. A Beacon at SF10 for weak Clients lowered the age with drift by 18 %,
 still 22 % above the calendar, and made it up to 29 % older in the stable cells, so it is not adopted ([tables](../../logs/test/iteration-092-drift-and-random-samples.md)).
 
+Wire v10 leaves the Beacon at SF9 and gives these Clients the rescue slot instead. On seeds 11 to 20 this alone lowered the mean age in the drift cells by 30 % (`MODEL`), most of it because a Client with a new boot may send there before the Gateway has confirmed it.
+
 **Transfer.** The idea does not need this hardware. Any half-duplex star network in which the central station may send only a small share of the time
 could use the same span. The numbers hold for SF7 to SF10 at 125 kHz and 32 B only.
 
@@ -1092,13 +1185,21 @@ The transmit profile must be permitted at the site.
 | Internal | The periods of 60 and 900 s are multiples of the frame. | One change draws the periods from 60 to 2,860 s. |
 | External | Links, power and traffic are modeled, and there is no other network. | The numbers do not transfer to a site. The sign of the comparison with the calendar changes with load, interference and link margin ([Section 9](#where-the-result-ends)). |
 | External | Most cells keep only the newest record. The stock firmware keeps eight in flash. | One change has a queue of eight. |
+| Internal | The seeds that judged the parts of wire v10 were looked at more than once: twice for the SF rule, the dead spans, the random samples and the rescue slot, three times for the list. | The confirming run uses new seeds. The cells are the same, so the rule may be fitted to them. |
+| Internal | The factor of 1.2 that lets turns replace other tables is a narrow choice. In one test state the turns were worth 1.07 times the other list and were refused. | With a factor of 1 the ages in the cell with the highest load differ by 0.4 %, on development seeds. |
+| Internal | The SF rule assumes a decoding curve of the same shape as the model, 1 dB wide against 0.75 dB. | This favors the rule. Real curves are NOT MEASURED. |
+| Internal | No Client has a clock error in the model. A rescue packet is only refused if the assumed error would leave its room. | The room is a cost in the model and is not shown to be sufficient. |
+| Internal | Interference is bursts of 0.5 s, 5 % of the time, from random places, with 6 dB capture. These numbers are assumptions. | Without capture the loss is much larger. Both are in plan 7. |
+| Internal | In plan 7 the best hold time of the calendar can be 7,200 s, twice what the firmware allows. | This favors the calendar. |
 | Conclusion | Cells share seeds, and some share runs. | The 28 ALOHA comparisons use 14 different sets of ALOHA ages. A count of cells is not a test over independent cases. |
 
 ## 13. Conclusion
 
+TODO-CONFIRM: the result of plan 7 replaces the second paragraph, which is about wire v9.
+
 One half-duplex LoRa Gateway schedules up to 128 registered Clients with a Beacon that covers 2 to 32 frames. The Beacon assigns slots and spreading factors and acknowledges the preceding span. Its length follows the transmit-time limit and the samples announced by Clients.
 
-In the stable periodic simulation cells with 64 or 128 Clients and a limit of at least 1 % or no limit, the schedule gave 2 to 10 % younger data than a tuned calendar that knew the links and periods. In a follow-up against a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older. Pure and slotted ALOHA without carrier sense had older data with 64 or 128 Clients in the stable periodic cells at every limit. The primary calendar had younger data at 0.5 %, with random samples and in mean age with drifting links. With 128 Clients at 0.7 % the mean was 5 % below that calendar, the 95th percentile Client 9 % above it. In the mean over the periodic cells, announcing the sampling times had the largest effect of the tested parts. At 1 % the gain over the calendar is limited to a moderate load, a clean channel and links with margin.
+With the rule of wire v9, in the stable periodic simulation cells with 64 or 128 Clients and a limit of at least 1 % or no limit, the schedule gave 2 to 10 % younger data than a tuned calendar that knew the links and periods. In a follow-up against a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older. Pure and slotted ALOHA without carrier sense had older data with 64 or 128 Clients in the stable periodic cells at every limit. The primary calendar had younger data at 0.5 %, with random samples and in mean age with drifting links. With 128 Clients at 0.7 % the mean was 5 % below that calendar, the 95th percentile Client 9 % above it. In the mean over the periodic cells, announcing the sampling times had the largest effect of the tested parts. At 1 % the gain over the calendar is limited to a moderate load, a clean channel and links with margin.
 
 The industrial validation steps are in [Section 11](#11-from-the-model-to-an-industrial-trial). Performance on air is NOT MEASURED.
 
@@ -1200,3 +1301,7 @@ work.
 77. C. Garrido-Hidalgo, J. Haxhibeqiri, B. Moons, J. Hoebeke, T. Olivares, F. J. Ramirez, and A. Fernández-Caballero, "LoRaWAN Scheduling: From Concept to Implementation," *IEEE Internet Things J.*, vol. 8, no. 16, pp. 12919–12933, Aug. 2021. [DOI](https://doi.org/10.1109/JIOT.2021.3064430). [Accepted manuscript](https://biblio.ugent.be/publication/8719550/file/8719551.pdf). Searched for the points used.
 78. Z. Wang, X. Xu, and J. Zhao, "Spreading Factor Allocation and Rate Adaption for Minimizing Age of Information in LoRaWAN," in *Proc. IEEE HPCC/DSS/SmartCity/DependSys*, 2022, pp. 482–489. [DOI](https://doi.org/10.1109/HPCC-DSS-SmartCity-DependSys57074.2022.00092). Abstract only.
 79. *LTE; Evolved Universal Terrestrial Radio Access (E-UTRA); Medium Access Control (MAC) Protocol Specification*, 3GPP TS 36.321 V15.3.0, ETSI TS 136 321, Oct. 2018. [Text](https://www.etsi.org/deliver/etsi_ts/136300_136399/136321/15.03.00_60/ts_136321v150300p.pdf). Clause 5.10.2 read.
+80. X. Vilajosana (Ed.), K. Pister, and T. Watteyne, "Minimal IPv6 over the TSCH Mode of IEEE 802.15.4e (6TiSCH) Configuration," RFC 8180, IETF, May 2017. [DOI](https://doi.org/10.17487/RFC8180). Read in part, sections 4.1 to 4.3.
+81. S. Duquennoy, B. Al Nahas, O. Landsiedel, and T. Watteyne, "Orchestra: Robust Mesh Networks Through Autonomously Scheduled TSCH," in *Proc. ACM SenSys*, 2015, pp. 337–350. [DOI](https://doi.org/10.1145/2809695.2809714). Abstract only.
+82. J. Kim, S. Kim, S. Choi, and D. Qiao, "CARA: Collision-Aware Rate Adaptation for IEEE 802.11 WLANs," in *Proc. IEEE INFOCOM*, 2006, pp. 1–11. [DOI](https://doi.org/10.1109/INFOCOM.2006.316). Abstract only.
+83. A. Gorrela, S. V. Gudipudi, N. Choudhury, A. Hazarika, T. Ojha, and A. Jindal, "Frame-Aware Resilient ADR for Relay-Connected LoRaWAN IoT Networks," in *Proc. IEEE ICC Workshops*, 2026, pp. 1–6. [DOI](https://doi.org/10.1109/ICCWorkshops63917.2026.11586449). Abstract only.
