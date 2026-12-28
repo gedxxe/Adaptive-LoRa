@@ -581,6 +581,11 @@ knows when its next samples come.
   after a missed Beacon, and one open slot for each span with announced samples. They made the data up to 6 % older.
 - **Fairness.** A Client that waited more than 16 Beacons gets one slot without a repeat. So the bound on the wait still has a proof.
 
+*Limit of the choice.* When all links are near the edge of the Beacon at SF9, the rule for up to 8 frames gives older data than the plain
+comparison: 7 to 11 % with a mean SNR of −10.5 dB and 17 to 28 % with −11.5 dB, for 30 or 32 Clients, one sample each minute and no limit
+(`MODEL`, 3 h, seeds 1 to 10, with and without a queue). At −7.5 dB the two are equal within 0.1 %. The likely cause is that a lost Beacon costs more in a longer span. The rule stays, because it helps with mixed links
+(ERR-232), and no cell of the study has only weak links.
+
 In MODEL on development seeds, repeats give 6 to 13 % younger data at 0.5 % with 64 and 128 Clients and at 0.7 % with 128, and no change elsewhere.
 
 Tried on development seeds and dropped: repeats without a known period, repeats for older records, a common step for all repeats, repeats in every
