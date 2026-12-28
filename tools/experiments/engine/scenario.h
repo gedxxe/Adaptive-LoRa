@@ -124,7 +124,7 @@ struct Scenario {
     bool countRefused{};                                // The record number counts samples that a full queue refused.
     unsigned queueDepth{};                              // 0: only the newest sample waits.
     bool newestFirst{};                                 // Arms without ACK send the newest record first.
-    bool alohaSlotted{};
+    bool alohaSlotted{}, fixedPhase{};
     bool keepSample{};                                  // The waiting sample survives a loss of power.
     double bootDelayMinS{}, bootDelayMaxS{};            // From power-on until a Beacon can be used.
     double jumpsPerDay{};
@@ -462,6 +462,7 @@ Scenario parseScenario(const std::string& path) {
     s.alohaSlotted = integer(file.take("aloha_slotted", "0"), "aloha_slotted", 0, 1) != 0;
     s.fixedRepeats = uint8_t(integer(file.take("fixed_repeats", "0"), "fixed_repeats", 0, 15));
     s.fixedWeight = real(file.take("fixed_weight", "0"), "fixed_weight", 0, 1);
+    s.fixedPhase = integer(file.take("fixed_phase", "0"), "fixed_phase", 0, 1) != 0;
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;

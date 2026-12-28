@@ -520,11 +520,19 @@ class ExperimentEngine(unittest.TestCase):
         self.assertGreater(int(repeated["data_tx"]), 2 * int(queued["data_tx"]))
         self.assertLessEqual(int(repeated["delivered_distinct"]), 12)
 
+    def test_calendar_with_known_sampling_times_waits_less(self):
+        base = {"frame_format": "v8", "clients": 64, "hours": 4, "period_mix": "fixed:600", "rf": "homogeneous:20"}
+        age = {phase: float(self.run_model(dict(base, fixed_phase=phase), sf="FIXED_LINK", access="FIXED_TDMA")[0]["aoi_norm_mean"])
+               for phase in (0, 1)}
+        self.assertLess(age[1], age[0])
+
     def test_baseline_options_name_the_arm_that_they_need(self):
         v8 = {"frame_format": "v8"}
         for key, scenario, options in (
             ("fixed_repeats", dict(v8, fixed_repeats=1), {"access": "ROTATION"}),
             ("fixed_repeats", dict(v8, fixed_repeats=16), {"access": "FIXED_TDMA"}),
+            ("fixed_phase", dict(v8, fixed_phase=1), {"access": "ROTATION"}),
+            ("fixed_phase", dict(v8, fixed_phase=1, traffic="poisson"), {"access": "FIXED_TDMA"}),
             ("aloha_sends", dict(v8, aloha_sends=2), {"access": "FIXED_TDMA"}),
             ("aloha_sends", {"aloha_sends": 0}, {"access": "ALOHA"}),
             ("aloha_slotted", dict(v8, aloha_slotted=1), {"access": "FIXED_TDMA"}),

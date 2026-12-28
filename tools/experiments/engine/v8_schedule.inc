@@ -151,7 +151,8 @@ private:
         span_ = {};
         sent_ = {};
         if (fixed_ && feasible(e_.s, e_.sf, access_, e_.seed)) {
-            if (e_.s.fixedWeight) weightedCalendar();
+            if (e_.s.fixedPhase) phaseCalendar();
+            else if (e_.s.fixedWeight) weightedCalendar();
             else for (uint16_t p = 0; p < e_.s.clients;) {
                 Group group;
                 for (; p < e_.s.clients; ++p) {
@@ -184,6 +185,44 @@ private:
             for (auto& turn : turns)
                 if (append(group, {uint8_t(turn.second), e_.nodes[turn.second].config.sf, e_.s.ceiling}, 0, 0, true, periodUs_))
                     turn.first += step[turn.second];
+            fixedGroups_.push_back(group);
+        }
+    }
+
+    // A reference that no installation has: the calendar knows each sampling time before the run. A slot goes to the sample
+    // with the largest wait in periods, new samples before repeats.
+    void phaseCalendar() {
+        struct Turn { double first = 0; long sample = -1; unsigned repeats = 0; };
+        std::vector<Turn> turns(e_.s.clients);
+        for (uint16_t p = 0; p < e_.s.clients; ++p) turns[p].first = e_.nodes[p].source.next();
+        const auto frames = unsigned(e_.measure.end / frameS_) + 1;
+        const double lead = seconds(bf::beaconAir(0, 0, 0) + bf::kVerifyGapUs) - seconds(secure::cryptoTxBudgetUs) - 0.001;
+        for (unsigned f = 0; f < frames; ++f) {
+            Group group;
+            std::vector<bool> used(e_.s.clients);
+            for (;;) {
+                const double ready = (f + firstTick_) * frameS_ + phase_ + lead + seconds(group.slotsUs);
+                int best = -1;
+                double most = 0;
+                Group next = group;
+                for (uint16_t p = 0; p < e_.s.clients; ++p) {
+                    const auto& turn = turns[p];
+                    const double period = e_.nodes[p].config.period, waited = (ready - turn.first) / period;
+                    if (used[p] || waited < 0) continue;
+                    const bool fresh = long(waited) > turn.sample;
+                    if (!fresh && !turn.repeats) continue;
+                    const double value = fresh ? 1e6 + waited - std::floor(waited) + 60 / period : 1e3 * turn.repeats + 60 / period;
+                    Group with = group;
+                    if (value > most && append(with, {uint8_t(p), e_.nodes[p].config.sf, e_.s.ceiling}, 0, 0, true, periodUs_)) most = value, best = p, next = with;
+                }
+                if (best < 0) break;
+                group = next;
+                used[best] = true;
+                auto& turn = turns[best];
+                const long sample = long((ready - turn.first) / e_.nodes[best].config.period);
+                if (sample > turn.sample) turn.sample = sample, turn.repeats = e_.s.fixedRepeats;
+                else --turn.repeats;
+            }
             fixedGroups_.push_back(group);
         }
     }

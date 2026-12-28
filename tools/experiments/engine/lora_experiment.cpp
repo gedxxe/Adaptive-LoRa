@@ -1162,6 +1162,8 @@ int mainCommand(int argc, char** argv) {
         invalid("v8_fixed_gated", "requires FIXED_TDMA");
     if (scenario.wireV9 && access.id != Access::ADAPTIVE) invalid("frame_format", "v9 requires ADAPTIVE");
     if (scenario.fixedWeight && access.id != Access::FIXED_TDMA) invalid("fixed_weight", "requires FIXED_TDMA");
+    if (scenario.fixedPhase && (access.id != Access::FIXED_TDMA || scenario.traffic != Traffic::PERIODIC || scenario.fixedWeight))
+        invalid("fixed_phase", "requires FIXED_TDMA, periodic traffic and no fixed_weight");
     if (scenario.fixedRepeats && access.id != Access::FIXED_TDMA) invalid("fixed_repeats", "requires FIXED_TDMA");
     if (scenario.alohaSends > 1 && access.id != Access::ALOHA) invalid("aloha_sends", "requires ALOHA");
     if (scenario.alohaSlotted && access.id != Access::ALOHA) invalid("aloha_slotted", "requires ALOHA");
