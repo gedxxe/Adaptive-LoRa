@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `10` |
 | Schedule revision | `7` |
 | Last iteration | 093 |
-| Last error entry | ERR-245 |
+| Last error entry | ERR-246 |
 | Last decision | ADR-120 |
-| Next numbers | Iteration 094, ERR-246, ADR-121 |
+| Next numbers | Iteration 094, ERR-247, ADR-121 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -53,9 +53,7 @@ Everything on air is NOT MEASURED.
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/091-remove-v7` | Iteration 091 | Done on the host. The pull request is open for the owner. |
-| `claude/092-reaudit` | Iteration 092, on top of 091 | Done on the host. The pull request is open for the owner. |
-| `claude/093-link-margin` | Iteration 093, on top of 092 | Done on the host. The pull request is open for the owner. |
+| None | | Iterations 091 to 093 are merged with pull requests 63 to 65. |
 
 ## Next
 

@@ -32,7 +32,7 @@ columns `older_than_2` and `older_than_3` are the share of the time in which the
 
 Use the commit above to repeat the run. A later repair changes the engine: the cursor of the turns moves only after a complete Beacon, as in the firmware.
 On development seeds 1 and 2 this changes the age in 19 of the 123 cells. On seeds 1 to 20 each of these 19 ratios of new to old age has an interval that
-includes 1. The means lie between 0.996 (64 Clients, 0.5 %, drift) and 1.002. The confirming run was not repeated.
+includes 1. The means lie between 0.996 (64 Clients, 0.5 %, drift) and 1.002 ([ERR-246](../en/ERROR_LOG.md)). The confirming run was not repeated.
 
 ## Wire v9
 

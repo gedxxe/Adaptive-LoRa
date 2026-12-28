@@ -1236,3 +1236,14 @@ Fix: `fixedAnchor()` no longer moves the queue (commit `d08e27b`). `data()` take
 The last tuning stage of the dense calendar ran again.
 
 Check: `test_a_calendar_sends_no_sample_from_the_future`. Its run had such samples before the repair, as its author notes. It was not run again for this entry.
+
+## ERR-246 — The engine moved the turns after a Beacon that was not sent
+
+Severity LOW. Model engine. Status CLOSED — VERIFIED. Iteration 093, found by the final audit after the confirming run of study 7.
+
+The cursor of the turns in a list moved when the Gateway built a table, also if the limit then deferred its Beacon. The firmware moves it only after a complete Beacon. The engine also kept the cursor when a session ended.
+
+Fix: the engine keeps the new cursor only when the Beacon goes out, and resets it with the session (commit `f93d98f`). The rule and the firmware do not change.
+
+Check: on seeds 1 and 2 the age changes in 19 of the 123 cells. On seeds 1 to 20 each of these 19 ratios of new to old age has an interval that includes 1, with means from 0.996 to 1.002 (`MODEL`).
+The confirming run of commit `2f65e7a` was not repeated, and its numbers stay as they are. No test fails without this repair.
