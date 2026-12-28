@@ -64,6 +64,7 @@ private:
         size_t floor = 0;
         struct Backoff { double until = 0; uint8_t probes = 0; } hold[2];  // For table slots and for open slots.
         bool anchored = false, confirmed = false, lastSyncHeard = false;
+        float beaconSnr = 0;  // Moving average over the Beacons that the Client heard.
     };
     enum class RecordResult { NEW, DUPLICATE, STALE };
     struct RecordWindow {
@@ -699,6 +700,8 @@ private:
             next.hears[p] = hearBeacon(p, lattice, frame, packet, bf::Beacon{});
             if (!next.hears[p]) continue;
             client.heardFrames = next.frames;
+            const auto snr = float(e_.nodes[p].link.channelSnr(e_.seed, p, lattice / fadeFrames_));
+            client.beaconSnr = client.beaconSnr ? client.beaconSnr + 0.25f * (snr - client.beaconSnr) : snr;
             auto& node = e_.nodes[p];
             bool opened = false, openAccepted = false;
             for (const auto& attempt : client.span) {
@@ -791,6 +794,7 @@ private:
             const bool missed = !span_.frames || !span_.hears[p];
             if (rescue && (missed || !slots)) continue;
             if (missed && x.rescue && !x.rescueKeep) continue;
+            if (x.rescue && weak(p, start) && (missed || x.rescueHear)) continue;
             if (missed && (client.heardFrames <= ss::kMinFrames || !client.anchored || !client.confirmed ||
                            node.anchor.session != e_.gatewayRestarts + 1 ||
                            micros(start - node.anchor.acceptedAt) > ss::kStaleUs)) continue;
@@ -837,6 +841,9 @@ private:
     // One SF10 packet in the room of the two reserved slots. A Client that did not hear the Beacon sends a new sample
     // there. The room on both sides of the packet covers the clock error since the last Beacon that it heard.
     std::vector<uint8_t> rescued_;
+    bool weak(uint16_t p, double at) const {
+        return clients_[p].beaconSnr < x.rescueSnr || micros(at - e_.nodes[p].anchor.acceptedAt) > ss::kStaleUs;
+    }
     double rescueAt_ = 0;
     void rescueSlot(uint32_t lattice, uint32_t frame, double stop) {
         const auto sf = uint8_t(x.rescueSf);
@@ -847,10 +854,15 @@ private:
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
             auto& node = e_.nodes[p];
-            if (span_.frames && span_.hears[p]) continue;
+            const bool missed = !span_.frames || !span_.hears[p];
+            if (!missed && (!x.rescueHear || !weak(p, rescueAt_))) continue;
+            if (missed && x.rescueSnr > -99 && !weak(p, rescueAt_)) continue;
+            if (!missed && std::any_of(span_.slots.begin(), span_.slots.end(), [&](const SpanSlot& slot) {
+                    return slot.entry.position == p && slot.offset >= frame - span_.frame; })) continue;
             const double since = rescueAt_ - node.anchor.acceptedAt;
-            if (!client.anchored || !client.confirmed || node.anchor.session != e_.gatewayRestarts + 1 || since > x.rescueS ||
-                frame - node.anchor.lattice < client.heardFrames + unsigned(x.rescueAfter)) continue;
+            if (!client.anchored || (!client.confirmed && (!x.rescueNew || rescueAt_ < client.hold[1].until)) ||
+                node.anchor.session != e_.gatewayRestarts + 1 || since > x.rescueS ||
+                (missed && frame - node.anchor.lattice < client.heardFrames + unsigned(x.rescueAfter))) continue;
             node.advance(e_.s, e_.measure, rescueAt_ - seconds(secure::cryptoTxBudgetUs));
             auto sample = choose(node, client);
             if (client.resetBoot != node.boot || node.link.absent(rescueAt_) || node.link.booting(rescueAt_)) continue;

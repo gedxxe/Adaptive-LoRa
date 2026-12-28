@@ -92,7 +92,8 @@ const Policy& findPolicy(const Policy (&policies)[N], const std::string& name, c
 // Sensitivity knobs of the review of iteration 092. All defaults leave the study unchanged.
 struct X { double fade=1,width=0.75,thr=0,dataLoss=0,jamShare=0,jamBurst=0.5,syncS=0,sfExp=0,guardUs=0,anchorS=3600,tailUs=0,csma=0; int cal=0,lenPer=0,stagger=0,multi=1;
     // Rescue (iteration 093): every k-th frame holds one SF10 slot in place of the two reserved ones, for Clients without a Beacon.
-    double rescueS=2400; int rescue=0,rescueSf=10,rescueWindow=1,rescueAfter=0,rescueKeep=0,rescueRepeat=0; } x;
+    double rescueS=2400; int rescue=0,rescueSf=10,rescueWindow=1,rescueAfter=0,rescueKeep=0,rescueRepeat=0,rescueHear=0,rescueNew=0;
+    double rescueSnr=-99; } x;
 enum class Traffic { PERIODIC, POISSON, BURSTY };
 enum class PeriodMix { FIXED, TWO_CLASS, LOG_UNIFORM };
 enum class Rf { HOMOGENEOUS, SF_MIX };
@@ -503,7 +504,9 @@ Scenario parseScenario(const std::string& path) {
     x.rescue=int(integer(file.take("x_rescue","0"),"x_rescue",0,64)); x.rescueS=real(file.take("x_rescue_s","2400"),"x_rescue_s");
     x.rescueSf=int(integer(file.take("x_rescue_sf","10"),"x_rescue_sf",7,10)); x.rescueWindow=int(integer(file.take("x_rescue_window","1"),"x_rescue_window",1,64));
     x.rescueAfter=int(integer(file.take("x_rescue_after","0"),"x_rescue_after",0,320)); x.rescueKeep=int(integer(file.take("x_rescue_keep","0"),"x_rescue_keep",0,1));
-    x.rescueRepeat=int(integer(file.take("x_rescue_repeat","0"),"x_rescue_repeat",0,3));
+    x.rescueRepeat=int(integer(file.take("x_rescue_repeat","0"),"x_rescue_repeat",0,15));
+    x.rescueSnr=real(file.take("x_rescue_snr","-99"),"x_rescue_snr",-99,20); x.rescueHear=int(integer(file.take("x_rescue_hear","0"),"x_rescue_hear",0,1));
+    x.rescueNew=int(integer(file.take("x_rescue_new","0"),"x_rescue_new",0,1));
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 
