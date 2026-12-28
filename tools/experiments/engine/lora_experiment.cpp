@@ -1205,7 +1205,7 @@ int mainCommand(int argc, char** argv) {
         invalid("FIXED_TDMA", "requires v8 and a fixed SF policy");
     if (scenario.v8FixedGated && access.id != Access::FIXED_TDMA)
         invalid("v8_fixed_gated", "requires FIXED_TDMA");
-    if (scenario.wireV9 && access.id != Access::ADAPTIVE) invalid("frame_format", "v9 requires ADAPTIVE");
+    if (scenario.wireV9 && access.id != Access::ADAPTIVE) invalid("frame_format", "a span format requires ADAPTIVE");
     if (scenario.fixedWeight && access.id != Access::FIXED_TDMA) invalid("fixed_weight", "requires FIXED_TDMA");
     if (scenario.fixedPhase && (access.id != Access::FIXED_TDMA || scenario.traffic != Traffic::PERIODIC || scenario.fixedWeight ||
                                 scenario.v8FixedGated))
@@ -1220,7 +1220,7 @@ int mainCommand(int argc, char** argv) {
     if (scenario.alohaSends > 1 && access.id != Access::ALOHA) invalid("aloha_sends", "requires ALOHA");
     if (scenario.alohaSlotted && access.id != Access::ALOHA) invalid("aloha_slotted", "requires ALOHA");
     if (scenario.newestFirst && access.id != Access::ALOHA && access.id != Access::FIXED_TDMA && !scenario.wireV9)
-        invalid("newest_first", "requires ALOHA, FIXED_TDMA or wire v9");
+        invalid("newest_first", "requires ALOHA, FIXED_TDMA or a span format");
     if (scenario.fixedLinkStep && (sf.adaptive || sf.fixedSf)) invalid("fixed_link_step", "requires FIXED_LINK");
     const bool fixedLease = access.id == Access::DUTY_WINDOW || access.id == Access::DUTY_CALENDAR;
     const bool hybrid = fixedLease || access.id == Access::DUTY_ADR_CALENDAR;

@@ -76,7 +76,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `fixed_guard_us`, `fixed_hold_s` | Empty time added to each slot, 0 to 2000000, and how long a Client sends by its clock after the last received sync, 1 to 7200 s. The firmware stops after 3600 s. A Client that differs from the Gateway by at most 100 ppm, in both directions, needs a guard of 200 us for each second of hold. The engine does not check this. `FIXED_TDMA` only. | `0`, `3600` |
 | `fixed_link_step` | 0 to 3. SF steps added to the lowest SF that has 3 dB of margin on the initial link, up to SF10. `FIXED_LINK` only. | `0` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
-| `frame_format` | `v9` (span table), `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
+| `frame_format` | `v10` (span table with all five parts on), `v9` (historical span configuration), `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
 | `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. Either fixed arm can send in the first accepted sync frame. By default the calendar runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |
 | `v9_frames_min`, `v9_frames_max` | Set the wire-v9 table span bounds between 1 and 32 frames. Idle frames after the table can extend the Beacon interval. | `2`, `32` |
 | `v9_repeat` | `0` gives each table entry only one slot, without repeats in later frames of the span. | `1` |
@@ -158,8 +158,10 @@ rule from the firmware headers, and it knows a record's age only from its
 reception, as the Gateway does.
 Rotation with fixed link SF serves as the fixed schedule with ACKs.
 
-Use `frame_format=v9`, ADAPTIVE and OUTER_LOOP for the current Adaptive rule.
-The engine accepts only the adaptive access rule in v9. The firmware's v9 Rotation Mode is exercised on the host.
+Use `frame_format=v10`, ADAPTIVE and OUTER_LOOP for the current Adaptive rule.
+It turns on `margin`, `dead_span`, `list`, `irregular` and `rescue` by default.
+The historical `frame_format=v9` leaves those five switches off by default.
+The engine accepts only the adaptive access rule in both span formats. The firmware's Rotation Mode is exercised on the host.
 [Firmware calendar](../../../docs/en/SCHEDULED_LINK.md#schedule-timing)
 
 Wire v9 uses a 7.5 s grid. A Beacon may cover

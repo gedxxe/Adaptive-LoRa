@@ -49,7 +49,7 @@ def model(engine, scenario, seed, hours):
     options = {
         "clients": clients, "hours": hours, "warmup_fraction": 1 / 6, "payload": "fixed:32", "payload_ceiling": 32,
         "period_mix": f"fixed:{period}", "rf": "homogeneous:20", "traffic": "periodic", "control_loss": loss,
-        "profile": "ID_920_923" if duty else "US_FCC_15_249", "frame_format": "v9", "paced_duty": 1,
+        "profile": "ID_920_923" if duty else "US_FCC_15_249", "frame_format": "v10", "paced_duty": 1,
         "tx_watchdog_reserve": 1, "queue_depth": 8 * durable, "newest_first": durable, "count_refused": durable,
     }
     with tempfile.TemporaryDirectory(prefix="bench-model-") as temp:

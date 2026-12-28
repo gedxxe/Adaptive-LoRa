@@ -505,8 +505,8 @@ Scenario parseScenario(const std::string& path) {
     s.pacedDuty = integer(file.take("paced_duty", "0"), "paced_duty", 0, 1) != 0;
     s.silenceMetrics = integer(file.take("silence_metrics", "0"), "silence_metrics", 0, 1) != 0;
     const auto format = file.take("frame_format", "handshake");
-    if (format != "handshake" && format != "v8" && format != "v9") invalid("frame_format");
-    s.wireV9 = format == "v9";
+    if (format != "handshake" && format != "v8" && format != "v9" && format != "v10") invalid("frame_format");
+    s.wireV9 = format == "v9" || format == "v10";
     s.v8 = format == "v8" || s.wireV9;
     if (s.v8) {
         if (s.payloadMin < kRecordHeaderBytes) invalid("payload", "wire v8 records need at least 6 bytes");
@@ -524,7 +524,7 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.maxFrames = uint8_t(integer(file.take("v9_frames_max", "32"), "v9_frames_max", s.v9Rules.minFrames, span_schedule::kMaxFrames));
         s.v9Rules.repeat = integer(file.take("v9_repeat", "1"), "v9_repeat", 0, 1) != 0;
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
-        const auto part = [&](const char* key) { return integer(file.take(key, "0"), key, 0, 1) != 0; };
+        const auto part = [&](const char* key) { return integer(file.take(key, format == "v10" ? "1" : "0"), key, 0, 1) != 0; };
         s.partMargin = part("margin");
         s.partDeadSpan = part("dead_span");
         s.partList = part("list");

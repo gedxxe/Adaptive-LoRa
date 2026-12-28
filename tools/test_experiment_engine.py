@@ -199,6 +199,15 @@ class ExperimentEngine(unittest.TestCase):
                 self.assertGreater(len(beacons), 2)
                 self.assertTrue(all(b - a > 16 for a, b in zip(beacons, beacons[1:])))
 
+    def test_v10_defaults_match_the_frozen_study_switches(self):
+        options = {"access": "ADAPTIVE", "sf": "OUTER_LOOP"}
+        scenario = {"clients": 16, "hours": 1, "trace": 1, "period_mix": "fixed:60"}
+        _, _, current = self.run_model(scenario | {"frame_format": "v10"}, **options)
+        _, _, frozen = self.run_model(scenario | {"frame_format": "v9", "margin": 1, "dead_span": 1,
+                                                "list": 1, "irregular": 1, "rescue": 1}, **options)
+        for name in ("frames.csv", "clients.csv", "power.csv", "power_clients.csv"):
+            self.assertEqual((frozen / name).read_bytes(), (current / name).read_bytes(), name)
+
     def test_v9_study_options_change_the_model(self):
         scenario = {"frame_format": "v9", "clients": 128, "hours": 3, "trace": 1,
                     "profile": "MODEL_DUTY", "model_duty_ppm": 10000, "paced_duty": 1,
