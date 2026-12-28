@@ -52,8 +52,8 @@
     },
     {
       "id": "V9-H1-calendar",
-      "text": "With 64 or 128 Clients, periodic samples and a limit of 1 % or more, or none, and with 128 at 0.7 %, the adaptive schedule has a lower mean age than a tuned calendar that knows links and periods. At 0.5 % the calendar has the lower age.",
-      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 13 of 13 passed. Ratio 0.90 to 0.98 at 1 % or more, 1.02 and 1.15 at 0.5 %.",
+      "text": "With 64 or 128 Clients, periodic samples and a limit of 1 % or more, or none, and with 128 at 0.7 %, the adaptive schedule has a lower mean age than a tuned calendar that knows links and periods but not the sampling times. At 0.5 % the calendar has the lower age.",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 13 of 13 passed. Ratio 0.90 to 0.98 at 1 % or more, 1.02 and 1.15 at 0.5 %. Against a calendar that also knows each sampling time the ratio is 1.01 to 1.06 at 1 % or more (checked after the run, no planned test).",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -63,6 +63,10 @@
         },
         {
           "path": "logs/test/iteration-090-wire-v9-runs.csv.gz",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-090-wire-v9-calendar-known-sampling-times.csv",
           "evidence": "MODEL"
         }
       ],
@@ -193,7 +197,7 @@
     {
       "id": "V9-client-airtime",
       "text": "A Client of the adaptive schedule transmits less than a Client of the tuned calendar.",
-      "scope": "The same run, all 21 cells of the plane, a ratio of the means and no planned test: 0.22 to 0.71. Against the calendar with one repeat instead of two, at most 0.2 % older, 0.33 to 0.87 (checked after the run). Receive time was not counted, so this says nothing about energy.",
+      "scope": "The same run, all 21 cells of the plane, a ratio of the means and no planned test: 0.22 to 0.72. Against the calendar with one repeat instead of two, at most 0.2 % older, 0.33 to 0.87 (checked after the run). Receive time was not counted, so this says nothing about energy.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
