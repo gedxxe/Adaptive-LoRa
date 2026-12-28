@@ -626,7 +626,7 @@ private:
             next.frame = frame;
             next.frames = table.frames;
             next.echoes = back.echoes;
-            next.hole = plan.hole;
+            next.hole = seconds(table.holeUs);
             next.complete = table.complete;
             ss::forEachSlot(table, [&](const ss::Slot& x, uint8_t f) {
                 next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, f, x.spare});
@@ -642,6 +642,12 @@ private:
             return;
         }
         next.start = packet.start;
+        if (getenv("C8DBG") && leasing()) {
+            unsigned act = 0, ex = 0, old = 0, want = 0, sil = 0, prov = 0; double used = 0;
+            for (unsigned p = 0; p < count; ++p) act += plan.standing.active[p], ex += plan.leases[p].now.uses > 0, old += plan.leases[p].old.size(), want += plan.leases[p].wanted, sil += demand_[p].silent(), prov += plan.leases[p].proved;
+            for (auto u : plan.standing.usedUs) used += u / 32e6;
+            fprintf(stderr, "f=%u F=%u complete=%d slots=%zu air=%.0f grants=%zu wish=%u fail=%u leases=%u active=%u proved=%u old=%u wanted=%u silent=%u prior=%u open=%u leased=%u extra=%u used=%.2f hole=%.2f echoes=%u why=%u,%u,%u,%u,%u\n", frame, next.frames, next.complete, next.slots.size(), next.air/1000.0, plan.grants.size(), plan.wish, plan.fail, ex, act, prov, old, want, sil, prior, feedback_.open, feedback_.leased, back.extra, used, next.hole, back.echoes, plan.why[0], plan.why[1], plan.why[2], plan.why[3], plan.why[4]);
+        }
         if (leasing()) leases_ = plan.leases;
         std::stable_sort(echo.begin(), echo.begin() + echoes, [&](uint8_t a, uint8_t b) {
             return peers_[feedback_.positions[a]].lastEcho < peers_[feedback_.positions[b]].lastEcho;
@@ -701,6 +707,7 @@ private:
             const auto& slot = span_.slots[i];
             if (slot.offset != f) continue;
             const auto p = slot.entry.position;
+            if (span_.hole > 0) start = afterLeases(start, seconds(ss::spanSlotUs(slot.entry)), t);
             feedback_.positions[i] = p;
             ++fs.roster;
             ++peers_[p].opportunity;
@@ -744,10 +751,18 @@ private:
         const double length = seconds(ss::spanSlotUs(shape));
         // The last two slots are longer. The table always leaves room for them.
         const double lastLength = seconds(ss::reservedSlotUs(e_.s.ceiling));
-        const double room = stop - ss::kReserved * lastLength - span_.hole - start;
-        const auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved, unsigned(room / length)) : 0u;
+        const double from = start, grid = stop - seconds(ss::kFrameUs - bf::kTailUs - bf::kPrepareUs - kBeaconLaunchUs);
+        const double hole = span_.frames ? span_.hole : 0;
+        if (hole > 0) start = std::max(start, grid + seconds(leaseStartUs()) + hole);
+        const double room = stop - ss::kReserved * lastLength - start;
+        auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved, unsigned(room / length)) : 0u;
+        // Open slots before the leased places.
+        const double early = grid + seconds(leaseStartUs() - kBeaconLaunchUs) - from;
+        const auto before = hole > 0 && early > 0 ? std::min<unsigned>(limit - ss::kReserved - first, unsigned(early / length)) : 0u;
+        first += before;
         const auto slots = first + ss::kReserved;
-        start = stop - ss::kReserved * lastLength - span_.hole - first * length;
+        const double resume = stop - ss::kReserved * lastLength - (first - before) * length;
+        start = before ? from : resume;
         std::vector<std::vector<uint8_t>> choice(slots);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
@@ -777,7 +792,7 @@ private:
             choice[slots - pool + std::min<unsigned>(pool - 1, unsigned(frameStream(e_.seed, OPEN_SLOT, p, lattice).unit() * pool))].push_back(uint8_t(p));
         }
         for (unsigned i = 0; i < slots; start += i < first ? length : lastLength, ++i) {
-            if (i == first) start += span_.hole;
+            if (before && i == before) start = resume;
             collision_ = !span_.frames || choice[i].size() > 1;
             for (const auto p : choice[i]) {
                 const bool answered = feedback_.open < ss::kOpenAcks;

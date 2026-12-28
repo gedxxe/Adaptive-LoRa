@@ -29,7 +29,7 @@
     struct LeasePeer {
         Lease now;
         std::vector<Lease> old;  // Replaced, and perhaps still in use by a Client that missed the change.
-        bool proved = false, wanted = false, ready = false;
+        bool proved = false, wanted = false, ready = false, again = false;
         uint32_t baseDue = 0;
         uint16_t baseRecord = 0, records = 0;
         float period = 0;
@@ -43,7 +43,7 @@
         std::array<LeasePeer, kPopulationLimit> leases;
         ss::Standing standing;
         std::vector<std::pair<uint8_t, Lease>> grants;
-        double hole = 0;
+        unsigned wish = 0, fail = 0, why[5]{};
     };
 
     bool leasing() const { return e_.s.v9LeaseS > 0; }
@@ -72,6 +72,12 @@
         if (!holds(p, at)) return false;
         const auto next = held_[p].lease.next(frame);
         return next != kNoUse && next - frame <= slack(held_[p].lease.step) + 1;
+    }
+
+    // A slot of the table that would touch the leased places starts after them. t is the grid time of the frame.
+    double afterLeases(double start, double length, double t) const {
+        const double from = t + seconds(leaseStartUs()), last = from - seconds(bf::kBeaconLaunchUs);
+        return start + length > last + 1e-9 && start < from + span_.hole ? from + span_.hole : start;
     }
 
     void learnPeriod(uint8_t p, uint16_t record, bool sameStream, uint8_t next) {
@@ -131,20 +137,22 @@
             if (x.now.uses && x.now.last() < frame) x.now = {}, x.proved = false;
             x.old.erase(std::remove_if(x.old.begin(), x.old.end(), [&](const Lease& o) { return o.last() < frame; }), x.old.end());
             const auto& c = demand_[p];
-            if (!x.ready || !x.records || !c.knownDue() || c.silent()) continue;
+            if (!x.ready || x.records < 2 || !c.knownDue() || c.silent()) continue;
             const float period = std::max(x.period, 1.0f);
+            x.again = false;
             if (x.now.uses) {
-                if (peers_[p].link.sf > x.now.sf) x.wanted = true;
-                if (!x.proved && c.duePolls && x.now.first < frame) x.wanted = true;
+                if (peers_[p].link.sf > x.now.sf) x.wanted = true, ++plan.why[0];
                 // The next sample is known and the place comes too early or too late for it.
                 if (!x.now.paced && bf::later(c.nextDue, frame)) {
                     const auto use = x.now.next(c.nextDue);
-                    if (use != kNoUse && use - c.nextDue > slack(x.now.step) + 1) x.wanted = true;
+                    if (use != kNoUse && use - c.nextDue > slack(x.now.step) + 1) x.wanted = true, ++plan.why[1];
                 }
-                if (x.now.last() - frame < 40 && x.now.last() - frame < 3 * period) x.wanted = true;
-            } else x.wanted = true;
+                if (x.now.last() - frame < 40 && x.now.last() - frame < 3 * period) x.wanted = true, ++plan.why[2];
+                if (!x.wanted && !x.proved && c.duePolls && x.now.first < frame) x.wanted = x.again = true, ++plan.why[3];
+            } else x.wanted = true, ++plan.why[4];
             if (x.wanted) wish.push_back({uint32_t(period * 16), uint8_t(p)});
         }
+        plan.wish = unsigned(wish.size());
         std::sort(wish.begin(), wish.end());
         if (spacing(ss::beaconAir(ss::tableBits(1, 0), ss::kMinFrames, {1, 0, 0})) < e_.s.v9LeaseMinGap) wish.clear();
         const auto fits = [&](unsigned grants, unsigned entries) {
@@ -163,10 +171,21 @@
                 if (plan.leases[p].now.uses) block(plan.leases[p].now, uint8_t(p));
                 for (const auto& o : plan.leases[p].old) block(o, uint8_t(p));
             }
+            uint32_t rhythm = std::max(64u, wish.front().first);  // Shortest step of all, in sixteenths.
+            for (uint16_t p = 0; p < count; ++p) if (plan.leases[p].now.uses) rhythm = std::min<uint32_t>(rhythm, plan.leases[p].now.step);
             for (const auto& w : wish) {
                 if (plan.grants.size() >= e_.s.v9LeaseGrants || !fits(unsigned(plan.grants.size()) + 1, 4)) break;
                 Lease lease;
-                if (!findLease(lease, plan.leases[w.second], w.second, frame, busy)) continue;
+                auto& known = plan.leases[w.second];
+                if (known.again && known.now.step % 16 == 0 && known.now.next(frame) != kNoUse) {
+                    // The Client probably missed the grant. The same places once more.
+                    known.wanted = false;
+                    lease = known.now;
+                    while (lease.first < frame) lease.first += lease.step / 16, --lease.uses;
+                    plan.grants.push_back({w.second, lease});
+                    continue;
+                }
+                if (!findLease(lease, plan.leases[w.second], w.second, frame, busy, rhythm)) { ++plan.fail; continue; }
                 auto& x = plan.leases[w.second];
                 if (x.now.uses) x.old.push_back(x.now);
                 x.now = lease;
@@ -178,18 +197,18 @@
         back.extra = uint16_t(kLeaseHeader + ack + kGrantBits * plan.grants.size());
 
         auto& st = plan.standing;
-        uint32_t region = 0;
+        st.startUs = leaseStartUs();
         for (uint16_t p = 0; p < count; ++p) {
             const auto& x = plan.leases[p];
             const auto occupy = [&](const Lease& l) {
                 for (auto use = l.next(frame); use != kNoUse && use < frame + ss::kMaxFrames; use = l.next(use + 1)) {
-                    const auto length = leaseEndUs() - l.place;
-                    st.usedUs[use - frame] = std::max(st.usedUs[use - frame], length + bf::kBeaconLaunchUs);
-                    region = std::max(region, length);
+                    // The Beacon tells the length in steps of 128 ms.
+                    const auto length = (l.place + l.length - leaseStartUs() + 127999) / 128000 * 128000;
+                    st.usedUs[use - frame] = std::max(st.usedUs[use - frame], length);
                     if (st.active[p]) st.uses[p] |= uint32_t{1} << (use - frame);
                 }
             };
-            st.need[p] = ss::Standing::kNone;
+            st.need[p] = st.sooner[p] = ss::Standing::kNone;
             const auto& c = demand_[p];
             st.active[p] = x.now.uses && !x.wanted && c.knownDue() && !c.silent() && x.now.next(std::max(c.nextDue, frame)) != kNoUse;
             if (x.now.uses) occupy(x.now);
@@ -199,6 +218,7 @@
             if (x.now.paced) continue;
             const auto due = std::max(c.nextDue, frame);
             const auto use = x.now.next(due);
+            if (use > due) st.sooner[p] = int16_t(std::min<uint32_t>(due - frame, ss::Standing::kNone));
             if (use - due > slack(x.now.step) + 1) {
                 const auto rest = uint32_t(clientSpacing(bf::dataAir(e_.s.ceiling, dataSf(uint8_t(p)))));
                 if (use >= due + rest) {
@@ -207,12 +227,10 @@
                 }
             }
         }
-        // The Beacon tells the longest leased part of the span in steps of 128 ms, because the open slots end before it.
-        if (region) plan.hole = std::ceil((region + bf::kBeaconLaunchUs) / 128000.0) * 0.128;
     }
 
     bool findLease(Lease& lease, const LeasePeer& x, uint8_t p, uint32_t frame,
-                   const std::map<uint32_t, std::vector<std::array<uint32_t, 3>>>& busy) const {
+                   const std::map<uint32_t, std::vector<std::array<uint32_t, 3>>>& busy, uint32_t rhythm) const {
         const auto& c = demand_[p];
         lease.sf = std::max(peers_[p].link.sf, uint8_t(dataSf(p)));
         lease.length = leasedSlotUs(lease.sf);
@@ -226,31 +244,47 @@
         if (lease.paced) due = std::max(due, from);
         else for (unsigned j = 1; due < from; ++j) due = c.nextDue + (j * step + 15) / 16;
         // The error of the learned period grows with each use, so the first terms are short.
-        const auto term = std::min<unsigned>(unsigned(e_.s.v9LeaseTermS / frameS_ * 16 / lease.step), 8u * x.records);
+        const auto term = std::min<unsigned>(unsigned(e_.s.v9LeaseTermS / frameS_ * 16 / lease.step), 4u * x.records);
         lease.uses = 1;
         while (lease.uses * 2u <= std::clamp(term, 2u, 1u << 14)) lease.uses = uint16_t(lease.uses * 2);
-        for (uint8_t delay = 0; delay <= slack(lease.step); ++delay) {
-            lease.first = due + delay;
-            lease.delay = delay;
-            if (lease.first - frame > 255) return false;
+        // A frame of delay costs age, a late place too, and it takes time from the other slots. Places in the rhythm of the
+        // shortest step leave whole columns free for Clients with that step.
+        double best = 1e9;
+        const auto step0 = lease.step;
+        for (uint8_t delay = 0; delay <= slack(step0); ++delay) {
+            auto trial = lease;
+            trial.first = due + delay;
+            trial.delay = delay;
+            if (trial.first - frame > 255) break;
             std::vector<std::array<uint32_t, 2>> taken;
-            for (unsigned j = 0; j < lease.uses; ++j) {
-                const auto it = busy.find(lease.at(j));
-                if (it != busy.end()) for (const auto& b : it->second) if (b[2] != p) taken.push_back({b[1], b[0]});
+            std::vector<uint32_t> starts{leaseStartUs()};
+            for (unsigned j = 0; j < trial.uses; ++j) {
+                const auto it = busy.find(trial.at(j));
+                if (it == busy.end()) continue;
+                for (const auto& b : it->second) {
+                    if (b[2] == p) continue;
+                    taken.push_back({b[0], b[1]});
+                    starts.push_back(leaseStartUs() + (b[1] - leaseStartUs() + kPlaceUs - 1) / kPlaceUs * kPlaceUs);
+                }
             }
-            std::sort(taken.begin(), taken.end(), [](const auto& a, const auto& b) { return a[0] > b[0]; });
-            // The latest free place. Places are steps of 32 ms before the end of the leased part.
-            uint32_t end = leaseEndUs();
-            const auto start = [&] { return leaseEndUs() - (leaseEndUs() - end + lease.length + kPlaceUs - 1) / kPlaceUs * kPlaceUs; };
-            for (const auto& b : taken) {
-                if (start() >= b[0]) break;
-                end = std::min(end, b[1]);
+            std::sort(starts.begin(), starts.end());
+            starts.erase(std::unique(starts.begin(), starts.end()), starts.end());
+            for (const auto place : starts) {
+                const auto end = place + trial.length;
+                if (end > leaseEndUs()) break;
+                if (std::any_of(taken.begin(), taken.end(), [&](const auto& b) { return b[0] < end && place < b[1]; })) continue;
+                double alone = 0;
+                if (trial.step >= 2 * rhythm) {
+                    for (int i = -3; i <= 3; ++i) {
+                        const auto it = i ? busy.find(trial.first + uint32_t(i * int(rhythm / 16))) : busy.end();
+                        alone += i && (it == busy.end() || std::none_of(it->second.begin(), it->second.end(), [&](const auto& b) { return b[0] < end && place < b[1]; }));
+                    }
+                }
+                const double cost = 16.0 * delay / step0 + 0.02 * seconds(place - leaseStartUs()) + 0.03 * alone / 6;
+                if (cost < best) best = cost, lease = trial, lease.place = place;
             }
-            if (end < leaseStartUs() + lease.length + kPlaceUs) continue;
-            lease.place = start();
-            return true;
         }
-        return false;
+        return best < 1e9;
     }
 
     // The leased places of one frame, in every frame, with or without a table.
