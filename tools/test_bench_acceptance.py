@@ -11,7 +11,7 @@ import shutil
 import tempfile
 import unittest
 
-from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, check, config_check, evaluate, gateway_frames,
+from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, beacon_airtime_matches, check, config_check, evaluate, gateway_frames,
                               instruments, known_repeats, main, peak_airtime, physical_airtime_evidence, reliability_checks,
                               revisit_check, slot_checks, span_launch_windows, span_schedule_check, span_spacing, tx_events)
 from capture_join import fields, main as join_main
@@ -93,6 +93,11 @@ class AcceptanceTests(unittest.TestCase):
         tx = tx_events(logs, wire=10)
         score = span_schedule_check(logs, tx, [2, 3], (None, None), wire=10, adaptive=True)
         self.assertIn("DATA airtime or slot SF", score.detail)
+
+    def test_wire10_turn_list_can_name_more_members_than_it_serves_in_one_span(self):
+        size = span.list_beacon_bytes(64, 2, clients=64)
+        air = span.airtime_us(size, span.Phy(sf=span.BEACON_SF))
+        self.assertTrue(beacon_airtime_matches(10, 64, air, 0, 8, 2, 0, 0, 0, 0))
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

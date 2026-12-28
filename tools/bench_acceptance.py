@@ -494,12 +494,14 @@ def beacon_airtime_matches(wire, population, air, entries, slots, frames, back, 
                 return True
     # The v10 summary omits the list form, member count and repeated entries.
     # Check airtime against the list encodings consistent with the logged counts.
-    if wire == 10 and entries <= span.MAX_ENTRIES - 2 and extra:
+    if wire == 10 and entries <= span.MAX_ENTRIES - 2:
         forms = [(cycle, 1) for cycle in (2, 3, 5, 9, 17)] + [(0, 1), (0, 2)]
-        for members in range(1, min(population, extra) + 1):
-            minimum = max(0, (extra - members * frames + frames - 2) // (frames - 1))
-            for count in range(minimum, min(entries, extra - members) + 1):
-                for cycle, rounds in forms:
+        for cycle, rounds in forms:
+            # Every cycle member has a first slot. Some turn members may have no slot in this span.
+            for members in range(1, (min(population, extra) if cycle else population) + 1):
+                minimum = max(0, (extra - members * frames + frames - 2) // (frames - 1))
+                maximum = min(entries, extra - (members if cycle else 0))
+                for count in range(minimum, maximum + 1):
                     try:
                         size = span.list_beacon_bytes(members, frames, acked, opened, echoes,
                                                       cycle, rounds, entries, count, population)
