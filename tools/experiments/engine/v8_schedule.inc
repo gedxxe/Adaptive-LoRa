@@ -17,6 +17,8 @@ public:
         const bool fixed = access == Access::FIXED_TDMA;
         if (!fitsRules(s.gatewayRules, fixed ? bf::beaconAir(0, 0, 0) : bf::beaconAir(1, 1, 1), s.txReserveUs))
             return false;
+        if (s.v9RescueBeacon && !fitsRules(s.gatewayRules,
+                airAtSf(kRadioPacketLimit, phy::maxDataSf), s.txReserveUs)) return false;
         for (uint16_t p = 0; p < s.clients; ++p) {
             const auto dataSf = sf.adaptive ? phy::maxDataSf : configureClient(s, sf, seed, p).sf;
             if (!fitsRules(s.clientRules, bf::dataAir(s.ceiling, dataSf), s.txReserveUs)) return false;
@@ -45,6 +47,9 @@ public:
     }
 
 private:
+    // In the rescue arm the Client switches to SF10 if the SF9 preamble was absent.
+    static constexpr uint32_t kRescueOffsetUs = 200000;
+    static constexpr float kFastOpenSnr = -5.0f;
     static constexpr unsigned kOpenLists = ss::kOpenAcks + 1;  // The last one stands for DATA without an ACK.
     using Bits = std::bitset<ss::kSlots + kOpenLists>;
     static Bits bit(unsigned slot) { return Bits{}.set(slot); }
@@ -91,6 +96,7 @@ private:
         AdrState adr;
         ds::Link link;
         RecordWindow current, previous;
+        bool irregular = false;  // Last DATA had the explicit no-hint code.
         bool backlog = false;  // One bit of the hint byte: more records wait.
         uint32_t rateStream = 0, boot = 0, lastEcho = 0, opportunity = 0;
 
@@ -117,7 +123,8 @@ private:
     // One Beacon with the slots of all frames until the next Beacon that its airtime allows.
     struct Span {
         std::vector<SpanSlot> slots;
-        std::array<bool, kPopulationLimit> hears{};
+        std::array<bool, kPopulationLimit> hears{}, fastLink{};
+        bool fastOpen = false;
         uint32_t frame = 0, air = 0;
         uint8_t frames = 0, echoes = 0;
         bool complete = false;  // Every announced sample and every due turn has a slot.
@@ -136,11 +143,13 @@ private:
 
     void reset(double at) {
         // A table of the old session may still be in use.
-        const auto oldSpan = e_.s.wireV9 ? std::min<uint64_t>(ss::kMaxFrames, spacing(airAtSf(kRadioPacketLimit, kControlSf))) * periodUs_ : 0;
+        const auto controlSf = e_.s.v9RescueBeacon ? phy::maxDataSf : kControlSf;
+        const auto oldSpan = e_.s.wireV9 ? std::min<uint64_t>(ss::kMaxFrames, spacing(airAtSf(kRadioPacketLimit, controlSf))) * periodUs_ : 0;
         const auto first = micros(at) + std::max<uint64_t>(bf::kRestartHoldUs, oldSpan);
         firstTick_ = uint32_t(first / periodUs_);
         phase_ = seconds(first % periodUs_);
         turn_ = 0;
+        rescueTurn_ = 0;
         cursor_ = 0;
         feedback_ = {};
         pacer_ = {};
@@ -340,7 +349,8 @@ private:
         client.attempt = {};
     }
 
-    bool hearBeacon(uint16_t p, uint32_t lattice, uint32_t frame, const Packet& packet, const bf::Beacon& beacon) {
+    bool hearBeacon(uint16_t p, uint32_t lattice, uint32_t frame, const Packet& packet, const bf::Beacon& beacon,
+                    uint8_t sf = kControlSf, uint32_t offsetUs = 0) {
         auto& node = e_.nodes[p];
         auto& client = clients_[p];
         node.advance(e_.s, e_.measure, packet.end);
@@ -352,7 +362,8 @@ private:
         if (client.anchored && micros(packet.end - anchor.acceptedAt) >= kBeaconAnchorLifetimeUs)
             rotateBoot(client, node.boot);
         const auto snr = node.link.channelSnr(e_.seed, p, lattice / fadeFrames_);
-        const bool decoded = e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS);
+        const bool decoded = e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS, sf);
+        const double gridStart = packet.start - seconds(offsetUs);
         if (node.stats.diagnoseV9)
             node.stats.v9.beacon(e_.measure, packet.start, decoded,
                 e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS, phy::maxDataSf));
@@ -365,12 +376,12 @@ private:
             if (!bf::later(frame, anchor.lattice)) return false;
             const auto gap = uint64_t(frame - anchor.lattice) * periodUs_;
             const double expected = anchor.start + seconds(gap) * (1 + e_.s.clockDrift / kUsPerSecond);
-            if (std::abs(packet.start - expected) * kUsPerSecond > beaconToleranceUs(gap)) return false;
+            if (std::abs(gridStart - expected) * kUsPerSecond > beaconToleranceUs(gap)) return false;
         } else {
             client.confirmed = false;
             client.attempt = {};
         }
-        anchor = {session, frame, packet.start, packet.end};
+        anchor = {session, frame, gridStart, packet.end};
         client.anchored = true;
         // The fixed calendar needs only time. Wire v8 firmware waits for
         // a second, continuous Beacon before it uses an announced slot.
@@ -539,6 +550,7 @@ private:
                 : ds::hint(micros(node.anchor.start) + uint64_t(frame - node.anchor.lattice) * periodUs_,
                            micros(node.source.next()), periodUs_);
         }
+        if (e_.s.v8Hint && (e_.s.v9FastOpen || e_.s.v9DeferIrregular)) peer.irregular = next == ds::kNoHint;
         if (e_.sf.outerLoop)
             ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, spare_, linkParams_);
         ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
@@ -606,6 +618,13 @@ private:
         return paceFrames(paceOf(e_.gateway, e_.s), air, periodUs_);
     }
 
+    bool rescueDue() const {
+        if (!e_.s.v9RescueBeacon || (rescueTurn_ && turn_ - rescueTurn_ < 4)) return false;
+        for (uint16_t p = 0; p < e_.s.clients; ++p)
+            if (peers_[p].link.heard && peers_[p].link.snr < -10.5f && demand_[p].duePolls >= 2) return true;
+        return false;
+    }
+
     void spanBeacon(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
         const auto count = e_.s.clients;
         const auto prior = frame - feedback_.frame <= UINT8_MAX ? feedback_.count : uint8_t(0);
@@ -621,13 +640,28 @@ private:
         const ss::Feedback back{prior, feedback_.open, uint8_t(waiting)};
         ++turn_;
         Span next;
+        auto rules = e_.s.v9Rules;
+        const bool rescue = rescueDue();
+        if (rescue) {
+            rules.beaconSf = phy::maxDataSf;
+            rules.beaconOffsetUs = kRescueOffsetUs;
+        }
+        if (e_.s.v9FastOpen) rules.extraBeaconBits = 1;
+        std::array<bool, kPopulationLimit> irregular{};
+        unsigned irregularCount = 0;
+        for (uint16_t p = 0; p < count; ++p) {
+            irregular[p] = peers_[p].irregular;
+            irregularCount += irregular[p];
+        }
+        if (e_.s.v9DeferIrregular) rules.deferIrregular = irregular.data();
+        next.fastOpen = e_.s.v9FastOpen && irregularCount >= std::max<unsigned>(2, count / 8);
         {
             const auto sf = [&](uint8_t p) { return dataSf(p); };
             const auto rest = [&](uint8_t dataSf) { return clientSpacing(bf::dataAir(e_.s.ceiling, dataSf)); };
             const auto backlog = [&](uint8_t p) { return peers_[p].backlog; };
             const auto gap = [&](uint32_t air) { return spacing(air); };
             ss::Table table;
-            ss::Builder(demand_.data(), sent_.data(), count, e_.s.ceiling, e_.s.v8Hint, sf, rest, backlog, gap, e_.s.v9Rules)
+            ss::Builder(demand_.data(), sent_.data(), count, e_.s.ceiling, e_.s.v8Hint, sf, rest, backlog, gap, rules)
                 .build(table, frame, uint16_t(turn_), back);
             next.frame = frame;
             next.frames = table.frames;
@@ -636,17 +670,19 @@ private:
             ss::forEachSlot(table, [&](const ss::Slot& x, uint8_t f) {
                 next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, f, x.spare});
             });
-            next.air = ss::beaconAir(table.bits(), table.frames, back);
+            next.air = ss::beaconAir(table.bits() + rules.extraBeaconBits, table.frames, back, rules.beaconSf);
         }
         if (!next.frames) throw std::runtime_error("no span fits");
         spare_ = ss::timeIsFree(next.complete, next.frames);
-        const auto packet = sendBeacon(lattice, t, next.air, fs);
+        const auto packet = sendBeacon(lattice, t + seconds(rules.beaconOffsetUs), next.air, fs);
         if (!packet.complete) {
             --turn_;
             span_.frames = 0;
             return;
         }
-        next.start = packet.start;
+        if (rescue) rescueTurn_ = turn_;
+        next.start = packet.start - seconds(rules.beaconOffsetUs);
+        next.air += rules.beaconOffsetUs;
         std::stable_sort(echo.begin(), echo.begin() + echoes, [&](uint8_t a, uint8_t b) {
             return peers_[feedback_.positions[a]].lastEcho < peers_[feedback_.positions[b]].lastEcho;
         });
@@ -654,7 +690,9 @@ private:
         for (unsigned i = 0; i < echoes; ++i) peers_[feedback_.positions[echo[i]]].lastEcho = frame;
         for (uint16_t p = 0; p < count; ++p) {
             auto& client = clients_[p];
-            next.hears[p] = hearBeacon(p, lattice, frame, packet, bf::Beacon{});
+            next.hears[p] = hearBeacon(p, lattice, frame, packet, bf::Beacon{}, rules.beaconSf, rules.beaconOffsetUs);
+            if (next.hears[p] && next.fastOpen)
+                next.fastLink[p] = e_.nodes[p].link.channelSnr(e_.seed, p, lattice / fadeFrames_) >= kFastOpenSnr;
             if (!next.hears[p]) continue;
             client.heardFrames = next.frames;
             auto& node = e_.nodes[p];
@@ -741,9 +779,14 @@ private:
         // The last two slots are longer. The table always leaves room for them.
         const double lastLength = seconds(ss::reservedSlotUs(e_.s.ceiling));
         const double room = stop - ss::kReserved * lastLength - start;
-        const auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved, unsigned(room / length)) : 0u;
-        const auto slots = first + ss::kReserved;
-        start = stop - ss::kReserved * lastLength - first * length;
+        const double fastLength = seconds(ss::spanSlotUs({0, kBaseSf, e_.s.ceiling}));
+        const bool split = span_.frames && span_.fastOpen && room >= length + fastLength;
+        const auto fast = split ? std::min<unsigned>(limit - ss::kReserved - 1, unsigned(
+            std::min(room - length, room * 0.75) / fastLength)) : 0u;
+        const auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved - fast, unsigned((room - fast * fastLength) / length)) : 0u;
+        const auto regular = fast + first;
+        const auto slots = regular + ss::kReserved;
+        start = stop - ss::kReserved * lastLength - first * length - fast * fastLength;
         std::vector<std::vector<uint8_t>> choice(slots);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
@@ -758,8 +801,10 @@ private:
             if (!client.confirmed && start < client.hold[1].until) continue;
             const auto last = client.attempt;
             if (last.valid && last.serial == sample.serial && last.frame >= span_.frame) continue;
-            if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, kControlSf))) continue;
-            if (node.air.availableUs(micros(start)) < bf::dataAir(sample.bytes, kControlSf) + uint64_t(e_.s.txReserveUs)) continue;
+            const bool fastLink = !missed && fast && span_.fastLink[p];
+            const auto sf = fastLink ? kBaseSf : kControlSf;
+            if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, sf))) continue;
+            if (node.air.availableUs(micros(start)) < bf::dataAir(sample.bytes, sf) + uint64_t(e_.s.txReserveUs)) continue;
             if (!missed && std::any_of(span_.slots.begin(), span_.slots.end(), [&](const SpanSlot& x) {
                     return x.entry.position == p && x.offset >= f; })) continue;
             // After a missed Beacon a record does not wait: it has the two reserved slots.
@@ -768,16 +813,19 @@ private:
                 client.openFrame = frame + uint32_t(frameStream(e_.seed, OPEN_FRAME, p, lattice).unit() * (1u << std::min<unsigned>(client.openTries, 3)));
             }
             if (!missed && bf::later(client.openFrame, frame)) continue;
-            const auto pool = missed ? unsigned(ss::kReserved) : slots;
-            choice[slots - pool + std::min<unsigned>(pool - 1, unsigned(frameStream(e_.seed, OPEN_SLOT, p, lattice).unit() * pool))].push_back(uint8_t(p));
+            const auto pool = missed ? unsigned(ss::kReserved) : fastLink ? fast : slots - fast;
+            const auto offset = fastLink ? 0 : slots - pool;
+            const auto draw = frameStream(e_.seed, OPEN_SLOT, p, lattice).unit();
+            choice[offset + std::min<unsigned>(pool - 1, unsigned(draw * pool))].push_back(uint8_t(p));
         }
-        for (unsigned i = 0; i < slots; start += i < first ? length : lastLength, ++i) {
+        for (unsigned i = 0; i < slots; start += i < fast ? fastLength : i < regular ? length : lastLength, ++i) {
             collision_ = !span_.frames || choice[i].size() > 1;
             for (const auto p : choice[i]) {
                 const bool answered = feedback_.open < ss::kOpenAcks;
                 const auto index = ss::kSlots + (answered ? feedback_.open : ss::kOpenAcks);
                 auto entry = shape;
                 entry.position = p;
+                if (i < fast) entry.sf = kBaseSf;
                 feedback_.positions[index] = p;
                 data(lattice, frame, entry, uint8_t(index), start, 0, true, radioFree, fs);
                 if (feedback_.bits[index]) {
@@ -891,6 +939,6 @@ private:
     uint32_t firstTick_ = 0, fixedStride_ = 1;
     uint16_t cursor_ = 0;
     bool spare_ = true;  // Every Client with something to send got a slot in this frame.
-    uint32_t turn_ = 0;
+    uint32_t turn_ = 0, rescueTurn_ = 0;
     double phase_ = 0;
 };

@@ -18,6 +18,9 @@ ARMS_X2 = {
     "data-oracle": {"v9_data_oracle": 1},
     "both-oracles": {"v9_beacon_oracle": 1, "v9_data_oracle": 1},
     "calendar": {},
+    "rescue-beacon": {"v9_rescue_beacon": 1},
+    "fast-open": {"v9_fast_open": 1},
+    "defer-irregular": {"v9_defer_irregular": 1},
 }
 
 

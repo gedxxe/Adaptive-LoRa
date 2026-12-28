@@ -26,7 +26,10 @@ struct Anchor {
 uint32_t clientBurst(const Scenario& s) {
     return s.pacedDuty ? beacon_frame::dataAir(s.ceiling, phy::maxDataSf) + s.txReserveUs : 0;
 }
-uint32_t gatewayBurst(const Scenario& s) { return s.pacedDuty ? airAtSf(kRadioPacketLimit, kControlSf) + s.txReserveUs : 0; }
+uint32_t gatewayBurst(const Scenario& s) {
+    const auto sf = s.v9RescueBeacon ? phy::maxDataSf : kControlSf;
+    return s.pacedDuty ? airAtSf(kRadioPacketLimit, sf) + s.txReserveUs : 0;
+}
 // Frames from one packet to the next at the rate that the account sustains.
 struct Pace {
     uint64_t windowUs, limitUs;

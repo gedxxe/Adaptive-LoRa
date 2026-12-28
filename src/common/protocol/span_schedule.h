@@ -52,8 +52,8 @@ constexpr size_t beaconBytes(unsigned bits, unsigned frames, Feedback back) {
     const unsigned open = back.open ? 8 * back.open + kMaxFrames : 0;
     return bf::kBeaconOverhead + (43 + frames + bits + back.slots + open + 7) / 8 + (1 + bf::kTagEchoBytes) * back.echoes;
 }
-constexpr uint32_t beaconAir(unsigned bits, unsigned frames, Feedback back) {
-    return multiclient::airAtSf(beaconBytes(bits, frames, back), multiclient::kControlSf);
+constexpr uint32_t beaconAir(unsigned bits, unsigned frames, Feedback back, uint8_t sf = multiclient::kControlSf) {
+    return multiclient::airAtSf(beaconBytes(bits, frames, back), sf);
 }
 
 // Echoes take the place of table slots. While a Client has waited too long, one Beacon carries at most one,
@@ -100,6 +100,9 @@ struct Rules {
     uint8_t minFrames = kMinFrames, maxFrames = kMaxFrames;
     Order order = Order::INDEX;
     bool repeat = true;
+    uint8_t beaconSf = multiclient::kControlSf, extraBeaconBits = 0;
+    uint32_t beaconOffsetUs = 0;
+    const bool* deferIrregular = nullptr;
 };
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
@@ -134,7 +137,7 @@ public:
         const auto attempt = [&](uint8_t frames, bool repeat, bool pause) {
             repeat_ = repeat;
             if (!known(table, frames, back, pause)) return;
-            const auto gap = float(std::max<uint32_t>(frames, gap_(beaconAir(table.bits(), frames, back))));
+            const auto gap = float(std::max<uint32_t>(frames, gap_(air(table.bits(), frames, back))));
             const float value = table.slots / (gap * gap);
             if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value};
         };
@@ -157,17 +160,22 @@ public:
     }
 
 private:
+    uint32_t air(unsigned bits, unsigned frames, Feedback back) const {
+        return beaconAir(bits + rules_.extraBeaconBits, frames, back, rules_.beaconSf);
+    }
+
     bool start(Table& table, uint8_t frames, Feedback back, bool pause) {
         // The Gateway limit and the packet limit leave most_ bits for the entries.
         const auto allowed = [&](unsigned bits) {
-            return beaconBytes(bits, frames, back) <= kRadioPacketLimit && (pause || gap_(beaconAir(bits, frames, back)) <= frames);
+            return beaconBytes(bits + rules_.extraBeaconBits, frames, back) <= kRadioPacketLimit &&
+                (pause || gap_(air(bits, frames, back)) <= frames);
         };
         for (most_ = tableBits(kEntries, kEntries); most_ >= tableBits(1, 0) && !allowed(most_);) most_ -= 8;
         if (most_ < tableBits(1, 0)) return false;
         while (most_ < tableBits(kEntries, kEntries) && allowed(most_ + 1u)) ++most_;
         table.n = table.repeats = table.slots = 0;
         table.frames = frames;
-        beacon_ = beaconAir(most_, frames, back);
+        beacon_ = air(most_, frames, back) + rules_.beaconOffsetUs;
         std::fill(std::begin(used_), std::end(used_), 0);
         std::fill(std::begin(number_), std::end(number_), 0);
         std::fill(std::begin(has_), std::end(has_), 0);
@@ -276,6 +284,8 @@ private:
         for (uint16_t p = 0; p < count_; ++p) {
             if (has_[p] || (useHint_ && clients_[p].knownDue())) continue;
             score_[p] = priority(p, 0);
+            if (score_[p].tier == 1 && rules_.deferIrregular && rules_.deferIrregular[p] &&
+                clients_[p].rate * float(frame_ - clients_[p].lastPoll) < 0.7f) continue;
             if (rules_.order == Order::REQUEST && score_[p].tier == 1) score_[p].index = 1;
             if (score_[p].tier) order_[n++] = uint8_t(p);
         }
