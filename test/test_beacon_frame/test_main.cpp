@@ -267,6 +267,14 @@ void random_loss_does_not_raise_the_sf_of_a_good_link() {
     TEST_ASSERT_LESS_THAN_FLOAT(1.0f, link.bias);
 }
 
+void only_spare_time_pays_for_a_margin() {
+    ds::Link full, spare;
+    ds::linkAnswer(full, -6.5f, 7, 0, true, false, weighedRule());
+    ds::linkAnswer(spare, -6.5f, 7, 0, true, true, weighedRule());
+    TEST_ASSERT_EQUAL_UINT8(7, full.sf);
+    TEST_ASSERT_EQUAL_UINT8(8, spare.sf);
+}
+
 void weighed_steps_still_correct_wrong_thresholds() {
     for (const float error : {0.0f, 1.5f, 3.0f, 4.0f}) {
         for (float snr = -14.9f + error; snr < -5.0f; snr += 0.25f) {
@@ -314,6 +322,7 @@ int main() {
     RUN_TEST(link_recovers_after_a_sustained_snr_drop);
     RUN_TEST(link_recovers_from_a_drop_with_wrong_thresholds);
     RUN_TEST(random_loss_does_not_raise_the_sf_of_a_good_link);
+    RUN_TEST(only_spare_time_pays_for_a_margin);
     RUN_TEST(weighed_steps_still_correct_wrong_thresholds);
     return UNITY_END();
 }

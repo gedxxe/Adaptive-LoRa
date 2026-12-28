@@ -99,7 +99,7 @@ struct LinkParams {
     float minBias = -4.0f;
     uint8_t probeEvery = 3;
     // Weighed steps, used if width > 0: slope of the decoding curve in dB, gain in dB, share of polls that
-    // fail for other reasons than the SF, and margin over the corrected threshold.
+    // fail for other reasons than the SF, and margin over the corrected threshold in a table with spare time.
     float width = 0, step = 0.5f, floor = 0.2f, need = 2;
 };
 constexpr LinkParams kLink{};
@@ -126,7 +126,7 @@ inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool 
     } else {
         link.bias = std::clamp(link.bias + (spare ? p.spareLossDb : p.lossDb) * counted - p.answerDb, p.minBias, p.maxBias);
     }
-    const float need = p.width > 0 ? p.need : 0;
+    const float need = p.width > 0 && spare ? p.need : 0;  // In a full frame a longer slot takes the place of others.
     uint8_t best = phy::dataSf;
     while (best < phy::maxDataSf && link.snr - link.bias - need - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
     link.sf = best;
