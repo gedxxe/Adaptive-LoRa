@@ -295,7 +295,7 @@ template <class Sf, class Rest, class Backlog, class Gap>
 class Builder {
 public:
     Builder(const ds::Client* clients, const uint32_t* sent, uint16_t count, uint8_t ceiling, bool useHint,
-            Sf sf, Rest rest, Backlog backlog, Gap gap, Rules rules = {})
+            Sf sf, Rest rest, Backlog backlog, Gap gap, const Rules& rules = {})
         : clients_(clients), sent_(sent), count_(count), ceiling_(ceiling), useHint_(useHint), sf_(sf), rest_(rest),
           backlog_(backlog), gap_(gap), rules_(rules) {}
 
