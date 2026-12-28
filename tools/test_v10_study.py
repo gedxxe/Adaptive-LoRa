@@ -130,17 +130,17 @@ class PlanSeven(unittest.TestCase):
                 again = study.json.loads((out / "again/settings.json").read_text(encoding="ascii"))
                 study.validate_settings(again)
                 self.assertNotEqual(again["baselines_sha256"], settings["baselines_sha256"])
-                finalists = study.finalists(out)
+                finalists = study.finalists(out, "dense")
                 for cell, arms in again["settings"].items():
                     for arm, setting in arms.items():
                         if arm in study.REPAIRED:
-                            self.assertEqual(setting[0], max(found[0] for found in finalists[cell, arm]))
+                            self.assertEqual(setting[0], max(found[0] for found in finalists[cell]))
                         else:
                             self.assertEqual(setting, settings["settings"][cell][arm])
                 with (out / "tuning.csv").open(encoding="ascii") as stream:
                     lines = stream.readlines()
                 (out / "tuning.csv").write_text("".join(line for line in lines if not line.startswith("16-07,dense,")), encoding="ascii")
-                with self.assertRaisesRegex(SystemExit, "1 winners are missing"):
+                with self.assertRaisesRegex(SystemExit, "no finalists for 16-07/dense .1 in total"):
                     study.tune_again(pool, engine, out, out / "third")
 
     def test_settings_file(self):

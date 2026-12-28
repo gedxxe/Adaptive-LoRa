@@ -395,12 +395,12 @@ class Search:
         score, setting = self.score(cell, arm, [setting for _, setting in scores[:narrow]], seeds, "final")[0]
         return setting, score
 
-    def carry(self, table, logs):
+    def carry(self, table, logs, arms=BASELINES):
         """Tries the winner of a stricter limit at the next looser one."""
         for chain in limit_chains():
             for strict, loose in itertools.pairwise(chain):
                 for arm in baselines_of(loose):
-                    if arm not in LADDERS:
+                    if arm not in LADDERS or arm not in arms:
                         continue
                     setting = table[strict][arm]
                     if arm == "known-times" and not setting[3]:  # The plan at the stricter limit.
@@ -444,40 +444,43 @@ def check_engine(engine):
         raise ValueError("the baselines of this engine differ from those of the tuning")
 
 
-def finalists(folder):
-    """The settings that a tuning compared with all its seeds, for each cell and arm, and the scores of its winners."""
+def finalists(folder, arm):
+    """The settings that a tuning compared with all its seeds, for each cell."""
     found = {}
     with (folder / "tuning.csv").open(encoding="ascii", newline="") as stream:
         for row in csv.DictReader(stream):
-            if row["stage"] in ("final", "study-6"):
-                found.setdefault((row["cell"], row["arm"]), {})[tuple(json.loads(row["setting"]))] = math.log(float(row["age_geomean"]))
+            if (row["arm"], row["stage"]) == (arm, "final"):
+                found.setdefault(row["cell"], []).append(tuple(json.loads(row["setting"])))
     return found
 
 
+def earlier_settings(folder):
+    return json.loads((folder / "settings.json").read_text(encoding="ascii"))
+
+
 def tune_again(pool, engine, before, out):
-    """Repeats the last stage for the arms of REPAIRED, and step 4, after a repair in the engine that moved their ages a
-    little. The winners of the other arms stay. The digest binds the result to `engine`."""
-    found = finalists(before)
-    missing = {(cell, arm) for cell in CELLS for arm in baselines_of(cell)} - found.keys()
+    """Repeats the last stage and step 4 for the arms of REPAIRED, after a repair in the engine that moved their ages a
+    little. The other arms keep the result of the tuning in `before`. The digest binds the settings to `engine`."""
+    found = {arm: finalists(before, arm) for arm in REPAIRED}
+    missing = [f"{cell}/{arm}" for cell in CELLS for arm in REPAIRED if cell not in found[arm]]
     if missing:
-        raise SystemExit(f"{before}: the tuning is not complete, {len(missing)} winners are missing")
+        raise SystemExit(f"{before}: no finalists for {', '.join(missing[:3])} ({len(missing)} in total)")
     out.mkdir(parents=True)
     with (out / "tuning.csv").open("w", encoding="ascii", newline="") as stream:
         audit = csv.writer(stream)
         audit.writerow(("cell", "arm", "stage", "n_seeds", "setting", "age_geomean"))
         search = Search(pool, lambda cell, arm, seed, setting: simulate(engine, cell, arm, seed, setting)["age"], audit)
-        table, logs = {}, {}
+        table, logs = {cell: {} for cell in CELLS}, {}
         for cell in CELLS:
-            table[cell] = {}
-            for arm in baselines_of(cell):
-                scores = found[cell, arm]
-                ranked = search.score(cell, arm, scores, study6.TUNE_SEEDS, "again") if arm in REPAIRED else \
-                    sorted((score, setting) for setting, score in scores.items())
-                logs[cell, arm], table[cell][arm] = ranked[0]
+            for arm in REPAIRED:
+                logs[cell, arm], table[cell][arm] = search.score(cell, arm, found[arm][cell], study6.TUNE_SEEDS, "again")[0]
             stream.flush()
-            print(f"Repeated {cell}, {len(table)} of {len(CELLS)}", flush=True)
-        search.carry(table, logs)
-    write_settings(out, {"design_sha256": design_id(), "baselines_sha256": baseline_digest(engine)}, table, logs)
+            print(f"Repeated {cell}", flush=True)
+        search.carry(table, logs, REPAIRED)
+    old = earlier_settings(before)
+    table = {cell: {arm: table[cell].get(arm, tuple(setting)) for arm, setting in arms.items()} for cell, arms in old["settings"].items()}
+    limits = [fault for fault in old["limits"] if fault[2] not in REPAIRED] + limit_faults(logs)
+    write_settings(out, {"design_sha256": design_id(), "baselines_sha256": baseline_digest(engine)}, table, limits)
 
 
 def tune_to(pool, engine, out):
@@ -502,11 +505,11 @@ def tune_to(pool, engine, out):
         table = {cell: {arm: tuple(setting) for arm, (setting, _) in arms.items()} for cell, arms in state["cells"].items()}
         logs = {(cell, arm): score for cell, arms in state["cells"].items() for arm, (_, score) in arms.items()}
         search.carry(table, logs)
-    write_settings(out, identity, table, logs)
+    write_settings(out, identity, table, limit_faults(logs))
 
 
-def write_settings(out, identity, table, logs):
-    manifest = identity | {"seed_range": [1, 60], "edges": edges(table), "limits": limit_faults(logs), "settings": table}
+def write_settings(out, identity, table, limits):
+    manifest = identity | {"seed_range": [1, 60], "edges": edges(table), "limits": limits, "settings": table}
     # One line for each cell.
     lines = ",\n".join(f"  {json.dumps(cell)}: {json.dumps(arms)}" for cell, arms in table.items())
     head = "".join(f" {json.dumps(key)}: {json.dumps(value)},\n" for key, value in manifest.items() if key != "settings")
