@@ -332,8 +332,22 @@ public:
         ++gatewayRestarts;
     }
 
-    bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra) const {
-        return heard(seed, frame, p, purpose, kControlSf, snr) &&
+    // External interference: bursts of x.jamBurst s, Poisson starts, busy for x.jamShare of the time, heard by all radios.
+    mutable std::vector<std::pair<double, double>> jam; mutable bool jamReady = false;
+    bool jammed(double a, double b) const {
+        if (!x.jamShare) return false;
+        if (!jamReady) {
+            Stream rng(seed, 200, 0);
+            const double gap = x.jamBurst * (1 - x.jamShare) / x.jamShare;
+            for (double t = rng.exponential(gap); t < measure.end; ) { jam.push_back({t, t + x.jamBurst}); t += x.jamBurst + rng.exponential(gap); }
+            jamReady = true;
+        }
+        auto it = std::upper_bound(jam.begin(), jam.end(), std::make_pair(a, kNever));
+        if (it != jam.begin() && std::prev(it)->second > a) return true;
+        return it != jam.end() && it->first < b;
+    }
+    bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra, double length = 1.4) const {
+        return heard(seed, frame, p, purpose, kControlSf, snr, length) &&
             (!s.controlLoss || frameStream(seed, extra, p, frame).unit() >= s.controlLoss);
     }
 
@@ -1014,6 +1028,15 @@ private:
                 if (event.boot != node.boot) return;
                 if (e_.s.newestFirst) return chain(event, lattice, fs);
                 if (e_.s.alohaSends > 1 && newest_[event.position] != event.sample.serial) return;  // A newer sample replaces it.
+                if (x.csma) {
+                    double busy = 0;
+                    for (uint16_t q = 0; q < e_.s.clients; ++q) {
+                        if (q == event.position || signals_[q].packet.end <= event.at) continue;
+                        const auto a = std::min(q, event.position), b = std::max(q, event.position);
+                        if (Stream(e_.seed, 210 + a, b).unit() < x.csma) busy = std::max(busy, signals_[q].packet.end);
+                    }
+                    if (busy) { auto later = event; later.at = event.at + 0.05 + csma_.unit() * 2.0; add(later); return; }
+                }
                 if (signal.packet.end <= event.at) launch(event, lattice, fs);
                 return;
             case EventKind::FINISH:
@@ -1107,6 +1130,7 @@ private:
         auto& signal = signals_[event.position];
         signal = {packet, snr, event.sample.serial, e_.gatewayRestarts, captured,
                   heard(e_.seed, lattice, event.position, DATA_RX, sf_, snr)};
+        if (e_.jammed(packet.start, packet.end)) signal.captured = false;
         if (packet.complete) add({packet.end, EventKind::FINISH, event.position, node.boot, event.sample});
         return true;
     }
@@ -1119,6 +1143,7 @@ private:
     std::array<uint32_t, kPopulationLimit> anchorBoot_{};
     std::array<size_t, kPopulationLimit> anchorSession_{};
     double beaconEnd_ = 0;
+    Stream csma_{e_.seed, 201, 0};
     uint32_t syncStride_ = 1;
     std::priority_queue<Event, std::vector<Event>, LaterEvent> events_;
 };
