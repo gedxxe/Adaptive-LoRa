@@ -131,15 +131,14 @@ def frame():
         out = []
         for n, sfs in enumerate(tables):
             start = n * span.FRAME_US / second
-            t = start + beacon.LAUNCH_US / second
+            t = start + beacon.VERIFY_US / second
             if n == 0:
-                out.append(("control", 9, t, air))
+                out.append(("control", 9, start, air))
                 t += air
-            t += beacon.VERIFY_US / second
             for sf in sfs:
                 out.append(("data", sf, t + span.CLOCK_GUARD_US / 2 / second, part(sf)))
                 t += part(sf) + guard
-            end = start + (span.FRAME_US - beacon.TAIL_US - beacon.PREPARE_US) / second
+            end = start + span.OPEN_END_US / second
             reserved, regular = span.reserved_us(32) / second, span.slot_us(32, 9) / second
             count = 2 + int((end - 2 * reserved - t) / regular)
             assert count >= 2
@@ -174,7 +173,7 @@ def frame():
         for dy, name in ((72, "Gateway TX"), (132, "Client TX")):
             f.text(20, y + dy - 12, name, 17)
             f.line([(x0, y + dy), (X(total), y + dy)], RULE, 0.8)
-        for kind, sf, start, length in events + [("control", 9, closing + beacon.LAUNCH_US / second, events[0][3])]:
+        for kind, sf, start, length in events + [("control", 9, closing, events[0][3])]:
             top = y + (32 if kind == "control" else 92)
             if start + length > total:
                 length = total - start
@@ -192,7 +191,7 @@ def frame():
         return X
 
     X = lanes(26, "(a)", "No limit: one Beacon every 15 s", a, 16.5, 5, 15.0)
-    f.text(X(0.06), 52, "Beacon", 15)
+    f.text(X(0), 52, "Beacon", 15)
     f.text(X(12.6), 196, "Time (s)", 16, anchor="middle")
     for index in range(2):
         for kind, name in (("data", "table slots"), ("open", "open slots")):
