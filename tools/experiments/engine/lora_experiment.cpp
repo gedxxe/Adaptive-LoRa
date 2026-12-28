@@ -65,6 +65,7 @@ struct Node {
         air.configure(s.clientRules, 0, clientBurst(s));
         stats.finalSf = config.sf;
         stats.period = config.period;
+        stats.diagnoseV9 = s.v9Diagnostics;
     }
 
     void reset(const Scenario& s, double t) {
@@ -82,6 +83,7 @@ struct Node {
     Sample generate(const Measure& measure) {
         const auto sample = source.take();
         stats.offer(measure, sample.generatedAt, sample.bytes);
+        if (stats.diagnoseV9) stats.v9.advanceSource(measure, sample.generatedAt);
         return sample;
     }
 
@@ -332,8 +334,8 @@ public:
         ++gatewayRestarts;
     }
 
-    bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra) const {
-        return heard(seed, frame, p, purpose, kControlSf, snr) &&
+    bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra, uint8_t sf = kControlSf) const {
+        return heard(seed, frame, p, purpose, sf, snr) &&
             (!s.controlLoss || frameStream(seed, extra, p, frame).unit() >= s.controlLoss);
     }
 
@@ -1245,6 +1247,26 @@ int mainCommand(int argc, char** argv) {
             .ratio(double(stats.positionsLostToIdleBoost), stats.sent)
             .ratio(stats.positions, stats.sent).finish();
         boost.finish();
+    }
+    if (scenario.v9Diagnostics) {
+        CsvFile diagnostic(out, "v9_diagnostics.csv",
+            "client,period_s,start_snr,source_age_norm,reset_age_norm,delay_s,updates,"
+            "beacons,misses,sf10_misses,beacon_time_s,miss_time_s,polls,unheard_polls,empty_polls,table_tx,"
+            "open_tx,open_collisions,open_without_table,open_rx");
+        for (uint16_t p = 0; p < scenario.clients; ++p) {
+            auto& node = env.nodes[p];
+            auto& d = node.stats.v9;
+            d.advanceSource(env.measure, env.measure.end);
+            d.advanceBeacon(env.measure, env.measure.end);
+            const auto norm = node.config.period * env.measure.span();
+            Row(diagnostic).put(p).put(node.config.period).put(node.config.startSnr)
+                .put(d.sourceArea / norm).put(d.resetArea / norm)
+                .ratio(d.deliveredDelay.total, d.deliveredDelay.count).put(d.deliveredDelay.count)
+                .put(d.beacons).put(d.misses).put(d.sf10Misses).put(d.beaconTime).put(d.missTime)
+                .put(d.polls).put(d.unheardPolls).put(d.emptyPolls).put(d.tableTx)
+                .put(d.openTx).put(d.openCollisions).put(d.openWithoutTable).put(d.openRx).finish();
+        }
+        diagnostic.finish();
     }
     frames.finish();
     clients.finish();

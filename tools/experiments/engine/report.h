@@ -115,7 +115,46 @@ struct Absence {
     double length() const { return until - from; }
 };
 
+struct V9Diagnostics {
+    double newestGenerated = 0, sourceArea = 0, acceptedAt = 0, resetArea = 0;
+    double beaconAt = 0, beaconTime = 0, missTime = 0;
+    uint64_t beacons = 0, misses = 0, sf10Misses = 0;
+    uint64_t polls = 0, unheardPolls = 0, emptyPolls = 0, tableTx = 0;
+    uint64_t openTx = 0, openCollisions = 0, openWithoutTable = 0, openRx = 0;
+    Moments deliveredDelay;
+
+    void advanceSource(const Measure& measure, double at) {
+        const auto from = std::max(measure.from, newestGenerated);
+        const auto to = std::min(measure.end, at);
+        if (to > from) sourceArea += (to - from) * (from + to - 2 * newestGenerated) / 2;
+        newestGenerated = at;
+    }
+
+    void advanceBeacon(const Measure& measure, double at) {
+        const auto elapsed = measure.overlap(beaconAt, at);
+        if (beaconAt > 0) {
+            beaconTime += elapsed;
+            if (lastMissed) missTime += elapsed;
+        }
+        beaconAt = at;
+    }
+
+    bool lastMissed = false;
+
+    void beacon(const Measure& measure, double at, bool decoded, bool decodedSf10) {
+        advanceBeacon(measure, at);
+        if (measure.contains(at)) {
+            ++beacons;
+            misses += !decoded;
+            sf10Misses += !decodedSf10;
+        }
+        lastMissed = !decoded;
+    }
+};
+
 struct ClientStats {
+    bool diagnoseV9 = false;
+    V9Diagnostics v9;
     uint64_t generated = 0, offeredBytes = 0, distinct = 0, deliveredBytes = 0, onTime = 0, sfChanges = 0;
     double area = 0, over = 0, ageMax = 0, txSeconds = 0;
     double first = -1, measuredFirst = -1, measuredLast = -1, gapMax = 0, lastSfChange = 0;
@@ -170,6 +209,7 @@ struct ClientStats {
         if (to > from) {
             const double ageFrom = from - freshest, ageTo = to - freshest;
             area += (ageFrom + ageTo) * (to - from) / 2;
+            if (diagnoseV9) v9.resetArea += (to - from) * (v9.acceptedAt - freshest);
             over += std::max(0.0, to - std::max(from, freshest + deadline));
             ageMax = std::max(ageMax, ageTo);
             if (keepAges) ages.emplace_back(ageFrom, ageTo);
@@ -240,6 +280,10 @@ struct RunStats {
                 node.deliveredBytes += bytes;
                 if (at - taken <= deadline) ++node.onTime;
             }
+        }
+        if (node.diagnoseV9 && taken > node.freshest) {
+            node.v9.acceptedAt = at;
+            if (measure.contains(at)) node.v9.deliveredDelay.add(at - taken);
         }
         node.freshest = std::max(node.freshest, taken);
     }

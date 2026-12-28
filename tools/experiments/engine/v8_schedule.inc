@@ -351,8 +351,13 @@ private:
         auto& anchor = node.anchor;
         if (client.anchored && micros(packet.end - anchor.acceptedAt) >= kBeaconAnchorLifetimeUs)
             rotateBoot(client, node.boot);
+        const auto snr = node.link.channelSnr(e_.seed, p, lattice / fadeFrames_);
+        const bool decoded = e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS);
+        if (node.stats.diagnoseV9)
+            node.stats.v9.beacon(e_.measure, packet.start, decoded,
+                e_.control(p, lattice, snr, BEACON_RX, EXTRA_BEACON_LOSS, phy::maxDataSf));
         if (node.lastReset > packet.start || node.radioStop(packet.start) <= packet.end ||
-            !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_), BEACON_RX, EXTRA_BEACON_LOSS)) return false;
+            (!decoded && !e_.s.v9BeaconOracle)) return false;
         const auto session = e_.gatewayRestarts + 1;
         if (session < client.floor) return false;
         const bool continuous = client.anchored && anchor.session == session;
@@ -450,7 +455,10 @@ private:
         const bool backlog = ready(node.pending) || std::any_of(node.behind.begin(), node.behind.end(), ready);
         node.advance(e_.s, e_.measure, at);
         if (client.resetBoot != node.boot || node.link.absent(at) || node.link.booting(at)) return;
-        if (!sample.serial || sample.bytes > entry.ceiling) return;
+        if (!sample.serial || sample.bytes > entry.ceiling) {
+            if (node.stats.diagnoseV9 && e_.measure.contains(start) && slot < ss::kSlots) ++node.stats.v9.emptyPolls;
+            return;
+        }
         const uint32_t air = bf::dataAir(sample.bytes, entry.sf);
         if (fixed_ && !spareAirtime(node, client, sample, frame, at, air)) return;
         const bool measured = e_.measure.contains(at);
@@ -475,6 +483,15 @@ private:
             if (hold.probes != UINT8_MAX) ++hold.probes;
         }
         ++fs.dataTx;
+        if (node.stats.diagnoseV9 && measured) {
+            auto& d = node.stats.v9;
+            if (slot < ss::kSlots) ++d.tableTx;
+            else {
+                ++d.openTx;
+                if (!span_.frames) ++d.openWithoutTable;
+                else if (collision_) ++d.openCollisions;
+            }
+        }
         auto& stats = e_.stats;
         (retry ? stats.duty.retryData : stats.duty.firstData) += e_.measure.overlap(packet.start, packet.end);
         if (measured) {
@@ -494,11 +511,12 @@ private:
         if (!packet.complete || collision_ || packet.end >= e_.nextGatewayRestart() ||
             micros(start) < micros(radioFree) ||
             !receiveWindow(micros(packet.end), micros(start), air) ||
-            !heard(e_.seed, lattice, p, DATA_RX, entry.sf, snr)) return;
+            !heard(e_.seed, lattice, p, DATA_RX, e_.s.v9DataOracle ? phy::maxDataSf : entry.sf, snr)) return;
         radioFree = packet.end + seconds(bf::kRxWorkUs + kRetuneLeadUs);
         const auto accepted = packet.end + seconds(bf::kRxWorkUs);
         if (accepted >= e_.nextGatewayRestart() || accepted >= e_.measure.end) return;
         ++fs.dataRx;
+        if (node.stats.diagnoseV9 && measured && slot >= ss::kSlots) ++node.stats.v9.openRx;
         if (measured) {
             ++stats.dataRx;
             if (!retry) ++stats.firstRx;
@@ -684,6 +702,10 @@ private:
             feedback_.positions[i] = p;
             ++fs.roster;
             ++peers_[p].opportunity;
+            if (e_.s.v9Diagnostics && e_.measure.contains(start)) {
+                ++e_.nodes[p].stats.v9.polls;
+                e_.nodes[p].stats.v9.unheardPolls += !span_.hears[p];
+            }
             data(lattice, frame, slot.entry, uint8_t(i), start, 0, span_.hears[p], radioFree, fs);
             const auto& state = demand_[p];
             const bool answered = state.answered() && state.lastAnswer == frame;
